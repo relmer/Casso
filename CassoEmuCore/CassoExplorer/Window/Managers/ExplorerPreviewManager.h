@@ -62,6 +62,9 @@ public:
     void                              TakeThumbnail          ();
     void                              TakeFileSystemCheck    ();
 
+    //  Maze maps drawn for the previewed saved game, added to its text.
+    void                              TakeMaps               ();
+
     //  The downloaded IIgs fonts loaded into the preview's decode options,
     //  and the preview made again; false when they're loaded already or
     //  haven't been downloaded.

@@ -698,7 +698,7 @@ void WizardryScenario::RenderLevel (std::span<const Byte> level, int partyX, int
 
 
 
-    RenderGrid (kMazeSide, getWall, getLook, partyX, partyY, outBgra, outWidth, outHeight);
+    RenderGrid (kMazeSide, kMazeSide, getWall, getLook, partyX, partyY, outBgra, outWidth, outHeight);
 }
 
 
@@ -709,45 +709,60 @@ void WizardryScenario::RenderLevel (std::span<const Byte> level, int partyX, int
 //
 //  WizardryScenario::RenderGrid
 //
-//  A maze of side by side squares as RenderLevel draws it, each square's
+//  A maze of columns by rows squares as RenderLevel draws it, each square's
 //  sides and fill from the readers. A wall reader's direction is 0 for
-//  north, 1 east, 2 south and 3 west.
+//  north, 1 east, 2 south and 3 west, and it returns kNoSide for a side that
+//  isn't drawn.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void WizardryScenario::RenderGrid (int squares, const WallReader & getWall, const LookReader & getLook, int partyX, int partyY, std::vector<uint32_t> & outBgra, int & outWidth, int & outHeight)
+void WizardryScenario::RenderGrid (int columns, int rows, const WallReader & getWall, const LookReader & getLook, int partyX, int partyY, std::vector<uint32_t> & outBgra, int & outWidth, int & outHeight)
 {
-    int  side = squares * s_kMapCell + 2 * s_kMapBorder + 1;
+    Paragraph  space  = ReserveMap (columns, rows);
+    int        width  = space.width;
+    int        height = space.height;
 
 
 
-    outWidth  = side;
-    outHeight = side;
-    outBgra.assign ((size_t) side * (size_t) side, s_kMapPaper);
+    outWidth  = width;
+    outHeight = height;
+    outBgra.assign ((size_t) width * (size_t) height, s_kMapPaper);
 
     auto  fill = [&] (int x, int y, int w, int h, uint32_t argb)
     {
-        for (int row = (std::max) (0, y); row < (std::min) (side, y + h); row++)
+        int  left  = (std::max) (0, x);
+        int  right = (std::min) (width, x + w);
+
+        for (int row = (std::max) (0, y); right > left && row < (std::min) (height, y + h); row++)
         {
-            for (int column = (std::max) (0, x); column < (std::min) (side, x + w); column++)
-            {
-                outBgra[(size_t) row * (size_t) side + (size_t) column] = argb;
-            }
+            std::fill_n (outBgra.data() + (size_t) row * (size_t) width + (size_t) left, (size_t) (right - left), argb);
         }
     };
 
-    //  One side of a square, from (x, y) along its length, across or down.
+    //  One side of a square, from (x, y) along its length, across or down. A
+    //  wall or an open side is one rectangle.
     auto  drawSide = [&] (int x, int y, bool across, int kind)
     {
+        if (kind == kNoSide)
+        {
+            return;
+        }
+
+        if (kind == 0 || kind == s_kSideWall)
+        {
+            int       thick = (kind == 0) ? 1 : s_kWallPixels;
+            int       first = thick / 2;
+            uint32_t  argb  = (kind == 0) ? s_kMapGrid : s_kMapWall;
+
+            fill (across ? x : x - first, across ? y - first : y, across ? s_kMapCell + 1 : thick, across ? thick : s_kMapCell + 1, argb);
+            return;
+        }
 
         for (int i = 0; i <= s_kMapCell; i++)
         {
             bool      middle = i > s_kMapCell / 4 && i < s_kMapCell - s_kMapCell / 4;
-            uint32_t  argb   = (kind == s_kSideWall)                                             ? s_kMapWall
-                             : (kind == s_kSideDoor)                                             ? (middle ? s_kMapDoor : s_kMapWall)
-                             : (kind == s_kSideHiddenDoor)                                       ? (middle ? ((i / 2) % 2 == 0 ? s_kMapDoor : s_kMapPaper) : s_kMapWall)
-                                                                                                 : s_kMapGrid;
-            int       thick  = (kind == 0) ? 1 : (middle && kind != s_kSideWall) ? s_kDoorPixels : s_kWallPixels;
+            uint32_t  argb   = !middle ? s_kMapWall : (kind == s_kSideHiddenDoor && (i / 2) % 2 != 0) ? s_kMapPaper : s_kMapDoor;
+            int       thick  = middle ? s_kDoorPixels : s_kWallPixels;
 
             if (across)
             {
@@ -760,12 +775,12 @@ void WizardryScenario::RenderGrid (int squares, const WallReader & getWall, cons
         }
     };
 
-    for (int y = 0; y < squares; y++)
+    for (int y = 0; y < rows; y++)
     {
-        for (int x = 0; x < squares; x++)
+        for (int x = 0; x < columns; x++)
         {
             int         left = s_kMapBorder + x * s_kMapCell;
-            int         top  = s_kMapBorder + (squares - 1 - y) * s_kMapCell;
+            int         top  = s_kMapBorder + (rows - 1 - y) * s_kMapCell;
             SquareLook  look = getLook (x, y);
 
             if (look.fill != 0)
@@ -800,12 +815,12 @@ void WizardryScenario::RenderGrid (int squares, const WallReader & getWall, cons
     }
 
     //  The sides last, over the fills.
-    for (int y = 0; y < squares; y++)
+    for (int y = 0; y < rows; y++)
     {
-        for (int x = 0; x < squares; x++)
+        for (int x = 0; x < columns; x++)
         {
             int  left = s_kMapBorder + x * s_kMapCell;
-            int  top  = s_kMapBorder + (squares - 1 - y) * s_kMapCell;
+            int  top  = s_kMapBorder + (rows - 1 - y) * s_kMapCell;
 
             drawSide (left,              top,              true,  getWall (x, y, 0));
             drawSide (left,              top + s_kMapCell, true,  getWall (x, y, 2));
@@ -813,6 +828,29 @@ void WizardryScenario::RenderGrid (int squares, const WallReader & getWall, cons
             drawSide (left + s_kMapCell, top,              false, getWall (x, y, 1));
         }
     }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  WizardryScenario::ReserveMap
+//
+////////////////////////////////////////////////////////////////////////////////
+
+Paragraph WizardryScenario::ReserveMap (int columns, int rows)
+{
+    Paragraph  space;
+
+
+
+    space.width   = columns * s_kMapCell + 2 * s_kMapBorder + 1;
+    space.height  = rows    * s_kMapCell + 2 * s_kMapBorder + 1;
+    space.canZoom = true;
+
+    return space;
 }
 
 
@@ -888,64 +926,38 @@ bool WizardryScenario::IsPartyOut (std::span<const Byte> bytes, const Contents &
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  WizardryScenario::DrawPartyLevel
-//
-//  The maze level the party is on as a picture, with the party's square
-//  marked, and what its colors indicate. A square is saved only for a party
-//  that died in the maze; a party still out there when the game was turned
-//  off has a line in place of the map.
+//  WizardryScenario::MakeLevelMap
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void WizardryScenario::DrawPartyLevel (std::span<const Byte> bytes, const Contents & contents, std::vector<Paragraph> & ioParagraphs, std::vector<std::wstring> & ioNotes)
+bool WizardryScenario::MakeLevelMap (std::span<const Byte> bytes, const Contents & contents, int level, int partyX, int partyY, Paragraph & outMap)
 {
-    int        x     = 0;
-    int        y     = 0;
-    int        level = 0;
-    size_t     at    = 0;
-    Paragraph  map;
-    Paragraph  legend;
+    size_t                 at      = 0;
+    bool                   isThere = level >= 1 && level <= contents.count[kZoneMaze] && TryLocate (bytes, contents, kZoneMaze, level - 1, kMazeBytes, at);
+    std::span<const Byte>  maze;
 
 
 
-    if (!FindParty (bytes, contents, x, y, level))
+    outMap = Paragraph();
+
+    if (!isThere)
     {
-        if (IsPartyOut (bytes, contents))
-        {
-            ioParagraphs.push_back (Paragraph());
-            ioParagraphs.push_back (MakeParagraph ({ Run { L"No map: the party is still in the maze, and no square is saved for it. To get them back, choose Recover in the boot disk's Utilities menu.", false, false, false, RunColor::Muted } }));
-        }
-
-        return;
+        return false;
     }
 
-    if (!TryLocate (bytes, contents, kZoneMaze, level - 1, kMazeBytes, at))
+    maze = bytes.subspan (at, kMazeBytes);
+
+    RenderLevel   (maze, partyX, partyY, outMap.picture, outMap.width, outMap.height);
+    AddSquareTips (maze, partyX, partyY, outMap);
+
+    outMap.canZoom = true;
+
+    if (partyX >= 0)
     {
-        ioNotes.push_back (std::format (L"The file ends before maze level {}.", level));
-        return;
+        SetPing (partyX, partyY, kMazeSide, outMap);
     }
 
-    RenderLevel (bytes.subspan (at, kMazeBytes), x, y, map.picture, map.width, map.height);
-    AddSquareTips (bytes.subspan (at, kMazeBytes), x, y, map);
-
-    //  A ping at the middle of the party's square, and the map zooms and pans.
-    map.pingX   = s_kMapBorder + x * s_kMapCell + s_kMapCell / 2;
-    map.pingY   = s_kMapBorder + (kMazeSide - 1 - y) * s_kMapCell + s_kMapCell / 2;
-    map.canZoom = true;
-
-    ioParagraphs.push_back (Paragraph());
-    ioParagraphs.push_back (MakeParagraph ({ Run { std::format (L"Maze level {}, the party at {} east, {} north", level, x, y), true } }));
-    ioParagraphs.push_back (std::move (map));
-    legend = MakeParagraph ({ Run { L"The party   ",     false, false, false, RunColor::Muted, s_kMapParty   },
-                              Run { L"Door   ",          false, false, false, RunColor::Muted, s_kMapDoor    },
-                              Run { L"Stairs   ",        false, false, false, RunColor::Muted, s_kMapStairs  },
-                              Run { L"Darkness   ",      false, false, false, RunColor::Muted, s_kMapDark    },
-                              Run { L"Rock or water   ", false, false, false, RunColor::Muted, s_kMapRock    },
-                              Run { L"Fight zone   ",    false, false, false, RunColor::Muted, s_kMapFight   },
-                              Run { L"Special square",   false, false, false, RunColor::Muted, s_kMapSpecial } });
-
-    legend.isLegend = true;
-    ioParagraphs.push_back (std::move (legend));
+    return true;
 }
 
 
@@ -954,52 +966,179 @@ void WizardryScenario::DrawPartyLevel (std::span<const Byte> bytes, const Conten
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  WizardryScenario::DrawWizardry5Level
+//  WizardryScenario::DrawLevels
 //
-//  A Wizardry V level as DrawPartyLevel draws one, from the walls block of
-//  its disk side. The block has each square's east and north sides; its west
-//  and south sides are its neighbors' east and north.
+//  Where the party is, what the maps' colors indicate, and each maze level
+//  as a picture under a heading, with the party's square marked on its
+//  level. A square is saved only for a party that died in the maze; a
+//  party that was out there when the game was turned off has a line about
+//  that.
+//
+//  Every map's size is added first, then each level is drawn in order.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void WizardryScenario::DrawWizardry5Level (std::span<const Byte> walls, const WizardryMaze::Square & party, std::vector<Paragraph> & ioParagraphs)
+void WizardryScenario::DrawLevels (std::span<const Byte> bytes, const Contents & contents, const DecodeOptions & options, std::vector<Paragraph> & ioParagraphs, std::vector<std::wstring> & ioNotes)
+{
+    int                  x         = -1;
+    int                  y         = -1;
+    int                  level     = 0;
+    bool                 hasParty  = FindParty (bytes, contents, x, y, level);
+    std::vector<Run>     entries;
+    Paragraph            legend;
+    size_t               at        = 0;
+    bool                 isThere   = true;
+    bool                 isStopped = false;
+    std::vector<size_t>  maps;
+
+
+
+    if (hasParty)
+    {
+        ioParagraphs.push_back (Paragraph());
+        ioParagraphs.push_back (MakeParagraph ({ Run { L"Party: " + WizardryMaze::GetPositionText (level, x, y), true } }));
+        entries.push_back (Run { L"The party   ", false, false, false, RunColor::Muted, s_kMapParty });
+    }
+    else if (IsPartyOut (bytes, contents))
+    {
+        ioParagraphs.push_back (Paragraph());
+        ioParagraphs.push_back (MakeParagraph ({ Run { L"The party is still in the maze, and no square is saved for it. To get them back, choose Recover in the boot disk's Utilities menu.", false, false, false, RunColor::Muted } }));
+    }
+
+    if (contents.count[kZoneMaze] < 1)
+    {
+        return;
+    }
+
+    entries.push_back (Run { L"Door   ",          false, false, false, RunColor::Muted, s_kMapDoor    });
+    entries.push_back (Run { L"Stairs   ",        false, false, false, RunColor::Muted, s_kMapStairs  });
+    entries.push_back (Run { L"Darkness   ",      false, false, false, RunColor::Muted, s_kMapDark    });
+    entries.push_back (Run { L"Rock or water   ", false, false, false, RunColor::Muted, s_kMapRock    });
+    entries.push_back (Run { L"Fight zone   ",    false, false, false, RunColor::Muted, s_kMapFight   });
+    entries.push_back (Run { L"Special square",   false, false, false, RunColor::Muted, s_kMapSpecial });
+
+    legend          = MakeParagraph (std::move (entries));
+    legend.isLegend = true;
+
+    ioParagraphs.push_back (Paragraph());
+    ioParagraphs.push_back (std::move (legend));
+
+    for (int each = 1; isThere && each <= contents.count[kZoneMaze]; each++)
+    {
+        isThere = TryLocate (bytes, contents, kZoneMaze, each - 1, kMazeBytes, at);
+
+        if (!isThere)
+        {
+            ioNotes.push_back (std::format (L"The file ends before maze level {}.", each));
+            continue;
+        }
+
+        ioParagraphs.push_back (Paragraph());
+        ioParagraphs.push_back (MakeParagraph ({ Run { std::format (L"Level {}", each), true } }));
+        maps.push_back         (ioParagraphs.size());
+        ioParagraphs.push_back (ReserveMap (kMazeSide, kMazeSide));
+    }
+
+    isStopped = !options.drawMaps || (options.onMapsDrawn && !options.onMapsDrawn (ioParagraphs));
+
+    for (size_t i = 0; i < maps.size() && !isStopped; i++)
+    {
+        int   each     = (int) i + 1;
+        bool  isPartys = hasParty && each == level;
+
+        MakeLevelMap (bytes, contents, each, isPartys ? x : -1, isPartys ? y : -1, ioParagraphs[maps[i]]);
+
+        isStopped = options.onMapsDrawn && !options.onMapsDrawn (ioParagraphs);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  WizardryScenario::MakeWizardry5Map
+//
+//  The picture is the rectangle around the cluster. A place in it that is in
+//  no block is filled as rock.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void WizardryScenario::MakeWizardry5Map (const WizardryMaze::Level & level, const WizardryMaze::Cluster & cluster, const WizardryMaze::Point * party, Paragraph & outMap)
 {
     static constexpr const wchar_t *  s_kSides[] = { L"north", L"east", L"south", L"west" };
-    Paragraph                         map;
-    Paragraph                         legend;
-    auto  getWall = [walls] (int x, int y, int direction)
+    static constexpr int              kDirections = 4;
+    bool                              hasParty    = false;
+    int                               partyX      = -1;
+    int                               partyY      = -1;
+    std::vector<int>                  sides ((size_t) cluster.width * (size_t) cluster.height * kDirections, kNoSide);
+    auto  getPoint = [&cluster] (int x, int y)
     {
-        return (direction == 0) ? WizardryMaze::GetWall (walls, x,     y,     true)
-             : (direction == 1) ? WizardryMaze::GetWall (walls, x,     y,     false)
-             : (direction == 2) ? WizardryMaze::GetWall (walls, x,     y - 1, true)
-                                : WizardryMaze::GetWall (walls, x - 1, y,     false);
+        return WizardryMaze::Point { cluster.left + x, cluster.bottom + y };
     };
-    auto  getLook = [] (int, int) { return SquareLook(); };
-
-
-
-    RenderGrid (WizardryMaze::kSide, getWall, getLook, party.x, party.y, map.picture, map.width, map.height);
-
-    map.tipCell    = s_kMapCell;
-    map.tipLeft    = s_kMapBorder;
-    map.tipTop     = s_kMapBorder;
-    map.tipColumns = WizardryMaze::kSide;
-    map.tips.assign ((size_t) WizardryMaze::kSide * WizardryMaze::kSide, PictureTip());
-
-    for (int y = 0; y < WizardryMaze::kSide; y++)
+    auto  getWall = [&sides, &cluster] (int x, int y, int direction)
     {
-        for (int x = 0; x < WizardryMaze::kSide; x++)
+        return sides[((size_t) y * (size_t) cluster.width + (size_t) x) * kDirections + (size_t) direction];
+    };
+    auto  isRock = [getWall] (int x, int y)
+    {
+        return getWall (x, y, 0) == kNoSide;
+    };
+    auto  getLook = [isRock] (int x, int y)
+    {
+        return SquareLook { isRock (x, y) ? s_kMapRock : 0, false };
+    };
+
+
+
+    outMap = Paragraph();
+
+    //  Every side is read once here, and more than once below. Rock has no
+    //  sides.
+    for (size_t i = 0; i < sides.size(); i += kDirections)
+    {
+        WizardryMaze::Point  point = getPoint ((int) (i / kDirections) % cluster.width, (int) (i / kDirections) / cluster.width);
+
+        for (int direction = 0; direction < kDirections && WizardryMaze::FindBlock (level, point) >= 0; direction++)
         {
-            PictureTip &  tip = map.tips[(size_t) (WizardryMaze::kSide - 1 - y) * WizardryMaze::kSide + (size_t) x];
+            sides[i + (size_t) direction] = WizardryMaze::GetWall (level, point, direction);
+        }
+    }
 
-            tip.lines.push_back ({ 0, std::format (L"{} east, {} north", x, y) });
+    if (party != nullptr)
+    {
+        partyX   = party->x - cluster.left;
+        partyY   = party->y - cluster.bottom;
+        hasParty = partyX >= 0 && partyX < cluster.width && partyY >= 0 && partyY < cluster.height && !isRock (partyX, partyY);
+    }
 
-            if (x == party.x && y == party.y)
+    partyX = hasParty ? partyX : -1;
+    partyY = hasParty ? partyY : -1;
+
+    RenderGrid (cluster.width, cluster.height, getWall, getLook, partyX, partyY, outMap.picture, outMap.width, outMap.height);
+    SetTipGrid (cluster.width, cluster.height, outMap);
+
+    for (int y = 0; y < cluster.height; y++)
+    {
+        for (int x = 0; x < cluster.width; x++)
+        {
+            PictureTip           & tip   = outMap.tips[(size_t) (cluster.height - 1 - y) * (size_t) cluster.width + (size_t) x];
+            WizardryMaze::Point    point = getPoint (x, y);
+
+            tip.lines.push_back ({ 0, WizardryMaze::GetOffsetText (point.x - WizardryMaze::kStairs, point.y - WizardryMaze::kStairs) });
+
+            if (isRock (x, y))
+            {
+                tip.lines.push_back ({ s_kMapRock, L"Rock" });
+            }
+
+            if (x == partyX && y == partyY)
             {
                 tip.lines.push_back ({ s_kMapParty, L"The party" });
             }
 
-            for (int direction = 0; direction < 4; direction++)
+            for (int direction = 0; direction < kDirections; direction++)
             {
                 int  kind = getWall (x, y, direction);
 
@@ -1009,18 +1148,82 @@ void WizardryScenario::DrawWizardry5Level (std::span<const Byte> walls, const Wi
         }
     }
 
-    map.pingX   = s_kMapBorder + party.x * s_kMapCell + s_kMapCell / 2;
-    map.pingY   = s_kMapBorder + (WizardryMaze::kSide - 1 - party.y) * s_kMapCell + s_kMapCell / 2;
-    map.canZoom = true;
+    outMap.canZoom = true;
 
-    ioParagraphs.push_back (Paragraph());
-    ioParagraphs.push_back (MakeParagraph ({ Run { std::format (L"Maze level {}, the party at {} east, {} north", party.level, party.x, party.y), true } }));
-    ioParagraphs.push_back (std::move (map));
-    legend = MakeParagraph ({ Run { L"The party   ", false, false, false, RunColor::Muted, s_kMapParty },
-                              Run { L"Door",         false, false, false, RunColor::Muted, s_kMapDoor  } });
+    if (hasParty)
+    {
+        SetPing (partyX, partyY, cluster.height, outMap);
+    }
+}
 
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  WizardryScenario::MakeWizardry5Legend
+//
+////////////////////////////////////////////////////////////////////////////////
+
+Paragraph WizardryScenario::MakeWizardry5Legend (bool hasParty)
+{
+    std::vector<Run>  entries;
+    Paragraph         legend;
+
+
+
+    if (hasParty)
+    {
+        entries.push_back (Run { L"The party   ", false, false, false, RunColor::Muted, s_kMapParty });
+    }
+
+    entries.push_back (Run { L"Door   ", false, false, false, RunColor::Muted, s_kMapDoor });
+    entries.push_back (Run { L"Rock",    false, false, false, RunColor::Muted, s_kMapRock });
+
+    legend          = MakeParagraph (std::move (entries));
     legend.isLegend = true;
-    ioParagraphs.push_back (std::move (legend));
+
+    return legend;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  WizardryScenario::SetTipGrid
+//
+//  An empty tip for each square of a map.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void WizardryScenario::SetTipGrid (int columns, int rows, Paragraph & ioMap)
+{
+    ioMap.tipCell    = s_kMapCell;
+    ioMap.tipLeft    = s_kMapBorder;
+    ioMap.tipTop     = s_kMapBorder;
+    ioMap.tipColumns = columns;
+    ioMap.tips.assign ((size_t) columns * (size_t) rows, PictureTip());
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  WizardryScenario::SetPing
+//
+//  A ping at the middle of a square, its row counted from the south.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void WizardryScenario::SetPing (int column, int row, int rows, Paragraph & ioMap)
+{
+    ioMap.pingX = s_kMapBorder + column * s_kMapCell + s_kMapCell / 2;
+    ioMap.pingY = s_kMapBorder + (rows - 1 - row) * s_kMapCell + s_kMapCell / 2;
 }
 
 
@@ -1046,11 +1249,7 @@ void WizardryScenario::AddSquareTips (std::span<const Byte> level, int partyX, i
 
 
 
-    ioMap.tipCell    = s_kMapCell;
-    ioMap.tipLeft    = s_kMapBorder;
-    ioMap.tipTop     = s_kMapBorder;
-    ioMap.tipColumns = kMazeSide;
-    ioMap.tips.assign ((size_t) kMazeSide * kMazeSide, PictureTip());
+    SetTipGrid (kMazeSide, kMazeSide, ioMap);
 
     for (int y = 0; y < kMazeSide; y++)
     {
@@ -1139,7 +1338,6 @@ HRESULT WizardryScenario::Decode (std::span<const Byte> bytes, const FileFacts &
 
 
     UNREFERENCED_PARAMETER (facts);
-    UNREFERENCED_PARAMETER (options);
 
     outFile        = DecodedFile();
     outFile.format = FileFormat::WizardryScenario;
@@ -1149,14 +1347,12 @@ HRESULT WizardryScenario::Decode (std::span<const Byte> bytes, const FileFacts &
 
     outFile.paragraphs.push_back (MakeParagraph ({ Run { GetTitle (contents.name), true } }));
 
-    DrawPartyLevel (bytes, contents, outFile.paragraphs, outFile.notes);
+    ListRoster (bytes, contents, outFile.paragraphs, outFile.notes);
 
-    if (outFile.paragraphs.size() > 1)
+    if (options.levelMaps)
     {
-        outFile.paragraphs.push_back (Paragraph());
+        DrawLevels (bytes, contents, options, outFile.paragraphs, outFile.notes);
     }
-
-    ListRoster     (bytes, contents, outFile.paragraphs, outFile.notes);
 
     outFile.rosterCharacters = WizardryCharacter::CountListed (bytes, false);
 

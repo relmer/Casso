@@ -88,6 +88,7 @@ public:
     static constexpr uint8_t  kStyleInverse   = 0x08;
 
     void                       SetRows          (std::vector<Row> rows);
+    void                       SetPicture       (int row, std::shared_ptr<const Picture> picture) { m_rows[(size_t) row].picture = std::move (picture); }
     const std::vector<Row>   & GetRows          () const { return m_rows; }
     const std::vector<Line>  & GetLines         () const { return m_lines; }
     int                        GetLineCount     () const { return (int) m_lines.size(); }

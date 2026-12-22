@@ -1,5 +1,7 @@
 #include "Pch.h"
 #include "CassoExplorer/Model/WizardryCharacterText.h"
+#include "FileTypes/WizardryCharacter.h"
+#include "FileTypes/WizardryRoster.h"
 
 using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 
@@ -20,6 +22,32 @@ public:
     TEST_METHOD (IdentityLineIsSentenceCase)
     {
         Assert::AreEqual (std::wstring (L"Good human priest"), WizardryCharacterText::GetIdentityLine (L"Good", L"Human", L"Priest"));
+    }
+
+    //  By the status's label, so the numbers and the labels stay in one order.
+    TEST_METHOD (EachStatusHasItsHint)
+    {
+        struct { const wchar_t * status; const wchar_t * hint; }  cases[] =
+        {
+            { L"OK",        L"" },
+            { L"Afraid",    L"Wears off in the game." },
+            { L"Asleep",    L"Wears off in the game." },
+            { L"Paralyzed", L"Cured at the Temple or by a spell." },
+            { L"Stoned",    L"Cured at the Temple or by a spell." },
+            { L"Dead",      L"The Temple can raise the dead. A failed attempt leaves ashes." },
+            { L"Ashes",     L"The Temple has one more attempt. If it fails, the character is lost." },
+            { L"Lost",      L"Gone for good in the game. Restore brings the character back." },
+        };
+        int  status = 0;
+
+        for (const auto & each : cases)
+        {
+            Assert::AreEqual (std::wstring (each.status), WizardryRoster::GetStatusName (status));
+            Assert::AreEqual (std::wstring (each.hint),   WizardryCharacterText::GetStatusHint (status));
+            status++;
+        }
+
+        Assert::AreEqual (WizardryCharacter::kStatusCount, status);
     }
 
     TEST_METHOD (SpellCellIsHyphenWhenMostIsZero)
@@ -50,6 +78,13 @@ public:
     {
         Assert::AreEqual (std::wstring (L"no casts"),    WizardryCharacterText::GetCastsText (0, 0));
         Assert::AreEqual (std::wstring (L"2/3 casts"),   WizardryCharacterText::GetCastsText (2, 3));
+    }
+
+    TEST_METHOD (LevelHeadingTextHasTheCastsAfterAMiddleDot)
+    {
+        Assert::AreEqual (std::wstring (L"Level 1 \u00B7 2/2 casts"), WizardryCharacterText::GetLevelHeadingText (1, 2, 2));
+        Assert::AreEqual (std::wstring (L"Level 7 \u00B7 0/3 casts"), WizardryCharacterText::GetLevelHeadingText (7, 0, 3));
+        Assert::AreEqual (std::wstring (L"Level 1 \u00B7 no casts"),  WizardryCharacterText::GetLevelHeadingText (1, 0, 0));
     }
 
     TEST_METHOD (SpellRowTextMutesTheMeaningAndEffect)

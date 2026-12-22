@@ -21,6 +21,7 @@
 #include "CassoExplorer/Window/Managers/ExplorerFolderSync.h"
 #include "CassoExplorer/Window/Panes/ExplorerListPane.h"
 #include "CassoExplorer/Browser/BrowserRowPaths.h"
+#include "FileTypes/WizardryMaze.h"
 
 
 
@@ -268,18 +269,21 @@ private:
 
 void ExplorerProperties::ShowWizardryCharacters()
 {
-    CassoExplorerBrowser    & browser    = m_context.browser;
-    std::vector<FileEntry>    entries;
-    const PreviewContent    & preview    = browser.GetPreviewer().GetPreview();
-    std::string               image      = TextEncoding::WideToNarrow (browser.GetLocation().path);
-    std::string               volume     = browser.GetListing().volumeName;
-    std::string               entryPath;
-    std::wstring              fileName;
-    std::wstring              reason;
-    FilePayload               payload;
-    RosterEditSession         session;
-    DiskOperations::Result    result;
-    HRESULT                   hr         = S_OK;
+    CassoExplorerBrowser            & browser    = m_context.browser;
+    std::vector<FileEntry>            entries;
+    const PreviewContent            & preview    = browser.GetPreviewer().GetPreview();
+    std::string                       image      = TextEncoding::WideToNarrow (browser.GetLocation().path);
+    std::string                       volume     = browser.GetListing().volumeName;
+    std::string                       entryPath;
+    std::wstring                      fileName;
+    std::wstring                      reason;
+    FilePayload                       payload;
+    RosterEditSession                 session;
+    DiskOperations::Result            result;
+    DiskOperations::Result            disk;
+    std::vector<Byte>                 sectors;
+    std::vector<std::vector<Byte>>    mazeSides;
+    HRESULT                           hr         = S_OK;
 
 
 
@@ -308,12 +312,29 @@ void ExplorerProperties::ShowWizardryCharacters()
     entryPath = preview.rosterImage.empty() ? BrowserRowPaths::GetEntryPath (browser.GetLocation(), entries[0]) : entries[0].name;
     fileName  = TextEncoding::NarrowToWide (entries[0].name);
     result    = browser.GetOperations().Read (image, entryPath, payload, entries[0].catalogIndex);
-    hr        = SUCCEEDED (result.hr) ? session.Open (payload.bytes, fileName) : result.hr;
+
+    //  Wizardry V's experience table is in another file of the disk. Without
+    //  it the editor opens with the Level dialog disabled.
+    if (SUCCEEDED (result.hr) && _wcsicmp (fileName.c_str(), L"PLAYER.DATA") == 0)
+    {
+        disk = browser.GetOperations().ReadSectors (image, sectors);
+        IGNORE_RETURN_VALUE (disk.hr, S_OK);
+    }
+
+    hr = SUCCEEDED (result.hr) ? session.Open (payload.bytes, fileName, sectors) : result.hr;
 
     if (FAILED (hr))
     {
         DxuiMessageBox (m_context.window.GetHwnd(), m_context.theme, std::format (L"{} can't be read as a Wizardry roster.", fileName).c_str(), L"Edit characters", MB_OK | MB_ICONWARNING);
         return;
+    }
+
+    //  Wizardry V's maps are on the other disk sides, which are read only for
+    //  a roster with a party in the maze.
+    if (session.GetGame() == WizardryCharacter::Game::Wizardry5 && !session.GetOutMembers().empty())
+    {
+        WizardryMaze::FindSides (browser.GetOperations().GetFileIo(), image, mazeSides);
+        session.SetMazeSides (mazeSides);
     }
 
     {

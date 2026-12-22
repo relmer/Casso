@@ -39,7 +39,7 @@ bool WizardryLevelDialog::Show (HWND owner, const IDxuiTheme * theme, RosterEdit
     dialog.m_theme   = theme;
     dialog.m_session = &session;
     dialog.m_edit    = edit;
-    dialog.m_planner.Init (session.GetEdit (edit).edited, session.GetExperienceTable(), random);
+    dialog.m_planner.Init (session.GetGame(), session.GetEdit (edit).edited, session.GetExperienceTable(), random);
 
     params.title                    = std::format (L"{}: Level up", session.GetEdit (edit).edited.name);
     params.hInstance                = GetModuleHandleW (nullptr);
@@ -140,8 +140,14 @@ void WizardryLevelDialog::CreateFields()
         input->SetTextRenderer (GetTextRenderer());
     }
 
-    ExplorerTextStyles::Apply (m_note, ExplorerTextStyles::kFormNote);
-    m_note.SetTextAlign (DxuiTextHAlign::Left, DxuiTextVAlign::Top);
+    for (DxuiLabel * label : { &m_prompt, &m_rerollNote, &m_note })
+    {
+        ExplorerTextStyles::Apply (*label, ExplorerTextStyles::kFormNote);
+        label->SetTextAlign (DxuiTextHAlign::Left, (label == &m_rerollNote) ? DxuiTextVAlign::Center : DxuiTextVAlign::Top);
+    }
+
+    m_prompt.SetText      (L"Drag the slider to set the experience. The level, hit points, attributes, and spells follow the game's rules for each level gained.");
+    m_rerollNote.SetText  (L"The game rolls dice at each level for attribute changes and new spells. Reroll rolls them again.");
 
     m_expLabel.SetText    (L"Experience:");
     m_levelLabel.SetText  (L"Level:");
@@ -188,16 +194,6 @@ void WizardryLevelDialog::CreateFields()
                                        DxuiListView::Column { L"Level", 0, true } });
     m_spells.SetKeyboardColumnNav   (true);
     m_spells.SetAlwaysShowSelection (true);
-    m_spells.SetOnCheckToggled      ([this] (int row)
-    {
-        const std::vector<LevelPlan::Offer> & offers = m_planner.GetPlan().offers;
-
-        if (row >= 0 && (size_t) row < offers.size())
-        {
-            m_planner.SetOfferChecked ((size_t) row, !offers[(size_t) row].checked);
-            LoadPlan (nullptr);
-        }
-    });
 }
 
 
@@ -207,6 +203,9 @@ void WizardryLevelDialog::CreateFields()
 ////////////////////////////////////////////////////////////////////////////////
 //
 //  WizardryLevelDialog::CreateRows
+//
+//  The instructions are across the dialog's width, and the note about the
+//  dice is beside Reroll. Both have room for two lines.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -227,6 +226,7 @@ void WizardryLevelDialog::CreateRows()
         half.push_back ({ &m_attrChanges[i], s_kAttrChangeDip });
     }
 
+    rows.push_back ({ &m_prompt,      {}, false, s_kPromptDip, true });
     rows.push_back ({ &m_expLabel,    { { &m_slider, s_kSliderDip }, { &m_exp, s_kNumberDip } } });
     rows.push_back ({ &m_levelLabel,  { { &m_level } } });
     rows.push_back ({ &m_hpLabel,     { { &m_hp, s_kShortDip }, { &m_hpRange } } });
@@ -235,7 +235,7 @@ void WizardryLevelDialog::CreateRows()
     rows.push_back ({ &m_attrLabel,   std::move (first), true });
     rows.push_back ({ nullptr,        std::move (second) });
     rows.push_back ({ &m_spellsLabel, { { &m_spells } }, true, s_kSpellsDip });
-    rows.push_back ({ nullptr,        { { &m_reroll, s_kButtonDip } }, true });
+    rows.push_back ({ nullptr,        { { &m_reroll, s_kButtonDip, false, s_kButtonTallDip }, { &m_rerollNote } }, true, s_kRerollDip });
     rows.push_back ({ &m_note,        {}, true, s_kNoteDip });
 
     m_body->Init (std::move (rows));
@@ -353,8 +353,7 @@ void WizardryLevelDialog::LoadPlan (const IDxuiControl * editing)
 //
 //  WizardryLevelDialog::FillSpells
 //
-//  The spells offered at the new level, a required one with a check that
-//  can't be cleared.
+//  The spells the character learns by the new level.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -365,27 +364,23 @@ void WizardryLevelDialog::FillSpells()
 
 
 
-    for (const LevelPlan::Offer & offer : m_planner.GetPlan().offers)
+    for (int learned : m_planner.GetPlan().newSpells)
     {
-        const WizardrySpell  * spell = WizardrySpells::FindSpell (m_session->GetGame(), offer.spell);
-        DxuiListView::Cell     name;
+        const WizardrySpell  * spell = WizardrySpells::FindSpell (m_session->GetGame(), learned);
 
         if (spell == nullptr)
         {
             continue;
         }
 
-        name.text  = spell->name;
-        name.check = offer.required ? DxuiListView::Cell::Check::OnFixed : (offer.checked ? DxuiListView::Cell::Check::On : DxuiListView::Cell::Check::Off);
-
-        rows.push_back ({ std::move (name), DxuiListView::Cell { spell->meaning }, DxuiListView::Cell { WizardrySpells::GetKindName (spell->isMage) },
+        rows.push_back ({ DxuiListView::Cell { spell->name }, DxuiListView::Cell { spell->meaning }, DxuiListView::Cell { WizardrySpells::GetKindName (spell->isMage) },
                           DxuiListView::Cell { std::format (L"{}", spell->level) } });
     }
 
     m_spells.SetRows (std::move (rows));
     m_spells.FitAllColumnsToContent();
 
-    if (selected >= 0 && (size_t) selected < m_planner.GetPlan().offers.size())
+    if (selected >= 0 && (size_t) selected < m_planner.GetPlan().newSpells.size())
     {
         m_spells.SetSelectedRow (selected);
     }

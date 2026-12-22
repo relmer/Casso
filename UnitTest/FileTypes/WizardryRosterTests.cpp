@@ -4,6 +4,7 @@
 #include "FileTypes/WizardryRoster.h"
 #include "Machines/Apple2/Common/ProDosSkeleton.h"
 #include "Machines/Apple2/Common/VolumeImage.h"
+#include "WizardryMazeBuilder.h"
 
 using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 
@@ -213,7 +214,7 @@ public:
     }
 
 
-    //  The roster with ALDRIC out in the maze at (9, 10) on level 1, and
+    //  The roster with ALDRIC out in the maze on level 1, in block 5 at (1, 2), and
     //  MIRIEL, dead, in town.
     static std::vector<Byte> MakeRosterInMaze()
     {
@@ -221,47 +222,97 @@ public:
 
 
 
-        PutWord (bytes, 2 * WizardryRoster::kCharacterBytes + WizardryMaze::kOutAt, 1);
-        PutWord (bytes, WizardryMaze::kOutAt,      0);
         PutWord (bytes, WizardryMaze::kLocationAt, 0x0551);
 
         return bytes;
     }
 
 
-    //  Level 1's side among the other disks: the map, its heading and the
-    //  party's square.
-    TEST_METHOD (Decode_PartyInMaze_DrawsTheLevelFromItsSide)
+    static std::vector<const Paragraph *> GetMaps (const DecodedFile & file)
+    {
+        std::vector<const Paragraph *>  maps;
+
+        for (const Paragraph & paragraph : file.paragraphs)
+        {
+            if (!paragraph.picture.empty())
+            {
+                maps.push_back (&paragraph);
+            }
+        }
+
+        return maps;
+    }
+
+
+    //  The sides of levels 1 and 3 among the other disks: each level's maps
+    //  under a heading, the blocks apart from the rest in another picture,
+    //  and the party's square on level 1. Level 2 isn't listed.
+    TEST_METHOD (Decode_DrawsEachLevelThatHasItsSide)
     {
         std::vector<Byte>               bytes = MakeRosterInMaze();
-        std::vector<std::vector<Byte>>  sides (1, std::vector<Byte> (143360, 0));
+        std::vector<std::vector<Byte>>  sides { WizardryMazeBuilder::MakeSide (3), WizardryMazeBuilder::MakeSide (1) };
         DecodeOptions                   options;
         DecodedFile                     file;
         std::wstring                    error;
-        const Paragraph               * map   = nullptr;
+        std::vector<const Paragraph *>  maps;
+        std::vector<std::wstring>       texts;
 
 
 
-        sides[0][ProDosSkeleton::GetBlockByteOffset (sides[0].size(), WizardryMaze::kSideBlock, WizardryMaze::kSideAt)] = 2;
         options.otherDisks = sides;
 
         AssertSucceeded (WizardryRoster::Decode (bytes, MakeFacts ("PLAYER.DATA"), options, file, error));
 
-        Assert::IsTrue (HasText (file, L"Maze level 1, the party at 9 east, 10 north"));
+        maps  = GetMaps (file);
+        texts = GetTexts (file);
 
-        for (const Paragraph & paragraph : file.paragraphs)
-        {
-            map = paragraph.picture.empty() ? map : &paragraph;
-        }
+        Assert::IsTrue   (HasText (file, L"Party: Level 1, 8 east, 9 north"));
+        Assert::IsTrue   (HasText (file, L"The party   Door   Rock"));
+        Assert::IsTrue   (HasText (file, L"Level 1"));
+        Assert::IsFalse  (HasText (file, L"Level 2"));
+        Assert::IsTrue   (std::find (texts.begin(), texts.end(), L"Level 1") < std::find (texts.begin(), texts.end(), L"Level 3"));
+        Assert::AreEqual ((size_t) 4, maps.size(), L"two for each level");
+        Assert::IsTrue   (maps[0]->width < maps[0]->height, L"32 by 40 squares");
+        Assert::AreEqual (maps[1]->width, maps[1]->height, L"block 15");
 
-        Assert::IsNotNull (map);
-        Assert::IsTrue    (map->tips[(size_t) (WizardryMaze::kSide - 1 - 10) * WizardryMaze::kSide + 9].lines.size() == 2, L"where it is, then the party");
+        const PictureTip  & party = maps[0]->tips[(size_t) (39 - 18) * 32 + 9];
+        const PictureTip  & rock  = maps[0]->tips[(size_t) 39 * 32];
+
+        Assert::AreEqual ((size_t) 2, party.lines.size());
+        Assert::AreEqual (std::wstring (L"8 east, 9 north"), party.lines[0].second);
+        Assert::AreEqual (std::wstring (L"The party"),       party.lines[1].second);
+        Assert::AreEqual (std::wstring (L"1 west, 9 south"), rock.lines[0].second);
+        Assert::AreEqual (std::wstring (L"Rock"),            rock.lines[1].second);
+        Assert::IsTrue   (maps[0]->pingX >= 0);
+        Assert::IsTrue   (maps[1]->pingX < 0 && maps[2]->pingX < 0 && maps[3]->pingX < 0, L"one party");
     }
 
 
-    //  Without the side, a line has where the party is and which disk side
-    //  to put beside the saved game.
-    TEST_METHOD (Decode_PartyInMazeWithoutItsSide_ShowsTheSquare)
+    //  For the save summary, which reads only the characters.
+    TEST_METHOD (Decode_WithoutLevelMaps_HasOnlyTheCharacters)
+    {
+        std::vector<Byte>               bytes = MakeRosterInMaze();
+        std::vector<std::vector<Byte>>  sides { WizardryMazeBuilder::MakeSide (1) };
+        DecodeOptions                   options;
+        DecodedFile                     file;
+        std::wstring                    error;
+
+
+
+        options.otherDisks = sides;
+        options.levelMaps  = false;
+
+        AssertSucceeded (WizardryRoster::Decode (bytes, MakeFacts ("PLAYER.DATA"), options, file, error));
+
+        Assert::IsTrue  (GetMaps (file).empty());
+        Assert::IsFalse (HasText (file, L"Party: Level 1, 8 east, 9 north"));
+        Assert::IsTrue  (std::any_of (file.paragraphs.begin(), file.paragraphs.end(), [] (const Paragraph & p) { return p.table != nullptr; }));
+    }
+
+
+    //  Without the side, a line has the party's level and which disk side to
+    //  put beside the saved game.
+    TEST_METHOD (Decode_PartyInMazeWithoutItsSide_HasTheLevel)
     {
         std::vector<Byte>  bytes = MakeRosterInMaze();
         DecodedFile        file;
@@ -271,12 +322,52 @@ public:
 
         AssertSucceeded (WizardryRoster::Decode (bytes, MakeFacts ("PLAYER.DATA"), DecodeOptions(), file, error));
 
-        Assert::IsTrue (HasText (file, L"The party is on maze level 1, at 9 east, 10 north. To see the map, put the image of disk side B in this folder."));
+        Assert::IsTrue (HasText (file, L"Party: Level 1. To see the map, put the image of disk side B in this folder."));
+        Assert::IsTrue (GetMaps (file).empty());
     }
 
 
-    //  A party in town has no map and no line.
-    TEST_METHOD (Decode_PartyInTown_HasNoMap)
+    //  After a quick save the word at 38 is set.
+    TEST_METHOD (Decode_PartyQuickSaved_HasTheLevel)
+    {
+        std::vector<Byte>  bytes = MakeRosterInMaze();
+        DecodedFile        file;
+        std::wstring       error;
+
+
+
+        PutWord (bytes, 38, 1);
+
+        AssertSucceeded (WizardryRoster::Decode (bytes, MakeFacts ("PLAYER.DATA"), DecodeOptions(), file, error));
+
+        Assert::IsTrue (HasText (file, L"Party: Level 1. To see the map, put the image of disk side B in this folder."));
+    }
+
+
+    //  With the party in town, the levels' maps have no party.
+    TEST_METHOD (Decode_PartyInTown_DrawsTheLevelsWithoutIt)
+    {
+        std::vector<Byte>               bytes = MakeRoster();
+        std::vector<std::vector<Byte>>  sides { WizardryMazeBuilder::MakeSide (2) };
+        DecodeOptions                   options;
+        DecodedFile                     file;
+        std::wstring                    error;
+
+
+
+        options.otherDisks = sides;
+
+        AssertSucceeded (WizardryRoster::Decode (bytes, MakeFacts ("PLAYER.DATA"), options, file, error));
+
+        Assert::IsTrue   (HasText (file, L"Level 2"));
+        Assert::IsTrue   (HasText (file, L"Door   Rock"));
+        Assert::AreEqual ((size_t) 2, GetMaps (file).size());
+        Assert::IsTrue   (GetMaps (file)[0]->pingX < 0);
+    }
+
+
+    //  A party in town has no line, and there is no map without a maze side.
+    TEST_METHOD (Decode_PartyInTownWithoutTheSides_HasNoMap)
     {
         std::vector<Byte>  bytes = MakeRoster();
         DecodedFile        file;

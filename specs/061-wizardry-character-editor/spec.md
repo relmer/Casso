@@ -88,8 +88,10 @@ A party died or never returned, and its members show as out in the maze. The use
 **Acceptance Scenarios**:
 
 1. **Given** a character out in the maze, **When** the user chooses Return to town and OK, **Then** the record's in-maze flag and maze location are clear, and the preview shows its status.
-2. **Given** a character in town and a party member out in the maze, **When** the user chooses Join party, picks that member, and chooses OK, **Then** the record's in-maze flag is set and its maze location matches the chosen member's.
+2. **Given** a character in town and a party member out in the maze, **When** the user chooses Join party, picks that member's party, and chooses OK in both dialogs, **Then** the record's in-maze flag is set and its maze location matches the party's.
 3. **Given** no character out in the maze, **When** the dialog opens, **Then** Join party is disabled.
+4. **Given** parties on two squares, **When** the Join party dialog opens, **Then** it lists each party with its members and location, and a map of the selected party's level with its square marked.
+5. **Given** a scenario disk, **When** it is previewed, **Then** the roster is followed by a map of every maze level in order, with the party's square marked on its level.
 
 ---
 
@@ -120,7 +122,7 @@ A player wants a character at a higher level without the grind, or wants to undo
 
 1. **Given** the Level dialog, **When** the experience slider moves, **Then** the level shown is the highest level whose experience requirement, from the scenario's experience table for the class, is met.
 2. **Given** a new level, **When** it is shown, **Then** the most hit points are offered within the range the game can roll for that level, class, and vitality, and can be set anywhere in that range.
-3. **Given** a new level above the current one, **When** OK is chosen, **Then** spell points are set by the game's formula, and new spells are offered for every spell level the character can now cast.
+3. **Given** a new level above the current one, **When** OK is chosen, **Then** spell points are set by the game's formula, and the character learns new spells by the game's rolls, listed in the dialog.
 4. **Given** a lower level, **When** OK is chosen, **Then** the highest level reached is kept, as after a level drain in the game.
 6. **Given** the slider moves up past a level, **When** the level is gained, **Then** each attribute changes by the game's roll for that level, and its change from the starting value appears as +n or -n in the theme's good or bad color.
 7. **Given** the slider moves back down, **When** levels gained in the dialog are removed, **Then** their attribute changes are removed too. **When** it moves below the starting level, **Then** attributes decline for each level removed.
@@ -165,11 +167,12 @@ A player has changed several characters and wants to discard the changes to one 
 - A roster with no character records with a name, active or Lost: the button is disabled, with a tooltip stating that the disk has no characters.
 - A typed password with characters outside printable ASCII: rejected, since the game reads only keys the keyboard can type.
 - A character's class makes its current alignment invalid (a record edited elsewhere): the dialog shows the alignment as invalid until a valid one is chosen.
-- Join party when the chosen member's party has a full six characters: Join party is disabled for that member, with a tooltip stating that the party is full.
+- Join party when the selected party has a full six characters: OK is disabled in the Join party dialog, and a line under the list states that the party is full.
 - The image changes on disk while the dialog is open: OK reports that the file changed and doesn't write.
 - The write fails partway: the user sees an error. The image is left as it was before OK.
 - A Wizardry V slot not in use: the game fills it with the name `UNSET`, password `UNSET`, and status Lost. It isn't listed, in either group.
-- Wizardry V's maze fields aren't confirmed: Return to town and Join party are disabled for Wizardry V until a save with an out party confirms them.
+- Wizardry V saves the maze location in one word: Return to town clears it, and Join party copies it with the saved party counters (R-013). The location is displayed as the game prints it, the level and the distance east or west and north or south of the castle stairs.
+- A Wizardry V level's map and distances are on that level's disk side. When its image isn't in the saved game's folder, the location has the level only, the preview omits that level, and the Join party dialog has a line of text in place of the map.
 - Wizardry IV `WERDNA.DATA`: no button in the first release.
 - A character whose experience already exceeds its level, such as one that hasn't visited the inn: the Level dialog opens at the current level, and the slider shows the level the experience allows.
 - A class with no spells: the spell point lines show zeros or are hidden, the spell list is empty, and the Spell book shows every spell with none checked.
@@ -185,7 +188,8 @@ A player has changed several characters and wants to discard the changes to one 
 - **FR-004**: For the selected character, the dialog MUST edit the password, status, alignment, gold, hit points left, hit points most, age in years, and the six attributes. Race, class, level, and experience MUST be shown read-only; level and experience change through the Level dialog (FR-025).
 - **FR-005**: The password MUST be masked by default. A Show toggle MUST reveal it, and a Clear button MUST empty it.
 - **FR-006**: The password MUST accept at most 15 printable ASCII characters. It MUST be stored as typed for Wizardry I, II, and III, and in upper case for Wizardry V, as each game stores it.
-- **FR-007**: Status MUST be chosen from the game's status names read from the scenario file. Lost MUST be a choice only for a character that is Lost now.
+- **FR-007**: Status MUST be chosen from the game's status names read from the scenario file. Lost MUST be a choice only for a character that was Lost when the editor opened. A line under the status MUST state what the status does in the game and what ends it, and it is empty for OK. The dialog MUST be the same size for every status.
+- **FR-007a**: Choosing any status except Dead, Ashes, and Lost for a character that was Lost MUST write the same fields as Restore, with the chosen status. The list MUST show a character under Lost characters only while its status is Lost.
 - **FR-008**: Alignment MUST be chosen only from those valid for the class: Lord Good; Samurai Good or Neutral; Ninja Evil; Thief Neutral or Evil; Bishop Good or Evil; Priest Good or Evil; Fighter and Mage any.
 - **FR-009**: Changing the alignment MUST show a warning that lists each equipped item whose alignment doesn't match, and a warning when the character's out party would then mix Good and Evil. On Wizardry III, the warning MUST also state that alignment decides which parts of the quest the character can reach.
 - **FR-010**: Gold and experience MUST accept 0 to 999,999,999,999, the range of the game's three-word amount.
@@ -193,7 +197,7 @@ A player has changed several characters and wants to discard the changes to one 
 - **FR-012**: Each attribute MUST accept 3 to 18, the range the game rolls and allows.
 - **FR-013**: Age MUST be edited in whole years from 14 to 99. The weeks past the last whole year MUST be kept.
 - **FR-014**: Return to town MUST clear the in-maze flag and the maze location of a character out in the maze, since the game treats either one as out.
-- **FR-015**: Join party MUST copy the in-maze flag and the maze location of a chosen member who is out in the maze to a character in town. The dialog MUST state how that game picks the character up: by restarting the out party, or, in Wizardry I, when the next party reaches the square.
+- **FR-015**: Join party MUST copy the in-maze flag and the maze location of a party out in the maze to a character in town. The party MUST be chosen in a dialog that lists each party's members and location and has a map of the selected party's level with its square marked. The dialog MUST state how that game picks the character up: by restarting the out party, or, in Wizardry I, when the next party reaches the square.
 - **FR-016**: Any other field the game requires for FR-014 and FR-015 MUST be determined by testing in the game before release, and set by the same actions.
 - **FR-017**: The dialog MUST show an invalid field in red with a message, and OK MUST be disabled while any field is invalid.
 - **FR-018**: OK MUST write all changed records to the file in one operation. The file MUST stay the same size, and bytes outside the edited fields MUST stay the same.
@@ -203,10 +207,10 @@ A player has changed several characters and wants to discard the changes to one 
 - **FR-022**: A failed write MUST leave the image as it was before OK and MUST show the error.
 - **FR-023**: Every control in the dialog MUST be reachable and operable by keyboard: Tab order through the list and fields, arrow keys in the list, access keys on the buttons, Enter for OK, and Esc for Cancel.
 - **FR-024**: The edit logic MUST be testable without a window or a disk, with the write performed through a replaceable interface.
-- **FR-025**: A Level... button MUST open a Level dialog with an experience slider, and the resulting level, most hit points, and spell points. Moving the slider MUST set the level from the scenario's experience table for the class: the table's entries for levels 2 to 13, and a fixed step for each level past 13 (research.md R-011).
+- **FR-025**: A Level... button MUST open a Level dialog with an experience slider, and the resulting level, most hit points, and spell points. Moving the slider MUST set the level from the scenario's experience table for the class: the table's entries for levels 2 to 13, and a fixed step for each level past 13 (research.md R-011). The dialog MUST have a line of instructions at the top.
 - **FR-026**: The Level dialog MUST offer most hit points only within the range the game can produce for the level, class, and vitality (R-011). The value MUST default to the current most hit points when that is in range, and otherwise to the nearest end of the range.
 - **FR-027**: On OK, the Level dialog MUST set experience, level, most hit points, spell points by the game's formula, and the highest level reached when the new level is greater. Hit points left MUST be limited to the new most.
-- **FR-028**: When the level rises, the Level dialog MUST offer the spells of each spell level the character can now cast and doesn't know, checked by default. It MUST guarantee at least one known spell in each castable spell level, as the game does.
+- **FR-028**: For each level gained, the Level dialog MUST teach spells by the game's rule: in each spell level the character can cast, the first spell when none is known (one at random in Wizardry V), then each unknown spell when a roll of 0 to 29 is below I.Q. for a mage spell or Piety for a priest spell. Wizardry V never teaches ABRIEL. The rolls MUST be stored per level, so the same slider position produces the same spells until Reroll is chosen, which rolls them again with the attributes. The dialog MUST list the spells learned, read-only. A line beside Reroll MUST state what it rolls again.
 - **FR-029**: For each level gained, the Level dialog MUST apply the game's attribute changes (R-011), with one stored roll per level, so the same slider position produces the same result until Reroll is chosen. Removing a level gained in the dialog MUST remove its changes. Each level removed below the starting level MUST lower each attribute with the chance the game uses for a gain, never below 3. Each attribute's change from the starting value MUST appear as +n or -n in the theme's good or bad color. Each attribute MUST accept an override within 3 to 18 that stays while the slider moves. A Vitality that would fall to 2 MUST stop at 3, with a note that the game would have killed the character of old age.
 - **FR-030**: The main dialog MUST show spell points for the selected character as a Mage line and a Priest line, current over most for spell levels 1 to 7, read-only.
 - **FR-031**: The main dialog MUST show a scrolling list of the spells the selected character knows, with the columns Spell, Meaning, Kind, Level, Roll, and Effect.
@@ -214,6 +218,8 @@ A player has changed several characters and wants to discard the changes to one 
 - **FR-033**: The main dialog MUST show swings per round and the class abilities that depend on level, read-only, from the formulas in R-011.
 - **FR-034**: An Undo changes button MUST return every field of the selected character to the disk values, discarding its unsaved changes and keeping other characters' changes. It MUST be disabled when the character has no unsaved changes.
 - **FR-035**: Before the first write of a dialog session, a copy of the whole image file MUST be saved beside it, named `<name> backup <date> <time>.<extension>`. If the copy fails, the image MUST NOT be written.
+
+- **FR-036**: The preview of a Wizardry V disk image MUST appear in under half a second in a Debug build once its folder's images are decoded. Those images MUST be decoded on a background thread, once each until a file's size or modification time changes. The roster, the party's line, the legend and the level headings MUST appear before any map is drawn, without waiting for those images. The maps MUST be drawn on a background thread and added level by level under their headings, for Wizardry I to III as well. Once a map's size is known, its space MUST be the size of the map, so the text below doesn't move when the map is added. Selecting another file MUST discard maps not drawn yet, and a map MUST NOT be added to another file's preview. The finished preview MUST have the text, the maps and the tooltips of one made in a single pass.
 
 ### Key Entities
 
@@ -245,4 +251,4 @@ A player has changed several characters and wants to discard the changes to one 
 - CassoLink drives are excluded until writes through them are proven for this file.
 - Out of scope for the first release: editing race, class, and items, and Wizardry IV save slots. Spells are edited through the Level dialog and the Spell book.
 - Wizardry I's rules come from its source (R-011). Wizardry II and III are assumed to match, and are checked in the game. Wizardry V's spell table and experience rules differ and are confirmed before its Level dialog is enabled.
-- Wizardry V's in-maze flag and maze location offsets are not yet known; the maze actions wait for a save with an out party.
+- Wizardry V's maze location offsets are from the game's code (R-013), and are checked in the game on a level below the first.

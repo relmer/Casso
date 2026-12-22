@@ -47,7 +47,6 @@ public:
 
     //  The square of a party out in the maze, from the first character out.
     static bool     FindParty      (std::span<const Byte> bytes, WizardryMaze::Square & outSquare);
-    static void     DrawPartyLevel (std::span<const Byte> bytes, std::span<const std::vector<Byte>> otherDisks, std::vector<Paragraph> & ioParagraphs);
 
     //  The labels the game displays.
     static std::wstring  GetRaceName    (int race);
@@ -96,4 +95,7 @@ private:
     static bool          IsPlayerData  (const FileFacts & facts, std::span<const Byte> bytes);
     static bool          IsWerdnaData  (const FileFacts & facts, std::span<const Byte> bytes);
     static void          ListSlots     (std::span<const Byte> bytes, std::vector<Paragraph> & ioParagraphs);
-    static void          ListRoster    (std::span<const Byte> bytes, const std::vector<WizardryText::ItemName> & items, std::vector<Paragraph> & ioParagraphs);};
+    static void          ListRoster    (std::span<const Byte> bytes, const std::vector<WizardryText::ItemName> & items, std::vector<Paragraph> & ioParagraphs);
+    static void          DrawLevels    (std::span<const Byte> bytes, const DecodeOptions & options, std::vector<Paragraph> & ioParagraphs);
+    static void          AddHeading    (int level, bool hasParty, bool & ioHasLegend, std::vector<Paragraph> & ioParagraphs);
+};

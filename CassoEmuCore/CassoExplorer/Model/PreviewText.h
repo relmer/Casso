@@ -55,6 +55,11 @@ public:
     static std::vector<DxuiTextView::Row>  BuildDocumentRows  (const std::vector<Paragraph> & paragraphs, const SourceSyntax::Colors & colors = {},
                                                               TableForm form = TableForm::Cards, std::vector<int> * outRowParagraph = nullptr, int legendColumns = 0);
 
+    //  A paragraph's picture as a row's, or its space when it has no pixels
+    //  yet, or null when it has neither.
+    static std::shared_ptr<const DxuiTextView::Picture>  MakePicture (const Paragraph & paragraph);
+    static bool  HasPictureRow (const Paragraph & paragraph) { return !paragraph.picture.empty() || (paragraph.width > 0 && paragraph.height > 0); }
+
     //  A document run's color: green for Good, red for Bad and the muted
     //  text color for Muted, from the source colors, or zero for the text
     //  color.

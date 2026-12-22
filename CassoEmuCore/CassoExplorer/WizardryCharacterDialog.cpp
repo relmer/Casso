@@ -4,6 +4,7 @@
 #include "CassoExplorer/Model/IRosterWriteTarget.h"
 #include "CassoExplorer/Model/WizardryCharacterText.h"
 #include "CassoExplorer/Model/WizardryListKeys.h"
+#include "CassoExplorer/WizardryJoinDialog.h"
 #include "CassoExplorer/WizardryLevelDialog.h"
 #include "CassoExplorer/WizardrySpellBookDialog.h"
 #include "FileTypes/WizardrySpells.h"
@@ -603,6 +604,8 @@ void WizardryCharacterDialog::CreateFields()
 
     ExplorerTextStyles::Apply (m_note, ExplorerTextStyles::kFormNote);
     m_note.SetTextAlign (DxuiTextHAlign::Left, DxuiTextVAlign::Top);
+    ExplorerTextStyles::Apply (m_statusHint, ExplorerTextStyles::kFormNote);
+    m_statusHint.SetTextAlign (DxuiTextHAlign::Left, DxuiTextVAlign::Top);
     ExplorerTextStyles::Apply (m_abilities, ExplorerTextStyles::kFormNote);
     m_abilities.SetTextAlign (DxuiTextHAlign::Left, DxuiTextVAlign::Top);
 
@@ -648,11 +651,11 @@ void WizardryCharacterDialog::CreateFields()
         combo->SetPopupHost (GetPopupHost());
     }
 
-    m_status.SetSelect ([this] (int index) { if (!m_loading && index >= 0 && index < (int) m_statusShown.size()) { m_session->SetStatus    (m_current, m_statusShown[(size_t) index]); UpdateState(); } });
+    m_status.SetSelect ([this] (int index) { OnStatus (index); });
     m_align.SetSelect  ([this] (int index) { if (!m_loading && index >= 0 && index < (int) m_alignShown.size())  { m_session->SetAlignment (m_current, m_alignShown[(size_t) index]);  UpdateState(); } });
 
     m_returnToTown.SetOnClick ([this]() { m_session->ReturnToTown (m_current); m_joinNote.clear(); RefreshList(); LoadFields(); });
-    m_joinParty.SetOnClick    ([this]() { ShowJoinMenu(); });
+    m_joinParty.SetOnClick    ([this]() { ShowJoinDialog(); });
     m_restore.SetOnClick      ([this]() { m_session->Restore (m_current); RefreshList(); LoadFields(); });
     m_levelButton.SetOnClick  ([this]() { ShowLevelDialog(); });
     m_spellBook.SetOnClick    ([this]() { ShowSpellBook(); });
@@ -677,6 +680,7 @@ void WizardryCharacterDialog::CreateFields()
 //
 //  The header, the two columns and the sections below, in Tab order.
 //  Every row is visible for every character, so the sheet keeps one size.
+//  The line about the status has room for two lines, with or without text.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -712,6 +716,7 @@ void WizardryCharacterDialog::CreateRows()
     m_condition.SetLabelWidthDip (s_kFormLabelDip);
     m_condition.Init ({ Row { &m_conditionLabel, {}, false, s_kHeadingDip, true },
                         Row { &m_statusLabel,    { { &m_status, s_kComboDip } }, false, kRowDip },
+                        Row { nullptr,           { { &m_statusHint, 0 } }, false, s_kStatusHintDip },
                         Row { &m_alignLabel,     { { &m_align,  s_kComboDip } }, false, kRowDip },
                         Row { &m_hpLabel,        { { &m_hpLeft, s_kShortDip }, { &m_hpOf, s_kOfDip }, { &m_hpMost, s_kShortDip } }, false, kRowDip },
                         Row { &m_ageLabel,       { { &m_age,    s_kShortDip }, { &m_ageYears, s_kYearsDip } }, false, kRowDip },
@@ -861,6 +866,43 @@ void WizardryCharacterDialog::OnListSelection (int row)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  WizardryCharacterDialog::OnStatus
+//
+//  A Lost character given a living status is restored, which can change the
+//  hit points left, and the roster lists it in another group.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void WizardryCharacterDialog::OnStatus (int index)
+{
+    int  hpLeft = m_session->GetEdit (m_current).edited.hpLeft;
+
+
+
+    if (m_loading || index < 0 || index >= (int) m_statusShown.size())
+    {
+        return;
+    }
+
+    m_session->SetStatus (m_current, m_statusShown[(size_t) index]);
+
+    if (m_session->GetEdit (m_current).edited.hpLeft != hpLeft)
+    {
+        m_loading = true;
+        m_hpLeft.SetText (m_session->GetNumberText (m_current, RosterField::HpLeft, -1));
+        m_loading = false;
+    }
+
+    RefreshList();
+    UpdateState();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  WizardryCharacterDialog::IsItemRow
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -934,7 +976,8 @@ void WizardryCharacterDialog::RefreshList()
 
     if (row != m_rowEdits.end())
     {
-        m_list.SetSelectedRow ((int) (row - m_rowEdits.begin()));
+        m_listRow = (int) (row - m_rowEdits.begin());
+        m_list.SetSelectedRow (m_listRow);
     }
 }
 
@@ -1148,13 +1191,13 @@ void WizardryCharacterDialog::UpdateState()
     m_note.SetText     (note);
     m_note.SetTextRole (problems.empty() ? DxuiTextRole::Muted : DxuiTextRole::Error);
     m_location.SetText (m_session->DescribeLocation (m_current));
+    m_statusHint.SetText (WizardryCharacterText::GetStatusHint (c.status));
 
     //  Only the action that applies to where the character is.
-    m_location.SetVisible     (!edit.lost);
-    m_returnToTown.SetVisible (!edit.lost && inMaze);
-    m_joinParty.SetVisible    (!edit.lost && !inMaze);
-    m_restore.SetVisible      (edit.lost);
-    m_restore.SetEnabled      (isLost);
+    m_location.SetVisible     (!isLost);
+    m_returnToTown.SetVisible (!isLost && inMaze);
+    m_joinParty.SetVisible    (!isLost && !inMaze);
+    m_restore.SetVisible      (isLost);
     m_joinParty.SetEnabled    (m_session->CanJoinAnyParty (m_current));
     m_levelButton.SetEnabled  (m_session->CanChangeLevel (reason));
     m_levelReason = reason;
@@ -1204,70 +1247,25 @@ void WizardryCharacterDialog::Relayout()
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  WizardryCharacterDialog::ShowJoinMenu
-//
-//  The members out in the maze under a heading for each square. A member
-//  the character can't join is listed disabled, with the reason.
+//  WizardryCharacterDialog::ShowJoinDialog
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void WizardryCharacterDialog::ShowJoinMenu()
+void WizardryCharacterDialog::ShowJoinDialog()
 {
-    std::vector<DxuiPopupMenuItem>  items;
-    std::vector<size_t>             members = m_session->GetOutMembers();
-    std::wstring                    square;
+    size_t  member = 0;
 
 
 
-    if (GetPopupHost() == nullptr)
+    if (!WizardryJoinDialog::Show (GetHwnd(), m_theme, *m_session, m_current, member))
     {
         return;
     }
 
-    m_menuCommands.clear();
-
-    std::stable_sort (members.begin(), members.end(), [this] (size_t a, size_t b)
-    {
-        const int  * la = m_session->GetEdit (a).edited.location;
-        const int  * lb = m_session->GetEdit (b).edited.location;
-
-        return std::lexicographical_compare (la, la + 3, lb, lb + 3);
-    });
-
-    for (size_t member : members)
-    {
-        const WizardryCharacter        & m       = m_session->GetEdit (member).edited;
-        std::wstring                     reason;
-        bool                             allowed = m_session->CanJoinParty (m_current, member, reason);
-        std::wstring                     heading = std::format (L"Level {}, {} east, {} north", m.location[2], m.location[0], m.location[1]);
-        std::shared_ptr<DxuiCommand>     command = std::make_shared<DxuiCommand>();
-
-        if (member == m_current)
-        {
-            continue;
-        }
-
-        if (heading != square)
-        {
-            square = heading;
-            items.push_back (DxuiPopupMenuItem::ForHeader (heading));
-        }
-
-        command->label     = reason.empty() ? m.name : std::format (L"{} ({})", m.name, reason);
-        command->isEnabled = [allowed]() { return allowed; };
-        command->dispatch  = [this, member]()
-        {
-            m_session->JoinParty (m_current, member);
-            m_joinNote = m_session->GetJoinNote();
-            RefreshList();
-            LoadFields();
-        };
-
-        items.push_back (DxuiPopupMenuItem::ForCommand (command));
-        m_menuCommands.push_back (std::move (command));
-    }
-
-    DxuiContextMenu::ShowUnder (*GetPopupHost(), m_joinParty.GetBounds(), std::move (items));
+    m_session->JoinParty (m_current, member);
+    m_joinNote = m_session->GetJoinNote();
+    RefreshList();
+    LoadFields();
 }
 
 
@@ -1375,7 +1373,7 @@ void WizardryCharacterDialog::ShowLevelDialog()
 //  WizardryCharacterDialog::LoadSpells
 //
 //  The spell grid, the spells known, swings per round, and the
-//  abilities, for a game whose rules are known.
+//  abilities.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -1383,7 +1381,6 @@ void WizardryCharacterDialog::LoadSpells()
 {
     const WizardryCharacter                                   & c       = m_session->GetEdit (m_current).edited;
     RosterEditSession::Game                                     game    = m_session->GetGame();
-    bool                                                        has     = WizardryCharacter::HasSpellFields (game);
     WizardryLevelRules::SpellPoints                             mage    = {};
     WizardryLevelRules::SpellPoints                             priest  = {};
     std::array<std::wstring, WizardryCharacter::kSpellLevels>   cells[2];
@@ -1396,31 +1393,27 @@ void WizardryCharacterDialog::LoadSpells()
     m_mageNames   = {};
     m_priestNames = {};
 
-    if (has)
+    WizardryLevelRules::GetSpellPoints (game, c.kind, c.level, c.spellsKnown, mage, priest);
+
+    for (int index : m_session->GetKnownSpells (m_current))
     {
-        WizardryLevelRules::GetSpellPoints (c.kind, c.level, c.spellsKnown, mage, priest);
+        const WizardrySpell  * spell = WizardrySpells::FindSpell (game, index);
 
-        for (int index : m_session->GetKnownSpells (m_current))
+        if (spell == nullptr || spell->level < 1 || spell->level > WizardryCharacter::kSpellLevels)
         {
-            const WizardrySpell  * spell = WizardrySpells::FindSpell (game, index);
-
-            if (spell == nullptr || spell->level < 1 || spell->level > WizardryCharacter::kSpellLevels)
-            {
-                continue;
-            }
-
-            (spell->isMage ? m_mageNames : m_priestNames)[(size_t) spell->level - 1].push_back (spell->name);
-            all.push_back (spell->name);
+            continue;
         }
 
-        lines.push_back (std::format (L"Swings per round: {}", m_session->GetSwings (m_current)));
+        (spell->isMage ? m_mageNames : m_priestNames)[(size_t) spell->level - 1].push_back (spell->name);
+        all.push_back (spell->name);
     }
 
-    //  A game whose spells aren't read has a hyphen in every cell.
+    lines.push_back (std::format (L"Swings per round: {}", m_session->GetSwings (m_current)));
+
     for (int i = 0; i < WizardryCharacter::kSpellLevels; i++)
     {
-        cells[0][(size_t) i] = WizardryCharacterText::GetSpellCell (has ? c.mageSp[i]   : 0, mage[(size_t) i]);
-        cells[1][(size_t) i] = WizardryCharacterText::GetSpellCell (has ? c.priestSp[i] : 0, priest[(size_t) i]);
+        cells[0][(size_t) i] = WizardryCharacterText::GetSpellCell (c.mageSp[i],   mage[(size_t) i]);
+        cells[1][(size_t) i] = WizardryCharacterText::GetSpellCell (c.priestSp[i], priest[(size_t) i]);
     }
 
     for (const std::wstring & line : m_session->GetAbilities (m_current))
@@ -1439,7 +1432,6 @@ void WizardryCharacterDialog::LoadSpells()
     m_grid.SetRow       (false, true, cells[1]);
     m_spellLine.SetText (m_spellSummary);
     m_abilities.SetText (abilities);
-    m_spellBook.SetEnabled (has);
 }
 
 

@@ -5,6 +5,7 @@
 #include "CassoExplorer/Model/IRosterWriteTarget.h"
 #include "FileTypes/WizardryCharacter.h"
 #include "FileTypes/WizardryLevelRules.h"
+#include "FileTypes/WizardryMaze.h"
 #include "FileTypes/WizardryScenario.h"
 
 class WizardryLevelPlanner;
@@ -47,7 +48,8 @@ struct CharacterEdit
 
     WizardryCharacter                      original;
     WizardryCharacter                      edited;
-    bool                                   lost = false;   // Lost when the editor opened
+    bool                                   lost     = false;   // Lost when the editor opened
+    bool                                   restored = false;   // Lost when the editor opened, then brought back
     std::set<std::pair<RosterField, int>>  unreadable;
 
     bool                  IsChanged () const { return edited != original || !unreadable.empty(); }
@@ -77,15 +79,32 @@ public:
 
     static constexpr int  kPartyMax = 6;
 
-    HRESULT  Open (std::span<const Byte> fileBytes, const std::wstring & fileName);
+    //  The characters on one square of the maze, and whether a character can
+    //  join them. `reason` is why not.
+    struct OutParty
+    {
+        std::vector<size_t>  members;
+        std::wstring         names;
+        std::wstring         location;
+        bool                 canJoin = false;
+        std::wstring         reason;
+    };
+
+    //  `diskSectors` is the disk the file is on, in DOS order, for Wizardry
+    //  V, whose experience table is in another file.
+    HRESULT  Open (std::span<const Byte> fileBytes, const std::wstring & fileName, std::span<const Byte> diskSectors = {});
+
+    //  Wizardry V's maze levels, each on another disk side: the sectors of
+    //  the sides in the image's folder.
+    void     SetMazeSides (std::span<const std::vector<Byte>> sides);
 
     Game                   GetGame       () const { return m_game; }
     const std::wstring   & GetFileName   () const { return m_fileName; }
     size_t                 GetEditCount  () const { return m_edits.size(); }
     const CharacterEdit  & GetEdit       (size_t edit) const { return m_edits[edit]; }
 
-    //  The edits of the characters that were listed as active and as Lost,
-    //  each in disk order.
+    //  The edits of the characters whose status isn't Lost, and of those whose
+    //  status is, each in disk order.
     std::vector<size_t>    GetActive     () const;
     std::vector<size_t>    GetLost       () const;
 
@@ -101,12 +120,15 @@ public:
     std::vector<int>       GetAlignmentChoices (size_t edit) const;
 
     void                   SetPassword   (size_t edit, const std::wstring & password);
+
+    //  A character that was Lost when the editor opened gets Restore's changes
+    //  too, the first time its status is one of a living character.
     void                   SetStatus     (size_t edit, int status);
     void                   SetAlignment  (size_t edit, int alignment);
 
     //  A number field from its text: a level raises the highest level to
-    //  match, and an age in years is stored with the original weeks past
-    //  the year.
+    //  match, or in Wizardry V sets it, and an age in years is stored with
+    //  the original weeks past the year.
     void                   SetNumber     (size_t edit, RosterField field, int attribute, const std::wstring & text);
     std::wstring           GetNumberText (size_t edit, RosterField field, int attribute) const;
 
@@ -119,9 +141,10 @@ public:
     void                   Restore        (size_t edit);
 
     //  The character as it is on the disk, discarding every unsaved change.
-    void                   UndoChanges    (size_t edit) { m_edits[edit].edited = m_edits[edit].original; m_edits[edit].unreadable.clear(); }
+    void                   UndoChanges    (size_t edit) { m_edits[edit].edited = m_edits[edit].original; m_edits[edit].unreadable.clear(); m_edits[edit].restored = false; }
 
-    //  The maze actions, for a game whose maze fields are known.
+    //  The maze actions, and a character's place as displayed beside them
+    //  and in the list of parties.
     bool                   CanReturnToTown  (size_t edit) const;
     void                   ReturnToTown     (size_t edit);
     std::vector<size_t>    GetOutMembers    () const;
@@ -131,8 +154,14 @@ public:
     std::wstring           GetJoinNote      () const;
     std::wstring           DescribeLocation (size_t edit) const;
 
-    //  The Level dialog: whether the game's level rules are known, the
-    //  scenario's experience table, and the plan's values into the edit.
+    //  The parties out in the maze, one for each square, by level, for a
+    //  character to join, and the map of a member's level with the square
+    //  marked. With no map, `outNoMap` is the text in its place.
+    std::vector<OutParty>  GetOutParties    (size_t edit) const;
+    bool                   MakePartyMap     (size_t member, Paragraph & outMap, std::wstring & outNoMap) const;
+
+    //  The Level dialog: whether the scenario's experience table was found,
+    //  the table, and the plan's values into the edit.
     bool                                         CanChangeLevel     (std::wstring & outReason) const;
     const WizardryLevelRules::ExperienceTable  & GetExperienceTable () const { return m_experience; }
     void                                         ApplyLevelPlan     (size_t edit, const WizardryLevelPlanner & planner);
@@ -158,9 +187,10 @@ public:
     static std::wstring  GetEditBlockReason (bool isImage, bool isWriteProtected, bool isLink, int characterCount);
 
 private:
-    bool  IsOnSquare      (const WizardryCharacter & character, const WizardryCharacter & member) const;
-    int   CountOnSquare   (size_t member) const;
-    void  AddItemWarnings (const WizardryCharacter & character, std::vector<std::wstring> & ioWarnings) const;
+    bool  IsOnSquare            (const WizardryCharacter & character, const WizardryCharacter & member) const;
+    int   CountOnSquare         (size_t member) const;
+    bool  MakeWizardry5PartyMap (const WizardryCharacter & member, Paragraph & outMap) const;
+    void  AddItemWarnings       (const WizardryCharacter & character, std::vector<std::wstring> & ioWarnings) const;
 
     std::vector<Byte>                     m_fileBytes;
     std::wstring                          m_fileName;
@@ -170,4 +200,5 @@ private:
     std::vector<size_t>                   m_offsets;
     WizardryLevelRules::ExperienceTable   m_experience;
     bool                                  m_hasExperience = false;
+    std::map<int, WizardryMaze::Level>    m_mazeLevels;               // Wizardry V, by level from 1
 };

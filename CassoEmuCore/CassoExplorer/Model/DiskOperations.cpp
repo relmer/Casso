@@ -496,6 +496,33 @@ DiskOperations::Result DiskOperations::Read (const std::string & imagePath, cons
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  DiskOperations::ReadSectors
+//
+////////////////////////////////////////////////////////////////////////////////
+
+DiskOperations::Result DiskOperations::ReadSectors (const std::string & imagePath, std::vector<Byte> & outSectors)
+{
+    DiskImageSession::OpenedImage  opened;
+    Result                         result = OpenVolume (imagePath, opened);
+
+
+
+    outSectors.clear();
+
+    if (result.Succeeded())
+    {
+        outSectors = std::move (opened.sectors);
+    }
+
+    return result;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  DiskOperations::TryOpenBlockVolume
 //
 //  The block image open for Read when it is the same file with the same choice

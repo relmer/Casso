@@ -30,6 +30,40 @@ void DxuiTextView::SetRows (std::vector<Row> rows)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  DxuiTextView::SetPicture
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DxuiTextView::SetPicture (int row, std::shared_ptr<const Picture> picture)
+{
+    std::shared_ptr<const Picture>  before;
+    bool                            isRow      = row >= 0 && row < (int) m_layout.GetRows().size();
+    bool                            isSameSize = false;
+
+
+
+    if (!isRow)
+    {
+        return;
+    }
+
+    before     = m_layout.GetRows()[(size_t) row].picture;
+    isSameSize = before != nullptr && picture != nullptr && before->width == picture->width && before->height == picture->height;
+
+    m_layout.SetPicture (row, std::move (picture));
+
+    if (!isSameSize)
+    {
+        Rebuild();
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  DxuiTextView::SetProportional
 //
 ////////////////////////////////////////////////////////////////////////////////

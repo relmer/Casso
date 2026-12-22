@@ -1,6 +1,8 @@
 #include "Pch.h"
 #include "../EhmTestHelper.h"
+#include "../FileTypes/WizardryMazeBuilder.h"
 #include "../FileTypes/WizardryScenarioBuilder.h"
+#include "../FileTypes/WizardryVolumeBuilder.h"
 #include "CassoExplorer/Model/IWizardryRandom.h"
 #include "CassoExplorer/Model/RosterEditSession.h"
 #include "CassoExplorer/Model/WizardryLevelPlanner.h"
@@ -432,10 +434,132 @@ static void PutOut (std::vector<Byte> & bytes, size_t slot, int x, int y, int le
         edit = session.GetEdit (kDeleted);
 
         Assert::AreEqual (WizardryCharacter::kStatusOk, edit.edited.status);
-        Assert::IsFalse  (edit.edited.IsOut());
+        Assert::IsFalse  (edit.edited.IsOut (session.GetGame()));
         Assert::AreEqual (1, edit.edited.hpLeft);
         Assert::IsTrue   (edit.lost);
+        Assert::IsTrue   (session.GetLost().empty(), L"no longer in the Lost group");
+        Assert::IsTrue   (session.GetActive() == std::vector<size_t> { kGandalf, kDeleted, kArthur });
         Assert::IsTrue   (session.CanCommit());
+    }
+
+
+    //  A Lost character with a square saved and no hit points left.
+    static std::vector<Byte> MakeLostInMaze()
+    {
+        std::vector<Byte>  bytes = MakeScenario();
+
+
+
+        PutOut (bytes, kDeleted, 7, 8, 2);
+        WizardryScenarioBuilder::PutWord (bytes, GetRecordAt (kDeleted) + 134, 0);
+
+        return bytes;
+    }
+
+
+    //  Restore's bytes for that character, with a status.
+    static std::vector<Byte> MakeRestored (int status)
+    {
+        std::vector<Byte>  bytes = MakeLostInMaze();
+
+
+
+        PutOut (bytes, kDeleted, 0, 0, 0);
+        WizardryScenarioBuilder::PutWord (bytes, GetRecordAt (kDeleted) + 32,  0);
+        WizardryScenarioBuilder::PutWord (bytes, GetRecordAt (kDeleted) + 40,  status);
+        WizardryScenarioBuilder::PutWord (bytes, GetRecordAt (kDeleted) + 134, 1);
+
+        return bytes;
+    }
+
+
+    TEST_METHOD (ALivingStatusForALostCharacterWritesTheRestoredBytes)
+    {
+        for (int status = WizardryCharacter::kStatusOk; status < WizardryCharacter::kStatusDead; status++)
+        {
+            RosterEditSession  session;
+
+            Open (session, MakeLostInMaze());
+
+            session.SetStatus (kDeleted, status);
+
+            Assert::IsTrue (session.BuildBytes() == MakeRestored (status));
+            Assert::IsTrue (session.GetLost().empty());
+            Assert::IsTrue (session.CanCommit());
+        }
+    }
+
+
+    TEST_METHOD (StatusOkForALostCharacterMatchesRestore)
+    {
+        RosterEditSession  byStatus;
+        RosterEditSession  byRestore;
+
+        Open (byStatus,  MakeLostInMaze());
+        Open (byRestore, MakeLostInMaze());
+
+        byStatus.SetStatus (kDeleted, WizardryCharacter::kStatusOk);
+        byRestore.Restore  (kDeleted);
+
+        Assert::IsTrue (byStatus.BuildBytes() == byRestore.BuildBytes());
+        Assert::IsTrue (byStatus.GetLost()    == byRestore.GetLost());
+        Assert::IsTrue (byStatus.GetActive()  == byRestore.GetActive());
+    }
+
+
+    //  Dead and Ashes write only the status, and a living status after either
+    //  is a restore.
+    TEST_METHOD (DeadOrAshesForALostCharacterChangesOnlyTheStatus)
+    {
+        for (int status : { WizardryCharacter::kStatusDead, WizardryCharacter::kStatusAshes })
+        {
+            RosterEditSession  session;
+            std::vector<Byte>  expected = MakeLostInMaze();
+
+            Open (session, expected);
+            WizardryScenarioBuilder::PutWord (expected, GetRecordAt (kDeleted) + 40, status);
+
+            session.SetStatus (kDeleted, status);
+            Assert::IsTrue (session.BuildBytes() == expected);
+
+            session.SetStatus (kDeleted, WizardryCharacter::kStatusOk);
+            Assert::IsTrue (session.BuildBytes() == MakeRestored (WizardryCharacter::kStatusOk));
+        }
+    }
+
+
+    TEST_METHOD (LostAgainAfterARestoreReturnsToTheLostGroup)
+    {
+        RosterEditSession  session;
+
+        Open (session, MakeLostInMaze());
+
+        session.SetStatus (kDeleted, WizardryCharacter::kStatusOk);
+        session.SetStatus (kDeleted, WizardryCharacter::kStatusLost);
+        Assert::IsTrue (session.GetLost() == std::vector<size_t> { kDeleted });
+
+        session.UndoChanges (kDeleted);
+        Assert::IsTrue (session.BuildBytes() == MakeLostInMaze());
+
+        session.SetStatus (kDeleted, WizardryCharacter::kStatusAfraid);
+        Assert::IsTrue (session.BuildBytes() == MakeRestored (WizardryCharacter::kStatusAfraid));
+    }
+
+
+    //  The square of a character that wasn't Lost isn't cleared.
+    TEST_METHOD (AStatusForACharacterInTheMazeChangesOnlyTheStatus)
+    {
+        RosterEditSession  session;
+        std::vector<Byte>  expected = MakeScenario();
+
+        PutOut (expected, kArthur, 2, 3, 1);
+        WizardryScenarioBuilder::PutWord (expected, GetRecordAt (kArthur) + 40, WizardryCharacter::kStatusDead);
+        Open (session, expected);
+
+        session.SetStatus (kArthur, WizardryCharacter::kStatusOk);
+        WizardryScenarioBuilder::PutWord (expected, GetRecordAt (kArthur) + 40, WizardryCharacter::kStatusOk);
+
+        Assert::IsTrue (session.BuildBytes() == expected);
     }
 
 
@@ -468,11 +592,11 @@ static void PutOut (std::vector<Byte> & bytes, size_t slot, int x, int y, int le
 
         Assert::IsTrue   (session.CanReturnToTown (kArthur));
         Assert::IsFalse  (session.CanReturnToTown (kGandalf));
-        Assert::AreEqual (std::wstring (L"Out: level 1"), session.DescribeLocation (kArthur));
+        Assert::AreEqual (std::wstring (L"Level 1, 2 east, 3 north"), session.DescribeLocation (kArthur));
 
         session.ReturnToTown (kArthur);
 
-        Assert::IsFalse  (session.GetEdit (kArthur).edited.IsOut());
+        Assert::IsFalse  (session.GetEdit (kArthur).edited.IsOut (session.GetGame()));
         Assert::AreEqual (std::wstring (L"In town"), session.DescribeLocation (kArthur));
     }
 
@@ -534,6 +658,63 @@ static void PutOut (std::vector<Byte> & bytes, size_t slot, int x, int y, int le
     }
 
 
+    //  DELETED, no longer Lost, and ARTHUR are out on two squares.
+    TEST_METHOD (EachSquareIsAPartyToJoin)
+    {
+        RosterEditSession                         session;
+        std::vector<Byte>                         bytes  = MakeScenario();
+        std::vector<RosterEditSession::OutParty>  parties;
+        Paragraph                                 map;
+        std::wstring                              noMap;
+
+        WizardryScenarioBuilder::PutWord (bytes, GetRecordAt (kDeleted) + 40, 0);
+        PutOut (bytes, kDeleted, 5, 6, 1);
+        PutOut (bytes, kArthur,  2, 3, 1);
+        Open (session, bytes);
+
+        parties = session.GetOutParties (kGandalf);
+
+        Assert::AreEqual ((size_t) 2, parties.size());
+        Assert::IsTrue   (parties[0].members == std::vector<size_t> { kArthur });
+        Assert::AreEqual (std::wstring (L"ARTHUR"),                   parties[0].names);
+        Assert::AreEqual (std::wstring (L"Level 1, 2 east, 3 north"), parties[0].location);
+        Assert::IsTrue   (parties[0].canJoin);
+        Assert::AreEqual (std::wstring (L"Level 1, 5 east, 6 north"), parties[1].location);
+
+        Assert::IsTrue   (session.MakePartyMap (kArthur, map, noMap));
+        Assert::IsTrue   (noMap.empty());
+        Assert::IsTrue   (map.pingX > 0 && map.pingX < map.width / 5, L"the third square from the west");
+
+        session.JoinParty (kGandalf, kArthur);
+        parties = session.GetOutParties (kDeleted);
+
+        Assert::AreEqual ((size_t) 1, parties.size());
+        Assert::AreEqual (std::wstring (L"GANDALF, ARTHUR"), parties[0].names);
+    }
+
+
+    TEST_METHOD (APartyThatCanNotBeJoinedHasItsReason)
+    {
+        RosterEditSession                         session;
+        std::vector<Byte>                         bytes  = MakeScenario();
+        std::vector<RosterEditSession::OutParty>  parties;
+        Paragraph                                 map;
+        std::wstring                              noMap;
+
+        PutOut (bytes, kArthur, 0, 0, 0xFFFF);
+        Open (session, bytes);
+
+        parties = session.GetOutParties (kGandalf);
+
+        Assert::AreEqual ((size_t) 1, parties.size());
+        Assert::IsFalse  (parties[0].canJoin);
+        Assert::AreEqual (std::wstring (L"Unreachable"),                            parties[0].location);
+        Assert::AreEqual (std::wstring (L"This party is unreachable in the game."), parties[0].reason);
+        Assert::IsFalse  (session.MakePartyMap (kArthur, map, noMap));
+        Assert::AreEqual (std::wstring (L"No map: no square is saved for this party."), noMap);
+    }
+
+
     TEST_METHOD (TheJoinNoteMatchesTheGame)
     {
         RosterEditSession  first;
@@ -575,7 +756,8 @@ static void PutOut (std::vector<Byte> & bytes, size_t slot, int x, int y, int le
     }
 
 
-    TEST_METHOD (TheLevelDialogIsOfferedForWizardryIOnly)
+    //  Wizardry V's needs the disk's DRAGON.DATA.
+    TEST_METHOD (TheLevelDialogIsOfferedWithAnExperienceTable)
     {
         RosterEditSession  scenario;
         RosterEditSession  player;
@@ -584,10 +766,16 @@ static void PutOut (std::vector<Byte> & bytes, size_t slot, int x, int y, int le
         Open (scenario, MakeScenario());
         Open (player,   MakePlayer(), L"PLAYER.DATA");
 
-        Assert::IsTrue  (scenario.CanChangeLevel (reason));
-        Assert::IsTrue  (reason.empty());
-        Assert::IsFalse (player.CanChangeLevel (reason));
-        Assert::IsFalse (reason.empty());
+        Assert::IsTrue   (scenario.CanChangeLevel (reason));
+        Assert::IsTrue   (reason.empty());
+        Assert::IsFalse  (player.CanChangeLevel (reason));
+        Assert::AreEqual (std::wstring (L"The scenario has no experience table."), reason);
+
+        AssertSucceeded (player.Open (MakePlayer(), L"PLAYER.DATA", WizardryVolumeBuilder::MakeDisk()));
+
+        Assert::IsTrue   (player.CanChangeLevel (reason));
+        Assert::IsTrue   (reason.empty());
+        Assert::AreEqual ((uint64_t) 800, player.GetExperienceTable().entries[0][1]);
     }
 
 
@@ -611,7 +799,7 @@ static void PutOut (std::vector<Byte> & bytes, size_t slot, int x, int y, int le
         }
 
         Open (session, before);
-        planner.Init (session.GetEdit (kGandalf).edited, table, random);
+        planner.Init (session.GetGame(), session.GetEdit (kGandalf).edited, table, random);
         planner.SetLevel (14);
         session.ApplyLevelPlan (kGandalf, planner);
 
@@ -682,8 +870,153 @@ static void PutOut (std::vector<Byte> & bytes, size_t slot, int x, int y, int le
 
         Assert::AreEqual (1, session.GetSwings (kGandalf));
         Assert::AreEqual (std::wstring (L"To-hit bonus: +2"), session.GetAbilities (kGandalf)[0]);
-        Assert::IsTrue   (player.GetAbilities (0).empty());
-        Assert::IsTrue   (player.GetSpellPointText (0, true).empty());
+        Assert::AreEqual (1, player.GetSwings (0));
+        Assert::AreEqual (std::wstring (L"Disarm a trap on maze level 1: 2%. Reduced by 1% for each level below."), player.GetAbilities (0)[1]);
         Assert::IsTrue   (player.GetKnownSpells (0).empty());
+
+        player.SetSpellKnown (0, 32, true);
+
+        Assert::IsTrue   (player.GetKnownSpells (0) == std::vector<int> { 32 });
+    }
+
+
+    static constexpr size_t  kPlayerBytes = 246;
+
+
+    //  Three Wizardry V records with 0xEE in every byte the editor doesn't
+    //  decode: OUT1 and OUT2 on level 2, in block 5 at 1 east and 2 north,
+    //  OUT2 after a quick save, and TOWN, with every location byte 0.
+    static std::vector<Byte> MakePlayerParty()
+    {
+        std::vector<Byte>  bytes (3 * kPlayerBytes, (Byte) 0xEE);
+        const char       * names[] = { "OUT1", "OUT2", "TOWN" };
+
+        for (size_t i = 0; i < 3; i++)
+        {
+            size_t  at = i * kPlayerBytes;
+
+            std::fill (bytes.begin() + at, bytes.begin() + at + 130, (Byte) 0);
+            WizardryScenarioBuilder::PutString (bytes, at,       names[i]);
+            WizardryScenarioBuilder::PutWord   (bytes, at + 36,  WizardryCharacter::kAlignGood);
+            WizardryScenarioBuilder::PutWord   (bytes, at + 38,  i == 1 ? 1 : 0);
+            WizardryScenarioBuilder::PutWord   (bytes, at + 42,  20 * 52);
+            WizardryScenarioBuilder::PutWord   (bytes, at + 44,  10 | (10 << 5) | (10 << 10));
+            WizardryScenarioBuilder::PutWord   (bytes, at + 46,  10 | (10 << 5) | (10 << 10));
+            WizardryScenarioBuilder::PutWord   (bytes, at + 100, 3);
+            WizardryScenarioBuilder::PutWord   (bytes, at + 104, 12);
+            WizardryScenarioBuilder::PutWord   (bytes, at + 170, i == 2 ? 0 : 1 | (2 << 3) | (5 << 6) | (2 << 10));
+
+            for (size_t k = 206; k < 230; k++)
+            {
+                bytes[at + k] = (Byte) (i == 2 ? 0 : k);
+            }
+        }
+
+        return bytes;
+    }
+
+
+    TEST_METHOD (Wizardry5sReturnToTownClearsTheLocation)
+    {
+        RosterEditSession  session;
+        std::vector<Byte>  expected = MakePlayerParty();
+
+        Open (session, expected, L"PLAYER.DATA");
+
+        Assert::AreEqual (std::wstring (L"Level 2"), session.DescribeLocation (1), L"without the level's disk side");
+        Assert::IsTrue   (session.CanReturnToTown (1));
+        Assert::IsFalse  (session.CanReturnToTown (2));
+
+        session.ReturnToTown (1);
+
+        WizardryScenarioBuilder::PutWord (expected, kPlayerBytes + 38,  0);
+        WizardryScenarioBuilder::PutWord (expected, kPlayerBytes + 170, 0);
+
+        Assert::AreEqual (std::wstring (L"In town"), session.DescribeLocation (1));
+        Assert::IsTrue   (session.CanCommit());
+        Assert::IsTrue   (session.BuildBytes() == expected);
+    }
+
+
+    TEST_METHOD (Wizardry5sJoinPartyCopiesTheLocationAndCounters)
+    {
+        RosterEditSession  session;
+        std::vector<Byte>  expected = MakePlayerParty();
+        std::wstring       reason;
+
+        Open (session, expected, L"PLAYER.DATA");
+
+        Assert::IsTrue (session.GetOutMembers() == std::vector<size_t> { 0, 1 });
+        Assert::IsTrue (session.CanJoinAnyParty (2));
+        Assert::IsTrue (session.CanJoinParty (2, 1, reason));
+
+        session.JoinParty (2, 1);
+
+        std::copy_n (expected.begin() + kPlayerBytes + 170, 2,  expected.begin() + 2 * kPlayerBytes + 170);
+        std::copy_n (expected.begin() + kPlayerBytes + 206, 24, expected.begin() + 2 * kPlayerBytes + 206);
+
+        Assert::AreEqual (std::wstring (L"Level 2"), session.DescribeLocation (2));
+        Assert::IsTrue   (session.BuildBytes() == expected);
+        Assert::IsTrue   (session.GetJoinNote().find (L"restarts") != std::wstring::npos);
+    }
+
+
+    //  The party's square is block 5's at (1, 2), which is (137, 138) with
+    //  level 1's origins.
+    TEST_METHOD (Wizardry5sPartyMapIsFromTheLevelsDiskSide)
+    {
+        RosterEditSession                         session;
+        std::vector<std::vector<Byte>>            sides { WizardryMazeBuilder::MakeSide (1) };
+        std::vector<RosterEditSession::OutParty>  parties;
+        Paragraph                                 map;
+        std::wstring                              noMap;
+
+        Open (session, MakePlayerParty(), L"PLAYER.DATA");
+        session.SetMazeSides (sides);
+
+        Assert::IsFalse  (session.MakePartyMap (0, map, noMap));
+        Assert::AreEqual (std::wstring (L"No map: the disk side for this level isn't in this folder."), noMap);
+        Assert::IsTrue   (map.picture.empty());
+
+        sides.push_back (WizardryMazeBuilder::MakeSide (2));
+        session.SetMazeSides (sides);
+        parties = session.GetOutParties (2);
+
+        Assert::AreEqual ((size_t) 1, parties.size());
+        Assert::AreEqual (std::wstring (L"OUT1, OUT2"),               parties[0].names);
+        Assert::AreEqual (std::wstring (L"Level 2, 8 east, 9 north"), parties[0].location);
+        Assert::IsTrue   (session.MakePartyMap (0, map, noMap));
+        Assert::IsTrue   (map.pingX > 0 && map.width < map.height);
+    }
+
+
+    //  The word at 38 set with no maze level.
+    TEST_METHOD (AWizardry5PartyInTownIsNotOut)
+    {
+        RosterEditSession  session;
+        std::vector<Byte>  bytes = MakePlayerParty();
+
+        WizardryScenarioBuilder::PutWord (bytes, 2 * kPlayerBytes + 38, 1);
+        Open (session, bytes, L"PLAYER.DATA");
+
+        Assert::IsFalse  (session.CanReturnToTown (2));
+        Assert::AreEqual (std::wstring (L"In town"), session.DescribeLocation (2));
+    }
+
+
+    TEST_METHOD (Wizardry5sLevelSetsTheHighestLevel)
+    {
+        RosterEditSession  session;
+
+        Open (session, MakePlayerParty(), L"PLAYER.DATA");
+
+        session.SetNumber (0, RosterField::Level, -1, L"7");
+        Assert::AreEqual (7, session.GetEdit (0).edited.maxLevel);
+
+        session.SetNumber (0, RosterField::Level, -1, L"2");
+        Assert::AreEqual (2, session.GetEdit (0).edited.maxLevel);
+
+        session.SetNumber (0, RosterField::Level, -1, L"3");
+        Assert::IsFalse (session.GetEdit (0).IsChanged());
     }
 };

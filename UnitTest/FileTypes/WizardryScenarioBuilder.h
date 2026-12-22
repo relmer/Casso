@@ -151,4 +151,25 @@ public:
 
         return bytes;
     }
+
+
+    //  The scenario with its maze level this many times, in blocks added at
+    //  the end of the file.
+    static std::vector<Byte> MakeScenarioWithLevels (int levels)
+    {
+        std::vector<Byte>  bytes = MakeScenario();
+        std::vector<Byte>  maze (bytes.begin() + kMazeBlock * WizardryScenario::kBlockBytes, bytes.begin() + (kMazeBlock + 2) * WizardryScenario::kBlockBytes);
+
+
+
+        PutWord (bytes, 58 + 2 * WizardryScenario::kZoneMaze, levels);
+        PutWord (bytes, 90 + 2 * WizardryScenario::kZoneMaze, kBlocks);
+
+        for (int i = 0; i < levels; i++)
+        {
+            bytes.insert (bytes.end(), maze.begin(), maze.end());
+        }
+
+        return bytes;
+    }
 };

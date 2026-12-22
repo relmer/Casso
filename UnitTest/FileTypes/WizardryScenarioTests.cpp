@@ -148,8 +148,8 @@ public:
         Assert::IsTrue (armor.runs[3].color == RunColor::Muted);
         Assert::IsFalse (HasText (file, std::wstring (s_kpszCheckMark) + L" equipped     "), L"No legend");
         Assert::IsFalse (HasText (file, L"DELETED"));
-        Assert::IsFalse (std::any_of (file.paragraphs.begin(), file.paragraphs.end(), [] (const Paragraph & p) { return !p.picture.empty(); }),
-                         L"no map, with no character in the maze");
+        Assert::IsTrue  (HasText (file, L"Level 1"), L"The level's map is there with no character in the maze");
+        Assert::IsFalse (std::any_of (file.paragraphs.begin(), file.paragraphs.end(), [] (const Paragraph & p) { return p.pingX >= 0; }), L"and has no party");
         Assert::IsTrue  (file.notes.empty());
     }
 
@@ -174,7 +174,7 @@ public:
 
         auto  map = std::find_if (file.paragraphs.begin(), file.paragraphs.end(), [] (const Paragraph & p) { return !p.picture.empty(); });
 
-        Assert::IsTrue   (HasText (file, L"Maze level 1, the party at 1 east, 0 north"));
+        Assert::IsTrue   (HasText (file, L"Party: Level 1, 1 east, 0 north"));
         Assert::IsTrue   (map != file.paragraphs.end());
         Assert::IsTrue   (map->canZoom, L"The map zooms and pans");
         Assert::IsTrue   (map->pingX > map->width / 16 && map->pingX < map->width / 8 && map->pingY > map->height - map->height / 16,
@@ -183,9 +183,49 @@ public:
         Assert::IsTrue   (FindParagraph (file, L"Status Dead   HP 40/52   Gold 14,321   Exp 2,500").runs[1].color == RunColor::Bad);
         Assert::IsTrue   (FindParagraph (file, L"GANDALF   Level 13 Elf Mage, Evil").runs[0].color == RunColor::Bad, L"A dead character's name is red");
         Assert::IsTrue   (FindRoster (file).records[0].cells[0].color == RunColor::Bad, L"in the table too");
-        Assert::IsTrue   (map < std::find_if (file.paragraphs.begin(), file.paragraphs.end(), [] (const Paragraph & p) { return p.table != nullptr; }),
-                          L"The map is above the party");
+        Assert::IsTrue   (map > std::find_if (file.paragraphs.begin(), file.paragraphs.end(), [] (const Paragraph & p) { return p.table != nullptr; }),
+                          L"The map is below the roster");
         Assert::IsFalse  (HasText (file, L"The party is the gold circle."), L"No legend: the map has tips");
+    }
+
+
+    //  A map for each level in order, with the party on its level only.
+    TEST_METHOD (Decode_DrawsEveryLevel)
+    {
+        std::vector<Byte>          bytes     = WizardryScenarioBuilder::MakeScenarioWithLevels (3);
+        size_t                     character = WizardryScenarioBuilder::kCharacterBlock * WizardryScenario::kBlockBytes;
+        DecodedFile                file;
+        std::wstring               error;
+        std::vector<std::wstring>  headings;
+        std::vector<bool>          hasParty;
+
+
+
+        WizardryScenarioBuilder::PutWord (bytes, character + 32,  1);
+        WizardryScenarioBuilder::PutWord (bytes, character + 200, 4);
+        WizardryScenarioBuilder::PutWord (bytes, character + 202, 5);
+        WizardryScenarioBuilder::PutWord (bytes, character + 204, 2);
+
+        AssertSucceeded (WizardryScenario::Decode (bytes, MakeFacts ("SCENARIO.DATA"), DecodeOptions(), file, error));
+
+        for (size_t i = 1; i < file.paragraphs.size(); i++)
+        {
+            if (!file.paragraphs[i].picture.empty())
+            {
+                headings.push_back (GetText (file.paragraphs[i - 1]));
+                hasParty.push_back (file.paragraphs[i].pingX >= 0);
+            }
+        }
+
+        Assert::IsTrue (HasText (file, L"Party: Level 2, 4 east, 5 north"));
+        Assert::IsTrue (headings == std::vector<std::wstring> { L"Level 1", L"Level 2", L"Level 3" });
+        Assert::IsTrue (hasParty == std::vector<bool> { false, true, false });
+        Assert::IsTrue (file.notes.empty());
+
+        bytes.resize (bytes.size() - 2 * WizardryScenario::kBlockBytes);
+        AssertSucceeded (WizardryScenario::Decode (bytes, MakeFacts ("SCENARIO.DATA"), DecodeOptions(), file, error));
+
+        Assert::IsTrue (file.notes == std::vector<std::wstring> { L"The file ends before maze level 3." });
     }
 
 
@@ -229,8 +269,8 @@ public:
 
 
     //  Wizardry III adds 1000 to the item number of what a new character buys.
-    //  Such a character out in the maze with no square saved gets a note in
-    //  place of the map.
+    //  Such a character out in the maze with no square saved gets a line
+    //  about that.
     TEST_METHOD (Decode_ItemNumberPast1000_AndAPartyOutWithNoSquare)
     {
         std::vector<Byte>  bytes     = WizardryScenarioBuilder::MakeScenario();
@@ -247,7 +287,7 @@ public:
 
         Assert::IsTrue (HasText (file, std::wstring (L"      LONG SWORD\t") + s_kpszCheckMark + L" equipped"), L"Item 1000 is item 0");
         Assert::IsTrue (HasText (file, L"Status Out, in the maze   HP 40/52   Gold 14,321   Exp 2,500"));
-        Assert::IsTrue (HasText (file, L"No map: the party is still in the maze, and no square is saved for it. To get them back, choose Recover in the boot disk's Utilities menu."));
+        Assert::IsTrue (HasText (file, L"The party is still in the maze, and no square is saved for it. To get them back, choose Recover in the boot disk's Utilities menu."));
     }
 
 

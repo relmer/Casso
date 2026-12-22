@@ -14,9 +14,9 @@
 //  WizardryScenario
 //
 //  The SCENARIO.DATA file of Wizardry I, II and III as the saved game: the
-//  roster of characters with each one's inventory, and a map of the maze
-//  level the party is on. The game saves its characters to the same file as
-//  its monsters, items and maze levels, which aren't listed.
+//  roster of characters with each one's inventory, and a map of each maze
+//  level with the party's square marked. The game saves its characters to
+//  the same file as its monsters and items, which aren't listed.
 //
 //  The file is records of UCSD Pascal types. Block 0 is the table of
 //  contents: the scenario's name as a STRING[40], then four arrays of eight
@@ -88,9 +88,19 @@ public:
     //  with the square at partyX and partyY marked as the party's.
     static void  RenderLevel  (std::span<const Byte> level, int partyX, int partyY, std::vector<uint32_t> & outBgra, int & outWidth, int & outHeight);
 
-    //  A Wizardry V maze level as a picture with the party's square marked,
-    //  under a heading and over a legend.
-    static void  DrawWizardry5Level (std::span<const Byte> walls, const WizardryMaze::Square & party, std::vector<Paragraph> & ioParagraphs);
+    //  A maze level, from 1, as a paragraph with its picture and a tip for
+    //  each square. A party's square is marked, or none when partyX is -1.
+    //  False when the level isn't in the file.
+    static bool  MakeLevelMap (std::span<const Byte> bytes, const Contents & contents, int level, int partyX, int partyY, Paragraph & outMap);
+
+    //  A cluster of a Wizardry V level's blocks as MakeLevelMap makes a
+    //  level, with the party's square marked when it is in the cluster, and
+    //  the legend of such maps.
+    static void       MakeWizardry5Map    (const WizardryMaze::Level & level, const WizardryMaze::Cluster & cluster, const WizardryMaze::Point * party, Paragraph & outMap);
+    static Paragraph  MakeWizardry5Legend (bool hasParty);
+
+    //  A map's size, with no picture yet.
+    static Paragraph  ReserveMap          (int columns, int rows);
 
     //  The game's number in Roman numerals and its title, from the name in
     //  the table of contents.
@@ -144,6 +154,9 @@ private:
     static constexpr size_t  kSquareTypesAt    = 760;
     static constexpr int     kWordBits         = 16;
 
+    //  What a wall reader returns for a side that isn't drawn.
+    static constexpr int     kNoSide           = -1;
+
     //  A square's fill color, 0 for none, and whether it has a special
     //  square's dot.
     struct SquareLook
@@ -155,14 +168,16 @@ private:
     using WallReader = std::function<int (int x, int y, int direction)>;
     using LookReader = std::function<SquareLook (int x, int y)>;
 
-    static void          RenderGrid   (int squares, const WallReader & getWall, const LookReader & getLook, int partyX, int partyY, std::vector<uint32_t> & outBgra, int & outWidth, int & outHeight);
+    static void          RenderGrid   (int columns, int rows, const WallReader & getWall, const LookReader & getLook, int partyX, int partyY, std::vector<uint32_t> & outBgra, int & outWidth, int & outHeight);
     static int           ReadPacked   (std::span<const Byte> bytes, size_t at, size_t rowBytes, int bits, int x, int y);
     static std::wstring  GetName      (const std::vector<std::wstring> & names, int index);
 
     static std::wstring  GetItemName    (std::span<const Byte> bytes, const Contents & contents, int item, bool identified);
     static void          ListRoster     (std::span<const Byte> bytes, const Contents & contents, std::vector<Paragraph> & ioParagraphs, std::vector<std::wstring> & ioNotes);
     static void          AddItemStates  (bool equipped, bool cursed, bool identified, std::vector<Run> & ioRuns);
-    static void          DrawPartyLevel (std::span<const Byte> bytes, const Contents & contents, std::vector<Paragraph> & ioParagraphs, std::vector<std::wstring> & ioNotes);
+    static void          DrawLevels     (std::span<const Byte> bytes, const Contents & contents, const DecodeOptions & options, std::vector<Paragraph> & ioParagraphs, std::vector<std::wstring> & ioNotes);
     static bool          IsPartyOut     (std::span<const Byte> bytes, const Contents & contents);
     static void          AddSquareTips  (std::span<const Byte> level, int partyX, int partyY, Paragraph & ioMap);
+    static void          SetTipGrid     (int columns, int rows, Paragraph & ioMap);
+    static void          SetPing        (int column, int row, int rows, Paragraph & ioMap);
 };

@@ -118,6 +118,50 @@ public:
     }
 
 
+    //  Replacing a picture with one of the same size doesn't clear the
+    //  selection. With another size, the text is laid out again.
+    TEST_METHOD (SetPicture_OfTheSameSize_DoesNotMoveTheText)
+    {
+        DxuiTextView  view;
+        auto          space   = std::make_shared<DxuiTextView::Picture>();
+        auto          drawn   = std::make_shared<DxuiTextView::Picture>();
+        auto          taller  = std::make_shared<DxuiTextView::Picture>();
+        size_t        lines   = 0;
+
+
+
+        space->width   = 100;
+        space->height  = 100;
+        *drawn         = *space;
+        *taller        = *space;
+        taller->height = 200;
+        drawn->bgra.assign  (100 * 100, 0xFF336699);
+        taller->bgra.assign (100 * 200, 0xFF336699);
+
+        LayOut (view, 400, 400);
+        view.SetRows ({ MakeRow ({ L"A", L"one" }), MakeRow ({ L"" }), MakeRow ({ L"B", L"two" }) });
+        view.SetPicture (1, space);
+
+        lines = view.GetLayout().GetLines().size();
+        Assert::IsTrue (lines > 3, L"the space is several lines");
+
+        Mouse (view, DxuiMouseEventKind::Down, 6 + 3 * 8, 6 + 4);
+        Mouse (view, DxuiMouseEventKind::Move, 6 + 6 * 8, 6 + 4);
+        Mouse (view, DxuiMouseEventKind::Up,   6 + 6 * 8, 6 + 4);
+
+        view.SetPicture (1, drawn);
+
+        Assert::AreEqual (lines, view.GetLayout().GetLines().size());
+        Assert::IsTrue   (view.GetLayout().GetRows()[1].picture == drawn);
+        Assert::IsTrue   (view.GetSelection().HasSelection());
+
+        view.SetPicture (1, taller);
+        Assert::IsTrue   (view.GetLayout().GetLines().size() > lines);
+
+        view.SetPicture (9, drawn);
+    }
+
+
     //  A press and a drag on the text go to the selection.
     TEST_METHOD (Drag_GoesToTheSelection)
     {

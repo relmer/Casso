@@ -2,6 +2,7 @@
 #include "../EhmTestHelper.h"
 #include "../EmuTests/FakeDiskFileIo.h"
 #include "FileTypes/WizardryMaze.h"
+#include "WizardryMazeBuilder.h"
 #include "Machines/Apple2/Common/ProDosSkeleton.h"
 
 using namespace Microsoft::VisualStudio::CppUnitTestFramework;
@@ -15,7 +16,7 @@ using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 //  WizardryMazeTests
 //
 //  Wizardry V's maze: the square a character's record saves, a level's
-//  walls, and the disk sides found beside the saved game.
+//  walls and block origins, places as text, and the disk sides found beside the saved game.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -41,31 +42,17 @@ public:
     }
 
 
-    //  The same side as sectors in DOS order, as the decoder gets it.
-    static std::vector<Byte> MakeSectors (int side, Byte firstWall)
-    {
-        std::vector<Byte>  sectors (kDiskBytes, 0);
-
-
-
-        sectors[ProDosSkeleton::GetBlockByteOffset (kDiskBytes, WizardryMaze::kSideBlock, WizardryMaze::kSideAt)] = (Byte) side;
-        sectors[ProDosSkeleton::GetBlockByteOffset (kDiskBytes, WizardryMaze::kWallsBlock, 0)]                   = firstWall;
-
-        return sectors;
-    }
-
-
     //  The words saved for the four squares the party quit the game on, and
     //  the far corner of the deepest level.
     TEST_METHOD (ReadSquare_DecodesTheSavedWord)
     {
-        struct { int word; int x; int y; int level; }  cases[] =
+        struct { int word; int x; int y; int level; int block; }  cases[] =
         {
-            { 0x0421, 1, 4,  1 },
-            { 0x0439, 1, 7,  1 },
-            { 0x0513, 3, 10, 1 },
-            { 0x0551, 9, 10, 1 },
-            { 7 | (7 << 3) | (15 << 6) | (8 << 10), 31, 31, 8 },
+            { 0x0421, 1, 4,  1, 0 },
+            { 0x0439, 1, 7,  1, 0 },
+            { 0x0513, 3, 2, 1, 4 },
+            { 0x0551, 1, 2, 1, 5 },
+            { 7 | (7 << 3) | (15 << 6) | (8 << 10), 7, 7, 8, 15 },
         };
 
 
@@ -77,47 +64,113 @@ public:
             Assert::AreEqual (expected.x,     square.x);
             Assert::AreEqual (expected.y,     square.y);
             Assert::AreEqual (expected.level, square.level);
+            Assert::AreEqual (expected.block, square.block);
         }
     }
 
 
-    //  A square's east side from the first table, its north side from the
-    //  second, by the word for its column and 8-row band. Sides off the edge
-    //  wrap to the far one.
-    TEST_METHOD (GetWall_ReadsEachTableAndWraps)
+    //  Level n is on side n + 1, whatever order the sides come in.
+    TEST_METHOD (FindLevel_ReadsTheWallsAndOriginsOfTheLevelsSide)
     {
-        std::vector<Byte>  walls (WizardryMaze::kWallsBytes, 0);
-        size_t             band = 2 * (size_t) WizardryMaze::kSide;
+        std::vector<std::vector<Byte>>  sides { WizardryMazeBuilder::MakeSide (3, 0x44), WizardryMazeBuilder::MakeSide (1, 0x22), WizardryMazeBuilder::MakeSide (2, 0x33) };
+        WizardryMaze::Level             level;
 
 
 
-        walls[2 * 3]                                       = 1 << 4;      // (3, 2) east: a wall
-        walls[band + 2 * 5 + 1]                            = 2 << 2;      // (5, 13) east: a door
-        walls[WizardryMaze::kNorthAt + 2 * 31]             = 3;           // (31, 0) north: a hidden door
-
-        Assert::AreEqual (1, WizardryMaze::GetWall (walls, 3,  2,  false));
-        Assert::AreEqual (2, WizardryMaze::GetWall (walls, 5,  13, false));
-        Assert::AreEqual (3, WizardryMaze::GetWall (walls, 31, 0,  true));
-        Assert::AreEqual (3, WizardryMaze::GetWall (walls, -1, 32, true), L"wraps to (31, 0)");
-        Assert::AreEqual (0, WizardryMaze::GetWall (walls, 3,  2,  true));
+        Assert::IsTrue   (WizardryMaze::FindLevel (sides, 2, level));
+        Assert::AreEqual ((int) 0x33, (int) level.walls[0]);
+        Assert::IsTrue   (WizardryMaze::FindLevel (sides, 1, level));
+        Assert::AreEqual ((int) 0x22, (int) level.walls[0]);
+        Assert::IsTrue   (level.xOrigins == WizardryMazeBuilder::kXOrigins);
+        Assert::IsTrue   (level.yOrigins == WizardryMazeBuilder::kYOrigins);
+        Assert::IsFalse  (WizardryMaze::FindLevel (sides, 5, level), L"no side 6");
+        Assert::IsFalse  (WizardryMaze::FindLevel (sides, 0, level));
     }
 
 
-    //  Level n's walls are on side n + 1, whatever order the sides come in.
-    TEST_METHOD (FindWalls_PicksTheSideOfTheLevel)
+    TEST_METHOD (GetPoint_AddsTheBlocksOrigin)
     {
-        std::vector<std::vector<Byte>>  sides { MakeSectors (4, 0x44), MakeSectors (2, 0x22), MakeSectors (3, 0x33) };
-        std::vector<Byte>               walls;
+        WizardryMaze::Level  level = WizardryMazeBuilder::MakeLevel();
 
 
 
-        Assert::IsTrue   (WizardryMaze::FindWalls (sides, 2, walls));
-        Assert::AreEqual (WizardryMaze::kWallsBytes, walls.size());
-        Assert::AreEqual ((int) 0x33, (int) walls[0]);
-        Assert::IsTrue   (WizardryMaze::FindWalls (sides, 1, walls));
-        Assert::AreEqual ((int) 0x22, (int) walls[0]);
-        Assert::IsFalse  (WizardryMaze::FindWalls (sides, 5, walls), L"no side 6");
-        Assert::IsFalse  (WizardryMaze::FindWalls (sides, 0, walls));
+        Assert::IsTrue   (WizardryMaze::GetPoint ({ 1, 1, 1, 0 },  level) == WizardryMaze::Point { 129, 129 }, L"the castle stairs");
+        Assert::IsTrue   (WizardryMaze::GetPoint ({ 0, 0, 1, 3 },  level) == WizardryMaze::Point { 144, 120 });
+        Assert::IsTrue   (WizardryMaze::GetPoint ({ 7, 2, 1, 15 }, level) == WizardryMaze::Point { 27, 22 });
+        Assert::AreEqual (3,  WizardryMaze::FindBlock (level, { 151, 127 }));
+        Assert::AreEqual (15, WizardryMaze::FindBlock (level, { 20, 20 }));
+        Assert::AreEqual (-1, WizardryMaze::FindBlock (level, { 128, 127 }), L"rock south of block 0");
+        Assert::AreEqual (-1, WizardryMaze::FindBlock (level, { 152, 128 }), L"rock east of block 2");
+    }
+
+
+    TEST_METHOD (GetPositionText_IsTheLevelAndTheDistanceFromTheStairs)
+    {
+        WizardryMaze::Level  level = WizardryMazeBuilder::MakeLevel();
+
+
+
+        Assert::AreEqual (std::wstring (L"Level 1, 0 east, 0 north"),     WizardryMaze::GetPositionText ({ 1, 1, 1, 0 },  &level));
+        Assert::AreEqual (std::wstring (L"Level 1, 1 west, 1 south"),     WizardryMaze::GetPositionText ({ 0, 0, 1, 0 },  &level));
+        Assert::AreEqual (std::wstring (L"Level 1, 15 east, 9 south"),    WizardryMaze::GetPositionText ({ 0, 0, 1, 3 },  &level));
+        Assert::AreEqual (std::wstring (L"Level 1, 109 west, 109 south"), WizardryMaze::GetPositionText ({ 0, 0, 1, 15 }, &level));
+        Assert::AreEqual (std::wstring (L"Level 2"),                      WizardryMaze::GetPositionText ({ 3, 4, 2, 5 },  nullptr), L"no disk side");
+        Assert::AreEqual (std::wstring (L"Level 3, 4 east, 5 north"),     WizardryMaze::GetPositionText (3, 4, 5));
+    }
+
+
+    //  A south or west side is the neighbor's north or east side, in another
+    //  block too, and a wall where no block is beyond it.
+    TEST_METHOD (GetWall_DoesNotWrap)
+    {
+        WizardryMaze::Level  level = WizardryMazeBuilder::MakeLevel();
+
+
+
+        level.walls[2 * 3]                                         = 1 << 4;      // block 0 (3, 2) east: a wall
+        level.walls[2 * 7]                                         = 2;           // block 0 (7, 0) east: a door
+        level.walls[WizardryMaze::kNorthAt + 2 * (3 * 8 + 4) + 1]  = 3 << 6;      // block 3 (4, 7) north: a hidden door
+
+        Assert::AreEqual (1, WizardryMaze::GetWall (level, { 131, 130 }, WizardryMaze::kEast));
+        Assert::AreEqual (1, WizardryMaze::GetWall (level, { 132, 130 }, WizardryMaze::kWest));
+        Assert::AreEqual (0, WizardryMaze::GetWall (level, { 131, 130 }, WizardryMaze::kNorth));
+        Assert::AreEqual (2, WizardryMaze::GetWall (level, { 136, 128 }, WizardryMaze::kWest),  L"block 1's west side is block 0's east side");
+        Assert::AreEqual (3, WizardryMaze::GetWall (level, { 148, 128 }, WizardryMaze::kSouth), L"block 2 is north of block 3");
+        Assert::AreEqual (1, WizardryMaze::GetWall (level, { 128, 128 }, WizardryMaze::kWest),  L"no block to the west");
+        Assert::AreEqual (1, WizardryMaze::GetWall (level, { 128, 128 }, WizardryMaze::kSouth), L"no block to the south");
+        Assert::AreEqual (0, WizardryMaze::GetWall (level, { 128, 128 }, WizardryMaze::kNorth));
+        Assert::AreEqual (1, WizardryMaze::GetWall (level, { 50, 50 },   WizardryMaze::kNorth), L"rock");
+    }
+
+
+    TEST_METHOD (FindClusters_GroupsTheBlocksThatTouch)
+    {
+        WizardryMaze::Level                 level    = WizardryMazeBuilder::MakeLevel();
+        std::vector<WizardryMaze::Cluster>  clusters = WizardryMaze::FindClusters (level);
+
+
+
+        Assert::AreEqual ((size_t) 2,  clusters.size());
+        Assert::AreEqual ((size_t) 15, clusters[0].blocks.size());
+        Assert::AreEqual (128,         clusters[0].left);
+        Assert::AreEqual (120,         clusters[0].bottom);
+        Assert::AreEqual (32,          clusters[0].width);
+        Assert::AreEqual (40,          clusters[0].height);
+        Assert::IsTrue   (clusters[1].blocks == std::vector<int> { 15 });
+        Assert::AreEqual (8,           clusters[1].width);
+        Assert::AreEqual (8,           clusters[1].height);
+
+        level.xOrigins = { 118, 126, 134, 118, 126, 134, 118, 126, 134, 9,  13, 205, 213, 147, 155, 161 };
+        level.yOrigins = { 118, 118, 118, 126, 126, 126, 134, 134, 134, 13, 21, 63,  60,  217, 222, 214 };
+        clusters       = WizardryMaze::FindClusters (level);
+
+        Assert::AreEqual ((size_t) 4, clusters.size(), L"level 8's blocks");
+        Assert::AreEqual ((size_t) 9, clusters[0].blocks.size());
+        Assert::IsTrue   (clusters[1].blocks == std::vector<int> { 13, 14, 15 });
+        Assert::IsTrue   (clusters[2].blocks == std::vector<int> { 9, 10 });
+        Assert::IsTrue   (clusters[3].blocks == std::vector<int> { 11, 12 });
+        Assert::AreEqual (16, clusters[3].width);
+        Assert::AreEqual (11, clusters[3].height);
     }
 
 
@@ -147,5 +200,66 @@ public:
         Assert::AreEqual ((size_t) 1, sides.size());
         Assert::AreEqual (2, WizardryMaze::GetSide (sides[0]));
         Assert::AreEqual ((int) 0x22, (int) sides[0][ProDosSkeleton::GetBlockByteOffset (sides[0].size(), WizardryMaze::kWallsBlock, 0)]);
+    }
+
+
+    //  Each file is read once until its size or modification time changes,
+    //  including one that isn't a maze side.
+    TEST_METHOD (FindSides_ReadsEachFileOnce)
+    {
+        FakeDiskFileIo                  fileIo;
+        std::vector<std::vector<Byte>>  sides;
+
+
+
+        fileIo.files["C:\\WizCache\\A.po"] = MakeBlockOrderSide (1, 0x11);
+        fileIo.files["C:\\WizCache\\B.po"] = MakeBlockOrderSide (2, 0x22);
+        fileIo.files["C:\\WizCache\\S.po"] = MakeBlockOrderSide (1, 0x55);
+
+        for (const auto & [path, bytes] : fileIo.files)
+        {
+            fileIo.stamps[path] = FileStamp { bytes.size(), 100 };
+        }
+
+        Assert::IsFalse (WizardryMaze::AreSidesCached (fileIo, "C:\\WizCache\\A.po"));
+
+        WizardryMaze::FindSides (fileIo, "C:\\WizCache\\A.po", sides);
+        Assert::AreEqual (2, fileIo.wholeReads);
+        Assert::IsTrue   (WizardryMaze::AreSidesCached (fileIo, "C:\\WizCache\\A.po"));
+
+        WizardryMaze::FindSides (fileIo, "C:\\WizCache\\A.po", sides);
+        Assert::AreEqual (2, fileIo.wholeReads, L"both from the cache");
+        Assert::AreEqual ((size_t) 1, sides.size());
+        Assert::AreEqual (2, WizardryMaze::GetSide (sides[0]));
+
+        fileIo.files["C:\\WizCache\\B.po"]               = MakeBlockOrderSide (3, 0x33);
+        fileIo.stamps["C:\\WizCache\\B.po"].modifiedUnix = 101;
+        Assert::IsFalse (WizardryMaze::AreSidesCached (fileIo, "C:\\WizCache\\A.po"));
+
+        WizardryMaze::FindSides (fileIo, "C:\\WizCache\\A.po", sides);
+        Assert::AreEqual (3, fileIo.wholeReads, L"only the changed file");
+        Assert::AreEqual (3, WizardryMaze::GetSide (sides[0]));
+    }
+
+
+    //  A file that can't be read is read again by the next call.
+    TEST_METHOD (FindSides_ReadsAFailedFileAgain)
+    {
+        FakeDiskFileIo                  fileIo;
+        std::vector<std::vector<Byte>>  sides;
+
+
+
+        fileIo.files["C:\\WizFail\\A.po"]  = MakeBlockOrderSide (1, 0x11);
+        fileIo.files["C:\\WizFail\\B.po"]  = MakeBlockOrderSide (2, 0x22);
+        fileIo.stamps["C:\\WizFail\\B.po"] = FileStamp { kDiskBytes, 100 };
+
+        fileIo.failNextRead = true;
+        WizardryMaze::FindSides (fileIo, "C:\\WizFail\\A.po", sides);
+        Assert::IsTrue  (sides.empty());
+        Assert::IsFalse (WizardryMaze::AreSidesCached (fileIo, "C:\\WizFail\\A.po"));
+
+        WizardryMaze::FindSides (fileIo, "C:\\WizFail\\A.po", sides);
+        Assert::AreEqual ((size_t) 1, sides.size());
     }
 };

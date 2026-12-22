@@ -18,10 +18,11 @@ class RosterEditSession;
 //
 //  WizardryLevelDialog
 //
-//  A character's level, set from its experience: a slider over the levels
+//  A character's level, set from its experience: a line of instructions, a
+//  slider over the levels
 //  and the exact experience, the level, the most hit points within the
 //  level's range, the spell points, the attributes with their changes, the
-//  new spells, and Reroll. OK writes the plan into the session's edit.
+//  spells learned by the level, and Reroll. OK writes the plan into the session's edit.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -44,7 +45,7 @@ private:
     void  OnExperienceText (const std::wstring & text);
 
     static constexpr int  s_kWidthDip      = 640;
-    static constexpr int  s_kHeightDip     = 720;
+    static constexpr int  s_kHeightDip     = 780;
     static constexpr int  s_kSliderDip     = 300;
     static constexpr int  s_kNumberDip     = 150;
     static constexpr int  s_kShortDip      = 70;
@@ -54,6 +55,9 @@ private:
     static constexpr int  s_kSpellsDip     = 180;
     static constexpr int  s_kButtonDip     = 110;
     static constexpr int  s_kNoteDip       = 40;
+    static constexpr int  s_kPromptDip     = 40;
+    static constexpr int  s_kRerollDip     = 40;
+    static constexpr int  s_kButtonTallDip = 30;
     static constexpr int  s_kSliderLevels  = 50;
 
     const IDxuiTheme          * m_theme   = nullptr;
@@ -62,6 +66,7 @@ private:
     bool                        m_loading = false;
     WizardryLevelPlanner        m_planner;
 
+    DxuiLabel                   m_prompt;
     DxuiLabel                   m_expLabel;
     DxuiSlider                  m_slider;
     DxuiTextInput               m_exp;
@@ -81,6 +86,7 @@ private:
     DxuiLabel                   m_spellsLabel;
     DxuiListView                m_spells;
     DxuiButton                  m_reroll { L"Reroll" };
+    DxuiLabel                   m_rerollNote;
     DxuiLabel                   m_note;
     AppleFilePropertiesPanel  * m_body   = nullptr;
 };

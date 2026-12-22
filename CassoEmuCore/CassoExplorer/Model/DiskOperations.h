@@ -129,6 +129,10 @@ public:
     //  share its name, which DOS 3.3 allows.
     Result  Read (const std::string & imagePath, const std::string & name, FilePayload & outPayload, size_t catalogIndex = kNoIndex);
 
+    //  The image's sectors as every volume reads them: a 140K disk in DOS
+    //  order, any other in block order.
+    Result  ReadSectors (const std::string & imagePath, std::vector<Byte> & outSectors);
+
     //  Command-line verbs, through the runner.
     Result  Get      (const std::string & imagePath, const std::string & name, Encoding encoding, const std::string & hostPath,
                       size_t catalogIndex = kNoIndex);

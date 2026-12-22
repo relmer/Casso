@@ -165,8 +165,8 @@ void PreviewText::AddLegendRows (const std::vector<Run> & entries, const SourceS
 //  PreviewText::BuildDocumentRows
 //
 //  A row for each paragraph, aligned as it is, a span for each styled or
-//  colored run, and a paragraph with a picture a row of the picture. A tab
-//  in a run starts the row's next cell, so the cells line up in columns,
+//  colored run, and a paragraph with a picture, or the space for one, a row of
+//  the picture. A tab in a run starts the row's next cell, so the cells line up in columns,
 //  and a paragraph with a rule has a line under its row.
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -181,7 +181,7 @@ std::vector<DxuiTextView::Row> PreviewText::BuildDocumentRows (const std::vector
 
     for (size_t index = 0; index < paragraphs.size(); index++)
     {
-        lastMap = (paragraphs[index].canZoom && !paragraphs[index].picture.empty()) ? index : lastMap;
+        lastMap = (paragraphs[index].canZoom && HasPictureRow (paragraphs[index])) ? index : lastMap;
     }
 
     for (size_t index = 0; index < paragraphs.size(); index++)
@@ -217,19 +217,7 @@ std::vector<DxuiTextView::Row> PreviewText::BuildDocumentRows (const std::vector
                       : (paragraph.alignment == Alignment::Right)  ? DxuiTextHAlign::Right
                                                                    : DxuiTextHAlign::Left;
         row.rule      = paragraph.hasRule;
-
-        if (!paragraph.picture.empty())
-        {
-            auto  picture = std::make_shared<DxuiTextView::Picture>();
-
-            picture->bgra   = paragraph.picture;
-            picture->width  = paragraph.width;
-            picture->height = paragraph.height;
-            picture->pingX  = paragraph.pingX;
-            picture->pingY  = paragraph.pingY;
-            picture->zoom   = paragraph.canZoom;
-            row.picture     = picture;
-        }
+        row.picture   = MakePicture (paragraph);
 
         for (const Run & run : paragraph.runs)
         {
@@ -268,6 +256,37 @@ std::vector<DxuiTextView::Row> PreviewText::BuildDocumentRows (const std::vector
     }
 
     return rows;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  PreviewText::MakePicture
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::shared_ptr<const DxuiTextView::Picture> PreviewText::MakePicture (const Paragraph & paragraph)
+{
+    std::shared_ptr<DxuiTextView::Picture>  picture;
+
+
+
+    if (HasPictureRow (paragraph))
+    {
+        picture = std::make_shared<DxuiTextView::Picture>();
+
+        picture->bgra   = paragraph.picture;
+        picture->width  = paragraph.width;
+        picture->height = paragraph.height;
+        picture->pingX  = paragraph.pingX;
+        picture->pingY  = paragraph.pingY;
+        picture->zoom   = paragraph.canZoom;
+    }
+
+    return picture;
 }
 
 

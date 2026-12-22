@@ -506,6 +506,22 @@ public:
 
 
 
+    TEST_METHOD (ReadSectors_ReturnsTheDiskInDosOrder)
+    {
+        FakeDiskFileIo     io;
+        DiskOperations     ops (io);
+        std::vector<Byte>  sectors;
+
+        SeedPascal (io);
+
+        Assert::IsTrue  (ops.ReadSectors (kPascalImage, sectors).Succeeded());
+        Assert::IsTrue  (sectors == io.files[kPascalImage]);
+        Assert::IsFalse (ops.ReadSectors ("C:\\disks\\missing.dsk", sectors).Succeeded());
+        Assert::IsTrue  (sectors.empty());
+    }
+
+
+
     TEST_METHOD (RewriteFile_CommitsTheNewBytes)
     {
         FakeDiskFileIo     io;

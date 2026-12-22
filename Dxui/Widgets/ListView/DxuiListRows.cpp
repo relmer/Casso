@@ -977,13 +977,20 @@ void DxuiListRows::Paint (
 
             // Muted ranges: the text is drawn a run at a time, each run placed
             // by measuring the text before it, the way a match band is placed.
+            // Text wider than its column ends in an ellipsis and is noted for a
+            // tip, as below.
             if (!cells[c].dimRanges.empty() && m_list.m_columns[c].align == DxuiTextHAlign::Left)
             {
-                const std::wstring &  cellText = cells[c].text;
-                float                 cellX    = x + colOff + (float) colXPx[c] + padL + iconShift;
-                float                 cellMaxW = (float) colWPx[c] - padL - cellPadR - iconShift;
-                int                   pos      = 0;
-                size_t                next     = 0;
+                float         cellX    = x + colOff + (float) colXPx[c] + padL + iconShift;
+                float         cellMaxW = (float) colWPx[c] - padL - cellPadR - iconShift;
+                std::wstring  cellText = DxuiTextElide::ToWidth (text, cells[c].text, fontPx, m_list.GetBodyFace(), cellMaxW, DxuiElide::Tail);
+                int           pos      = 0;
+                size_t        next     = 0;
+
+                if (cellText != cells[c].text)
+                {
+                    m_clipped.push_back ({ r, c });
+                }
 
                 while (pos < (int) cellText.size())
                 {

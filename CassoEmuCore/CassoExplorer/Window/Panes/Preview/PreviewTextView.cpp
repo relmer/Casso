@@ -322,12 +322,57 @@ void PreviewTextView::FillRows (const PreviewContent & preview, bool keepPlace)
         SetPlace (paragraph, within);
     }
 
-    //  A map's ping animates on the window's tick, which otherwise waits for
-    //  input to start it.
+    ArmPing();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  PreviewTextView::ArmPing
+//
+//  A map's ping animates on the window's tick, which otherwise waits for
+//  input to start it.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void PreviewTextView::ArmPing()
+{
     if (m_text->GetPictures().IsPinging())
     {
         m_context.window.ArmTick();
     }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  PreviewTextView::UpdatePictures
+//
+//  Each picture drawn since the rows were built replaces the space for it.
+//  The space is the same size, so the text isn't laid out again.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void PreviewTextView::UpdatePictures (const PreviewContent & preview)
+{
+    for (size_t row = 0; row < m_rowParagraph.size() && row < m_text->GetLayout().GetRows().size(); row++)
+    {
+        size_t                         index = (size_t) m_rowParagraph[row];
+        const DxuiTextView::Picture  * space = m_text->GetLayout().GetRows()[row].picture.get();
+
+        if (index < preview.paragraphs.size() && space != nullptr && space->bgra.empty() && !preview.paragraphs[index].picture.empty())
+        {
+            m_text->SetPicture ((int) row, PreviewText::MakePicture (preview.paragraphs[index]));
+        }
+    }
+
+    ArmPing();
 }
 
 

@@ -489,6 +489,7 @@
     <ClCompile Include="FileTypes\WizardryCharacterTests.cpp" />
     <ClCompile Include="FileTypes\WizardryLevelRulesTests.cpp" />
     <ClCompile Include="FileTypes\WizardrySpellsTests.cpp" />
+    <ClCompile Include="FileTypes\WizardryVolumeTests.cpp" />
     <ClCompile Include="FileTypes\Ultima3SaveTests.cpp" />
     <ClCompile Include="FileTypes\Ultima4SaveTests.cpp" />
     <ClCompile Include="FileTypes\Ultima5SaveTests.cpp" />
@@ -497,6 +498,7 @@
     <ClCompile Include="FileTypes\Ultima1MapTests.cpp" />
     <ClCompile Include="FileTypes\Ultima1981SaveTests.cpp" />
     <ClCompile Include="FileTypes\DiskSaveTableTests.cpp" />
+    <ClCompile Include="CassoExplorer\PreviewMapsTests.cpp" />
     <ClCompile Include="CassoExplorer\SavedGamePreviewTests.cpp" />
     <ClCompile Include="CassoExplorer\SavedGamePaneTests.cpp" />
     <ClCompile Include="CassoExplorer\RecordTableRowsTests.cpp" />
@@ -1249,6 +1251,8 @@
     <ClInclude Include="TestCpu65C02.h" />
     <ClInclude Include="EhmTestHelper.h" />
     <ClInclude Include="FileTypes\WizardryScenarioBuilder.h" />
+    <ClInclude Include="FileTypes\WizardryMazeBuilder.h" />
+    <ClInclude Include="FileTypes\WizardryVolumeBuilder.h" />
     <ClInclude Include="EmuTests\InfocomSaveBuilder.h" />
     <ClInclude Include="EmuTests\SiderImageBuilder.h" />
     <ClInclude Include="Devices\ChdTestData.h" />

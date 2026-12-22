@@ -1,0 +1,54 @@
+#pragma once
+
+#include "Pch.h"
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  WizardryVolume
+//
+//  A file's blocks on a Wizardry V disk. The game is an Apple Pascal volume
+//  of 1,600 blocks spread over several disk sides, so the directory's block
+//  numbers are the volume's and not a side's. SYSTEM.RELOC has the map: a
+//  word, then for each side its number, its count of segments, and each
+//  segment's first block on the volume, first block on the side and length,
+//  every one a word, up to a side number of 0. The boot blocks, the
+//  directory and SYSTEM.RELOC are at the same blocks in both.
+//
+//  On a disk that has the whole volume, the directory's numbers are used as
+//  they are.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+class WizardryVolume
+{
+public:
+    //  Blocks of a file, from `first` of the file, out of the disk's
+    //  sectors. False when the file, or any of the blocks, isn't on the disk.
+    static bool  TryReadBlocks (std::span<const Byte> sectors, const char * fileName, int first, int count, std::vector<Byte> & outBytes);
+
+    static constexpr size_t  kBlockBytes = 512;
+
+private:
+    struct Extent
+    {
+        int  first = 0;
+        int  end   = 0;
+    };
+
+    static constexpr int     kDirectoryBlock  = 2;
+    static constexpr int     kDirectoryBlocks = 4;
+    static constexpr size_t  kEntryBytes      = 26;
+    static constexpr size_t  kNameAt          = 6;
+    static constexpr size_t  kNameMax         = 15;
+    static constexpr size_t  kVolumeBlocksAt  = 14;
+    static constexpr size_t  kFileCountAt     = 16;
+
+    static bool  TryAppendBlock (std::span<const Byte> sectors, int block, std::vector<Byte> & ioBytes);
+    static bool  TryFindFile    (std::span<const Byte> directory, const char * fileName, Extent & outExtent);
+    static bool  TryMapBlock    (std::span<const Byte> map, int side, int block, int & outBlock);
+    static int   ReadCount      (std::span<const Byte> bytes, size_t at);
+};

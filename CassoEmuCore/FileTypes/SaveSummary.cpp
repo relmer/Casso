@@ -130,6 +130,7 @@ bool SaveSummary::FindWizardry (const std::vector<Byte> & sectors, std::vector<s
     std::unique_ptr<IVolume>  volume;
     FilePayload               payload;
     FileFacts                 facts;
+    DecodeOptions             options;
     DecodedFile               file;
     std::wstring              error;
     bool                      isRoster = false;
@@ -150,7 +151,10 @@ bool SaveSummary::FindWizardry (const std::vector<Byte> & sectors, std::vector<s
     facts.volume = VolumeKind::Pascal;
     facts.name   = "SCENARIO.DATA";
 
-    hr = WizardryScenario::Decode (payload.bytes, facts, DecodeOptions(), file, error);
+    //  Only the roster is summarized, so the maze levels aren't drawn.
+    options.levelMaps = false;
+
+    hr = WizardryScenario::Decode (payload.bytes, facts, options, file, error);
     BAIL_OUT_IF (FAILED (hr), S_OK);
 
     for (const Paragraph & paragraph : FlattenRecordTables (file.paragraphs))
@@ -180,7 +184,7 @@ bool SaveSummary::FindWizardry (const std::vector<Byte> & sectors, std::vector<s
 
         //  A character's first line is its name, level, race, class and
         //  alignment; its status and items follow, indented or below it.
-        if (isRoster && !text.starts_with (" ") && text.find (" Level ") != std::string::npos)
+        if (isRoster && !text.starts_with (" ") && text.find ("   Level ") != std::string::npos)
         {
             size_t  gap   = text.find ("  ");
             size_t  rest  = (gap == std::string::npos) ? std::string::npos : text.find_first_not_of (' ', gap);

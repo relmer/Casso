@@ -13,8 +13,7 @@
 //  The editable fields of one character record, decoded from the bytes and
 //  encoded back into them. Wizardry I, II and III have 208-byte records in
 //  the character zone of SCENARIO.DATA; Wizardry V has 246-byte records
-//  back to back in PLAYER.DATA, with the fields at other offsets and no
-//  known maze fields.
+//  back to back in PLAYER.DATA, with the fields at other offsets.
 //
 //  Encode writes only the fields whose values differ from the record as
 //  decoded, so every other byte of the record stays as it was.
@@ -29,6 +28,7 @@ public:
     static constexpr int  kAttributeCount = 6;
     static constexpr int  kLocationWords  = 4;
     static constexpr int  kSpellLevels    = 7;
+    static constexpr int  kStateBytes     = 24;
 
     //  One possession: the item's record number, and whether it is equipped.
     struct Item
@@ -42,7 +42,8 @@ public:
     int                index                       = 0;
     std::wstring       name;
     std::wstring       password;
-    bool               inMaze                      = false;
+    bool               inMaze                      = false;    // Wizardry I, II and III
+    bool               inParty                     = false;    // Wizardry V: in the active party
     int                race                        = 0;
     int                kind                        = 0;
     int                ageWeeks                    = 0;
@@ -55,18 +56,17 @@ public:
     int                level                       = 0;
     int                hpLeft                      = 0;
     int                hpMost                      = 0;
-    int                location[kLocationWords]    = {};
+    int                location[kLocationWords]    = {};       // x, y and level; in Wizardry V, one packed word
+    Byte               mazeState[kStateBytes]      = {};       // Wizardry V: the level's flags and the party's counters
     std::vector<Item>  items;
+    int                swim                        = 0;    // Wizardry V: the swimming skill before Agility; not encoded
     uint64_t           spellsKnown                 = 0;    // bit n is spell n
     int                mageSp[kSpellLevels]        = {};
     int                priestSp[kSpellLevels]      = {};
 
     bool  operator== (const WizardryCharacter & other) const = default;
 
-    //  The record's size, and whether the game's maze fields are known.
     static size_t  GetRecordBytes  (Game game);
-    static bool    HasMazeFields   (Game game) { return game != Game::Wizardry5; }
-    static bool    HasSpellFields  (Game game) { return game != Game::Wizardry5; }
 
     bool           IsSpellKnown    (int spell) const { return spell >= 0 && spell < kSpellBits && ((spellsKnown >> spell) & 1) != 0; }
     void           SetSpellKnown   (int spell, bool known);
@@ -86,8 +86,10 @@ public:
     static bool    IsListed        (const WizardryCharacter & character, Game game);
     static int     CountListed     (std::span<const Byte> file, bool isPlayerData);
 
-    //  Out in the maze: the in-maze flag or a maze location.
-    bool           IsOut           () const;
+    //  Out in the maze: the in-maze flag or a maze location, or in Wizardry
+    //  V a maze level. The maze level is 0 in town.
+    bool           IsOut           (Game game) const;
+    int            GetMazeLevel    (Game game) const;
 
     //  The alignments a class allows, by the Training Grounds' rule.
     static bool              IsAlignmentAllowed    (int kind, int alignment);
@@ -96,27 +98,33 @@ public:
     //  0 to 15 printable ASCII characters.
     static bool              IsValidPassword       (const std::wstring & password);
 
-    static constexpr int       kClassFighter   = 0;
-    static constexpr int       kClassMage      = 1;
-    static constexpr int       kClassPriest    = 2;
-    static constexpr int       kClassThief     = 3;
-    static constexpr int       kClassBishop    = 4;
-    static constexpr int       kClassSamurai   = 5;
-    static constexpr int       kClassLord      = 6;
-    static constexpr int       kClassNinja     = 7;
-    static constexpr int       kAlignUnaligned = 0;
-    static constexpr int       kAlignGood      = 1;
-    static constexpr int       kAlignNeutral   = 2;
-    static constexpr int       kAlignEvil      = 3;
-    static constexpr int       kStrength       = 0;
-    static constexpr int       kIq             = 1;
-    static constexpr int       kPiety          = 2;
-    static constexpr int       kVitality       = 3;
-    static constexpr int       kAgility        = 4;
-    static constexpr int       kLuck           = 5;
-    static constexpr int       kStatusOk       = 0;
-    static constexpr int       kStatusLost     = 7;
-    static constexpr int       kStatusCount    = 8;
+    static constexpr int       kClassFighter    = 0;
+    static constexpr int       kClassMage       = 1;
+    static constexpr int       kClassPriest     = 2;
+    static constexpr int       kClassThief      = 3;
+    static constexpr int       kClassBishop     = 4;
+    static constexpr int       kClassSamurai    = 5;
+    static constexpr int       kClassLord       = 6;
+    static constexpr int       kClassNinja      = 7;
+    static constexpr int       kAlignUnaligned  = 0;
+    static constexpr int       kAlignGood       = 1;
+    static constexpr int       kAlignNeutral    = 2;
+    static constexpr int       kAlignEvil       = 3;
+    static constexpr int       kStrength        = 0;
+    static constexpr int       kIq              = 1;
+    static constexpr int       kPiety           = 2;
+    static constexpr int       kVitality        = 3;
+    static constexpr int       kAgility         = 4;
+    static constexpr int       kLuck            = 5;
+    static constexpr int       kStatusOk        = 0;
+    static constexpr int       kStatusAfraid    = 1;
+    static constexpr int       kStatusAsleep    = 2;
+    static constexpr int       kStatusParalyzed = 3;
+    static constexpr int       kStatusStoned    = 4;
+    static constexpr int       kStatusDead      = 5;
+    static constexpr int       kStatusAshes     = 6;
+    static constexpr int       kStatusLost      = 7;
+    static constexpr int       kStatusCount     = 8;
 
     static constexpr size_t    kPasswordMax    = 15;
     static constexpr int       kAttributeMin   = 3;
@@ -152,9 +160,14 @@ private:
         size_t  hpLeft;
         size_t  hpMost;
         size_t  location;
+        size_t  locationWords;
+        size_t  inParty;
+        size_t  mazeState;
+        size_t  swim;
         size_t  spellsKnown;
         size_t  mageSp;
         size_t  priestSp;
+        size_t  spBytes;
     };
 
     static constexpr size_t  kNone          = SIZE_MAX;
@@ -174,5 +187,7 @@ private:
     static const Layout &  GetLayout       (Game game);
     static int             ReadAttribute   (std::span<const Byte> record, int attribute);
     static void            WriteAttribute  (std::span<Byte> record, int attribute, int value);
+    static int             ReadPoints      (std::span<const Byte> record, const Layout & layout, size_t arrayAt, int spellLevel);
+    static void            WritePoints     (std::span<Byte> record, const Layout & layout, size_t arrayAt, int spellLevel, int value);
     static void            EncodeSpells    (const WizardryCharacter & original, const WizardryCharacter & edited, const Layout & layout, std::span<Byte> ioRecord);
 };

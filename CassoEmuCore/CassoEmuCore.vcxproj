@@ -539,6 +539,7 @@
     <ClCompile Include="CassoExplorer\Browser\Preview\DiskImagePreviewer.cpp" />
     <ClCompile Include="CassoExplorer\Browser\Preview\HostFilePreviewer.cpp" />
     <ClCompile Include="CassoExplorer\Browser\Preview\PictureMonitorChoice.cpp" />
+    <ClCompile Include="CassoExplorer\Browser\Preview\PreviewMaps.cpp" />
     <ClCompile Include="CassoExplorer\Browser\Preview\PreviewViewState.cpp" />
     <ClCompile Include="CassoExplorer\Browser\Preview\ShellItemPreviewer.cpp" />
     <ClCompile Include="CassoExplorer\Browser\BrowserRowOrder.cpp" />
@@ -680,6 +681,7 @@
     <ClCompile Include="CassoExplorer\Model\HostAppleFile.cpp" />
     <ClCompile Include="CassoExplorer\AppleFilePropertiesDialog.cpp" />
     <ClCompile Include="CassoExplorer\WizardryCharacterDialog.cpp" />
+    <ClCompile Include="CassoExplorer\WizardryJoinDialog.cpp" />
     <ClCompile Include="CassoExplorer\WizardryLevelDialog.cpp" />
     <ClCompile Include="CassoExplorer\WizardrySpellBookDialog.cpp" />
     <ClCompile Include="CassoExplorer\WizardrySpellGrid.cpp" />
@@ -801,8 +803,10 @@
     <ClCompile Include="FileTypes\WizardryScenario.cpp" />
     <ClCompile Include="FileTypes\WizardryCharacter.cpp" />
     <ClCompile Include="FileTypes\WizardryLevelRules.cpp" />
+    <ClCompile Include="FileTypes\WizardrySideCache.cpp" />
     <ClCompile Include="FileTypes\WizardrySpells.cpp" />
     <ClCompile Include="FileTypes\WizardryText.cpp" />
+    <ClCompile Include="FileTypes\WizardryVolume.cpp" />
     <ClCompile Include="FileTypes\VisiCalcEvaluator.cpp" />
     <ClCompile Include="FileTypes\GutenbergDocument.cpp" />
     <ClCompile Include="FileTypes\MagicWindowDocument.cpp" />
@@ -1982,6 +1986,7 @@
     <ClInclude Include="CassoExplorer\Browser\Preview\IPreviewRefresh.h" />
     <ClInclude Include="CassoExplorer\Browser\Preview\PictureMonitorChoice.h" />
     <ClInclude Include="CassoExplorer\Browser\Preview\PreviewParts.h" />
+    <ClInclude Include="CassoExplorer\Browser\Preview\PreviewMaps.h" />
     <ClInclude Include="CassoExplorer\Browser\Preview\PreviewViewState.h" />
     <ClInclude Include="CassoExplorer\Browser\Preview\ShellItemPreviewer.h" />
     <ClInclude Include="CassoExplorer\Browser\BrowserRowOrder.h" />
@@ -2136,6 +2141,7 @@
     <ClInclude Include="CassoExplorer\Model\HostAppleFile.h" />
     <ClInclude Include="CassoExplorer\AppleFilePropertiesDialog.h" />
     <ClInclude Include="CassoExplorer\WizardryCharacterDialog.h" />
+    <ClInclude Include="CassoExplorer\WizardryJoinDialog.h" />
     <ClInclude Include="CassoExplorer\WizardryLevelDialog.h" />
     <ClInclude Include="CassoExplorer\WizardrySpellBookDialog.h" />
     <ClInclude Include="CassoExplorer\WizardrySpellGrid.h" />
@@ -2268,8 +2274,10 @@
     <ClInclude Include="FileTypes\WizardryScenario.h" />
     <ClInclude Include="FileTypes\WizardryCharacter.h" />
     <ClInclude Include="FileTypes\WizardryLevelRules.h" />
+    <ClInclude Include="FileTypes\WizardrySideCache.h" />
     <ClInclude Include="FileTypes\WizardrySpells.h" />
     <ClInclude Include="FileTypes\WizardryText.h" />
+    <ClInclude Include="FileTypes\WizardryVolume.h" />
     <ClInclude Include="FileTypes\VisiCalcEvaluator.h" />
     <ClInclude Include="FileTypes\GutenbergDocument.h" />
     <ClInclude Include="FileTypes\MagicWindowDocument.h" />

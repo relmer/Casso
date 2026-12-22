@@ -22,6 +22,7 @@ Right, top to bottom:
 | Race, Class   | Read-only text                                               |
 | Password      | Masked edit, "Show" check box, "Clear" button                |
 | Status        | Drop-down of the game's status names                         |
+| (status line) | Muted text for the selected status, below              |
 | Alignment     | Drop-down limited to the class                               |
 | Level         | Number edit                                                  |
 | Hit points    | Two number edits, left and most                              |
@@ -29,14 +30,37 @@ Right, top to bottom:
 | Gold          | Number edit                                                  |
 | Experience    | Number edit                                                  |
 | Attributes    | Six number edits: Strength, I.Q., Piety, Vitality, Agility, Luck |
-| Location      | Text: "In town", "Out: level N", or "Unreachable", plus buttons "Return to town" and "Join party..." |
+| Location      | Text: "In town", the place in the maze such as "Level 2, 3 east, 2 north", "Level 2" for Wizardry V without the level's disk side, "Out", or "Unreachable", plus buttons "Return to town" and "Join party..." |
 | (note)        | Warnings and validation messages                             |
 
-For a Lost character, a "Restore" button replaces the Location row.
+While a character's status is Lost, a "Restore" button replaces the location and its buttons.
+
+The status line has room for two lines, with or without text:
+
+| Status            | Text                                                                   |
+|-------------------|------------------------------------------------------------------------|
+| OK                | (none)                                                                 |
+| Afraid, Asleep    | "Wears off in the game."                                               |
+| Paralyzed, Stoned | "Cured at the Temple or by a spell."                                   |
+| Dead              | "The Temple can raise the dead. A failed attempt leaves ashes."        |
+| Ashes             | "The Temple has one more attempt. If it fails, the character is lost." |
+| Lost              | "Gone for good in the game. Restore brings the character back."        |
+
+Choosing OK, Afraid, Asleep, Paralyzed, or Stoned for a Lost character does what Restore does, with the chosen status, and moves the character to the "Characters" group.
 
 Buttons: OK (Enter), Cancel (Esc). OK is disabled while any field is invalid or nothing changed.
 
-Join party opens a list of the out members, grouped by square. Choosing one applies R-005, and the note states how the game picks the character up.
+Join party opens a dialog, "NAME: Join party":
+
+- "Parties in the maze:" (access key P), a list with a row for each square: Party, the members' names, and Location.
+- A line under the list with the reason a party can't be joined: "This party is unreachable in the game." or "The party is full." The row is muted and OK is disabled.
+- At the right, the map of the selected party's level with its square marked, or one of these: "No map: the disk side for this level isn't in this folder.", "No map: no square is saved for this party.", or "No map: this level isn't in the file."
+- OK (Enter) applies R-005 with the selected party, and Cancel (Esc) doesn't. Tab moves from the list to OK to Cancel. The note in the editor then states how the game picks the character up.
+
+## Level dialog
+
+- Instructions at the top, muted: "Drag the slider to set the experience. The level, hit points, attributes, and spells follow the game's rules for each level gained."
+- Beside the Reroll button, muted: "The game rolls dice at each level for attribute changes and new spells. Reroll rolls them again."
 
 ## Keyboard
 

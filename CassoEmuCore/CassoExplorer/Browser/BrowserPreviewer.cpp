@@ -51,7 +51,9 @@ void BrowserPreviewer::UpdatePreview()
 
 
 
+    m_diskImages.GetMaps().BeginPreview();
     FillPreview();
+    m_diskImages.GetMaps().EndPreview();
 
     //  While a small image's catalog is listed, the previous contents are
     //  restored, and replaced when the listing arrives.

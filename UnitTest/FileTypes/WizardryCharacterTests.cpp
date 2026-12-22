@@ -85,7 +85,7 @@ public:
         Assert::AreEqual (3, alpha.level);
         Assert::AreEqual (7, alpha.hpLeft);
         Assert::AreEqual (12, alpha.hpMost);
-        Assert::IsFalse  (alpha.IsOut());
+        Assert::IsFalse  (alpha.IsOut (Game::Wizardry5));
 
         for (int i = 0; i < WizardryCharacter::kAttributeCount; i++)
         {
@@ -406,20 +406,167 @@ public:
     }
 
 
-    TEST_METHOD (AWizardry5RecordHasNoSpells)
+    //  The game's BRAVO, a level 1 Elf Mage who knows KATINO and HALITO.
+    static std::vector<Byte> MakeBravo()
     {
-        std::vector<Byte>  bytes  = MakePlayer();
-        std::vector<Byte>  before = bytes;
-        WizardryCharacter  alpha  = Decode (bytes, Game::Wizardry5);
-        WizardryCharacter  edited = alpha;
+        std::vector<Byte>  bytes (kPlayerBytes, 0);
 
-        edited.SetSpellKnown (1, true);
-        edited.mageSp[0] = 4;
+        WizardryScenarioBuilder::PutString (bytes, 0,  "BRAVO");
+        WizardryScenarioBuilder::PutWord   (bytes, 32, 2);
+        WizardryScenarioBuilder::PutWord   (bytes, 34, 1);
+        WizardryScenarioBuilder::PutWord   (bytes, 36, 2);
+        WizardryScenarioBuilder::PutWord   (bytes, 42, 0x03DE);
+        WizardryScenarioBuilder::PutWord   (bytes, 44, 0x2E47);
+        WizardryScenarioBuilder::PutWord   (bytes, 46, 0x1926);
+        WizardryScenarioBuilder::PutWord   (bytes, 98,  1);
+        WizardryScenarioBuilder::PutWord   (bytes, 100, 1);
+        WizardryScenarioBuilder::PutWord   (bytes, 102, 4);
+        WizardryScenarioBuilder::PutWord   (bytes, 104, 4);
 
-        WizardryCharacter::Encode (alpha, edited, Game::Wizardry5, bytes);
+        bytes[106] = 0x06;
+        bytes[114] = 0x02;
+        bytes[132] = 0x0A;
 
-        Assert::IsFalse (WizardryCharacter::HasSpellFields (Game::Wizardry5));
-        Assert::AreEqual ((uint64_t) 0, alpha.spellsKnown);
-        Assert::IsTrue  (bytes == before);
+        return bytes;
+    }
+
+
+    TEST_METHOD (DecodesTheSpellsOfAWizardry5Record)
+    {
+        WizardryCharacter  bravo = Decode (MakeBravo(), Game::Wizardry5);
+
+        Assert::AreEqual (std::wstring (L"BRAVO"), bravo.name);
+        Assert::AreEqual (2, bravo.race);
+        Assert::AreEqual (1, bravo.kind);
+        Assert::AreEqual (1, bravo.maxLevel);
+        Assert::AreEqual ((uint64_t) 6, bravo.spellsKnown);
+        Assert::AreEqual (2, bravo.mageSp[0]);
+        Assert::AreEqual (0, bravo.mageSp[1]);
+        Assert::AreEqual (0, bravo.priestSp[0]);
+    }
+
+
+    //  Every byte around the edited ones is 0xEE, to find any other write.
+    TEST_METHOD (AWizardry5EditChangesOnlyItsSpellBytes)
+    {
+        std::vector<Byte>  bytes = MakeBravo();
+        std::vector<Byte>  expected;
+        WizardryCharacter  bravo;
+        WizardryCharacter  edited;
+
+        std::fill (bytes.begin() + 115, bytes.end(), (Byte) 0xEE);
+
+        expected      = bytes;
+        expected[98]  = 13;
+        expected[100] = 13;
+        expected[109] = 0x40;
+        expected[113] = 0x80;
+        expected[114] = 9;
+        expected[120] = 1;
+        expected[122] = 3;
+        expected[128] = 8;
+
+        bravo  = Decode (bytes, Game::Wizardry5);
+        edited = bravo;
+
+        edited.level       = 13;
+        edited.maxLevel    = 13;
+        edited.mageSp[0]   = 9;
+        edited.mageSp[6]   = 1;
+        edited.priestSp[0] = 3;
+        edited.priestSp[6] = 8;
+        edited.SetSpellKnown (30, true);
+        edited.SetSpellKnown (63, true);
+
+        WizardryCharacter::Encode (bravo, edited, Game::Wizardry5, bytes);
+
+        Assert::IsTrue (bytes == expected);
+
+        bravo = Decode (bytes, Game::Wizardry5);
+
+        Assert::IsTrue   (bravo.IsSpellKnown (30) && bravo.IsSpellKnown (63) && bravo.IsSpellKnown (1));
+        Assert::AreEqual (1, bravo.mageSp[6]);
+        Assert::AreEqual (8, bravo.priestSp[6]);
+        Assert::AreEqual (0xEE, bravo.mageSp[1]);
+    }
+
+
+    //  The level is bits 10 to 13 of the word at 170. The word at 38 is the
+    //  active party's flag, in the maze or not.
+    TEST_METHOD (AWizardry5MazeLevelIsBits10To13)
+    {
+        struct { int word; int level; }  cases[] = { { 0, 0 }, { 0x03FF, 0 }, { 0x0400, 1 }, { 0x0551, 1 }, { 0x2000, 8 }, { 0x3FFF, 15 } };
+
+        for (const auto & expected : cases)
+        {
+            for (int flag : { 0, 1 })
+            {
+                std::vector<Byte>  bytes = MakePlayer();
+                WizardryCharacter  alpha;
+
+                WizardryScenarioBuilder::PutWord (bytes, 38,  flag);
+                WizardryScenarioBuilder::PutWord (bytes, 170, expected.word);
+
+                alpha = Decode (bytes, Game::Wizardry5);
+
+                Assert::AreEqual (expected.level, alpha.GetMazeLevel (Game::Wizardry5));
+                Assert::AreEqual (expected.level != 0, alpha.IsOut (Game::Wizardry5));
+                Assert::AreEqual (flag != 0, alpha.inParty);
+                Assert::IsFalse  (alpha.inMaze);
+            }
+        }
+    }
+
+
+    TEST_METHOD (AWizardry5LocationChangesOnlyItsBytes)
+    {
+        std::vector<Byte>  bytes = MakePlayer();
+        std::vector<Byte>  expected;
+        WizardryCharacter  original;
+        WizardryCharacter  edited;
+
+        std::fill (bytes.begin() + 130, bytes.end(), (Byte) 0xEE);
+        bytes[38] = 1;
+
+        original = Decode (bytes, Game::Wizardry5);
+        edited   = original;
+        expected = bytes;
+
+        edited.inParty     = false;
+        edited.location[0] = 0x0551;
+        std::fill (std::begin (edited.mazeState), std::end (edited.mazeState), (Byte) 0x11);
+
+        expected[38]  = 0;
+        expected[39]  = 0;
+        expected[170] = 0x51;
+        expected[171] = 0x05;
+        std::fill (expected.begin() + 206, expected.begin() + 230, (Byte) 0x11);
+
+        WizardryCharacter::Encode (original, edited, Game::Wizardry5, bytes);
+
+        Assert::IsTrue (bytes == expected);
+        Assert::IsTrue (Decode (bytes, Game::Wizardry5) == edited);
+    }
+
+
+    TEST_METHOD (AWizardry5SwimIsReadAndNotWritten)
+    {
+        std::vector<Byte>  record (WizardryCharacter::GetRecordBytes (WizardryCharacter::Game::Wizardry5), 0);
+        std::vector<Byte>  before;
+        WizardryCharacter  character;
+        WizardryCharacter  edited;
+
+
+
+        record[192] = 200;
+        before      = record;
+
+        WizardryCharacter::Decode (record, WizardryCharacter::Game::Wizardry5, 0, character);
+        Assert::AreEqual (200, character.swim);
+
+        edited      = character;
+        edited.swim = 1;
+        WizardryCharacter::Encode (character, edited, WizardryCharacter::Game::Wizardry5, record);
+        Assert::IsTrue (record == before);
     }
 };

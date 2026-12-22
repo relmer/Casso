@@ -31,6 +31,11 @@ public:
     bool            UpdateScrollbarHover  (POINT at) override;
     bool            TickScrollbars        (int64_t nowMs) override;
     void            Fill                  (const PreviewContent & preview);
+
+    //  A document filled before that has more in it now, at the same place in
+    //  the text. UpdatePictures is for one that has only new pictures.
+    void            Refill                (const PreviewContent & preview) { FillRows (preview, true); }
+    void            UpdatePictures        (const PreviewContent & preview);
     void            SetVisible            (bool visible);
     void            SetZoom               (float zoom, std::optional<POINT> anchor = std::nullopt);
     bool            IsShowing             () const;
@@ -68,6 +73,7 @@ private:
     void  GetPlace         (int & outParagraph, float & outWithin) const;
     void  SetPlace         (int paragraph, float within);
     int   GetLineParagraph (int line) const;
+    void  ArmPing          ();
 
     static int  GetLegendEntryCount (const PreviewContent & preview);
 

@@ -40,21 +40,24 @@ struct WizardrySpell
 //  WizardrySpells
 //
 //  The spell table of each game. Wizardry I, II and III share Wizardry I's
-//  spells; Wizardry V's table isn't known, so its table is empty.
+//  spells, and Wizardry V has a table with other spells and spell levels.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 class WizardrySpells
 {
 public:
-    static constexpr int  kFirstSpell = 1;
-    static constexpr int  kLastSpell  = 50;
+    using Game = WizardryCharacter::Game;
 
-    static std::span<const WizardrySpell>  GetSpells     (WizardryCharacter::Game game);
-    static const WizardrySpell           * FindSpell     (WizardryCharacter::Game game, int index);
+    static constexpr int  kFirstSpell         = 1;
+    static constexpr int  kLastSpell          = 50;    // Wizardry I, II and III
+    static constexpr int  kLastWizardry5Spell = 63;
+
+    static std::span<const WizardrySpell>  GetSpells     (Game game);
+    static const WizardrySpell           * FindSpell     (Game game, int index);
 
     //  The first and last spell of a mage or priest spell level, 1 to 7.
-    static void                            GetLevelRange (bool isMage, int level, int & outFirst, int & outLast);
+    static void                            GetLevelRange (Game game, bool isMage, int level, int & outFirst, int & outLast);
 
     static const wchar_t                 * GetKindName   (bool isMage) { return isMage ? L"Mage" : L"Priest"; }
 };

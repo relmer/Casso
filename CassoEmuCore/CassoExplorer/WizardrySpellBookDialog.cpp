@@ -112,7 +112,8 @@ void WizardrySpellBookPanel::LayoutPage (const Page & page, const RECT & boundsP
 //  WizardrySpellBookPanel::Paint
 //
 //  The card in the list's surface color with the theme's border, and a
-//  hairline between the pages.
+//  hairline between the pages. The rules under the level headings are drawn
+//  after the lists, over their background.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -131,6 +132,49 @@ void WizardrySpellBookPanel::Paint (IDxuiPainter & painter, IDxuiTextRenderer & 
     painter.FillRect ((float) m_divider.left, (float) m_divider.top, (float) (m_divider.right - m_divider.left), (float) (m_divider.bottom - m_divider.top), theme.Border());
 
     DxuiPanel::Paint (painter, text, theme);
+
+    PaintHeadingRules (painter, theme, 0);
+    PaintHeadingRules (painter, theme, 1);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  WizardrySpellBookPanel::PaintHeadingRules
+//
+//  A hairline along the bottom of each level heading in view, across the
+//  page up to its scroll bar. The rows' places are relative to the list's
+//  top-left, and a row partly out of view is clipped at the list's bounds.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void WizardrySpellBookPanel::PaintHeadingRules (IDxuiPainter & painter, const IDxuiTheme & theme, int page) const
+{
+    const DxuiListView  & list     = *m_parts.pages[page].list;
+    RECT                  bounds   = list.GetBounds();
+    int                   hairline = (std::max) (1, m_scaler.ToPx (1));
+
+
+
+    painter.PushClipRect ((float) bounds.left, (float) bounds.top, (float) (bounds.right - bounds.left), (float) (bounds.bottom - bounds.top));
+
+    for (int row = 0; row < list.GetRowCount(); row++)
+    {
+        bool  isHeading = m_isItemRow && !m_isItemRow (page, row);
+        RECT  cell      = {};
+
+        if (!isHeading || !list.GetCellRectPx (row, 0, cell))
+        {
+            continue;
+        }
+
+        painter.FillRect ((float) (bounds.left + cell.left), (float) (bounds.top + cell.bottom - hairline), (float) (cell.right - cell.left), (float) hairline, theme.Border());
+    }
+
+    painter.PopClipRect();
 }
 
 
@@ -384,8 +428,8 @@ void WizardrySpellBookDialog::OnCreate()
 //
 //  WizardrySpellBookDialog::SetUpList
 //
-//  One column with the check box, the spell and its muted meaning, and a
-//  column at the right with a level heading's casts. No column header.
+//  One column across the page, with the check box, the spell, and its muted
+//  meaning and effect. No column header.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -394,8 +438,7 @@ void WizardrySpellBookDialog::SetUpList (DxuiListView & list, int page)
     list.SetTheme               (m_theme);
     list.SetOwnerWindow         (GetHwnd());
     list.SetShowHeader          (false);
-    list.SetColumns             ({ DxuiListView::Column { L"Spell", 0, true, DxuiTextHAlign::Left, true, false, false, DxuiElide::Tail },
-                                   DxuiListView::Column { L"Casts", s_kCastsDip, false, DxuiTextHAlign::Right } });
+    list.SetColumns             ({ DxuiListView::Column { L"Spell", 0, true, DxuiTextHAlign::Left, true, false, false, DxuiElide::Tail } });
     list.SetAlwaysShowSelection (true);
     list.SetRowBackground       (WizardryCharacterPanel::GetInsetColor (*m_theme));
     list.SetOnSelectionChanged  ([this, page] (int row) { OnSelection (page, row); });
@@ -446,7 +489,7 @@ void WizardrySpellBookDialog::FillPage (int page)
 
 
 
-    WizardryLevelRules::GetSpellPoints (c.kind, c.level, m_known, mage, priest);
+    WizardryLevelRules::GetSpellPoints (m_session->GetGame(), c.kind, c.level, m_known, mage, priest);
     spells.clear();
 
     for (int level = 1; level <= WizardryCharacter::kSpellLevels; level++)
@@ -454,12 +497,10 @@ void WizardrySpellBookDialog::FillPage (int page)
         size_t              at      = (size_t) level - 1;
         int                 most    = isMage ? mage[at] : priest[at];
         int                 current = (m_known == m_before) ? (isMage ? c.mageSp[at] : c.priestSp[at]) : most;
-        DxuiListView::Cell  title   { std::format (L"Level {}", level) };
-        DxuiListView::Cell  casts   { WizardryCharacterText::GetCastsText (current, most) };
+        DxuiListView::Cell  title   { WizardryCharacterText::GetLevelHeadingText (level, current, most) };
 
         title.dim = true;
-        casts.dim = true;
-        rows.push_back ({ title, casts });
+        rows.push_back ({ title });
         spells.push_back (s_kNoSpell);
 
         for (const WizardrySpell & spell : WizardrySpells::GetSpells (m_session->GetGame()))
@@ -479,7 +520,7 @@ void WizardrySpellBookDialog::FillPage (int page)
             known         += isKnown ? 1 : 0;
             total++;
 
-            rows.push_back ({ cell, DxuiListView::Cell {} });
+            rows.push_back ({ cell });
             spells.push_back (spell.index);
         }
     }

@@ -1,6 +1,7 @@
 #include "Pch.h"
 
 #include "FileTypes/WizardryCharacter.h"
+#include "FileTypes/WizardryMaze.h"
 #include "FileTypes/WizardryScenario.h"
 
 
@@ -14,9 +15,12 @@
 //  Wizardry I's record is from the TCHAR type of its Pascal source: the
 //  spells known are a packed array of 50 bits in four words after the most
 //  hit points, then the mage's and the priest's spell points, seven words
-//  each. Wizardry
-//  V's has the race, class and alignment two bytes earlier, the age after
-//  the status, four-byte possessions, and no maze fields that are known.
+//  each. Wizardry V's has the race, class and alignment two bytes earlier,
+//  the age after the status, four-byte possessions, 64 bits of spells known,
+//  and spell points of a byte each. The word at 38 is set for a character in
+//  the active party, the maze location is one packed word, and the level's
+//  flags and the party's counters are saved at 206. The byte at 192 is the
+//  swimming skill, less the part from Agility.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -26,13 +30,17 @@ const WizardryCharacter::Layout & WizardryCharacter::GetLayout (Game game)
     {
         .recordBytes = 208, .inMaze = 32, .race = 34, .kind = 36, .alignment = 42, .status = 40, .age = 38,
         .itemBytes = 8, .itemEquipped = 0, .itemNumber = 6, .experience = 124, .maxLevel = 130, .level = 132,
-        .hpLeft = 134, .hpMost = 136, .location = 200, .spellsKnown = 138, .mageSp = 146, .priestSp = 160,
+        .hpLeft = 134, .hpMost = 136, .location = 200, .locationWords = kLocationWords, .inParty = kNone, .mazeState = kNone,
+        .swim = kNone,
+        .spellsKnown = 138, .mageSp = 146, .priestSp = 160, .spBytes = 2,
     };
     static constexpr Layout  kPlayer =
     {
         .recordBytes = 246, .inMaze = kNone, .race = 32, .kind = 34, .alignment = 36, .status = 40, .age = 42,
         .itemBytes = 4, .itemEquipped = kNone, .itemNumber = 0, .experience = 92, .maxLevel = 98, .level = 100,
-        .hpLeft = 102, .hpMost = 104, .location = kNone, .spellsKnown = kNone, .mageSp = kNone, .priestSp = kNone,
+        .hpLeft = 102, .hpMost = 104, .location = 170, .locationWords = 1, .inParty = 38, .mazeState = 206,
+        .swim = 192,
+        .spellsKnown = 106, .mageSp = 114, .priestSp = 122, .spBytes = 1,
     };
 
 
@@ -107,6 +115,54 @@ void WizardryCharacter::WriteAttribute (std::span<Byte> record, int attribute, i
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  WizardryCharacter::ReadPoints
+//
+//  The spell points of one spell level, from 0, a word or a byte by the
+//  game's layout.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+int WizardryCharacter::ReadPoints (std::span<const Byte> record, const Layout & layout, size_t arrayAt, int spellLevel)
+{
+    size_t  at = arrayAt + layout.spBytes * (size_t) spellLevel;
+
+
+
+    return (layout.spBytes == 1) ? record[at] : WizardryScenario::ReadWord (record, at);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  WizardryCharacter::WritePoints
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void WizardryCharacter::WritePoints (std::span<Byte> record, const Layout & layout, size_t arrayAt, int spellLevel, int value)
+{
+    size_t  at = arrayAt + layout.spBytes * (size_t) spellLevel;
+
+
+
+    if (layout.spBytes == 1)
+    {
+        record[at] = (Byte) value;
+    }
+    else
+    {
+        WizardryScenario::WriteWord (record, at, value);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  WizardryCharacter::Decode
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -124,6 +180,7 @@ void WizardryCharacter::Decode (std::span<const Byte> record, Game game, int ind
     outCharacter.name       = WizardryScenario::ReadString (record, kNameAt,     kNameMax);
     outCharacter.password   = WizardryScenario::ReadString (record, kPasswordAt, kPasswordMax);
     outCharacter.inMaze     = layout.inMaze != kNone && WizardryScenario::ReadWord (record, layout.inMaze) != 0;
+    outCharacter.inParty    = layout.inParty != kNone && WizardryScenario::ReadWord (record, layout.inParty) != 0;
     outCharacter.race       = WizardryScenario::ReadWord   (record, layout.race);
     outCharacter.kind       = WizardryScenario::ReadWord   (record, layout.kind);
     outCharacter.ageWeeks   = WizardryScenario::ReadWord   (record, layout.age);
@@ -135,26 +192,32 @@ void WizardryCharacter::Decode (std::span<const Byte> record, Game game, int ind
     outCharacter.level      = WizardryScenario::ReadWord   (record, layout.level);
     outCharacter.hpLeft     = WizardryScenario::ReadWord   (record, layout.hpLeft);
     outCharacter.hpMost     = WizardryScenario::ReadWord   (record, layout.hpMost);
+    outCharacter.swim       = layout.swim != kNone ? record[layout.swim] : 0;
 
     for (int i = 0; i < kAttributeCount; i++)
     {
         outCharacter.attributes[i] = ReadAttribute (record, i);
     }
 
-    for (int i = 0; layout.location != kNone && i < kLocationWords; i++)
+    for (size_t i = 0; i < layout.locationWords; i++)
     {
-        outCharacter.location[i] = WizardryScenario::ReadWord (record, layout.location + 2 * (size_t) i);
+        outCharacter.location[i] = WizardryScenario::ReadWord (record, layout.location + 2 * i);
     }
 
-    for (int i = 0; layout.spellsKnown != kNone && i < kSpellWords; i++)
+    if (layout.mazeState != kNone)
+    {
+        std::copy_n (record.begin() + layout.mazeState, kStateBytes, outCharacter.mazeState);
+    }
+
+    for (int i = 0; i < kSpellWords; i++)
     {
         outCharacter.spellsKnown |= (uint64_t) (uint16_t) WizardryScenario::ReadWord (record, layout.spellsKnown + 2 * (size_t) i) << (kWordBits * i);
     }
 
-    for (int i = 0; layout.mageSp != kNone && i < kSpellLevels; i++)
+    for (int i = 0; i < kSpellLevels; i++)
     {
-        outCharacter.mageSp[i]   = WizardryScenario::ReadWord (record, layout.mageSp   + 2 * (size_t) i);
-        outCharacter.priestSp[i] = WizardryScenario::ReadWord (record, layout.priestSp + 2 * (size_t) i);
+        outCharacter.mageSp[i]   = ReadPoints (record, layout, layout.mageSp,   i);
+        outCharacter.priestSp[i] = ReadPoints (record, layout, layout.priestSp, i);
     }
 
     for (int i = 0; i < count; i++)
@@ -179,8 +242,8 @@ void WizardryCharacter::Decode (std::span<const Byte> record, Game game, int ind
 //
 //  Each field that differs between `original` and `edited`, into the record
 //  `original` was decoded from. Wizardry V stores the password in upper
-//  case, as the game converts it. The name, race, class and items are not
-//  written.
+//  case, as the game converts it. The name, race, class, items and
+//  swimming skill are not written.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -204,6 +267,11 @@ void WizardryCharacter::Encode (const WizardryCharacter & original, const Wizard
     if (layout.inMaze != kNone && edited.inMaze != original.inMaze)
     {
         WizardryScenario::WriteWord (ioRecord, layout.inMaze, edited.inMaze ? 1 : 0);
+    }
+
+    if (layout.inParty != kNone && edited.inParty != original.inParty)
+    {
+        WizardryScenario::WriteWord (ioRecord, layout.inParty, edited.inParty ? 1 : 0);
     }
 
     for (auto [field, before, after] : { std::tuple<size_t, int, int> { layout.age,       original.ageWeeks,  edited.ageWeeks  },
@@ -238,12 +306,17 @@ void WizardryCharacter::Encode (const WizardryCharacter & original, const Wizard
         }
     }
 
-    for (int i = 0; layout.location != kNone && i < kLocationWords; i++)
+    for (size_t i = 0; i < layout.locationWords; i++)
     {
         if (edited.location[i] != original.location[i])
         {
-            WizardryScenario::WriteWord (ioRecord, layout.location + 2 * (size_t) i, edited.location[i]);
+            WizardryScenario::WriteWord (ioRecord, layout.location + 2 * i, edited.location[i]);
         }
+    }
+
+    if (layout.mazeState != kNone && !std::equal (std::begin (edited.mazeState), std::end (edited.mazeState), original.mazeState))
+    {
+        std::copy_n (edited.mazeState, kStateBytes, ioRecord.begin() + layout.mazeState);
     }
 
     EncodeSpells (original, edited, layout, ioRecord);
@@ -264,7 +337,7 @@ void WizardryCharacter::Encode (const WizardryCharacter & original, const Wizard
 
 void WizardryCharacter::EncodeSpells (const WizardryCharacter & original, const WizardryCharacter & edited, const Layout & layout, std::span<Byte> ioRecord)
 {
-    for (int i = 0; layout.spellsKnown != kNone && i < kSpellWords; i++)
+    for (int i = 0; i < kSpellWords; i++)
     {
         int  before = (uint16_t) (original.spellsKnown >> (kWordBits * i));
         int  after  = (uint16_t) (edited.spellsKnown   >> (kWordBits * i));
@@ -275,16 +348,16 @@ void WizardryCharacter::EncodeSpells (const WizardryCharacter & original, const 
         }
     }
 
-    for (int i = 0; layout.mageSp != kNone && i < kSpellLevels; i++)
+    for (int i = 0; i < kSpellLevels; i++)
     {
         if (edited.mageSp[i] != original.mageSp[i])
         {
-            WizardryScenario::WriteWord (ioRecord, layout.mageSp + 2 * (size_t) i, edited.mageSp[i]);
+            WritePoints (ioRecord, layout, layout.mageSp, i, edited.mageSp[i]);
         }
 
         if (edited.priestSp[i] != original.priestSp[i])
         {
-            WizardryScenario::WriteWord (ioRecord, layout.priestSp + 2 * (size_t) i, edited.priestSp[i]);
+            WritePoints (ioRecord, layout, layout.priestSp, i, edited.priestSp[i]);
         }
     }
 }
@@ -467,9 +540,33 @@ int WizardryCharacter::CountListed (std::span<const Byte> file, bool isPlayerDat
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-bool WizardryCharacter::IsOut() const
+bool WizardryCharacter::IsOut (Game game) const
 {
+    if (game == Game::Wizardry5)
+    {
+        return GetMazeLevel (game) != 0;
+    }
+
     return inMaze || std::any_of (std::begin (location), std::end (location), [] (int word) { return word != 0; });
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  WizardryCharacter::GetMazeLevel
+//
+////////////////////////////////////////////////////////////////////////////////
+
+int WizardryCharacter::GetMazeLevel (Game game) const
+{
+    constexpr int  kLevelWord = 2;
+
+
+
+    return (game == Game::Wizardry5) ? WizardryMaze::ReadSquare (location[0]).level : location[kLevelWord];
 }
 
 

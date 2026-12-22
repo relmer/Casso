@@ -113,7 +113,8 @@ enum class SourceLanguage { None, Pascal, Fortran };
 
 
 
-class IQuickDrawFonts;
+class  IQuickDrawFonts;
+struct Paragraph;
 
 
 
@@ -134,10 +135,16 @@ using DiskSectorsList = std::span<const std::vector<Byte>>;
 //  that replaces the one found, 0 for the one found, and the character set,
 //  Default for Mac OS Roman in a IIgs format and Apple text otherwise.
 //
+//  A caller that draws a Wizardry roster's maps as they are finished sets
+//  onMapsDrawn. It is called with all of the document's paragraphs before the
+//  first map is drawn and after each level, and returns false to stop.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 struct DecodeOptions
 {
+    using MapsDrawnFn = std::function<bool (const std::vector<Paragraph> & paragraphs)>;
+
     size_t                  recordLength     = 0;
     Charset                 charset          = Charset::Default;
     bool                    formulas         = false;                  // a spreadsheet's formulas as typed, not their values
@@ -151,6 +158,10 @@ struct DecodeOptions
     bool                    hexDump          = false;                  // a file copied as a hex dump of its bytes
     std::span<const Byte>   diskSectors;                               // the disk the file is on, in DOS order, for a file that refers to others
     DiskSectorsList         otherDisks;                                // other disks of the same game, from the image's folder
+    bool                    levelMaps        = true;                   // a Wizardry roster's maze maps and party line; false for a caller that reads only the characters
+    bool                    drawMaps         = true;                   // false for each of those maps' size with no picture
+    bool                    areSidesPending  = false;                  // otherDisks isn't read yet, so every Wizardry V level has a heading and no map
+    MapsDrawnFn             onMapsDrawn;                               // called as the maps are drawn
     const IQuickDrawFonts * quickDrawFonts   = nullptr;                // the fonts a QuickDraw II picture's text is drawn in
 };
 
@@ -168,7 +179,8 @@ struct DecodeOptions
 //  A run's color is a role, drawn in the theme's color for it on screen and
 //  in a fixed color in a copy out. A run with a swatch, an ARGB color, has a
 //  square of that color before its text, as a map's legend has. A paragraph with a picture is the
-//  picture alone, in 32-bit BGRA pixels.
+//  picture alone, in 32-bit BGRA pixels. One with a width and height but no
+//  pixels is the space for a picture that isn't drawn yet.
 //
 ////////////////////////////////////////////////////////////////////////////////
 

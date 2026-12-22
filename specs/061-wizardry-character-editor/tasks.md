@@ -104,7 +104,7 @@ These tasks block every story.
   - `JoinParty` copies the in-maze flag and the location from the chosen member.
   - Join party is disabled with no member out, or when the member's square already has six characters.
   - The note text depends on the game (FR-014, FR-015).
-  - Both actions are disabled for Wizardry V (R-010)
+  - Both actions are disabled for Wizardry V (R-010) until T070
 - [x] T028 [US4] Implement `ReturnToTown`, `JoinParty`, and `outMembers` in `CassoEmuCore/CassoExplorer/Model/RosterEditSession.cpp` (research.md R-005)
 - [x] T029 [US4] Add the Location row, the Return to town button, and the Join party... picker, grouped by square, to `CassoEmuCore/CassoExplorer/WizardryCharacterDialog.cpp`
 - [ ] T030 [US4] Run quickstart.md game step 4 on a Wizardry II copy. Record whether the Apple II release has the restart, in `specs/061-wizardry-character-editor/research.md` R-005, and adjust the note text in T028
@@ -158,6 +158,35 @@ These tasks block every story.
 - [x] T056 [US7] Add the Mage and Priest spell point lines, the known-spells list (Spell, Meaning, Kind, Level, Roll, Effect), swings per round, and class abilities to `WizardryCharacterDialog`
 - [x] T057 [US7] Build `WizardrySpellBookDialog` in `CassoEmuCore/CassoExplorer/WizardrySpellBookDialog.cpp`: every spell of the game with all details and a check for each known spell
 - [x] T058 [US7] Commit Phase 12
+
+## Phase 13: Wizardry V levels, spells, and abilities
+
+- [x] T059 [P] Write tests in `UnitTest/FileTypes/WizardryCharacterTests.cpp` for Wizardry V's spells known, spell points of a byte each, and highest level, with BRAVO's record and a check that every other byte is identical (R-013)
+- [x] T060 Decode and encode those fields in `CassoEmuCore/FileTypes/WizardryCharacter.cpp`
+- [x] T061 [P] Write Wizardry V's spell table and spell level ranges in `CassoEmuCore/FileTypes/WizardrySpells.cpp`, and tests of the ranges and of spells by bit
+- [x] T062 Read a file's blocks through `SYSTEM.RELOC` in `CassoEmuCore/FileTypes/WizardryVolume.cpp`, and the experience table through the header of `DRAGON.DATA` in `WizardryLevelRules`, with tests on a synthetic disk
+- [x] T063 Add Wizardry V's hit dice, spell points, swings, and abilities to `WizardryLevelRules`, with tests
+- [x] T064 [US6] Add Wizardry V's spell learning and attribute changes to `WizardryLevelPlanner`, with tests that use a fixed sequence of rolls
+- [x] T065 [US6] Pass the disk's sectors to `RosterEditSession`, and enable the Level dialog, spell grid, and Spell book for Wizardry V
+- [x] T067 [P] Replace the rolls and effects in Wizardry V's spell table in `CassoEmuCore/FileTypes/WizardrySpells.cpp` with the casting code's, in the terms of the Wizardry I to III table, with tests (R-013)
+- [x] T068 [P] Add the to-hit bonus, identify, dispel, and critical hit lines for Wizardry V to `CassoEmuCore/FileTypes/WizardryLevelRules.cpp`, with a test of each formula
+- [x] T069 [US4] Decode and encode Wizardry V's maze location, saved counters, and active party's flag in `CassoEmuCore/FileTypes/WizardryCharacter.cpp`, with a check that every other byte is identical
+- [x] T070 [US4] Enable Return to town and Join party for Wizardry V in `RosterEditSession`, with tests of the bytes written
+- [x] T071 [US4] Find a party saved by a quick save in `CassoEmuCore/FileTypes/WizardryRoster.cpp`, with a test
+- [x] T072 [US6] Lower a Wizardry V level by the game's drain rule in `WizardryLevelPlanner`, and set the word at 98 to the level whenever it changes, with tests
+- [x] T074 [P] Read Wizardry V's block origins in `CassoEmuCore/FileTypes/WizardryMaze.cpp`, with the place of a square, walls without wrapping, block clusters, and the text of a location, with tests on level 1's and level 8's origins (R-013)
+- [x] T075 Draw every maze level in the preview, in `CassoEmuCore/FileTypes/WizardryScenario.cpp` for Wizardry I to III and `CassoEmuCore/FileTypes/WizardryRoster.cpp` for Wizardry V, with tests
+- [x] T076 [US4] List the parties out in the maze and make the map of a party's level in `RosterEditSession`, with tests
+- [x] T077 [US4] Build `WizardryJoinDialog` in `CassoEmuCore/CassoExplorer/WizardryJoinDialog.cpp` in place of the Join party menu
+- [x] T078 [US6] Learn spells by the game's rolls for every game in `WizardryLevelPlanner`, and make the Level dialog's list of new spells read-only (FR-028), with tests that use a fixed sequence of rolls
+- [x] T079 [P] [US7] Correct Wizardry V's identify line and add the Swim line in `CassoEmuCore/FileTypes/WizardryLevelRules.cpp`, with tests
+- [x] T080 [US6] Add the instructions and the line beside Reroll to `CassoEmuCore/CassoExplorer/WizardryLevelDialog.cpp` (FR-025, FR-028)
+- [x] T081 [US2] Add the line under the status in `CassoEmuCore/CassoExplorer/WizardryCharacterDialog.cpp`. The text is in `WizardryCharacterText`. Add tests (FR-007)
+- [x] T082 [US3] Apply the restore rule when a Lost character gets a living status, and split the list by edited status, in `CassoEmuCore/CassoExplorer/Model/RosterEditSession.cpp`. Test the bytes written (FR-007a)
+- [x] T083 Decode only the tracks a maze side needs with `VolumeImage::LoadTracks`, and store the sides in `CassoEmuCore/FileTypes/WizardrySideCache.cpp`. Add tests (FR-036)
+- [x] T084 Decode the maze sides on a background thread in `CassoEmuCore/CassoExplorer/Browser/Preview/DiskImagePreviewer.cpp`, and draw the maps faster in `CassoEmuCore/FileTypes/WizardryScenario.cpp`. The save summary skips the maps (FR-036)
+- [x] T085 Preview a Wizardry disk's text first, and draw its maps on a background thread in `CassoEmuCore/CassoExplorer/Browser/Preview/PreviewMaps.cpp`. Add each level's maps to the preview as they arrive. Add tests (FR-036)
+- [ ] T066 Raise a Wizardry V character's level in the game and compare it with the Level dialog, and check the priest spells and spell points of a Priest's record against the game. Quit in the maze on level 2 or below and confirm the location word, then use Return to town and Join party on that save.
 
 ## Dependencies
 

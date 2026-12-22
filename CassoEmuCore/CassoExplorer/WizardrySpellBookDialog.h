@@ -59,7 +59,8 @@ public:
     static constexpr float  kCardRadiusDip = 8.0f;
 
 private:
-    void  LayoutPage (const Page & page, const RECT & boundsPx, const DxuiDpiScaler & scaler);
+    void  LayoutPage        (const Page & page, const RECT & boundsPx, const DxuiDpiScaler & scaler);
+    void  PaintHeadingRules (IDxuiPainter & painter, const IDxuiTheme & theme, int page) const;
 
     Parts                                           m_parts;
     RECT                                            m_card    = {};
@@ -111,7 +112,6 @@ private:
 
     static constexpr int    s_kWidthDip     = 820;
     static constexpr int    s_kHeightDip    = 640;
-    static constexpr int    s_kCastsDip     = 90;
     static constexpr int    s_kNoSpell      = -1;
     static constexpr UINT   s_kTipTickMs    = 50;
     static constexpr float  s_kTitleFontDip = 15.0f;

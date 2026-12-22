@@ -368,7 +368,8 @@ void WizardryRoster::ListRoster (std::span<const Byte> bytes, const std::vector<
 //  WizardryRoster::FindParty
 //
 //  The square of the first character out in the maze, or false when every
-//  character is in town.
+//  character is in town. The word at 38 is the active party's flag, set by
+//  a quick save in the maze too, so it isn't checked.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -380,7 +381,7 @@ bool WizardryRoster::FindParty (std::span<const Byte> bytes, WizardryMaze::Squar
 
     for (size_t at = 0; !found && at + kCharacterBytes <= bytes.size(); at += kCharacterBytes)
     {
-        found = WizardryScenario::ReadWord (bytes, at + kStatusAt) != kStatusLost && WizardryScenario::ReadWord (bytes, at + WizardryMaze::kOutAt) == 0;
+        found = WizardryScenario::ReadWord (bytes, at + kStatusAt) != kStatusLost;
 
         if (found)
         {
@@ -398,36 +399,115 @@ bool WizardryRoster::FindParty (std::span<const Byte> bytes, WizardryMaze::Squar
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  WizardryRoster::DrawPartyLevel
+//  WizardryRoster::DrawLevels
 //
-//  The map of the level a party out in the maze is on, from the disk side of
-//  that level among the other disks. Without that side, a line has where
-//  the party is.
+//  Where a party out in the maze is, then the map of each level that has its
+//  disk side among the other disks, under a heading. A level with blocks
+//  apart from the rest has a picture for each group. Without the side of the
+//  party's level, the party's line has the side to add.
+//
+//  Every map's size is added first, then each level is drawn in order. Until
+//  the sides are read, which levels are there and where the party is on its
+//  level aren't known, so each level has only its heading.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void WizardryRoster::DrawPartyLevel (std::span<const Byte> bytes, std::span<const std::vector<Byte>> otherDisks, std::vector<Paragraph> & ioParagraphs)
+void WizardryRoster::DrawLevels (std::span<const Byte> bytes, const DecodeOptions & options, std::vector<Paragraph> & ioParagraphs)
 {
-    WizardryMaze::Square  party;
-    std::vector<Byte>     walls;
-
-
-
-    if (!FindParty (bytes, party))
+    //  A map to draw and its paragraph.
+    struct PendingMap
     {
-        return;
+        size_t                 at       = 0;
+        int                    number   = 0;
+        WizardryMaze::Level    level;
+        WizardryMaze::Cluster  cluster;
+    };
+
+    WizardryMaze::Square     party;
+    WizardryMaze::Level      level;
+    std::vector<PendingMap>  maps;
+    bool                     hasParty   = FindParty (bytes, party);
+    bool                     hasLegend  = false;
+    bool                     isStopped  = false;
+
+
+
+    if (hasParty)
+    {
+        bool          hasSide = WizardryMaze::FindLevel (options.otherDisks, party.level, level);
+        std::wstring  text    = L"Party: " + WizardryMaze::GetPositionText (party, hasSide ? &level : nullptr);
+
+        ioParagraphs.push_back (Paragraph());
+        ioParagraphs.push_back (WizardryScenario::MakeParagraph ({ Run { (hasSide || options.areSidesPending) ? text : text + L".", true } }));
+
+        if (!hasSide && !options.areSidesPending && party.level <= WizardryMaze::kLevels)
+        {
+            ioParagraphs.back().runs.push_back (Run { std::format (L" To see the map, put the image of disk side {} in this folder.", (wchar_t) (L'A' + party.level)),
+                                                      false, false, false, RunColor::Muted });
+        }
     }
 
-    if (WizardryMaze::FindWalls (otherDisks, party.level, walls))
+    for (int each = 1; each <= WizardryMaze::kLevels; each++)
     {
-        WizardryScenario::DrawWizardry5Level (walls, party, ioParagraphs);
-        return;
+        bool  hasSide = WizardryMaze::FindLevel (options.otherDisks, each, level);
+
+        if (!hasSide && !options.areSidesPending)
+        {
+            continue;
+        }
+
+        AddHeading (each, hasParty, hasLegend, ioParagraphs);
+
+        if (!hasSide)
+        {
+            continue;
+        }
+
+        for (const WizardryMaze::Cluster & cluster : WizardryMaze::FindClusters (level))
+        {
+            maps.push_back (PendingMap { ioParagraphs.size(), each, level, cluster });
+            ioParagraphs.push_back (WizardryScenario::ReserveMap (cluster.width, cluster.height));
+        }
+    }
+
+    isStopped = !options.drawMaps || (options.onMapsDrawn && !options.onMapsDrawn (ioParagraphs));
+
+    for (size_t i = 0; i < maps.size() && !isStopped; i++)
+    {
+        const PendingMap     & map         = maps[i];
+        bool                   isPartys    = hasParty && map.number == party.level;
+        bool                   isLevelDone = i + 1 == maps.size() || maps[i + 1].number != map.number;
+        WizardryMaze::Point    point       = isPartys ? WizardryMaze::GetPoint (party, map.level) : WizardryMaze::Point();
+
+        WizardryScenario::MakeWizardry5Map (map.level, map.cluster, isPartys ? &point : nullptr, ioParagraphs[map.at]);
+
+        isStopped = isLevelDone && options.onMapsDrawn && !options.onMapsDrawn (ioParagraphs);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  WizardryRoster::AddHeading
+//
+//  A level's heading, with the legend before the first.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void WizardryRoster::AddHeading (int level, bool hasParty, bool & ioHasLegend, std::vector<Paragraph> & ioParagraphs)
+{
+    if (!ioHasLegend)
+    {
+        ioParagraphs.push_back (Paragraph());
+        ioParagraphs.push_back (WizardryScenario::MakeWizardry5Legend (hasParty));
+        ioHasLegend = true;
     }
 
     ioParagraphs.push_back (Paragraph());
-    ioParagraphs.push_back (WizardryScenario::MakeParagraph ({ Run { std::format (L"The party is on maze level {}, at {} east, {} north. To see the map, put the image of disk side {} in this folder.",
-                                                                                  party.level, party.x, party.y, (wchar_t) (L'A' + party.level)),
-                                                                     false, false, false, RunColor::Muted } }));
+    ioParagraphs.push_back (WizardryScenario::MakeParagraph ({ Run { std::format (L"Level {}", level), true } }));
 }
 
 
@@ -471,7 +551,11 @@ HRESULT WizardryRoster::Decode (std::span<const Byte> bytes, const FileFacts & f
         }
 
         ListRoster (bytes, items, outFile.paragraphs);
-        DrawPartyLevel (bytes, options.otherDisks, outFile.paragraphs);
+
+        if (options.levelMaps)
+        {
+            DrawLevels (bytes, options, outFile.paragraphs);
+        }
 
         outFile.rosterCharacters = WizardryCharacter::CountListed (bytes, true);
     }

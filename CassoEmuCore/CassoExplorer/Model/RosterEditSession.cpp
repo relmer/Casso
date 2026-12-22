@@ -4,6 +4,7 @@
 #include "CassoExplorer/Model/WizardryLevelPlanner.h"
 #include "FileTypes/WizardrySpells.h"
 #include "Core/NumberFormat.h"
+#include "FileTypes/WizardryMaze.h"
 #include "FileTypes/WizardryRoster.h"
 
 
@@ -19,7 +20,6 @@ static constexpr int     s_kItemNumberBias = 1000;
 
 //  The location of an unreachable character: x, y and level -1.
 static constexpr int     s_kUnreachable    = -1;
-static constexpr int     s_kLevelWord      = 2;
 static constexpr int     s_kSquareWords    = 3;
 
 
@@ -118,10 +118,11 @@ std::vector<CharacterEdit::Problem> CharacterEdit::Validate() const
 //
 //  PLAYER.DATA is Wizardry V's; any other file is read as a SCENARIO.DATA.
 //  A record with no name, or a Wizardry V slot not in use, has no edit.
+//  Wizardry V's experience table is read from the disk's sectors.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-HRESULT RosterEditSession::Open (std::span<const Byte> fileBytes, const std::wstring & fileName)
+HRESULT RosterEditSession::Open (std::span<const Byte> fileBytes, const std::wstring & fileName, std::span<const Byte> diskSectors)
 {
     HRESULT                         hr       = S_OK;
     bool                            isPlayer = _wcsicmp (fileName.c_str(), L"PLAYER.DATA") == 0;
@@ -139,7 +140,11 @@ HRESULT RosterEditSession::Open (std::span<const Byte> fileBytes, const std::wst
     isValid = WizardryCharacter::DecodeFile (m_fileBytes, isPlayer, m_game, records, offsets);
     CBREx (isValid, HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));
 
-    if (!isPlayer)
+    if (isPlayer)
+    {
+        m_hasExperience = WizardryLevelRules::TryReadWizardry5Table (diskSectors, m_experience);
+    }
+    else
     {
         isValid = WizardryScenario::ReadContents (m_fileBytes, m_contents);
         CBREx (isValid, HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));
@@ -174,6 +179,31 @@ Error:
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  RosterEditSession::SetMazeSides
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void RosterEditSession::SetMazeSides (std::span<const std::vector<Byte>> sides)
+{
+    m_mazeLevels.clear();
+
+    for (int level = 1; level <= WizardryMaze::kLevels; level++)
+    {
+        WizardryMaze::Level  maze;
+
+        if (WizardryMaze::FindLevel (sides, level, maze))
+        {
+            m_mazeLevels.emplace (level, maze);
+        }
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  RosterEditSession::GetActive
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -186,7 +216,7 @@ std::vector<size_t> RosterEditSession::GetActive() const
 
     for (size_t i = 0; i < m_edits.size(); i++)
     {
-        if (!m_edits[i].lost)
+        if (m_edits[i].edited.status != WizardryCharacter::kStatusLost)
         {
             active.push_back (i);
         }
@@ -213,7 +243,7 @@ std::vector<size_t> RosterEditSession::GetLost() const
 
     for (size_t i = 0; i < m_edits.size(); i++)
     {
-        if (m_edits[i].lost)
+        if (m_edits[i].edited.status == WizardryCharacter::kStatusLost)
         {
             lost.push_back (i);
         }
@@ -372,11 +402,27 @@ void RosterEditSession::SetPassword (size_t edit, const std::wstring & password)
 //
 //  RosterEditSession::SetStatus
 //
+//  A living status for a character that was Lost applies Restore first, so
+//  the bytes written are Restore's with the chosen status. That includes
+//  one set to Dead or Ashes and then to a living status. Choosing Lost again
+//  makes the next living status a restore again.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 void RosterEditSession::SetStatus (size_t edit, int status)
 {
-    m_edits[edit].edited.status = status;
+    CharacterEdit  & character = m_edits[edit];
+    bool             isLiving  = status < WizardryCharacter::kStatusDead;
+
+
+
+    if (character.lost && !character.restored && isLiving)
+    {
+        Restore (edit);
+    }
+
+    character.edited.status = status;
+    character.restored      = character.restored && status != WizardryCharacter::kStatusLost;
 }
 
 
@@ -477,6 +523,12 @@ void RosterEditSession::SetNumber (size_t edit, RosterField field, int attribute
         case RosterField::Level:
             c.level    = clamped;
             c.maxLevel = (std::max) (target.original.maxLevel, clamped);
+
+            if (m_game == Game::Wizardry5)
+            {
+                c.maxLevel = (clamped == target.original.level) ? target.original.maxLevel : clamped;
+            }
+
             break;
 
         case RosterField::HpLeft:     c.hpLeft     = clamped; break;
@@ -601,7 +653,7 @@ std::vector<std::wstring> RosterEditSession::GetWarnings (size_t edit) const
 
     AddItemWarnings (c, warnings);
 
-    if (WizardryCharacter::HasMazeFields (m_game) && c.IsOut())
+    if (c.IsOut (m_game))
     {
         for (size_t i = 0; i < m_edits.size(); i++)
         {
@@ -645,8 +697,11 @@ void RosterEditSession::Restore (size_t edit)
 
 
 
-    c.status = WizardryCharacter::kStatusOk;
-    c.inMaze = false;
+    m_edits[edit].restored = true;
+
+    c.status  = WizardryCharacter::kStatusOk;
+    c.inMaze  = false;
+    c.inParty = false;
 
     std::fill (std::begin (c.location), std::end (c.location), 0);
 
@@ -668,7 +723,7 @@ void RosterEditSession::Restore (size_t edit)
 
 bool RosterEditSession::CanReturnToTown (size_t edit) const
 {
-    return WizardryCharacter::HasMazeFields (m_game) && m_edits[edit].edited.IsOut();
+    return m_edits[edit].edited.IsOut (m_game);
 }
 
 
@@ -680,7 +735,8 @@ bool RosterEditSession::CanReturnToTown (size_t edit) const
 //  RosterEditSession::ReturnToTown
 //
 //  The game reads a character as out when the in-maze flag is set or a
-//  location word isn't zero, so both are cleared.
+//  location word isn't zero, so both are cleared. For Wizardry V the active
+//  party's flag and the location are cleared, but not the saved counters.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -695,7 +751,8 @@ void RosterEditSession::ReturnToTown (size_t edit)
         return;
     }
 
-    c.inMaze = false;
+    c.inMaze  = false;
+    c.inParty = false;
     std::fill (std::begin (c.location), std::end (c.location), 0);
 }
 
@@ -707,13 +764,14 @@ void RosterEditSession::ReturnToTown (size_t edit)
 //
 //  RosterEditSession::IsOnSquare
 //
-//  A character out in the maze, not Lost, at the member's x, y and level.
+//  A character out in the maze, not Lost, at the member's x, y and level. In
+//  Wizardry V all three are in the first word, and the others are zero.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 bool RosterEditSession::IsOnSquare (const WizardryCharacter & character, const WizardryCharacter & member) const
 {
-    return character.IsOut() && character.status != WizardryCharacter::kStatusLost
+    return character.IsOut (m_game) && character.status != WizardryCharacter::kStatusLost
         && std::equal (character.location, character.location + s_kSquareWords, member.location);
 }
 
@@ -760,14 +818,9 @@ std::vector<size_t> RosterEditSession::GetOutMembers() const
 
 
 
-    if (!WizardryCharacter::HasMazeFields (m_game))
-    {
-        return members;
-    }
-
     for (size_t i = 0; i < m_edits.size(); i++)
     {
-        if (m_edits[i].edited.IsOut() && m_edits[i].edited.status != WizardryCharacter::kStatusLost)
+        if (m_edits[i].edited.IsOut (m_game) && m_edits[i].edited.status != WizardryCharacter::kStatusLost)
         {
             members.push_back (i);
         }
@@ -798,13 +851,13 @@ bool RosterEditSession::CanJoinParty (size_t edit, size_t member, std::wstring &
 
     outReason.clear();
 
-    if (!WizardryCharacter::HasMazeFields (m_game) || edit == member || c.IsOut() || c.status == WizardryCharacter::kStatusLost
-        || !m.IsOut() || m.status == WizardryCharacter::kStatusLost)
+    if (edit == member || c.IsOut (m_game) || c.status == WizardryCharacter::kStatusLost
+        || !m.IsOut (m_game) || m.status == WizardryCharacter::kStatusLost)
     {
         return false;
     }
 
-    if (m.location[s_kLevelWord] == s_kUnreachable)
+    if (m.GetMazeLevel (m_game) == s_kUnreachable)
     {
         outReason = L"This party is unreachable in the game.";
         return false;
@@ -854,14 +907,17 @@ bool RosterEditSession::CanJoinAnyParty (size_t edit) const
 //
 //  RosterEditSession::JoinParty
 //
-//  The member's in-maze flag and location, copied to the character.
+//  The member's in-maze flag and location, copied to the character. In
+//  Wizardry V the level's flags and the party's counters are copied too, and
+//  the active party's flag is cleared, as for a party that quit.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void RosterEditSession::JoinParty (size_t edit, size_t member)
 {
-    std::wstring         reason;
-    WizardryCharacter  & c = m_edits[edit].edited;
+    std::wstring               reason;
+    WizardryCharacter        & c = m_edits[edit].edited;
+    const WizardryCharacter  & m = m_edits[member].edited;
 
 
 
@@ -870,8 +926,10 @@ void RosterEditSession::JoinParty (size_t edit, size_t member)
         return;
     }
 
-    c.inMaze = m_edits[member].edited.inMaze;
-    std::copy (std::begin (m_edits[member].edited.location), std::end (m_edits[member].edited.location), std::begin (c.location));
+    c.inMaze  = m.inMaze;
+    c.inParty = false;
+    std::copy (std::begin (m.location),  std::end (m.location),  c.location);
+    std::copy (std::begin (m.mazeState), std::end (m.mazeState), c.mazeState);
 }
 
 
@@ -901,30 +959,171 @@ std::wstring RosterEditSession::GetJoinNote() const
 //
 //  RosterEditSession::DescribeLocation
 //
+//  Wizardry V saves a block of the level and the square in it. The block's
+//  place on the level is on the level's disk side, so without that side the
+//  text has the level only.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 std::wstring RosterEditSession::DescribeLocation (size_t edit) const
 {
-    const WizardryCharacter  & c = m_edits[edit].edited;
+    const WizardryCharacter  & c     = m_edits[edit].edited;
+    int                        level = c.GetMazeLevel (m_game);
+    auto                       maze  = m_mazeLevels.find (level);
 
 
 
-    if (!WizardryCharacter::HasMazeFields (m_game))
-    {
-        return L"Not known for Wizardry V";
-    }
-
-    if (!c.IsOut())
+    if (!c.IsOut (m_game))
     {
         return L"In town";
     }
 
-    if (c.location[s_kLevelWord] == s_kUnreachable)
+    if (level == s_kUnreachable)
     {
         return L"Unreachable";
     }
 
-    return (c.location[s_kLevelWord] >= 1) ? std::format (L"Out: level {}", c.location[s_kLevelWord]) : std::wstring (L"Out");
+    if (level < 1)
+    {
+        return L"Out";
+    }
+
+    if (m_game == Game::Wizardry5)
+    {
+        return WizardryMaze::GetPositionText (WizardryMaze::ReadSquare (c.location[0]), (maze == m_mazeLevels.end()) ? nullptr : &maze->second);
+    }
+
+    return WizardryMaze::GetPositionText (level, c.location[0], c.location[1]);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  RosterEditSession::GetOutParties
+//
+//  Members on one square are next to each other once sorted.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::vector<RosterEditSession::OutParty> RosterEditSession::GetOutParties (size_t edit) const
+{
+    std::vector<OutParty>  parties;
+    std::vector<size_t>    members = GetOutMembers();
+
+
+
+    std::erase (members, edit);
+
+    std::stable_sort (members.begin(), members.end(), [this] (size_t a, size_t b)
+    {
+        const WizardryCharacter  & first       = m_edits[a].edited;
+        const WizardryCharacter  & second      = m_edits[b].edited;
+        int                        firstLevel  = first.GetMazeLevel (m_game);
+        int                        secondLevel = second.GetMazeLevel (m_game);
+
+        return (firstLevel != secondLevel) ? firstLevel < secondLevel
+                                           : std::lexicographical_compare (first.location, first.location + s_kSquareWords, second.location, second.location + s_kSquareWords);
+    });
+
+    for (size_t member : members)
+    {
+        bool  isNew = parties.empty() || !IsOnSquare (m_edits[member].edited, m_edits[parties.back().members.front()].edited);
+
+        if (isNew)
+        {
+            parties.emplace_back();
+            parties.back().location = DescribeLocation (member);
+            parties.back().canJoin  = CanJoinParty (edit, member, parties.back().reason);
+        }
+
+        parties.back().names += (isNew ? L"" : L", ") + m_edits[member].edited.name;
+        parties.back().members.push_back (member);
+    }
+
+    return parties;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  RosterEditSession::MakePartyMap
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool RosterEditSession::MakePartyMap (size_t member, Paragraph & outMap, std::wstring & outNoMap) const
+{
+    const WizardryCharacter  & c         = m_edits[member].edited;
+    int                        level     = c.GetMazeLevel (m_game);
+    bool                       hasSquare = level >= 1 && c.location[0] >= 0 && c.location[0] < WizardryScenario::kMazeSide
+                                        && c.location[1] >= 0 && c.location[1] < WizardryScenario::kMazeSide;
+    bool                       isMade    = false;
+
+
+
+    outMap = Paragraph();
+    outNoMap.clear();
+
+    if (m_game == Game::Wizardry5)
+    {
+        isMade   = MakeWizardry5PartyMap (c, outMap);
+        outNoMap = isMade ? L"" : L"No map: the disk side for this level isn't in this folder.";
+    }
+    else if (!hasSquare)
+    {
+        outNoMap = L"No map: no square is saved for this party.";
+    }
+    else
+    {
+        isMade   = WizardryScenario::MakeLevelMap (m_fileBytes, m_contents, level, c.location[0], c.location[1], outMap);
+        outNoMap = isMade ? L"" : L"No map: this level isn't in the file.";
+    }
+
+    return isMade;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  RosterEditSession::MakeWizardry5PartyMap
+//
+//  The cluster of blocks with the member's square.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool RosterEditSession::MakeWizardry5PartyMap (const WizardryCharacter & member, Paragraph & outMap) const
+{
+    WizardryMaze::Square  square = WizardryMaze::ReadSquare (member.location[0]);
+    WizardryMaze::Point   point;
+    auto                  maze   = m_mazeLevels.find (square.level);
+
+
+
+    if (maze == m_mazeLevels.end())
+    {
+        return false;
+    }
+
+    point = WizardryMaze::GetPoint (square, maze->second);
+
+    for (const WizardryMaze::Cluster & cluster : WizardryMaze::FindClusters (maze->second))
+    {
+        if (std::find (cluster.blocks.begin(), cluster.blocks.end(), square.block) != cluster.blocks.end())
+        {
+            WizardryScenario::MakeWizardry5Map (maze->second, cluster, &point, outMap);
+            return true;
+        }
+    }
+
+    return false;
 }
 
 
@@ -941,11 +1140,7 @@ bool RosterEditSession::CanChangeLevel (std::wstring & outReason) const
 {
     outReason.clear();
 
-    if (!WizardryLevelRules::IsSupported (m_game))
-    {
-        outReason = L"Wizardry V's level rules and spells aren't known yet.";
-    }
-    else if (!m_hasExperience)
+    if (!m_hasExperience)
     {
         outReason = L"The scenario has no experience table.";
     }
@@ -990,12 +1185,7 @@ std::wstring RosterEditSession::GetSpellPointText (size_t edit, bool isMage) con
 
 
 
-    if (!WizardryCharacter::HasSpellFields (m_game))
-    {
-        return text;
-    }
-
-    WizardryLevelRules::GetSpellPoints (c.kind, c.level, c.spellsKnown, mage, priest);
+    WizardryLevelRules::GetSpellPoints (m_game, c.kind, c.level, c.spellsKnown, mage, priest);
 
     for (int i = 0; i < WizardryCharacter::kSpellLevels; i++)
     {
@@ -1053,13 +1243,13 @@ void RosterEditSession::SetSpellKnown (size_t edit, int spell, bool known)
 
 
 
-    if (!WizardryCharacter::HasSpellFields (m_game) || WizardrySpells::FindSpell (m_game, spell) == nullptr)
+    if (WizardrySpells::FindSpell (m_game, spell) == nullptr)
     {
         return;
     }
 
     c.SetSpellKnown (spell, known);
-    WizardryLevelRules::GetSpellPoints (c.kind, c.level, c.spellsKnown, mage, priest);
+    WizardryLevelRules::GetSpellPoints (m_game, c.kind, c.level, c.spellsKnown, mage, priest);
 
     std::copy (mage.begin(),   mage.end(),   c.mageSp);
     std::copy (priest.begin(), priest.end(), c.priestSp);
@@ -1081,7 +1271,7 @@ int RosterEditSession::GetSwings (size_t edit) const
 
 
 
-    return WizardryLevelRules::GetSwings (c.kind, c.level);
+    return WizardryLevelRules::GetSwings (m_game, c.kind, c.level);
 }
 
 
@@ -1092,18 +1282,11 @@ int RosterEditSession::GetSwings (size_t edit) const
 //
 //  RosterEditSession::GetAbilities
 //
-//  None for Wizardry V, whose rules aren't known.
-//
 ////////////////////////////////////////////////////////////////////////////////
 
 std::vector<std::wstring> RosterEditSession::GetAbilities (size_t edit) const
 {
-    if (!WizardryLevelRules::IsSupported (m_game))
-    {
-        return {};
-    }
-
-    return WizardryLevelRules::GetAbilities (m_edits[edit].edited);
+    return WizardryLevelRules::GetAbilities (m_game, m_edits[edit].edited);
 }
 
 

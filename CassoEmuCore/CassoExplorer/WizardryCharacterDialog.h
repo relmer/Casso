@@ -124,6 +124,7 @@ private:
     void                      FillList        ();
     void                      RefreshList     ();
     void                      OnListSelection (int row);
+    void                      OnStatus        (int index);
     bool                      OnListKey       (WPARAM vk);
     bool                      IsItemRow       (int row) const;
     void                      SetTabOrder     ();
@@ -134,21 +135,22 @@ private:
     void                      Relayout        ();
     void                      OnNumberChanged (RosterField field, int attribute, const std::wstring & text);
     void                      OnSpellCell     (const WizardrySpellGrid::Cell & cell);
-    void                      ShowJoinMenu    ();
+    void                      ShowJoinDialog  ();
     void                      ShowLevelDialog ();
     void                      ShowSpellBook   ();
     void                      LoadSpells      ();
     bool                      Commit          ();
 
     static constexpr int    s_kWidthDip         = 800;
-    static constexpr int    s_kHeightDip        = 840;
+    static constexpr int    s_kHeightDip        = 904;
     static constexpr int    s_kRowDip           = 28;
     static constexpr int    s_kRowGapDip        = 4;
     static constexpr int    s_kButtonDip        = 26;
     static constexpr int    s_kHeadingDip       = 26;
     static constexpr int    s_kLineDip          = 20;
-    static constexpr int    s_kAbilityLines     = 6;
+    static constexpr int    s_kAbilityLines     = 7;
     static constexpr int    s_kNoteDip          = 44;
+    static constexpr int    s_kStatusHintDip    = 2 * s_kLineDip;
     static constexpr int    s_kShortDip         = 56;
     static constexpr int    s_kComboDip         = 150;
     static constexpr int    s_kPasswordDip      = 96;
@@ -178,7 +180,6 @@ private:
     std::vector<int>                             m_statusShown;
     std::vector<int>                             m_alignShown;
     std::wstring                                 m_joinNote;
-    std::vector<std::shared_ptr<DxuiCommand>>    m_menuCommands;
     WizardryRandom                               m_random;
     std::wstring                                 m_spellSummary;
     LevelNames                                   m_mageNames;
@@ -198,6 +199,7 @@ private:
     DxuiLabel                 m_conditionLabel;
     DxuiLabel                 m_statusLabel;
     DxuiComboBox              m_status;
+    DxuiLabel                 m_statusHint;
     DxuiLabel                 m_alignLabel;
     DxuiComboBox              m_align;
     DxuiLabel                 m_hpLabel;

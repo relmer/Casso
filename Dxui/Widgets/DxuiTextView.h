@@ -70,6 +70,10 @@ public:
 
     //  Replaces the text, clearing the selection and scrolling to the top.
     void                       SetRows      (std::vector<Row> rows);
+
+    //  Replaces a row's picture. With one of the same size, the lines, the
+    //  selection and the scroll position stay as they are.
+    void                       SetPicture   (int row, std::shared_ptr<const Picture> picture);
     const DxuiTextLayout     & GetLayout    () const { return m_layout; }
     DxuiTextScroll           & GetScroll    ()       { return m_scroll; }
     const DxuiTextScroll     & GetScroll    () const { return m_scroll; }

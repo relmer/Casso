@@ -1,6 +1,8 @@
 #include "Pch.h"
 
 #include "CassoExplorer/Model/WizardryCharacterText.h"
+#include "Core/UnicodeSymbols.h"
+#include "FileTypes/WizardryCharacter.h"
 
 
 
@@ -36,6 +38,31 @@ std::wstring WizardryCharacterText::GetIdentityLine (const std::wstring & alignm
     }
 
     return line;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  WizardryCharacterText::GetStatusHint
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring WizardryCharacterText::GetStatusHint (int status)
+{
+    switch (status)
+    {
+        case WizardryCharacter::kStatusAfraid:
+        case WizardryCharacter::kStatusAsleep:    return L"Wears off in the game.";
+        case WizardryCharacter::kStatusParalyzed:
+        case WizardryCharacter::kStatusStoned:    return L"Cured at the Temple or by a spell.";
+        case WizardryCharacter::kStatusDead:      return L"The Temple can raise the dead. A failed attempt leaves ashes.";
+        case WizardryCharacter::kStatusAshes:     return L"The Temple has one more attempt. If it fails, the character is lost.";
+        case WizardryCharacter::kStatusLost:      return L"Gone for good in the game. Restore brings the character back.";
+        default:                                  return std::wstring();
+    }
 }
 
 
@@ -134,6 +161,21 @@ std::wstring WizardryCharacterText::GetKnowsCountText (int known, int total)
 std::wstring WizardryCharacterText::GetCastsText (int current, int most)
 {
     return (most == 0) ? std::wstring (L"no casts") : std::format (L"{}/{} casts", current, most);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  WizardryCharacterText::GetLevelHeadingText
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring WizardryCharacterText::GetLevelHeadingText (int level, int current, int most)
+{
+    return std::format (L"Level {} {} {}", level, s_kpszMiddleDot, GetCastsText (current, most));
 }
 
 

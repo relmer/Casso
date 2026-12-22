@@ -717,6 +717,39 @@ void ExplorerPreviewManager::TakeFileSystemCheck()
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  ExplorerPreviewManager::TakeMaps
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void ExplorerPreviewManager::TakeMaps()
+{
+    PreviewMaps::Change  change = m_context.browser.GetPreviewer().TakeArrivedMaps();
+
+
+
+    if (change == PreviewMaps::Change::None)
+    {
+        return;
+    }
+
+    if (change == PreviewMaps::Change::Document)
+    {
+        m_text.Refill (m_context.browser.GetPreviewer().GetPreview());
+    }
+    else
+    {
+        m_text.UpdatePictures (m_context.browser.GetPreviewer().GetPreview());
+    }
+
+    m_context.window.Invalidate();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  ExplorerPreviewManager::FillText
 //
 ////////////////////////////////////////////////////////////////////////////////
