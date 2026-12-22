@@ -4,6 +4,7 @@
 #include "Devices/RomDevice.h"
 #include "Machines/Apple2/Common/Disk2AudioSource.h"
 #include "Machines/Apple2/Common/NibbleImageCodec.h"
+#include "Machines/Apple2/Common/ThirteenSectorCodec.h"
 #include "EmuTests/FixtureRomSource.h"
 #include "Shell/EmulatorShell.h"
 #include "Shell/HeadlessMachineFactory.h"
@@ -539,6 +540,70 @@ public:
         Assert::AreEqual (6, contents.disks[1].slot);
         Assert::IsTrue   (contents.disks[1].identity.Matches (second), L"slot 6's file identity");
         Assert::IsFalse  (contents.disks[1].hasUnflushedWrites, L"slot 6 had none");
+    }
+
+
+    //  Every disk format is read back, and a format past the last is a damaged
+    //  file.
+    TEST_METHOD (EveryDiskFormatIsReadBack)
+    {
+        constexpr int          kFormatCount = static_cast<int> (DiskFormat::Count);
+        TestMachine            machine ("Apple2e");
+        FileLog                log;
+        std::vector<Byte>      bytes;
+        MachineStateContents   contents;
+        MachineStateContents   parsed;
+        MachineStateError      error;
+        HRESULT                hr           = S_OK;
+        int                    format       = 0;
+
+
+
+        Prepare (machine, log, true);
+
+        bytes = Build (machine);
+
+        hr = MachineStateFile::Parse (bytes, contents, error);
+        AssertSucceeded (hr, L"Parse");
+
+        for (format = 0; format <= kFormatCount; format++)
+        {
+            contents.disks[0].format = static_cast<DiskFormat> (format);
+
+            hr = MachineStateFile::Parse (Assemble (MachineStateFile::kFormatVersion, MachineStateFile::kPayloadVersion, contents), parsed, error);
+
+            Assert::AreEqual (format < kFormatCount, SUCCEEDED (hr), std::format (L"disk format {}", format).c_str());
+        }
+    }
+
+
+    TEST_METHOD (AThirteenSectorDiskIsRestored)
+    {
+        constexpr Byte      kFill   = 0x5A;
+        TestMachine         machine ("Apple2e");
+        FileLog             log;
+        std::vector<Byte>   sectors (ThirteenSectorCodec::kImageByteSize, kFill);
+        std::vector<Byte>   bytes;
+        std::vector<Byte>   restored;
+        DiskImageStore    & store   = machine.GetDiskStore();
+        HRESULT             hr      = S_OK;
+
+
+
+        Prepare (machine, log, true);
+
+        hr = store.MountFromBytes (6, 1, "C:\\Disks\\dos32.d13", DiskFormat::D13, sectors);
+        AssertSucceeded (hr, L"MountFromBytes");
+
+        bytes = Build (machine);
+        store.Eject (6, 1);
+        Load (machine, bytes);
+
+        Assert::IsTrue (store.IsMounted (6, 1));
+
+        hr = store.GetImage (6, 1)->Serialize (restored);
+        AssertSucceeded (hr, L"Serialize");
+        Assert::IsTrue (sectors == restored, L"the disk's sectors");
     }
 
 

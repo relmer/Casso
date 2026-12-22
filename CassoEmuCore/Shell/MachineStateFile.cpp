@@ -635,7 +635,7 @@ HRESULT MachineStateFile::ReadPayload (
         reader.ReadByte (value);
         disk.format = static_cast<DiskFormat> (value);
 
-        fits = value <= static_cast<Byte> (DiskFormat::Nib);
+        fits = value < static_cast<Byte> (DiskFormat::Count);
         CBREx (fits, HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));
 
         reader.ReadUInt32 (length);
