@@ -173,11 +173,11 @@ private:
 
     static int  GetPreferredHeightDip ();
 
-    void     ShowBlankSheet ();
-    void     HideWindow     ();
-    void     DispatchCommand (PrinterCommandId id);
+    void     ShowBlankSheet    ();
+    void     HideWindow        ();
+    void     DispatchCommand   (PrinterCommandId id);
     void     PushBackdropColor ();
-    void     UpdateTooltip  (int x, int y);
+    void     UpdateTooltip     (int x, int y);
 
     // Push the pan/zoom transform to the 3D scene and refresh the zoom chrome
     // (per-frame; the pan/zoom state itself lives in m_panZoom). Also refreshes
