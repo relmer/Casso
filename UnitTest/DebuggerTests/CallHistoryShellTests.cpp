@@ -462,6 +462,30 @@ namespace CallHistoryShellTests
         }
 
 
+        //  A reset posted while the machine was live can arrive after a
+        //  reverse command queued ahead of it. The history after the landing
+        //  is dropped before the reset is journaled, so the machine is live
+        //  there.
+        TEST_METHOD (AResetArrivingBehindLiveDropsTheHistoryAhead)
+        {
+            uint64_t  landing = ShellRig::kOpenAt + ShellRig::kOpenAt / 2;
+            uint64_t  end     = ShellRig::kOpenAt * 2;
+            ShellRig  rig;
+
+
+
+            rig.Rebuild();
+            rig.RunTo (end);
+
+            rig.Dispatch (IDM_DEBUG_REVERSE, [=] (IDebugCommandTarget & debug) { debug.RunReverseCommand (ReverseCommand::Seek, landing); });
+            Assert::IsTrue (rig.shell->GetDebugger().GetHistory().IsBehindLive());
+
+            rig.Dispatch (IDM_MACHINE_RESET, std::string());
+
+            Assert::IsFalse (rig.shell->GetDebugger().GetHistory().IsBehindLive(), L"the reset is live, at the end of the history that is left");
+        }
+
+
         //  Turning history off behind live takes the replay's note out of
         //  the window's caption, though recording, which updates it, has
         //  stopped.
