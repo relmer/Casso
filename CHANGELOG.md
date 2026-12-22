@@ -136,6 +136,8 @@ Entries before versioning was introduced use dates only.
 - Stop a running search when a new search starts.
 - List the instructions before a `BIT` that skips the next instruction as code
   in program previews, instead of as data.
+- Put the label of a `BBR` or `BBS` instruction in place of the branch address
+  in program previews, instead of the zero page address.
 - Make thumbnails for the selected disk first, then the selected disks of
   other tabs, then the active tab's disks. Switching tabs reorders the waiting
   disks without dropping any.
