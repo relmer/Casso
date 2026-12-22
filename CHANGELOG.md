@@ -74,6 +74,8 @@ Entries before versioning was introduced use dates only.
 - Fix a capture of a copy-protected disk, such as Lode Runner, that
   occasionally replaced a stretch of repeated data with zero bits and failed
   to boot.
+- Fix a ProDOS 2.4.3 disk that failed to boot after a file on it was deleted.
+- List files that ProDOS deleted in the disk inspector's file map.
 
 ## [1.34.2] - 2026-12-18
 
