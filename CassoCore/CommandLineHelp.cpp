@@ -268,7 +268,6 @@ std::string CommandLineHelp::BuildGeneralHelp (const std::string & banner, char 
     {
         { "as65 "   + lp + "help", "AS65 options, output formats and listings" },
         { "merlin " + lp + "help", "Merlin options, and where the supported subset ends" },
-        { "ca65 "   + lp + "help", "ca65 options, and where the supported subset ends" },
         { "run "    + lp + "help", "Run options: load address, entry point, limits" },
         { "disk "   + lp + "help", "Disk commands, their options, and a worked example" },
         { "debug "  + lp + "help", "Debug options: the machine, its disks, the script, the budget" },
