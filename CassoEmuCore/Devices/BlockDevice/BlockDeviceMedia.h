@@ -105,6 +105,10 @@ public:
     HRESULT  ReturnToFile    (IDiskFileIo & fileIo);
     bool     IsInMemoryCopy  () const { return m_isInMemoryCopy; }
 
+    //  The same for media that MountReplayCopy made, whose path isn't
+    //  reserved. When it fails, the path isn't either.
+    HRESULT  ReturnCopyToFile (IDiskFileIo & fileIo);
+
     //  Media in memory goes to a new ProDOS-order file at `path`, and writes
     //  go to that file from then on. A state saved with the media's earlier
     //  path loads too.

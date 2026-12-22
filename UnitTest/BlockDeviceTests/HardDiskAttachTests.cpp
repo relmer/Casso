@@ -954,7 +954,7 @@ public:
 
         controller.GetCapturer().SetKeyframeListener (&most, [&] (uint64_t)
         {
-            most = std::max (most, controller.GetKeyframes().GetArena().GetByteCount() + machine.GetStorage().GetHardDiskHistoryBytes());
+            most = std::max (most, controller.GetKeyframes().GetArena().GetByteCount() + machine.GetStorage().GetImageHistoryBytes());
         });
 
         firstWrite = Target (machine).GetMedia().GetWriteLog()->GetLastVersion();
@@ -1039,11 +1039,11 @@ public:
 
         Assert::AreEqual<size_t> (1, Target (machine).GetMedia().GetRetainedCount(), L"the old image is retained");
 
-        machine.GetStorage().PruneRetainedHardDisks (change, change + kRunCycles);
+        machine.GetStorage().PruneRetainedImages (change, change + kRunCycles);
 
         Assert::AreEqual<size_t> (1, Target (machine).GetMedia().GetRetainedCount(), L"while history has the change");
 
-        machine.GetStorage().PruneRetainedHardDisks (change + 1, change + kRunCycles);
+        machine.GetStorage().PruneRetainedImages (change + 1, change + kRunCycles);
 
         Assert::AreEqual<size_t> (0, Target (machine).GetMedia().GetRetainedCount(), L"and released once history is past it");
         Assert::IsFalse (BlockDeviceMedia::IsPathAttached (io, kOldPath), L"with its file");
