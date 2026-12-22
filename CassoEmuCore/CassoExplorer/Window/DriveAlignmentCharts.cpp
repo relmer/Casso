@@ -155,7 +155,7 @@ RECT DriveAlignmentCharts::GetTipRect (int col, int row) const
     float          gap      = m_scaler.ToPxf (kCellGapDip);
     float          chartW   = ((float) (bounds.right - bounds.left) - gap * (kColumns - 1)) / kColumns;
     float          plotX    = (float) bounds.left + (float) (col / kOffsets) * (chartW + gap) + m_scaler.ToPxf (kYLabelWidthDip);
-    float          plotW    = chartW - m_scaler.ToPxf (kYLabelWidthDip);
+    float          plotW    = chartW - m_scaler.ToPxf (kYLabelWidthDip + kXLabelEdgeDip);
     float          titleH   = m_scaler.ToPxf (kTitleHeightDip);
     float          chartH   = m_scaler.ToPxf (kCellHeightDip);
     float          top      = (float) bounds.top + m_scaler.ToPxf (kLegendHeightDip) + (float) row * (chartH + gap) + titleH;
@@ -310,7 +310,8 @@ void DriveAlignmentCharts::PaintLegend (IDxuiPainter & painter, IDxuiTextRendere
 //
 //  The track's title, a box for the plot with a line at the middle of the
 //  strength, the position labels under it and the ends of the strength
-//  beside it, and the two lines.
+//  beside it, and the two lines. The last position label is centered on the
+//  plot's right edge, so the plot ends kXLabelEdgeDip inside the cell.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -323,7 +324,7 @@ void DriveAlignmentCharts::PaintChart (size_t index, const RECT & cell, IDxuiPai
     float  grid     = m_scaler.ToPxf (kGridDip);
     float  plotX    = (float) cell.left + yLabelW;
     float  plotY    = (float) cell.top + titleH;
-    float  plotW    = (float) (cell.right - cell.left) - yLabelW;
+    float  plotW    = (float) (cell.right - cell.left) - yLabelW - m_scaler.ToPxf (kXLabelEdgeDip);
     float  plotH    = (float) (cell.bottom - cell.top) - titleH - xLabelH;
     float  stepW    = plotW / (float) (AlignTrack::kOffsetCount - 1);
     int    track    = AlignmentTest::kTestTracks[index];

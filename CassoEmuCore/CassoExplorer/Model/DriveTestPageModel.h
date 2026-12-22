@@ -420,6 +420,7 @@ private:
     static size_t  GetLeaveIndex (DriveTestKind kind);
 
     void                       ResetSectors    ();
+    void                       ClearResults    ();
     int                        GetScannedCount () const;
     const std::vector<Byte>  & GetArea         (DriveTestKind kind) const;
     std::vector<Byte>        * FindArea        (Byte testId);

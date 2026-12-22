@@ -34,6 +34,7 @@ public:
     static constexpr float  kTitleHeightDip   = 16.0f;
     static constexpr float  kXLabelHeightDip  = 14.0f;
     static constexpr float  kYLabelWidthDip   = 14.0f;
+    static constexpr float  kXLabelEdgeDip    = 14.0f;
     static constexpr float  kFontDip          = 11.0f;
     static constexpr float  kLineDip          = 1.5f;
     static constexpr float  kPointDip         = 3.0f;

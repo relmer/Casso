@@ -68,16 +68,70 @@ int DriveTestPageModel::GetSelectedDrive() const
 //
 //  DriveTestPageModel::SelectIndex
 //
-//  The pick changes only while no test runs.
+//  The pick changes only while no test runs. The results on the page are of
+//  one drive, so a pick of another drive clears them, except for a run that
+//  is not saved yet.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void DriveTestPageModel::SelectIndex (int index)
 {
-    if (!IsActive() && index >= 0 && index < (int) m_drives.size())
+    if (IsActive() || index < 0 || index >= (int) m_drives.size())
     {
-        m_selected = index;
+        return;
     }
+
+    if (index != m_selected && !m_isEndUnsaved)
+    {
+        ClearResults();
+    }
+
+    m_selected = index;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveTestPageModel::ClearResults
+//
+//  The state of a page before its first test. The options, and the last
+//  results read back from the Apple, are not part of it.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DriveTestPageModel::ClearResults()
+{
+    m_run.Clear();
+    m_sectors.clear();
+    m_samples.assign ((size_t) QuarterTrackScan::kPositionCount, QuarterTrackSample {});
+
+    m_stepper       = StepperRun {};
+    m_alignment     = AlignmentRun {};
+    m_reread        = QuarterTrackSample {};
+    m_capture       = TrackCaptureResult {};
+    m_runLeave      = VerifyFindings {};
+    m_pass          = 0;
+    m_track         = -1;
+    m_phaseTrack    = -1;
+    m_leaveTracks   = 0;
+    m_writtenTracks = 0;
+    m_isLeaveFailed = false;
+    m_hasSecondHalf = false;
+    m_isLeaving     = false;
+
+    m_passResults.clear();
+    m_halves.fill (PassResults {});
+    m_failure.clear();
+    m_speedArea.clear();
+    m_verifyArea.clear();
+    m_scanArea.clear();
+    m_stepperArea.clear();
+    m_alignArea.clear();
+
+    SetState (DriveTestState::Idle);
 }
 
 
@@ -188,7 +242,7 @@ void DriveTestPageModel::Finish (HRESULT hr, const CassoLinkStatus & status)
     }
     else if (status.error == CassoLinkHost::kErrorNotFound && status.done == 0)
     {
-        Fail (L"No disk in the drive", DiagnosticStatus::NoDisk);
+        Fail (L"No disk in the drive.", DiagnosticStatus::NoDisk);
     }
     else if (status.error == CassoLinkHost::kErrorNotFound)
     {
@@ -2747,7 +2801,7 @@ bool DriveTestPageModel::ApplyStoredResults (const std::vector<Byte> & area)
             break;
 
         case DiagnosticStatus::NoDisk:
-            Fail (L"No disk in the drive", DiagnosticStatus::NoDisk);
+            Fail (L"No disk in the drive.", DiagnosticStatus::NoDisk);
             break;
 
         default:

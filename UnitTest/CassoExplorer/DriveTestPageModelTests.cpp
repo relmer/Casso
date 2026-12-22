@@ -96,6 +96,38 @@ public:
     }
 
 
+    TEST_METHOD (SelectIndex_OfAnotherDrive_ClearsTheResults)
+    {
+        DriveTestPageModel  model;
+        DriveTestPageModel  fresh;
+        DriveTestKind       kind  = DriveTestKind::Speed;
+
+
+
+        model.SetDriveMap (kBothDrives);
+        fresh.SetDriveMap (kBothDrives);
+        fresh.SelectIndex (1);
+
+        model.StartCapture();
+        model.FinishCapture (HRESULT_FROM_WIN32 (ERROR_INVALID_DATA), TrackCaptureResult {});
+        Assert::IsTrue (model.GetState() == DriveTestState::Failed);
+
+        model.SelectIndex (1);
+        Assert::IsTrue (model.GetState() == DriveTestState::Failed, L"an end that is not saved yet");
+
+        model.SelectIndex (0);
+        Assert::IsTrue (model.TryTakeEndedRun (kind));
+        model.SelectIndex (0);
+        Assert::IsTrue (model.GetState() == DriveTestState::Failed, L"a pick of the same drive");
+
+        model.SelectIndex (1);
+        Assert::IsTrue   (model.GetState() == DriveTestState::Idle);
+        Assert::AreEqual (fresh.GetCaptureStateText(), model.GetCaptureStateText());
+        Assert::AreEqual (fresh.GetStateText(),        model.GetStateText());
+        Assert::IsTrue   (model.GetTimeText (DriveTestKind::Capture).empty());
+    }
+
+
     TEST_METHOD (Start_LoadsTheModule_ThenAReadingRuns)
     {
         DriveTestPageModel  model;
@@ -193,7 +225,7 @@ public:
         model.Finish (S_OK, MakeStatus (CassoLinkHost::kErrorNotFound, 0));
 
         Assert::IsTrue   (model.GetState() == DriveTestState::Failed);
-        Assert::AreEqual (std::wstring (L"No disk in the drive"), model.GetStateText());
+        Assert::AreEqual (std::wstring (L"No disk in the drive."), model.GetStateText());
     }
 
 
