@@ -101,7 +101,7 @@ public:
 
     //  The width the listing wraps at, in pixels, and how to measure it; the
     //  rows are made again with the next Apply. No width wraps as LIST does.
-    void   SetWrap        (float widthPx, MeasureFn measure) { m_wrapPx = widthPx; m_measure = std::move (measure); }
+    void   SetWrap        (float widthPx, MeasureFn measure) { m_wrapPx = widthPx; m_measure = std::move (measure); m_isWrapStale = true; }
     float  GetWrapPx      () const { return m_wrapPx; }
 
     //  The rows LIST prints, with each piece's place.
@@ -154,6 +154,8 @@ private:
     //  The first piece of each of a line's statements, in order.
     static std::vector<int>  GetStatementStarts (const BasicLine & line);
 
+    static bool  IsSameListing (const std::vector<BasicLine> & a, const std::vector<BasicLine> & b);
+
     void  Build ();
 
     DxuiListView      * m_list = nullptr;
@@ -161,6 +163,11 @@ private:
     Style               m_style;
     std::vector<Row>    m_rows;
     std::vector<Word>   m_rowLines;
+
+    //  The lines m_rows was wrapped from, and whether the width or the
+    //  measure changed since.
+    std::vector<BasicLine>  m_wrappedLines;
+    bool                    m_isWrapStale = true;
 
     //  The heat column's levels and colors, none while it is hidden.
     std::shared_ptr<const DebuggerViewSnapshot::HeatColumnLevels>  m_heat;
