@@ -44,6 +44,9 @@ Entries before versioning was introduced use dates only.
 - Block the characters Windows doesn't allow in a file name when renaming a
   file in a folder, and list them in a tip, like File Explorer.
 - Add an icon for Full Send reads files.
+- GH #199: Color C (`.C`, `.H`) and BASIC (`.BAS`) source in the preview, on
+  CP/M disks and on the PC, and 8080 and Z80 assembly (`.ASM`, `.MAC`, `.Z80`)
+  on CP/M disks.
 
 #### CassoCli
 
@@ -159,6 +162,7 @@ Entries before versioning was introduced use dates only.
 - Fix the rename box's caret, which disappeared after an arrow key and only
   blinked while the mouse moved.
 - Place the caret before the extension when renaming starts.
+- Fix missing text in the preview of a CP/M source file that contains tabs.
 
 ## [1.34.2] - 2026-12-18
 
