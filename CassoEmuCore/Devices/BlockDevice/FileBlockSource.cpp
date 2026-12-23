@@ -238,6 +238,40 @@ ImageIdentity FileBlockSource::GetFileIdentity() const
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  FileBlockSource::ReadAll
+//
+//  A part of the file at a time, so the memory in use while it is read is not
+//  much more than the blocks'.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT FileBlockSource::ReadAll()
+{
+    constexpr uint32_t  kPartBlocks = 2048;
+    HRESULT             hr          = S_OK;
+    uint32_t            count       = m_file->GetBlockCount();
+    std::vector<Byte>   part          ((size_t) std::min (count, kPartBlocks) * BlockDeviceMedia::kBlockBytes, 0);
+
+
+
+    for (uint32_t block = 0; block < count; block += kPartBlocks)
+    {
+        hr = m_file->GetStore().ReadBlocks (block, std::min (count - block, kPartBlocks), part);
+        CHR (hr);
+    }
+
+    m_isWhole = m_isWhole || m_file->IsFileUnchanged();
+
+Error:
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  FileBlockSource::CopyAttachedBlocks
 //
 //  The blocks now, with each written block's content before its first write

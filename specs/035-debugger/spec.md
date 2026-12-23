@@ -4521,6 +4521,9 @@ either again.
   another program changes MUST have the prompt a 5.25-inch disk has. Guest
   writes that aren't in the file MUST go to a new file, or stay in memory with
   an infobar when no file can be written. The changed file MUST NOT be written.
+  A hard disk's file MUST be read whole when it is attached, as a 3.5-inch
+  disk's is, so the disk that stays in the drive has none of the changed file's
+  blocks. When part of the file can't be read, the prompt MUST have that risk.
 - **FR-449**: A disk image file that is missing, locked or write-protected MUST
   NOT fail the load of a state. A disk image in the state file that is damaged,
   or doesn't fit its drive, MUST be reported as a damaged state file, with

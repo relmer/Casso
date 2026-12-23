@@ -25,7 +25,9 @@ class StateSaveProgress;
 //
 //  `newPath` is the file beside it that the disk was saved to, when it had
 //  writes the first file didn't, and is empty otherwise. `isInDrive` is false
-//  for a disk that another one replaces.
+//  for a disk that another one replaces. `isMixed` is true for a disk that
+//  couldn't be read whole before the change, so some of its blocks can be the
+//  changed file's.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -48,6 +50,7 @@ struct RestoredImage
     bool               isInMemory = false;
     ChangeFound        found      = ChangeFound::OnStateLoad;
     bool               isInDrive  = true;
+    bool               isMixed    = false;
 };
 
 

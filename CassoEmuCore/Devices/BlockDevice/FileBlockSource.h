@@ -41,6 +41,7 @@ public:
     bool           HasPendingWrites   () const override { return m_hasPendingWrites; }
     bool           HasChangedOnHost   () override;
     bool           IsWhole            () const override { return m_isWhole; }
+    HRESULT        ReadAll            () override;
     HRESULT        GetAttachedBlocks  (std::shared_ptr<const std::vector<Byte>> & outBlocks) override;
     HRESULT        CopyAttachedBlocks (std::vector<Byte> & outBlocks) override;
     ImageIdentity  GetFileIdentity    () const override;

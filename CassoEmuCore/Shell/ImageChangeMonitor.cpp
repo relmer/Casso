@@ -146,7 +146,8 @@ void ImageChangeMonitor::Report (ISavedImageDrive & drive, const Change & change
         }
         else
         {
-            image.file = RestoredImageFile::Changed;
+            image.file    = RestoredImageFile::Changed;
+            image.isMixed = !isWhole;
         }
 
         if (SUCCEEDED (hr) && !isWhole)

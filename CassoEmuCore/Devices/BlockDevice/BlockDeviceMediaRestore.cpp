@@ -43,9 +43,9 @@ ImageIdentity BlockDeviceMedia::GetFileIdentity() const
 //
 //  The image is the blocks as they were attached, since the written ones are
 //  in the machine's state. They don't change while the media is in the drive,
-//  so they are packed once. A file another program changed is the exception:
-//  a block not read before comes from the changed file, in the image as in
-//  what the guest reads.
+//  so they are packed once. The exception is a file that wasn't read whole
+//  before another program changed it: a block not read before comes from the
+//  changed file, in the image as in what the guest reads.
 //
 //  Media in memory, and media whose file changed, is saved as having unflushed
 //  writes: the file doesn't have its contents.
@@ -65,7 +65,7 @@ HRESULT BlockDeviceMedia::SaveImage (SavedImage & outImage)
 
     CBREx (isAttached, HRESULT_FROM_WIN32 (ERROR_NOT_READY));
 
-    if (hasChanged)
+    if (hasChanged && !IsWhole())
     {
         m_packed.reset();
     }
@@ -453,8 +453,8 @@ HRESULT BlockDeviceMedia::FlushOrSaveBeside (IDiskFileIo & fileIo, std::string &
 //
 //  BlockDeviceMedia::MoveToMemory
 //
-//  Blocks the guest never read come from the file as it is now. When they
-//  can't be read, the media is on its file.
+//  Blocks that couldn't be read when the file was attached come from the file
+//  as it is now. When they can't be read, the media is on its file.
 //
 ////////////////////////////////////////////////////////////////////////////////
 

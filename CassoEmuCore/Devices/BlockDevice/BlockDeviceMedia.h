@@ -165,10 +165,6 @@ public:
     //  drive that PruneRetained isn't called for.
     void     SetWholeInKeyframes () { m_isWholeInKeyframes = true; }
 
-    //  Reads every block of each file attached from here on, so the media has
-    //  the blocks from before another program's change to the file.
-    void     SetReadWhole        () { m_isReadWhole = true; }
-
     const BlockWriteLog  * GetWriteLog () const { return m_history.log.get(); }
 
     //  The state an empty media saves, written without making one, since a
@@ -263,7 +259,8 @@ private:
     //  Puts media in memory on `file`, the one at the media's path.
     HRESULT  PutOnFile (IDiskFileIo & fileIo, std::unique_ptr<BlockImageFile> file, FileContents contents);
 
-    //  Reads the file's blocks after SetReadWhole.
+    //  Reads every block of the file, so the media has the blocks from before
+    //  another program's change to it.
     void     ReadWhole ();
 
     //  Trades media with another drive's.
@@ -331,7 +328,6 @@ private:
 
     WriteHistory                      m_history;
     bool                              m_isWholeInKeyframes = false;
-    bool                              m_isReadWhole        = false;
 
     //  The file's size and time when media now in memory was last on it.
     ImageIdentity                       m_fileIdentity;

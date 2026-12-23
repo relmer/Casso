@@ -176,6 +176,21 @@ ChangePrompt ChangePrompt::ComposeQuestion (const std::wstring & file, const std
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  ChangePrompt::AddMixedWarning
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void ChangePrompt::AddMixedWarning()
+{
+    message += L"\n\nSome of this disk couldn't be read before the change, so your current version can have parts of the modified file.";
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  ChangePrompt::Compose
 //
 //  The question put when something else changed a mounted file.

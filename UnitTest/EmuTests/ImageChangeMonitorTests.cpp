@@ -54,7 +54,7 @@ public:
 
 
 
-        Rig (const char * card, const char * device, const std::string & path)
+        Rig (const char * card, const char * device, const std::string & path, std::optional<uint64_t> badOffset = std::nullopt)
         {
             TestMachine::BlockCard  config;
             PortConfig              port;
@@ -79,6 +79,8 @@ public:
                 io.files[kPath]  = std::vector<Byte> (BlockDeviceMedia::kSider10MbBlocks * kBlock, 0);
                 io.stamps[kPath] = FileStamp { io.files[kPath].size(), 1 };
             }
+
+            io.badOffset = badOffset;
 
             machine = std::make_unique<TestMachine> ("Apple2eEnhanced", TestMachine::Slots::Empty, std::vector<TestMachine::BlockCard> { config }, io);
             monitor = std::make_unique<ImageChangeMonitor> (machine->GetStorage());
@@ -202,6 +204,43 @@ public:
     }
 
 
+    //  The guest read one block before another program changed the others.
+    TEST_METHOD (AKeptHardDiskHasNoBlockOfTheChangedFile)
+    {
+        Rig                rig      (kpszAppleScsiCardDevice, kpszHd20scDevice, kPath);
+        std::vector<Byte>  original = rig.io.files[kPath];
+        std::string        kept;
+
+
+
+        Assert::AreEqual<int> (0, rig.Read());
+
+        std::fill (rig.io.files[kPath].begin() + (ptrdiff_t) (kMarkBlock + 1) * kBlock, rig.io.files[kPath].end(), kOutside);
+        rig.io.stamps[kPath].modifiedUnix += 50;
+        rig.Wait();
+
+        Assert::AreEqual ((size_t) 1, rig.reports.size());
+        Assert::IsFalse  (rig.reports[0].isMixed);
+
+        AssertSucceeded  (rig.GetHardDisk().SaveBesideFile (rig.io, kept), L"SaveBesideFile");
+        Assert::IsTrue   (rig.io.files.at (kept) == original, L"the new file is the disk from before the change");
+    }
+
+
+    TEST_METHOD (AHardDiskWithABadBlockIsReportedAsMixed)
+    {
+        Rig  rig (kpszAppleScsiCardDevice, kpszHd20scDevice, kPath, (uint64_t) kMarkBlock * kBlock);
+
+
+
+        rig.ChangeOutside (kPath, 0);
+        rig.Wait();
+
+        Assert::AreEqual ((size_t) 1, rig.reports.size());
+        Assert::IsTrue   (rig.reports[0].isMixed);
+    }
+
+
     TEST_METHOD (AHardDisksUnsavedWritesGoToANewFile)
     {
         Rig  rig (kpszAppleScsiCardDevice, kpszHd20scDevice, kPath);
@@ -250,13 +289,10 @@ public:
 
     TEST_METHOD (AFileSavedAgainWithTheSameContentsHasNoPrompt)
     {
-        Rig         rig   (kpszAppleScsiCardDevice, kpszHd20scDevice, kPath);
-        SavedImage  saved;
+        Rig  rig (kpszAppleScsiCardDevice, kpszHd20scDevice, kPath);
 
 
 
-        //  A state save reads all of the disk.
-        AssertSucceeded (rig.GetHardDisk().SaveImage (saved), L"SaveImage");
         rig.io.stamps[kPath].modifiedUnix = 90;
         rig.Wait();
 

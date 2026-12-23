@@ -1217,16 +1217,11 @@ HRESULT BlockDeviceMedia::Flush()
 
 void BlockDeviceMedia::ReadWhole()
 {
-    HRESULT            hr = S_OK;
-    std::vector<Byte>  blocks;
+    HRESULT  hr = m_source->ReadAll();
 
 
 
-    if (m_isReadWhole)
-    {
-        hr = m_source->CopyAttachedBlocks (blocks);
-        IGNORE_RETURN_VALUE (hr, S_OK);
-    }
+    IGNORE_RETURN_VALUE (hr, S_OK);
 }
 
 

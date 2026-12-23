@@ -251,6 +251,11 @@ void ShellDisks::AskAboutSavedChange (const RestoredImage & image)
 
 
 
+    if (image.isMixed)
+    {
+        prompt.AddMixedWarning();
+    }
+
     def.title          = prompt.title;
     def.icon           = DialogIcon::Warning;
     def.closeBoxResult = (int) prompt.safeAnswer;
