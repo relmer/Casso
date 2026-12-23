@@ -172,8 +172,6 @@
     <ClCompile Include="BootScoreTests.cpp" />
     <ClCompile Include="ThumbnailRecordTests.cpp" />
     <ClCompile Include="DiskFileCommitScenarioTests.cpp" />
-    <ClCompile Include="DiskCommandRealDiskTests.cpp" />
-    <ClCompile Include="RealDiskFixtures.cpp" />
     <ClCompile Include="BlockModeTests.cpp" />
     <ClCompile Include="DisassemblerCorpusTests.cpp" />
     <ClCompile Include="InspectorPerformanceTests.cpp" />
@@ -243,7 +241,6 @@
     <ClCompile Include="..\UnitTest\ThreadCpuTime.cpp" />
     <ClCompile Include="..\UnitTest\Dxui\MockDxuiTextRenderer.cpp" />
     <ClCompile Include="..\UnitTest\EmuTests\FixtureProvider.cpp" />
-    <ClCompile Include="..\UnitTest\EmuTests\DiskRunnerFixtures.cpp" />
     <ClCompile Include="..\UnitTest\NetworkTests\FakeHostNetwork.cpp" />
     <ClCompile Include="..\UnitTest\NetworkTests\FakeHostSocket.cpp" />
     <ClCompile Include="..\UnitTest\EmuTests\FileMapTestImages.cpp" />
@@ -280,7 +277,6 @@
     <ClInclude Include="PacedRun.h" />
     <ClInclude Include="MachineTime.h" />
     <ClInclude Include="GuestWait.h" />
-    <ClInclude Include="RealDiskFixtures.h" />
     <ClInclude Include="Pch.h" />
   </ItemGroup>
   <ItemGroup>
