@@ -68,8 +68,6 @@ public:
     static constexpr size_t  kGoldAt         = 52;
     static constexpr size_t  kItemCountAt    = 58;
     static constexpr size_t  kItemsAt        = 60;
-    static constexpr size_t  kItemBytes      = 4;
-    static constexpr int     kMaxItems       = 8;
     static constexpr size_t  kExperienceAt   = 92;
     static constexpr size_t  kLevelAt        = 100;
     static constexpr size_t  kHpLeftAt       = 102;
@@ -100,6 +98,7 @@ private:
     static bool          IsWerdnaData  (const FileFacts & facts, std::span<const Byte> bytes);
     static int           ListSlots     (std::span<const Byte> bytes, const WizardryMessages & messages, std::vector<Paragraph> & ioParagraphs);
     static void          ListRoster    (std::span<const Byte> bytes, const std::vector<WizardryText::ItemName> & items, std::vector<Paragraph> & ioParagraphs);
+    static void          AddItems      (std::span<const Byte> record, const std::vector<WizardryText::ItemName> & items, std::vector<Paragraph> & ioParagraphs);
     static void          DrawLevels    (std::span<const Byte> bytes, const DecodeOptions & options, std::vector<Paragraph> & ioParagraphs);
     static void          DrawSlotMaps  (std::span<const Byte> bytes, const DecodeOptions & options, std::vector<Paragraph> & ioParagraphs);
     static std::wstring  GetSlotsText  (const std::vector<WizardrySaveSlot> & slots, int level);

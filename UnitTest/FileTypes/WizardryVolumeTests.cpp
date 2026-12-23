@@ -150,4 +150,87 @@ public:
         Assert::IsFalse  (Rules::TryReadWizardry5Table (disk, table));
         Assert::AreEqual ((uint64_t) 0, table.entries[W::kClassFighter][1]);
     }
+
+
+    //  Items 17, 34, 51, 68, 85 and 102 are in two blocks each.
+    TEST_METHOD (ItemRecordsAreReadByNumber)
+    {
+        std::vector<Byte>                       disk = Builder::MakeDisk();
+        std::vector<WizardryItemRecords::Item>  items;
+
+        Builder::PutItemRecords (disk, Builder::MakeGameItems());
+
+        Assert::IsTrue   (WizardryItemRecords::TryRead (disk, items));
+        Assert::AreEqual ((size_t) WizardryItemRecords::kItems, items.size());
+
+        Assert::AreEqual (0,   items[31].type);
+        Assert::AreEqual (0,   items[31].alignment);
+        Assert::AreEqual (225, items[31].classes);
+        Assert::AreEqual (1,   items[31].toHit);
+        Assert::AreEqual (2,   items[31].damageDice);
+        Assert::AreEqual (4,   items[31].damageSides);
+        Assert::AreEqual (5,   items[31].damageBonus);
+        Assert::AreEqual (1,   items[31].range);
+        Assert::IsFalse  (items[31].isCursed);
+
+        Assert::AreEqual (1, items[34].type);
+        Assert::AreEqual (4, items[34].armorClass);
+        Assert::AreEqual (3, items[60].alignment);
+        Assert::AreEqual (-2, items[26].toHit);
+        Assert::IsTrue   (items[26].isCursed);
+        Assert::IsFalse  (items[26].isCritical);
+        Assert::AreEqual (-1, items[26].healing);
+
+        Assert::IsTrue   (items[75].isCritical);
+        Assert::IsFalse  (items[75].isCursed);
+        Assert::AreEqual (3,    items[75].swings);
+        Assert::AreEqual (16,   items[75].monsterKinds);
+        Assert::AreEqual (2048, items[120].protection);
+        Assert::AreEqual (70,   items[120].resistance);
+        Assert::IsTrue   (items[120].bonuses == std::array<int, 2> { 50, 50 });
+    }
+
+
+    TEST_METHOD (PicturesInItemNamesAreReadAsWords)
+    {
+        std::vector<Byte>                    disk = Builder::MakeDisk();
+        std::vector<WizardryText::ItemName>  items;
+
+        Builder::PutItemNames (disk, { { "BROKEN ITEM", "BROKEN ITEM" }, { "SWORD", "SWORD\tFIRE" }, { "\n", "\n\tDIOS" }, { "\v", "\v\tKATINO" }, { "\x7F", "\x7F\tABRIEL" }, { "KEY", "BRASS KEY" } });
+
+        Assert::IsTrue   (WizardryText::ReadItemNames (disk, items));
+        Assert::AreEqual ((size_t) 6, items.size());
+        Assert::AreEqual (std::wstring (L"SWORD OF FIRE"),    items[1].name);
+        Assert::AreEqual (std::wstring (L"POTION"),           items[2].unknown);
+        Assert::AreEqual (std::wstring (L"POTION OF DIOS"),   items[2].name);
+        Assert::AreEqual (std::wstring (L"SCROLL OF KATINO"), items[3].name);
+        Assert::AreEqual (std::wstring (L"HEART OF ABRIEL"),  items[4].name);
+        Assert::AreEqual (std::wstring (L"BRASS KEY"),        items[5].name);
+    }
+
+
+    TEST_METHOD (ItemRecordsThatCannotBeReadAreNotUsed)
+    {
+        std::vector<Byte>                       disk = Builder::MakeDisk();
+        std::vector<Byte>                       good;
+        std::vector<WizardryItemRecords::Item>  items;
+
+        Assert::IsFalse (WizardryItemRecords::TryRead ({}, items));
+        Assert::IsFalse (WizardryItemRecords::TryRead (disk, items), L"no zone and no tree");
+
+        Builder::PutItemRecords (disk, Builder::MakeGameItems());
+        good = disk;
+
+        //  A block that reads as zeros.
+        for (size_t at = 0; at < WizardryVolume::kBlockBytes; at++)
+        {
+            Builder::PutByte (disk, Builder::kItemsBlock + 5, at, 0);
+        }
+
+        Assert::IsFalse (WizardryItemRecords::TryRead (disk, items));
+        Assert::IsTrue  (items.empty());
+
+        Builder::PutWord (good, Builder::kHeaderBlock, Builder::kZoneSizesAt + 2 * WizardryItemRecords::kZone, 78);
+        Assert::IsFalse (WizardryItemRecords::TryRead (good, items), L"records of another size");
+    }
 };

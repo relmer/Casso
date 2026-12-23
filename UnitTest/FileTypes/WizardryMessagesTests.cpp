@@ -84,6 +84,24 @@ public:
     }
 
 
+    //  Character 127 is blank in the game's font, so it has no word.
+    TEST_METHOD (TryGetItemName_HasWordsForPictures)
+    {
+        WizardryMessages  messages;
+        std::wstring      item;
+
+        AssertSucceeded (messages.Open (Builder::MakeStrings ({ { { 1, "A" }, { 14003, "\x0B\x09ZAP" }, { 14005, "STAFF\x09ZAP" }, { 14007, "\x0A" }, { 14009, "\x7F" } } }), Builder::MakeTree()));
+
+        Assert::IsTrue   (messages.TryGetItemName (1, item));
+        Assert::AreEqual (std::wstring (L"SCROLL OF ZAP"), item);
+        Assert::IsTrue   (messages.TryGetItemName (2, item));
+        Assert::AreEqual (std::wstring (L"STAFF OF ZAP"), item);
+        Assert::IsTrue   (messages.TryGetItemName (3, item));
+        Assert::AreEqual (std::wstring (L"POTION"), item);
+        Assert::IsFalse  (messages.TryGetItemName (4, item));
+    }
+
+
     //  Without the mark of the first spell of a spell level. Message 5000 isn't
     //  a spell.
     TEST_METHOD (TryGetSpellName_HasNoMark)

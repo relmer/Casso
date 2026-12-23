@@ -29,7 +29,7 @@
 //  so it has no messages.
 //
 //  Characters 9, 10, and 11 are pictures in the game's font, for " OF ",
-//  "POTION", and "STAFF". The words replace them in the text of an item.
+//  "POTION", and "SCROLL". The words replace them in the text of an item.
 //
 ////////////////////////////////////////////////////////////////////////////////
 

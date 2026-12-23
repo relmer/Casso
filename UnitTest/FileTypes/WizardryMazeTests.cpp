@@ -198,6 +198,57 @@ public:
     }
 
 
+    //  In block 1, a wall runs along the east side of x 2 and the north side
+    //  of y 3, so darkness from (1, 1) is the 3 by 4 squares in the corner.
+    //  The fifth place of block 2 has walls on every side. Darkness doesn't
+    //  spread to another block.
+    TEST_METHOD (FindLevel_ReadsTheDarkness)
+    {
+        std::vector<std::vector<Byte>>  sides { WizardryMazeBuilder::MakeSide (1) };
+        WizardryMaze::Level             level;
+        int                             dark  = 0;
+
+
+
+        for (int i = 0; i < 4; i++)
+        {
+            WizardryMazeBuilder::PutWall (sides[0], 1, 2, i, false);
+        }
+
+        for (int i = 0; i < 3; i++)
+        {
+            WizardryMazeBuilder::PutWall (sides[0], 1, i, 3, true);
+        }
+
+        for (auto [x, y, isNorth] : { std::tuple { 6, 7, false }, std::tuple { 5, 7, false }, std::tuple { 6, 6, true } })
+        {
+            WizardryMazeBuilder::PutWall (sides[0], 2, x, y, isNorth);
+        }
+
+        WizardryMazeBuilder::PutDark (sides[0], 1, 0, 1, 1);
+        WizardryMazeBuilder::PutDark (sides[0], 2, 4, 6, 7);
+
+        Assert::IsTrue (WizardryMaze::FindLevel (sides, 1, level));
+
+        for (int y = 120; y < 160; y++)
+        {
+            for (int x = 128; x < 160; x++)
+            {
+                dark += WizardryMaze::IsDark (level, { x, y }) ? 1 : 0;
+            }
+        }
+
+        Assert::AreEqual (3 * 4 + 1, dark);
+        Assert::IsTrue   (WizardryMaze::IsDark (level, { 136, 128 }));
+        Assert::IsTrue   (WizardryMaze::IsDark (level, { 138, 131 }));
+        Assert::IsFalse  (WizardryMaze::IsDark (level, { 139, 131 }), L"past the wall");
+        Assert::IsFalse  (WizardryMaze::IsDark (level, { 135, 128 }), L"another block");
+        Assert::IsTrue   (WizardryMaze::IsDark (level, { 150, 135 }));
+        Assert::IsFalse  (WizardryMaze::IsDark (level, { 128, 128 }), L"(0, 0) is an unused place");
+        Assert::IsFalse  (WizardryMaze::IsDark (level, { 50, 50 }),   L"rock");
+    }
+
+
     //  Sides of Wizardry IV have the same side numbers. The level and its
     //  special squares are from the side of Wizardry V in either order.
     TEST_METHOD (FindLevel_SkipsAWizardry4SideInEitherOrder)

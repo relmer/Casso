@@ -10,26 +10,6 @@
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  WizardryCombatFields::GetLayout
-//
-////////////////////////////////////////////////////////////////////////////////
-
-const WizardryCombatFields::Layout & WizardryCombatFields::GetLayout (Game game)
-{
-    static constexpr Layout  kScenario = { .toHit = 174, .armorClass = 176, .swings = 182, .damageSides = kNone, .damageBonus = 188, .range = kNone };
-    static constexpr Layout  kPlayer   = { .toHit = 130, .armorClass = 132, .swings = 142, .damageSides = 146,   .damageBonus = 148, .range = 150   };
-
-
-
-    return (game == Game::Wizardry5) ? kPlayer : kScenario;
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
 //  WizardryCombatFields::IsAffected
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -154,45 +134,11 @@ void WizardryCombatFields::WriteSaves (const Saves & saves, std::span<Byte> ioRe
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  WizardryCombatFields::WriteNinja
-//
-//  A Ninja with nothing equipped has an armor class that improves with the
-//  level. In Wizardry V the damage dice and the range do too.
-//
-////////////////////////////////////////////////////////////////////////////////
-
-void WizardryCombatFields::WriteNinja (Game game, int level, const Layout & layout, std::span<Byte> ioRecord)
-{
-    constexpr int  kBareArmor      = 10 - 2;
-    constexpr int  kLevelsPerArmor = 3;
-    constexpr int  kLevelsPerFive  = 2;
-    constexpr int  kSidesBase      = 4;
-    constexpr int  kSidesStep      = 2;
-    constexpr int  kLevelsPerStep  = 8;
-    constexpr int  kSidesMax       = 10;
-    bool           isFive          = game == Game::Wizardry5;
-
-
-
-    WizardryScenario::WriteWord (ioRecord, layout.armorClass, kBareArmor - level / (isFive ? kLevelsPerFive : kLevelsPerArmor));
-
-    if (isFive)
-    {
-        WizardryScenario::WriteWord (ioRecord, layout.damageSides, (std::min) (kSidesBase + kSidesStep * (level / kLevelsPerStep), kSidesMax));
-        WizardryScenario::WriteWord (ioRecord, layout.range,      (level > kLevelsPerStep) ? 1 : 0);
-    }
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
 //  WizardryCombatFields::Write
 //
 //  Strength over 15 adds to the hit and damage bonuses. The swings are the
-//  most of the level's and each matching item's.
+//  most of the level's and each matching item's. A Ninja with nothing
+//  equipped has an armor class that improves with the level.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -200,12 +146,16 @@ void WizardryCombatFields::Write (Game game, const WizardryCharacter & character
 {
     using W = WizardryCharacter;
 
-    constexpr int   kStrongFrom = 15;
-    const Layout  & layout      = GetLayout (game);
-    int             strength    = character.attributes[W::kStrength];
-    int             toHit       = WizardryLevelRules::GetToHitBonus (game, character.kind, character.level, strength);
-    int             damage      = (std::max) (0, strength - kStrongFrom);
-    int             swings      = WizardryLevelRules::GetSwings (game, character.kind, character.level);
+    constexpr size_t  kToHitAt        = 174;
+    constexpr size_t  kArmorClassAt   = 176;
+    constexpr size_t  kSwingsAt       = 182;
+    constexpr size_t  kDamageBonusAt  = 188;
+    constexpr int     kNinjaArmor     = 8;
+    constexpr int     kLevelsPerArmor = 3;
+    int               strength        = character.attributes[W::kStrength];
+    int               toHit           = WizardryLevelRules::GetToHitBonus (game, character.kind, character.level, strength);
+    int               damage          = (std::max) (0, strength - kStrongFrom);
+    int               swings          = WizardryLevelRules::GetSwings (game, character.kind, character.level);
 
 
 
@@ -223,13 +173,13 @@ void WizardryCombatFields::Write (Game game, const WizardryCharacter & character
         swings  = item.isMatch ? (std::max) (swings, item.swings) : swings;
     }
 
-    WizardryScenario::WriteWord (ioRecord, layout.toHit,       toHit);
-    WizardryScenario::WriteWord (ioRecord, layout.swings,      swings);
-    WizardryScenario::WriteWord (ioRecord, layout.damageBonus, damage);
+    WizardryScenario::WriteWord (ioRecord, kToHitAt,       toHit);
+    WizardryScenario::WriteWord (ioRecord, kSwingsAt,      swings);
+    WizardryScenario::WriteWord (ioRecord, kDamageBonusAt, damage);
 
     if (character.kind == W::kClassNinja && equipment.empty())
     {
-        WriteNinja (game, character.level, layout, ioRecord);
+        WizardryScenario::WriteWord (ioRecord, kArmorClassAt, kNinjaArmor - character.level / kLevelsPerArmor);
     }
 }
 
@@ -237,3 +187,249 @@ void WizardryCombatFields::Write (Game game, const WizardryCharacter & character
 
 
 
+////////////////////////////////////////////////////////////////////////////////
+//
+//  WizardryCombatFields::IsMatch
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool WizardryCombatFields::IsMatch (const WizardryCharacter & character, const WizardryItemRecords::Item & item)
+{
+    return item.alignment == WizardryCharacter::kAlignUnaligned || item.alignment == character.alignment;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  WizardryCombatFields::AddCarried
+//
+//  An item adds its healing, protection and resistance without being
+//  equipped, when the character's class can use it, its alignment matches and
+//  it isn't cursed. The healing is the most of the items'.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void WizardryCombatFields::AddCarried (const WizardryCharacter & character, const WizardryItemRecords::Item & item, ItemFields & ioFields)
+{
+    using W = WizardryCharacter;
+
+    bool  isUsable = character.kind >= W::kClassFighter && character.kind <= W::kClassNinja && ((item.classes >> character.kind) & 1) != 0;
+
+
+
+    if (!isUsable || item.isCursed || !IsMatch (character, item))
+    {
+        return;
+    }
+
+    ioFields.healing     = (std::max) (ioFields.healing, item.healing);
+    ioFields.protection |= item.protection;
+    ioFields.resistance |= item.resistance;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  WizardryCombatFields::AddEquipped
+//
+//  An item that doesn't match takes 1 from the to-hit bonus, makes the armor
+//  class 1 worse, and clears the critical hits. A weapon that matches sets
+//  the damage, the range and the monster kinds.
+//
+//  Two cases of the critical hits weren't checked in the game: a Ninja with an
+//  item that doesn't match, and such an item before a weapon with critical
+//  hits in the inventory.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void WizardryCombatFields::AddEquipped (const WizardryCharacter & character, const WizardryItemRecords::Item & item, ItemFields & ioFields)
+{
+    ioFields.healing    += (std::min) (item.healing, 0);
+    ioFields.protection |= item.protection;
+    ioFields.resistance |= item.resistance;
+
+    if (item.type == WizardryItemRecords::kArmor)
+    {
+        ioFields.bodyArmor = (std::max) (item.armorClass, 0);
+    }
+
+    if (!IsMatch (character, item))
+    {
+        ioFields.toHit--;
+        ioFields.armorClass++;
+        ioFields.isCritical  = false;
+        ioFields.hasMismatch = true;
+
+        if (character.kind == WizardryCharacter::kClassNinja)
+        {
+            ioFields.isCriticalKnown = false;
+        }
+
+        return;
+    }
+
+    ioFields.toHit      += item.toHit;
+    ioFields.armorClass -= item.armorClass;
+    ioFields.swings      = (std::max) (ioFields.swings, item.swings);
+
+    for (size_t i = 0; i < item.bonuses.size(); i++)
+    {
+        ioFields.bonuses[i] += item.bonuses[i];
+    }
+
+    if (item.type == WizardryItemRecords::kWeapon)
+    {
+        ioFields.damageDice   = item.damageDice;
+        ioFields.damageSides  = item.damageSides;
+        ioFields.damageBonus += item.damageBonus;
+        ioFields.range        = item.range;
+        ioFields.monsterKinds = item.monsterKinds;
+
+        if (item.isCritical)
+        {
+            ioFields.isCritical      = true;
+            ioFields.isCriticalKnown = ioFields.isCriticalKnown && !ioFields.hasMismatch;
+        }
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  WizardryCombatFields::SetBareNinja
+//
+//  A Wizardry V Ninja with nothing equipped has an armor class, damage dice
+//  and a range that improve with the level.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void WizardryCombatFields::SetBareNinja (int level, ItemFields & ioFields)
+{
+    constexpr int  kBareArmor      = 8;
+    constexpr int  kLevelsPerArmor = 2;
+    constexpr int  kSidesBase      = 4;
+    constexpr int  kSidesStep      = 2;
+    constexpr int  kLevelsPerStep  = 8;
+    constexpr int  kSidesMax       = 10;
+
+
+
+    ioFields.armorClass  = kBareArmor - level / kLevelsPerArmor;
+    ioFields.damageSides = (std::min) (kSidesBase + kSidesStep * (level / kLevelsPerStep), kSidesMax);
+    ioFields.range       = (level > kLevelsPerStep) ? 1 : 0;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  WizardryCombatFields::WriteFields
+//
+//  The two bonuses are a byte each. The game's code limits them to 100, which
+//  wasn't checked in the game, so neither is written when one is over it.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void WizardryCombatFields::WriteFields (const ItemFields & fields, std::span<Byte> ioRecord)
+{
+    constexpr size_t  kBonusesAt  = 134;
+    constexpr size_t  kCriticalAt = 140;
+    constexpr int     kBonusMax   = 100;
+
+
+
+    for (auto [at, value] : { std::pair<size_t, int> { 130, fields.toHit        },
+                              std::pair<size_t, int> { 132, fields.armorClass   },
+                              std::pair<size_t, int> { 136, fields.healing      },
+                              std::pair<size_t, int> { 142, fields.swings       },
+                              std::pair<size_t, int> { 144, fields.damageDice   },
+                              std::pair<size_t, int> { 146, fields.damageSides  },
+                              std::pair<size_t, int> { 148, fields.damageBonus  },
+                              std::pair<size_t, int> { 150, fields.range        },
+                              std::pair<size_t, int> { 152, fields.protection   },
+                              std::pair<size_t, int> { 156, fields.resistance   },
+                              std::pair<size_t, int> { 160, fields.monsterKinds },
+                              std::pair<size_t, int> { 204, fields.bodyArmor    } })
+    {
+        WizardryScenario::WriteWord (ioRecord, at, value);
+    }
+
+    if (fields.isCriticalKnown)
+    {
+        WizardryScenario::WriteWord (ioRecord, kCriticalAt, fields.isCritical ? 1 : 0);
+    }
+
+    if (fields.bonuses[0] <= kBonusMax && fields.bonuses[1] <= kBonusMax)
+    {
+        ioRecord[kBonusesAt]     = (Byte) fields.bonuses[0];
+        ioRecord[kBonusesAt + 1] = (Byte) fields.bonuses[1];
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  WizardryCombatFields::WriteWizardry5
+//
+//  Every item is applied for what it adds when carried, then the equipped
+//  ones for the rest.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void WizardryCombatFields::WriteWizardry5 (const WizardryCharacter & character, std::span<const CarriedItem> items, bool areItemsKnown, std::span<Byte> ioRecord)
+{
+    using W = WizardryCharacter;
+
+    ItemFields  fields;
+    int         strength    = character.attributes[W::kStrength];
+    bool        hasEquipped = false;
+
+
+
+    WriteSaves (GetSaves (Game::Wizardry5, character), ioRecord);
+
+    if (!areItemsKnown)
+    {
+        return;
+    }
+
+    fields.toHit       = WizardryLevelRules::GetToHitBonus (Game::Wizardry5, character.kind, character.level, strength);
+    fields.damageBonus = (std::max) (0, strength - kStrongFrom);
+    fields.swings      = WizardryLevelRules::GetSwings (Game::Wizardry5, character.kind, character.level);
+    fields.isCritical  = character.kind == W::kClassNinja;
+
+    for (const CarriedItem & item : items)
+    {
+        AddCarried (character, item.record, fields);
+    }
+
+    for (const CarriedItem & item : items)
+    {
+        if (item.isEquipped)
+        {
+            AddEquipped (character, item.record, fields);
+            hasEquipped = true;
+        }
+    }
+
+    if (character.kind == W::kClassNinja && !hasEquipped)
+    {
+        SetBareNinja (character.level, fields);
+    }
+
+    WriteFields (fields, ioRecord);
+}

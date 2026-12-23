@@ -41,6 +41,11 @@ class IDiskFileIo;
 //  and type 1 leads to another square: by stairs, a ladder, a rope, or a
 //  portal for 0 to 3 in the word, and by a fall or a teleport for the rest.
 //
+//  Darkness is by block: the words at kDarkYsAt and kDarkXsAt of block 136,
+//  one for each block, have y and x of up to five squares, 3 bits each. Every
+//  square connected to one of them by open sides in the block is dark.
+//  A square at (0, 0) is an unused place in the word.
+//
 //  A character out in the maze has a square in the word at its record's
 //  kLocationAt: x in the block in bits 0 to 2, y in the block in bits 3 to
 //  5, the block in bits 6 to 9, and the level, 0 in town, in bits 10 to 13.
@@ -68,6 +73,8 @@ public:
     static constexpr size_t  kWallsBytes    = 512;
     static constexpr size_t  kYOriginsAt    = 0;
     static constexpr size_t  kXOriginsAt    = 16;
+    static constexpr size_t  kDarkYsAt      = 160;
+    static constexpr size_t  kDarkXsAt      = 192;
     static constexpr int     kFirstMazeSide = 2;
     static constexpr int     kLastMazeSide  = 9;
     static constexpr int     kLevels        = kLastMazeSide - kFirstMazeSide + 1;
@@ -128,6 +135,7 @@ public:
         std::array<Byte, kBlocks>                               xOrigins = {};
         std::array<Byte, kBlocks>                               yOrigins = {};
         std::array<Feature, kBlocks * kBlockSide * kBlockSide>  features = {};   // by block, x, and y
+        std::array<bool, kBlocks * kBlockSide * kBlockSide>     dark     = {};   // the same
     };
 
     //  Blocks that touch, and the rectangle around them.
@@ -154,6 +162,9 @@ public:
 
     //  What the square at a place has, None for rock.
     static Feature               GetFeature   (const Level & level, Point point);
+
+    //  Whether the square at a place is dark, false for rock.
+    static bool                  IsDark       (const Level & level, Point point);
 
     //  The level's blocks in groups, the one with the most blocks first.
     static std::vector<Cluster>  FindClusters (const Level & level);
@@ -191,6 +202,8 @@ private:
     static bool                  LoadSide      (IDiskFileIo & fileIo, const std::string & path, std::vector<Byte> & outSectors);
     static int                   ReadWall      (const Level & level, int block, Point inBlock, bool north);
     static void                  ReadFeatures  (std::span<const Byte> side, Level & ioLevel);
+    static void                  ReadDarkness  (std::span<const Byte> side, Level & ioLevel);
+    static void                  Darken        (int block, Point start, Level & ioLevel);
     static size_t                GetSquareAt   (int block, int x, int y);
     static bool                  AreBlocksNear (const Level & level, int first, int second);
 

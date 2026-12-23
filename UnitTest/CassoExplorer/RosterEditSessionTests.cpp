@@ -368,7 +368,6 @@ public:
 
         Open (session, bytes);
         lists = session.GetItems (kGandalf);
-        Assert::IsTrue (lists.hasEquipped);
         Assert::IsTrue (lists.equipped == std::vector<std::wstring> { L"LONG SWORD" });
         Assert::IsTrue (lists.carried  == std::vector<std::wstring> { L"ARMOR (unidentified)" });
         Assert::IsTrue (session.GetItems (kArthur).IsEmpty());
@@ -395,13 +394,208 @@ public:
         WizardryScenarioBuilder::PutWord (bytes, 60, 1);
         WizardryScenarioBuilder::PutWord (bytes, 62, 2);
         WizardryScenarioBuilder::PutWord (bytes, 64, 9);
+        WizardryScenarioBuilder::PutWord (bytes, 66, 3);
 
         AssertSucceeded  (session.Open (bytes, L"PLAYER.DATA", disk));
-        Assert::IsFalse  (session.GetItems (0).hasEquipped);
-        Assert::AreEqual (std::wstring (L"LONG SWORD\nItem 9"), session.GetItems (0).GetText());
+        Assert::AreEqual (std::wstring (L"Equipped:\nItem 9\n\nCarried:\nLONG SWORD"), session.GetItems (0).GetText());
 
         AssertSucceeded  (session.Open (bytes, L"PLAYER.DATA"));
-        Assert::AreEqual (std::wstring (L"Item 1\nItem 9"), session.GetItems (0).GetText());
+        Assert::AreEqual (std::wstring (L"Equipped:\nItem 9\n\nCarried:\nItem 1"), session.GetItems (0).GetText());
+
+        WizardryScenarioBuilder::PutWord (bytes, 62, 5);
+        WizardryScenarioBuilder::PutWord (bytes, 66, 0);
+
+        AssertSucceeded  (session.Open (bytes, L"PLAYER.DATA", disk));
+        Assert::AreEqual (std::wstring (L"Equipped:\nSWORD (cursed, unidentified)\n\nCarried:\nItem 9 (unidentified)"), session.GetItems (0).GetText());
+    }
+
+
+    //  A character of the Wizardry V game check, with a luck of 1 less than
+    //  the game's and other values in the combat fields.
+    static std::vector<Byte> MakeEquipped (int race, int kind, int alignment, int level, int strength, int luck, const std::vector<std::pair<int, int>> & items)
+    {
+        std::vector<Byte>  bytes = MakePlayer();
+        size_t             at    = 60;
+
+        WizardryScenarioBuilder::PutWord (bytes, 32,  race);
+        WizardryScenarioBuilder::PutWord (bytes, 34,  kind);
+        WizardryScenarioBuilder::PutWord (bytes, 36,  alignment);
+        WizardryScenarioBuilder::PutWord (bytes, 44,  strength | (10 << 5) | (10 << 10));
+        WizardryScenarioBuilder::PutWord (bytes, 46,  10 | (10 << 5) | ((luck - 1) << 10));
+        WizardryScenarioBuilder::PutWord (bytes, 58,  (int) items.size());
+        WizardryScenarioBuilder::PutWord (bytes, 100, level);
+
+        for (const auto & [item, flags] : items)
+        {
+            WizardryScenarioBuilder::PutWord (bytes, at,     item);
+            WizardryScenarioBuilder::PutWord (bytes, at + 2, flags);
+            at += 4;
+        }
+
+        for (size_t field = 130; field <= 160; field += 2)
+        {
+            WizardryScenarioBuilder::PutWord (bytes, field, 77);
+        }
+
+        WizardryScenarioBuilder::PutWord (bytes, 204, 77);
+
+        return bytes;
+    }
+
+
+    //  The characters of the game check. The fields are the ones the game
+    //  wrote to the disk or had in memory, and the rest of the record isn't
+    //  changed.
+    TEST_METHOD (Wizardry5sItemsSetTheCombatFieldsTheGameWrote)
+    {
+        struct Case
+        {
+            const wchar_t                    * name;
+            int                                race;
+            int                                kind;
+            int                                alignment;
+            int                                level;
+            int                                strength;
+            int                                luck;
+            std::vector<std::pair<int, int>>   items;
+            std::array<int, 14>                fields;
+        };
+
+        using W = WizardryCharacter;
+
+        static constexpr size_t  s_kFieldsAt[] = { 130, 132, 134, 136, 140, 142, 144, 146, 148, 150, 152, 156, 160, 204 };
+        std::vector<Byte>        disk          = WizardryVolumeBuilder::MakeDisk();
+        const Case               cases[]       =
+        {
+            { L"ALPHA, from the shop",   1, W::kClassFighter, W::kAlignGood,    1, 16, 10, { { 7, 2 }, { 16, 2 }, { 19, 11 }, { 21, 3 }, { 22, 3 }, { 23, 3 }, { 31, 3 } }, { 3,  1,  0,      0,  0, 1, 2, 4, 6,  1, 0,    0,   0,  5  } },
+            { L"BRAVO, from the shop",   2, W::kClassMage,    W::kAlignNeutral, 4, 8,  8,  { { 4, 3 }, { 15, 11 }, { 5, 2 } },                                               { 2,  9,  0,      0,  0, 1, 1, 3, 1,  0, 0,    0,   0,  1  } },
+            { L"CHARLIE, from the shop", 3, W::kClassFighter, W::kAlignNeutral, 1, 18, 17, { { 7, 2 }, { 16, 2 }, { 20, 3 }, { 22, 3 }, { 43, 3 }, { 34, 11 }, { 46, 3 } }, { 6,  3,  0,      0,  0, 1, 2, 8, 9,  0, 0,    2,   0,  4  } },
+            { L"GOLF, from the shop",    5, W::kClassThief,   W::kAlignNeutral, 1, 5,  15, { { 6, 2 }, { 16, 11 }, { 14, 3 } },                                              { 1,  8,  0,      0,  0, 1, 1, 5, 1,  2, 0,    0,   0,  2  } },
+            { L"ALPHA, cursed items",    1, W::kClassFighter, W::kAlignGood,    1, 16, 10, { { 26, 5 }, { 60, 13 }, { 79, 5 }, { 6, 2 } },                                   { -2, 12, 0,      -1, 0, 1, 2, 4, 5,  0, 1024, 34,  4,  4  } },
+            { L"ALPHA, axe and ring",    1, W::kClassFighter, W::kAlignGood,    1, 16, 10, { { 50, 7 }, { 77, 11 }, { 79, 7 } },                                             { 5,  3,  0x1919, 0,  0, 1, 4, 4, 9,  0, 1024, 127, 0,  10 } },
+            { L"ALPHA, axe",             1, W::kClassFighter, W::kAlignGood,    1, 16, 10, { { 50, 7 }, { 77, 11 }, { 79, 2 } },                                             { 6,  2,  0x1919, 0,  1, 1, 4, 4, 9,  0, 0,    127, 0,  10 } },
+            { L"BRAVO, staff",           2, W::kClassMage,    W::kAlignNeutral, 4, 8,  8,  { { 90, 7 }, { 71, 3 }, { 78, 3 } },                                              { 1,  9,  0x0F0F, -1, 1, 1, 3, 4, 3,  0, 0,    66,  0,  0  } },
+            { L"CHARLIE, soulstealer",   3, W::kClassFighter, W::kAlignNeutral, 1, 18, 17, { { 48, 7 }, { 77, 11 }, { 69, 3 }, { 120, 7 }, { 107, 2 }, { 122, 2 } },         { 6,  -1, 0x6464, 0,  0, 1, 4, 5, 7,  0, 3082, 127, 1,  10 } },
+            { L"ECHO, katana",           4, W::kClassSamurai, W::kAlignGood,    6, 8,  8,  { { 75, 3 }, { 68, 11 }, { 83, 2 } },                                             { 11, 2,  0,      1,  1, 3, 5, 4, 10, 0, 0,    38,  16, 8  } },
+            { L"FOXTROT, uncursed",      2, W::kClassBishop,  W::kAlignGood,    4, 9,  7,  { { 4, 2 }, { 15, 2 }, { 74, 0 }, { 19, 0 } },                                    { 1,  10, 0,      0,  0, 1, 2, 2, 0,  0, 0,    0,   0,  0  } },
+            { L"GOLF, bare",             5, W::kClassNinja,   W::kAlignNeutral, 9, 5,  15, { { 16, 2 }, { 107, 2 }, { 83, 2 } },                                             { 5,  4,  0,      1,  1, 3, 2, 6, 0,  1, 8,    0,   0,  0  } },
+            { L"GOLF, armor",            5, W::kClassNinja,   W::kAlignNeutral, 9, 5,  15, { { 16, 11 }, { 107, 2 }, { 83, 2 } },                                            { 5,  8,  0,      1,  1, 3, 2, 2, 0,  0, 8,    0,   0,  2  } },
+        };
+
+        WizardryVolumeBuilder::PutItemRecords (disk, WizardryVolumeBuilder::MakeGameItems());
+
+        for (const Case & each : cases)
+        {
+            RosterEditSession  session;
+            std::vector<Byte>  before = MakeEquipped (each.race, each.kind, each.alignment, each.level, each.strength, each.luck, each.items);
+            std::vector<Byte>  after;
+
+            AssertSucceeded (session.Open (before, L"PLAYER.DATA", disk));
+            session.SetNumber (0, RosterField::Attribute, W::kLuck, std::to_wstring (each.luck));
+            after = session.BuildBytes();
+
+            for (size_t i = 0; i < std::size (s_kFieldsAt); i++)
+            {
+                Assert::AreEqual (each.fields[i], WizardryScenario::ReadWord (after, s_kFieldsAt[i]), std::format (L"{}: {}", each.name, s_kFieldsAt[i]).c_str());
+                WizardryScenarioBuilder::PutWord (before, s_kFieldsAt[i], each.fields[i]);
+            }
+
+            //  Luck, and the saving throws, which have a test of their formula.
+            std::copy_n (after.begin() + 46, 6, before.begin() + 46);
+            Assert::IsTrue (after == before, each.name);
+        }
+    }
+
+
+    //  The shop's Uncurse removed ALPHA's ring, but not its data from the slot
+    //  past the count.
+    TEST_METHOD (Wizardry5sRemovedItemIsNotUsed)
+    {
+        RosterEditSession  session;
+        std::vector<Byte>  disk  = WizardryVolumeBuilder::MakeDisk();
+        std::vector<Byte>  bytes = MakeEquipped (1, WizardryCharacter::kClassFighter, WizardryCharacter::kAlignEvil, 1, 16, 10, { { 50, 7 }, { 77, 11 }, { 79, 7 } });
+        std::vector<Byte>  after;
+
+        WizardryVolumeBuilder::PutItemRecords (disk, WizardryVolumeBuilder::MakeGameItems());
+        WizardryScenarioBuilder::PutWord (bytes, 58, 2);
+        AssertSucceeded (session.Open (bytes, L"PLAYER.DATA", disk));
+
+        session.SetAlignment (0, WizardryCharacter::kAlignGood);
+        session.SetNumber    (0, RosterField::Attribute, WizardryCharacter::kLuck, L"10");
+        after = session.BuildBytes();
+
+        Assert::IsTrue   (session.GetWarnings (0).empty());
+        Assert::AreEqual (std::wstring (L"Equipped:\nItem 50 (cursed)\nItem 77\n\nCarried:\nNone"), session.GetItems (0).GetText());
+        Assert::AreEqual (6, WizardryScenario::ReadWord (after, 130));
+        Assert::AreEqual (2, WizardryScenario::ReadWord (after, 132));
+        Assert::AreEqual (1, WizardryScenario::ReadWord (after, 140));
+        Assert::AreEqual (0, WizardryScenario::ReadWord (after, 152));
+        Assert::IsTrue   (std::equal (after.begin() + 58, after.begin() + 92, bytes.begin() + 58), L"the items");
+    }
+
+
+    //  After Uncurse, the combat fields are out of date until the party enters
+    //  the maze.
+    TEST_METHOD (Wizardry5sStaleCombatFieldsAreNotChangedOrWarned)
+    {
+        RosterEditSession  session;
+        std::vector<Byte>  disk  = WizardryVolumeBuilder::MakeDisk();
+        std::vector<Byte>  bytes = MakeEquipped (2, WizardryCharacter::kClassBishop, WizardryCharacter::kAlignGood, 4, 9, 7, { { 4, 2 }, { 15, 2 } });
+        std::vector<Byte>  after;
+
+        WizardryVolumeBuilder::PutItemRecords (disk, WizardryVolumeBuilder::MakeGameItems());
+        AssertSucceeded (session.Open (bytes, L"PLAYER.DATA", disk));
+
+        Assert::IsTrue  (session.GetWarnings (0).empty());
+        Assert::IsTrue  (session.GetEdit (0).Validate().empty());
+        Assert::IsFalse (session.CanCommit());
+        Assert::IsTrue  (session.BuildBytes() == bytes);
+
+        session.SetNumber (0, RosterField::Gold, -1, L"77");
+        after = session.BuildBytes();
+
+        Assert::IsTrue  (after != bytes);
+        Assert::IsTrue  (std::equal (after.begin() + 58, after.end(), bytes.begin() + 58), L"only the gold");
+    }
+
+
+    TEST_METHOD (Wizardry5sFieldsAreLeftWithoutTheItemRecords)
+    {
+        RosterEditSession  session;
+        std::vector<Byte>  before = MakeEquipped (1, WizardryCharacter::kClassFighter, WizardryCharacter::kAlignGood, 1, 16, 10, { { 31, 3 } });
+        std::vector<Byte>  after;
+
+        AssertSucceeded (session.Open (before, L"PLAYER.DATA", WizardryVolumeBuilder::MakeDisk()));
+        session.SetNumber (0, RosterField::Attribute, WizardryCharacter::kLuck, L"10");
+        after = session.BuildBytes();
+
+        for (size_t at = 130; at <= 160; at += 2)
+        {
+            Assert::AreEqual (77, WizardryScenario::ReadWord (after, at));
+        }
+    }
+
+
+    //  The Scarlet Robes are Evil, and the Halberd is for any alignment.
+    TEST_METHOD (Wizardry5sEquippedItemOfAnotherAlignmentIsWarned)
+    {
+        RosterEditSession  session;
+        std::vector<Byte>  disk  = WizardryVolumeBuilder::MakeDisk();
+        std::vector<Byte>  bytes = MakeEquipped (1, WizardryCharacter::kClassFighter, WizardryCharacter::kAlignEvil, 1, 16, 10, { { 60, 11 }, { 31, 3 }, { 79, 2 } });
+
+        WizardryVolumeBuilder::PutItemRecords (disk, WizardryVolumeBuilder::MakeGameItems());
+        AssertSucceeded (session.Open (bytes, L"PLAYER.DATA", disk));
+        Assert::IsTrue  (session.GetWarnings (0).empty());
+
+        session.SetAlignment (0, WizardryCharacter::kAlignGood);
+        Assert::IsTrue (session.GetWarnings (0) == std::vector<std::wstring> { L"Item 60 is equipped, and its alignment doesn't match. It will become cursed, and the shop's Uncurse destroys it." });
+
+        session.SetAlignment (0, WizardryCharacter::kAlignEvil);
+        Assert::IsTrue (session.GetWarnings (0).empty());
+
+        AssertSucceeded (session.Open (bytes, L"PLAYER.DATA"));
+        session.SetAlignment (0, WizardryCharacter::kAlignGood);
+        Assert::IsTrue (session.GetWarnings (0).empty(), L"no item records");
     }
 
 
@@ -1643,7 +1837,7 @@ public:
         Assert::IsTrue   (map.pingX > 0 && map.width < map.height);
         Assert::IsTrue   (std::any_of (map.tips.begin(), map.tips.end(), [] (const PictureTip & tip) { return tip.lines.size() > 1 && tip.lines[1].second == L"The party: OUT1, OUT2"; }));
         Assert::IsTrue   (std::any_of (map.tips.begin(), map.tips.end(), [] (const PictureTip & tip) { return tip.lines.size() > 1 && tip.lines[1].second == L"Stairs"; }));
-        Assert::AreEqual ((size_t) 5, session.MakeMapLegend().runs.size());
+        Assert::AreEqual ((size_t) 6, session.MakeMapLegend().runs.size());
     }
 
 

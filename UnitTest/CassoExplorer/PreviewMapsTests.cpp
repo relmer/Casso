@@ -324,6 +324,7 @@ public:
         WizardryVolumeBuilder::PutItemNames (disk, { { "BROKEN ITEM", "BROKEN ITEM" }, { "SWORD", "LONG SWORD" } });
         PutRosterWord (disk, WizardryRoster::kItemCountAt, 1);
         PutRosterWord (disk, WizardryRoster::kItemsAt,     1);
+        PutRosterWord (disk, WizardryRoster::kItemsAt + 2, 2);
 
         host->fixture.Seed (kRosterPath, disk);
         host->fixture.Seed (kSidePath,   std::vector<Byte> (kDiskBytes, 1));

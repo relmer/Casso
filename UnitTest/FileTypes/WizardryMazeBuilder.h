@@ -72,6 +72,35 @@ public:
     }
 
 
+    //  One of the five squares of a block that darkness spreads from.
+    static void PutDark (std::vector<Byte> & sectors, int block, int place, int x, int y)
+    {
+        PutBits (sectors, WizardryMaze::kDarkXsAt + 2 * (size_t) block, x << (3 * place));
+        PutBits (sectors, WizardryMaze::kDarkYsAt + 2 * (size_t) block, y << (3 * place));
+    }
+
+
+    //  The bits of a word in the block of the origins.
+    static void PutBits (std::vector<Byte> & sectors, size_t at, int bits)
+    {
+        for (size_t i = 0; i < 2; i++)
+        {
+            sectors[ProDosSkeleton::GetBlockByteOffset (sectors.size(), WizardryMaze::kOriginsBlock, at + i)] |= (Byte) (bits >> (8 * i));
+        }
+    }
+
+
+    //  A square's east or north side, open before the call.
+    static void PutWall (std::vector<Byte> & sectors, int block, int x, int y, bool isNorth)
+    {
+        size_t  at = (isNorth ? WizardryMaze::kNorthAt : 0) + 2 * (size_t) (block * WizardryMaze::kBlockSide + x) + (size_t) (y / 4);
+
+
+
+        sectors[ProDosSkeleton::GetBlockByteOffset (sectors.size(), WizardryMaze::kWallsBlock, at)] |= (Byte) (WizardryMaze::kWall << (2 * (y % 4)));
+    }
+
+
     static void PutPacked (std::vector<Byte> & sectors, size_t table, int entry, int bits, int value)
     {
         int     perWord = 16 / bits;

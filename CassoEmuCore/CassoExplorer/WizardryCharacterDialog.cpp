@@ -615,7 +615,6 @@ void WizardryCharacterDialog::CreateFields()
     std::vector<DxuiLabel *>      labels   = { &m_identity, &m_level, &m_exp, &m_passwordLabel, &m_statusLabel, &m_alignLabel, &m_hpLabel, &m_hpOf,
                                                &m_ageLabel, &m_ageYears, &m_goldLabel, &m_equippedLabel, &m_carriedLabel, &m_locationLabel, &m_location, &m_spellLine };
     std::vector<DxuiLabel *>      headings = { &m_attrLabel, &m_conditionLabel, &m_spellsLabel, &m_abilitiesLabel };
-    bool                          isV      = m_session->GetGame() == RosterEditSession::Game::Wizardry5;
 
 
 
@@ -703,11 +702,8 @@ void WizardryCharacterDialog::CreateFields()
     m_ageLabel.SetText       (L"Age");
     m_ageYears.SetText       (L"years");
     m_goldLabel.SetText      (L"Gold");
-    //  Wizardry V has one list, since its equipped items aren't known.
-    m_equippedLabel.SetText  (isV ? L"Items" : WizardryItemLists::s_kpszEquipped);
+    m_equippedLabel.SetText  (WizardryItemLists::s_kpszEquipped);
     m_carriedLabel.SetText   (WizardryItemLists::s_kpszCarried);
-    m_carriedLabel.SetVisible (!isV);
-    m_carried.SetVisible      (!isV);
     m_locationLabel.SetText  (L"Location");
 
     for (int i = 0; i < WizardryCharacter::kAttributeCount; i++)
@@ -791,13 +787,12 @@ void WizardryCharacterDialog::CreateRows()
 
 
     //  The gap before the second row of items comes off the rows' total.
-    m_limits  = { .total         = abilitiesDip + s_kItemsDip + s_kNoteDip - (isWizardry5 ? 0 : s_kRowGapDip),
+    m_limits  = { .total         = abilitiesDip + s_kItemsDip + s_kNoteDip - s_kRowGapDip,
                   .abilitiesRoom = abilitiesDip,
                   .line          = s_kNoteLineDip,
                   .equippedMin   = s_kButtonDip,
                   .itemsMax      = s_kItemsDip,
-                  .noteMax       = s_kNoteDip,
-                  .hasCarried    = !isWizardry5 };
+                  .noteMax       = s_kNoteDip };
     m_heights = WizardrySheetLayout::Fit ({}, m_limits);
 
     for (AppleFilePropertiesPanel * part : { &m_header, &m_attributes, &m_condition, &m_spellsPart, &m_abilitiesPart, &m_locationPart })
@@ -1245,7 +1240,7 @@ void WizardryCharacterDialog::LoadFields()
     }
 
     m_awards.SetText      (m_session->GetAwardsLine (m_current));
-    m_equipped.SetText    (WizardryItemLists::Join (lists.hasEquipped ? lists.equipped : lists.carried));
+    m_equipped.SetText    (WizardryItemLists::Join (lists.equipped));
     m_carried.SetText     (WizardryItemLists::Join (lists.carried));
     m_allItems.SetEnabled (!lists.IsEmpty());
 

@@ -2,6 +2,7 @@
 #include "WizardryMessagesBuilder.h"
 #include "WizardrySaveSlotBuilder.h"
 #include "../EhmTestHelper.h"
+#include "Core/UnicodeSymbols.h"
 #include "FileTypes/FileFormatTable.h"
 #include "FileTypes/WizardryRoster.h"
 #include "Machines/Apple2/Common/ProDosSkeleton.h"
@@ -423,15 +424,26 @@ public:
 
 
         WizardryVolumeBuilder::PutItemNames (disk, { { "BROKEN ITEM", "BROKEN ITEM" }, { "SWORD", "LONG SWORD" } });
-        PutWord (bytes, WizardryRoster::kItemCountAt, 2);
-        PutWord (bytes, WizardryRoster::kItemsAt,     1);
-        PutWord (bytes, WizardryRoster::kItemsAt + 4, 9);
+        PutWord (bytes, WizardryRoster::kItemCountAt,  4);
+        PutWord (bytes, WizardryRoster::kItemsAt,      1);
+        PutWord (bytes, WizardryRoster::kItemsAt + 2,  3);
+        PutWord (bytes, WizardryRoster::kItemsAt + 4,  9);
+        PutWord (bytes, WizardryRoster::kItemsAt + 6,  2);
+        PutWord (bytes, WizardryRoster::kItemsAt + 8,  1);
+        PutWord (bytes, WizardryRoster::kItemsAt + 10, 5);
+        PutWord (bytes, WizardryRoster::kItemsAt + 12, 1);
+
+        //  An item the game removed, in the slot past the count.
+        PutWord (bytes, WizardryRoster::kItemsAt + 16, 1);
+        PutWord (bytes, WizardryRoster::kItemsAt + 18, 7);
         options.diskSectors = disk;
 
         AssertSucceeded (WizardryRoster::Decode (bytes, MakeFacts ("PLAYER.DATA"), options, file, error));
 
-        Assert::IsTrue (HasText (file, L"Items\tLONG SWORD, Item 9"));
-        Assert::IsTrue (HasText (file, L"Items\tNone"));
+        Assert::IsTrue (HasText (file, std::wstring (L"Equipped\tLONG SWORD, SWORD ") + s_kpszSkull + L" cursed ? unidentified"));
+        Assert::IsTrue (HasText (file, L"Carried\tItem 9, SWORD ? unidentified"));
+        Assert::IsTrue (HasText (file, L"Equipped\tNone"));
+        Assert::IsTrue (HasText (file, L"Carried\tNone"));
     }
 
 
@@ -474,7 +486,7 @@ public:
         texts = GetTexts (file);
 
         Assert::IsTrue   (HasText (file, L"Party: Level 1, 8 east, 9 north"));
-        Assert::IsTrue   (HasText (file, L"The party   Door   Stairs   Rock   Special square"));
+        Assert::IsTrue   (HasText (file, L"The party   Door   Stairs   Darkness   Rock   Special square"));
         Assert::IsTrue   (HasText (file, L"Level 1"));
         Assert::IsFalse  (HasText (file, L"Level 2"));
         Assert::IsTrue   (std::find (texts.begin(), texts.end(), L"Level 1") < std::find (texts.begin(), texts.end(), L"Level 3"));
@@ -552,6 +564,59 @@ public:
         Assert::AreEqual ((size_t) 3, party.lines.size());
         Assert::AreEqual (std::wstring (L"The party: ALDRIC"), party.lines[1].second);
         Assert::AreEqual (std::wstring (L"Special square"),    party.lines[2].second);
+    }
+
+
+    //  Block 0 is dark, since every side in it is open, and block 1 isn't.
+    //  The stairs in the dark have the stairs' color and both lines.
+    TEST_METHOD (Decode_DrawsAWizardry5LevelsDarkness)
+    {
+        static constexpr int  kColumns = 32;
+        static constexpr int  kRows    = 40;
+
+        std::vector<Byte>               bytes = MakeRosterInMaze();
+        std::vector<std::vector<Byte>>  sides { WizardryMazeBuilder::MakeSide (1) };
+        DecodeOptions                   options;
+        DecodedFile                     file;
+        std::wstring                    error;
+        std::vector<const Paragraph *>  maps;
+
+
+
+        WizardryMazeBuilder::PutSpecial (sides[0], 35, 1, 0, 1, 1, 0);
+        WizardryMazeBuilder::PutDark    (sides[0], 0, 0, 2, 2);
+
+        options.otherDisks = sides;
+
+        AssertSucceeded (WizardryRoster::Decode (bytes, MakeFacts ("PLAYER.DATA"), options, file, error));
+
+        maps = GetMaps (file);
+
+        Assert::AreEqual ((size_t) 2, maps.size());
+
+        auto  getTip   = [&maps] (int x, int y) { return maps[0]->tips[(size_t) (kRows - 1 - (y - 120)) * kColumns + (size_t) (x - 128)]; };
+        auto  getPixel = [&maps] (int x, int y)
+        {
+            const Paragraph  & map    = *maps[0];
+            int                column = map.tipLeft + (x - 128) * map.tipCell + map.tipCell / 2;
+            int                row    = map.tipTop + (kRows - 1 - (y - 120)) * map.tipCell + map.tipCell / 2;
+
+            return map.picture[(size_t) row * (size_t) map.width + (size_t) column];
+        };
+
+        const PictureTip  dark   = getTip (132, 132);
+        const PictureTip  stairs = getTip (129, 129);
+
+        Assert::AreEqual ((size_t) 2, dark.lines.size());
+        Assert::AreEqual (std::wstring (L"Darkness"), dark.lines[1].second);
+        Assert::AreEqual (dark.lines[1].first,        getPixel (132, 132));
+        Assert::AreEqual ((size_t) 1, getTip (138, 130).lines.size());
+        Assert::IsTrue   (getPixel (138, 130) != getPixel (132, 132));
+
+        Assert::AreEqual ((size_t) 3, stairs.lines.size());
+        Assert::AreEqual (std::wstring (L"Stairs"),   stairs.lines[1].second);
+        Assert::AreEqual (std::wstring (L"Darkness"), stairs.lines[2].second);
+        Assert::AreEqual (stairs.lines[1].first,      getPixel (129, 129));
     }
 
 
@@ -766,7 +831,7 @@ public:
         Assert::IsTrue   (HasText (file, L"Party 1: Level 1, 7 east, 9 north"));
         Assert::IsTrue   (HasText (file, L"Party 2: Level 1, 8 east, 9 north"));
         Assert::IsTrue   (HasText (file, L"Party 3: Level 3. That level's map is on disk side D. Add that side's disk image to this folder to see the map."));
-        Assert::IsTrue   (HasText (file, L"Party   Door   Stairs   Rock   Special square"));
+        Assert::IsTrue   (HasText (file, L"Party   Door   Stairs   Darkness   Rock   Special square"));
         Assert::AreEqual ((size_t) 2, marked.size());
         Assert::IsTrue   (marked[0].starts_with (L"Party 1: "));
         Assert::AreEqual (std::wstring (L"Party 2: ALDRIC"), marked[1]);
@@ -823,7 +888,7 @@ public:
         AssertSucceeded (WizardryRoster::Decode (bytes, MakeFacts ("PLAYER.DATA"), options, file, error));
 
         Assert::IsTrue   (HasText (file, L"Level 2"));
-        Assert::IsTrue   (HasText (file, L"Door   Stairs   Rock   Special square"));
+        Assert::IsTrue   (HasText (file, L"Door   Stairs   Darkness   Rock   Special square"));
         Assert::AreEqual ((size_t) 2, GetMaps (file).size());
         Assert::IsTrue   (GetMaps (file)[0]->pingX < 0);
     }

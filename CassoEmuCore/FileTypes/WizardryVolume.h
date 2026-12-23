@@ -41,6 +41,11 @@ public:
     //  False when the file isn't in the directory.
     static bool  TryReadFile   (std::span<const Byte> sectors, const char * fileName, std::vector<Byte> & outBytes);
 
+    //  The first bytes of a zone of Wizardry V's DRAGON.DATA. The file's first
+    //  block has a word for each zone's record size, then a word for each
+    //  zone's first block. False when the record size isn't `recordBytes`.
+    static bool  TryReadZone   (std::span<const Byte> sectors, int zone, size_t recordBytes, size_t zoneBytes, std::vector<Byte> & outBytes);
+
     static constexpr size_t  kBlockBytes = 512;
 
 private:
@@ -67,6 +72,8 @@ private:
     static constexpr size_t  kVolumeBlocksAt  = 14;
     static constexpr size_t  kFileCountAt     = 16;
     static constexpr int     kMaxSides        = 9;
+    static constexpr size_t  kZoneSizesAt     = 78;
+    static constexpr size_t  kZoneBlocksAt    = 96;
 
     static bool  TryOpen        (std::span<const Byte> sectors, const char * fileName, Source & outSource);
     static bool  TryReadBlock   (std::span<const Byte> sectors, const Source & source, int block, std::vector<Byte> & ioBytes);

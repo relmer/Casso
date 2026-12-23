@@ -224,7 +224,7 @@ These tasks block every story.
 - [x] T121 Look for an equipped character on the Wizardry V test disks. None has one, so Wizardry V's items have no states (R-010)
 - [x] T122 [US1] Add the Items row to the character dialog, with `RosterEditSession::GetItemsText` and tests (FR-016a)
 - [x] T123 Remove messages, fields, and parameters the dialogs don't use, and correct the caption of the message box for an unreadable `WERDNA.DATA`
-- [ ] T124 Equip an item on a Wizardry V character in the game, save, and compare the item's flags. If bit 0 is set, add the equipped state to the preview and the editor (R-010)
+- [x] T124 Equip an item on a Wizardry V character in the game, save, and compare the item's flags. If bit 0 is set, add the equipped state to the preview and the editor (R-010)
 - [ ] T125 Look at the Items row in Casso Explorer for a character with eight items, and check that the dialog's sections fit
 - [x] T126 Mark every party out in the maze on the preview's maps, with numbered lines and circles for more than one and the members in the tooltip, in `CassoEmuCore/FileTypes/WizardryScenario.cpp` and `CassoEmuCore/FileTypes/WizardryRoster.cpp`, with tests (FR-038a)
 - [x] T127 Add the preview's tooltips, legend, and zoom to the map in `CassoEmuCore/CassoExplorer/WizardryJoinDialog.cpp`, and its legend and members to `CassoEmuCore/CassoExplorer/Model/RosterEditSession.cpp`, with tests (FR-015)
@@ -253,6 +253,16 @@ These tasks block every story.
 - [ ] T150 Look at the changed dialogs in Casso Explorer
 - [x] T151 [US2] Set the hit points left to 0 with Dead or Ashes, and to at least 1 with a living status after either, in `CassoEmuCore/CassoExplorer/Model/RosterEditSession.cpp`, with the field read-only in `CassoEmuCore/CassoExplorer/WizardryCharacterDialog.cpp` while the status is Dead or Ashes. Add tests of each transition (FR-007b, FR-011)
 - [x] T152 [US1] Correct the password prompt for a character with no password in `specs/061-wizardry-character-editor/research.md` R-002 and `spec.md` SC-002
+- [x] T153 [US1] Read the equipped, cursed, and identified bits of Wizardry V's items in `CassoEmuCore/FileTypes/WizardryCharacter.cpp`, and list the equipped and carried items apart in the preview, the editor, and All items..., with tests (FR-016a, R-010)
+- [x] T154 Decode Wizardry V's item records in `CassoEmuCore/FileTypes/WizardryItemRecords.cpp`, with tests from a disk built in memory (R-014)
+- [x] T155 [US1] Write a Wizardry V character's combat fields with items equipped in `CassoEmuCore/FileTypes/WizardryCombatFields.cpp`, with tests of the characters from the game check (FR-037, R-014)
+- [x] T156 [US1] Warn about a Wizardry V character's equipped item of another alignment in `CassoEmuCore/CassoExplorer/Model/RosterEditSession.cpp`, with tests (FR-009)
+- [x] T157 Read darkness in `CassoEmuCore/FileTypes/WizardryMaze.cpp` and draw it on Wizardry V's maps, with tests (FR-038b, R-019)
+- [x] T158 Read the picture characters in Wizardry V's item names in `CassoEmuCore/FileTypes/WizardryText.cpp`, with a test (R-010)
+- [x] T159 [US1] Test that only the slots in the item count are read, in the editor and the preview of every game (FR-016a, R-010)
+- [x] T160 [US1] Write a Wizardry V character's swings, critical hits, healing, bonuses, protection, and resistance, and an equipped Ninja's fields, in `CassoEmuCore/FileTypes/WizardryCombatFields.cpp`, with the item words they depend on in `CassoEmuCore/FileTypes/WizardryItemRecords.cpp`. Test them against the characters from the game check (FR-037, R-014)
+- [x] T161 [US1] Test that old combat fields have no warning and aren't written for a character without an edit of the level, Strength, or Luck (FR-037, R-014)
+- [x] T162 [US1] Correct Wizardry V's warning about an equipped item of another alignment, in `CassoEmuCore/CassoExplorer/Model/RosterEditSession.cpp` (FR-009, R-010)
 - [ ] T066 Compare Wizardry V with the Level dialog and with the maze location word (R-013, R-016)
   - Done on 2026-12-22: planned levels 3 and 4 matched the game's sheets, and the experience for the next level. The spells and spell points of a Priest and a Bishop matched. Two characters gained level 2 in the game. Return to town and Join party worked on a save from level 1.
   - Remaining: raise a character in the game and compare the gains with the Level dialog's ranges for that character. Quit in the maze on level 2 or below, confirm the location word, and use Return to town and Join party on that save

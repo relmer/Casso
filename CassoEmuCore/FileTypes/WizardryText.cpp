@@ -56,18 +56,45 @@ bool WizardryText::ReadSymbol (std::span<const Byte> tree, Bits & ioBits, Byte &
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  WizardryText::GetPictureWord
+//
+//  Null for a character that isn't a picture.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+LPCWSTR WizardryText::GetPictureWord (Byte symbol)
+{
+    switch (symbol)
+    {
+        case 9:    return L" OF ";
+        case 10:   return L"POTION";
+        case 11:   return L"SCROLL";
+        case 127:  return L"HEART";
+        default:   return nullptr;
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  WizardryText::ReadString
 //
-//  False for a string that runs out of bits or has a character that isn't
-//  printable, as the bytes past a block's last string do.
+//  False for a string that runs out of bits or has a character that is
+//  neither printable nor a picture, as the bytes past a block's last string
+//  do.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 bool WizardryText::ReadString (std::span<const Byte> tree, Bits & ioBits, std::wstring & outText)
 {
-    Byte  length = 0;
-    Byte  symbol = 0;
-    bool  isRead = false;
+    Byte     length      = 0;
+    Byte     symbol      = 0;
+    LPCWSTR  pszPicture  = nullptr;
+    bool     isPrintable = false;
+    bool     isRead      = false;
 
 
 
@@ -79,11 +106,62 @@ bool WizardryText::ReadString (std::span<const Byte> tree, Bits & ioBits, std::w
 
     for (int i = 0; isRead && i < length; i++)
     {
-        isRead = ReadSymbol (tree, ioBits, symbol) && symbol >= ' ' && symbol < 0x7F;
-        outText.push_back ((wchar_t) symbol);
+        isRead      = ReadSymbol (tree, ioBits, symbol);
+        pszPicture  = GetPictureWord (symbol);
+        isPrintable = symbol >= ' ' && symbol < 0x7F;
+        isRead      = isRead && (pszPicture != nullptr || isPrintable);
+
+        outText += (pszPicture != nullptr) ? std::wstring (pszPicture) : std::wstring (1, (wchar_t) symbol);
     }
 
     return isRead;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  WizardryText::TryReadTree
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool WizardryText::TryReadTree (std::span<const Byte> sectors, std::vector<Byte> & outTree)
+{
+    outTree.clear();
+
+    if (sectors.size() < (size_t) kFirstTextBlock * kBlockBytes)
+    {
+        return false;
+    }
+
+    for (size_t i = 0; i < 3 * kTableBytes; i++)
+    {
+        outTree.push_back (sectors[ProDosSkeleton::GetBlockByteOffset (sectors.size(), kTreeBlock + (int) (i / kBlockBytes), i % kBlockBytes)]);
+    }
+
+    return true;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  WizardryText::GetItemName
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring WizardryText::GetItemName (const std::vector<ItemName> & items, int item, bool identified)
+{
+    if (item < 0 || item >= (int) items.size())
+    {
+        return std::format (L"Item {}", item);
+    }
+
+    return identified ? items[(size_t) item].name : items[(size_t) item].unknown;
 }
 
 
@@ -98,7 +176,7 @@ bool WizardryText::ReadString (std::span<const Byte> tree, Bits & ioBits, std::w
 
 bool WizardryText::ReadItemNames (std::span<const Byte> sectors, std::vector<ItemName> & outItems)
 {
-    std::vector<Byte>          tree (3 * kTableBytes);
+    std::vector<Byte>          tree;
     std::vector<Byte>          block (kBlockBytes);
     std::vector<std::wstring>  strings;
     bool                       isFound = false;
@@ -107,14 +185,9 @@ bool WizardryText::ReadItemNames (std::span<const Byte> sectors, std::vector<Ite
 
     outItems.clear();
 
-    if (sectors.size() < (size_t) (kLastTextBlock + 1) * kBlockBytes)
+    if (sectors.size() < (size_t) (kLastTextBlock + 1) * kBlockBytes || !TryReadTree (sectors, tree))
     {
         return false;
-    }
-
-    for (size_t i = 0; i < tree.size(); i++)
-    {
-        tree[i] = sectors[ProDosSkeleton::GetBlockByteOffset (sectors.size(), kTreeBlock + (int) (i / kBlockBytes), i % kBlockBytes)];
     }
 
     for (int number = kFirstTextBlock; number <= kLastTextBlock; number++)

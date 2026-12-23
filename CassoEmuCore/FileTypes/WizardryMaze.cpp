@@ -138,6 +138,7 @@ bool WizardryMaze::FindLevel (std::span<const std::vector<Byte>> sides, int leve
     }
 
     ReadFeatures (*found, outLevel);
+    ReadDarkness (*found, outLevel);
 
     return true;
 }
@@ -200,15 +201,115 @@ void WizardryMaze::ReadFeatures (std::span<const Byte> side, Level & ioLevel)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  WizardryMaze::ReadDarkness
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void WizardryMaze::ReadDarkness (std::span<const Byte> side, Level & ioLevel)
+{
+    static constexpr int  kPlaces    = 5;
+    static constexpr int  kPlaceBits = 3;
+    static constexpr int  kPlaceMask = 7;
+    auto  readWord = [side] (size_t at)
+    {
+        int  low  = side[ProDosSkeleton::GetBlockByteOffset (side.size(), kOriginsBlock, at)];
+        int  high = side[ProDosSkeleton::GetBlockByteOffset (side.size(), kOriginsBlock, at + 1)];
+
+        return low | (high << 8);
+    };
+
+
+
+    for (int block = 0; block < kBlocks; block++)
+    {
+        int  ys = readWord (kDarkYsAt + 2 * (size_t) block);
+        int  xs = readWord (kDarkXsAt + 2 * (size_t) block);
+
+        for (int i = 0; i < kPlaces; i++)
+        {
+            Point  start { (xs >> (kPlaceBits * i)) & kPlaceMask, (ys >> (kPlaceBits * i)) & kPlaceMask };
+
+            if (start != Point())
+            {
+                Darken (block, start, ioLevel);
+            }
+        }
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  WizardryMaze::Darken
+//
+//  A square and every one connected to it by open sides in its block.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void WizardryMaze::Darken (int block, Point start, Level & ioLevel)
+{
+    std::vector<Point>  waiting { start };
+
+
+
+    while (!waiting.empty())
+    {
+        Point   at     = waiting.back();
+        bool  & isDark = ioLevel.dark[GetSquareAt (block, at.x, at.y)];
+
+        waiting.pop_back();
+
+        if (isDark)
+        {
+            continue;
+        }
+
+        isDark = true;
+
+        if (at.y < kBlockSide - 1 && ReadWall (ioLevel, block, at, true) == 0)                    { waiting.push_back ({ at.x, at.y + 1 }); }
+        if (at.x < kBlockSide - 1 && ReadWall (ioLevel, block, at, false) == 0)                   { waiting.push_back ({ at.x + 1, at.y }); }
+        if (at.y > 0              && ReadWall (ioLevel, block, { at.x, at.y - 1 }, true) == 0)    { waiting.push_back ({ at.x, at.y - 1 }); }
+        if (at.x > 0              && ReadWall (ioLevel, block, { at.x - 1, at.y }, false) == 0)   { waiting.push_back ({ at.x - 1, at.y }); }
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  WizardryMaze::GetSquareAt
 //
-//  A square's index in Level::features.
+//  A square's index in Level::features and Level::dark.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 size_t WizardryMaze::GetSquareAt (int block, int x, int y)
 {
     return (size_t) ((block * kBlockSide + x) * kBlockSide + y);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  WizardryMaze::IsDark
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool WizardryMaze::IsDark (const Level & level, Point point)
+{
+    int  block = FindBlock (level, point);
+
+
+
+    return block >= 0 && level.dark[GetSquareAt (block, point.x - level.xOrigins[(size_t) block], point.y - level.yOrigins[(size_t) block])];
 }
 
 

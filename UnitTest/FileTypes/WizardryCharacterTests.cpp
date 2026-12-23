@@ -395,6 +395,63 @@ public:
     }
 
 
+    //  Each flag word is one the game wrote or displayed.
+    TEST_METHOD (Wizardry5sItemFlagsHaveTheStates)
+    {
+        struct { int flags; bool equipped; bool cursed; bool identified; }  cases[] =
+        {
+            { 0x0000, false, false, false }, { 0x0002, false, false, true  }, { 0x0003, true, false, true },
+            { 0x000B, true,  false, true  }, { 0x0005, true,  true,  false }, { 0x000D, true, true,  false }, { 0x000F, true, true, true },
+        };
+
+        for (const auto & each : cases)
+        {
+            std::vector<Byte>  bytes = MakePlayer();
+            WizardryCharacter  alpha;
+
+            WizardryScenarioBuilder::PutWord (bytes, 58, 1);
+            WizardryScenarioBuilder::PutWord (bytes, 60, 7);
+            WizardryScenarioBuilder::PutWord (bytes, 62, each.flags);
+
+            alpha = Decode (bytes, Game::Wizardry5);
+
+            Assert::AreEqual (each.equipped,   alpha.items[0].equipped);
+            Assert::AreEqual (each.cursed,     alpha.items[0].cursed);
+            Assert::AreEqual (each.identified, alpha.items[0].identified);
+        }
+    }
+
+
+    //  The data of an item the game removed can be in the slot after the last.
+    TEST_METHOD (ASlotPastTheItemCountIsNotRead)
+    {
+        struct { Game game; size_t itemBytes; size_t numberAt; size_t equippedAt; }  cases[] =
+        {
+            { Game::Wizardry1, 8, 6, 0 }, { Game::Wizardry2, 8, 6, 0 }, { Game::Wizardry3, 8, 6, 0 }, { Game::Wizardry4, 8, 6, 0 }, { Game::Wizardry5, 4, 0, 2 },
+        };
+
+        for (const auto & each : cases)
+        {
+            std::vector<Byte>  bytes (kPlayerBytes, 0);
+            WizardryCharacter  alpha;
+
+            WizardryScenarioBuilder::PutWord (bytes, 58, 2);
+
+            for (size_t i = 0; i < 3; i++)
+            {
+                WizardryScenarioBuilder::PutWord (bytes, 60 + i * each.itemBytes + each.numberAt,   70 + (int) i);
+                WizardryScenarioBuilder::PutWord (bytes, 60 + i * each.itemBytes + each.equippedAt, 1);
+            }
+
+            alpha = Decode (bytes, each.game);
+
+            Assert::AreEqual ((size_t) 2, alpha.items.size());
+            Assert::AreEqual (71, alpha.items[1].item);
+            Assert::IsTrue   (alpha.items[1].equipped);
+        }
+    }
+
+
     TEST_METHOD (AClearedPasswordHasNoLength)
     {
         std::vector<Byte>  bytes = MakePlayer();

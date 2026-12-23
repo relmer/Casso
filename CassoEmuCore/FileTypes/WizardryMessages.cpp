@@ -279,7 +279,7 @@ Error:
 
 bool WizardryMessages::TryGetItemName (int item, std::wstring & outName) const
 {
-    static constexpr const char  * kpszPictures[] = { " OF ", "POTION", "STAFF" };
+    static constexpr const char  * kpszPictures[] = { " OF ", "POTION", "SCROLL" };
     constexpr char                 kFirstPicture  = 9;
     HRESULT                        hr             = S_OK;
     bool                           isValid        = item >= 0 && item < kItems;

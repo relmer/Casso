@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Pch.h"
+#include "FileTypes/WizardryItemRecords.h"
 #include "FileTypes/WizardryText.h"
 #include "FileTypes/WizardryVolume.h"
 #include "Machines/Apple2/Common/ProDosSkeleton.h"
@@ -18,7 +19,8 @@
 //  experience table needs: the side number, the directory of a 1,600-block
 //  volume, SYSTEM.RELOC with the game's segments for side A and one for side
 //  B, and DRAGON.DATA's header and zone 7. The amounts are the game's.
-//  PutItemNames adds item names to any 140K disk.
+//  PutItemNames adds item names to any 140K disk, and PutItemRecords adds item
+//  records to this one.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -35,6 +37,11 @@ public:
     static constexpr int     kTableOffset   = 104;
     static constexpr int     kZoneSizesAt   = 78;
     static constexpr int     kZoneBlocksAt  = 96;
+    static constexpr int     kItemsBlock    = 185;     // block 390 of the volume
+    static constexpr int     kItemsOffset   = 96;
+
+    //  An item record's words that aren't 0, by their offset.
+    using ItemWords = std::map<size_t, int>;
 
 
     static void PutByte (std::vector<Byte> & disk, int block, size_t at, int value)
@@ -92,42 +99,153 @@ public:
     }
 
 
-    //  A string in the game's text: its length, then its characters, each a
-    //  code of 8 bits from the top of its byte.
+    //  The code of a length and the bytes after it, low bit first: a 1 for 0,
+    //  and for any other byte a 0 and its 8 bits, from the top.
+    static std::vector<Byte> Encode (const std::vector<Byte> & bytes)
+    {
+        std::vector<bool>  bits;
+        std::vector<Byte>  coded;
+        std::vector<Byte>  symbols { (Byte) bytes.size() };
+
+        symbols.insert (symbols.end(), bytes.begin(), bytes.end());
+
+        for (Byte symbol : symbols)
+        {
+            bits.push_back (symbol == 0);
+
+            for (int bit = 7; symbol != 0 && bit >= 0; bit--)
+            {
+                bits.push_back (((symbol >> bit) & 1) != 0);
+            }
+        }
+
+        coded.assign ((bits.size() + 7) / 8, 0);
+
+        for (size_t i = 0; i < bits.size(); i++)
+        {
+            coded[i / 8] |= (Byte) ((bits[i] ? 1 : 0) << (i % 8));
+        }
+
+        return coded;
+    }
+
+
     static void PutText (std::vector<Byte> & disk, int block, size_t & ioAt, const std::string & text)
     {
-        std::string  symbols = (char) text.size() + text;
-
-        for (char symbol : symbols)
+        for (Byte code : Encode (std::vector<Byte> (text.begin(), text.end())))
         {
-            int  code = 0;
-
-            for (int bit = 0; bit < 8; bit++)
-            {
-                code |= (((Byte) symbol >> bit) & 1) << (7 - bit);
-            }
-
             PutByte (disk, block, ioAt++, code);
         }
     }
 
 
-    //  Item names, each an unknown name and a true one, in the first text
-    //  block, and a tree whose 256 leaves are all 8 levels down.
-    static void PutItemNames (std::vector<Byte> & disk, const std::vector<std::pair<std::string, std::string>> & items)
+    //  The tree of Encode's code: from the root, a leaf for 0, and a node with
+    //  256 leaves 8 levels under it.
+    static void PutTree (std::vector<Byte> & disk)
     {
         constexpr int  kNodes = 255;
-        size_t         at     = 0;
+
+        PutByte (disk, WizardryText::kTreeBlock, 0,                             1);
+        PutByte (disk, WizardryText::kTreeBlock, WizardryText::kTableBytes,     0);
+        PutByte (disk, WizardryText::kTreeBlock, 2 * WizardryText::kTableBytes, 1);
 
         for (int node = 0; node < kNodes; node++)
         {
-            int   child  = 2 * node + 1;
-            bool  isLeaf = child >= kNodes;
+            int     child  = 2 * node + 1;
+            bool    isLeaf = child >= kNodes;
+            size_t  at     = (size_t) node + 1;
 
-            PutByte (disk, WizardryText::kTreeBlock, (size_t) node,                                isLeaf ? 3 : 0);
-            PutByte (disk, WizardryText::kTreeBlock, WizardryText::kTableBytes + (size_t) node,     isLeaf ? child + 1 - kNodes : child + 1);
-            PutByte (disk, WizardryText::kTreeBlock, 2 * WizardryText::kTableBytes + (size_t) node, isLeaf ? child - kNodes : child);
+            PutByte (disk, WizardryText::kTreeBlock, at,                                 isLeaf ? 3 : 0);
+            PutByte (disk, WizardryText::kTreeBlock, WizardryText::kTableBytes + at,     isLeaf ? child + 1 - kNodes : child + 2);
+            PutByte (disk, WizardryText::kTreeBlock, 2 * WizardryText::kTableBytes + at, isLeaf ? child - kNodes     : child + 1);
         }
+    }
+
+
+    //  Every item record, the ones not in `items` all zeros.
+    static void PutItemRecords (std::vector<Byte> & disk, const std::map<int, ItemWords> & items)
+    {
+        using Records = WizardryItemRecords;
+
+        PutTree (disk);
+        PutWord (disk, kHeaderBlock, kZoneSizesAt  + 2 * Records::kZone, (int) Records::kCodedBytes);
+        PutWord (disk, kHeaderBlock, kZoneBlocksAt + 2 * Records::kZone, kItemsOffset);
+
+        for (int item = 0; item < Records::kItems; item++)
+        {
+            std::vector<Byte>  record (Records::kRecordBytes, 0);
+            std::vector<Byte>  coded;
+            auto               found = items.find (item);
+
+            if (found != items.end())
+            {
+                for (const auto & [at, value] : found->second)
+                {
+                    WizardryScenarioBuilder::PutWord (record, at, value);
+                }
+            }
+
+            coded = Encode (record);
+            Microsoft::VisualStudio::CppUnitTestFramework::Assert::IsTrue (coded.size() <= Records::kCodedBytes);
+
+            for (size_t i = 0; i < coded.size(); i++)
+            {
+                PutByte (disk, kItemsBlock, (size_t) item * Records::kCodedBytes + i, coded[i]);
+            }
+        }
+    }
+
+
+    //  The records of the items the characters of the game check had, with
+    //  every word the combat fields depend on.
+    static std::map<int, ItemWords> MakeGameItems()
+    {
+        using R = WizardryItemRecords;
+
+        constexpr int  kAll = 255;
+
+        return
+        {
+            { 4,   { { R::kClassesAt, 235 }, { R::kToHitAt, 1 }, { R::kDamageDiceAt, 1 }, { R::kDamageSidesAt, 3 }, { R::kDamageBonusAt, 1 } } },
+            { 14,  { { R::kClassesAt, 233 }, { R::kToHitAt, 1 }, { R::kDamageDiceAt, 1 }, { R::kDamageSidesAt, 5 }, { R::kDamageBonusAt, 1 }, { R::kRangeAt, 2 } } },
+            { 15,  { { R::kTypeAt, 1 }, { R::kClassesAt, kAll }, { R::kArmorClassAt, 1 } } },
+            { 16,  { { R::kTypeAt, 1 }, { R::kClassesAt, 253 },  { R::kArmorClassAt, 2 } } },
+            { 19,  { { R::kTypeAt, 1 }, { R::kClassesAt, 65 },   { R::kArmorClassAt, 5 } } },
+            { 20,  { { R::kTypeAt, 2 }, { R::kClassesAt, 233 },  { R::kArmorClassAt, 1 } } },
+            { 21,  { { R::kTypeAt, 2 }, { R::kClassesAt, 65 },   { R::kArmorClassAt, 2 } } },
+            { 22,  { { R::kTypeAt, 3 }, { R::kClassesAt, 245 },  { R::kArmorClassAt, 1 } } },
+            { 23,  { { R::kTypeAt, 4 }, { R::kClassesAt, 253 },  { R::kArmorClassAt, 1 } } },
+            { 26,  { { R::kBitsAt, 1 }, { R::kClassesAt, 225 }, { R::kHealingAt, -1 }, { R::kToHitAt, -2 }, { R::kDamageDiceAt, 2 }, { R::kDamageSidesAt, 4 }, { R::kDamageBonusAt, 4 }, { R::kMonsterKindsAt, 4 } } },
+            { 31,  { { R::kClassesAt, 225 }, { R::kToHitAt, 1 }, { R::kDamageDiceAt, 2 }, { R::kDamageSidesAt, 4 }, { R::kDamageBonusAt, 5 }, { R::kRangeAt, 1 } } },
+            { 34,  { { R::kTypeAt, 1 }, { R::kClassesAt, 245 }, { R::kArmorClassAt, 4 } } },
+            { 43,  { { R::kTypeAt, 6 }, { R::kClassesAt, 225 }, { R::kArmorClassAt, 1 } } },
+            { 46,  { { R::kClassesAt, 225 }, { R::kResistanceAt, 2 }, { R::kToHitAt, 2 }, { R::kDamageDiceAt, 2 }, { R::kDamageSidesAt, 8 }, { R::kDamageBonusAt, 6 } } },
+            { 48,  { { R::kBitsAt, 1 }, { R::kClassesAt, 225 }, { R::kArmorClassAt, -4 }, { R::kToHitAt, 2 }, { R::kDamageDiceAt, 4 }, { R::kDamageSidesAt, 5 }, { R::kDamageBonusAt, 4 }, { R::kMonsterKindsAt, 1 } } },
+            { 50,  { { R::kBitsAt, 3 }, { R::kClassesAt, 225 }, { R::kHealingAt, -1 }, { R::kArmorClassAt, -2 }, { R::kToHitAt, 4 }, { R::kDamageDiceAt, 4 }, { R::kDamageSidesAt, 4 }, { R::kDamageBonusAt, 8 } } },
+            { 60,  { { R::kTypeAt, 1 }, { R::kAlignmentAt, 3 }, { R::kClassesAt, kAll }, { R::kResistanceAt, 34 }, { R::kArmorClassAt, 4 } } },
+            { 68,  { { R::kTypeAt, 1 }, { R::kClassesAt, 225 }, { R::kResistanceAt, 38 }, { R::kArmorClassAt, 8 } } },
+            { 69,  { { R::kTypeAt, 2 }, { R::kClassesAt, 225 }, { R::kProtectionAt, 2 }, { R::kResistanceAt, 64 }, { R::kArmorClassAt, 3 }, { R::kBonusesAt, 0x1919 } } },
+            { 71,  { { R::kTypeAt, 3 }, { R::kClassesAt, 2 }, { R::kResistanceAt, 64 }, { R::kArmorClassAt, 1 }, { R::kBonusesAt, 0x0A0A } } },
+            { 75,  { { R::kBitsAt, 2 }, { R::kClassesAt, 160 }, { R::kToHitAt, 6 }, { R::kDamageDiceAt, 5 }, { R::kDamageSidesAt, 4 }, { R::kDamageBonusAt, 10 }, { R::kSwingsAt, 3 }, { R::kMonsterKindsAt, 16 } } },
+            { 77,  { { R::kTypeAt, 1 }, { R::kClassesAt, 225 }, { R::kHealingAt, 1 }, { R::kResistanceAt, 127 }, { R::kArmorClassAt, 10 }, { R::kBonusesAt, 0x1919 } } },
+            { 78,  { { R::kTypeAt, 6 }, { R::kClassesAt, 2 }, { R::kResistanceAt, 2 }, { R::kArmorClassAt, 2 }, { R::kBonusesAt, 0x0505 } } },
+            { 79,  { { R::kTypeAt, 6 }, { R::kAlignmentAt, 3 }, { R::kClassesAt, kAll }, { R::kProtectionAt, 1024 }, { R::kArmorClassAt, 1 }, { R::kBonusesAt, 0x0A0A } } },
+            { 83,  { { R::kTypeAt, 6 }, { R::kClassesAt, kAll }, { R::kHealingAt, 1 }, { R::kArmorClassAt, 1 } } },
+            { 90,  { { R::kBitsAt, 3 }, { R::kClassesAt, 22 }, { R::kHealingAt, -1 }, { R::kArmorClassAt, -2 }, { R::kDamageDiceAt, 3 }, { R::kDamageSidesAt, 4 }, { R::kDamageBonusAt, 3 } } },
+            { 107, { { R::kTypeAt, 5 }, { R::kClassesAt, kAll }, { R::kProtectionAt, 8 }, { R::kBonusesAt, 0x0A0A } } },
+            { 120, { { R::kTypeAt, 6 }, { R::kBitsAt, 1 }, { R::kClassesAt, kAll }, { R::kHealingAt, -1 }, { R::kProtectionAt, 2048 }, { R::kResistanceAt, 70 }, { R::kArmorClassAt, 2 }, { R::kBonusesAt, 0x3232 } } },
+            { 122, { { R::kTypeAt, 5 }, { R::kClassesAt, kAll }, { R::kProtectionAt, 1024 } } },
+        };
+    }
+
+
+    //  Item names, each an unknown name and a true one, in the first text
+    //  block, and the tree.
+    static void PutItemNames (std::vector<Byte> & disk, const std::vector<std::pair<std::string, std::string>> & items)
+    {
+        size_t  at = 0;
+
+        PutTree (disk);
 
         for (const auto & [unknown, name] : items)
         {

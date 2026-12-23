@@ -78,7 +78,21 @@ Sources:
 - **Passwords**: plain text. The game converts them to upper case, so `gOnE` is stored as `GONE`.
 - **Deleted and unused**: DELTA keeps every field with status Lost. Unused slots have the name and password `UNSET` and status Lost, and are excluded from the Lost group.
 - **Maze location**: worked out later from the game's code. It is in R-013.
-- **Item flags**: an item is two words, the item number and the flags. Bit 0 is taken as the equipped flag from the game's code (R-014), and isn't confirmed on a disk. On 2026-12-22 the `PLAYER.DATA` records of every Wizardry V side A in `Downloads\Casso\061-test`, `Downloads\Casso\TestDisks`, and `Downloads\Apple II Disks\References` were read. Every item of every character has the flags 2, in town and in the maze, and no character has an equipped item. Bit 1 may mean identified, which is inferred. The preview and the editor therefore list Wizardry V's items without states. The editor still uses bit 0 to leave the combat fields to the game (R-014), which is safe if the bit has another meaning.
+- **Item flags**: an item is two words, the item number and the flags. The meanings were verified in a game check on 2026-12-22, by equipping items on ALPHA, BRAVO, CHARLIE, and GOLF, saving, and reading the records, and by planting items on a copy of the disk. The report and the disk are in `Downloads\Casso\061-test\wiz5-equip`.
+
+| Bit | Meaning | Evidence |
+|-----|---------|----------|
+| 0 | Equipped | Verified: set by equipping and cleared by taking the item off |
+| 1 | Identified | Verified: without it, the game displays the unknown name. Items from the shop have it |
+| 2 | Cursed: a cursed item, or one equipped by a character of another alignment | Verified: the game displays "* Cursed *" and sets the bit when the item is equipped |
+| 3 | Equipped body armor | Verified. The editor doesn't use it |
+| 4 to 15 | Always 0 | |
+
+- **Slots past the count**: when the game removes an item, the later ones move up and the last slot isn't cleared. After Uncurse, ALPHA had 2 items, and the third slot had the removed ring's number with flags 0007. Only the slots in the count at 58 are read, in every game.
+- **Identify**: a Bishop's or the shop's Identify sets bit 1 only. A failed attempt doesn't change the item. When the Bishop touches a cursed item, the item is equipped with flags 0005, and the status becomes Afraid.
+- **Uncurse**: the shop's Uncurse deletes the item. It works on any item with bit 2, including one that isn't cursed and only has another alignment. It doesn't work on an item without the bit.
+- **When bit 2 is set**: verified when the character equips the item. By the code, the game also sets it when the party enters the maze, for an equipped item that doesn't match (`UTILITIE` procedures 30, 15, 25, and 24). The editor's warning for Wizardry V covers both, and what Uncurse does: "It will become cursed, and the shop's Uncurse destroys it."
+- **Item names**: characters 9, 10, 11, and 127 of the game's font are pictures of a small "of", a flask, a scroll, and a heart. The first three are on the game's shop pages, and all four are in the font on the disk. The names have " OF ", "POTION", "SCROLL", and "HEART" for them. The decoder used to stop at the first of them in a block of text, so the names from item 46 on were missing or were another item's. All 136 names now match the game's string table.
 
 ## R-009: Where the code goes
 
@@ -169,9 +183,31 @@ The game computes these fields from the rest of the record when a party enters t
   - Damage bonus (188): Strength over 15, plus the word at 70 of each matching weapon.
   - Swings (182): the larger of R-011's formula and the word at 72 of each match.
   - Armor class (176), for a Ninja with nothing equipped: 8 less level DIV 3.
-- **Wizardry V, with nothing equipped**: to-hit bonus (130) and swings (142) by R-013's formulas, and damage bonus (148) of Strength over 15. A Ninja also has armor class (132) of 8 less level DIV 2, damage dice sides (146) of 4 plus 2 for each 8 levels, at most 10, and range (150) of 1 over level 8.
+- **Wizardry V**: confirmed in the game check of 2026-12-22 for the four characters with items from the shop, and for six with items planted on a copy of the disk. An item matches as in Wizardry I to III. An item is usable when its classes include the character's. In a test harness, the editor wrote the same bytes as the game for all twelve.
+
+  | Offset | Field | Rule |
+  |--------|-------|------|
+  | 130 | To-hit bonus | R-013's formula, plus word 21 of each equipped match, and less 1 for each equipped item that doesn't match |
+  | 132 | Armor class | 10, less word 20 of each equipped match, and plus 1 for each equipped item that doesn't match |
+  | 134, 135 | Two bonuses, a byte each. Their use isn't known | The sum of the low and high bytes of word 27 of each equipped match |
+  | 136 | Healing | The largest word 17 of the usable, uncursed matches, equipped or not, and at least 0. Then each equipped item's negative word 17 is added |
+  | 140 | Critical hits | 1 for a Ninja, or with an equipped match that has bit 1 of word 2. 0 after an equipped item that doesn't match |
+  | 142 | Swings | The larger of R-013's formula and word 25 of each equipped match. Confirmed for one weapon, with 3 swings instead of 2 |
+  | 144, 146 | Damage dice and sides | Words 22 and 23 of the matching weapon, or 2 and 2 without one |
+  | 148 | Damage bonus | Strength over 15, plus word 24 of the matching weapon |
+  | 150 | Range | Word 28 of the matching weapon, or 0 |
+  | 152, 156 | Protection and resistance bits | Words 18 and 19 of every equipped item, and of every usable, uncursed match that isn't equipped |
+  | 160 | Monster kinds the weapon is made for | Word 26 of the matching weapon, or 0 |
+  | 204 | Body armor's class | Word 20 of the equipped armor, and at least 0 |
+
+- **Wizardry V Ninja**: with nothing equipped, the armor class is 8 less level DIV 2, the damage dice sides are 4 plus 2 for each 8 levels, at most 10, and the range is 1 over level 8. Confirmed at level 9 with nothing equipped, and with Leather Armor, which removes all three.
+- **Wizardry V records that differ from the rule**: a normal saved character can have other values. The game applies a cursed or misaligned item twice when it is first equipped, and corrects the fields the next time it computes them. After Uncurse, the fields include the removed item's effects until the party enters the maze. Buying an item doesn't compute them either. The editor doesn't compare the fields with the rule, has no warning for a difference, and writes them only for a character with an edit of the level, Strength, or Luck.
+- **Wizardry V item records**: zone 4 of `DRAGON.DATA`, from block 96 of the file, with a record size of 30 bytes. The 136 records are back to back across the blocks, in the code of `ASCII.HUFF`. Each decodes to its length, 58, and 29 words. Verified against the game's shop pages, equipping, and combat fields: type (0; 0 weapon, 1 armor, 2 shield, 3 helm, 4 gauntlets, 5 not equippable, 6 other), alignment (1; 0 any, 1 Good, 2 Neutral, 3 Evil), cursed (2, bit 0), critical hits (2, bit 1), classes (15, a bit for each), healing (17), protection (18), resistance (19), armor class (20), to-hit (21), dice (22), sides (23), damage bonus (24), swings (25), monster kinds (26), the two bonuses (27), and range (28). The item's level (16) is from the code only, and `WizardryItemRecords` doesn't have it.
 - **Not written for Wizardry V**:
-  - With an item equipped, the fields at 130, 132, and 142 to 150 depend on the item's record. It is Huffman-coded in `DRAGON.DATA`, and the editor doesn't decode it. The game computes them on entering the maze.
+  - The critical hits (140), for a Ninja with an equipped item that doesn't match, and for a weapon with critical hits in a slot after such an item. Neither was tried in the game.
+  - The two bonuses (134 and 135), when a sum is over 100. The code limits each to 100, and no larger sum was tried.
+  - The words at 138, 154, and 158. The code clears the last two, and all three were 0 in every record read.
+  - The item flags. After an edit of the alignment, bit 2 of an equipped item that doesn't match is left for the game to set.
   - The three words at 162 are a count of kills, displayed as marks, and the word at 168 is a count of deaths, displayed as Rip (R-018). They aren't computed from the other fields.
   - The bytes at 206 to 229, which include 206 to 209 and 214, are the maze state saved with the party (R-013). They aren't computed from the character's fields.
 - **When written**: only after an edit of the level, Strength, or Luck. An edit of the alignment alone doesn't write them.
@@ -225,6 +261,15 @@ Four saves made in the game on two disks were compared with the game's screens. 
 - **Priest spell points**: read-only, and displayed only when a slot has some. No priest spell is in Werdna's record. With 6 points, casting DIOS gave "You can't cast that".
 - **Combat fields**: not written after an edit of Strength or Luck. The game computes them again when the player opens camp. In a game loaded from an edited slot, the next save had new saving throws (words 48 and 50), to-hit bonus (174), and damage bonus (188).
 - **Messages**: `ASCII.KRN` is 118 blocks of the 2,048-block volume, and `SYSTEM.RELOC` maps them to the sides. Side A doesn't have every block, but it has the index, the Huffman tree `ASCII.HUFF`, and every monster and item name. All 38 image files found with `WERDNA.DATA` also have `ASCII.KRN`, so the editor reads only the save's disk. The format is in `CassoEmuCore/FileTypes/WizardryMessages.h`. The decoder was compared with a separate Python one on the 1,929 messages of side A, with no difference.
+- **Picture characters**: the font is `200.CHARSET`, 8 blocks at block 36 of side A, with 8 bytes for each character and the leftmost pixel in the low bit. The item messages use three pictures:
+
+  | Character | Picture | Word | Evidence |
+  |-----------|---------|------|----------|
+  | 9 | A small "of" | " OF " | Seen on the camp screen, before DIOS, PORFIC, KATINO, HALITO, and BADIOS |
+  | 10 | A flask | "POTION" | Seen on the camp screen, items 35 and 36 |
+  | 11 | A curled page with lines of text | "SCROLL" | Seen on the camp screen, items 41, 47, and 48 |
+
+  Character 11 was "STAFF" in the editor until 2026-12-22, which was a guess. Items 25, 40, and 71 have the word STAFF in letters, and item 25 is on the same camp screen as two of the pictures. Wizardry I's items with the same spells are "SCROLL/BADIOS", "SCROLL/HALITO", "SCROLL/DILTO", and "SCROLL/BADIAL", and its "STAFF OF MOGREF" and "STAFF/MONTINO" are the two staffs. The pictures for 9, 10, and 11 are drawn a little differently from Wizardry V's (R-010) and have the same meanings. Character 127 is Wizardry V's heart. It is blank in Wizardry IV's font, and no message uses it. The other characters below 32 are the same in both fonts: window borders, arrows, and blanks.
 - **Spells**: messages 5001 to 5050 are the spell names, in the order of Wizardry I's spells (words 138 to 144 have the same bits), and all of them are on side A. A `*` before a name marks the first spell of a spell level, and the levels start at the same spells as Wizardry I's. They are the same as Wizardry I's (R-012). Every slot on the test images has the 21 mage spells and no priest spell.
 - **Embedded starting record**: made from a free slot, with zeros in place of the leftover text and the bytes from 302. It is used only when the disk has no free slot with at least 999,996 keys.
 - **Checked in the game**: edits of the gold, keys, hit points, age, attributes, mage points, and group counts were loaded in Wizardry IV, and its screens had the edited values. Another save from the game after a fight matched its screens.
@@ -276,9 +321,9 @@ From the disk data, and compared with screenshots of the game. No other tool's c
 
 ## R-019: Wizardry V special squares and zones
 
-From the records on sides B to I and the p-code of `RUNNER`, `SPECIAL`, and `REWARDS`. No game screen was compared.
+From the records on sides B to I and the p-code of `RUNNER`, `SPECIAL`, and `REWARDS`. The darkness of levels 1 and 2 was compared with the game on 2026-12-22.
 
-**Decision**: the maps have the stairs, and one symbol for every other special square, as in Wizardry I to III. Stairs include ladders and ropes. The zones aren't drawn, since their meaning is from the code only.
+**Decision**: the maps have the stairs, darkness, and one symbol for every other special square, as in Wizardry I to III. Stairs include ladders and ropes. The monster lairs and the squares without teleports aren't drawn, since their meaning is from the code only.
 
 The table of special squares is a record of 752 bytes from physical block 137 of each level's side, the block after the level's record. It has 96 entries, in an array for each field, low bits first:
 
@@ -300,17 +345,17 @@ A square can have several entries. The map has a square's symbol whether or not 
 - **Stairs, ladders, ropes, and portals**: type 1, variants 0 to 3. The word at 560 is the destination: x in bits 0 to 2, y in bits 3 to 5, block in bits 6 to 9, and level in bits 10 to 13, with 0 for the castle. Nine pairs of entries on different levels lead to each other's squares: three of stairs, two of ladders, two of ropes, and two of portals. Every stairs, ladder, and rope entry with a destination in the maze is in a pair, and no destination is in rock. The other stairs lead to the castle, and one of them is at 129, 129, where the game's distances start.
 - **Elevator**: type 15 with the byte at 464 equal to 0. Levels 2 to 5 each have it at 136, 125, with the range 2 to 5 in the word at 560.
 - **Which squares are special**: the pairs above confirm the type, x, y, and block fields. The game's bitmap of special squares has every entry with a type other than 0.
+- **Darkness**: the words at 672 (y) and 704 (x) of the level's record, decoded as the zones below. On level 1, the squares at 8 East, 4 to 6 North and 9 to 11 East, 4 North are marked and are dark in the game, with and without a light spell. The squares at 7 East, 4 and 5 North aren't marked and aren't dark. On level 2, the squares at 7 East, 7 to 9 South are marked and dark, and 6 East, 7 and 9 South are neither. That is 13 of 13 squares, and level 2's are at the edge of a block, where the zone ends. By the same decode, levels 4 and 6 also have darkness, and weren't visited. Levels 3, 5, 7, and 8 have none.
+- **Light in the dark**: a dark square puts out a light spell, and the light doesn't come back outside the dark. MILWA cast on a dark square costs the spell point and has no effect. LOMILWA wasn't tried.
 
 **Inferred** from the code only:
 
 - **Other ways down**: type 1, variants 4 to 7, are a chute, a shaft, a trapdoor or slide, and a teleport without a message.
 - **Other types**: 2 moves or turns the party, 3 is a search or an item, 4 a placed encounter, 6 an event that checks for an item, 7 a message with a change of a wall or door, 8 a message, 9 a trap, 10 a change of a square's walls, 11 a change of a game flag, 12 a puzzle with lettered choices, 13 a riddle, and 14 a pool. For type 15, 1 to 4 at 464 are a message, a change of the block's encounters, a change of the magic in effect, and a square to use an item on.
-- **Zones** in the level's record: two words for each block, one with y and one with x, for up to five squares, where 0, 0 is none. A zone is every square reached from them through open sides inside the block. The y words at 544 and x words at 576 are monster lairs, the nearest to a fight zone. Those at 608 and 640 are squares a random teleport doesn't land on, and those at 672 and 704 are darkness.
+- **Zones** in the level's record: two words for each block, one with y and one with x, for up to five squares, where 0, 0 is none. A zone is every square reached from them through open sides inside the block. The y words at 544 and x words at 576 are monster lairs, the nearest to a fight zone. Those at 608 and 640 are squares a random teleport doesn't land on.
 - **Encounters** in the level's record: bytes 736 to 921 have each block's groups and percentages, a bit for each block where no teleport lands, and the groups.
 
 **Unknown**: type 5. No entry on the disks has it. No type for water was found other than the pools.
-
-**To verify darkness**: level 1 at 10 East, 4 North is dark by the code. A game screen there with a light spell in effect would settle it.
 
 ## R-016: Checks in the game, 2026-12-22
 
@@ -375,6 +420,7 @@ The results are in R-015: the edits, Copy to slot, Free slot, Restore to health,
 - **Levels**: two characters gained level 2 at the inn, each with 1 more hit point and attribute gains. The gains weren't compared with the Level dialog's ranges for the same character.
 - **Return to town**: the character was in the tavern again, and not in the list of parties to restart.
 - **Join party**: an Evil character joined to a party with a Good one was on the restart list with it. The restart began in camp with all three, and the party moved in the maze. This was on level 1.
+- **Cause unknown**: on level 2, opening camp at 6 East, 7 South displayed "Please Insert SCENARIO Diskette C" with side C in drive 2. Return didn't clear it, and neither did inserting the side again. It happened once, on a disk that a script had edited to put the party on level 2. The cause wasn't looked for.
 - **Classes**: Fighter, Mage, Priest, and Bishop had level plans. A Thief was restored only.
 
 ### Never checked
@@ -383,5 +429,5 @@ The results are in R-015: the edits, Copy to slot, Free slot, Restore to health,
 - The age in the Explorer preview for Wizardry I, II, and III, and the whole preview for Wizardry IV.
 - Wizardry II: a fight after the edit, a stay at the inn for a character with a level plan, and a Dead character at the temple.
 - The password prompt for a character with no password in Wizardry I, III, and V.
-- Wizardry V: the Samurai, Lord, and Ninja classes, a level plan for a Thief, an edit to Ashes or Stoned, and maze level 2 and deeper.
+- Wizardry V: a level plan for a Samurai, Lord, or Ninja, a level plan for a Thief, an edit to Ashes or Stoned, and maze level 2 and deeper.
 - Wizardry IV: a second maze level, status Lost, Paralyzed with full hit points, and a group's text after an edited count.

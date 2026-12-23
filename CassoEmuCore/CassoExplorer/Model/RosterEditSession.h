@@ -6,6 +6,7 @@
 #include "FileTypes/WizardryCharacter.h"
 #include "FileTypes/WizardryCombatFields.h"
 #include "FileTypes/WizardryItemLists.h"
+#include "FileTypes/WizardryItemRecords.h"
 #include "FileTypes/WizardryLevelRules.h"
 #include "FileTypes/WizardryMaze.h"
 #include "FileTypes/WizardryScenario.h"
@@ -99,7 +100,8 @@ public:
     };
 
     //  `diskSectors` is the disk the file is on, in DOS order, for Wizardry
-    //  V, whose experience table and item names are in other files.
+    //  V, whose experience table, item names and item records are in other
+    //  files.
     HRESULT  Open (std::span<const Byte> fileBytes, const std::wstring & fileName, std::span<const Byte> diskSectors = {});
 
     //  Wizardry V's maze levels, each on another disk side: the sectors of
@@ -195,7 +197,7 @@ public:
 
     //  The character's items by name, a cursed or unidentified one with its
     //  states in parentheses. By number when Wizardry V's names can't be
-    //  read. Wizardry V's equipped items aren't known.
+    //  read.
     WizardryItemLists          GetItems       (size_t edit) const;
 
     //  The awards on the character's sheet, or Wizardry V's marks and deaths.
@@ -231,7 +233,9 @@ private:
     bool                     MakeWizardry5PartyMap (const WizardryScenario::Party & party, Paragraph & outMap) const;
     void                     AddItemWarnings       (const WizardryCharacter & character, std::vector<std::wstring> & ioWarnings) const;
     bool                     TryLocateItem         (int item, size_t & outAt) const;
+    bool                     TryGetItemAlignment   (int item, int & outAlignment) const;
     bool                     TryGetEquipment       (const WizardryCharacter & character, std::vector<WizardryCombatFields::Equipment> & outEquipment) const;
+    bool                     TryGetCarriedItems    (const WizardryCharacter & character, std::vector<WizardryCombatFields::CarriedItem> & outItems) const;
 
     //  An item's name with its states, or "Item 9" for one with no name.
     std::wstring  GetItemText (const WizardryCharacter::Item & item) const;
@@ -239,14 +243,15 @@ private:
     //  " (cursed, unidentified)", or empty for an item with no state.
     static std::wstring  GetItemStates (const WizardryCharacter::Item & item);
 
-    std::vector<Byte>                     m_fileBytes;
-    std::wstring                          m_fileName;
-    Game                                  m_game          = Game::Wizardry1;
-    WizardryScenario::Contents            m_contents;
-    std::vector<CharacterEdit>            m_edits;
-    std::vector<size_t>                   m_offsets;
-    WizardryLevelRules::ExperienceTable   m_experience;
-    bool                                  m_hasExperience = false;
-    std::map<int, WizardryMaze::Level>    m_mazeLevels;               // Wizardry V, by level from 1
-    std::vector<WizardryText::ItemName>   m_itemNames;                // Wizardry V, by item number
+    std::vector<Byte>                       m_fileBytes;
+    std::wstring                            m_fileName;
+    Game                                    m_game          = Game::Wizardry1;
+    WizardryScenario::Contents              m_contents;
+    std::vector<CharacterEdit>              m_edits;
+    std::vector<size_t>                     m_offsets;
+    WizardryLevelRules::ExperienceTable     m_experience;
+    bool                                    m_hasExperience = false;
+    std::map<int, WizardryMaze::Level>      m_mazeLevels;               // Wizardry V, by level from 1
+    std::vector<WizardryText::ItemName>     m_itemNames;                // Wizardry V, by item number
+    std::vector<WizardryItemRecords::Item>  m_itemRecords;              // the same
 };

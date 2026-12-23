@@ -111,9 +111,4 @@ private:
     static constexpr int     kSpellPointsMax  = 9;
     static constexpr int     kAbriel          = 30;
     static constexpr int     kPercent         = 100;
-
-    //  Wizardry V's zones are in the first block of DRAGON.DATA: a word for
-    //  each zone's record size, then a word for each zone's first block.
-    static constexpr size_t  kZoneSizesAt     = 78;
-    static constexpr size_t  kZoneBlocksAt    = 96;
 };

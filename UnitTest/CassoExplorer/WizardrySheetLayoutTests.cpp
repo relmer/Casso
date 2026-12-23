@@ -83,19 +83,6 @@ public:
             }
         }
     }
-
-
-    TEST_METHOD (Fit_OneList_HasNoCarriedRow)
-    {
-        Layout::Limits   limits = kLimits;
-        Layout::Heights  rows;
-
-        limits.hasCarried = false;
-        rows              = Layout::Fit ({ .abilities = 17, .equipped = 34 }, limits);
-
-        Assert::AreEqual (0, rows.carried);
-        Assert::AreEqual (kLimits.total, GetTotal (rows));
-    }
 };
 
 

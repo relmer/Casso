@@ -56,11 +56,12 @@ Entries before versioning was introduced use dates only.
 - Add a map of every maze level to the preview of a Wizardry disk, not only the
   party's level. Every party in the maze is marked, with its members in the
   tooltip. Wizardry IV's maps have the number of each saved game's slot.
-  Wizardry V's maps include stairs and special squares.
+  Wizardry V's maps include stairs, darkness, and special squares.
 - Add each character's age and awards to the preview of a Wizardry I, II, or III
   disk.
-- Show who is out in the maze in the preview of a Wizardry V disk. Selecting
-  `PLAYER.DATA` inside the disk image shows its item names and maps.
+- Show who is out in the maze in the preview of a Wizardry V disk. The maps
+  and each character's equipped and carried items are also in the preview of
+  `PLAYER.DATA` inside the disk image.
 - Add the summoned groups, position, items, and free slots to the preview of a
   Wizardry IV disk.
 

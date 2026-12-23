@@ -23,7 +23,7 @@ N, X, Y, NAME, and FILE in a string below are values filled in at run time. The 
 - Columns: Name, Level, Race, Class, Alignment, Status, Hit points, Age, Gold, Experience. In a narrow preview, the labels are Level, Status, HP, Age, Gold, and Exp. With no characters: "No characters."
 - The races, classes, alignments, and statuses of Wizardry V: "No race", "Human", "Elf", "Dwarf", "Gnome", "Hobbit"; "Fighter", "Mage", "Priest", "Thief", "Bishop", "Samurai", "Lord", "Ninja"; "Unaligned", "Good", "Neutral", "Evil"; "OK", "Afraid", "Asleep", "Paralyzed", "Stoned", "Dead", "Ashes", "Lost". The other games' are read from the scenario file.
 - Lines under a character: a label with no colon at the same indent as the labels on the line above it, and its value in the next column, where "Race", "Status", and "Gold" start when the fields are in columns. A long value wraps under its first character. A tab separates the label and the value in copied text.
-- Items: in Wizardry I, II, and III, the labels "Equipped" and "Carried", each with its items on the same line and a comma between them, as "SILVER GLOVES, RING OF HEALING", or "None" for an empty list. An item is the name, or "Item N" for one with no name, then "cursed" or "unidentified", each with a symbol before it. Wizardry V's items are one list with the label "Items" and the names only (research.md R-010). The line is omitted when the item names can't be read.
+- Items: in Wizardry I, II, III, and V, the labels "Equipped" and "Carried", each with its items on the same line and a comma between them, as "SILVER GLOVES, RING OF HEALING", or "None" for an empty list. An item is the name, or "Item N" for one with no name, then "cursed" or "unidentified", each with a symbol before it. The lines are omitted when Wizardry V's item names can't be read.
 - Awards in Wizardry I, II, and III: a line before the items, only for a character with an award, with the label "Awards" and the value "> (completed Wizardry I), K (Knight of Llylgamyn)". The texts are in Awards under Dialog.
 - Marks in Wizardry V: a line before the items for every character, with the label "Marks" and the value "20,034 (monsters killed) · Rip: 3 (deaths)".
 - Status in Wizardry I, II, and III: "In a party" for the in-maze flag with no maze level, and "Out, in the maze" for the flag with a maze level. A dead party's flag is clear, so the column has the status of each member.
@@ -31,7 +31,7 @@ N, X, Y, NAME, and FILE in a string below are values filled in at run time. The 
 - The party's line: "Party: Level 1, 3 east, 0 north". With more than one party, a line for each, numbered in the order of their levels and squares: "Party 1: Level 1, 3 east, 0 north".
 - The line for an active party in Wizardry I, II, and III: "A party was active when the disk was last saved, in the castle or in the maze, and no square is saved for it. To return it to town, choose Recover in the boot disk's Utilities menu."
 - The party's line in Wizardry V without the level's disk side: "Party: Level 2. That level's map is on disk side C. Add that side's disk image to this folder to see the map." With more than one party, it starts with "Party 2: ".
-- Legend: "The party", "Door", "Stairs", "Darkness", "Rock or water", "Fight zone", and "Special square". In Wizardry V: "The party", "Door", "Stairs", "Rock", and "Special square". "The party" is "Party" with more than one, and is omitted with none.
+- Legend: "The party", "Door", "Stairs", "Darkness", "Rock or water", "Fight zone", and "Special square". In Wizardry V: "The party", "Door", "Stairs", "Darkness", "Rock", and "Special square". "The party" is "Party" with more than one, and is omitted with none.
 - A party's square has a green circle, with the party's number in it when there is more than one.
 - A heading for each map: "Level N".
 - Tooltip of a square: its place, as "3 east, 2 north" with "west" and "south" in the other directions, then "The party: ARTHUR, BELLA" with the members' names, or "Party 1: ARTHUR, BELLA" with more than one party, then a line for each of the legend's other terms that apply, and "Door to the north" or "Hidden door to the north" for each side with a door.
@@ -75,7 +75,6 @@ Right, top to bottom:
 | Abilities     | Read-only lines                                              |
 | Equipped      | Read-only, by name, as "LONG SWORD (cursed), HELM", or "None". Button "All items..." |
 | Carried       | Read-only, by name, as "ARMOR (unidentified)", or "None"     |
-| Items         | In Wizardry V, in place of Equipped and Carried: "LONG SWORD, SHIELD", or without the item names, "Item 7, Item 16". Button "All items..." |
 | Location      | Text: "In town", the place in the maze such as "Level 2, 3 east, 2 north", "Level 2" for Wizardry V without the level's disk side, "In a party", "Out", or "Unreachable", plus the button "Return to town" for a character who is out, or "Join party..." for one in town |
 | (note)        | Warnings and validation messages                             |
 
@@ -83,7 +82,7 @@ The rows of the abilities, the items, and the note are as high as their text, an
 
 The buttons beside and under the fields have one width and height, wide enough for the longest label. Undo changes, OK, and Cancel have the standard size.
 
-All items... opens a message box, "NAME: Items", with "Equipped:" and "Carried:", each with a line for each item under it, as "LONG SWORD (cursed)", or "None". Wizardry V's items have no headings, and without the item names each line is "Item 7". Button: OK. All items... is always displayed, so the Tab order is the same for every character. It is disabled, and skipped by Tab, only for a character with no items.
+All items... opens a message box, "NAME: Items", with "Equipped:" and "Carried:", each with a line for each item under it, as "LONG SWORD (cursed)", or "None". Without Wizardry V's item names, a line is "Item 7". Button: OK. All items... is always displayed, so the Tab order is the same for every character. It is disabled, and skipped by Tab, only for a character with no items.
 
 Level and experience are read-only, and change through the Level dialog. When the experience table can't be read, "Level up..." is disabled, with the tooltip "The scenario has no experience table."
 
@@ -162,7 +161,7 @@ A value that is the same as on the disk is valid, and has no message.
 A warning doesn't disable OK.
 
 - In Wizardry III, for a character without the descendant mark, with or without an edit: "Without the descendant mark (D), this character can't join a party in the tavern."
-- After a change of alignment, for each equipped item that doesn't match: "ITEM is equipped, and its alignment doesn't match. The character can't equip it again."
+- After a change of alignment, for each equipped item that doesn't match: "ITEM is equipped, and its alignment doesn't match. The character can't equip it again." In Wizardry V, the second sentence is "It will become cursed, and the shop's Uncurse destroys it."
 - After a change of alignment in Wizardry III: "In Wizardry III, the alignment determines which parts of the quest are open to the character."
 - After a change of alignment or Join party, for a party that would mix Good and Evil: "The party out in the maze would have Good and Evil characters, which the tavern doesn't allow in one party."
 - The same for "In a party": "The active party would have Good and Evil characters, which the tavern doesn't allow in one party."

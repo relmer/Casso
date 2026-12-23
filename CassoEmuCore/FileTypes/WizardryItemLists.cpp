@@ -14,11 +14,7 @@
 
 std::wstring WizardryItemLists::GetText() const
 {
-    std::wstring  others = Join (carried, L"\n");
-
-
-
-    return hasEquipped ? std::format (L"{}:\n{}\n\n{}:\n{}", s_kpszEquipped, Join (equipped, L"\n"), s_kpszCarried, others) : others;
+    return std::format (L"{}:\n{}\n\n{}:\n{}", s_kpszEquipped, Join (equipped, L"\n"), s_kpszCarried, Join (carried, L"\n"));
 }
 
 

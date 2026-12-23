@@ -10,21 +10,18 @@
 //
 //  WizardryItemLists
 //
-//  A character's items by name, the equipped ones apart from the others. For
-//  a game whose equipped items aren't known, every item is in `carried`.
+//  A character's items by name, the equipped ones apart from the others.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 struct WizardryItemLists
 {
-    bool                       hasEquipped = true;
     std::vector<std::wstring>  equipped;
     std::vector<std::wstring>  carried;
 
     bool  IsEmpty () const { return equipped.empty() && carried.empty(); }
 
-    //  Each list under a heading, an item on each line, or the items alone
-    //  without hasEquipped.
+    //  Each list under a heading, an item on each line.
     std::wstring  GetText () const;
 
     //  The items on one line, or None.

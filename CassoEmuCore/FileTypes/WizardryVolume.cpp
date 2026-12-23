@@ -303,3 +303,36 @@ bool WizardryVolume::TryReadFile (std::span<const Byte> sectors, const char * fi
 
     return true;
 }
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  WizardryVolume::TryReadZone
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool WizardryVolume::TryReadZone (std::span<const Byte> sectors, int zone, size_t recordBytes, size_t zoneBytes, std::vector<Byte> & outBytes)
+{
+    static constexpr const char  * kpszFile = "DRAGON.DATA";
+    std::vector<Byte>              header;
+    size_t                         zoneAt   = 2 * (size_t) zone;
+    int                            first    = 0;
+    int                            blocks   = (int) ((zoneBytes + kBlockBytes - 1) / kBlockBytes);
+    bool                           isFound  = TryReadBlocks (sectors, kpszFile, 0, 1, header) && ReadCount (header, kZoneSizesAt + zoneAt) == (int) recordBytes;
+
+
+
+    outBytes.clear();
+
+    if (!isFound)
+    {
+        return false;
+    }
+
+    first = ReadCount (header, kZoneBlocksAt + zoneAt);
+
+    return first > 0 && TryReadBlocks (sectors, kpszFile, first, blocks, outBytes);
+}

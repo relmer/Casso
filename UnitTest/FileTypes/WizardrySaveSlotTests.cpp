@@ -201,14 +201,11 @@ public:
 
     TEST_METHOD (ItemLists_TextHasBothListsOrNone)
     {
-        WizardryItemLists  lists { true, { L"SWORD", L"SHIELD (cursed)" }, {} };
+        WizardryItemLists  lists { { L"SWORD", L"SHIELD (cursed)" }, {} };
 
         Assert::AreEqual (std::wstring (L"Equipped:\nSWORD\nSHIELD (cursed)\n\nCarried:\nNone"), lists.GetText());
         Assert::AreEqual (std::wstring (L"SWORD, SHIELD (cursed)"), WizardryItemLists::Join (lists.equipped));
         Assert::AreEqual (std::wstring (L"None"), WizardryItemLists::Join (lists.carried));
-
-        lists = { false, {}, { L"SWORD", L"SHIELD" } };
-        Assert::AreEqual (std::wstring (L"SWORD\nSHIELD"), lists.GetText());
     }
 
 

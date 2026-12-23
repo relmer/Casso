@@ -162,6 +162,11 @@ public:
     static Paragraph     MakeParagraph (std::vector<Run> runs);
     static Paragraph     MakeDetail    (const wchar_t * label, std::vector<Run> value);
 
+    //  An item's name and states at the end of a list of items, and the list
+    //  as the preview's line of equipped or carried items.
+    static void          AddItem       (const std::wstring & itemName, bool cursed, bool identified, std::vector<Run> & ioItems);
+    static Paragraph     MakeItemLine  (bool isEquipped, std::vector<Run> items);
+
     //  An item's true name, or before it is identified, its unknown one.
     static std::wstring  GetItemName   (std::span<const Byte> bytes, const Contents & contents, int item, bool identified);
 

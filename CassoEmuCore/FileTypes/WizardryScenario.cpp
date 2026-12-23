@@ -587,9 +587,7 @@ RunColor WizardryScenario::GetHpColor (int left, int max)
 //  WizardryScenario::AddItems
 //
 //  The items of the character at `at` that are equipped, or the ones that
-//  aren't, on one line after the list's label, with commas between them. A
-//  cursed item's name is red, and an unidentified item has its unknown name in
-//  gray italics. An empty list is "None".
+//  aren't.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -612,21 +610,56 @@ void WizardryScenario::AddItems (std::span<const Byte> bytes, const Contents & c
             continue;
         }
 
-        if (!items.empty())
-        {
-            items.push_back (Run { L", " });
-        }
-
-        items.push_back (Run { itemName, false, !identified, false, cursed ? RunColor::Bad : identified ? RunColor::Text : RunColor::Muted });
-        AddItemStates (cursed, identified, items);
+        AddItem (itemName, cursed, identified, items);
     }
 
+    ioParagraphs.push_back (MakeItemLine (isEquipped, std::move (items)));
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  WizardryScenario::AddItem
+//
+//  With a comma after the item before it. A cursed item's name is red, and an
+//  unidentified item has its unknown name in gray italics.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void WizardryScenario::AddItem (const std::wstring & itemName, bool cursed, bool identified, std::vector<Run> & ioItems)
+{
+    if (!ioItems.empty())
+    {
+        ioItems.push_back (Run { L", " });
+    }
+
+    ioItems.push_back (Run { itemName, false, !identified, false, cursed ? RunColor::Bad : identified ? RunColor::Text : RunColor::Muted });
+    AddItemStates (cursed, identified, ioItems);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  WizardryScenario::MakeItemLine
+//
+//  The items after the list's label. An empty list is "None".
+//
+////////////////////////////////////////////////////////////////////////////////
+
+Paragraph WizardryScenario::MakeItemLine (bool isEquipped, std::vector<Run> items)
+{
     if (items.empty())
     {
         items.push_back (Run { WizardryItemLists::s_kpszNone });
     }
 
-    ioParagraphs.push_back (MakeDetail (isEquipped ? WizardryItemLists::s_kpszEquipped : WizardryItemLists::s_kpszCarried, std::move (items)));
+    return MakeDetail (isEquipped ? WizardryItemLists::s_kpszEquipped : WizardryItemLists::s_kpszCarried, std::move (items));
 }
 
 
@@ -1537,7 +1570,8 @@ void WizardryScenario::MakeWizardry4Map (std::span<const Byte> record, int level
 //  WizardryScenario::MakeWizardry5Map
 //
 //  The picture is the rectangle around the cluster. A place in it that is in
-//  no block is filled as rock.
+//  no block is filled as rock. A square can be dark and have stairs or be a
+//  special square too: stairs have the stairs' color, and the tip has both.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -1563,13 +1597,18 @@ void WizardryScenario::MakeWizardry5Map (int number, const WizardryMaze::Level &
     {
         return WizardryMaze::GetFeature (level, getPoint (x, y));
     };
-    auto  getLook = [isRock, getFeature] (int x, int y)
+    auto  isDark = [&level, getPoint] (int x, int y)
+    {
+        return WizardryMaze::IsDark (level, getPoint (x, y));
+    };
+    auto  getLook = [isRock, getFeature, isDark] (int x, int y)
     {
         WizardryMaze::Feature  feature = getFeature (x, y);
         SquareLook             look;
 
-        look.fill    = isRock (x, y)                             ? s_kMapRock
+        look.fill    = isRock (x, y)                              ? s_kMapRock
                      : (feature == WizardryMaze::Feature::Stairs) ? s_kMapStairs
+                     : isDark (x, y)                              ? s_kMapDark
                                                                   : 0;
         look.special = feature == WizardryMaze::Feature::Special;
 
@@ -1608,6 +1647,11 @@ void WizardryScenario::MakeWizardry5Map (int number, const WizardryMaze::Level &
             if (isRock (x, y))                                     { tip.lines.push_back ({ s_kMapRock,    L"Rock" });           }
             else if (feature == WizardryMaze::Feature::Stairs)     { tip.lines.push_back ({ s_kMapStairs,  L"Stairs" });         }
             else if (feature == WizardryMaze::Feature::Special)    { tip.lines.push_back ({ s_kMapSpecial, L"Special square" }); }
+
+            if (isDark (x, y))
+            {
+                tip.lines.push_back ({ s_kMapDark, L"Darkness" });
+            }
 
             for (int direction = 0; direction < kDirections; direction++)
             {
@@ -1661,6 +1705,7 @@ Paragraph WizardryScenario::MakeWizardry5Legend (const std::wstring & marked)
 
     entries.push_back (Run { L"Door   ",        false, false, false, RunColor::Muted, s_kMapDoor    });
     entries.push_back (Run { L"Stairs   ",      false, false, false, RunColor::Muted, s_kMapStairs  });
+    entries.push_back (Run { L"Darkness   ",    false, false, false, RunColor::Muted, s_kMapDark    });
     entries.push_back (Run { L"Rock   ",        false, false, false, RunColor::Muted, s_kMapRock    });
     entries.push_back (Run { L"Special square", false, false, false, RunColor::Muted, s_kMapSpecial });
 

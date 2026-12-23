@@ -153,6 +153,27 @@ public:
     }
 
 
+    //  An equipped item in the slot past the count is left from an item the
+    //  character no longer has.
+    TEST_METHOD (Decode_ListsOnlyTheItemsInTheCount)
+    {
+        std::vector<Byte>  bytes     = WizardryScenarioBuilder::MakeScenario();
+        size_t             character = WizardryScenarioBuilder::kCharacterBlock * WizardryScenario::kBlockBytes;
+        DecodedFile        file;
+        std::wstring       error;
+
+
+
+        WizardryScenarioBuilder::PutWord (bytes, character + 60 + 2 * 8,     1);
+        WizardryScenarioBuilder::PutWord (bytes, character + 60 + 2 * 8 + 4, 1);
+
+        AssertSucceeded (WizardryScenario::Decode (bytes, MakeFacts ("SCENARIO.DATA"), DecodeOptions(), file, error));
+
+        Assert::IsTrue (HasText (file, L"Equipped\tLONG SWORD"));
+        Assert::IsTrue (HasText (file, L"Carried\tARMOR ? unidentified"));
+    }
+
+
     //  A character's saved square on a level: that level is drawn as a
     //  picture with the party's square marked.
     TEST_METHOD (Decode_DrawsTheLevelThePartyIsOn)

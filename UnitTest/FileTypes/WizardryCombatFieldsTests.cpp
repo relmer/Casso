@@ -59,6 +59,16 @@ public:
     }
 
 
+    static std::vector<Byte> WriteWizardry5 (const WizardryCharacter & character, const std::vector<Fields::CarriedItem> & items = {}, bool areItemsKnown = true)
+    {
+        std::vector<Byte>  record (kRecordBytes, (Byte) 0x5A);
+
+        Fields::WriteWizardry5 (character, items, areItemsKnown, record);
+
+        return record;
+    }
+
+
     static void AssertSaves (std::array<int, 4> expected, const std::vector<Byte> & record)
     {
         for (size_t i = 0; i < expected.size(); i++)
@@ -125,12 +135,12 @@ public:
 
     TEST_METHOD (Wizardry5sFieldsAreTheGames)
     {
-        std::vector<Byte>  alpha   = Write (Game::Wizardry5, Make (kHuman,  W::kClassFighter, 1, 16, 10));
-        std::vector<Byte>  bravo   = Write (Game::Wizardry5, Make (kElf,    W::kClassMage,    4, 8,  8));
-        std::vector<Byte>  charlie = Write (Game::Wizardry5, Make (kDwarf,  W::kClassFighter, 1, 18, 17));
-        std::vector<Byte>  echo    = Write (Game::Wizardry5, Make (kGnome,  W::kClassPriest,  3, 8,  8));
-        std::vector<Byte>  foxtrot = Write (Game::Wizardry5, Make (kElf,    W::kClassBishop,  4, 9,  7));
-        std::vector<Byte>  golf    = Write (Game::Wizardry5, Make (kHobbit, W::kClassThief,   1, 5,  15));
+        std::vector<Byte>  alpha   = WriteWizardry5 (Make (kHuman,  W::kClassFighter, 1, 16, 10));
+        std::vector<Byte>  bravo   = WriteWizardry5 (Make (kElf,    W::kClassMage,    4, 8,  8));
+        std::vector<Byte>  charlie = WriteWizardry5 (Make (kDwarf,  W::kClassFighter, 1, 18, 17));
+        std::vector<Byte>  echo    = WriteWizardry5 (Make (kGnome,  W::kClassPriest,  3, 8,  8));
+        std::vector<Byte>  foxtrot = WriteWizardry5 (Make (kElf,    W::kClassBishop,  4, 9,  7));
+        std::vector<Byte>  golf    = WriteWizardry5 (Make (kHobbit, W::kClassThief,   1, 5,  15));
 
         AssertSaves ({ 0x0C, 0x42, 0x10, 0x02 }, alpha);
         AssertSaves ({ 0x10, 0x3A, 0xB0, 0x01 }, bravo);
@@ -151,9 +161,74 @@ public:
     }
 
 
+    //  ALPHA with the Halberd and nothing else, as the game computed it.
+    TEST_METHOD (Wizardry5sWeaponSetsTheDamage)
+    {
+        Fields::CarriedItem  halberd { { .toHit = 1, .damageDice = 2, .damageSides = 4, .damageBonus = 5, .range = 1 }, true };
+        std::vector<Byte>    record  = WriteWizardry5 (Make (kHuman, W::kClassFighter, 1, 16, 10), { halberd });
+
+        AssertWord (3,  record, 130);
+        AssertWord (10, record, 132);
+        AssertWord (1,  record, 142);
+        AssertWord (2,  record, 144);
+        AssertWord (4,  record, 146);
+        AssertWord (6,  record, 148);
+        AssertWord (1,  record, 150);
+    }
+
+
+    //  The game's result isn't known for a Ninja with an item that doesn't
+    //  match, or for one before a weapon with critical hits.
+    TEST_METHOD (Wizardry5sUncheckedCriticalHitsAreLeft)
+    {
+        Fields::CarriedItem  evil  { { .type = 6, .alignment = W::kAlignEvil }, true };
+        Fields::CarriedItem  axe   { { .isCritical = true }, true };
+        WizardryCharacter    ninja = Make (kHuman, W::kClassNinja,   9, 10, 10);
+        WizardryCharacter    alpha = Make (kHuman, W::kClassFighter, 1, 10, 10);
+
+        AssertWord (kUntouched, WriteWizardry5 (ninja, { evil }),      140);
+        AssertWord (kUntouched, WriteWizardry5 (ninja, { axe, evil }), 140);
+        AssertWord (kUntouched, WriteWizardry5 (alpha, { evil, axe }), 140);
+        AssertWord (0,          WriteWizardry5 (alpha, { axe, evil }), 140);
+        AssertWord (0,          WriteWizardry5 (alpha, { evil }),      140);
+        AssertWord (1,          WriteWizardry5 (alpha, { axe }),       140);
+    }
+
+
+    TEST_METHOD (Wizardry5sBonusesOverTheLimitAreLeft)
+    {
+        Fields::CarriedItem  charm { { .type = 6, .bonuses = { 50, 20 } }, true };
+        WizardryCharacter    alpha = Make (kHuman, W::kClassFighter, 1, 10, 10);
+
+        AssertWord (100 | (40 << 8), WriteWizardry5 (alpha, { charm, charm }),        134);
+        AssertWord (kUntouched,      WriteWizardry5 (alpha, { charm, charm, charm }), 134);
+    }
+
+
+    //  Of the items a character has and hasn't equipped, only one the class
+    //  can use, that matches and isn't cursed, adds to the fields.
+    TEST_METHOD (Wizardry5sCarriedItemsAddWhenUsable)
+    {
+        constexpr int        kFighterBit = 1 << W::kClassFighter;
+        constexpr int        kMageBit    = 1 << W::kClassMage;
+        WizardryCharacter    alpha       = Make (kHuman, W::kClassFighter, 1, 10, 10);
+        Fields::CarriedItem  usable      { { .type = 6, .classes = kFighterBit, .healing = 1, .protection = 1, .resistance = 1, .armorClass = 1, .toHit = 1 } };
+        Fields::CarriedItem  mages       { { .type = 6, .classes = kMageBit,    .healing = 2, .protection = 2, .resistance = 2 } };
+        Fields::CarriedItem  evil        { { .type = 6, .alignment = W::kAlignEvil, .classes = kFighterBit, .healing = 3, .protection = 4, .resistance = 4 } };
+        Fields::CarriedItem  cursed      { { .type = 6, .isCursed = true, .classes = kFighterBit, .healing = -1, .protection = 8, .resistance = 8 } };
+        std::vector<Byte>    record      = WriteWizardry5 (alpha, { mages, evil, cursed, usable });
+
+        AssertWord (1,  record, 136);
+        AssertWord (1,  record, 152);
+        AssertWord (1,  record, 156);
+        AssertWord (10, record, 132);
+        AssertWord (1,  record, 130);
+    }
+
+
     TEST_METHOD (UnknownEquipmentLeavesAllButTheSaves)
     {
-        std::vector<Byte>  record = Write (Game::Wizardry5, Make (kHuman, W::kClassNinja, 9, 16, 10), {}, false);
+        std::vector<Byte>  record = WriteWizardry5 (Make (kHuman, W::kClassNinja, 9, 16, 10), {}, false);
 
         for (size_t at = 0; at < kRecordBytes; at += 2)
         {
@@ -170,7 +245,7 @@ public:
     TEST_METHOD (ABareHandedNinjasArmorFollowsTheLevel)
     {
         std::vector<Byte>  first = Write (Game::Wizardry1, Make (kHuman, W::kClassNinja, 9, 16, 10));
-        std::vector<Byte>  fifth = Write (Game::Wizardry5, Make (kHuman, W::kClassNinja, 9, 16, 10));
+        std::vector<Byte>  fifth = WriteWizardry5 (Make (kHuman, W::kClassNinja, 9, 16, 10));
 
         AssertWord (10 - 9 / 3 - 2, first, 176);
         AssertWord (10 - 9 / 2 - 2, fifth, 132);

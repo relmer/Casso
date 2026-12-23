@@ -38,7 +38,6 @@ struct WizardrySheetLayout
         int  equippedMin   = 0;   // the height of the button on the row
         int  itemsMax      = 0;
         int  noteMax       = 0;
-        bool hasCarried    = true;
     };
 
     //  Each row from its text's measured height. Short of room, the carried

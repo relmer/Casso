@@ -27,7 +27,7 @@ The decoded editable fields of one record, and the means to put them back. A lay
 | mazeState[24]  | byte                | Wizardry V's saved level flags and party counters; set only by Join party |
 | spellsKnown    | uint64              | A bit for each spell; set by the Level dialog and the Spell book |
 | mageSp[7], priestSp[7] | int         | Set to the game's formula with the spells known (R-011, R-013) |
-| items          | list of item, equipped, cursed, identified | Read-only; displayed, and used for the alignment warning and the combat fields. Cursed and identified are read only for Wizardry I to III |
+| items          | list of item, equipped, cursed, identified | Read-only; displayed, and used for the alignment warning and the combat fields. Only the slots in the item count are read. Cursed and identified aren't read for Wizardry IV |
 
 Encoding writes only the bytes of edited fields. After an edit of the level, Strength, or Luck, `WizardryCombatFields` writes the fields computed from them (R-014). The attribute words are rewritten with the other bits of each word kept.
 
@@ -48,7 +48,8 @@ Encoding writes only the bytes of edited fields. After an edit of the level, Str
 - `IsInActiveParty(i)`: the in-maze flag with no maze level, displayed as "In a party". Return to town is available, and Join party isn't.
 - `GetWarnings(i)`: a list of messages for the alignment rules (R-003), and for a Wizardry III character without the descendant mark (R-018).
 - `itemNames`: Wizardry V's item names, from the disk's sectors; empty when they can't be read.
-- `GetItems(i)`: the character's items by name, as `WizardryItemLists`: the equipped and the carried ones, with their states, for Wizardry I to III, and one list for Wizardry V.
+- `GetItems(i)`: the character's items by name, as `WizardryItemLists`: the equipped and the carried ones, with their states.
+- `itemRecords`: Wizardry V's item records, as `WizardryItemRecords`; empty when they can't be read. The alignment warning and the combat fields use them.
 - `GetAwardsLine(i)`: the awards with their letters and meanings, or Wizardry V's marks and deaths.
 - `mazeLevels`: Wizardry V's maze levels, each with its walls and block origins, from the disk sides in the image's folder.
 - `MakePartyMap(member)`: the map of a party's level with its square marked and its members in the square's tooltip, or the text in its place. `MakeMapLegend()` returns the map's legend.
@@ -112,8 +113,32 @@ A Wizardry V level, from physical blocks 135 to 137 of its disk side (R-013, R-0
 | walls              | 512 bytes            | Two bits for the east and north side of each square |
 | xOrigins, yOrigins | 16 bytes each        | The place of each block's southwest square |
 | features           | a value for each square | None, Stairs, or Special, by block, x, and y. Stairs come before another entry on the same square |
+| dark               | a flag for each square  | By block, x, and y |
 
 `WizardryMaze::GetFeature(level, point)` is None for rock.
+
+## WizardryItemRecords::Item (FileTypes)
+
+A Wizardry V item, from zone 4 of `DRAGON.DATA` (R-014). Only the fields that were verified in the game are read.
+
+| Field                               | Type | Notes |
+|-------------------------------------|------|-------|
+| type                                | int  | 0 is a weapon, 1 is armor |
+| alignment                           | int  | 0 for any |
+| isCursed                            | bool |       |
+| isCritical                          | bool | A weapon with critical hits |
+| classes                             | int  | A bit for each class |
+| healing                             | int  | Can be negative |
+| protection, resistance              | int  | A bit for each kind |
+| armorClass, toHit                   | int  | armorClass is subtracted from the character's |
+| damageDice, damageSides, damageBonus, range | int | For a weapon |
+| swings                              | int  | 0 for the character's |
+| monsterKinds                        | int  | For a weapon, a bit for each kind |
+| bonuses[2]                          | int  | Added to the bytes at 134 and 135 of the character's record |
+
+`TryRead(diskSectors, items)` returns false when a record can't be read.
+
+`WizardryCombatFields::WriteWizardry5` computes the combat fields from every item of the character, as `CarriedItem`: the item's record, and whether it is equipped. `WizardryCombatFields::Write` does so for Wizardry I to III, from the equipped items only.
 
 ## WizardryMaze: Wizardry IV's levels (FileTypes)
 

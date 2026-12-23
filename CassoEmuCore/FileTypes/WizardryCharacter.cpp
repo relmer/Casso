@@ -19,8 +19,10 @@
 //  hit points, then the mage's and the priest's spell points, seven words
 //  each. Wizardry V's has the race, class and alignment two bytes earlier,
 //  the age after the status, possessions of an item number and a word of
-//  flags, where bit 0 is set for an equipped item, 64 bits of spells known,
-//  and spell points of a byte each. The word at 38 is set for a character in
+//  flags, 64 bits of spells known, and spell points of a byte each. Bit 0 of
+//  a possession's flags is set for an equipped item, bit 1 for an identified
+//  one, and bit 2 for one that is cursed, or was equipped by a character of
+//  another alignment. The word at 38 is set for a character in
 //  the active party, the maze location is one packed word, and the level's
 //  flags and the party's counters are saved at 206. The byte at 192 is the
 //  swimming skill, less the part from Agility. The monsters killed are three
@@ -41,7 +43,8 @@ const WizardryCharacter::Layout & WizardryCharacter::GetLayout (Game game)
     static constexpr Layout  kScenario =
     {
         .recordBytes = 208, .inMaze = 32, .race = 34, .kind = 36, .alignment = 42, .status = 40, .age = 38,
-        .itemBytes = 8, .itemEquipped = 0, .itemEquippedMask = 0xFFFF, .itemCursed = 2, .itemIdentified = 4, .itemNumber = 6, .experience = 124, .maxLevel = 130, .level = 132,
+        .itemBytes = 8, .itemEquipped = 0, .itemEquippedMask = 0xFFFF, .itemCursed = 2, .itemCursedMask = 0xFFFF,
+        .itemIdentified = 4, .itemIdentifiedMask = 0xFFFF, .itemNumber = 6, .experience = 124, .maxLevel = 130, .level = 132,
         .hpLeft = 134, .hpMost = 136, .location = 200, .locationWords = kLocationWords, .inParty = kNone, .mazeState = kNone,
         .swim = kNone, .awards = kAwardsAt, .marks = kNone, .rip = kNone,
         .spellsKnown = 138, .mageSp = 146, .priestSp = 160, .spBytes = 2,
@@ -49,7 +52,8 @@ const WizardryCharacter::Layout & WizardryCharacter::GetLayout (Game game)
     static constexpr Layout  kSaveSlot =
     {
         .recordBytes = 208, .inMaze = kNone, .race = 34, .kind = 36, .alignment = 42, .status = 40, .age = 38,
-        .itemBytes = 8, .itemEquipped = 0, .itemEquippedMask = 0xFFFF, .itemCursed = kNone, .itemIdentified = kNone, .itemNumber = 6, .experience = 124, .maxLevel = 130, .level = 132,
+        .itemBytes = 8, .itemEquipped = 0, .itemEquippedMask = 0xFFFF, .itemCursed = kNone, .itemCursedMask = 0,
+        .itemIdentified = kNone, .itemIdentifiedMask = 0, .itemNumber = 6, .experience = 124, .maxLevel = 130, .level = 132,
         .hpLeft = 134, .hpMost = 136, .location = kNone, .locationWords = 0, .inParty = kNone, .mazeState = kNone,
         .swim = kNone, .awards = kNone, .marks = kNone, .rip = kNone,
         .spellsKnown = 138, .mageSp = 146, .priestSp = 160, .spBytes = 2,
@@ -57,7 +61,8 @@ const WizardryCharacter::Layout & WizardryCharacter::GetLayout (Game game)
     static constexpr Layout  kPlayer =
     {
         .recordBytes = 246, .inMaze = kNone, .race = 32, .kind = 34, .alignment = 36, .status = 40, .age = 42,
-        .itemBytes = 4, .itemEquipped = 2, .itemEquippedMask = 1, .itemCursed = kNone, .itemIdentified = kNone, .itemNumber = 0, .experience = 92, .maxLevel = 98, .level = 100,
+        .itemBytes = 4, .itemEquipped = 2, .itemEquippedMask = 1, .itemCursed = 2, .itemCursedMask = 4,
+        .itemIdentified = 2, .itemIdentifiedMask = 2, .itemNumber = 0, .experience = 92, .maxLevel = 98, .level = 100,
         .hpLeft = 102, .hpMost = 104, .location = 170, .locationWords = 1, .inParty = 38, .mazeState = 206,
         .swim = 192, .awards = kNone, .marks = kMarksAt, .rip = kRipAt,
         .spellsKnown = 106, .mageSp = 114, .priestSp = 122, .spBytes = 1,
@@ -255,8 +260,8 @@ void WizardryCharacter::Decode (std::span<const Byte> record, Game game, int ind
 
         item.item       = WizardryScenario::ReadWord (record, at + layout.itemNumber);
         item.equipped   = (WizardryScenario::ReadWord (record, at + layout.itemEquipped) & layout.itemEquippedMask) != 0;
-        item.cursed     = layout.itemCursed     != kNone && WizardryScenario::ReadWord (record, at + layout.itemCursed) != 0;
-        item.identified = layout.itemIdentified == kNone || WizardryScenario::ReadWord (record, at + layout.itemIdentified) != 0;
+        item.cursed     = layout.itemCursed     != kNone && (WizardryScenario::ReadWord (record, at + layout.itemCursed) & layout.itemCursedMask) != 0;
+        item.identified = layout.itemIdentified == kNone || (WizardryScenario::ReadWord (record, at + layout.itemIdentified) & layout.itemIdentifiedMask) != 0;
 
         outCharacter.items.push_back (item);
     }

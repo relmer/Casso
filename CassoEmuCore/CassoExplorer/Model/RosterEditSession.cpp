@@ -135,8 +135,8 @@ void CharacterEdit::SetHpLeft (int hpLeft)
 //
 //  PLAYER.DATA is Wizardry V's; any other file is read as a SCENARIO.DATA.
 //  A record with no name, or a slot not in use, has no edit.
-//  Wizardry V's experience table and item names are read from the disk's
-//  sectors.
+//  Wizardry V's experience table, item names and item records are read from
+//  the disk's sectors.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -155,6 +155,7 @@ HRESULT RosterEditSession::Open (std::span<const Byte> fileBytes, const std::wst
     m_edits.clear();
     m_offsets.clear();
     m_itemNames.clear();
+    m_itemRecords.clear();
 
     isValid = WizardryCharacter::DecodeFile (m_fileBytes, isPlayer, m_game, records, offsets);
     CBREx (isValid, HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));
@@ -166,6 +167,11 @@ HRESULT RosterEditSession::Open (std::span<const Byte> fileBytes, const std::wst
         if (!WizardryText::ReadItemNames (diskSectors, m_itemNames))
         {
             m_itemNames.clear();
+        }
+
+        if (!WizardryItemRecords::TryRead (diskSectors, m_itemRecords))
+        {
+            m_itemRecords.clear();
         }
     }
     else
@@ -656,11 +662,36 @@ bool RosterEditSession::TryLocateItem (int item, size_t & outAt) const
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  RosterEditSession::TryGetItemAlignment
+//
+//  From the scenario's item zone, or Wizardry V's item records.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool RosterEditSession::TryGetItemAlignment (int item, int & outAlignment) const
+{
+    size_t  at      = 0;
+    bool    isFound = (m_game == Game::Wizardry5) ? item >= 0 && item < (int) m_itemRecords.size() : TryLocateItem (item, at);
+
+
+
+    outAlignment = !isFound                    ? WizardryCharacter::kAlignUnaligned
+                 : (m_game == Game::Wizardry5) ? m_itemRecords[(size_t) item].alignment
+                                               : WizardryScenario::ReadWord (m_fileBytes, at + s_kItemAlignAt);
+
+    return isFound;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  RosterEditSession::TryGetEquipment
 //
-//  What each equipped item adds, by the character's alignment. False when an
-//  equipped item's record can't be read. Wizardry V's are in DRAGON.DATA,
-//  so for it only a character with nothing equipped returns true.
+//  What each equipped item adds in Wizardry I, II and III, by the character's
+//  alignment. False when an equipped item's record can't be read.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -679,12 +710,10 @@ bool RosterEditSession::TryGetEquipment (const WizardryCharacter & character, st
             continue;
         }
 
-        if (m_game == Game::Wizardry5 || !TryLocateItem (item.item, at))
+        if (!TryGetItemAlignment (item.item, alignment) || !TryLocateItem (item.item, at))
         {
             return false;
         }
-
-        alignment = WizardryScenario::ReadWord (m_fileBytes, at + s_kItemAlignAt);
 
         equipment.isMatch     = alignment == WizardryCharacter::kAlignUnaligned || alignment == character.alignment;
         equipment.isWeapon    = WizardryScenario::ReadWord (m_fileBytes, at + s_kItemTypeAt) == s_kItemWeapon;
@@ -704,37 +733,68 @@ bool RosterEditSession::TryGetEquipment (const WizardryCharacter & character, st
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  RosterEditSession::TryGetCarriedItems
+//
+//  A Wizardry V character's items, with their records. False when one can't
+//  be read.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool RosterEditSession::TryGetCarriedItems (const WizardryCharacter & character, std::vector<WizardryCombatFields::CarriedItem> & outItems) const
+{
+    outItems.clear();
+
+    for (const WizardryCharacter::Item & item : character.items)
+    {
+        if (item.item < 0 || item.item >= (int) m_itemRecords.size())
+        {
+            return false;
+        }
+
+        outItems.push_back ({ m_itemRecords[(size_t) item.item], item.equipped });
+    }
+
+    return true;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  RosterEditSession::AddItemWarnings
 //
-//  An equipped item with an alignment other than the character's, from the
-//  scenario's item zone. Wizardry V's items aren't in its PLAYER.DATA.
+//  An equipped item with an alignment other than the character's. In Wizardry
+//  V it becomes cursed when the party enters the maze or the character equips
+//  it again, and the shop's Uncurse deletes a cursed item.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void RosterEditSession::AddItemWarnings (const WizardryCharacter & character, std::vector<std::wstring> & ioWarnings) const
 {
-    if (m_game == Game::Wizardry5)
-    {
-        return;
-    }
-
     for (const WizardryCharacter::Item & item : character.items)
     {
-        size_t  at        = 0;
-        int     alignment = 0;
+        size_t        at        = 0;
+        int           alignment = 0;
+        std::wstring  itemName;
 
-        if (!item.equipped || !TryLocateItem (item.item, at))
+        if (!item.equipped || !TryGetItemAlignment (item.item, alignment) || alignment == WizardryCharacter::kAlignUnaligned || alignment == character.alignment)
         {
             continue;
         }
 
-        alignment = WizardryScenario::ReadWord (m_fileBytes, at + s_kItemAlignAt);
-
-        if (alignment != WizardryCharacter::kAlignUnaligned && alignment != character.alignment)
+        if (m_game == Game::Wizardry5)
         {
-            ioWarnings.push_back (std::format (L"{} is equipped, and its alignment doesn't match. The character can't equip it again.",
-                                               WizardryScenario::ToTitleCase (WizardryScenario::ReadString (m_fileBytes, at + s_kItemNameAt, s_kItemNameMax))));
+            itemName = WizardryText::GetItemName (m_itemNames, item.item, true);
         }
+        else if (TryLocateItem (item.item, at))
+        {
+            itemName = WizardryScenario::ReadString (m_fileBytes, at + s_kItemNameAt, s_kItemNameMax);
+        }
+
+        ioWarnings.push_back (std::format (L"{} is equipped, and its alignment doesn't match. {}", WizardryScenario::ToTitleCase (itemName),
+                                           (m_game == Game::Wizardry5) ? L"It will become cursed, and the shop's Uncurse destroys it." : L"The character can't equip it again."));
     }
 }
 
@@ -1484,11 +1544,9 @@ WizardryItemLists RosterEditSession::GetItems (size_t edit) const
 
 
 
-    lists.hasEquipped = m_game != Game::Wizardry5;
-
     for (const WizardryCharacter::Item & item : m_edits[edit].edited.items)
     {
-        (lists.hasEquipped && item.equipped ? lists.equipped : lists.carried).push_back (GetItemText (item));
+        (item.equipped ? lists.equipped : lists.carried).push_back (GetItemText (item));
     }
 
     return lists;
@@ -1502,25 +1560,16 @@ WizardryItemLists RosterEditSession::GetItems (size_t edit) const
 //
 //  RosterEditSession::GetItemText
 //
-//  Wizardry V's items have their true names and no states. The equipped bit
-//  of its flags hasn't been seen set on a disk, and the meaning of the bit
-//  that is set isn't known.
-//
 ////////////////////////////////////////////////////////////////////////////////
 
 std::wstring RosterEditSession::GetItemText (const WizardryCharacter::Item & item) const
 {
-    if (m_game != Game::Wizardry5)
-    {
-        return WizardryScenario::GetItemName (m_fileBytes, m_contents, item.item, item.identified) + GetItemStates (item);
-    }
+    std::wstring  itemName = (m_game == Game::Wizardry5) ? WizardryText::GetItemName (m_itemNames, item.item, item.identified)
+                                                         : WizardryScenario::GetItemName (m_fileBytes, m_contents, item.item, item.identified);
 
-    if (item.item >= 0 && item.item < (int) m_itemNames.size())
-    {
-        return m_itemNames[(size_t) item.item].name;
-    }
 
-    return std::format (L"Item {}", item.item);
+
+    return itemName + GetItemStates (item);
 }
 
 
@@ -1748,15 +1797,18 @@ bool RosterEditSession::CanCommit() const
 //  RosterEditSession::BuildBytes
 //
 //  An edit of the level, strength or luck also sets the combat fields the
-//  game computes from them.
+//  game computes from them. The fields of any other character are left as they
+//  are, even when they differ from the rule: the game computes them only when
+//  a party enters the maze or a character equips.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 std::vector<Byte> RosterEditSession::BuildBytes() const
 {
-    std::vector<Byte>                             bytes  = m_fileBytes;
-    size_t                                        length = WizardryCharacter::GetRecordBytes (m_game);
-    std::vector<WizardryCombatFields::Equipment>  equipment;
+    std::vector<Byte>                               bytes  = m_fileBytes;
+    size_t                                          length = WizardryCharacter::GetRecordBytes (m_game);
+    std::vector<WizardryCombatFields::Equipment>    equipment;
+    std::vector<WizardryCombatFields::CarriedItem>  items;
 
 
 
@@ -1773,7 +1825,17 @@ std::vector<Byte> RosterEditSession::BuildBytes() const
 
         WizardryCharacter::Encode (edit.original, edit.edited, m_game, record);
 
-        if (WizardryCombatFields::IsAffected (edit.original, edit.edited))
+        if (!WizardryCombatFields::IsAffected (edit.original, edit.edited))
+        {
+            continue;
+        }
+
+        if (m_game == Game::Wizardry5)
+        {
+            isKnown = TryGetCarriedItems (edit.edited, items);
+            WizardryCombatFields::WriteWizardry5 (edit.edited, items, isKnown, record);
+        }
+        else
         {
             isKnown = TryGetEquipment (edit.edited, equipment);
             WizardryCombatFields::Write (m_game, edit.edited, equipment, isKnown, record);

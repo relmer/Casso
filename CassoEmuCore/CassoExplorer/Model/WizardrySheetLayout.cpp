@@ -25,9 +25,9 @@ WizardrySheetLayout::Heights WizardrySheetLayout::Fit (const Heights & measured,
 
 
     rows.equipped = (std::max) (limits.equippedMin, (std::min) (measured.equipped, limits.itemsMax));
-    rows.carried  = limits.hasCarried ? std::clamp (measured.carried, limits.line, limits.itemsMax) : 0;
+    rows.carried  = std::clamp (measured.carried, limits.line, limits.itemsMax);
 
-    if (left() < measured.abilities && limits.hasCarried)
+    if (left() < measured.abilities)
     {
         rows.carried = limits.line;
     }

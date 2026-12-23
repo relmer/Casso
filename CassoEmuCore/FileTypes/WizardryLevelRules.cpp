@@ -58,24 +58,12 @@ bool WizardryLevelRules::TryReadExperienceTable (std::span<const Byte> scenario,
 
 bool WizardryLevelRules::TryReadWizardry5Table (std::span<const Byte> diskSectors, ExperienceTable & outTable)
 {
-    static constexpr const char  * kpszFile = "DRAGON.DATA";
-    constexpr size_t               kBlock   = WizardryVolume::kBlockBytes;
-    std::vector<Byte>              header;
-    std::vector<Byte>              table;
-    size_t                         zoneAt   = 2 * (size_t) kExperienceZone;
-    int                            first    = 0;
-    bool                           isFound  = WizardryVolume::TryReadBlocks (diskSectors, kpszFile, 0, 1, header);
+    std::vector<Byte>  table;
+    bool               isFound = WizardryVolume::TryReadZone (diskSectors, kExperienceZone, kTableBytes, kTableBytes, table);
 
 
 
     outTable = ExperienceTable();
-    isFound  = isFound && WizardryScenario::ReadWord (header, kZoneSizesAt + zoneAt) == (int) kTableBytes;
-
-    if (isFound)
-    {
-        first   = WizardryScenario::ReadWord (header, kZoneBlocksAt + zoneAt);
-        isFound = first > 0 && WizardryVolume::TryReadBlocks (diskSectors, kpszFile, first, (int) ((kTableBytes + kBlock - 1) / kBlock), table);
-    }
 
     if (isFound)
     {

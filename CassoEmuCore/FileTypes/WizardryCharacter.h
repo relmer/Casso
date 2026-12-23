@@ -33,7 +33,7 @@ public:
     static constexpr int  kStateBytes     = 24;
 
     //  One possession: the item's record number and its states. Cursed and
-    //  unidentified are read only from Wizardry I, II and III.
+    //  unidentified aren't read from Wizardry IV.
     struct Item
     {
         int   item       = 0;
@@ -192,7 +192,9 @@ private:
         size_t  itemEquipped;
         int     itemEquippedMask;
         size_t  itemCursed;
+        int     itemCursedMask;
         size_t  itemIdentified;
+        int     itemIdentifiedMask;
         size_t  itemNumber;
         size_t  experience;
         size_t  maxLevel;

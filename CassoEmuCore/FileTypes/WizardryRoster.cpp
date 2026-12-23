@@ -312,7 +312,7 @@ std::wstring WizardryRoster::GetStatusName (int status)
 //  the status Out, in the maze, and a dead one's name is red. The word at
 //  38 isn't listed: the game clears it at the next start. Under it, a line
 //  with the marks and deaths on the character's sheet, and with the game's
-//  item text, a line with the items, by their true names.
+//  item text, a line with the equipped items and one with the carried ones.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -375,19 +375,9 @@ void WizardryRoster::ListRoster (std::span<const Byte> bytes, const std::vector<
 
         record.details.push_back (WizardryScenario::MakeDetail (L"Marks", { Run { marks } }));
 
-        int                        count = (std::clamp) (WizardryScenario::ReadWord (bytes, at + kItemCountAt), 0, kMaxItems);
-        std::vector<std::wstring>  names;
-
-        for (int k = 0; k < count; k++)
-        {
-            int  item = WizardryScenario::ReadWord (bytes, at + kItemsAt + (size_t) k * kItemBytes);
-
-            names.push_back ((item >= 0 && item < (int) items.size()) ? items[(size_t) item].name : std::format (L"Item {}", item));
-        }
-
         if (!items.empty())
         {
-            record.details.push_back (WizardryScenario::MakeDetail (L"Items", { Run { WizardryItemLists::Join (names) } }));
+            AddItems (bytes.subspan (at, kCharacterBytes), items, record.details);
         }
 
         roster->records.push_back (std::move (record));
@@ -409,6 +399,37 @@ void WizardryRoster::ListRoster (std::span<const Byte> bytes, const std::vector<
         ioParagraphs.push_back (Paragraph());
         ioParagraphs.push_back (WizardryScenario::MakeParagraph ({ Run { L"No characters." } }));
     }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  WizardryRoster::AddItems
+//
+//  The line of a character's equipped items, and the line of the carried ones.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void WizardryRoster::AddItems (std::span<const Byte> record, const std::vector<WizardryText::ItemName> & items, std::vector<Paragraph> & ioParagraphs)
+{
+    WizardryCharacter  character;
+    std::vector<Run>   equipped;
+    std::vector<Run>   carried;
+
+
+
+    WizardryCharacter::Decode (record, WizardryCharacter::Game::Wizardry5, 0, character);
+
+    for (const WizardryCharacter::Item & item : character.items)
+    {
+        WizardryScenario::AddItem (WizardryText::GetItemName (items, item.item, item.identified), item.cursed, item.identified, item.equipped ? equipped : carried);
+    }
+
+    ioParagraphs.push_back (WizardryScenario::MakeItemLine (true,  std::move (equipped)));
+    ioParagraphs.push_back (WizardryScenario::MakeItemLine (false, std::move (carried)));
 }
 
 
