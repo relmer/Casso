@@ -181,6 +181,48 @@ public:
         Assert::IsFalse (t.IsVisible());
     }
 
+    //  A tip placed against its anchor, as the keyboard's is, opens wherever
+    //  the pointer is.
+    TEST_METHOD (AnAnchorTipOpens_WithThePointerOffTheApp)
+    {
+        DxuiTooltip  t;
+
+
+
+        s_isActive = false;
+        t.SetActiveTest  (IsActiveForTest);
+        t.SetDwellOpenMs (500);
+        t.RequestShow    (MakeRect (0, 0, 50, 20), L"x", 0, false);
+        t.Tick (100);
+        t.Tick (500);
+        Assert::IsTrue (t.IsVisible());
+
+        t.HideImmediate();
+        t.RequestShow (MakeRect (0, 0, 50, 20), L"x", 1000);
+        t.Tick (1500);
+        Assert::IsFalse (t.IsVisible(), L"a hover tip doesn't");
+    }
+
+    //  As the focus moves between two controls with the same tip, the hide
+    //  for the first is taken back by the request for the second.
+    TEST_METHOD (ARequestTakesBackAHide_ForTheSameText)
+    {
+        DxuiTooltip  t;
+
+
+
+        t.SetDwellOpenMs  (0);
+        t.SetDwellCloseMs (100);
+        t.RequestShow     (MakeRect (0, 0, 50, 20), L"x", 0, false);
+        t.Tick (0);
+        t.RequestHide     (1000);
+        t.RequestShow     (MakeRect (60, 0, 110, 20), L"x", 1000, false);
+        t.Tick (2000);
+
+        Assert::IsTrue   (t.IsVisible());
+        Assert::AreEqual ((LONG) 60, t.GetAnchor().left);
+    }
+
     TEST_METHOD (Request_HideBeforeShow_CancelsPending)
     {
         DxuiTooltip  t;
