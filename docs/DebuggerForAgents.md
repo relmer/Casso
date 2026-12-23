@@ -195,8 +195,9 @@ When Casso starts with a disk on its command line, closing it can replace the
 machine state an earlier session saved, after a prompt, and `close` waits on
 that prompt. To debug or test something, pass `"saved_state": "keep"` to
 `launch`, which passes `--saved-state keep`. `replace` replaces the state with
-no prompt, and `ask`, the default, prompts. A `saved_state` passed to `close`
-applies to that close only.
+no prompt, and `ask`, the default, prompts. `ask` is not recommended for a
+client, because its dialog blocks the call until a person answers. Pass `keep`
+or `replace`. A `saved_state` passed to `close` applies to that close only.
 
 `unsaved_disks`, passed to `close`, is for a disk whose changes can't be saved to
 its file, because the file can't be written or another program changed it:
