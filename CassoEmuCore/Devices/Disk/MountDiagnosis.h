@@ -62,6 +62,9 @@
 //      NoDrive             the machine has no drive there: a Disk II
 //                          connector with nothing on it, or a //c's disk
 //                          port with no Disk IIc
+//      NotSaved            the disk in the drive has changes that couldn't be
+//                          saved, so it wasn't replaced. The flush reported
+//                          the failure, and `problem` has the sentence
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -83,6 +86,7 @@ enum class MountFailure
     Not525,
     MalformedTwoImg,
     NoDrive,
+    NotSaved,
 };
 
 
@@ -124,8 +128,8 @@ public:
     //  The drive with nothing attached, zero-based, for NoDrive alone.
     int           missingDrive  = -1;
 
-    //  What is wrong with a 2IMG header, as a sentence, for MalformedTwoImg
-    //  alone.
+    //  What is wrong with a 2IMG header, as a sentence, for MalformedTwoImg.
+    //  For NotSaved, the sentence about the disk in the drive.
     string        problem;
 
     bool    HasFailure      () const { return failure != MountFailure::None; }

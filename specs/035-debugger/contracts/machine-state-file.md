@@ -84,6 +84,8 @@ changes while the machine runs, with the first line for that case. The changed
 file is never written.
 
 - "Insert the modified disk" for a hard disk restarts the machine.
+- "Insert the modified disk" puts the guest's disk in a new file first when the
+  guest wrote to it since it was on a file.
 - "Keep your current version" puts the disk in a new file when it isn't in one.
 - Each changed disk has a prompt.
 

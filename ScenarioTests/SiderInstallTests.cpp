@@ -1,5 +1,6 @@
 #include "Pch.h"
 
+#include "EmulatorLink.h"
 #include "FakeDiskFileIo.h"
 #include "GuestSession.h"
 #include "KeystrokeInjector.h"
@@ -32,6 +33,9 @@ using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 //  budget. The drive images and
 //  SiderWare disks are in ScenarioTests\Fixtures\Sider, which git doesn't
 //  track; a case whose files are absent is skipped with a message.
+//
+//  The three cases that run the installer take minutes, so they run only
+//  when CASSO_SIDER_INSTALL is set.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -126,6 +130,23 @@ public:
         }
 
         return bytes;
+    }
+
+
+    //  Whether CASSO_SIDER_INSTALL is set, with a NOT RUN message when it
+    //  isn't.
+    static bool IsInstallRequested()
+    {
+        bool  isRequested = !EmulatorLink::GetSetting ("CASSO_SIDER_INSTALL").empty();
+
+
+
+        if (!isRequested)
+        {
+            Logger::WriteMessage ("NOT RUN: set CASSO_SIDER_INSTALL to run the Sider installer\n");
+        }
+
+        return isRequested;
     }
 
 
@@ -380,6 +401,11 @@ public:
 
 
 
+        if (!IsInstallRequested())
+        {
+            return;
+        }
+
         if (reference.empty() || installer.empty() || support.empty())
         {
             return;
@@ -518,6 +544,11 @@ public:
         std::vector<Byte>  blank ((size_t) BlockDeviceMedia::kSider20MbBlocks * kBlockBytes, 0);
 
 
+
+        if (!IsInstallRequested())
+        {
+            return;
+        }
 
         if (reference.empty() || installer.empty() || support.empty())
         {

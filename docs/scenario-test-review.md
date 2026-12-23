@@ -638,7 +638,7 @@ numbers and times below are from before the split.
 | CassoLinkCaptureBootScenarioTests | CassoLinkCaptureBootTests.cpp | 434, 444, 691, 860 |
 | CassoLinkCaptureAngleScenarioTests | CassoLinkCaptureAngleTests.cpp | 871 |
 | CassoLinkCaptureAlignScenarioTests | CassoLinkCaptureAlignTests.cpp | 894, 918 |
-| EmulatedCaptureTests, in the unit suite | EmulatedCaptureTests.cpp | 454, 623 |
+| EmulatedCaptureTests, in the machine suite | EmulatedCaptureTests.cpp | 454, 623 |
 
 Captures real WOZ images through `ProgramRig` and boots the results with `BootCheck`. Game images come from `Documents\Casso Disks`; the CiderPress samples are fetched. Everything except 223 is inside `#ifdef NDEBUG` (276-1152, with the comment "Unoptimized, they take most of an hour"), so **a Debug run silently omits all of them**. Gates: `CASSO_CAPTURE_WOZ` (918), `CASSO_TRACE_WOZ` with `CASSO_TRACE_DIR` (990).
 

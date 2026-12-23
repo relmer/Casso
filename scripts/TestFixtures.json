@@ -8,6 +8,10 @@
   "FetchAsimovSamples.ps1": [
     "FileTypeFixtureTests", "VisiCalcTests"
   ],
+  "MakeSiderReferenceImages.ps1": [
+    "CassoLinkSiderTests", "CassoLinkMameSiderTests", "PartitionTests",
+    "SiderChdTests", "SiderInstallTests", "SiderMameTests"
+  ],
   "FetchNetworkDisks.ps1": [
     "FileSystemVerdictTests", "UthernetLoopbackTests", "UthernetSoftwareTests"
   ]

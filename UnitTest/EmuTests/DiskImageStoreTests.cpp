@@ -497,6 +497,43 @@ public:
         Assert::IsTrue (store.GetSourcePath (kSlot, kDrive) == "b.dsk");
     }
 
+    //  The guest's writes are in no file, so the new disk doesn't go in, and a
+    //  later insert puts it in once the writes are saved.
+    TEST_METHOD (ADiskWhoseWritesCannotBeSavedIsNotReplaced)
+    {
+        ScopedFlushNotifyCapture  capture;
+        DiskImageStore            store;
+        vector<Byte>              raw    = MakeDsk (0x11);
+        HRESULT                   write  = E_FAIL;
+        DiskImage               * first  = nullptr;
+        MountDiagnosis            why;
+        HRESULT                   hr     = S_OK;
+
+
+
+        store.SetFlushSink ([&write] (const string &, const vector<Byte> &) { return write; });
+
+        AssertSucceeded (store.MountFromBytes (kSlot, kDrive, "a.dsk", DiskFormat::Dsk, raw));
+
+        first = store.GetImage (kSlot, kDrive);
+        first->WriteBit (0, 0, 1);
+
+        hr = store.MountFromBytes (kSlot, kDrive, "b.dsk", DiskFormat::Dsk, raw, why);
+
+        AssertFailed     (hr);
+        Assert::IsTrue   (why.failure == MountFailure::NotSaved);
+        Assert::AreEqual (string ("\"a.dsk\" has changes that couldn't be saved, so the disk wasn't changed"), why.Describe());
+        Assert::IsTrue   (store.GetImage (kSlot, kDrive) == first);
+        Assert::IsTrue   (first->IsDirty());
+        Assert::AreEqual (string ("a.dsk"), store.GetSourcePath (kSlot, kDrive));
+        Assert::AreEqual (1, s_flushNotifyCount);
+
+        write = S_OK;
+        AssertSucceeded  (store.MountFromBytes (kSlot, kDrive, "b.dsk", DiskFormat::Dsk, raw));
+        Assert::AreEqual (string ("b.dsk"), store.GetSourcePath (kSlot, kDrive));
+    }
+
+
     TEST_METHOD (MountFromBytes_RejectsBadSlotOrDrive)
     {
         DiskImageStore   store;

@@ -137,6 +137,7 @@ public:
     bool                       IsWriteProtected  () const { return m_protect.Any(); }
     const WriteProtectInfo   & GetWriteProtect   () const { return m_protect; }
     bool                       HasPendingWrites  () const override;
+    bool                       HasFlushFailed    () const override { return m_hasFlushFailed && HasPendingWrites(); }
     const std::string        & GetPath           () const { return m_path; }
     ImageIdentity              GetFileIdentity   () const;
     bool                       HasChangedOnHost  () override;
@@ -165,10 +166,6 @@ public:
     //  drive that PruneRetained isn't called for.
     void     SetWholeInKeyframes () { m_isWholeInKeyframes = true; }
 
-    //  Reads every block of each file attached from here on, so the media has
-    //  the blocks from before another program's change to the file.
-    void     SetReadWhole        () { m_isReadWhole = true; }
-
     const BlockWriteLog  * GetWriteLog () const { return m_history.log.get(); }
 
     //  The state an empty media saves, written without making one, since a
@@ -191,7 +188,7 @@ public:
     HRESULT              MountSaved        (const SavedImage & saved, std::shared_ptr<const std::vector<Byte>> content) override;
     HRESULT              ReturnSavedToFile (IDiskFileIo & fileIo, const WriteProtectInfo & hostProtect, bool hasUnflushedWrites) override;
     HRESULT              SaveBesideFile    (IDiskFileIo & fileIo, std::string & outNewPath) override;
-    HRESULT              FlushOrSaveBeside (IDiskFileIo & fileIo, std::string & outNewPath) override;
+    HRESULT              FlushOrSaveBeside (IDiskFileIo & fileIo, ImageFlush flush, std::string & outNewPath) override;
     HRESULT              MoveToMemory      (IDiskFileIo & fileIo) override;
 
     static bool  IsPathAttached (const IDiskFileIo & fileIo, const std::string & path);
@@ -263,8 +260,13 @@ private:
     //  Puts media in memory on `file`, the one at the media's path.
     HRESULT  PutOnFile (IDiskFileIo & fileIo, std::unique_ptr<BlockImageFile> file, FileContents contents);
 
-    //  Reads the file's blocks after SetReadWhole.
+    //  Reads every block of the file, so the media has the blocks from before
+    //  another program's change to it.
     void     ReadWhole ();
+
+    //  Whether the media is in memory with contents that `flush` saves to a
+    //  new file.
+    bool     IsFlushedToNewFile (ImageFlush flush) const { return m_isUnsaved && (flush == ImageFlush::Whole || (flush == ImageFlush::Writes && m_hasNewWrites)); }
 
     //  Trades media with another drive's.
     void     Swap      (BlockDeviceMedia & other);
@@ -309,6 +311,8 @@ private:
         WriteProtectInfo                    protect;
         std::vector<std::string>            formerPaths;
         bool                                isInMemory   = false;
+        bool                                isUnsaved    = false;
+        bool                                hasNewWrites = false;
         IBlockSource::WrittenBlocks         written;   // until CommitRetain, for UndoRetain
         uint64_t                            attachedAt   = 0;
         uint64_t                            retiredAt    = kLatest;
@@ -325,13 +329,20 @@ private:
     //  The media in the drive is a retained copy in memory, not its file.
     bool                              m_isInMemoryCopy = false;
 
+    //  The media is in memory since its file changed or didn't open, so its
+    //  contents can be in no file, and whether the guest wrote to it since it
+    //  was on a file.
+    bool                              m_isUnsaved      = false;
+    bool                              m_hasNewWrites   = false;
+
+    bool                              m_hasFlushFailed = false;
+
     //  The history positions the media in the drive entered and left it at.
     uint64_t                          m_attachedAt     = 0;
     uint64_t                          m_retiredAt      = kLatest;
 
     WriteHistory                      m_history;
     bool                              m_isWholeInKeyframes = false;
-    bool                              m_isReadWhole        = false;
 
     //  The file's size and time when media now in memory was last on it.
     ImageIdentity                       m_fileIdentity;

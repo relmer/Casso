@@ -21,11 +21,15 @@ class StateSaveProgress;
 //  changed while the machine ran: its file, and where the disk is now. Same is
 //  a disk back on its file. Changed is a file with other contents, and the
 //  drive has the state's disk or the guest's. Unavailable is a file that didn't
-//  open or can't be written.
+//  open or can't be written. NotWritten is a file that is the same but
+//  couldn't get the guest's writes, and NotEjected is a disk that stays in its
+//  drive since they couldn't be saved anywhere.
 //
 //  `newPath` is the file beside it that the disk was saved to, when it had
 //  writes the first file didn't, and is empty otherwise. `isInDrive` is false
-//  for a disk that another one replaces.
+//  for a disk that another one replaces. `isMixed` is true for a disk that
+//  couldn't be read whole before the change, so some of its blocks can be the
+//  changed file's.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -34,6 +38,8 @@ enum class RestoredImageFile
     Same,
     Changed,
     Unavailable,
+    NotWritten,
+    NotEjected,
 };
 
 
@@ -48,6 +54,7 @@ struct RestoredImage
     bool               isInMemory = false;
     ChangeFound        found      = ChangeFound::OnStateLoad;
     bool               isInDrive  = true;
+    bool               isMixed    = false;
 };
 
 
@@ -79,8 +86,9 @@ public:
     //  with, so an image without a drive is a Casso bug.
     HRESULT  Prepare ();
 
-    //  Writes pending changes to the files of the disks in the drives, as
-    //  MachineStorage::FlushImages does.
+    //  Writes pending changes to the files of the disks in the drives, and
+    //  saves the disks that are only in memory, as MachineStorage::FlushImages
+    //  does. `outUnsaved` is the path of the first disk that couldn't be saved.
     HRESULT  Flush   (std::string & outUnsaved);
 
     //  Puts the state's disks in the drives, in memory, and empties the other

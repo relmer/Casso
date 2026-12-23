@@ -505,7 +505,21 @@ public:
     //  Whether the running machine's automatic state is saved and resumed: the
     //  setting, except for a temporary machine.
     bool                   IsAutoStateEnabled       () const;
-    void                   SaveAutoState            (bool isExiting = false);
+    // True when the state was saved.
+    bool                   SaveAutoState            (bool isExiting = false);
+
+    // Writes the disks to their files and saves the automatic state, at exit.
+    // A disk that is only in memory is saved to a new file when no state with
+    // it is saved, and the user picks the file for one that can't be saved
+    // beside its old one.
+    void                   SaveAtExit               ();
+
+    // Saves the automatic state, unless the switch is a rebuild, and writes
+    // the disks to their files before the machine is replaced. After a
+    // failure the machine runs on, and the first unsaved disk's path is in
+    // GetUnsavedAtSwitch.
+    HRESULT                SaveBeforeSwitch         (bool isRebuild);
+    const std::string    & GetUnsavedAtSwitch       () const { return m_unsavedAtSwitch; }
     void                   ReportAtExit             (const std::wstring & text);
     void                   ResumeAutoState          (bool isStartup);
     void                   PromptToReplaceAutoState ();
@@ -517,13 +531,18 @@ public:
     std::vector<struct MachineCardChange>  GetRunningCardChanges();
 
     // The folder of the automatic states, the user's state folder when
-    // empty, and what reports a save that failed at exit, a system box when
-    // empty. Tests set both, so they write none of the user's states and
-    // open no box.
+    // empty, what reports a save that failed at exit, a system box when
+    // empty, and what picks a file at exit for a disk that couldn't be saved,
+    // a file dialog when empty. Tests set all of them, so they write none of
+    // the user's states and open no box.
     using ExitReport = std::function<void (const std::wstring & text)>;
+    using ExitPicker = std::function<bool (const std::string & imagePath, std::wstring & outPath)>;
 
     void  SetStateFolder (const std::filesystem::path & folder) { m_stateFolder = folder; }
     void  SetExitReport  (ExitReport report)                    { m_exitReport  = std::move (report); }
+    void  SetExitPicker  (ExitPicker picker)                    { m_exitPicker  = std::move (picker); }
+
+    const ExitPicker  & GetExitPicker () const { return m_exitPicker; }
 
 private:
 
@@ -1084,6 +1103,8 @@ private:
     bool                           m_isLoadingStateSwitch       = false;
     std::filesystem::path          m_stateFolder;
     ExitReport                     m_exitReport;
+    ExitPicker                     m_exitPicker;
+    std::string                    m_unsavedAtSwitch;
 
 
     // Keyboard focus ring across the painted chrome ("Z" Tab order, left

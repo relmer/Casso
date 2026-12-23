@@ -143,7 +143,14 @@ Error:
 
 HRESULT SavedImageLoader::Flush (std::string & outUnsaved)
 {
-    return m_storage.FlushImages (outUnsaved);
+    std::vector<MachineStorage::UnsavedImage>  unsaved;
+    HRESULT                                    hr      = m_storage.FlushImages (ImageFlush::Whole, unsaved);
+
+
+
+    outUnsaved = unsaved.empty() ? std::string() : unsaved.front().path;
+
+    return hr;
 }
 
 

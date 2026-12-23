@@ -24,6 +24,10 @@ class MachineStorage;
 //  doesn't, or else to memory. MachineStorage's image listener is then called,
 //  for the prompt. A file with the disk's contents has no prompt.
 //
+//  A disk whose writes couldn't be written to a file that is the same is
+//  written once more after a second, and then reported, once until a flush
+//  succeeds.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 class ImageChangeMonitor
@@ -56,11 +60,23 @@ private:
         bool         isReported = false;
     };
 
+    //  A drive's disk whose last flush failed.
+    struct FailedFlush
+    {
+        bool         isHardDisk = false;
+        int          slot       = 0;
+        int          drive      = 0;
+        std::string  path;
+        bool         isReported = false;
+    };
+
     void  CheckDrive (ISavedImageDrive & drive, bool isHardDisk, int slot, int index, int64_t nowMs);
+    void  CheckFlush (ISavedImageDrive & drive, bool isHardDisk, int slot, int index);
     void  Report     (ISavedImageDrive & drive, const Change & change);
 
-    MachineStorage       & m_storage;
-    std::vector<Change>    m_changes;
-    int64_t                m_nextMs        = 0;
-    bool                   m_isPendingOnly = false;
+    MachineStorage          & m_storage;
+    std::vector<Change>       m_changes;
+    std::vector<FailedFlush>  m_failedFlushes;
+    int64_t                   m_nextMs        = 0;
+    bool                      m_isPendingOnly = false;
 };

@@ -75,7 +75,9 @@ public:
 
     HRESULT  Flush                (int slot, int drive);
     HRESULT  FlushAll             ();
-    HRESULT  FlushAllForReplace   ();
+
+    //  The first disk that couldn't be saved is in outUnsavedPath.
+    HRESULT  FlushAllForReplace   (std::string & outUnsavedPath);
 
     //  The flushes nobody asked for: the motor spinning down, a reset and a
     //  power cycle. They do nothing while the flush hold is on or a replay is
@@ -88,6 +90,10 @@ public:
     HRESULT  FlushAllForShutdown  ();
     HRESULT  FlushEntry           (DiskBay & entry, FlushMoment moment);
 
+    //  Succeeds when the guest's writes are in a file, which can be the
+    //  recovery copy of a disk its format can't store.
+    HRESULT  FlushBeforeReplace   (DiskBay & entry);
+
     //  Patches the flag byte and header CRC rather than re-serializing the
     //  image. Flushes pending guest writes first.
     HRESULT  SetImageWriteProtect (int slot, int drive, bool writeProtected);
@@ -97,7 +103,7 @@ public:
     HRESULT  SetImageRealSpeed    (int slot, int drive, bool isRealSpeed);
 
 private:
-    HRESULT  FlushEveryBay         (FlushMoment moment);
+    HRESULT  FlushEveryBay         (FlushMoment moment, std::string & outUnsavedPath);
     HRESULT  SaveBesideReadOnly    (DiskBay & entry);
     void     ReportPreserveFailure (DiskBay & entry, FlushMoment moment,
                                     const string & attemptedPath, HRESULT hrKeep,

@@ -1315,6 +1315,7 @@
     <ClCompile Include="EmuTests\DiskResetRemountHoldTests.cpp" />
     <ClCompile Include="EmuTests\MachineStateImageTests.cpp" />
     <ClCompile Include="EmuTests\ImageChangeMonitorTests.cpp" />
+    <ClCompile Include="EmuTests\LostImageQueueTests.cpp" />
     <ClCompile Include="CassoExplorer\ShellItemIdTests.cpp" />
     <ClCompile Include="EmuTests\IoEventDecoderTests.cpp" />
     <ClCompile Include="EmuTests\IoPeekTests.cpp" />
