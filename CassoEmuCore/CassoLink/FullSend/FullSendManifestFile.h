@@ -57,8 +57,13 @@ public:
     //  Images moved or copied from one folder to another: their rows are
     //  added to toFolder's manifest, which is created if missing, and after a
     //  move are removed from fromFolder's. With no row for any of the
-    //  images, neither manifest is written.
-    static HRESULT  NoteTransfer (IDiskFileIo & fileIo, const std::string & fromFolder, const std::string & toFolder, const Names & names, bool isMove);
+    //  images, neither manifest is written. outIsCreated is whether toFolder's
+    //  was created, even when the call fails after that.
+    static HRESULT  NoteTransfer (IDiskFileIo & fileIo, const std::string & fromFolder, const std::string & toFolder, const Names & names, bool isMove, bool * outIsCreated = nullptr);
+
+    //  Whether a folder has a manifest with no rows. False for one that can't
+    //  be read.
+    static bool     HasEmptyManifest (IDiskFileIo & fileIo, const std::string & folder);
 
     //  The files that a folder's manifest has rows for.
     static HRESULT  ListImages (IDiskFileIo & fileIo, const std::string & folder, std::vector<std::string> & outNames);
@@ -101,7 +106,7 @@ private:
     static HRESULT      CopyReads         (IDiskFileIo & fileIo, const std::string & from, const std::string & to);
     static bool         HasSameBytes      (IDiskFileIo & fileIo, const std::string & a, const std::string & b);
     static HRESULT      ReadTransferred   (IDiskFileIo & fileIo, const std::string & folder, const Names & names, bool isSameFolder, std::vector<Transferred> & outImages);
-    static HRESULT      AddTransferred    (IDiskFileIo & fileIo, const std::string & folder, const std::vector<Transferred> & images);
+    static HRESULT      AddTransferred    (IDiskFileIo & fileIo, const std::string & folder, const std::vector<Transferred> & images, bool & outIsCreated);
     static HRESULT      RemoveTransferred (IDiskFileIo & fileIo, const std::string & folder, const std::vector<Transferred> & images);
     static std::string  FindFreeName      (IDiskFileIo & fileIo, const std::string & folder, const FullSendManifest & manifest, const std::string & name);
     static HRESULT      Read              (IDiskFileIo & fileIo, const std::string & path, FullSendManifest & outManifest, bool & outExists);

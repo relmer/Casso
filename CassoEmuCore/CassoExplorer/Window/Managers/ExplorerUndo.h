@@ -50,6 +50,8 @@ private:
     HRESULT  UndoHostMove   (const ExplorerUndoStep & step);
     bool     UndoInImage    (const ExplorerUndoStep & step);
 
+    void     RecycleEmptyManifests (const ExplorerUndoStep & step);
+
     ExplorerContext                & m_context;
     std::vector<ExplorerUndoStep>    m_undo;   // newest last
     int                              m_restoreTicks = 0;

@@ -35,8 +35,13 @@ public:
 
     //  Files moved or copied to another folder. A raw capture's reads file is
     //  moved or copied with it, and is added to the result, so that an undo
-    //  of the step includes it.
-    void  NoteTransfers (IShellItemVerbs::PasteResult & ioPasted);
+    //  of the step includes it. Returns the paths of the manifests this
+    //  created.
+    std::vector<std::wstring>  NoteTransfers (IShellItemVerbs::PasteResult & ioPasted);
+
+    //  Those of the manifests that have no rows, for an undo of the move or
+    //  copy that created them.
+    std::vector<std::wstring>  FindEmptyManifests (const std::vector<std::wstring> & manifests);
 
     //  Files about to be dropped on a folder's drop target, which may write
     //  them after the drop returns and rename them, and which doesn't report

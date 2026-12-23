@@ -308,10 +308,11 @@ Error:
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-HRESULT FullSendManifestFile::NoteTransfer (IDiskFileIo & fileIo, const std::string & fromFolder, const std::string & toFolder, const Names & names, bool isMove)
+HRESULT FullSendManifestFile::NoteTransfer (IDiskFileIo & fileIo, const std::string & fromFolder, const std::string & toFolder, const Names & names, bool isMove, bool * outIsCreated)
 {
     HRESULT                   hr           = S_OK;
     bool                      isSameFolder = _stricmp (fromFolder.c_str(), toFolder.c_str()) == 0;
+    bool                      isCreated    = false;
     std::vector<Transferred>  images;
 
 
@@ -322,7 +323,7 @@ HRESULT FullSendManifestFile::NoteTransfer (IDiskFileIo & fileIo, const std::str
     CHR (hr);
     BAIL_OUT_IF (images.empty(), S_OK);
 
-    hr = AddTransferred (fileIo, toFolder, images);
+    hr = AddTransferred (fileIo, toFolder, images, isCreated);
     CHR (hr);
     BAIL_OUT_IF (!isMove, S_OK);
 
@@ -330,6 +331,11 @@ HRESULT FullSendManifestFile::NoteTransfer (IDiskFileIo & fileIo, const std::str
     CHR (hr);
 
 Error:
+    if (outIsCreated != nullptr)
+    {
+        *outIsCreated = isCreated;
+    }
+
     return hr;
 }
 
@@ -402,7 +408,7 @@ Error:
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-HRESULT FullSendManifestFile::AddTransferred (IDiskFileIo & fileIo, const std::string & folder, const std::vector<Transferred> & images)
+HRESULT FullSendManifestFile::AddTransferred (IDiskFileIo & fileIo, const std::string & folder, const std::vector<Transferred> & images, bool & outIsCreated)
 {
     HRESULT           hr      = S_OK;
     std::string       path    = folder + "\\" + FullSendManifest::kFileName;
@@ -412,6 +418,8 @@ HRESULT FullSendManifestFile::AddTransferred (IDiskFileIo & fileIo, const std::s
     std::lock_guard   lock (FullSendFolder::GetLock (folder));
 
 
+
+    outIsCreated = false;
 
     hr = Read (fileIo, path, manifest, exists);
     CHR (hr);
@@ -446,6 +454,8 @@ HRESULT FullSendManifestFile::AddTransferred (IDiskFileIo & fileIo, const std::s
 
     hr = Write (fileIo, path, manifest);
     CHR (hr);
+
+    outIsCreated = !exists;
 
 Error:
     return hr;
@@ -561,6 +571,36 @@ HRESULT FullSendManifestFile::ListImages (IDiskFileIo & fileIo, const std::strin
 
 Error:
     return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  FullSendManifestFile::HasEmptyManifest
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool FullSendManifestFile::HasEmptyManifest (IDiskFileIo & fileIo, const std::string & folder)
+{
+    HRESULT           hr      = S_OK;
+    std::string       path    = folder + "\\" + FullSendManifest::kFileName;
+    FullSendManifest  manifest;
+    bool              exists  = false;
+    bool              isEmpty = false;
+    std::lock_guard   lock (FullSendFolder::GetLock (folder));
+
+
+
+    hr = Read (fileIo, path, manifest, exists);
+    CHR (hr);
+
+    isEmpty = exists && manifest.GetRows().empty();
+
+Error:
+    return isEmpty;
 }
 
 

@@ -262,6 +262,7 @@ HRESULT ExplorerUndo::UndoHostCreate (const ExplorerUndoStep & step)
 
 
     m_context.manifestSync.NoteDeletes (step.paths);
+    RecycleEmptyManifests (step);
 
     return hr;
 }
@@ -289,8 +290,37 @@ HRESULT ExplorerUndo::UndoHostMove (const ExplorerUndoStep & step)
     }
 
     m_context.manifestSync.NoteTransfers (moved);
+    RecycleEmptyManifests (step);
 
     return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ExplorerUndo::RecycleEmptyManifests
+//
+//  A manifest that a copy or a move created goes to the Recycle Bin when its
+//  undo has removed the last row. A failure is ignored, since the files are
+//  back already.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void ExplorerUndo::RecycleEmptyManifests (const ExplorerUndoStep & step)
+{
+    HRESULT                    hr    = S_OK;
+    std::vector<std::wstring>  empty = m_context.manifestSync.FindEmptyManifests (step.manifests);
+
+
+
+    if (!empty.empty())
+    {
+        hr = m_context.shellVerbs.RecycleCopies (m_context.window.GetHwnd(), empty);
+        IGNORE_RETURN_VALUE (hr, S_OK);
+    }
 }
 
 

@@ -192,11 +192,12 @@ void ExplorerManifestSync::NoteRestores (const std::vector<std::wstring> & paths
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void ExplorerManifestSync::NoteTransfers (IShellItemVerbs::PasteResult & ioPasted)
+std::vector<std::wstring> ExplorerManifestSync::NoteTransfers (IShellItemVerbs::PasteResult & ioPasted)
 {
     IDiskFileIo                                                                 & io      = m_context.browser.GetOperations().GetFileIo();
     size_t                                                                        count   = (std::min) (ioPasted.sources.size(), ioPasted.created.size());
     std::map<std::pair<std::string, std::string>, FullSendManifestFile::Names>    folders;
+    std::vector<std::wstring>                                                     created;
 
 
 
@@ -220,10 +221,46 @@ void ExplorerManifestSync::NoteTransfers (IShellItemVerbs::PasteResult & ioPaste
 
     for (const auto & [folder, names] : folders)
     {
-        HRESULT  hr = FullSendManifestFile::NoteTransfer (io, folder.first, folder.second, names, ioPasted.moved);
+        bool     isCreated = false;
+        HRESULT  hr        = FullSendManifestFile::NoteTransfer (io, folder.first, folder.second, names, ioPasted.moved, &isCreated);
 
         IGNORE_RETURN_VALUE (hr, S_OK);
+
+        if (isCreated)
+        {
+            created.push_back (TextEncoding::NarrowToWide (folder.second + "\\" + FullSendManifest::kFileName));
+        }
     }
+
+    return created;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ExplorerManifestSync::FindEmptyManifests
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::vector<std::wstring> ExplorerManifestSync::FindEmptyManifests (const std::vector<std::wstring> & manifests)
+{
+    IDiskFileIo                & io    = m_context.browser.GetOperations().GetFileIo();
+    std::vector<std::wstring>    empty;
+
+
+
+    for (const std::wstring & path : manifests)
+    {
+        if (FullSendManifestFile::HasEmptyManifest (io, GetFolder (TextEncoding::WideToNarrow (path))))
+        {
+            empty.push_back (path);
+        }
+    }
+
+    return empty;
 }
 
 

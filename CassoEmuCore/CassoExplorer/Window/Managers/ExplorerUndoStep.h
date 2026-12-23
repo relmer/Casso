@@ -31,4 +31,5 @@ struct ExplorerUndoStep
     std::wstring               savedDir;    // an image deletion's copy
     std::vector<std::wstring>  sources;     // where moved host items were
     std::vector<std::string>   entries;     // what a put or copy made in an image
+    std::vector<std::wstring>  manifests;   // the Full Send manifests a copy or a move created
 };
