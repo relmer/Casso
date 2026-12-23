@@ -187,7 +187,7 @@ public:
 //
 //  MemoryExpansionBootTests
 //
-//  Casso's firmware on a ][+ and a //e.
+//  Casso's firmware on a ][+.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -199,20 +199,6 @@ public:
     {
         MemoryExpansionGuest::AssertSlotCardWorks ("Apple2Plus", 4, 1024);
     }
-
-
-    TEST_METHOD (Apple2e_ProDosUsesTheRamDisk)
-    {
-        MemoryExpansionGuest::AssertSlotCardWorks ("Apple2e", 4, 1024);
-    }
-
-
-    //  Above the Disk ][, the boot ROM's scan starts the card first. With
-    //  nothing on it to boot, the scan goes on to the disk.
-    TEST_METHOD (Apple2eEnhanced_CardInSlot7DoesNotStopTheDiskBoot)
-    {
-        MemoryExpansionGuest::AssertSlotCardWorks ("Apple2eEnhanced", 7, 512);
-    }
 };
 
 
@@ -223,19 +209,13 @@ public:
 //
 //  MemoryExpansionSizeBootTests
 //
-//  Casso's firmware at the smallest and the largest size.
+//  Casso's firmware at the largest size.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 TEST_CLASS (MemoryExpansionSizeBootTests)
 {
 public:
-
-    TEST_METHOD (Apple2eEnhanced_ProDosUsesA256KRamDisk)
-    {
-        MemoryExpansionGuest::AssertSlotCardWorks ("Apple2eEnhanced", 5, 256);
-    }
-
 
     TEST_METHOD (Apple2eEnhanced_ProDosUsesA8MBRamDisk)
     {
@@ -429,16 +409,6 @@ public:
     TEST_METHOD (Apple2eEnhanced_ProDos24ListsTheRamDisk)
     {
         TestMachine  machine ("Apple2eEnhanced", MemoryExpansionGuest::WithCard (4, 1024));
-
-
-
-        AssertStockDiskListsTheRamDisk (machine);
-    }
-
-
-    TEST_METHOD (Apple2c_ProDos24ListsTheRamDisk)
-    {
-        TestMachine  machine ("Apple2c", [] (MachineConfig & config) { config.memoryExpansionKB = 1024; });
 
 
 

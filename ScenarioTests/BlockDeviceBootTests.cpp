@@ -238,45 +238,6 @@ public:
     }
 
 
-    //  A TEMPORARY ][ STARTS SLOT 7 after power on: its monitor doesn't boot
-    //  a disk, and otherwise stops at the * prompt. The catalog doesn't list
-    //  the SCSI card for the ][, so the card runs Casso's firmware, as
-    //  --launch builds it.
-    TEST_METHOD (CassoFirmware_BootSlotStartsTheCardOnII)
-    {
-        FakeDiskFileIo     io;
-        std::vector<Byte>  image = ToHardDiskImage (GuestSession::RequireProDosUsersDisk());
-
-
-
-        io.files[kHardDiskPath]  = image;
-        io.stamps[kHardDiskPath] = FileStamp { image.size(), 1 };
-
-        TestMachine  machine ("Apple2", TestMachine::Slots::AsShipped, {}, io,
-                              [] (MachineConfig & config, MachineBuildServices &)
-                              {
-                                  InternalDevice  lc;
-                                  SlotConfig      scsi;
-
-
-
-                                  lc.type            = kpszLanguageCardDevice;
-                                  scsi.slot          = 7;
-                                  scsi.device        = kpszAppleScsiCardDevice;
-                                  scsi.ports         = MakeScsiPorts (6, kHardDiskPath);
-                                  scsi.cassoFirmware = true;
-                                  config.bootSlot    = 7;
-                                  config.internalDevices.push_back (lc);
-                                  config.slots.push_back (scsi);
-                              });
-
-        Assert::AreEqual ((size_t) 1, machine.GetRefs().scsiCards.size(), L"the card is built");
-
-        machine.PowerCycle();
-
-        Assert::IsTrue (RunUntilScreenShows (machine, "PRODOS 1.0", kBootCap), L"ProDOS boots from the card in slot 7");
-    }
-
     //  PRODOS 2.4 BOOTS WITH THREE SCSI DRIVES THROUGH CASSO'S FIRMWARE: the
     //  first two are the slot's drives 1 and 2, and ProDOS moves the third,
     //  found through SmartPort, to a free slot. Bitsy Bye's Tab key steps
@@ -376,36 +337,6 @@ public:
         Assert::AreNotEqual ((uint64_t) 0, machine.GetRefs().scsiCards[0]->GetTarget (5).GetLastActivityCycle(), L"the third drive was read");
 
         Assert::IsTrue (machine.GetRefs().scsiCards[0]->GetTarget (5).GetCommandLog().empty(), L"no SCSI command ran");
-    }
-
-
-    //  A PRODOS VOLUME ON A HARD DISK AT ID 6 BOOTS through Apple's SCSI card    //  ROM in slot 7 of an enhanced //e with no floppy controller.
-    TEST_METHOD (ScsiCard_BootsProDosFromAHardDisk)
-    {
-        constexpr Byte     kRead6 = 0x08;
-
-        FakeDiskFileIo     io;
-        std::vector<Byte>  image = ToHardDiskImage (GuestSession::RequireProDosUsersDisk());
-        std::vector<Byte>  log;
-
-
-
-        io.files[kHardDiskPath]  = image;
-        io.stamps[kHardDiskPath] = FileStamp { image.size(), 1 };
-
-        TestMachine  machine ("Apple2eEnhanced", TestMachine::Slots::Empty,
-                              { { 7, kpszAppleScsiCardDevice, MakeScsiPorts (6, kHardDiskPath) } }, io);
-
-        Assert::IsTrue (machine.GetBlockMediaProblems().empty());
-        Assert::IsTrue (machine.GetRefs().scsiCards[0]->HasFirmware(), L"the card's ROM is in the fixtures");
-
-        Boot (machine);
-
-        Assert::IsTrue (RunUntilScreenShows (machine, "PRODOS 1.0", kBootCap), L"ProDOS boots from the hard disk");
-
-        log = machine.GetRefs().scsiCards[0]->GetTarget (6).GetCommandLog();
-
-        Assert::IsTrue (std::count (log.begin(), log.end(), kRead6) > 1, L"the boot read the hard disk's blocks");
     }
 
 

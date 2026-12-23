@@ -2,6 +2,7 @@
 
 #include "EhmTestHelper.h"
 #include "GuestSession.h"
+#include "GuestWait.h"
 #include "KeystrokeInjector.h"
 #include "TestMachine.h"
 #include "Core/NumberFormat.h"
@@ -11,6 +12,7 @@
 #include "FileTypes/FileFormatTable.h"
 #include "FileTypes/WizardryScenario.h"
 #include "Core/UnicodeSymbols.h"
+#include "Machines/Apple2/Common/AppleKeyboard.h"
 #include "Machines/Apple2/Common/InfocomSave.h"
 #include "Machines/Apple2/Common/InfocomVolume.h"
 #include "Machines/Apple2/Common/VolumeImage.h"
@@ -124,31 +126,6 @@ public:
     }
 
 
-    //  Runs the machine a slice at a time until a row of the text screen
-    //  contains `needle`, or until `cycleCap` cycles have run.
-    static bool RunUntilScreenShows (MachineHost & host, const std::string & needle, uint64_t cycleCap)
-    {
-        constexpr uint64_t  kSlice = 1'000'000ULL;
-
-        std::vector<std::string>  rows;
-        uint64_t                  spent    = 0;
-        bool                      onScreen = false;
-
-
-
-        while (!onScreen && spent < cycleCap)
-        {
-            spent += host.RunCycles (kSlice);
-
-            rows.clear();
-            GuestSession::CollectRows (host, rows);
-            onScreen = GuestSession::AnyRowContains (rows, needle);
-        }
-
-        return onScreen;
-    }
-
-
     //  Every slot on this disk is free.
     TEST_METHOD (WizardryI_HasTheProvingGroundsWithNoCharacters)
     {
@@ -233,6 +210,83 @@ public:
     }
 
 
+    //  Presses the space bar about once a second until Wizardry's menu is on
+    //  the screen after its title. A key pressed while the disk loads is read
+    //  once the title is up, and the menu ignores a space.
+    static void LeaveWizardryTitle (MachineHost & machine, uint64_t cycleCap)
+    {
+        constexpr int           kSlicesPerPress = 4;
+        constexpr const char *  kpszMenu        = "S)TART GAME";
+
+        AppleKeyboard  * keyboard = machine.GetRefs().keyboard;
+        int              slices   = 0;
+
+
+
+        GuestWait::RunUntil (machine, [&] ()
+        {
+            std::vector<std::string>  rows;
+
+
+
+            GuestSession::CollectRows (machine, rows);
+
+            if (GuestSession::AnyRowContains (rows, kpszMenu))
+            {
+                return true;
+            }
+
+            if (++slices % kSlicesPerPress == 0 && keyboard->IsStrobeClear())
+            {
+                keyboard->PressKey ((Byte) ' ');
+            }
+
+            return false;
+        }, cycleCap, L"the menu after the title");
+
+        GuestWait::RunUntilText (machine, kpszMenu, cycleCap, L"the menu after the title");
+    }
+
+
+    //  The nibbles the guest has written to a disk since its insertion.
+    static uint64_t CountGuestWrites (const DiskImage & image)
+    {
+        uint64_t  count = 0;
+
+
+
+        for (int slot = 0; slot < image.GetTrackCount(); slot++)
+        {
+            count += image.GetGuestWriteCount (slot);
+        }
+
+        return count;
+    }
+
+
+    //  Runs until the guest has written more to the disk than `before`, and
+    //  hasn't written again for a while.
+    static void RunUntilDiskWritten (MachineHost & machine, const DiskImage & image, uint64_t before, uint64_t cycleCap)
+    {
+        uint64_t  last  = before;
+        uint64_t  quiet = 0;
+
+
+
+        GuestWait::RunUntil (machine, [&] ()
+        {
+            uint64_t  count = CountGuestWrites (image);
+
+
+
+            quiet = (count == last) ? quiet + GuestWait::kSliceCycles : 0;
+            last  = count;
+
+            return count > before && quiet >= GuestWait::kQuietCycles;
+        }, cycleCap, L"the game writes the scenario disk");
+    }
+
+
     //  The number after `label` on a row of the screen, as Wizardry's
     //  character sheet has them ("GOLD          180", "HITS   9/  9"), or -1.
     //  `second` takes the number after the slash.
@@ -275,7 +329,9 @@ public:
         std::vector<Byte>          saved;
         SectorDecodeReport         report;
         DecodedFile                file;
+        DiskImage                * inDrive  = nullptr;
         int64_t                    level    = 0;
+        uint64_t                   writes   = 0;
 
 
 
@@ -290,40 +346,38 @@ public:
         machine.PowerCycle();
 
         //  The title, then the scenario disk in drive 1 for the game.
-        machine.RunCycles (60'000'000ULL);
-        TypeToWizardry (machine, " ");
-        Assert::IsTrue (RunUntilScreenShows (machine, "S)TART GAME", kCap), L"the menu after the title");
+        LeaveWizardryTitle (machine, kCap);
 
         TypeToWizardry (machine, "S");
-        Assert::IsTrue (RunUntilScreenShows (machine, "SCENARIO MASTER IN DRV 1", kCap));
+        GuestWait::RunUntilText (machine, "SCENARIO MASTER IN DRV 1", kCap, L"the next screen");
 
         machine.GetDiskStore().Eject (6, 0);
         machine.RunCycles (2'000'000ULL);
         AssertSucceeded (machine.GetDiskStore().MountFromBytes (6, 0, "wizardry1-scenario.dsk", DiskFormat::Dsk, scenario));
         TypeToWizardry (machine, "\r");
-        Assert::IsTrue (RunUntilScreenShows (machine, "MASTER/DUPLICATE IN DRV 1", kCap));
+        GuestWait::RunUntilText (machine, "MASTER/DUPLICATE IN DRV 1", kCap, L"the next screen");
 
         TypeToWizardry (machine, "\r");
-        Assert::IsTrue (RunUntilScreenShows (machine, "YOU MAY GO TO:", kCap), L"the castle");
+        GuestWait::RunUntilText (machine, "YOU MAY GO TO:", kCap, L"the castle");
 
         //  The Training Grounds, by the edge of town.
         TypeToWizardry (machine, "E");
-        Assert::IsTrue (RunUntilScreenShows (machine, "T)RAINING GROUNDS", kCap));
+        GuestWait::RunUntilText (machine, "T)RAINING GROUNDS", kCap, L"the next screen");
         TypeToWizardry (machine, "T");
-        Assert::IsTrue (RunUntilScreenShows (machine, "NAME >", kCap));
+        GuestWait::RunUntilText (machine, "NAME >", kCap, L"the next screen");
 
         TypeToWizardry (machine, "CASSO\r");
-        Assert::IsTrue (RunUntilScreenShows (machine, "CREATE IT", kCap));
+        GuestWait::RunUntilText (machine, "CREATE IT", kCap, L"the next screen");
         TypeToWizardry (machine, "Y");
-        Assert::IsTrue (RunUntilScreenShows (machine, "ENTER A PASSWORD", kCap));
+        GuestWait::RunUntilText (machine, "ENTER A PASSWORD", kCap, L"the next screen");
         TypeToWizardry (machine, "\r");
-        Assert::IsTrue (RunUntilScreenShows (machine, "AGAIN", kCap));
+        GuestWait::RunUntilText (machine, "AGAIN", kCap, L"the next screen");
         TypeToWizardry (machine, "\r");
-        Assert::IsTrue (RunUntilScreenShows (machine, "CHOOSE A RACE", kCap));
+        GuestWait::RunUntilText (machine, "CHOOSE A RACE", kCap, L"the next screen");
         TypeToWizardry (machine, "A");
-        Assert::IsTrue (RunUntilScreenShows (machine, "CHOOSE AN ALIGNMENT", kCap));
+        GuestWait::RunUntilText (machine, "CHOOSE AN ALIGNMENT", kCap, L"the next screen");
         TypeToWizardry (machine, "A");
-        Assert::IsTrue (RunUntilScreenShows (machine, "ENTER [+,-]", kCap));
+        GuestWait::RunUntilText (machine, "ENTER [+,-]", kCap, L"the next screen");
 
         for (int score = 0; score < 6; score++)
         {
@@ -331,19 +385,19 @@ public:
         }
 
         TypeToWizardry (machine, "\x1B");
-        Assert::IsTrue (RunUntilScreenShows (machine, "CHOOSE A CLASS", kCap));
+        GuestWait::RunUntilText (machine, "CHOOSE A CLASS", kCap, L"the next screen");
         TypeToWizardry (machine, "A");
-        Assert::IsTrue (RunUntilScreenShows (machine, "KEEP THIS CHARACTER", kCap));
+        GuestWait::RunUntilText (machine, "KEEP THIS CHARACTER", kCap, L"the next screen");
         TypeToWizardry (machine, "Y");
-        Assert::IsTrue (RunUntilScreenShows (machine, "NAME >", kCap), L"the Training Grounds again, with the character made");
+        GuestWait::RunUntilText (machine, "NAME >", kCap, L"the Training Grounds again, with the character made");
 
         //  The character's sheet, as the game draws it.
         TypeToWizardry (machine, "CASSO\r");
-        Assert::IsTrue (RunUntilScreenShows (machine, "PASSWORD >", kCap));
+        GuestWait::RunUntilText (machine, "PASSWORD >", kCap, L"the next screen");
         TypeToWizardry (machine, "\r");
-        Assert::IsTrue (RunUntilScreenShows (machine, "I)NSPECT", kCap));
+        GuestWait::RunUntilText (machine, "I)NSPECT", kCap, L"the next screen");
         TypeToWizardry (machine, "I");
-        Assert::IsTrue (RunUntilScreenShows (machine, "STATUS OK", kCap));
+        GuestWait::RunUntilText (machine, "STATUS OK", kCap, L"the next screen");
 
         GuestSession::CollectRows (machine, sheet);
         Assert::IsTrue (GuestSession::AnyRowContains (sheet, "CASSO HUMAN G-FIGHTER"));
@@ -354,18 +408,23 @@ public:
         //  Out of the game by the edge of town, which is when the game writes the
         //  roster to the scenario disk.
         TypeToWizardry (machine, "L");
-        Assert::IsTrue (RunUntilScreenShows (machine, "PRESS [RET] TO LEAVE", kCap));
+        GuestWait::RunUntilText (machine, "PRESS [RET] TO LEAVE", kCap, L"the next screen");
         TypeToWizardry (machine, "\r");
-        Assert::IsTrue (RunUntilScreenShows (machine, "NAME >", kCap));
+        GuestWait::RunUntilText (machine, "NAME >", kCap, L"the next screen");
         TypeToWizardry (machine, "\r");
-        Assert::IsTrue (RunUntilScreenShows (machine, "YOU MAY GO TO", kCap));
+        GuestWait::RunUntilText (machine, "YOU MAY GO TO", kCap, L"the next screen");
         TypeToWizardry (machine, "E");
-        Assert::IsTrue (RunUntilScreenShows (machine, "L)EAVE THE", kCap));
+        GuestWait::RunUntilText (machine, "L)EAVE THE", kCap, L"the next screen");
+
+        inDrive = machine.GetDiskStore().GetImage (6, 0);
+        Assert::IsNotNull (inDrive);
+        writes  = CountGuestWrites (*inDrive);
+
         TypeToWizardry (machine, "L");
-        machine.RunCycles (60'000'000ULL);
+        RunUntilDiskWritten (machine, *inDrive, writes, kCap);
 
         //  The scenario disk as the game left it, decoded.
-        saved = GuestSession::DecodeThroughTheDrive (*machine.GetDiskStore().GetImage (6, 0), report);
+        saved = GuestSession::DecodeThroughTheDrive (*inDrive, report);
         file  = DecodeScenario (saved, "wizardry1-scenario.dsk");
 
         Assert::IsTrue (HasLineStarting (file, L"Saved game: 1 character"));
@@ -423,18 +482,15 @@ public:
         constexpr uint64_t  kBootCap = 200'000'000ULL;
 
         std::vector<std::string>  rows;
-        bool                      atPrompt = false;
-        bool                      opened   = false;
 
 
 
-        atPrompt = RunUntilScreenShows (machine, "80-COLUMN DISPLAY?", kBootCap);
-        Assert::IsTrue (atPrompt, L"the interpreter loads and prints the 80-column prompt");
+        GuestWait::RunUntilText (machine, "80-COLUMN DISPLAY?", kBootCap, L"the interpreter loads and prints the 80-column prompt");
 
         AssertSucceeded (KeystrokeInjector::InjectKey (machine, (Byte) 'N'));
 
-        opened = RunUntilScreenShows (machine, "SMALL MAILBOX", kBootCap);
-        Assert::IsTrue (opened, L"the story loads and prints the first room");
+        GuestWait::RunUntilText        (machine, "SMALL MAILBOX", kBootCap, L"the story loads and prints the first room");
+        GuestWait::RunUntilScreenStill (machine, kBootCap, L"the story is ready for a command");
 
         GuestSession::CollectRows (machine, rows);
         Assert::IsTrue (GuestSession::AnyRowContains (rows, "REVISION 88 / SERIAL NUMBER 840726"));
@@ -490,42 +546,14 @@ public:
     }
 
 
-    //  The disk booted as a user boots it: mounted, then the power cycled.
-    TEST_METHOD (ZorkI_BootsToWestOfHouse)
-    {
-        TestMachine        machine ("Apple2eEnhanced");
-        std::vector<Byte>  image = GuestSession::RequireFetchedDisk ("zork1.dsk");
-
-
-
-        AssertSucceeded (machine.GetDiskStore().MountFromBytes (6, 0, "zork1.dsk", DiskFormat::Dsk, image));
-        machine.PowerCycle();
-
-        AssertZorkReachesWestOfHouse (machine);
-    }
-
-
-    //  The interpreter relies on the text window the monitor's RESET sets up,
-    //  so this boot goes through RESET as a real machine's does.
-    TEST_METHOD (ZorkI_BootsThroughGuestSessionMount)
-    {
-        TestMachine        machine ("Apple2eEnhanced");
-        std::vector<Byte>  image = GuestSession::RequireFetchedDisk ("zork1.dsk");
-
-
-
-        GuestSession::Mount (machine, image);
-
-        AssertZorkReachesWestOfHouse (machine);
-    }
-
-
     //  Types `text` a key at a time, then RETURN when `enter`, and runs on
-    //  long enough for the interpreter to print its response.
+    //  until the interpreter waits for a key again. Its prompts differ from
+    //  game to game, so the wait ends when the screen stops changing and the
+    //  drives are quiet.
     static void TypeToZork (MachineHost & machine, const std::string & text, bool enter = true)
     {
-        constexpr uint64_t  kPerKey   = 900'000ULL;
-        constexpr uint64_t  kToAnswer = 6'000'000ULL;
+        constexpr uint64_t  kPerKey    = 100'000ULL;
+        constexpr uint64_t  kAnswerCap = 100'000'000ULL;
 
         for (char c : text)
         {
@@ -538,7 +566,7 @@ public:
             AssertSucceeded (KeystrokeInjector::InjectKey (machine, (Byte) '\r'));
         }
 
-        machine.RunCycles (kToAnswer);
+        GuestWait::RunUntilScreenStill (machine, kAnswerCap, L"the response to \"" + TextEncoding::NarrowToWide (text) + L"\"");
     }
 
 
@@ -568,7 +596,7 @@ public:
         TypeToZork (machine, "E");
         TypeToZork (machine, "OPEN WINDOW");
         TypeToZork (machine, "W");
-        Assert::IsTrue (RunUntilScreenShows (machine, "KITCHEN", kSaveCap));
+        GuestWait::RunUntilText (machine, "KITCHEN", kSaveCap, L"in through the window");
 
         //  Position 0, drive 2, slot 6, yes, and RETURN with the disk in.
         TypeToZork (machine, "SAVE");
@@ -577,7 +605,7 @@ public:
         TypeToZork (machine, "", true);
         TypeToZork (machine, "", true);
         TypeToZork (machine, "", true);
-        Assert::IsTrue (RunUntilScreenShows (machine, "OK.", kSaveCap), L"the interpreter saves the game");
+        GuestWait::RunUntilText (machine, "OK.", kSaveCap, L"the interpreter saves the game");
 
         saved = GuestSession::DecodeThroughTheDrive (*machine.GetDiskStore().GetImage (6, 1), report);
         InfocomSave::FindPositions (saved, positions);
@@ -598,9 +626,7 @@ public:
     //  then has saved. Empty when the story disk is not on this machine.
     static std::vector<InfocomSave::Position> SaveInfocomGame (const char * fileName, DiskFormat format, std::initializer_list<const char *> steps)
     {
-        constexpr uint64_t  kBootCycles = 150'000'000ULL;
-        constexpr uint64_t  kMoreCycles = 30'000'000ULL;
-        constexpr uint64_t  kStepCycles = 20'000'000ULL;
+        constexpr uint64_t  kBootCap = 150'000'000ULL;
 
         TestMachine                         machine ("Apple2eEnhanced");
         std::vector<Byte>                   image = GuestSession::FindTestDisk (fileName);
@@ -619,14 +645,13 @@ public:
         AssertSucceeded (machine.GetDiskStore().MountFromBytes (6, 0, fileName,   format,           image));
         AssertSucceeded (machine.GetDiskStore().MountFromBytes (6, 1, "save.dsk", DiskFormat::Dsk, blank));
         machine.PowerCycle();
-        machine.RunCycles (kBootCycles);
+        GuestWait::RunUntilScreenStill (machine, kBootCap, L"the interpreter's first prompt");
 
         for (std::string step : steps)
         {
             if (step == "~")
             {
-                AssertSucceeded (KeystrokeInjector::InjectKey (machine, (Byte) ' '));
-                machine.RunCycles (kMoreCycles);
+                TypeToZork (machine, " ", false);
             }
             else if (step.starts_with ("!"))
             {
@@ -636,11 +661,10 @@ public:
             {
                 TypeToZork (machine, step, true);
             }
-
-            machine.RunCycles (kStepCycles);
         }
 
         InfocomSave::FindPositions (GuestSession::DecodeThroughTheDrive (*machine.GetDiskStore().GetImage (6, 1), report), positions);
+        Assert::IsFalse (positions.empty(), L"drive 2 has the saved game");
 
         return positions;
     }

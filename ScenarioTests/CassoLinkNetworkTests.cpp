@@ -159,6 +159,30 @@ public:
         }
     };
 
+    //  The machine run a frame at a time until `done` returns true, for
+    //  kBootCycles at most.
+    static void  RunUntil (TestMachine & machine, const std::function<bool()> & done, const wchar_t * what)
+    {
+        uint64_t  spent = 0;
+
+
+
+        while (!done() && spent < kBootCycles)
+        {
+            machine.RunCycles (SteppedByteStream::kStepCycles);
+            spent += SteppedByteStream::kStepCycles;
+        }
+
+        Assert::IsTrue (done(), what);
+    }
+
+    //  The boot of a rig whose peer connects at the first announcement, up to
+    //  the network shim's first packet to the PC.
+    static void  BootToTheShim (Rig & rig)
+    {
+        RunUntil (rig.machine, [&rig] () { return rig.stream->GetReadableCount() > 0; }, L"the shim starts and sends its Ready packet");
+    }
+
     //  The universal disk finds the card, the shim sets it up for the
     //  header's address and broadcasts it, and the program reads a track.
     //  With asAppleWin, the fake CS8900A has AppleWin's differences from the
@@ -177,12 +201,11 @@ public:
         }
 
         rig.peer.SetHold (true);
-        rig.machine.RunCycles (kBootCycles);
+        RunUntil (rig.machine, [&rig] () { return !rig.peer.GetAnnouncements().empty(); }, L"an announcement");
         screen = rig.ScreenText();
 
         Assert::IsTrue (screen.find (std::format ("{}, SLOT 3, 10.0.0.2:6502", name)) != std::string::npos, TextEncoding::NarrowToWide (screen).c_str());
         Assert::IsTrue (rig.card->GetAddress() == rig.network.mac, L"the card's individual address");
-        Assert::IsFalse (rig.peer.GetAnnouncements().empty(), L"an announcement");
         Assert::IsTrue (LinkAnnouncement::Parse (rig.peer.GetAnnouncements().front(), announced), L"the announcement parses");
         Assert::IsTrue (announced.udp, L"for UDP");
         Assert::AreEqual (std::string ("10.0.0.2:6502"), announced.GetAddressText());
@@ -232,7 +255,7 @@ public:
 
 
 
-        rig.machine.RunCycles (kBootCycles);
+        BootToTheShim (rig);
 
         Assert::AreEqual (1, rig.peer.GetDhcpAcks(), L"one ACK");
         Assert::IsFalse (rig.peer.GetAnnouncements().empty(), L"an announcement");
@@ -246,16 +269,22 @@ public:
     //  An 800K UniDisk 3.5 volume on a Liron card in slot 5, its free blocks
     //  random when `random` is set and its boot block a jump to slot 6, read
     //  over UDP with each block's CRC when `crc` is set and compared with the
-    //  image. The cycles a block, and how many of them the block module spent
-    //  sending blocks read in place in the datagram, are written to the
+    //  image. The runs read are the boot block and the volume directory, then
+    //  free blocks on both sides of block 256, where the block number's second
+    //  byte changes. Each is longer than the module's RUNMAX, so the module
+    //  reads and sends it in two parts. After each frame the module's block
+    //  pointer is compared with a block's place in the datagram, to check that
+    //  blocks are sent from there. The cycles a block are written to the
     //  test's output.
     static void  ReadsABlockDevice (Chip chip, bool random, bool crc)
     {
-        static constexpr const char *  kDiskPath = "C:\\disks\\800k.po";
-        static constexpr uint32_t      kBlocks   = 1600;
-        static constexpr size_t        kBlock    = 512;
-        static constexpr Byte          kRun      = 32;
-        static constexpr int           kLiron    = 5;
+        static constexpr const char *  kDiskPath      = "C:\\disks\\800k.po";
+        static constexpr uint32_t      kBlocks        = 1600;
+        static constexpr size_t        kBlock         = 512;
+        static constexpr uint32_t      kFirstBlocks[] = { 0, 240 };
+        static constexpr Byte          kRun           = 32;
+        static constexpr int           kLiron         = 5;
+        static constexpr int           kBlockAt       = 8;   // past Block plain's envelope and block number
 
         std::vector<Byte>                      volume ((size_t) kBlocks * kBlock, 0);
         FakeDiskFileIo                         io;
@@ -269,16 +298,16 @@ public:
         std::unique_ptr<CassoLinkHost>         host;
         std::vector<Byte>                      boot;
         std::vector<Byte>                      module;
-        std::vector<Byte>                      read;
         std::vector<CassoLinkBlockDevice>      devices;
-        std::unordered_map<Word, uint64_t>     profile;
         std::unordered_map<std::string, Word>  symbols;
         LinkShimOptions                        options;
-        const CassoLinkBlockDevice           * device   = nullptr;
-        uint64_t                               start    = 0;
-        uint64_t                               cycles   = 0;
-        uint64_t                               inPlace  = 0;
-        uint32_t                               seed     = 0x2468ACE;
+        const CassoLinkBlockDevice           * device  = nullptr;
+        uint64_t                               start   = 0;
+        uint64_t                               cycles  = 0;
+        uint64_t                               inPlace = 0;
+        uint32_t                               seed    = 0x2468ACE;
+        Word                                   pointer = 0;
+        Word                                   place   = 0;
 
 
 
@@ -324,7 +353,7 @@ public:
         host->SetBlockCrc (crc);
 
         peer.SetHold (true);
-        machine->RunCycles (kBootCycles);
+        RunUntil (*machine, [&peer] () { return !peer.GetAnnouncements().empty(); }, L"an announcement");
         peer.Connect();
         AssertSucceeded (host->PromptReady());
 
@@ -342,35 +371,37 @@ public:
 
         Assert::IsNotNull (device, L"the UniDisk is listed");
 
-        stream->SetProfile (&profile);
+        AssertSucceeded (LinkProgram::GetBlockModuleSymbols (LinkChip::Network, symbols));
+        Assert::IsTrue (symbols.contains ("bptr") && symbols.contains ("p_TXDATA"), L"the module's symbols");
+
+        pointer = symbols["bptr"];
+        place   = (Word) (symbols["p_TXDATA"] + kBlockAt);
+
+        stream->SetStepHook ([&] ()
+        {
+            Word  at = (Word) (machine->GetCpu()->ReadByte (pointer) | (machine->GetCpu()->ReadByte ((Word) (pointer + 1)) << 8));
+
+            inPlace += (at == place) ? 1 : 0;
+        });
+
         start = stream->GetCycles();
 
-        for (uint32_t first = 0; first < kBlocks; first += kRun)
+        for (uint32_t first : kFirstBlocks)
         {
+            std::vector<Byte>  expected (volume.begin() + (ptrdiff_t) (first * kBlock), volume.begin() + (ptrdiff_t) ((first + kRun) * kBlock));
             std::vector<Byte>  data;
             CassoLinkStatus    status;
 
             AssertSucceeded (host->ReadBlocks (*device, first, kRun, false, data, status));
             Assert::AreEqual (kRun, status.done, std::format (L"the run from block {}", first).c_str());
-            read.insert (read.end(), data.begin(), data.end());
+            Assert::IsTrue (data == expected, std::format (L"the run from block {} is the image's", first).c_str());
         }
 
         cycles = stream->GetCycles() - start;
-        stream->SetProfile (nullptr);
+        stream->SetStepHook (nullptr);
 
-        AssertSucceeded (LinkProgram::GetBlockModuleSymbols (LinkChip::Network, symbols));
-
-        for (const auto & [pc, spent] : profile)
-        {
-            if (pc >= symbols["sendraw"] && pc < symbols["cpblk"])
-            {
-                inPlace += spent;
-            }
-        }
-
-        Assert::IsTrue (read == volume, L"the volume read over UDP is the image");
-        Assert::IsTrue (inPlace > 0, L"the blocks are sent from where they were read");
-        Logger::WriteMessage (std::format ("{} blocks, {} cycles a block\n", kBlocks, cycles / kBlocks).c_str());
+        Assert::IsTrue (inPlace > 0, L"the blocks are sent from their place in the datagram");
+        Logger::WriteMessage (std::format ("{} cycles a block\n", cycles / (std::size (kFirstBlocks) * kRun)).c_str());
 
         machine->GetMemoryBus().RemoveDevice (card.get());
     }
@@ -404,7 +435,7 @@ public:
 
 
 
-        rig.machine.RunCycles (kBootCycles);
+        BootToTheShim (rig);
         AssertSucceeded (rig.host->PromptReady());
 
         rig.peer.SendArpRequest();

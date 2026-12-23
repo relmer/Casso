@@ -2,8 +2,8 @@
 
 #include "EhmTestHelper.h"
 #include "FixtureProvider.h"
+#include "GuestWait.h"
 #include "KeystrokeInjector.h"
-#include "MachineIdle.h"
 #include "TestMachine.h"
 #include "TextScreenScraper.h"
 #include "Core/TextEncoding.h"
@@ -47,9 +47,9 @@ public:
     static constexpr const char *  kProgram       = "Asimov/productivity/spreadsheet/VisiCalc 2.08.nib";
     static constexpr const char *  kSheets[]      = { "Asimov/productivity/spreadsheet/Visicalc Home and Office Companion disk 1.dsk",
                                                       "Asimov/productivity/spreadsheet/Visicalc Home and Office Companion disk 2.dsk" };
-    static constexpr uint64_t      kBootCycles    = 60'000'000ULL;
-    static constexpr uint64_t      kLoadCycles    = 60'000'000ULL;
-    static constexpr uint64_t      kKeyCycles     = 2'000'000ULL;
+    static constexpr uint64_t      kStepCap       = 200'000'000ULL;
+    static constexpr uint64_t      kKeyQuiet      = 1'000'000ULL;
+    static constexpr uint64_t      kRecalcQuiet   = 10'000'000ULL;
     static constexpr size_t        kFirstRow      = 4;
     static constexpr size_t        kShownRows     = 20;
     static constexpr size_t        kLabelWidth    = 3;
@@ -103,10 +103,13 @@ public:
         return text;
     }
 
-    static void Type (MachineHost & host, const std::string & keys)
+    //  VisiCalc computes a sheet for seconds with the drive off and the
+    //  screen the same, so the load and the recalculation take a longer
+    //  `quietCycles` than a command does.
+    static void Type (MachineHost & host, const std::string & keys, uint64_t quietCycles = kKeyQuiet)
     {
         KeystrokeInjector::InjectString (host, keys);
-        MachineIdle::RunUntilIdle (host, kKeyCycles);
+        GuestWait::RunUntilScreenStill (host, kStepCap, L"after " + TextEncoding::NarrowToWide (keys), quietCycles);
     }
 
     //  Each of rows 1 to 20 across the whole columns from A that fit the
@@ -161,7 +164,7 @@ public:
         machine.PowerCycle();
         AssertSucceeded (machine.GetDiskStore().MountFromBytes (6, 0, "visicalc.nib", DiskFormat::Nib, program));
         machine.GetCpu()->SetPC (0xC600);
-        MachineIdle::RunUntilIdle (machine, kBootCycles);
+        GuestWait::RunUntilScreenStill (machine, kStepCap, L"VisiCalc starts");
 
         for (const char * disk : kSheets)
         {
@@ -205,8 +208,8 @@ public:
                 Type (machine, "/SL");
                 KeystrokeInjector::InjectString (machine, entry.name);
                 KeystrokeInjector::InjectKey (machine, kReturn);
-                MachineIdle::RunUntilIdle (machine, kLoadCycles);
-                Type (machine, "!");
+                GuestWait::RunUntilScreenStill (machine, kStepCap, L"the sheet loads", kRecalcQuiet);
+                Type (machine, "!", kRecalcQuiet);
                 //  The status line starts with the cursor's cell; the goto is
                 //  repeated until it is A1, in case the load was running.
                 for (int attempt = 0; attempt < kGotoAttempts; attempt++)
@@ -215,7 +218,7 @@ public:
 
                     Type (machine, ">A1");
                     KeystrokeInjector::InjectKey (machine, kReturn);
-                    MachineIdle::RunUntilIdle (machine, kLoadCycles);
+                    GuestWait::RunUntilScreenStill (machine, kStepCap, L"the cursor goes to A1");
 
                     top = TextScreenScraper::Scrape (machine);
 

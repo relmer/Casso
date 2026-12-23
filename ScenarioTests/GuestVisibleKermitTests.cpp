@@ -1,5 +1,6 @@
 #include "Pch.h"
 #include "GuestSession.h"
+#include "GuestWait.h"
 #include "KeystrokeInjector.h"
 #include "TestMachine.h"
 #include "TextScreenScraper.h"
@@ -74,12 +75,17 @@ public:
             }
 
             TypeKeys (machine, kSetupAnswers[std::size (kSetupAnswers) - 1].keys, "BREAK IN 920", what);
+            WaitForBasicPrompt (machine, what);
 
-            TypeKeys (machine, "CLOSE\r",   "]CLOSE",         what);
+            TypeKeys (machine, "CLOSE\r", "]CLOSE", what);
+            WaitForBasicPrompt (machine, what);
+
             TypeKeys (machine, "-KERMIT\r", kLastHelpKeyword, what);
+            GuestWait::RunUntilScreenStill (machine, kCeilingCycles, what + L": KERMIT.INIT runs to its end");
             Assert::IsTrue (IsAtKermitPrompt (machine), (what + L": the help list is followed by Kermit's prompt").c_str());
 
             TypeKeys (machine, "PWD\r", "PREFIX IS", what);
+            GuestWait::RunUntilScreenStill (machine, kCeilingCycles, what + L": PWD finishes");
 
             rows = ReadScreen (machine);
 
@@ -128,12 +134,8 @@ private:
     //  keys pressed in that time, so each key is followed by this pause.
     static constexpr uint64_t  kKeyGapCycles = 60'000;
 
-    //  How often the screen is read while a program runs, the cycles run before
-    //  a missing prompt fails the test, and the cycles run after the prompt
-    //  appears.
-    static constexpr uint64_t  kPollCycles    = 250'000;
+    //  The cycles run before a missing prompt fails the test.
     static constexpr uint64_t  kCeilingCycles = 80'000'000;
-    static constexpr uint64_t  kSettleCycles  = 2'000'000;
 
 
     static std::wstring Widen (const std::string & text)
@@ -188,29 +190,24 @@ private:
     }
 
 
-    //  Types the keys, then runs until a row contains `prompt`, and a little
-    //  longer so the program is in its keyboard loop before the next key.
+    //  Until Applesoft's prompt is the last row, after a program stops or a
+    //  command finishes.
+    static void WaitForBasicPrompt (MachineHost & machine, const std::wstring & what)
+    {
+        GuestWait::RunUntil (machine, [&] () { return GuestSession::IsAtBarePrompt (machine); }, kCeilingCycles, what + L": Applesoft is at its prompt");
+    }
+
+
+    //  Types the keys, then runs until a row contains `prompt` and the program
+    //  has finished printing.
     static void TypeKeys (MachineHost & machine, const char * keys, const char * prompt, const std::wstring & what)
     {
-        uint64_t  spent = 0;
-        bool      found = false;
-
-
-
         for (const char * c = keys; *c != '\0'; c++)
         {
             KeystrokeInjector::InjectKey (machine, static_cast<Byte> (*c));
             machine.RunCycles (kKeyGapCycles);
         }
 
-        while (!found && spent < kCeilingCycles)
-        {
-            spent += machine.RunCycles (kPollCycles);
-            found  = GuestSession::AnyRowContains (ReadScreen (machine), prompt);
-        }
-
-        Assert::IsTrue (found, (what + L": no row contains " + Widen (prompt) + L" after " + Widen (keys) + L": " + Widen (JoinRows (ReadScreen (machine)))).c_str());
-
-        machine.RunCycles (kSettleCycles);
+        GuestWait::RunUntilText (machine, prompt, kCeilingCycles, what + L": after " + Widen (keys));
     }
 };

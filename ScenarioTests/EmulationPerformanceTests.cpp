@@ -9,6 +9,8 @@
 
 using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 
+#ifdef NDEBUG
+
 
 
 
@@ -20,11 +22,8 @@ using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 //  Phase 15 (User Story 6, FR-042 / SC-007). These tests are meaningful
 //  only against the optimized build: in Debug builds the EmuCpu / bus /
 //  device dispatch is unoptimized and the measurements have no relation
-//  to shipping performance. The whole class is conditionally compiled
-//  on NDEBUG (set by Release configurations of UnitTest.vcxproj). In
-//  Debug builds the class still exists with a single sentinel method so
-//  CppUnitTestFramework discovery doesn't complain — it reports
-//  Inconclusive.
+//  to shipping performance. The class is compiled only with NDEBUG, which
+//  the Release configurations set.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -141,8 +140,6 @@ public:
     }
 
 
-#ifdef NDEBUG
-
     ////////////////////////////////////////////////////////////////////////
     //
     //  CycleEmulation_MeetsBudget — T123. Single run; must complete
@@ -242,8 +239,6 @@ public:
         }
     }
 
-
-#ifdef NDEBUG
 
     ////////////////////////////////////////////////////////////////////////
     //
@@ -396,25 +391,6 @@ public:
 
         Assert::IsTrue (fluxMs <= bitMs * kSanityRatio, msg);
     }
-
-#endif // NDEBUG
-
-
-#else // !NDEBUG
-
-    ////////////////////////////////////////////////////////////////////////
-    //
-    //  Debug build sentinel — perf measurements are meaningless against
-    //  the unoptimized build. Skip cleanly and document why.
-    //
-    ////////////////////////////////////////////////////////////////////////
-
-    TEST_METHOD (CycleEmulation_SkippedInDebug)
-    {
-        Logger::WriteMessage (
-            L"PerformanceTests are Release-only (NDEBUG). Skipped in Debug.");
-    }
-
-#endif // NDEBUG
 };
 
+#endif // NDEBUG
