@@ -59,27 +59,45 @@ the next save without packing it again.
 
 ## Disk image files changed after the save
 
-Each disk is mounted from the bytes in the state. A disk whose image file has
-another identity and other bytes than the state is handled a moment later:
+Each disk is mounted from the bytes in the state. A changed file is found by its
+size and time, and then by its bytes. The rules are the same for every type of
+disk, and for a state the user loads and an automatic resume at startup or on a
+machine switch:
 
-| Load | Unflushed writes 0 | Unflushed writes 1 |
+| The disk's file | Unflushed writes 0 | Unflushed writes 1 |
 |---|---|---|
-| the user loads a state file | a prompt offers the file or the state's disk | the state's disk goes to a new file, then the prompt |
-| automatic resume, at startup or on a machine switch | the file is mounted with no prompt | the state's disk goes to a new file, then the prompt |
+| as it was at the save, or with the state's bytes | the disk is on its file | the writes are flushed to the file |
+| changed | the disk is in memory, and a prompt appears | the disk goes to a new file, and a prompt appears |
+| missing, locked by another program or unreadable | the disk is in memory, with the "Save as..." infobar | the disk goes to a new file, with a notice |
+| write-protected, with the state's bytes | the disk is on its file, write-protected | the disk is in memory, with the "Save as..." infobar |
 
-A hard disk or 3.5-inch disk follows the same table, with these additions:
+A new file that can't be written has the disk in memory instead. A new file is
+beside the first one: `.hdv`, `.po` or `.woz` for a hard disk or 3.5-inch disk,
+with the date and time in its file name. A 5.25-inch disk with a missing file has
+the deleted-file prompt, and one with unflushed writes and a write-protected file
+goes to a new file at its next flush, with a notice.
 
-- A file with the same size and time, or the same bytes as the state's disk, is
-  back in the drive, and unflushed writes are flushed to it.
-- When a hard disk's changed file is used, the machine restarts. An automatic
-  resume that uses one starts cold, with a notice.
-- When the file is missing, the state's disk is in memory, or in a new file when
-  it had unflushed writes. A hard disk in memory has the infobar with "Save
-  as...".
-- A write-protected file with the same bytes is in the drive, and a disk with
-  unflushed writes is in memory.
-- A new file is beside the first one: `.hdv`, `.po` or `.woz`, with the date and
-  time in its file name.
+The prompt is "Disk modified outside Casso", with "Insert the modified disk" and
+"Keep your current version", which is the default. Its first line is "This disk's
+file changed after the state was saved." The same prompt appears for a file that
+changes while the machine runs, with the first line for that case. The changed
+file is never written.
+
+- "Insert the modified disk" for a hard disk restarts the machine.
+- "Keep your current version" puts the disk in a new file when it isn't in one.
+- Each changed disk has a prompt.
+
+## Disks that can't be loaded
+
+No disk image file has to open for a load to succeed. A load that fails for a
+disk doesn't change the machine:
+
+| Cause | Error |
+|---|---|
+| a packed image that doesn't unpack, a wrong hash or a wrong size | "The state file is incomplete or was modified." |
+| an image that doesn't fit its drive, or a drive the machine doesn't have | the same; also an assert, since Casso doesn't write one |
+| a disk in the machine with writes that can't be saved to any file | "\"<file>\" has changes that couldn't be saved, so nothing was loaded." |
+| any other failure | "The machine's state in the file could not be read, so nothing was loaded." |
 
 ## Machine state header
 
