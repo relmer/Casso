@@ -234,16 +234,19 @@ void EmulatorShell::OnCpuThreadStop()
 void EmulatorShell::DispatchCpuCommand (const EmulatorCommand & cmd)
 {
     InputRecord  input;
-    bool         isDiscard = cmd.id == IDM_MACHINE_POWERCYCLE && cmd.payload.starts_with (kDiscardHistoryPayload);
-    bool         isSaved   = cmd.id == IDM_DISK_RESOLVE_SAVED;
+    bool         isDiscard   = cmd.id == IDM_MACHINE_POWERCYCLE && cmd.payload.starts_with (kDiscardHistoryPayload);
+    bool         isSaved     = cmd.id == IDM_DISK_RESOLVE_SAVED;
+    bool         isStateLoad = cmd.id == IDM_FILE_LOAD_STATE;
 
 
 
     // A change posted while the machine was live can arrive behind a reverse
     // command queued ahead of it, with the machine then behind live and the
     // question never put. The history after this point is dropped first, as
-    // a yes to the question drops it, so the journal matches the machine.
-    if (!isDiscard && DivergenceGate::IsStateChangingCommand (cmd.id) && m_debugger->GetHistory().IsBehindLive())
+    // a yes to the question drops it, so the journal matches the machine. A
+    // state load drops it only after the state's checks pass, so a declined
+    // load changes nothing.
+    if (!isDiscard && !isStateLoad && DivergenceGate::IsStateChangingCommand (cmd.id) && m_debugger->GetHistory().IsBehindLive())
     {
         m_debugger->DivergeHistory();
     }

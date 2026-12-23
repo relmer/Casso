@@ -4575,6 +4575,9 @@ either again.
   NOT fail the load of a state. A disk image in the state file that is damaged,
   or doesn't fit its drive, MUST be reported as a damaged state file, with
   nothing loaded.
+- **FR-459**: Loading a state while the machine is behind live MUST drop the
+  later history only after the state's checks pass. A state file that can't be
+  read or loaded MUST NOT change the history or the position in it.
 
 ### Key Entities
 

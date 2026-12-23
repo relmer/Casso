@@ -288,6 +288,19 @@ HRESULT EmulatorShell::LoadMachineStateBytes (
         CHRF (hr, outError = MachineStateFile::MakeError ("damaged state file", "The file is not a complete Casso machine state."));
     }
 
+    // With no machine to build, every check runs here.
+    if (!isOtherMachine && !isOtherCards)
+    {
+        hr = MachineStateFile::Check (m_machine, contents, outError);
+        CHR (hr);
+    }
+
+    //  The load goes ahead, so the history after this point is dropped.
+    if (m_debugger->GetHistory().IsBehindLive())
+    {
+        m_debugger->DivergeHistory();
+    }
+
     // The switch saves the outgoing machine's automatic state as any switch
     // does, but the state being loaded replaces the incoming machine's, so
     // its automatic state is not resumed.
