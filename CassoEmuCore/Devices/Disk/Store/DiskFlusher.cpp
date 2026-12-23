@@ -162,6 +162,53 @@ bool DiskFlusher::RescueOnTheWayOut (DiskBay & entry, const string & original)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  DiskFlusher::AskAboutConflict
+//
+//  Puts up the question about a changed file whose disk was just saved to a
+//  new one. A change with a stated intent has no question: the change monitor
+//  acts on it at its next pass. False when there is nowhere to put it.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DiskFlusher::AskAboutConflict (DiskBay & entry, const string & copyPath)
+{
+    bool  isStated = false;
+    bool  isAsked  = false;
+
+
+
+    if (!m_hooks.askSink)
+    {
+        return false;
+    }
+
+    {
+        std::lock_guard<std::mutex>  guard (m_bays.GetPendingMutex());
+
+        isStated = entry.sharedState.GetPending().seen && entry.sharedState.GetPending().intent != ExternalChangeIntent::Unstated;
+    }
+
+    if (isStated)
+    {
+        return true;
+    }
+
+    isAsked = m_hooks.askSink (entry.slot, entry.drive,
+                               ChangePrompt::Compose (entry.path, entry.drive, ChangeAction::Ask,
+                                                      copyPath, true, entry.sharedState.GetChangeFound()));
+
+    entry.sharedState.SetAskedAction    (ChangeAction::Ask);
+    entry.sharedState.SetAskOutstanding (isAsked);
+
+    return isAsked;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  FlushEntry
 //
 //  Centralized flush helper. Dispatches through SetFlushSink when the test
@@ -291,6 +338,13 @@ HRESULT DiskFlusher::FlushEntry (DiskBay & entry, FlushMoment moment)
             //  The copy is on disk under the name that dialog is showing, so
             //  either answer still does what it says.
             if (asked)
+            {
+                BAIL_OUT_IF (true, S_OK);
+            }
+
+            //  The copy is safe, so the user picks a version, as when the
+            //  change monitor finds the change first.
+            if (moment == FlushMoment::Running && current.recorded && AskAboutConflict (entry, preservedPath))
             {
                 BAIL_OUT_IF (true, S_OK);
             }

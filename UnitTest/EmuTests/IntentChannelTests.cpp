@@ -115,20 +115,6 @@ public:
 
 
 
-    //  The intent for a file changed since a machine state was saved is only
-    //  for this process.
-    TEST_METHOD (AChangeSinceASaveIsNotAMessage)
-    {
-        std::vector<Byte>            bytes = Win32IntentChannel::Encode (kImagePath, ExternalChangeIntent::ChangedSinceSave);
-        Win32IntentChannel::Payload  payload;
-
-
-
-        Assert::IsFalse (Win32IntentChannel::Decode (bytes.data(), bytes.size(), payload));
-    }
-
-
-
     TEST_METHOD (ARefusedPayloadLeavesNothingBehindInTheOutput)
     {
         std::vector<Byte>            bytes = Win32IntentChannel::Encode (kImagePath,

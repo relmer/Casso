@@ -174,7 +174,7 @@ private:
         Assert::AreEqual (cards, MachineCards::Write (machine->GetConfig()),
                           std::format (L"{} builds the cards it was saved with", path.filename().wstring()).c_str());
 
-        hr = MachineStateFile::Apply (*machine, contents, StateLoadKind::LoadedByUser, error);
+        hr = MachineStateFile::Apply (*machine, contents, error);
         AssertSucceeded (hr, std::format (L"{} loads into a {}: {} {}", path.filename().wstring(), contents.machineName,
                                           TextEncoding::NarrowToWide (error.label), TextEncoding::NarrowToWide (error.detail)).c_str());
 

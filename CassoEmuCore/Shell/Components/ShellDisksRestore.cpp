@@ -139,8 +139,8 @@ std::wstring ShellDisks::GetImageDriveTitle (int slot, int drive) const
 
 void ShellDisks::AskAboutSavedChange (const RestoredImage & image)
 {
-    ChangePrompt      prompt = ChangePrompt::ComposeSavedChange (GetUtf8FileName (image.path), GetImageDriveTitle (image.slot, image.drive),
-                                                                 image.isHardDisk, GetUtf8FileName (image.newPath));
+    ChangePrompt      prompt = ChangePrompt::ComposeQuestion (GetUtf8FileName (image.path), GetImageDriveTitle (image.slot, image.drive), image.isHardDisk,
+                                                              GetUtf8FileName (image.newPath), !image.newPath.empty(), ChangeFound::OnStateLoad);
     DialogDefinition  def;
     int               choice = 0;
 

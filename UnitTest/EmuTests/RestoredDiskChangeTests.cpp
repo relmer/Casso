@@ -80,7 +80,8 @@ public:
     }
 
 
-    TEST_METHOD (AChangedFileReplacesACleanDisk)
+    //  The state's disk is in the drive until the user picks the file.
+    TEST_METHOD (AChangedFileIsOffered)
     {
         SharedImageRig  rig;
         Saved           saved = Save (rig, kImagePath);
@@ -88,36 +89,12 @@ public:
 
 
         rig.WriteImage (kImagePath, kNewFill);
+
         Restore (rig, kSlot, kImagePath, saved, false);
-
-        Assert::IsTrue (saved.bytes == Read (rig, kSlot), L"the machine resumes with the state's disk");
-
-        Settle (rig);
-
-        Assert::IsTrue (rig.files[kImagePath] == Read (rig, kSlot), L"the file's bytes are mounted");
-        Assert::AreEqual<size_t> (0, rig.questions.size(), L"with no question");
-        Assert::AreEqual<size_t> (0, rig.reports.size(), L"and no notice, since nothing indicates what changed it");
-        Assert::AreEqual<size_t> (0, rig.PreservedPaths().size(), L"and no copy was needed");
-        Assert::AreEqual (0, rig.restarts);
-        Assert::IsTrue   (rig.store.GetSharedState (kSlot, kDrive)->GetIdentity().Matches (rig.identities[kImagePath]));
-    }
-
-
-    //  A state the user loaded: the state's disk stays in the drive until the
-    //  user picks the file.
-    TEST_METHOD (AChangedFileIsOfferedAfterAUserLoad)
-    {
-        SharedImageRig  rig;
-        Saved           saved = Save (rig, kImagePath);
-
-
-
-        rig.WriteImage (kImagePath, kNewFill);
-
-        Restore (rig, kSlot, kImagePath, saved, false, StateLoadKind::LoadedByUser);
         Settle (rig);
 
         Assert::AreEqual<size_t> (1, rig.questions.size(), L"the user picks a version");
+        Assert::IsTrue (rig.questions[0].message.starts_with (L"This disk's file changed after the state was saved."));
         Assert::IsTrue (saved.bytes == Read (rig, kSlot), L"the state's disk is in the drive until then");
         Assert::AreEqual<size_t> (0, rig.PreservedPaths().size(), L"and no copy was needed");
 
@@ -127,22 +104,32 @@ public:
     }
 
 
-    TEST_METHOD (AnUnmodifiedFileIsNotOfferedAfterAUserLoad)
+    //  The guest writes while the question is up, and the user picks the file.
+    TEST_METHOD (AWriteWhileTheQuestionIsUpIsSavedBeforeTheReload)
     {
         SharedImageRig  rig;
         Saved           saved = Save (rig, kImagePath);
+        vector<Byte>    guest;
 
 
 
-        Restore (rig, kSlot, kImagePath, saved, false, StateLoadKind::LoadedByUser);
+        rig.WriteImage (kImagePath, kNewFill);
+
+        Restore (rig, kSlot, kImagePath, saved, false);
         Settle (rig);
+        WriteAsGuest (rig, kSlot);
+        guest = Read (rig, kSlot);
 
-        Assert::AreEqual<size_t> (0, rig.questions.size());
+        rig.store.GetChangeActions().ResolvePendingChange (kSlot, kDrive, ChangeAction::ReloadInPlace, "");
+
+        Assert::IsTrue (rig.files[kImagePath] == Read (rig, kSlot), L"the file's bytes are mounted");
+        Assert::AreEqual<size_t> (1, rig.PreservedPaths().size(), L"the guest's disk is in a new file");
+        Assert::IsTrue (guest == rig.files[rig.PreservedPaths()[0]]);
     }
 
 
-    //  Each change after the reload is an ordinary one.
-    TEST_METHOD (AChangeAfterTheReloadIsAsked)
+    //  A change after the answer was found while the machine was running.
+    TEST_METHOD (AChangeAfterTheAnswerIsAskedAgain)
     {
         SharedImageRig  rig;
         Saved           saved = Save (rig, kImagePath);
@@ -152,11 +139,13 @@ public:
         rig.WriteImage (kImagePath, kNewFill);
         Restore (rig, kSlot, kImagePath, saved, false);
         Settle (rig);
+        rig.store.GetChangeActions().ResolvePendingChange (kSlot, kDrive, ChangeAction::ReloadInPlace, "");
 
         rig.WriteImage (kImagePath, kSavedFill);
         rig.FireAndSettle (kImagePath);
 
-        Assert::AreEqual<size_t> (1, rig.questions.size());
+        Assert::AreEqual<size_t> (2, rig.questions.size());
+        Assert::IsTrue (rig.questions[1].message.starts_with (L"Another program modified this disk while it was mounted in Casso:"));
     }
 
 
@@ -184,7 +173,7 @@ public:
     }
 
 
-    TEST_METHOD (ChangedFilesInTwoSlotsAreBothMounted)
+    TEST_METHOD (ChangedFilesInTwoSlotsAreBothAsked)
     {
         SharedImageRig  rig;
         Saved           saved = Save (rig, kImagePath);
@@ -199,10 +188,9 @@ public:
         Restore (rig, kSlot,      kImagePath, saved, false);
         Settle (rig);
 
-        Assert::IsTrue (rig.files[kOtherPath] == Read (rig, kOtherSlot), L"slot 5's changed file");
-        Assert::IsTrue (rig.files[kImagePath] == Read (rig, kSlot),      L"slot 6's changed file");
-        Assert::AreEqual<size_t> (0, rig.questions.size());
-        Assert::AreEqual<size_t> (0, rig.reports.size());
+        Assert::IsTrue (other.bytes == Read (rig, kOtherSlot), L"slot 5 has the state's disk");
+        Assert::IsTrue (saved.bytes == Read (rig, kSlot),      L"slot 6 has the state's disk");
+        Assert::AreEqual<size_t> (2, rig.questions.size(), L"each drive has a question");
     }
 
 
@@ -223,7 +211,12 @@ public:
 
         Assert::IsTrue (changed == rig.files[kImagePath], L"the changed file has its bytes");
         Assert::AreEqual<size_t> (1, rig.PreservedPaths().size(), L"the guest's disk went to a new file");
-        Assert::AreEqual (rig.PreservedPaths()[0], rig.store.GetSourcePath (kSlot, kDrive), L"which the drive has now");
+        Assert::AreEqual<size_t> (1, rig.questions.size(), L"and the user picks a version");
+
+        rig.store.GetChangeActions().ResolvePendingChange (kSlot, kDrive, ChangeAction::KeepHeld, "");
+
+        Assert::AreEqual (rig.PreservedPaths()[0], rig.store.GetSourcePath (kSlot, kDrive), L"the disk is on the new file");
+        Assert::IsTrue   (changed == rig.files[kImagePath]);
     }
 
 
@@ -334,7 +327,7 @@ public:
 
         Assert::IsTrue   (changed == rig.files[kOtherPath], L"slot 5's changed file has its bytes");
         Assert::AreEqual (std::string (kImagePath), rig.store.GetSourcePath (kSlot, kDrive), L"slot 6 has its file");
-        Assert::AreEqual<size_t> (0, rig.questions.size(), L"and no question");
+        Assert::AreEqual<size_t> (1, rig.questions.size(), L"only slot 5's disk has a question");
     }
 
 
@@ -356,10 +349,9 @@ private:
     }
 
 
-    static void Restore (SharedImageRig & rig, int slot, const std::string & path, const Saved & saved, bool hasUnflushedWrites,
-                         StateLoadKind kind = StateLoadKind::AutomaticResume)
+    static void Restore (SharedImageRig & rig, int slot, const std::string & path, const Saved & saved, bool hasUnflushedWrites)
     {
-        AssertSucceeded (rig.store.MountRestored (slot, kDrive, path, DiskFormat::Dsk, saved.bytes, saved.identity, hasUnflushedWrites, kind));
+        AssertSucceeded (rig.store.MountRestored (slot, kDrive, path, DiskFormat::Dsk, saved.bytes, saved.identity, hasUnflushedWrites));
     }
 
 

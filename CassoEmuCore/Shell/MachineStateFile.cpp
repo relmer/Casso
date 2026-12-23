@@ -365,14 +365,13 @@ Error:
 HRESULT MachineStateFile::Apply (
     MachineHost                 & machine,
     const MachineStateContents  & contents,
-    StateLoadKind                 kind,
     MachineStateError           & outError)
 {
     std::vector<RestoredImage>  images;
 
 
 
-    return Apply (machine, contents, kind, images, outError);
+    return Apply (machine, contents, images, outError);
 }
 
 
@@ -393,7 +392,6 @@ HRESULT MachineStateFile::Apply (
 HRESULT MachineStateFile::Apply (
     MachineHost                 & machine,
     const MachineStateContents  & contents,
-    StateLoadKind                 kind,
     std::vector<RestoredImage>  & outImages,
     MachineStateError           & outError)
 {
@@ -434,7 +432,7 @@ HRESULT MachineStateFile::Apply (
     store.SetMediaRetention (true);
     isStaged = true;
 
-    hr = RestoreDisks (machine, contents, kind, flushed);
+    hr = RestoreDisks (machine, contents, flushed);
     CHRF (hr, outError = MakeError ("disk not restored", "A disk in the state file could not be mounted."));
 
     if (contents.hasImages)
@@ -1082,7 +1080,6 @@ Error:
 HRESULT MachineStateFile::RestoreDisks (
     MachineHost                 & machine,
     const MachineStateContents  & contents,
-    StateLoadKind                 kind,
     std::vector<DiskImage *>    & outFlushed)
 {
     HRESULT            hr     = S_OK;
@@ -1110,7 +1107,7 @@ HRESULT MachineStateFile::RestoreDisks (
 
             if (saved != nullptr)
             {
-                hr = store.MountRestored (slot, drive, saved->path, saved->format, saved->image, saved->identity, saved->hasUnflushedWrites, kind);
+                hr = store.MountRestored (slot, drive, saved->path, saved->format, saved->image, saved->identity, saved->hasUnflushedWrites);
                 CHR (hr);
 
                 image = store.GetImage (slot, drive);

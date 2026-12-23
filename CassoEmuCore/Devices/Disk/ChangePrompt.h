@@ -88,10 +88,6 @@ enum class ChangeAuthor
 
     //  Anything else. The watcher saw the file change and that is all it saw.
     AnotherProgram,
-
-    //  The file changed between a machine state's save and its resume. It may
-    //  have been another machine in Casso, so no notice is composed.
-    BeforeResume,
 };
 
 
@@ -181,7 +177,18 @@ struct ChangePrompt
     static ChangePrompt  Compose (const std::string & imagePath, int drive,
                                   ChangeAction action,
                                   const std::string & copyPath   = std::string(),
-                                  bool copyAlreadyWritten        = false);
+                                  bool copyAlreadyWritten        = false,
+                                  ChangeFound found              = ChangeFound::WhileRunning);
+
+    //  The question itself, which Compose uses for a 5.25-inch disk and the
+    //  shell for a hard disk or 3.5-inch disk. `copyFile` is the new file the
+    //  disk has been saved to, or will be, and is empty when that file isn't
+    //  known yet. `file` and `copyFile` have no folder, and `drive` is the
+    //  drive's title. Using a hard disk's changed file restarts the machine.
+    static ChangePrompt  ComposeQuestion (const std::wstring & file, const std::wstring & drive,
+                                          bool isHardDisk,
+                                          const std::wstring & copyFile, bool isCopyWritten,
+                                          ChangeFound found);
 
     //  The notice shown once contents were reloaded, whether the write said
     //  what it was for or the user answered the question above.
@@ -221,14 +228,6 @@ struct ChangePrompt
                                              const std::string & attemptedPath,
                                              HRESULT             reason,
                                              SaveFailureCause    cause);
-
-    //  The question about a hard disk or 3.5-inch disk whose file changed
-    //  after the machine state just loaded was saved. The drive has the
-    //  state's disk. `copyFile` is the new file it was saved to, or empty when
-    //  the second button saves it. `file` and `copyFile` have no folder, and
-    //  `drive` is the drive's title. Using a hard disk's changed file restarts the machine.
-    static ChangePrompt  ComposeSavedChange (const std::wstring & file, const std::wstring & drive,
-                                             bool isHardDisk, const std::wstring & copyFile);
 
     //  What is shown when the file behind a mounted disk has gone or can no
     //  longer be read, with the offer to write out what is still in memory.

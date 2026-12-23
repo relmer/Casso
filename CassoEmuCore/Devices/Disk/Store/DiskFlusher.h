@@ -96,6 +96,7 @@ private:
                                     const string & attemptedPath, HRESULT hrKeep,
                                     const string & original);
     bool     RescueOnTheWayOut     (DiskBay & entry, const string & original);
+    bool     AskAboutConflict      (DiskBay & entry, const std::string & copyPath);
 
     DiskBayTable          & m_bays;
     const DiskStoreHooks  & m_hooks;

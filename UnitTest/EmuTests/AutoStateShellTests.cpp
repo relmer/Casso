@@ -211,7 +211,7 @@ public:
         hr = MachineStateFile::Parse (bytes, contents, error);
         AssertSucceeded (hr, L"Parse");
 
-        hr = MachineStateFile::Apply (shell->GetMachine(), contents, StateLoadKind::LoadedByUser, images, error);
+        hr = MachineStateFile::Apply (shell->GetMachine(), contents, images, error);
         AssertSucceeded (hr, L"the state loads");
 
         shell->GetDisks().ReportRestoredImages (images);

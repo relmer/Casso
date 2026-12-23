@@ -21,6 +21,7 @@ void MountedImageState::Mount (const ImageIdentity & identity)
     m_askOutstanding    = false;
     m_askedAction       = ChangeAction::Ignore;
     m_ejectWhenAnswered = false;
+    m_changeFound       = ChangeFound::WhileRunning;
 
     ClearPreserved();
 
@@ -49,6 +50,7 @@ void MountedImageState::Eject()
     m_askOutstanding    = false;
     m_askedAction       = ChangeAction::Ignore;
     m_ejectWhenAnswered = false;
+    m_changeFound       = ChangeFound::WhileRunning;
 
     ClearPreserved();
 
@@ -162,7 +164,8 @@ bool MountedImageState::IsSettled (int64_t nowMs) const
 
 void MountedImageState::ClearPending()
 {
-    m_pending = PendingChange();
+    m_pending     = PendingChange();
+    m_changeFound = ChangeFound::WhileRunning;
 
     return;
 }

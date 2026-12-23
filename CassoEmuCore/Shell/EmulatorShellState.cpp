@@ -283,7 +283,7 @@ HRESULT EmulatorShell::LoadMachineStateBytes (
 
     m_debugger->GetHistory().StopRecording();
 
-    hr = MachineStateFile::Apply (m_machine, contents, StateLoadKind::LoadedByUser, images, outError);
+    hr = MachineStateFile::Apply (m_machine, contents, images, outError);
 
     m_debugger->GetHistory().StartRecording();
 
@@ -507,7 +507,7 @@ HRESULT EmulatorShell::ResumeMachineState (const MachineStateContents & contents
 
 
 
-    hr = MachineStateFile::Apply (m_machine, contents, StateLoadKind::AutomaticResume, images, outError);
+    hr = MachineStateFile::Apply (m_machine, contents, images, outError);
     CHR (hr);
 
     m_disks->ReportRestoredImages (images);

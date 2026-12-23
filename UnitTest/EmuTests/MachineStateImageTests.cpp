@@ -58,7 +58,7 @@ public:
 
         AddHardDisk (io, kScsiPath,    kBlocks);
         AddHardDisk (io, kProFilePath, kBlocks);
-        AddHardDisk (io, kSiderPath,   BlockDeviceMedia::kSider20MbBlocks);
+        AddHardDisk (io, kSiderPath,   BlockDeviceMedia::kSider10MbBlocks);
         AddFile     (io, kOldPath, kOldMark);
         AddWoz      (io, kWozPath, kNewMark);
 
@@ -240,7 +240,7 @@ public:
         WriteMark  (machine, kScsiSlot, kScsiDrive, 0x11);
         WriteTrack (*machine.GetStorage().FindFloppy35 (kUniDiskSlot, 0), kWriteMark);
 
-        hr = MachineStateFile::Apply (machine, contents, StateLoadKind::LoadedByUser, restored, error);
+        hr = MachineStateFile::Apply (machine, contents, restored, error);
         Assert::IsTrue   (FAILED (hr));
         Assert::IsTrue   (restored.empty());
 
@@ -355,7 +355,7 @@ public:
         contents.hasImages = false;
         contents.images.clear();
 
-        AssertSucceeded (MachineStateFile::Apply (machine, contents, StateLoadKind::LoadedByUser, restored, error), L"Apply");
+        AssertSucceeded (MachineStateFile::Apply (machine, contents, restored, error), L"Apply");
         Assert::IsTrue   (restored.empty());
         Assert::AreEqual<int> (0x11, ReadMark (machine, kScsiSlot, kScsiDrive));
     }
@@ -430,7 +430,7 @@ private:
             MakeScsiCard    (hasDisks ? kScsiPath : ""),
             MakeUniDiskCard (hasDisks ? kOldPath  : ""),
             MakeCard (kProFileSlot, kpszProFileCardDevice, { MakePort (kpszProFile5Device, hasDisks ? kProFilePath : "") }),
-            MakeCard (kSiderSlot,   kpszSiderCardDevice,   { MakePort (kpszSider20Device,  hasDisks ? kSiderPath   : "") }),
+            MakeCard (kSiderSlot,   kpszSiderCardDevice,   { MakePort (kpszSider10Device,  hasDisks ? kSiderPath   : "") }),
             MakeCard (kApple35Slot, kpszApple35CardDevice, { MakePort (kpszApple35DriveDevice, ""), MakePort (kpszApple35DriveDevice, hasDisks ? kWozPath : "") }),
         };
     }
@@ -506,6 +506,6 @@ private:
 
 
         AssertSucceeded (hr, L"Parse");
-        return MachineStateFile::Apply (machine, contents, StateLoadKind::AutomaticResume, outRestored, error);
+        return MachineStateFile::Apply (machine, contents, outRestored, error);
     }
 };
