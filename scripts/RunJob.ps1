@@ -78,16 +78,15 @@ $kIdleMemoryGB    = 24
 $kIdleCpuLoad     = 50
 $kJobsAllowedHere = @('release', 'analysis', 'unit', 'asan')
 
-#  Typical minutes in the build lane and the test lane. For the gate, which
-#  takes a lane for one step at a time, these are for one step.
-$kLaneMinutes = @{
-    debug    = @{ Build = 3; Test = 0 }
-    release  = @{ Build = 5; Test = 0 }
-    analysis = @{ Build = 6; Test = 0 }
-    unit     = @{ Build = 4; Test = 2 }
-    asan     = @{ Build = 5; Test = 2 }
-    scenario = @{ Build = 4; Test = 9 }
-    gate     = @{ Build = 5; Test = 5 }
+#  Typical minutes for a job with no other job running beside it.
+$kJobMinutes = @{
+    debug    = 3
+    release  = 5
+    analysis = 6
+    unit     = 6
+    asan     = 7
+    scenario = 13
+    gate     = 24
 }
 
 #  The compiler's and linker's out-of-memory errors.
@@ -133,36 +132,50 @@ function Get-BusyReason {
 
 
 #
-#  Returns about how many minutes a new job would wait in the build machine's
-#  lanes. A step that is running counts for half of its usual time.
+#  Returns about how many minutes a new job would wait for a slot on the build
+#  machine. One job that is running counts for half of its usual time, and two
+#  that run at once each take twice as long.
 #
 function Get-WaitMinutes {
-    param([object[]]$Active, [string]$NewJob)
+    param([object[]]$Active)
 
-    $build = 0.0
-    $test  = 0.0
+    $slots   = [Math]::Max(1, [int]($Active | Select-Object -First 1).Slots)
+    $running = [System.Collections.Generic.List[double]]::new()
+    $line    = [System.Collections.Generic.Queue[double]]::new()
+    $wait    = 0.0
 
     foreach ($other in $Active) {
-        $usual = $kLaneMinutes[[string]$other.Job]
+        $usual = $kJobMinutes[[string]$other.Job]
 
         if (-not $usual) {
             continue
         }
 
-        switch -Regex ($other.State) {
-            '\bbuilding'       { $build += $usual.Build / 2; $test += $usual.Test }
-            '\btesting'        { $test  += $usual.Test / 2 }
-            'waiting to test'  { $test  += $usual.Test }
-            'waiting to build|waiting for its worktree|starting' { $build += $usual.Build; $test += $usual.Test }
+        if ($other.State -match '\bbuilding|\btesting') {
+            $running.Add($usual / 2)
+        }
+        else {
+            $line.Enqueue($usual)
         }
     }
 
-    if ($kLaneMinutes[$NewJob].Test -eq 0) {
-        return $build
-    }
+    while ($true) {
+        while ($running.Count -lt $slots -and $line.Count -gt 0) {
+            $running.Add($line.Dequeue())
+        }
 
-    #  The test lane empties while the new job waits and builds.
-    return [Math]::Max($build, $test - $kLaneMinutes[$NewJob].Build)
+        if ($running.Count -lt $slots) {
+            return $wait
+        }
+
+        #  Until the shortest one ends.
+        $running.Sort()
+        $least = $running[0]
+        $wait += $least * $running.Count
+
+        $rest    = @($running | Select-Object -Skip 1 | ForEach-Object { $_ - $least })
+        $running = [System.Collections.Generic.List[double]]::new([double[]]$rest)
+    }
 }
 
 
@@ -204,7 +217,7 @@ function Get-HereReason {
         return ''
     }
 
-    $wait = Get-WaitMinutes $active $Job
+    $wait = Get-WaitMinutes $active
 
     if ($wait -lt $kLongWaitMinutes) {
         return ''
