@@ -884,6 +884,10 @@
     <ClCompile Include="EmuTests\BlockBootBuilderTests.cpp" />
     <ClCompile Include="EmuTests\BootDiskTests.cpp" />
     <ClCompile Include="EmuTests\LaunchBootTests.cpp" />
+    <ClCompile Include="EmuTests\Apple2cClosedAppleResetTests.cpp" />
+    <ClCompile Include="EmuTests\Apple2cPlusMachineTests.cpp" />
+    <ClCompile Include="EmuTests\Apple2cMemoryExpansionTests.cpp" />
+    <ClCompile Include="Floppy35Tests\DiskPortPowerOnTests.cpp" />
     <ClCompile Include="EmuTests\GameBootTests.cpp" />
     <ClCompile Include="EmuTests\DiskWritePathTests.cpp" />
     <ClCompile Include="EmuTests\FiveAndThreeGuestReadTests.cpp" />
