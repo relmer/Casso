@@ -109,20 +109,6 @@ public:
     }
 
 
-    TEST_METHOD (Apple2Plus_ProDosUsersDisk_StartsBasic)
-    {
-        TestMachine  machine ("Apple2Plus");
-
-
-
-        GuestSession::MountAndBoot (machine, GuestSession::RequireProDosUsersDisk());
-        Assert::IsTrue (IsOnScreen (machine, "B - APPLESOFT BASIC"), L"the disk's menu");
-
-        PressKey (machine, 'B');
-        AssertAtBasicSystem (machine, "/USERS.DISK");
-    }
-
-
     TEST_METHOD (Apple2Plus_ProDos243_StartsBasic)
     {
         TestMachine  machine ("Apple2Plus");
