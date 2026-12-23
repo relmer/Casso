@@ -240,7 +240,7 @@ HRESULT MachineStateFile::Check (
 {
     HRESULT  hr            = S_OK;
     bool     isSameMachine = contents.machineName == machine.GetCurrentMachineName();
-    bool     isSameRoms    = contents.romIdentity == machine.GetRomIdentity();
+    bool     isSameRoms    = machine.HasRomIdentity (contents.romIdentity);
 
 
 

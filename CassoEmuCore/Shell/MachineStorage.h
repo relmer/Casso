@@ -5,6 +5,7 @@
 #include "Devices/BlockDevice/IReplayMedia.h"
 #include "Devices/Disk/IDiskImage.h"
 #include "Shell/FloppyMedium.h"
+#include "Shell/MachineRomIdentity.h"
 
 class BlockDeviceMedia;
 class Disk2Controller;
@@ -151,6 +152,9 @@ public:
     void  AddDisk2Roms            (int cardSlot, std::vector<Byte> rom16, std::vector<Byte> rom13, class RomDevice * device);
     void  ClearDisk2Roms          ();
 
+    //  The boot ROM pairs added with AddDisk2Roms, for the ROM identity.
+    const std::vector<DiskBootRoms>  & GetBootRoms () const { return m_bootRoms; }
+
     //  The hard disks, ProFiles and 3.5-inch drives, in an order two machines
     //  built from one configuration share. A replay on a second machine
     //  copies the first machine's disks (CopyReplayMedia, on the thread that
@@ -213,4 +217,5 @@ private:
     Floppy35MoveListener                m_floppy35MovedListener;
     std::shared_ptr<HostFileVersions>   m_floppy35Versions;
     std::vector<Disk2Roms>              m_disk2Roms;
+    std::vector<DiskBootRoms>           m_bootRoms;
 };

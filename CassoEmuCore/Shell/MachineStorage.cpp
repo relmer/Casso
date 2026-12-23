@@ -1132,6 +1132,7 @@ void MachineStorage::AddDisk2Roms (int cardSlot, std::vector<Byte> rom16, std::v
     roms.rom13    = std::move (rom13);
     roms.device   = device;
 
+    m_bootRoms.push_back  ({ roms.rom16, roms.rom13 });
     m_disk2Roms.push_back (std::move (roms));
 }
 
@@ -1148,6 +1149,7 @@ void MachineStorage::AddDisk2Roms (int cardSlot, std::vector<Byte> rom16, std::v
 void MachineStorage::ClearDisk2Roms()
 {
     m_disk2Roms.clear();
+    m_bootRoms.clear();
 }
 
 

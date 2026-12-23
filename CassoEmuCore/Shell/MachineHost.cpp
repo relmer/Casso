@@ -701,7 +701,26 @@ uint64_t MachineHost::GetRomIdentity() const
 
 
 
-    return m_romIdentity.Get (m_parts.ownedDevices, router, m_parts.apple2cRomBank.get());
+    return m_romIdentity.Get (m_parts.ownedDevices, router, m_parts.apple2cRomBank.get(), m_storage.GetBootRoms());
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  MachineHost::HasRomIdentity
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool MachineHost::HasRomIdentity (uint64_t identity) const
+{
+    const CxxxRomRouter  * router = (m_parts.mmu != nullptr) ? m_parts.mmu->GetCxxxRouter() : nullptr;
+
+
+
+    return m_romIdentity.IsMatch (identity, m_parts.ownedDevices, router, m_parts.apple2cRomBank.get(), m_storage.GetBootRoms());
 }
 
 

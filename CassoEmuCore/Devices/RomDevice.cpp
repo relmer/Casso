@@ -212,5 +212,6 @@ void RomDevice::Patch (const vector<Byte> & data)
     if (data.size() == m_data.size())
     {
         std::copy (data.begin(), data.end(), m_data.begin());
+        RomGeneration::Bump();
     }
 }
