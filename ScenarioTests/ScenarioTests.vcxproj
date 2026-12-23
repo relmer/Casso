@@ -217,7 +217,6 @@
     <ClCompile Include="CassoLinkMameSiderTests.cpp" />
     <ClCompile Include="CassoLinkUthernetBlockTests.cpp" />
     <ClCompile Include="CassoLinkUthernetVirtualDriveTests.cpp" />
-    <ClCompile Include="CassoLinkSosDiskTests.cpp" />
     <ClCompile Include="CassoLinkAdtProAudioTests.cpp" />
     <ClCompile Include="CassoLinkWizardAdtProTests.cpp" />
     <ClCompile Include="CassoLinkWizardExternalTests.cpp" />

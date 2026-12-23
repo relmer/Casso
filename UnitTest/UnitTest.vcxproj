@@ -691,6 +691,9 @@
     <ClCompile Include="CassoLink\CassoLinkSuperSerialTests.cpp" />
     <ClCompile Include="CassoLink\CassoLinkOldApplesTests.cpp" />
     <ClCompile Include="CassoLink\CassoLinkSccTests.cpp" />
+    <ClCompile Include="CassoLink\EmulatedCaptureTests.cpp" />
+    <ClCompile Include="CassoExplorer\LinkSosDiskTests.cpp" />
+    <ClCompile Include="CassoExplorer\SaveThumbnailTests.cpp" />
     <ClCompile Include="CassoLink\SerialLoaderTests.cpp" />
     <ClCompile Include="CassoLink\SessionDeadlineTests.cpp" />
     <ClCompile Include="CassoLink\ShimTests.cpp" />
@@ -1293,6 +1296,8 @@
     <ClInclude Include="CassoLink\SteppedByteStream.h" />
     <ClInclude Include="CassoLink\SscLinkRig.h" />
     <ClInclude Include="CassoLink\SccLinkRig.h" />
+    <ClInclude Include="CassoLink\CaptureMarkers.h" />
+    <ClInclude Include="CassoLink\CaptureTestTracks.h" />
     <ClInclude Include="CassoLink\ProgramPreload.h" />
     <ClInclude Include="EmuTests\SscFirmware.h" />
     <ClInclude Include="EmuTests\SscMachine.h" />
