@@ -142,6 +142,45 @@ public:
     }
 
 
+    //  AN APPLE ///'S PROFILE is one of the machine's hard disks, so its image
+    //  is changed the same way, and is saved and restored with the others.
+    TEST_METHOD (Attach_Apple3ProFile)
+    {
+        FakeDiskFileIo            io;
+        std::wstring              error;
+        HRESULT                   hr    = S_OK;
+        const ISavedImageDrive  * drive = nullptr;
+
+
+
+        AddFile (io, kOldPath, kHardDiskBlocks);
+        AddFile (io, kNewPath, kHardDiskBlocks);
+
+        TestMachine  machine ("Apple3", TestMachine::Slots::AsShipped, {}, io, [] (MachineConfig & config, MachineBuildServices &)
+        {
+            for (SlotConfig & slot : config.slots)
+            {
+                if (slot.slot == kApple3ProFileSlot)
+                {
+                    slot.ports.assign (1, PortConfig {});
+                    slot.ports[0].device = kpszProFile5Device;
+                    slot.ports[0].image  = kOldPath;
+                }
+            }
+        });
+
+        drive = machine.GetStorage().FindImageDrive (true, kApple3ProFileSlot, 0);
+
+        Assert::IsNotNull (drive);
+        Assert::AreEqual  (std::string (kOldPath), drive->GetImagePath());
+
+        hr = machine.GetStorage().AttachHardDisk (kApple3ProFileSlot, 0, kNewPath, error);
+
+        AssertSucceeded (hr);
+        Assert::AreEqual (std::string (kNewPath), drive->GetImagePath());
+    }
+
+
     //  THE CONFIRMATION'S TEXT has the reboot, the drive, the file and the
     //  machine. Reboot is the default, and Cancel is the window's close.
     TEST_METHOD (ChangeDialog_RequiresAReboot)
@@ -1412,6 +1451,7 @@ private:
     static constexpr size_t        kHistoryBudgetBytes = 64 * 1024 * 1024;
     static constexpr int           kScsiSlot           = 7;
     static constexpr int           kProFileSlot        = 4;
+    static constexpr int           kApple3ProFileSlot  = 4;
     static constexpr size_t        kHardDiskBlocks     = 4096;
     static constexpr size_t        kFloppyBlocks       = 1600;
     static constexpr const char *  kOldPath            = "old.po";

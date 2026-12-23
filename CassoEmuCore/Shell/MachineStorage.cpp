@@ -31,6 +31,8 @@
 #include "Shell/MachineParts.h"
 #include "Shell/SavedImageLoader.h"
 #include "Shell/StorageCardWiring.h"
+#include "Machines/Apple3/Apple3ProFileCard.h"
+#include "Machines/Apple3/Apple3Slots.h"
 #include "Machines/Apple3/Apple3System.h"
 
 
@@ -539,6 +541,12 @@ HRESULT MachineStorage::ChangeHardDisk (int slot, int drive, const std::string &
         }
     }
 
+    if (Apple3ProFileCard * card = (m_parts.apple3 != nullptr) ? m_parts.apple3->GetProFileCard (slot) : nullptr; card != nullptr && drive == 0)
+    {
+        media     = &card->GetDrive().GetMedia();
+        maxBlocks = card->GetDrive().GetCapacity();
+    }
+
     for (SlotConfig & entry : m_config.slots)
     {
         if (entry.slot == slot && drive >= 0 && (size_t) drive < entry.ports.size())
@@ -883,6 +891,15 @@ void MachineStorage::MatchHardDiskImages()
 {
     for (SlotConfig & entry : m_config.slots)
     {
+        Apple3ProFileCard  * apple3Card = (m_parts.apple3 != nullptr) ? m_parts.apple3->GetProFileCard (entry.slot) : nullptr;
+
+
+
+        if (apple3Card != nullptr && !entry.ports.empty() && apple3Card->GetDrive().GetMedia().IsAttached())
+        {
+            entry.ports[0].image = apple3Card->GetDrive().GetMedia().GetPath();
+        }
+
         for (AppleScsiCard * card : m_parts.refs.scsiCards)
         {
             for (size_t i = 0; card->GetSlot() == entry.slot && i < entry.ports.size() && i < (size_t) AppleScsiCard::kTargets; i++)
@@ -1308,6 +1325,18 @@ void MachineStorage::VisitHardDisks (const std::function<void (BlockDeviceMedia 
         for (size_t port = 0; port < SiderCard::kPortCount && card->HasDrive (port); port++)
         {
             visit (card->GetDrive (port).GetMedia(), card->GetSlot(), (int) port);
+        }
+    }
+
+    for (int slot = 1; m_parts.apple3 != nullptr && slot <= Apple3Slots::kSlotCount; slot++)
+    {
+        Apple3ProFileCard  * card = m_parts.apple3->GetProFileCard (slot);
+
+
+
+        if (card != nullptr)
+        {
+            visit (card->GetDrive().GetMedia(), slot, 0);
         }
     }
 }
