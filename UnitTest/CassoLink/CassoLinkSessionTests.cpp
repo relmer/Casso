@@ -576,6 +576,7 @@ public:
         AssertSucceeded (rig.Finish (rig.session->Enumerate (2, FilePath()))->result);
         Assert::AreEqual (1, rig.apple.dropped.load());
         Assert::IsTrue   (rig.apple.resyncs >= 1);
+        Assert::AreEqual (1u, rig.session->GetConnectionCount(), L"a request sent again isn't a new connection");
     }
 
 
@@ -603,6 +604,7 @@ public:
 
         Assert::IsTrue  (rig.apple.resyncs >= kResyncs);
         Assert::IsFalse (rig.sink.WaitForState (LinkState::Disconnected, 0, 0));
+        Assert::AreEqual (1u, rig.session->GetConnectionCount(), L"a resync isn't a new connection");
     }
 
 
@@ -622,6 +624,35 @@ public:
 
         Assert::IsTrue (rig.apple.resyncs   >= CassoLinkHost::kMostResyncs);
         Assert::IsTrue (rig.apple.heartbeats > 0, L"heartbeats sent don't count as the Apple's packets");
+    }
+
+
+
+    //  The Apple misses the resyncs that end its first connection, and replies
+    //  to the ones after it, so the second connection lasts.
+    TEST_METHOD (AnIdleLinkLostAndConnectedAgain_CountsOneMoreConnection)
+    {
+        static constexpr int   kResyncs = 2 * CassoLinkHost::kMostResyncs;
+        static constexpr auto  kLimit   = std::chrono::seconds (20);
+
+        Rig   rig;
+        auto  until = std::chrono::steady_clock::now() + kLimit;
+
+
+
+        rig.UseStreamRules();
+        rig.apple.resyncsMissed = CassoLinkHost::kMostResyncs;
+        rig.Start();
+        Assert::IsTrue (rig.sink.WaitForState (LinkState::Disconnected));
+
+        while ((rig.session->GetConnectionCount() < 2 || rig.apple.resyncs < kResyncs) && std::chrono::steady_clock::now() < until)
+        {
+            std::this_thread::yield();
+        }
+
+        Assert::IsTrue   (rig.apple.resyncs >= kResyncs, L"the second connection has had resyncs too");
+        Assert::AreEqual (2u, rig.session->GetConnectionCount());
+        Assert::AreEqual (2, rig.factory.connections.load());
     }
 
 
