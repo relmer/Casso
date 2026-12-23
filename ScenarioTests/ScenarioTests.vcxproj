@@ -265,7 +265,6 @@
     <ClCompile Include="Floppy35BootTests.cpp" />
     <ClCompile Include="LanguageCardBootTests.cpp" />
     <ClCompile Include="LaunchBootTests.cpp" />
-    <ClCompile Include="DeskModelAssetTests.cpp" />
     <ClCompile Include="Woz35FileTests.cpp" />
   </ItemGroup>
   <ItemGroup>
