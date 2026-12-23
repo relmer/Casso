@@ -497,4 +497,25 @@ public:
         }
     }
 
+
+    //  A finished write without its block is bad data.
+    TEST_METHOD (StateWithAWriteAndNoBlockFails)
+    {
+        FakeDiskFileIo     io;
+        ProFileDrive       drive (5, 9728);
+        StateWriter        writer;
+        std::vector<Byte>  saved;
+
+
+
+        Attach (io, drive);
+        Assert::AreEqual (S_OK, drive.SaveState (writer));
+        saved    = writer.GetBytes();
+        saved[1] = ProFileDrive::kStateWritten;
+
+        StateReader  reader (saved);
+
+        Assert::AreEqual (HRESULT_FROM_WIN32 (ERROR_INVALID_DATA), drive.LoadState (reader));
+    }
+
 };
