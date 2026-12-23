@@ -387,7 +387,7 @@ public:
     {
         constexpr int  kSlot = 7;
 
-        std::vector<PortConfig>  ports (1);
+        std::vector<PortConfig>  ports  (1);
         std::vector<Byte>        blocks ((ProDosSkeleton::kTotalBlocks + 1) * BlockDeviceMedia::kBlockBytes);
 
 
