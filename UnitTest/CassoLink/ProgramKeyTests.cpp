@@ -68,6 +68,28 @@ public:
 
 
 
+    //  The state a key's case changes, put back for the next case: the key
+    //  the program didn't use, which is in the keyboard's latch until $C010 is
+    //  read, and the Full Send's screen. The resync before this put the
+    //  program at main with a new wait.
+    static void  ReturnToMain (ProgramLine & line, bool isFullSend, const std::wstring & what)
+    {
+        static constexpr Word  kClearStrobe = 0xC010;
+
+
+
+        (void) line.rig.machine.GetMemoryBus().ReadByte (kClearStrobe);
+
+        if (isFullSend)
+        {
+            line.Send (CassoLinkCodec::kSessionScreen, { 0 });
+            line.Run (ProgramLine::kSettleCycles);
+            line.AssertReceived ({ CassoLinkCodec::kReady }, (what + L": the standard screen after it").c_str());
+        }
+    }
+
+
+
     TEST_METHOD (F_OnTheStandardScreen_IsAFullSendRequest)
     {
         ProgramRig  rig (Dos33());
@@ -88,7 +110,8 @@ public:
 
     //  Pressed while the PC sends heartbeats, a key is sent at once, and the
     //  PC's turn goes on: no Ready follows. Each key is sent on one screen
-    //  alone.
+    //  alone. The cases share one machine, with the program put back at main
+    //  on the standard screen after each.
     TEST_METHOD (AKeyAtMain_IsSentAtOnce_WithNoReady)
     {
         struct Case { Byte pressed; bool isFullSend; Byte sent; };
@@ -105,6 +128,7 @@ public:
                                             { 'F', true,  CassoLinkCodec::kKeyNone },
                                             { 0x1B, true, CassoLinkCodec::kKeyNone } };
 
+        ProgramLine                   line;
         std::vector<CassoLinkPacket>  packets;
         std::wstring                  what;
 
@@ -112,9 +136,8 @@ public:
 
         for (const Case & c : kCases)
         {
-            ProgramLine  line;
-
             what = std::format (L"key ${:02X}, {}", c.pressed, c.isFullSend ? L"during a Full Send" : L"on the standard screen");
+            Logger::WriteMessage ((what + L"\n").c_str());
 
             if (c.isFullSend)
             {
@@ -140,6 +163,8 @@ public:
             line.SendRaw ({ CassoLinkCodec::kStreamResync });
             line.Run (ProgramLine::kSettleCycles);
             line.AssertReceived ({ CassoLinkCodec::kReady }, (what + L": CassoLink runs on").c_str());
+
+            ReturnToMain (line, c.isFullSend, what);
         }
     }
 

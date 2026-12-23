@@ -132,7 +132,8 @@ public:
     }
 
     //  Runs from `from` to `until`. Each pass of `loop` is at 1 MHz, and there
-    //  is at least one.
+    //  is at least one. The message is built for a failure alone, as a loop
+    //  has thousands of passes.
     void  AssertSlowAt (Word loop, Word from, Word until, const wchar_t * what)
     {
         uint64_t  start  = cycles;
@@ -147,7 +148,11 @@ public:
             if (RegPC() == loop)
             {
                 passes++;
-                Assert::IsTrue (IsSlow(), std::format (L"{}: pass {} is at 1 MHz", what, passes).c_str());
+
+                if (!IsSlow())
+                {
+                    Assert::Fail (std::format (L"{}: pass {} is at 1 MHz", what, passes).c_str());
+                }
             }
 
             cycles += StepAndCountCycles();
@@ -231,6 +236,19 @@ public:
         {
             cpu.Poke (at++, value);
         }
+    }
+
+    //  The assembler's cache has the program and the block module, so no
+    //  test's time has their assembly in it.
+    TEST_CLASS_INITIALIZE (AssembleTheProgramAndBlockModule)
+    {
+        std::vector<Byte>  bytes;
+        std::string        errors;
+
+
+
+        AssertSucceeded (LinkProgram::AssembleProgram (bytes, errors));
+        AssertSucceeded (LinkProgram::BuildBlockModule (bytes));
     }
 
     TEST_METHOD (AIIgs_IsFastOnceTheProgramWaits)
