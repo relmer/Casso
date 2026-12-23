@@ -1,9 +1,9 @@
 #include "Pch.h"
 
-#include "EhmTestHelper.h"
-#include "GuestSession.h"
-#include "TestMachine.h"
-#include "Core/MachineConfig.h"
+#include "../EmuTests/GuestProgramRig.h"
+#include "../EmuTests/GuestRun.h"
+#include "../EmuTests/GuestSession.h"
+#include "../EmuTests/TestMachine.h"
 #include "Machines/Apple2/Common/LanguageCard.h"
 
 using namespace Microsoft::VisualStudio::CppUnitTestFramework;
@@ -19,9 +19,8 @@ using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 //  DOS 3.3 on a ][ Plus with a language card, after the card's capture
 //  module stores a turn in it: $D100 to $FEFF written with bytes whose top
 //  bit is set, as cpstore writes them, so $E000 is neither JSR nor JMP. INT
-//  then prints LANGUAGE NOT AVAILABLE and returns to the prompt.
-//
-//  A scenario test because it boots DOS 3.3's master, which is fetched.
+//  then prints LANGUAGE NOT AVAILABLE and returns to the prompt. The DOS is
+//  the one on the committed Merlin Pro disk.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -59,7 +58,8 @@ public:
     TEST_METHOD (Int_AfterAStoredTurn_IsNotAvailable_AndReturnsToThePrompt)
     {
         TestMachine                machine ("Apple2Plus");
-        LanguageCard             * card    = nullptr;
+        std::vector<Byte>          disk  = GuestProgramRig::MakeDos33Disk();
+        LanguageCard             * card  = nullptr;
         std::vector<std::string>   rows;
 
 
@@ -67,7 +67,10 @@ public:
         card = machine.GetRefs().languageCard;
         Assert::IsNotNull (card, L"the ][ Plus has a language card");
 
-        GuestSession::BootToPrompt (machine, GuestSession::RequireDos33Master());
+        GuestProgramRig::WriteDos33Basic (disk, "HELLO", std::format ("10 {}\n", GuestProgramRig::kSign));
+        GuestProgramRig::StartDos33 (machine, disk);
+        GuestProgramRig::RunUntilSigned (machine, L"DOS runs the greeting");
+        GuestRun::RunUntil (machine, [&machine] () { return GuestSession::IsAtBarePrompt (machine); }, GuestProgramRig::kBootCap, L"the ] prompt");
 
         for (size_t at = 0; at < std::size (kFill); at++)
         {
@@ -82,11 +85,6 @@ public:
         Assert::AreEqual ((Byte) 0x80, (Byte) (card->ReadRam (0xD100) & 0x80), L"$D100 has its top bit set");
 
         rows = GuestSession::TypeAndCollect (machine, "INT");
-
-        for (const std::string & row : rows)
-        {
-            Logger::WriteMessage ((row + "\n").c_str());
-        }
 
         Assert::IsTrue (GuestSession::AnyRowContains (rows, "LANGUAGE NOT AVAILABLE"), L"INT prints LANGUAGE NOT AVAILABLE");
         Assert::IsTrue (GuestSession::IsAtBarePrompt (machine), L"and the ] prompt returns");

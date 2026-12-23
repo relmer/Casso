@@ -212,7 +212,6 @@
     <ClCompile Include="StockDiskBootTests.cpp" />
     <ClCompile Include="ProtectedDiskBootTests.cpp" />
     <ClCompile Include="CassoLinkVirtualDriveTests.cpp" />
-    <ClCompile Include="CaptureCardDosTests.cpp" />
     <ClCompile Include="CaptureProgramScenarioTests.cpp" />
     <ClCompile Include="CassoLinkCaptureTests.cpp" />
     <ClCompile Include="CassoLinkCaptureBootTests.cpp" />
@@ -274,12 +273,14 @@
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="CaptureBootHelper.h" />
+    <ClInclude Include="CiderPressFixture.h" />
     <ClInclude Include="DelayedByteStream.h" />
     <ClInclude Include="EmulatorLink.h" />
     <ClInclude Include="SiderCommandLog.h" />
     <ClInclude Include="PacedRun.h" />
     <ClInclude Include="MachineTime.h" />
     <ClInclude Include="GuestWait.h" />
+    <ClInclude Include="ParallelRun.h" />
     <ClInclude Include="RealDiskFixtures.h" />
     <ClInclude Include="Pch.h" />
   </ItemGroup>

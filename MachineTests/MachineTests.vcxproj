@@ -195,6 +195,8 @@
     <ClCompile Include="..\UnitTest\CassoLink\CassoLinkSuperSerialTests.cpp" />
     <ClCompile Include="..\UnitTest\CassoLink\CassoLinkOldApplesTests.cpp" />
     <ClCompile Include="..\UnitTest\CassoLink\CassoLinkSccTests.cpp" />
+    <ClCompile Include="..\UnitTest\CassoLink\CaptureCardDosTests.cpp" />
+    <ClCompile Include="..\UnitTest\CassoLink\CapturedTrackTests.cpp" />
     <ClCompile Include="..\UnitTest\CassoLink\EmulatedCaptureTests.cpp" />
     <ClCompile Include="..\UnitTest\CassoLink\SerialLoaderTests.cpp" />
     <ClCompile Include="..\UnitTest\CassoLink\SessionDeadlineTests.cpp" />
