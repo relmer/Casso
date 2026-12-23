@@ -556,13 +556,23 @@ void Function2()
   `SSC.rom`. Build any other input in memory (for example
   `RepairFixtures::MakeDos33()`).
 
-### Unit Test or Scenario Test (NON-NEGOTIABLE)
+### Unit Test, Machine Test, or Scenario Test (NON-NEGOTIABLE)
 
-Every test is a unit test unless it truly can't be one.
+Every test is a unit test unless it runs an emulated machine or truly can't be
+one.
 
-- A unit test may run several real components together, such as a whole emulated
-  machine, the real link program or a real session, when it runs in memory on
+- A test that runs an emulated machine is a machine test. That includes a test
+  of the link program on an emulated Apple. It runs headless, in memory, on
   virtual time.
+- A test that only builds a machine and inspects it, or that runs 6502 code on a
+  bare CPU, is a unit test.
+- The sources of both are under `UnitTest/`. Add a machine test's file to
+  `MachineTests/MachineTests.vcxproj`, and a unit test's to
+  `UnitTest/UnitTest.vcxproj`. CI runs both suites.
+- A class with any test that runs a machine goes in `MachineTests`. When only a
+  few of its tests do, put those in a separate class and file.
+- A unit test may run several real components together, such as a real session,
+  when it runs in memory on virtual time.
 - Each test has one subject. If the component alone, with fakes, proves the same
   thing, test it that way: the test is faster, and a failure has one cause.
 - Threads are fine. Real system I/O is not, on any thread.
@@ -570,15 +580,15 @@ Every test is a unit test unless it truly can't be one.
   calls or COM servers, even behind a null `HWND`. No file I/O except the
   fixtures listed above.
 - Each unit test takes 1 second or less in a Debug build, measured without
-  load. `RunTests.ps1` fails a Debug run that has a slower one, unless it is
-  listed in
+  load, and each machine test 10 seconds or less. `RunTests.ps1` fails a Debug
+  run that has a slower one, unless it is listed in
   `scripts/SlowUnitTests.txt`. That list is existing debt: shorten those tests
   and delete their lines, and don't add any.
-- A test that can't take 1 second or less stays in `ScenarioTests/`. Shorten it
-  first: a few tracks or blocks usually prove the same thing as a whole disk.
-- A scenario test is for what truly can't be a unit test: third-party software
-  as the oracle on fetched disks, real-world images, external emulators, real
-  hardware, and Win32 file, socket or firewall code as the subject.
+- Shorten a test that is over its limit: a few tracks or blocks usually prove
+  the same thing as a whole disk.
+- A scenario test is for what truly can't be a unit or machine test: third-party
+  software as the oracle on fetched disks, real-world images, external emulators,
+  real hardware, and Win32 file, socket, or firewall code as the subject.
 - Large data-driven suites run a small subset compiled into the test DLL. The
   Harte CPU vectors run 10 per opcode; run the full set with
   `scripts/RunHarteTests.ps1` only after a change that could reasonably break
@@ -871,9 +881,9 @@ the pre-merge gate.
   - `CassoEmuCore/Devices/Disk2Controller` -- the drive and its sequencer
   - `CassoCore/ApplesoftTokenizer` -- the bytes Applesoft itself would store
 - **The scenario suite is not run by CI and nothing else triggers it**, which
-  is the whole reason this rule exists. CI runs `UnitTest.dll` only, and no
-  task or hook invokes the scenario binary. Six cases once sat in the unit
-  suite logging SKIPPED and returning, which the runner reported as passes:
+  is the whole reason this rule exists. CI runs `UnitTest.dll` and
+  `MachineTests.dll` only, and no task or hook invokes the scenario binary. Six
+  cases once sat in the unit suite logging SKIPPED and returning, which the runner reported as passes:
   they announced success while checking nothing, on every machine without the
   disks. Running it is one command and about nine seconds in Release.
 - **The disks it needs are fetched for you.** `-Scenario` runs

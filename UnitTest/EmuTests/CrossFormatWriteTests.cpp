@@ -1,21 +1,17 @@
 #include "Pch.h"
 #include "../EhmTestHelper.h"
 #include "Devices/Disk/DiskImage.h"
+#include "DiskSurface.h"
 #include "FixtureProvider.h"
-#include "GuestSession.h"
 #include "Machines/Apple2/Common/Denibblizer.h"
 #include "Machines/Apple2/Common/NibbleFormat.h"
 #include "Machines/Apple2/Common/SectorDecodeReport.h"
-#include "TestMachine.h"
-#include "MachineIdle.h"
-#include "TextScreenScraper.h"
 #include "Machines/Apple2/Common/Dos33Volume.h"
 #include "Machines/Apple2/Common/Nibblizer.h"
 #include "Machines/Apple2/Common/ProDosSkeleton.h"
 #include "Machines/Apple2/Common/TrackWritability.h"
 #include "Machines/Apple2/Common/VolumeImage.h"
 #include "Machines/Apple2/Common/WozLoader.h"
-#include "Machines/Apple2/Common/Disk2Controller.h"
 
 using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 
@@ -46,7 +42,7 @@ using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 //    * the block map the ProDOS reader uses, which is a DIFFERENT table in a
 //      different file and is corroborated by real ProDOS volumes stored in DOS
 //      sector order;
-//    * a real 6502 booting the image we wrote.
+//    * a real 6502 booting the image we wrote, in CrossFormatBootTests.
 //
 //  Everything that re-reads what was written does so through the DRIVE -- the
 //  container is nibblized as the hardware would see it and decoded with the DOS
@@ -99,18 +95,6 @@ public:
     //  hands them out and a write never lands on them.
     static constexpr int  kBlankedTrack  = 0;
     static constexpr int  kDamagedTrack  = 2;
-
-    //  Ceiling and sampling interval for the cold boot. Not run-until-idle:
-    //  this disk boots into the assembler's own menu rather than to a prompt,
-    //  so the idle rule never fires on it.
-    static constexpr uint64_t  kBootCycles = 40'000'000ULL;
-    static constexpr uint64_t  kBootSlice  =  2'000'000ULL;
-
-
-    //  What the guest itself puts on screen once it has loaded off the image.
-    //  Asserting on this rather than on "the screens matched" is what stops
-    //  two identically blank machines from passing.
-    static constexpr const char *  kMerlinMenuLine = "Catalog";
 
     struct Container
     {
@@ -735,40 +719,8 @@ public:
 
 
     //  ------------------------------------------------------------------
-    //  A real 6502 reading what we wrote.
+    //  The disk surface of what we wrote.
     //  ------------------------------------------------------------------
-
-    //  Every track's bit stream, as the drive would see it, for an image
-    //  mounted through the store the emulator itself uses.
-    void AssertTheSameDiskSurface (const vector<Byte> & sectors, const vector<Byte> & po)
-    {
-        DiskImageStore  fromDsk;
-        DiskImageStore  fromPo;
-        DiskImage     * dskImage = nullptr;
-        DiskImage     * poImage  = nullptr;
-        int             track    = 0;
-
-        AssertSucceeded (fromDsk.MountFromBytes (6, 0, "merlin.dsk", DiskFormat::Dsk, sectors));
-        AssertSucceeded (fromPo.MountFromBytes  (6, 0, "merlin.po",  DiskFormat::Po,  po));
-
-        dskImage = fromDsk.GetImage (6, 0);
-        poImage  = fromPo.GetImage  (6, 0);
-
-        Assert::IsNotNull (dskImage);
-        Assert::IsNotNull (poImage);
-
-        Assert::AreEqual (dskImage->GetTrackCount(), poImage->GetTrackCount());
-
-        for (track = 0; track < NibbleFormat::kTrackCount; track++)
-        {
-            Assert::AreEqual (dskImage->GetTrackBitCount (track), poImage->GetTrackBitCount (track),
-                L"every track must be the same length on both");
-
-            Assert::IsTrue (dskImage->GetTrackBits (track) == poImage->GetTrackBits (track),
-                L"and carry the same nibbles -- a wrong reorder puts sectors at the wrong "
-                L"physical addresses, which is invisible to any round trip and fatal here");
-        }
-    }
 
     TEST_METHOD (AVolumeWrittenAsPo_PresentsTheSameDiskSurfaceAsTheVolumeItCameFrom)
     {
@@ -783,100 +735,6 @@ public:
 
         AssertSucceeded (VolumeImage::Save (sectors, "merlin.po", sectors, po, reason));
 
-        AssertTheSameDiskSurface (sectors, po);
-    }
-
-    //  Boots a mounted image, stopping as soon as `until` appears on screen.
-    //  Returns the screen; `outCycles` is what it cost to get there, which is
-    //  kBootCycles exactly when the guest never arrived.
-    //
-    //  Sliced rather than run flat out because a machine reading a mis-ordered
-    //  disk executes whatever it loaded, and every illegal opcode it hits is a
-    //  logged line -- measured at over a gigabyte for one 40-megacycle run.
-    std::string BootAndScrape (const std::string  & name,
-                               DiskFormat           format,
-                               const vector<Byte> & bytes,
-                               const std::string  & until,
-                               uint64_t           & outCycles)
-    {
-        TestMachine   machine ("Apple2e");
-        DiskImage    * img    = nullptr;
-        std::string    joined;
-        uint64_t       spent  = 0;
-
-
-        machine.PowerCycle();
-
-        AssertSucceeded (machine.GetDiskStore().MountFromBytes (6, 0, name, format, bytes),
-            L"MountFromBytes must succeed");
-
-        img = machine.GetDiskStore().GetImage (6, 0);
-        Assert::IsNotNull (img, L"the mounted image must be present");
-
-        GuestSession::StartFromPowerOn (machine);
-
-        while (spent < kBootCycles && joined.find (until) == std::string::npos)
-        {
-            std::vector<std::string>  rows;
-
-            machine.RunCycles (kBootSlice);
-            spent += kBootSlice;
-
-            rows   = TextScreenScraper::Scrape (machine);
-            joined = "";
-
-            for (const std::string & row : rows)
-            {
-                joined += row;
-                joined += "\n";
-            }
-        }
-
-        outCycles = spent;
-
-        return joined;
-    }
-
-    TEST_METHOD (AVolumeWrittenAsPo_BootsToTheSameScreenAsTheVolumeItCameFrom)
-    {
-        // The guest-visible half. A real 6502 runs the boot ROM and then DOS's
-        // own RWTS against the ProDOS-ordered image this code wrote; the same
-        // volume as a DOS-ordered image is the control. A reorder that is wrong
-        // but self-consistent puts every sector at the wrong physical address,
-        // and the machine simply does not get where it was going.
-        //
-        // The control screen is required to carry real content, because two
-        // blank screens compare equal and would prove nothing at all.
-        vector<Byte>  sectors   = LoadFixture (kDos33Disk);
-        vector<Byte>  po;
-        std::string   reason;
-        std::string   fromDsk;
-        std::string   fromPo;
-        uint64_t      dskCycles = 0;
-        uint64_t      poCycles  = 0;
-
-        AssertSucceeded (VolumeImage::Save (sectors, "merlin.po", sectors, po, reason));
-
-        // Checked before either machine is started. It is the same claim this
-        // test makes, stated cheaply, and putting it first means a mis-ordered
-        // image fails here in milliseconds rather than by running a 6502
-        // through forty megacycles of whatever it managed to load.
-        AssertTheSameDiskSurface (sectors, po);
-
-        fromDsk = BootAndScrape ("merlin.dsk", DiskFormat::Dsk, sectors, kMerlinMenuLine, dskCycles);
-
-        Assert::IsTrue (fromDsk.find (kMerlinMenuLine) != std::string::npos,
-            L"the control boot must actually load the assembler off the disk and show its "
-            L"menu -- two blank screens would compare equal and prove nothing");
-
-        fromPo = BootAndScrape ("merlin.po", DiskFormat::Po, po, kMerlinMenuLine, poCycles);
-
-        Assert::IsTrue (fromPo.find (kMerlinMenuLine) != std::string::npos,
-            L"and the ProDOS-ordered image this code wrote must get the guest to the same "
-            L"place: a wrong reorder puts every sector at the wrong physical address and "
-            L"the machine never arrives");
-
-        Assert::AreEqual (fromDsk, fromPo, L"screen for screen");
-        Assert::AreEqual (dskCycles, poCycles);
+        DiskSurface::AssertSame (sectors, po);
     }
 };
