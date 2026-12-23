@@ -344,6 +344,7 @@ public:
         Assert::AreEqual (DiskCommandResult::kClean, written.exitStatus);
         Assert::AreEqual ((size_t) 1, io.files.count ("C:\\out.txt"));
         Assert::IsFalse  (piped.payload.empty());
+        Assert::IsTrue   (piped.payload != MakeAppleText().bytes, L"the text is converted");
         Assert::IsTrue   (io.files["C:\\out.txt"] == piped.payload, L"the same conversion for a file and for standard output");
     }
 

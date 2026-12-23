@@ -361,3 +361,42 @@ vector<Byte> ProDosVolumeFixtures::MakeVolumeWithSubdirectory()
 
 
 
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ProDosVolumeFixtures::WriteSparseFile
+//
+//  A file in the volume directory whose second data block is then made
+//  sparse: its index entry is 0, the block is free, and the entry's block
+//  count is one less. The file goes after the others in the directory.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void ProDosVolumeFixtures::WriteSparseFile (vector<Byte> & ioVolume, const std::string & name)
+{
+    constexpr size_t  kFileBlocks = 5;
+
+    vector<Byte>   written;
+    VolumeListing  listing;
+    int            slot   = 0;
+    int            index  = 0;
+    Word           sparse = 0;
+
+
+
+    AssertSucceeded (ProDosVolume (ioVolume).Write (FilePath::Parse (name), MakeBinaryPayload (kFileBlocks * kBlockBytes, 0x2000), written));
+    AssertSucceeded (ProDosVolume (written).Enumerate (listing));
+
+    slot   = (int) listing.entries.size();
+    index  = KeyPointerOf (written, kDirKeyBlock, slot);
+    sparse = IndexPointerAt (written, index, 1);
+    Assert::IsTrue (sparse != 0);
+
+    written[ProDosSkeleton::GetBlockByteOffset (written.size(), index, 1)]                     = 0;
+    written[ProDosSkeleton::GetBlockByteOffset (written.size(), index, kPointersPerIndex + 1)] = 0;
+    written[ProDosSkeleton::GetBlockByteOffset (written.size(), kDirKeyBlock, EntryOffset (slot) + kEntOffBlocksUsed)]--;
+
+    MarkFree (written, sparse, true);
+
+    ioVolume = std::move (written);
+}

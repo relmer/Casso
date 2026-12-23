@@ -168,40 +168,6 @@ public:
 
 
 
-    //  A file written, and then its second data block made sparse: its index
-    //  entry is 0, the block is free, and the entry's block count is one
-    //  less.
-    static void WriteSparseFile (vector<Byte> & ioImage, LPCSTR name)
-    {
-        constexpr size_t  kFileBlocks = 5;
-
-        VolumeListing  listing;
-        int            slot     = 0;
-        size_t         entry    = 0;
-        size_t         index    = 0;
-        uint32_t       sparse   = 0;
-
-
-
-        BlockVolumeBuilder::WriteProDos (ioImage, name, BlockVolumeBuilder::MakePayload (kFileBlocks * kBlockBytes, 1));
-        AssertSucceeded (ProDosVolume (ioImage).Enumerate (listing));
-
-        slot  = (int) listing.entries.size();
-        entry = ProDosVolumeFixtures::kDirKeyBlock * kBlockBytes + ProDosVolumeFixtures::EntryOffset (slot);
-        index = (size_t) (ioImage[entry + ProDosVolumeFixtures::kEntOffKeyPointer] | (ioImage[entry + ProDosVolumeFixtures::kEntOffKeyPointer + 1] << 8)) * kBlockBytes;
-
-        sparse = ioImage[index + 1] | (ioImage[index + ProDosVolumeFixtures::kPointersPerIndex + 1] << 8);
-        Assert::AreNotEqual (0u, sparse);
-
-        ioImage[index + 1]                                           = 0;
-        ioImage[index + ProDosVolumeFixtures::kPointersPerIndex + 1] = 0;
-        ioImage[entry + ProDosVolumeFixtures::kEntOffBlocksUsed]--;
-
-        ioImage[ProDosSkeleton::GetBitmapByteOffset (ioImage, sparse)] |= (Byte) (0x80 >> (sparse & 7));
-    }
-
-
-
     //  A ProDOS volume with DOS Master's 140K DOS volumes at its end, in
     //  blocks the bitmap marks used and no file has.
     static vector<Byte> MakeDosMaster (uint32_t dosVolumes)
@@ -352,7 +318,7 @@ public:
 
 
 
-        WriteSparseFile (bytes, "SPARSE");
+        ProDosVolumeFixtures::WriteSparseFile (bytes, "SPARSE");
         OpenModel (bytes, io, model);
 
         AssertSucceeded (ProDosVolume (bytes).BuildIntegrityReport (report));

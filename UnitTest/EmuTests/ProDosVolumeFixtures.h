@@ -64,4 +64,5 @@ public:
     static vector<Byte>  MakeVolumeWithCrossLinkedFiles    (vector<Byte> & outSurvivorBytes, Word & outSharedBlock);
     static void          MarkFree                          (vector<Byte> & vol, uint32_t block, bool isFree);
     static vector<Byte>  MakeVolumeWithSubdirectory        ();
+    static void          WriteSparseFile                   (vector<Byte> & ioVolume, const std::string & name);
 };
