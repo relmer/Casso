@@ -90,6 +90,8 @@ Entries before versioning was introduced use dates only.
 - GH #204: Capture plain 13-sector disks, and disks Casso formatted, over CassoLink with far fewer reads.
 - Rename a disk image's reads file with it, and update the Full Send list and
   manifest to match.
+- Move or copy a disk image's Full Send manifest rows and reads file with it to
+  another folder.
 - Hide the Full Send folder's manifest file when it is created.
 - Name a raw capture's reads file `foo.reads` instead of `foo.woz.reads`.
 
