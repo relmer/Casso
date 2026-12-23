@@ -27,7 +27,7 @@ namespace ReverseSerialLinkTestNs
     static constexpr uint16_t      kListenPort      = 1977;
     static constexpr const char *  kpszListeningTcp = "tcp:1977";
     static constexpr uint32_t      kBbs             = 0x0A00000B;
-    static constexpr uint64_t      kOneKeyframe     = 100000;
+    static constexpr uint64_t      kOneKeyframe     = 60;       // frames, more than kSlices take
 
 
 
