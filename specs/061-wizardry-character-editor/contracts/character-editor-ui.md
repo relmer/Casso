@@ -43,8 +43,8 @@ Right, top to bottom:
 
 A party that would mix Good and Evil has a warning in the note, after a change of alignment or Join party. It doesn't disable OK:
 
-- "The party out in the maze would have Good and Evil characters, which the game doesn't allow in one party."
-- "The active party would have Good and Evil characters, which the game doesn't allow in one party." for "In a party"
+- "The party out in the maze would have Good and Evil characters, which the tavern doesn't allow in one party."
+- "The active party would have Good and Evil characters, which the tavern doesn't allow in one party." for "In a party"
 
 While a character's status is Lost, a "Restore" button replaces the location and its buttons.
 
@@ -72,7 +72,7 @@ In Wizardry III and V, a letter typed in the password field in lower case appear
 
 Join party opens a dialog, "NAME: Join party":
 
-- "Parties in the maze:" (access key P), a list with a row for each square: Party, the members' names, and Location.
+- "Parties:" (access key P), a list with a row for each square: Party, the members' names, and Location.
 - A line under the list with the reason a party can't be joined: "This party is unreachable in the game.", "No square is saved for this party.", "Five characters are already in this room." in Wizardry I, II, and III, or "The party is full." The row is muted and OK is disabled.
 - At the right, the map of the selected party's level with its square marked, or one of these: "No map: the disk side for this level isn't in this folder.", "No map: no square is saved for this party.", or "No map: this level isn't in the file."
 - OK (Enter) applies R-005 with the selected party, and Cancel (Esc) doesn't. Tab moves from the list to OK to Cancel. The note in the editor then states how the game picks the character up: "The next party to reach the square picks up the character." in Wizardry I, II, and III, or "The character is in the party when the game restarts the out party." in Wizardry V.

@@ -558,7 +558,7 @@ public:
             warnings = session.GetWarnings (kGandalf);
 
             Assert::AreEqual ((size_t) (each.warns ? 1 : 0), warnings.size());
-            Assert::AreEqual (each.warns, HasWarning (warnings, L"The party out in the maze would have Good and Evil characters, which the game doesn't allow in one party."));
+            Assert::AreEqual (each.warns, HasWarning (warnings, L"The party out in the maze would have Good and Evil characters, which the tavern doesn't allow in one party."));
             Assert::IsTrue   (session.CanCommit());
         }
     }
@@ -589,7 +589,7 @@ public:
         Open (session, bytes);
 
         session.SetAlignment (kGandalf, WizardryCharacter::kAlignGood);
-        Assert::IsTrue (HasWarning (session.GetWarnings (kGandalf), L"The active party would have Good and Evil characters, which the game doesn't allow in one party."));
+        Assert::IsTrue (HasWarning (session.GetWarnings (kGandalf), L"The active party would have Good and Evil characters, which the tavern doesn't allow in one party."));
     }
 
 

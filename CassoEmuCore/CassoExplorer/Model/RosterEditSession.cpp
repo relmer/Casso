@@ -796,7 +796,7 @@ std::vector<std::wstring> RosterEditSession::GetWarnings (size_t edit) const
 
     if ((isAligned || HasJoinedParty (edit)) && IsPartyMixed (edit))
     {
-        warnings.push_back (std::format (L"{} would have Good and Evil characters, which the game doesn't allow in one party.",
+        warnings.push_back (std::format (L"{} would have Good and Evil characters, which the tavern doesn't allow in one party.",
                                          IsInActiveParty (edit) ? L"The active party" : L"The party out in the maze"));
     }
 

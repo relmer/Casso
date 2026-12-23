@@ -349,7 +349,7 @@ void WizardryJoinDialog::OnCreate()
     m_heading.SetTextAlign (DxuiTextHAlign::Left,   DxuiTextVAlign::Center);
     m_reason.SetTextAlign  (DxuiTextHAlign::Left,   DxuiTextVAlign::Center);
     m_noMap.SetTextAlign   (DxuiTextHAlign::Center, DxuiTextVAlign::Center);
-    m_heading.SetText      (L"Parties in the maze:");
+    m_heading.SetText      (L"Parties:");
 
     m_list.SetTheme               (m_theme);
     m_list.SetOwnerWindow         (GetHwnd());
