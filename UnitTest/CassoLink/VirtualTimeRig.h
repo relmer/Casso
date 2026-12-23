@@ -39,7 +39,9 @@
 //  the shim, and the program is put in its memory and started, as the shim
 //  starts it once it is loaded. With Start::Load, the session loads it. With
 //  Start::Typed, IN#2 is typed at the ROM's BASIC prompt, and the session's
-//  bootstrap types the loader.
+//  bootstrap types the loader. An Apple with slots then has a second Super
+//  Serial Card, in slot 7. A loader that starts at the wrong byte skips its read
+//  of the slot IN# set, searches the slots from 7 down, and uses that card.
 //
 //  The 5.25-inch disks are in drives 1 and 2. `volumes` are the disks in the
 //  3.5-inch drives: a //c Plus's internal drive, which must have one, and then
@@ -61,6 +63,7 @@ struct VirtualTimeRig
     static constexpr int       kDiskSlot    = 6;
     static constexpr int       kUniDiskSlot = 5;
     static constexpr int       kHardSlot    = 7;
+    static constexpr int       kOtherSlot   = 7;
     static constexpr uint64_t  kResetCycles = 20'000'000;
     static constexpr uint64_t  kResetSlice  = 10'000;
     static constexpr Word      kBootAddress = 0x0801;
@@ -761,6 +764,10 @@ private:
 
     static void  ConfigureSerialCard (MachineConfig & config, bool hasFirmware)
     {
+        SlotConfig  other;
+
+
+
         std::erase_if (config.slots, [] (const SlotConfig & slot) { return slot.slot == kHardSlot; });
 
         for (SlotConfig & slot : config.slots)
@@ -773,10 +780,20 @@ private:
 
                 if (hasFirmware)
                 {
-                    slot.switchesSw1 = SscFirmware::kCommunicationsSw1;
-                    slot.switchesSw2 = SscFirmware::kShippedSw2;
+                    slot.switchesSw1    = SscFirmware::kCommunicationsSw1;
+                    slot.switchesSw2    = SscFirmware::kShippedSw2;
+                    slot.firmwarePath   = SscFirmware::RequirePath();
+                    slot.firmwareStatus = SlotFirmwareStatus::Present;
+                    other               = slot;
+                    other.slot          = kOtherSlot;
                 }
             }
+        }
+
+        //  Ahead of the line's card, whose 6551 the line takes as the last one.
+        if (other.slot != 0)
+        {
+            config.slots.insert (config.slots.begin(), other);
         }
     }
 
@@ -824,11 +841,6 @@ private:
             const char  * card = options.device35 == kpszApple35DriveDevice ? kpszApple35CardDevice : kpszLironCardDevice;
 
             made = std::make_unique<TestMachine> (options.machineId, TestMachine::Slots::AsShipped, std::vector<TestMachine::BlockCard> { { kUniDiskSlot, card, drives } }, machineIo, configure);
-        }
-
-        if (isTyped && !IsDiskPortOnly())
-        {
-            AssertSucceeded (made->GetRefs().superSerialCard->SetFirmware (SscFirmware::Require()));
         }
 
         return made;
