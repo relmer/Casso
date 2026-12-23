@@ -163,6 +163,7 @@
     <ClCompile Include="CassoExplorer\HostFolderReaderTests.cpp" />
     <ClCompile Include="EmuTests\IntRangeTests.cpp" />
     <ClCompile Include="EmuTests\DiskCommandTextTests.cpp" />
+    <ClCompile Include="EmuTests\DiskCommandFileTests.cpp" />
     <ClCompile Include="EmuTests\DiskFilePayloadTests.cpp" />
     <ClCompile Include="Pch.cpp">
       <PrecompiledHeader Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">Create</PrecompiledHeader>
@@ -377,6 +378,7 @@
     <ClCompile Include="EmuTests\HybridVolumeTests.cpp" />
     <ClCompile Include="EmuTests\PartitionAccessTests.cpp" />
     <ClCompile Include="EmuTests\PartitionLayoutTests.cpp" />
+    <ClCompile Include="EmuTests\PartitionVolumeTests.cpp" />
     <ClCompile Include="EmuTests\SiderImageBuilderTests.cpp" />
     <ClCompile Include="EmuTests\SiderLayoutTests.cpp" />
     <ClCompile Include="Devices\ChdImageTests.cpp" />
@@ -442,6 +444,8 @@
     <ClCompile Include="EmuTests\BlockSelectionHistoryTests.cpp" />
     <ClCompile Include="EmuTests\BlockMapFramesTests.cpp" />
     <ClCompile Include="EmuTests\BlockMapTests.cpp" />
+    <ClCompile Include="EmuTests\BlockModeVolumeTests.cpp" />
+    <ClCompile Include="EmuTests\BlockReadCountTests.cpp" />
     <ClCompile Include="EmuTests\InspectorImagePickerTests.cpp" />
     <ClCompile Include="EmuTests\FileBlockListTests.cpp" />
     <ClCompile Include="EmuTests\VolumeComparisonTests.cpp" />
@@ -450,6 +454,7 @@
     <ClCompile Include="EmuTests\BootLoaderIdTests.cpp" />
     <ClCompile Include="EmuTests\BlankDiskBuilderTests.cpp" />
     <ClCompile Include="EmuTests\ProDosVolumeTests.cpp" />
+    <ClCompile Include="EmuTests\ProDosVolumePlacementTests.cpp" />
     <ClCompile Include="EmuTests\ProDosFileWriterTests.cpp" />
     <ClCompile Include="EmuTests\ProDosReaderTests.cpp" />
     <ClCompile Include="EmuTests\ProDosSkeletonTests.cpp" />
@@ -750,6 +755,7 @@
     <ClCompile Include="CassoExplorer\DiskImagePreviewerTests.cpp" />
     <ClCompile Include="CassoExplorer\BrowserSearchMatchesTests.cpp" />
     <ClCompile Include="CassoExplorer\BrowserArchivesTests.cpp" />
+    <ClCompile Include="CassoExplorer\BrowserNestedContainerTests.cpp" />
     <ClCompile Include="CassoExplorer\ShellItemPreviewerTests.cpp" />
     <ClCompile Include="CassoExplorer\HostFilePreviewerTests.cpp" />
     <ClCompile Include="CassoExplorer\CassoLinkPreviewerTests.cpp" />
@@ -1272,6 +1278,7 @@
     <ClInclude Include="EmuTests\TestMachine.h" />
     <ClInclude Include="EmuTests\FixtureProvider.h" />
     <ClInclude Include="EmuTests\PartitionCard.h" />
+    <ClInclude Include="EmuTests\BlockCountRig.h" />
     <ClInclude Include="CassoLink\CassoLinkCaptures.h" />
     <ClInclude Include="CassoLink\InMemoryCassoLinkFolder.h" />
     <ClInclude Include="CassoLink\ScriptedCassetteAudio.h" />

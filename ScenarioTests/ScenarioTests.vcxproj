@@ -175,7 +175,6 @@
     <ClCompile Include="DiskFileCommitScenarioTests.cpp" />
     <ClCompile Include="DiskCommandRealDiskTests.cpp" />
     <ClCompile Include="RealDiskFixtures.cpp" />
-    <ClCompile Include="ProDosVolumeRealDiskTests.cpp" />
     <ClCompile Include="BlockModeTests.cpp" />
     <ClCompile Include="DisassemblerCorpusTests.cpp" />
     <ClCompile Include="InspectorPerformanceTests.cpp" />
@@ -225,7 +224,6 @@
     <ClCompile Include="CassoLinkWizardSetupTests.cpp" />
     <ClCompile Include="CassoLinkCassetteTests.cpp" />
     <ClCompile Include="CassoLinkThirteenSectorTests.cpp" />
-    <ClCompile Include="NestedContainerTests.cpp" />
     <ClCompile Include="StockDiskBootTests.cpp" />
     <ClCompile Include="ProtectedDiskBootTests.cpp" />
     <ClCompile Include="CassoLinkVirtualDriveTests.cpp" />
@@ -265,7 +263,6 @@
     <ClCompile Include="..\UnitTest\Dxui\MockDxuiTextRenderer.cpp" />
     <ClCompile Include="..\UnitTest\EmuTests\FixtureProvider.cpp" />
     <ClCompile Include="..\UnitTest\EmuTests\DiskRunnerFixtures.cpp" />
-    <ClCompile Include="..\UnitTest\EmuTests\ProDosVolumeFixtures.cpp" />
     <ClCompile Include="..\UnitTest\NetworkTests\FakeHostNetwork.cpp" />
     <ClCompile Include="..\UnitTest\NetworkTests\FakeHostSocket.cpp" />
     <ClCompile Include="..\UnitTest\EmuTests\FileMapTestImages.cpp" />
