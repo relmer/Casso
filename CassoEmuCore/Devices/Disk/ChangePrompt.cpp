@@ -130,7 +130,7 @@ ChangePrompt ChangePrompt::ComposeQuestion (const std::wstring & file, const std
                                             ChangeFound found)
 {
     ChangePrompt  prompt;
-    bool          isRenamed = isCopyWritten && !copyFile.empty();
+    bool          isCopied = isCopyWritten && !copyFile.empty();
 
 
 
@@ -140,9 +140,9 @@ ChangePrompt ChangePrompt::ComposeQuestion (const std::wstring & file, const std
                           : L"Another program modified this disk while it was mounted in Casso:";
     prompt.message += L"\n\n" + file + L" (" + drive + L")";
 
-    if (isRenamed)
+    if (isCopied)
     {
-        prompt.message += L"\n\nYour disk has been renamed to " + copyFile + L".";
+        prompt.message += L"\n\nYour disk was saved as \"" + copyFile + L"\".";
     }
 
     prompt.message += L"\n\nInsert the modified disk to use the other program's version.";
@@ -154,12 +154,12 @@ ChangePrompt ChangePrompt::ComposeQuestion (const std::wstring & file, const std
 
     prompt.message += L"\n\nKeep your current version to continue using the disk as it is.";
 
-    if (!isRenamed && !copyFile.empty())
+    if (!isCopied && !copyFile.empty())
     {
-        prompt.message += L" It will be renamed to " + copyFile
-                        + L" so that it doesn't conflict with the modified file.";
+        prompt.message += L" It will be saved as \"" + copyFile
+                        + L"\" so that it doesn't conflict with the modified file.";
     }
-    else if (!isRenamed)
+    else if (!isCopied)
     {
         prompt.message += L" It will be saved to a new file so that it doesn't conflict with the modified file.";
     }
@@ -253,11 +253,11 @@ void ChangePrompt::AddMixedWarning()
 //  line of their own lets the rest say "this disk" and "it", which is how
 //  anyone would say it out loud. The drive follows the file in parentheses,
 //  because the file is the thing the reader is scanning for. The copy's name
-//  is the one other filename here, printed once, where the rename is
-//  described.
+//  is the one other filename here, printed once, in the sentence about
+//  the save.
 //
 //  KEEPING IS A SAVE-AS, NOT A SWAP. The disk in the drive does not move, so
-//  the sentence about it is a rename and not an insertion. That is also what
+//  the sentence about it is a save and not an insertion. That is also what
 //  the store does: it writes the copy and points the bay at it.
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -311,10 +311,10 @@ ChangePrompt ChangePrompt::Compose (const std::string & imagePath, int drive,
 //  THE ONE ACTION IT DOES CARRY IS ITS OWN DISMISSAL, which every standing
 //  notice needs.
 //
-//  THE RENAME IS REPORTED ONLY WHEN ONE HAPPENED. The path alone used to be the
+//  THE SAVE IS REPORTED ONLY WHEN ONE HAPPENED. The path alone used to be the
 //  test, and it is not one: a bay reserves the name while the question is on
 //  screen and keeps holding it after a write that failed, both of which left
-//  this notice telling the user their disk was renamed to a file nothing
+//  this notice telling the user their disk was saved to a file nothing
 //  created.
 //
 //  THE WRITE IS ATTRIBUTED ONLY WHEN SOMETHING SAID WHO MADE IT. Every sentence
@@ -376,10 +376,10 @@ ChangePrompt ChangePrompt::ComposeReloadReport (const std::string & imagePath, i
 
     //  THE SAME SENTENCE THE QUESTION USES. What became of the disk that was
     //  in the drive is one fact, and it reads the same way wherever it is
-    //  reported: it has a new name, and here it is.
+    //  reported: it was saved, and here is the file.
     if (copyAlreadyWritten && !copy.empty())
     {
-        prompt.message += L" Your disk has been renamed to " + copy + L".";
+        prompt.message += L" Your disk was saved as \"" + copy + L"\".";
     }
 
     prompt.answers.push_back (PromptAnswer { L"Dismiss", ChangeAction::Ignore });
@@ -426,8 +426,8 @@ ChangePrompt ChangePrompt::ComposeConflictReport (const std::string & imagePath,
     prompt.title   = L"Disk modified outside Casso";
 
     prompt.message = L"Another program modified " + file + L" while it was mounted in "
-                   + where + L". Your disk has been renamed to " + copy
-                   + L" and remounted in " + where
+                   + where + L". Your disk was saved as \"" + copy
+                   + L"\" and remounted in " + where
                    + L". No changes were made to the other program's modified version "
                      L"of " + file + L".";
 

@@ -168,11 +168,10 @@ struct ChangePrompt
     //  `copyPath` IS WHERE THE VERSION IN THE DRIVE GOES IF IT IS KEPT, and
     //  `copyAlreadyWritten` says whether it is there yet. A conflict writes it
     //  before asking anything, so the two cases differ by one tense: "it will
-    //  be renamed to" against "we've renamed your disk to".
+    //  be saved as" against "your disk was saved as".
     //
-    //  IT IS ALWAYS PUT AS A RENAME, never as a save. The user's disk is a
-    //  file to them, and what happened to it is that it has a new name.
-    //  Telling them their writes "hadn't been saved yet" describes a write
+    //  IT IS PUT AS A SAVE, never as a rename: the store writes a new file, and
+    //  the changed file stays where it is under the name it has. Telling them their writes "hadn't been saved yet" describes a write
     //  cache they have no view of and reads as though work had been at risk.
     static ChangePrompt  Compose (const std::string & imagePath, int drive,
                                   ChangeAction action,
@@ -220,7 +219,7 @@ struct ChangePrompt
     //  for the same reason: a path is where a copy would go, never evidence
     //  that one is there. A bay reserves the name when the question is put and
     //  keeps holding it when a write fails, so reading a non-empty `copyPath`
-    //  as a rename reported files that were never created.
+    //  as a save reported files that were never created.
     static ChangePrompt  ComposeReloadReport (const std::string & imagePath, int drive,
                                               bool machineRebooted,
                                               const std::string & machineName,

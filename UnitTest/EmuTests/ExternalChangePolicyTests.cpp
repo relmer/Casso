@@ -394,7 +394,7 @@ public:
         Assert::IsTrue (report.message.find (L'\n') == std::wstring::npos,
                         (L"the bar notice carries a line break: "
                          + report.message).c_str());
-        Assert::IsTrue (report.message.find (L"Your disk has been renamed to")
+        Assert::IsTrue (report.message.find (L"Your disk was saved as \"")
                             != std::wstring::npos);
 
         //  TWICE EACH HERE, AND MEANT TO BE. This report is the only one that
@@ -521,7 +521,7 @@ public:
 
     //  SIX PRINTINGS OF ONE NAME. Every sentence used to carry the file and the
     //  drive, so a dialog about "mockingboard-speech-demo-dhgr.dsk" said it in
-    //  the first line, in both offers, in the rename, and on a button, and the
+    //  the first line, in both offers, in the save, and on a button, and the
     //  sentences around it could not be read. The name and the drive now lead
     //  on a line of their own, drive in parentheses after the file, and the
     //  prose says "this disk" and "it".
@@ -551,7 +551,7 @@ public:
 
 
     //  KEEPING IS A SAVE-AS AND THE MESSAGE HAS TO SAY WHICH TENSE. A conflict
-    //  renames the disk before anything is put to the user, so by then it has
+    //  saves the disk before anything is put to the user, so by then it has
     //  happened; with no conflict it is still ahead.
     TEST_METHOD (TheQuestionSaysWhetherTheCopyExistsYet)
     {
@@ -562,14 +562,14 @@ public:
 
 
 
-        Assert::IsTrue (before.message.find (L"It will be renamed") != std::wstring::npos);
-        Assert::IsTrue (after.message.find  (L"Your disk has been renamed")
+        Assert::IsTrue (before.message.find (L"It will be saved as") != std::wstring::npos);
+        Assert::IsTrue (after.message.find  (L"Your disk was saved as")
                             != std::wstring::npos);
 
-        //  And neither one says the other's sentence. The rename is reported
+        //  And neither one says the other's sentence. The save is reported
         //  once, in the tense it actually happened in.
-        Assert::IsTrue (after.message.find  (L"It will be renamed") == std::wstring::npos);
-        Assert::IsTrue (before.message.find (L"has been renamed") == std::wstring::npos);
+        Assert::IsTrue (after.message.find  (L"It will be saved as") == std::wstring::npos);
+        Assert::IsTrue (before.message.find (L"was saved as") == std::wstring::npos);
 
         //  NOTHING MENTIONS UNSAVED WRITES. It used to open with "your writes
         //  to it hadn't been saved yet", which describes a write cache the
@@ -591,8 +591,8 @@ public:
     //  "we've renamed your disk" and "it's already saved as" -- three ways of
     //  reporting one event, which reads as three different events. The disk is
     //  the subject everywhere and it is acted upon, so the only thing that
-    //  varies is whether the rename has happened yet.
-    TEST_METHOD (EveryNoticePutsTheRenameTheSameWay)
+    //  varies is whether the save has happened yet.
+    TEST_METHOD (EveryNoticePutsTheSaveTheSameWay)
     {
         const ChangePrompt  ahead[] = {
             ChangePrompt::Compose ("Work.dsk", 0, ChangeAction::Ask, "Work.x.dsk", false),
@@ -608,14 +608,14 @@ public:
 
         for (const ChangePrompt & prompt : ahead)
         {
-            Assert::IsTrue (prompt.message.find (L"will be renamed to Work.x.dsk")
+            Assert::IsTrue (prompt.message.find (L"will be saved as \"Work.x.dsk\"")
                                 != std::wstring::npos,
                             (L"not the shared wording: " + prompt.message).c_str());
         }
 
         for (const ChangePrompt & prompt : done)
         {
-            Assert::IsTrue (prompt.message.find (L"has been renamed to Work.x.dsk")
+            Assert::IsTrue (prompt.message.find (L"was saved as \"Work.x.dsk\"")
                                 != std::wstring::npos,
                             (L"not the shared wording: " + prompt.message).c_str());
         }
@@ -756,9 +756,9 @@ public:
     //  A PATH IS WHERE A COPY WOULD GO, NEVER PROOF THAT ONE IS THERE. A bay
     //  reserves the name the moment a question is put and keeps holding the
     //  name it tried after a write that failed, so composing this notice from
-    //  the path alone told the user their disk had been renamed to a file
+    //  the path alone told the user their disk had been saved to a file
     //  nothing had created.
-    TEST_METHOD (TheReloadNoticeReportsOnlyARenameThatHappened)
+    TEST_METHOD (TheReloadNoticeReportsOnlyASaveThatHappened)
     {
         const std::string  copy = "Game.20260904-173238-01.dsk";
 
@@ -771,15 +771,15 @@ public:
 
 
 
-        Assert::IsTrue (reserved.message.find (L"renamed") == std::wstring::npos,
-                        L"a reserved name is not a renamed file");
+        Assert::IsTrue (reserved.message.find (L"saved as") == std::wstring::npos,
+                        L"a reserved name is not a saved file");
         Assert::IsTrue (reserved.message.find (L"20260904") == std::wstring::npos,
                         L"and a file nothing created must not be offered as somewhere to look");
 
-        Assert::IsTrue (written.message.find (L"has been renamed to") != std::wstring::npos);
+        Assert::IsTrue (written.message.find (L"was saved as") != std::wstring::npos);
         Assert::IsTrue (written.message.find (L"Game.20260904-173238-01.dsk")
                             != std::wstring::npos,
-                        L"a rename that did happen is only useful with the new name");
+                        L"a save that did happen is only useful with the new name");
     }
 
 
@@ -957,7 +957,7 @@ public:
                           hard.message);
         Assert::AreEqual (std::wstring (L"This disk's file changed after the state was saved."
                                         L"\n\nWork.po (UniDisk 3.5)"
-                                        L"\n\nYour disk has been renamed to Work.x.po."
+                                        L"\n\nYour disk was saved as \"Work.x.po\"."
                                         L"\n\nInsert the modified disk to use the other program's version."
                                         L"\n\nKeep your current version to continue using the disk as it is."),
                           floppy.message);
@@ -992,7 +992,7 @@ public:
         ChangePrompt        loaded   = ChangePrompt::Compose ("Work.dsk", 1, ChangeAction::Ask, "Work.x.dsk", false, ChangeFound::OnStateLoad);
         std::wstring        rest     = L"\n\nWork.dsk (Drive 2)"
                                        L"\n\nInsert the modified disk to use the other program's version."
-                                       L"\n\nKeep your current version to continue using the disk as it is. It will be renamed to Work.x.dsk so that it doesn't conflict with the modified file.";
+                                       L"\n\nKeep your current version to continue using the disk as it is. It will be saved as \"Work.x.dsk\" so that it doesn't conflict with the modified file.";
 
 
 
