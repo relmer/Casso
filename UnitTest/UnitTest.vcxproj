@@ -454,6 +454,7 @@
     <ClCompile Include="EmuTests\BootLoaderIdTests.cpp" />
     <ClCompile Include="EmuTests\BlankDiskBuilderTests.cpp" />
     <ClCompile Include="EmuTests\ProDosVolumeTests.cpp" />
+    <ClCompile Include="EmuTests\ProDosVolumePlacementTests.cpp" />
     <ClCompile Include="EmuTests\ProDosFileWriterTests.cpp" />
     <ClCompile Include="EmuTests\ProDosReaderTests.cpp" />
     <ClCompile Include="EmuTests\ProDosSkeletonTests.cpp" />
