@@ -40,18 +40,30 @@ public:
 
 private:
 
-    //  The disk, and the first word of the source's first line and the last
-    //  word of its last line.
+    //  The disk, the first word of the source's first line, the last word of
+    //  its last line, and that line's number.
     struct PutBack
     {
         std::vector<Byte>  disk;
         std::string        firstWord;
         std::string        lastWord;
+        size_t             lineCount = 0;
     };
 
 
     static void  LoadAndList (TestMachine & machine, const char * name, const PutBack & putBack)
     {
+        const std::string  number       = std::format (" {} ", putBack.lineCount);
+        const auto         isLastListed = [&machine, &putBack, &number] ()
+        {
+            return std::ranges::any_of (GuestProgramRig::GetRows (machine), [&putBack, &number] (const std::string & row)
+            {
+                return (" " + row).contains (number) && row.ends_with (putBack.lastWord);
+            });
+        };
+
+
+
         GuestRun::RunUntilText (machine, "Load source",     GuestProgramRig::kBootCap, L"Merlin's menu");
         GuestProgramRig::Type  (machine, "L");
         GuestRun::RunUntilText (machine, "Load:",           GuestProgramRig::kBootCap, L"Merlin's prompt for the source's name");
@@ -59,7 +71,7 @@ private:
         GuestRun::RunUntilText (machine, "Editor",          GuestProgramRig::kBootCap, L"Merlin loads the source and opens its editor");
         GuestProgramRig::Type  (machine, "L\r");
         GuestRun::RunUntilText (machine, putBack.firstWord, GuestProgramRig::kBootCap, L"the editor lists the first line");
-        GuestRun::RunUntilText (machine, putBack.lastWord,  GuestProgramRig::kBootCap, L"and the last");
+        GuestRun::RunUntil     (machine, isLastListed,      GuestProgramRig::kBootCap, L"and the last, with its line number");
     }
 
 
@@ -122,6 +134,7 @@ private:
 
         putBack.firstWord = exported.substr (0, exported.find_first_of (kBlanks));
         putBack.lastWord  = exported.substr (exported.find_last_of (kBlanks) + 1);
+        putBack.lineCount = std::ranges::count (exported, '\n') + 1;
 
         return putBack;
     }

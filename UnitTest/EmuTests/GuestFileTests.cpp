@@ -131,10 +131,11 @@ public:
 
     //  Casso writes ProDOS text as plain ASCII with $0D line ends, and DOS 3.3
     //  text with the high bit set. BASIC.SYSTEM reads both, and writes the
-    //  first.
+    //  first. The period after each line read is on its row only when the line
+    //  end wasn't read as part of the text.
     TEST_METHOD (BasicSystem_ReadsPlainAndHighBitText_AndWritesPlainText)
     {
-        constexpr const char *  kText    = "HELLO FROM CASSO\n";
+        constexpr const char *  kText    = "HELLO FROM CASSO\nSECOND LINE\n";
         constexpr const char *  kWritten = "WRITTEN BY BASIC\r";
 
         std::vector<Byte>         image = GuestProgramRig::MakeProDosDisk();
@@ -151,7 +152,7 @@ public:
                                                                           "20 PRINT D$\"OPEN PLAIN\": PRINT D$\"READ PLAIN\": INPUT A$: PRINT D$\"CLOSE\"\n"
                                                                           "30 PRINT D$\"OPEN HIGH\": PRINT D$\"READ HIGH\": INPUT B$: PRINT D$\"CLOSE\"\n"
                                                                           "40 PRINT D$\"OPEN OUT\": PRINT D$\"WRITE OUT\": PRINT \"WRITTEN BY BASIC\": PRINT D$\"CLOSE\"\n"
-                                                                          "50 PRINT \"P=\"A$: PRINT \"H=\"B$\n"
+                                                                          "50 PRINT \"P=\"A$\".\": PRINT \"H=\"B$\".\"\n"
                                                                           "60 {}\n", GuestProgramRig::kSign));
 
         GuestHardDisk  disk (image);
@@ -159,8 +160,8 @@ public:
         GuestProgramRig::RunUntilSigned (disk.GetMachine(), L"the program reads and writes its files");
 
         rows = GuestProgramRig::GetRows (disk.GetMachine());
-        Assert::IsTrue (GuestSession::AnyRowIs (rows, "P=HELLO FROM CASSO"), L"BASIC.SYSTEM reads plain ASCII with $0D line ends");
-        Assert::IsTrue (GuestSession::AnyRowIs (rows, "H=HELLO FROM CASSO"), L"and high-bit text with $8D line ends");
+        Assert::IsTrue (GuestSession::AnyRowIs (rows, "P=HELLO FROM CASSO."), L"BASIC.SYSTEM reads plain ASCII with $0D line ends");
+        Assert::IsTrue (GuestSession::AnyRowIs (rows, "H=HELLO FROM CASSO."), L"and high-bit text with $8D line ends");
 
         after = disk.ReadVolume();
         AssertSucceeded  (ProDosVolume (after).Read (FilePath::Parse ("OUT"), written));

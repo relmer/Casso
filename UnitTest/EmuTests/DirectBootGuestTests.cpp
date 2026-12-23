@@ -99,13 +99,15 @@ public:
     //  The controller's ROM takes the same time on both disks, to recalibrate
     //  the head and read the first sector. It is over a quarter of a whole DOS
     //  boot, so no disk could beat a quarter with it included. The limit is on
-    //  the cycles after it. The bare PRINT puts the cursor at the start of a
+    //  the cycles after it. The program has several pages, so the loader's order
+    //  of sectors counts too. The bare PRINT puts the cursor at the start of a
     //  line, where DOS looks for its command character.
     TEST_METHOD (ADirectBoot_TakesUnderAQuarterOfTheCyclesDos33Takes)
     {
         constexpr uint64_t  kTimesFaster = 4;
+        constexpr size_t    kPages       = 8;
 
-        std::vector<Byte>                program = DirectBootGuest::MakeProgram (kLoadAddress);
+        std::vector<Byte>                program = DirectBootGuest::MakeProgramPaddedToPages (kLoadAddress, kPages);
         std::vector<Byte>                direct  = DirectBootGuest::BuildImage (program, kLoadAddress, kLoadAddress);
         std::vector<Byte>                viaDos  = GuestProgramRig::MakeDos33Disk();
         Word                             hangAt  = DirectBootGuest::GetHangAddress (kLoadAddress);
