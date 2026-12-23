@@ -2,6 +2,7 @@
 
 #include "Ui/Debugger/DebuggerWindow.h"
 #include "Ui/Debugger/Cc65NoticeInfobar.h"
+#include "Ui/Debugger/TraceSavedInfobar.h"
 
 
 
@@ -36,7 +37,7 @@ void DebuggerWindow::ApplyCc65Notice()
 
     if (isChanged)
     {
-        OnCc65NoticeChanged();
+        OnInfobarChanged();
     }
 }
 
@@ -46,16 +47,17 @@ void DebuggerWindow::ApplyCc65Notice()
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  DebuggerWindow::OnCc65NoticeChanged
+//  DebuggerWindow::OnInfobarChanged
 //
-//  The infobar appeared or went away, so everything under it moves. Keys that
+//  An infobar appeared or went away, so everything under it moves. Keys that
 //  were on one of its buttons go back to the command line.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void DebuggerWindow::OnCc65NoticeChanged()
+void DebuggerWindow::OnInfobarChanged()
 {
-    if (!m_cc65Notice->IsShown() && m_cc65Notice->OwnsControl (GetFocused()))
+    if ((!m_cc65Notice->IsShown() && m_cc65Notice->OwnsControl (GetFocused())) ||
+        (!m_traceSaved->IsShown() && m_traceSaved->OwnsControl (GetFocused())))
     {
         FocusDefault();
     }

@@ -49,6 +49,7 @@ public:
     HRESULT      ListSendToTargets      (std::vector<SendToTarget> & outTargets) override                                { return m_menus.ListSendToTargets (outTargets); }
     HRESULT      ListFileActions        (const std::vector<std::wstring> & paths, const std::vector<std::string> & verbs, std::vector<ItemVerb> & outFound) override { return m_menus.ListFileActions (paths, verbs, outFound); }
     HRESULT      SendTo                 (const std::vector<std::wstring> & paths, const std::wstring & target) override { return m_menus.SendTo (paths, target); }
+    std::wstring GetSendToFolder        (const std::wstring & target) override { return Win32ShellTransfers::GetLinkedFolder (target); }
     bool         HasShellPreview        (const std::wstring & path) override { return Win32ShellPreview::HasPreview (path); }
     HRESULT      Recycle                (HWND owner, const std::vector<std::wstring> & paths) override { return m_recycleBin.Recycle (owner, paths, true); }
     HRESULT      RecycleCopies          (HWND owner, const std::vector<std::wstring> & paths) override { return m_recycleBin.Recycle (owner, paths, false); }
@@ -80,7 +81,7 @@ public:
     HRESULT      PasteInto              (HWND owner, const std::wstring & folder, PasteResult & outResult) override { return m_transfers.PasteInto (owner, folder, outResult); }
     HRESULT      DropInto               (HWND owner, IDataObject * data, const std::wstring & folder, bool isMove, PasteResult & outResult) override { return m_transfers.DropInto (owner, data, folder, isMove, outResult); }
     bool         HasNamedStreams        (const std::wstring & folder) const override { return Win32ShellTransfers::HasNamedStreams (folder); }
-    HRESULT      MoveItemsTo            (HWND owner, const std::vector<std::wstring> & paths, const std::vector<std::wstring> & targets) override { return m_transfers.MoveItemsTo (owner, paths, targets); }
+    HRESULT      MoveItemsTo            (HWND owner, const std::vector<std::wstring> & paths, const std::vector<std::wstring> & targets, PasteResult & outResult) override { return m_transfers.MoveItemsTo (owner, paths, targets, outResult); }
     HRESULT      CreateFolder           (HWND owner, const std::wstring & parent, const std::wstring & name) override { return m_transfers.CreateFolder (owner, parent, name); }
     HRESULT      Share                  (HWND owner, const std::vector<std::wstring> & paths) override { return m_transfers.Share (owner, paths); }
     bool         IsIndexed              (const std::wstring & folder) override { return Win32ShellSearch::IsIndexed (folder); }

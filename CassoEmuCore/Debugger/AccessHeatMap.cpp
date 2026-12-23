@@ -1729,7 +1729,13 @@ void AccessHeatMap::TakeBackLastRead (Word address)
 
 bool AccessHeatMap::IsStore (Microcode::Operation operation)
 {
-    return operation == Microcode::Store || operation == Microcode::StoreZero || operation == Microcode::StoreAccumulatorAndX;
+    return operation == Microcode::Store                ||
+           operation == Microcode::StoreZero            ||
+           operation == Microcode::StoreAccumulatorAndX ||
+           operation == Microcode::StoreAXAndHighByte   ||
+           operation == Microcode::StoreXAndHighByte    ||
+           operation == Microcode::StoreYAndHighByte    ||
+           operation == Microcode::SetSpAndStore;
 }
 
 

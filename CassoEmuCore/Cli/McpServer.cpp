@@ -130,7 +130,10 @@ JsonValue McpServer::Initialize (const JsonValue & params)
                                 { "instructions",    JsonValue (std::string ("Tools for Casso, an Apple II emulator, through its debugger. Call launch to start one, or "
                                                                              "list_instances and attach for one the user started. Addresses are hex. "
                                                                              "When launching Casso to debug or test something, pass saved_state \"keep\" to launch, "
-                                                                             "or close waits on a \"Replace the saved machine state?\" prompt.")) } });
+                                                                             "or close waits on a \"Replace the saved machine state?\" prompt. "
+                                                                             "By default launch starts the saved machine: a drive with no image given has the disk the machine last "
+                                                                             "had in it, and the disks in the drives are saved for its next launch. For a launch that should not "
+                                                                             "change the saved machine, such as a test or one of several Cassos running at a time, pass temporary true.")) } });
 }
 
 

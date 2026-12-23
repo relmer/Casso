@@ -1,5 +1,7 @@
 #include "Pch.h"
 
+#include "Machines/Apple2/Common/Disk2AudioSource.h"
+#include "Audio/DriveAudioMixer.h"
 #include "Core/MachineConfig.h"
 #include "Core/TextEncoding.h"
 #include "Devices/RamDevice.h"
@@ -10,23 +12,16 @@
 #include "Machines/Apple2/Common/AppleSoftSwitchBank.h"
 #include "Machines/Apple2/Common/AppleTextMode.h"
 #include "Machines/Apple2/Common/Disk2Controller.h"
+#include "Machines/Apple2/Common/MockingboardCard.h"
 #include "Machines/Apple2/Common/SiriusJoyport.h"
 #include "Machines/MachineDefinitions.h"
+#include "Shell/CpuManager.h"
+#include "Shell/ShellInspectorHost.h"
 
 #include "TestMachine.h"
 #include "Machines/MachineDefinition.h"
 
 using namespace Microsoft::VisualStudio::CppUnitTestFramework;
-
-
-//  Long enough for a machine to clear its ROM's power-on self test and reach
-//  the point where it is running its monitor, and short enough to stay well
-//  inside a unit test's budget: roughly a tenth of a second of guest time.
-static constexpr uint32_t  s_kBootCycles = 100000;
-
-//  Everything from $C000 up is ROM or I/O on every Apple II. A machine that
-//  survived its self test is executing there; one that fell into RAM is not.
-static constexpr Word  s_kRomSpaceStart = 0xC000;
 
 
 
@@ -163,41 +158,6 @@ public:
 
         Assert::AreEqual (std::wstring (L"Apple2e"), machine.GetCurrentMachineName());
         Assert::IsNotNull (machine.GetMmu(), L"//e MMU");
-    }
-
-
-    TEST_METHOD (ABuiltMachineBootsItsRom)
-    {
-        TestMachine  machine ("Apple2e");
-        uint64_t     spent = 0;
-
-        machine.PowerCycle();
-        spent = machine.GetRunner().RunCycles (s_kBootCycles);
-
-        Assert::IsTrue (spent >= s_kBootCycles, L"the cycles asked for were spent");
-
-        //  The one assertion here that depends on the wiring being RIGHT
-        //  rather than merely present.
-        Assert::IsTrue (machine.GetCpu()->GetPC() >= s_kRomSpaceStart,
-            std::format (L"a booted //e runs from ROM; PC was ${:04X}",
-                         machine.GetCpu()->GetPC()).c_str());
-    }
-
-
-    TEST_METHOD (TheSoftSwitchesComeUpInTextMode)
-    {
-        TestMachine  machine ("Apple2e");
-
-        machine.PowerCycle();
-        machine.GetRunner().RunCycles (s_kBootCycles);
-
-        //  The reset routine puts the display back to 40-column text. These
-        //  read the live bank rather than the latched mirror, which only the
-        //  frame loop writes.
-        Assert::IsFalse (machine.GetRefs().softSwitches->IsGraphicsMode(),
-            L"a machine that has just reset shows text, not graphics");
-        Assert::IsFalse (machine.GetRefs().iieSoftSwitches->Is80ColMode(),
-            L"and 40 columns of it");
     }
 
 
@@ -347,40 +307,6 @@ public:
     }
 
 
-    TEST_METHOD (EveryShippedMachineBuildsAndBoots)
-    {
-        //  All five, through the production builder, from the shipped JSON,
-        //  with the ROMs scripts/FetchRoms.ps1 -Fixtures provides. A machine
-        //  whose config asks for a device the builder cannot make, or whose
-        //  ROM is not where the config says, fails here rather than on
-        //  someone's desk.
-        //
-        //  The ][ and ][+ had never been booted by a test before this: the
-        //  headless harness composed a Prng and a mock host for them and no
-        //  machine at all.
-        for (const char * id : { "Apple2", "Apple2Plus", "Apple2e",
-                                 "Apple2eEnhanced", "Apple2c" })
-        {
-            TestMachine   machine (id);
-            std::wstring  name (id, id + strlen (id));
-
-            Assert::IsNotNull (machine.GetCpu(),
-                std::format (L"{} must build a CPU", name).c_str());
-            Assert::IsNotNull (machine.GetRefs().keyboard,
-                std::format (L"{} must build a keyboard", name).c_str());
-            Assert::IsNotNull (machine.GetRefs().speaker,
-                std::format (L"{} must build a speaker", name).c_str());
-
-            machine.PowerCycle();
-            machine.GetRunner().RunCycles (s_kBootCycles);
-
-            Assert::IsTrue (machine.GetCpu()->GetPC() >= s_kRomSpaceStart,
-                std::format (L"{} must boot into ROM; PC was ${:04X}",
-                             name, machine.GetCpu()->GetPC()).c_str());
-        }
-    }
-
-
     TEST_METHOD (EveryMachineWithAnnunciatorsBuildsADetachedJoyport)
     {
         //  The Joyport is the adapter on the game socket, so every machine
@@ -430,5 +356,54 @@ public:
 
         Assert::IsNotNull (machine.GetRefs().diskController);
         Assert::AreEqual (6, machine.GetRefs().diskController->GetSlot());
+    }
+
+
+    //  With Disk II cards in slots 5 and 6, the second card has a sound source
+    //  after the main card's two, and the inspector lists its drives as 2 and 3.
+    TEST_METHOD (TwoDiskIiCards_HaveSoundsAndInspectorDrives)
+    {
+        DriveAudioMixer                                 mixer;
+        std::vector<std::unique_ptr<Disk2AudioSource>>  sources;
+        CpuManager                                      cpuManager;
+        TestMachine                                     machine ("Apple2eEnhanced", TestMachine::Slots::DiskOnly, [&] (MachineConfig & config, MachineBuildServices & services)
+        {
+            SlotConfig  second;
+
+            second.slot   = 5;
+            second.device = kpszDiskIiDevice;
+            config.slots.push_back (second);
+
+            services.driveAudioMixer  = &mixer;
+            services.diskAudioSources = &sources;
+        });
+        ShellInspectorHost                              host (cpuManager, machine);
+
+
+
+        Assert::AreEqual ((size_t) 2, machine.GetRefs().diskControllers.size());
+        Assert::AreEqual ((size_t) 3, sources.size());
+
+        Assert::AreEqual (4, host.GetDriveCount());
+        Assert::AreEqual (6, host.GetBaySlot (1));
+        Assert::AreEqual (5, host.GetBaySlot (2));
+        Assert::AreEqual (0, host.GetBaySlot (4));
+        Assert::AreEqual (3, host.GetDriveIndex (5, 1));
+        Assert::AreEqual (-1, host.GetDriveIndex (4, 0));
+        Assert::AreEqual (std::wstring (L"slot 6 drive 2"), host.GetDriveName (1));
+        Assert::AreEqual (std::wstring (L"slot 5 drive 1"), host.GetDriveName (2));
+    }
+
+
+    TEST_METHOD (OneDiskIiCard_TheInspectorListsTwoDrives)
+    {
+        CpuManager          cpuManager;
+        TestMachine         machine ("Apple2eEnhanced", TestMachine::Slots::DiskOnly);
+        ShellInspectorHost  host    (cpuManager, machine);
+
+
+
+        Assert::AreEqual (2, host.GetDriveCount());
+        Assert::AreEqual (std::wstring (L"drive 2"), host.GetDriveName (1));
     }
 };

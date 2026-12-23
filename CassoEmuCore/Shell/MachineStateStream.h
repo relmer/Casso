@@ -31,6 +31,7 @@ public:
 
     virtual void      GetStateParts  (std::vector<IMachineState *> & outParts) = 0;
     virtual uint64_t  GetRomIdentity () const                                 = 0;
+    virtual bool      HasRomIdentity (uint64_t identity) const                 = 0;
     virtual Prng    * GetStatePrng   () const                                 = 0;
     virtual void      BindDiskDrives ()                                       = 0;
 };
@@ -59,8 +60,9 @@ public:
     using MediaIds = std::array<uint64_t, DiskBayTable::kSlotCount * DiskBayTable::kDriveCount>;
 
     static constexpr uint32_t  kStateTag           = IMachineState::MakeTag ('M', 'A', 'C', 'H');
-    static constexpr uint16_t  kStateVersion       = 5;
-    static constexpr uint16_t  kFourDriveVersion   = 5;   // the first with four drives per slot; before it, two
+    static constexpr uint16_t  kStateVersion       = 6;
+    static constexpr uint16_t  kFourDriveVersion   = 6;   // the first with four drives per slot; before it, two
+    static constexpr uint16_t  kFirstWithCassette  = 5;   // a state before version 5 has no part for the cassette port
     static constexpr uint16_t  kOldestStateVersion = 4;   // a state before version 4 has no list of its cards
 
     MachineStateStream (IMachineStateParts & parts, DiskImageStore & disks, const MachineConfig & config, const std::wstring & name);
@@ -117,7 +119,7 @@ private:
     static HRESULT  ReadCards         (StateReader & reader, std::string & outCards);
     static HRESULT  ReadSavedStart    (StateReader & reader, uint16_t & outVersion, std::string & outCards);
 
-    //  The saved bays' media ids, four per slot from version 5 and two before.
+    //  The saved bays' media ids, four per slot from version 6 and two before.
     static void     ReadMediaIds      (StateReader & reader, uint16_t version, MediaIds & outIds);
     static HRESULT  GetPartTag        (const IMachineState & part, uint32_t & outTag);
     bool            CanSeatMedia      (const MediaIds & mediaIds) const;

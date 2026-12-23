@@ -45,6 +45,7 @@ public:
     WindowPlacementProfile    GetWindowPlacements     () override;
     void                      ShowFileInFolder        (const std::wstring & path) override;
     bool                      ShowFileInCassoExplorer (const std::wstring & path) override;
+    void                      OpenFileInApp           (const std::wstring & path) override;
     void                      SaveSettings            () override;
     void                      PersistSwitchState      (const char * key, bool value) override;
     HeldHostInputs          & GetHeldHostInputs       () override;
@@ -59,7 +60,7 @@ public:
     size_t                  GetPasteRemaining   () override;
     bool                    GetScreenText       (int & columns, std::vector<std::string> & rows) override;
     HRESULT                 SaveScreenshot      (const std::wstring & path, int & width, int & height) override;
-    void                    Exit                (std::optional<SavedStateChoice> choice) override;
+    ExitOutcome             Exit                (const ExitRequest & request) override;
 
 private:
     EmulatorShell  & m_shell;

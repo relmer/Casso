@@ -2,6 +2,7 @@
 
 #include "Ui/DiskInspector/Views/NibblesView.h"
 #include "Devices/Disk/DiskFieldFormat.h"
+#include "Devices/Disk/Inspector/AddressDecoder.h"
 #include "Ui/DiskInspector/ComparisonText.h"
 #include "Ui/DiskInspector/DiskInspectorPalette.h"
 #include "Ui/DiskInspector/InspectorText.h"
@@ -346,6 +347,8 @@ void NibblesView::PaintRow (IDxuiPainter & painter, IDxuiTextRenderer & text, co
     int                    nibbleB  = -1;
     bool                   failed   = false;
     bool                   isDiffer = false;
+    bool                   isWrong  = false;
+    AddressPart            part;
     uint32_t               color    = 0;
     float                  valueW   = 0;
     float                  valueH   = 0;
@@ -402,7 +405,11 @@ void NibblesView::PaintRow (IDxuiPainter & painter, IDxuiTextRenderer & text, co
 
         painter.FillRect (x + 1, y + rowH - m_scaler.ToPxf (3.0f), cellW - 2, m_scaler.ToPxf (2.0f), color);
 
-        text.DrawString (std::format (L"{:02X}", nibble.value).c_str(), x, y, cellW * 0.6f, rowH, IsOutsideTable (track, n) ? theme.ErrorForeground() : theme.Foreground(),
+        //  An address nibble whose decoded volume, track, sector or checksum
+        //  is wrong is in the error color.
+        isWrong = m_context.analysis != nullptr && AddressDecoder::FindPart (track, m_context.analysis->summary.commonVolume, n, part) && part.isWrong;
+
+        text.DrawString (std::format (L"{:02X}", nibble.value).c_str(), x, y, cellW * 0.6f, rowH, (isWrong || IsOutsideTable (track, n)) ? theme.ErrorForeground() : theme.Foreground(),
                          textPx, DxuiTheme::kMonoFace, DxuiTextHAlign::Left, DxuiTextVAlign::Center, DxuiFontWeight::Normal, false);
 
         extra = FormatExtraCells (track.framed, static_cast<size_t> (n));

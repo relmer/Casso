@@ -86,6 +86,10 @@ struct DebuggerAction
     //  it came from, or, for an action a dialog ran, in a message box.
     std::wstring                   replyPane;
     bool                           isReplyBoxed = false;
+
+    //  The window offers to open the file the action saves, or to show it
+    //  in its folder.
+    bool                           isSavedFileOffered = false;
 };
 
 //  Builds an action in the session's mode, for a pane that does not know it.

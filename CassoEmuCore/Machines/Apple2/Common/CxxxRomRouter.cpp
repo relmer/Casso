@@ -130,6 +130,7 @@ void CxxxRomRouter::PatchSlotRom (int slot, const vector<Byte> & data)
     if (data.size() == m_slotRom[slot].size())
     {
         std::copy (data.begin(), data.end(), m_slotRom[slot].begin());
+        RomGeneration::Bump();
     }
 
 Error:
@@ -363,24 +364,64 @@ Error:
 //
 //  Read
 //
-//  Resolves the byte, passes a clock page's internal ROM access to the
-//  no-slot clock, then applies the $C3xx and $CFFF INTC8ROM side effects.
+//  The window handler is called from a separate function: a local passed by
+//  address puts a stack check in every read, and few machines have a handler.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 Byte CxxxRomRouter::Read (Word address)
 {
-    Byte  value      = 0;
-    Byte  window     = 0;
-    bool  windowTook = m_windowHandler != nullptr && m_windowHandler->OnRomWindowAccess (address, false, 0, window);
+    return m_windowHandler != nullptr ? ReadWithWindow (address) : ReadRom (address);
+}
 
 
 
-    if (windowTook)
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ReadWithWindow
+//
+//  The window handler's byte, or the ROM's for an address outside its window.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+__declspec (noinline) Byte CxxxRomRouter::ReadWithWindow (Word address)
+{
+    Byte  window = 0;
+
+
+
+    if (!m_windowHandler->OnRomWindowAccess (address, false, 0, window))
     {
-        value = window;
+        return ReadRom (address);
     }
-    else if (m_noExternalSlots && !m_hasSlotIoDevice)
+
+    ApplyAccessSideEffects (address);
+
+    return window;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ReadRom
+//
+//  Resolves the byte, passes a clock page's internal ROM access to the
+//  no-slot clock, then applies the $C3xx and $CFFF INTC8ROM side effects.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+__forceinline Byte CxxxRomRouter::ReadRom (Word address)
+{
+    Byte  value = 0;
+
+
+
+    if (m_noExternalSlots && !m_hasSlotIoDevice)
     {
         // Apple //c fast path: with no external slots the whole $C100-$CFFF
         // window is internal firmware regardless of INTCXROM/SLOTC3ROM/INTC8ROM
@@ -413,7 +454,7 @@ Byte CxxxRomRouter::Read (Word address)
         }
     }
 
-    if (!windowTook && IsClockAccess (address))
+    if (IsClockAccess (address))
     {
         value = m_clockHandler->OnInternalRomAccess (address, value);
     }

@@ -364,7 +364,7 @@ namespace CommandLineTests
         {
             std::string  page = CommandLineHelp::BuildGeneralHelp ("banner\n", '-');
 
-            for (const char * mode : { "as65", "merlin", "run", "disk", "debug" })
+            for (const char * mode : { "as65", "merlin", "run", "disk", "debug", "mcp", "basic", "disasm" })
             {
                 Assert::IsTrue (page.find (std::string ("CassoCli ") + mode) != std::string::npos,
                                 Widen (std::string ("mode missing from the general page: ") + mode).c_str());
@@ -375,6 +375,39 @@ namespace CommandLineTests
             Assert::IsTrue (page.find ("run --help")    != std::string::npos, L"route to the run page");
             Assert::IsTrue (page.find ("disk --help")   != std::string::npos, L"route to the disk page");
             Assert::IsTrue (page.find ("debug --help")  != std::string::npos, L"route to the debug page");
+            Assert::IsTrue (page.find ("mcp --help")    != std::string::npos, L"route to the mcp page");
+        }
+
+        //  Every description in the Usage block starts in one column, and so
+        //  does every one in the Help block, with either prefix.
+        TEST_METHOD (TheGeneralPage_AlignsTheDescriptionsOfEachBlock)
+        {
+            for (char prefix : { '-', '/' })
+            {
+                std::istringstream  page   (CommandLineHelp::BuildGeneralHelp ("banner\n", prefix));
+                std::string         line;
+                size_t              column = 0;
+                size_t              rows   = 0;
+
+
+
+                while (std::getline (page, line) && line != CommandLineHelp::kExampleHeading)
+                {
+                    if (!line.starts_with ("  CassoCli "))
+                    {
+                        column = 0;
+                        continue;
+                    }
+
+                    column = (column == 0) ? UsageText::GetContinuationIndent (line) : column;
+                    rows++;
+
+                    Assert::AreEqual (column, UsageText::GetContinuationIndent (line), Widen (line).c_str());
+                }
+
+                //  The Help block has a line for --version as well.
+                Assert::AreEqual (CommandLineParser::GetAllSubcommands().size() * 2 + 1, rows, L"a line per mode in each block");
+            }
         }
 
         //  IT CARRIES NO FLAGS OF ITS OWN, which is what keeps it one screen. The
@@ -740,7 +773,7 @@ namespace CommandLineTests
         {
             const char    kBanner[]   = "CassoCli - 6502 Assembler and Emulator  v0.0.0\n"
                                         "Copyright (c) 2025-2026 by Robert Elmer\n";
-            const size_t  kScreenful  = 32;
+            const size_t  kMaxLines   = 32;
             const char    kPrefixes[] = { '-', '/' };
 
             for (char prefix : kPrefixes)
@@ -748,7 +781,7 @@ namespace CommandLineTests
                 std::string  page  = CommandLineHelp::BuildGeneralHelp (kBanner, prefix);
                 size_t       lines = (size_t) std::count (page.begin(), page.end(), '\n');
 
-                Assert::IsTrue (lines < kScreenful,
+                Assert::IsTrue (lines <= kMaxLines,
                     (L"the general page has grown to " + std::to_wstring (lines) +
                      L" lines").c_str());
             }
@@ -3205,7 +3238,7 @@ namespace CommandLineTests
 
         TEST_METHOD (Emulator_LaunchWithADriveSwitch_IsAnError)
         {
-            const char *  kpszDriveSwitches[][2] = { { "--disk1", "a.dsk" }, { "--disk2", "b.dsk" }, { "--hd", "7=c.hdv" }, { "--smartport", "1=d.2mg" } };
+            const char *  kpszDriveSwitches[][2] = { { "--disk1", "a.dsk" }, { "--hd", "7=c.hdv" }, { "--smartport", "1=d.2mg" } };
 
 
 
@@ -3216,9 +3249,28 @@ namespace CommandLineTests
 
                 Assert::IsTrue (parsed.verdict == CommandLineOptions::EmulatorOptions::Verdict::Refused);
                 Assert::AreEqual (std::string ("Error: --launch chooses the drive, so it can't be combined with "
-                                               "--disk1, --disk2, --hd or --smartport."),
+                                               "--disk1, --hd or --smartport."),
                                   parsed.refusalMessage);
             }
+        }
+
+        TEST_METHOD (Emulator_LaunchTakesASecondImageForDrive2)
+        {
+            ArgVector                            launch = { "--launch", "a.dsk", "--disk2", "b.dsk", "--no-downloads" };
+            ArgVector                            open   = { "--open", "a.dsk", "--disk2", "b.dsk" };
+            CommandLineOptions::EmulatorOptions  parsed = CommandLineParser::ParseEmulator (launch.Count(), launch.Data());
+            CommandLineOptions::EmulatorOptions  opened = CommandLineParser::ParseEmulator (open.Count(),   open.Data());
+
+
+
+            Assert::IsTrue   (parsed.verdict == CommandLineOptions::EmulatorOptions::Verdict::Clean);
+            Assert::AreEqual (std::string ("a.dsk"), parsed.launch);
+            Assert::AreEqual (std::string ("b.dsk"), parsed.disk2);
+            Assert::IsTrue   (parsed.noDownloads);
+
+            Assert::AreEqual (std::string ("Error: --open chooses the drive, so it can't be combined with "
+                                           "--disk1, --disk2, --hd or --smartport."),
+                              opened.refusalMessage, L"only --launch takes a second image");
         }
 
         TEST_METHOD (Emulator_OpenAndChoose_TakeAnImage)
@@ -3490,6 +3542,16 @@ namespace CommandLineTests
             Assert::AreEqual (std::string ("game.dsk"), beforeDisk.disk1, L"a disk image after the flag is mounted, not logged to");
 
             Assert::IsFalse (without.serialLogRequested);
+        }
+
+        TEST_METHOD (Emulator_TakesAThirteenSectorImageAfterTheSerialLogFlag)
+        {
+            ArgVector  args = { "--serial-log", "dos32.d13" };
+
+            CommandLineOptions::EmulatorOptions  parsed = CommandLineParser::ParseEmulator (args.Count(), args.Data());
+
+            Assert::IsTrue (parsed.serialLogRequested && parsed.serialLog.empty());
+            Assert::AreEqual (std::string ("dos32.d13"), parsed.disk1);
         }
 
         //  THE RELAUNCH AFTER A SELF-UPDATE. Casso writes these itself, so they
@@ -3883,6 +3945,9 @@ namespace CommandLineTests
 
             Assert::IsTrue (parsed.erase ("explore") == 1,
                 L"the package's Open in Casso Explorer command is parsed and deliberately left out of the help");
+
+            Assert::IsTrue (parsed.erase ("no-downloads") == 1,
+                L"the MCP server's switch is parsed and deliberately left out of the help");
 
             Assert::IsTrue (documented == parsed,
                 L"the emulator's help and its grammar have come apart");

@@ -69,3 +69,32 @@ bool ShellKeyRouting::DoesOwnerSwallowChar (ShellKeyOwner owner)
 
     return (swallows);
 }
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ShellKeyRouting::GetNextStop
+//
+////////////////////////////////////////////////////////////////////////////////
+
+int ShellKeyRouting::GetNextStop (int index, int dir, int count, const std::function<bool (int)> & isAvailable)
+{
+    int  next = index;
+
+
+
+    for (int i = 0; i < count; i++)
+    {
+        next = (next + dir + count) % count;
+
+        if (isAvailable (next))
+        {
+            return next;
+        }
+    }
+
+    return index;
+}

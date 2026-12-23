@@ -2,6 +2,7 @@
 
 #include "Ui/Debugger/DebuggerWindow.h"
 #include "Ui/Debugger/Cc65NoticeInfobar.h"
+#include "Ui/Debugger/TraceSavedInfobar.h"
 #include "Ui/Debugger/OpenViewsText.h"
 #include "Ui/Debugger/RunActions.h"
 #include "Ui/Debugger/SessionActions.h"
@@ -235,7 +236,11 @@ void DebuggerWindow::OnCreate()
     m_menuBar           = CreateChild<DxuiMenuBar>   ();
     m_commandBar        = CreateChild<DxuiToolbar>   ();
     m_timelineBar       = CreateChild<DxuiToolbar>   ();
-    m_cc65Notice        = std::make_unique<Cc65NoticeInfobar> (*this, [this] { OnCc65NoticeChanged(); });
+    m_cc65Notice        = std::make_unique<Cc65NoticeInfobar> (*this, [this] { OnInfobarChanged(); });
+    m_traceSaved        = std::make_unique<TraceSavedInfobar> (*this, [this] { OnInfobarChanged(); },
+                                                               [this] (const std::wstring & path) { if (m_host != nullptr) { m_host->OpenDebuggerFileInApp (path); } },
+                                                               [this] (const std::wstring & path) { if (m_host != nullptr) { m_host->OpenDebuggerFile (path); } },
+                                                               [this] { (void) TryCancelTraceSave(); });
     m_walkthroughs      = std::make_unique<DebuggerWalkthroughs> (static_cast<IDebuggerWalkthroughHost &> (*this), (m_host != nullptr) ? m_host->GetWalkthroughPrefs() : nullptr);
 
     SetWalkthrough (&m_walkthroughs->GetWalkthrough());
@@ -365,7 +370,7 @@ void DebuggerWindow::ConfigureWidgets()
         {
             list->SetOnColumnResized ([this, list] (int, int)
             {
-                m_columnWidths[GetPaneOfControl (list)].clear();
+                m_columnWidths[GetColumnWidthsKey (list)].clear();
                 SaveColumnWidths();
             });
         }
@@ -829,6 +834,20 @@ void DebuggerWindow::UpdateTopLayer()
 
 void DebuggerWindow::OnWindowClose()
 {
+    DebuggerAction  traceOff;
+
+
+
+    //  The live trace is for the trace pane, and no snapshot comes while
+    //  the window is closed to turn it off.
+    if (m_latest.Get() != nullptr && m_host != nullptr && m_latest.Get()->history.isRecording && m_latest.Get()->trace.isOn)
+    {
+        traceOff       = SessionActions::GetTraceToggle (true, GetMode());
+        traceOff.quiet = true;
+        RunAction (traceOff);
+        m_liveTraceRequest.reset();
+    }
+
     m_walkthroughs->OnWindowClosing();
     SavePlacementIfMoved();
     SaveFocusedPane();
@@ -946,6 +965,7 @@ void DebuggerWindow::LayoutWidgets()
     //  The cc65 notice, when it is up, takes a band across the top, and
     //  everything below it moves down.
     rowY += m_cc65Notice->Place (RECT { 0, rowY, width, height }, m_scaler);
+    rowY += m_traceSaved->Place (RECT { 0, rowY, width, height }, m_scaler);
 
     //  The command bar takes a band along the edge it is docked to, sharing
     //  it with the dock site's auto-hide tabs, and the panes fill the rest;
@@ -1147,6 +1167,7 @@ bool DebuggerWindow::TickFrame (int64_t now)
     }
 
     isAnimating = m_timelineScrub.IsScrubbing() || isAnimating;
+    isAnimating = IsTraceSaveRunning() || isAnimating;
     isAnimating = m_windowZoom.Tick (now) || isAnimating;
     isAnimating = TickWalkthroughDemo (now) || isAnimating;
 
@@ -1407,6 +1428,10 @@ void DebuggerWindow::TakeSnapshot (std::shared_ptr<const DebuggerViewSnapshot> s
         m_menuState = GetMenuState();
         SetWindowMenus();
         m_consolePane->GetModeBar().SetMenus();
+        m_tracePane->GetModeBar().SetMenus();
+
+        //  A mode with other trace columns has other saved widths.
+        ApplyColumnWidths();
     }
 }
 

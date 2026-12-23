@@ -73,6 +73,26 @@ namespace DebuggerTests
 
 
 
+        //  A line that switches a bank is no step and ends what could be
+        //  undone: the addresses are other memory now.
+        TEST_METHOD (ALineThatSwitchesABankEndsUndo)
+        {
+            ControllerRig  rig;
+            Byte           atD000 = 0;
+
+
+
+            Run (rig, "meb 2000 aa");
+            Run (rig, "in c080");
+            atD000 = Peek (rig, 0xD000);
+
+            Run (rig, "undo");
+            Assert::AreEqual ((Byte) 0xAA, Peek (rig, 0x2000), L"the enter is not undone");
+            Assert::AreEqual (atD000, Peek (rig, 0xD000), L"and no byte of the other bank was written");
+        }
+
+
+
         TEST_METHOD (ALineThatChangesNothingIsNoStep)
         {
             ControllerRig             rig;

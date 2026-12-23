@@ -40,7 +40,7 @@ struct DebugViewCapture
     std::vector<DebugSpaceImage>                     spaces;             // none on a machine without them
     std::vector<DebugAddress>                        currentView;        // the resolved address of each kViewBlockBytes, on a machine with spaces
 
-    std::optional<DebugDiskState>  diskState;     // absent with no Disk II controller
+    std::vector<std::pair<int, DebugDiskState>>  diskStates;   // each Disk II card's bay and state, the main card's first
 
     bool                      isTraceOn      = false;
     size_t                    traceSize      = 0;

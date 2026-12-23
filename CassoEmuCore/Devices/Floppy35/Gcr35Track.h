@@ -10,6 +10,26 @@ class DiskImage;
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  Gcr35Sector
+//
+//  A sector found on a track's bit stream: its 12 tag bytes and 512 data
+//  bytes, and the bit cell each of its data field's nibbles starts at.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+struct Gcr35Sector
+{
+    bool                 isFound = false;
+    std::vector<Byte>    bytes;
+    std::vector<size_t>  nibbleAt;
+};
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  Gcr35Track
 //
 //  The 3.5-inch GCR format of the 400K and 800K disks Apple's drives read:
@@ -66,13 +86,21 @@ public:
     //  order; tags are written as zeros.
     static void  BuildTrack (int track, int side, Byte format, std::span<const Byte> sectorData, std::vector<Byte> & outBits);
 
-    //  The sectors' data bytes found on a track's bit stream, in sector
-    //  order, with whether each sector was found and decoded.
     //  Every track and side of a WOZ image's 3.5-inch disk, TMAP entry track
     //  * 2 + side, decoded to blocks in block order. `outMissing` has the
     //  numbers of the blocks that don't decode, which are zero in the blocks.
     static void  DecodeWoz (const DiskImage & woz, int sides, std::vector<Byte> & outBlocks, std::vector<uint32_t> & outMissing);
 
+    //  Every sector of a track and side, in sector order. One that is missing
+    //  or doesn't decode is not found.
+    static void  FindSectors (int track, int side, const std::vector<Byte> & bits, std::vector<Gcr35Sector> & outSectors);
+
+    //  Encodes 512 new data bytes over a found sector's data field. The tag
+    //  bytes and every bit outside the field's nibbles stay as they are.
+    static void  ReplaceSectorData (const Gcr35Sector & sector, std::span<const Byte> data, std::vector<Byte> & ioBits);
+
+    //  The sectors' data bytes found on a track's bit stream, in sector
+    //  order, with whether each sector was found and decoded.
     static void  DecodeTrack (int track, int side, const std::vector<Byte> & bits,
                               std::vector<Byte> & outSectorData, std::vector<bool> & outFound);
 

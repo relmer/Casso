@@ -18,7 +18,7 @@ class IDebugTarget;
 //  DISK.ADDR.VOLUME (or the older DISK.ATRACK, DISK.ASECTOR and DISK.AVOLUME)
 //  from the selected drive's last address field with a good
 //  checksum in the nibble record, $FFFF when there is none. Everything is
-//  read from the controller's getters and its record, never through the
+//  read from the card's getters and its record, never through the
 //  bus.
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -31,9 +31,13 @@ public:
     //  Whether the name is one of the values, in any case.
     static bool  IsDiskValue (const std::string & name);
 
-    //  The value, or false on a machine with no controller or for a name
-    //  that is not a disk value.
-    static bool  TryResolve  (const std::string & name, const IDebugTarget & target, Word & value);
+    //  The value of the card in a bay (IDebugTarget::GetDiskBays), or false
+    //  for a bay with no card or for a name that is not a disk value.
+    static bool  TryResolve  (const std::string & name, const IDebugTarget & target, int bay, Word & value);
+
+    //  The slot of each Disk II card, the main card's first; empty on a
+    //  machine with none.
+    static std::vector<int>  GetCardSlots (const IDebugTarget & target);
 
 private:
     struct AddressField
@@ -43,6 +47,6 @@ private:
         Word  sector = kNoField;
     };
 
-    static AddressField  FindLastAddressField (const IDebugTarget & target, int drive);
+    static AddressField  FindLastAddressField (const IDebugTarget & target, int bay, int drive);
     static std::string   ToUpper              (const std::string & name);
 };

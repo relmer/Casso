@@ -199,14 +199,8 @@ public:
     void                   SetCurrentMachineName (const std::wstring & name) { m_currentMachineName = name; }
     void                   SetAssetBaseDir       (const std::wstring & dir)  { m_assetBaseDir = dir; }
 
-    //  The slot 6 Disk II card's 16-sector and 13-sector boot ROMs, and the
-    //  device on the bus with the card's ROM on a ][ or ][+, null where the
-    //  //e's MMU has it. Either ROM is empty when its file isn't installed.
-    //  Set by the machine build.
     //  Esc is down through the next reset or power cycle.
     void                   HoldEscapeThroughReset () noexcept { m_isEscapeHeld = true; }
-
-    void                   SetDisk2Roms (std::vector<Byte> rom16, std::vector<Byte> rom13, class RomDevice * device);
 
     static constexpr const char *  s_kDisk2Rom16 = "Disk2.rom";
     static constexpr const char *  s_kDisk2Rom13 = "Disk2_13Sector.rom";
@@ -246,8 +240,10 @@ public:
     void  Reboot();
 
     //  A hash of every ROM image the machine was built with, computed again
-    //  after a ROM image is patched or replaced.
-    uint64_t  GetRomIdentity() const override;
+    //  after a ROM image is patched or replaced. HasRomIdentity is whether a
+    //  saved state's hash is for this machine's ROMs.
+    uint64_t  GetRomIdentity ()                  const override;
+    bool      HasRomIdentity (uint64_t identity) const override;
 
     //  Starts from `slot` the next time the machine is at boot, once, as the
     //  config's boot slot does. A power cycle cancels it.

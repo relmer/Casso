@@ -2,6 +2,7 @@
 
 #include "Pch.h"
 
+#include "Core/MachineConfig.h"
 #include "Core/MemoryDevice.h"
 #include "Core/ObserverSlots.h"
 #include "Core/IMachineState.h"
@@ -15,8 +16,7 @@
 #include "Machines/Apple2/Common/Disk2Signals.h"
 
 class IDisk2EventSink;
-class IDiskPortHook;
-struct DeviceConfig;
+class IDiskPort;
 class MemoryBus;
 
 
@@ -79,11 +79,15 @@ public:
     void  SetIwmMode (bool isIwm) { m_iwmMode = isIwm; }
     bool  IsIwmMode  () const     { return m_iwmMode; }
 
-    //  A SmartPort chain on the //c's disk port. Each access to the switches
-    //  goes to it after the controller, and its byte replaces the
-    //  controller's for drive 2 while it has the bus. On the //c Plus it also
-    //  enables the drives. Caller-owned.
-    void  SetPortHook (IDiskPortHook * hook) { m_portHook = hook; }
+    //  A chain on the //c's or //c Plus's disk port. The port has the IWM,
+    //  and the controller's drives are the IWM's 5.25-inch drives through
+    //  it. Caller-owned.
+    void  SetPort (IDiskPort * port) { m_iwmPort.SetPort (port); }
+
+    // The CPU's bus cycle, which each access runs the drives on to, and its
+    // clock rate, for the IWM's time. nullptr for a test with no CPU, where
+    // Tick runs the drives instead.
+    void  SetCpuCycleSource (const uint64_t * cycleSource, uint32_t clockHz = kAppleCpuClock) noexcept;
 
     // Whether the guest accessed the controller's switches since the last
     // call, with a floppy enabled, its motor on, and the drive not set to
@@ -111,8 +115,10 @@ public:
     const Disk2IwmPort        & GetIwmPort  () const          { return m_iwmPort; }
 
     // The Disk II panel: drive, motor, head, phase magnets and the read state.
-    std::string  GetDiagnosticsId    () const override { return "disk"; }
-    std::string  GetDiagnosticsTitle () const override { return "Disk II"; }
+    // The main card's id and title have no slot; a second card's have its slot.
+    std::string  GetDiagnosticsId    () const override { return m_isSecondCard ? std::format ("disk-{}", m_slot) : "disk"; }
+    std::string  GetDiagnosticsTitle () const override { return m_isSecondCard ? std::format ("Disk II, slot {}", m_slot) : "Disk II"; }
+    void         SetIsSecondCard     (bool isSecond)     { m_isSecondCard = isSecond; }
     void         GetDiagnostics      (DiagnosticsSnapshot & snapshot) const override;
 
     // Drive lag: both drives read about 0.2% slower than nominal, so the
@@ -136,22 +142,22 @@ public:
     HRESULT  LoadState (StateReader & reader) override;
 
     static constexpr uint32_t  kStateTag                 = IMachineState::MakeTag ('D', 'S', 'K', '2');
-    static constexpr uint16_t  kStateVersion             = 5;
+    static constexpr uint16_t  kStateVersion             = 6;
     static constexpr uint16_t  kWatcherStateVersion      = 2;   // the first with the watcher's section
     static constexpr uint16_t  kPerDriveHeadStateVersion = 3;   // the first with a head position per drive
     static constexpr uint16_t  kNibbleRecordStateVersion = 3;   // the first with the recent nibbles
-    static constexpr uint16_t  kIwmStateVersion          = 5;   // the first with the //c's IWM
-    static constexpr uint16_t  kUnreleasedStateVersion   = 4;   // never released, its IWM stamps absolute
+    static constexpr uint16_t  kIwmStateVersion          = 6;   // the first with the //c's IWM
+    static constexpr uint16_t  kFirstUnreleasedVersion   = 4;   // versions 4 and 5 had other IWM fields and were never released
 
 private:
     HRESULT  LoadParts      (StateReader & reader, uint16_t version, Byte quarterTrack);
     void     NoteAccess     ();
 
-    int                  m_slot     = 0;
-    Word                 m_ioStart  = 0;
-    Word                 m_ioEnd    = 0;
-    bool                 m_iwmMode  = false;
-    IDiskPortHook      * m_portHook = nullptr;
+    int   m_slot         = 0;
+    bool  m_isSecondCard = false;
+    Word  m_ioStart      = 0;
+    Word  m_ioEnd        = 0;
+    bool  m_iwmMode      = false;
 
     // Set by an access with the motor on; cleared by ConsumeActivity.
     std::array<bool, kDriveCount>  m_isRealSpeed = {};

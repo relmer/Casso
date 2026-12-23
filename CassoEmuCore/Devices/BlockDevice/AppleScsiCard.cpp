@@ -594,6 +594,13 @@ HRESULT AppleScsiCard::SaveState (StateWriter & writer) const
         CHR (hr);
     }
 
+    for (const std::unique_ptr<ScsiHardDisk> & target : m_targets)
+    {
+        writer.WriteUInt32 (target->GetCylinder());
+    }
+
+    m_casso.SaveState (writer);
+
     hr = writer.EndSection();
 
 Error:
@@ -640,6 +647,27 @@ HRESULT AppleScsiCard::LoadState (StateReader & reader)
     {
         hr = target->LoadState (reader);
         CHR (hr);
+    }
+
+    //  A state from before the heads and the firmware ports were saved has
+    //  each head at cylinder 0 and the ports as a reset has them.
+    for (std::unique_ptr<ScsiHardDisk> & target : m_targets)
+    {
+        uint32_t  cylinder = 0;
+
+
+
+        if (version >= kFirstWithHeads)
+        {
+            reader.ReadUInt32 (cylinder);
+        }
+
+        target->SetCylinder (cylinder);
+    }
+
+    if (version >= kFirstWithHeads)
+    {
+        m_casso.LoadState (reader);
     }
 
     hr = reader.EndSection();

@@ -2,6 +2,7 @@
 
 #include "Core/StateReader.h"
 #include "Core/StateWriter.h"
+#include "Devices/Disk/ChangePrompt.h"
 #include "Devices/Disk/DiskImage.h"
 #include "Devices/Disk/IDiskFileIo.h"
 #include "Devices/Floppy35/Gcr35Track.h"
@@ -87,7 +88,7 @@ HRESULT Sony35Drive::Insert (IDiskFileIo & fileIo, const std::string & path, con
 
 
     hr = Eject();
-    CHR (hr);
+    CHRF (hr, outError = ChangePrompt::FormatNotChanged (GetImagePath()));
 
     probe = fileIo.ReadAt (path, 0, head);
     isWoz = SUCCEEDED (probe) && head[0] == 'W' && head[1] == 'O' && head[2] == 'Z';
@@ -112,7 +113,12 @@ HRESULT Sony35Drive::Insert (IDiskFileIo & fileIo, const std::string & path, con
         m_disk = std::move (blocks);
     }
 
-    m_sides = m_disk->GetSides();
+    m_sides       = m_disk->GetSides();
+    m_mediaId     = m_nextMediaId++;
+    m_insertedAt  = GetHistoryPosition().value_or (0);
+    m_ejectedAt   = Sony35DiskHistory::kLatest;
+    m_fileIo      = &fileIo;
+    m_fileVersion = m_fileVersions->Open (fileIo, path);
 
     m_tracks.clear();
     m_dirty.clear();
@@ -140,24 +146,110 @@ Error:
 //
 //  Eject
 //
+//  The new file is reported once the disk is out of the drive.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 HRESULT Sony35Drive::Eject()
 {
-    HRESULT  hr      = S_OK;
-    bool     hasDisk = HasDisk();
+    HRESULT      hr   = S_OK;
+    std::string  path = GetImagePath();
+    std::string  newPath;
+
+
+
+    BAIL_OUT_IF (!HasDisk(), S_OK);
+
+    if (m_fileIo != nullptr)
+    {
+        hr = FlushOrSaveBeside (*m_fileIo, ImageFlush::Whole, newPath);
+        CHR (hr);
+    }
+
+    hr = RemoveDisk();
+    CHR (hr);
+
+    if (!newPath.empty() && m_onMove)
+    {
+        m_onMove (path, newPath, false);
+    }
+
+Error:
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  RemoveDisk
+//
+//  With history on, or on a replay's second machine, the disk goes in the
+//  history: a copy in memory of one on a file, whose file is released.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT Sony35Drive::RemoveDisk()
+{
+    HRESULT                   hr         = S_OK;
+    bool                      hasDisk    = HasDisk();
+    std::optional<uint64_t>   position   = GetHistoryPosition();
+    bool                      isInMemory = hasDisk && m_disk->IsInMemory();
+    bool                      isRetained = position.has_value() || m_isReplayCopy;
+    bool                      hasChanged = false;
+    std::string               path;
+    ReplayBlockMedia          copy;
+    Sony35DiskHistory::Entry  entry;
 
 
 
     BAIL_OUT_IF (!hasDisk, S_OK);
 
-    hr = Flush();
+    hr = PutTracks();
     CHR (hr);
 
-    hr = m_disk->Detach();
-    CHR (hr);
+    path       = GetImagePath();
+    hasChanged = !isInMemory && m_disk->HasChangedOnHost();
+
+    if (isRetained && !isInMemory)
+    {
+        hr = m_disk->CopyForReplay (copy);
+        CHR (hr);
+
+        hr = Sony35DiskHistory::MakeDisk (copy, entry.disk);
+        CHR (hr);
+    }
+
+    if (isRetained && isInMemory)
+    {
+        entry.disk = std::move (m_disk);
+    }
+    else
+    {
+        hr = m_disk->Detach();
+        CHR (hr);
+    }
 
     m_disk.reset();
+
+    if (!isInMemory && m_fileIo != nullptr)
+    {
+        m_fileVersions->Close (*m_fileIo, path, hasChanged);
+    }
+
+    if (isRetained)
+    {
+        entry.mediaId     = m_mediaId;
+        entry.insertedAt  = m_insertedAt;
+        entry.ejectedAt   = position.value_or (Sony35DiskHistory::kLatest);
+        entry.fileVersion = m_fileVersion;
+
+        m_history.Add (std::move (entry));
+    }
+
+    m_mediaId = kEmptyMediaId;
 
     if (m_motorOn)
     {
@@ -179,13 +271,270 @@ Error:
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  GetHistoryPosition
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::optional<uint64_t> Sony35Drive::GetHistoryPosition() const
+{
+    return m_getPosition ? m_getPosition() : std::nullopt;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SeatDisk
+//
+//  Puts the disk with a keyframe's number in the drive, from the history, or
+//  empties the drive. The disk there moves to the history as it is, on its
+//  file if it has one. A number the history doesn't have fails, with the
+//  disk in the drive left there.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT Sony35Drive::SeatDisk (uint64_t mediaId)
+{
+    HRESULT                   hr      = S_OK;
+    bool                      isKnown = mediaId == kEmptyMediaId || m_history.Has (mediaId);
+    bool                      isTaken = false;
+    Sony35DiskHistory::Entry  seat;
+    Sony35DiskHistory::Entry  outgoing;
+
+
+
+    BAIL_OUT_IF (mediaId == kNoMediaId || mediaId == m_mediaId, S_OK);
+
+    CBREx (isKnown, HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));
+
+    isTaken = m_history.TryTake (mediaId, seat);
+
+    if (HasDisk())
+    {
+        outgoing.disk        = std::move (m_disk);
+        outgoing.mediaId     = m_mediaId;
+        outgoing.insertedAt  = m_insertedAt;
+        outgoing.ejectedAt   = m_ejectedAt;
+        outgoing.fileVersion = m_fileVersion;
+
+        m_history.Add (std::move (outgoing));
+    }
+
+    m_mediaId     = mediaId;
+    m_disk        = std::move (seat.disk);
+    m_insertedAt  = seat.insertedAt;
+    m_ejectedAt   = seat.ejectedAt;
+    m_fileVersion = seat.fileVersion;
+
+    if (isTaken)
+    {
+        m_sides = m_disk->GetSides();
+    }
+
+    m_tracks.clear();
+    m_dirty.clear();
+
+Error:
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ReturnToFile
+//
+//  The disk is in the drive at the end of history from here on.
+//
+//  A 5.25-inch disk's flush does the same with a file another program changed:
+//  the file has that program's version, and the guest's goes to a new file
+//  that the drive then has.
+//
+//  A disk that is in memory since its file changed or didn't open stays there:
+//  the user picks where it goes.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT Sony35Drive::ReturnToFile (IDiskFileIo & fileIo, std::string & outNewPath)
+{
+    HRESULT  hr        = S_OK;
+    bool     isCurrent = false;
+
+
+
+    outNewPath.clear();
+    m_ejectedAt = Sony35DiskHistory::kLatest;
+
+    BAIL_OUT_IF (!HasDisk() || !m_disk->IsInMemory(), S_OK);
+    BAIL_OUT_IF (m_mediaId == m_offFileId, S_OK);
+
+    isCurrent = m_fileVersions->IsCurrent (fileIo, GetImagePath(), m_fileVersion);
+    hr        = m_disk->ReturnToFile (fileIo, !isCurrent);
+
+    if (hr == STG_E_NOTCURRENT)
+    {
+        hr = SaveBesideFile (fileIo, outNewPath);
+    }
+
+    if (FAILED (hr))
+    {
+        SetUnsaved (true);
+    }
+
+    CHR (hr);
+
+    BAIL_OUT_IF (!outNewPath.empty(), S_OK);
+
+    ClearUnsaved();
+
+    m_fileIo      = &fileIo;
+    m_fileVersion = m_fileVersions->Open (fileIo, GetImagePath());
+
+Error:
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ReleaseReplacedFiles
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void Sony35Drive::ReleaseReplacedFiles()
+{
+    m_history.ReleaseFiles ([this] (const std::string & path, bool hasChanged)
+    {
+        if (m_fileIo != nullptr)
+        {
+            m_fileVersions->Close (*m_fileIo, path, hasChanged);
+        }
+    });
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  Flush
+//
+//  The disk goes to a new file only when its file changed. After any other
+//  failure, a later flush writes it.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 HRESULT Sony35Drive::Flush()
 {
-    return (m_disk != nullptr) ? m_disk->Flush (m_tracks, m_dirty) : S_OK;
+    HRESULT      hr        = S_OK;
+    std::string  path      = GetImagePath();
+    std::string  newPath;
+    bool         isNewFile = false;
+
+
+
+    BAIL_OUT_IF (!HasDisk(), S_OK);
+
+    hr        = PutTracks();
+    isNewFile = hr == HRESULT_FROM_WIN32 (ERROR_FILE_INVALID);
+
+    if (isNewFile && !m_disk->IsInMemory() && m_fileIo != nullptr)
+    {
+        hr = SaveBesideFile (*m_fileIo, newPath);
+    }
+
+    CHR (hr);
+
+    if (!newPath.empty() && m_onMove)
+    {
+        m_onMove (path, newPath, true);
+    }
+
+Error:
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  PutTracks
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT Sony35Drive::PutTracks()
+{
+    HRESULT  hr = S_OK;
+
+
+
+    m_hasNewWrites = m_hasNewWrites || (!m_dirty.empty() && m_mediaId == m_unsavedId);
+
+    hr          = m_disk->Flush (m_tracks, m_dirty);
+    m_hasFailed = FAILED (hr) && hr != HRESULT_FROM_WIN32 (ERROR_FILE_INVALID);
+
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  IsFlushedToNewFile
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool Sony35Drive::IsFlushedToNewFile (ImageFlush flush) const
+{
+    bool  isUnsaved = HasDisk() && m_disk->IsInMemory() && m_mediaId == m_unsavedId;
+
+
+
+    return isUnsaved && (flush == ImageFlush::Whole || (flush == ImageFlush::Writes && m_hasNewWrites));
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SetUnsaved
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void Sony35Drive::SetUnsaved (bool hasNewWrites)
+{
+    m_unsavedId    = m_mediaId;
+    m_hasNewWrites = hasNewWrites;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ClearUnsaved
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void Sony35Drive::ClearUnsaved()
+{
+    m_unsavedId    = kNoMediaId;
+    m_hasNewWrites = false;
 }
 
 
@@ -380,7 +729,10 @@ void Sony35Drive::Advance (uint64_t elapsedNs)
 
 
 
-            IGNORE_RETURN_VALUE (hr, S_OK);
+            if (FAILED (hr) && m_onEjectFailed)
+            {
+                m_onEjectFailed();
+            }
         }
     }
 }
@@ -694,6 +1046,7 @@ HRESULT Sony35Drive::SaveState (StateWriter & writer) const
 
     writer.BeginSection (kStateTag, kStateVersion);
 
+    writer.WriteUInt64 (writer.IsKeyframe() ? m_mediaId : kNoMediaId);
     writer.WriteBool   (m_ca0);
     writer.WriteBool   (m_ca1);
     writer.WriteBool   (m_ca2);
@@ -789,7 +1142,8 @@ void Sony35Drive::TurnUnread()
 //
 //  The tracks not written since the disk last flushed are encoded again
 //  from the disk when the head is over them. A state saved before the
-//  section has no time unread and no partial mark.
+//  section has no time unread and no partial mark, and one before version 2
+//  has no number for the disk.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -816,6 +1170,8 @@ HRESULT Sony35Drive::LoadState (StateReader & reader)
     Byte                markOp         = static_cast<Byte> (Floppy35Op::AddressMark);
     std::vector<Byte>   bits;
     BlockDeviceMedia    empty;
+    uint64_t            mediaId        = kNoMediaId;
+    bool                isSameSides    = false;
 
 
 
@@ -827,6 +1183,14 @@ HRESULT Sony35Drive::LoadState (StateReader & reader)
     if (hasSection)
     {
         hr = reader.BeginSection (kStateTag, kStateVersion, version);
+        CHR (hr);
+    }
+
+    if (version >= 2)
+    {
+        reader.ReadUInt64 (mediaId);
+
+        hr = SeatDisk (mediaId);
         CHR (hr);
     }
 
@@ -870,7 +1234,12 @@ HRESULT Sony35Drive::LoadState (StateReader & reader)
     m_markLeft  = static_cast<int> (markLeft);
     m_markOp    = static_cast<Floppy35Op> (markOp);
 
-    CBREx (track < (uint32_t) Gcr35Track::kTracks && sides == (uint32_t) m_sides, HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));
+    //  An empty drive has the sides of the disk that was last in it.
+    isSameSides = HasDisk() ? sides == (uint32_t) m_sides : (sides >= 1 && sides <= (uint32_t) kSides);
+
+    CBREx (track < (uint32_t) Gcr35Track::kTracks && isSameSides, HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));
+
+    m_sides    = static_cast<int> (sides);
 
     m_track    = static_cast<int> (track);
     m_position = static_cast<size_t> (position);
@@ -945,15 +1314,31 @@ size_t Sony35Drive::GetTurnBits()
 //
 //  Sony35Drive::CopyForReplay
 //
-//  An empty drive's copy has no content.
+//  An empty drive's copy has no content, and can have disks in the history.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 HRESULT Sony35Drive::CopyForReplay (ReplayBlockMedia & outCopy)
 {
+    HRESULT  hr = S_OK;
+
+
+
     outCopy = {};
 
-    return (m_disk != nullptr) ? m_disk->CopyForReplay (outCopy) : S_OK;
+    if (m_disk != nullptr)
+    {
+        hr = m_disk->CopyForReplay (outCopy);
+        CHR (hr);
+    }
+
+    outCopy.mediaId = m_mediaId;
+
+    hr = m_history.CopyForReplay (outCopy.retained);
+    CHR (hr);
+
+Error:
+    return hr;
 }
 
 
@@ -971,34 +1356,25 @@ HRESULT Sony35Drive::CopyForReplay (ReplayBlockMedia & outCopy)
 
 HRESULT Sony35Drive::MountReplayCopy (const ReplayBlockMedia & copy)
 {
-    HRESULT                           hr = S_OK;
-    std::wstring                      error;
-    std::unique_ptr<Sony35WozDisk>    woz;
-    std::unique_ptr<Sony35BlockDisk>  blocks;
+    HRESULT  hr = S_OK;
 
 
+
+    m_isReplayCopy = false;
 
     hr = Eject();
     CHR (hr);
 
+    m_isReplayCopy = true;
+    m_mediaId      = copy.mediaId;
+
+    hr = m_history.MountCopies (copy.retained);
+    CHR (hr);
+
     BAIL_OUT_IF (copy.content == nullptr, S_OK);
 
-    if (copy.isWoz)
-    {
-        woz = std::make_unique<Sony35WozDisk>();
-        hr  = woz->Load (nullptr, copy.path, *copy.content, copy.protect, error);
-        CHR (hr);
-
-        m_disk = std::move (woz);
-    }
-    else
-    {
-        blocks = std::make_unique<Sony35BlockDisk>();
-        hr     = blocks->MountReplayCopy (copy);
-        CHR (hr);
-
-        m_disk = std::move (blocks);
-    }
+    hr = Sony35DiskHistory::MakeDisk (copy, m_disk);
+    CHR (hr);
 
     m_sides = m_disk->GetSides();
 

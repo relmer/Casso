@@ -47,9 +47,13 @@ without it.
 
 ```json
 {"type":"hello","id":1,"protocol":1,"pid":1234,"title":"035-debugger",
- "machine":"Apple //e Enhanced","disks":["C:\\Disks\\game.woz",null],
+ "machine":"Apple //e Enhanced",
+ "disks":[{"slot":6,"drive":1,"path":"C:\\Disks\\game.woz"},{"slot":6,"drive":2,"path":null}],
  "mode":"applewin","state":"paused"}
 ```
+
+`disks` MUST list each drive of every Disk II card by `slot` and `drive` (from
+1), the main card's first. `path` is `null` for an empty drive.
 
 If the client's `protocol` is higher than the server's, the server still
 replies with its own `protocol`, and the client decides whether to continue.
@@ -134,6 +138,7 @@ Notifications have no `id` and are sent to every connected client.
  "registers":{"a":0,"x":1,"y":2,"p":48,"s":255,"pc":768}}
 {"type":"stopped","reason":"watchpoint","pc":2051,"watch":{"id":1,"address":1024,"value":65,"previous":160,"access":"write","accessPc":2048,"mode":"after"}}
 {"type":"stopped","reason":"disk","pc":47400,"breakpointId":3,"disk":{"event":"sectorRead","slot":6,"drive":1,"quarterTrack":68,"motorOn":true,"instruction":47397,"field":{"format":16,"track":17,"sector":0,"volume":254,"storedChecksum":239,"expectedChecksum":239,"storedDataChecksum":44,"expectedDataChecksum":44,"dataChecksumGood":true,"addressInstruction":47439,"dataInstruction":47329,"passed":false},"epilogue":[222,170,235],"epilogueRandom":false}}
+{"type":"stopped","reason":"unstableOpcode","pc":768,"mnemonic":"SHX"}
 {"type":"resumed"}
 {"type":"reset","kind":"soft"}
 {"type":"machineChanged","machine":"Apple //c"}
@@ -149,6 +154,7 @@ Notifications have no `id` and are sent to every connected client.
 | `budget` | the run's cycle budget was spent |
 | `pause` | a `pause` request, or the user paused in Casso |
 | `brk`, `invalidOpcode` | `BRK` / `BRKOP` stops |
+| `unstableOpcode` | `BRKUNSTABLE` is on and the instruction at `pc`, not yet run, is an unstable undocumented opcode of an NMOS 6502: `ANE`, `LXA`, `SHA`, `SHX`, `SHY` or `TAS`. The stop has `mnemonic`, the opcode's mnemonic, and no `breakpointId`. When a breakpoint matches at the same instruction, the reason is that breakpoint's (spec FR-444) |
 | `disk` | a disk breakpoint (`BPDISK`) fired. The stop has `breakpointId`, the lowest id that matched, and a `disk` object (below). `pc` is the next instruction for every event but an RWTS or driver call, where it is the routine's first instruction, not yet run. When a breakpoint or a watchpoint matches at the same stop, the reason is `breakpoint` or `watchpoint` and the stop includes the `disk` object as well (spec FR-153) |
 
 A stop at an address a loaded debug file maps to a source line carries `source`: `{"file":"main.a65","line":12}`, the file as the debug file records it and the innermost line when macros nest.
@@ -161,6 +167,7 @@ A disk breakpoint's definition, the `disk` object of `breakpointSet` and
 | Field | Meaning |
 |---|---|
 | `event` | `sectorRead`, `addressField`, `head`, `writeMode`, `writePrologue`, `writeBlocked`, `dosSector`, `proDosBlock`, `rwtsCall`, `driverCall`, `motor`, `driveSelect`, `inserted`, `ejected` |
+| `slot` | the slot given, 1 to 7; absent when none was |
 | `drive` | 1 or 2; absent for either |
 | `track`, `sector`, `volume`, `block` | the numbers given; absent matches any |
 | `quarterTracks` | `[first, last]` for a head or write-mode position given as a range |
@@ -172,8 +179,8 @@ A disk breakpoint's definition, the `disk` object of `breakpointSet` and
 | `format` | 13 or 16: the data-field length `SECTORS` gave, for custom address marks |
 | `unresolved` | `true` while an RWTS or driver breakpoint's vector has no target |
 
-The definition has no slot, since `BPDISK` takes none, and no condition other
-than the breakpoint's own `condition`: an RWTS or driver breakpoint's request
+A `drive` without a `slot` is the main Disk II card's. The definition has no
+condition other than the breakpoint's `condition`: an RWTS or driver breakpoint's request
 is part of the definition (spec FR-151).
 
 A disk stop's `disk` object holds the report (spec FR-154). Fields that do not

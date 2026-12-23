@@ -1,0 +1,264 @@
+#include "Pch.h"
+
+#include "AssetBootstrap.h"
+#include "EhmTestHelper.h"
+#include "GuestSession.h"
+#include "KeystrokeInjector.h"
+#include "TestMachine.h"
+#include "Core/TextEncoding.h"
+#include "Machines/Apple2/Common/MemoryExpansionCard.h"
+#include "Machines/Apple2/Common/StockDisk800K.h"
+
+using namespace Microsoft::VisualStudio::CppUnitTestFramework;
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  MemoryExpansionGuest
+//
+//  The ProDOS Users Disk booted to BASIC with a memory expansion card in the
+//  machine, and the checks on it: ProDOS lists the RAM disk, a program saved to
+//  it loads back and runs, and the program is on it after a reset.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+class MemoryExpansionGuest
+{
+public:
+
+    static constexpr Word          kDevCount    = 0xBF31;
+    static constexpr Word          kDevList     = 0xBF32;
+    static constexpr size_t        kMaxDevices  = 14;
+    static constexpr uint64_t      kBootCycles  = 60'000'000ULL;
+    static constexpr uint64_t      kResetCycles = 10'000'000ULL;
+
+
+    //  A card of `memoryKB` in `slot`.
+    static std::function<void (MachineConfig &)> WithCard (int slot, int memoryKB)
+    {
+        return [slot, memoryKB] (MachineConfig & config)
+        {
+            SlotConfig  card;
+
+
+
+            card.slot     = slot;
+            card.device   = kpszMemoryExpansionDevice;
+            card.memoryKB = memoryKB;
+
+            std::erase_if (config.slots, [slot] (const SlotConfig & s) { return s.slot == slot; });
+            config.slots.push_back (card);
+        };
+    }
+
+
+    static bool IsDeviceListed (TestMachine & machine, int slot)
+    {
+        std::vector<Byte>  count = GuestSession::GuestBytesAt (machine, kDevCount, 1);
+        std::vector<Byte>  list  = GuestSession::GuestBytesAt (machine, kDevList, kMaxDevices);
+        bool               found = false;
+
+
+
+        for (size_t i = 0; i <= count[0] && i < list.size(); i++)
+        {
+            found = found || (list[i] & 0xF0) == slot * 16;
+        }
+
+        return found;
+    }
+
+
+    static void Log (const std::vector<std::string> & rows)
+    {
+        for (const std::string & row : rows)
+        {
+            Logger::WriteMessage ((row + "\n").c_str());
+        }
+    }
+
+
+    static void AssertRow (const std::vector<std::string> & rows, const std::string & needle)
+    {
+        if (!GuestSession::AnyRowContains (rows, needle))
+        {
+            Log (rows);
+        }
+
+        Assert::IsTrue (GuestSession::AnyRowContains (rows, needle), TextEncoding::NarrowToWide (needle).c_str());
+    }
+
+
+    //  Boots the mounted disk to its menu, then to BASIC.
+    static void BootToBasic (TestMachine & machine)
+    {
+        constexpr uint64_t        kSlice = 500'000ULL;
+        std::vector<std::string>  rows;
+        uint64_t                  spent  = 0;
+        bool                      isMenu = false;
+
+
+
+        GuestSession::StartFromPowerOn (machine);
+
+        while (!isMenu && spent < kBootCycles)
+        {
+            spent += machine.GetRunner().RunCycles (kSlice);
+
+            rows.clear();
+            GuestSession::CollectRows (machine, rows);
+            isMenu = GuestSession::AnyRowContains (rows, "B - APPLESOFT BASIC");
+        }
+
+        AssertRow (rows, "B - APPLESOFT BASIC");
+        AssertSucceeded (KeystrokeInjector::InjectKey (machine, 'B'));
+
+        rows.clear();
+        Assert::IsTrue (GuestSession::TryPageToPrompt (machine, rows), L"BASIC.SYSTEM's prompt");
+    }
+
+
+    static void BootFrom140K (TestMachine & machine)
+    {
+        machine.PowerCycle();
+        AssertSucceeded (machine.GetDiskStore().MountFromBytes (6, 0, "users.dsk", DiskFormat::Dsk, GuestSession::RequireProDosUsersDisk()));
+        BootToBasic (machine);
+    }
+
+
+    //  At BASIC.SYSTEM's prompt: the volume, its size, and a program saved to
+    //  it, before and after a reset.
+    static void AssertRamDiskWorks (TestMachine & machine, int slot, int memoryKB)
+    {
+        std::string               volume = std::format ("/RAM{}", slot);
+        std::vector<std::string>  rows;
+
+
+
+        Assert::IsTrue (IsDeviceListed (machine, slot), L"ProDOS lists the RAM disk");
+
+        rows = GuestSession::TypeAndCollect (machine, std::format ("CATALOG ,S{},D1", slot));
+        AssertRow (rows, volume);
+        AssertRow (rows, "BLOCKS FREE:");
+        AssertRow (rows, std::format ("TOTAL BLOCKS:{:>5}", memoryKB * 2));
+
+        GuestSession::TypeAndCollect (machine, "NEW");
+        GuestSession::TypeAndCollect (machine, "10 PRINT 6*7000");
+        GuestSession::TypeAndCollect (machine, "SAVE " + volume + "/FIRST");
+        GuestSession::TypeAndCollect (machine, "NEW");
+
+        rows = GuestSession::TypeAndCollect (machine, "RUN " + volume + "/FIRST");
+        AssertRow (rows, "42000");
+
+        machine.SoftReset();
+        machine.GetRunner().RunCycles (kResetCycles);
+        GuestSession::TypeAndCollect (machine, "HOME");
+        GuestSession::TypeAndCollect (machine, "NEW");
+
+        rows = GuestSession::TypeAndCollect (machine, "RUN " + volume + "/FIRST");
+        AssertRow (rows, "42000");
+    }
+
+
+    static void AssertSlotCardWorks (const std::string & machineId, int slot, int memoryKB)
+    {
+        TestMachine  machine (machineId, WithCard (slot, memoryKB));
+
+
+
+        BootFrom140K (machine);
+        AssertRamDiskWorks (machine, slot, memoryKB);
+    }
+};
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  MemoryExpansionSizeBootTests
+//
+//  Casso's firmware at the largest size. The unit suite's ProDosGuestTests has
+//  1 MB on a ][+, a //c and a //c Plus.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+TEST_CLASS (MemoryExpansionSizeBootTests)
+{
+public:
+
+    TEST_METHOD (Apple2eEnhanced_ProDosUsesA8MBRamDisk)
+    {
+        MemoryExpansionGuest::AssertSlotCardWorks ("Apple2eEnhanced", 5, 8192);
+    }
+};
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  MemoryExpansionStockDiskTests
+//
+//  ProDOS 2.4.3, the stock disk, boots to Bitsy Bye with the RAM disk among
+//  its devices.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+TEST_CLASS (MemoryExpansionStockDiskTests)
+{
+public:
+
+    static void AssertStockDiskListsTheRamDisk (TestMachine & machine)
+    {
+        constexpr uint64_t        kSlice   = 500'000ULL;
+        std::wstring              path;
+        std::string               error;
+        std::ifstream             file;
+        std::vector<Byte>         bytes;
+        std::vector<Byte>         dosOrder;
+        std::vector<std::string>  rows;
+        uint64_t                  spent    = 0;
+        bool                      isBooted = false;
+
+
+
+        AssertSucceeded (AssetBootstrap::EnsureStockBootDisk (AssetBootstrap::StockBootDisk::ProDos243Disk, path, error));
+
+        file.open (std::filesystem::path (path), std::ios::binary);
+        Assert::IsTrue (file.is_open(), L"ProDOS 2.4.3 is on this machine");
+        bytes.assign (std::istreambuf_iterator<char> (file), std::istreambuf_iterator<char>());
+        StockDisk800K::ToDosOrder (bytes, dosOrder);
+
+        machine.PowerCycle();
+        AssertSucceeded (machine.GetDiskStore().MountFromBytes (6, 0, "prodos.dsk", DiskFormat::Dsk, dosOrder));
+        GuestSession::StartFromPowerOn (machine);
+
+        while (!isBooted && spent < MemoryExpansionGuest::kBootCycles)
+        {
+            spent += machine.GetRunner().RunCycles (kSlice);
+
+            rows.clear();
+            GuestSession::CollectRows (machine, rows);
+            isBooted = GuestSession::AnyRowContains (rows, "BITSY");
+        }
+
+        MemoryExpansionGuest::AssertRow (rows, "BITSY");
+        Assert::IsTrue (MemoryExpansionGuest::IsDeviceListed (machine, 4), L"ProDOS lists the RAM disk");
+    }
+
+
+    TEST_METHOD (Apple2eEnhanced_ProDos24ListsTheRamDisk)
+    {
+        TestMachine  machine ("Apple2eEnhanced", MemoryExpansionGuest::WithCard (4, 1024));
+
+
+
+        AssertStockDiskListsTheRamDisk (machine);
+    }
+};

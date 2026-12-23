@@ -1,6 +1,7 @@
 #include "Pch.h"
 
 #include "Debugger/CallRecordKeeper.h"
+#include "Debugger/DebugMemoryView.h"
 #include "Debugger/DebugSessionView.h"
 #include "Debugger/IDebugTarget.h"
 #include "Debugger/SymbolTable.h"
@@ -543,7 +544,7 @@ uint16_t CallRecordKeeper::GetSourceKey (const IDebugTarget & target, Word addre
         slot = 0;
     }
 
-    return (uint16_t) (((int) region + 1) | ((region == MemoryRegion::SlotRom && address >= kExpansionRomFirst) ? (slot + 1) << 8 : 0));
+    return DebugMemoryView::MakeSourceKey (region, address, slot);
 }
 
 

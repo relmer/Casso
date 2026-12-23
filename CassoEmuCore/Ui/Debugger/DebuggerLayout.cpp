@@ -31,6 +31,22 @@ static constexpr DebuggerLayout::DiagnosticsPanel  s_kDiagnosticsPanels[] =
     { "uthernet",      L"Uthernet II"       },
     { "printer",       L"Printer"           },
     { "cassette",      L"Cassette"          },
+
+    //  A second card's, by its slot.
+    { "disk-1",         L"Disk II, slot 1" },
+    { "disk-2",         L"Disk II, slot 2" },
+    { "disk-3",         L"Disk II, slot 3" },
+    { "disk-4",         L"Disk II, slot 4" },
+    { "disk-5",         L"Disk II, slot 5" },
+    { "disk-6",         L"Disk II, slot 6" },
+    { "disk-7",         L"Disk II, slot 7" },
+    { "mockingboard-1", L"Mockingboard, slot 1" },
+    { "mockingboard-2", L"Mockingboard, slot 2" },
+    { "mockingboard-3", L"Mockingboard, slot 3" },
+    { "mockingboard-4", L"Mockingboard, slot 4" },
+    { "mockingboard-5", L"Mockingboard, slot 5" },
+    { "mockingboard-6", L"Mockingboard, slot 6" },
+    { "mockingboard-7", L"Mockingboard, slot 7" },
 };
 
 static constexpr const wchar_t * s_kpszDiagnosticsPrefix = L"diag-";

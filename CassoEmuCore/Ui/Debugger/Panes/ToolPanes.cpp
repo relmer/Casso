@@ -1,6 +1,7 @@
 #include "Pch.h"
 
 #include "Ui/Debugger/Panes/ToolPanes.h"
+#include "Ui/Debugger/GoToAddressText.h"
 #include "Ui/Debugger/RunActions.h"
 #include "Ui/Debugger/SymbolActions.h"
 #include "Ui/Debugger/WatchActions.h"
@@ -1580,8 +1581,8 @@ bool StepFiltersPane::RouteEditKey (const DxuiKeyEvent & ev, IDxuiControl * focu
 //
 //  StepFiltersPane::AddFilter
 //
-//  A range is added as it is typed, and a name by the symbol's name, which
-//  SKIP finds again.
+//  A name is added by the symbol's name, which SKIP finds again, and a range
+//  as it is typed. A word that is both, such as FADD, is the symbol.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -1611,13 +1612,15 @@ void StepFiltersPane::AddFilter()
         return;
     }
 
-    if (TryParseRange (*typed, first, last))
-    {
-        m_paneCommands.RunAction (RunActions::GetSkipRange (first, last, m_latest.GetMode()));
-    }
-    else if (address = FindSymbol (*typed); address.has_value())
+    address = FindSymbol (*typed);
+
+    if (address.has_value())
     {
         m_paneCommands.RunAction (RunActions::GetSkipRoutine (TextEncoding::WideToNarrow (*typed), *address, m_latest.GetMode()));
+    }
+    else if (TryParseRange (*typed, first, last))
+    {
+        m_paneCommands.RunAction (RunActions::GetSkipRange (first, last, m_latest.GetMode()));
     }
 }
 
@@ -1635,25 +1638,7 @@ void StepFiltersPane::AddFilter()
 
 std::optional<Word> StepFiltersPane::FindSymbol (const std::wstring & name) const
 {
-    const DebuggerViewSnapshot  * snapshot = m_latest.Get();
-    std::string                   narrow   = TextEncoding::WideToNarrow (name);
-
-
-
-    if (snapshot == nullptr || snapshot->symbols == nullptr)
-    {
-        return std::nullopt;
-    }
-
-    for (const SymbolInfo & symbol : snapshot->symbols->symbols)
-    {
-        if (_stricmp (symbol.name.c_str(), narrow.c_str()) == 0)
-        {
-            return symbol.address;
-        }
-    }
-
-    return std::nullopt;
+    return GoToAddressText::FindSymbol (TextEncoding::WideToNarrow (name), m_latest.Get());
 }
 
 

@@ -87,6 +87,8 @@ void RunStopHook::Begin (const RunRequest & request)
     m_lastOpcode   = 0;
     m_overCall     = request.kind == RunKind::StepOver && PeekOpcode (pc) == kJsr;
     m_callSp.reset();
+    m_nestedCalls  = 0;
+    m_lastPc       = pc;
     m_interruptSp.reset();
     m_resumePc.reset();
     m_startLine    = GetStepLine (pc);
@@ -239,6 +241,7 @@ bool RunStopHook::ShouldStopBefore (Word pc)
             }
 
             m_lastOpcode = m_isInterruptTaken ? kNoOpcode : PeekOpcode (pc);
+            m_lastPc     = pc;
 
             //  A call the step runs over is one instruction, its JSR: what
             //  runs inside it does not count toward a step's count.
@@ -408,8 +411,11 @@ bool RunStopHook::IsRunComplete (Word pc, Byte sp) const
         break;
 
     case RunKind::StepOut:
+        //  With no frame on record: the first RTS or RTI that raises the
+        //  stack. A jump after a pull is a tail call, a level deeper than
+        //  the caller.
         isComplete = m_request.hasLeftFrame ? m_request.hasLeftFrame (pc, sp)
-                                            : GetStack() == m_startStack && sp > m_startSp && IsTransfer (m_lastOpcode);
+                                            : GetStack() == m_startStack && sp > m_startSp && IsReturn (m_lastOpcode);
         break;
 
     case RunKind::Go:
@@ -435,9 +441,10 @@ bool RunStopHook::IsRunComplete (Word pc, Byte sp) const
 //  or of an inlined call the step entered. Over: the first statement of
 //  another line outside any call or inlined call the step made, or the first
 //  outside the inlined call it began in, or any instruction once the routine
-//  the step began in has returned or jumped out. Out of an inlined call: the
-//  first statement outside it, or a return from the routine. A pull within
-//  the line raises the stack as well, and does not end the step.
+//  the step began in has returned. Out of an inlined call: the first
+//  statement outside it, or a return from the routine. A pull within the
+//  line raises the stack as well, and does not end the step, nor does a
+//  jump after it: the loop of a function that pulled a saved byte.
 //
 //  Every assembler line is a statement at inline depth 0, so only C lines
 //  differ from stepping by line alone.
@@ -451,7 +458,7 @@ bool RunStopHook::IsSourceStepComplete (Word pc, Byte sp) const
     bool                                  isNewLine   = line.has_value() && line != m_startLine;
     bool                                  isStatement = position != nullptr && position->isStatement;
     int                                   depth       = (position != nullptr) ? position->inlineDepth : 0;
-    bool                                  hasReturned = GetStack() == m_startStack && sp > m_startSp && IsTransfer (m_lastOpcode);
+    bool                                  hasReturned = GetStack() == m_startStack && sp > m_startSp && IsReturn (m_lastOpcode);
     bool                                  isComplete  = false;
 
 
@@ -491,7 +498,13 @@ bool RunStopHook::IsSourceStepComplete (Word pc, Byte sp) const
 //  is over once it is back there and control has left by a return or a jump.
 //  The level alone is not enough: a routine that reads inline parameters or
 //  discards its return address pulls that address itself, which brings the
-//  stack back to the caller's level while it is still running.
+//  stack back to the caller's level while it runs on. Such a
+//  routine goes on to call and jump, as a routine that prints the text
+//  after its JSR does, and as the ProDOS MLI does. So a return from a call
+//  made inside the routine is not the routine's return, and a jump at the
+//  caller's level ends the call only when it lands just past the JSR. A
+//  jump with the stack above the caller's level ends it wherever it lands:
+//  the routine threw the call away.
 //
 //  A step over follows every call. A step into follows a call only when the
 //  routine it reached, at pc, is in the step filter (FR-070): the step then
@@ -503,21 +516,64 @@ bool RunStopHook::IsSourceStepComplete (Word pc, Byte sp) const
 void RunStopHook::TrackCall (Word pc, Byte sp)
 {
     static constexpr Byte  kReturnAddressBytes = 2;
+    static constexpr Word  kJsrBytes           = 3;
     bool                   isInto              = m_request.kind == RunKind::StepInto || m_request.kind == RunKind::Trace;
     bool                   isFiltered          = isInto && m_request.stepFilter != nullptr && m_request.stepFilter->Contains (pc);
+    bool                   isCallStack         = m_callSp.has_value() && GetStack() == m_callStack;
 
 
 
-    if (m_callSp.has_value() && GetStack() == m_callStack && sp >= *m_callSp && IsTransfer (m_lastOpcode))
+    if (m_callSp.has_value() && m_lastOpcode == kJsr)
+    {
+        ++m_nestedCalls;
+    }
+    else if (m_callSp.has_value() && IsReturn (m_lastOpcode) && m_nestedCalls > 0 && (!isCallStack || sp <= *m_callSp))
+    {
+        --m_nestedCalls;
+    }
+    else if (isCallStack && sp >= *m_callSp &&
+             (IsReturn (m_lastOpcode) || (IsTransfer (m_lastOpcode) && (sp > *m_callSp || (m_nestedCalls == 0 && IsBackInCaller (pc))))))
     {
         m_callSp.reset();
+        m_nestedCalls = 0;
+    }
+    else if (!m_callSp.has_value() && m_lastOpcode == kJsr && (m_request.kind == RunKind::StepOver || isFiltered || m_isInlineOut))
+    {
+        m_callSp      = (Byte) (sp + kReturnAddressBytes);
+        m_callStack   = GetStack();
+        m_nestedCalls = 0;
+        m_callReturn  = (Word) (m_lastPc + kJsrBytes);
+        m_callTarget  = pc;
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  RunStopHook::IsBackInCaller
+//
+//  Whether pc is where the call the step is inside returns to, or within
+//  the inline parameters that may follow its JSR, and short of the routine
+//  itself when that comes next in memory.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool RunStopHook::IsBackInCaller (Word pc) const
+{
+    static constexpr int  kMaxInlineBytes = 0x100;
+    int                   last            = m_callReturn + kMaxInlineBytes;
+
+
+
+    if (m_callTarget > m_callReturn)
+    {
+        last = std::min (last, (int) m_callTarget - 1);
     }
 
-    if (!m_callSp.has_value() && m_lastOpcode == kJsr && (m_request.kind == RunKind::StepOver || isFiltered || m_isInlineOut))
-    {
-        m_callSp    = (Byte) (sp + kReturnAddressBytes);
-        m_callStack = GetStack();
-    }
+    return pc >= m_callReturn && (int) pc <= last;
 }
 
 
@@ -605,6 +661,26 @@ bool RunStopHook::IsTransfer (Byte opcode)
 
 
     return opcode == kRts || opcode == kRti || opcode == kJmp || opcode == kJmpIndirect || opcode == kJmpIndexed;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  RunStopHook::IsReturn
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool RunStopHook::IsReturn (Byte opcode)
+{
+    static constexpr Byte  kRts = 0x60;
+    static constexpr Byte  kRti = 0x40;
+
+
+
+    return opcode == kRts || opcode == kRti;
 }
 
 

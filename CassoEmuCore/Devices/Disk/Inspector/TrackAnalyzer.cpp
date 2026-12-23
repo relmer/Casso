@@ -2,6 +2,8 @@
 
 #include "Devices/Disk/Inspector/TrackAnalyzer.h"
 #include "Devices/Disk/Inspector/StandardTrackDecoder.h"
+#include "Devices/Disk/Inspector/Rw18TrackDecoder.h"
+#include "Devices/Disk/Rw18Format.h"
 #include "Devices/Disk/FluxTrack.h"
 #include "Machines/Apple2/Common/NibbleFormat.h"
 #include "Machines/Apple2/Common/SectorInterleave.h"
@@ -19,7 +21,9 @@
 void TrackAnalyzer::Analyze (const TrackCopy & copy, const TrackContext & context, const DecodeSettings & settings, TrackAnalysis & out)
 {
     DecodeChecks          checks = settings.GetChecksForTrack (context.physicalTrack);
-    StandardTrackDecoder  decoder;
+    FieldMarks            marks  = settings.GetMarksForTrack (context.physicalTrack);
+    StandardTrackDecoder  standard;
+    Rw18TrackDecoder      rw18;
 
 
 
@@ -37,8 +41,14 @@ void TrackAnalyzer::Analyze (const TrackCopy & copy, const TrackContext & contex
         return;
     }
 
-    decoder.Decode (out.framed, settings.GetMarksForTrack (context.physicalTrack), out.fields);
+    standard.Decode (out.framed, marks, out.fields);
 
+    if (checks.isRw18On)
+    {
+        rw18.Decode (out.framed, marks, out.fields);
+    }
+
+    OrderFields      (out);
     KindNibbles      (out, checks);
     BuildSectors     (out, checks);
     Classify         (out);
@@ -49,6 +59,7 @@ void TrackAnalyzer::Analyze (const TrackCopy & copy, const TrackContext & contex
     FindFieldIssues  (out, checks);
     FindSectorIssues (out);
     FindStrayMarks   (out);
+    FindRw18Issues   (out, checks);
 }
 
 
@@ -94,6 +105,65 @@ double TrackAnalyzer::GetAngle (const TrackAnalysis & analysis, uint32_t cell)
     }
 
     return angle;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  TrackAnalyzer::OrderFields
+//
+//  Puts the fields of every decoder in the order they pass the head, since
+//  each decoder adds its fields after the ones before it, and sets each
+//  field's partner to the partner's new place.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void TrackAnalyzer::OrderFields (TrackAnalysis & inOut)
+{
+    size_t                count     = inOut.fields.size();
+    vector<int>           order (count, 0);
+    vector<int>           placeOf (count, 0);
+    vector<LocatedField>  sorted;
+    size_t                i         = 0;
+    bool                  isInOrder = true;
+
+
+
+    for (i = 0; i < count; i++)
+    {
+        order[i]  = static_cast<int> (i);
+        isInOrder = isInOrder && (i == 0 || inOut.fields[i - 1].firstNibble <= inOut.fields[i].firstNibble);
+    }
+
+    if (isInOrder)
+    {
+        return;
+    }
+
+    std::stable_sort (order.begin(), order.end(), [&inOut] (int a, int b)
+    {
+        return inOut.fields[a].firstNibble < inOut.fields[b].firstNibble;
+    });
+
+    for (i = 0; i < count; i++)
+    {
+        placeOf[order[i]] = static_cast<int> (i);
+    }
+
+    for (i = 0; i < count; i++)
+    {
+        sorted.push_back (inOut.fields[order[i]]);
+
+        if (sorted.back().pairedField >= 0)
+        {
+            sorted.back().pairedField = placeOf[sorted.back().pairedField];
+        }
+    }
+
+    inOut.fields = std::move (sorted);
 }
 
 
@@ -174,7 +244,9 @@ void TrackAnalyzer::KindField (TrackAnalysis & inOut, int fieldIndex, const Deco
     bool                  isAddress = field.role == FieldRole::Address;
     size_t                n         = inOut.framed.nibbles.size();
     int                   prologue  = field.bodyNibble - field.firstNibble;
-    int                   body      = isAddress ? DiskFieldFormat::kAddressNibbles : DiskFieldFormat::GetBodyLength (field.kind) + 1;
+    bool                  isRw18    = field.kind == DiskFieldKind::Rw18;
+    int                   body      = isRw18 ? (isAddress ? Rw18Format::kAddressNibbles : Rw18Format::kBodyNibbles + 1)
+                                             : (isAddress ? DiskFieldFormat::kAddressNibbles : DiskFieldFormat::GetBodyLength (field.kind) + 1);
     bool                  isFailed  = isAddress ? (checks.isAddressChecksumOn && !field.isAddressChecksumGood)
                                                 : (checks.isDataChecksumOn && !field.data.isChecksumGood);
     int                   j         = 0;
@@ -271,6 +343,10 @@ void TrackAnalyzer::BuildSectors (TrackAnalysis & inOut, const DecodeChecks & ch
         {
             sector.editBlock = EditBlock::DamagedRecord;
         }
+        else if (sector.kind == DiskFieldKind::Rw18)
+        {
+            sector.editBlock = EditBlock::CustomFormat;
+        }
         else if (sector.dataField < 0)
         {
             sector.editBlock = EditBlock::NoDataField;
@@ -337,7 +413,8 @@ void TrackAnalyzer::MapLogical (int physicalTrack, AnalyzedSector & inOut)
 //  TrackAnalyzer::Classify
 //
 //  The first class that applies: a standard kind when at least one of its
-//  address fields passes its checksum or is not checked; unformatted when
+//  address fields passes its checksum or is not checked; RW18 when at least
+//  one RW18 address field has a good check value; unformatted when
 //  more than half the cells are noise or random bits; otherwise nonstandard.
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -355,8 +432,9 @@ void TrackAnalyzer::Classify (TrackAnalysis & inOut)
     {
         bool  isCounted = s.isAddressGood || !s.isAddressCheck;
 
-        inOut.has16 = inOut.has16 || (isCounted && s.kind == DiskFieldKind::Sixteen);
-        inOut.has13 = inOut.has13 || (isCounted && s.kind == DiskFieldKind::Thirteen);
+        inOut.has16   = inOut.has16   || (isCounted && s.kind == DiskFieldKind::Sixteen);
+        inOut.has13   = inOut.has13   || (isCounted && s.kind == DiskFieldKind::Thirteen);
+        inOut.hasRw18 = inOut.hasRw18 || (s.isAddressGood && s.kind == DiskFieldKind::Rw18);
     }
 
     for (const RandomRegion & r : track.randomRegions)
@@ -385,6 +463,10 @@ void TrackAnalyzer::Classify (TrackAnalysis & inOut)
     else if (inOut.has13)
     {
         inOut.trackClass = TrackClass::Thirteen;
+    }
+    else if (inOut.hasRw18)
+    {
+        inOut.trackClass = TrackClass::Rw18;
     }
     else if (share > kUnformattedShare)
     {
@@ -448,7 +530,8 @@ void TrackAnalyzer::MarkListed (TrackAnalysis & inOut)
 //  TrackAnalyzer::CountSectors
 //
 //  Only a track of a standard class counts sectors; the candidate fields on a
-//  nonstandard track count toward neither found nor good.
+//  nonstandard track count toward neither found nor good. RW18 sectors are
+//  counted apart, on a track that has a good RW18 address field.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -460,6 +543,13 @@ void TrackAnalyzer::CountSectors (TrackAnalysis & inOut)
 
     for (const AnalyzedSector & s : inOut.sectors)
     {
+        if (s.kind == DiskFieldKind::Rw18)
+        {
+            inOut.rw18Found += inOut.hasRw18 ? 1 : 0;
+            inOut.rw18Good  += (inOut.hasRw18 && s.state == SectorState::Good) ? 1 : 0;
+            continue;
+        }
+
         if (!isStandard)
         {
             continue;
@@ -668,6 +758,11 @@ void TrackAnalyzer::FindFieldIssues (TrackAnalysis & inOut, const DecodeChecks &
             continue;
         }
 
+        if (field.kind == DiskFieldKind::Rw18)
+        {
+            continue;
+        }
+
         if (checks.isDataChecksumOn && !field.data.isChecksumGood)
         {
             AddFinding (inOut, FindingCategory::Field, FindingKind::DataChecksumFailed, f, field.data.storedChecksum, field.data.computedChecksum);
@@ -700,8 +795,8 @@ void TrackAnalyzer::FindFieldIssues (TrackAnalysis & inOut, const DecodeChecks &
 //
 //  TrackAnalyzer::FindSectorIssues
 //
-//  Over the sectors whose address field passes or is not checked: a sector
-//  number repeated, one outside the format's range, and on a standard track
+//  Over the standard sectors whose address field passes or is not checked: a
+//  sector number repeated, one outside the format's range, and on a standard track
 //  the numbers missing from it. Random-bit regions on a formatted track are
 //  listed here too.
 //
@@ -725,7 +820,7 @@ void TrackAnalyzer::FindSectorIssues (TrackAnalysis & inOut)
 
     for (const AnalyzedSector & sector : inOut.sectors)
     {
-        if (sector.isAddressCheck && !sector.isAddressGood)
+        if ((sector.isAddressCheck && !sector.isAddressGood) || sector.kind == DiskFieldKind::Rw18)
         {
             continue;
         }
@@ -827,6 +922,140 @@ void TrackAnalyzer::FindStrayMarks (TrackAnalysis & inOut)
         inOut.findings.back().cell    = nibbles[i].startCell;
         inOut.findings.back().hasCell = true;
         inOut.findings.back().bytes   = { kMark0, kMark1, nibbles[(i + 2) % n].value };
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  TrackAnalyzer::FindRw18Issues
+//
+//  On a track with RW18 fields: the ID nibble most data fields have; a data
+//  field with nibbles outside the table, or else with a checksum that fails;
+//  a sector number repeated or past the last one; and the sector numbers
+//  missing from an RW18 track. An address field whose check value fails has
+//  a finding already, so it stands for one missing sector: its number when
+//  that one is missing, the lowest missing number otherwise.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void TrackAnalyzer::FindRw18Issues (TrackAnalysis & inOut, const DecodeChecks & checks)
+{
+    static constexpr int  kNibbleValues = 256;
+    static constexpr int  kSixBitValues = 64;
+
+
+
+    std::array<int, kNibbleValues>  idCount     = {};
+    std::array<int, kSixBitValues>  seen        = {};
+    vector<int>                     missing;
+    vector<int>                     affected;
+    int                             badAddress  = 0;
+    int                             f           = 0;
+    int                             s           = 0;
+    int                             best        = 0;
+
+
+
+    for (f = 0; f < static_cast<int> (inOut.fields.size()); f++)
+    {
+        const LocatedField &  field = inOut.fields[f];
+
+        if (field.kind != DiskFieldKind::Rw18 || field.role != FieldRole::Data)
+        {
+            continue;
+        }
+
+        idCount[field.prologueFound[0]]++;
+
+        if (!field.invalidBody.empty())
+        {
+            AddFinding (inOut, FindingCategory::Field, FindingKind::Rw18NibblesOutsideTable, f, 0, 0);
+            inOut.findings.back().nibbles = field.data.invalidNibbles;
+
+            for (int at : field.invalidBody)
+            {
+                Rw18Format::GetNibbleBytes (at, affected);
+                inOut.findings.back().byteOffsets.insert (inOut.findings.back().byteOffsets.end(), affected.begin(), affected.end());
+            }
+        }
+        else if (checks.isDataChecksumOn && !field.data.isChecksumGood)
+        {
+            AddFinding (inOut, FindingCategory::Field, FindingKind::Rw18ChecksumFailed, f, field.data.storedChecksum, field.data.computedChecksum);
+        }
+    }
+
+    for (s = 0; s < kNibbleValues; s++)
+    {
+        if (idCount[s] > best)
+        {
+            best         = idCount[s];
+            inOut.rw18Id = s;
+        }
+    }
+
+    for (const AnalyzedSector & sector : inOut.sectors)
+    {
+        if (sector.kind != DiskFieldKind::Rw18)
+        {
+            continue;
+        }
+
+        if (sector.isAddressCheck && !sector.isAddressGood)
+        {
+            badAddress++;
+            continue;
+        }
+
+        seen[sector.sector % kSixBitValues]++;
+    }
+
+    for (s = 0; s < kSixBitValues; s++)
+    {
+        if (seen[s] > 1)
+        {
+            AddFinding (inOut, FindingCategory::Track, FindingKind::SectorRepeated, -1, s, seen[s]);
+        }
+
+        if (seen[s] > 0 && s >= Rw18Format::kSectors)
+        {
+            AddFinding (inOut, FindingCategory::Track, FindingKind::SectorNumberOutOfRange, -1, s, 0);
+        }
+    }
+
+    for (s = 0; s < Rw18Format::kSectors && inOut.trackClass == TrackClass::Rw18; s++)
+    {
+        if (seen[s] == 0)
+        {
+            missing.push_back (s);
+        }
+    }
+
+    for (const AnalyzedSector & sector : inOut.sectors)
+    {
+        bool  isBad = sector.kind == DiskFieldKind::Rw18 && sector.isAddressCheck && !sector.isAddressGood;
+        auto  at    = std::find (missing.begin(), missing.end(), static_cast<int> (sector.sector));
+
+        if (isBad && at != missing.end())
+        {
+            missing.erase (at);
+            badAddress--;
+        }
+    }
+
+    while (badAddress > 0 && !missing.empty())
+    {
+        missing.erase (missing.begin());
+        badAddress--;
+    }
+
+    if (!missing.empty())
+    {
+        AddFinding (inOut, FindingCategory::Track, FindingKind::Rw18SectorsMissing, -1, static_cast<int> (missing.size()), 0);
+        inOut.findings.back().sectors = missing;
     }
 }
 

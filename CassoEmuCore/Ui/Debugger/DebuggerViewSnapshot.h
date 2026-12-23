@@ -19,6 +19,7 @@ class CDebugInfo;
 class HeatMapSymbols;
 class Microcode;
 class TraceFindProgress;
+class TraceSaveProgress;
 struct HeatAccessHover;
 
 class DebugSession;
@@ -293,13 +294,17 @@ struct DebuggerViewSnapshot
     //  symbol and instruction filled.
     struct TraceState
     {
-        bool                      isOn  = false;
-        uint64_t                  total = 0;
-        uint64_t                  first = 0;
+        bool                      isOn              = false;
+        uint64_t                  total             = 0;
+        uint64_t                  first             = 0;
         std::vector<TraceRecord>  entries;
         std::vector<TraceRecord>  next;
-        std::optional<uint64_t>   markStart;    // the HISTORY MARK cycles
+        std::optional<uint64_t>   markStart;   // the HISTORY MARK cycles
         std::optional<uint64_t>   markEnd;
+        uint64_t                  markStartWallTime = 0;   // their host times, UTC FILETIME; 0 when unknown
+        uint64_t                  markEndWallTime   = 0;
+        uint64_t                  runStart          = 0;   // the cycle the last run began at
+        SYSTEMTIME                runStartTime      = {};   // the local time it began at
     };
 
     Word                         pc     = 0;
@@ -344,6 +349,8 @@ struct DebuggerViewSnapshot
     uint32_t                     actionReplySerial  = 0;
     std::wstring                 actionReplyPane;
     bool                         isActionReplyBoxed = false;
+    std::wstring                 savedFile;               // the file an action saved, which the window offers to open
+    uint32_t                     savedFileSerial    = 0;
     bool                         isActionReplyError = false;
 
     //  The cards' and ports' bus registers, for the operand tips.
@@ -416,11 +423,15 @@ struct DebuggerViewSnapshot
     std::vector<BreakpointLine>           breakpoints;
     int                                   nextBreakpointId = 0;   // the id the next breakpoint set takes
 
-    //  The Disk II controller's slot, which a disk breakpoint's Data column
-    //  has; absent on a machine with none.
-    std::optional<int>                    diskSlot;
+    //  The Disk II cards' slots, the main card's first, for a disk
+    //  breakpoint's Data column and dialog; empty on a machine with none.
+    std::vector<int>                      diskSlots;
 
-    //  The drives that controller has: two, or four on the Apple ///.
+    //  Whether the machine's CPU has unstable opcodes for a breakpoint to
+    //  stop on: an NMOS 6502 does and a 65C02 doesn't.
+    bool                                  hasUnstableOpcodes = false;
+
+    //  The drives the main card's controller has: two, or four on the Apple ///.
     int                                   diskDriveCount = 2;
 
     //  Whether the breakpoints pane has a step to undo or redo (FR-120).
@@ -607,6 +618,7 @@ struct DebuggerViewSnapshot
     //  reads while the search runs and cancels on Escape. The same object in
     //  every snapshot.
     std::shared_ptr<TraceFindProgress>    findProgress;
+    std::shared_ptr<TraceSaveProgress>    saveProgress;
 
     //  Every device of the machine that publishes a panel, whether its panel
     //  is open, and the rows of each open one.

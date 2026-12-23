@@ -165,7 +165,7 @@ namespace MonitorCatalog
 
 
     // The color mode a machine comes up in: the one the user saved for it,
-    // else the phosphor of the monitor it names.
+    // else color, whatever the phosphor of the monitor it names.
     //
     // ONE ANSWER FOR LAUNCH AND FOR A MACHINE SWITCH. Each used to turn the
     // saved string into a mode itself, and only launch knew "color" -- so an
@@ -173,11 +173,10 @@ namespace MonitorCatalog
     // phosphor, while a relaunch showed it in color.
     //
     // An unrecognized saved value is ignored rather than trusted, the way a
-    // missing one is: the monitor's own phosphor is the answer that is right
-    // for the hardware on screen.
+    // missing one is.
     inline ColorMode  GetColorModeForMachineJson (const JsonValue & mergedJson)
     {
-        ColorMode          mode      = ForMachineJson (mergedJson).phosphor;
+        ColorMode          mode      = ColorMode::Color;
         const JsonValue *  uiPrefs   = nullptr;
         std::string        colorMode;
 

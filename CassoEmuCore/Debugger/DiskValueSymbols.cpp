@@ -51,11 +51,11 @@ bool DiskValueSymbols::IsDiskValue (const std::string & name)
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-bool DiskValueSymbols::TryResolve (const std::string & name, const IDebugTarget & target, Word & value)
+bool DiskValueSymbols::TryResolve (const std::string & name, const IDebugTarget & target, int bay, Word & value)
 {
     DebugDiskState  state;
     std::string     upper    = ToUpper (name);
-    bool            isKnown  = IsDiskValue (name) && target.TryGetDiskState (state);
+    bool            isKnown  = IsDiskValue (name) && target.TryGetDiskState (bay, state);
     int             drive    = state.selectedDrive;
     AddressField    field;
 
@@ -74,7 +74,7 @@ bool DiskValueSymbols::TryResolve (const std::string & name, const IDebugTarget 
 
     if (upper.starts_with ("DISK.A"))
     {
-        field = FindLastAddressField (target, drive);
+        field = FindLastAddressField (target, bay, drive);
     }
 
     if      (upper == "DISK.DRIVE")     { value = (Word) (drive + 1);                     }
@@ -106,9 +106,9 @@ bool DiskValueSymbols::TryResolve (const std::string & name, const IDebugTarget 
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-DiskValueSymbols::AddressField DiskValueSymbols::FindLastAddressField (const IDebugTarget & target, int drive)
+DiskValueSymbols::AddressField DiskValueSymbols::FindLastAddressField (const IDebugTarget & target, int bay, int drive)
 {
-    const Disk2NibbleRecord  * record = target.GetDiskRecord();
+    const Disk2NibbleRecord  * record = target.GetDiskRecord (bay);
     Byte                       wanted = Disk2NibbleRecord::GetDriveFlags (drive);
     std::vector<Byte>          nibbles;
     AddressField               found;
@@ -151,6 +151,34 @@ DiskValueSymbols::AddressField DiskValueSymbols::FindLastAddressField (const IDe
     }
 
     return found;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DiskValueSymbols::GetCardSlots
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::vector<int> DiskValueSymbols::GetCardSlots (const IDebugTarget & target)
+{
+    std::vector<int>  slots;
+    DebugDiskState    state;
+
+
+
+    for (int bay : target.GetDiskBays())
+    {
+        if (target.TryGetDiskState (bay, state))
+        {
+            slots.push_back (state.slot);
+        }
+    }
+
+    return slots;
 }
 
 

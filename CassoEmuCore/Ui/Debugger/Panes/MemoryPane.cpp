@@ -113,15 +113,17 @@ void MemoryPane::Configure (HWND hwnd)
             return m_currentArgb;
         }
 
-        for (Word hit : m_findHits)
+        //  The hits are in address order, and this runs for every byte
+        //  painted: the last hit at or below the address is the one that can
+        //  cover it, or the last hit of all, past the end of memory.
+        auto  after = std::upper_bound (m_findHits.begin(), m_findHits.end(), address);
+
+        if (after != m_findHits.begin() && (Word) (address - *(after - 1)) < m_findLength)
         {
-            if ((Word) (address - hit) < m_findLength)
-            {
-                return m_matchArgb;
-            }
+            return m_matchArgb;
         }
 
-        return 0;
+        return (!m_findHits.empty() && (Word) (address - m_findHits.back()) < m_findLength) ? m_matchArgb : 0;
     });
 
     m_view->SetByteFill ([this] (uint64_t offset) -> uint32_t
@@ -632,7 +634,7 @@ std::vector<Word> MemoryPane::FindHits (const DebugMemoryImage & image, const st
     {
         std::wstring  digits = word.starts_with (L'$') ? word.substr (1) : word;
 
-        isBytes = !digits.empty() && digits.size() <= 2 && std::ranges::all_of (digits, [] (wchar_t ch) { return iswxdigit (ch) != 0; });
+        isBytes = !digits.empty() && digits.size() <= 2 && std::ranges::all_of (digits, [] (wchar_t ch) { return ch < 0x80 && iswxdigit (ch) != 0; });
 
         if (isBytes)
         {
@@ -941,8 +943,10 @@ void MemoryPane::ShowFindHit (Word address)
 
 void MemoryPane::SetFindMarks()
 {
+    static constexpr int              kMarkSlots = 2048;
     std::vector<DxuiScrollbar::Mark>  marks;
-    uint64_t                          bytes = m_model.GetByteCount();
+    uint64_t                          bytes      = m_model.GetByteCount();
+    int                               lastSlot   = -1;
 
 
 
@@ -951,11 +955,23 @@ void MemoryPane::SetFindMarks()
         return;
     }
 
+    //  One mark for each of kMarkSlots places along the bar at most, and the
+    //  selected hit's: tens of thousands of hits are no more marks than
+    //  the bar has places to draw them.
     for (size_t hit = 0; hit < m_findHits.size() && bytes > 0; hit++)
     {
-        uint64_t  offset = (uint64_t) (Word) (m_findHits[hit] - m_model.GetAddressOf (0));
+        uint64_t  offset    = (uint64_t) (Word) (m_findHits[hit] - m_model.GetAddressOf (0));
+        float     position  = ((float) offset + 0.5f) / (float) bytes;
+        int       slot      = (int) (position * (float) kMarkSlots);
+        bool      isCurrent = (int) hit == m_findCurrent;
 
-        marks.push_back ({ ((float) offset + 0.5f) / (float) bytes, (int) hit == m_findCurrent });
+        if (slot == lastSlot && !isCurrent)
+        {
+            continue;
+        }
+
+        lastSlot = isCurrent ? lastSlot : slot;
+        marks.push_back ({ position, isCurrent });
     }
 
     m_view->SetScrollMarks (std::move (marks), m_matchArgb, m_currentArgb);

@@ -38,6 +38,7 @@ public:
         kCycle,
         kSeverity,
         kEvent,
+        kSlot,
         kDrive,
         kVolume,
         kTrack,
@@ -48,8 +49,12 @@ public:
 
     //  The column headings' version in the saved options: widths saved for
     //  older headings are for other columns, and are dropped.
-    static constexpr int  kHeadingsVersion = 3;
+    static constexpr int  kHeadingsVersion = 4;
     static constexpr int  kMaxDrive        = 4;
+
+    //  The first headings with the Slot column. The columns after it had
+    //  numbers one lower in the filters saved before it.
+    static constexpr int  kSlotHeadingsVersion = 4;
 
     enum Kind : size_t
     {
@@ -108,6 +113,9 @@ public:
     std::string   GetOptionsText () const;
     void          SetOptionsText (const std::string & text);
 
+    //  Filters saved before the Slot column are moved to their columns.
+    void          SetFilterText  (const std::string & options) override;
+
     static const wchar_t *  GetKindLabel      (Kind kind);
     static const wchar_t *  GetKindTip        (Kind kind);
     static Kind             GetKindOf         (Disk2EventType type);
@@ -118,13 +126,14 @@ public:
     static std::wstring     GetHexDump        (const std::vector<Byte> & bytes);
 
 protected:
-    ColumnSpecs            GetColumnSpecs () const override;
-    void                   NoteFitTexts   () override;
-    bool                   Matches        (const Row & row, size_t index) const override;
-    IEventLogFilter::Kind  GetFilterKind  (size_t column) const override { return (column >= kSeverity && column <= kSector) ? IEventLogFilter::Kind::Values : EventLogPane::GetFilterKind (column); }
-    void                   MakeCells      (const Row & row, Cells & out) const override;
-    size_t                 GetLabelColumn () const override { return kEvent; }
-    size_t                 GetTextColumn  () const override { return kDetail; }
+    ColumnSpecs              GetColumnSpecs () const override;
+    void                     NoteFitTexts   () override;
+    bool                     Matches        (const Row & row, size_t index) const override;
+    IEventLogFilter::Kind    GetFilterKind  (size_t column) const override { return (column >= kSeverity && column <= kSector) ? IEventLogFilter::Kind::Values : EventLogPane::GetFilterKind (column); }
+    void                     MakeCells      (const Row & row, Cells & out) const override;
+    size_t                   GetLabelColumn () const override { return kEvent; }
+    size_t                   GetTextColumn  () const override { return kDetail; }
+    std::optional<uint64_t>  GetFilterKey   (const Row & row, size_t column) const override;
     std::wstring           GetMissingText () const override { return L"Not in the log: the PC and routine, the motor, the stepper phases, read or write mode, and the data latch."; }
 
 private:

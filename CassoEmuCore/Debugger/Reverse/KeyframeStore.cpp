@@ -126,7 +126,8 @@ void KeyframeStore::Clear()
     m_arena.Clear();
     m_packQueue.GetCodec().ClearLatest();
 
-    m_nextDueCycle = 0;
+    m_nextDueCycle  = 0;
+    m_isGroupEnding = false;
 }
 
 
@@ -550,7 +551,8 @@ HRESULT KeyframeStore::SubmitJob (
     info.wallTime     = m_wallClock();
     info.stateBytes   = job.state.size();
     info.sideBytes    = job.side.size();
-    info.isWhole      = isEmpty || !isSameSize || isGroupFull;
+    info.isWhole      = isEmpty || !isSameSize || isGroupFull || m_isGroupEnding;
+    m_isGroupEnding   = false;
 
     (void) m_arena.List (info);
 
@@ -902,31 +904,6 @@ bool KeyframeStore::DoesStateMatch (
 
 Error:
     return isMatch;
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  MarkNewestGap
-//
-//  Recording paused at gapStart and resumed at the newest keyframe, so the
-//  positions between are not in history and a replay loads that keyframe
-//  rather than running to it.
-//
-////////////////////////////////////////////////////////////////////////////////
-
-void KeyframeStore::MarkNewestGap (uint64_t gapStart)
-{
-    KeyframeInfo  & info = m_arena.GetNewestInfo();
-
-
-
-    info.isBoundary   = true;
-    info.hasGapBefore = true;
-    info.gapStart     = gapStart;
 }
 
 

@@ -1,5 +1,6 @@
 #pragma once
 
+#include "Debugger/TraceRowText.h"
 #include "Ui/Debugger/DebuggerTextColors.h"
 #include "Ui/Debugger/DebuggerViewState.h"
 #include "Ui/Debugger/KeyHintLine.h"
@@ -85,8 +86,14 @@ public:
 
     //  A row's address, bytes, label and instruction in the disassembly's
     //  colors; the cycles in the muted one.
-    static void  AddColors      (std::vector<DxuiListView::Cell> & row, const DebuggerTextColors::Set & colors);
-    bool         IsShowingBytes () const { return m_showBytes; }
+    static void  AddColors      (std::vector<DxuiListView::Cell> & row, TraceLayout layout, const DebuggerTextColors::Set & colors);
+    bool         IsShowingBytes () const { return m_layout == TraceLayout::GSSquared ? m_showGsBytes : m_showBytes; }
+
+    //  Casso's columns, or GSSquared's for its command mode. A change
+    //  redraws every row in the new columns. Each layout has a separate Bytes
+    //  setting: on at first for Casso's, off for GSSquared's, as in GSSquared.
+    void         SetLayout (TraceLayout layout);
+    TraceLayout  GetLayout () const { return m_layout; }
 
     void  Configure    ();
     void  Apply        (const DebuggerViewSnapshot::TraceState & trace);
@@ -105,6 +112,8 @@ private:
     //  short scroll back does not ask again.
     static constexpr uint64_t  kLeadRows = 16;
 
+    void  SetColumns ();
+
     DxuiListView                          * m_list           = nullptr;
     MoveFn                                  m_move;
     uint64_t                                m_first          = 0;
@@ -112,6 +121,9 @@ private:
     std::vector<TraceRecord>                m_entries;
     std::vector<TraceRecord>                m_next;
     bool                                    m_showBytes      = true;
+    bool                                    m_showGsBytes    = false;
+    bool                                    m_hasBanks       = false;
+    TraceLayout                             m_layout         = TraceLayout::Casso;
     std::optional<uint64_t>                 m_requested      = kFollowEnd;
     DebuggerTextColors::Set                 m_colors;
     std::shared_ptr<const DxuiIconImage>    m_pcMarker;

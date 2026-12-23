@@ -5,6 +5,7 @@
 #include "Debugger/DebuggerController.h"
 #include "Debugger/DebugSession.h"
 #include "Debugger/Handlers/BreakpointHandlers.h"
+#include "Debugger/Handlers/BrkHandlers.h"
 #include "Debugger/Handlers/WatchHandlers.h"
 #include "Shell/DebugViewModel.h"
 #include "Shell/EmulatorShellInternal.h"
@@ -37,6 +38,24 @@ bool DebugProjectMerge::HasItems (const DebugProject & project)
 {
     return !project.breakpointIds.entries.empty() || !project.watchIds.entries.empty() || !project.bookmarkIds.entries.empty() ||
            std::ranges::any_of (project.engineScript, [] (const std::string & line) { return line.starts_with ("ZP "); });
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DebugProjectMerge::IsSettingLine
+//
+//  A line among the breakpoints that turns on a stop with no id, so it adds
+//  no item.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DebugProjectMerge::IsSettingLine (const std::string & line)
+{
+    return line == "BRKUNINIT ON" || line == "BRKUNSTABLE ON";
 }
 
 
@@ -79,7 +98,7 @@ void DebugProjectMerge::Offer (const DebugProject & old, const std::string & int
         }
 
         lines.push_back (line);
-        hasItem = hasItem || (!isClear && !isFlag && line != "BRKUNINIT ON" && !present.contains (line));
+        hasItem = hasItem || (!isClear && !isFlag && !IsSettingLine (line) && !present.contains (line));
     }
 
     if (!hasItem)
@@ -243,6 +262,11 @@ void DebugProjectMerge::RunLines()
                 continue;
             }
 
+            if (BrkHandlers::IsUnavailable (session, line))
+            {
+                continue;
+            }
+
             //  A zero-page pointer's slot is its id in both projects.
             if (verb != std::end (kFlagVerbs) && section != "ZPC *")
             {
@@ -259,7 +283,7 @@ void DebugProjectMerge::RunLines()
 
                 run = std::format ("{}{}{}", *verb, mergedIds[index], numberTo == std::string::npos ? std::string() : line.substr (numberTo));
             }
-            else if (verb == std::end (kFlagVerbs) && line != "BRKUNINIT ON" && present.contains (line))
+            else if (verb == std::end (kFlagVerbs) && !IsSettingLine (line) && present.contains (line))
             {
                 place++;
                 continue;
@@ -272,7 +296,7 @@ void DebugProjectMerge::RunLines()
                 lines.push_back ("Not added: " + line);
             }
 
-            if (verb == std::end (kFlagVerbs) && line != "BRKUNINIT ON")
+            if (verb == std::end (kFlagVerbs) && !IsSettingLine (line))
             {
                 std::optional<int>  id = (reply.status == CommandStatus::Ok) ? GetMergedId (reply) : std::nullopt;
 

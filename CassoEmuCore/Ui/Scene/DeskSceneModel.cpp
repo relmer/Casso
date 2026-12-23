@@ -453,6 +453,58 @@ void DeskSceneModel::AppendLitTri (std::vector<Dxui3DRenderer::Vertex>  & out,
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  DeskSceneModel::IsPlateFinish
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DeskSceneModel::IsPlateFinish (const ObjTriangle & tri)
+{
+    return ColorMatches (tri.r, tri.g, tri.b, kPlatePebbledKd) ||
+           ColorMatches (tri.r, tri.g, tri.b, kPlateRecessKd);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DeskSceneModel::ApplyPlateFinish
+//
+//  A finish, not a color. Take the marker off the tint and put it on the
+//  pebble flag, so the grain shows up in the LIGHT and the plastic stays the
+//  same black as the matte plate beside it.
+//
+//  The recess marker is the same plastic down a pocket, and it carries a
+//  darker tint so a molded cavity reads deeper than the face around it; see
+//  kPlateRecessKd.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DeskSceneModel::ApplyPlateFinish (
+    const ObjTriangle                   & tri,
+    std::vector<Dxui3DRenderer::Vertex> & verts,
+    size_t                                first)
+{
+    bool  recess = ColorMatches (tri.r, tri.g, tri.b, kPlateRecessKd);
+
+
+
+    for (size_t i = first; i < verts.size(); i++)
+    {
+        verts[i].r      = recess ? kPlateRecessRgb[0] : kPlateMatteRgb[0];
+        verts[i].g      = recess ? kPlateRecessRgb[1] : kPlateMatteRgb[1];
+        verts[i].b      = recess ? kPlateRecessRgb[2] : kPlateMatteRgb[2];
+        verts[i].pebble = 1.0f;
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  DeskSceneModel::AppendFlatTri
 //
 //  Unlit append for the glass and lamp sub-meshes: the glass tint must stay
@@ -798,29 +850,13 @@ HRESULT DeskSceneModel::Load (DeskDeviceKind kind, std::span<const uint8_t> mesh
                 m_opaque[i].eb = s_kAcPinGlintRgb[2];
             }
         }
-        else if (ColorMatches (tri.r, tri.g, tri.b, kPlatePebbledKd) ||
-                 ColorMatches (tri.r, tri.g, tri.b, kPlateRecessKd))
+        else if (IsPlateFinish (tri))
         {
-            // A finish, not a color. Take the marker off the tint and put it
-            // on the pebble flag, so the grain shows up in the LIGHT and the
-            // plastic stays the same black as the matte plate beside it.
-            //
-            // The recess marker is the same plastic down a pocket, and it
-            // carries a darker tint because nothing here computes ambient
-            // occlusion -- see kPlateRecessKd.
-            bool    recess = ColorMatches (tri.r, tri.g, tri.b, kPlateRecessKd);
-            size_t  first  = m_opaque.size();
+            size_t  first = m_opaque.size();
 
             opaqueTris.push_back (t);
-            AppendLitTri (m_opaque, tri, corners);
-
-            for (size_t i = first; i < m_opaque.size(); i++)
-            {
-                m_opaque[i].r      = recess ? kPlateRecessRgb[0] : kPlateMatteRgb[0];
-                m_opaque[i].g      = recess ? kPlateRecessRgb[1] : kPlateMatteRgb[1];
-                m_opaque[i].b      = recess ? kPlateRecessRgb[2] : kPlateMatteRgb[2];
-                m_opaque[i].pebble = 1.0f;
-            }
+            AppendLitTri     (m_opaque, tri, corners);
+            ApplyPlateFinish (tri, m_opaque, first);
         }
         else
         {

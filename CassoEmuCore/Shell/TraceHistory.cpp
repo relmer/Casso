@@ -198,18 +198,16 @@ bool TraceHistory::Pump()
 //
 //  TraceHistory::GetSpans
 //
-//  History's runs of stretches with no gap between them, up to the machine's
-//  position, and the live stretch, joined to the run it continues. The runs
-//  are updated as keyframes come and go, so this costs one step per gap rather
-//  than one per keyframe.
+//  History's stretches as one span, up to the machine's position, and the live
+//  stretch, joined to them where it continues them.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void TraceHistory::GetSpans (std::vector<TraceSpan> & outSpans)
 {
-    uint64_t          position = m_machine.GetRunner().GetPosition();
-    bool              isJoined = false;
-    DebugEventBounds  live;
+    uint64_t                              position  = m_machine.GetRunner().GetPosition();
+    const std::deque<DebugEventBounds>  * stretches = nullptr;
+    DebugEventBounds                      live;
 
 
 
@@ -220,15 +218,11 @@ void TraceHistory::GetSpans (std::vector<TraceSpan> & outSpans)
         return;
     }
 
-    for (const DebugEventBounds & run : m_history.GetSynced().GetRuns())
-    {
-        if (run.startPosition >= position)
-        {
-            break;
-        }
+    stretches = &m_history.GetSynced().GetStretches();
 
-        outSpans.push_back ({ run.startPosition, std::min (run.endPosition, position) });
-        isJoined = !run.hasGapAfter && run.endPosition <= position;
+    if (!stretches->empty() && stretches->front().startPosition < position)
+    {
+        outSpans.push_back ({ stretches->front().startPosition, std::min (stretches->back().endPosition, position) });
     }
 
     if (!TryGetLive (live))
@@ -236,7 +230,7 @@ void TraceHistory::GetSpans (std::vector<TraceSpan> & outSpans)
         return;
     }
 
-    if (isJoined && outSpans.back().to == live.startPosition)
+    if (!outSpans.empty() && outSpans.back().to == live.startPosition)
     {
         outSpans.back().to = live.endPosition;
     }
@@ -603,7 +597,7 @@ void TraceHistory::StartSearch (uint64_t from, bool isForward, const MatchFn & m
         std::ranges::reverse (m_search->pending);
     }
 
-    tailTask.bounds   = { tailFrom, tailTo, false };
+    tailTask.bounds   = { tailFrom, tailTo };
     tailTask.first    = isForward ? std::max (from, tailFrom) : tailFrom;
     tailTask.last     = isForward ? tailTo : std::min (from, tailTo);
     tailTask.isReplay = false;
@@ -960,7 +954,6 @@ void TraceHistory::GetBounds (
         if (bounds.endPosition > position)
         {
             bounds.endPosition = position;
-            bounds.hasGapAfter = false;
         }
 
         if (bounds.endPosition > from)
@@ -984,8 +977,7 @@ void TraceHistory::GetBounds (
 //  TraceHistory::TryGetLive
 //
 //  After the newest keyframe, the live stretch to the machine's position,
-//  unless the machine runs live, so it grows, or recording is paused at
-//  Maximum speed, so it ends somewhere history has no record of.
+//  unless the machine runs live, so it grows.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -995,13 +987,13 @@ bool TraceHistory::TryGetLive (DebugEventBounds & outLive) const
     uint64_t               position  = m_machine.GetRunner().GetPosition();
     uint64_t               newest    = keyframes.GetArena().GetInfo (keyframes.GetArena().GetCount() - 1).position;
     bool                   isGrowing = m_controller->IsRecordingLive() && !IsStopped();
-    bool                   isLive    = newest < position && !isGrowing && !m_controller->GetSpan().IsPaused();
+    bool                   isLive    = newest < position && !isGrowing;
 
 
 
     if (isLive)
     {
-        outLive = { newest, position, false };
+        outLive = { newest, position };
     }
 
     return isLive;

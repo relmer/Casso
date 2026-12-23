@@ -63,9 +63,76 @@ Byte MachineRunner::StepOne()
         return 0;
     }
 
+    if (m_isInstrumented)
+    {
+        return StepOneInstrumented();
+    }
+
+    cpu->StepOne();
+
+    return FinishStep();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  MachineRunner::StepOneInstrumented
+//
+//  StepOne while a debug hook, the history recorder, the watch on the input
+//  behind live or a boot slot is set. With history on and no debugger every
+//  instruction comes here, so the whole step is inline.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+__declspec (noinline) Byte MachineRunner::StepOneInstrumented()
+{
+    EmuCpu  & cpu    = *m_parts.cpu;
+    Byte      cycles = 0;
+
+
+
+    if (m_isControlled)
+    {
+        return StepOneControlled();
+    }
+
+    m_historyRecorder->OnInstructionStart (*cpu.GetCpu6502());
+    cpu.StepOne();
+    cycles = FinishStep();
+
+    if (m_historyRecorder != nullptr)
+    {
+        m_historyRecorder->OnInstructionEnd();
+    }
+
+    return cycles;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  MachineRunner::StepOneControlled
+//
+//  StepOne while a debug hook, the watch on the input behind live or a boot
+//  slot is set, with or without the history recorder.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+__declspec (noinline) Byte MachineRunner::StepOneControlled()
+{
+    EmuCpu  & cpu = *m_parts.cpu;
+
+
+
     if (m_bootSlot != 0)
     {
-        StartBootSlot (*cpu);
+        StartBootSlot (cpu);
     }
 
     if (m_debugHook != nullptr)
@@ -75,12 +142,12 @@ Byte MachineRunner::StepOne()
 
     if (m_historyRecorder != nullptr)
     {
-        m_historyRecorder->OnInstructionStart (*cpu->GetCpu6502());
+        m_historyRecorder->OnInstructionStart (*cpu.GetCpu6502());
     }
 
-    cpu->StepOne();
+    cpu.StepOne();
 
-    return FinishStep();
+    return FinishRecordedStep();
 }
 
 
@@ -113,11 +180,16 @@ Byte MachineRunner::StepOneWithHook()
     if (m_historyRecorder != nullptr)
     {
         m_historyRecorder->OnInstructionStart (*cpu.GetCpu6502());
+
+        if (cpu.GetPC() != pc)
+        {
+            return StepOneMoved();
+        }
     }
 
     cpu.StepOne();
 
-    return FinishStep();
+    return FinishRecordedStep();
 }
 
 
@@ -153,11 +225,47 @@ __declspec (noinline) Byte MachineRunner::StepOneAsked (const DebugHookFilter & 
     if (m_historyRecorder != nullptr)
     {
         m_historyRecorder->OnInstructionStart (*cpu.GetCpu6502());
+
+        if (cpu.GetPC() != pc)
+        {
+            return StepOneMoved();
+        }
     }
 
     cpu.StepOne();
 
-    return FinishStep();
+    return FinishRecordedStep();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  MachineRunner::StepOneMoved
+//
+//  History behind live loads the next point in history where there is a
+//  gap, from inside OnInstructionStart, and the program counter is
+//  then another instruction's. The hook is called for that one, wherever
+//  it is, before it runs.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+__declspec (noinline) Byte MachineRunner::StepOneMoved()
+{
+    EmuCpu  & cpu = *m_parts.cpu;
+
+
+
+    if (m_debugHook->ShouldStopBefore (cpu.GetPC()))
+    {
+        return 0;
+    }
+
+    cpu.StepOne();
+
+    return FinishRecordedStep();
 }
 
 
@@ -170,11 +278,12 @@ __declspec (noinline) Byte MachineRunner::StepOneAsked (const DebugHookFilter & 
 //
 //  What the instruction or interrupt just executed cost, added to the clock
 //  and to the devices that count cycles. The clock moves the //e video
-//  timing and the //c mouse with it.
+//  timing and the //c mouse with it. Forced inline: with several callers it
+//  was a call after every instruction.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-Byte MachineRunner::FinishStep()
+__forceinline Byte MachineRunner::FinishStep()
 {
     EmuCpu         & cpu           = *m_parts.cpu;
     MachineRefs    & refs          = m_parts.refs;
@@ -208,14 +317,17 @@ Byte MachineRunner::FinishStep()
     }
 
     //  The Apple /// runs its floppy controller from master clocks.
-    if (refs.diskController != nullptr && m_parts.apple3 == nullptr)
+    if (m_parts.apple3 == nullptr)
     {
-        refs.diskController->Tick (cycles);
+        for (Disk2Controller * controller : refs.diskControllers)
+        {
+            controller->Tick (cycles);
+        }
     }
 
-    if (refs.mockingboard != nullptr)
+    for (MockingboardCard * mockingboard : refs.mockingboards)
     {
-        refs.mockingboard->Tick (cycles);
+        mockingboard->Tick (cycles);
     }
 
     //  The Apple /// ticks its 6551 with its VIAs.
@@ -235,6 +347,27 @@ Byte MachineRunner::FinishStep()
     }
 
     m_position++;
+
+    return cycles;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  MachineRunner::FinishRecordedStep
+//
+//  FinishStep, and the end of the instruction for the history recorder.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+Byte MachineRunner::FinishRecordedStep()
+{
+    Byte  cycles = FinishStep();
+
+
 
     if (m_historyRecorder != nullptr)
     {
@@ -305,15 +438,10 @@ uint64_t MachineRunner::RunCycles (uint64_t cycleBudget)
             break;
         }
 
-        cycles  = StepOne();
+        cycles  = m_isInstrumented ? StepOneInstrumented() : StepOne();
         spent  += cycles;
 
-        if (m_debugHook != nullptr && (cycles == 0 || (m_debugHook->GetFilter().everyInstruction && m_debugHook->HasPendingStop())))
-        {
-            break;
-        }
-
-        if (m_heldInputWatch != nullptr && m_heldInputWatch->HasHit())
+        if (m_isControlled && IsSliceOver (cycles))
         {
             break;
         }
@@ -328,14 +456,59 @@ uint64_t MachineRunner::RunCycles (uint64_t cycleBudget)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  MachineRunner::IsSliceOver
+//
+//  A hook stop, or a read of a line the input behind live would change, in
+//  the instruction that just cost cycles.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool MachineRunner::IsSliceOver (Byte cycles) const
+{
+    if (m_debugHook != nullptr && (cycles == 0 || (m_debugHook->GetFilter().everyInstruction && m_debugHook->HasPendingStop())))
+    {
+        return true;
+    }
+
+    return m_heldInputWatch != nullptr && m_heldInputWatch->HasHit();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  MachineRunner::UpdateInstrumented
+//
+//  Called wherever the hook, the recorder, the watch or the boot slot changes.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void MachineRunner::UpdateInstrumented()
+{
+    m_isControlled   = m_debugHook != nullptr || m_heldInputWatch != nullptr || m_bootSlot != 0;
+    m_isInstrumented = m_isControlled || m_historyRecorder != nullptr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  MachineRunner::SetOpcodeWatch
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void MachineRunner::SetOpcodeWatch (const bool * opcodes, IOpcodeWatcher * watcher)
+void MachineRunner::SetOpcodeWatch (
+    const bool      * opcodes,
+    IOpcodeWatcher  * watcher,
+    FetchBuffer     * buffer)
 {
     m_watchOpcodes = opcodes;
     m_watcher      = watcher;
+    m_fetchBuffer  = buffer;
 
     ApplyOpcodeWatch();
 }
@@ -355,10 +528,21 @@ void MachineRunner::SetOpcodeWatch (const bool * opcodes, IOpcodeWatcher * watch
 
 void MachineRunner::ApplyOpcodeWatch()
 {
-    if (m_parts.cpu != nullptr)
+    Cpu6502  * cpu = (m_parts.cpu != nullptr) ? m_parts.cpu->GetCpu6502() : nullptr;
+
+
+
+    if (cpu == nullptr)
     {
-        m_parts.cpu->GetCpu6502()->GetFetchObservers().SetOpcodeWatch (m_watchOpcodes, m_watcher);
+        return;
     }
+
+    if (m_fetchBuffer != nullptr)
+    {
+        m_fetchBuffer->SetClock (cpu->GetCycleCounterPtr(), cpu->GetCycleBasePtr());
+    }
+
+    cpu->GetFetchObservers().SetOpcodeWatch (m_watchOpcodes, m_watcher, m_fetchBuffer);
 }
 
 
@@ -387,6 +571,6 @@ void MachineRunner::StartBootSlot (EmuCpu & cpu)
     if (isAtBoot)
     {
         cpu.SetPC ((Word) (0xC000 | (m_bootSlot << 8)));
-        m_bootSlot = 0;
+        SetBootSlot (0);
     }
 }

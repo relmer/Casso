@@ -16,7 +16,8 @@ class JsonValue;
 //
 //  Per-machine remembered state, backed by the per-machine $cassoUiPrefs
 //  block in the unified prefs JSON via UserConfigStore: the disk1Path to
-//  disk4Path mount paths (stored exe-relative via
+//  disk4Path mount paths, and slot5Disk1Path and the like for a second Disk
+//  II card (stored exe-relative via
 //  PathResolver::MakeExeRelativePath so the casso.exe + Disks/ tree stays
 //  portable), plus arbitrary boolean UI flags such as the //c case-switch
 //  latches (eightyColumnSwitch / keyboardDvorak).
@@ -32,15 +33,21 @@ public:
 
     static HRESULT  ReadSavedDiskPath  (UserConfigStore     & store,
                                         IFileSystem         & fs,
+                                        int                   slot,
                                         int                   drive,
                                         const std::wstring  & machineName,
                                         std::wstring        & outPath);
 
     static HRESULT  WriteSavedDiskPath (UserConfigStore     & store,
                                         IFileSystem         & fs,
+                                        int                   slot,
                                         int                   drive,
                                         const std::wstring  & machineName,
                                         const std::wstring  & path);
+
+    // The key of a drive's mount path. `slot` is the drive's bay in the disk
+    // store: 6 for the main Disk II card, whichever slot it is in.
+    static std::string  GetDiskPathKey (int slot, int drive);
 
     // The tape last inserted in the machine's cassette recorder.
     static HRESULT  ReadSavedTapePath  (UserConfigStore     & store,

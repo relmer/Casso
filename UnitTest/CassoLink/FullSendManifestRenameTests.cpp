@@ -4,6 +4,7 @@
 #include "../EmuTests/FakeDiskFileIo.h"
 #include "CassoExplorer/Model/CassoExplorerPrefs.h"
 #include "CassoLink/FullSend/FullSendDisk.h"
+#include "CassoLink/FullSend/FullSendFolder.h"
 #include "CassoLink/FullSend/FullSendLink.h"
 #include "CassoLink/FullSend/FullSendManifest.h"
 #include "CassoLink/FullSend/FullSendManifestFile.h"
@@ -269,11 +270,88 @@ public:
         AssertSucceeded (FullSendManifestFile::RenameCapture (io, kFolder, "0003.woz", "0003 The Witness.woz", renamed));
         Assert::IsTrue (renamed);
         Assert::IsTrue (io.Exists (folder + "0003 The Witness.woz") && !io.Exists (folder + "0003.woz"));
-        Assert::IsTrue (io.Exists (folder + "0003 The Witness.woz.reads") && !io.Exists (folder + "0003.woz.reads"));
+        Assert::IsTrue (io.Exists (folder + "0003 The Witness.reads") && !io.Exists (folder + "0003.woz.reads"), L"The older reads name takes the new form");
 
         AssertSucceeded (io.ReadAllBytes (ManifestPath(), bytes));
         AssertSucceeded (read.Parse (bytes));
         Assert::AreEqual (std::string ("0003 The Witness.woz"), read.GetRows()[2].file);
+    }
+
+
+    TEST_METHOD (RenameReads_FollowsAWozOnly)
+    {
+        FakeDiskFileIo  io;
+        std::string     folder = std::string (kFolder) + "\\";
+
+
+
+        AssertSucceeded (io.WriteAllBytes (folder + "Zork.reads", { 1 }));
+        AssertSucceeded (io.WriteAllBytes (folder + "Zork.dsk", { 2 }));
+
+        FullSendManifestFile::RenameReads (io, folder + "Zork.dsk", folder + "Zork I.dsk");
+        Assert::IsTrue (io.Exists (folder + "Zork.reads"), L"A sector image has no reads");
+
+        FullSendManifestFile::RenameReads (io, folder + "Zork.woz", folder + "Zork I.woz");
+        Assert::IsTrue (io.Exists (folder + "Zork I.reads") && !io.Exists (folder + "Zork.reads"));
+    }
+
+
+    //  Zork.reads is from a capture whose image is gone. It gets another
+    //  name, one no image has, so Zork.woz is beside the reads it came with.
+    TEST_METHOD (RenameReads_ToANameAnotherCapturesReadsHave_MovesThoseAside)
+    {
+        FakeDiskFileIo     io;
+        std::string        folder = std::string (kFolder) + "\\";
+        std::vector<Byte>  bytes;
+
+
+
+        AssertSucceeded (io.WriteAllBytes (folder + "0005.reads", { 5 }));
+        AssertSucceeded (io.WriteAllBytes (folder + "Zork.reads", { 1 }));
+        AssertSucceeded (io.WriteAllBytes (folder + "Zork (2).woz", { 2 }));
+
+        FullSendManifestFile::RenameReads (io, folder + "0005.woz", folder + "Zork.woz");
+
+        AssertSucceeded  (io.ReadAllBytes (folder + "Zork.reads", bytes));
+        Assert::IsTrue   (bytes == std::vector<Byte> { 5 }, L"The renamed capture's reads");
+        AssertSucceeded  (io.ReadAllBytes (folder + "Zork (3).reads", bytes));
+        Assert::IsTrue   (bytes == std::vector<Byte> { 1 }, L"The other capture's reads");
+        Assert::IsFalse  (io.Exists (folder + "0005.reads"));
+    }
+
+
+    TEST_METHOD (RenameReads_OfACaptureWithNoReads_MovesAnotherCapturesAside)
+    {
+        FakeDiskFileIo  io;
+        std::string     folder = std::string (kFolder) + "\\";
+
+
+
+        AssertSucceeded (io.WriteAllBytes (folder + "Zork.reads", { 1 }));
+
+        FullSendManifestFile::RenameReads (io, folder + "0005.woz", folder + "Zork.woz");
+
+        Assert::IsFalse (io.Exists (folder + "Zork.reads"));
+        Assert::IsTrue  (io.Exists (folder + "Zork (2).reads"));
+    }
+
+
+    //  A rename that changes only the case of the name has the image's reads
+    //  under the new name already.
+    TEST_METHOD (RenameReads_OfACaseChange_LeavesTheReadsAlone)
+    {
+        FakeDiskFileIo  io;
+        std::string     folder = std::string (kFolder) + "\\";
+
+
+
+        AssertSucceeded (io.WriteAllBytes (folder + "zork.reads", { 1 }));
+        AssertSucceeded (io.WriteAllBytes (folder + "Zork.reads", { 1 }));
+
+        FullSendManifestFile::RenameReads (io, folder + "zork.woz", folder + "Zork.woz");
+
+        Assert::IsTrue  (io.Exists (folder + "Zork.reads"));
+        Assert::IsFalse (io.Exists (folder + "Zork (2).reads"));
     }
 
 
@@ -469,6 +547,42 @@ public:
         Assert::AreEqual (1, sleeps);
         Assert::IsFalse  (read.GetRows().empty());
     }
+
+    //  A new manifest is hidden. One the user made visible stays visible after
+    //  a later write.
+    TEST_METHOD (Write_HidesTheManifestOnlyWhenItIsNew)
+    {
+        FakeDiskFileIo  io;
+
+
+
+        AssertSucceeded (FullSendManifestFile::Write (io, ManifestPath(), MakeManifest(), 1));
+        Assert::IsTrue  (io.hiddenFiles[ManifestPath()], L"A new manifest is hidden");
+
+        AssertSucceeded (FullSendManifestFile::Write (io, ManifestPath(), MakeManifest(), 2));
+        Assert::IsTrue  (io.hiddenFiles[ManifestPath()], L"A later write leaves it hidden");
+
+        io.hiddenFiles[ManifestPath()] = false;
+        AssertSucceeded (FullSendManifestFile::Write (io, ManifestPath(), MakeManifest(), 3));
+        Assert::IsFalse (io.hiddenFiles[ManifestPath()], L"One the user made visible stays visible");
+    }
+
+
+    //  A manifest with the older file name is hidden when it is renamed.
+    TEST_METHOD (Load_HidesAManifestRenamedFromItsOlderName)
+    {
+        FakeDiskFileIo  io;
+        FullSendFolder  folder (io, kFolder, std::string());
+
+
+
+        AssertSucceeded (io.WriteAllBytes (std::string (kFolder) + "\\" + FullSendManifest::kLegacyFileName, MakeManifest().Format()));
+        AssertSucceeded (folder.Load());
+
+        Assert::IsTrue (io.Exists (ManifestPath()));
+        Assert::IsTrue (io.hiddenFiles[ManifestPath()]);
+    }
+
 
     //  A failure other than a busy file returns at once.
     TEST_METHOD (Write_ThatFailsOtherwise_DoesNotTryAgain)

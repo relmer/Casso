@@ -84,7 +84,7 @@ public:
                                   shell->widgetState, shell->chrome, shell->cpuManager, shell->machineName,
                                   shell->config, shell->fs, shell->writeProtect);
 
-            manager.RemountSlot6Disks();
+            manager.RemountDisks();
         }
 
         Assert::AreEqual<size_t> (0, writes, L"the remount wrote nothing to the file");
@@ -127,7 +127,7 @@ public:
                                   shell->widgetState, shell->chrome, shell->cpuManager, shell->machineName,
                                   shell->config, shell->fs, shell->writeProtect);
 
-            manager.RemountSlot6Disks();
+            manager.RemountDisks();
         }
 
         machine.SoftReset();
@@ -137,6 +137,82 @@ public:
         Assert::IsTrue (image->IsDirty(), L"nor around it: the guest's write is still unsaved");
     }
 
+
+    //  The answer to the question selects the disk's version, so a reset
+    //  doesn't read the file first.
+    TEST_METHOD (RemountSkipsADiskWithAQuestionOnScreen)
+    {
+        TestMachine       machine ("Apple2e");
+        auto              shell   = std::make_unique<Shell>();
+        size_t            reads   = 0;
+        DiskImageStore  & store   = machine.GetDiskStore();
+
+
+
+        store.SetImageReader    ([&reads] (const std::string &, std::vector<Byte> & bytes) { reads++; bytes = MakeImage(); return S_OK; });
+        store.SetIdentityReader ([] (const std::string &) { return ImageIdentity(); });
+        store.SetFlushSink      ([] (const std::string &, const std::vector<Byte> &) { return S_OK; });
+
+        AssertSucceeded (store.Mount (6, 0, "asked.nib"),  L"Mount");
+        AssertSucceeded (store.Mount (6, 1, "second.nib"), L"Mount");
+
+        store.GetSharedState (6, 0)->SetAskOutstanding (true);
+        reads = 0;
+
+        {
+            DiskManager  manager (machine, store, shell->audioSources, shell->audio, shell->widgets,
+                                  shell->widgetState, shell->chrome, shell->cpuManager, shell->machineName,
+                                  shell->config, shell->fs, shell->writeProtect);
+
+            manager.RemountDisks();
+        }
+
+        Assert::AreEqual ((size_t) 1, reads);
+        Assert::IsTrue   (store.GetSharedState (6, 0)->IsAskOutstanding());
+    }
+
+
+    //  A temporary machine's disks are changed with insert and eject as any
+    //  other's are, and nothing is saved.
+    TEST_METHOD (InsertAndEjectWorkOnATemporaryMachineAndSaveNothing)
+    {
+        TestMachine       machine ("Apple2e");
+        auto              shell   = std::make_unique<Shell>();
+        size_t            writes  = 0;
+        DiskImageStore  & store   = machine.GetDiskStore();
+
+
+
+        store.SetImageReader    ([] (const std::string &, std::vector<Byte> & bytes) { bytes = MakeImage(); return S_OK; });
+        store.SetIdentityReader ([] (const std::string &) { return ImageIdentity(); });
+        store.SetFlushSink      ([&writes] (const std::string &, const std::vector<Byte> &) { writes++; return S_OK; });
+
+        machine.GetConfig().isTemporary = true;
+        shell->machineName              = L"Apple2e";
+        shell->config.SetRunningMachine (machine.GetConfig());
+
+        {
+            DiskManager  manager (machine, store, shell->audioSources, shell->audio, shell->widgets,
+                                  shell->widgetState, shell->chrome, shell->cpuManager, shell->machineName,
+                                  shell->config, shell->fs, shell->writeProtect);
+
+            manager.MountCommandLineDisks ("launch.nib", std::string());
+            Assert::AreEqual (std::string ("launch.nib"), store.GetSourcePath (6, 0));
+            Assert::IsFalse  (store.IsMounted (6, 1), L"no disk was given for drive 2");
+
+            AssertSucceeded  (manager.MountFloppy (FloppyMedium::FiveQuarterInch, 6, 0, "other.nib"), L"insert in drive 1");
+            Assert::AreEqual (std::string ("other.nib"), store.GetSourcePath (6, 0));
+
+            AssertSucceeded  (manager.MountFloppy (FloppyMedium::FiveQuarterInch, 6, 1, "second.nib"), L"insert in drive 2");
+            Assert::IsTrue   (store.IsMounted (6, 1));
+
+            manager.EjectDisk (6, 0);
+            Assert::IsFalse  (store.IsMounted (6, 0));
+        }
+
+        Assert::AreEqual<size_t> (0, writes);
+        Assert::AreEqual<size_t> (0, shell->fs.FileCount(), L"no preferences file");
+    }
 
 private:
 

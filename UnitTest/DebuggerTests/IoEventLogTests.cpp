@@ -113,23 +113,39 @@ namespace DebuggerTests
 
 
 
+        //  An AY write has no address, so its line has the card's slot there.
+        TEST_METHOD (FormatEntries_AnAyWriteHasItsCardsSlot)
+        {
+            std::vector<DebugEventEntry<IoEvent>>  entries = { MakeSound (IoEventKind::AyWrite, 150, 0, 0, 7, 0x38) };
+            std::vector<std::string>               lines;
+
+
+
+            entries[0].event.slot = 5;
+            IoEventLog::FormatEntries (entries, lines);
+
+            Assert::AreEqual (std::string ("cycle          150            S5     Mockingboard chip 1 AY R07 = $38"), lines.at (0));
+        }
+
+
+
         //  The speaker and the card count their own cycles since the last; a
-        //  gap in recording starts both again.
+        //  stretch that can't be rebuilt starts both again.
         TEST_METHOD (FormatEntries_GivesTheCyclesSinceTheLastOfItsKind)
         {
             std::vector<DebugEventEntry<IoEvent>>  entries;
             std::vector<std::string>               lines;
-            DebugEventEntry<IoEvent>               gap;
+            DebugEventEntry<IoEvent>               lost;
 
 
 
-            gap.kind = DebugEventEntryKind::Gap;
+            lost.kind = DebugEventEntryKind::Unavailable;
 
             entries.push_back (MakeSound (IoEventKind::Speaker,  100, 0xC030));
             entries.push_back (MakeSound (IoEventKind::ViaWrite, 110, 0xC401, 0, 1, 0x07));
             entries.push_back (MakeSound (IoEventKind::Speaker,  123, 0xC030));
             entries.push_back (MakeSound (IoEventKind::AyWrite,  150, 0,      0, 7, 0x38));
-            entries.push_back (gap);
+            entries.push_back (lost);
             entries.push_back (MakeSound (IoEventKind::Speaker,  200, 0xC030));
 
             IoEventLog::FormatEntries (entries, lines);
@@ -139,8 +155,8 @@ namespace DebuggerTests
             Assert::AreEqual (std::string ("cycle          110            $C401  Mockingboard chip 1 ORA = $07"), lines[1]);
             Assert::AreEqual (std::string ("cycle          123       +23  $C030  speaker"),                       lines[2]);
             Assert::AreEqual (std::string ("cycle          150       +40         Mockingboard chip 1 AY R07 = $38"), lines[3]);
-            Assert::AreEqual (std::string ("History recording paused here."),                                    lines[4]);
-            Assert::AreEqual (std::string ("cycle          200            $C030  speaker"),                       lines[5], L"the gap starts the count again");
+            Assert::AreEqual (std::string ("The entries before here cannot be rebuilt: other disks were in the drives."), lines[4]);
+            Assert::AreEqual (std::string ("cycle          200            $C030  speaker"),                       lines[5], L"the count starts again");
         }
 
 

@@ -21,20 +21,21 @@ class IDebugExpressionContext;
 
 struct Watchpoint
 {
-    int          id        = 0;
-    WatchAccess  access    = WatchAccess::ReadWrite;
-    Word         first     = 0;
-    Word         last      = 0;
-    WatchMode    mode      = WatchMode::After;
-    Expression   condition;                       // IF: evaluated only on a hit
-    bool         enabled   = true;
-    bool         temporary = false;               // cleared once it fires
-    bool         stops     = true;                // false: counts hits only
-    uint32_t     hits      = 0;
-    std::string  name;                            // BPNAME's; empty for the default
-    std::string  log;                             // BPLOG's message; empty for none
-    std::string  group;                           // BPGROUP's group; empty for none
-    DebugAddress space;                           // the space first and last are in; the current view matches every bank
+    int           id              = 0;
+    WatchAccess   access          = WatchAccess::ReadWrite;
+    Word          first           = 0;
+    Word          last            = 0;
+    WatchMode     mode            = WatchMode::After;
+    Expression    condition;                              // IF: evaluated only on a hit
+    bool          enabled         = true;
+    bool          temporary       = false;                // cleared once it fires
+    bool          stops           = true;                 // false: counts hits only
+    uint32_t      hits            = 0;
+    std::string   name;                                   // BPNAME's; empty for the default
+    std::string   log;                                    // BPLOG's message; empty for none
+    std::string   group;                                  // BPGROUP's group; empty for none
+    DebugAddress  space;                                  // the space first and last are in; the current view matches every bank
+    bool          isFailureLogged = false;                // the message that IF can't be evaluated was written
 };
 
 
@@ -188,7 +189,7 @@ private:
     bool         IsInSpace            (const Watchpoint & entry, Word address) const;
     bool         TryConsumeCpuOwnRead (Word address);
     bool         ShouldReplace        (Word address, BusAccess access) const;
-    bool         IsConditionMet       (const Expression & condition, Word address, std::optional<Byte> value, std::optional<int32_t> & conditionValue) const;
+    bool         IsConditionMet       (const Expression & condition, Word address, std::optional<Byte> value, std::optional<int32_t> & conditionValue, std::string & error) const;
     void         RecordHit            (const WatchHit & hit, BusAccess access);
     void         Publish              ();
 
@@ -196,7 +197,8 @@ private:
     std::vector<Watchpoint>            m_entries;
     std::vector<std::string>           m_logs;
 
-    void  NoteLog (const Watchpoint & entry);
+    void  NoteLog     (const Watchpoint & entry);
+    void  NoteFailure (Watchpoint & entry, const std::string & error);
     IDebugTarget                     * m_target           = nullptr;
     const IDebugExpressionContext    * m_context          = nullptr;
     BreakpointTable                  * m_valueBreakpoints = nullptr;

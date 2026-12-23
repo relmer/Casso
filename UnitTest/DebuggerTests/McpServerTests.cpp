@@ -2,9 +2,11 @@
 
 #include "Cli/CommandLineQuoting.h"
 #include "Cli/ICassoLauncher.h"
+#include "FakeHostPathResolver.h"
 #include "Cli/McpMode.h"
 #include "Cli/McpServer.h"
 #include "Cli/McpTools.h"
+#include "Config/TemporaryLaunchCheck.h"
 #include "Core/JsonParser.h"
 #include "Core/JsonWriter.h"
 #include "Core/TextEncoding.h"
@@ -150,7 +152,7 @@ namespace DebuggerTests
 
             if (text.starts_with ("EXIT"))
             {
-                m_casso.isRunning = false;
+                m_casso.isRunning = text == m_casso.failing;
             }
 
             return true;
@@ -233,10 +235,18 @@ namespace DebuggerTests
 
         std::string  GetOpenDialog (uint32_t) override { return dialog; }
 
-        std::wstring  launched;
-        std::string   dialog;
-        uint32_t      nextId   = 4242;
-        DWORD         waitedMs = 0;
+        std::string  FindTemporaryProblem (const TemporaryLaunchRequest & request) override
+        {
+            checked.push_back (request.machine + "|" + request.disk1 + "|" + request.disk2);
+            return problem;
+        }
+
+        std::wstring              launched;
+        std::string               dialog;
+        std::string               problem;
+        std::vector<std::string>  checked;
+        uint32_t                  nextId   = 4242;
+        DWORD                     waitedMs = 0;
 
     private:
         FakeDirectory  & m_directory;
@@ -465,6 +475,29 @@ namespace DebuggerTests
         }
 
 
+        //  A count of 10 is 0A, which a parser cannot read as the A register,
+        //  and a breakpoint's id is decimal, as BPC reads it.
+        TEST_METHOD (ACountOrAnIdIsNeverABareLetter)
+        {
+            Rig                          rig;
+            std::vector<std::string>   & lines = rig.directory.instances[100].lines;
+
+
+
+            (void) rig.Call ("step",             R"({"count":10})");
+            (void) rig.Call ("read_memory",      R"({"address":"300","length":10})");
+            (void) rig.Call ("disassemble",      R"({"address":"300","length":175})");
+            (void) rig.Call ("clear_breakpoint", R"({"id":16})");
+            (void) rig.Call ("write_memory",     R"({"address":"300","bytes":[1,"2",300]})");
+
+            Assert::AreEqual (std::string ("T 0A"),      lines.at (0));
+            Assert::AreEqual (std::string ("D 300,0A"),  lines.at (1));
+            Assert::AreEqual (std::string ("U 300,0AF"), lines.at (2));
+            Assert::AreEqual (std::string ("BPC 16"),    lines.at (3));
+            Assert::AreEqual ((size_t) 4, lines.size(), L"bytes that are not 0 to 255 run no line");
+        }
+
+
 
         //  A bare U continues from the last listing, so disassemble with no
         //  address lists from the PC.
@@ -545,6 +578,75 @@ namespace DebuggerTests
             }
         }
 
+
+
+        //  A disk image launch mounts must be in an allowed folder, as one
+        //  insert_disk mounts must: Casso is not started for one outside.
+        TEST_METHOD (LaunchChecksADiskImageAgainstTheAllowedFolders)
+        {
+            Rig                   rig;
+            FakeHostPathResolver  resolver;
+            JsonValue             result;
+
+
+
+            resolver.AddFolder (L"C:\\Users\\Tester\\Documents\\Casso");
+            resolver.AddFolder (L"C:\\Users\\Tester\\Downloads");
+            rig.tools.SetHostPathResolver (&resolver);
+
+            result = rig.Call ("launch", R"({"disk1":"C:\\Users\\Tester\\Downloads\\game.dsk"})");
+            Assert::IsTrue (IsError (result));
+            Assert::IsTrue (GetText (result).find ("is outside the allowed folders") != std::string::npos, TextEncoding::NarrowToWide (GetText (result)).c_str());
+            Assert::IsTrue (rig.launcher.launched.empty(), L"Casso was started");
+
+            result = rig.Call ("launch", R"({"disk1":"C:\\Users\\Tester\\Documents\\Casso\\game.dsk"})");
+            Assert::IsTrue (rig.launcher.launched.find (L"--disk1") != std::wstring::npos, TextEncoding::NarrowToWide (GetText (result)).c_str());
+        }
+
+
+        //  An extra folder fixes only a path outside the folders, so only that
+        //  failure has the --allow-path hint, in launch and in a command's reply.
+        TEST_METHOD (OnlyAPathOutsideTheFoldersGetsTheAllowPathHint)
+        {
+            struct Row
+            {
+                const char  * path   = nullptr;
+                const char  * reason = nullptr;
+            };
+
+            static constexpr Row  kRows[] =
+            {
+                { R"(\\\\server\\share\\game.dsk)", R"(\\server\share\game.dsk is a network path.)" },
+                { R"(\\\\.\\C:\\game.dsk)",         R"(\\.\C:\game.dsk is a device path.)" },
+                { "game.dsk",                       "game.dsk isn't a full path." },
+                { "C:\\\\Work\\\\game.dsk:run",     "C:\\Work\\game.dsk:run isn't a plain file path." },
+            };
+            Rig                   rig;
+            FakeHostPathResolver  resolver;
+            JsonValue             result;
+
+
+
+            resolver.AddFolder (L"C:\\Users\\Tester\\Documents\\Casso");
+            resolver.AddFolder (L"C:\\Users\\Tester\\Downloads");
+            rig.tools.SetHostPathResolver (&resolver);
+            rig.directory.instances[100].failing = "BLOAD x.bin 300";
+
+            for (const Row & row : kRows)
+            {
+                result = rig.Call ("launch", std::format (R"({{"disk1":"{}"}})", row.path));
+                Assert::IsTrue   (IsError (result));
+                Assert::AreEqual (std::string (row.reason) + "\n", GetText (result));
+
+                rig.directory.instances[100].failingDetail = row.reason;
+                result = rig.Call ("command", R"({"line":"BLOAD x.bin 300"})");
+                Assert::IsTrue (IsError (result));
+                Assert::IsTrue (GetText (result).find ("--allow-path") == std::string::npos, TextEncoding::NarrowToWide (GetText (result)).c_str());
+            }
+
+            result = rig.Call ("launch", R"({"disk1":"C:\\Users\\Tester\\Downloads\\game.dsk"})");
+            Assert::IsTrue (GetText (result).find ("--allow-path") != std::string::npos, TextEncoding::NarrowToWide (GetText (result)).c_str());
+        }
 
 
         //  While a dialog such as the ROM downloads is open, launch waits on
@@ -699,7 +801,7 @@ namespace DebuggerTests
 
             result = rig.Call ("close");
             Assert::IsFalse  (IsError (result), TextEncoding::NarrowToWide (GetText (result)).c_str());
-            Assert::AreEqual (std::string ("EXIT ASK"), rig.directory.instances[4242].lines.back());
+            Assert::AreEqual (std::string ("EXIT ASK COPY"), rig.directory.instances[4242].lines.back());
             Assert::IsFalse  (rig.directory.instances[4242].isRunning);
         }
 
@@ -720,7 +822,7 @@ namespace DebuggerTests
 
             result = rig.Call ("close", R"({"saved_state":"replace"})");
             Assert::IsFalse  (IsError (result), TextEncoding::NarrowToWide (GetText (result)).c_str());
-            Assert::AreEqual (std::string ("EXIT REPLACE"), rig.directory.instances[4242].lines.back(), L"the close's choice over the launch's");
+            Assert::AreEqual (std::string ("EXIT REPLACE COPY"), rig.directory.instances[4242].lines.back(), L"the close's choice over the launch's");
 
             rig.directory.instances[4242].isRunning = true;
             result = rig.Call ("launch", R"({"saved_state":"replace"})");
@@ -729,9 +831,128 @@ namespace DebuggerTests
 
             Assert::IsTrue   (IsError (rig.Call ("close", R"({"saved_state":"maybe"})")));
             Assert::IsFalse  (IsError (rig.Call ("close")));
-            Assert::AreEqual (std::string ("EXIT REPLACE"), rig.directory.instances[4242].lines.back(), L"the launch's choice");
+            Assert::AreEqual (std::string ("EXIT REPLACE COPY"), rig.directory.instances[4242].lines.back(), L"the launch's choice");
 
             Assert::IsTrue (IsError (rig.Call ("launch", R"({"saved_state":"maybe"})")));
+        }
+
+
+
+        TEST_METHOD (CloseSendsTheChoiceForUnsavedDisks)
+        {
+            Rig        rig;
+            JsonValue  result;
+
+
+
+            Assert::IsFalse (IsError (rig.Call ("launch", R"({"saved_state":"keep"})")));
+
+            Assert::IsTrue  (IsError (rig.Call ("close", R"({"unsaved_disks":"maybe"})")));
+            Assert::IsTrue  (rig.directory.instances[4242].isRunning, L"nothing sent for a bad value");
+
+            result = rig.Call ("close", R"({"unsaved_disks":"discard"})");
+            Assert::IsFalse  (IsError (result), TextEncoding::NarrowToWide (GetText (result)).c_str());
+            Assert::AreEqual (std::string ("EXIT KEEP DISCARD"), rig.directory.instances[4242].lines.back());
+        }
+
+
+
+        //  Casso is open after the error, and a second close works.
+        TEST_METHOD (ACloseThatFailsLeavesCassoAttached)
+        {
+            Rig        rig;
+            JsonValue  result;
+
+
+
+            Assert::IsFalse (IsError (rig.Call ("launch", R"({"saved_state":"keep"})")));
+
+            rig.directory.instances[4242].failing       = "EXIT KEEP FAIL";
+            rig.directory.instances[4242].failingDetail = "A disk has changes.";
+
+            result = rig.Call ("close", R"({"unsaved_disks":"fail"})");
+            Assert::IsTrue  (IsError (result));
+            Assert::IsTrue  (GetText (result).find ("A disk has changes.") != std::string::npos, TextEncoding::NarrowToWide (GetText (result)).c_str());
+            Assert::IsTrue  (rig.directory.instances[4242].isRunning);
+
+            result = rig.Call ("close");
+            Assert::IsFalse  (IsError (result), TextEncoding::NarrowToWide (GetText (result)).c_str());
+            Assert::AreEqual (std::string ("EXIT KEEP COPY"), rig.directory.instances[4242].lines.back());
+        }
+
+
+
+        TEST_METHOD (ATemporaryLaunchBootsDisk1WithLaunch)
+        {
+            Rig        rig;
+            JsonValue  result;
+
+
+
+            result = rig.Call ("launch", R"({"temporary":true,"machine":"Apple2c","title":"t","disk1":"a.dsk","disk2":"b.dsk","saved_state":"maybe"})");
+            Assert::IsFalse  (IsError (result), TextEncoding::NarrowToWide (GetText (result)).c_str());
+            Assert::AreEqual (std::wstring (L"--debugger --title \"t\" --machine \"Apple2c\" --launch \"a.dsk\" --disk2 \"b.dsk\" --no-downloads"), rig.launcher.launched);
+            Assert::AreEqual ((size_t) 1, rig.launcher.checked.size());
+            Assert::AreEqual (std::string ("Apple2c|a.dsk|b.dsk"), rig.launcher.checked[0]);
+
+            result = rig.Call ("insert_disk", R"({"drive":1,"path":"C:\\c.dsk"})");
+            Assert::IsFalse  (IsError (result), TextEncoding::NarrowToWide (GetText (result)).c_str());
+            result = rig.Call ("eject_disk", R"({"drive":2})");
+            Assert::IsFalse  (IsError (result), TextEncoding::NarrowToWide (GetText (result)).c_str());
+
+            result = rig.Call ("close");
+            Assert::IsFalse  (IsError (result), TextEncoding::NarrowToWide (GetText (result)).c_str());
+            Assert::AreEqual (std::string ("EXIT KEEP COPY"), rig.directory.instances[4242].lines.back());
+        }
+
+
+
+        //  Casso would report each of these in a dialog, so it isn't started.
+        TEST_METHOD (ATemporaryLaunchThatCantStartIsAnError)
+        {
+            Rig        rig;
+            JsonValue  result;
+
+
+
+            result = rig.Call ("launch", R"({"temporary":true})");
+            Assert::IsTrue   (IsError (result));
+            Assert::AreEqual (std::string ("A temporary launch requires disk1, the image the machine boots.\n"), GetText (result));
+
+            rig.launcher.problem = "The reason.";
+            result = rig.Call ("launch", R"({"temporary":true,"disk1":"a.dsk"})");
+            Assert::IsTrue   (IsError (result));
+            Assert::AreEqual (std::string ("The reason.\n"), GetText (result));
+            Assert::IsTrue   (rig.launcher.launched.empty(), L"Casso was started");
+
+            result = rig.Call ("launch", R"({"temporary":false,"disk1":"a.dsk"})");
+            Assert::IsFalse  (IsError (result), L"only a temporary launch is checked");
+            Assert::AreEqual (std::wstring (L"--debugger --disk1 \"a.dsk\" --saved-state ask"), rig.launcher.launched);
+        }
+
+
+
+        TEST_METHOD (ATemporaryLaunchChecksItsImagesAgainstTheAllowedFolders)
+        {
+            Rig                   rig;
+            FakeHostPathResolver  resolver;
+            JsonValue             result;
+
+
+
+            resolver.AddFolder (L"C:\\Users\\Tester\\Documents\\Casso");
+            resolver.AddFolder (L"C:\\Users\\Tester\\Downloads");
+            rig.tools.SetHostPathResolver (&resolver);
+
+            for (const char * disks : { R"("disk1":"C:\\Users\\Tester\\Downloads\\game.dsk")",
+                                        R"("disk1":"C:\\Users\\Tester\\Documents\\Casso\\game.dsk","disk2":"C:\\Users\\Tester\\Downloads\\game.dsk")" })
+            {
+                result = rig.Call ("launch", std::format (R"({{"temporary":true,{}}})", disks));
+                Assert::IsTrue (IsError (result), TextEncoding::NarrowToWide (disks).c_str());
+                Assert::IsTrue (GetText (result).find ("is outside the allowed folders") != std::string::npos, TextEncoding::NarrowToWide (GetText (result)).c_str());
+                Assert::IsTrue (rig.launcher.launched.empty(),  L"Casso was started");
+                Assert::IsTrue (rig.launcher.checked.empty(),   L"the image was read");
+            }
         }
 
 

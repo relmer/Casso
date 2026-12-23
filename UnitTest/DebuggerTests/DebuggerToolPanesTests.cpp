@@ -71,7 +71,7 @@ namespace DebuggerToolPanesTests
         void  SetDebuggerPlacement    (const RECT &)                             override {}
 
         void  RunDebuggerCommandInMode (const std::string &, CommandMode) override {}
-        void  RunDebuggerAction       (const DebuggerAction & action)   override { commands.push_back (action.echo); }
+        void  RunDebuggerAction       (const DebuggerAction & action)   override { commands.push_back (action.echo); actions.push_back (action); }
 
         bool  TakeDebuggerUpdate (std::shared_ptr<const DebuggerViewSnapshot> &, std::vector<std::string> &) override { return false; }
         bool  TryGetDebuggerPlacement (RECT &)                                   override { return false; }
@@ -84,8 +84,9 @@ namespace DebuggerToolPanesTests
         SourceLookup  FindDebuggerSource         (const DebugSourceFile &, const std::wstring &, const std::string &)                     override { return {}; }
         SourceLookup  MatchDroppedDebuggerSource (const std::vector<DebugSourceFile> &, const std::wstring &, const std::string &, int &) override { return {}; }
 
-        std::vector<std::string>  goTos;
-        std::vector<std::string>  commands;
+        std::vector<std::string>     goTos;
+        std::vector<std::string>     commands;
+        std::vector<DebuggerAction>  actions;
 
         FakeHostDialogs &  GetFakeDialogs() { return m_dialogs; }
 
@@ -632,12 +633,14 @@ namespace DebuggerToolPanesTests
             ToolWindow         window   (theme, host);
             DxuiDpiScaler      scaler;
             auto               snapshot = std::make_shared<DebuggerViewSnapshot>();
+            auto               symbols  = MakeSymbols();
             StepFiltersPane  * pane     = nullptr;
             PaneMenuItems      items;
 
 
 
-            snapshot->symbols     = MakeSymbols();
+            symbols->symbols.push_back ({ "FADD", 0xE7BE, SymbolTableId::Main });
+            snapshot->symbols     = symbols;
             snapshot->stepFilters = { { "", 0xF800, 0xF8FF }, { "LOOP", 0x0300, 0x0300 } };
 
             scaler.SetDpi (96);
@@ -650,7 +653,7 @@ namespace DebuggerToolPanesTests
             Assert::AreEqual  (std::wstring (L"$F800-$F8FF"), pane->GetList()->GetCellsOfRow (0)[0].text, L"a range by its range");
             Assert::AreEqual  (std::wstring (L"LOOP"),        pane->GetList()->GetCellsOfRow (1)[0].text, L"a routine by its name");
 
-            for (const wchar_t * typed : { L"FC00.FCFF", L"COUT", L"NOSUCH" })
+            for (const wchar_t * typed : { L"FC00.FCFF", L"COUT", L"NOSUCH", L"FADD", L"$FADD" })
             {
                 window.typed = typed;
                 pane->AddFilter();
@@ -666,7 +669,9 @@ namespace DebuggerToolPanesTests
                 }
             }
 
-            Assert::IsTrue (host.commands == std::vector<std::string> { "SKIP FC00.FCFF", "SKIP COUT", "SKIP -F800.F8FF" }, L"NOSUCH is no symbol");
+            Assert::AreEqual ((Word) 0xE7BE, host.actions.at (2).command.a1, L"FADD is the symbol");
+            Assert::AreEqual ((Word) 0xFADD, host.actions.at (3).command.a1, L"$FADD is the number");
+            Assert::IsTrue (host.commands == std::vector<std::string> { "SKIP FC00.FCFF", "SKIP COUT", "SKIP FADD", "SKIP FADD", "SKIP -F800.F8FF" }, L"NOSUCH is no symbol");
         }
 
 
@@ -1601,6 +1606,10 @@ namespace DebuggerToolPanesTests
             Assert::AreEqual ((uint64_t) 1234567,  InputLogPane::ParseCount (L"1,234,567").value_or (0));
             Assert::AreEqual ((uint64_t) 0xC000,   InputLogPane::ParseCount (L"$C000").value_or (0));
             Assert::IsFalse  (InputLogPane::ParseCount (L"abc").has_value());
+            Assert::AreEqual ((uint64_t) 1234567,  InputLogPane::ParseCount (L"1.234.567").value_or (0),          L"German grouping");
+            Assert::AreEqual ((uint64_t) 1234567,  InputLogPane::ParseCount (L"1\u202F234\u202F567").value_or (0), L"French grouping");
+            Assert::AreEqual ((uint64_t) 1023,     InputLogPane::ParseCount (L"+1,023").value_or (0),             L"a Since cell");
+            Assert::AreEqual ((uint64_t) (22 * 3600000 + 42 * 60000), InputLogPane::ParseTimeOfDay (L"10:42 p. m.", L"a. m.", L"p. m.").value_or (0), L"a locale's own marker");
 
             Assert::AreEqual ((uint64_t) (22 * 3600000 + 42 * 60000 + 7 * 1000 + 123), InputLogPane::ParseTimeOfDay (L"10:42:07.123 PM").value_or (0));
             Assert::AreEqual ((uint64_t) (22 * 3600000 + 42 * 60000),                  InputLogPane::ParseTimeOfDay (L"22:42").value_or (0));

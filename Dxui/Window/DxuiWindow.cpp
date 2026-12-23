@@ -781,7 +781,7 @@ DxuiMessageResult DxuiWindow::OnMouseMove (WPARAM wParam, LPARAM lParam)
 
 DxuiMessageResult DxuiWindow::OnMouseLeave()
 {
-    m_mouse.SendMouseLeave();
+    m_mouse.SendMouseLeave (GetHwnd() != nullptr && ::GetCapture() == GetHwnd());
     return DxuiMessageResult::NotHandled;
 }
 

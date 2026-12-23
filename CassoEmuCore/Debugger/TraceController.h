@@ -124,6 +124,7 @@ private:
     uint64_t             m_ringFrom     = 0;        // the machine's position when the ring started
     bool                 m_isOn         = false;
     bool                 m_hasEntries   = false;
+    const void         * m_tracedCpu    = nullptr;   // the CPU whose ring On turned on
     bool                 m_isHostAccess = false;
     TraceSearchStatus    m_ringSearch;              // a search with no history, done when started; position is the match's place
 };

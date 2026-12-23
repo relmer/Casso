@@ -44,14 +44,15 @@ FullSendFolder::FullSendFolder (IDiskFileIo & fileIo, std::string path, std::str
 //  FullSendFolder::Load
 //
 //  The manifest as the folder has it, under its old name when only that is
-//  there, which is renamed. A manifest that cannot be parsed is never
-//  overwritten, and the folder is damaged.
+//  there, which is renamed, and hidden as a new manifest is. A manifest that
+//  cannot be parsed is never overwritten, and the folder is damaged.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 HRESULT FullSendFolder::Load()
 {
     HRESULT                      hr         = S_OK;
+    HRESULT                      hideHr     = S_OK;
     std::string                  path       = GetPath (FullSendManifest::kFileName);
     std::string                  legacy     = GetPath (FullSendManifest::kLegacyFileName);
     std::lock_guard<std::mutex>  folderLock { GetLock() };
@@ -63,6 +64,9 @@ HRESULT FullSendFolder::Load()
     {
         hr = m_fileIo.RenameWithoutReplacing (legacy, path);
         CHRF (hr, m_damaged = true);
+
+        hideHr = m_fileIo.SetHidden (path, true);
+        IGNORE_RETURN_VALUE (hideHr, S_OK);
 
         exists = true;
     }
@@ -174,7 +178,8 @@ Error:
 //  CreateNew, so an existing file is never overwritten. When a file from another
 //  session or the user is already at the title, the next number in parentheses
 //  is added. A raw capture, withRaw, is written as the image, a WOZ; its
-//  reads, when there are any, go beside it with kReadsSuffix added. A sector
+//  reads, when there are any, go beside it with kReadsExtension in place of
+//  its extension. A sector
 //  image's list of unreadable sectors goes beside it, as for Read disk to
 //  image. A write-protected disk's image is write-protected: a WOZ by its
 //  INFO chunk, and a sector image by the file's read-only attribute. A title
@@ -307,7 +312,7 @@ HRESULT FullSendFolder::WriteBeside (const std::string & file, const FullSendIma
 
     if (hasReads)
     {
-        hr = DurableCommit::Commit (m_fileIo, GetPath (file + kReadsSuffix), image.reads, m_commitTag++, CommitMode::Replace, progress);
+        hr = DurableCommit::Commit (m_fileIo, GetPath (GetReadsName (file)), image.reads, m_commitTag++, CommitMode::Replace, progress);
         CHR (hr);
     }
 
@@ -550,6 +555,62 @@ const FullSendRow * FullSendFolder::FindWithImage (const RowMatch & matches)
 std::string FullSendFolder::GetPath (const std::string & file) const
 {
     return (std::filesystem::path (m_path) / file).string();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  FullSendFolder::IsRawCapture
+//
+//  Whether an image's extension is a raw capture's. Only a raw capture has a
+//  reads file: foo.reads is for foo.woz, not for a foo.dsk beside it.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool FullSendFolder::IsRawCapture (const std::string & image)
+{
+    std::string  extension = std::filesystem::path (image).extension().string();
+
+
+
+    return _stricmp (extension.c_str(), kRawExtension) == 0;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  FullSendFolder::GetReadsName
+//
+//  The reads file beside a raw capture: foo.woz has foo.reads.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::string FullSendFolder::GetReadsName (const std::string & image)
+{
+    return std::filesystem::path (image).replace_extension (kReadsExtension).string();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  FullSendFolder::GetOldReadsName
+//
+//  The reads file name that Casso 1.34 and earlier used: foo.woz.reads.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::string FullSendFolder::GetOldReadsName (const std::string & image)
+{
+    return image + kReadsExtension;
 }
 
 

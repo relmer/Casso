@@ -1,4 +1,5 @@
 #include "Pch.h"
+#include "Shell/Components/ShellNetworkCard.h"
 #include "Shell/EmulatorShell.h"
 #include "Shell/ShellDebugger.h"
 #include "Machines/Apple2/Common/AppleKeyboard.h"
@@ -211,6 +212,51 @@ public:
         (void) host->OnKeyDown ('A', 0);
 
         Assert::AreEqual (1, viewport.keys, L"and a guest keydown goes through");
+    }
+
+
+    //  F10 starts the ring at the first menu title. Tab stops on a visible
+    //  infobar's button, Enter presses it, and the guest has the keyboard once
+    //  the infobar is hidden.
+    TEST_METHOD (TabFromTheMenuReachesAnInfobarsButtonAndEnterPressesIt)
+    {
+        constexpr int                kMaxTabs = 40;
+        std::unique_ptr<TestShell>   shell    = std::make_unique<TestShell>();
+        IDxuiHostClient            * host     = shell.get();
+        DxuiInfoBar                & bar      = shell->GetNetworkCard().GetBanner();
+        StubViewport                 viewport;
+        AppleKeyboard                keyboard;
+        int                          presses  = 0;
+
+
+
+        DxuiInputState::SetKeyReader ([] (int) { return SHORT (0); });
+
+        shell->SetViewport (&viewport);
+        shell->GetMachine().GetRefs().keyboard = &keyboard;
+
+        bar.SetText     (L"A port is blocked.");
+        bar.SetActions  ({ L"Allow" });
+        bar.SetVisible  (true);
+        bar.SetOnAction ([&] (size_t) { presses++; bar.SetVisible (false); });
+
+        (void) host->OnKeyDown (VK_F10, 0);
+
+        for (int i = 0; i < kMaxTabs && bar.GetFocusStop() < 0; i++)
+        {
+            (void) host->OnKeyDown (VK_TAB, 0);
+        }
+
+        Assert::AreEqual (0, bar.GetFocusStop(), L"Tab stops on the button");
+
+        (void) host->OnKeyDown (VK_RETURN, 0);
+        Assert::AreEqual (1, presses);
+        Assert::AreEqual (0, viewport.keys, L"the guest has had no key");
+
+        (void) host->OnKeyDown ('A', 0);
+        Assert::AreEqual (1, viewport.keys, L"the keyboard is the guest's again");
+
+        DxuiInputState::SetKeyReader (nullptr);
     }
 };
 

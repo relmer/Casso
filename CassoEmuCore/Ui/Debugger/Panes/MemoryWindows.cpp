@@ -884,8 +884,8 @@ void MemoryWindowGroup::AddHistory (const std::wstring & text)
 //
 //  MemoryWindowGroup::SubmitBox
 //
-//  A register's own letter is also a hex digit, so "A" alone goes to the
-//  resolver, which reads it as the register, not as an address.
+//  A word of hex digits can be a register or a symbol, as A and FADD are, so
+//  it goes to the resolver. One with a $ or a digit first is a number.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -894,17 +894,8 @@ void MemoryWindowGroup::SubmitBox()
     const std::wstring &  text     = m_box->GetText();
     Word                  address  = 0;
     bool                  isBlank  = std::all_of (text.begin(), text.end(), [] (wchar_t ch) { return iswspace (ch) != 0; });
-    std::wstring          upper;
 
 
-
-    for (wchar_t ch : text)
-    {
-        if (!iswspace (ch))
-        {
-            upper += (wchar_t) towupper (ch);
-        }
-    }
 
     if (isBlank)
     {
@@ -913,7 +904,7 @@ void MemoryWindowGroup::SubmitBox()
 
     AddHistory (text);
 
-    if (upper != L"A" && TextDialog::TryParseHexWord (text, address))
+    if (TextDialog::TryParseHexOnly (text, address))
     {
         GoToCurrentView (*GetActive(), address);
     }

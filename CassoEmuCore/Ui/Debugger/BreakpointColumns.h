@@ -84,6 +84,7 @@ public:
         EnvironmentChange,
         BankChange,
         ZeroPageChange,
+        UnstableOpcode,
         Count,
     };
 

@@ -36,7 +36,9 @@ if (-not $BuildHost) {
 }
 
 #  Runs on the build machine. A ticket's file name starts with the UTC time it
-#  was made, and ends with the job's id. The first ticket in a lane has it.
+#  was made, and ends with the job's id. The first ticket in a lane has it. A
+#  ticket for a slot contains the job's step, see JobLane.ps1. It is empty for a
+#  job from an older copy of these scripts, whose lane is its step.
 $query = {
     param([int]$Recent)
 
@@ -46,6 +48,11 @@ $query = {
     $first  = @{}
     $states = [ordered]@{}
     $sent   = @{}
+    $memory = (Get-CimInstance Win32_ComputerSystem).TotalPhysicalMemory
+
+    #  The same limit as in JobLane.ps1.
+    $commit = (Get-CimInstance Win32_OperatingSystem).TotalVirtualMemorySize * 1KB
+    $slots  = $memory -ge 64GB -and $commit -ge 150GB ? 2 : 1
 
     foreach ($ticket in $queue) {
         $lane       = $ticket.Directory.Name
@@ -54,11 +61,26 @@ $query = {
 
         $first[$lane] = $true
         $sent[$id]  ??= [DateTime]::new([long]$ticks)
-        $states[$id]  = @($states[$id]) + @(switch ($lane) {
-            'build' { $hasLane ? 'building' : 'waiting to build' }
-            'test'  { $hasLane ? 'testing'  : 'waiting to test' }
-            default { $hasLane ? $null      : 'waiting for its worktree' }
-        }) | Where-Object { $_ }
+        $step         = ''
+
+        try {
+            $file = [System.IO.FileStream]::new($ticket.FullName, 'Open', 'Read', 'ReadWrite, Delete')
+            $step = [System.IO.StreamReader]::new($file).ReadToEnd().Trim()
+            $file.Dispose()
+        }
+        catch [System.IO.IOException] {
+            #  The step ended.
+            continue
+        }
+
+        $state = switch ($step ? $step : $lane) {
+            'waiting' { 'waiting' }
+            'build'   { $step -or $hasLane ? 'building' : 'waiting to build' }
+            'test'    { $step -or $hasLane ? 'testing'  : 'waiting to test' }
+            default   { $hasLane           ? $null      : 'waiting for its worktree' }
+        }
+
+        $states[$id] = @(@($states[$id]) + @($state) | Where-Object { $_ } | Select-Object -Unique)
     }
 
     $active = @($states.Keys)
@@ -73,6 +95,7 @@ $query = {
             From    = $request.From
             Session = $request.Session
             Id      = $id
+            Slots   = $slots
         }
     }
 

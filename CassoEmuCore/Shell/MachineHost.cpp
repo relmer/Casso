@@ -238,14 +238,25 @@ void MachineHost::SetJoyport (std::unique_ptr<SiriusJoyport> joyport)
 //  MachineHost::SetVideoTiming
 //
 //  Before the machine is built: the build points the video scanner, the
-//  keyboard, the soft switches and the mouse at this timing, so one set
-//  after the build frees the timing they read.
+//  keyboard, the soft switches and the mouse at this timing. Replacing it after
+//  the build would free the timing they read, so that is a bug in the caller,
+//  and the timing in use stays.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void MachineHost::SetVideoTiming (std::unique_ptr<VideoTiming> videoTiming)
 {
+    HRESULT  hr      = S_OK;
+    bool     isInUse = m_parts.cpu != nullptr && m_parts.videoTiming != nullptr;
+
+
+
+    CBRA (!isInUse);
+
     m_parts.videoTiming = std::move (videoTiming);
+
+Error:
+    return;
 }
 
 
@@ -377,7 +388,12 @@ void MachineHost::SoftReset()
     BAIL_OUT_IF (m_parts.apple3 != nullptr && !m_parts.apple3->IsResetKeyEnabled(), S_OK);
 
     m_diskStore->SoftReset();
-    m_tape.Stop();
+
+    //  A reset replayed from history is not a reset of the recorder.
+    if (!m_hostInput.GetGate().IsHeld())
+    {
+        m_tape.Stop();
+    }
 
     m_parts.memoryBus->SoftResetAll();
 
@@ -747,7 +763,26 @@ uint64_t MachineHost::GetRomIdentity() const
 
 
 
-    return m_romIdentity.Get (m_parts.ownedDevices, router, m_parts.apple2cRomBank.get());
+    return m_romIdentity.Get (m_parts.ownedDevices, router, m_parts.apple2cRomBank.get(), m_storage.GetBootRoms());
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  MachineHost::HasRomIdentity
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool MachineHost::HasRomIdentity (uint64_t identity) const
+{
+    const CxxxRomRouter  * router = (m_parts.mmu != nullptr) ? m_parts.mmu->GetCxxxRouter() : nullptr;
+
+
+
+    return m_romIdentity.IsMatch (identity, m_parts.ownedDevices, router, m_parts.apple2cRomBank.get(), m_storage.GetBootRoms());
 }
 
 
@@ -797,19 +832,4 @@ void MachineHost::ApplyPowerOnOverrides()
 
     bus.WriteByte (kRandomSeedLo, static_cast<Byte> (kNonzeroBit | prng.NextByte()));
     bus.WriteByte (kRandomSeedHi, static_cast<Byte> (kNonzeroBit | prng.NextByte()));
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  MachineHost::SetDisk2Roms
-//
-////////////////////////////////////////////////////////////////////////////////
-
-void MachineHost::SetDisk2Roms (std::vector<Byte> rom16, std::vector<Byte> rom13, RomDevice * device)
-{
-    m_storage.SetDisk2Roms (std::move (rom16), std::move (rom13), device);
 }

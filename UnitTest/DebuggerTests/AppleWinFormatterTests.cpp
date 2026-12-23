@@ -1,6 +1,9 @@
 #include "Pch.h"
 
 #include "Debugger/AppleWinFormatter.h"
+#include "Debugger/ConditionContext.h"
+#include "Debugger/DebugExpressionEvaluator.h"
+#include "MockExpressionContext.h"
 
 using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 
@@ -273,6 +276,35 @@ namespace DebuggerTests
 
             Assert::AreEqual (std::string ("Stopped at $0310"),                   AppleWinFormatter::FormatStop (runTo));
             Assert::AreEqual (std::string ("Breakpoint #1 at $0300, IF A-42 is -$1"), AppleWinFormatter::FormatStop (negative));
+        }
+
+
+
+        //  The line has the condition, so the reason does not repeat it.
+        TEST_METHOD (Stops_AFailedConditionIsInTheLineOnce)
+        {
+            constexpr const char  * kCondition = "grid[1][2] == 60";
+            MockExpressionContext   context;
+            Expression              condition;
+            StopEvent               stop;
+            std::optional<int32_t>  value;
+            std::string             error;
+            std::string             line;
+
+
+
+            Assert::AreEqual (S_OK, DebugExpressionEvaluator::ParseCondition (kCondition, condition, error));
+            Assert::IsTrue   (ConditionContext::IsMet (condition, context, std::nullopt, std::nullopt, value, error));
+
+            stop.reason         = StopReason::Breakpoint;
+            stop.pc             = 0x0300;
+            stop.breakpointId   = 1;
+            stop.condition      = kCondition;
+            stop.conditionError = error;
+
+            line = AppleWinFormatter::FormatStop (stop);
+
+            Assert::AreEqual (std::string ("Breakpoint #1 at $0300, IF grid[1][2] == 60 can't be evaluated: It is a C expression, and no C debug information for it is loaded."), line);
         }
 
 

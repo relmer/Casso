@@ -75,8 +75,10 @@ void TraceRowText::Describe (TraceRecord & record)
 
     if (m_instructionSet != nullptr)
     {
-        record.instruction = at->second.instruction;
-        record.length      = at->second.length;
+        record.instruction      = at->second.instruction;
+        record.plainInstruction = at->second.plainInstruction;
+        record.operandSymbol    = at->second.operandSymbol;
+        record.length           = at->second.length;
     }
 
     if (isBanked)
@@ -86,7 +88,8 @@ void TraceRowText::Describe (TraceRecord & record)
 
 
         Disassemble (record, banked);
-        record.instruction = banked.instruction;
+        record.instruction      = banked.instruction;
+        record.plainInstruction = banked.plainInstruction;
     }
 
     record.symbol = at->second.symbol;
@@ -137,9 +140,12 @@ void TraceRowText::Disassemble (const TraceRecord & record, Described & outDescr
         DataDirectiveHandlers::ChooseOperandSymbol (*m_symbols, m_instructionSet, line);
     }
 
-    outDescribed.instruction = line.instruction.operand.empty() ? line.instruction.mnemonic
-                                                                : line.instruction.mnemonic + " " + line.GetShownOperand();
-    outDescribed.length      = (Byte) line.instruction.bytes.size();
+    outDescribed.instruction      = line.instruction.operand.empty() ? line.instruction.mnemonic
+                                                                     : line.instruction.mnemonic + " " + line.GetShownOperand();
+    outDescribed.plainInstruction = line.instruction.operand.empty() ? line.instruction.mnemonic
+                                                                     : line.instruction.mnemonic + " " + line.instruction.operand;
+    outDescribed.operandSymbol    = line.operandSymbol;
+    outDescribed.length           = (Byte) line.instruction.bytes.size();
 
     if (!line.instruction.comment.empty())
     {
@@ -183,20 +189,102 @@ const std::string & TraceRowText::GetName (Word address)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  TraceRowText::GetColumnCount
+//
+////////////////////////////////////////////////////////////////////////////////
+
+size_t TraceRowText::GetColumnCount (TraceLayout layout)
+{
+    return layout == TraceLayout::GSSquared ? 11 : 8;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  TraceRowText::GetPcColumn
+//
+////////////////////////////////////////////////////////////////////////////////
+
+size_t TraceRowText::GetPcColumn (TraceLayout layout)
+{
+    return layout == TraceLayout::GSSquared ? kGsPcColumn : kCassoPcColumn;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  TraceRowText::GetBytesColumn
+//
+////////////////////////////////////////////////////////////////////////////////
+
+size_t TraceRowText::GetBytesColumn (TraceLayout layout)
+{
+    return layout == TraceLayout::GSSquared ? kGsBytesColumn : kCassoBytesColumn;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  TraceRowText::GetInstructionColumn
+//
+////////////////////////////////////////////////////////////////////////////////
+
+size_t TraceRowText::GetInstructionColumn (TraceLayout layout)
+{
+    return layout == TraceLayout::GSSquared ? kGsInstructionColumn : kCassoInstructionColumn;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  TraceRowText::GetCells
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void TraceRowText::GetCells (const TraceRecord & record, Cells & outCells)
+void TraceRowText::GetCells (const TraceRecord & record, TraceLayout layout, Cells & outCells)
 {
-    std::string  access;
-
-
-
     for (std::wstring & cell : outCells)
     {
         cell.clear();
     }
+
+    if (layout == TraceLayout::GSSquared)
+    {
+        GetGSSquaredCells (record, outCells);
+    }
+    else
+    {
+        GetCassoCells (record, outCells);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  TraceRowText::GetCassoCells
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void TraceRowText::GetCassoCells (const TraceRecord & record, Cells & outCells)
+{
+    std::string  access;
+
+
 
     if (record.hasAccess)
     {
@@ -212,11 +300,63 @@ void TraceRowText::GetCells (const TraceRecord & record, Cells & outCells)
     outCells[4] = TextEncoding::NarrowToWide (record.instruction);
     outCells[5] = std::format (L"A={:02X} X={:02X} Y={:02X} SP={:02X} ", record.a, record.x, record.y, record.sp);
     outCells[6] = TextEncoding::NarrowToWide (access);
-    outCells[7] = TextEncoding::NarrowToWide (BankColumnText::Format (record.pcSpace, record.pc, record.pc));
+    outCells[kCassoBankColumn] = TextEncoding::NarrowToWide (BankColumnText::Format (record.pcSpace, record.pc, record.pc));
 
     for (char ch : AppleWinFormatter::FormatFlags (record.p))
     {
         outCells[5] += (wchar_t) ch;
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  TraceRowText::GetGSSquaredCells
+//
+//  GSSquared's trace window's columns, with its number forms: the cycle count
+//  in decimal, P as a byte, and the access as the address, > for a read or <
+//  for a write, and the value. The access cell is empty for an instruction
+//  that made no access; GSSquared prints a stale address and value there.
+//  The operand is in hex, as in GSSquared, and the label is the access's
+//  name, else the PC's, else the name of the operand's address, the order
+//  GSSquared looks them up in. Casso's symbols fill it with no label file
+//  loaded.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void TraceRowText::GetGSSquaredCells (const TraceRecord & record, Cells & outCells)
+{
+    const std::string  * label = &record.accessSymbol;
+
+
+
+    if (label->empty())
+    {
+        label = &record.symbol;
+    }
+
+    if (label->empty())
+    {
+        label = &record.operandSymbol;
+    }
+
+    outCells[0]                    = std::to_wstring (record.cycles);
+    outCells[1]                    = std::format (L"{:02X}", record.a);
+    outCells[2]                    = std::format (L"{:02X}", record.x);
+    outCells[3]                    = std::format (L"{:02X}", record.y);
+    outCells[4]                    = std::format (L"{:02X}", record.sp);
+    outCells[5]                    = std::format (L"{:02X}", record.p);
+    outCells[kGsPcColumn]          = std::format (L"{:04X}", record.pc);
+    outCells[kGsBytesColumn]       = TextEncoding::NarrowToWide (AppleWinFormatter::FormatTraceBytes (record));
+    outCells[kGsInstructionColumn] = TextEncoding::NarrowToWide (record.plainInstruction.empty() ? record.instruction : record.plainInstruction);
+    outCells[kGsLabelColumn]       = TextEncoding::NarrowToWide (*label);
+
+    if (record.hasAccess)
+    {
+        outCells[kGsAccessColumn] = std::format (L"{:04X}{} {:02X}", record.accessAddress, record.accessIsWrite ? L'<' : L'>', record.accessData);
     }
 }
 
@@ -280,9 +420,9 @@ bool TraceRowText::Matches (const TraceRecord & raw)
     }
 
     Describe (record);
-    GetCells (record, cells);
+    GetCells (record, m_query.layout, cells);
 
-    for (c = 0; c < kColumns && !isHit; c++)
+    for (c = 0; c < GetColumnCount (m_query.layout) && !isHit; c++)
     {
         if (!m_query.columns.empty() && (c >= m_query.columns.size() || !m_query.columns[c]))
         {

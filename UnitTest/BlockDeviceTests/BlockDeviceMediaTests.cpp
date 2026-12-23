@@ -2,6 +2,7 @@
 
 #include "Devices/BlockDevice/BlockDeviceMedia.h"
 #include "Devices/Disk/Containers/DiskCopy42Container.h"
+#include "Core/StateReader.h"
 #include "Core/StateWriter.h"
 #include "Core/TextEncoding.h"
 #include "Devices/Disk/Containers/TwoImgContainer.h"
@@ -430,6 +431,99 @@ public:
         Assert::IsFalse (BlockDeviceMedia::IsFloppyBlockCount (64));
         Assert::IsFalse (BlockDeviceMedia::IsFloppyBlockCount (1601));
         Assert::IsFalse (BlockDeviceMedia::IsFloppyBlockCount (65535));
+    }
+
+
+    //  A STATE SAVED FOR A FILE LOADS ONLY OVER THE IMAGE IT WAS SAVED WITH.
+    //  The state loads in a later session when the image has what the guest
+    //  wrote before the save. When a block the state does not list has
+    //  changed since, the load fails and the file is not written to.
+    TEST_METHOD (LoadState_FailsOverAnImageChangedSinceTheSave)
+    {
+        FakeDiskFileIo     io;
+        std::vector<Byte>  block (kBlock, 0xA5);
+        std::vector<Byte>  later (kBlock, 0x77);
+        std::vector<Byte>  state;
+        std::vector<Byte>  changed;
+
+
+
+        AddFile (io, "s.po", MakeBlocks (kBlocks));
+
+        {
+            BlockDeviceMedia  media;
+            StateWriter       writer;
+
+            Assert::AreEqual (S_OK, AttachPath (media, io, "s.po"));
+            Assert::AreEqual (S_OK, media.WriteBlock (3, block));
+            media.SaveState (writer);
+            state = writer.GetBytes();
+
+            Assert::AreEqual (S_OK, media.Detach());
+        }
+
+        {
+            BlockDeviceMedia  media;
+            StateReader       reader (state);
+
+            Assert::AreEqual (S_OK, AttachPath (media, io, "s.po"));
+            Assert::AreEqual (S_OK, media.LoadState (reader), L"the image is as the save left it");
+            Assert::AreEqual (S_OK, media.WriteBlock (9, later));
+            Assert::AreEqual (S_OK, media.Detach());
+        }
+
+        changed = io.files["s.po"];
+
+        {
+            BlockDeviceMedia  media;
+            StateReader       reader (state);
+
+            Assert::AreEqual (S_OK, AttachPath (media, io, "s.po"));
+            Assert::AreNotEqual (S_OK, media.LoadState (reader), L"block 9 changed after the save");
+            Assert::AreEqual (S_OK, media.Detach());
+        }
+
+        Assert::IsTrue (io.files["s.po"] == changed, L"a failed load writes nothing");
+    }
+
+
+    //  AN IMAGE CHANGE THAT FAILS PUTS THE OLD IMAGE BACK AS IT WAS: on its
+    //  file, with the blocks written since it was attached, so the state it
+    //  saves is the same and a later write goes to the file.
+    TEST_METHOD (UndoRetain_PutsTheImageBackOnItsFile)
+    {
+        FakeDiskFileIo     io;
+        BlockDeviceMedia   media;
+        std::vector<Byte>  first  (kBlock, 0xA5);
+        std::vector<Byte>  second (kBlock, 0x5A);
+        std::vector<Byte>  read   (kBlock, 0);
+        StateWriter        before;
+        StateWriter        after;
+
+
+
+        AddFile (io, "h.po", MakeBlocks (kBlocks));
+
+        Assert::AreEqual (S_OK, AttachPath (media, io, "h.po"));
+        Assert::AreEqual (S_OK, media.WriteBlock (3, first));
+        media.SaveState (before);
+
+        Assert::AreEqual (S_OK, media.Retain (100));
+        Assert::AreNotEqual (S_OK, AttachPath (media, io, "h.po"),    L"the path is the retained image's");
+        Assert::AreNotEqual (S_OK, AttachPath (media, io, "none.po"), L"no such file");
+        Assert::AreEqual (S_OK, media.UndoRetain());
+
+        media.SaveState (after);
+
+        Assert::IsTrue   (before.GetBytes() == after.GetBytes(), L"the written blocks are in the state again");
+        Assert::IsFalse  (media.IsInMemoryCopy());
+        Assert::IsTrue   (media.IsOnPath (io, "h.po"));
+        Assert::AreEqual (S_OK, media.ReadBlock (3, read));
+        Assert::AreEqual ((Byte) 0xA5, read[0]);
+
+        Assert::AreEqual (S_OK, media.WriteBlock (4, second));
+        Assert::AreEqual (S_OK, media.Flush());
+        Assert::AreEqual ((Byte) 0x5A, io.files["h.po"][4 * kBlock], L"a write after the undo is in the file");
     }
 
 

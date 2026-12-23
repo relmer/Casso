@@ -126,6 +126,10 @@ struct SettingsUiPrefs
     // Saved as the machine document's top-level "noSlotClock".
     bool                      noSlotClock      = true;
 
+    // //c and //c Plus only: the size of the built-in memory expansion, 0 for
+    // none. Saved as the machine document's top-level "memoryExpansionKB".
+    int                memoryExpansionKB      = 0;
+
     // Saved as the machine document's top-level "accelerator".
     bool                      accelerator      = true;
     // Drive-audio component gains (0..1). Defaults mirror the
@@ -210,6 +214,9 @@ struct HardwareEntry
 
     // The network card's settings; defaults for every other device.
     NetworkCardSettings  network;
+
+    // A memory expansion card's size; 0 for every other device.
+    int  memoryKB = 0;
 };
 
 
@@ -336,7 +343,9 @@ public:
 //  change requires a machine rebuild -- and it relabels OK to warn about the
 //  power cycle.
 //
-//  HasDiskIIController drives the sheet's dynamic Disk tab (#84), and its
+//  HasStorageSettings drives the sheet's dynamic Storage tab (#84): the tab
+//  has the disk drive settings and the cassette tape settings, so either a
+//  Disk ][ controller or a cassette port is enough. HasDiskIIController's
 //  banked-ROM special case is easy to mistake for a hack. The //c's drive is a
 //  built-in IWM rather than a config slot, so it never appears in the hardware
 //  list; a banked system ROM is the //c's defining trait and the same signal
@@ -385,6 +394,10 @@ public:
     // takes effect after a restart.
     void       SetNoSlotClock           (bool present) { m_current.prefs.noSlotClock = present; }
     bool       IsNoSlotClockAvailable   () const;
+    // The //c's built-in memory expansion. A change takes effect after a
+    // restart.
+    void       SetMemoryExpansionKB     (int memoryKB) { m_current.prefs.memoryExpansionKB = memoryKB; }
+    bool       IsMemoryExpansionAvailable () const { return m_machineName == "Apple2c" || m_machineName == "Apple2cPlus"; }
     void       SetAccelerator           (bool isOn) { m_current.prefs.accelerator = isOn; }
     bool       IsAcceleratorAvailable   () const { return m_machineName == "Apple2cPlus"; }
     JsonValue  BuildCurrentJson         () const;
@@ -410,12 +423,12 @@ public:
     const JsonValue                   & GetDefaultJson () const { return m_defaultJson; }
 
     // True when the (staged) hardware config includes an enabled Disk ][
-    // controller (a slot whose device is "disk-ii"). Drives the settings
-    // sheet's dynamic Disk tab (#84): no enabled controller -> no Disk tab.
+    // controller (a slot whose device is "disk-ii"). Drives the Storage
+    // tab's disk drive settings (#84): no enabled controller -> no settings.
     // The //c's drive is a BUILT-IN IWM, not a config slot, so it never
     // appears in the hardware list — a banked system ROM (the //c's
     // defining trait, the same signal that creates the IWM) counts as a
-    // controller here, or the //c would wrongly lose its Disk tab.
+    // controller here, or the //c would wrongly lose its disk settings.
     bool HasDiskIIController () const
     {
         if (m_machineInfo.supportsExternalDrive)   // banked ROM -> built-in IWM
@@ -430,6 +443,10 @@ public:
 
         return false;
     }
+
+    // The cassette port is an internal device, and the //c doesn't have one.
+    bool HasCassettePort    () const;
+    bool HasStorageSettings () const { return HasDiskIIController() || HasCassettePort(); }
 
     void  SetSpeedMode              (SettingsSpeedMode mode);
     void  SetColorMode              (SettingsColorMode mode);
@@ -522,6 +539,7 @@ public:
     HRESULT                      AddChainDrive    (size_t index, std::wstring & outError) { return SlotCards::AddChainDrive (m_current.hardware, index, outError); }
     HRESULT                      RemoveChainDrive (size_t index, size_t port) { return SlotCards::RemoveChainDrive (m_current.hardware, index, port); }
     HRESULT                      SetPortDrive     (size_t index, size_t port, const std::string & device) { return SlotCards::SetPortDrive (m_current.hardware, index, port, device); }
+    HRESULT                      SetCardMemoryKB  (size_t index, int memoryKB) { return SlotCards::SetMemoryKB (m_current.hardware, index, memoryKB); }
     HRESULT                      SetChainCount    (size_t index, size_t count) { return SlotCards::SetChainCount (m_current.hardware, index, count); }
 
     // An image on a port of the machine rather than of a card, such as the

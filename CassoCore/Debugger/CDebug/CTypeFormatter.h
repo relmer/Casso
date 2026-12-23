@@ -35,6 +35,7 @@ public:
     static constexpr const char  * kpszOptimizedOut  = "<optimized out>";
     static constexpr const char  * kpszNotLive       = "<not live here>";
     static constexpr const char  * kpszNotAvailable  = "not available";
+    static constexpr const char  * kpszUnknownName   = "<unknown>";
     static constexpr const char  * kpszNotLiveFormat = "in {} from ${:04X} to ${:04X}";
 
     //  The type under any typedef, const, and volatile; -1 for void.
@@ -84,17 +85,33 @@ private:
     static constexpr char      kFirstPrintable  = 0x20;
     static constexpr char      kLastPrintable   = 0x7E;
     static constexpr uint32_t  kPointerSize     = sizeof (Word);
+    static constexpr uint32_t  kMaxIntegerBits  = kMaxIntegerBytes * kBitsPerByte;
 
+    //  How far one name or summary has gone into the types under it. Types
+    //  from a malformed file can contain themselves, or grow without limit.
+    struct Nesting
+    {
+        static constexpr int  kMaxDepth = 64;
+        static constexpr int  kMaxParts = 4096;
+
+        int   depth = 0;
+        int   parts = 0;
+        bool  isCut = false;
+    };
+
+    static bool         TryEnter          (Nesting & nesting);
     static uint64_t     GetUnsigned       (std::span<const Byte> bytes);
     static int64_t      SignExtend        (uint64_t value, uint32_t bitCount);
     static bool         IsSignedType      (const CDebugInfo & info, int type);
     static std::string  FormatScalar      (const CDebugInfo & info, int type, uint64_t raw, uint32_t bitCount, const SymbolLookup & lookup);
     static std::string  FormatCharacter   (int64_t code);
     static std::string  FormatRawBytes    (const CValueBytes & value);
-    static std::string  FormatAggregate   (const CDebugInfo & info, const CType & type, const CValueBytes & value, const SymbolLookup & lookup);
-    static std::string  FormatArray       (const CDebugInfo & info, int arrayType, const CValueBytes & value, const SymbolLookup & lookup);
+    static std::string  FormatNested      (const CDebugInfo & info, int type, const CValueBytes & value, const SymbolLookup & lookup, Nesting & nesting);
+    static std::string  FormatAggregate   (const CDebugInfo & info, const CType & type, const CValueBytes & value, const SymbolLookup & lookup, Nesting & nesting);
+    static std::string  FormatArray       (const CDebugInfo & info, int arrayType, const CValueBytes & value, const SymbolLookup & lookup, Nesting & nesting);
     static CValueBytes  Slice             (const CValueBytes & value, uint32_t offset, uint32_t size);
     static std::string  GetPlaceText      (const CLocationExpression & expression);
-    static std::string  GetDeclaratorName (const CDebugInfo & info, int type, const std::string & inner);
-    static std::string  GetParameterList  (const CDebugInfo & info, const CType & function);
+    static std::string  GetNestedName     (const CDebugInfo & info, int type, Nesting & nesting);
+    static std::string  GetDeclaratorName (const CDebugInfo & info, int type, const std::string & inner, Nesting & nesting);
+    static std::string  GetParameterList  (const CDebugInfo & info, const CType & function, Nesting & nesting);
 };

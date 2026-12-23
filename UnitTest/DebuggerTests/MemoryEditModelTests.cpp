@@ -269,7 +269,7 @@ namespace DebuggerTests
             Assert::IsFalse  (rig.model.Undo (changed));
             Assert::IsTrue   (changed == std::optional<Word> (0x0300));
             Assert::IsTrue   (rig.lines.empty(), L"nothing is written");
-            Assert::IsTrue   (rig.model.CanUndo(), L"the edit stays in the history");
+            Assert::IsFalse  (rig.model.CanUndo(), L"the edit can never be undone, so it is dropped");
             Assert::IsFalse  (rig.model.CanRedo());
         }
 
@@ -314,7 +314,7 @@ namespace DebuggerTests
             Assert::IsFalse  (rig.model.Redo (changed));
             Assert::IsTrue   (changed == std::optional<Word> (0x0300));
             Assert::IsTrue   (rig.lines.empty());
-            Assert::IsTrue   (rig.model.CanRedo(), L"the step stays to redo");
+            Assert::IsFalse  (rig.model.CanRedo(), L"the step can never be redone, so it is dropped");
         }
 
 

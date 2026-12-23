@@ -26,6 +26,7 @@ void RawWriteStream::FromBits (std::span<const uint8_t> bits, RawWriteStream & o
     size_t                first     = FindByteStart (bits);
     size_t                runAt     = 0;
     size_t                runLength = 0;
+    size_t                seamCell  = 0;
     bool                  sync      = false;
 
 
@@ -34,6 +35,9 @@ void RawWriteStream::FromBits (std::span<const uint8_t> bits, RawWriteStream & o
     framed.insert (framed.end(), bits.begin(), bits.begin() + (ptrdiff_t) first);
 
     Split (framed, outStream, starts);
+
+    outStream.seamCell    = first;
+    outStream.sourceCells = bits.size();
 
     //  The write starts at the seam, so the end of the write overlaps sync
     //  bytes or junk rather than a sector.
@@ -45,7 +49,12 @@ void RawWriteStream::FromBits (std::span<const uint8_t> bits, RawWriteStream & o
     rotated.assign (framed.begin() + (ptrdiff_t) starts[runAt], framed.end());
     rotated.insert (rotated.end(), framed.begin(), framed.begin() + (ptrdiff_t) starts[runAt]);
 
+    seamCell = (first + starts[runAt]) % bits.size();
+
     Split (rotated, outStream, starts);
+
+    outStream.seamCell    = seamCell;
+    outStream.sourceCells = bits.size();
 }
 
 
@@ -137,31 +146,73 @@ void RawWriteStream::Split (std::span<const uint8_t> bits, RawWriteStream & outS
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  RawWriteStream::FindSyncs
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void RawWriteStream::FindSyncs (std::vector<bool> & outSyncs) const
+{
+    size_t  count = values.size();
+
+
+
+    outSyncs.assign (count, false);
+
+    for (size_t at = 0; at < count; at++)
+    {
+        outSyncs[at] = IsSyncByte (at);
+    }
+
+    for (size_t at = 0; at < count; at++)
+    {
+        size_t  length = IsDataProlog (at) ? GetDataLength (at) : 0;
+
+        for (size_t i = 0; i < length; i++)
+        {
+            outSyncs[(at + s_kPrologBytes + i) % count] = false;
+        }
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  RawWriteStream::FindSyncRun
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 bool RawWriteStream::FindSyncRun (size_t & outAt, size_t & outLength) const
 {
-    size_t  count = values.size();
+    size_t             count = values.size();
+    std::vector<bool>  syncs;
 
 
 
     outAt     = 0;
     outLength = 0;
 
+    FindSyncs (syncs);
+
     for (size_t at = 0; at < count; at++)
     {
         size_t  run = 0;
 
-        if (!IsSyncByte (at) || IsSyncByte ((at + count - 1) % count))
+        if (!syncs[at] || syncs[(at + count - 1) % count])
         {
             continue;
         }
 
-        while (run < count && IsSyncByte ((at + run) % count))
+        while (run < count && syncs[(at + run) % count])
         {
             run++;
+        }
+
+        if (run < count && IsDataProlog ((at + run) % count))
+        {
+            continue;
         }
 
         if (run > outLength)
@@ -272,6 +323,9 @@ void RawWriteStream::FromNibbles (std::span<const Byte> nibbles, RawWriteStream 
 
         at += std::max<size_t> (run, 1);
     }
+
+    outStream.seamCell    = 0;
+    outStream.sourceCells = outStream.GetCellCount();
 }
 
 
@@ -368,20 +422,11 @@ size_t RawWriteStream::GetCellCount() const
 
 bool RawWriteStream::FitToTurn (size_t cells, RawWriteFit & outFit)
 {
-    constexpr size_t  kSyncCells = kBitsPerByte + kSyncZeros;
-
-
-
-    size_t  count     = values.size();
-    size_t  bestAt    = 0;
-    size_t  bestRun   = 0;
-    size_t  middle    = 0;
-    size_t  headSyncs = 0;
-    size_t  tailSyncs = 0;
-    size_t  headCells = 0;
-    size_t  total     = 0;
-    size_t  low       = cells + s_kOverlapCells - s_kLeadInCells - s_kLeadOutCells;
-    bool    sync      = false;
+    RawWriteStream  original = *this;
+    size_t          bestAt   = 0;
+    size_t          bestRun  = 0;
+    size_t          fillerAt = 0;
+    bool            sync     = false;
 
 
 
@@ -396,7 +441,325 @@ bool RawWriteStream::FitToTurn (size_t cells, RawWriteFit & outFit)
         return false;
     }
 
+    FitAtSeam (cells, bestAt, bestRun, sync, false, outFit);
+
+    //  A track too long for the turn has its end written over its start. When the
+    //  seam is in a sync run, the overlap lands on what follows the run, a
+    //  field or marker such as Lode Runner's D4 D5 D6 on track 0, so the seam
+    //  is moved to a filler run that takes it. A seam at a prolog, as
+    //  Karateka's tracks have, doesn't move: their runs of one byte are data.
+    if (!outFit.fits && sync && original.FindFiller (outFit.written - outFit.longest, fillerAt))
+    {
+        *this = std::move (original);
+
+        FitAtSeam (cells, fillerAt, 0, false, false, outFit);
+    }
+    else if (!outFit.fits)
+    {
+        //  With no filler to take the overlap, bytes are cut from the end,
+        //  the bytes just before the seam, so the overlap ends ahead of the
+        //  sync bytes and marker at the start.
+        *this = std::move (original);
+
+        FitAtSeam (cells, bestAt, bestRun, sync, true, outFit);
+    }
+
+    return outFit.fits;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  RawWriteStream::FindFiller
+//
+//  The first byte of the longest run of one byte, with the same zero bits
+//  after each, when the run's cells are more than `overlap` and
+//  s_kFillerSlack more. Filler is such a run outside a standard data field
+//  that has a sync run starting within s_kFillerSyncBytes bytes after it
+//  and no data prolog between. A write's end can overlap filler without
+//  changing what a loader reads.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool RawWriteStream::FindFiller (size_t overlap, size_t & outAt) const
+{
+    size_t  count     = values.size();
+    size_t  bestCells = 0;
+
+
+
+    outAt = 0;
+
+    for (size_t at = 0; at < count; at++)
+    {
+        size_t  before = (at + count - 1) % count;
+        size_t  run    = 0;
+        size_t  cells  = 0;
+
+        if ((values[before] == values[at] && zeros[before] == zeros[at]) || IsInDataField (at))
+        {
+            continue;
+        }
+
+        while (run < count && values[(at + run) % count] == values[at] && zeros[(at + run) % count] == zeros[at])
+        {
+            cells += kBitsPerByte + zeros[(at + run) % count];
+            run++;
+        }
+
+        if (cells > bestCells && IsSyncRunSoonAfter ((at + run) % count))
+        {
+            bestCells = cells;
+            outAt     = at;
+        }
+    }
+
+    return count > 0 && bestCells > overlap + s_kFillerSlack;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  RawWriteStream::IsSyncRunSoonAfter
+//
+//  A write's end that wraps onto a filler run splices the stream there, so
+//  bytes after the splice read in frame only from the next sync run. A
+//  filler inside a long field, such as Karateka's run of FB on track 0, has
+//  none before the data its loader reads.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool RawWriteStream::IsSyncRunSoonAfter (size_t at) const
+{
+    size_t  count = values.size();
+    size_t  run   = 0;
+
+
+
+    for (size_t ahead = 0; ahead < std::min (count, s_kFillerSyncBytes + kSyncRun); ahead++)
+    {
+        size_t  index = (at + ahead) % count;
+
+        if (run == 0 && (ahead > s_kFillerSyncBytes || IsDataProlog (index)))
+        {
+            return false;
+        }
+
+        run = IsSyncByte (index) ? run + 1 : 0;
+
+        if (run >= kSyncRun)
+        {
+            return true;
+        }
+    }
+
+    return false;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  RawWriteStream::IsInDataField
+//
+//  Whether a byte is in the data (GetDataLength) or the epilog after the
+//  nearest data prolog before it (IsDataProlog): a run of one byte there,
+//  such as a sector of zeros, is data.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool RawWriteStream::IsInDataField (size_t at) const
+{
+    constexpr size_t  kLongestField = s_kPrologBytes + s_kThirteenBytes + s_kEpilogBytes;
+
+
+
+    size_t  count = values.size();
+
+
+
+    for (size_t back = s_kPrologBytes; back < std::min (count, kLongestField); back++)
+    {
+        size_t  prolog = (at + count - back) % count;
+
+        if (IsDataProlog (prolog))
+        {
+            return back < s_kPrologBytes + GetDataLength (prolog) + s_kEpilogBytes;
+        }
+    }
+
+    return false;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  RawWriteStream::GetDataLength
+//
+//  A field's data ends at its DE AA epilog. AA is never a data byte, so the
+//  first DE AA is the epilog. A protected disk can have another epilog. The
+//  data then ends at the sync run ahead of the next D5 AA prolog, or at a
+//  standard field's length when that is shorter, so that $FF data at the
+//  end of a field isn't taken for a gap.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+size_t RawWriteStream::GetDataLength (size_t prolog) const
+{
+    size_t  count   = values.size();
+    size_t  first   = prolog + s_kPrologBytes;
+    size_t  longest = IsThirteenSectorField (prolog) ? s_kThirteenBytes : s_kDataBytes;
+    size_t  syncs   = 0;
+
+
+
+    for (size_t i = 0; i <= std::min (count, s_kThirteenBytes); i++)
+    {
+        size_t  at     = (first + i) % count;
+        Byte    second = values[(at + 1) % count];
+
+        if (values[at] == s_kEpilogFirst && second == s_kPrologSecond)
+        {
+            return i;
+        }
+
+        if (values[at] == s_kPrologFirst && second == s_kPrologSecond)
+        {
+            return std::min (i - syncs, longest);
+        }
+
+        syncs = IsSyncByte (at) ? syncs + 1 : 0;
+    }
+
+    return longest;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  RawWriteStream::IsThirteenSectorField
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool RawWriteStream::IsThirteenSectorField (size_t prolog) const
+{
+    size_t  count = values.size();
+
+
+
+    for (size_t back = 1; back < std::min (count, s_kAddressReach); back++)
+    {
+        size_t  at = (prolog + count - back) % count;
+
+        if (values[at] == s_kPrologFirst && values[(at + 1) % count] == s_kPrologSecond)
+        {
+            return values[(at + 2) % count] == s_kThirteenThird;
+        }
+    }
+
+    return false;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  RawWriteStream::IsDataProlog
+//
+//  D5 AA B5 begins a 13-sector disk's address fields and Ultima IV's data
+//  fields. It is a data prolog when the DE AA epilog is a 16-sector data
+//  field's length after it, or a byte less, since a capture can miss a byte.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool RawWriteStream::IsDataProlog (size_t at) const
+{
+    size_t  count     = values.size();
+    Byte    third     = values[(at + 2) % count];
+    bool    isProlog  = values[at] == s_kPrologFirst && values[(at + 1) % count] == s_kPrologSecond;
+    bool    hasEpilog = false;
+
+
+
+    if (!isProlog || third != s_kThirteenThird)
+    {
+        return isProlog && third == s_kDataThird;
+    }
+
+    for (size_t length = s_kDataBytes - 1; length <= s_kDataBytes; length++)
+    {
+        size_t  end = (at + s_kPrologBytes + length) % count;
+
+        hasEpilog = hasEpilog || (values[end] == s_kEpilogFirst && values[(end + 1) % count] == s_kPrologSecond);
+    }
+
+    return hasEpilog;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  RawWriteStream::FitAtSeam
+//
+//  The stream turned to start at the seam, a sync run of `run` bytes from
+//  `at`, or the byte at `at` for none, and fitted to the turn. With
+//  `cutEnd`, bytes past the longest fit are cut from the end.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void RawWriteStream::FitAtSeam (size_t cells, size_t bestAt, size_t bestRun, bool sync, bool cutEnd, RawWriteFit & outFit)
+{
+    constexpr size_t  kSyncCells = kBitsPerByte + kSyncZeros;
+
+
+
+    size_t  count     = values.size();
+    size_t  middle    = 0;
+    size_t  headSyncs = 0;
+    size_t  tailSyncs = 0;
+    size_t  headCells = 0;
+    size_t  total     = 0;
+    size_t  low       = cells + s_kOverlapCells - s_kLeadInCells - s_kLeadOutCells;
+
+
+
+    outFit.addedSyncs = 0;
+    outFit.tailSyncs  = 0;
+    outFit.weakCells  = 0;
+    outFit.gapSyncs   = 0;
+    outFit.cutBytes   = 0;
+    outFit.cutCells   = 0;
+
     middle = (bestAt + bestRun / 2) % count;
+
+    for (size_t i = 0; i < middle; i++)
+    {
+        seamCell += kBitsPerByte + zeros[i];
+    }
+
+    if (sourceCells > 0)
+    {
+        seamCell %= sourceCells;
+    }
 
     std::rotate (values.begin(), values.begin() + (ptrdiff_t) middle, values.end());
     std::rotate (zeros.begin(),  zeros.begin()  + (ptrdiff_t) middle, zeros.end());
@@ -435,8 +798,22 @@ bool RawWriteStream::FitToTurn (size_t cells, RawWriteFit & outFit)
         outFit.tailSyncs++;
     }
 
+    //  Then filler from the gaps between sectors, evenly.
+    while (total > GetLongestFit (cells, headCells))
+    {
+        bool  dropped = DropGapFiller (headSyncs, values.size() - tailSyncs, total);
+
+        if (!dropped)
+        {
+            break;
+        }
+
+        outFit.gapSyncs++;
+    }
+
     //  A weak-bit stretch is a long run of zero bits, which reads as noise at
-    //  any length, so the longest runs give up bits next.
+    //  any length, so the longest runs are shortened last. A protection can
+    //  time a stretch, so it is shortened only when the gaps are spent.
     while (total > GetLongestFit (cells, headCells))
     {
         auto    longest = std::max_element (zeros.begin(), zeros.end());
@@ -453,11 +830,28 @@ bool RawWriteStream::FitToTurn (size_t cells, RawWriteFit & outFit)
         outFit.weakCells += cut;
     }
 
-    //  Then the longest runs of sync bytes between sectors, one sync byte at
-    //  a time, to no fewer than s_kGapSyncs.
-    while (total > GetLongestFit (cells, headCells))
+    //  With nothing left to drop, the last bytes are cut rather than let the
+    //  end of the write run over the sync bytes and marker at the start.
+    while (cutEnd && total > GetLongestFit (cells, headCells) && values.size() > headSyncs)
     {
-        bool  dropped = DropGapSync (headSyncs, values.size() - tailSyncs, total);
+        size_t  byteCells = kBitsPerByte + zeros.back();
+
+        total           -= byteCells;
+        outFit.cutCells += byteCells;
+        outFit.cutBytes++;
+
+        values.pop_back();
+        zeros.pop_back();
+    }
+
+    //  The timed turn isn't exact, so a track that fits within a few cells
+    //  can run its end past the sync bytes ahead of the seam: Zork II's track
+    //  19 fit by one cell and lost the sector after its seam. Sync bytes
+    //  between sectors are dropped for a margin of 1/s_kMarginShare of the
+    //  turn, where there are enough.
+    while (total + cells / s_kMarginShare > GetLongestFit (cells, headCells) && total <= GetLongestFit (cells, headCells))
+    {
+        bool  dropped = DropGapFiller (headSyncs, values.size() - tailSyncs, total);
 
         if (!dropped)
         {
@@ -467,11 +861,12 @@ bool RawWriteStream::FitToTurn (size_t cells, RawWriteFit & outFit)
         outFit.gapSyncs++;
     }
 
-    outFit.written = total;
-    outFit.longest = GetLongestFit (cells, headCells);
-    outFit.fits    = total <= outFit.longest;
-
-    return outFit.fits;
+    outFit.written     = total;
+    outFit.longest     = GetLongestFit (cells, headCells);
+    outFit.seamCell    = seamCell;
+    outFit.sourceCells = sourceCells > 0 ? sourceCells : outFit.cells;
+    outFit.leadCells   = outFit.addedSyncs * kSyncCells;
+    outFit.fits        = total <= outFit.longest && outFit.cutBytes == 0;
 }
 
 
@@ -480,37 +875,60 @@ bool RawWriteStream::FitToTurn (size_t cells, RawWriteFit & outFit)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  RawWriteStream::DropGapSync
+//  RawWriteStream::DropGapFiller
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-bool RawWriteStream::DropGapSync (size_t first, size_t end, size_t & ioTotal)
+bool RawWriteStream::DropGapFiller (size_t first, size_t end, size_t & ioTotal)
 {
-    size_t  bestAt  = 0;
-    size_t  bestRun = 0;
-    size_t  at      = first;
+    size_t             bestAt    = 0;
+    size_t             bestSpare = 0;
+    size_t             at        = first;
+    std::vector<bool>  gapSyncs;
 
 
+
+    FindSyncs (gapSyncs);
 
     while (at < end)
     {
-        size_t  run = 0;
+        size_t  run        = 0;
+        size_t  syncs      = 0;
+        size_t  syncAt     = end;
+        size_t  plainAt    = end;
+        size_t  plainSpare = 0;
+        size_t  syncSpare  = 0;
 
-        while (at + run < end && IsSyncByte (at + run))
+        //  A byte with zero bits after it inside a sector's data isn't a
+        //  sync byte (FindSyncs), and ends the run.
+        while (at + run < end && values[at + run] == values[at] && (gapSyncs[at + run] || zeros[at + run] == 0))
         {
+            size_t &  firstAt = gapSyncs[at + run] ? syncAt : plainAt;
+
+            firstAt = std::min (firstAt, at + run);
+            syncs  += gapSyncs[at + run] ? 1 : 0;
             run++;
         }
 
-        if (run > bestRun)
+        //  A run's bytes with no zero bits after are filler only when it is
+        //  a gap, and not the end of a data field.
+        if (syncs > 0 && plainAt != end && !IsInDataField (at))
         {
-            bestAt  = at;
-            bestRun = run;
+            plainSpare = run - syncs;
+        }
+
+        syncSpare = syncs > s_kGapSyncs ? syncs - s_kGapSyncs : 0;
+
+        if (plainSpare + syncSpare > bestSpare)
+        {
+            bestSpare = plainSpare + syncSpare;
+            bestAt    = plainSpare > 0 ? plainAt : syncAt;
         }
 
         at += std::max<size_t> (run, 1);
     }
 
-    if (bestRun <= s_kGapSyncs)
+    if (bestSpare == 0)
     {
         return false;
     }
@@ -715,6 +1133,35 @@ void RawWriteStream::MakeErase (size_t cells, RawWriteStream & outStream)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  RawWriteStream::MakeNoFluxErase
+//
+//  The module omits the self-sync bytes around a stream that starts with a
+//  0, so the turn has no flux changes but those of the write current turned
+//  on and off.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void RawWriteStream::MakeNoFluxErase (size_t cells, RawWriteStream & outStream)
+{
+    constexpr size_t  kByteCells = kBitsPerByte + kModuleZeros;
+
+
+
+    size_t  length = cells + cells * s_kEraseExtra / 100;
+    size_t  count  = (length + kByteCells - 1) / kByteCells;
+
+
+
+    outStream.values.assign (count, (Byte) 0);
+    outStream.zeros.assign  (count, (Byte) kModuleZeros);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  RawWriteStream::IsRawImage
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -851,8 +1298,8 @@ Error:
 
 bool RawWriteStream::IsInPlan (const RawWriteArcPlan & plan, int position)
 {
-    int  first = std::min (plan.positions.front(), plan.erased.front());
-    int  last  = std::max (plan.positions.back(),  plan.erased.back());
+    int  first = plan.erased.empty() ? plan.positions.front() : std::min (plan.positions.front(), plan.erased.front());
+    int  last  = plan.erased.empty() ? plan.positions.back()  : std::max (plan.positions.back(),  plan.erased.back());
 
 
 
@@ -868,7 +1315,8 @@ bool RawWriteStream::IsInPlan (const RawWriteArcPlan & plan, int position)
 //  RawWriteStream::AddPlan
 //
 //  The plan's erases, in order, and then its arcs, ahead of the first track
-//  above them.
+//  above them. A piece of a run after the first has no erases, and goes ahead
+//  of the first track above the run, after the pieces before it.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -876,7 +1324,8 @@ void RawWriteStream::AddPlan (const RawWriteArcPlan & plan, std::vector<RawWrite
 {
     std::vector<RawWriteTrack>  added;
     RawWriteTrack               arcs;
-    auto                        above = std::find_if (ioTracks.begin(), ioTracks.end(), [&plan] (const RawWriteTrack & track) { return track.position > plan.erased.back(); });
+    int                         last  = plan.erased.empty() ? plan.positions.back() : plan.erased.back();
+    auto                        above = std::find_if (ioTracks.begin(), ioTracks.end(), [last] (const RawWriteTrack & track) { return track.position > last; });
 
 
 
@@ -941,6 +1390,7 @@ void RawWriteStream::DropOffCenterReads (std::vector<RawWriteTrack> & ioTracks, 
         return nullptr;
     };
 
+
     for (const RawWriteTrack & track : ioTracks)
     {
         int  whole = track.position - track.position % perTrack;
@@ -953,11 +1403,20 @@ void RawWriteStream::DropOffCenterReads (std::vector<RawWriteTrack> & ioTracks, 
 
     for (const RawWriteTrack & track : ioTracks)
     {
-        const RawWriteStream  * below = find (track.position - perTrack / 2);
-        const RawWriteStream  * above = find (track.position + perTrack / 2);
-        int                     first = below != nullptr ? track.position - perTrack / 2 : track.position + perTrack / 2;
+        const RawWriteStream  * below   = find (track.position - perTrack / 2);
+        const RawWriteStream  * above   = find (track.position + perTrack / 2);
+        int                     first   = below != nullptr ? track.position - perTrack / 2 : track.position + perTrack / 2;
+        int                     between = below != nullptr ? track.position - 1 : track.position + 1;
 
         if (track.position % perTrack != 0 || (below == nullptr && above == nullptr))
+        {
+            continue;
+        }
+
+        //  A whole track also read a quarter track toward the half track, a
+        //  read dropped above as one of it, is wider than the half track's
+        //  edge, so it is written.
+        if (dropped.contains (between))
         {
             continue;
         }
@@ -1031,8 +1490,8 @@ std::string RawWriteStream::FormatPosition (int position)
 //  RawWriteStream::DescribeTrack
 //
 //  As "Raw write of track 2.5: 51040 bits, 51190 fit a turn of 51250. Added
-//  6 sync bytes at the seam." A track that doesn't fit wraps, and the line
-//  has the excess.
+//  6 sync bytes at the seam." A track that doesn't fit wraps, or has its
+//  last bytes cut, and the line has the excess.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -1044,7 +1503,11 @@ std::string RawWriteStream::DescribeTrack (const RawWriteTrack & track, const Ra
 
 
 
-    if (!fit.fits)
+    if (fit.cutBytes > 0)
+    {
+        text += std::format (" Too long by {} bits: left out the last {} bytes.", fit.written + fit.cutCells - fit.longest, fit.cutBytes);
+    }
+    else if (!fit.fits)
     {
         text += std::format (" Too long by {} bits, so it wraps.", fit.written - fit.longest);
     }
@@ -1076,6 +1539,120 @@ std::string RawWriteStream::DescribeTrack (const RawWriteTrack & track, const Ra
     }
 
     text += dropped.empty() ? "" : ".";
+
+    return text;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  RawWriteStream::DescribeOverruns
+//
+//  As "These tracks are too long for this drive: 1 by 117 bits, 4 by 18
+//  bits. They will wrap around." Tracks whose last bytes are cut are
+//  listed apart: "This track is too long for this drive: 6 by 40
+//  bits. Its last bytes will be left out."
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::string RawWriteStream::DescribeOverruns (const std::vector<RawWriteTrack> & tracks, size_t cells)
+{
+    std::vector<std::string>  wraps;
+    std::vector<std::string>  cuts;
+    std::string               text;
+    std::string               cutText;
+
+
+
+    for (const RawWriteTrack & track : tracks)
+    {
+        RawWriteStream  stream = track.stream;
+        RawWriteFit     fit;
+
+        if (track.plan != nullptr || stream.FitToTurn (cells, fit))
+        {
+            continue;
+        }
+
+        (fit.cutBytes > 0 ? cuts : wraps).push_back (std::format ("{} by {} bits", FormatPosition (track.position), fit.written + fit.cutCells - fit.longest));
+    }
+
+    if (!wraps.empty())
+    {
+        text = wraps.size() == 1 ? "This track is too long for this drive: " : "These tracks are too long for this drive: ";
+
+        for (size_t each = 0; each < wraps.size(); each++)
+        {
+            text += (each == 0 ? "" : ", ") + wraps[each];
+        }
+
+        text += wraps.size() == 1 ? ". It will wrap around." : ". They will wrap around.";
+    }
+
+    if (!cuts.empty())
+    {
+        cutText = cuts.size() == 1 ? "This track is too long for this drive: " : "These tracks are too long for this drive: ";
+
+        for (size_t each = 0; each < cuts.size(); each++)
+        {
+            cutText += (each == 0 ? "" : ", ") + cuts[each];
+        }
+
+        text += (text.empty() ? "" : " ") + cutText + (cuts.size() == 1 ? ". Its last bytes will be left out." : ". Their last bytes will be left out.");
+    }
+
+    return text;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  RawWriteStream::DescribeUnfitTracks
+//
+//  As "Tracks 0, 1 are too long for this drive and wrapped around. Track 4
+//  is too long for this drive and was truncated to fit. This copy may not
+//  work." The positions are quarter tracks.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::string RawWriteStream::DescribeUnfitTracks (const std::vector<int> & wrapped, const std::vector<int> & cut)
+{
+    std::string  wrappedList;
+    std::string  cutList;
+    std::string  text;
+
+
+
+    for (size_t each = 0; each < wrapped.size(); each++)
+    {
+        wrappedList += std::format ("{}{}", each == 0 ? "" : ", ", wrapped[each] / 4.0);
+    }
+
+    for (size_t each = 0; each < cut.size(); each++)
+    {
+        cutList += std::format ("{}{}", each == 0 ? "" : ", ", cut[each] / 4.0);
+    }
+
+    if (!wrapped.empty())
+    {
+        text = (wrapped.size() == 1 ? "Track " : "Tracks ") + wrappedList + (wrapped.size() == 1 ? " is" : " are") + " too long for this drive and wrapped around.";
+    }
+
+    if (!cut.empty())
+    {
+        text += std::string (text.empty() ? "" : " ") + (cut.size() == 1 ? "Track " : "Tracks ") + cutList + (cut.size() == 1 ? " is too long for this drive and was truncated to fit." : " are too long for this drive and were truncated to fit.");
+    }
+
+    if (!text.empty())
+    {
+        text += " This copy may not work.";
+    }
 
     return text;
 }

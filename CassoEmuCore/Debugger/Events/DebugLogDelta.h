@@ -84,16 +84,15 @@ inline bool TryGetDebugLogKind (std::string_view name, DebugLogKind & outKind)
 //
 //  DebugLogRowKind
 //
-//  What one row of an event log is: an event; a gap where history
-//  recording paused; the start of a stretch whose events cannot be rebuilt;
-//  or a reset or power cycle, from the input journal.
+//  What one row of an event log is: an event; the start of a stretch whose
+//  events cannot be rebuilt; or a reset or power cycle, from the input
+//  journal.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 enum class DebugLogRowKind : uint8_t
 {
     Event,
-    Gap,
     Unavailable,
     Reset,
     PowerCycle,
@@ -150,17 +149,18 @@ struct DebugLogDelta
 {
     static constexpr uint64_t  kNoCut = UINT64_MAX;
 
-    bool                         isReset      = false;
-    uint64_t                     cutFrom      = kNoCut;
+    bool                         isReset       = false;
+    uint64_t                     cutFrom       = kNoCut;
     std::vector<DebugLogRow<T>>  older;
     std::vector<DebugLogRow<T>>  newer;
-    uint64_t                     heldFrom     = 0;
-    bool                         isAtStart    = false;
-    bool                         isRebuilding = false;
+    uint64_t                     heldFrom      = 0;
+    bool                         isAtStart     = false;
+    bool                         isRebuilding  = false;
+    bool                         isOlderClosed = false;   // a request for older rows ended in this delta, with rows or without
 
     bool  IsEmpty() const
     {
-        return !isReset && cutFrom == kNoCut && older.empty() && newer.empty();
+        return !isReset && !isOlderClosed && cutFrom == kNoCut && older.empty() && newer.empty();
     }
 };
 

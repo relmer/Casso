@@ -493,19 +493,22 @@ std::string ChannelProtocol::WriteLine (Members && members)
 //
 //  ChannelProtocol::MakeDisks
 //
-//  An empty drive is null rather than an empty string.
+//  Each drive with its card's slot. An empty drive's path is null rather than
+//  an empty string.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-JsonValue ChannelProtocol::MakeDisks (const std::vector<std::optional<std::string>> & disks)
+JsonValue ChannelProtocol::MakeDisks (const std::vector<ChannelDisk> & disks)
 {
     std::vector<JsonValue>  entries;
 
 
 
-    for (const std::optional<std::string> & disk : disks)
+    for (const ChannelDisk & disk : disks)
     {
-        entries.push_back (disk.has_value() ? JsonValue (*disk) : JsonValue (nullptr));
+        entries.push_back (JsonValue (Members { { "slot",  JsonValue ((double) disk.slot) },
+                                                { "drive", JsonValue ((double) disk.drive) },
+                                                { "path",  disk.path.has_value() ? JsonValue (*disk.path) : JsonValue (nullptr) } }));
     }
 
     return JsonValue (std::move (entries));

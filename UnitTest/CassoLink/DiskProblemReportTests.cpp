@@ -48,7 +48,30 @@ public:
             paths.insert (entry.path);
         }
 
-        Assert::IsTrue (paths == std::set<std::string> { "Report.txt", "Zork I.woz", "Zork I.woz.reads", "Capture log.csv" });
+        Assert::IsTrue (paths == std::set<std::string> { "Report.txt", "Zork I.woz", "Zork I.reads", "Capture log.csv" });
+    }
+
+
+
+    //  Zork I.reads beside Zork I.dsk is from Zork I.woz.
+    TEST_METHOD (TheZip_OfASectorImage_LeavesOutTheRawCapturesReads)
+    {
+        DiskProblemFacts       facts = MakeFacts();
+        std::vector<Byte>      zip;
+        std::vector<ZipEntry>  entries;
+        std::set<std::string>  paths;
+
+        facts.image = "Zork I.dsk";
+
+        AssertSucceeded (DiskProblemReport::MakeZip (facts, zip));
+        AssertSucceeded (ZipArchive::Extract (zip, entries));
+
+        for (const ZipEntry & entry : entries)
+        {
+            paths.insert (entry.path);
+        }
+
+        Assert::IsTrue (paths == std::set<std::string> { "Report.txt", "Zork I.dsk", "Capture log.csv" });
     }
 
 

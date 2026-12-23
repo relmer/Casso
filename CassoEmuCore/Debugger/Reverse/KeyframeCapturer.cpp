@@ -180,9 +180,10 @@ HRESULT KeyframeCapturer::CaptureNow (bool isNotifying)
 
     NoteActivity (isFirst);
 
-    journal.DiscardBefore (m_keyframes.GetArena().GetInfo (0).journalIndex);
-
     PruneRetainedMedia();
+    FitDiskWrites();
+
+    journal.DiscardBefore (m_keyframes.GetArena().GetInfo (0).journalIndex);
 
     if (isNotifying)
     {
@@ -206,16 +207,13 @@ Error:
 //
 //  KeyframeCapturer::CaptureBoundary
 //
-//  A keyframe a replay loads rather than runs to: after a change from
-//  outside the recorded inputs, or where recording resumed after a gap that
-//  began at gapStart. While paused, recording stops again just after it.
-//  The keyframe listeners are called once it is marked.
+//  A keyframe a replay loads rather than runs to, after a change from
+//  outside the recorded inputs. The keyframe listeners are called once it is
+//  marked.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-HRESULT KeyframeCapturer::CaptureBoundary (
-    bool      isAfterGap,
-    uint64_t  gapStart)
+HRESULT KeyframeCapturer::CaptureBoundary()
 {
     HRESULT  hr = S_OK;
 
@@ -224,14 +222,7 @@ HRESULT KeyframeCapturer::CaptureBoundary (
     hr = CaptureNow (false);
     CHR (hr);
 
-    if (isAfterGap)
-    {
-        m_keyframes.MarkNewestGap (gapStart);
-    }
-    else
-    {
-        m_keyframes.MarkNewestBoundary();
-    }
+    m_keyframes.MarkNewestBoundary();
 
     if (m_observer != nullptr && m_keyframes.GetArena().GetCount() > 0)
     {
@@ -239,8 +230,6 @@ HRESULT KeyframeCapturer::CaptureBoundary (
     }
 
     NotifyKeyframe (m_machine.GetRunner().GetPosition());
-
-    m_span.NotePause (m_machine.GetRunner().GetPosition());
 
 Error:
     return hr;
@@ -256,7 +245,7 @@ Error:
 //
 //  The keyframe just added gets what the run did since the one before:
 //  the pages instructions started on, collected by HistoryRecorder, and
-//  the Disk II controller's switch count and motor. The pages start over
+//  the Disk II controllers' switch counts and motors. The pages start over
 //  for the next stretch. Pages the machine ran while in history, behind
 //  live, are counted in too, which only makes the stretch replayed more
 //  often.
@@ -265,15 +254,18 @@ Error:
 
 void KeyframeCapturer::NoteActivity (bool isFirst)
 {
-    Disk2Controller  * controller = m_machine.GetRefs().diskController;
-    StretchActivity    activity;
+    StretchActivity  activity;
 
 
 
-    activity.pagesRun       = m_pagesRun;
-    activity.isKnown        = !isFirst;
-    activity.diskSwitches   = (controller != nullptr) ? controller->GetCard().GetSwitchAccessCount() : 0;
-    activity.isDiskSpinning = controller != nullptr && controller->GetLines().IsMotorOn();
+    activity.pagesRun = m_pagesRun;
+    activity.isKnown  = !isFirst;
+
+    for (const Disk2Controller * controller : m_machine.GetRefs().diskControllers)
+    {
+        activity.diskSwitches   += controller->GetCard().GetSwitchAccessCount();
+        activity.isDiskSpinning  = activity.isDiskSpinning || controller->GetLines().IsMotorOn();
+    }
 
     m_keyframes.SetNewestActivity (activity);
     m_pagesRun = {};
@@ -306,8 +298,8 @@ void KeyframeCapturer::NotifyKeyframe (uint64_t position)
 //  KeyframeCapturer::PruneRetainedMedia
 //
 //  The disk store frees the disks that left their bays before every
-//  keyframe stored, and the hard disks free the images that history no
-//  longer has.
+//  keyframe stored, and the hard disks and 3.5-inch drives free the images
+//  that history no longer has.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -316,6 +308,49 @@ void KeyframeCapturer::PruneRetainedMedia()
     if (m_keyframes.GetArena().GetCount() > 0)
     {
         m_machine.GetDiskStore().PruneRetainedMedia (m_keyframes.GetArena().GetInfo (0).position);
-        m_machine.GetStorage().PruneRetainedHardDisks (m_keyframes.GetArena().GetInfo (0).position, m_machine.GetRunner().GetPosition());
+        m_machine.GetStorage().PruneRetainedImages (m_keyframes.GetArena().GetInfo (0).position, m_machine.GetRunner().GetPosition());
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  KeyframeCapturer::FitDiskWrites
+//
+//  The hard disks' write logs and the 3.5-inch disks that left their drives
+//  are outside the keyframe store's memory, and count toward its budget:
+//  while the two together are over it, the oldest group is dropped, and the
+//  logs drop the writes from before the next group. The newest group is never
+//  dropped, so when it is the only one left and the logs have over half of
+//  the budget, the next keyframe begins another.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void KeyframeCapturer::FitDiskWrites()
+{
+    const KeyframeArena  & arena     = m_keyframes.GetArena();
+    size_t                 budget    = m_keyframes.GetSettings().budgetBytes;
+    size_t                 logBytes  = m_machine.GetStorage().GetImageHistoryBytes();
+    bool                   isDropped = logBytes > 0;
+
+
+
+    while (isDropped && arena.GetByteCount() + logBytes > budget)
+    {
+        isDropped = m_keyframes.TryDropOldestGroup();
+
+        if (isDropped)
+        {
+            PruneRetainedMedia();
+            logBytes = m_machine.GetStorage().GetImageHistoryBytes();
+        }
+    }
+
+    if (logBytes > budget / 2 && arena.FindGroupStart (arena.GetCount() - 1) == 0)
+    {
+        m_keyframes.EndGroup();
     }
 }

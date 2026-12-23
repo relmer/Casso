@@ -72,7 +72,6 @@ ReverseController::~ReverseController()
 //  takes its whole budget there. The disks are machine state from here: a
 //  disk that leaves its bay is stored in memory while history may put it
 //  back, and the automatic flushes wait whenever the machine is behind live.
-//  A pause chosen before the start applies from the first keyframe on.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -107,11 +106,6 @@ HRESULT ReverseController::Start (const ReverseSettings & settings)
 
     hr = m_capturer.CaptureNow();
     CHR (hr);
-
-    if (m_span.IsPaused())
-    {
-        m_seeker.BecomeLive();
-    }
 
 Error:
     return hr;
@@ -149,14 +143,14 @@ void ReverseController::SetLiveListener (
 //
 //  IsRecordingLive
 //
-//  Whether what the machine does now becomes new history: recording, live,
-//  not paused at Maximum speed, and not replaying history.
+//  Whether what the machine does now becomes new history: recording, live
+//  and not replaying history.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 bool ReverseController::IsRecordingLive() const
 {
-    return m_span.IsRecording() && m_span.IsLive() && !m_span.IsPaused() && !m_replayer.IsReplaying();
+    return m_span.IsRecording() && m_span.IsLive() && !m_replayer.IsReplaying();
 }
 
 
@@ -193,6 +187,8 @@ void ReverseController::Stop()
         m_machine.GetDiskStore().SetReplaying      (false);
         m_machine.GetDiskStore().SetMediaRetention (false);
 
+        m_machine.GetStorage().StopImageHistory();
+
         m_machine.GetOutputMute().SetMuted (false);
     }
 
@@ -203,57 +199,6 @@ void ReverseController::Stop()
 
     m_nextDueCycle = 0;
     m_isArrivalDue = false;
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  SetUserMaximumSpeed
-//
-//  The user chose Maximum speed, or left it. Recording pauses at Maximum:
-//  where the machine is, is the end of history, until a keyframe taken
-//  where recording resumes starts the next part, marked as following a gap.
-//  A speed raised automatically must not come here.
-//
-////////////////////////////////////////////////////////////////////////////////
-
-HRESULT ReverseController::SetUserMaximumSpeed (bool isMaximum)
-{
-    HRESULT   hr        = S_OK;
-    uint64_t  gapStart  = m_span.GetPauseStart();
-    bool      isChanged = false;
-    bool      hasGap    = false;
-
-
-
-    isChanged = m_span.SetPaused (isMaximum);
-    BAIL_OUT_IF (!isChanged, S_OK);
-
-    BAIL_OUT_IF (!m_span.IsRecording() || !m_span.IsLive(), S_OK);
-
-    if (isMaximum)
-    {
-        m_seeker.BecomeLive();
-        BAIL_OUT_IF (true, S_OK);
-    }
-
-    hasGap = m_machine.GetRunner().GetPosition() > gapStart;
-
-    m_machine.GetHostInput().SetJournalOn (true);
-
-    if (hasGap)
-    {
-        hr = m_capturer.CaptureBoundary (true, gapStart);
-        CHR (hr);
-    }
-
-    m_seeker.BecomeLive();
-
-Error:
-    return hr;
 }
 
 
@@ -451,8 +396,8 @@ void ReverseController::OnLiveChanged (bool isLive)
 //
 //  ScheduleCaptures
 //
-//  The next cycle at which a keyframe falls due: never while paused, and
-//  zero in history, so every instruction start is checked there.
+//  The next cycle at which a keyframe falls due: zero in history, so every
+//  instruction start is checked there.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -463,10 +408,6 @@ void ReverseController::ScheduleCaptures()
     if (!m_span.IsLive())
     {
         m_nextDueCycle = 0;
-    }
-    else if (m_span.IsPaused())
-    {
-        m_nextDueCycle = UINT64_MAX;
     }
     else
     {

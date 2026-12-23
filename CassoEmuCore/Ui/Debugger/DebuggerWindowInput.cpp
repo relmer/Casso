@@ -1649,6 +1649,12 @@ bool DebuggerWindow::RouteKey (const DxuiKeyEvent & ev)
         return true;
     }
 
+    //  While a HISTORY SAVE runs, Escape cancels it, wherever the focus is.
+    if (ev.kind == DxuiKeyEventKind::Down && ev.vk == VK_ESCAPE && !ev.shift && !ev.ctrl && !ev.alt && TryCancelTraceSave())
+    {
+        return true;
+    }
+
     //  While a HISTORY FIND typed in the console runs, Escape cancels it,
     //  wherever the focus is.
     if (ev.kind == DxuiKeyEventKind::Down && ev.vk == VK_ESCAPE && !ev.shift && !ev.ctrl && !ev.alt && m_consolePane->TryCancelFind())

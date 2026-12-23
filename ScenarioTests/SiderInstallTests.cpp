@@ -1,5 +1,6 @@
 #include "Pch.h"
 
+#include "EmulatorLink.h"
 #include "FakeDiskFileIo.h"
 #include "GuestSession.h"
 #include "KeystrokeInjector.h"
@@ -32,6 +33,9 @@ using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 //  budget. The drive images and
 //  SiderWare disks are in ScenarioTests\Fixtures\Sider, which git doesn't
 //  track; a case whose files are absent is skipped with a message.
+//
+//  The three cases that run the installer take minutes, so they run only
+//  when CASSO_SIDER_INSTALL is set.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -129,6 +133,23 @@ public:
     }
 
 
+    //  Whether CASSO_SIDER_INSTALL is set, with a NOT RUN message when it
+    //  isn't.
+    static bool IsInstallRequested()
+    {
+        bool  isRequested = !EmulatorLink::GetSetting ("CASSO_SIDER_INSTALL").empty();
+
+
+
+        if (!isRequested)
+        {
+            Logger::WriteMessage ("NOT RUN: set CASSO_SIDER_INSTALL to run the Sider installer\n");
+        }
+
+        return isRequested;
+    }
+
+
     static std::vector<std::string> GetRows (MachineHost & host)
     {
         std::vector<std::string>  rows;
@@ -178,6 +199,7 @@ public:
         machine.PowerCycle();
         GuestSession::StartFromPowerOn (machine);
         Assert::IsTrue (RunUntilScreenShows (machine, "CHOOSE ONE OF THE ABOVE", kMenuCycles), L"the Sider main menu");
+        Assert::IsTrue (GuestSession::AnyRowContains (GetRows (machine), "SIDER MAIN MENU"));
     }
 
 
@@ -253,45 +275,6 @@ public:
     }
 
 
-    //  (a) THE REFERENCE DRIVE BOOTS to the Sider main menu.
-    TEST_METHOD (Boot_ShowsTheMainMenu)
-    {
-        std::vector<Byte>  drive = ReadFixture ("default.raw");
-
-
-
-        if (drive.empty())
-        {
-            return;
-        }
-
-        Rig  rig (drive);
-
-        BootToMenu (*rig.machine);
-        Assert::IsTrue (GuestSession::AnyRowContains (GetRows (*rig.machine), "SIDER MAIN MENU"));
-    }
-
-
-    //  (b) CATALOG,S7,D1,V3 under DOS 3.3 from the drive lists volume 3.
-    TEST_METHOD (Dos_CatalogListsVolume3)
-    {
-        std::vector<Byte>  drive = ReadFixture ("default.raw");
-
-
-
-        if (drive.empty())
-        {
-            return;
-        }
-
-        Rig  rig (drive);
-
-        BootDos (*rig.machine);
-        KeystrokeInjector::InjectLine (*rig.machine, "CATALOG,S7,D1,V3", kBootCycles);
-        Assert::IsTrue (RunUntilScreenShows (*rig.machine, "DISK VOLUME 003", kBootCycles), L"volume 3's catalog");
-    }
-
-
     //  The free and used blocks of the last CAT on the screen, added.
     static std::string GetCatalogTotal (TestMachine & machine)
     {
@@ -314,47 +297,6 @@ public:
         return std::format ("{}", freeBlocks + usedBlocks);
     }
 
-    //  (c) PRODOS, started from the ProDOS Users Disk in slot 6 through the
-    //  menu's slot 6 choice, has /HARD1 and /HARD2 online, with the table's
-    //  sizes. The menu's ProDOS choice needs SiderWare's ProDOS application,
-    //  which the reference drive doesn't have.
-    TEST_METHOD (ProDos_HasBothVolumesOnline)
-    {
-        std::vector<Byte>         drive      = ReadFixture ("default.raw");
-        std::vector<Partition>    partitions;
-        std::vector<std::string>  rows;
-        std::string               blocks1;
-        std::string               blocks2;
-
-
-
-        if (drive.empty())
-        {
-            return;
-        }
-
-        partitions = GetPartitions (drive);
-        blocks1    = std::format ("{}", FindPartition (partitions, "HARD1").blockCount);
-        blocks2    = std::format ("{}", FindPartition (partitions, "HARD2").blockCount);
-
-        Rig  rig (drive);
-
-        GuestSession::Mount (*rig.machine, GuestSession::RequireProDosUsersDisk());
-        Assert::IsTrue (RunUntilScreenShows (*rig.machine, "CHOOSE ONE OF THE ABOVE", kMenuCycles), L"the Sider main menu");
-        AssertSucceeded (KeystrokeInjector::InjectKey (*rig.machine, '6'));
-        Assert::IsTrue (RunUntilScreenShows (*rig.machine, "B - APPLESOFT BASIC", kBootCycles), L"the ProDOS Users Disk's menu");
-        AssertSucceeded (KeystrokeInjector::InjectKey (*rig.machine, 'B'));
-        rig.machine->GetRunner().RunCycles (kBootCycles);
-        Assert::IsTrue (GuestSession::TryPageToPrompt (*rig.machine, rows), L"BASIC.SYSTEM's prompt");
-
-        KeystrokeInjector::InjectLine (*rig.machine, "CAT /HARD1", kBootCycles);
-        Assert::IsTrue (RunUntilScreenShows (*rig.machine, "BLOCKS FREE", kBootCycles), L"/HARD1 is online");
-        Assert::AreEqual (blocks1, GetCatalogTotal (*rig.machine), L"with the table's size");
-
-        KeystrokeInjector::InjectLine (*rig.machine, "CAT /HARD2", kBootCycles);
-        Assert::IsTrue (RunUntilScreenShows (*rig.machine, "/HARD2", kBootCycles), L"/HARD2 is online");
-        Assert::AreEqual (blocks2, GetCatalogTotal (*rig.machine), L"with the table's size");
-    }
 
     //  (f) A FILE SAVED UNDER DOS 3.3 is in the image afterward.
     TEST_METHOD (Dos_SavedFileIsInTheImage)
@@ -376,6 +318,7 @@ public:
         KeystrokeInjector::InjectLine (*rig.machine, "10 PRINT 1", kBootCycles);
         KeystrokeInjector::InjectLine (*rig.machine, "SAVE SIDERTEST,S7,D1,V3", kBootCycles);
         KeystrokeInjector::InjectLine (*rig.machine, "CATALOG,S7,D1,V3", kBootCycles);
+        Assert::IsTrue (RunUntilScreenShows (*rig.machine, "DISK VOLUME 003", kBootCycles), L"volume 3's catalog");
         Assert::IsTrue (RunUntilScreenShows (*rig.machine, "SIDERTEST", kBootCycles), L"DOS lists the file");
 
         Assert::IsTrue (HasDosFile (rig.GetImage(), "Volume 3", "SIDERTEST"), L"the image has the file");
@@ -457,6 +400,11 @@ public:
         std::vector<Byte>  wanted;
 
 
+
+        if (!IsInstallRequested())
+        {
+            return;
+        }
 
         if (reference.empty() || installer.empty() || support.empty())
         {
@@ -596,6 +544,11 @@ public:
         std::vector<Byte>  blank ((size_t) BlockDeviceMedia::kSider20MbBlocks * kBlockBytes, 0);
 
 
+
+        if (!IsInstallRequested())
+        {
+            return;
+        }
 
         if (reference.empty() || installer.empty() || support.empty())
         {

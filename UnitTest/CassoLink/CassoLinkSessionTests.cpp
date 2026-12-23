@@ -478,6 +478,30 @@ public:
 
 
 
+    //  A PC that connects to an Apple left on a Full Send's screen, as after
+    //  CE closes during one, sends the standard screen again until the
+    //  Apple's Ready reports it drawn, so a cleared screen lost on the line
+    //  doesn't leave the Apple in the Full Send.
+    TEST_METHOD (AConnectToAnAppleOnAFullSendScreen_ClearsItEvenWhenTheClearIsLost)
+    {
+        Rig  rig;
+
+
+
+        rig.apple.readyEveryMs   = 200;
+        rig.apple.fullSendScreen = true;
+        rig.apple.dropScreens    = 1;
+        rig.Start();
+
+        AssertSucceeded (rig.Finish (rig.session->Enumerate (1, FilePath()))->result);
+
+        Assert::AreEqual (1, rig.apple.dropped.load(), L"the first cleared screen was lost");
+        Assert::IsFalse (rig.apple.fullSendScreen.load(), L"the Apple left its Full Send screen");
+    }
+
+
+
+
     static constexpr size_t  kBlockDeviceBlocks = 64;
 
     //  A 32K ProDOS volume with a file, as a block device's disk.
@@ -1740,6 +1764,30 @@ public:
 
         Assert::AreEqual (CassoLinkDiskTransfer::FormatUnreadableList (blank->unreadable), std::string (list.begin(), list.end()),
                           L"the sectors written as zeros, listed beside the image");
+    }
+
+
+
+
+    //  Read again writes a sector image with the unreadable sectors as zeros,
+    //  which is what its button is for, so Automatic doesn't capture the disk
+    //  raw for them.
+    TEST_METHOD (ReadDisk_AutomaticWithBlankSectors_IsASectorImage_NotARawCapture)
+    {
+        Rig                        rig;
+        FullSendProtectionChoices  choices;
+
+        choices.volumeWoz    = false;
+        rig.apple.badSectors = { { 3, 5 } };
+        rig.Start();
+
+        auto  read = rig.Finish (rig.session->ReadDisk (1, "blank", true, false, choices));
+
+        AssertSucceeded (read->result);
+        Assert::AreEqual (size_t (1), read->unreadable.size());
+        Assert::AreEqual (std::string ("blank.dsk"), read->imagePath, L"not a .woz");
+        Assert::IsTrue   (rig.fileIo.files.find ("blank.dsk") != rig.fileIo.files.end());
+        Assert::IsTrue   (rig.fileIo.files.find ("blank.dsk.unreadable.txt") != rig.fileIo.files.end(), L"with the list of its unreadable sectors");
     }
 
 

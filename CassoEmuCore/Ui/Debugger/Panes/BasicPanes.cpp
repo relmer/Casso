@@ -197,11 +197,13 @@ void BasicProgramPane::Build()
 
 
 
-    m_rows.clear();
     m_rowLines.clear();
 
     if (!note.empty() || !basic.has_value())
     {
+        m_rows.clear();
+        m_wrappedLines.clear();
+
         cells.push_back (MakeNote (note));
         m_list->SetRows (std::move (cells));
         return;
@@ -214,7 +216,14 @@ void BasicProgramPane::Build()
         m_stop       = basic;
     }
 
-    m_rows = (m_wrapPx > 0.0f && m_measure) ? GetRows (basic->lines, m_wrapPx, m_measure, basic->numberColumn) : GetRows (basic->lines, basic->numberColumn);
+    //  The listing is wrapped again only for a changed program or width:
+    //  wrapping measures each part of every line.
+    if (m_isWrapStale || !IsSameListing (m_wrappedLines, basic->lines))
+    {
+        m_rows         = (m_wrapPx > 0.0f && m_measure) ? GetRows (basic->lines, m_wrapPx, m_measure, basic->numberColumn) : GetRows (basic->lines, basic->numberColumn);
+        m_wrappedLines = basic->lines;
+        m_isWrapStale  = false;
+    }
     cells  = GetCells (*basic, m_rows, m_breakpoints, m_style, m_heatPalette.has_value() ? m_heat.get() : nullptr,
                        m_heatPalette.has_value() ? &*m_heatPalette : nullptr, &m_reveals);
 
@@ -392,6 +401,26 @@ std::wstring BasicProgramPane::FormatNumber (Word number, int numberColumn)
 
     text.append ((size_t) std::max (1, numberColumn - (int) text.size()), L' ');
     return text;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BasicProgramPane::IsSameListing
+//
+//  True when two listings wrap into the same rows.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool BasicProgramPane::IsSameListing (const std::vector<BasicLine> & a, const std::vector<BasicLine> & b)
+{
+    return std::ranges::equal (a, b, [] (const BasicLine & x, const BasicLine & y)
+    {
+        return x.number == y.number && x.address == y.address && x.text == y.text && x.pieces == y.pieces;
+    });
 }
 
 

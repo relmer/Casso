@@ -8,6 +8,8 @@
 #include "Shell/DiskDriveCommands.h"
 #include "Core/TextEncoding.h"
 #include "Shell/CpuManager.h"
+#include "Shell/MachineStorage.h"
+#include "Devices/Disk/ChangePrompt.h"
 #include "Debugger/Reverse/InputJournal.h"
 #include "Core/JsonParser.h"
 #include "Core/JsonValue.h"
@@ -103,7 +105,7 @@ void CpuCommandDispatcher::Dispatch (const EmulatorCommand & cmd, const CpuComma
             break;
 
         case IDM_HARDDISK_SAVE_AS:
-            DispatchHardDiskSaveAs (cmd.payload, targets.disks);
+            DispatchImageSaveAs (cmd.payload, targets.disks);
             break;
 
         case IDM_START_FROM_SLOT_ONCE:
@@ -114,13 +116,16 @@ void CpuCommandDispatcher::Dispatch (const EmulatorCommand & cmd, const CpuComma
             DispatchSerialCardSwitches (cmd.payload, targets.machine);
             break;
 
-
         case IDM_FLOPPY_REALSPEED:
             DispatchRealSpeed (cmd.payload, targets.disks);
             break;
 
         case IDM_DISK_RESOLVE_CHANGE:
             DispatchResolveChange (cmd.payload, targets.disks);
+            break;
+
+        case IDM_DISK_RESOLVE_SAVED:
+            DispatchResolveSaved (cmd.payload, targets);
             break;
 
         case IDM_AUDIO_DRIVE_ENABLE:
@@ -290,7 +295,8 @@ void CpuCommandDispatcher::DispatchDiskDrive (const EmulatorCommand & cmd, ICpuD
                 break;
 
             case DiskDriveCommands::Kind::ImageWriteProtect:
-                hr = disks.ToggleImageWriteProtect (drive);
+                // The payload is a second Disk II card's slot, empty for slot 6.
+                hr = disks.ToggleImageWriteProtect (cmd.payload.empty() ? InputRecord::kMainDiskBay : std::atoi (cmd.payload.c_str()), drive);
                 IGNORE_RETURN_VALUE (hr, S_OK);
                 break;
 
@@ -320,7 +326,10 @@ void CpuCommandDispatcher::DispatchDiskDrive (const EmulatorCommand & cmd, ICpuD
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-bool CpuCommandDispatcher::TryGetJournalInput (const EmulatorCommand & cmd, InputRecord & input)
+bool CpuCommandDispatcher::TryGetJournalInput (
+    const EmulatorCommand  & cmd,
+    InputRecord            & input,
+    const MachineStorage   * storage)
 {
     bool  isInput = true;
 
@@ -359,6 +368,11 @@ bool CpuCommandDispatcher::TryGetJournalInput (const EmulatorCommand & cmd, Inpu
             input.payload = cmd.payload;
             break;
 
+        case IDM_FLOPPY35_INSERT:
+        case IDM_FLOPPY35_EJECT:
+            isInput = TryGetSlotDisk (cmd, storage, input);
+            break;
+
         default:
             isInput = TryGetDiskDriveInput (cmd, input);
             break;
@@ -376,7 +390,8 @@ bool CpuCommandDispatcher::TryGetJournalInput (const EmulatorCommand & cmd, Inpu
 //  TryGetDiskDriveInput
 //
 //  A Disk II drive's insert, eject or write-protect command as a journal
-//  input, with the drive in value.
+//  input, with the drive in value. A write-protect command's payload is a
+//  second Disk II card's slot, empty for slot 6.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -405,6 +420,7 @@ bool CpuCommandDispatcher::TryGetDiskDriveInput (const EmulatorCommand & cmd, In
 
             case DiskDriveCommands::Kind::ImageWriteProtect:
                 input.kind = InputKind::ImageWriteProtect;
+                input.SetDiskBay (cmd.payload.empty() ? InputRecord::kMainDiskBay : std::atoi (cmd.payload.c_str()));
                 break;
 
             case DiskDriveCommands::Kind::UserWriteProtect:
@@ -415,6 +431,60 @@ bool CpuCommandDispatcher::TryGetDiskDriveInput (const EmulatorCommand & cmd, In
     }
 
     return isInput;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  TryGetSlotDisk
+//
+//  "<slot> <drive> <path>" for an insert and "<slot> <drive>" for an eject,
+//  of a second Disk II card's drive or a 3.5-inch drive. Slot 0 is a //c's
+//  disk port. A slot and drive the machine doesn't have is not an input.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool CpuCommandDispatcher::TryGetSlotDisk (
+    const EmulatorCommand  & cmd,
+    const MachineStorage   * storage,
+    InputRecord            & input)
+{
+    int   slot     = 0;
+    int   drive    = 0;
+    int   consumed = 0;
+    int   fields   = sscanf_s (cmd.payload.c_str(), "%d %d %n", &slot, &drive, &consumed);
+    bool  isInsert = cmd.id == IDM_FLOPPY35_INSERT;
+    bool  isKnown  = fields == 2 && storage != nullptr;
+    bool  isSecond = isKnown && slot != InputRecord::kMainDiskBay && storage->FindDiskController (slot) != nullptr;
+    bool  is35     = isKnown && !isSecond && storage->FindFloppy35 (slot, drive) != nullptr;
+
+
+
+    if (isSecond)
+    {
+        input.kind = isInsert ? InputKind::DiskMount : InputKind::DiskEject;
+        input.SetDiskBay (slot);
+    }
+    else if (is35)
+    {
+        input.kind   = isInsert ? InputKind::Floppy35Mount : InputKind::Floppy35Eject;
+        input.detail = static_cast<uint16_t> (slot << InputRecord::kDiskBayShift);
+    }
+
+    if (isSecond || is35)
+    {
+        input.value = static_cast<Byte> (drive);
+    }
+
+    if ((isSecond || is35) && isInsert)
+    {
+        input.payload = cmd.payload.substr ((size_t) consumed);
+    }
+
+    return isSecond || is35;
 }
 
 
@@ -456,6 +526,46 @@ void CpuCommandDispatcher::DispatchResolveChange (const std::string & payload, I
     }
 
     disks.ResolvePendingChange (slot, drive, action, savePath);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DispatchResolveSaved
+//
+//  "<0|1> <slot> <drive> <action> <path>", 1 for a hard disk. The machine
+//  reboots once a hard disk's changed file is attached, as for any other new
+//  image.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void CpuCommandDispatcher::DispatchResolveSaved (const std::string & payload, const CpuCommandTargets & targets)
+{
+    constexpr int  kFields    = 4;
+    HRESULT        hr         = S_OK;
+    int            isHardDisk = 0;
+    int            slot       = 0;
+    int            drive      = 0;
+    int            action     = 0;
+    int            consumed   = 0;
+    int            fields     = sscanf_s (payload.c_str(), "%d %d %d %d %n", &isHardDisk, &slot, &drive, &action, &consumed);
+
+
+
+    BAIL_OUT_IF (fields != kFields, S_OK);
+
+    hr = targets.disks.ResolveSavedChange (isHardDisk != 0, slot, drive, action, payload.substr ((size_t) consumed));
+
+    if (SUCCEEDED (hr) && isHardDisk != 0 && action == (int) ChangeAction::ReloadInPlace)
+    {
+        targets.machine.Reboot();
+    }
+
+Error:
+    return;
 }
 
 
@@ -850,26 +960,27 @@ Error:
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  DispatchHardDiskSaveAs
+//  DispatchImageSaveAs
 //
-//  The payload is "slot drive path". The machine runs on: the guest reads
-//  the same blocks.
+//  The payload is "0|1 slot drive path", with 1 for a hard disk. The machine
+//  runs on: the guest reads the same blocks.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void CpuCommandDispatcher::DispatchHardDiskSaveAs (const std::string & payload, ICpuDiskCommands & disks)
+void CpuCommandDispatcher::DispatchImageSaveAs (const std::string & payload, ICpuDiskCommands & disks)
 {
-    HRESULT  hr       = S_OK;
-    int      slot     = 0;
-    int      drive    = 0;
-    int      consumed = 0;
-    int      fields   = sscanf_s (payload.c_str(), "%d %d %n", &slot, &drive, &consumed);
+    HRESULT  hr         = S_OK;
+    int      isHardDisk = 0;
+    int      slot       = 0;
+    int      drive      = 0;
+    int      consumed   = 0;
+    int      fields     = sscanf_s (payload.c_str(), "%d %d %d %n", &isHardDisk, &slot, &drive, &consumed);
 
 
 
-    BAIL_OUT_IF (fields != 2, S_OK);
+    BAIL_OUT_IF (fields != 3, S_OK);
 
-    hr = disks.SaveHardDiskAs (slot, drive, payload.substr ((size_t) consumed));
+    hr = disks.SaveImageAs (isHardDisk != 0, slot, drive, payload.substr ((size_t) consumed));
     IGNORE_RETURN_VALUE (hr, S_OK);
 
 Error:

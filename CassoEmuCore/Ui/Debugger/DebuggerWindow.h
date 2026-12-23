@@ -101,6 +101,7 @@ class SourceDocumentGroup;
 class SourceDocumentPane;
 class MemoryPane;
 class Cc65NoticeInfobar;
+class TraceSavedInfobar;
 class TracePaneController;
 
 
@@ -175,6 +176,8 @@ protected:
 
     bool     IsCommandBarEntryEnabled (int id) const { return m_runControls.IsEnabled (id); }
     bool     TryStopReplay            ();
+    bool     TryCancelTraceSave       ();
+    bool     IsTraceSaveRunning       () const;
     bool     OnFilesDropped           (const std::vector<std::wstring> & paths) override;
     LPCWSTR  GetCursorForPoint        (POINT clientPx) const override;
 
@@ -337,6 +340,7 @@ protected:
     const DxuiFocusManager  & GetFocusManagerForTest () const { return m_focusMgr; }
 
     Cc65NoticeInfobar  * GetCc65NoticeForTest () const { return m_cc65Notice.get(); }
+    TraceSavedInfobar  * GetTraceSavedForTest () const { return m_traceSaved.get(); }
 
     DebuggerWalkthroughs  & GetWalkthroughsForTest     ()                  { return *m_walkthroughs; }
     RECT                    GetWalkthroughAreaForTest  (DebuggerArea area) { return GetWalkthroughAreaRect (area); }
@@ -363,7 +367,7 @@ protected:
 
     //  The console's modes in its drop-down's order: alphabetical by label,
     //  without regard to case.
-    using ModeChoice = ConsoleModeBar::ModeChoice;
+    using ModeChoice = CommandModeBar::ModeChoice;
 
     static const std::vector<ModeChoice> &  GetModeChoices ();
 
@@ -446,6 +450,7 @@ protected:
     FindWidgetSet          & GetFindWidgets     () const override { return *m_finds; }
     HeatMapPane            & GetHeatMapPane     () const { return *m_heatMapPane; }
     HeatRangesPane         & GetHeatRangesPane  () const { return *m_heatRangesPane; }
+    TracePaneController    & GetTracePane       () const { return *m_tracePane; }
     MemoryWindowGroup      & GetMemoryGroup     () const { return *m_memoryGroup; }
     ProfilerPane           & GetProfilerPane    () const { return *m_profilerPane; }
     RegistersPane          & GetRegistersPane   () const { return *m_registersPane; }
@@ -809,8 +814,9 @@ private:
 
     //  The infobar under the menu bar for a cc65 debug file with C symbols.
     std::unique_ptr<Cc65NoticeInfobar>      m_cc65Notice;
+    std::unique_ptr<TraceSavedInfobar>      m_traceSaved;
     void                                    ApplyCc65Notice      ();
-    void                                    OnCc65NoticeChanged  ();
+    void                                    OnInfobarChanged     ();
 
     //  The window's parts the find widgets reach (IFindWidgetHost).
     IDxuiFindTarget      * GetFindView      (const std::wstring & pane) const override;
@@ -850,6 +856,7 @@ private:
     //  m_isAfterDialog is set once a modal dialog closes, until the next
     //  input event, so an action the dialog ran is known as the dialog's.
     std::optional<uint32_t>               m_actionReplySerial;
+    std::optional<uint32_t>               m_savedFileSerial;
     DxuiTimedInfoBar                    * m_replyBanner         = nullptr;
     std::wstring                          m_replyBannerPane;
     std::optional<std::wstring>           m_pendingReplyBox;
@@ -964,6 +971,7 @@ private:
 
     bool                         ShowColumnMenu      (DxuiListView * list, POINT clientPx);
     bool                         HasOwnColumnWidths  (const DxuiListView * list) const;
+    std::wstring                 GetColumnWidthsKey  (const DxuiListView * list) const;
     bool                         IsTextBox           (const IDxuiControl * control) const;
     void                         NoteListReleased    (DxuiListView * list, POINT clientPx) override;
     std::vector<IDxuiControl *>  GetHoverBoxes       () const override;

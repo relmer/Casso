@@ -431,6 +431,21 @@ Settled from the request sent by the disk inspector work (spec 040) on the owner
 - Q: Are the save's choices console commands too? -> A: Yes, each is a `HISTORY SAVE` argument, and the dialog runs the command (owner, 2026-12-18). FR-439.
 - Q: What does Casso add to match or pass other emulators' traces (AppleWin, MAME, VICE, Mesen, GSSquared)? -> A: A save that diffs cleanly between runs (no cycle counts, or counted from the first line), a condition on the lines saved, collapsed loops, and the Trace switch unavailable while history recording is on, as in the reference. Later: chosen columns, skipping subroutines, marked interrupts, trace entries over MCP, a diff of two runs inside Casso, and the writer of a byte through the trace (owner, 2026-12-18). FR-441 to FR-443.
 
+### Session 2026-12-21 (a stop on unstable opcodes, relayed from the coordinating session)
+
+- Q: Can the debugger stop when a program runs an undocumented opcode whose result differs between chips? -> A: Proposed as a stop option, off by default, for the NMOS 6502 only: `ANE` ($8B), `LXA` ($AB), `SHA` ($93, $9F), `SHX` ($9E), `SHY` ($9C) and `TAS` ($9B). The stable undocumented opcodes do not stop. The 65C02 has no such opcodes, so the option is unavailable there. The owner has not yet decided whether it is built before or after 035 ships, and has not approved the command or the menu text. FR-444.
+
+### Session 2026-12-22 (owner decisions: whole disk images in a machine state)
+
+- Q: Does a machine state have the whole image of a hard disk or a 3.5-inch disk? -> A: Yes, as it does for a 5.25-inch disk. A state loads with the image file missing. The rules for a changed file are in contracts/machine-state-file.md. FR-445.
+- Q: What happens when the changed file of a hard disk is used? -> A: The machine restarts, since the running program has the disk's earlier contents in memory. This applies to hard disks only. FR-446.
+- Q: What is the prompt's text after the user loads a state? -> A: "This disk's file changed after the state was saved." FR-446.
+- Q: How long may a save take at exit? -> A: About 0.5 s for the first save that packs an image. A save that takes longer has a progress dialog. An image that hasn't changed isn't packed again. FR-447.
+- Q: Is a 3.5-inch WOZ disk included? -> A: Yes. A flush no longer replaces a WOZ file that another program changed. FR-445.
+- Q: What does an automatic resume do when a disk's file changed after the save? -> A: The same as a file changed while the machine runs: the machine resumes with the state's disk and the "Disk modified outside Casso" prompt appears, for every type of disk. There is no cold start. FR-446.
+- Q: What happens when another program changes a hard disk's or 3.5-inch disk's file while the machine runs? -> A: The same prompt appears as for a 5.25-inch disk. Writes the guest made go to a new file, and the changed file is never overwritten. FR-448.
+- Q: Which errors can a disk in a state file have? -> A: A damaged or altered image is reported as a damaged state file. An image that doesn't fit its drive is a Casso bug, with the same report and an assert. A file that doesn't open doesn't fail the load, since the state has the disk. FR-449.
+
 ## User Scenarios & Testing *(mandatory)*
 
 ### User Story 1 - Break into a running program from a script (Priority: P1, delivered)
@@ -1914,9 +1929,11 @@ either again.
   not deleted, written or resumed; turning the setting on again resumes them.
 - **Exit prompt closed without a choice**: the existing automatic state is
   not replaced.
-- **Disk image file changed outside Casso since the automatic save**: the
-  resumed machine has the disk as the state saved it, as loading a state does;
-  the change is seen once the disk is mounted again.
+- **Disk image file changed outside Casso since the save**: the machine starts
+  with the disk as the state saved it, and a prompt offers the changed file or
+  the disk in the drive. Unsaved guest writes go to a new file first. The
+  changed file is never overwritten by the disk from the state. Using a hard
+  disk's changed file restarts the machine (FR-446).
 - **Machine kind no longer available** (its definition removed or renamed):
   its automatic state is not resumed; FR-222 applies when that machine was the
   one running at exit.
@@ -2814,10 +2831,10 @@ either again.
   section (FR-122, FR-123), beside `BPBEAM`, Casso's stop on a beam position,
   and setting one MUST print the line FR-129 requires.
 - **FR-143**: A disk breakpoint MAY be limited to one drive (`D1`, `D2`);
-  without one it stops for either drive. It acts on the machine's Disk II
-  controller: Casso builds one per machine, and `BPDISK` takes no slot, which
-  a machine with a second controller would need first. The report gives the
-  controller's slot. On a machine with no Disk II controller, `BPDISK` MUST be
+  without one it stops for either drive. It MAY be limited to one Disk II card
+  by its slot (`S1` to `S7`, before the drive); without a slot it acts on
+  every card, and a drive is the main card's. A slot with no Disk II card MUST
+  be an error. The report has the card's slot. On a machine with no Disk II controller, `BPDISK` MUST be
   an error.
 - **FR-144**: A disk breakpoint MUST recognize fields in the nibbles the CPU
   received from the drive: a 16-sector address field after D5 AA 96 and a
@@ -3110,9 +3127,11 @@ either again.
   before this feature, within measurement noise. The call-stack record is a
   hook in this sense: it runs while the debugger is attached or history is
   on (amended 2026-12-16), so a debugger opened mid-run gets every frame at
-  once. With history on, it costs about 0.5% of CPU time in ordinary code,
-  and a saved copy of the call list adds about 16 to 24 bytes to each
-  keyframe. One exception, added 2026-10-08 with User Story 20: the Disk II controller's
+  once. With history on, history and this record together take under 10%
+  more of the emulator's time in ordinary code, and up to half as much again
+  in a program that only calls and returns (R-049); a saved copy of the call
+  list adds about 16 to 24 bytes to each keyframe. One exception, added
+  2026-10-08 with User Story 20: the Disk II controller's
   record of recent nibbles (FR-158) is machine state, not a hook, so it is
   kept whether or not the debugger is open; it costs a few stores per nibble
   the CPU receives or writes and nothing while the drive is idle, and is held
@@ -3881,6 +3900,7 @@ either again.
 
 - **FR-338**: A mute MUST change the host's audio only. It MUST NOT be saved
   in machine state or change the machine's behavior, history or replay, and a muted channel's signal MUST remain in its scope.
+  On a machine with two Mockingboards a mute MUST apply to its panel's card alone.
 
 - **FR-339**: Capture for the scopes MUST cost one test per sample while the
   panel is closed, and MUST stop without any other action after the panel
@@ -4475,6 +4495,86 @@ either again.
 - **FR-443**: The Trace switch on the command bar and in the menu MUST be
   unavailable while history recording is on, as in the reference, and its
   tooltip MUST read that history is recording the trace.
+- **FR-444**: The debugger MUST offer a stop option, off by default, that
+  stops the machine before it runs an unstable undocumented opcode on an NMOS
+  6502: `ANE` ($8B), `LXA` ($AB), `SHA` ($93, $9F), `SHX` ($9E), `SHY` ($9C)
+  or `TAS` ($9B). The stop's reason MUST contain the opcode's mnemonic and
+  address. The option MUST be unavailable on a 65C02 machine, and MUST be
+  saved with the debug project as the other stop options are. The stable
+  undocumented opcodes MUST NOT stop.
+
+**Whole disk images in a machine state (owner decisions 2026-12-22)**
+
+- **FR-445**: A machine state file MUST contain the whole image of each hard
+  disk and 3.5-inch disk, WOZ disks included, and MUST load when their files
+  are missing. The state's disk MUST NOT overwrite a file that another program
+  changed.
+- **FR-446**: After the user loads a state, and after an automatic resume, a
+  disk of any type whose file changed since the save MUST have a prompt that
+  offers the changed file or the state's disk. The state's disk MUST be in the
+  drive until the user answers. Using a hard disk's changed file MUST restart
+  the machine. Nothing else about a changed file restarts it.
+- **FR-447**: A save of the machine's state that takes more than 0.5 seconds
+  MUST have a progress dialog, at exit too. Hiding the dialog MUST NOT stop the
+  save. A save MUST NOT pack an image again that hasn't changed.
+- **FR-448**: While the machine runs, a hard disk or 3.5-inch disk whose file
+  another program changes MUST have the prompt a 5.25-inch disk has. Guest
+  writes that aren't in the file MUST go to a new file, or stay in memory with
+  an infobar when no file can be written. The changed file MUST NOT be written.
+  A hard disk's file MUST be read whole when it is attached, as a 3.5-inch
+  disk's is, so the disk that stays in the drive has none of the changed file's
+  blocks. When part of the file can't be read, the prompt MUST have that risk.
+- **FR-450**: A hard disk or 3.5-inch disk that is only in memory, since its
+  file changed or didn't open, MUST be saved to a new file beside it before it
+  leaves its drive: on eject, when another disk replaces it, when a state is
+  loaded, and on a machine switch, a rebuild or exit that saves no automatic
+  state with the disk. When the user picks the changed file, the disk MUST be
+  saved first if the guest wrote to it since it was on a file. When the disk
+  can't be saved, it MUST stay in the drive, with an error.
+- **FR-451**: Picking the changed file of a hard disk restarts the machine, and
+  MUST NOT read the file of any other disk again. A reset, a restart and a power
+  cycle MUST NOT replace a 5.25-inch disk whose prompt is on screen. No disk or
+  state MUST replace a 5.25-inch disk whose writes couldn't be saved.
+- **FR-452**: When a disk can't be saved to its file or a new one, a machine
+  switch or a rebuild MUST NOT go ahead unless an automatic state with the disk
+  was saved, and a notice MUST have the disk's file name. At exit without a
+  saved state, the user MUST be offered a file dialog for each such disk, again
+  after a picked file fails, until it is saved or the dialog is canceled.
+- **FR-453**: When a write to a hard disk's or 3.5-inch disk's file fails and
+  the file hasn't changed, the write MUST be tried again a second later. A
+  second failure MUST have one notice, with no other until a write to the disk
+  succeeds. An eject that leaves the disk in the drive, since its changes
+  couldn't be saved, MUST have a notice, whether the user or the guest ejected
+  it.
+- **FR-454**: Each disk that is only in memory since its file didn't open MUST
+  have an infobar with "Save as...". The next disk's infobar MUST appear after
+  the user saves the first disk or closes its infobar. When the file dialog is
+  canceled or the save fails, the disk's infobar MUST appear again.
+- **FR-455**: A machine switch or a rebuild that stops before the running
+  machine is gone MUST NOT change a setting. The color mode, the external
+  drive, the mouse and the cassette recorder change after the last check that
+  can stop it.
+- **FR-456**: The buttons and the close box of every infobar MUST work from the
+  keyboard: Tab and Shift+Tab stop on each one, Left and Right move between them,
+  Enter and Space press the focused one, and Esc closes an infobar that has a
+  close box. The focused one MUST have a focus ring in every theme. An infobar
+  MUST NOT close by itself while one of its buttons has the focus.
+- **FR-457**: `EXIT` and the MCP `close` tool MUST take a choice for a disk whose
+  changes can't be saved to its file: copy (the default for a client of the debug
+  channel) saves it to a new file that the reply lists, discard closes and lists
+  each disk that lost changes, and fail returns an error with Casso open and no
+  new file. Copy MUST return the same error when the new file can't be written.
+  No dialog about a disk may open for any of them, and an inspector with unsaved
+  edits MUST return an error with Casso open.
+- **FR-458**: A disk inserted, ejected, reset or loaded with a state for a client
+  of the debug channel MUST open no dialog. Its errors MUST be infobars. A
+  5.25-inch disk that can't be saved MUST stay in its drive after an eject, and
+  a disk whose file changed since the state was saved MUST get the answer that
+  doesn't write to that file.
+- **FR-449**: A disk image file that is missing, locked or write-protected MUST
+  NOT fail the load of a state. A disk image in the state file that is damaged,
+  or doesn't fit its drive, MUST be reported as a damaged state file, with
+  nothing loaded.
 
 ### Key Entities
 
@@ -4566,6 +4666,8 @@ either again.
 - **Machine state file** (amended 2026-10-12): in addition to the machine and
   its disks, the date and time it was saved and a thumbnail of the emulated
   screen at that moment. Amended 2026-12-06: and the machine's cards (FR-420).
+  Amended 2026-12-22: and the images of its hard disks and 3.5-inch disks
+  (FR-445).
 
 ## Success Criteria *(mandatory)*
 
@@ -4914,12 +5016,10 @@ over the debug channel moved into 035 (User Story 26).
   either satisfies the requirement if nothing outside the content panes changes
   size.
 
-- **One Disk II controller per machine**: the machine builder keeps the first
-  Disk II controller it finds, and slot 6 is assumed in several places, so a
-  disk breakpoint acts on that controller (slot 6 on every shipped machine,
-  the //c's built-in drive included) and `BPDISK` takes no slot. Reaching a
-  second controller would need the builder to keep more than one, which no
-  shipped machine has; a slot option comes with that machine.
+- **The main Disk II card**: every shipped machine has one Disk II
+  controller, in slot 6 (the //c's built-in drive included). A machine can
+  have a second card. A disk breakpoint's drive without a slot is the main
+  card's, and `S<slot>` selects a card.
 - **Where RWTS and the ProDOS driver find their requests**: DOS 3.3 calls
   RWTS with the IOB's address in Y (low) and A (high); the IOB holds the slot
   times 16 at +1, the drive at +2, the volume at +3, the track at +4, the

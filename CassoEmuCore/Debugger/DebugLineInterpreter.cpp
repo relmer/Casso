@@ -47,7 +47,9 @@ DebugLineInterpreter::~DebugLineInterpreter() = default;
 //  DebugLineInterpreter::ExecuteLine
 //
 //  The line goes to the parser for the mode. A line while the assembler is
-//  active is source for it, whichever mode that is. Parse failures become
+//  active is source for it, whichever mode that is, when it is from where
+//  the block was opened: the console's block takes the console's lines and
+//  a channel client's block takes the clients'. Parse failures become
 //  replies with the parser's message as the detail.
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -61,7 +63,7 @@ Reply DebugLineInterpreter::ExecuteLine (const std::string & line, CommandMode m
 
     //  A handler that depends on the mode, such as HELP, reads the line's
     //  mode: a pipe request carries its own, whatever the session's is.
-    if (m_assemblyAddress.has_value())
+    if (m_assemblyAddress.has_value() && m_isClientAssembly == m_session.IsClientLine())
     {
         m_lineMode = mode;
         ExecuteAssemblyLine (Trim (line), reply);
@@ -156,11 +158,13 @@ Reply DebugLineInterpreter::ExecuteCommand (const DebugCommand & command)
 //  Removes each bank prefix from the line: a space word (MAIN, AUX, SYSTEM,
 //  ROM or BANK0-BANKE, in any case) and the mode's separator, ahead of a hex
 //  address. The word is returned in capitals. A line may repeat one word,
-//  as AUX:3000:AUX:3FFF does, but two different words are an error.
+//  as AUX:3000:AUX:3FFF does, but two different words are an error. A word
+//  inside quotes is text, and a word that is a symbol is the symbol, as in
+//  the range MAIN:0900.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-bool DebugLineInterpreter::TryTakeBankPrefix (std::string & text, char separator, std::string & outWord, std::string & outError)
+bool DebugLineInterpreter::TryTakeBankPrefix (std::string & text, char separator, std::string & outWord, std::string & outError) const
 {
     std::string   pattern = std::format ("(^|[^A-Za-z0-9_$])(MAIN|AUXLC[12]|AUX|LC[12]|SYSTEM|ROM|BANK[0-9A-E])\\{}(?=[$#]?[0-9A-F])", separator);
     std::regex    prefix (pattern, std::regex::icase);
@@ -168,6 +172,7 @@ bool DebugLineInterpreter::TryTakeBankPrefix (std::string & text, char separator
     std::string   word;
     bool          isOk    = true;
     auto          start   = text.cbegin();
+    Word          address = 0;
 
 
 
@@ -177,6 +182,11 @@ bool DebugLineInterpreter::TryTakeBankPrefix (std::string & text, char separator
     {
         word = (*it)[2].str();
         std::ranges::transform (word, word.begin(), [] (char c) { return (char) std::toupper ((unsigned char) c); });
+
+        if (std::count (text.cbegin(), (*it)[2].first, '"') % 2 != 0 || m_session.TryResolveSymbol (word, address))
+        {
+            continue;
+        }
 
         if (!outWord.empty() && word != outWord)
         {
@@ -324,14 +334,15 @@ Reply DebugLineInterpreter::ExecuteMonitorLine (const std::string & text, Comman
 
 
     //  A `/` line was never the Monitor's.
-    if (!parsed.appleWinLine.empty())
+    if (!parsed.cassoLine.empty())
     {
-        return ExecuteAppleWinLine (parsed.appleWinLine);
+        return ExecuteAppleWinLine (parsed.cassoLine);
     }
 
     if (parsed.status == ParseStatus::Invalid)
     {
         merged.SetError (CommandStatus::Error, "invalid arguments", parsed.error);
+        CommandSuggestion::AnnotateMonitorLine (merged, text);
         return merged;
     }
 
@@ -545,8 +556,9 @@ bool DebugLineInterpreter::TryResolveIdOrAddress (DebugCommand & command, Reply 
 
 void DebugLineInterpreter::BeginAssembly (Word address)
 {
-    m_assemblyAddress = address;
-    m_assemblyOpcodes = std::make_unique<OpcodeTable> (m_session.GetTarget().GetInstructionSet());
+    m_assemblyAddress  = address;
+    m_isClientAssembly = m_session.IsClientLine();
+    m_assemblyOpcodes  = std::make_unique<OpcodeTable> (m_session.GetTarget().GetInstructionSet());
 }
 
 

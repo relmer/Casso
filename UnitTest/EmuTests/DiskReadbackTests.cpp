@@ -165,7 +165,7 @@ public:
         // catch-up-on-read path needs a live, advancing CPU cycle
         // counter to do its job; detach the source so Tick(N) goes
         // back to advancing the engine bit cursor itself.
-        machine.GetRefs().diskController->GetClock().SetSource (nullptr);
+        machine.GetRefs().diskController->SetCpuCycleSource (nullptr);
 
         // Spin up: select drive 1, motor on, set Q7=0/Q6=0 (read mode).
         machine.GetMemoryBus().ReadByte (kSelectDrive1);
@@ -730,7 +730,7 @@ public:
 
         // Drive the catch-up path from a live, mutable cycle source so
         // the test can rewind it the way a power cycle does.
-        machine.GetRefs().diskController->GetClock().SetSource (&cpuCycle);
+        machine.GetRefs().diskController->SetCpuCycleSource (&cpuCycle);
 
         // Select drive 1, motor on, read mode (Q7=0, Q6=0).
         cpuCycle += 1;  machine.GetMemoryBus().ReadByte (kSelectDrive1);

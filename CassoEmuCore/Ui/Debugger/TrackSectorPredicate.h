@@ -37,6 +37,7 @@ class TrackSectorPredicate
 {
 public:
     static constexpr int  kQuarterTracksPerTrack = 4;
+    static constexpr int  kMaxWhole              = 9999;   // past any track a disk has, and far below where an int overflows
 
     // The Disk II's geometry: DOS 3.3 uses 35 tracks, but the head travels to
     // track 39.75 (quarter-tracks 0 to 159); sectors run 0 to 15.

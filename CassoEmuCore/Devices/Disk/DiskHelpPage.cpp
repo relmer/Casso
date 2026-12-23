@@ -731,10 +731,6 @@ std::string DiskHelpPage::BuildOptionsHelp (char flagPrefix)
 //  nothing. The example places a one-line greeting that BRUNs the binary, which
 //  is what actually closes the loop.
 //
-//  The emulator's own flags take the reader's prefix like everything else,
-//  because Casso.exe parses through the same table. See
-//  CommandLineHelp::BuildExampleCommands.
-//
 ////////////////////////////////////////////////////////////////////////////////
 
 std::string DiskHelpPage::BuildExampleHelp (char flagPrefix)
@@ -751,9 +747,7 @@ std::string DiskHelpPage::BuildExampleHelp (char flagPrefix)
         "  2. The " + sp + "o sets the name for the assembled output file.\n"
         "  3. We assemble with the default output format rather than " + lp + "dos-bin because 'put' writes the DOS 3.3 header itself"
         " from " + lp + "load, and a file that already carries one has its own header indicating where the program should load.\n"
-        "  4. The last line is the emulator's own command line rather than this tool's: " + lp + "machine Apple2e opens an Apple //e, and"
-        " " + lp + "disk1 puts the image in drive 1 for it to boot.\n"
-        "  5. Greet.bas consists of a single Applesoft BASIC line, \"10 PRINT CHR$(4);\\\"BRUN PROG\\\"\", because a bootable DOS 3.3 volume"
+        "  4. Greet.bas consists of a single Applesoft BASIC line, \"10 PRINT CHR$(4);\\\"BRUN PROG\\\"\", because a bootable DOS 3.3 volume"
         " executes its startup program using the RUN command. Using a binary file there is not allowed because RUN would fail, and the disk"
         " would not boot.\n";
 }

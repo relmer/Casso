@@ -772,3 +772,40 @@ void InputLogPane::MakeCells (
     out[kValue].text   = std::move (text.value);
     out[kMeaning].text = std::move (text.meaning);
 }
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  GetFilterKey
+//
+//  FormatEvent's text comes from the type and the payload, every form of
+//  which fits in 32 bits.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::optional<uint64_t> InputLogPane::GetFilterKey (const Row & row, size_t column) const
+{
+    constexpr int  kTypeShift = 32;
+    uint32_t       payload    = 0;
+
+
+
+    static_assert (sizeof (row.event.payload) == sizeof (payload));
+
+    if (column == kSource)
+    {
+        return (uint64_t) row.event.category;
+    }
+
+    if (column != kInput && column != kValue)
+    {
+        return std::nullopt;
+    }
+
+    std::memcpy (&payload, &row.event.payload, sizeof (payload));
+
+    return ((uint64_t) row.event.type << kTypeShift) | payload;
+}

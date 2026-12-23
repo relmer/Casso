@@ -1,6 +1,8 @@
 #include "Pch.h"
 
 #include "Devices/Disk/DiskImageStore.h"
+#include "Core/TextEncoding.h"
+#include "Devices/Disk/ImageClassifier.h"
 #include "Devices/Disk/Store/DiskSourceFormat.h"
 #include "Machines/Apple2/Common/WozLoader.h"
 
@@ -80,7 +82,8 @@ Error:
 //  LoadIntoBay
 //
 //  Replaces a bay's image with one loaded from bytes, flushing the old one
-//  first. When the loader cannot load the bytes, the bay ends empty.
+//  first. When the flush fails, the bay has the old image and its writes. When
+//  the loader cannot load the bytes, the bay ends empty.
 //
 //  THE OLD IMAGE IS FREED BEFORE THE LOAD, so a bay that had a disk and ends
 //  empty calls the bay-change sink with Ejected. Without that call, a
@@ -126,7 +129,7 @@ HRESULT DiskImageStore::LoadIntoBay (
         is525 = !about.isWoz || about.diskType == WozLoader::kDiskType525;
     }
 
-    CBRFEx (is525, HRESULT_FROM_WIN32 (ERROR_BAD_FORMAT), outDiagnosis.failure = MountFailure::WozNot525);
+    CBRFEx (is525, HRESULT_FROM_WIN32 (ERROR_BAD_FORMAT), outDiagnosis.failure = MountFailure::Not525);
 
     {
         DiskBay &   entry = m_bays.GetBay (slot, drive);
@@ -137,8 +140,15 @@ HRESULT DiskImageStore::LoadIntoBay (
         //  before the path changes; Mount watches the new one on success.
         if (wasMounted)
         {
-            hr = m_flusher.FlushEntry (entry, FlushMoment::Running);
-            IGNORE_RETURN_VALUE (hr, S_OK);
+            hr = m_flusher.FlushBeforeReplace (entry);
+
+            if (FAILED (hr))
+            {
+                outDiagnosis.failure = MountFailure::NotSaved;
+                outDiagnosis.problem = TextEncoding::WideToNarrow (ChangePrompt::FormatNotChanged (entry.path));
+            }
+
+            CHR (hr);
 
             m_watches.EndWatching (slot, drive);
             RetireBay (entry);
@@ -194,7 +204,7 @@ Error:
 //  Mount
 //
 //  Production mount path. Reads the file from the host filesystem then
-//  routes through the appropriate loader by extension.
+//  routes through the appropriate loader, by its header or its extension.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -225,37 +235,45 @@ HRESULT DiskImageStore::Mount (int slot, int drive, const string & path)
 HRESULT DiskImageStore::Mount (int slot, int drive, const string & path,
                                MountDiagnosis & outDiagnosis)
 {
-    HRESULT       hr        = S_OK;
-    DiskFormat    fmt       = DiskFormat::Dsk;
-    bool          elsewhere = false;
+    HRESULT       hr         = S_OK;
+    DiskFormat    fmt        = DiskFormat::Dsk;
+    bool          elsewhere  = false;
+    bool          isImage    = ImageClassifier::IsImageExtension (fs::path (path).extension().wstring());
+    int           otherSlot  = -1;
     vector<Byte>  bytes;
 
 
 
     outDiagnosis = MountDiagnosis();
 
-    //  ONE FILE, ONE DRIVE, and refused before a byte is read -- the bytes are
-    //  not what is wrong with it. Two bays on one file each hold their own
+    //  ONE FILE, ONE DRIVE. Two bays on one file each hold their own
     //  DiskImage, and a flush writes the whole image, so from the guest's
-    //  first write each drive overwrites whatever the other saved. One
-    //  external change then raises the conflict twice, writes two rescue
-    //  copies and puts two dialogs up in a row.
+    //  first write each drive overwrites whatever the other saved. A file
+    //  already in another drive is ejected from it first, so the disk moves.
     //
     //  THE SAME FILE BACK INTO THE SAME DRIVE IS NOT THIS. Re-mounting is how
     //  a machine switch and a reload put the disk back, so the bay being
     //  mounted into is the one bay this does not look at.
-    elsewhere = m_bays.IsFileInAnotherBay (path, slot, drive, outDiagnosis.occupiedDrive);
+    elsewhere = m_bays.IsFileInAnotherBay (path, slot, drive, otherSlot, outDiagnosis.occupiedDrive);
 
+    if (elsewhere)
+    {
+        Eject (otherSlot, outDiagnosis.occupiedDrive);
+        elsewhere = m_bays.IsFileInAnotherBay (path, slot, drive, otherSlot, outDiagnosis.occupiedDrive);
+    }
+
+    //  The eject waits when its flush put a question up, and the disk stays
+    //  in the other drive until the user answers.
     CBRFEx (!elsewhere, E_INVALIDARG,
             outDiagnosis.failure = MountFailure::AlreadyMounted);
 
-    hr = DiskSourceFormat::GetSourceFormatByExtension (path, fmt);
-    CHRF (hr, outDiagnosis.failure = MountFailure::UnknownExtension);
-
-    outDiagnosis.format = fmt;
+    CBRF (isImage, outDiagnosis.failure = MountFailure::UnknownExtension);
 
     hr = m_files.ReadImageFile (path, bytes);
     CHRF (hr, outDiagnosis.failure = MountFailure::FileUnreadable);
+
+    hr = DiskSourceFormat::ResolveFormat (path, bytes, fmt, outDiagnosis);
+    CHR (hr);
 
     hr = LoadIntoBay (slot, drive, path, fmt, bytes, outDiagnosis);
     CHR (hr);
@@ -293,12 +311,23 @@ Error:
 //  MountRestored
 //
 //  Puts a disk saved in a machine state back in its bay: the image is built
-//  from the bytes in the state, never read from the file, so the guest sees
-//  what it saw at the save even if the file has changed since. The bay
-//  answers to the file's path, which is where a later guest write is
-//  flushed, and the file is watched from here like any mounted image. A disk
-//  the bay had is retired without a flush; the caller flushes first when it
-//  wants one.
+//  from the bytes in the state, so the machine resumes with the disk it had
+//  at the save. The bay has the file's path, which is where a later guest
+//  write is flushed, and the file is watched from here like any mounted image.
+//  A disk the bay had is retired without a flush; the caller flushes first
+//  when the writes are needed.
+//
+//  THE BAY GETS THE FILE'S IDENTITY AT THE SAVE, not the one the file has now.
+//  A file with another identity was written after the save. When its bytes are
+//  the state's bytes, the write was Casso's flush of this disk, as at exit,
+//  where the state is saved before the flush. The bay then gets the file's
+//  current identity and has nothing left to flush. With any other bytes, or no
+//  file, a change is noted and the change monitor puts up the prompt at its next
+//  pass. A flush before that pass finds the identities differ and writes to a
+//  new file, so the changed file is never overwritten.
+//
+//  A state without an identity gets the file's current one, and
+//  hasUnflushedWrites is not used: nothing indicates whether the file changed.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -307,11 +336,17 @@ HRESULT DiskImageStore::MountRestored (
     int                    drive,
     const string        &  path,
     DiskFormat             fmt,
-    const vector<Byte>  &  bytes)
+    const vector<Byte>  &  bytes,
+    const ImageIdentity &  savedIdentity,
+    bool                   hasUnflushedWrites)
 {
-    HRESULT        hr       = S_OK;
-    bool           isValid  = DiskBayTable::IsValidBay (slot, drive);
+    HRESULT        hr          = S_OK;
+    HRESULT        hrRead      = S_OK;
+    bool           isValid     = DiskBayTable::IsValidBay (slot, drive);
+    bool           isCurrent   = true;
+    bool           isUnwritten = hasUnflushedWrites && savedIdentity.recorded;
     ImageIdentity  identity;
+    vector<Byte>   fileBytes;
 
 
 
@@ -332,10 +367,36 @@ HRESULT DiskImageStore::MountRestored (
 
     identity = m_files.ReadIdentity (path);
 
+    if (savedIdentity.recorded && !savedIdentity.Matches (identity))
+    {
+        hrRead    = m_files.ReadImageFile (path, fileBytes);
+        isCurrent = identity.recorded && SUCCEEDED (hrRead) && fileBytes == bytes;
+
+        if (isCurrent)
+        {
+            isUnwritten = false;
+        }
+        else
+        {
+            identity = savedIdentity;
+        }
+    }
+
+    if (isUnwritten)
+    {
+        m_bays.GetBay (slot, drive).image->MarkDirty();
+    }
+
     if (identity.recorded)
     {
         m_bays.GetBay (slot, drive).sharedState.Mount (identity);
         m_watches.BeginWatching (slot, drive);
+    }
+
+    if (!isCurrent)
+    {
+        m_bays.GetBay (slot, drive).sharedState.SetChangeFound (ChangeFound::OnStateLoad);
+        m_changeMonitor.NoteExternalChange (path, ExternalChangeIntent::Unstated);
     }
 
     EmitBayChange (slot, drive, BayChange::Inserted);
@@ -742,6 +803,9 @@ HRESULT DiskImageStore::MountExternallyModifiedDisk (int slot, int drive, const 
 {
     HRESULT                  hr         = S_OK;
     DiskBay                & entry      = m_bays.GetBay (slot, drive);
+    DiskFormat               format     = entry.format;
+    HRESULT                  hrFormat   = S_OK;
+    MountDiagnosis           ignored;
     SalvageAssessment        assessment;
     HRESULT                  hrAssess   = S_OK;
     bool                     usable     = false;
@@ -750,7 +814,15 @@ HRESULT DiskImageStore::MountExternallyModifiedDisk (int slot, int drive, const 
 
 
 
-    loaded->LoadFromBytes (entry.format, bytes, entry.path);
+    //  Another program can write a 2IMG payload in a different format.
+    hrFormat = DiskSourceFormat::ResolveFormat (entry.path, bytes, format, ignored);
+
+    if (FAILED (hrFormat))
+    {
+        format = entry.format;
+    }
+
+    loaded->LoadFromBytes (format, bytes, entry.path);
 
     usable = loaded->IsLoaded();
     CBR (usable);
@@ -783,6 +855,7 @@ HRESULT DiskImageStore::MountExternallyModifiedDisk (int slot, int drive, const 
     //  instant a disk was reloaded. Assigning through keeps the address the
     //  drive was given.
     *entry.image = std::move (*loaded);
+    entry.format = format;
 
     //  The identity is refreshed from the file the bytes came from, so the
     //  swap does not immediately look like another external change.

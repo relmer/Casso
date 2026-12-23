@@ -114,6 +114,6 @@ private:
     static bool  TryBuildRegister           (const std::string & rest, const IDebugExpressionContext & context, Build & build);
     static bool  TryBuildText               (const Tokens & args, const std::string & rest, const IDebugExpressionContext & context, Build & build);
     static bool  TryBuildRange              (const std::string & name, const Tokens & args, const std::string & rest, const IDebugExpressionContext & context, Build & build);
-    static bool  TrySplitLength             (const Tokens & args, size_t first, std::string & length, size_t & next);
+    static bool  TrySplitLength             (const Tokens & args, size_t first, const IDebugExpressionContext & context, std::string & length, size_t & next);
     static bool  TryEvaluate                (const std::string & text, const IDebugExpressionContext & context, uint32_t & value, std::string & error);
 };

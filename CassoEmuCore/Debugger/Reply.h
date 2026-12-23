@@ -67,6 +67,7 @@ enum class BreakpointKind
     UnwrittenRead,      // the session's own stops, listed in the Breakpoints
     VideoLine,          // pane but no entries of the breakpoint table
     Beam,
+    UnstableOpcode,
 };
 
 enum class WatchAccess
@@ -436,6 +437,15 @@ struct ProfileRoutineEntry
     uint64_t     total   = 0;
     uint64_t     calls   = 0;
 
+    //  The routine's place among another profile's routines, which its color
+    //  comes from, when the timeline is drawn from that profile and the
+    //  lists from this one.
+    std::optional<size_t>  colorIndex;
+
+    //  The index the routine's color is chosen by: colorIndex, or its place
+    //  in its profile's routines.
+    size_t  GetColorIndex (size_t index) const { return colorIndex.value_or (index); }
+
     //  The symbol's line from SymbolDescriptions, empty for none.
     std::string  description;
 
@@ -685,8 +695,10 @@ struct TraceRecord
     DebugAddress pcSpace;                 // the space and bank of the PC and of the access,
     DebugAddress accessSpace;             // the current view on a machine without banks
     std::string  instruction;
+    std::string  plainInstruction;        // the operand's address in hex, not a symbol
     std::string  symbol;
     std::string  accessSymbol;
+    std::string  operandSymbol;           // the name of the operand's address, such as a branch's target
 };
 
 // HISTORY: whether the trace is on, how many entries it retains, and the
@@ -875,6 +887,7 @@ enum class StopReason
     Disk,
     BasicStep,
     BasicError,
+    UnstableOpcode,
 };
 
 
@@ -974,6 +987,7 @@ struct DiskReport
     int                             breakpointId         = 0;
     DiskEvent                       event                = DiskEvent::SectorRead;
     int                             slot                 = 0;
+    bool                            isSecondCard         = false;   // a Disk II card other than the main one
     int                             drive                = 0;
     int                             quarterTrack         = 0;
     int                             previousQuarterTrack = 0;
@@ -1042,6 +1056,9 @@ struct StopEvent
     std::optional<WatchHit>  watch;
     uint64_t                 cycles    = 0;
     Cpu6502Registers         registers = {};
+
+    //  The instruction at pc, with the reason UnstableOpcode; empty otherwise.
+    std::string              mnemonic;
 
     //  The source line at pc when a debug file is loaded and a line produced
     //  it: the innermost, when macros nest. An empty file means none.

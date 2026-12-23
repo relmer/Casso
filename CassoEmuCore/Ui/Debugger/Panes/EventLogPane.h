@@ -152,8 +152,7 @@ public:
         m_list->SetKeyboardColumnNav (true);
         m_list->SetOnSortColumn      ([this] (int column) { SortBy (column); });
 
-        for (const wchar_t * label : { EventLogText::GetGapLabel(), EventLogText::GetUnavailableLabel(),
-                                       EventLogText::GetResetLabel(), EventLogText::GetPowerCycleLabel() })
+        for (const wchar_t * label : { EventLogText::GetUnavailableLabel(), EventLogText::GetResetLabel(), EventLogText::GetPowerCycleLabel() })
         {
             m_list->NoteFitText (GetLabelColumn(), label);
         }
@@ -207,8 +206,9 @@ public:
         prepended = m_rows.Apply (delta);
 
         //  The machine's thread has the request for older rows once it
-        //  rebuilds them or sends them.
-        m_isEarlierPending = m_isEarlierPending && !delta.isRebuilding && !delta.isReset && prepended == 0;
+        //  rebuilds them, sends them, or ends the request with no row to
+        //  send.
+        m_isEarlierPending = m_isEarlierPending && !delta.isRebuilding && !delta.isReset && !delta.isOlderClosed && prepended == 0;
 
         dropped   = TrimRows (isAtTail);
         count     = m_rows.GetRows().size();
@@ -216,6 +216,7 @@ public:
         if (delta.isReset || isCut || prepended > 0 || dropped > 0)
         {
             m_isFullBuildDue = true;
+            ForgetVerdicts (0);
         }
 
         if (delta.isReset)
@@ -260,7 +261,7 @@ public:
     }
 
     //  A filter or the sort changed.
-    void  MarkDirty () { m_isDirty = true; m_isFullBuildDue = true; }
+    void  MarkDirty () { m_isDirty = true; m_isFullBuildDue = true; ForgetVerdicts (0); }
 
     //  The time and the cycle compare; a pane's other columns as it says.
     Kind  GetFilterKind (size_t column) const override
@@ -269,26 +270,40 @@ public:
     }
 
     //  The values the column's events show, sorted, with any checked that no
-    //  event shows now.
+    //  event has now. A log has far more events than a column has values,
+    //  so the cells are made once for each filter key, without the row's tips.
     std::vector<std::wstring>  GetFilterValues (size_t column) const override
     {
-        std::set<std::wstring>   values;
-        Cells                    cells;
-        const std::vector<Row> & rows   = m_rows.GetRows();
-        auto                     filter = m_valueFilters.find (column);
+        std::set<std::wstring>        values;
+        std::unordered_set<uint64_t>  keys;
+        std::optional<uint64_t>       lastKey;
+        Cells                         cells;
+        auto                          filter = m_valueFilters.find (column);
 
 
 
-        for (size_t i = 0; i < rows.size(); i++)
+        for (const Row & row : m_rows.GetRows())
         {
-            if (rows[i].kind == DebugLogRowKind::Event)
-            {
-                MakeRowCells ((int) i, cells);
+            std::optional<uint64_t>  key;
 
-                if (column < cells.size() && !cells[column].text.empty())
-                {
-                    values.insert (cells[column].text);
-                }
+            if (row.kind != DebugLogRowKind::Event)
+            {
+                continue;
+            }
+
+            key = GetFilterKey (row, column);
+
+            if (key.has_value() && (key == lastKey || !keys.insert (*key).second))
+            {
+                continue;
+            }
+
+            lastKey = key;
+            MakeEventCells (row, cells);
+
+            if (column < cells.size() && !cells[column].text.empty())
+            {
+                values.insert (cells[column].text);
             }
         }
 
@@ -353,7 +368,18 @@ public:
     //  column's number, with its commas, or in hex after a $.
     std::optional<uint64_t>  ParseFilterNumber (size_t column, const std::wstring & text) const override
     {
-        return (column == kTimeColumn) ? ParseTimeOfDay (text) : ParseCount (text);
+        WCHAR  am[16] = {};
+        WCHAR  pm[16] = {};
+
+        if (column != kTimeColumn)
+        {
+            return ParseCount (text);
+        }
+
+        (void) GetLocaleInfoEx (LOCALE_NAME_USER_DEFAULT, LOCALE_S1159, am, (int) std::size (am));
+        (void) GetLocaleInfoEx (LOCALE_NAME_USER_DEFAULT, LOCALE_S2359, pm, (int) std::size (pm));
+
+        return ParseTimeOfDay (text, am, pm);
     }
 
     //  Each column's filter, comma separated: `column:v:value|value` for its
@@ -393,6 +419,7 @@ public:
 
         m_valueFilters.clear();
         m_compareFilters.clear();
+        ForgetVerdicts (0);
 
         while (start < text.size())
         {
@@ -472,8 +499,12 @@ public:
         return parts;
     }
 
+    //  A count as it is in a cell: with the digit grouping of any locale (a
+    //  comma, a period, a space of any width or an apostrophe) and the + of
+    //  a Since cell.
     static std::optional<uint64_t>  ParseCount (const std::wstring & text)
     {
+        static constexpr std::wstring_view  kGrouping = L", .'+\u00A0\u202F\u2009\u2019\u066C";
         std::wstring  digits;
         bool          isHex  = false;
         uint64_t      value  = 0;
@@ -486,7 +517,7 @@ public:
             {
                 isHex = true;
             }
-            else if (ch != L',' && ch != L' ')
+            else if (kGrouping.find (ch) == std::wstring_view::npos)
             {
                 digits += ch;
             }
@@ -505,13 +536,15 @@ public:
         return value;
     }
 
-    static std::optional<uint64_t>  ParseTimeOfDay (const std::wstring & text)
+    //  `am` and `pm` are the locale's markers, where they are not the
+    //  letters AM and PM.
+    static std::optional<uint64_t>  ParseTimeOfDay (const std::wstring & text, const std::wstring & am = std::wstring(), const std::wstring & pm = std::wstring())
     {
         static constexpr uint64_t  kScales[] = { 3600000, 60000, 1000, 1 };
         std::vector<uint64_t>      parts     = { 0 };
         bool                       isDigit   = false;
-        bool                       isPm      = text.find (L"PM") != std::wstring::npos || text.find (L"pm") != std::wstring::npos;
-        bool                       isAm      = text.find (L"AM") != std::wstring::npos || text.find (L"am") != std::wstring::npos;
+        bool                       isPm      = text.find (L"PM") != std::wstring::npos || text.find (L"pm") != std::wstring::npos || (!pm.empty() && text.find (pm) != std::wstring::npos);
+        bool                       isAm      = text.find (L"AM") != std::wstring::npos || text.find (L"am") != std::wstring::npos || (!am.empty() && text.find (am) != std::wstring::npos);
         uint64_t                   ms        = 0;
 
 
@@ -825,18 +858,19 @@ public:
 
         row = &m_rows.GetRows()[(size_t) index];
 
+        if (row->kind == DebugLogRowKind::Event)
+        {
+            MakeEventCells (*row, out);
+            SetRowTips     (index, out);
+            return;
+        }
+
         out[kTimeColumn].text  = EventLogText::FormatTime (row->wallTime);
-        out[kCycleColumn].text = (row->kind == DebugLogRowKind::Event || row->cycle != 0) ? EventLogText::FormatCycle (row->cycle) : std::wstring();
+        out[kCycleColumn].text = (row->cycle != 0) ? EventLogText::FormatCycle (row->cycle) : std::wstring();
 
         switch (row->kind)
         {
             case DebugLogRowKind::Event:
-                MakeCells (*row, out);
-                SetRowTips (index, out);
-                break;
-
-            case DebugLogRowKind::Gap:
-                SetMarkCells (out, EventLogText::GetGapLabel(), EventLogText::GetGapText());
                 break;
 
             case DebugLogRowKind::Unavailable:
@@ -851,6 +885,17 @@ public:
                 SetMarkCells (out, EventLogText::GetPowerCycleLabel(), L"");
                 break;
         }
+    }
+
+    //  An event row's cells before the row's tip is added to them.
+    void  MakeEventCells (const Row & row, Cells & out) const
+    {
+        out.assign (GetSpecs().size(), DxuiListView::Cell());
+
+        out[kTimeColumn].text  = EventLogText::FormatTime  (row.wallTime);
+        out[kCycleColumn].text = EventLogText::FormatCycle (row.cycle);
+
+        MakeCells (row, out);
     }
 
     //  Every cell of an event's row has the row's tip: the event and its
@@ -905,6 +950,31 @@ public:
     }
 
 protected:
+    //  The filters of a column and those after it, saved before that column
+    //  was added, move one column on.
+    void  MoveFiltersForNewColumn (size_t column)
+    {
+        std::map<size_t, std::set<std::wstring>>  values;
+        std::map<size_t, Comparison>              comparisons;
+
+
+
+        for (auto & [at, checked] : m_valueFilters)
+        {
+            values[(at >= column) ? at + 1 : at] = std::move (checked);
+        }
+
+        for (const auto & [at, comparison] : m_compareFilters)
+        {
+            comparisons[(at >= column) ? at + 1 : at] = comparison;
+        }
+
+        m_valueFilters   = std::move (values);
+        m_compareFilters = std::move (comparisons);
+        ForgetVerdicts (0);
+        MarkDirty();
+    }
+
     using ColumnSpecs = std::vector<ColumnSpec>;
 
     //  A line for a row's tip about what the events of this log lack, or
@@ -926,6 +996,11 @@ protected:
     virtual void    MakeCells       (const Row & row, Cells & out) const = 0;
     virtual size_t  GetLabelColumn  () const = 0;
     virtual size_t  GetTextColumn   () const = 0;
+
+    //  A number for the event fields a value column's text is made from, so
+    //  events with the same key have the same text. None makes the text of
+    //  every event.
+    virtual std::optional<uint64_t>  GetFilterKey (const Row & row, size_t column) const { (void) row; (void) column; return std::nullopt; }
 
     //  The number a row sorts by in a column of numbers, or none to sort it
     //  by its text: "1,300" does not come before "300".
@@ -960,6 +1035,20 @@ private:
             return true;
         }
 
+        //  A row's cells are made once per set of filters: the verdict is
+        //  cached until the filters or the rows around it change.
+        if (index < m_verdicts.size() && m_verdicts[index] != Verdict::Unknown)
+        {
+            return m_verdicts[index] == Verdict::Shown;
+        }
+
+        if (m_verdicts.size() <= index)
+        {
+            m_verdicts.resize (index + 1, Verdict::Unknown);
+        }
+
+        m_verdicts[index] = Verdict::Hidden;
+
         MakeRowCells ((int) index, cells);
 
         for (const auto & [column, checked] : m_valueFilters)
@@ -980,7 +1069,18 @@ private:
             }
         }
 
+        m_verdicts[index] = Verdict::Shown;
+
         return true;
+    }
+
+    //  The verdicts from the row at `from` on are made again.
+    void  ForgetVerdicts (size_t from)
+    {
+        if (from < m_verdicts.size())
+        {
+            m_verdicts.resize (from);
+        }
     }
 
     static bool  IsInside (const Comparison & comparison, uint64_t number)
@@ -1010,6 +1110,8 @@ private:
         size_t                    i    = 0;
 
 
+
+        ForgetVerdicts (GetSettledCount (rows, std::min (m_viewRowCount, rows.size())));
 
         m_view.clear();
         m_buildCount++;
@@ -1051,6 +1153,8 @@ private:
 
 
 
+        ForgetVerdicts (from);
+
         while (!m_view.empty() && m_view.back() != kTopRow && (size_t) m_view.back() >= from)
         {
             removed.insert (removed.begin(), m_view.back());
@@ -1086,6 +1190,8 @@ private:
         bool                      isMoved = std::ranges::any_of (m_view, [from] (int index) { return index != kTopRow && (size_t) index >= from; });
 
 
+
+        ForgetVerdicts (from);
 
         if (isMoved)
         {
@@ -1289,6 +1395,12 @@ private:
     bool                     m_isDirty          = true;
     bool                     m_isSelectionTaken = false;
     bool                     m_isFullBuildDue   = true;
+
+    //  Whether each row passes the column filters, for the rows looked at
+    //  since the filters or the rows before them last changed.
+    enum class Verdict : uint8_t { Unknown, Shown, Hidden };
+
+    mutable std::vector<Verdict>  m_verdicts;
 
     //  The column filters: each column's checked values, and its comparison.
     std::map<size_t, std::set<std::wstring>>  m_valueFilters;

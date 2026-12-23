@@ -127,13 +127,65 @@ uint64_t CassoLinkCapture::HashReads (const Position & position, bool tolerant, 
 //
 //  CassoLinkCapture::BuildStream
 //
+//  The stream from the first read (BuildFrom). When that stream is unstable,
+//  or the first read doesn't repeat, a bad read can be the cause: a read
+//  that skipped bytes aligns with no other. The stream is then made from the
+//  whole read most others align to and those reads (ChooseReference), when
+//  that stream is stable. Its start is the first read's byte the revolution
+//  starts at, when the first read aligns to it; otherwise the track isn't
+//  placed relative to the one before (PlaceTracks).
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool CassoLinkCapture::BuildStream (const Position & position, Stream & outStream, bool & outUnstable, bool tolerant)
+{
+    Position                chosen;
+    Position                first;
+    Stream                  other;
+    std::vector<Alignment>  alignments;
+    bool                    otherUnstable = false;
+    bool                    firstUnstable = false;
+    bool                    made          = BuildFrom (position, outStream, outUnstable, tolerant);
+
+
+
+    if ((!made || outUnstable) && ChooseReference (position, chosen) && BuildFrom (chosen, other, otherUnstable, tolerant) && !otherUnstable)
+    {
+        if (chosen.reads[0] != position.reads[0])
+        {
+            first.position = position.position;
+            first.reads.push_back (position.reads[0]);
+            first.delays.push_back (position.delays.empty() ? 0 : position.delays[0]);
+
+            AlignAll (first, other.bytes, alignments, firstUnstable);
+
+            other.placed = !alignments.empty();
+            other.start  = other.placed ? alignments[0].from : 0;
+        }
+
+        outStream   = std::move (other);
+        outUnstable = false;
+        made        = true;
+    }
+
+    return made;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CassoLinkCapture::BuildFrom
+//
 //  The first read's revolution; each byte weak where a later read of the
 //  same length differs, and a sync byte where every revolution of every
 //  read marks it; and the bits. False when the first read doesn't repeat.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-bool CassoLinkCapture::BuildStream (const Position & position, Stream & outStream, bool & outUnstable, bool tolerant)
+bool CassoLinkCapture::BuildFrom (const Position & position, Stream & outStream, bool & outUnstable, bool tolerant)
 {
     Marks  marks;
 
@@ -153,6 +205,177 @@ bool CassoLinkCapture::BuildStream (const Position & position, Stream & outStrea
     ToBits (outStream, outStream.bits, outStream.starts);
 
     return true;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CassoLinkCapture::ChooseReference
+//
+//  The reads to make an unstable position's stream from: the whole read
+//  that the most whole reads align to when it starts the reads
+//  (CollectAligned), the lowest such read on a tie, then the whole reads that
+//  align to it and every read at kZeroBitDelay, in order. False when no read
+//  has more than half the whole reads aligned to it, counting itself, or
+//  when the first read does and they all align.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool CassoLinkCapture::ChooseReference (const Position & position, Position & outChosen)
+{
+    size_t            whole     = 0;
+    size_t            reference = SIZE_MAX;
+    std::set<size_t>  best;
+    bool              chosen    = false;
+
+
+
+    for (size_t read = 0; read < position.reads.size(); read++)
+    {
+        Position             trial;
+        std::vector<size_t>  order;
+        std::set<size_t>     aligned;
+
+        if (!IsWholeRead (position, read))
+        {
+            continue;
+        }
+
+        whole++;
+
+        trial.position = position.position;
+        order.push_back (read);
+
+        for (size_t each = 0; each < position.reads.size(); each++)
+        {
+            if (each != read)
+            {
+                order.push_back (each);
+            }
+        }
+
+        for (size_t each : order)
+        {
+            trial.reads.push_back (position.reads[each]);
+            trial.delays.push_back (each < position.delays.size() ? position.delays[each] : 0);
+        }
+
+        CollectAligned (trial, aligned);
+
+        if (aligned.size() > best.size())
+        {
+            best.clear();
+
+            for (size_t each : aligned)
+            {
+                best.insert (order[each]);
+            }
+
+            reference = read;
+        }
+    }
+
+    chosen = reference != SIZE_MAX && best.size() * 2 > whole && !(reference == 0 && best.size() == whole);
+
+    if (chosen)
+    {
+        outChosen          = Position();
+        outChosen.position = position.position;
+
+        for (size_t each = 0; each <= position.reads.size(); each++)
+        {
+            //  The reference first, then the rest in order.
+            size_t  read = (each == 0) ? reference : each - 1;
+
+            if ((each > 0 && read == reference) || (IsWholeRead (position, read) && !best.contains (read)))
+            {
+                continue;
+            }
+
+            outChosen.reads.push_back (position.reads[read]);
+            outChosen.delays.push_back (read < position.delays.size() ? position.delays[read] : 0);
+        }
+    }
+
+    return chosen;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CassoLinkCapture::CollectAligned
+//
+//  The whole reads that align to the first read's revolution, as the stream
+//  aligns them (AlignStream) or, when fewer align so, as a track with a
+//  stretch the drive reads as noise aligns them (AlignNoisy), whichever
+//  aligns more.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void CassoLinkCapture::CollectAligned (const Position & position, std::set<size_t> & outAligned)
+{
+    Stream                  stream;
+    std::vector<Alignment>  alignments;
+    std::set<size_t>        noisy;
+    bool                    unstable = false;
+
+
+
+    outAligned.clear();
+
+    if (AlignStream (position, stream, alignments, unstable))
+    {
+        for (const Alignment & alignment : alignments)
+        {
+            if (IsWholeRead (position, alignment.read))
+            {
+                outAligned.insert (alignment.read);
+            }
+        }
+    }
+
+    if (unstable || outAligned.empty())
+    {
+        if (AlignNoisy (position, stream, alignments, unstable))
+        {
+            for (const Alignment & alignment : alignments)
+            {
+                if (IsWholeRead (position, alignment.read))
+                {
+                    noisy.insert (alignment.read);
+                }
+            }
+        }
+
+        if (noisy.size() > outAligned.size())
+        {
+            outAligned = std::move (noisy);
+        }
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CassoLinkCapture::IsWholeRead
+//
+//  Whether a read is one of a track's whole reads, not one at kZeroBitDelay
+//  for counting zero bits.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool CassoLinkCapture::IsWholeRead (const Position & position, size_t read)
+{
+    return !(read < position.delays.size() && position.delays[read] == kZeroBitDelay);
 }
 
 
@@ -199,10 +422,10 @@ bool CassoLinkCapture::HasLostSectors (const Position & position, std::span<cons
 //  CassoLinkCapture::MakePlainStream
 //
 //  A plain track's stream (IsPlainTrack): its first read's revolution, from
-//  the start BuildStream's has, and s_kPlainSyncZeros zero bits after each
-//  sync byte that ends a gap and none after any other byte. A byte of a
-//  gap's junk is weak where the stream of the first kWholeReads reads as
-//  they are (BuildStream) marks it weak; no other byte is. Those marks are
+//  the start BuildStream's has, and the zero bits CheckPlainReads settles
+//  after each sync byte that ends a gap and none after any other byte. A
+//  byte of a gap's junk is weak where the stream of the first kWholeReads
+//  reads as they are (BuildStream) marks it weak; no other byte is. Those marks are
 //  taken only from a stream that isn't unstable, with the same start and a
 //  length within s_kPlainRawShift bytes of the track's. A gap's marks are
 //  taken from the place in that stream that has the gap's junk, up to
@@ -217,9 +440,10 @@ bool CassoLinkCapture::MakePlainStream (const Position & position, Stream & outS
     PlainTurn  turn;
     Position   first;
     Stream     raw;
-    bool       unstable = false;
-    bool       hasRaw   = false;
-    bool       made     = false;
+    uint8_t    syncZeros = 0;
+    bool       unstable  = false;
+    bool       hasRaw    = false;
+    bool       made      = false;
 
 
 
@@ -227,7 +451,7 @@ bool CassoLinkCapture::MakePlainStream (const Position & position, Stream & outS
     outStream.position = position.position;
     outStream.quiet    = true;
 
-    made = CheckPlainReads (position) && ReadPlainTurn (position.reads[0], position.position / 4, turn);
+    made = CheckPlainReads (position, syncZeros) && ReadPlainTurn (position.reads[0], position.position / 4, turn);
 
     if (made)
     {
@@ -243,7 +467,7 @@ bool CassoLinkCapture::MakePlainStream (const Position & position, Stream & outS
 
     for (size_t at = 0; at < outStream.zeros.size() && at < turn.syncs.size(); at++)
     {
-        outStream.zeros[at] = turn.syncs[at] ? s_kPlainSyncZeros : 0;
+        outStream.zeros[at] = turn.syncs[at] ? syncZeros : (uint8_t) 0;
     }
 
     for (size_t gap = 0; hasRaw && gap < turn.junk.size(); gap++)
@@ -502,7 +726,84 @@ bool CassoLinkCapture::CollectMarks (const Position & position, Stream & outStre
         TimeZeros (position, outStream.bytes, alignments, outStream.timed);
     }
 
+    if (!noisy)
+    {
+        KeepSteadyBytes (position, alignments, outStream.bytes, outStream.weak);
+    }
+
     return true;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CassoLinkCapture::KeepSteadyBytes
+//
+//  A lone weak byte that the reads give as one value far more often than any
+//  other is written as that value. Apventure to Atlantis checks for E2 after
+//  an address field on track 0, and a drive reads E2 there on about half its
+//  passes and a different E_ byte on the rest. Written as weak, the byte is
+//  never E2 and the disk doesn't boot. A stretch of weak bytes is left weak,
+//  since a protection there checks that the bytes change. So is a byte after
+//  the first of a protected ending (FindProtectedEndings), where Ultima IV
+//  has its weak bits. Reads at kZeroBitDelay are counted with the whole
+//  reads: three whole reads are too few to find the most common value, and
+//  a lone byte is read the same way at either delay.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void CassoLinkCapture::KeepSteadyBytes (const Position & position, const std::vector<Alignment> & alignments, std::vector<Byte> & ioBytes, std::vector<bool> & ioWeak)
+{
+    size_t             n          = ioBytes.size();
+    std::vector<bool>  protection = FindProtectedEndings (ioBytes);
+
+
+
+    for (size_t at = 0; n > 2 && at < n; at++)
+    {
+        int   counts[256] = {};
+        int   top         = 0;
+        int   second      = 0;
+        Byte  value       = 0;
+
+        if (!ioWeak[at] || protection[at] || ioWeak[(at + n - 1) % n] || ioWeak[(at + 1) % n])
+        {
+            continue;
+        }
+
+        for (const Alignment & alignment : alignments)
+        {
+            int  mine = alignment.map[at];
+
+            if (mine >= 0)
+            {
+                counts[position.reads[alignment.read][(size_t) mine] | 0x80]++;
+            }
+        }
+
+        for (int each = 0x80; each < 256; each++)
+        {
+            if (counts[each] > top)
+            {
+                second = top;
+                top    = counts[each];
+                value  = (Byte) each;
+            }
+            else if (counts[each] > second)
+            {
+                second = counts[each];
+            }
+        }
+
+        if (top >= s_kSteadyReads && top >= second * s_kSteadyShare)
+        {
+            ioBytes[at] = value;
+            ioWeak[at]  = false;
+        }
+    }
 }
 
 
@@ -518,14 +819,94 @@ bool CassoLinkCapture::CollectMarks (const Position & position, Stream & outStre
 //  0 checksum are. A drive whose head reads them more steadily than another
 //  differs on fewer than half its reads there, and on a track read three
 //  times a byte can differ on one: a byte after the ending's first that any
-//  read differs on is weak.
+//  read differs on is weak. When the ending has one, a byte that is the same
+//  on every read is weak too if it has more zero bits in a row than a drive
+//  reads as zeros (HasUnreadableZeros). A floppy with a written copy of
+//  Ultima IV reads as 80 there on every whole read, and ToBits writes 80 as
+//  88, so the protection got 88 on every pass and the capture didn't boot.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void CassoLinkCapture::MarkProtectedEndings (const std::vector<Byte> & bytes, const std::vector<int> & differing, std::vector<bool> & ioWeak)
 {
-    size_t  n     = bytes.size();
-    size_t  field = 3 + s_kAddressNibbles;
+    size_t             n       = bytes.size();
+    std::vector<bool>  endings = FindProtectedEndings (bytes);
+
+
+
+    for (size_t first = 0; first < n; first++)
+    {
+        size_t  count  = 0;
+        bool    isWeak = false;
+
+        if (!endings[first] || endings[(first + n - 1) % n])
+        {
+            continue;
+        }
+
+        while (count < n && endings[(first + count) % n])
+        {
+            isWeak = isWeak || differing[(first + count) % n] > 0;
+            count++;
+        }
+
+        for (size_t each = 0; isWeak && each < count; each++)
+        {
+            size_t  at = (first + each) % n;
+
+            ioWeak[at] = ioWeak[at] || differing[at] > 0 || HasUnreadableZeros (bytes[at]);
+        }
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CassoLinkCapture::HasUnreadableZeros
+//
+//  Whether a byte has more than s_kReadableZeros zero bits in a row, which a
+//  drive reads as random bits.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool CassoLinkCapture::HasUnreadableZeros (Byte value)
+{
+    size_t  zeros = 0;
+    size_t  most  = 0;
+
+
+
+    for (int bit = 0; bit < 8; bit++)
+    {
+        zeros = (((value | 0x80) >> bit) & 1) != 0 ? 0 : zeros + 1;
+        most  = std::max (most, zeros);
+    }
+
+    return most > s_kReadableZeros;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CassoLinkCapture::FindProtectedEndings
+//
+//  For each byte, whether it is one of a protection's after an address
+//  field: after a field whose ending isn't DE AA, the bytes from the
+//  ending's second up to the next sync byte.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::vector<bool> CassoLinkCapture::FindProtectedEndings (const std::vector<Byte> & bytes)
+{
+    size_t             n       = bytes.size();
+    size_t             field   = 3 + s_kAddressNibbles;
+    std::vector<bool>  endings (n, false);
 
 
 
@@ -537,11 +918,11 @@ void CassoLinkCapture::MarkProtectedEndings (const std::vector<Byte> & bytes, co
 
         for (size_t k = 1; isProtected && k < s_kSpliceBytes && (bytes[(ending + k) % n] | 0x80) != s_kSyncByte; k++)
         {
-            size_t  each = (ending + k) % n;
-
-            ioWeak[each] = ioWeak[each] || differing[each] > 0;
+            endings[(ending + k) % n] = true;
         }
     }
+
+    return endings;
 }
 
 
@@ -801,7 +1182,8 @@ size_t CassoLinkCapture::FindFramed (std::span<const Byte> read, size_t limit)
 
 size_t CassoLinkCapture::FindLength (std::span<const Byte> read)
 {
-    size_t  best    = FindRepeat (read);
+    size_t  field   = 0;
+    size_t  best    = FindRepeat (read, field);
     size_t  fewest  = SIZE_MAX;
     size_t  samples = 0;
 
@@ -856,16 +1238,19 @@ size_t CassoLinkCapture::FindLength (std::span<const Byte> read)
 //  its track. A shift-tolerant sample matches at almost any length on a
 //  track of one value repeated, which a protected disk's filler is. A field
 //  whose bytes come back sooner than a revolution is skipped: D5 AA B5 is
-//  some disks' data prolog, and the data fields of empty sectors match. 0
-//  for a read with no address field that repeats.
+//  some disks' data prolog, and the data fields of empty sectors match. outAt
+//  is the field's place in the read. 0 for a read with no address field that
+//  repeats.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-size_t CassoLinkCapture::FindRepeat (std::span<const Byte> read)
+size_t CassoLinkCapture::FindRepeat (std::span<const Byte> read, size_t & outAt)
 {
     size_t  length = 0;
 
 
+
+    outAt = 0;
 
     for (size_t at = 0; length == 0 && at + s_kLongestRevolution + s_kMarkerBytes <= read.size(); at++)
     {
@@ -881,6 +1266,7 @@ size_t CassoLinkCapture::FindRepeat (std::span<const Byte> read)
         }
 
         length = FindRepeatAt (read, at, s_kShortestRevolution, s_kLongestRevolution + 1);
+        outAt  = at;
     }
 
     return length;
@@ -929,19 +1315,22 @@ size_t CassoLinkCapture::FindRepeatAt (std::span<const Byte> read, size_t at, si
 //  CassoLinkCapture::CountDiffer
 //
 //  The bytes of kAlignBytes from `a` at aAt that differ from those of `b`
-//  at bAt, marks ignored, counting no further than one past `limit`.
+//  at bAt, marks ignored, counting no further than one past `limit`. Raw
+//  pointers mean the loop doesn't call a function in a Debug build.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 size_t CassoLinkCapture::CountDiffer (std::span<const Byte> a, size_t aAt, std::span<const Byte> b, size_t bAt, size_t limit)
 {
-    size_t  differ = 0;
+    const Byte  * mine   = a.data() + aAt;
+    const Byte  * theirs = b.data() + bAt;
+    size_t        differ = 0;
 
 
 
     for (size_t at = 0; at < kAlignBytes && differ <= limit; at++)
     {
-        differ += ((a[aAt + at] | 0x80) != (b[bAt + at] | 0x80)) ? 1 : 0;
+        differ += ((mine[at] | 0x80) != (theirs[at] | 0x80)) ? 1 : 0;
     }
 
     return differ;
@@ -966,13 +1355,17 @@ size_t CassoLinkCapture::CountDiffer (std::span<const Byte> a, size_t aAt, std::
 
 bool CassoLinkCapture::IsUnique (std::span<const Byte> read, size_t start, size_t length)
 {
-    bool  unique = true;
+    const Byte  * bytes  = read.data();
+    size_t        size   = read.size();
+    bool          unique = true;
 
 
 
-    for (size_t other = start + kAlignBytes / 2; unique && other + s_kWindowDrift < start + length && other + kAlignBytes <= read.size(); other++)
+    //  Most places differ in the first byte, and are passed over without a
+    //  call.
+    for (size_t other = start + kAlignBytes / 2; unique && other + s_kWindowDrift < start + length && other + kAlignBytes <= size; other++)
     {
-        unique = CountDiffer (read, start, read, other, 0) > 0;
+        unique = ((bytes[start] ^ bytes[other]) & 0x7F) != 0 || CountDiffer (read, start, read, other, 0) > 0;
     }
 
     return unique;
@@ -1110,7 +1503,7 @@ void CassoLinkCapture::CountZeros (const std::vector<Byte> & bytes, const std::v
         Byte    third  = bytes[each + 2] | 0x80;
         bool    disk   = first == s_kProlog0     && second == s_kProlog1 && (third == s_kAddress16 || third == s_kAddress13);
         bool    rdos   = first == s_kRdosProlog0 && second == s_kProlog1 && third == s_kRdosAddress;
-        size_t  data   = disk ? FindDataField (bytes, each) : SIZE_MAX;
+        size_t  data   = disk ? FindDataField (bytes, each, DiskFieldKind::Sixteen) : SIZE_MAX;
 
         if (disk || rdos)
         {
@@ -1739,27 +2132,31 @@ void CassoLinkCapture::ToBits (const Stream & stream, std::vector<uint8_t> & out
 //
 //  CassoLinkCapture::FindDataField
 //
-//  The first nibble of the data field after the 16-sector address field at
+//  The first nibble of the data field after the address field of a format at
 //  `at`: the bytes after the first prolog within s_kDataWithin of the
-//  address field's end, D5 then AA, or BB as Archon's, marks ignored. A
-//  byte read at the data field's write splice can be a D5. SIZE_MAX when `at` isn't an address
-//  field or the data field doesn't fit.
+//  address field's end, marks ignored. A 16-sector field's is D5 then AA, or
+//  BB as Archon's, then any byte, and a 13-sector field's is D5 AA AD. A
+//  byte read at the data field's write splice can be a D5. SIZE_MAX when `at`
+//  isn't an address field or the data field doesn't fit.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-size_t CassoLinkCapture::FindDataField (std::span<const Byte> bytes, size_t at)
+size_t CassoLinkCapture::FindDataField (std::span<const Byte> bytes, size_t at, DiskFieldKind kind)
 {
     size_t  data    = SIZE_MAX;
-    bool    address = at + s_kMarkerBytes <= bytes.size() && (bytes[at] | 0x80) == s_kProlog0 && (bytes[at + 1] | 0x80) == s_kProlog1 && (bytes[at + 2] | 0x80) == s_kAddress16;
+    size_t  nibbles = (size_t) DiskFieldFormat::GetBodyLength (kind) + 1;
+    bool    address = IsAddressAt (bytes, at, kind);
+    bool    is16    = kind == DiskFieldKind::Sixteen;
 
 
 
     for (size_t each = at + s_kMarkerBytes; address && data == SIZE_MAX && each < at + s_kMarkerBytes + s_kDataWithin; each++)
     {
-        bool  fits = each + 3 + NibbleFormat::kDataNibbleCount <= bytes.size();
-
+        bool  fits   = each + s_kPrologBytes + nibbles <= bytes.size();
         Byte  second = fits ? (Byte) (bytes[each + 1] | 0x80) : 0;
-        bool  prolog = fits && (bytes[each] | 0x80) == s_kProlog0 && (second == s_kProlog1 || second == s_kOtherProlog1);
+        Byte  third  = fits ? (Byte) (bytes[each + 2] | 0x80) : 0;
+        bool  marks  = is16 ? second == s_kProlog1 || second == s_kOtherProlog1 : second == s_kProlog1 && third == s_kData;
+        bool  prolog = fits && (bytes[each] | 0x80) == s_kProlog0 && marks;
 
         data = prolog ? each + 3 : data;
     }
@@ -1808,7 +2205,7 @@ bool CassoLinkCapture::RepairFields (const Position & position, std::vector<Byte
 
     for (size_t at = 0; at < length; at++)
     {
-        size_t  data  = FindDataField (around, at);
+        size_t  data  = FindDataField (around, at, DiskFieldKind::Sixteen);
         bool    fixed = data == SIZE_MAX || decodes (around, data);
 
         for (size_t read = 0; !fixed && read < position.reads.size(); read++)
@@ -1819,7 +2216,7 @@ bool CassoLinkCapture::RepairFields (const Position & position, std::vector<Byte
             {
                 bool    same   = std::equal (around.begin() + (ptrdiff_t) at, around.begin() + (ptrdiff_t) (at + s_kMarkerBytes), bytes.begin() + (ptrdiff_t) other,
                                              [] (Byte mine, Byte read) { return (mine | 0x80) == (read | 0x80); });
-                size_t  theirs = same ? FindDataField (bytes, other) : SIZE_MAX;
+                size_t  theirs = same ? FindDataField (bytes, other, DiskFieldKind::Sixteen) : SIZE_MAX;
 
                 if (theirs != SIZE_MAX && decodes (bytes, theirs))
                 {
@@ -1848,14 +2245,18 @@ bool CassoLinkCapture::RepairFields (const Position & position, std::vector<Byte
 //
 //  CassoLinkCapture::IsAddressAt
 //
-//  Whether a 16-sector address field's prolog is at a byte, with room for
-//  the field after it.
+//  Whether the prolog of an address field of a format is at a byte, with
+//  room for the field after it.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-bool CassoLinkCapture::IsAddressAt (std::span<const Byte> bytes, size_t at)
+bool CassoLinkCapture::IsAddressAt (std::span<const Byte> bytes, size_t at, DiskFieldKind kind)
 {
-    return at + s_kMarkerBytes <= bytes.size() && (bytes[at] | 0x80) == s_kProlog0 && (bytes[at + 1] | 0x80) == s_kProlog1 && (bytes[at + 2] | 0x80) == s_kAddress16;
+    Byte  third = kind == DiskFieldKind::Thirteen ? s_kAddress13 : s_kAddress16;
+
+
+
+    return at + s_kMarkerBytes <= bytes.size() && (bytes[at] | 0x80) == s_kProlog0 && (bytes[at + 1] | 0x80) == s_kProlog1 && (bytes[at + 2] | 0x80) == third;
 }
 
 
@@ -1866,8 +2267,8 @@ bool CassoLinkCapture::IsAddressAt (std::span<const Byte> bytes, size_t at)
 //
 //  CassoLinkCapture::FindNextField
 //
-//  The next address field after the one at a byte, within s_kNextWithin
-//  bytes, or SIZE_MAX.
+//  The next 16-sector address field after the one at a byte, within
+//  s_kNextWithin bytes, or SIZE_MAX.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -1879,7 +2280,7 @@ size_t CassoLinkCapture::FindNextField (std::span<const Byte> bytes, size_t at)
 
     for (size_t each = at + s_kMarkerBytes; next == SIZE_MAX && each < at + s_kNextWithin && each < bytes.size(); each++)
     {
-        next = IsAddressAt (bytes, each) ? each : next;
+        next = IsAddressAt (bytes, each, DiskFieldKind::Sixteen) ? each : next;
     }
 
     return next;
@@ -1945,7 +2346,7 @@ bool CassoLinkCapture::RepairProlog (const Position & position, std::vector<Byte
 
     for (size_t at = 0; at < ioRevolution.size(); at++)
     {
-        size_t  data = FindDataField (ioRevolution, at);
+        size_t  data = FindDataField (ioRevolution, at, DiskFieldKind::Sixteen);
 
         if (data != SIZE_MAX)
         {
@@ -1974,8 +2375,8 @@ bool CassoLinkCapture::RepairProlog (const Position & position, std::vector<Byte
 
     for (size_t at = 0; at < ioRevolution.size(); at++)
     {
-        size_t  data  = IsAddressAt (ioRevolution, at) ? FindDataField (ioRevolution, at) : SIZE_MAX;
-        size_t  next  = IsAddressAt (ioRevolution, at) ? FindNextField (ioRevolution, at) : SIZE_MAX;
+        size_t  data  = IsAddressAt (ioRevolution, at, DiskFieldKind::Sixteen) ? FindDataField (ioRevolution, at, DiskFieldKind::Sixteen) : SIZE_MAX;
+        size_t  next  = IsAddressAt (ioRevolution, at, DiskFieldKind::Sixteen) ? FindNextField (ioRevolution, at) : SIZE_MAX;
         bool    fixed = next == SIZE_MAX || (data != SIZE_MAX && getProlog (ioRevolution, data) == usual);
 
         for (size_t read = 0; !fixed && read < position.reads.size(); read++)
@@ -1986,7 +2387,7 @@ bool CassoLinkCapture::RepairProlog (const Position & position, std::vector<Byte
             {
                 bool    same      = std::equal (ioRevolution.begin() + (ptrdiff_t) at, ioRevolution.begin() + (ptrdiff_t) (at + s_kMarkerBytes), bytes.begin() + (ptrdiff_t) other,
                                                 [] (Byte mine, Byte theirs) { return (mine | 0x80) == (theirs | 0x80); });
-                size_t  theirs    = same ? FindDataField (bytes, other) : SIZE_MAX;
+                size_t  theirs    = same ? FindDataField (bytes, other, DiskFieldKind::Sixteen) : SIZE_MAX;
                 size_t  theirNext = same ? FindNextField (bytes, other) : SIZE_MAX;
 
                 if (theirs == SIZE_MAX || theirNext == SIZE_MAX || getProlog (bytes, theirs) != usual || (mustDecode && !decodes (bytes, theirs)))
@@ -2105,6 +2506,43 @@ void CassoLinkCapture::UniteSyncZeros (std::map<int, Stream> & ioStreams)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  CassoLinkCapture::IsDataRun
+//
+//  Whether the run of FF of `count` bytes from `first` is data, not sync
+//  bytes: the stream's zero bits are counted, some byte has one or more
+//  after it, and fewer than half the run's bytes do. Lode Runner's track
+//  31.5 has a run of 32 in a sector. On a track whose sync bytes come in
+//  shorter runs, as a raw write's erase has, that run is otherwise the
+//  longest, and FitGap stretches the sector.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool CassoLinkCapture::IsDataRun (std::span<const Byte> bytes, std::span<const uint8_t> zeros, size_t first, size_t count)
+{
+    size_t  length = bytes.size();
+    size_t  synced = 0;
+
+
+
+    if (length == 0 || zeros.size() != length || std::none_of (zeros.begin(), zeros.end(), [] (uint8_t each) { return each > 0; }))
+    {
+        return false;
+    }
+
+    for (size_t at = first; at < first + count; at++)
+    {
+        synced += zeros[at % length] > 0 ? 1 : 0;
+    }
+
+    return synced * 2 < count;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  CassoLinkCapture::FindGap
 //
 //  The track's gap: its longest run of sync bytes, s_kGapSyncs or more,
@@ -2132,7 +2570,7 @@ bool CassoLinkCapture::FindGap (const Stream & stream, size_t & outFirst, size_t
 
         run = (sync && run < length) ? run + 1 : 0;
 
-        if (run > longest)
+        if (run > longest && !IsDataRun (stream.bytes, stream.zeros, at + 1 - run, run))
         {
             longest  = run;
             outEnd   = at + 1;
@@ -2160,8 +2598,11 @@ bool CassoLinkCapture::FindGap (const Stream & stream, size_t & outFirst, size_t
 //  A sync byte may have none but the last s_kResyncBytes of a run, which
 //  frame the bytes after it again: a gap's noise and sync bytes are read in another time than they
 //  take on the disk, and every byte after the gap is that much off. A gap
-//  is often two runs with a stray byte between. Nothing changes for a track
-//  without a gap, or with no revolution timed.
+//  is often two runs with a stray byte between. A track aligned as noisy
+//  has its weak stretches fitted first (FitWeakZeros): their length is
+//  only FitNoise's estimate from the share of one bits the noise has, which
+//  made Lode Runner's track 30 a fifth of a turn too long. Nothing changes
+//  for a track with neither, or with no revolution timed.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -2172,12 +2613,31 @@ void CassoLinkCapture::FitGap (Stream & ioStream, double bits)
     size_t                                  length  = ioStream.bytes.size();
     size_t                                  run     = 0;
     ptrdiff_t                               missing = 0;
+    ptrdiff_t                               start   = 0;
     std::vector<std::pair<size_t, size_t>>  runs;
 
 
 
-    if (bits <= 0.0 || !FindGap (ioStream, first, end))
+    if (bits <= 0.0)
     {
+        return;
+    }
+
+    missing = (ptrdiff_t) std::llround (bits) - (ptrdiff_t) ioStream.bits.size();
+    start   = missing;
+
+    if (ioStream.noisy && ioStream.weakZeros.size() == length)
+    {
+        FitWeakZeros (ioStream.weak, ioStream.weakZeros, missing);
+    }
+
+    if (!FindGap (ioStream, first, end))
+    {
+        if (missing != start)
+        {
+            ToBits (ioStream, ioStream.bits, ioStream.starts);
+        }
+
         return;
     }
 
@@ -2194,7 +2654,7 @@ void CassoLinkCapture::FitGap (Stream & ioStream, double bits)
             continue;
         }
 
-        if (run >= s_kGapSyncs)
+        if (run >= s_kGapSyncs && !IsDataRun (ioStream.bytes, ioStream.zeros, at - run, run))
         {
             runs.push_back ({ run, at - run });
         }
@@ -2204,9 +2664,7 @@ void CassoLinkCapture::FitGap (Stream & ioStream, double bits)
 
     std::sort (runs.rbegin(), runs.rend());
 
-    missing = (ptrdiff_t) std::llround (bits) - (ptrdiff_t) ioStream.bits.size();
-
-    for (const auto & [count, start] : runs)
+    for (const auto & [count, runStart] : runs)
     {
         bool  changed = true;
 
@@ -2214,7 +2672,7 @@ void CassoLinkCapture::FitGap (Stream & ioStream, double bits)
         {
             changed = false;
 
-            for (size_t at = start; at < start + count && missing != 0; at++)
+            for (size_t at = runStart; at < runStart + count && missing != 0; at++)
             {
                 uint8_t  & zeros = ioStream.zeros[at % length];
 
@@ -2224,7 +2682,7 @@ void CassoLinkCapture::FitGap (Stream & ioStream, double bits)
                     missing--;
                     changed = true;
                 }
-                else if (missing < 0 && zeros > (at + s_kResyncBytes >= start + count ? 1 : 0))
+                else if (missing < 0 && zeros > (at + s_kResyncBytes >= runStart + count ? 1 : 0))
                 {
                     zeros--;
                     missing++;
@@ -2235,6 +2693,52 @@ void CassoLinkCapture::FitGap (Stream & ioStream, double bits)
     }
 
     ToBits (ioStream, ioStream.bits, ioStream.starts);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CassoLinkCapture::FitWeakZeros
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void CassoLinkCapture::FitWeakZeros (const std::vector<bool> & weak, std::vector<uint8_t> & ioWeakZeros, ptrdiff_t & ioMissing)
+{
+    size_t  count   = std::min (weak.size(), ioWeakZeros.size());
+    bool    changed = true;
+
+
+
+    while (ioMissing != 0 && changed)
+    {
+        changed = false;
+
+        for (size_t at = 0; at < count && ioMissing != 0; at++)
+        {
+            uint8_t  & zeros = ioWeakZeros[at];
+
+            if (!weak[at])
+            {
+                continue;
+            }
+
+            if (ioMissing > 0 && zeros < UINT8_MAX)
+            {
+                zeros++;
+                ioMissing--;
+                changed = true;
+            }
+            else if (ioMissing < 0 && zeros > 0)
+            {
+                zeros--;
+                ioMissing++;
+                changed = true;
+            }
+        }
+    }
 }
 
 

@@ -172,6 +172,7 @@ public:
     //  machine's ROM runs FOUT itself, for PRINT's own rounding.
     static std::string  FormatReal      (const std::array<Byte, 5> & bytes);
     std::string         FormatRealByRom (const std::array<Byte, 5> & bytes) const;
+    std::string         RunFout         (const std::array<Byte, 5> & bytes) const;
 
     //  The rows LIST prints for the lines.
     static std::vector<std::string>  GetListRows (const std::vector<BasicLine> & lines);
@@ -216,5 +217,6 @@ private:
     static BasicType    GetType    (Byte first, Byte second);
     static bool         IsFunction (Byte first, Byte second);
 
-    Peek  m_peek;
+    Peek                                                   m_peek;
+    mutable std::map<std::array<Byte, 5>, std::string>     m_realTexts;      // FOUT's text for each value formatted so far
 };

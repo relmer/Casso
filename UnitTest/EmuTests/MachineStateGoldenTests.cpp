@@ -2,6 +2,7 @@
 
 #include "TestMachine.h"
 #include "HResultAssert.h"
+#include "Core/MachineConfig.h"
 #include "Core/StateWriter.h"
 #include "Core/TextEncoding.h"
 #include "Debugger/Reverse/KeyframeCodec.h"
@@ -12,6 +13,7 @@
 #include "Devices/Floppy35/Gcr35Track.h"
 #include "FakeDiskFileIo.h"
 #include "Machines/Apple2/Common/NibbleFormat.h"
+#include "Machines/Apple2/Common/ThunderClockCard.h"
 #include "Shell/MachineStateStream.h"
 
 using namespace Microsoft::VisualStudio::CppUnitTestFramework;
@@ -25,7 +27,8 @@ using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 //  MachineStateGoldenTests
 //
 //  The saved-state bytes of every shipped machine, and of an enhanced //e
-//  with every storage card, at fixed points of a fixed run: a power-on with a
+//  with every storage card, a memory expansion card and a ThunderClock, at
+//  fixed points of a fixed run: a power-on with a
 //  pattern disk spinning, a reset and a power cycle. Each state's checksum is
 //  compared with a constant, so a change to the layout of any part's state
 //  fails here. A change that is meant to alter the layout updates the
@@ -52,15 +55,15 @@ public:
 
     static constexpr Golden  kShipped[] =
     {
-        { "Apple2",          { 0x60486C4D44C63AB6, 0x781301E415327A79, 0xC01407DA484C6E60 } },
-        { "Apple2Plus",      { 0x5F92A70555EF9277, 0x9BD3C8D6A70D4782, 0x7F13FB5EDDFE84BF } },
-        { "Apple2e",         { 0xD8C3E95E44ADE1EA, 0xDC3337A7B79D67DD, 0xD4D4D8C7F91F6B4A } },
-        { "Apple2eEnhanced", { 0xA66D828D21EB9405, 0x415E1254F971ACEE, 0xDDDFC1FCFC5FC6E2 } },
-        { "Apple2c",         { 0xA8A1B6BE6C06C7A1, 0x091FD26BFC74AABC, 0xEA7B3C12DD06E2C2 } },
-        { "Apple2cPlus",     { 0x9162F0CDB518A40C, 0xE0C96E100E896E0E, 0x4DC56D542A2118A3 } },
+        { "Apple2",          { 0xB3BCB9AECC278387, 0x14A98306AF041A20, 0x9CB48E4194D8597C } },
+        { "Apple2Plus",      { 0x0BC8D2627B83B83E, 0x2CBE090B1F66AEEE, 0x2198B2CEFDAC6EBB } },
+        { "Apple2e",         { 0x5E2B326AD34AAD85, 0x3D985F41444AEF54, 0x553310FC854BA703 } },
+        { "Apple2eEnhanced", { 0xFB7ABC001A7CA1FD, 0xEC052184FE4DFF90, 0x05FAF00B53353EFE } },
+        { "Apple2c",         { 0x5307FFDAF32BB073, 0xA3D95521DF063A5D, 0xA7C6D11AEF3ACA67 } },
+        { "Apple2cPlus",     { 0xB29A802A15BD51BA, 0xC881F15F14AC9EAD, 0x6C89D6E5B81E30A2 } },
     };
 
-    static constexpr uint64_t  kEveryCard[kPoints] = { 0xE0CBAA98F384180A, 0x8F92B2C831CA749B, 0x498CFB3E7074AB7E };
+    static constexpr uint64_t  kEveryCard[kPoints] = { 0xE199F9A066BF46D9, 0x95CAB3850EFD4A9A, 0xCB118F2ED5DA2011 };
 
 
     TEST_METHOD (EachShippedMachineSavesTheSameBytes)
@@ -83,6 +86,25 @@ public:
     }
 
 
+    //  With slot 0 empty, a ][+ is the machine it was before a Language Card
+    //  was in its default setup, with the same bytes.
+    TEST_METHOD (APlusWithAnEmptySlotZeroSavesTheSameBytes)
+    {
+        constexpr uint64_t  kSums[kPoints] = { 0x5A05B3768F4A9C91, 0x00A3EA245B267FC0, 0xCA1C939BA5690D75 };
+        TestMachine         machine ("Apple2Plus", TestMachine::Slots::AsShipped, [] (MachineConfig & config, MachineBuildServices &)
+        {
+            config.languageCard = false;
+            std::erase_if (config.internalDevices, [] (const InternalDevice & device) { return device.type == kpszLanguageCardDevice; });
+        });
+
+
+
+        MountPatternDisk (machine);
+        Assert::AreEqual (std::wstring(), CheckRun (machine, kSums, L"a ][+ with slot 0 empty"));
+    }
+
+
+    //  The ThunderClock's text is a fixed time, copied after the power on.
     TEST_METHOD (AMachineWithEveryStorageCardSavesTheSameBytes)
     {
         FakeDiskFileIo                       io;
@@ -113,14 +135,36 @@ public:
         cards[2].ports[0].device = kpszApple35DriveDevice;
         cards[3].ports[0].device = kpszProFile5Device;
 
-        TestMachine  machine ("Apple2eEnhanced", TestMachine::Slots::Empty, cards, io);
+        TestMachine  machine ("Apple2eEnhanced", TestMachine::Slots::Empty, cards, io, AddMemoryAndClock);
 
         machine.PowerCycle();
+
+        Assert::AreEqual<size_t> (1, machine.GetRefs().thunderClocks.size());
+        machine.GetRefs().thunderClocks[0]->SetTimeSource ([] { return HostTime(); });
+        machine.GetMemoryBus().WriteByte (machine.GetRefs().thunderClocks[0]->GetStart(), 0);
 
         AssertSucceeded (machine.GetStorage().InsertFloppy (FloppyMedium::ThreePointFiveInch, 5, 0, "unidisk.po", diagnosis, error), L"the UniDisk 3.5's disk");
         AssertSucceeded (machine.GetStorage().InsertFloppy (FloppyMedium::ThreePointFiveInch, 4, 0, "apple35.po", diagnosis, error), L"the 3.5 drive's disk");
 
         Assert::AreEqual (std::wstring(), CheckRun (machine, kEveryCard, L"every storage card"));
+    }
+
+
+    static void AddMemoryAndClock (MachineConfig & config, MachineBuildServices &)
+    {
+        SlotConfig  memory;
+        SlotConfig  clock;
+
+
+
+        memory.slot     = 6;
+        memory.device   = kpszMemoryExpansionDevice;
+        memory.memoryKB = 256;
+        clock.slot      = 1;
+        clock.device    = kpszThunderClockDevice;
+
+        config.slots.push_back (memory);
+        config.slots.push_back (clock);
     }
 
 

@@ -56,6 +56,11 @@ JsonValue ReplyJson::MakeDiskSpec (const DiskBreakSpec & spec, const std::option
 
     members.emplace_back ("event", MakeString (GetDiskEventName (spec.event)));
 
+    if (spec.slot.has_value())
+    {
+        members.emplace_back ("slot", MakeNumber (*spec.slot));
+    }
+
     if (spec.drive != DiskDriveFilter::Either)
     {
         members.emplace_back ("drive", MakeNumber (DiskBreakSpec::GetDriveNumber (spec.drive)));

@@ -3,22 +3,7 @@
 #include "Ui/Scene/DeskScene.h"
 
 #include "Render/SceneCamera.h"
-
-
-
-
-// The room's two ceiling fixtures in WORLD space -- the one basis every
-// device's placement is expressed in, so it is the only place they can live
-// if shading and shadowing are to agree about where the light is.
-//
-// World is the desk's axes remapped by MakeDeviceWorld: desk x stays x, desk
-// z (up) becomes world y, and desk y (back) becomes world -z. World y = 0 is
-// the desk surface, which is where the drives stand.
-static constexpr float   s_kRoomLightsWorld[2][3] =
-{
-    { -610.0f, 1524.0f, 450.0f },     // 2 ft left, 5 ft up, slightly forward
-    { 2134.0f, 1524.0f, 450.0f },     // 7 ft right, same height
-};
+#include "Ui/Scene/SceneLighting.h"
 
 
 
@@ -226,12 +211,14 @@ void DeskScene::BuildDerivedGeometry()
     {
         m_extraShadowVerts[(size_t) kind].clear();
         m_extraDiskVerts[(size_t) kind].clear();
+        m_extraDoorVerts[(size_t) kind][0].clear();
+        m_extraDoorVerts[(size_t) kind][1].clear();
 
         if (m_hasExtraModel[(size_t) kind])
         {
             BuildContactShadow (m_extraModels[(size_t) kind], kShadowMarginSideMm, kShadowMarginDepthMm,
                                 m_extraShadowVerts[(size_t) kind]);
-            m_extraModels[(size_t) kind].BuildDiskInSlot (m_extraDiskVerts[(size_t) kind]);
+            BuildExtraParts ((size_t) kind);
         }
     }
 
@@ -240,6 +227,33 @@ void DeskScene::BuildDerivedGeometry()
     m_lampsDirty   = true;
 
     TouchGeometry();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DeskScene::BuildExtraParts
+//
+//  The disk in a 3.5-inch drive's slot, and a second card's Disk II's door,
+//  closed and open.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DeskScene::BuildExtraParts (size_t kind)
+{
+    if (kind != (size_t) DeskDriveModel::DiskII)
+    {
+        m_extraModels[kind].BuildDiskInSlot (m_extraDiskVerts[kind]);
+    }
+
+    if (!m_extraModels[kind].DoorVerts().empty())
+    {
+        m_extraModels[kind].PoseDoor (0.0f, m_extraDoorVerts[kind][0]);
+        m_extraModels[kind].PoseDoor (1.0f, m_extraDoorVerts[kind][1]);
+    }
 }
 
 
@@ -455,24 +469,18 @@ void DeskScene::SetModelLighting (const DeskSceneModel & model,
                                   bool                   lampOn,
                                   const float            lampRgb[3])
 {
-    Dxui3DRenderer::Lighting   lighting;
+    Dxui3DRenderer::Lighting   lighting    = SceneLighting::MakeRoomLighting (world);
     float                      toModel[16] = {};
+    bool                       inverted    = false;
 
 
 
-    // Where the fixtures are for THIS device, solved from its placement
-    // rather than assumed. The model used to carry its own copy, offset by
-    // its own x-center, which quietly lit every device as though it stood on
-    // the desk's center line: both drives took identical light no matter
-    // where the row put them. That was invisible while nothing cast a
-    // shadow, and it stops being invisible the moment something does -- a
-    // face can shade lit while the shadow map, which works in real world
-    // space, says it is occluded. One basis for both, or they disagree.
-    if (SceneCamera::Inverse44 (world, toModel))
-    {
-        SceneCamera::TransformPoint (toModel, s_kRoomLightsWorld[0], lighting.light0);
-        SceneCamera::TransformPoint (toModel, s_kRoomLightsWorld[1], lighting.light1);
-    }
+    // MakeRoomLighting moves the fixtures into this device's space through
+    // its placement, so shading and the world-space shadow maps agree about
+    // where the light is. The mirror below takes the eye through the same
+    // inverse.
+    inverted = SceneCamera::Inverse44 (world, toModel);
+    IGNORE_RETURN_VALUE (inverted, false);
 
     // The shadow lookup goes from THIS device's model space straight to the
     // light's clip space, so its placement rides in the matrix and the pixel
@@ -492,71 +500,6 @@ void DeskScene::SetModelLighting (const DeskSceneModel & model,
         // there prints a phantom of a device that is not on screen.
         lighting.shadowStrength = m_stripPass ? 0.0f : kShadowStrength;
     }
-
-    // The lights are moved into model space through the inverse placement, so
-    // for a device placed at a uniform scale below 1, every light is farther
-    // away by 1 / scale, and the falloff dimmed it. The reference distance is
-    // scaled to match, so a scaled device is lit as brightly as at full size.
-    {
-        float  scale = std::sqrt (world[0] * world[0] + world[1] * world[1] + world[2] * world[2]);
-
-
-
-        lighting.refDist = (scale > 0.0f) ? DeskSceneModel::kLightRefMm / scale : DeskSceneModel::kLightRefMm;
-    }
-
-    lighting.span    = DeskSceneModel::kShadeSpan;
-    lighting.gain    = 2.05f;
-
-    // Every model shares the same axis convention -- X right, Y back, Z up --
-    // so one direction serves them all: the seated eye is in front (-Y) and
-    // about ten degrees above, looking down.
-    lighting.eye[0] =  0.0f;
-    lighting.eye[1] = -0.985f;
-    lighting.eye[2] =  0.174f;
-
-    // Molded plastic has a broad soft sheen, and without it relief on a face
-    // viewed near head-on has nothing to read by: the flanks foreshorten to
-    // a pixel or two at this camera angle, while a highlight on the rounded
-    // edge stays put. A wide lobe, because a matte case is not a mirror.
-    lighting.specStrength = 0.22f;
-    lighting.specPower    = 20.0f;
-
-    // Ceiling bounce above, desk bounce below -- and BOTH generous, because
-    // two ceiling fixtures alone cannot light a room. A vertical front face
-    // catches only about a fifth of a lamp directly overhead (N.L ~ 0.2), so
-    // a scene lit by those two lights and a token 0.16 floor rendered a
-    // cream-colored case as mid-gray. What actually lights the front of a
-    // machine on a desk is the room: walls, ceiling, window, the desk
-    // itself. That is what this stands in for, so it carries real weight
-    // rather than just keeping shadows off pure black.
-    //
-    // Slightly warm above and warmer still below, since the bounce picks up
-    // the desk's own color on the way back up.
-    //
-    // SPREAD FURTHER APART THAN THEY WERE, around the same midpoint. The
-    // shader takes ambient as lerp(down, up, n.z), so how far apart these two
-    // sit IS how much a shadowed surface can still say about which way it
-    // faces -- and it was barely anything: a vertical wall landed at the
-    // midpoint, 85% of the flat lid beside it.
-    //
-    // That is what made the //c's lid ribs go thin under the monitor. A
-    // groove reads by the contrast between its two walls, the direct term
-    // supplies that contrast, and inside a shadow the direct term is mostly
-    // gone -- leaving the ribs to be drawn by a 15% ambient difference, which
-    // is a hairline where the lit ones are bands. Widening the spread is the
-    // fix that does not touch the shadow: relief keeps its modeling in the
-    // dark, exactly as relief does in a real room, where what fills a shadow
-    // is sky and bounce and not a uniform gray.
-    //
-    // The MIDPOINT is held, so nothing facing the viewer changes value at
-    // all. Only the difference between up-facing and down-facing grows.
-    lighting.ambientUp[0]   = 0.359f;
-    lighting.ambientUp[1]   = 0.350f;
-    lighting.ambientUp[2]   = 0.331f;
-    lighting.ambientDown[0] = 0.208f;
-    lighting.ambientDown[1] = 0.200f;
-    lighting.ambientDown[2] = 0.181f;
 
     // The device's own lamp, as a light rather than baked spill. It sits at
     // the lens and radiates the way the lens faces (-Y, toward the viewer),
@@ -1405,28 +1348,12 @@ HRESULT DeskScene::RenderShadowMaps (const DeskSceneComposition & comp,
 
     for (int k = 0; k < 2; k++)
     {
-        float  view[16] = {};
-        float  proj[16] = {};
-        float  dx       = s_kRoomLightsWorld[k][0] - center[0];
-        float  dy       = s_kRoomLightsWorld[k][1] - center[1];
-        float  dz       = s_kRoomLightsWorld[k][2] - center[2];
-        float  dist     = std::sqrt (dx * dx + dy * dy + dz * dz);
-        float  fovY     = 0.0f;
         float  mvp[16]  = {};
 
-        if (dist <= radius * 1.01f)
+        if (!SceneLighting::TryMakeLightViewProj (k, center, radius, m_lightVp[k]))
         {
             continue;
         }
-
-        // Just wide enough to hold the sphere, with a little air so a texel
-        // at the very edge is never the one being read.
-        fovY = 2.0f * std::asin ((std::min) (0.99f, radius / dist)) * 1.08f;
-
-        SceneCamera::LookAtRH         (s_kRoomLightsWorld[k], center, view);
-        SceneCamera::PerspectiveFovRH (fovY, 1.0f, (std::max) (1.0f, dist - radius),
-                                        dist + radius, proj);
-        SceneCamera::Mul44            (view, proj, m_lightVp[k]);
 
         hr = m_renderer.BeginShadowPass (k, kShadowMapTexels);
         CHRA (hr);
@@ -1927,6 +1854,32 @@ Error:
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  DeskScene::IsDiskIiPairDrive
+//
+//  Whether an extra is one of a second Disk II card's two drives, with both
+//  on the desk.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DeskScene::IsDiskIiPairDrive (int index) const
+{
+    const ExtraDrive  & extra      = m_extras[(size_t) index];
+    auto                isSameCard = [&extra] (const ExtraDrive & other)
+    {
+        return other.drive.model == DeskDriveModel::DiskII && other.drive.slot == extra.drive.slot;
+    };
+
+
+
+    return extra.drive.model == DeskDriveModel::DiskII && std::count_if (m_extras.begin(), m_extras.end(), isSameCard) > 1;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  DeskScene::DrawExtras
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -1952,6 +1905,8 @@ HRESULT DeskScene::DrawExtras (const DeskSceneComposition & comp, const D3D11_VI
         const ExtraDrive  & extra   = m_extras[(size_t) i];
         size_t              kind    = (size_t) extra.drive.model;
         size_t              lit     = extra.lampOn ? 1 : 0;
+        size_t              open    = extra.hasDisk ? 0 : 1;
+        size_t              number  = (size_t) std::clamp (extra.drive.drive, 0, 1);
         float               mvp[16] = {};
 
 
@@ -1962,13 +1917,38 @@ HRESULT DeskScene::DrawExtras (const DeskSceneComposition & comp, const D3D11_VI
         }
 
         SceneCamera::Mul44 (comp.extraWorld[i], comp.viewProj, mvp);
-        SetModelLighting (m_extraModels[kind], comp.extraWorld[i]);
+
+        // A Disk II's lamp lights its faceplate, as the main pair's do. Its
+        // lamp's shadow map is the main pair's, since the model is the same.
+        if (extra.drive.model == DeskDriveModel::DiskII)
+        {
+            SetModelLighting (m_extraModels[kind], comp.extraWorld[i], extra.lampOn, DriveGlowRgb (DeskDeviceKind::DiskII));
+        }
+        else
+        {
+            SetModelLighting (m_extraModels[kind], comp.extraWorld[i]);
+        }
 
         hr = m_renderer.DrawStatic (m_extraOpaqueMesh[kind],
                                     m_extraModels[kind].OpaqueVerts().data(),
                                     m_extraModels[kind].OpaqueVerts().size(),
                                     m_geometryRev, mvp, false, viewport, true);
         CHRA (hr);
+
+        if (!m_extraDoorVerts[kind][open].empty())
+        {
+            hr = m_renderer.DrawStatic (m_extraDoorMesh[kind][open], m_extraDoorVerts[kind][open].data(), m_extraDoorVerts[kind][open].size(),
+                                        m_geometryRev, mvp, false, viewport, true);
+            CHRA (hr);
+        }
+
+        // The main pair's drive number sticker, on a second card's pair.
+        if (IsDiskIiPairDrive (i) && !m_driveLabelVerts[number].empty())
+        {
+            hr = m_renderer.DrawStatic (m_labelMesh[number], m_driveLabelVerts[number].data(), m_driveLabelVerts[number].size(),
+                                        m_geometryRev, mvp, false, viewport, true);
+            CHRA (hr);
+        }
 
         if (extra.hasDisk && !m_extraDiskVerts[kind].empty())
         {
@@ -2013,14 +1993,14 @@ HRESULT DeskScene::LoadExtraModel (DeskDriveModel model, std::span<const uint8_t
 
 
 
-    hr = m_extraModels[kind].Load (DeskDeviceKind::HardDisk20SC, mesh);
+    hr = m_extraModels[kind].Load ((model == DeskDriveModel::DiskII) ? DeskDeviceKind::DiskII : DeskDeviceKind::HardDisk20SC, mesh);
     CHRA (hr);
 
     m_hasExtraModel[kind] = true;
 
     m_extraShadowVerts[kind].clear();
     BuildContactShadow (m_extraModels[kind], kShadowMarginSideMm, kShadowMarginDepthMm, m_extraShadowVerts[kind]);
-    m_extraModels[kind].BuildDiskInSlot (m_extraDiskVerts[kind]);
+    BuildExtraParts (kind);
 
     m_lampsDirty = true;
     TouchGeometry();
@@ -2051,16 +2031,12 @@ void DeskScene::SetDrivePlan (const std::vector<DeskDrivePlacement> & plan)
 
     for (const DeskDrivePlacement & placed : plan)
     {
-        bool  isDiskII = DeskDrivePlan::IsDiskII (placed.drive.model);
-
-
-
         if (placed.spot == DeskDriveSpot::DriveBar)
         {
             continue;
         }
 
-        if (isDiskII)
+        if (DeskDrivePlan::IsMainDiskII (placed.drive))
         {
             m_driveSpot = placed.spot;
 
@@ -2217,7 +2193,7 @@ void DeskScene::BuildLampGlow (const DeskSceneModel                & model,
                                const float                           rgb[3],
                                std::vector<Dxui3DRenderer::Vertex> & out)
 {
-    constexpr int  kBandCount = (int) (sizeof (kGlowProfile) / sizeof (kGlowProfile[0]));
+    constexpr int  kBandCount = (int) (sizeof (SceneLighting::kGlowProfile) / sizeof (SceneLighting::kGlowProfile[0]));
 
 
 
@@ -2230,12 +2206,12 @@ void DeskScene::BuildLampGlow (const DeskSceneModel                & model,
     }
 
     const DeskLampAnchor &  lamp    = model.Lamps()[0];
-    float                   y       = lamp.frontY - kGlowLiftMm;
+    float                   y       = lamp.frontY - SceneLighting::kGlowLiftMm;
     float                   slopeX  = 0.0f;
     float                   slopeZ  = 0.0f;
     float                   lo[3]   = {};
     float                   hi[3]   = {};
-    float                   outer   = kGlowProfile[(int) (sizeof (kGlowProfile) / sizeof (kGlowProfile[0])) - 1].radiusScale;
+    float                   outer   = SceneLighting::kGlowProfile[(int) (sizeof (SceneLighting::kGlowProfile) / sizeof (SceneLighting::kGlowProfile[0])) - 1].radiusScale;
     float                   radiusX = lamp.radiusX;
     float                   radiusZ = lamp.radiusZ;
 
@@ -2251,9 +2227,9 @@ void DeskScene::BuildLampGlow (const DeskSceneModel                & model,
     if (outer > 0.0f)
     {
         radiusX = (std::min) (radiusX, (std::min) (lamp.center[0] - lo[0], hi[0] - lamp.center[0])
-                                       * kGlowEdgeMargin / outer);
+                                       * SceneLighting::kGlowEdgeMargin / outer);
         radiusZ = (std::min) (radiusZ, (std::min) (lamp.center[2] - lo[2], hi[2] - lamp.center[2])
-                                       * kGlowEdgeMargin / outer);
+                                       * SceneLighting::kGlowEdgeMargin / outer);
     }
 
     // Elliptical, following the lens's own proportions: a circular glow over
@@ -2272,7 +2248,7 @@ void DeskScene::BuildLampGlow (const DeskSceneModel                & model,
         slopeZ = -lamp.facing[2] / lamp.facing[1];
     }
 
-    auto  vertexAt = [&] (const GlowBand & band, float angle) -> Dxui3DRenderer::Vertex
+    auto  vertexAt = [&] (const SceneLighting::GlowBand & band, float angle) -> Dxui3DRenderer::Vertex
     {
         float  color[3] = {};
         float  dx       = radiusX * band.radiusScale * std::cos (angle);
@@ -2293,19 +2269,19 @@ void DeskScene::BuildLampGlow (const DeskSceneModel                & model,
         };
     };
 
-    for (int i = 0; i < kGlowSegments; i++)
+    for (int i = 0; i < SceneLighting::kGlowSegments; i++)
     {
-        float  a0 = 6.2831853f * (float) i       / (float) kGlowSegments;
-        float  a1 = 6.2831853f * (float) (i + 1) / (float) kGlowSegments;
+        float  a0 = 6.2831853f * (float) i       / (float) SceneLighting::kGlowSegments;
+        float  a1 = 6.2831853f * (float) (i + 1) / (float) SceneLighting::kGlowSegments;
 
-        out.push_back (vertexAt (kGlowProfile[0], 0.0f));
-        out.push_back (vertexAt (kGlowProfile[1], a0));
-        out.push_back (vertexAt (kGlowProfile[1], a1));
+        out.push_back (vertexAt (SceneLighting::kGlowProfile[0], 0.0f));
+        out.push_back (vertexAt (SceneLighting::kGlowProfile[1], a0));
+        out.push_back (vertexAt (SceneLighting::kGlowProfile[1], a1));
 
         for (int band = 1; band < kBandCount - 1; band++)
         {
-            const GlowBand &  inner = kGlowProfile[band];
-            const GlowBand &  outer = kGlowProfile[band + 1];
+            const SceneLighting::GlowBand &  inner = SceneLighting::kGlowProfile[band];
+            const SceneLighting::GlowBand &  outer = SceneLighting::kGlowProfile[band + 1];
 
             out.push_back (vertexAt (inner, a0));
             out.push_back (vertexAt (outer, a0));
@@ -2348,103 +2324,11 @@ void DeskScene::BuildContactShadow (const DeskSceneModel                & model,
 
 
 
-    out.clear();
-
     model.BoundsMin    (boundsMin);
     model.FootprintMin (lo);
     model.FootprintMax (hi);
 
-    if (lo[0] >= hi[0] || lo[1] >= hi[1])
-    {
-        return;
-    }
-
-    float  z = boundsMin[2];
-
-    auto  vertexAt = [&] (float x, float y, float alpha) -> Dxui3DRenderer::Vertex
-    {
-        return Dxui3DRenderer::Vertex { x, y, z, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, alpha };
-    };
-
-    auto  quad = [&] (float x0, float y0, float a0, float x1, float y1, float a1,
-                      float x2, float y2, float a2, float x3, float y3, float a3)
-    {
-        out.push_back (vertexAt (x0, y0, a0));
-        out.push_back (vertexAt (x1, y1, a1));
-        out.push_back (vertexAt (x2, y2, a2));
-
-        out.push_back (vertexAt (x0, y0, a0));
-        out.push_back (vertexAt (x2, y2, a2));
-        out.push_back (vertexAt (x3, y3, a3));
-    };
-
-    // Core: the footprint itself, mostly hidden by the device standing on it
-    // but visible under overhangs and between the feet.
-    quad (lo[0], lo[1], kShadowAlpha, hi[0], lo[1], kShadowAlpha,
-          hi[0], hi[1], kShadowAlpha, lo[0], hi[1], kShadowAlpha);
-
-    // The penumbra's two stops, as a fraction of whichever axis's margin.
-    const float  stops[3][2] =
-    {
-        { 0.0f,           kShadowAlpha    },
-        { kShadowMidStop, kShadowMidAlpha },
-        { 1.0f,           0.0f            },
-    };
-
-    for (int band = 0; band < 2; band++)
-    {
-        float  f0 = stops[band][0],     a0 = stops[band][1];
-        float  f1 = stops[band + 1][0], a1 = stops[band + 1][1];
-        float  s0 = f0 * marginSideMm,  s1 = f1 * marginSideMm;
-        float  d0 = f0 * marginDepthMm, d1 = f1 * marginDepthMm;
-
-        quad (lo[0], lo[1] - d0, a0, hi[0], lo[1] - d0, a0,        // front (-Y)
-              hi[0], lo[1] - d1, a1, lo[0], lo[1] - d1, a1);
-        quad (lo[0], hi[1] + d1, a1, hi[0], hi[1] + d1, a1,        // back (+Y)
-              hi[0], hi[1] + d0, a0, lo[0], hi[1] + d0, a0);
-        quad (lo[0] - s1, lo[1], a1, lo[0] - s0, lo[1], a0,        // left
-              lo[0] - s0, hi[1], a0, lo[0] - s1, hi[1], a1);
-        quad (hi[0] + s0, lo[1], a0, hi[0] + s1, lo[1], a1,        // right
-              hi[0] + s1, hi[1], a1, hi[0] + s0, hi[1], a0);
-    }
-
-    // Corners: a fan per corner, swept through the same two bands so the
-    // penumbra turns the corner instead of squaring off. The sweep rides the
-    // per-axis margins, so it traces an ellipse quadrant, not a circle.
-    const float  corners[4][4] =
-    {
-        { lo[0], lo[1], -1.0f, -1.0f },
-        { hi[0], lo[1],  1.0f, -1.0f },
-        { hi[0], hi[1],  1.0f,  1.0f },
-        { lo[0], hi[1], -1.0f,  1.0f },
-    };
-
-    for (int c = 0; c < 4; c++)
-    {
-        float  cx = corners[c][0];
-        float  cy = corners[c][1];
-
-        for (int band = 0; band < 2; band++)
-        {
-            float  f0 = stops[band][0],     a0 = stops[band][1];
-            float  f1 = stops[band + 1][0], a1 = stops[band + 1][1];
-
-            for (int s = 0; s < kShadowCornerSegs; s++)
-            {
-                float  t0  = 1.5707963f * (float) s       / (float) kShadowCornerSegs;
-                float  t1  = 1.5707963f * (float) (s + 1) / (float) kShadowCornerSegs;
-                float  ux0 = corners[c][2] * std::cos (t0) * marginSideMm;
-                float  uy0 = corners[c][3] * std::sin (t0) * marginDepthMm;
-                float  ux1 = corners[c][2] * std::cos (t1) * marginSideMm;
-                float  uy1 = corners[c][3] * std::sin (t1) * marginDepthMm;
-
-                quad (cx + ux0 * f0, cy + uy0 * f0, a0,
-                      cx + ux1 * f0, cy + uy1 * f0, a0,
-                      cx + ux1 * f1, cy + uy1 * f1, a1,
-                      cx + ux0 * f1, cy + uy0 * f1, a1);
-            }
-        }
-    }
+    SceneLighting::BuildContactShadow (lo, hi, boundsMin[2], marginSideMm, marginDepthMm, out);
 }
 
 
@@ -2575,6 +2459,22 @@ HRESULT DeskScene::DrawLampGlows (const DeskSceneComposition & comp,
         }
 
         SceneCamera::Mul44 (comp.driveWorld[drive], comp.viewProj, mvp);
+
+        hr = m_renderer.DrawStatic (m_driveGlowMesh, m_driveGlowVerts.data(), m_driveGlowVerts.size(), m_geometryRev,
+                                       mvp, false, viewport, true, false);
+        CHRA (hr);
+    }
+
+    for (int i = 0; i < comp.extraCount && i < (int) m_extras.size() && !m_driveGlowVerts.empty(); i++)
+    {
+        const ExtraDrive  & extra = m_extras[(size_t) i];
+
+        if (!comp.IsExtraShown (i) || !extra.lampOn || extra.drive.model != DeskDriveModel::DiskII)
+        {
+            continue;
+        }
+
+        SceneCamera::Mul44 (comp.extraWorld[i], comp.viewProj, mvp);
 
         hr = m_renderer.DrawStatic (m_driveGlowMesh, m_driveGlowVerts.data(), m_driveGlowVerts.size(), m_geometryRev,
                                        mvp, false, viewport, true, false);
@@ -3291,7 +3191,7 @@ void DeskScene::BuildEnvironmentRoom (const float center[3])
     }
 
     // The fixtures, just under the ceiling over each room light.
-    for (const float * light : s_kRoomLightsWorld)
+    for (const float * light : SceneLighting::kRoomLightsWorld)
     {
         float        h     = kEnvLampHalfMm;
         float        y     = y1 - 1.0f;

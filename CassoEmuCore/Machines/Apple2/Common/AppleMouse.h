@@ -154,6 +154,7 @@ public:
     Byte    ReadYInterruptStatus () const { return m_yInt   ? 0x80 : 0x00; }   // $C017 bit 7
     Byte    ReadVblInterrupt     () const { return m_vblInt ? 0x80 : 0x00; }   // $C019 bit 7
     Byte    ReadButton           () const;                                      // $C063 bit 7
+    Byte    PeekButton           () const { return m_hostButton.load (std::memory_order_acquire) ? 0x00 : 0x80; }   // the same byte for the debugger: nothing is journaled
     Byte    ReadMouX1            () const { return m_mouX1; }                   // $C066 bit 7
     Byte    ReadMouY1            () const { return m_mouY1; }                   // $C067 bit 7
 

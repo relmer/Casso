@@ -146,6 +146,21 @@ public:
     }
 
 
+    TEST_METHOD (AnotherImageIsADifferenceOnlyWhenImagesAreCompared)
+    {
+        std::string  saved   = R"({"slots":[],"ports":[{"name":"disk","device":"hd20sc","image":"C:\\A.hdv"}]})";
+        std::string  current = R"({"slots":[],"ports":[{"name":"disk","device":"hd20sc","image":"C:\\B.hdv"}]})";
+        std::string  other   = R"({"slots":[],"ports":[{"name":"disk","device":"","image":"C:\\A.hdv"}]})";
+
+
+
+        Assert::IsTrue  (MachineCards::AreSame (saved, saved,   true));
+        Assert::IsFalse (MachineCards::AreSame (saved, current, true));
+        Assert::IsTrue  (MachineCards::AreSame (saved, current, false));
+        Assert::IsFalse (MachineCards::AreSame (saved, other,   false));
+    }
+
+
     TEST_METHOD (ACardAddedOrRemovedIsAChange)
     {
         AssertChanges (R"({"slots":[]})",

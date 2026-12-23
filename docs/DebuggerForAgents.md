@@ -43,8 +43,8 @@ CassoCli debug --list
 ```
 
 ```text
-pid     title       machine     disk1               disk2
-20044   my-game     Apple //e   C:\Disks\game.woz   -
+pid     title       machine     disk1               disk2   other-disks
+20044   my-game     Apple //e   C:\Disks\game.woz   -       -
 ```
 
 The columns are separated by tabs. Pick the row by `title` or by the disk the
@@ -173,7 +173,7 @@ the only one running.
 | Tool | What it does |
 |---|---|
 | `list_instances`, `attach` | lists the instances with a channel open; `attach` selects one by process id |
-| `launch`, `close` | starts the `Casso.exe` beside `CassoCli.exe` with its debugger open, optionally with a machine, disks and a title; `close` closes only an instance the server launched |
+| `launch`, `close` | starts the `Casso.exe` beside `CassoCli.exe` with its debugger open, optionally with a machine, disks and a title, or as a temporary machine; `close` closes only an instance the server launched |
 | `command` | any debugger line, in a command mode, and its reply |
 | `run`, `resume`, `pause`, `step` | `run` runs to a stop, the address given, its cycle budget or its timeout, and pauses a run past the timeout; `resume` lets a paused machine run on and returns at once |
 | `registers`, `set_registers`, `read_memory`, `write_memory`, `disassemble` | the CPU and memory; `set_registers` sets any of `a`, `x`, `y`, `s`, `p` and `pc` |
@@ -197,6 +197,34 @@ that prompt. To debug or test something, pass `"saved_state": "keep"` to
 `launch`, which passes `--saved-state keep`. `replace` replaces the state with
 no prompt, and `ask`, the default, prompts. A `saved_state` passed to `close`
 applies to that close only.
+
+`unsaved_disks`, passed to `close`, is for a disk whose changes can't be saved to
+its file, because the file can't be written or another program changed it:
+
+| `unsaved_disks` | Result |
+|---|---|
+| `copy` (the default) | the disk is saved to a new file beside the old one, and the reply lists both files |
+| `discard` | Casso closes, the changes are lost, and the reply lists each disk that lost changes |
+| `fail` | `close` returns an error and Casso stays open, with no new file |
+
+When a disk can't be saved to a new file either, `copy` returns an error and
+Casso stays open. `close` also returns an error when a disk inspector has edits
+that aren't saved. No dialog about a disk opens for any of them. An error or a
+question about a disk from `insert_disk`, `eject_disk`, `reset` or a state load is
+an infobar in Casso's window.
+
+By default `launch` starts the saved machine. A drive with no image given has
+the disk the machine last had in it, and the disks in the drives are saved for
+its next launch. For a launch that should not change the saved machine, such as
+a test or one of several Cassos running at a time, pass `"temporary": true`.
+Casso then boots `disk1` in a temporary copy of the saved machine, with the
+cards and drives the image requires added, and with `disk2` in drive 2 when it
+is given. The copy's disks, settings and state aren't saved, `saved_state` is
+ignored, and `close` doesn't wait on a prompt. `insert_disk` and `eject_disk`
+work as usual. The guest's writes go to the disk image files, as on the saved
+machine. `launch` fails with the reason, without starting Casso, when the
+machine is unknown, an image doesn't exist or can't go in the machine, or a ROM
+is missing.
 
 `type_text` returns once the guest has read all of the text, or fails after
 `timeout_seconds` (30 by default) with the characters left to type. Pass
@@ -224,7 +252,7 @@ A command from the channel that reads or writes a file on the host, such as
 `BLOAD`, `BSAVE`, `W`, `R`, `SYM LOAD`, `DISK INSERT`, `SCREENSHOT`, `SAVE` or
 `CD`, can access only these folders:
 
-- the folders of the mounted disk images;
+- the folders of the mounted disk images, including one ejected since;
 - the folders of the loaded debug and symbol files;
 - `Documents\Casso`;
 - each folder given with `--allow-path`.

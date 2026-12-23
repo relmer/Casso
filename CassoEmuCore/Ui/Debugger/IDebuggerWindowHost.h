@@ -92,8 +92,9 @@ public:
     //  Whether the trace pane is on screen, so its rows are read for it.
     virtual void  SetDebuggerTraceShown   (bool shown)                     { (void) shown; }
 
-    //  Mutes a sound channel on the host, as the Mockingboard panel's toggles do.
-    virtual void  SetDebuggerSoundMuted   (int channel, bool isMuted)       { (void) channel; (void) isMuted; }
+    //  Mutes a sound channel of the Mockingboard in a slot on the host, as its
+    //  panel's toggles do.
+    virtual void  SetDebuggerSoundMuted   (int slot, int channel, bool isMuted) { (void) slot; (void) channel; (void) isMuted; }
 
     //  Whether a BASIC pane is visible; the Applesoft program is read for
     //  the snapshots only while one is.
@@ -133,6 +134,9 @@ public:
     //  Opens a console link's file for the user. A host with no shell, as a
     //  test's is, opens nothing.
     virtual void  OpenDebuggerFile        (const std::wstring & path)      { (void) path; }
+
+    //  Opens a file in the app Windows opens its type with.
+    virtual void  OpenDebuggerFileInApp   (const std::wstring & path)      { (void) path; }
 
     virtual void  OnDebuggerWindowClosed  ()                               = 0;
 

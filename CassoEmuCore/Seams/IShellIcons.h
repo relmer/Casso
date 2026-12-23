@@ -32,7 +32,7 @@ public:
     {
         ThisPc, Folder, File, Casso, RecycleBin, DiskImage, AppleMachine, AppleMachineOffline,
         AppleText, AppleApplesoft, AppleInteger, AppleBinary, AppleSystem, AppleRelocatable,
-        Search, Partition, TapeImage,
+        Search, Partition, TapeImage, DiskReads,
     };
 
     virtual ~IShellIcons () = default;

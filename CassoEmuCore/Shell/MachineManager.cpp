@@ -221,18 +221,13 @@ HRESULT MachineManager::SwitchMachine (const std::wstring & machineName, const s
     bool                       foundConfig       = false;
     HRESULT                    hrParse           = S_OK;
     HRESULT                    hrMerge           = S_OK;
-    HRESULT                    hrSave            = S_OK;
     DiskManager::DrivePaths    carryDisks;
-    const JsonValue *          inputUiPrefs      = nullptr;
+    PeripheralSettings         incoming;
     bool                       isRebuild         = AutoStatePolicy::IsRebuild (m_shell.m_machine.GetCurrentMachineName(), machineName);
 
 
 
-    // A rebuild of the running machine can add or remove drives.
-    if (machineName == m_shell.GetCurrentMachineName())
-    {
-        m_shell.m_scene->ResetViewOnReplan();
-    }
+    m_shell.m_unsavedAtSwitch.clear();
 
     // Find and load the new machine config. ROM/disk-audio asset
     // bootstrap happens on the UI thread in ShowMachinePicker before
@@ -264,116 +259,11 @@ HRESULT MachineManager::SwitchMachine (const std::wstring & machineName, const s
         {
             speedCmd = ResolveMachineSpeedCommand (mergedJson);
 
-            // Push the persisted colorMode into the running shell so
-            // the screen actually reflects what the user saved last
-            // session. Without this the live colorMode stays at its
-            // default until the user opens Settings -- which then
-            // makes Cancel snap the screen to the persisted value
-            // because the panel reads the baseline from prefs, not
-            // from the live shell state.
+            // incoming.uiPrefs points into mergedJson, which outlives its use
+            // below.
             if (mergedJson.GetType() == JsonType::Object)
             {
-                // ALWAYS POSTED, even for a machine with no saved color mode,
-                // which gets its monitor's own phosphor. Applying nothing left
-                // the screen in the mode of the machine being switched AWAY
-                // from -- which is how the //c came up green after an //e and
-                // white after an Enhanced //e, with nothing about the //c
-                // deciding either.
-                WORD  colorCmd = MonitorCatalog::GetViewCommand (
-                                     MonitorCatalog::GetColorModeForMachineJson (mergedJson));
-
-                // SwitchMachine runs on the CPU thread: route through the
-                // message loop, not HandleCommand directly -- the command
-                // dispatcher is a UI-thread surface (today the color handler
-                // is an atomic store, but anything added to it would inherit
-                // this thread; see the ApplyDefaultPointerForMachine assert).
-                PostMessageW (m_shell.m_hwnd, WM_COMMAND, MAKEWPARAM (colorCmd, 0), 0);
-
-                // //c external drive: adopt the switched-to machine's persisted
-                // connected state so the second drive-mount widget matches the
-                // saved setting once ReflowChromeForMachineChange relays the
-                // chrome. Defaults to not-connected; harmless on non-//c
-                // machines (ShouldShowExternalDrive ignores it when the system
-                // ROM is not banked).
-                {
-                    const JsonValue  * extPrefs   = nullptr;
-                    const JsonValue  * portsArray = nullptr;
-                    bool               connected  = false;
-                    bool               mouseConn  = false;
-                    bool               fFromPort  = false;
-
-                    if (mergedJson.HasObject ("$cassoUiPrefs", extPrefs))
-                    {
-                        HRESULT  hrExt = extPrefs->GetBool ("externalDriveConnected", connected);
-                        IGNORE_RETURN_VALUE (hrExt, S_OK);
-                    }
-
-                    // The back-panel disk port is the answer when the machine
-                    // declares one; the legacy boolean above stays as the
-                    // fallback for a config that has not been folded yet.
-                    if (mergedJson.HasArray ("ports", portsArray))
-                    {
-                        for (size_t p = 0; !fFromPort && p < portsArray->GetArraySize(); p++)
-                        {
-                            const JsonValue  & port       = portsArray->GetArrayElement (p);
-                            string             portName;
-                            string             portDevice;
-                            HRESULT            hrName     = S_OK;
-                            HRESULT            hrDev      = S_OK;
-
-                            if (port.GetType() != JsonType::Object)
-                            {
-                                continue;
-                            }
-
-                            hrName = port.GetString ("name",   portName);
-                            hrDev  = port.GetString ("device", portDevice);
-
-                            IGNORE_RETURN_VALUE (hrName, S_OK);
-                            IGNORE_RETURN_VALUE (hrDev,  S_OK);
-
-                            if (portName == "disk")
-                            {
-                                connected = !portDevice.empty();
-                                fFromPort = true;
-                            }
-                        }
-                    }
-
-                    m_shell.m_disks->SetExternalDriveConnected (connected);
-
-                    // //c mouse peripheral: adopt the switched-to machine's
-                    // persisted connected state (default CONNECTED).
-                    mouseConn = true;
-                    if (extPrefs != nullptr)
-                    {
-                        HRESULT  hrM = extPrefs->GetBool ("mouseConnected", mouseConn);
-                        IGNORE_RETURN_VALUE (hrM, S_OK);
-                    }
-
-                    m_shell.m_input->SetMouseConnected (mouseConn);
-
-                    // The cassette recorder: the switched-to machine's
-                    // setting, disconnected unless it was connected.
-                    {
-                        bool  recorder = false;
-
-                        if (extPrefs != nullptr)
-                        {
-                            HRESULT  hrR = extPrefs->GetBool ("tapeRecorderConnected", recorder);
-                            IGNORE_RETURN_VALUE (hrR, S_OK);
-                        }
-
-                        m_shell.m_tapeDeck->SetRecorderConnected (recorder);
-                    }
-
-                    // The block the switched-to machine's input mapping is
-                    // restored from. HELD, not applied: the config loader
-                    // below can still refuse the switch, and the mapping
-                    // belongs to whichever machine ends up running. It points
-                    // into mergedJson, which outlives the adopt.
-                    inputUiPrefs = extPrefs;
-                }
+                incoming = ReadPeripheralSettings (mergedJson);
             }
         }
     }
@@ -412,6 +302,27 @@ HRESULT MachineManager::SwitchMachine (const std::wstring & machineName, const s
     CHRN (hr, std::format (L"Failed to load machine config:\n{}",
                            TextEncoding::NarrowToWide (error)).c_str());
 
+    // The machine being left saves its automatic state here, where only a disk
+    // that can't be saved stops the switch and the machine is intact, unless
+    // the switch rebuilds it.
+    hr = m_shell.SaveBeforeSwitch (isRebuild);
+    CHR (hr);
+
+    // A command-line session ends with its machine, so the machine switched to
+    // is an ordinary one.
+    m_shell.m_isCommandLineMediaSession = false;
+
+    // Settings change only past the last point where the switch can stop with
+    // the machine intact.
+    //
+    // A rebuild of the running machine can add or remove drives.
+    if (isRebuild)
+    {
+        m_shell.m_scene->ResetViewOnReplan();
+    }
+
+    ApplyPeripheralSettings (incoming);
+
     // The mapping and the //c pointer nudge are applied HERE, past the last
     // refusal. The loader above can still reject the config, and until it has
     // not, the machine that keeps running is the one being left: applying them
@@ -428,31 +339,8 @@ HRESULT MachineManager::SwitchMachine (const std::wstring & machineName, const s
     // the UI thread. The post-switch reflow (AppMessage::ShellUpdateTitle) puts it
     // on the chrome. The nudge follows the adopt, so the //c mouse default
     // sees the restored mapping rather than being overwritten by it.
-    m_shell.m_input->AdoptInputModeForMachine (inputUiPrefs, newConfig.machineId);
+    m_shell.m_input->AdoptInputModeForMachine (incoming.uiPrefs, newConfig.machineId);
     m_shell.m_input->ApplyDefaultPointerForMachine();
-
-    // The machine being left saves its automatic state here, where the
-    // switch can no longer fail and the machine is intact, unless the switch
-    // rebuilds it. A command-line session ends with its machine, so the
-    // machine switched to is an ordinary one.
-    if (!isRebuild)
-    {
-        m_shell.SaveAutoState();
-    }
-
-    m_shell.m_isCommandLineMediaSession  = false;
-    m_shell.m_isAutoStateReplaceApproved = false;
-
-    // Reverse execution's history belongs to the machine being left, whose
-    // devices are about to go; stopping it also lets the flush below write.
-    m_shell.m_debugger->GetHistory().StopRecording();
-
-    // Auto-flush every dirty disk before tearing down the previous
-    // machine so user writes survive the machine switch.
-    {
-        HRESULT  hrFlush = m_shell.m_machine.GetDiskStore().GetFlusher().FlushAll();
-        IGNORE_RETURN_VALUE (hrFlush, S_OK);
-    }
 
     // Snapshot the currently-mounted slot-6 disks so they follow the
     // user across the machine switch. The mental model is physical:
@@ -539,6 +427,9 @@ HRESULT MachineManager::SwitchMachine (const std::wstring & machineName, const s
     // pending. Both are delivered by this, on the UI thread.
     m_shell.m_input->OnMachineRebuilt();
 
+    // The infobars about the old machine's disks close.
+    m_shell.m_disks->ForgetLostImages();
+
     // The build unregistered the old disk-audio sources and created new
     // ones. They are registered with the mixer but hold no sample data yet
     // -- SetMechanism is what triggers LoadSamples on each registered
@@ -615,6 +506,12 @@ HRESULT MachineManager::SwitchMachine (const std::wstring & machineName, const s
         m_shell.ResumeAutoState (false);
     }
 
+    // A switch for a state displays these once the state is loaded.
+    if (!m_shell.m_isLoadingStateSwitch)
+    {
+        m_shell.QueueImageNotices();
+    }
+
     // The new machine's history starts here, built, power cycled and with
     // its disks in.
     m_shell.m_debugger->GetHistory().StartRecording();
@@ -635,6 +532,106 @@ HRESULT MachineManager::SwitchMachine (const std::wstring & machineName, const s
 
 Error:
     return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ReadPeripheralSettings
+//
+//  The color mode always has a value: a machine with no saved one gets its
+//  monitor's phosphor color, not the mode of the machine switched away from. The
+//  //c's disk port has priority over externalDriveConnected, the setting of a
+//  config from before ports. The mouse is connected unless it was
+//  disconnected, and the recorder is disconnected unless it was connected.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+MachineManager::PeripheralSettings MachineManager::ReadPeripheralSettings (const JsonValue & mergedJson)
+{
+    HRESULT             hr         = S_OK;
+    PeripheralSettings  settings;
+    const JsonValue   * portsArray = nullptr;
+
+
+
+    settings.isRead       = true;
+    settings.colorCommand = MonitorCatalog::GetViewCommand (MonitorCatalog::GetColorModeForMachineJson (mergedJson));
+
+    if (mergedJson.HasObject ("$cassoUiPrefs", settings.uiPrefs))
+    {
+        hr = settings.uiPrefs->GetBool ("externalDriveConnected", settings.hasExternalDrive);
+        IGNORE_RETURN_VALUE (hr, S_OK);
+
+        hr = settings.uiPrefs->GetBool ("mouseConnected", settings.hasMouse);
+        IGNORE_RETURN_VALUE (hr, S_OK);
+
+        hr = settings.uiPrefs->GetBool ("tapeRecorderConnected", settings.hasRecorder);
+        IGNORE_RETURN_VALUE (hr, S_OK);
+    }
+
+    if (!mergedJson.HasArray ("ports", portsArray))
+    {
+        return settings;
+    }
+
+    for (size_t p = 0; p < portsArray->GetArraySize(); p++)
+    {
+        const JsonValue  & port = portsArray->GetArrayElement (p);
+        std::string        portName;
+        std::string        portDevice;
+
+
+
+        if (port.GetType() != JsonType::Object)
+        {
+            continue;
+        }
+
+        hr = port.GetString ("name", portName);
+        IGNORE_RETURN_VALUE (hr, S_OK);
+
+        hr = port.GetString ("device", portDevice);
+        IGNORE_RETURN_VALUE (hr, S_OK);
+
+        if (portName == "disk")
+        {
+            settings.hasExternalDrive = !portDevice.empty();
+            break;
+        }
+    }
+
+    return settings;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ApplyPeripheralSettings
+//
+//  CPU thread, so the color command goes through the message loop: the command
+//  handlers run on the UI thread.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void MachineManager::ApplyPeripheralSettings (const PeripheralSettings & settings)
+{
+    if (!settings.isRead)
+    {
+        return;
+    }
+
+    PostMessageW (m_shell.m_hwnd, WM_COMMAND, MAKEWPARAM (settings.colorCommand, 0), 0);
+
+    m_shell.m_disks->SetExternalDriveConnected (settings.hasExternalDrive);
+    m_shell.m_input->SetMouseConnected         (settings.hasMouse);
+    m_shell.m_tapeDeck->SetRecorderConnected   (settings.hasRecorder);
 }
 
 

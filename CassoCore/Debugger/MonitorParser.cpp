@@ -116,11 +116,11 @@ MonitorParseResult MonitorParser::ScanLine (const std::string & line, MonitorSta
     //  A `/` line was never the Monitor's.
     if (opening != std::string::npos && line[opening] == '/')
     {
-        result.appleWinLine = Trim (line.substr (opening + 1));
+        result.cassoLine = Trim (line.substr (opening + 1));
 
-        if (result.appleWinLine.empty())
+        if (result.cassoLine.empty())
         {
-            result.error  = "A / takes an AppleWin command after it.";
+            result.error  = "A / takes a Casso command after it.";
             result.status = ParseStatus::Invalid;
             return result;
         }

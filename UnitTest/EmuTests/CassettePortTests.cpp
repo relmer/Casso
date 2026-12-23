@@ -1,6 +1,10 @@
 #include "Pch.h"
 
+#include "Core/StateReader.h"
+#include "Core/StateWriter.h"
+#include "Debugger/Reverse/InputJournal.h"
 #include "Devices/Tape/ITapeDeckPort.h"
+#include "Shell/HostInputGate.h"
 #include "Machines/Apple2/Apple2e/Apple2eKeyboard.h"
 #include "Machines/Apple2/Common/AppleGamePort.h"
 #include "Machines/Apple2/Common/CassettePort.h"
@@ -201,6 +205,88 @@ public:
         iie.GetRefs().iieKeyboard->SetOpenApple (true);
         Assert::AreEqual (kBit7, (Byte) (iie.GetMemoryBus().ReadByte (0xC061) & kBit7));
         Assert::AreEqual (0, fakeIie.reads);
+    }
+
+
+    //  THE TAPE IS HOST INPUT. Each change of level at a read goes in the
+    //  journal. Behind live the recorder is not read: a read returns the
+    //  level the journal put back, and an output toggle does not go to
+    //  the tape a second time.
+    TEST_METHOD (ATapeLoadReplaysFromTheJournal)
+    {
+        MemoryBus         bus;
+        CassettePort      port (&bus);
+        FakeTapeDeckPort  fake;
+        InputJournal      journal;
+        HostInputGate     gate;
+        InputRecord       record;
+
+
+
+        journal.SetOn (true);
+        port.SetDeck (&fake);
+        port.SetInputJournal (&journal);
+        port.SetHostInputGate (&gate);
+
+        Assert::IsFalse  (port.ReadInputLevel());
+        Assert::AreEqual (journal.GetBeginIndex(), journal.GetEndIndex(), L"no change, no record");
+
+        fake.level = true;
+        Assert::IsTrue   (port.ReadInputLevel());
+        Assert::IsTrue   (port.ReadInputLevel());
+        Assert::AreEqual (journal.GetBeginIndex() + 1, journal.GetEndIndex(), L"one record for the change");
+
+        record = journal.GetRecord (journal.GetBeginIndex());
+        Assert::IsTrue   (record.kind == InputKind::TapeLevel);
+        Assert::AreEqual ((Byte) 1, record.value);
+
+        gate.Hold();
+        fake.level   = false;
+        fake.reads   = 0;
+        fake.toggles = 0;
+
+        Assert::IsTrue   (port.ReadInputLevel(), L"the level the live run read");
+
+        record.value = 0;
+        Assert::IsTrue   (port.ApplyInput (record));
+        Assert::IsFalse  (port.ReadInputLevel());
+
+        port.ToggleOutput();
+
+        Assert::AreEqual (0, fake.reads,   L"the recorder is not read behind live");
+        Assert::AreEqual (0, fake.toggles, L"nor recorded on again");
+        Assert::AreEqual (journal.GetBeginIndex() + 1, journal.GetEndIndex(), L"a replayed read adds no record");
+
+        gate.Release();
+    }
+
+
+    //  The level the last read returned is in the state, since the journal
+    //  has only the changes after it.
+    TEST_METHOD (TheStateHasTheLevelLastRead)
+    {
+        MemoryBus         bus;
+        CassettePort      saved  (&bus);
+        CassettePort      loaded (&bus);
+        FakeTapeDeckPort  fake;
+        HostInputGate     gate;
+        StateWriter       writer;
+
+
+
+        fake.level = true;
+        saved.SetDeck (&fake);
+        Assert::IsTrue   (saved.ReadInputLevel());
+        Assert::AreEqual (S_OK, saved.SaveState (writer));
+
+        StateReader  reader (writer.GetBytes());
+
+        Assert::AreEqual (S_OK, loaded.LoadState (reader));
+
+        loaded.SetHostInputGate (&gate);
+        gate.Hold();
+        Assert::IsTrue   (loaded.ReadInputLevel());
+        gate.Release();
     }
 
 

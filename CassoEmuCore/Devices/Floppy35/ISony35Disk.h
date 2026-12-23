@@ -3,9 +3,12 @@
 #include "Pch.h"
 
 class DiskImage;
+class IDiskFileIo;
 struct ReplayBlockMedia;
 class StateReader;
 class StateWriter;
+struct SavedImage;
+struct WriteProtectInfo;
 
 
 
@@ -43,10 +46,39 @@ public:
     //  writes the disk to its file.
     virtual HRESULT  Flush         (const Tracks & tracks, std::set<int> & dirty) = 0;
 
-    //  Releases the disk's file, after a flush.
+    //  Releases the disk's file, after a flush. Release writes nothing.
     virtual HRESULT  Detach        () = 0;
+    virtual void     Release       () = 0;
 
     virtual HRESULT  SaveState     (StateWriter & writer) const = 0;
     virtual HRESULT  LoadState     (StateReader & reader) = 0;
     virtual HRESULT  CopyForReplay (ReplayBlockMedia & outCopy) = 0;
+
+    //  Whether the disk is a copy in memory, whose writes don't go to a file,
+    //  and the copy put back on the file at its path, which is written to
+    //  match it. When that fails, the disk is in memory. With isFileChanged,
+    //  another program changed the file, and it isn't written: a file without
+    //  the disk's contents fails with STG_E_NOTCURRENT.
+    virtual bool     IsInMemory    () const = 0;
+    virtual HRESULT  ReturnToFile  (IDiskFileIo & fileIo, bool isFileChanged) = 0;
+
+    //  The disk written to a new file at `path`, which its writes go to from
+    //  then on. The file it was on, if any, isn't written. A state saved with
+    //  the earlier path loads too.
+    virtual HRESULT  SaveToNewFile (IDiskFileIo & fileIo, const std::string & path) = 0;
+
+    //  Takes the disk off its file, with the writes the file doesn't have.
+    virtual HRESULT  MoveToMemory  (IDiskFileIo & fileIo) = 0;
+
+    //  Whether the disk has writes that its file doesn't.
+    virtual bool     HasPendingWrites () const = 0;
+
+    //  Whether another program changed the disk's file since the disk was
+    //  read from it or last written to it.
+    virtual bool     HasChangedOnHost () = 0;
+
+    //  The disk for a machine state, and a state's disk in memory put back on
+    //  its file, as ISavedImageDrive has them.
+    virtual HRESULT  SaveImage         (SavedImage & outImage) = 0;
+    virtual HRESULT  ReturnSavedToFile (IDiskFileIo & fileIo, const WriteProtectInfo & hostProtect, bool hasUnflushedWrites) = 0;
 };

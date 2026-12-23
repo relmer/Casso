@@ -63,8 +63,11 @@ public:
     static bool         TryGetBasicProgram (const std::wstring & path, const std::vector<Byte> & bytes, std::vector<Byte> & tokenized, std::string & error);
 
     //  Sixteen bytes a line: the offset, the bytes in hex, and the printable
-    //  ones as characters.
+    //  ones as characters. A file longer than kMaxHexDumpBytes, as a hard
+    //  disk image is, is listed that far, with a last line for the rest.
     static std::string  FormatHexDump (const std::string & content);
+
+    static constexpr size_t  kMaxHexDumpBytes = 1024 * 1024;
 
     //  The debug and symbol files a source's own assembly would have written
     //  beside it, in the order to try them.

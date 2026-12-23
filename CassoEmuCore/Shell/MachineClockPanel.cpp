@@ -58,7 +58,7 @@ MachineClockPanel::MachineClockPanel (
 //  A 6551 that is a port by itself, as each of the //c's is, has a panel; a
 //  card's is in the card's panel. The language card has a panel where no
 //  MMU panel covers it, on the ][ and ][+, and the Joyport while it is
-//  attached.
+//  attached. A second Disk II or Mockingboard has a separate panel.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -99,6 +99,22 @@ std::vector<const IDiagnosticsProvider *> MachineClockPanel::GetProviders() cons
     if (isApple3)
     {
         m_parts.apple3->GetDiagnosticsProviders (providers);
+    }
+
+    for (const Disk2Controller * controller : refs.diskControllers)
+    {
+        if (controller != refs.diskController)
+        {
+            providers.push_back (controller);
+        }
+    }
+
+    for (const MockingboardCard * card : refs.mockingboards)
+    {
+        if (card != refs.mockingboard)
+        {
+            providers.push_back (card);
+        }
     }
 
     for (const PrinterCard * card : m_connectors.GetParallelCards())

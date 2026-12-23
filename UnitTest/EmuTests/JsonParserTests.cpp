@@ -49,6 +49,17 @@ public:
         Assert::AreEqual (std::string ("hello"), value.GetString());
     }
 
+    //  A \u escape is written as UTF-8, and a surrogate pair as its one
+    //  character; half a pair is dropped.
+    TEST_METHOD (Parse_String_UnicodeEscapesAreUtf8)
+    {
+        JsonValue       value;
+        JsonParseError  error;
+
+        AssertSucceeded (JsonParser::Parse ("\"donn\\u00e9es \\u20AC \\uD83D\\uDE00 \\uDE00x\\u0041\"", value, error));
+        Assert::AreEqual (std::string ("donn\xC3\xA9" "es \xE2\x82\xAC \xF0\x9F\x98\x80 xA"), value.GetString());
+    }
+
     TEST_METHOD (Parse_Number_Integer)
     {
         JsonValue       value;

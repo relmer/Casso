@@ -3,6 +3,7 @@
 #include "EmuTests/ReverseSessionRig.h"
 #include "Debugger/Reverse/InputJournal.h"
 #include "Devices/Disk/DiskImage.h"
+#include "Machines/Apple2/Common/Disk2Controller.h"
 #include "HResultAssert.h"
 
 using namespace Microsoft::VisualStudio::CppUnitTestFramework;
@@ -85,6 +86,83 @@ public:
         Assert::AreEqual<uint64_t> (last.position, result.position, L"a seek past the end stops at the live end");
         CheckState (last.state, ReverseSessionRig::Save (machine), last.position);
         Assert::IsFalse (controller.GetSpan().IsInHistory(), L"at the live end the machine is live again");
+    }
+
+
+    //  A //c writes twice with its head between two tracks, and each write
+    //  trims a stretch of the track beside it. A seek to before both and a run
+    //  forward to the live end trims the same bits.
+    TEST_METHOD (TwoWritesOnA2cTrimTheSameAfterARewind)
+    {
+        constexpr Word                   kPhases       = 0xC0E0;
+        constexpr int                    kPhaseOrder[] = { 1, 2, 3, 0, 1 };
+        constexpr int                    kHalfTrack    = 10;
+        constexpr int                    kTrackBeside  = 2;
+        constexpr size_t                 kTrims        = 2;
+        constexpr size_t                 kMaxSlices    = 100;
+        TestMachine                      machine    ("Apple2c");
+        ReverseController                controller (machine);
+        Disk2Controller                * drives     = machine.GetRefs().diskController;
+        const DiskImage                * disk       = nullptr;
+        Sample                           last;
+        ReverseResult                    result;
+        std::vector<Byte>                before;
+        std::vector<Byte>                beside;
+        std::vector<Byte>                live;
+        uint64_t                         start      = 0;
+        size_t                           trims      = 0;
+        size_t                           slice      = 0;
+        HRESULT                          hr         = S_OK;
+
+
+
+        ReverseSessionRig::Prepare (machine);
+        disk = machine.GetDiskStore().GetImage (ReverseSessionRig::kDiskSlot, ReverseSessionRig::kDiskDrive);
+
+        drives->Read (kPhases + 9);
+
+        for (int phase : kPhaseOrder)
+        {
+            drives->Read (static_cast<Word> (kPhases + phase * 2 + 1));
+            drives->Read (static_cast<Word> (kPhases + phase * 2));
+        }
+
+        Assert::AreEqual (kHalfTrack, drives->GetDrive (0).GetEngine().GetCurrentTrack(), L"the head is between two tracks");
+
+        hr = controller.Start (ReverseSessionRig::MakeSettings (1));
+        AssertSucceeded (hr, L"Start");
+
+        machine.GetRunner().RunCycles (s_kReplaySliceCycles);
+
+        start  = machine.GetCpu()->GetTotalCycles();
+        before = disk->GetTrackBits (kTrackBeside);
+        beside = before;
+
+        for (slice = 0; slice < kMaxSlices && trims < kTrims; slice++)
+        {
+            machine.GetRunner().RunCycles (s_kReplaySliceCycles);
+
+            trims += disk->GetTrackBits (kTrackBeside) == beside ? 0 : 1;
+            beside = disk->GetTrackBits (kTrackBeside);
+        }
+
+        Assert::AreEqual (kTrims, trims, L"two writes trimmed the track beside them");
+
+        last = TakeSample (machine);
+        live = beside;
+
+        hr = controller.GetSeeker().SeekToCycle (start, result);
+        AssertSucceeded (hr, L"SeekToCycle before the writes");
+
+        disk = machine.GetDiskStore().GetImage (ReverseSessionRig::kDiskSlot, ReverseSessionRig::kDiskDrive);
+        Assert::IsTrue (before == disk->GetTrackBits (kTrackBeside), L"the rewind undid both trims");
+
+        hr = controller.GetSeeker().SeekToCycle (UINT64_MAX, result);
+        AssertSucceeded (hr, L"SeekToCycle live");
+
+        Assert::AreEqual<uint64_t> (last.position, result.position);
+        Assert::IsTrue (live == disk->GetTrackBits (kTrackBeside), L"the replay trimmed the same bits");
+        CheckState (last.state, ReverseSessionRig::Save (machine), last.position);
     }
 
 

@@ -8,6 +8,7 @@
 #include "CommandLineOptions.h"
 #include "Core/TextEncoding.h"
 #include "Debugger/Channel/ChannelProtocol.h"
+#include "Debugger/Channel/Win32HostPathResolver.h"
 #include "Debugger/Channel/Win32InstanceDirectory.h"
 
 
@@ -31,8 +32,11 @@ int McpMode::Run (const CommandLineOptions & options)
     std::wstring            scratch   = CreateScratchFolder();
     McpTools                tools (directory, launcher, MakeClient (options, scratch), scratch);
     McpServer               server (tools);
+    Win32HostPathResolver   resolver;
 
 
+
+    tools.SetHostPathResolver (&resolver);
 
     (void) _setmode (_fileno (stdin),  _O_BINARY);
     (void) _setmode (_fileno (stdout), _O_BINARY);

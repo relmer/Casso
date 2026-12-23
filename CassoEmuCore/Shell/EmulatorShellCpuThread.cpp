@@ -18,6 +18,7 @@
 #include "Shell/Components/ShellAudio.h"
 #include "Shell/EmulatorShellInternal.h"
 #include "Shell/CpuCommandDispatcher.h"
+#include "Debugger/Reverse/DivergenceGate.h"
 #include "Debugger/CpuManagerRunDriver.h"
 #include "Debugger/DebugSession.h"
 #include "Debugger/DebuggerController.h"
@@ -193,7 +194,7 @@ void EmulatorShell::OnCpuThreadStart()
 
 
 
-    m_audio->Start (m_machine.GetRefs().mockingboard);
+    m_audio->Start (m_machine.GetRefs().mockingboards);
 
     // Reverse execution records from here, on the thread that runs the
     // machine, which is built and power cycled by now. The settings are read
@@ -248,18 +249,39 @@ void EmulatorShell::DispatchCpuCommand (const EmulatorCommand & cmd)
 {
     InputRecord  input;
     bool         isDiscard = cmd.id == IDM_MACHINE_POWERCYCLE && cmd.payload.starts_with (kDiscardHistoryPayload);
+    bool         isSaved   = cmd.id == IDM_DISK_RESOLVE_SAVED;
 
 
+
+    // A change posted while the machine was live can arrive behind a reverse
+    // command queued ahead of it, with the machine then behind live and the
+    // question never put. The history after this point is dropped first, as
+    // a yes to the question drops it, so the journal matches the machine.
+    if (!isDiscard && DivergenceGate::IsStateChangingCommand (cmd.id) && m_debugger->GetHistory().IsBehindLive())
+    {
+        m_debugger->DivergeHistory();
+    }
 
     // Journaled before it is applied, so the stamp is the boundary the
     // machine was at when the reset, power cycle or disk change landed. A
     // power cycle that discards history is not part of it.
-    if (!isDiscard && m_machine.GetHostInput().GetJournal().IsOn() && CpuCommandDispatcher::TryGetJournalInput (cmd, input))
+    if (!isDiscard && m_machine.GetHostInput().GetJournal().IsOn() && CpuCommandDispatcher::TryGetJournalInput (cmd, input, &m_machine.GetStorage()))
     {
         m_machine.GetHostInput().Record (input.kind, input.value, input.detail, input.payload);
     }
 
+    // The state's disk and the changed file have one path, and a disk change in
+    // history is found by its path. History starts again after the change.
+    if (isSaved)
+    {
+        m_debugger->GetHistory().StopRecording();
+    }
+
+    m_isUnattended = cmd.isUnattended;
+
     CpuCommandDispatcher::Dispatch (cmd, { *this, *m_disks, *m_audio, *m_tapeDeck, *m_debugger });
+
+    m_isUnattended = false;
 
     // After the power cycle warning, the machine starts fresh: recording
     // begins again at the new power-on, which drops the keyframes, the input
@@ -267,6 +289,10 @@ void EmulatorShell::DispatchCpuCommand (const EmulatorCommand & cmd)
     if (isDiscard)
     {
         m_debugger->GetHistory().StopRecording();
+    }
+
+    if (isDiscard || isSaved)
+    {
         m_debugger->GetHistory().StartRecording();
     }
 }
@@ -755,6 +781,7 @@ void EmulatorShell::RunCpuThreadFrame()
     ExecuteCpuSlices();
     UpdateAcceleratorSlowdown();
     ReportUthernetListenFailures();
+    CheckImageFiles();
 
     m_renderer->PublishFrameIfChanged();
 
@@ -762,6 +789,30 @@ void EmulatorShell::RunCpuThreadFrame()
     //  check any apply that waits for a safe point again.
     m_inspectorHost.PublishStatus();
     m_inspectorHost.ServiceWaiting();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CheckImageFiles
+//
+//  The hard disks' and 3.5-inch disks' files. Not while the machine is behind
+//  live or in a replay, where the disks are history's.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void EmulatorShell::CheckImageFiles()
+{
+    if (m_debugger->GetHistory().IsBehindLive() || m_machine.GetDiskStore().IsReplaying())
+    {
+        return;
+    }
+
+    m_imageMonitor.SetPendingOnly (m_imageWatchDisabled);
+    m_imageMonitor.Check          ((int64_t) GetTickCount64());
 }
 
 
@@ -890,7 +941,7 @@ void EmulatorShell::ExecuteCpuSlices()
     // is gone. Re-decode before this frame's samples are generated.
     if (audioActive && m_audio->HasDeviceRateChanged())
     {
-        m_audio->LoadAssetsForDeviceRate (m_machine.GetRefs().mockingboard);
+        m_audio->LoadAssetsForDeviceRate (m_machine.GetRefs().mockingboards);
     }
 
     if (speed == SpeedMode::Double)

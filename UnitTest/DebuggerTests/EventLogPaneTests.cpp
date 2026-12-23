@@ -27,6 +27,7 @@ namespace EventLogPaneTests
         row.cycle       = position * 10;
         row.event.type  = type;
         row.event.drive = 0;
+        row.event.slot  = 6;
 
         switch (type)
         {
@@ -256,6 +257,169 @@ namespace EventLogPaneTests
             Assert::AreEqual ((size_t) 2, pane.GetView().size(), L"the event between cycles 150 and 250");
         }
 
+        //  Each value of a column over the event rows, made from the list's
+        //  cells.
+        template <typename T>
+        static std::vector<std::wstring>  CollectValues (const EventLogPane<T> & pane, size_t column)
+        {
+            std::set<std::wstring>           values;
+            std::vector<DxuiListView::Cell>  cells;
+
+
+
+            for (size_t i = 0; i < pane.GetRows().GetRows().size(); i++)
+            {
+                pane.MakeRowCells ((int) i, cells);
+
+                if (pane.GetRows().GetRows()[i].kind == DebugLogRowKind::Event && !cells[column].text.empty())
+                {
+                    values.insert (cells[column].text);
+                }
+            }
+
+            return { values.begin(), values.end() };
+        }
+
+        template <typename T>
+        static void  AssertFilterValues (const EventLogPane<T> & pane, const wchar_t * when)
+        {
+            const IEventLogFilter  & filter = pane;
+            DxuiListView           * list   = pane.GetList();
+
+
+
+            for (size_t column = 0; column < list->GetColumnCount(); column++)
+            {
+                if (filter.GetFilterKind (column) == IEventLogFilter::Kind::Values)
+                {
+                    Assert::IsTrue (filter.GetFilterValues (column) == CollectValues (pane, column), std::format (L"{}, column {}", when, column).c_str());
+                    Assert::IsTrue (filter.GetFilterValues (column) == CollectValues (pane, column), std::format (L"{}, column {} again", when, column).c_str());
+                }
+            }
+        }
+
+
+        //  The menu's values are those of the rows in the log, after rows are
+        //  added, put in front, cut from the end, dropped from the front and
+        //  replaced.
+        TEST_METHOD (TheFilterValuesFollowTheRows)
+        {
+            DxuiListView   list;
+            DiskLogPane    pane (&list, [] (const DebugLogRequest &) {});
+            DiskLogDelta   first;
+            DiskLogDelta   newer;
+            DiskLogDelta   older;
+            DiskLogDelta   cut;
+            DiskLogDelta   many;
+            DiskLogDelta   reset;
+
+
+
+            pane.Configure();
+
+            first.isReset  = true;
+            first.newer    = { MakeDiskRow (100, Disk2EventType::DataRead, 17, 5), MakeDiskRow (110, Disk2EventType::AddrMark, 17, 6) };
+            pane.Apply (first);
+            AssertFilterValues (pane, L"at first");
+
+            newer.newer    = { MakeDiskRow (120, Disk2EventType::DataChecksumError, 18, 7), MakeDiskRow (130, Disk2EventType::ReadStall) };
+            pane.Apply (newer);
+            AssertFilterValues (pane, L"after newer rows");
+
+            older.older    = { MakeDiskRow (50, Disk2EventType::DataWrite, 3, 9), MakeDiskRow (60, Disk2EventType::HeadStep, -1, -1, 8) };
+            pane.Apply (older);
+            AssertFilterValues (pane, L"after rows in front");
+
+            cut.cutFrom    = 120;
+            cut.newer      = { MakeDiskRow (121, Disk2EventType::WriteProtected) };
+            pane.Apply (cut);
+            AssertFilterValues (pane, L"after a cut");
+
+            for (size_t i = 0; i <= DiskLogPane::kMaxRows; i++)
+            {
+                many.newer.push_back (MakeDiskRow (1000 + i, Disk2EventType::MotorCommandOn));
+            }
+
+            pane.Apply (many);
+            Assert::AreEqual (DiskLogPane::kRetainedRows, pane.GetRows().GetRows().size(), L"the oldest rows are dropped");
+            Assert::IsTrue (static_cast<const IEventLogFilter &> (pane).GetFilterValues (DiskLogPane::kEvent) == std::vector<std::wstring> { L"Motor command on" });
+            Assert::IsTrue (static_cast<const IEventLogFilter &> (pane).GetFilterValues (DiskLogPane::kTrack).empty());
+
+            reset.isReset  = true;
+            reset.newer    = { MakeDiskRow (5, Disk2EventType::AddrMark, 1, 2) };
+            pane.Apply (reset);
+            AssertFilterValues (pane, L"after a reset");
+        }
+
+
+        TEST_METHOD (TheInputLogsFilterValuesFollowTheRows)
+        {
+            DxuiListView   list;
+            InputLogPane   pane (&list, [] (const DebugLogRequest &) {});
+            InputLogDelta  delta;
+            InputLogDelta  more;
+
+
+
+            pane.Configure();
+
+            delta.isReset = true;
+            delta.newer   = { MakeInputRow (10, InputEventType::KbdDataRead, 0xC000, 0xC1), MakeInputRow (20, InputEventType::HostPaddle, 0x0001, 0x41, true) };
+            pane.Apply   (delta);
+            pane.Refresh();
+            AssertFilterValues (pane, L"at first");
+
+            more.newer    = { MakeInputRow (30, InputEventType::KbdDataRead, 0xC000, 0xC2), MakeInputRow (40, InputEventType::PaddleRead, 0xC065, 0x80),
+                              MakeInputRow (50, InputEventType::KbdDataRead, 0xC000, 0xC1) };
+            pane.Apply   (more);
+            pane.Refresh();
+            AssertFilterValues (pane, L"after newer rows");
+
+            pane.SetPairJoystick (0, false);
+            AssertFilterValues (pane, L"after the axes are labeled as paddles");
+        }
+
+        //  A column filter's rows stay right as rows arrive, as the machine
+        //  moves behind live, and when the filter changes.
+        TEST_METHOD (AColumnFilterFollowsNewRowsAndThePosition)
+        {
+            DxuiListView       list;
+            DiskLogPane        pane (&list, [] (const DebugLogRequest &) {});
+            IEventLogFilter  & filter = pane;
+            DiskLogDelta       delta;
+            DiskLogDelta       more;
+
+
+
+            pane.Configure();
+
+            delta.isReset   = true;
+            delta.isAtStart = true;
+            delta.newer     = { MakeDiskRow (10, Disk2EventType::DataRead,          17, 5),
+                                MakeDiskRow (20, Disk2EventType::DataChecksumError, 17, 6),
+                                MakeDiskRow (30, Disk2EventType::DataRead,          18, 0) };
+
+            pane.Apply (delta);
+            filter.ToggleValue (DiskLogPane::kSeverity, L"Error");
+            pane.Refresh();
+            Assert::AreEqual ((size_t) 2, pane.GetView().size(), L"the start row and the error");
+
+            more.newer = { MakeDiskRow (40, Disk2EventType::DataChecksumError, 18, 1), MakeDiskRow (50, Disk2EventType::DataRead, 18, 2) };
+            pane.Apply (more);
+            pane.Refresh();
+            Assert::AreEqual ((size_t) 3, pane.GetView().size(), L"and the new error");
+
+            pane.SetShownBefore (40);
+            pane.Refresh();
+            Assert::AreEqual ((size_t) 2, pane.GetView().size(), L"behind live, the error before the position");
+
+            pane.SetShownBefore (UINT64_MAX);
+            filter.ToggleValue (DiskLogPane::kSeverity, L"Error");
+            filter.ToggleValue (DiskLogPane::kSeverity, L"Info");
+            pane.Refresh();
+            Assert::AreEqual ((size_t) 4, pane.GetView().size(), L"the other value's rows after the filter changes");
+        }
+
         //  The filters are saved with the options and read back the same, a
         //  value with the separators in it among them; options without them
         //  leave no filter.
@@ -282,6 +446,59 @@ namespace EventLogPaneTests
 
             to.SetFilterText ("kinds=111");
             Assert::IsFalse (to.IsFiltered (DiskLogPane::kEvent), L"no field, no filter");
+        }
+
+        //  Rows of two cards with the same drive have different slots, and the
+        //  Slot column's filter lists one card's.
+        TEST_METHOD (TheSlotColumnFiltersOneCardsRows)
+        {
+            DxuiListView       list;
+            DiskLogPane        pane   (&list, [] (const DebugLogRequest &) {});
+            IEventLogFilter  & filter = pane;
+            DiskLogDelta       delta;
+            DiskLogRow         second = MakeDiskRow (20, Disk2EventType::MotorEngaged);
+
+
+
+            pane.Configure();
+
+            second.event.slot = 5;
+
+            delta.isReset = true;
+            delta.newer   = { MakeDiskRow (10, Disk2EventType::MotorCommandOn), second };
+            pane.Apply   (delta);
+            pane.Refresh();
+
+            Assert::AreEqual (std::wstring (L"6"), GetColumn (pane, DiskLogPane::kSlot)[1]);
+            Assert::AreEqual (std::wstring (L"5"), GetColumn (pane, DiskLogPane::kSlot)[2]);
+            Assert::AreEqual (std::wstring (L"1"), GetColumn (pane, DiskLogPane::kDrive)[2]);
+
+            filter.ToggleValue (DiskLogPane::kSlot, L"5");
+            pane.Refresh();
+
+            Assert::AreEqual ((size_t) 2, pane.GetView().size(), L"the start row and slot 5's");
+            Assert::AreEqual (std::wstring (L"Motor engaged"), GetColumn (pane, DiskLogPane::kEvent)[1]);
+        }
+
+        //  Filters saved with the headings before the Slot column move to the
+        //  columns they were for.
+        TEST_METHOD (FiltersSavedBeforeTheSlotColumnMoveToTheirColumns)
+        {
+            DxuiListView       list;
+            DiskLogPane        pane (&list, [] (const DebugLogRequest &) {});
+            IEventLogFilter  & to = pane;
+
+
+
+            to.SetFilterText ("kinds=111;headings=3;filters=3:v:Sector read,4:v:2,6:v:17");
+
+            Assert::IsTrue  (to.IsValueChecked (DiskLogPane::kEvent, L"Sector read"));
+            Assert::IsTrue  (to.IsValueChecked (DiskLogPane::kDrive, L"2"));
+            Assert::IsTrue  (to.IsValueChecked (DiskLogPane::kTrack, L"17"));
+            Assert::IsFalse (to.IsFiltered     (DiskLogPane::kSlot));
+
+            to.SetFilterText ("headings=4;filters=5:v:2");
+            Assert::IsTrue  (to.IsValueChecked (DiskLogPane::kDrive, L"2"), L"saved with these headings");
         }
 
         //  A sector's row has its first bytes in the detail, the whole sector
@@ -719,12 +936,12 @@ namespace EventLogPaneTests
             pane.SetColumnShown (DiskLogPane::kTime,  false);
             pane.SetColumnShown (DiskLogPane::kCycle, true);
 
-            Assert::AreEqual (std::wstring (L"1,000\tInfo\tHead bump\t1\t\t0\t\t\r\n"), pane.GetText (false));
+            Assert::AreEqual (std::wstring (L"1,000\tInfo\tHead bump\t6\t1\t\t0\t\t\r\n"), pane.GetText (false));
 
             pane.SetColumnShown (DiskLogPane::kDrive,  false);
             pane.SetColumnShown (DiskLogPane::kSector, false);
             pane.SetColumnShown (DiskLogPane::kVolume, false);
-            Assert::AreEqual (std::wstring (L"1,000\tInfo\tHead bump\t0\t\r\n"), pane.GetText (false));
+            Assert::AreEqual (std::wstring (L"1,000\tInfo\tHead bump\t6\t0\t\r\n"), pane.GetText (false));
         }
 
 
@@ -1250,12 +1467,12 @@ namespace EventLogPaneTests
     }
 
 
-    static IoLogRow  MakeGapRow (uint64_t position)
+    static IoLogRow  MakeUnavailableRow (uint64_t position)
     {
         IoLogRow  row;
 
 
-        row.kind     = DebugLogRowKind::Gap;
+        row.kind     = DebugLogRowKind::Unavailable;
         row.position = position;
 
         return row;
@@ -1278,11 +1495,9 @@ namespace EventLogPaneTests
     {
     public:
 
-        //  Widths saved before the video log's Line and H became Scanline and
-        //  Line cycle are dropped for those two columns, which they were too
-        //  narrow for; the other widths stay, and options saved since have
-        //  every width applied.
-        TEST_METHOD (WidthsSavedForTheOldHeadingsAreDropped)
+        //  A layout saved before the Slot column is for other columns, and one
+        //  saved since has every width applied.
+        TEST_METHOD (ALayoutSavedForOlderHeadingsIsDropped)
         {
             DxuiListView  list;
             IoLogPane     pane (&list, [] (const DebugLogRequest &) {}, true);
@@ -1290,15 +1505,73 @@ namespace EventLogPaneTests
 
 
             pane.Configure();
-            pane.SetOptionsText ("lanes=1111;columnLayout=110110101 -1,-1,-1,-1,72,-1,105,-1,866");
-
-            Assert::AreEqual (-1,  list.GetColumnOverrideWidthPx (IoLogPane::kHorizontal), L"the old H width");
-            Assert::AreEqual (105, list.GetColumnOverrideWidthPx (IoLogPane::kAddress),    L"another column's width");
-
             pane.SetOptionsText ("lanes=1111;headings=2;columnLayout=110110101 -1,-1,-1,-1,72,-1,105,-1,866");
 
+            Assert::AreEqual (-1, list.GetColumnOverrideWidthPx (IoLogPane::kHorizontal), L"the old widths");
+            Assert::AreEqual (-1, list.GetColumnOverrideWidthPx (IoLogPane::kAddress));
+
+            pane.SetOptionsText ("lanes=1111;headings=3;columnLayout=1101101101 -1,-1,-1,-1,72,-1,105,50,-1,866");
+
             Assert::AreEqual (72, list.GetColumnOverrideWidthPx (IoLogPane::kHorizontal), L"a width set for Line cycle");
-            Assert::IsTrue   (pane.GetOptionsText().find ("headings=2;") != std::string::npos, L"saved with the version");
+            Assert::AreEqual (50, list.GetColumnOverrideWidthPx (IoLogPane::kSlot));
+            Assert::IsTrue   (pane.GetOptionsText().find ("headings=3;") != std::string::npos, L"saved with the version");
+        }
+
+
+        //  Rows of two Mockingboards have different slots, and the Slot
+        //  column's filter lists one card's. The speaker's row has no slot.
+        TEST_METHOD (TheSoundLogsSlotColumnFiltersOneCardsRows)
+        {
+            DxuiListView       list;
+            IoLogPane          pane   (&list, [] (const DebugLogRequest &) {}, false);
+            IEventLogFilter  & filter = pane;
+            IoLogDelta         delta;
+
+
+
+            pane.Configure();
+
+            delta.isReset   = true;
+            delta.isAtStart = true;
+            delta.newer     = { MakeIoRow (1, 100, IoEventKind::ViaWrite, 0xC401),
+                                MakeIoRow (2, 150, IoEventKind::AyWrite),
+                                MakeIoRow (3, 200, IoEventKind::Speaker,  0xC030) };
+
+            delta.newer[0].event.slot = 4;
+            delta.newer[1].event.slot = 5;
+
+            pane.Apply   (delta);
+            pane.Refresh();
+
+            Assert::IsTrue   (list.IsColumnVisible (IoLogPane::kSlot));
+            Assert::AreEqual (std::wstring (L"4"), GetColumn (pane, IoLogPane::kSlot)[1]);
+            Assert::AreEqual (std::wstring (L"5"), GetColumn (pane, IoLogPane::kSlot)[2]);
+            Assert::AreEqual (std::wstring (L""),  GetColumn (pane, IoLogPane::kSlot)[3]);
+
+            filter.ToggleValue (IoLogPane::kSlot, L"5");
+            pane.Refresh();
+
+            Assert::AreEqual ((size_t) 2, pane.GetView().size(), L"the start row and slot 5's");
+            Assert::AreEqual (std::wstring (L"5"), GetColumn (pane, IoLogPane::kSlot)[1]);
+        }
+
+
+        //  Filters saved with the headings before the Slot column move to the
+        //  columns they were for.
+        TEST_METHOD (SoundLogFiltersSavedBeforeTheSlotColumnMoveToTheirColumns)
+        {
+            DxuiListView       list;
+            IoLogPane          pane (&list, [] (const DebugLogRequest &) {}, false);
+            IEventLogFilter  & to   = pane;
+
+
+
+            to.SetFilterText ("lanes=1111;headings=2;filters=7:v:SSI-263");
+            Assert::IsTrue  (to.IsValueChecked (IoLogPane::kSource, L"SSI-263"));
+            Assert::IsFalse (to.IsFiltered     (IoLogPane::kSlot));
+
+            to.SetFilterText ("headings=3;filters=7:v:5");
+            Assert::IsTrue  (to.IsValueChecked (IoLogPane::kSlot, L"5"), L"saved with these headings");
         }
 
 
@@ -1335,7 +1608,8 @@ namespace EventLogPaneTests
 
 
         //  As SOUNDLOG: the speaker's since its last toggle, a board's since
-        //  the last write to any board, and a gap starts both again.
+        //  the last write to any board, and a stretch that can't be
+        //  rebuilt starts both again.
         TEST_METHOD (ASoundRowsSinceIsFromTheLastOfTheSame)
         {
             DxuiListView                list;
@@ -1353,7 +1627,7 @@ namespace EventLogPaneTests
                                 MakeIoRow (2, 150, IoEventKind::ViaWrite, 0xC401),
                                 MakeIoRow (3, 400, IoEventKind::Speaker,  0xC030),
                                 MakeIoRow (4, 450, IoEventKind::AyWrite),
-                                MakeGapRow (5),
+                                MakeUnavailableRow (5),
                                 MakeIoRow (6, 900, IoEventKind::Speaker,  0xC030) };
 
             pane.Apply   (delta);
@@ -1365,7 +1639,7 @@ namespace EventLogPaneTests
             Assert::AreEqual (std::wstring (L""),     since[2], L"the first board write");
             Assert::AreEqual (std::wstring (L"+300"), since[3], L"from the speaker's last toggle, not the board's write");
             Assert::AreEqual (std::wstring (L"+300"), since[4], L"from the board's last write");
-            Assert::AreEqual (std::wstring (L""),     since[6], L"a gap starts it again");
+            Assert::AreEqual (std::wstring (L""),     since[6], L"the count starts again");
             Assert::AreEqual (std::wstring (L"Speaker"),        GetColumn (pane, IoLogPane::kSource)[1]);
             Assert::AreEqual (std::wstring (L"Mockingboard 1"), GetColumn (pane, IoLogPane::kSource)[2]);
             Assert::AreEqual (std::wstring (L""),               GetColumn (pane, IoLogPane::kAddress)[4], L"an AY write has no address of its own");

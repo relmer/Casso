@@ -105,6 +105,29 @@ namespace DebuggerViewStateTests
         }
 
 
+        //  FAC and ACC are zero-page symbols, though each is three hex digits.
+        TEST_METHOD (GoToReadsAPointerAtASymbolThatIsAHexNumber)
+        {
+            MockExpressionContext  context;
+            std::map<Word, Byte>   memory  = { { 0x009D, 0x00 }, { 0x009E, 0x20 }, { 0x0045, 0x00 }, { 0x0046, 0x30 } };
+            Word                   address = 0;
+            std::string            error;
+            MemoryGoTo::GoToPeek   peek    = [&memory] (Word at) -> std::optional<Byte> { return memory.contains (at) ? memory[at] : (Byte) 0; };
+
+
+
+            context.symbols = { { "FADD", 0xE7BE }, { "FAC", 0x009D }, { "ACC", 0x0045 } };
+
+            Assert::IsTrue   (MemoryGoTo::TryResolveGoTo ("(FAC),Y", context, peek, address, error));
+            Assert::AreEqual ((Word) 0x2002, address);
+            Assert::IsTrue   (MemoryGoTo::TryResolveGoTo ("(ACC),Y", context, peek, address, error));
+            Assert::AreEqual ((Word) 0x3002, address);
+            Assert::IsTrue   (MemoryGoTo::TryResolveGoTo ("FADD", context, peek, address, error));
+            Assert::AreEqual ((Word) 0xE7BE, address);
+            Assert::IsFalse  (MemoryGoTo::TryResolveGoTo ("($FAC),Y", context, peek, address, error), L"the number isn't on the zero page");
+        }
+
+
         //  The memory address box reads its address with the console's own
         //  evaluator, so a symbol, decimal or arithmetic is an address there
         //  too, inside the 6502 addressing forms as much as on its own.

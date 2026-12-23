@@ -4,6 +4,7 @@
 #include "Debugger/CDebug/CDebugInfo.h"
 #include "Debugger/DebugCommand.h"
 #include "Debugger/DebugProgramFiles.h"
+#include "Debugger/Handlers/BreakpointHandlers.h"
 #include "Debugger/IDebugTarget.h"
 #include "Debugger/Reply.h"
 
@@ -30,6 +31,7 @@ void DebugProgramFiles::SetDebugFile (DebugFile file, const std::wstring & path,
     m_codeSegments.clear();
     m_isCodeChecked  = false;
     m_isCodeMismatch = false;
+    m_cDebugInfoOff.reset();
     m_filesRevision++;
 }
 
@@ -110,6 +112,7 @@ void DebugProgramFiles::SetCodeCheck (std::vector<CodeSegment> segments)
     m_codeSegments   = std::move (segments);
     m_isCodeChecked  = false;
     m_isCodeMismatch = false;
+    m_cDebugInfoOff.reset();
 }
 
 
@@ -120,11 +123,16 @@ void DebugProgramFiles::SetCodeCheck (std::vector<CodeSegment> segments)
 //
 //  DebugProgramFiles::CheckCode
 //
-//  Once, at the first check with the PC in the ELF's code, its executable
-//  segments are compared with memory. On a mismatch the C info is turned off,
+//  At a check with the PC in the ELF's code, its executable segments are
+//  compared with memory. On a mismatch the C info is turned off,
 //  CheckProgram marks the file stale so its lines and symbols are hidden, and
 //  a console line reports it. Data segments are not compared, since the
 //  program changes them.
+//
+//  A match ends the checks. A mismatch does not: the ELF may have been
+//  loaded before its program, with a loader or another program at those
+//  addresses for now, so each later stop compares again and the C info
+//  comes back on at the first match.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -151,8 +159,6 @@ void DebugProgramFiles::CheckCode (Word pc)
         return;
     }
 
-    m_isCodeChecked = true;
-
     for (const CodeSegment & segment : m_codeSegments)
     {
         for (size_t i = 0; i < segment.bytes.size() && isMatch; i++)
@@ -165,13 +171,30 @@ void DebugProgramFiles::CheckCode (Word pc)
         }
     }
 
+    name = TextEncoding::WideToUtf8 (fs::path (m_debugFilePath).filename().wstring());
+
     if (isMatch)
+    {
+        m_isCodeChecked = true;
+
+        if (m_isCodeMismatch)
+        {
+            m_isCodeMismatch       = false;
+            m_debugFile.cDebugInfo = std::move (m_cDebugInfoOff);
+            m_filesRevision++;
+            m_notices.push_back (std::format ("The program in memory matches {} now, so its C debug info is on.", name));
+        }
+
+        return;
+    }
+
+    if (m_isCodeMismatch)
     {
         return;
     }
 
-    name             = TextEncoding::WideToUtf8 (fs::path (m_debugFilePath).filename().wstring());
     m_isCodeMismatch = true;
+    m_cDebugInfoOff  = std::move (m_debugFile.cDebugInfo);
     m_debugFile.cDebugInfo.reset();
     m_filesRevision++;
     m_notices.push_back (std::format ("The program in memory doesn't match {}, so its C debug info is off. Load the ELF that was built with this program.", name));
@@ -577,6 +600,7 @@ void DebugProgramFiles::ClearDebugFile()
     m_codeSegments.clear();
     m_isCodeChecked  = false;
     m_isCodeMismatch = false;
+    m_cDebugInfoOff.reset();
     m_filesRevision++;
 }
 
@@ -590,7 +614,8 @@ void DebugProgramFiles::ClearDebugFile()
 //
 //  SRC gives the source line at PC and how steps go; SRC ON and SRC OFF
 //  choose between source lines and instructions. SRC CLEAR unloads the
-//  debug file and the symbols it put in its table.
+//  debug file and the symbols it put in its table. WinDbg's lsa lists the
+//  source around a line, or around the one at PC.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -603,6 +628,18 @@ void DebugProgramFiles::ExecuteSource (const DebugCommand & command, Word pc, Re
     std::string  name;
 
 
+
+    if (command.verb == DebugVerb::ShowSource && command.count != 0)
+    {
+        ListSource (command.text, command.count, reply);
+        return;
+    }
+
+    if (command.verb == DebugVerb::ShowSource && command.isSourceList)
+    {
+        ListSourceAtPc (pc, reply);
+        return;
+    }
 
     if (command.verb == DebugVerb::ShowSource && command.text == "CLEAR")
     {
@@ -654,6 +691,107 @@ void DebugProgramFiles::ExecuteSource (const DebugCommand & command, Word pc, Re
                              : m_stepBySource                     ? "Source mode. Until a debug file is loaded, steps go by instruction."
                              :                                      "Disassembly mode.");
     reply.data = message;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DebugProgramFiles::ListSource
+//
+//  The lines around one line of a source file, with > at that line.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DebugProgramFiles::ListSource (const std::string & file, uint32_t line, Reply & reply) const
+{
+    static constexpr int  kLinesEachSide = 5;
+    MessageData           message;
+    std::optional<int>    fileId;
+    std::optional<int>    lineCount;
+    std::string           text;
+    int                   first          = 0;
+    int                   last           = 0;
+    size_t                width          = 0;
+
+
+
+    if (!HasDebugFile())
+    {
+        reply.SetError (CommandStatus::Error, "no debug file", "There is no debug file to find a source line in. Load one with !sym load.");
+        return;
+    }
+
+    fileId = BreakpointHandlers::FindSourceFile (m_debugFile.files, file);
+
+    if (!fileId.has_value())
+    {
+        reply.SetError (CommandStatus::Error, "no such file", BreakpointHandlers::GetUnknownSourceFileError (file, m_debugFilePath));
+        return;
+    }
+
+    lineCount = TryGetSourceLineCount (*fileId);
+
+    if (!lineCount.has_value())
+    {
+        reply.SetError (CommandStatus::Error, "no source text", std::format ("The text of {} couldn't be read.", file));
+        return;
+    }
+
+    if (line > (uint32_t) *lineCount)
+    {
+        reply.SetError (CommandStatus::Error, "invalid line", BreakpointHandlers::GetInvalidLineError (line, file));
+        return;
+    }
+
+    first = std::max (1, (int) line - kLinesEachSide);
+    last  = std::min (*lineCount, (int) line + kLinesEachSide);
+    width = std::to_string (last).size();
+
+    for (int each = first; each <= last; each++)
+    {
+        (void) TryGetSourceText (*fileId, each, text);
+        message.lines.push_back (std::format ("{}{:>{}}: {}", each == (int) line ? '>' : ' ', each, width, text));
+    }
+
+    reply.data = message;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DebugProgramFiles::ListSourceAtPc
+//
+//  The lines around the source line the instruction at PC is from.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DebugProgramFiles::ListSourceAtPc (Word pc, Reply & reply) const
+{
+    std::string  file;
+    int          line      = 0;
+    bool         hasSource = HasSourceLines();
+
+
+
+    if (!HasDebugFile())
+    {
+        reply.SetError (CommandStatus::Error, "no debug file", "There is no debug file to find a source line in. Load one with !sym load.");
+        return;
+    }
+
+    if (!hasSource || !TryGetSourceLine (pc, file, line))
+    {
+        reply.SetError (CommandStatus::Error, "no source line", hasSource ? std::format ("${:04X} has no source line.", pc) : "The debug file has no source lines.");
+        return;
+    }
+
+    ListSource (file, (uint32_t) line, reply);
 }
 
 

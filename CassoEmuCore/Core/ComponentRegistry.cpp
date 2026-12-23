@@ -17,6 +17,7 @@
 #include "../Devices/Acia6551.h"
 #include "Machines/Apple2/Common/PrinterCard.h"
 #include "Machines/Apple2/Common/SuperSerialCard.h"
+#include "Machines/Apple2/Common/ThunderClockCard.h"
 #include "Devices/BlockDevice/AppleScsiCard.h"
 #include "Devices/BlockDevice/ProFileCard.h"
 #include "Devices/BlockDevice/SiderCard.h"
@@ -25,23 +26,7 @@
 #include "Devices/BlockDevice/BlockDeviceCatalog.h"
 #include "Machines/Apple2/Common/MockingboardCard.h"
 #include "Machines/Apple2/Common/UthernetCard.h"
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  Private data
-//
-////////////////////////////////////////////////////////////////////////////////
-
-//  Every machine build registers the built-in devices again, on whichever
-//  thread builds it: the window thread, the CPU thread, or the worker that
-//  builds a scratch replay machine. The lock lets those registrations and the
-//  lookups run at once.
-static unordered_map<string, FactoryFunc>  s_factories;
-static std::shared_mutex                   s_factoriesLock;
+#include "Machines/Apple2/Common/MemoryExpansionCard.h"
 
 
 
@@ -55,11 +40,7 @@ static std::shared_mutex                   s_factoriesLock;
 
 void ComponentRegistry::Register (const string & typeName, FactoryFunc factory)
 {
-    std::unique_lock  lock (s_factoriesLock);
-
-
-
-    s_factories[typeName] = move (factory);
+    m_factories[typeName] = move (factory);
 }
 
 
@@ -77,25 +58,14 @@ unique_ptr<MemoryDevice> ComponentRegistry::Create (
     const DeviceConfig & config,
     MemoryBus & bus) const
 {
-    FactoryFunc  factory;
+    auto  it = m_factories.find (typeName);
 
 
-
-    // The factory is copied under the lock and called after it, so a device's
-    // construction runs with no lock taken.
-    {
-        std::shared_lock  lock (s_factoriesLock);
-        auto              it   = s_factories.find (typeName);
-
-        if (it != s_factories.end())
-        {
-            factory = it->second;
-        }
-    }
 
     // Null for an unregistered type name; the caller reports it against the
     // machine config that named it.
-    return factory ? factory (config, bus) : nullptr;
+    return (it != m_factories.end()) ? it->second (config, bus)
+                                     : nullptr;
 }
 
 
@@ -110,11 +80,7 @@ unique_ptr<MemoryDevice> ComponentRegistry::Create (
 
 bool ComponentRegistry::IsRegistered (const string & typeName) const
 {
-    std::shared_lock  lock (s_factoriesLock);
-
-
-
-    return s_factories.find (typeName) != s_factories.end();
+    return m_factories.find (typeName) != m_factories.end();
 }
 
 
@@ -129,12 +95,11 @@ bool ComponentRegistry::IsRegistered (const string & typeName) const
 
 vector<string> ComponentRegistry::GetRegisteredTypes() const
 {
-    vector<string>     types;
-    std::shared_lock   lock (s_factoriesLock);
+    vector<string>  types;
 
 
 
-    for (const auto & pair : s_factories)
+    for (const auto & pair : m_factories)
     {
         types.push_back (pair.first);
     }
@@ -176,4 +141,6 @@ void ComponentRegistry::RegisterBuiltinDevices (ComponentRegistry & registry)
     registry.Register (kpszLironCardDevice,     LironCard::Create);
     registry.Register (kpszSiderCardDevice,     SiderCard::Create);
     registry.Register ("uthernet2",            UthernetCard::Create);
+    registry.Register (kpszMemoryExpansionDevice, MemoryExpansionCard::Create);
+    registry.Register (kpszThunderClockDevice, ThunderClockCard::Create);
 }

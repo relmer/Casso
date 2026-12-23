@@ -184,21 +184,19 @@ public:
 
 
 
-    TEST_METHOD (ARealDrive_AlsoListsThirteenSectorImages)
+    TEST_METHOD (A525Drive_ListsThirteenSectorImages)
     {
-        CatalogRow   d13     = MakeFile (L"dos32.d13", ImageFormFactor::None, ImageLayout::None, 0);
+        CatalogRow   d13     = MakeFile (L"dos32.d13", ImageFormFactor::Floppy525, ImageLayout::Sector, ThirteenSectorCodec::kImageByteSize);
         CatalogRow   bad     = MakeFile (L"short.d13", ImageFormFactor::None, ImageLayout::None, 0);
         PickerScope  real    (MakeRequest ({ { L"All files", L"*.*" } }, ReceivingDrive { ReceivingDriveKind::Floppy525, 0, true }));
         PickerScope  emu     (MakeRequest ({ { L"All files", L"*.*" } }, ReceivingDrive { ReceivingDriveKind::Floppy525, 0 }));
 
 
 
-        d13.sizeBytes = ThirteenSectorCodec::kImageByteSize;
-        bad.sizeBytes = 1000;
-
         Assert::IsTrue  (real.Passes (d13));
         Assert::IsFalse (real.Passes (bad));
-        Assert::IsFalse (emu.Passes  (d13));
+        Assert::IsTrue  (emu.Passes  (d13));
+        Assert::IsFalse (emu.Passes  (bad));
         Assert::IsTrue  (real.Passes (MakeFile (L"small.dsk", ImageFormFactor::Floppy525, ImageLayout::Sector, k140K)));
         Assert::IsFalse (real.Passes (MakeFile (L"big.po",    ImageFormFactor::Floppy35,  ImageLayout::Raw,    k800K)));
     }

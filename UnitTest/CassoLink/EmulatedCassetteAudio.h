@@ -166,6 +166,7 @@ private:
         std::uniform_real_distribution<float>  hiss (-m_faults.hiss, m_faults.hiss);
         double                                 smoothing = (m_faults.lowPassHz > 0.0) ? 1.0 - exp (-2.0 * std::numbers::pi * m_faults.lowPassHz / m_rate) : 1.0;
         double                                 cyclesPer = m_clock / m_rate;
+        bool                                   isHissing = m_faults.hiss > 0.0f;
 
 
 
@@ -194,7 +195,7 @@ private:
             value  = m_faults.invertFromApple ? -value : value;
             m_smoothed += smoothing * (value - m_smoothed);
 
-            outSamples.push_back ((float) m_smoothed + m_faults.offset + hiss (m_random));
+            outSamples.push_back ((float) m_smoothed + m_faults.offset + (isHissing ? hiss (m_random) : 0.0f));
         }
     }
 

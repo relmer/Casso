@@ -172,6 +172,34 @@ void CpuTrace::GetPcs (std::vector<Word> & outPcs) const
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  CpuTrace::GetSteps
+//
+//  The traced instructions, oldest first.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void CpuTrace::GetSteps (std::vector<CpuTraceStep> & outSteps) const
+{
+    Entry   entry = {};
+    size_t  size  = GetSize();
+
+
+
+    outSteps.clear();
+    outSteps.reserve (size);
+
+    for (size_t i = 0; i < size && TryGetEntry (i, entry); i++)
+    {
+        outSteps.push_back ({ entry.pc, entry.opcode, entry.sp });
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  CpuTrace::RecordAccess
 //
 //  A bus access, stored on the newest entry as its last access. Only the

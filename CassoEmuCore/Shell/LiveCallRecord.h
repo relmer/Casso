@@ -8,6 +8,7 @@
 #include "Debugger/CallStack.h"
 #include "Debugger/DebugMemoryView.h"
 #include "Debugger/Reverse/KeyframeStore.h"
+#include "FetchBuffer.h"
 
 class MachineHost;
 class ReverseController;
@@ -29,6 +30,12 @@ class ReverseController;
 //  The record is whole, the same as a rebuild from the start of history,
 //  only from power-on or a power cycle on, and only until a keyframe is
 //  loaded under the machine. Copies are made only while it is whole.
+//
+//  The CPU appends the calls, returns, jumps, pushes, pulls and stack pointer
+//  loads to a FetchBuffer, and the buffer becomes call frames at each
+//  keyframe, when it fills, and before anything whose record depends on what
+//  is in memory right then: the fetch after an interrupt, and a store into the
+//  stack page by an instruction other than a push.
 //
 //  Everything here runs on the thread that runs the machine.
 //
@@ -67,9 +74,11 @@ public:
     const CallRecordCopies & GetCopies () const { return m_copies; }
 
     // IOpcodeWatcher
-    void      OnWatchedFetch  (Word pc, Byte sp, Byte opcode) override;
+    void      OnWatchedFetch    (Word pc, Byte sp, Byte opcode) override;
+    void      OnFetchBufferFull ()                              override { ProcessFetches(); }
+    uint16_t  GetFetchSource    (Word pc)                       override { return m_view.GetSourceKey (pc); }
 
-    // IWatchSink: the stack page's writes.
+    // IWatchSink: the stack page's stores.
     void      OnWatchedAccess (Word address, Byte value, BusAccess access, std::optional<Byte> previous) override;
 
 private:
@@ -79,6 +88,7 @@ private:
     void      Arm             ();
     void      Disarm          ();
     void      Settle          ();
+    void      ProcessFetches  ();
     void      OnKeyframeTaken (uint64_t position);
     void      OnKeyframeDrop  (KeyframeDrop drop);
     size_t    GetRestoreCount () const;
@@ -88,9 +98,11 @@ private:
     DebugMemoryView            m_view;
     CallStackRecorder          m_recorder;
     std::array<bool, 0x100>    m_opcodes      = {};
+    FetchBuffer                m_fetches;
     ReverseController        * m_history      = nullptr;
     CallRecordCopies           m_copies;
     std::vector<Byte>          m_packed;
+    bool                       m_isBuffered   = true;
     bool                       m_isWhole      = false;
     size_t                     m_restoresSeen = 0;      // the history replayer's keyframe loads when the record began
 };

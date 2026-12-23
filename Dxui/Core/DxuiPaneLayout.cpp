@@ -514,6 +514,70 @@ void DxuiPaneLayout::Split (Node & group, std::unique_ptr<Node> added, DxuiDockS
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  DxuiPaneLayout::GetHome
+//
+//  A docked pane's home from its place in the tree; a floating or auto-hidden
+//  one's as it was saved when the pane left the tree.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+DxuiPaneLayout::Home DxuiPaneLayout::GetHome (const std::wstring & pane) const
+{
+    Home    home;
+    Node *  group  = FindGroup (m_root.get(), pane);
+    Node *  parent = nullptr;
+    bool    first  = false;
+
+
+
+    for (const Floating & floating : m_floating)
+    {
+        home = (floating.pane == pane) ? static_cast<const Home &> (floating) : home;
+    }
+
+    for (const AutoHidden & hidden : m_autoHidden)
+    {
+        home = (hidden.pane == pane) ? static_cast<const Home &> (hidden) : home;
+    }
+
+    if (group == nullptr)
+    {
+        return home;
+    }
+
+    home.homePane = GetNeighbor (pane);
+
+    if (group->panes.size() > 1)
+    {
+        home.homeIndex = (int) (std::find (group->panes.begin(), group->panes.end(), pane) - group->panes.begin());
+        return home;
+    }
+
+    parent = FindParent (m_root.get(), group);
+
+    if (parent != nullptr)
+    {
+        first          = (parent->first.get() == group);
+        home.homeRatio = parent->ratio;
+        home.homeSide  = parent->horizontal ? (first ? DxuiDockSide::Left : DxuiDockSide::Right)
+                                            : (first ? DxuiDockSide::Top  : DxuiDockSide::Bottom);
+
+        CollectPanes (first ? parent->second.get() : parent->first.get(), home.homeSiblings);
+
+        home.homeSplit = !home.homeSiblings.empty();
+        home.homePane  = !home.homeSplit ? home.homePane
+                       : (first ? home.homeSiblings.front() : home.homeSiblings.back());
+    }
+
+    return home;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  DxuiPaneLayout::GetNeighbor
 //
 //  The pane a pane sits beside: another in its group, else the one next to
@@ -1043,7 +1107,6 @@ bool DxuiPaneLayout::Float (const std::wstring & pane, const std::wstring & moni
 {
     Floating      entry;
     std::wstring  window = GetFloatingWindow (pane);
-    Node *        group  = FindGroup (m_root.get(), pane);
     bool          shared = false;
 
 
@@ -1074,23 +1137,12 @@ bool DxuiPaneLayout::Float (const std::wstring & pane, const std::wstring & moni
         return true;
     }
 
-    entry.pane       = pane;
-    entry.monitorKey = monitorKey;
-    entry.rectDip    = rectDip;
-    entry.window     = MakeWindowKey (pane);
-    entry.isActive   = true;
-    entry.homePane   = IsDocked (pane) ? GetNeighbor (pane) : std::wstring();
-
-    if (group != nullptr && group->panes.size() > 1)
-    {
-        entry.homeIndex = (int) (std::find (group->panes.begin(), group->panes.end(), pane) - group->panes.begin());
-    }
-
-    for (const AutoHidden & hidden : m_autoHidden)
-    {
-        entry.homePane  = (hidden.pane == pane) ? hidden.homePane  : entry.homePane;
-        entry.homeIndex = (hidden.pane == pane) ? hidden.homeIndex : entry.homeIndex;
-    }
+    static_cast<Home &> (entry) = GetHome (pane);
+    entry.pane                  = pane;
+    entry.monitorKey            = monitorKey;
+    entry.rectDip               = rectDip;
+    entry.window                = MakeWindowKey (pane);
+    entry.isActive              = true;
 
     Detach (pane);
     m_floating.push_back (entry);
@@ -1107,7 +1159,8 @@ bool DxuiPaneLayout::Float (const std::wstring & pane, const std::wstring & moni
 //
 //  Every pane of a group into one window, keyed by its first pane, in the
 //  order given. Each docks back beside the pane next to the group, since the
-//  ones beside it in the group float with it.
+//  ones beside it in the group float with it. A pane alone in its group has
+//  a split to return to instead, as Float saves it.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -1122,6 +1175,11 @@ bool DxuiPaneLayout::FloatGroup (const std::vector<std::wstring> & panes, const 
     if (panes.empty() || !std::ranges::all_of (panes, [this] (const std::wstring & pane) { return IsDocked (pane); }))
     {
         return false;
+    }
+
+    if (panes.size() == 1)
+    {
+        return Float (panes.front(), monitorKey, rectDip);
     }
 
     home   = GetNeighborOutside (panes);
@@ -1314,9 +1372,6 @@ bool DxuiPaneLayout::SetFloatingTabs (const std::wstring & window, const std::ve
 bool DxuiPaneLayout::AutoHide (const std::wstring & pane, DxuiDockSide edge)
 {
     AutoHidden  entry;
-    Node *      group  = FindGroup (m_root.get(), pane);
-    Node *      parent = nullptr;
-    bool        first  = false;
 
 
 
@@ -1325,33 +1380,9 @@ bool DxuiPaneLayout::AutoHide (const std::wstring & pane, DxuiDockSide edge)
         return false;
     }
 
-    entry.pane     = pane;
-    entry.edge     = edge;
-    entry.homePane = IsDocked (pane) ? GetNeighbor (pane) : std::wstring();
-    parent         = (group != nullptr && group->panes.size() == 1) ? FindParent (m_root.get(), group) : nullptr;
-
-    if (group != nullptr && group->panes.size() > 1)
-    {
-        entry.homeIndex = (int) (std::find (group->panes.begin(), group->panes.end(), pane) - group->panes.begin());
-    }
-
-    if (parent != nullptr)
-    {
-        first              = (parent->first.get() == group);
-        entry.homeSplit    = true;
-        entry.homeRatio    = parent->ratio;
-        entry.homeSide     = parent->horizontal ? (first ? DxuiDockSide::Left : DxuiDockSide::Right)
-                                                : (first ? DxuiDockSide::Top  : DxuiDockSide::Bottom);
-        CollectPanes (first ? parent->second.get() : parent->first.get(), entry.homeSiblings);
-        entry.homeSplit    = !entry.homeSiblings.empty();
-        entry.homePane     = !entry.homeSplit ? entry.homePane
-                           : (first ? entry.homeSiblings.front() : entry.homeSiblings.back());
-    }
-
-    for (const Floating & floating : m_floating)
-    {
-        entry.homePane = (floating.pane == pane) ? floating.homePane : entry.homePane;
-    }
+    static_cast<Home &> (entry) = GetHome (pane);
+    entry.pane                  = pane;
+    entry.edge                  = edge;
 
     Detach (pane);
     m_autoHidden.push_back (entry);
@@ -1366,21 +1397,20 @@ bool DxuiPaneLayout::AutoHide (const std::wstring & pane, DxuiDockSide edge)
 //
 //  DxuiPaneLayout::DockBack
 //
-//  A floating or auto-hidden pane returns to the pane it sat beside, tabbed
-//  with it; when that pane is not docked any more, against the right edge.
-//  A floating or auto-hidden pane that shared its group is inserted at its
-//  index among the group's tabs, or at the end when the group now has fewer
-//  tabs, and is the group's active tab.
+//  A floating or auto-hidden pane that was alone on its side of a split is
+//  split off there again at the split's ratio. One that shared its group is
+//  inserted at its index among the group's tabs, or at the end when the group
+//  now has fewer tabs, and is the group's active tab. When the pane it was
+//  beside is not docked any more, it goes against the right edge.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 bool DxuiPaneLayout::DockBack (const std::wstring & pane)
 {
-    std::wstring  home;
-    AutoHidden    place;
-    Node *        group   = nullptr;
-    Node *        subtree = nullptr;
-    int           at      = 0;
+    Home    home    = GetHome (pane);
+    Node *  group   = nullptr;
+    Node *  subtree = nullptr;
+    int     at      = 0;
 
 
 
@@ -1389,30 +1419,18 @@ bool DxuiPaneLayout::DockBack (const std::wstring & pane)
         return false;
     }
 
-    for (const Floating & floating : m_floating)
-    {
-        home            = (floating.pane == pane) ? floating.homePane  : home;
-        place.homeIndex = (floating.pane == pane) ? floating.homeIndex : place.homeIndex;
-    }
-
-    for (const AutoHidden & hidden : m_autoHidden)
-    {
-        home  = (hidden.pane == pane) ? hidden.homePane : home;
-        place = (hidden.pane == pane) ? hidden : place;
-    }
-
     Detach (pane);
-    group   = home.empty() ? nullptr : FindGroup (m_root.get(), home);
-    subtree = (group != nullptr && place.homeSplit) ? FindSubtree (m_root.get(), home, place.homeSiblings) : nullptr;
+    group   = home.homePane.empty() ? nullptr : FindGroup (m_root.get(), home.homePane);
+    subtree = (group != nullptr && home.homeSplit) ? FindSubtree (m_root.get(), home.homePane, home.homeSiblings) : nullptr;
 
     if (subtree != nullptr)
     {
-        Split (*subtree, MakeTabs (pane), place.homeSide);
-        subtree->ratio = place.homeRatio;
+        Split (*subtree, MakeTabs (pane), home.homeSide);
+        subtree->ratio = home.homeRatio;
     }
     else if (group != nullptr)
     {
-        at = (place.homeIndex >= 0) ? std::min (place.homeIndex, (int) group->panes.size()) : (int) group->panes.size();
+        at = (home.homeIndex >= 0) ? std::min (home.homeIndex, (int) group->panes.size()) : (int) group->panes.size();
 
         group->panes.insert (group->panes.begin() + at, pane);
         group->active = at;

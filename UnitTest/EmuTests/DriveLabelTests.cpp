@@ -26,6 +26,7 @@ public:
     TEST_METHOD (Title_NamesEachDrive)
     {
         Assert::AreEqual (std::wstring (L"Drive 1 - Disk ]["),    DriveLabel::GetTitle ({ DeskDriveModel::DiskII,       6, 0 }, false));
+        Assert::AreEqual (std::wstring (L"Disk ][ - S5,D1"),      DriveLabel::GetTitle ({ DeskDriveModel::DiskII,       5, 0, false, false, 5 }, false), L"one of two cards");
         Assert::AreEqual (std::wstring (L"Drive 1 - Built-in"),   DriveLabel::GetTitle ({ DeskDriveModel::Disk2c,       6, 0, true }, false));
         Assert::AreEqual (std::wstring (L"Disk IIc - S6,D1"),     DriveLabel::GetTitle ({ DeskDriveModel::Disk2c,       6, 0, false, true }, false), L"the //c Plus's drive 1 is on its port");
         Assert::AreEqual (std::wstring (L"Drive 2 - Disk IIc"),   DriveLabel::GetTitle ({ DeskDriveModel::Disk2c,       6, 1 }, false));
@@ -61,6 +62,7 @@ public:
     TEST_METHOD (Caption_LabelModelAndSize)
     {
         Assert::AreEqual (std::wstring (L"Drive 1: Apple Disk ][ (140K)"),      DriveLabel::GetCaption ({ DeskDriveModel::DiskII,       6, 0 }, false, 0, 0));
+        Assert::AreEqual (std::wstring (L"S5,D1: Apple Disk ][ (140K)"),        DriveLabel::GetCaption ({ DeskDriveModel::DiskII,       5, 0, false, false, 5 }, false, 0, 0), L"one of two cards");
         Assert::AreEqual (std::wstring (L"Apple 3.5 drive (800K)"),             DriveLabel::GetCaption ({ DeskDriveModel::Apple35Drive, 2, 0 }, false, 0, 0));
         Assert::AreEqual (std::wstring (L"S2,D2: Apple 3.5 drive (800K)"),      DriveLabel::GetCaption ({ DeskDriveModel::Apple35Drive, 2, 1 }, true,  1600, 0), L"one of two");
         Assert::AreEqual (std::wstring (L"UniDisk 3.5 (400K)"),                 DriveLabel::GetCaption ({ DeskDriveModel::UniDisk35,    5, 0 }, false, 800, 0),  L"a 400K disk");

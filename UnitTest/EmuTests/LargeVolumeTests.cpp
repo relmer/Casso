@@ -1,5 +1,10 @@
 #include "Pch.h"
 #include "../EhmTestHelper.h"
+#include "FakeDiskFileIo.h"
+#include "ProDosVolumeFixtures.h"
+#include "Woz35Builder.h"
+#include "CassoExplorer/Model/DiskOperations.h"
+#include "Machines/Apple2/Common/HfsWriter.h"
 #include "Machines/Apple2/Common/NibbleFormat.h"
 #include "Machines/Apple2/Common/ProDosSkeleton.h"
 #include "Machines/Apple2/Common/ProDosVolume.h"
@@ -8,6 +13,7 @@
 #include "Devices/Disk/Containers/TwoImgContainer.h"
 #include "Devices/Disk/Containers/DiskCopy42Container.h"
 #include "Devices/Disk/Containers/ImageContainer.h"
+#include "Devices/Disk/DiskImage.h"
 #include "Devices/Disk/DiskImageSession.h"
 
 using namespace Microsoft::VisualStudio::CppUnitTestFramework;
@@ -349,6 +355,97 @@ public:
         Assert::IsTrue (sectors == volume);
     }
 
+    //  800K ProDOS volume in a 3.5-inch WOZ image reads as the same blocks a
+    //  .po of it has.
+    TEST_METHOD (Load_ReadsA35InchWozAsBlocks)
+    {
+        vector<Byte>        volume = MakeVolume (k800KBlocks);
+        vector<Byte>        file   = Woz35Builder::Build (volume);
+        vector<Byte>        sectors;
+        SectorDecodeReport  report;
+
+
+
+        AssertSucceeded (VolumeImage::Load (file, "disk.woz", sectors, report));
+        Assert::IsTrue (sectors == volume);
+        Assert::IsTrue (VolumeImage::DetectFilesystem (sectors) == VolumeKind::ProDos);
+    }
+
+
+    //  A changed block goes into the image, and the tracks without one stay
+    //  as they were captured.
+    TEST_METHOD (Save_A35InchWoz_ChangesOnlyTheBlocksTrack)
+    {
+        constexpr size_t  kBlock        = 512;
+        constexpr size_t  kChangedBlock = 700;
+
+        std::vector<Byte>   blocks (1600 * kBlock);
+        std::vector<Byte>   woz;
+        std::vector<Byte>   edited;
+        std::vector<Byte>   saved;
+        std::vector<Byte>   reread;
+        SectorDecodeReport  report;
+        std::string         reason;
+        DiskImage           before;
+        DiskImage           after;
+        int                 changed = 0;
+
+
+
+        for (size_t i = 0; i < blocks.size(); i++)
+        {
+            blocks[i] = (Byte) (i * 13 + (i >> 9));
+        }
+
+        woz    = Woz35Builder::Build (blocks);
+        edited = blocks;
+        std::fill_n (edited.begin() + kChangedBlock * kBlock, kBlock, (Byte) 0xE7);
+
+        AssertSucceeded (VolumeImage::Save (woz, "disk.woz", edited, saved, reason));
+        AssertSucceeded (VolumeImage::Load (saved, "disk.woz", reread, report));
+        Assert::IsTrue  (reread == edited);
+
+        AssertSucceeded (WozLoader::Load (woz,   before));
+        AssertSucceeded (WozLoader::Load (saved, after));
+        Assert::AreEqual (before.GetTrackCount(), after.GetTrackCount());
+
+        for (int track = 0; track < before.GetTrackCount(); track++)
+        {
+            Assert::AreEqual (before.GetTrackBitCount (track), after.GetTrackBitCount (track));
+
+            changed += (before.GetTrackBits (track) == after.GetTrackBits (track)) ? 0 : 1;
+        }
+
+        Assert::AreEqual (1, changed);
+    }
+
+
+
+    TEST_METHOD (Load_A35InchWozWithAMissingTrack_Fails)
+    {
+        constexpr int  kMissingEntry = 41;
+
+        std::vector<Byte>   woz    = Woz35Builder::Build (std::vector<Byte> (1600 * 512, 0), { kMissingEntry });
+        std::vector<Byte>   sectors;
+        std::vector<Byte>   saved;
+        SectorDecodeReport  report;
+        std::string         reason;
+        HRESULT             hrLoad = S_OK;
+        HRESULT             hrSave = S_OK;
+
+
+
+        hrLoad = VolumeImage::Load (woz, "disk.woz", sectors, report);
+        hrSave = VolumeImage::Save (woz, "disk.woz", std::vector<Byte> (1600 * 512, 1), saved, reason);
+
+        Assert::IsTrue (FAILED (hrLoad));
+        Assert::IsTrue (FAILED (hrSave));
+        Assert::IsTrue (saved.empty());
+        Assert::AreEqual (std::string ("has blocks that don't decode, so it can't be changed"), reason);
+    }
+
+
+
     TEST_METHOD (Details_ListTheTwoImgHeader)
     {
         TwoImgHeader  header;
@@ -365,5 +462,85 @@ public:
         Assert::IsTrue (text.find ("2IMG header") != std::string::npos);
         Assert::IsTrue (text.find ("From the archive") != std::string::npos);
         Assert::IsTrue (DiskImageSession::DescribeContainerHeader (vector<Byte> (kBlockBytes, 0)).empty());
+    }
+
+
+    //  A new folder, a file copied into it and read back, and an integrity
+    //  check of the volume after. One volume is blank, and the other has a
+    //  sparse file.
+    TEST_METHOD (Write_AFileInANewFolderOnAn800KVolume_ReadsBackAndTheVolumeChecksClean)
+    {
+        constexpr const char *  kSparseName = "SPARSE";
+
+        for (bool hasSparse : { false, true })
+        {
+            vector<Byte>           buffer = MakeVolume (k800KBlocks);
+            vector<Byte>           withFolder;
+            vector<Byte>           withFile;
+            FilePayload            sparse;
+            FilePayload            back;
+            VolumeIntegrityReport  report;
+
+            if (hasSparse)
+            {
+                ProDosVolumeFixtures::WriteSparseFile (buffer, kSparseName);
+                AssertSucceeded (ProDosVolume (buffer).Read (FilePath::Parse (kSparseName), sparse));
+            }
+
+            AssertSucceeded (ProDosVolume (buffer).CreateDirectory (FilePath::Parse ("NEW.FOLDER"), withFolder));
+            AssertSucceeded (ProDosVolume (withFolder).Write (FilePath::Parse ("NEW.FOLDER/PROGRAM"), MakePayload(), withFile));
+
+            ProDosVolume  written (withFile);
+
+            AssertSucceeded  (written.Read (FilePath::Parse ("NEW.FOLDER/PROGRAM"), back));
+            Assert::IsTrue   (back.bytes == MakePayload().bytes);
+            Assert::AreEqual (MakePayload().loadAddress, back.loadAddress);
+
+            AssertSucceeded (written.BuildIntegrityReport (report));
+            Assert::IsTrue  (report.IsClean());
+
+            if (hasSparse)
+            {
+                AssertSucceeded (written.Read (FilePath::Parse (kSparseName), back));
+                Assert::IsTrue  (back.bytes == sparse.bytes, L"the sparse file reads the same after the copy");
+            }
+        }
+    }
+
+
+    //  An HFS volume over 1 MB is listed and read by the block, not as a
+    //  whole file.
+    TEST_METHOD (HfsPastOneMegabyte_IsListedAndReadByTheBlock)
+    {
+        constexpr size_t        kBlocks      = 8192;
+        constexpr size_t        kLargeBytes  = 131'073;
+        constexpr uint64_t      kListedBytes = 512 * 1024;
+        constexpr const char *  kPath        = "C:\\big.po";
+
+        FakeDiskFileIo  io;
+        DiskOperations  ops (io);
+        vector<Byte>    image;
+        VolumeListing   listing;
+        VolumeKind      kind = VolumeKind::Unknown;
+        FilePayload     back;
+
+
+
+        AssertSucceeded (HfsWriter::Format (image, kBlocks, "Big"));
+        AssertSucceeded (HfsWriter::Write (image, FilePath::Parse ("Large"), MakePayload (kLargeBytes)));
+
+        io.stamps[kPath] = FileStamp { image.size(), 1 };
+        io.files[kPath]  = std::move (image);
+
+        AssertSucceeded  (ops.List (kPath, listing, kind).hr);
+        Assert::IsTrue   (kind == VolumeKind::Hfs);
+        Assert::AreEqual ((size_t) 1, listing.entries.size());
+        Assert::AreEqual (0, io.wholeReads);
+        Assert::IsTrue   (io.bytesReadAt > 0);
+        Assert::IsTrue   (io.bytesReadAt < kListedBytes);
+
+        AssertSucceeded  (ops.Read (kPath, "Large", back, 0).hr);
+        Assert::IsTrue   (back.bytes == MakePayload (kLargeBytes).bytes);
+        Assert::AreEqual (0, io.wholeReads);
     }
 };

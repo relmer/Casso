@@ -13,13 +13,13 @@
 //
 //  BPDISK's grammar
 //
-//  BPDISK [D1|D2] <event> [arguments] [options] [IF expression]. The IF
+//  BPDISK [S<slot>] [D1|D2] <event> [arguments] [options] [IF expression]. The IF
 //  clause is taken off before these see the tokens. The error for a wrong
 //  argument is the syntax line of the event typed.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-static constexpr const char *  s_kpszDiskSyntax = "BPDISK [D1|D2] READ|ADDRESS|HEAD|WRITE|DOS|BLOCK|RWTS|DRIVER|MOTOR|SELECT|INSERT|EJECT [arguments] [options] [IF expr]";
+static constexpr const char *  s_kpszDiskSyntax = "BPDISK [S<slot>] [D1|D2] READ|ADDRESS|HEAD|WRITE|DOS|BLOCK|RWTS|DRIVER|MOTOR|SELECT|INSERT|EJECT [arguments] [options] [IF expr]";
 
 static constexpr int   kQuartersPerTrack = 4;
 static constexpr int   kMaxDosSector     = 15;
@@ -42,10 +42,18 @@ bool AppleWinBreakpointParser::TryParseDiskArguments (const AppleWinArguments & 
     size_t                                at     = 0;
     DiskBreakSpec                         spec;
     const DiskBreakSpecText::EventWord  * found  = nullptr;
-    std::string                           drive  = tokens.empty() ? std::string() : AppleWinText::ToUpper (tokens[0]);
+    std::string                           drive;
     bool                                  isOk   = false;
 
 
+
+    if (!TryParseDiskSlot (tokens, at, spec.slot))
+    {
+        error = s_kpszDiskSyntax;
+        return false;
+    }
+
+    drive = (at < tokens.size()) ? AppleWinText::ToUpper (tokens[at]) : std::string();
 
     if (drive.size() == 2 && drive[0] == 'D' && drive[1] >= '1' && drive[1] <= '0' + DiskBreakSpec::kMaxDriveNumber)
     {
@@ -77,6 +85,36 @@ bool AppleWinBreakpointParser::TryParseDiskArguments (const AppleWinArguments & 
 
     command.disk = spec;
     return true;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  AppleWinBreakpointParser::TryParseDiskSlot
+//
+//  S1 to S7, if given. False for S and any other number; every other word is
+//  left for the drive and the event.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool AppleWinBreakpointParser::TryParseDiskSlot (const Tokens & tokens, size_t & at, std::optional<int> & outSlot)
+{
+    std::string  word   = (at < tokens.size()) ? AppleWinText::ToUpper (tokens[at]) : std::string();
+    bool         isSlot = word.size() > 1 && word[0] == 'S' && word.find_first_not_of ("0123456789", 1) == std::string::npos;
+    bool         isOk   = !isSlot || (word.size() == 2 && word[1] >= '1' && word[1] <= '7');
+
+
+
+    if (isSlot && isOk)
+    {
+        outSlot = word[1] - '0';
+        at++;
+    }
+
+    return isOk;
 }
 
 

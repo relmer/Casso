@@ -194,9 +194,10 @@ namespace MockingboardState
             Assert::AreEqual (m_latched, other.m_latched, L"latched address");
         }
 
-        //  The tone, noise and envelope generators, which the host's audio
-        //  thread advances and a load doesn't change.
-        void AssertSameGenerators (const StateProbeAy & other) const
+        //  The tone and noise generators, which the host's audio thread
+        //  advances and a load doesn't change. A load starts the envelope
+        //  again from register 13, which Ay8910Tests checks.
+        void AssertSameToneAndNoise (const StateProbeAy & other) const
         {
             int   i = 0;
 
@@ -212,14 +213,6 @@ namespace MockingboardState
 
             Assert::AreEqual (m_noiseCounter, other.m_noiseCounter, L"noise counter");
             Assert::AreEqual (m_lfsr,         other.m_lfsr,         L"LFSR");
-            Assert::AreEqual (m_envCounter,   other.m_envCounter,   L"envelope counter");
-            Assert::AreEqual (m_envLevel,     other.m_envLevel,     L"envelope level");
-            Assert::AreEqual (m_envDirUp,     other.m_envDirUp,     L"envelope direction");
-            Assert::AreEqual (m_envHolding,   other.m_envHolding,   L"envelope holding");
-            Assert::AreEqual (m_envCont,      other.m_envCont,      L"envelope continue");
-            Assert::AreEqual (m_envAttack,    other.m_envAttack,    L"envelope attack");
-            Assert::AreEqual (m_envAlt,       other.m_envAlt,       L"envelope alternate");
-            Assert::AreEqual (m_envHold,      other.m_envHold,      L"envelope hold");
         }
 
         //  The chip as a version 2 state saved it, with its generators after
@@ -600,7 +593,7 @@ namespace MockingboardState
             Assert::AreEqual (S_OK, hr);
 
             source.AssertSameState         (target);
-            untouched.AssertSameGenerators (target);
+            untouched.AssertSameToneAndNoise (target);
         }
 
 
@@ -641,7 +634,7 @@ namespace MockingboardState
             Assert::AreEqual (S_OK, hr);
 
             source.AssertSameState         (target);
-            untouched.AssertSameGenerators (target);
+            untouched.AssertSameToneAndNoise (target);
 
             target.AppendSoundBoard (psg);
             Assert::AreEqual ((uint32_t) 7, psg.writeCount);

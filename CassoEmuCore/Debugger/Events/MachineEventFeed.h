@@ -5,6 +5,7 @@
 #include "Core/IIoAccessSink.h"
 #include "Debugger/Events/DebugEventCache.h"
 #include "Debugger/Events/DebugEventJob.h"
+#include "Debugger/Events/DiskCardEvents.h"
 #include "Debugger/Events/ICommEventSink.h"
 #include "Debugger/Events/IIoEventSource.h"
 #include "Debugger/Events/IoEventDecoder.h"
@@ -12,7 +13,6 @@
 #include "Devices/IInputEventSink.h"
 #include "Devices/InputEvent.h"
 #include "Machines/Apple2/Common/Disk2Event.h"
-#include "Machines/Apple2/Common/IDisk2EventSink.h"
 
 class MachineHost;
 
@@ -33,17 +33,17 @@ class MachineHost;
 //  On the running machine the events go to the event caches, but only while
 //  the recording test returns true, which the debugger makes true while the
 //  machine is live and recording history: what the machine does in a replay
-//  of its own history, or in a gap in recording, is not cached. On a machine
-//  replaying history the events go to the entries of the stretch.
+//  of history is not cached. On a machine replaying history the events go to
+//  the entries of the stretch.
 //
-//  A Disk II event's drive is the controller's active drive, read at attach
-//  and followed by drive selects after it. The History slot reports the
-//  guest's reads alone, so the input events are the guest's; the host's
-//  input comes from the input journal.
+//  Each Disk II card has a DiskCardEvents, which adds the card's slot and
+//  active drive to its events. The History slot reports the guest's reads
+//  alone, so the input events are the guest's; the host's input comes from
+//  the input journal.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-class MachineEventFeed : public IDisk2EventSink, public IInputEventSink, public IIoAccessSink, public ICommEventSink
+class MachineEventFeed : public IInputEventSink, public IIoAccessSink, public ICommEventSink
 {
 public:
     using DiskEntry     = DebugEventEntry<Disk2Event>;
@@ -80,25 +80,8 @@ public:
     //  again, after its state was replaced without the accesses that made it.
     void  Reseed          ();
 
-    // IDisk2EventSink
-    void  OnMotorCommandOn       () override;
-    void  OnMotorEngaged         () override;
-    void  OnMotorCommandOff      () override;
-    void  OnMotorDisengaged      () override;
-    void  OnHeadStep             (int prevQt, int newQt) override;
-    void  OnHeadBump             (int atQt) override;
-    void  OnAddressMark          (int track, int sector, int volume) override;
-    void  OnDataMarkRead         (int track, int sector, int volume, std::span<const Byte> bytes) override;
-    void  OnDataMarkWrite        (int track, int sector, int volume, std::span<const Byte> bytes) override;
-    void  OnReadStall            (int quarterTrack) override;
-    void  OnAddressChecksumError (int track, int sector, int volume) override;
-    void  OnDataChecksumError    (int track, int sector, int volume, std::span<const Byte> bytes) override;
-    void  OnDataFieldCutOff      (int track, int sector, int volume) override;
-    void  OnDataWithoutAddress   (std::span<const Byte> bytes) override;
-    void  OnWriteProtected       () override;
-    void  OnDriveSelect          (int drive) override;
-    void  OnDiskInserted         (int drive) override;
-    void  OnDiskEjected          (int drive) override;
+    //  An event of the Disk II card in a slot, from its DiskCardEvents.
+    void  EmitDisk        (Disk2EventType type, int slot, int drive, const Disk2Event::Payload & payload, std::span<const Byte> bytes = {});
 
     // IInputEventSink: the History slot reports the guest's reads alone.
     void  OnKbdDataRead      (Word address, Byte value, bool strobeSet) override;
@@ -121,11 +104,11 @@ public:
     void  OnCommEvent      (const IoEvent & event, std::span<const Byte> bytes) override;
 
 private:
-    void  Attach      (MachineHost & machine);
-    bool  IsRecording () const;
-    void  EmitDisk    (Disk2EventType type, int drive, const Disk2Event::Payload & payload, std::span<const Byte> bytes = {});
-    void  EmitInput   (InputEventType type, Word address, Byte value, uint8_t flags);
-    void  EmitIo      (const IoEvent & event);
+    void  Attach          (MachineHost & machine);
+    void  AttachDiskCards ();
+    bool  IsRecording     () const;
+    void  EmitInput       (InputEventType type, Word address, Byte value, uint8_t flags);
+    void  EmitIo          (const IoEvent & event);
 
     MachineHost                  * m_machine      = nullptr;
     const uint64_t               * m_position     = nullptr;
@@ -145,7 +128,8 @@ private:
     IoEventDecoder                 m_decoder;
     IoEventDecoder::Events         m_ioEvents;
     IoAccessFilter                 m_ioFilter;
-    int                            m_drive        = 0;
+
+    std::vector<std::unique_ptr<DiskCardEvents>>  m_diskCards;
 };
 
 

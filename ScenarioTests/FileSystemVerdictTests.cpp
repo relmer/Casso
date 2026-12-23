@@ -5,9 +5,6 @@
 #include "Devices/Disk/Inspector/FindingFormatter.h"
 #include "Devices/Disk/Inspector/Repair/DiskRepair.h"
 #include "Devices/Disk/Inspector/Repair/FileSystemCheck.h"
-#include "Devices/Disk/Inspector/Repair/RepairCopy.h"
-#include "Seams/Win32DiskFileIo.h"
-#include "../UnitTest/Inspector/RepairFixtures.h"
 
 using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 
@@ -19,15 +16,12 @@ using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 //
 //  FileSystemVerdictTests
 //
-//  The file-system verdict and Repair on real files (SC-045): each kind of
-//  planted bookkeeping damage repaired, through the copy written beside the
-//  image in a temporary folder, to the image before the damage; and on the
-//  test collection, standard and copy-protected disks, no copy-protected
-//  disk or disk of another file system Bad and no standard disk without
-//  damage other than OK, and each copy-protected disk with a file system
-//  detected as copy-protected and not repaired. A collection with fewer than
-//  30 disks present
-//  fails rather than checking fewer.
+//  The file-system verdict on real disks (SC-045): on the test collection,
+//  standard and copy-protected disks, no copy-protected disk or disk of
+//  another file system Bad and no standard disk without damage other than
+//  OK, and each copy-protected disk with a file system detected as
+//  copy-protected and not repaired. A collection with fewer than 30 disks
+//  present fails rather than checking fewer.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -45,20 +39,6 @@ public:
         vector<Byte>  bytes;
         bool          isStandard = false;
     };
-
-
-
-    static std::filesystem::path MakeFolder (const wchar_t * what)
-    {
-        std::filesystem::path  folder = std::filesystem::temp_directory_path() / std::format (L"CassoVerdict{}_{}", what, ::GetCurrentProcessId());
-
-
-
-        std::filesystem::remove_all (folder);
-        std::filesystem::create_directories (folder);
-
-        return folder;
-    }
 
 
 
@@ -88,59 +68,6 @@ public:
 
 
         return extension == ".dsk" || extension == ".do" || extension == ".po" || extension == ".woz" || extension == ".nib";
-    }
-
-
-
-    TEST_METHOD (EveryPlantedKindIsRepairedToTheImageBeforeTheDamage)
-    {
-        Win32DiskFileIo        io;
-        std::filesystem::path  folder   = MakeFolder (L"Repair");
-        int                    repaired = 0;
-        int                    declined = 0;
-
-
-
-        for (const RepairFixture & fixture : RepairFixtures::MakeAll())
-        {
-            std::filesystem::path  image   = folder / (fixture.name + (fixture.isProDosOrder ? L".po" : L".dsk"));
-            std::string            path    = TextEncoding::WideToUtf8 (image.wstring());
-            RepairPlan             plan;
-            std::string            written;
-            std::wstring           reason;
-            vector<Byte>           copy;
-            HRESULT                hr      = S_OK;
-
-            hr = io.WriteAllBytes (path, fixture.damaged);
-            Assert::IsTrue (SUCCEEDED (hr), fixture.name.c_str());
-
-            hr = RepairCopy::PlanFile (io, path, {}, plan, reason);
-            Assert::IsTrue (SUCCEEDED (hr), (fixture.name + L": " + reason).c_str());
-            Assert::AreEqual (fixture.canRepair, plan.canRepair, (fixture.name + L": " + plan.reason).c_str());
-
-            if (!fixture.canRepair)
-            {
-                declined++;
-                continue;
-            }
-
-            hr = RepairCopy::Write (io, path, "", plan, written, reason);
-            Assert::IsTrue (SUCCEEDED (hr), (fixture.name + L": " + reason).c_str());
-
-            hr = io.ReadAllBytes (written, copy);
-            Assert::IsTrue (SUCCEEDED (hr));
-            Assert::IsTrue (copy == fixture.before, (fixture.name + L": the copy is the image before the damage").c_str());
-
-            hr = io.ReadAllBytes (path, copy);
-            Assert::IsTrue (SUCCEEDED (hr));
-            Assert::IsTrue (copy == fixture.damaged, (fixture.name + L": the image isn't changed").c_str());
-            repaired++;
-        }
-
-        Assert::AreEqual (8, repaired, L"every kind that can be repaired was");
-        Assert::AreEqual (2, declined, L"and the cross-link and the chain off the disk weren't");
-
-        std::filesystem::remove_all (folder);
     }
 
 

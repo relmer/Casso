@@ -1,4 +1,5 @@
 #include "Pch.h"
+#include "../EhmTestHelper.h"
 
 #include "Core/Prng.h"
 #include "Devices/Disk/DiskImage.h"
@@ -373,7 +374,6 @@ public:
         host.ResetMemoryBus();
         Build (host);
         host.GetRefs().softSwitches = &switches;
-        host.SetVideoTiming (std::make_unique<VideoTiming>());
 
         //  The build runs this last, once the switches and the timing are in.
         MachineBuilder (host, services).WireFloatingBus();
@@ -387,6 +387,26 @@ public:
 
         Assert::AreEqual<Byte> (s_kSpace, host.GetMemoryBus().ReadByte (s_kEmptySlotRead),
             L"an unmapped I/O read after a bus reset must return the byte the video scanner reads");
+    }
+
+
+    //  The parts of a built machine have pointers to its timing.
+    TEST_METHOD (ABuiltMachinesVideoTimingIsNotReplaced)
+    {
+        MachineHost    host;
+        VideoTiming  * timing = nullptr;
+
+        host.SetVideoTiming (std::make_unique<VideoTiming>());
+        Build (host);
+        timing = host.GetVideoTiming();
+
+        {
+            UnitTestHelpers::ExpectedEhmAssert  expected;
+
+            host.SetVideoTiming (std::make_unique<VideoTiming>());
+        }
+
+        Assert::IsTrue (timing == host.GetVideoTiming());
     }
 
 

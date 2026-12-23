@@ -12,8 +12,8 @@
 //
 //  FloppyMedium
 //
-//  Which kind of floppy drive a mount is for. A 5.25-inch drive is a Disk II
-//  in slot 6. A 3.5-inch drive is addressed the way MachineHost::FindFloppy35
+//  Which kind of floppy drive a mount is for. A 5.25-inch drive is a Disk II,
+//  by its slot in the disk store. A 3.5-inch drive is addressed the way MachineHost::FindFloppy35
 //  addresses it.
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -46,4 +46,7 @@ struct FloppyMountReport
     HRESULT         result    = S_OK;
     MountDiagnosis  diagnosis;
     std::wstring    error;
+
+    //  A debugger client inserted it, so a failure is an infobar and no dialog.
+    bool            isUnattended = false;
 };

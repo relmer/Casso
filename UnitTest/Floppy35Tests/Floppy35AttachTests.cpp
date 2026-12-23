@@ -53,8 +53,8 @@ public:
         hr = dropped.GetStorage().InsertFloppy (FloppyMedium::ThreePointFiveInch, kSlot, 0, kBigPath, diagnosis, error);
         Assert::IsTrue (FAILED (hr), L"the dropped image isn't inserted");
         Assert::IsFalse (error.empty());
-        Assert::IsTrue (attached.GetStorage().GetBlockMediaProblems()[0].find (error) != std::wstring::npos,
-                        std::format (L"the same error: \"{}\" and \"{}\"", attached.GetStorage().GetBlockMediaProblems()[0], error).c_str());
+        Assert::IsTrue (attached.GetStorage().GetBlockMediaProblems()[0].text.find (error) != std::wstring::npos,
+                        std::format (L"the same error: \"{}\" and \"{}\"", attached.GetStorage().GetBlockMediaProblems()[0].text, error).c_str());
         Assert::IsTrue (error.find (L"at most 1600") != std::wstring::npos, L"the error states the drive's limit");
 
         Assert::IsFalse (dropped.GetStorage().FindFloppy35 (kSlot, 0)->HasDisk(), L"the drive stays empty");
@@ -82,14 +82,13 @@ public:
     }
 
 
-    //  AN IMAGE IN ONE DRIVE isn't inserted in a second.
-    TEST_METHOD (Insert_ImageInAnotherDrive_Fails)
+    //  AN IMAGE IN ONE DRIVE moves to a second when inserted there.
+    TEST_METHOD (Insert_ImageInAnotherDrive_MovesIt)
     {
         FakeDiskFileIo     io;
         std::vector<Byte>  image (Gcr35Track::kBlocksTwoSides * Gcr35Track::kDataBytes, 0);
         MountDiagnosis     diagnosis;
         std::wstring       error;
-        HRESULT            hr = S_OK;
 
 
 
@@ -98,11 +97,9 @@ public:
         TestMachine  machine ("Apple2eEnhanced", TestMachine::Slots::Empty, { UniDiskCard (2, "") }, io);
 
         AssertSucceeded (machine.GetStorage().InsertFloppy (FloppyMedium::ThreePointFiveInch, kSlot, 0, kDiskPath, diagnosis, error));
-        hr = machine.GetStorage().InsertFloppy (FloppyMedium::ThreePointFiveInch, kSlot, 1, kDiskPath, diagnosis, error);
-        Assert::IsTrue  (FAILED (hr));
-        Assert::IsTrue  (error.find (L"another drive") != std::wstring::npos, error.c_str());
-        Assert::IsTrue  (machine.GetStorage().FindFloppy35 (kSlot, 0)->HasDisk());
-        Assert::IsFalse (machine.GetStorage().FindFloppy35 (kSlot, 1)->HasDisk());
+        AssertSucceeded (machine.GetStorage().InsertFloppy (FloppyMedium::ThreePointFiveInch, kSlot, 1, kDiskPath, diagnosis, error));
+        Assert::IsFalse (machine.GetStorage().FindFloppy35 (kSlot, 0)->HasDisk());
+        Assert::IsTrue  (machine.GetStorage().FindFloppy35 (kSlot, 1)->HasDisk());
     }
 
 
@@ -124,6 +121,22 @@ public:
         Assert::AreEqual ((size_t) 0, machine.GetStorage().GetBlockMediaProblems().size());
         Assert::IsFalse (machine.GetStorage().FindFloppy35 (kSlot, 0)->HasDisk());
         Assert::IsTrue  (machine.GetStorage().FindFloppy35 (kSlot, 1)->HasDisk());
+    }
+
+
+    //  THE LIST OF 3.5-INCH DRIVES has the card's drives. The fast floppy
+    //  loads and the storage panel read it.
+    TEST_METHOD (UniDiskCard_DrivesAreInTheDriveList)
+    {
+        FakeDiskFileIo  io;
+        TestMachine     machine ("Apple2eEnhanced", TestMachine::Slots::Empty, { UniDiskCard (2, "") }, io);
+        auto          & drives  = machine.GetRefs().floppy35Drives;
+
+
+
+        Assert::AreEqual ((size_t) 2, drives.size());
+        Assert::IsTrue   (drives[0] == machine.GetStorage().FindFloppy35 (kSlot, 0));
+        Assert::IsTrue   (drives[1] == machine.GetStorage().FindFloppy35 (kSlot, 1));
     }
 
 

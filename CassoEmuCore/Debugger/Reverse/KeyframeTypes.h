@@ -81,10 +81,8 @@ struct KeyframeInfo
     size_t           storedBytes  = 0;      // packed size held in memory, side bytes included
     size_t           sideBytes    = 0;      // of storedBytes, what was kept beside the snapshot
     uint64_t         wallTime     = 0;      // host clock when it was taken, UTC FILETIME; not part of the state
-    uint64_t         gapStart     = 0;      // with hasGapBefore: where recording paused before it
     bool             isWhole      = false;  // false: XOR difference from its group's whole snapshot
     bool             isBoundary   = false;  // the state does not follow from the one before: a replay loads it
-    bool             hasGapBefore = false;  // recording paused between gapStart and this keyframe
     StretchActivity  activity;              // in the stretch since the keyframe before
 };
 

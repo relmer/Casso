@@ -30,6 +30,8 @@ static constexpr Byte  s_kPlx         = 0xFA;
 static constexpr Word  s_kStackPage   = 0x0100;
 static constexpr Word  s_kNmiVector   = 0xFFFA;
 static constexpr int   s_kStackTop    = 0xFF;
+static constexpr int   s_kReturnBytes = 2;         // the return address a JSR pushes
+static constexpr int   s_kCallBytes   = 3;         // a JSR
 
 
 
@@ -174,7 +176,211 @@ void CallStackRecorder::OnInstruction (Word pc, Byte sp, Byte opcode)
     }
 
     Settle (pc, sp);
-    m_pending = Pending { pc, sp, opcode, m_clock ? m_clock() : 0, GetStack() };
+    m_pending = Pending { pc, sp, opcode, m_clock ? m_clock() : 0, GetStack(), std::nullopt };
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CallStackRecorder::OnFetches
+//
+//  Each fetch has the registers the one before it left. The stack page is the
+//  one in use now for them all, so a machine that can move its stack gives its
+//  fetches one at a time.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void CallStackRecorder::OnFetches (std::span<const WatchedFetch> fetches)
+{
+    size_t        i     = 0;
+    DebugAddress  stack = GetStack();
+
+
+
+    if (!m_active || fetches.empty())
+    {
+        return;
+    }
+
+    Settle (fetches[0].pc, fetches[0].sp);
+
+    for (i = 1; i < fetches.size(); i++)
+    {
+        const WatchedFetch  & held = fetches[i - 1];
+        const WatchedFetch  & next = fetches[i];
+
+
+
+        if (!TryApplyPlain (held, next.pc, next.sp))
+        {
+            MakeFrames();
+            Apply (MakePending (held), next.pc, next.sp);
+        }
+
+        //  A call with no frame yet hasn't risen, nor has any outside it:
+        //  the stack pointer is below its return address after each fetch
+        //  that TryApplyPlain takes.
+        if (m_openCalls.empty())
+        {
+            MarkRisenFrames (next.sp, stack);
+        }
+    }
+
+    MakeFrames();
+    m_pending = MakePending (fetches.back());
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CallStackRecorder::MakeFrames
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void CallStackRecorder::MakeFrames()
+{
+    for (const WatchedFetch * call : m_openCalls)
+    {
+        Push (CallFrameKind::Call, MakePending (*call), call[1].pc);
+    }
+
+    m_openCalls.clear();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CallStackRecorder::MakePending
+//
+//  Only a JSR came with its source. BRK and an interrupt are judged while
+//  their pushes are in memory, and their source is looked up then.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+CallStackRecorder::Pending CallStackRecorder::MakePending (const WatchedFetch & fetch) const
+{
+    Pending  held { fetch.pc, fetch.sp, fetch.opcode, fetch.cycle, GetStack(), std::nullopt };
+
+
+
+    if (fetch.opcode == s_kJsr)
+    {
+        held.source = fetch.source;
+    }
+
+    return held;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CallStackRecorder::TryApplyPlain
+//
+//  Apply's result for nearly every fetch a program makes: a call, the return
+//  to just past it, a jump within a routine, and a push, a pull or anything
+//  else with no effect on the frames. False, with nothing done, for the
+//  rest: a stack pointer that wrapped or didn't move as the opcode moves it,
+//  an interrupt, or a return address changed.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+__forceinline bool CallStackRecorder::TryApplyPlain (const WatchedFetch & held, Word pc, Byte sp)
+{
+    bool  hasFrame = !m_openCalls.empty() || !m_frames.empty();
+    int   moved    = (int) sp - (int) held.sp;
+    int   level    = 0;
+
+
+
+    if (moved != GetStackDelta (held.opcode) || held.opcode == s_kBrk || held.opcode == s_kTxs)
+    {
+        return false;
+    }
+
+    if (held.opcode == s_kJsr)
+    {
+        //  Past the limit, a call drops the oldest frame.
+        if (m_frames.size() + m_openCalls.size() >= kMaxFrames)
+        {
+            return false;
+        }
+
+        m_openCalls.push_back (&held);
+        m_lastReturn.reset();
+        return true;
+    }
+
+    if (!hasFrame)
+    {
+        return true;
+    }
+
+    if (held.opcode == s_kRts)
+    {
+        return TryReturnPlain (pc, sp);
+    }
+
+    //  With the return address on the stack whole, the frame stays open, and
+    //  a pull took none of it.
+    level = m_openCalls.empty() ? m_frames.back().stackLevel : m_openCalls.back()->sp;
+
+    return sp <= level - s_kReturnBytes;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CallStackRecorder::TryReturnPlain
+//
+//  Ends the innermost call if this is its return, to just past its JSR.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+__forceinline bool CallStackRecorder::TryReturnPlain (Word pc, Byte sp)
+{
+    bool  isPlain = false;
+
+
+
+    if (!m_openCalls.empty())
+    {
+        isPlain = m_openCalls.back()->sp == sp && pc == (Word) (m_openCalls.back()->pc + s_kCallBytes);
+
+        if (isPlain)
+        {
+            m_openCalls.pop_back();
+        }
+    }
+    else
+    {
+        const CallStackFrame  & top = m_frames.back();
+
+
+
+        isPlain = top.stackLevel == sp && top.kind == CallFrameKind::Call && !top.isRewritten && pc == GetExpectedReturn (top);
+
+        if (isPlain)
+        {
+            PopFrame();
+        }
+    }
+
+    return isPlain;
 }
 
 
@@ -698,7 +904,7 @@ bool CallStackRecorder::TryApplyInterrupt (const Pending & held, Word pc, Byte s
 
 void CallStackRecorder::Push (CallFrameKind kind, const Pending & held, Word target)
 {
-    CallStackFrame  frame;
+    CallStackFrame  * frame = nullptr;
 
 
 
@@ -721,17 +927,26 @@ void CallStackRecorder::Push (CallFrameKind kind, const Pending & held, Word tar
         }
     }
 
-    frame.callSite   = held.pc;
-    frame.target     = target;
-    frame.kind       = kind;
-    frame.provenance = CallProvenance::Recorded;
-    frame.stackLevel = held.sp;
-    frame.stack      = held.stack;
-    frame.cycle      = held.cycle;
-    frame.source     = m_locateSource ? m_locateSource (held.pc) : (uint16_t) 0;
+    frame             = &m_frames.emplace_back();
+    frame->callSite   = held.pc;
+    frame->target     = target;
+    frame->kind       = kind;
+    frame->provenance = CallProvenance::Recorded;
+    frame->stackLevel = held.sp;
+    frame->stack      = held.stack;
+    frame->cycle      = held.cycle;
 
-    AddSoftStack (frame);
-    m_frames.push_back (frame);
+    if (held.source.has_value())
+    {
+        frame->source = *held.source;
+    }
+    else if (m_locateSource)
+    {
+        frame->source = m_locateSource (held.pc);
+    }
+
+    AddSoftStack (*frame);
+
     m_lastReturn.reset();
 }
 
@@ -756,10 +971,11 @@ void CallStackRecorder::Push (CallFrameKind kind, const Pending & held, Word tar
 
 void CallStackRecorder::Return (const Pending & held, Word pc, Byte sp)
 {
-    CallStackFrame  frame;
-    Word            expected = 0;
-    Word            past     = 0;
-    size_t          top      = FindInnermost (held.stack);
+    CallStackFrame  * frame    = nullptr;
+    Word              past     = 0;
+    bool              isClean  = false;
+    bool              isInline = false;
+    size_t            top      = FindInnermost (held.stack);
 
 
 
@@ -774,30 +990,23 @@ void CallStackRecorder::Return (const Pending & held, Word pc, Byte sp)
         return;
     }
 
-    frame = m_frames[top];
+    frame    = &m_frames[top];
+    past     = (Word) (pc - GetExpectedReturn (*frame));
+    isClean  = frame->isRewritten || past == 0;
+    isInline = !isClean && held.opcode == s_kRts && frame->kind == CallFrameKind::Call && past <= kInlineParameterLimit;
+
+    if (isInline)
+    {
+        frame->note  = "returned past inline parameters";
+        m_lastReturn = std::move (*frame);
+    }
+
     PopFrames (top);
 
-    if (frame.isRewritten)
+    if (!isClean && !isInline)
     {
-        return;
+        AddBreak (CallBreakKind::ReturnMismatch, held);
     }
-
-    expected = GetExpectedReturn (frame);
-    past     = (Word) (pc - expected);
-
-    if (past == 0)
-    {
-        return;
-    }
-
-    if (held.opcode == s_kRts && frame.kind == CallFrameKind::Call && past <= kInlineParameterLimit)
-    {
-        frame.note   = "returned past inline parameters";
-        m_lastReturn = frame;
-        return;
-    }
-
-    AddBreak (CallBreakKind::ReturnMismatch, held);
 }
 
 
@@ -906,7 +1115,8 @@ void CallStackRecorder::ReloadStack (const Pending & held, Byte sp)
 //
 //  CallStackRecorder::PopFrame
 //
-//  A break above more frames than remain was about frames that are gone.
+//  A break above more frames than remain was about frames that are gone. The
+//  breaks are in order of depth, so the last one is the first to go.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -919,7 +1129,11 @@ void CallStackRecorder::PopFrame()
     m_frames.pop_back();
     depth = m_frames.size();
 
-    std::erase_if (m_breaks, [depth] (const Break & each) { return each.depth > depth; });
+
+    while (!m_breaks.empty() && m_breaks.back().depth > depth)
+    {
+        m_breaks.pop_back();
+    }
 }
 
 
@@ -1178,35 +1392,32 @@ void CallStackRecorder::AddSoftStack (CallStackFrame & frame) const
 
 int CallStackRecorder::GetStackDelta (Byte opcode)
 {
-    switch (opcode)
+    //  A table, since most fetches of a run are looked up here.
+    static constexpr std::array<signed char, 0x100>  kDeltas = []
     {
-    case s_kJsr:
-        return -2;
+        std::array<signed char, 0x100>  deltas = {};
 
-    case s_kBrk:
-        return -3;
 
-    case s_kPha:
-    case s_kPhp:
-    case s_kPhx:
-    case s_kPhy:
-        return -1;
 
-    case s_kPla:
-    case s_kPlp:
-    case s_kPlx:
-    case s_kPly:
-        return 1;
+        deltas[s_kJsr] = -2;
+        deltas[s_kBrk] = -3;
+        deltas[s_kPha] = -1;
+        deltas[s_kPhp] = -1;
+        deltas[s_kPhx] = -1;
+        deltas[s_kPhy] = -1;
+        deltas[s_kPla] = 1;
+        deltas[s_kPlp] = 1;
+        deltas[s_kPlx] = 1;
+        deltas[s_kPly] = 1;
+        deltas[s_kRts] = 2;
+        deltas[s_kRti] = 3;
 
-    case s_kRts:
-        return 2;
+        return deltas;
+    }();
 
-    case s_kRti:
-        return 3;
 
-    default:
-        return 0;
-    }
+
+    return kDeltas[opcode];
 }
 
 
@@ -1227,7 +1438,7 @@ Word CallStackRecorder::GetExpectedReturn (const CallStackFrame & frame)
     switch (frame.kind)
     {
     case CallFrameKind::Call:
-        return (Word) (frame.callSite + 3);
+        return (Word) (frame.callSite + s_kCallBytes);
 
     case CallFrameKind::Brk:
         return (Word) (frame.callSite + 2);

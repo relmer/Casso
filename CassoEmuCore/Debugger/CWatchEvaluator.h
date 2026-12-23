@@ -73,6 +73,7 @@ public:
 private:
     static constexpr int       kMaxDepth    = 3;
     static constexpr uint32_t  kMaxElements = 64;
+    static constexpr uint32_t  kValueBits   = 64;
     static constexpr int       kBitsPerByte = 8;
 
     bool         TryDeref           (CValue & value, std::string & error);
@@ -83,6 +84,7 @@ private:
     void         AddRows            (const std::string & path, const std::string & name, const CValue & value, int depth, std::vector<CWatchRow> & rows);
     void         AddChildRows       (const std::string & path, const CValue & value, int depth, std::vector<CWatchRow> & rows);
     void         AddSubarrayRows    (const std::string & base, const CValue & value, int underlying, int depth, std::vector<CWatchRow> & rows);
+    void         AddRestRow         (const std::string & base, uint32_t count, int depth, std::vector<CWatchRow> & rows) const;
     CWatchRow    MakeRow            (const std::string & path, const std::string & name, const CValue & value, int depth) const;
     CWatchRow    MakeErrorRow       (const std::string & text, const std::string & error) const;
     std::string  FormatPartialArray (const CValue & value) const;

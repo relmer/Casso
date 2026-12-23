@@ -116,6 +116,7 @@ enum class DebugVerb
     BreakOnOpcode,
     BreakOnInterrupt,
     BreakOnUnwrittenRead,
+    BreakOnUnstableOpcode,
     SetDiskBreakpoint,
     SetBasicLineBreakpoint,
     SetBasicVariableBreakpoint,
@@ -379,6 +380,7 @@ struct DebugCommand
     std::string              space;    // the memory space a bank prefix selected ("AUX"), or empty for the current view
     bool                     isTypedWatch       = false;   // W: text is the watch as typed, resolved once to its kind
     bool                     isDuplicateAllowed = false;   // BP: set even over the same breakpoint, for an undo's rebuild
+    bool                     isSourceList       = false;   // WinDbg's lsa alone: the source around the PC's line
     uint32_t                 count              = 0;
     std::optional<uint64_t>  budget;
     std::optional<uint64_t>  fromCycle;   // HISTORY: the window starts at the first entry at or after this cycle

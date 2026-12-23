@@ -70,16 +70,21 @@ enum class DeskDriveSpot
 
 struct DeskDrive
 {
-    DeskDriveModel  model   = DeskDriveModel::DiskII;
-    int             slot    = 0;
-    int             drive   = 0;
+    DeskDriveModel  model     = DeskDriveModel::DiskII;
+    int             slot      = 0;
+    int             drive     = 0;
 
     //  The //c's drive 1, soldered in.
-    bool            builtIn = false;
+    bool            builtIn   = false;
 
     //  A 5.25-inch drive on the //c Plus's disk port, behind its built-in
     //  3.5-inch drive.
-    bool            onPort  = false;
+    bool            onPort    = false;
+
+    //  The card's slot for the label of a Disk II drive on a machine with two
+    //  Disk II cards, and 0 on any other. It is `slot` for a second card,
+    //  while the main card's drives are slot 6 whichever slot it is in.
+    int             labelSlot = 0;
 
     bool  operator== (const DeskDrive & other) const = default;
 };
@@ -134,6 +139,12 @@ public:
     static bool                IsOnDesk         (DeskClassPlace place, size_t count);
     static bool                IsDiskII         (DeskDriveModel model);
 
+    //  A drive of the main Disk II card, or a //c family 5.25-inch drive: the
+    //  pair with the Disk II widgets, the name strips and the scene's drive
+    //  models. A second card's drives are placed and labeled one by one, as
+    //  the 3.5-inch drives are.
+    static bool                IsMainDiskII     (const DeskDrive & drive);
+
     //  A drive that stands upright, so a second one goes beside it rather
     //  than on top.
     static bool                IsTower          (DeskDriveModel model);
@@ -147,8 +158,9 @@ public:
     static const char *    FormatPlace    (DeskClassPlace place);
 
     //  The machine's drives: `diskIiCount` 5.25-inch drives of `floppyModel`
-    //  in slot 6, the //c Plus's built-in drive and the //c disk port's
-    //  chain, and the drives on the enabled storage cards' ports.
+    //  in slot 6, a second Disk II card's drives, the //c Plus's built-in
+    //  drive and the //c disk port's chain, and the drives on the enabled
+    //  storage cards' ports.
     static std::vector<DeskDrive>  Collect (const MachineConfig & config, int diskIiCount, DeskDriveModel floppyModel);
 
     static std::vector<DeskDrivePlacement>  Place (const std::vector<DeskDrive> & drives,
@@ -167,5 +179,6 @@ public:
     static void  GetCompactPlaces (const std::vector<DeskDrive> & drives, DeskClassPlace & outFloppies, DeskClassPlace & outHardDisks);
 
 private:
-    static void  Stack (std::vector<DeskDrivePlacement> & out, const std::vector<DeskDrive> & drives, DeskDriveSpot spot);
+    static void  AddSecondDiskIiCards (std::vector<DeskDrive> & out, const MachineConfig & config);
+    static void  Stack                (std::vector<DeskDrivePlacement> & out, const std::vector<DeskDrive> & drives, DeskDriveSpot spot);
 };

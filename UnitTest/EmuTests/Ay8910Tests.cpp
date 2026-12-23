@@ -2,6 +2,8 @@
 
 #include "Debugger/DiagnosticsSnapshot.h"
 #include "Devices/Ay8910.h"
+#include "Core/StateReader.h"
+#include "Core/StateWriter.h"
 
 using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 
@@ -278,6 +280,46 @@ namespace Ay8910TestNs
                             L"Noise must produce a varying output");
             Assert::AreNotEqual<uint32_t> (1u, ay.GetNoiseLfsr(),
                                            L"LFSR must have advanced from its seed");
+        }
+
+
+        //  The generators are not in a saved state. A repeating envelope
+        //  goes on ramping in a chip the state is loaded into.
+        TEST_METHOD (ARepeatingEnvelopeGoesOnAfterAStateLoad)
+        {
+            Ay8910       saved  (kClockHz);
+            Ay8910       loaded (kClockHz);
+            StateWriter  writer;
+            int          maxLevel = 0;
+            int          ramps    = 0;
+            int          last     = 0;
+
+
+
+            saved.SetSampleRate  (kSampleRate);
+            loaded.SetSampleRate (kSampleRate);
+
+            saved.WriteRegister (Ay8910::kRegEnvFine, 0x04);
+            saved.WriteRegister (Ay8910::kRegEnvCoarse, 0x00);
+            saved.WriteRegister (Ay8910::kRegAmpA, Ay8910::kAmpUseEnvelope);
+            saved.WriteRegister (Ay8910::kRegEnvShape, 0x0C);
+            saved.SaveState (writer);
+
+            StateReader  reader (writer.GetBytes());
+
+            Assert::AreEqual (S_OK, loaded.LoadState (reader));
+
+            for (int i = 0; i < 4000; i++)
+            {
+                loaded.GenerateSample();
+
+                maxLevel = (std::max) (maxLevel, loaded.GetEnvLevel());
+                ramps   += (last == Ay8910::kMaxEnvLevel && loaded.GetEnvLevel() < 4) ? 1 : 0;
+                last     = loaded.GetEnvLevel();
+            }
+
+            Assert::AreEqual (Ay8910::kMaxEnvLevel, maxLevel);
+            Assert::IsTrue   (ramps >= 1, L"the sawtooth starts again from the bottom");
         }
 
 

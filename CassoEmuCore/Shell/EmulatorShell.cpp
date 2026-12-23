@@ -17,10 +17,12 @@
 #include "Ui/ThemeManager.h"
 #include "Shell/Components/ShellSettings.h"
 #include "Shell/WindowManager.h"
+#include "Devices/Disk/UnsavedDiskReport.h"
 #include "Shell/DiskManager.h"
 #include "Shell/EmulatorShellInternal.h"
 #include "Shell/Components/ShellAudio.h"
 #include "Shell/Components/ShellDisks.h"
+#include "Shell/Components/ShellStateSave.h"
 #include "Shell/Components/ShellDrivePickers.h"
 #include "Shell/Components/ShellPrinter.h"
 #include "Shell/Components/ShellSerialCard.h"
@@ -30,6 +32,7 @@
 #include "Shell/Components/ShellUpdater.h"
 #include "AssetBootstrap.h"
 #include "Config/MonitorCatalog.h"
+#include "Config/LaunchPlacement.h"
 #include "Config/MachineInputPrefs.h"
 #include "Controllers/ControllerProfileStore.h"
 #include "Config/CrtPresets.h"
@@ -161,6 +164,7 @@ EmulatorShell::EmulatorShell() :
     m_tapeDeck      = std::make_unique<ShellTapeDeck> (*this);
     m_printer       = std::make_unique<ShellPrinter> (*this);
     m_disks         = std::make_unique<ShellDisks> (*this);
+    m_stateSave     = std::make_unique<ShellStateSave> (*this);
     m_drivePickers  = std::make_unique<ShellDrivePickers> (*this);
     m_serialCard    = std::make_unique<ShellSerialCard> (*this);
     m_networkCard   = std::make_unique<ShellNetworkCard> (*this);
@@ -251,7 +255,8 @@ EmulatorShell::EmulatorShell() :
 
 EmulatorShell::~EmulatorShell()
 {
-    HRESULT  hrFlush = S_OK;
+    HRESULT                         hrFlush = S_OK;
+    std::vector<UnsavedDiskReport>  unsaved;
 
 
 
@@ -294,8 +299,16 @@ EmulatorShell::~EmulatorShell()
     // be delivered and its answer would never be acted on. It runs on this
     // thread with OLE still initialized -- OleUninitialize is below -- so the
     // store asks through a blocking file dialog instead.
-    hrFlush = m_machine.GetDiskStore().GetFlusher().FlushAllForShutdown();
-    IGNORE_RETURN_VALUE (hrFlush, S_OK);
+    if (m_clientClose.has_value())
+    {
+        SetNotifyFunction ([] (const wchar_t *) {});
+        m_machine.GetDiskStore().GetFlusher().FlushAllForClose (*m_clientClose == UnsavedDisksChoice::Copy, unsaved);
+    }
+    else
+    {
+        hrFlush = m_machine.GetDiskStore().GetFlusher().FlushAllForShutdown();
+        IGNORE_RETURN_VALUE (hrFlush, S_OK);
+    }
 
     // Same idea for a preference change still inside its debounce window:
     // quitting right after a volume nudge would otherwise lose it.
@@ -836,7 +849,9 @@ HRESULT EmulatorShell::Initialize (
     const DiskPaths     & diskPaths,
     const string        & tapePath)
 {
-    HRESULT  hr = S_OK;
+    HRESULT          hr             = S_OK;
+    bool             isLaunchFloppy = false;
+    Win32DiskFileIo  imageFiles;
 
 
 
@@ -926,8 +941,18 @@ HRESULT EmulatorShell::Initialize (
     // On the //c Plus, drive 1 is the internal 3.5 drive and drive 2 is the
     // first drive on the disk port. The 5.25 drive is last on the port, so
     // it is drive 2 only when no 3.5 drive is ahead of it. It is slot 6
-    // drive 1.
-    if (m_machine.GetRefs().apple2cPlusDiskPort != nullptr)
+    // drive 1. A temporary machine opened with a 5.25-inch image has that
+    // drive for it, so the image goes there.
+    if (m_machine.GetRefs().apple2cPlusDiskPort != nullptr && m_machine.GetConfig().isTemporary && !disk1Path.empty())
+    {
+        isLaunchFloppy = DiskImageFacts::Read (imageFiles, disk1Path).IsFloppy525();
+    }
+
+    if (isLaunchFloppy)
+    {
+        m_disks->GetManager()->MountCommandLineDisks (disk1Path, std::string());
+    }
+    else if (m_machine.GetRefs().apple2cPlusDiskPort != nullptr)
     {
         DiskManager::DrivePaths  slot6Paths {};
 
@@ -969,6 +994,7 @@ HRESULT EmulatorShell::Initialize (
     // starts, so the first frame is the resumed machine.
     m_isCommandLineMediaSession = std::ranges::any_of (diskPaths, [] (const string & path) { return !path.empty(); }) || !tapePath.empty();
     ResumeAutoState (true);
+    QueueImageNotices();
 
 Error:
     return hr;
@@ -1011,6 +1037,8 @@ void EmulatorShell::InitAssetPathsAndStores()
     {
         m_disks->OnHardDiskReturned (slot, drive, path, hr);
     });
+
+    m_machine.GetStorage().SetImageListener ([this] (const RestoredImage & image) { m_disks->ReportImage (image); });
 
     m_audio->AttachTape (&m_machine.GetTape().GetDeck(),
                          [this] () { return m_machine.GetCpu() != nullptr ? *m_machine.GetCpu()->GetBusCyclePtr() : 0; });
@@ -1232,14 +1260,14 @@ void EmulatorShell::QueueNotice (std::wstring text)
 //
 //  QueueBlockMediaNotices
 //
-//  An image the machine file lists that did not attach, and a card that
-//  could not be installed, each as a notice.
+//  A storage card's problem, and a card that could not be installed, each as
+//  a notice.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void EmulatorShell::QueueBlockMediaNotices()
 {
-    for (const std::wstring & problem : m_machine.GetStorage().GetBlockMediaProblems())
+    for (const std::wstring & problem : m_machine.GetStorage().GetCardProblems())
     {
         QueueNotice (problem);
     }
@@ -1250,6 +1278,27 @@ void EmulatorShell::QueueBlockMediaNotices()
         {
             QueueNotice (std::format (L"Slot {}: {}", slot.slot, TextEncoding::NarrowToWide (slot.deviceProblem)));
         }
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  QueueImageNotices
+//
+//  An image the machine file lists that did not attach, as a notice. After the
+//  machine's state is loaded, since the state can have the disk.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void EmulatorShell::QueueImageNotices()
+{
+    for (const std::wstring & problem : m_machine.GetStorage().GetImageProblems())
+    {
+        QueueNotice (problem);
     }
 }
 

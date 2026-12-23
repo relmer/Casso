@@ -41,9 +41,10 @@
 //                          nibble image has TWO valid lengths and different
 //                          arithmetic behind them; one clause cannot name both
 //                          sets of numbers without going vague about each.
-//      AlreadyMounted      the file is in another drive already. Refused
-//                          before anything is read: the bytes are not the
-//                          problem, and a second bay holding them would be a
+//      AlreadyMounted      the file is in another drive, and that drive's
+//                          eject is waiting on an answer to a question. A
+//                          file is otherwise ejected from the other drive
+//                          first, since a second bay holding it would be a
 //                          second independent copy of the disk
 //      NotANibbleStream    a nibble image of an accepted length in which no
 //                          nibble assembles anywhere. This is the only content
@@ -51,12 +52,19 @@
 //                          header or checksum, so a file that is the right size
 //                          and holds high bits is indistinguishable from a real
 //                          one until something tries to boot it.
-//      WozNot525           a WOZ image whose INFO marks a disk other than a
-//                          5.25-inch one, such as a 3.5-inch disk, which a
-//                          3.5-inch drive mounts and a Disk II doesn't
+//      Not525              a WOZ image whose INFO marks a disk other than a
+//                          5.25-inch one, or a 2IMG image of a 400K or 800K
+//                          disk, which a 3.5-inch drive mounts and a Disk II
+//                          doesn't
+//      MalformedTwoImg     a 2IMG image with a missing or damaged header, or
+//                          a payload that doesn't match it. `problem` has
+//                          the sentence that specifies which
 //      NoDrive             the machine has no drive there: a Disk II
 //                          connector with nothing on it, or a //c's disk
 //                          port with no Disk IIc
+//      NotSaved            the disk in the drive has changes that couldn't be
+//                          saved, so it wasn't replaced. The flush reported
+//                          the failure, and `problem` has the sentence
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -75,8 +83,10 @@ enum class MountFailure
     WrongSizeForTrackstar,
     MalformedTrackstar,
     AlreadyMounted,
-    WozNot525,
+    Not525,
+    MalformedTwoImg,
     NoDrive,
+    NotSaved,
 };
 
 
@@ -91,9 +101,9 @@ enum class MountFailure
 //  specific about it: how big the file actually was, and which container its
 //  name promised. Carried alongside the HRESULT rather than encoded into it,
 //  because an HRESULT is meant to say only whether something worked -- the
-//  same reasoning that keeps S_FALSE out of this tree. It is plain data and
-//  trivially copyable, so it survives the CPU-thread-to-UI-thread hop the
-//  mount report already makes.
+//  same reasoning that keeps S_FALSE out of this tree. It is plain data with
+//  no pointers, so a copy survives the CPU-thread-to-UI-thread hop the mount
+//  report already makes.
 //
 //  Describe() produces a PREDICATE CLAUSE -- "is 4,096 bytes, but ..." -- with
 //  no leading subject and no trailing period. That is what lets one wording
@@ -117,6 +127,10 @@ public:
 
     //  The drive with nothing attached, zero-based, for NoDrive alone.
     int           missingDrive  = -1;
+
+    //  What is wrong with a 2IMG header, as a sentence, for MalformedTwoImg.
+    //  For NotSaved, the sentence about the disk in the drive.
+    string        problem;
 
     bool    HasFailure      () const { return failure != MountFailure::None; }
 

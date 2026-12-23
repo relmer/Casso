@@ -65,6 +65,9 @@ public:
     //  WHICH failure the write reports, for the same reason.
     HRESULT      nextWriteError      = E_FAIL;
 
+    //  Every ReadAt with this offset in it fails, as a bad sector's does.
+    std::optional<uint64_t>  badOffset;
+
     //  Set to make Stat report something different from what was recorded at
     //  read time, which is how the staleness check is exercised without a
     //  second process.
@@ -146,6 +149,12 @@ public:
             return HRESULT_FROM_WIN32 (ERROR_HANDLE_EOF);
         }
 
+        if (failNextWrite)
+        {
+            failNextWrite = false;
+            return nextWriteError;
+        }
+
         std::copy (bytes.begin(), bytes.end(), found->second.begin() + (ptrdiff_t) offset);
         return S_OK;
     }
@@ -162,6 +171,11 @@ public:
         if (offset + outBytes.size() > found->second.size())
         {
             return HRESULT_FROM_WIN32 (ERROR_HANDLE_EOF);
+        }
+
+        if (badOffset.has_value() && *badOffset >= offset && *badOffset < offset + outBytes.size())
+        {
+            return HRESULT_FROM_WIN32 (ERROR_CRC);
         }
 
         std::copy_n (found->second.begin() + (ptrdiff_t) offset, outBytes.size(), outBytes.begin());
@@ -273,11 +287,13 @@ public:
             return HRESULT_FROM_WIN32 (ERROR_FILE_NOT_FOUND);
         }
 
-        files[targetPath]  = found->second;
-        stamps[targetPath] = FileStamp { found->second.size(), 2 };
+        files[targetPath]       = found->second;
+        stamps[targetPath]      = FileStamp { found->second.size(), 2 };
+        hiddenFiles[targetPath] = hiddenFiles[tempPath];
 
         files.erase (tempPath);
         stamps.erase (tempPath);
+        hiddenFiles.erase (tempPath);
 
         return S_OK;
     }
@@ -304,6 +320,14 @@ public:
 
     std::map<std::string, bool>  readOnlyFiles;   // each SetReadOnly, by path
 
+    HRESULT  SetHidden (const std::string & path, bool hidden) override
+    {
+        hiddenFiles[path] = hidden;
+        return S_OK;
+    }
+
+    std::map<std::string, bool>  hiddenFiles;     // each file's hidden attribute, by path
+
     HRESULT  CopyFileMetadata (const std::string & fromPath, const std::string & toPath) override
     {
         metadataCount++;
@@ -313,6 +337,8 @@ public:
             failNextMetadata = false;
             return E_ACCESSDENIED;
         }
+
+        hiddenFiles[toPath] = hiddenFiles[fromPath];
 
         return (Exists (fromPath) && Exists (toPath)) ? S_OK : HRESULT_FROM_WIN32 (ERROR_FILE_NOT_FOUND);
     }

@@ -92,28 +92,28 @@ struct DriveHeadState
 class InspectorStatusPublisher
 {
 public:
-    static constexpr int  kDriveCount = InspectorRequestQueue::kDriveCount;
-
     //  Any thread.
     void                                   SetActive (bool isActive) { m_isActive = isActive; }
     std::shared_ptr<const DriveHeadState>  Get       (int drive) const;
 
-    //  Emulation thread only. `apple3` is the Apple ///'s controller, or null
-    //  on a machine whose drives are the Disk II logic's own two.
-    void  Publish (const Disk2Controller * controller, IInspectorDiskSource & source, const Apple3DiskController * apple3 = nullptr);
+    //  Emulation thread only. The drives are the controllers' in order, and a
+    //  null controller's drives are published without one. `apple3` is the
+    //  Apple ///'s controller, or null on a machine whose drives are the Disk
+    //  II logic's two.
+    void  Publish (const vector<const Disk2Controller *> & controllers, IInspectorDiskSource & source, const Apple3DiskController * apple3 = nullptr);
 
     static DriveHeadState  Build (const Disk2Controller * controller, IInspectorDiskSource & source, int drive, const DriveHeadState * previous,
                                   const Apple3DiskController * apple3 = nullptr);
 
-    //  How many drives the machine has, and the Disk II logic's line a drive
-    //  is on, or -1 for none.
+    //  How many drives each controller has, and the Disk II logic's line a
+    //  drive is on, or -1 for none.
     static int  GetDriveCount (const Apple3DiskController * apple3);
     static int  GetLine       (const Apple3DiskController * apple3, int drive);
 
 private:
     static bool  IsSameCounts (const DriveHeadState & a, const DriveHeadState & b);
 
-    std::atomic<bool>                                                 m_isActive = false;
-    mutable std::mutex                                                m_lock;
-    std::array<std::shared_ptr<const DriveHeadState>, kDriveCount>    m_states;
+    std::atomic<bool>                              m_isActive = false;
+    mutable std::mutex                             m_lock;
+    vector<std::shared_ptr<const DriveHeadState>>  m_states;
 };

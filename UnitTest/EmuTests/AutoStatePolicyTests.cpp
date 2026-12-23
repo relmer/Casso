@@ -37,6 +37,25 @@ public:
         Assert::IsFalse (AutoStatePolicy::ShouldResumeAtStartup (true, true, true), L"command-line media start cold");
     }
 
+    //  The state at a temporary machine's path is the saved machine's. It isn't
+    //  resumed, written or prompted for, whatever the saved state choice.
+    TEST_METHOD (ATemporaryMachineLeavesTheAutomaticStateAlone)
+    {
+        bool  isEnabled = AutoStatePolicy::IsEnabled (true, true);
+
+        Assert::IsTrue  (AutoStatePolicy::IsEnabled (true,  false));
+        Assert::IsFalse (AutoStatePolicy::IsEnabled (false, false));
+        Assert::IsFalse (isEnabled);
+
+        Assert::IsFalse (AutoStatePolicy::ShouldResumeAtStartup (isEnabled, false, true));
+
+        for (SavedStateChoice choice : { SavedStateChoice::Ask, SavedStateChoice::Keep, SavedStateChoice::Replace })
+        {
+            Assert::IsTrue (AutoStatePolicy::GetSaveAction (isEnabled, true, true,  choice) == AutoStateSave::Skip);
+            Assert::IsTrue (AutoStatePolicy::GetSaveAction (isEnabled, true, false, choice) == AutoStateSave::Skip);
+        }
+    }
+
 
     TEST_METHOD (AResumedStartupSkipsTheBootDiskPicker)
     {

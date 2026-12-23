@@ -45,10 +45,8 @@ public:
     //  control character.
     static wchar_t       GetPrintable   (uint8_t value);
 
-    //  The label and text of a row that is not an event: a gap, an
-    //  unavailable stretch, a reset or a power cycle.
-    static const wchar_t *  GetGapLabel          () { return L"Gap"; }
-    static const wchar_t *  GetGapText           () { return L"Recording paused until here"; }
+    //  The label and text of a row that is not an event: an unavailable
+    //  stretch, a reset or a power cycle.
     static const wchar_t *  GetUnavailableLabel  () { return L"Unavailable"; }
     static const wchar_t *  GetUnavailableText   () { return L"Other disks were in the drives here: events until the next keyframe can't be rebuilt"; }
     static const wchar_t *  GetResetLabel        () { return L"Reset"; }
@@ -59,4 +57,9 @@ public:
     static const wchar_t *  GetStartText         () { return L"History begins here"; }
     static const wchar_t *  GetRebuildingText    () { return L"Rebuilding earlier events from history..."; }
     static const wchar_t *  GetEarlierText       () { return L"Scroll up to rebuild earlier events from history"; }
+
+    //  The headings field of saved options, the version of the columns they
+    //  were saved for; the fallback without one, or with a value that is not
+    //  a number an int can represent.
+    static int  GetHeadings (const std::string & options, int fallback);
 };

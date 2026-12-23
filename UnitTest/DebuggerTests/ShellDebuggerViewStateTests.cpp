@@ -3,8 +3,10 @@
 #include "ControllerRig.h"
 #include "Debugger/DebuggerController.h"
 #include "Debugger/DebugSession.h"
+#include "Debugger/DiagnosticsSnapshot.h"
 #include "EmuTests/FixtureRomSource.h"
 #include "InMemoryPipeTransport.h"
+#include "Machines/Apple2/Common/MockingboardCard.h"
 #include "Shell/EmulatorShell.h"
 #include "Shell/ShellDebugger.h"
 #include "Shell/HeadlessMachineFactory.h"
@@ -190,7 +192,7 @@ namespace ShellDebuggerViewStateTests
             {
                 { L"SetDebugHeatColumnsShown", [] (ShellDebugger & debugger) { debugger.SetDebugHeatColumnsShown (true); } },
                 { L"SetDebugHeatMapShown",     [] (ShellDebugger & debugger) { debugger.SetDebugHeatMapShown (true); } },
-                { L"SetDebugSoundMuted",       [] (ShellDebugger & debugger) { debugger.SetDebugSoundMuted (0, true); } },
+                { L"SetDebugSoundMuted",       [] (ShellDebugger & debugger) { debugger.SetDebugSoundMuted (4, 0, true); } },
                 { L"SetDebugBasicShown",       [] (ShellDebugger & debugger) { debugger.SetDebugBasicShown (true); } },
                 { L"SetDebugHeatMapOptions",   [] (ShellDebugger & debugger) { debugger.SetDebugHeatMapOptions (HeatMapOptions()); } },
                 { L"SetDebugCodeLines",        [] (ShellDebugger & debugger) { debugger.SetDebugCodeLines (20, 0); } },
@@ -217,6 +219,37 @@ namespace ShellDebuggerViewStateTests
                 rig.PassLater();
 
                 Assert::IsTrue (rig.TryTakeView (ViewRig::kViewWaitMs), label);
+            }
+        }
+
+
+        //  A mute from a Mockingboard's panel is for the card in its slot, and
+        //  the other card's channel is unaffected.
+        TEST_METHOD (AMuteIsForItsSlotsMockingboard)
+        {
+            ViewRig           rig;
+            MockingboardCard  first  (4, MockingboardVariant::SoundOnly);
+            MockingboardCard  second (5, MockingboardVariant::SoundOnly);
+            MachineRefs     & refs   = rig.shell->GetMachine().GetRefs();
+
+
+
+            refs.mockingboards = { &first, &second };
+            refs.mockingboard  = &first;
+
+            rig.shell->GetDebugger().SetDebugSoundMuted (5, 0, true);
+
+            refs.mockingboards.clear();
+            refs.mockingboard = nullptr;
+
+            for (const MockingboardCard * card : { &first, &second })
+            {
+                DiagnosticsSnapshot  snapshot;
+
+
+
+                card->GetDiagnostics (snapshot);
+                Assert::AreEqual (card == &second, std::get<DiagnosticsSoundBoard> (snapshot.visual).halves[0].psg.channels[0].isMuted);
             }
         }
 

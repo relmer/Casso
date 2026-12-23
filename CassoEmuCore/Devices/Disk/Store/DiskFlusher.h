@@ -5,8 +5,10 @@
 class  BayFileAccess;
 class  DiskBayTable;
 class  IBayRepoint;
+struct ChangePrompt;
 struct DiskBay;
 struct DiskStoreHooks;
+struct UnsavedDiskReport;
 
 
 
@@ -22,10 +24,15 @@ struct DiskStoreHooks;
 enum class FlushMoment
 {
     //  The machine is running and the bay stays: a spindown, an explicit
-    //  flush, a write-protect change, a machine switch, a soft reset. The
+    //  flush, a write-protect change, a soft reset. The
     //  question goes to the shell and is answered later, and nothing is
     //  lost while it stands.
     Running,
+
+    //  Another disk or machine takes the disk's place, whatever the answer to
+    //  a question is, so a disk whose file changed goes to a new file with a
+    //  notice and no question.
+    Replacing,
 
     //  The disk is coming out. The question goes the same way, but the
     //  eject waits for it: emptying the bay is what would destroy a disk
@@ -39,6 +46,17 @@ enum class FlushMoment
     //  file dialog still works. That is the one route left, and asking
     //  through it is synchronous.
     ShuttingDown,
+
+    //  Before an eject for a debugger client. There is no question, and the
+    //  caller reports a failure, with the disk in its drive.
+    EjectingForClient,
+
+    //  Casso is closing for a debugger client, so there is no question and no
+    //  notice: the caller has the results. The first saves a disk whose
+    //  file can't be written to a new file. The second writes only to the
+    //  disk's file.
+    ClosingWithCopies,
+    ClosingInPlace,
 };
 
 
@@ -71,6 +89,9 @@ public:
     HRESULT  Flush                (int slot, int drive);
     HRESULT  FlushAll             ();
 
+    //  The first disk that couldn't be saved is in outUnsavedPath.
+    HRESULT  FlushAllForReplace   (std::string & outUnsavedPath);
+
     //  The flushes nobody asked for: the motor spinning down, a reset and a
     //  power cycle. They do nothing while the flush hold is on or a replay is
     //  running; every other flush (eject, machine switch, exit, an explicit
@@ -80,7 +101,20 @@ public:
     //  The last flush of the process, where a blocking dialog is the only
     //  way to put a question to the user.
     HRESULT  FlushAllForShutdown  ();
+
+    //  The flush before a debugger client's eject. When it fails, the disk
+    //  must stay in the drive.
+    HRESULT  FlushForClientEject  (int slot, int drive);
+
+    //  The flush before a debugger client closes Casso, with no question or
+    //  notice. Each disk that couldn't be saved to its file is added to
+    //  outDisks. Without `isCopyAllowed`, no new file is written.
+    void     FlushAllForClose     (bool isCopyAllowed, std::vector<UnsavedDiskReport> & outDisks);
     HRESULT  FlushEntry           (DiskBay & entry, FlushMoment moment);
+
+    //  Succeeds when the guest's writes are in a file, which can be the
+    //  recovery copy of a disk its format can't store.
+    HRESULT  FlushBeforeReplace   (DiskBay & entry);
 
     //  Patches the flag byte and header CRC rather than re-serializing the
     //  image. Flushes pending guest writes first.
@@ -91,11 +125,19 @@ public:
     HRESULT  SetImageRealSpeed    (int slot, int drive, bool isRealSpeed);
 
 private:
-    HRESULT  FlushEveryBay         (FlushMoment moment);
+    HRESULT  FlushEveryBay         (FlushMoment moment, std::string & outUnsavedPath);
+    HRESULT  SaveBesideReadOnly    (DiskBay & entry, FlushMoment moment);
+    HRESULT  SaveToNewFile         (DiskBay & entry);
+    void     Report                (const DiskBay & entry, FlushMoment moment, const ChangePrompt & notice);
+
+    static bool  IsClosing         (FlushMoment moment) { return moment == FlushMoment::ClosingWithCopies || moment == FlushMoment::ClosingInPlace; }
+    static bool  IsForClient       (FlushMoment moment) { return moment == FlushMoment::EjectingForClient || IsClosing (moment); }
+
     void     ReportPreserveFailure (DiskBay & entry, FlushMoment moment,
                                     const string & attemptedPath, HRESULT hrKeep,
                                     const string & original);
     bool     RescueOnTheWayOut     (DiskBay & entry, const string & original);
+    bool     AskAboutConflict      (DiskBay & entry, const std::string & copyPath);
 
     DiskBayTable          & m_bays;
     const DiskStoreHooks  & m_hooks;

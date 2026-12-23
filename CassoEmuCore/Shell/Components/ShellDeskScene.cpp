@@ -1178,11 +1178,7 @@ int ShellDeskScene::DeskSceneDriveCount() const
 
     for (const DeskDrivePlacement & placed : m_drivePlan)
     {
-        bool  isDiskII = DeskDrivePlan::IsDiskII (placed.drive.model);
-
-
-
-        if (isDiskII && placed.spot == DeskDriveSpot::DriveBar)
+        if (DeskDrivePlan::IsMainDiskII (placed.drive) && placed.spot == DeskDriveSpot::DriveBar)
         {
             onBar = true;
         }
@@ -3570,23 +3566,9 @@ DxuiMessageResult ShellDeskScene::PanSceneByNotch (float notch, bool horizontal)
 
 void ShellDeskScene::OrbitSceneBy (float yawRad, float pitchRad)
 {
-    constexpr float  kTwoPi = 6.2831853f;
-
-
-
-    m_sceneView.orbitYawRad += yawRad;
-
-    if (m_sceneView.orbitYawRad > 3.1415927f)
-    {
-        m_sceneView.orbitYawRad -= kTwoPi;
-    }
-    else if (m_sceneView.orbitYawRad < -3.1415927f)
-    {
-        m_sceneView.orbitYawRad += kTwoPi;
-    }
-
-    m_sceneView.orbitPitchRad = std::clamp (m_sceneView.orbitPitchRad + pitchRad,
-                                            -s_kOrbitPitchLimit, s_kOrbitPitchLimit);
+    m_sceneView.orbitYawRad   = SceneOrbit::AddYaw   (m_sceneView.orbitYawRad, yawRad);
+    m_sceneView.orbitPitchRad = SceneOrbit::AddPitch (m_sceneView.orbitPitchRad, pitchRad,
+                                                      -s_kOrbitPitchLimit, s_kOrbitPitchLimit);
 
     InvalidateSceneComposition();
 }
@@ -3638,7 +3620,7 @@ float ShellDeskScene::OrbitRadPerPx() const
 
 
 
-    return s_kOrbitDragSweepRad / (std::max) (w, 200.0f);
+    return SceneOrbit::GetRadPerPx (w);
 }
 
 
@@ -4291,8 +4273,9 @@ bool ShellDeskScene::OnLButtonUp (int x, int y)
         isTaken = true;
     }
 
-    // A 3.5-inch drive or hard disk on the desk picks an image for itself.
-    else if (extra >= 0 && !isTaken && (IsFloppy35 (m_deskScene.GetExtraDrive (extra)) || IsHardDisk (m_deskScene.GetExtraDrive (extra))))
+    // A 3.5-inch drive, a second card's Disk II or a hard disk on the desk
+    // picks an image for itself.
+    else if (extra >= 0 && !isTaken && TakesImage (m_deskScene.GetExtraDrive (extra)))
     {
         BrowseExtraDrive (extra);
         isTaken = true;
@@ -5134,6 +5117,25 @@ void ShellDeskScene::SyncDeviceVisuals (bool badgeMoved)
                 }
             }
 
+            // A second Disk II card's drives have their names in the desk's
+            // extra drives' labels.
+            for (int i = 0; i < (int) m_sceneExtraPath.size() && i < m_deskScene.GetExtraCount(); i++)
+            {
+                const DeskDrive  & drive  = m_deskScene.GetExtraDrive (i);
+                std::string        source = IsSecondDiskII (drive) ? GetDriveImagePath (drive) : std::string();
+
+                if (!source.empty() && IsDriveWriteProtected (drive))
+                {
+                    source += "*";
+                }
+
+                if (source != m_sceneExtraPath[(size_t) i])
+                {
+                    m_sceneExtraPath[(size_t) i] = source;
+                    labelsMoved                  = true;
+                }
+            }
+
             // The recorder's keys follow the transport, and a clicked key's
             // dip is redrawn every frame until the key is back up.
             if (SyncRecorderKeys ((int64_t) std::chrono::duration_cast<std::chrono::milliseconds> (
@@ -5238,8 +5240,9 @@ void ShellDeskScene::TickStrip()
         // A drive's menu pins the strip too, or the drive it was opened on
         // would slide away while the pointer is on the menu. So does a drag
         // of the window's frame, which takes the pointer off the strip.
-        inputs.pinned        = m_shell.m_window->IsInSizeMove() || m_shell.m_chrome->GetStatus().IsHolding (cursor) ||
-                               m_stripBrowseOpen || m_shell.m_chrome->IsDriveTooltipVisible() ||
+        // The status bar doesn't pin the strip: a pointer on it is not on the
+        // drives.
+        inputs.pinned        = m_shell.m_window->IsInSizeMove() || m_stripBrowseOpen || m_shell.m_chrome->IsDriveTooltipVisible() ||
                                (m_shell.m_host != nullptr && m_shell.m_host->GetContextMenu().IsVisible());
 
         // LIVE, not Active: Mouse mode being CONFIGURED is not the guest
@@ -5340,8 +5343,9 @@ void ShellDeskScene::TickStrip()
 //  ShellDeskScene::PlaceFullscreenStatusBar
 //
 //  In fullscreen the status bar is along the bottom edge, under the drive
-//  strip, and slides up with it. With no strip, it is up while the pointer
-//  is at the bottom edge or on the bar, and while one of its menus is open.
+//  strip, and slides up with it. It stays up while the pointer is on the bar
+//  and while one of its menus is open, after the strip has gone. With no
+//  strip, the pointer at the bottom edge also raises it.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -5365,6 +5369,11 @@ void ShellDeskScene::PlaceFullscreenStatusBar (bool isStripRunning)
     if (isStripRunning)
     {
         progress = m_stripState.SlideProgress (nowMs);
+
+        if (m_shell.TryGetHoverPoint (cursor) && status.IsHolding (cursor))
+        {
+            progress = 1.0f;
+        }
     }
     else if (m_shell.TryGetHoverPoint (cursor))
     {
@@ -5596,6 +5605,7 @@ void ShellDeskScene::PlanDrives()
             case DeskDriveModel::Apple35Drive:
             case DeskDriveModel::Apple35Plus:  meshId = IDR_MODEL_APPLE35_MESH;      break;
             case DeskDriveModel::Apple3Body:   meshId = IDR_MODEL_APPLE3_MESH;       break;
+            case DeskDriveModel::DiskII:       meshId = DeskDrivePlan::IsMainDiskII (placed.drive) ? 0 : IDR_MODEL_DISKII_MESH; break;
             default:                           break;
         }
 
@@ -5849,16 +5859,32 @@ bool ShellDeskScene::IsHardDisk (const DeskDrive & drive)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  ShellDeskScene::IsSecondDiskII
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool ShellDeskScene::IsSecondDiskII (const DeskDrive & drive)
+{
+    return DeskDrivePlan::IsDiskII (drive.model) && !DeskDrivePlan::IsMainDiskII (drive);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  ShellDeskScene::TakesImage
 //
-//  A 3.5-inch drive, which mounts the image, or a hard disk, which attaches
-//  it after a confirmed restart.
+//  A 3.5-inch drive or a second card's Disk II, which mounts the image, or a
+//  hard disk, which attaches it after a confirmed restart. The main Disk II's
+//  drives have their widgets' clicks and drop targets instead.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 bool ShellDeskScene::TakesImage (const DeskDrive & drive)
 {
-    return IsFloppy35 (drive) || IsHardDisk (drive);
+    return IsFloppy35 (drive) || IsHardDisk (drive) || IsSecondDiskII (drive);
 }
 
 
@@ -5902,11 +5928,12 @@ static XebecS1410 * FindSiderDrive (const MachineRefs & refs, const DeskDrive & 
 
 bool ShellDeskScene::IsDriveBusy (const DeskDrive & drive, uint64_t now, uint64_t windowCycles) const
 {
-    const MachineRefs  & refs  = m_shell.m_machine.GetRefs();
-    bool                 busy  = false;
-    uint64_t             last  = 0;
-    Sony35Drive        * sony  = nullptr;
-    XebecS1410         * sider = nullptr;
+    const MachineRefs  & refs   = m_shell.m_machine.GetRefs();
+    bool                 busy   = false;
+    uint64_t             last   = 0;
+    Sony35Drive        * sony   = nullptr;
+    XebecS1410         * sider  = nullptr;
+    Disk2Controller    * diskIi = nullptr;
 
 
 
@@ -5942,6 +5969,11 @@ bool ShellDeskScene::IsDriveBusy (const DeskDrive & drive, uint64_t now, uint64_
             busy = sony != nullptr && sony->IsMotorOn();
             break;
 
+        case DeskDriveModel::DiskII:
+            diskIi = m_shell.m_machine.GetStorage().FindDiskController (drive.slot);
+            busy   = diskIi != nullptr && diskIi->GetLines().IsMotorOn() && diskIi->GetLines().GetActiveDrive() == drive.drive;
+            break;
+
         default:
             break;
     }
@@ -5970,6 +6002,10 @@ bool ShellDeskScene::HasDiskIn (const DeskDrive & drive) const
     {
         sony    = m_shell.m_machine.GetStorage().FindFloppy35 (drive.slot, drive.drive);
         hasDisk = sony != nullptr && sony->HasDisk();
+    }
+    else if (IsSecondDiskII (drive))
+    {
+        hasDisk = m_shell.m_machine.GetDiskStore().IsMounted (drive.slot, drive.drive);
     }
 
     return hasDisk;
@@ -6035,6 +6071,10 @@ std::string ShellDeskScene::GetDriveImagePath (const DeskDrive & drive) const
 
             break;
 
+        case DeskDriveModel::DiskII:
+            path = m_shell.m_machine.GetDiskStore().GetSourcePath (drive.slot, drive.drive);
+            break;
+
         default:
             break;
     }
@@ -6062,7 +6102,8 @@ std::wstring ShellDeskScene::GetDriveTitle (const DeskDrive & drive) const
 
     switch (drive.model)
     {
-        case DeskDriveModel::DiskII:        title = std::format (L"Disk ][, drive {}", drive.drive + 1);  break;
+        case DeskDriveModel::DiskII:        title = (drive.labelSlot != 0) ? std::format (L"Disk ][, slot {} drive {}", drive.labelSlot, drive.drive + 1)
+                                                                           : std::format (L"Disk ][, drive {}", drive.drive + 1); break;
         case DeskDriveModel::Disk2c:        title = drive.onPort ? std::format (L"Disk IIc, slot 6 drive {}", drive.drive + 1) : std::format (L"//c drive {}", drive.drive + 1); break;
         case DeskDriveModel::UniDisk35:     title = L"UniDisk 3.5";                                       break;
         case DeskDriveModel::Apple35Drive:  title = L"Apple 3.5 Drive";                                   break;
@@ -6095,7 +6136,7 @@ DeskDrive ShellDeskScene::GetDiskIiDrive (int drive) const
 
     for (const DeskDrive & planned : m_plannedDrives)
     {
-        if (planned.slot == 6 && planned.drive == drive)
+        if (DeskDrivePlan::IsMainDiskII (planned) && planned.drive == drive)
         {
             out = planned;
         }
@@ -6222,6 +6263,7 @@ bool ShellDeskScene::IsDriveWriteProtected (const DeskDrive & drive) const
     bool                 protect   = false;
     Sony35Drive        * sony      = nullptr;
     XebecS1410         * sider     = nullptr;
+    const DiskImage    * diskIi    = nullptr;
 
 
 
@@ -6255,6 +6297,11 @@ bool ShellDeskScene::IsDriveWriteProtected (const DeskDrive & drive) const
             protect = sony != nullptr && sony->HasDisk() && sony->IsWriteProtected();
             break;
 
+        case DeskDriveModel::DiskII:
+            diskIi  = m_shell.m_machine.GetDiskStore().GetImage (drive.slot, drive.drive);
+            protect = diskIi != nullptr && diskIi->GetWriteProtectInfo().Any();
+            break;
+
         default:
             break;
     }
@@ -6280,9 +6327,7 @@ bool ShellDeskScene::AreDiskIiStacked() const
 
     for (const DeskDrivePlacement & placement : m_drivePlan)
     {
-        bool  isDiskIi = DeskDrivePlan::IsDiskII (placement.drive.model);
-
-        stacked = stacked || (isDiskIi && (placement.spot == DeskDriveSpot::LeftStack || placement.spot == DeskDriveSpot::RightStack));
+        stacked = stacked || (DeskDrivePlan::IsMainDiskII (placement.drive) && (placement.spot == DeskDriveSpot::LeftStack || placement.spot == DeskDriveSpot::RightStack));
     }
 
     return stacked;
@@ -6374,9 +6419,11 @@ void ShellDeskScene::InsertInExtraDrive (int index, const std::wstring & path)
     {
         m_shell.ChangeHardDiskImage (m_deskScene.GetExtraDrive (index), path);
     }
-    else if (IsFloppy35 (m_deskScene.GetExtraDrive (index)))
+    else if (TakesImage (m_deskScene.GetExtraDrive (index)))
     {
-        hr = m_shell.m_disks->Mount (m_deskScene.GetExtraDrive (index).slot, m_deskScene.GetExtraDrive (index).drive, path);
+        const DeskDrive  & drive = m_deskScene.GetExtraDrive (index);
+
+        hr = m_shell.m_disks->MountInDeskDrive (drive, path);
         CHR (hr);
     }
 

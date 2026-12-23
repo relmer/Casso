@@ -92,6 +92,12 @@ public:
     ChannelHello  GetInstance     () const override;
     void          WriteConsole    (const std::vector<std::string> & lines) override;
 
+    //  The rest of a script a channel client's line set aside when it
+    //  started a run, run under that client's file access policy as its
+    //  first lines were. Its text goes to the console sink. False when the
+    //  script waiting is not a channel client's.
+    bool          TryRunPendingClientScript ();
+
     //  Where the console lines for a channel client's host file access go:
     //  the debugger window's console. None by default.
     using ConsoleSink = std::function<void (const std::vector<std::string> & lines)>;
@@ -103,14 +109,28 @@ public:
     void          SetHostPathResolver (IHostPathResolver & resolver)   { m_resolver = &resolver; }
 
     //  The folders a channel client's line may read and write besides
-    //  Documents\Casso: the mounted disks', the debug and symbol files', and
-    //  the client's `allowPaths`.
+    //  Documents\Casso: the mounted disks', those of disks that were mounted
+    //  when an earlier line ran, the debug and symbol files', and the client's
+    //  `allowPaths`.
     std::vector<std::wstring>  GetAllowedFolders (const ChannelClient & client) const;
 
 private:
     Reply                RunGuardedLine (const std::string          & line,
                                          std::optional<CommandMode>   mode,
                                          std::optional<uint64_t>      budget);
+
+    struct ScriptOwner
+    {
+        ChannelClient  client;
+        bool           overwrite = false;
+    };
+
+    void                 NotePendingScript (uint64_t owner, const ChannelClient & client, bool overwrite);
+
+    //  Adds the mounted disks' folders to the ones that remain allowed after
+    //  an eject.
+    void                       NoteDiskFolders       ();
+    std::vector<std::wstring>  GetMountedDiskFolders () const;
 
     static std::wstring  GetFolder      (const std::wstring & path);
 
@@ -123,6 +143,11 @@ private:
     Win32HostPathResolver  m_win32Resolver;
     IHostPathResolver    * m_resolver  = &m_win32Resolver;
     ConsoleSink            m_consoleSink;
+
+    std::vector<std::wstring>        m_diskFolders;
+
+    std::map<uint64_t, ScriptOwner>  m_scriptOwners;
+    uint64_t                         m_nextScriptOwner = 1;
 
     //  Declared in construction order: the session attaches itself to the
     //  target, and the server is the session's notification sink.

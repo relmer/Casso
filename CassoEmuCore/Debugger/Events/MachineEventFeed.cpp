@@ -79,20 +79,44 @@ void MachineEventFeed::AttachToEntries (
 
 void MachineEventFeed::Attach (MachineHost & machine)
 {
-    Disk2Controller  * controller = machine.GetRefs().diskController;
-    bool               isIo       = m_videoCache != nullptr || m_soundCache != nullptr || m_videoOut != nullptr || m_soundOut != nullptr;
-    bool               isComm     = m_serialCache != nullptr || m_networkCache != nullptr || m_serialOut != nullptr || m_networkOut != nullptr;
+    bool  isIo   = m_videoCache != nullptr || m_soundCache != nullptr || m_videoOut != nullptr || m_soundOut != nullptr;
+    bool  isComm = m_serialCache != nullptr || m_networkCache != nullptr || m_serialOut != nullptr || m_networkOut != nullptr;
 
 
 
     m_machine  = &machine;
     m_position = machine.GetRunner().GetPositionPtr();
-    m_drive    = (controller != nullptr) ? controller->GetLines().GetActiveDrive() : 0;
 
     m_decoder.Seed (machine);
     m_decoder.GetFilter (m_ioFilter);
 
-    machine.GetObserverWiring().AttachObservers ({ this, this, isIo ? this : nullptr, isIo ? &m_ioFilter : nullptr, isComm ? this : nullptr }, ObserverSlot::History);
+    machine.GetObserverWiring().AttachObservers ({ nullptr, this, isIo ? this : nullptr, isIo ? &m_ioFilter : nullptr, isComm ? this : nullptr }, ObserverSlot::History);
+
+    AttachDiskCards();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  AttachDiskCards
+//
+//  The controllers are read from the machine each time, since a machine
+//  switch replaces them.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void MachineEventFeed::AttachDiskCards()
+{
+    m_diskCards.clear();
+
+    for (Disk2Controller * controller : m_machine->GetRefs().diskControllers)
+    {
+        m_diskCards.push_back (std::make_unique<DiskCardEvents> (*this, *controller));
+        controller->SetEventSink (ObserverSlot::History, m_diskCards.back().get());
+    }
 }
 
 
@@ -108,6 +132,7 @@ void MachineEventFeed::Attach (MachineHost & machine)
 void MachineEventFeed::Detach (MachineHost & machine)
 {
     machine.GetObserverWiring().AttachObservers ({}, ObserverSlot::History);
+    m_diskCards.clear();
 
     m_machine     = nullptr;
     m_position    = nullptr;
@@ -135,23 +160,19 @@ void MachineEventFeed::Detach (MachineHost & machine)
 //  Reseed
 //
 //  After the machine's state is replaced: a state loaded from a keyframe
-//  selects its drive with no OnDriveSelect, so the drive is read again.
+//  selects each card's drive with no OnDriveSelect, so the drives are read
+//  again.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void MachineEventFeed::Reseed()
 {
-    Disk2Controller  * controller = nullptr;
-
-
-
     if (m_machine == nullptr)
     {
         return;
     }
 
-    controller = m_machine->GetRefs().diskController;
-    m_drive    = (controller != nullptr) ? controller->GetLines().GetActiveDrive() : 0;
+    AttachDiskCards();
 
     m_decoder.Seed (*m_machine);
 }
@@ -185,6 +206,7 @@ bool MachineEventFeed::IsRecording() const
 
 void MachineEventFeed::EmitDisk (
     Disk2EventType                type,
+    int                           slot,
     int                           drive,
     const Disk2Event::Payload   & payload,
     std::span<const Byte>         bytes)
@@ -207,6 +229,7 @@ void MachineEventFeed::EmitDisk (
     event.category = EventCategory::Controller;
     event.type     = type;
     event.drive    = static_cast<int8_t> (drive);
+    event.slot     = static_cast<uint8_t> (slot);
     event.cycle    = cycle;
     event.payload  = payload;
 
@@ -306,355 +329,6 @@ void MachineEventFeed::EmitIo (const IoEvent & event)
     {
         cache->Append (position, event.cycle, event);
     }
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  OnMotorCommandOn
-//
-////////////////////////////////////////////////////////////////////////////////
-
-void MachineEventFeed::OnMotorCommandOn()
-{
-    EmitDisk (Disk2EventType::MotorCommandOn, m_drive, {});
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  OnMotorEngaged
-//
-////////////////////////////////////////////////////////////////////////////////
-
-void MachineEventFeed::OnMotorEngaged()
-{
-    EmitDisk (Disk2EventType::MotorEngaged, m_drive, {});
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  OnMotorCommandOff
-//
-////////////////////////////////////////////////////////////////////////////////
-
-void MachineEventFeed::OnMotorCommandOff()
-{
-    EmitDisk (Disk2EventType::MotorCommandOff, m_drive, {});
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  OnMotorDisengaged
-//
-////////////////////////////////////////////////////////////////////////////////
-
-void MachineEventFeed::OnMotorDisengaged()
-{
-    EmitDisk (Disk2EventType::MotorDisengaged, m_drive, {});
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  OnHeadStep
-//
-////////////////////////////////////////////////////////////////////////////////
-
-void MachineEventFeed::OnHeadStep (int prevQt, int newQt)
-{
-    Disk2Event::Payload  payload = {};
-
-
-
-    payload.step = { prevQt, newQt };
-
-    EmitDisk (Disk2EventType::HeadStep, m_drive, payload);
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  OnHeadBump
-//
-////////////////////////////////////////////////////////////////////////////////
-
-void MachineEventFeed::OnHeadBump (int atQt)
-{
-    Disk2Event::Payload  payload = {};
-
-
-
-    payload.bump = { atQt };
-
-    EmitDisk (Disk2EventType::HeadBump, m_drive, payload);
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  OnAddressMark
-//
-////////////////////////////////////////////////////////////////////////////////
-
-void MachineEventFeed::OnAddressMark (int track, int sector, int volume)
-{
-    Disk2Event::Payload  payload = {};
-
-
-
-    payload.addrMark = { track, sector, volume };
-
-    EmitDisk (Disk2EventType::AddrMark, m_drive, payload);
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  OnDataMarkRead
-//
-////////////////////////////////////////////////////////////////////////////////
-
-void MachineEventFeed::OnDataMarkRead (int track, int sector, int volume, std::span<const Byte> bytes)
-{
-    Disk2Event::Payload  payload = {};
-
-
-
-    payload.dataMark = { track, sector, volume, (int) bytes.size() };
-
-    EmitDisk (Disk2EventType::DataRead, m_drive, payload, bytes);
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  OnDataMarkWrite
-//
-////////////////////////////////////////////////////////////////////////////////
-
-void MachineEventFeed::OnDataMarkWrite (int track, int sector, int volume, std::span<const Byte> bytes)
-{
-    Disk2Event::Payload  payload = {};
-
-
-
-    payload.dataMark = { track, sector, volume, (int) bytes.size() };
-
-    EmitDisk (Disk2EventType::DataWrite, m_drive, payload, bytes);
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  OnReadStall
-//
-////////////////////////////////////////////////////////////////////////////////
-
-void MachineEventFeed::OnReadStall (int quarterTrack)
-{
-    Disk2Event::Payload  payload = {};
-
-
-
-    payload.bump = { quarterTrack };
-
-    EmitDisk (Disk2EventType::ReadStall, m_drive, payload);
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  OnAddressChecksumError
-//
-////////////////////////////////////////////////////////////////////////////////
-
-void MachineEventFeed::OnAddressChecksumError (int track, int sector, int volume)
-{
-    Disk2Event::Payload  payload = {};
-
-
-
-    payload.addrMark = { track, sector, volume };
-
-    EmitDisk (Disk2EventType::AddrChecksumError, m_drive, payload);
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  OnDataChecksumError
-//
-////////////////////////////////////////////////////////////////////////////////
-
-void MachineEventFeed::OnDataChecksumError (int track, int sector, int volume, std::span<const Byte> bytes)
-{
-    Disk2Event::Payload  payload = {};
-
-
-
-    payload.dataMark = { track, sector, volume, (int) bytes.size() };
-
-    EmitDisk (Disk2EventType::DataChecksumError, m_drive, payload, bytes);
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  OnDataFieldCutOff
-//
-////////////////////////////////////////////////////////////////////////////////
-
-void MachineEventFeed::OnDataFieldCutOff (int track, int sector, int volume)
-{
-    Disk2Event::Payload  payload = {};
-
-
-
-    payload.addrMark = { track, sector, volume };
-
-    EmitDisk (Disk2EventType::DataCutOff, m_drive, payload);
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  OnDataWithoutAddress
-//
-////////////////////////////////////////////////////////////////////////////////
-
-void MachineEventFeed::OnDataWithoutAddress (std::span<const Byte> bytes)
-{
-    Disk2Event::Payload  payload = {};
-
-
-
-    payload.dataMark = { -1, -1, -1, (int) bytes.size() };
-
-    EmitDisk (Disk2EventType::DataNoAddress, m_drive, payload, bytes);
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  OnWriteProtected
-//
-////////////////////////////////////////////////////////////////////////////////
-
-void MachineEventFeed::OnWriteProtected()
-{
-    EmitDisk (Disk2EventType::WriteProtected, m_drive, Disk2Event::Payload {});
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  OnDriveSelect
-//
-////////////////////////////////////////////////////////////////////////////////
-
-void MachineEventFeed::OnDriveSelect (int drive)
-{
-    Disk2Event::Payload  payload = {};
-
-
-
-    m_drive       = drive;
-    payload.drive = { drive };
-
-    EmitDisk (Disk2EventType::DriveSelect, drive, payload);
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  OnDiskInserted
-//
-////////////////////////////////////////////////////////////////////////////////
-
-void MachineEventFeed::OnDiskInserted (int drive)
-{
-    Disk2Event::Payload  payload = {};
-
-
-
-    payload.drive = { drive };
-
-    EmitDisk (Disk2EventType::DiskInserted, drive, payload);
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  OnDiskEjected
-//
-////////////////////////////////////////////////////////////////////////////////
-
-void MachineEventFeed::OnDiskEjected (int drive)
-{
-    Disk2Event::Payload  payload = {};
-
-
-
-    payload.drive = { drive };
-
-    EmitDisk (Disk2EventType::DiskEjected, drive, payload);
 }
 
 

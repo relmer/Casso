@@ -112,7 +112,7 @@ public:
             ChangeAction          expected;
         };
 
-        //  Three intents, three rows, no second axis. The stored fallback that
+        //  One row an intent, no second axis. The stored fallback that
         //  used to multiply this by three is gone: a writer that can speak says
         //  what it meant, and one that cannot leaves the question to a person.
         const Row  rows[] =
@@ -939,6 +939,67 @@ public:
                         L"the lost-file notice leads with the whole path, on its own line");
     }
 
+
+
+    //  The question after a state is loaded. Only a hard disk's has the
+    //  restart, and the copy is either written or not.
+    TEST_METHOD (TheQuestionAfterALoadHasTheFileTheDriveAndTheCopy)
+    {
+        ChangePrompt  hard   = ChangePrompt::ComposeQuestion (L"Work.hdv", L"ProFile",     true,  L"",          false, ChangeFound::OnStateLoad);
+        ChangePrompt  floppy = ChangePrompt::ComposeQuestion (L"Work.po",  L"UniDisk 3.5", false, L"Work.x.po", true,  ChangeFound::OnStateLoad);
+
+
+
+        Assert::AreEqual (std::wstring (L"This disk's file changed after the state was saved."
+                                        L"\n\nWork.hdv (ProFile)"
+                                        L"\n\nInsert the modified disk to use the other program's version. This restarts the machine."
+                                        L"\n\nKeep your current version to continue using the disk as it is. It will be saved to a new file so that it doesn't conflict with the modified file."),
+                          hard.message);
+        Assert::AreEqual (std::wstring (L"This disk's file changed after the state was saved."
+                                        L"\n\nWork.po (UniDisk 3.5)"
+                                        L"\n\nYour disk has been renamed to Work.x.po."
+                                        L"\n\nInsert the modified disk to use the other program's version."
+                                        L"\n\nKeep your current version to continue using the disk as it is."),
+                          floppy.message);
+
+        for (const ChangePrompt & prompt : { hard, floppy })
+        {
+            Assert::AreEqual ((size_t) 2, prompt.answers.size());
+            Assert::IsTrue   (prompt.answers[prompt.safeAnswer].action == ChangeAction::KeepHeld);
+        }
+    }
+
+
+    TEST_METHOD (TheWarningAboutPartsOfTheModifiedFileIsLast)
+    {
+        ChangePrompt  prompt = ChangePrompt::ComposeQuestion (L"Work.hdv", L"ProFile", true, L"", false, ChangeFound::WhileRunning);
+        std::wstring  before = prompt.message;
+
+
+
+        prompt.AddMixedWarning();
+
+        Assert::AreEqual (before + L"\n\nSome of this disk couldn't be read before the change, so your current version can have parts of the modified file.", prompt.message);
+    }
+
+
+    //  Only the first line depends on when the change was found.
+    TEST_METHOD (TheQuestionWhileRunningDiffersOnlyInItsFirstLine)
+    {
+        const std::wstring  kRunning = L"Another program modified this disk while it was mounted in Casso:";
+        const std::wstring  kLoaded  = L"This disk's file changed after the state was saved.";
+        ChangePrompt        running  = ChangePrompt::Compose ("Work.dsk", 1, ChangeAction::Ask, "Work.x.dsk", false);
+        ChangePrompt        loaded   = ChangePrompt::Compose ("Work.dsk", 1, ChangeAction::Ask, "Work.x.dsk", false, ChangeFound::OnStateLoad);
+        std::wstring        rest     = L"\n\nWork.dsk (Drive 2)"
+                                       L"\n\nInsert the modified disk to use the other program's version."
+                                       L"\n\nKeep your current version to continue using the disk as it is. It will be renamed to Work.x.dsk so that it doesn't conflict with the modified file.";
+
+
+
+        Assert::AreEqual (kRunning + rest, running.message);
+        Assert::AreEqual (kLoaded  + rest, loaded.message);
+        Assert::AreEqual (running.title, loaded.title);
+    }
 
 
     //  EVERY PROMPT'S SAFE ANSWER COSTS THE USER NOTHING. It is what Enter and

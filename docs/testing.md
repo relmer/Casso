@@ -11,8 +11,22 @@ Everything below runs from the repository root in PowerShell 7.
 
 | Binary | Source | Contents | How to run |
 |---|---|---|---|
-| `UnitTest.dll` | `UnitTest/` | The unit suite. CI runs this one. | `.\scripts\RunTests.ps1 -Build` |
+| `UnitTest.dll` | `UnitTest/`, except `UnitTest/DebuggerTests/` and the machine tests | The unit suite. CI runs it. | `.\scripts\RunTests.ps1 -Build` |
+| `DebuggerUnitTest.dll` | `UnitTest/DebuggerTests/`, built by `DebuggerUnitTest/DebuggerUnitTest.vcxproj` | The debugger tests, the other part of the unit suite. CI runs it. | The same command runs all three DLLs |
+| `MachineTests.dll` | `UnitTest/`, built by `MachineTests/MachineTests.vcxproj` | The tests that run an emulated machine. CI runs it. | The same command |
 | `ScenarioTests.dll` | `ScenarioTests/` | System tests that boot real guests from fetched disks. Not run by CI. | `.\scripts\RunTests.ps1 -Build -Scenario` |
+
+The unit suite is two DLLs, and the machine tests are a third. A DLL has at most 65,535 exports, and one over that
+limit fails to link with LNK1189. Each test takes two exports, from the
+`TEST_METHOD` in `UnitTest/Pch.h`. `RunTests.ps1` runs the three DLLs, applies
+`-Filter` to each, and prints one `Total:` line for them. The results CSV has
+the tests of all three.
+
+A new test source under `UnitTest/DebuggerTests/` goes in
+`DebuggerUnitTest.vcxproj`, one that runs an emulated machine in
+`MachineTests.vcxproj`, and any other in `UnitTest.vcxproj`. A source with
+tests is in one project only. A helper source with no tests, such as
+`EmuTests/TestMachine.cpp`, is in each project that uses it.
 
 ### `RunTests.ps1` switches
 
@@ -22,7 +36,7 @@ Everything below runs from the repository root in PowerShell 7.
 | `-Configuration Debug\|Release` | Which build to run. Default: Debug. |
 | `-Platform x64\|ARM64\|Auto` | Default: Auto, the host's architecture. |
 | `-Filter <text>` | Run matching tests only. See below. |
-| `-Scenario` | Run `ScenarioTests.dll` in place of `UnitTest.dll`. Fetches the stock disks first. |
+| `-Scenario` | Run `ScenarioTests.dll` in place of the unit and machine test DLLs. Fetches the stock disks first. |
 | `-Sanitize` | Run the AddressSanitizer build. x64 only. Combine with `-Build`. |
 | `-AllowStale` | Run a test assembly that is older than its sources. |
 | `-NormalPriority` | Run at normal process priority. The default is below normal. |
@@ -44,7 +58,7 @@ operator (`~ = ! & | ( )`) is passed to vstest as written.
 The console lists each test by its method name alone, with its time. A method
 name used in more than one class is listed once per class, so two lines with
 one name and different times are two tests. Use
-`FullyQualifiedName~Class.Method` to run one of them.
+`FullyQualifiedName~Class::Method` to run one of them.
 
 A filtered run prints `FILTERED RUN -- this is NOT the full suite.` Run the
 full suite before a merge.
@@ -55,7 +69,7 @@ full suite before a merge.
 |---|---|
 | `UnitTest/` (top level) | CPU, assembler, command line, Applesoft tokenizer, text codecs |
 | `UnitTest/EmuTests/` | The emulated machine: devices, disk, video, history, reverse execution |
-| `UnitTest/DebuggerTests/` | The debugger |
+| `UnitTest/DebuggerTests/` | The debugger. Builds into `DebuggerUnitTest.dll`. |
 | `UnitTest/Dxui/` | The Dxui controls, with mock painter, text renderer and theme |
 | `UnitTest/UiTests/` | The shell and its windows |
 | `UnitTest/CassoExplorer/` | Casso Explorer |
@@ -91,7 +105,6 @@ times are fixed from run to run, and they take about 21 seconds of a Debug run.
 | `CallStackRebuildCostTests.RebuildCostIsLogged` | Rebuilding the call stack from history | Release |
 | `ShadowCpuCostTests.AScratchCpuIsCheapEnoughToBuildPerPrediction` | A scratch CPU for one prediction | Release |
 | `PerformanceTests.CycleEmulation_MeetsBudget` | Emulated cycles per second | Release |
-| `PerformanceTests.SharedImageIdleProbe_CostsNothingTheUserCanFeel` | The shared image's idle probe | Release |
 
 The Release tests are inside `#ifdef NDEBUG`. To read the costs, run the
 benchmarks alone. Each cost is printed above its test's result line:
@@ -121,9 +134,9 @@ history picture: first 7.57 ms (builds the scratch machine), then 0.328 ms each;
 ### What CI runs
 
 `.github/workflows/ci.yml` runs the style gate over the tree, builds, fetches
-the fixture ROMs, runs `UnitTest.dll` through `vstest.console.exe`, checks that
-the demo disks match their sources, and checks that the test run left the
-working tree as it was. The scenario suite, the AddressSanitizer builds and the
+the fixture ROMs, runs `UnitTest.dll`, `DebuggerUnitTest.dll` and `MachineTests.dll` through
+`vstest.console.exe`, checks that the demo disks match their sources, and
+checks that the test run left the working tree as it was. The scenario suite, the AddressSanitizer builds and the
 full Harte depth are local runs.
 
 ### From VS Code
@@ -134,14 +147,14 @@ The `Run Tests` tasks do not build. The `Build + Test Debug (current arch)` and
 ## Running it
 
 ```powershell
-.\scripts\RunTests.ps1 -Build            # build, then run the unit suite
+.\scripts\RunTests.ps1 -Build            # build, then run the unit and machine suites
 .\scripts\RunTests.ps1 -Build -Filter Merlin
 .\scripts\RunTests.ps1 -Build -Scenario  # the scenario suite -- see below
 ```
 
 `RunTests.ps1` does not build unless you pass `-Build`, and it refuses to run
-when the test assembly is older than the newest source that compiles into it.
-That guard exists because a bare run against a stale `UnitTest.dll` reports a
+when a test assembly is older than the newest source that compiles into it.
+That guard exists because a bare run against a stale test DLL reports a
 confident green, which has bitten this project before.
 
 Debug and Release do **not** run the same tests, and Release is not a
@@ -159,8 +172,8 @@ machine, whichever suits it, and returns the job's exit code:
 .\scripts\RunJob.ps1 debug      # build x64 Debug
 .\scripts\RunJob.ps1 release    # build x64 Release
 .\scripts\RunJob.ps1 analysis   # rebuild x64 Debug with code analysis
-.\scripts\RunJob.ps1 unit       # build, then the unit suite
-.\scripts\RunJob.ps1 asan       # the unit suite with AddressSanitizer
+.\scripts\RunJob.ps1 unit       # build, then the unit and machine suites
+.\scripts\RunJob.ps1 asan       # the same two suites with AddressSanitizer
 .\scripts\RunJob.ps1 scenario   # build, then the scenario suite
 .\scripts\RunJob.ps1 gate       # RunMergeGate.ps1
 ```
@@ -201,13 +214,20 @@ dropped, or the job was canceled. It is not a test failure, and never a pass:
 exit code 0 requires a result file for the exact snapshot that was sent, and at
 least one test for a test job.
 
-The machine has a build lane and a test lane, so one job can build while
-another tests. A job uses the build lane, then the test lane. The merge gate
-takes a lane for one step at a time, so other jobs can run between its steps.
-Each lane runs jobs in order, and two jobs from one worktree never overlap.
+The machine has two slots, and the next job in line gets the first one that is
+free. A job stays in its slot from its build to the end of its tests. The merge
+gate uses a slot for one step at a time, so other jobs can run between its steps.
+Two jobs from one worktree never overlap.
+
+Two full jobs need about 75 GB of commit memory, so a machine with less than 64 GB
+of RAM has one slot. A job also waits while another one is running and less than
+40 GB of commit memory is free. Jobs sent by scripts from before the slots use the
+same two places, one for their builds and one for their tests.
 
 Each worktree has a work folder on the machine, so its next build is
-incremental. Ctrl+C cancels a job. `scripts/ShowJobQueue.ps1` lists the active
+incremental. It also has a separate temp folder, because many tests write to fixed
+paths there. An analysis job builds into `x64\DebugAnalysis` there, so it does not
+cause a full Debug build in the next job. Ctrl+C cancels a job. `scripts/ShowJobQueue.ps1` lists the active
 and recent jobs.
 
 **Check the SKIPPED count.** Without CiderPress II, MAME or a test disk, some
@@ -283,7 +303,7 @@ prepare `artifacts\MsixUpdateTest` without starting the sandbox.
 | Layer | What it proves |
 |---|---|
 | Unit tests | Encoding, addressing modes, arithmetic, flags, assembler, audio, video, disk formats, UI models |
-| `HeadlessHost` integration | Cold boot, disk boot, framebuffer hashing, reset semantics, the emulator with no Win32 window |
+| Machine tests (`MachineTests.dll`) | Cold boot, disk boot, framebuffer hashing, reset semantics, the emulator with no Win32 window |
 | Scenario suite (`ScenarioTests.dll`) | What a real guest makes of what we wrote, against material we do not own |
 | Dormann functional suite | That whole *programs* behave correctly on the CPU |
 | Harte SingleStepTests | That each *instruction* is correct in isolation: what it computes and what it costs |
@@ -293,10 +313,74 @@ and catches errors that compound into wrong behavior. Harte catches a single
 flag being wrong in a case no sensible program creates, which is exactly
 where copy protection lives.
 
+## What a unit test may do
+
+Every test is a unit test unless it runs an emulated machine or truly can't be
+one. A unit test may run several real components together, such as a real session,
+when it runs in memory on virtual time. It may build a machine and inspect it, or
+run 6502 code on a bare CPU.
+
+- No real clock, sleeps, sockets, registry or processes.
+- No file I/O, with one exception. A unit test may read, and never write, a disk
+  image or ROM that is committed to the repo, or a ROM that
+  `scripts/FetchRoms.ps1 -Fixtures` fetches, such as `SSC.rom`.
+- 1 second or less in a Debug build.
+
+## Machine tests
+
+A test that runs an emulated machine is a machine test, in `MachineTests.dll`.
+The other rules for a unit test apply to it: no window, no real clock, no socket,
+and only the fixtures above. Its limit is 10 seconds.
+
+The sources are under `UnitTest/`, beside the unit tests, and
+`MachineTests/MachineTests.vcxproj` compiles them from there. Add a new source
+with tests to one test project only. `CheckStyle.ps1 -Mode Tree` reports one
+that is in none or in two (CS0027). A helper source with no tests can be in
+several.
+
+`RunTests.ps1` runs the unit test DLLs and this one and prints one total for
+them, and CI does the same. A debugger test under `UnitTest/DebuggerTests/` is in
+`DebuggerUnitTest.dll` and has the unit test limit, though it may run a machine.
+
+## The time limits
+
+The limit is 1 second for a unit test and 10 seconds for a machine test, in a
+Debug build, measured without load. After a Debug run, `RunTests.ps1` reads each
+test's time from the results. Tests that took longer in the shards are run again
+alone, in one process. The run fails if a test is over the limit there too, and
+both times are printed. A `-Serial` run has no second measurement. If the list is
+longer than 100, the run fails without one.
+
+Another job on the machine can also slow the second run. If a test fails the
+limit during a merge gate or beside a build, run it again with `-Serial -Filter`.
+
+A filtered run checks only the tests it ran. Release,
+AddressSanitizer and scenario runs have no limit, and neither does CI, which
+runs `RunTestShards.ps1` directly.
+
+```powershell
+.\scripts\RunTests.ps1 -Build -MaxTestSeconds 2   # a different unit test limit
+.\scripts\RunTests.ps1 -Build -MaxMachineTestSeconds 20
+.\scripts\RunTests.ps1 -Build -NoTimeLimit        # no limit for this run
+```
+
+`scripts/SlowUnitTests.txt` lists the tests that are exempt. They are existing
+debt: a run prints how many of them took over the limit and doesn't fail. When a
+test on the list is shortened, delete its line. Don't add lines. The list came
+from a sharded run on 2026-12-22 and includes every test that took half a second
+or more in it. The two Dormann runs and one `ModuleFitTests` test were added
+because they take over 1 second alone. A line for a test that no longer exists
+has no effect.
+
+`RunHarteTests.ps1` turns the limit off, because the full vector set takes
+longer.
+
 ## The scenario suite
 
-`ScenarioTests.dll` holds the cases that are **system tests, not unit tests**:
-they need external inputs -- the stock DOS 3.3 System Master and ProDOS Users
+`ScenarioTests.dll` is for what **truly can't be a unit or machine test**:
+third-party software as the oracle on fetched disks, real-world images, external
+emulators, real hardware, and Win32 file, socket, or firewall code as the subject.
+Many of its cases need external inputs -- the stock DOS 3.3 System Master and ProDOS Users
 Disk, fetched by the emulator rather than committed -- and they boot real guests to
 ask what DOS 3.3, ProDOS, and Applesoft themselves make of the disks and
 programs this tool produced. A tokenizer checked against its own detokenizer,
@@ -304,9 +388,9 @@ or a disk read back through the writer's own understanding, agrees with
 itself perfectly while being wrong; the guest is the oracle that cannot.
 
 They live in a **separate binary** rather than behind a category or filter,
-so they structurally cannot run in the unit suite by accident: CI names
-`UnitTest.dll` only, and `RunTests.ps1 -Scenario` is the one deliberate way
-to run them. A case that cannot reach the master FAILS rather than skipping,
+so they structurally cannot run in the other suites by accident: CI runs the
+unit test DLLs and `MachineTests.dll` only, and `RunTests.ps1 -Scenario` is the
+one deliberate way to run them. A case that cannot reach the master FAILS rather than skipping,
 because a guest-visible gate that never started a guest has checked nothing.
 
 **Run them before landing a change to what a guest reads**: anything under
@@ -348,8 +432,8 @@ flavor is a build property, `CassoSanitize=Address` in `Directory.Build.props`,
 not a solution configuration, and it builds into `x64\DebugAsan\` or
 `x64\ReleaseAsan\` so its objects never mix with the plain build's. It builds
 the whole solution, because the suite runs `Casso.exe` and `CassoCli.exe`
-beside `UnitTest.dll`. MeshCreator is left uninstrumented: it runs during the
-build, and instrumented it locks the sanitizer runtime while `UnitTest` copies
+beside the test DLLs. MeshCreator is left uninstrumented: it runs during the
+build, and instrumented it locks the sanitizer runtime while the test projects copy
 it into the same folder.
 
 **What it catches.** A read or write of freed memory (use-after-free), and a
@@ -372,7 +456,7 @@ any `ERROR: AddressSanitizer` line in the output even when vstest exits 0.
 **What changes in these builds.** `/RTC` is off in Debug, because it is
 incompatible with AddressSanitizer.
 
-**Fixtures.** `RunTests.ps1` runs `scripts/EnsureTestFixtures.ps1` first, which downloads any ROM, disk image or test file the run needs and the checkout lacks. A scenario run needs more than a unit run, and a filtered one fetches the CiderPress, Asimov and network files only when the filter matches a class listed for them in `scripts/TestFixtures.json`. The merge gate runs it once before its test steps.
+**Fixtures.** `RunTests.ps1` runs `scripts/EnsureTestFixtures.ps1` first, which downloads any ROM, disk image or test file the run needs and the checkout lacks. A scenario run needs more than a unit run, and a filtered one fetches the CiderPress, Asimov and network files only when the filter matches a class listed for them in `scripts/TestFixtures.json`. The merge gate runs it once before its test steps. For a scenario run, it also extracts the CiderPress test files with `cp2.exe`, and copies the Sider drive images from `Downloads\Casso\TestDisks\Sider`. Without `cp2.exe` or those images, the tests that read them are skipped. The three tests that run the Sider installer take minutes each, so they run only when `CASSO_SIDER_INSTALL` is set, in a run on this machine.
 
 **Shard balance.** `RunTestShards.ps1` deals classes to shards longest first by the per-test seconds of the last passing run, saved in `%TEMP%\CassoTestTimes\<Dll>-<Config>.csv`. Without a record it balances by test count. A filtered run does not replace the record.
 
@@ -500,11 +584,10 @@ many bytes the opcode swallows -- is still compared.
 
 ### The undocumented tier
 
-The `6502` set holds 230 opcodes: the 151 legal ones plus all 79 undocumented
-opcodes `Cpu::InitializeUndocumented` installs. Every `SLO`, `RLA`, `SRE`,
-`RRA`, `SAX`, `LAX`, `DCP` and `ISC` addressing mode, and the whole `NOP`
-family, is checked against the corpus for final state and cycle count, at the
-same depth as the documented set.
+The `6502` set covers every opcode but the twelve JAMs: the legal ones plus
+the undocumented ones `Cpu::InitializeUndocumented` installs. Each is checked
+against the corpus for final state and cycle count, at the same depth as the
+documented set.
 
 It used to hold 153: the legal opcodes plus `$04` and `$CF`. The other 77
 `TEST_METHOD`s found no file, skipped, and passed. That is the correct
@@ -516,19 +599,33 @@ depth, no disagreement in state or timing.
 
 Which opcodes to fetch is **read out of `CassoCore/Cpu.cpp`** by
 `GenerateHarteTests.py`, which parses the `s_kUndocumentedOpcodes` table
-rather than keeping its own copy of it. A 79-entry list written down twice is
-a second list to get wrong; the two were previously kept in step by a comment
+rather than keeping a copy of it. A list written down twice is a second list
+to get wrong; the two were previously kept in step by a comment
 asking the next person to update both. Anything that stops the table being
 found is an error, not a warning, because a short list would silently generate
 fewer opcodes than Casso implements and the missing ones would go back to
 passing on an absent file.
 
-Casso deliberately does not implement the unstable opcodes -- `ANE` (`$8B`),
-`LXA` (`$AB`), `SHA`, `SHX`, `SHY`, `TAS` -- whose results on real silicon
-depend on the part, the temperature and what was last on the bus. Upstream
-publishes vectors for them, encoding one defensible model of a thing hardware
-does not do consistently. They are not generated, and there is nothing here
-to exempt.
+### The unstable opcodes
+
+The result of six undocumented instructions varies among real 6502 chips.
+Casso implements one model of each, the one the Harte vectors use:
+
+- **`ANE` (`$8B`) and `LXA` (`$AB`)** OR a constant into A before the AND. On
+  real hardware the constant depends on the individual chip, and to some degree
+  on its temperature. Casso uses `$EE`, the value in the Harte vectors. The
+  result is the same on every chip when the operand is 0 or A is `$FF`;
+  with any other operand it depends on the chip. There is no setting for the
+  constant.
+- **`SHA` (`$93`, `$9F`), `SHX` (`$9E`), `SHY` (`$9C`) and `TAS` (`$9B`)** store
+  a register ANDed with the high byte of the unindexed address plus one. When
+  indexing crosses a page, the stored byte also replaces the high byte of the
+  address written to.
+
+**RDY is not modeled.** On real hardware the four stores vary only when the RDY
+line halts the CPU in the middle of the instruction, which removes the AND.
+Nothing in an Apple II does that in normal operation. A Commodore 64 does, so a
+C64 machine would need it.
 
 ## Vector depth: a subset in every unit test run, the full set on request
 

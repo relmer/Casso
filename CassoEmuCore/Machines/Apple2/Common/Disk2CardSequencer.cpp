@@ -6,14 +6,6 @@
 #include "Machines/Apple2/Common/Disk2NibbleRecord.h"
 #include "Machines/Apple2/Common/Disk2Recorder.h"
 #include "Machines/Apple2/Common/Disk2Signals.h"
-#include "Machines/Apple2/Common/IDiskPortHook.h"
-
-
-
-
-//  The drive select, Q6 and Q7: the switches that change with the drives
-//  not enabled.
-static constexpr int  s_kFirstSelectSwitch = 0xA;
 
 
 
@@ -47,28 +39,16 @@ Disk2CardSequencer::Disk2CardSequencer (
 //
 //  Disk2CardSequencer::Read
 //
-//  The switch's side effects, then the data path Q6 and Q7 select. With the
-//  drives not enabled, only the drive select, Q6 and Q7 change, and the read
-//  returns 0.
+//  The switch's side effects, then the data path Q6 and Q7 select.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-Byte Disk2CardSequencer::Read (int offset, IDiskPortHook * hook)
+Byte Disk2CardSequencer::Read (int offset)
 {
-    bool  isEnabled = false;
-
-
-
     CatchUpToCpu();
+    HandleSwitch (offset);
 
-    isEnabled = PollFloppyEnable (hook);
-
-    if (isEnabled || offset >= s_kFirstSelectSwitch)
-    {
-        HandleSwitch (offset);
-    }
-
-    return isEnabled ? HandleReadDispatch() : 0;
+    return HandleReadDispatch();
 }
 
 
@@ -84,22 +64,12 @@ Byte Disk2CardSequencer::Read (int offset, IDiskPortHook * hook)
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void Disk2CardSequencer::Write (int offset, Byte value, IDiskPortHook * hook)
+void Disk2CardSequencer::Write (int offset, Byte value)
 {
-    bool  isEnabled = false;
-
-
-
     CatchUpToCpu();
+    HandleSwitch (offset);
 
-    isEnabled = PollFloppyEnable (hook);
-
-    if (isEnabled || offset >= s_kFirstSelectSwitch)
-    {
-        HandleSwitch (offset);
-    }
-
-    if (isEnabled && m_lines.IsQ7() && m_lines.IsQ6())
+    if (m_lines.IsQ7() && m_lines.IsQ6())
     {
         GetActive().LoadWriteLatch (value, m_lines.IsMotorOn());
         m_recorder.NoteWrite (GetActive(), m_signals.GetReportedDrive (m_lines.GetActiveDrive()), value, m_lines.IsMotorOn());
@@ -255,34 +225,6 @@ void Disk2CardSequencer::Restore (uint32_t spindownCycles, uint32_t spinupRemain
 {
     m_motorSpindownCycles  = spindownCycles;
     m_motorSpinupRemaining = spinupRemaining;
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  Disk2CardSequencer::PollFloppyEnable
-//
-//  Whether the drives are enabled for this access: always, with no port
-//  hook. A drive whose enable drops stops at the next tick, without the
-//  spin-down a motor-off command starts.
-//
-////////////////////////////////////////////////////////////////////////////////
-
-bool Disk2CardSequencer::PollFloppyEnable (IDiskPortHook * hook)
-{
-    bool  isEnabled = hook == nullptr || hook->AreFloppiesEnabled();
-
-
-
-    if (!isEnabled && m_lines.IsMotorOn())
-    {
-        m_motorSpindownCycles = 1;
-    }
-
-    return isEnabled;
 }
 
 

@@ -339,7 +339,9 @@ public:
         Assert::IsTrue (std::any_of (rig.link.screens.begin(), rig.link.screens.end(), [] (const FullSendScreen & s) { return s.tone == FullSendTone::Duplicate; }));
     }
 
-    TEST_METHOD (Session_ADiskWithBadSectors_IsFlagged_AndTheSessionContinues)
+    //  Unreadable sectors are enough for a raw capture, with no other sign of
+    //  copy protection.
+    TEST_METHOD (Session_ADiskWithBadSectors_IsCapturedRaw_AndTheSessionContinues)
     {
         Rig    rig;
         Image  bad = Other (1);
@@ -355,9 +357,10 @@ public:
 
         Assert::AreEqual ((size_t) 2, rows.size());
         Assert::AreEqual (2, rows[0].unreadable);
-        Assert::AreEqual (std::string (FullSendManifest::kStatusUnclear), rows[0].status);
+        Assert::AreEqual (std::string (FullSendManifest::kStatusRawCapture), rows[0].status);
         Assert::AreEqual (std::string ("sent"), rows[1].status);
-        Assert::IsTrue (rig.io.files.contains (CassoLinkDiskTransfer::GetUnreadableListPath ("C:\\Box\\0001.dsk")));
+        Assert::IsTrue (rig.link.captures == std::vector<int> { 1 }, L"Only the disk with bad sectors");
+        Assert::IsTrue (rig.io.files.contains ("C:\\Box\\0001.woz"));
         Assert::AreEqual (1, session->GetScreen().bad);
         Assert::IsTrue (std::any_of (rig.link.screens.begin(), rig.link.screens.end(), [] (const FullSendScreen & s) { return s.tone == FullSendTone::BadSectors; }));
         Assert::IsTrue (std::any_of (rig.link.screens.begin(), rig.link.screens.end(), [] (const FullSendScreen & s) { return s.tone == FullSendTone::Done; }));

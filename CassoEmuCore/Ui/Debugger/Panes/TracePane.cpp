@@ -26,14 +26,7 @@
 
 void TracePane::Configure()
 {
-    m_list->SetColumns ({ { L"Cycles",      0, false, DxuiTextHAlign::Left  },
-                          { L"PC",          0, false, DxuiTextHAlign::Left  },
-                          { L"Bytes",       0, false, DxuiTextHAlign::Left  },
-                          { L"Label",       0, false, DxuiTextHAlign::Left  },
-                          { L"Instruction", 0, false, DxuiTextHAlign::Left  },
-                          { L"Registers",   0, false, DxuiTextHAlign::Left  },
-                          { L"Access",      0, false, DxuiTextHAlign::Left  },
-                          { L"Bank",        0, false, DxuiTextHAlign::Left, false } });
+    SetColumns();
 
     m_list->SetRowProvider   (0, [this] (int row, std::vector<DxuiListView::Cell> & out) { ProvideRow (row, out); });
     m_list->EnableStickyTail (true);
@@ -41,6 +34,85 @@ void TracePane::Configure()
     //  Home, End, the arrows and the page keys move through the entries; Home
     //  goes to the oldest.
     m_list->SetKeyboardColumnNav (true);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  TracePane::SetColumns
+//
+//  GSSquared's headings are its trace window's, with its Op and Operand as
+//  one column and its Eff, > and M as another. Only Casso's columns have a
+//  Bank column.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void TracePane::SetColumns()
+{
+    if (m_layout == TraceLayout::GSSquared)
+    {
+        m_list->SetColumns ({ { L"Cycle",       0, false, DxuiTextHAlign::Left },
+                              { L"A",           0, false, DxuiTextHAlign::Left },
+                              { L"X",           0, false, DxuiTextHAlign::Left },
+                              { L"Y",           0, false, DxuiTextHAlign::Left },
+                              { L"SP",          0, false, DxuiTextHAlign::Left },
+                              { L"P",           0, false, DxuiTextHAlign::Left },
+                              { L"PC",          0, false, DxuiTextHAlign::Left },
+                              { L"Bytes",       0, false, DxuiTextHAlign::Left },
+                              { L"Instruction", 0, false, DxuiTextHAlign::Left },
+                              { L"Eff > M",     0, false, DxuiTextHAlign::Left },
+                              { L"Label",       0, false, DxuiTextHAlign::Left } });
+    }
+    else
+    {
+        m_list->SetColumns ({ { L"Cycles",      0, false, DxuiTextHAlign::Left },
+                              { L"PC",          0, false, DxuiTextHAlign::Left },
+                              { L"Bytes",       0, false, DxuiTextHAlign::Left },
+                              { L"Label",       0, false, DxuiTextHAlign::Left },
+                              { L"Instruction", 0, false, DxuiTextHAlign::Left },
+                              { L"Registers",   0, false, DxuiTextHAlign::Left },
+                              { L"Access",      0, false, DxuiTextHAlign::Left },
+                              { L"Bank",        0, false, DxuiTextHAlign::Left, m_hasBanks } });
+    }
+
+    m_list->SetColumnVisible (TraceRowText::GetBytesColumn (m_layout), IsShowingBytes());
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  TracePane::SetLayout
+//
+//  The column count changes, so the widths fitted to the old columns' text
+//  are dropped.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void TracePane::SetLayout (TraceLayout layout)
+{
+    if (layout == m_layout)
+    {
+        return;
+    }
+
+    m_layout = layout;
+
+    m_list->ResetAutoFit();
+    SetColumns();
+
+    //  A column sized by the user was sized in the other layout.
+    for (size_t c = 0; c < m_list->GetColumnCount(); c++)
+    {
+        m_list->SetColumnOverrideWidthPx (c, -1);
+    }
+
+    m_list->SetVirtualRowCount ((int) (m_total + m_next.size()));
 }
 
 
@@ -57,7 +129,6 @@ void TracePane::Apply (const DebuggerViewSnapshot::TraceState & trace)
 {
     static constexpr uint64_t  kMaxRows = INT_MAX - 64;
     uint64_t                   total    = std::min (trace.total, kMaxRows);
-    bool                       resized  = total != m_total || trace.next.size() != m_next.size();
 
 
 
@@ -68,10 +139,10 @@ void TracePane::Apply (const DebuggerViewSnapshot::TraceState & trace)
     m_markStart = trace.markStart;
     m_markEnd   = trace.markEnd;
 
-    if (resized)
-    {
-        m_list->SetVirtualRowCount ((int) (m_total + m_next.size()));
-    }
+    //  Set on every update, not only when the count changes: a full buffer
+    //  has a fixed count while its entries move, and the list redraws its
+    //  rows only when the count is set.
+    m_list->SetVirtualRowCount ((int) (m_total + m_next.size()));
 }
 
 
@@ -239,7 +310,9 @@ void TracePane::SetStopIcon (const std::shared_ptr<const DxuiIconImage> & icon)
 
 void TracePane::ProvideRow (int row, std::vector<DxuiListView::Cell> & out) const
 {
-    static constexpr size_t  kColumns = TraceRowText::kColumns;
+    size_t                   columns  = TraceRowText::GetColumnCount (m_layout);
+    size_t                   code     = TraceRowText::GetInstructionColumn (m_layout);
+    size_t                   pcColumn = TraceRowText::GetPcColumn (m_layout);
     uint64_t                 index    = (uint64_t) row;
     const TraceRecord      * record   = nullptr;
     std::string              bytes;
@@ -251,7 +324,7 @@ void TracePane::ProvideRow (int row, std::vector<DxuiListView::Cell> & out) cons
 
 
 
-    out.assign (kColumns, DxuiListView::Cell());
+    out.assign (columns, DxuiListView::Cell());
 
     //  The instructions to run next have only their address, bytes, label and
     //  instruction; the PC's, the first, has the PC's marker and row color,
@@ -261,13 +334,23 @@ void TracePane::ProvideRow (int row, std::vector<DxuiListView::Cell> & out) cons
         record = &m_next[(size_t) (index - m_total)];
         bytes  = AppleWinFormatter::FormatTraceBytes (*record);
 
-        out[0].text = L"next";
-        out[1].text = std::format (L"{:04X}", record->pc);
-        out[2].text = TextEncoding::NarrowToWide (bytes);
-        out[3].text = TextEncoding::NarrowToWide (record->symbol);
-        out[4].text = TextEncoding::NarrowToWide (record->instruction);
-        out[7].text = TextEncoding::NarrowToWide (BankColumnText::Format (record->pcSpace, record->pc, record->pc));
-        AddColors (out, m_colors);
+        out[0].text                                       = L"next";
+        out[pcColumn].text                                = std::format (L"{:04X}", record->pc);
+        out[TraceRowText::GetBytesColumn (m_layout)].text = TextEncoding::NarrowToWide (bytes);
+
+        if (m_layout == TraceLayout::GSSquared)
+        {
+            out[code].text                         = TextEncoding::NarrowToWide (record->plainInstruction.empty() ? record->instruction : record->plainInstruction);
+            out[TraceRowText::kGsLabelColumn].text = TextEncoding::NarrowToWide (record->symbol.empty() ? record->operandSymbol : record->symbol);
+        }
+        else
+        {
+            out[3].text                              = TextEncoding::NarrowToWide (record->symbol);
+            out[code].text                           = TextEncoding::NarrowToWide (record->instruction);
+            out[TraceRowText::kCassoBankColumn].text = TextEncoding::NarrowToWide (BankColumnText::Format (record->pcSpace, record->pc, record->pc));
+        }
+
+        AddColors (out, m_layout, m_colors);
 
         out[0].icon = m_blankMarker;
 
@@ -296,33 +379,33 @@ void TracePane::ProvideRow (int row, std::vector<DxuiListView::Cell> & out) cons
 
     if (!record->isAvailable)
     {
-        out[4].text = record->isRebuilding ? L"Rebuilding from history" : L"Not available: history could not be replayed here";
-        out[4].dim  = true;
+        out[code].text = record->isRebuilding ? L"Rebuilding from history" : L"Not available: history could not be replayed here";
+        out[code].dim  = true;
         return;
     }
 
     //  The same text a search of all of history matches.
-    TraceRowText::GetCells (*record, cells);
+    TraceRowText::GetCells (*record, m_layout, cells);
 
-    for (c = 0; c < kColumns; c++)
+    for (c = 0; c < columns; c++)
     {
         out[c].text = std::move (cells[c]);
     }
 
-    AddColors (out, m_colors);
+    AddColors (out, m_layout, m_colors);
 
     //  The rows HISTORY SAVE ... MARKS saves from and to.
     isStart = m_markStart.has_value() && *m_markStart == record->cycles;
     isEnd   = m_markEnd.has_value()   && *m_markEnd   == record->cycles;
 
-    //  The word replaces the marker at the column's left edge, padded so the
-    //  cycles of both mark rows line up.
+    //  The word follows the cycle count, so the counts of the mark rows line
+    //  up with every other row's.
     if (isStart || isEnd)
     {
-        word        = isStart ? L"Start" : L"End";
-        out[0].icon = nullptr;
-        out[0].text = std::format (L"{:<6}{}", word, out[0].text);
-        out[0].colorRanges.push_back ({ 0, (int) word.size(), m_markWord });
+        word         = isStart ? L"Start" : L"End";
+        out[0].text += L"  ";
+        out[0].colorRanges.push_back ({ (int) out[0].text.size(), (int) (out[0].text.size() + word.size()), m_markWord });
+        out[0].text += word;
 
         for (DxuiListView::Cell & cell : out)
         {
@@ -341,18 +424,29 @@ void TracePane::ProvideRow (int row, std::vector<DxuiListView::Cell> & out) cons
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void TracePane::AddColors (std::vector<DxuiListView::Cell> & row, const DebuggerTextColors::Set & colors)
+void TracePane::AddColors (std::vector<DxuiListView::Cell> & row, TraceLayout layout, const DebuggerTextColors::Set & colors)
 {
-    if (colors.syntax.address == 0 || row.size() < 5)
+    if (colors.syntax.address == 0 || row.size() < TraceRowText::GetColumnCount (layout))
     {
         return;
     }
 
-    row[0].argb        = colors.muted;
-    row[1].argb        = colors.syntax.address;
-    row[2].argb        = colors.syntax.bytes;
-    row[3].argb        = colors.syntax.symbol;
-    row[4].colorRanges = DebuggerTextColors::GetInstructionRanges (row[4].text, colors);
+    row[0].argb = colors.muted;
+
+    if (layout == TraceLayout::GSSquared)
+    {
+        row[TraceRowText::kGsPcColumn].argb                 = colors.syntax.address;
+        row[TraceRowText::kGsBytesColumn].argb              = colors.syntax.bytes;
+        row[TraceRowText::kGsInstructionColumn].colorRanges = DebuggerTextColors::GetInstructionRanges (row[TraceRowText::kGsInstructionColumn].text, colors);
+        row[TraceRowText::kGsLabelColumn].argb              = colors.syntax.symbol;
+    }
+    else
+    {
+        row[1].argb        = colors.syntax.address;
+        row[2].argb        = colors.syntax.bytes;
+        row[3].argb        = colors.syntax.symbol;
+        row[4].colorRanges = DebuggerTextColors::GetInstructionRanges (row[4].text, colors);
+    }
 }
 
 
@@ -443,12 +537,12 @@ std::wstring TracePane::GetKeyHint()
 
 void TracePane::ToggleBytes()
 {
-    static constexpr size_t  kBytesColumn = 2;
+    bool  & isShown = (m_layout == TraceLayout::GSSquared) ? m_showGsBytes : m_showBytes;
 
 
 
-    m_showBytes = !m_showBytes;
-    m_list->SetColumnVisible (kBytesColumn, m_showBytes);
+    isShown = !isShown;
+    m_list->SetColumnVisible (TraceRowText::GetBytesColumn (m_layout), isShown);
 }
 
 
@@ -465,13 +559,11 @@ void TracePane::ToggleBytes()
 
 void TracePane::SetHasBanks (bool hasBanks)
 {
-    static constexpr size_t  kBankColumn = 7;
+    m_hasBanks = hasBanks;
 
-
-
-    if (m_list->IsColumnVisible (kBankColumn) != hasBanks)
+    if (m_layout == TraceLayout::Casso && m_list->IsColumnVisible (TraceRowText::kCassoBankColumn) != hasBanks)
     {
-        m_list->SetColumnVisible (kBankColumn, hasBanks);
+        m_list->SetColumnVisible (TraceRowText::kCassoBankColumn, hasBanks);
     }
 }
 

@@ -118,6 +118,11 @@ std::string ReplyJson::WriteStopped (const StopEvent & stop, std::optional<int64
         members.emplace_back ("breakpointId", MakeNumber (*stop.breakpointId));
     }
 
+    if (!stop.mnemonic.empty())
+    {
+        members.emplace_back ("mnemonic", MakeString (stop.mnemonic));
+    }
+
     if (stop.watch.has_value())
     {
         Members  watch;
@@ -389,7 +394,7 @@ const char * ReplyJson::GetAccessName (WatchAccess access)
 const char * ReplyJson::GetStopReasonName (StopReason reason)
 {
     static constexpr const char * kNames[] = { "breakpoint", "watchpoint", "step", "runTo", "budget", "pause", "brk", "invalidOpcode", "reset", "disk",
-                                               "basicStep", "basicError" };
+                                               "basicStep", "basicError", "unstableOpcode" };
 
 
 

@@ -8,13 +8,18 @@
 #include "Debugger/Reverse/SnapshotCompressor.h"
 #include "Devices/Disk/DiskImage.h"
 #include "Devices/Disk/DiskImageStore.h"
+#include "Devices/Disk/PackedImage.h"
 #include "Shell/MachineHost.h"
+#include "Shell/MachineStorage.h"
 
 
 
 
 
 //  The first eight bytes of every machine state file.
+static constexpr const char  * s_kpszDamagedFile = "The state file is incomplete or was modified.";
+static constexpr const char  * s_kpszNotLoaded   = "The machine's state in the file could not be read, so nothing was loaded.";
+
 static constexpr Byte  s_kMagic[] =
 {
     'C', 'A', 'S', 'S', 'O', 'S', 'T', 'A',
@@ -58,11 +63,13 @@ Error:
 //  MachineStateFile::Build
 //
 //  The machine as a file's bytes. Run on the thread that owns the machine.
-//  Each mounted disk is written whole from memory, so writes the guest made
-//  that are not yet saved to the image file are in the state, and no image
-//  file is read or written. The current time and thumbnailPng, which may be
-//  empty, are written after the machine's state, and the payload is stored
-//  compressed.
+//  Each 5.25-inch disk is written whole from memory, so writes the guest made
+//  that are not yet saved to the image file are in the state, and its image
+//  file is not read. The hard disks' and 3.5-inch disks' images are packed
+//  once, and again only after they change, and progress, when there is one,
+//  counts them. No image file is written. The current time and thumbnailPng,
+//  which may be empty, are written after the machine's state, and the payload
+//  is stored compressed.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -70,21 +77,20 @@ HRESULT MachineStateFile::Build (
     MachineHost              & machine,
     const std::vector<Byte>  & thumbnailPng,
     std::vector<Byte>        & outBytes,
-    MachineStateError        & outError)
+    MachineStateError        & outError,
+    StateSaveProgress        * progress)
 {
-    HRESULT                   hr          = S_OK;
-    DiskImageStore          & store       = machine.GetDiskStore();
-    const std::wstring      & name        = machine.GetCurrentMachineName();
-    StateWriter               state;
-    StateWriter               payload;
-    std::vector<SavedDisk>    disks;
-    SavedDisk                 disk;
-    DiskImage               * image       = nullptr;
-    int                       slot        = 0;
-    int                       drive       = 0;
-    FILETIME                  now         = {};
-    ULARGE_INTEGER            savedAt     = {};
-    std::vector<Byte>         packed;
+    HRESULT                hr       = S_OK;
+    DiskImageStore       & store    = machine.GetDiskStore();
+    StateWriter            state;
+    MachineStateContents   contents;
+    SavedDisk              disk;
+    DiskImage            * image    = nullptr;
+    int                    slot     = 0;
+    int                    drive    = 0;
+    FILETIME               now      = {};
+    ULARGE_INTEGER         savedAt  = {};
+    std::string            unread;
 
 
 
@@ -117,22 +123,70 @@ HRESULT MachineStateFile::Build (
             hr = image->Serialize (disk.image);
             CHRF (hr, outError = MakeError ("disk not saved", "A mounted disk has data its image format cannot store, so the state was not saved."));
 
-            disks.push_back (std::move (disk));
+            disk.identity           = store.GetSharedState (slot, drive)->GetIdentity();
+            disk.hasUnflushedWrites = image->IsDirty();
+
+            contents.disks.push_back (std::move (disk));
         }
     }
 
-    payload.BeginSection (kPayloadTag, kPayloadVersion);
-    payload.WriteUInt32 (static_cast<uint32_t> (name.size()));
+    contents.machineName  = machine.GetCurrentMachineName();
+    contents.romIdentity  = machine.GetRomIdentity();
+    contents.machineState = state.GetBytes();
+    contents.savedAtUtc   = savedAt.QuadPart;
+    contents.thumbnailPng = thumbnailPng;
+    contents.hasImages    = true;
 
-    for (wchar_t ch : name)
+    hr = SavedImageLoader::Collect (machine.GetStorage(), contents.images, unread, progress);
+    CHRF (hr, outError = MakeError ("disk not saved", std::format ("\"{}\" couldn't be read, so the state was not saved.", unread.substr (unread.find_last_of ("\\/") + 1)).c_str()));
+
+    hr = Write (contents, outBytes, outError);
+    CHR (hr);
+
+Error:
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  MachineStateFile::Write
+//
+//  The disk images are already packed, and go after the packed payload as
+//  they are, so a save doesn't pack them again.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT MachineStateFile::Write (
+    const MachineStateContents  & contents,
+    std::vector<Byte>           & outBytes,
+    MachineStateError           & outError)
+{
+    HRESULT            hr     = S_OK;
+    StateWriter        payload;
+    std::vector<Byte>  packed;
+    size_t             total  = 0;
+    bool               fits   = false;
+
+
+
+    outBytes.clear();
+
+    payload.BeginSection (kPayloadTag, kPayloadVersion);
+    payload.WriteUInt32 (static_cast<uint32_t> (contents.machineName.size()));
+
+    for (wchar_t ch : contents.machineName)
     {
         payload.WriteWord (static_cast<Word> (ch));
     }
 
-    payload.WriteUInt64 (machine.GetRomIdentity());
-    payload.WriteUInt32 (static_cast<uint32_t> (disks.size()));
+    payload.WriteUInt64 (contents.romIdentity);
+    payload.WriteUInt32 (static_cast<uint32_t> (contents.disks.size()));
 
-    for (const SavedDisk & saved : disks)
+    for (const SavedDisk & saved : contents.disks)
     {
         payload.WriteByte   (static_cast<Byte> (saved.slot));
         payload.WriteByte   (static_cast<Byte> (saved.drive));
@@ -141,21 +195,44 @@ HRESULT MachineStateFile::Build (
         payload.WriteBytes  (reinterpret_cast<const Byte *> (saved.path.data()), saved.path.size());
         payload.WriteUInt32 (static_cast<uint32_t> (saved.image.size()));
         payload.WriteBytes  (saved.image.data(), saved.image.size());
+        payload.WriteBool   (saved.identity.recorded);
+        payload.WriteUInt64 (saved.identity.stamp.sizeBytes);
+        payload.WriteUInt64 (static_cast<uint64_t> (saved.identity.stamp.modifiedUnix));
+        payload.WriteBool   (saved.hasUnflushedWrites);
     }
 
-    payload.WriteUInt32 (static_cast<uint32_t> (state.GetBytes().size()));
-    payload.WriteBytes  (state.GetBytes().data(), state.GetBytes().size());
-    payload.WriteUInt64 (savedAt.QuadPart);
-    payload.WriteUInt32 (static_cast<uint32_t> (thumbnailPng.size()));
-    payload.WriteBytes  (thumbnailPng.data(), thumbnailPng.size());
+    payload.WriteUInt32 (static_cast<uint32_t> (contents.machineState.size()));
+    payload.WriteBytes  (contents.machineState.data(), contents.machineState.size());
+    payload.WriteUInt64 (contents.savedAtUtc);
+    payload.WriteUInt32 (static_cast<uint32_t> (contents.thumbnailPng.size()));
+    payload.WriteBytes  (contents.thumbnailPng.data(), contents.thumbnailPng.size());
+
+    hr = WriteImageList (contents.images, payload);
+    CHRF (hr, outError = MakeError ("disk not saved", "A disk's image could not be saved, so the state was not saved."));
 
     hr = payload.EndSection();
     CHRA (hr);
 
+    fits = payload.GetBytes().size() <= kMaxUnpackedPayloadBytes;
+    CBRFEx (fits, HRESULT_FROM_WIN32 (ERROR_FILE_TOO_LARGE), outError = MakeError ("state not saved", "The machine's state is too large to save."));
+
     hr = PackPayload (payload.GetBytes(), packed);
     CHRF (hr, outError = MakeError ("state not saved", "The machine's state could not be compressed."));
 
+    total = kHeaderSize + packed.size();
+
+    for (const SavedImage & saved : contents.images)
+    {
+        total += saved.image->packed.size();
+    }
+
+    outBytes.reserve (total);
     WriteHeader (packed, outBytes);
+
+    for (const SavedImage & saved : contents.images)
+    {
+        outBytes.insert (outBytes.end(), saved.image->packed.begin(), saved.image->packed.end());
+    }
 
 Error:
     return hr;
@@ -174,7 +251,9 @@ Error:
 //  with ERROR_INVALID_DATA, and a file a newer Casso wrote with
 //  ERROR_REVISION_MISMATCH, whether the header or the payload section has
 //  the newer version, and a file from a test build before version 4 with
-//  kOldFormat. The payload is unpacked after those checks.
+//  kOldFormat. The payload is unpacked after those checks. Each disk image's
+//  packed bytes are checked against the hash in the list, and unpacked only
+//  when the state is applied, since a startup reads the file twice.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -183,25 +262,29 @@ HRESULT MachineStateFile::Parse (
     MachineStateContents     & outContents,
     MachineStateError        & outError)
 {
-    HRESULT             hr       = S_OK;
-    bool                isNewer  = false;
-    uint16_t            version  = 0;
-    std::vector<Byte>   section;
+    HRESULT                   hr          = S_OK;
+    bool                      isNewer     = false;
+    size_t                    payloadSize = 0;
+    std::vector<Byte>         section;
+    std::vector<ImageStream>  streams;
 
 
 
     outContents = MachineStateContents();
 
-    hr = CheckHeader (bytes, version, outError);
+    hr = CheckHeader (bytes, payloadSize, outError);
     CHR (hr);
 
-    hr = UnpackPayload (bytes.data() + kHeaderSize, bytes.size() - kHeaderSize, section);
-    CHRF (hr, outError = MakeError ("damaged state file", "The state file is incomplete or was modified."));
+    hr = UnpackPayload (bytes.data() + kHeaderSize, payloadSize, section);
+    CHRF (hr, outError = MakeError ("damaged state file", s_kpszDamagedFile));
 
-    hr      = ReadPayload (section.data(), section.size(), outContents);
+    hr      = ReadPayload (section.data(), section.size(), outContents, streams);
     isNewer = hr == HRESULT_FROM_WIN32 (ERROR_REVISION_MISMATCH);
     CBRFEx (!isNewer, hr, outError = MakeError ("newer state format", "The file was saved by a newer version of Casso."));
     CHRF   (hr,       outError = MakeError ("damaged state file", "The file is not a complete Casso machine state."));
+
+    hr = ReadImageStreams (std::span<const Byte> (bytes).subspan (kHeaderSize + payloadSize), streams, outContents);
+    CHRF (hr, outError = MakeError ("damaged state file", s_kpszDamagedFile));
 
 Error:
     if (FAILED (hr))
@@ -233,7 +316,7 @@ HRESULT MachineStateFile::Check (
 {
     HRESULT  hr            = S_OK;
     bool     isSameMachine = contents.machineName == machine.GetCurrentMachineName();
-    bool     isSameRoms    = contents.romIdentity == machine.GetRomIdentity();
+    bool     isSameRoms    = machine.HasRomIdentity (contents.romIdentity);
 
 
 
@@ -263,7 +346,13 @@ Error:
 //  nothing. Then the disks in the bays are flushed, as a machine switch
 //  flushes them, each bay is given the state's disk or emptied, and the
 //  machine's state is loaded over them. The state's disks are built from
-//  the bytes it carries; no image file is read.
+//  the bytes in the state. An image file is read only when its size or time
+//  differs from the save, to compare it with those bytes.
+//
+//  The load marks a track as written when its bits differ from the ones built
+//  from the state's bytes, which is also true of a track the guest wrote and
+//  Casso flushed before the save. The mark is cleared on the disks whose
+//  files had every write, so a changed file is not taken for a conflict.
 //
 //  A device's section newer than this build reads is a newer format, as a
 //  newer payload section is in Parse: a build that raised one device's state
@@ -282,6 +371,34 @@ HRESULT MachineStateFile::Apply (
     const MachineStateContents  & contents,
     MachineStateError           & outError)
 {
+    std::vector<RestoredImage>  images;
+
+
+
+    return Apply (machine, contents, images, outError);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  MachineStateFile::Apply
+//
+//  The hard disks and 3.5-inch disks are the state's too, from a state that
+//  has their images: each drive's disk is set aside, and the state's goes in
+//  its place in memory. An earlier state loads over the disks in the drives.
+//  The state's disks go back on their files last, when nothing else can fail.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT MachineStateFile::Apply (
+    MachineHost                 & machine,
+    const MachineStateContents  & contents,
+    std::vector<RestoredImage>  & outImages,
+    MachineStateError           & outError)
+{
     HRESULT              hr           = S_OK;
     HRESULT              hrRollBack   = S_OK;
     DiskImageStore     & store        = machine.GetDiskStore();
@@ -289,31 +406,58 @@ HRESULT MachineStateFile::Apply (
     bool                 isStaged     = false;
     bool                 isNewer      = false;
     StateReader          reader (contents.machineState);
-    StateWriter          before;
+    StateWriter               before;
+    std::vector<DiskImage *>  flushed;
+    std::string               unsaved;
+    SavedImageLoader          images (machine.GetStorage(), contents.images);
 
 
+
+    outImages.clear();
 
     hr = Check (machine, contents, outError);
     CHR (hr);
 
-    // The disks leaving the bays keep the writes made to them, as on a
+    hr = images.Prepare();
+    CHRF (hr, outError = MakeDiskError (hr));
+
+    // The writes made to the disks in the bays go to their files, as on a
     // machine switch.
-    hr = store.GetFlusher().FlushAll();
-    IGNORE_RETURN_VALUE (hr, S_OK);
+    hr = store.GetFlusher().FlushAllForReplace (unsaved);
+    CHRF (hr, outError = MakeUnsavedError (unsaved));
+
+    if (contents.hasImages)
+    {
+        hr = images.Flush (unsaved);
+        CHRF (hr, outError = MakeUnsavedError (unsaved));
+    }
 
     hr = machine.GetStateStream().SaveState (before);
-    CHRF (hr, outError = MakeError ("state not loaded", "The machine's state in the file could not be read, so nothing was loaded."));
+    CHRF (hr, outError = MakeError ("state not loaded", s_kpszNotLoaded));
 
     store.SetMediaRetention (true);
     isStaged = true;
 
-    hr = RestoreDisks (machine, contents);
-    CHRF (hr, outError = MakeError ("disk not restored", "A disk in the state file could not be mounted."));
+    // Check has loaded each of these disks, and the machine has the cards the
+    // state was saved with.
+    hr = RestoreDisks (machine, contents, flushed);
+    CHRAF (hr, outError = MakeError ("damaged state file", s_kpszDamagedFile));
+
+    if (contents.hasImages)
+    {
+        hr = images.Mount();
+        CHRF (hr, outError = MakeDiskError (hr));
+    }
 
     hr      = machine.GetStateStream().LoadStateOverMountedMedia (reader);
     isNewer = hr == HRESULT_FROM_WIN32 (ERROR_REVISION_MISMATCH);
     CBRFEx (!isNewer, hr, outError = MakeError ("newer state format", "A device in the file was saved by a newer version of Casso."));
     CHRF   (hr,       outError = MakeError ("state not loaded", "The machine's state could not be read from the file."));
+
+    for (DiskImage * image : flushed)
+    {
+        image->ClearDirty();
+    }
 
     // The host connections open when the state was saved are gone, and the
     // ones open now are from the state just replaced, so each is closed.
@@ -322,6 +466,8 @@ HRESULT MachineStateFile::Apply (
 Error:
     if (FAILED (hr) && isStaged)
     {
+        images.Undo();
+
         hrRollBack = RollBack (machine, before.GetBytes());
         IGNORE_RETURN_VALUE (hrRollBack, S_OK);
     }
@@ -331,6 +477,11 @@ Error:
     if (isStaged && !wasRetaining)
     {
         store.SetMediaRetention (false);
+    }
+
+    if (SUCCEEDED (hr) && contents.hasImages)
+    {
+        images.Finish (outImages);
     }
 
     return hr;
@@ -358,6 +509,52 @@ MachineStateError MachineStateFile::MakeError (
     error.detail = detail;
 
     return error;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  MachineStateFile::MakeDiskError
+//
+//  The error for a hard disk's or 3.5-inch disk's image that can't be loaded.
+//  No disk image file is read before the state is loaded, so either the image in
+//  the state file is bad, or Casso ran out of a resource.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+MachineStateError MachineStateFile::MakeDiskError (HRESULT hr)
+{
+    if (hr == HRESULT_FROM_WIN32 (ERROR_INVALID_DATA))
+    {
+        return MakeError ("damaged state file", s_kpszDamagedFile);
+    }
+
+    return MakeError ("state not loaded", s_kpszNotLoaded);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  MachineStateFile::MakeUnsavedError
+//
+//  The error for the disk at `path`, whose changes couldn't be saved before a
+//  state replaced it.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+MachineStateError MachineStateFile::MakeUnsavedError (const std::string & path)
+{
+    std::string  fileName = path.substr (path.find_last_of ("\\/") + 1);
+
+
+
+    return MakeError ("disk not saved", std::format ("\"{}\" has changes that couldn't be saved, so nothing was loaded.", fileName).c_str());
 }
 
 
@@ -405,7 +602,6 @@ void MachineStateFile::WriteHeader (
 
 
     outBytes.clear();
-    outBytes.reserve (kHeaderSize + payload.size());
     outBytes.insert  (outBytes.end(), std::begin (s_kMagic), std::end (s_kMagic));
 
     AppendLittleEndian (kFormatVersion,                         kWordBytes, outBytes);
@@ -424,11 +620,13 @@ void MachineStateFile::WriteHeader (
 //
 //  MachineStateFile::CheckHeader
 //
+//  Before the format with disk images, the payload is the rest of the file.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 HRESULT MachineStateFile::CheckHeader (
     const std::vector<Byte>  & bytes,
-    uint16_t                 & outVersion,
+    size_t                   & outPayloadSize,
     MachineStateError        & outError)
 {
     constexpr size_t  kVersionOffset = kMagicSize;
@@ -459,15 +657,15 @@ HRESULT MachineStateFile::CheckHeader (
     isCurrent = version >= kOldestFormatVersion;
     CBRFEx (isCurrent, kOldFormat, outError = MakeError ("old state format", "The file was saved by a test build of Casso whose states can't be loaded."));
 
-    outVersion = static_cast<uint16_t> (version);
-
     payloadSize = ReadLittleEndian (bytes.data() + kSizeOffset, sizeof (uint64_t));
     hash        = ReadLittleEndian (bytes.data() + kHashOffset, sizeof (uint64_t));
 
-    isWholeFile = payloadSize == bytes.size() - kHeaderSize;
-    CBRFEx (isWholeFile, HRESULT_FROM_WIN32 (ERROR_INVALID_DATA), outError = MakeError ("damaged state file", "The state file is incomplete or was modified."));
+    isWholeFile = payloadSize == bytes.size() - kHeaderSize || (version >= kFirstFormatWithImages && payloadSize < bytes.size() - kHeaderSize);
+    CBRFEx (isWholeFile, HRESULT_FROM_WIN32 (ERROR_INVALID_DATA), outError = MakeError ("damaged state file", s_kpszDamagedFile));
 
-    isIntact = hash == StateHash::Hash (bytes.data() + kHeaderSize, bytes.size() - kHeaderSize);
+    outPayloadSize = static_cast<size_t> (payloadSize);
+
+    isIntact = hash == StateHash::Hash (bytes.data() + kHeaderSize, outPayloadSize);
     CBRFEx (isIntact, HRESULT_FROM_WIN32 (ERROR_INVALID_DATA), outError = MakeError ("damaged state file", "The state file was modified after it was saved."));
 
 Error:
@@ -567,9 +765,10 @@ Error:
 ////////////////////////////////////////////////////////////////////////////////
 
 HRESULT MachineStateFile::ReadPayload (
-    const Byte            * data,
-    size_t                  size,
-    MachineStateContents  & outContents)
+    const Byte                * data,
+    size_t                      size,
+    MachineStateContents      & outContents,
+    std::vector<ImageStream>  & outStreams)
 {
     HRESULT      hr         = S_OK;
     StateReader  reader (data, size);
@@ -577,6 +776,7 @@ HRESULT MachineStateFile::ReadPayload (
     uint32_t     count      = 0;
     uint32_t     length     = 0;
     uint32_t     i          = 0;
+    uint64_t     modified   = 0;
     Word         ch         = 0;
     Byte         value      = 0;
     bool         fits       = false;
@@ -615,7 +815,7 @@ HRESULT MachineStateFile::ReadPayload (
         reader.ReadByte (value);
         disk.format = static_cast<DiskFormat> (value);
 
-        fits = value <= static_cast<Byte> (DiskFormat::Nib);
+        fits = value < static_cast<Byte> (DiskFormat::Count);
         CBREx (fits, HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));
 
         reader.ReadUInt32 (length);
@@ -631,6 +831,17 @@ HRESULT MachineStateFile::ReadPayload (
 
         disk.image.resize (length);
         reader.ReadBytes (disk.image.data(), length);
+
+        // Version 3 adds the image file's identity and the unflushed flag.
+        if (version >= kFirstVersionWithIdentity)
+        {
+            reader.ReadBool   (disk.identity.recorded);
+            reader.ReadUInt64 (disk.identity.stamp.sizeBytes);
+            reader.ReadUInt64 (modified);
+            reader.ReadBool   (disk.hasUnflushedWrites);
+
+            disk.identity.stamp.modifiedUnix = static_cast<int64_t> (modified);
+        }
 
         outContents.disks.push_back (std::move (disk));
     }
@@ -655,11 +866,202 @@ HRESULT MachineStateFile::ReadPayload (
         reader.ReadBytes (outContents.thumbnailPng.data(), length);
     }
 
+    // Version 4 adds the hard disks' and 3.5-inch disks' images.
+    if (version >= kFirstVersionWithImages)
+    {
+        hr = ReadImageList (reader, size, outContents, outStreams);
+        CHR (hr);
+    }
+
     hr = reader.EndSection();
     CHR (hr);
 
     isAtEnd = reader.IsAtEnd();
     CBREx (isAtEnd, HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));
+
+Error:
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  MachineStateFile::WriteImageList
+//
+//  The images' packed bytes follow the payload in the list's order, so each
+//  one's position is the sizes before it.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT MachineStateFile::WriteImageList (
+    const std::vector<SavedImage>  & images,
+    StateWriter                    & writer)
+{
+    HRESULT   hr       = S_OK;
+    uint64_t  position = 0;
+    bool      isValid  = false;
+
+
+
+    writer.WriteUInt32 (static_cast<uint32_t> (images.size()));
+
+    for (const SavedImage & saved : images)
+    {
+        isValid = saved.image != nullptr && saved.image->imageBytes > 0 && saved.image->imageBytes <= PackedImage::kMaxImageBytes;
+        CBREx (isValid, HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));
+
+        writer.WriteByte   (static_cast<Byte> (saved.kind));
+        writer.WriteByte   (static_cast<Byte> (saved.slot));
+        writer.WriteByte   (static_cast<Byte> (saved.drive));
+        writer.WriteUInt32 (static_cast<uint32_t> (saved.path.size()));
+        writer.WriteBytes  (reinterpret_cast<const Byte *> (saved.path.data()), saved.path.size());
+        writer.WriteBool   (saved.identity.recorded);
+        writer.WriteUInt64 (saved.identity.stamp.sizeBytes);
+        writer.WriteUInt64 (static_cast<uint64_t> (saved.identity.stamp.modifiedUnix));
+        writer.WriteBool   (saved.isLocked);
+        writer.WriteBool   (saved.hasUnflushedWrites);
+        writer.WriteUInt64 (saved.image->imageBytes);
+        writer.WriteUInt64 (position);
+        writer.WriteUInt64 (saved.image->packed.size());
+        writer.WriteUInt64 (saved.image->hash);
+
+        position += saved.image->packed.size();
+    }
+
+Error:
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  MachineStateFile::ReadImageList
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT MachineStateFile::ReadImageList (
+    StateReader               & reader,
+    size_t                      size,
+    MachineStateContents      & outContents,
+    std::vector<ImageStream>  & outStreams)
+{
+    HRESULT                       hr       = S_OK;
+    uint32_t                      count    = 0;
+    uint32_t                      length   = 0;
+    uint64_t                      modified = 0;
+    Byte                          kind     = 0;
+    Byte                          slot     = 0;
+    Byte                          drive    = 0;
+    bool                          isValid  = false;
+    std::set<std::pair<int, int>> taken;
+
+
+
+    reader.ReadUInt32 (count);
+    isValid = count <= kMostImages;
+    CBREx (isValid, HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));
+
+    outContents.hasImages = true;
+
+    for (uint32_t i = 0; i < count; i++)
+    {
+        SavedImage                    saved;
+        std::shared_ptr<PackedImage>  image  = std::make_shared<PackedImage>();
+        ImageStream                   stream;
+
+
+
+        reader.ReadByte   (kind);
+        reader.ReadByte   (slot);
+        reader.ReadByte   (drive);
+        reader.ReadUInt32 (length);
+
+        isValid = kind < static_cast<Byte> (SavedImageKind::Count) && length <= size && taken.insert ({ slot, drive }).second;
+        CBREx (isValid, HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));
+
+        saved.kind  = static_cast<SavedImageKind> (kind);
+        saved.slot  = slot;
+        saved.drive = drive;
+        saved.path.resize (length);
+
+        reader.ReadBytes  (reinterpret_cast<Byte *> (saved.path.data()), length);
+        reader.ReadBool   (saved.identity.recorded);
+        reader.ReadUInt64 (saved.identity.stamp.sizeBytes);
+        reader.ReadUInt64 (modified);
+        reader.ReadBool   (saved.isLocked);
+        reader.ReadBool   (saved.hasUnflushedWrites);
+        reader.ReadUInt64 (image->imageBytes);
+        reader.ReadUInt64 (stream.position);
+        reader.ReadUInt64 (stream.size);
+        reader.ReadUInt64 (image->hash);
+
+        isValid = image->imageBytes > 0 && image->imageBytes <= PackedImage::kMaxImageBytes;
+        CBREx (isValid, HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));
+
+        saved.identity.stamp.modifiedUnix = static_cast<int64_t> (modified);
+        saved.image                       = std::move (image);
+
+        outContents.images.push_back (std::move (saved));
+        outStreams.push_back (stream);
+    }
+
+Error:
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  MachineStateFile::ReadImageStreams
+//
+//  `bytes` is the file after its payload. The images are there in the list's
+//  order with nothing between or after them, and each one's bytes match its
+//  hash.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT MachineStateFile::ReadImageStreams (
+    std::span<const Byte>             bytes,
+    const std::vector<ImageStream>  & streams,
+    MachineStateContents            & outContents)
+{
+    HRESULT   hr      = S_OK;
+    uint64_t  next    = 0;
+    bool      isValid = false;
+
+
+
+    for (size_t i = 0; i < streams.size(); i++)
+    {
+        std::shared_ptr<PackedImage>  image = std::make_shared<PackedImage> (*outContents.images[i].image);
+        std::span<const Byte>         packed;
+
+
+
+        isValid = streams[i].position == next && streams[i].size <= bytes.size() - next;
+        CBREx (isValid, HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));
+
+        packed  = bytes.subspan (static_cast<size_t> (next), static_cast<size_t> (streams[i].size));
+        isValid = StateHash::Hash (packed.data(), packed.size()) == image->hash;
+        CBREx (isValid, HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));
+
+        image->packed.assign (packed.begin(), packed.end());
+
+        outContents.images[i].image = std::move (image);
+        next                       += streams[i].size;
+    }
+
+    isValid = next == bytes.size();
+    CBREx (isValid, HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));
 
 Error:
     return hr;
@@ -724,16 +1126,20 @@ Error:
 //
 //  Each bay gets the state's disk, or is emptied when the state had none
 //  there. The bays were flushed before, so an eject here writes nothing.
+//  outFlushed gets the images with a saved file identity and no writes
+//  missing from the file.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 HRESULT MachineStateFile::RestoreDisks (
     MachineHost                 & machine,
-    const MachineStateContents  & contents)
+    const MachineStateContents  & contents,
+    std::vector<DiskImage *>    & outFlushed)
 {
     HRESULT            hr     = S_OK;
     DiskImageStore   & store  = machine.GetDiskStore();
     const SavedDisk  * saved  = nullptr;
+    DiskImage        * image  = nullptr;
     int                slot   = 0;
     int                drive  = 0;
 
@@ -755,8 +1161,15 @@ HRESULT MachineStateFile::RestoreDisks (
 
             if (saved != nullptr)
             {
-                hr = store.MountRestored (slot, drive, saved->path, saved->format, saved->image);
+                hr = store.MountRestored (slot, drive, saved->path, saved->format, saved->image, saved->identity, saved->hasUnflushedWrites);
                 CHR (hr);
+
+                image = store.GetImage (slot, drive);
+
+                if (saved->identity.recorded && !image->IsDirty())
+                {
+                    outFlushed.push_back (image);
+                }
             }
             else if (store.IsMounted (slot, drive))
             {

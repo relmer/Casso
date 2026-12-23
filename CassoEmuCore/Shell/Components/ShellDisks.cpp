@@ -12,6 +12,7 @@
 #include "Shell/Components/ShellAudio.h"
 #include "Shell/DiskManager.h"
 #include "Shell/EmulatorShell.h"
+#include "Shell/SavedImageLoader.h"
 #include "Shell/WindowCommandManager.h"
 #include "Ui/Dialogs/DialogDefinition.h"
 #include "Shell/Components/ShellRenderer.h"
@@ -377,6 +378,8 @@ void ShellDisks::OnMountCompleted (const FloppyMountReport & report)
 
 
 
+    fallback.isUnattended = m_shell.m_isUnattended;
+
     // On the thread that mounted, before the guest can read the disk.
     if (SUCCEEDED (report.result))
     {
@@ -432,6 +435,11 @@ void ShellDisks::HandleMountCompletion (const MountCompletion & completion)
 
 
 
+    if (SUCCEEDED (completion.result))
+    {
+        m_floppyHistory.Observe (GetHistorySlot (completion.medium, completion.slot), completion.drive, completion.path);
+    }
+
     // A 3.5-inch drive has no recent list, intent reply, or damage check.
     if (completion.medium == FloppyMedium::ThreePointFiveInch)
     {
@@ -439,8 +447,19 @@ void ShellDisks::HandleMountCompletion (const MountCompletion & completion)
         return;
     }
 
-    handedOff = m_intentReplies.TryTakeInsert (completion.drive, completion.path, replyTo);
-    IGNORE_RETURN_VALUE (handedOff, true);
+    //  A request from another program is for the main card's drives.
+    if (completion.slot == 6)
+    {
+        handedOff = m_intentReplies.TryTakeInsert (completion.drive, completion.path, replyTo);
+        IGNORE_RETURN_VALUE (handedOff, true);
+    }
+
+    //  The flush of the disk in the drive reported its failure, and the file to
+    //  insert is good.
+    if (completion.diagnosis.failure == MountFailure::NotSaved && replyTo == nullptr)
+    {
+        return;
+    }
 
     RecordRecentDisk (fs::path (completion.path).wstring(), completion.result);
 
@@ -455,7 +474,7 @@ void ShellDisks::HandleMountCompletion (const MountCompletion & completion)
             SendIntentReply (replyTo, IntentReplyTracker::MakeInsertReply (completion.result, std::string()));
         }
 
-        ReportDamagedMount (completion.drive);
+        ReportDamagedMount (completion.slot, completion.drive, completion.isUnattended);
         return;
     }
 
@@ -467,6 +486,12 @@ void ShellDisks::HandleMountCompletion (const MountCompletion & completion)
     {
         SendIntentReply (replyTo, IntentReplyTracker::MakeInsertReply (completion.result,
                                                                        TextEncoding::WideToNarrow (message)));
+        return;
+    }
+
+    if (completion.isUnattended)
+    {
+        m_shell.m_chrome->PostNotice (message);
         return;
     }
 
@@ -602,6 +627,88 @@ void ShellDisks::InstallIntentReplies()
 void ShellDisks::Eject (int slot, int drive)
 {
     m_diskManager->Eject (slot, drive);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ShellDisks::MountInDeskDrive
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT ShellDisks::MountInDeskDrive (const DeskDrive & drive, const std::wstring & path)
+{
+    HRESULT  hr = S_OK;
+
+
+
+    if (DeskDrivePlan::IsMainDiskII (drive))
+    {
+        hr = Mount (drive.slot, drive.drive, path);
+        CHR (hr);
+    }
+    else
+    {
+        MountCardFloppy (drive.slot, drive.drive, path);
+    }
+
+Error:
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ShellDisks::EjectDeskDrive
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void ShellDisks::EjectDeskDrive (const DeskDrive & drive)
+{
+    if (DeskDrivePlan::IsMainDiskII (drive))
+    {
+        Eject (drive.slot, drive.drive);
+    }
+    else
+    {
+        m_diskManager->EjectCardFloppy (drive.slot, drive.drive);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ShellDisks::MountCardFloppy
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void ShellDisks::MountCardFloppy (int slot, int drive, const std::wstring & path)
+{
+    m_diskManager->MountCardFloppy (slot, drive, path);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ShellDisks::GetHistorySlot
+//
+////////////////////////////////////////////////////////////////////////////////
+
+int ShellDisks::GetHistorySlot (FloppyMedium medium, int slot)
+{
+    return (medium == FloppyMedium::ThreePointFiveInch) ? slot + DiskBayTable::kSlotCount : slot;
 }
 
 
@@ -783,13 +890,13 @@ Error:
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-bool ShellDisks::IsSalvageOffered (int drive)
+bool ShellDisks::IsSalvageOffered (int slot, int drive)
 {
     // Reads the verdict reached at mount rather than re-deriving it. This runs
     // from the menu's enable query, so it runs on every draw of that menu:
     // assessing here cost 11 ms for an ordinary disk and 154 ms for a
     // copy-protected one, per drive, on the UI thread.
-    return m_shell.m_machine.GetDiskStore().IsSalvageOffered (6, drive);
+    return m_shell.m_machine.GetDiskStore().IsSalvageOffered (slot, drive);
 }
 
 
@@ -807,7 +914,7 @@ bool ShellDisks::IsSalvageOffered (int drive)
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void ShellDisks::RunSalvageFlow (int drive)
+void ShellDisks::RunSalvageFlow (int slot, int drive)
 {
     SalvageAssessment                       assessment;
     DenibblizeReport                        report;
@@ -821,7 +928,7 @@ void ShellDisks::RunSalvageFlow (int drive)
 
 
 
-    hr =m_shell.m_machine.GetDiskStore().GetSalvager().AssessSalvage (6, drive, assessment);
+    hr =m_shell.m_machine.GetDiskStore().GetSalvager().AssessSalvage (slot, drive, assessment);
     if (FAILED (hr))
     {
         return;
@@ -832,7 +939,7 @@ void ShellDisks::RunSalvageFlow (int drive)
         return;
     }
 
-    sourcePath = fs::path (m_shell.m_machine.GetDiskStore().GetSourcePath (6, drive)).wstring();
+    sourcePath = fs::path (m_shell.m_machine.GetDiskStore().GetSourcePath (slot, drive)).wstring();
     destName   = fs::path (assessment.suggestedPath).filename().wstring();
 
     content = std::make_unique<SalvageDialogContent>();
@@ -848,7 +955,7 @@ void ShellDisks::RunSalvageFlow (int drive)
         return;
     }
 
-    hr = m_shell.m_machine.GetDiskStore().GetSalvager().SalvageToFile (6, drive, assessment.suggestedPath, report);
+    hr = m_shell.m_machine.GetDiskStore().GetSalvager().SalvageToFile (slot, drive, assessment.suggestedPath, report);
 
     if (FAILED (hr))
     {
@@ -885,7 +992,7 @@ void ShellDisks::RunSalvageFlow (int drive)
 
     if (choice == 1)
     {
-        HRESULT  hrMount = m_diskManager->MountFloppy (FloppyMedium::FiveQuarterInch, 6, drive, assessment.suggestedPath);
+        HRESULT  hrMount = m_diskManager->MountFloppy (FloppyMedium::FiveQuarterInch, slot, drive, assessment.suggestedPath);
 
         IGNORE_RETURN_VALUE (hrMount, S_OK);
     }
@@ -905,9 +1012,9 @@ void ShellDisks::RunSalvageFlow (int drive)
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void ShellDisks::ReportDamagedMount (int drive)
+void ShellDisks::ReportDamagedMount (int slot, int drive, bool isUnattended)
 {
-    DiskImage          * image       = m_shell.m_machine.GetDiskStore().GetImage (6, drive);
+    DiskImage          * image       = m_shell.m_machine.GetDiskStore().GetImage (slot, drive);
     SalvageAssessment    assessment;
     DialogDefinition     def;
     HRESULT              hr          = S_OK;
@@ -929,12 +1036,18 @@ void ShellDisks::ReportDamagedMount (int drive)
 
     if (isOffThread)
     {
-        PostMessageW (m_shell.m_hwnd, (UINT) AppMessage::ShellReportDamage, (WPARAM) drive, 0);
+        PostMessageW (m_shell.m_hwnd, (UINT) AppMessage::ShellReportDamage, (WPARAM) drive, (LPARAM) slot);
         return;
     }
 
     if (!image->IsDamaged())
     {
+        return;
+    }
+
+    if (isUnattended)
+    {
+        m_shell.m_chrome->PostNotice (DamagedMountReport::FormatBody (*image, fs::path (m_shell.m_machine.GetDiskStore().GetSourcePath (slot, drive)).wstring()));
         return;
     }
 
@@ -945,10 +1058,10 @@ void ShellDisks::ReportDamagedMount (int drive)
     // reason to yet.
     def.body.push_back (DialogTextRun {
         DamagedMountReport::FormatBody (*image,
-            fs::path (m_shell.m_machine.GetDiskStore().GetSourcePath (6, drive)).wstring()),
+            fs::path (m_shell.m_machine.GetDiskStore().GetSourcePath (slot, drive)).wstring()),
         false, std::wstring() });
 
-    hr = m_shell.m_machine.GetDiskStore().GetSalvager().AssessSalvage (6, drive, assessment);
+    hr = m_shell.m_machine.GetDiskStore().GetSalvager().AssessSalvage (slot, drive, assessment);
 
     if (SUCCEEDED (hr) && assessment.isOffered)
     {
@@ -962,7 +1075,7 @@ void ShellDisks::ReportDamagedMount (int drive)
 
     if (choice == 1)
     {
-        RunSalvageFlow (drive);
+        RunSalvageFlow (slot, drive);
     }
 }
 
@@ -980,10 +1093,10 @@ void ShellDisks::ReportDamagedMount (int drive)
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-bool ShellDisks::IsWriteProtectToggleOffered (int drive)
+bool ShellDisks::IsWriteProtectToggleOffered (int slot, int drive)
 {
-    const DiskImage *  image   = m_shell.m_machine.GetDiskStore().GetImage (6, drive);
-    bool               mounted = m_shell.m_machine.GetDiskStore().IsMounted (6, drive);
+    const DiskImage *  image   = m_shell.m_machine.GetDiskStore().GetImage (slot, drive);
+    bool               mounted = m_shell.m_machine.GetDiskStore().IsMounted (slot, drive);
 
 
 
@@ -1068,7 +1181,31 @@ void ShellDisks::InstallChangeReporting()
     //  that nobody ever saw is a bay nothing acts on again until it is ejected.
     m_shell.m_machine.GetDiskStore().SetAskSink ([this] (int slot, int drive, const ChangePrompt & prompt) -> bool
     {
-        ChangeNotice *  carried = new ChangeNotice { slot, drive, prompt };
+        ChangeNotice *  carried = nullptr;
+        ChangeAction    safe    = prompt.answers.empty() ? ChangeAction::Ignore : prompt.answers[prompt.safeAnswer].action;
+
+        //  The machine has the state's disk, and no dialog opens after a
+        //  debugger client's load. A disk whose file is gone has no answer
+        //  without a file picker. It is in memory until it is ejected or
+        //  Casso closes, and either one saves it to a new file.
+        if (m_isClientLoad && prompt.found == ChangeFound::OnStateLoad && safe == ChangeAction::PreserveCopy)
+        {
+            m_shell.m_chrome->PostNotice (prompt.message);
+            return true;
+        }
+
+        if (m_isClientLoad && prompt.found == ChangeFound::OnStateLoad)
+        {
+            m_shell.PostCommand (IDM_DISK_RESOLVE_CHANGE, std::format ("{} {} {} ", slot, drive, (int) safe));
+            return true;
+        }
+
+        if (m_shell.m_isUnattended)
+        {
+            return false;
+        }
+
+        carried = new ChangeNotice { slot, drive, prompt };
 
         if (m_shell.m_hwnd == nullptr ||
             !PostMessageW (m_shell.m_hwnd, (UINT) AppMessage::ShellChangeAsk, 0, (LPARAM) carried))
@@ -1107,7 +1244,7 @@ void ShellDisks::InstallChangeReporting()
     //  dialog, so a floppy notice's buttons do nothing more. A hard disk's
     //  lost-file notice has one button, Save as, which runs
     //  m_changeBannerAction after the strip closes. Dismissing it and its
-    //  countdown running out are the same thing.
+    //  countdown running out are the same thing. Another disk's notice is next.
     m_changeBanner.SetOnAction ([this] (size_t index)
     {
         std::function<void()>  action = m_changeBannerAction;
@@ -1122,11 +1259,24 @@ void ShellDisks::InstallChangeReporting()
         {
             action();
         }
+
+        ShowLostImage();
     });
 
     m_changeBanner.SetOnDismiss ([this] ()
     {
+        LostImageQueue::Image  lost;
+
+
+
+        if (m_isLostImageShown)
+        {
+            lost = m_lostImages.GetFirst();
+            m_lostImages.Remove (lost.isHardDisk, lost.slot, lost.drive);
+        }
+
         HideChangeBanner();
+        ShowLostImage();
     });
 
     return;
@@ -1179,6 +1329,7 @@ void ShellDisks::ShowChangeBanner (const ChangeNotice & notice)
     m_changeBanner.SetDismissible (dismissible);
 
     m_changeBannerAction = nullptr;
+    m_isLostImageShown   = false;
 
     //  RE-ARMED ON EVERY CHANGE, not only the first. A later change re-words
     //  the strip already on screen, and a countdown left running from the
@@ -1383,20 +1534,36 @@ void ShellDisks::AskAboutChange (const ChangeNotice & notice)
 
 bool ShellDisks::AskWhereToSaveLostDisk (const std::string & imagePath,
                                          std::wstring & outPath,
-                                         bool isHardDisk)
+                                         LostDiskKind kind)
 {
     HRESULT         hr       = S_OK;
     FileDialogSpec  spec;
     fs::path        original (imagePath);
     fs::path        chosen;
-    bool            picked   = false;
-    std::wstring    ext;
+    bool            picked      = false;
+    bool            isKnownType = true;
+    std::wstring    ext         = original.extension().wstring();
 
 
 
-    //  A hard disk's blocks are saved in ProDOS order, whatever its file was.
-    spec.filters       = { isHardDisk ? FileDialogFilter { L"Hard disk image", L"*.po;*.hdv" }
-                                      : FileDialogFilter { L"Disk image",      L"*.dsk;*.do;*.po;*.woz" } };
+    std::transform (ext.begin(), ext.end(), ext.begin(), [] (wchar_t c) { return (wchar_t) towlower (c); });
+
+    //  Blocks are saved in ProDOS order, whatever the file was.
+    if (kind == LostDiskKind::HardDisk)
+    {
+        spec.filters = { FileDialogFilter { L"Hard disk image", L"*.po;*.hdv" } };
+        isKnownType  = ext == L".po" || ext == L".hdv";
+    }
+    else if (kind == LostDiskKind::Floppy35)
+    {
+        isKnownType  = ext == L".po" || ext == L".woz";
+        spec.filters = { FileDialogFilter { L"Disk image", ext == L".woz" ? L"*.woz" : L"*.po" } };
+    }
+    else
+    {
+        spec.filters = { FileDialogFilter { L"Disk image", L"*.dsk;*.do;*.po;*.woz" } };
+    }
+
     spec.initialFolder = original.parent_path();
 
     //  The picker while the machine runs. This is also the last-chance route
@@ -1412,11 +1579,8 @@ bool ShellDisks::AskWhereToSaveLostDisk (const std::string & imagePath,
                                      0);
 
         spec.defaultFileName = fs::path (suggested).filename().wstring();
-        ext                  = fs::path (suggested).extension().wstring();
 
-        std::transform (ext.begin(), ext.end(), ext.begin(), [] (wchar_t c) { return (wchar_t) towlower (c); });
-
-        if (isHardDisk && ext != L".po" && ext != L".hdv")
+        if (!isKnownType)
         {
             spec.defaultFileName = fs::path (suggested).replace_extension (L".po").filename().wstring();
         }
@@ -1450,6 +1614,7 @@ void ShellDisks::HideChangeBanner()
 {
     m_changeBanner.SetVisible (false);
     m_changeBannerHideAtMs = 0;
+    m_isLostImageShown     = false;
 
     m_shell.m_chrome->ReflowChromeForChangeBand();
 
@@ -1465,6 +1630,8 @@ void ShellDisks::HideChangeBanner()
 //  ShellDisks::ExpireChangeBannerIfDue
 //
 //  Closes the band once its time is up.
+//
+//  KEYBOARD FOCUS SUSPENDS THE COUNTDOWN as the pointer does.
 //
 //  HOVERING SUSPENDS THE COUNTDOWN RATHER THAN RESTARTING IT. Brushing across
 //  the strip on the way to something else should not buy it another thirty
@@ -1501,7 +1668,7 @@ void ShellDisks::ExpireChangeBannerIfDue()
                 && cursor.y >= bounds.top  && cursor.y < bounds.bottom);
     }
 
-    if (hovered)
+    if (hovered || m_changeBanner.GetFocusStop() >= 0)
     {
         m_changeBannerHideAtMs += elapsed;
         return;
@@ -1510,6 +1677,7 @@ void ShellDisks::ExpireChangeBannerIfDue()
     if (now >= m_changeBannerHideAtMs)
     {
         HideChangeBanner();
+        ShowLostImage();
     }
 
     return;
@@ -1881,11 +2049,17 @@ std::wstring ShellDisks::ComposeDriveInfoTooltip (int drive) const
 //
 //  RemountDisks
 //
+//  A shell that was not initialized, as a test's is, has no disk manager
+//  and no disks to remount.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 void ShellDisks::RemountDisks()
 {
-    m_diskManager->RemountSlot6Disks();
+    if (m_diskManager != nullptr)
+    {
+        m_diskManager->RemountDisks();
+    }
 }
 
 
@@ -1915,7 +2089,24 @@ HRESULT ShellDisks::MountDisk (int drive, const std::string & path)
 
 void ShellDisks::EjectDisk (int drive)
 {
-    m_diskManager->EjectDiskInSlot6 (drive);
+    constexpr int     kSlot   = 6;
+    DiskImageStore  & store   = m_shell.m_machine.GetDiskStore();
+    HRESULT           hrFlush = S_OK;
+
+
+
+    if (m_shell.m_isUnattended && store.IsMounted (kSlot, drive))
+    {
+        hrFlush = store.GetFlusher().FlushForClientEject (kSlot, drive);
+    }
+
+    if (FAILED (hrFlush))
+    {
+        m_shell.m_chrome->PostNotice (ChangePrompt::FormatNotEjected (store.GetSourcePath (kSlot, drive)));
+        return;
+    }
+
+    m_diskManager->EjectDisk (kSlot, drive);
 }
 
 
@@ -1928,11 +2119,11 @@ void ShellDisks::EjectDisk (int drive)
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-HRESULT ShellDisks::ToggleImageWriteProtect (int drive)
+HRESULT ShellDisks::ToggleImageWriteProtect (int slot, int drive)
 {
     // On the CPU thread like mount and eject, so the flush never races the
     // drive engine; failures are already reported inside.
-    return m_diskManager->ToggleImageWriteProtect (drive);
+    return m_diskManager->ToggleImageWriteProtect (slot, drive);
 }
 
 
@@ -2084,10 +2275,10 @@ void ShellDisks::SetDriveRealSpeed (
     int           drive,
     bool          isRealSpeed)
 {
-    Disk2Controller       * controller = m_diskManager ? m_diskManager->FindSlot6Controller() : nullptr;
+    Disk2Controller       * controller = m_shell.m_machine.GetStorage().FindDiskController (slot);
     Apple3DiskController  * apple3Disk = m_shell.m_machine.GetRefs().apple3Disk;
     Sony35Drive           * target     = nullptr;
-    bool                    inRange    = drive >= 0 && drive < (int) m_isDriveRealSpeed.size();
+    bool                    inRange    = DiskBayTable::IsValidBay (slot, drive);
 
 
 
@@ -2108,7 +2299,7 @@ void ShellDisks::SetDriveRealSpeed (
         return;
     }
 
-    m_isDriveRealSpeed[(size_t) drive].store (isRealSpeed);
+    m_isDriveRealSpeed[(size_t) slot][(size_t) drive].store (isRealSpeed);
 
     // The Apple ///'s external drives share the Disk II logic's second drive.
     if (apple3Disk != nullptr)
@@ -2243,9 +2434,9 @@ void ShellDisks::ToggleRealSpeed (
     m_realSpeedDisks.SetMarked (key.path, key.sha256, isMarked);
     SaveRealSpeedDisks();
 
-    if (medium == FloppyMedium::FiveQuarterInch && drive >= 0 && drive < (int) m_isDriveRealSpeed.size())
+    if (medium == FloppyMedium::FiveQuarterInch && DiskBayTable::IsValidBay (slot, drive))
     {
-        m_isDriveRealSpeed[(size_t) drive].store (isMarked);
+        m_isDriveRealSpeed[(size_t) slot][(size_t) drive].store (isMarked);
     }
 
     m_shell.PostCommand (IDM_FLOPPY_REALSPEED, std::format ("{} {} {} {}", (int) medium, slot, drive, isMarked ? 1 : 0));
@@ -2291,13 +2482,13 @@ bool ShellDisks::IsRealSpeed (
     int           drive)
 {
     Sony35Drive  * target  = nullptr;
-    bool           inRange = drive >= 0 && drive < (int) m_isDriveRealSpeed.size();
+    bool           inRange = DiskBayTable::IsValidBay (slot, drive);
 
 
 
     if (medium == FloppyMedium::FiveQuarterInch)
     {
-        return inRange && m_isDriveRealSpeed[(size_t) drive].load();
+        return inRange && m_isDriveRealSpeed[(size_t) slot][(size_t) drive].load();
     }
 
     target = m_shell.m_machine.GetStorage().FindFloppy35 (slot, drive);
@@ -2321,6 +2512,7 @@ void ShellDisks::ReportFloppy35Mount (const FloppyMountReport & report)
 {
     if (SUCCEEDED (report.result))
     {
+        RemoveLostImage   (false, report.slot, report.drive);
         RecordKnownFolder (report.path);
         return;
     }
@@ -2349,18 +2541,48 @@ void ShellDisks::ResolvePendingChange (int slot, int drive, int action, const st
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  ShellDisks::IsSecondCardSlot
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool ShellDisks::IsSecondCardSlot (int slot) const
+{
+    constexpr int  kMainBay = 6;
+
+
+
+    return slot != kMainBay && m_shell.m_machine.GetStorage().FindDiskController (slot) != nullptr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  InsertFloppy35
 //
 //  CPU thread. A disk that doesn't go in is reported in a notice, and the
 //  drive is empty. A disk that goes in adds its folder to the Casso list.
+//  A slot with a second Disk II card takes a 5.25-inch disk. The commands'
+//  paths are UTF-8, and the disk store's are in the process code page.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void ShellDisks::InsertFloppy35 (int slot, int drive, const std::string & path)
 {
-    HRESULT  hr = m_diskManager->MountFloppy (FloppyMedium::ThreePointFiveInch, slot, drive, path);
+    HRESULT  hr = S_OK;
 
 
+
+    if (IsSecondCardSlot (slot))
+    {
+        hr = m_diskManager->MountFloppy (FloppyMedium::FiveQuarterInch, slot, drive, fs::path (TextEncoding::Utf8ToWide (path)).string());
+    }
+    else
+    {
+        hr = m_diskManager->MountFloppy (FloppyMedium::ThreePointFiveInch, slot, drive, path);
+    }
 
     IGNORE_RETURN_VALUE (hr, S_OK);
 }
@@ -2377,11 +2599,23 @@ void ShellDisks::InsertFloppy35 (int slot, int drive, const std::string & path)
 
 void ShellDisks::EjectFloppy35 (int slot, int drive)
 {
-    HRESULT  hr = m_shell.m_machine.GetStorage().EjectFloppy35 (slot, drive);
+    HRESULT  hr = S_OK;
 
 
 
-    IGNORE_RETURN_VALUE (hr, S_OK);
+    if (IsSecondCardSlot (slot))
+    {
+        m_diskManager->EjectDisk (slot, drive);
+        return;
+    }
+
+    //  A failure is reported through the image listener.
+    hr = m_shell.m_machine.GetStorage().EjectFloppy35 (slot, drive);
+
+    if (SUCCEEDED (hr))
+    {
+        ReportImageSaved (false, slot, drive);
+    }
 }
 
 
@@ -2398,7 +2632,16 @@ void ShellDisks::OnHardDiskReturned (int slot, int drive, const std::string & pa
 {
     if (FAILED (hr))
     {
-        PostHardDiskChange (AppMessage::ShellHardDiskLost, slot, drive, path);
+        RestoredImage  image;
+
+        image.slot       = slot;
+        image.drive      = drive;
+        image.path       = path;
+        image.file       = (hr == STG_E_NOTCURRENT) ? RestoredImageFile::Changed : RestoredImageFile::Unavailable;
+        image.isInMemory = true;
+        image.found      = ChangeFound::WhileRunning;
+
+        ReportImage (image);
     }
     else
     {
@@ -2421,7 +2664,7 @@ void ShellDisks::OnHardDiskReturned (int slot, int drive, const std::string & pa
 
 void ShellDisks::PostHardDiskImage (int slot, int drive, const std::string & path)
 {
-    PostHardDiskChange (AppMessage::ShellHardDiskImage, slot, drive, path);
+    PostHardDiskChange (AppMessage::ShellHardDiskImage, HardDiskImageChange { slot, drive, path });
 }
 
 
@@ -2437,7 +2680,7 @@ void ShellDisks::PostHardDiskImage (int slot, int drive, const std::string & pat
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void ShellDisks::PostHardDiskChange (AppMessage message, int slot, int drive, const std::string & path)
+void ShellDisks::PostHardDiskChange (AppMessage message, const HardDiskImageChange & posted)
 {
     std::unique_ptr<HardDiskImageChange>  change;
 
@@ -2445,7 +2688,7 @@ void ShellDisks::PostHardDiskChange (AppMessage message, int slot, int drive, co
 
     if (m_shell.m_hwnd != nullptr)
     {
-        change = std::make_unique<HardDiskImageChange> (HardDiskImageChange { slot, drive, path });
+        change = std::make_unique<HardDiskImageChange> (posted);
 
         if (PostMessageW (m_shell.m_hwnd, (UINT) message, 0, reinterpret_cast<LPARAM> (change.get())))
         {
@@ -2501,29 +2744,40 @@ HRESULT ShellDisks::AttachHardDisk (int slot, int drive, const std::string & pat
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  SaveHardDiskAs
+//  SaveImageAs
 //
-//  CPU thread. An image that isn't saved is reported in a notice and stays
-//  in memory. A saved one is posted to the UI thread to be saved with the
-//  machine.
+//  CPU thread. An image that isn't saved is reported in a notice, and the
+//  infobar about it is up again. A saved hard disk is posted to the UI thread
+//  to be saved with the machine.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-HRESULT ShellDisks::SaveHardDiskAs (int slot, int drive, const std::string & path)
+HRESULT ShellDisks::SaveImageAs (bool isHardDisk, int slot, int drive, const std::string & path)
 {
-    std::wstring  error;
-    HRESULT       hr    = m_shell.m_machine.GetStorage().SaveHardDiskAs (slot, drive, path, error);
+    MachineStorage    & storage = m_shell.m_machine.GetStorage();
+    ISavedImageDrive  * lost    = storage.FindImageDrive (isHardDisk, slot, drive);
+    std::wstring        error;
+    HRESULT             hr      = storage.SaveImageAs (isHardDisk, slot, drive, path, error);
 
 
 
     if (FAILED (hr))
     {
-        m_shell.m_chrome->PostNotice (error.empty() ? std::format (L"\"{}\" couldn't be saved.", fs::path (path).filename().wstring()) : error);
+        m_shell.m_chrome->PostNotice (error.empty() ? std::format (L"\"{}\" couldn't be saved.", GetUtf8FileName (path)) : error);
+
+        if (lost != nullptr && lost->IsInMemory())
+        {
+            ReportImageInMemory (isHardDisk, slot, drive, lost->GetImagePath());
+        }
     }
     else
     {
         RecordKnownFolder (path);
-        PostHardDiskImage (slot, drive, path);
+
+        if (isHardDisk)
+        {
+            PostHardDiskImage (slot, drive, path);
+        }
     }
 
     return hr;
@@ -2535,30 +2789,93 @@ HRESULT ShellDisks::SaveHardDiskAs (int slot, int drive, const std::string & pat
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  ShowHardDiskLostBanner
-//
-//  The band is up until it is dismissed or its button is pressed: changes
-//  to the image are lost when Casso closes, unless it is saved.
+//  ShellDisks::OnLostImage
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void ShellDisks::ShowHardDiskLostBanner (const HardDiskImageChange & lost)
+void ShellDisks::OnLostImage (const HardDiskImageChange & lost)
 {
-    std::wstring  name = fs::path (lost.path).filename().wstring();
+    if (lost.slot < 0)
+    {
+        m_lostImages.Clear();
+
+        if (m_isLostImageShown)
+        {
+            HideChangeBanner();
+        }
+    }
+    else if (lost.path.empty())
+    {
+        RemoveLostImage (lost.isHardDisk, lost.slot, lost.drive);
+    }
+    else
+    {
+        m_lostImages.Add ({ lost.isHardDisk, lost.slot, lost.drive, lost.path });
+        ShowLostImage();
+    }
+}
 
 
 
-    m_changeBanner.SetText        (std::format (L"\"{}\" couldn't be reopened, so changes made to it from here on are lost when Casso closes unless you save it to a new file.", name));
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ShellDisks::RemoveLostImage
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void ShellDisks::RemoveLostImage (bool isHardDisk, int slot, int drive)
+{
+    bool  isRemoved = m_lostImages.Remove (isHardDisk, slot, drive);
+
+
+
+    if (isRemoved && m_isLostImageShown)
+    {
+        HideChangeBanner();
+        ShowLostImage();
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ShellDisks::ShowLostImage
+//
+//  The band is about the first disk in the queue until it is dismissed or its
+//  button is pressed.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void ShellDisks::ShowLostImage()
+{
+    LostImageQueue::Image  lost;
+
+
+
+    if (m_lostImages.IsEmpty())
+    {
+        return;
+    }
+
+    lost = m_lostImages.GetFirst();
+
+    m_changeBanner.SetText        (std::format (L"\"{}\" couldn't be reopened, so changes to it are in memory only. Save it to a new file to keep them.", GetUtf8FileName (lost.path)));
     m_changeBanner.SetActions     ({ std::wstring (L"Save as...") });
     m_changeBanner.SetDismissible (true);
 
     m_changeBannerAction = [this, lost] ()
     {
-        SaveLostHardDisk (lost.slot, lost.drive, lost.path);
+        SaveLostImage (lost);
     };
 
     m_changeBannerHideAtMs = 0;
     m_changeBannerTickMs   = ChangeBannerNowMs();
+    m_isLostImageShown     = true;
 
     m_changeBanner.SetVisible (true);
     m_shell.m_chrome->ReflowChromeForChangeBand();
@@ -2570,22 +2887,24 @@ void ShellDisks::ShowHardDiskLostBanner (const HardDiskImageChange & lost)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  SaveLostHardDisk
+//  ShellDisks::SaveLostImage
 //
-//  When the picker is canceled, nothing is written and the image is in
-//  memory.
+//  When the picker is canceled, nothing is written, and the disk isn't removed
+//  from the queue. A failed save reports the disk again.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void ShellDisks::SaveLostHardDisk (int slot, int drive, const std::string & path)
+void ShellDisks::SaveLostImage (const LostImageQueue::Image & lost)
 {
     std::wstring  chosen;
 
 
 
-    if (AskWhereToSaveLostDisk (path, chosen, true))
+    if (AskWhereToSaveLostDisk (lost.path, chosen, lost.isHardDisk ? LostDiskKind::HardDisk : LostDiskKind::Floppy35))
     {
+        m_lostImages.Remove (lost.isHardDisk, lost.slot, lost.drive);
+
         m_shell.PostCommand (IDM_HARDDISK_SAVE_AS,
-                             std::format ("{} {} {}", slot, drive, TextEncoding::WideToUtf8 (chosen)));
+                             std::format ("{} {} {} {}", lost.isHardDisk ? 1 : 0, lost.slot, lost.drive, TextEncoding::WideToUtf8 (chosen)));
     }
 }

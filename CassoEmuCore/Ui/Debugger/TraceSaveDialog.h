@@ -2,6 +2,7 @@
 
 #include "Ui/Debugger/DebuggerActions.h"
 #include "Ui/Debugger/FieldDialogPanel.h"
+#include "Ui/Debugger/TraceRangePanel.h"
 
 
 
@@ -22,7 +23,7 @@
 class TraceSaveDialog : public DxuiDialogWindow
 {
 public:
-    //  The choices in the drop-down's order.
+    //  The choices in the radio buttons' order.
     enum class Range  { Newest, SinceStop, Hits, Frames, Marks };
     enum class Cycles { Absolute, FromFirstLine, Off };
 
@@ -37,15 +38,36 @@ public:
     };
 
     //  What the dialog offers to pick from: the trace marks, for the text
-    //  displayed in place of the number while "Between the trace marks" is
-    //  chosen, and the address breakpoints, each its id and its line in the
+    //  displayed under their choice, and the address breakpoints, each its id and its line in the
     //  breakpoints list.
     struct Marks
     {
-        std::optional<uint64_t>                      start;
-        std::optional<uint64_t>                      end;
-        std::vector<std::pair<int, std::wstring>>    breakpoints;
+        std::optional<uint64_t>                    start;
+        std::optional<uint64_t>                    end;
+        uint64_t                                   startWallTime = 0;   // the marks' host times, UTC FILETIME; 0 when unknown
+        uint64_t                                   endWallTime   = 0;
+        std::vector<std::pair<int, std::wstring>>  breakpoints;
+        uint64_t                                   entryCount    = 0;
+        uint64_t                                   frameCount    = 0;
+        std::optional<uint64_t>                    runStart;
+        SYSTEMTIME                                 runStartTime  = {};   // the local time the run began at
+        uint64_t                                   historyBegin  = 0;   // the oldest cycle history keeps
+        uint64_t                                   stopCycle     = 0;   // the cycle the machine stopped at, on history's clock
+
+        //  The reason a filter can't be used beyond its syntax, such as a
+        //  name that is no register or symbol; empty text for none.
+        std::function<std::string (const std::string &)>  checkFilter;
     };
+
+    //  The largest number a field takes.
+    static constexpr uint64_t  kMaxNumber = 999999999;
+
+    //  Whether both marks are set, the end after the start.
+    static bool  HasMarkedSpan (const Marks & marks) { return marks.start.has_value() && marks.end.has_value() && *marks.end > *marks.start; }
+
+    //  The reason a choice's number can't be used, or empty. Blank is every
+    //  entry for the newest, and an error for frames.
+    static std::wstring  GetNumberError (Range range, const std::wstring & number, uint64_t most);
 
     //  The breakpoint drop-down's items: the one that stopped, then each of
     //  the breakpoints.
@@ -55,24 +77,29 @@ public:
     //  for fields that cannot make one.
     static bool  TryMakeSave (const std::string & path, const Fields & fields, CommandMode mode, DebuggerAction & action, std::wstring & error);
 
-    //  The fields the dialog opens with: the entries since the last stop
-    //  while the machine is stopped, the newest entries while it runs.
-    static Fields  GetInitialFields (bool isStopped);
+    //  The fields the dialog opens with: between the marks when both are
+    //  set; else the entries since the last run while the machine is stopped
+    //  and the newest entries while it runs.
+    static Fields  GetInitialFields (bool isStopped, bool hasMarks);
 
-    //  The number field's label and hint for a choice; no label for a choice
-    //  without a number, or with the breakpoint drop-down in its place.
-    static std::wstring  GetNumberLabel       (Range range);
-    static std::wstring  GetNumberPlaceholder (Range range);
+    //  A choice's sentence, split where its field or its run time goes;
+    //  `after` is empty for a sentence that ends there or has neither.
+    static std::pair<std::wstring, std::wstring>  GetRangeText (Range range);
 
-    //  Each mark's cycle and time since power-on, or that it isn't set.
-    static std::wstring  GetMarksText (const Marks & marks, LPCWSTR locale);
+    //  A mark's line: its word, its time, and its cycle, or that it isn't
+    //  set.
+    static std::array<std::wstring, 3>  GetMarkLine (const Marks & marks, bool isStart, LPCWSTR locale);
 
     //  A file in a folder whose name is the time, as "trace 2026-12-18 221503.txt".
     static std::wstring  GetDefaultPath (const std::filesystem::path & folder, const SYSTEMTIME & time);
 
     //  The reason a filter can't be used, or empty for one that can, or for
     //  no filter.
-    static std::wstring  GetFilterError (const std::wstring & condition);
+    static std::wstring  GetFilterError (const std::wstring & condition, const Marks * marks = nullptr);
+
+    //  The time and the cycle the last run began at; empty without a run, or
+    //  for one that began before the oldest entry.
+    static std::wstring  GetRunText (const Marks & marks, LPCWSTR locale);
 
     //  A file picker seeded with a path; the path picked, or none.
     using BrowseFn = std::function<std::optional<std::wstring> (const std::wstring & path)>;
@@ -85,36 +112,43 @@ protected:
     void  OnCreate() override;
 
 private:
-    void  ShowRangeFields();
+    //  Puts the number's or the filter's error under the fields, and marks
+    //  the field it is about.
+    void  Validate();
 
-    static constexpr int  kMarksDip  = 44;
-    static constexpr int  kNoteDip   = 44;
+    static constexpr int  kRangeDip  = 196;
+    static constexpr int  kNoteDip   = 60;
+    static constexpr int  kNumberDip = 90;
+    static constexpr int  kListDip   = 300;
     static constexpr int  kBrowseDip = 96;
 
-    const IDxuiTheme       * m_theme  = nullptr;
-    BrowseFn                 m_browse;
-    Fields                   m_fields;
-    Marks                    m_marks;
-    std::optional<Fields>    m_result;
-    DxuiLabel                m_fileLabel;
-    DxuiTextInput            m_file;
-    DxuiButton               m_browseButton;
-    DxuiLabel                m_rangeLabel;
-    DxuiComboBox             m_range;
-    DxuiLabel                m_numberLabel;
-    DxuiTextInput            m_number;
-    DxuiLabel                m_breakpointLabel;
-    DxuiComboBox             m_breakpoint;
-    DxuiLabel                m_marksLabel;
-    DxuiLabel                m_marksText;
-    DxuiLabel                m_cyclesLabel;
-    DxuiComboBox             m_cycles;
-    DxuiLabel                m_loopsLabel;
-    DxuiCheckbox             m_collapse;
-    DxuiLabel                m_conditionLabel;
-    DxuiTextInput            m_condition;
-    DxuiLabel                m_conditionNoteLabel;
-    DxuiLabel                m_conditionNote;
-    DxuiLabel                m_error;
-    FieldDialogPanel       * m_body   = nullptr;
+    const IDxuiTheme                         * m_theme              = nullptr;
+    BrowseFn                                   m_browse;
+    Fields                                     m_fields;
+    Marks                                      m_marks;
+    std::optional<Fields>                      m_result;
+    DxuiLabel                                  m_fileLabel;
+    DxuiLabel                                  m_file;
+    DxuiButton                                 m_browseButton;
+    DxuiLabel                                  m_rangeLabel;
+    DxuiTextInput                              m_newest;
+    DxuiLabel                                  m_newestAfter;
+    DxuiComboBox                               m_breakpoint;
+    DxuiTextInput                              m_frames;
+    DxuiLabel                                  m_framesAfter;
+    TraceRangePanel                            m_ranges;
+    DxuiLabel                                  m_runOpen;
+    DxuiLabel                                  m_runValue;
+    DxuiLabel                                  m_runClose;
+    std::array<std::array<DxuiLabel, 3>, 2>    m_markCells;
+    DxuiLabel                                  m_cyclesLabel;
+    DxuiComboBox                               m_cycles;
+    DxuiLabel                                  m_loopsLabel;
+    DxuiCheckbox                               m_collapse;
+    DxuiLabel                                  m_conditionLabel;
+    DxuiTextInput                              m_condition;
+    DxuiLabel                                  m_conditionNoteLabel;
+    DxuiLabel                                  m_conditionNote;
+    DxuiLabel                                  m_error;
+    FieldDialogPanel                         * m_body               = nullptr;
 };

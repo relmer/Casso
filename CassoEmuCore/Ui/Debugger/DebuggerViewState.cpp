@@ -13,6 +13,7 @@
 #include "Debugger/CDebug/CDebugInfo.h"
 #include "Debugger/CSoftRegisters.h"
 #include "Debugger/DebugSession.h"
+#include "Debugger/DiskValueSymbols.h"
 #include "Debugger/Source/SourcePathList.h"
 #include "Debugger/ReplyJson.h"
 #include "Debugger/Handlers/BreakpointHandlers.h"
@@ -111,7 +112,6 @@ DebuggerViewSnapshot DebuggerViewState::BuildCaptured (DebugSession & session, b
     const DebugMachineInfo    machineInfo  = session.GetTarget().GetMachineInfo();
     const StackData           stack        = RegisterHandlers::MakeStackData (session.GetTarget());
     BreakpointListData        breakpoints;
-    DebugDiskState            diskState;
     InlineParallelRunner      inlineRunner;
     bool                      isShared     = m_codeViews.HasCodeSpace() || m_memoryWindows.HasSpace();
     IParallelRunner         & run          = (runner != nullptr && !isShared) ? *runner : inlineRunner;
@@ -119,6 +119,7 @@ DebuggerViewSnapshot DebuggerViewState::BuildCaptured (DebugSession & session, b
                                                      [this, &session, &snapshot] { m_memoryWindows.BuildMemoryPanes (session, snapshot); },
                                                      [this, &session, &snapshot] { BuildTrace                       (session, snapshot); } };
     std::vector<DebugMachineRegister>  machineRegisters;
+    DebugDiskState                     diskState;
 
 
 
@@ -180,7 +181,8 @@ DebuggerViewSnapshot DebuggerViewState::BuildCaptured (DebugSession & session, b
     snapshot.beam = DebuggerViewSnapshot::BeamState { video.scanline, video.cycleInLine };
 
     BreakpointHandlers::ListAll (session, breakpoints);
-    snapshot.nextBreakpointId = session.GetNextId();
+    snapshot.nextBreakpointId   = session.GetNextId();
+    snapshot.hasUnstableOpcodes = session.GetStops().HasUnstableOpcodes();
 
     //  An RWTS or driver breakpoint is listed at the routine it resolved to.
     for (const BreakpointInfo & info : breakpoints.breakpoints)
@@ -199,9 +201,10 @@ DebuggerViewSnapshot DebuggerViewState::BuildCaptured (DebugSession & session, b
 
     AddSessionStops (session, snapshot);
 
-    if (session.GetTarget().TryGetDiskState (diskState))
+    snapshot.diskSlots = DiskValueSymbols::GetCardSlots (session.GetTarget());
+
+    if (session.GetTarget().TryGetDiskState (IDebugTarget::kMainDiskBay, diskState))
     {
-        snapshot.diskSlot       = diskState.slot;
         snapshot.diskDriveCount = diskState.driveCount;
     }
 
@@ -634,6 +637,8 @@ void DebuggerViewState::BuildTrace (DebugSession & session, DebuggerViewSnapshot
     snapshot.trace.entries   = std::move (data.entries);
     snapshot.trace.markStart = session.GetTraceMarks().start;
     snapshot.trace.markEnd   = session.GetTraceMarks().end;
+    snapshot.trace.runStart  = session.GetLastRunStart();
+    snapshot.trace.runStartTime = session.GetLastRunStartTime();
 
     if (snapshot.isPaused && (data.isOn || data.total > 0))
     {
@@ -971,8 +976,9 @@ std::vector<std::string> DebuggerViewState::DescribeSymbolSources (const SymbolT
 //  DebuggerViewState::AddSessionStops
 //
 //  The session's own stops after the table's breakpoints: a read before
-//  written, which counts only once the heat map is tracking writes, a video
-//  scanline range, and a beam position, each with no id.
+//  written, which counts only once the heat map is tracking writes, the
+//  unstable opcodes, a video scanline range, and a beam position, each with
+//  no id.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -991,6 +997,12 @@ void DebuggerViewState::AddSessionStops (DebugSession & session, DebuggerViewSna
     {
         info.kind       = BreakpointKind::UnwrittenRead;
         info.isTracking = session.GetTarget().GetUnwrittenStatus().isTracking;
+        snapshot.breakpoints.push_back ({ -1, 0, std::string(), true, info });
+    }
+
+    if (session.GetStops().HasUnstableBreak())
+    {
+        info.kind = BreakpointKind::UnstableOpcode;
         snapshot.breakpoints.push_back ({ -1, 0, std::string(), true, info });
     }
 

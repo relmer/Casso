@@ -59,7 +59,7 @@ public:
     //  `L1234`, or `L012345` past the first bank.
     static std::string  MakeLabel (uint32_t address);
 
-    //  The operand's first $ and the hex digits after it become `text`.
+    //  The operand's last $ and the hex digits after it become `text`.
     static void  ReplaceNumber (std::string & ioOperand, const std::string & text);
 
     //  The column a label line's text starts in: under the bytes.

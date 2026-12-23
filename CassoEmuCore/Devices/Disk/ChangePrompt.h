@@ -152,6 +152,9 @@ struct ChangePrompt
     //  answers is safe rather than inherit a rule written for a different one.
     size_t                     safeAnswer = 0;
 
+    //  For a question about a changed or lost file: when the change was found.
+    ChangeFound                found = ChangeFound::WhileRunning;
+
     //  Whether there is anything to show at all. An action that needs no answer
     //  composes an empty prompt rather than a blank dialog.
     bool  IsAsked () const { return !answers.empty(); }
@@ -177,7 +180,32 @@ struct ChangePrompt
     static ChangePrompt  Compose (const std::string & imagePath, int drive,
                                   ChangeAction action,
                                   const std::string & copyPath   = std::string(),
-                                  bool copyAlreadyWritten        = false);
+                                  bool copyAlreadyWritten        = false,
+                                  ChangeFound found              = ChangeFound::WhileRunning);
+
+    //  The question itself, which Compose uses for a 5.25-inch disk and the
+    //  shell for a hard disk or 3.5-inch disk. `copyFile` is the new file the
+    //  disk has been saved to, or will be, and is empty when that file isn't
+    //  known yet. `file` and `copyFile` have no folder, and `drive` is the
+    //  drive's title. Using a hard disk's changed file restarts the machine.
+    static ChangePrompt  ComposeQuestion (const std::wstring & file, const std::wstring & drive,
+                                          bool isHardDisk,
+                                          const std::wstring & copyFile, bool isCopyWritten,
+                                          ChangeFound found);
+
+    //  The error for a disk that stays in its drive since it has changes that
+    //  can be saved nowhere.
+    static std::wstring  FormatNotChanged (const std::string & path);
+
+    //  The notices about a disk whose changes couldn't be saved: after a
+    //  flush, and after an eject that left it in its drive.
+    static std::wstring  FormatUnsaved    (const std::string & path);
+    static std::wstring  FormatNotEjected (const std::string & path);
+
+    //  Adds the risk to the question about a disk that couldn't be read whole
+    //  before the change: the current version can have some of the changed
+    //  file's blocks.
+    void  AddMixedWarning ();
 
     //  The notice shown once contents were reloaded, whether the write said
     //  what it was for or the user answered the question above.
@@ -206,6 +234,11 @@ struct ChangePrompt
     //  The notice shown when a flush found the file changed underneath it and
     //  moved the guest's version to a file of its own.
     static ChangePrompt  ComposeConflictReport (const std::string & imagePath, int drive,
+                                                const std::string & copyPath);
+
+    //  The notice for a disk whose writes its file can't take, since the file
+    //  is read-only, after the disk moved to a new file.
+    static ChangePrompt  ComposeReadOnlyReport (const std::string & imagePath, int drive,
                                                 const std::string & copyPath);
 
     //  The failure shown when a copy could not be written.

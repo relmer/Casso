@@ -4,12 +4,16 @@
 
 #include "Core/AppMessages.h"
 #include "Devices/Disk/ChangePrompt.h"
+#include "Devices/Disk/Store/DiskBayTable.h"
+#include "Devices/Disk/FloppyDiskHistory.h"
 #include "Devices/Disk/MountDiagnosis.h"
 #include "Seams/IntentReplyTracker.h"
 #include "Seams/Win32IntentChannel.h"
 #include "Shell/CpuCommandTargets.h"
 #include "Shell/DiskMenuRule.h"
 #include "Shell/FloppyTurboGovernor.h"
+#include "Shell/LostImageQueue.h"
+#include "Shell/MachineStorage.h"
 #include "Config/RealSpeedDiskList.h"
 #include "Ui/Chrome/DriveWidget.h"
 #include "Ui/DriveWidgetController.h"
@@ -26,6 +30,9 @@ class IFileSystem;
 class SalvageDialogContent;
 class UserConfigStore;
 struct DialogDefinition;
+struct UnsavedDiskReport;
+enum class ImageFlush;
+enum class UnsavedDisksChoice;
 
 
 
@@ -93,13 +100,13 @@ public:
     void     RemountDisks            () override;
     HRESULT  MountDisk               (int drive, const std::string & path) override;
     void     EjectDisk               (int drive) override;
-    HRESULT  ToggleImageWriteProtect (int drive) override;
+    HRESULT  ToggleImageWriteProtect (int slot, int drive) override;
     void     SetDiskRealSpeed        (FloppyMedium medium, int slot, int drive, bool isRealSpeed) override;
     void     ResolvePendingChange    (int slot, int drive, int action, const std::string & savePath) override;
     void     InsertFloppy35          (int slot, int drive, const std::string & path) override;
     void     EjectFloppy35           (int slot, int drive) override;
     HRESULT  AttachHardDisk          (int slot, int drive, const std::string & path) override;
-    HRESULT  SaveHardDiskAs          (int slot, int drive, const std::string & path) override;
+    HRESULT  SaveImageAs             (bool isHardDisk, int slot, int drive, const std::string & path) override;
 
     // A hard disk's image back on its file after the machine went on from
     // before an image change: saved with the machine, or an infobar that
@@ -107,13 +114,46 @@ public:
     // CPU thread.
     void     OnHardDiskReturned      (int slot, int drive, const std::string & path, HRESULT hr);
 
+    // The hard disks and 3.5-inch disks after a state is loaded, on the thread
+    // that loaded it, and one whose file changed while the machine ran. A disk
+    // whose file changed is posted to the UI thread for its prompt, and the
+    // answer comes back as IDM_DISK_RESOLVE_SAVED. One in memory or in a new
+    // file is reported in an infobar.
+    void     ReportRestoredImages    (const std::vector<struct RestoredImage> & images);
+    void     ReportImage             (const struct RestoredImage & image);
+
+    // Closes the infobars about disks that are only in memory, once a state or
+    // another machine replaced the disks.
+    void     ForgetLostImages        ();
+
+    // Writes the hard disks and 3.5-inch disks to their files before a machine
+    // switch or at exit, and reports one that couldn't be saved. A disk that
+    // is only in memory is saved to a new file too, unless a state with it was
+    // saved. At exit the window is being destroyed, so a system box has the
+    // report. FlushImages fails when a disk couldn't be saved, and the first
+    // one's path is in outUnsavedPath. At exit, SaveUnsavedImagesAtExit has the
+    // user pick a file for each one.
+    HRESULT  FlushImages             (bool isStateSaved, std::string & outUnsavedPath);
+    //  CPU thread. Whether a debugger client loaded the machine's state.
+    void     SetIsClientLoad         (bool isClientLoad) { m_isClientLoad = isClientLoad; }
+
+    //  Saves every disk as Casso closes for a debugger client, with no dialog
+    //  or notice. Each disk that couldn't be saved to its file is in outDisks.
+    void     SaveForClientClose      (UnsavedDisksChoice choice, std::vector<UnsavedDiskReport> & outDisks);
+    void     FlushImagesAtExit       (ImageFlush flush, std::vector<MachineStorage::UnsavedImage> & outUnsaved);
+    void     ReportUnsavedAtExit     (const std::vector<MachineStorage::UnsavedImage> & unsaved);
+    void     SaveUnsavedImagesAtExit (const std::vector<MachineStorage::UnsavedImage> & unsaved);
+    void     AskAboutSavedChange     (const struct RestoredImage & image);
+    HRESULT  ResolveSavedChange      (bool isHardDisk, int slot, int drive, int action, const std::string & path) override;
+
     // A hard disk's new image, posted from the CPU thread to the UI thread
     // as AppMessage::ShellHardDiskImage, which saves it with the machine.
     struct HardDiskImageChange
     {
-        int          slot  = 0;
-        int          drive = 0;
+        int          slot       = 0;
+        int          drive      = 0;
         std::string  path;
+        bool         isHardDisk = true;
     };
 
     // IDriveCommandSink
@@ -125,6 +165,17 @@ public:
     // unknown slots are E_INVALIDARG and the mount is dropped.
     HRESULT  Mount (int slot, int drive, const std::wstring & path) override;
     void     Eject (int slot, int drive) override;
+
+    // The same for a floppy drive on the desk or the drive bar, and a drive
+    // on a card other than the main Disk II.
+    HRESULT  MountInDeskDrive (const DeskDrive & drive, const std::wstring & path);
+    void     EjectDeskDrive   (const DeskDrive & drive);
+    void     MountCardFloppy  (int slot, int drive, const std::wstring & path);
+
+    // The slot for a floppy drive's disks in the history. A
+    // storage card in slot 6 with 3.5-inch drives doesn't share the main Disk
+    // II's.
+    static int  GetHistorySlot (FloppyMedium medium, int slot);
 
     // Opens the drive's picker, or brings it to the front when it is open.
     void  BrowseForDisk (int drive);
@@ -141,21 +192,25 @@ public:
     // it to DiskMru, which drops anything that did not actually mount.
     void  RecordRecentDisk (const std::wstring & path, HRESULT mountResult);
 
+    //  Whether `slot` has a Disk II card other than the main one, whose drives
+    //  are slot 6's.
+    bool  IsSecondCardSlot (int slot) const;
+
     // Whether the Disk menu offers the write-protect toggle for a drive, and
     // salvage: only a damaged image with ordinary 16-sector structure can be
     // rebuilt from its sectors.
-    bool  IsWriteProtectToggleOffered (int drive);
-    bool  IsSalvageOffered            (int drive);
+    bool  IsWriteProtectToggleOffered (int slot, int drive);
+    bool  IsSalvageOffered            (int slot, int drive);
 
     // The whole salvage interaction: assess, show the figures, write the copy
     // on confirmation, then offer to insert it.
-    void  RunSalvageFlow (int drive);
+    void  RunSalvageFlow (int slot, int drive);
 
     // Reports a freshly mounted image that failed its stored checksum, with
     // salvage offered inline. Raised here rather than by the loader because a
     // dialog with an action on it is the shell's business, and EhmNotifyUser
     // carries a string and nothing else.
-    void  ReportDamagedMount (int drive);
+    void  ReportDamagedMount (int slot, int drive, bool isUnattended = false);
 
     // Whether the second drive is shown, and whether this machine has anywhere
     // to plug one. The //c's external drive is an optional add-on, shown only
@@ -254,9 +309,12 @@ public:
     void  ShowChangeBanner (const ChangeNotice & notice);
     void  AskAboutChange   (const ChangeNotice & notice);
 
-    // The banner for a hard disk image whose file didn't reopen, with a
-    // Save as button. UI thread.
-    void  ShowHardDiskLostBanner (const HardDiskImageChange & lost);
+    // UI thread. OnLostImage puts up the infobar for a disk that is only in
+    // memory, with a Save as button. A second disk's infobar is up once the
+    // first disk is saved or its infobar is closed. With no path, the disk was
+    // saved or is out of its drive. With no slot, so is every disk.
+    void  OnLostImage     (const HardDiskImageChange & lost);
+    void  RemoveLostImage (bool isHardDisk, int slot, int drive);
 
     // Non-modal notice over the running machine: a disk changed outside Casso.
     //
@@ -290,6 +348,10 @@ public:
     bool  IsRealSpeed           (FloppyMedium medium, int slot, int drive);
     void  ApplyStartupRealSpeed ();
 
+    //  The disks each floppy drive had, for the drive menu's swap row. Kept
+    //  on the UI thread.
+    FloppyDiskHistory  & GetFloppyHistory () { return m_floppyHistory; }
+
     // Offers a mouse event to the message bar, if one is up.
     //
     // THE SHELL HIT-TESTS ITS CHROME BY NAME rather than walking the panel
@@ -308,18 +370,42 @@ private:
 
     // Posts a hard disk's image to the UI thread, which saves it with the
     // machine, as AppMessage::ShellHardDiskImage. CPU thread.
-    void  PostHardDiskImage  (int slot, int drive, const std::string & path);
-    void  PostHardDiskChange (AppMessage message, int slot, int drive, const std::string & path);
+    void  PostHardDiskImage     (int slot, int drive, const std::string & path);
+    void  PostSavedChangeAnswer (const struct RestoredImage & image, ChangeAction action);
+    void  PostHardDiskChange    (AppMessage message, const HardDiskImageChange & posted);
 
-    // Opens the save dialog for a hard disk image whose file didn't reopen,
-    // and posts IDM_HARDDISK_SAVE_AS with the file picked. UI thread.
-    void  SaveLostHardDisk (int slot, int drive, const std::string & path);
+    // Reports a disk that is in memory, whose file is the one at `path`.
+    void  ReportImageInMemory (bool isHardDisk, int slot, int drive, const std::string & path);
+
+    // Closes the infobar about a disk that was saved or is out of its drive.
+    void  ReportImageSaved    (bool isHardDisk, int slot, int drive);
+
+    // The drive's title for a prompt, from its address in the storage cards.
+    std::wstring  GetImageDriveTitle (int slot, int drive) const;
+
+    static std::wstring  GetUtf8FileName (const std::string & path);
+
+    // Opens the save dialog for a disk whose file didn't reopen, and posts
+    // IDM_HARDDISK_SAVE_AS with the file picked. UI thread.
+    void  SaveLostImage (const LostImageQueue::Image & lost);
+    void  ShowLostImage ();
+
+    // The notice for a disk saved to a new file.
+    static std::wstring  FormatMoved (const struct RestoredImage & image);
 
     // Shows a dialog whose body is a caller-built panel rather than text runs,
     // for content a string cannot carry (here: an aligned figures table and a
     // warning banner).
     int   ShowSalvageDialog (const DialogDefinition & def,
                              std::unique_ptr<SalvageDialogContent> content);
+
+    //  What a disk without a file is saved as.
+    enum class LostDiskKind
+    {
+        Floppy525,
+        Floppy35,
+        HardDisk,
+    };
 
     // Asks where to save the contents of a disk whose file has gone.
     //
@@ -329,7 +415,7 @@ private:
     //
     // Returns false where the user cancelled, which is the same outcome as
     // declining: the drive is emptied either way and nothing is written.
-    bool  AskWhereToSaveLostDisk (const std::string & imagePath, std::wstring & outPath, bool isHardDisk = false);
+    bool  AskWhereToSaveLostDisk (const std::string & imagePath, std::wstring & outPath, LostDiskKind kind = LostDiskKind::Floppy525);
 
     //  Closes the change band and gives its height back to the picture.
     void  HideChangeBanner ();
@@ -358,7 +444,10 @@ private:
     std::atomic<bool>                  m_fastFloppyLoading { true };
     FloppyTurboGovernor                m_floppyTurbo;
     RealSpeedDiskList                  m_realSpeedDisks;
-    std::array<std::atomic<bool>, 4>   m_isDriveRealSpeed  {};   // the Disk II's two drives, or the Apple ///'s four
+    FloppyDiskHistory                  m_floppyHistory;
+
+    // By the drive's bay in the disk store.
+    std::array<std::array<std::atomic<bool>, DiskBayTable::kDriveCount>, DiskBayTable::kSlotCount>  m_isDriveRealSpeed {};
 
     // Live per-drive user write-protect preference; see GetUserWriteProtect.
     std::array<bool, DiskBayTable::kDriveCount>                  m_userWriteProtect {};
@@ -379,11 +468,20 @@ private:
     // fixed hardware (they have no banked ROM, so the gate is always open).
     bool                               m_externalDriveConnected = false;
 
+    //  CPU thread: a debugger client loaded the machine's state, so a disk
+    //  whose file changed since the save stays, with no question.
+    bool                               m_isClientLoad = false;
+
     DxuiInfoBar                        m_changeBanner;
 
     //  What the change band's button does: nothing more than close the band
     //  when this is empty.
     std::function<void()>              m_changeBannerAction;
+
+    //  The disks that are only in memory, and whether the change band is about
+    //  the first of them. After another report closes, it is again.
+    LostImageQueue                     m_lostImages;
+    bool                               m_isLostImageShown = false;
 
     //  When the change band closes itself, and the frame that last looked.
     //  Zero means it stands until dismissed. Hovering does not extend the

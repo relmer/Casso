@@ -567,6 +567,12 @@ void FullSendStatus::EndDisk (int drive, const FullSendRow & row, uint64_t bytes
 
     m_snapshot.disks.insert (m_snapshot.disks.begin(), done);
 
+    //  A new image can have the name of an earlier one that was renamed or
+    //  deleted. A boot result under that name is the new image's from here on,
+    //  and the earlier image's result isn't.
+    m_renames.erase (row.file);
+    m_booted.erase  (row.file);
+
     totals.duplicates         += isDuplicate ? 1 : 0;
     totals.sent               += isDuplicate ? 0 : 1;
     totals.rawCaptures        += isRaw ? 1 : 0;
@@ -717,6 +723,181 @@ void FullSendStatus::RenameDisks (const std::vector<FullSendRow> & rows)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  FullSendStatus::RenameFile
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void FullSendStatus::RenameFile (const std::string & oldName, const std::string & newName)
+{
+    std::lock_guard        lock      (m_lock);
+    std::set<std::string>  longNames = GetLongNames (oldName);
+    bool                   changed   = false;
+
+
+
+    if (oldName.empty() || newName.empty() || oldName == newName)
+    {
+        return;
+    }
+
+    for (FullSendDoneDisk & disk : m_snapshot.disks)
+    {
+        if (_stricmp (disk.row.file.c_str(), oldName.c_str()) == 0)
+        {
+            disk.row.file = newName;
+            changed       = true;
+        }
+    }
+
+    for (FullSendDriveStatus & drive : m_snapshot.drives)
+    {
+        changed |= ReplaceName (drive.title, oldName, newName, longNames);
+    }
+
+    for (FullSendLine & line : m_snapshot.lines)
+    {
+        changed |= ReplaceName (line.text, oldName, newName, longNames);
+    }
+
+    for (auto & [old, renamed] : m_renames)
+    {
+        renamed = (renamed == oldName) ? newName : renamed;
+    }
+
+    m_renames[oldName]   = newName;
+    m_snapshot.revision += changed ? 1 : 0;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  FullSendStatus::GetNameNow
+//
+//  The file's name after any rename. Called with the lock taken.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::string FullSendStatus::GetNameNow (const std::string & file) const
+{
+    auto  found = m_renames.find (file);
+
+
+
+    return found != m_renames.end() ? found->second : file;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  FullSendStatus::GetLongNames
+//
+//  Each image with a longer file name that contains `name`, such as
+//  0005 Zork.woz for Zork.woz. Called with the lock taken.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::set<std::string> FullSendStatus::GetLongNames (const std::string & name) const
+{
+    std::set<std::string>  found;
+
+
+
+    for (const FullSendDoneDisk & disk : m_snapshot.disks)
+    {
+        for (const std::string & file : { disk.row.file, disk.row.duplicateOf })
+        {
+            if (file.size() > name.size() && file.find (name) != std::string::npos)
+            {
+                found.insert (file);
+            }
+        }
+    }
+
+    return found;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  FullSendStatus::IsInLongName
+//
+//  Whether the occurrence of `name` at `at` is part of one of longNames.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool FullSendStatus::IsInLongName (const std::string & text, size_t at, const std::string & name, const std::set<std::string> & longNames)
+{
+    for (const std::string & longName : longNames)
+    {
+        for (size_t in = longName.find (name); in != std::string::npos; in = longName.find (name, in + 1))
+        {
+            if (at >= in && text.compare (at - in, longName.size(), longName) == 0)
+            {
+                return true;
+            }
+        }
+    }
+
+    return false;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  FullSendStatus::ReplaceName
+//
+//  Each whole occurrence of oldName in the text: one with no character before
+//  or after it that could be part of a file name, so 0001.woz in 0001.woz.bak
+//  is left alone. A file name can have spaces, so each longer one of an image
+//  is checked too. Whether any was replaced.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool FullSendStatus::ReplaceName (std::string & ioText, const std::string & oldName, const std::string & newName, const std::set<std::string> & longNames)
+{
+    bool    replaced = false;
+    size_t  at       = ioText.find (oldName);
+
+
+
+    while (at != std::string::npos)
+    {
+        size_t  end     = at + oldName.size();
+        bool    goesOn  = end < ioText.size() && (std::isalnum ((unsigned char) ioText[end]) || (ioText[end] == '.' && end + 1 < ioText.size() && std::isalnum ((unsigned char) ioText[end + 1])));
+        bool    isInner = at > 0 && (std::isalnum ((unsigned char) ioText[at - 1]) || strchr ("-_.", ioText[at - 1]) != nullptr);
+        bool    isWhole = !goesOn && !isInner && !IsInLongName (ioText, at, oldName, longNames);
+
+        if (isWhole)
+        {
+            ioText.replace (at, oldName.size(), newName);
+            replaced = true;
+            end      = at + newName.size();
+        }
+
+        at = ioText.find (oldName, end);
+    }
+
+    return replaced;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  FullSendStatus::SetBoot
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -727,13 +908,17 @@ void FullSendStatus::SetBoot (const std::string & file, const std::string & boot
 
 
 
+    std::string      now = GetNameNow (file);
+
+
+
     for (FullSendDoneDisk & disk : m_snapshot.disks)
     {
-        if (disk.row.file == file)
+        if (disk.row.file == now)
         {
             disk.row.boot    = boot;
             disk.row.fsCheck = fsCheck;
-            disk.row.file    = renamedTo.empty() ? file : renamedTo;
+            disk.row.file    = renamedTo.empty() ? now : renamedTo;
         }
     }
 

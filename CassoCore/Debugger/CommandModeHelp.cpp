@@ -117,7 +117,7 @@ static constexpr CommandModeHelp::Entry  s_kWinDbg[] =
     { "pa",       C::RunningAndStepping, "pa addr",           "Run to addr",                                 "G"             },
     { "ta",       C::RunningAndStepping, "ta addr",           "Run to addr",                                 "G"             },
     { "bp",       C::Breakpoints,        "bp addr",           "Set an execution breakpoint",                 "BP BPX"        },
-    { "ba",       C::Breakpoints,        "ba r1|w1|e1 addr",  "Break on a read, write or execution of addr", "BPM BPMR BPMW" },
+    { "ba",       C::Breakpoints,        "ba r1|w1|e1 addr",  "Break on r (read or write), w or e (execute)", "BPM BPMR BPMW" },
     { "bl",       C::Breakpoints,        "bl",                "List the breakpoints",                        "BPL"           },
     { "bc",       C::Breakpoints,        "bc id",             "Clear a breakpoint",                          "BPC"           },
     { "bd",       C::Breakpoints,        "bd id",             "Disable a breakpoint",                        "BPD"           },
@@ -140,7 +140,7 @@ static constexpr CommandModeHelp::Entry  s_kWinDbg[] =
     { ".formats", C::SessionAndSettings, ".formats expr",     "Show a value in every base",                  "CALC"          },
     { "l+s",      C::SymbolsAndSource,   "l+s",               "Step by source line",                         "SRC"           },
     { "l-s",      C::SymbolsAndSource,   "l-s",               "Step by instruction",                         "SRC"           },
-    { "lsa",      C::SymbolsAndSource,   "lsa",               "Show the source line at the PC",              "SRC"           },
+    { "lsa",      C::SymbolsAndSource,   "lsa [file:line]",   "Show the source at a line or at the PC",      "SRC"           },
     { ".help",    C::SessionAndSettings, ".help [word]",      "This list, or one command",                   "HELP ?"        },
 };
 
@@ -638,9 +638,31 @@ const char * CommandModeHelp::GetNumberNote (CommandMode mode)
     switch (mode)
     {
         case CommandMode::Monitor:   return "Numbers are hex digits, with no prefix.";
-        case CommandMode::GSSquared: return "A bare number is hex; 0n marks decimal, as in 0n192.";
-        case CommandMode::WinDbg:    return "A bare number is hex; 0x or $ also marks hex, and 0n marks decimal, as in 0n192.";
-        default:                     return "A bare number is hex; $ also marks hex, and # or 0n marks decimal, as in 0n192.";
+        case CommandMode::GSSquared: return "A bare number is hex; $ or 0x also marks hex, and 0n marks decimal, as in 0n192.";
+        case CommandMode::WinDbg:    return "A bare number is hex; $ or 0x also marks hex, and 0n marks decimal, as in 0n192.";
+        default:                     return "A bare number is hex; $, 0x or # also marks hex, and 0n marks decimal, as in 0n192.";
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CommandModeHelp::GetNumberSyntax
+//
+//  The Monitor's / lines and Casso mode read numbers as AppleWin mode does.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+NumberSyntax CommandModeHelp::GetNumberSyntax (CommandMode mode)
+{
+    switch (mode)
+    {
+        case CommandMode::GSSquared: return NumberSyntax::GSSquared;
+        case CommandMode::WinDbg:    return NumberSyntax::WinDbg;
+        default:                     return NumberSyntax::AppleWin;
     }
 }
 

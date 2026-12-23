@@ -71,7 +71,7 @@ std::shared_ptr<const DriveHeadState> InspectorStatusPublisher::Get (int drive) 
 
 
 
-    return (drive >= 0 && drive < kDriveCount) ? m_states[drive] : nullptr;
+    return (drive >= 0 && drive < static_cast<int> (m_states.size())) ? m_states[drive] : nullptr;
 }
 
 
@@ -87,25 +87,26 @@ std::shared_ptr<const DriveHeadState> InspectorStatusPublisher::Get (int drive) 
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void InspectorStatusPublisher::Publish (const Disk2Controller * controller, IInspectorDiskSource & source, const Apple3DiskController * apple3)
+void InspectorStatusPublisher::Publish (const vector<const Disk2Controller *> & controllers, IInspectorDiskSource & source, const Apple3DiskController * apple3)
 {
-    std::array<std::shared_ptr<const DriveHeadState>, kDriveCount>  next;
-    std::shared_ptr<const DriveHeadState>                           previous;
-    int                                                             drives   = GetDriveCount (apple3);
+    vector<std::shared_ptr<const DriveHeadState>>  next;
+    std::shared_ptr<const DriveHeadState>          previous;
+    int                                            perController = GetDriveCount (apple3);
+    int                                            driveCount    = static_cast<int> (controllers.size()) * perController;
 
 
 
     if (m_isActive)
     {
-        for (int drive = 0; drive < drives; drive++)
+        for (int drive = 0; drive < driveCount; drive++)
         {
-            previous    = Get (drive);
-            next[drive] = std::make_shared<const DriveHeadState> (Build (controller, source, drive, previous.get(), apple3));
+            previous = Get (drive);
+            next.push_back (std::make_shared<const DriveHeadState> (Build (controllers[drive / perController], source, drive, previous.get(), apple3)));
         }
 
         std::scoped_lock  lock (m_lock);
 
-        m_states = next;
+        m_states = std::move (next);
     }
 }
 
@@ -116,6 +117,9 @@ void InspectorStatusPublisher::Publish (const Disk2Controller * controller, IIns
 ////////////////////////////////////////////////////////////////////////////////
 //
 //  InspectorStatusPublisher::Build
+//
+//  The drive is one of its controller's drives, and `source` has it by its index
+//  among all of them.
 //
 //  The selected drive is the one that turns while the motor runs: it reads,
 //  writes, or has its write dropped. The counts generation steps whenever a
@@ -129,7 +133,7 @@ DriveHeadState InspectorStatusPublisher::Build (const Disk2Controller * controll
     DriveHeadState         state;
     InspectorDiskIdentity  identity;
     const DiskImage *      image    = source.GetImage (drive, identity);
-    int                    line     = GetLine (apple3, drive);
+    int                    line     = GetLine (apple3, drive % GetDriveCount (apple3));
     int                    slot     = 0;
 
 

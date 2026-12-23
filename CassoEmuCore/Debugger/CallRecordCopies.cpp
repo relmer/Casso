@@ -769,6 +769,7 @@ void CallRecordCopies::WriteFrame (
     out.push_back (frame.stack.GetBank());
 
     WriteWord   (out, frame.stack.GetAddress());
+    WriteWord   (out, frame.source);
     WriteNumber (out, frame.cycle);
 
     out.push_back (flags);
@@ -1020,6 +1021,9 @@ HRESULT CallRecordCopies::ReadFrame (
     CHR (hr);
 
     hr = ReadStack (reader, outFrame.stack);
+    CHR (hr);
+
+    hr = ReadWord (reader, outFrame.source);
     CHR (hr);
 
     hr = ReadNumber (reader, outFrame.cycle);

@@ -67,10 +67,10 @@ DiskImageFacts DiskImageFacts::Read (IDiskFileIo & fileIo, const std::string & p
 //
 //  DiskImageFacts::FromClass
 //
-//  A Disk II mounts sector, nibble and WOZ images. A 5.25-inch image in a
-//  2IMG or Disk Copy container is blocks, so it goes on a 3.5-inch drive,
-//  which takes a 140K block image. A 3.5-inch WOZ image isn't one the block
-//  drives read.
+//  A Disk II mounts sector, nibble, WOZ and 2IMG images. A 5.25-inch image in
+//  a Disk Copy container is blocks, so it goes on a 3.5-inch drive, which
+//  takes a 140K block image. So does a 3.5-inch WOZ image, which every
+//  3.5-inch drive reads.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -79,7 +79,8 @@ DiskImageFacts DiskImageFacts::FromClass (const ImageClass & imageClass)
     DiskImageFacts  facts;
     bool            isDiskIiLayout = imageClass.layout == ImageLayout::Sector
                                   || imageClass.layout == ImageLayout::Nibble
-                                  || imageClass.layout == ImageLayout::Woz;
+                                  || imageClass.layout == ImageLayout::Woz
+                                  || imageClass.layout == ImageLayout::TwoImg;
 
 
 
@@ -94,7 +95,7 @@ DiskImageFacts DiskImageFacts::FromClass (const ImageClass & imageClass)
     {
         facts.kind = LaunchImageKind::Floppy525;
     }
-    else if (imageClass.blockCount == 0 || imageClass.layout == ImageLayout::Woz)
+    else if (imageClass.blockCount == 0)
     {
         facts.kind = LaunchImageKind::Unsupported;
     }
@@ -216,6 +217,99 @@ LaunchPlan LaunchPlacement::Place (
     }
 
     return plan;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  LaunchPlacement::PlaceSecond
+//
+//  The refusals are complete sentences, for a message box and for the MCP
+//  server. Drive 2 is on drive 1's card or port,
+//  so the first image has to be a 5.25-inch one too.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void LaunchPlacement::PlaceSecond (
+    LaunchPlan            & plan,
+    const DiskImageFacts  & facts,
+    const std::string     & imagePath,
+    const StockMachine    & machine)
+{
+    std::wstring  reason;
+
+
+
+    if (!facts.IsFloppy525())
+    {
+        reason = L"It isn't a 5.25-inch disk image.";
+    }
+    else if (plan.disk1Path.empty())
+    {
+        reason = L"The first image isn't a 5.25-inch disk image.";
+    }
+    else if (!TryAddDrive2 (plan.config, machine))
+    {
+        reason = std::format (L"The {} takes only one 5.25-inch drive.", machine.label);
+    }
+
+    if (!reason.empty())
+    {
+        plan         = LaunchPlan();
+        plan.refusal = std::format (L"{} can't go in drive 2. {}", fs::path (imagePath).filename().wstring(), reason);
+        return;
+    }
+
+    plan.disk2Path = imagePath;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  LaunchPlacement::TryAddDrive2
+//
+//  Attaches a drive to the second connector of the Disk II card, or a Disk
+//  IIc to the //c's disk port, after any 3.5-inch drives there. The //c Plus
+//  takes one 5.25-inch drive, which is drive 1.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool LaunchPlacement::TryAddDrive2 (MachineConfig & config, const StockMachine & machine)
+{
+    bool        isAdded  = false;
+    PortConfig  drive;
+
+
+
+    if (machine.hasSlots)
+    {
+        return config.SetDiskIiPortAttached (1, true);
+    }
+
+    if (!machine.has525)
+    {
+        return false;
+    }
+
+    isAdded = config.CountDiskPortFloppies() > 0 || config.SetDiskPortAttached (true);
+
+    for (PortConfig & port : config.ports)
+    {
+        if (!isAdded && port.name == "disk")
+        {
+            drive.device = kpszDiskIicDevice;
+            port.chain.push_back (drive);
+            isAdded = true;
+        }
+    }
+
+    return isAdded;
 }
 
 

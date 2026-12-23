@@ -5,7 +5,7 @@
 ```text
 Casso.exe --open <image> [--machine <id>] [--title <text>]
 Casso.exe --prompt-for-machine <image> [--title <text>]
-Casso.exe --launch <image> [--machine <id>] [--title <text>]
+Casso.exe --launch <image> [--disk2 <image>] [--machine <id>] [--title <text>]
 ```
 
 - `<id>`: Apple2, Apple2Plus, Apple2e, Apple2eEnhanced, Apple2c,
@@ -19,7 +19,9 @@ Casso.exe --launch <image> [--machine <id>] [--title <text>]
   "(temporary)".
 - Casso accepts one of `--open`, `--prompt-for-machine` and `--launch`, and none of them
   with `--disk1`, `--disk2`, `--hd` or `--smartport`: the placement chooses
-  the drive.
+  the drive. The exception is `--launch` with `--disk2`, for a 5.25-inch image
+  in drive 2 when the first image is one too. A machine without a drive 2 gets
+  one, except the //c Plus, which takes only one 5.25-inch drive.
 - A relaunch after a self-update drops all three and `--machine`.
 - Exit status: 0 after the window closes, or when the picker is closed; the
   bad-command-line status for an unknown id or a missing image. A machine
@@ -30,9 +32,8 @@ Help lines (FR-317):
 
 ```text
 --launch <image>   Boot this image in a temporary copy of the saved machine, with
-                   the cards and drives the image requires added. Changes made
-                   while it runs, to the machine or to Casso's settings, aren't
-                   saved.
+                   the cards and drives the image requires added. You can give
+                   an image for drive 2 as well.
 --open <image>     Boot this image in the saved machine. When the machine can't
                    take the image as it is, choose a machine instead.
 --prompt-for-machine <image>   Prompts for the machine to boot this image in.
@@ -89,7 +90,13 @@ Registering removes the Open in Casso on submenu an earlier build wrote:
 - An unknown model: "Unknown machine 'Foo'. Expected Apple2,
   Apple2Plus, Apple2e, Apple2eEnhanced, Apple2c or Apple2cPlus."
 - A drive switch with one of them: "--open chooses the drive, so it can't be
-  combined with --disk1, --disk2, --hd or --smartport."
+  combined with --disk1, --disk2, --hd or --smartport." For `--launch`:
+  "--launch chooses the drive, so it can't be combined with --disk1, --hd or
+  --smartport."
+- An image given with `--disk2` that drive 2 can't take: "<name> can't go in
+  drive 2.", then "It isn't a 5.25-inch disk image.", "The first image isn't a
+  5.25-inch disk image." or "The Apple //c Plus takes only one 5.25-inch
+  drive."
 - Two of them: "Error: conflicting options / Use one of --launch, --open,
   and --prompt-for-machine."
 

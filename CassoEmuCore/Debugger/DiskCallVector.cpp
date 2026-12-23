@@ -42,7 +42,7 @@ Word DiskCallVector::GetVectorAddress (const DiskBreakSpec & spec, int slot)
 
 
 
-    return (spec.event == DiskEvent::RwtsCall) ? kRwtsVector : (Word) (base + 2 * slot);
+    return (spec.event == DiskEvent::RwtsCall) ? kRwtsVector : (Word) (base + 2 * spec.slot.value_or (slot));
 }
 
 
@@ -106,14 +106,16 @@ void DiskCallVector::AddVectorBytes (const DiskBreakSpec & spec, int slot, std::
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-bool DiskCallVector::IsRequestMatch (const DiskBreakSpec & spec, const IDebugExpressionContext & context)
+bool DiskCallVector::IsRequestMatch (const DiskBreakSpec & spec, int mainSlot, const IDebugExpressionContext & context)
 {
-    DiskCallRequest  request = ReadRequest (spec, context);
-    bool             isDrive = spec.drive == DiskDriveFilter::Either || request.drive == DiskBreakSpec::GetDriveNumber (spec.drive);
+    DiskCallRequest  request  = ReadRequest (spec, context);
+    bool             isEither = spec.drive == DiskDriveFilter::Either;
+    bool             isDrive  = isEither || request.drive == DiskBreakSpec::GetDriveNumber (spec.drive);
+    bool             isSlot   = (isEither && !spec.slot.has_value()) || request.slot == spec.slot.value_or (mainSlot);
 
 
 
-    return isDrive &&
+    return isDrive && isSlot &&
            (!spec.volume.has_value()  || *spec.volume  == request.volume)  &&
            (!spec.track.has_value()   || *spec.track   == request.track)   &&
            (!spec.sector.has_value()  || *spec.sector  == request.sector)  &&

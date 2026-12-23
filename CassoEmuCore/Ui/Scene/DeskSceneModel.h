@@ -21,9 +21,9 @@
 //
 //  Vertices stay in the model's own space (X right, Y back from the front
 //  face, Z up, millimeters); the scene's world matrices carry the Y-up axis
-//  remap and placement. Sub-mesh identity is BY MATERIAL COLOR (the printer
-//  scene's precedent): the generators and any Tinkercad-refined replacement
-//  agree on Kd values, not on names -- the parser drops names entirely.
+//  remap and placement. Sub-mesh identity is BY MATERIAL NAME, as the
+//  generators write it; a finish (pebbled or recessed black) is matched by
+//  its Kd.
 //
 //  The sag sphere's radius is DERIVED from the measured glass mesh (rect,
 //  corner plane, center depth) rather than assumed, so a regenerated or
@@ -466,12 +466,8 @@ public:
     static constexpr const char *  s_kpszFrontAnchor = "front_anchor";
 
     // Sub-mesh identity colors, shared with scripts/modelgen/. Matching is
-    // by value with kKdEpsilon, exactly as Printer3DScene matches its LEDs,
-    // so a Tinkercad-refined model that keeps the palette keeps working.
-    //
-    // Only the FINISH markers below are still read this way. The identity
-    // ones are kept for the moment because Printer3DScene still matches its
-    // own models by color.
+    // by value with kKdEpsilon. Only the FINISH markers below are still read
+    // this way; parts are identified by material name.
     static constexpr float  kGlassKd[3]       = { 0.050f, 0.090f, 0.070f };
     static constexpr float  kMonitorLampKd[3] = { 0.290f, 0.870f, 0.380f };
     static constexpr float  kDriveLampKd[3]   = { 0.900f, 0.120f, 0.100f };
@@ -566,15 +562,26 @@ public:
     static constexpr const char *  s_kpszTiltUp   = "tilt_up";
     static constexpr const char *  s_kpszTiltDown = "tilt_down";
 
-private:
-    static bool  ColorMatches   (float r, float g, float b, const float kd[3]);
+    // The loading steps the printer scene's model uses too.
+    static bool  ColorMatches     (float r, float g, float b, const float kd[3]);
+
     // `smooth` is the three per-corner normals the baked mesh carries for
     // this triangle, or null to fall back on the face normal. Carried
     // normals are what let a curved surface shade smoothly across however
     // few triangles approximate it.
-    void         AppendLitTri   (std::vector<Dxui3DRenderer::Vertex>     & out,
-                                 const struct ObjTriangle                & tri,
-                                 const std::array<float, 3>              * smooth);
+    static void  AppendLitTri     (std::vector<Dxui3DRenderer::Vertex>     & out,
+                                   const struct ObjTriangle                & tri,
+                                   const std::array<float, 3>              * smooth);
+
+    // True when the triangle wears a finish marker (pebbled or recessed
+    // black) rather than a color; ApplyPlateFinish then turns the vertices
+    // from `first` on into that finish.
+    static bool  IsPlateFinish    (const struct ObjTriangle & tri);
+    static void  ApplyPlateFinish (const struct ObjTriangle            & tri,
+                                   std::vector<Dxui3DRenderer::Vertex> & verts,
+                                   size_t                                first);
+
+private:
     static void  AppendFlatTri  (std::vector<Dxui3DRenderer::Vertex> & out, const struct ObjTriangle & tri);
 
     HRESULT  BuildGlassSurface  ();

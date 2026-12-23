@@ -11,6 +11,7 @@
 #include "Debugger/EffectiveAddress.h"
 #include "Debugger/IDebugExpressionContext.h"
 #include "Debugger/IDebugTarget.h"
+#include "Debugger/InstructionSemantics.h"
 #include "Debugger/WatchpointTable.h"
 
 
@@ -107,6 +108,11 @@ bool DebugStopMonitor::ShouldStopBefore (Word pc)
     }
 
     if (m_beamBreaks.Poll())
+    {
+        return true;
+    }
+
+    if (TryGetUnstableStop (pc, m_unstableMnemonic))
     {
         return true;
     }
@@ -303,7 +309,70 @@ void DebugStopMonitor::SetUnwrittenBreak (bool isOn)
 bool DebugStopMonitor::HasStopConditions() const
 {
     return m_breakpoints.HasEnabledStopCondition() || m_watchpoints.HasEnabled() || m_beamBreaks.IsArmed() || m_monitorReturn.has_value() ||
-           m_isUnwrittenBreak;
+           m_isUnwrittenBreak || m_isUnstableBreak;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DebugStopMonitor::IsUnstable
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DebugStopMonitor::IsUnstable (const Microcode & entry)
+{
+    return entry.isLegal && InstructionSemantics::IsUnstable (entry.operation);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DebugStopMonitor::HasUnstableOpcodes
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DebugStopMonitor::HasUnstableOpcodes() const
+{
+    const Microcode  * set = m_target.GetInstructionSet();
+
+
+
+    return set != nullptr && std::any_of (set, set + kOpcodeCount, IsUnstable);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DebugStopMonitor::TryGetUnstableStop
+//
+//  The mnemonic of the opcode at pc, while the break is on and the opcode is
+//  an unstable one.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DebugStopMonitor::TryGetUnstableStop (Word pc, std::string & mnemonic) const
+{
+    const Microcode  * set    = m_target.GetInstructionSet();
+    Byte               opcode = 0;
+
+
+
+    if (!m_isUnstableBreak || set == nullptr || !m_target.TryPeek (pc, opcode) || !IsUnstable (set[opcode]))
+    {
+        return false;
+    }
+
+    mnemonic = set[opcode].instructionName;
+    return true;
 }
 
 
@@ -318,13 +387,17 @@ bool DebugStopMonitor::HasStopConditions() const
 //  or a breakpoint on anything but an address or an opcode is armed: those
 //  are tested before or during any instruction, and a watchpoint hit reports
 //  the address of the instruction that made it. Otherwise only the pages
-//  with an address breakpoint or the Monitor's return, and the opcodes a
-//  breakpoint specifies.
+//  with an address breakpoint or the Monitor's return, the opcodes a
+//  breakpoint specifies, and the unstable opcodes while BRKUNSTABLE is on.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void DebugStopMonitor::BuildHookFilter (DebugHookFilter & filter, bool isEvery)
 {
+    const Microcode  * set = m_target.GetInstructionSet();
+
+
+
     isEvery = isEvery || m_watchpoints.HasEnabled() || m_beamBreaks.IsArmed() || m_isUnwrittenBreak;
 
     filter       = DebugHookFilter();
@@ -343,6 +416,12 @@ void DebugStopMonitor::BuildHookFilter (DebugHookFilter & filter, bool isEvery)
             for (int page = entry.first >> 8; page <= (entry.last >> 8); ++page)
             {
                 filter.pages[page] = true;
+            }
+
+            //  A source line's other addresses can be on other pages.
+            for (Word address : entry.moreAddresses)
+            {
+                filter.pages[address >> 8] = true;
             }
 
             break;
@@ -371,6 +450,15 @@ void DebugStopMonitor::BuildHookFilter (DebugHookFilter & filter, bool isEvery)
         default:
             isEvery = true;
             break;
+        }
+    }
+
+    for (int opcode = 0; m_isUnstableBreak && set != nullptr && opcode < kOpcodeCount; opcode++)
+    {
+        if (IsUnstable (set[opcode]))
+        {
+            filter.opcodes[opcode] = true;
+            filter.opcodesStop     = true;
         }
     }
 
@@ -528,6 +616,11 @@ void DebugStopMonitor::AttachHit (StopEvent & event)
         event.reason = StopReason::Watchpoint;
         event.watch  = m_beforeHit;
     }
+    else if (event.reason == StopReason::Breakpoint && !m_unstableMnemonic.empty())
+    {
+        event.reason   = StopReason::UnstableOpcode;
+        event.mnemonic = m_unstableMnemonic;
+    }
     else if (event.reason == StopReason::Breakpoint)
     {
         //  A reverse run's landing has its breakpoint already.
@@ -642,12 +735,14 @@ void DebugStopMonitor::AttachDiskReport (StopEvent & event)
 void DebugStopMonitor::AttachDiskCallReport (StopEvent & event)
 {
     DebugDiskState  state;
+    DebugDiskState  other;
     DiskReport      report;
     Breakpoint      entry;
+    int             mainSlot  = m_breakpoints.GetMainDiskSlot();
     bool            isStopped = event.breakpointId.has_value() && m_breakpoints.TryFind (*event.breakpointId, entry);
     auto            found     = std::ranges::find_if (m_breakpoints.GetAll(), [&] (const Breakpoint & candidate)
     {
-        return candidate.enabled && candidate.IsDiskCall() && candidate.resolved == event.pc && DiskCallVector::IsRequestMatch (*candidate.disk, m_context);
+        return candidate.enabled && candidate.IsDiskCall() && candidate.resolved == event.pc && DiskCallVector::IsRequestMatch (*candidate.disk, mainSlot, m_context);
     });
 
 
@@ -658,12 +753,23 @@ void DebugStopMonitor::AttachDiskCallReport (StopEvent & event)
     }
 
     entry = entry.IsDiskCall() ? entry : *found;
-    m_target.TryGetDiskState (state);
-
     report.breakpointId = entry.id;
     report.event        = entry.disk->event;
     report.request      = DiskCallVector::ReadRequest (*entry.disk, m_context);
-    report.vector       = DiskCallVector::GetVectorAddress (*entry.disk, state.slot);
+    report.vector       = DiskCallVector::GetVectorAddress (*entry.disk, mainSlot);
+
+    //  The card whose slot the request is for, or the main card.
+    m_target.TryGetDiskState (IDebugTarget::kMainDiskBay, state);
+
+    for (int bay : m_target.GetDiskBays())
+    {
+        if (bay != IDebugTarget::kMainDiskBay && m_target.TryGetDiskState (bay, other) && other.slot == report.request->slot)
+        {
+            state               = other;
+            report.isSecondCard = true;
+        }
+    }
+
     report.slot         = state.slot;
     report.drive        = std::clamp (report.request->drive - 1, 0, 1);
     report.quarterTrack = state.quarterTrack[report.drive];
@@ -741,6 +847,7 @@ void DebugStopMonitor::OnStopped()
     m_target.ClearUnwrittenStop();
     m_lastBreakpointId.reset();
     m_beforeHit.reset();
+    m_unstableMnemonic.clear();
     m_monitorReturned = false;
 }
 
@@ -807,7 +914,9 @@ void DebugStopMonitor::OnRunStarting()
 //  DebugStopMonitor::OnMachineChanged
 //
 //  A different machine makes every stored cause meaningless. With
-//  isKeepingStops the breakpoints stay, so the last one's id does too.
+//  isKeepingStops the breakpoints stay, so the last one's id does too, and
+//  so do the beam breaks and the read-before-written break. The unstable
+//  opcode break stays only on a CPU that has those opcodes.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -820,9 +929,17 @@ void DebugStopMonitor::OnMachineChanged (bool isKeepingStops)
 
     m_watchpoints.ClearPending();
     m_target.ClearUnwrittenStop();
-    m_beamBreaks.ClearAll();
-    m_isUnwrittenBreak = false;
-    m_target.SetUnwrittenBreak (false);
+
+    if (!isKeepingStops)
+    {
+        m_beamBreaks.ClearAll();
+        m_isUnwrittenBreak = false;
+    }
+
+    m_isUnstableBreak = m_isUnstableBreak && isKeepingStops && HasUnstableOpcodes();
+    m_unstableMnemonic.clear();
+
+    m_target.SetUnwrittenBreak (m_isUnwrittenBreak);
     m_beforeHit.reset();
     m_monitorReturn.reset();
     m_monitorReturned = false;
@@ -860,8 +977,8 @@ void DebugStopMonitor::OnReset()
 //
 //  DebugStopMonitor::ClearBreaks
 //
-//  The video, beam and read before written breaks, which go with the
-//  breakpoints.
+//  The video, beam, read before written and unstable opcode breaks, which go
+//  with the breakpoints.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -869,4 +986,5 @@ void DebugStopMonitor::ClearBreaks()
 {
     m_beamBreaks.ClearAll();
     SetUnwrittenBreak (false);
+    SetUnstableBreak  (false);
 }

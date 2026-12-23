@@ -2,9 +2,12 @@
 
 #include "Devices/BlockDevice/AppleScsiCard.h"
 #include "Devices/BlockDevice/BlockDeviceCatalog.h"
+#include "Devices/BlockDevice/BlockWriteLog.h"
 #include "Devices/BlockDevice/ProFileCard.h"
 #include "Devices/BlockDevice/ScsiHardDisk.h"
+#include "Debugger/Reverse/HistoryStatus.h"
 #include "Debugger/Reverse/ReverseController.h"
+#include "Debugger/Reverse/ReverseHost.h"
 #include "Devices/BlockDevice/SiderCard.h"
 #include "Core/JsonParser.h"
 #include "Core/JsonWriter.h"
@@ -14,6 +17,7 @@
 #include "Ui/Dialogs/DialogDefinition.h"
 #include "Ui/Settings/SettingsPanelState.h"
 #include "../EmuTests/FakeDiskFileIo.h"
+#include "../EmuTests/ReverseSessionRig.h"
 #include "../EmuTests/TestMachine.h"
 
 using namespace Microsoft::VisualStudio::CppUnitTestFramework;
@@ -489,6 +493,58 @@ public:
     }
 
 
+    //  A disk that is in memory since its file changed was reported then. Going
+    //  on from the past doesn't report it again, or count it as written to,
+    //  which would save a copy when the user picks the changed file.
+    TEST_METHOD (History_GoingOnWithAnUnsavedDiskDoesNotReportItAgain)
+    {
+        FakeDiskFileIo   io;
+        ReverseSettings  settings;
+        ReverseResult    result;
+        HRESULT          hr      = S_OK;
+        int              reports = 0;
+        uint64_t         before  = 0;
+        size_t           files   = 0;
+        std::string      newPath;
+
+
+
+        AddFile (io, kOldPath, kHardDiskBlocks);
+
+        TestMachine        machine    ("Apple2eEnhanced", TestMachine::Slots::Empty, { ScsiCard (kOldPath) }, io);
+        ReverseController  controller (machine);
+
+        machine.GetStorage().SetHardDiskReturnListener ([&reports] (int, int, const std::string &, HRESULT) { reports++; });
+
+        settings.keyframes.budgetBytes = kHistoryBudgetBytes;
+
+        hr = controller.Start (settings);
+        AssertSucceeded (hr, L"Start");
+
+        machine.GetRunner().RunCycles (kRunCycles);
+        before = machine.GetRunner().GetPosition();
+        machine.GetRunner().RunCycles (kRunCycles);
+
+        io.files[kOldPath][0]             = kLaterMark;
+        io.stamps[kOldPath].modifiedUnix += 50;
+        files                             = io.files.size();
+        AssertSucceeded (Target (machine).GetMedia().MoveToMemory (io), L"MoveToMemory");
+
+        hr = controller.GetSeeker().SeekToPosition (before, result);
+        AssertSucceeded (hr, L"SeekToPosition");
+
+        hr = controller.GetSeeker().OnMachineChanged();
+        AssertSucceeded (hr, L"OnMachineChanged");
+
+        Assert::AreEqual (0, reports);
+        Assert::IsTrue   (Target (machine).GetMedia().IsInMemoryCopy());
+
+        AssertSucceeded (Target (machine).GetMedia().FlushOrSaveBeside (io, ImageFlush::Writes, newPath), L"FlushOrSaveBeside");
+        Assert::IsTrue   (newPath.empty(), L"no new writes, so no copy");
+        Assert::AreEqual (files, io.files.size());
+    }
+
+
     //  WITH THE OLD FILE GONE, THE IMAGE STAYS IN MEMORY AFTER GOING ON FROM
     //  BEFORE A CHANGE, and the failure is reported, for a notice.
     TEST_METHOD (History_GoingOnWithTheOldFileGoneKeepsTheImageInMemory)
@@ -608,8 +664,8 @@ public:
 
         AssertSucceeded (Target (machine).GetMedia().WriteBlock (kAfterBlock, after), L"WriteBlock in memory");
 
-        hr = machine.GetStorage().SaveHardDiskAs (kScsiSlot, 0, kSavedPath, error);
-        AssertSucceeded (hr, L"SaveHardDiskAs");
+        hr = machine.GetStorage().SaveImageAs (true, kScsiSlot, 0, kSavedPath, error);
+        AssertSucceeded (hr, L"SaveImageAs");
 
         Assert::IsFalse (Target (machine).GetMedia().IsInMemoryCopy(), L"the image is on the new file");
         Assert::AreEqual (std::string (kSavedPath), Target (machine).GetMedia().GetPath());
@@ -685,6 +741,324 @@ public:
     }
 
 
+    //  A REPLAY WITH A HARD DISK MATCHES EACH KEYFRAME IT ARRIVES AT: running
+    //  on from the past to live, which checks each one, doesn't cut the
+    //  history. Stopping empties the disk's write log.
+    TEST_METHOD (History_AReplayWithAHardDiskMatchesItsKeyframes)
+    {
+        FakeDiskFileIo       io;
+        ReverseSettings      settings;
+        ReverseResult        result;
+        HRESULT              hr      = S_OK;
+        uint64_t             liveEnd = 0;
+        std::vector<Byte>    written (512, kLaterMark);
+        std::vector<Byte>    block   (512, 0);
+
+
+
+        AddFile (io, kOldPath, kHardDiskBlocks);
+
+        TestMachine        machine    ("Apple2eEnhanced", TestMachine::Slots::Empty, { ScsiCard (kOldPath) }, io);
+        ReverseController  controller (machine);
+
+        AssertSucceeded (Target (machine).GetMedia().WriteBlock (kLaterBlock, written));
+
+        settings.keyframes.budgetBytes    = kHistoryBudgetBytes;
+        settings.keyframes.intervalCycles = KeyframeSettings::kFrameCycles;
+
+        hr = controller.Start (settings);
+        AssertSucceeded (hr, L"Start");
+
+        machine.GetRunner().RunCycles (kRunCycles);
+
+        liveEnd = machine.GetRunner().GetPosition();
+
+        hr = controller.GetSeeker().SeekToPosition (1, result);
+        AssertSucceeded (hr, L"SeekToPosition near the start");
+
+        AssertSucceeded (Target (machine).GetMedia().ReadBlock (kLaterBlock, block));
+        Assert::AreEqual (kLaterMark, block[0], L"a block written before history began");
+
+        while (machine.GetRunner().GetPosition() < liveEnd)
+        {
+            machine.GetRunner().StepOne();
+        }
+
+        Assert::IsTrue   (controller.GetKeyframes().GetArena().GetCount() > 2, L"the run passed several keyframes");
+        Assert::AreEqual<size_t> (0, controller.GetSeeker().GetCutCount(), L"the replay matched every keyframe");
+
+        AssertSucceeded (Target (machine).GetMedia().WriteBlock (kAfterBlock, written));
+        Assert::AreEqual<size_t> (1, Target (machine).GetMedia().GetWriteLog()->GetEntryCount());
+
+        controller.Stop();
+
+        AssertSucceeded (Target (machine).GetMedia().WriteBlock (kAfterBlock, written));
+        Assert::AreEqual<size_t> (0, Target (machine).GetMedia().GetWriteLog()->GetEntryCount(), L"no write is added with history off");
+    }
+
+
+    //  A GUEST'S DISK WRITES REPLAY AS THEY WERE MADE: from a point in the
+    //  past, running on to live makes the same writes, with the machine, the
+    //  image and its file as they were. Each keyframe loads its blocks after.
+    TEST_METHOD (History_AGuestsWritesReplayTheSame)
+    {
+        FakeDiskFileIo     io;
+        BlocksByPosition   blocksAt;
+        ReverseResult      result;
+        HRESULT            hr         = S_OK;
+        uint64_t           middle     = 0;
+        uint64_t           middleSum  = 0;
+        uint64_t           liveEnd    = 0;
+        uint64_t           liveSum    = 0;
+        std::vector<Byte>  middleBlocks;
+        std::vector<Byte>  liveBlocks;
+
+
+
+        AddFile (io, kOldPath, kHardDiskBlocks);
+
+        TestMachine        machine    ("Apple2eEnhanced", TestMachine::Slots::Empty, { ScsiCard (kOldPath) }, io);
+        ReverseController  controller (machine);
+
+        StartGuest (machine, controller, blocksAt);
+
+        RunGuest (machine, kRunCycles);
+        middle       = machine.GetRunner().GetPosition();
+        middleSum    = ReverseSessionRig::Checksum (machine);
+        middleBlocks = ReadGuestBlocks (machine);
+
+        RunGuest (machine, kRunCycles);
+        machine.GetRefs().keyboard->PressKey (kGuestKey);
+        RunGuest (machine, kRunCycles);
+
+        liveEnd    = machine.GetRunner().GetPosition();
+        liveSum    = ReverseSessionRig::Checksum (machine);
+        liveBlocks = ReadGuestBlocks (machine);
+
+        CheckGuestBlocks (machine);
+        Assert::IsTrue (controller.GetKeyframes().GetArena().GetCount() > kManyKeyframes);
+        Assert::IsTrue (liveBlocks != middleBlocks);
+
+        hr = controller.GetSeeker().SeekToPosition (middle, result);
+        AssertSucceeded (hr, L"SeekToPosition to the middle");
+
+        Assert::AreEqual (middleSum, ReverseSessionRig::Checksum (machine));
+        Assert::IsTrue   (ReadGuestBlocks (machine) == middleBlocks);
+
+        while (machine.GetRunner().GetPosition() < liveEnd)
+        {
+            machine.GetRunner().StepOne();
+        }
+
+        Assert::AreEqual<size_t> (0, controller.GetSeeker().GetCutCount(), L"the replay matched every keyframe");
+        Assert::AreEqual (liveSum, ReverseSessionRig::Checksum (machine));
+        Assert::IsTrue   (ReadGuestBlocks (machine) == liveBlocks);
+
+        CheckFileMatches  (machine, io);
+        CheckEachKeyframe (machine, controller, blocksAt);
+
+        hr = controller.GetSeeker().SeekToPosition (liveEnd, result);
+        AssertSucceeded (hr, L"SeekToPosition to live");
+        Assert::AreEqual (liveSum, ReverseSessionRig::Checksum (machine));
+    }
+
+
+    //  A RUN THAT GOES ANOTHER WAY FROM THE PAST WRITES OTHER BLOCKS: the
+    //  image and its file have them, keyframes from before the change load the
+    //  blocks they had, and those after it load the new run's.
+    TEST_METHOD (History_AGuestsOtherWritesReplaceTheFuture)
+    {
+        FakeDiskFileIo     io;
+        BlocksByPosition   blocksAt;
+        ReverseResult      result;
+        HRESULT            hr      = S_OK;
+        uint64_t           middle  = 0;
+        uint64_t           liveEnd = 0;
+        size_t             before  = 0;
+        std::vector<Byte>  firstRun;
+        std::vector<Byte>  liveBlocks;
+
+
+
+        AddFile (io, kOldPath, kHardDiskBlocks);
+
+        TestMachine        machine    ("Apple2eEnhanced", TestMachine::Slots::Empty, { ScsiCard (kOldPath) }, io);
+        ReverseController  controller (machine);
+
+        StartGuest (machine, controller, blocksAt);
+
+        RunGuest (machine, kRunCycles);
+        middle = machine.GetRunner().GetPosition();
+        RunGuest (machine, kRunCycles);
+
+        firstRun = ReadGuestBlocks (machine);
+
+        hr = controller.GetSeeker().SeekToPosition (middle, result);
+        AssertSucceeded (hr, L"SeekToPosition to the middle");
+
+        blocksAt.erase (blocksAt.lower_bound (middle), blocksAt.end());
+        before = blocksAt.size();
+
+        machine.GetMemoryBus().WriteByte (kGuestMask, kOtherMask);
+
+        hr = controller.GetSeeker().OnMachineChanged();
+        AssertSucceeded (hr, L"OnMachineChanged");
+
+        RunGuest (machine, kRunCycles);
+
+        liveEnd    = machine.GetRunner().GetPosition();
+        liveBlocks = ReadGuestBlocks (machine);
+
+        CheckGuestBlocks (machine);
+        CheckFileMatches (machine, io);
+
+        Assert::IsTrue (liveBlocks != firstRun);
+        Assert::IsTrue (before > kManyKeyframes);
+        Assert::IsTrue (blocksAt.size() > before + kManyKeyframes);
+
+        CheckEachKeyframe (machine, controller, blocksAt);
+
+        hr = controller.GetSeeker().SeekToPosition (liveEnd, result);
+        AssertSucceeded (hr, L"SeekToPosition to live");
+        Assert::IsTrue   (ReadGuestBlocks (machine) == liveBlocks);
+        CheckFileMatches (machine, io);
+    }
+
+
+    //  STEPPING BACK OVER THE INSTRUCTION THAT WROTE A BLOCK puts the block
+    //  back, and stepping forward again writes it.
+    TEST_METHOD (History_SteppingAcrossAGuestsWrite)
+    {
+        FakeDiskFileIo     io;
+        BlocksByPosition   blocksAt;
+        ReverseResult      result;
+        HRESULT            hr      = S_OK;
+        uint64_t           written = 0;
+        std::vector<Byte>  before;
+        std::vector<Byte>  after;
+
+
+
+        AddFile (io, kOldPath, kHardDiskBlocks);
+
+        TestMachine        machine    ("Apple2eEnhanced", TestMachine::Slots::Empty, { ScsiCard (kOldPath) }, io);
+        ReverseController  controller (machine);
+
+        StartGuest (machine, controller, blocksAt);
+        RunGuest   (machine, kRunCycles);
+
+        before = ReadGuestBlocks (machine);
+        after  = before;
+
+        for (int i = 0; after == before && i < kGuestPassSteps; i++)
+        {
+            machine.GetRunner().StepOne();
+            after = ReadGuestBlocks (machine);
+        }
+
+        Assert::IsTrue (after != before, L"the guest wrote a block");
+
+        written = machine.GetRunner().GetPosition();
+
+        hr = controller.GetStepper().StepBack (result);
+        AssertSucceeded (hr, L"StepBack");
+
+        Assert::AreEqual (written - 1, machine.GetRunner().GetPosition());
+        Assert::IsTrue   (ReadGuestBlocks (machine) == before, L"the block from before the write");
+        CheckFileMatches (machine, io);
+
+        hr = controller.GetSeeker().StepForward (result);
+        AssertSucceeded (hr, L"StepForward");
+
+        Assert::AreEqual (written, machine.GetRunner().GetPosition());
+        Assert::IsTrue   (ReadGuestBlocks (machine) == after, L"the block written");
+        CheckFileMatches (machine, io);
+
+        RunGuest (machine, kRunCycles);
+
+        Assert::AreEqual<size_t> (0, controller.GetSeeker().GetCutCount());
+        CheckGuestBlocks  (machine);
+        CheckEachKeyframe (machine, controller, blocksAt);
+    }
+
+
+    //  DISK WRITES COUNT TOWARD THE HISTORY'S BUDGET: a guest that writes many
+    //  times the budget has less history, and the keyframes and the write log
+    //  together are within the budget at each keyframe.
+    TEST_METHOD (History_DiskWritesCountTowardTheBudget)
+    {
+        constexpr size_t   kSmallBudget = 2 * 1024 * 1024;
+        constexpr int      kFrames      = 120;
+        FakeDiskFileIo     io;
+        BlocksByPosition   blocksAt;
+        size_t             most         = 0;
+        uint64_t           firstWrite   = 0;
+        uint64_t           lastWrite    = 0;
+
+
+
+        AddFile (io, kOldPath, kHardDiskBlocks);
+
+        TestMachine        machine    ("Apple2eEnhanced", TestMachine::Slots::Empty, { ScsiCard (kOldPath) }, io);
+        ReverseController  controller (machine);
+
+        StartGuest (machine, controller, blocksAt, kSmallBudget);
+
+        controller.GetCapturer().SetKeyframeListener (&most, [&] (uint64_t)
+        {
+            most = std::max (most, controller.GetKeyframes().GetArena().GetByteCount() + machine.GetStorage().GetImageHistoryBytes());
+        });
+
+        firstWrite = Target (machine).GetMedia().GetWriteLog()->GetLastVersion();
+        RunGuest (machine, KeyframeSettings::kFrameCycles * kFrames);
+        lastWrite = Target (machine).GetMedia().GetWriteLog()->GetLastVersion();
+
+        Assert::IsTrue (lastWrite - firstWrite > 2 * kSmallBudget / BlockDeviceMedia::kBlockBytes, L"the guest wrote more than the budget");
+        Assert::IsTrue (most > kSmallBudget / 2);
+        Assert::IsTrue (most <= kSmallBudget, std::format (L"{} bytes at most", most).c_str());
+        Assert::IsTrue (controller.GetKeyframes().GetArena().GetInfo (0).position > 0, L"the oldest history is dropped");
+
+        CheckGuestBlocks  (machine);
+        CheckEachKeyframe (machine, controller, blocksAt);
+    }
+
+
+    //  THE MEMORY METER has the disk writes in it: each one adds a block to the
+    //  budget's used bytes.
+    TEST_METHOD (History_TheStatusCountsDiskWrites)
+    {
+        constexpr int      kBudgetMb = 16;
+        constexpr size_t   kWrites   = 40;
+        FakeDiskFileIo     io;
+        HistoryStatus      before;
+        HistoryStatus      after;
+        HRESULT            hr        = S_OK;
+        std::vector<Byte>  block (512, kLaterMark);
+
+
+
+        AddFile (io, kOldPath, kHardDiskBlocks);
+
+        TestMachine  machine ("Apple2eEnhanced", TestMachine::Slots::Empty, { ScsiCard (kOldPath) }, io);
+        ReverseHost  host    (machine);
+
+        hr = host.StartRecording (ReverseHost::MakeSettings (kBudgetMb, 1));
+        AssertSucceeded (hr, L"StartRecording");
+
+        before = host.GetStatus();
+
+        for (size_t i = 0; i < kWrites; i++)
+        {
+            AssertSucceeded (Target (machine).GetMedia().WriteBlock (kLaterBlock, block));
+        }
+
+        after = host.GetStatus();
+
+        Assert::AreEqual (before.usedBytes   + kWrites * 512, after.usedBytes);
+        Assert::AreEqual (before.storedBytes + kWrites * 512, after.storedBytes);
+    }
+
+
     //  AN IMAGE THAT LEFT THE DRIVE BEFORE THE OLDEST HISTORY IS RELEASED,
     //  with its file, as a floppy that left its drive then is.
     TEST_METHOD (History_AReplacedImageIsReleasedOnceHistoryIsPastIt)
@@ -717,11 +1091,11 @@ public:
 
         Assert::AreEqual<size_t> (1, Target (machine).GetMedia().GetRetainedCount(), L"the old image is retained");
 
-        machine.GetStorage().PruneRetainedHardDisks (change, change + kRunCycles);
+        machine.GetStorage().PruneRetainedImages (change, change + kRunCycles);
 
         Assert::AreEqual<size_t> (1, Target (machine).GetMedia().GetRetainedCount(), L"while history has the change");
 
-        machine.GetStorage().PruneRetainedHardDisks (change + 1, change + kRunCycles);
+        machine.GetStorage().PruneRetainedImages (change + 1, change + kRunCycles);
 
         Assert::AreEqual<size_t> (0, Target (machine).GetMedia().GetRetainedCount(), L"and released once history is past it");
         Assert::IsFalse (BlockDeviceMedia::IsPathAttached (io, kOldPath), L"with its file");
@@ -761,7 +1135,7 @@ public:
         Assert::AreEqual (SiderCard::k10MbHeads, Sider (machine).GetDrive().GetHeads());
         Assert::AreEqual (std::string (kpszSider10Device), FindPort (machine, kSiderSlot, 0).device);
         Assert::AreEqual ((size_t) 1, machine.GetStorage().GetBlockMediaProblems().size(), L"a notice");
-        Assert::IsTrue   (machine.GetStorage().GetBlockMediaProblems()[0].find (L"Sider 10 MB") != std::wstring::npos, machine.GetStorage().GetBlockMediaProblems()[0].c_str());
+        Assert::IsTrue   (machine.GetStorage().GetBlockMediaProblems()[0].text.find (L"Sider 10 MB") != std::wstring::npos, machine.GetStorage().GetBlockMediaProblems()[0].text.c_str());
     }
 
 
@@ -778,8 +1152,8 @@ public:
 
         Assert::IsFalse  (Sider (machine).GetDrive().GetMedia().IsAttached());
         Assert::AreEqual ((size_t) 1, machine.GetStorage().GetBlockMediaProblems().size());
-        Assert::IsTrue   (machine.GetStorage().GetBlockMediaProblems()[0].find (L"10,027,008") != std::wstring::npos);
-        Assert::IsTrue   (machine.GetStorage().GetBlockMediaProblems()[0].find (L"20,054,016") != std::wstring::npos);
+        Assert::IsTrue   (machine.GetStorage().GetBlockMediaProblems()[0].text.find (L"10,027,008") != std::wstring::npos);
+        Assert::IsTrue   (machine.GetStorage().GetBlockMediaProblems()[0].text.find (L"20,054,016") != std::wstring::npos);
     }
 
 
@@ -873,43 +1247,6 @@ public:
         Assert::IsFalse  (Sider (machine).HasDrive (1));
         Assert::AreEqual (HRESULT_FROM_WIN32 (ERROR_NOT_FOUND), machine.GetStorage().AttachHardDisk (kSiderSlot, 1, kSiderPath, error));
     }
-
-
-    //  THE CARD'S ROM BOOTS from the drive: power-on reads sector 0.
-    TEST_METHOD (Sider_Boot_ReadsSectorZero)
-    {
-        class Sink : public IBlockDeviceEventSink
-        {
-        public:
-            void OnBlockDeviceEvent (const BlockDeviceEvent & event) override { events.push_back (event); }
-
-            std::vector<BlockDeviceEvent>  events;
-        };
-
-        constexpr uint64_t  kBootCycles = 2'000'000;
-        FakeDiskFileIo      io;
-        Sink                sink;
-        bool                isRead      = false;
-
-
-
-        AddFile (io, kSiderPath, BlockDeviceMedia::kSider20MbBlocks);
-
-        TestMachine  machine ("Apple2eEnhanced", TestMachine::Slots::Empty, { SiderCardFor (kpszSider20Device, kSiderPath) }, io);
-
-        Assert::IsTrue (Sider (machine).HasFirmware(), L"the fixture ROM is installed");
-
-        Sider (machine).SetBlockDeviceEventSink (&sink);
-        machine.GetRunner().RunCycles (kBootCycles);
-
-        for (const BlockDeviceEvent & event : sink.events)
-        {
-            isRead |= event.op == BlockDeviceOp::Read && event.firstBlock == 0;
-        }
-
-        Assert::IsTrue (isRead, L"the boot code reads sector 0");
-    }
-
 
 
     //  HISTORY HAS THE SIDER'S IMAGE AT EACH POINT: seeking back before a
@@ -1062,6 +1399,7 @@ public:
         Assert::AreEqual (kOldMark, block[0]);
     }
 
+
 private:
 
     static constexpr Byte          kLaterMark          = 0xAA;
@@ -1082,6 +1420,203 @@ private:
     static constexpr const char *  kFloppyPath         = "floppy.po";
     static constexpr const char *  kSiderPath          = "sider.img";
     static constexpr int           kSiderSlot          = 7;
+
+
+    //  The guest program's blocks at each keyframe, as it was taken.
+    using BlocksByPosition = std::map<uint64_t, std::vector<Byte>>;
+
+    static constexpr Word          kGuestTop           = 0x0800;
+    static constexpr Word          kGuestPass          = 0x0006;
+    static constexpr Word          kGuestMask          = 0x0007;
+    static constexpr Word          kGuestKeySeen       = 0x0008;
+    static constexpr Word          kGuestErrors        = 0x0009;
+    static constexpr Word          kGuestBuffer        = 0x1000;
+    static constexpr uint32_t      kGuestFirstBlock    = 16;
+    static constexpr uint32_t      kGuestBlocks        = 8;
+    static constexpr Byte          kFirstMask          = 0x00;
+    static constexpr Byte          kOtherMask          = 0x5A;
+    static constexpr Byte          kGuestKey           = 'A';
+    static constexpr size_t        kManyKeyframes      = 4;
+
+    //  More instructions than one pass of the loop.
+    static constexpr int           kGuestPassSteps     = 200;
+
+
+    //  A guest loop on the card's ProDOS entry, with Casso's firmware, and
+    //  recording started with a keyframe each frame. Each pass adds 1 to $06
+    //  and writes a buffer whose first byte is $06, the byte at $07 and the
+    //  key at $C000 exclusive-ORed, to one of eight blocks in turn.
+    static void StartGuest (
+        TestMachine        & machine,
+        ReverseController  & controller,
+        BlocksByPosition   & blocksAt,
+        size_t               budgetBytes = kHistoryBudgetBytes)
+    {
+        static constexpr Byte  kLoop[] =
+        {
+            0xAD, 0x00, 0xC0,       // 0800  LDA $C000
+            0x85, 0x08,             // 0803  STA $08
+            0xE6, 0x06,             // 0805  INC $06
+            0xA5, 0x06,             // 0807  LDA $06
+            0x45, 0x07,             // 0809  EOR $07
+            0x45, 0x08,             // 080B  EOR $08
+            0x8D, 0x00, 0x10,       // 080D  STA $1000
+            0xA5, 0x06,             // 0810  LDA $06
+            0x29, 0x07,             // 0812  AND #$07
+            0x09, 0x10,             // 0814  ORA #$10
+            0x85, 0x46,             // 0816  STA $46      block, low byte
+            0xA9, 0x00,             // 0818  LDA #$00
+            0x85, 0x47,             // 081A  STA $47      block, high byte
+            0x85, 0x44,             // 081C  STA $44      buffer, low byte
+            0xA9, 0x10,             // 081E  LDA #$10
+            0x85, 0x45,             // 0820  STA $45      buffer, high byte
+            0xA9, 0x70,             // 0822  LDA #$70
+            0x85, 0x43,             // 0824  STA $43      slot 7, drive 1
+            0xA9, 0x02,             // 0826  LDA #$02
+            0x85, 0x42,             // 0828  STA $42      write
+            0x20, 0x00, 0xC7,       // 082A  JSR $C700    the entry, set below
+            0x90, 0x02,             // 082D  BCC $0831
+            0xE6, 0x09,             // 082F  INC $09
+            0x4C, 0x00, 0x08,       // 0831  JMP $0800
+        };
+        constexpr Word    kEntryAt = 0x082B;
+        constexpr Word    kLastRom = 0xC7FF;
+        AppleScsiCard   & card     = *machine.GetRefs().scsiCards[0];
+        ReverseSettings   settings;
+        HRESULT           hr       = card.UseCassoFirmware();
+
+
+
+        AssertSucceeded (hr, L"UseCassoFirmware");
+
+        machine.PowerCycle();
+
+        for (size_t i = 0; i < sizeof (kLoop); i++)
+        {
+            machine.GetMemoryBus().WriteByte ((Word) (kGuestTop + i), kLoop[i]);
+        }
+
+        machine.GetMemoryBus().WriteByte (kEntryAt,     card.OnSlotPageAccess (kLastRom, false, 0));
+        machine.GetMemoryBus().WriteByte (kGuestPass,   0);
+        machine.GetMemoryBus().WriteByte (kGuestMask,   kFirstMask);
+        machine.GetMemoryBus().WriteByte (kGuestErrors, 0);
+        machine.GetCpu()->SetPC (kGuestTop);
+
+        controller.GetCapturer().SetKeyframeListener (&blocksAt, [&machine, &blocksAt] (uint64_t position)
+        {
+            blocksAt[position] = ReadGuestBlocks (machine);
+        });
+
+        settings.keyframes.budgetBytes    = budgetBytes;
+        settings.keyframes.intervalCycles = KeyframeSettings::kFrameCycles;
+
+        hr = controller.Start (settings);
+        AssertSucceeded (hr, L"Start");
+    }
+
+
+    //  Runs the guest, and then on to the top of its loop, where the blocks
+    //  match its counter.
+    static void RunGuest (TestMachine & machine, uint64_t cycles)
+    {
+        int  steps = 0;
+
+
+
+        machine.GetRunner().RunCycles (cycles);
+
+        while (machine.GetCpu()->GetPC() != kGuestTop)
+        {
+            Assert::IsTrue (steps++ < kGuestPassSteps, std::format (L"the guest is in its loop, not at {:04X}", machine.GetCpu()->GetPC()).c_str());
+            machine.GetRunner().StepOne();
+        }
+    }
+
+
+    static std::vector<Byte> ReadGuestBlocks (TestMachine & machine)
+    {
+        std::vector<Byte>  blocks (kGuestBlocks * 512, 0);
+        HRESULT            hr = S_OK;
+
+
+
+        for (uint32_t i = 0; i < kGuestBlocks; i++)
+        {
+            hr = Target (machine).GetMedia().ReadBlock (kGuestFirstBlock + i, std::span<Byte> (blocks.data() + (size_t) i * 512, 512));
+            AssertSucceeded (hr, L"ReadBlock");
+        }
+
+        return blocks;
+    }
+
+
+    //  At the top of the loop: each block has the byte its last pass wrote.
+    static void CheckGuestBlocks (TestMachine & machine)
+    {
+        std::vector<Byte>  blocks = ReadGuestBlocks (machine);
+        Byte               pass   = machine.GetMemoryBus().ReadByte (kGuestPass);
+        Byte               mask   = machine.GetMemoryBus().ReadByte (kGuestMask);
+        Byte               key    = machine.GetMemoryBus().ReadByte (kGuestKeySeen);
+
+
+
+        Assert::AreEqual ((Byte) 0, machine.GetMemoryBus().ReadByte (kGuestErrors), L"no write failed");
+
+        for (uint32_t i = 0; i < kGuestBlocks; i++)
+        {
+            Assert::AreEqual ((Byte) (pass ^ mask ^ key), blocks[(size_t) (pass % kGuestBlocks) * 512]);
+            pass--;
+        }
+    }
+
+
+    static void CheckFileMatches (TestMachine & machine, FakeDiskFileIo & io)
+    {
+        std::vector<Byte>  blocks = ReadGuestBlocks (machine);
+        HRESULT            hr     = Target (machine).GetMedia().Flush();
+
+
+
+        AssertSucceeded (hr, L"Flush");
+        Assert::IsTrue (std::equal (blocks.begin(), blocks.end(), io.files[kOldPath].begin() + kGuestFirstBlock * 512), L"the file has the drive's blocks");
+    }
+
+
+    //  Each keyframe in history loads the blocks noted when it was taken, the
+    //  newest first and then the oldest first.
+    static void CheckEachKeyframe (
+        TestMachine             & machine,
+        ReverseController       & controller,
+        const BlocksByPosition  & blocksAt)
+    {
+        const KeyframeArena  & arena  = controller.GetKeyframes().GetArena();
+        size_t                 cuts   = controller.GetSeeker().GetCutCount();
+        size_t                 count  = arena.GetCount();
+        uint64_t               at     = 0;
+        size_t                 index  = 0;
+        HRESULT                hr     = S_OK;
+        ReverseResult          result;
+
+
+
+        Assert::IsTrue (count > kManyKeyframes);
+
+        for (size_t i = 0; i < 2 * count; i++)
+        {
+            index = (i < count) ? count - 1 - i : i - count;
+            at    = arena.GetInfo (index).position;
+
+            hr = controller.GetSeeker().SeekToPosition (at, result);
+            AssertSucceeded (hr, L"SeekToPosition to a keyframe");
+
+            Assert::AreEqual (at, machine.GetRunner().GetPosition());
+            Assert::IsTrue   (blocksAt.contains (at));
+            Assert::IsTrue   (ReadGuestBlocks (machine) == blocksAt.at (at), L"the keyframe's blocks");
+        }
+
+        Assert::AreEqual (cuts, controller.GetSeeker().GetCutCount(), L"no replay diverged");
+        Assert::AreEqual (count, arena.GetCount());
+    }
 
 
     static void AddFile (FakeDiskFileIo & io, const std::string & path, size_t blocks)

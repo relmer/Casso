@@ -126,6 +126,7 @@ public:
         { L"IDM_DISK_THUMBNAIL2",           IDM_DISK_THUMBNAIL2           },
         { L"IDM_DISK_INSPECTOR_SERVICE",    IDM_DISK_INSPECTOR_SERVICE    },
         { L"IDM_DISK_RESOLVE_CHANGE",       IDM_DISK_RESOLVE_CHANGE       },
+        { L"IDM_DISK_RESOLVE_SAVED",        IDM_DISK_RESOLVE_SAVED        },
         { L"IDM_DISK_OPEN_CASSO_EXPLORER",  IDM_DISK_OPEN_CASSO_EXPLORER  },
         { L"IDM_TAPE_INSERT",               IDM_TAPE_INSERT               },
         { L"IDM_TAPE_NEW",                  IDM_TAPE_NEW                  },

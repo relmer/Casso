@@ -392,6 +392,60 @@ namespace BreakpointHistoryTests
         }
 
 
+        TEST_METHOD (UndoingAnImportRestoresTheStopSettings)
+        {
+            HistoryRig                rig;
+            DebugSession            & session = rig.controller.GetSession();
+            std::vector<std::string>  lines;
+
+
+
+            rig.files.WriteAllText (L"C:\\Work\\stops.txt", "BP 0300\nBRKUNINIT ON\nBRKUNSTABLE ON\n");
+            rig.Run ("BRKUNSTABLE ON");
+
+            rig.Do (BreakpointStep::Kind::Import, "C:\\Work\\stops.txt");
+            Assert::IsTrue (session.GetStops().HasUnwrittenBreak());
+
+            lines = rig.Do (BreakpointStep::Kind::Undo);
+            Assert::IsFalse  (session.GetStops().HasUnwrittenBreak(), L"off, the setting before the import");
+            Assert::IsTrue   (session.GetStops().HasUnstableBreak(),  L"on before the import");
+            Assert::IsTrue   (rig.List().empty());
+            Assert::AreEqual (std::string ("Break on read before written: off"), lines.back());
+
+            rig.Do (BreakpointStep::Kind::Redo);
+            Assert::IsTrue   (session.GetStops().HasUnwrittenBreak());
+            Assert::AreEqual ((size_t) 1, rig.List().size());
+        }
+
+
+        //  A file with only the settings is a step too, and the history reads
+        //  back from its text with them.
+        TEST_METHOD (AnImportOfOnlyStopSettingsIsAStep)
+        {
+            HistoryRig      first;
+            HistoryRig      second;
+            DebugSession  & session = second.controller.GetSession();
+            std::string     text;
+
+
+
+            first.files.WriteAllText (L"C:\\Work\\stops.txt", "BRKUNINIT ON\nBRKUNSTABLE ON\n");
+            first.Do (BreakpointStep::Kind::Import, "C:\\Work\\stops.txt");
+            text = first.view.GetCommands().GetBreakpointUndoText();
+
+            Assert::IsTrue (first.view.Build (first.controller.GetSession()).undoBreakpointsText == L"change stop settings");
+
+            second.Run ("BRKUNINIT ON");
+            second.Run ("BRKUNSTABLE ON");
+            second.view.GetCommands().SetBreakpointUndoText (session, text);
+            Assert::AreEqual (text, second.view.GetCommands().GetBreakpointUndoText());
+
+            second.Do (BreakpointStep::Kind::Undo);
+            Assert::IsFalse (session.GetStops().HasUnwrittenBreak());
+            Assert::IsFalse (session.GetStops().HasUnstableBreak());
+        }
+
+
         TEST_METHOD (LinesThatAreNotBreakpointsAreSkippedAndCounted)
         {
             HistoryRig                rig;

@@ -16,7 +16,8 @@
 //  marks, each nibble a value or ?? for any, are matched before the standard
 //  ones, and the standard ones too unless "Match standard marks too" is off.
 //  Turning a check off makes the analyzer report the fields it covers as not
-//  checked rather than good or bad. A later range overrides an earlier one
+//  checked rather than good or bad. Turning the RW18 decoder off leaves RW18
+//  tracks nonstandard. A later range overrides an earlier one
 //  for the tracks they share. Standard by default, and kept only while the
 //  window shows the disk. A range made from the disk's format stamp is
 //  marked as from the stamp.
@@ -28,6 +29,7 @@ struct DecodeChecks
     bool  isAddressChecksumOn = true;
     bool  isDataChecksumOn    = true;
     bool  isEpilogueOn        = true;
+    bool  isRw18On            = true;
 };
 
 

@@ -12,6 +12,7 @@
 #include "Net/FirewallMonitor.h"
 #include "Net/ListenGate.h"
 #include "Shell/Input/CapsLockTracker.h"
+#include "Shell/ImageChangeMonitor.h"
 #include "Shell/Input/ShellKeyRouting.h"
 #include "Shell/CpuCommandDispatcher.h"
 #include "Shell/CpuManager.h"
@@ -33,6 +34,7 @@ enum class ReceivingDriveKind;
 struct ImageClass;
 struct ReceivingDrive;
 class DxuiHwndSource;
+class DxuiInfoBar;
 class MachineBuilder;
 class MachineManager;
 class WindowCommandManager;
@@ -52,6 +54,7 @@ class ShellDisks;
 class ShellDrivePickers;
 class ShellPrinter;
 class ShellSettings;
+class ShellStateSave;
 class ShellSerialCard;
 class ShellNetworkCard;
 class ShellTapeDeck;
@@ -367,6 +370,15 @@ private:
     //  confirms quitting for each one that has them.
     bool               ConfirmInspectorDiscard (std::function<void()> afterSave);
 
+    // Whether a disk inspector has edits that aren't saved. The first is for
+    // the UI thread; the second is for any other thread.
+    bool               HasInspectorEdits       () const;
+    bool               QueryInspectorEdits     () const;
+
+    // The disk saves before a debugger client closes Casso, and whether the
+    // close goes ahead.
+    ExitOutcome        SaveBeforeClientClose   (UnsavedDisksChoice choice);
+
     //  Open the disk inspector on a drive's disk, in the foreground only
     //  when `activate`; save the windows' state for the next launch; at
     //  launch, reopen a window for each drive that had one open at exit
@@ -380,8 +392,11 @@ private:
     bool                 IsDiskInspectorWindow    (HWND hwnd) const;
     void                 ReleaseClosedInspectors  ();
 
-    //  Whether an enabled Disk II card is in a slot other than 6.
-    bool               HasOtherDiskController () const;
+    //  The image in one of the inspector host's drives, or empty, and whether
+    //  the drive is attached.
+    std::wstring       GetInspectorDrivePath    (int drive) const;
+    bool               IsInspectorDriveAttached (int drive) const;
+
     DxuiMessageResult  OnKeyDown              (WPARAM vk, LPARAM lParam) override;
     DxuiMessageResult  OnKeyUp                (WPARAM vk, LPARAM lParam) override;
 
@@ -436,6 +451,7 @@ private:
     void  RunCpuThreadFrame            ();
     void  ExecuteCpuSlices             ();
     void  ReportUthernetListenFailures ();
+    void  CheckImageFiles              ();
 
     // One slice of a frame, watching input held back behind live.
     uint32_t  RunWatchedSlice (uint32_t sliceTarget, const DebuggerSliceHooks & hooks);
@@ -484,6 +500,10 @@ public:
     // outcome.
     HRESULT  LoadMachineStateBytes (const std::vector<Byte> & bytes, struct MachineStateError & outError, std::vector<struct MachineCardChange> & outChanges);
 
+    // An automatic state applied to the machine it was saved from, with the
+    // disk files that changed since then in their drives.
+    HRESULT  ResumeMachineState    (const struct MachineStateContents & contents, struct MachineStateError & outError);
+
     // Automatic machine states: the machine's own state file in the state
     // folder, written at exit and on a switch away from the machine, and
     // resumed at startup and on a switch to it. SaveAutoState and
@@ -493,7 +513,26 @@ public:
     // ReconcileCards runs on the UI thread before a switch to another
     // machine (MachineManager::ReconcileCards).
     std::filesystem::path  GetAutoStatePath         () const;
-    void                   SaveAutoState            (bool isExiting = false);
+
+    //  Whether the running machine's automatic state is saved and resumed: the
+    //  setting, except for a temporary machine.
+    bool                   IsAutoStateEnabled       () const;
+    // True when the state was saved.
+    bool                   SaveAutoState            (bool isExiting = false);
+
+    // Writes the disks to their files and saves the automatic state, at exit.
+    // A disk that is only in memory is saved to a new file when no state with
+    // it is saved, and the user picks the file for one that can't be saved
+    // beside its old one.
+    void                   SaveAtExit               ();
+
+    // Saves the automatic state, unless the switch is a rebuild, and writes
+    // the disks to their files before the machine is replaced. After a
+    // failure the machine runs on, and the first unsaved disk's path is in
+    // GetUnsavedAtSwitch.
+    HRESULT                SaveBeforeSwitch         (bool isRebuild);
+    const std::string    & GetUnsavedAtSwitch       () const { return m_unsavedAtSwitch; }
+    void                   ReportAtExit             (const std::wstring & text);
     void                   ResumeAutoState          (bool isStartup);
     void                   PromptToReplaceAutoState ();
     void                   ReconcileCards           (const std::wstring & machineName);
@@ -504,13 +543,18 @@ public:
     std::vector<struct MachineCardChange>  GetRunningCardChanges();
 
     // The folder of the automatic states, the user's state folder when
-    // empty, and what reports a save that failed at exit, a system box when
-    // empty. Tests set both, so they write none of the user's states and
-    // open no box.
+    // empty, what reports a save that failed at exit, a system box when
+    // empty, and what picks a file at exit for a disk that couldn't be saved,
+    // a file dialog when empty. Tests set all of them, so they write none of
+    // the user's states and open no box.
     using ExitReport = std::function<void (const std::wstring & text)>;
+    using ExitPicker = std::function<bool (const std::string & imagePath, std::wstring & outPath)>;
 
     void  SetStateFolder (const std::filesystem::path & folder) { m_stateFolder = folder; }
     void  SetExitReport  (ExitReport report)                    { m_exitReport  = std::move (report); }
+    void  SetExitPicker  (ExitPicker picker)                    { m_exitPicker  = std::move (picker); }
+
+    const ExitPicker  & GetExitPicker () const { return m_exitPicker; }
 
 private:
 
@@ -550,6 +594,7 @@ private:
     void    QueueUthernetNotices            ();
     void    QueueNotice                     (std::wstring text);
     void    QueueBlockMediaNotices          ();
+    void    QueueImageNotices               ();
     HRESULT InitializeUiShell               ();
     HRESULT WireUiShellChromeAndThemes      ();
     void    RestoreColorTextPref            ();
@@ -626,6 +671,8 @@ private:
     // `outNth` specify the drive's place on the //c Plus's disk port chain,
     // empty and -1 for a drive that can't be unplugged.
     void    ShowFloppyContextMenu     (const DeskDrive & drive, int x, int y);
+    void    AddSwapDiskRow            (const DeskDrive & drive, std::vector<DxuiPopupMenuItem> & items);
+    void    AddSecondDiskIiRows       (const DeskDrive & drive, std::vector<DxuiPopupMenuItem> & items);
     void    FindPortDrive             (const DeskDrive & drive, std::string & outDevice, int & outNth) const;
     int     StorageDeviceAt           (int x, int y) const;
 
@@ -779,6 +826,13 @@ private:
     void  UpdateChromeFocusVisuals ();
     bool  HandleChromeFocusKey     (WPARAM vk);
 
+    // The infobar at a ring index, or null for an index of anything else. Tab
+    // passes over one that is hidden or has no button.
+    DxuiInfoBar *  GetInfobarAtFocusIndex (int index) const;
+    void           StepChromeFocus        (int dir);
+    bool           TryInfobarFocusKey     (WPARAM vk);
+    void           DropHiddenInfobarFocus ();
+
     // The chrome state a keydown's owner is decided over, and the hand-off to
     // whichever part of the chrome that owner names. Keeping the decision in
     // ShellKeyRouting is what lets OnChar suppress exactly what OnKeyDown
@@ -878,6 +932,7 @@ private:
     friend class ShellDrivePickers;
     friend class ShellPrinter;
     friend class ShellSettings;
+    friend class ShellStateSave;
     friend class ShellStatusBar;
     friend class ShellSerialCard;
     friend class ShellNetworkCard;
@@ -998,9 +1053,15 @@ protected:
     // replaces the disk inspector's unsaved-changes confirmation. The function
     // returns whether the close goes ahead, and may call afterSave first, as
     // a Save in the confirmation does.
-    void  RequestExitForTest (std::optional<SavedStateChoice> choice);
+    ExitOutcome  RequestExitForTest (const ExitRequest & request);
 
     std::function<bool (std::function<void()> afterSave)>  m_inspectorDiscardFn;
+
+    // Whether a command for the CPU thread is queued.
+    bool         HasPendingCommandsForTest () { return m_cpuManager.HasPendingCommands(); }
+
+    // Replaces the test for unsaved edits in a disk inspector.
+    std::function<bool ()>                                 m_inspectorEditsFn;
 
 private:
 
@@ -1068,9 +1129,19 @@ private:
     std::atomic<bool>              m_isAutoStateReplaceApproved { false };
     std::atomic<SavedStateChoice>  m_savedStateChoice           { SavedStateChoice::Ask };
     PendingExitChoice              m_exitChoice;
+
+    // The choice of the debugger client that is closing Casso. While it is
+    // set, no dialog or box about a disk opens.
+    std::optional<UnsavedDisksChoice>  m_clientClose;
+
+    // CPU thread: the command running came from a debugger client, so what it
+    // reports goes to an infobar.
+    std::atomic<bool>              m_isUnattended               { false };
     bool                           m_isLoadingStateSwitch       = false;
     std::filesystem::path          m_stateFolder;
     ExitReport                     m_exitReport;
+    ExitPicker                     m_exitPicker;
+    std::string                    m_unsavedAtSwitch;
 
 
     // Keyboard focus ring across the painted chrome ("Z" Tab order, left
@@ -1085,6 +1156,10 @@ private:
     // the CPU thread services their requests.
     vector<std::unique_ptr<DiskInspectorEntry>>  m_diskInspectors;
     ShellInspectorHost                           m_inspectorHost { m_cpuManager, m_machine };
+
+    // The hard disks' and 3.5-inch disks' files. CPU thread only.
+    ImageChangeMonitor  m_imageMonitor { m_machine.GetStorage() };
+
     // The host services the clipboard manager and the dialogs go through.
     // Declared ahead of the manager, which holds a reference to the clipboard.
     Win32Clipboard                            m_hostClipboard;
@@ -1096,6 +1171,7 @@ private:
 
     std::unique_ptr<ClipboardManager>         m_clipboardManager;
     std::unique_ptr<ShellDisks>               m_disks;
+    std::unique_ptr<ShellStateSave>           m_stateSave;
     std::unique_ptr<ShellTapeDeck>            m_tapeDeck;
     std::unique_ptr<ShellDrivePickers>        m_drivePickers;
     std::unique_ptr<ShellSerialCard>          m_serialCard;

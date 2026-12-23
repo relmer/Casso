@@ -3,6 +3,7 @@
 #include "Debugger/DebugAddress.h"
 #include "Debugger/Reply.h"
 #include "Debugger/Reverse/CallerLink.h"
+#include "FetchBuffer.h"
 
 class Microcode;
 
@@ -135,6 +136,10 @@ public:
     bool    IsActive      () const { return m_active; }
 
     void    OnInstruction (Word pc, Byte sp, Byte opcode);
+
+    //  A CPU's buffered fetches, oldest first, each as OnInstruction takes
+    //  one, with its cycle count and a JSR's source given.
+    void    OnFetches     (std::span<const WatchedFetch> fetches);
     void    Settle        (Word pc, Byte sp);
     void    OnReset       (Word pc, Byte opcode, bool isPowerCycle = false);
 
@@ -202,8 +207,16 @@ private:
         Byte          opcode = 0;
         uint64_t      cycle  = 0;    // the cycle count the instruction began at
         DebugAddress  stack;         // the stack page's memory as the instruction began
+
+        //  The source of a JSR the fetch came with, when it came with one.
+        std::optional<uint16_t>  source;
     };
 
+    Pending  MakePending (const WatchedFetch & fetch) const;
+
+    bool  TryApplyPlain     (const WatchedFetch & held, Word pc, Byte sp);
+    bool  TryReturnPlain    (Word pc, Byte sp);
+    void  MakeFrames        ();
     void  Apply             (const Pending & held, Word pc, Byte sp);
     bool  TryApplyInterrupt (const Pending & held, Word pc, Byte sp);
     void  Push              (CallFrameKind kind, const Pending & held, Word target);
@@ -236,8 +249,13 @@ private:
     uint64_t                       m_startCycle = 0;
     std::optional<Pending>         m_pending;
     std::vector<CallStackFrame>    m_frames;
-    std::vector<Break>             m_breaks;
-    std::optional<CallStackFrame>  m_lastReturn;
+
+    //  While OnFetches runs, the calls above m_frames that have no frame yet,
+    //  each followed by the fetch at its target. Most return before the
+    //  fetches end, and never need one.
+    std::vector<const WatchedFetch *>  m_openCalls;
+    std::vector<Break>                 m_breaks;
+    std::optional<CallStackFrame>      m_lastReturn;
 };
 
 

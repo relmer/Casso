@@ -41,8 +41,10 @@ struct BootDrive
 //  it. A hard disk with no image, or with the stock image, which is an empty
 //  volume, is passed over, since the ROM goes on to the next slot. The first floppy drive with no image is the one returned.
 //
-//  Slot 6's Disk II has an image when drive 1 has a saved disk. Another
-//  drive has one when its port in the configuration has an image.
+//  The Disk II has an image when drive 1 has a saved disk. Another drive has
+//  one when its port in the configuration has an image. The Disk II returned
+//  is in slot 6, where the disk store has its drives, whichever slot the card
+//  is in.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -55,7 +57,7 @@ public:
     static bool  TryFindDriveToFill (const MachineConfig & config, bool hasBuiltInDrive, bool hasSavedDisk1, BootDrive & outDrive);
 
     //  Puts the image on the drive's port in `config`, for a drive that is
-    //  not slot 6's Disk II.
+    //  not the Disk II.
     static void  SetImage           (MachineConfig & config, const BootDrive & drive, const std::string & path);
 
 private:

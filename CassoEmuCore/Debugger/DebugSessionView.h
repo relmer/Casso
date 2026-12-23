@@ -99,35 +99,37 @@ struct DebugSessionFiles
 
 struct DebugSessionView
 {
-    std::vector<Breakpoint>                   breakpoints;
-    std::vector<Watchpoint>                   watchpoints;
-    WatchTable                                watches;
-    WatchTable                                zeroPage;
-    WatchTable                                bookmarks;
-    DataBlockTable                            dataBlocks;
-    std::shared_ptr<const SymbolTable>        symbols;
-    std::shared_ptr<const DebugSessionFiles>  files;
-    uint64_t                                  filesRevision   = 0;
-    std::shared_ptr<const ProgramChecks>      programChecks;
-    CommandMode                               mode            = CommandMode::AppleWin;
-    std::optional<Word>                       assemblyAddress;
-    bool                                      isStepBySource  = false;
-    CallStackMechanism                        callMechanism   = CallStackMechanism::Hybrid;
-    CallRecord                                callRecord;
-    std::optional<float>                      callRebuild;
-    uint64_t                                  cycleMarker     = 0;
-    StopReason                                lastStopReason  = StopReason::Pause;
-    std::optional<int>                        lastStopBreakpoint;
-    std::string                               lastStopText;     // AppleWinFormatter::FormatStop's first line
-    std::string                               runNotice;
-    std::optional<uint64_t>                   traceMarkStart;
-    std::optional<uint64_t>                   traceMarkEnd;
-    std::vector<Word>                         searchResults;
-    std::vector<MemoryRegion>                 searchRegions;
-    uint64_t                                  searchSerial    = 0;
-    std::vector<CompareDifference>            compareResults;
-    uint64_t                                  compareSerial   = 0;
-    IFileSystem                             * fileSystem      = nullptr;
-    std::wstring                              currentDirectory;
-    int                                       nextId          = 0;    // the id the next breakpoint set takes
+    std::vector<Breakpoint>                     breakpoints;
+    std::vector<Watchpoint>                     watchpoints;
+    WatchTable                                  watches;
+    WatchTable                                  zeroPage;
+    WatchTable                                  bookmarks;
+    DataBlockTable                              dataBlocks;
+    std::shared_ptr<const SymbolTable>          symbols;
+    std::shared_ptr<const DebugSessionFiles>    files;
+    uint64_t                                    filesRevision      = 0;
+    std::shared_ptr<const ProgramChecks>        programChecks;
+    CommandMode                                 mode               = CommandMode::AppleWin;
+    std::optional<Word>                         assemblyAddress;
+    bool                                        isStepBySource     = false;
+    CallStackMechanism                          callMechanism      = CallStackMechanism::Hybrid;
+    CallRecord                                  callRecord;
+    std::optional<float>                        callRebuild;
+    uint64_t                                    cycleMarker        = 0;
+    StopReason                                  lastStopReason     = StopReason::Pause;
+    std::optional<int>                          lastStopBreakpoint;
+    std::string                                 lastStopText;   // AppleWinFormatter::FormatStop's first line
+    std::string                                 runNotice;
+    std::optional<uint64_t>                     traceMarkStart;
+    std::optional<uint64_t>                     traceMarkEnd;
+    uint64_t                                    runStartCycle      = 0;
+    SYSTEMTIME                                  runStartTime       = {};
+    std::vector<Word>                           searchResults;
+    std::vector<MemoryRegion>                   searchRegions;
+    uint64_t                                    searchSerial       = 0;
+    std::vector<CompareDifference>              compareResults;
+    uint64_t                                    compareSerial      = 0;
+    IFileSystem                               * fileSystem         = nullptr;
+    std::wstring                                currentDirectory;
+    int                                         nextId             = 0;   // the id the next breakpoint set takes
 };

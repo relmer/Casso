@@ -200,7 +200,9 @@ Error:
 //  ParseSections
 //
 //  The section table and each section's name from the section name table.
-//  Every section other than SHT_NOBITS must lie inside the file.
+//  Every section other than SHT_NOBITS must lie inside the file. A
+//  SHT_NOBITS section has no file bytes, so its size becomes 0 and an offset
+//  past the end of the file becomes the end of the file.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -242,7 +244,8 @@ HRESULT ElfImage::ParseSections (const Header & header, std::string & error)
 
         if (section.type == kSectionNoBits)
         {
-            section.size = 0;
+            section.size   = 0;
+            section.offset = (uint32_t) std::min ((size_t) section.offset, m_bytes.size());
         }
 
         nameOffsets.push_back (nameOffset);

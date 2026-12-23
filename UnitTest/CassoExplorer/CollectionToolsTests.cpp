@@ -366,6 +366,67 @@ public:
     }
 
 
+    //  Disks that differ in one sector no file uses, in subfolders, some of
+    //  them copied in ProDOS order: each is listed, and each copy is matched
+    //  with its original and nothing else.
+    TEST_METHOD (FindDuplicates_AmongDisksThatDifferInOneSector_FindsOnlyTheCopies)
+    {
+        static constexpr size_t  kDisks      = 16;
+        static constexpr size_t  kCopies     = 4;
+        static constexpr size_t  kPerFolder  = 8;
+        static constexpr size_t  kCopyStride = 3;
+        static constexpr size_t  kMarkOffset = 20 * 16 * 256;
+
+        FakeDiskFileIo               io;
+        std::vector<Byte>            blank   = MakeImage ("C:\\Make\\blank.dsk", "dos33", "");
+        std::vector<CollectionDisk>  disks;
+        std::vector<DuplicateSet>    sets;
+        std::set<std::string>        planted;
+        std::set<std::string>        found;
+
+
+
+        for (size_t number = 0; number < kDisks; number++)
+        {
+            std::vector<Byte>  sectors = blank;
+            std::vector<Byte>  gzip;
+            std::string        path    = std::format ("{}\\shelf{}\\disk{}.dsk.gz", kRoot, number / kPerFolder, number);
+
+            sectors[kMarkOffset] = (Byte) number;
+
+            GzipFile::Build (sectors, std::format ("disk{}.dsk", number), gzip);
+            SetFile (io, path, gzip);
+
+            if (number % kCopyStride == 0 && planted.size() < kCopies)
+            {
+                std::vector<Byte>  po;
+                std::string        copy = std::format ("{}\\copies\\copy{}.po.gz", kRoot, number);
+
+                VolumeImage::DosLogicalToProDosFile (sectors, po);
+                GzipFile::Build (po, std::format ("copy{}.po", number), gzip);
+                SetFile (io, copy, gzip);
+
+                planted.insert (copy + "=" + path);
+            }
+        }
+
+        Walk (io, disks);
+        CollectionResults::FindDuplicates (disks, sets);
+
+        for (const DuplicateSet & set : sets)
+        {
+            Assert::IsFalse  (set.isFile, L"Blank disks have no files to match");
+            Assert::AreEqual ((size_t) 2, set.members.size());
+
+            found.insert (std::min (disks[set.members[0].disk].path, disks[set.members[1].disk].path) + "=" + std::max (disks[set.members[0].disk].path, disks[set.members[1].disk].path));
+        }
+
+        Assert::AreEqual (kCopies, planted.size());
+        Assert::AreEqual (kDisks + kCopies, disks.size(), L"Every image is listed");
+        Assert::IsTrue   (found == planted, L"Every copy is found, and nothing else");
+    }
+
+
     TEST_METHOD (Csv_HasTheColumnsAndQuotesWhatNeedsIt)
     {
         std::vector<CollectionDisk>  disks (1);

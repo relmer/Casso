@@ -8,6 +8,11 @@
 #include "Ui/Debugger/DebuggerLayout.h"
 #include "Ui/Debugger/DebuggerWindow.h"
 #include "Ui/Debugger/Panes/TracePane.h"
+#include "Ui/Debugger/Panes/TracePaneController.h"
+
+#include "../Dxui/MockDxuiPainter.h"
+#include "../Dxui/MockDxuiTextRenderer.h"
+#include "../Dxui/MockDxuiTheme.h"
 
 #include "CppUnitTest.h"
 
@@ -61,8 +66,17 @@ namespace DebuggerTests
         SourceLookup  FindDebuggerSource         (const DebugSourceFile &, const std::wstring &, const std::string &)                     override { return {}; }
         SourceLookup  MatchDroppedDebuggerSource (const std::vector<DebugSourceFile> &, const std::wstring &, const std::string &, int &) override { return {}; }
 
+        void  SetDebuggerWindowState (const std::string & name, const std::string & text) override
+        {
+            if (name == "columns")
+            {
+                savedColumns = text;
+            }
+        }
+
         FakeHostDialogs           dialogs;
         std::vector<std::string>  lines;
+        std::string               savedColumns;
     };
 
 
@@ -90,6 +104,10 @@ namespace DebuggerTests
         using DebuggerWindow::GetKeyRouter;
         using DebuggerWindow::FocusControl;
         using DebuggerWindow::TakeSnapshot;
+        using DebuggerWindow::GetTracePane;
+        using DebuggerWindow::ShowPane;
+        using DebuggerWindow::GetFocusManagerForTest;
+        using DebuggerWindow::GetPaneOfControl;
 
         //  The choices as the dialog opens with them, without the dialog: the
         //  path from Browse when isBrowsed, none when isCanceled.
@@ -321,6 +339,133 @@ namespace DebuggerTests
 
 
 
+        //  A snapshot as Open's, in a command mode.
+        static void  SetMode (TraceKeysWindow & window, CommandMode mode)
+        {
+            auto  snapshot = std::make_shared<DebuggerViewSnapshot>();
+
+
+
+            snapshot->isPaused    = true;
+            snapshot->mode        = mode;
+            snapshot->trace.isOn  = true;
+            snapshot->trace.total = 10;
+            snapshot->trace.entries.resize (10);
+            window.TakeSnapshot (snapshot);
+        }
+
+
+
+        TEST_METHOD (GSSquaredMode_HasItsColumns_BytesOff)
+        {
+            CassoTheme       theme    = CassoTheme::MakeSkeuomorphic();
+            TraceKeysHost    host;
+            TraceKeysWindow  window   (theme, host);
+            DxuiListView   * trace    = nullptr;
+
+
+
+            Open (window, trace);
+            Assert::AreEqual (TraceRowText::GetColumnCount (TraceLayout::Casso), trace->GetColumnCount());
+
+            SetMode (window, CommandMode::GSSquared);
+            Assert::AreEqual (TraceRowText::GetColumnCount (TraceLayout::GSSquared), trace->GetColumnCount());
+            Assert::IsFalse  (trace->IsColumnVisible (TraceRowText::kGsBytesColumn), L"Bytes is off at first, as in GSSquared");
+            Assert::AreEqual (10, trace->GetRowCount(), L"the rows are the same ones");
+
+            window.Press ('B');
+            Assert::IsTrue (trace->IsColumnVisible (TraceRowText::kGsBytesColumn), L"B shows the bytes");
+
+            SetMode (window, CommandMode::AppleWin);
+            Assert::AreEqual (TraceRowText::GetColumnCount (TraceLayout::Casso), trace->GetColumnCount());
+            Assert::IsTrue   (trace->IsColumnVisible (TraceRowText::kCassoBytesColumn), L"Casso's Bytes setting is a separate one");
+
+            SetMode (window, CommandMode::GSSquared);
+            Assert::IsTrue (trace->IsColumnVisible (TraceRowText::kGsBytesColumn), L"and GSSquared's is as B set it");
+        }
+
+
+
+        TEST_METHOD (ModeBar_IsAPartOfThePane_WithTheModeInForce)
+        {
+            CassoTheme       theme    = CassoTheme::MakeSkeuomorphic();
+            TraceKeysHost    host;
+            TraceKeysWindow  window   (theme, host);
+            DxuiListView   * trace    = nullptr;
+            DxuiToolbar    * bar      = nullptr;
+            DxuiDpiScaler    scaler;
+            int              barStop  = -1;
+            int              listStop = -1;
+
+
+
+            scaler.SetDpi (96);
+            Open (window, trace);
+
+            //  The trace's tab is behind the console's at first.
+            window.ShowPane (DebuggerLayout::kTrace);
+            window.Layout (RECT { 0, 0, 1100, 840 }, scaler);
+
+            bar = window.GetTracePane().GetModeBar().GetSlot().GetBar();
+            Assert::IsNotNull (bar);
+            Assert::AreEqual  (std::wstring (DebuggerLayout::kTrace), window.GetPaneOfControl (bar));
+            Assert::IsTrue    (bar->IsVisible(), L"the bar is on screen with the trace");
+            Assert::AreEqual  (CommandModeBar::kDialectEntry, bar->GetEntryCommandId (1), L"after the Mode: label");
+            Assert::AreEqual  (std::wstring (L"AppleWin"), window.GetTracePane().GetModeBar().GetModeText());
+
+            SetMode (window, CommandMode::GSSquared);
+            Assert::AreEqual (std::wstring (L"GSSquared"), window.GetTracePane().GetModeBar().GetModeText());
+
+            //  Tab stops at the bar ahead of the rows.
+            for (size_t i = 0; i < window.GetFocusManagerForTest().GetTabOrderCount(); i++)
+            {
+                barStop  = (window.GetFocusManagerForTest().GetTabOrderAt (i) == bar)   ? (int) i : barStop;
+                listStop = (window.GetFocusManagerForTest().GetTabOrderAt (i) == trace) ? (int) i : listStop;
+            }
+
+            Assert::IsTrue (barStop >= 0, L"the bar is a tab stop");
+            Assert::IsTrue (barStop < listStop);
+        }
+
+
+        //  A width sized in one layout is not the other layout's, and each
+        //  is saved under a separate name.
+        TEST_METHOD (ColumnWidths_AreSavedForEachLayout)
+        {
+            CassoTheme            theme    = CassoTheme::MakeSkeuomorphic();
+            TraceKeysHost         host;
+            TraceKeysWindow       window   (theme, host);
+            DxuiListView        * trace    = nullptr;
+            MockDxuiPainter       painter;
+            MockDxuiTextRenderer  text;
+            MockDxuiTheme         listTheme;
+            int                   sizedPx  = 0;
+
+
+
+            Open (window, trace);
+            trace->FitColumnToContent (1);
+            trace->Paint (painter, text, listTheme);
+
+            sizedPx = trace->GetColumnOverrideWidthPx (1);
+            Assert::IsTrue (sizedPx > 0);
+            Assert::IsTrue (host.savedColumns.find ("trace=") != std::string::npos);
+
+            SetMode (window, CommandMode::GSSquared);
+            Assert::AreEqual (-1, trace->GetColumnOverrideWidthPx (1), L"GSSquared's columns are not sized");
+
+            trace->FitColumnToContent (2);
+            trace->Paint (painter, text, listTheme);
+            Assert::IsTrue (host.savedColumns.find ("trace.gssquared=") != std::string::npos);
+            Assert::IsTrue (host.savedColumns.find ("trace=") != std::string::npos, L"Casso's widths are saved as they were");
+
+            SetMode (window, CommandMode::AppleWin);
+            Assert::AreEqual (sizedPx, trace->GetColumnOverrideWidthPx (1), L"Casso's width is back");
+            Assert::AreEqual (-1,      trace->GetColumnOverrideWidthPx (2));
+        }
+
+
+
         TEST_METHOD (NextRows_FollowTheLastEntry)
         {
             DxuiListView                          list;
@@ -459,18 +604,18 @@ namespace DebuggerTests
             pane.Apply (trace);
 
             pane.ProvideRow (0, cells);
-            Assert::IsTrue   (cells[0].text.starts_with (L"Start "), cells[0].text.c_str());
+            Assert::IsTrue   (cells[0].text.starts_with (L"100") && cells[0].text.ends_with (L"  Start"), cells[0].text.c_str());
             Assert::AreEqual (kMarkRow, cells[4].background);
-            Assert::IsNull   (cells[0].icon.get(), L"the word in place of the marker");
             Assert::AreEqual ((size_t) 1, cells[0].colorRanges.size());
+            Assert::AreEqual ((int) cells[0].text.size() - 5, std::get<0> (cells[0].colorRanges[0]));
             Assert::AreEqual (kMarkWord, std::get<2> (cells[0].colorRanges[0]));
 
             pane.ProvideRow (1, cells);
-            Assert::IsFalse  (cells[0].text.starts_with (L"Start "));
+            Assert::IsFalse  (cells[0].text.ends_with (L"Start"));
             Assert::AreNotEqual (kMarkRow, cells[4].background);
 
             pane.ProvideRow (2, cells);
-            Assert::IsTrue   (cells[0].text.starts_with (L"End   "), L"padded to line up with Start");
+            Assert::IsTrue   (cells[0].text.starts_with (L"110") && cells[0].text.ends_with (L"  End"), L"the count first, lined up with every other row");
         }
 
 

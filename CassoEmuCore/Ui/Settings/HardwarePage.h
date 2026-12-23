@@ -113,6 +113,7 @@ public:
     DxuiComboBox                    & GetMachineDropdown    ()       { return m_machineDropdown; }
     DxuiComboBox                    & GetSpeedDropdown      ()       { return m_speed; }
     const DxuiComboBox              & GetSpeedDropdown      () const { return m_speed; }
+    DxuiComboBox                    & GetMemoryDropdown     ()       { return m_memoryDropdown; }
     const DxuiToggle                & GetAcceleratorToggle  () const { return m_accelerator; }
     DxuiComboBox                    & GetSerialDropdown     (int port)   { return m_serialDropdowns[(size_t) port]; }
     DxuiButton                      & GetSerialBrowseButton ()           { return m_serialBrowse; }
@@ -206,6 +207,7 @@ private:
     int                            PlaceSerialPathRows (int x, int controlsX, int y, int labelWidth, int dropWidth, int rowHeight, int sectionGap);
     int                            PlaceJoystickRows   (int x, int controlsX, int y, int labelWidth, int dropWidth, int rowHeight, int sectionGap);
     int                            PlaceBankedRows     (int x, int controlsX, int y, int labelWidth, int dropWidth, int rowHeight, int sectionGap);
+    void                           RebuildMemory       (SettingsPanelState & state);
     void                           RebuildRunningCards ();
     int                            LayoutRunningNotice (int x, int y, int right);
     int                            LayoutRunningCards  (int x, int y, int right);
@@ -267,7 +269,7 @@ private:
 
     // The Apple ///'s memory size, on the Memory row, its external drives and
     // where its ProFile is drawn.
-    DxuiComboBox                                             m_memoryDropdown;
+    DxuiComboBox                                             m_memorySizeDropdown;
     DxuiLabel                                                m_drivesLabel;
     DxuiComboBox                                             m_drivesDropdown;
     DxuiLabel                                                m_proFileLabel;
@@ -284,4 +286,8 @@ private:
     size_t                                                   m_runningRowsInUse     = 0;
     bool                                                     m_isRunningNoticeShown = false;
 
+    // The //c's memory expansion size: none, then each size.
+    DxuiLabel                                                m_memoryLabel;
+    DxuiComboBox                                             m_memoryDropdown;
+    bool                                                     m_showMemory = false;
 };

@@ -14,8 +14,6 @@ static constexpr const wchar_t *  s_kDiskEventNames[] =
     L"Call RWTS", L"Call ProDOS driver", L"Turn motor on or off", L"Select drive", L"Insert disk image (Casso)", L"Eject disk image (Casso)",
 };
 
-static constexpr const char *  s_kDrivePrefixes[] = { "", "D1 ", "D2 ", "D3 ", "D4 " };
-
 
 
 
@@ -272,6 +270,7 @@ const std::vector<BreakpointDialog::TypeRow> & BreakpointDialog::GetTypeRows()
         { L"Opcode",                       Type::Opcode              },
         { L"BRK",                          Type::Brk                 },
         { L"BRK on interrupt",             Type::Interrupt           },
+        { L"Unstable opcodes",             Type::UnstableOpcode      },
         { L"Memory",                       std::nullopt              },
         { L"Address",                      Type::ReadWrite           },
         { L"Value",                        Type::Value               },
@@ -726,9 +725,9 @@ BreakpointDialog::VisibleFields BreakpointDialog::GetVisibleFields (Type type)
     shown.mode      = isWatched;
     shown.access    = isWatched;
     shown.value     = type == Type::Value || type == Type::Opcode || type == Type::Beam;
-    shown.condition = type != Type::UnwrittenRead && type != Type::VideoLine && type != Type::Beam;
+    shown.condition = type != Type::UnwrittenRead && type != Type::UnstableOpcode && type != Type::VideoLine && type != Type::Beam;
     shown.file      = type == Type::SourceLine;
-    shown.log       = type != Type::UnwrittenRead;
+    shown.log       = type != Type::UnwrittenRead && type != Type::UnstableOpcode;
     shown.address   = type == Type::Execute || type == Type::SourceLine || isWatched || type == Type::Value || type == Type::BasicLine ||
                       type == Type::BasicVariable || type == Type::VideoLine || type == Type::Beam;
 
@@ -775,6 +774,7 @@ BreakpointDefinition BreakpointDialog::ToDefinition (const Fields & fields)
     definition.drive     = fields.drive;
     definition.arguments = fields.arguments;
     definition.file      = fields.file;
+    definition.slot      = fields.slot;
 
     return definition;
 }
@@ -836,6 +836,96 @@ BreakpointDialog::Fields BreakpointDialog::GetFields (const BreakpointInfo & inf
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  BreakpointDialog::GetDriveChoices
+//
+//  One card's drives have no slot in their rows. With two cards each card has a row for
+//  both drives and one for each. The main card's drives are the ones a
+//  breakpoint with no slot has, so those rows have none. An edited
+//  breakpoint's slot goes in the row with the same words, or in a new row at
+//  the end, so OK with no change sets the same breakpoint. The Apple ///'s
+//  one controller has `driveCount` drives, past a card's two.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::vector<BreakpointDialog::DriveChoice> BreakpointDialog::GetDriveChoices (const std::vector<int> & diskSlots, int slot, int drive, int driveCount)
+{
+    static constexpr const wchar_t *  kDrives[] = { L"either drive", L"drive 1", L"drive 2", L"drive 3", L"drive 4" };
+    static constexpr int              kCardRows = 3;
+    std::vector<DriveChoice>          choices;
+    std::wstring                      label;
+
+
+
+    if (diskSlots.size() < 2)
+    {
+        choices = { { 0, 0, L"Either drive" } };
+
+        for (int number = 1; number <= driveCount; number++)
+        {
+            choices.push_back ({ 0, number, std::format (L"Drive {}", number) });
+        }
+    }
+    else
+    {
+        choices = { { 0, 0, L"Any drive" } };
+
+        for (int each : diskSlots)
+        {
+            for (int row = 0; row < kCardRows; row++)
+            {
+                bool  isMainDrive = each == diskSlots.front() && row > 0;
+
+
+
+                choices.push_back ({ isMainDrive ? 0 : each, row, std::format (L"Slot {}, {}", each, kDrives[row]) });
+            }
+        }
+    }
+
+    if (GetDriveChoice (choices, slot, drive) < 0)
+    {
+        label = (slot > 0) ? std::format (L"Slot {}, {}", slot, kDrives[std::clamp (drive, 0, (int) std::size (kDrives) - 1)]) : std::format (L"Drive {}", drive);
+
+        auto  same = std::ranges::find (choices, label, &DriveChoice::label);
+
+        if (same != choices.end())
+        {
+            same->slot = slot;
+        }
+        else
+        {
+            choices.push_back ({ slot, drive, label });
+        }
+    }
+
+    return choices;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BreakpointDialog::GetDriveChoice
+//
+////////////////////////////////////////////////////////////////////////////////
+
+int BreakpointDialog::GetDriveChoice (const std::vector<DriveChoice> & choices, int slot, int drive)
+{
+    auto  found = std::ranges::find_if (choices, [slot, drive] (const DriveChoice & each) { return each.slot == slot && each.drive == drive; });
+
+
+
+    return (found != choices.end()) ? (int) (found - choices.begin()) : -1;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  BreakpointDialog::GetDiskFields
 //
 //  The event, the drive, and BPDISK's arguments with the drive and the
@@ -860,8 +950,9 @@ BreakpointDialog::Fields BreakpointDialog::GetDiskFields (const BreakpointInfo &
         fields.event = (words[index].event == event) ? (int) index : fields.event;
     }
 
+    fields.slot  = spec.slot.value_or (0);
     fields.drive = DiskBreakSpec::GetDriveNumber (spec.drive);
-    prefix       = strlen (s_kDrivePrefixes[fields.drive]) + strlen (words[fields.event].word);
+    prefix       = ((fields.slot > 0) ? strlen ("S1 ") : 0) + ((fields.drive > 0) ? strlen ("D1 ") : 0) + strlen (words[fields.event].word);
 
     fields.arguments = (info.disk.has_value() && text.size() > prefix) ? text.substr (prefix + 1) : std::string();
     return fields;
@@ -881,23 +972,24 @@ BreakpointDialog::Type BreakpointDialog::GetType (const BreakpointInfo & info)
 {
     switch (info.kind)
     {
-    case BreakpointKind::Register:      return Type::Condition;
-    case BreakpointKind::Opcode:        return Type::Opcode;
-    case BreakpointKind::MemoryValue:   return Type::Value;
-    case BreakpointKind::Brk:           return Type::Brk;
-    case BreakpointKind::Interrupt:     return Type::Interrupt;
-    case BreakpointKind::Disk:          return Type::Disk;
-    case BreakpointKind::BasicLine:     return Type::BasicLine;
-    case BreakpointKind::BasicVariable: return Type::BasicVariable;
-    case BreakpointKind::BasicError:    return Type::BasicError;
-    case BreakpointKind::UnwrittenRead: return Type::UnwrittenRead;
-    case BreakpointKind::VideoLine:     return Type::VideoLine;
-    case BreakpointKind::Beam:          return Type::Beam;
+    case BreakpointKind::Register:       return Type::Condition;
+    case BreakpointKind::Opcode:         return Type::Opcode;
+    case BreakpointKind::MemoryValue:    return Type::Value;
+    case BreakpointKind::Brk:            return Type::Brk;
+    case BreakpointKind::Interrupt:      return Type::Interrupt;
+    case BreakpointKind::Disk:           return Type::Disk;
+    case BreakpointKind::BasicLine:      return Type::BasicLine;
+    case BreakpointKind::BasicVariable:  return Type::BasicVariable;
+    case BreakpointKind::BasicError:     return Type::BasicError;
+    case BreakpointKind::UnwrittenRead:  return Type::UnwrittenRead;
+    case BreakpointKind::VideoLine:      return Type::VideoLine;
+    case BreakpointKind::Beam:           return Type::Beam;
+    case BreakpointKind::UnstableOpcode: return Type::UnstableOpcode;
     case BreakpointKind::Memory:
         return (info.access == WatchAccess::Read)  ? Type::Read
              : (info.access == WatchAccess::Write) ? Type::Write
                                                    : Type::ReadWrite;
-    default:                            return Type::Execute;
+    default:                             return Type::Execute;
     }
 }
 
@@ -1230,8 +1322,9 @@ BreakpointDialog::DiskFields BreakpointDialog::ReadDiskFields() const
 
 void BreakpointDialog::OnCreate()
 {
-    DxuiButton  * ok     = nullptr;
-    Fields        fields = GetFields (m_info);
+    DxuiButton                 * ok     = nullptr;
+    Fields                       fields = GetFields (m_info);
+    std::vector<std::wstring>    drives;
 
 
 
@@ -1283,8 +1376,15 @@ void BreakpointDialog::OnCreate()
     m_event.SetSelect    ([this] (int) { ShowFieldsForType(); });
     m_event.SetPopupHost (GetPopupHost());
 
-    m_drive.SetItems     ({ L"Either drive", L"Drive 1", L"Drive 2", L"Drive 3", L"Drive 4" });
-    m_drive.SetSelected  (fields.drive);
+    m_driveChoices = GetDriveChoices (m_diskSlots, fields.slot, fields.drive, m_diskDriveCount);
+
+    for (const DriveChoice & choice : m_driveChoices)
+    {
+        drives.push_back (choice.label);
+    }
+
+    m_drive.SetItems     (drives);
+    m_drive.SetSelected  (GetDriveChoice (m_driveChoices, fields.slot, fields.drive));
     m_drive.SetPopupHost (GetPopupHost());
 
     m_file.SetItems     (m_sourceFiles);
@@ -1459,6 +1559,7 @@ BreakpointDefinition BreakpointDialog::MakeEditedDefinition() const
 BreakpointDialog::Fields BreakpointDialog::GetEditedFields() const
 {
     Fields  edited;
+    size_t  drive  = (size_t) (std::max) (m_drive.GetSelectedIndex(), 0);
 
 
 
@@ -1468,7 +1569,8 @@ BreakpointDialog::Fields BreakpointDialog::GetEditedFields() const
     edited.value     = SourcePathList::WideToUtf8 (m_value.GetText());
     edited.condition = SourcePathList::WideToUtf8 (m_condition.GetText());
     edited.event     = m_event.GetSelectedIndex();
-    edited.drive     = m_drive.GetSelectedIndex();
+    edited.slot      = (drive < m_driveChoices.size()) ? m_driveChoices[drive].slot  : 0;
+    edited.drive     = (drive < m_driveChoices.size()) ? m_driveChoices[drive].drive : 0;
     edited.file      = (m_file.GetSelectedIndex() >= 0 && m_file.GetSelectedIndex() < (int) m_sourceFiles.size()) ? SourcePathList::WideToUtf8 (m_sourceFiles[(size_t) m_file.GetSelectedIndex()]) : std::string();
     edited.arguments = MakeDiskArguments (edited.event, ReadDiskFields());
     edited.log       = SourcePathList::WideToUtf8 (m_log.GetText());
@@ -1723,7 +1825,7 @@ std::wstring BreakpointDialog::GetLogTip (Type type)
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-std::optional<BreakpointDialog::Result> BreakpointDialog::RunModal (HWND owner, const IDxuiTheme * theme, const BreakpointInfo & info, std::optional<Type> type, Validator validator,
+std::optional<BreakpointDialog::Result> BreakpointDialog::RunModal (HWND owner, const IDxuiTheme * theme, const BreakpointInfo & info, std::vector<int> diskSlots, int diskDriveCount, std::optional<Type> type, Validator validator,
                                                                     std::vector<std::wstring> sourceFiles, std::optional<SourcePlace> sourcePlace)
 {
     HRESULT                            hr     = S_OK;
@@ -1732,13 +1834,15 @@ std::optional<BreakpointDialog::Result> BreakpointDialog::RunModal (HWND owner, 
 
 
 
-    dialog->m_theme      = theme;
-    dialog->m_info       = info;
-    dialog->m_presetType = type;
-    dialog->m_newAddress = (info.id < 0) ? std::optional<std::wstring> (std::wstring()) : std::nullopt;
-    dialog->m_validator  = std::move (validator);
-    dialog->m_sourceFiles = std::move (sourceFiles);
-    dialog->m_sourcePlace = std::move (sourcePlace);
+    dialog->m_theme          = theme;
+    dialog->m_info           = info;
+    dialog->m_diskSlots      = std::move (diskSlots);
+    dialog->m_diskDriveCount = diskDriveCount;
+    dialog->m_presetType     = type;
+    dialog->m_newAddress     = (info.id < 0) ? std::optional<std::wstring> (std::wstring()) : std::nullopt;
+    dialog->m_validator      = std::move (validator);
+    dialog->m_sourceFiles    = std::move (sourceFiles);
+    dialog->m_sourcePlace    = std::move (sourcePlace);
 
     params.title                    = GetTitle (dialog->m_sourcePlace.has_value() ? Type::SourceLine : type.value_or (GetType (info)), (info.id < 0) ? std::nullopt : std::optional<int> (info.id));
     params.hInstance                = GetModuleHandleW (nullptr);
@@ -1774,7 +1878,7 @@ std::optional<BreakpointDialog::Result> BreakpointDialog::RunModal (HWND owner, 
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-std::optional<BreakpointDialog::Result> BreakpointDialog::RunNew (HWND owner, const IDxuiTheme * theme, Type type, Word pc, Validator validator,
+std::optional<BreakpointDialog::Result> BreakpointDialog::RunNew (HWND owner, const IDxuiTheme * theme, Type type, Word pc, std::vector<int> diskSlots, int diskDriveCount, Validator validator,
                                                                   std::vector<std::wstring> sourceFiles)
 {
     BreakpointInfo  info;
@@ -1786,7 +1890,7 @@ std::optional<BreakpointDialog::Result> BreakpointDialog::RunNew (HWND owner, co
     info.address = pc;
     info.last    = pc;
 
-    return RunModal (owner, theme, info, type, std::move (validator), std::move (sourceFiles));
+    return RunModal (owner, theme, info, std::move (diskSlots), diskDriveCount, type, std::move (validator), std::move (sourceFiles));
 }
 
 

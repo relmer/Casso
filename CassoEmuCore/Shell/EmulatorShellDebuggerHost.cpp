@@ -2,6 +2,7 @@
 #include "Shell/Components/ShellInput.h"
 
 #include "Shell/EmulatorShellDebuggerHost.h"
+#include "Shell/ShellDebugger.h"
 
 #include "Config/WindowPlacementProfile.h"
 #include "Shell/ClipboardManager.h"
@@ -195,7 +196,7 @@ void EmulatorShell::DebuggerHost::EndModalKeepAlive()
 
 void EmulatorShell::DebuggerHost::PostCommand (WORD id, const std::string & payload)
 {
-    m_shell.PostCommand (id, payload);
+    m_shell.m_cpuManager.PostCommand (id, payload, m_shell.m_debugger->IsRunningClientLine());
 }
 
 
@@ -330,6 +331,27 @@ bool EmulatorShell::DebuggerHost::ShowFileInCassoExplorer (const std::wstring & 
 
     return LaunchCommand::LaunchCassoExplorerAt (launcher, PathResolver::GetExecutableDirectory().wstring(), path,
                                                  m_shell.m_window->GetWindowTitlePrefix()) == LaunchCommand::Outcome::Launched;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  EmulatorShell::DebuggerHost::OpenFileInApp
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void EmulatorShell::DebuggerHost::OpenFileInApp (const std::wstring & path)
+{
+    Win32ShellItemVerbs  verbs;
+    HRESULT              hr    = S_OK;
+
+
+
+    hr = verbs.Open (m_shell.m_hwnd, path);
+    IGNORE_RETURN_VALUE (hr, S_OK);
 }
 
 
@@ -592,16 +614,30 @@ Error:
 //
 //  Through WM_CLOSE, as File > Exit is, so the automatic state's prompt
 //  runs for this one too, unless the command specified KEEP or REPLACE.
-//  ASK opens the prompt even after --saved-state keep or replace. The choice
-//  applies to this close only, so a close the user cancels clears it.
+//  ASK opens the prompt even after --saved-state keep or replace. The choices
+//  apply to this close only, so a close the user cancels clears them.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void EmulatorShell::DebuggerHost::Exit (std::optional<SavedStateChoice> choice)
+ExitOutcome EmulatorShell::DebuggerHost::Exit (const ExitRequest & request)
 {
-    m_shell.m_exitChoice.Set (choice);
+    ExitOutcome  outcome;
 
-    PostMessageW (m_shell.m_hwnd, WM_CLOSE, 0, 0);
+
+
+    if (request.unsavedDisks.has_value())
+    {
+        outcome = m_shell.SaveBeforeClientClose (*request.unsavedDisks);
+    }
+
+    if (outcome.IsClosing())
+    {
+        m_shell.m_exitChoice.Set (request);
+
+        PostMessageW (m_shell.m_hwnd, WM_CLOSE, 0, 0);
+    }
+
+    return outcome;
 }
 
 
@@ -614,7 +650,7 @@ void EmulatorShell::DebuggerHost::Exit (std::optional<SavedStateChoice> choice)
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void EmulatorShell::RequestExitForTest (std::optional<SavedStateChoice> choice)
+ExitOutcome EmulatorShell::RequestExitForTest (const ExitRequest & request)
 {
-    m_debuggerHost->Exit (choice);
+    return m_debuggerHost->Exit (request);
 }

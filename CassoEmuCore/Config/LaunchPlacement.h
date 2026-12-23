@@ -18,11 +18,12 @@ struct ImageClass;
 //
 //  Which drive a temporary machine boots an image from.
 //
-//  Floppy525       A Disk II image: .dsk, .do, .po, .woz, .nib, .nb2.
+//  Floppy525       A Disk II image: .dsk, .do, .po, .woz, .nib, .nb2, or a
+//                  2IMG file of a 5.25-inch disk.
 //  ThirteenSector  A .d13, also in drive 1, with the 13-sector ROM.
-//  FloppyBlocks    A 140K, 400K or 800K block image, for a UniDisk 3.5 or an
-//                  Apple 3.5 Drive. The SCSI card's drive detaches an image
-//                  of these sizes.
+//  FloppyBlocks    A 140K, 400K or 800K block image, or a WOZ image of a
+//                  3.5-inch disk, for a UniDisk 3.5 or an Apple 3.5 Drive.
+//                  The SCSI card's drive detaches an image of these sizes.
 //  HardDisk        Any other block count, for the SCSI card.
 //  Unsupported     Anything else.
 //
@@ -55,6 +56,8 @@ struct DiskImageFacts
     LaunchImageKind  kind   = LaunchImageKind::Unsupported;
     uint32_t         blocks = 0;
 
+    bool  IsFloppy525 () const { return kind == LaunchImageKind::Floppy525 || kind == LaunchImageKind::ThirteenSector; }
+
     //  `extension` includes the dot. `head` is the file's first bytes, up to
     //  ImageClassifier::kHeadBytes.
     static DiskImageFacts  FromHeader (std::wstring_view extension, uint64_t fileBytes, std::span<const Byte> head);
@@ -75,6 +78,7 @@ private:
 //  config      The machine to boot, with a block image on its drive. A
 //              temporary copy has `isTemporary` set.
 //  disk1Path   Drive 1's image, for a 5.25-inch or 13-sector image.
+//  disk2Path   Drive 2's image, from PlaceSecond.
 //  addedSlots  The slots of cards added to the copy. ResolveFirmware looks
 //              up their firmware.
 //  removed     The cards the copy's added cards replaced, such as "the SCSI
@@ -87,6 +91,7 @@ struct LaunchPlan
 {
     MachineConfig              config;
     std::string                disk1Path;
+    std::string                disk2Path;
     std::vector<int>           addedSlots;
     std::vector<std::wstring>  removed;
     std::wstring               refusal;
@@ -167,6 +172,14 @@ public:
                                     const StockMachine    & machine,
                                     const MachineConfig   & savedConfig);
 
+    //  Adds a second 5.25-inch image to a plan from Place, in drive 2. A
+    //  machine without a drive 2 gets one. When the image can't go there, the
+    //  plan has a refusal in place of its config.
+    static void          PlaceSecond (LaunchPlan            & plan,
+                                      const DiskImageFacts  & facts,
+                                      const std::string     & imagePath,
+                                      const StockMachine    & machine);
+
     //  The saved machine with the image on a drive it has. Nothing is added.
     static LaunchPlan    PlaceAsIs (const DiskImageFacts  & facts,
                                     const std::string     & imagePath,
@@ -194,6 +207,7 @@ public:
                                         std::string                               & outError);
 
 private:
+    static bool                       TryAddDrive2      (MachineConfig & config, const StockMachine & machine);
     static void                       PlaceOnPort       (LaunchPlan & plan, const DiskImageFacts & facts, const std::string & imagePath, std::wstring & outReason);
     static void                       PlaceOnCard       (LaunchPlan & plan, const DiskImageFacts & facts, const std::string & imagePath, const StockMachine & machine, std::wstring & outReason);
     static SlotConfig               & PutCardInBootSlot (LaunchPlan & plan, const char * device, bool is6502);

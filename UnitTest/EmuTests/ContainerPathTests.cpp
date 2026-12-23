@@ -1,11 +1,14 @@
 #include "Pch.h"
 #include "../EhmTestHelper.h"
 #include "../UiTests/InMemoryFileSystem.h"
+#include "Woz35Builder.h"
 #include "Devices/Disk/Archives/ContainerPath.h"
 #include "Devices/Disk/Archives/GzipFile.h"
 #include "Devices/Disk/Archives/NuFxArchive.h"
+#include "Devices/Disk/Containers/TwoImgContainer.h"
 #include "Machines/Apple2/Common/ProDosSkeleton.h"
 #include "Machines/Apple2/Common/ProDosVolume.h"
+#include "Machines/Apple2/Common/WozLoader.h"
 #include "Update/ZipArchive.h"
 
 using namespace Microsoft::VisualStudio::CppUnitTestFramework;
@@ -218,5 +221,52 @@ public:
 
         b.steps.back().name = "OTHER";
         Assert::IsFalse (a == b);
+    }
+
+
+    //  A file inside a write-protected image can't be replaced, whichever
+    //  kind of flag the image has.
+    TEST_METHOD (Replace_InAWriteProtectedImage_ChangesNothing)
+    {
+        std::vector<Byte>  volume (1600 * 512, 0);
+        std::vector<Byte>  withHello;
+        std::vector<Byte>  twoImg;
+        std::vector<Byte>  woz;
+        TwoImgHeader       header;
+
+
+
+        AssertSucceeded (ProDosSkeleton::Write (volume, "NESTED"));
+        AssertSucceeded (ProDosVolume (volume).Write (FilePath::Parse ("HELLO"), MakePayload (3000, 0x11), withHello));
+
+        header.flags      = TwoImgHeader::kFlagLocked;
+        header.format     = TwoImgHeader::kFormatProDosOrder;
+        header.blockCount = 1600;
+        TwoImgContainer::Build (header, withHello, twoImg);
+
+        woz = Woz35Builder::Build (withHello);
+        AssertSucceeded (WozLoader::SetWriteProtectFlag (woz, true));
+
+        for (bool isWoz : { false, true })
+        {
+            const std::vector<Byte>  & file = isWoz ? woz : twoImg;
+            const char               * name = isWoz ? "C:\\Disks\\locked.woz" : "C:\\Disks\\locked.2mg";
+            InMemoryFileSystem         fs;
+            ContainerPath              path;
+            std::vector<Byte>          rebuilt;
+            std::string                error;
+            HRESULT                    hr   = S_OK;
+
+
+
+            path.steps = { { ContainerStep::Kind::HostFile,  name },
+                           { ContainerStep::Kind::ImageFile, "HELLO" } };
+
+            hr = ContainerPath::ReplaceBytes (path, file, std::vector<Byte> (500, 0x33), rebuilt, error);
+
+            Assert::AreEqual (HRESULT_FROM_WIN32 (ERROR_WRITE_PROTECT), hr);
+            Assert::IsTrue   (rebuilt.empty());
+            Assert::IsTrue   (error.find ("is write-protected") != std::string::npos);
+        }
     }
 };

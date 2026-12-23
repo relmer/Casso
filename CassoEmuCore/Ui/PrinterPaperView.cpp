@@ -6,14 +6,6 @@
 
 
 
-static constexpr uint32_t  s_kMat    = 0xFF26282C;   // dark mat behind the paper
-static constexpr uint32_t  s_kShadow = 0x55000000;   // soft paper drop shadow
-static constexpr uint32_t  s_kBorder = 0xFF14161A;   // thin paper edge
-
-
-
-
-
 ////////////////////////////////////////////////////////////////////////////////
 //
 //  PrinterPaperView::SetImage
@@ -28,9 +20,10 @@ void PrinterPaperView::SetImage (std::vector<uint32_t> && bgra, int srcW, int sr
         return;
     }
 
-    m_bgra = std::move (bgra);
-    m_srcW = srcW;
-    m_srcH = srcH;
+    m_bgra      = std::move (bgra);
+    m_srcW      = srcW;
+    m_srcH      = srcH;
+    m_flatDirty = true;
 }
 
 
@@ -46,8 +39,10 @@ void PrinterPaperView::SetImage (std::vector<uint32_t> && bgra, int srcW, int sr
 void PrinterPaperView::Clear()
 {
     m_bgra.clear();
-    m_srcW = 0;
-    m_srcH = 0;
+    m_flat.clear();
+    m_srcW      = 0;
+    m_srcH      = 0;
+    m_flatDirty = true;
 }
 
 
@@ -74,69 +69,83 @@ void PrinterPaperView::Layout (const RECT & boundsDip, const DxuiDpiScaler & sca
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  PrinterPaperView::GetPlacement
+//
+////////////////////////////////////////////////////////////////////////////////
+
+PrinterFanfoldLayout::FlatPlacement PrinterPaperView::GetPlacement() const
+{
+    return PrinterFanfoldLayout::PlaceFlat (m_bounds, m_scaler.ToPxf (kMarginDip), m_srcW, m_srcH, m_zoom, m_panX);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  PrinterPaperView::Paint
 //
-//  Dark mat fill, then the printout blitted scale-to-fit and centered (with a
-//  soft shadow + edge). Empty state is just the mat.
+//  The theme's backdrop, then the paper clipped to the view, with a soft
+//  shadow down each edge. An empty view is the backdrop alone.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void PrinterPaperView::Paint (IDxuiPainter & painter, IDxuiTextRenderer & text, const IDxuiTheme & theme)
 {
-    HRESULT        hr     = S_OK;
-    float          x      = 0.0f;
-    float          y      = 0.0f;
-    float          w      = 0.0f;
-    float          h      = 0.0f;
+    constexpr uint32_t  kArgbShadow = 0x55000000;   // soft shadow down the paper's edges
+    constexpr float     kShadowDip  = 3.0f;
 
 
 
-    UNREFERENCED_PARAMETER (theme);
+    HRESULT                               hr       = S_OK;
+    uint32_t                              backdrop = theme.Background();
+    float                                 x        = (float) m_bounds.left;
+    float                                 y        = (float) m_bounds.top;
+    float                                 w        = (float) (m_bounds.right  - m_bounds.left);
+    float                                 h        = (float) (m_bounds.bottom - m_bounds.top);
+    float                                 shadowW  = m_scaler.ToPxf (kShadowDip);
+    PrinterFanfoldLayout::FlatPlacement   place;
 
-    x = (float) m_bounds.left;
-    y = (float) m_bounds.top;
-    w = (float) (m_bounds.right  - m_bounds.left);
-    h = (float) (m_bounds.bottom - m_bounds.top);
 
-    // A zero-sized view draws nothing at all -- not even the mat.
-    if (w > 0.0f && h > 0.0f)
+
+    BAIL_OUT_IF (w <= 0.0f || h <= 0.0f, S_OK);
+
+    painter.FillRect (x, y, w, h, backdrop);
+
+    BAIL_OUT_IF (!HasImage(), S_OK);
+
+    place = GetPlacement();
+
+    BAIL_OUT_IF (place.w <= 0.0f || place.h <= 0.0f, S_OK);
+
+    if (m_flatDirty || m_flatBackdrop != backdrop)
     {
-        // The mat is painted whether or not there is a printout: an empty
-        // preview is a dark mat, not a blank window.
-        painter.FillRect (x, y, w, h, s_kMat);
+        PrinterFanfoldLayout::FlattenOnto (m_bgra, backdrop, m_flat);
 
-        if (HasImage())
-        {
-            float  margin = m_scaler.ToPxf (12.0f);
-            float  availW = w - margin * 2.0f;
-            float  availH = h - margin * 2.0f;
-            float  scale  = 0.0f;
-            float  dW     = 0.0f;
-            float  dH     = 0.0f;
-            float  dX     = 0.0f;
-            float  dY     = 0.0f;
-
-            // Too small for the margins: the mat alone is the whole frame.
-            if (availW > 0.0f && availH > 0.0f)
-            {
-                scale = (std::min) (availW / (float) m_srcW, availH / (float) m_srcH);
-
-                if (scale <= 0.0f)
-                {
-                    scale = 1.0f;
-                }
-
-                dW = (float) m_srcW * scale;
-                dH = (float) m_srcH * scale;
-                dX = x + (w - dW) * 0.5f;
-                dY = y + (h - dH) * 0.5f;
-
-                painter.FillRect    (dX + m_scaler.ToPxf (3.0f), dY + m_scaler.ToPxf (3.0f), dW, dH, s_kShadow);
-                painter.OutlineRect (dX, dY, dW, dH, 1.0f, s_kBorder);
-
-                hr = text.DrawIconBitmap (m_bgra.data(), m_srcW, m_srcH, dX, dY, dW, dH);
-                IGNORE_RETURN_VALUE (hr, S_OK);
-            }
-        }
+        m_flatBackdrop = backdrop;
+        m_flatDirty    = false;
     }
+
+    painter.PushClip (x, y, w, h);
+    painter.FillRect (place.x - shadowW, place.y, shadowW, place.h, kArgbShadow);
+    painter.FillRect (place.x + place.w, place.y, shadowW, place.h, kArgbShadow);
+    painter.PopClip();
+
+    hr = text.PushClipRect (x, y, w, h);
+    CHRA (hr);
+
+    hr = text.DrawFramebuffer (m_flat.data(), m_srcW, m_srcH, place.x, place.y, place.w, place.h);
+    IGNORE_RETURN_VALUE (hr, S_OK);
+
+    hr = text.PopClipRect();
+    CHRA (hr);
+
+Error:
+    return;
 }
+
+
+
+
+

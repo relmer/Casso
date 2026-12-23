@@ -1,5 +1,7 @@
 #include "Pch.h"
 #include "Shell/DiskDriveCommands.h"
+#include "Shell/Components/ShellStateSave.h"
+#include "Shell/SavedImageLoader.h"
 #include "Shell/Components/ShellInput.h"
 
 #include "Core/ThreadName.h"
@@ -433,11 +435,16 @@ HRESULT EmulatorShell::CreateEmulatorWindow (HINSTANCE hInstance)
     m_chrome->AdoptDriveBar (m_chrome->GetDriveWidgetPanel());
     m_chrome->GetDriveWidgetPanel().Adopt (m_tapeDeck->GetWidget());   // after the bar, so it is drawn inside its box
     m_chrome->HideDriveBar();
+
+    // Hidden until the first frame's SyncTapeChrome places it. The window is
+    // painted under a startup error box before that frame, and the recorder
+    // appeared in the title bar at the position of its measuring layout.
+    m_tapeDeck->GetWidget().SetVisible (false);
+
     for (DriveWidget & drive : m_disks->GetDriveChrome())
     {
         m_chrome->GetDriveWidgetPanel().Adopt (drive);
     }
-
     m_host->GetRoot().Adopt (m_chrome->GetDriveWidgetPanel());
     m_chrome->AdoptDriveBarZoomReadout (m_host->GetRoot());
     m_host->GetRoot().Adopt (m_disks->GetChangeBanner());
@@ -592,14 +599,14 @@ HRESULT EmulatorShell::CreateEmulatorWindow (HINSTANCE hInstance)
 
         switch (commandId)
         {
-            case IDM_DISK_WP1:      return drive1 >= 0 && m_disks->IsWriteProtectToggleOffered (drive1);
-            case IDM_DISK_WP2:      return drive2 >= 0 && m_disks->IsWriteProtectToggleOffered (drive2);
-            case IDM_DISK_WP3:      return drive3 >= 0 && m_disks->IsWriteProtectToggleOffered (drive3);
-            case IDM_DISK_WP4:      return drive4 >= 0 && m_disks->IsWriteProtectToggleOffered (drive4);
-            case IDM_DISK_SALVAGE1: return drive1 >= 0 && m_disks->IsSalvageOffered (drive1);
-            case IDM_DISK_SALVAGE2: return drive2 >= 0 && m_disks->IsSalvageOffered (drive2);
-            case IDM_DISK_SALVAGE3: return drive3 >= 0 && m_disks->IsSalvageOffered (drive3);
-            case IDM_DISK_SALVAGE4: return drive4 >= 0 && m_disks->IsSalvageOffered (drive4);
+            case IDM_DISK_WP1:      return drive1 >= 0 && m_disks->IsWriteProtectToggleOffered (6, drive1);
+            case IDM_DISK_WP2:      return drive2 >= 0 && m_disks->IsWriteProtectToggleOffered (6, drive2);
+            case IDM_DISK_WP3:      return drive3 >= 0 && m_disks->IsWriteProtectToggleOffered (6, drive3);
+            case IDM_DISK_WP4:      return drive4 >= 0 && m_disks->IsWriteProtectToggleOffered (6, drive4);
+            case IDM_DISK_SALVAGE1: return drive1 >= 0 && m_disks->IsSalvageOffered (6, drive1);
+            case IDM_DISK_SALVAGE2: return drive2 >= 0 && m_disks->IsSalvageOffered (6, drive2);
+            case IDM_DISK_SALVAGE3: return drive3 >= 0 && m_disks->IsSalvageOffered (6, drive3);
+            case IDM_DISK_SALVAGE4: return drive4 >= 0 && m_disks->IsSalvageOffered (6, drive4);
             case IDM_DISK_INSPECT1: return isShown (drive1) && m_disks->GetManager()->HasSlot6Controller();
             case IDM_DISK_INSPECT2: return isShown (drive2) && m_disks->GetManager()->HasSlot6Controller();
             case IDM_DISK_INSPECT3: return isShown (drive3) && drive3 < m_inspectorHost.GetDriveCount() && m_disks->GetManager()->HasSlot6Controller();
@@ -638,11 +645,13 @@ HRESULT EmulatorShell::CreateEmulatorWindow (HINSTANCE hInstance)
 
         switch (commandId)
         {
-            case IDM_VIEW_FLOPPY_PAIR_BESIDE: visible = m_scene->IsFloppyPairBesideOffered() && m_scene->IsClassOnDesk (DeskDriveClass::Floppy); break;
+            case IDM_VIEW_FLOPPY_PAIR_BESIDE: visible = DeskSceneActive() && m_scene->IsFloppyPairBesideOffered() &&
+                                                        m_scene->IsClassOnDesk (DeskDriveClass::Floppy);                       break;
 
-            // A place row is for a class the machine has drives of.
-            case IDM_VIEW_FLOPPIES_ON_DESK:   visible = m_scene->HasDriveClass (DeskDriveClass::Floppy);                            break;
-            case IDM_VIEW_HARD_DISKS_ON_DESK: visible = m_scene->HasDriveClass (DeskDriveClass::HardDisk);                          break;
+            // A place row is for a class the machine has drives of, and only
+            // where there is a desk to place them on.
+            case IDM_VIEW_FLOPPIES_ON_DESK:   visible = m_scene->HasDriveClass (DeskDriveClass::Floppy) && DeskSceneActive();       break;
+            case IDM_VIEW_HARD_DISKS_ON_DESK: visible = m_scene->HasDriveClass (DeskDriveClass::HardDisk) && DeskSceneActive();     break;
             case IDM_VIEW_RECORDER_ON_DESK:   visible = m_tapeDeck->IsTapeRecorderShown() && DeskSceneActive();                     break;
             case IDM_VIEW_MONITOR_FRAME:      visible = DeskSceneActive();                                                          break;
             case IDM_VIEW_SWITCH_BAR:         visible = MachineHasCaseSwitches();                                                   break;
@@ -1114,6 +1123,11 @@ int EmulatorShell::RunMessageLoop()
                 continue;
             }
 
+            if (m_stateSave->TryProcessDialogMessage (msg))
+            {
+                continue;
+            }
+
             // Suppress the emulator's accelerators while the settings sheet is
             // the active window, so keystrokes meant for it (the color-picker
             // hex field, Ctrl chords) never leak into emulator menu commands.
@@ -1131,7 +1145,7 @@ int EmulatorShell::RunMessageLoop()
             // inspector's are.
             bool  pickerTarget = msg.hwnd != nullptr && m_drivePickers->IsPickerWindow (msg.hwnd);
 
-            if (settingsActive || inspectorTarget || pickerTarget ||
+            if (settingsActive || m_stateSave->IsDialogActive() || inspectorTarget || pickerTarget ||
                 m_debugger->IsDebuggerMessage (msg) ||
                 !m_window->TranslateAcceleratorMessage (msg))
             {
@@ -1321,26 +1335,41 @@ DxuiMessageResult EmulatorShell::OnCommand (WORD commandId)
 
 DxuiMessageResult EmulatorShell::OnClose()
 {
-    std::optional<SavedStateChoice>  exitChoice = m_exitChoice.Take();
-    bool                             isGoingOn  = ConfirmInspectorDiscard ([this, exitChoice] ()
+    ExitRequest  request   = m_exitChoice.Take();
+    bool         isClient  = request.unsavedDisks.has_value();
+    bool         isGoingOn = true;
+
+
+
+    //  With no confirmation for a debugger client, Casso stays open when an
+    //  inspector has unsaved edits.
+    if (isClient)
     {
-        m_exitChoice.Set (exitChoice);
-        PostMessageW (m_hwnd, WM_CLOSE, 0, 0);
-    });
-
-
+        isGoingOn = !HasInspectorEdits();
+    }
+    else
+    {
+        isGoingOn = ConfirmInspectorDiscard ([this, request] ()
+        {
+            m_exitChoice.Set (request);
+            PostMessageW (m_hwnd, WM_CLOSE, 0, 0);
+        });
+    }
 
     if (!isGoingOn)
     {
         return DxuiMessageResult::Handled;
     }
 
-    if (exitChoice.has_value())
+    m_clientClose = request.unsavedDisks;
+
+    if (request.savedState.has_value())
     {
-        SetSavedStateChoice (*exitChoice);
+        SetSavedStateChoice (*request.savedState);
     }
 
     SaveInspectorPrefs (nullptr);
+    m_printer->SavePanelPlacement();
     PromptToReplaceAutoState();
 
     return DxuiMessageResult::NotHandled;
@@ -1398,10 +1427,11 @@ void EmulatorShell::OnDestroy()
     m_printer->StopAndSavePendingStrip();
 
     m_cpuManager.Stop();
+    m_stateSave->CloseDialog();
 
     // The machine is quiet once the CPU thread has stopped. The window is
     // being destroyed, so a failed write is reported in a system box.
-    SaveAutoState (true);
+    SaveAtExit();
 
     // IDxuiHostClient::OnDestroy is notification-only — the host
     // does NOT call PostQuitMessage. EmulatorShell is the
@@ -1584,6 +1614,12 @@ DxuiMessageResult EmulatorShell::OnTimer (UINT_PTR timerId)
     if (timerId == (UINT_PTR) AppTimerId::ShellClickRelease)
     {
         m_debugger->GetDivergence().ReleaseMouseAfterClick();
+        return DxuiMessageResult::Handled;
+    }
+
+    if (timerId == (UINT_PTR) AppTimerId::ShellStateSave)
+    {
+        m_stateSave->OnTimer();
         return DxuiMessageResult::Handled;
     }
 
@@ -1870,6 +1906,7 @@ DxuiMessageResult EmulatorShell::OnAppMessage (UINT msg, WPARAM wParam, LPARAM l
 
         if (change != nullptr)
         {
+            m_disks->RemoveLostImage (true, change->slot, change->drive);
             SaveHardDiskImage (change->slot, change->drive, change->path);
             delete change;
         }
@@ -1877,15 +1914,41 @@ DxuiMessageResult EmulatorShell::OnAppMessage (UINT msg, WPARAM wParam, LPARAM l
         return DxuiMessageResult::Handled;
     }
 
-    // A hard disk image whose file didn't reopen when the machine went on
-    // from before an image change.
+    if (msg == (UINT) AppMessage::ShellHasInspectorEdits)
+    {
+        ReplyMessage (HasInspectorEdits());
+        return DxuiMessageResult::Handled;
+    }
+
+    if (msg == (UINT) AppMessage::ShellStateSaveStarted)
+    {
+        m_stateSave->OnStarted();
+        return DxuiMessageResult::Handled;
+    }
+
+    // A hard disk or 3.5-inch disk whose file another program changed.
+    if (msg == (UINT) AppMessage::ShellSavedDiskAsk)
+    {
+        RestoredImage *  image = reinterpret_cast<RestoredImage *> (lParam);
+
+        if (image != nullptr)
+        {
+            m_disks->AskAboutSavedChange (*image);
+            delete image;
+        }
+
+        return DxuiMessageResult::Handled;
+    }
+
+    // A hard disk or 3.5-inch disk whose file didn't open or is gone, or one
+    // of those once it is saved.
     if (msg == (UINT) AppMessage::ShellHardDiskLost)
     {
         ShellDisks::HardDiskImageChange *  lost = reinterpret_cast<ShellDisks::HardDiskImageChange *> (lParam);
 
         if (lost != nullptr)
         {
-            m_disks->ShowHardDiskLostBanner (*lost);
+            m_disks->OnLostImage (*lost);
             delete lost;
         }
 
@@ -1997,7 +2060,7 @@ DxuiMessageResult EmulatorShell::OnAppMessage (UINT msg, WPARAM wParam, LPARAM l
     // where a modal can be built.
     if (msg == (UINT) AppMessage::ShellReportDamage)
     {
-        m_disks->ReportDamagedMount ((int) wParam);
+        m_disks->ReportDamagedMount ((int) lParam, (int) wParam);
 
         return DxuiMessageResult::Handled;
     }

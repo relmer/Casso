@@ -53,7 +53,7 @@ public:
     using Renames  = std::vector<std::pair<std::string, std::string>>;
 
     static constexpr const char *  kRawExtension      = ".woz";     // a raw capture's
-    static constexpr const char *  kReadsSuffix       = ".reads";   // added to a raw capture's file for its reads
+    static constexpr const char *  kReadsExtension    = ".reads";   // replaces a raw capture's extension for its reads
     static constexpr const char *  kThirteenExtension = ".d13";     // a 13-sector disk's sectors
 
     FullSendFolder (IDiskFileIo & fileIo, std::string path, std::string extension);
@@ -65,6 +65,9 @@ public:
     HRESULT                    FindMovedImages (const RowMatch & matches, Renames & outRenames);
     const FullSendRow        * FindWithImage   (const RowMatch & matches);
     std::string                GetPath         (const std::string & file) const;
+    static bool                IsRawCapture    (const std::string & image);
+    static std::string         GetReadsName    (const std::string & image);
+    static std::string         GetOldReadsName (const std::string & image);
     std::mutex               & GetLock         () const { return GetLock (m_path); }
     const std::string        & GetExtension    () const { return m_extension; }
     FullSendManifest         & GetManifest     ()       { return m_manifest; }

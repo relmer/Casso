@@ -90,6 +90,7 @@ class ImageClassifier
 public:
     static constexpr size_t    kHeadBytes   = 512;
     static constexpr uint64_t  k525Bytes    = 143360;
+    static constexpr uint64_t  kD13Bytes    = 116480;
     static constexpr uint64_t  kNibBytes    = 232960;
     static constexpr uint64_t  kNb2Bytes    = 223440;
 

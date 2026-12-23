@@ -212,10 +212,8 @@ Error:
 //
 //  A target in the stretch the machine is in, and ahead of it, is replayed
 //  on from where the machine is; any other loads the keyframe at or before
-//  it first. A target in a gap stops at its edge: the near edge going
-//  forward from before it, the far one otherwise. Reaching the end of
-//  history makes the machine live again. Keyframe indices are taken only
-//  once nothing is in flight.
+//  it first. At the end of history the machine is live again.
+//  Keyframe indices are taken only once nothing is in flight.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -230,7 +228,6 @@ HRESULT ReverseSeeker::Seek (
     EmuCpu  * cpu       = m_machine.GetCpu();
     bool      isForward = false;
     bool      isHere    = false;
-    bool      isShort   = false;
     size_t    keyframe  = 0;
     bool      isRecord  = m_span.IsRecording();
     Stretch   stretch;
@@ -264,16 +261,6 @@ HRESULT ReverseSeeker::Seek (
     {
         hr = RestoreAtOrBefore (target.position, target.cycle, isByCycle, stretch);
         CHR (hr);
-
-        // Going forward into a gap: on to the keyframe where it ends.
-        if (isForward && !isByCycle && target.position > stretch.end && stretch.keyframe + 1 < m_keyframes.GetArena().GetCount())
-        {
-            hr = m_replayer.RestoreKeyframe (stretch.keyframe + 1);
-            CHR (hr);
-
-            result.outcome = ReverseOutcome::AtHistoryGap;
-            stretch.end    = m_machine.GetRunner().GetPosition();
-        }
     }
 
     hr = m_replayer.RunTo (target, stretch.end, stopTest, report);
@@ -284,13 +271,6 @@ HRESULT ReverseSeeker::Seek (
         hr = HandleDivergence (report, result);
         CHR (hr);
         BAIL_OUT_IF (true, S_OK);
-    }
-
-    isShort = isByCycle ? cpu->GetHistoryCycles() < target.cycle : m_machine.GetRunner().GetPosition() < target.position;
-
-    if (isShort && m_machine.GetRunner().GetPosition() < m_span.GetLeftAt())
-    {
-        result.outcome = ReverseOutcome::AtHistoryGap;
     }
 
     if (m_machine.GetRunner().GetPosition() >= m_span.GetLeftAt())
@@ -349,7 +329,7 @@ HRESULT ReverseSeeker::RestoreAtOrBefore (
 
     outStretch.keyframe = keyframe;
     outStretch.start    = m_keyframes.GetArena().GetInfo (keyframe).position;
-    outStretch.end      = m_timeline.GetSegmentEnd (keyframe, GetRecordedEnd());
+    outStretch.end      = m_timeline.GetSegmentEnd (keyframe, GetLiveEndPosition());
 
 Error:
     return hr;
@@ -433,18 +413,14 @@ Error:
 
 HRESULT ReverseSeeker::OnMachineChanged()
 {
-    HRESULT   hr         = S_OK;
-    EmuCpu  * cpu        = m_machine.GetCpu();
-    uint64_t  position   = m_machine.GetRunner().GetPosition();
-    uint64_t  gapStart   = m_span.GetPauseStart();
-    bool      isAfterGap = false;
+    HRESULT   hr       = S_OK;
+    EmuCpu  * cpu      = m_machine.GetCpu();
+    uint64_t  position = m_machine.GetRunner().GetPosition();
 
 
 
     CBRA (cpu);
     BAIL_OUT_IF (!m_span.IsRecording(), S_OK);
-
-    isAfterGap = m_span.IsPausedBefore (position);
 
     if (!m_span.IsLive())
     {
@@ -464,7 +440,7 @@ HRESULT ReverseSeeker::OnMachineChanged()
 
     BecomeLive();
 
-    hr = m_capturer.CaptureBoundary (isAfterGap, gapStart);
+    hr = m_capturer.CaptureBoundary();
     CHR (hr);
 
 Error:
@@ -484,10 +460,9 @@ Error:
 //  a point in history. That is replaying the recorded future, so the inputs
 //  recorded there are applied first, as a replay applies them, and the
 //  instruction then runs with the debug hook attached, so breakpoints stop
-//  it as they stop a live run. A stretch that ends in a gap goes on at the
-//  keyframe after it, and reaching the end of history makes the machine
-//  live there. The machine runs at its pace here, so its sound plays as it
-//  did live; the printer stays muted, since what it prints was printed live,
+//  it as they stop a live run. At the end of history the machine is live
+//  again. The machine runs at its pace here, so its sound is the same as it
+//  was live; the printer stays muted, since what it prints was printed live,
 //  and the disk files are not touched, as in any replay. The stretch is
 //  looked up only when the machine leaves the one it was in.
 //
@@ -519,16 +494,6 @@ HRESULT ReverseSeeker::ReplayHere (bool isStarting)
     {
         isFound = TryFindStretch (position, stretch);
         CBRAEx (isFound, E_UNEXPECTED);
-
-        if (position >= stretch.end && stretch.keyframe + 1 < m_keyframes.GetArena().GetCount())
-        {
-            hr = m_replayer.RestoreKeyframe (stretch.keyframe + 1);
-            CHR (hr);
-
-            position = m_machine.GetRunner().GetPosition();
-            isFound  = TryFindStretch (position, stretch);
-            CBRAEx (isFound, E_UNEXPECTED);
-        }
 
         m_span.SetHere (stretch.start, std::max (stretch.end, stretch.start + 1));
     }
@@ -566,11 +531,9 @@ Error:
 //
 //  Notes where history ends before the machine moves into it. A debugger
 //  edit made live is stored first, so going back and then forward again
-//  comes back to the edited machine. While paused, the position the machine
-//  reached is stored first as a keyframe after the gap, so stepping back
-//  from it, and coming back to it, work. From here every instruction start
-//  reaches the history recorder, which is how a machine run from the past
-//  without a seek is noticed.
+//  comes back to the edited machine. From here the history recorder is
+//  called at every instruction start, which is how a machine run from the
+//  past without a seek is noticed.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -585,12 +548,6 @@ HRESULT ReverseSeeker::LeaveLive()
     if (m_span.IsLive() && m_span.TakeEdit())
     {
         hr = OnMachineChanged();
-        CHR (hr);
-    }
-
-    if (m_span.IsPausedBefore (position))
-    {
-        hr = m_capturer.CaptureBoundary (true, m_span.GetPauseStart());
         CHR (hr);
     }
 
@@ -618,32 +575,31 @@ Error:
 //
 //  ReverseSeeker::BecomeLive
 //
-//  The machine is at the end of history: the journal records again, or,
-//  while paused, recording stops where the machine is. The automatic disk
-//  flushes resume, the watch on input behind live comes off the devices,
-//  and the step table goes. A hard disk image that a change after this
-//  point replaced goes back to its file, since the change is no longer
-//  ahead of the machine, and an image from after this point is released.
-//  The live callback is called last.
+//  The machine is at the end of history: the journal is on again, the
+//  automatic disk flushes resume, the watch on input behind live comes off
+//  the devices, and the step table goes. A hard disk image or 3.5-inch disk
+//  that a change after this point replaced goes back to its file, since the change is no
+//  longer ahead of the machine, and an image from after this point is
+//  released. The live callback is called last.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void ReverseSeeker::BecomeLive()
 {
-    m_span.BecomeLive (m_machine.GetRunner().GetPosition());
+    m_span.BecomeLive();
 
     m_machine.GetDiskStore().SetFlushHold (false);
     m_machine.GetDiskStore().SetReplaying (false);
     m_machine.GetOutputMute().SetMuted (false);
 
-    m_machine.GetStorage().ReturnHardDisksToFiles();
-    m_machine.GetStorage().PruneRetainedHardDisks (GetOldestPosition(), m_machine.GetRunner().GetPosition());
+    m_machine.GetStorage().ReturnImagesToFiles();
+    m_machine.GetStorage().PruneRetainedImages (GetOldestPosition(), m_machine.GetRunner().GetPosition());
 
     m_machine.SetHeldInputWatch (nullptr);
 
     m_stepTable.Discard();
 
-    m_machine.GetHostInput().SetJournalOn (!m_span.IsPaused());
+    m_machine.GetHostInput().SetJournalOn (true);
 
     if (m_onLiveChanged)
     {
@@ -782,21 +738,6 @@ uint64_t ReverseSeeker::GetLiveEndCycle() const
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  ReverseSeeker::GetRecordedEnd
-//
-////////////////////////////////////////////////////////////////////////////////
-
-uint64_t ReverseSeeker::GetRecordedEnd() const
-{
-    return m_span.GetRecordedEnd (m_machine.GetRunner().GetPosition());
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
 //  ReverseSeeker::FillResult
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -823,7 +764,7 @@ void ReverseSeeker::FillResult (const MachineHost & machine, ReverseResult & res
 
 bool ReverseSeeker::TryFindStretch (uint64_t position, Stretch & outStretch) const
 {
-    return m_timeline.TryFindStretch (position, GetRecordedEnd(), outStretch);
+    return m_timeline.TryFindStretch (position, GetLiveEndPosition(), outStretch);
 }
 
 

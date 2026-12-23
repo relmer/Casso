@@ -5,10 +5,13 @@
 #include "Cli/CommandLineQuoting.h"
 #include "Cli/ICassoLauncher.h"
 #include "Cli/McpChannel.h"
+#include "Config/TemporaryLaunchCheck.h"
 #include "Core/JsonParser.h"
 #include "Core/TextEncoding.h"
+#include "Debugger/Channel/HostAccessPolicy.h"
 #include "Debugger/Channel/IInstanceDirectory.h"
 #include "Debugger/Channel/InstanceLister.h"
+#include "Debugger/DiskBreakSpecText.h"
 
 
 
@@ -25,17 +28,17 @@
 
 const McpTools::Tool McpTools::s_kTools[] =
 {
-    { "list_instances", "List the running Casso instances whose debugger is open: process id, title, machine and disks.",
+    { "list_instances", "List the running Casso instances whose debugger is open: process id, title, machine, and each disk drive's slot, drive number and image path.",
       R"({"type":"object","properties":{}})", &McpTools::ListInstances },
 
-    { "launch", "Start Casso with its debugger open and attach to it. The other tools then act on it, and close can close it. To debug or test something, pass saved_state \"keep\", or close waits on a \"Replace the saved machine state?\" prompt.",
-      R"({"type":"object","properties":{"machine":{"type":"string","description":"Machine name, such as Apple2eEnhanced or Apple2c"},"disk1":{"type":"string","description":"Disk image for drive 1"},"disk2":{"type":"string","description":"Disk image for drive 2"},"title":{"type":"string","description":"Window title prefix"},"saved_state":{"type":"string","enum":["keep","replace","ask"],"description":"When Casso starts with a disk, whether closing it replaces the machine state saved by an earlier session: keep, replace, or ask in a prompt. The default is ask."}}})", &McpTools::Launch },
+    { "launch", "Start Casso with its debugger open and attach to it. The other tools then act on it, and close can close it. To debug or test something, pass saved_state \"keep\", or close waits on a \"Replace the saved machine state?\" prompt. By default the saved machine starts: a drive with no image given has the disk the machine last had in it, and the disks in the drives are saved for its next launch. For a launch that should not change the saved machine, such as a test or one of several Cassos running at a time, pass temporary true.",
+      R"({"type":"object","properties":{"machine":{"type":"string","description":"Machine name, such as Apple2eEnhanced or Apple2c"},"disk1":{"type":"string","description":"Disk image for drive 1"},"disk2":{"type":"string","description":"Disk image for drive 2"},"title":{"type":"string","description":"Window title prefix"},"saved_state":{"type":"string","enum":["keep","replace","ask"],"description":"When Casso starts with a disk, whether closing it replaces the machine state saved by an earlier session: keep, replace, or ask in a prompt. The default is ask."},"temporary":{"type":"boolean","description":"Boot disk1 in a temporary copy of the saved machine, and don't save its disks, settings or state. Requires disk1. A drive with no image given is empty, and saved_state is ignored. The default is false."}}})", &McpTools::Launch },
 
     { "attach", "Choose the Casso the other tools act on, by process id.",
       R"({"type":"object","properties":{"pid":{"type":"integer"}},"required":["pid"]})", &McpTools::Attach },
 
     { "close", "Close a Casso this server launched. Pass saved_state \"keep\" unless the launch did, or close waits on a \"Replace the saved machine state?\" prompt.",
-      R"({"type":"object","properties":{"saved_state":{"type":"string","enum":["keep","replace","ask"],"description":"Whether to replace the machine state saved by an earlier session, for this close: keep, replace, or ask in a prompt. The default is the launch's choice."}}})", &McpTools::Close },
+      R"({"type":"object","properties":{"saved_state":{"type":"string","enum":["keep","replace","ask"],"description":"Whether to replace the machine state saved by an earlier session, for this close: keep, replace, or ask in a prompt. The default is the launch's choice."},"unsaved_disks":{"type":"string","enum":["copy","discard","fail"],"description":"For a disk whose changes can't be saved to its file: copy saves the disk to a new file and lists it, discard closes and lists each disk that lost changes, and fail returns an error, makes no copy and leaves Casso open. When the copy fails too, close returns an error and Casso stays open. The default is copy."}}})", &McpTools::Close },
 
     { "command", "Run one debugger command line, as typed in the debugger's console, and return its reply. A command that writes a host file fails when the file exists, unless overwrite is true.",
       R"({"type":"object","properties":{"line":{"type":"string"},"overwrite":{"type":"boolean","description":"Let a write replace a file that exists; false by default"},"mode":{"type":"string","enum":["applewin","monitor","gssquared","windbg","casso"],"description":"Command mode; applewin by default"}},"required":["line"]})", &McpTools::Command },
@@ -441,12 +444,7 @@ void McpTools::ToResult (const McpChannelResult & channel, McpToolResult & resul
     }
     else if (channel.status != "ok" && !channel.errorDetail.empty())
     {
-        text += (text.empty() ? "" : "\n") + channel.errorLabel + ": " + channel.errorDetail;
-
-        if (channel.errorDetail.find (kOutsideAllowedFolders) != std::string::npos)
-        {
-            text += "\nStart this server with --allow-path <folder>, as in CassoCli mcp --allow-path C:\\Work, to allow another folder.";
-        }
+        text += (text.empty() ? "" : "\n") + channel.errorLabel + ": " + AddAllowPathHint (channel.errorDetail);
     }
 
     if (channel.stop.has_value() && channel.stop->HasString ("reason", reason))
@@ -573,24 +571,37 @@ void McpTools::ListInstances (const JsonValue &, McpToolResult & result)
 
     for (const ListedInstance & each : instances)
     {
-        std::vector<JsonValue>  disks;
-
-
-
-        for (const std::optional<std::string> & disk : each.disks)
-        {
-            disks.push_back (disk.has_value() ? JsonValue (*disk) : JsonValue (nullptr));
-        }
-
         rows.push_back (JsonValue (std::vector<std::pair<std::string, JsonValue>> { { "pid",      JsonValue ((double) each.processId) },
                                                                                     { "title",    JsonValue (each.title) },
                                                                                     { "machine",  JsonValue (each.machine) },
-                                                                                    { "disks",    JsonValue (std::move (disks)) },
+                                                                                    { "disks",    ChannelProtocol::MakeDisks (each.disks) },
                                                                                     { "attached", JsonValue (each.processId == m_processId && m_channel != nullptr) } }));
     }
 
     result.AddText (instances.empty() ? std::string ("No Casso with its debugger open is running.") : InstanceLister::Format (instances));
     result.structured = JsonValue (std::vector<std::pair<std::string, JsonValue>> { { "instances", JsonValue (std::move (rows)) } });
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  McpTools::AddAllowPathHint
+//
+//  An extra folder fixes only a path outside the allowed folders, not one
+//  that is relative, on the network or a device.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::string McpTools::AddAllowPathHint (const std::string & reason)
+{
+    static constexpr const char *  kHint = "\nStart this server with --allow-path <folder>, as in CassoCli mcp --allow-path C:\\Work, to allow another folder.";
+
+
+
+    return reason.find (kOutsideAllowedFolders) != std::string::npos ? reason + kHint : reason;
 }
 
 
@@ -606,26 +617,58 @@ void McpTools::ListInstances (const JsonValue &, McpToolResult & result)
 //  A dialog open at startup, such as the ROM downloads, delays the channel
 //  until it closes.
 //
+//  A disk image is checked against the client's allowed folders here: the
+//  command line mounts it without the channel, and a mounted disk's folder
+//  is then one of the allowed folders.
+//
+//  A temporary launch doesn't open a dialog, so what Casso would report in one is
+//  checked before it starts.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 void McpTools::Launch (const JsonValue & arguments, McpToolResult & result)
 {
-    std::wstring           commandLine = L"--debugger";
-    std::string            error;
-    std::string            savedState;
-    uint32_t               processId   = 0;
-    ULONGLONG              waited      = 0;
-    ULONGLONG              total       = 0;
-    std::string            dialog;
-    std::vector<uint32_t>  running;
+    std::wstring            commandLine = L"--debugger";
+    std::string             error;
+    std::string             savedState;
+    TemporaryLaunchRequest  request;
+    std::string             problem;
+    bool                    isTemporary = false;
+    uint32_t                processId   = 0;
+    ULONGLONG               waited      = 0;
+    ULONGLONG               total       = 0;
+    std::string             dialog;
+    std::vector<uint32_t>   running;
 
 
 
-    for (const auto & [key, flag] : { std::pair { "title", L"--title" }, std::pair { "machine", L"--machine" }, std::pair { "disk1", L"--disk1" }, std::pair { "disk2", L"--disk2" } })
+    (void) arguments.HasBool ("temporary", isTemporary);
+
+    if (isTemporary && GetString (arguments, "disk1").empty())
     {
-        std::string  value = GetString (arguments, key);
+        result.Fail ("A temporary launch requires disk1, the image the machine boots.");
+        return;
+    }
+
+    for (const auto & [key, flag] : { std::pair { "title", L"--title" }, std::pair { "machine", L"--machine" },
+                                      std::pair { "disk1", isTemporary ? L"--launch" : L"--disk1" }, std::pair { "disk2", L"--disk2" } })
+    {
+        std::string        value  = GetString (arguments, key);
+        bool               isDisk = std::string_view (key).starts_with ("disk");
+        HostAccessVerdict  verdict;
 
 
+
+        if (!value.empty() && isDisk && m_resolver != nullptr)
+        {
+            verdict = HostAccessPolicy (*m_resolver, m_client.allowPaths).Check (TextEncoding::NarrowToWide (value), HostAccess::Read, false);
+
+            if (!verdict.isAllowed)
+            {
+                result.Fail (AddAllowPathHint (verdict.reason));
+                return;
+            }
+        }
 
         if (!value.empty())
         {
@@ -633,13 +676,29 @@ void McpTools::Launch (const JsonValue & arguments, McpToolResult & result)
         }
     }
 
-    if (!TryGetSavedState (arguments, "ask", savedState, error))
+    if (isTemporary)
+    {
+        request = { GetString (arguments, "machine"), GetString (arguments, "disk1"), GetString (arguments, "disk2") };
+        problem = m_launcher.FindTemporaryProblem (request);
+
+        if (!problem.empty())
+        {
+            result.Fail (problem);
+            return;
+        }
+
+        savedState   = "keep";
+        commandLine += L" --no-downloads";
+    }
+    else if (!TryGetSavedState (arguments, "ask", savedState, error))
     {
         result.Fail (error);
         return;
     }
-
-    commandLine += std::format (L" --saved-state {}", TextEncoding::NarrowToWide (savedState));
+    else
+    {
+        commandLine += std::format (L" --saved-state {}", TextEncoding::NarrowToWide (savedState));
+    }
 
     processId = m_launcher.Launch (commandLine, error);
 
@@ -763,7 +822,7 @@ void McpTools::Attach (const JsonValue & arguments, McpToolResult & result)
 //
 //  McpTools::Close
 //
-//  EXIT with the saved state choice, then the process waited for. A Casso
+//  EXIT with the two choices, then the process waited for. A Casso
 //  the user started stays open.
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -774,7 +833,9 @@ void McpTools::Close (const JsonValue & arguments, McpToolResult & result)
     McpChannelResult   channel;
     ULONGLONG          waited     = 0;
     std::string        savedState;
+    std::string        disks      = GetString (arguments, "unsaved_disks", "copy");
     std::string        error;
+    std::string        text;
 
 
 
@@ -790,9 +851,24 @@ void McpTools::Close (const JsonValue & arguments, McpToolResult & result)
         return;
     }
 
-    std::ranges::transform (savedState, savedState.begin(), [] (char c) { return (char) std::toupper ((unsigned char) c); });
+    if (disks != "copy" && disks != "discard" && disks != "fail")
+    {
+        result.Fail (std::format ("unsaved_disks is copy, discard or fail, not \"{}\".", disks));
+        return;
+    }
 
-    m_channel->Execute ("EXIT " + savedState, "applewin", kDefaultBudget, false, kCommandTimeoutMs, channel);
+    text = std::format ("EXIT {} {}", savedState, disks);
+    std::ranges::transform (text, text.begin(), [] (char c) { return (char) std::toupper ((unsigned char) c); });
+
+    m_channel->Execute (text, "applewin", kDefaultBudget, false, kCommandTimeoutMs, channel);
+
+    //  Casso is open and attached after a disk that couldn't be saved.
+    if (channel.status == "error")
+    {
+        ToResult (channel, result);
+        return;
+    }
+
     m_channel.reset();
 
     for (waited = 0; waited < kCloseTimeoutMs && m_launcher.IsRunning (processId); waited += kPollMs)
@@ -808,7 +884,17 @@ void McpTools::Close (const JsonValue & arguments, McpToolResult & result)
 
     m_launched.erase (processId);
     m_processId = 0;
-    result.AddText (std::format ("Casso {} closed.", processId));
+
+    //  The reply's first line is about the close, and the rest are the disks
+    //  that weren't saved to their files.
+    text = std::format ("Casso {} closed.", processId);
+
+    for (size_t i = 1; i < channel.text.size(); i++)
+    {
+        text += "\n" + channel.text[i];
+    }
+
+    result.AddText (text);
 }
 
 
@@ -925,7 +1011,7 @@ void McpTools::Step (const JsonValue & arguments, McpToolResult & result)
         return;
     }
 
-    RunLine (std::format ("{} {:X}", verb, count), "applewin", (DWORD) kDefaultRunSeconds * 1000, kDefaultBudget, false, result);
+    RunLine (std::format ("{} {}", verb, DiskBreakSpecText::FormatHex ((uint32_t) count)), "applewin", (DWORD) kDefaultRunSeconds * 1000, kDefaultBudget, false, result);
 }
 
 
@@ -1072,7 +1158,7 @@ void McpTools::ReadMemory (const JsonValue & arguments, McpToolResult & result)
         return;
     }
 
-    RunLine (std::format ("D {}{},{:X}", GetBankPrefix (arguments), address, length), result);
+    RunLine (std::format ("D {}{},{}", GetBankPrefix (arguments), address, DiskBreakSpecText::FormatHex ((uint32_t) length)), result);
 }
 
 
@@ -1103,7 +1189,15 @@ void McpTools::WriteMemory (const JsonValue & arguments, McpToolResult & result)
 
     for (size_t i = 0; i < bytes->GetArraySize(); i++)
     {
-        line += std::format (" {:02X}", bytes->GetArrayElement (i).GetInt() & 0xFF);
+        const JsonValue  & each = bytes->GetArrayElement (i);
+
+        if (each.GetType() != JsonType::Number || each.GetNumber() != std::floor (each.GetNumber()) || each.GetNumber() < 0 || each.GetNumber() > 0xFF)
+        {
+            result.Fail ("write_memory's bytes are integers from 0 to 255.");
+            return;
+        }
+
+        line += std::format (" {:02X}", each.GetInt());
     }
 
     RunLine (line, result);
@@ -1133,7 +1227,7 @@ void McpTools::Disassemble (const JsonValue & arguments, McpToolResult & result)
         address = "PC";
     }
 
-    line = "U " + address + ((length > 0) ? std::format (",{:X}", std::min (length, kMaxReadLength)) : std::string());
+    line = "U " + address + ((length > 0) ? "," + DiskBreakSpecText::FormatHex ((uint32_t) std::min (length, kMaxReadLength)) : std::string());
 
     RunLine (line, result);
 }
@@ -1189,7 +1283,7 @@ void McpTools::ClearBreakpoint (const JsonValue & arguments, McpToolResult & res
         return;
     }
 
-    RunLine (all ? std::string ("BPC *") : std::format ("BPC {:X}", id), result);
+    RunLine (all ? std::string ("BPC *") : std::format ("BPC {}", id), result);
 }
 
 

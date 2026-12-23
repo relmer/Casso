@@ -209,6 +209,7 @@ namespace DebuggerTests
             Assert::IsFalse  (rig.target.IsTraceOn());
             Assert::AreEqual ((size_t) 0, rig.target.GetTraceSize());
             Assert::AreEqual (0, rig.machine.GetMemoryBus().GetWatchedPageCount());
+            Assert::IsFalse  (rig.machine.GetCpu()->IsTraceEnabled(), L"a state loaded into the same machine has the same CPU, whose ring is stopped");
         }
 
 

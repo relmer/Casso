@@ -259,6 +259,36 @@ bool DebuggerWindow::HasOwnColumnWidths (const DxuiListView * list) const
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  DebuggerWindow::GetColumnWidthsKey
+//
+//  The name a list's column widths are saved under: its pane, and for a pane
+//  with more than one set of columns, a dot and the set the list has now.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring DebuggerWindow::GetColumnWidthsKey (const DxuiListView * list) const
+{
+    std::wstring  key = GetPaneOfControl (list);
+
+
+
+    for (const std::unique_ptr<IDebuggerPane> & pane : m_panes)
+    {
+        if (std::ranges::count (pane->GetLists(), list) > 0 && !pane->GetColumnSet().empty())
+        {
+            key += L"." + pane->GetColumnSet();
+        }
+    }
+
+    return key;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  DebuggerWindow::IsTextBox
 //
 //  Whether a control is a box that types: the command line, the Address box
@@ -924,7 +954,7 @@ void DebuggerWindow::BringPaneForward (const std::wstring & pane)
 
 const std::vector<DebuggerWindow::ModeChoice> & DebuggerWindow::GetModeChoices()
 {
-    return ConsoleModeBar::GetModeChoices();
+    return CommandModeBar::GetModeChoices();
 }
 
 
@@ -939,7 +969,7 @@ const std::vector<DebuggerWindow::ModeChoice> & DebuggerWindow::GetModeChoices()
 
 std::wstring DebuggerWindow::GetModeLabel (const wchar_t * mode)
 {
-    return ConsoleModeBar::GetModeLabel (mode);
+    return CommandModeBar::GetModeLabel (mode);
 }
 
 

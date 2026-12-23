@@ -5,7 +5,6 @@
 #include "CassoExplorer/Actions/ActionsCopy.h"
 #include "Devices/Disk/DiskImageStore.h"
 #include "CassoExplorer/Model/LinkImageDropRule.h"
-#include "Machines/Apple2/Common/ThirteenSectorCodec.h"
 #include "CassoExplorer/CassoExplorerDragOut.h"
 #include "CassoExplorer/CassoExplorerShell.h"
 #include "CassoExplorer/Model/HostFileNaming.h"
@@ -14,6 +13,7 @@
 #include "CassoExplorer/Window/Managers/CassoLinkDriveManager.h"
 #include "CassoExplorer/Window/Managers/ExplorerFolderSync.h"
 #include "CassoExplorer/Window/Panes/ExplorerAddressBar.h"
+#include "CassoExplorer/Window/Managers/ExplorerManifestSync.h"
 #include "CassoExplorer/Window/Managers/ExplorerTransferPrompts.h"
 #include "CassoExplorer/Window/Managers/ExplorerDeletion.h"
 #include "CassoExplorer/Window/Managers/ExplorerUndo.h"
@@ -854,32 +854,22 @@ DWORD ExplorerDragDrop::GetDropEffect (IDataObject * data, int tag, POINT screen
 //
 //  One disk image dropped on a linked drive itself goes by its size against
 //  the drive's. Anything else is files copied in. A drive the connection
-//  hasn't listed yet is written, as the confirmation follows. A 13-sector
-//  image, which no emulated drive mounts, is a 5.25-inch disk to the link.
+//  hasn't listed yet is written, as the confirmation follows.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 LinkImageDrop ExplorerDragDrop::GetImageDrop (const DropSource & source, const Location & drive) const
 {
-    bool                  single   = !source.fromImage && source.hostPaths.size() == 1 && drive.innerPath.empty();
-    bool                  thirteen = single && _wcsicmp (std::filesystem::path (source.hostPaths[0]).extension().c_str(), L".d13") == 0;
-    LinkImageDrop         drop     = LinkImageDrop::Files;
+    bool                  single = !source.fromImage && source.hostPaths.size() == 1 && drive.innerPath.empty();
+    LinkImageDrop         drop   = LinkImageDrop::Files;
     LinkTreeEntry::Drive  row;
     ImageClass            image;
 
 
 
-    if (thirteen)
+    if (single && ImageClassifier::IsImageExtension (std::filesystem::path (source.hostPaths[0]).extension().wstring()))
     {
-        image.status         = ImageStatus::Classified;
-        image.formFactor     = ImageFormFactor::Floppy525;
-        image.layout         = ImageLayout::Sector;
-        image.formattedBytes = ThirteenSectorCodec::kImageByteSize;
-    }
-
-    if (single && (thirteen || ImageClassifier::IsImageExtension (std::filesystem::path (source.hostPaths[0]).extension().wstring())))
-    {
-        image = thirteen ? image : ImageClassifier::Classify (m_context.browser.GetFileIo(), TextEncoding::WideToUtf8 (source.hostPaths[0]));
+        image = ImageClassifier::Classify (m_context.browser.GetFileIo(), TextEncoding::WideToUtf8 (source.hostPaths[0]));
         drop  = m_context.browser.GetTreeModel().TryGetLinkDrive (drive.path, row) ? LinkImageDropRule::GetDrop (image, row) : LinkImageDrop::Write;
     }
 
@@ -1365,6 +1355,8 @@ bool ExplorerDragDrop::TryDropStreamless (IDataObject * data, const std::wstring
         m_context.browser.GetImageRecords()->CopyRecord (pasted.sources[i], pasted.created[i], pasted.moved);
     }
 
+    m_context.manifestSync.NoteTransfers (pasted);
+
     //  Undo removes what was dropped, or moves it back, as after a paste.
     if (!pasted.created.empty())
     {
@@ -1482,11 +1474,16 @@ void ExplorerDragDrop::HandleDrop (IDataObject * data, int tag, POINT screen)
             targets.push_back ((std::filesystem::path (hostFolder) / name).wstring());
         }
 
+        hrPaths = DxuiDragDropTarget::ExtractHDropPaths (data, dropped);
+        IGNORE_RETURN_VALUE (hrPaths, S_OK);
+        m_context.manifestSync.ExpectTransfers (dropped, hostFolder, GetTickCount64());
+
         effect = m_dropTarget.GetAllowedEffects();
 
         HRESULT  hr = m_hostDrop->Drop (data, m_dropTarget.GetDragKeyState(), at, &effect);
 
         IGNORE_RETURN_VALUE (hr, S_OK);
+        m_context.manifestSync.ResolveTransfers (GetTickCount64());
         m_dropTarget.SetDropResult (effect);
 
         //  What was dropped is selected once it is listed, as in File Explorer.
@@ -1498,9 +1495,7 @@ void ExplorerDragDrop::HandleDrop (IDataObject * data, int tag, POINT screen)
         //  Windows may move the files after the drop returns, and it doesn't
         //  report a move it does that way, so an A2Pico card's drives are
         //  updated once a listing finds the files moved.
-        hrPaths = SUCCEEDED (hr) ? DxuiDragDropTarget::ExtractHDropPaths (data, dropped) : hr;
-
-        if (SUCCEEDED (hrPaths))
+        if (SUCCEEDED (hr) && !dropped.empty())
         {
             m_context.actions.GetA2retroNet().ExpectMoves (dropped, hostFolder);
         }

@@ -175,7 +175,7 @@ std::vector<DeskDrivePlacement> DeskDrivePlan::Place (const std::vector<DeskDriv
     // The scene draws a pair under the monitor as its Disk II pair, so a
     // pair with another drive in it, such as the //c Plus's 3.5-inch drive
     // and a Disk IIc, goes beside the monitor.
-    diskIiPair = floppy.size() == 2 && IsDiskII (floppy[0].model) && IsDiskII (floppy[1].model);
+    diskIiPair = floppy.size() == 2 && IsMainDiskII (floppy[0]) && IsMainDiskII (floppy[1]);
 
     if (!floppyOnDesk)
     {
@@ -214,7 +214,7 @@ bool DeskDrivePlan::HasDiskIiPairUnderMonitor (const std::vector<DeskDrivePlacem
 
     for (const DeskDrivePlacement & placed : plan)
     {
-        count += (placed.spot == DeskDriveSpot::UnderMonitor && IsDiskII (placed.drive.model)) ? 1 : 0;
+        count += (placed.spot == DeskDriveSpot::UnderMonitor && IsMainDiskII (placed.drive)) ? 1 : 0;
     }
 
     return count == 2;
@@ -233,6 +233,25 @@ bool DeskDrivePlan::HasDiskIiPairUnderMonitor (const std::vector<DeskDrivePlacem
 bool DeskDrivePlan::IsDiskII (DeskDriveModel model)
 {
     return model == DeskDriveModel::DiskII || model == DeskDriveModel::Disk2c || model == DeskDriveModel::Disk3;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  IsMainDiskII
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DeskDrivePlan::IsMainDiskII (const DeskDrive & drive)
+{
+    constexpr int  kMainSlot = 6;
+
+
+
+    return IsDiskII (drive.model) && drive.slot == kMainSlot;
 }
 
 
@@ -306,7 +325,7 @@ bool DeskDrivePlan::IsTower (DeskDriveModel model)
 
 void DeskDrivePlan::GetCompactPlaces (const std::vector<DeskDrive> & drives, DeskClassPlace & outFloppies, DeskClassPlace & outHardDisks)
 {
-    bool  beyondDiskIi = std::any_of (drives.begin(), drives.end(), [] (const DeskDrive & drive) { return !IsDiskII (drive.model); });
+    bool  beyondDiskIi = std::any_of (drives.begin(), drives.end(), [] (const DeskDrive & drive) { return !IsMainDiskII (drive); });
 
 
 
@@ -385,6 +404,8 @@ std::vector<DeskDrive> DeskDrivePlan::Collect (const MachineConfig & config, int
         out.push_back ({ DeskDriveModel::Apple3Body, 6, 0, true });
     }
 
+    AddSecondDiskIiCards (out, config);
+
     if (hasInner35)
     {
         out.push_back ({ DeskDriveModel::Apple35Plus, 0, 0 });
@@ -448,4 +469,49 @@ std::vector<DeskDrive> DeskDrivePlan::Collect (const MachineConfig & config, int
     }
 
     return out;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  AddSecondDiskIiCards
+//
+//  The drives of each turned-on Disk II card after the main one, and the slot
+//  in every Disk II drive's label when there is one.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DeskDrivePlan::AddSecondDiskIiCards (std::vector<DeskDrive> & out, const MachineConfig & config)
+{
+    int     mainSlot  = config.GetDiskIiSlot();
+    size_t  mainCount = out.size();
+    bool    hasSecond = false;
+
+
+
+    for (const SlotConfig & slot : config.slots)
+    {
+        if (!slot.enabled || slot.device != kpszDiskIiDevice || slot.slot == mainSlot)
+        {
+            continue;
+        }
+
+        hasSecond = true;
+
+        for (int drive = 0; drive < kDiskIiPortCount; drive++)
+        {
+            if (config.IsDiskDriveAttached (slot.slot, drive))
+            {
+                out.push_back ({ DeskDriveModel::DiskII, slot.slot, drive, false, false, slot.slot });
+            }
+        }
+    }
+
+    for (size_t i = 0; hasSecond && i < mainCount; i++)
+    {
+        out[i].labelSlot = mainSlot;
+    }
 }

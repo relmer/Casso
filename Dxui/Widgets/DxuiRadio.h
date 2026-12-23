@@ -86,6 +86,7 @@ public:
     int                              GetHoverIndex () const { return m_hover;    }
 
     int   HitTest        (int x, int y) const;
+    int   GetLabelLeft   (int index) const;
     int   GetLabelRight  (int index, IDxuiTextRenderer & text) const;
     void  SetMouseHover  (int x, int y);
     bool  OnLButtonDown  (int x, int y);

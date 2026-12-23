@@ -106,6 +106,8 @@ private:
     bool         IsSourceStepComplete   (Word pc, Byte sp) const;
     void         TrackCall              (Word pc, Byte sp);
     static bool  IsTransfer             (Byte opcode);
+    static bool  IsReturn               (Byte opcode);
+    bool         IsBackInCaller         (Word pc) const;
     Byte         PeekOpcode             (Word pc) const;
     bool         IsInterruptDue         () const;
     bool         IsRunThroughInterrupts () const;
@@ -145,6 +147,14 @@ private:
     //  it is inside one, and the line the step began on.
     std::optional<Byte>                  m_callSp;
     DebugAddress                         m_callStack;
+
+    //  Inside that call: the calls made and not yet returned from, where the
+    //  call returns to, the routine it called, and the address of the last
+    //  instruction run.
+    int                                  m_nestedCalls  = 0;
+    Word                                 m_callReturn   = 0;
+    Word                                 m_callTarget   = 0;
+    Word                                 m_lastPc       = 0;
 
     //  The stack pointer before, and the PC of the instruction in place of,
     //  the interrupt a step over or out is running through, while it is.

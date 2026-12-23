@@ -188,6 +188,15 @@ namespace DebuggerStartupStateTests
 
             count = std::ranges::count_if (host.actions, [] (const DebuggerAction & action) { return action.command.verb == DebugVerb::SetHistory; });
             Assert::AreEqual ((size_t) 2, count, L"the live trace was not stopped with the pane closed");
+
+            //  Closing the window stops it too: no snapshot comes while the
+            //  window is closed.
+            window.TakeSnapshot (on);
+            window.OnWindowClose();
+
+            count = std::ranges::count_if (host.actions, [] (const DebuggerAction & action) { return action.command.verb == DebugVerb::SetHistory; });
+            Assert::AreEqual ((size_t) 3, count, L"the live trace was not stopped with the window closed");
+            Assert::IsTrue   (host.actions.back().quiet);
         }
 
 

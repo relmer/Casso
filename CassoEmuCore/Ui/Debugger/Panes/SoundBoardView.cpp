@@ -682,7 +682,7 @@ void SoundBoardView::ToggleMute (int channel)
 {
     if (m_onMute)
     {
-        m_onMute (channel, !IsChannelMuted (channel));
+        m_onMute (m_board.slot, channel, !IsChannelMuted (channel));
     }
 }
 

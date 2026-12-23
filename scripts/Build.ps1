@@ -46,17 +46,17 @@
 .PARAMETER ProgramsOnly
     Build only the projects that ship (Casso, CassoCli, CassoExplorer,
     CassoShellExtension, CassoStorageCardBroker) and the libraries they link,
-    leaving out UnitTest and ScenarioTests. For a platform that can't run
-    the tests, such as ARM64 on an x64 machine: a clean ARM64 Release build
-    takes 2.4 minutes this way and 7.5 minutes without it. CI builds
-    the same set.
+    leaving out UnitTest, DebuggerUnitTest, MachineTests and ScenarioTests. For
+    a platform that can't run the tests, such as ARM64 on an x64 machine: a
+    clean ARM64 Release build takes 2.4 minutes this way and 7.5 minutes
+    without it. CI builds the same set.
 
 .PARAMETER Sanitize
     Build the AddressSanitizer flavor (-p:CassoSanitize=Address) into
     x64\DebugAsan\ or x64\ReleaseAsan\, beside the plain build rather than over
     it. x64 only, with -Target Build, Clean or Rebuild. With -Configuration All
     it builds DebugAsan and ReleaseAsan, and not the plain builds. It builds the
-    whole solution, so Casso.exe and CassoCli.exe land beside UnitTest.dll,
+    whole solution, so Casso.exe and CassoCli.exe land beside the test DLLs,
     which the suite runs. Run it with RunTests.ps1 -Build -Sanitize. See
     docs/testing.md.
 
@@ -281,6 +281,80 @@ if ([System.Runtime.InteropServices.RuntimeInformation]::OSArchitecture -eq [Sys
 $scriptExitCode = 0
 
 #
+#  Deletes a Release build's link-time code generation cache, the .iobj and
+#  .ipdb files, when HEAD isn't the commit of the previous Release build. The
+#  linker reuses the cache across a branch switch or a merge, and a stale one
+#  has produced programs that crash.
+#
+#  The commit is recorded before the build: once the cache is deleted, a build
+#  that fails partway leaves nothing older than this commit in it. An exported
+#  tree has no commit, and its cache isn't touched.
+#
+function Clear-StaleLinkCache {
+    param(
+        [Parameter(Mandatory)] [string]$ObjFolder
+    )
+
+    $stampFile = Join-Path $ObjFolder 'LinkCacheCommit.txt'
+    $head      = git -C $repoRoot rev-parse HEAD 2>$null
+
+    if (-not $head) {
+        return
+    }
+
+    $previous = if (Test-Path $stampFile) { (Get-Content $stampFile -Raw).Trim() } else { '' }
+
+    if ($previous -eq $head) {
+        return
+    }
+
+    $cacheFiles = @(Get-ChildItem $ObjFolder -Recurse -File -Include '*.iobj', '*.ipdb' -ErrorAction Ignore)
+
+    if ($cacheFiles.Count -gt 0) {
+        $cacheFiles | Remove-Item -Force -Confirm:$false
+        Write-Host 'Cleared the Release link cache: HEAD changed since the last Release build.' -ForegroundColor DarkGray
+    }
+
+    New-Item -ItemType Directory -Force $ObjFolder | Out-Null
+    Set-Content $stampFile $head
+}
+
+#
+#  Stops the MCP servers that run from the folder being built, and deletes the
+#  copies of CassoCli.exe that were renamed while in use. Every Claude
+#  session starts a server and keeps it running, and the linker can't replace
+#  a program that is running. A session's next Casso call starts the new build.
+#
+#  A Casso.exe that a server launched keeps running, and a new server can
+#  attach to it. Other CassoCli commands, and servers in other folders, are
+#  not stopped.
+#
+function Stop-McpServers {
+    param(
+        [Parameter(Mandatory)] [string]$OutputFolder
+    )
+
+    $servers = @(Get-CimInstance Win32_Process -Filter "Name LIKE 'CassoCli%'" -ErrorAction Ignore | Where-Object {
+        $_.ExecutablePath -and
+        (Split-Path $_.ExecutablePath -Parent) -eq $OutputFolder -and
+        $_.CommandLine -match '^\s*("[^"]*"|\S+)\s+mcp(\s|$)'
+    })
+
+    foreach ($server in $servers) {
+        try {
+            Stop-Process -Id $server.ProcessId -Force -Confirm:$false -ErrorAction Stop
+            Wait-Process -Id $server.ProcessId -Timeout 5 -ErrorAction Ignore
+            Write-Host "Stopped the Casso MCP server $($server.ProcessId), which was running from the folder being built." -ForegroundColor DarkGray
+        } catch {
+            Write-Host "Could not stop the Casso MCP server $($server.ProcessId): $($_.Exception.Message)" -ForegroundColor DarkYellow
+        }
+    }
+
+    Get-ChildItem $OutputFolder -File -Filter 'CassoCli.running-*.exe' -ErrorAction Ignore |
+        Remove-Item -Force -Confirm:$false -ErrorAction Ignore
+}
+
+#
 #  ONE LOOP FOR EVERY SHAPE OF BUILD. All that varies between a plain
 #  `.\Build.ps1` and `-Target RebuildAll` is which configurations to build,
 #  which platforms, and which msbuild target, so those three are resolved
@@ -363,6 +437,13 @@ foreach ($config in $configsToBuild) {
         }
 
         $flavorText = if ($Sanitize) { ' AddressSanitizer' } else { '' }
+
+        $outputName = if ($Sanitize) { "${config}Asan" } else { $config }
+        Stop-McpServers -OutputFolder (Join-Path $repoRoot "$platformToBuild\$outputName")
+
+        if ($config -eq 'Release' -and -not $Sanitize -and $msbuildTarget -ne 'Clean') {
+            Clear-StaleLinkCache -ObjFolder (Join-Path $repoRoot "$platformToBuild\Release\obj")
+        }
 
         Write-Host "Building: $solutionPath ($config|$platformToBuild$flavorText) Target=$msbuildTarget" -ForegroundColor Cyan
 

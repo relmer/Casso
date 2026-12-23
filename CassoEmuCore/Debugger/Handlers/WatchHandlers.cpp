@@ -4,6 +4,7 @@
 
 #include "Config/IFileSystem.h"
 #include "Debugger/AppleWinArgumentForms.h"
+#include "Debugger/AppleWinText.h"
 #include "Debugger/CSessionWatches.h"
 #include "Debugger/CWatchEvaluator.h"
 #include "Debugger/Basic/ApplesoftProgram.h"
@@ -77,10 +78,10 @@ std::string WatchHandlers::MakeScript (DebugSession & session, WatchListKind kin
 
     for (const WatchItem & item : table.GetAll())
     {
-        script += (kind == WatchListKind::ZeroPage) ? std::format ("{}{} {:04X}\n", kAdd[(int) kind], item.id, item.address)
+        script += (kind == WatchListKind::ZeroPage) ? std::format ("{}{} {}\n", kAdd[(int) kind], item.id, AppleWinText::FormatAddress (item.address))
                 : !item.basicName.empty()           ? std::format ("{} BASIC {}\n", kAdd[(int) kind], item.basicName)
                 : !item.expression.empty()          ? std::format ("{} EXPR {}\n",  kAdd[(int) kind], item.expression)
-                :                                     std::format ("{} {}{:04X}\n", kAdd[(int) kind], item.space.FormatPrefix (DebugAddress::kColon), item.address);
+                :                                     std::format ("{} {}{}\n",    kAdd[(int) kind], item.space.FormatPrefix (DebugAddress::kColon), AppleWinText::FormatAddress (item.address));
     }
 
     for (const WatchItem & item : table.GetAll())

@@ -3,9 +3,9 @@
 #include "EhmTestHelper.h"
 #include "FakeDiskFileIo.h"
 #include "GuestSession.h"
+#include "GuestWait.h"
 #include "KeystrokeInjector.h"
 #include "TestMachine.h"
-#include "AssetBootstrap.h"
 #include "Core/TextEncoding.h"
 #include "Devices/Disk/DiskCommandRunner.h"
 #include "Machines/Apple2/Common/ProDosSkeleton.h"
@@ -135,7 +135,8 @@ public:
             return;
         }
 
-        GuestSession::MountAndBoot (machine, sectors);
+        GuestSession::Mount (machine, sectors);
+        GuestWait::RunUntilText (machine, "FILE SYSTEM.APPLE", GuestSession::kBootCycles, L"the loader's message");
         GuestSession::CollectRows (machine, rows);
 
         std::string  screen;
@@ -226,7 +227,8 @@ public:
 
         Assert::AreEqual (DiskCommandResult::kClean, result.exitStatus, TextEncoding::NarrowToWide (result.diagnostics).c_str());
 
-        GuestSession::MountAndBoot (machine, io.files["C:\\disks\\boot.dsk"]);
+        GuestSession::Mount (machine, io.files["C:\\disks\\boot.dsk"]);
+        GuestWait::RunUntilText (machine, kMessage, GuestSession::kBootCycles, L"the stand-in for SYSTEM.APPLE");
         GuestSession::CollectRows (machine, rows);
 
         Assert::IsTrue (std::any_of (rows.begin(), rows.end(), [&kMessage] (const std::string & row) { return row.find (kMessage) != std::string::npos; }), L"The stand-in ran");
@@ -236,12 +238,11 @@ public:
 
     //  The real system from the stock boot disk, on a disk from `disk create
     //  --bootable`, boots to the Pascal command line, and each row of the real
-    //  Filer's Extended list matches the listing's format.
+    //  Filer's Extended list matches the listing's format. The disk comes from
+    //  scripts/FetchStockDisks.ps1.
     TEST_METHOD (ADiskMadeFromTheStockBootDiskBootsAndItsFilerListMatches)
     {
-        std::filesystem::path     path = AssetBootstrap::GetStockBootDiskPath (AssetBootstrap::StockBootDisk::PascalBootDisk);
-        std::ifstream             file (path, std::ios::binary);
-        std::vector<Byte>         source;
+        std::vector<Byte>         source = GuestSession::FindTestDisk ("apple-pascal-1.3.dsk");
         std::vector<std::string>  rows;
         FakeDiskFileIo            io;
         DiskCommandRunner         runner (io);
@@ -254,13 +255,7 @@ public:
         VolumeListing             listing;
         std::vector<std::string>  lines;
 
-        if (!file.is_open())
-        {
-            Logger::WriteMessage ("SKIPPED: the stock Apple Pascal boot disk is not on this machine\n");
-            return;
-        }
-
-        source.assign (std::istreambuf_iterator<char> (file), std::istreambuf_iterator<char>());
+        Assert::IsFalse (source.empty(), L"apple-pascal-1.3.dsk is in the test disks folder");
 
         io.files["C:\\src\\system.dsk"] = source;
 
@@ -275,7 +270,8 @@ public:
 
         Assert::AreEqual (DiskCommandResult::kClean, result.exitStatus, TextEncoding::NarrowToWide (result.diagnostics).c_str());
 
-        GuestSession::MountAndBoot (machine, io.files["C:\\disks\\boot.dsk"]);
+        GuestSession::Mount (machine, io.files["C:\\disks\\boot.dsk"]);
+        GuestWait::RunUntilText (machine, "Command:", GuestSession::kBootCycles, L"the Pascal command line");
         GuestSession::CollectRows (machine, rows);
 
         for (const std::string & row : rows)
@@ -286,14 +282,18 @@ public:
         Logger::WriteMessage (screen.c_str());
         Assert::IsTrue (screen.find ("Command:") != std::string::npos, TextEncoding::NarrowToWide (screen).c_str());
 
-        KeystrokeInjector::InjectLine (machine, "FE:", 40000000);
-        rows.clear();
-        GuestSession::CollectRows (machine, rows);
-
         AssertSucceeded (VolumeImage::Load (io.files["C:\\disks\\boot.dsk"], "boot.dsk", sectors, report));
         AssertSucceeded (PascalVolume (sectors).Enumerate (listing));
 
         NativeListing::FormatPascal (listing, lines);
+
+        //  The list's last line is its totals.
+        KeystrokeInjector::InjectString (machine, "F");
+        GuestWait::RunUntilText (machine, "Filer:", GuestSession::kBootCycles, L"the Filer's command line");
+        KeystrokeInjector::InjectString (machine, "E:\r");
+        GuestWait::RunUntilText (machine, lines.back(), GuestSession::kBootCycles, L"the end of the Extended list");
+        rows.clear();
+        GuestSession::CollectRows (machine, rows);
 
         for (const std::string & line : lines)
         {

@@ -459,6 +459,68 @@ namespace DebuggerViewStateTests
         }
 
 
+        //  A script run by another script starts a run: the rest of the inner
+        //  script runs first once the machine has stopped, then the rest of
+        //  the outer one.
+        TEST_METHOD (AnInnerScriptsRestRunsBeforeTheOuterScripts)
+        {
+            MachineRig                 rig;
+            DebugSession             & session = rig.controller.GetSession();
+            StopEvent                  stop;
+
+
+
+            rig.files.WriteAllText (L"C:\\Work\\inner.txt", "G\nR PC 6000\nR X 5\n");
+            rig.files.WriteAllText (L"C:\\Work\\outer.txt", "RUN \"C:\\Work\\inner.txt\"\nR X 9\n");
+
+            (void) rig.view.GetCommands().ExecuteWindowLine (session, "RUN \"C:\\Work\\outer.txt\"", CommandMode::AppleWin);
+
+            stop.reason = StopReason::Step;
+            stop.pc     = rig.machine.GetCpu()->GetPC();
+            session.OnStopped (stop);
+
+            (void) rig.view.GetCommands().RunPendingScript (session);
+
+            Assert::AreEqual ((Word) 0x6000, rig.machine.GetCpu()->GetPC(), L"the inner script's lines ran");
+            Assert::AreEqual ((Byte) 5, rig.machine.GetCpu()->GetX());
+            Assert::IsTrue   (session.HasPendingScript(), L"the outer script's rest is waiting");
+
+            (void) rig.view.GetCommands().RunPendingScript (session);
+
+            Assert::AreEqual ((Byte) 9, rig.machine.GetCpu()->GetX(), L"and ran after it");
+            Assert::IsFalse  (session.HasPendingScript());
+        }
+
+
+        //  The lines after LOADSTATE wait for the load, which the host runs
+        //  after the line returns.
+        TEST_METHOD (AScriptWaitsForAStateLoad)
+        {
+            MachineRig                 rig;
+            DebugSession             & session = rig.controller.GetSession();
+
+
+
+            session.SetStateFileRequester ([&session] (StateFileRequest request, const std::wstring &)
+            {
+                session.SetStateLoadPending (request == StateFileRequest::Load);
+                return true;
+            });
+
+            rig.files.WriteAllText (L"C:\\Work\\load.txt", "LOADSTATE \"C:\\Work\\game.state\"\nR PC 6000\n");
+
+            (void) rig.view.GetCommands().ExecuteWindowLine (session, "RUN \"C:\\Work\\load.txt\"", CommandMode::AppleWin);
+
+            Assert::IsTrue      (session.HasPendingScript(), L"the line after the load is waiting");
+            Assert::AreNotEqual ((Word) 0x6000, rig.machine.GetCpu()->GetPC());
+
+            session.SetStateLoadPending (false);
+            (void) rig.view.GetCommands().RunPendingScript (session);
+
+            Assert::AreEqual ((Word) 0x6000, rig.machine.GetCpu()->GetPC());
+        }
+
+
         //  The menu's PANEL lines, in each dialect's words, open the panel
         //  in every dialect.
         TEST_METHOD (PanelLinesWorkInEveryDialect)

@@ -3,7 +3,7 @@
     Builds a single-boot-sector .dsk from one .a65 source.
 
 .DESCRIPTION
-    The small hardware smoke tests under Apple2/Demos (mockingboard-test,
+    The small hardware smoke tests under Apple2/Demos (mockingboard-steady-tone,
     mockingboard-irq-test, mockingboard-speech-test) are one-boot-sector
     programs: the slot-6 Disk2.rom firmware reads track 0 sector 0 into
     $0800-$08FF and JMPs $0801, and the program never touches the disk

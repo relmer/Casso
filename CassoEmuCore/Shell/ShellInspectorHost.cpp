@@ -35,6 +35,23 @@ ShellInspectorHost::ShellInspectorHost (CpuManager & cpuManager, MachineHost & m
 
 int ShellInspectorHost::GetDriveCount() const
 {
+    return static_cast<int> (GetBaySlots().size()) * GetDrivesPerCard();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ShellInspectorHost::GetDrivesPerCard
+//
+//  Two for a Disk II card, and the Apple ///'s four.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+int ShellInspectorHost::GetDrivesPerCard() const
+{
     return InspectorStatusPublisher::GetDriveCount (m_machine.GetRefs().apple3Disk);
 }
 
@@ -173,7 +190,16 @@ void ShellInspectorHost::Service()
 
 void ShellInspectorHost::PublishStatus()
 {
-    m_publisher.Publish (m_machine.GetRefs().diskController, *this, m_machine.GetRefs().apple3Disk);
+    vector<const Disk2Controller *>  controllers;
+
+
+
+    for (int slot : GetBaySlots())
+    {
+        controllers.push_back (m_machine.GetStorage().FindDiskController (slot));
+    }
+
+    m_publisher.Publish (controllers, *this, m_machine.GetRefs().apple3Disk);
 }
 
 
@@ -184,7 +210,7 @@ void ShellInspectorHost::PublishStatus()
 //
 //  ShellInspectorHost::GetImage
 //
-//  The disk in a slot 6 drive, as the CPU thread has it, with its file's
+//  The disk in a drive, as the CPU thread has it, with its file's
 //  size and read-only attribute for the Image tab (FR-050); both are left at
 //  zero and clear when the file cannot be read. The file is looked at once
 //  per disk, not on every frame the head state is published.
@@ -198,27 +224,29 @@ const DiskImage * ShellInspectorHost::GetImage (int drive, InspectorDiskIdentity
     std::error_code   error;
     DWORD             attributes = INVALID_FILE_ATTRIBUTES;
     uint64_t          mediaId    = 0;
+    int               slot       = GetBaySlot  (drive);
+    int               port       = GetBayDrive (drive);
 
 
 
-    if (drive >= 0 && drive < kDriveCount && store.IsMounted (kDiskSlot, drive))
+    if (slot > 0 && store.IsMounted (slot, port))
     {
-        image   = store.GetImage (kDiskSlot, drive);
-        mediaId = store.GetViewerMediaId (kDiskSlot, drive);
+        InspectorDiskIdentity &  identity = m_identities[drive];
 
-        if (m_identities[drive].mediaId != mediaId)
+        image   = store.GetImage         (slot, port);
+        mediaId = store.GetViewerMediaId (slot, port);
+
+        if (identity.mediaId != mediaId)
         {
-            InspectorDiskIdentity &  identity = m_identities[drive];
-
             identity.mediaId    = mediaId;
-            identity.fileName   = store.GetSourcePath (kDiskSlot, drive);
+            identity.fileName   = store.GetSourcePath (slot, port);
             identity.fileSize   = std::filesystem::file_size (std::filesystem::path (identity.fileName), error);
             identity.fileSize   = error ? 0 : identity.fileSize;
             attributes          = GetFileAttributesW (std::filesystem::path (identity.fileName).c_str());
             identity.isReadOnly = attributes != INVALID_FILE_ATTRIBUTES && (attributes & FILE_ATTRIBUTE_READONLY) != 0;
         }
 
-        outIdentity = m_identities[drive];
+        outIdentity = identity;
     }
 
     return image;
@@ -255,10 +283,12 @@ void ShellInspectorHost::ServiceWaiting()
 DiskImage * ShellInspectorHost::GetImageForEdit (int drive)
 {
     DiskImageStore &  store = m_machine.GetDiskStore();
+    int               slot  = GetBaySlot  (drive);
+    int               port  = GetBayDrive (drive);
 
 
 
-    return (drive >= 0 && drive < kDriveCount && store.IsMounted (kDiskSlot, drive)) ? store.GetImage (kDiskSlot, drive) : nullptr;
+    return (slot > 0 && store.IsMounted (slot, port)) ? store.GetImage (slot, port) : nullptr;
 }
 
 
@@ -277,8 +307,8 @@ DiskImage * ShellInspectorHost::GetImageForEdit (int drive)
 
 InspectorDriveMotion ShellInspectorHost::GetMotion (int drive)
 {
-    Disk2Controller *     controller = m_machine.GetRefs().diskController;
-    int                   line       = InspectorStatusPublisher::GetLine (m_machine.GetRefs().apple3Disk, drive);
+    Disk2Controller *     controller = m_machine.GetStorage().FindDiskController (GetBaySlot (drive));
+    int                   line       = InspectorStatusPublisher::GetLine (m_machine.GetRefs().apple3Disk, GetBayDrive (drive));
     InspectorDriveMotion  motion;
 
 
@@ -316,19 +346,21 @@ InspectorDriveMotion ShellInspectorHost::GetMotion (int drive)
 InspectorSaveResult ShellInspectorHost::SaveDrive (int drive)
 {
     DiskImageStore &     store  = m_machine.GetDiskStore();
-    std::string          before = store.GetSourcePath (kDiskSlot, drive);
+    int                  slot   = GetBaySlot  (drive);
+    int                  port   = GetBayDrive (drive);
+    std::string          before = store.GetSourcePath (slot, port);
     InspectorSaveResult  result;
 
 
 
-    result.hr   = store.GetFlusher().Flush (kDiskSlot, drive);
-    result.path = store.GetSourcePath (kDiskSlot, drive);
+    result.hr   = store.GetFlusher().Flush (slot, port);
+    result.path = store.GetSourcePath (slot, port);
 
     if (FAILED (result.hr))
     {
         result.reason = TextEncoding::NarrowToWide (std::system_category().message (result.hr));
     }
-    else if (store.GetImage (kDiskSlot, drive) != nullptr && store.GetImage (kDiskSlot, drive)->IsDirty())
+    else if (store.GetImage (slot, port) != nullptr && store.GetImage (slot, port)->IsDirty())
     {
         //  A save the store withheld, such as one waiting on the answer to a
         //  question about the file, has not been written to the file.
@@ -378,4 +410,120 @@ vector<std::string> ShellInspectorHost::GetMountedPaths()
     }
 
     return paths;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ShellInspectorHost::GetBaySlots
+//
+////////////////////////////////////////////////////////////////////////////////
+
+vector<int> ShellInspectorHost::GetBaySlots() const
+{
+    const MachineConfig &  config   = m_machine.GetConfig();
+    int                    mainSlot = config.GetDiskIiSlot();
+    vector<int>            slots    = { kDiskSlot };
+
+
+
+    for (const SlotConfig & entry : config.slots)
+    {
+        if (entry.enabled && entry.device == kpszDiskIiDevice && entry.slot != mainSlot)
+        {
+            slots.push_back (entry.slot);
+        }
+    }
+
+    return slots;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ShellInspectorHost::GetDriveIndex
+//
+//  -1 for a slot without a Disk II card.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+int ShellInspectorHost::GetDriveIndex (int slot, int port) const
+{
+    vector<int>  slots = GetBaySlots();
+    auto         found = std::find (slots.begin(), slots.end(), slot);
+
+
+
+    return (found != slots.end()) ? static_cast<int> (found - slots.begin()) * GetDrivesPerCard() + port : -1;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ShellInspectorHost::GetBaySlot
+//
+//  0 for a drive the machine doesn't have.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+int ShellInspectorHost::GetBaySlot (int drive) const
+{
+    vector<int>  slots = GetBaySlots();
+    int          card  = drive / GetDrivesPerCard();
+
+
+
+    return (drive >= 0 && card < static_cast<int> (slots.size())) ? slots[card] : 0;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ShellInspectorHost::GetBayDrive
+//
+////////////////////////////////////////////////////////////////////////////////
+
+int ShellInspectorHost::GetBayDrive (int drive) const
+{
+    return drive % GetDrivesPerCard();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ShellInspectorHost::GetDriveName
+//
+//  "drive 1", or "slot 5 drive 1" on a machine with two Disk II cards.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring ShellInspectorHost::GetDriveName (int drive) const
+{
+    int  slot = GetBaySlot (drive);
+
+
+
+    if (GetDriveCount() <= GetDrivesPerCard())
+    {
+        return IDiskInspectorHost::GetDriveName (drive);
+    }
+
+    slot = (slot == kDiskSlot) ? m_machine.GetConfig().GetDiskIiSlot() : slot;
+
+    return std::format (L"slot {} drive {}", slot, GetBayDrive (drive) + 1);
 }

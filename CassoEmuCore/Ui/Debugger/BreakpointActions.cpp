@@ -314,22 +314,24 @@ std::string BreakpointActions::GetBreakpointEcho (const BreakpointDefinition & d
 
     switch (definition.type)
     {
-    case Type::Read:          return "BPMR " + definition.address + mode + clause;
-    case Type::Write:         return "BPMW " + definition.address + mode + clause;
-    case Type::ReadWrite:     return "BPM " + definition.address + mode + clause;
-    case Type::Value:         return "BPMV " + definition.address + " " + definition.value + clause;
-    case Type::Condition:     return "BPR IF " + definition.condition;
-    case Type::Opcode:        return "BRKOP " + definition.value + clause;
-    case Type::Brk:           return "BRK" + state + (definition.isOff ? std::string() : clause);
-    case Type::Interrupt:     return "BRKINT" + state + (definition.isOff ? std::string() : clause);
-    case Type::BasicError:    return "BRKBASIC" + state + (definition.isOff ? std::string() : clause);
-    case Type::UnwrittenRead: return "BRKUNINIT" + state;
-    case Type::BasicLine:     return "BPBASIC " + definition.address + clause;
-    case Type::BasicVariable: return "BPBASICVAR " + definition.address + clause;
-    case Type::VideoLine:     return definition.isOff ? std::string ("BPV OFF") : "BPV " + definition.address;
-    case Type::SourceLine:    return "BP " + definition.file + ":" + definition.address + clause;
+    case Type::Read:           return "BPMR " + definition.address + mode + clause;
+    case Type::Write:          return "BPMW " + definition.address + mode + clause;
+    case Type::ReadWrite:      return "BPM " + definition.address + mode + clause;
+    case Type::Value:          return "BPMV " + definition.address + " " + definition.value + clause;
+    case Type::Condition:      return "BPR IF " + definition.condition;
+    case Type::Opcode:         return "BRKOP " + definition.value + clause;
+    case Type::Brk:            return "BRK" + state + (definition.isOff ? std::string() : clause);
+    case Type::Interrupt:      return "BRKINT" + state + (definition.isOff ? std::string() : clause);
+    case Type::BasicError:     return "BRKBASIC" + state + (definition.isOff ? std::string() : clause);
+    case Type::UnwrittenRead:  return "BRKUNINIT" + state;
+    case Type::UnstableOpcode: return "BRKUNSTABLE" + state;
+    case Type::BasicLine:      return "BPBASIC " + definition.address + clause;
+    case Type::BasicVariable:  return "BPBASICVAR " + definition.address + clause;
+    case Type::VideoLine:      return definition.isOff ? std::string ("BPV OFF") : "BPV " + definition.address;
+    case Type::SourceLine:     return "BP " + definition.file + ":" + definition.address + clause;
     case Type::Disk:
-        return std::format ("BPDISK {}{}{}{}", kDrivePrefixes[std::clamp (definition.drive, 0, 2)],
+        return std::format ("BPDISK {}{}{}{}{}", (definition.slot > 0) ? std::format ("S{} ", definition.slot) : std::string(),
+                            kDrivePrefixes[std::clamp (definition.drive, 0, 2)],
                             words[std::clamp<size_t> ((size_t) (std::max) (definition.event, 0), 0, words.size() - 1)].word,
                             definition.arguments.empty() ? std::string() : " " + definition.arguments, clause);
     case Type::Beam:

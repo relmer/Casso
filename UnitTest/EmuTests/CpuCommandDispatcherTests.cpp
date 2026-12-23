@@ -1,5 +1,6 @@
 #include "Pch.h"
 
+#include "Devices/Disk/ChangePrompt.h"
 #include "Debugger/CommandModeNames.h"
 #include "Debugger/DebugCommandPayload.h"
 #include "Debugger/Reverse/InputJournal.h"
@@ -289,9 +290,11 @@ public:
 
         Dispatch (IDM_DISK_WP2, "", target);
         Dispatch (IDM_DISK_WP1, "", target);
+        Dispatch (IDM_DISK_WP2, "5", target);
 
-        Assert::AreEqual (std::string ("ToggleImageWriteProtect 1"), target.calls[0]);
-        Assert::AreEqual (std::string ("ToggleImageWriteProtect 0"), target.calls[1]);
+        Assert::AreEqual (std::string ("ToggleImageWriteProtect 6 1"), target.calls[0]);
+        Assert::AreEqual (std::string ("ToggleImageWriteProtect 6 0"), target.calls[1]);
+        Assert::AreEqual (std::string ("ToggleImageWriteProtect 5 1"), target.calls[2], L"a second Disk II card");
     }
 
 
@@ -351,15 +354,45 @@ public:
     }
 
 
-    TEST_METHOD (AHardDiskSaveAsSavesWithoutARebootAndDropsGarbage)
+    TEST_METHOD (AnImageSaveAsSavesWithoutARebootAndDropsGarbage)
     {
         Notebook  target;
 
-        Dispatch (IDM_HARDDISK_SAVE_AS, "7 0 C:\\My Disks\\saved disk.po", target);
+        Dispatch (IDM_HARDDISK_SAVE_AS, "1 7 0 C:\\My Disks\\saved disk.po", target);
         Dispatch (IDM_HARDDISK_SAVE_AS, "junk", target);
 
         Assert::AreEqual ((size_t) 1, target.calls.size(), L"no reboot, and garbage is dropped");
-        Assert::AreEqual (std::string ("SaveHardDiskAs 7 0 C:\\My Disks\\saved disk.po"), target.calls[0]);
+        Assert::AreEqual (std::string ("SaveImageAs 1 7 0 C:\\My Disks\\saved disk.po"), target.calls[0]);
+    }
+
+
+    //  Only a hard disk's changed file reboots the machine, and only once it
+    //  is attached. The other disks aren't read again, since one can have a
+    //  question on screen.
+    TEST_METHOD (ASavedHardDisksChangedFileRebootsTheMachine)
+    {
+        std::string  use    = std::format ("{} C:\\My Disks\\big disk.hdv", (int) ChangeAction::ReloadInPlace);
+        std::string  keep   = std::format ("{} C:\\My Disks\\big disk.hdv", (int) ChangeAction::KeepHeld);
+        Notebook     hard;
+        Notebook     others;
+
+
+
+        Dispatch (IDM_DISK_RESOLVE_SAVED, ("1 7 2 " + use).c_str(), hard);
+
+        Assert::AreEqual ((size_t) 2, hard.calls.size());
+        Assert::AreEqual ("ResolveSavedChange hard 7 2 " + use, hard.calls[0]);
+        Assert::AreEqual (std::string ("Reboot"), hard.calls[1]);
+
+        Dispatch (IDM_DISK_RESOLVE_SAVED, ("1 7 2 " + keep).c_str(), others);
+        Dispatch (IDM_DISK_RESOLVE_SAVED, ("0 5 1 " + use).c_str(),  others);
+        Dispatch (IDM_DISK_RESOLVE_SAVED, "junk",          others);
+
+        others.resolveResult = E_FAIL;
+        Dispatch (IDM_DISK_RESOLVE_SAVED, ("1 7 2 " + use).c_str(),  others);
+
+        Assert::AreEqual ((size_t) 3, others.calls.size(), L"no reboot, and garbage is dropped");
+        Assert::AreEqual ("ResolveSavedChange 3.5 5 1 " + use, others.calls[1]);
     }
 
 
@@ -637,9 +670,9 @@ private:
             calls.push_back (std::format ("SetDriveUserWriteProtect {} {}", drive, wp ? "on" : "off"));
         }
 
-        HRESULT  ToggleImageWriteProtect (int drive) override
+        HRESULT  ToggleImageWriteProtect (int slot, int drive) override
         {
-            calls.push_back (std::format ("ToggleImageWriteProtect {}", drive));
+            calls.push_back (std::format ("ToggleImageWriteProtect {} {}", slot, drive));
             return S_OK;
         }
 
@@ -671,10 +704,18 @@ private:
             return attachResult;
         }
 
-        HRESULT  SaveHardDiskAs (int slot, int drive, const std::string & path) override
+        HRESULT  SaveImageAs (bool isHardDisk, int slot, int drive, const std::string & path) override
         {
-            calls.push_back (std::format ("SaveHardDiskAs {} {} {}", slot, drive, path));
+            calls.push_back (std::format ("SaveImageAs {} {} {} {}", isHardDisk ? 1 : 0, slot, drive, path));
             return S_OK;
+        }
+
+        HRESULT  resolveResult = S_OK;
+
+        HRESULT  ResolveSavedChange (bool isHardDisk, int slot, int drive, int action, const std::string & path) override
+        {
+            calls.push_back (std::format ("ResolveSavedChange {} {} {} {} {}", isHardDisk ? "hard" : "3.5", slot, drive, action, path));
+            return resolveResult;
         }
 
         void     SetDriveAudioEnabled (bool enabled) override
@@ -733,9 +774,9 @@ private:
         void     PauseDebugRun()     override { calls.push_back ("PauseDebugRun"); }
         void     RunDebugActions()   override { calls.push_back ("RunDebugActions"); }
 
-        void     SetDebugSoundMuted (int channel, bool isMuted) override
+        void     SetDebugSoundMuted (int slot, int channel, bool isMuted) override
         {
-            calls.push_back (std::format ("SetDebugSoundMuted {} {}", channel, isMuted ? "on" : "off"));
+            calls.push_back (std::format ("SetDebugSoundMuted {} {} {}", slot, channel, isMuted ? "on" : "off"));
         }
 
         void     SetDebugHeatMapHover (std::optional<Word> address) override

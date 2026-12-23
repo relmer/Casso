@@ -56,7 +56,7 @@
 
 struct CommandLineOptions
 {
-    enum class Subcommand    { None, Run, Help, Version, As65, Merlin, Disk, Debug, Mcp, Basic };
+    enum class Subcommand    { None, Run, Help, Version, As65, Merlin, Disk, Debug, Mcp, Basic, Disasm };
     enum class CpuTarget     { M6502, M65C02 };
 
     //  What the parser made of the command line itself, apart from anything
@@ -409,6 +409,11 @@ struct CommandLineOptions
         //  a developer switch ends up in the interface.
         bool         noImageWatch = false;             // --no-image-watch
 
+        //  Start with --launch without the download dialogs. UNDOCUMENTED AND
+        //  NOT IN THE HELP: the MCP server passes it, after checking that the
+        //  machine has its ROMs.
+        bool         noDownloads  = false;             // --no-downloads
+
         //  Open the debug channel as the machine starts. The machine is NOT
         //  paused: a debugger attaching to a program that is already running
         //  is the case this exists for, and stopping it at start would change
@@ -528,6 +533,27 @@ struct CommandLineOptions
     };
 
     BasicOptions  basic;
+
+    //
+    //  The `disasm` subcommand: a binary on the host, and what the user knows
+    //  about it that isn't in its bytes.
+    //
+    struct DisasmOptions
+    {
+        bool                                isHelp    = false;
+        std::string                         inputFile;
+        std::string                         outputFile;                // --out; empty for standard output
+        std::string                         traceFile;                 // --trace
+        Word                                origin    = 0;             // --org
+        bool                                hasOrigin = false;
+        bool                                isCmos    = false;         // -x
+        DialectId                           dialect   = DialectId::As65;  // --as65, --merlin
+        std::vector<Word>                   entryPoints;               // --entry <addr>
+        std::vector<std::pair<Word, Word>>  dataRanges;                // --data <first>-<last>
+        std::map<Word, std::string>         labels;                    // --label <name>=<addr>
+    };
+
+    DisasmOptions  disasm;
 
     //
     //  What the invocation said about writing the object into a disk image.

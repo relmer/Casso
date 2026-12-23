@@ -29,6 +29,11 @@ struct DiskBay
     //  too much work to repeat every time a menu is drawn.
     bool                   salvageOffered = false;
 
+    //  Whether the last flush wrote a recovery copy, since the image has a
+    //  track its format can't store.
+    bool                   hasRecoveryCopy = false;
+    std::string            recoveryCopyPath;
+
     //  What this bay knows about the file behind it. Set at mount, cleared
     //  at eject, refreshed after every commit this store makes.
     MountedImageState      sharedState;

@@ -61,7 +61,7 @@ void DevicePanelViews::BuildPanels (DebugSession & session, DebuggerViewSnapshot
 void DevicePanelViews::RunPanelCommand (DebugSession & session, const DebugCommand & command, Reply & reply)
 {
     std::vector<const IDiagnosticsProvider *>  providers = session.GetTarget().GetDiagnosticsProviders();
-    constexpr int                              kIdWidth  = 14;
+    constexpr int                              kIdWidth  = 16;
     const IDiagnosticsProvider               * provider  = nullptr;
     MessageData                                message;
 

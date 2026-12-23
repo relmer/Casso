@@ -131,6 +131,119 @@ void EmulatorShell::UpdateChromeFocusVisuals()
 
     m_disks->GetDriveChrome()[0].SetFocused (index == s_kChromeFocusDrive0);
     m_disks->GetDriveChrome()[1].SetFocused (index == s_kChromeFocusDrive1);
+
+    for (int i = s_kChromeFocusInfobarFirst; i <= s_kChromeFocusInfobarLast; i++)
+    {
+        GetInfobarAtFocusIndex (i)->SetFocusCueVisible (true);
+        GetInfobarAtFocusIndex (i)->OnFocusChanged     (i == index);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  EmulatorShell::GetInfobarAtFocusIndex
+//
+////////////////////////////////////////////////////////////////////////////////
+
+DxuiInfoBar * EmulatorShell::GetInfobarAtFocusIndex (int index) const
+{
+    DxuiInfoBar * const  bars[] = { &m_disks->GetChangeBanner(), &m_serialCard->GetBanner(), &m_networkCard->GetBanner() };
+
+
+
+    static_assert (std::size (bars) == s_kChromeFocusInfobarLast - s_kChromeFocusInfobarFirst + 1);
+
+    return (index >= s_kChromeFocusInfobarFirst && index <= s_kChromeFocusInfobarLast) ? bars[index - s_kChromeFocusInfobarFirst] : nullptr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  EmulatorShell::StepChromeFocus
+//
+//  The next stop of the ring in a direction, wrapping at the ends.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void EmulatorShell::StepChromeFocus (int dir)
+{
+    int            index = ShellKeyRouting::GetNextStop (m_chromeFocusIndex, dir, s_kChromeFocusCount, [this] (int stop)
+    {
+        const DxuiInfoBar  * bar = GetInfobarAtFocusIndex (stop);
+
+        return bar == nullptr || (bar->IsVisible() && bar->IsFocusable());
+    });
+    DxuiInfoBar  * bar   = GetInfobarAtFocusIndex (index);
+
+
+
+    SetChromeFocusIndex (index);
+
+    if (bar != nullptr)
+    {
+        bar->OnFocusEntered (dir > 0);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  EmulatorShell::TryInfobarFocusKey
+//
+//  The focused infobar's keys. The guest gets the keyboard back after a press
+//  that hides the infobar. When another notice takes the infobar's place, the focus
+//  goes to its first button.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool EmulatorShell::TryInfobarFocusKey (WPARAM vk)
+{
+    DxuiInfoBar  * bar       = GetInfobarAtFocusIndex (m_chromeFocusIndex);
+    bool           isHandled = bar != nullptr && bar->OnKey (DxuiInputState::MakeKeyEvent (DxuiKeyEventKind::Down, vk));
+
+
+
+    if (isHandled && bar->GetFocusStop() < 0)
+    {
+        SetChromeFocusIndex ((bar->IsVisible() && bar->IsFocusable()) ? m_chromeFocusIndex : s_kChromeFocusNone);
+    }
+
+    return isHandled;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  EmulatorShell::DropHiddenInfobarFocus
+//
+//  An infobar can be hidden while it is focused, as its notice's cause ends. The
+//  ring would then take the guest's keys with nothing focused.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void EmulatorShell::DropHiddenInfobarFocus()
+{
+    const DxuiInfoBar  * bar = GetInfobarAtFocusIndex (m_chromeFocusIndex);
+
+
+
+    if (bar != nullptr && bar->GetFocusStop() < 0)
+    {
+        SetChromeFocusIndex (s_kChromeFocusNone);
+    }
 }
 
 
@@ -205,13 +318,19 @@ bool EmulatorShell::HandleChromeFocusKey (WPARAM vk)
             SetChromeFocusIndex (s_kChromeFocusNone);
         }
     }
+
+    // An infobar moves between its buttons and presses them, and Esc closes
+    // one that has a close box.
+    else if (TryInfobarFocusKey (vk))
+    {
+    }
     else if (exitVk)
     {
         SetChromeFocusIndex (s_kChromeFocusNone);
     }
     else if (vk == VK_TAB)
     {
-        SetChromeFocusIndex ((index + dir + s_kChromeFocusCount) % s_kChromeFocusCount);
+        StepChromeFocus (dir);
     }
 
     // A menu title is focused with its dropdown closed. Left/Right wrap within
@@ -247,11 +366,11 @@ bool EmulatorShell::HandleChromeFocusKey (WPARAM vk)
     // ring so horizontal arrows feel natural along the strips.
     else if (vk == VK_LEFT)
     {
-        SetChromeFocusIndex ((index - 1 + s_kChromeFocusCount) % s_kChromeFocusCount);
+        StepChromeFocus (-1);
     }
     else if (vk == VK_RIGHT)
     {
-        SetChromeFocusIndex ((index + 1) % s_kChromeFocusCount);
+        StepChromeFocus (1);
     }
     else if (vk == VK_RETURN || vk == VK_SPACE)
     {
@@ -912,9 +1031,9 @@ DxuiMessageResult EmulatorShell::OnLButtonUp (WPARAM wParam, LPARAM lParam)
 
     BAIL_OUT_IF (driveTook, S_OK);
 
-    // The recorder docked beside the drive bar is the flat widget, not a
+    // The recorder on the drive bar is the flat widget, not a
     // scene object.
-    if (DeskSceneActive() && m_tapeDeck->IsRecorderDocked())
+    if (m_tapeDeck->IsRecorderOnDriveBar())
     {
         tapeRegion = m_tapeDeck->GetWidget().HitTest (x, y);
 
@@ -1133,12 +1252,12 @@ int EmulatorShell::StorageDeviceAt (int x, int y) const
     {
         const DeskDrive  & drive = fan.GetDrive (c, entry);
 
-        return DeskDrivePlan::IsDiskII (drive.model)
+        return DeskDrivePlan::IsMainDiskII (drive)
                ? drive.drive
                : kStorageMenuBar + c * ShellDeskScene::kBarDropClassStride + entry;
     }
 
-    if (DeskSceneActive() && m_tapeDeck->IsRecorderDocked() && m_tapeDeck->GetWidget().HitTest (x, y) != TapeDeckRegion::None)
+    if (m_tapeDeck->IsRecorderOnDriveBar() && m_tapeDeck->GetWidget().HitTest (x, y) != TapeDeckRegion::None)
     {
         return kStorageMenuRecorder;
     }
@@ -1433,6 +1552,8 @@ DxuiMessageResult EmulatorShell::OnKeyDown (WPARAM vk, LPARAM lParam)
     // -- it carries a character, not a key -- and re-asking this question when
     // it arrives gives the wrong answer whenever the key CHANGED the state,
     // which Escape over an open picker does by closing the picker.
+    DropHiddenInfobarFocus();
+
     owner = m_keyOwnerFn (GetKeyRoutingState(), vk);
 
     if (owner != ShellKeyOwner::Guest)

@@ -86,6 +86,7 @@ private:
     static constexpr int64_t  kZoomSettleMs   = 400;    // the wait after the wheel stops before a build
     static constexpr int      kDragDip        = 3;      // the move that makes a press on the timeline a drag
     static constexpr double   kZoomPerNotch   = 0.8;
+    static constexpr size_t   kMaxBuilt       = 16;     // the most ranges whose profiles are stored
 
     void  Take        (const Profiles & profiles, ProfileZoom::Target target);
     void  SetTimeline (const Profiles & profiles, const std::optional<Range> & range);
@@ -102,7 +103,7 @@ private:
     Profiles                     m_lists;   // the lists' and the flame graph's
     Profiles                     m_timelineData;
     ProfileZoom                  m_zoom;
-    std::map<Range, Profiles>    m_built;   // the ranges' profiles since the stack was emptied
+    std::map<Range, Profiles>    m_built;   // the ranges' profiles since the stack was emptied, kMaxBuilt at most
     std::optional<Range>         m_wholeRange;   // the cycles of the profile with no zoom
     std::optional<Range>         m_timelineRange;   // the cycles of the timeline's profile
     std::optional<Range>         m_listsRange;   // and of the lists'

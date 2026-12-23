@@ -166,6 +166,9 @@ public:
     //  The Full Send window's model of this connection's session.
     const FullSendStatus &  GetFullSendStatus () const { return m_fullSend.GetStatus(); }
 
+    //  An image renamed in Casso Explorer, renamed in the Full Send window.
+    void  RenameFullSendFile (const std::string & oldName, const std::string & newName) { m_fullSend.GetStatus().RenameFile (oldName, newName); }
+
     //  An image's boot result and file-system verdict, from the thread that
     //  booted it, with a line for the Full Send window's activity list.
     void  NoteBoot (const std::string & file, const std::string & boot, const std::string & text, const std::string & renamedTo = std::string(), const std::string & fsCheck = std::string());

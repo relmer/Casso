@@ -127,8 +127,9 @@ public:
     bool  IsShowingOther  () const { return m_showOther; }
     void  SetShowOther    (bool showOther) { m_showOther = showOther; }
 
-    //  False, with `outChanged` set and neither list altered, when memory at
-    //  a byte the step writes over differs from the step's own bytes.
+    //  False, with `outChanged` set, when memory at a byte the step writes
+    //  over differs from the step's bytes. The step is dropped: it can
+    //  never be taken, and the steps before it can.
     bool  Undo         (std::optional<Word> & outChanged);
     bool  Redo         (std::optional<Word> & outChanged);
     bool  Undo         () { std::optional<Word> changed; return Undo (changed); }

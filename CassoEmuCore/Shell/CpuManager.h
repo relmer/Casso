@@ -28,10 +28,11 @@ using DebugCall = std::function<void (IDebugCommandTarget &)>;
 
 struct EmulatorCommand
 {
-    WORD                                   id       = 0;
+    WORD                                   id           = 0;
     std::string                            payload;
-    std::chrono::steady_clock::time_point  postedAt = {};    // when the UI asked, for a pause's landing point
+    std::chrono::steady_clock::time_point  postedAt     = {};    // when the UI asked, for a pause's landing point
     DebugCall                              call;
+    bool                                   isUnattended = false;    // for a debug channel client, so no dialog opens
 };
 
 
@@ -77,7 +78,12 @@ public:
                    ThreadExitFn   onThreadExit);
     void    Stop  ();
 
-    void    PostCommand    (WORD id, const std::string & payload = {});
+    //  Called first in Stop, on its caller's thread, to end work the CPU
+    //  thread is in the middle of and would otherwise finish before it
+    //  exits: a search through history.
+    void    SetStoppingHook (std::function<void()> hook) { m_onStopping = std::move (hook); }
+
+    void    PostCommand    (WORD id, const std::string & payload = {}, bool isUnattended = false);
     void    PostCommand    (WORD id, DebugCall call);
 
     //  Asked about every command before it is queued, on the posting thread;
@@ -171,6 +177,7 @@ private:
 
     std::thread                   m_thread;
 
+    std::function<void()>        m_onStopping;
     std::atomic<bool>            m_running          { true };
     std::atomic<bool>            m_paused           { false };
     std::atomic<bool>            m_isParked         { true };   // written under m_pauseMutex

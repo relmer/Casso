@@ -14,11 +14,6 @@
 
 
 
-static constexpr const char *  s_kDiskPathKeys[DiskSettings::kDriveCount] = { "disk1Path", "disk2Path", "disk3Path", "disk4Path" };
-
-
-
-
 
 ////////////////////////////////////////////////////////////////////////////////
 //
@@ -139,6 +134,7 @@ std::wstring DiskSettings::Utf8ToWide (const std::string & s)
 HRESULT DiskSettings::ReadSavedDiskPath (
     UserConfigStore    & store,
     IFileSystem        & fs,
+    int                  slot,
     int                  drive,
     const std::wstring & machineName,
     std::wstring       & outPath)
@@ -151,11 +147,30 @@ HRESULT DiskSettings::ReadSavedDiskPath (
 
     CBRAEx (drive >= 0 && drive < kDriveCount, E_INVALIDARG);
 
-    hr = ReadSavedPath (store, fs, s_kDiskPathKeys[drive], machineName, outPath);
+    hr = ReadSavedPath (store, fs, GetDiskPathKey (slot, drive).c_str(), machineName, outPath);
     CHR (hr);
 
 Error:
     return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  GetDiskPathKey
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::string DiskSettings::GetDiskPathKey (int slot, int drive)
+{
+    constexpr int  kMainBay = 6;
+
+
+
+    return (slot == kMainBay) ? std::format ("disk{}Path", drive + 1) : std::format ("slot{}Disk{}Path", slot, drive + 1);
 }
 
 
@@ -260,6 +275,7 @@ Error:
 HRESULT DiskSettings::WriteSavedDiskPath (
     UserConfigStore    & store,
     IFileSystem        & fs,
+    int                  slot,
     int                  drive,
     const std::wstring & machineName,
     const std::wstring & path)
@@ -273,7 +289,7 @@ HRESULT DiskSettings::WriteSavedDiskPath (
     CBRAEx (drive >= 0 && drive < kDriveCount, E_INVALIDARG);
 
     stored = PathResolver::MakeExeRelativePath (path);
-    values.emplace_back (s_kDiskPathKeys[drive], JsonValue (WideToUtf8 (stored)));
+    values.emplace_back (GetDiskPathKey (slot, drive), JsonValue (WideToUtf8 (stored)));
 
     hr = WriteSavedUiPrefs (store, fs, machineName, values);
     CHR (hr);

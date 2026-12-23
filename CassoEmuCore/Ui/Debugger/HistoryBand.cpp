@@ -135,7 +135,6 @@ std::wstring HistoryBand::GetShortText (const HistoryStatus & status)
     switch (status.outcome.value_or (ReverseOutcome::Moved))
     {
     case ReverseOutcome::AtHistoryStart: return L"Start of history";
-    case ReverseOutcome::AtHistoryGap:   return L"Gap in history";
     case ReverseOutcome::HistoryCut:     return L"History cut";
     case ReverseOutcome::Stopped:        return L"Stopped";
     case ReverseOutcome::NoCaller:       return L"No caller";
@@ -162,9 +161,6 @@ std::wstring HistoryBand::GetOutcomeText (ReverseOutcome outcome)
     {
     case ReverseOutcome::AtHistoryStart:
         return L"Stopped at the start of the recorded history: nothing earlier was recorded.";
-
-    case ReverseOutcome::AtHistoryGap:
-        return L"Stopped at a gap in the history: recording was paused while the machine ran at Maximum speed.";
 
     case ReverseOutcome::HistoryCut:
         return L"History after this point was dropped: replaying it did not reproduce the recorded machine. The machine is live here.";

@@ -35,6 +35,7 @@ TEST_CLASS (ClipboardTextTests)
         explicit Rd80VidStub (bool on) : m_val (on ? 0x80 : 0x00) {}
 
         Byte Read (Word) override { return m_val; }
+        bool TryPeekIo (Word, Byte & value) override { value = m_val; return true; }
         void Write (Word, Byte) override {}
         Word GetStart() const override { return 0xC01F; }
         Word GetEnd() const override { return 0xC01F; }
@@ -102,6 +103,7 @@ TEST_CLASS (ClipboardTextTests)
             return isSet ? 0x80 : 0x00;
         }
 
+        bool TryPeekIo (Word address, Byte & value) override { value = Read (address); return true; }
         void Write (Word, Byte) override {}
         Word GetStart() const override { return 0xC018; }
         Word GetEnd() const override { return 0xC01F; }

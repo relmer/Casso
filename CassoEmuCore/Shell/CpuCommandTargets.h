@@ -110,7 +110,7 @@ public:
     virtual HRESULT  MountDisk                (int drive, const std::string & path)  = 0;
     virtual void     EjectDisk                (int drive)                            = 0;
     virtual void     SetDriveUserWriteProtect (int drive, bool wp)                   = 0;
-    virtual HRESULT  ToggleImageWriteProtect  (int drive)                            = 0;
+    virtual HRESULT  ToggleImageWriteProtect  (int slot, int drive)                  = 0;
     virtual void     SetDiskRealSpeed         (FloppyMedium medium, int slot, int drive,
                                                bool isRealSpeed)                     = 0;
     virtual void     ResolvePendingChange     (int slot, int drive, int action,
@@ -125,9 +125,16 @@ public:
     //  a ProFile) (MachineHost::AttachHardDisk).
     virtual HRESULT  AttachHardDisk           (int slot, int drive, const std::string & path) = 0;
 
-    //  A hard disk whose image is in memory, saved to a new file
-    //  (MachineStorage::SaveHardDiskAs).
-    virtual HRESULT  SaveHardDiskAs           (int slot, int drive, const std::string & path) = 0;
+    //  A hard disk or 3.5-inch disk whose image is in memory, saved to a new
+    //  file (MachineStorage::SaveImageAs).
+    virtual HRESULT  SaveImageAs              (bool isHardDisk, int slot, int drive, const std::string & path) = 0;
+
+    //  The answer about a hard disk or 3.5-inch disk whose file, at `path`,
+    //  changed: a ChangeAction, ReloadInPlace for the file and KeepHeld for the
+    //  disk in the drive. Fails when the answer has no
+    //  effect.
+    virtual HRESULT  ResolveSavedChange       (bool isHardDisk, int slot, int drive, int action,
+                                               const std::string & path)                      = 0;
 };
 
 

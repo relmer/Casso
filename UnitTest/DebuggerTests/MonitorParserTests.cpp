@@ -657,7 +657,7 @@ namespace DebuggerTests
 
 
 
-            Assert::AreEqual (std::string ("bpl"), result.appleWinLine);
+            Assert::AreEqual (std::string ("bpl"), result.cassoLine);
             Assert::IsTrue   (result.commands.empty());
             Assert::IsTrue   (result.error.empty());
         }
@@ -675,7 +675,7 @@ namespace DebuggerTests
 
 
 
-            Assert::IsTrue   (win.appleWinLine.empty());
+            Assert::IsTrue   (win.cassoLine.empty());
             AssertVerb       (DebugVerb::WriteFile, win.commands.at (0), "WIN");
             Assert::AreEqual (std::string ("IN"), win.commands.at (0).text);
 

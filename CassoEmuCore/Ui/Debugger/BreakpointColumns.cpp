@@ -120,6 +120,7 @@ BreakpointColumns::RowKind BreakpointColumns::GetRowKind (const BreakpointInfo &
     case BreakpointKind::VideoLine:      return RowKind::VideoLine;
     case BreakpointKind::Beam:           return RowKind::Beam;
     case BreakpointKind::RegisterChange: return kRegisterKinds[(size_t) info.registerChange.value_or (RegisterChangeSpec {}).reg];
+    case BreakpointKind::UnstableOpcode: return RowKind::UnstableOpcode;
     case BreakpointKind::Address:        return info.symbol.empty() ? RowKind::Execution : RowKind::Function;
     }
 
@@ -146,7 +147,7 @@ std::string BreakpointColumns::GetKindText (RowKind kind)
                                                 "Disk", "Disk", "Disk", "Disk", "Disk", "Disk",
                                                 "Disk", "Disk", "Disk", "Disk", "Disk", "Disk",
                                                 "BASIC", "BASIC", "BASIC", "Memory", "Video", "Video",
-                                                "Register", "Register", "Register" };
+                                                "Register", "Register", "Register", "Opcode" };
 
 
 
@@ -176,7 +177,7 @@ std::string BreakpointColumns::GetTriggerText (RowKind kind)
                                                 "Read sector", "Read address", "Move head", "Write disk", "Access sector", "Access block",
                                                 "Call RWTS", "Call driver", "Switch motor", "Select drive", "Insert disk", "Eject disk",
                                                 "Line", "Variable change", "Error", "Uninitialized", "Scanline", "Beam position",
-                                                "Environment", "Bank", "Zero page" };
+                                                "Environment", "Bank", "Zero page", "Unstable" };
 
 
 
@@ -587,6 +588,7 @@ std::string BreakpointColumns::GetName (const DebuggerViewSnapshot::BreakpointLi
     case BreakpointKind::VideoLine:      return (info.last > info.address) ? std::format ("Scanlines ${:X}-${:X}", info.address, info.last) : std::format ("Scanline ${:X}", info.address);
     case BreakpointKind::Beam:           return std::format ("Scanline ${:X}, cycle ${:X}", info.address, info.last);
     case BreakpointKind::RegisterChange: return GetChangeName (info);
+    case BreakpointKind::UnstableOpcode: return "Unstable opcodes";
     }
 
     return named;
@@ -670,18 +672,31 @@ std::string BreakpointColumns::GetData (const BreakpointInfo & info)
 //
 //  BreakpointColumns::GetDiskData
 //
-//  The controller's slot and the drive the breakpoint is for.
+//  The controller's slot and the drive the breakpoint is for. With two Disk
+//  II cards, one with no slot or drive is for both.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 std::string BreakpointColumns::GetDiskData (const DebuggerViewSnapshot & snapshot, const BreakpointInfo & info)
 {
-    DiskDriveFilter  drive = info.disk.value_or (DiskBreakSpec {}).drive;
-    std::string      slot  = snapshot.diskSlot.has_value() ? std::format ("Slot {}, ", *snapshot.diskSlot) : std::string();
+    DiskBreakSpec       spec  = info.disk.value_or (DiskBreakSpec {});
+    DiskDriveFilter     drive = spec.drive;
+    std::optional<int>  slot  = spec.slot;
 
 
 
-    return slot + ((drive != DiskDriveFilter::Either) ? std::format ("drive {}", DiskBreakSpec::GetDriveNumber (drive)) : std::string ("either drive"));
+    if (drive == DiskDriveFilter::Either && !slot.has_value() && snapshot.diskSlots.size() > 1)
+    {
+        return "Any Disk II drive";
+    }
+
+    if (!slot.has_value() && !snapshot.diskSlots.empty())
+    {
+        slot = snapshot.diskSlots.front();
+    }
+
+    return (slot.has_value() ? std::format ("Slot {}, ", *slot) : std::string()) +
+           ((drive != DiskDriveFilter::Either) ? std::format ("drive {}", DiskBreakSpec::GetDriveNumber (drive)) : std::string ("either drive"));
 }
 
 

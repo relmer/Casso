@@ -433,7 +433,7 @@ std::vector<std::vector<DxuiListView::Cell>> ProfileRows::GetCells (const std::o
             cells.push_back ({ { TextEncoding::NarrowToWide (entry.GetName()) }, { count (entry.self) }, { share (entry.self) },
                                { count (entry.total) }, { share (entry.total) }, { count (entry.calls) },
                                { (entry.calls != 0) ? count (entry.total / entry.calls) : std::wstring (L"-") } });
-            cells.back()[0].swatch = ProfileTimeline::GetShareColor (i, 0);
+            cells.back()[0].swatch = ProfileTimeline::GetShareColor (entry.GetColorIndex (i), 0);
             cells.back()[0].tip    = TextEncoding::NarrowToWide ((entry.kind == RoutineKind::Top) ? profile->GetTopLevelTip() : head (entry));
         }
     }
@@ -443,7 +443,7 @@ std::vector<std::vector<DxuiListView::Cell>> ProfileRows::GetCells (const std::o
         {
             cells.push_back ({ { std::wstring ((size_t) entry.depth * 2, L' ') + TextEncoding::NarrowToWide (profile->routines[entry.routine].GetName()) },
                                { count (entry.self) }, { count (entry.total) }, { share (entry.total) }, { count (entry.calls) } });
-            cells.back()[0].swatch = ProfileTimeline::GetShareColor (entry.routine, 0);
+            cells.back()[0].swatch = ProfileTimeline::GetShareColor (profile->routines[entry.routine].GetColorIndex (entry.routine), 0);
             cells.back()[0].tip    = TextEncoding::NarrowToWide ((profile->routines[entry.routine].kind == RoutineKind::Top) ? profile->GetTopLevelTip() : head (profile->routines[entry.routine]));
         }
     }

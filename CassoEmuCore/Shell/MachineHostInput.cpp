@@ -10,8 +10,10 @@
 #include "Machines/Apple2/Common/AppleGamePort.h"
 #include "Machines/Apple2/Common/AppleKeyboard.h"
 #include "Machines/Apple2/Common/AppleMouse.h"
+#include "Machines/Apple2/Common/CassettePort.h"
 #include "Machines/Apple2/Common/NoSlotClock.h"
 #include "Machines/Apple2/Common/SiriusJoyport.h"
+#include "Machines/Apple2/Common/ThunderClockCard.h"
 #include "Machines/Apple2/Common/UthernetCard.h"
 #include "Machines/Apple3/Apple3System.h"
 #include "Shell/MachineParts.h"
@@ -100,8 +102,8 @@ void MachineHostInput::SetJournalOn (bool isOn)
 //  Points every device whose reads see host input at the journal, or at
 //  null when the journal is off. The serial chips and the network
 //  card also get the gate, checked before an attachment's bytes are taken,
-//  so that behind live they wait. The no-slot clock gets it too, and behind
-//  live reads the journaled host time.
+//  so that behind live they wait. The clocks get it too, and behind live read
+//  the journaled host time.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -166,6 +168,18 @@ void MachineHostInput::AttachJournal()
         refs.noSlotClock->SetInputJournal  (journal);
         refs.noSlotClock->SetHostInputGate (&m_gate);
     }
+
+    for (ThunderClockCard * clock : refs.thunderClocks)
+    {
+        clock->SetInputJournal  (journal);
+        clock->SetHostInputGate (&m_gate);
+    }
+
+    if (refs.cassettePort != nullptr)
+    {
+        refs.cassettePort->SetInputJournal  (journal);
+        refs.cassettePort->SetHostInputGate (&m_gate);
+    }
 }
 
 
@@ -188,6 +202,7 @@ bool MachineHostInput::ApplyDeviceInput (const InputRecord & record)
 {
     MachineRefs  & refs      = m_parts.refs;
     bool           isApplied = false;
+    size_t         i         = 0;
 
 
 
@@ -234,6 +249,16 @@ bool MachineHostInput::ApplyDeviceInput (const InputRecord & record)
     if (!isApplied && refs.noSlotClock != nullptr)
     {
         isApplied = refs.noSlotClock->ApplyInput (record);
+    }
+
+    for (i = 0; !isApplied && i < refs.thunderClocks.size(); i++)
+    {
+        isApplied = refs.thunderClocks[i]->ApplyInput (record);
+    }
+
+    if (!isApplied && refs.cassettePort != nullptr)
+    {
+        isApplied = refs.cassettePort->ApplyInput (record);
     }
 
     return isApplied;

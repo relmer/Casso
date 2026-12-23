@@ -34,10 +34,20 @@ public:
     bool          TryPoke        (Word address, Byte value);
     bool          TryPatch       (Word address, Byte value);
     MemoryRegion  GetRegion      (Word address) const;
-    void          CopyAll        (DebugMemoryImage & image) const;
-    void          GetSpaces      (std::vector<DebugMemorySpace> & spaces) const;
-    void          CopySpaces     (std::vector<DebugSpaceImage> & images) const;
-    bool          TrySelectSpace (const std::string & word);
+
+    //  The slot whose expansion ROM is selected, 0 with none; false on a
+    //  machine with no slots.
+    bool          TryGetExpansionRomSlot (int & slot) const;
+
+    //  A key for what is mapped at an address, for a call frame's site: the
+    //  region, and for slot ROM in $C800-$CFFF the slot whose expansion ROM
+    //  is selected. Never 0, which is unknown.
+    uint16_t         GetSourceKey   (Word address) const;
+    static uint16_t  MakeSourceKey  (MemoryRegion region, Word address, int slot);
+    void             CopyAll        (DebugMemoryImage & image) const;
+    void             GetSpaces      (std::vector<DebugMemorySpace> & spaces) const;
+    void             CopySpaces     (std::vector<DebugSpaceImage> & images) const;
+    bool             TrySelectSpace (const std::string & word);
 
     //  An address in a given space, read and written without side effects.
     bool          TryPeek            (const DebugAddress & address, Byte & value) const;

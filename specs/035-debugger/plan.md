@@ -823,6 +823,9 @@ landing as its own merge to the branch and gated by the full suite:
     2026-10-13 ahead of 9h: the options and their saved text, the tabbed
     sheet with the History slider, the Disassembly page, the code pane honoring
     the four new options, and a build for the owner to test.
+9l. **A stop on unstable opcodes (FR-444, T1616)**: a session stop, as
+    `BRKUNINIT` is, over a fixed set of NMOS 6502 opcodes. `BRKUNSTABLE`
+    turns it on and off, and it has one stop reason.
 9j. **Automatic machine states (story 25, P2)**, scheduled by the owner ahead
     of 9h: the state file's version 2 with the save time and thumbnail, and
     the shared image filter; the state folder, the dialogs' default folder

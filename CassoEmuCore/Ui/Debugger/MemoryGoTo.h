@@ -47,6 +47,6 @@ private:
 
     static GoToOperand  SplitGoToOperand   (const std::string & text);
     static size_t       FindClosingParen   (const std::string & text);
-    static bool         IsWrittenAbsolute  (const std::string & core);
+    static bool         IsWrittenAbsolute  (const std::string & core, const IDebugExpressionContext & context);
     static bool         TryReadGoToPointer (const GoToOperand & operand, Word value, Word index, bool isZeroPage, const GoToPeek & peek, Word & address, std::string & error);
 };

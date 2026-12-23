@@ -95,9 +95,9 @@ uint16_t IoEventLog::GetVideoModeBits (const std::vector<SoftSwitch> & switches)
 //  A video entry is grouped under the frame it fell in, by the cycle the
 //  frame began at, so a frame's changes read together. Each speaker or
 //  Mockingboard entry has the cycles since the one before it of its own
-//  kind, the card's writes counting as one kind. A gap in recording, or a
-//  stretch that cannot be rebuilt, has a line of its own, and the entries
-//  before it are not counted from.
+//  kind, the card's writes counting as one kind. A stretch that cannot be
+//  rebuilt has a separate line, and the entries before it are not counted
+//  from.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -126,7 +126,7 @@ void IoEventLog::FormatEntries (
 
         if (entry.kind != DebugEventEntryKind::Event)
         {
-            lines.push_back ((entry.kind == DebugEventEntryKind::Gap) ? "History recording paused here." : "The entries before here cannot be rebuilt: other disks were in the drives.");
+            lines.push_back ("The entries before here cannot be rebuilt: other disks were in the drives.");
 
             hasFrame   = false;
             hasSpeaker = false;
@@ -162,6 +162,9 @@ void IoEventLog::FormatEntries (
 //
 //  IoEventLog::FormatEntry
 //
+//  An AY write has no address, so its line has the card's slot in its place:
+//  S4 for slot 4.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 void IoEventLog::FormatEntry (
@@ -187,7 +190,7 @@ void IoEventLog::FormatEntry (
         break;
 
     case IoEventKind::AyWrite:
-        line = std::format ("cycle {:>12}  {:>8}         {}", entry.cycle, sinceText, FormatEvent (entry));
+        line = std::format ("cycle {:>12}  {:>8}  {:<5}  {}", entry.cycle, sinceText, (entry.slot > 0) ? std::format ("S{}", entry.slot) : std::string(), FormatEvent (entry));
         break;
 
     default:
