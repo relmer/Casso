@@ -1188,6 +1188,48 @@ HRESULT BlockDeviceMedia::ReturnCopyToFile (IDiskFileIo & fileIo)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  BlockDeviceMedia::CompareWithFile
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT BlockDeviceMedia::CompareWithFile (IDiskFileIo & fileIo, bool & outIsSame)
+{
+    HRESULT                          hr      = S_OK;
+    std::unique_ptr<BlockImageFile>  file;
+    std::vector<Byte>                onFile  (kBlockBytes, 0);
+    std::vector<Byte>                current (kBlockBytes, 0);
+    std::wstring                     error;
+
+
+
+    outIsSame = false;
+
+    hr = BlockImageFile::Open (fileIo, m_path, file, error);
+    CHR (hr);
+
+    outIsSame = file->GetBlockCount() == m_blockCount;
+
+    for (uint32_t block = 0; outIsSame && block < m_blockCount; block++)
+    {
+        hr = file->GetStore().ReadBlocks (block, 1, onFile);
+        CHR (hr);
+
+        hr = ReadBlock (block, current);
+        CHR (hr);
+
+        outIsSame = onFile == current;
+    }
+
+Error:
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  SaveToFile
 //
 //  The file gets the blocks as they were when the media was attached, and
@@ -1241,6 +1283,33 @@ Error:
         released = ChangeClaim (key, false);
         IGNORE_RETURN_VALUE (released, false);
     }
+
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BlockDeviceMedia::SaveCopyToFile
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT BlockDeviceMedia::SaveCopyToFile (IDiskFileIo & fileIo, const std::string & path, std::wstring & outError)
+{
+    HRESULT  hr = S_OK;
+
+
+
+    m_isInMemoryCopy = true;
+
+    hr = SaveToFile (fileIo, path, outError);
+    CHR (hr);
+
+Error:
+    m_isInMemoryCopy = false;
 
     return hr;
 }

@@ -124,6 +124,22 @@ public:
     }
 
 
+    //  THE LIST OF 3.5-INCH DRIVES has the card's drives. The fast floppy
+    //  loads and the storage panel read it.
+    TEST_METHOD (UniDiskCard_DrivesAreInTheDriveList)
+    {
+        FakeDiskFileIo  io;
+        TestMachine     machine ("Apple2eEnhanced", TestMachine::Slots::Empty, { UniDiskCard (2, "") }, io);
+        auto          & drives  = machine.GetRefs().floppy35Drives;
+
+
+
+        Assert::AreEqual ((size_t) 2, drives.size());
+        Assert::IsTrue   (drives[0] == machine.GetStorage().FindFloppy35 (kSlot, 0));
+        Assert::IsTrue   (drives[1] == machine.GetStorage().FindFloppy35 (kSlot, 1));
+    }
+
+
 private:
 
     static constexpr int           kSlot     = 5;

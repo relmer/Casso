@@ -27,10 +27,15 @@ public:
     struct Entry
     {
         std::unique_ptr<ISony35Disk>  disk;
-        uint64_t                      mediaId   = 0;
+        uint64_t                      mediaId     = 0;
         std::vector<uint64_t>         keyframes;
-        bool                          isWritten = false;    // since the first of them
+        bool                          isWritten   = false;      // since the first of them
+        uint64_t                      fileVersion = 0;          // of its file, when the disk was last on it
     };
+
+    //  Called for a disk that was released from its file: its path, and
+    //  whether another program changed the file while the disk was on it.
+    using ReleaseListener = std::function<void (const std::string & path, bool hasChanged)>;
 
     void  Add     (Entry && entry);
     bool  Has     (uint64_t mediaId) const;
@@ -46,7 +51,7 @@ public:
     //  Moves the disks that are on their files to memory, which releases the
     //  files. A state load puts one here when the machine is before its
     //  insert, and once the machine is live there, a branch has the insert.
-    void  ReleaseFiles ();
+    void  ReleaseFiles (const ReleaseListener & onRelease);
 
     size_t  GetCount () const { return m_entries.size(); }
     size_t  GetBytes () const;

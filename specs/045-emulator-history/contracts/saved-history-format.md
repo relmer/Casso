@@ -46,7 +46,7 @@ The body is not compressed: the keyframes in it are packed already (XPRESS, by `
 
 The disks themselves are the payload's, as every state file has them. Until Phase 7, history is not saved while the disk store retains a disk that left a bay, since its keyframes may refer to it: such a file is written with no section.
 
-The same applies to a hard disk or a 3.5-inch disk that was written, changed or ejected in the history, or a hard disk whose blocks a state load replaced: the payload has each disk's blocks as they are at the save, and a keyframe from before a write needs the earlier ones.
+The same applies to a hard disk or a 3.5-inch disk that was written, changed or ejected in the history, or a hard disk whose blocks a state load replaced: the payload has each disk's blocks as they are at the save, and a keyframe from before a write needs the earlier ones. It applies to a 3.5-inch disk saved to a new file too, because another program changed its file: the keyframes have the earlier path.
 
 ## Reading
 

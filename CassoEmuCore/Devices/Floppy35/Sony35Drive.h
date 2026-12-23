@@ -9,6 +9,7 @@ class StateWriter;
 #include "Devices/BlockDevice/BlockDeviceMedia.h"
 #include "Devices/BlockDevice/IReplayMedia.h"
 #include "Devices/Floppy35/IDiskDriveBus.h"
+#include "Devices/Floppy35/HostFileVersions.h"
 #include "Devices/Floppy35/IFloppy35EventSink.h"
 #include "Devices/Floppy35/ISony35Disk.h"
 #include "Devices/Floppy35/Sony35DiskHistory.h"
@@ -76,12 +77,17 @@ public:
 
     void     SetPositionSource (PositionSource source) { m_getPosition = std::move (source); }
 
+    //  The versions of the files, shared by the machine's drives.
+    void     SetFileVersions   (std::shared_ptr<HostFileVersions> versions) { m_fileVersions = std::move (versions); }
+
     //  When the machine goes live in the past, each drive releases the files
     //  of the disks in its history, and then a disk in memory in the drive
     //  goes back to its file. When its file doesn't open, the disk is in
-    //  memory.
-    void     ReleaseReplacedFiles () { m_history.ReleaseFiles(); }
-    HRESULT  ReturnToFile         (IDiskFileIo & fileIo);
+    //  memory. When another program changed the file after the disk left it,
+    //  the file isn't written: the disk is saved to a new file beside it, at
+    //  `outNewPath`, which is empty otherwise.
+    void     ReleaseReplacedFiles ();
+    HRESULT  ReturnToFile         (IDiskFileIo & fileIo, std::string & outNewPath);
 
     //  NoteKeyframe is called after each keyframe is taken, with its
     //  KeyframeInfo::id, and PruneHistory with the ids of every keyframe left
@@ -93,9 +99,9 @@ public:
     size_t   GetHistoryCount      () const { return m_history.GetCount(); }
 
     //  Whether a saved file can have this drive's history: no disk left it,
-    //  and the disk in it wasn't written. The drive's number for the disk,
-    //  put back after a state file is loaded, whose keyframes then have
-    //  `count` ids from `firstId` on.
+    //  and the disk in it wasn't written or saved to a new file. The drive's
+    //  number for the disk, put back after a state file is loaded, whose
+    //  keyframes then have `count` ids from `firstId` on.
     bool      IsHistorySavable    () const { return m_history.GetCount() == 0 && !m_isWritten; }
     uint64_t  GetMediaId          () const { return m_mediaId; }
     HRESULT   RestoreHistory      (uint64_t mediaId, uint64_t firstId, size_t count);
@@ -184,6 +190,9 @@ private:
     std::optional<uint64_t>  GetHistoryPosition () const;
     HRESULT                  SeatDisk           (uint64_t mediaId);
 
+    //  The disk in memory, saved to a file with an unused name beside its file.
+    HRESULT                  SaveBesideFile     (IDiskFileIo & fileIo, std::string & outNewPath);
+
     int                                         m_driveIndex = 0;
     std::unique_ptr<ISony35Disk>                m_disk;
     IFloppy35EventSink                        * m_sink       = nullptr;
@@ -218,5 +227,8 @@ private:
     uint64_t                                    m_mediaId      = kEmptyMediaId;
     uint64_t                                    m_nextMediaId  = kEmptyMediaId + 1;
     std::vector<uint64_t>                       m_keyframes;               // the ids of the keyframes the disk in the drive is in, in ascending order
-    bool                                        m_isWritten    = false;    // the disk was written since the first of them
+    bool                                        m_isWritten    = false;    // the disk was written, or saved to a new file, since the first of them
+    std::shared_ptr<HostFileVersions>           m_fileVersions = std::make_shared<HostFileVersions>();
+    IDiskFileIo                               * m_fileIo       = nullptr;  // of the last disk on a file
+    uint64_t                                    m_fileVersion  = 0;
 };

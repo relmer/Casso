@@ -3,10 +3,9 @@
 #include "Pch.h"
 
 #include "Devices/Disk/DiskImage.h"
+#include "Devices/Disk/IDiskFileIo.h"
 #include "Devices/Disk/IDiskImage.h"
 #include "Devices/Floppy35/ISony35Disk.h"
-
-class IDiskFileIo;
 
 
 
@@ -44,15 +43,26 @@ public:
     bool     IsInMemory    () const override { return m_fileIo == nullptr; }
 
     //  The file is written only when its tracks differ from the disk's.
-    HRESULT  ReturnToFile  (IDiskFileIo & fileIo) override;
+    HRESULT  ReturnToFile  (IDiskFileIo & fileIo, bool isFileChanged) override;
+
+    HRESULT  SaveToNewFile    (IDiskFileIo & fileIo, const std::string & path) override;
+    bool     HasChangedOnHost () override;
+
+    //  The paths a copy's image had before SaveToNewFile.
+    void     SetFormerPaths   (const std::vector<std::string> & paths) { m_formerPaths = paths; }
 
 private:
     static bool  IsSameTracks (const DiskImage & a, const DiskImage & b);
+
+    //  The file's size and time, for HasChangedOnHost, after a read or write.
+    void         NoteStamp    ();
 
     DiskImage                                 m_image;
     std::shared_ptr<const std::vector<Byte>>  m_bytes;
     IDiskFileIo                             * m_fileIo      = nullptr;
     std::string                               m_path;
+    std::vector<std::string>                  m_formerPaths;
+    FileStamp                                 m_stamp;
     bool                                      m_isProtected = false;
     int                                       m_sides       = 2;
 };

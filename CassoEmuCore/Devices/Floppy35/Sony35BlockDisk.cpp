@@ -192,13 +192,22 @@ HRESULT Sony35BlockDisk::SaveState (StateWriter & writer) const
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-HRESULT Sony35BlockDisk::ReturnToFile (IDiskFileIo & fileIo)
+HRESULT Sony35BlockDisk::ReturnToFile (IDiskFileIo & fileIo, bool isFileChanged)
 {
-    HRESULT  hr = S_OK;
+    HRESULT  hr     = S_OK;
+    bool     isSame = true;
 
 
 
     BAIL_OUT_IF (!m_isInMemory, S_OK);
+
+    if (isFileChanged)
+    {
+        hr = m_media.CompareWithFile (fileIo, isSame);
+        CHR (hr);
+    }
+
+    CBREx (isSame, STG_E_NOTCURRENT);
 
     hr = m_media.ReturnCopyToFile (fileIo);
     CHR (hr);
@@ -208,3 +217,36 @@ HRESULT Sony35BlockDisk::ReturnToFile (IDiskFileIo & fileIo)
 Error:
     return hr;
 }
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Sony35BlockDisk::SaveToNewFile
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT Sony35BlockDisk::SaveToNewFile (IDiskFileIo & fileIo, const std::string & path)
+{
+    HRESULT       hr    = S_OK;
+    std::wstring  error;
+
+
+
+    CBREx (m_isInMemory, HRESULT_FROM_WIN32 (ERROR_INVALID_STATE));
+
+    hr = m_media.SaveCopyToFile (fileIo, path, error);
+    CHR (hr);
+
+    m_isInMemory = false;
+
+Error:
+    return hr;
+}
+
+
+
+
+

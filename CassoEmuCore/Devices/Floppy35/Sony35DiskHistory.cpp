@@ -109,13 +109,26 @@ void Sony35DiskHistory::PruneKeyframes (std::vector<uint64_t> & keyframes, std::
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void Sony35DiskHistory::ReleaseFiles()
+void Sony35DiskHistory::ReleaseFiles (const ReleaseListener & onRelease)
 {
-    std::erase_if (m_entries, [] (Entry & entry)
+    std::erase_if (m_entries, [&onRelease] (Entry & entry)
     {
-        HRESULT  hr = entry.disk->IsInMemory() ? S_OK : MoveToMemory (entry.disk);
+        bool         isOnFile   = !entry.disk->IsInMemory();
+        bool         hasChanged = isOnFile && entry.disk->HasChangedOnHost();
+        std::string  path       = entry.disk->GetPath();
+        HRESULT      hr         = isOnFile ? MoveToMemory (entry.disk) : S_OK;
 
 
+
+        if (FAILED (hr))
+        {
+            entry.disk.reset();
+        }
+
+        if (isOnFile)
+        {
+            onRelease (path, hasChanged);
+        }
 
         return FAILED (hr);
     });
@@ -275,6 +288,7 @@ HRESULT Sony35DiskHistory::MakeDisk (const ReplayBlockMedia & copy, std::unique_
         hr  = woz->Load (nullptr, copy.path, *copy.content, copy.protect, error);
         CHR (hr);
 
+        woz->SetFormerPaths (copy.formerPaths);
         outDisk = std::move (woz);
     }
     else
