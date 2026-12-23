@@ -10,6 +10,26 @@
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  AutoStatePolicy::IsEnabled
+//
+//  A temporary machine has no automatic state: the one at its path is the saved
+//  machine's, so it isn't resumed, replaced or deleted.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool AutoStatePolicy::IsEnabled (
+    bool  isSettingOn,
+    bool  isTemporary)
+{
+    return isSettingOn && !isTemporary;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  AutoStatePolicy::ShouldResumeAtStartup
 //
 //  With the setting on, the machine starts from its automatic state when it

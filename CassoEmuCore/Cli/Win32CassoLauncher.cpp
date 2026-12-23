@@ -2,6 +2,7 @@
 
 #include "Cli/CommandLineQuoting.h"
 #include "Cli/ICassoLauncher.h"
+#include "Config/TemporaryLaunchCheck.h"
 
 #include "Core/TextEncoding.h"
 
@@ -93,6 +94,21 @@ bool Win32CassoLauncher::IsRunning (uint32_t processId)
     }
 
     return isAlive;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Win32CassoLauncher::FindTemporaryProblem
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::string Win32CassoLauncher::FindTemporaryProblem (const TemporaryLaunchRequest & request)
+{
+    return TemporaryLaunchCheck::FindProblem (GetCassoPath(), request);
 }
 
 

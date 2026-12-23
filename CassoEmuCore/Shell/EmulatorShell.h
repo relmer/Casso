@@ -494,6 +494,10 @@ public:
     // ReconcileCards runs on the UI thread before a switch to another
     // machine (MachineManager::ReconcileCards).
     std::filesystem::path  GetAutoStatePath         () const;
+
+    //  Whether the running machine's automatic state is saved and resumed: the
+    //  setting, except for a temporary machine.
+    bool                   IsAutoStateEnabled       () const;
     void                   SaveAutoState            (bool isExiting = false);
     void                   ResumeAutoState          (bool isStartup);
     void                   PromptToReplaceAutoState ();

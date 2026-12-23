@@ -30,6 +30,7 @@
 #include "Shell/Components/ShellUpdater.h"
 #include "AssetBootstrap.h"
 #include "Config/MonitorCatalog.h"
+#include "Config/LaunchPlacement.h"
 #include "Config/MachineInputPrefs.h"
 #include "Controllers/ControllerProfileStore.h"
 #include "Config/CrtPresets.h"
@@ -837,7 +838,9 @@ HRESULT EmulatorShell::Initialize (
     const string        & disk2Path,
     const string        & tapePath)
 {
-    HRESULT  hr = S_OK;
+    HRESULT          hr             = S_OK;
+    bool             isLaunchFloppy = false;
+    Win32DiskFileIo  imageFiles;
 
 
 
@@ -927,8 +930,18 @@ HRESULT EmulatorShell::Initialize (
     // On the //c Plus, drive 1 is the internal 3.5 drive and drive 2 is the
     // first drive on the disk port. The 5.25 drive is last on the port, so
     // it is drive 2 only when no 3.5 drive is ahead of it. It is slot 6
-    // drive 1.
-    if (m_machine.GetRefs().apple2cPlusDiskPort != nullptr)
+    // drive 1. A temporary machine opened with a 5.25-inch image has that
+    // drive for it, so the image goes there.
+    if (m_machine.GetRefs().apple2cPlusDiskPort != nullptr && m_machine.GetConfig().isTemporary && !disk1Path.empty())
+    {
+        isLaunchFloppy = DiskImageFacts::Read (imageFiles, disk1Path).IsFloppy525();
+    }
+
+    if (isLaunchFloppy)
+    {
+        m_disks->GetManager()->MountCommandLineDisks (disk1Path, std::string());
+    }
+    else if (m_machine.GetRefs().apple2cPlusDiskPort != nullptr)
     {
         if (!disk1Path.empty())
         {

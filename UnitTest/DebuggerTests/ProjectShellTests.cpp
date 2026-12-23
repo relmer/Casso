@@ -178,6 +178,31 @@ namespace ProjectShellTests
 
         ////////////////////////////////////////////////////////////////////////////////
         //
+        //  ATemporaryMachineWritesNoAutomaticProject
+        //
+        ////////////////////////////////////////////////////////////////////////////////
+
+        TEST_METHOD (ATemporaryMachineWritesNoAutomaticProject)
+        {
+            ProjectRig  rig;
+
+
+
+            rig.shell->GetMachine().GetConfig().isTemporary = true;
+
+            rig.Attach();
+            rig.Run ("BP 300");
+            rig.Detach();
+
+            Assert::AreEqual ((size_t) 0, rig.files.FileCount());
+        }
+
+
+
+
+
+        ////////////////////////////////////////////////////////////////////////////////
+        //
         //  ProjectReportsTheOpenProject
         //
         ////////////////////////////////////////////////////////////////////////////////

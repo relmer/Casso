@@ -3193,7 +3193,7 @@ namespace CommandLineTests
 
         TEST_METHOD (Emulator_LaunchWithADriveSwitch_IsAnError)
         {
-            const char *  kpszDriveSwitches[][2] = { { "--disk1", "a.dsk" }, { "--disk2", "b.dsk" }, { "--hd", "7=c.hdv" }, { "--smartport", "1=d.2mg" } };
+            const char *  kpszDriveSwitches[][2] = { { "--disk1", "a.dsk" }, { "--hd", "7=c.hdv" }, { "--smartport", "1=d.2mg" } };
 
 
 
@@ -3204,9 +3204,28 @@ namespace CommandLineTests
 
                 Assert::IsTrue (parsed.verdict == CommandLineOptions::EmulatorOptions::Verdict::Refused);
                 Assert::AreEqual (std::string ("Error: --launch chooses the drive, so it can't be combined with "
-                                               "--disk1, --disk2, --hd or --smartport."),
+                                               "--disk1, --hd or --smartport."),
                                   parsed.refusalMessage);
             }
+        }
+
+        TEST_METHOD (Emulator_LaunchTakesASecondImageForDrive2)
+        {
+            ArgVector                            launch = { "--launch", "a.dsk", "--disk2", "b.dsk", "--no-downloads" };
+            ArgVector                            open   = { "--open", "a.dsk", "--disk2", "b.dsk" };
+            CommandLineOptions::EmulatorOptions  parsed = CommandLineParser::ParseEmulator (launch.Count(), launch.Data());
+            CommandLineOptions::EmulatorOptions  opened = CommandLineParser::ParseEmulator (open.Count(),   open.Data());
+
+
+
+            Assert::IsTrue   (parsed.verdict == CommandLineOptions::EmulatorOptions::Verdict::Clean);
+            Assert::AreEqual (std::string ("a.dsk"), parsed.launch);
+            Assert::AreEqual (std::string ("b.dsk"), parsed.disk2);
+            Assert::IsTrue   (parsed.noDownloads);
+
+            Assert::AreEqual (std::string ("Error: --open chooses the drive, so it can't be combined with "
+                                           "--disk1, --disk2, --hd or --smartport."),
+                              opened.refusalMessage, L"only --launch takes a second image");
         }
 
         TEST_METHOD (Emulator_OpenAndChoose_TakeAnImage)
@@ -3881,6 +3900,9 @@ namespace CommandLineTests
 
             Assert::IsTrue (parsed.erase ("explore") == 1,
                 L"the package's Open in Casso Explorer command is parsed and deliberately left out of the help");
+
+            Assert::IsTrue (parsed.erase ("no-downloads") == 1,
+                L"the MCP server's switch is parsed and deliberately left out of the help");
 
             Assert::IsTrue (documented == parsed,
                 L"the emulator's help and its grammar have come apart");

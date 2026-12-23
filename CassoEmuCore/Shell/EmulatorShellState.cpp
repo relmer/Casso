@@ -410,6 +410,21 @@ std::filesystem::path EmulatorShell::GetAutoStatePath() const
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  IsAutoStateEnabled
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool EmulatorShell::IsAutoStateEnabled() const
+{
+    return AutoStatePolicy::IsEnabled (m_settings->GetPrefs().autoSaveMachineState, m_machine.GetConfig().isTemporary);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  SaveAutoState
 //
 //  The thread that owns the machine: the CPU thread on a switch, the UI
@@ -430,7 +445,7 @@ void EmulatorShell::SaveAutoState (bool isExiting)
     std::error_code        ec;
     bool                   hasState   = std::filesystem::exists (path, ec);
     bool                   isApproved = m_isAutoStateReplaceApproved.load();
-    AutoStateSave          action     = AutoStatePolicy::GetSaveAction (m_settings->GetPrefs().autoSaveMachineState,
+    AutoStateSave          action     = AutoStatePolicy::GetSaveAction (IsAutoStateEnabled(),
                                                                         m_isCommandLineMediaSession,
                                                                         hasState,
                                                                         m_savedStateChoice.load());
@@ -503,7 +518,7 @@ void EmulatorShell::ResumeAutoState (bool isStartup)
     std::filesystem::path  path          = GetAutoStatePath();
     std::error_code        ec;
     bool                   hasState      = std::filesystem::exists (path, ec);
-    bool                   isEnabled     = m_settings->GetPrefs().autoSaveMachineState;
+    bool                   isEnabled     = IsAutoStateEnabled();
     bool                   shouldLoad    = false;
     std::vector<Byte>      bytes;
     MachineStateContents   contents;
@@ -791,7 +806,7 @@ bool EmulatorShell::ConfirmPowerCycle()
 
 
 
-    if (isProceed)
+    if (isProceed && !m_machine.GetConfig().isTemporary)
     {
         std::filesystem::remove (GetAutoStatePath(), ec);
     }
@@ -923,7 +938,7 @@ void EmulatorShell::PromptToReplaceAutoState()
     std::filesystem::path  path        = GetAutoStatePath();
     std::error_code        ec;
     bool                   hasState    = std::filesystem::exists (path, ec);
-    AutoStateSave          action      = AutoStatePolicy::GetSaveAction (m_settings->GetPrefs().autoSaveMachineState,
+    AutoStateSave          action      = AutoStatePolicy::GetSaveAction (IsAutoStateEnabled(),
                                                                          m_isCommandLineMediaSession,
                                                                          hasState,
                                                                          m_savedStateChoice.load());
