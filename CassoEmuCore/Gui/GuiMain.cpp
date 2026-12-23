@@ -1381,6 +1381,7 @@ extern "C" int WINAPI wCassoMain (
     wstring                              machineName;
     EmulatorShell::DiskPaths             diskPaths;
     wstring                              disk1Path;
+    wstring                              disk2Path;
     wstring                              tapePath;
     wstring                              titlePrefix;
     fs::path                             serialLogPath;
@@ -1486,6 +1487,7 @@ extern "C" int WINAPI wCassoMain (
     machineName   = TextEncoding::NarrowToWide (parsed.machine);
     diskPaths     = { ToShellPath (parsed.disk1), ToShellPath (parsed.disk2), ToShellPath (parsed.disk3), ToShellPath (parsed.disk4) };
     disk1Path     = TextEncoding::NarrowToWide (parsed.disk1);
+    disk2Path     = TextEncoding::NarrowToWide (parsed.disk2);
     tapePath      = TextEncoding::NarrowToWide (parsed.tape);
     titlePrefix   = TextEncoding::NarrowToWide (parsed.titlePrefix);
     traceCapacity = parsed.traceEntries;
@@ -1610,8 +1612,10 @@ extern "C" int WINAPI wCassoMain (
     CHR (hr);
     BAIL_OUT_IF (userExited, S_OK);
 
-    // The boot disk picker can choose drive 1's disk.
+    // The boot disk picker can choose drive 1's disk, and --launch can put its
+    // images in drives 1 and 2.
     diskPaths[0] = fs::path (disk1Path).string();
+    diskPaths[1] = fs::path (disk2Path).string();
 
     // --disk3 and --disk4 are for an Apple /// with that many drives.
     for (size_t drive = Disk2Controller::kDriveCount; drive < diskPaths.size(); drive++)

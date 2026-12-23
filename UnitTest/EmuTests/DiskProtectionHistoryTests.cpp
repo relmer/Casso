@@ -59,20 +59,20 @@ namespace DiskProtectionHistoryTests
 
     struct Session
     {
-        TestMachine                                     machine { "Apple2e" };
-        std::vector<std::unique_ptr<Disk2AudioSource>>  audioSources;
-        WasapiAudio                                     audio;
-        DriveWidgetController                           widgets;
-        std::array<DriveWidgetState, 2>                 widgetState;
-        std::array<DriveWidget, 2>                      chrome;
-        CpuManager                                      cpuManager;
-        std::wstring                                    machineName;
-        UserConfigStore                                 config { L"C:\\Casso\\User" };
-        InMemoryFileSystem                              files;
-        std::array<bool, 2>                             writeProtect {};
-        DiskManager                                     manager { machine, machine.GetDiskStore(), audioSources, audio, widgets, widgetState,
-                                                                  chrome, cpuManager, machineName, config, files, writeProtect };
-        ReverseController                               controller { machine };
+        TestMachine                                              machine { "Apple2e" };
+        std::vector<std::unique_ptr<Disk2AudioSource>>           audioSources;
+        WasapiAudio                                              audio;
+        DriveWidgetController                                    widgets;
+        std::array<DriveWidgetState, DiskBayTable::kDriveCount>  widgetState;
+        std::array<DriveWidget, DiskBayTable::kDriveCount>       chrome;
+        CpuManager                                               cpuManager;
+        std::wstring                                             machineName;
+        UserConfigStore                                          config { L"C:\\Casso\\User" };
+        InMemoryFileSystem                                       files;
+        std::array<bool, DiskBayTable::kDriveCount>              writeProtect {};
+        DiskManager                                              manager { machine, machine.GetDiskStore(), audioSources, audio, widgets, widgetState,
+                                                                           chrome, cpuManager, machineName, config, files, writeProtect };
+        ReverseController                                        controller { machine };
 
         Session()
         {

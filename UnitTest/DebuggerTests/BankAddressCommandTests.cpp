@@ -183,15 +183,21 @@ namespace DebuggerTests
         TEST_METHOD (SavedScript_KeepsTheBank)
         {
             BreakRig  rig;
+            BreakRig  loaded;
 
 
 
             ListApple3Spaces (rig.target);
+            ListApple3Spaces (loaded.target);
             Run (rig, "BP BANK2:3000", CommandMode::AppleWin);
             Run (rig, "BPMW ROM:F000", CommandMode::AppleWin);
 
-            Assert::IsTrue (BreakpointHandlers::MakeScript (rig.session).find ("BP BANK2:3000\n")   != std::string::npos);
-            Assert::IsTrue (BreakpointHandlers::MakeScript (rig.session).find ("BPMW ROM:F000\n")   != std::string::npos);
+            Assert::AreEqual (std::string ("BPC *\nBP BANK2:3000\nBPMW ROM:$F000\n"), BreakpointHandlers::MakeScript (rig.session));
+
+            Run (loaded, "BP BANK2:3000",  CommandMode::AppleWin);
+            Run (loaded, "BPMW ROM:$F000", CommandMode::AppleWin);
+
+            Assert::AreEqual (BreakpointHandlers::MakeScript (rig.session), BreakpointHandlers::MakeScript (loaded.session), L"the lines read back");
         }
 
 

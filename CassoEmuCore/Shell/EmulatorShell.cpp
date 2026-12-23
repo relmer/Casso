@@ -943,14 +943,14 @@ HRESULT EmulatorShell::Initialize (
     // it is drive 2 only when no 3.5 drive is ahead of it. It is slot 6
     // drive 1. A temporary machine opened with a 5.25-inch image has that
     // drive for it, so the image goes there.
-    if (m_machine.GetRefs().apple2cPlusDiskPort != nullptr && m_machine.GetConfig().isTemporary && !disk1Path.empty())
+    if (m_machine.GetRefs().apple2cPlusDiskPort != nullptr && m_machine.GetConfig().isTemporary && !diskPaths[0].empty())
     {
-        isLaunchFloppy = DiskImageFacts::Read (imageFiles, disk1Path).IsFloppy525();
+        isLaunchFloppy = DiskImageFacts::Read (imageFiles, diskPaths[0]).IsFloppy525();
     }
 
     if (isLaunchFloppy)
     {
-        m_disks->GetManager()->MountCommandLineDisks (disk1Path, std::string());
+        m_disks->GetManager()->MountCommandLineDisks ({ diskPaths[0] });
     }
     else if (m_machine.GetRefs().apple2cPlusDiskPort != nullptr)
     {

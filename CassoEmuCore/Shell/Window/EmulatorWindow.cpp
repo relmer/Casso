@@ -445,6 +445,7 @@ HRESULT EmulatorShell::CreateEmulatorWindow (HINSTANCE hInstance)
     {
         m_chrome->GetDriveWidgetPanel().Adopt (drive);
     }
+
     m_host->GetRoot().Adopt (m_chrome->GetDriveWidgetPanel());
     m_chrome->AdoptDriveBarZoomReadout (m_host->GetRoot());
     m_host->GetRoot().Adopt (m_disks->GetChangeBanner());

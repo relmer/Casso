@@ -330,7 +330,7 @@ HRESULT Apple3MachineBuilder::WireProFiles (const MachineConfig & config)
 
         if (FAILED (hrAttach))
         {
-            m_host.GetStorage().GetBlockMediaProblems().push_back (std::format (L"Slot {}, ProFile: {}", slot.slot, error));
+            m_host.GetStorage().GetBlockMediaProblems().push_back ({ std::format (L"Slot {}, ProFile: {}", slot.slot, error), BlockMediaProblem::Drive { true, slot.slot, 0 } });
         }
     }
 

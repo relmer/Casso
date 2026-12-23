@@ -224,6 +224,7 @@ void BasicProgramPane::Build()
         m_wrappedLines = basic->lines;
         m_isWrapStale  = false;
     }
+
     cells  = GetCells (*basic, m_rows, m_breakpoints, m_style, m_heatPalette.has_value() ? m_heat.get() : nullptr,
                        m_heatPalette.has_value() ? &*m_heatPalette : nullptr, &m_reveals);
 

@@ -196,7 +196,7 @@ public:
                                   shell->widgetState, shell->chrome, shell->cpuManager, shell->machineName,
                                   shell->config, shell->fs, shell->writeProtect);
 
-            manager.MountCommandLineDisks ("launch.nib", std::string());
+            manager.MountCommandLineDisks ({ "launch.nib" });
             Assert::AreEqual (std::string ("launch.nib"), store.GetSourcePath (6, 0));
             Assert::IsFalse  (store.IsMounted (6, 1), L"no disk was given for drive 2");
 

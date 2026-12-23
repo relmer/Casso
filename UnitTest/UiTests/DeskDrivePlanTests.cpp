@@ -554,7 +554,7 @@ public:
         card.slot   = 6;
         config.slots.push_back (card);
 
-        drives = DeskDrivePlan::Collect (config, 2, false);
+        drives = DeskDrivePlan::Collect (config, 2, M::DiskII);
 
         Assert::AreEqual ((size_t) 4, drives.size());
 
@@ -581,7 +581,7 @@ public:
         card.slot   = 5;
         config.slots.push_back (card);
 
-        drives = DeskDrivePlan::Collect (config, 2, false);
+        drives = DeskDrivePlan::Collect (config, 2, M::DiskII);
 
         Assert::AreEqual ((size_t) 2, drives.size());
         Assert::AreEqual (0, drives[0].labelSlot);

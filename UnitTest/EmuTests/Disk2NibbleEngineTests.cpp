@@ -369,6 +369,8 @@ public:
 
     static void MakeBand (DiskImage & img, Disk2NibbleEngine & eng)
     {
+        img.LoadFromBytes (DiskFormat::Dsk, std::vector<Byte> (DiskImage::kDos33ImageSize, 0), "blank.dsk");
+
         for (int track = 0; track < DiskImage::kDefaultTrackCount; track++)
         {
             img.ResizeTrack (track, kBandTurn);

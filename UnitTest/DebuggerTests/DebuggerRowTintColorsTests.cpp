@@ -279,7 +279,7 @@ public:
     {
         DxuiDarkTheme                    dark;
         DebuggerTextColors::Set          c   = MakeFor (dark);
-        std::vector<DxuiListView::Cell>  row (7);
+        std::vector<DxuiListView::Cell>  row (TraceRowText::GetColumnCount (TraceLayout::Casso));
 
 
 

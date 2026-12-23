@@ -411,7 +411,7 @@ std::wstring ShellDisks::GetImageDriveTitle (int slot, int drive) const
 
 
 
-    for (const DeskDrive & candidate : DeskDrivePlan::Collect (m_shell.m_machine.GetConfig(), 0, false))
+    for (const DeskDrive & candidate : DeskDrivePlan::Collect (m_shell.m_machine.GetConfig(), 0, GetFloppyModel()))
     {
         if (candidate.slot == slot && candidate.drive == drive)
         {

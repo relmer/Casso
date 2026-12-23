@@ -85,7 +85,7 @@ public:
         Assert::AreEqual ((size_t) 3, target.calls.size());
         Assert::AreEqual (std::string ("MountDisk 2 C:\\Disks\\three.dsk"), target.calls[0]);
         Assert::AreEqual (std::string ("EjectDisk 3"),                       target.calls[1]);
-        Assert::AreEqual (std::string ("ToggleImageWriteProtect 3"),         target.calls[2]);
+        Assert::AreEqual (std::string ("ToggleImageWriteProtect 6 3"),       target.calls[2]);
 
         Assert::IsTrue   (CpuCommandDispatcher::TryGetJournalInput (EmulatorCommand { IDM_DISK_INSERT4, "four.dsk" }, input));
         Assert::IsTrue   (input.kind == InputKind::DiskMount);
