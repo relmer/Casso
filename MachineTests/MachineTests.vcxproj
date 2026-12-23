@@ -184,6 +184,9 @@
     <ClCompile Include="..\UnitTest\CassoLink\CassoLinkFastGuestMatrixTests.cpp" />
     <ClCompile Include="..\UnitTest\CassoLink\CassoLinkGuestThroughputTests.cpp" />
     <ClCompile Include="..\UnitTest\CassoLink\CassoLinkFaultTests.cpp" />
+    <ClCompile Include="..\UnitTest\CassoLink\CassoLinkSessionBootstrapTests.cpp" />
+    <ClCompile Include="..\UnitTest\CassoLink\CassoLinkSessionDriveTests.cpp" />
+    <ClCompile Include="..\UnitTest\CassoLink\CassoLinkSessionFullSendTests.cpp" />
     <ClCompile Include="..\UnitTest\CassoLink\FakeAppleContractTests.cpp" />
     <ClCompile Include="..\UnitTest\CassoLink\CassoLinkSectorTests.cpp" />
     <ClCompile Include="..\UnitTest\CassoLink\DiskDriverTimingTests.cpp" />
