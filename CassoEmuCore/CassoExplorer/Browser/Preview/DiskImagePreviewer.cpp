@@ -468,13 +468,15 @@ bool DiskImagePreviewer::PreviewSavedGame (const std::wstring & imagePath, const
         ReadSides (imagePath, disks);
     }
 
-    RenderEntry (imagePath, scenario->name, *scenario, kind, disks);
+    RenderEntry (imagePath, scenario->name, *scenario, kind, disks, true);
 
     if (m_previewParts.preview.kind != PreviewContent::Kind::Document)
     {
         m_previewParts.preview = PreviewContent();
         return false;
     }
+
+    m_previewParts.preview.viewChoices.clear();
 
     m_previewParts.preview.rosterImage        = imagePath;
     m_previewParts.preview.rosterFile         = scenario->name;
@@ -672,7 +674,7 @@ void DiskImagePreviewer::PreviewEntry (const std::wstring & imagePath, const std
         ReadSides (imagePath, disks);
     }
 
-    RenderEntry (imagePath, entryPath, entry, kind, disks);
+    RenderEntry (imagePath, entryPath, entry, kind, disks, false);
 }
 
 
@@ -687,14 +689,19 @@ void DiskImagePreviewer::PreviewEntry (const std::wstring & imagePath, const std
 //  file that cannot be read, or why not. With a window to post to, a saved
 //  game's maps are only their sizes here, and PreviewMaps draws them.
 //
+//  A disk previewed as its saved game is in the default view, with no others
+//  to choose: hex or text of the file isn't a saved game.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
-void DiskImagePreviewer::RenderEntry (const std::wstring & imagePath, const std::string & entryPath, const FileEntry & entry, VolumeKind kind, const SavedGameDisks & disks)
+void DiskImagePreviewer::RenderEntry (const std::wstring & imagePath, const std::string & entryPath, const FileEntry & entry, VolumeKind kind, const SavedGameDisks & disks, bool isDisk)
 {
     DiskOperations::Result  result;
     FilePayload             payload;
     HRESULT                 hr          = S_OK;
     PreviewDecoder::HexForm hexForm     = PreviewDecoder::HexForm::Auto;
+    ViewChoice              view        = ViewChoice::Default;
+    std::wstring            fileKey     = isDisk ? imagePath : imagePath + L"|" + TextEncoding::NarrowToWide (entryPath);
     DecodeOptions           options     = m_previewParts.viewState.GetDecodeOptions (imagePath, entryPath);
 
 
@@ -714,12 +721,20 @@ void DiskImagePreviewer::RenderEntry (const std::wstring & imagePath, const std:
         return;
     }
 
-    hexForm = m_previewParts.viewState.GetHexForm (imagePath + L"|" + TextEncoding::NarrowToWide (entryPath));
+    hexForm = m_previewParts.viewState.GetHexForm (fileKey);
+    view    = m_previewParts.viewState.GetViewAs();
+
+    if (isDisk)
+    {
+        hexForm = PreviewDecoder::HexForm::Auto;
+        view    = ViewChoice::Default;
+    }
+
     options.diskSectors     = disks.sectors;
     options.otherDisks      = disks.sides;
     options.drawMaps        = !m_maps.HasTarget();
     options.areSidesPending = disks.areSidesPending;
-    hr                      = PreviewViewChoices::Render (m_previewParts.viewState.GetViewAs(), entry, kind, payload, hexForm, m_previewParts.bus, m_previewParts.preview, m_previewParts.monitor.GetPreviewMonitor(), m_previewParts.monitor.GetCustomArgb(), options);
+    hr                      = PreviewViewChoices::Render (view, entry, kind, payload, hexForm, m_previewParts.bus, m_previewParts.preview, m_previewParts.monitor.GetPreviewMonitor(), m_previewParts.monitor.GetCustomArgb(), options);
 
     //  A double hi-res picture's monitor follows its form, which is known once
     //  it is decoded.

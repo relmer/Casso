@@ -301,9 +301,10 @@ public:
     static constexpr int  kPreviewBarRoster  = 10;
 
     //  Expand is on every bar, and previous and next on every bar of an
-    //  expanded preview.
-    std::vector<DxuiToolbar::Entry>  BuildPreviewToolbarEntries  (int bar, bool expanded, IDxuiToolbarCustomEntry * search, IDxuiToolbarCustomEntry * goTo) const;
-    static std::vector<int>          GetPreviewToolbarCommandIds (int bar, bool expanded = false);
+    //  expanded preview. View as is on them only for a preview with other
+    //  views to choose, so the other buttons have its space.
+    std::vector<DxuiToolbar::Entry>  BuildPreviewToolbarEntries  (int bar, bool expanded, bool hasViews, IDxuiToolbarCustomEntry * search, IDxuiToolbarCustomEntry * goTo) const;
+    static std::vector<int>          GetPreviewToolbarCommandIds (int bar, bool expanded = false, bool hasViews = true);
     static int                       GetPreviewBar               (int id);
     static bool                      IsOnPreviewBar              (int id, int bar);
 

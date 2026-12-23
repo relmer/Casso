@@ -77,7 +77,7 @@ private:
     bool                      PreviewSavedGame  (const std::wstring & imagePath, const VolumeListing & listing, VolumeKind kind);
     void                      ReadDisk          (const std::wstring & imagePath, SavedGameDisks & outDisks);
     void                      ReadSides         (const std::wstring & imagePath, SavedGameDisks & outDisks);
-    void                      RenderEntry       (const std::wstring & imagePath, const std::string & entryPath, const FileEntry & entry, VolumeKind kind, const SavedGameDisks & disks);
+    void                      RenderEntry       (const std::wstring & imagePath, const std::string & entryPath, const FileEntry & entry, VolumeKind kind, const SavedGameDisks & disks, bool isDisk);
     static const FileEntry  * FindSavedGame     (const VolumeListing & listing, VolumeKind kind);
     bool                      PreviewPartitions (const std::wstring & imagePath, PartitionLayoutKind layout, const std::vector<PartitionEntry> & entries, const std::wstring & error);
     void                      AddWozDetails     (const std::wstring & imagePath);

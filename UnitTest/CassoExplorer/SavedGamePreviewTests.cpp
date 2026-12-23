@@ -141,6 +141,40 @@ public:
     }
 
 
+    //  A view chosen for the disk, or for the saved game's file before the
+    //  disk was selected, would replace the saved game with the catalog.
+    TEST_METHOD (ScenarioDisk_IsTheSavedGameWhateverViewIsChosen)
+    {
+        Host       host;
+        FileEntry  entry;
+
+
+
+        host.Seed (MakeDisk ("SCENARIO.DATA", WizardryScenarioBuilder::MakeScenario()), "C:\\Disks\\scenario.dsk");
+        Assert::IsTrue (host.Select (kScenarioPath).viewChoices.empty(), L"The disk has no other views");
+
+        host.fixture.viewState.SetViewAs  (ViewChoice::Hex);
+        host.fixture.viewState.SetHexForm (PreviewDecoder::HexForm::Bytes);
+
+        const PreviewContent &  preview = host.Select (kScenarioPath);
+
+        Assert::IsTrue (preview.kind == PreviewContent::Kind::Document, L"The disk previews as its saved game");
+        Assert::IsTrue (preview.hasSavedGame && preview.savedGameShown);
+
+        //  The file on the disk has the other views, Hex among them.
+        entry.name           = "SCENARIO.DATA";
+        host.fixture.preview = PreviewContent();
+        host.previewer.PreviewEntry (L"C:\\Disks\\scenario.dsk", "SCENARIO.DATA", entry, VolumeKind::Pascal);
+        Assert::IsFalse (host.fixture.preview.viewChoices.empty(), L"The file has other views");
+
+        host.fixture.viewState.SetViewAs (ViewChoice::Hex);
+        host.fixture.preview = PreviewContent();
+        host.previewer.PreviewEntry (L"C:\\Disks\\scenario.dsk", "SCENARIO.DATA", entry, VolumeKind::Pascal);
+        Assert::IsTrue (host.fixture.preview.kind == PreviewContent::Kind::Hex, L"The file is in hex");
+        Assert::IsTrue (host.Select (kScenarioPath).kind == PreviewContent::Kind::Document, L"and the disk is its saved game");
+    }
+
+
     //  Wizardry V's roster is in PLAYER.DATA, and the disk has no SCENARIO.DATA.
     TEST_METHOD (WizardryVDisk_PreviewsAsTheSavedGame)
     {

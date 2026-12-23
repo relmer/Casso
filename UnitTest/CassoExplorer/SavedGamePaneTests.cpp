@@ -144,6 +144,18 @@ public:
         Assert::IsTrue   (rig.parts->preview.GetContentRect().top >= rig.parts->preview.GetSections().GetBounds().bottom, L"and the game below the switch");
         Assert::IsTrue   (rig.browser.GetPreviewer().GetPreview().kind == PreviewContent::Kind::Document);
 
+        //  The disk has no other views, so Edit characters is first on the
+        //  toolbar, with no View as.
+        Assert::IsTrue   (rig.parts->preview.GetBarCommandIds() == std::vector<int> { CassoExplorerCommands::kEditCharacters, CassoExplorerCommands::kCopyPreview, CassoExplorerCommands::kSavePreviewAs, CassoExplorerCommands::kExpandPreview });
+        Assert::AreEqual ((int) CassoExplorerCommands::kEditCharacters, rig.parts->preview.GetToolbar().GetEntryCommandId (0));
+
+        //  It is on the bar at the pane's minimum width, where the others don't
+        //  all fit.
+        (void) rig.parts->preview.GetToolbar().PlanForWidth (ExplorerLayout::kMinPreviewWidthDip, DxuiDpiScaler());
+        Assert::IsFalse  (rig.parts->preview.GetToolbar().IsInSeeMore (CassoExplorerCommands::kEditCharacters), L"Edit characters is on the bar");
+        Assert::IsFalse  (rig.parts->preview.GetToolbar().IsInSeeMore (CassoExplorerCommands::kExpandPreview),  L"with Expand");
+        rig.parts->layout.RecomputeLayout();
+
         //  The map: a tip for the square under the pointer, and
         //  the four-way arrow over it, as a drag pans it.
         Assert::IsTrue   (HoverOverTheMap (rig, onMap), L"A tip over the map");

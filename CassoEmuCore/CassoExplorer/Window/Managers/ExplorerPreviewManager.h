@@ -108,6 +108,7 @@ public:
     const RECT                      & GetContentRect         () const      { return m_content; }
     DxuiToolbar                     & GetToolbar             () const      { return *m_toolbar; }
     int                               GetBarMode             () const      { return m_barMode; }
+    std::vector<int>                  GetBarCommandIds       () const;
     int                               GetBarFocus            () const      { return m_barFocus; }
     void                              SetBarFocus            (int entry)   { m_barFocus = entry; }
     PreviewListingView              & GetListing             ()            { return m_listing; }
@@ -171,6 +172,7 @@ private:
     bool                            m_shown         = false;   // on screen: turned on, with a file selected
     bool                            m_isBarBuilt    = false;   // the toolbar's entries set at least once
     bool                            m_isBarExpanded = false;   // whether they have previous and next
+    bool                            m_hasBarViews   = false;   // whether they have View as
     bool                            m_isStepping    = false;   // set during a step's selection, so the step set stays
     std::vector<std::wstring>       m_stepSet       = {};   // the keys of the files a step goes through; empty for every file
     std::wstring                    m_autoKey;   // the file automatic preview last checked

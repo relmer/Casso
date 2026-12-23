@@ -736,10 +736,10 @@ std::vector<DxuiToolbar::Entry> CassoExplorerCommands::BuildEntries (std::span<c
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-std::vector<DxuiToolbar::Entry> CassoExplorerCommands::BuildPreviewToolbarEntries (int bar, bool expanded, IDxuiToolbarCustomEntry * search, IDxuiToolbarCustomEntry * goTo) const
+std::vector<DxuiToolbar::Entry> CassoExplorerCommands::BuildPreviewToolbarEntries (int bar, bool expanded, bool hasViews, IDxuiToolbarCustomEntry * search, IDxuiToolbarCustomEntry * goTo) const
 {
     std::vector<DxuiToolbar::Entry>  entries;
-    std::vector<int>                 ids = GetPreviewToolbarCommandIds (bar, expanded);
+    std::vector<int>                 ids = GetPreviewToolbarCommandIds (bar, expanded, hasViews);
 
 
 
@@ -759,8 +759,10 @@ std::vector<DxuiToolbar::Entry> CassoExplorerCommands::BuildPreviewToolbarEntrie
         entry.iconOnly   = row.iconOnly;
         entry.vectorIcon = GetCommandBarIcon (row.id);
 
-        //  Expand and View as stay on the strip at any width.
-        entry.pinned     = row.id == kExpandPreview || row.id == kViewAs;
+        //  Expand and View as stay on the strip at any width, and Edit
+        //  characters where there is no View as: Copy and Save as move into
+        //  See more before it.
+        entry.pinned     = row.id == kExpandPreview || row.id == kViewAs || (row.id == kEditCharacters && !hasViews);
         entry.custom     = (row.id == kFind)       ? search
                          : (row.id == kGoToOffset) ? goTo
                                                    : nullptr;
@@ -783,7 +785,7 @@ std::vector<DxuiToolbar::Entry> CassoExplorerCommands::BuildPreviewToolbarEntrie
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-std::vector<int> CassoExplorerCommands::GetPreviewToolbarCommandIds (int bar, bool expanded)
+std::vector<int> CassoExplorerCommands::GetPreviewToolbarCommandIds (int bar, bool expanded, bool hasViews)
 {
     std::vector<int>  ids;
 
@@ -793,7 +795,7 @@ std::vector<int> CassoExplorerCommands::GetPreviewToolbarCommandIds (int bar, bo
     {
         bool  isStep = row.id == kPreviousFile || row.id == kNextFile;
 
-        if (IsOnPreviewBar (row.id, bar) && (expanded || !isStep))
+        if (IsOnPreviewBar (row.id, bar) && (expanded || !isStep) && (hasViews || row.id != kViewAs))
         {
             ids.push_back (row.id);
         }

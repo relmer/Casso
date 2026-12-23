@@ -226,6 +226,9 @@ public:
         Assert::IsTrue (CassoExplorerCommands::GetPreviewToolbarCommandIds (CassoExplorerCommands::kPreviewBarNone)          == std::vector<int> { CassoExplorerCommands::kViewAs, CassoExplorerCommands::kCopyPreview, CassoExplorerCommands::kSavePreviewAs, CassoExplorerCommands::kExpandPreview });
         Assert::IsTrue (CassoExplorerCommands::GetPreviewToolbarCommandIds (CassoExplorerCommands::kPreviewBarNone, true)    == std::vector<int> { CassoExplorerCommands::kPreviousFile, CassoExplorerCommands::kNextFile, CassoExplorerCommands::kViewAs, CassoExplorerCommands::kCopyPreview, CassoExplorerCommands::kSavePreviewAs, CassoExplorerCommands::kExpandPreview });
 
+        //  A preview with no other views has no View as.
+        Assert::IsTrue (CassoExplorerCommands::GetPreviewToolbarCommandIds (CassoExplorerCommands::kPreviewBarRoster, false, false) == std::vector<int> { CassoExplorerCommands::kEditCharacters, CassoExplorerCommands::kCopyPreview, CassoExplorerCommands::kSavePreviewAs, CassoExplorerCommands::kExpandPreview });
+
         Assert::IsTrue (commands.Find (CassoExplorerCommands::kPictureMonochrome)->radio);
         Assert::IsTrue (commands.Find (CassoExplorerCommands::kPictureColor)->radio);
         Assert::IsFalse (commands.Find (CassoExplorerCommands::kSavePicture)->radio);

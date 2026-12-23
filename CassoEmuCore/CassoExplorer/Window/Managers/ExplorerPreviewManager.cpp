@@ -464,6 +464,7 @@ void ExplorerPreviewManager::FillContent()
     bool                    details  = visible && ((woz && preview.kind == PreviewContent::Kind::Catalog) || preview.detailsAbove) && !preview.details.empty();
     bool                    warned   = visible && (hex || picture) && (!preview.warning.empty() || !preview.fontNotes.empty());
     bool                    hadThem  = m_summary->IsVisible();
+    bool                    hasViews = !preview.viewChoices.empty();
     int                     mode     = !visible ? CassoExplorerCommands::kPreviewBarNone
                                      : hex      ? CassoExplorerCommands::kPreviewBarHex
                                      : program  ? CassoExplorerCommands::kPreviewBarListing
@@ -566,13 +567,14 @@ void ExplorerPreviewManager::FillContent()
         m_context.commands.SetTip (CassoExplorerCommands::kEditCharacters, block.empty() ? tip : block);
     }
 
-    if (mode != m_barMode || !m_isBarBuilt || m_isBarExpanded != IsExpanded())
+    if (mode != m_barMode || !m_isBarBuilt || m_isBarExpanded != IsExpanded() || m_hasBarViews != hasViews)
     {
         m_barMode       = mode;
         m_isBarBuilt    = true;
         m_isBarExpanded = IsExpanded();
+        m_hasBarViews   = hasViews;
 
-        m_toolbar->SetEntries (m_context.commands.BuildPreviewToolbarEntries (mode, m_isBarExpanded, m_find.GetSearchBox(), m_find.GetGoToBox()));
+        m_toolbar->SetEntries (m_context.commands.BuildPreviewToolbarEntries (mode, m_isBarExpanded, m_hasBarViews, m_find.GetSearchBox(), m_find.GetGoToBox()));
 
         //  The boxes go with the hex view's toolbar, and their focus with it;
         //  the variables' toolbar has the search box alone.
@@ -586,6 +588,7 @@ void ExplorerPreviewManager::FillContent()
     }
 
     //  View as lists the file's default view and the others that apply.
+    if (hasViews)
     {
         std::vector<DxuiPopupMenuItem>  views = { DxuiPopupMenuItem::ForCommand (m_context.commands.Find (CassoExplorerCommands::kViewAsDefault)) };
 
@@ -1615,6 +1618,23 @@ bool ExplorerPreviewManager::IsArchiveLocation() const
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  ExplorerPreviewManager::GetBarCommandIds
+//
+//  The commands on the preview's toolbar, in its order.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::vector<int> ExplorerPreviewManager::GetBarCommandIds() const
+{
+    return CassoExplorerCommands::GetPreviewToolbarCommandIds (m_barMode, IsExpanded(), m_hasBarViews);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  ExplorerPreviewManager::GetPreviewStopIndex
 //
 //  A command's place among the hex view toolbar's stops, or -1 while that
@@ -1624,7 +1644,7 @@ bool ExplorerPreviewManager::IsArchiveLocation() const
 
 int ExplorerPreviewManager::GetPreviewStopIndex (int commandId) const
 {
-    std::vector<int>  ids = CassoExplorerCommands::GetPreviewToolbarCommandIds (m_barMode, IsExpanded());
+    std::vector<int>  ids = GetBarCommandIds();
 
 
 
