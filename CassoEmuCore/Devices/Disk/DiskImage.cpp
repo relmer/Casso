@@ -1781,7 +1781,8 @@ uint64_t DiskImage::GetTrackGeneration (int track) const
 //  is, its flux bytes. A sharing writer gets each track as buffers kept until
 //  the track's next write, so saves in between share them rather than copy
 //  them, and the blob is the same either way. Then the quarter-track map
-//  and the write centers, which a write between whole tracks changes.
+//  and the write centers, which a write between whole tracks changes, and
+//  the slots written since the load, which change what an erased one reads.
 //
 //  The dirty flags are not here. They say what the host file lacks, which a
 //  flush changes without the machine changing, so a snapshot that held them
@@ -1860,6 +1861,11 @@ HRESULT DiskImage::SaveState (StateWriter & writer) const
 
     writer.WriteBool (m_fileReadOnly);
     writer.WriteBool (m_fileNoPermission);
+
+    for (track = 0; track < m_isWrittenByDrive.size(); track++)
+    {
+        writer.WriteBool (m_isWrittenByDrive[track]);
+    }
 
     return writer.EndSection();
 }
@@ -1949,7 +1955,8 @@ const DiskImage::SharedTrack & DiskImage::GetSharedTrack (size_t track) const
 //  slots and the map are as saved, which can add or remove the slots that
 //  writes between whole tracks made. From version 5 the host file's
 //  protection is as saved too; after an older state's load it is the file's
-//  present protection. Each track's byte size is capped before
+//  present protection. A state before version 6 loads with no slot written
+//  since the load. Each track's byte size is capped before
 //  it is allocated, its bit count must fit in its bytes, and a flux track's
 //  bytes must be a whole stream, so a corrupt blob cannot size a buffer or
 //  send a reader past one. The tracks are read into a staging copy and
@@ -1987,6 +1994,8 @@ HRESULT DiskImage::LoadState (StateReader & reader)
     bool                  hasMap              = false;
     vector<int>           quarterTrackMap;
     vector<bool>          isWriteCenter;
+    vector<bool>          isWrittenByDrive;
+    bool                  isWritten           = false;
 
 
 
@@ -2046,6 +2055,17 @@ HRESULT DiskImage::LoadState (StateReader & reader)
         reader.ReadBool (fileNoPermission);
     }
 
+    isWrittenByDrive.resize (trackCount, false);
+
+    if (version >= 6)
+    {
+        for (track = 0; track < trackCount; track++)
+        {
+            reader.ReadBool (isWritten);
+            isWrittenByDrive[track] = isWritten;
+        }
+    }
+
     hr = reader.EndSection();
     CHR (hr);
 
@@ -2062,8 +2082,9 @@ HRESULT DiskImage::LoadState (StateReader & reader)
         CommitStateTrack (static_cast<int> (track), trackBits[track], trackBitCounts[track], slotKinds[track], fluxBytes[track]);
     }
 
-    m_trackBits.swap      (trackBits);
-    m_trackBitCounts.swap (trackBitCounts);
+    m_trackBits.swap        (trackBits);
+    m_trackBitCounts.swap   (trackBitCounts);
+    m_isWrittenByDrive.swap (isWrittenByDrive);
 
     m_imageWriteProtected = imageWriteProtected;
     m_userWriteProtected  = userWriteProtected;
