@@ -80,4 +80,9 @@ public:
     //  swallowed. True for everything the shell claimed, so a new claim cannot
     //  arrive without one.
     static bool           DoesOwnerSwallowChar (ShellKeyOwner owner);
+
+    //  The next stop of a ring of `count` stops in a direction, wrapping at
+    //  the ends and passing over a stop that isn't available. `index` when no
+    //  other stop is.
+    static int            GetNextStop          (int index, int dir, int count, const std::function<bool (int)> & isAvailable);
 };

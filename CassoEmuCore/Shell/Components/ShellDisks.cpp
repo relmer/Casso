@@ -1592,6 +1592,8 @@ void ShellDisks::HideChangeBanner()
 //
 //  Closes the band once its time is up.
 //
+//  KEYBOARD FOCUS SUSPENDS THE COUNTDOWN as the pointer does.
+//
 //  HOVERING SUSPENDS THE COUNTDOWN RATHER THAN RESTARTING IT. Brushing across
 //  the strip on the way to something else should not buy it another thirty
 //  seconds, and reading it should not be interrupted. Moving the deadline
@@ -1627,7 +1629,7 @@ void ShellDisks::ExpireChangeBannerIfDue()
                 && cursor.y >= bounds.top  && cursor.y < bounds.bottom);
     }
 
-    if (hovered)
+    if (hovered || m_changeBanner.GetFocusStop() >= 0)
     {
         m_changeBannerHideAtMs += elapsed;
         return;

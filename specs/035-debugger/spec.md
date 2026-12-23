@@ -4554,6 +4554,11 @@ either again.
   machine is gone MUST NOT change a setting. The color mode, the external
   drive, the mouse and the cassette recorder change after the last check that
   can stop it.
+- **FR-456**: The buttons and the close box of every infobar MUST work from the
+  keyboard: Tab and Shift+Tab stop on each one, Left and Right move between them,
+  Enter and Space press the focused one, and Esc closes an infobar that has a
+  close box. The focused one MUST have a focus ring in every theme. An infobar
+  MUST NOT close by itself while one of its buttons has the focus.
 - **FR-449**: A disk image file that is missing, locked or write-protected MUST
   NOT fail the load of a state. A disk image in the state file that is damaged,
   or doesn't fit its drive, MUST be reported as a damaged state file, with

@@ -34,6 +34,7 @@ enum class ReceivingDriveKind;
 struct ImageClass;
 struct ReceivingDrive;
 class DxuiHwndSource;
+class DxuiInfoBar;
 class MachineBuilder;
 class MachineManager;
 class WindowCommandManager;
@@ -813,6 +814,13 @@ private:
     void  SetChromeFocusIndex      (int index);
     void  UpdateChromeFocusVisuals ();
     bool  HandleChromeFocusKey     (WPARAM vk);
+
+    // The infobar at a ring index, or null for an index of anything else. Tab
+    // passes over one that is hidden or has no button.
+    DxuiInfoBar *  GetInfobarAtFocusIndex (int index) const;
+    void           StepChromeFocus        (int dir);
+    bool           TryInfobarFocusKey     (WPARAM vk);
+    void           DropHiddenInfobarFocus ();
 
     // The chrome state a keydown's owner is decided over, and the hand-off to
     // whichever part of the chrome that owner names. Keeping the decision in

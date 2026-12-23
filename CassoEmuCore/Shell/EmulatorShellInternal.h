@@ -223,16 +223,20 @@ static constexpr uint32_t s_kBeamOverlayArgb          = 0xFFFF2050;
 
 // Chrome keyboard-focus ring indices (see EmulatorShell::m_chromeFocusIndex).
 // -1 = guest (//e has focus); 0..6 = the seven menu titles File..Help; 7..16 =
-// the ten toolbar entries in strip order; 17/18 = drive widgets 1/2. The ring
-// wraps modulo s_kChromeFocusCount when traversed with Tab.
+// the ten toolbar entries in strip order; 17..19 = the infobars of the disks,
+// the serial card and the network card, top to bottom; 20/21 = drive widgets
+// 1/2; 22..31 = the status bar's entries. The ring wraps modulo
+// s_kChromeFocusCount when traversed with Tab.
 static constexpr int     s_kChromeFocusNone          = -1;
 static constexpr int     s_kChromeFocusMenuFirst     = 0;
 static constexpr int     s_kChromeFocusMenuLast      = 6;
 static constexpr int     s_kChromeFocusToolbarFirst  = 7;
 static constexpr int     s_kChromeFocusToolbarLast   = 16;
-static constexpr int     s_kChromeFocusDrive0        = 17;
-static constexpr int     s_kChromeFocusDrive1        = 18;
-static constexpr int     s_kChromeFocusStatusFirst   = 19;
-static constexpr int     s_kChromeFocusStatusLast    = 28;
-static constexpr int     s_kChromeFocusCount         = 29;
+static constexpr int     s_kChromeFocusInfobarFirst  = 17;
+static constexpr int     s_kChromeFocusInfobarLast   = 19;
+static constexpr int     s_kChromeFocusDrive0        = 20;
+static constexpr int     s_kChromeFocusDrive1        = 21;
+static constexpr int     s_kChromeFocusStatusFirst   = 22;
+static constexpr int     s_kChromeFocusStatusLast    = 31;
+static constexpr int     s_kChromeFocusCount         = 32;
 

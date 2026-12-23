@@ -1237,6 +1237,7 @@
     <ClCompile Include="Dxui\DxuiSvgPathTests.cpp" />
     <ClCompile Include="Dxui\DxuiListViewWrapTests.cpp" />
     <ClCompile Include="Dxui\DxuiInfoBarWidthTests.cpp" />
+    <ClCompile Include="Dxui\DxuiInfoBarKeyboardTests.cpp" />
     <ClCompile Include="Dxui\DxuiInfoBarTests.cpp" />
     <ClCompile Include="Dxui\DxuiThemePaneColorsTests.cpp" />
     <ClCompile Include="Dxui\DxuiTimedInfoBarTests.cpp" />
