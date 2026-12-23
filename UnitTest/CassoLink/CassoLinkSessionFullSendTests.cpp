@@ -19,7 +19,9 @@ using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 //  virtual clock (VirtualTimeRig), with the keys pressed on the PC. Each
 //  5.25-inch disk with files is sent whole. The disks in each arrangement of
 //  3.5-inch drives are blank, which a Full Send finds from a few blocks and
-//  ejects. A disk put in an empty drive is read with no key.
+//  ejects. A disk put in an empty drive is read with no key. An empty 5.25-inch
+//  drive takes longer to check than a blank disk, so on an enhanced //e each one
+//  has a disk.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -27,10 +29,11 @@ TEST_CLASS (CassoLinkSessionFullSendTests)
 {
 public:
 
-    static constexpr size_t    k800KBlocks = 1600;
-    static constexpr size_t    k400KBlocks = 800;
-    static constexpr uint64_t  kSendMs     = 10 * 60 * 1000;
-    static constexpr uint64_t  kPromptMs   = 60 * 1000;
+    static constexpr size_t    k800KBlocks   = 1600;
+    static constexpr size_t    k400KBlocks   = 800;
+    static constexpr size_t    kFloppyBlocks = 280;
+    static constexpr uint64_t  kSendMs       = 10 * 60 * 1000;
+    static constexpr uint64_t  kPromptMs     = 60 * 1000;
 
     using Options = VirtualTimeRig::Options;
 
@@ -49,6 +52,32 @@ public:
         payload.hasLoadAddress = true;
 
         AssertSucceeded (Dos33Volume (VirtualTimeRig::ReadDos33Fixture()).Write (FilePath::Parse ("FIRST"), payload, written));
+
+        return written;
+    }
+
+    //  A disk with one short file. Most of its tracks are zeros, which are sent
+    //  faster than data.
+    static std::vector<Byte>  MakeSmallDisk (const char * name, int seed)
+    {
+        static constexpr size_t  kFileBytes = 6000;
+        static constexpr size_t  kPageBytes = 256;
+
+        std::vector<Byte>  written;
+        FilePayload        payload;
+
+
+
+        payload.type           = Dos33Volume::kTypeBinary;
+        payload.loadAddress    = 0x2000;
+        payload.hasLoadAddress = true;
+
+        for (size_t i = 0; i < kFileBytes; i++)
+        {
+            payload.bytes.push_back ((Byte) (seed + i * 13 + i / kPageBytes));
+        }
+
+        AssertSucceeded (Dos33Volume (VirtualTimeRig::MakeBlankDos33()).Write (FilePath::Parse (name), payload, written));
 
         return written;
     }
@@ -189,16 +218,21 @@ public:
         return isDrawn;
     }
 
-    //  Drive 1's disk is sent, and `disk2` is too unless it is blank.
-    static void  RunFloppies (const char * machineId, const std::vector<Byte> & disk2, bool isBlank)
+    //  Drive 1's disk is sent, and `disk2` is too unless it is blank. The volume
+    //  in a disk's address fields is measured only with a blank one, as two
+    //  disks take twice as long to send.
+    static void  RunFloppies (const char * machineId, const std::vector<Byte> & disk, const std::vector<Byte> & disk2, bool isBlank)
     {
-    VirtualTimeRig                  rig     (MakeOptions (machineId, MakeFirstDisk(), disk2));
-        std::shared_ptr<LinkOperation>  send    = Begin (rig);
-        std::vector<std::vector<Byte>>  sent    = { rig.options.disk };
+        VirtualTimeRig                  rig     (MakeOptions (machineId, disk, disk2));
+        std::vector<std::vector<Byte>>  sent    = { disk };
         bool                            isDrawn = false;
+        std::shared_ptr<LinkOperation>  send;
 
 
 
+        rig.sink.protection.volumeWoz = isBlank;
+
+        send = Begin (rig);
         rig.WaitFor ([&] () { isDrawn = IsSendDrawn (rig); return isDrawn || CountSent (rig) != 0 || rig.IsDone (send); }, kSendMs);
         AssertThat (rig, isDrawn, "the send's screen has a row for each drive, and none of the first screen's text");
 
@@ -214,7 +248,11 @@ public:
         End (rig, send, sent);
     }
 
-    static void  RunFloppiesWithABlank (const char * machineId) { RunFloppies (machineId, VirtualTimeRig::MakeBlankDos33(), true); }
+    static void  RunFloppiesWithABlank (const char * machineId) { RunFloppies (machineId, MakeFirstDisk(), VirtualTimeRig::MakeBlankDos33(), true); }
+
+    //  A ProDOS disk that is only formatted. A 5.25-inch one has its directory
+    //  on track 0, so a Full Send reads one track fewer than on a blank DOS 3.3
+    //  disk.
     static std::vector<Byte>  MakeBlank (const char * name, size_t blocks = k800KBlocks) { return VirtualTimeRig::MakeVolume (name, blocks, true); }
 
     static int  CountBlanks (VirtualTimeRig & rig) { return rig.session->GetFullSendStatus().GetSnapshot().totals.blanks; }
@@ -240,7 +278,7 @@ public:
     static void  RunVolumes (Options options, const std::vector<Byte> & later)
     {
         VirtualTimeRig                  rig    (std::move (options));
-        int                             blanks = (int) rig.options.volumes.size() + (rig.options.disk.empty() ? 0 : 1);
+        int                             blanks = (int) rig.options.volumes.size() + (rig.options.disk.empty() ? 0 : 1) + (rig.options.disk2.empty() ? 0 : 1);
         std::shared_ptr<LinkOperation>  send;
 
 
@@ -262,7 +300,7 @@ public:
 
 
 
-    TEST_METHOD (AFullSend_SendsBothDrives_OnAnApple2eEnhanced) { RunFloppies ("Apple2eEnhanced", VirtualTimeRig::ReadDos33Fixture(), false); }
+    TEST_METHOD (AFullSend_SendsBothDrives_OnAnApple2eEnhanced) { RunFloppies ("Apple2eEnhanced", MakeSmallDisk ("FIRST", 5), MakeSmallDisk ("SECOND", 77), false); }
 
     TEST_METHOD (AFullSend_SendsADisk_AndNotABlankOne_OnAnApple2)     { RunFloppiesWithABlank ("Apple2"); }
     TEST_METHOD (AFullSend_SendsADisk_AndNotABlankOne_OnAnApple2Plus) { RunFloppiesWithABlank ("Apple2Plus"); }
@@ -270,9 +308,9 @@ public:
     TEST_METHOD (AFullSend_SendsADisk_AndNotABlankOne_OnAnApple2c)    { RunFloppiesWithABlank ("Apple2c"); }
 
     TEST_METHOD (AFullSend_EjectsBlankDisks_OnAnApple2cPlus)                        { RunVolumes (MakeOptions ("Apple2cPlus", {}, {}, { MakeBlank ("DRIVEONE"), MakeBlank ("DRIVETWO") }, kpszApple35DriveDevice), MakeBlank ("LATER")); }
-    TEST_METHOD (AFullSend_EjectsABlankDisk_FromAUniDisk_OnAnApple2eEnhanced)       { RunVolumes (MakeOptions ("Apple2eEnhanced", VirtualTimeRig::MakeBlankDos33(), {}, { MakeBlank ("DRIVETHREE") }), MakeBlank ("LATER")); }
-    TEST_METHOD (AFullSend_EjectsBlankDisks_FromAnApple35Card_OnAnApple2eEnhanced)  { RunVolumes (MakeOptions ("Apple2eEnhanced", VirtualTimeRig::MakeBlankDos33(), {}, { MakeBlank ("CARDONE"), MakeBlank ("CARDTWO") }, kpszApple35DriveDevice), MakeBlank ("LATER", k400KBlocks)); }
-    TEST_METHOD (AFullSend_EjectsABlankDisk_FromAUniDisk_OnAnApple2c)               { RunVolumes (MakeOptions ("Apple2c", VirtualTimeRig::MakeBlankDos33(), {}, { MakeBlank ("UNIDISK") }), MakeBlank ("LATER")); }
+    TEST_METHOD (AFullSend_EjectsABlankDisk_FromAUniDisk_OnAnApple2eEnhanced)       { RunVolumes (MakeOptions ("Apple2eEnhanced", MakeBlank ("FLOPPY", kFloppyBlocks), MakeBlank ("FLOPPY", kFloppyBlocks), { MakeBlank ("DRIVETHREE") }), MakeBlank ("LATER")); }
+    TEST_METHOD (AFullSend_EjectsBlankDisks_FromAnApple35Card_OnAnApple2eEnhanced)  { RunVolumes (MakeOptions ("Apple2eEnhanced", MakeBlank ("FLOPPY", kFloppyBlocks), MakeBlank ("FLOPPY", kFloppyBlocks), { MakeBlank ("CARDONE"), MakeBlank ("CARDTWO") }, kpszApple35DriveDevice), MakeBlank ("LATER", k400KBlocks)); }
+    TEST_METHOD (AFullSend_EjectsABlankDisk_FromAUniDisk_OnAnApple2c)               { RunVolumes (MakeOptions ("Apple2c", MakeBlank ("FLOPPY", kFloppyBlocks), {}, { MakeBlank ("UNIDISK") }), MakeBlank ("LATER")); }
     TEST_METHOD (AFullSend_EjectsABlankDisk_BesideADiskIic_OnAnApple2cPlus)         { RunVolumes (MakeOptions ("Apple2cPlus", VirtualTimeRig::MakeBlankDos33(), {}, { MakeBlank ("DRIVEONE") }), MakeBlank ("LATER")); }
     TEST_METHOD (AFullSend_EjectsBlankDisks_FromA35AndAUniDisk_OnAnApple2cPlus)     { RunVolumes (MakeOptions ("Apple2cPlus", {}, {}, { MakeBlank ("DRIVEONE"), MakeBlank ("UNIDISK") }), MakeBlank ("LATER")); }
     TEST_METHOD (AFullSend_EjectsABlankDisk_FromAUniDisk_OnAnApple2Plus)            { RunVolumes (MakeOptions ("Apple2Plus", VirtualTimeRig::MakeBlankDos33(), {}, { MakeBlank ("DRIVETHREE") }), {}); }

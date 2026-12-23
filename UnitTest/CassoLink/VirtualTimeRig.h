@@ -8,6 +8,7 @@
 #include "../EmuTests/SscFirmware.h"
 #include "../EmuTests/TextScreenScraper.h"
 #include "CassoLink/CassoLinkSession.h"
+#include "CassoLink/FullSend/FullSendProtection.h"
 #include "CassoLink/Session/CassoLinkResume.h"
 #include "Core/TextEncoding.h"
 #include "Devices/BlockDevice/BlockDeviceCatalog.h"
@@ -64,6 +65,7 @@ struct VirtualTimeRig
     static constexpr int       kUniDiskSlot = 5;
     static constexpr int       kHardSlot    = 7;
     static constexpr int       kOtherSlot   = 7;
+    static constexpr int       kSoundSlot   = 4;
     static constexpr uint64_t  kResetCycles = 20'000'000;
     static constexpr uint64_t  kResetSlice  = 10'000;
     static constexpr Word      kBootAddress = 0x0801;
@@ -167,6 +169,7 @@ struct VirtualTimeRig
         std::vector<uint64_t>                        times;
         std::string                                  throughput;
         VirtualTimeLine                            * line = nullptr;
+        FullSendProtectionChoices                    protection;
 
         void  AddLine (const std::string & text) { lines.push_back (text); times.push_back (line->GetTickMs()); }
 
@@ -184,6 +187,8 @@ struct VirtualTimeRig
             outExtension = "";
             return true;
         }
+
+        FullSendProtectionChoices  GetFullSendProtection() override { return protection; }
 
         size_t  CountLines (size_t from, const std::string & start) const
         {
@@ -762,13 +767,15 @@ private:
         Assert::AreEqual ((int) kBootAddress, (int) machine.GetCpu()->GetPC(), L"the disk in drive 1 boots");
     }
 
+    //  The Super Serial Card in slot 2, and no hard disk or sound card. The
+    //  program doesn't use a sound card, and its timers are slow to emulate.
     static void  ConfigureSerialCard (MachineConfig & config, bool hasFirmware)
     {
         SlotConfig  other;
 
 
 
-        std::erase_if (config.slots, [] (const SlotConfig & slot) { return slot.slot == kHardSlot; });
+        std::erase_if (config.slots, [] (const SlotConfig & slot) { return slot.slot == kHardSlot || slot.slot == kSoundSlot; });
 
         for (SlotConfig & slot : config.slots)
         {
