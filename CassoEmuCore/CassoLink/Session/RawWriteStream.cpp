@@ -1,5 +1,6 @@
 #include "Pch.h"
 
+#include "CassoLink/Session/FatTrackWrite.h"
 #include "CassoLink/Session/RawWriteArcs.h"
 #include "CassoLink/Session/RawWriteStream.h"
 #include "Devices/Disk/DiskImage.h"
@@ -152,10 +153,6 @@ void RawWriteStream::Split (std::span<const uint8_t> bits, RawWriteStream & outS
 
 void RawWriteStream::FindSyncs (std::vector<bool> & outSyncs) const
 {
-    constexpr size_t  kMarkBytes = 3;
-
-
-
     size_t  count = values.size();
 
 
@@ -169,14 +166,11 @@ void RawWriteStream::FindSyncs (std::vector<bool> & outSyncs) const
 
     for (size_t at = 0; at < count; at++)
     {
-        if (!IsDataProlog (at))
-        {
-            continue;
-        }
+        size_t  length = IsDataProlog (at) ? GetDataLength (at) : 0;
 
-        for (size_t i = 0; i < s_kDataBytes; i++)
+        for (size_t i = 0; i < length; i++)
         {
-            outSyncs[(at + kMarkBytes + i) % count] = false;
+            outSyncs[(at + s_kPrologBytes + i) % count] = false;
         }
     }
 }
@@ -577,22 +571,104 @@ bool RawWriteStream::IsSyncRunSoonAfter (size_t at) const
 //
 //  RawWriteStream::IsInDataField
 //
-//  Whether a byte is within s_kFieldBytes after a D5 AA AD data
-//  prolog: a run of one byte there, such as a sector of zeros, is data.
+//  Whether a byte is in the data (GetDataLength) or the epilog after the
+//  nearest data prolog before it (IsDataProlog): a run of one byte there,
+//  such as a sector of zeros, is data.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 bool RawWriteStream::IsInDataField (size_t at) const
 {
+    constexpr size_t  kLongestField = s_kPrologBytes + s_kThirteenBytes + s_kEpilogBytes;
+
+
+
     size_t  count = values.size();
 
 
 
-    for (size_t back = s_kPrologBytes; back < std::min (count, s_kFieldBytes); back++)
+    for (size_t back = s_kPrologBytes; back < std::min (count, kLongestField); back++)
     {
-        if (IsDataProlog ((at + count - back) % count))
+        size_t  prolog = (at + count - back) % count;
+
+        if (IsDataProlog (prolog))
         {
-            return true;
+            return back < s_kPrologBytes + GetDataLength (prolog) + s_kEpilogBytes;
+        }
+    }
+
+    return false;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  RawWriteStream::GetDataLength
+//
+//  A field's data ends at its DE AA epilog. AA is never a data byte, so the
+//  first DE AA is the epilog. A protected disk can have another epilog. The
+//  data then ends at the sync run ahead of the next D5 AA prolog, or at a
+//  standard field's length when that is shorter, so that $FF data at the
+//  end of a field isn't taken for a gap.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+size_t RawWriteStream::GetDataLength (size_t prolog) const
+{
+    size_t  count   = values.size();
+    size_t  first   = prolog + s_kPrologBytes;
+    size_t  longest = IsThirteenSectorField (prolog) ? s_kThirteenBytes : s_kDataBytes;
+    size_t  syncs   = 0;
+
+
+
+    for (size_t i = 0; i <= std::min (count, s_kThirteenBytes); i++)
+    {
+        size_t  at     = (first + i) % count;
+        Byte    second = values[(at + 1) % count];
+
+        if (values[at] == s_kEpilogFirst && second == s_kPrologSecond)
+        {
+            return i;
+        }
+
+        if (values[at] == s_kPrologFirst && second == s_kPrologSecond)
+        {
+            return std::min (i - syncs, longest);
+        }
+
+        syncs = IsSyncByte (at) ? syncs + 1 : 0;
+    }
+
+    return longest;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  RawWriteStream::IsThirteenSectorField
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool RawWriteStream::IsThirteenSectorField (size_t prolog) const
+{
+    size_t  count = values.size();
+
+
+
+    for (size_t back = 1; back < std::min (count, s_kAddressReach); back++)
+    {
+        size_t  at = (prolog + count - back) % count;
+
+        if (values[at] == s_kPrologFirst && values[(at + 1) % count] == s_kPrologSecond)
+        {
+            return values[(at + 2) % count] == s_kThirteenThird;
         }
     }
 
@@ -607,15 +683,34 @@ bool RawWriteStream::IsInDataField (size_t at) const
 //
 //  RawWriteStream::IsDataProlog
 //
+//  D5 AA B5 begins a 13-sector disk's address fields and Ultima IV's data
+//  fields. It is a data prolog when the DE AA epilog is a 16-sector data
+//  field's length after it, or a byte less, since a capture can miss a byte.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 bool RawWriteStream::IsDataProlog (size_t at) const
 {
-    size_t  count = values.size();
+    size_t  count     = values.size();
+    Byte    third     = values[(at + 2) % count];
+    bool    isProlog  = values[at] == s_kPrologFirst && values[(at + 1) % count] == s_kPrologSecond;
+    bool    hasEpilog = false;
 
 
 
-    return values[at] == s_kPrologFirst && values[(at + 1) % count] == s_kPrologSecond && values[(at + 2) % count] == s_kDataThird;
+    if (!isProlog || third != s_kThirteenThird)
+    {
+        return isProlog && third == s_kDataThird;
+    }
+
+    for (size_t length = s_kDataBytes - 1; length <= s_kDataBytes; length++)
+    {
+        size_t  end = (at + s_kPrologBytes + length) % count;
+
+        hasEpilog = hasEpilog || (values[end] == s_kEpilogFirst && values[(end + 1) % count] == s_kPrologSecond);
+    }
+
+    return hasEpilog;
 }
 
 
@@ -1098,8 +1193,33 @@ bool RawWriteStream::IsRawImage (std::span<const Byte> fileBytes)
 
 HRESULT RawWriteStream::GetImageTracks (std::span<const Byte> fileBytes, std::vector<RawWriteTrack> & outTracks, std::vector<RawWriteSkip> & outSkipped, int & outTooLong)
 {
+    HRESULT    hr = S_OK;
+    DiskImage  image;
+
+
+
+    hr = ListImageTracks (fileBytes, image, outTracks, outSkipped, outTooLong);
+    CHR (hr);
+
+    FatTrackWrite::PlanImage (image, outTracks);
+
+Error:
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  RawWriteStream::ListImageTracks
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT RawWriteStream::ListImageTracks (std::span<const Byte> fileBytes, DiskImage & outImage, std::vector<RawWriteTrack> & outTracks, std::vector<RawWriteSkip> & outSkipped, int & outTooLong)
+{
     HRESULT                        hr        = S_OK;
-    DiskImage                      image;
     std::vector<Byte>              raw (fileBytes.begin(), fileBytes.end());
     std::vector<Byte>              moduleStream;
     std::vector<RawWriteSkip>      empty;
@@ -1130,15 +1250,15 @@ HRESULT RawWriteStream::GetImageTracks (std::span<const Byte> fileBytes, std::ve
     }
     else
     {
-        hr = WozLoader::Load (raw, image);
+        hr = WozLoader::Load (raw, outImage);
         CHR (hr);
 
         for (int position = 0; position < kWritablePositions; position++)
         {
-            int            slot     = image.ResolveQuarterTrack (position);
+            int            slot     = outImage.ResolveQuarterTrack (position);
             int            whole    = position - position % DiskImage::kQuarterTracksPerWholeTrack;
             int            next     = whole + DiskImage::kQuarterTracksPerWholeTrack;
-            bool           distinct = position == whole || (slot != image.ResolveQuarterTrack (whole) && (next >= DiskImage::kQuarterTrackCount || slot != image.ResolveQuarterTrack (next)));
+            bool           distinct = position == whole || (slot != outImage.ResolveQuarterTrack (whole) && (next >= DiskImage::kQuarterTrackCount || slot != outImage.ResolveQuarterTrack (next)));
             RawWriteTrack  entry;
 
             if (slot < 0 || !distinct)
@@ -1146,7 +1266,7 @@ HRESULT RawWriteStream::GetImageTracks (std::span<const Byte> fileBytes, std::ve
                 continue;
             }
 
-            if (!TryFromSlot (image, slot, entry.stream, entry.hasVariedBitRate))
+            if (!TryFromSlot (outImage, slot, entry.stream, entry.hasVariedBitRate))
             {
                 empty.push_back ({ position, RawWriteSkip::Reason::NoBits });
                 continue;
@@ -1409,6 +1529,11 @@ std::string RawWriteStream::DescribeTrack (const RawWriteTrack & track, const Ra
 
 
 
+    if (track.fatPart == FatTrackPart::Erase)
+    {
+        return std::format ("Raw write of track {}: erased.", FormatPosition (track.position));
+    }
+
     if (fit.cutBytes > 0)
     {
         text += std::format (" Too long by {} bits: left out the last {} bytes.", fit.written + fit.cutCells - fit.longest, fit.cutBytes);
@@ -1478,7 +1603,7 @@ std::string RawWriteStream::DescribeOverruns (const std::vector<RawWriteTrack> &
         RawWriteStream  stream = track.stream;
         RawWriteFit     fit;
 
-        if (track.plan != nullptr || stream.FitToTurn (cells, fit))
+        if (track.plan != nullptr || track.fatPart == FatTrackPart::Erase || stream.FitToTurn (cells, fit))
         {
             continue;
         }

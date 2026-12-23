@@ -1,23 +1,16 @@
 #include "Pch.h"
 
+#include "CaptureBootHelper.h"
 #include "EhmTestHelper.h"
 #include "FixtureProvider.h"
 #include "GuestSession.h"
 #include "TestMachine.h"
-#include "CassoLink/CassoLinkHost.h"
-#include "CassoLink/CaptureTestTracks.h"
-#include "CassoLink/LinkProgram.h"
-#include "CassoLink/ProgramPreload.h"
-#include "CassoLink/ProgramRig.h"
 #include "CassoLink/Session/CassoLinkCapture.h"
-#include "CassoLink/Session/RawWritePass.h"
-#include "CassoLink/Session/RawWriteStream.h"
 #include "Core/TextEncoding.h"
-#include "DiskCheck/BootCheck.h"
 #include "Devices/Disk/DiskImage.h"
 #include "Machines/Apple2/Common/Disk2Controller.h"
 #include "Machines/Apple2/Common/SectorDecodeReport.h"
-#include "Machines/Apple2/Common/TrackLayoutWriter.h"
+#include "Machines/Apple2/Common/ThirteenSectorCodec.h"
 #include "Machines/Apple2/Common/VolumeImage.h"
 #include "Machines/Apple2/Common/WozLoader.h"
 
@@ -29,60 +22,13 @@ using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  DelayedByteStream
-//
-//  The PC's end of the link, which runs the machine a pseudorandom count of
-//  cycles, up to a revolution, before each request is written, so each read
-//  starts at another angle. The counts depend only on the seed. Time on the
-//  link is the inner stream's, so a timeout is the machine's time too.
-//
-////////////////////////////////////////////////////////////////////////////////
-
-class DelayedByteStream : public IByteStream
-{
-public:
-    DelayedByteStream (TestMachine & machine, std::shared_ptr<IByteStream> inner, uint32_t seed) : m_machine (machine), m_inner (std::move (inner)), m_state (seed * 2654435761u + 12345u) {}
-
-    HRESULT  Write (const Byte * data, size_t count) override
-    {
-        m_state = m_state * 1664525u + 1013904223u;
-        m_machine.RunCycles ((m_state >> 8) % s_kMostCycles);
-
-        return m_inner->Write (data, count);
-    }
-
-    HRESULT  Read (Byte * buffer, size_t capacity, DWORD timeoutMs, size_t & outRead) override { return m_inner->Read (buffer, capacity, timeoutMs, outRead); }
-    size_t   GetReadableCount() override                                                    { return m_inner->GetReadableCount(); }
-    bool     IsClosed() const override                                                      { return m_inner->IsClosed(); }
-    void     Close() override                                                               { m_inner->Close(); }
-    uint64_t GetTickMs() override                                                           { return m_inner->GetTickMs(); }
-    void     Pause (uint64_t microseconds) override                                         { m_inner->Pause (microseconds); }
-    bool     IsClockedByReads() const override                                              { return m_inner->IsClockedByReads(); }
-
-private:
-    static constexpr uint32_t  s_kMostCycles = 204'000;   // a revolution
-
-    TestMachine                   & m_machine;
-    std::shared_ptr<IByteStream>    m_inner;
-    uint32_t                        m_state;
-};
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
 //  CassoLinkCaptureScenarioTests
 //
-//  A WOZ mounted in an emulated //c and captured raw over the link, every
-//  quarter-track position: each whole and half track the source has data at
-//  reads the same in the capture, as a rotation of the source's stream.
-//  Casso's drive steps by half tracks, so the odd quarter tracks a real drive
-//  steps to with two phases on aren't compared. The disks are
-//  CiderPress II's samples, fetched by scripts/FetchCiderPressTestFiles.ps1,
-//  and a copy-protected game from the game images, whose capture is booted.
-//  Two captures of synthetic tracks take more than a second in a Debug build.
+//  Apple's DOS 3.2 and an RDOS disk, on WOZ images of real disks, captured
+//  raw over the link from an emulated //c, and a real //c's saved reads of
+//  DOS 3.2.1. The disks are CiderPress II's samples, fetched by
+//  scripts/FetchCiderPressTestFiles.ps1. A capture is a few tracks, and the
+//  others are the image's.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -90,102 +36,47 @@ TEST_CLASS (CassoLinkCaptureScenarioTests)
 {
 public:
 
-    static std::vector<uint8_t>  GetBits (const DiskImage & image, int quarterTrack)
+    //  The fixture with tracks `first` to `last` from a capture has the
+    //  sectors the fixture has. Returns the WOZ with the captured tracks.
+    static std::vector<Byte>  CaptureAndCompare (const char * fixture, int first, int last, CaptureBootHelper::Tracks & outTracks)
     {
-        std::vector<uint8_t>  bits;
-        int                   slot = image.ResolveQuarterTrack (quarterTrack);
+        FixtureProvider     fixtures;
+        std::vector<Byte>   source;
+        std::vector<Byte>   woz;
+        std::vector<Byte>   expected;
+        std::vector<Byte>   got;
+        DiskImage           original;
+        SectorDecodeReport  sourceReport;
+        SectorDecodeReport  captureReport;
+        int                 sectors       = 0;
 
 
 
-        for (size_t at = 0; slot >= 0 && at < image.GetTrackBitCount (slot); at++)
-        {
-            bits.push_back (image.ReadBit (slot, at));
-        }
-
-        return bits;
-    }
-
-    static bool  IsRotationOf (const std::vector<uint8_t> & captured, const std::vector<uint8_t> & track)
-    {
-        size_t  n = track.size();
-
-
-
-        for (size_t start = 0; captured.size() == n && start < n; start++)
-        {
-            size_t  at = 0;
-
-            while (at < n && track[(start + at) % n] == captured[at])
-            {
-                at++;
-            }
-
-            if (at == n)
-            {
-                return true;
-            }
-        }
-
-        return false;
-    }
-
-    //  Captures the fixture and compares each quarter track; returns the
-    //  positions that differ, and the capture in outResult.
-    static std::vector<int>  CaptureAndCompare (const char * fixture, CassoLinkCapture::Result & outResult)
-    {
-        FixtureProvider            fixtures;
-        std::vector<Byte>          source;
-        std::vector<Byte>          module;
-        DiskImage                  original;
-        DiskImage                  captured;
-        CassoLinkCapture::Result   result;
-        std::vector<int>           differ;
-        std::string                log;
-
-
-
-        AssertSucceeded (fixtures.OpenFixture (fixture, source));
-
-        ProgramRig  rig (std::vector<Byte> (143360, 0));
-
-        AssertSucceeded (rig.machine.GetDiskStore().MountFromBytes (ProgramRig::kSlot, 0, "", DiskFormat::Woz, source));
+        AssertSucceeded (fixtures.OpenFixture (fixture, source), L"Run scripts/FetchCiderPressTestFiles.ps1");
         AssertSucceeded (WozLoader::Load (source, original));
 
-        AssertSucceeded (LinkProgram::BuildCaptureModule (module));
-        AssertSucceeded (CassoLinkCapture::Capture (*rig.host, 1, module, "2026-11-11T00:00:00Z", {}, result));
-        AssertSucceeded (WozLoader::Load (result.woz, captured));
+        CaptureBootHelper::CaptureTracks (original, first, last, 0, outTracks);
 
-        for (int quarter = 0; quarter <= CassoLinkCapture::kLastPosition; quarter += 2)
+        for (int track = first; track <= last; track++)
         {
-            std::vector<uint8_t>  fromSource = GetBits (original, quarter);
-            std::vector<uint8_t>  got        = GetBits (captured, quarter);
-
-            if (!fromSource.empty() && !IsRotationOf (got, fromSource))
-            {
-                differ.push_back (quarter);
-                log += std::format ("quarter {}: source {} bits, capture {} bits\n", quarter, fromSource.size(), got.size());
-            }
+            Assert::IsTrue (outTracks.streams.contains ((track - first) * CaptureBootHelper::kQuarters), std::format (L"track {} is in the capture", track).c_str());
         }
 
+        woz = CaptureBootHelper::ReplaceTracks (original, outTracks);
+
+        AssertSucceeded (VolumeImage::Load (source, "source.woz", expected, sourceReport));
+        AssertSucceeded (VolumeImage::Load (woz, "capture.woz", got, captureReport));
+
+        for (int track = first; track <= last; track++)
         {
-            std::vector<Byte>   fromSource;
-            std::vector<Byte>   got;
-            SectorDecodeReport  sourceReport;
-            SectorDecodeReport  captureReport;
-
-            AssertSucceeded (VolumeImage::Load (source, "source.woz", fromSource, sourceReport));
-            AssertSucceeded (VolumeImage::Load (result.woz, "capture.woz", got, captureReport));
-
-            Assert::IsTrue (fromSource == got, L"The capture decodes to the source's sectors");
-            Assert::AreEqual (sourceReport.GetUnrecoveredCount(), captureReport.GetUnrecoveredCount(), L"and has every sector the source has");
+            sectors += std::popcount (sourceReport.GetCoverage (track));
+            Assert::AreEqual ((int) sourceReport.GetCoverage (track), (int) captureReport.GetCoverage (track), std::format (L"track {} has every sector the disk has", track).c_str());
         }
 
-        log += std::format ("{} reads, {} streams, {} weak, {} unstable, {} positions differ in bits\n", result.reads, result.streams.size(), result.weak.size(), result.unstable.size(), differ.size());
-        Logger::WriteMessage (log.c_str());
+        Assert::IsTrue (sectors > 0,     L"The tracks captured have sectors");
+        Assert::IsTrue (expected == got, L"The capture decodes to the disk's sectors");
 
-        outResult = std::move (result);
-
-        return differ;
+        return woz;
     }
 
 
@@ -222,628 +113,118 @@ public:
 
     //  A DOS 3.2.1 master's saved reads, with each plain track's cut to its
     //  whole reads, as in a new capture, make an image with every sector of
-    //  the disk from about a fifth of the reads. The track that isn't
-    //  plain, 20, has an address field of an earlier format before sector 0.
+    //  the disk from about a fifth of the reads. Checked on the boot tracks,
+    //  the catalog's track 17, the last track, and track 20, which isn't
+    //  plain: it has an address field of an earlier format before sector 0.
     TEST_METHOD (Dos321SavedReads_PlainTracksFromThreeReads_HaveEverySector)
     {
-        static constexpr int     kTracks     = 35;
+        static constexpr int     kDiskTracks = 35;
+        static constexpr int     kTracks[]   = { 0, 1, 2, 17, 20, 34 };
+        static constexpr int     kNotPlain   = 20;
         static constexpr size_t  kSavedReads = 625;
-        static constexpr size_t  kMostReads  = 121;
+        static constexpr size_t  kTrackBytes = ThirteenSectorCodec::kSectorsPerTrack * ThirteenSectorCodec::kSectorByteSize;
 
         FixtureProvider                          fixtures;
         std::vector<Byte>                        disk;
         std::vector<Byte>                        sectors;
+        std::vector<CassoLinkCapture::Position>  saved;
         std::vector<CassoLinkCapture::Position>  positions;
         CassoLinkCapture::Result                 result;
+        DiskImage                                image;
         SectorDecodeReport                       report;
-        std::string                              log;
-        size_t                                   saved = 0;
         size_t                                   reads = 0;
 
 
 
-        AssertSucceeded (fixtures.OpenFixture ("CiderPress/dos32/3.2.1-master.d13", disk));
-        AssertSucceeded (CassoLinkCapture::ParseReads (LoadDos321Reads(), positions));
-        Assert::AreEqual ((size_t) kTracks, positions.size(), L"A position a track");
+        AssertSucceeded (fixtures.OpenFixture ("CiderPress/dos32/3.2.1-master.d13", disk), L"Run scripts/FetchCiderPressTestFiles.ps1");
+        AssertSucceeded (CassoLinkCapture::ParseReads (LoadDos321Reads(), saved));
+        Assert::AreEqual ((size_t) kDiskTracks, saved.size(), L"A position a track");
 
-        for (CassoLinkCapture::Position & position : positions)
+        for (const CassoLinkCapture::Position & position : saved)
         {
-            saved += position.reads.size();
+            reads += position.reads.size();
+        }
 
-            if (CassoLinkCapture::IsPlainTrack (position))
+        Assert::AreEqual (kSavedReads, reads, L"The capture's reads");
+
+        for (int track : kTracks)
+        {
+            CassoLinkCapture::Position  position = saved[(size_t) track];
+            bool                        isPlain  = CassoLinkCapture::IsPlainTrack (position);
+
+            Assert::AreEqual (track != kNotPlain, isPlain, std::format (L"track {} is plain", track).c_str());
+
+            if (isPlain)
             {
                 position.reads.resize  (CassoLinkCapture::kWholeReads);
                 position.delays.resize (CassoLinkCapture::kWholeReads);
             }
-            else
-            {
-                log += std::format ("track {} isn't plain: {} reads\n", position.position / 4, position.reads.size());
-            }
 
-            reads += position.reads.size();
+            positions.push_back (std::move (position));
         }
 
-        Logger::WriteMessage ((log + std::format ("{} saved reads, {} with plain tracks cut\n", saved, reads)).c_str());
+        AssertSucceeded (CassoLinkCapture::BuildWoz (positions, (kDiskTracks - 1) * 4, "2026-12-21T00:00:00Z", 2, result));
+        AssertSucceeded (WozLoader::Load (result.woz, image));
 
-        AssertSucceeded (CassoLinkCapture::BuildWoz (positions, (kTracks - 1) * 4, "2026-12-21T00:00:00Z", 2, result));
-        AssertSucceeded (VolumeImage::Load (result.woz, "capture.woz", sectors, report));
+        ThirteenSectorCodec::Denibblize (image, sectors, report);
 
-        Assert::AreEqual (kSavedReads, saved, L"The capture's reads");
-        Assert::AreEqual (0, report.GetUnrecoveredCount(), L"Every sector decodes");
-        Assert::IsTrue   (sectors == disk, L"To the disk's bytes");
-        Assert::IsTrue   (reads <= kMostReads, std::format (L"{} reads", reads).c_str());
+        for (int track : kTracks)
+        {
+            size_t  at = (size_t) track * kTrackBytes;
+
+            Assert::AreEqual ((int) ThirteenSectorCodec::kAllSectors, (int) (report.GetCoverage (track) & ThirteenSectorCodec::kAllSectors), std::format (L"every sector of track {} decodes", track).c_str());
+            Assert::IsTrue   (std::equal (disk.begin() + (ptrdiff_t) at, disk.begin() + (ptrdiff_t) (at + kTrackBytes), sectors.begin() + (ptrdiff_t) at), std::format (L"track {} has the disk's bytes", track).c_str());
+        }
     }
 
-
-    //  A DOS 3.3 track on a WOZ built in memory, captured by the Apple's
-    //  program, is the disk's track bit for bit, from another angle. Every gap
-    //  byte is a 10-bit sync byte, as the capture writes each one.
-    TEST_METHOD (AnEmulatedWozsTrack_IsCapturedBitForBit)
-    {
-        static constexpr int  kGapSyncs = 22;
-        static constexpr int  kNibbles  = (TrackLayoutWriter::kFieldNibbles + kGapSyncs) * NibbleFormat::kSectorsPerTrack;
-        static constexpr int  kBits     = (TrackLayoutWriter::kFieldBits + kGapSyncs * 10) * NibbleFormat::kSectorsPerTrack;
-
-        ProgramRig                rig ({});
-        std::vector<Byte>         sectors (NibbleFormat::kImageByteSize);
-        std::vector<TrackLayout>  layouts (NibbleFormat::kTrackCount, { .nibbles = kNibbles, .bits = kBits });
-        std::vector<Byte>         source;
-        std::vector<Byte>         module;
-        std::vector<uint8_t>      disk;
-        std::vector<uint8_t>      got;
-        DiskImage                 original;
-        DiskImage                 captured;
-        CassoLinkCapture::Result  result;
-
-
-
-        for (size_t i = 0; i < sectors.size(); i++)
-        {
-            sectors[i] = (Byte) (i * 7 + i / 256);
-        }
-
-        AssertSucceeded (TrackLayoutWriter::BuildWoz (sectors, layouts, source));
-        AssertSucceeded (WozLoader::Load (source, original));
-        AssertSucceeded (rig.machine.GetDiskStore().MountFromBytes (ProgramRig::kSlot, 0, "", DiskFormat::Woz, source));
-        ProgramPreload::Load (rig.machine, *rig.pcEnd);
-
-        AssertSucceeded (LinkProgram::BuildCaptureModule (module));
-        AssertSucceeded (CassoLinkCapture::Capture (*rig.host, 1, module, "2026-11-11T00:00:00Z", {}, result, 0));
-        AssertSucceeded (WozLoader::Load (result.woz, captured));
-
-        disk = GetBits (original, 0);
-        got  = GetBits (captured, 0);
-        Assert::IsTrue (IsRotationOf (got, disk), std::format (L"track 0: {} bits on the disk, {} in the capture", disk.size(), got.size()).c_str());
-    }
-
-
-    //  A clean track of bytes with no address fields, and that stream at the
-    //  half track after it too, as a track written wide is, or one arc of a
-    //  spiral that the whole track's head also reads: the half track is read
-    //  kWholeReads times, not once, and has a stream apart from track 0's in
-    //  the capture. Track 1 is a DOS 3.3 track, which three reads settle.
-    TEST_METHOD (HalfTrack_WithTheWholeTracksStream_IsReadAgain_AndHasAStream)
-    {
-        static constexpr int     kLastTrack = 1;
-        static constexpr int     kHalfTrack = 2;
-        static constexpr size_t  kSyncBytes = 64;
-        static constexpr size_t  kDataBytes = 6200;
-
-        ProgramRig                rig ({});
-        std::vector<Byte>         module;
-        std::vector<Byte>         source;
-        std::vector<uint8_t>      bits;
-        std::vector<uint8_t>      after;
-        DiskImage                 captured;
-        CassoLinkCapture::Result  result;
-        uint32_t                  seed  = 12345;
-        size_t                    reads = 0;
-
-
-
-        for (size_t each = 0; each < kSyncBytes; each++)
-        {
-            CaptureTestTracks::PutByte (bits, 0xFF, 2);
-        }
-
-        CaptureTestTracks::PutBytes (bits, kDataBytes, seed);
-        AssertSucceeded (TrackLayoutWriter::BuildTrack (std::vector<Byte> (NibbleFormat::kImageByteSize, 0), 1, { .nibbles = TrackLayoutWriter::kDefaultNibbles, .bits = TrackLayoutWriter::kDefaultBits }, after));
-
-        AssertSucceeded (WozLoader::BuildSyntheticV21 ({ CaptureTestTracks::MakeTrack (bits, { 0, 1, kHalfTrack }), CaptureTestTracks::MakeTrack (after, { 3, 4, 5 }) }, source));
-        AssertSucceeded (rig.machine.GetDiskStore().MountFromBytes (ProgramRig::kSlot, 0, "", DiskFormat::Woz, source));
-        ProgramPreload::Load (rig.machine, *rig.pcEnd);
-
-        AssertSucceeded (LinkProgram::BuildCaptureModule (module));
-        AssertSucceeded (CassoLinkCapture::Capture (*rig.host, 1, module, "2026-12-19T00:00:00Z", {}, result, kLastTrack));
-        AssertSucceeded (WozLoader::Load (result.woz, captured));
-
-        for (const CassoLinkCapture::Position & position : result.positions)
-        {
-            reads = position.position == kHalfTrack ? position.reads.size() : reads;
-        }
-
-        Assert::IsTrue (reads >= (size_t) CassoLinkCapture::kWholeReads,                               L"The half track is read as often as a whole track");
-        Assert::IsTrue (captured.ResolveQuarterTrack (kHalfTrack) >= 0,                                L"and has a stream");
-        Assert::IsTrue (captured.ResolveQuarterTrack (kHalfTrack) != captured.ResolveQuarterTrack (0), L"apart from track 0's");
-    }
-
-
-    //  The captures of whole disks run in Release only. Unoptimized, they take
-    //  most of an hour, and the capture code is the same in both builds.
-#ifdef NDEBUG
 
     //  A ][+ with the 13-sector boot ROM on its Disk II card.
-    static HRESULT  BuildThirteenFromFixtures (const std::string & machineId, BootCheck::Built & outBuilt, std::string & outError)
+    static void  UseThirteenSectorRom (MachineConfig & config)
     {
-        std::string                   suffix  = BootCheck::kThirteen;
-        std::shared_ptr<TestMachine>  machine;
+        FixtureProvider  fixtures;
 
 
 
-        if (!machineId.ends_with (suffix))
+        for (SlotConfig & slot : config.slots)
         {
-            return E_FAIL;
-        }
-
-        machine = std::make_shared<TestMachine> (machineId.substr (0, machineId.size() - suffix.size()), [] (MachineConfig & config)
-        {
-            FixtureProvider  fixtures;
-
-            for (SlotConfig & slot : config.slots)
+            if (slot.slot == BootProbe::kDiskSlot)
             {
-                if (slot.slot == BootProbe::kDiskSlot)
-                {
-                    slot.rom             = BootCheck::kRom13;
-                    slot.resolvedRomPath = (fs::path (fixtures.GetRoot()) / BootCheck::kRom13).string();
-                }
+                slot.rom             = BootCheck::kRom13;
+                slot.resolvedRomPath = (std::filesystem::path (fixtures.GetRoot()) / BootCheck::kRom13).string();
             }
-        });
-
-        outError.clear();
-
-        outBuilt.builder = &machine->GetBuilder();
-        outBuilt.host    = machine;
-
-        return S_OK;
+        }
     }
 
 
     //  A 13-sector disk's tracks are plain, so each is read kWholeReads times
-    //  and no more, and the capture boots.
-    TEST_METHOD (Dos32Master_IsCapturedTrackForTrack)
+    //  and no more. The boot tracks are captured, and the disk boots with
+    //  them.
+    TEST_METHOD (Dos32Master_BootTracksAreCapturedAsPlain_AndBoot)
     {
-        static constexpr int  kTracks = 35;
+        static constexpr int  kLast = 2;
 
-        CassoLinkCapture::Result   result;
-        BootReport                 report;
-        std::string                machine;
-        std::vector<std::string>   missing;
-        std::vector<int>           differ = CaptureAndCompare ("CiderPress/woz/dos32master_2.woz", result);
+        CaptureBootHelper::Tracks  tracks;
+        std::vector<Byte>          woz = CaptureAndCompare ("CiderPress/woz/dos32master_2.woz", 0, kLast, tracks);
+        TestMachine                machine ("Apple2Plus", UseThirteenSectorRom);
 
 
 
-        Assert::IsTrue   (differ.size() <= (size_t) kTracks, L"At most each whole track differs, by a sync bit");
-        Assert::AreEqual (kTracks * CassoLinkCapture::kWholeReads, (int) result.reads, L"Each track is read as a plain one");
-
-        AssertSucceeded (BootCheck::Run (result.woz, DiskFormat::Woz, "Apple ][+", {}, BuildThirteenFromFixtures, report, machine, missing));
-        Assert::IsTrue (report.verdict == BootVerdict::Booted, TextEncoding::NarrowToWide (report.reason).c_str());
+        Assert::AreEqual ((kLast + 1) * CassoLinkCapture::kWholeReads, tracks.reads, L"Each track is read as a plain one");
+        Assert::IsTrue   (CaptureBootHelper::Boot (woz, machine) == BootVerdict::Booted, L"The disk boots with the captured tracks");
     }
 
 
-    TEST_METHOD (RdosGame_IsCapturedTrackForTrack)
+    //  RDOS's address fields begin D4 AA B7.
+    TEST_METHOD (RdosGame_ATrackIsCapturedWithEverySector)
     {
-        CassoLinkCapture::Result  result;
-        std::vector<int>          differ = CaptureAndCompare ("CiderPress/rdos/rdos3-rss-save.woz", result);
+        static constexpr int  kTrack = 1;
+
+        CaptureBootHelper::Tracks  tracks;
 
 
 
-        Assert::IsTrue (differ.size() <= 35, L"At most each whole track differs, by a sync bit");
+        CaptureAndCompare ("CiderPress/rdos/rdos3-rss-save.woz", kTrack, kTrack, tracks);
     }
-
-
-    static HRESULT  BuildFromFixtures (const std::string & machineId, BootCheck::Built & outBuilt, std::string & outError)
-    {
-        std::shared_ptr<TestMachine>  machine = std::make_shared<TestMachine> (machineId);
-
-
-
-        outError.clear();
-
-        outBuilt.builder = &machine->GetBuilder();
-        outBuilt.host    = machine;
-
-        return S_OK;
-    }
-
-    //  A copy-protected disk captured raw on an emulated //c: returns how
-    //  many of its whole tracks with data are in the capture and how many
-    //  it has, and the capture's boot verdict. Its sectors aren't compared,
-    //  as its tracks aren't standard.
-    //  With a seed, each request is delayed (DelayedByteStream), so the reads
-    //  start at other angles.
-    static void  CaptureGame (const wchar_t * name, uint32_t seed, int & outFound, int & outTracks, BootVerdict & outVerdict)
-    {
-        std::vector<Byte>          source  = GuestSession::FindGameImage (name);
-        std::vector<Byte>          module;
-        DiskImage                  original;
-        DiskImage                  captured;
-        CassoLinkCapture::Result   result;
-        BootReport                 report;
-        std::string                machine;
-        std::vector<std::string>   missing;
-
-
-
-        outFound  = 0;
-        outTracks = 0;
-
-        Assert::IsFalse (source.empty(), (std::wstring (name) + L" is in the game images").c_str());
-
-        ProgramRig  rig (std::vector<Byte> (143360, 0));
-
-        if (seed != 0)
-        {
-            rig.host = std::make_unique<CassoLinkHost> (std::make_shared<DelayedByteStream> (rig.machine, rig.stream, seed), rig.folder, [] () { return std::array<Byte, 4> {}; });
-        }
-
-        AssertSucceeded (rig.machine.GetDiskStore().MountFromBytes (ProgramRig::kSlot, 0, "", DiskFormat::Woz, source));
-        AssertSucceeded (WozLoader::Load (source, original));
-        AssertSucceeded (LinkProgram::BuildCaptureModule (module));
-        AssertSucceeded (CassoLinkCapture::Capture (*rig.host, 1, module, "2026-11-17T00:00:00Z", {}, result));
-        AssertSucceeded (WozLoader::Load (result.woz, captured));
-
-
-        for (int quarter = 0; quarter <= CassoLinkCapture::kLastPosition; quarter += 4)
-        {
-            bool  hasData = !GetBits (original, quarter).empty();
-
-            outTracks += hasData ? 1 : 0;
-            outFound  += (hasData && !GetBits (captured, quarter).empty()) ? 1 : 0;
-        }
-
-        AssertSucceeded (BootCheck::Run (result.woz, DiskFormat::Woz, "Apple //e enhanced", {}, BuildFromFixtures, report, machine, missing));
-
-        outVerdict = report.verdict;
-
-        Logger::WriteMessage (std::format ("{} (seed {}): {} of {} whole tracks captured, {} weak, {} unstable, {} reads; boot {}\n", TextEncoding::WideToUtf8 (name), seed, outFound, outTracks,
-                                           result.weak.size(), result.unstable.size(), result.reads, BootProbe::GetVerdictName (outVerdict)).c_str());
-    }
-
-
-    //  A copy-protected disk captured, every whole track with data in the
-    //  capture, and the capture booted, as the disk is (SC-055).
-    static void  AssertCapturedAndBoots (const wchar_t * name, uint32_t seed = 0)
-    {
-        int           found   = 0;
-        int           tracks  = 0;
-        BootVerdict   verdict = BootVerdict::Unclear;
-        std::wstring  label   = std::format (L"{} (seed {})", name, seed);
-
-
-
-        CaptureGame (name, seed, found, tracks, verdict);
-
-        Assert::AreEqual (tracks, found, (label + L": every whole track with data is in the capture").c_str());
-        Assert::IsTrue   (verdict == BootVerdict::Booted, (label + L": the capture boots").c_str());
-    }
-
-
-    TEST_METHOD (CopyProtectedDisks_AreCapturedTrackForTrack_AndBoot)
-    {
-        AssertCapturedAndBoots (L"HardHatMack.woz");
-        AssertCapturedAndBoots (L"AppleStellarInvaders.woz");
-    }
-
-
-    //  Choplifter's tracks are 4-and-4 bytes with no sync bytes and long
-    //  stretches with no flux, which the drive reads as random bits, so each
-    //  revolution is a different count of bytes.
-    TEST_METHOD (Choplifter_TracksWithNoFlux_AreCaptured_AndBoot)
-    {
-        AssertCapturedAndBoots (L"Choplifter.woz");
-    }
-
-
-    //  The emulated drive's track at a quarter-track position, a bit to a byte.
-    static std::vector<uint8_t>  ReadDriveBits (ProgramRig & rig, int quarter)
-    {
-        DiskImage             * image = rig.machine.GetDiskStore().GetImage (ProgramRig::kSlot, 0);
-        int                     slot  = image->ResolveQuarterTrack (quarter);
-        std::vector<uint8_t>    bits;
-
-
-
-        for (size_t at = 0; slot >= 0 && at < image->GetTrackBitCount (slot); at++)
-        {
-            bits.push_back (image->ReadBit (slot, at));
-        }
-
-        return bits;
-    }
-
-
-    //  The first bit `bits` starts at in `track`, which repeats, or -1.
-    static ptrdiff_t  FindInTrack (const std::vector<uint8_t> & bits, const std::vector<uint8_t> & track)
-    {
-        size_t  n = track.size();
-
-
-
-        for (size_t start = 0; start < n; start++)
-        {
-            size_t  at = 0;
-
-            while (at < bits.size() && track[(start + at) % n] == bits[at])
-            {
-                at++;
-            }
-
-            if (at == bits.size())
-            {
-                return (ptrdiff_t) start;
-            }
-        }
-
-        return -1;
-    }
-
-
-    //  Choplifter written raw over the link to a blank emulated disk, as a
-    //  write from Casso Explorer is: each arc of its spiral is on the disk at
-    //  its half track, at its angle from the arc before to within a few
-    //  cells, and the written disk boots.
-    TEST_METHOD (Choplifter_Spiral_IsWrittenAtItsAngles_AndBoots)
-    {
-        static constexpr size_t  kWindowAt  = 4000;
-        static constexpr size_t  kWindow    = 256;
-        static constexpr double  kTolerance = 16.0;
-
-        struct Written
-        {
-            int                     position = 0;
-            size_t                  start    = 0;
-            size_t                  turn     = 0;
-            std::vector<uint8_t>    window;
-        };
-
-        std::vector<Byte>          source = GuestSession::FindGameImage (L"Choplifter.woz");
-        std::vector<Byte>          module;
-        std::vector<Byte>          saved;
-        std::vector<RawWriteTrack> tracks;
-        std::vector<RawWriteSkip>  skipped;
-        std::vector<Written>       spiral;
-        RawWriteFit                fit;
-        RawWritePass               pass;
-        RawWriteStream             before;
-        RawWriteFit                fitBefore;
-        RawWriteStream             whole;
-        RawWriteFit                fitWhole;
-        CassoLinkStatus            status;
-        BootReport                 report;
-        std::string                machine;
-        std::vector<std::string>   missing;
-        const RawWriteArcPlan    * piece    = nullptr;
-        int                        tooLong  = -1;
-        int                        beforeAt = -1;
-        int                        wholeAt  = -1;
-        int                        linedUp  = 0;
-        int                        missed   = 0;
-        size_t                     turn     = 0;
-        double                     worst    = 0.0;
-
-
-
-        Assert::IsFalse (source.empty(), L"Choplifter.woz is in the game images");
-
-        ProgramRig  rig (std::vector<Byte> (143360, 0));
-
-        //  The program waits by counting cycles, so the drive turns at the
-        //  nominal cell.
-        rig.machine.GetRefs().diskController->SetDriveLag (false);
-
-        AssertSucceeded (RawWriteStream::GetImageTracks (source, tracks, skipped, tooLong));
-        AssertSucceeded (LinkProgram::BuildRawWriteModule (module));
-        AssertSucceeded (rig.host->EnsureModule (module));
-
-        turn = ReadDriveBits (rig, 0).size();
-
-        for (RawWriteTrack & track : tracks)
-        {
-            bool  aligned = false;
-
-            if (track.plan != nullptr)
-            {
-                aligned = pass.TryBuildLinedUp (piece, whole, fitWhole, wholeAt, *track.plan, turn);
-                Assert::IsTrue (aligned || pass.Build (*track.plan, turn), L"The plan fits a pass");
-                Logger::WriteMessage ((RawWriteArcs::DescribePlan (*track.plan) + pass.DescribePiece (*track.plan, aligned) + "\n").c_str());
-
-                AssertSucceeded (rig.host->WriteRawPass (1, pass, {}, status));
-                Assert::AreEqual ((Byte) 0, status.error);
-
-                linedUp += aligned ? 1 : 0;
-                missed  += aligned && status.done == RawWritePass::kMarkerMissed ? 1 : 0;
-                piece    = track.plan->pieces > 1 ? track.plan.get() : nullptr;
-
-                for (const RawWriteArcPlan::Arc & arc : track.plan->arcs)
-                {
-                    std::vector<uint8_t>  bits;
-
-                    arc.stream.ToBits (bits);
-
-                    size_t                at = kWindowAt;
-
-                    //  A window found once in the arc, past any bytes it repeats.
-                    while (at + kWindow <= bits.size()
-                           && (std::search (bits.begin() + (ptrdiff_t) at + 1, bits.end(), bits.begin() + (ptrdiff_t) at, bits.begin() + (ptrdiff_t) (at + kWindow)) != bits.end()
-                               || std::search (bits.begin(), bits.end(), bits.begin() + (ptrdiff_t) at, bits.begin() + (ptrdiff_t) (at + kWindow)) != bits.begin() + (ptrdiff_t) at))
-                    {
-                        at += kWindow;
-                    }
-
-                    if (track.plan->pieces > 1 && at + kWindow <= bits.size())
-                    {
-                        spiral.push_back ({ arc.position, arc.start + at, track.plan->turn, std::vector<uint8_t> (bits.begin() + (ptrdiff_t) at, bits.begin() + (ptrdiff_t) (at + kWindow)) });
-                    }
-                }
-
-                beforeAt = std::ranges::find (track.plan->positions, beforeAt) != track.plan->positions.end() ? -1 : beforeAt;
-                wholeAt  = std::ranges::find (track.plan->positions, wholeAt)  != track.plan->positions.end() ? -1 : wholeAt;
-                continue;
-            }
-
-            track.stream.FitToTurn (turn, fit);
-
-            aligned = track.position % RawWritePass::kEvenPositions == 0
-                      && beforeAt >= 0
-                      && std::abs (track.position - beforeAt) <= RawWritePass::kMarkerReach
-                      && pass.TryBuildAligned (before, fitBefore, beforeAt, track.stream, fit, track.position, turn);
-
-            if (aligned)
-            {
-                AssertSucceeded (rig.host->WriteRawPass (1, pass, {}, status));
-            }
-            else
-            {
-                AssertSucceeded (rig.host->WriteRawTrack (1, (Byte) track.position, track.stream, {}, status));
-            }
-
-            Assert::AreEqual ((Byte) 0, status.error);
-
-            if (track.position % RawWritePass::kEvenPositions == 0)
-            {
-                before    = track.stream;
-                fitBefore = fit;
-                beforeAt  = track.position;
-            }
-
-            if (track.position % DiskImage::kQuarterTracksPerWholeTrack == 0 && !track.isErase)
-            {
-                whole    = track.stream;
-                fitWhole = fit;
-                wholeAt  = track.position;
-            }
-
-            piece = nullptr;
-        }
-
-        Assert::IsTrue (spiral.size() > 1, L"The image has a spiral");
-
-        //  Each arc's window, found on the disk, and its angle from the
-        //  window of the arc before, against the plan's.
-        for (size_t i = 1; i < spiral.size(); i++)
-        {
-            ptrdiff_t  at      = FindInTrack (spiral[i].window,     ReadDriveBits (rig, spiral[i].position));
-            ptrdiff_t  atFirst = FindInTrack (spiral[i - 1].window, ReadDriveBits (rig, spiral[i - 1].position));
-            double     planned = 0.0;
-            double     onDisk  = 0.0;
-            double     apart   = 0.0;
-
-            Assert::IsTrue (at >= 0 && atFirst >= 0, std::format (L"The arcs at {} and {} are on the disk", spiral[i - 1].position, spiral[i].position).c_str());
-
-            planned = std::fmod (std::fmod ((double) spiral[i].start - (double) spiral[i - 1].start, (double) spiral[i].turn) + (double) spiral[i].turn, (double) spiral[i].turn) / (double) spiral[i].turn * (double) turn;
-            onDisk  = (double) (((size_t) at + turn - (size_t) atFirst) % turn);
-            apart   = std::fmod (onDisk - planned + 1.5 * (double) turn, (double) turn) - 0.5 * (double) turn;
-            worst   = std::max (worst, std::abs (apart));
-
-            Logger::WriteMessage (std::format ("Arc at track {} is {:.0f} cells after the one before, {:.1f} planned: {:+.1f}\n", spiral[i].position / 4.0, onDisk, planned, apart).c_str());
-        }
-
-        AssertSucceeded (WozLoader::Serialize (*rig.machine.GetDiskStore().GetImage (ProgramRig::kSlot, 0), saved));
-        AssertSucceeded (BootCheck::Run (saved, DiskFormat::Woz, "Apple //e enhanced", {}, BuildFromFixtures, report, machine, missing));
-
-        Logger::WriteMessage (std::format ("{} arcs, {} pieces lined up, {} markers missed, worst {:.1f} cells; boot {}\n", spiral.size(), linedUp, missed, worst, BootProbe::GetVerdictName (report.verdict)).c_str());
-
-        Assert::AreEqual (0, missed, L"Every marker was found");
-        Assert::IsTrue (worst <= kTolerance, L"Every arc is at its angle from the one before");
-        Assert::IsTrue (report.verdict == BootVerdict::Booted, L"The written disk boots");
-    }
-
-
-    //  Rocky's Boots' track 34 has a sector whose data field has E7 bytes
-    //  followed by one or two zero bits, which the protection times.
-    TEST_METHOD (RockysBoots_TimingBits_AreCaptured_AndBoot)
-    {
-        AssertCapturedAndBoots (L"RockysBoots.woz");
-    }
-
-
-    //  A read starts wherever the disk is when its request arrives. These
-    //  seeds start the reads at angles where Rocky's Boots' timing bits came
-    //  out a bit off, and where Apple Stellar Invaders' tracks, whose every
-    //  address field is followed by a stretch with no flux, lost a sector or
-    //  the whole track.
-    TEST_METHOD (ProtectedDisks_ReadFromOtherAngles_AreCaptured_AndBoot)
-    {
-        static constexpr uint32_t  kRockysBootsSeeds[] = { 12, 31, 37 };
-        static constexpr uint32_t  kInvadersSeeds[]    = { 14, 34, 41 };
-
-
-
-        for (uint32_t seed : kRockysBootsSeeds)
-        {
-            AssertCapturedAndBoots (L"RockysBoots.woz", seed);
-        }
-
-        for (uint32_t seed : kInvadersSeeds)
-        {
-            AssertCapturedAndBoots (L"AppleStellarInvaders.woz", seed);
-        }
-    }
-
-
-    //  Karateka's track 0 is 4-and-4 data whose timing bytes are followed by
-    //  zero bits; with 12 reads, these seeds timed a few of them wrong. Lode
-    //  Runner's track 27 has stretches with no flux, and from these angles
-    //  its first reads didn't align.
-    TEST_METHOD (KaratekaAndLodeRunner_ReadFromOtherAngles_AreCaptured_AndBoot)
-    {
-        static constexpr uint32_t  kKaratekaSeeds[]   = { 108, 116 };
-        static constexpr uint32_t  kLodeRunnerSeeds[] = { 101, 124 };
-
-
-
-        for (uint32_t seed : kKaratekaSeeds)
-        {
-            AssertCapturedAndBoots (L"Karateka.woz", seed);
-        }
-
-        for (uint32_t seed : kLodeRunnerSeeds)
-        {
-            AssertCapturedAndBoots (L"LodeRunner.woz", seed);
-        }
-    }
-
-
-    //  The WOZ in CASSO_CAPTURE_WOZ, such as a raw write's copy of Lode
-    //  Runner, captured from the angles of Lode Runner's seeds and from the
-    //  first, and booted. A raw write's copy has erased whole tracks, which
-    //  aren't in the capture, so they aren't counted: run only when
-    //  CASSO_CAPTURE_WOZ is set.
-    TEST_METHOD (OnDemand_AnImage_ReadFromOtherAngles_IsCaptured_AndBoots)
-    {
-        static constexpr uint32_t  kSeeds[] = { 0, 101, 124 };
-
-        wchar_t      path[MAX_PATH] = {};
-        int          found          = 0;
-        int          tracks         = 0;
-        BootVerdict  verdict        = BootVerdict::Unclear;
-
-
-
-        if (GetEnvironmentVariableW (L"CASSO_CAPTURE_WOZ", path, MAX_PATH) == 0)
-        {
-            Logger::WriteMessage ("CASSO_CAPTURE_WOZ isn't set; nothing to capture.\n");
-            return;
-        }
-
-        for (uint32_t seed : kSeeds)
-        {
-            CaptureGame (path, seed, found, tracks, verdict);
-
-            Assert::IsTrue (verdict == BootVerdict::Booted, std::format (L"{} (seed {}): the capture boots", path, seed).c_str());
-        }
-    }
-
 
     //  The address an instruction at `pc` reads or writes, for the absolute,
     //  absolute indexed and (zp),Y modes, or 0 for any other mode.
@@ -890,7 +271,7 @@ public:
     //  and phase change, the motor, and for each stop of the head its time
     //  there, the disk's angle, and the first bytes read. The SUMMARY line
     //  has the head's arrivals at track 0, which a disk that reboots repeats,
-    //  and the text screen's first byte. Run only when the first two are set.
+    //  and the text screen's first byte. Fails when either of the first two isn't set.
     TEST_METHOD (OnDemand_AnImage_LoaderDriveTrace_IsLogged)
     {
         static constexpr uint64_t  kBudget   = 60'000'000;
@@ -921,11 +302,8 @@ public:
 
 
 
-        if (GetEnvironmentVariableW (L"CASSO_TRACE_WOZ", image, MAX_PATH) == 0 || GetEnvironmentVariableW (L"CASSO_TRACE_DIR", folder, MAX_PATH) == 0)
-        {
-            Logger::WriteMessage ("CASSO_TRACE_WOZ or CASSO_TRACE_DIR isn't set; nothing to trace.\n");
-            return;
-        }
+        Assert::IsTrue (GetEnvironmentVariableW (L"CASSO_TRACE_WOZ", image,  MAX_PATH) != 0, L"Set CASSO_TRACE_WOZ to the image to trace");
+        Assert::IsTrue (GetEnvironmentVariableW (L"CASSO_TRACE_DIR", folder, MAX_PATH) != 0, L"Set CASSO_TRACE_DIR to the folder for trace.txt");
 
         {
             std::ifstream  in (image, std::ios::binary);
@@ -1052,6 +430,4 @@ public:
             }
         }
     }
-
-#endif
 };

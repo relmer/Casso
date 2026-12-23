@@ -673,10 +673,10 @@ Two specific practices fall out of this:
 - Toolset: v145 (VS 2026)
 - **Run suites, analysis builds and the merge gate with `scripts\RunJob.ps1`**
   (`unit`, `asan`, `scenario`, `analysis`, `release` or `gate`). It sends large
-  jobs to a build machine when one is set, unless the wait there is long and
-  this machine is idle. It sends small ones there when this machine is busy. It
-  returns the real exit code. Exit code 125 is no result,
-  not a pass or a failure: run it once more, then add `-Where Here`. Use
+  jobs to a build machine when one is set, and small ones when this machine is
+  busy. A job in line there moves here when this machine is idle, but not with
+  `-Where Remote`, so don't pass that without a reason. It returns the real exit
+  code. Exit code 125 is no result, not a pass or a failure: run it once more, then add `-Where Here`. Use
   `Build.ps1` for a program to run here, and stay on this machine for anything
   that needs a real drive, serial port, USB or a window to look at. Details are
   in `docs/testing.md`

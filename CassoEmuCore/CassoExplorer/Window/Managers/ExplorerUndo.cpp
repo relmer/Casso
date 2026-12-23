@@ -257,7 +257,13 @@ HRESULT ExplorerUndo::UndoHostRename (const ExplorerUndoStep & step)
 
 HRESULT ExplorerUndo::UndoHostCreate (const ExplorerUndoStep & step)
 {
-    return m_context.shellVerbs.RecycleCopies (m_context.window.GetHwnd(), step.paths);
+    HRESULT  hr = m_context.shellVerbs.RecycleCopies (m_context.window.GetHwnd(), step.paths);
+
+
+
+    m_context.manifestSync.NoteDeletes (step.paths);
+
+    return hr;
 }
 
 
@@ -272,7 +278,8 @@ HRESULT ExplorerUndo::UndoHostCreate (const ExplorerUndoStep & step)
 
 HRESULT ExplorerUndo::UndoHostMove (const ExplorerUndoStep & step)
 {
-    HRESULT  hr = m_context.shellVerbs.MoveItemsTo (m_context.window.GetHwnd(), step.paths, step.sources);
+    IShellItemVerbs::PasteResult  moved;
+    HRESULT                       hr    = m_context.shellVerbs.MoveItemsTo (m_context.window.GetHwnd(), step.paths, step.sources, moved);
 
 
 
@@ -280,6 +287,8 @@ HRESULT ExplorerUndo::UndoHostMove (const ExplorerUndoStep & step)
     {
         m_context.actions.GetA2retroNet().NoteMove (step.paths[i], step.sources[i]);
     }
+
+    m_context.manifestSync.NoteTransfers (moved);
 
     return hr;
 }

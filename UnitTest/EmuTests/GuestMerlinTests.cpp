@@ -29,12 +29,24 @@ public:
 
     TEST_METHOD (MerlinLoadsASourcePutBackOntoItsProDosDisk)
     {
-        PutBack        putBack = MakeDiskWithPutBackSource();
+        PutBack        putBack = MakeDiskWithPutBackSource ("Disks/Merlin-proProdos2.33-a.dsk", VolumeKind::ProDos, "SOURCE", "PI.NAMES.S");
         GuestHardDisk  disk (putBack.disk);
 
 
 
         LoadAndList (disk.GetMachine(), "SOURCE/CASSO\r", putBack);
+    }
+
+
+    TEST_METHOD (MerlinLoadsASourcePutBackOntoItsDos33Disk)
+    {
+        PutBack      putBack = MakeDiskWithPutBackSource (GuestProgramRig::kDos33Fixture, VolumeKind::Dos33, "", "PI.LOOK.S");
+        TestMachine  machine ("Apple2eEnhanced", TestMachine::Slots::DiskOnly);
+
+
+
+        GuestProgramRig::StartDos33 (machine, putBack.disk);
+        LoadAndList (machine, "CASSO\r", putBack);
     }
 
 
@@ -75,17 +87,17 @@ private:
     }
 
 
-    //  Merlin's disk with a source from its SOURCE folder copied out as text
-    //  and put back in the folder as CASSO.S, as the bytes of a .dsk.
-    static PutBack  MakeDiskWithPutBackSource()
+    //  Merlin's disk with `source` from `folder` copied out as text and put
+    //  back in the folder as CASSO.S, as the bytes of a .dsk. An empty folder
+    //  is the volume's catalog.
+    static PutBack  MakeDiskWithPutBackSource (const char * fixture, VolumeKind kind, const std::string & folder, const std::string & source)
     {
         constexpr const char *  kFileName      = "merlin.dsk";
-        constexpr const char *  kFolder        = "SOURCE";
-        constexpr const char *  kSource        = "PI.NAMES.S";
         constexpr const char *  kByteOrderMark = "\xEF\xBB\xBF";
         constexpr const char *  kBlanks        = " \r\n";
 
-        std::vector<Byte>         bytes   = GuestProgramRig::OpenFixture ("Disks/Merlin-proProdos2.33-a.dsk");
+        const std::string         prefix  = folder.empty() ? "" : folder + "/";
+        std::vector<Byte>         bytes   = GuestProgramRig::OpenFixture (fixture);
         std::vector<Byte>         sectors;
         std::vector<Byte>         written;
         std::vector<Byte>         text;
@@ -105,22 +117,23 @@ private:
 
         AssertSucceeded (VolumeImage::Load (bytes, kFileName, sectors, report));
 
-        volume = VolumeImage::CreateVolume (VolumeKind::ProDos, sectors);
+        volume = VolumeImage::CreateVolume (kind, sectors);
         Assert::IsNotNull (volume.get());
-        AssertSucceeded   (volume->EnumerateDirectory (FilePath::Parse (kFolder), listing));
+        AssertSucceeded   (folder.empty() ? volume->Enumerate (listing) : volume->EnumerateDirectory (FilePath::Parse (folder), listing));
 
-        auto  entry = std::ranges::find (listing.entries, kSource, &FileEntry::name);
+        auto  entry = std::ranges::find (listing.entries, source, &FileEntry::name);
 
         Assert::IsTrue  (entry != listing.entries.end(), L"the disk has the source");
-        AssertSucceeded (volume->Read (FilePath::Parse ("SOURCE/PI.NAMES.S"), payload));
+        AssertSucceeded (volume->Read (FilePath::Parse (prefix + source), payload));
 
-        format = FileFormatTable::Identify (*entry, VolumeKind::ProDos, payload.bytes);
+        format = FileFormatTable::Identify (*entry, kind, payload.bytes);
         Assert::IsTrue (format == FileFormat::Merlin, L"the file is a Merlin source");
 
-        AssertSucceeded (FileFormatTable::Decode (format, payload.bytes, FileFacts::From (*entry, VolumeKind::ProDos), DecodeOptions(), decoded, error));
+        AssertSucceeded (FileFormatTable::Decode (format, payload.bytes, FileFacts::From (*entry, kind), DecodeOptions(), decoded, error));
         AssertSucceeded (FileFormatTable::Export (decoded, text));
-        AssertSucceeded (FileFormatTable::Import (format, VolumeKind::ProDos, text, imported, error));
-        AssertSucceeded (volume->Write (FilePath::Parse ("SOURCE/CASSO.S"), imported, written));
+        AssertSucceeded (FileFormatTable::Import (format, kind, text, imported, error));
+        Assert::IsTrue  (imported.bytes == payload.bytes, L"the file put back is the file copied out");
+        AssertSucceeded (volume->Write (FilePath::Parse (prefix + "CASSO.S"), imported, written));
         AssertSucceeded (VolumeImage::Save (bytes, kFileName, written, putBack.disk, reason));
 
         exported.assign (text.begin(), text.end());

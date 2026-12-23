@@ -594,3 +594,128 @@ void FullSendManifest::RestoreRows (const FullSendRemoval & removal)
 
     std::stable_sort (m_rows.begin(), m_rows.end(), [] (const FullSendRow & a, const FullSendRow & b) { return a.sequence < b.sequence; });
 }
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  FullSendManifest::HasImageRow
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool FullSendManifest::HasImageRow (const std::string & name) const
+{
+    return !name.empty() && std::any_of (m_rows.begin(), m_rows.end(), [&name] (const FullSendRow & row) { return _stricmp (row.file.c_str(), name.c_str()) == 0; });
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  FullSendManifest::HasSameImageRow
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool FullSendManifest::HasSameImageRow (const std::string & name, const FullSendImageRows & image) const
+{
+    return std::any_of (m_rows.begin(), m_rows.end(), [&name, &image] (const FullSendRow & row)
+    {
+        return _stricmp (row.file.c_str(), name.c_str()) == 0 && row.hash == image.hash && row.fingerprint == image.fingerprint;
+    });
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  FullSendManifest::GetImageRows
+//
+//  The rows a deletion of the image would remove, so a duplicate with no file
+//  is included only when no other file has the image.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+FullSendImageRows FullSendManifest::GetImageRows (const std::string & name) const
+{
+    FullSendImageRows  image;
+    FullSendManifest   rest     = *this;
+    std::string        original;
+
+
+
+    if (!HasImageRow (name))
+    {
+        return image;
+    }
+
+    image.rows = rest.RemoveImage (name).removed;
+
+    for (const FullSendRow & row : image.rows)
+    {
+        if (!row.file.empty())
+        {
+            image.fingerprint = row.fingerprint;
+            image.hash        = row.hash;
+            image.statusAlone = row.status;
+            original          = row.duplicateOf;
+        }
+    }
+
+    if (image.statusAlone == kStatusDuplicate)
+    {
+        image.statusAlone = kStatusSent;
+
+        for (const FullSendRow & row : m_rows)
+        {
+            bool  isOriginal = !original.empty() && _stricmp (row.file.c_str(), original.c_str()) == 0 && row.status != kStatusDuplicate;
+
+            image.statusAlone = isOriginal ? row.status : image.statusAlone;
+        }
+    }
+
+    return image;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  FullSendManifest::AddImageRows
+//
+//  A row's sequence stays the same when no row has it, since the image's file
+//  name often starts with it. Otherwise it is the next one.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void FullSendManifest::AddImageRows (const FullSendImageRows & image, const std::string & name, const std::string & original)
+{
+    for (FullSendRow row : image.rows)
+    {
+        bool  isTaken = std::any_of (m_rows.begin(), m_rows.end(), [&row] (const FullSendRow & other) { return other.sequence == row.sequence; });
+
+        if (row.file.empty())
+        {
+            row.duplicateOf = name;
+        }
+        else
+        {
+            row.file        = name;
+            row.duplicateOf = original;
+            row.status      = original.empty() ? image.statusAlone : row.status;
+        }
+
+        row.sequence = isTaken ? GetNextSequence() : row.sequence;
+
+        m_rows.push_back (row);
+    }
+
+    std::stable_sort (m_rows.begin(), m_rows.end(), [] (const FullSendRow & a, const FullSendRow & b) { return a.sequence < b.sequence; });
+}

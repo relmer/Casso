@@ -1,7 +1,7 @@
 #include "Pch.h"
 
+#include "CiderPressFixture.h"
 #include "EhmTestHelper.h"
-#include "FixtureProvider.h"
 #include "Core/TextEncoding.h"
 #include "Devices/Disk/FilePath.h"
 #include "Machines/Apple2/Common/IVolume.h"
@@ -22,7 +22,7 @@ namespace fs = std::filesystem;
 //  CiderPress II's RDOS save disks, read by Casso and compared with the files
 //  CiderPress II extracts from them. The disks come from
 //  scripts/FetchCiderPressTestFiles.ps1, and its -Extract switch writes
-//  CiderPress II's extraction; each test is skipped when either is absent.
+//  CiderPress II's extraction. A missing disk or extraction is a failure.
 //
 //  CiderPress II extracts every sector of a T file. Casso ends a T file at its
 //  first $00, so a T file is compared up to that byte.
@@ -32,8 +32,6 @@ namespace fs = std::filesystem;
 TEST_CLASS (RdosTests)
 {
 public:
-
-    static constexpr const char *  kRoot = "CiderPress";
 
     //  A NAPS name, `NAME#TTAAAA`, with `%xx` for a character a PC name can't
     //  have.
@@ -70,31 +68,15 @@ public:
 
     static void CompareWithExtraction (const std::string & image, RdosVolume::Layout layout)
     {
-        FixtureProvider           fixtures;
-        std::vector<Byte>         bytes;
+        std::vector<Byte>         bytes     = CiderPressFixture::RequireFile ("rdos/" + image);
+        fs::path                  extracted = CiderPressFixture::RequireExtraction (image);
         std::vector<Byte>         sectors;
         std::unique_ptr<IVolume>  volume;
         SectorDecodeReport        report;
-        fs::path                  extracted = fs::path (fixtures.GetRoot()) / kRoot / "extracted" / fs::path (image).stem();
         size_t                    compared  = 0;
         std::string               mismatches;
-        HRESULT                   hrOpen    = S_OK;
 
 
-
-        hrOpen = fixtures.OpenFixture (std::string (kRoot) + "/rdos/" + image, bytes);
-
-        if (FAILED (hrOpen))
-        {
-            Logger::WriteMessage (std::format ("SKIPPED: {} is not on this machine; run scripts/FetchCiderPressTestFiles.ps1\n", image).c_str());
-            return;
-        }
-
-        if (!fs::exists (extracted))
-        {
-            Logger::WriteMessage ("SKIPPED: CiderPress II's extraction is absent; run scripts/FetchCiderPressTestFiles.ps1 -Extract\n");
-            return;
-        }
 
         AssertSucceeded (VolumeImage::Load (bytes, image, sectors, report));
         Assert::IsTrue (VolumeImage::DetectFilesystem (sectors) == VolumeKind::Rdos);

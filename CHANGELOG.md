@@ -41,6 +41,8 @@ Entries before versioning was introduced use dates only.
   Persia: six sectors of three pages each, checked by checksum.
 - Check a captured RW18 track by its sector checksums, so a good track is
   not read again or reported as unstable.
+- List a damaged track that is missing from a raw capture in the image's notes,
+  the capture's results, and the Full Send window and manifest.
 - Block the characters Windows doesn't allow in a file name when renaming a
   file in a folder, and list them in a tip, like File Explorer.
 - Add an icon for Full Send reads files.
@@ -90,7 +92,9 @@ Entries before versioning was introduced use dates only.
 - GH #204: Capture plain 13-sector disks, and disks Casso formatted, over CassoLink with far fewer reads.
 - Rename a disk image's reads file with it, and update the Full Send list and
   manifest to match.
-- Hide the Full Send folder's manifest file.
+- Move or copy a disk image's Full Send manifest rows and reads file with it to
+  another folder.
+- Hide the Full Send folder's manifest file when it is created.
 - Name a raw capture's reads file `foo.reads` instead of `foo.woz.reads`.
 
 ### Fixed
@@ -112,6 +116,8 @@ Entries before versioning was introduced use dates only.
   and stop a SmartPort write when the program runs out of bytes.
 - Erase the written stretch from the data a half track to either side of a
   disk write, as a real drive's head does.
+- Boot a copy of a disk with an extra-wide track, such as Archon, that was
+  written over a link to an emulated drive.
 - Mount 5.25-inch 2IMG images (`.2mg` and `.2img`) in the Disk II drives.
 - Mount DOS 3.2 13-sector images (`.d13`) in the Disk II drives, and save
   changes to them.
@@ -137,6 +143,19 @@ Entries before versioning was introduced use dates only.
   Ultima IV, which could fail to boot though the floppy did.
 - Fix raw writes that started inside a sector, which broke the sector at the
   start of the track.
+- Fix raw writes of 13-sector disks, and of tracks with short sectors, that
+  could start inside a sector or cut bytes from the end of the track.
+- Fix Full Send so that it waits for a new image's boot check when the image
+  has the name of one booted earlier in the session.
+- Fix raw captures that left out a damaged track whose sectors read differently
+  on every turn.
+- Fix Read again with Automatic protection on, so that it saves a sector image
+  with the unreadable sectors as zeros. It captured the disk raw instead.
+- Fix raw writes of disks with an extra-wide track, such as Archon, by writing
+  it as one track. If a track can't be written as one, the write's result lists
+  it.
+- Fix raw writes of Ultima IV that could start inside a sector on a drive that
+  turns fast.
 - Switch to the tab already open on a folder or disk image when a command
   line, a copied folder, or a shell folder name opens it, instead of adding
   another tab.
@@ -195,11 +214,22 @@ Entries before versioning was introduced use dates only.
   the boot check, instead of showing the old result.
 - Return the Apple to its CassoLink screen when Casso Explorer reconnects after
   a Full Send.
+- Fix an Apple's disk listings that were out of date after its CassoLink
+  connection dropped for a moment.
 - Preserve a disk image's modified time when saving its thumbnail, and stop
   two copies of Casso Explorer from rewriting each other's thumbnails.
 - Fix scrolling to the end of a folder grouped by date.
 - Fix high CPU use and jerky window drags with a large file in the preview.
 - Stop the status bar shimmer while a transfer window is open.
+- Rename another disk's leftover `.reads` file to `name (2).reads` when a raw
+  capture is renamed to its name, so a capture isn't paired with another
+  disk's reads.
+- Fix problem reports about a sector image that included the reads of a raw
+  capture with the same name.
+- Fix a rename that also changed any longer file name ending with the old name
+  in the Full Send window's activity.
+- Fix boot results that were set on a renamed image when a new image was saved
+  with its old name.
 
 #### CassoCli
 

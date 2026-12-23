@@ -90,6 +90,10 @@ public:
 
     LinkState  GetState    () const { return m_connector.m_state; }
 
+    //  How many times the session has connected. A line can drop and connect
+    //  again between two calls to GetState, and only this count changes.
+    uint32_t  GetConnectionCount () const { return m_connector.m_connections; }
+
     //  Whether ADTPro's own client is on the line instead of Casso's. The
     //  session goes on serving it, and opening goes on waiting for Casso's
     //  program.

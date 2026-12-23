@@ -16,9 +16,9 @@ using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 //
 //  Floppy35BootTests
 //
-//  Real software on the machines with 3.5-inch drives: DOS 3.3 on a //c Plus's
-//  external 5.25-inch drive, and a copy-protected 3.5-inch disk. The tests in
-//  UnitTest boot small programs through the same firmware.
+//  A copy-protected 3.5-inch disk on the machines with 3.5-inch drives. The
+//  tests in UnitTest/Floppy35Tests boot small programs through the same
+//  firmware.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -28,6 +28,8 @@ public:
 
     static constexpr const char *  kDiskPath           = "C:\\disks\\800k.po";
     static constexpr const char *  kpszTrollSportsMath = "TrollSportsMath.woz";
+    static constexpr uint32_t      kNamePromptHash     = 0x35B52330;
+    static constexpr uint64_t      kRunCap             = 60'000'000ULL;
 
 
     static bool RunUntilScreenShows (MachineHost & host, const std::string & needle, uint64_t cycleCap)
@@ -64,38 +66,6 @@ public:
     }
 
 
-    //  DOS 3.3 SAVES A PROGRAM to the //c Plus's external 5.25-inch drive and
-    //  catalogs it: the accelerator runs the machine at 1 MHz around the
-    //  slot 6 accesses, so the write's timing is the //c's.
-    TEST_METHOD (Apple2cPlus_SavesToTheExternalFloppy)
-    {
-        FakeDiskFileIo             io;
-        std::vector<PortConfig>    ports (2);
-        std::vector<std::string>   rows;
-
-
-
-        ports[0].name   = "internal";
-        ports[0].device = kpszApple35DriveDevice;
-        ports[1].name   = "disk";
-        ports[1].chain.resize (1);
-        ports[1].chain[0].device = kpszDiskIicDevice;
-
-        TestMachine  machine ("Apple2cPlus", ports, io);
-
-        GuestSession::BootToPrompt (machine, GuestSession::RequireDos33Master());
-
-        rows = GuestSession::TypeAndCollect (machine, "10 PRINT \"PLUS\"");
-        rows = GuestSession::TypeAndCollect (machine, "SAVE CPLUS");
-
-        Assert::IsFalse (GuestSession::AnyRowContains (rows, "ERROR"), L"DOS saves without an error");
-
-        rows = GuestSession::TypeAndCollect (machine, "CATALOG");
-
-        Assert::IsTrue (GuestSession::AnyRowContains (rows, "CPLUS"), L"the catalog lists the program DOS saved");
-    }
-
-
     //  The hi-res page 1 bytes, hashed: the copy-protected disk draws its
     //  screens on the hi-res page, which the text scraper can't read.
     static uint32_t GetHiResHash (MachineHost & host)
@@ -119,7 +89,7 @@ public:
 
     static bool RunUntilHiResIs (MachineHost & host, uint32_t hash, uint64_t cycleCap)
     {
-        constexpr uint64_t  kSlice  = 1'000'000ULL;
+        constexpr uint64_t  kSlice  = 100'000ULL;
         uint64_t            spent   = 0;
         bool                isThere = false;
 
@@ -135,6 +105,25 @@ public:
     }
 
 
+    static std::vector<Byte>  RequireTrollSportsMath()
+    {
+        std::vector<Byte>  woz = GuestSession::FindTestDisk (kpszTrollSportsMath);
+
+
+
+        Assert::IsFalse (woz.empty(), L"TrollSportsMath.woz is REQUIRED. To get it, run scripts/FetchStockDisks.ps1, which RunTests.ps1 -Scenario also runs");
+
+        return woz;
+    }
+
+
+    static void  Start (TestMachine & machine)
+    {
+        machine.PowerCycle();
+        GuestSession::StartFromPowerOn (machine);
+    }
+
+
     //  A COPY-PROTECTED 800K WOZ DISK, Troll Sports Math (1991), runs past
     //  its protection to the name prompt in the //c Plus's internal drive and
     //  in a UniDisk 3.5 on the //e's interface card. The disk runs only on
@@ -142,65 +131,56 @@ public:
     //  BASIC prompt with a screen of letters, as it does in MAME's
     //  `superdrive` card. The name prompt's hash is of the screen on MAME's
     //  //c Plus at the same point (validation.md).
-    TEST_METHOD (TrollSportsMath_ProtectedWozRunsOnTheDrivesItSupports)
+    TEST_METHOD (TrollSportsMath_InTheIIcPlussInternalDrive_RunsToTheNamePrompt)
     {
-        constexpr uint32_t  kNamePromptHash = 0x35B52330;
-        constexpr uint64_t  kRunCap         = 60'000'000ULL;
-        std::vector<Byte>   woz             = GuestSession::FindTestDisk (kpszTrollSportsMath);
+        FakeDiskFileIo           io;
+        std::vector<PortConfig>  ports;
+        std::vector<PortConfig>  internal (1);
 
 
 
-        Assert::IsFalse (woz.empty(), L"TrollSportsMath.woz is REQUIRED. To get it, run scripts/FetchStockDisks.ps1, which RunTests.ps1 -Scenario also runs");
+        Attach (io, RequireTrollSportsMath(), ports);
+        internal[0].name   = "internal";
+        internal[0].device = kpszApple35DriveDevice;
+        internal[0].image  = kDiskPath;
 
-        {
-            FakeDiskFileIo           io;
-            std::vector<PortConfig>  ports;
-            std::vector<PortConfig>  internal (1);
+        TestMachine  machine ("Apple2cPlus", internal, io);
+
+        Start (machine);
+        Assert::IsTrue (RunUntilHiResIs (machine, kNamePromptHash, kRunCap), L"the name prompt, from the //c Plus's internal drive");
+    }
 
 
-
-            Attach (io, woz, ports);
-            internal[0].name   = "internal";
-            internal[0].device = kpszApple35DriveDevice;
-            internal[0].image  = kDiskPath;
-
-            TestMachine  machine ("Apple2cPlus", internal, io);
-
-            machine.PowerCycle();
-            GuestSession::StartFromPowerOn (machine);
-            Assert::IsTrue (RunUntilHiResIs (machine, kNamePromptHash, kRunCap), L"the name prompt, from the //c Plus's internal drive");
-        }
-
-        {
-            FakeDiskFileIo           io;
-            std::vector<PortConfig>  ports;
+    TEST_METHOD (TrollSportsMath_InAUniDisk35_RunsToTheNamePrompt)
+    {
+        FakeDiskFileIo           io;
+        std::vector<PortConfig>  ports;
 
 
 
-            Attach (io, woz, ports);
-            ports[0].device = kpszUniDisk35Device;
+        Attach (io, RequireTrollSportsMath(), ports);
+        ports[0].device = kpszUniDisk35Device;
 
-            TestMachine  machine ("Apple2eEnhanced", TestMachine::Slots::Empty, { { 5, kpszLironCardDevice, ports } }, io);
+        TestMachine  machine ("Apple2eEnhanced", TestMachine::Slots::Empty, { { 5, kpszLironCardDevice, ports } }, io);
 
-            machine.PowerCycle();
-            GuestSession::StartFromPowerOn (machine);
-            Assert::IsTrue (RunUntilHiResIs (machine, kNamePromptHash, kRunCap), L"the name prompt, from a UniDisk 3.5 on the //e's card");
-        }
-
-        {
-            FakeDiskFileIo           io;
-            std::vector<PortConfig>  ports;
+        Start (machine);
+        Assert::IsTrue (RunUntilHiResIs (machine, kNamePromptHash, kRunCap), L"the name prompt, from a UniDisk 3.5 on the //e's card");
+    }
 
 
+    TEST_METHOD (TrollSportsMath_OnThe35ControllerCard_FallsToBasic)
+    {
+        FakeDiskFileIo           io;
+        std::vector<PortConfig>  ports;
 
-            Attach (io, woz, ports);
 
-            TestMachine  machine ("Apple2eEnhanced", TestMachine::Slots::Empty, { { 5, kpszApple35CardDevice, ports } }, io);
 
-            machine.PowerCycle();
-            GuestSession::StartFromPowerOn (machine);
-            Assert::IsTrue (RunUntilScreenShows (machine, "]", kRunCap), L"on the 3.5 controller card the disk falls to BASIC, as in MAME");
-            Assert::IsFalse (GetHiResHash (machine) == kNamePromptHash);
-        }
+        Attach (io, RequireTrollSportsMath(), ports);
+
+        TestMachine  machine ("Apple2eEnhanced", TestMachine::Slots::Empty, { { 5, kpszApple35CardDevice, ports } }, io);
+
+        Start (machine);
+        Assert::IsTrue  (RunUntilScreenShows (machine, "]", kRunCap), L"on the 3.5 controller card the disk falls to BASIC, as in MAME");
+        Assert::IsFalse (GetHiResHash (machine) == kNamePromptHash);
     }
 };

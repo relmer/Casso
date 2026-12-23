@@ -2773,7 +2773,7 @@ public:
     //  are its stream, and the half track between them doesn't have a stream.
     TEST_METHOD (TwoStandardTracksReads_AreAWozOfTwoStreams)
     {
-        std::vector<CassoLinkCapture::Position>  positions { MakeStandardPosition (0), MakeStandardPosition (1) };
+        std::vector<CassoLinkCapture::Position>  positions { MakeStandardPosition (0, 22), MakeStandardPosition (1, 22) };
         CassoLinkCapture::Result                 result;
         DiskImage                                woz;
 
@@ -2789,6 +2789,213 @@ public:
         Assert::AreEqual (woz.ResolveQuarterTrack (4), woz.ResolveQuarterTrack (3), L"Quarter track 3 is track 1's stream");
         Assert::AreNotEqual (woz.ResolveQuarterTrack (0), woz.ResolveQuarterTrack (4));
         Assert::AreEqual (-1, woz.ResolveQuarterTrack (2), L"The half track");
+    }
+
+
+    //  A damaged track whose every data field reads otherwise on the next turn
+    //  has a stream, with each field taken from a turn that reads it.
+    TEST_METHOD (ATrackWhoseDataFieldsDontRepeat_HasEverySector)
+    {
+        static constexpr size_t  kSectors = 16;
+        static constexpr size_t  kTenths  = 22;
+
+        std::vector<CassoLinkCapture::Position>  positions { MakeStandardPosition (0, kTenths), MakeStandardPosition (1, kTenths) };
+        size_t                                   length    = MakeStandardRevolution (1).size();
+        uint32_t                                 seed      = 2468;
+        CassoLinkCapture::Result                 result;
+        DiskImage                                woz;
+
+
+
+        //  Every other data field of each turn is noise, and the rest of
+        //  them on the turn after.
+        for (size_t read = 0; read < positions[1].reads.size(); read++)
+        {
+            for (size_t at = 0; at < positions[1].reads[read].size(); at++)
+            {
+                size_t  place  = (at + read * 997) % length;
+                size_t  turn   = (at + read * 997) / length;
+                size_t  sector = place * kSectors / length;
+                size_t  data   = GetDataAt ((int) sector);
+                bool    isData = place >= data && place < data + NibbleFormat::kDataNibbleCount;
+
+                if (isData && (sector + turn + read) % 2 == 0)
+                {
+                    seed                          = seed * 1103515245u + 12345u;
+                    positions[1].reads[read][at] = (Byte) (0xB6 | ((seed >> 16) & 0x49));
+                }
+            }
+        }
+
+        AssertSucceeded (CassoLinkCapture::BuildWoz (positions, 4, "2026-12-23T00:00:00Z", 1, result));
+        AssertSucceeded (WozLoader::Load (result.woz, woz));
+
+        Assert::AreEqual ((size_t) 2, result.streams.size(), L"Both tracks have a stream");
+        Assert::IsTrue   (woz.ResolveQuarterTrack (4) >= 0, L"The damaged track is in the image");
+        Assert::IsTrue   (result.unstable.empty(), L"Every sector of it decodes");
+    }
+
+
+    //  A position's reads of a damaged track, each turn unlike the others: the
+    //  sync bytes are at the same places, and the address fields and data
+    //  differ. With `isOwn`, the first turn of each read has the track's
+    //  address fields, and the other turns have none.
+    static CassoLinkCapture::Position  MakeDamagedPosition (int position, size_t syncs, bool isOwn)
+    {
+        static constexpr int     kTurns = 3;
+        static constexpr size_t  kBytes = 13312;
+
+        CassoLinkCapture::Position  made;
+        int                         other = 40;
+
+
+
+        made.position = position;
+
+        for (size_t read = 0; read < CassoLinkCapture::kWholeReads; read++)
+        {
+            std::vector<Byte>  bytes;
+
+            for (int turn = 0; turn < kTurns; turn++, other++)
+            {
+                std::vector<Byte>  revolution = MakeStandardRevolution (isOwn ? position / 4 : other, syncs, (uint32_t) other * 7919);
+
+                for (size_t at = 0; isOwn && turn > 0 && at + 2 < revolution.size(); at++)
+                {
+                    if (revolution[at] == 0xD5 && revolution[at + 2] == 0x96)
+                    {
+                        revolution[at] = 0xD7;
+                    }
+                }
+
+                bytes.insert (bytes.end(), revolution.begin(), revolution.end());
+            }
+
+            bytes.resize (std::min (bytes.size(), kBytes));
+            made.reads.push_back (std::move (bytes));
+            made.delays.push_back (CassoLinkCapture::kWholeDelays[read]);
+        }
+
+        return made;
+    }
+
+
+    static bool  HasText (const std::vector<Byte> & file, std::string_view text)
+    {
+        return std::search (file.begin(), file.end(), text.begin(), text.end()) != file.end();
+    }
+
+
+    //  A damaged track that reads differently on every turn isn't in the
+    //  image. The capture's marks and the WOZ's notes list it.
+    TEST_METHOD (ATrackThatNeverReadsTheSameTwice_IsListedAsLeftOut)
+    {
+        static constexpr size_t  kSyncs = 8;
+
+        std::vector<CassoLinkCapture::Position>  positions { MakeStandardPosition (0), MakeDamagedPosition (4, kSyncs, false) };
+        CassoLinkCapture::Result                 result;
+
+
+
+        AssertSucceeded (CassoLinkCapture::BuildWoz (positions, 4, "2026-12-23T00:00:00Z", 1, result));
+
+        Assert::IsTrue   (result.streams == std::vector<int> { 0 }, L"The image has track 0 alone");
+        Assert::IsTrue   (result.leftOut == std::vector<int> { 4 }, L"Track 1 is left out");
+        Assert::AreEqual (std::string ("left out 1"), CassoLinkCapture::FormatMarks (result));
+        Assert::IsTrue   (HasText (result.woz, " Track 1 could not be read consistently and was not added to the image."), L"The notes have the track");
+    }
+
+
+    //  So is one with no runs of sync bytes whose address fields read right
+    //  only once, and one whose reads are too short to repeat. The two are one
+    //  sentence of the notes.
+    TEST_METHOD (TracksWhoseAddressFieldsReadOnce_AreListedAsLeftOut)
+    {
+        static constexpr size_t  kFewSyncs = 2;
+        static constexpr size_t  kSyncs    = 8;
+        static constexpr size_t  kShort    = 3000;
+
+        std::vector<CassoLinkCapture::Position>  positions { MakeStandardPosition (0), MakeDamagedPosition (4, kFewSyncs, true), MakeDamagedPosition (8, kSyncs, false) };
+        CassoLinkCapture::Result                 result;
+
+
+
+        for (std::vector<Byte> & read : positions[2].reads)
+        {
+            read.resize (kShort);
+        }
+
+        AssertSucceeded (CassoLinkCapture::BuildWoz (positions, 8, "2026-12-23T00:00:00Z", 1, result));
+
+        Assert::IsTrue   (result.leftOut == std::vector<int> { 4, 8 }, L"Tracks 1 and 2 are left out");
+        Assert::AreEqual (std::string ("left out 1, 2"), CassoLinkCapture::FormatMarks (result));
+        Assert::IsTrue   (HasText (result.woz, " Tracks 1, 2 could not be read consistently and were not added to the image."), L"The notes have both");
+
+        //  The next image built into the same result has a new list.
+        AssertSucceeded (CassoLinkCapture::BuildWoz ({ positions[0] }, 0, "2026-12-23T00:00:00Z", 1, result));
+        Assert::IsTrue (result.leftOut.empty(), L"The next image has no such track");
+    }
+
+
+    //  An unformatted track, which reads as noise, isn't listed, and neither
+    //  is one that reads as a single value.
+    TEST_METHOD (AnUnformattedTrack_IsNotListedAsLeftOut)
+    {
+        static constexpr size_t  kBytes = 13312;
+
+        std::vector<CassoLinkCapture::Position>  positions { MakeStandardPosition (0), {}, {}, {} };
+        uint32_t                                 seed      = 97;
+        CassoLinkCapture::Result                 result;
+
+
+
+        for (int track = 1; track < (int) positions.size(); track++)
+        {
+            positions[(size_t) track].position = track * 4;
+
+            for (size_t read = 0; read < CassoLinkCapture::kWholeReads; read++)
+            {
+                std::vector<Byte>  bytes (kBytes, track == 2 ? (Byte) 0xFF : (Byte) 0x80);
+
+                for (Byte & value : bytes)
+                {
+                    seed  = seed * 1103515245u + 12345u;
+                    value = track == 1 ? (Byte) (0x80 | (seed >> 16)) : value;
+                }
+
+                positions[(size_t) track].reads.push_back (std::move (bytes));
+                positions[(size_t) track].delays.push_back (CassoLinkCapture::kWholeDelays[read]);
+            }
+        }
+
+        AssertSucceeded (CassoLinkCapture::BuildWoz (positions, 12, "2026-12-23T00:00:00Z", 1, result));
+
+        Assert::IsTrue  (result.streams == std::vector<int> { 0 }, L"The image has track 0 alone");
+        Assert::IsTrue  (result.leftOut.empty(), L"No track is left out");
+        Assert::IsTrue  (CassoLinkCapture::FormatMarks (result).empty());
+        Assert::IsFalse (HasText (result.woz, "could not be read"));
+    }
+
+
+    //  A position between tracks isn't listed, whether nothing in it repeats
+    //  or it is dropped as a read of both tracks beside it.
+    TEST_METHOD (APositionBetweenTracks_IsNotListedAsLeftOut)
+    {
+        static constexpr size_t  kSyncs = 8;
+
+        std::vector<CassoLinkCapture::Position>  positions { MakeStandardPosition (0, 22), MakeStandardPosition (1, 22), MakeDamagedPosition (1, kSyncs, false), MakeStandardPosition (0, 22) };
+        CassoLinkCapture::Result                 result;
+
+
+
+        //  Track 0's address fields, with no data field that decodes.
+        positions[3].position = 2;
+        HideDataFields (positions[3]);
+
+        AssertSucceeded (CassoLinkCapture::BuildWoz (positions, 4, "2026-12-23T00:00:00Z", 1, result));
+
+        Assert::IsTrue (result.streams == std::vector<int> { 0, 4 }, L"The image has the whole tracks alone");
+        Assert::IsTrue (result.leftOut.empty(), L"No track is left out");
     }
 
 

@@ -1,6 +1,7 @@
 #include "Pch.h"
 
 #include "EhmTestHelper.h"
+#include "DiskEventLog.h"
 #include "EmulatorLink.h"
 #include "FakeDiskFileIo.h"
 #include "FixtureProvider.h"
@@ -1059,6 +1060,127 @@ public:
 
         ConnectAgain (rig);
     }
+
+    //  Runs a machine from power on with its disk in drive 1, and returns the
+    //  disk events.
+    static void  TraceBoot (TestMachine & machine, const char * what, DiskEventLog & outLog)
+    {
+        static constexpr uint64_t  kSlice = 2'000;
+        static constexpr uint64_t  kTotal = 60'000'000;
+
+        std::string  folder = EmulatorLink::GetSetting ("CASSO_LINK_OUT");
+        std::string  band;
+
+
+
+        machine.PowerCycle();
+        machine.GetRefs().diskController->SetEventSink (&outLog);
+
+        for (outLog.cycles = 0; outLog.cycles < kTotal; outLog.cycles += kSlice)
+        {
+            machine.RunCycles (kSlice);
+        }
+
+        machine.GetRefs().diskController->SetEventSink (nullptr);
+
+        for (const char * position : { "5", "5.5", "6" })
+        {
+            std::string  text  = std::format (" data {} t", position);
+            int          count = 0;
+
+            for (size_t at = outLog.lines.find (text); at != std::string::npos; at = outLog.lines.find (text, at + 1))
+            {
+                count++;
+            }
+
+            band += std::format (" {}: {}", position, count);
+        }
+
+        Logger::WriteMessage (std::format ("{}: {} data fields, the last sector read at {:.1f}M cycles, highest track {}, PC {:04X}; data fields at{}\n",
+                                           what, outLog.reads, outLog.lastMark / 1e6, outLog.highest / 4.0, machine.GetCpu()->GetPC(), band).c_str());
+
+        if (!folder.empty())
+        {
+            std::ofstream (std::filesystem::path (folder) / (std::string (what) + ".log")) << outLog.lines;
+        }
+    }
+
+
+    //  The WOZ in CASSO_RAW_WRITE_IMAGE, a disk with an extra-wide track such
+    //  as Archon, written to drive 1 of a //c by the session, then booted in
+    //  that drive, and booted from a WOZ saved of it. Both boots go as far as
+    //  the image's: past the check of tracks 5, 5.5 and 6, to the last track
+    //  it loads. With CASSO_LINK_OUT set, each boot's disk events are saved
+    //  there.
+    TEST_METHOD (OnDemand_AnExtraWideTracksDisk_WrittenByTheSession_Boots)
+    {
+        static constexpr const char *  kWritten = "C:\\Box\\wide.woz";
+
+        std::string                     path = EmulatorLink::GetSetting ("CASSO_RAW_WRITE_IMAGE");
+        std::vector<Byte>               file;
+        std::vector<Byte>               saved;
+        DiskEventLog                    original;
+        DiskEventLog                    written;
+        DiskEventLog                    reloaded;
+        std::shared_ptr<LinkOperation>  write;
+
+
+
+        if (path.empty())
+        {
+            Logger::WriteMessage ("CASSO_RAW_WRITE_IMAGE isn't set; nothing to write.\n");
+            return;
+        }
+
+        {
+            std::ifstream  in (path, std::ios::binary);
+
+            file.assign (std::istreambuf_iterator<char> (in), std::istreambuf_iterator<char>());
+        }
+
+        {
+            TestMachine  machine ("Apple2c", TestMachine::Video::Timed);
+
+            AssertSucceeded (machine.GetDiskStore().MountFromBytes (6, 0, "", DiskFormat::Woz, file));
+            TraceBoot (machine, "original", original);
+        }
+
+        {
+            Rig  rig ("Apple2c");
+
+            //  The DOS disk's image can't have half tracks, so the write is to
+            //  a WOZ of it.
+            AssertSucceeded (WozLoader::Serialize (*rig.machine.GetDiskStore().GetImage (6, 0), saved));
+            AssertSucceeded (rig.machine.GetDiskStore().MountFromBytes (6, 0, "", DiskFormat::Woz, saved));
+
+            rig.fileIo.files[kWritten]  = file;
+            rig.fileIo.stamps[kWritten] = FileStamp { file.size(), 1 };
+
+            write = EmulatorLink::Finish (rig.sink, rig.session->WriteDisk (1, kWritten), kWholeDiskMs);
+            Logger::WriteMessage (std::format ("Write result: \"{}\"\n", write->message).c_str());
+
+            //  The machine runs on this thread from here on.
+            rig.stepped->Close();
+            rig.session.reset();
+
+            AssertSucceeded (WozLoader::Serialize (*rig.machine.GetDiskStore().GetImage (6, 0), saved));
+            TraceBoot (rig.machine, "written", written);
+        }
+
+        {
+            TestMachine  machine ("Apple2c", TestMachine::Video::Timed);
+
+            AssertSucceeded (machine.GetDiskStore().MountFromBytes (6, 0, "", DiskFormat::Woz, saved));
+            TraceBoot (machine, "reloaded", reloaded);
+        }
+
+        for (const DiskEventLog * log : { &written, &reloaded })
+        {
+            Assert::AreEqual (original.highest, log->highest, L"The boot goes to the image's last track");
+            Assert::AreEqual ((double) original.lastMark, (double) log->lastMark, original.lastMark * 0.05, L"The last sector is read when the image's is");
+        }
+    }
+
 
     TEST_METHOD (TheSessionsBootstrap_FindsAnApple2eEnhanced)        { RunBootstrap ("Apple2eEnhanced", L"Apple //e enhanced"); }
 

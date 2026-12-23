@@ -37,6 +37,13 @@ public:
     //  rename fails.
     std::function<HRESULT (const std::wstring &, const std::wstring &)>  onRename;
 
+    //  What an undo of a move does, with the paths, the paths to move them to
+    //  and the result; with none, it fails.
+    std::function<HRESULT (const std::vector<std::wstring> &, const std::vector<std::wstring> &, PasteResult &)>  onMoveItemsTo;
+
+    //  What an undo of a copy does; with none, it fails.
+    std::function<HRESULT (const std::vector<std::wstring> &)>  onRecycleCopies;
+
     //  The paths each Recycle call was given.
     std::vector<std::wstring>     recycled;
 
@@ -69,7 +76,7 @@ public:
     HRESULT  ShowBackgroundMenu  (HWND, const std::wstring &, POINT) override                                     { return E_NOTIMPL; }
     HRESULT  RunItemVerb         (HWND, const std::vector<std::wstring> &, const char *) override       { return E_NOTIMPL; }
     HRESULT  Recycle             (HWND, const std::vector<std::wstring> & paths) override               { recycled.insert (recycled.end(), paths.begin(), paths.end()); return E_NOTIMPL; }
-    HRESULT  RecycleCopies       (HWND, const std::vector<std::wstring> &) override                     { return E_NOTIMPL; }
+    HRESULT  RecycleCopies       (HWND, const std::vector<std::wstring> & paths) override               { return onRecycleCopies ? onRecycleCopies (paths) : E_NOTIMPL; }
     HRESULT  RestoreRecycled     (HWND, const std::vector<std::wstring> &) override                     { return E_NOTIMPL; }
     HRESULT  ListRecycled        (std::vector<RecycledItem> & outItems) override                        { outItems = items; return S_OK; }
     HRESULT  RunRecycledVerb     (HWND, const std::vector<std::wstring> &, RecycledVerb) override       { return E_NOTIMPL; }
@@ -81,7 +88,7 @@ public:
     HRESULT  PasteInto           (HWND, const std::wstring &, PasteResult &) override                   { return E_NOTIMPL; }
     HRESULT  DropInto            (HWND, IDataObject *, const std::wstring &, bool, PasteResult &) override { return E_NOTIMPL; }
     bool     HasNamedStreams     (const std::wstring &) const override                                { return true; }
-    HRESULT  MoveItemsTo         (HWND, const std::vector<std::wstring> &, const std::vector<std::wstring> &) override { return E_NOTIMPL; }
+    HRESULT  MoveItemsTo         (HWND, const std::vector<std::wstring> & paths, const std::vector<std::wstring> & targets, PasteResult & outResult) override { return onMoveItemsTo ? onMoveItemsTo (paths, targets, outResult) : E_NOTIMPL; }
     HRESULT  CreateFolder        (HWND, const std::wstring &, const std::wstring &) override            { return E_NOTIMPL; }
     HRESULT  Share               (HWND, const std::vector<std::wstring> &) override                     { return E_NOTIMPL; }
 };
