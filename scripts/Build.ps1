@@ -281,6 +281,45 @@ if ([System.Runtime.InteropServices.RuntimeInformation]::OSArchitecture -eq [Sys
 $scriptExitCode = 0
 
 #
+#  Deletes a Release build's link-time code generation cache, the .iobj and
+#  .ipdb files, when HEAD isn't the commit of the previous Release build. The
+#  linker reuses the cache across a branch switch or a merge, and a stale one
+#  has produced programs that crash.
+#
+#  The commit is recorded before the build: once the cache is deleted, a build
+#  that fails partway leaves nothing older than this commit in it. An exported
+#  tree has no commit, and its cache isn't touched.
+#
+function Clear-StaleLinkCache {
+    param(
+        [Parameter(Mandatory)] [string]$ObjFolder
+    )
+
+    $stampFile = Join-Path $ObjFolder 'LinkCacheCommit.txt'
+    $head      = git -C $repoRoot rev-parse HEAD 2>$null
+
+    if (-not $head) {
+        return
+    }
+
+    $previous = if (Test-Path $stampFile) { (Get-Content $stampFile -Raw).Trim() } else { '' }
+
+    if ($previous -eq $head) {
+        return
+    }
+
+    $cacheFiles = @(Get-ChildItem $ObjFolder -Recurse -File -Include '*.iobj', '*.ipdb' -ErrorAction Ignore)
+
+    if ($cacheFiles.Count -gt 0) {
+        $cacheFiles | Remove-Item -Force -Confirm:$false
+        Write-Host 'Cleared the Release link cache: HEAD changed since the last Release build.' -ForegroundColor DarkGray
+    }
+
+    New-Item -ItemType Directory -Force $ObjFolder | Out-Null
+    Set-Content $stampFile $head
+}
+
+#
 #  ONE LOOP FOR EVERY SHAPE OF BUILD. All that varies between a plain
 #  `.\Build.ps1` and `-Target RebuildAll` is which configurations to build,
 #  which platforms, and which msbuild target, so those three are resolved
@@ -363,6 +402,10 @@ foreach ($config in $configsToBuild) {
         }
 
         $flavorText = if ($Sanitize) { ' AddressSanitizer' } else { '' }
+
+        if ($config -eq 'Release' -and -not $Sanitize -and $msbuildTarget -ne 'Clean') {
+            Clear-StaleLinkCache -ObjFolder (Join-Path $repoRoot "$platformToBuild\Release\obj")
+        }
 
         Write-Host "Building: $solutionPath ($config|$platformToBuild$flavorText) Target=$msbuildTarget" -ForegroundColor Cyan
 
