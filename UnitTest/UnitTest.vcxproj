@@ -918,6 +918,8 @@
     <ClCompile Include="EmuTests\Apple2cMemoryExpansionTests.cpp" />
     <ClCompile Include="Floppy35Tests\DiskPortPowerOnTests.cpp" />
     <ClCompile Include="BlockDeviceTests\HardDiskMachineTests.cpp" />
+    <ClCompile Include="BlockDeviceTests\CardBootTests.cpp" />
+    <ClCompile Include="EmuTests\ProDosGuestTests.cpp" />
     <ClCompile Include="CassoExplorer\A2PicoCardTests.cpp" />
     <ClCompile Include="EmuTests\GameBootTests.cpp" />
     <ClCompile Include="EmuTests\DiskWritePathTests.cpp" />
@@ -1352,6 +1354,8 @@
     <ClInclude Include="EmuTests\GuestRun.h" />
     <ClInclude Include="EmuTests\GuestSession.h" />
     <ClInclude Include="EmuTests\LaunchBootRig.h" />
+    <ClInclude Include="BlockDeviceTests\CardBootRig.h" />
+    <ClInclude Include="EmuTests\ProDosMliGuest.h" />
     <ClInclude Include="EmuTests\RomBasicRig.h" />
     <ClInclude Include="EmuTests\TextScreenScraper.h" />
     <ClInclude Include="EmuTests\KeystrokeInjector.h" />

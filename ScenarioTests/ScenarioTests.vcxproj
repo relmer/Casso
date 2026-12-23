@@ -267,7 +267,6 @@
     <ClCompile Include="NoSlotClockBootTests.cpp" />
     <ClCompile Include="MemoryExpansionBootTests.cpp" />
     <ClCompile Include="Apple2cSelfTestTests.cpp" />
-    <ClCompile Include="ProDosDeleteBootTests.cpp" />
     <ClCompile Include="ProDosFileDateTests.cpp" />
     <ClCompile Include="BlockDeviceBootTests.cpp" />
     <ClCompile Include="SiderCommandLog.cpp" />
