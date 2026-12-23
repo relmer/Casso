@@ -7,11 +7,15 @@
     is labeled "(no build)" and the composite "Build + Test" tasks chain a
     build task in front of it. That contract lives in the task label, though,
     so a bare call from a terminal used to run happily against whatever
-    UnitTest.dll happened to be lying around and report a confident green.
+    test DLLs happened to be lying around and report a confident green.
 
     Two guards close that hole: -Build runs the build first, and a staleness
-    check refuses to run at all when the test assembly is older than the newest
+    check stops the run with an error when a test assembly is older than the newest
     source file that compiles into it.
+
+    A run without -Scenario is two suites, UnitTest.dll and MachineTests.dll,
+    whose tests run an emulated machine. A filter applies to both, and the
+    totals and the results CSV are for both together.
 
 .PARAMETER Configuration
     The build configuration whose test DLL to run.
@@ -40,8 +44,8 @@
     route around it. This exists so the edit-test loop does not have to.
 
 .PARAMETER Scenario
-    Run ScenarioTests.dll instead of UnitTest.dll. This is the ONE deliberate
-    way to run the scenario suite: those cases need external inputs (the stock
+    Run ScenarioTests.dll instead of the unit test DLLs. This is the ONE
+    deliberate way to run the scenario suite: those cases need external inputs (the stock
     DOS 3.3 System Master, fetched rather than committed) and boot real guests,
     so they live in a separate binary that CI never names and this script never
     runs by default. A scenario run is not the unit-test suite, and the banner
@@ -89,8 +93,11 @@
     A filtered run checks only the tests it ran. Release, -Sanitize and
     -Scenario runs have no limit. Default: 1.
 
+.PARAMETER MaxMachineTestSeconds
+    The same limit for a test in MachineTests.dll. Default: 10.
+
 .PARAMETER NoTimeLimit
-    Turn off the -MaxTestSeconds check for this run.
+    Turn off both time limits for this run.
 
 .EXAMPLE
     ./scripts/RunTests.ps1 -Build -Scenario
@@ -127,6 +134,8 @@ param(
 
     [ValidateRange(0.001, 3600)]
     [double]$MaxTestSeconds = 1.0,
+
+    [double]$MaxMachineTestSeconds = 10.0,
 
     [switch]$NoTimeLimit
 )
@@ -186,7 +195,7 @@ $repoRoot = Split-Path $PSScriptRoot -Parent
 #  the caller treats that as "cannot judge" rather than as "stale".
 #
 function Get-NewestSourceTimestamp {
-    param([string]$RepoRoot, [string[]]$Projects, [string[]]$Files = @(), [string[]]$HeaderOnly = @())
+    param([string]$RepoRoot, [string[]]$Projects = @(), [string[]]$Files = @(), [string[]]$HeaderOnly = @(), [string[]]$Exclude = @())
 
     $projects   = $Projects
     $extensions = @('.cpp', '.c', '.h', '.hpp', '.inl', '.vcxproj')
@@ -211,7 +220,8 @@ function Get-NewestSourceTimestamp {
                     ($path.EndsWith('.h', 'OrdinalIgnoreCase') -or $path.EndsWith('.hpp', 'OrdinalIgnoreCase') -or $path.EndsWith('.inl', 'OrdinalIgnoreCase'))
         $isInProject = ($projects   | Where-Object { $path.StartsWith($_, 'OrdinalIgnoreCase') }) -and
                        ($extensions | Where-Object { $path.EndsWith($_,   'OrdinalIgnoreCase') })
-        $isListed -or $isHeader -or $isInProject
+        $isExcluded = $Exclude | Where-Object { $path -like $_ }
+        $isListed -or $isHeader -or ($isInProject -and -not $isExcluded)
     }
 
     if (-not $relevant) { return $null }
@@ -260,29 +270,68 @@ if (-not $vstestPath) {
     throw 'vstest.console.exe not found in VS 2026 (v18.x). Install VS 2026 with Test workload.'
 }
 
-$assemblyName    = 'UnitTest.dll'
-$sourceProjects  = @('CassoCore/', 'CassoEmuCore/', 'Dxui/', 'Casso/', 'UnitTest/')
+#  The files a project lists from UnitTest/, as repository paths.
+function Get-UnitTestFilesIn {
+    param([string]$Project, [string]$Elements = 'ClCompile|ResourceCompile|ClInclude')
 
-$sharedFiles     = @()
-$headerOnly      = @()
+    [regex]::Matches((Get-Content -LiteralPath (Join-Path $repoRoot $Project) -Raw), "<(?:$Elements) Include=`"\.\.\\(UnitTest\\[^`"]+)`"") |
+        ForEach-Object { $_.Groups[1].Value -replace '\\', '/' }
+}
+
+#  The sources that only MachineTests.vcxproj compiles. Helper sources are in
+#  both projects.
+$unitProject  = Get-Content -LiteralPath (Join-Path $repoRoot 'UnitTest/UnitTest.vcxproj') -Raw
+$machineFiles = @(Get-UnitTestFilesIn 'MachineTests/MachineTests.vcxproj' 'ClCompile|ResourceCompile')
+$machineOnly  = @($machineFiles | Where-Object { -not $unitProject.Contains('Include="' + ($_ -replace '^UnitTest/', '' -replace '/', '\') + '"') })
+
+#  Each test DLL and the sources that compile into it. UnitTest's headers are
+#  left out here and checked separately below: an edit to a header that only one
+#  of the two DLLs includes rebuilds only that DLL.
+$assemblies = @(
+    @{
+        Name    = 'UnitTest.dll'
+        Sources = @{
+            Projects = @('CassoCore/', 'CassoEmuCore/', 'Dxui/', 'Casso/', 'UnitTest/')
+            Exclude  = @('UnitTest/*.h') + $machineOnly
+        }
+    }
+    @{
+        Name    = 'MachineTests.dll'
+        Sources = @{
+            Projects = @('CassoCore/', 'CassoEmuCore/', 'Dxui/', 'Casso/', 'MachineTests/')
+            Files    = $machineFiles
+        }
+    }
+)
+$sharedHeaders = @('UnitTest/')
 
 if ($Scenario) {
-    $assemblyName   = 'ScenarioTests.dll'
-    $sourceProjects = @('CassoCore/', 'CassoEmuCore/', 'ScenarioTests/')
-    $headerOnly     = @('UnitTest/')
-    $vcxproj        = Join-Path $repoRoot 'ScenarioTests/ScenarioTests.vcxproj'
-    $sharedFiles    = [regex]::Matches((Get-Content -LiteralPath $vcxproj -Raw), 'Include="\.\.\\(UnitTest\\[^"]+)"') |
-                      ForEach-Object { $_.Groups[1].Value -replace '\\', '/' }
+    $assemblies = @(
+        @{
+            Name    = 'ScenarioTests.dll'
+            Sources = @{
+                Projects   = @('CassoCore/', 'CassoEmuCore/', 'ScenarioTests/')
+                Files      = @(Get-UnitTestFilesIn 'ScenarioTests/ScenarioTests.vcxproj')
+                HeaderOnly = @('UnitTest/')
+            }
+        }
+    )
+    $sharedHeaders = @()
 }
 
-$testAssembly = Join-Path -Path $repoRoot -ChildPath "$Platform\$Configuration$flavor\$assemblyName"
-if (-not (Test-Path -Path $testAssembly)) {
-    throw "Test assembly not found at $testAssembly. Build the tests before running them, or pass -Build."
+foreach ($assembly in $assemblies) {
+    $assembly.Path = Join-Path -Path $repoRoot -ChildPath "$Platform\$Configuration$flavor\$($assembly.Name)"
+
+    if (-not (Test-Path -Path $assembly.Path)) {
+        throw "Test assembly not found at $($assembly.Path). Build the tests before running them, or pass -Build."
+    }
 }
 
-#  The instrumented DLL loads the sanitizer runtime from its own folder; MSBuild
+$testAssemblies = @($assemblies | ForEach-Object { $_.Path })
+
+#  An instrumented DLL loads the sanitizer runtime from its own folder; MSBuild
 #  copies it there. Without it the test host cannot load the assembly at all.
-$asanRuntime = Join-Path (Split-Path $testAssembly -Parent) 'clang_rt.asan_dynamic-x86_64.dll'
+$asanRuntime = Join-Path (Split-Path $testAssemblies[0] -Parent) 'clang_rt.asan_dynamic-x86_64.dll'
 if ($Sanitize -and -not (Test-Path -LiteralPath $asanRuntime)) {
     throw "AddressSanitizer runtime not found beside the test assembly: $asanRuntime. Rebuild with -Build -Sanitize."
 }
@@ -291,21 +340,40 @@ if ($Sanitize -and -not (Test-Path -LiteralPath $asanRuntime)) {
 # code on disk -- and a brand-new test file that never compiled in simply is
 # not in the count, with nothing to say so. Refuse rather than mislead.
 if (-not $AllowStale) {
-    $assemblyStamp = (Get-Item -LiteralPath $testAssembly).LastWriteTime
-    $newestSource  = Get-NewestSourceTimestamp -RepoRoot $repoRoot -Projects $sourceProjects -Files $sharedFiles -HeaderOnly $headerOnly
+    $checks = @()
 
-    if ($null -ne $newestSource -and $newestSource -gt $assemblyStamp) {
-        Write-Host ''
-        Write-Host 'Test assembly is STALE.' -ForegroundColor Red
-        Write-Host "  $testAssembly" -ForegroundColor DarkGray
-        Write-Host "  built  $assemblyStamp" -ForegroundColor DarkGray
-        Write-Host "  source $newestSource" -ForegroundColor DarkGray
-        Write-Host ''
-        throw "Source has changed since the test assembly was built. Re-run with -Build (or -AllowStale to run the previous build anyway)."
+    foreach ($assembly in $assemblies) {
+        $sources = $assembly.Sources
+        $checks += [pscustomobject]@{
+            Path   = $assembly.Path
+            Built  = (Get-Item -LiteralPath $assembly.Path).LastWriteTime
+            Source = Get-NewestSourceTimestamp -RepoRoot $repoRoot @sources
+        }
+    }
+
+    if ($sharedHeaders.Count -gt 0) {
+        $newest  = $checks | Sort-Object Built | Select-Object -Last 1
+        $checks += [pscustomobject]@{
+            Path   = $newest.Path
+            Built  = $newest.Built
+            Source = Get-NewestSourceTimestamp -RepoRoot $repoRoot -HeaderOnly $sharedHeaders
+        }
+    }
+
+    foreach ($check in $checks) {
+        if ($null -ne $check.Source -and $check.Source -gt $check.Built) {
+            Write-Host ''
+            Write-Host 'Test assembly is STALE.' -ForegroundColor Red
+            Write-Host "  $($check.Path)" -ForegroundColor DarkGray
+            Write-Host "  built  $($check.Built)" -ForegroundColor DarkGray
+            Write-Host "  source $($check.Source)" -ForegroundColor DarkGray
+            Write-Host ''
+            throw "Source has changed since the test assembly was built. Re-run with -Build (or -AllowStale to run the previous build anyway)."
+        }
     }
 }
 
-Write-Host "Running tests from $testAssembly" -ForegroundColor Cyan
+$testAssemblies | ForEach-Object { Write-Host "Running tests from $_" -ForegroundColor Cyan }
 Write-Host "vstest.console path: $vstestPath" -ForegroundColor DarkGray
 
 if ($Sanitize) {
@@ -326,11 +394,11 @@ if ($Scenario) {
     Write-Host ''
 }
 
-$vstestArgs = @($testAssembly)
+$vstestArgs = @($testAssemblies)
 
 #  Each test's outcome and duration go to a TRX file, summarized after the run.
 $resultsDir = $env:CASSO_TEST_RESULTS_DIR ? $env:CASSO_TEST_RESULTS_DIR : (Join-Path ([System.IO.Path]::GetTempPath()) 'CassoTestResults')
-$serialTrx  = Join-Path $resultsDir ("{0}-serial-{1}" -f [System.IO.Path]::GetFileNameWithoutExtension($testAssembly), (Get-Date -Format 'HHmmss'))
+$serialTrx  = Join-Path $resultsDir ("{0}-serial-{1}" -f [System.IO.Path]::GetFileNameWithoutExtension($testAssemblies[0]), (Get-Date -Format 'HHmmss'))
 $vstestArgs += "/ResultsDirectory:$serialTrx"
 $vstestArgs += '/Logger:trx;LogFileName=serial.trx'
 
@@ -426,7 +494,7 @@ $runSerial   = $Serial -or ($Filter -match 'OnDemand')
 $shardFilter = $Filter ? $expression : ''
 
 #  Where the merged results go, for the time limit check after the run.
-$shardRun   = '{0}-{1}-{2}' -f [System.IO.Path]::GetFileNameWithoutExtension($testAssembly), "$Configuration$flavor", (Get-Date -Format 'HHmmss')
+$shardRun   = '{0}-{1}-{2}' -f [System.IO.Path]::GetFileNameWithoutExtension($testAssemblies[0]), "$Configuration$flavor", (Get-Date -Format 'HHmmss')
 $resultsCsv = $runSerial ? "$serialTrx.csv" : (Join-Path $resultsDir "$shardRun.csv")
 
 if (-not $runSerial) {
@@ -444,7 +512,7 @@ if ($Sanitize) {
         if ($runSerial) {
             & $vstestPath @vstestArgs 2>&1 | Tee-Object -Variable vstestOutput
         } else {
-            & (Join-Path $PSScriptRoot 'RunTestShards.ps1') -TestDll $testAssembly -Shards $Shards -VSTestPath $vstestPath -Filter $shardFilter -TimeoutMinutes $TimeoutMinutes -ResultsDirectory $resultsDir -RunName $shardRun 2>&1 |
+            & (Join-Path $PSScriptRoot 'RunTestShards.ps1') -TestDll $testAssemblies -Shards $Shards -VSTestPath $vstestPath -Filter $shardFilter -TimeoutMinutes $TimeoutMinutes -ResultsDirectory $resultsDir -RunName $shardRun 2>&1 |
                 Tee-Object -Variable vstestOutput
         }
         $testExit = $LASTEXITCODE
@@ -464,7 +532,7 @@ elseif ($runSerial) {
     $testExit = $LASTEXITCODE
 }
 else {
-    & (Join-Path $PSScriptRoot 'RunTestShards.ps1') -TestDll $testAssembly -Shards $Shards -VSTestPath $vstestPath -Filter $shardFilter -TimeoutMinutes $TimeoutMinutes -ResultsDirectory $resultsDir -RunName $shardRun
+    & (Join-Path $PSScriptRoot 'RunTestShards.ps1') -TestDll $testAssemblies -Shards $Shards -VSTestPath $vstestPath -Filter $shardFilter -TimeoutMinutes $TimeoutMinutes -ResultsDirectory $resultsDir -RunName $shardRun
     $testExit = $LASTEXITCODE
 }
 
@@ -525,8 +593,8 @@ if ($runSerial -and $vstestOutput) {
     }
 }
 
-#  The time limit is for the unit suite in a plain Debug build. The other builds
-#  run at different speeds, and a scenario test has no limit.
+#  The time limits are for a plain Debug build. The other builds run at
+#  different speeds, and a scenario test has no limit.
 if ($Configuration -eq 'Debug' -and -not $Sanitize -and -not $Scenario -and -not $NoTimeLimit) {
     #  Its results go to %TEMP%, not $resultsDir, because RemoteJob.ps1 counts
     #  every test result in its job folder and would count these tests twice.
@@ -536,12 +604,12 @@ if ($Configuration -eq 'Debug' -and -not $Sanitize -and -not $Scenario -and -not
         $aloneDir = Join-Path ([System.IO.Path]::GetTempPath()) 'CassoTestResults'
         $aloneRun = "$shardRun-alone-$PID"
 
-        & (Join-Path $PSScriptRoot 'RunTestShards.ps1') -TestDll $testAssembly -Shards 1 -VSTestPath $vstestPath -Filter $AloneFilter -TimeoutMinutes $TimeoutMinutes -ResultsDirectory $aloneDir -RunName $aloneRun | Out-Host
+        & (Join-Path $PSScriptRoot 'RunTestShards.ps1') -TestDll $testAssemblies -Shards 1 -VSTestPath $vstestPath -Filter $AloneFilter -TimeoutMinutes $TimeoutMinutes -ResultsDirectory $aloneDir -RunName $aloneRun | Out-Host
 
         return ($LASTEXITCODE -eq 0) ? (Join-Path $aloneDir "$aloneRun.csv") : ''
     }
 
-    $isWithinLimit = Test-UnitTestTimes -ResultsCsv $resultsCsv -BaselinePath (Join-Path $PSScriptRoot 'SlowUnitTests.txt') -MaxSeconds $MaxTestSeconds -RunAlone ($runSerial ? $null : $runAlone)
+    $isWithinLimit = Test-UnitTestTimes -ResultsCsv $resultsCsv -BaselinePath (Join-Path $PSScriptRoot 'SlowUnitTests.txt') -MaxSeconds $MaxTestSeconds -DllLimits @{ MachineTests = $MaxMachineTestSeconds } -RunAlone ($runSerial ? $null : $runAlone)
 
     if (-not $isWithinLimit -and $testExit -eq 0) {
         $testExit = 1

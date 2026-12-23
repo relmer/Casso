@@ -453,41 +453,6 @@ public:
     }
 
 
-    //  THE CARD'S ROM BOOTS from the drive: power-on reads sector 0.
-    TEST_METHOD (Sider_Boot_ReadsSectorZero)
-    {
-        class Sink : public IBlockDeviceEventSink
-        {
-        public:
-            void OnBlockDeviceEvent (const BlockDeviceEvent & event) override { events.push_back (event); }
-
-            std::vector<BlockDeviceEvent>  events;
-        };
-
-        constexpr uint64_t  kBootCycles = 2'000'000;
-        FakeDiskFileIo      io;
-        Sink                sink;
-        bool                isRead      = false;
-
-
-
-        AddFile (io, kSiderPath, BlockDeviceMedia::kSider20MbBlocks);
-
-        TestMachine  machine ("Apple2eEnhanced", TestMachine::Slots::Empty, { SiderCardFor (kpszSider20Device, kSiderPath) }, io);
-
-        Assert::IsTrue (Sider (machine).HasFirmware(), L"the fixture ROM is installed");
-
-        Sider (machine).SetBlockDeviceEventSink (&sink);
-        machine.RunCycles (kBootCycles);
-
-        for (const BlockDeviceEvent & event : sink.events)
-        {
-            isRead |= event.op == BlockDeviceOp::Read && event.firstBlock == 0;
-        }
-
-        Assert::IsTrue (isRead, L"the boot code reads sector 0");
-    }
-
 private:
 
     static constexpr int           kScsiSlot       = 7;
