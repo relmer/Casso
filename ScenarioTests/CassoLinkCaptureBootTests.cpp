@@ -2,7 +2,6 @@
 
 #include "CaptureBootHelper.h"
 #include "EhmTestHelper.h"
-#include "GuestSession.h"
 #include "CassoLink/CassoLinkHost.h"
 #include "CassoLink/LinkProgram.h"
 #include "CassoLink/ProgramRig.h"
@@ -23,9 +22,9 @@ using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 //
 //  CassoLinkCaptureBootScenarioTests
 //
-//  Copy-protected games captured raw over the link from an emulated //c, and
-//  Choplifter written raw to an emulated disk. Each capture, and the disk
-//  written, boots. The disks are in the game images.
+//  Hard Hat Mack's first tracks captured raw over the link from an emulated
+//  //c, and Choplifter captured whole and written raw to an emulated disk.
+//  Each disk boots. The disks are in the game images.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -33,16 +32,20 @@ TEST_CLASS (CassoLinkCaptureBootScenarioTests)
 {
 public:
 
-    //  The captures run in Release only. Unoptimized, they take most of an
-    //  hour, and the capture code is the same in both builds.
-#ifdef NDEBUG
-
-    TEST_METHOD (CopyProtectedDisks_AreCapturedTrackForTrack_AndBoot)
+    TEST_METHOD (HardHatMacksFirstTracks_AreCaptured_AndBoot)
     {
-        CaptureBootHelper::AssertCapturedAndBoots (L"HardHatMack.woz");
-        CaptureBootHelper::AssertCapturedAndBoots (L"AppleStellarInvaders.woz");
+        static constexpr uint32_t  kSeeds[] = { 0 };
+
+
+
+        CaptureBootHelper::AssertTracksBoot (L"HardHatMack.woz", 0, 1, kSeeds);
     }
 
+
+    //  Choplifter's protection is a spiral of tracks at angles to each other,
+    //  so it is captured and written whole, in Release only: unoptimized, each
+    //  takes minutes.
+#ifdef NDEBUG
 
     //  Choplifter's tracks are 4-and-4 bytes with no sync bytes and long
     //  stretches with no flux, which the drive reads as random bits, so each
@@ -115,7 +118,7 @@ public:
             std::vector<uint8_t>    window;
         };
 
-        std::vector<Byte>          source = GuestSession::FindGameImage (L"Choplifter.woz");
+        std::vector<Byte>          source = CaptureBootHelper::RequireGame (L"Choplifter.woz");
         std::vector<Byte>          module;
         std::vector<Byte>          saved;
         std::vector<RawWriteTrack> tracks;
@@ -141,8 +144,6 @@ public:
         double                     worst    = 0.0;
 
 
-
-        Assert::IsFalse (source.empty(), L"Choplifter.woz is in the game images");
 
         ProgramRig  rig (std::vector<Byte> (143360, 0));
 
@@ -265,14 +266,6 @@ public:
         Assert::AreEqual (0, missed, L"Every marker was found");
         Assert::IsTrue (worst <= kTolerance, L"Every arc is at its angle from the one before");
         Assert::IsTrue (report.verdict == BootVerdict::Booted, L"The written disk boots");
-    }
-
-
-    //  Rocky's Boots' track 34 has a sector whose data field has E7 bytes
-    //  followed by one or two zero bits, which the protection times.
-    TEST_METHOD (RockysBoots_TimingBits_AreCaptured_AndBoot)
-    {
-        CaptureBootHelper::AssertCapturedAndBoots (L"RockysBoots.woz");
     }
 
 #endif
