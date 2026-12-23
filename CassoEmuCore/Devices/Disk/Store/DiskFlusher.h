@@ -173,6 +173,12 @@ public:
     //  Reports a failed save to the user.
     void     ReportSaveFailure    (Entry & entry, FlushMoment moment, const FlushOutcome & outcome);
 
+    //  Reports a guest copy written in place of a file another program
+    //  changed. The text depends on whether the disk is in the drive on the
+    //  copy, so during an eject the copy is set on the bay instead, and
+    //  FinishEject reports it.
+    void     ReportMovedCopy      (Entry & entry, const string & original, const string & copy, bool isEjecting);
+
     //  Tells the user the guest's version could not be written beside the
     //  file that displaced it: as a question where one can be answered, and
     //  as a notice where it cannot.

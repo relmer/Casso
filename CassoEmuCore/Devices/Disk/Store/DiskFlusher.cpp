@@ -1098,10 +1098,11 @@ void DiskFlusher::PreserveAfterChange (Entry & entry, const shared_ptr<SaveJob> 
 void DiskFlusher::FinishPreserve (const shared_ptr<SaveJob> & job, const string & original, bool isAsked,
                                     HRESULT hrKeep, const string & triedPath, const ImageIdentity & identity)
 {
-    Entry       * entry  = m_bays.FindBay (job->slot, job->drive, job->imageId);
+    Entry       * entry      = m_bays.FindBay (job->slot, job->drive, job->imageId);
     FlushOutcome  outcome;
-    HRESULT       hr     = S_OK;
-    HRESULT       hrMove = S_OK;
+    HRESULT       hr         = S_OK;
+    HRESULT       hrMove     = S_OK;
+    bool          isEjecting = job->moment == FlushMoment::Ejecting || (entry != nullptr && entry->isEjecting);
 
 
 
@@ -1128,6 +1129,12 @@ void DiskFlusher::FinishPreserve (const shared_ptr<SaveJob> & job, const string 
         {
             EhmNotifyUser (DiskStoreMessages::FormatCopySavedMessage (entry->drive, triedPath).c_str());
         }
+        else if (isAsked && isEjecting)
+        {
+            //  The answer to any other question is dropped once the bay is
+            //  empty, so the eject reports the copy.
+            entry->sharedState.SetCopyUnreported (true);
+        }
     }
 
     if (entry != nullptr && SUCCEEDED (hrKeep) && !isAsked)
@@ -1137,21 +1144,59 @@ void DiskFlusher::FinishPreserve (const shared_ptr<SaveJob> & job, const string 
 
         //  Composed from the path the bay HAD, since that is the file the
         //  message is about and the repoint above has already moved it. Before
-        //  a mount, the mount reports the copy, in a text that depends on its
-        //  end.
+        //  a mount or an eject, the mount or the eject reports the copy, in a
+        //  text that depends on its end.
         if (job->moment == FlushMoment::Replacing)
         {
             outcome.movedFrom = original;
             outcome.movedTo   = triedPath;
         }
-        else if (m_hooks.reportSink)
+        else
         {
-            m_hooks.reportSink (entry->slot, entry->drive,
-                                  ChangePrompt::ComposeConflictReport (original, entry->drive, triedPath));
+            ReportMovedCopy (*entry, original, triedPath, isEjecting);
         }
     }
 
     FinishSave (job->imageId, hr, outcome, job->done);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DiskFlusher::ReportMovedCopy
+//
+//  AN EJECT CAN BE IN PROGRESS WHEN THE SAVE IS NOT THE EJECT'S. An eject
+//  requested during a motor-off save starts after that save, and empties the
+//  bay when nothing is left to write.
+//
+//  A copy of the copy, when another program changed that one too, is reported
+//  once, against the first file.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DiskFlusher::ReportMovedCopy (Entry & entry, const string & original, const string & copy, bool isEjecting)
+{
+    bool  isRemounted = entry.mounted && DiskFileOps::IsSameFile (entry.path, copy);
+
+
+
+    if (isEjecting)
+    {
+        if (entry.movedFrom.empty())
+        {
+            entry.movedFrom = original;
+        }
+
+        entry.movedTo = copy;
+    }
+    else if (m_hooks.reportSink)
+    {
+        m_hooks.reportSink (entry.slot, entry.drive,
+                              ChangePrompt::ComposeConflictReport (original, entry.drive, copy, isRemounted));
+    }
 }
 
 

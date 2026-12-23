@@ -204,6 +204,9 @@ void DiskImageStore::Eject (int slot, int drive, EjectDone done)
 //  reloaded by a question's answer during the eject has a new image id and is
 //  the disk being ejected: isEjecting is true until the bay is empty.
 //
+//  A guest copy written during the eject, or before it with no report, is
+//  reported last. The text depends on whether the bay is empty.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 void DiskImageStore::FinishEject (int slot, int drive, uint64_t imageId, HRESULT hr)
@@ -212,6 +215,7 @@ void DiskImageStore::FinishEject (int slot, int drive, uint64_t imageId, HRESULT
     bool     isSame    = entry.mounted && (entry.image == nullptr || entry.image->GetImageId() == imageId || entry.isEjecting);
     bool     isWaiting = false;
     bool     isSaved   = false;
+    bool     isEmptied = false;
     string   original;
     string   copy;
 
@@ -221,9 +225,13 @@ void DiskImageStore::FinishEject (int slot, int drive, uint64_t imageId, HRESULT
     {
         isWaiting = entry.sharedState.IsEjectWhenAnswered();
         isSaved   = m_flusher.AreWritesSaved (entry);
+        isEmptied = !isWaiting && isSaved;
+
+        original.swap (entry.movedFrom);
+        copy.swap     (entry.movedTo);
     }
 
-    if (isSame && (isWaiting || !isSaved))
+    if (isSame && !isEmptied)
     {
         entry.isEjecting = false;
         PutBackInDrive (slot, drive);
@@ -234,13 +242,13 @@ void DiskImageStore::FinishEject (int slot, int drive, uint64_t imageId, HRESULT
         EhmNotifyUser (DiskStoreMessages::FormatBehindLiveEjectMessage (drive).c_str());
     }
 
-    if (isSame && !isWaiting && isSaved)
+    if (isEmptied)
     {
         //  Before the path goes: the watch is keyed by the directory the
         //  image sits in, and there is no finding that from a cleared path.
         m_watches.EndWatching (slot, drive);
 
-        if (entry.sharedState.IsCopyUnreported())
+        if (copy.empty() && entry.sharedState.IsCopyUnreported())
         {
             original = entry.path;
             copy     = entry.sharedState.GetPreservedPath();
@@ -254,12 +262,11 @@ void DiskImageStore::FinishEject (int slot, int drive, uint64_t imageId, HRESULT
         EmitBayChange (slot, drive, BayChange::Ejected);
 
         m_bays.NotifyMediaChanged();
+    }
 
-        //  A conflict's copy that no reload or question reported.
-        if (!copy.empty() && m_hooks.reportSink)
-        {
-            m_hooks.reportSink (slot, drive, ChangePrompt::ComposeConflictReport (original, drive, copy, false));
-        }
+    if (!copy.empty())
+    {
+        m_flusher.ReportMovedCopy (entry, original, copy, false);
     }
 }
 

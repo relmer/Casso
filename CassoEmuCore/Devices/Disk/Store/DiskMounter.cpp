@@ -802,7 +802,7 @@ void DiskMounter::SwapInImage (Entry & entry, unique_ptr<DiskImage> loaded,
 //  Reports a guest copy the save before a mount moved off a file another
 //  program changed. The text depends on how the mount ended: the same file
 //  reloaded, another file inserted, or no swap at all, with the bay on the
-//  copy.
+//  copy or emptied by an eject.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -820,9 +820,13 @@ void DiskMounter::ReportReplaceOutcome (int slot, int drive, const string & newP
 
     if (FAILED (hr))
     {
-        prompt = ChangePrompt::ComposeConflictReport (outcome.movedFrom, drive, outcome.movedTo);
+        Entry  & entry = m_bays.GetBay (slot, drive);
+
+        m_flusher.ReportMovedCopy (entry, outcome.movedFrom, outcome.movedTo, entry.isEjecting);
+        return;
     }
-    else if (DiskFileOps::IsSameFile (outcome.movedFrom, newPath))
+
+    if (DiskFileOps::IsSameFile (outcome.movedFrom, newPath))
     {
         prompt = ChangePrompt::ComposeReloadReport (outcome.movedFrom, drive, false, m_hooks.machineName,
                                                     ChangeAuthor::AnotherProgram, outcome.movedTo, true);
