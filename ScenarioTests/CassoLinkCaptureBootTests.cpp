@@ -8,6 +8,7 @@
 #include "CassoLink/ProgramPreload.h"
 #include "CassoLink/ProgramRig.h"
 #include "CassoLink/Session/CassoLinkCapture.h"
+#include "CassoLink/Session/FatTrackWrite.h"
 #include "CassoLink/Session/RawWritePass.h"
 #include "CassoLink/Session/RawWriteStream.h"
 #include "Devices/Disk/DiskImage.h"
@@ -259,9 +260,10 @@ public:
                 continue;
             }
 
-            track.stream.FitToTurn (turn, fit);
+            FatTrackWrite::FitTrack (track, turn, fit);
 
             aligned = track.position % RawWritePass::kEvenPositions == 0
+                      && !FatTrackWrite::IsBandStep (track)
                       && beforeAt >= 0
                       && std::abs (track.position - beforeAt) <= RawWritePass::kMarkerReach
                       && pass.TryBuildAligned (before, fitBefore, beforeAt, track.stream, fit, track.position, turn);
@@ -277,14 +279,14 @@ public:
 
             Assert::AreEqual ((Byte) 0, status.error);
 
-            if (track.position % RawWritePass::kEvenPositions == 0)
+            if (track.position % RawWritePass::kEvenPositions == 0 && !FatTrackWrite::IsBandStep (track))
             {
                 before    = track.stream;
                 fitBefore = fit;
                 beforeAt  = track.position;
             }
 
-            if (track.position % DiskImage::kQuarterTracksPerWholeTrack == 0 && !track.isErase)
+            if (track.position % DiskImage::kQuarterTracksPerWholeTrack == 0 && !track.isErase && !FatTrackWrite::IsBandStep (track))
             {
                 whole    = track.stream;
                 fitWhole = fit;
