@@ -459,6 +459,7 @@ void ExternalChangeActions::FinishConflictAnswer (int slot, int drive, Entry & e
         //  and put the same question up again, and the disk they just
         //  discarded would be undiscardable.
         entry.image->ClearDirty();
+        entry.sharedState.SetOnlyInMemory (false);
     }
 
     entry.sharedState.ClearPending();
@@ -899,6 +900,13 @@ void ExternalChangeActions::FinishAction (int slot, int drive, Entry & entry, Ac
     //  answer. It leaves the drive exactly as it was either way.
     if (isPreserveFailed)
     {
+        //  The version the user chose is in no file, whether or not the guest
+        //  wrote to it.
+        if (result.action == ChangeAction::KeepHeld)
+        {
+            entry.sharedState.SetOnlyInMemory (true);
+        }
+
         if (m_hooks.askSink && !entry.sharedState.IsAskOutstanding())
         {
             entry.sharedState.SetAskedAction (ChangeAction::Conflict);
@@ -923,6 +931,7 @@ void ExternalChangeActions::FinishAction (int slot, int drive, Entry & entry, Ac
     //  this. A copy with every guest write in it is stated in the question.
     if (ExternalChangePolicy::IsFileLost (result.action) && m_hooks.askSink)
     {
+        entry.sharedState.SetOnlyInMemory (true);
         entry.sharedState.SetAskedAction (result.action);
 
         entry.sharedState.SetAskOutstanding (

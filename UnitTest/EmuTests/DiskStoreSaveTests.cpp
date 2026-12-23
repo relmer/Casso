@@ -423,6 +423,76 @@ public:
     }
 
 
+    //  A picked file that can't be written is reported, and the dialog is
+    //  offered again until one is written.
+    TEST_METHOD (FlushAllForShutdown_PickedFileUnwritable_OffersTheRescueAgain)
+    {
+        ScopedFlushNotifyCapture  capture;
+        DiskImageStore            store;
+        vector<string>            written;
+        vector<string>            picks   = { "C:\\full\\First.dsk", kChosenPath };
+        size_t                    offers  = 0;
+
+
+
+        store.SetFlushSink ([&written] (const string & path, const vector<Byte> &) -> HRESULT
+        {
+            if (path != kChosenPath)
+            {
+                return HRESULT_FROM_WIN32 (ERROR_DISK_FULL);
+            }
+
+            written.push_back (path);
+            return S_OK;
+        });
+
+        store.SetRescueSink ([&picks, &offers] (const string &, string & outPath)
+        {
+            outPath = (offers < picks.size()) ? picks[offers] : string();
+            offers++;
+            return !outPath.empty();
+        });
+
+        AssertSucceeded (store.MountFromBytes (kSlot, kDrive, kEjectPath, DiskFormat::Dsk, MakeDsk (0)));
+        WriteOneBit (store);
+        AssertFailed (store.GetFlusher().FlushAllForShutdown(), L"the disk's file is not written");
+
+        Assert::AreEqual ((size_t) 2, offers, L"the rescue is offered again after the first file fails");
+        Assert::IsTrue   (written == vector<string> { kChosenPath }, L"and the changes are in the second file");
+        Assert::IsFalse  (store.GetImage (kSlot, kDrive)->IsDirty());
+        Assert::AreEqual (1, s_flushNotifyCount, L"with one notice");
+        Assert::AreEqual (wstring (L"\"First.dsk\" couldn't be saved."), s_flushNotifyLast, L"about the first file");
+    }
+
+
+    //  Canceled after a picked file that can't be written, the changes are
+    //  lost, and the notice is about that.
+    TEST_METHOD (FlushAllForShutdown_CanceledAfterAnUnwritablePick_StatesTheChangesCannotBeKept)
+    {
+        ScopedFlushNotifyCapture  capture;
+        DiskImageStore            store;
+        int                       offers  = 0;
+
+
+
+        store.SetFlushSink  ([] (const string &, const vector<Byte> &) { return HRESULT_FROM_WIN32 (ERROR_DISK_FULL); });
+        store.SetRescueSink ([&offers] (const string &, string & outPath)
+        {
+            outPath = kChosenPath;
+            offers++;
+            return offers == 1;
+        });
+
+        AssertSucceeded (store.MountFromBytes (kSlot, kDrive, kEjectPath, DiskFormat::Dsk, MakeDsk (0)));
+        WriteOneBit (store);
+        AssertFailed (store.GetFlusher().FlushAllForShutdown(), L"the disk's file is not written");
+
+        Assert::AreEqual (2, offers, L"the rescue is offered until it is canceled");
+        Assert::AreEqual (2, s_flushNotifyCount, L"a notice for the picked file and one for the loss");
+        Assert::IsTrue   (s_flushNotifyLast.find (L"Casso is closing, so these changes cannot be kept.") != wstring::npos);
+    }
+
+
     TEST_METHOD (FlushAllForShutdown_RescueDeclined_StatesTheChangesCannotBeKept)
     {
         ScopedFlushNotifyCapture  capture;

@@ -167,6 +167,13 @@ public:
     bool  IsEjectWhenAnswered  () const        { return m_ejectWhenAnswered; }
     void  SetEjectWhenAnswered (bool ejecting)  { m_ejectWhenAnswered = ejecting; }
 
+    //  Whether the disk's file is gone, or has another program's version the
+    //  user did not choose, so the disk is only in memory although the guest
+    //  wrote nothing to it. A disk like this is saved before an eject
+    //  or a replacement. A preserved copy that was written has the disk.
+    bool  IsOnlyInMemory  () const          { return m_isOnlyInMemory && !m_preservedWritten; }
+    void  SetOnlyInMemory (bool onlyInMemory) { m_isOnlyInMemory = onlyInMemory; }
+
     //  A copy under this name is no longer this bay's concern.
     void  ClearPreserved ();
 
@@ -232,6 +239,7 @@ private:
     bool              m_preservedWritten  = false;
     bool              m_isCopyUnreported  = false;
     bool              m_ejectWhenAnswered = false;
+    bool              m_isOnlyInMemory    = false;
     ChangeFound       m_changeFound       = ChangeFound::WhileRunning;
 
     std::string            m_recoveryPath;

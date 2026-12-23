@@ -302,10 +302,10 @@ void DiskMounter::SaveBeforeReplace (const shared_ptr<MountJob> & job, std::func
 //
 //  DecideReplace
 //
-//  Whether the disk in the bay can be replaced after its save: it is clean, or
-//  the new file is another one and the recovery copy is current. A remount of
-//  the same file does not count a recovery copy, because re-reading the file
-//  would replace the session with the file's older content.
+//  Whether the disk in the bay can be replaced after its save: it is clean and
+//  in a file, or the new file is another one and the recovery copy is current.
+//  A remount of the same file does not count a recovery copy, because
+//  re-reading the file would replace the session with the file's older content.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -321,7 +321,8 @@ HRESULT DiskMounter::DecideReplace (MountJob & job)
     if (entry.mounted && entry.image != nullptr)
     {
         isSameFile = DiskFileOps::IsSameFile (entry.path, job.path);
-        canReplace = !entry.image->IsDirty() || (!isSameFile && m_flusher.IsRecoveryCurrent (entry));
+        canReplace = (!entry.image->IsDirty() && !entry.sharedState.IsOnlyInMemory())
+                  || (!isSameFile && m_flusher.IsRecoveryCurrent (entry));
     }
 
     if (!canReplace)

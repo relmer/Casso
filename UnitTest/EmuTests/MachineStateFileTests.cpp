@@ -418,7 +418,7 @@ public:
 
         AssertFailed (hr, L"the state is not loaded");
         Assert::AreEqual (std::string ("disk not saved"), error.label);
-        Assert::AreEqual (std::string ("A disk in a drive has changes that could not be saved, so the state was not loaded."), error.detail);
+        Assert::AreEqual (std::string ("\"state.nib\" has changes that couldn't be saved, so nothing was loaded."), error.detail);
         Assert::IsTrue   (store.GetImage (ReverseSessionRig::kDiskSlot, ReverseSessionRig::kDiskDrive) == image, L"the bay has the same disk");
         Assert::IsTrue   (image->IsDirty(), L"with its changes");
     }

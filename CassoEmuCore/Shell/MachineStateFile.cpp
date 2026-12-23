@@ -519,8 +519,7 @@ HRESULT MachineStateFile::SaveDisksFirst (
     IGNORE_RETURN_VALUE (hrSave, S_OK);
 
     areAllSaved = store.GetFlusher().AreAllWritesSaved();
-    CBRFEx (areAllSaved, STG_E_CANTSAVE,
-            outError = MakeError ("disk not saved", "A disk in a drive has changes that could not be saved, so the state was not loaded."));
+    CBRFEx (areAllSaved, STG_E_CANTSAVE, outError = MakeUnsavedError (unsaved));
 
 Error:
     return hr;

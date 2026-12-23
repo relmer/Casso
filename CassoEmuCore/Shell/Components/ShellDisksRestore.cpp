@@ -278,7 +278,7 @@ void ShellDisks::SaveUnsavedImagesAtExit (const std::vector<MachineStorage::Unsa
 
             if (!isSaved)
             {
-                m_shell.ReportAtExit (error.empty() ? std::format (L"\"{}\" couldn't be saved.", GetUtf8FileName (path)) : error);
+                m_shell.ReportAtExit (error.empty() ? ChangePrompt::FormatNotSaved (chosen) : error);
             }
             else if (image.isHardDisk)
             {

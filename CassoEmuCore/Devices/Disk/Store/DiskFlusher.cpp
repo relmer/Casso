@@ -26,7 +26,10 @@
 
 bool DiskFlusher::AreWritesSaved (Entry & entry)
 {
-    return !entry.mounted || entry.image == nullptr || !entry.image->IsDirty() || IsRecoveryCurrent (entry);
+    return !entry.mounted
+        || entry.image == nullptr
+        || (!entry.image->IsDirty() && !entry.sharedState.IsOnlyInMemory())
+        || IsRecoveryCurrent (entry);
 }
 
 
@@ -146,22 +149,62 @@ void DiskFlusher::ReportPreserveFailure (Entry & entry, FlushMoment moment,
 //  would act on one -- so the asking and the writing both happen here, inside
 //  the call that found the problem.
 //
+//  THE DIALOG OPENS AGAIN AFTER A FILE THAT CAN'T BE WRITTEN, with a notice
+//  about that file, as at exit for a hard disk. Only a cancel ends it with the
+//  disk in no file, and the caller reports that loss.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 bool DiskFlusher::RescueOnTheWayOut (Entry & entry, const string & original, bool isUnserializable)
 {
-    HRESULT       hr        = S_OK;
-    string        offered   = isUnserializable ? BayFileAccess::MakeRecoveryPath (original, 0) : original;
-    string        chosen;
+    HRESULT  hr       = S_OK;
+    string   offered  = isUnserializable ? BayFileAccess::MakeRecoveryPath (original, 0) : original;
+    string   chosen;
+    bool     isChosen = true;
+    bool     isSaved  = false;
+
+
+
+    while (isChosen && !isSaved)
+    {
+        chosen.clear();
+        isChosen = m_hooks.rescueSink && m_hooks.rescueSink (offered, chosen) && !chosen.empty();
+
+        if (isChosen)
+        {
+            hr      = WriteRescuedDisk (entry, chosen);
+            isSaved = SUCCEEDED (hr);
+
+            if (!isSaved)
+            {
+                EhmNotifyUser (ChangePrompt::FormatNotSaved (chosen).c_str());
+            }
+        }
+    }
+
+    return isSaved;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DiskFlusher::WriteRescuedDisk
+//
+//  Writes the disk to the file the user picked at exit.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT DiskFlusher::WriteRescuedDisk (Entry & entry, const string & chosen)
+{
+    HRESULT       hr       = S_OK;
     string        written;
-    bool          isChosen  = false;
-    bool          isNative  = false;
+    bool          isNative = false;
     vector<Byte>  held;
 
 
-
-    isChosen = m_hooks.rescueSink && m_hooks.rescueSink (offered, chosen) && !chosen.empty();
-    CBR (isChosen);
 
     hr       = entry.image->Serialize (held);
     isNative = SUCCEEDED (hr);
@@ -174,6 +217,7 @@ bool DiskFlusher::RescueOnTheWayOut (Entry & entry, const string & original, boo
         CHR (hr);
 
         entry.image->MarkSaved (held);
+        entry.sharedState.SetOnlyInMemory (false);
     }
     else
     {
@@ -182,7 +226,7 @@ bool DiskFlusher::RescueOnTheWayOut (Entry & entry, const string & original, boo
     }
 
 Error:
-    return SUCCEEDED (hr);
+    return hr;
 }
 
 
@@ -705,7 +749,7 @@ void DiskFlusher::Save (Entry & entry, FlushMoment moment, SaveDone done)
         isWaiting = m_waiting.contains (imageId);
     }
 
-    isNeeded = !isWaiting && IsSaveNeeded (entry);
+    isNeeded = !isWaiting && IsSaveNeeded (entry, moment);
 
     if (isWaiting)
     {
@@ -809,6 +853,10 @@ void DiskFlusher::RunAfterSaves (uint64_t imageId, std::function<void()> next)
 //  written to a file. A store with no files, such as a scratch machine's,
 //  saves nothing.
 //
+//  A disk that is only in memory is saved before an eject, a replacement or a
+//  quit, even with no guest writes or with the disk write-protected. At any
+//  other moment the question on screen is about where to save it.
+//
 //  There is deliberately no warning here about overwriting an image whose
 //  stored checksum did not validate at load. A checksum mismatch
 //  write-protects the image, so the gate returns before a save and the file
@@ -817,9 +865,11 @@ void DiskFlusher::RunAfterSaves (uint64_t imageId, std::function<void()> next)
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-bool DiskFlusher::IsSaveNeeded (Entry & entry)
+bool DiskFlusher::IsSaveNeeded (Entry & entry, FlushMoment moment)
 {
-    bool  isNeeded = !m_bays.IsReplaying() && entry.mounted && entry.image != nullptr;
+    bool  isNeeded       = !m_bays.IsReplaying() && entry.mounted && entry.image != nullptr;
+    bool  isLeaving      = moment != FlushMoment::Running && moment != FlushMoment::Background;
+    bool  isOnlyInMemory = isLeaving && entry.sharedState.IsOnlyInMemory();
 
 
 
@@ -836,9 +886,9 @@ bool DiskFlusher::IsSaveNeeded (Entry & entry)
         isNeeded = false;
     }
 
-    isNeeded = isNeeded && entry.image->IsDirty();
+    isNeeded = isNeeded && (entry.image->IsDirty() || isOnlyInMemory);
 
-    if (isNeeded && entry.image->IsWriteProtected() && !IsFileReadOnly (entry))
+    if (isNeeded && !isOnlyInMemory && entry.image->IsWriteProtected() && !IsFileReadOnly (entry))
     {
         entry.image->ClearDirty();
         isNeeded = false;
@@ -908,6 +958,8 @@ void DiskFlusher::StartSave (Entry & entry, FlushMoment moment, SaveDone done)
     job->recorded   = entry.sharedState.GetIdentity();
     job->isReadOnly = IsFileReadOnly (entry);
 
+    job->isOnlyInMemory = !entry.image->IsDirty() && entry.sharedState.IsOnlyInMemory();
+
     if (job->isReadOnly)
     {
         PreserveAfterChange (entry, job);
@@ -963,7 +1015,8 @@ void DiskFlusher::RunSaveWork (SaveJob & job, const DiskFileOps & ops)
         job.isFileThere = current.recorded;
     }
 
-    isCommitting = !job.isChanged && SUCCEEDED (job.hrSerialize) && job.hasTarget;
+    isCommitting = !job.isChanged && SUCCEEDED (job.hrSerialize) && job.hasTarget
+                && !(job.isOnlyInMemory && job.isFileThere);
 
     if (isCommitting)
     {
@@ -1060,6 +1113,7 @@ void DiskFlusher::RecordSave (Entry & entry, const SaveJob & job)
     }
 
     entry.sharedState.ClearRecovery();
+    entry.sharedState.SetOnlyInMemory (false);
     m_bays.MarkStatusChanged();
 
     if (job.recorded.recorded)
@@ -1667,7 +1721,7 @@ void DiskFlusher::ReportSaveFailure (Entry & entry, FlushMoment moment, const Fl
     {
         isShown = hasCopy && isNews;
     }
-    else if (moment == FlushMoment::Background || (hasCopy && moment != FlushMoment::Running))
+    else if (moment == FlushMoment::Background || moment == FlushMoment::ReplacingAll || (hasCopy && moment != FlushMoment::Running))
     {
         isShown = isNews;
     }
@@ -2366,7 +2420,7 @@ HRESULT DiskFlusher::FlushAll()
 //  or a state. A disk whose file changed goes to a new file with a report and
 //  no question, because it is replaced whatever the answer is.
 //
-//  FlushAll reports a failure to the user. A disk with a current recovery copy
+//  The flush reports a failure to the user. A disk with a current recovery copy
 //  counts as saved.
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -2382,7 +2436,7 @@ HRESULT DiskFlusher::FlushAllForReplace (std::string & outUnsavedPath)
 
     outUnsavedPath.clear();
 
-    hrFlush = FlushAll();
+    hrFlush = FlushEveryBay (FlushMoment::ReplacingAll);
 
     for (int slot = 0; slot < DiskBayTable::kSlotCount && !isUnsaved; slot++)
     {

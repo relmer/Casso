@@ -313,9 +313,12 @@ void ExternalChangeMonitor::RunReloadWork (ReloadJob & job, const DiskFileOps & 
 //
 //  A save or the copy for a KeepHeld answer can have started since the job was
 //  posted. It changes the bay's identity or its file, so the change is pending
-//  until a later pass, as in ApplyPendingReloadToBay. The copy for a
-//  "Save as..." answer does not defer the change. The change is pending for the
-//  live run when a replay is running, as in ApplyPendingReload.
+//  until a later pass, as in ApplyPendingReloadToBay. The change is pending
+//  for the live run when a replay is running, as in ApplyPendingReload.
+//
+//  The copy for a "Save as..." answer does not defer the change, but it moves
+//  the bay to the copy. The job then read a file that is not the bay's, and
+//  nothing is done with it.
 //
 //  A CONFLICT BECOMES AN ORDINARY CHANGE BEFORE ANY OTHER DECISION. The guest's version goes to a separate file straight away, which is
 //  the whole guarantee: once it is on disk nothing that follows can lose it, and
@@ -335,7 +338,11 @@ void ExternalChangeMonitor::ApplyChangedFile (const shared_ptr<ReloadJob> & job)
 
 
 
-    if (entry == nullptr || job->isHeldElsewhere || m_flusher.IsSaving (job->imageId) || m_bays.IsReplaying())
+    if (entry == nullptr
+     || !MountedImageState::IsSamePath (entry->path, job->path)
+     || job->isHeldElsewhere
+     || m_flusher.IsSaving (job->imageId)
+     || m_bays.IsReplaying())
     {
         return;
     }
@@ -753,5 +760,10 @@ void ExternalChangeMonitor::AskAboutChange (int slot, int drive, DiskBay & entry
     if (entry.sharedState.IsAskOutstanding())
     {
         entry.sharedState.SetCopyUnreported (false);
+    }
+
+    if (entry.sharedState.IsAskOutstanding() && ExternalChangePolicy::IsFileLost (action))
+    {
+        entry.sharedState.SetOnlyInMemory (true);
     }
 }

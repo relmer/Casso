@@ -975,6 +975,7 @@ HRESULT DiskImageStore::MountExternallyModifiedDisk (int slot, int drive, const 
     //  swap does not immediately look like another external change. The
     //  session a recovery copy was taken from is gone, so its record is too.
     entry.sharedState.SetIdentity (identity);
+    entry.sharedState.SetOnlyInMemory (false);
     entry.sharedState.ClearRecovery();
 
     hrAssess             = m_salvager.AssessSalvage (slot, drive, assessment);

@@ -218,6 +218,9 @@ struct ChangePrompt
     static std::wstring  FormatUnsaved    (const std::string & path);
     static std::wstring  FormatNotEjected (const std::string & path);
 
+    //  The notice about a file picked at exit that couldn't be written.
+    static std::wstring  FormatNotSaved   (const std::filesystem::path & path);
+
     //  Adds the risk to the question about a disk that couldn't be read whole
     //  before the change: the current version can have some of the changed
     //  file's blocks.

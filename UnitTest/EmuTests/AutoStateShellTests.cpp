@@ -15,6 +15,7 @@
 #include "Shell/HeadlessMachineFactory.h"
 #include "Shell/MachineBuilder.h"
 #include "Shell/Components/ShellDisks.h"
+#include "Shell/Components/ShellSettings.h"
 #include "Shell/ShellDebugger.h"
 #include "Config/UserConfigStore.h"
 #include "UiTests/InMemoryFileSystem.h"
@@ -172,6 +173,31 @@ public:
                           EmulatorShell::GetPortDriveLine (PortDriveChange::Unplug, kpszDiskIicDevice, L"Apple //c"));
         Assert::AreEqual (std::wstring (L"Swapping a 3.5-inch drive for a 5.25-inch drive power cycles the Apple //c and discards its history."),
                           EmulatorShell::GetPortDriveLine (PortDriveChange::Swap, kpszApple35DriveDevice, L"Apple //c"));
+    }
+
+
+    //  A failed insert with no path, as for a drive that isn't attached, adds
+    //  nothing to the recent disks. A success with no path adds nothing.
+    TEST_METHOD (AnInsertWithNoPathIsNotARecentDisk)
+    {
+        std::unique_ptr<EmulatorShell>  shell      = std::make_unique<EmulatorShell>();
+        const std::vector<std::string>  recent     = { "C:\\Disks\\Recent.dsk" };
+        ShellDisks::MountCompletion     completion;
+
+
+
+        shell->GetSettings().GetPrefs().recentDisks        = recent;
+        shell->GetSettings().GetPrefs().recentDiskLoadedAt = { 7 };
+
+        SetNotifyFunction ([] (const wchar_t *) {});
+        completion.slot   = 6;
+        completion.result = E_FAIL;
+        shell->GetDisks().HandleMountCompletion (completion);
+        shell->GetDisks().RecordRecentDisk (std::wstring(), S_OK);
+        SetNotifyFunction (nullptr);
+
+        Assert::IsTrue (shell->GetSettings().GetPrefs().recentDisks == recent, L"the list has the one disk it had");
+        Assert::IsTrue (shell->GetSettings().GetPrefs().recentDiskLoadedAt == std::vector<std::int64_t> { 7 });
     }
 
 

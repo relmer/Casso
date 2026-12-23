@@ -247,11 +247,6 @@ HRESULT EmulatorShell::LoadMachineStateBytes (
     hr = MachineStateFile::Parse (bytes, contents, outError);
     CHR (hr);
 
-    //  Ahead of the switch to another machine and of the history's stop, so
-    //  a load declined for a disk that could not be saved changes neither.
-    hr = MachineStateFile::SaveDisksFirst (m_machine, outError);
-    CHR (hr);
-
     //  The disk images are checked here, with no machine, before another
     //  machine is opened.
     hr = MachineStateFile::CheckDisks (contents, outError);
@@ -289,6 +284,27 @@ HRESULT EmulatorShell::LoadMachineStateBytes (
     {
         hr = MachineCards::Compare (savedCards, currentCards, outChanges);
         CHRF (hr, outError = MachineStateFile::MakeError ("damaged state file", "The file is not a complete Casso machine state."));
+    }
+
+    // With no machine to build, every check runs here.
+    if (!isOtherMachine && !isOtherCards)
+    {
+        hr = MachineStateFile::Check (m_machine, contents, outError);
+        CHR (hr);
+    }
+
+    //  After the checks: behind live the save writes the disks as they were
+    //  at this point in history, and a declined load must not put that over a
+    //  later write in a disk's file. Ahead of the switch to another machine
+    //  and of the history's stop, so a load declined for a disk that could
+    //  not be saved changes neither.
+    hr = MachineStateFile::SaveDisksFirst (m_machine, outError);
+    CHR (hr);
+
+    //  The load goes ahead, so the history after this point is dropped.
+    if (m_debugger->GetHistory().IsBehindLive())
+    {
+        m_debugger->DivergeHistory();
     }
 
     // The switch saves the outgoing machine's automatic state as any switch

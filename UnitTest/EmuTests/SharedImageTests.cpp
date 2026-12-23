@@ -66,6 +66,46 @@ public:
 
 
 
+    //  A change to the old file is read while the copy for a "Save as..."
+    //  answer is written. The bay is on the copy when the read completes, so
+    //  the old file's contents are not loaded.
+    TEST_METHOD (AChangeToTheOldFileIsNotLoadedAfterASaveAsAnswer)
+    {
+        std::string                      chosen = "C:\\elsewhere\\Rescued.dsk";
+        DeferredDiskIoQueue              queue;
+        std::unique_ptr<SharedImageRig>  rig    = std::make_unique<SharedImageRig>();
+        vector<Byte>                     before;
+
+
+
+        rig->WriteImage (kImagePath, 0x11);
+        AssertSucceeded (rig->store.Mount (kSlot, kDrive, kImagePath));
+        before = rig->store.GetImage (kSlot, kDrive)->GetTrackBits (0);
+
+        rig->files.erase (kImagePath);
+        rig->Stamp (kImagePath);
+        rig->FireAndSettle (kImagePath);
+        Assert::AreEqual ((size_t) 1, rig->questions.size(), L"the question about the deleted file");
+
+        rig->store.SetIoQueue (&queue);
+        rig->store.GetChangeActions().ResolvePendingChange (kSlot, kDrive, ChangeAction::PreserveCopy, chosen);
+
+        rig->WriteImage (kImagePath, 0x33);
+        rig->FireAndSettle (kImagePath, ExternalChangeIntent::ReloadInPlace);
+        Assert::AreEqual ((size_t) 2, queue.GetPostedCount(), L"the copy and the read of the old file are posted");
+
+        queue.RunAll();
+
+        Assert::AreEqual (chosen, rig->store.GetSourcePath (kSlot, kDrive), L"the bay is on the copy");
+        Assert::AreEqual ((int) 0x11, (int) rig->files[chosen][0], L"which has the disk");
+        Assert::IsTrue   (rig->store.GetImage (kSlot, kDrive)->GetTrackBits (0) == before, L"and so does the drive");
+        Assert::AreEqual ((size_t) 0, rig->reports.size(), L"with no reload reported");
+
+        rig->store.SetIoQueue (nullptr);
+    }
+
+
+
     //  A WOZ whose write-protect flag the store can patch: ordinary bytes,
     //  nothing damaged, mounted from a path so the bay records an identity.
     static vector<Byte> MakeWoz()

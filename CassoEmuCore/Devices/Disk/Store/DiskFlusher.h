@@ -32,10 +32,13 @@ enum class FlushMoment
     Running,
 
     //  The machine is running, the bay stays, and nobody asked: every bay
-    //  is saved at a spindown, a machine switch or a soft reset. The
-    //  question goes the same way as at Running. A disk that another disk or
-    //  machine is about to replace has no question: see FlushAllForReplace.
+    //  is saved at a spindown or a soft reset. The question goes the same way
+    //  as at Running.
     Background,
+
+    //  As Background, for every bay before a machine switch or a state load
+    //  replaces the disks. A disk that is only in memory is saved here too.
+    ReplacingAll,
 
     //  The save before a mount over the bay. Only a first recovery copy is
     //  reported; a save after which writes are in no file declines the
@@ -205,8 +208,11 @@ public:
     //  Puts the question of where a disk goes on the way out to the shell,
     //  and writes it there before returning. Only called at ShuttingDown. A
     //  disk whose format cannot store its writes is offered a .woz name, and
-    //  any disk that does not serialize natively is written as WOZ.
+    //  any disk that does not serialize natively is written as WOZ. A chosen
+    //  file that can't be written is reported and the question is put again,
+    //  until a file is written or the user cancels.
     bool     RescueOnTheWayOut    (Entry & entry, const string & original, bool isUnserializable);
+    HRESULT  WriteRescuedDisk     (Entry & entry, const string & chosen);
 
     //  The eject's question for a save to the disk's file that failed with no
     //  recovery copy. Returns whether the question was delivered, in which
@@ -256,12 +262,13 @@ public:
     //  goes through here or through the queue directly.
     HRESULT  CommitFile           (const string & path, const vector<Byte> & bytes, CommitMode mode);
 
-    //  Whether a bay's guest writes are in a file, and whether its recovery
-    //  copy is current and as this mount wrote it.
+    //  Whether a bay's guest writes are in a file and the disk is not only in
+    //  memory, and whether its recovery copy is current and as this mount wrote
+    //  it.
     bool     AreWritesSaved       (Entry & entry);
     bool     IsRecoveryCurrent    (Entry & entry);
 
-    //  Whether every bay's guest writes are in a file.
+    //  AreWritesSaved, for every bay.
     bool     AreAllWritesSaved    ();
 
 private:
@@ -301,6 +308,10 @@ private:
         //  The file is read-only, so the copy is written with no attempt to
         //  save the disk to the file.
         bool               isReadOnly  = false;
+
+        //  The guest wrote nothing and the disk is only in memory, so a file
+        //  that is back with the bay's identity is not written.
+        bool               isOnlyInMemory = false;
 
         //  Read from the bay when the preserved copy is posted: whether an
         //  earlier copy is at its path, and whether a question about a lost
@@ -356,7 +367,7 @@ private:
     //  the work, and the completion, which goes on to a preserved copy when
     //  the file had changed, to a recovery copy when the image would not
     //  serialize, and otherwise applies the save to the bay.
-    bool           IsSaveNeeded        (Entry & entry);
+    bool           IsSaveNeeded        (Entry & entry, FlushMoment moment);
     static bool    IsFileReadOnly      (const Entry & entry);
     void           StartSave           (Entry & entry, FlushMoment moment, SaveDone done);
     static void    RunSaveWork         (SaveJob & job, const DiskFileOps & ops);

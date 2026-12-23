@@ -23,6 +23,8 @@
 #include "Shell/HeadlessMachineFactory.h"
 #include "Shell/MachineBuilder.h"
 #include "Shell/MachineStateFile.h"
+#include "Shell/ShellDebugger.h"
+#include "Debugger/Reverse/ReverseCommand.h"
 #include "resource.h"
 
 using namespace Microsoft::VisualStudio::CppUnitTestFramework;
@@ -1002,6 +1004,8 @@ public:
     struct ShellRig
     {
         std::unique_ptr<EmulatorShell>  shell       = std::make_unique<EmulatorShell>();
+        MachineBuildServices            services;
+        MachineBuilder                  builder     { shell->GetMachine(), services };
         std::vector<Byte>               file        = WriteProtectToggleTests::BuildNibbleImage();
         std::vector<std::string>        writes;
         HRESULT                         writeResult = S_OK;
@@ -1010,11 +1014,9 @@ public:
 
         ShellRig()
         {
-            MachineBuildServices  services;
-            MachineBuilder        builder (shell->GetMachine(), services);
-            FixtureRomSource      source;
-            std::string           error;
-            HRESULT               hr      = S_OK;
+            FixtureRomSource  source;
+            std::string       error;
+            HRESULT           hr     = S_OK;
 
 
 
@@ -1094,9 +1096,89 @@ public:
 
         AssertFailed (hr, L"the state is not loaded");
         Assert::AreEqual (std::string ("disk not saved"), error.label);
-        Assert::AreEqual (std::string ("A disk in a drive has changes that could not be saved, so the state was not loaded."), error.detail);
+        Assert::AreEqual (std::string ("\"shell.nib\" has changes that couldn't be saved, so nothing was loaded."), error.detail);
         Assert::IsTrue   (rig.GetImage() == image, L"the bay has the same disk");
         Assert::IsTrue   (image->IsDirty(), L"with its changes");
+    }
+
+
+    //  Behind live, before a write that is in the disk's file, a load of a
+    //  state with a damaged disk is declined and the file has the write. The
+    //  write is on the disk again at live.
+    TEST_METHOD (BehindLive_ADeclinedStateLoadWritesNoFile)
+    {
+        ShellRig                        rig;
+        std::vector<Byte>               state   = BuildStateWithADamagedDisk (rig);
+        std::vector<Byte>               written;
+        MachineStateError               error;
+        std::vector<MachineCardChange>  changes;
+        HRESULT                         hr      = S_OK;
+
+
+
+        StepBehindASavedWrite (rig);
+        written = rig.file;
+
+        hr = rig.shell->LoadMachineStateBytes (state, error, changes);
+
+        AssertFailed (hr, L"the state is not loaded");
+        Assert::AreEqual (std::string ("damaged disk in state"), error.label);
+        Assert::IsTrue   (rig.file == written, L"the file has the guest's write");
+        Assert::IsTrue   (rig.shell->GetDebugger().GetHistory().IsBehindLive(), L"the machine is where it was in history");
+
+        rig.shell->GetDebugger().GetHistory().RunCommand (ReverseCommand::GoLive, 0);
+        AssertSucceeded  (rig.GetStore().GetFlusher().FlushAll(), L"FlushAll at live");
+        Assert::IsTrue   (rig.file == written, L"and has it after a save at live");
+    }
+
+
+    //  The debugger's load command, run by the CPU thread behind live. The
+    //  state file can't be read, so the history after this point is not
+    //  dropped.
+    TEST_METHOD (BehindLive_AStateFileThatCannotBeReadDropsNoHistory)
+    {
+        ShellRig           rig;
+        std::vector<Byte>  written;
+
+
+
+        StepBehindASavedWrite (rig);
+        written = rig.file;
+
+        rig.Dispatch (IDM_FILE_LOAD_STATE, CpuCommandDispatcher::PathToPayload (GetUnreadablePath()));
+
+        Assert::IsTrue (rig.shell->GetDebugger().GetHistory().IsBehindLive(), L"the history after this point is there");
+
+        rig.shell->GetDebugger().GetHistory().RunCommand (ReverseCommand::GoLive, 0);
+        AssertSucceeded (rig.GetStore().GetFlusher().FlushAll(), L"FlushAll at live");
+        Assert::IsTrue  (rig.file == written, L"and the write is on the disk at live");
+    }
+
+
+    //  A state load that succeeds behind live drops the history after this
+    //  point, so the disk is saved as it is here, as at any state load.
+    TEST_METHOD (BehindLive_ALoadedStateSavesTheDiskAsItIsThere)
+    {
+        ShellRig                        rig;
+        std::vector<Byte>               original = rig.file;
+        std::vector<Byte>               state;
+        MachineStateError               error;
+        std::vector<MachineCardChange>  changes;
+        HRESULT                         hr       = S_OK;
+
+
+
+        hr = MachineStateFile::Build (rig.shell->GetMachine(), state, error);
+        AssertSucceeded (hr, L"Build");
+
+        StepBehindASavedWrite (rig);
+        Assert::IsFalse (rig.file == original, L"the file has the guest's write");
+
+        hr = rig.shell->LoadMachineStateBytes (state, error, changes);
+
+        AssertSucceeded (hr, L"the state loads");
+        Assert::IsTrue  (rig.file == original, L"the file has the disk from before the write");
+        Assert::IsFalse (rig.shell->GetDebugger().GetHistory().IsBehindLive(), L"and the machine is live");
     }
 
 
@@ -1204,6 +1286,102 @@ private:
         ScopedNoticeCapture()  { s_count = 0; s_last.clear(); SetNotifyFunction (Capture); }
         ~ScopedNoticeCapture() { SetNotifyFunction (nullptr); }
     };
+
+
+    static constexpr uint64_t  kFrameCycles = 17'030;
+    static constexpr int       kFrames      = 60;
+    static constexpr int       kBudgetMb    = 16;
+
+
+    static void RunFrames (ShellRig & rig)
+    {
+        int  i = 0;
+
+
+
+        for (i = 0; i < kFrames; i++)
+        {
+            rig.shell->GetDebugger().GetHistory().RecordFrame();
+            rig.shell->GetMachine().GetRunner().RunCycles (kFrameCycles);
+        }
+    }
+
+
+    //  Starts history over a loop with no soft switch in it, writes to the
+    //  disk, saves it, and moves back to before the write.
+    static void StepBehindASavedWrite (ShellRig & rig)
+    {
+        static constexpr Word  kStart   = 0x0800;
+        static constexpr Byte  kLoop[]  = { 0x4C, 0x00, 0x08 };   // JMP $0800
+
+        MachineHost          & machine  = rig.shell->GetMachine();
+        ShellHistory         & history  = rig.shell->GetDebugger().GetHistory();
+        EmulatorCommand        options;
+        uint64_t               before   = 0;
+        size_t                 i        = 0;
+
+
+
+        for (i = 0; i < sizeof (kLoop); i++)
+        {
+            machine.GetMemoryBus().WriteByte (static_cast<Word> (kStart + i), kLoop[i]);
+        }
+
+        machine.GetCpu()->SetPC (kStart);
+        rig.shell->GetDebugger().PrepareFramebuffers();
+
+        options.id   = IDM_DEBUG_REVERSE_OPTIONS;
+        options.call = [] (IDebugCommandTarget & debug) { debug.ApplyReverseOptions (true, kBudgetMb); };
+        rig.shell->DispatchCpuCommand (options);
+
+        RunFrames (rig);
+        before = machine.GetRunner().GetPosition();
+        RunFrames (rig);
+
+        rig.WriteOneBit();
+        AssertSucceeded (rig.GetStore().GetFlusher().FlushAll(), L"FlushAll after the write");
+        RunFrames (rig);
+
+        history.RunCommand (ReverseCommand::Seek, before);
+        Assert::IsTrue (history.IsBehindLive(), L"the machine is behind live");
+    }
+
+
+    //  The rig's machine, with a disk too short to be one.
+    static std::vector<Byte> BuildStateWithADamagedDisk (ShellRig & rig)
+    {
+        static constexpr size_t  kShortBytes = 16;
+
+        std::vector<Byte>        bytes;
+        MachineStateContents     contents;
+        MachineStateError        error;
+        SavedDisk                damaged;
+
+
+
+        AssertSucceeded (MachineStateFile::Build (rig.shell->GetMachine(), bytes, error), L"Build");
+        AssertSucceeded (MachineStateFile::Parse (bytes, contents, error), L"Parse");
+
+        damaged.slot   = 6;
+        damaged.image  = std::vector<Byte> (kShortBytes, Byte (0));
+        contents.disks = { damaged };
+
+        AssertSucceeded (MachineStateFile::Write (contents, bytes, error), L"Write");
+        return bytes;
+    }
+
+
+    //  A path below a file, so an open of it always fails.
+    static std::filesystem::path GetUnreadablePath()
+    {
+        wchar_t  module[MAX_PATH] = {};
+        DWORD    length           = GetModuleFileNameW (nullptr, module, MAX_PATH);
+
+
+
+        Assert::IsTrue (length > 0, L"the test host's path");
+        return std::filesystem::path (module) / L"State.state";
+    }
 
 
     //  Behind live, by the flush hold or by a replay.
