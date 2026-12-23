@@ -325,14 +325,11 @@ private:
     }
 
 
-    //  As another program writes the file.
+    //  As another program writes the file. No test reads the new contents, so one
+    //  byte is enough, and quicker than a whole new WOZ.
     static void ChangeOutside (FakeDiskFileIo & io, const std::string & path)
     {
-        std::vector<Byte>  blocks (kDiskBytes, kNewMark);
-
-
-
-        io.files[path]  = (path == kWozPath) ? Woz35Builder::Build (blocks) : blocks;
+        io.files[path].back() ^= 0xFF;
         io.stamps[path] = FileStamp { io.files[path].size(), 50 };
     }
 
