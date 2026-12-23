@@ -103,7 +103,6 @@ times are fixed from run to run, and they take about 21 seconds of a Debug run.
 | `CallStackRebuildCostTests.RebuildCostIsLogged` | Rebuilding the call stack from history | Release |
 | `ShadowCpuCostTests.AScratchCpuIsCheapEnoughToBuildPerPrediction` | A scratch CPU for one prediction | Release |
 | `PerformanceTests.CycleEmulation_MeetsBudget` | Emulated cycles per second | Release |
-| `PerformanceTests.SharedImageIdleProbe_CostsNothingTheUserCanFeel` | The shared image's idle probe | Release |
 
 The Release tests are inside `#ifdef NDEBUG`. To read the costs, run the
 benchmarks alone. Each cost is printed above its test's result line:
