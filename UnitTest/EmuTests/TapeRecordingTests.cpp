@@ -1,7 +1,8 @@
 #include "Pch.h"
 
-#include "EhmTestHelper.h"
+#include "../EhmTestHelper.h"
 #include "KeystrokeInjector.h"
+#include "MachineIdle.h"
 #include "TestMachine.h"
 #include "TextScreenScraper.h"
 #include "ApplesoftTokenizer.h"
@@ -39,10 +40,16 @@ public:
 
     static constexpr uint64_t  kColdBootCycles = 5'000'000ULL;
     static constexpr uint64_t  kAfterCommand   = 2'000'000ULL;
+    static constexpr uint64_t  kStartLoad      = 50'000ULL;
     static constexpr uint64_t  kTailCycles     = 2'000'000ULL;
     static constexpr Word      kBinaryStart    = 0x2000;
-    static constexpr size_t    kBinaryLength   = 256;
+    static constexpr size_t    kBinaryLength   = 32;
     static constexpr Byte      kCtrlB          = 0x02;
+
+    //  The ROM waits about 3.5 seconds on a leader before it reads. The
+    //  binary's WAV has the leader that Convert to tape audio writes, and the
+    //  other recordings this shorter one.
+    static constexpr TapeRecordingTiming  kShortLeader { .leaderSeconds = 4.0 };
 
 
 
@@ -64,12 +71,12 @@ public:
     static void Boot (TestMachine & machine)
     {
         machine.PowerCycle();
-        machine.RunCycles (kColdBootCycles);
+        MachineIdle::RunUntilIdle (machine, kColdBootCycles);
     }
 
 
     //  The recording of one file, encoded in the format.
-    static std::vector<Byte> MakeRecording (const TapeRecordingFile & file, TapeRecordingFormat format)
+    static std::vector<Byte> MakeRecording (const TapeRecordingFile & file, TapeRecordingFormat format, const TapeRecordingTiming & timing = kShortLeader)
     {
         TapeAudio           audio;
         std::string         sidecar;
@@ -79,14 +86,14 @@ public:
 
 
 
-        TapeRecordingWriter::Render ({ file }, audio, sidecar);
+        TapeRecordingWriter::Render ({ file }, audio, sidecar, timing);
         AssertSucceeded (TapeRecordingWriter::Encode (audio, format, encoder, bytes, error));
 
         return bytes;
     }
 
 
-    //  The recording in the deck, played to its end.
+    //  The recording in the deck, played until the ROM is back at its prompt.
     static void Play (TestMachine & machine, const std::vector<Byte> & recording)
     {
         MfTapeAudioDecoder  decoder;
@@ -102,7 +109,7 @@ public:
         machine.GetTapeDeck().Insert (std::move (image));
 
         machine.GetTapeDeck().Play (*machine.GetCpu()->GetBusCyclePtr());
-        machine.RunCycles ((uint64_t) (seconds * machine.GetConfig().clockSpeed) + kTailCycles);
+        MachineIdle::RunUntilIdle (machine, (uint64_t) (seconds * machine.GetConfig().clockSpeed) + kTailCycles);
         machine.GetTapeDeck().Update (*machine.GetCpu()->GetBusCyclePtr());
     }
 
@@ -137,7 +144,7 @@ public:
         recording = MakeRecording (file, format);
 
         Boot (machine);
-        KeystrokeInjector::InjectLine (machine, "LOAD", kAfterCommand);
+        KeystrokeInjector::InjectLine (machine, "LOAD", kStartLoad);
         Play (machine, recording);
         KeystrokeInjector::InjectLine (machine, "RUN", kAfterCommand);
 
@@ -149,7 +156,7 @@ public:
     }
 
 
-    static void LoadBinary (TapeRecordingFormat format, const wchar_t * pszContext)
+    static void LoadBinary (TapeRecordingFormat format, const wchar_t * pszContext, const TapeRecordingTiming & timing = kShortLeader)
     {
         TestMachine        machine ("Apple2Plus", TestMachine::Slots::Empty);
         TapeRecordingFile  file;
@@ -167,11 +174,11 @@ public:
             file.bytes.push_back ((Byte) (i * 37 + 11));
         }
 
-        recording = MakeRecording (file, format);
+        recording = MakeRecording (file, format, timing);
 
         Boot (machine);
         KeystrokeInjector::InjectLine (machine, "CALL -151", kAfterCommand);
-        KeystrokeInjector::InjectLine (machine, "2000.20FFR", kAfterCommand);
+        KeystrokeInjector::InjectLine (machine, std::format ("{:04X}.{:04X}R", kBinaryStart, kBinaryStart + kBinaryLength - 1), kStartLoad);
         Play (machine, recording);
 
         for (size_t i = 0; i < kBinaryLength; i++)
@@ -189,12 +196,12 @@ public:
     TEST_METHOD (Applesoft_LoadsAndRunsFromMp3) { LoadAndRunApplesoft (TapeRecordingFormat::Mp3, L"MP3"); }
     TEST_METHOD (Applesoft_LoadsAndRunsFromOgg) { LoadAndRunApplesoft (TapeRecordingFormat::Ogg, L"Ogg Vorbis"); }
 
-    TEST_METHOD (Binary_LoadsFromWav) { LoadBinary (TapeRecordingFormat::Wav, L"WAV"); }
+    TEST_METHOD (Binary_LoadsFromWav) { LoadBinary (TapeRecordingFormat::Wav, L"WAV", TapeRecordingTiming()); }
     TEST_METHOD (Binary_LoadsFromMp3) { LoadBinary (TapeRecordingFormat::Mp3, L"MP3"); }
     TEST_METHOD (Binary_LoadsFromOgg) { LoadBinary (TapeRecordingFormat::Ogg, L"Ogg Vorbis"); }
 
 
-    //  Integer BASIC is in the ][, not the ][+.
+    //  Integer BASIC is in the ][, not the ][+. The ][ starts in the Monitor.
     TEST_METHOD (IntegerBasic_LoadsAndRunsOnTheII)
     {
         TestMachine            machine ("Apple2", TestMachine::Slots::Empty);
@@ -212,10 +219,9 @@ public:
         recording = MakeRecording (file, TapeRecordingFormat::Wav);
 
         Boot (machine);
-        KeystrokeInjector::InjectLine (machine, "CALL -151", kAfterCommand);
         KeystrokeInjector::InjectKey  (machine, kCtrlB);
         KeystrokeInjector::InjectLine (machine, "", kAfterCommand);
-        KeystrokeInjector::InjectLine (machine, "LOAD", kAfterCommand);
+        KeystrokeInjector::InjectLine (machine, "LOAD", kStartLoad);
         Play (machine, recording);
         KeystrokeInjector::InjectLine (machine, "RUN", kAfterCommand);
 

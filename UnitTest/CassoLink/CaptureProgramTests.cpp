@@ -35,7 +35,8 @@ using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 //
 //  The capture's encoding and the analysis of its reads, on reads built in
 //  memory. The capture module on an emulated //c is tested in
-//  CaptureProgramScenarioTests.
+//  CaptureModuleTests, and in CaptureProgramScenarioTests where a test takes
+//  more than one track's reads.
 //
 ////////////////////////////////////////////////////////////////////////////////
 

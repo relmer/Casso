@@ -231,7 +231,8 @@ public:
 //
 //  MemoryExpansionApple2cBootTests
 //
-//  The firmware in the //c's ROM 4, at each size and with no memory.
+//  The firmware in the //c's ROM 4 at the largest size. The unit suite's
+//  Apple2cMemoryExpansionTests has the other sizes, and no memory.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -250,42 +251,9 @@ public:
     }
 
 
-    TEST_METHOD (Apple2c_ProDosUsesA256KRamDisk)
-    {
-        AssertBuiltInWorks (256);
-    }
-
-
-    TEST_METHOD (Apple2c_ProDosUsesA512KRamDisk)
-    {
-        AssertBuiltInWorks (512);
-    }
-
-
-    TEST_METHOD (Apple2c_ProDosUsesA768KRamDisk)
-    {
-        AssertBuiltInWorks (768);
-    }
-
-
     TEST_METHOD (Apple2c_ProDosUsesA1024KRamDisk)
     {
         AssertBuiltInWorks (1024);
-    }
-
-
-    TEST_METHOD (Apple2c_WithoutTheMemoryHasNoRamDisk)
-    {
-        TestMachine               machine ("Apple2c", TestMachine::Video::Timed);
-        std::vector<std::string>  rows;
-
-
-
-        MemoryExpansionGuest::BootFrom140K (machine);
-
-        rows = GuestSession::TypeAndCollect (machine, "CATALOG ,S4,D1");
-        MemoryExpansionGuest::Log (rows);
-        Assert::IsFalse (GuestSession::AnyRowContains (rows, "/RAM4"));
     }
 };
 
