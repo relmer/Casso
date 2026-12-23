@@ -124,7 +124,12 @@ public:
     //  are one entry with a plan, after the erases of their positions.
     //  ERROR_INVALID_DATA for a file that doesn't load, with outTooLong the
     //  first position of a track longer than the module's buffers, or -1.
+    //  A fat track's erases and ring come first (FatTrackWrite::PlanImage).
     static HRESULT  GetImageTracks (std::span<const Byte> fileBytes, std::vector<RawWriteTrack> & outTracks, std::vector<RawWriteSkip> & outSkipped, int & outTooLong);
+
+    //  GetImageTracks's tracks with every fat track as separate whole tracks.
+    //  outImage has a WOZ file's tracks, and is empty for a NIB or NB2 file.
+    static HRESULT  ListImageTracks (std::span<const Byte> fileBytes, DiskImage & outImage, std::vector<RawWriteTrack> & outTracks, std::vector<RawWriteSkip> & outSkipped, int & outTooLong);
 
     //  Whether a quarter-track position's stream is only the whole tracks on
     //  either side read off center, as a capture stores it: each D5 AA in it
@@ -209,11 +214,15 @@ private:
     static constexpr Byte    s_kPrologFirst   = 0xD5;
     static constexpr Byte    s_kPrologSecond  = 0xAA;
     static constexpr size_t  s_kDataBytes     = 343;      // a 16-sector data field's bytes, with its checksum
+    static constexpr size_t  s_kThirteenBytes = 411;      // a 13-sector data field's bytes, with its checksum
+    static constexpr Byte    s_kThirteenThird = 0xB5;     // the third byte of a 13-sector address field's D5 AA B5 prolog, and of Ultima IV's data fields'
+    static constexpr size_t  s_kAddressReach  = 64;       // the bytes before a data prolog its address field's prolog is looked for in
+    static constexpr Byte    s_kEpilogFirst   = 0xDE;     // the first byte of a field's DE AA EB epilog
+    static constexpr size_t  s_kEpilogBytes   = 3;        // an epilog's bytes
     static constexpr size_t  s_kGroupBytes    = 200;      // the stretch a group of prologs is counted over
     static constexpr size_t  s_kMarginShare   = 500;      // a fitted track's margin under the longest fit, as a share of the turn
     static constexpr Byte    s_kDataThird     = 0xAD;     // the third byte of a data field's D5 AA AD prolog
     static constexpr size_t  s_kPrologBytes   = 3;        // a prolog's bytes
-    static constexpr size_t  s_kFieldBytes    = 349;      // a 6-and-2 data field: its prolog, 343 bytes, and its epilog
     static constexpr size_t  s_kWeakZeros     = 16;       // the fewest zero bits FitToTurn leaves in a weak-bit run it shortens, and the shortest run written as weak
     static constexpr Byte    s_kWeakFlux      = 0x80;     // a weak-bit run's filler byte: one flux change, then seven cells with none
     static constexpr size_t  s_kSectorBytes   = 16;       // the bytes from a D5 AA that IsOffCenterRead looks for in the tracks beside
@@ -319,6 +328,13 @@ private:
     //  Whether a byte is in a sector's data field.
     bool  IsInDataField (size_t at) const;
 
+    //  The bytes between a data prolog and the end of its field's data, on a
+    //  13-sector disk, a 16-sector one, or a track with shorter fields.
+    size_t  GetDataLength (size_t prolog) const;
+
+    //  Whether a data prolog follows a 13-sector disk's address prolog.
+    bool  IsThirteenSectorField (size_t prolog) const;
+
     //  The stream turned to its seam and fitted to a turn of `cells`.
     void  FitAtSeam (size_t cells, size_t bestAt, size_t bestRun, bool sync, bool cutEnd, RawWriteFit & outFit);
 
@@ -326,8 +342,23 @@ private:
     //  it. Most disks use $FF; Ultima III's gaps are runs of 10-bit $D7.
     bool  IsSyncByte (size_t at) const { return zeros[at] >= 1 && zeros[at] <= kSyncZeros; }
 
-    //  Whether a D5 AA AD data prolog starts at a byte.
+    //  Whether a data prolog starts at a byte: D5 AA AD, or a D5 AA B5 with
+    //  Ultima IV's data after it.
     bool  IsDataProlog (size_t at) const;
+};
+
+
+
+
+
+//  A track's part in the write of a fat track, one stream that covers two or
+//  more whole tracks (FatTrackWrite).
+enum class FatTrackPart
+{
+    None,
+    Erase,          // a turn with no flux changes
+    Ring,           // the fat track's one stream, at its middle
+    LeftOut,        // the first track of a fat track of three or more whole tracks, which are written separately
 };
 
 
@@ -342,4 +373,7 @@ struct RawWriteTrack
     bool                                    isErase          = false;    // sync bytes in place of a whole track beside a half track (DropOffCenterReads), or before a plan's arcs
     bool                                    hasVariedBitRate = false;    // a flux track with a bit rate that varies along it, written at one bit rate
     std::shared_ptr<const RawWriteArcPlan>  plan;                // the arcs written from this position on, in place of a stream
+    FatTrackPart                            fatPart          = FatTrackPart::None;
+    int                                     fatFirst         = 0;        // the whole tracks a Ring or LeftOut fat track covers
+    int                                     fatLast          = 0;
 };

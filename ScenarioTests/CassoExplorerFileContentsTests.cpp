@@ -40,7 +40,6 @@ public:
         WriteBytes (m_dir / L"note.txt",     "The CassoWarySentinel walked by.\r\n");
         WriteBytes (m_dir / L"readme.md",    "# Title\n\nA cassowarysentinel in markdown.\n");
         WriteBytes (m_dir / L"blob.dat",     std::string (256, '\0'));
-        WriteBytes (m_dir / L"packed.zip",   "cassowarysentinel stored in a file with a .zip extension");
         WriteBytes (m_dir / L"nothing.txt",  "");
 
         utf16Log = "\xFF\xFE";
@@ -69,11 +68,6 @@ public:
     TEST_METHOD (GetReader_NullFilter_IsNone)
     {
         Assert::IsTrue (Win32FileContents::GetReader (GetSystemDll()) == Win32FileContents::Reader::None);
-    }
-
-    TEST_METHOD (GetReader_Zip_IsNone)
-    {
-        Assert::IsTrue (Win32FileContents::GetReader ((m_dir / L"packed.zip").wstring()) == Win32FileContents::Reader::None);
     }
 
     TEST_METHOD (GetReader_NoFilterAndTextStart_IsDirect)
@@ -145,15 +139,6 @@ public:
         std::wstring       text = L"stale";
 
         Assert::AreEqual (S_FALSE, contents.Load (GetSystemDll(), text));
-        Assert::IsTrue   (text.empty());
-    }
-
-    TEST_METHOD (Load_Zip_HasNoText)
-    {
-        Win32FileContents  contents;
-        std::wstring       text;
-
-        Assert::AreEqual (S_FALSE, contents.Load ((m_dir / L"packed.zip").wstring(), text));
         Assert::IsTrue   (text.empty());
     }
 

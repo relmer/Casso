@@ -164,6 +164,8 @@
     <ClCompile Include="EmuTests\IntRangeTests.cpp" />
     <ClCompile Include="EmuTests\DiskCommandTextTests.cpp" />
     <ClCompile Include="EmuTests\DiskCommandFileTests.cpp" />
+    <ClCompile Include="EmuTests\DiskCommandCatalogTests.cpp" />
+    <ClCompile Include="EmuTests\DiskCommandBootTests.cpp" />
     <ClCompile Include="EmuTests\DiskFilePayloadTests.cpp" />
     <ClCompile Include="Pch.cpp">
       <PrecompiledHeader Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">Create</PrecompiledHeader>
@@ -645,6 +647,7 @@
     <ClCompile Include="CassoLink\CassoLinkBlockDeviceTests.cpp" />
     <ClCompile Include="CassoLink\FullSendBlockTests.cpp" />
     <ClCompile Include="CassoLink\FullSendManifestTests.cpp" />
+    <ClCompile Include="DiskCheck\ThumbnailRecordTests.cpp" />
     <ClCompile Include="DiskCheck\ThumbnailStoreTests.cpp" />
     <ClCompile Include="DiskCheck\GivenNamesTests.cpp" />
     <ClCompile Include="DiskCheck\DiskThumbnailCommandTests.cpp" />
@@ -656,6 +659,7 @@
     <ClCompile Include="DiskCheck\BootProbeTests.cpp" />
     <ClCompile Include="DiskCheck\UnemulatedHardwareTests.cpp" />
     <ClCompile Include="CassoLink\FullSendManifestRenameTests.cpp" />
+    <ClCompile Include="CassoLink\FullSendManifestTransferTests.cpp" />
     <ClCompile Include="CassoLink\FullSendProtectionTests.cpp" />
     <ClCompile Include="CassoLink\RawWriteArcsTests.cpp" />
     <ClCompile Include="CassoLink\RawWritePassTests.cpp" />
@@ -693,6 +697,7 @@
     <ClCompile Include="CassoExplorer\CassoExplorerDropTests.cpp" />
     <ClCompile Include="CassoExplorer\ArchiveProbeTests.cpp" />
     <ClCompile Include="CassoExplorer\FileContentsTextTests.cpp" />
+    <ClCompile Include="CassoExplorer\FolderSearchMatchTests.cpp" />
     <ClCompile Include="CassoExplorer\CassoExplorerSourcePreviewTests.cpp" />
     <ClCompile Include="CassoExplorer\LanguageSyntaxTests.cpp" />
     <ClCompile Include="CassoExplorer\CassoExplorerShellIconsTests.cpp" />
@@ -724,6 +729,7 @@
     <ClCompile Include="CassoExplorer\A2PicoCardActionsTests.cpp" />
     <ClCompile Include="CassoExplorer\ImageConversionActionsTests.cpp" />
     <ClCompile Include="CassoExplorer\ExplorerUndoPathTests.cpp" />
+    <ClCompile Include="CassoExplorer\ExplorerManifestTransferTests.cpp" />
     <ClCompile Include="CassoExplorer\ExplorerPartitionTests.cpp" />
     <ClCompile Include="CassoExplorer\CassoExplorerAboutTests.cpp" />
     <ClCompile Include="CassoExplorer\CassoExplorerDragOutTests.cpp" />
@@ -1051,6 +1057,7 @@
     <ClCompile Include="UiTests\ChromeBandLayoutTests.cpp" />
     <ClCompile Include="UiTests\ChromeStatusBarTests.cpp" />
     <ClCompile Include="UiTests\DeskSceneModelTests.cpp" />
+    <ClCompile Include="UiTests\DeskModelResourceTests.cpp" />
     <ClCompile Include="UiTests\PrinterSceneModelTests.cpp" />
     <ClCompile Include="UiTests\DeskSceneRecorderTests.cpp" />
     <ClCompile Include="UiTests\DeskSceneHitTesterTests.cpp" />
@@ -1264,6 +1271,9 @@
     <ClInclude Include="EmuTests\FixtureProvider.h" />
     <ClInclude Include="EmuTests\PartitionCard.h" />
     <ClInclude Include="EmuTests\BlockCountRig.h" />
+    <ClInclude Include="EmuTests\CatalogDiskBuilder.h" />
+    <ClInclude Include="EmuTests\SparseBlockStore.h" />
+    <ClInclude Include="EmuTests\SparseHfsDisk.h" />
     <ClInclude Include="CassoLink\CassoLinkCaptures.h" />
     <ClInclude Include="CassoLink\InMemoryCassoLinkFolder.h" />
     <ClInclude Include="CassoLink\ScriptedCassetteAudio.h" />
@@ -1323,6 +1333,7 @@
     <ClInclude Include="UiTests\FakeTextSelectionRange.h" />
     <ClInclude Include="UiTests\FakeTextViewport.h" />
     <ClInclude Include="CassoExplorer\FakeProcessLauncher.h" />
+    <ClInclude Include="CassoExplorer\FakeSearchFolder.h" />
     <ClInclude Include="EmuTests\MemoryProbeHelpers.h" />
     <ClInclude Include="Dxui\MockDxuiControl.h" />
     <ClInclude Include="Dxui\MockDxuiPainter.h" />
@@ -1338,6 +1349,8 @@
     <ClInclude Include="UiTests\SettingsRecordingSink.h" />
     <ClInclude Include="EmuTests\Woz35Builder.h" />
     <ClInclude Include="Devices\ImageHeadBuilder.h" />
+    <ClInclude Include="DiskCheck\BootWorkerRig.h" />
+    <ClInclude Include="DiskCheck\FakeThumbnailFiles.h" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\Ehm\Ehm.vcxproj">

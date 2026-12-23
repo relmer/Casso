@@ -2,6 +2,8 @@
 
 #include "CassoLink/FullSend/FullSendStatus.h"
 #include "CassoLink/FullSend/FullSendManifest.h"
+#include "CassoLink/Session/CassoLinkCapture.h"
+#include "CassoLink/Session/CassoLinkDiskStatus.h"
 
 using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 
@@ -314,6 +316,34 @@ public:
         Assert::AreEqual (3, snapshot.drives[0].reads);
         Assert::AreEqual (6, snapshot.drives[0].percent);
         Assert::AreEqual (390.0, snapshot.drives[0].secondsLeft, 0.001);
+    }
+
+
+
+    //  A finished capture's tracks left out of the image are in the activity,
+    //  one line each.
+    TEST_METHOD (ACapturesLeftOutTracks_AreInTheActivity)
+    {
+        Rig                       rig;
+        CassoLinkCapture::Result  result;
+        FullSendSnapshot          snapshot;
+
+
+
+        result.leftOut = { 52, 88 };
+
+        rig.status.Begin();
+        rig.status.BeginDisk (1, false, {});
+        rig.status.BeginCapture (1);
+
+        CassoLinkDiskStatus::NoteCaptureResult (rig.status, 1, result);
+
+        snapshot = rig.status.GetSnapshot();
+
+        for (const char * text : { "Track 13 could not be read consistently and was not added to the image", "Track 22 could not be read consistently and was not added to the image" })
+        {
+            Assert::AreEqual ((ptrdiff_t) 1, std::ranges::count_if (snapshot.lines, [text] (const FullSendLine & line) { return line.text == text && line.drive == 1; }), L"The track's line");
+        }
     }
 
 
@@ -633,6 +663,79 @@ public:
         Assert::AreEqual (std::string (FullSendManifest::kBootBooted), snapshot.disks[0].row.boot, L"the boot result finds the renamed row");
         Assert::AreEqual (std::string ("Karateka.dsk"), snapshot.drives[1].title);
         Assert::AreEqual (std::string ("Disk 0001 is Karateka.dsk. 0001.dsk.bak and 0001.dsks are others."), snapshot.lines.back().text);
+    }
+
+
+
+    //  A longer file name that ends with the renamed image's is left alone in
+    //  the activity lines, whether or not its image is a disk done.
+    TEST_METHOD (ARenamedImage_LeavesALongerNameThatEndsWithItAlone)
+    {
+        Rig          rig;
+        FullSendRow  row;
+
+
+
+        row.sequence = 5;
+        row.file     = "0005 Zork.woz";
+        row.status   = FullSendManifest::kStatusRawCapture;
+
+        rig.status.Begin();
+        rig.status.BeginDisk (1, false, {});
+        rig.status.EndDisk (1, row, 1);
+        rig.status.AddLine ("Disk 0005 is 0005 Zork.woz, a duplicate of Zork.woz. my-Zork.woz is another.", 1);
+
+        rig.status.RenameFile ("Zork.woz", "Zork I.woz");
+
+        Assert::AreEqual (std::string ("Disk 0005 is 0005 Zork.woz, a duplicate of Zork I.woz. my-Zork.woz is another."), rig.status.GetSnapshot().lines.back().text);
+        Assert::AreEqual (std::string ("0005 Zork.woz"), rig.status.GetSnapshot().disks[0].row.file);
+    }
+
+
+
+    //  A new image saved under a renamed image's old name has its boot result
+    //  in its row, and the renamed image's row isn't changed.
+    TEST_METHOD (ANewImage_WithARenamedImagesOldName_HasItsBootResult)
+    {
+        Rig               rig;
+        FullSendSnapshot  snapshot;
+
+
+
+        rig.status.Begin();
+        rig.SendDisk (1, 1, false);
+        rig.status.RenameFile ("0001.dsk", "Karateka.dsk");
+        rig.SendDisk (1, 1, false);
+        rig.status.SetBoot ("0001.dsk", FullSendManifest::kBootBooted);
+
+        snapshot = rig.status.GetSnapshot();
+
+        Assert::AreEqual (std::string ("0001.dsk"), snapshot.disks[0].row.file);
+        Assert::AreEqual (std::string (FullSendManifest::kBootBooted), snapshot.disks[0].row.boot, L"the new image's row");
+        Assert::AreEqual (std::string ("Karateka.dsk"), snapshot.disks[1].row.file);
+        Assert::IsTrue   (snapshot.disks[1].row.boot.empty(), L"the renamed image's row");
+    }
+
+
+
+    //  A new image saved under the name of one booted earlier in the session
+    //  has no boot result until its boot check ends.
+    TEST_METHOD (ANewImage_WithABootedImagesName_HasNoBootResultYet)
+    {
+        Rig  rig;
+
+
+
+        rig.status.Begin();
+        rig.SendDisk (1, 1, false);
+        rig.status.SetBoot ("0001.dsk", FullSendManifest::kBootBooted);
+        Assert::IsTrue  (rig.status.HasBoot ("0001.dsk"), L"the first image's result");
+
+        rig.SendDisk (1, 1, false);
+        Assert::IsFalse (rig.status.HasBoot ("0001.dsk"), L"before the new image's result");
+
+        rig.status.SetBoot ("0001.dsk", FullSendManifest::kBootDidNotBoot);
+        Assert::IsTrue  (rig.status.HasBoot ("0001.dsk"), L"the new image's result");
     }
 
 

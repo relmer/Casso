@@ -89,6 +89,7 @@ public:
         std::vector<int>       unstable;          // positions with a read that doesn't align
         std::vector<int>       weak;              // positions with bytes that differ between reads
         std::vector<int>       streams;           // positions with a stream, in order
+        std::vector<int>       leftOut;           // whole tracks with data, but no stream (HasData)
         int                    betweenRead  = 0;  // positions between whole tracks that were read
         int                    betweenTotal = 0;  // and all of them
         int                    reads        = 0;
@@ -159,8 +160,8 @@ public:
     static HRESULT  ParseReads     (std::span<const Byte> file, std::vector<Position> & outPositions);
 
     //  What a capture marked, for a manifest row: weak 3, 11; replaced 1.3;
-    //  differs 32, with a track as its number and a replaced sector as its
-    //  track and sector. Empty with nothing marked.
+    //  differs 32; left out 22, with a track as its number and a replaced
+    //  sector as its track and sector. Empty with nothing marked.
     static std::string  FormatMarks (const Result & result);
 
     //  Whether a whole track's reads are a standard 16-sector or 13-sector
@@ -383,7 +384,7 @@ private:
     static bool                 FindReference     (std::span<const Byte> read, size_t & outStart, size_t & outLength);
     static size_t               FindFramed        (std::span<const Byte> read, size_t limit);
     static size_t               FindLength        (std::span<const Byte> read);
-    static size_t               FindRepeat        (std::span<const Byte> read);
+    static size_t               FindRepeat        (std::span<const Byte> read, size_t & outAt);
     static size_t               FindRepeatAt      (std::span<const Byte> read, size_t at, size_t from, size_t to);
     static size_t               CountDiffer       (std::span<const Byte> a, size_t aAt, std::span<const Byte> b, size_t bAt, size_t limit);
     static bool                 IsUnique          (std::span<const Byte> read, size_t start, size_t length);
@@ -402,6 +403,7 @@ private:
     static int                CountSectors         (std::span<const Byte> revolution, int track, bool & outThirteen, int & outAddressed);
     static bool               HasEverySector       (std::span<const Byte> revolution, int track);
     static bool               IsCrosstalk          (std::span<const Byte> revolution, int position);
+    static bool               HasData              (const Position & position);
     static void                 CountZeros     (const std::vector<Byte> & bytes, const std::vector<bool> & weak, const Marks & marks, const std::vector<int> & timed, bool fine,
                                                 std::vector<uint8_t> & outZeros, size_t & outUnsure, size_t & outUnsureData);
     static void         TimeZeros          (const Position & position, const std::vector<Byte> & bytes, const std::vector<Alignment> & alignments, std::vector<int> & outZeros);
@@ -625,6 +627,8 @@ private:
     static constexpr size_t  s_kDataWithin   = 48;
     static constexpr size_t  s_kNextWithin   = 600;     // the bytes after an address field its sector and the gap after it end within
     static constexpr size_t  s_kPrologBytes  = 3;
+    static constexpr size_t  s_kDataSyncs    = 5;       // the sync bytes in a row, and the runs of them in a read, that noise doesn't have (HasData)
+    static constexpr size_t  s_kDataRuns     = 2;
     static constexpr size_t  s_kNotedSectors = 8;       // the sectors taken from another read the notes list one by one
     static constexpr int     s_kPaceReads    = 3;
 

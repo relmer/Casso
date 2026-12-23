@@ -626,6 +626,7 @@ bool ExplorerWindowParts::HandleTimer (UINT_PTR timerId)
     if (timerId == (UINT_PTR) AppTimerId::ExplorerDrive)
     {
         folderSync.PollDrives();
+        manifestSync.ResolveTransfers (GetTickCount64());
         linkListActions.PollFirewall();
 
         //  An announcement since the last look is listed, on the same poll

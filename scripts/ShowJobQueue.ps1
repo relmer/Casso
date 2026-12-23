@@ -51,7 +51,8 @@ $query = {
     $memory = (Get-CimInstance Win32_ComputerSystem).TotalPhysicalMemory
 
     #  The same limit as in JobLane.ps1.
-    $slots  = $memory -ge 64GB ? 2 : 1
+    $commit = (Get-CimInstance Win32_OperatingSystem).TotalVirtualMemorySize * 1KB
+    $slots  = $memory -ge 64GB -and $commit -ge 150GB ? 2 : 1
 
     foreach ($ticket in $queue) {
         $lane       = $ticket.Directory.Name
@@ -118,9 +119,10 @@ $query = {
     ConvertTo-Json @($rows | Where-Object { $_ }) -Compress
 }
 
-$text    = "& { $query } $Recent"
-$encoded = [Convert]::ToBase64String([System.Text.Encoding]::Unicode.GetBytes($text))
-$json    = & ssh -n -o BatchMode=yes -o ConnectTimeout=15 $BuildHost "pwsh -NoProfile -OutputFormat Text -EncodedCommand $encoded"
+#  The query is sent on standard input. Git's ssh, which is the one that Git Bash
+#  runs, cuts off a command of more than about 8100 characters.
+$text = "& { $query } $Recent"
+$json = $text | & ssh -o BatchMode=yes -o ConnectTimeout=15 $BuildHost 'pwsh -NoProfile -OutputFormat Text -Command "& ([scriptblock]::Create([Console]::In.ReadToEnd()))"'
 
 if ($LASTEXITCODE -ne 0) {
     throw "Could not read the queue on '$BuildHost' (exit code $LASTEXITCODE)."

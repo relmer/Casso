@@ -25,8 +25,8 @@ namespace fs = std::filesystem;
 //  The Sider reference images as MAME CHD files. chdman makes a CHD file of
 //  each image with each codec, and Casso reads it back byte for byte with the
 //  same partitions. A CHD file Casso writes passes chdman's verify, and
-//  chdman extracts the bytes Casso wrote. Each test is skipped when chdman
-//  or the images are absent. Every chdman run is stopped after 10 minutes.
+//  chdman extracts the bytes Casso wrote. A missing image or chdman is a
+//  failure. Every chdman run is stopped after 10 minutes.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -37,8 +37,8 @@ public:
     static constexpr DWORD  kChdmanTimeoutMs = 10 * 60 * 1000;
 
 
-    //  chdman.exe from MAME's folder under the user's programs, or empty.
-    static std::wstring FindChdman()
+    //  chdman.exe from MAME's folder under the user's programs.
+    static std::wstring RequireChdman()
     {
         wchar_t       local[MAX_PATH] = {};
         std::wstring  chdman;
@@ -48,28 +48,19 @@ public:
         GetEnvironmentVariableW (L"LOCALAPPDATA", local, MAX_PATH);
         chdman = std::wstring (local) + L"\\Programs\\MAME\\chdman.exe";
 
-        if (!fs::exists (chdman))
-        {
-            Logger::WriteMessage ("SKIPPED: chdman.exe is not in %LOCALAPPDATA%\\Programs\\MAME\n");
-            chdman.clear();
-        }
+        Assert::IsTrue (fs::exists (chdman), (chdman + L" is missing. Install MAME there.").c_str());
 
         return chdman;
     }
 
 
-    //  The reference image's path, or empty when it is absent.
-    static fs::path FindImage (const char * file)
+    static fs::path RequireImage (const char * file)
     {
         fs::path  image = fs::path (__FILE__).parent_path() / "Fixtures" / "Sider" / file;
 
 
 
-        if (!fs::exists (image))
-        {
-            Logger::WriteMessage (std::format ("SKIPPED: {} is not on this machine; run scripts/MakeSiderReferenceImages.ps1\n", image.string()).c_str());
-            image.clear();
-        }
+        Assert::IsTrue (fs::exists (image), (image.wstring() + L" is missing. Run scripts/MakeSiderReferenceImages.ps1.").c_str());
 
         return image;
     }
@@ -134,19 +125,14 @@ public:
     {
         static constexpr std::array<const wchar_t *, 7>  kCodecs = { L"", L" -c zlib", L" -c zstd", L" -c lzma", L" -c huff", L" -c flac", L" -c none" };
 
-        std::wstring              chdman = FindChdman();
-        fs::path                  image  = FindImage (file);
+        fs::path                  image  = RequireImage (file);
+        std::wstring              chdman = RequireChdman();
         fs::path                  folder = fs::temp_directory_path() / std::format ("CassoSiderChd-{}", file);
         Win32DiskFileIo           disk;
         std::vector<Byte>         raw;
         std::vector<std::string>  rawSteps;
 
 
-
-        if (chdman.empty() || image.empty())
-        {
-            return;
-        }
 
         fs::remove_all (folder);
         fs::create_directories (folder);
@@ -194,7 +180,7 @@ public:
     {
         static constexpr size_t  kBlocks = 65535;
 
-        std::wstring            chdman  = FindChdman();
+        std::wstring            chdman  = RequireChdman();
         fs::path                folder  = fs::temp_directory_path() / "CassoProDosChd";
         fs::path                hdv     = folder / "volume.hdv";
         fs::path                chd     = folder / "volume.chd";
@@ -212,11 +198,6 @@ public:
         DiskOperations::Result  result;
 
 
-
-        if (chdman.empty())
-        {
-            return;
-        }
 
         fs::remove_all (folder);
         fs::create_directories (folder);
@@ -266,8 +247,8 @@ public:
     //  drive chdman extracts from it is the drive Casso reads.
     TEST_METHOD (CassoWrittenChd_PassesChdmanVerifyAndExtracts)
     {
-        std::wstring                 chdman  = FindChdman();
-        fs::path                     image   = FindImage ("default.raw");
+        fs::path                     image   = RequireImage ("default.raw");
+        std::wstring                 chdman  = RequireChdman();
         fs::path                     folder  = fs::temp_directory_path() / "CassoSiderChdWritten";
         fs::path                     chd     = folder / "drive.chd";
         fs::path                     raw     = folder / "extracted.raw";
@@ -286,11 +267,6 @@ public:
         DiskOperations::Result       result;
 
 
-
-        if (chdman.empty() || image.empty())
-        {
-            return;
-        }
 
         fs::remove_all (folder);
         fs::create_directories (folder);

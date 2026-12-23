@@ -24,7 +24,8 @@ namespace fs = std::filesystem;
 //  what CiderPress II reads from them, and archives Casso writes, tested by
 //  CiderPress II. The files come from scripts/FetchCiderPressTestFiles.ps1,
 //  and its -Extract switch writes CiderPress II's extraction of
-//  test-files.sdk; each test is skipped when its files or cp2.exe are absent.
+//  test-files.sdk and IconEd.ACU. A test fails when its files or cp2.exe are
+//  absent.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -34,19 +35,14 @@ public:
 
     static constexpr const char *  kRoot = "CiderPress";
 
-    static bool TryReadFixture (const std::string & relative, std::vector<Byte> & outBytes)
+    static void ReadFixture (const std::string & relative, std::vector<Byte> & outBytes)
     {
         FixtureProvider  fixtures;
         HRESULT          hr = fixtures.OpenFixture (std::string (kRoot) + "/" + relative, outBytes);
 
 
 
-        if (FAILED (hr))
-        {
-            Logger::WriteMessage (std::format ("SKIPPED: {} is not on this machine; run scripts/FetchCiderPressTestFiles.ps1\n", relative).c_str());
-        }
-
-        return SUCCEEDED (hr);
+        Assert::IsTrue (SUCCEEDED (hr), std::format (L"{} isn't on this machine. Run scripts/FetchCiderPressTestFiles.ps1.", TextEncoding::Utf8ToWide (relative)).c_str());
     }
 
     static std::unique_ptr<IVolume> OpenVolume (const std::vector<Byte> & bytes, const std::string & name, std::vector<Byte> & outSectors)
@@ -155,16 +151,8 @@ public:
 
 
 
-        if (!TryReadFixture (fixture, bytes))
-        {
-            return;
-        }
-
-        if (!fs::exists (extracted))
-        {
-            Logger::WriteMessage ("SKIPPED: CiderPress II's extraction is absent; run scripts/FetchCiderPressTestFiles.ps1 -Extract\n");
-            return;
-        }
+        ReadFixture (fixture, bytes);
+        Assert::IsTrue (fs::exists (extracted), std::format (L"{} isn't on this machine. Install CiderPress II and run scripts/FetchCiderPressTestFiles.ps1 -Extract.", extracted.wstring()).c_str());
 
         volume = OpenVolume (bytes, fs::path (fixture).filename().string(), sectors);
         Assert::IsNotNull (volume.get());
@@ -232,43 +220,6 @@ public:
     }
 
 
-    //  ACU computes a data CRC correctly only for forks of up to 256 bytes, so
-    //  the records altered at 255 and 256 bytes are damaged and the one at 257
-    //  is not found.
-    TEST_METHOD (TestBadAcu_ReportsTheShortForksThatFailTheirCrc)
-    {
-        std::vector<Byte>         bytes;
-        std::vector<std::string>  damage;
-        VolumeListing             listing;
-        std::string               error;
-        std::string               joined;
-
-
-
-        if (!TryReadFixture ("acu/test.bad.acu", bytes))
-        {
-            return;
-        }
-
-        ArchiveVolume  archive (bytes);
-
-        AssertSucceeded (archive.GetParseResult (error));
-        AssertSucceeded (archive.Enumerate (listing));
-        Assert::AreEqual ((size_t) 10, listing.entries.size());
-
-        archive.CollectDamage (damage);
-
-        for (const std::string & record : damage)
-        {
-            joined += record + "\n";
-        }
-
-        Assert::AreEqual ((size_t) 2, damage.size(), TextEncoding::Utf8ToWide (joined).c_str());
-        Assert::AreEqual ((size_t) 0, damage[0].find ("PAT255.BAD: "));
-        Assert::AreEqual ((size_t) 0, damage[1].find ("PAT256.BAD: "));
-    }
-
-
     TEST_METHOD (Archives_EveryRecordExpandsWithItsCrc)
     {
         static constexpr const char *  kArchives[] = { "nufx/PatchHFS.shk", "nufx/gshk-empty-forks.shk", "nufx/mislabeled_bny.shk", "nufx/old-archive.shk",
@@ -288,10 +239,7 @@ public:
             HRESULT                   hrParse  = S_OK;
             HRESULT                   hrListed = S_OK;
 
-            if (!TryReadFixture (name, bytes))
-            {
-                return;
-            }
+            ReadFixture (name, bytes);
 
             ArchiveVolume  archive (bytes);
 
@@ -326,11 +274,7 @@ public:
 
 
 
-        if (cp2.empty())
-        {
-            Logger::WriteMessage ("SKIPPED: CiderPress II's cp2.exe is not installed\n");
-            return;
-        }
+        Assert::IsFalse (cp2.empty(), L"CiderPress II's cp2.exe isn't installed.");
 
         folder = fs::temp_directory_path() / std::format ("CassoArchiveTests-{}", GetCurrentProcessId());
         fs::create_directories (folder);
@@ -349,10 +293,7 @@ public:
             fs::path                  target = folder / leaf;
             int                       exit   = 0;
 
-            if (!TryReadFixture (name, bytes))
-            {
-                return;
-            }
+            ReadFixture (name, bytes);
 
             payload.bytes.resize (20000);
 

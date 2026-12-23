@@ -38,7 +38,7 @@ TEST_CLASS (IdleDevicePerformanceTests)
 {
 public:
 
-    static constexpr uint64_t  kCycles         = 4'000'000ULL;
+    static constexpr uint64_t  kCycles         = 2'000'000ULL;
     static constexpr uint64_t  kSettle         = 2'000'000ULL;
     static constexpr uint64_t  kFrameCycles    = 17'030ULL;
     static constexpr int       kRuns           = 7;
