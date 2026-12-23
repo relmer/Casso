@@ -755,6 +755,7 @@
     <ClCompile Include="CassoExplorer\DiskImagePreviewerTests.cpp" />
     <ClCompile Include="CassoExplorer\BrowserSearchMatchesTests.cpp" />
     <ClCompile Include="CassoExplorer\BrowserArchivesTests.cpp" />
+    <ClCompile Include="CassoExplorer\BrowserNestedContainerTests.cpp" />
     <ClCompile Include="CassoExplorer\ShellItemPreviewerTests.cpp" />
     <ClCompile Include="CassoExplorer\HostFilePreviewerTests.cpp" />
     <ClCompile Include="CassoExplorer\CassoLinkPreviewerTests.cpp" />

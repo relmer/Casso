@@ -224,7 +224,6 @@
     <ClCompile Include="CassoLinkWizardSetupTests.cpp" />
     <ClCompile Include="CassoLinkCassetteTests.cpp" />
     <ClCompile Include="CassoLinkThirteenSectorTests.cpp" />
-    <ClCompile Include="NestedContainerTests.cpp" />
     <ClCompile Include="StockDiskBootTests.cpp" />
     <ClCompile Include="ProtectedDiskBootTests.cpp" />
     <ClCompile Include="CassoLinkVirtualDriveTests.cpp" />
