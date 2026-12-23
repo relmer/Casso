@@ -3,6 +3,10 @@
 #include "../EmuTests/SiderImageBuilder.h"
 #include "ChdTestData.h"
 #include "../EmuTests/FakeDiskFileIo.h"
+#include "../EmuTests/TestMachine.h"
+#include "Devices/BlockDevice/BlockDeviceCatalog.h"
+#include "Devices/BlockDevice/SiderCard.h"
+#include "Devices/BlockDevice/XebecS1410.h"
 #include "Devices/Disk/Archives/ContainerPath.h"
 #include "Devices/Disk/BlockVolumeOpener.h"
 #include "Devices/Disk/Chd/ChdImage.h"
@@ -11,6 +15,7 @@
 #include "Devices/Disk/Partitions/PartitionAccess.h"
 #include "Devices/Disk/Partitions/SiderLayout.h"
 #include "Core/TextEncoding.h"
+#include "Shell/MachineRefs.h"
 #include "Shell/StorageCardWiring.h"
 #include "Machines/Apple2/Common/ProDosSkeleton.h"
 
@@ -467,6 +472,62 @@ public:
         Assert::AreEqual (std::wstring (L"This CHD's sector size is not compatible with the ProFile 10 MB."), message);
     }
 
+
+    //  A CHD file attached to a Sider drive of an //e: a block the drive
+    //  writes is in the CHD file once the drive's image is ejected, and no
+    //  other block differs.
+    TEST_METHOD (SiderDriveWrite_IsSavedIntoTheChdFile)
+    {
+        static constexpr const char *  kPath       = "C:\\Disks\\drive.chd";
+        static constexpr uint32_t      kBlock      = 1000;
+        static constexpr size_t        kBlockBytes = 512;
+        static constexpr int           kSlot       = 7;
+
+        FakeDiskFileIo           io;
+        vector<Byte>             bytes (kTenMegabyteBytes, SiderImageBuilder::kFillByte);
+        vector<Byte>             packed;
+        vector<Byte>             drive;
+        vector<Byte>             expected;
+        vector<Byte>             block (kBlockBytes);
+        std::vector<PortConfig>  ports (1);
+        std::string              error;
+
+
+
+        AssertSucceeded (ChdDiskFile::Pack ({}, bytes, packed, error));
+        io.files[kPath]  = packed;
+        io.stamps[kPath] = FileStamp { packed.size(), 1 };
+
+        for (size_t i = 0; i < block.size(); i++)
+        {
+            block[i] = (Byte) (i * 13 + 5);
+        }
+
+        ports[0].device = kpszSider10Device;
+        ports[0].image  = kPath;
+
+        {
+            TestMachine         machine ("Apple2eEnhanced", TestMachine::Slots::AsShipped, std::vector<TestMachine::BlockCard> { { kSlot, kpszSiderCardDevice, ports } }, io);
+            BlockDeviceMedia  * media   = nullptr;
+
+
+
+            Assert::AreEqual ((size_t) 1, machine.GetRefs().siderCards.size(), L"the Sider card is in slot 7");
+
+            media = &machine.GetRefs().siderCards[0]->GetDrive (0).GetMedia();
+            Assert::IsTrue  (media->IsAttached(), L"the CHD file is attached");
+            AssertSucceeded (media->WriteBlock (kBlock, block));
+            AssertSucceeded (media->Detach());
+        }
+
+        AssertSucceeded (ChdDiskFile::Unpack (io.files[kPath], drive, error));
+
+        expected = bytes;
+        std::copy (block.begin(), block.end(), expected.begin() + (ptrdiff_t) (kBlock * kBlockBytes));
+
+        Assert::AreEqual (bytes.size(), drive.size(), L"the drive is its size");
+        Assert::IsTrue   (drive == expected, L"the CHD file has the written block and the rest of the drive");
+    }
 
     TEST_METHOD (SiderHdv_ListsPartitionsByContent)
     {

@@ -73,6 +73,7 @@ public:
     static constexpr int           kMaxKeyPresses  = 24;
     static constexpr DWORD         kTransferMs     = 8 * 60 * 1000;
     static constexpr DWORD         kDsrMs          = 15 * 1000;
+    static constexpr uint64_t      kQuietMs        = 5 * 1000;
     static constexpr size_t        kFileNameStep   = 2;
     static constexpr DWORD         kAudioMs        = 3 * 60 * 1000;
     static constexpr DWORD         kEthernetMs     = 2 * 60 * 1000;
@@ -93,6 +94,7 @@ public:
     static constexpr const char *  kBaudRate       = "BAUD RATE";
     static constexpr const char *  kStartupMenu    = "PLEASE SELECT YOUR CONNECTION TYPE";
     static constexpr const char *  kMainMenu       = "(R)ECEIVE";
+    static constexpr const char *  kWaitingForHost = "WAITING FOR HOST REPLY";
     static constexpr const char *  kVolumes        = "VOLUMES CURRENTLY ON-LINE";
 
     //  Communications mode at 9,600 baud, and the second bank as it ships.
@@ -463,6 +465,8 @@ public:
         std::string                  screen;
         std::string                  log;
         std::string                  failure;
+        std::vector<uint64_t>        stepMs;            // the machine's time at the end of each step
+        uint64_t                     readMs  = 0;       // the machine's time at the latest read
 
         void  OnRead()
         {
@@ -483,6 +487,7 @@ public:
             if (acted)
             {
                 log += std::format ("---- step {}, at {}:\n{}", next, steps[next - 1].needle, now);
+                stepMs.push_back (MachineTime::GetMs (*machine));
             }
 
             if (!problem.empty())
@@ -491,6 +496,16 @@ public:
             }
 
             screen = GetScreen (*machine);
+            readMs = MachineTime::GetMs (*machine);
+        }
+
+        //  The machine's time from the end of step `count`, counted from one,
+        //  to the latest read, or 0 before that step.
+        uint64_t  GetMsSinceStep (size_t count) const
+        {
+            std::lock_guard<std::mutex>  guard (lock);
+
+            return (stepMs.size() < count) ? 0 : readMs - stepMs[count - 1];
         }
 
         std::string  GetScreenCopy() const
@@ -1002,8 +1017,8 @@ public:
 
 
     //  An offer's outcome: the offered image, drive 2's disk, the progress
-    //  and screen at the end, a script step's failure, and the latest bytes
-    //  each way on the line.
+    //  and screen at the end, a script step's failure, the latest bytes each
+    //  way on the line, and the machine's time after the file name was typed.
     struct OfferRun
     {
         std::vector<Byte>  offered;
@@ -1013,6 +1028,7 @@ public:
         std::string        failure;
         std::string        line;
         size_t             stepsTaken = 0;
+        uint64_t           quietMs    = 0;
         bool               isDone     = false;
     };
 
@@ -1020,8 +1036,8 @@ public:
     //  transport as MakeAdtProSettings returns it or, for `transport`, as
     //  given. With `isDsrReady` clear, the port's DSR input reads not ready
     //  after ADTPro boots, as on a real //c's port 1, and CTS and DCD read
-    //  ready.
-    static OfferRun  RunSerialOffer (AppleModel model, int iicPort, std::optional<LinkTransport> transport, DWORD timeoutMs, bool isDsrReady = true)
+    //  ready. `quietMs` is RunOffer's.
+    static OfferRun  RunSerialOffer (AppleModel model, int iicPort, std::optional<LinkTransport> transport, DWORD timeoutMs, bool isDsrReady = true, uint64_t quietMs = 0)
     {
         LinkWizardChecklist                   checklist = MakeSerialChecklist (model, iicPort);
         LinkWizardConnectionFields            fields    = MakeSerialFields();
@@ -1053,20 +1069,23 @@ public:
 
         ConfigureSerial (*machine, checklist, settings.baud);
 
-        return RunOffer (*machine, factory, checklist, fields, settings, timeoutMs);
+        return RunOffer (*machine, factory, checklist, fields, settings, timeoutMs, quietMs);
     }
 
 
     //  The ADTPro page's offer on the connection `settings` opens, and the
     //  guest's Receive of the wizard's file name to drive 2, from ADTPro's
-    //  main menu.
+    //  main menu. For a guest that sends nothing, `quietMs` is the machine's
+    //  time after the file name is typed at which the run ends. With 0 the
+    //  run ends at the transfer's end or the timeout.
     static OfferRun  RunOffer (
         TestMachine                       & machine,
         Factory                           & factory,
         const LinkWizardChecklist         & checklist,
         const LinkWizardConnectionFields  & fields,
         const CassoLinkSettings           & settings,
-        DWORD                               timeoutMs)
+        DWORD                               timeoutMs,
+        uint64_t                            quietMs = 0)
     {
         LinkDiskChoices::Size    size     = LinkWizardRoutes::GetDiskSize (checklist, LinkWizardRoute::AdtPro);
         std::wstring             fileName = (size == LinkDiskChoices::Size::Disk35) ? LinkWizardAdtProPage::kpszFile800 : LinkWizardAdtProPage::kpszFile140;
@@ -1087,20 +1106,26 @@ public:
         {
             CassoLinkConnections  connections (factory, folder, fileIo);
 
+            auto  isReceived = [&] ()
+            {
+                return connections.GetOfferProgress (settings.name).isDone && script.GetScreenCopy().find ("COMPLETE") != std::string::npos;
+            };
+
             connections.SetWizardLink (&settings);
             AssertSucceeded (connections.Start (settings.name));
             AssertSucceeded (connections.OfferDisk (settings.name, TextEncoding::WideToNarrow (fileName), run.offered));
 
-            run.isDone = MachineTime::WaitUntil (machine, [&] ()
+            MachineTime::WaitUntil (machine, [&] ()
             {
-                LinkOfferProgress  progress = connections.GetOfferProgress (settings.name);
+                bool  isQuietOver = quietMs > 0 && script.GetMsSinceStep (kFileNameStep) >= quietMs;
 
-                return (progress.isDone && script.GetScreenCopy().find ("COMPLETE") != std::string::npos) || !script.GetFailureCopy().empty();
+                return isReceived() || isQuietOver || !script.GetFailureCopy().empty();
             }, timeoutMs);
 
             run.failure  = script.GetFailureCopy();
             run.line     = script.GetLineCopy();
-            run.isDone   = run.isDone && run.failure.empty();
+            run.quietMs  = script.GetMsSinceStep (kFileNameStep);
+            run.isDone   = isReceived() && run.failure.empty();
             run.progress = connections.GetOfferProgress (settings.name);
             connections.SetWizardLink (nullptr);
         }
@@ -1185,13 +1210,15 @@ public:
 
     //  A real //c's port 1 reads DSR not ready whatever the PC does, and
     //  ADTPro's send routine waits for DSR, so ADTPro sends nothing after the
-    //  file name. The ADTPro page then has the line for nothing arrived and
-    //  the DSR hint.
+    //  file name. With DSR ready it sends its request right after the Return
+    //  that ends the file name, so kQuietMs of the machine's time after that
+    //  with no byte is a client that sends nothing. The ADTPro page then has
+    //  the line for nothing arrived and the DSR hint.
     TEST_METHOD (TheSerialRoute_SendsNothing_ToAnApple2cOnPort1WithDsrNotReady)
     {
         LinkWizardChecklist  checklist = MakeSerialChecklist (AppleModel::AppleIIc, LinkWizardChecklist::kMinIIcPort);
         LinkWizardMedium     medium    = LinkWizardRoutes::GetAdtProMedium (checklist);
-        OfferRun             run       = RunSerialOffer (AppleModel::AppleIIc, LinkWizardChecklist::kMinIIcPort, std::nullopt, kDsrMs, false);
+        OfferRun             run       = RunSerialOffer (AppleModel::AppleIIc, LinkWizardChecklist::kMinIIcPort, std::nullopt, kDsrMs, false, kQuietMs);
 
 
 
@@ -1200,6 +1227,8 @@ public:
 
         Assert::IsTrue (run.failure.empty(), Widen (run.failure).c_str());
         Assert::IsTrue (run.stepsTaken >= kFileNameStep, Widen (std::format ("the file name and Return are typed ({} steps):\n{}", run.stepsTaken, run.screen)).c_str());
+        Assert::IsTrue (run.quietMs >= kQuietMs, std::format (L"the machine ran for {} ms after the file name", run.quietMs).c_str());
+        Assert::IsTrue (run.screen.find (kWaitingForHost) != std::string::npos, Widen ("ADTPro is at its request to the PC:\n" + run.screen).c_str());
         Assert::IsFalse (run.isDone, L"no transfer");
         Assert::AreEqual<uint64_t> (0, (uint64_t) run.progress.bytesReceived, L"no byte from the Apple");
         Assert::AreEqual<uint64_t> (0, (uint64_t) run.progress.requestsReceived, L"no request from ADTPro");

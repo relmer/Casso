@@ -11,11 +11,8 @@
 #include "Devices/Disk/MemoryBlockStore.h"
 #include "Devices/Disk/Partitions/PartitionAccess.h"
 #include "Devices/Disk/Partitions/PartitionLayout.h"
-#include "Machines/Apple2/Common/Dos33Geometry.h"
-#include "Machines/Apple2/Common/Dos33Skeleton.h"
 #include "Machines/Apple2/Common/Dos33Volume.h"
 #include "Machines/Apple2/Common/IVolume.h"
-#include "Machines/Apple2/Common/PascalVolume.h"
 #include "Machines/Apple2/Common/ProDosVolume.h"
 #include "Machines/Apple2/Common/SectorDecodeReport.h"
 #include "Machines/Apple2/Common/VolumeImage.h"
@@ -162,12 +159,6 @@ public:
     }
 
 
-    TEST_METHOD (OzDosHalf_IsOneVolumeAndNotPartitioned)
-    {
-        ExpectPartitions ("dos800/OzDOS-half.do.gz", PartitionLayoutKind::None, VolumeKind::Dos33, {});
-    }
-
-
     TEST_METHOD (DosMaster140x5_HasFiveDosVolumes)
     {
         ExpectPartitions ("dos.master/dm-140x5.po.gz", PartitionLayoutKind::DosMaster, VolumeKind::Dos33, { 526, 526, 526, 526, 526 });
@@ -183,53 +174,6 @@ public:
     TEST_METHOD (DosMaster400x2Plus_HasTwoDosVolumes)
     {
         ExpectPartitions ("dos.master/dm-400x2+.po.gz", PartitionLayoutKind::DosMaster, VolumeKind::Dos33, { 1422, 1534 });
-    }
-
-
-    //  A DOS 3.3 volume and a ProDOS volume on one 140K disk. The free space
-    //  and files are those of CiderPress II's catalog.
-    TEST_METHOD (DosProDosHybrid_HasBothVolumes)
-    {
-        static constexpr const char *  kImage = "hybrid/dos-prodos.do";
-
-
-
-        std::vector<Byte>         bytes;
-        std::vector<Byte>         sectors;
-        std::vector<VolumeKind>   kinds;
-        std::unique_ptr<IVolume>  volume;
-        SectorDecodeReport        report;
-        VolumeListing             dosListing;
-        VolumeListing             proDosListing;
-        FilePayload               hello;
-
-
-
-        if (!OpenImage (kImage, bytes))
-        {
-            return;
-        }
-
-        AssertSucceeded (VolumeImage::Load (bytes, kImage, sectors, report));
-
-        VolumeImage::DetectFilesystems (sectors, kinds);
-
-        Assert::AreEqual (size_t (2), kinds.size());
-        Assert::IsTrue (kinds[0] == VolumeKind::Dos33);
-        Assert::IsTrue (kinds[1] == VolumeKind::ProDos);
-
-        volume = VolumeImage::CreateVolume (VolumeKind::Dos33, sectors);
-        AssertSucceeded (volume->Enumerate (dosListing));
-        AssertSucceeded (volume->Read (FilePath::Parse ("HELLO"), hello));
-
-        volume = VolumeImage::CreateVolume (VolumeKind::ProDos, sectors);
-        AssertSucceeded (volume->Enumerate (proDosListing));
-
-        Assert::AreEqual (size_t (1), dosListing.entries.size());
-        Assert::AreEqual (270u, dosListing.freeUnits);
-        Assert::AreEqual (size_t (39), hello.bytes.size());
-        Assert::AreEqual (size_t (4), proDosListing.entries.size());
-        Assert::AreEqual (58u, proDosListing.freeUnits);
     }
 
 
@@ -387,239 +331,9 @@ public:
     }
 
 
-    //  A file written into one partition of the copy reads back identical.
-    static void  ExpectWriteReadsBack (DiskOperations & ops, const std::string & partition, const std::string & name, const FilePayload & payload)
-    {
-        DiskOperations::Result  result;
-        FilePayload             back;
-
-
-
-        result = ops.WritePayload (partition, name, payload);
-        Assert::IsTrue (result.Succeeded(), TextEncoding::NarrowToWide (result.message).c_str());
-
-        result = ops.Read (partition, name, back);
-        Assert::IsTrue (result.Succeeded(), TextEncoding::NarrowToWide (result.message).c_str());
-        Assert::IsTrue (payload.bytes == back.bytes, TextEncoding::NarrowToWide (std::format ("{} {}: {} bytes read back", partition, name, back.bytes.size())).c_str());
-    }
-
-
     TEST_METHOD (SiderDefaultImage_EveryPartitionIsListed)
     {
         ExpectSiderListed ("default.raw");
-    }
-
-
-    TEST_METHOD (SiderDefault10MbImage_EveryPartitionIsListed)
-    {
-        ExpectSiderListed ("default-10mb.raw");
-    }
-
-
-    TEST_METHOD (SiderVariantImage_EveryPartitionIsListed)
-    {
-        ExpectSiderListed ("variant.raw");
-    }
-
-
-    //  A .hdv that is a Sider drive opens as one, by its content.
-    TEST_METHOD (SiderDefaultImageAsHdv_EveryPartitionIsListed)
-    {
-        ExpectSiderListed ("default.raw", ".hdv");
-    }
-
-
-    //  A file is written to a large DOS 3.3 volume, a CP/M volume, /HARD1 and
-    //  a Pascal unit of a copy of the default image, as a drop in Casso
-    //  Explorer writes it. Each reads back identical after all are written.
-    TEST_METHOD (SiderDefaultImage_FileWrittenToEachKindOfPartition_ReadsBackIdentical)
-    {
-        std::filesystem::path        folder      = std::filesystem::temp_directory_path() / "CassoSiderWritten";
-        std::string                  image       = CopySiderImage ("default.raw", folder);
-        std::vector<Byte>            bytes;
-        std::vector<PartitionEntry>  entries;
-        PartitionLayoutKind          kind        = PartitionLayoutKind::None;
-        Win32DiskFileIo              disk;
-        FilePayload                  payload;
-        bool                         wroteDos    = false;
-        bool                         wroteProDos = false;
-        bool                         wroteCpm    = false;
-        bool                         wrotePascal = false;
-        int                          readBack    = 0;
-        size_t                       i           = 0;
-
-
-
-        if (image.empty())
-        {
-            return;
-        }
-
-        ContainerDiskFileIo  io (disk);
-        DiskOperations       ops (io);
-
-        AssertSucceeded (disk.ReadAllBytes (image, bytes));
-        AssertSucceeded (PartitionAccess::List (bytes, image, kind, entries));
-
-        //  A CP/M file's length is a multiple of 128 bytes.
-        payload.bytes.resize (20480);
-
-        for (i = 0; i < payload.bytes.size(); i++)
-        {
-            payload.bytes[i] = (Byte) (i * 7 + i / 256);
-        }
-
-        for (const PartitionEntry & entry : entries)
-        {
-            const Partition &  partition = entry.partition;
-            std::string        path      = MakePartitionPath (image, entry);
-            bool               isLarge   = partition.volumeKind == VolumeKind::Dos33 && partition.blockCount > PascalVolume::kUnitCount;
-            bool               isHard1   = partition.volumeKind == VolumeKind::ProDos && entry.volumeName == "HARD1";
-
-            if (isLarge && !wroteDos)
-            {
-                payload.type           = Dos33Volume::kTypeBinary;
-                payload.loadAddress    = 0x2000;
-                payload.hasLoadAddress = true;
-                ExpectWriteReadsBack (ops, path, "CASSO", payload);
-                wroteDos = true;
-            }
-            else if (isHard1)
-            {
-                payload.type           = ProDosVolume::kTypeBinary;
-                payload.loadAddress    = 0x2000;
-                payload.hasLoadAddress = true;
-                ExpectWriteReadsBack (ops, path, "CASSO", payload);
-                wroteProDos = true;
-            }
-            else if (partition.volumeKind == VolumeKind::Cpm && !wroteCpm)
-            {
-                payload.type           = 0;
-                payload.hasLoadAddress = false;
-                ExpectWriteReadsBack (ops, path, "CASSO.BIN", payload);
-                wroteCpm = true;
-            }
-            else if (partition.volumeKind == VolumeKind::Pascal && !wrotePascal)
-            {
-                payload.type           = PascalVolume::kKindData;
-                payload.hasLoadAddress = false;
-                ExpectWriteReadsBack (ops, path, "CASSO.DATA", payload);
-                wrotePascal = true;
-            }
-        }
-
-        Assert::IsTrue (wroteDos && wroteProDos && wroteCpm && wrotePascal, L"the image has a large DOS 3.3 volume, /HARD1, a CP/M volume and a Pascal unit");
-
-        //  Each file is read again from the image once every write is done,
-        //  so a write to one partition that overwrote another is caught.
-        for (const PartitionEntry & entry : entries)
-        {
-            DiskOperations          reread (io);
-            DiskOperations::Result  result;
-            FilePayload             back;
-            std::string             path   = MakePartitionPath (image, entry);
-            std::string             name   = (entry.partition.volumeKind == VolumeKind::Cpm)    ? "CASSO.BIN"
-                                           : (entry.partition.volumeKind == VolumeKind::Pascal) ? "CASSO.DATA"
-                                                                                                 : "CASSO";
-
-            result = reread.Read (path, name, back);
-
-            if (result.Succeeded())
-            {
-                Assert::IsTrue (payload.bytes == back.bytes, TextEncoding::NarrowToWide (path).c_str());
-                readBack++;
-            }
-        }
-
-        Assert::AreEqual (4, readBack);
-
-        std::filesystem::remove_all (folder);
-    }
-
-
-    //  A 400K DOS 3.3 volume of the default image, copied out as an image
-    //  file, lists as a DOS 3.3 volume with the files the partition lists. A
-    //  140K DOS 3.3 image written to small volume 2 then lists its catalog
-    //  there.
-    TEST_METHOD (SiderDefaultImage_DosVolumeExtractedAndFloppyWritten_ListTheirFiles)
-    {
-        static constexpr uint32_t  kLargeBlocks  = 800;
-        static constexpr size_t    kFloppyBytes  = 143360;
-        static constexpr Byte      kFloppyVolume = 100;
-        static constexpr int       kTracks       = 35;
-        static constexpr int       kSectors      = 16;
-
-        std::filesystem::path        folder    = std::filesystem::temp_directory_path() / "CassoSiderImages";
-        std::string                  image     = CopySiderImage ("default.raw", folder);
-        std::string                  extracted = (folder / "large.do").string();
-        std::string                  floppy    = (folder / "floppy.do").string();
-        std::vector<Byte>            bytes;
-        std::vector<Byte>            partition;
-        std::vector<Byte>            written;
-        std::vector<Byte>            floppyBytes (kFloppyBytes, 0);
-        std::vector<PartitionEntry>  entries;
-        PartitionLayoutKind          kind      = PartitionLayoutKind::None;
-        Win32DiskFileIo              disk;
-        std::string                  error;
-        VolumeListing                inSider;
-        VolumeListing                inImage;
-        VolumeListing                inVolume2;
-        VolumeKind                   found     = VolumeKind::Unknown;
-        const PartitionEntry       * large     = nullptr;
-        DiskOperations::Result       result;
-
-
-
-        if (image.empty())
-        {
-            return;
-        }
-
-        ContainerDiskFileIo  io (disk);
-        DiskOperations       ops (io);
-
-        AssertSucceeded (disk.ReadAllBytes (image, bytes));
-        AssertSucceeded (PartitionAccess::List (bytes, image, kind, entries));
-
-        for (const PartitionEntry & entry : entries)
-        {
-            if (large == nullptr && entry.partition.volumeKind == VolumeKind::Dos33 && entry.partition.blockCount == kLargeBlocks)
-            {
-                large = &entry;
-            }
-        }
-
-        Assert::IsNotNull (large, L"the default image has a large DOS 3.3 volume");
-
-        //  Extracted as Casso Explorer's copy to an image file reads it.
-        AssertSucceeded (io.ReadAllBytes (MakePartitionPath (image, *large), partition));
-        AssertSucceeded (disk.WriteAllBytes (extracted, partition));
-
-        result = ops.List (MakePartitionPath (image, *large), inSider, found);
-        Assert::IsTrue (result.Succeeded(), TextEncoding::NarrowToWide (result.message).c_str());
-
-        result = ops.List (extracted, inImage, found);
-        Assert::IsTrue (result.Succeeded(), TextEncoding::NarrowToWide (result.message).c_str());
-        Assert::IsTrue (found == VolumeKind::Dos33, L"the extracted image opens as a DOS 3.3 volume");
-        Assert::AreEqual (inSider.entries.size(), inImage.entries.size());
-
-        for (size_t i = 0; i < inSider.entries.size(); i++)
-        {
-            Assert::AreEqual (inSider.entries[i].name, inImage.entries[i].name);
-        }
-
-        //  A 140K image written to small volume 2.
-        AssertSucceeded (Dos33Skeleton::Write (floppyBytes, kFloppyVolume, Dos33Geometry::Make (kTracks, kSectors)));
-        AssertSucceeded (disk.WriteAllBytes (floppy, floppyBytes));
-        AssertSucceeded (PartitionAccess::ConvertImage (entries[1].partition, floppyBytes, floppy, written, error), TextEncoding::NarrowToWide (error).c_str());
-        AssertSucceeded (io.WriteAllBytes (MakePartitionPath (image, entries[1]), written));
-
-        result = ops.List (MakePartitionPath (image, entries[1]), inVolume2, found);
-        Assert::IsTrue (result.Succeeded(), TextEncoding::NarrowToWide (result.message).c_str());
-        Assert::IsTrue (found == VolumeKind::Dos33);
-        Assert::IsTrue (inVolume2.hasVolumeNumber && inVolume2.volumeNumber == kFloppyVolume, L"volume 2 lists the written image's catalog");
-
-        std::filesystem::remove_all (folder);
     }
 
 

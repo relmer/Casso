@@ -175,4 +175,23 @@ public:
         Assert::IsTrue (SUCCEEDED (nmos), TextEncoding::NarrowToWide (errors).c_str());
         Assert::IsTrue (FAILED (cmos),    L"bra assembled, so the instruction set has 65C02 instructions");
     }
+
+
+    //  The raw write module and the 13-sector module each assemble, and end
+    //  below the buffers at $5500.
+    TEST_METHOD (TheRawWriteAndThirteenSectorModules_EndBelowTheirBuffers)
+    {
+        static constexpr size_t  kBufferOffset = 0x500;
+
+        std::vector<Byte>  module;
+        std::string        errors;
+
+
+
+        AssertSucceeded (LinkProgram::AssembleModule (LinkProgram::GetRawWriteModuleSource(), module, errors), TextEncoding::NarrowToWide (errors).c_str());
+        Assert::IsTrue (module.size() <= kBufferOffset, std::format (L"The raw write module is {} bytes", module.size()).c_str());
+
+        AssertSucceeded (LinkProgram::AssembleModule (LinkProgram::GetThirteenSectorModuleSource(), module, errors), TextEncoding::NarrowToWide (errors).c_str());
+        Assert::IsTrue (module.size() <= kBufferOffset, std::format (L"The 13-sector module is {} bytes", module.size()).c_str());
+    }
 };
