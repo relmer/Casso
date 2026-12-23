@@ -10,6 +10,7 @@
 #include "Devices/Disk/DiskImageStore.h"
 #include "Devices/Disk/PackedImage.h"
 #include "Shell/MachineHost.h"
+#include "Shell/MachineStorage.h"
 
 
 
@@ -59,9 +60,10 @@ Error:
 //  MachineStateFile::Build
 //
 //  The machine as a file's bytes. Run on the thread that owns the machine.
-//  Each mounted disk is written whole from memory, so writes the guest made
-//  that are not yet saved to the image file are in the state, and no image
-//  file is read or written. The current time and thumbnailPng, which may be
+//  Each 5.25-inch disk is written whole from memory, so writes the guest made
+//  that are not yet saved to the image file are in the state, and its image
+//  file is not read. The hard disks' and 3.5-inch disks' images are packed
+//  once, and again only after they change. No image file is written. The current time and thumbnailPng, which may be
 //  empty, are written after the machine's state, and the payload is stored
 //  compressed.
 //
@@ -128,6 +130,9 @@ HRESULT MachineStateFile::Build (
     contents.savedAtUtc   = savedAt.QuadPart;
     contents.thumbnailPng = thumbnailPng;
     contents.hasImages    = true;
+
+    hr = SavedImageLoader::Collect (machine.GetStorage(), contents.images);
+    CHRF (hr, outError = MakeError ("disk not saved", "A disk's image could not be saved, so the state was not saved."));
 
     hr = Write (contents, outBytes, outError);
     CHR (hr);
@@ -361,6 +366,35 @@ HRESULT MachineStateFile::Apply (
     StateLoadKind                 kind,
     MachineStateError           & outError)
 {
+    std::vector<RestoredImage>  images;
+
+
+
+    return Apply (machine, contents, kind, images, outError);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  MachineStateFile::Apply
+//
+//  The hard disks and 3.5-inch disks are the state's too, from a state that
+//  has their images: each drive's disk is set aside, and the state's goes in
+//  its place in memory. An earlier state loads over the disks in the drives.
+//  The state's disks go back on their files last, when nothing else can fail.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT MachineStateFile::Apply (
+    MachineHost                 & machine,
+    const MachineStateContents  & contents,
+    StateLoadKind                 kind,
+    std::vector<RestoredImage>  & outImages,
+    MachineStateError           & outError)
+{
     HRESULT              hr           = S_OK;
     HRESULT              hrRollBack   = S_OK;
     DiskImageStore     & store        = machine.GetDiskStore();
@@ -370,16 +404,27 @@ HRESULT MachineStateFile::Apply (
     StateReader          reader (contents.machineState);
     StateWriter               before;
     std::vector<DiskImage *>  flushed;
+    SavedImageLoader          images (machine.GetStorage(), contents.images);
 
 
+
+    outImages.clear();
 
     hr = Check (machine, contents, outError);
     CHR (hr);
+
+    hr = images.Prepare();
+    CHRF (hr, outError = MakeError ("damaged disk in state", "A disk in the state file could not be put in a drive."));
 
     // The disks leaving the bays keep the writes made to them, as on a
     // machine switch.
     hr = store.GetFlusher().FlushAll();
     IGNORE_RETURN_VALUE (hr, S_OK);
+
+    if (contents.hasImages)
+    {
+        images.Flush();
+    }
 
     hr = machine.GetStateStream().SaveState (before);
     CHRF (hr, outError = MakeError ("state not loaded", "The machine's state in the file could not be read, so nothing was loaded."));
@@ -389,6 +434,12 @@ HRESULT MachineStateFile::Apply (
 
     hr = RestoreDisks (machine, contents, kind, flushed);
     CHRF (hr, outError = MakeError ("disk not restored", "A disk in the state file could not be mounted."));
+
+    if (contents.hasImages)
+    {
+        hr = images.Mount();
+        CHRF (hr, outError = MakeError ("disk not restored", "A disk in the state file could not be mounted."));
+    }
 
     hr      = machine.GetStateStream().LoadStateOverMountedMedia (reader);
     isNewer = hr == HRESULT_FROM_WIN32 (ERROR_REVISION_MISMATCH);
@@ -407,6 +458,8 @@ HRESULT MachineStateFile::Apply (
 Error:
     if (FAILED (hr) && isStaged)
     {
+        images.Undo();
+
         hrRollBack = RollBack (machine, before.GetBytes());
         IGNORE_RETURN_VALUE (hrRollBack, S_OK);
     }
@@ -416,6 +469,11 @@ Error:
     if (isStaged && !wasRetaining)
     {
         store.SetMediaRetention (false);
+    }
+
+    if (SUCCEEDED (hr) && contents.hasImages)
+    {
+        images.Finish (kind, outImages);
     }
 
     return hr;

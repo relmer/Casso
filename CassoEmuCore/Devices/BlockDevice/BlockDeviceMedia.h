@@ -129,7 +129,7 @@ public:
 
     //  Writes the changed blocks to the file. Fails, writing nothing, when
     //  the file changed on the host since it was attached or last flushed.
-    HRESULT  Flush   ();
+    HRESULT  Flush   () override;
 
     bool                       IsAttached        () const { return m_source != nullptr; }
     bool                       IsOnPath          (const IDiskFileIo & fileIo, const std::string & path) const;

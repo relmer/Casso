@@ -7,6 +7,7 @@
 #include "Devices/Disk/ImageIdentity.h"
 #include "Devices/Disk/SavedImage.h"
 #include "Devices/Disk/StateLoadKind.h"
+#include "Shell/SavedImageLoader.h"
 
 class DiskImage;
 class MachineHost;
@@ -154,6 +155,11 @@ public:
     static HRESULT  Parse (const std::vector<Byte> & bytes, MachineStateContents & outContents, MachineStateError & outError);
     static HRESULT  Check (const MachineHost & machine, const MachineStateContents & contents, MachineStateError & outError);
     static HRESULT  Apply (MachineHost & machine, const MachineStateContents & contents, StateLoadKind kind, MachineStateError & outError);
+
+    //  `outImages` gets each hard disk and 3.5-inch disk the state has the
+    //  image of. After a changed file of a hard disk was used, the machine
+    //  needs a restart.
+    static HRESULT  Apply (MachineHost & machine, const MachineStateContents & contents, StateLoadKind kind, std::vector<RestoredImage> & outImages, MachineStateError & outError);
 
     //  The file's disk images, checked with no machine, so a load fails on a
     //  bad one before it opens the machine that saved the state.

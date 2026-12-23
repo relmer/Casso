@@ -13,6 +13,7 @@ class DiskImage;
 class DiskImageStore;
 class HostFileVersions;
 class IDiskFileIo;
+class ISavedImageDrive;
 class MountDiagnosis;
 struct MachineConfig;
 struct MachineParts;
@@ -89,6 +90,18 @@ public:
     //  the drive has its image from before. The machine's configuration takes
     //  the new image. Runs on the CPU thread.
     HRESULT  AttachHardDisk (int slot, int drive, const std::string & path, std::wstring & outError);
+
+    //  The file at `path` in a drive whose disk is in memory, in place of that
+    //  disk, though the disk has the same path. When the file doesn't go in,
+    //  the drive has the disk from before. Runs on the CPU thread.
+    HRESULT  ReloadImage    (bool isHardDisk, int slot, int drive, const std::string & path, std::wstring & outError);
+
+    //  Every hard disk and 3.5-inch drive a machine state has the image of,
+    //  with its address as AttachHardDisk or FindFloppy35 takes it.
+    using ImageDriveVisitor = std::function<void (ISavedImageDrive & drive, bool isHardDisk, int slot, int index)>;
+
+    void                VisitImageDrives (const ImageDriveVisitor & visit);
+    ISavedImageDrive  * FindImageDrive   (bool isHardDisk, int slot, int drive);
 
     //  Each hard disk port's image in the configuration, set to the image in
     //  its drive, after a state from before an image change is loaded.
@@ -196,11 +209,16 @@ private:
     //  Whether a replay copy is the one a drive has mounted.
     static bool  IsSameReplayMedia (const ReplayBlockMedia & a, const ReplayBlockMedia & b);
 
-    //  Calls `visit` with each hard disk's and ProFile's media.
-    void  VisitHardDisks (const std::function<void (BlockDeviceMedia &)> & visit);
+    //  Calls `visit` with each hard disk's and ProFile's media, and with its
+    //  card's slot and its drive on the card.
+    void  VisitHardDisks (const std::function<void (BlockDeviceMedia & media, int slot, int drive)> & visit);
 
     //  Every 3.5-inch drive that FindFloppy35 finds.
-    void  VisitFloppies35 (const std::function<void (Sony35Drive &)> & visit);
+    void  VisitFloppies35 (const std::function<void (Sony35Drive & drive, int slot, int index)> & visit);
+
+    //  AttachHardDisk. With `isReload`, a disk in memory with the same path is
+    //  replaced too.
+    HRESULT  ChangeHardDisk (int slot, int drive, const std::string & path, bool isReload, std::wstring & outError);
 
     void  ReturnFloppies35ToFiles ();
 

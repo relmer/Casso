@@ -75,7 +75,7 @@ public:
     //  When another program changed the disk's file, the file isn't written.
     //  The disk is saved to a new file beside it, and the move listener is
     //  called.
-    HRESULT  Flush  ();
+    HRESULT  Flush  () override;
 
     //  Called with the disk's path and its new file.
     using MoveListener = std::function<void (const std::string & path, const std::string & newPath)>;

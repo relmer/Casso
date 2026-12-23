@@ -1331,6 +1331,7 @@
     <ClCompile Include="EmuTests\DiskProtectionHistoryTests.cpp" />
     <ClCompile Include="EmuTests\SecondDiskCardHistoryTests.cpp" />
     <ClCompile Include="EmuTests\MachineStateFileTests.cpp" />
+    <ClCompile Include="EmuTests\MachineStateImageTests.cpp" />
     <ClCompile Include="EmuTests\ReplayOutputGateTests.cpp" />
     <ClCompile Include="EmuTests\ReverseCommandTests.cpp" />
     <ClCompile Include="EmuTests\ReverseContinueSpeedTests.cpp" />

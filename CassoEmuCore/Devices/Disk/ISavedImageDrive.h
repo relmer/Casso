@@ -31,6 +31,9 @@ public:
     virtual bool                 HasImage     () const = 0;
     virtual const std::string  & GetImagePath () const = 0;
 
+    //  Writes pending changes to the disk's file.
+    virtual HRESULT  Flush         () = 0;
+
     //  The disk, without its slot and drive. Its image is packed once, and
     //  again only after the image changes.
     virtual HRESULT  SaveImage     (SavedImage & outImage) = 0;

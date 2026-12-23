@@ -1959,6 +1959,7 @@
     <ClCompile Include="Shell\MachineStorage.cpp" />
     <ClCompile Include="Shell\MachineTape.cpp" />
     <ClCompile Include="Shell\MachineStateFile.cpp" />
+    <ClCompile Include="Shell\SavedImageLoader.cpp" />
     <ClCompile Include="Shell\MachineConnectors.cpp" />
     <ClCompile Include="Shell\MachineRomIdentity.cpp" />
     <ClCompile Include="Shell\MachineStateStream.cpp" />
@@ -3818,6 +3819,7 @@
     <ClInclude Include="Shell\MachineStorage.h" />
     <ClInclude Include="Shell\MachineTape.h" />
     <ClInclude Include="Shell\MachineStateFile.h" />
+    <ClInclude Include="Shell\SavedImageLoader.h" />
     <ClInclude Include="Shell\MachineConnectors.h" />
     <ClInclude Include="Shell\MachineRomIdentity.h" />
     <ClInclude Include="Shell\MachineStateStream.h" />
