@@ -450,12 +450,13 @@ public:
     //  few cells, wherever each write starts.
     TEST_METHOD (WholeTracks_AreWrittenAtTheirSourceAngles_OverTheLink)
     {
-        static constexpr int     kPositions[] = { 40, 44 };
-        static constexpr size_t  kTurned[]    = { 0, 30000 };
-        static constexpr size_t  kShorter     = 500;
-        static constexpr size_t  kWindowAt    = 20000;
-        static constexpr size_t  kWindow      = 256;
-        static constexpr size_t  kTolerance   = 16;
+        static constexpr size_t  kTracks             = 2;
+        static constexpr int     kPositions[kTracks] = { 40, 44 };
+        static constexpr size_t  kTurned[kTracks]    = { 0, 30000 };
+        static constexpr size_t  kShorter            = 500;
+        static constexpr size_t  kWindowAt           = 20000;
+        static constexpr size_t  kWindow             = 256;
+        static constexpr size_t  kTolerance          = 16;
 
         PlacedProgramRig                   rig;
         std::vector<Byte>                  module;
@@ -482,7 +483,7 @@ public:
         AssertSucceeded (rig.host->EnsureModule (module));
         rig.SetDriveRunning();
 
-        for (size_t i = 0; i < std::size (kPositions); i++)
+        for (size_t i = 0; i < kTracks; i++)
         {
             std::vector<uint8_t>  bits = MakeSourceTrack (cells, kTurned[i], (uint32_t) (11 + i));
             RawWriteStream        stream;
@@ -519,7 +520,7 @@ public:
             sourceCells = bits.size();
         }
 
-        for (size_t i = 1; i < found.size(); i++)
+        for (size_t i = 1; i < kTracks; i++)
         {
             double  inSource = std::fmod ((double) source[i] / (double) sourceCells - (double) source[i - 1] / (double) sourceCells + 1.0, 1.0) * (double) turn;
             size_t  onDisk   = (found[i] + turn - found[i - 1]) % turn;
