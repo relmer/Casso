@@ -263,7 +263,6 @@
     <ClCompile Include="..\UnitTest\Dxui\MockDxuiTextRenderer.cpp" />
     <ClCompile Include="..\UnitTest\EmuTests\FixtureProvider.cpp" />
     <ClCompile Include="..\UnitTest\EmuTests\DiskRunnerFixtures.cpp" />
-    <ClCompile Include="..\UnitTest\EmuTests\ProDosVolumeFixtures.cpp" />
     <ClCompile Include="..\UnitTest\NetworkTests\FakeHostNetwork.cpp" />
     <ClCompile Include="..\UnitTest\NetworkTests\FakeHostSocket.cpp" />
     <ClCompile Include="..\UnitTest\EmuTests\FileMapTestImages.cpp" />

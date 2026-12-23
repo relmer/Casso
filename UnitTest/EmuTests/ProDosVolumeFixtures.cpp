@@ -374,8 +374,6 @@ vector<Byte> ProDosVolumeFixtures::MakeVolumeWithSubdirectory()
 
 void ProDosVolumeFixtures::WriteSparseFile (vector<Byte> & ioVolume, const std::string & name)
 {
-    constexpr size_t  kFileBlocks = 5;
-
     vector<Byte>   written;
     VolumeListing  listing;
     int            slot   = 0;
@@ -384,7 +382,7 @@ void ProDosVolumeFixtures::WriteSparseFile (vector<Byte> & ioVolume, const std::
 
 
 
-    AssertSucceeded (ProDosVolume (ioVolume).Write (FilePath::Parse (name), MakeBinaryPayload (kFileBlocks * kBlockBytes, 0x2000), written));
+    AssertSucceeded (ProDosVolume (ioVolume).Write (FilePath::Parse (name), MakeBinaryPayload (kSparseFileBytes, 0x2000), written));
     AssertSucceeded (ProDosVolume (written).Enumerate (listing));
 
     slot   = (int) listing.entries.size();

@@ -38,6 +38,7 @@ public:
 
     static constexpr size_t  kBlockBytes       = 512;
     static constexpr size_t  kPointersPerIndex = 256;
+    static constexpr size_t  kSparseFileBytes  = 5 * kBlockBytes;
 
     static constexpr Byte    kStorageSeedling = 0x10;
 
