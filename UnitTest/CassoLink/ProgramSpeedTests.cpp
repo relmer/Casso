@@ -380,6 +380,49 @@ public:
         }
     }
 
+    //  The step between a capture's marker and its read, with no half track to
+    //  go and with two. CassoLinkCapture's s_kSelfSyncCycles and s_kSyncCycles
+    //  include it, so it takes the same number of cycles on every Apple. A
+    //  change here moves the drive's measured turn and each track's place in a
+    //  WOZ: put the step's time back rather than change the constants.
+    TEST_METHOD (ACapturesStep_TakesTheSameTimeOnEveryMachine)
+    {
+        static constexpr uint64_t  kNoStepCycles  = 25'636;     // the settling pause and the code around it, from the JSR to the RTS
+        static constexpr uint64_t  kTwoStepCycles = 50'342;     // and two half tracks at 12,353 each
+
+        for (Machine kind : { Machine::IIe, Machine::IIgs, Machine::IIcPlus })
+        {
+            for (const std::string & source : { LinkProgram::GetCaptureModuleSource(), LinkProgram::GetCaptureCardModuleSource() })
+            {
+                for (const auto & [target, expected] : { std::pair<Byte, uint64_t> { 0, kNoStepCycles }, std::pair<Byte, uint64_t> { 2, kTwoStepCycles } })
+                {
+                    SpeedCpu  cpu;
+                    Word      curhalf = 0;
+                    uint64_t  start   = 0;
+
+                    cpu.Start (kind, kind == Machine::IIe ? 0 : kind == Machine::IIgs ? kWasFast : kZipFast, kind == Machine::IIgs ? kIigsSlow : 0, source);
+
+                    curhalf = cpu.GetProgramSymbol ("curhalf");
+                    cpu.Poke (cpu.GetProgramSymbol ("drive"), 1);
+                    cpu.Poke (cpu.GetProgramSymbol ("target"), target);
+                    cpu.Poke (curhalf, 0);
+                    cpu.Call (cpu.GetProgramSymbol ("slow"));
+
+                    //  cpfind's reads of the latch come just before the step.
+                    (void) cpu.ReadByteSlow (SpeedCpu::kLatch);
+
+                    start = cpu.cycles;
+                    cpu.Poke (SpeedCpu::kStub, 0x20);
+                    cpu.PokeWord ((Word) (SpeedCpu::kStub + 1), cpu.GetModuleSymbol ("cpstep"));
+                    cpu.AssertSlowAt (cpu.GetModuleSymbol ("cminner"), SpeedCpu::kStub, (Word) (SpeedCpu::kStub + 3), L"the step");
+
+                    Assert::AreEqual<int> (target, cpu.Peek (curhalf), L"the arm is on the target");
+                    Assert::AreEqual<uint64_t> (expected, cpu.cycles - start, std::format (L"machine {}, target {}", (int) kind, target).c_str());
+                }
+            }
+        }
+    }
+
     TEST_METHOD (ACapturesRead_RunsAt1MHz_AndItsEncodingFast)
     {
         for (Machine kind : kBoth)

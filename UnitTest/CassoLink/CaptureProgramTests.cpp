@@ -226,7 +226,9 @@ public:
     //  a module's data from.
     //  The timed loops of msfind, msstep, and the player stay in one page in
     //  every build, so none of their branches costs a cycle more. Their spans
-    //  are MSSPAN and STEPSPAN in Measure.s, and PLAYSPAN in Program.s.
+    //  are MSSPAN and STEPSPAN in Measure.s, and PLAYSPAN in Program.s. The
+    //  capture's cpstep is the same, to cpphase's end, with no span in
+    //  Capture.s: there is no room there to align it.
     TEST_METHOD (TheTimedLoops_StayInOnePage)
     {
         std::unordered_map<std::string, Word>  symbols;
@@ -253,6 +255,17 @@ public:
             Assert::AreEqual (symbols["dly12"] + 1 - symbols["play"], (int) symbols["PLAYSPAN"], L"PLAYSPAN is the player's bytes to dly12's end");
             Assert::AreEqual (measure["msfind"] >> 8, (measure["msover"] - 1) >> 8, std::format (L"chip {}: msfind is in one page", (int) chip).c_str());
             Assert::AreEqual (symbols["play"] >> 8, symbols["dly12"] >> 8, std::format (L"chip {}: the player is in one page", (int) chip).c_str());
+
+            for (const std::string & source : { LinkProgram::GetCaptureModuleSource(), LinkProgram::GetCaptureCardModuleSource() })
+            {
+                std::unordered_map<std::string, Word>  capture;
+
+                hr = LinkProgram::AssembleModule (source, module, errors, chip, false, &capture);
+                Assert::IsTrue (SUCCEEDED (hr), TextEncoding::NarrowToWide (errors).c_str());
+
+                Assert::IsTrue   (capture["cphasend"] > capture["cpstep"], L"the capture's step");
+                Assert::AreEqual (capture["cpstep"] >> 8, (capture["cphasend"] - 1) >> 8, std::format (L"chip {}: cpstep, at ${:04X} to ${:04X}, is in one page", (int) chip, capture["cpstep"], capture["cphasend"]).c_str());
+            }
         }
     }
 

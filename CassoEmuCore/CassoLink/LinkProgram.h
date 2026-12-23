@@ -176,8 +176,8 @@ public:
     //  has the same id and kCaptureCardVersion; its reads are
     //  CassoLinkCodec::kCaptureCardPages long.
     static constexpr Byte    kCaptureModuleId      = 1;
-    static constexpr Byte    kCaptureModuleVersion { 23 };
-    static constexpr Byte    kCaptureCardVersion   { 24 };
+    static constexpr Byte    kCaptureModuleVersion { 25 };
+    static constexpr Byte    kCaptureCardVersion   { 26 };
 
     //  A version is one byte in a module's header, so the braces fail the
     //  build for a version past 255. The host tells the two capture builds

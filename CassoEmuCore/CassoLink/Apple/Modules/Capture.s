@@ -8,7 +8,7 @@
 ; with $80 added to take the arm
 ; to track 0 first (cpknown); then the position to wait on,
 ; $FF for none, the marker's length, up to CMARKMAX, and its bytes. The arm
-; goes to the position: to the half track with the program's stepto, and for
+; goes to the position: to the half track with cpstep, and for
 ; an odd position, to the quarter between it and the next half track, with
 ; both their phases on while the read runs.
 ;
@@ -68,7 +68,7 @@
 ; marks apart from the values let the copies run on. Its runs are several
 ; times RUNBUF, so its marks are sent as bits with no runs built first.
 ;
-; The build with CARD defined is version 24, for a machine whose language
+; The build with CARD defined is version 26, for a machine whose language
 ; card is free. The program reports one (Program.s, lccheck), and the PC then
 ; loads this build. Its read is shorter, and the card's bank 2 has the stored
 ; turn: STPAGES pages of an earlier read of the position, each byte with its
@@ -101,7 +101,7 @@
 ; LinkProgram, from CassoLinkCodec::kCommands.
         ifdef CARD
 CAPBUF     = $5C00              ; 52 pages, 13,312 bytes
-CAPCODE    = $56E0              ; the loop, a copy of up to 23 bytes for each page and an RTS, up to CAPBUF
+CAPCODE    = $5710              ; the loop, a copy of up to 23 bytes for each page and an RTS, up to CAPBUF
 DELAYMASK  = $1F                ; the delay byte's bits for the delay
         else
 CAPBUF     = $5B00              ; 53 pages, 13,568 bytes
@@ -144,9 +144,9 @@ LCROM      = $C082              ; the ROM read, the card not written
 
         .org $5000
         ifdef CARD
-        .byte 'C', 'M', 1, 24   ; capture for a language card, version 24
+        .byte 'C', 'M', 1, 26   ; capture for a language card, version 26
         else
-        .byte 'C', 'M', 1, 23   ; capture, version 23
+        .byte 'C', 'M', 1, 25   ; capture, version 25
         endif
         .word PROGVER
         .word modend - $5000
@@ -226,6 +226,7 @@ capture: lda #p_OPCAPT
         sta p_err
         sta p_misses
         sta p_index
+        sta cphase              ; for cpstep
         lda p_drive             ; drive 1 or 2
         beq cpbaddrive
         cmp #3
@@ -285,7 +286,7 @@ cpany:  php                     ; no interrupt from here to the read's end:
 cpgo:   lda cpos
         lsr a
         sta p_target
-        jsr p_stepto
+        jsr cpstep
         lda cpos
         and #1
         beq cpread
@@ -371,7 +372,50 @@ ckdone: rts
 cpquarter: lda #p_PHASEON-p_PHASEOFF
         jsr cpphases
         lda #25
-        jmp p_delayms
+        jmp cpms
+
+; cpstep: the step from the marker's track to the read's, a half track at a
+; time as the program's stepto, with every cycle counted. It is part of the
+; time from the marker to the read, which the PC has as constants
+; (CassoLinkCapture's s_kSelfSyncCycles and s_kSyncCycles), so it takes the
+; same time at 1 MHz on every Apple and in every build: 25,636 cycles with no
+; half track to go, and 12,353 more for each one up. The program's delayms
+; isn't exact enough: its time changes with the machine and the program. No
+; branch from here to cpphase's end may cross a page. cphase is 0 here and
+; after each step. A unit test counts the cycles.
+cpstep: ldx p_drive
+        lda p_curhalf-1,x
+        cmp p_target
+        beq csthere
+        pha                     ; the phase that is on
+        bcc csup
+        sbc #1                  ; the carry is set
+        bcs csmove              ; always
+csup:   adc #1
+csmove: sta p_curhalf-1,x
+        inc cphase              ; on
+        jsr cpphase
+        nop
+        ldy #196                ; 33 cycles less than cpms, for the code around it
+        lda #12
+        jsr cminner
+        dec cphase              ; off
+        pla
+        jsr cpphase
+        bcc cpstep              ; always, as cpphase's ASL clears it
+csthere: lda #25
+        jsr cpms
+        lda p_curhalf-1,x
+        bcs cpphase             ; always, as cpms ends with it set
+
+; cpms: A times 1,023 cycles. X isn't used.
+cpms:   ldy #203
+cminner: dey
+        bne cminner
+        sec
+        sbc #1
+        bne cpms
+        rts
 
 ; cpoff: both of the quarter's phases off. The arm is left between the half
 ; tracks; the program's next step is from the half track before it.
@@ -394,6 +438,7 @@ cpphase: and #3
         tax
         lda p_PHASEOFF,x
         rts
+cphasend:
 
 ; cpdelay: the copy of the loop for the delay in A into ctempl, clen, ccmp
 ; and csta: 0 for 8 cycles, 1 for 12, 2 for 10 and 3 for 11. The copy for 12
