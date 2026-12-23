@@ -1,6 +1,6 @@
 {
   "FetchCiderPressTestFiles.ps1": [
-    "ArchiveTests", "BlockModeTests", "CassoLinkCaptureTests", "CassoLinkThirteenSectorTests",
+    "ArchiveTests", "BlockModeTests", "CassoLinkCaptureScenarioTests", "CassoLinkThirteenSectorTests",
     "Dos32Tests", "FileTypeFixtureTests", "FormatStampRealDiskTests", "GuestVisiblePascalTests",
     "LargeVolumeTests", "NestedContainerTests", "PartitionTests",
     "RdosTests", "ResourceForkTests", "SosTests"

@@ -553,6 +553,16 @@ Runs a //c with a UniDisk 3.5. It boots the fetched ProDOS Users Disk padded to 
 
 ### CassoLinkCaptureScenarioTests (CassoLinkCaptureTests.cpp)
 
+Split after this review, because the class took about 20 minutes. The line
+numbers and times below are from before the split.
+
+| Class | File | Cases |
+|---|---|---|
+| CassoLinkCaptureScenarioTests | CassoLinkCaptureTests.cpp | 223, 316, 336, 454, 496, 623, 990 |
+| CassoLinkCaptureBootScenarioTests | CassoLinkCaptureBootTests.cpp | 434, 444, 691, 860 |
+| CassoLinkCaptureAngleScenarioTests | CassoLinkCaptureAngleTests.cpp | 871 |
+| CassoLinkCaptureAlignScenarioTests | CassoLinkCaptureAlignTests.cpp | 894, 918 |
+
 Captures real WOZ images through `ProgramRig` and boots the results with `BootCheck`. Game images come from `Documents\Casso Disks`; the CiderPress samples are fetched. Everything except 223 is inside `#ifdef NDEBUG` (276-1152, with the comment "Unoptimized, they take most of an hour"), so **a Debug run silently omits all of them**. Gates: `CASSO_CAPTURE_WOZ` (918), `CASSO_TRACE_WOZ` with `CASSO_TRACE_DIR` (990).
 
 Waste: the cases that are not on demand do 16 full-disk captures: 316 (1), 336 (1), 434 (2), 444 (1), 860 (1), 871 (6) and 894 (4). Each reads 35 tracks at least three times, plus half tracks. Each boot check can run up to 120 slices of 1,000,000 cycles and continues for 60 slices after the disk has booted (`BootProbe.h:81-84`).

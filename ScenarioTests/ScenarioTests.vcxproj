@@ -232,6 +232,10 @@
     <ClCompile Include="CaptureCardDosTests.cpp" />
     <ClCompile Include="CaptureProgramScenarioTests.cpp" />
     <ClCompile Include="CassoLinkCaptureTests.cpp" />
+    <ClCompile Include="CassoLinkCaptureBootTests.cpp" />
+    <ClCompile Include="CassoLinkCaptureAngleTests.cpp" />
+    <ClCompile Include="CassoLinkCaptureAlignTests.cpp" />
+    <ClCompile Include="CaptureBootHelper.cpp" />
     <ClCompile Include="CassoLinkHardwareTests.cpp" />
     <ClCompile Include="VisiCalcTests.cpp" />
     <ClCompile Include="PartitionTests.cpp" />
@@ -298,6 +302,8 @@
     <ClCompile Include="Woz35FileTests.cpp" />
   </ItemGroup>
   <ItemGroup>
+    <ClInclude Include="CaptureBootHelper.h" />
+    <ClInclude Include="DelayedByteStream.h" />
     <ClInclude Include="EmulatorLink.h" />
     <ClInclude Include="SiderCommandLog.h" />
     <ClInclude Include="PacedRun.h" />
