@@ -688,6 +688,9 @@
     <ClCompile Include="CassoLink\ProgramKrunchMapTests.cpp" />
     <ClCompile Include="CassoLink\ProgramScreenTests.cpp" />
     <ClCompile Include="CassoLink\PromptProbeTests.cpp" />
+    <ClCompile Include="CassoLink\CassoLinkSuperSerialTests.cpp" />
+    <ClCompile Include="CassoLink\CassoLinkOldApplesTests.cpp" />
+    <ClCompile Include="CassoLink\CassoLinkSccTests.cpp" />
     <ClCompile Include="CassoLink\SerialLoaderTests.cpp" />
     <ClCompile Include="CassoLink\SessionDeadlineTests.cpp" />
     <ClCompile Include="CassoLink\ShimTests.cpp" />
@@ -1288,6 +1291,9 @@
     <ClInclude Include="CassoLink\EmulatedCassetteAudio.h" />
     <ClInclude Include="CassoLink\MachineSocketStream.h" />
     <ClInclude Include="CassoLink\SteppedByteStream.h" />
+    <ClInclude Include="CassoLink\SscLinkRig.h" />
+    <ClInclude Include="CassoLink\SccLinkRig.h" />
+    <ClInclude Include="CassoLink\ProgramPreload.h" />
     <ClInclude Include="EmuTests\SscFirmware.h" />
     <ClInclude Include="EmuTests\SscMachine.h" />
     <ClInclude Include="EmuTests\GoldenImage.h" />
