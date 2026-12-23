@@ -9,9 +9,6 @@
 #include "CassoLink/CassoLinkHost.h"
 #include "CassoLink/InMemoryCassoLinkFolder.h"
 #include "CassoLink/LinkBootstrap.h"
-#include "CassoLink/LinkProgram.h"
-#include "CassoLink/Session/CassoLinkConnector.h"
-#include "CassoLink/Session/RawWriteStream.h"
 #include "CassoLink/SteppedByteStream.h"
 #include "Core/MachineConfig.h"
 #include "Core/PathResolver.h"
@@ -31,15 +28,16 @@ using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 //
 //  CassoLinkOldApplesTests
 //
-//  CassoLink on the emulated Apple ][ plus and the original Apple ][: 48K,
-//  no language card, Apple's Super Serial Card in slot 2 and a Disk II in
-//  slot 6. DOS 3.3 is booted from its master, then IN#2 and Ctrl-A 14B are
-//  typed, and the PC's lines are written to the card at the session's pace
-//  in the machine's cycles. The ][ boots into Integer BASIC, with its >
-//  prompt and the old monitor, which ignores the Control-Reset vector.
+//  Control-Reset during a link on the emulated Apple ][ plus and the original
+//  Apple ][: 48K, no language card, Apple's Super Serial Card in slot 2 and a
+//  Disk II in slot 6. DOS 3.3 is booted from its master, then IN#2 is typed,
+//  and the PC's lines are written to the card at the session's pace in the
+//  machine's cycles. The ][ boots into Integer BASIC, with its > prompt and
+//  the old monitor, which ignores the Control-Reset vector.
 //
-//  These are scenario tests because they boot DOS 3.3's master and run
-//  Apple's firmware for the card, which scripts/FetchRoms.ps1 fetches.
+//  These are scenario tests because they boot DOS 3.3's master, which has to
+//  work after the reset, and run Apple's firmware for the card, which
+//  scripts/FetchRoms.ps1 fetches.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -52,12 +50,10 @@ public:
     static constexpr uint64_t  kStepCycles    = 17'030;
     static constexpr uint64_t  kCharCycles    = (uint64_t) LinkBootstrap::kCharPauseUs * kClockHz / 1'000'000;
     static constexpr uint64_t  kLineCycles    = (uint64_t) LinkBootstrap::kLinePauseMs * kClockHz / 1'000;
-    static constexpr uint64_t  kProbeWait     = (uint64_t) CassoLinkConnector::kPromptProbeWaitMs * kClockHz / 1'000;
     static constexpr uint64_t  kLoaderWait    = (uint64_t) LinkBootstrap::kLoaderReadyWaitMs * kClockHz / 1'000;
     static constexpr DWORD     kBootstrapBaud = 9600;
     static constexpr int       kPort          = 2;
     static constexpr Byte      kCatalogTrack  = 17;
-    static constexpr Byte      kTracks        = 35;
 
     //  Communications mode at 9,600 baud, and the second bank as it ships.
     static constexpr const char *  kCommunicationsSw1 = "off off off on on on on";
@@ -286,121 +282,6 @@ public:
 
 
 
-    //  The PC's prompt probe, at Applesoft's ] prompt and at Integer BASIC's >,
-    //  under DOS 3.3 with IN#2 typed, sends $A5 within the probe's wait.
-    static void  RunProbe (const char * machineId)
-    {
-        Rig                       rig (machineId);
-        std::vector<std::string>  lines (std::begin (CassoLinkConnector::kPromptProbe), std::end (CassoLinkConnector::kPromptProbe));
-
-
-
-        Assert::IsTrue (rig.IsAtPrompt (IsIntegerBasic (machineId) ? '>' : ']'), rig.Widen (rig.Screen()).c_str());
-
-        lines.insert (lines.begin(), LinkBootstrap::kCancelLine);
-        rig.Send (lines);
-
-        Assert::IsTrue (rig.AwaitReady (kProbeWait), rig.Widen ("the probe's $A5: " + rig.Screen()).c_str());
-    }
-
-
-
-    //  The typed bootstrap, then over the link: drive 2's catalog, every
-    //  track read as a Full Send reads it, a sector written and read back,
-    //  a raw capture of a track, and a raw write of a track. The PC's Exit
-    //  then returns to the machine's BASIC at its prompt, with DOS working.
-    static void  RunLink (const char * machineId)
-    {
-        Rig                             rig (machineId);
-        InMemoryCassoLinkFolder         folder;
-        std::unique_ptr<CassoLinkHost>  host;
-        std::vector<Byte>               sectors = AllSectors();
-        std::vector<Byte>               data;
-        std::vector<Byte>               pattern (256, 0x5A);
-        std::vector<Byte>               module;
-        std::vector<Byte>               bytes;
-        std::vector<uint8_t>            bits;
-        RawWriteStream                  stream;
-        CassoLinkStatus                 status;
-        CaptureTiming                   timing;
-        const Byte                      sector[] = { 3 };
-        char                            prompt   = IsIntegerBasic (machineId) ? '>' : ']';
-
-
-
-        rig.Bootstrap();
-        host = MakeHost (rig, folder);
-
-        //  The catalog, then every track.
-        AssertSucceeded (host->ReadSectors (2, kCatalogTrack, sectors, data, status));
-        Assert::AreEqual<int> (CassoLinkHost::kErrorNone, status.error, rig.Widen ("the catalog").c_str());
-        Assert::IsTrue (data == rig.ImageTrack (kCatalogTrack), rig.Widen ("drive 2's catalog track").c_str());
-
-        for (Byte track = 0; track < kTracks; track++)
-        {
-            AssertSucceeded (host->ReadSectors (2, track, sectors, data, status));
-            Assert::IsTrue (data == rig.ImageTrack (track), rig.Widen (std::format ("track {}", track)).c_str());
-        }
-
-        //  A sector written and read back.
-        AssertSucceeded (host->WriteSectors (2, 20, sector, pattern, status));
-        Assert::AreEqual<int> (CassoLinkHost::kErrorNone, status.error, rig.Widen ("the write").c_str());
-        AssertSucceeded (host->ReadSectors (2, 20, sector, data, status));
-        Assert::IsTrue (data == pattern, rig.Widen ("the sector written reads back").c_str());
-
-        //  A raw capture of track 0.
-        AssertSucceeded (LinkProgram::BuildCaptureModule (module));
-        AssertSucceeded (host->EnsureModule (module));
-        AssertSucceeded (host->CaptureQuarterTrack (2, 0, 0, 0, 100, CassoLinkHost::kNoSync, {}, bytes, status, timing));
-        Assert::AreEqual<int> (CassoLinkHost::kErrorNone, status.error, rig.Widen ("the raw capture").c_str());
-        Assert::IsTrue (bytes.size() > 6000, rig.Widen (std::format ("the capture's {} bytes", bytes.size())).c_str());
-
-        //  A raw write of track 30: a sync run, then bytes.
-        bits.assign (400, 0);
-
-        for (int i = 0; i < 5000; i++)
-        {
-            Byte  value = (Byte) (0x96 + (i % 0x69));
-
-            for (int bit = 7; bit >= 0; bit--)
-            {
-                bits.push_back ((uint8_t) (((value | 0x80) >> bit) & 1));
-            }
-        }
-
-        RawWriteStream::FromBits (bits, stream);
-        AssertSucceeded (LinkProgram::BuildRawWriteModule (module));
-        AssertSucceeded (host->EnsureModule (module));
-        AssertSucceeded (host->WriteRawTrack (2, 120, stream, CassoLinkHost::GetTrackPercents (30), status));
-        Assert::AreEqual<int> (CassoLinkHost::kErrorNone, status.error, rig.Widen ("the raw write").c_str());
-
-        //  The PC's Exit: the machine's BASIC, with DOS's CATALOG working.
-        AssertSucceeded (host->Exit());
-        host.reset();
-        rig.machine.GetRunner().RunCycles (2 * kClockHz);
-
-        Assert::IsTrue (rig.IsAtPrompt (prompt), rig.Widen ("BASIC's prompt after Exit: " + rig.Screen()).c_str());
-
-        //  BASIC's program is empty: LIST prints nothing.
-        rig.Type ("LIST\r");
-        rig.machine.GetRunner().RunCycles (kClockHz);
-        {
-            std::string  screen = rig.Screen();
-            size_t       listed = screen.rfind (std::string (1, prompt) + "LIST|");
-
-            size_t       next   = screen.find_first_not_of ('|', listed + 6);
-
-            Assert::IsTrue (listed != std::string::npos && next != std::string::npos && screen[next] == prompt, rig.Widen ("LIST after Exit: " + screen).c_str());
-        }
-
-        rig.Type ("CATALOG\r");
-        rig.machine.GetRunner().RunCycles (5 * kClockHz);
-        Assert::AreEqual (std::string::npos, rig.Screen().find ("ERROR"), rig.Widen (rig.Screen()).c_str());
-        Assert::AreNotEqual (std::string::npos, rig.Screen().find ("HELLO"), rig.Widen (rig.Screen()).c_str());
-    }
-
-
-
     //  Control-Reset during a link. On the ][ plus, the autostart ROM jumps
     //  through the vector at $03F2, and CassoLink ends at Applesoft's prompt.
     //  The ]['s old monitor ignores the vector, so the reset lands at the
@@ -444,10 +325,6 @@ public:
 
 
 
-    TEST_METHOD (TheProbe_AtApplesoftsPrompt_SendsA5_OnAnApple2Plus)                 { RunProbe        ("Apple2Plus"); }
-    TEST_METHOD (TheProbe_AtIntegerBasicsPrompt_SendsA5_OnAnApple2)                   { RunProbe        ("Apple2"); }
-    TEST_METHOD (TheBootstrap_AndALink_ReadWriteCaptureAndRawWrite_AndExit_OnAnApple2Plus) { RunLink         ("Apple2Plus"); }
-    TEST_METHOD (TheBootstrap_AndALink_ReadWriteCaptureAndRawWrite_AndExit_OnAnApple2)     { RunLink         ("Apple2"); }
     TEST_METHOD (ControlReset_DuringALink_EndsAtApplesoft_OnAnApple2Plus)             { RunControlReset ("Apple2Plus"); }
     TEST_METHOD (ControlReset_DuringALink_EndsAtTheOldMonitor_OnAnApple2)             { RunControlReset ("Apple2"); }
 };

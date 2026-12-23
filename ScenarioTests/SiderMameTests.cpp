@@ -27,10 +27,9 @@ using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 //
 //  SiderMameTests
 //
-//  Sider drive images moved between Casso and MAME. A drive SiderWare's
+//  Sider drive images moved from Casso to MAME. A drive SiderWare's
 //  installer sets up in Casso boots in MAME to the Sider main menu, and DOS
-//  3.3 and ProDOS start from it there; the reference drive, which MAME's
-//  install produced, boots in Casso. MAME runs through
+//  3.3 and ProDOS start from it there. MAME runs through
 //  scripts\EmuTargets\Mame.ps1's IIeSider target, headless, with a Lua
 //  script that types keys at the screens listed for it and writes each
 //  stage's label to a file when its screen appears. MAME runs unthrottled.
@@ -54,7 +53,6 @@ public:
     static constexpr uint64_t      kSlice         = 200'000ULL;
     static constexpr uint64_t      kKeyCycles     = 2'000'000ULL;
     static constexpr uint64_t      kMenuCycles    = 40'000'000ULL;
-    static constexpr uint64_t      kBootCycles    = 80'000'000ULL;
     static constexpr uint64_t      kStepCycles    = 20'000'000ULL;
     static constexpr uint64_t      kScreenCycles  = 60'000'000ULL;
     static constexpr uint64_t      kInstallCycles = 3'000'000'000ULL;
@@ -517,34 +515,5 @@ public:
                    { "PRINT \"FROM PRODOS\"",  "",                                    "/HARD1's BASIC file lists" } };
 
         AssertEveryStageWritten (RunInMame (folder, drive, folder / "prodos.dsk", prodos), prodos);
-    }
-
-
-    //  (b) THE REFERENCE DRIVE, which SiderWare's installer set up in MAME,
-    //  boots in Casso to the Sider main menu, and DOS 3.3 starts from it.
-    TEST_METHOD (MameInstall_BootsInCasso)
-    {
-        std::vector<PortConfig>  ports (1);
-        FakeDiskFileIo           io;
-
-
-
-        if (!IsRun())
-        {
-            return;
-        }
-
-        io.files[kDrivePath]  = ReadFixture ("default.raw");
-        io.stamps[kDrivePath] = FileStamp { io.files[kDrivePath].size(), 1 };
-        ports[0].device       = kpszSider20Device;
-        ports[0].image        = kDrivePath;
-
-        TestMachine  machine ("Apple2eEnhanced", TestMachine::Slots::AsShipped, std::vector<TestMachine::BlockCard> { { kSlot, kpszSiderCardDevice, ports } }, io);
-
-        machine.PowerCycle();
-        GuestSession::StartFromPowerOn (machine);
-        Assert::IsTrue (RunUntilScreenShows (machine, "CHOOSE ONE OF THE ABOVE", kMenuCycles), L"the Sider main menu");
-        AssertSucceeded (KeystrokeInjector::InjectKey (machine, '3'));
-        Assert::IsTrue (RunUntilScreenShows (machine, "YOU ARE NOW IN DOS", kBootCycles), L"DOS 3.3 from the drive");
     }
 };

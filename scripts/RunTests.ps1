@@ -82,6 +82,20 @@
     How many processes a run uses at most. Default: the logical core count,
     up to 12.
 
+.PARAMETER MaxTestSeconds
+    The time limit on one unit test, in seconds, measured without load. In a
+    Debug run of the unit suite, the tests that take longer in the shards are
+    run again alone, in one process. The run fails when a test is over the limit
+    there too, and both times are printed. A -Serial run has no second
+    measurement. If the list is longer than 100, the run fails without one.
+    A test listed in scripts/SlowUnitTests.txt is exempt and is counted in a
+    one-line total.
+    A filtered run checks only the tests it ran. Release, -Sanitize and
+    -Scenario runs have no limit. Default: 1.
+
+.PARAMETER NoTimeLimit
+    Turn off the -MaxTestSeconds check for this run.
+
 .EXAMPLE
     ./scripts/RunTests.ps1 -Build -Scenario
     Builds, then runs the scenario suite -- the system tests that need the
@@ -113,7 +127,12 @@ param(
 
     [switch]$LowPriority,
 
-    [int]$TimeoutMinutes = 60
+    [int]$TimeoutMinutes = 60,
+
+    [ValidateRange(0.001, 3600)]
+    [double]$MaxTestSeconds = 1.0,
+
+    [switch]$NoTimeLimit
 )
 
 #
@@ -235,6 +254,7 @@ if (-not (Test-Path $toolsScript)) {
 }
 
 . $toolsScript
+. (Join-Path $PSScriptRoot 'TestTimeLimit.ps1')
 
 $vstestPath = Get-VS2026VSTestPath
 if (-not $vstestPath) {
@@ -463,6 +483,10 @@ if ($insideGit) {
 $runSerial   = $Serial -or ($Filter -match 'OnDemand')
 $shardFilter = $Filter ? $expression : ''
 
+#  Where the merged results go, for the time limit check after the run.
+$shardRun   = '{0}-{1}-{2}' -f [System.IO.Path]::GetFileNameWithoutExtension($testAssemblies[0]), "$Configuration$flavor", (Get-Date -Format 'HHmmss')
+$resultsCsv = $runSerial ? "$serialTrx.csv" : (Join-Path $resultsDir "$shardRun.csv")
+
 if (-not $runSerial) {
     Write-Host "Sharded run: up to $Shards vstest.console processes (-Serial for one)." -ForegroundColor DarkGray
 }
@@ -478,7 +502,7 @@ if ($Sanitize) {
         if ($runSerial) {
             & $vstestPath @vstestArgs 2>&1 | Tee-Object -Variable vstestOutput
         } else {
-            & (Join-Path $PSScriptRoot 'RunTestShards.ps1') -TestDll $testAssemblies -Shards $Shards -VSTestPath $vstestPath -Filter $shardFilter -TimeoutMinutes $TimeoutMinutes 2>&1 |
+            & (Join-Path $PSScriptRoot 'RunTestShards.ps1') -TestDll $testAssemblies -Shards $Shards -VSTestPath $vstestPath -Filter $shardFilter -TimeoutMinutes $TimeoutMinutes -ResultsDirectory $resultsDir -RunName $shardRun 2>&1 |
                 Tee-Object -Variable vstestOutput
         }
         $testExit = $LASTEXITCODE
@@ -498,12 +522,12 @@ elseif ($runSerial) {
     $testExit = $LASTEXITCODE
 }
 else {
-    & (Join-Path $PSScriptRoot 'RunTestShards.ps1') -TestDll $testAssemblies -Shards $Shards -VSTestPath $vstestPath -Filter $shardFilter -TimeoutMinutes $TimeoutMinutes
+    & (Join-Path $PSScriptRoot 'RunTestShards.ps1') -TestDll $testAssemblies -Shards $Shards -VSTestPath $vstestPath -Filter $shardFilter -TimeoutMinutes $TimeoutMinutes -ResultsDirectory $resultsDir -RunName $shardRun
     $testExit = $LASTEXITCODE
 }
 
 if ($runSerial) {
-    & (Join-Path $PSScriptRoot 'SummarizeTestResults.ps1') -TrxPath @(Join-Path $serialTrx 'serial.trx') -OutputCsv ($serialTrx + '.csv')
+    & (Join-Path $PSScriptRoot 'SummarizeTestResults.ps1') -TrxPath @(Join-Path $serialTrx 'serial.trx') -OutputCsv $resultsCsv
 
     if ($LASTEXITCODE -ne 0) {
         $testExit = 1
@@ -556,6 +580,29 @@ if ($runSerial -and $vstestOutput) {
         Write-Host ''
         Write-Host 'Failed tests:' -ForegroundColor Red
         $failedNames | ForEach-Object { Write-Host "  $_" -ForegroundColor Red }
+    }
+}
+
+#  The time limit is for the unit suite in a plain Debug build. The other builds
+#  run at different speeds, and a scenario test has no limit.
+if ($Configuration -eq 'Debug' -and -not $Sanitize -and -not $Scenario -and -not $NoTimeLimit) {
+    #  Its results go to %TEMP%, not $resultsDir, because RemoteJob.ps1 counts
+    #  every test result in its job folder and would count these tests twice.
+    $runAlone = {
+        param([string]$AloneFilter)
+
+        $aloneDir = Join-Path ([System.IO.Path]::GetTempPath()) 'CassoTestResults'
+        $aloneRun = "$shardRun-alone-$PID"
+
+        & (Join-Path $PSScriptRoot 'RunTestShards.ps1') -TestDll $testAssemblies -Shards 1 -VSTestPath $vstestPath -Filter $AloneFilter -TimeoutMinutes $TimeoutMinutes -ResultsDirectory $aloneDir -RunName $aloneRun | Out-Host
+
+        return ($LASTEXITCODE -eq 0) ? (Join-Path $aloneDir "$aloneRun.csv") : ''
+    }
+
+    $isWithinLimit = Test-UnitTestTimes -ResultsCsv $resultsCsv -BaselinePath (Join-Path $PSScriptRoot 'SlowUnitTests.txt') -MaxSeconds $MaxTestSeconds -RunAlone ($runSerial ? $null : $runAlone)
+
+    if (-not $isWithinLimit -and $testExit -eq 0) {
+        $testExit = 1
     }
 }
 

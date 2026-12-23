@@ -133,6 +133,8 @@ Entries before versioning was introduced use dates only.
 
 - Fix weak bytes in raw captures that mostly read one way, which could make a
   capture fail to boot.
+- Fix captures of floppies written from a disk image with weak bits, such as
+  Ultima IV, which could fail to boot though the floppy did.
 - Fix raw writes that started inside a sector, which broke the sector at the
   start of the track.
 - Switch to the tab already open on a folder or disk image when a command
@@ -157,6 +159,8 @@ Entries before versioning was introduced use dates only.
 - Keep labels on the disk inspector's track strip from overlapping each
   other or the nibble values.
 - Capture data on half tracks reliably.
+- Point a quarter or half track of a capture to the track beside it when it is
+  only a weak read of that track, as on Ultima IV.
 - Fix a capture of a copy-protected disk, such as Lode Runner, that
   occasionally replaced a stretch of repeated data with zero bits and failed
   to boot.
