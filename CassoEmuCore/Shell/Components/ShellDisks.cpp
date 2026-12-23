@@ -2548,6 +2548,29 @@ void ShellDisks::OnFloppy35Lost (const std::string & path)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  OnFloppy35Moved
+//
+//  CPU thread. Another program changed the disk's file, so when the machine went
+//  live in the past the disk was saved to a new one. The paths are UTF-8.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void ShellDisks::OnFloppy35Moved (const std::string & path, const std::string & newPath)
+{
+    std::wstring  file = fs::path (TextEncoding::Utf8ToWide (path)).filename().wstring();
+    std::wstring  copy = fs::path (TextEncoding::Utf8ToWide (newPath)).filename().wstring();
+
+
+
+    m_shell.m_chrome->PostNotice (std::format (L"Another program modified \"{}\" after the disk was ejected. The disk in the drive was saved as \"{}\", and no changes were made to \"{}\".", file, copy, file));
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  PostHardDiskImage
 //
 //  CPU thread. The message handler deletes the change once it is saved, so

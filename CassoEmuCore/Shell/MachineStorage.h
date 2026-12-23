@@ -10,6 +10,7 @@ class BlockDeviceMedia;
 class Disk2Controller;
 class DiskImage;
 class DiskImageStore;
+class HostFileVersions;
 class IDiskFileIo;
 class MountDiagnosis;
 struct MachineConfig;
@@ -102,6 +103,12 @@ public:
     void     SetHardDiskReturnListener (HardDiskReturnListener listener) { m_hardDiskReturnListener = std::move (listener); }
 
     void     SetFloppy35LostListener   (std::function<void (const std::string & path)> listener) { m_floppy35LostListener = std::move (listener); }
+
+    //  Called with a disk's path and its new file, after another program
+    //  changed the file at the path and the disk was saved beside it.
+    using Floppy35MoveListener = std::function<void (const std::string & path, const std::string & newPath)>;
+
+    void     SetFloppy35MovedListener  (Floppy35MoveListener listener) { m_floppy35MovedListener = std::move (listener); }
 
     //  Releases each hard disk image an image change replaced, and each
     //  3.5-inch disk that left its drive, that history from `oldest` to
@@ -203,5 +210,7 @@ private:
     std::string                         m_stockImageFolder;
     HardDiskReturnListener              m_hardDiskReturnListener;
     std::function<void (const std::string & path)>  m_floppy35LostListener;
+    Floppy35MoveListener                m_floppy35MovedListener;
+    std::shared_ptr<HostFileVersions>   m_floppy35Versions;
     std::vector<Disk2Roms>              m_disk2Roms;
 };

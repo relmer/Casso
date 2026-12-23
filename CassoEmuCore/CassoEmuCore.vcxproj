@@ -2092,6 +2092,7 @@
     <ClCompile Include="Devices\Floppy35\Gcr35Track.cpp" />
     <ClCompile Include="Devices\Floppy35\Woz35Codec.cpp" />
     <ClCompile Include="Devices\Floppy35\Disk35Zones.cpp" />
+    <ClCompile Include="Devices\Floppy35\HostFileVersions.cpp" />
     <ClCompile Include="Devices\Floppy35\Sony35DiskHistory.cpp" />
     <ClCompile Include="Devices\Floppy35\Sony35Drive.cpp" />
     <ClCompile Include="Devices\Floppy35\Sony35BlockDisk.cpp" />
@@ -3979,6 +3980,7 @@
     <ClInclude Include="Devices\Floppy35\Gcr35Track.h" />
     <ClInclude Include="Devices\Floppy35\Woz35Codec.h" />
     <ClInclude Include="Devices\Floppy35\Disk35Zones.h" />
+    <ClInclude Include="Devices\Floppy35\HostFileVersions.h" />
     <ClInclude Include="Devices\Floppy35\Sony35DiskHistory.h" />
     <ClInclude Include="Devices\Floppy35\Sony35Drive.h" />
     <ClInclude Include="Devices\Floppy35\ISony35Disk.h" />

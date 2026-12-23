@@ -50,9 +50,10 @@ static constexpr int  s_kDriveLimit = 8;
 ////////////////////////////////////////////////////////////////////////////////
 
 MachineStorage::MachineStorage (MachineParts & parts, MachineConfig & config, DiskImageStore & diskStore) :
-    m_parts     (parts),
-    m_config    (config),
-    m_diskStore (diskStore)
+    m_parts            (parts),
+    m_config           (config),
+    m_diskStore        (diskStore),
+    m_floppy35Versions (std::make_shared<HostFileVersions>())
 {
 }
 
@@ -317,6 +318,7 @@ void MachineStorage::InsertStartupFloppies()
     VisitFloppies35 ([this] (Sony35Drive & drive)
     {
         drive.SetPositionSource ([this] { return m_diskStore.IsRetainingMedia() ? std::optional<uint64_t> (m_diskStore.GetPosition()) : std::nullopt; });
+        drive.SetFileVersions   (m_floppy35Versions);
     });
 
     for (const StartupFloppy & floppy : m_parts.refs.startupFloppies)
@@ -815,13 +817,20 @@ void MachineStorage::ReturnFloppies35ToFiles()
 
     VisitFloppies35 ([this] (Sony35Drive & drive)
     {
-        HRESULT  hr = drive.ReturnToFile (GetBlockMediaFileIo());
+        std::string  path    = drive.GetImagePath();
+        std::string  newPath;
+        HRESULT      hr      = drive.ReturnToFile (GetBlockMediaFileIo(), newPath);
 
 
 
         if (FAILED (hr) && m_floppy35LostListener)
         {
-            m_floppy35LostListener (drive.GetImagePath());
+            m_floppy35LostListener (path);
+        }
+
+        if (!newPath.empty() && m_floppy35MovedListener)
+        {
+            m_floppy35MovedListener (path, newPath);
         }
     });
 }

@@ -59,6 +59,8 @@ HRESULT Sony35WozDisk::Load (IDiskFileIo * fileIo, const std::string & path, con
     m_path        = path;
     m_bytes       = std::make_shared<const std::vector<Byte>> (bytes);
 
+    NoteStamp();
+
 Error:
     return hr;
 }
@@ -150,6 +152,8 @@ HRESULT Sony35WozDisk::Flush (const Tracks & tracks, std::set<int> & dirty)
 
     m_bytes = std::make_shared<const std::vector<Byte>> (std::move (bytes));
 
+    NoteStamp();
+
 Error:
     return hr;
 }
@@ -190,6 +194,7 @@ HRESULT Sony35WozDisk::LoadState (StateReader & reader)
 {
     HRESULT      hr         = S_OK;
     uint32_t     pathLength = 0;
+    bool         isPath     = false;
     std::string  path;
 
 
@@ -199,7 +204,9 @@ HRESULT Sony35WozDisk::LoadState (StateReader & reader)
 
     path.resize (pathLength);
     reader.ReadBytes (reinterpret_cast<Byte *> (path.data()), pathLength);
-    CBREx (path == m_path, HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));
+
+    isPath = path == m_path || std::find (m_formerPaths.begin(), m_formerPaths.end(), path) != m_formerPaths.end();
+    CBREx (isPath, HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));
 
     hr = m_image.LoadState (reader);
     CHR (hr);
@@ -224,6 +231,7 @@ HRESULT Sony35WozDisk::CopyForReplay (ReplayBlockMedia & outCopy)
 {
     outCopy                   = {};
     outCopy.path              = m_path;
+    outCopy.formerPaths       = m_formerPaths;
     outCopy.protect.imageFlag = m_isProtected;
     outCopy.isWoz             = true;
     outCopy.content           = m_bytes;
@@ -241,7 +249,7 @@ HRESULT Sony35WozDisk::CopyForReplay (ReplayBlockMedia & outCopy)
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-HRESULT Sony35WozDisk::ReturnToFile (IDiskFileIo & fileIo)
+HRESULT Sony35WozDisk::ReturnToFile (IDiskFileIo & fileIo, bool isFileChanged)
 {
     HRESULT               hr       = S_OK;
     bool                  isSame   = false;
@@ -261,6 +269,7 @@ HRESULT Sony35WozDisk::ReturnToFile (IDiskFileIo & fileIo)
 
     if (!isSame)
     {
+        CBREx (!isFileChanged, STG_E_NOTCURRENT);
         CBREx (!m_isProtected, HRESULT_FROM_WIN32 (ERROR_WRITE_PROTECT));
 
         hr = m_image.Serialize (bytes);
@@ -273,8 +282,86 @@ HRESULT Sony35WozDisk::ReturnToFile (IDiskFileIo & fileIo)
     m_bytes  = std::make_shared<const std::vector<Byte>> (std::move (bytes));
     m_fileIo = &fileIo;
 
+    NoteStamp();
+
 Error:
     return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Sony35WozDisk::SaveToNewFile
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT Sony35WozDisk::SaveToNewFile (IDiskFileIo & fileIo, const std::string & path)
+{
+    HRESULT            hr         = S_OK;
+    bool               isInMemory = IsInMemory();
+    std::vector<Byte>  bytes;
+
+
+
+    CBREx (isInMemory, HRESULT_FROM_WIN32 (ERROR_INVALID_STATE));
+
+    hr = m_image.Serialize (bytes);
+    CHR (hr);
+
+    hr = fileIo.WriteAllBytes (path, bytes);
+    CHR (hr);
+
+    m_formerPaths.push_back (std::move (m_path));
+    m_path   = path;
+    m_bytes  = std::make_shared<const std::vector<Byte>> (std::move (bytes));
+    m_fileIo = &fileIo;
+
+    NoteStamp();
+
+Error:
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Sony35WozDisk::HasChangedOnHost
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool Sony35WozDisk::HasChangedOnHost()
+{
+    FileStamp  now;
+    HRESULT    hr  = (m_fileIo != nullptr) ? m_fileIo->Stat (m_path, now) : E_FAIL;
+
+
+
+    return m_fileIo != nullptr && (FAILED (hr) || now.sizeBytes != m_stamp.sizeBytes || now.modifiedUnix != m_stamp.modifiedUnix);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Sony35WozDisk::NoteStamp
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void Sony35WozDisk::NoteStamp()
+{
+    HRESULT  hr = (m_fileIo != nullptr) ? m_fileIo->Stat (m_path, m_stamp) : S_OK;
+
+
+
+    IGNORE_RETURN_VALUE (hr, S_OK);
 }
 
 

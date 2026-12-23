@@ -9,6 +9,7 @@ class StateWriter;
 #include "Devices/BlockDevice/BlockDeviceMedia.h"
 #include "Devices/BlockDevice/IReplayMedia.h"
 #include "Devices/Floppy35/IDiskDriveBus.h"
+#include "Devices/Floppy35/HostFileVersions.h"
 #include "Devices/Floppy35/IFloppy35EventSink.h"
 #include "Devices/Floppy35/ISony35Disk.h"
 #include "Devices/Floppy35/Sony35DiskHistory.h"
@@ -76,12 +77,17 @@ public:
 
     void     SetPositionSource (PositionSource source) { m_getPosition = std::move (source); }
 
+    //  The versions of the files, shared by the machine's drives.
+    void     SetFileVersions   (std::shared_ptr<HostFileVersions> versions) { m_fileVersions = std::move (versions); }
+
     //  When the machine goes live in the past, each drive releases the disks
     //  on their files that history no longer has, and then a disk in memory
     //  in the drive goes back to its file. When its file doesn't open, the
-    //  disk is in memory.
-    void     ReleaseReplacedFiles ()                                    { m_history.ReleaseFiles(); }
-    HRESULT  ReturnToFile         (IDiskFileIo & fileIo);
+    //  disk is in memory. When another program changed the file after the disk
+    //  left it, the file isn't written: the disk is saved to a new file beside
+    //  it, at `outNewPath`, which is empty otherwise.
+    void     ReleaseReplacedFiles ();
+    HRESULT  ReturnToFile         (IDiskFileIo & fileIo, std::string & outNewPath);
     void     PruneHistory         (uint64_t oldest, uint64_t newest)    { m_history.Prune (oldest, newest); }
     void     ClearHistory         ()                                    { m_history.Clear(); }
     size_t   GetHistoryBytes      () const                              { return m_history.GetBytes(); }
@@ -171,6 +177,9 @@ private:
     std::optional<uint64_t>  GetHistoryPosition () const;
     HRESULT                  SeatDisk           (uint64_t mediaId);
 
+    //  The disk in memory, saved to a file with an unused name beside its file.
+    HRESULT                  SaveBesideFile     (IDiskFileIo & fileIo, std::string & outNewPath);
+
     int                                         m_driveIndex = 0;
     std::unique_ptr<ISony35Disk>                m_disk;
     IFloppy35EventSink                        * m_sink       = nullptr;
@@ -206,4 +215,7 @@ private:
     uint64_t                                    m_nextMediaId  = kEmptyMediaId + 1;
     uint64_t                                    m_insertedAt   = 0;
     uint64_t                                    m_ejectedAt    = Sony35DiskHistory::kLatest;
+    std::shared_ptr<HostFileVersions>           m_fileVersions = std::make_shared<HostFileVersions>();
+    IDiskFileIo                               * m_fileIo       = nullptr;  // of the last disk on a file
+    uint64_t                                    m_fileVersion  = 0;
 };
