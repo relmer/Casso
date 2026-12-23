@@ -360,8 +360,17 @@ across a whole track and discarded reads with few fields, and reported 0.35 of
 a track off center, in red. With the version above, the head is 0.14 of a
 quarter step off center and 0.28 between directions.
 
-**Open**: The limits (0.5 and 1.0 quarter steps) need a run on a commercial
-disk (T119).
+**Measured 2026-12-22**: The same drive on an original Copy II Plus disk, 3
+runs. All three findings were good in each run. The head is 0.32 to 0.33 of a
+quarter step off center, toward the lower tracks, and 0.33 to 0.36 between
+directions. Coming up, both edges of every test track measure exactly -0.5.
+Coming down, tracks 0 to 17 measure 0 and tracks 32 to 34 measure -0.3 to -0.5.
+
+**Limits**: 0.5 and 1.0 quarter steps stay. A healthy drive is inside them on
+both disks, and its results repeat within 0.03. The estimate for one track and
+direction is coarse: when the reads at 2 quarter steps are all of one track,
+the result is exactly 0.5 for any offset between about 0 and 1 quarter step.
+Only one drive and one commercial disk were measured.
 
 ## R19. Verified drives
 
