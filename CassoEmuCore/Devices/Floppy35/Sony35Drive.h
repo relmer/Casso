@@ -113,13 +113,13 @@ public:
     size_t   GetHistoryBytes      () const { return m_history.GetBytes(); }
     size_t   GetHistoryCount      () const { return m_history.GetCount(); }
 
-    //  Whether a saved file can have this drive's history: no disk left it,
-    //  and the disk in it wasn't written or saved to a new file. The drive's
-    //  number for the disk, put back after a state file is loaded, whose
-    //  keyframes then have `count` ids from `firstId` on.
-    bool      IsHistorySavable    () const { return m_history.GetCount() == 0 && !m_isWritten && (m_disk == nullptr || !m_disk->HasFormerPaths()); }
-    uint64_t  GetMediaId          () const { return m_mediaId; }
-    HRESULT   RestoreHistory      (uint64_t mediaId, uint64_t firstId, size_t count);
+    //  The drive's part of a saved history: the number and paths of its disk,
+    //  the number of the disk in it at each keyframe in `ids`, and each disk
+    //  that left the drive and is in one of them. And the same put back after
+    //  a state file is loaded, whose keyframes then have ids from `firstId`
+    //  on.
+    HRESULT  SaveHistory          (std::span<const uint64_t> ids, SavedImageHistory::Floppy35 & outSaved);
+    HRESULT  RestoreHistory       (uint64_t firstId, const SavedImageHistory::Floppy35 & saved);
 
     bool  HasDisk          () const { return m_disk != nullptr; }
     bool  IsWriteProtected () const { return m_disk != nullptr && m_disk->IsWriteProtected(); }
@@ -233,7 +233,6 @@ private:
         std::set<int>                     dirty;
         uint64_t                          mediaId     = kEmptyMediaId;
         std::vector<uint64_t>             keyframes;
-        bool                              isWritten   = false;
         IDiskFileIo                     * fileIo      = nullptr;
         uint64_t                          fileVersion = 0;
     };
@@ -272,7 +271,6 @@ private:
     uint64_t                                    m_mediaId      = kEmptyMediaId;
     uint64_t                                    m_nextMediaId  = kEmptyMediaId + 1;
     std::vector<uint64_t>                       m_keyframes;               // the ids of the keyframes the disk in the drive is in, in ascending order
-    bool                                        m_isWritten    = false;    // the disk was written, or saved to a new file, since the first of them
     uint64_t                                    m_offFileId    = kNoMediaId;   // the disk in memory whose file changed or didn't open
     std::shared_ptr<HostFileVersions>           m_fileVersions = std::make_shared<HostFileVersions>();
     IDiskFileIo                               * m_fileIo       = nullptr;  // of the last disk on a file

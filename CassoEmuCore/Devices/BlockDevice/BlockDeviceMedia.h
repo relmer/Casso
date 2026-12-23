@@ -7,6 +7,7 @@
 #include "Devices/Disk/IDiskImage.h"
 #include "Devices/Disk/ImageIdentity.h"
 #include "Devices/Disk/ISavedImageDrive.h"
+#include "Devices/Disk/SavedImageHistory.h"
 
 class BlockImageFile;
 class BlockWriteLog;
@@ -111,27 +112,27 @@ public:
     //  only if the two have the same blocks.
     void     ClearCopiesFileIdentity (const std::string & path);
 
-    //  Whether a saved file can have this media's history: no media is
-    //  retained, and the media was not saved to a new file, since a keyframe
-    //  from before that has the earlier path.
-    bool     IsHistorySavable () const { return m_retained.empty() && !HasFormerPaths(); }
+    //  After an attach, a retained copy with the media's path gets the same,
+    //  unless the file is as the copy left it.
+    void     ClearCopiesOfChangedFile ();
+
     bool     HasFormerPaths   () const { return !m_formerPaths.empty(); }
+
+    //  The paths the media had before SaveToFile, from the first.
+    const std::vector<std::string>  & GetFormerPaths () const { return m_formerPaths; }
+    void                              SetFormerPaths (const std::vector<std::string> & paths) { m_formerPaths = paths; }
 
     //  The path the media was attached with, which every keyframe it is in has.
     const std::string  & GetFirstPath () const { return HasFormerPaths() ? m_formerPaths.front() : m_path; }
 
-    //  The version now, that of each keyframe in `ids`, 0 for one not of
-    //  this media, and the write log, empty for an empty drive; and the same
-    //  put back for the media a state file loaded, whose keyframes then have
-    //  ids from `firstId` on.
-    HRESULT  SaveHistory      (std::span<const uint64_t>    ids,
-                               uint64_t                   & outVersion,
-                               std::vector<uint64_t>      & outVersions,
-                               std::vector<Byte>          & outLog) const;
-    HRESULT  RestoreHistory   (uint64_t                     firstId,
-                               uint64_t                     version,
-                               std::span<const uint64_t>    versions,
-                               const std::vector<Byte>    & log);
+    //  The drive's part of a saved history: the paths and the write log of the
+    //  media, with its version now and at each keyframe in `ids`, 0 for one not
+    //  of this media, and each retained media that is in one of them. And the
+    //  same put back for the media a state file loaded, whose keyframes then
+    //  have ids from `firstId` on. The retained media is in memory, and goes
+    //  back to its file only as it would have before the save.
+    HRESULT  SaveHistory      (std::span<const uint64_t> ids, SavedImageHistory::HardDisk & outSaved);
+    HRESULT  RestoreHistory   (uint64_t firstId, const SavedImageHistory::HardDisk & saved);
 
     //  The bytes of the writes in the logs after their oldest version, of the
     //  media in the drive and the retained media: what dropping the oldest
@@ -278,6 +279,12 @@ private:
     static void          RestartHistory   (WriteHistory & history, const IBlockSource::WrittenBlocks & written);
     static void          PruneHistory     (WriteHistory & history, std::span<const uint64_t> ids);
 
+    //  A write log for a saved history, with its version at each keyframe in
+    //  `ids`, and the log and keyframes of one put back.
+    static HRESULT       ExportHistory    (const WriteHistory & history, IBlockSource & source, const IBlockSource::WrittenBlocks & written, std::span<const uint64_t> ids, SavedImageHistory::WriteLog & outSaved);
+    static HRESULT       ImportLog        (const WriteHistory & history, uint32_t blockCount, const SavedImageHistory::WriteLog & saved, BlockWriteLog & outLog);
+    static void          UseLog           (WriteHistory & history, BlockWriteLog && log, uint64_t firstId, const SavedImageHistory::WriteLog & saved);
+
     //  The write log of the media with `path` that has `version`, and that
     //  media's index in m_retained, or m_retained's size for the drive's.
     //  Null when no media has both: two can have one path, on two branches.
@@ -365,6 +372,16 @@ private:
     };
 
     std::vector<RetainedMedia>        m_retained;
+
+    static HRESULT  SaveRetained    (RetainedMedia & kept, std::span<const uint64_t> ids, SavedImageHistory::RetainedDisk & outSaved);
+    static HRESULT  RestoreRetained (uint64_t firstId, const SavedImageHistory::RetainedDisk & saved, RetainedMedia & outKept);
+
+    //  Releases the retained media in none of the keyframes with `ids`.
+    void            ReleaseUnused   (std::span<const uint64_t> ids);
+
+    //  Drops the packed blocks of media whose file another program changed: a
+    //  block not read before then comes from the changed file.
+    static void     DropStalePacked (RetainedMedia & kept);
 
     //  Moves the media in the drive to m_retained, and nothing is flushed.
     void         MoveToRetained  ();

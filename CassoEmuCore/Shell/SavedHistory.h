@@ -75,8 +75,9 @@ struct SavedHistoryContents
 //                    segments, HKEY their keyframes, HARN the keyframes'
 //                    stored bytes, HJRN their journal entries, HMED the
 //                    bays' media ids, HIMG the hard disks' and 3.5-inch
-//                    drives' part of the history, HPOS the position to
-//                    resume at
+//                    drives' part of the history, with the disks that
+//                    left a drive and are in a keyframe, HPOS the position
+//                    to resume at
 //
 //  The active path is the first segment and the branches left behind
 //  follow, oldest first. A section that fails any check is reported as
@@ -88,7 +89,7 @@ class SavedHistory
 {
 public:
     static constexpr uint32_t  kTag        = IMachineState::MakeTag ('H', 'I', 'S', 'T');
-    static constexpr uint16_t  kVersion    = 3;
+    static constexpr uint16_t  kVersion    = 4;
     static constexpr size_t    kHeaderSize = 24;
 
     static HRESULT  Build (const SavedHistoryContents & contents, std::vector<Byte> & outSection);
@@ -113,7 +114,16 @@ private:
     static HRESULT   ReadJournal        (StateReader & reader, size_t size, SavedKeyframes & ioKeyframes);
     static HRESULT   ReadMedia          (StateReader & reader, std::vector<SavedBayMedium> & outMedia);
     static HRESULT   WriteImages        (const SavedImageHistory & images, StateWriter & body);
+    static void      WritePaths         (const SavedImageHistory::Paths & paths, StateWriter & body);
+    static void      WriteNumbers       (const std::vector<uint64_t> & numbers, StateWriter & body);
+    static void      WriteLog           (const SavedImageHistory::WriteLog & writes, StateWriter & body);
+    static void      WriteRetained      (const std::vector<SavedImageHistory::RetainedDisk> & disks, StateWriter & body);
     static HRESULT   ReadImages         (StateReader & reader, size_t size, SavedImageHistory & outImages);
+    static HRESULT   ReadPaths          (StateReader & reader, SavedImageHistory::Paths & outPaths);
+    static HRESULT   ReadNumbers        (StateReader & reader, size_t size, std::vector<uint64_t> & outNumbers);
+    static HRESULT   ReadBlob           (StateReader & reader, size_t size, std::vector<Byte> & outBytes);
+    static HRESULT   ReadLog            (StateReader & reader, size_t size, SavedImageHistory::WriteLog & outWrites);
+    static HRESULT   ReadRetained       (StateReader & reader, size_t size, std::vector<SavedImageHistory::RetainedDisk> & outDisks);
     static void      WriteInfo          (const KeyframeInfo & info, StateWriter & writer);
     static void      ReadInfo           (StateReader & reader, KeyframeInfo & outInfo);
     static void      WriteRecord        (const InputRecord & record, StateWriter & writer);

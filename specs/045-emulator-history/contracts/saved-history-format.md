@@ -25,7 +25,7 @@ All values are little-endian. A reader checks the header, the payload size and t
 
 ```text
 tag               4 bytes   'HIST'
-section version   2 bytes   3
+section version   2 bytes   4
 reserved          2 bytes   zero
 body size         8 bytes
 body hash         8 bytes   StateHash over the body
@@ -43,13 +43,41 @@ The body is not compressed: the keyframes in it are packed already (XPRESS, by `
 | Arena | `HARN` | Byte count, then the packed bytes and side bytes of every keyframe, end to end in segment order |
 | Journal | `HJRN` | Per segment: entry count, then every `InputRecord` field; the active path's are the journal's from its first index |
 | Media | `HMED` | Per bay with a medium: slot, drive and the medium's id, which the keyframes use for it |
-| Hard disks and 3.5-inch drives | `HIMG` | Per hard disk drive, in `MachineStorage`'s order: the version of its write log at the save, 0 when it has no image, and its version at each keyframe in segment order, 0 for a keyframe the image isn't in, then the byte count and bytes of the write log (`BlockWriteLog::Export`), empty with no image. Per stretch of the log: base version, whether it forks and the version it forks from, its base blocks, and each write's version, block and content. A stretch that doesn't fork has every block written anywhere in the log in its base, so a version resolves the same whatever blocks the loaded image has. Then, per 3.5-inch drive, the drive's number for its disk |
+| Hard disks and 3.5-inch drives | `HIMG` | Each drive's part of the history, in `MachineStorage`'s order: the hard disk drives, then the 3.5-inch drives. See [Hard disks and 3.5-inch drives](#hard-disks-and-35-inch-drives) |
 | Branch disks | `HBDV` | After 041 (R-011): per segment, its `BranchDiskVersion` entries |
 | Resume | `HPOS` | The position and cycle the machine was at when saved; equal to the live end unless it was behind live |
 
-The disks themselves are the payload's, as every state file has them. Until Phase 7, history is not saved while the disk store retains a disk that left a bay, since its keyframes may refer to it: such a file is written with no section.
+The disks in the bays and drives at the save are the payload's and the disk images', as every state file has them. Until Phase 7, history is not saved while the disk store retains a 5.25-inch disk that left a bay, since its keyframes may refer to it: such a file is written with no section.
 
-The same applies to a hard disk whose image was changed or that a state load replaced in the history, and to a 3.5-inch disk that was written, changed or ejected in it: the file has only the images in the drives at the save, and a keyframe from before then needs the earlier ones. A hard disk written in the history is saved, since its write log has the earlier blocks. It applies to a 3.5-inch disk saved to a new file too, because another program changed its file: the keyframes have the earlier path.
+### Hard disks and 3.5-inch drives
+
+**Update (2026-12-23)**: section version 4 has every path a disk had, and each hard disk and 3.5-inch disk that left its drive and is in a keyframe. Version 3 had only the write log of each hard disk in a drive and the number of each 3.5-inch disk in one, so history was not saved after a disk was changed, ejected or saved to a new file. A section in version 3 is ignored, and its state loads.
+
+`HIMG` is a hard disk drive count, that many hard disk drives, a 3.5-inch drive count and that many 3.5-inch drives. Counts and byte lengths are 32-bit, except where noted.
+
+| Record | Contents |
+|---|---|
+| Hard disk drive | Paths, write log, retained disks |
+| 3.5-inch drive | Paths, the drive's 64-bit number for its disk (1 for an empty drive), a number list with the number of the disk in the drive at each keyframe in segment order, retained disks |
+| Paths | Count, then the byte length and bytes of each path the disk had, from the first, which its keyframes have, to the latest. No paths for an empty drive |
+| Number list | Count, then that many 64-bit numbers |
+| Write log | The version now, 0 with no image; a number list with the version at each keyframe in segment order, 0 for a keyframe the image isn't in; then the 64-bit byte count and the bytes of the log (`BlockWriteLog::Export`), empty with no image |
+| Retained disks | Count, then per disk: paths; whether it is a WOZ image; its write protection (image flag, user setting, read-only file, no permission, and the kind of the image flag); its file's identity when the disk was last on it (whether it is set, size, time), for a hard disk; the 3.5-inch drive's number for it; its write log, empty for a 3.5-inch disk; the image's 64-bit size, and the 64-bit byte count and bytes of the image packed with MSZIP |
+
+Per stretch of a write log: base version, whether it forks and the version it forks from, its base blocks, and each write's version, block and content. A stretch that doesn't fork has every block written anywhere in the log in its base, so a version resolves the same whatever blocks the loaded image has.
+
+A retained disk's image is as the image was when it was attached, in the same form as a disk image in the state file. A WOZ image's is its file as last read or written. The keyframes have the blocks or tracks written since, and a hard disk's are in its write log.
+
+A retained disk that no keyframe is in is not saved.
+
+**A retained disk is not written over a file another program changed**:
+
+- A hard disk goes back to its file without a comparison only when the file has the saved identity. After "use the changed file" the identity is not set, and the disk then goes back only to a file with the same contents. Otherwise it stays in memory.
+- A 3.5-inch disk is always compared with its file after a load, since the version numbers of its files are not saved. When the two differ, the disk is saved to a new file beside it.
+
+**Paths at the load**: a disk can be saved to a new file between the save of the section and that of the state at exit, or as the state loads. The last saved path is the disk's path now when the two are the same, and an earlier path otherwise.
+
+**Size**: a retained disk adds its packed image and its write log, which is not packed. A blank 800K ProDOS disk packs to about 2 KB and one with files to 20 to 30 KB, and a sparse 5 MB hard disk to about 27 KB. Full disks pack less.
 
 ## Reading
 
@@ -57,13 +85,14 @@ The same applies to a hard disk whose image was changed or that a state load rep
 |---|---|
 | No bytes after the disk images | The state loads; history starts fresh at the load (a file saved with history off) |
 | Bytes after the disk images of a file in version 5 | The file is damaged, and nothing loads |
-| Section tag, size or hash wrong | The section is ignored; the state loads; history starts fresh; no message (FR-024) |
+| Section tag, version, size or hash wrong | The section is ignored; the state loads; history starts fresh; no message (FR-024) |
 | `HFMT` differs from the running build's | As above |
 | Any section fails to parse | As above |
 | Arena larger than the current budget | The oldest groups are dropped, branches left behind first (FR-016), until it fits |
 | Saved with another keyframe interval | As a bad section |
 | The bays with media differ from `HMED`'s | As a bad section |
 | The hard disks or 3.5-inch drives, or which of them have disks, differ from `HIMG`'s | As a bad section |
+| A retained disk's image doesn't unpack to whole blocks, to the size of a 3.5-inch disk, or to a WOZ file; a keyframe has a version its write log doesn't, or a number no disk of the drive has | As a bad section |
 | All present and valid | Each bay's medium is given its saved id, and the id counter moves past it; the store is rebuilt with these segments; the machine state is the live end of the active branch, where a boundary keyframe is taken; the machine then seeks to `HPOS`, paused |
 
 **Rules**:

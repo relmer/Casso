@@ -62,12 +62,10 @@ void Sony35Drive::BeginRestore()
     m_setAside->dirty       = std::move (m_dirty);
     m_setAside->mediaId     = m_mediaId;
     m_setAside->keyframes   = std::move (m_keyframes);
-    m_setAside->isWritten   = m_isWritten;
     m_setAside->fileIo      = m_fileIo;
     m_setAside->fileVersion = m_fileVersion;
 
     m_mediaId   = kEmptyMediaId;
-    m_isWritten = false;
     m_tracks.clear();
     m_dirty.clear();
     m_keyframes.clear();
@@ -93,7 +91,6 @@ void Sony35Drive::UndoRestore()
         m_dirty       = std::move (m_setAside->dirty);
         m_mediaId     = m_setAside->mediaId;
         m_keyframes   = std::move (m_setAside->keyframes);
-        m_isWritten   = m_setAside->isWritten;
         m_fileIo      = m_setAside->fileIo;
         m_fileVersion = m_setAside->fileVersion;
 
@@ -161,7 +158,6 @@ void Sony35Drive::CommitRestore()
 
         entry.mediaId     = m_setAside->mediaId;
         entry.keyframes   = std::move (m_setAside->keyframes);
-        entry.isWritten   = m_setAside->isWritten;
         entry.fileVersion = m_setAside->fileVersion;
 
         m_history.Add (std::move (entry));
@@ -213,7 +209,6 @@ HRESULT Sony35Drive::MountSaved (const SavedImage & saved, std::shared_ptr<const
 
     m_sides       = m_disk->GetSides();
     m_mediaId     = m_nextMediaId++;
-    m_isWritten   = false;
     m_fileVersion = 0;
 
     m_tracks.clear();
@@ -381,10 +376,6 @@ HRESULT Sony35Drive::SaveToFile (IDiskFileIo & fileIo, const std::string & path,
     m_offFileId   = kNoMediaId;
     m_fileIo      = &fileIo;
     m_fileVersion = m_fileVersions->Open (fileIo, path);
-
-    //  The keyframes have the earlier path, and a state file's disk has only
-    //  the new one.
-    m_isWritten = true;
 
 Error:
     return hr;

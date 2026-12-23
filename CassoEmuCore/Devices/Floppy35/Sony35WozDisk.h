@@ -52,17 +52,15 @@ public:
     //  The file is written only when its tracks differ from the disk's.
     HRESULT  ReturnToFile  (IDiskFileIo & fileIo, bool isFileChanged) override;
 
-    HRESULT  SaveToNewFile    (IDiskFileIo & fileIo, const std::string & path) override;
-    bool     HasFormerPaths   () const override { return !m_formerPaths.empty(); }
-    HRESULT  MoveToMemory     (IDiskFileIo & fileIo) override;
-    bool     HasPendingWrites () const override { return m_hasUnwrittenTracks; }
-    bool     HasChangedOnHost () override;
+    HRESULT                           SaveToNewFile    (IDiskFileIo & fileIo, const std::string & path) override;
+    const std::vector<std::string>  & GetFormerPaths   () const override { return m_formerPaths; }
+    void                              SetFormerPaths   (const std::vector<std::string> & paths) override { m_formerPaths = paths; }
+    HRESULT                           MoveToMemory     (IDiskFileIo & fileIo) override;
+    bool                              HasPendingWrites () const override { return m_hasUnwrittenTracks; }
+    bool                              HasChangedOnHost () override;
 
     HRESULT  SaveImage         (SavedImage & outImage) override;
     HRESULT  ReturnSavedToFile (IDiskFileIo & fileIo, const WriteProtectInfo & hostProtect, bool hasUnflushedWrites) override;
-
-    //  The paths a copy's image had before SaveToNewFile.
-    void     SetFormerPaths   (const std::vector<std::string> & paths) { m_formerPaths = paths; }
 
 private:
     static bool  IsSameTracks (const DiskImage & a, const DiskImage & b);

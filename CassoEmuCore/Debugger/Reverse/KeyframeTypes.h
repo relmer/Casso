@@ -3,6 +3,7 @@
 #include "Pch.h"
 
 #include "Debugger/Reverse/InputJournal.h"
+#include "Devices/Disk/SavedImageHistory.h"
 
 
 
@@ -184,36 +185,6 @@ struct SavedKeyframeSegment
     std::vector<KeyframeInfo>  infos;
     std::vector<size_t>        offsets;
     std::vector<InputRecord>   records;
-};
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  SavedImageHistory
-//
-//  What a saved history's keyframes refer to outside them, for the machine's
-//  hard disks and its 3.5-inch drives, each in MachineStorage's order. A hard
-//  disk has the version of its write log now and at each keyframe, in the
-//  order of the segments, 0 for a keyframe it isn't in, and the log as
-//  BlockWriteLog::Export writes it. A 3.5-inch drive has its number for its
-//  disk.
-//
-////////////////////////////////////////////////////////////////////////////////
-
-struct SavedImageHistory
-{
-    struct HardDisk
-    {
-        uint64_t               version = 0;
-        std::vector<uint64_t>  keyframeVersions;
-        std::vector<Byte>      log;
-    };
-
-    std::vector<HardDisk>  hardDisks;
-    std::vector<uint64_t>  floppy35Ids;
 };
 
 

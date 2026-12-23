@@ -180,12 +180,12 @@ public:
     //  writes after here.
     void     ForkImageHistory          ();
 
-    //  Whether a state file can have the history of the hard disks and
-    //  3.5-inch drives, and that history for one, with `ids` in the order the
-    //  file has the keyframes; and the same put back for the disks a state
-    //  file loaded, whose `count` keyframes have ids from `firstId` on. Fails with
-    //  ERROR_INVALID_DATA when the drives or the disks in them aren't those.
-    bool     IsImageHistorySavable     ();
+    //  The history of the hard disks and 3.5-inch drives for a state file,
+    //  with `ids` in the order the file has the keyframes; and the same put
+    //  back for the disks a state file loaded, whose `count` keyframes have
+    //  ids from `firstId` on. Fails with ERROR_INVALID_DATA when the drives or
+    //  the disks in them aren't those, and StopImageHistory then clears what
+    //  was put back.
     HRESULT  SaveImageHistory          (std::span<const uint64_t> ids, SavedImageHistory & outImages);
     HRESULT  RestoreImageHistory       (uint64_t firstId, size_t count, const SavedImageHistory & images);
 

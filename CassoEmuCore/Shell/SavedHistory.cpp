@@ -5,6 +5,7 @@
 #include "Core/StateHash.h"
 #include "Core/StateReader.h"
 #include "Core/StateWriter.h"
+#include "Devices/Disk/PackedImage.h"
 
 
 
@@ -546,23 +547,19 @@ HRESULT SavedHistory::WriteImages (
 
     for (const SavedImageHistory::HardDisk & disk : images.hardDisks)
     {
-        body.WriteUInt64 (disk.version);
-        body.WriteUInt32 (static_cast<uint32_t> (disk.keyframeVersions.size()));
-
-        for (uint64_t version : disk.keyframeVersions)
-        {
-            body.WriteUInt64 (version);
-        }
-
-        body.WriteUInt64 (disk.log.size());
-        body.WriteBytes  (disk.log.data(), disk.log.size());
+        WritePaths    (disk.paths,    body);
+        WriteLog      (disk.writes,   body);
+        WriteRetained (disk.retained, body);
     }
 
-    body.WriteUInt32 (static_cast<uint32_t> (images.floppy35Ids.size()));
+    body.WriteUInt32 (static_cast<uint32_t> (images.floppies35.size()));
 
-    for (uint64_t id : images.floppy35Ids)
+    for (const SavedImageHistory::Floppy35 & drive : images.floppies35)
     {
-        body.WriteUInt64 (id);
+        WritePaths       (drive.paths, body);
+        body.WriteUInt64 (drive.mediaId);
+        WriteNumbers     (drive.keyframeIds, body);
+        WriteRetained    (drive.retained,    body);
     }
 
     hr = body.EndSection();
@@ -570,6 +567,109 @@ HRESULT SavedHistory::WriteImages (
 
 Error:
     return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SavedHistory::WritePaths
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void SavedHistory::WritePaths (
+    const SavedImageHistory::Paths  & paths,
+    StateWriter                     & body)
+{
+    body.WriteUInt32 (static_cast<uint32_t> (paths.size()));
+
+    for (const std::string & path : paths)
+    {
+        body.WriteUInt32 (static_cast<uint32_t> (path.size()));
+        body.WriteBytes  (reinterpret_cast<const Byte *> (path.data()), path.size());
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SavedHistory::WriteNumbers
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void SavedHistory::WriteNumbers (
+    const std::vector<uint64_t>  & numbers,
+    StateWriter                  & body)
+{
+    body.WriteUInt32 (static_cast<uint32_t> (numbers.size()));
+
+    for (uint64_t number : numbers)
+    {
+        body.WriteUInt64 (number);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SavedHistory::WriteLog
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void SavedHistory::WriteLog (
+    const SavedImageHistory::WriteLog  & writes,
+    StateWriter                        & body)
+{
+    body.WriteUInt64 (writes.version);
+    WriteNumbers     (writes.keyframeVersions, body);
+    body.WriteUInt64 (writes.log.size());
+    body.WriteBytes  (writes.log.data(), writes.log.size());
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SavedHistory::WriteRetained
+//
+//  The packed image has no hash: the body's is over it too.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void SavedHistory::WriteRetained (
+    const std::vector<SavedImageHistory::RetainedDisk>  & disks,
+    StateWriter                                         & body)
+{
+    body.WriteUInt32 (static_cast<uint32_t> (disks.size()));
+
+    for (const SavedImageHistory::RetainedDisk & disk : disks)
+    {
+        WritePaths       (disk.paths, body);
+        body.WriteBool   (disk.isWoz);
+        body.WriteBool   (disk.protect.imageFlag);
+        body.WriteBool   (disk.protect.userSetting);
+        body.WriteBool   (disk.protect.readOnlyFile);
+        body.WriteBool   (disk.protect.noPermission);
+        body.WriteByte   (static_cast<Byte> (disk.protect.flagKind));
+        body.WriteBool   (disk.identity.recorded);
+        body.WriteUInt64 (disk.identity.stamp.sizeBytes);
+        body.WriteUInt64 (static_cast<uint64_t> (disk.identity.stamp.modifiedUnix));
+        body.WriteUInt64 (disk.mediaId);
+        WriteLog         (disk.writes, body);
+        body.WriteUInt64 (disk.image->imageBytes);
+        body.WriteUInt64 (disk.image->packed.size());
+        body.WriteBytes  (disk.image->packed.data(), disk.image->packed.size());
+    }
 }
 
 
@@ -587,12 +687,9 @@ HRESULT SavedHistory::ReadImages (
     size_t               size,
     SavedImageHistory  & outImages)
 {
-    HRESULT   hr       = S_OK;
-    uint16_t  version  = 0;
-    uint32_t  count    = 0;
-    uint32_t  drives   = 0;
-    uint64_t  logBytes = 0;
-    bool      fits     = false;
+    HRESULT   hr      = S_OK;
+    uint16_t  version = 0;
+    uint32_t  drives  = 0;
 
 
 
@@ -600,53 +697,279 @@ HRESULT SavedHistory::ReadImages (
     CHR (hr);
 
     reader.ReadUInt32 (drives);
-    fits = drives <= size / sizeof (uint64_t);
-    CBREx (fits, HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));
 
-    outImages.hardDisks.resize (drives);
-
-    for (SavedImageHistory::HardDisk & disk : outImages.hardDisks)
+    for (uint32_t i = 0; i < drives; i++)
     {
-        reader.ReadUInt64 (disk.version);
-        reader.ReadUInt32 (count);
+        SavedImageHistory::HardDisk  & disk = outImages.hardDisks.emplace_back();
 
-        hr = reader.GetResult();
+
+
+        hr = ReadPaths (reader, disk.paths);
         CHR (hr);
 
-        fits = count <= size / sizeof (uint64_t);
-        CBREx (fits, HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));
-
-        disk.keyframeVersions.resize (count);
-
-        for (uint64_t & each : disk.keyframeVersions)
-        {
-            reader.ReadUInt64 (each);
-        }
-
-        reader.ReadUInt64 (logBytes);
-
-        hr = reader.GetResult();
+        hr = ReadLog (reader, size, disk.writes);
         CHR (hr);
 
-        fits = logBytes <= size;
-        CBREx (fits, HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));
-
-        disk.log.resize  (static_cast<size_t> (logBytes));
-        reader.ReadBytes (disk.log.data(), disk.log.size());
+        hr = ReadRetained (reader, size, disk.retained);
+        CHR (hr);
     }
 
     reader.ReadUInt32 (drives);
-    fits = drives <= size / sizeof (uint64_t);
-    CBREx (fits, HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));
 
-    outImages.floppy35Ids.resize (drives);
+    hr = reader.GetResult();
+    CHR (hr);
 
-    for (uint64_t & id : outImages.floppy35Ids)
+    for (uint32_t i = 0; i < drives; i++)
     {
-        reader.ReadUInt64 (id);
+        SavedImageHistory::Floppy35  & drive = outImages.floppies35.emplace_back();
+
+
+
+        hr = ReadPaths (reader, drive.paths);
+        CHR (hr);
+
+        reader.ReadUInt64 (drive.mediaId);
+
+        hr = ReadNumbers (reader, size, drive.keyframeIds);
+        CHR (hr);
+
+        hr = ReadRetained (reader, size, drive.retained);
+        CHR (hr);
     }
 
     hr = reader.EndSection();
+    CHR (hr);
+
+Error:
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SavedHistory::ReadPaths
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT SavedHistory::ReadPaths (
+    StateReader               & reader,
+    SavedImageHistory::Paths  & outPaths)
+{
+    constexpr uint32_t  kMostPathBytes = MAX_PATH * 4;
+    HRESULT             hr             = S_OK;
+    uint32_t            count          = 0;
+    uint32_t            length         = 0;
+    bool                fits           = false;
+
+
+
+    reader.ReadUInt32 (count);
+
+    for (uint32_t i = 0; i < count; i++)
+    {
+        reader.ReadUInt32 (length);
+
+        hr = reader.GetResult();
+        CHR (hr);
+
+        fits = length <= kMostPathBytes;
+        CBREx (fits, HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));
+
+        std::string  & path = outPaths.emplace_back (length, '\0');
+
+        reader.ReadBytes (reinterpret_cast<Byte *> (path.data()), length);
+    }
+
+    hr = reader.GetResult();
+    CHR (hr);
+
+Error:
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SavedHistory::ReadNumbers
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT SavedHistory::ReadNumbers (
+    StateReader            & reader,
+    size_t                   size,
+    std::vector<uint64_t>  & outNumbers)
+{
+    HRESULT   hr    = S_OK;
+    uint32_t  count = 0;
+    bool      fits  = false;
+
+
+
+    reader.ReadUInt32 (count);
+
+    hr = reader.GetResult();
+    CHR (hr);
+
+    fits = count <= size / sizeof (uint64_t);
+    CBREx (fits, HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));
+
+    outNumbers.resize (count);
+
+    for (uint64_t & number : outNumbers)
+    {
+        reader.ReadUInt64 (number);
+    }
+
+    hr = reader.GetResult();
+    CHR (hr);
+
+Error:
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SavedHistory::ReadBlob
+//
+//  A 64-bit size, and that many bytes.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT SavedHistory::ReadBlob (
+    StateReader        & reader,
+    size_t               size,
+    std::vector<Byte>  & outBytes)
+{
+    HRESULT   hr    = S_OK;
+    uint64_t  count = 0;
+    bool      fits  = false;
+
+
+
+    reader.ReadUInt64 (count);
+
+    hr = reader.GetResult();
+    CHR (hr);
+
+    fits = count <= size;
+    CBREx (fits, HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));
+
+    outBytes.resize  (static_cast<size_t> (count));
+    reader.ReadBytes (outBytes.data(), outBytes.size());
+
+    hr = reader.GetResult();
+    CHR (hr);
+
+Error:
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SavedHistory::ReadLog
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT SavedHistory::ReadLog (
+    StateReader                  & reader,
+    size_t                         size,
+    SavedImageHistory::WriteLog  & outWrites)
+{
+    HRESULT  hr = S_OK;
+
+
+
+    reader.ReadUInt64 (outWrites.version);
+
+    hr = ReadNumbers (reader, size, outWrites.keyframeVersions);
+    CHR (hr);
+
+    hr = ReadBlob (reader, size, outWrites.log);
+    CHR (hr);
+
+Error:
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SavedHistory::ReadRetained
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT SavedHistory::ReadRetained (
+    StateReader                                   & reader,
+    size_t                                          size,
+    std::vector<SavedImageHistory::RetainedDisk>  & outDisks)
+{
+    HRESULT   hr       = S_OK;
+    uint32_t  count    = 0;
+    uint64_t  modified = 0;
+    Byte      kind     = 0;
+    bool      isKind   = false;
+
+
+
+    reader.ReadUInt32 (count);
+
+    for (uint32_t i = 0; i < count; i++)
+    {
+        SavedImageHistory::RetainedDisk  & disk  = outDisks.emplace_back();
+        std::shared_ptr<PackedImage>       image = std::make_shared<PackedImage>();
+
+
+
+        hr = ReadPaths (reader, disk.paths);
+        CHR (hr);
+
+        reader.ReadBool   (disk.isWoz);
+        reader.ReadBool   (disk.protect.imageFlag);
+        reader.ReadBool   (disk.protect.userSetting);
+        reader.ReadBool   (disk.protect.readOnlyFile);
+        reader.ReadBool   (disk.protect.noPermission);
+        reader.ReadByte   (kind);
+        reader.ReadBool   (disk.identity.recorded);
+        reader.ReadUInt64 (disk.identity.stamp.sizeBytes);
+        reader.ReadUInt64 (modified);
+        reader.ReadUInt64 (disk.mediaId);
+
+        isKind = kind <= static_cast<Byte> (WriteProtectFlagKind::TwoImg);
+        CBREx (isKind, HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));
+
+        disk.protect.flagKind            = static_cast<WriteProtectFlagKind> (kind);
+        disk.identity.stamp.modifiedUnix = static_cast<int64_t> (modified);
+
+        hr = ReadLog (reader, size, disk.writes);
+        CHR (hr);
+
+        reader.ReadUInt64 (image->imageBytes);
+
+        hr = ReadBlob (reader, size, image->packed);
+        CHR (hr);
+
+        image->hash = StateHash::Hash (image->packed.data(), image->packed.size());
+        disk.image  = std::move (image);
+    }
+
+    hr = reader.GetResult();
     CHR (hr);
 
 Error:

@@ -201,7 +201,6 @@ HRESULT Sony35Drive::Eject()
     {
         entry.mediaId     = m_mediaId;
         entry.keyframes   = std::move (m_keyframes);
-        entry.isWritten   = m_isWritten;
         entry.fileVersion = m_fileVersion;
 
         m_history.Add (std::move (entry));
@@ -275,7 +274,6 @@ HRESULT Sony35Drive::SeatDisk (uint64_t mediaId)
         outgoing.disk        = std::move (m_disk);
         outgoing.mediaId     = m_mediaId;
         outgoing.keyframes   = std::move (m_keyframes);
-        outgoing.isWritten   = m_isWritten;
         outgoing.fileVersion = m_fileVersion;
 
         m_history.Add (std::move (outgoing));
@@ -284,7 +282,6 @@ HRESULT Sony35Drive::SeatDisk (uint64_t mediaId)
     m_mediaId     = mediaId;
     m_disk        = std::move (seat.disk);
     m_keyframes   = std::move (seat.keyframes);
-    m_isWritten   = seat.isWritten;
     m_fileVersion = seat.fileVersion;
 
     if (isTaken)
@@ -364,11 +361,6 @@ void Sony35Drive::NoteKeyframe (uint64_t id)
         return;
     }
 
-    if (m_keyframes.empty())
-    {
-        m_isWritten = false;
-    }
-
     m_keyframes.push_back (id);
 }
 
@@ -395,30 +387,96 @@ void Sony35Drive::PruneHistory (std::span<const uint64_t> ids)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  SaveHistory
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT Sony35Drive::SaveHistory (std::span<const uint64_t> ids, SavedImageHistory::Floppy35 & outSaved)
+{
+    HRESULT  hr = S_OK;
+
+
+
+    outSaved         = {};
+    outSaved.mediaId = m_mediaId;
+    outSaved.keyframeIds.assign (ids.size(), kEmptyMediaId);
+
+    if (HasDisk())
+    {
+        outSaved.paths = m_disk->GetFormerPaths();
+        outSaved.paths.push_back (m_disk->GetPath());
+
+        Sony35DiskHistory::MarkKeyframes (m_mediaId, m_keyframes, ids, outSaved.keyframeIds);
+    }
+
+    hr = m_history.Save (ids, outSaved.keyframeIds, outSaved.retained);
+    CHR (hr);
+
+Error:
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  RestoreHistory
 //
 //  A drive that had a disk has one, and one that was empty is empty. A disk
 //  whose file changed has the saved number in m_offFileId too, so it stays in
-//  memory until the user answers the prompt.
+//  memory until the user answers the prompt. Each saved disk is read before
+//  anything is replaced, and nothing changes on a failure.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-HRESULT Sony35Drive::RestoreHistory (uint64_t mediaId, uint64_t firstId, size_t count)
+HRESULT Sony35Drive::RestoreHistory (uint64_t firstId, const SavedImageHistory::Floppy35 & saved)
 {
-    HRESULT  hr         = S_OK;
-    bool     isSameDisk = mediaId != kNoMediaId && HasDisk() == (mediaId != kEmptyMediaId);
+    HRESULT                                hr         = S_OK;
+    bool                                   isSameDisk = saved.mediaId != kNoMediaId && HasDisk() == (saved.mediaId != kEmptyMediaId) && HasDisk() == !saved.paths.empty();
+    bool                                   isNew      = false;
+    bool                                   hasEach    = false;
+    uint64_t                               last       = saved.mediaId;
+    std::set<uint64_t>                     known      = { kEmptyMediaId, saved.mediaId };
+    std::vector<Sony35DiskHistory::Entry>  entries;
 
 
 
     CBREx (isSameDisk, HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));
 
-    m_offFileId   = (m_offFileId == m_mediaId) ? mediaId : m_offFileId;
-    m_mediaId     = mediaId;
-    m_nextMediaId = std::max (m_nextMediaId, mediaId + 1);
-    m_isWritten   = false;
+    for (const SavedImageHistory::RetainedDisk & disk : saved.retained)
+    {
+        isNew = disk.mediaId != kNoMediaId && known.insert (disk.mediaId).second;
+        CBREx (isNew, HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));
 
-    m_keyframes.assign (HasDisk() ? count : 0, 0);
-    std::iota (m_keyframes.begin(), m_keyframes.end(), firstId);
+        hr = Sony35DiskHistory::Restore (disk, firstId, saved.keyframeIds, entries.emplace_back());
+        CHR (hr);
+
+        last = std::max (last, disk.mediaId);
+    }
+
+    hasEach = std::all_of (saved.keyframeIds.begin(), saved.keyframeIds.end(), [&known] (uint64_t each) { return known.contains (each); });
+    CBREx (hasEach, HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));
+
+    m_history.Prune ({});
+
+    for (Sony35DiskHistory::Entry & entry : entries)
+    {
+        m_history.Add (std::move (entry));
+    }
+
+    m_offFileId   = (m_offFileId == m_mediaId) ? saved.mediaId : kNoMediaId;
+    m_mediaId     = saved.mediaId;
+    m_nextMediaId = std::max (m_nextMediaId, last + 1);
+
+    m_keyframes.clear();
+
+    if (HasDisk())
+    {
+        m_disk->SetFormerPaths (SavedImageHistory::GetFormerPaths (saved.paths, m_disk->GetPath()));
+        m_keyframes = Sony35DiskHistory::FindKeyframes (m_mediaId, firstId, saved.keyframeIds);
+    }
 
 Error:
     return hr;
@@ -832,7 +890,6 @@ void Sony35Drive::WriteCell (Byte bit, uint64_t cellEndNs)
         bits[m_position] = bit;
         m_position       = (m_position + 1) % bits.size();
         m_dirty.insert (m_track * kSides + GetSide());
-        m_isWritten = true;
     }
 }
 

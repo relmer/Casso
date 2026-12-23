@@ -646,6 +646,8 @@ HRESULT MachineStorage::ChangeHardDisk (int slot, int drive, const std::string &
 
     CHR (hr);
 
+    media->ClearCopiesOfChangedFile();
+
     port->image = path;
 
     if (sider != nullptr && !notice.empty())
@@ -1237,28 +1239,6 @@ void MachineStorage::ForkImageHistory()
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  MachineStorage::IsImageHistorySavable
-//
-////////////////////////////////////////////////////////////////////////////////
-
-bool MachineStorage::IsImageHistorySavable()
-{
-    bool  isSavable = true;
-
-
-
-    VisitHardDisks  ([&isSavable] (BlockDeviceMedia & media, int, int) { isSavable = isSavable && media.IsHistorySavable(); });
-    VisitFloppies35 ([&isSavable] (Sony35Drive & drive, int, int)      { isSavable = isSavable && drive.IsHistorySavable(); });
-
-    return isSavable;
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
 //  MachineStorage::SaveImageHistory
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -1279,13 +1259,25 @@ HRESULT MachineStorage::SaveImageHistory (std::span<const uint64_t> ids, SavedIm
 
         if (SUCCEEDED (hr))
         {
-            hr = media.SaveHistory (ids, saved.version, saved.keyframeVersions, saved.log);
+            hr = media.SaveHistory (ids, saved);
         }
     });
 
     CHR (hr);
 
-    VisitFloppies35 ([&outImages] (Sony35Drive & drive, int, int) { outImages.floppy35Ids.push_back (drive.GetMediaId()); });
+    VisitFloppies35 ([ids, &outImages, &hr] (Sony35Drive & drive, int, int)
+    {
+        SavedImageHistory::Floppy35  & saved = outImages.floppies35.emplace_back();
+
+
+
+        if (SUCCEEDED (hr))
+        {
+            hr = drive.SaveHistory (ids, saved);
+        }
+    });
+
+    CHR (hr);
 
 Error:
     return hr;
@@ -1314,21 +1306,29 @@ HRESULT MachineStorage::RestoreImageHistory (uint64_t firstId, size_t count, con
     VisitHardDisks  ([&hardDisks] (BlockDeviceMedia & media, int, int) { hardDisks.push_back (&media); });
     VisitFloppies35 ([&floppies] (Sony35Drive & drive, int, int)       { floppies.push_back  (&drive); });
 
-    hasDrives = hardDisks.size() == images.hardDisks.size() && floppies.size() == images.floppy35Ids.size();
+    hasDrives = hardDisks.size() == images.hardDisks.size() && floppies.size() == images.floppies35.size();
     CBREx (hasDrives, HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));
 
     for (size_t i = 0; i < hardDisks.size(); i++)
     {
-        hasCount = images.hardDisks[i].keyframeVersions.size() == count;
+        const SavedImageHistory::HardDisk  & saved = images.hardDisks[i];
+
+
+
+        hasCount = saved.writes.keyframeVersions.size() == count &&
+                   std::all_of (saved.retained.begin(), saved.retained.end(), [count] (const SavedImageHistory::RetainedDisk & disk) { return disk.writes.keyframeVersions.size() == count; });
         CBREx (hasCount, HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));
 
-        hr = hardDisks[i]->RestoreHistory (firstId, images.hardDisks[i].version, images.hardDisks[i].keyframeVersions, images.hardDisks[i].log);
+        hr = hardDisks[i]->RestoreHistory (firstId, saved);
         CHR (hr);
     }
 
     for (size_t i = 0; i < floppies.size(); i++)
     {
-        hr = floppies[i]->RestoreHistory (images.floppy35Ids[i], firstId, count);
+        hasCount = images.floppies35[i].keyframeIds.size() == count;
+        CBREx (hasCount, HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));
+
+        hr = floppies[i]->RestoreHistory (firstId, images.floppies35[i]);
         CHR (hr);
     }
 

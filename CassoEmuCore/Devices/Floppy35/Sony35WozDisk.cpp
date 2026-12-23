@@ -226,7 +226,7 @@ Error:
 
 HRESULT Sony35WozDisk::SaveState (StateWriter & writer) const
 {
-    const std::string  & path = (writer.IsKeyframe() && HasFormerPaths()) ? m_formerPaths.front() : m_path;
+    const std::string  & path = (writer.IsKeyframe() && !m_formerPaths.empty()) ? m_formerPaths.front() : m_path;
 
 
 

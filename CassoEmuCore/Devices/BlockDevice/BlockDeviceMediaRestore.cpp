@@ -226,6 +226,8 @@ bool BlockDeviceMedia::TryMoveToMemory (RetainedMedia & kept)
 
     BAIL_OUT_IF (kept.isInMemory, S_OK);
 
+    DropStalePacked (kept);
+
     hr = kept.source->GetAttachedBlocks (blocks);
     CHR (hr);
 

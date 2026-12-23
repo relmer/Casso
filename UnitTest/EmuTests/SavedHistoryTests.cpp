@@ -6,6 +6,7 @@
 #include "Core/StateReader.h"
 #include "Debugger/Reverse/ReverseHost.h"
 #include "Devices/Disk/DiskImage.h"
+#include "Devices/Disk/PackedImage.h"
 #include "Machines/Apple2/Common/NibbleFormat.h"
 #include "Shell/SavedHistory.h"
 
@@ -81,6 +82,31 @@ namespace SavedHistoryTests
             AssertSucceeded (hr, L"Fork");
 
             Run (machine, kBranchCycles);
+        }
+
+
+        static SavedImageHistory::RetainedDisk MakeRetainedDisk (bool isWoz)
+        {
+            SavedImageHistory::RetainedDisk  disk;
+            std::vector<Byte>                bytes (2048, 0x5A);
+            HRESULT                          hr    = PackedImage::Pack (bytes, disk.image);
+
+
+
+            AssertSucceeded (hr, L"Pack");
+
+            disk.paths                       = { "Earlier.po", "Later.po" };
+            disk.protect.imageFlag           = true;
+            disk.protect.readOnlyFile        = true;
+            disk.protect.flagKind            = WriteProtectFlagKind::TwoImg;
+            disk.identity.recorded           = true;
+            disk.identity.stamp.sizeBytes    = 2048;
+            disk.identity.stamp.modifiedUnix = 1234;
+            disk.isWoz                       = isWoz;
+            disk.mediaId                     = 8;
+            disk.writes                      = { 3, { 0, 3, 0 }, { 0x41, 0x42 } };
+
+            return disk;
         }
 
 
@@ -174,13 +200,42 @@ namespace SavedHistoryTests
 
             contents.media.push_back (SavedBayMedium { 6, 1, 42 });
 
-            contents.keyframes.images.hardDisks.push_back   ({ 7, { 5, 0, 7 }, { 0x4C, 0x4F, 0x47 } });
-            contents.keyframes.images.floppy35Ids.push_back (9);
+            contents.keyframes.images.hardDisks.push_back  ({ { "First.hdv", "Second.hdv" }, { 7, { 5, 0, 7 }, { 0x4C, 0x4F, 0x47 } }, { MakeRetainedDisk (false) } });
+            contents.keyframes.images.floppies35.push_back ({ { "Floppy.po" }, 9, { 8, 8, 9 }, { MakeRetainedDisk (true) } });
 
             contents.resumePosition = 22;
             contents.resumeCycle    = 220;
 
             return contents;
+        }
+
+
+        static void AssertSameLog (const SavedImageHistory::WriteLog & expected, const SavedImageHistory::WriteLog & actual)
+        {
+            Assert::AreEqual<uint64_t> (expected.version, actual.version,                   L"version");
+            Assert::IsTrue             (expected.keyframeVersions == actual.keyframeVersions, L"keyframe versions");
+            Assert::IsTrue             (expected.log == actual.log,                         L"write log");
+        }
+
+
+        static void AssertSameRetained (const std::vector<SavedImageHistory::RetainedDisk> & expected, const std::vector<SavedImageHistory::RetainedDisk> & actual)
+        {
+            Assert::AreEqual (expected.size(), actual.size(), L"retained disks");
+
+            for (size_t i = 0; i < expected.size(); i++)
+            {
+                Assert::IsTrue             (expected[i].paths    == actual[i].paths,                                             L"retained paths");
+                Assert::IsTrue             (expected[i].protect  == actual[i].protect,                                           L"write protection");
+                Assert::AreEqual           (expected[i].identity.recorded,           actual[i].identity.recorded,                L"recorded");
+                Assert::AreEqual<uint64_t> (expected[i].identity.stamp.sizeBytes,    actual[i].identity.stamp.sizeBytes,         L"file size");
+                Assert::AreEqual<int64_t>  (expected[i].identity.stamp.modifiedUnix, actual[i].identity.stamp.modifiedUnix,      L"file time");
+                Assert::AreEqual           (expected[i].isWoz,                       actual[i].isWoz,                            L"isWoz");
+                Assert::AreEqual<uint64_t> (expected[i].mediaId,                     actual[i].mediaId,                          L"retained number");
+                Assert::AreEqual<uint64_t> (expected[i].image->imageBytes,           actual[i].image->imageBytes,                L"image size");
+                Assert::AreEqual<uint64_t> (expected[i].image->hash,                 actual[i].image->hash,                      L"image hash");
+                Assert::IsTrue             (expected[i].image->packed == actual[i].image->packed,                                L"image");
+                AssertSameLog              (expected[i].writes, actual[i].writes);
+            }
         }
 
 
@@ -288,10 +343,53 @@ namespace SavedHistoryTests
             Assert::AreEqual<uint64_t> (42, actual.media[0].mediaId,   L"mediaId");
 
             Assert::AreEqual<size_t>   (1,  actual.keyframes.images.hardDisks.size(),     L"hard disks");
-            Assert::AreEqual<uint64_t> (7,  actual.keyframes.images.hardDisks[0].version, L"version");
-            Assert::IsTrue             (expected.keyframes.images.hardDisks[0].keyframeVersions == actual.keyframes.images.hardDisks[0].keyframeVersions, L"keyframe versions");
-            Assert::IsTrue             (expected.keyframes.images.hardDisks[0].log == actual.keyframes.images.hardDisks[0].log, L"write log");
-            Assert::IsTrue             (expected.keyframes.images.floppy35Ids == actual.keyframes.images.floppy35Ids, L"3.5-inch disks");
+            Assert::IsTrue             (expected.keyframes.images.hardDisks[0].paths == actual.keyframes.images.hardDisks[0].paths, L"a hard disk's paths");
+            AssertSameLog              (expected.keyframes.images.hardDisks[0].writes, actual.keyframes.images.hardDisks[0].writes);
+            AssertSameRetained         (expected.keyframes.images.hardDisks[0].retained, actual.keyframes.images.hardDisks[0].retained);
+
+            Assert::AreEqual<size_t>   (1,  actual.keyframes.images.floppies35.size(),     L"3.5-inch drives");
+            Assert::IsTrue             (expected.keyframes.images.floppies35[0].paths == actual.keyframes.images.floppies35[0].paths, L"a 3.5-inch disk's paths");
+            Assert::AreEqual<uint64_t> (9,  actual.keyframes.images.floppies35[0].mediaId, L"a 3.5-inch disk's number");
+            Assert::IsTrue             (expected.keyframes.images.floppies35[0].keyframeIds == actual.keyframes.images.floppies35[0].keyframeIds, L"the disk at each keyframe");
+            AssertSameRetained         (expected.keyframes.images.floppies35[0].retained, actual.keyframes.images.floppies35[0].retained);
+        }
+
+
+        //  A section with the version from before retained disks and earlier
+        //  paths were in it.
+        TEST_METHOD (ParseFailsOnTheEarlierVersion)
+        {
+            constexpr size_t   kVersionAt = 4;
+            std::vector<Byte>  section;
+            HRESULT            hr         = SavedHistory::Build (MakeContents(), section);
+
+
+
+            AssertSucceeded  (hr, L"Build");
+            Assert::AreEqual ((Byte) SavedHistory::kVersion, section[kVersionAt]);
+
+            section[kVersionAt] = SavedHistory::kVersion - 1;
+            AssertRefused (section, L"the earlier version");
+        }
+
+
+        //  A path longer than any Windows has, and a write-protect kind that
+        //  isn't one, are bad data.
+        TEST_METHOD (ParseFailsOnADamagedRetainedDisk)
+        {
+            SavedHistoryContents  contents = MakeContents();
+            std::vector<Byte>     section;
+
+
+
+            contents.keyframes.images.hardDisks[0].retained[0].paths[0].assign (MAX_PATH * 4 + 1, 'x');
+            AssertSucceeded (SavedHistory::Build (contents, section), L"Build with a long path");
+            AssertRefused   (section, L"a long path");
+
+            contents = MakeContents();
+            contents.keyframes.images.floppies35[0].retained[0].protect.flagKind = static_cast<WriteProtectFlagKind> (3);
+            AssertSucceeded (SavedHistory::Build (contents, section), L"Build with an unknown kind");
+            AssertRefused   (section, L"an unknown kind");
         }
 
 

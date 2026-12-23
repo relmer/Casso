@@ -73,8 +73,10 @@ History saved by a build that saves the machine differently, or saved history
 that does not read, is ignored: the machine loads, and history starts afresh
 from there.
 
-Until disk versions are saved per branch, history is not saved while it
-includes a disk taken out of a drive; the machine is saved without it.
+Hard disks and 3.5-inch disks that were swapped out during the history are
+saved with it, whole. Until disk versions are saved per branch, history is not
+saved while it includes a 5.25-inch disk taken out of a drive; the machine is
+saved without it.
 
 ## Settings
 

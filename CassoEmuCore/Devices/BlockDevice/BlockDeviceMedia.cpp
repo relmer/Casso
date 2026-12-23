@@ -465,6 +465,8 @@ HRESULT BlockDeviceMedia::CommitRetain()
 
     CBRAEx (hasRetained, E_UNEXPECTED);
 
+    DropStalePacked (m_retained.back());
+
     hr = m_retained.back().source->GetAttachedBlocks (blocks);
     CHR (hr);
 
@@ -472,6 +474,7 @@ HRESULT BlockDeviceMedia::CommitRetain()
 
     if (identity.recorded)
     {
+        SetCopiesFileIdentity (m_retained.back().path, identity);
         m_retained.back().fileIdentity = identity;
     }
 
@@ -607,12 +610,28 @@ Error:
 //
 //  PruneRetained
 //
+////////////////////////////////////////////////////////////////////////////////
+
+void BlockDeviceMedia::PruneRetained (std::span<const uint64_t> ids)
+{
+    ReleaseUnused (ids);
+    PruneHistory  (m_history, ids);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ReleaseUnused
+//
 //  Media on its file has any pending blocks written before its file is
 //  released.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void BlockDeviceMedia::PruneRetained (std::span<const uint64_t> ids)
+void BlockDeviceMedia::ReleaseUnused (std::span<const uint64_t> ids)
 {
     HRESULT  hr       = S_OK;
     bool     released = false;
@@ -638,8 +657,6 @@ void BlockDeviceMedia::PruneRetained (std::span<const uint64_t> ids)
             kept = m_retained.erase (kept);
         }
     }
-
-    PruneHistory (m_history, ids);
 }
 
 
@@ -675,6 +692,8 @@ void BlockDeviceMedia::ReleaseRetainedFiles()
 
         hr = kept.source->Flush();
         IGNORE_RETURN_VALUE (hr, S_OK);
+
+        DropStalePacked (kept);
 
         hr = kept.source->GetAttachedBlocks (blocks);
 
@@ -743,6 +762,35 @@ void BlockDeviceMedia::ClearCopiesFileIdentity (const std::string & path)
     for (RetainedMedia & kept : m_retained)
     {
         if (kept.path == path)
+        {
+            kept.fileIdentity = {};
+        }
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ClearCopiesOfChangedFile
+//
+//  Without this, a copy whose file another program changed before the attach
+//  gets the file's new identity when the media in the drive is taken out, and
+//  would be written over that program's change.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void BlockDeviceMedia::ClearCopiesOfChangedFile()
+{
+    ImageIdentity  identity = GetFileIdentity();
+
+
+
+    for (RetainedMedia & kept : m_retained)
+    {
+        if (kept.path == m_path && !kept.fileIdentity.Matches (identity))
         {
             kept.fileIdentity = {};
         }
@@ -903,49 +951,157 @@ void BlockDeviceMedia::StopHistory()
 //
 //  SaveHistory
 //
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT BlockDeviceMedia::SaveHistory (std::span<const uint64_t> ids, SavedImageHistory::HardDisk & outSaved)
+{
+    HRESULT  hr     = S_OK;
+    bool     isUsed = false;
+
+
+
+    outSaved = {};
+
+    if (IsAttached())
+    {
+        outSaved.paths = m_formerPaths;
+        outSaved.paths.push_back (m_path);
+
+        hr = ExportHistory (m_history, *m_source, m_written, ids, outSaved.writes);
+        CHR (hr);
+    }
+    else
+    {
+        outSaved.writes.keyframeVersions.assign (ids.size(), 0);
+    }
+
+    for (RetainedMedia & kept : m_retained)
+    {
+        isUsed = std::any_of (ids.begin(), ids.end(), [&kept] (uint64_t id) { return kept.history.keyframes.contains (id); });
+
+        if (isUsed)
+        {
+            hr = SaveRetained (kept, ids, outSaved.retained.emplace_back());
+            CHR (hr);
+        }
+    }
+
+Error:
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SaveRetained
+//
+//  The blocks as attached are packed once, by this or by an earlier save.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT BlockDeviceMedia::SaveRetained (RetainedMedia & kept, std::span<const uint64_t> ids, SavedImageHistory::RetainedDisk & outSaved)
+{
+    HRESULT                                   hr       = S_OK;
+    ImageIdentity                             identity = kept.source->GetFileIdentity();
+    std::shared_ptr<const std::vector<Byte>>  blocks;
+
+
+
+    DropStalePacked (kept);
+
+    if (kept.packed == nullptr)
+    {
+        hr = kept.source->GetAttachedBlocks (blocks);
+        CHR (hr);
+
+        hr = PackedImage::Pack (*blocks, kept.packed);
+        CHR (hr);
+    }
+
+    outSaved.paths = kept.formerPaths;
+    outSaved.paths.push_back (kept.path);
+
+    outSaved.protect  = kept.protect;
+    outSaved.identity = identity.recorded ? identity : kept.fileIdentity;
+    outSaved.image    = kept.packed;
+
+    hr = ExportHistory (kept.history, *kept.source, kept.written, ids, outSaved.writes);
+    CHR (hr);
+
+Error:
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DropStalePacked
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void BlockDeviceMedia::DropStalePacked (RetainedMedia & kept)
+{
+    if (kept.packed != nullptr && kept.source->HasChangedOnHost())
+    {
+        kept.packed.reset();
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ExportHistory
+//
 //  With no keyframe of this media, the log was not added to, so the one saved
 //  begins at the blocks as they are now.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-HRESULT BlockDeviceMedia::SaveHistory (
-    std::span<const uint64_t>    ids,
-    uint64_t                   & outVersion,
-    std::vector<uint64_t>      & outVersions,
-    std::vector<Byte>          & outLog) const
+HRESULT BlockDeviceMedia::ExportHistory (
+    const WriteHistory                 & history,
+    IBlockSource                       & source,
+    const IBlockSource::WrittenBlocks  & written,
+    std::span<const uint64_t>            ids,
+    SavedImageHistory::WriteLog        & outSaved)
 {
     HRESULT                hr      = S_OK;
     StateWriter            writer;
     BlockWriteLog          current;
-    const BlockWriteLog  * log     = m_history.log.get();
+    const BlockWriteLog  * log     = history.log.get();
 
 
 
-    outVersion = m_history.version;
-    outVersions.clear();
-    outLog.clear();
+    outSaved         = {};
+    outSaved.version = history.version;
 
     for (uint64_t id : ids)
     {
-        auto  found = m_history.keyframes.find (id);
+        auto  found = history.keyframes.find (id);
 
-
-
-        outVersions.push_back ((found != m_history.keyframes.end()) ? found->second : 0);
+        outSaved.keyframeVersions.push_back ((found != history.keyframes.end()) ? found->second : 0);
     }
 
     BAIL_OUT_IF (log == nullptr, S_OK);
 
-    if (m_history.keyframes.empty())
+    if (history.keyframes.empty())
     {
-        current.Reset (m_written, m_history.version);
+        current.Reset (written, history.version);
         log = &current;
     }
 
-    hr = log->Export ([this] (uint32_t block, std::span<Byte> outBytes) { return m_source->ReadAttachedBlock (block, outBytes); }, writer);
+    hr = log->Export ([&source] (uint32_t block, std::span<Byte> outBytes) { return source.ReadAttachedBlock (block, outBytes); }, writer);
     CHR (hr);
 
-    outLog = writer.TakeBytes();
+    outSaved.log = writer.TakeBytes();
 
 Error:
     return hr;
@@ -959,65 +1115,174 @@ Error:
 //
 //  RestoreHistory
 //
-//  The saved log replaces the media's, which a load began again. Every
-//  version saved with it must be in it, and nothing changes on a failure.
+//  The saved log replaces the media's, which a load began again, and the saved
+//  retained media replaces what the drive has. Each is read before anything is
+//  replaced, and nothing changes on a failure.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-HRESULT BlockDeviceMedia::RestoreHistory (
-    uint64_t                     firstId,
-    uint64_t                     version,
-    std::span<const uint64_t>    versions,
-    const std::vector<Byte>    & log)
+HRESULT BlockDeviceMedia::RestoreHistory (uint64_t firstId, const SavedImageHistory::HardDisk & saved)
 {
-    HRESULT        hr         = S_OK;
-    bool           hasMedia   = version != 0;
-    bool           isWholeLog = false;
-    bool           hasEach    = false;
-    uint64_t       range      = 0;
-    uint64_t       last       = 0;
-    StateReader    reader (log);
-    BlockWriteLog  imported;
+    HRESULT                     hr       = S_OK;
+    bool                        hasMedia = saved.writes.version != 0;
+    bool                        isSame   = hasMedia == (m_history.writer != nullptr) && hasMedia == !saved.paths.empty();
+    BlockWriteLog               imported;
+    std::vector<RetainedMedia>  retained;
 
 
 
-    CBREx (hasMedia == (m_history.writer != nullptr), HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));
-    BAIL_OUT_IF (!hasMedia, S_OK);
+    CBREx (isSame, HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));
+
+    if (hasMedia)
+    {
+        hr = ImportLog (m_history, m_blockCount, saved.writes, imported);
+        CHR (hr);
+    }
+
+    for (const SavedImageHistory::RetainedDisk & disk : saved.retained)
+    {
+        hr = RestoreRetained (firstId, disk, retained.emplace_back());
+        CHR (hr);
+    }
+
+    ReleaseUnused ({});
+
+    m_retained = std::move (retained);
+
+    if (hasMedia)
+    {
+        UseLog (m_history, std::move (imported), firstId, saved.writes);
+
+        m_formerPaths = SavedImageHistory::GetFormerPaths (saved.paths, m_path);
+    }
+
+Error:
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  RestoreRetained
+//
+//  The media is a copy in memory whose path isn't reserved, as media that
+//  left its file is. With no identity set, its file isn't written.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT BlockDeviceMedia::RestoreRetained (uint64_t firstId, const SavedImageHistory::RetainedDisk & saved, RetainedMedia & outKept)
+{
+    HRESULT            hr      = S_OK;
+    bool               hasDisk = saved.image != nullptr && !saved.paths.empty();
+    bool               isWhole = false;
+    std::vector<Byte>  blocks;
+    BlockWriteLog      imported;
+
+
+
+    CBREx (hasDisk, HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));
+
+    hr = saved.image->Unpack (blocks);
+    CHR (hr);
+
+    isWhole = !blocks.empty() && blocks.size() % kBlockBytes == 0;
+    CBREx (isWhole, HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));
+
+    outKept.blockCount   = (uint32_t) (blocks.size() / kBlockBytes);
+    outKept.source       = std::make_unique<MemoryBlockSource> (std::make_shared<const std::vector<Byte>> (std::move (blocks)));
+    outKept.path         = saved.paths.back();
+    outKept.formerPaths  = SavedImageHistory::GetFormerPaths (saved.paths, outKept.path);
+    outKept.protect      = saved.protect;
+    outKept.isInMemory   = true;
+    outKept.fileIdentity = saved.identity;
+    outKept.packed       = saved.image;
+    outKept.history      = MakeHistory();
+
+    hr = ImportLog (outKept.history, outKept.blockCount, saved.writes, imported);
+    CHR (hr);
+
+    UseLog (outKept.history, std::move (imported), firstId, saved.writes);
+
+Error:
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ImportLog
+//
+//  Every version saved with the log must be in it.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT BlockDeviceMedia::ImportLog (const WriteHistory & history, uint32_t blockCount, const SavedImageHistory::WriteLog & saved, BlockWriteLog & outLog)
+{
+    HRESULT      hr         = S_OK;
+    bool         isWholeLog = false;
+    bool         hasEach    = false;
+    StateReader  reader (saved.log);
+
+
 
     //  From a copy, so the log's revision goes on from the one before.
-    imported = *m_history.writer;
+    outLog = *history.writer;
 
-    hr = imported.Import (reader, m_blockCount);
+    hr = outLog.Import (reader, blockCount);
     CHR (hr);
 
     isWholeLog = reader.IsAtEnd();
     CBREx (isWholeLog, HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));
 
-    hasEach = imported.Has (version) && std::all_of (versions.begin(), versions.end(), [&imported] (uint64_t each) { return each == 0 || imported.Has (each); });
+    hasEach = outLog.Has (saved.version) && std::all_of (saved.keyframeVersions.begin(), saved.keyframeVersions.end(), [&outLog] (uint64_t each) { return each == 0 || outLog.Has (each); });
     CBREx (hasEach, HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));
 
-    *m_history.writer = std::move (imported);
-    m_history.version = version;
-    m_history.keyframes.clear();
+Error:
+    return hr;
+}
 
-    for (size_t i = 0; i < versions.size(); i++)
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  UseLog
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void BlockDeviceMedia::UseLog (WriteHistory & history, BlockWriteLog && log, uint64_t firstId, const SavedImageHistory::WriteLog & saved)
+{
+    uint64_t  range = 0;
+    uint64_t  last  = 0;
+
+
+
+    *history.writer = std::move (log);
+    history.version = saved.version;
+    history.keyframes.clear();
+
+    for (size_t i = 0; i < saved.keyframeVersions.size(); i++)
     {
-        if (versions[i] != 0)
+        if (saved.keyframeVersions[i] != 0)
         {
-            m_history.keyframes[firstId + i] = versions[i];
+            history.keyframes[firstId + i] = saved.keyframeVersions[i];
         }
     }
 
     //  Later logs' versions are past the saved ones.
-    last  = m_history.writer->GetLastVersion() >> kWriteBits;
+    last  = history.writer->GetLastVersion() >> kWriteBits;
     range = GetVersionRanges().load();
 
     while (range < last && !GetVersionRanges().compare_exchange_weak (range, last))
     {
     }
-
-Error:
-    return hr;
 }
 
 

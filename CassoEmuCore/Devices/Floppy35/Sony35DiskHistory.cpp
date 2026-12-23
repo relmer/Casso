@@ -2,6 +2,7 @@
 
 #include "Devices/Floppy35/Sony35DiskHistory.h"
 
+#include "Devices/Disk/PackedImage.h"
 #include "Devices/Floppy35/Gcr35Track.h"
 #include "Devices/Floppy35/Sony35BlockDisk.h"
 #include "Devices/Floppy35/Sony35WozDisk.h"
@@ -191,6 +192,165 @@ size_t Sony35DiskHistory::GetBytes() const
     }
 
     return bytes;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Sony35DiskHistory::Save
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT Sony35DiskHistory::Save (std::span<const uint64_t> ids, std::vector<uint64_t> & ioKeyframeIds, std::vector<SavedImageHistory::RetainedDisk> & outSaved)
+{
+    HRESULT  hr = S_OK;
+
+
+
+    outSaved.clear();
+
+    for (Entry & entry : m_entries)
+    {
+        ReplayBlockMedia  copy;
+        bool              isUsed = MarkKeyframes (entry.mediaId, entry.keyframes, ids, ioKeyframeIds);
+
+
+
+        if (!isUsed)
+        {
+            continue;
+        }
+
+        hr = entry.disk->CopyForReplay (copy);
+        CHR (hr);
+
+        if (entry.packed == nullptr)
+        {
+            hr = PackedImage::Pack (*copy.content, entry.packed);
+            CHR (hr);
+        }
+
+        SavedImageHistory::RetainedDisk  & saved = outSaved.emplace_back();
+
+        saved.paths   = copy.formerPaths;
+        saved.protect = copy.protect;
+        saved.isWoz   = copy.isWoz;
+        saved.image   = entry.packed;
+        saved.mediaId = entry.mediaId;
+        saved.paths.push_back (copy.path);
+    }
+
+Error:
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Sony35DiskHistory::Restore
+//
+//  Contents that aren't a 3.5-inch disk are bad data.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT Sony35DiskHistory::Restore (const SavedImageHistory::RetainedDisk & saved, uint64_t firstId, std::span<const uint64_t> keyframeIds, Entry & outEntry)
+{
+    HRESULT            hr      = S_OK;
+    bool               hasDisk = saved.image != nullptr && !saved.paths.empty();
+    bool               isDisk  = false;
+    std::vector<Byte>  content;
+    ReplayBlockMedia   copy;
+
+
+
+    CBREx (hasDisk, HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));
+
+    hr = saved.image->Unpack (content);
+    CHR (hr);
+
+    isDisk = saved.isWoz || content.size() == (size_t) Gcr35Track::kBlocksTwoSides * Gcr35Track::kDataBytes
+                         || content.size() == (size_t) Gcr35Track::kBlocksOneSide  * Gcr35Track::kDataBytes;
+    CBREx (isDisk, HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));
+
+    copy.path        = saved.paths.back();
+    copy.formerPaths = SavedImageHistory::GetFormerPaths (saved.paths, copy.path);
+    copy.protect     = saved.protect;
+    copy.isWoz       = saved.isWoz;
+    copy.content     = std::make_shared<const std::vector<Byte>> (std::move (content));
+
+    hr = MakeDisk (copy, outEntry.disk);
+    CHREx (hr, HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));
+
+    outEntry.mediaId     = saved.mediaId;
+    outEntry.keyframes   = FindKeyframes (saved.mediaId, firstId, keyframeIds);
+    outEntry.fileVersion = 0;
+    outEntry.packed      = saved.image;
+
+Error:
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Sony35DiskHistory::FindKeyframes
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::vector<uint64_t> Sony35DiskHistory::FindKeyframes (uint64_t mediaId, uint64_t firstId, std::span<const uint64_t> keyframeIds)
+{
+    std::vector<uint64_t>  found;
+
+
+
+    for (size_t i = 0; i < keyframeIds.size(); i++)
+    {
+        if (keyframeIds[i] == mediaId)
+        {
+            found.push_back (firstId + i);
+        }
+    }
+
+    return found;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Sony35DiskHistory::MarkKeyframes
+//
+//  Returns whether any of the keyframes is in `ids`.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool Sony35DiskHistory::MarkKeyframes (uint64_t mediaId, std::span<const uint64_t> keyframes, std::span<const uint64_t> ids, std::vector<uint64_t> & ioKeyframeIds)
+{
+    bool  isAny = false;
+
+
+
+    for (size_t i = 0; i < ids.size(); i++)
+    {
+        if (std::binary_search (keyframes.begin(), keyframes.end(), ids[i]))
+        {
+            ioKeyframeIds[i] = mediaId;
+            isAny            = true;
+        }
+    }
+
+    return isAny;
 }
 
 

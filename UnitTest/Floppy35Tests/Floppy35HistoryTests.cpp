@@ -393,7 +393,6 @@ namespace Floppy35HistoryTests
             Assert::AreEqual (kDiskBytes, session.io.files[session.movedTo].size());
             Assert::AreEqual (kOldMark, session.io.files[session.movedTo][0]);
             Assert::AreEqual (kOldMark, ReadMark (session.GetDrive()));
-            Assert::IsFalse  (session.machine->GetStorage().IsImageHistorySavable(), L"the history has the earlier path");
 
             session.Run();
             end = session.GetPosition();

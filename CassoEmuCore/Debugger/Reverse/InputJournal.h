@@ -54,7 +54,7 @@ enum class InputKind : uint8_t
 
 // Saved history stores a kind by its value, so a new kind goes last, and
 // this is moved to it.
-constexpr InputKind  kLastInputKind = InputKind::NetworkCall;
+constexpr InputKind  kLastInputKind = InputKind::Floppy35Eject;
 
 
 

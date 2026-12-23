@@ -10,6 +10,7 @@
 #include "Debugger/Reverse/ReverseController.h"
 #include "Debugger/Reverse/ReverseHost.h"
 #include "Devices/BlockDevice/SiderCard.h"
+#include "Devices/Disk/PackedImage.h"
 #include "Core/JsonParser.h"
 #include "Core/JsonWriter.h"
 #include "Core/StateReader.h"
@@ -1243,11 +1244,9 @@ public:
         AssertSucceeded (hr, L"OnMachineChanged");
         source.GetRunner().RunCycles (kRunCycles);
 
-        Assert::IsTrue (source.GetStorage().IsImageHistorySavable(), L"no block was written");
-
         hr = recorded.SaveHistory (saved);
         AssertSucceeded (hr, L"SaveHistory");
-        Assert::IsTrue  (saved.images.hardDisks[0].version != 0, L"SCSI ID 0 has the image");
+        Assert::IsTrue  (saved.images.hardDisks[0].writes.version != 0, L"SCSI ID 0 has the image");
 
         state = ReverseSessionRig::Save (source);
 
@@ -1260,10 +1259,8 @@ public:
 
         SwitchToOtherBranch (restored);
         SwitchToOtherBranch (restored);
-        Assert::IsTrue (target.GetStorage().IsImageHistorySavable());
 
         AssertSucceeded (Target (target).GetMedia().WriteBlock (kLaterBlock, block));
-        Assert::IsTrue  (target.GetStorage().IsImageHistorySavable(), L"a written disk's history is saved too");
         hr = restored.GetSeeker().OnMachineChanged();
         AssertSucceeded (hr, L"OnMachineChanged");
 
@@ -1321,7 +1318,6 @@ public:
 
         Assert::IsTrue (pointsAt.begin()->second == unwritten,       L"the first point is before every write");
         Assert::IsTrue (pointsAt[liveEnd]        != unwritten,       L"the guest wrote the disk");
-        Assert::IsTrue (source.GetStorage().IsImageHistorySavable(), L"a written disk's history is saved");
 
         hr = recorded.SaveHistory (saved.keyframes);
         AssertSucceeded (hr, L"SaveHistory");
@@ -1450,6 +1446,52 @@ public:
 
 
 
+    //  A DAMAGED RETAINED DISK doesn't load, and the drive's log is as it was.
+    TEST_METHOD (History_ADamagedRetainedDiskIsBadData)
+    {
+        FakeDiskFileIo                   io;
+        SavedImageHistory                images;
+        SavedImageHistory                damaged;
+        SavedImageHistory::RetainedDisk  disk;
+        uint64_t                         revision = 0;
+        std::vector<Byte>                partial  (100, kLaterMark);
+
+
+
+        AddFile (io, kOldPath, kHardDiskBlocks);
+
+        TestMachine  machine ("Apple2eEnhanced", TestMachine::Slots::Empty, { ScsiCard (kOldPath) }, io);
+
+        AssertSucceeded (machine.GetStorage().SaveImageHistory ({}, images));
+
+        revision   = Target (machine).GetMedia().GetWriteLog()->GetRevision();
+        disk.paths = { kOldPath };
+
+        damaged = images;
+        damaged.hardDisks[0].retained.push_back (disk);
+        Assert::AreEqual (HRESULT_FROM_WIN32 (ERROR_INVALID_DATA), machine.GetStorage().RestoreImageHistory (1, 0, damaged), L"no image");
+
+        AssertSucceeded (PackedImage::Pack (partial, disk.image));
+
+        damaged = images;
+        damaged.hardDisks[0].retained.push_back (disk);
+        Assert::AreEqual (HRESULT_FROM_WIN32 (ERROR_INVALID_DATA), machine.GetStorage().RestoreImageHistory (1, 0, damaged), L"part of a block");
+
+        partial.assign  (BlockDeviceMedia::kBlockBytes, 0);
+        AssertSucceeded (PackedImage::Pack (partial, disk.image));
+
+        damaged = images;
+        damaged.hardDisks[0].retained.push_back (disk);
+        Assert::AreEqual (HRESULT_FROM_WIN32 (ERROR_INVALID_DATA), machine.GetStorage().RestoreImageHistory (1, 0, damaged), L"no write log");
+
+        Assert::AreEqual (revision, Target (machine).GetMedia().GetWriteLog()->GetRevision(), L"the log is as it was");
+        Assert::AreEqual<size_t> (0, Target (machine).GetMedia().GetRetainedCount());
+    }
+
+
+
+
+
     //  A DAMAGED WRITE LOG doesn't load, and the drive's log is as it was. A
     //  disk with writes and no keyframe yet loads.
     TEST_METHOD (History_ADamagedWriteLogIsBadData)
@@ -1475,25 +1517,25 @@ public:
         revision = Target (target).GetMedia().GetWriteLog()->GetRevision();
 
         damaged = images;
-        damaged.hardDisks[0].log.pop_back();
+        damaged.hardDisks[0].writes.log.pop_back();
         Assert::AreEqual (HRESULT_FROM_WIN32 (ERROR_INVALID_DATA), target.GetStorage().RestoreImageHistory (1, 0, damaged), L"cut short");
 
         damaged = images;
-        damaged.hardDisks[0].log.push_back (0);
+        damaged.hardDisks[0].writes.log.push_back (0);
         Assert::AreEqual (HRESULT_FROM_WIN32 (ERROR_INVALID_DATA), target.GetStorage().RestoreImageHistory (1, 0, damaged), L"run long");
 
         damaged = images;
-        damaged.hardDisks[0].version++;
+        damaged.hardDisks[0].writes.version++;
         Assert::AreEqual (HRESULT_FROM_WIN32 (ERROR_INVALID_DATA), target.GetStorage().RestoreImageHistory (1, 0, damaged), L"a version not in the log");
 
         damaged = images;
-        damaged.hardDisks[0].keyframeVersions.push_back (1);
+        damaged.hardDisks[0].writes.keyframeVersions.push_back (1);
         Assert::AreEqual (HRESULT_FROM_WIN32 (ERROR_INVALID_DATA), target.GetStorage().RestoreImageHistory (1, 1, damaged), L"a keyframe's version not in the log");
 
         Assert::AreEqual (revision, Target (target).GetMedia().GetWriteLog()->GetRevision(), L"the log is as it was");
 
         AssertSucceeded (target.GetStorage().RestoreImageHistory (1, 0, images));
-        Assert::IsTrue  (Target (target).GetMedia().GetWriteLog()->Has (images.hardDisks[0].version));
+        Assert::IsTrue  (Target (target).GetMedia().GetWriteLog()->Has (images.hardDisks[0].writes.version));
     }
 
 

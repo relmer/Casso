@@ -84,6 +84,7 @@ HRESULT ReverseController::StartFromSaved (
     bool                      isSameSettings        = false;
     bool                      isAtLiveEnd           = false;
     bool                      isNewestHere          = false;
+    bool                      isRestoring           = false;
     size_t                    count                 = 0;
 
 
@@ -114,6 +115,8 @@ HRESULT ReverseController::StartFromSaved (
         count += segment.infos.size();
     }
 
+    isRestoring = true;
+
     hr = m_machine.GetStorage().RestoreImageHistory (m_keyframes.GetArena().GetNextId(), count, saved.images);
     CHR (hr);
 
@@ -127,6 +130,7 @@ HRESULT ReverseController::StartFromSaved (
     m_machine.GetDiskStore().SetMediaRetention (true);
 
     m_span.Start();
+    isRestoring = false;
 
     isNewestHere = m_keyframes.GetArena().GetInfo (m_keyframes.GetArena().GetCount() - 1).cycle == cpu->GetHistoryCycles();
 
@@ -139,5 +143,11 @@ HRESULT ReverseController::StartFromSaved (
     m_seeker.BecomeLive();
 
 Error:
+    //  Stop clears the drives' history only after m_span.Start.
+    if (FAILED (hr) && isRestoring)
+    {
+        m_machine.GetStorage().StopImageHistory();
+    }
+
     return hr;
 }

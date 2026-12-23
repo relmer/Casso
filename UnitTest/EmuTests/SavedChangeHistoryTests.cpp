@@ -8,6 +8,7 @@
 #include "Devices/BlockDevice/ScsiHardDisk.h"
 #include "Devices/Disk/ISavedImageDrive.h"
 #include "Devices/Disk/MountedImageState.h"
+#include "Devices/Disk/PackedImage.h"
 #include "Devices/Floppy35/Sony35Drive.h"
 #include "EmuTests/FakeDiskFileIo.h"
 #include "EmuTests/ShellHistoryRig.h"
@@ -17,6 +18,7 @@
 #include "Shell/ImageChangeMonitor.h"
 #include "Shell/MachineStateFile.h"
 #include "Shell/MachineStorage.h"
+#include "Shell/SavedHistory.h"
 #include "Shell/SavedImageLoader.h"
 #include "Config/UserConfigStore.h"
 #include "UiTests/InMemoryFileSystem.h"
@@ -45,6 +47,8 @@ namespace SavedChangeHistoryTests
     static constexpr const char  * kWozDiskPath  = "C:\\Disks\\Floppy.woz";
     static constexpr Byte          kFirstWrite   = 0x51;
     static constexpr Byte          kSecondWrite  = 0x52;
+    static constexpr Byte          kLaterWrite   = 0x53;
+    static constexpr Byte          kOtherMark    = 0x77;
 
 
 
@@ -138,6 +142,13 @@ namespace SavedChangeHistoryTests
 
         void SetFile (Byte mark)
         {
+            SetFile (GetPath(), mark);
+        }
+
+
+
+        void SetFile (const std::string & path, Byte mark)
+        {
             size_t             size  = (kind == Drive::HardDisk) ? kHardDisk : kDiskBytes;
             std::vector<Byte>  bytes (size, mark);
 
@@ -148,8 +159,8 @@ namespace SavedChangeHistoryTests
                 bytes = Woz35Builder::Build (bytes);
             }
 
-            io.stamps[GetPath()] = FileStamp { bytes.size(), mark };
-            io.files[GetPath()]  = std::move (bytes);
+            io.stamps[path] = FileStamp { bytes.size(), mark };
+            io.files[path]  = std::move (bytes);
         }
 
 
@@ -234,6 +245,35 @@ namespace SavedChangeHistoryTests
 
 
 
+        //  Another file put in the drive from the menu.
+        void Insert (const std::string & path)
+        {
+            Dispatch (kind == Drive::HardDisk ? IDM_HARDDISK_ATTACH : IDM_FLOPPY35_INSERT, std::format ("{} 0 {}", GetSlot(), path));
+            Assert::AreEqual (path, GetDrive().GetImagePath());
+        }
+
+
+
+        //  The machine goes on from a point behind live, and the disk is
+        //  written after it.
+        void GoOnFrom (uint64_t position)
+        {
+            Seek (position);
+            AssertSucceeded (GetController().GetSeeker().OnMachineChanged(), L"OnMachineChanged");
+            shell->GetMachine().GetRunner().StepOne();
+
+            if (kind == Drive::HardDisk)
+            {
+                WriteHardDisk (kLaterWrite, true);
+            }
+            else
+            {
+                WriteTrack (GetSony(), kLaterWrite);
+                shell->GetMachine().GetDiskStore().NotifyMediaChanged();
+            }
+        }
+
+
         //  The user's answer to the prompt about the changed file.
         void Answer (ChangeAction action)
         {
@@ -301,18 +341,25 @@ namespace SavedChangeHistoryTests
 
 
 
-        //  The machine as a state file, with its history.
-        std::vector<Byte> Save()
+        //  The machine as a state file, with its history. With
+        //  isEarlierVersion, the history has the version before this one.
+        std::vector<Byte> Save (bool isEarlierVersion = false)
         {
+            constexpr size_t   kVersionAt = 4;
             std::vector<Byte>  history;
             std::vector<Byte>  bytes;
-            uint64_t           resumeAt = 0;
+            uint64_t           resumeAt   = 0;
             MachineStateError  error;
 
 
 
             AssertSucceeded (shell->GetHistory().BuildSavedHistory (history, resumeAt), L"BuildSavedHistory");
             Assert::IsFalse (history.empty(), L"the state has history");
+
+            if (isEarlierVersion)
+            {
+                history[kVersionAt] = SavedHistory::kVersion - 1;
+            }
 
             AssertSucceeded (MachineStateFile::Build (shell->GetMachine(), std::vector<Byte>(), history, bytes, error), L"Build");
 
@@ -330,19 +377,6 @@ namespace SavedChangeHistoryTests
 
             AssertSucceeded (MachineStateFile::Parse (bytes, contents, error), L"Parse");
             AssertSucceeded (shell->ApplyMachineState (contents, error), L"ApplyMachineState");
-        }
-
-
-
-        bool CanSaveHistory()
-        {
-            std::vector<Byte>  history;
-            uint64_t           resumeAt = 0;
-
-
-
-            AssertSucceeded (shell->GetHistory().BuildSavedHistory (history, resumeAt), L"BuildSavedHistory");
-            return !history.empty();
         }
 
 
@@ -445,9 +479,17 @@ namespace SavedChangeHistoryTests
 
 
 
+            RunToSave (source, isFlushed, session);
+
+            return source.Save();
+        }
+
+
+        static void RunToSave (Rig & source, bool isFlushed, Session & session)
+        {
             source.Run (kFramesBefore / 2);
 
-            if (kind == Drive::HardDisk)
+            if (source.kind == Drive::HardDisk)
             {
                 source.WriteHardDisk (kFirstWrite, isFlushed);
             }
@@ -457,14 +499,12 @@ namespace SavedChangeHistoryTests
             session.earlySum = source.GetChecksum();
             source.Run (1);
 
-            if (kind == Drive::HardDisk)
+            if (source.kind == Drive::HardDisk)
             {
                 source.WriteHardDisk (kSecondWrite, isFlushed);
             }
 
             source.Run (kFramesBefore);
-
-            return source.Save();
         }
 
 
@@ -584,7 +624,6 @@ namespace SavedChangeHistoryTests
             CheckTravel (rig, session, GetSavedMark (kind));
 
             Assert::AreEqual (path, rig.GetDrive().GetImagePath(), L"and is on it after the travel");
-            Assert::IsFalse  (rig.CanSaveHistory(), L"history has the earlier path");
         }
 
 
@@ -606,7 +645,6 @@ namespace SavedChangeHistoryTests
             Assert::IsFalse  (rig.GetDrive().IsInMemory());
             Assert::AreEqual (rig.GetPath(), rig.GetDrive().GetImagePath());
             Assert::AreEqual (session.writes, rig.io.files.size(), L"no other file is written");
-            Assert::IsFalse  (rig.CanSaveHistory(), L"history has a disk that isn't in the drive");
         }
 
 
@@ -641,6 +679,394 @@ namespace SavedChangeHistoryTests
             Assert::AreEqual (rig.GetPath(), rig.GetDrive().GetImagePath());
             Assert::AreEqual (session.endSum, rig.GetChecksum());
             Assert::IsTrue   (rig.io.files[rig.GetPath()] == changed);
+        }
+
+
+        //  The state saved again after the answer, with its history, and
+        //  loaded into another machine with the same files. The history from
+        //  before the answer is there, with the disk of each point. Going on
+        //  from before it, the disk is written, and the changed file isn't.
+        static void AssertSavedAfterTheAnswer (Drive kind, ChangeAction action)
+        {
+            Rig                          rig      (kind, kNewMark);
+            Rig                          target   (kind, kOtherMark);
+            Session                      session;
+            ReverseResult                result;
+            std::vector<KeyframeBranch>  branches;
+            std::vector<Byte>            state;
+            std::vector<Byte>            changed;
+            std::string                  path;
+            size_t                       files    = 0;
+            Byte                         endMark  = (action == ChangeAction::KeepHeld) ? GetSavedMark (kind) : kNewMark;
+
+
+
+            LoadState    (rig, true, session);
+            AnswerAndRun (rig, action, session);
+
+            state   = rig.Save();
+            path    = rig.GetDrive().GetImagePath();
+            changed = rig.io.files[rig.GetPath()];
+            files   = rig.io.files.size();
+
+            target.io.files  = rig.io.files;
+            target.io.stamps = rig.io.stamps;
+            target.Load (state);
+
+            Assert::AreEqual (rig.GetOldest(),   target.GetOldest(),                 L"all of history is loaded");
+            Assert::AreEqual (session.end,       target.GetPosition());
+            Assert::AreEqual (session.endSum,    target.GetChecksum());
+            Assert::AreEqual (path,              target.GetDrive().GetImagePath());
+            Assert::IsFalse  (target.GetDrive().IsInMemory());
+
+            CheckTravel (target, session, endMark);
+
+            Assert::AreEqual (path,  target.GetDrive().GetImagePath());
+            Assert::AreEqual (files, target.io.files.size(), L"no other file is written");
+
+            target.GoOnFrom (session.early);
+            target.Run      (kFramesAfter);
+
+            Assert::AreEqual (kLaterWrite, target.ReadDisk());
+            Assert::IsTrue   (target.io.files[target.GetPath()] == changed, L"the changed file isn't written");
+
+            target.Seek (session.early);
+            Assert::AreEqual (GetEarlyMark (kind), target.ReadDisk());
+
+            target.GetArena().GetBranches (branches);
+            AssertSucceeded  (target.GetController().GetSeeker().SwitchBranch (branches[0].id, result), L"SwitchBranch");
+            Assert::AreEqual (endMark, target.ReadDisk());
+            Assert::AreEqual (path, target.GetDrive().GetImagePath());
+            Assert::IsTrue   (target.io.files[target.GetPath()] == changed);
+
+            Assert::IsFalse  (target.Save().empty(), L"and is saved again");
+        }
+
+
+        static std::string GetOtherPath (Drive kind)
+        {
+            return (kind == Drive::HardDisk) ? "C:\\Disks\\Other.hdv" : (kind == Drive::Woz35) ? "C:\\Disks\\Other.woz" : "C:\\Disks\\Other.po";
+        }
+
+
+        //  A disk swapped for another from the menu, and the state saved with
+        //  history and loaded into another machine. With isChanged, another
+        //  program changed the first disk's file before the load, and it is
+        //  put in the drive from the menu after.
+        static void AssertASwapIsSaved (Drive kind, bool isChanged)
+        {
+            Rig                rig     (kind, kOldMark);
+            Rig                target  (kind, kOtherMark);
+            Session            session;
+            std::string        other   = GetOtherPath (kind);
+            std::vector<Byte>  state;
+            std::vector<Byte>  changed;
+
+
+
+            rig.SetFile (other, kNewMark);
+
+            RunToSave (rig, true, session);
+            session.before    = rig.GetPosition();
+            session.beforeSum = rig.GetChecksum();
+
+            rig.shell->GetMachine().GetRunner().StepOne();
+            rig.Insert (other);
+            rig.Run    (kFramesAfter);
+            session.end    = rig.GetPosition();
+            session.endSum = rig.GetChecksum();
+            state          = rig.Save();
+
+            target.io.files  = rig.io.files;
+            target.io.stamps = rig.io.stamps;
+
+            if (isChanged)
+            {
+                target.SetFile (kOtherMark);
+                changed = target.io.files[target.GetPath()];
+            }
+
+            target.Load (state);
+            Assert::AreEqual (rig.GetOldest(), target.GetOldest(), L"all of history is loaded");
+            Assert::AreEqual (other, target.GetDrive().GetImagePath());
+
+            CheckTravel (target, session, kNewMark);
+
+            if (isChanged)
+            {
+                target.Insert (target.GetPath());
+                target.Run    (1);
+                Assert::AreEqual (kOtherMark, target.ReadDisk());
+            }
+
+            target.GoOnFrom (session.early);
+            target.Run      (1);
+            Assert::AreEqual (kLaterWrite, target.ReadDisk());
+
+            if (isChanged)
+            {
+                Assert::IsTrue (target.io.files[target.GetPath()] == changed, L"the changed file isn't written");
+            }
+            else
+            {
+                Assert::AreEqual (target.GetPath(), target.GetDrive().GetImagePath());
+                Assert::IsFalse  (target.GetDrive().IsInMemory(), L"the disk is on its file");
+            }
+
+            Assert::IsTrue (target.io.files[other] == rig.io.files[other], L"the other disk isn't written");
+        }
+
+
+        TEST_METHOD (HistoryIsSavedAfterKeepingAHardDisk)
+        {
+            AssertSavedAfterTheAnswer (Drive::HardDisk, ChangeAction::KeepHeld);
+        }
+
+
+        TEST_METHOD (HistoryIsSavedAfterKeepingA35InchDisk)
+        {
+            AssertSavedAfterTheAnswer (Drive::Floppy35, ChangeAction::KeepHeld);
+        }
+
+
+        TEST_METHOD (HistoryIsSavedAfterKeepingAWozDisk)
+        {
+            AssertSavedAfterTheAnswer (Drive::Woz35, ChangeAction::KeepHeld);
+        }
+
+
+        TEST_METHOD (HistoryIsSavedAfterUsingAChangedHardDiskFile)
+        {
+            AssertSavedAfterTheAnswer (Drive::HardDisk, ChangeAction::ReloadInPlace);
+        }
+
+
+        TEST_METHOD (HistoryIsSavedAfterUsingAChanged35InchDiskFile)
+        {
+            AssertSavedAfterTheAnswer (Drive::Floppy35, ChangeAction::ReloadInPlace);
+        }
+
+
+        TEST_METHOD (HistoryIsSavedAfterUsingAChangedWozFile)
+        {
+            AssertSavedAfterTheAnswer (Drive::Woz35, ChangeAction::ReloadInPlace);
+        }
+
+
+        TEST_METHOD (HistoryIsSavedAfterAHardDiskSwap)
+        {
+            AssertASwapIsSaved (Drive::HardDisk, false);
+        }
+
+
+        TEST_METHOD (HistoryIsSavedAfterA35InchDiskSwap)
+        {
+            AssertASwapIsSaved (Drive::Floppy35, false);
+        }
+
+
+        TEST_METHOD (HistoryIsSavedAfterAWozDiskSwap)
+        {
+            AssertASwapIsSaved (Drive::Woz35, false);
+        }
+
+
+        TEST_METHOD (ASwappedOutHardDiskIsNotWrittenOverAChangedFile)
+        {
+            AssertASwapIsSaved (Drive::HardDisk, true);
+        }
+
+
+        TEST_METHOD (ASwappedOut35InchDiskIsNotWrittenOverAChangedFile)
+        {
+            AssertASwapIsSaved (Drive::Floppy35, true);
+        }
+
+
+        TEST_METHOD (ASwappedOutWozDiskIsNotWrittenOverAChangedFile)
+        {
+            AssertASwapIsSaved (Drive::Woz35, true);
+        }
+
+
+        //  A 3.5-inch disk ejected during the history, and the drive empty when
+        //  the state is saved.
+        TEST_METHOD (HistoryIsSavedAfterA35InchDiskIsEjected)
+        {
+            Rig                rig    (Drive::Floppy35, kOldMark);
+            Rig                target (Drive::Floppy35, kOldMark);
+            uint64_t           early  = 0;
+            std::vector<Byte>  state;
+
+
+
+            rig.Run (kFramesBefore);
+            early = rig.GetPosition();
+
+            rig.shell->GetMachine().GetRunner().StepOne();
+            rig.Dispatch (IDM_FLOPPY35_EJECT, std::format ("{} 0", kDiskSlot));
+            rig.Run (kFramesAfter);
+            state = rig.Save();
+
+            target.Load (state);
+            Assert::IsFalse  (target.GetSony().HasDisk());
+
+            target.Seek (early);
+            Assert::AreEqual (kOldMark, target.ReadDisk());
+            Assert::AreEqual (target.GetPath(), target.GetDrive().GetImagePath());
+
+            target.ReplayToLive();
+            Assert::IsFalse  (target.GetSony().HasDisk());
+        }
+
+
+        //  A drive's saved history with a part missing, or for another disk, is
+        //  bad data, and the drive is as it was.
+        TEST_METHOD (ADamaged35InchDriveHistoryIsBadData)
+        {
+            constexpr uint64_t    kUnknownId = 99;
+            Rig                   rig     (Drive::Floppy35, kOldMark);
+            MachineStorage      & storage = rig.shell->GetMachine().GetStorage();
+            std::vector<Byte>     partial (BlockDeviceMedia::kBlockBytes, 0);
+            uint64_t              sum     = 0;
+            SavedImageHistory     images;
+            SavedImageHistory     damaged;
+            auto                  assertBad = [&storage, &damaged] (const wchar_t * what)
+            {
+                Assert::AreEqual (HRESULT_FROM_WIN32 (ERROR_INVALID_DATA), storage.RestoreImageHistory (1, 1, damaged), what);
+            };
+
+
+
+            rig.Run (kFramesBefore);
+            rig.shell->GetMachine().GetRunner().StepOne();
+            rig.SetFile (GetOtherPath (rig.kind), kNewMark);
+            rig.Insert  (GetOtherPath (rig.kind));
+            sum = rig.GetChecksum();
+
+            AssertSucceeded  (storage.SaveImageHistory (std::vector<uint64_t> { rig.GetArena().GetInfo (0).id }, images), L"SaveImageHistory");
+            Assert::AreEqual<size_t> (1, images.floppies35[0].retained.size());
+
+            damaged = images;
+            damaged.floppies35[0].keyframeIds[0] = kUnknownId;
+            assertBad (L"a keyframe's disk isn't there");
+
+            damaged = images;
+            damaged.floppies35[0].retained[0].mediaId = damaged.floppies35[0].mediaId;
+            assertBad (L"two disks have one number");
+
+            damaged = images;
+            damaged.floppies35[0].paths.clear();
+            assertBad (L"the disk in the drive has no path");
+
+            damaged = images;
+            AssertSucceeded (PackedImage::Pack (partial, damaged.floppies35[0].retained[0].image), L"Pack");
+            assertBad (L"the image isn't a disk's size");
+
+            damaged.floppies35[0].retained[0].isWoz = true;
+            assertBad (L"the image isn't a WOZ file");
+
+            Assert::AreEqual (sum, rig.GetChecksum());
+            Assert::AreEqual<size_t> (1, rig.GetSony().GetHistoryCount());
+        }
+
+
+        //  A 3.5-inch disk written during the history, which has the disk from
+        //  before the write and from after it.
+        TEST_METHOD (HistoryIsSavedWithAWritten35InchDisk)
+        {
+            for (Drive kind : { Drive::Floppy35, Drive::Woz35 })
+            {
+                Rig                rig    (kind, kOldMark);
+                Rig                target (kind, kOtherMark);
+                uint64_t           early  = 0;
+                std::vector<Byte>  state;
+
+
+
+                rig.Run (kFramesBefore);
+                early = rig.GetPosition();
+
+                rig.shell->GetMachine().GetRunner().StepOne();
+                WriteTrack (rig.GetSony(), kWriteMark);
+                rig.shell->GetMachine().GetDiskStore().NotifyMediaChanged();
+                rig.Run (kFramesAfter);
+                state = rig.Save();
+
+                target.io.files  = rig.io.files;
+                target.io.stamps = rig.io.stamps;
+                target.Load (state);
+                Assert::AreEqual (kWriteMark, target.ReadDisk());
+
+                target.Seek (early);
+                Assert::AreEqual (kOldMark, target.ReadDisk());
+
+                target.ReplayToLive();
+                Assert::AreEqual (kWriteMark, target.ReadDisk());
+
+                target.GoOnFrom (early);
+                Assert::AreEqual (kLaterWrite, ReadFile (target, target.GetPath()));
+            }
+        }
+
+
+        //  The disk's new file is changed too, by the next load, which saves
+        //  the disk to another one: history has the disk under its first path.
+        TEST_METHOD (HistoryLoadsWithADiskThatMovesAgain)
+        {
+            Rig                rig     (Drive::HardDisk, kNewMark);
+            Rig                target  (Drive::HardDisk, kOtherMark);
+            Session            session;
+            std::string        path;
+            std::vector<Byte>  state;
+
+
+
+            LoadState    (rig, true, session);
+            AnswerAndRun (rig, ChangeAction::KeepHeld, session);
+
+            rig.shell->GetMachine().GetRunner().StepOne();
+            rig.WriteHardDisk (kLaterWrite, false);
+            rig.Run (1);
+            session.end    = rig.GetPosition();
+            session.endSum = rig.GetChecksum();
+            state          = rig.Save();
+            path           = rig.GetDrive().GetImagePath();
+
+            target.io.files  = rig.io.files;
+            target.io.stamps = rig.io.stamps;
+            target.SetFile (path, kOtherMark);
+            target.Load    (state);
+
+            Assert::AreNotEqual (path, target.GetDrive().GetImagePath());
+            Assert::AreEqual    (target.GetPath(), target.GetMedia().GetFirstPath());
+            CheckTravel (target, session, kLaterWrite);
+        }
+
+
+        //  A history section with the version before this one isn't loaded, and
+        //  the state is.
+        TEST_METHOD (HistoryOfTheEarlierVersionIsNotLoaded)
+        {
+            Rig                rig     (Drive::HardDisk, kNewMark);
+            Rig                target  (Drive::HardDisk, kOtherMark);
+            Session            session;
+            std::vector<Byte>  state;
+
+
+
+            LoadState    (rig, true, session);
+            AnswerAndRun (rig, ChangeAction::ReloadInPlace, session);
+            state = rig.Save (true);
+
+            target.io.files  = rig.io.files;
+            target.io.stamps = rig.io.stamps;
+            target.Load (state);
+
+            Assert::AreEqual (rig.shell->GetMachine().GetCpu()->GetX(), target.shell->GetMachine().GetCpu()->GetX(), L"the state is loaded");
+            Assert::AreEqual (kNewMark, target.ReadDisk());
+            Assert::AreEqual (target.GetPosition(), target.GetOldest(), L"history begins at the load");
+            Assert::IsTrue   (target.shell->GetHistory().IsRecording());
         }
 
 
@@ -790,8 +1216,7 @@ namespace SavedChangeHistoryTests
 
 
         //  A 3.5-inch disk has a track that wasn't flushed when it is saved
-        //  to its new file. The save flushes the track, and a replay across it
-        //  matches.
+        //  to its new file. A replay across the save matches.
         TEST_METHOD (KeepingADiskWithAnUnflushedTrackKeepsHistory)
         {
             for (Drive kind : { Drive::Floppy35, Drive::Woz35 })

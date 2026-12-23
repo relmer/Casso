@@ -67,8 +67,10 @@ public:
     //  the earlier path loads too.
     virtual HRESULT  SaveToNewFile (IDiskFileIo & fileIo, const std::string & path) = 0;
 
-    //  Whether SaveToNewFile changed the disk's path.
-    virtual bool     HasFormerPaths () const = 0;
+    //  The paths the disk had before SaveToNewFile changed them, from the
+    //  first, which its keyframes have.
+    virtual const std::vector<std::string>  & GetFormerPaths () const = 0;
+    virtual void                              SetFormerPaths (const std::vector<std::string> & paths) = 0;
 
     //  Takes the disk off its file, with the writes the file doesn't have.
     virtual HRESULT  MoveToMemory  (IDiskFileIo & fileIo) = 0;

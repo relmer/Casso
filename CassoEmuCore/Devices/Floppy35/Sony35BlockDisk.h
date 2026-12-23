@@ -53,11 +53,12 @@ public:
     HRESULT  ReturnToFile  (IDiskFileIo & fileIo, bool isFileChanged) override;
 
     //  A ProDOS-order file, whatever the first one's format was.
-    HRESULT  SaveToNewFile    (IDiskFileIo & fileIo, const std::string & path) override;
-    bool     HasFormerPaths   () const override { return m_media.HasFormerPaths(); }
-    HRESULT  MoveToMemory     (IDiskFileIo & fileIo) override;
-    bool     HasPendingWrites () const override { return m_media.HasPendingWrites(); }
-    bool     HasChangedOnHost () override { return m_media.HasChangedOnHost(); }
+    HRESULT                           SaveToNewFile    (IDiskFileIo & fileIo, const std::string & path) override;
+    const std::vector<std::string>  & GetFormerPaths   () const override { return m_media.GetFormerPaths(); }
+    void                              SetFormerPaths   (const std::vector<std::string> & paths) override { m_media.SetFormerPaths (paths); }
+    HRESULT                           MoveToMemory     (IDiskFileIo & fileIo) override;
+    bool                              HasPendingWrites () const override { return m_media.HasPendingWrites(); }
+    bool                              HasChangedOnHost () override { return m_media.HasChangedOnHost(); }
 
     HRESULT  SaveImage         (SavedImage & outImage) override;
     HRESULT  ReturnSavedToFile (IDiskFileIo & fileIo, const WriteProtectInfo & hostProtect, bool hasUnflushedWrites) override;
