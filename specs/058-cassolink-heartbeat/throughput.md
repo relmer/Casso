@@ -6,8 +6,10 @@ column is from the code ahead of any change to the protocol or the Apple program
 - **Computed in guest time**: the rows with the speed "Guest time", by the unit
   tests of `UnitTest/CassoLink/CassoLinkGuestThroughputTests.cpp`. The bytes on
   the line are divided by the Apple's seconds at 1 MHz, or at a //c Plus's fast
-  speed where the program turns it on. They are the same on every run, and take
-  seconds to compute.
+  speed where the program turns it on. They are the same on every run. The
+  script sets `CASSO_LINK_THROUGHPUT_FULL`, which has each test move several
+  tracks or runs of blocks. Without it, as in the unit suite, a test moves a
+  short sample whose rate isn't for this table.
 - **Measured in real time**: every other row. The Casso ones are from scenarios
   since removed. The MAME ones are measured again with `-Mame`, and the real //c
   with the owner at the machine.
@@ -21,17 +23,17 @@ line, both the data and the protocol's bytes.
 | Machine | Transport | Speed | Operation | Before | After |
 |---|---|---|---|---|---|
 | Casso //e | Serial, 115,200 baud | Guest time | Write 5.25 disk | not measured | 2.60 to, 0.12 from, 24% busy |
-| Casso //e | Serial, 115,200 baud | Guest time | Read 5.25 disk | not measured | 0.04 to, 5.61 from, 50% busy |
-| Casso //e | Serial, 115,200 baud | Guest time | Write 800K blocks | not measured | 2.92 to, 0.06 from, 26% busy |
-| Casso //e | Serial, 115,200 baud | Guest time | Read 800K blocks | not measured | 0.00 to, 3.42 from, 30% busy |
+| Casso //e | Serial, 115,200 baud | Guest time | Read 5.25 disk | not measured | 0.03 to, 5.56 from, 50% busy |
+| Casso //e | Serial, 115,200 baud | Guest time | Write 800K blocks | not measured | 3.16 to, 0.06 from, 29% busy |
+| Casso //e | Serial, 115,200 baud | Guest time | Read 800K blocks | not measured | 0.00 to, 3.44 from, 31% busy |
 | Casso //c | Serial, 115,200 baud | Guest time | Write 5.25 disk | not measured | 2.60 to, 0.12 from, 24% busy |
-| Casso //c | Serial, 115,200 baud | Guest time | Read 5.25 disk | not measured | 0.04 to, 5.61 from, 50% busy |
-| Casso //c | Serial, 115,200 baud | Guest time | Write 800K blocks | not measured | 2.92 to, 0.06 from, 26% busy |
-| Casso //c | Serial, 115,200 baud | Guest time | Read 800K blocks | not measured | 0.00 to, 3.42 from, 30% busy |
+| Casso //c | Serial, 115,200 baud | Guest time | Read 5.25 disk | not measured | 0.03 to, 5.55 from, 50% busy |
+| Casso //c | Serial, 115,200 baud | Guest time | Write 800K blocks | not measured | 3.15 to, 0.06 from, 29% busy |
+| Casso //c | Serial, 115,200 baud | Guest time | Read 800K blocks | not measured | 0.00 to, 3.44 from, 31% busy |
 | Casso //c Plus | Serial, 115,200 baud | Guest time | Write 5.25 disk | not measured | 3.75 to, 0.17 from, 35% busy |
-| Casso //c Plus | Serial, 115,200 baud | Guest time | Read 5.25 disk | not measured | 0.04 to, 6.20 from, 56% busy |
-| Casso //c Plus | Serial, 115,200 baud | Guest time | Write 800K blocks | not measured | 2.81 to, 0.06 from, 26% busy |
-| Casso //c Plus | Serial, 115,200 baud | Guest time | Read 800K blocks | not measured | 0.00 to, 3.78 from, 34% busy |
+| Casso //c Plus | Serial, 115,200 baud | Guest time | Read 5.25 disk | not measured | 0.04 to, 6.16 from, 55% busy |
+| Casso //c Plus | Serial, 115,200 baud | Guest time | Write 800K blocks | not measured | 3.06 to, 0.06 from, 28% busy |
+| Casso //c Plus | Serial, 115,200 baud | Guest time | Read 800K blocks | not measured | 0.00 to, 3.79 from, 34% busy |
 | Casso //e | Serial, 115,200 baud | Normal | Write 5.25 disk | 2.32 to, 0.11 from, 22% busy, 63 s | 2.11 to, 0.21 from, 21% busy, 71.2 s |
 | Casso //e | Serial, 115,200 baud | Normal | Read 5.25 disk | 0.03 to, 5.22 from, 47% busy, 28.2 s | 0.03 to, 5.21 from, 47% busy, 28.3 s |
 | Casso //e | Serial, 115,200 baud | Normal | Write 800K blocks | 2.91 to, 0.07 from, 26% busy, 282.1 s | 2.94 to, 0.07 from, 27% busy, 283.1 s |
@@ -104,9 +106,9 @@ change, so its real figures are from the "before" column.
 | Operation | //e guest | //e real | //c guest | //c real | //c Plus guest | //c Plus real |
 |---|---|---|---|---|---|---|
 | Write 5.25 disk | 2.60 | 2.11 | 2.60 | 2.33 | 3.75 | 3.21 |
-| Read 5.25 disk | 5.61 | 5.21 | 5.61 | 5.25 | 6.20 | 5.96 |
-| Write 800K blocks | 2.92 | 2.94 | 2.92 | 2.88 | 2.81 | 3.14 |
-| Read 800K blocks | 3.42 | 3.59 | 3.42 | 3.58 | 3.78 | 4.02 |
+| Read 5.25 disk | 5.56 | 5.21 | 5.55 | 5.25 | 6.16 | 5.96 |
+| Write 800K blocks | 3.16 | 2.94 | 3.15 | 2.88 | 3.06 | 3.14 |
+| Read 800K blocks | 3.44 | 3.59 | 3.44 | 3.58 | 3.79 | 4.02 |
 
 - A guest-time figure is the rate of tracks or runs of blocks in a row. A real
   one is for a whole operation, so it includes the drive's start, the first
@@ -115,8 +117,10 @@ change, so its real figures are from the "before" column.
   tracks took 59 s, which is about 2.5 KB/s.
 - A block read's guest-time figure starts after the trials of each stride, and
   is from one zone of the disk. A real one has each zone, with its trials.
-- The //c Plus's guest-time block write is 11% below the real one. The cause
-  isn't known.
+- The guest-time figures are from tests that share a machine, and move other
+  tracks and blocks than the first ones did. The first figures were 2.92 KB/s to
+  the //e and the //c and 2.81 to the //c Plus for a block write, from blocks in
+  another zone of the disk. The other figures changed by 1% or less.
 
 ## The first targets of SC-004
 
@@ -145,7 +149,8 @@ and 0.37 s on the line. That is 20 s for 35 tracks, and the target is 18.7 s.
 These two tables are from the matrix over loopback TCP in real time. The matrix
 is now the unit tests of `UnitTest/CassoLink/CassoLinkFastGuestMatrixTests.cpp`,
 on one virtual clock, with speeds of 1x, 50x, 100x, and 100x only while the
-drive is in use. Every cell passes. Two cells over TCP are in
+drive is in use. A cell there reads and writes sectors. The file operations and
+whole tracks have separate tests. Every cell passes. Two cells over TCP are in
 `ScenarioTests/CassoLinkFastGuestTests.cpp`, and run on demand.
 
 `CassoLinkFastGuestTests` on the code of the "before" column, three runs of each

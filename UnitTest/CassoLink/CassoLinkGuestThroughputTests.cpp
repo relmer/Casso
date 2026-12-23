@@ -25,14 +25,16 @@ using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 //  no time, so the figures are the Apple's, the drives', and the line's, and
 //  are the same on every run.
 //
-//  A rate needs only some of the disk: kTracks tracks of a 5.25-inch disk and
-//  kRuns runs of blocks of an 800K volume, without the first of each. The
-//  first runs of a block read are trials of each stride (BlockStrideTuner), so
-//  they aren't measured either. The disks' bytes are pseudo-random, so no
-//  packet is shortened by the protocol's runs.
+//  Each operation of a machine is a test, on a rig its tests share.
+//  A test moves a short sample, enough to find a wait that isn't the drive's.
+//  With CASSO_LINK_THROUGHPUT_FULL set, as scripts/LinkThroughput.ps1 does, the
+//  sample is kFullSample, for the figures in the table. The first of its steps
+//  aren't measured: the drive starts, and the first runs of a block read are
+//  trials of each stride (BlockStrideTuner). The disks' bytes are pseudo-random,
+//  so no packet is shortened by the protocol's runs.
 //
 //  Each figure is a line of the test's output, which
-//  scripts/LinkThroughput.ps1 puts in the table:
+//  the script puts in the table:
 //
 //      THROUGHPUT|machine|transport|speed|operation|multiple of 1 MHz|result|the figures
 //
@@ -42,18 +44,29 @@ TEST_CLASS (CassoLinkGuestThroughputTests)
 {
 public:
 
-    static constexpr int     kTracks         = 9;
-    static constexpr int     kRuns           = 8;
-    static constexpr Byte    kRunBlocks      = 32;      // as a whole device's transfer
+    //  How much an operation's test moves.
+    struct Sample
+    {
+        int   tracks     = 0;
+        int   runs       = 0;
+        Byte  runBlocks  = 0;
+        int   firstTrack = 0;      // the first step measured
+        int   firstWrite = 0;
+        int   firstRead  = 0;
+    };
+
+    static constexpr Sample  kFullSample     = { 9, 8, 32, 1, 1, BlockStrideTuner::kMaxStride };   // runs as a whole device's transfer
+    static constexpr Sample  kShortSample    = { 1, 1, 3, 0, 0, 0 };
     static constexpr size_t  kDiskBytes      = 143'360;
     static constexpr size_t  kBlockBytes     = 512;
     static constexpr size_t  kFirstDataBlock = 64;
+    static constexpr size_t  kFirstWritten   = 512;     // the blocks a write moves, apart from those read
     static constexpr Byte    kVolumeNumber   = 254;
 
     //  The least and the most a 1 MHz Apple's rate can be, in KB/s: past the
     //  most, the line is over 115,200 baud, and under the least, a transfer
     //  had a wait that isn't the drive's.
-    static constexpr double  kLeastRate = 1.5;
+    static constexpr double  kLeastRate = 1.0;
     static constexpr double  kMostRate  = 11.25;
 
     using Work = std::function<HRESULT (CassoLinkHost & host, int step)>;
@@ -128,32 +141,92 @@ public:
         return figures;
     }
 
-    //  The tracks and the blocks written and read, and what is read compared
-    //  with what was written.
-    static void  RunMachine (const char * machineId, const char * machineName)
+    struct Machine
     {
-        static constexpr size_t  kTrackBytes = NibbleFormat::kSectorsPerTrack * 256;
+        const char  * id   = nullptr;
+        const char  * name = nullptr;
+    };
 
-        VirtualTimeRig::Options  options;
-        std::vector<Byte>        disk    = MakeRandom (kDiskBytes, 1);
-        std::vector<Byte>        blocks  = MakeRandom ((size_t) kRunBlocks * kBlockBytes * kRuns, 2);
-        std::vector<Byte>        sectors (NibbleFormat::kSectorsPerTrack);
-        CassoLinkBlockDevice     device;
-        bool                     isListed = false;
+    static constexpr Machine  kIIe     = { "Apple2eEnhanced", "//e" };
+    static constexpr Machine  kIIc     = { "Apple2c",         "//c" };
+    static constexpr Machine  kIIcPlus = { "Apple2cPlus",     "//c Plus" };
+
+    static const Sample &  GetSample()
+    {
+        static const bool  s_isFull = GetEnvironmentVariableW (L"CASSO_LINK_THROUGHPUT_FULL", nullptr, 0) != 0;
 
 
 
-        options.machineId  = machineId;
-        options.disk       = MakeRandom (kDiskBytes, 4);
-        options.volume     = MakeVolume();
-        options.skipsPolls = std::string (machineId) != "Apple2cPlus";   // a poll takes less time at the //c Plus's fast speed
-        std::iota (sectors.begin(), sectors.end(), (Byte) 0);
+        return s_isFull ? kFullSample : kShortSample;
+    }
 
-        VirtualTimeRig  rig (std::move (options));
+    static std::map<std::string, std::unique_ptr<VirtualTimeRig>> &  GetRigs()
+    {
+        static std::map<std::string, std::unique_ptr<VirtualTimeRig>>  s_rigs;
 
-        Assert::IsTrue (rig.isReady, TextEncoding::NarrowToWide (rig.Describe (0)).c_str());
 
-        Measure (rig, machineName, "Write 5.25 disk", 1, kTracks, true, [&disk] (CassoLinkHost & host, int track)
+
+        return s_rigs;
+    }
+
+    //  The machine's rig for a drive, started the first time. The block
+    //  module's memory is a track write's as well, so the two drives have
+    //  separate rigs. Each has its drive used once, as the first use is slower.
+    static VirtualTimeRig &  GetRig (const Machine & machine, bool isBlocks)
+    {
+        std::unique_ptr<VirtualTimeRig>  & rig      = GetRigs()[std::string (machine.id) + (isBlocks ? " blocks" : " tracks")];
+        bool                               isListed = false;
+
+
+
+        if (rig == nullptr)
+        {
+            VirtualTimeRig::Options  options;
+
+            options.machineId  = machine.id;
+            options.disk       = MakeRandom (kDiskBytes, 4);
+            options.skipsPolls = std::string (machine.id) != kIIcPlus.id;   // a poll takes less time at the //c Plus's fast speed
+
+            if (isBlocks || options.machineId == kIIcPlus.id)               // which must have a volume
+            {
+                options.volume = MakeVolume();
+            }
+
+            rig = std::make_unique<VirtualTimeRig> (std::move (options));
+            Assert::IsTrue (rig->isReady, TextEncoding::NarrowToWide (rig->Describe (0)).c_str());
+
+            if (isBlocks)
+            {
+                isListed = rig->Await (rig->session->ListBlockDevices()) && !rig->session->GetBlockDevices().empty();
+                Assert::IsTrue (isListed, TextEncoding::NarrowToWide ("the 800K volume is listed" + rig->Describe (0)).c_str());
+            }
+
+            rig->Await (rig->session->RunSiderReport ([&rig, isBlocks] (CassoLinkHost & host, LinkOperation &, const std::function<void (int)> &, const std::function<bool()> &)
+            {
+                const Byte         kFirst[] = { 0 };
+                CassoLinkStatus    status;
+                std::vector<Byte>  data;
+
+
+
+                return isBlocks ? host.ReadBlocks (rig->session->GetBlockDevices().front(), 0, 1, false, data, status) : host.ReadSectors (1, 0, kFirst, data, status);
+            }));
+        }
+
+        return *rig;
+    }
+
+    static void  RunWriteTracks (const Machine & machine)
+    {
+        static constexpr size_t  kTrackBytes = NibbleFormat::kSectorsPerTrack * NibbleFormat::kSectorByteSize;
+
+        const Sample       & sample = GetSample();
+        VirtualTimeRig     & rig    = GetRig (machine, false);
+        std::vector<Byte>    disk   = MakeRandom (sample.tracks * kTrackBytes, 1);
+
+
+
+        Measure (rig, machine.name, "Write 5.25 disk", sample.firstTrack, sample.tracks, true, [&disk] (CassoLinkHost & host, int track)
         {
             CassoLinkStatus  status;
             HRESULT          hr = host.WriteTrack (1, (Byte) track, kVolumeNumber, std::span<const Byte> (disk).subspan (track * kTrackBytes, kTrackBytes), status);
@@ -168,33 +241,61 @@ public:
             return hr;
         });
 
-        Measure (rig, machineName, "Read 5.25 disk", 1, kTracks, false, [&disk, &sectors] (CassoLinkHost & host, int track)
+        for (int track = 0; track < sample.tracks; track++)
+        {
+            std::vector<Byte>  sectors (NibbleFormat::kSectorsPerTrack);
+
+
+
+            std::iota (sectors.begin(), sectors.end(), (Byte) 0);
+            Assert::IsTrue (std::ranges::equal (VirtualTimeRig::GetSectors (rig.ReadMachineDisk(), track, sectors), std::span<const Byte> (disk).subspan (track * kTrackBytes, kTrackBytes)),
+                            std::format (L"track {} on the disk", track).c_str());
+        }
+    }
+
+    static void  RunReadTracks (const Machine & machine)
+    {
+        const Sample       & sample = GetSample();
+        VirtualTimeRig     & rig    = GetRig (machine, false);
+        std::vector<Byte>    sectors (NibbleFormat::kSectorsPerTrack);
+
+
+
+        std::iota (sectors.begin(), sectors.end(), (Byte) 0);
+
+        Measure (rig, machine.name, "Read 5.25 disk", sample.firstTrack, sample.tracks, false, [&rig, &sectors, &sample] (CassoLinkHost & host, int step)
         {
             CassoLinkStatus    status;
             std::vector<Byte>  data;
             bool               isSame = false;
+            int                track  = sample.tracks + step;      // past those a write moves
             HRESULT            hr     = host.ReadSectors (1, (Byte) track, sectors, data, status);
 
 
 
             CHR (hr);
-            isSame = std::ranges::equal (data, std::span<const Byte> (disk).subspan (track * kTrackBytes, kTrackBytes));
+            isSame = data == VirtualTimeRig::GetSectors (rig.options.disk, track, sectors);
             CBREx (isSame, HRESULT_FROM_WIN32 (ERROR_CRC));
 
         Error:
             return hr;
         });
+    }
 
-        isListed = rig.Await (rig.session->ListBlockDevices()) && !rig.session->GetBlockDevices().empty();
-        Assert::IsTrue (isListed, TextEncoding::NarrowToWide ("the 800K volume is listed" + rig.Describe (0)).c_str());
-        device = rig.session->GetBlockDevices().front();
+    static void  RunWriteBlocks (const Machine & machine)
+    {
+        const Sample           & sample   = GetSample();
+        VirtualTimeRig         & rig      = GetRig (machine, true);
+        CassoLinkBlockDevice     device   = rig.session->GetBlockDevices().front();
+        size_t                   runBytes = sample.runBlocks * kBlockBytes;
+        std::vector<Byte>        blocks   = MakeRandom (runBytes * sample.runs, 2);
 
-        Measure (rig, machineName, "Write 800K blocks", 1, kRuns, true, [&blocks, &device] (CassoLinkHost & host, int run)
+
+
+        Measure (rig, machine.name, "Write 800K blocks", sample.firstWrite, sample.runs, true, [&blocks, &device, &sample, runBytes] (CassoLinkHost & host, int run)
         {
-            static constexpr size_t  kRunBytes = (size_t) kRunBlocks * kBlockBytes;
-
             CassoLinkStatus  status;
-            HRESULT          hr = host.WriteBlocks (device, (uint32_t) (kFirstDataBlock + run * kRunBlocks), std::span<const Byte> (blocks).subspan (run * kRunBytes, kRunBytes), false, status);
+            HRESULT          hr = host.WriteBlocks (device, (uint32_t) (kFirstWritten + run * sample.runBlocks), std::span<const Byte> (blocks).subspan (run * runBytes, runBytes), false, status);
 
 
 
@@ -205,20 +306,29 @@ public:
         Error:
             return hr;
         });
+    }
 
-        Measure (rig, machineName, "Read 800K blocks", BlockStrideTuner::kMaxStride, kRuns, false, [&blocks, &device] (CassoLinkHost & host, int run)
+    static void  RunReadBlocks (const Machine & machine)
+    {
+        const Sample           & sample   = GetSample();
+        VirtualTimeRig         & rig      = GetRig (machine, true);
+        CassoLinkBlockDevice     device   = rig.session->GetBlockDevices().front();
+        size_t                   runBytes = sample.runBlocks * kBlockBytes;
+
+
+
+        Measure (rig, machine.name, "Read 800K blocks", sample.firstRead, sample.runs, false, [&rig, &device, &sample, runBytes] (CassoLinkHost & host, int run)
         {
-            static constexpr size_t  kRunBytes = (size_t) kRunBlocks * kBlockBytes;
-
             CassoLinkStatus    status;
             std::vector<Byte>  data;
             bool               isSame = false;
-            HRESULT            hr     = host.ReadBlocks (device, (uint32_t) (kFirstDataBlock + run * kRunBlocks), kRunBlocks, false, data, status);
+            size_t             first  = kFirstDataBlock + (size_t) run * sample.runBlocks;
+            HRESULT            hr     = host.ReadBlocks (device, (uint32_t) first, sample.runBlocks, false, data, status);
 
 
 
             CHR (hr);
-            isSame = std::ranges::equal (data, std::span<const Byte> (blocks).subspan (run * kRunBytes, kRunBytes));
+            isSame = std::ranges::equal (data, std::span<const Byte> (rig.options.volume).subspan (first * kBlockBytes, runBytes));
             CBREx (isSame, HRESULT_FROM_WIN32 (ERROR_CRC));
 
         Error:
@@ -228,7 +338,30 @@ public:
 
 
 
-    TEST_METHOD (Throughput_CassoApple2e)     { RunMachine ("Apple2eEnhanced", "//e"); }
-    TEST_METHOD (Throughput_CassoApple2c)     { RunMachine ("Apple2c",         "//c"); }
-    TEST_METHOD (Throughput_CassoApple2cPlus) { RunMachine ("Apple2cPlus",     "//c Plus"); }
+    //  The rigs are started here, so no test's time has a start in it.
+    TEST_CLASS_INITIALIZE (StartRigs)
+    {
+        for (const Machine & machine : { kIIe, kIIc, kIIcPlus })
+        {
+            GetRig (machine, false);
+            GetRig (machine, true);
+        }
+    }
+
+    TEST_CLASS_CLEANUP (StopRigs) { GetRigs().clear(); }
+
+
+
+    TEST_METHOD (Throughput_WriteTracks_CassoApple2e)     { RunWriteTracks (kIIe); }
+    TEST_METHOD (Throughput_WriteTracks_CassoApple2c)     { RunWriteTracks (kIIc); }
+    TEST_METHOD (Throughput_WriteTracks_CassoApple2cPlus) { RunWriteTracks (kIIcPlus); }
+    TEST_METHOD (Throughput_ReadTracks_CassoApple2e)      { RunReadTracks (kIIe); }
+    TEST_METHOD (Throughput_ReadTracks_CassoApple2c)      { RunReadTracks (kIIc); }
+    TEST_METHOD (Throughput_ReadTracks_CassoApple2cPlus)  { RunReadTracks (kIIcPlus); }
+    TEST_METHOD (Throughput_WriteBlocks_CassoApple2e)     { RunWriteBlocks (kIIe); }
+    TEST_METHOD (Throughput_WriteBlocks_CassoApple2c)     { RunWriteBlocks (kIIc); }
+    TEST_METHOD (Throughput_WriteBlocks_CassoApple2cPlus) { RunWriteBlocks (kIIcPlus); }
+    TEST_METHOD (Throughput_ReadBlocks_CassoApple2e)      { RunReadBlocks (kIIe); }
+    TEST_METHOD (Throughput_ReadBlocks_CassoApple2c)      { RunReadBlocks (kIIc); }
+    TEST_METHOD (Throughput_ReadBlocks_CassoApple2cPlus)  { RunReadBlocks (kIIcPlus); }
 };

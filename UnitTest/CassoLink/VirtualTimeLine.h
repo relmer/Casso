@@ -34,20 +34,25 @@
 //
 //  With the program in its wait for a byte and none on the line, the polls
 //  left in a round of 256 are added to its counter in one step rather than
-//  run. The end of each round runs as assembled, with its measure of the
-//  silence and its check for a key. The machine's cycle counter doesn't count
-//  the polls passed over, and the drive doesn't turn during them.
+//  run, and whole rounds are added to its counts of the silence the same way.
+//  The round that ends a gap between heartbeats runs as assembled, and so does
+//  each one with a key pressed. The machine's cycle counter doesn't count the
+//  polls passed over, and the drive doesn't turn during them.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 class VirtualTimeLine : public IByteStream
 {
 public:
-    static constexpr int       kPort       = 2;
-    static constexpr uint64_t  kUsPerMs    = 1000;
-    static constexpr uint64_t  kStepUs     = 250;
-    static constexpr uint64_t  kPollCycles = 16;      // gbwait's loop on the 6551
-    static constexpr Byte      kLastPoll   = 0xFF;    // tmo before the poll that ends a round
+    static constexpr int       kPort        = 2;
+    static constexpr uint64_t  kUsPerMs     = 1000;
+    static constexpr uint64_t  kStepUs      = 250;
+    static constexpr uint64_t  kFastStepUs  = 1000;    // a step at a multiple of 1 MHz, which has more cycles in it
+    static constexpr uint64_t  kPollCycles  = 16;      // gbwait's loop on the 6551
+    static constexpr Byte      kLastPoll    = 0xFF;    // tmo before the poll that ends a round
+    static constexpr uint64_t  kRoundCycles = 256 * kPollCycles + 84;   // a round's polls, and gbround's count of it
+    static constexpr Word      kKeyboard    = 0xC000;
+    static constexpr Byte      kKeyDown     = 0x80;
 
     //  A write the PC made: its length, its first bytes, and its time.
     struct LineWrite
@@ -68,6 +73,9 @@ public:
         m_waitAddress   = m_symbols.at ("gbwait");
         m_pollAddress   = m_symbols.at ("tmo");
         m_waitedAddress = m_symbols.at ("waited");
+        m_elAddress     = m_symbols.at ("el");
+        m_gapAddress    = m_symbols.at ("gap");
+        m_quietAddress  = m_symbols.at ("quietn");
         m_clockHz       = (double) m_machine.GetConfig().clockSpeed;
     }
 
@@ -103,6 +111,20 @@ public:
         m_fault.reset();
         m_faultCommand = command;
         m_lateMs       = ms;
+    }
+
+    //  What the machine has sent so far, dropped.
+    void  DropReceived()
+    {
+        std::vector<Byte>  bytes (m_end->GetReadableCount());
+        size_t             count = 0;
+
+
+
+        if (!bytes.empty())
+        {
+            AssertSucceeded (m_end->Read (bytes.data(), bytes.size(), 0, count));
+        }
     }
 
     int                             GetFaultsApplied () const { return m_applied; }
@@ -161,7 +183,7 @@ public:
     {
         for (uint64_t left = us; left != 0;)
         {
-            uint64_t  step = (std::min) (left, kStepUs);
+            uint64_t  step = (std::min) (left, GetStepUs());
 
 
 
@@ -173,10 +195,15 @@ public:
     //  A wait of the session's with no line open.
     void  WaitIdle (uint64_t us)
     {
-        for (uint64_t spent = 0; spent < us; spent += kStepUs)
+        for (uint64_t left = us; left != 0;)
         {
+            uint64_t  step = (std::min) (left, GetStepUs());
+
+
+
             ParkWhenDone();
-            RunStep (kStepUs);
+            RunStep (step);
+            left -= step;
         }
     }
 
@@ -251,7 +278,7 @@ public:
 
         while (!IsClosed() && (m_nowUs < m_readsAtUs || m_end->GetReadableCount() == 0) && m_nowUs < deadline)
         {
-            RunStep ((std::min) (deadline - m_nowUs, kStepUs));
+            RunStep ((std::min) (deadline - m_nowUs, GetStepUs()));
             ParkWhenDone();
         }
 
@@ -303,6 +330,8 @@ private:
             m_changed.wait (guard, [this] () { return m_isRunning; });
         }
     }
+
+    uint64_t  GetStepUs() const { return m_multiple > 1.0 ? kFastStepUs : kStepUs; }
 
     void  RunStep (uint64_t us)
     {
@@ -361,8 +390,9 @@ private:
     //  in either direction.
     uint64_t  PassPolls()
     {
-        uint64_t  polls = 0;
-        Byte      count = 0;
+        uint64_t  rounds = 0;
+        uint64_t  polls  = 0;
+        Byte      count  = 0;
 
 
 
@@ -371,12 +401,50 @@ private:
             return 0;
         }
 
-        count = m_machine.GetCpu()->ReadByte (m_pollAddress);
-        polls = (std::min) ((uint64_t) (kLastPoll - count), (uint64_t) m_owed / kPollCycles);
+        rounds = PassRounds();
+        count  = m_machine.GetCpu()->ReadByte (m_pollAddress);
+        polls  = (std::min) ((uint64_t) (kLastPoll - count), ((uint64_t) m_owed - rounds * kRoundCycles) / kPollCycles);
 
         m_machine.GetCpu()->WriteByte (m_pollAddress, (Byte) (count + polls));
 
-        return polls * kPollCycles;
+        return rounds * kRoundCycles + polls * kPollCycles;
+    }
+
+    //  The whole rounds in the cycles owed added to the program's counts, up to
+    //  the one before the gap's last, and how many there were.
+    uint64_t  PassRounds()
+    {
+        static constexpr uint64_t  kMostCounted = 0xFFFF;
+
+        uint64_t  elapsed = ReadWord (m_elAddress);
+        uint64_t  gap     = ReadWord (m_gapAddress);
+        uint64_t  quiet   = ReadWord (m_quietAddress);
+        uint64_t  rounds  = (uint64_t) m_owed / kRoundCycles;
+
+
+
+        if (rounds == 0 || elapsed + 1 >= gap || quiet + rounds >= kMostCounted || (m_machine.GetCpu()->ReadByte (kKeyboard) & kKeyDown) != 0)
+        {
+            return 0;
+        }
+
+        rounds = (std::min) (rounds, gap - elapsed - 1);
+
+        WriteWord (m_elAddress,    (Word) (elapsed + rounds));
+        WriteWord (m_quietAddress, (Word) (quiet + rounds));
+
+        return rounds;
+    }
+
+    Word  ReadWord (Word address)
+    {
+        return (Word) (m_machine.GetCpu()->ReadByte (address) | (m_machine.GetCpu()->ReadByte ((Word) (address + 1)) << 8));
+    }
+
+    void  WriteWord (Word address, Word value)
+    {
+        m_machine.GetCpu()->WriteByte (address,              (Byte) (value & 0xFF));
+        m_machine.GetCpu()->WriteByte ((Word) (address + 1), (Byte) (value >> 8));
     }
 
     //  Whether the wait has gone on for a round with no byte, by which time
@@ -407,6 +475,9 @@ private:
     Word                                    m_waitAddress   = 0;
     Word                                    m_pollAddress   = 0;
     Word                                    m_waitedAddress = 0;
+    Word                                    m_elAddress     = 0;
+    Word                                    m_gapAddress    = 0;
+    Word                                    m_quietAddress  = 0;
     uint64_t                                m_nowUs         = kUsPerMs * kUsPerMs;
     uint64_t                                m_readsAtUs     = 0;
     uint64_t                                m_limitUs       = 0;

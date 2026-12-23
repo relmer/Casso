@@ -9,6 +9,8 @@
 #include "Devices/Disk/DiskImageStore.h"
 #include "Machines/Apple2/Common/AppleKeyboard.h"
 #include "Machines/Apple2/Common/Dos33Volume.h"
+#include "Machines/Apple2/Common/NibbleFormat.h"
+#include "Machines/Apple2/Common/SectorInterleave.h"
 #include "Machines/Apple2/Common/SuperSerialCard.h"
 #include "Seams/IByteStreamFactory.h"
 #include "InMemoryCassoLinkFolder.h"
@@ -24,10 +26,11 @@
 //
 //  A CassoLink session, as Casso Explorer runs it, on a VirtualTimeLine to an
 //  emulated Apple: a //c or a //c Plus on its port 2, or an enhanced //e with
-//  a Super Serial Card in slot 2. The Apple runs the shim, and the session
-//  loads the program into it. The 5.25-inch disk is in drive 1, and `volume`,
-//  when there is one, in a UniDisk 3.5, or in the internal drive of a //c
-//  Plus, which must have one. The delays, the faults, and the speed start
+//  a Super Serial Card in slot 2. The Apple runs the shim, and the program is
+//  put in its memory and started, as the shim starts it once it is loaded. With
+//  `loadsProgram`, the session loads it. The 5.25-inch disk is in drive 1, and
+//  `volume`, when there is one, in a UniDisk 3.5, or in the internal drive of a
+//  //c Plus, which must have one. The delays, the faults, and the speed start
 //  once the program is loaded, unless the speed is in the options.
 //
 //  The session's thread runs only inside Await, WaitForLine, and RunFor, so
@@ -54,15 +57,15 @@ struct VirtualTimeRig
 
     static constexpr const char *  kFolder     = "C:\\Box";
     static constexpr const char *  kDiskImage  = "C:\\Box\\disk.dsk";
-    static constexpr const char *  kVolumePath = "C:\\Disks\\volume.po";
 
     struct Options
     {
         std::string        machineId;
         std::vector<Byte>  disk;
-        std::vector<Byte>  volume;              // with one, kBootSector is put at the start of `disk`
-        double             loadSpeed  = 1.0;    // the Apple's speed while the program loads
-        bool               skipsPolls = true;   // VirtualTimeLine::SetSkipsPolls
+        std::vector<Byte>  volume;                // with one, kBootSector is put at the start of `disk`
+        double             loadSpeed    = 1.0;    // the Apple's speed until the link is ready
+        bool               skipsPolls   = true;   // VirtualTimeLine::SetSkipsPolls
+        bool               loadsProgram = false;  // the program sent by the session, not put in memory
     };
 
     //  Lines the session opens on the rig's line. Closing one leaves the line
@@ -150,17 +153,18 @@ struct VirtualTimeRig
         }
     };
 
-    Options                            options;
-    FakeDiskFileIo                     machineIo;
-    std::unique_ptr<TestMachine>       owned;
-    TestMachine                      & machine;
-    VirtualTimeLine                    line;
-    Streams                            streams;
-    InMemoryCassoLinkFolder            folder;
-    FakeDiskFileIo                     fileIo;
-    Sink                               sink;
-    std::unique_ptr<CassoLinkSession>  session;
-    bool                               isReady = false;   // the program loaded, and the session connected to it
+    Options                              options;
+    std::string                          volumePath = MakeVolumePath();
+    FakeDiskFileIo                       machineIo;
+    std::unique_ptr<TestMachine>         owned;
+    TestMachine                        & machine;
+    VirtualTimeLine                      line;
+    Streams                              streams;
+    InMemoryCassoLinkFolder              folder;
+    FakeDiskFileIo                       fileIo;
+    Sink                                 sink;
+    std::unique_ptr<CassoLinkSession>    session;
+    bool                                 isReady    = false;   // the program loaded, and the session connected to it
 
     explicit VirtualTimeRig (Options withOptions) : options (std::move (withOptions)), owned (MakeMachine()), machine (*owned), line (*owned)
     {
@@ -194,6 +198,11 @@ struct VirtualTimeRig
         }
 
         machine.GetCpu()->SetPC (LinkProgram::kShimAddress);
+
+        if (!options.loadsProgram)
+        {
+            PutProgramInMemory();
+        }
 
         streams.line = &line;
         sink.line    = &line;
@@ -288,6 +297,25 @@ struct VirtualTimeRig
         return text;
     }
 
+    //  `sectors` of a track of an image in DOS order, by the numbers in their
+    //  address fields.
+    static std::vector<Byte>  GetSectors (const std::vector<Byte> & image, size_t track, std::span<const Byte> sectors)
+    {
+        std::vector<Byte>  data;
+
+
+
+        for (Byte sector : sectors)
+        {
+            size_t  logical = (size_t) SectorInterleave::GetDosFileIndexForPhysicalSector (sector);
+            size_t  at      = (track * NibbleFormat::kSectorsPerTrack + logical) * NibbleFormat::kSectorByteSize;
+
+            data.insert (data.end(), image.begin() + (ptrdiff_t) at, image.begin() + (ptrdiff_t) (at + NibbleFormat::kSectorByteSize));
+        }
+
+        return data;
+    }
+
     //  The machine's disk in drive 1 as it is, in DOS order.
     std::vector<Byte>  ReadMachineDisk()
     {
@@ -300,6 +328,50 @@ struct VirtualTimeRig
     }
 
 private:
+    //  A path for the volume that no other rig has, as an image can be in the
+    //  drive of only one machine at a time.
+    static std::string  MakeVolumePath()
+    {
+        static std::atomic<int>  s_count = 0;
+
+
+
+        return std::format ("C:\\Disks\\volume{}.po", ++s_count);
+    }
+
+    //  The shim run until its Ready is sent, and then the program at its
+    //  address and started.
+    void  PutProgramInMemory()
+    {
+        static constexpr uint64_t  kSlice = 20'000;
+        static constexpr uint64_t  kLimit = 5'000'000;
+
+        std::vector<Byte>  program;
+        std::string        errors;
+        size_t             sent = 0;
+        Word               at   = LinkProgram::kProgramAddress;
+
+
+
+        for (uint64_t spent = 0; spent < kLimit && (sent == 0 || line.GetReadableCount() != sent); spent += kSlice)
+        {
+            sent = line.GetReadableCount();
+            machine.RunCycles (kSlice);
+        }
+
+        Assert::IsTrue (sent != 0, L"the shim sends its Ready");
+        line.DropReceived();
+
+        AssertSucceeded (LinkProgram::AssembleProgram (program, errors));
+
+        for (Byte b : program)
+        {
+            machine.GetCpu()->WriteByte (at++, b);
+        }
+
+        machine.GetCpu()->SetPC (LinkProgram::kProgramAddress);
+    }
+
     //  The firmware's reset, without which a 3.5-inch drive isn't found, and
     //  its boot from drive 1. The boot sector is a jump to itself.
     void  RunReset()
@@ -336,8 +408,8 @@ private:
 
 
 
-        machineIo.files[kVolumePath]  = options.volume;
-        machineIo.stamps[kVolumePath] = FileStamp { options.volume.size(), 1 };
+        machineIo.files[volumePath]  = options.volume;
+        machineIo.stamps[volumePath] = FileStamp { options.volume.size(), 1 };
 
         if (options.volume.empty())
         {
@@ -349,7 +421,7 @@ private:
             ports.resize (2);
             ports[0].name   = "internal";
             ports[0].device = kpszApple35DriveDevice;
-            ports[0].image  = kVolumePath;
+            ports[0].image  = volumePath;
             ports[1].name   = "disk";
             ports[1].chain.resize (1);
             ports[1].chain[0].device = kpszDiskIicDevice;
@@ -362,13 +434,13 @@ private:
             ports[0].name = "disk";
             ports[0].chain.resize (1);
             ports[0].chain[0].device = kpszUniDisk35Device;
-            ports[0].chain[0].image  = kVolumePath;
+            ports[0].chain[0].image  = volumePath;
 
             return std::make_unique<TestMachine> (options.machineId, ports, machineIo);
         }
 
         ports[0].device = kpszUniDisk35Device;
-        ports[0].image  = kVolumePath;
+        ports[0].image  = volumePath;
 
         return std::make_unique<TestMachine> (options.machineId, TestMachine::Slots::AsShipped, std::vector<TestMachine::BlockCard> { { kUniDiskSlot, kpszLironCardDevice, ports } }, machineIo, configure);
     }

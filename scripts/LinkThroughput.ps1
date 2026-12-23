@@ -95,9 +95,21 @@ function Invoke-Scenario ([string] $Name, [string] $Log)
 }
 
 #  The unit tests' figures, added to the log. Each is on a line of their output.
+#  CASSO_LINK_THROUGHPUT_FULL has them move enough of a disk for the table; without
+#  it each moves a short sample.
 function Add-GuestFigures ([string] $Log)
 {
-    $output = & (Join-Path $PSScriptRoot 'RunTests.ps1') -Serial -Configuration $Configuration -Filter CassoLinkGuestThroughputTests | Out-String -Stream
+    $env:CASSO_LINK_THROUGHPUT_FULL = '1'
+
+    try
+    {
+        $output = & (Join-Path $PSScriptRoot 'RunTests.ps1') -Serial -Configuration $Configuration -Filter CassoLinkGuestThroughputTests | Out-String -Stream
+    }
+    finally
+    {
+        Remove-Item Env:CASSO_LINK_THROUGHPUT_FULL
+    }
+
     $lines  = $output | ForEach-Object { $_.Trim() } | Where-Object { $_ -like 'THROUGHPUT|*' } | Select-Object -Unique
 
     if ($LASTEXITCODE -ne 0 -or -not $lines)
