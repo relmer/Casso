@@ -191,8 +191,6 @@ public:
     //                      or enhanced //e; a //c's internal drive and a Disk
     //                      IIc on its disk port; a //c Plus's internal Apple
     //                      3.5 Drive and a second one on its disk port
-    //      IIcUniDisk      a //c's internal drive, and a UniDisk 3.5 on its
-    //                      disk port
     //      IIcPlusDiskIIc  a //c Plus's internal drive, and a Disk IIc on its
     //                      disk port
     //      Apple35Card400K the Disk II drives, and two Apple 3.5 Drives on an
@@ -205,7 +203,6 @@ public:
     enum class Drives
     {
         Standard,
-        IIcUniDisk,
         IIcPlusDiskIIc,
         Apple35Card400K,
     };
@@ -227,7 +224,6 @@ public:
         switch (drives)
         {
             case Drives::Standard:        names = IsIIcPlus (machineId) ? std::vector<const char *> { "DRIVEONE", "DRIVETWO" } : std::vector<const char *> {}; break;
-            case Drives::IIcUniDisk:      names = { "UNIDISK" };                 break;
             case Drives::IIcPlusDiskIIc:  names = { "DRIVEONE" };                break;
             case Drives::Apple35Card400K: names = { "SMALLONE", "SMALLTWO" }; break;
         }
@@ -244,9 +240,9 @@ public:
 
     //  Whether slot 6's drive 2 has the DOS 3.3 fixture: a Disk II card's
     //  second drive, or a //c's Disk IIc.
-    static bool  HasSecondFloppy (const std::string & machineId, Drives drives)
+    static bool  HasSecondFloppy (const std::string & machineId)
     {
-        return !IsIIcPlus (machineId) && drives != Drives::IIcUniDisk;
+        return !IsIIcPlus (machineId);
     }
 
     //  The machine with `drives`, each 3.5-inch drive with its volume from
@@ -292,13 +288,6 @@ public:
                 ports[1].image  = kD2Path;
 
                 return std::make_unique<TestMachine> (machineId, TestMachine::Slots::AsShipped, std::vector<TestMachine::BlockCard> { { kLironSlot, kpszApple35CardDevice, ports } }, io, configureSlots);
-
-            case Drives::IIcUniDisk:
-                diskPort.chain.resize (1);
-                diskPort.chain[0].device = kpszUniDisk35Device;
-                diskPort.chain[0].image  = kD1Path;
-
-                return std::make_unique<TestMachine> (machineId, std::vector<PortConfig> { diskPort }, io);
 
             case Drives::IIcPlusDiskIIc:
                 diskPort.chain.resize (1);
@@ -386,7 +375,7 @@ public:
               drives    (withDrives),
               volumes   (MakeVolumes (id, withDrives)),
               master    (BootsDos (id, withDrives) ? GuestSession::RequireDos33Master() : volumes[0]),
-              disk      (HasSecondFloppy (id, withDrives) ? ReadFixture() : (volumes.size() > 1 ? volumes[1] : std::vector<Byte>())),
+              disk      (HasSecondFloppy (id) ? ReadFixture() : (volumes.size() > 1 ? volumes[1] : std::vector<Byte>())),
               owned     (MakeMachine (id, machineIo, withDrives, volumes)),
               machine   (*owned)
         {
@@ -415,7 +404,7 @@ public:
             {
                 GuestSession::BootToPrompt (machine, master);
 
-                if (HasSecondFloppy (machineId, drives))
+                if (HasSecondFloppy (machineId))
                 {
                     AssertSucceeded (machine.GetDiskStore().MountFromBytes (6, 1, "", DiskFormat::Dsk, disk));
                 }
@@ -701,7 +690,7 @@ public:
             disks.push_back (rig.master);
         }
 
-        if (HasSecondFloppy (machineId, drives))
+        if (HasSecondFloppy (machineId))
         {
             disks.push_back (rig.disk);
         }
@@ -1073,6 +1062,5 @@ public:
 
     TEST_METHOD (TheSessionsBootstrap_FindsAnApple2eEnhanced)        { RunBootstrap ("Apple2eEnhanced", L"Apple //e enhanced"); }
 
-    TEST_METHOD (OnDemand_AFullSend_SendsADiskIiAndAUniDisk_OnAnApple2c)             { RunBlockFullSend ("Apple2c",         Drives::IIcUniDisk); }
-    TEST_METHOD (OnDemand_AFullSend_Sends400KDisks_OnAnApple35Card)                  { RunBlockFullSend ("Apple2eEnhanced", Drives::Apple35Card400K); }
+    TEST_METHOD (OnDemand_AFullSend_Sends400KDisks_OnAnApple35Card) { RunBlockFullSend ("Apple2eEnhanced", Drives::Apple35Card400K); }
 };

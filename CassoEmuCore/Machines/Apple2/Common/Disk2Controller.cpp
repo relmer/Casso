@@ -431,7 +431,9 @@ void Disk2Controller::TickIwm (uint32_t cpuCycles)
 //
 //  OnIwmPhases
 //
-//  Each phase line that changed steps the drive's head.
+//  Each phase line that changed steps the drive's head. A drive that isn't
+//  enabled has no power to its stepper: the //c's SmartPort firmware turns
+//  phases on with drive 1 selected and its motor off to enable a UniDisk 3.5.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -442,6 +444,12 @@ void Disk2Controller::OnIwmPhases (int drive, uint8_t phases)
 
 
     m_activeDrive = drive;
+
+    if (!m_iwmEnabled[(size_t) drive])
+    {
+        m_phases = phases;
+        return;
+    }
 
     for (int phase = 0; phase < kPhaseCount; phase++)
     {
