@@ -30,6 +30,7 @@ public:
     virtual DxuiHwndSource    * GetDialogSource     () const        = 0;
     virtual const IDxuiTheme  * GetDialogTheme      () const        = 0;
     virtual void                ShowDialogWindow    (bool activate) = 0;
+    virtual void                ShowDialogBehind    (HWND owner)    = 0;
     virtual void                HideDialogWindow    ()              = 0;
     virtual void                NotifyDialogShowing ()              = 0;
     virtual void                NotifyDialogTick    ()              = 0;
@@ -57,6 +58,10 @@ public:
     static constexpr UINT_PTR  kDialogTimerId       = 1;
     static constexpr UINT      kDefaultDialogTickMs = 250;
 
+    //  Whether a modal dialog comes to the front and takes the keyboard. It
+    //  does unless it has an owner and another program is in front.
+    static bool  ShouldActivate (bool hasOwner, bool isAppInFront) { return !hasOwner || isAppInFront; }
+
     DxuiDialogRunner (IDxuiDialogRunnerHost & host, DxuiDialogController & dialog, DxuiKeyRouter & keys) : m_host (host), m_dialog (dialog), m_keys (keys) {}
 
     int   RunModal     (int defaultButtonId, HWND owner);
@@ -71,6 +76,8 @@ public:
     void  SetOnDialogEnd    (std::function<void (int)> fn)    { m_onDialogEnd = std::move (fn); }
 
 private:
+    static bool  IsAppInFront ();
+
     IDxuiDialogRunnerHost      & m_host;
     DxuiDialogController       & m_dialog;
     DxuiKeyRouter              & m_keys;

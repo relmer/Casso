@@ -747,6 +747,19 @@ public:
 
 
 
+    //  A prompt doesn't come up over another program, unless it has no owner
+    //  to find it by.
+    TEST_METHOD (ShouldActivate_OnlyWithTheAppInFrontOrNoOwner)
+    {
+        Assert::IsTrue  (DxuiDialogRunner::ShouldActivate (true,  true));
+        Assert::IsFalse (DxuiDialogRunner::ShouldActivate (true,  false));
+        Assert::IsTrue  (DxuiDialogRunner::ShouldActivate (false, true));
+        Assert::IsTrue  (DxuiDialogRunner::ShouldActivate (false, false));
+    }
+
+
+
+
     TEST_METHOD (C_WithoutCtrlCopiesNothing)
     {
         DialogFixture  fixture;

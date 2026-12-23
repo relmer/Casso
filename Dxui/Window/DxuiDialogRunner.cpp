@@ -18,6 +18,10 @@
 //  close box for IDCANCEL. The owner is enabled again before the result is
 //  returned.
 //
+//  While another program is in front, the dialog opens behind it and the
+//  owner's taskbar button flashes. The dialog is activated once the user
+//  switches to one of this process's windows.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 int DxuiDialogRunner::RunModal (int defaultButtonId, HWND owner)
@@ -27,6 +31,7 @@ int DxuiDialogRunner::RunModal (int defaultButtonId, HWND owner)
     MSG               msg           = {};
     BOOL              gotMessage    = FALSE;
     bool              ownerDisabled = false;
+    bool              isActivated   = ShouldActivate (owner != nullptr, IsAppInFront());
     int               result        = IDCANCEL;
 
 
@@ -44,7 +49,15 @@ int DxuiDialogRunner::RunModal (int defaultButtonId, HWND owner)
     }
 
     m_host.NotifyDialogShowing();
-    m_host.ShowDialogWindow (true);
+
+    if (isActivated)
+    {
+        m_host.ShowDialogWindow (true);
+    }
+    else
+    {
+        m_host.ShowDialogBehind (owner);
+    }
 
     while (!m_dialog.IsModalDone())
     {
@@ -62,6 +75,12 @@ int DxuiDialogRunner::RunModal (int defaultButtonId, HWND owner)
         {
             TranslateMessage (&msg);
             DispatchMessageW  (&msg);
+        }
+
+        if (!isActivated && !m_dialog.IsModalDone() && IsAppInFront())
+        {
+            m_host.ShowDialogWindow (true);
+            isActivated = true;
         }
     }
 
@@ -91,6 +110,33 @@ Error:
     m_host.HideDialogWindow();
 
     return result;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DxuiDialogRunner::IsAppInFront
+//
+//  Whether the foreground window is one of this process's.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DxuiDialogRunner::IsAppInFront()
+{
+    HWND   foreground = GetForegroundWindow();
+    DWORD  processId  = 0;
+
+
+
+    if (foreground != nullptr)
+    {
+        GetWindowThreadProcessId (foreground, &processId);
+    }
+
+    return processId == GetCurrentProcessId();
 }
 
 

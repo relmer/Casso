@@ -627,6 +627,7 @@ private:
     DxuiHwndSource    * GetDialogSource     () const override                      { return m_source.get(); }
     const IDxuiTheme  * GetDialogTheme      () const override                      { return m_theme; }
     void                ShowDialogWindow    (bool activate) override               { Show (activate); }
+    void                ShowDialogBehind    (HWND owner) override;
     void                HideDialogWindow    () override                            { Hide(); }
     void                NotifyDialogShowing () override                            { OnDialogShowing(); }
     void                NotifyDialogTick    () override                            { OnDialogTick(); Invalidate(); }

@@ -274,6 +274,67 @@ void DxuiWindow::Show (bool activate)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  ShowDialogBehind
+//
+//  Show the window without activating it, just above its owner, or behind
+//  every window when the owner is minimized, so other programs aren't
+//  covered. The owner's taskbar button flashes until the owner comes to the
+//  front.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DxuiWindow::ShowDialogBehind (HWND owner)
+{
+    constexpr UINT  kFlags  = SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE;
+    HRESULT         hr      = S_OK;
+    HWND            hwnd    = GetHwnd();
+    HWND            root    = GetAncestor (owner, GA_ROOTOWNER);
+    HWND            above   = GetWindow (owner, GW_HWNDPREV);
+    HWND            after   = HWND_TOP;
+    UINT            flags   = kFlags;
+    BOOL            isMoved = FALSE;
+    FLASHWINFO      flash   = { sizeof (flash), root, FLASHW_TRAY | FLASHW_TIMERNOFG, 0, 0 };
+
+
+
+    BAIL_OUT_IF (hwnd == nullptr, S_OK);
+
+    if (above == hwnd)
+    {
+        above = GetWindow (hwnd, GW_HWNDPREV);
+    }
+
+    //  A dialog is always above its owner, so a minimized owner is moved to
+    //  the bottom with it.
+    if (IsIconic (root))
+    {
+        after = HWND_BOTTOM;
+    }
+    else
+    {
+        flags |= SWP_NOOWNERZORDER;
+    }
+
+    if (after == HWND_TOP && above != nullptr && (GetWindowLongPtrW (above, GWL_EXSTYLE) & WS_EX_TOPMOST) == 0)
+    {
+        after = above;
+    }
+
+    isMoved = SetWindowPos (hwnd, after, 0, 0, 0, 0, flags | SWP_SHOWWINDOW);
+    CWRA (isMoved);
+
+    FlashWindowEx (&flash);
+
+Error:
+    return;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  ShowMaximized
 //
 //  Windows has no show command that maximizes without activating: SW_MAXIMIZE
