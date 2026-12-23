@@ -16,7 +16,7 @@
     exit 1 if any is not.
 
 .PARAMETER Force
-    Fetch files that are already present.
+    Fetch files that are already present, and with -Extract, extract them again.
 
 .PARAMETER Extract
     After fetching, have CiderPress II's cp2.exe extract test-files.sdk into
@@ -24,7 +24,8 @@
     and DOS 3.2 disk into a folder beside it, for the scenario tests that
     compare Casso's reads
     with them. Each fork's file name is in NAPS
-    form, with the type and aux type after '#'. cp2.exe is looked for in
+    form, with the type and aux type after '#'. A folder that is already there
+    isn't extracted again unless -Force is given. cp2.exe is looked for in
     %LOCALAPPDATA%\Programs\CiderPress2 unless its path is passed in -Cp2.
 
 .PARAMETER Cp2
@@ -185,32 +186,17 @@ if ($failed -gt 0) {
 }
 
 if ($Extract) {
-    $extracted = Join-Path $destRoot 'extracted/test-files'
-
     if (-not (Test-Path -LiteralPath $Cp2)) {
         Write-Host "cp2.exe is not at $Cp2. Install CiderPress II or pass -Cp2." -ForegroundColor Red
         exit 1
     }
 
-    if (Test-Path -LiteralPath $extracted) {
-        Remove-Item -LiteralPath $extracted -Recurse -Force
-    }
-
-    New-Item -ItemType Directory -Path $extracted -Force | Out-Null
-    & $Cp2 extract --preserve=naps "--exdir=$extracted" (Join-Path $destRoot 'fileconv/test-files.sdk') | Out-Null
-
-    if ($LASTEXITCODE -ne 0) {
-        Write-Host "cp2.exe failed to extract test-files.sdk" -ForegroundColor Red
-        exit 1
-    }
-
-    Write-Host "Extracted test-files.sdk to UnitTest/Fixtures/CiderPress/extracted/test-files"
-
     #  The RDOS save disks. Track 0 of the RDOS 3 and RDOS 3.2 disks has
     #  no sector CiderPress II can read, so the first file of each is left out.
     #  A DOS file is extracted without --raw, so that its bytes are the
     #  program or the text and not the sectors.
-    $disks = @(
+    $images = @(
+        @{ Image = 'fileconv/test-files.sdk';     Raw = $false; Files = @() },
         @{ Image = 'rdos/rdos33-rw2000-save.woz'; Raw = $true;  Files = @() },
         @{ Image = 'rdos/rdos3-rss-save.woz';     Raw = $true;  Files = @('FIGHTMENU', 'DISKCHECK') },
         @{ Image = 'rdos/rdos32-shiloh-save.woz'; Raw = $true;  Files = @('MYSAVE') },
@@ -225,27 +211,32 @@ if ($Extract) {
         @{ Image = 'acu/IconEd.ACU';              Raw = $false; Files = @() }
     )
 
-    foreach ($disk in $disks) {
-        $stem      = [IO.Path]::GetFileNameWithoutExtension($disk.Image)
+    foreach ($image in $images) {
+        $stem      = [IO.Path]::GetFileNameWithoutExtension($image.Image)
         $extracted = Join-Path $destRoot "extracted/$stem"
+        $partial   = "$extracted.partial"
 
-        if (Test-Path -LiteralPath $extracted) {
-            Remove-Item -LiteralPath $extracted -Recurse -Force
+        if ((Test-Path -LiteralPath $extracted) -and -not $Force) {
+            continue
         }
 
-        New-Item -ItemType Directory -Path $extracted -Force | Out-Null
-        $cp2Args = @('extract', '--preserve=naps', "--exdir=$extracted")
+        Remove-Item -LiteralPath $extracted, $partial -Recurse -Force -ErrorAction Ignore
+        New-Item -ItemType Directory -Path $partial -Force | Out-Null
+        $cp2Args = @('extract', '--preserve=naps', "--exdir=$partial")
 
-        if ($disk.Raw) {
+        if ($image.Raw) {
             $cp2Args += '--raw'
         }
 
-        & $Cp2 @cp2Args (Join-Path $destRoot $disk.Image) @($disk.Files) | Out-Null
+        & $Cp2 @cp2Args (Join-Path $destRoot $image.Image) @($image.Files) | Out-Null
 
         if ($LASTEXITCODE -ne 0) {
-            Write-Host "cp2.exe failed to extract $($disk.Image)" -ForegroundColor Red
+            Write-Host "cp2.exe failed to extract $($image.Image)" -ForegroundColor Red
             exit 1
         }
 
-        Write-Host "Extracted $($disk.Image) to UnitTest/Fixtures/CiderPress/extracted/$stem"
-    }}
+        #  If a run is stopped partway, only the .partial folder exists.
+        Move-Item -LiteralPath $partial -Destination $extracted
+        Write-Host "Extracted $($image.Image) to UnitTest/Fixtures/CiderPress/extracted/$stem"
+    }
+}

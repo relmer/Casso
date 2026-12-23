@@ -51,7 +51,8 @@ $query = {
     $memory = (Get-CimInstance Win32_ComputerSystem).TotalPhysicalMemory
 
     #  The same limit as in JobLane.ps1.
-    $slots  = $memory -ge 64GB ? 2 : 1
+    $commit = (Get-CimInstance Win32_OperatingSystem).TotalVirtualMemorySize * 1KB
+    $slots  = $memory -ge 64GB -and $commit -ge 150GB ? 2 : 1
 
     foreach ($ticket in $queue) {
         $lane       = $ticket.Directory.Name

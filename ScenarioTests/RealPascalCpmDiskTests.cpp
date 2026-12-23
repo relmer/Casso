@@ -6,7 +6,6 @@
 #include "GuestWait.h"
 #include "KeystrokeInjector.h"
 #include "TestMachine.h"
-#include "AssetBootstrap.h"
 #include "Core/TextEncoding.h"
 #include "Devices/Disk/DiskCommandRunner.h"
 #include "Machines/Apple2/Common/ProDosSkeleton.h"
@@ -239,12 +238,11 @@ public:
 
     //  The real system from the stock boot disk, on a disk from `disk create
     //  --bootable`, boots to the Pascal command line, and each row of the real
-    //  Filer's Extended list matches the listing's format.
+    //  Filer's Extended list matches the listing's format. The disk comes from
+    //  scripts/FetchStockDisks.ps1.
     TEST_METHOD (ADiskMadeFromTheStockBootDiskBootsAndItsFilerListMatches)
     {
-        std::filesystem::path     path = AssetBootstrap::GetStockBootDiskPath (AssetBootstrap::StockBootDisk::PascalBootDisk);
-        std::ifstream             file (path, std::ios::binary);
-        std::vector<Byte>         source;
+        std::vector<Byte>         source = GuestSession::FindTestDisk ("apple-pascal-1.3.dsk");
         std::vector<std::string>  rows;
         FakeDiskFileIo            io;
         DiskCommandRunner         runner (io);
@@ -257,13 +255,7 @@ public:
         VolumeListing             listing;
         std::vector<std::string>  lines;
 
-        if (!file.is_open())
-        {
-            Logger::WriteMessage ("SKIPPED: the stock Apple Pascal boot disk is not on this machine\n");
-            return;
-        }
-
-        source.assign (std::istreambuf_iterator<char> (file), std::istreambuf_iterator<char>());
+        Assert::IsFalse (source.empty(), L"apple-pascal-1.3.dsk is in the test disks folder");
 
         io.files["C:\\src\\system.dsk"] = source;
 
