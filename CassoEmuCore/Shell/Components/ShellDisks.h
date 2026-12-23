@@ -26,6 +26,7 @@ class IFileSystem;
 class SalvageDialogContent;
 class UserConfigStore;
 struct DialogDefinition;
+enum class ImageFlush;
 
 
 
@@ -116,10 +117,12 @@ public:
     void     ReportImage             (const struct RestoredImage & image);
 
     // Writes the hard disks and 3.5-inch disks to their files before a machine
-    // switch or at exit, and reports one that couldn't be saved. At exit the
-    // window is being destroyed, so a system box has the report.
-    void     FlushImages             ();
-    void     FlushImagesAtExit       ();
+    // switch or at exit, and reports one that couldn't be saved. A disk that
+    // is only in memory is saved to a new file too, unless a state with it was
+    // saved. At exit the window is being destroyed, so a system box has the
+    // report.
+    void     FlushImages             (bool isStateSaved);
+    void     FlushImagesAtExit       (ImageFlush flush);
     void     AskAboutSavedChange     (const struct RestoredImage & image);
     HRESULT  ResolveSavedChange      (bool isHardDisk, int slot, int drive, int action, const std::string & path) override;
 

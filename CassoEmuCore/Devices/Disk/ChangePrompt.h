@@ -190,6 +190,10 @@ struct ChangePrompt
                                           const std::wstring & copyFile, bool isCopyWritten,
                                           ChangeFound found);
 
+    //  The error for a disk that stays in its drive since it has changes that
+    //  can be saved nowhere.
+    static std::wstring  FormatNotChanged (const std::string & path);
+
     //  Adds the risk to the question about a disk that couldn't be read whole
     //  before the change: the current version can have some of the changed
     //  file's blocks.

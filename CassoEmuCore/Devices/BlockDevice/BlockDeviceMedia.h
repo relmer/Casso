@@ -187,7 +187,7 @@ public:
     HRESULT              MountSaved        (const SavedImage & saved, std::shared_ptr<const std::vector<Byte>> content) override;
     HRESULT              ReturnSavedToFile (IDiskFileIo & fileIo, const WriteProtectInfo & hostProtect, bool hasUnflushedWrites) override;
     HRESULT              SaveBesideFile    (IDiskFileIo & fileIo, std::string & outNewPath) override;
-    HRESULT              FlushOrSaveBeside (IDiskFileIo & fileIo, std::string & outNewPath) override;
+    HRESULT              FlushOrSaveBeside (IDiskFileIo & fileIo, ImageFlush flush, std::string & outNewPath) override;
     HRESULT              MoveToMemory      (IDiskFileIo & fileIo) override;
 
     static bool  IsPathAttached (const IDiskFileIo & fileIo, const std::string & path);
@@ -263,6 +263,10 @@ private:
     //  another program's change to it.
     void     ReadWhole ();
 
+    //  Whether the media is in memory with contents that `flush` saves to a
+    //  new file.
+    bool     IsFlushedToNewFile (ImageFlush flush) const { return m_isUnsaved && (flush == ImageFlush::Whole || (flush == ImageFlush::Writes && m_hasNewWrites)); }
+
     //  Trades media with another drive's.
     void     Swap      (BlockDeviceMedia & other);
 
@@ -306,6 +310,8 @@ private:
         WriteProtectInfo                    protect;
         std::vector<std::string>            formerPaths;
         bool                                isInMemory   = false;
+        bool                                isUnsaved    = false;
+        bool                                hasNewWrites = false;
         IBlockSource::WrittenBlocks         written;   // until CommitRetain, for UndoRetain
         uint64_t                            attachedAt   = 0;
         uint64_t                            retiredAt    = kLatest;
@@ -321,6 +327,12 @@ private:
 
     //  The media in the drive is a retained copy in memory, not its file.
     bool                              m_isInMemoryCopy = false;
+
+    //  The media is in memory since its file changed or didn't open, so its
+    //  contents can be in no file, and whether the guest wrote to it since it
+    //  was on a file.
+    bool                              m_isUnsaved      = false;
+    bool                              m_hasNewWrites   = false;
 
     //  The history positions the media in the drive entered and left it at.
     uint64_t                          m_attachedAt     = 0;

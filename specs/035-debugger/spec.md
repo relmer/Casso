@@ -4524,6 +4524,13 @@ either again.
   A hard disk's file MUST be read whole when it is attached, as a 3.5-inch
   disk's is, so the disk that stays in the drive has none of the changed file's
   blocks. When part of the file can't be read, the prompt MUST have that risk.
+- **FR-450**: A hard disk or 3.5-inch disk that is only in memory, since its
+  file changed or didn't open, MUST be saved to a new file beside it before it
+  leaves its drive: on eject, when another disk replaces it, when a state is
+  loaded, and on a machine switch, a rebuild or exit that saves no automatic
+  state with the disk. When the user picks the changed file, the disk MUST be
+  saved first if the guest wrote to it since it was on a file. When the disk
+  can't be saved, it MUST stay in the drive, with an error.
 - **FR-449**: A disk image file that is missing, locked or write-protected MUST
   NOT fail the load of a state. A disk image in the state file that is damaged,
   or doesn't fit its drive, MUST be reported as a damaged state file, with

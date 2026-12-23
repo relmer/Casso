@@ -6,6 +6,7 @@
 #include "Shell/Components/ShellChrome.h"
 #include "Shell/Components/ShellDeskScene.h"
 #include "Shell/EmulatorShell.h"
+#include "Shell/MachineStorage.h"
 #include "Shell/SavedImageLoader.h"
 #include "Ui/Dialogs/DialogDefinition.h"
 #include "Ui/Scene/DeskDrivePlan.h"
@@ -133,16 +134,18 @@ std::wstring ShellDisks::FormatMoved (const RestoredImage & image)
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void ShellDisks::FlushImages()
+void ShellDisks::FlushImages (bool isStateSaved)
 {
-    std::string  unsaved;
-    HRESULT      hr      = m_shell.m_machine.GetStorage().FlushImages (unsaved);
+    std::vector<MachineStorage::UnsavedImage>  unsaved;
+    HRESULT                                    hr      = m_shell.m_machine.GetStorage().FlushImages (isStateSaved ? ImageFlush::File : ImageFlush::Whole, unsaved);
 
 
 
-    if (FAILED (hr))
+    IGNORE_RETURN_VALUE (hr, S_OK);
+
+    for (const MachineStorage::UnsavedImage & image : unsaved)
     {
-        m_shell.m_chrome->PostNotice (std::format (L"\"{}\" has changes that couldn't be saved.", GetUtf8FileName (unsaved)));
+        m_shell.m_chrome->PostNotice (std::format (L"\"{}\" has changes that couldn't be saved.", GetUtf8FileName (image.path)));
     }
 }
 
@@ -159,11 +162,11 @@ void ShellDisks::FlushImages()
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void ShellDisks::FlushImagesAtExit()
+void ShellDisks::FlushImagesAtExit (ImageFlush flush)
 {
-    MachineStorage  & storage = m_shell.m_machine.GetStorage();
-    std::string       unsaved;
-    HRESULT           hr      = S_OK;
+    MachineStorage                             & storage = m_shell.m_machine.GetStorage();
+    std::vector<MachineStorage::UnsavedImage>    unsaved;
+    HRESULT                                      hr      = S_OK;
 
 
 
@@ -177,13 +180,14 @@ void ShellDisks::FlushImagesAtExit()
         m_shell.ReportAtExit (FormatMoved (image));
     });
 
-    hr = storage.FlushImages (unsaved);
+    hr = storage.FlushImages (flush, unsaved);
+    IGNORE_RETURN_VALUE (hr, S_OK);
 
     storage.SetImageListener (nullptr);
 
-    if (FAILED (hr))
+    for (const MachineStorage::UnsavedImage & image : unsaved)
     {
-        m_shell.ReportAtExit (std::format (L"\"{}\" has changes that couldn't be saved.", GetUtf8FileName (unsaved)));
+        m_shell.ReportAtExit (std::format (L"\"{}\" has changes that couldn't be saved.", GetUtf8FileName (image.path)));
     }
 }
 

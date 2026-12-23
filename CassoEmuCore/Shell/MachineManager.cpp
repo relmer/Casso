@@ -223,6 +223,7 @@ HRESULT MachineManager::SwitchMachine (const std::wstring & machineName, const s
     std::string            carryDisk1;
     std::string            carryDisk2;
     const JsonValue *      inputUiPrefs      = nullptr;
+    bool                   isStateSaved      = false;
     bool                   isRebuild         = AutoStatePolicy::IsRebuild (m_shell.m_machine.GetCurrentMachineName(), machineName);
 
 
@@ -436,7 +437,7 @@ HRESULT MachineManager::SwitchMachine (const std::wstring & machineName, const s
     // machine switched to is an ordinary one.
     if (!isRebuild)
     {
-        m_shell.SaveAutoState();
+        isStateSaved = m_shell.SaveAutoState();
     }
 
     m_shell.m_isCommandLineMediaSession  = false;
@@ -452,7 +453,7 @@ HRESULT MachineManager::SwitchMachine (const std::wstring & machineName, const s
         HRESULT  hrFlush = m_shell.m_machine.GetDiskStore().GetFlusher().FlushAllForReplace();
         IGNORE_RETURN_VALUE (hrFlush, S_OK);
 
-        m_shell.m_disks->FlushImages();
+        m_shell.m_disks->FlushImages (isStateSaved);
     }
 
     // Snapshot the currently-mounted slot-6 disks so they follow the

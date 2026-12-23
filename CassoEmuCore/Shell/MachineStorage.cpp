@@ -9,6 +9,7 @@
 #include "Devices/BlockDevice/ProFileCard.h"
 #include "Devices/BlockDevice/SiderCard.h"
 #include "Devices/BlockDevice/ScsiHardDisk.h"
+#include "Devices/Disk/ChangePrompt.h"
 #include "Devices/Disk/DiskImageStore.h"
 #include "Devices/Disk/Inspector/TrackCopy.h"
 #include "Devices/Disk/MountDiagnosis.h"
@@ -494,6 +495,7 @@ HRESULT MachineStorage::ChangeHardDisk (int slot, int drive, const std::string &
     std::string             device;
     std::string              label      = "hard disk";
     std::wstring             notice;
+    std::string              original;
     std::string              previous;
     std::string              newPath;
     std::wstring             ignored;
@@ -581,16 +583,12 @@ HRESULT MachineStorage::ChangeHardDisk (int slot, int drive, const std::string &
 
     //  The disk is taken out of the drive, so writes its file can't take go to a new
     //  file first.
+    original = media->GetPath();
+
+    hr = media->FlushOrSaveBeside (GetBlockMediaFileIo(), isReload ? ImageFlush::Writes : ImageFlush::Whole, newPath);
+    CHRF (hr, outError = ChangePrompt::FormatNotChanged (original));
+
     previous = media->GetPath();
-
-    hr = media->FlushOrSaveBeside (GetBlockMediaFileIo(), newPath);
-    CHRF (hr, outError = std::format (L"\"{}\" has changes that couldn't be saved, so the disk wasn't changed.", std::filesystem::path (TextEncoding::Utf8ToWide (previous)).filename().wstring()));
-
-    if (!newPath.empty())
-    {
-        ReportMovedImage (true, slot, drive, previous, newPath, false);
-        previous = newPath;
-    }
 
     isRetained  = media->IsAttached() && (m_diskStore.IsRetainingMedia() || media->IsInMemoryCopy());
 
@@ -649,6 +647,12 @@ HRESULT MachineStorage::ChangeHardDisk (int slot, int drive, const std::string &
     m_diskStore.NotifyMediaChanged();
 
 Error:
+    if (!newPath.empty())
+    {
+        MatchHardDiskImages();
+        ReportMovedImage (true, slot, drive, original, newPath, FAILED (hr));
+    }
+
     return hr;
 }
 
@@ -1093,7 +1097,7 @@ void MachineStorage::ReportMovedImage (
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-HRESULT MachineStorage::FlushImages (std::string & outUnsaved)
+HRESULT MachineStorage::FlushImages (ImageFlush flush, std::vector<UnsavedImage> & outUnsaved)
 {
     HRESULT  hr = S_OK;
 
@@ -1101,18 +1105,18 @@ HRESULT MachineStorage::FlushImages (std::string & outUnsaved)
 
     outUnsaved.clear();
 
-    VisitImageDrives ([this, &hr, &outUnsaved] (ISavedImageDrive & drive, bool isHardDisk, int slot, int index)
+    VisitImageDrives ([this, flush, &hr, &outUnsaved] (ISavedImageDrive & drive, bool isHardDisk, int slot, int index)
     {
         std::string  path   = drive.GetImagePath();
         std::string  newPath;
-        HRESULT      hrDisk = drive.FlushOrSaveBeside (GetBlockMediaFileIo(), newPath);
+        HRESULT      hrDisk = drive.FlushOrSaveBeside (GetBlockMediaFileIo(), flush, newPath);
 
 
 
-        if (FAILED (hrDisk) && SUCCEEDED (hr))
+        if (FAILED (hrDisk))
         {
-            hr         = hrDisk;
-            outUnsaved = path;
+            hr = SUCCEEDED (hr) ? hrDisk : hr;
+            outUnsaved.push_back (UnsavedImage { isHardDisk, slot, index, path });
         }
 
         if (!newPath.empty())

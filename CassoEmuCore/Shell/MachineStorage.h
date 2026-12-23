@@ -4,6 +4,7 @@
 
 #include "Devices/BlockDevice/IReplayMedia.h"
 #include "Devices/Disk/IDiskImage.h"
+#include "Devices/Disk/ISavedImageDrive.h"
 #include "Shell/FloppyMedium.h"
 #include "Shell/MachineRomIdentity.h"
 
@@ -156,11 +157,21 @@ public:
     void     SetImageListener          (ImageListener listener) { m_imageListener = std::move (listener); }
     void     ReportImage               (const RestoredImage & image);
 
+    //  A disk that FlushImages couldn't save.
+    struct UnsavedImage
+    {
+        bool         isHardDisk = true;
+        int          slot       = 0;
+        int          drive      = 0;
+        std::string  path;
+    };
+
     //  Writes pending changes to the disks' files, before other disks or
     //  another machine replace them. A disk whose file changed or can't be
-    //  written goes to a new file, and is reported. Fails when a disk can't be
-    //  saved at all, with its path in `outUnsaved`.
-    HRESULT  FlushImages               (std::string & outUnsaved);
+    //  written goes to a new file, as does one in memory that `flush`
+    //  includes, and is reported. Fails when a disk can't be saved at all, with
+    //  every such disk in `outUnsaved`.
+    HRESULT  FlushImages               (ImageFlush flush, std::vector<UnsavedImage> & outUnsaved);
 
     //  Releases each hard disk image an image change replaced, and each
     //  3.5-inch disk that left its drive, that history from `oldest` to
@@ -255,7 +266,8 @@ private:
     void  VisitFloppies35 (const std::function<void (Sony35Drive & drive, int slot, int index)> & visit);
 
     //  AttachHardDisk. With `isReload`, a disk in memory with the same path is
-    //  replaced too.
+    //  replaced too, and is saved to a new file only when the guest wrote to it
+    //  since it was on a file.
     HRESULT  ChangeHardDisk (int slot, int drive, const std::string & path, bool isReload, std::wstring & outError);
 
     void  ReturnFloppies35ToFiles ();

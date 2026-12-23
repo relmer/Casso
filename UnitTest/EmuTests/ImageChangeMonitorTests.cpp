@@ -196,11 +196,241 @@ public:
         Assert::AreEqual ((size_t) 1, rig.reports.size());
         Assert::AreEqual<int> (kOutside, rig.io.files[kPath][kMarkBlock * kBlock]);
 
-        //  "Insert the modified disk".
+        //  "Insert the modified disk". The guest's writes are in no file, so
+        //  its disk goes to a new one.
         AssertSucceeded (rig.machine->GetStorage().ReloadImage (true, kSlot, 0, kPath, error), L"ReloadImage");
         Assert::AreEqual<int> (kOutside, rig.Read());
         rig.Wait();
+        CheckSavedCopy (rig, 2);
+    }
+
+
+    //  The last of `count` reports is the guest's hard disk, saved to a new
+    //  file as it left the drive.
+    static void CheckSavedCopy (Rig & rig, size_t count)
+    {
+        Assert::AreEqual (count, rig.reports.size());
+        Assert::IsTrue   (rig.reports.back().file == RestoredImageFile::Changed);
+        Assert::IsFalse  (rig.reports.back().isInDrive);
+        Assert::AreEqual (std::string (kPath), rig.reports.back().path);
+        Assert::AreEqual<int> (kGuest, rig.io.files.at (rig.reports.back().newPath)[kMarkBlock * kBlock]);
+    }
+
+
+    static std::vector<Byte> GetLastCopy (Rig & rig)
+    {
+        return rig.io.files.at (rig.reports.at (rig.reports.size() - 1).newPath);
+    }
+
+
+    //  The user picks the changed file, and the guest wrote nothing.
+    TEST_METHOD (AChangedFileThatReplacesADiskWithoutWritesHasNoCopy)
+    {
+        Rig           rig   (kpszAppleScsiCardDevice, kpszHd20scDevice, kPath);
+        size_t        files = 0;
+        std::wstring  error;
+
+
+
+        rig.ChangeOutside (kPath, kMarkBlock * kBlock);
+        rig.Wait();
+        files = rig.io.files.size();
+
+        AssertSucceeded (rig.machine->GetStorage().ReloadImage (true, kSlot, 0, kPath, error), L"ReloadImage");
         Assert::AreEqual ((size_t) 1, rig.reports.size());
+        Assert::AreEqual (files, rig.io.files.size());
+    }
+
+
+    TEST_METHOD (AHardDiskStaysWhenItsWritesCanNotBeSavedBeforeTheReload)
+    {
+        Rig           rig   (kpszAppleScsiCardDevice, kpszHd20scDevice, kPath);
+        std::wstring  error;
+        HRESULT       hr    = S_OK;
+
+
+
+        rig.ChangeOutside (kPath, 0);
+        rig.Wait();
+        rig.Write (kGuest);
+
+        rig.io.failNextWrite = true;
+        hr = rig.machine->GetStorage().ReloadImage (true, kSlot, 0, kPath, error);
+
+        Assert::IsTrue   (FAILED (hr));
+        Assert::AreEqual (std::wstring (L"\"Work.hdv\" has changes that couldn't be saved, so the disk wasn't changed."), error);
+        Assert::AreEqual<int> (kGuest, rig.Read());
+        Assert::AreEqual ((size_t) 1, rig.reports.size());
+
+        AssertSucceeded  (rig.machine->GetStorage().ReloadImage (true, kSlot, 0, kPath, error), L"ReloadImage");
+        CheckSavedCopy (rig, 2);
+    }
+
+
+    //  The changed file is no disk, so the drive has the guest's disk, which
+    //  is on its new file.
+    TEST_METHOD (AHardDiskSavedBeforeAFailedReloadIsOnItsNewFile)
+    {
+        Rig           rig   (kpszAppleScsiCardDevice, kpszHd20scDevice, kPath);
+        std::wstring  error;
+        HRESULT       hr    = S_OK;
+
+
+
+        rig.io.files[kPath].resize (kBlock + 1);
+        rig.io.stamps[kPath] = FileStamp { kBlock + 1, 60 };
+        rig.Wait();
+        rig.Write (kGuest);
+
+        hr = rig.machine->GetStorage().ReloadImage (true, kSlot, 0, kPath, error);
+
+        Assert::IsTrue   (FAILED (hr));
+        Assert::AreEqual ((size_t) 2, rig.reports.size());
+        Assert::IsTrue   (rig.reports[1].isInDrive);
+        Assert::AreEqual (rig.reports[1].newPath, rig.GetHardDisk().GetPath());
+        Assert::AreEqual<int> (kGuest, rig.Read());
+    }
+
+
+    //  A disk that is only in memory is lost when another one replaces it.
+    TEST_METHOD (AHardDiskInMemoryIsSavedBeforeAnotherOneIsAttached)
+    {
+        const std::string  other = "C:\\Disks\\Other.hdv";
+        Rig                rig   (kpszAppleScsiCardDevice, kpszHd20scDevice, kPath);
+        std::vector<Byte>  before;
+        std::wstring       error;
+
+
+
+        before               = rig.io.files[kPath];
+        rig.io.files[other]  = std::vector<Byte> (kBlocks * kBlock, 0);
+        rig.io.stamps[other] = FileStamp { kBlocks * kBlock, 1 };
+
+        rig.ChangeOutside (kPath, 0);
+        rig.Wait();
+        AssertSucceeded  (rig.machine->GetStorage().AttachHardDisk (kSlot, 0, other, error), L"AttachHardDisk");
+
+        Assert::AreEqual ((size_t) 2, rig.reports.size());
+        Assert::IsTrue   (GetLastCopy (rig) == before);
+    }
+
+
+    //  A machine switch or exit, after a state with the disk was saved, or
+    //  with no state.
+    TEST_METHOD (ADiskInMemoryIsSavedWhenNoStateHasIt)
+    {
+        Rig                                        rig     (kpszAppleScsiCardDevice, kpszHd20scDevice, kPath);
+        std::vector<MachineStorage::UnsavedImage>  unsaved;
+        HRESULT                                    hr      = S_OK;
+
+
+
+        rig.ChangeOutside (kPath, 0);
+        rig.Wait();
+        rig.Write (kGuest);
+
+        AssertSucceeded  (rig.machine->GetStorage().FlushImages (ImageFlush::File, unsaved), L"FlushImages");
+        Assert::AreEqual ((size_t) 1, rig.reports.size());
+
+        rig.io.failNextWrite = true;
+        hr = rig.machine->GetStorage().FlushImages (ImageFlush::Whole, unsaved);
+        Assert::IsTrue   (FAILED (hr));
+        Assert::AreEqual ((size_t) 1, unsaved.size());
+        Assert::IsTrue   (unsaved[0].isHardDisk && unsaved[0].slot == kSlot && unsaved[0].drive == 0);
+        Assert::AreEqual (std::string (kPath), unsaved[0].path);
+
+        AssertSucceeded  (rig.machine->GetStorage().FlushImages (ImageFlush::Whole, unsaved), L"FlushImages");
+        Assert::IsTrue   (unsaved.empty());
+        CheckSavedCopy (rig, 2);
+
+        //  On its new file now.
+        AssertSucceeded  (rig.machine->GetStorage().FlushImages (ImageFlush::Whole, unsaved), L"FlushImages");
+        Assert::AreEqual ((size_t) 2, rig.reports.size());
+    }
+
+
+    TEST_METHOD (AnEjectedFloppyInMemoryIsSaved)
+    {
+        CheckEjectFromMemory (kOldPath);
+    }
+
+
+    TEST_METHOD (AnEjectedWozFloppyInMemoryIsSaved)
+    {
+        CheckEjectFromMemory (kWozPath);
+    }
+
+
+    //  Another program's version of the floppy at `path`.
+    static std::vector<Byte> MakeChangedFloppy (std::string_view path)
+    {
+        std::vector<Byte>  blocks (kDiskBytes, kNewMark);
+
+
+
+        return (path == kWozPath) ? Woz35Builder::Build (blocks) : blocks;
+    }
+
+
+    static void CheckEjectFromMemory (const char * path)
+    {
+        Rig                rig     (kpszLironCardDevice, kpszUniDisk35Device, path);
+        std::vector<Byte>  changed = MakeChangedFloppy (path);
+        HRESULT            hr      = S_OK;
+
+
+
+        rig.io.files[path]  = changed;
+        rig.io.stamps[path] = FileStamp { changed.size(), 60 };
+        rig.Wait();
+        Assert::IsTrue (rig.GetFloppy().IsInMemory());
+        WriteTrack (rig.GetFloppy(), kWriteMark, false);
+
+        rig.io.failNextWrite = true;
+        hr = rig.machine->GetStorage().EjectFloppy35 (kSlot, 0);
+        Assert::IsTrue   (FAILED (hr));
+        Assert::AreEqual (kWriteMark, Sony35TestDrive::ReadMark (rig.GetFloppy()), L"the disk is in the drive");
+
+        AssertSucceeded  (rig.machine->GetStorage().EjectFloppy35 (kSlot, 0), L"EjectFloppy35");
+        CheckFloppyCopy  (rig);
+    }
+
+
+    //  The last report is the guest's floppy, saved to a new file as it left
+    //  the drive.
+    static void CheckFloppyCopy (Rig & rig)
+    {
+        Sony35Drive       other   (0);
+        WriteProtectInfo  protect;
+        std::wstring      error;
+
+
+
+        Assert::AreEqual ((size_t) 2, rig.reports.size());
+        Assert::IsFalse  (rig.reports[1].isInDrive);
+        AssertSucceeded  (other.Insert (rig.io, rig.reports[1].newPath, protect, error), L"Insert");
+        Assert::AreEqual (kWriteMark, Sony35TestDrive::ReadMark (other));
+    }
+
+
+    TEST_METHOD (AFloppyStaysWhenItsWritesCanNotBeSavedBeforeTheReload)
+    {
+        Rig           rig   (kpszLironCardDevice, kpszUniDisk35Device, kOldPath);
+        std::wstring  error;
+        HRESULT       hr    = S_OK;
+
+
+
+        rig.ChangeOutside (kOldPath, kDiskBytes - 1);
+        rig.Wait();
+        WriteTrack (rig.GetFloppy(), kWriteMark);
+
+        rig.io.failNextWrite = true;
+        hr = rig.machine->GetStorage().ReloadImage (false, kSlot, 0, kOldPath, error);
+
+        Assert::IsTrue   (FAILED (hr));
+        Assert::AreEqual (std::wstring (L"\"old.po\" has changes that couldn't be saved, so the disk wasn't changed."), error);
+        Assert::AreEqual (kWriteMark, Sony35TestDrive::ReadMark (rig.GetFloppy()));
     }
 
 
@@ -410,7 +640,7 @@ public:
     {
         Rig                rig     (kpszLironCardDevice, kpszUniDisk35Device, path);
         std::wstring       error;
-        std::vector<Byte>  changed = (std::string_view (path) == kWozPath) ? Woz35Builder::Build (std::vector<Byte> (kDiskBytes, kNewMark)) : std::vector<Byte> (kDiskBytes, kNewMark);
+        std::vector<Byte>  changed = MakeChangedFloppy (path);
 
 
 
@@ -433,6 +663,7 @@ public:
 
         AssertSucceeded  (rig.machine->GetStorage().ReloadImage (false, kSlot, 0, path, error), L"ReloadImage");
         Assert::IsFalse  (rig.GetFloppy().IsInMemory());
+        CheckFloppyCopy  (rig);
 
         if (path == std::string (kOldPath))
         {
@@ -499,28 +730,28 @@ public:
     //  Before a machine switch, a state load or exit.
     TEST_METHOD (ADiskThatIsReplacedIsSavedWithoutAPrompt)
     {
-        std::string  unsaved;
-        Rig          rig     (kpszAppleScsiCardDevice, kpszHd20scDevice, kPath);
+        Rig                                        rig     (kpszAppleScsiCardDevice, kpszHd20scDevice, kPath);
+        std::vector<MachineStorage::UnsavedImage>  unsaved;
 
 
 
         rig.Write (kGuest);
         rig.ChangeOutside (kPath, 0);
-        AssertSucceeded (rig.machine->GetStorage().FlushImages (unsaved), L"FlushImages");
+        AssertSucceeded (rig.machine->GetStorage().FlushImages (ImageFlush::File, unsaved), L"FlushImages");
 
         Assert::AreEqual ((size_t) 1, rig.reports.size());
         Assert::IsFalse  (rig.reports[0].isInDrive);
         Assert::AreEqual<int> (kGuest, rig.io.files.at (rig.reports[0].newPath)[kMarkBlock * kBlock]);
-        Assert::AreEqual (std::string(), unsaved);
+        Assert::IsTrue   (unsaved.empty());
     }
 
 
     TEST_METHOD (ADiskThatCanNotBeSavedStaysAttached)
     {
-        std::string   unsaved;
-        std::wstring  error;
-        Rig           rig     (kpszAppleScsiCardDevice, kpszHd20scDevice, kPath);
-        HRESULT  hr = S_OK;
+        std::vector<MachineStorage::UnsavedImage>  unsaved;
+        std::wstring                               error;
+        Rig                                        rig     (kpszAppleScsiCardDevice, kpszHd20scDevice, kPath);
+        HRESULT                                    hr      = S_OK;
 
 
 
@@ -531,9 +762,10 @@ public:
         rig.ChangeOutside (kPath, 0);
 
         rig.io.failNextWrite = true;
-        hr = rig.machine->GetStorage().FlushImages (unsaved);
+        hr = rig.machine->GetStorage().FlushImages (ImageFlush::File, unsaved);
         Assert::IsTrue   (FAILED (hr));
-        Assert::AreEqual (std::string (kPath), unsaved);
+        Assert::AreEqual ((size_t) 1, unsaved.size());
+        Assert::AreEqual (std::string (kPath), unsaved[0].path);
 
         rig.io.failNextWrite = true;
         hr = rig.machine->GetStorage().AttachHardDisk (kSlot, 0, "C:\\Disks\\Other.hdv", error);

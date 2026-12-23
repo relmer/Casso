@@ -505,7 +505,13 @@ public:
     //  Whether the running machine's automatic state is saved and resumed: the
     //  setting, except for a temporary machine.
     bool                   IsAutoStateEnabled       () const;
-    void                   SaveAutoState            (bool isExiting = false);
+    // True when the state was saved.
+    bool                   SaveAutoState            (bool isExiting = false);
+
+    // Writes the disks to their files and saves the automatic state, at exit.
+    // A disk that is only in memory is saved to a new file when no state with
+    // it is saved.
+    void                   SaveAtExit               ();
     void                   ReportAtExit             (const std::wstring & text);
     void                   ResumeAutoState          (bool isStartup);
     void                   PromptToReplaceAutoState ();

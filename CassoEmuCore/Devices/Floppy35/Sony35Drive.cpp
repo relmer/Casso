@@ -2,6 +2,7 @@
 
 #include "Core/StateReader.h"
 #include "Core/StateWriter.h"
+#include "Devices/Disk/ChangePrompt.h"
 #include "Devices/Disk/DiskImage.h"
 #include "Devices/Disk/IDiskFileIo.h"
 #include "Devices/Floppy35/Gcr35Track.h"
@@ -87,7 +88,7 @@ HRESULT Sony35Drive::Insert (IDiskFileIo & fileIo, const std::string & path, con
 
 
     hr = Eject();
-    CHR (hr);
+    CHRF (hr, outError = ChangePrompt::FormatNotChanged (GetImagePath()));
 
     probe = fileIo.ReadAt (path, 0, head);
     isWoz = SUCCEEDED (probe) && head[0] == 'W' && head[1] == 'O' && head[2] == 'Z';
@@ -145,13 +146,52 @@ Error:
 //
 //  Eject
 //
-//  The disk is flushed first. With history on, or on a replay's second
-//  machine, the disk goes in the history: a copy in memory of one on a file,
-//  whose file is released.
+//  The new file is reported once the disk is out of the drive.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 HRESULT Sony35Drive::Eject()
+{
+    HRESULT      hr   = S_OK;
+    std::string  path = GetImagePath();
+    std::string  newPath;
+
+
+
+    BAIL_OUT_IF (!HasDisk(), S_OK);
+
+    if (m_fileIo != nullptr)
+    {
+        hr = FlushOrSaveBeside (*m_fileIo, ImageFlush::Whole, newPath);
+        CHR (hr);
+    }
+
+    hr = RemoveDisk();
+    CHR (hr);
+
+    if (!newPath.empty() && m_onMove)
+    {
+        m_onMove (path, newPath, false);
+    }
+
+Error:
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  RemoveDisk
+//
+//  With history on, or on a replay's second machine, the disk goes in the
+//  history: a copy in memory of one on a file, whose file is released.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT Sony35Drive::RemoveDisk()
 {
     HRESULT                   hr         = S_OK;
     bool                      hasDisk    = HasDisk();
@@ -167,7 +207,7 @@ HRESULT Sony35Drive::Eject()
 
     BAIL_OUT_IF (!hasDisk, S_OK);
 
-    hr = FlushDisk (false);
+    hr = PutTracks();
     CHR (hr);
 
     path       = GetImagePath();
@@ -340,9 +380,16 @@ HRESULT Sony35Drive::ReturnToFile (IDiskFileIo & fileIo, std::string & outNewPat
         hr = SaveBesideFile (fileIo, outNewPath);
     }
 
+    if (FAILED (hr))
+    {
+        SetUnsaved (true);
+    }
+
     CHR (hr);
 
     BAIL_OUT_IF (!outNewPath.empty(), S_OK);
+
+    ClearUnsaved();
 
     m_fileIo      = &fileIo;
     m_fileVersion = m_fileVersions->Open (fileIo, GetImagePath());
@@ -380,28 +427,12 @@ void Sony35Drive::ReleaseReplacedFiles()
 //
 //  Flush
 //
+//  The disk goes to a new file only when its file changed. After any other
+//  failure, a later flush writes it.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 HRESULT Sony35Drive::Flush()
-{
-    return FlushDisk (true);
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  FlushDisk
-//
-//  `isInDrive` is false before the disk is taken out of the drive. That disk
-//  is saved to a new file after any failure. One that stays goes to a new file
-//  only when its file changed, and a later flush writes it after any other.
-//
-////////////////////////////////////////////////////////////////////////////////
-
-HRESULT Sony35Drive::FlushDisk (bool isInDrive)
 {
     HRESULT      hr        = S_OK;
     std::string  path      = GetImagePath();
@@ -412,8 +443,8 @@ HRESULT Sony35Drive::FlushDisk (bool isInDrive)
 
     BAIL_OUT_IF (!HasDisk(), S_OK);
 
-    hr        = m_disk->Flush (m_tracks, m_dirty);
-    isNewFile = hr == HRESULT_FROM_WIN32 (ERROR_FILE_INVALID) || (FAILED (hr) && !isInDrive);
+    hr        = PutTracks();
+    isNewFile = hr == HRESULT_FROM_WIN32 (ERROR_FILE_INVALID);
 
     if (isNewFile && !m_disk->IsInMemory() && m_fileIo != nullptr)
     {
@@ -424,11 +455,79 @@ HRESULT Sony35Drive::FlushDisk (bool isInDrive)
 
     if (!newPath.empty() && m_onMove)
     {
-        m_onMove (path, newPath, isInDrive);
+        m_onMove (path, newPath, true);
     }
 
 Error:
     return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  PutTracks
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT Sony35Drive::PutTracks()
+{
+    m_hasNewWrites = m_hasNewWrites || (!m_dirty.empty() && m_mediaId == m_unsavedId);
+
+    return m_disk->Flush (m_tracks, m_dirty);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  IsFlushedToNewFile
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool Sony35Drive::IsFlushedToNewFile (ImageFlush flush) const
+{
+    bool  isUnsaved = HasDisk() && m_disk->IsInMemory() && m_mediaId == m_unsavedId;
+
+
+
+    return isUnsaved && (flush == ImageFlush::Whole || (flush == ImageFlush::Writes && m_hasNewWrites));
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SetUnsaved
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void Sony35Drive::SetUnsaved (bool hasNewWrites)
+{
+    m_unsavedId    = m_mediaId;
+    m_hasNewWrites = hasNewWrites;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ClearUnsaved
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void Sony35Drive::ClearUnsaved()
+{
+    m_unsavedId    = kNoMediaId;
+    m_hasNewWrites = false;
 }
 
 

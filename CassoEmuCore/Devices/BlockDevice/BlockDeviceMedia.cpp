@@ -360,6 +360,8 @@ void BlockDeviceMedia::Release()
     m_packed.reset();
 
     m_isInMemoryCopy = false;
+    m_isUnsaved      = false;
+    m_hasNewWrites   = false;
     m_history        = {};
     m_fileIdentity   = {};
 }
@@ -400,6 +402,8 @@ HRESULT BlockDeviceMedia::Retain (uint64_t position)
 
     kept.fileIdentity = m_fileIdentity;
     kept.packed       = std::move (m_packed);
+    kept.isUnsaved    = m_isUnsaved;
+    kept.hasNewWrites = m_hasNewWrites;
 
     m_retained.push_back (std::move (kept));
 
@@ -412,6 +416,8 @@ HRESULT BlockDeviceMedia::Retain (uint64_t position)
     m_blockCount = 0;
     m_protect        = {};
     m_isInMemoryCopy = false;
+    m_isUnsaved      = false;
+    m_hasNewWrites   = false;
     m_history        = {};
     m_fileIdentity   = {};
     m_packed.reset();
@@ -509,6 +515,8 @@ HRESULT BlockDeviceMedia::SeatRetained (const std::string & path)
 
         outgoing.fileIdentity = m_fileIdentity;
         outgoing.packed       = std::move (m_packed);
+        outgoing.isUnsaved    = m_isUnsaved;
+        outgoing.hasNewWrites = m_hasNewWrites;
 
         m_retained.push_back (std::move (outgoing));
     }
@@ -520,6 +528,8 @@ HRESULT BlockDeviceMedia::SeatRetained (const std::string & path)
     m_blockCount     = seat.blockCount;
     m_protect        = seat.protect;
     m_isInMemoryCopy = seat.isInMemory;
+    m_isUnsaved      = seat.isUnsaved;
+    m_hasNewWrites   = seat.hasNewWrites;
     m_attachedAt     = seat.attachedAt;
     m_retiredAt      = seat.retiredAt;
     m_history        = std::move (seat.history);
@@ -889,6 +899,12 @@ HRESULT BlockDeviceMedia::ReturnToFile (IDiskFileIo & fileIo)
     CHR (hr);
 
 Error:
+    if (FAILED (hr))
+    {
+        m_isUnsaved    = true;
+        m_hasNewWrites = true;
+    }
+
     return hr;
 }
 
@@ -1058,6 +1074,8 @@ HRESULT BlockDeviceMedia::MoveToFile (std::unique_ptr<BlockImageFile> file)
 
     m_source         = std::move (source);
     m_isInMemoryCopy = false;
+    m_isUnsaved      = false;
+    m_hasNewWrites   = false;
 
     ReadWhole();
 
@@ -1161,6 +1179,7 @@ HRESULT BlockDeviceMedia::WriteBlock (uint32_t block, std::span<const Byte> byte
     CHR (hr);
 
     m_written[block] = std::make_shared<const std::vector<Byte>> (bytes.begin(), bytes.end());
+    m_hasNewWrites   = m_isUnsaved;
     m_changes++;
     m_history.version++;
 

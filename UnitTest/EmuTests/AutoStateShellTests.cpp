@@ -234,6 +234,48 @@ public:
     }
 
 
+    //  The state folder is under a file, so no state can be saved, and the
+    //  disk that is only in memory goes to a new file.
+    TEST_METHOD (ADiskInMemoryIsSavedAtExitWhenNoStateIs)
+    {
+        FakeDiskFileIo                  io;
+        MachineBuildServices            services;
+        std::unique_ptr<EmulatorShell>  shell            = std::make_unique<EmulatorShell>();
+        MachineBuilder                  builder            (shell->GetMachine(), services);
+        std::vector<std::wstring>       reports;
+        std::vector<Byte>               before;
+        std::string                     copy;
+        wchar_t                         module[MAX_PATH] = {};
+        DWORD                           length           = 0;
+
+
+
+        io.files[kDiskPath]  = std::vector<Byte> (kDiskBytes, 0x11);
+        io.stamps[kDiskPath] = FileStamp { kDiskBytes, 1 };
+        before               = io.files[kDiskPath];
+
+        BuildWithHardDisk (*shell, builder, io);
+        shell->GetMachine().SetCurrentMachineName (L"Machine with no config");
+
+        length = GetModuleFileNameW (nullptr, module, MAX_PATH);
+        Assert::IsTrue (length > 0, L"the test host's path");
+
+        shell->SetStateFolder (std::filesystem::path (module) / L"States");
+        shell->SetExitReport  ([&reports] (const std::wstring & text) { reports.push_back (text); });
+
+        io.files[kDiskPath][0]            = 0xCC;
+        io.stamps[kDiskPath].modifiedUnix = 50;
+        AssertSucceeded (GetHardDisk (*shell).MoveToMemory (io), L"MoveToMemory");
+
+        shell->SaveAtExit();
+
+        copy = GetHardDisk (*shell).GetImagePath();
+        Assert::AreNotEqual (std::string (kDiskPath), copy);
+        Assert::IsTrue      (io.files.at (copy) == before);
+        Assert::AreEqual    ((size_t) 2, reports.size(), L"the state that wasn't saved, and the disk's new file");
+    }
+
+
     //  The machine has cards that settings don't, as after an automatic state
     //  with other cards. A state with the running machine's cards loads into
     //  it without a rebuild. No machine config has this machine's name, so the

@@ -463,7 +463,7 @@ bool EmulatorShell::IsAutoStateEnabled() const
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void EmulatorShell::SaveAutoState (bool isExiting)
+bool EmulatorShell::SaveAutoState (bool isExiting)
 {
     HRESULT                hr         = S_OK;
     std::filesystem::path  path       = GetAutoStatePath();
@@ -476,6 +476,7 @@ void EmulatorShell::SaveAutoState (bool isExiting)
                                                                         m_savedStateChoice.load());
     std::vector<Byte>      thumbnail;
     MachineStateError      error;
+    bool                   isSaved    = false;
 
 
 
@@ -494,6 +495,8 @@ void EmulatorShell::SaveAutoState (bool isExiting)
     hr = isExiting ? m_stateSave->WriteAtExit (path, thumbnail, error) : m_stateSave->Write (path, thumbnail, error);
     CHR (hr);
 
+    isSaved = true;
+
 Error:
     if (FAILED (hr) && isExiting)
     {
@@ -504,7 +507,37 @@ Error:
         m_chrome->PostNotice (FormatStateError (L"saved", error));
     }
 
-    return;
+    return isSaved;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SaveAtExit
+//
+//  The disks are flushed before the state is saved, so it has the disk's new
+//  file when a changed file sends the disk to one. The machine is quiet: the
+//  CPU thread has stopped.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void EmulatorShell::SaveAtExit()
+{
+    bool  isSaved = false;
+
+
+
+    m_disks->FlushImagesAtExit (ImageFlush::File);
+
+    isSaved = SaveAutoState (true);
+
+    if (!isSaved)
+    {
+        m_disks->FlushImagesAtExit (ImageFlush::Whole);
+    }
 }
 
 

@@ -1,6 +1,7 @@
 #include "Pch.h"
 
 #include "ChangePrompt.h"
+#include "Core/TextEncoding.h"
 
 
 
@@ -168,6 +169,21 @@ ChangePrompt ChangePrompt::ComposeQuestion (const std::wstring & file, const std
     prompt.answers.push_back (PromptAnswer { L"Keep your current version", ChangeAction::KeepHeld });
 
     return prompt;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ChangePrompt::FormatNotChanged
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring ChangePrompt::FormatNotChanged (const std::string & path)
+{
+    return std::format (L"\"{}\" has changes that couldn't be saved, so the disk wasn't changed.", std::filesystem::path (TextEncoding::Utf8ToWide (path)).filename().wstring());
 }
 
 

@@ -1394,13 +1394,9 @@ void EmulatorShell::OnDestroy()
     m_cpuManager.Stop();
     m_stateSave->CloseDialog();
 
-    // Before the state is saved, so it has the disk's new file when a changed
-    // file sends the disk to one.
-    m_disks->FlushImagesAtExit();
-
     // The machine is quiet once the CPU thread has stopped. The window is
     // being destroyed, so a failed write is reported in a system box.
-    SaveAutoState (true);
+    SaveAtExit();
 
     // IDxuiHostClient::OnDestroy is notification-only — the host
     // does NOT call PostQuitMessage. EmulatorShell is the

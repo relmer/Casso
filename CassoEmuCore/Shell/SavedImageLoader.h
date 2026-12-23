@@ -82,8 +82,9 @@ public:
     //  with, so an image without a drive is a Casso bug.
     HRESULT  Prepare ();
 
-    //  Writes pending changes to the files of the disks in the drives, as
-    //  MachineStorage::FlushImages does.
+    //  Writes pending changes to the files of the disks in the drives, and
+    //  saves the disks that are only in memory, as MachineStorage::FlushImages
+    //  does. `outUnsaved` is the path of the first disk that couldn't be saved.
     HRESULT  Flush   (std::string & outUnsaved);
 
     //  Puts the state's disks in the drives, in memory, and empties the other

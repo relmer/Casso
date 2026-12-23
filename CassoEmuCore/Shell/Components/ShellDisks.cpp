@@ -2572,8 +2572,7 @@ HRESULT ShellDisks::SaveImageAs (bool isHardDisk, int slot, int drive, const std
 //
 //  ShowLostImageBanner
 //
-//  The band is up until it is dismissed or its button is pressed: changes
-//  to the image are lost when Casso closes, unless it is saved.
+//  The band is up until it is dismissed or its button is pressed.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -2583,7 +2582,7 @@ void ShellDisks::ShowLostImageBanner (const HardDiskImageChange & lost)
 
 
 
-    m_changeBanner.SetText        (std::format (L"\"{}\" couldn't be reopened, so changes made to it from here on are lost when Casso closes unless you save it to a new file.", name));
+    m_changeBanner.SetText        (std::format (L"\"{}\" couldn't be reopened, so changes to it are in memory only. Save it to a new file to keep them.", name));
     m_changeBanner.SetActions     ({ std::wstring (L"Save as...") });
     m_changeBanner.SetDismissible (true);
 

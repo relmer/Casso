@@ -123,6 +123,8 @@ void BlockDeviceMedia::Swap (BlockDeviceMedia & other)
     std::swap (m_retained,       other.m_retained);
     std::swap (m_formerPaths,    other.m_formerPaths);
     std::swap (m_isInMemoryCopy, other.m_isInMemoryCopy);
+    std::swap (m_isUnsaved,      other.m_isUnsaved);
+    std::swap (m_hasNewWrites,   other.m_hasNewWrites);
     std::swap (m_attachedAt,     other.m_attachedAt);
     std::swap (m_retiredAt,      other.m_retiredAt);
     std::swap (m_history,        other.m_history);
@@ -251,6 +253,8 @@ HRESULT BlockDeviceMedia::ReturnSavedToFile (IDiskFileIo & fileIo, const WritePr
 
     CBREx (m_isInMemoryCopy, HRESULT_FROM_WIN32 (ERROR_INVALID_STATE));
 
+    m_isUnsaved         = true;
+    m_hasNewWrites      = hasUnflushedWrites;
     protect.userSetting = m_protect.userSetting;
 
     hr = BlockImageFile::Open (fileIo, m_path, file, error);
@@ -361,6 +365,8 @@ HRESULT BlockDeviceMedia::PutOnFile (IDiskFileIo & fileIo, std::unique_ptr<Block
 
     m_source         = std::make_unique<FileBlockSource> (std::move (file), std::move (originals));
     m_isInMemoryCopy = false;
+    m_isUnsaved      = false;
+    m_hasNewWrites   = false;
     m_pathKey        = key;
 
     ReadWhole();
@@ -429,7 +435,7 @@ Error:
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-HRESULT BlockDeviceMedia::FlushOrSaveBeside (IDiskFileIo & fileIo, std::string & outNewPath)
+HRESULT BlockDeviceMedia::FlushOrSaveBeside (IDiskFileIo & fileIo, ImageFlush flush, std::string & outNewPath)
 {
     HRESULT  hr = Flush();
 
@@ -437,7 +443,7 @@ HRESULT BlockDeviceMedia::FlushOrSaveBeside (IDiskFileIo & fileIo, std::string &
 
     outNewPath.clear();
 
-    if (FAILED (hr))
+    if (FAILED (hr) || IsFlushedToNewFile (flush))
     {
         hr = SaveBesideFile (fileIo, outNewPath);
     }
@@ -462,6 +468,7 @@ HRESULT BlockDeviceMedia::MoveToMemory (IDiskFileIo & fileIo)
 {
     HRESULT                                   hr         = S_OK;
     bool                                      isAttached = IsAttached();
+    bool                                      hasWrites  = HasPendingWrites();
     bool                                      released   = false;
     ImageIdentity                             identity;
     std::shared_ptr<const std::vector<Byte>>  blocks;
@@ -485,6 +492,8 @@ HRESULT BlockDeviceMedia::MoveToMemory (IDiskFileIo & fileIo)
 
     m_source         = std::make_unique<MemoryBlockSource> (std::move (blocks));
     m_isInMemoryCopy = true;
+    m_isUnsaved      = true;
+    m_hasNewWrites   = hasWrites;
 
     released = ChangeClaim (m_pathKey, false);
     IGNORE_RETURN_VALUE (released, false);

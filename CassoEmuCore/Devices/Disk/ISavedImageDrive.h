@@ -13,6 +13,30 @@ struct SavedImage;
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  ImageFlush
+//
+//  Which disks in memory FlushOrSaveBeside saves to a new file. A disk in
+//  memory whose contents are in no file is lost when it is ejected or replaced. A
+//  copy from the machine's history isn't one of these, and is never saved.
+//
+//  File doesn't include a disk in memory. Writes includes one that the guest
+//  wrote to since it was last on a file. Whole includes every one.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+enum class ImageFlush
+{
+    File,
+    Writes,
+    Whole,
+};
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  ISavedImageDrive
 //
 //  A hard disk or 3.5-inch drive whose whole image is saved in a machine
@@ -47,9 +71,10 @@ public:
     virtual HRESULT  Flush         () = 0;
 
     //  The same, before the disk is taken out of the drive. When the file changed or
-    //  can't be written, the disk is saved to a new file beside it, at
-    //  `outNewPath`, which is empty otherwise.
-    virtual HRESULT  FlushOrSaveBeside (IDiskFileIo & fileIo, std::string & outNewPath) = 0;
+    //  can't be written, or the disk is one in memory that `flush` includes, the
+    //  disk is saved to a new file beside it, at `outNewPath`, which is empty
+    //  otherwise.
+    virtual HRESULT  FlushOrSaveBeside (IDiskFileIo & fileIo, ImageFlush flush, std::string & outNewPath) = 0;
 
     //  Takes the disk off its file, with its pending writes, so it is as
     //  MountSaved makes it. ReturnSavedToFile puts it back.
