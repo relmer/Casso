@@ -34,8 +34,7 @@ class ReverseController;
 //  again from there, and asks for nothing older.
 //
 //  The caches take events only while the machine is live and recording, so
-//  nothing the machine does replaying its own history, or in a gap, goes in.
-//  A keyframe after a gap marks the gap in both caches. Each time the
+//  nothing the machine does replaying history goes in. Each time the
 //  machine becomes live both caches are cut back to its position, which
 //  drops the future a change made in the past discarded; when keyframes go
 //  with it, the rebuilt stretches after the cut go too.

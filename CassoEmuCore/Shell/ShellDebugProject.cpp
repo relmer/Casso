@@ -835,7 +835,9 @@ void ShellDebugProject::SetWindowStrings (const std::map<std::string, std::strin
 //  ShellDebugProject::Save
 //
 //  CPU thread. Written only when the file's text would change; with
-//  `isKeepingSymbolFiles`, its symbol files are the ones last captured.
+//  `isKeepingSymbolFiles`, its symbol files are the ones last captured. The
+//  automatic project is the saved machine's, so a temporary machine doesn't
+//  write it. A project file the user opened or saved is written.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -848,6 +850,11 @@ void ShellDebugProject::Save (bool isKeepingSymbolFiles)
 
 
     if (!m_hasProject || m_context.GetDebugController() == nullptr || m_projectStore == nullptr)
+    {
+        return;
+    }
+
+    if (m_machine.GetConfig().isTemporary && m_project.isAutomatic)
     {
         return;
     }

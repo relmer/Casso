@@ -23,10 +23,11 @@ public:
 
     TEST_METHOD (Mount_UnloadableOverAMountedDisk_LeavesThatDiskInTheDrive)
     {
-        DiskImageStore   store;
-        Disk2Controller  controller (6);
-        DiskImage      * image = nullptr;
-        HRESULT          hr    = S_OK;
+        DiskImageStore                     store;
+        std::unique_ptr<Disk2Controller>   heap       = std::make_unique<Disk2Controller> (6);
+        Disk2Controller                  & controller = *heap;
+        DiskImage                        * image      = nullptr;
+        HRESULT                            hr         = S_OK;
 
 
 

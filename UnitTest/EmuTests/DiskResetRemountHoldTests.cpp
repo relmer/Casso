@@ -912,6 +912,49 @@ public:
         "remount.nib");
     }
 
+
+    //  A temporary machine's disks are changed with insert and eject as any
+    //  other's are, and nothing is saved.
+    TEST_METHOD (InsertAndEjectWorkOnATemporaryMachineAndSaveNothing)
+    {
+        TestMachine       machine ("Apple2e");
+        auto              shell   = std::make_unique<Shell>();
+        size_t            writes  = 0;
+        DiskImageStore  & store   = machine.GetDiskStore();
+
+
+
+        store.SetImageReader    ([] (const std::string &, std::vector<Byte> & bytes) { bytes = MakeImage(); return S_OK; });
+        store.SetIdentityReader ([] (const std::string &) { return ImageIdentity(); });
+        store.SetFlushSink      ([&writes] (const std::string &, const std::vector<Byte> &) { writes++; return S_OK; });
+
+        machine.GetConfig().isTemporary = true;
+        shell->machineName              = L"Apple2e";
+        shell->config.SetRunningMachine (machine.GetConfig());
+
+        {
+            DiskManager  manager (machine, store, shell->audioSources, shell->audio, shell->widgets,
+                                  shell->widgetState, shell->chrome, shell->cpuManager, shell->machineName,
+                                  shell->config, shell->fs, shell->writeProtect, shell->workingDirectory);
+
+            manager.MountCommandLineDisks ("C:\\work\\launch.nib", std::string());
+            Assert::AreEqual (std::string ("C:\\work\\launch.nib"), store.GetSourcePath (6, 0));
+            Assert::IsFalse  (store.IsMounted (6, 1), L"no disk was given for drive 2");
+
+            AssertSucceeded  (manager.MountFloppy (FloppyMedium::FiveQuarterInch, 6, 0, "C:\\work\\other.nib"), L"insert in drive 1");
+            Assert::AreEqual (std::string ("C:\\work\\other.nib"), store.GetSourcePath (6, 0));
+
+            AssertSucceeded  (manager.MountFloppy (FloppyMedium::FiveQuarterInch, 6, 1, "C:\\work\\second.nib"), L"insert in drive 2");
+            Assert::IsTrue   (store.IsMounted (6, 1));
+
+            manager.EjectDisk (6, 0);
+            Assert::IsFalse  (store.IsMounted (6, 0));
+        }
+
+        Assert::AreEqual<size_t> (0, writes);
+        Assert::AreEqual<size_t> (0, shell->fs.FileCount(), L"no preferences file");
+    }
+
 private:
 
     static constexpr const char *  s_kRemountPath   = "C:\\work\\remount.nib";

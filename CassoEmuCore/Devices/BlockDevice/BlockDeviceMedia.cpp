@@ -15,6 +15,7 @@
 #include "Devices/Disk/IBlockStore.h"
 #include "Devices/Disk/IDiskFileIo.h"
 #include "Devices/Disk/Inspector/Blocks/BlockImageFile.h"
+#include "Devices/Disk/PackedImage.h"
 
 
 
@@ -316,38 +317,50 @@ Error:
 HRESULT BlockDeviceMedia::Detach()
 {
     HRESULT  hr       = S_OK;
-    bool     released = false;
-
-
-
     bool     attached = IsAttached();
 
 
 
-    BAIL_OUT_IF (!attached, S_OK);
-
-    hr = Flush();
-
-Error:
     if (attached)
     {
-        released = ChangeClaim (m_pathKey, false);
-        IGNORE_RETURN_VALUE (released, false);
-
-        m_source.reset();
-        m_path.clear();
-        m_pathKey.clear();
-        m_blockCount = 0;
-        m_protect    = {};
-        m_written.clear();
-        m_changes++;
-        m_formerPaths.clear();
-
-        m_isInMemoryCopy = false;
-        m_history        = {};
+        hr = Flush();
+        Release();
     }
 
     return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Release
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void BlockDeviceMedia::Release()
+{
+    bool  released = ChangeClaim (m_pathKey, false);
+
+
+
+    IGNORE_RETURN_VALUE (released, false);
+
+    m_source.reset();
+    m_path.clear();
+    m_pathKey.clear();
+    m_blockCount = 0;
+    m_protect    = {};
+    m_written.clear();
+    m_changes++;
+    m_formerPaths.clear();
+    m_packed.reset();
+
+    m_isInMemoryCopy = false;
+    m_history        = {};
+    m_fileIdentity   = {};
 }
 
 
@@ -384,6 +397,9 @@ HRESULT BlockDeviceMedia::Retain (uint64_t position)
     kept.retiredAt   = position;
     kept.history     = std::move (m_history);
 
+    kept.fileIdentity = m_fileIdentity;
+    kept.packed       = std::move (m_packed);
+
     m_retained.push_back (std::move (kept));
 
     m_attachedAt = position;
@@ -396,6 +412,8 @@ HRESULT BlockDeviceMedia::Retain (uint64_t position)
     m_protect        = {};
     m_isInMemoryCopy = false;
     m_history        = {};
+    m_fileIdentity   = {};
+    m_packed.reset();
     m_written.clear();
     m_changes++;
 
@@ -421,6 +439,7 @@ HRESULT BlockDeviceMedia::CommitRetain()
 {
     HRESULT                                   hr          = S_OK;
     bool                                      hasRetained = !m_retained.empty();
+    ImageIdentity                             identity;
     std::shared_ptr<const std::vector<Byte>>  blocks;
 
 
@@ -429,6 +448,13 @@ HRESULT BlockDeviceMedia::CommitRetain()
 
     hr = m_retained.back().source->GetAttachedBlocks (blocks);
     CHR (hr);
+
+    identity = m_retained.back().source->GetFileIdentity();
+
+    if (identity.recorded)
+    {
+        m_retained.back().fileIdentity = identity;
+    }
 
     m_retained.back().source     = std::make_unique<MemoryBlockSource> (std::move (blocks));
     m_retained.back().isInMemory = true;
@@ -480,6 +506,9 @@ HRESULT BlockDeviceMedia::SeatRetained (const std::string & path)
         outgoing.retiredAt   = m_retiredAt;
         outgoing.history     = std::move (m_history);
 
+        outgoing.fileIdentity = m_fileIdentity;
+        outgoing.packed       = std::move (m_packed);
+
         m_retained.push_back (std::move (outgoing));
     }
 
@@ -493,6 +522,8 @@ HRESULT BlockDeviceMedia::SeatRetained (const std::string & path)
     m_attachedAt     = seat.attachedAt;
     m_retiredAt      = seat.retiredAt;
     m_history        = std::move (seat.history);
+    m_fileIdentity   = seat.fileIdentity;
+    m_packed         = std::move (seat.packed);
     m_written.clear();
     m_changes++;
 
@@ -832,64 +863,28 @@ const BlockWriteLog * BlockDeviceMedia::FindLog (const std::string & path) const
 //
 //  ReturnToFile
 //
-//  The file is first put back to the blocks as they were when the media was
-//  attached, and then each block written since is written through the
-//  file's source, which saves each block's content from before its first
-//  write, for a state loaded from before it. So a block the dropped history
-//  wrote to the file gets its content back, and the file matches the media.
+//  A block the dropped history wrote to the file gets its content back, so
+//  the file matches the media.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 HRESULT BlockDeviceMedia::ReturnToFile (IDiskFileIo & fileIo)
 {
-    HRESULT                                   hr        = S_OK;
-    bool                                      isSize    = false;
-    bool                                      isWritten = false;
-    size_t                                    at        = 0;
-    std::unique_ptr<BlockImageFile>           file;
-    std::shared_ptr<const std::vector<Byte>>  attached;
-    std::vector<Byte>                         onFile;
-    std::wstring                              error;
+    HRESULT                          hr        = S_OK;
+    bool                             isCurrent = false;
+    std::unique_ptr<BlockImageFile>  file;
+    std::wstring                     error;
 
 
 
     BAIL_OUT_IF (!m_isInMemoryCopy, S_OK);
 
-    hr = m_source->GetAttachedBlocks (attached);
-    CHR (hr);
-
     hr = BlockImageFile::Open (fileIo, m_path, file, error);
     CHR (hr);
 
-    isSize = file->GetBlockCount() == m_blockCount && attached->size() == (size_t) m_blockCount * kBlockBytes;
-    CBREx (isSize, HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));
+    isCurrent = m_fileIdentity.Matches (ImageIdentity { file->GetStamp(), true });
 
-    onFile.assign (attached->size(), 0);
-
-    hr = file->GetStore().ReadBlocks (0, m_blockCount, onFile);
-    CHR (hr);
-
-    for (uint32_t block = 0; block < m_blockCount; block++)
-    {
-        at = (size_t) block * kBlockBytes;
-
-        if (!std::equal (attached->begin() + (ptrdiff_t) at, attached->begin() + (ptrdiff_t) (at + kBlockBytes), onFile.begin() + (ptrdiff_t) at))
-        {
-            hr = file->GetStore().WriteBlocks (block, std::span<const Byte> (attached->data() + at, kBlockBytes));
-            CHR (hr);
-
-            isWritten = true;
-        }
-    }
-
-    //  A read-only file that has the media's blocks opens, and isn't written.
-    if (isWritten)
-    {
-        hr = file->Commit();
-        CHR (hr);
-    }
-
-    hr = MoveToFile (std::move (file));
+    hr = PutOnFile (fileIo, std::move (file), isCurrent ? FileContents::Write : FileContents::Compare);
     CHR (hr);
 
 Error:
@@ -908,30 +903,19 @@ Error:
 
 HRESULT BlockDeviceMedia::ReturnCopyToFile (IDiskFileIo & fileIo)
 {
-    HRESULT      hr         = S_OK;
-    std::string  key        = GetClaimKey (fileIo, m_path);
-    bool         isClaimed  = ChangeClaim (key, true);
-    bool         isReleased = false;
+    HRESULT                          hr    = S_OK;
+    std::unique_ptr<BlockImageFile>  file;
+    std::wstring                     error;
 
 
 
-    CBREx (isClaimed, HRESULT_FROM_WIN32 (ERROR_SHARING_VIOLATION));
-
-    m_isInMemoryCopy = true;
-
-    hr = ReturnToFile (fileIo);
+    hr = BlockImageFile::Open (fileIo, m_path, file, error);
     CHR (hr);
 
-    m_pathKey = key;
+    hr = PutOnFile (fileIo, std::move (file), FileContents::Write);
+    CHR (hr);
 
 Error:
-    if (FAILED (hr) && isClaimed)
-    {
-        m_isInMemoryCopy = false;
-        isReleased       = ChangeClaim (key, false);
-        IGNORE_RETURN_VALUE (isReleased, false);
-    }
-
     return hr;
 }
 
@@ -993,17 +977,18 @@ Error:
 
 HRESULT BlockDeviceMedia::SaveToFile (IDiskFileIo & fileIo, const std::string & path, std::wstring & outError)
 {
-    HRESULT                                   hr        = S_OK;
-    bool                                      isSize    = false;
-    bool                                      isClaimed = false;
-    bool                                      released  = false;
-    std::string                               key       = GetClaimKey (fileIo, path);
+    HRESULT                                   hr         = S_OK;
+    bool                                      isAttached = IsAttached();
+    bool                                      isSize     = false;
+    bool                                      isClaimed  = false;
+    bool                                      released   = false;
+    std::string                               key        = GetClaimKey (fileIo, path);
     std::unique_ptr<BlockImageFile>           file;
     std::shared_ptr<const std::vector<Byte>>  attached;
 
 
 
-    CBREx (m_isInMemoryCopy, HRESULT_FROM_WIN32 (ERROR_INVALID_STATE));
+    CBREx (isAttached, HRESULT_FROM_WIN32 (ERROR_INVALID_STATE));
 
     isClaimed = ChangeClaim (key, true);
     CBREx (isClaimed, HRESULT_FROM_WIN32 (ERROR_SHARING_VIOLATION));
@@ -1036,33 +1021,6 @@ Error:
         released = ChangeClaim (key, false);
         IGNORE_RETURN_VALUE (released, false);
     }
-
-    return hr;
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  BlockDeviceMedia::SaveCopyToFile
-//
-////////////////////////////////////////////////////////////////////////////////
-
-HRESULT BlockDeviceMedia::SaveCopyToFile (IDiskFileIo & fileIo, const std::string & path, std::wstring & outError)
-{
-    HRESULT  hr = S_OK;
-
-
-
-    m_isInMemoryCopy = true;
-
-    hr = SaveToFile (fileIo, path, outError);
-    CHR (hr);
-
-Error:
-    m_isInMemoryCopy = false;
 
     return hr;
 }

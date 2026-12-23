@@ -947,6 +947,35 @@ public:
 
 
 
+    //  The question after a state is loaded. Only a hard disk's has the
+    //  restart, and the copy is either written or not.
+    TEST_METHOD (TheQuestionAfterALoadHasTheFileTheDriveAndTheCopy)
+    {
+        ChangePrompt  hard   = ChangePrompt::ComposeSavedChange (L"Work.hdv", L"ProFile", true,  L"");
+        ChangePrompt  floppy = ChangePrompt::ComposeSavedChange (L"Work.po",  L"UniDisk 3.5", false, L"Work.x.po");
+
+
+
+        Assert::AreEqual (std::wstring (L"This disk's file changed after the state was saved."
+                                        L"\n\nWork.hdv (ProFile)"
+                                        L"\n\nInsert the modified disk to use the other program's version. This restarts the machine."
+                                        L"\n\nKeep your current version to continue using the disk as it is. It will be saved to a new file so that it doesn't conflict with the modified file."),
+                          hard.message);
+        Assert::AreEqual (std::wstring (L"This disk's file changed after the state was saved."
+                                        L"\n\nWork.po (UniDisk 3.5)"
+                                        L"\n\nYour disk has been renamed to Work.x.po."
+                                        L"\n\nInsert the modified disk to use the other program's version."
+                                        L"\n\nKeep your current version to continue using the disk as it is."),
+                          floppy.message);
+
+        for (const ChangePrompt & prompt : { hard, floppy })
+        {
+            Assert::AreEqual ((size_t) 2, prompt.answers.size());
+            Assert::IsTrue   (prompt.answers[prompt.safeAnswer].action == ChangeAction::KeepHeld);
+        }
+    }
+
+
     //  EVERY PROMPT'S SAFE ANSWER COSTS THE USER NOTHING. It is what Enter and
     //  the close box take, and taking it to be the last answer everywhere
     //  meant the lost-file question defaulted to Discard -- throwing away a

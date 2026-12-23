@@ -395,7 +395,7 @@ HRESULT MachineStateStream::ReadPictureHeader (
     uint32_t      i           = 0;
     size_t        bayCount    = (size_t) DiskBayTable::kSlotCount * DiskBayTable::kDriveCount;
     size_t        ownLength   = m_name.size();
-    uint64_t      ownRom      = m_parts.GetRomIdentity();
+    bool          isSameRoms  = false;
 
 
 
@@ -427,8 +427,10 @@ HRESULT MachineStateStream::ReadPictureHeader (
     hr = reader.GetResult();
     CHR (hr);
 
-    CBREx (name        == m_name, HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));
-    CBREx (romIdentity == ownRom,               HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));
+    isSameRoms = m_parts.HasRomIdentity (romIdentity);
+
+    CBREx (name == m_name, HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));
+    CBREx (isSameRoms,     HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));
 
 Error:
     return hr;
@@ -663,7 +665,7 @@ HRESULT MachineStateStream::CheckStateHeader (
     std::wstring  name;
     Word          ch             = 0;
     uint64_t      romIdentity    = 0;
-    uint64_t      expectedRom    = 0;
+    bool          isSameRoms     = false;
     std::string   cards;
     MediaIds      mediaIds       = {};
     bool          canSeat        = false;
@@ -703,10 +705,10 @@ HRESULT MachineStateStream::CheckStateHeader (
     hr = reader.GetResult();
     CHR (hr);
 
-    expectedRom = m_parts.GetRomIdentity();
+    isSameRoms = m_parts.HasRomIdentity (romIdentity);
 
-    CBREx (name        == m_name, HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));
-    CBREx (romIdentity == expectedRom,          HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));
+    CBREx (name == m_name, HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));
+    CBREx (isSameRoms,     HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));
 
     //  A state taken with other cards doesn't load: its parts would be laid
     //  onto cards and drives it wasn't taken from. The image in a hard disk

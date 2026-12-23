@@ -2,6 +2,7 @@
 
 #include "Devices/Floppy35/Sony35BlockDisk.h"
 
+#include "Devices/Disk/SavedImage.h"
 #include "Devices/Floppy35/Gcr35Track.h"
 
 
@@ -79,6 +80,82 @@ HRESULT Sony35BlockDisk::MountReplayCopy (const ReplayBlockMedia & copy)
     m_isInMemory = true;
 
     m_sides = (m_media.GetBlockCount() == Gcr35Track::kBlocksTwoSides) ? s_kSides : 1;
+
+Error:
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Sony35BlockDisk::MountSaved
+//
+//  Any size other than 800K or 400K is bad data.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT Sony35BlockDisk::MountSaved (const SavedImage & saved, std::shared_ptr<const std::vector<Byte>> content)
+{
+    HRESULT   hr     = S_OK;
+    uint32_t  blocks = 0;
+    bool      isFit  = false;
+
+
+
+    hr = m_media.MountSaved (saved, std::move (content));
+    CHR (hr);
+
+    blocks = m_media.GetBlockCount();
+    isFit  = blocks == Gcr35Track::kBlocksTwoSides || blocks == Gcr35Track::kBlocksOneSide;
+    CBREx (isFit, HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));
+
+    m_isInMemory = true;
+    m_sides      = (blocks == Gcr35Track::kBlocksTwoSides) ? s_kSides : 1;
+
+Error:
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Sony35BlockDisk::SaveImage
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT Sony35BlockDisk::SaveImage (SavedImage & outImage)
+{
+    outImage.kind = SavedImageKind::Floppy35Blocks;
+
+    return m_media.SaveImage (outImage);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Sony35BlockDisk::ReturnSavedToFile
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT Sony35BlockDisk::ReturnSavedToFile (IDiskFileIo & fileIo, const WriteProtectInfo & hostProtect, bool hasUnflushedWrites)
+{
+    HRESULT  hr = S_OK;
+
+
+
+    hr = m_media.ReturnSavedToFile (fileIo, hostProtect, hasUnflushedWrites);
+    CHR (hr);
+
+    m_isInMemory = false;
 
 Error:
     return hr;
@@ -235,9 +312,7 @@ HRESULT Sony35BlockDisk::SaveToNewFile (IDiskFileIo & fileIo, const std::string 
 
 
 
-    CBREx (m_isInMemory, HRESULT_FROM_WIN32 (ERROR_INVALID_STATE));
-
-    hr = m_media.SaveCopyToFile (fileIo, path, error);
+    hr = m_media.SaveToFile (fileIo, path, error);
     CHR (hr);
 
     m_isInMemory = false;

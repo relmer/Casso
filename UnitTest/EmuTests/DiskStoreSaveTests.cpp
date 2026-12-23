@@ -687,12 +687,13 @@ public:
 
     TEST_METHOD (FlushEntry_UnserializableImage_IsPreservedOnceUntilTheGuestWritesAgain)
     {
-        ScopedFlushNotifyCapture  capture;
-        DiskImageStore            store;
-        Disk2Controller           ctrl (6);
-        int                       recoveryWrites = 0;
-        string                    recoveryPath;
-        bool                      wroteOriginal  = false;
+        ScopedFlushNotifyCapture           capture;
+        DiskImageStore                     store;
+        std::unique_ptr<Disk2Controller>   heap           = std::make_unique<Disk2Controller> (6);
+        Disk2Controller                  & ctrl           = *heap;
+        int                                recoveryWrites = 0;
+        string                             recoveryPath;
+        bool                               wroteOriginal  = false;
 
 
 
@@ -735,10 +736,11 @@ public:
 
     TEST_METHOD (FlushEntry_LockedImage_ReportsOnceAcrossSpindowns)
     {
-        ScopedFlushNotifyCapture  capture;
-        DiskImageStore            store;
-        Disk2Controller           ctrl (6);
-        int                       writes = 0;
+        ScopedFlushNotifyCapture           capture;
+        DiskImageStore                     store;
+        std::unique_ptr<Disk2Controller>   heap   = std::make_unique<Disk2Controller> (6);
+        Disk2Controller                  & ctrl   = *heap;
+        int                                writes = 0;
 
 
 

@@ -502,9 +502,9 @@ public:
     //  track that would then read back as a disk.
     TEST_METHOD (LssWrite_IntoAnEmptyDrive_CreatesNothing)
     {
-        Disk2Controller      controller (kSlot6);
-        DiskImage          * img        = controller.GetDrive (kDrive1).GetDisk();
-        Disk2NibbleEngine    eng;
+        std::unique_ptr<Disk2Controller>   controller = std::make_unique<Disk2Controller> (kSlot6);
+        DiskImage                        * img        = controller->GetDrive (kDrive1).GetDisk();
+        Disk2NibbleEngine                  eng;
 
 
 

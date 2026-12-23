@@ -50,7 +50,7 @@ namespace DebugEventLogsTests
     {
         return std::ranges::count_if (rows, [] (const InputLogRow & row)
         {
-            return row.kind == DebugLogRowKind::Gap || (row.kind == DebugLogRowKind::Event && row.event.category == InputEventCategory::Guest);
+            return row.kind == DebugLogRowKind::Event && row.event.category == InputEventCategory::Guest;
         });
     }
 

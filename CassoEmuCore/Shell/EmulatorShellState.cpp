@@ -1,5 +1,7 @@
 #include "Pch.h"
+#include "Shell/Components/ShellStateSave.h"
 #include "Shell/Components/ShellChrome.h"
+#include "Shell/Components/ShellDisks.h"
 #include "Shell/Components/ShellRenderer.h"
 #include "Shell/Components/ShellInput.h"
 #include "Shell/Components/ShellControllers.h"
@@ -131,7 +133,6 @@ Error:
 void EmulatorShell::SaveMachineState (const std::filesystem::path & path)
 {
     HRESULT            hr        = S_OK;
-    std::vector<Byte>  bytes;
     std::vector<Byte>  thumbnail;
     MachineStateError  error;
 
@@ -146,11 +147,8 @@ void EmulatorShell::SaveMachineState (const std::filesystem::path & path)
         thumbnail.clear();
     }
 
-    hr = MachineStateFile::Build (m_machine, thumbnail, bytes, error);
+    hr = m_stateSave->Write (path, thumbnail, error);
     CHR (hr);
-
-    hr = DiskFileCommit::WriteFileAtomically (path.string(), bytes);
-    CHRF (hr, error = MachineStateFile::MakeError ("file not written", "The state file could not be written in full."));
 
     m_chrome->PostNotice (L"Machine state saved to " + path.wstring() + L".");
 
@@ -230,16 +228,17 @@ HRESULT EmulatorShell::LoadMachineStateBytes (
     MachineStateError               & outError,
     std::vector<MachineCardChange>  & outChanges)
 {
-    HRESULT                hr             = S_OK;
-    MachineStateContents   contents;
-    AppleSpeaker         * speaker        = nullptr;
-    bool                   isOtherMachine = false;
-    bool                   isOtherCards   = false;
-    bool                   isSwitched     = false;
-    std::string            savedCards;
-    std::string            currentCards;
-    std::string            problem;
-    CopyReportDeferral     reports        (m_machine.GetDiskStore().GetFlusher());
+    HRESULT                       hr             = S_OK;
+    MachineStateContents          contents;
+    AppleSpeaker                * speaker        = nullptr;
+    bool                          isOtherMachine = false;
+    bool                          isOtherCards   = false;
+    bool                          isSwitched     = false;
+    std::string                   savedCards;
+    std::string                   currentCards;
+    std::string                   problem;
+    std::vector<RestoredImage>    images;
+    CopyReportDeferral            reports        (m_machine.GetDiskStore().GetFlusher());
 
 
 
@@ -291,11 +290,13 @@ HRESULT EmulatorShell::LoadMachineStateBytes (
 
     m_debugger->GetHistory().StopRecording();
 
-    hr = MachineStateFile::Apply (m_machine, contents, StateLoadKind::LoadedByUser, outError);
+    hr = MachineStateFile::Apply (m_machine, contents, StateLoadKind::LoadedByUser, images, outError);
 
     m_debugger->GetHistory().StartRecording();
 
     CHR (hr);
+
+    m_disks->ReportRestoredImages (images);
 
     //  The state has the Joyport as the players were set when it was saved.
     //  The machine reads the players as they are set now.
@@ -430,9 +431,26 @@ void EmulatorShell::StopCpuThreadAndSaveState()
     // changes nothing.
     m_machine.ClaimDiskOwnership();
 
+    m_stateSave->CloseDialog();
+
     // The machine is quiet once the CPU thread has stopped. The window is
     // being destroyed, so a failed write is reported in a system box.
     SaveAutoState (true);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  IsAutoStateEnabled
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool EmulatorShell::IsAutoStateEnabled() const
+{
+    return AutoStatePolicy::IsEnabled (m_settings->GetPrefs().autoSaveMachineState, m_machine.GetConfig().isTemporary);
 }
 
 
@@ -461,12 +479,11 @@ void EmulatorShell::SaveAutoState (bool isExiting)
     std::error_code        ec;
     bool                   hasState   = std::filesystem::exists (path, ec);
     bool                   isApproved = m_isAutoStateReplaceApproved.load();
-    AutoStateSave          action     = AutoStatePolicy::GetSaveAction (m_settings->GetPrefs().autoSaveMachineState,
+    AutoStateSave          action     = AutoStatePolicy::GetSaveAction (IsAutoStateEnabled(),
                                                                         m_isCommandLineMediaSession,
                                                                         hasState,
                                                                         m_savedStateChoice.load());
     std::vector<Byte>      thumbnail;
-    std::vector<Byte>      bytes;
     MachineStateError      error;
 
 
@@ -483,11 +500,8 @@ void EmulatorShell::SaveAutoState (bool isExiting)
         thumbnail.clear();
     }
 
-    hr = MachineStateFile::Build (m_machine, thumbnail, bytes, error);
+    hr = isExiting ? m_stateSave->WriteAtExit (path, thumbnail, error) : m_stateSave->Write (path, thumbnail, error);
     CHR (hr);
-
-    hr = DiskFileCommit::WriteFileAtomically (path.string(), bytes);
-    CHRF (hr, error = MachineStateFile::MakeError ("file not written", "The automatic state file could not be written in full."));
 
 Error:
     if (FAILED (hr) && isExiting && m_exitReport != nullptr)
@@ -504,6 +518,53 @@ Error:
     }
 
     return;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ResumeMachineState
+//
+//  When another program changed a hard disk's file since the save, the file is
+//  in the drive, the machine starts cold, and a notice with the file appears.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT EmulatorShell::ResumeMachineState (const MachineStateContents & contents, MachineStateError & outError)
+{
+    HRESULT                     hr      = S_OK;
+    std::vector<RestoredImage>  images;
+    std::wstring                changed;
+
+
+
+    hr = MachineStateFile::Apply (m_machine, contents, StateLoadKind::AutomaticResume, images, outError);
+    CHR (hr);
+
+    // The resumed program has the hard disk's earlier contents in memory, so
+    // with a changed file in the drive the machine starts cold.
+    for (const RestoredImage & image : images)
+    {
+        if (image.isHardDisk && image.file == RestoredImageFile::Used)
+        {
+            changed = fs::path (TextEncoding::Utf8ToWide (image.path)).filename().wstring();
+        }
+    }
+
+    if (!changed.empty())
+    {
+        PowerCycle();
+        m_disks->RemountDisks();
+        m_chrome->PostNotice (AutoStatePolicy::FormatDiskChanged (TextEncoding::NarrowToWide (m_machine.GetConfig().name), changed));
+    }
+
+    m_disks->ReportRestoredImages (images);
+
+Error:
+    return hr;
 }
 
 
@@ -529,21 +590,21 @@ Error:
 
 void EmulatorShell::ResumeAutoState (bool isStartup)
 {
-    HRESULT                hr            = S_OK;
-    HRESULT                hrCheck       = S_OK;
-    std::filesystem::path  path          = GetAutoStatePath();
-    std::error_code        ec;
-    bool                   hasState      = std::filesystem::exists (path, ec);
-    bool                   isEnabled     = m_settings->GetPrefs().autoSaveMachineState;
-    bool                   shouldLoad    = false;
-    std::vector<Byte>      bytes;
-    MachineStateContents   contents;
-    MachineStateError      error;
-    AppleSpeaker         * speaker       = nullptr;
-    std::string            savedCards;
-    std::string            settingsCards;
-    std::string            problem;
-    ResumeCards            cards         = ResumeCards::Settings;
+    HRESULT                       hr            = S_OK;
+    HRESULT                       hrCheck       = S_OK;
+    std::filesystem::path         path          = GetAutoStatePath();
+    std::error_code               ec;
+    bool                          hasState      = std::filesystem::exists (path, ec);
+    bool                          isEnabled     = IsAutoStateEnabled();
+    bool                          shouldLoad    = false;
+    std::vector<Byte>             bytes;
+    MachineStateContents          contents;
+    MachineStateError             error;
+    AppleSpeaker                * speaker       = nullptr;
+    std::string                   savedCards;
+    std::string                   settingsCards;
+    std::string                   problem;
+    ResumeCards                   cards         = ResumeCards::Settings;
 
 
 
@@ -576,7 +637,7 @@ void EmulatorShell::ResumeAutoState (bool isStartup)
         m_debugger->GetHistory().StopRecording();
     }
 
-    hr = MachineStateFile::Apply (m_machine, contents, StateLoadKind::AutomaticResume, error);
+    hr = ResumeMachineState (contents, error);
     CHR (hr);
 
     speaker = m_machine.GetRefs().speaker;
@@ -822,7 +883,7 @@ bool EmulatorShell::ConfirmPowerCycle()
 
 
 
-    if (isProceed)
+    if (isProceed && !m_machine.GetConfig().isTemporary)
     {
         std::filesystem::remove (GetAutoStatePath(), ec);
     }
@@ -954,7 +1015,7 @@ void EmulatorShell::PromptToReplaceAutoState()
     std::filesystem::path  path        = GetAutoStatePath();
     std::error_code        ec;
     bool                   hasState    = std::filesystem::exists (path, ec);
-    AutoStateSave          action      = AutoStatePolicy::GetSaveAction (m_settings->GetPrefs().autoSaveMachineState,
+    AutoStateSave          action      = AutoStatePolicy::GetSaveAction (IsAutoStateEnabled(),
                                                                          m_isCommandLineMediaSession,
                                                                          hasState,
                                                                          m_savedStateChoice.load());

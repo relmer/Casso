@@ -9,6 +9,7 @@
 #include "Shell/CpuManager.h"
 #include "Shell/DeploySave.h"
 #include "Shell/MachineStorage.h"
+#include "Devices/Disk/ChangePrompt.h"
 #include "Debugger/Reverse/InputJournal.h"
 #include "Core/JsonParser.h"
 #include "Core/JsonValue.h"
@@ -156,6 +157,10 @@ void CpuCommandDispatcher::Dispatch (const EmulatorCommand & cmd, const CpuComma
 
         case IDM_DISK_SALVAGE_WRITE:
             DispatchSalvageWrite (cmd.payload, targets.disks);
+            break;
+
+        case IDM_DISK_RESOLVE_SAVED:
+            DispatchResolveSaved (cmd.payload, targets);
             break;
 
         case IDM_AUDIO_DRIVE_ENABLE:
@@ -550,6 +555,47 @@ void CpuCommandDispatcher::DispatchSalvageWrite (const std::string & payload, IC
     }
 
     disks.WriteSalvagedCopy (slot, drive, mediaId, path);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DispatchResolveSaved
+//
+//  "<0|1> <slot> <drive> <action> <path>", 1 for a hard disk. The machine
+//  reboots once a hard disk's changed file is attached, as for any other new
+//  image.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void CpuCommandDispatcher::DispatchResolveSaved (const std::string & payload, const CpuCommandTargets & targets)
+{
+    constexpr int  kFields    = 4;
+    HRESULT        hr         = S_OK;
+    int            isHardDisk = 0;
+    int            slot       = 0;
+    int            drive      = 0;
+    int            action     = 0;
+    int            consumed   = 0;
+    int            fields     = sscanf_s (payload.c_str(), "%d %d %d %d %n", &isHardDisk, &slot, &drive, &action, &consumed);
+
+
+
+    BAIL_OUT_IF (fields != kFields, S_OK);
+
+    hr = targets.disks.ResolveSavedChange (isHardDisk != 0, slot, drive, action, payload.substr ((size_t) consumed));
+
+    if (SUCCEEDED (hr) && isHardDisk != 0 && action == (int) ChangeAction::ReloadInPlace)
+    {
+        targets.disks.RemountDisks();
+        targets.machine.Reboot();
+    }
+
+Error:
+    return;
 }
 
 

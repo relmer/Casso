@@ -570,6 +570,57 @@ ChangePrompt ChangePrompt::ComposeEjectSaveFailure (const std::string & imagePat
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  ChangePrompt::ComposeSavedChange
+//
+//  The buttons are the same as Compose's. The file and the drive are on a
+//  separate line.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+ChangePrompt ChangePrompt::ComposeSavedChange (const std::wstring & file, const std::wstring & drive,
+                                               bool isHardDisk, const std::wstring & copyFile)
+{
+    ChangePrompt  prompt;
+
+
+
+    prompt.title   = L"Disk modified outside Casso";
+    prompt.message = L"This disk's file changed after the state was saved."
+                     L"\n\n" + file + L" (" + drive + L")";
+
+    if (!copyFile.empty())
+    {
+        prompt.message += L"\n\nYour disk has been renamed to " + copyFile + L".";
+    }
+
+    prompt.message += L"\n\nInsert the modified disk to use the other program's version.";
+
+    if (isHardDisk)
+    {
+        prompt.message += L" This restarts the machine.";
+    }
+
+    prompt.message += L"\n\nKeep your current version to continue using the disk as it is.";
+
+    if (copyFile.empty())
+    {
+        prompt.message += L" It will be saved to a new file so that it doesn't conflict with the modified file.";
+    }
+
+    prompt.safeAnswer = 1;
+
+    prompt.answers.push_back (PromptAnswer { L"Insert the modified disk",  ChangeAction::ReloadInPlace });
+    prompt.answers.push_back (PromptAnswer { L"Keep your current version", ChangeAction::KeepHeld });
+
+    return prompt;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  ChangePrompt::ComposeLostFile
 //
 //  The file behind a mounted disk has gone, or stopped being readable.

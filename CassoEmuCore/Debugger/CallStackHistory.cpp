@@ -259,10 +259,6 @@ void CallStackHistory::Service()
 //  the first part's journal index, or the last job's cursor, through the
 //  target; the disks are the ones in the bays now.
 //
-//  No part after the first follows a gap: a fresh job starts after the last
-//  one up to the target, and for a job that continues, a record begun again
-//  after one would hold less than the live record, so there is no job.
-//
 ////////////////////////////////////////////////////////////////////////////////
 
 HRESULT CallStackHistory::MakeJob (
@@ -355,8 +351,6 @@ HRESULT CallStackHistory::MakeJob (
         {
             break;
         }
-
-        BAIL_OUT_IF (info.hasGapBefore, S_OK);
 
         AddCopyAt (info, outJob);
 
@@ -827,9 +821,9 @@ void CallStackHistory::CommitCopies()
 //  CallStackHistory::CheckLoads
 //
 //  A keyframe the history's replayer loaded outside a reverse command was
-//  loaded under the machine as it ran on from the past -- past a gap, or
-//  back to the last good keyframe after its replay diverged -- and the
-//  record was fed across it, so it starts again where the machine stands.
+//  loaded under the machine as it ran on from the past -- back to
+//  the last good keyframe after its replay diverged -- and the record was fed
+//  across it, so it starts again at the machine's position.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -1081,12 +1075,10 @@ bool CallStackHistory::TryFindSeed (
 //  CallStackHistory::FindFreshStart
 //
 //  The keyframe a rebuild with no copy of the record starts at: the newest
-//  point before target that the record starts again from, whatever ran
-//  before it. That is the newest keyframe after a gap, since what ran in the
-//  gap is not in history, or the oldest keyframe when there is none; then,
-//  after it, the newest keyframe taken before the last power cycle short of
-//  target, since a power cycle voids the whole record and dates it again. A
-//  reset is not such a point: the record goes on dating from where it began.
+//  keyframe taken before the last power cycle short of target, since a power
+//  cycle voids the whole record and dates it again, or the oldest keyframe
+//  without one. A reset is not such a point: the record goes on dating from
+//  where it began.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -1105,15 +1097,7 @@ size_t CallStackHistory::FindFreshStart (
 
 
 
-    for (index = 1; index < count && keyframes.GetArena().GetInfo (index).position <= target; index++)
-    {
-        if (keyframes.GetArena().GetInfo (index).hasGapBefore)
-        {
-            start = index;
-        }
-    }
-
-    for (index = (std::max) (keyframes.GetArena().GetInfo (start).journalIndex, journal.GetBeginIndex()); index < end; index++)
+    for (index = (std::max) (keyframes.GetArena().GetInfo (0).journalIndex, journal.GetBeginIndex()); index < end; index++)
     {
         record = &journal.GetRecord (index);
 
@@ -1131,7 +1115,7 @@ size_t CallStackHistory::FindFreshStart (
 
     //  A keyframe taken before the power cycle was journaled holds an
     //  index no greater than the power cycle's.
-    for (index = start + 1; isCycled && index < count && keyframes.GetArena().GetInfo (index).journalIndex <= cycled; index++)
+    for (index = 1; isCycled && index < count && keyframes.GetArena().GetInfo (index).journalIndex <= cycled; index++)
     {
         start = index;
     }

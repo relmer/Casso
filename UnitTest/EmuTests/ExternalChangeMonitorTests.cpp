@@ -289,4 +289,52 @@ public:
         Assert::AreEqual (1, rig.questions);
         Assert::AreEqual ((size_t) 0, rig.actions.actions.size(), L"nothing is done until it is answered");
     }
+
+
+    //  Called sixty times a second, it does no more than read the clock once
+    //  while no change is pending, with every bay mounted.
+    TEST_METHOD (ApplyPendingReload_WithNothingPending_OnlyReadsTheClock)
+    {
+        Rig  rig;
+        int  clockReads    = 0;
+        int  identityReads = 0;
+        int  imageReads    = 0;
+
+
+
+        for (int slot = 0; slot < DiskBayTable::kSlotCount; slot++)
+        {
+            for (int drive = 0; drive < DiskBayTable::kDriveCount; drive++)
+            {
+                DiskBay  & bay = rig.bays.GetBay (slot, drive);
+
+                bay.image   = make_unique<DiskImage>();
+                bay.path    = kImagePath;
+                bay.mounted = true;
+                bay.sharedState.Mount (MakeIdentity (rig.fileSize));
+            }
+        }
+
+        rig.hooks.clock          = [&] () { clockReads++; return rig.nowMs; };
+        rig.hooks.identityReader = [&] (const string &) { identityReads++; return MakeIdentity (rig.fileSize); };
+        rig.hooks.imageReader    = [&] (const string &, vector<Byte> &) -> HRESULT { imageReads++; return E_FAIL; };
+
+        rig.monitor.ApplyPendingReload();
+
+        Assert::AreEqual (1, clockReads,    L"one clock reading for every bay");
+        Assert::AreEqual (0, identityReads, L"no file's identity is read");
+        Assert::AreEqual (0, imageReads,    L"and no image");
+        Assert::AreEqual (0, rig.fileIo.wholeReads);
+        Assert::AreEqual ((size_t) 0, rig.actions.actions.size());
+
+        //  A change just made is pending in every bay, and not yet settled.
+        rig.monitor.NoteExternalChange (kImagePath, ExternalChangeIntent::ReloadInPlace);
+        clockReads = 0;
+
+        rig.monitor.ApplyPendingReload();
+
+        Assert::AreEqual (1, clockReads,    L"one clock reading with a change in each bay");
+        Assert::AreEqual (0, identityReads, L"no file's identity is read before the change settles");
+        Assert::AreEqual (0, imageReads);
+    }
 };

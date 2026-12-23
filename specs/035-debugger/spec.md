@@ -435,6 +435,14 @@ Settled from the request sent by the disk inspector work (spec 040) on the owner
 
 - Q: Can the debugger stop when a program runs an undocumented opcode whose result differs between chips? -> A: Proposed as a stop option, off by default, for the NMOS 6502 only: `ANE` ($8B), `LXA` ($AB), `SHA` ($93, $9F), `SHX` ($9E), `SHY` ($9C) and `TAS` ($9B). The stable undocumented opcodes do not stop. The 65C02 has no such opcodes, so the option is unavailable there. The owner has not yet decided whether it is built before or after 035 ships, and has not approved the command or the menu text. FR-444.
 
+### Session 2026-12-22 (owner decisions: whole disk images in a machine state)
+
+- Q: Does a machine state have the whole image of a hard disk or a 3.5-inch disk? -> A: Yes, as it does for a 5.25-inch disk. A state loads with the image file missing. A changed file follows the 5.25-inch rules in contracts/machine-state-file.md. FR-445.
+- Q: What happens when the changed file of a hard disk is used? -> A: The machine restarts, since the running program has the disk's earlier contents in memory. An automatic resume becomes a cold start with a notice. This applies to hard disks only. FR-446.
+- Q: What is the prompt's text after the user loads a state? -> A: Proposed: "This disk's file changed after the state was saved." The owner approves the final text. FR-446.
+- Q: How long may a save take at exit? -> A: About 0.5 s for the first save that packs an image. A save that takes longer has a progress dialog. An image that hasn't changed isn't packed again. FR-447.
+- Q: Is a 3.5-inch WOZ disk included? -> A: Yes. A flush no longer replaces a WOZ file that another program changed. FR-445.
+
 ## User Scenarios & Testing *(mandatory)*
 
 ### User Story 1 - Break into a running program from a script (Priority: P1, delivered)
@@ -1924,7 +1932,8 @@ either again.
   a notice. After the user loads a state file, a prompt offers the changed file
   or the disk in the drive. Unsaved guest writes go to a new file first, and
   the same prompt appears for either kind of load. The changed file is never
-  overwritten by the disk from the state.
+  overwritten by the disk from the state. Using a hard disk's changed file
+  restarts the machine, with a notice after an automatic resume (FR-446).
 - **Machine kind no longer available** (its definition removed or renamed):
   its automatic state is not resumed; FR-222 applies when that machine was the
   one running at exit.
@@ -4494,6 +4503,21 @@ either again.
   saved with the debug project as the other stop options are. The stable
   undocumented opcodes MUST NOT stop.
 
+**Whole disk images in a machine state (owner decisions 2026-12-22)**
+
+- **FR-445**: A machine state file MUST contain the whole image of each hard
+  disk and 3.5-inch disk, WOZ disks included, and MUST load when their files
+  are missing. The state's disk MUST NOT overwrite a file that another program
+  changed.
+- **FR-446**: After the user loads a state, a hard disk or 3.5-inch disk whose
+  file changed MUST have a prompt that offers the changed file or the state's
+  disk. An automatic resume uses the changed file when the state's disk has no
+  unflushed writes. Using a hard disk's changed file MUST restart the machine,
+  and after an automatic resume a notice MUST have the file's name.
+- **FR-447**: A save of the machine's state that takes more than 0.5 seconds
+  MUST have a progress dialog, at exit too. Hiding the dialog MUST NOT stop the
+  save. A save MUST NOT pack an image again that hasn't changed.
+
 ### Key Entities
 
 - **Debug session**: The debugger's attachment to one running machine; holds
@@ -4584,6 +4608,8 @@ either again.
 - **Machine state file** (amended 2026-10-12): in addition to the machine and
   its disks, the date and time it was saved and a thumbnail of the emulated
   screen at that moment. Amended 2026-12-06: and the machine's cards (FR-420).
+  Amended 2026-12-22: and the images of its hard disks and 3.5-inch disks
+  (FR-445).
 
 ## Success Criteria *(mandatory)*
 

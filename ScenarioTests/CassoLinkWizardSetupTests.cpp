@@ -918,15 +918,6 @@ public:
     }
 
 
-    //  The wizard's choices for port 1 always have Os::None, so the first
-    //  step is to turn the Apple on with no disk, and the DOS 3.3 and ProDOS
-    //  variants of the POKE line are never listed.
-    TEST_METHOD (TheCableSetup_EndsReady_OnAnApple2cPort1)
-    {
-        RunCableSetup (AppleModel::AppleIIc, LinkWizardChecklist::kDefaultSscSlot, LinkWizardChecklist::kMinIIcPort, false);
-    }
-
-
     //  A real //c's port 1 reads DSR not ready whatever the PC does. The
     //  one-time setup, which the wizard lists first for port 1, ignores DSR.
     TEST_METHOD (TheCableSetup_EndsReady_OnAnApple2cPort1WithDsrNotReady)

@@ -244,6 +244,7 @@ void Apple2cRomBank::PatchMainBankPage (Word address, const vector<Byte> & data)
     }
 
     std::copy (data.begin(), data.end(), m_bank[0].begin() + offset);
+    RomGeneration::Bump();
 
     if (m_current == 0)
     {

@@ -244,6 +244,7 @@ void EmulatorShell::DispatchCpuCommand (const EmulatorCommand & cmd)
 {
     InputRecord  input;
     bool         isDiscard = cmd.id == IDM_MACHINE_POWERCYCLE && cmd.payload.starts_with (kDiscardHistoryPayload);
+    bool         isSaved   = cmd.id == IDM_DISK_RESOLVE_SAVED;
 
 
 
@@ -264,6 +265,13 @@ void EmulatorShell::DispatchCpuCommand (const EmulatorCommand & cmd)
         m_machine.GetHostInput().Record (input.kind, input.value, input.detail, input.payload);
     }
 
+    // The state's disk and the changed file have one path, and a disk change in
+    // history is found by its path. History starts again after the change.
+    if (isSaved)
+    {
+        m_debugger->GetHistory().StopRecording();
+    }
+
     CpuCommandDispatcher::Dispatch (cmd, { *this, *m_disks, *m_audio, *m_tapeDeck, *m_debugger });
 
     // After the power cycle warning, the machine starts fresh: recording
@@ -272,6 +280,10 @@ void EmulatorShell::DispatchCpuCommand (const EmulatorCommand & cmd)
     if (isDiscard)
     {
         m_debugger->GetHistory().StopRecording();
+    }
+
+    if (isDiscard || isSaved)
+    {
         m_debugger->GetHistory().StartRecording();
     }
 }

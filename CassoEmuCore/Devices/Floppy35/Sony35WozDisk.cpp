@@ -8,6 +8,8 @@
 #include "Devices/Disk/CommitPlan.h"
 #include "Devices/Disk/DurableCommit.h"
 #include "Devices/Disk/IDiskFileIo.h"
+#include "Devices/Disk/PackedImage.h"
+#include "Devices/Disk/SavedImage.h"
 #include "Devices/Floppy35/Gcr35Track.h"
 #include "Machines/Apple2/Common/WozLoader.h"
 
@@ -57,12 +59,55 @@ HRESULT Sony35WozDisk::Load (IDiskFileIo * fileIo, const std::string & path, con
     m_isProtected = about.writeProtected || hostProtect.Any();
     m_fileIo      = fileIo;
     m_path        = path;
-    m_bytes       = std::make_shared<const std::vector<Byte>> (bytes);
 
+    SetBytes (bytes);
     NoteStamp();
 
 Error:
     return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Sony35WozDisk::MountSaved
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT Sony35WozDisk::MountSaved (const SavedImage & saved, const std::vector<Byte> & content)
+{
+    HRESULT       hr    = S_OK;
+    std::wstring  error;
+
+
+
+    hr = Load (nullptr, saved.path, content, {}, error);
+    CHREx (hr, HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));
+
+    m_savedIdentity = saved.identity;
+    m_packed        = saved.image;
+
+Error:
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Sony35WozDisk::SetBytes
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void Sony35WozDisk::SetBytes (std::vector<Byte> bytes)
+{
+    m_bytes = std::make_shared<const std::vector<Byte>> (std::move (bytes));
+    m_packed.reset();
 }
 
 
@@ -104,14 +149,16 @@ void Sony35WozDisk::ReadTrack (int track, int side, std::vector<Byte> & outBits)
 //  Each written track's bits replace the WOZ track at TMAP entry track * 2 +
 //  side, a new track where the entry is empty, and the image replaces its
 //  file in one step: after an interruption the file is the old one or the
-//  new one.
+//  new one. A file another program changed isn't written, and the flush fails
+//  with ERROR_FILE_INVALID. After a failure, the next flush writes the tracks.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 HRESULT Sony35WozDisk::Flush (const Tracks & tracks, std::set<int> & dirty)
 {
     HRESULT               hr       = S_OK;
-    bool                  hasDirty = !dirty.empty();
+    bool                  hasDirty = !dirty.empty() || m_hasUnwrittenTracks;
+    bool                  isFileOk = false;
     std::vector<Byte>     bytes;
     CommitPlan::Progress  progress = {};
 
@@ -141,17 +188,23 @@ HRESULT Sony35WozDisk::Flush (const Tracks & tracks, std::set<int> & dirty)
 
     dirty.clear();
 
+    //  A disk in memory doesn't write a file.
+    BAIL_OUT_IF (m_fileIo == nullptr, S_OK);
+
+    m_hasUnwrittenTracks = true;
+
+    isFileOk = !HasChangedOnHost();
+    CBREx (isFileOk, HRESULT_FROM_WIN32 (ERROR_FILE_INVALID));
+
     hr = m_image.Serialize (bytes);
     CHR (hr);
-
-    //  A replay's copy doesn't write a file.
-    BAIL_OUT_IF (m_fileIo == nullptr, S_OK);
 
     hr = DurableCommit::Commit (*m_fileIo, m_path, bytes, 0, CommitMode::Replace, progress);
     CHR (hr);
 
-    m_bytes = std::make_shared<const std::vector<Byte>> (std::move (bytes));
+    m_hasUnwrittenTracks = false;
 
+    SetBytes (std::move (bytes));
     NoteStamp();
 
 Error:
@@ -279,9 +332,10 @@ HRESULT Sony35WozDisk::ReturnToFile (IDiskFileIo & fileIo, bool isFileChanged)
         CHR (hr);
     }
 
-    m_bytes  = std::make_shared<const std::vector<Byte>> (std::move (bytes));
-    m_fileIo = &fileIo;
+    m_fileIo             = &fileIo;
+    m_hasUnwrittenTracks = false;
 
+    SetBytes (std::move (bytes));
     NoteStamp();
 
 Error:
@@ -300,13 +354,10 @@ Error:
 
 HRESULT Sony35WozDisk::SaveToNewFile (IDiskFileIo & fileIo, const std::string & path)
 {
-    HRESULT            hr         = S_OK;
-    bool               isInMemory = IsInMemory();
+    HRESULT            hr    = S_OK;
     std::vector<Byte>  bytes;
 
 
-
-    CBREx (isInMemory, HRESULT_FROM_WIN32 (ERROR_INVALID_STATE));
 
     hr = m_image.Serialize (bytes);
     CHR (hr);
@@ -315,11 +366,94 @@ HRESULT Sony35WozDisk::SaveToNewFile (IDiskFileIo & fileIo, const std::string & 
     CHR (hr);
 
     m_formerPaths.push_back (std::move (m_path));
-    m_path   = path;
-    m_bytes  = std::make_shared<const std::vector<Byte>> (std::move (bytes));
-    m_fileIo = &fileIo;
+    m_path               = path;
+    m_fileIo             = &fileIo;
+    m_hasUnwrittenTracks = false;
 
+    SetBytes (std::move (bytes));
     NoteStamp();
+
+Error:
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Sony35WozDisk::SaveImage
+//
+//  The image is the file as last read or written, and the machine's state has
+//  every track. Tracks that differ from the file's aren't flushed: a write, or
+//  an earlier state loaded over the disk.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT Sony35WozDisk::SaveImage (SavedImage & outImage)
+{
+    HRESULT    hr         = S_OK;
+    bool       isInMemory = IsInMemory();
+    DiskImage  onFile;
+
+
+
+    if (m_packed == nullptr)
+    {
+        hr = PackedImage::Pack (*m_bytes, m_packed);
+        CHR (hr);
+    }
+
+    onFile.LoadFromBytes (DiskFormat::Woz, *m_bytes, m_path);
+
+    outImage.kind               = SavedImageKind::Floppy35Woz;
+    outImage.path               = m_path;
+    outImage.identity           = isInMemory ? m_savedIdentity : ImageIdentity { m_stamp, true };
+    outImage.hasUnflushedWrites = isInMemory || HasChangedOnHost() || !IsSameTracks (m_image, onFile);
+    outImage.image              = m_packed;
+
+Error:
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Sony35WozDisk::ReturnSavedToFile
+//
+//  With the file as it was at the save and nothing unflushed, the file isn't
+//  read.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT Sony35WozDisk::ReturnSavedToFile (IDiskFileIo & fileIo, const WriteProtectInfo & hostProtect, bool hasUnflushedWrites)
+{
+    HRESULT  hr         = S_OK;
+    bool     isInMemory = IsInMemory();
+    bool     isCurrent  = m_savedIdentity.Matches (ImageIdentity::Read (fileIo, m_path));
+    bool     canWrite   = !hostProtect.Any();
+
+
+
+    CBREx (isInMemory, HRESULT_FROM_WIN32 (ERROR_INVALID_STATE));
+    CBREx (canWrite || !isCurrent || !hasUnflushedWrites, HRESULT_FROM_WIN32 (ERROR_WRITE_PROTECT));
+
+    if (isCurrent && !hasUnflushedWrites)
+    {
+        m_fileIo = &fileIo;
+        NoteStamp();
+    }
+    else
+    {
+        hr = ReturnToFile (fileIo, !isCurrent);
+        CHR (hr);
+    }
+
+    m_isProtected = m_isProtected || hostProtect.Any();
 
 Error:
     return hr;

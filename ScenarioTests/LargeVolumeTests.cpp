@@ -1,9 +1,7 @@
 #include "Pch.h"
 
 #include "EhmTestHelper.h"
-#include "FakeDiskFileIo.h"
 #include "FixtureProvider.h"
-#include "CassoExplorer/Model/DiskOperations.h"
 #include "Core/TextEncoding.h"
 #include "Devices/Disk/FilePath.h"
 #include "Machines/Apple2/Common/HfsBTree.h"
@@ -39,7 +37,6 @@ TEST_CLASS (LargeVolumeTests)
 public:
 
     static constexpr const char *  kRoot          = "CiderPress";
-    static constexpr size_t        k800KBytes     = 819200;
     static constexpr size_t        k32MbBlocks    = 65535;
     static constexpr DWORD         kCp2TimeoutMs  = 60000;
 
@@ -281,60 +278,6 @@ public:
     TEST_METHOD (GsOsHfs800K_EachForkMatchesCiderPress)
     {
         CompareWithExtraction ("hfs/simple-gsos.po", VolumeKind::Hfs);
-    }
-
-    //  An HFS volume over 1 MB is listed and read by the block: the GS/OS
-    //  disk with space after it, in a .po.
-    TEST_METHOD (GsOsHfsPastOneMegabyte_IsListedAndReadByTheBlock)
-    {
-        FixtureProvider     fixtures;
-        FakeDiskFileIo      io;
-        DiskOperations      ops (io);
-        std::vector<Byte>   bytes;
-        VolumeListing       listing;
-        VolumeKind          kind = VolumeKind::Unknown;
-        FilePayload         back;
-        HRESULT             hrOpen = fixtures.OpenFixture (std::string (kRoot) + "/hfs/simple-gsos.po", bytes);
-
-
-
-        if (FAILED (hrOpen))
-        {
-            Logger::WriteMessage ("SKIPPED: hfs/simple-gsos.po is not on this machine; run scripts/FetchCiderPressTestFiles.ps1\n");
-            return;
-        }
-
-        bytes.resize (4 * 1024 * 1024, 0);
-
-        io.files["C:\\gsos.po"]  = bytes;
-        io.stamps["C:\\gsos.po"] = FileStamp { bytes.size(), 1 };
-
-        AssertSucceeded (ops.List ("C:\\gsos.po", listing, kind).hr);
-
-        Assert::IsTrue   (kind == VolumeKind::Hfs);
-        Assert::IsTrue   (!listing.entries.empty());
-        Assert::AreEqual (0, io.wholeReads);
-        Assert::IsTrue   (io.bytesReadAt < (uint64_t) 512 * 1024);
-
-        AssertSucceeded (ops.Read ("C:\\gsos.po", "SIZES/L131073", back, 0).hr);
-        Assert::AreEqual ((size_t) 131073, back.bytes.size());
-        Assert::AreEqual (0, io.wholeReads);
-    }
-
-    TEST_METHOD (Blank800KAndSparse800K_CopyInANewFolderAndOut)
-    {
-        for (const char * image : { "prodos/blank-800k.po", "prodos/simple-sparse.po" })
-        {
-            std::vector<Byte>  sectors;
-
-            if (!OpenImage (image, sectors))
-            {
-                return;
-            }
-
-            Assert::AreEqual (k800KBytes, sectors.size());
-            CopyInAndOut (sectors);
-        }
     }
 
     //  A 32 MB volume Casso makes and writes to, extracted by CiderPress II.

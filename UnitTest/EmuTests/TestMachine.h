@@ -143,6 +143,10 @@ public:
     //  another host, such as a shell's machine, from it.
     static void  LoadConfig (const std::string & machineId, MachineConfig & outConfig);
 
+    //  Finds a storage card's firmware in the fixtures, for a config a test
+    //  adds a card to.
+    static void  ResolveCard (const std::string & machineId, SlotConfig & slot);
+
     //  The shipped config's JSON, and a config's JSON loaded with the fixture
     //  ROMs, for a test that edits the JSON before loading it.
     static std::string  GetShippedJson (const std::string & machineId);

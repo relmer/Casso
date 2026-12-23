@@ -12,12 +12,21 @@
 
 
 
+//  In the history's text, a step's stop settings have this in place of a
+//  handle. It isn't a hex digit, so it is never read as one.
+static constexpr const char  * s_kpszStopSettingsField = "S";
+
+
+
+
+
 ////////////////////////////////////////////////////////////////////////////////
 //
 //  BreakpointHistory::Record
 //
 //  Every breakpoint the change added, removed or altered is an entry, in id
-//  order, so undoing walks them back in the reverse of that order.
+//  order, so undoing walks them back in the reverse of that order. The step
+//  also has the settings BRKUNINIT and BRKUNSTABLE on either side of it.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -31,7 +40,10 @@ void BreakpointHistory::Record (DebugSession & session, const Change & change)
 
 
 
+    step.settingsBefore = GetStopSettings (session);
     change();
+    step.settingsAfter  = GetStopSettings (session);
+
     after      = ListById (session);
     savedAfter = SaveAll (session);
 
@@ -41,11 +53,11 @@ void BreakpointHistory::Record (DebugSession & session, const Change & change)
 
         if (now == after.end())
         {
-            step.push_back ({ GetHandle (id), info, std::nullopt, savedBefore[id], std::nullopt });
+            step.entries.push_back ({ GetHandle (id), info, std::nullopt, savedBefore[id], std::nullopt });
         }
         else if (!IsSame (info, now->second))
         {
-            step.push_back ({ GetHandle (id), info, now->second, savedBefore[id], savedAfter[id] });
+            step.entries.push_back ({ GetHandle (id), info, now->second, savedBefore[id], savedAfter[id] });
         }
     }
 
@@ -53,11 +65,11 @@ void BreakpointHistory::Record (DebugSession & session, const Change & change)
     {
         if (!before.contains (id))
         {
-            step.push_back ({ GetHandle (id), std::nullopt, info, std::nullopt, savedAfter[id] });
+            step.entries.push_back ({ GetHandle (id), std::nullopt, info, std::nullopt, savedAfter[id] });
         }
     }
 
-    if (step.empty())
+    if (step.IsEmpty())
     {
         return;
     }
@@ -93,12 +105,12 @@ bool BreakpointHistory::TryUndo (DebugSession & session, std::vector<std::string
     step = std::move (m_undo.back());
     m_undo.pop_back();
 
-    for (auto entry = step.rbegin(); entry != step.rend(); ++entry)
+    for (auto entry = step.entries.rbegin(); entry != step.entries.rend(); ++entry)
     {
         outcomes.push_back (Apply (session, *entry, entry->after, entry->before, entry->savedBefore));
     }
 
-    lines = Describe (outcomes);
+    lines = Describe (outcomes, ApplyStopSettings (session, step.settingsAfter, step.settingsBefore));
     m_redo.push_back (std::move (step));
     return true;
 }
@@ -130,12 +142,12 @@ bool BreakpointHistory::TryRedo (DebugSession & session, std::vector<std::string
     step = std::move (m_redo.back());
     m_redo.pop_back();
 
-    for (const Entry & entry : step)
+    for (const Entry & entry : step.entries)
     {
         outcomes.push_back (Apply (session, entry, entry.before, entry.after, entry.savedAfter));
     }
 
-    lines = Describe (outcomes);
+    lines = Describe (outcomes, ApplyStopSettings (session, step.settingsBefore, step.settingsAfter));
     m_undo.push_back (std::move (step));
     return true;
 }
@@ -164,11 +176,12 @@ DebuggerAction BreakpointHistory::GetFlagsAction (int id, const BreakpointInfo &
 //  BreakpointHistory::Describe
 //
 //  One console line for each breakpoint an undo or redo changed, saying
-//  what happened to it, or one line saying none changed.
+//  what happened to it, then the lines for the settings it changed, or one
+//  line for no change.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-std::vector<std::string> BreakpointHistory::Describe (const std::vector<Outcome> & outcomes)
+std::vector<std::string> BreakpointHistory::Describe (const std::vector<Outcome> & outcomes, const std::vector<std::string> & settingLines)
 {
     std::vector<std::string>  lines;
 
@@ -186,6 +199,8 @@ std::vector<std::string> BreakpointHistory::Describe (const std::vector<Outcome>
                                       outcome.id,
                                       BreakpointHandlers::Describe (outcome.info)));
     }
+
+    lines.insert (lines.end(), settingLines.begin(), settingLines.end());
 
     if (lines.empty())
     {
@@ -218,15 +233,16 @@ std::wstring BreakpointHistory::DescribeStep (const Step & step)
     size_t        renamed  = 0;
     size_t        grouped  = 0;
     size_t        changed  = 0;
+    size_t        count    = step.entries.size();
     int           id       = -1;
-    auto          what     = [&id] (const wchar_t * verb, size_t count)
+    auto          what     = [&id] (const wchar_t * verb, size_t matched)
     {
-        return (count == 1) ? std::format (L"{} breakpoint #{}", verb, id) : std::format (L"{} {} breakpoints", verb, count);
+        return (matched == 1) ? std::format (L"{} breakpoint #{}", verb, id) : std::format (L"{} {} breakpoints", verb, matched);
     };
 
 
 
-    for (const Entry & entry : step)
+    for (const Entry & entry : step.entries)
     {
         bool  isFlags = entry.before.has_value() && entry.after.has_value() && entry.before->enabled != entry.after->enabled;
         bool  isName  = entry.before.has_value() && entry.after.has_value() && entry.before->name != entry.after->name;
@@ -243,14 +259,15 @@ std::wstring BreakpointHistory::DescribeStep (const Step & step)
         else                                                           { changed++; }
     }
 
-    if (removed == step.size()) { return what (L"delete", removed); }
-    if (added == step.size())   { return what (L"add", added); }
-    if (enabled == step.size()) { return what (L"enable", enabled); }
-    if (disabled == step.size()) { return what (L"disable", disabled); }
-    if (renamed == step.size()) { return what (L"rename", renamed); }
-    if (grouped == step.size()) { return what (L"regroup", grouped); }
+    if (count == 0)        { return L"change stop settings"; }
+    if (removed == count) { return what (L"delete", removed); }
+    if (added == count)   { return what (L"add", added); }
+    if (enabled == count) { return what (L"enable", enabled); }
+    if (disabled == count) { return what (L"disable", disabled); }
+    if (renamed == count) { return what (L"rename", renamed); }
+    if (grouped == count) { return what (L"regroup", grouped); }
 
-    return (step.size() == 1) ? what (L"edit", 1) : what (L"change", step.size());
+    return (count == 1) ? what (L"edit", 1) : what (L"change", count);
 }
 
 
@@ -560,7 +577,9 @@ void BreakpointHistory::Clear()
 //
 //  The next handle, the handles' ids, the steps to undo and the steps to
 //  redo, apart at bars. Steps are apart at commas, a step's entries at
-//  slashes, and an entry is its handle and its two sides apart at dots.
+//  slashes, and an entry is its handle and its two sides apart at dots. A
+//  step that changed the stop settings ends in an entry with a letter where
+//  the handle goes.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -585,11 +604,17 @@ std::string BreakpointHistory::ToText() const
         {
             text += (i == 0) ? "" : ",";
 
-            for (size_t j = 0; j < (*steps)[i].size(); j++)
+            for (size_t j = 0; j < (*steps)[i].entries.size(); j++)
             {
-                const Entry  & entry = (*steps)[i][j];
+                const Entry  & entry = (*steps)[i].entries[j];
 
                 text += std::format ("{}{:X}.{}.{}", (j == 0) ? "" : "/", entry.handle, FormatSide (entry.before), FormatSide (entry.after));
+            }
+
+            if ((*steps)[i].HasSettings())
+            {
+                text += std::format ("{}{}.{}.{}", (*steps)[i].entries.empty() ? "" : "/", s_kpszStopSettingsField,
+                                     FormatStopSettings ((*steps)[i].settingsBefore), FormatStopSettings ((*steps)[i].settingsAfter));
             }
         }
     }
@@ -696,12 +721,22 @@ bool BreakpointHistory::TryParseStep (DebugSession & session, const std::string 
 
 
 
-    step.clear();
+    step = {};
 
     for (const std::string & each : UndoText::Split (text, '/'))
     {
         std::vector<std::string>  fields = UndoText::Split (each, '.');
         Entry                     entry;
+
+        if (fields.size() == 3 && fields[0] == s_kpszStopSettingsField)
+        {
+            if (!TryParseStopSettings (fields[1], step.settingsBefore) || !TryParseStopSettings (fields[2], step.settingsAfter))
+            {
+                return false;
+            }
+
+            continue;
+        }
 
         if (fields.size() != 3 || !UndoText::TryParseHex (fields[0], handle) ||
             !TryParseSide (session, fields[1], entry.before, entry.savedBefore) ||
@@ -711,10 +746,10 @@ bool BreakpointHistory::TryParseStep (DebugSession & session, const std::string 
         }
 
         entry.handle = (int) handle;
-        step.push_back (std::move (entry));
+        step.entries.push_back (std::move (entry));
     }
 
-    return !step.empty();
+    return !step.IsEmpty();
 }
 
 
@@ -845,3 +880,99 @@ bool BreakpointHistory::TryRebuild (DebugSession & session, const std::string & 
     session.SetNextId (nextId);
     return isOk;
 }
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BreakpointHistory::GetStopSettings
+//
+////////////////////////////////////////////////////////////////////////////////
+
+BreakpointHistory::StopSettings BreakpointHistory::GetStopSettings (DebugSession & session)
+{
+    return { session.GetStops().HasUnwrittenBreak(), session.GetStops().HasUnstableBreak() };
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BreakpointHistory::ApplyStopSettings
+//
+//  Sets each setting the step changed, and returns a console line for each
+//  one, in the words of BRKUNINIT and BRKUNSTABLE. A 65C02 has no unstable
+//  opcodes, so BRKUNSTABLE is not turned on there.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::vector<std::string> BreakpointHistory::ApplyStopSettings (DebugSession & session, const StopSettings & from, const StopSettings & to)
+{
+    std::vector<std::string>  lines;
+    StopSettings              now   = GetStopSettings (session);
+
+
+
+    if (from.isUnwrittenBreak != to.isUnwrittenBreak && now.isUnwrittenBreak != to.isUnwrittenBreak)
+    {
+        session.SetUnwrittenBreak (to.isUnwrittenBreak);
+        lines.push_back (std::string ("Break on read before written: ") + (to.isUnwrittenBreak ? "on" : "off"));
+    }
+
+    if (from.isUnstableBreak != to.isUnstableBreak && now.isUnstableBreak != to.isUnstableBreak &&
+        (!to.isUnstableBreak || session.GetStops().HasUnstableOpcodes()))
+    {
+        session.SetUnstableBreak (to.isUnstableBreak);
+        lines.push_back (std::string ("Break on unstable opcode: ") + (to.isUnstableBreak ? "on" : "off"));
+    }
+
+    return lines;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BreakpointHistory::FormatStopSettings
+//
+//  BRKUNINIT then BRKUNSTABLE, each 1 for on or 0 for off.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::string BreakpointHistory::FormatStopSettings (const StopSettings & settings)
+{
+    return std::format ("{}{}", settings.isUnwrittenBreak ? 1 : 0, settings.isUnstableBreak ? 1 : 0);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BreakpointHistory::TryParseStopSettings
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool BreakpointHistory::TryParseStopSettings (const std::string & text, StopSettings & settings)
+{
+    if (text.size() != 2 || !std::ranges::all_of (text, [] (char ch) { return ch == '0' || ch == '1'; }))
+    {
+        return false;
+    }
+
+    settings.isUnwrittenBreak = text[0] == '1';
+    settings.isUnstableBreak  = text[1] == '1';
+    return true;
+}
+
+
+
+
+

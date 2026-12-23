@@ -116,15 +116,15 @@ public:
 
     TEST_METHOD (AnExternalDriveOnTheIIcFollowsTheConnectedFlag)
     {
-        Disk2Controller  controller (6);
-        MachineConfig    config;
-        MachineRefs      refs;
+        std::unique_ptr<Disk2Controller>  controller = std::make_unique<Disk2Controller> (6);
+        MachineConfig                     config;
+        MachineRefs                       refs;
 
 
 
         config.machineId             = "Apple2c";
         config.systemRom.romBankSize = 0x4000;
-        refs.diskController          = &controller;
+        refs.diskController          = controller.get();
 
         Assert::IsFalse (MachineChromeFacts::Capture (config, refs, false).ShouldShowExternalDrive());
         Assert::AreEqual (1, MachineChromeFacts::Capture (config, refs, false).GetDeskSceneDriveCount(), L"the internal drive");
@@ -136,13 +136,13 @@ public:
 
     TEST_METHOD (ADetachedSecondPortHidesTheExternalDrive)
     {
-        Disk2Controller     controller (6);
-        MachineRefs         refs;
-        MachineChromeFacts  facts;
+        std::unique_ptr<Disk2Controller>  controller = std::make_unique<Disk2Controller> (6);
+        MachineRefs                       refs;
+        MachineChromeFacts                facts;
 
 
 
-        refs.diskController = &controller;
+        refs.diskController = controller.get();
         facts               = MachineChromeFacts::Capture (MakeCardConfig ({ "disk-ii-drive", "" }), refs, true);
 
         Assert::AreEqual (1, facts.GetDeskSceneDriveCount());
@@ -153,13 +153,13 @@ public:
 
     TEST_METHOD (ACardWithUndeclaredPortsShowsBothDrives)
     {
-        Disk2Controller     controller (6);
-        MachineRefs         refs;
-        MachineChromeFacts  facts;
+        std::unique_ptr<Disk2Controller>  controller = std::make_unique<Disk2Controller> (6);
+        MachineRefs                       refs;
+        MachineChromeFacts                facts;
 
 
 
-        refs.diskController = &controller;
+        refs.diskController = controller.get();
         facts               = MachineChromeFacts::Capture (MakeCardConfig ({}), refs, false);
 
         Assert::AreEqual (2, facts.GetDeskSceneDriveCount());

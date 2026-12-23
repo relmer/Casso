@@ -45,7 +45,6 @@ public:
             { ReverseOutcome::Moved,        false, LiveReturnOutcome::ReachedLiveEnd, L"moved, and live"                            },
             { ReverseOutcome::Moved,        true,  LiveReturnOutcome::NotReached,     L"moved, and behind live"                     },
             { ReverseOutcome::HistoryCut,   false, LiveReturnOutcome::HistoryCut,     L"the history cut"                            },
-            { ReverseOutcome::AtHistoryGap, true,  LiveReturnOutcome::NotReached,     L"stopped at a gap"                           },
             { ReverseOutcome::Stopped,      true,  LiveReturnOutcome::NotReached,     L"stopped by the user"                        },
         };
 

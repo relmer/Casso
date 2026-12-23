@@ -819,20 +819,73 @@ void CassoLinkCapture::KeepSteadyBytes (const Position & position, const std::ve
 //  0 checksum are. A drive whose head reads them more steadily than another
 //  differs on fewer than half its reads there, and on a track read three
 //  times a byte can differ on one: a byte after the ending's first that any
-//  read differs on is weak.
+//  read differs on is weak. When the ending has one, a byte that is the same
+//  on every read is weak too if it has more zero bits in a row than a drive
+//  reads as zeros (HasUnreadableZeros). A floppy with a written copy of
+//  Ultima IV reads as 80 there on every whole read, and ToBits writes 80 as
+//  88, so the protection got 88 on every pass and the capture didn't boot.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void CassoLinkCapture::MarkProtectedEndings (const std::vector<Byte> & bytes, const std::vector<int> & differing, std::vector<bool> & ioWeak)
 {
+    size_t             n       = bytes.size();
     std::vector<bool>  endings = FindProtectedEndings (bytes);
 
 
 
-    for (size_t at = 0; at < endings.size(); at++)
+    for (size_t first = 0; first < n; first++)
     {
-        ioWeak[at] = ioWeak[at] || (endings[at] && differing[at] > 0);
+        size_t  count  = 0;
+        bool    isWeak = false;
+
+        if (!endings[first] || endings[(first + n - 1) % n])
+        {
+            continue;
+        }
+
+        while (count < n && endings[(first + count) % n])
+        {
+            isWeak = isWeak || differing[(first + count) % n] > 0;
+            count++;
+        }
+
+        for (size_t each = 0; isWeak && each < count; each++)
+        {
+            size_t  at = (first + each) % n;
+
+            ioWeak[at] = ioWeak[at] || differing[at] > 0 || HasUnreadableZeros (bytes[at]);
+        }
     }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CassoLinkCapture::HasUnreadableZeros
+//
+//  Whether a byte has more than s_kReadableZeros zero bits in a row, which a
+//  drive reads as random bits.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool CassoLinkCapture::HasUnreadableZeros (Byte value)
+{
+    size_t  zeros = 0;
+    size_t  most  = 0;
+
+
+
+    for (int bit = 0; bit < 8; bit++)
+    {
+        zeros = (((value | 0x80) >> bit) & 1) != 0 ? 0 : zeros + 1;
+        most  = std::max (most, zeros);
+    }
+
+    return most > s_kReadableZeros;
 }
 
 

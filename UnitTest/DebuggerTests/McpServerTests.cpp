@@ -6,6 +6,7 @@
 #include "Cli/McpMode.h"
 #include "Cli/McpServer.h"
 #include "Cli/McpTools.h"
+#include "Config/TemporaryLaunchCheck.h"
 #include "Core/JsonParser.h"
 #include "Core/JsonWriter.h"
 #include "Core/TextEncoding.h"
@@ -234,10 +235,18 @@ namespace DebuggerTests
 
         std::string  GetOpenDialog (uint32_t) override { return dialog; }
 
-        std::wstring  launched;
-        std::string   dialog;
-        uint32_t      nextId   = 4242;
-        DWORD         waitedMs = 0;
+        std::string  FindTemporaryProblem (const TemporaryLaunchRequest & request) override
+        {
+            checked.push_back (request.machine + "|" + request.disk1 + "|" + request.disk2);
+            return problem;
+        }
+
+        std::wstring              launched;
+        std::string               dialog;
+        std::string               problem;
+        std::vector<std::string>  checked;
+        uint32_t                  nextId   = 4242;
+        DWORD                     waitedMs = 0;
 
     private:
         FakeDirectory  & m_directory;
@@ -825,6 +834,81 @@ namespace DebuggerTests
             Assert::AreEqual (std::string ("EXIT REPLACE"), rig.directory.instances[4242].lines.back(), L"the launch's choice");
 
             Assert::IsTrue (IsError (rig.Call ("launch", R"({"saved_state":"maybe"})")));
+        }
+
+
+
+        TEST_METHOD (ATemporaryLaunchBootsDisk1WithLaunch)
+        {
+            Rig        rig;
+            JsonValue  result;
+
+
+
+            result = rig.Call ("launch", R"({"temporary":true,"machine":"Apple2c","title":"t","disk1":"a.dsk","disk2":"b.dsk","saved_state":"maybe"})");
+            Assert::IsFalse  (IsError (result), TextEncoding::NarrowToWide (GetText (result)).c_str());
+            Assert::AreEqual (std::wstring (L"--debugger --title \"t\" --machine \"Apple2c\" --launch \"a.dsk\" --disk2 \"b.dsk\" --no-downloads"), rig.launcher.launched);
+            Assert::AreEqual ((size_t) 1, rig.launcher.checked.size());
+            Assert::AreEqual (std::string ("Apple2c|a.dsk|b.dsk"), rig.launcher.checked[0]);
+
+            result = rig.Call ("insert_disk", R"({"drive":1,"path":"C:\\c.dsk"})");
+            Assert::IsFalse  (IsError (result), TextEncoding::NarrowToWide (GetText (result)).c_str());
+            result = rig.Call ("eject_disk", R"({"drive":2})");
+            Assert::IsFalse  (IsError (result), TextEncoding::NarrowToWide (GetText (result)).c_str());
+
+            result = rig.Call ("close");
+            Assert::IsFalse  (IsError (result), TextEncoding::NarrowToWide (GetText (result)).c_str());
+            Assert::AreEqual (std::string ("EXIT KEEP"), rig.directory.instances[4242].lines.back());
+        }
+
+
+
+        //  Casso would report each of these in a dialog, so it isn't started.
+        TEST_METHOD (ATemporaryLaunchThatCantStartIsAnError)
+        {
+            Rig        rig;
+            JsonValue  result;
+
+
+
+            result = rig.Call ("launch", R"({"temporary":true})");
+            Assert::IsTrue   (IsError (result));
+            Assert::AreEqual (std::string ("A temporary launch requires disk1, the image the machine boots.\n"), GetText (result));
+
+            rig.launcher.problem = "The reason.";
+            result = rig.Call ("launch", R"({"temporary":true,"disk1":"a.dsk"})");
+            Assert::IsTrue   (IsError (result));
+            Assert::AreEqual (std::string ("The reason.\n"), GetText (result));
+            Assert::IsTrue   (rig.launcher.launched.empty(), L"Casso was started");
+
+            result = rig.Call ("launch", R"({"temporary":false,"disk1":"a.dsk"})");
+            Assert::IsFalse  (IsError (result), L"only a temporary launch is checked");
+            Assert::AreEqual (std::wstring (L"--debugger --disk1 \"a.dsk\" --saved-state ask"), rig.launcher.launched);
+        }
+
+
+
+        TEST_METHOD (ATemporaryLaunchChecksItsImagesAgainstTheAllowedFolders)
+        {
+            Rig                   rig;
+            FakeHostPathResolver  resolver;
+            JsonValue             result;
+
+
+
+            resolver.AddFolder (L"C:\\Users\\Tester\\Documents\\Casso");
+            resolver.AddFolder (L"C:\\Users\\Tester\\Downloads");
+            rig.tools.SetHostPathResolver (&resolver);
+
+            for (const char * disks : { R"("disk1":"C:\\Users\\Tester\\Downloads\\game.dsk")",
+                                        R"("disk1":"C:\\Users\\Tester\\Documents\\Casso\\game.dsk","disk2":"C:\\Users\\Tester\\Downloads\\game.dsk")" })
+            {
+                result = rig.Call ("launch", std::format (R"({{"temporary":true,{}}})", disks));
+                Assert::IsTrue (IsError (result), TextEncoding::NarrowToWide (disks).c_str());
+                Assert::IsTrue (GetText (result).find ("is outside the allowed folders") != std::string::npos, TextEncoding::NarrowToWide (GetText (result)).c_str());
+                Assert::IsTrue (rig.launcher.launched.empty(),  L"Casso was started");
+                Assert::IsTrue (rig.launcher.checked.empty(),   L"the image was read");
+            }
         }
 
 

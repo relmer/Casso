@@ -157,10 +157,11 @@ public:
         static constexpr int  kSecondSlot    = 5;
         static constexpr int  kMotorOnOffset = 9;
 
-        Rig                                 rig;
-        Disk2Controller                     second (kSecondSlot);
-        std::vector<Disk2Controller *>      cards { rig.machine.GetRefs().diskController, &second };
-        std::shared_ptr<const DriveStatus>  status;
+        Rig                                  rig;
+        std::unique_ptr<Disk2Controller>     heap   = std::make_unique<Disk2Controller> (kSecondSlot);
+        Disk2Controller                    & second = *heap;
+        std::vector<Disk2Controller *>       cards  = { rig.machine.GetRefs().diskController, &second };
+        std::shared_ptr<const DriveStatus>   status;
 
 
 

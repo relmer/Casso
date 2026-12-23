@@ -368,6 +368,10 @@ static constexpr const char *  s_kpszEmulatorOptions[] =
     //  Undocumented as well: the installed package's Open in Casso Explorer
     //  command, which opens the image in Casso Explorer instead.
     "explore",
+
+    //  Undocumented: what the MCP server passes, since a client can't click a
+    //  dialog.
+    "no-downloads",
 };
 
 
@@ -401,6 +405,7 @@ static constexpr CommandLineParser::EmulatorRelaunchRule  s_kEmulatorRelaunchRul
     { "updated",            CommandLineParser::OptionValue::None,         CommandLineParser::RelaunchRule::Drop   },
     { "cleanup-old",        CommandLineParser::OptionValue::Required,     CommandLineParser::RelaunchRule::Drop   },
     { "explore",            CommandLineParser::OptionValue::Required,     CommandLineParser::RelaunchRule::Drop   },
+    { "no-downloads",       CommandLineParser::OptionValue::None,         CommandLineParser::RelaunchRule::Drop   },
 };
 
 
@@ -419,7 +424,8 @@ static constexpr CommandLineParser::EmulatorFlag  s_kEmulatorFlags[] =
     { "--disk1",   " <image>", "Insert this image into drive 1." },
     { "--disk2",   " <image>", "Insert this image into drive 2." },
     { "--launch",  " <image>", "Boot this image in a temporary copy of the saved machine, with the "
-                               "cards and drives the image requires added." },
+                               "cards and drives the image requires added. You can give an "
+                               "image for drive 2 as well." },
     { "--open",    " <image>", "Boot this image in the saved machine. Prompts for another machine "
                                "if the saved machine can't boot the image." },
     { "--prompt-for-machine", " <image>",
@@ -5057,6 +5063,10 @@ CommandLineOptions::EmulatorOptions CommandLineParser::ParseEmulator (int argc, 
         {
             parsed.noImageWatch = true;
         }
+        else if (arg == "--no-downloads")
+        {
+            parsed.noDownloads = true;
+        }
         else if (arg == "--debugger")
         {
             parsed.openDebugger = true;
@@ -5101,11 +5111,13 @@ CommandLineOptions::EmulatorOptions CommandLineParser::ParseEmulator (int argc, 
     }
 
     //  The placement picks the drive for the image of --launch, --open and
-    //  --prompt-for-machine, and only one of them is used.
+    //  --prompt-for-machine, and only one of them is used. --launch takes a
+    //  second image with --disk2.
     if (parsed.verdict == CommandLineOptions::EmulatorOptions::Verdict::Clean)
     {
         int           placedCount = (int) !parsed.launch.empty() + (int) !parsed.open.empty() + (int) !parsed.choose.empty();
-        bool          hasDrives   = !parsed.disk1.empty() || !parsed.disk2.empty() || !parsed.hdAttachments.empty() || !parsed.smartPortAttachments.empty();
+        bool          isLaunch    = !parsed.launch.empty();
+        bool          hasDrives   = !parsed.disk1.empty() || (!isLaunch && !parsed.disk2.empty()) || !parsed.hdAttachments.empty() || !parsed.smartPortAttachments.empty();
         const char  * placedFlag  = !parsed.launch.empty() ? "--launch" : (!parsed.open.empty() ? "--open" : "--prompt-for-machine");
 
 
@@ -5120,7 +5132,7 @@ CommandLineOptions::EmulatorOptions CommandLineParser::ParseEmulator (int argc, 
         {
             parsed.verdict        = CommandLineOptions::EmulatorOptions::Verdict::Refused;
             parsed.refusalMessage = std::format ("Error: {} chooses the drive, so it can't be combined with "
-                                                 "--disk1, --disk2, --hd or --smartport.", placedFlag);
+                                                 "--disk1, {}--hd or --smartport.", placedFlag, isLaunch ? "" : "--disk2, ");
         }
     }
 
