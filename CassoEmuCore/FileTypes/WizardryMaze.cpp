@@ -2,6 +2,7 @@
 
 #include "FileTypes/WizardryMaze.h"
 #include "Devices/Disk/IDiskFileIo.h"
+#include "Devices/Disk/ImageClassifier.h"
 #include "FileTypes/WizardryScenario.h"
 #include "FileTypes/WizardrySideCache.h"
 #include "FileTypes/WizardryVolume.h"
@@ -658,14 +659,15 @@ int WizardryMaze::GetDown (int level)
 //
 //  WizardryMaze::ListBeside
 //
-//  The other files in an image's folder with its extension.
+//  The other disk images in an image's folder, by extension. The images of
+//  a game's sides are often of several formats, such as a saved game's .dsk
+//  and the .woz images of its maze sides.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void WizardryMaze::ListBeside (IDiskFileIo & fileIo, const std::string & imagePath, std::vector<std::string> & outPaths)
 {
-    std::filesystem::path     image  = imagePath;
-    std::string               folder = image.parent_path().string();
+    std::string               folder = std::filesystem::path (imagePath).parent_path().string();
     std::vector<std::string>  names;
     HRESULT                   hr     = fileIo.ListFiles (folder, names);
 
@@ -680,9 +682,11 @@ void WizardryMaze::ListBeside (IDiskFileIo & fileIo, const std::string & imagePa
 
     for (const std::string & name : names)
     {
-        std::string  path = (std::filesystem::path (folder) / name).string();
+        std::string   path      = (std::filesystem::path (folder) / name).string();
+        std::wstring  extension = std::filesystem::path (name).extension().wstring();
+        bool          isDisk    = ImageClassifier::IsImageExtension (extension) && !ImageClassifier::IsTapeExtension (extension);
 
-        if (_stricmp (std::filesystem::path (name).extension().string().c_str(), image.extension().string().c_str()) == 0 && _stricmp (path.c_str(), imagePath.c_str()) != 0)
+        if (isDisk && _stricmp (path.c_str(), imagePath.c_str()) != 0)
         {
             outPaths.push_back (path);
         }
@@ -698,8 +702,8 @@ void WizardryMaze::ListBeside (IDiskFileIo & fileIo, const std::string & imagePa
 //  WizardryMaze::FindSides
 //
 //  The maze sides among the disk images in the folder of a saved game's
-//  image: files with its extension, small enough to be a disk side, whose
-//  side number is a maze side's.
+//  image: files small enough to be a disk side, whose side number is a maze
+//  side's.
 //
 ////////////////////////////////////////////////////////////////////////////////
 

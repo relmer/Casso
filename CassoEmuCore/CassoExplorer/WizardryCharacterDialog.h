@@ -5,6 +5,7 @@
 #include "CassoExplorer/AppleFilePropertiesDialog.h"
 #include "CassoExplorer/Model/RosterEditSession.h"
 #include "CassoExplorer/Model/WizardryRandom.h"
+#include "CassoExplorer/Model/WizardrySheetLayout.h"
 #include "CassoExplorer/WizardrySpellGrid.h"
 
 class IDxuiTheme;
@@ -47,6 +48,10 @@ public:
     void     SetIsItemRow       (std::function<bool (int)> fn) { m_isItemRow = std::move (fn); }
     void     SetOnListKey       (std::function<bool (WPARAM)> fn) { m_onListKey = std::move (fn); }
     void     SetTextRenderer    (IDxuiTextRenderer * text) { m_text = text; }
+
+    //  Called once the controls have their widths. It sets the heights of the
+    //  rows of wrapped text, and returns whether one changed.
+    void     SetOnFitRows       (std::function<bool()> fn) { m_onFitRows = std::move (fn); }
     void     Layout             (const RECT & boundsPx, const DxuiDpiScaler & scaler) override;
     bool     OnMouse            (const DxuiMouseEvent & ev) override;
     bool     OnKey              (const DxuiKeyEvent & ev) override;
@@ -56,8 +61,8 @@ public:
     bool     TryMeasureHeightPx (IDxuiTextRenderer & text, const IDxuiTheme & theme, int widthPx, int & heightPx) override;
 
     static constexpr int    kListMinWidthDip    = 160;
-    static constexpr int    kListMaxWidthDip    = 280;
-    static constexpr int    kAttributesWidthDip = 140;
+    static constexpr int    kListMaxWidthDip    = 240;
+    static constexpr int    kAttributesWidthDip = 128;
     static constexpr int    kGapDip             = 16;
     static constexpr int    kSectionGapDip      = 5;
     static constexpr int    kRosterPadDip       = 12;
@@ -69,13 +74,20 @@ public:
     //  The card's fill, a darker shade of the dialog's background.
     static uint32_t  GetInsetColor (const IDxuiTheme & theme);
 
+    //  One width for all the buttons in a dialog's body: the widest label's.
+    static int  GetButtonWidthDip (std::initializer_list<const DxuiButton *> buttons);
+
+    //  The whole height a label's text takes, wrapped at the label's width.
+    static int  GetTextHeightDip (const DxuiLabel & label);
+
     //  True when a press over the list lands on a heading, which can't be
     //  selected; false for an item, empty space or the scrollbar.
     static bool  IsHeadingPress (const DxuiListView & list, const DxuiMouseEvent & ev, const std::function<bool (int)> & isItemRow);
 
 private:
-    int  GetRightHeightDip () const;
-    int  GetListWidthPx    (const RECT & boundsPx, const DxuiDpiScaler & scaler) const;
+    void  LayoutParts       (const RECT & boundsPx, const DxuiDpiScaler & scaler);
+    int   GetRightHeightDip () const;
+    int   GetListWidthPx    (const RECT & boundsPx, const DxuiDpiScaler & scaler) const;
 
     Parts                m_parts;
     IDxuiTextRenderer  * m_text    = nullptr;
@@ -87,6 +99,7 @@ private:
     std::vector<std::pair<WPARAM, IDxuiControl *>>    m_keys;
     std::function<bool (int)>                         m_isItemRow;
     std::function<bool (WPARAM)>                      m_onListKey;
+    std::function<bool()>                             m_onFitRows;
 };
 
 
@@ -141,7 +154,7 @@ private:
     void                      ShowSpellBook   ();
     void                      ListItems       ();
     void                      LoadSpells      ();
-    bool                      AreItemsCutOff  () const;
+    bool                      FitRows         ();
     bool                      Commit          ();
     void                      Cancel          ();
 
@@ -161,7 +174,6 @@ private:
     static constexpr int    s_kStatusHintDip    = 2 * s_kLineDip;
     static constexpr int    s_kShortDip         = 56;
     static constexpr int    s_kComboDip         = 150;
-    static constexpr int    s_kPasswordDip      = 96;
     static constexpr int    s_kCheckDip         = 62;
     static constexpr int    s_kOfDip            = 18;
     static constexpr int    s_kYearsDip         = 50;
@@ -174,6 +186,10 @@ private:
     static constexpr float  s_kNameFontDip      = 20.0f;
     static constexpr float  s_kHeadingFontDip   = 12.0f;
     static constexpr size_t s_kNoEdit           = SIZE_MAX;
+    static constexpr size_t s_kAbilitiesRow     = 1;    // in m_abilitiesPart
+    static constexpr size_t s_kEquippedRow      = 0;    // in m_locationPart
+    static constexpr size_t s_kCarriedRow       = 1;
+    static constexpr size_t s_kNoteRow          = 3;
     static constexpr UINT   s_kTipTickMs        = 50;
 
     using LevelNames = std::array<std::vector<std::wstring>, WizardryCharacter::kSpellLevels>;
@@ -188,6 +204,8 @@ private:
     std::vector<int>                             m_statusShown;
     std::vector<int>                             m_alignShown;
     std::wstring                                 m_joinNote;
+    WizardrySheetLayout::Limits                  m_limits;
+    WizardrySheetLayout::Heights                 m_heights;
     WizardryRandom                               m_random;
     std::wstring                                 m_spellSummary;
     LevelNames                                   m_mageNames;
@@ -230,8 +248,10 @@ private:
     DxuiLabel                 m_spellLine;
     DxuiLabel                 m_abilitiesLabel;
     DxuiLabel                 m_abilities;
-    DxuiLabel                 m_itemsLabel;
-    DxuiLabel                 m_items;
+    DxuiLabel                 m_equippedLabel;
+    DxuiLabel                 m_equipped;
+    DxuiLabel                 m_carriedLabel;
+    DxuiLabel                 m_carried;
     DxuiButton                m_allItems      { L"All items..." };
     DxuiLabel                 m_locationLabel;
     DxuiLabel                 m_location;

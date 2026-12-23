@@ -392,20 +392,22 @@ public:
     }
 
 
-    //  The maze sides beside the saved game: other files with its extension
-    //  and a maze side's number. The saved game's disk, a file with another
-    //  extension and one too big to be a disk side are passed over.
+    //  The maze sides beside the saved game: other disk images, of any
+    //  format, with a maze side's number. The saved game's disk, a file that
+    //  isn't a disk image and one too big to be a disk side are passed over.
     TEST_METHOD (FindSides_KeepsTheMazeSidesInTheFolder)
     {
         FakeDiskFileIo                  fileIo;
         std::vector<std::vector<Byte>>  sides;
         std::vector<Byte>               big  (2 * 1024 * 1024, 0);
+        std::vector<int>                numbers;
 
 
 
         fileIo.files["C:\\Wiz\\A.po"]   = MakeBlockOrderSide (1, 0x11);
         fileIo.files["C:\\Wiz\\B.po"]   = MakeBlockOrderSide (2, 0x22);
-        fileIo.files["C:\\Wiz\\C.dsk"]  = MakeBlockOrderSide (3, 0x33);
+        fileIo.files["C:\\Wiz\\C.dsk"]  = WizardryMazeBuilder::MakeSide (2);
+        fileIo.files["C:\\Wiz\\D.txt"]  = MakeBlockOrderSide (4, 0x44);
         fileIo.files["C:\\Wiz\\Big.po"] = big;
 
         for (const auto & [path, bytes] : fileIo.files)
@@ -415,8 +417,12 @@ public:
 
         WizardryMaze::FindSides (fileIo, "C:\\Wiz\\A.po", sides);
 
-        Assert::AreEqual ((size_t) 1, sides.size());
-        Assert::AreEqual (2, WizardryMaze::GetSide (sides[0]));
+        for (const std::vector<Byte> & side : sides)
+        {
+            numbers.push_back (WizardryMaze::GetSide (side));
+        }
+
+        Assert::IsTrue   (numbers == std::vector<int> { 2, 3 });
         Assert::AreEqual ((int) 0x22, (int) sides[0][ProDosSkeleton::GetBlockByteOffset (sides[0].size(), WizardryMaze::kWallsBlock, 0)]);
     }
 

@@ -2,10 +2,9 @@
 
 #include "Pch.h"
 
-#include "FileTypes/WizardryCharacter.h"
+#include "CassoExplorer/Model/WizardrySpellBook.h"
 
 class IDxuiTheme;
-class RosterEditSession;
 
 
 
@@ -17,7 +16,8 @@ class RosterEditSession;
 //
 //  The spell book's content: a line of advice, then one card with the Mage
 //  page at the left and the Priest page at the right, then the selected
-//  spell's detail. Left and Right switch pages.
+//  spell's detail. Left and Right switch pages. A book with only mage spells
+//  has the Mage page across the card.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -33,10 +33,11 @@ public:
 
     struct Parts
     {
-        DxuiLabel  * prompt  = nullptr;
-        DxuiLabel  * detail  = nullptr;
-        DxuiLabel  * facts   = nullptr;
+        DxuiLabel  * prompt    = nullptr;
+        DxuiLabel  * detail    = nullptr;
+        DxuiLabel  * facts     = nullptr;
         Page         pages[2];      // Mage, then Priest
+        int          pageCount = 2;
     };
 
     void     Init              (const Parts & parts);
@@ -59,6 +60,8 @@ public:
     static constexpr float  kCardRadiusDip = 8.0f;
 
 private:
+    std::span<const Page>  GetPages () const { return std::span<const Page> (m_parts.pages, (size_t) m_parts.pageCount); }
+
     void  LayoutPage        (const Page & page, const RECT & boundsPx, const DxuiDpiScaler & scaler);
     void  PaintHeadingRules (IDxuiPainter & painter, const IDxuiTheme & theme, int page) const;
 
@@ -82,17 +85,15 @@ private:
 //
 //  Every spell of the character's game on two pages, Mage and Priest, by
 //  spell level, with a check box on each known spell and each level's
-//  casts as OK would write them. OK adds and removes the spells whose
-//  check changed, and the session sets the spell points by the game's
-//  formula.
+//  casts as OK would write them. Wizardry IV has the Mage page alone.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 class WizardrySpellBookDialog : public DxuiDialogWindow
 {
 public:
-    //  True when OK changed the spells known.
-    static bool  Show (HWND owner, const IDxuiTheme * theme, RosterEditSession & session, size_t edit);
+    //  True when OK was chosen, with the checks changed in the book.
+    static bool  Show (HWND owner, const IDxuiTheme * theme, WizardrySpellBook & book);
 
 protected:
     void  OnCreate     () override;
@@ -116,13 +117,13 @@ private:
     static constexpr UINT   s_kTipTickMs    = 50;
     static constexpr float  s_kTitleFontDip = 15.0f;
 
-    const IDxuiTheme          * m_theme   = nullptr;
-    RosterEditSession         * m_session = nullptr;
-    size_t                      m_edit    = 0;
-    uint64_t                    m_known   = 0;
-    uint64_t                    m_before  = 0;
+    explicit WizardrySpellBookDialog (const WizardrySpellBook & book) : m_book (book), m_pageCount (book.HasPriestPage() ? 2 : 1) {}
+
+    const IDxuiTheme          * m_theme     = nullptr;
+    WizardrySpellBook           m_book;
+    int                         m_pageCount = 0;
     std::vector<int>            m_rowSpells[2];
-    int                         m_rows[2] = { -1, -1 };
+    int                         m_rows[2]   = { -1, -1 };
     DxuiLabel                   m_prompt;
     DxuiLabel                   m_detail;
     DxuiLabel                   m_facts;
@@ -130,5 +131,5 @@ private:
     DxuiLabel                   m_titles[2];
     DxuiLabel                   m_counts[2];
     DxuiListView                m_lists[2];
-    WizardrySpellBookPanel    * m_body    = nullptr;
+    WizardrySpellBookPanel    * m_body      = nullptr;
 };

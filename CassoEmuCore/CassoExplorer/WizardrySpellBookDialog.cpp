@@ -2,11 +2,9 @@
 
 #include "CassoExplorer/WizardrySpellBookDialog.h"
 #include "CassoExplorer/WizardryCharacterDialog.h"
-#include "CassoExplorer/Model/RosterEditSession.h"
 #include "CassoExplorer/Model/WizardryCharacterText.h"
 #include "CassoExplorer/Model/WizardryListKeys.h"
 #include "CassoExplorer/Window/ExplorerTextStyles.h"
-#include "FileTypes/WizardryLevelRules.h"
 #include "FileTypes/WizardrySpells.h"
 
 
@@ -30,7 +28,7 @@ void WizardrySpellBookPanel::Init (const Parts & parts)
         Adopt (*label);
     }
 
-    for (const Page & page : parts.pages)
+    for (const Page & page : GetPages())
     {
         Adopt (*page.title);
         Adopt (*page.count);
@@ -46,7 +44,7 @@ void WizardrySpellBookPanel::Init (const Parts & parts)
 //
 //  WizardrySpellBookPanel::Layout
 //
-//  The line of advice, the card with its two equal pages, and the detail
+//  The line of advice, the card with its pages, equal in width, and the detail
 //  under the card: the spell and its effect, wrapped, then its facts on the
 //  last line.
 //
@@ -60,21 +58,26 @@ void WizardrySpellBookPanel::Layout (const RECT & boundsPx, const DxuiDpiScaler 
     int  detail   = scaler.ToPx (kDetailLineDip);
     int  cardTop  = boundsPx.top + line + gap;
     int  cardEnd  = boundsPx.bottom - kDetailLines * detail - gap;
-    int  middle   = (boundsPx.left + boundsPx.right) / 2;
+    bool hasTwo   = m_parts.pageCount > 1;
+    int  middle   = hasTwo ? (boundsPx.left + boundsPx.right) / 2 : (int) boundsPx.right;
 
 
 
     SetBounds (boundsPx);
     m_scaler  = scaler;
     m_card    = RECT { boundsPx.left, cardTop, boundsPx.right, cardEnd };
-    m_divider = RECT { middle, cardTop, middle + hairline, cardEnd };
+    m_divider = hasTwo ? RECT { middle, cardTop, middle + hairline, cardEnd } : RECT();
 
     m_parts.prompt->Layout (RECT { boundsPx.left, boundsPx.top, boundsPx.right, boundsPx.top + line }, scaler);
     m_parts.detail->Layout (RECT { boundsPx.left, cardEnd + gap, boundsPx.right, boundsPx.bottom - detail }, scaler);
     m_parts.facts->Layout  (RECT { boundsPx.left, boundsPx.bottom - detail, boundsPx.right, boundsPx.bottom }, scaler);
 
     LayoutPage (m_parts.pages[0], RECT { boundsPx.left, cardTop, middle, cardEnd }, scaler);
-    LayoutPage (m_parts.pages[1], RECT { middle + hairline, cardTop, boundsPx.right, cardEnd }, scaler);
+
+    if (hasTwo)
+    {
+        LayoutPage (m_parts.pages[1], RECT { middle + hairline, cardTop, boundsPx.right, cardEnd }, scaler);
+    }
 }
 
 
@@ -133,8 +136,10 @@ void WizardrySpellBookPanel::Paint (IDxuiPainter & painter, IDxuiTextRenderer & 
 
     DxuiPanel::Paint (painter, text, theme);
 
-    PaintHeadingRules (painter, theme, 0);
-    PaintHeadingRules (painter, theme, 1);
+    for (int page = 0; page < m_parts.pageCount; page++)
+    {
+        PaintHeadingRules (painter, theme, page);
+    }
 }
 
 
@@ -203,7 +208,7 @@ bool WizardrySpellBookPanel::OnMouse (const DxuiMouseEvent & ev)
         m_onMouse (ev);
     }
 
-    for (int index = 0; index < 2; index++)
+    for (int index = 0; index < m_parts.pageCount; index++)
     {
         DxuiListView               * list   = m_parts.pages[index].list;
         RECT                         bounds = list->GetBounds();
@@ -252,7 +257,7 @@ bool WizardrySpellBookPanel::OnDescendantKey (const DxuiKeyEvent & ev)
 
 
 
-    for (int page = 0; page < 2; page++)
+    for (int page = 0; page < m_parts.pageCount; page++)
     {
         if (isPlain && m_onListKey && m_parts.pages[page].list->IsListFocused() && WizardryListKeys::IsMoveKey (ev.vk))
         {
@@ -260,7 +265,7 @@ bool WizardrySpellBookPanel::OnDescendantKey (const DxuiKeyEvent & ev)
         }
     }
 
-    if (!isArrow || !m_onPressed)
+    if (!isArrow || !m_onPressed || m_parts.pageCount < 2)
     {
         return false;
     }
@@ -282,7 +287,7 @@ bool WizardrySpellBookPanel::OnDescendantKey (const DxuiKeyEvent & ev)
 
 LPCWSTR WizardrySpellBookPanel::GetCursorForPoint (POINT clientPx) const
 {
-    for (const Page & page : m_parts.pages)
+    for (const Page & page : GetPages())
     {
         RECT  bounds = page.list->GetBounds();
 
@@ -305,24 +310,18 @@ LPCWSTR WizardrySpellBookPanel::GetCursorForPoint (POINT clientPx) const
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-bool WizardrySpellBookDialog::Show (HWND owner, const IDxuiTheme * theme, RosterEditSession & session, size_t edit)
+bool WizardrySpellBookDialog::Show (HWND owner, const IDxuiTheme * theme, WizardrySpellBook & book)
 {
-    HRESULT                    hr        = S_OK;
-    WizardrySpellBookDialog    dialog;
+    HRESULT                    hr     = S_OK;
+    WizardrySpellBookDialog    dialog (book);
     DxuiWindow::CreateParams   params;
-    uint64_t                   before    = session.GetEdit (edit).edited.spellsKnown;
-    bool                       isChanged = false;
-    bool                       isOk      = false;
+    bool                       isOk   = false;
 
 
 
-    dialog.m_theme   = theme;
-    dialog.m_session = &session;
-    dialog.m_edit    = edit;
-    dialog.m_known   = before;
-    dialog.m_before  = before;
+    dialog.m_theme = theme;
 
-    params.title                    = std::format (L"{}'s spell book", session.GetEdit (edit).edited.name);
+    params.title                    = book.GetTitle();
     params.hInstance                = GetModuleHandleW (nullptr);
     params.ownerHwnd                = owner;
     params.initialSizeDip           = { s_kWidthDip, s_kHeightDip };
@@ -338,22 +337,14 @@ bool WizardrySpellBookDialog::Show (HWND owner, const IDxuiTheme * theme, Roster
     dialog.SetTheme (theme);
 
     isOk = dialog.ShowModalDialog (IDOK) == IDOK;
-    CBR (isOk);
 
-    for (const WizardrySpell & spell : WizardrySpells::GetSpells (session.GetGame()))
+    if (isOk)
     {
-        bool  wasKnown = ((before >> spell.index) & 1) != 0;
-        bool  isKnown  = ((dialog.m_known >> spell.index) & 1) != 0;
-
-        if (wasKnown != isKnown)
-        {
-            session.SetSpellKnown (edit, spell.index, isKnown);
-            isChanged = true;
-        }
+        book = dialog.m_book;
     }
 
 Error:
-    return isChanged;
+    return isOk;
 }
 
 
@@ -395,10 +386,12 @@ void WizardrySpellBookDialog::OnCreate()
     m_titles[0].SetText (WizardrySpells::GetKindName (true));
     m_titles[1].SetText (WizardrySpells::GetKindName (false));
 
-    SetUpList (m_lists[0], 0);
-    SetUpList (m_lists[1], 1);
+    for (int page = 0; page < m_pageCount; page++)
+    {
+        SetUpList (m_lists[page], page);
+    }
 
-    parts = { &m_prompt, &m_detail, &m_facts, { { &m_titles[0], &m_counts[0], &m_lists[0] }, { &m_titles[1], &m_counts[1], &m_lists[1] } } };
+    parts = { &m_prompt, &m_detail, &m_facts, { { &m_titles[0], &m_counts[0], &m_lists[0] }, { &m_titles[1], &m_counts[1], &m_lists[1] } }, m_pageCount };
 
     m_body = CreateDialogContent<WizardrySpellBookPanel>();
     m_body->Init (parts);
@@ -415,8 +408,12 @@ void WizardrySpellBookDialog::OnCreate()
     AddDialogButton (L"Cancel", IDCANCEL);
 
     FillPages();
-    OnSelection (1, 1);
-    OnSelection (0, 1);
+
+    for (int page = m_pageCount - 1; page >= 0; page--)
+    {
+        OnSelection (page, 1);
+    }
+
     SetInitialFocus (&m_lists[0]);
 }
 
@@ -458,8 +455,11 @@ void WizardrySpellBookDialog::SetUpList (DxuiListView & list, int page)
 
 void WizardrySpellBookDialog::FillPages()
 {
-    FillPage (0);
-    FillPage (1);
+    for (int page = 0; page < m_pageCount; page++)
+    {
+        FillPage (page);
+    }
+
     Invalidate();
 }
 
@@ -472,17 +472,13 @@ void WizardrySpellBookDialog::FillPages()
 //  WizardrySpellBookDialog::FillPage
 //
 //  A muted heading for each spell level with its casts, then the level's
-//  spells. The casts are what OK writes: the record's while no check has
-//  changed, and the game's formula once one has.
+//  spells.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void WizardrySpellBookDialog::FillPage (int page)
 {
-    const WizardryCharacter                       & c        = m_session->GetEdit (m_edit).edited;
     bool                                            isMage   = page == 0;
-    WizardryLevelRules::SpellPoints                 mage     = {};
-    WizardryLevelRules::SpellPoints                 priest   = {};
     std::vector<std::vector<DxuiListView::Cell>>    rows;
     std::vector<int>                              & spells   = m_rowSpells[page];
     int                                             known    = 0;
@@ -490,23 +486,18 @@ void WizardrySpellBookDialog::FillPage (int page)
 
 
 
-    WizardryLevelRules::GetSpellPoints (m_session->GetGame(), c.kind, c.level, m_known, mage, priest);
     spells.clear();
 
     for (int level = 1; level <= WizardryCharacter::kSpellLevels; level++)
     {
-        size_t              at      = (size_t) level - 1;
-        int                 most    = isMage ? mage[at] : priest[at];
-        int                 current = (m_known == m_before) ? (isMage ? c.mageSp[at] : c.priestSp[at]) : most;
-        DxuiListView::Cell  title   { WizardryCharacterText::GetLevelHeadingText (level, current, most) };
+        DxuiListView::Cell  title { m_book.GetLevelHeading (isMage, level) };
 
         title.dim = true;
         rows.push_back ({ title });
         spells.push_back (s_kNoSpell);
 
-        for (const WizardrySpell & spell : WizardrySpells::GetSpells (m_session->GetGame()))
+        for (const WizardrySpell & spell : WizardrySpells::GetSpells (m_book.GetGame()))
         {
-            bool                isKnown = ((m_known >> spell.index) & 1) != 0;
             size_t              mutedAt = 0;
             DxuiListView::Cell  cell;
 
@@ -515,17 +506,16 @@ void WizardrySpellBookDialog::FillPage (int page)
                 continue;
             }
 
-            cell.text      = WizardryCharacterText::GetSpellRowText (spell.name, spell.meaning, spell.effect, mutedAt);
+            cell.text      = WizardryCharacterText::GetSpellRowText (m_book.GetSpellName (spell.index), spell.meaning, spell.effect, mutedAt);
             cell.dimRanges = { { (int) mutedAt, (int) cell.text.size() } };
-            cell.check     = isKnown ? DxuiListView::Cell::Check::On : DxuiListView::Cell::Check::Off;
-            known         += isKnown ? 1 : 0;
-            total++;
+            cell.check     = m_book.IsKnown (spell.index) ? DxuiListView::Cell::Check::On : DxuiListView::Cell::Check::Off;
 
             rows.push_back ({ cell });
             spells.push_back (spell.index);
         }
     }
 
+    m_book.CountSpells (isMage, known, total);
     m_counts[page].SetText (WizardryCharacterText::GetKnowsCountText (known, total));
     m_lists[page].SetRows (std::move (rows));
 
@@ -604,7 +594,7 @@ void WizardrySpellBookDialog::OnToggle (int page, int row)
         return;
     }
 
-    m_known ^= 1ull << m_rowSpells[page][(size_t) row];
+    m_book.Toggle (m_rowSpells[page][(size_t) row]);
     FillPages();
 }
 
@@ -620,7 +610,7 @@ void WizardrySpellBookDialog::OnToggle (int page, int row)
 
 void WizardrySpellBookDialog::ShowDetail (int spell)
 {
-    const WizardrySpell  * found = WizardrySpells::FindSpell (m_session->GetGame(), spell);
+    const WizardrySpell  * found = WizardrySpells::FindSpell (m_book.GetGame(), spell);
 
 
 
@@ -629,7 +619,7 @@ void WizardrySpellBookDialog::ShowDetail (int spell)
         return;
     }
 
-    m_detail.SetText (WizardryCharacterText::GetSpellTitleLine (found->name, found->meaning) + L"\n" + found->effect);
+    m_detail.SetText (WizardryCharacterText::GetSpellTitleLine (m_book.GetSpellName (spell), found->meaning) + L"\n" + found->effect);
     m_facts.SetText  (WizardryCharacterText::GetSpellFactsLine (found->isMage, found->level, found->where, found->target, found->roll));
 }
 
@@ -709,7 +699,7 @@ void WizardrySpellBookDialog::ShowTip (const DxuiMouseEvent & ev)
         return;
     }
 
-    for (DxuiListView & list : m_lists)
+    for (DxuiListView & list : std::span<DxuiListView> (m_lists, (size_t) m_pageCount))
     {
         RECT  bounds = list.GetBounds();
         RECT  cell   = {};

@@ -222,55 +222,16 @@ std::wstring WizardrySaveSlot::GetGroupsText() const
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  WizardrySaveSlot::GetItemsText
+//  WizardrySaveSlot::GetItems
 //
 //  An item with no name in the messages is listed by number.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-std::wstring WizardrySaveSlot::GetItemsText (const WizardryMessages & messages) const
+WizardryItemLists WizardrySaveSlot::GetItems (const WizardryMessages & messages) const
 {
-    std::wstring  text;
-    std::wstring  name;
-
-
-
-    if (werdna.items.empty())
-    {
-        return L"None";
-    }
-
-    for (const WizardryCharacter::Item & item : werdna.items)
-    {
-        if (!messages.IsOpen())
-        {
-            name = std::format (L"{}", item.item);
-        }
-        else if (!messages.TryGetItemName (item.item, name))
-        {
-            name = std::format (L"Item {}", item.item);
-        }
-
-        text += std::format (L"{}{}{}", text.empty() ? L"" : L", ", name, item.equipped ? L" (equipped)" : L"");
-    }
-
-    return messages.IsOpen() ? text : L"Item numbers " + text;
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  WizardrySaveSlot::GetItemsList
-//
-////////////////////////////////////////////////////////////////////////////////
-
-std::wstring WizardrySaveSlot::GetItemsList (const WizardryMessages & messages) const
-{
-    std::wstring  text;
-    std::wstring  name;
+    WizardryItemLists  lists;
+    std::wstring       name;
 
 
 
@@ -281,10 +242,29 @@ std::wstring WizardrySaveSlot::GetItemsList (const WizardryMessages & messages) 
             name = std::format (L"Item {}", item.item);
         }
 
-        text += std::format (L"{}{}{}", text.empty() ? L"" : L"\n", name, item.equipped ? L" (equipped)" : L"");
+        (item.equipped ? lists.equipped : lists.carried).push_back (name);
     }
 
-    return text;
+    return lists;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  WizardrySaveSlot::GetDisplayName
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring WizardrySaveSlot::GetDisplayName() const
+{
+    bool  isBlank = werdna.name.find_first_not_of (L' ') == std::wstring::npos;
+
+
+
+    return isBlank ? std::format (L"Save slot {}", werdna.index + 1) : werdna.name;
 }
 
 

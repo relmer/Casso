@@ -1428,53 +1428,24 @@ void RosterEditSession::ApplyLevelPlan (size_t edit, const WizardryLevelPlanner 
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  RosterEditSession::GetItemsText
+//  RosterEditSession::GetItems
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-std::wstring RosterEditSession::GetItemsText (size_t edit) const
+WizardryItemLists RosterEditSession::GetItems (size_t edit) const
 {
-    const std::vector<WizardryCharacter::Item>  & items      = m_edits[edit].edited.items;
-    bool                                          isNumbered = m_game == Game::Wizardry5 && m_itemNames.empty();
-    std::wstring                                  text;
+    WizardryItemLists  lists;
 
 
 
-    if (items.empty())
-    {
-        return L"None";
-    }
-
-    for (const WizardryCharacter::Item & item : items)
-    {
-        text += (text.empty() ? L"" : L", ") + (isNumbered ? std::format (L"{}", item.item) : GetItemText (item));
-    }
-
-    return isNumbered ? L"Item numbers " + text : text;
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  RosterEditSession::GetItemsList
-//
-////////////////////////////////////////////////////////////////////////////////
-
-std::wstring RosterEditSession::GetItemsList (size_t edit) const
-{
-    std::wstring  text;
-
-
+    lists.hasEquipped = m_game != Game::Wizardry5;
 
     for (const WizardryCharacter::Item & item : m_edits[edit].edited.items)
     {
-        text += (text.empty() ? L"" : L"\n") + GetItemText (item);
+        (lists.hasEquipped && item.equipped ? lists.equipped : lists.carried).push_back (GetItemText (item));
     }
 
-    return text;
+    return lists;
 }
 
 
@@ -1537,7 +1508,7 @@ std::wstring RosterEditSession::GetAwardsLine (size_t edit) const
 
 std::wstring RosterEditSession::GetItemStates (const WizardryCharacter::Item & item)
 {
-    std::pair<bool, const wchar_t *>  states[] = { { item.equipped, L"equipped" }, { item.cursed, L"cursed" }, { !item.identified, L"unidentified" } };
+    std::pair<bool, const wchar_t *>  states[] = { { item.cursed, L"cursed" }, { !item.identified, L"unidentified" } };
     std::wstring                      text;
 
 

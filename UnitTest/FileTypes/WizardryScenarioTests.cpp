@@ -94,6 +94,25 @@ public:
     }
 
 
+    //  The heading of the list with this item's line.
+    static std::wstring GetListOf (const DecodedFile & file, const std::wstring & text)
+    {
+        std::wstring  heading;
+
+        for (const std::wstring & line : GetTexts (file))
+        {
+            if (line == text)
+            {
+                return heading;
+            }
+
+            heading = line.starts_with (L"         ") ? heading : line;
+        }
+
+        return std::wstring();
+    }
+
+
     //  The roster's table, which must be there.
     static const RecordTable & FindRoster (const DecodedFile & file)
     {
@@ -138,15 +157,15 @@ public:
         Assert::AreEqual (std::wstring (L"Saved game: 1 character"), GetTexts (file)[1]);
 
         const Paragraph &  gandalf = FindParagraph (file, L"GANDALF   Level 13 Elf Mage, Evil");
-        const Paragraph &  sword   = FindParagraph (file, std::wstring (L"      LONG SWORD\t") + s_kpszCheckMark + L" equipped");
-        const Paragraph &  armor   = FindParagraph (file, L"      ARMOR\t? unidentified");
+        const Paragraph &  sword   = FindParagraph (file, L"         LONG SWORD\t");
+        const Paragraph &  armor   = FindParagraph (file, L"         ARMOR\t? unidentified");
 
         Assert::IsTrue (gandalf.runs[0].bold);
         Assert::IsTrue (HasText (file, L"Status OK   HP 40/52   Age 19   Gold 14,321   Exp 2,500"));
-        Assert::IsTrue (sword.runs[3].color == RunColor::Good, L"equipped is green, with its check");
+        Assert::IsTrue (GetListOf (file, L"         LONG SWORD\t") == L"      Equipped:" && sword.runs.size() == 3, L"under its list's heading, with no state");
+        Assert::IsTrue (GetListOf (file, L"         ARMOR\t? unidentified") == L"      Carried:");
         Assert::IsTrue (armor.runs[1].italic && armor.runs[1].color == RunColor::Muted, L"one not identified is gray italics, by its unknown name");
         Assert::IsTrue (armor.runs[3].color == RunColor::Muted);
-        Assert::IsFalse (HasText (file, std::wstring (s_kpszCheckMark) + L" equipped     "), L"No legend");
         Assert::IsFalse (HasText (file, L"DELETED"));
         Assert::IsTrue  (HasText (file, L"Level 1"), L"The level's map is there with no character in the maze");
         Assert::IsFalse (std::any_of (file.paragraphs.begin(), file.paragraphs.end(), [] (const Paragraph & p) { return p.pingX >= 0; }), L"and has no party");
@@ -408,7 +427,7 @@ public:
 
         AssertSucceeded (WizardryScenario::Decode (bytes, MakeFacts ("SCENARIO.DATA"), DecodeOptions(), file, error));
 
-        Assert::IsTrue (HasText (file, std::wstring (L"      LONG SWORD\t") + s_kpszCheckMark + L" equipped"), L"Item 1000 is item 0");
+        Assert::IsTrue (HasText (file, L"         LONG SWORD\t"), L"Item 1000 is item 0");
         Assert::IsTrue (HasText (file, L"Status In a party   HP 40/52   Age 19   Gold 14,321   Exp 2,500"));
         Assert::IsTrue (HasText (file, L"A party was active when the disk was last saved, in the castle or in the maze, and no square is saved for it. To return it to town, choose Recover in the boot disk's Utilities menu."));
     }
@@ -482,7 +501,7 @@ public:
         Assert::IsTrue   (roster.records[0].cells[0].bold);
         Assert::AreEqual (std::wstring (L"Mage"),  roster.records[0].cells[3].text);
         Assert::AreEqual (std::wstring (L"40/52"), roster.records[0].cells[6].text);
-        Assert::AreEqual ((size_t) 2, roster.records[0].details.size(), L"Two items");
+        Assert::AreEqual ((size_t) 4, roster.records[0].details.size(), L"Two items, each under its heading");
     }
 
 
@@ -500,13 +519,13 @@ public:
         AssertSucceeded (WizardryScenario::Decode (bytes, MakeFacts ("SCENARIO.DATA"), DecodeOptions(), file, error));
 
         Assert::IsTrue   (HasText (file, L"      Awards: > (completed Wizardry I), ! (bit 1), K (Knight of Llylgamyn)"));
-        Assert::AreEqual ((size_t) 3, FindRoster (file).records[0].details.size());
+        Assert::AreEqual ((size_t) 5, FindRoster (file).records[0].details.size());
         Assert::AreEqual (std::wstring (L"      Awards: "), FindRoster (file).records[0].details[0].runs[0].text);
 
         WizardryScenarioBuilder::PutWord (bytes, awards, 0);
         AssertSucceeded (WizardryScenario::Decode (bytes, MakeFacts ("SCENARIO.DATA"), DecodeOptions(), file, error));
 
-        Assert::AreEqual ((size_t) 2, FindRoster (file).records[0].details.size());
+        Assert::AreEqual ((size_t) 4, FindRoster (file).records[0].details.size());
     }
 
 

@@ -259,7 +259,7 @@ public:
 
         Assert::IsTrue   (HasText (preview, L"ALDRIC"));
         Assert::IsTrue   (HasText (preview, L"Party: Level 1"));
-        Assert::IsFalse  (HasText (preview, L"To see the map"), L"The side may be in the folder");
+        Assert::IsFalse  (HasText (preview, L"Add that side's disk image"), L"The side may be in the folder");
         Assert::IsTrue   (HasText (preview, std::format (L"Level {}", WizardryMaze::kLevels)));
         Assert::AreEqual ((size_t) 0, CountPictures (preview));
 
@@ -379,7 +379,7 @@ public:
         const PreviewContent &  preview = host->Select (kSlotsPath);
 
         Assert::IsTrue   (HasText (preview, L"Position: 9 East 5 North 10 Down, facing South"));
-        Assert::IsFalse  (HasText (preview, L"To see the map"), L"The side may be in the folder");
+        Assert::IsFalse  (HasText (preview, L"Add that side's disk image"), L"The side may be in the folder");
         Assert::AreEqual ((size_t) 0, CountPictures (preview));
 
         host->Finish();
@@ -398,7 +398,7 @@ public:
 
         host.fixture.Seed (kLonePath, MakeRosterDisk());
 
-        Assert::IsTrue  (HasText (host.Select (kLonePath), L"To see the map, put the image of disk side B in this folder."));
+        Assert::IsTrue  (HasText (host.Select (kLonePath), L"That level's map is on disk side B. Add that side's disk image to this folder to see the map."));
         Assert::IsFalse (host.previewer.GetMaps().IsPending());
     }
 

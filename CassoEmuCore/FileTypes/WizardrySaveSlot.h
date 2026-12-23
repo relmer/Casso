@@ -3,6 +3,7 @@
 #include "Pch.h"
 
 #include "FileTypes/WizardryCharacter.h"
+#include "FileTypes/WizardryItemLists.h"
 
 class WizardryMessages;
 
@@ -87,12 +88,11 @@ public:
     //  Each group as the game lists it, as Skeletons (7), or None.
     std::wstring  GetGroupsText   () const;
 
-    //  Werdna's items by name, or by number without the game's messages, and
-    //  which are equipped, or None.
-    std::wstring  GetItemsText    (const WizardryMessages & messages) const;
+    //  Werdna's items by name, or by number without the game's messages.
+    WizardryItemLists  GetItems   (const WizardryMessages & messages) const;
 
-    //  The same items, one on each line, or empty with none.
-    std::wstring  GetItemsList    (const WizardryMessages & messages) const;
+    //  The record's name, or Save slot 1 when it is blank.
+    std::wstring  GetDisplayName  () const;
 
     //  A group's text as the game writes it: the length and the characters,
     //  over the bytes of the text before it.

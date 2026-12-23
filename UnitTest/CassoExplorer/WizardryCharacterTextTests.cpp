@@ -97,6 +97,13 @@ public:
         Assert::AreEqual (std::wstring (L"Level 1 \u00B7 no casts"),  WizardryCharacterText::GetLevelHeadingText (1, 0, 0));
     }
 
+    TEST_METHOD (LevelLeftTextHasNoMost)
+    {
+        Assert::AreEqual (std::wstring (L"Level 1 \u00B7 3 casts left"),  WizardryCharacterText::GetLevelLeftText (1, 3));
+        Assert::AreEqual (std::wstring (L"Level 2 \u00B7 1 cast left"),   WizardryCharacterText::GetLevelLeftText (2, 1));
+        Assert::AreEqual (std::wstring (L"Level 7 \u00B7 no casts left"), WizardryCharacterText::GetLevelLeftText (7, 0));
+    }
+
     TEST_METHOD (SpellRowTextMutesTheMeaningAndEffect)
     {
         size_t  mutedAt = 0;

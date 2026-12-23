@@ -2,11 +2,11 @@
 
 #include "CassoExplorer/WizardrySlotDialog.h"
 #include "CassoExplorer/Model/IRosterWriteTarget.h"
-#include "CassoExplorer/Model/WizardryCharacterText.h"
 #include "CassoExplorer/Model/WizardryListKeys.h"
 #include "CassoExplorer/Window/ExplorerTextStyles.h"
 #include "CassoExplorer/WizardryCharacterDialog.h"
 #include "CassoExplorer/WizardrySlotCopyDialog.h"
+#include "CassoExplorer/WizardrySpellBookDialog.h"
 #include "FileTypes/WizardryRoster.h"
 
 
@@ -90,6 +90,7 @@ void WizardrySlotDialog::OnCreate()
     m_body->SetIsItemRow      ([this] (int row) { return IsItemRow (row); });
     m_body->SetOnListKey      ([this] (WPARAM vk) { return OnListKey (vk); });
     m_body->SetTextRenderer   (GetTextRenderer());
+    m_body->SetOnFitRows      ([this]() { return FitRows(); });
 
     for (AppleFilePropertiesPanel * part : { &m_header, &m_attributes, &m_condition, &m_pointsPart, &m_groupsPart, &m_actionsPart })
     {
@@ -101,7 +102,7 @@ void WizardrySlotDialog::OnCreate()
     //  Alt and the first letter of each label, or another of its letters
     //  when that one is taken.
     m_body->SetAccessKeys ({ { 'N', &m_list }, { 'T', &m_attrs[0] }, { 'I', &m_hpLeft }, { 'G', &m_age }, { 'D', &m_gold }, { 'K', &m_keys },
-                             { 'M', &m_mage[0] }, { 'A', &m_allSpells }, { 'O', &m_members[0] }, { 'L', &m_allItems }, { 'R', &m_heal }, { 'C', &m_copy }, { 'F', &m_free }, { 'U', m_undo } });
+                             { 'M', &m_mage[0] }, { 'B', &m_spellBook }, { 'O', &m_members[0] }, { 'L', &m_allItems }, { 'R', &m_heal }, { 'C', &m_copy }, { 'F', &m_free }, { 'U', m_undo } });
 
     FillList();
     SelectSlot (used.empty() ? 0 : used[0]);
@@ -160,7 +161,7 @@ void WizardrySlotDialog::SetTabOrder()
     }
 
     add (m_mage);
-    order.push_back (&m_allSpells);
+    order.push_back (&m_spellBook);
     add (m_members);
     order.push_back (&m_allItems);
 
@@ -257,7 +258,7 @@ void WizardrySlotDialog::CreateLabels()
     std::vector<std::pair<DxuiLabel *, std::wstring>>  headings = { { &m_attrLabel, L"Attributes" }, { &m_conditionLabel, L"Condition" }, { &m_pointsLabel, L"Spell points" }, { &m_groupsLabel, L"Summoned groups" } };
     std::vector<std::pair<DxuiLabel *, std::wstring>>  labels   = { { &m_statusLabel, L"Status" }, { &m_hpLabel, L"Hit points" }, { &m_hpOf, L"of" }, { &m_ageLabel, L"Age" }, { &m_ageYears, L"years" },
                                                                     { &m_goldLabel, L"Gold" }, { &m_keysLabel, L"Keys" }, { &m_mageLabel, L"Mage" }, { &m_priestLabel, L"Priest" },
-                                                                    { &m_positionLabel, L"Position" }, { &m_itemsLabel, L"Items" } };
+                                                                    { &m_positionLabel, L"Position" }, { &m_equippedLabel, WizardryItemLists::s_kpszEquipped }, { &m_carriedLabel, WizardryItemLists::s_kpszCarried } };
     std::vector<DxuiLabel *>                           values   = { &m_identity, &m_level, &m_status, &m_position, &m_spellLine };
 
 
@@ -318,15 +319,18 @@ void WizardrySlotDialog::CreateLabels()
     m_identity.SetTextAlign (DxuiTextHAlign::Left, DxuiTextVAlign::Top);
     m_level.SetTextAlign    (DxuiTextHAlign::Right, DxuiTextVAlign::Center);
 
-    for (DxuiLabel * label : { &m_items, &m_note })
+    for (DxuiLabel * label : { &m_equipped, &m_carried, &m_note })
     {
         ExplorerTextStyles::Apply (*label, ExplorerTextStyles::kFormNote);
-        label->SetTextAlign (DxuiTextHAlign::Left, DxuiTextVAlign::Top);
+        label->SetTextAlign   (DxuiTextHAlign::Left, DxuiTextVAlign::Top);
+        label->SetElideHeight (true);
     }
 
-    m_spellLine.SetElide      (DxuiElide::Tail);
-    m_items.SetTextRole       (DxuiTextRole::Body);
-    m_itemsLabel.SetTextAlign (DxuiTextHAlign::Left, DxuiTextVAlign::Top);
+    m_spellLine.SetElide         (DxuiElide::Tail);
+    m_equipped.SetTextRole       (DxuiTextRole::Body);
+    m_carried.SetTextRole        (DxuiTextRole::Body);
+    m_equippedLabel.SetTextAlign (DxuiTextHAlign::Left, DxuiTextVAlign::Top);
+    m_carriedLabel.SetTextAlign  (DxuiTextHAlign::Left, DxuiTextVAlign::Top);
 }
 
 
@@ -345,7 +349,7 @@ void WizardrySlotDialog::CreateControls()
     m_copy.SetOnClick ([this]() { CopySlot(); });
     m_free.SetOnClick ([this]() { FreeSlot(); });
 
-    m_allSpells.SetOnClick ([this]() { ListSpells(); });
+    m_spellBook.SetOnClick ([this]() { ShowSpellBook(); });
     m_allItems.SetOnClick  ([this]() { ListItems(); });
 
     m_list.SetTheme               (m_theme);
@@ -367,7 +371,8 @@ void WizardrySlotDialog::CreateControls()
 //  WizardrySlotDialog::CreateRows
 //
 //  The header, the two columns and the sections below, in Tab order. The
-//  priest spell points are visible only for a slot with some.
+//  priest spell points are visible only for a slot with some. The heights of
+//  the items and the note are set by FitRows.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -381,9 +386,12 @@ void WizardrySlotDialog::CreateRows()
     std::vector<Field>  levels;
     std::vector<Field>  mage;
     std::vector<Field>  priest;
-    auto                fit        = [] (const DxuiButton & button) { return DxuiButtonRow::GetWidthForLabel (button.GetAccessibleName()); };
+    int                 buttonDip  = WizardryCharacterPanel::GetButtonWidthDip ({ &m_spellBook, &m_allItems, &m_heal, &m_copy, &m_free });
 
 
+
+    m_limits  = { .total = s_kTextDip, .line = s_kNoteLineDip, .equippedMin = s_kButtonDip, .itemsMax = s_kItemsDip, .noteMax = s_kNoteDip };
+    m_heights = WizardrySheetLayout::Fit ({}, m_limits);
 
     for (int i = 0; i < WizardryCharacter::kAttributeCount; i++)
     {
@@ -396,8 +404,6 @@ void WizardrySlotDialog::CreateRows()
         mage.push_back   ({ &m_mage[i],        s_kPointsDip });
         priest.push_back ({ &m_priest[i],      s_kPointsDip });
     }
-
-    levels.push_back ({ &m_allSpells, fit (m_allSpells), true, s_kButtonDip });
 
     for (int i = 0; i < WizardrySaveSlot::kGroups; i++)
     {
@@ -428,14 +434,15 @@ void WizardrySlotDialog::CreateRows()
     m_pointsPart.Init ({ Row { &m_pointsLabel, std::move (levels), false, s_kHeadingDip },
                          Row { &m_mageLabel,   std::move (mage),   false, s_kRowDip },
                          Row { &m_priestLabel, std::move (priest), false, s_kRowDip },
-                         Row { nullptr,        { { &m_spellLine, 0 } }, false, s_kLineDip, true } });
+                         Row { nullptr,        { { &m_spellLine, 0 }, { &m_spellBook, buttonDip, true, s_kButtonDip } }, false, s_kButtonDip, true } });
 
     m_groupsPart.Init (std::move (groups));
 
     m_actionsPart.Init ({ Row { &m_positionLabel, { { &m_position, 0 } }, false, s_kRowDip },
-                          Row { &m_itemsLabel,    { { &m_items,    0 }, { &m_allItems, fit (m_allItems), true, s_kButtonDip } }, false, s_kItemsDip },
-                          Row { nullptr,          { { &m_heal, fit (m_heal), false, s_kButtonDip }, { &m_copy, fit (m_copy), false, s_kButtonDip }, { &m_free, fit (m_free), false, s_kButtonDip } }, false, s_kRowDip, true },
-                          Row { &m_note,          {}, false, s_kNoteDip, true } });
+                          Row { &m_equippedLabel, { { &m_equipped, 0 }, { &m_allItems, buttonDip, true, s_kButtonDip } }, false, m_heights.equipped },
+                          Row { &m_carriedLabel,  { { &m_carried,  0 } }, false, m_heights.carried },
+                          Row { nullptr,          { { &m_heal, buttonDip, false, s_kButtonDip }, { &m_copy, buttonDip, false, s_kButtonDip }, { &m_free, buttonDip, false, s_kButtonDip } }, false, s_kRowDip, true },
+                          Row { &m_note,          {}, false, m_heights.note, true } });
 }
 
 
@@ -474,7 +481,7 @@ void WizardrySlotDialog::FillList()
 //  WizardrySlotDialog::AddListPart
 //
 //  A heading is a muted row. The slots under it are indented a step, each
-//  with the level muted after the slot's number.
+//  with the level muted after the slot's number and Werdna's name.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -495,14 +502,14 @@ void WizardrySlotDialog::AddListPart (const wchar_t * heading, const std::vector
 
     for (int slot : slots)
     {
-        std::wstring        rest = m_session->IsFree (slot) ? std::wstring() : std::format (L"  Level {}", m_session->GetEdit (slot).edited.werdna.level);
-        DxuiListView::Cell  cell { WizardrySlotSession::GetSlotName (slot) + rest };
+        size_t              mutedAt = 0;
+        DxuiListView::Cell  cell    { m_session->GetListRow (slot, mutedAt) };
 
         cell.treeDepth = 0;
 
-        if (!rest.empty())
+        if (mutedAt < cell.text.size())
         {
-            cell.dimRanges = { { (int) (cell.text.size() - rest.size()), (int) cell.text.size() } };
+            cell.dimRanges = { { (int) mutedAt, (int) cell.text.size() } };
         }
 
         ioRows.push_back ({ cell });
@@ -669,6 +676,7 @@ void WizardrySlotDialog::LoadFields()
     const WizardrySaveSlot     & slot     = m_session->GetEdit (m_current).edited;
     bool                         isFree   = slot.IsFree();
     bool                         isPriest = m_session->HasPriestPoints (m_current);
+    WizardryItemLists            lists    = m_session->GetItems (m_current);
 
 
 
@@ -690,15 +698,16 @@ void WizardrySlotDialog::LoadFields()
         number.input->SetText (isNoGroup ? std::wstring() : m_session->GetNumberText (m_current, number.field, number.index));
     }
 
-    m_name.SetText        (WizardrySlotSession::GetSlotName (m_current));
+    m_name.SetText        (m_session->GetTitle (m_current));
     m_level.SetText       (isFree ? std::wstring (L"Free") : std::format (L"Level {}", slot.werdna.level));
-    m_identity.SetText    (WizardryCharacterText::GetIdentityLine (WizardryRoster::GetAlignName (slot.werdna.alignment), WizardryRoster::GetRaceName (slot.werdna.race), WizardryRoster::GetClassName (slot.werdna.kind)));
+    m_identity.SetText    (m_session->GetIdentity (m_current));
     m_position.SetText    (slot.GetPositionText());
-    m_items.SetText       (m_session->GetItemsText (m_current));
-    m_allItems.SetEnabled (!m_session->GetItemsList (m_current).empty());
+    m_equipped.SetText    (WizardryItemLists::Join (lists.equipped));
+    m_carried.SetText     (WizardryItemLists::Join (lists.carried));
+    m_allItems.SetEnabled (!lists.IsEmpty());
 
     m_spellLine.SetText    (m_session->GetSpellsLine (m_current));
-    m_allSpells.SetEnabled (!m_session->GetSpellsText (m_current).empty());
+    m_spellBook.SetEnabled (!isFree);
 
     m_loading = false;
 
@@ -842,6 +851,38 @@ void WizardrySlotDialog::Relayout()
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  WizardrySlotDialog::FitRows
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool WizardrySlotDialog::FitRows()
+{
+    WizardrySheetLayout::Heights  rows = WizardrySheetLayout::Fit ({ .equipped = WizardryCharacterPanel::GetTextHeightDip (m_equipped),
+                                                                     .carried  = WizardryCharacterPanel::GetTextHeightDip (m_carried),
+                                                                     .note     = WizardryCharacterPanel::GetTextHeightDip (m_note) }, m_limits);
+
+
+
+    if (rows == m_heights)
+    {
+        return false;
+    }
+
+    m_heights = rows;
+
+    m_actionsPart.SetRowHeightDip (s_kEquippedRow, rows.equipped);
+    m_actionsPart.SetRowHeightDip (s_kCarriedRow,  rows.carried);
+    m_actionsPart.SetRowHeightDip (s_kNoteRow,     rows.note);
+
+    return true;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  WizardrySlotDialog::Heal
 //
 //  The button is disabled afterward, so the focus moves to the hit points.
@@ -918,22 +959,22 @@ void WizardrySlotDialog::FreeSlot()
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  WizardrySlotDialog::ListSpells
-//
-//  Every known spell, since the line under the spell points is cut to the
-//  dialog's width. The spells aren't editable: Werdna starts with every mage
-//  spell and can't cast a priest spell.
+//  WizardrySlotDialog::ShowSpellBook
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void WizardrySlotDialog::ListSpells()
+void WizardrySlotDialog::ShowSpellBook()
 {
-    std::wstring  title = std::format (L"{}: Spells", WizardrySlotSession::GetSlotName (m_current));
-    std::wstring  text  = m_session->GetSpellsText (m_current);
+    WizardrySpellBook  book (*m_session, m_current);
 
 
 
-    DxuiMessageBox (GetHwnd(), m_theme, text.c_str(), title.c_str(), MB_OK);
+    if (!WizardrySpellBookDialog::Show (GetHwnd(), m_theme, book) || !book.ApplyTo (*m_session, m_current))
+    {
+        return;
+    }
+
+    LoadFields();
 }
 
 
@@ -944,15 +985,14 @@ void WizardrySlotDialog::ListSpells()
 //
 //  WizardrySlotDialog::ListItems
 //
-//  Every item, one on each line, since a long list doesn't fit in the Items
-//  row.
+//  Every item, one on each line, since a long list doesn't fit in its row.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void WizardrySlotDialog::ListItems()
 {
-    std::wstring  title = std::format (L"{}: Items", WizardrySlotSession::GetSlotName (m_current));
-    std::wstring  text  = m_session->GetItemsList (m_current);
+    std::wstring  title = std::format (L"{}: Items", m_session->GetTitle (m_current));
+    std::wstring  text  = m_session->GetItems (m_current).GetText();
 
 
 

@@ -22,14 +22,14 @@ N, X, Y, NAME, and FILE in a string below are values filled in at run time. The 
 - Heading of the roster: "Saved game: 1 character", or "Saved game: N characters".
 - Columns: Name, Level, Race, Class, Alignment, Status, Hit points, Age, Gold, Experience. In a narrow preview, the labels are Level, Status, HP, Age, Gold, and Exp. With no characters: "No characters."
 - The races, classes, alignments, and statuses of Wizardry V: "No race", "Human", "Elf", "Dwarf", "Gnome", "Hobbit"; "Fighter", "Mage", "Priest", "Thief", "Bishop", "Samurai", "Lord", "Ninja"; "Unaligned", "Good", "Neutral", "Evil"; "OK", "Afraid", "Asleep", "Paralyzed", "Stoned", "Dead", "Ashes", "Lost". The other games' are read from the scenario file.
-- Items: the name, or "Item N" for one with no name, then "equipped", "cursed", or "unidentified", each with a symbol before it. Wizardry V's items have the name only (research.md R-010).
+- Items: in Wizardry I, II, and III, the headings "Equipped:" and "Carried:", each with its items on the lines below, indented further, or "Equipped: None" and "Carried: None" for an empty list. An item is the name, or "Item N" for one with no name, then "cursed" or "unidentified", each with a symbol before it. Wizardry V's items are one list with no heading and the names only (research.md R-010).
 - Awards in Wizardry I, II, and III: a line before the items, only for a character with an award, as "Awards: > (completed Wizardry I), K (Knight of Llylgamyn)". The texts are in Awards under Dialog.
 - Marks in Wizardry V: a line before the items for every character, as "Marks: 20,034 (monsters killed) · Rip: 3 (deaths)".
 - Status in Wizardry I, II, and III: "In a party" for the in-maze flag with no maze level, and "Out, in the maze" for the flag with a maze level. A dead party's flag is clear, so the column has the status of each member.
 - Status in Wizardry V: "Out, in the maze" for a character with a square in the maze, except a dead one or ashes. There is no "In a party". In every game, the name of a dead character or ashes is red.
 - The party's line: "Party: Level 1, 3 east, 0 north". With more than one party, a line for each, numbered in the order of their levels and squares: "Party 1: Level 1, 3 east, 0 north".
 - The line for an active party in Wizardry I, II, and III: "A party was active when the disk was last saved, in the castle or in the maze, and no square is saved for it. To return it to town, choose Recover in the boot disk's Utilities menu."
-- The party's line in Wizardry V without the level's disk side: "Party: Level 2. To see the map, put the image of disk side C in this folder." With more than one party, it starts with "Party 2: ".
+- The party's line in Wizardry V without the level's disk side: "Party: Level 2. That level's map is on disk side C. Add that side's disk image to this folder to see the map." With more than one party, it starts with "Party 2: ".
 - Legend: "The party", "Door", "Stairs", "Darkness", "Rock or water", "Fight zone", and "Special square". In Wizardry V: "The party", "Door", "Stairs", "Rock", and "Special square". "The party" is "Party" with more than one, and is omitted with none.
 - A party's square has a green circle, with the party's number in it when there is more than one.
 - A heading for each map: "Level N".
@@ -39,11 +39,11 @@ N, X, Y, NAME, and FILE in a string below are values filled in at run time. The 
 ### Wizardry IV
 
 - Title: "Wizardry IV: The Return of Werdna". Heading: "Saved game: 1 save slot", or "Saved game: N save slots".
-- Columns: Save slot, Level, Race, Class, Alignment, Status, Hit points, Age, Gold, Keys, Items. In a narrow preview, two lines: "Save slot 1   Level 10 Human Mage, Evil", and "Status OK   HP 10/10   Age 100   Gold 879   Keys 999,845   Items 4".
-- Under each slot: "Summoned groups: Skeletons (7)" with a comma between groups, or "None"; "Position: 9 East 10 North 10 Down, facing West"; and "Items: " with their names. The items' line is omitted when the game's messages can't be read.
+- Columns: Save slot, Name, Level, Race, Class, Alignment, Status, Hit points, Age, Gold, Keys, Items. The name is the record's, or "Save slot N" when it is blank. In a narrow preview, two lines: "Save slot 1   WERDNA   Level 10 Human Mage, Evil", and "Status OK   HP 10/10   Age 100   Gold 879   Keys 999,845   Items 4".
+- Under each slot: "Summoned groups: Skeletons (7)" with a comma between groups, or "None"; "Position: 9 East 10 North 10 Down, facing West"; then "Equipped: STAFF" and "Carried: ACORN, POTION OF MILK", or "None" for an empty list. The items' lines are omitted when the game's messages can't be read.
 - With no saved game: "No game saved yet."
 - After the slots: "No slots are free.", "1 slot is free.", or "N slots are free."
-- For a level with a saved game and without its disk side: "Save slot 1: 10 Down. To see the map, put the image of disk side B in this folder." With more slots: "Save slots 1 and 2: 10 Down.", or "Save slots 1, 2, and 3: 10 Down."
+- For a level with a saved game and without its disk side: "Save slot 1 is on level 10 Down. Its map is on disk side B. Add that side's disk image to this folder to see the map." With more slots, it starts with "Save slots 1 and 2 are on level 10 Down.", or "Save slots 1, 2, and 3 are on level 10 Down." The sides are found among the disk images in the folder, in any format.
 - Legend: "Saved game", "Door", "Stairs", "Darkness", "Rock or water", "Fight zone", and "Special square". "Saved game" is omitted when no game is saved.
 - A heading for each map: "10 Down". The first two are "-2 Down" and "-1 Down".
 - A saved game's square has a green circle with the slot's number, and a plus sign after the lowest number when more slots are on the square.
@@ -72,13 +72,17 @@ Right, top to bottom:
 | Password      | Masked edit, "Show" check box, "Clear" button. The password can be typed only with Show checked |
 | Spells        | Grid of spell points, a line of known spells, and the button "Spell book..." |
 | Abilities     | Read-only lines                                              |
-| Items         | Read-only, by name, as "LONG SWORD (equipped, cursed), ARMOR (unidentified)", or "None". Wizardry V's have the name only, as "LONG SWORD, SHIELD", or without the item names, "Item numbers 7, 16". Button "All items..." |
+| Equipped      | Read-only, by name, as "LONG SWORD (cursed), HELM", or "None". Button "All items..." |
+| Carried       | Read-only, by name, as "ARMOR (unidentified)", or "None"     |
+| Items         | In Wizardry V, in place of Equipped and Carried: "LONG SWORD, SHIELD", or without the item names, "Item 7, Item 16". Button "All items..." |
 | Location      | Text: "In town", the place in the maze such as "Level 2, 3 east, 2 north", "Level 2" for Wizardry V without the level's disk side, "In a party", "Out", or "Unreachable", plus the button "Return to town" for a character who is out, or "Join party..." for one in town |
 | (note)        | Warnings and validation messages                             |
 
-The items have room for two lines. When they don't fit, their tooltip has all of them. An item with no name is "Item 95".
+The rows of the abilities, the items, and the note are as high as their text, and each list of items has at most two lines. Text that doesn't fit ends in an ellipsis, and its tooltip has all of it. When there isn't room for every line, the carried items are cut to one line first, then the equipped ones, then the abilities. The size of the dialog doesn't change. An item with no name is "Item 95".
 
-All items... opens a message box, "NAME: Items", with a line for each item, as "LONG SWORD (equipped)". Without Wizardry V's item names, each line is "Item 7". Button: OK. All items... is always displayed, so the Tab order is the same for every character. It is disabled, and skipped by Tab, only for a character with no items.
+The buttons beside and under the fields have one width and height, wide enough for the longest label. Undo changes, OK, and Cancel have the standard size.
+
+All items... opens a message box, "NAME: Items", with "Equipped:" and "Carried:", each with a line for each item under it, as "LONG SWORD (cursed)", or "None". Wizardry V's items have no headings, and without the item names each line is "Item 7". Button: OK. All items... is always displayed, so the Tab order is the same for every character. It is disabled, and skipped by Tab, only for a character with no items.
 
 Level and experience are read-only, and change through the Level dialog. When the experience table can't be read, "Level up..." is disabled, with the tooltip "The scenario has no experience table."
 
@@ -186,8 +190,10 @@ Title: "NAME: Level up"
 | "Mage spells:"  | Read-only spell points                                         |
 | "Priest spells:" | Read-only spell points                                        |
 | "Attributes:"   | Six number edits, each with its change, as "+1" or "-1"         |
-| "New spells:"   | Read-only list: Spell, Meaning, Kind, Level                     |
+| "New spells:"   | Read-only list: Spell, Meaning, Kind, Level. Not displayed for a Fighter, a Thief, or a Ninja, who learn no spells |
 
+- The list of new spells has the darker background of an inset area and a border. Its scroll bar is always displayed at full width when there are more spells than fit.
+- The size of the dialog is the same with and without the list.
 - Button "Reroll", and beside it, muted: "The game rolls dice at each level for attribute changes and new spells. Reroll rolls them again."
 - Note: "Vitality stops at 3. The game would have killed the character of old age."
 - Buttons: OK (Enter) and Cancel (Esc).
@@ -199,6 +205,7 @@ Title: "NAME's spell book"
 - Line at the top: "Study up, test on Thursday."
 - Two pages, "Mage" and "Priest", each with "· knows 3 of 12".
 - In each page, a heading for each spell level, as "Level 1 · 3/5 casts", or "no casts" in place of the points. Under it, a check box for each spell, with its name, meaning, and effect.
+- For Wizardry IV there is only the "Mage" page, across the dialog, since Werdna has no priest spells. The names are from the game's messages, or Wizardry I's when they can't be read. Its headings have the points left alone: "Level 1 · 3 casts left", "Level 1 · 1 cast left", or "Level 1 · no casts left". Changing a spell doesn't change the points.
 - Under the pages, the selected spell: its name, meaning, and effect, then a line such as "Mage level 1 · Combat · One monster · 1d8".
 - Buttons: OK (Enter) and Cancel (Esc).
 
@@ -206,28 +213,30 @@ Title: "NAME's spell book"
 
 Title: "Saved games on <volume>:<file name>". The size, the list, and the buttons are the character dialog's.
 
-Left: a list with two groups, "Saved games" and "Free". Each row has the slot, as "Slot 1", and the level of a saved game.
+Left: a list with two groups, "Saved games" and "Free". Each row has the slot, then the name and level of a saved game, as "Slot 1  WERDNA  Level 1". The name is omitted when it is blank. A free slot is "Slot 2".
 
 Right, top to bottom:
 
 | Label           | Control                                                         |
 |-----------------|-----------------------------------------------------------------|
-| (header)        | "Slot 1", and "Level 1" or "Free"; alignment, race, and class   |
+| (header)        | The record's name, and "Level 1" or "Free"; under it, "Save slot 1 · Evil human mage". For a blank name or a free slot, the header is "Save slot 1", and the line under it is "Evil human mage" |
 | Attributes      | Six number edits                                                |
 | Condition       | Status, read-only, as "OK"; hit points left and most; age; gold; keys |
-| Spell points    | Row Mage, a number edit for each spell level 1 to 7; row Priest, read-only, only for a slot with priest points. Button "All spells..." |
-| (spells)        | Read-only, on one line that ends in an ellipsis when it is cut off: "Knows 21 spells: HALITO, MOGREF, KATINO", "Knows 1 spell: HALITO", or "Knows no spells" |
+| Spell points    | Row Mage, a number edit for each spell level 1 to 7; row Priest, read-only, only for a slot with priest points |
+| (spells)        | Read-only, on one line that ends in an ellipsis when it is cut off: "Knows 21 spells: HALITO, MOGREF, KATINO", "Knows 1 spell: HALITO", or "Knows no spells". Button "Spell book..." |
 | Summoned groups | Rows Group 1 to Group 3, a number edit and the monster, or "None" |
 | Position        | Read-only, as "9 East 10 North 10 Down, facing West"            |
-| Items           | Read-only, by name, as "STAFF (equipped), POTION OF DIOS", or "None". Button "All items..." |
+| Equipped        | Read-only, by name, as "STAFF", or "None". Button "All items..." |
+| Carried         | Read-only, by name, as "ACORN, POTION OF DIOS", or "None"       |
 | (actions)       | "Restore to health", "Copy to slot...", "Free slot"             |
 | (note)          | Validation messages, the reason the counts can't be edited, and the result of a copy, as "Slot 1 was copied to slot 3." |
 
 - A game saved at level 0 is in "Saved games" with "Level 0", except a new game saved at once, which is in "Free". Its fields and actions are those of any saved game.
 - The monster beside a group's count changes with the count, as "Lvl 1 Mage" for one and "Lvl 1 Mages" for more (FR-041a).
-- When the game's messages can't be read from the disk, the items are listed as "Item numbers 35, 36 (equipped)". An item with no name in the messages is "Item 95". When the monster names can't be read, the three count fields are disabled and skipped by Tab, and the note of a slot with a group is "The monster names on this disk can't be read, so the group sizes can't be changed."
-- All spells... opens a message box, "Slot 1: Spells", with a line for each spell level with a known spell, as "Mage level 1: HALITO, MOGREF, KATINO, DUMAPIC". Button: OK. It is disabled when no spell is known, and enabled for a free slot. The names are from the game's messages, or Wizardry I's when they can't be read.
-- The items have room for four lines. All items... opens a message box, "Slot 1: Items", with a line for each item, as "STAFF (equipped)", or "Item 35" without its name. Button: OK. It is disabled only for a slot with no items.
+- When the game's messages can't be read from the disk, each item is listed as "Item 35". An item with no name in the messages is "Item 95". When the monster names can't be read, the three count fields are disabled and skipped by Tab, and the note of a slot with a group is "The monster names on this disk can't be read, so the group sizes can't be changed."
+- Spell book... opens the Spell book dialog. OK changes the known spells, and Undo changes restores them. It is disabled for a free slot.
+- Each list of items has at most two lines, and is cut as in the character dialog. All items... opens a message box, "WERDNA: Items", or "Save slot 1: Items" for a blank name or a free slot, with "Equipped:" and "Carried:" as in the character dialog. Button: OK. It is disabled only for a slot with no items.
+- The buttons in the body have one width and height, as in the character dialog.
 - For a free slot the fields and actions are disabled, and the note is "This slot is free. A saved game can be copied to it."
 - Validation messages are the character dialog's for the shared fields, with "Enter an age from 14 to 629 years.", "Enter keys from 0 to 999,999.", "Enter spell points from 0 to 9.", and "Enter 1 to 9 monsters in a group."
 - Copy to slot... opens "Copy slot 1": "Copy to:" (access key T), a list of the other slots, and under it "Slot 2 is free." or "Slot 3 has a saved game. The copy replaces it." The list's columns are Slot and Saved game, which is "Free" or "Level 1, 9 East 10 North 10 Down, facing West". Buttons: Copy and Cancel. The first free slot is selected.
@@ -237,7 +246,7 @@ Right, top to bottom:
 
 ## Keyboard
 
-- Tab and Shift+Tab move through the list and every field. In the character dialog the order is the list, "Level up...", the attributes, the fields from Status to Clear, the spell grid, "Spell book...", "All items...", the location's buttons, and the dialog's buttons. In the saved games dialog, "All items..." is between the group counts and "Restore to health".
+- Tab and Shift+Tab move through the list and every field. In the character dialog the order is the list, "Level up...", the attributes, the fields from Status to Clear, the spell grid, "Spell book...", "All items...", the location's buttons, and the dialog's buttons. In the saved games dialog, "Spell book..." is between the spell points and the group counts, and "All items..." is between the group counts and "Restore to health". In the Spell book of Wizardry IV, the Left and Right keys do nothing.
 - Up and Down move in the list, and the right side follows the selection.
 - Alt with an access key focuses a field or presses a button. Tab moves to the fields with no key.
 - Enter is OK, and Esc is Cancel.
@@ -246,7 +255,7 @@ Right, top to bottom:
 |-------------|-------------|
 | Character   | N list, L Level up, T Strength, S Status, A Alignment, I Hit points, G Age, D Gold, P Password, H Show, C Clear, K spell grid, B Spell book, M All items, R Return to town, J Join party, E Restore, U Undo changes |
 | Level       | E slider, X experience, H Hit points, T Strength, N New spells, R Reroll |
-| Saved games | N list, T attributes, I Hit points, G Age, D Gold, K Keys, M Mage, A All spells, O group count, L All items, R Restore to health, C Copy to slot, F Free slot, U Undo changes |
+| Saved games | N list, T attributes, I Hit points, G Age, D Gold, K Keys, M Mage, B Spell book, O group count, L All items, R Restore to health, C Copy to slot, F Free slot, U Undo changes |
 
 ## Messages
 

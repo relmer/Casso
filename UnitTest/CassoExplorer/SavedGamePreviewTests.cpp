@@ -183,13 +183,17 @@ public:
         disk = AddFile  (disk, "ASCII.HUFF", WizardryMessagesBuilder::MakeTree());
         host.Seed (disk, kpszPath);
 
-        Assert::IsTrue (HasText (host.Select (kpszPath), L"Items: ACORN, POTION OF MILK (equipped)"));
+        const PreviewContent &  preview = host.Select (kpszPath);
+
+        Assert::IsTrue (HasText (preview, L"Equipped: POTION OF MILK"));
+        Assert::IsTrue (HasText (preview, L"Carried: ACORN"));
 
         entry.name           = "WERDNA.DATA";
         host.fixture.preview = PreviewContent();
         host.previewer.PreviewEntry (L"C:\\Disks\\wizardry4.dsk", "WERDNA.DATA", entry, VolumeKind::Pascal);
 
-        Assert::IsTrue (HasText (host.fixture.preview, L"Items: ACORN, POTION OF MILK (equipped)"));
+        Assert::IsTrue (HasText (host.fixture.preview, L"Equipped: POTION OF MILK"));
+        Assert::IsTrue (HasText (host.fixture.preview, L"Carried: ACORN"));
     }
 
 

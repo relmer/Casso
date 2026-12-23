@@ -3,6 +3,7 @@
 #include "Pch.h"
 
 #include "CassoExplorer/AppleFilePropertiesDialog.h"
+#include "CassoExplorer/Model/WizardrySheetLayout.h"
 #include "CassoExplorer/Model/WizardrySlotSession.h"
 
 class IDxuiTheme;
@@ -19,8 +20,8 @@ class WizardryCharacterPanel;
 //
 //  The save slots of Wizardry IV, grouped as saved games and free slots,
 //  and the selected one's attributes, condition, spell points, known spells,
-//  summoned groups, position and items, in the character editor's panel. OK writes
-//  every change through the target in one write, and is disabled while
+//  summoned groups, position, equipped items and carried items, in the
+//  character editor's panel. OK writes every change through the target in one write, and is disabled while
 //  nothing changed or a field is invalid.
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -63,10 +64,11 @@ private:
     void  EnableFields    ();
     void  UpdateState     ();
     void  Relayout        ();
+    bool  FitRows         ();
     void  Heal            ();
     void  CopySlot        ();
     void  FreeSlot        ();
-    void  ListSpells      ();
+    void  ShowSpellBook   ();
     void  ListItems       ();
     bool  Commit          ();
     void  Cancel          ();
@@ -79,7 +81,8 @@ private:
     static constexpr int    s_kHeadingDip       = 26;
     static constexpr int    s_kLineDip          = 20;
     static constexpr int    s_kNoteLineDip      = 18;
-    static constexpr int    s_kItemsDip         = 4 * s_kNoteLineDip;
+    static constexpr int    s_kItemsDip         = 3 * s_kNoteLineDip;
+    static constexpr int    s_kTextDip          = 134;   // the items and the note
     static constexpr int    s_kNoteDip          = 4 * s_kNoteLineDip;
     static constexpr int    s_kShortDip         = 56;
     static constexpr int    s_kPointsDip        = 40;
@@ -93,6 +96,9 @@ private:
     static constexpr float  s_kNameFontDip      = 20.0f;
     static constexpr float  s_kHeadingFontDip   = 12.0f;
     static constexpr int    s_kNoSlot           = -1;
+    static constexpr size_t s_kEquippedRow      = 1;     // in m_actionsPart
+    static constexpr size_t s_kCarriedRow       = 2;
+    static constexpr size_t s_kNoteRow          = 4;
 
     const IDxuiTheme          * m_theme        = nullptr;
     WizardrySlotSession       * m_session      = nullptr;
@@ -103,6 +109,9 @@ private:
     std::vector<int>            m_rowSlots;
     std::vector<NumberInput>    m_numbers;
     std::wstring                m_actionNote;
+
+    WizardrySheetLayout::Limits   m_limits;
+    WizardrySheetLayout::Heights  m_heights;
 
     DxuiListView              m_list;
     DxuiLabel                 m_name;
@@ -131,7 +140,7 @@ private:
     DxuiTextInput             m_mage[WizardryCharacter::kSpellLevels];
     DxuiLabel                 m_priestLabel;
     DxuiLabel                 m_priest[WizardryCharacter::kSpellLevels];
-    DxuiButton                m_allSpells     { L"All spells..." };
+    DxuiButton                m_spellBook     { L"Spell book..." };
     DxuiLabel                 m_spellLine;
     DxuiLabel                 m_groupsLabel;
     DxuiLabel                 m_groupLabels[WizardrySaveSlot::kGroups];
@@ -139,8 +148,10 @@ private:
     DxuiLabel                 m_monsters[WizardrySaveSlot::kGroups];
     DxuiLabel                 m_positionLabel;
     DxuiLabel                 m_position;
-    DxuiLabel                 m_itemsLabel;
-    DxuiLabel                 m_items;
+    DxuiLabel                 m_equippedLabel;
+    DxuiLabel                 m_equipped;
+    DxuiLabel                 m_carriedLabel;
+    DxuiLabel                 m_carried;
     DxuiButton                m_allItems      { L"All items..." };
     DxuiButton                m_heal          { L"Restore to health" };
     DxuiButton                m_copy          { L"Copy to slot..." };

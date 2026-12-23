@@ -105,6 +105,10 @@ public:
     //  for a slot with some, and aren't edited.
     bool              HasPriestPoints  (int slot) const;
 
+    //  Adds or removes a mage spell. A free slot isn't edited, and neither is
+    //  a priest spell.
+    void              SetSpellKnown    (int slot, int spell, bool isKnown);
+
     //  Status OK, and the hit points left set to the most. The record has no
     //  most for the spell points, so they aren't set.
     bool              CanHeal          (int slot) const;
@@ -122,15 +126,18 @@ public:
     //  The slot as it is on the disk, discarding every unsaved change.
     void              UndoChanges      (int slot) { SetBlock (slot, GetDiskBlock (slot)); }
 
-    //  The dialog's text: a slot's number, its contents for the list of
-    //  slots to copy to, its items on one line and one to a line, the spells
-    //  Werdna knows on one line and by spell level, and what a copy or a freed slot replaces.
+    //  The dialog's text: a slot's number, its header's title and the line
+    //  under it, its row in the list with where the muted part starts, its
+    //  contents for the list of slots to copy to, its items, a spell's name,
+    //  the spells Werdna knows, and what a copy or a freed slot replaces.
     static std::wstring  GetSlotName     (int slot);
+    std::wstring         GetTitle        (int slot) const;
+    std::wstring         GetIdentity     (int slot) const;
+    std::wstring         GetListRow      (int slot, size_t & outMutedAt) const;
     std::wstring         DescribeSlot    (int slot) const;
-    std::wstring         GetItemsText    (int slot) const;
-    std::wstring         GetItemsList    (int slot) const;
+    WizardryItemLists    GetItems        (int slot) const;
+    std::wstring         GetSpellName    (int spell) const;
     std::wstring         GetSpellsLine   (int slot) const;
-    std::wstring         GetSpellsText   (int slot) const;
     std::wstring         GetCopyNote     (int target) const;
     std::wstring         GetCopyQuestion (int slot, int target) const;
     std::wstring         GetFreeQuestion (int slot) const;
@@ -151,7 +158,6 @@ private:
     std::vector<Byte>      GetStartBlock () const;
     void                   SetBlock      (int slot, std::span<const Byte> block);
     void                   SetMembers    (int slot, int group, int members);
-    std::wstring           GetSpellName  (int spell) const;
 
     WizardryMessages       m_messages;
     std::vector<Byte>      m_fileBytes;

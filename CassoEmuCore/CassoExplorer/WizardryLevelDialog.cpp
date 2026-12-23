@@ -5,7 +5,9 @@
 #include "CassoExplorer/Model/RosterEditSession.h"
 #include "CassoExplorer/Model/WizardryCharacterText.h"
 #include "CassoExplorer/Window/ExplorerTextStyles.h"
+#include "CassoExplorer/WizardryCharacterDialog.h"
 #include "Core/NumberFormat.h"
+#include "FileTypes/WizardryLevelRules.h"
 #include "FileTypes/WizardrySpells.h"
 
 
@@ -17,6 +19,55 @@ static constexpr const wchar_t *  s_kLevelAttributeNames[WizardryCharacter::kAtt
 {
     L"Strength", L"I.Q.", L"Piety", L"Vitality", L"Agility", L"Luck",
 };
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  WizardryLevelPanel::Layout
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void WizardryLevelPanel::Layout (const RECT & boundsDip, const DxuiDpiScaler & scaler)
+{
+    m_scaler = scaler;
+
+    AppleFilePropertiesPanel::Layout (boundsDip, scaler);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  WizardryLevelPanel::Paint
+//
+//  The border is a line outside the list's bounds, since the list fills them.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void WizardryLevelPanel::Paint (IDxuiPainter & painter, IDxuiTextRenderer & text, const IDxuiTheme & theme)
+{
+    float  line   = (std::max) (1.0f, std::round (m_scaler.ToPxf (1.0f)));
+    RECT   bounds = {};
+
+
+
+    AppleFilePropertiesPanel::Paint (painter, text, theme);
+
+    if (m_inset == nullptr || !m_inset->IsVisible())
+    {
+        return;
+    }
+
+    bounds = m_inset->GetBounds();
+
+    painter.OutlineRect ((float) bounds.left - line, (float) bounds.top - line, (float) (bounds.right - bounds.left) + 2.0f * line,
+                         (float) (bounds.bottom - bounds.top) + 2.0f * line, line, theme.Border());
+}
 
 
 
@@ -37,9 +88,10 @@ bool WizardryLevelDialog::Show (HWND owner, const IDxuiTheme * theme, RosterEdit
 
 
 
-    dialog.m_theme   = theme;
-    dialog.m_session = &session;
-    dialog.m_edit    = edit;
+    dialog.m_theme     = theme;
+    dialog.m_session   = &session;
+    dialog.m_edit      = edit;
+    dialog.m_hasSpells = WizardryLevelRules::IsSpellClass (session.GetEdit (edit).edited.kind);
     dialog.m_planner.Init (session.GetGame(), session.GetEdit (edit).edited, session.GetExperienceTable(), random);
 
     params.title                    = std::format (L"{}: Level up", session.GetEdit (edit).edited.name);
@@ -82,8 +134,9 @@ void WizardryLevelDialog::OnCreate()
 {
     CreateFields();
 
-    m_body = CreateDialogContent<AppleFilePropertiesPanel>();
+    m_body = CreateDialogContent<WizardryLevelPanel>();
     CreateRows();
+    m_body->SetInset (&m_spells);
     m_body->SetOnChildPressed ([this] (IDxuiControl * child) { FocusControl (child); });
 
     //  Alt and the first letter of each label, or of its control when the
@@ -196,6 +249,14 @@ void WizardryLevelDialog::CreateFields()
     m_spells.SetKeyboardColumnNav   (true);
     m_spells.SetAlwaysShowSelection (true);
     m_spells.SetOutlineFocusedRow   (true);
+
+    //  The editor's inset, and the scroll bar at its full width, so that a
+    //  list with more rows than fit is easy to notice.
+    m_spells.SetRowBackground         (WizardryCharacterPanel::GetInsetColor (*m_theme));
+    m_spells.SetVerticalScrollbarWide (true);
+
+    m_spellsLabel.SetVisible (m_hasSpells);
+    m_spells.SetVisible      (m_hasSpells);
 }
 
 
@@ -207,7 +268,8 @@ void WizardryLevelDialog::CreateFields()
 //  WizardryLevelDialog::CreateRows
 //
 //  The instructions are across the dialog's width, and the note about the
-//  dice is beside Reroll. Both have room for two lines.
+//  dice is beside Reroll. Both have room for two lines. The rows below the
+//  new spells move up for a class without spells.
 //
 ////////////////////////////////////////////////////////////////////////////////
 

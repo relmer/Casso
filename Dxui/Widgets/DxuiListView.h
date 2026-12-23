@@ -346,6 +346,10 @@ public:
     // the list with another bar; the bar's strip stays reserved, so the
     // host's bar has the room. Off by default.
     void  SetVerticalScrollbarHidden   (bool hidden)           { m_vertBarHidden = hidden; }
+
+    // The vertical bar at its full width while the content is longer than the
+    // list, without the pointer near it. Off by default.
+    void  SetVerticalScrollbarWide     (bool wide)             { m_scrollbars.m_vertScroll.SetAlwaysWide (wide); }
     bool  IsHorizontalScrollEnabled    () const                { return m_hScrollEnabled; }
     int   GetContentWidthPx            () const { return m_columnSizing.GetContentWidthPx(); }
     int   GetMaxLeftPx                 () const { return m_scrollbars.GetMaxLeftPx(); }

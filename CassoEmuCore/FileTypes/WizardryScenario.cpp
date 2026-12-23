@@ -2,6 +2,7 @@
 
 #include "FileTypes/WizardryScenario.h"
 #include "FileTypes/WizardryCharacter.h"
+#include "FileTypes/WizardryItemLists.h"
 #include "FileTypes/WizardrySaveSlot.h"
 #include "Core/NumberFormat.h"
 #include "Core/UnicodeSymbols.h"
@@ -428,10 +429,8 @@ std::wstring WizardryScenario::GetItemName (std::span<const Byte> bytes, const C
 //  Each character with a slot in use as a short block, which reads in a
 //  narrow pane: the name in bold and the level, race, class and alignment;
 //  the status, hit points, age in years, gold and experience; a line with the
-//  awards on its sheet, for a character with any; and a line for
-//  each item in its inventory, its name followed by its states in
-//  parentheses: a green check for equipped, a red skull for cursed, and a
-//  question mark for unidentified, with the unknown name in gray italics. A
+//  awards on its sheet, for a character with any; and its
+//  equipped items and carried items, each list under a heading. A
 //  character with the in-maze flag has the game's status OUT, or In a party
 //  with no maze level saved, since the flag is also set in the castle. One
 //  with a status other than OK is in red.
@@ -453,7 +452,6 @@ void WizardryScenario::ListRoster (std::span<const Byte> bytes, const Contents &
     {
         size_t               at        = 0;
         int                  status    = 0;
-        int                  items     = 0;
         int                  awards    = 0;
         int                  depth     = 0;
         bool                 inMaze    = false;
@@ -526,22 +524,8 @@ void WizardryScenario::ListRoster (std::span<const Byte> bytes, const Contents &
             record.details.push_back (MakeParagraph ({ Run { L"      Awards: ", false, false, false, RunColor::Muted }, Run { WizardryCharacter::GetAwardsText (awards) } }));
         }
 
-        items = (std::clamp) (ReadWord (bytes, at + s_kCharItemCountAt), 0, s_kMaxPossessions);
-
-        for (int k = 0; k < items; k++)
-        {
-            size_t        item       = at + s_kCharItemsAt + (size_t) k * s_kPossessionBytes;
-            bool          equipped   = ReadWord (bytes, item + s_kPossEquippedAt)   != 0;
-            bool          cursed     = ReadWord (bytes, item + s_kPossCursedAt)     != 0;
-            bool          identified = ReadWord (bytes, item + s_kPossIdentifiedAt) != 0;
-            std::wstring  itemName   = GetItemName (bytes, contents, ReadWord (bytes, item + s_kPossItemAt), identified);
-            Paragraph     line       = MakeParagraph ({ Run { L"      " },
-                                                        Run { itemName, false, !identified, false, cursed ? RunColor::Bad : identified ? RunColor::Text : RunColor::Muted },
-                                                        Run { L"\t" } });
-
-            AddItemStates (equipped, cursed, identified, line.runs);
-            record.details.push_back (std::move (line));
-        }
+        AddItems (bytes, contents, at, true,  record.details);
+        AddItems (bytes, contents, at, false, record.details);
 
         roster->records.push_back (std::move (record));
         listed++;
@@ -600,24 +584,70 @@ RunColor WizardryScenario::GetHpColor (int left, int max)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  WizardryScenario::AddItemStates
+//  WizardryScenario::AddItems
 //
-//  An item's states, in the column after its name, each with its mark in
-//  its color: a check before equipped, a skull before cursed and a question
-//  mark before unidentified. Nothing for an item in none of them.
+//  The items of the character at `at` that are equipped, or the ones that
+//  aren't, each on a line under the list's heading. A cursed item's name is
+//  red, and an unidentified item has its unknown name in gray italics. The
+//  heading of an empty list ends in "None".
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void WizardryScenario::AddItemStates (bool equipped, bool cursed, bool identified, std::vector<Run> & ioRuns)
+void WizardryScenario::AddItems (std::span<const Byte> bytes, const Contents & contents, size_t at, bool isEquipped, std::vector<Paragraph> & ioParagraphs)
+{
+    std::vector<Paragraph>  lines;
+    Paragraph               heading;
+    int                     count   = (std::clamp) (ReadWord (bytes, at + s_kCharItemCountAt), 0, s_kMaxPossessions);
+
+
+
+    for (int i = 0; i < count; i++)
+    {
+        size_t        item       = at + s_kCharItemsAt + (size_t) i * s_kPossessionBytes;
+        bool          cursed     = ReadWord (bytes, item + s_kPossCursedAt)     != 0;
+        bool          identified = ReadWord (bytes, item + s_kPossIdentifiedAt) != 0;
+        std::wstring  itemName   = GetItemName (bytes, contents, ReadWord (bytes, item + s_kPossItemAt), identified);
+        Paragraph     line       = MakeParagraph ({ Run { L"         " },
+                                                    Run { itemName, false, !identified, false, cursed ? RunColor::Bad : identified ? RunColor::Text : RunColor::Muted },
+                                                    Run { L"\t" } });
+
+        if ((ReadWord (bytes, item + s_kPossEquippedAt) != 0) == isEquipped)
+        {
+            AddItemStates (cursed, identified, line.runs);
+            lines.push_back (std::move (line));
+        }
+    }
+
+    heading = MakeParagraph ({ Run { std::format (L"      {}:", isEquipped ? WizardryItemLists::s_kpszEquipped : WizardryItemLists::s_kpszCarried), false, false, false, RunColor::Muted } });
+
+    if (lines.empty())
+    {
+        heading.runs.push_back (Run { std::format (L" {}", WizardryItemLists::s_kpszNone) });
+    }
+
+    ioParagraphs.push_back (std::move (heading));
+    std::move (lines.begin(), lines.end(), std::back_inserter (ioParagraphs));
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  WizardryScenario::AddItemStates
+//
+//  An item's states, in the column after its name, each with its mark in
+//  its color: a skull before cursed and a question mark before unidentified.
+//  Nothing for an item in neither of them.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void WizardryScenario::AddItemStates (bool cursed, bool identified, std::vector<Run> & ioRuns)
 {
     std::vector<Run>  states;
 
 
-
-    if (equipped)
-    {
-        states.push_back (Run { std::wstring (s_kpszCheckMark) + L" equipped", false, false, false, RunColor::Good });
-    }
 
     if (cursed)
     {

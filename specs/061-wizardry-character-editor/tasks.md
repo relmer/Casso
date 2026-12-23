@@ -243,6 +243,14 @@ These tasks block every story.
 - [x] T140 Compare the decoded squares of the eight real sides with a separate script's (R-019)
 - [ ] T141 Look at a Wizardry V map's stairs, special squares, and legend in Casso Explorer
 - [x] T142 Skip Wizardry IV's sides when finding a Wizardry V level in `CassoEmuCore/FileTypes/WizardryMaze.cpp`, with tests for both orders of the sides in the folder (R-013)
+- [x] T143 Fit the abilities, items, and note to their measured text in `CassoEmuCore/CassoExplorer/Model/WizardrySheetLayout.cpp`, cut with an ellipsis in `Dxui/Core/DxuiTextElide.cpp`, with tests (FR-016a)
+- [x] T144 Use one size for the buttons in the body of the character and saved games dialogs
+- [x] T145 Add an inset background, a border, and a scroll bar at full width to the Level dialog's new spells, and omit the list for a class with no spells, with tests of `IsSpellClass` and the scroll bar
+- [x] T146 Find disk sides in any disk image format in `CassoEmuCore/FileTypes/WizardryMaze.cpp`, and reword the line for a missing side, with tests (FR-039a)
+- [x] T147 List equipped and carried items apart in the previews and both dialogs with `CassoEmuCore/FileTypes/WizardryItemLists.cpp`, with tests (FR-016a, FR-039)
+- [x] T148 Edit Wizardry IV's mage spells in the Spell book through `CassoEmuCore/CassoExplorer/Model/WizardrySpellBook.cpp`, with tests (FR-041)
+- [x] T149 Display the record's name in the saved games dialog and the Wizardry IV preview, with tests (FR-039, FR-041)
+- [ ] T150 Look at the changed dialogs in Casso Explorer
 - [ ] T066 Compare Wizardry V with the Level dialog and with the maze location word (R-013, R-016)
   - Done on 2026-12-22: planned levels 3 and 4 matched the game's sheets, and the experience for the next level. The spells and spell points of a Priest and a Bishop matched. Two characters gained level 2 in the game. Return to town and Join party worked on a save from level 1.
   - Remaining: raise a character in the game and compare the gains with the Level dialog's ranges for that character. Quit in the maze on level 2 or below, confirm the location word, and use Return to town and Join party on that save

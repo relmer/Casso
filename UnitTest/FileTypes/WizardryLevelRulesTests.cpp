@@ -207,6 +207,20 @@ public:
 
     //  The game's JOHN PAUL, a level 2 Bishop with mage spells 1, 3 and 4 and
     //  priest spells 22 to 26 known, has points 3 and 5.
+    TEST_METHOD (IsSpellClass_FalseForFighterThiefAndNinja)
+    {
+        for (int kind : { W::kClassMage, W::kClassPriest, W::kClassBishop, W::kClassSamurai, W::kClassLord })
+        {
+            Assert::IsTrue (Rules::IsSpellClass (kind));
+        }
+
+        for (int kind : { W::kClassFighter, W::kClassThief, W::kClassNinja })
+        {
+            Assert::IsFalse (Rules::IsSpellClass (kind));
+        }
+    }
+
+
     TEST_METHOD (SpellsKnownRaiseTheSpellPoints)
     {
         Rules::SpellPoints  mage   = {};

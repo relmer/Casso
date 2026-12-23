@@ -48,7 +48,7 @@ Encoding writes only the bytes of edited fields. After an edit of the level, Str
 - `IsInActiveParty(i)`: the in-maze flag with no maze level, displayed as "In a party". Return to town is available, and Join party isn't.
 - `GetWarnings(i)`: a list of messages for the alignment rules (R-003), and for a Wizardry III character without the descendant mark (R-018).
 - `itemNames`: Wizardry V's item names, from the disk's sectors; empty when they can't be read.
-- `GetItemsText(i)`: the character's items by name, with their states for Wizardry I to III. `GetItemsList(i)` has one on each line.
+- `GetItems(i)`: the character's items by name, as `WizardryItemLists`: the equipped and the carried ones, with their states, for Wizardry I to III, and one list for Wizardry V.
 - `GetAwardsLine(i)`: the awards with their letters and meanings, or Wizardry V's marks and deaths.
 - `mazeLevels`: Wizardry V's maze levels, each with its walls and block origins, from the disk sides in the image's folder.
 - `MakePartyMap(member)`: the map of a party's level with its square marked and its members in the square's tooltip, or the text in its place. `MakeMapLegend()` returns the map's legend.
@@ -90,7 +90,7 @@ One 512-byte slot of Wizardry IV's `WERDNA.DATA` (R-015).
 | east, north, level, facing | word   | Read-only. `WizardryMaze::GetDown(level)` is the number the game displays |
 | isUsed         | bool               | False at level 0 with the keys, position, facing, and combat fields of a slot never saved to. An edit doesn't change it |
 
-`IsFree()` is true when `isUsed` is false. `Encode` writes only edited fields. `MakeStartBlock()` returns the embedded starting record. `SetName` writes a group's name as the game does. `GetItemsText(messages)` returns the items by name, or by number without the messages. `GetItemsList(messages)` has one on each line.
+`IsFree()` is true when `isUsed` is false. `Encode` writes only edited fields. `MakeStartBlock()` returns the embedded starting record. `SetName` writes a group's name as the game does. `GetItems(messages)` returns the equipped and the carried items by name, or by number without the messages. `GetDisplayName()` returns the name in the record, or "Save slot N" when it is blank.
 
 ## WizardryScenario::Party (FileTypes)
 

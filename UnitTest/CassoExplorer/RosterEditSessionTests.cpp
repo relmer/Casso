@@ -364,17 +364,19 @@ public:
     {
         RosterEditSession  session;
         std::vector<Byte>  bytes = MakeScenario();
+        WizardryItemLists  lists;
 
         Open (session, bytes);
-        Assert::AreEqual (std::wstring (L"LONG SWORD (equipped), ARMOR (unidentified)"), session.GetItemsText (kGandalf));
-        Assert::AreEqual (std::wstring (L"None"),                                        session.GetItemsText (kArthur));
+        lists = session.GetItems (kGandalf);
+        Assert::IsTrue (lists.hasEquipped);
+        Assert::IsTrue (lists.equipped == std::vector<std::wstring> { L"LONG SWORD" });
+        Assert::IsTrue (lists.carried  == std::vector<std::wstring> { L"ARMOR (unidentified)" });
+        Assert::IsTrue (session.GetItems (kArthur).IsEmpty());
 
         WizardryScenarioBuilder::PutWord (bytes, GetRecordAt (kGandalf) + 62, 1);
         WizardryScenarioBuilder::PutWord (bytes, GetRecordAt (kGandalf) + 74, 95);
         Open (session, bytes);
-        Assert::AreEqual (std::wstring (L"LONG SWORD (equipped, cursed), Item 95 (unidentified)"), session.GetItemsText (kGandalf));
-        Assert::AreEqual (std::wstring (L"LONG SWORD (equipped, cursed)\nItem 95 (unidentified)"), session.GetItemsList (kGandalf));
-        Assert::AreEqual (std::wstring(), session.GetItemsList (kArthur));
+        Assert::AreEqual (std::wstring (L"Equipped:\nLONG SWORD (cursed)\n\nCarried:\nItem 95 (unidentified)"), session.GetItems (kGandalf).GetText());
     }
 
 
@@ -387,7 +389,7 @@ public:
         WizardryVolumeBuilder::PutItemNames (disk, { { "BROKEN ITEM", "BROKEN ITEM" }, { "SWORD", "LONG SWORD" } });
 
         AssertSucceeded  (session.Open (bytes, L"PLAYER.DATA", disk));
-        Assert::AreEqual (std::wstring (L"None"), session.GetItemsText (0));
+        Assert::IsTrue   (session.GetItems (0).IsEmpty());
 
         WizardryScenarioBuilder::PutWord (bytes, 58, 2);
         WizardryScenarioBuilder::PutWord (bytes, 60, 1);
@@ -395,12 +397,11 @@ public:
         WizardryScenarioBuilder::PutWord (bytes, 64, 9);
 
         AssertSucceeded  (session.Open (bytes, L"PLAYER.DATA", disk));
-        Assert::AreEqual (std::wstring (L"LONG SWORD, Item 9"), session.GetItemsText (0));
-        Assert::AreEqual (std::wstring (L"LONG SWORD\nItem 9"), session.GetItemsList (0));
+        Assert::IsFalse  (session.GetItems (0).hasEquipped);
+        Assert::AreEqual (std::wstring (L"LONG SWORD\nItem 9"), session.GetItems (0).GetText());
 
         AssertSucceeded  (session.Open (bytes, L"PLAYER.DATA"));
-        Assert::AreEqual (std::wstring (L"Item numbers 1, 9"), session.GetItemsText (0));
-        Assert::AreEqual (std::wstring (L"Item 1\nItem 9"),    session.GetItemsList (0));
+        Assert::AreEqual (std::wstring (L"Item 1\nItem 9"), session.GetItems (0).GetText());
     }
 
 

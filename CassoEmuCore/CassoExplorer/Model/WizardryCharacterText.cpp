@@ -199,6 +199,25 @@ std::wstring WizardryCharacterText::GetLevelHeadingText (int level, int current,
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  WizardryCharacterText::GetLevelLeftText
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring WizardryCharacterText::GetLevelLeftText (int level, int left)
+{
+    std::wstring  casts = (left == 0) ? std::wstring (L"no casts left") : std::format (L"{} {} left", left, (left == 1) ? L"cast" : L"casts");
+
+
+
+    return std::format (L"Level {} {} {}", level, s_kpszMiddleDot, casts);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  WizardryCharacterText::GetSpellRowText
 //
 ////////////////////////////////////////////////////////////////////////////////

@@ -174,38 +174,57 @@ public:
     }
 
 
-    TEST_METHOD (GetItemsText_ByNameWithMessages)
+    TEST_METHOD (GetItems_EquippedApartFromCarried)
     {
         std::vector<Byte>  block = MakeUsedBlock();
         WizardryMessages   none;
+        WizardryItemLists  lists;
         WizardrySaveSlot   slot;
 
         WizardrySaveSlot::Decode (block, 0, slot);
 
-        Assert::AreEqual (std::wstring (L"ACORN, POTION OF MILK (equipped)"), slot.GetItemsText (WizardryMessagesBuilder::MakeMessages()));
-        Assert::AreEqual (std::wstring (L"Item numbers 35, 36 (equipped)"),   slot.GetItemsText (none));
+        lists = slot.GetItems (WizardryMessagesBuilder::MakeMessages());
+        Assert::IsTrue (lists.equipped == std::vector<std::wstring> { L"POTION OF MILK" });
+        Assert::IsTrue (lists.carried  == std::vector<std::wstring> { L"ACORN" });
+
+        lists = slot.GetItems (none);
+        Assert::IsTrue (lists.equipped == std::vector<std::wstring> { L"Item 36" });
+        Assert::IsTrue (lists.carried  == std::vector<std::wstring> { L"Item 35" });
 
         slot.werdna.items[0].item = 95;
-        Assert::AreEqual (std::wstring (L"Item 95, POTION OF MILK (equipped)"), slot.GetItemsText (WizardryMessagesBuilder::MakeMessages()));
+        Assert::IsTrue (slot.GetItems (WizardryMessagesBuilder::MakeMessages()).carried == std::vector<std::wstring> { L"Item 95" });
 
         slot.werdna.items.clear();
-        Assert::AreEqual (std::wstring (L"None"), slot.GetItemsText (none));
+        Assert::IsTrue (slot.GetItems (none).IsEmpty());
     }
 
 
-    TEST_METHOD (GetItemsList_HasALineForEachItem)
+    TEST_METHOD (ItemLists_TextHasBothListsOrNone)
+    {
+        WizardryItemLists  lists { true, { L"SWORD", L"SHIELD (cursed)" }, {} };
+
+        Assert::AreEqual (std::wstring (L"Equipped:\nSWORD\nSHIELD (cursed)\n\nCarried:\nNone"), lists.GetText());
+        Assert::AreEqual (std::wstring (L"SWORD, SHIELD (cursed)"), WizardryItemLists::Join (lists.equipped));
+        Assert::AreEqual (std::wstring (L"None"), WizardryItemLists::Join (lists.carried));
+
+        lists = { false, {}, { L"SWORD", L"SHIELD" } };
+        Assert::AreEqual (std::wstring (L"SWORD\nSHIELD"), lists.GetText());
+    }
+
+
+    TEST_METHOD (GetDisplayName_BlankName_IsTheSlot)
     {
         std::vector<Byte>  block = MakeUsedBlock();
-        WizardryMessages   none;
         WizardrySaveSlot   slot;
 
-        WizardrySaveSlot::Decode (block, 0, slot);
+        WizardrySaveSlot::Decode (block, 2, slot);
+        Assert::AreEqual (std::wstring (L"WERDNA"), slot.GetDisplayName());
 
-        Assert::AreEqual (std::wstring (L"ACORN\nPOTION OF MILK (equipped)"), slot.GetItemsList (WizardryMessagesBuilder::MakeMessages()));
-        Assert::AreEqual (std::wstring (L"Item 35\nItem 36 (equipped)"),      slot.GetItemsList (none));
+        slot.werdna.name = L"  ";
+        Assert::AreEqual (std::wstring (L"Save slot 3"), slot.GetDisplayName());
 
-        slot.werdna.items.clear();
-        Assert::AreEqual (std::wstring(), slot.GetItemsList (none));
+        slot.werdna.name.clear();
+        Assert::AreEqual (std::wstring (L"Save slot 3"), slot.GetDisplayName());
     }
 
 

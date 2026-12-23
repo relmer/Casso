@@ -44,6 +44,7 @@ public:
     void  SetAccessKeys        (std::vector<std::pair<WPARAM, IDxuiControl *>> keys) { m_keys = std::move (keys); }
     void  SetLabelWidthDip     (int widthDip) { m_labelWidthDip = widthDip; }
     void  SetRowGapDip         (int gapDip)   { m_rowGapDip = gapDip; }
+    void  SetRowHeightDip      (size_t row, int heightDip) { m_rows[row].heightDip = heightDip; }
     int   GetRequiredHeightDip () const;
 
     void  Layout  (const RECT & boundsDip, const DxuiDpiScaler & scaler) override;

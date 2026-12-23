@@ -4,6 +4,8 @@
 #include "CassoExplorer/Model/RosterEditSession.h"
 #include "CassoExplorer/Model/WizardryCharacterText.h"
 #include "Core/NumberFormat.h"
+#include "Core/UnicodeSymbols.h"
+#include "FileTypes/WizardryRoster.h"
 #include "FileTypes/WizardryScenario.h"
 #include "FileTypes/WizardrySpells.h"
 
@@ -329,6 +331,31 @@ void WizardrySlotSession::SetNumber (int slot, SlotField field, int index, const
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  WizardrySlotSession::SetSpellKnown
+//
+//  The spell points aren't changed: the record has only the points left, and
+//  they are edited in the spell point fields.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void WizardrySlotSession::SetSpellKnown (int slot, int spell, bool isKnown)
+{
+    const WizardrySpell  * found = WizardrySpells::FindSpell (WizardryCharacter::Game::Wizardry4, spell);
+
+
+
+    if (!IsFree (slot) && found != nullptr && found->isMage)
+    {
+        m_edits[(size_t) slot].edited.werdna.SetSpellKnown (spell, isKnown);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  WizardrySlotSession::SetMembers
 //
 //  The game stores a group's name in the singular for one monster and in the
@@ -601,6 +628,72 @@ std::wstring WizardrySlotSession::GetSlotName (int slot)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  WizardrySlotSession::GetTitle
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring WizardrySlotSession::GetTitle (int slot) const
+{
+    return IsFree (slot) ? std::format (L"Save slot {}", slot + 1) : m_edits[(size_t) slot].edited.GetDisplayName();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  WizardrySlotSession::GetIdentity
+//
+//  The title of a used slot is the record's name, so the slot's number is
+//  here. A title that has the number already is without it.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring WizardrySlotSession::GetIdentity (int slot) const
+{
+    const WizardryCharacter  & c      = m_edits[(size_t) slot].edited.werdna;
+    std::wstring               line   = WizardryCharacterText::GetIdentityLine (WizardryRoster::GetAlignName (c.alignment), WizardryRoster::GetRaceName (c.race), WizardryRoster::GetClassName (c.kind));
+    std::wstring               number = std::format (L"Save slot {}", slot + 1);
+
+
+
+    return (GetTitle (slot) == number) ? line : std::format (L"{} {} {}", number, s_kpszMiddleDot, line);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  WizardrySlotSession::GetListRow
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring WizardrySlotSession::GetListRow (int slot, size_t & outMutedAt) const
+{
+    const WizardryCharacter  & c    = m_edits[(size_t) slot].edited.werdna;
+    std::wstring               text = GetSlotName (slot);
+
+
+
+    if (!IsFree (slot) && GetTitle (slot) == c.name)
+    {
+        text += L"  " + c.name;
+    }
+
+    outMutedAt = text.size();
+
+    return IsFree (slot) ? text : std::format (L"{}  Level {}", text, c.level);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  WizardrySlotSession::DescribeSlot
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -620,28 +713,13 @@ std::wstring WizardrySlotSession::DescribeSlot (int slot) const
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  WizardrySlotSession::GetItemsText
+//  WizardrySlotSession::GetItems
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-std::wstring WizardrySlotSession::GetItemsText (int slot) const
+WizardryItemLists WizardrySlotSession::GetItems (int slot) const
 {
-    return m_edits[(size_t) slot].edited.GetItemsText (m_messages);
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  WizardrySlotSession::GetItemsList
-//
-////////////////////////////////////////////////////////////////////////////////
-
-std::wstring WizardrySlotSession::GetItemsList (int slot) const
-{
-    return m_edits[(size_t) slot].edited.GetItemsList (m_messages);
+    return m_edits[(size_t) slot].edited.GetItems (m_messages);
 }
 
 
@@ -696,48 +774,6 @@ std::wstring WizardrySlotSession::GetSpellsLine (int slot) const
     }
 
     return WizardryCharacterText::GetKnownSpellsLine (names);
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  WizardrySlotSession::GetSpellsText
-//
-//  A line for each spell level with a known spell, or empty with none.
-//
-////////////////////////////////////////////////////////////////////////////////
-
-std::wstring WizardrySlotSession::GetSpellsText (int slot) const
-{
-    std::wstring  text;
-
-
-
-    for (bool isMage : { true, false })
-    {
-        for (int level = 1; level <= WizardryCharacter::kSpellLevels; level++)
-        {
-            std::vector<std::wstring>  names;
-
-            for (const WizardrySpell & spell : WizardrySpells::GetSpells (WizardryCharacter::Game::Wizardry4))
-            {
-                if (spell.isMage == isMage && spell.level == level && m_edits[(size_t) slot].edited.werdna.IsSpellKnown (spell.index))
-                {
-                    names.push_back (GetSpellName (spell.index));
-                }
-            }
-
-            if (!names.empty())
-            {
-                text += (text.empty() ? L"" : L"\n") + WizardryCharacterText::GetLevelSpellsLine (isMage, level, names);
-            }
-        }
-    }
-
-    return text;
 }
 
 

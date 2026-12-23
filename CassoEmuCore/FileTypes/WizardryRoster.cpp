@@ -124,10 +124,10 @@ bool WizardryRoster::IsWerdnaData (const FileFacts & facts, std::span<const Byte
 //
 //  WizardryRoster::ListSlots
 //
-//  Each save slot saved to, as a row: its number in bold, then Werdna's
-//  level, race, class, alignment, status, hit points, age in years, gold, keys and item count. Under
-//  it are the summoned groups, Werdna's place, and, with the game's messages,
-//  the names of the items. After the table is how many slots are free. Returns
+//  Each save slot saved to, as a row: its number in bold, then Werdna's name,
+//  level, race, class, alignment, status, hit points, age in years, gold,
+//  keys and item count. Under it are the summoned groups, Werdna's place,
+//  and, with the game's messages, the equipped items and the carried ones. After the table is how many slots are free. Returns
 //  how many are listed.
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -140,7 +140,7 @@ int WizardryRoster::ListSlots (std::span<const Byte> bytes, const WizardryMessag
 
 
 
-    slots->headings = { L"Save slot", L"Level", L"Race", L"Class", L"Alignment", L"Status", L"Hit points", L"Age", L"Gold", L"Keys", L"Items" };
+    slots->headings = { L"Save slot", L"Name", L"Level", L"Race", L"Class", L"Alignment", L"Status", L"Hit points", L"Age", L"Gold", L"Keys", L"Items" };
 
     for (int slot = 0; slot < kSlots; slot++)
     {
@@ -162,6 +162,7 @@ int WizardryRoster::ListSlots (std::span<const Byte> bytes, const WizardryMessag
         }
 
         std::wstring  number = std::format (L"{}", slot + 1);
+        std::wstring  name   = saved.GetDisplayName();
         std::wstring  race   = GetRaceName  (saved.werdna.race);
         std::wstring  kind   = GetClassName (saved.werdna.kind);
         std::wstring  align  = GetAlignName (saved.werdna.alignment);
@@ -172,12 +173,13 @@ int WizardryRoster::ListSlots (std::span<const Byte> bytes, const WizardryMessag
         std::wstring  keys   = NumberFormat::FormatInteger ((int64_t) WizardryScenario::ReadAmount (bytes, at + kWKeysAt));
         std::wstring  items  = std::format (L"{}", (std::clamp) (WizardryScenario::ReadWord (bytes, at + kWItemCountAt), 0, 8));
 
-        record.cells = { Run { number, true }, Run { std::format (L"{}", level) }, Run { race, false, true, false, RunColor::Muted },
+        record.cells = { Run { number, true }, Run { name, true }, Run { std::format (L"{}", level) }, Run { race, false, true, false, RunColor::Muted },
                          Run { kind, false, true, false, RunColor::Muted }, Run { align, false, true, false, RunColor::Muted },
                          Run { shown, true, false, false, color }, Run { hits, true, false, false, hp }, Run { age }, Run { gold }, Run { keys }, Run { items } };
 
         record.card.push_back (WizardryScenario::MakeParagraph ({ Run { L"Save slot ", false, false, false, RunColor::Muted },
                                                                   Run { number, true },
+                                                                  Run { L"   " + name, true },
                                                                   Run { L"   Level ", false, false, false, RunColor::Muted },
                                                                   Run { std::format (L"{}", level), true, false, false, RunColor::Keyword },
                                                                   Run { std::format (L" {} {}, {}", race, kind, align), false, true, false, RunColor::Muted } }));
@@ -197,9 +199,12 @@ int WizardryRoster::ListSlots (std::span<const Byte> bytes, const WizardryMessag
         record.details.push_back (WizardryScenario::MakeParagraph ({ Run { L"      Summoned groups: ", false, false, false, RunColor::Muted }, Run { saved.GetGroupsText() } }));
         record.details.push_back (WizardryScenario::MakeParagraph ({ Run { L"      Position: ", false, false, false, RunColor::Muted }, Run { saved.GetPositionText() } }));
 
-        if (messages.IsOpen() && !saved.werdna.items.empty())
+        if (messages.IsOpen())
         {
-            record.details.push_back (WizardryScenario::MakeParagraph ({ Run { L"      Items: ", false, false, false, RunColor::Muted }, Run { saved.GetItemsText (messages) } }));
+            WizardryItemLists  lists = saved.GetItems (messages);
+
+            record.details.push_back (WizardryScenario::MakeParagraph ({ Run { L"      Equipped: ", false, false, false, RunColor::Muted }, Run { WizardryItemLists::Join (lists.equipped) } }));
+            record.details.push_back (WizardryScenario::MakeParagraph ({ Run { L"      Carried: ", false, false, false, RunColor::Muted }, Run { WizardryItemLists::Join (lists.carried) } }));
         }
 
         slots->records.push_back (std::move (record));
@@ -494,7 +499,7 @@ void WizardryRoster::DrawLevels (std::span<const Byte> bytes, const DecodeOption
 
         if (!hasSide && !options.areSidesPending && party.square.level <= WizardryMaze::kLevels)
         {
-            ioParagraphs.back().runs.push_back (Run { std::format (L" To see the map, put the image of disk side {} in this folder.", (wchar_t) (L'A' + party.square.level)),
+            ioParagraphs.back().runs.push_back (Run { std::format (L" That level's map is on disk side {}. Add that side's disk image to this folder to see the map.", (wchar_t) (L'A' + party.square.level)),
                                                       false, false, false, RunColor::Muted });
         }
     }
@@ -543,7 +548,8 @@ void WizardryRoster::DrawLevels (std::span<const Byte> bytes, const DecodeOption
 //
 //  WizardryRoster::GetSlotsText
 //
-//  The saved games on a level: Save slot 1, or Save slots 1, 2, and 3.
+//  The saved games on a level and their verb: Save slot 1 is, or Save slots
+//  1, 2, and 3 are.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -570,7 +576,7 @@ std::wstring WizardryRoster::GetSlotsText (const std::vector<WizardrySaveSlot> &
         text += std::format (L"{}", numbers[i]);
     }
 
-    return (numbers.size() == 1 ? L"Save slot " : L"Save slots ") + text;
+    return (numbers.size() == 1) ? std::format (L"Save slot {} is", text) : std::format (L"Save slots {} are", text);
 }
 
 
@@ -649,8 +655,8 @@ void WizardryRoster::DrawSlotMaps (std::span<const Byte> bytes, const DecodeOpti
             hasLine = true;
         }
 
-        ioParagraphs.push_back (WizardryScenario::MakeParagraph ({ Run { std::format (L"{}: {} Down.", GetSlotsText (slots, level), WizardryMaze::GetDown (level)), true },
-                                                                   Run { std::format (L" To see the map, put the image of disk side {} in this folder.", (wchar_t) (L'A' + side - 1)),
+        ioParagraphs.push_back (WizardryScenario::MakeParagraph ({ Run { std::format (L"{} on level {} Down.", GetSlotsText (slots, level), WizardryMaze::GetDown (level)), true },
+                                                                   Run { std::format (L" Its map is on disk side {}. Add that side's disk image to this folder to see the map.", (wchar_t) (L'A' + side - 1)),
                                                                          false, false, false, RunColor::Muted } }));
     }
 

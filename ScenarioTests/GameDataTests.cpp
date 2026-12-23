@@ -120,6 +120,22 @@ public:
     }
 
 
+    //  Whether an item's line, from its start, is in a list with this heading.
+    static bool HasLineUnder (const DecodedFile & file, const std::wstring & start, const std::wstring & heading)
+    {
+        std::wstring  list;
+        bool          found = false;
+
+        for (const std::wstring & line : GetTexts (file))
+        {
+            list  = (line.starts_with (L"      ") && !line.starts_with (L"         ")) ? line : list;
+            found = found || (line.starts_with (start) && list == heading);
+        }
+
+        return found;
+    }
+
+
     static bool HasPicture (const DecodedFile & file)
     {
         return std::any_of (file.paragraphs.begin(), file.paragraphs.end(), [] (const Paragraph & paragraph) { return !paragraph.picture.empty(); });
@@ -137,7 +153,7 @@ public:
         Assert::AreEqual (std::wstring (L"Saved game: 0 characters"), GetTexts (file)[1]);
         Assert::IsTrue   (HasLineStarting (file, L"No characters."));
         Assert::IsFalse  (HasLineStarting (file, L"BUBBLY SLIME"), L"the scenario's monsters aren't listed");
-        Assert::IsFalse  (HasPicture (file));
+        Assert::IsTrue   (HasPicture (file), L"the scenario's maps");
     }
 
 
@@ -151,9 +167,9 @@ public:
         Assert::AreEqual (std::wstring (L"Wizardry II: The Knight of Diamonds"), GetTexts (file)[0]);
         Assert::AreEqual (std::wstring (L"Saved game: 4 characters"), GetTexts (file)[1]);
         Assert::IsTrue   (HasLineStarting (file, L"THUG   Level 38 Human Fighter, Neutral"));
-        Assert::IsTrue   (HasLineStarting (file, L"Status OK   HP 338/338   Gold 121,657   Exp 7,811,260"));
-        Assert::IsTrue   (HasLineStarting (file, std::wstring (L"      KOD'S GAUNTLETS\t") + s_kpszCheckMark + L" equipped"));
-        Assert::IsTrue   (HasLine (file, L"      DAMIEN STONE\t"), L"in the inventory, not equipped");
+        Assert::IsTrue   (HasLineStarting (file, L"Status OK   HP 338/338   Age 19   Gold 121,657   Exp 7,811,260"));
+        Assert::IsTrue   (HasLineUnder (file, L"         KOD'S GAUNTLETS\t", L"      Equipped:"));
+        Assert::IsTrue   (HasLineUnder (file, L"         DAMIEN STONE\t", L"      Carried:"));
     }
 
 
@@ -188,11 +204,11 @@ public:
 
         Assert::AreEqual (std::wstring (L"Saved game: 5 characters"), GetTexts (file)[1]);
         Assert::IsTrue   (HasLineStarting (file, L"BART   Level 2 Human Samurai, Good"));
-        Assert::IsTrue   (HasLineStarting (file, std::wstring (L"      MURASAMA BLADE\t") + s_kpszCheckMark + L" equipped"));
-        Assert::IsTrue   (HasLine (file, L"      BLADE CUSINART'\t"), L"in the inventory, not equipped");
+        Assert::IsTrue   (HasLineUnder (file, L"         MURASAMA BLADE\t", L"      Equipped:"));
+        Assert::IsTrue   (HasLineUnder (file, L"         BLADE CUSINART'\t", L"      Carried:"));
         Assert::IsTrue   (HasLineStarting (file, L"DIRTY DAN   Level 2 Gnome Samurai, Neutral"));
         Assert::IsFalse  (HasLineStarting (file, L"CHUNKY"), L"a deleted character");
-        Assert::IsFalse  (HasPicture (file));
+        Assert::IsTrue   (HasPicture (file), L"the scenario's maps");
     }
 
 
@@ -429,8 +445,8 @@ public:
 
         Assert::IsTrue (HasLineStarting (file, L"Saved game: 1 character"));
         Assert::IsTrue (HasLineStarting (file, std::format (L"CASSO   Level {} Human Fighter, Good", level)));
-        Assert::IsTrue (HasLineStarting (file, std::format (L"Status OK   HP {}/{}   Gold {}   Exp {}",
-                                                            FindScreenNumber (sheet, "HITS"), FindScreenNumber (sheet, "HITS", true),
+        Assert::IsTrue (HasLineStarting (file, std::format (L"Status OK   HP {}/{}   Age {}   Gold {}   Exp {}",
+                                                            FindScreenNumber (sheet, "HITS"), FindScreenNumber (sheet, "HITS", true), FindScreenNumber (sheet, "AGE"),
                                                             NumberFormat::FormatInteger (FindScreenNumber (sheet, "GOLD")),
                                                             NumberFormat::FormatInteger (FindScreenNumber (sheet, "EXP")))));
     }

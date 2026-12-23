@@ -16,13 +16,37 @@ class RosterEditSession;
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  WizardryLevelPanel
+//
+//  The dialog's rows, with a border around the list of new spells.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+class WizardryLevelPanel : public AppleFilePropertiesPanel
+{
+public:
+    void  SetInset (const DxuiListView * list) { m_inset = list; }
+    void  Layout   (const RECT & boundsDip, const DxuiDpiScaler & scaler) override;
+    void  Paint    (IDxuiPainter & painter, IDxuiTextRenderer & text, const IDxuiTheme & theme) override;
+
+private:
+    const DxuiListView  * m_inset = nullptr;
+    DxuiDpiScaler         m_scaler;
+};
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  WizardryLevelDialog
 //
 //  A character's level, set from its experience: a line of instructions, a
-//  slider over the levels
-//  and the exact experience, the level, the most hit points within the
-//  level's range, the spell points, the attributes with their changes, the
-//  spells learned by the level, and Reroll. OK writes the plan into the session's edit.
+//  slider over the levels and the exact experience, the level, the most hit
+//  points within the level's range, the spell points, the attributes with
+//  their changes, the new spells, and Reroll. The new spells aren't displayed
+//  for a class without spells. OK writes the plan into the session's edit.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -60,10 +84,11 @@ private:
     static constexpr int  s_kButtonTallDip = 30;
     static constexpr int  s_kSliderLevels  = 50;
 
-    const IDxuiTheme          * m_theme   = nullptr;
-    RosterEditSession         * m_session = nullptr;
-    size_t                      m_edit    = 0;
-    bool                        m_loading = false;
+    const IDxuiTheme          * m_theme     = nullptr;
+    RosterEditSession         * m_session   = nullptr;
+    size_t                      m_edit      = 0;
+    bool                        m_loading   = false;
+    bool                        m_hasSpells = false;
     WizardryLevelPlanner        m_planner;
 
     DxuiLabel                   m_prompt;
@@ -88,5 +113,5 @@ private:
     DxuiButton                  m_reroll { L"Reroll" };
     DxuiLabel                   m_rerollNote;
     DxuiLabel                   m_note;
-    AppleFilePropertiesPanel  * m_body   = nullptr;
+    WizardryLevelPanel        * m_body   = nullptr;
 };

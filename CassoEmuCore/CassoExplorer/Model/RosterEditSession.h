@@ -5,6 +5,7 @@
 #include "CassoExplorer/Model/IRosterWriteTarget.h"
 #include "FileTypes/WizardryCharacter.h"
 #include "FileTypes/WizardryCombatFields.h"
+#include "FileTypes/WizardryItemLists.h"
 #include "FileTypes/WizardryLevelRules.h"
 #include "FileTypes/WizardryMaze.h"
 #include "FileTypes/WizardryScenario.h"
@@ -189,12 +190,10 @@ public:
     int                        GetSwings      (size_t edit) const;
     std::vector<std::wstring>  GetAbilities   (size_t edit) const;
 
-    //  The character's items by name, each with its states in parentheses, or
-    //  None. By number when Wizardry V's names can't be read.
-    std::wstring               GetItemsText   (size_t edit) const;
-
-    //  The same items, one on each line, or empty with none.
-    std::wstring               GetItemsList   (size_t edit) const;
+    //  The character's items by name, a cursed or unidentified one with its
+    //  states in parentheses. By number when Wizardry V's names can't be
+    //  read. Wizardry V's equipped items aren't known.
+    WizardryItemLists          GetItems       (size_t edit) const;
 
     //  The awards on the character's sheet, or Wizardry V's marks and deaths.
     std::wstring               GetAwardsLine  (size_t edit) const;
@@ -234,7 +233,7 @@ private:
     //  An item's name with its states, or "Item 9" for one with no name.
     std::wstring  GetItemText (const WizardryCharacter::Item & item) const;
 
-    //  " (equipped, cursed)", or empty for an item with no state.
+    //  " (cursed, unidentified)", or empty for an item with no state.
     static std::wstring  GetItemStates (const WizardryCharacter::Item & item);
 
     std::vector<Byte>                     m_fileBytes;

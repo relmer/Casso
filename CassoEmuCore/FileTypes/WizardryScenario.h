@@ -227,7 +227,8 @@ private:
     static std::wstring  GetName      (const std::vector<std::wstring> & names, int index);
 
     static void          ListRoster     (std::span<const Byte> bytes, const Contents & contents, std::vector<Paragraph> & ioParagraphs, std::vector<std::wstring> & ioNotes);
-    static void          AddItemStates  (bool equipped, bool cursed, bool identified, std::vector<Run> & ioRuns);
+    static void          AddItems       (std::span<const Byte> bytes, const Contents & contents, size_t at, bool isEquipped, std::vector<Paragraph> & ioParagraphs);
+    static void          AddItemStates  (bool cursed, bool identified, std::vector<Run> & ioRuns);
     static void          DrawLevels     (std::span<const Byte> bytes, const Contents & contents, const DecodeOptions & options, std::vector<Paragraph> & ioParagraphs, std::vector<std::wstring> & ioNotes);
     static bool          IsPartyActive  (std::span<const Byte> bytes, const Contents & contents);
     static void          AddSquareTips  (std::span<const Byte> level, Paragraph & ioMap);

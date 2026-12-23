@@ -72,6 +72,10 @@ public:
     //  spells known count.
     static bool      CanCast                (int kind, int level, bool isMage, int spellLevel);
 
+    //  Whether the class learns spells at any level. The rule is the same in
+    //  every game.
+    static bool      IsSpellClass           (int kind);
+
     //  Whether the inn can teach the spell. Wizardry V never teaches ABRIEL.
     static bool      CanLearn               (Game game, int spell) { return game != Game::Wizardry5 || spell != kAbriel; }
 

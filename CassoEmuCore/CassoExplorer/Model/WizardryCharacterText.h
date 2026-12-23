@@ -50,6 +50,9 @@ public:
     //  middle dot.
     static std::wstring  GetLevelHeadingText  (int level, int current, int most);
 
+    //  The same heading for a record with no most: Level 1, then 3 casts left.
+    static std::wstring  GetLevelLeftText     (int level, int left);
+
     //  A spell book row: the spell, then its meaning and effect with a
     //  middle dot between them. `outMutedAt` is where the meaning starts,
     //  for the muted part of the row.

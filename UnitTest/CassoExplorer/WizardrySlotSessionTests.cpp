@@ -134,10 +134,8 @@ public:
         Assert::AreEqual (0, session.CountChanged());
         Assert::IsFalse  (session.CanCommit());
         Assert::AreEqual (std::wstring(), session.GetDiscardQuestion());
-        Assert::AreEqual (std::wstring (L"ACORN, POTION OF MILK (equipped)"), session.GetItemsText (kFirst));
-        Assert::AreEqual (std::wstring (L"None"), session.GetItemsText (kUnused));
-        Assert::AreEqual (std::wstring (L"ACORN\nPOTION OF MILK (equipped)"), session.GetItemsList (kFirst));
-        Assert::AreEqual (std::wstring(), session.GetItemsList (kUnused));
+        Assert::AreEqual (std::wstring (L"Equipped:\nPOTION OF MILK\n\nCarried:\nACORN"), session.GetItems (kFirst).GetText());
+        Assert::IsTrue   (session.GetItems (kUnused).IsEmpty());
         Assert::AreEqual (std::wstring (L"Level 5, 9 East 5 North 10 Down, facing South"), session.DescribeSlot (kSecond));
         Assert::AreEqual (std::wstring (L"Free"), session.DescribeSlot (kUnused));
     }
@@ -378,10 +376,8 @@ public:
         AssertSucceeded (plain.Open   (bytes, L"WERDNA.DATA"));
 
         Assert::AreEqual (std::wstring (L"Knows 4 spells: ZAP, FIZZ, KATINO, BOOM"),             session.GetSpellsLine (kFirst));
-        Assert::AreEqual (std::wstring (L"Mage level 1: ZAP, FIZZ, KATINO\nMage level 2: BOOM"), session.GetSpellsText (kFirst));
         Assert::IsTrue   (plain.GetSpellsLine (kFirst).starts_with (L"Knows 4 spells: HALITO, "));
         Assert::AreEqual (std::wstring (L"Knows no spells"),                                     session.GetSpellsLine (kSecond));
-        Assert::AreEqual (std::wstring(),                                                        session.GetSpellsText (kSecond));
     }
 
 
@@ -393,7 +389,71 @@ public:
         AssertSucceeded (session.Open (MakeFile(), L"WERDNA.DATA"));
 
         Assert::IsTrue (session.GetSpellsLine (kUnused).starts_with (L"Knows 21 spells: "));
-        Assert::IsTrue (session.GetSpellsText (kUnused).find (L"Priest") == std::wstring::npos);
+    }
+
+
+    //  Spell n is bit n of the words at 138. Undo has the disk's spells.
+    TEST_METHOD (SetSpellKnown_WritesTheSpellsBitOnly)
+    {
+        std::vector<Byte>    bytes   = MakeFile();
+        std::vector<Byte>    expected;
+        WizardrySlotSession  session;
+
+        Slots::PutWord (bytes, kFirst, 138, 1 << 1);
+        session  = MakeSession (bytes);
+        expected = bytes;
+
+        session.SetSpellKnown (kFirst, 1, false);
+        session.SetSpellKnown (kFirst, 5, true);
+
+        Slots::PutWord (expected, kFirst, 138, 1 << 5);
+        Assert::IsTrue   (session.IsChanged (kFirst));
+        Assert::IsTrue   (session.CanCommit());
+        Assert::IsTrue   (session.BuildBytes() == expected);
+
+        session.UndoChanges (kFirst);
+        Assert::IsFalse  (session.IsChanged (kFirst));
+        Assert::IsTrue   (session.GetEdit (kFirst).edited.werdna.IsSpellKnown (1));
+    }
+
+
+    //  Spell 22 is the first priest spell, and 0 and 51 aren't spells.
+    TEST_METHOD (SetSpellKnown_FreeSlotOrNotAMageSpell_DoesNothing)
+    {
+        WizardrySlotSession  session = MakeSession (MakeFile());
+
+        session.SetSpellKnown (kUnused, 1, false);
+
+        for (int spell : { 0, 22, 51 })
+        {
+            session.SetSpellKnown (kFirst, spell, true);
+        }
+
+        Assert::AreEqual (0, session.CountChanged());
+    }
+
+
+    TEST_METHOD (GetTitle_TheRecordsNameOrTheSlot)
+    {
+        std::vector<Byte>    bytes   = MakeFile();
+        WizardrySlotSession  session;
+        size_t               mutedAt = 0;
+
+        bytes[(size_t) kSecond * Slots::kBlockBytes] = 0;
+        session = MakeSession (bytes);
+
+        Assert::AreEqual (std::wstring (L"WERDNA"),      session.GetTitle (kFirst));
+        Assert::AreEqual (std::wstring (L"Save slot 3"), session.GetTitle (kSecond));
+        Assert::AreEqual (std::wstring (L"Save slot 2"), session.GetTitle (kUnused));
+
+        Assert::AreEqual (std::wstring (L"Save slot 1 \u00B7 Evil human mage"), session.GetIdentity (kFirst));
+        Assert::AreEqual (std::wstring (L"Evil human mage"),                    session.GetIdentity (kSecond));
+
+        Assert::AreEqual (std::wstring (L"Slot 1  WERDNA  Level 1"), session.GetListRow (kFirst, mutedAt));
+        Assert::AreEqual (std::wstring (L"Slot 1  WERDNA").size(),   mutedAt);
+        Assert::AreEqual (std::wstring (L"Slot 3  Level 5"),         session.GetListRow (kSecond, mutedAt));
+        Assert::AreEqual (std::wstring (L"Slot 2"),                  session.GetListRow (kUnused, mutedAt));
+        Assert::AreEqual ((size_t) 6,                                mutedAt);
     }
 
 
