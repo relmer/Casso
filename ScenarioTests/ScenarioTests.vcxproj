@@ -275,6 +275,7 @@
   <ItemGroup>
     <ClInclude Include="CaptureBootHelper.h" />
     <ClInclude Include="DelayedByteStream.h" />
+    <ClInclude Include="DiskEventLog.h" />
     <ClInclude Include="EmulatorLink.h" />
     <ClInclude Include="SiderCommandLog.h" />
     <ClInclude Include="PacedRun.h" />

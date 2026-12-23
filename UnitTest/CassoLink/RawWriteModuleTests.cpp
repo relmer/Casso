@@ -39,8 +39,9 @@ TEST_CLASS (RawWriteModuleTests)
 {
 public:
 
-    static constexpr int  kRingLow  = 20;    // 5
-    static constexpr int  kRingHigh = 22;    // 5.5
+    static constexpr int  kRingLow   = 20;   // 5
+    static constexpr int  kRingHigh  = 22;   // 5.5
+    static constexpr int  kRingAbove = 24;   // 6
 
 
     //  The assembler's cache has the program and the module, so no test's
@@ -758,8 +759,9 @@ public:
     //  written in the raw write's order: the ring has every sector after the
     //  tracks beside it are written.
     //
-    //  The emulated drive has no arm backlash, so a ring is readable there
-    //  only at the position it is written at, 5.5. A real drive reads it at 5 and 6 too.
+    //  As on a real drive, the ring reads at 5 only from above, and at 6 only
+    //  from below. A WOZ saved of the disk has it at both, and is planned as
+    //  the same ring.
     TEST_METHOD (AFatTracksRing_HasEverySector_AfterTheTracksBesideIt)
     {
         static constexpr int  kSourceTrack = 9;
@@ -776,8 +778,10 @@ public:
         std::vector<uint8_t>            onDisk;
         std::vector<int>                wide;
         auto                            isRing  = [] (const RawWriteTrack & track) { return track.fatPart == FatTrackPart::Ring; };
-        ptrdiff_t                       ring    = 0;
-        int                             tooLong = -1;
+        const DiskImage  * image    = nullptr;
+        ptrdiff_t          ring     = 0;
+        int                ringSlot = -1;
+        int                tooLong  = -1;
 
 
 
@@ -814,5 +818,20 @@ public:
 
         Assert::IsTrue   (PlacedProgramRig::FindBits (GetBitsAfterSyncs (tracks[(size_t) ring].stream), onDisk) >= 0, L"The ring is on the disk at 5.5");
         Assert::AreEqual (NibbleFormat::kSectorsPerTrack, FatTrackWrite::CountSectors (GetNibbles (onDisk)));
+
+        image    = rig.machine.GetDiskStore().GetImage (ProgramRig::kSlot, 0);
+        ringSlot = image->ResolveQuarterTrack (kRingHigh);
+
+        Assert::AreEqual    (ringSlot, image->ResolveHeadSlot (kRingLow, -1),     L"5 from above");
+        Assert::AreNotEqual (ringSlot, image->ResolveHeadSlot (kRingLow, 1),      L"5 from below");
+        Assert::AreEqual    (ringSlot, image->ResolveHeadSlot (kRingAbove, 1),    L"6 from below");
+        Assert::AreNotEqual (ringSlot, image->ResolveHeadSlot (kRingAbove, -1),   L"6 from above");
+
+        AssertSucceeded (WozLoader::Serialize (*image, file));
+        AssertSucceeded (RawWriteStream::GetImageTracks (file, tracks, skipped, tooLong));
+
+        ring = std::ranges::find_if (tracks, isRing) - tracks.begin();
+        Assert::IsTrue   (ring < (ptrdiff_t) tracks.size(), L"The saved image has the ring");
+        Assert::AreEqual (kRingHigh, tracks[(size_t) ring].position);
     }
 };
