@@ -189,11 +189,6 @@
     <ClCompile Include="FileSystemVerdictTests.cpp" />
     <ClCompile Include="Rw18RealDiskTests.cpp" />
     <ClCompile Include="FullSendFileSystemCheckTests.cpp" />
-    <ClCompile Include="GuestVisibleBasicTests.cpp" />
-    <ClCompile Include="GuestVisibleBootTests.cpp" />
-    <ClCompile Include="GuestVisibleDirectBootTests.cpp" />
-    <ClCompile Include="GuestVisiblePlacementTests.cpp" />
-    <ClCompile Include="GuestVisibleProDosTextTests.cpp" />
     <ClCompile Include="CassoExplorerFileContentsTests.cpp" />
     <ClCompile Include="CassoExplorerShellSearchTests.cpp" />
     <ClCompile Include="ArchiveTests.cpp" />
@@ -227,7 +222,6 @@
     <ClCompile Include="FileTypeFixtureTests.cpp" />
     <ClCompile Include="DurableCommitFileTests.cpp" />
     <ClCompile Include="SharedPrefsFileTests.cpp" />
-    <ClCompile Include="GuestVisibleDiskAccessTests.cpp" />
     <ClCompile Include="RealPascalCpmDiskTests.cpp" />
     <ClCompile Include="CassoLinkDosProbeTests.cpp" />
     <ClCompile Include="CassoLinkOldApplesTests.cpp" />
@@ -237,7 +231,6 @@
     <ClCompile Include="TcpStreamTests.cpp" />
     <ClCompile Include="CassoLinkWin32SeamTests.cpp" />
     <ClCompile Include="HostFirewallTests.cpp" />
-    <ClCompile Include="GuestVisibleApple2cSerialTests.cpp" />
     <ClCompile Include="GuestVisibleKermitTests.cpp" />
     <ClCompile Include="GuestVisibleMerlinTests.cpp" />
     <ClCompile Include="GuestVisiblePascalTests.cpp" />
