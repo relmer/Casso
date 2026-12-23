@@ -1,6 +1,7 @@
 #include "Pch.h"
 
 #include "GuestSession.h"
+#include "ParallelRun.h"
 #include "Core/TextEncoding.h"
 #include "Devices/Disk/Inspector/FindingFormatter.h"
 #include "Devices/Disk/Inspector/Repair/DiskRepair.h"
@@ -38,7 +39,22 @@ public:
         std::wstring  name;
         vector<Byte>  bytes;
         bool          isStandard = false;
+        DiskAnalysis  analysis   = {};
+        std::wstring  reason     = {};
+        HRESULT       hr         = E_FAIL;
     };
+
+
+
+    static void Analyze (Disk & ioDisk)
+    {
+        std::string  path = TextEncoding::WideToUtf8 (std::filesystem::path (ioDisk.name).filename().wstring());
+
+
+
+        path      = IsImageName (path) ? path : path + ".dsk";
+        ioDisk.hr = FileSystemCheck::Analyze (ioDisk.bytes, path, ioDisk.analysis, ioDisk.reason);
+    }
 
 
 
@@ -128,14 +144,19 @@ public:
             disks.push_back ({ name, GuestSession::FindGameImage (name), false });
         }
 
+        ParallelRun::ForEach (disks.size(), [&disks] (size_t i)
+        {
+            if (!disks[i].bytes.empty())
+            {
+                Analyze (disks[i]);
+            }
+        });
+
         for (const Disk & disk : disks)
         {
-            DiskAnalysis  analysis;
-            std::wstring  reason;
-            std::string   path       = TextEncoding::WideToUtf8 (std::filesystem::path (disk.name).filename().wstring());
-            HRESULT       hr         = S_OK;
-            bool          isRight    = false;
-            bool          isDetected = false;
+            const DiskAnalysis & analysis   = disk.analysis;
+            bool                 isRight    = false;
+            bool                 isDetected = false;
 
             if (disk.bytes.empty())
             {
@@ -143,9 +164,7 @@ public:
                 continue;
             }
 
-            path = IsImageName (path) ? path : path + ".dsk";
-            hr   = FileSystemCheck::Analyze (disk.bytes, path, analysis, reason);
-            Assert::IsTrue (SUCCEEDED (hr), (disk.name + L": " + reason).c_str());
+            Assert::IsTrue (SUCCEEDED (disk.hr), (disk.name + L": " + disk.reason).c_str());
 
             isRight   = disk.isStandard ? analysis.verdict == FileSystemVerdict::Ok : analysis.verdict != FileSystemVerdict::Bad;
             standard += disk.isStandard ? 1 : 0;

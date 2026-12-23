@@ -2,6 +2,7 @@
 
 #include "EhmTestHelper.h"
 #include "FixtureProvider.h"
+#include "ParallelRun.h"
 #include "ThreadCpuTime.h"
 #include "Core/TextEncoding.h"
 #include "Devices/Disk/FilePath.h"
@@ -22,8 +23,9 @@ using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 //  Every file on the fixture disks identified, decoded and exported; each
 //  identified file must decode, and decode within half a second of CPU time
 //  at up to 64 KB, and a file of an import row must come back from its conversion
-//  to the same conversion. CiderPress II's test disks are skipped when
-//  scripts/FetchCiderPressTestFiles.ps1 hasn't been run.
+//  to the same conversion. A missing disk is a failure:
+//  scripts/FetchCiderPressTestFiles.ps1 and scripts/FetchAsimovSamples.ps1
+//  fetch the ones that aren't in the repository.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -38,6 +40,16 @@ public:
 #endif
 
 
+    struct Image
+    {
+        const char *          name       = nullptr;
+        std::vector<Byte>     bytes;
+        std::set<FileFormat>  formats;
+        std::string           log;
+        std::string           failures;
+        size_t                decoded    = 0;
+        size_t                roundTrips = 0;
+    };
 
 
     //  Each conversion written to the folder CASSO_FILETYPE_EXPORT has, when
@@ -141,7 +153,7 @@ public:
     }
 
 
-    static void Walk (IVolume & volume, VolumeKind kind, const std::string & directory, std::string & outLog, std::string & outFailures, size_t & outDecoded, std::set<FileFormat> & outFormats, size_t & outRoundTrips)
+    static void Walk (IVolume & volume, VolumeKind kind, const std::string & directory, Image & ioImage)
     {
         VolumeListing  listing;
         HRESULT        hr = directory.empty() ? volume.Enumerate (listing) : volume.EnumerateDirectory (FilePath::Parse (directory), listing);
@@ -150,6 +162,7 @@ public:
 
         if (FAILED (hr))
         {
+            ioImage.failures += std::format ("{}: folder \"{}\" not listed ({:08X})\n", ioImage.name, directory, (uint32_t) hr);
             return;
         }
 
@@ -166,14 +179,22 @@ public:
 
             if (entry.isDirectory)
             {
-                Walk (volume, kind, path, outLog, outFailures, outDecoded, outFormats, outRoundTrips);
+                Walk (volume, kind, path, ioImage);
                 continue;
             }
 
             hr = volume.Read (FilePath::Parse (path), payload);
 
+            //  The Merlin Pro disk's catalog has several lines of dashes with
+            //  the same name, and a repeated name can't be read by path.
+            if (hr == HRESULT_FROM_WIN32 (ERROR_DUP_NAME))
+            {
+                continue;
+            }
+
             if (FAILED (hr))
             {
+                ioImage.failures += std::format ("{}: {} not read ({:08X})\n", ioImage.name, path, (uint32_t) hr);
                 continue;
             }
 
@@ -191,27 +212,60 @@ public:
             hr    = FileFormatTable::Decode (format, payload.bytes, facts, DecodeOptions(), decoded, error);
             took  = ThreadCpuTime::GetMs() - start;
 
-            outLog += std::format ("{} -> {} {}\n", path, (int) format, SUCCEEDED (hr) ? "ok" : TextEncoding::WideToUtf8 (error));
+            ioImage.log += std::format ("{} -> {} {}\n", path, (int) format, SUCCEEDED (hr) ? "ok" : TextEncoding::WideToUtf8 (error));
 
             if (FAILED (hr))
             {
-                outFailures += std::format ("{}: {}\n", path, TextEncoding::WideToUtf8 (error));
+                ioImage.failures += std::format ("{}: {}\n", path, TextEncoding::WideToUtf8 (error));
                 continue;
             }
 
             if (payload.bytes.size() <= 65536 && took > kDecodeLimitMs)
             {
-                outFailures += std::format ("{}: took {:.1f} ms of CPU time\n", path, took);
+                ioImage.failures += std::format ("{}: took {:.1f} ms of CPU time\n", path, took);
             }
 
             Export (decoded, path, format);
-            outFormats.insert (format);
-            outDecoded++;
+            ioImage.formats.insert (format);
+            ioImage.decoded++;
 
             if (HasImport (format))
             {
-                RoundTrip (decoded, format, entry, kind, payload.bytes, path, outFailures, outRoundTrips);
+                RoundTrip (decoded, format, entry, kind, payload.bytes, path, ioImage.failures, ioImage.roundTrips);
             }
+        }
+    }
+
+
+    static void CheckImage (Image & ioImage)
+    {
+        std::vector<Byte>         sectors;
+        SectorDecodeReport        report;
+        std::unique_ptr<IVolume>  volume;
+        VolumeKind                kind = VolumeKind::Unknown;
+        std::string               leaf = std::filesystem::path (ioImage.name).filename().string();
+        HRESULT                   hr   = VolumeImage::Load (ioImage.bytes, leaf, sectors, report);
+
+
+
+        if (SUCCEEDED (hr))
+        {
+            kind   = VolumeImage::DetectFilesystem (sectors);
+            volume = VolumeImage::CreateVolume (kind, sectors);
+        }
+
+        if (volume == nullptr)
+        {
+            ioImage.failures = std::format ("{}: no volume ({:08X})\n", ioImage.name, (uint32_t) hr);
+            return;
+        }
+
+        ioImage.log = std::format ("{}:\n", ioImage.name);
+        Walk (*volume, kind, std::string(), ioImage);
+
+        if (ioImage.decoded == 0)
+        {
+            ioImage.failures += std::format ("{}: no file decoded\n", ioImage.name);
         }
     }
 
@@ -234,6 +288,7 @@ public:
         };
 
         FixtureProvider       fixtures;
+        std::vector<Image>    images (std::size (kImages));
         std::set<FileFormat>  formats;
         std::string           log;
         std::string           failures;
@@ -243,29 +298,22 @@ public:
 
 
 
-        for (const char * image : kImages)
+        for (size_t i = 0; i < images.size(); i++)
         {
-            std::vector<Byte>         bytes;
-            std::vector<Byte>         sectors;
-            SectorDecodeReport        report;
-            std::unique_ptr<IVolume>  volume;
-            VolumeKind                kind = VolumeKind::Unknown;
-            std::string               leaf = std::filesystem::path (image).filename().string();
-            HRESULT                   hr   = fixtures.OpenFixture (image, bytes);
+            images[i].name = kImages[i];
+            AssertSucceeded (fixtures.OpenFixture (kImages[i], images[i].bytes),
+                             TextEncoding::Utf8ToWide (std::format ("{} is missing. Run scripts/FetchCiderPressTestFiles.ps1 and scripts/FetchAsimovSamples.ps1.", kImages[i])).c_str());
+        }
 
-            if (FAILED (hr))
-            {
-                Logger::WriteMessage (std::format ("SKIPPED: {} is not on this machine; run scripts/FetchCiderPressTestFiles.ps1\n", image).c_str());
-                continue;
-            }
+        ParallelRun::ForEach (images.size(), [&images] (size_t i) { CheckImage (images[i]); });
 
-            AssertSucceeded (VolumeImage::Load (bytes, leaf, sectors, report));
-            kind   = VolumeImage::DetectFilesystem (sectors);
-            volume = VolumeImage::CreateVolume (kind, sectors);
-            Assert::IsNotNull (volume.get(), TextEncoding::Utf8ToWide (image).c_str());
-
-            log += std::format ("{}:\n", image);
-            Walk (*volume, kind, std::string(), log, failures, decoded, formats, roundTrips);
+        for (const Image & image : images)
+        {
+            log        += image.log;
+            failures   += image.failures;
+            decoded    += image.decoded;
+            roundTrips += image.roundTrips;
+            formats.insert (image.formats.begin(), image.formats.end());
         }
 
         for (const FileFormatTable::Row & row : FileFormatTable::GetRows())
