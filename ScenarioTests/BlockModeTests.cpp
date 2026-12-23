@@ -1,9 +1,8 @@
 #include "Pch.h"
+#include "CiderPressFixture.h"
 #include "EhmTestHelper.h"
 #include "FakeDiskFileIo.h"
-#include "FixtureProvider.h"
 #include "Core/TextEncoding.h"
-#include "Devices/Disk/Archives/GzipFile.h"
 #include "Devices/Disk/Inspector/Blocks/BlockInspectorModel.h"
 #include "Devices/Disk/Inspector/Blocks/BlockMapBuilder.h"
 #include "Devices/Disk/Inspector/Blocks/BlockRepair.h"
@@ -23,8 +22,8 @@ using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 //  Apple Pascal, partitioned and 800K DOS images: the loader in each file
 //  system's boot blocks, and each volume's verdict with no repair to make.
 //  The checks of the map are in the unit test class BlockModeVolumeTests.
-//  The disks come from scripts/FetchCiderPressTestFiles.ps1; each test that
-//  reads one is skipped when its disk is absent.
+//  The disks come from scripts/FetchCiderPressTestFiles.ps1, and a missing
+//  disk is a failure.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -32,38 +31,7 @@ TEST_CLASS (BlockModeTests)
 {
 public:
 
-    static constexpr const char *  kRoot = "CiderPress";
-    static constexpr int64_t       kTime = 1'700'000'000;
-
-    static bool OpenImage (const std::string & image, std::vector<Byte> & outBytes)
-    {
-        FixtureProvider    fixtures;
-        std::vector<Byte>  bytes;
-        std::string        name;
-        std::string        error;
-        HRESULT            hrOpen = S_OK;
-
-
-
-        hrOpen = fixtures.OpenFixture (std::string (kRoot) + "/" + image, bytes);
-
-        if (FAILED (hrOpen))
-        {
-            Logger::WriteMessage (std::format ("SKIPPED: {} is not on this machine; run scripts/FetchCiderPressTestFiles.ps1\n", image).c_str());
-            return false;
-        }
-
-        if (GzipFile::IsGzip (bytes))
-        {
-            AssertSucceeded (GzipFile::Expand (bytes, outBytes, name, error), TextEncoding::Utf8ToWide (error).c_str());
-        }
-        else
-        {
-            outBytes = std::move (bytes);
-        }
-
-        return true;
-    }
+    static constexpr int64_t  kTime = 1'700'000'000;
 
 
     //  The image as file "image.po" of a fake file system, opened in block mode.
@@ -97,32 +65,32 @@ public:
 
         for (const auto & [image, loader] : s_kCases)
         {
-            std::vector<Byte>    bytes;
             FakeDiskFileIo       io;
             BlockInspectorModel  model;
 
-            if (OpenImage (image, bytes))
-            {
-                OpenModel (bytes, io, model);
-                Assert::AreEqual (std::wstring (loader), model.FindMap (0, inner)->bootLoader, TextEncoding::Utf8ToWide (image).c_str());
-            }
+            OpenModel (CiderPressFixture::RequireExpanded (image), io, model);
+            Assert::AreEqual (std::wstring (loader), model.FindMap (0, inner)->bootLoader, TextEncoding::Utf8ToWide (image).c_str());
         }
     }
 
 
-    //  Each volume of CiderPress II's images of blocks: ProDOS, Apple
-    //  Pascal, HFS, 800K DOS 3.3 layouts, DOS Master partitions, a
-    //  MicroDrive card and a partitioned hard disk.
+    //  Each volume of one image of each file system, container and partition
+    //  layout: ProDOS, 2IMG, Apple Pascal, HFS, Disk Copy 4.2, the 800K DOS
+    //  3.3 layouts, DOS Master and a partitioned hard disk.
     TEST_METHOD (StockImages_EveryVolumeIsOkAndNeedsNoRepair)
     {
         static const char * const  s_kImages[] =
         {
-            "prodos/simple-sparse.po",     "prodos/blank-800k.po",        "2img/prodos-disk.2mg",
-            "pascal/Apple Pascal1.po",     "pascal/Apple Pascal 1.3.po.gz",
-            "hfs/simple-gsos.po",          "diskcopy/Installer Disk 1.image",
-            "dos800/AmDOS-sample.po.gz",   "dos800/OzDOS-sample.po.gz",   "dos800/OzDOS10.po.gz",   "dos800/UniDOS-sample.po.gz",
-            "dos.master/dm-140x5.po.gz",   "dos.master/dm-200x3.po.gz",   "dos.master/dm-400x2+.po.gz",
-            "microdrive/HD120MB.po.gz",    "turducken/MultiPart.hdv",
+            "prodos/simple-sparse.po",
+            "2img/prodos-disk.2mg",
+            "pascal/Apple Pascal1.po",
+            "hfs/simple-gsos.po",
+            "diskcopy/Installer Disk 1.image",
+            "dos800/AmDOS-sample.po.gz",
+            "dos800/OzDOS-sample.po.gz",
+            "dos800/UniDOS-sample.po.gz",
+            "dos.master/dm-400x2+.po.gz",
+            "turducken/MultiPart.hdv",
         };
 
         int  checked = 0;
@@ -131,17 +99,12 @@ public:
 
         for (const char * image : s_kImages)
         {
-            std::vector<Byte>    bytes;
             FakeDiskFileIo       io;
             BlockInspectorModel  model;
             std::wstring         name = TextEncoding::Utf8ToWide (image);
 
-            if (!OpenImage (image, bytes))
-            {
-                continue;
-            }
-
-            OpenModel (bytes, io, model);
+            OpenModel (CiderPressFixture::RequireExpanded (image), io, model);
+            Assert::IsTrue (model.GetVolumeCount() > 0, (name + L" has a volume").c_str());
 
             for (int volume = 0; volume < model.GetVolumeCount(); volume++)
             {

@@ -307,6 +307,7 @@ private:
 protected:
     DiskImage *  m_disk          = nullptr;
     int          m_currentTrack  = 0;
+    int          m_lastStep      = 0;        // 1 after a step up, -1 after a step down
     bool         m_motorOn       = false;
     bool         m_writeMode     = false;
     bool         m_shiftLoadMode = false;
@@ -354,6 +355,7 @@ protected:
     // The slot under the head, resolved when the head, the disk or the
     // disk's layout changes rather than on every sequencer clock.
     int          m_slot             = -1;
+    bool         m_isSlotBeside     = false;    // m_slot is the next quarter track's (DiskImage::ResolveHeadSlot)
     bool         m_isFluxSlot       = false;
     uint64_t     m_layoutGeneration = UINT64_MAX;
 
