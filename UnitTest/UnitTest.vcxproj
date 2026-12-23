@@ -637,6 +637,7 @@
     <ClCompile Include="CassoLink\CassoLinkBlockDeviceTests.cpp" />
     <ClCompile Include="CassoLink\FullSendBlockTests.cpp" />
     <ClCompile Include="CassoLink\FullSendManifestTests.cpp" />
+    <ClCompile Include="DiskCheck\ThumbnailRecordTests.cpp" />
     <ClCompile Include="DiskCheck\ThumbnailStoreTests.cpp" />
     <ClCompile Include="DiskCheck\GivenNamesTests.cpp" />
     <ClCompile Include="DiskCheck\DiskThumbnailCommandTests.cpp" />
@@ -1321,6 +1322,8 @@
     <ClInclude Include="UiTests\SettingsRecordingSink.h" />
     <ClInclude Include="EmuTests\Woz35Builder.h" />
     <ClInclude Include="Devices\ImageHeadBuilder.h" />
+    <ClInclude Include="DiskCheck\BootWorkerRig.h" />
+    <ClInclude Include="DiskCheck\FakeThumbnailFiles.h" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\Ehm\Ehm.vcxproj">
