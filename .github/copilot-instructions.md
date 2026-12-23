@@ -539,7 +539,9 @@ void Function2()
 - No test may run the real `CassoCli` binary
 - Unit tests **MUST NEVER** rely on or alter real system state
 - **ALL** system services **MUST** be mocked or abstracted behind interfaces:
-  - **File system**: no reading/writing real files on disk in unit tests
+  - **File system**: no reading/writing real files on disk in unit tests, except
+    the read-only fixtures listed below
+  - **Clock**: no real clock, sleeps or waits on elapsed time; run on virtual time
   - **Registry**: no access to the real Windows registry
   - **Network**: no real HTTP/socket calls
   - **Process/environment**: no inspection of real processes, env vars, or console handles
@@ -547,37 +549,41 @@ void Function2()
     `CreateToolhelp32Snapshot`, `OpenProcessToken`, `DeviceIoControl`, etc.
 - If a module uses system APIs, inject dependencies via interfaces and test
   pure/data-driven logic with mocks or synthetic inputs.
-- Temp files are acceptable only in integration tests, never in unit tests.
+- Temp files are acceptable only in scenario tests, never in unit tests.
 - If code cannot be tested this way, it usually lives in the wrong project; see **Architecture: Thin Exe, Rich Testable Core** above; move the logic into a core lib rather than leaving it untested in the exe.
-- Fixture files count as file I/O. A unit test builds its input in memory
-  (for example `RepairFixtures::MakeDos33()`), never from a file on disk.
+- A unit test may read, and never write, a disk image or ROM that is committed
+  to the repo, or a ROM that `scripts/FetchRoms.ps1 -Fixtures` fetches, such as
+  `SSC.rom`. Build any other input in memory (for example
+  `RepairFixtures::MakeDos33()`).
 
-### One Component per Unit Test (NON-NEGOTIABLE)
+### Unit Test or Scenario Test (NON-NEGOTIABLE)
 
-A unit test exercises ONE component, with every collaborator replaced by a
-fake. Never string components together to get to the behavior under test.
+Every test is a unit test unless it truly can't be one.
 
-- **Wrong**: browse to a folder, list it, select a disk image, fill the
-  preview, wait for the analysis, then check the screen picture's size. That
-  chain is an end-to-end test, and a failure anywhere in it fails the test.
-- **Right**: a test of the thumbnail's layout given a picture and a width; a
-  test of the worker's build given bytes; a test that the preview manager
-  passes the selected path to the thumbnail. Each test has one subject.
-- Do not build a whole window, app or session (for example a rig of every
-  window part) to test one behavior. Construct the component alone with fakes.
-  If it can't be constructed alone, fix its dependencies with seams.
+- A unit test may run several real components together, such as a whole emulated
+  machine, the real link program or a real session, when it runs in memory on
+  virtual time.
+- Each test has one subject. If the component alone, with fakes, proves the same
+  thing, test it that way: the test is faster, and a failure has one cause.
 - Threads are fine. Real system I/O is not, on any thread.
-- No real windows, shell calls, COM servers, helper processes, registry,
-  network or CassoLink connections, even behind a null `HWND`.
-- A test of the pieces together, or of a real file, is an
-  end-to-end test. Put it in ScenarioTests, not in `UnitTest`.
+- No real clock, sleeps, sockets, registry or processes. No real windows, shell
+  calls or COM servers, even behind a null `HWND`. No file I/O except the
+  fixtures listed above.
+- Each unit test takes 1 second or less in a Debug build, measured without
+  load. `RunTests.ps1` fails a Debug run that has a slower one, unless it is
+  listed in
+  `scripts/SlowUnitTests.txt`. That list is existing debt: shorten those tests
+  and delete their lines, and don't add any.
+- A test that can't take 1 second or less stays in `ScenarioTests/`. Shorten it
+  first: a few tracks or blocks usually prove the same thing as a whole disk.
+- A scenario test is for what truly can't be a unit test: third-party software
+  as the oracle on fetched disks, real-world images, external emulators, real
+  hardware, and Win32 file, socket or firewall code as the subject.
 - Large data-driven suites run a small subset compiled into the test DLL. The
   Harte CPU vectors run 10 per opcode; run the full set with
   `scripts/RunHarteTests.ps1` only after a change that could reasonably break
   it: the CPU cores, opcode tables, flags, addressing, cycle counts,
   interrupts, or the MMU and memory bus. See `docs/testing.md`.
-- A unit test runs in milliseconds. A slow unit test calls something real or
-  covers too much; find out which and fix it.
 
 ### Degraded Operation Must Be Observable
 

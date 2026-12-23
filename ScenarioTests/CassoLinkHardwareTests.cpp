@@ -9,7 +9,6 @@
 #include "CassoLink/CassoLinkCodec.h"
 #include "CassoLink/CassoLinkHost.h"
 #include "Core/TextEncoding.h"
-#include "CassoExplorer/ExplorerBootWorker.h"
 #include "CassoExplorer/Model/PicturePreview.h"
 #include "Devices/Disk/DiskImage.h"
 #include "DiskCheck/BootCheck.h"
@@ -21,6 +20,7 @@
 #include "Machines/Apple2/Apple2e/Apple2eKeyboard.h"
 #include "Machines/Apple2/Apple2e/Apple2eSoftSwitchBank.h"
 #include "Machines/Apple2/Common/WozLoader.h"
+#include "CassoLink/CaptureMarkers.h"
 #include "CassoLink/InMemoryCassoLinkFolder.h"
 #include "CassoLink/LinkProgram.h"
 #include "CassoLink/ProgramRig.h"
@@ -1012,21 +1012,6 @@ public:
 
 
 
-    //  A machine for the boot check, built from the test fixture ROMs.
-    static HRESULT  BuildFromFixtures (const std::string & machineId, BootCheck::Built & outBuilt, std::string & outError)
-    {
-        std::shared_ptr<TestMachine>  machine = std::make_shared<TestMachine> (machineId);
-
-
-
-        outError.clear();
-
-        outBuilt.builder = &machine->GetBuilder();
-        outBuilt.host    = machine;
-
-        return S_OK;
-    }
-
     //  An emulated //c booted from the image, or from its sectors as a plain
     //  image, with the text screen and a hash of each hi-res page logged
     //  every s_kBootStep cycles, so a protected disk's two boots can be
@@ -1118,62 +1103,13 @@ public:
         }
     }
 
-    //  A WOZ from CASSO_CAPTURE_WOZ mounted in an emulated //c and captured
-    //  over the link, as a real Apple's disk is, into emulated.woz in
-    //  CASSO_LINK_OUT, then booted: run only when CASSO_CAPTURE_WOZ is set.
-    TEST_METHOD (OnDemand_AnEmulatedWoz_IsCapturedAndBoots)
-    {
-        std::string                path   = GetSetting ("CASSO_CAPTURE_WOZ", "");
-        std::filesystem::path      folder = GetSetting ("CASSO_LINK_OUT", ".");
-        std::vector<Byte>          source;
-        std::vector<Byte>          module;
-        std::vector<Byte>          sectors;
-        SectorDecodeReport         report;
-        CassoLinkCapture::Result   result;
-
-
-
-        if (path.empty())
-        {
-            Assert::Fail (L"CASSO_CAPTURE_WOZ isn't set; no image to capture.");
-        }
-
-        {
-            std::ifstream  in (path, std::ios::binary);
-
-            source.assign (std::istreambuf_iterator<char> (in), std::istreambuf_iterator<char>());
-        }
-
-        ProgramRig  rig (std::vector<Byte> (143360, 0));
-
-        AssertSucceeded (rig.machine.GetDiskStore().MountFromBytes (ProgramRig::kSlot, 0, "", DiskFormat::Woz, source));
-        AssertSucceeded (LinkProgram::BuildCaptureModule (module));
-        AssertSucceeded (CassoLinkCapture::Capture (*rig.host, 1, module, "2026-11-11T00:00:00Z", {}, result));
-        WriteFile (folder / "emulated.woz", result.woz);
-
-        Logger::WriteMessage (std::format ("{} reads, synchronized {}\n", result.reads, result.synchronized).c_str());
-
-        AssertSucceeded (VolumeImage::Load (result.woz, "emulated.woz", sectors, report));
-        LogBoot ("the emulated capture", result.woz, sectors, true);
-
-        {
-            BootReport                 boot;
-            std::string                machineId;
-            std::vector<std::string>   missing;
-
-            AssertSucceeded (BootCheck::Run (result.woz, DiskFormat::Woz, "Apple //e enhanced", {}, BuildFromFixtures, boot, machineId, missing));
-            Assert::IsTrue  (boot.verdict == BootVerdict::Booted, L"the capture boots");
-        }
-    }
-
     //  The time from a marker to a read that waited on it, measured without a
     //  step: each track of CASSO_SYNC_TRACKS is read, its sector 0 address
     //  field is the marker, and the track is read again waiting on it there.
     //  The share of a revolution from the marker to the read is computed from
-    //  the marker's place in that read, a revolution after it passed. On the real
-    //  Apple when CASSO_LINK_PORT is set, and on an emulated //c with the
-    //  WOZ from CASSO_CAPTURE_WOZ otherwise; run only when CASSO_SYNC_TRACKS
-    //  is set.
+    //  the marker's place in that read, a revolution after it passed. On the
+    //  real Apple at CASSO_LINK_PORT; run only when CASSO_SYNC_TRACKS is set.
+    //  The same delay on an emulated //c is asserted in EmulatedCaptureTests.
     TEST_METHOD (OnDemand_SyncDelay_IsMeasuredOnEachTrack)
     {
         std::string                    tracks = GetSetting ("CASSO_SYNC_TRACKS", "");
@@ -1184,9 +1120,7 @@ public:
         std::unique_ptr<IByteStream>   opened;
         InMemoryCassoLinkFolder        files;
         std::ofstream                  trace;
-        std::unique_ptr<CassoLinkHost> real;
-        std::unique_ptr<ProgramRig>    rig;
-        CassoLinkHost                * host   = nullptr;
+        std::unique_ptr<CassoLinkHost> host;
         std::vector<Byte>              module;
         std::string                    log;
 
@@ -1197,30 +1131,20 @@ public:
             Assert::Fail (L"CASSO_SYNC_TRACKS isn't set; no tracks to measure.");
         }
 
-        if (!port.empty())
+        if (port.empty())
         {
-            OpenPort (factory, port, settings, opened);
-            real = std::make_unique<CassoLinkHost> (std::shared_ptr<IByteStream> (std::move (opened)), files, [] () { return std::array<Byte, 4> {}; });
-            host = real.get();
-
-            trace.open (std::filesystem::path (GetSetting ("CASSO_LINK_OUT", ".")) / "trace.log");
-            host->SetTraceSink ([&trace] (bool sent, const std::string & text)
-            {
-                trace << (sent ? "> " : "< ") << text << "\n";
-                trace.flush();
-            });
+            Assert::Fail (L"CASSO_LINK_PORT isn't set; no Apple to measure.");
         }
-        else
+
+        OpenPort (factory, port, settings, opened);
+        host = std::make_unique<CassoLinkHost> (std::shared_ptr<IByteStream> (std::move (opened)), files, [] () { return std::array<Byte, 4> {}; });
+
+        trace.open (std::filesystem::path (GetSetting ("CASSO_LINK_OUT", ".")) / "trace.log");
+        host->SetTraceSink ([&trace] (bool sent, const std::string & text)
         {
-            std::vector<Byte>  source;
-            std::ifstream      in (GetSetting ("CASSO_CAPTURE_WOZ", ""), std::ios::binary);
-
-            source.assign (std::istreambuf_iterator<char> (in), std::istreambuf_iterator<char>());
-            rig = std::make_unique<ProgramRig> (std::vector<Byte> (143360, 0));
-            AssertSucceeded (rig->machine.GetDiskStore().MountFromBytes (ProgramRig::kSlot, 0, "", DiskFormat::Woz, source));
-            host  = rig->host.get();
-            drive = 1;
-        }
+            trace << (sent ? "> " : "< ") << text << "\n";
+            trace.flush();
+        });
 
         AssertSucceeded (host->BuildCaptureModule (module));
 
@@ -1241,8 +1165,8 @@ public:
             AssertSucceeded (host->EnsureModule (module));
             AssertSucceeded (host->CaptureQuarterTrack ((Byte) drive, position, 0, 0, 0, CassoLinkHost::kNoSync, {}, first, status, timing));
 
-            found = FindSectorZero (first, 0);
-            again = found == SIZE_MAX ? SIZE_MAX : FindSectorZero (first, found + 1);
+            found = CaptureMarkers::FindSector (first, 0, 0);
+            again = found == SIZE_MAX ? SIZE_MAX : CaptureMarkers::FindSector (first, found + 1, 0);
 
             if (again == SIZE_MAX)
             {
@@ -1251,7 +1175,7 @@ public:
             }
 
             //  A byte the read marked has its top bit clear; the latch has it set.
-            std::transform (first.begin() + (std::ptrdiff_t) found, first.begin() + (std::ptrdiff_t) found + s_kMarkerBytes, std::back_inserter (marker), [] (Byte value) { return (Byte) (value | 0x80); });
+            std::transform (first.begin() + (std::ptrdiff_t) found, first.begin() + (std::ptrdiff_t) found + CaptureMarkers::kMarkerBytes, std::back_inserter (marker), [] (Byte value) { return (Byte) (value | 0x80); });
             log += std::format ("track {}: a revolution is {} bytes\n", track, again - found);
 
             for (int read = 0; read < s_kSyncReads; read++)
@@ -1262,7 +1186,7 @@ public:
                 AssertSucceeded (host->EnsureModule (module));
                 AssertSucceeded (host->CaptureQuarterTrack ((Byte) drive, position, 0, 0, 0, position, marker, synced, status, timing));
 
-                passed = status.error == 0 ? FindSectorZero (synced, 0) : SIZE_MAX;
+                passed = status.error == 0 ? CaptureMarkers::FindSector (synced, 0, 0) : SIZE_MAX;
 
                 if (passed == SIZE_MAX)
                 {
@@ -1271,8 +1195,8 @@ public:
                 }
 
                 log += std::format ("  read {}: the marker ends {} bytes before the read starts, {:.4f} of a revolution\n", read,
-                                    again - found - passed - s_kMarkerBytes,
-                                    (double) (again - found - passed - s_kMarkerBytes) / (double) (again - found));
+                                    again - found - passed - CaptureMarkers::kMarkerBytes,
+                                    (double) (again - found - passed - CaptureMarkers::kMarkerBytes) / (double) (again - found));
             }
         }
 
@@ -1284,9 +1208,9 @@ public:
     //  CASSO_STEP_TRACKS, the address field of sector CASSO_STEP_MARKER, 0
     //  when unset, is the marker, and CASSO_STEP_READS reads of the track
     //  CASSO_STEP_BY on, 1 when unset, wait on it, each the bytes before that
-    //  track's sector 0 address field. On the real Apple
-    //  when CASSO_LINK_PORT is set, and on an emulated //c with the WOZ from
-    //  CASSO_CAPTURE_WOZ otherwise; run only when CASSO_STEP_TRACKS is set.
+    //  track's sector 0 address field. On the real Apple at CASSO_LINK_PORT;
+    //  run only when CASSO_STEP_TRACKS is set. The same count on an emulated
+    //  //c is asserted in EmulatedCaptureTests.
     TEST_METHOD (OnDemand_StepToSectorZero_IsCounted)
     {
         std::string                    tracks = GetSetting ("CASSO_STEP_TRACKS", "");
@@ -1299,9 +1223,7 @@ public:
         ComSettings                    settings;
         std::unique_ptr<IByteStream>   opened;
         InMemoryCassoLinkFolder        files;
-        std::unique_ptr<CassoLinkHost> real;
-        std::unique_ptr<ProgramRig>    rig;
-        CassoLinkHost                * host   = nullptr;
+        std::unique_ptr<CassoLinkHost> host;
         std::vector<Byte>              module;
         std::string                    log;
 
@@ -1312,23 +1234,13 @@ public:
             Assert::Fail (L"CASSO_STEP_TRACKS isn't set; no steps to count.");
         }
 
-        if (!port.empty())
+        if (port.empty())
         {
-            OpenPort (factory, port, settings, opened);
-            real = std::make_unique<CassoLinkHost> (std::shared_ptr<IByteStream> (std::move (opened)), files, [] () { return std::array<Byte, 4> {}; });
-            host = real.get();
+            Assert::Fail (L"CASSO_LINK_PORT isn't set; no Apple to measure.");
         }
-        else
-        {
-            std::vector<Byte>  source;
-            std::ifstream      in (GetSetting ("CASSO_CAPTURE_WOZ", ""), std::ios::binary);
 
-            source.assign (std::istreambuf_iterator<char> (in), std::istreambuf_iterator<char>());
-            rig = std::make_unique<ProgramRig> (std::vector<Byte> (143360, 0));
-            AssertSucceeded (rig->machine.GetDiskStore().MountFromBytes (ProgramRig::kSlot, 0, "", DiskFormat::Woz, source));
-            host  = rig->host.get();
-            drive = 1;
-        }
+        OpenPort (factory, port, settings, opened);
+        host = std::make_unique<CassoLinkHost> (std::shared_ptr<IByteStream> (std::move (opened)), files, [] () { return std::array<Byte, 4> {}; });
 
         AssertSucceeded (host->BuildCaptureModule (module));
 
@@ -1348,10 +1260,10 @@ public:
             AssertSucceeded (host->EnsureModule (module));
             AssertSucceeded (host->CaptureQuarterTrack ((Byte) drive, (Byte) (track * 4), CassoLinkHost::kRecalibrate, 0, 0, CassoLinkHost::kNoSync, {}, first, status, timing));
 
-            found = FindSector (first, 0, from);
+            found = CaptureMarkers::FindSector (first, 0, from);
             Assert::IsTrue (found != SIZE_MAX, L"The track has the marker's sector");
 
-            std::transform (first.begin() + (std::ptrdiff_t) found, first.begin() + (std::ptrdiff_t) found + s_kMarkerBytes, std::back_inserter (marker), [] (Byte value) { return (Byte) (value | 0x80); });
+            std::transform (first.begin() + (std::ptrdiff_t) found, first.begin() + (std::ptrdiff_t) found + CaptureMarkers::kMarkerBytes, std::back_inserter (marker), [] (Byte value) { return (Byte) (value | 0x80); });
 
             for (int read = 0; read < reads; read++)
             {
@@ -1360,7 +1272,7 @@ public:
                 AssertSucceeded (host->EnsureModule (module));
                 AssertSucceeded (host->CaptureQuarterTrack ((Byte) drive, (Byte) ((track + step) * 4), 0, 0, 0, (Byte) (track * 4), marker, bytes, status, timing));
 
-                found = status.error == 0 ? FindSectorZero (bytes, 0) : SIZE_MAX;
+                found = status.error == 0 ? CaptureMarkers::FindSector (bytes, 0, 0) : SIZE_MAX;
                 counts.push_back (found == SIZE_MAX ? -1 : (int) found);
             }
 
@@ -1375,34 +1287,6 @@ public:
         }
 
         Logger::WriteMessage (log.c_str());
-    }
-
-    //  The first address field of sector 0 at or after `from`, SIZE_MAX for
-    //  none, with each byte's mark ignored.
-    static size_t  FindSectorZero (const std::vector<Byte> & bytes, size_t from)
-    {
-        return FindSector (bytes, from, 0);
-    }
-
-    //  The first address field of `sector` at or after `from`, SIZE_MAX for
-    //  none, with each byte's mark ignored.
-    static size_t  FindSector (const std::vector<Byte> & bytes, size_t from, int sector)
-    {
-        auto  get = [&bytes] (size_t at) { return (Byte) (bytes[at] | 0x80); };
-
-
-
-        for (size_t at = from; at + s_kMarkerBytes <= bytes.size(); at++)
-        {
-            bool  prolog = get (at) == 0xD5 && get (at + 1) == 0xAA && get (at + 2) == 0x96;
-
-            if (prolog && (((get (at + 7) << 1) | 1) & get (at + 8)) == sector)
-            {
-                return at;
-            }
-        }
-
-        return SIZE_MAX;
     }
 
     //  An image from CASSO_BOOT_IMAGE, a WOZ or a DOS-ordered sector image,
@@ -1437,34 +1321,6 @@ public:
         {
             LogBoot (path.c_str(), {}, sectors, false);
         }
-    }
-
-    //  The image CASSO_SAVE_IMAGE's saved game drawn for its thumbnail, as
-    //  save.png in CASSO_LINK_OUT: run only when CASSO_SAVE_IMAGE is set.
-    TEST_METHOD (OnDemand_ASaveDisk_IsDrawnForItsThumbnail)
-    {
-        std::string            path = GetSetting ("CASSO_SAVE_IMAGE", "");
-        std::filesystem::path  out  = GetSetting ("CASSO_LINK_OUT", ".");
-        std::vector<Byte>      bytes;
-        std::vector<Byte>      png;
-        BootReport             report;
-
-
-
-        if (path.empty())
-        {
-            Assert::Fail (L"CASSO_SAVE_IMAGE isn't set; no save to draw.");
-        }
-
-        {
-            std::ifstream  in (path, std::ios::binary);
-
-            bytes.assign (std::istreambuf_iterator<char> (in), std::istreambuf_iterator<char>());
-        }
-
-        Assert::IsTrue (ExplorerBootWorker::DrawSave (bytes, path, BootCheck::BuildInstalled, report), L"The image has a save");
-        AssertSucceeded (PicturePreview::EncodePng (report.frame, report.width, report.height, png));
-        WriteFile (out / "save.png", png);
     }
 
     //  Each .woz, .dsk, .do and .po file of the folder CASSO_PROBE_IMAGES,
@@ -2092,6 +1948,5 @@ public:
     static constexpr int       s_kBootSteps   = 6;
     static constexpr uint64_t  s_kBootStep    = 10'000'000ULL;
     static constexpr int       s_kBootSlices  = 100;
-    static constexpr size_t    s_kMarkerBytes = 11;
     static constexpr int       s_kSyncReads   = 3;
 };

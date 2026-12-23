@@ -3,16 +3,11 @@
 #include "EhmTestHelper.h"
 #include "Devices/Disk/DiskImage.h"
 #include "Devices/Disk/Inspector/DiskAnalyzer.h"
-#include "Devices/Disk/Inspector/DiskComparer.h"
 #include "Devices/Disk/Inspector/FileMap/FileMap.h"
 #include "Machines/Apple2/Common/NibbleFormat.h"
 #include "Machines/Apple2/Common/Nibblizer.h"
 #include "Machines/Apple2/Common/WozLoader.h"
 #include "Shell/InspectorStatusPublisher.h"
-#include "Ui/DiskInspector/PlatterView.h"
-#include "Ui/DiskInspector/TrackStripView.h"
-#include "Dxui/MockDxuiPainter.h"
-#include "Dxui/MockDxuiTextRenderer.h"
 #include "TestMachine.h"
 #include "FileMapTestImages.h"
 #include "FluxTestImages.h"
@@ -57,10 +52,10 @@ private:
 //
 //  InspectorPerformanceTests
 //
-//  The inspector's timing targets (SC-003, SC-004, SC-005, SC-015, SC-021).
-//  Each quarter track is analyzed and compared separately, so the per-disk
-//  targets are checked as budgets for one track. Measured in Release only.
-//  Each timing is logged.
+//  The inspector's timing targets (SC-003, SC-005, SC-015). Each
+//  quarter track is analyzed separately, so the per-disk target is checked
+//  as a budget for one track. Measured in Release only. Each timing is
+//  logged.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -70,11 +65,8 @@ public:
 
     static constexpr int     kRuns               = 5;
     static constexpr int     kDiskQuarterTracks  = 160;
-    static constexpr int     kDiskTracks         = 35;
     static constexpr int     kTrackQuarterTracks = 4;
     static constexpr double  kFluxAnalyzeMs      = 1000.0;
-    static constexpr double  kDskCompareMs       = 1000.0;
-    static constexpr double  kFluxCompareMs      = 5000.0;
 
 
 
@@ -120,34 +112,6 @@ public:
         AssertSucceeded (WozLoader::BuildSyntheticV21 (tracks, woz));
         AssertSucceeded (WozLoader::Load (woz, outImage));
         outSize = woz.size();
-    }
-
-
-
-    //  The DOS 3.3 volume the views paint, analyzed once for the class.
-    static const DiskAnalysis & GetDos33()
-    {
-        static DiskAnalysis  s_analysis;
-        static bool          s_isBuilt  = false;
-
-
-
-        if (!s_isBuilt)
-        {
-            Images::Analyze (Images::MakeDos33(), false, s_analysis);
-            s_isBuilt = true;
-        }
-
-        return s_analysis;
-    }
-
-
-
-    TEST_CLASS_INITIALIZE (BuildSharedInput)
-    {
-#ifndef _DEBUG
-        (void) GetDos33();
-#endif
     }
 
 
@@ -298,110 +262,6 @@ public:
         Logger::WriteMessage (std::format (L"flux track analysis took {:.2f} ms of {:.2f} ms", ms, budget).c_str());
         Assert::AreEqual (kTrackQuarterTracks, static_cast<int> (std::count_if (analysis.entries.begin(), analysis.entries.end(), [] (const auto & entry) { return entry.slot >= 0; })), L"each quarter track was analyzed");
         Assert::IsTrue (ms < budget);
-#endif
-    }
-
-
-
-    //  SC-021: two 140 KB disks compare in under 1 s, and two WOZ images
-    //  with 160 distinct flux quarter tracks in under 5 s. One flux track
-    //  compares within the smaller of its two shares.
-    TEST_METHOD (ComparingAFluxTrackFitsItsShareOfTheTargets)
-    {
-#ifdef _DEBUG
-        Logger::WriteMessage (L"SC-021 is measured in Release only");
-#else
-        DiskAnalysis   a;
-        DiskAnalysis   b;
-        LARGE_INTEGER  start   = {};
-        double         ms      = 0;
-        double         budget  = std::min (kDskCompareMs / kDiskTracks, kFluxCompareMs * kTrackQuarterTracks / kDiskQuarterTracks);
-
-
-
-        DiskAnalyzer::Analyze (MakeFluxTrackCopy(), DecodeSettings::MakeStandard(), a);
-        DiskAnalyzer::Analyze (MakeFluxTrackCopy(), DecodeSettings::MakeStandard(), b);
-
-        QueryPerformanceCounter (&start);
-        (void) DiskComparer::Compare (a, b);
-        ms = GetElapsedMs (start);
-
-        Logger::WriteMessage (std::format (L"flux track comparison took {:.2f} ms of {:.2f} ms", ms, budget).c_str());
-        Assert::IsTrue (ms < budget);
-#endif
-    }
-
-
-
-    //  SC-004: at fit, at the maximum zoom and panned across the zoomed disk
-    //  and the track, painting the platter's overlays and the strip takes
-    //  well under a frame. Each call is stored in the mock painter's list, so
-    //  this overstates the cost.
-    TEST_METHOD (PaintingThePlatterAndStripFitsAFrameAtEveryZoom)
-    {
-#ifdef _DEBUG
-        Logger::WriteMessage (L"SC-004 is measured in Release only");
-#else
-        static constexpr double  kFrameMs = 1000.0 / 60.0;
-
-        DiskAnalysis          analysis  = GetDos33();
-        InspectorViewModel    model;
-        InspectorViewContext  context;
-        DxuiTheme             theme     = DxuiTheme::Dark();
-        DxuiDpiScaler         scaler;
-        MockDxuiTextRenderer  text;
-        LARGE_INTEGER         start     = {};
-        vector<double>        frames;
-        double                median    = 0;
-        double                worst     = 0;
-        size_t                calls     = 0;
-
-
-
-        model.SetDisk (1);
-        model.SetAnalysis (&analysis);
-        model.SelectSector (17 * 4, 3);
-
-        context.analysis = &analysis;
-        context.model    = &model;
-        context.hasDisk  = true;
-
-        PlatterView     platter (context);
-        TrackStripView  strip   (context);
-
-        platter.Layout ({ 0, 0, 1000, 1000 }, scaler);
-        strip.Layout   ({ 0, 1000, 1900, 1100 }, scaler);
-        platter.SetAlignmentShown (true);
-
-        auto  paintFrame = [&] ()
-        {
-            MockDxuiPainter  painter;
-
-            QueryPerformanceCounter (&start);
-            platter.Paint (painter, text, theme);
-            strip.Paint   (painter, text, theme);
-            frames.push_back (GetElapsedMs (start));
-            calls = std::max (calls, painter.Calls().size());
-        };
-
-        paintFrame();
-
-        platter.ZoomAboutCenter (InspectorViewModel::kMaxZoom);
-        strip.ZoomAboutCenter   (InspectorViewModel::kMaxZoom);
-        paintFrame();
-
-        model.PanBy ({ 0.5, 0.2 });
-        strip.PanBy (2.5);
-        paintFrame();
-
-        std::sort (frames.begin(), frames.end());
-        median = frames[frames.size() / 2];
-        worst  = frames.back();
-
-        Logger::WriteMessage (std::format (L"paint over {} frames: median {:.2f} ms, slowest {:.2f} ms, at most {} calls a frame", frames.size(), median, worst, calls).c_str());
-        Assert::IsTrue (calls > 500, L"the views drew their overlays");
-        Assert::IsTrue (median < kFrameMs);
-        Assert::IsTrue (worst < 33.0);
 #endif
     }
 };

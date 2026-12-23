@@ -777,7 +777,8 @@ void CassoLinkCapture::MapGap (std::span<const Byte> ring, std::span<const Byte>
     //  it ends, are mapped byte for byte from the side they match, and aren't
     //  a stretch that differs. The revolution can have more bytes with those
     //  bits than the read, as CountSameBits passes over zero bits, and those
-    //  past the read's last byte there aren't mapped.
+    //  past the read's last byte there aren't mapped. It can have the read's
+    //  bits twice, at both ends, and they are mapped to the later end only.
     if (!alike && to > from)
     {
         int                    before = map[from - 1];
@@ -785,7 +786,8 @@ void CassoLinkCapture::MapGap (std::span<const Byte> ring, std::span<const Byte>
         std::span<const Byte>  mine   = ring.subspan (from, to - from);
         std::span<const Byte>  theirs = after > before + 1 ? bytes.subspan ((size_t) before + 1, (size_t) (after - before - 1)) : std::span<const Byte>();
         size_t                 tail   = std::min (theirs.size(), CountSameBits (mine, theirs, true) / 8);
-        size_t                 head   = std::min (theirs.size(), CountSameBits (mine.first (mine.size() - tail), theirs, false) / 8);
+        std::span<const Byte>  rest   = theirs.first (theirs.size() - tail);
+        size_t                 head   = std::min (rest.size(), CountSameBits (mine.first (mine.size() - tail), rest, false) / 8);
 
         for (size_t each = 0; each < tail; each++)
         {

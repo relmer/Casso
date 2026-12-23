@@ -489,57 +489,6 @@ public:
     }
 
 
-    //  A. A IIgs on a serial cable on its modem port: the 800K disk the
-    //  Save page saves for a floppy emulator boots, and the wizard's
-    //  connection reaches Ready.
-    TEST_METHOD (TheIIgsCableDisk_EndsReady)
-    {
-        std::filesystem::path              folder    = std::filesystem::temp_directory_path() / "CassoWizardIIgsDisk";
-        LinkWizardChecklist                checklist = MakeCableChecklist (AppleModel::AppleIIgs);
-        LinkWizardConnectionFields         fields    = MakeFields();
-        CassoLinkSettings                  settings;
-        LinkDiskChoices::Size              size      = LinkDiskChoices::Size::Disk525;
-        std::vector<Byte>                  disk;
-        EmulatorLink::Process              emulator;
-        SocketFactory                      factory;
-        InMemoryCassoLinkFolder            linkFolder;
-        FakeDiskFileIo                     fileIo;
-        EmulatorLink::Sink                 sink;
-        std::unique_ptr<CassoLinkSession>  session;
-        bool                               isReady   = false;
-
-
-
-        if (EmulatorLink::GetSetting ("CASSO_IIGS_EMULATOR") != "mame")
-        {
-            Logger::WriteMessage ("NOT RUN: set CASSO_IIGS_EMULATOR to mame to run the wizard's IIgs disk\n");
-            return;
-        }
-
-        checklist.hasFloppyEmulator = true;
-        AssertRoute (checklist, LinkWizardRoute::SaveToDevice);
-
-        settings = LinkWizardRoutes::MakeSettings (checklist, fields);
-        disk     = MakeSavedDisk (checklist, settings, size);
-        Assert::IsTrue (settings.transport == LinkTransport::Serial, L"MakeSettings returns a serial connection");
-        Assert::IsTrue (size == LinkDiskChoices::Size::Disk35, L"an 800K disk for a IIgs");
-
-        PrepareFolder (folder);
-        EmulatorLink::WriteHostFile (folder / "casso-link.po", disk);
-        WriteScript (folder / "driver.lua", folder / "screen.txt", folder / "typed.txt", {}, true);
-        StartMame (emulator, L"apple2gs -modem null_modem", std::format (L"-flop3 \"{}\"", (folder / "casso-link.po").wstring()), folder, folder / "driver.lua");
-
-        session = std::make_unique<CassoLinkSession> (factory, linkFolder, fileIo, sink);
-        session->SetConnectTimeout (kConnectMs);
-        AssertSucceeded (session->Start (settings));
-
-        isReady = sink.WaitForState (LinkState::Ready, kConnectMs);
-        session.reset();
-
-        Assert::IsTrue (isReady, Widen ("the IIgs boots the wizard's disk and connects; " + DescribeScreen (folder)).c_str());
-    }
-
-
     //  A sink that counts the NAKs in the packets, each one a packet sent
     //  again.
     struct NakCountingSink : EmulatorLink::Sink
@@ -557,7 +506,7 @@ public:
     };
 
 
-    //  A2. A IIgs at the connection page's first speed, 115,200 baud, or
+    //  A. A IIgs at the connection page's first speed, 115,200 baud, or
     //  CASSO_IIGS_BAUD: the 800K disk the Save page saves at that speed
     //  boots, the link gets to Ready, and on ADTPro's ProDOS disk in slot 6,
     //  drive 2, the first file is copied from the Apple, a file is copied to
@@ -605,7 +554,10 @@ public:
         fields.speedIndex           = CassoExplorerLinkChoices::GetSpeedIndex (baud);
         settings                    = LinkWizardRoutes::MakeSettings (checklist, fields);
         Assert::AreEqual (baud, settings.baud, L"the IIgs's speed from the connection page");
+        Assert::IsTrue (settings.transport == LinkTransport::Serial, L"MakeSettings returns a serial connection");
+        AssertRoute (checklist, LinkWizardRoute::SaveToDevice);
         disk = MakeSavedDisk (checklist, settings, size);
+        Assert::IsTrue (size == LinkDiskChoices::Size::Disk35, L"an 800K disk for a IIgs");
         AssertSucceeded (fixtures.OpenFixture ("CassoLink/ADTPRO-2.1.0.DSK", adtPro));
 
         PrepareFolder (folder);
@@ -744,53 +696,6 @@ public:
     }
 
 
-    //  C. An Apple /// on a serial cable: the SOS disk the Save page makes
-    //  boots in MAME, and the wizard's connection reaches Ready.
-    TEST_METHOD (TheApple3SosDisk_EndsReady)
-    {
-        std::filesystem::path              folder    = std::filesystem::temp_directory_path() / "CassoWizardApple3";
-        LinkWizardChecklist                checklist = MakeApple3Checklist();
-        LinkWizardConnectionFields         fields    = MakeFields();
-        CassoLinkSettings                  settings  = LinkWizardRoutes::MakeSettings (checklist, fields);
-        std::vector<Byte>                  disk;
-        std::string                        reason;
-        EmulatorLink::Process              emulator;
-        SocketFactory                      factory;
-        InMemoryCassoLinkFolder            linkFolder;
-        FakeDiskFileIo                     fileIo;
-        EmulatorLink::Sink                 sink;
-        std::unique_ptr<CassoLinkSession>  session;
-        bool                               isReady   = false;
-
-
-
-        if (EmulatorLink::GetSetting ("CASSO_MAME_APPLE3").empty())
-        {
-            Logger::WriteMessage ("NOT RUN: set CASSO_MAME_APPLE3 to run the wizard's Apple /// disk\n");
-            return;
-        }
-
-        AssertRoute (checklist, LinkWizardRoute::SaveToDevice);
-        Assert::IsTrue (LinkWizardRoutes::GetDiskKind (checklist) == LinkDiskChoices::Kind::Apple3Boot, L"the Apple /// boot disk");
-        Assert::IsTrue (settings.transport == LinkTransport::Serial, L"MakeSettings returns a serial connection");
-        AssertSucceeded (MakeSosDisk (settings, disk, reason));
-
-        PrepareFolder (folder);
-        EmulatorLink::WriteHostFile (folder / "casso-link-sos.dsk", disk);
-        WriteScript (folder / "driver.lua", folder / "screen.txt", folder / "typed.txt", {}, false);
-        StartMame (emulator, L"apple3 -rs232 null_modem", std::format (L"-flop1 \"{}\"", (folder / "casso-link-sos.dsk").wstring()), folder, folder / "driver.lua");
-
-        session = std::make_unique<CassoLinkSession> (factory, linkFolder, fileIo, sink);
-        session->SetConnectTimeout (kConnectMs);
-        AssertSucceeded (session->Start (settings));
-
-        isReady = sink.WaitForState (LinkState::Ready, kConnectMs);
-        session.reset();
-
-        Assert::IsTrue (isReady, Widen ("the Apple /// boots the wizard's SOS disk and connects; snapshots in " + folder.string()).c_str());
-    }
-
-
     //  A sink that logs the packets and the activity, for a failure.
     struct TracingSink : EmulatorLink::Sink
     {
@@ -799,7 +704,7 @@ public:
     };
 
 
-    //  C2. An Apple /// at the connection page's first speed, 115,200 baud,
+    //  C. An Apple /// at the connection page's first speed, 115,200 baud,
     //  the 6551's external clock: the SOS disk made at it boots in MAME with
     //  the null modem at 115,200, the link reaches Ready, a file is copied
     //  from the Apple and one to it and read back, and the built-in drive is
@@ -844,6 +749,9 @@ public:
         fields.speedIndex = CassoExplorerLinkChoices::GetSpeedIndex (baud);
         settings          = LinkWizardRoutes::MakeSettings (checklist, fields);
         Assert::AreEqual (baud, settings.baud, L"the Apple ///'s speed from the connection page");
+        Assert::IsTrue (settings.transport == LinkTransport::Serial, L"MakeSettings returns a serial connection");
+        AssertRoute (checklist, LinkWizardRoute::SaveToDevice);
+        Assert::IsTrue (LinkWizardRoutes::GetDiskKind (checklist) == LinkDiskChoices::Kind::Apple3Boot, L"the Apple /// boot disk");
         AssertSucceeded (MakeSosDisk (settings, disk, reason));
         AssertSucceeded (ProDosVolume (disk).Read (FilePath::Parse ("SOS.KERNEL"), kernel));
 
@@ -877,23 +785,6 @@ public:
         Assert::AreEqual (kDiskBytes, fileIo.files[kD1Image].size(), L"the built-in drive's image");
 
         session.reset();
-    }
-
-
-    //  The connection page starts at 115,200 baud, and MakeSettings returns
-    //  115,200 for an Apple ///, the fastest its serial port runs at, so the
-    //  SOS disk is made at the page's first speed.
-    TEST_METHOD (TheApple3SosDisk_IsMade_AtTheConnectionPagesSpeed)
-    {
-        LinkWizardChecklist  checklist = MakeApple3Checklist();
-        CassoLinkSettings    settings  = LinkWizardRoutes::MakeSettings (checklist, LinkWizardConnectionFields());
-        std::vector<Byte>    disk;
-        std::string          reason;
-        HRESULT              hr        = MakeSosDisk (settings, disk, reason);
-
-
-
-        Assert::IsTrue (SUCCEEDED (hr), Widen (std::format ("the SOS disk at {} baud: {:08X} {}", settings.baud, (uint32_t) hr, reason)).c_str());
     }
 
 

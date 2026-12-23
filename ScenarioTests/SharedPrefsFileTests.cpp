@@ -25,6 +25,10 @@ public:
 
     TEST_METHOD (ReadsAndReplacesAtOnce_AllSucceed)
     {
+        constexpr int   kMinCount  = 100;
+        constexpr auto  kOverlap   = std::chrono::milliseconds (300);
+        constexpr auto  kTimeLimit = std::chrono::seconds (10);
+
         Win32FileSystem        fs;
         std::error_code        ec;
         std::filesystem::path  dir  = std::filesystem::temp_directory_path (ec)
@@ -39,12 +43,15 @@ public:
         HRESULT            hr              = S_OK;
         HRESULT            firstFailedHr   = S_OK;
         size_t             firstFailedSize = 0;
-        auto               until           = std::chrono::steady_clock::now() + std::chrono::seconds (3);
+        auto               start           = std::chrono::steady_clock::now();
+        auto               elapsed         = std::chrono::steady_clock::duration::zero();
 
 
 
         std::filesystem::create_directories (dir, ec);
         AssertSucceeded (fs.WriteAllText (path, std::string (5000, 'x')));
+
+        start = std::chrono::steady_clock::now();
 
         std::thread  writer ([&] ()
         {
@@ -59,7 +66,9 @@ public:
             }
         });
 
-        while (std::chrono::steady_clock::now() < until)
+        //  The overlap lasts kOverlap, and longer on a slow disk, until the
+        //  reads and the writes are each past kMinCount.
+        while (elapsed < kOverlap || ((reads <= kMinCount || writes <= kMinCount) && elapsed < kTimeLimit))
         {
             hr = fs.ReadAllText (path, content);
 
@@ -75,13 +84,14 @@ public:
             }
 
             reads++;
+            elapsed = std::chrono::steady_clock::now() - start;
         }
 
         done = true;
         writer.join();
         std::filesystem::remove_all (dir, ec);
 
-        Assert::IsTrue   (reads > 100 && writes > 100, std::format (L"{} reads and {} writes", reads, writes.load()).c_str());
+        Assert::IsTrue   (reads > kMinCount && writes > kMinCount, std::format (L"{} reads and {} writes", reads, writes.load()).c_str());
         Assert::AreEqual (0, readFailures,         std::format (L"reads that failed; the first returned hr=0x{:08X} and {} bytes",
                                                                 (unsigned) firstFailedHr, firstFailedSize).c_str());
         Assert::AreEqual (0, writeFailures.load(), L"replaces that failed");
