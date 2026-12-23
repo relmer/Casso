@@ -104,6 +104,10 @@ namespace FullSendRig
         bool                                   failEject        = false;
         std::vector<int>                       ejects;      // the drive of each eject
         std::vector<int>                       blockReads;  // the drive of each block read
+        std::set<uint32_t>                     blocksRead;  // each block that was read, from any drive
+        std::vector<std::array<uint32_t, 3>>   blockProgress;                         // each read with a progress: the blocks done, its count, and the total
+        std::array<uint32_t, 2>                nextProgress     = {};
+        std::function<void (ScriptedLink &, uint32_t)>  beforeBlockRead;              // with each block read's first block
         std::vector<std::vector<int>>          waitDrives;  // the empty drives each pause listed
 
         static constexpr Byte  kIoError = 0x27;
@@ -122,9 +126,20 @@ namespace FullSendRig
 
         HRESULT  ReadBlocks (int drive, uint32_t first, uint32_t count, Image & outData, Byte & outError) override
         {
+            if (beforeBlockRead)
+            {
+                beforeBlockRead (*this, first);
+            }
+
             const Image  & disk = blockDisks[drive];
 
             blockReads.push_back (drive);
+
+            if (nextProgress[1] != 0)
+            {
+                blockProgress.push_back ({ nextProgress[0], count, nextProgress[1] });
+            }
+
             outData.clear();
             outError = disk.empty() ? FullSendDrive::kNoDisk : (Byte) 0;
 
@@ -137,10 +152,13 @@ namespace FullSendRig
                 }
 
                 outData.insert (outData.end(), disk.begin() + (ptrdiff_t) (block * FullSendDrive::kBlockBytes), disk.begin() + (ptrdiff_t) ((block + 1) * FullSendDrive::kBlockBytes));
+                blocksRead.insert (block);
             }
 
             return S_OK;
         }
+
+        void  SetBlockProgress (uint32_t done, uint32_t total) override { nextProgress = { done, total }; }
 
         HRESULT  HasBlockDisk (int drive, bool & outHasDisk) override
         {

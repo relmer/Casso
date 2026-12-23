@@ -210,6 +210,15 @@ public:
         return S_OK;
     }
 
+    //  The blocks of a disk's read done before the next ReadBlocks, and in
+    //  all, for the progress on the drive's row. A read has no progress
+    //  there with a total of 0.
+    virtual void     SetBlockProgress (uint32_t done, uint32_t total)
+    {
+        UNREFERENCED_PARAMETER (done);
+        UNREFERENCED_PARAMETER (total);
+    }
+
     //  Whether a 3.5-inch drive has a disk, by its SmartPort STATUS. True
     //  when the drive's STATUS has no disk-in-drive bit, and then a read that
     //  fails with FullSendDrive::kNoDisk is an empty drive.

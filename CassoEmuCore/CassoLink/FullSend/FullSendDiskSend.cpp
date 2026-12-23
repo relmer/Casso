@@ -7,6 +7,7 @@
 #include "CassoLink/FullSend/FullSendDriveCheck.h"
 #include "CassoLink/FullSend/FullSendLink.h"
 #include "CassoLink/FullSend/FullSendStatus.h"
+#include "CassoLink/FullSend/FullSendUsedBlocks.h"
 #include "Machines/Apple2/Common/Dos33Geometry.h"
 #include "Machines/Apple2/Common/Dos33Skeleton.h"
 #include "Machines/Apple2/Common/NibbleFormat.h"
@@ -251,10 +252,10 @@ Error:
 //
 //  FullSendDiskSend::ReadBlockDisk
 //
-//  A 3.5-inch disk's blocks, a run of kBlockRun at a time. A run that fails
-//  is read a block at a time, and a block that fails kBlockTries times is
-//  left as zeros and listed. The disk changed during the read when its
-//  first blocks differ from the check's, or when it is taken out.
+//  A 3.5-inch disk's blocks. The blocks of a ProDOS or HFS volume that are
+//  free aren't read, and are zeros in the image. The disk changed during the
+//  read when its first blocks differ from the check's, or when it is taken
+//  out.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -263,13 +264,12 @@ HRESULT FullSendDiskSend::ReadBlockDisk (Sending & disk)
     constexpr size_t        kPrintBytes = (size_t) FullSendDrive::kBootBlocks * FullSendDrive::kBlockBytes;
     HRESULT                 hr          = S_OK;
     const FullSendDrive   * device      = m_context.FindBlockDrive (disk.drive);
-    std::vector<Byte>     & image       = disk.image.sectors;
+    std::vector<bool>       used;
     std::vector<Byte>       data;
     Byte                    error       = 0;
-    uint32_t                count       = 0;
-    bool                    read        = false;
+    int                     skipped     = 0;
     bool                    hasDisk     = true;
-    bool                    sized       = device != nullptr && image.size() == (size_t) device->blocks * FullSendDrive::kBlockBytes;
+    bool                    sized       = device != nullptr && disk.image.sectors.size() == (size_t) device->blocks * FullSendDrive::kBlockBytes;
 
 
 
@@ -277,43 +277,205 @@ HRESULT FullSendDiskSend::ReadBlockDisk (Sending & disk)
 
     CBRAEx (sized, E_INVALIDARG);
 
-    for (uint32_t first = 0; first < device->blocks && hasDisk; first += count)
+    hr = FindUsedBlocks (disk, used, hasDisk);
+    CHR (hr);
+    BAIL_OUT_IF (!hasDisk, S_OK);
+
+    skipped = (int) std::count (used.begin(), used.end(), false);
+
+    if (skipped != 0)
     {
-        count = std::min (kBlockRun, device->blocks - first);
-
-        hr = m_context.link.ReadBlocks (disk.drive, first, count, data, error);
-        CHR (hr);
-
-        hasDisk = error != FullSendDrive::kNoDisk;
-
-        if (error == 0 && data.size() == (size_t) count * FullSendDrive::kBlockBytes)
-        {
-            std::copy (data.begin(), data.end(), image.begin() + (ptrdiff_t) ((size_t) first * FullSendDrive::kBlockBytes));
-            m_context.status.MarkBlocks (disk.drive, (int) (first + count), (int) disk.image.unreadable.size());
-            continue;
-        }
-
-        for (uint32_t block = first; block < first + count && hasDisk; block++)
-        {
-            hr = ReadOneBlock (disk.drive, block, image, read, hasDisk);
-            CHR (hr);
-
-            if (!read && hasDisk)
-            {
-                disk.image.unreadable.emplace_back ((int) block, -1);
-            }
-        }
-
-        m_context.status.MarkBlocks (disk.drive, (int) (first + count), (int) disk.image.unreadable.size());
+        m_context.status.SkipBlocks (disk.drive, skipped);
+        m_context.Report (std::format ("Reading only the blocks in use on the disk in drive {}: {} of {}.", disk.drive, device->blocks - (uint32_t) skipped, device->blocks), disk.drive);
     }
 
+    hr = ReadBlockRuns (disk, used, 0, hasDisk);
+    CHR (hr);
     BAIL_OUT_IF (!hasDisk, S_OK);
+
+    if (skipped != 0)
+    {
+        hr = ReadFreeBlocks (disk, used, hasDisk);
+        CHR (hr);
+        BAIL_OUT_IF (!hasDisk, S_OK);
+    }
 
     //  The check's blocks again, as a swap during the read would differ.
     hr = m_context.link.ReadBlocks (disk.drive, 0, (uint32_t) FullSendDrive::kBootBlocks, data, error);
     CHR (hr);
 
     disk.same = error == 0 && data.size() == kPrintBytes && std::equal (data.begin(), data.end(), disk.checked->image.begin());
+
+Error:
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  FullSendDiskSend::FindUsedBlocks
+//
+//  A flag for each block, set for one to read: the volume's blocks in use,
+//  or every block of a disk whose free blocks aren't known for certain. A
+//  disk read again because its image didn't boot is read whole, as the first
+//  image may lack a block it needs.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT FullSendDiskSend::FindUsedBlocks (Sending & disk, std::vector<bool> & outUsed, bool & outHasDisk)
+{
+    HRESULT              hr       = S_OK;
+    std::vector<Byte>  & image    = disk.image.sectors;
+    std::vector<Byte>    map;
+    uint32_t             first    = 0;
+    uint32_t             count    = 0;
+    Byte                 error    = 0;
+    bool                 isKnown  = !IsAgain (disk.mode) && FullSendUsedBlocks::TryFindMap (image, first, count);
+
+
+
+    outHasDisk = true;
+    outUsed.assign (image.size() / FullSendDrive::kBlockBytes, true);
+
+    BAIL_OUT_IF (!isKnown, S_OK);
+
+    hr = m_context.link.ReadBlocks (disk.drive, first, count, map, error);
+    CHR (hr);
+
+    outHasDisk = error != FullSendDrive::kNoDisk;
+    BAIL_OUT_IF (error != 0 || map.size() != (size_t) count * FullSendDrive::kBlockBytes, S_OK);
+
+    std::copy (map.begin(), map.end(), image.begin() + (ptrdiff_t) ((size_t) first * FullSendDrive::kBlockBytes));
+
+    isKnown = FullSendUsedBlocks::TryFindUsed (image, outUsed);
+
+    if (!isKnown)
+    {
+        outUsed.assign (outUsed.size(), true);
+    }
+
+    //  The check read these, and the read ends by comparing them.
+    std::fill_n (outUsed.begin(), FullSendDrive::kBootBlocks, true);
+
+Error:
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  FullSendDiskSend::ReadFreeBlocks
+//
+//  Reads the blocks that were skipped, when the free map may be wrong by the
+//  blocks that were read. With an unreadable block, the check for that could
+//  miss a file.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT FullSendDiskSend::ReadFreeBlocks (Sending & disk, std::vector<bool> used, bool & outHasDisk)
+{
+    HRESULT      hr    = S_OK;
+    uint32_t     done  = (uint32_t) std::count (used.begin(), used.end(), true);
+    std::string  doubt = disk.image.unreadable.empty() ? FullSendUsedBlocks::FindDoubt (disk.image.sectors, used)
+                                                       : std::string ("some of its blocks can't be read");
+
+
+
+    outHasDisk = true;
+    BAIL_OUT_IF (doubt.empty(), S_OK);
+
+    m_context.status.SkipBlocks (disk.drive, 0);
+    m_context.Report (std::format ("Reading the rest of the disk in drive {} too, because {}.", disk.drive, doubt), disk.drive);
+
+    used.flip();
+
+    hr = ReadBlockRuns (disk, used, done, outHasDisk);
+    CHR (hr);
+
+    std::sort (disk.image.unreadable.begin(), disk.image.unreadable.end());
+
+Error:
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  FullSendDiskSend::ReadBlockRuns
+//
+//  Each block with its flag set, in runs of at most kBlockRun. A run that
+//  fails is read a block at a time, and a block that fails kBlockTries times
+//  is left as zeros and listed. done is the blocks read before these, for the
+//  progress.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT FullSendDiskSend::ReadBlockRuns (Sending & disk, const std::vector<bool> & toRead, uint32_t done, bool & outHasDisk)
+{
+    HRESULT              hr     = S_OK;
+    std::vector<Byte>  & image  = disk.image.sectors;
+    std::vector<Byte>    data;
+    uint32_t             blocks = (uint32_t) toRead.size();
+    uint32_t             total  = done + (uint32_t) std::count (toRead.begin(), toRead.end(), true);
+    uint32_t             count  = 0;
+    Byte                 error  = 0;
+    bool                 read   = false;
+
+
+
+    outHasDisk = true;
+
+    for (uint32_t first = 0; first < blocks && outHasDisk; first += std::max (count, 1u))
+    {
+        count = 0;
+
+        while (count < kBlockRun && first + count < blocks && toRead[first + count])
+        {
+            count++;
+        }
+
+        if (count == 0)
+        {
+            continue;
+        }
+
+        m_context.link.SetBlockProgress (done, total);
+        hr = m_context.link.ReadBlocks (disk.drive, first, count, data, error);
+        m_context.link.SetBlockProgress (0, 0);
+        CHR (hr);
+
+        outHasDisk = error != FullSendDrive::kNoDisk;
+        done      += count;
+
+        if (error == 0 && data.size() == (size_t) count * FullSendDrive::kBlockBytes)
+        {
+            std::copy (data.begin(), data.end(), image.begin() + (ptrdiff_t) ((size_t) first * FullSendDrive::kBlockBytes));
+            m_context.status.MarkBlocks (disk.drive, (int) done, (int) disk.image.unreadable.size());
+            continue;
+        }
+
+        for (uint32_t block = first; block < first + count && outHasDisk; block++)
+        {
+            hr = ReadOneBlock (disk.drive, block, image, read, outHasDisk);
+            CHR (hr);
+
+            if (!read && outHasDisk)
+            {
+                disk.image.unreadable.emplace_back ((int) block, -1);
+            }
+        }
+
+        m_context.status.MarkBlocks (disk.drive, (int) done, (int) disk.image.unreadable.size());
+    }
 
 Error:
     return hr;

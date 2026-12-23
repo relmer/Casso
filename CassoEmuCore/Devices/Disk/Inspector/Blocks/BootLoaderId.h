@@ -27,7 +27,8 @@ class BlockImage;
 class BootLoaderId
 {
 public:
-    static constexpr size_t  kMaxReadBytes = 32768;
+    static constexpr size_t   kMaxReadBytes = 32768;
+    static constexpr LPCWSTR  kpszUnknown   = L"Unknown loader";
 
     static std::wstring  Identify (const BlockImage & image, const BlockMap & map);
 

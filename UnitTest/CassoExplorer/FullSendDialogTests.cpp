@@ -153,6 +153,22 @@ public:
 
 
 
+    //  A disk whose free blocks aren't read has the count of the others.
+    TEST_METHOD (A35InchDiskWithFreeBlocksSkipped_CountsTheUsedOnes)
+    {
+        FullSendDriveStatus  drive;
+
+
+
+        drive.blocks     = 1600;
+        drive.skipped    = 1500;
+        drive.blocksRead = 40;
+        drive.state      = FullSendDiskState::Sending;
+        Assert::AreEqual (std::wstring (L"800K, 40 of 100 used blocks read"), FullSendPanel::DescribeBlocks (drive));
+    }
+
+
+
     //  A disk written from an image counts its blocks written.
     TEST_METHOD (A35InchDiskBeingWritten_CountsBlocksWritten)
     {

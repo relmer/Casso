@@ -76,6 +76,9 @@ private:
     HRESULT             Begin            (Sending & disk);
     HRESULT             Read             (Sending & disk);
     HRESULT             ReadBlockDisk    (Sending & disk);
+    HRESULT             FindUsedBlocks   (Sending & disk, std::vector<bool> & outUsed, bool & outHasDisk);
+    HRESULT             ReadFreeBlocks   (Sending & disk, std::vector<bool> used, bool & outHasDisk);
+    HRESULT             ReadBlockRuns    (Sending & disk, const std::vector<bool> & toRead, uint32_t done, bool & outHasDisk);
     HRESULT             ReadOneBlock     (int drive, uint32_t block, std::vector<Byte> & ioImage, bool & outRead, bool & outHasDisk);
     HRESULT             EjectSent        (const Sending & disk);
     HRESULT             ReadWholeDisk    (int drive, const FullSendCheckedDisk & checked, FullSendImage & ioImage, bool & outSame);

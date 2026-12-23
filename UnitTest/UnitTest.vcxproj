@@ -640,6 +640,7 @@
     <ClCompile Include="CassoLink\FullSendTests.cpp" />
     <ClCompile Include="CassoLink\CassoLinkBlockDeviceTests.cpp" />
     <ClCompile Include="CassoLink\FullSendBlockTests.cpp" />
+    <ClCompile Include="CassoLink\FullSendUsedBlocksTests.cpp" />
     <ClCompile Include="CassoLink\FullSendManifestTests.cpp" />
     <ClCompile Include="DiskCheck\ThumbnailRecordTests.cpp" />
     <ClCompile Include="DiskCheck\ThumbnailStoreTests.cpp" />

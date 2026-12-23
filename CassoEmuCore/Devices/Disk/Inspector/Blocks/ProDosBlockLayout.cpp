@@ -68,6 +68,27 @@ bool ProDosBlockLayout::IsFound (const BlockImage & image, uint32_t & outBlocks)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  ProDosBlockLayout::GetBitmapBlock
+//
+////////////////////////////////////////////////////////////////////////////////
+
+uint32_t ProDosBlockLayout::GetBitmapBlock (const BlockImage & image)
+{
+    Block  key = {};
+
+
+
+    ReadBlock (image, kKeyBlock, key);
+
+    return GetWord (&key[kBitmapPointer]);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  ProDosBlockLayout::MarkBlock
 //
 //  Marks a block as part of a structure and adds its file. A block in a

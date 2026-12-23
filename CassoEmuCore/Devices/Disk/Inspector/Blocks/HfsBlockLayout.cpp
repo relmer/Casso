@@ -100,6 +100,33 @@ void HfsBlockLayout::ReadBlock (const BlockImage & image, uint32_t block, Block 
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  HfsBlockLayout::GetAllocation
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HfsBlockLayout::Allocation HfsBlockLayout::GetAllocation (const BlockImage & image)
+{
+    Block       mdb        = {};
+    Allocation  allocation;
+
+
+
+    ReadBlock (image, kMdbBlock, mdb);
+
+    allocation.bitmapBlock = GetWord (&mdb[kVbmStart]);
+    allocation.firstBlock  = GetWord (&mdb[kAllocStart]);
+    allocation.count       = GetWord (&mdb[kAllocBlocks]);
+    allocation.bytes       = GetLong (&mdb[kAllocSize]);
+
+    return allocation;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  HfsBlockLayout::ReadExtents
 //
 //  An extent record's three extents, each a first allocation block and a

@@ -319,6 +319,36 @@ void FullSendStatus::BeginBlockDisk (int drive, int blocks)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  FullSendStatus::SkipBlocks
+//
+//  The free blocks of a 3.5-inch disk that aren't read. The progress is
+//  measured over the others.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void FullSendStatus::SkipBlocks (int drive, int skipped)
+{
+    std::lock_guard        lock (m_lock);
+    FullSendDriveStatus  & status = GetDrive (drive);
+
+
+
+    if (!status.IsBlockDisk())
+    {
+        return;
+    }
+
+    status.skipped = std::clamp (skipped, 0, status.blocks - 1);
+    status.percent = status.blocksRead * 100 / status.GetBlocksToRead();
+    m_snapshot.revision++;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  FullSendStatus::MarkBlocks
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -335,9 +365,9 @@ void FullSendStatus::MarkBlocks (int drive, int read, int unreadable)
         return;
     }
 
-    status.blocksRead            = std::clamp (read, 0, status.blocks);
+    status.blocksRead            = std::clamp (read, 0, status.GetBlocksToRead());
     status.badBlocks             = std::max (unreadable, 0);
-    status.percent               = status.blocksRead * 100 / status.blocks;
+    status.percent               = status.blocksRead * 100 / status.GetBlocksToRead();
     m_lastMark[GetIndex (drive)] = m_seconds();
     m_snapshot.revision++;
 }
@@ -1088,7 +1118,7 @@ double FullSendStatus::EstimateLeft (size_t index, double now) const
     {
         double  rate = (m_lastMark[index] - drive.started) / drive.blocksRead;
 
-        return std::max (0.0, rate * (drive.blocks - drive.blocksRead) - since);
+        return std::max (0.0, rate * (drive.GetBlocksToRead() - drive.blocksRead) - since);
     }
 
     //  A track with unreadable sectors is retried, and the tracks after it of a

@@ -361,6 +361,7 @@
     <ClCompile Include="CassoLink\FullSend\FullSendProtection.cpp" />
     <ClCompile Include="CassoLink\FullSend\FullSendStatus.cpp" />
     <ClCompile Include="CassoLink\FullSend\FullSendDriveCheck.cpp" />
+    <ClCompile Include="CassoLink\FullSend\FullSendUsedBlocks.cpp" />
     <ClCompile Include="CassoLink\FullSend\FullSendBootResults.cpp" />
     <ClCompile Include="CassoLink\FullSend\FullSendContext.cpp" />
     <ClCompile Include="CassoLink\FullSend\FullSendDiskSend.cpp" />
@@ -2545,6 +2546,7 @@
     <ClInclude Include="CassoLink\FullSend\FullSendContext.h" />
     <ClInclude Include="CassoLink\FullSend\FullSendDiskSend.h" />
     <ClInclude Include="CassoLink\FullSend\FullSendDriveCheck.h" />
+    <ClInclude Include="CassoLink\FullSend\FullSendUsedBlocks.h" />
     <ClInclude Include="CassoLink\FullSend\FullSendFolder.h" />
     <ClInclude Include="CassoLink\FullSend\FullSendLink.h" />
     <ClInclude Include="CassoLink\FullSend\FullSendQuips.h" />

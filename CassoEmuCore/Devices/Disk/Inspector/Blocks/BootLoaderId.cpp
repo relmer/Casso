@@ -34,7 +34,7 @@ static constexpr LPCWSTR s_kpszNoSystemText  = L"UNABLE TO LOAD PRODOS";
 
 std::wstring BootLoaderId::Identify (const BlockImage & image, const BlockMap & map)
 {
-    std::wstring  loader  = L"Unknown loader";
+    std::wstring  loader  = kpszUnknown;
     std::wstring  text;
     std::wstring  version;
     size_t        sosAt   = std::wstring::npos;
