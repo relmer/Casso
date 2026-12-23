@@ -141,6 +141,9 @@ if ($Run) {
 
     $times.WaitSeconds = $timer.Elapsed.TotalSeconds
 
+    #  ShowJobQueue.ps1 gets the start of the work from this file's time.
+    New-Item -ItemType File (Join-Path $Run 'started') | Out-Null
+
     foreach ($phase in $job.Phases) {
         if ($slot) {
             Set-SlotStep $slot $phase.Kind
@@ -411,7 +414,9 @@ try {
     }
 
     Start-CancelWatch
+    $timer  = [System.Diagnostics.Stopwatch]::StartNew()
     $ticket = Wait-JobLane "tree-$($job.WorkName)" 'an earlier job from this worktree'
+    $inLane = $timer.Elapsed.TotalSeconds
 
     $result.Reason = 'The job was stopped before it finished.'
     Clear-OldWork
@@ -433,7 +438,7 @@ try {
     $result.ExitCode  = $exitCode
     $times = Get-Content (Join-Path $jobDir 'times.json') -Raw -ErrorAction Ignore | ConvertFrom-Json
 
-    $result.WaitSeconds = [Math]::Round([double]$times.WaitSeconds, 1)
+    $result.WaitSeconds = [Math]::Round($inLane + $times.WaitSeconds, 1)
     $result.Seconds     = [Math]::Round($timer.Elapsed.TotalSeconds - $times.WaitSeconds, 1)
 
     #  A test job with no passed tests, or with a lost failure, is not a pass.
