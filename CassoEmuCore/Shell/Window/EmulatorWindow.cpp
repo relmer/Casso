@@ -1,4 +1,6 @@
 #include "Pch.h"
+#include "Shell/Components/ShellStateSave.h"
+#include "Shell/SavedImageLoader.h"
 #include "Shell/Components/ShellInput.h"
 
 #include "Core/ThreadName.h"
@@ -1106,6 +1108,11 @@ int EmulatorShell::RunMessageLoop()
                 continue;
             }
 
+            if (m_stateSave->TryProcessDialogMessage (msg))
+            {
+                continue;
+            }
+
             // Suppress the emulator's accelerators while the settings sheet is
             // the active window, so keystrokes meant for it (the color-picker
             // hex field, Ctrl chords) never leak into emulator menu commands.
@@ -1123,7 +1130,7 @@ int EmulatorShell::RunMessageLoop()
             // inspector's are.
             bool  pickerTarget = msg.hwnd != nullptr && m_drivePickers->IsPickerWindow (msg.hwnd);
 
-            if (settingsActive || inspectorTarget || pickerTarget ||
+            if (settingsActive || m_stateSave->IsDialogActive() || inspectorTarget || pickerTarget ||
                 m_debugger->IsDebuggerMessage (msg) ||
                 !m_window->TranslateAcceleratorMessage (msg))
             {
@@ -1391,6 +1398,7 @@ void EmulatorShell::OnDestroy()
     m_printer->StopAndSavePendingStrip();
 
     m_cpuManager.Stop();
+    m_stateSave->CloseDialog();
 
     // The machine is quiet once the CPU thread has stopped. The window is
     // being destroyed, so a failed write is reported in a system box.
@@ -1580,6 +1588,12 @@ DxuiMessageResult EmulatorShell::OnTimer (UINT_PTR timerId)
     if (timerId == (UINT_PTR) AppTimerId::ShellClickRelease)
     {
         m_debugger->GetDivergence().ReleaseMouseAfterClick();
+        return DxuiMessageResult::Handled;
+    }
+
+    if (timerId == (UINT_PTR) AppTimerId::ShellStateSave)
+    {
+        m_stateSave->OnTimer();
         return DxuiMessageResult::Handled;
     }
 
@@ -1868,6 +1882,26 @@ DxuiMessageResult EmulatorShell::OnAppMessage (UINT msg, WPARAM wParam, LPARAM l
         {
             SaveHardDiskImage (change->slot, change->drive, change->path);
             delete change;
+        }
+
+        return DxuiMessageResult::Handled;
+    }
+
+    if (msg == (UINT) AppMessage::ShellStateSaveStarted)
+    {
+        m_stateSave->OnStarted();
+        return DxuiMessageResult::Handled;
+    }
+
+    // A disk whose file changed after the state just loaded was saved.
+    if (msg == (UINT) AppMessage::ShellSavedDiskAsk)
+    {
+        RestoredImage *  image = reinterpret_cast<RestoredImage *> (lParam);
+
+        if (image != nullptr)
+        {
+            m_disks->AskAboutSavedChange (*image);
+            delete image;
         }
 
         return DxuiMessageResult::Handled;

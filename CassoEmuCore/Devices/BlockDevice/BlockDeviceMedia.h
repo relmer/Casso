@@ -5,10 +5,13 @@
 #include "Devices/BlockDevice/IBlockSource.h"
 #include "Devices/BlockDevice/IReplayMedia.h"
 #include "Devices/Disk/IDiskImage.h"
+#include "Devices/Disk/ImageIdentity.h"
+#include "Devices/Disk/ISavedImageDrive.h"
 
 class BlockImageFile;
 class BlockWriteLog;
 class IDiskFileIo;
+struct PackedImage;
 
 
 
@@ -37,7 +40,7 @@ class StateWriter;
 
 
 
-class BlockDeviceMedia : public IReplayMedia
+class BlockDeviceMedia : public IReplayMedia, public ISavedImageDrive
 {
 public:
     static constexpr size_t  kBlockBytes = 512;
@@ -62,8 +65,9 @@ public:
                       const WriteProtectInfo  & hostProtect,
                       std::wstring            & outError);
 
-    //  Writes pending blocks, then releases the file.
+    //  Writes pending blocks, then releases the file. Release writes nothing.
     HRESULT  Detach  ();
+    void     Release ();
 
     //  With history on, the media an attach replaces moves to m_retained,
     //  with its blocks in memory and its path reserved, for a state from
@@ -119,8 +123,10 @@ public:
 
     //  Media that SeatRetained put in the drive from memory goes back to its
     //  file: the file is written to match the media, and writes go to the
-    //  file from then on. When the file doesn't open, or its path is
-    //  attached to another drive, the media stays in memory.
+    //  file from then on. When the file doesn't open, the media
+    //  stays in memory. A file another program changed since the media was on
+    //  it isn't written: without the media's blocks, it fails with
+    //  STG_E_NOTCURRENT.
     HRESULT  ReturnToFile    (IDiskFileIo & fileIo);
     bool     IsInMemoryCopy  () const { return m_isInMemoryCopy; }
 
@@ -132,20 +138,17 @@ public:
     //  are now. The file isn't written.
     HRESULT  CompareWithFile  (IDiskFileIo & fileIo, bool & outIsSame);
 
-    //  Media in memory goes to a new ProDOS-order file at `path`, and writes
-    //  go to that file from then on. A state saved with the media's earlier
-    //  path loads too.
+    //  The media goes to a new ProDOS-order file at `path`, and writes go to
+    //  that file from then on. The file it was on, if any, isn't written. A
+    //  state saved with the media's earlier path loads too.
     HRESULT  SaveToFile      (IDiskFileIo & fileIo, const std::string & path, std::wstring & outError);
-
-    //  The same for media that MountReplayCopy made.
-    HRESULT  SaveCopyToFile  (IDiskFileIo & fileIo, const std::string & path, std::wstring & outError);
 
     HRESULT  ReadBlock  (uint32_t block, std::span<Byte> outBytes);
     HRESULT  WriteBlock (uint32_t block, std::span<const Byte> bytes);
 
     //  Writes the changed blocks to the file. Fails, writing nothing, when
     //  the file changed on the host since it was attached or last flushed.
-    HRESULT  Flush   ();
+    HRESULT  Flush   () override;
 
     bool                       IsAttached        () const { return m_source != nullptr; }
     bool                       IsOnPath          (const IDiskFileIo & fileIo, const std::string & path) const;
@@ -154,6 +157,7 @@ public:
     const WriteProtectInfo   & GetWriteProtect   () const { return m_protect; }
     bool                       HasPendingWrites  () const;
     const std::string        & GetPath           () const { return m_path; }
+    ImageIdentity              GetFileIdentity   () const;
     bool                       HasChangedOnHost  ();
 
     void     SetUserWriteProtected (bool isProtected) { m_protect.userSetting = isProtected; }
@@ -189,6 +193,18 @@ public:
     //  made once and shared by every copy after.
     HRESULT  CopyForReplay   (ReplayBlockMedia & outCopy) override;
     HRESULT  MountReplayCopy (const ReplayBlockMedia & copy) override;
+
+    //  ISavedImageDrive
+    bool                 HasImage          () const override { return IsAttached(); }
+    const std::string  & GetImagePath      () const override { return m_path; }
+    bool                 IsInMemory        () const override { return m_isInMemoryCopy; }
+    HRESULT              SaveImage         (SavedImage & outImage) override;
+    void                 BeginRestore      () override;
+    void                 UndoRestore       () override;
+    void                 CommitRestore     () override;
+    HRESULT              MountSaved        (const SavedImage & saved, std::shared_ptr<const std::vector<Byte>> content) override;
+    HRESULT              ReturnSavedToFile (IDiskFileIo & fileIo, const WriteProtectInfo & hostProtect, bool hasUnflushedWrites) override;
+    HRESULT              SaveBesideFile    (IDiskFileIo & fileIo, std::string & outNewPath) override;
 
     static bool  IsPathAttached (const IDiskFileIo & fileIo, const std::string & path);
 
@@ -249,9 +265,29 @@ private:
     //  The path of a copy in memory is free for an attach to this drive.
     void  ReleaseRetainedPath (const std::string & key);
 
+    //  The file at `path` is as this media left it: its copies in memory get
+    //  the file's identity.
+    void  SetCopiesFileIdentity (const std::string & path, const ImageIdentity & identity);
+
     //  The file the media is on is `file` from now on, written to match the
     //  media.
     HRESULT  MoveToFile (std::unique_ptr<BlockImageFile> file);
+
+    //  What PutOnFile does with a file's contents: take them as the media's
+    //  without reading them, write the media's blocks that differ, or fail
+    //  with STG_E_NOTCURRENT, writing nothing, when any block differs.
+    enum class FileContents
+    {
+        Trust,
+        Write,
+        Compare,
+    };
+
+    //  Puts media in memory on `file`, the one at the media's path.
+    HRESULT  PutOnFile (IDiskFileIo & fileIo, std::unique_ptr<BlockImageFile> file, FileContents contents);
+
+    //  Trades media with another drive's.
+    void     Swap      (BlockDeviceMedia & other);
 
     //  The blocks of a WOZ 2 3.5-inch image in `bytes`.
     HRESULT  DecodeWoz (const std::vector<Byte> & bytes, std::vector<Byte> & outBlocks, std::wstring & outError);
@@ -288,18 +324,27 @@ private:
     //  is empty when the path isn't reserved.
     struct RetainedMedia
     {
-        std::unique_ptr<IBlockSource>  source;
-        std::string                    path;
-        std::string                    pathKey;
-        uint32_t                       blockCount = 0;
-        WriteProtectInfo               protect;
-        std::vector<std::string>       formerPaths;
-        bool                           isInMemory = false;
-        IBlockSource::WrittenBlocks    written;                 // until CommitRetain, for UndoRetain
-        WriteHistory                   history;
+        std::unique_ptr<IBlockSource>       source;
+        std::string                         path;
+        std::string                         pathKey;
+        uint32_t                            blockCount   = 0;
+        WriteProtectInfo                    protect;
+        std::vector<std::string>            formerPaths;
+        bool                                isInMemory   = false;
+        IBlockSource::WrittenBlocks         written;   // until CommitRetain, for UndoRetain
+        WriteHistory                        history;
+        ImageIdentity                       fileIdentity;
+        std::shared_ptr<const PackedImage>  packed;
     };
 
     std::vector<RetainedMedia>        m_retained;
+
+    //  Moves the media in the drive to m_retained, and nothing is flushed.
+    void         MoveToRetained  ();
+
+    //  Replaces retained media's file with its blocks in memory and releases
+    //  the file. Nothing is flushed. False when the blocks can't be read.
+    static bool  TryMoveToMemory (RetainedMedia & kept);
 
     //  The paths the media in the drive had before SaveToFile.
     std::vector<std::string>          m_formerPaths;
@@ -310,4 +355,14 @@ private:
 
     WriteHistory                      m_history;
     bool                              m_isWholeInKeyframes = false;
+
+    //  The file's size and time when media now in memory was last on it.
+    ImageIdentity                       m_fileIdentity;
+
+    //  The blocks as attached, packed by the last save or by the state the
+    //  media came from.
+    std::shared_ptr<const PackedImage>  m_packed;
+
+    //  The media BeginRestore took out of the drive.
+    std::unique_ptr<BlockDeviceMedia>   m_setAside;
 };

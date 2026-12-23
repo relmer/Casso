@@ -6,6 +6,7 @@
 #include "CassoLink/Session/CaptureStamp.h"
 #include "CassoLink/Session/CaptureStream.h"
 #include "CassoLink/Session/CassoLinkDiskTransfer.h"
+#include "CassoLink/Session/TrackCrosstalk.h"
 #include "Devices/Disk/DiskFieldFormat.h"
 #include "Devices/Disk/DiskImage.h"
 #include "Devices/Disk/Rw18Format.h"
@@ -2312,10 +2313,11 @@ std::string CassoLinkCapture::FormatLinkVersions (Byte captureModule)
 //
 //  CassoLinkCapture::BuildWoz
 //
-//  Each whole track's stream, then each other position's: a separate one when it
-//  has one, or its nearest whole track's when it reads the same. A position
-//  up to one past lastPosition that wasn't read has a standard disk's entry:
-//  a quarter track its nearer whole track's stream, a half track none.
+//  Each whole track's stream, then each other position's: a separate one when
+//  it has one, or that of a whole track beside it when it is a read of the
+//  track (FindWholeTrack). A position up to one past lastPosition that wasn't
+//  read has a standard disk's entry: a quarter track its nearer whole track's
+//  stream, a half track none.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -2325,6 +2327,7 @@ HRESULT CassoLinkCapture::BuildWoz (const std::vector<Position> & positions, int
     DiskImage               image;
     std::map<int, Stream>   streams;
     std::map<int, int>      slots;
+    std::map<int, int>      wholes;
     std::set<int>           read;
     std::map<int, size_t>   rotations;
     WozLoader::Edits        edits;
@@ -2413,10 +2416,12 @@ HRESULT CassoLinkCapture::BuildWoz (const std::vector<Position> & positions, int
 
     for (auto & [position, stream] : streams)
     {
-        int  whole = FindWholeTrack (streams, position);
+        int  whole = FindWholeTrack (streams, outResult.unstable, position);
 
         if (whole >= 0)
         {
+            wholes[position] = whole;
+            RemoveNotes (position, outResult);
             continue;
         }
 
@@ -2428,7 +2433,7 @@ HRESULT CassoLinkCapture::BuildWoz (const std::vector<Position> & positions, int
     for (auto & [position, stream] : streams)
     {
         auto  found   = slots.find (position);
-        int   target  = (found != slots.end()) ? found->second : slots[FindWholeTrack (streams, position)];
+        int   target  = (found != slots.end()) ? found->second : slots[wholes[position]];
 
         if (found != slots.end())
         {
@@ -2536,32 +2541,74 @@ Error:
 //
 //  CassoLinkCapture::FindWholeTrack
 //
-//  The whole track below or above a position whose stream is the
-//  position's, below first; -1 for a whole track's position or one with
-//  a separate stream, which a half track read kWholeReads times has.
+//  The whole track below or above a position that the position reads; -1 for
+//  a whole track's position or one with a separate stream. The first with
+//  nearly the same stream is used, except for a half track read kWholeReads
+//  times. Next is one that the position is a noisy read of (TrackCrosstalk),
+//  the one with more of its bits when both are. A track whose reads don't
+//  align isn't used for a noisy read, since its stream is a single read's.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-int CassoLinkCapture::FindWholeTrack (const std::map<int, Stream> & streams, int position)
+int CassoLinkCapture::FindWholeTrack (const std::map<int, Stream> & streams, const std::vector<int> & unstable, int position)
 {
-    auto  mine = streams.find (position);
+    auto       mine      = streams.find (position);
+    const int  sides[]   = { position / 4 * 4, position / 4 * 4 + 4 };
+    int        nearest   = -1;
+    double     mostShare = 0.0;
 
 
 
-    if (position % 4 == 0 || mine == streams.end() || mine->second.separate)
+    if (position % 4 == 0 || mine == streams.end())
     {
         return -1;
     }
 
-    for (int whole : { position / 4 * 4, position / 4 * 4 + 4 })
+    for (int whole : sides)
     {
         auto  found = streams.find (whole);
 
-        if (found != streams.end() && IsSameStream (mine->second.bytes, found->second.bytes))
+        if (!mine->second.separate && found != streams.end() && IsSameStream (mine->second.bytes, found->second.bytes))
         {
             return whole;
         }
     }
 
-    return -1;
+    for (int whole : sides)
+    {
+        auto    found = streams.find (whole);
+        double  share = 0.0;
+
+        if (found == streams.end() || std::ranges::find (unstable, whole) != unstable.end())
+        {
+            continue;
+        }
+
+        if (TrackCrosstalk::IsReadOf (mine->second.bits, found->second.bits, share) && share > mostShare)
+        {
+            nearest   = whole;
+            mostShare = share;
+        }
+    }
+
+    return nearest;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CassoLinkCapture::RemoveNotes
+//
+//  Removes a position's weak bits and replaced sectors from the result, as
+//  the image doesn't have its stream.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void CassoLinkCapture::RemoveNotes (int position, Result & ioResult)
+{
+    std::erase (ioResult.weak, position);
+    std::erase_if (ioResult.replaced, [position] (const std::pair<int, int> & each) { return each.first == position; });
 }

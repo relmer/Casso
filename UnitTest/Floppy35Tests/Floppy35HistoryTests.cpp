@@ -12,6 +12,7 @@
 #include "EmuTests/ReverseSessionRig.h"
 #include "EmuTests/TestMachine.h"
 #include "EmuTests/Woz35Builder.h"
+#include "Floppy35Tests/Sony35TestDrive.h"
 #include "HResultAssert.h"
 #include "Shell/CpuCommandDispatcher.h"
 #include "Shell/CpuManager.h"
@@ -36,108 +37,12 @@ using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 
 namespace Floppy35HistoryTests
 {
+    using namespace Sony35TestDrive;
+
+
     static constexpr int          kSlot         = 5;
     static constexpr uint64_t     kRunCycles    = 60000;
-    static constexpr Byte         kOldMark      = 0xA1;
-    static constexpr Byte         kNewMark      = 0xB2;
-    static constexpr Byte         kWriteMark    = 0x3C;
-    static constexpr size_t       kDiskBytes    = Gcr35Track::kBlocksTwoSides * Gcr35Track::kDataBytes;
-    static constexpr const char * kOldPath      = "old.po";
-    static constexpr const char * kNewPath      = "new.po";
-    static constexpr const char * kWozPath      = "disk.woz";
-    static constexpr int          kCmdMotorOn   = 0x8;
-    static constexpr int          kCmdMotorOff  = 0x9;
-    static constexpr int          kCmdEject     = 0xD;
-    static constexpr uint64_t     kSecondNs     = 1'000'000'000;
-    static constexpr size_t       kTrackSectors = 12;
 
-
-
-    static void  AddFile (FakeDiskFileIo & io, const std::string & path, Byte mark)
-    {
-        io.files[path]  = std::vector<Byte> (kDiskBytes, mark);
-        io.stamps[path] = FileStamp { kDiskBytes, 1 };
-    }
-
-
-    static void  Command (Sony35Drive & drive, int command)
-    {
-        for (bool lstrb : { false, true, false })
-        {
-            drive.SetSel    ((command & 2) != 0);
-            drive.SetPhases ((command & 4) != 0, (command & 8) != 0, (command & 1) != 0, lstrb);
-        }
-    }
-
-
-    //  The first byte of the disk's block 0, read back from its track.
-    static Byte  ReadMark (Sony35Drive & drive)
-    {
-        StateWriter             writer;
-        ReplayBlockMedia        copy;
-        Sony35Drive             reader (0);
-        std::vector<Byte>       cells;
-        std::vector<Byte>       decoded;
-        std::vector<bool>       found;
-        HRESULT                 hr     = S_OK;
-
-
-
-        writer.SetKeyframe (true);
-
-        hr = drive.CopyForReplay (copy);
-        AssertSucceeded (hr, L"CopyForReplay");
-
-        hr = reader.MountReplayCopy (copy);
-        AssertSucceeded (hr, L"MountReplayCopy");
-
-        hr = drive.SaveState (writer);
-        AssertSucceeded (hr, L"SaveState");
-
-        StateReader  state (writer.GetBytes());
-
-        hr = reader.LoadState (state);
-        AssertSucceeded (hr, L"LoadState");
-
-        reader.SetEnabled (true);
-        Command (reader, kCmdMotorOff);
-        Command (reader, kCmdMotorOn);
-        reader.Advance (kSecondNs);
-
-        cells.assign (2 * Gcr35Track::GetTrackBits (0), 0);
-
-        for (Byte & cell : cells)
-        {
-            cell = reader.ReadCell (0);
-        }
-
-        Gcr35Track::DecodeTrack (0, 0, cells, decoded, found);
-        Assert::IsTrue (found.at (0), L"sector 0 decodes");
-
-        return decoded.at (0);
-    }
-
-
-    //  Writes track 0, side 0 full of a byte, and stops the motor, which
-    //  flushes the disk.
-    static void  WriteTrack (Sony35Drive & drive, Byte value)
-    {
-        std::vector<Byte>  data (kTrackSectors * Gcr35Track::kDataBytes, value);
-        std::vector<Byte>  bits;
-
-
-
-        drive.SetEnabled (true);
-        Command (drive, kCmdMotorOn);
-        Gcr35Track::BuildTrack (0, 0, Gcr35Track::kFormatTwoSides, data, bits);
-
-        for (Byte bit : bits)
-        {
-            drive.WriteCell (bit, 0);
-        }
-
-        Command (drive, kCmdMotorOff);
-    }
 
 
     //  The UniDisk 3.5 interface card in slot 5 with two drives, the first
@@ -707,17 +612,38 @@ namespace Floppy35HistoryTests
         //  branch is switched to: its disk goes to a new file. A block image is
         //  read from its file, so a change made with the disk on the file is a
         //  change to the disk, and only a WOZ image is tested with one.
-        TEST_METHOD (ASwitchWithAFileChangedOutsideCassoSavesTheDiskBesideIt)
+        TEST_METHOD (ASwitchWithABlockFileChangedOutsideCassoSavesTheDiskBesideIt)
         {
             std::vector<Byte>  disk    (kDiskBytes, kNewMark);
             std::vector<Byte>  changed (kDiskBytes, kWriteMark);
 
 
 
-            AssertSwitchSavesBesideFile (kNewPath, disk,                       changed,                       false);
+            AssertSwitchSavesBesideFile (kNewPath, disk, changed, false);
+        }
+
+
+        TEST_METHOD (ASwitchWithAWozFileChangedOutsideCassoSavesTheDiskBesideIt)
+        {
+            std::vector<Byte>  disk    (kDiskBytes, kNewMark);
+            std::vector<Byte>  changed (kDiskBytes, kWriteMark);
+
+
+
             AssertSwitchSavesBesideFile (kWozPath, Woz35Builder::Build (disk), Woz35Builder::Build (changed), false);
+        }
+
+
+        TEST_METHOD (ASwitchWithAWozFileChangedWhileTheDiskWasOnItSavesTheDiskBesideIt)
+        {
+            std::vector<Byte>  disk    (kDiskBytes, kNewMark);
+            std::vector<Byte>  changed (kDiskBytes, kWriteMark);
+
+
+
             AssertSwitchSavesBesideFile (kWozPath, Woz35Builder::Build (disk), Woz35Builder::Build (changed), true);
         }
+
 
         //  A replay on a second machine loads a state from before the insert.
         TEST_METHOD (AReplayMachineLoadsAStateFromBeforeAnInsert)

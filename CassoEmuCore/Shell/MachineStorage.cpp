@@ -315,10 +315,17 @@ void MachineStorage::EjectFloppy35Elsewhere (int slot, int drive, const std::str
 
 void MachineStorage::InsertStartupFloppies()
 {
-    VisitFloppies35 ([this] (Sony35Drive & drive)
+    VisitFloppies35 ([this] (Sony35Drive & drive, int, int)
     {
         drive.SetPositionSource ([this] { return m_diskStore.IsRetainingMedia() ? std::optional<uint64_t> (m_diskStore.GetPosition()) : std::nullopt; });
         drive.SetFileVersions   (m_floppy35Versions);
+        drive.SetMoveListener   ([this] (const std::string & path, const std::string & newPath)
+        {
+            if (m_floppy35MovedListener)
+            {
+                m_floppy35MovedListener (path, newPath);
+            }
+        });
     });
 
     for (const StartupFloppy & floppy : m_parts.refs.startupFloppies)
@@ -372,12 +379,109 @@ Error:
 //
 //  MachineStorage::AttachHardDisk
 //
-//  The image before is attached again when the new one fails, so a failed
-//  change is no change.
-//
 ////////////////////////////////////////////////////////////////////////////////
 
 HRESULT MachineStorage::AttachHardDisk (int slot, int drive, const std::string & path, std::wstring & outError)
+{
+    return ChangeHardDisk (slot, drive, path, false, outError);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  MachineStorage::ReloadImage
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT MachineStorage::ReloadImage (bool isHardDisk, int slot, int drive, const std::string & path, std::wstring & outError)
+{
+    HRESULT        hr     = S_OK;
+    Sony35Drive  * target = nullptr;
+
+
+
+    if (isHardDisk)
+    {
+        hr = ChangeHardDisk (slot, drive, path, true, outError);
+        CHR (hr);
+        BAIL_OUT_IF (true, S_OK);
+    }
+
+    target = FindFloppy35 (slot, drive);
+    CBREx (target != nullptr, HRESULT_FROM_WIN32 (ERROR_NOT_FOUND));
+
+    hr = target->ReplaceDisk (GetBlockMediaFileIo(), path, ProbeBlockMedia (path), outError);
+    CHR (hr);
+
+    m_diskStore.NotifyMediaChanged();
+
+Error:
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  MachineStorage::VisitImageDrives
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void MachineStorage::VisitImageDrives (const ImageDriveVisitor & visit)
+{
+    VisitHardDisks  ([&visit] (BlockDeviceMedia & media, int slot, int drive) { visit (media, true, slot, drive); });
+    VisitFloppies35 ([&visit] (Sony35Drive & drive, int slot, int index)      { visit (drive, false, slot, index); });
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  MachineStorage::FindImageDrive
+//
+//  Null for an address without a drive.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+ISavedImageDrive * MachineStorage::FindImageDrive (bool isHardDisk, int slot, int drive)
+{
+    ISavedImageDrive  * found = nullptr;
+
+
+
+    VisitImageDrives ([&] (ISavedImageDrive & candidate, bool isCandidateHardDisk, int candidateSlot, int candidateDrive)
+    {
+        if (isCandidateHardDisk == isHardDisk && candidateSlot == slot && candidateDrive == drive)
+        {
+            found = &candidate;
+        }
+    });
+
+    return found;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  MachineStorage::ChangeHardDisk
+//
+//  The image before is attached again when the new one fails, so a failed
+//  change is no change. A disk in memory has no file to attach again, so it
+//  is retained, and released once the new one is in.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT MachineStorage::ChangeHardDisk (int slot, int drive, const std::string & path, bool isReload, std::wstring & outError)
 {
     HRESULT                 hr          = S_OK;
     HRESULT                 hrPrevious  = S_OK;
@@ -467,7 +571,7 @@ HRESULT MachineStorage::AttachHardDisk (int slot, int drive, const std::string &
     //  With history on, the image the drive already has is written to its
     //  file and stays: detaching it would drop the blocks an earlier state
     //  needs.
-    isSameImage = m_diskStore.IsRetainingMedia() && media->IsOnPath (GetBlockMediaFileIo(), path);
+    isSameImage = !isReload && m_diskStore.IsRetainingMedia() && media->IsOnPath (GetBlockMediaFileIo(), path);
 
     if (isSameImage)
     {
@@ -477,7 +581,7 @@ HRESULT MachineStorage::AttachHardDisk (int slot, int drive, const std::string &
     BAIL_OUT_IF (isSameImage, hr);
 
     previous    = media->GetPath();
-    isRetained  = m_diskStore.IsRetainingMedia() && media->IsAttached();
+    isRetained  = media->IsAttached() && (m_diskStore.IsRetainingMedia() || media->IsInMemoryCopy());
 
     if (!m_diskStore.IsRetainingMedia())
     {
@@ -511,6 +615,11 @@ HRESULT MachineStorage::AttachHardDisk (int slot, int drive, const std::string &
     {
         hrPrevious = media->Attach (GetBlockMediaFileIo(), previous, maxBlocks, ProbeBlockMedia (previous), ignored);
         IGNORE_RETURN_VALUE (hrPrevious, S_OK);
+    }
+
+    if (isRetained && !m_diskStore.IsRetainingMedia())
+    {
+        media->ReleaseRetained();
     }
 
     CHR (hr);
@@ -724,7 +833,9 @@ void MachineStorage::MatchHardDiskImages()
 
 void MachineStorage::ReturnImagesToFiles()
 {
-    auto  returnMedia = [this] (BlockDeviceMedia & media, int slot, int drive)
+    VisitHardDisks ([] (BlockDeviceMedia & media, int, int) { media.ReleaseRetainedFiles(); });
+
+    VisitHardDisks ([this] (BlockDeviceMedia & media, int slot, int drive)
     {
         HRESULT  hr = S_OK;
 
@@ -739,32 +850,7 @@ void MachineStorage::ReturnImagesToFiles()
                 m_hardDiskReturnListener (slot, drive, media.GetPath(), hr);
             }
         }
-    };
-
-
-
-    VisitHardDisks ([] (BlockDeviceMedia & media) { media.ReleaseRetainedFiles(); });
-
-    for (AppleScsiCard * card : m_parts.refs.scsiCards)
-    {
-        for (int id = 0; id < AppleScsiCard::kTargets; id++)
-        {
-            returnMedia (card->GetTarget (id).GetMedia(), card->GetSlot(), id);
-        }
-    }
-
-    for (ProFileCard * card : m_parts.refs.proFileCards)
-    {
-        returnMedia (card->GetDrive().GetMedia(), card->GetDrive().GetSlot(), 0);
-    }
-
-    for (SiderCard * card : m_parts.refs.siderCards)
-    {
-        for (size_t port = 0; port < SiderCard::kPortCount && card->HasDrive (port); port++)
-        {
-            returnMedia (card->GetDrive (port).GetMedia(), card->GetSlot(), (int) port);
-        }
-    }
+    });
 
     ReturnFloppies35ToFiles();
 }
@@ -779,7 +865,7 @@ void MachineStorage::ReturnImagesToFiles()
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void MachineStorage::VisitFloppies35 (const std::function<void (Sony35Drive &)> & visit)
+void MachineStorage::VisitFloppies35 (const std::function<void (Sony35Drive & drive, int slot, int index)> & visit)
 {
     Sony35Drive  * drive = nullptr;
 
@@ -793,7 +879,7 @@ void MachineStorage::VisitFloppies35 (const std::function<void (Sony35Drive &)> 
 
             if (drive != nullptr)
             {
-                visit (*drive);
+                visit (*drive, s, d);
             }
         }
     }
@@ -814,9 +900,9 @@ void MachineStorage::VisitFloppies35 (const std::function<void (Sony35Drive &)> 
 
 void MachineStorage::ReturnFloppies35ToFiles()
 {
-    VisitFloppies35 ([] (Sony35Drive & drive) { drive.ReleaseReplacedFiles(); });
+    VisitFloppies35 ([] (Sony35Drive & drive, int, int) { drive.ReleaseReplacedFiles(); });
 
-    VisitFloppies35 ([this] (Sony35Drive & drive)
+    VisitFloppies35 ([this] (Sony35Drive & drive, int, int)
     {
         std::string  path    = drive.GetImagePath();
         std::string  newPath;
@@ -900,8 +986,8 @@ Error:
 
 void MachineStorage::NoteKeyframe (uint64_t id)
 {
-    VisitHardDisks  ([id] (BlockDeviceMedia & media) { media.NoteKeyframe (id); });
-    VisitFloppies35 ([id] (Sony35Drive & drive)      { drive.NoteKeyframe (id); });
+    VisitHardDisks  ([id] (BlockDeviceMedia & media, int, int) { media.NoteKeyframe (id); });
+    VisitFloppies35 ([id] (Sony35Drive & drive, int, int)      { drive.NoteKeyframe (id); });
 }
 
 
@@ -916,8 +1002,8 @@ void MachineStorage::NoteKeyframe (uint64_t id)
 
 void MachineStorage::PruneRetainedImages (std::span<const uint64_t> ids)
 {
-    VisitHardDisks  ([ids] (BlockDeviceMedia & media) { media.PruneRetained (ids); });
-    VisitFloppies35 ([ids] (Sony35Drive & drive)      { drive.PruneHistory  (ids); });
+    VisitHardDisks  ([ids] (BlockDeviceMedia & media, int, int) { media.PruneRetained (ids); });
+    VisitFloppies35 ([ids] (Sony35Drive & drive, int, int)      { drive.PruneHistory  (ids); });
 }
 
 
@@ -932,7 +1018,7 @@ void MachineStorage::PruneRetainedImages (std::span<const uint64_t> ids)
 
 void MachineStorage::ForkImageHistory()
 {
-    VisitHardDisks ([] (BlockDeviceMedia & media) { media.ForkHistory(); });
+    VisitHardDisks ([] (BlockDeviceMedia & media, int, int) { media.ForkHistory(); });
 }
 
 
@@ -951,8 +1037,8 @@ bool MachineStorage::IsImageHistorySavable()
 
 
 
-    VisitHardDisks  ([&isSavable] (BlockDeviceMedia & media) { isSavable = isSavable && media.IsHistorySavable(); });
-    VisitFloppies35 ([&isSavable] (Sony35Drive & drive)      { isSavable = isSavable && drive.IsHistorySavable(); });
+    VisitHardDisks  ([&isSavable] (BlockDeviceMedia & media, int, int) { isSavable = isSavable && media.IsHistorySavable(); });
+    VisitFloppies35 ([&isSavable] (Sony35Drive & drive, int, int)      { isSavable = isSavable && drive.IsHistorySavable(); });
 
     return isSavable;
 }
@@ -971,7 +1057,7 @@ void MachineStorage::SaveImageHistory (std::span<const uint64_t> ids, SavedImage
 {
     outImages = {};
 
-    VisitHardDisks ([ids, &outImages] (BlockDeviceMedia & media)
+    VisitHardDisks ([ids, &outImages] (BlockDeviceMedia & media, int, int)
     {
         SavedImageHistory::HardDisk  & saved = outImages.hardDisks.emplace_back();
 
@@ -980,7 +1066,7 @@ void MachineStorage::SaveImageHistory (std::span<const uint64_t> ids, SavedImage
         media.SaveHistory (ids, saved.version, saved.keyframeVersions);
     });
 
-    VisitFloppies35 ([&outImages] (Sony35Drive & drive) { outImages.floppy35Ids.push_back (drive.GetMediaId()); });
+    VisitFloppies35 ([&outImages] (Sony35Drive & drive, int, int) { outImages.floppy35Ids.push_back (drive.GetMediaId()); });
 }
 
 
@@ -1003,8 +1089,8 @@ HRESULT MachineStorage::RestoreImageHistory (uint64_t firstId, size_t count, con
 
 
 
-    VisitHardDisks  ([&hardDisks] (BlockDeviceMedia & media) { hardDisks.push_back (&media); });
-    VisitFloppies35 ([&floppies] (Sony35Drive & drive)       { floppies.push_back  (&drive); });
+    VisitHardDisks  ([&hardDisks] (BlockDeviceMedia & media, int, int) { hardDisks.push_back (&media); });
+    VisitFloppies35 ([&floppies] (Sony35Drive & drive, int, int)       { floppies.push_back  (&drive); });
 
     hasDrives = hardDisks.size() == images.hardDisks.size() && floppies.size() == images.floppy35Ids.size();
     CBREx (hasDrives, HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));
@@ -1043,8 +1129,8 @@ Error:
 
 void MachineStorage::StopImageHistory()
 {
-    VisitHardDisks  ([] (BlockDeviceMedia & media) { media.StopHistory(); });
-    VisitFloppies35 ([] (Sony35Drive & drive)      { drive.PruneHistory ({}); });
+    VisitHardDisks  ([] (BlockDeviceMedia & media, int, int) { media.StopHistory(); });
+    VisitFloppies35 ([] (Sony35Drive & drive, int, int)      { drive.PruneHistory ({}); });
 
     ReturnFloppies35ToFiles();
 }
@@ -1065,9 +1151,9 @@ size_t MachineStorage::GetImageHistoryBytes()
 
 
 
-    VisitHardDisks ([&bytes] (BlockDeviceMedia & media) { bytes += media.GetHistoryBytes(); });
+    VisitHardDisks ([&bytes] (BlockDeviceMedia & media, int, int) { bytes += media.GetHistoryBytes(); });
 
-    VisitFloppies35 ([&bytes] (Sony35Drive & drive) { bytes += drive.GetHistoryBytes(); });
+    VisitFloppies35 ([&bytes] (Sony35Drive & drive, int, int) { bytes += drive.GetHistoryBytes(); });
 
     return bytes;
 }
@@ -1082,26 +1168,26 @@ size_t MachineStorage::GetImageHistoryBytes()
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void MachineStorage::VisitHardDisks (const std::function<void (BlockDeviceMedia &)> & visit)
+void MachineStorage::VisitHardDisks (const std::function<void (BlockDeviceMedia & media, int slot, int drive)> & visit)
 {
     for (AppleScsiCard * card : m_parts.refs.scsiCards)
     {
         for (int id = 0; id < AppleScsiCard::kTargets; id++)
         {
-            visit (card->GetTarget (id).GetMedia());
+            visit (card->GetTarget (id).GetMedia(), card->GetSlot(), id);
         }
     }
 
     for (ProFileCard * card : m_parts.refs.proFileCards)
     {
-        visit (card->GetDrive().GetMedia());
+        visit (card->GetDrive().GetMedia(), card->GetDrive().GetSlot(), 0);
     }
 
     for (SiderCard * card : m_parts.refs.siderCards)
     {
         for (size_t port = 0; port < SiderCard::kPortCount && card->HasDrive (port); port++)
         {
-            visit (card->GetDrive (port).GetMedia());
+            visit (card->GetDrive (port).GetMedia(), card->GetSlot(), (int) port);
         }
     }
 }
@@ -1257,6 +1343,7 @@ void MachineStorage::AddDisk2Roms (int cardSlot, std::vector<Byte> rom16, std::v
     roms.rom13    = std::move (rom13);
     roms.device   = device;
 
+    m_bootRoms.push_back  ({ roms.rom16, roms.rom13 });
     m_disk2Roms.push_back (std::move (roms));
 }
 
@@ -1273,6 +1360,7 @@ void MachineStorage::AddDisk2Roms (int cardSlot, std::vector<Byte> rom16, std::v
 void MachineStorage::ClearDisk2Roms()
 {
     m_disk2Roms.clear();
+    m_bootRoms.clear();
 }
 
 

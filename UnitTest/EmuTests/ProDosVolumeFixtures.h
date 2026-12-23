@@ -38,6 +38,7 @@ public:
 
     static constexpr size_t  kBlockBytes       = 512;
     static constexpr size_t  kPointersPerIndex = 256;
+    static constexpr size_t  kSparseFileBytes  = 5 * kBlockBytes;
 
     static constexpr Byte    kStorageSeedling = 0x10;
 
@@ -64,4 +65,5 @@ public:
     static vector<Byte>  MakeVolumeWithCrossLinkedFiles    (vector<Byte> & outSurvivorBytes, Word & outSharedBlock);
     static void          MarkFree                          (vector<Byte> & vol, uint32_t block, bool isFree);
     static vector<Byte>  MakeVolumeWithSubdirectory        ();
+    static void          WriteSparseFile                   (vector<Byte> & ioVolume, const std::string & name);
 };

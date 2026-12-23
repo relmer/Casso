@@ -180,10 +180,16 @@ function New-Snapshot {
 #  the ones in the boot inventory, and those with a path in a test's source.
 #
 function Get-DownloadFile {
-    $inventory = Get-Content -LiteralPath (Join-Path $repoRoot 'ScenarioTests\BootInventory.tsv') -Encoding utf8 |
-                 ForEach-Object { , ($_ -split "`t") } |
-                 Where-Object { $_[0] -eq 'downloads' } |
-                 ForEach-Object { $_[1] }
+    $path      = Join-Path $repoRoot 'ScenarioTests\BootInventory.tsv'
+    $inventory = @()
+
+    #  Older branches don't have the inventory.
+    if (Test-Path -LiteralPath $path) {
+        $inventory = Get-Content -LiteralPath $path -Encoding utf8 |
+                     ForEach-Object { , ($_ -split "`t") } |
+                     Where-Object { $_[0] -eq 'downloads' } |
+                     ForEach-Object { $_[1] }
+    }
 
     $others = @(
         'Casso Full Send/0005.dsk'                                                          # RealPascalCpmDiskTests

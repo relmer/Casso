@@ -10,7 +10,6 @@ using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 static constexpr size_t    s_kStretchStateBytes = 256;
 static constexpr uint64_t  s_kStretchInterval   = 1000;
 static constexpr uint64_t  s_kStretchStride     = 10;
-static constexpr size_t    s_kStretchGapEvery   = 7;
 
 
 
@@ -20,7 +19,7 @@ static constexpr size_t    s_kStretchGapEvery   = 7;
 //
 //  KeyframeStretchesTests
 //
-//  The stretch list and its runs follow the keyframe store at both ends: a
+//  The stretch list follows the keyframe store at both ends: a
 //  sync makes a stretch only for a keyframe added since the last one, and
 //  after every kind of change the lists match a rebuild from the whole
 //  store.
@@ -66,7 +65,7 @@ public:
     }
 
 
-    //  Adds with gaps, a budget that drops the oldest, a trim by cycle, a
+    //  Adds, a budget that drops the oldest, a trim by cycle, a
     //  trim by position and a clear that starts over: the lists match a
     //  rebuild after each.
     TEST_METHOD (SyncMatchesARebuildAfterEveryKindOfChange)
@@ -87,11 +86,6 @@ public:
         {
             hr = store.Add (next * s_kStretchStride, next * s_kStretchInterval, MakeState (next));
             AssertSucceeded (hr, L"Add");
-
-            if (i % s_kStretchGapEvery == 0 && i > 0)
-            {
-                store.MarkNewestGap (next * s_kStretchStride - s_kStretchStride / 2);
-            }
 
             stretches.Sync (&store);
             AssertMatchesRebuild (store, stretches, L"after an add");
@@ -128,7 +122,7 @@ public:
 
         store.Clear();
         stretches.Sync (&store);
-        Assert::IsTrue (stretches.GetStretches().empty() && stretches.GetRuns().empty(), L"a cleared store has no stretches");
+        Assert::IsTrue (stretches.GetStretches().empty(), L"a cleared store has no stretches");
 
         for (i = 0; i < 20; i++, next++)
         {
@@ -189,12 +183,10 @@ private:
     }
 
 
-    //  Every stretch made from the store, and the runs joined from them where
-    //  no gap lies between.
+    //  Every stretch made from the store.
     static void AssertMatchesRebuild (const KeyframeStore & store, const KeyframeStretches & stretches, LPCWSTR when)
     {
         std::vector<DebugEventBounds>  rebuilt;
-        std::vector<DebugEventBounds>  runs;
         size_t                         i        = 0;
 
 
@@ -204,20 +196,6 @@ private:
             rebuilt.push_back (KeyframeStretches::MakeStretch (store, i));
         }
 
-        for (const DebugEventBounds & each : rebuilt)
-        {
-            if (!runs.empty() && !runs.back().hasGapAfter)
-            {
-                runs.back().endPosition = each.endPosition;
-                runs.back().hasGapAfter = each.hasGapAfter;
-            }
-            else
-            {
-                runs.push_back (each);
-            }
-        }
-
         Assert::IsTrue (std::ranges::equal (rebuilt, stretches.GetStretches()), std::format (L"stretches {}", when).c_str());
-        Assert::IsTrue (std::ranges::equal (runs,    stretches.GetRuns()),      std::format (L"runs {}", when).c_str());
     }
 };

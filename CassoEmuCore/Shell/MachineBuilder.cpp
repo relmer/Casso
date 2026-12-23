@@ -1240,7 +1240,8 @@ void MachineBuilder::WireLanguageCard()
 //
 //  Starts the background printer drain on the host's ring, seeding it with
 //  this machine's persisted pending strip if one exists. A missing
-//  or corrupt sidecar falls back to empty paper. Symmetric save is in
+//  or corrupt sidecar falls back to empty paper, and a temporary machine
+//  starts with empty paper. Symmetric save is in
 //  SwitchMachine teardown and OnDestroy. A drain already running is left
 //  as it is, so the printer can move between connectors mid-page.
 //
@@ -1249,14 +1250,17 @@ void MachineBuilder::WireLanguageCard()
 void MachineBuilder::StartPrinterDrain (MachineHost & host, PrinterWorker * worker, uint64_t * autoOpenActivity)
 {
     PrintRaster  pending;
-    HRESULT      hrLoad   = S_OK;
+    HRESULT      hrLoad   = E_FAIL;
     bool         starting = worker != nullptr && !worker->IsRunning();
 
 
 
     if (starting)
     {
-        hrLoad = PrintJobStore::Load (host.GetPendingPrintDir(), pending);
+        if (!host.GetConfig().isTemporary)
+        {
+            hrLoad = PrintJobStore::Load (host.GetPendingPrintDir(), pending);
+        }
 
         worker->Start (host.GetPrinterRing(), SUCCEEDED (hrLoad) ? std::move (pending) : PrintRaster());
 

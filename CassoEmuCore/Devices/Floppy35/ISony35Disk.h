@@ -7,6 +7,8 @@ class IDiskFileIo;
 struct ReplayBlockMedia;
 class StateReader;
 class StateWriter;
+struct SavedImage;
+struct WriteProtectInfo;
 
 
 
@@ -44,8 +46,9 @@ public:
     //  writes the disk to its file.
     virtual HRESULT  Flush         (const Tracks & tracks, std::set<int> & dirty) = 0;
 
-    //  Releases the disk's file, after a flush.
+    //  Releases the disk's file, after a flush. Release writes nothing.
     virtual HRESULT  Detach        () = 0;
+    virtual void     Release       () = 0;
 
     virtual HRESULT  SaveState     (StateWriter & writer) const = 0;
     virtual HRESULT  LoadState     (StateReader & reader) = 0;
@@ -59,11 +62,17 @@ public:
     virtual bool     IsInMemory    () const = 0;
     virtual HRESULT  ReturnToFile  (IDiskFileIo & fileIo, bool isFileChanged) = 0;
 
-    //  A disk in memory written to a new file at `path`, which its writes go
-    //  to from then on. A state saved with the earlier path loads too.
+    //  The disk written to a new file at `path`, which its writes go to from
+    //  then on. The file it was on, if any, isn't written. A state saved with
+    //  the earlier path loads too.
     virtual HRESULT  SaveToNewFile (IDiskFileIo & fileIo, const std::string & path) = 0;
 
     //  Whether another program changed the disk's file since the disk was
     //  read from it or last written to it.
     virtual bool     HasChangedOnHost () = 0;
+
+    //  The disk for a machine state, and a state's disk in memory put back on
+    //  its file, as ISavedImageDrive has them.
+    virtual HRESULT  SaveImage         (SavedImage & outImage) = 0;
+    virtual HRESULT  ReturnSavedToFile (IDiskFileIo & fileIo, const WriteProtectInfo & hostProtect, bool hasUnflushedWrites) = 0;
 };

@@ -352,6 +352,7 @@
     <ClCompile Include="Ui\Debugger\FieldDialogPanel.cpp" />
     <ClCompile Include="Debugger\DisassemblyLineList.cpp" />
     <ClCompile Include="Ui\Debugger\ReplayProgressDialog.cpp" />
+    <ClCompile Include="Ui\StateSaveProgressDialog.cpp" />
     <ClCompile Include="Ui\Debugger\UndoText.cpp" />
     <ClCompile Include="Ui\Debugger\TextDialog.cpp" />
     <ClCompile Include="Ui\Debugger\MemoryFileDialog.cpp" />
@@ -700,6 +701,7 @@
     <ClCompile Include="CassoLink\LinkedDisk.cpp" />
     <ClCompile Include="CassoLink\CassoLinkSession.cpp" />
     <ClCompile Include="CassoLink\Session\CassoLinkConnector.cpp" />
+    <ClCompile Include="CassoLink\Session\TrackCrosstalk.cpp" />
     <ClCompile Include="CassoLink\Session\TrackMeasures.cpp" />
     <ClCompile Include="CassoLink\Session\CassoLinkDiskTransfer.cpp" />
     <ClCompile Include="CassoLink\Session\TrackVerifier.cpp" />
@@ -1617,6 +1619,7 @@
     <ClCompile Include="Devices\Disk\Store\DiskSourceFormat.cpp" />
     <ClCompile Include="Devices\Disk\ImageIdentity.cpp" />
     <ClCompile Include="Devices\Disk\ChangePrompt.cpp" />
+    <ClCompile Include="Devices\Disk\PackedImage.cpp" />
     <ClCompile Include="Devices\Disk\PreservedCopy.cpp" />
     <ClCompile Include="Seams\Win32IntentChannel.cpp" />
     <ClCompile Include="Seams\Win32HostDialogs.cpp" />
@@ -1965,6 +1968,8 @@
     <ClCompile Include="Shell\MachineStorage.cpp" />
     <ClCompile Include="Shell\MachineTape.cpp" />
     <ClCompile Include="Shell\MachineStateFile.cpp" />
+    <ClCompile Include="Shell\SavedImageLoader.cpp" />
+    <ClCompile Include="Shell\StateSaveProgress.cpp" />
     <ClCompile Include="Shell\MachineConnectors.cpp" />
     <ClCompile Include="Shell\MachineRomIdentity.cpp" />
     <ClCompile Include="Shell\MachineStateStream.cpp" />
@@ -2013,6 +2018,8 @@
     <ClCompile Include="Shell\Components\ShellMouseInput.cpp" />
     <ClCompile Include="Shell\EmulatorShellInputHost.cpp" />
     <ClCompile Include="Shell\Components\ShellDisks.cpp" />
+    <ClCompile Include="Shell\Components\ShellDisksRestore.cpp" />
+    <ClCompile Include="Shell\Components\ShellStateSave.cpp" />
     <ClCompile Include="Shell\EmulatorShellPrefs.cpp" />
     <ClCompile Include="Shell\EmulatorShellDialogs.cpp" />
     <ClCompile Include="Shell\Components\ShellAudio.cpp" />
@@ -2054,6 +2061,7 @@
     <ClCompile Include="Seams\Win32NetworkChanges.cpp" />
     <ClCompile Include="Devices\Network\W5100.cpp" />
     <ClCompile Include="Config\LaunchPlacement.cpp" />
+    <ClCompile Include="Config\TemporaryLaunchCheck.cpp" />
     <ClCompile Include="Config\MachinePickerModel.cpp" />
     <ClCompile Include="Config\MacAddress.cpp" />
     <ClCompile Include="Config\StockMachines.cpp" />
@@ -2076,6 +2084,7 @@
     </ClCompile>
     <ClCompile Include="Devices\BlockDevice\BlockDeviceCatalog.cpp" />
     <ClCompile Include="Devices\BlockDevice\BlockDeviceMedia.cpp" />
+    <ClCompile Include="Devices\BlockDevice\BlockDeviceMediaRestore.cpp" />
     <ClCompile Include="Devices\BlockDevice\BlockWriteLog.cpp" />
     <ClCompile Include="Devices\BlockDevice\FileBlockSource.cpp" />
     <ClCompile Include="Devices\BlockDevice\MemoryBlockSource.cpp" />
@@ -2096,6 +2105,7 @@
     <ClCompile Include="Devices\Floppy35\HostFileVersions.cpp" />
     <ClCompile Include="Devices\Floppy35\Sony35DiskHistory.cpp" />
     <ClCompile Include="Devices\Floppy35\Sony35Drive.cpp" />
+    <ClCompile Include="Devices\Floppy35\Sony35DriveRestore.cpp" />
     <ClCompile Include="Devices\Floppy35\Sony35BlockDisk.cpp" />
     <ClCompile Include="Devices\Floppy35\Sony35WozDisk.cpp" />
     <ClCompile Include="Devices\Floppy35\Iwm.cpp" />
@@ -2336,6 +2346,7 @@
     <ClInclude Include="Ui\Debugger\FieldDialogPanel.h" />
     <ClInclude Include="Debugger\DisassemblyLineList.h" />
     <ClInclude Include="Ui\Debugger\ReplayProgressDialog.h" />
+    <ClInclude Include="Ui\StateSaveProgressDialog.h" />
     <ClInclude Include="Ui\Debugger\UndoText.h" />
     <ClInclude Include="Ui\Debugger\TextDialog.h" />
     <ClInclude Include="Ui\Debugger\MemoryFileDialog.h" />
@@ -3268,7 +3279,10 @@
     <ClInclude Include="Devices\Disk\ImageIdentity.h" />
     <ClInclude Include="Devices\Disk\StateLoadKind.h" />
     <ClInclude Include="Devices\Disk\ChangePrompt.h" />
+    <ClInclude Include="Devices\Disk\ISavedImageDrive.h" />
+    <ClInclude Include="Devices\Disk\PackedImage.h" />
     <ClInclude Include="Devices\Disk\PreservedCopy.h" />
+    <ClInclude Include="Devices\Disk\SavedImage.h" />
     <ClInclude Include="Devices\Disk\Win32ImageWatcher.h" />
     <ClInclude Include="Seams\IIntentChannel.h" />
     <ClInclude Include="Seams\Win32IntentChannel.h" />
@@ -3368,6 +3382,7 @@
     <ClInclude Include="CassoLink\LinkedDisk.h" />
     <ClInclude Include="CassoLink\CassoLinkSession.h" />
     <ClInclude Include="CassoLink\Session\CassoLinkConnector.h" />
+    <ClInclude Include="CassoLink\Session\TrackCrosstalk.h" />
     <ClInclude Include="CassoLink\Session\TrackMeasures.h" />
     <ClInclude Include="CassoLink\Session\CassoLinkDiskTransfer.h" />
     <ClInclude Include="CassoLink\Session\TrackVerifier.h" />
@@ -3827,6 +3842,8 @@
     <ClInclude Include="Shell\MachineStorage.h" />
     <ClInclude Include="Shell\MachineTape.h" />
     <ClInclude Include="Shell\MachineStateFile.h" />
+    <ClInclude Include="Shell\SavedImageLoader.h" />
+    <ClInclude Include="Shell\StateSaveProgress.h" />
     <ClInclude Include="Shell\MachineConnectors.h" />
     <ClInclude Include="Shell\MachineRomIdentity.h" />
     <ClInclude Include="Shell\MachineStateStream.h" />
@@ -3874,6 +3891,7 @@
     <ClInclude Include="Ui\Chrome\RewindBar.h" />
     <ClInclude Include="Shell\Components\ShellDeskScene.h" />
     <ClInclude Include="Shell\Components\ShellDisks.h" />
+    <ClInclude Include="Shell\Components\ShellStateSave.h" />
     <ClInclude Include="Shell\Components\ShellPrinter.h" />
     <ClInclude Include="Shell\Components\ShellNetworkCard.h" />
     <ClInclude Include="Shell\Components\ShellSerialCard.h" />
@@ -3926,6 +3944,7 @@
     <ClInclude Include="Devices\Network\W5100Registers.h" />
     <ClInclude Include="Devices\Network\IW5100Backend.h" />
     <ClInclude Include="Config\LaunchPlacement.h" />
+    <ClInclude Include="Config\TemporaryLaunchCheck.h" />
     <ClInclude Include="Config\MachinePickerModel.h" />
     <ClInclude Include="Config\MacAddress.h" />
     <ClInclude Include="Config\StockMachineList.h" />

@@ -15,6 +15,7 @@
 #include "Machines/Apple2/Common/Disk2AudioSource.h"
 #include "Machines/Apple2/Common/Disk2Controller.h"
 #include "Machines/Apple2/Common/NibbleFormat.h"
+#include "Machines/Apple2/Common/ThirteenSectorCodec.h"
 #include "Core/StateHash.h"
 #include "Core/TextEncoding.h"
 #include "Shell/MachineRomIdentity.h"
@@ -31,6 +32,7 @@ static constexpr int       s_kDiskDrive         = 0;
 static constexpr int       s_kMockingboardSlot  = 4;
 static constexpr size_t    s_kPatternStep       = 7;
 static constexpr Word      s_kSlotRomByte       = 0xC600;
+static constexpr Word      s_kBootRomDifference = 4;    // the first byte the two Disk II boot ROMs differ in
 
 static constexpr const char * s_kMachineIds[] =
 {
@@ -464,6 +466,84 @@ public:
         Assert::IsTrue (patched, L"the slot 6 ROM must take a patch");
 
         Assert::AreNotEqual<uint64_t> (second, machine.GetRomIdentity(), L"and so does a patched slot ROM");
+    }
+
+
+    //  A 13-sector disk in drive 1 swaps the boot ROM. The identity doesn't
+    //  change, so a state saved with either ROM loads with the other.
+    TEST_METHOD (TheRomIdentityIsTheSameWithThe13SectorBootRom)
+    {
+        for (const char * id : { "Apple2Plus", "Apple2eEnhanced", "Apple2c" })
+        {
+            TestMachine        machine (id);
+            TestMachine        fresh   (id);
+            std::wstring       label   = TextEncoding::NarrowToWide (id);
+            std::vector<Byte>  flat    (ThirteenSectorCodec::kImageByteSize, 0x5A);
+            Byte               before  = machine.GetMemoryBus().ReadByte (s_kSlotRomByte + s_kBootRomDifference);
+            uint64_t           sixteen = machine.GetRomIdentity();
+            HRESULT            hr      = S_OK;
+
+
+
+            hr = machine.GetDiskStore().MountFromBytes (s_kDiskSlot, s_kDiskDrive, "", DiskFormat::D13, flat);
+            AssertSucceeded (hr, L"mounting the 13-sector disk");
+
+            Assert::AreNotEqual (before, machine.GetMemoryBus().ReadByte (s_kSlotRomByte + s_kBootRomDifference), (label + L": the 13-sector boot ROM is in").c_str());
+            Assert::AreEqual    (sixteen, machine.GetRomIdentity(), label.c_str());
+            Assert::IsTrue      (fresh.HasRomIdentity   (machine.GetRomIdentity()), label.c_str());
+            Assert::IsTrue      (machine.HasRomIdentity (fresh.GetRomIdentity()),   label.c_str());
+        }
+    }
+
+
+    //  An earlier build hashed the 13-sector boot ROM as it is.
+    TEST_METHOD (AnIdentityWithThe13SectorBootRomHashedAsItIsMatches)
+    {
+        for (const char * id : { "Apple2eEnhanced", "Apple2c" })
+        {
+            TestMachine            machine (id);
+            TestMachine            fresh   (id);
+            TestMachine            other   ("Apple2e");
+            std::vector<Byte>      flat    (ThirteenSectorCodec::kImageByteSize, 0x5A);
+            MachineRomIdentity     plain;
+            uint64_t               old     = 0;
+            HRESULT                hr      = S_OK;
+
+
+
+            hr = machine.GetDiskStore().MountFromBytes (s_kDiskSlot, s_kDiskDrive, "", DiskFormat::D13, flat);
+            AssertSucceeded (hr, L"mounting the 13-sector disk");
+
+            old = plain.Get (machine.GetOwnedDevices(), machine.GetMmu()->GetCxxxRouter(), machine.GetApple2cRomBank(), {});
+
+            Assert::AreNotEqual (machine.GetRomIdentity(), old, TextEncoding::NarrowToWide (id).c_str());
+            Assert::IsTrue      (fresh.HasRomIdentity (old), TextEncoding::NarrowToWide (id).c_str());
+            Assert::IsFalse     (other.HasRomIdentity (old), L"another machine's ROMs");
+        }
+    }
+
+
+    //  The swap replaces a boot ROM the debugger patched, so the patched
+    //  ROM's identity no longer applies.
+    TEST_METHOD (SwappingTheBootRomComputesTheRomIdentityAgain)
+    {
+        TestMachine        machine ("Apple2eEnhanced");
+        CxxxRomRouter    * router  = machine.GetMmu()->GetCxxxRouter();
+        std::vector<Byte>  flat    (ThirteenSectorCodec::kImageByteSize, 0x5A);
+        uint64_t           clean   = machine.GetRomIdentity();
+        bool               patched = false;
+        HRESULT            hr      = S_OK;
+
+
+
+        patched = router->TryPatch (s_kSlotRomByte, static_cast<Byte> (~router->GetSlotRom (s_kDiskSlot)[0]));
+        Assert::IsTrue      (patched, L"the slot 6 ROM must take a patch");
+        Assert::AreNotEqual (clean, machine.GetRomIdentity(), L"the patched ROM");
+
+        hr = machine.GetDiskStore().MountFromBytes (s_kDiskSlot, s_kDiskDrive, "", DiskFormat::D13, flat);
+        AssertSucceeded (hr, L"mounting the 13-sector disk");
+
+        Assert::AreEqual (clean, machine.GetRomIdentity(), L"the 13-sector ROM in its place");
     }
 
 

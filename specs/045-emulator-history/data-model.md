@@ -117,7 +117,7 @@ The keys are the ones the debugger's options used, so builds that share the pref
 
 The budget's range is `HistorySettings::kMinBudgetMb` to `kMaxBudgetMb`.
 
-## Saved history (new: a section of `MachineStateFile` version 4)
+## Saved history (new: a section of `MachineStateFile` version 6)
 
 The byte layout is in [contracts/saved-history-format.md](contracts/saved-history-format.md).
 

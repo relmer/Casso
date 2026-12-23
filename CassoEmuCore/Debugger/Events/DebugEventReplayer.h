@@ -22,9 +22,7 @@
 //  scrolling back and forth replays nothing twice.
 //
 //  A stretch whose keyframe was taken with other disks in the bays cannot
-//  be replayed; its span has an Unavailable entry at its start. A stretch
-//  that ends at a gap in recording is followed by a Gap entry where
-//  recording resumed.
+//  be replayed; its span has an Unavailable entry at its start.
 //
 //  Used on the thread that runs the machine.
 //
@@ -129,13 +127,6 @@ public:
         {
             const DebugEventBounds  & bounds  = m_stretches[i];
             Rebuilt                 * rebuilt = nullptr;
-
-            //  Recording resumed where this stretch begins; a gap within the
-            //  cache's span is an entry in the cache.
-            if (i > 0 && m_stretches[i - 1].hasGapAfter && IsWithin (bounds.startPosition, from, std::min (to, covered)))
-            {
-                out.push_back (Entry { DebugEventEntryKind::Gap, bounds.startPosition, 0, T {} });
-            }
 
             if (!IsNeeded (bounds, from, std::min (to, covered)))
             {

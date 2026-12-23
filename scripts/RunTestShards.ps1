@@ -54,6 +54,10 @@
     CASSO_TEST_RESULTS_DIR, which RunMergeGate.ps1 sets to its log directory,
     else %TEMP%\CassoTestResults.
 
+.PARAMETER RunName
+    The TRX folder and the merged CSV in -ResultsDirectory get this name.
+    Default: <Dll>-<Config>-<time>.
+
 .EXAMPLE
     .\RunTestShards.ps1 -TestDll x64\Debug\UnitTest.dll, x64\Debug\DebuggerUnitTest.dll
 #>
@@ -68,6 +72,8 @@ param(
     [string]$Filter = '',
 
     [string]$ResultsDirectory = '',
+
+    [string]$RunName = '',
 
     [int]$StallSeconds = 300,
 
@@ -93,8 +99,11 @@ $timesDir  = Join-Path ([System.IO.Path]::GetTempPath()) 'CassoTestTimes'
 $baseName  = '{0}-{1}' -f [System.IO.Path]::GetFileNameWithoutExtension($TestDll[0]), (Split-Path (Split-Path $TestDll[0] -Parent) -Leaf)
 $timesPath = Join-Path $timesDir "$baseName.csv"
 
-$runName = '{0}-{1}' -f $baseName, (Get-Date -Format 'HHmmss')
-$trxDir  = Join-Path $ResultsDirectory $runName
+if (-not $RunName) {
+    $RunName = '{0}-{1}' -f $baseName, (Get-Date -Format 'HHmmss')
+}
+
+$trxDir = Join-Path $ResultsDirectory $RunName
 
 #  The listing applies a filter the same way a run does, so the shards' totals
 #  can be checked against it. Each DLL is listed separately, so the DLLs each
@@ -396,7 +405,7 @@ Write-Host ("Total: {0} of {1} tests run, {2} passed, {3} skipped" -f $totalRun,
 #  whose test host crashed wrote none, and that fails the run.
 $trxPaths = @(0..($shardCount - 1) | ForEach-Object { Join-Path $trxDir "shard$_.trx" })
 
-$csvPath = Join-Path $ResultsDirectory "$runName.csv"
+$csvPath = Join-Path $ResultsDirectory "$RunName.csv"
 
 & (Join-Path $PSScriptRoot 'SummarizeTestResults.ps1') -TrxPath $trxPaths -OutputCsv $csvPath
 

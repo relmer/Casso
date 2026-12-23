@@ -2,21 +2,24 @@
 
 **Requirements**: FR-022 to FR-026, SC-007 | **Research**: R-010
 
-`MachineStateFile` writes every save (the automatic state at exit and at a machine switch, and File > Save state) in format version 4 while history is on. Version 4 is version 3 with an optional history section after the payload. A file without history is written as version 4 with no section.
+`MachineStateFile` writes every save (the automatic state at exit and at a machine switch, and File > Save state) in format version 6. Version 6 is version 5 with an optional history section after the disk images. A file without history is written as version 6 with no section.
+
+**Update (2026-12-22)**: 035-debugger took version 5 for the disk images that follow the payload (each hard disk's and 3.5-inch disk's image, a stream each), so the history section moved from version 4 to version 6 and from after the payload to after the images. A build without this feature reports a file in version 6 as from a newer Casso.
 
 ## File layout
 
 ```text
 magic             8 bytes   "CASSOSTA"
-format version    2 bytes   4
+format version    2 bytes   6
 reserved          2 bytes   zero
 payload size      8 bytes
 payload hash      8 bytes   StateHash over the payload as stored
-payload           as version 3: size before compression, then the 'SFIL' section packed with MSZIP
-history section   optional; present when the file continues past the payload
+payload           as version 5: size before compression, then the 'SFIL' section packed with MSZIP
+disk images       as version 5: the image of each hard disk and 3.5-inch disk in the payload's list
+history section   optional; present when the file continues past the disk images
 ```
 
-All values are little-endian. A reader checks the header, the payload size and the payload hash first, as version 3 does; the history section is read only after the payload parses.
+All values are little-endian. A reader checks the header, the payload size and the payload hash first, as version 5 does; the history section is read only after the payload and the disk images parse.
 
 ## History section
 
@@ -52,7 +55,8 @@ The same applies to a hard disk or a 3.5-inch disk that was written, changed or 
 
 | Condition | Result |
 |---|---|
-| No bytes after the payload | The state loads; history starts fresh at the load (a file saved with history off) |
+| No bytes after the disk images | The state loads; history starts fresh at the load (a file saved with history off) |
+| Bytes after the disk images of a file in version 5 | The file is damaged, and nothing loads |
 | Section tag, size or hash wrong | The section is ignored; the state loads; history starts fresh; no message (FR-024) |
 | `HFMT` differs from the running build's | As above |
 | Any section fails to parse | As above |
@@ -76,4 +80,4 @@ The section is laid out from the store directly: settings, segments, keyframe in
 
 - Round trip: a history with forks, saved and loaded, has the same segments, keyframe checksums, journal records and fork marks, and a branch switch after the load lands at the branch's live end with its checksum (SC-004, SC-007).
 - Each discard row above, from synthetic bytes: the state loads, history is fresh, and no error is reported.
-- A file in format version 3 loads, with no history.
+- A file in format version 5 or older loads, with no history.

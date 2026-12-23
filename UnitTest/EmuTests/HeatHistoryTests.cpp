@@ -337,6 +337,7 @@ public:
     //  branch past the fork, are a straight run's.
     TEST_METHOD (CumulativeTotalsFollowASwitchToABranch)
     {
+        constexpr size_t                           kSlices  = 150;
         HeatHistoryRig                             rig      (ReverseSessionRig::MakeSettings (KeyframeSettings::kDefaultFrames));
         std::vector<uint64_t>                      spread;
         std::vector<KeyframeBranch>                branches;
@@ -349,6 +350,8 @@ public:
 
 
 
+        //  Part of the session has the keyframes the fork and the seek need.
+        rig.script = HeatScript (kSlices);
         rig.script.RunTo (rig.machine, UINT64_MAX);
 
         firstEnd = rig.machine.GetRunner().GetPosition();

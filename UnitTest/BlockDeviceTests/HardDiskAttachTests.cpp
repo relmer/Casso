@@ -15,6 +15,7 @@
 #include "Core/StateReader.h"
 #include "Core/StateWriter.h"
 #include "Shell/EmulatorShell.h"
+#include "Shell/MachineStateFile.h"
 #include "Ui/Dialogs/DialogDefinition.h"
 #include "Ui/Settings/SettingsPanelState.h"
 #include "../EmuTests/FakeDiskFileIo.h"
@@ -1128,6 +1129,73 @@ public:
         hr = controller.GetSeeker().SeekToPosition (middle, result);
         AssertSucceeded (hr, L"SeekToPosition before the load");
         Assert::IsTrue  (ReadGuestBlocks (machine) == middleBlocks, L"the blocks from then");
+    }
+
+
+
+
+
+    //  A STATE FILE LOADED WHILE HISTORY IS ON replaces the drive's media with
+    //  the file's image. A point from before the load is in history after
+    //  it, with the blocks from then, and so is a point after the load.
+    TEST_METHOD (History_AStateFileLoadLeavesEarlierWritesInHistory)
+    {
+        FakeDiskFileIo              io;
+        BlocksByPosition            blocksAt;
+        ReverseResult               result;
+        MachineStateContents        contents;
+        MachineStateError           error;
+        HRESULT                     hr      = S_OK;
+        uint64_t                    middle  = 0;
+        uint64_t                    after   = 0;
+        uint64_t                    cycles  = 0;
+        std::vector<Byte>           middleBlocks;
+        std::vector<Byte>           afterBlocks;
+        std::vector<Byte>           file;
+        std::vector<RestoredImage>  restored;
+
+
+
+        AddFile (io, kOldPath, kHardDiskBlocks);
+
+        TestMachine        machine    ("Apple2eEnhanced", TestMachine::Slots::Empty, { ScsiCard (kOldPath) }, io);
+        ReverseController  controller (machine);
+
+        StartGuest (machine, controller, blocksAt);
+        RunGuest   (machine, kRunCycles);
+
+        hr = MachineStateFile::Build (machine, file, error);
+        AssertSucceeded (hr, L"Build");
+
+        RunGuest (machine, kRunCycles);
+        middle       = machine.GetRunner().GetPosition();
+        middleBlocks = ReadGuestBlocks (machine);
+        RunGuest (machine, kRunCycles);
+
+        cycles = machine.GetCpu()->GetHistoryCycles();
+
+        hr = MachineStateFile::Parse (file, contents, error);
+        AssertSucceeded (hr, L"Parse");
+
+        hr = MachineStateFile::Apply (machine, contents, StateLoadKind::LoadedByUser, restored, error);
+        AssertSucceeded (hr, L"Apply");
+        machine.GetCpu()->AdvanceHistoryCycles (cycles);
+
+        hr = controller.GetSeeker().OnMachineChanged();
+        AssertSucceeded (hr, L"OnMachineChanged");
+
+        RunGuest (machine, kRunCycles);
+        after       = machine.GetRunner().GetPosition();
+        afterBlocks = ReadGuestBlocks (machine);
+        RunGuest (machine, kRunCycles);
+
+        hr = controller.GetSeeker().SeekToPosition (middle, result);
+        AssertSucceeded (hr, L"SeekToPosition before the load");
+        Assert::IsTrue  (ReadGuestBlocks (machine) == middleBlocks, L"the blocks from then");
+
+        hr = controller.GetSeeker().SeekToPosition (after, result);
+        AssertSucceeded (hr, L"SeekToPosition after the load");
+        Assert::IsTrue  (ReadGuestBlocks (machine) == afterBlocks, L"the blocks after the load");
     }
 
 

@@ -53,6 +53,7 @@ class ShellDisks;
 class ShellDrivePickers;
 class ShellPrinter;
 class ShellSettings;
+class ShellStateSave;
 class ShellSerialCard;
 class ShellNetworkCard;
 class ShellTapeDeck;
@@ -490,6 +491,10 @@ public:
     HRESULT  LoadMachineStateBytes (const std::vector<Byte> & bytes, struct MachineStateError & outError, std::vector<struct MachineCardChange> & outChanges);
     HRESULT  ApplyMachineState     (struct MachineStateContents & contents, struct MachineStateError & outError);
 
+    // An automatic state applied to the machine it was saved from, with the
+    // disk files that changed since then in their drives.
+    HRESULT  ResumeMachineState    (const struct MachineStateContents & contents, bool & outIsColdStart, struct MachineStateError & outError);
+
     // Automatic machine states: the machine's own state file in the state
     // folder, written at exit and on a switch away from the machine, and
     // resumed at startup and on a switch to it. SaveAutoState and
@@ -500,6 +505,10 @@ public:
     // machine (MachineManager::ReconcileCards).
     std::filesystem::path  GetAutoStatePath         () const;
     AutoStateSave          GetAutoStateSaveAction   () const;
+
+    //  Whether the running machine's automatic state is saved and resumed: the
+    //  setting, except for a temporary machine.
+    bool                   IsAutoStateEnabled       () const;
     void                   SaveAutoState            (bool isExiting = false);
     void                   ResumeAutoState          (bool isStartup);
     void                   PromptToReplaceAutoState ();
@@ -884,6 +893,7 @@ private:
     friend class ShellDrivePickers;
     friend class ShellPrinter;
     friend class ShellSettings;
+    friend class ShellStateSave;
     friend class ShellStatusBar;
     friend class ShellSerialCard;
     friend class ShellNetworkCard;
@@ -1107,6 +1117,7 @@ private:
 
     std::unique_ptr<ClipboardManager>         m_clipboardManager;
     std::unique_ptr<ShellDisks>               m_disks;
+    std::unique_ptr<ShellStateSave>           m_stateSave;
     std::unique_ptr<ShellTapeDeck>            m_tapeDeck;
     std::unique_ptr<ShellDrivePickers>        m_drivePickers;
     std::unique_ptr<ShellSerialCard>          m_serialCard;

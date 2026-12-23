@@ -65,6 +65,7 @@ class AutoStatePolicy
 public:
     static constexpr const wchar_t *  kAutoStateSuffix = L".autosave";
 
+    static bool                   IsEnabled             (bool isSettingOn, bool isTemporary);
     static bool                   ShouldResumeAtStartup (bool isEnabled, bool hasCommandLineMedia, bool hasAutoState);
     static bool                   ShouldResumeOnSwitch  (bool isEnabled, bool isLoadingState, bool hasAutoState);
     static bool                   ShouldOfferBootDisk   (bool hasCommandLineDisk, bool isResumingAutoState);
@@ -76,4 +77,5 @@ public:
     static std::wstring           FormatResumeFailure   (const std::wstring & machineDisplayName, const std::string & errorLabel);
     static ResumeCards            ChooseResumeCards     (const std::string & savedCards, const std::string & settingsCards, bool canBuildSaved);
     static std::wstring           FormatFreshStart      (const std::wstring & machineDisplayName, const std::string & problem);
+    static std::wstring           FormatDiskChanged     (const std::wstring & machineDisplayName, const std::wstring & fileName);
 };

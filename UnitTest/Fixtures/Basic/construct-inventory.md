@@ -11,8 +11,8 @@ data about our program, produced by running their ROM as the oracle.
 
 ## The two files
 
-- `construct-corpus.bas` — the listing, exactly as the scenario suite types it
-  into the guest and exactly as the unit suite hands it to
+- `construct-corpus.bas` — the listing, exactly as `BasicCorpusFixtureTests`
+  types it into the guest and exactly as `BasicCorpusTests` passes it to
   `ApplesoftTokenizer::Tokenize`.
 - `construct-corpus.tok` — the bytes Applesoft itself stored for that listing,
   read back out of guest memory between TXTTAB and VARTAB. Links included,
@@ -20,28 +20,25 @@ data about our program, produced by running their ROM as the oracle.
 
 ## What checks what
 
-- **Unit suite** (`UnitTest/BasicCorpusTests.cpp`): our tokenizer's output for
+- **The tokenizer** (`UnitTest/BasicCorpusTests.cpp`): our tokenizer's output for
   the listing is byte-identical to the fixture; detokenize → retokenize over
   the fixture is the identity; every token byte $80-$EA occurs in the fixture;
   the operand edges below are present.
-- **Scenario suite** (`ScenarioTests/BasicCorpusFixtureTests.cpp`): boots the
-  stock DOS 3.3 master, types the listing line by line, and asserts the bytes
-  Applesoft stored are byte-identical to the committed fixture. This is the
-  oracle: a tokenizer checked against its own detokenizer agrees with itself
+- **The guest** (`UnitTest/EmuTests/BasicCorpusFixtureTests.cpp`): starts an
+  Apple //e at its ROM's Applesoft prompt, types the listing, and asserts the
+  bytes Applesoft stored are byte-identical to the committed fixture. This is
+  the oracle: a tokenizer checked against its own detokenizer agrees with itself
   perfectly while storing something no guest would recognize.
 
 ## THE CIRCULARITY GUARD — read before regenerating
 
 If the tokenizer changes and someone regenerates the fixture from the
-tokenizer's own output, the unit-suite check goes circular and asserts
-nothing. The fixture may only ever be regenerated from the **guest**: run the
-scenario suite (`scripts/RunTests.ps1 -Scenario`), and on a mismatch the
-scenario case writes Applesoft's actual bytes to a file in the temp directory
-and names the path in its failure message. Copy that file over
+tokenizer's own output, the tokenizer's check goes circular and asserts
+nothing. The fixture may only ever be regenerated from the **guest**: run
+`scripts/RunTests.ps1 -Filter BasicCorpusFixtureTests`. On a mismatch the test
+log has Applesoft's actual bytes as hex. Write those bytes over
 `construct-corpus.tok`, rebuild (the unit suite embeds the fixture at build
-time), and re-run both suites. Regeneration therefore requires the DOS 3.3
-System Master and a booted guest, so it cannot happen by accident, and a
-fixture diff is visible in review.
+time), and run both classes again. A fixture diff is visible in review.
 
 ## Construct coverage
 

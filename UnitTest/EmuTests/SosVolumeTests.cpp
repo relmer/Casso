@@ -1,6 +1,7 @@
 #include "Pch.h"
 #include "../EhmTestHelper.h"
 #include "FakeDiskFileIo.h"
+#include "ProDosVolumeFixtures.h"
 #include "CassoExplorer/Browser/BrowserCells.h"
 #include "CassoExplorer/CassoExplorerNewDiskDialog.h"
 #include "CassoLink/CassoLinkSosDisk.h"
@@ -436,5 +437,37 @@ public:
         Assert::IsTrue (Choices::ValidateSize (Choices::kFormatSos, kHdv, k800K).empty(), L"an SOS volume can be a hard disk image");
         Assert::IsTrue (Choices::ValidateVolume (Choices::kFormatSos, L"UTILITIES").empty());
         Assert::AreEqual ((size_t) 15, Choices::GetVolumeMaxLength (Choices::kFormatProDosSos));
+    }
+
+
+    TEST_METHOD (CopyFromSosToProDos_HasTheTypeAndAuxType)
+    {
+        constexpr Byte          kTypeSos = 0x0C;
+        constexpr Word          kAuxType = 0x00D4;
+        constexpr const char *  kName    = "SOS.INTERP";
+
+        vector<Byte>   sos     = MakeVolume (kTwelve);
+        vector<Byte>   prodos  = ProDosVolumeFixtures::MakeVolume();
+        vector<Byte>   written;
+        vector<Byte>   changed;
+        FilePayload    file    = MakePayload();
+        FilePayload    copied;
+        VolumeListing  listing;
+
+
+
+        file.type           = kTypeSos;
+        file.hasLoadAddress = false;
+        file.auxType        = kAuxType;
+        file.hasAuxType     = true;
+
+        AssertSucceeded (ProDosVolume (sos).Write (FilePath::Parse (kName), file, written));
+        AssertSucceeded (ProDosVolume (written).Read (FilePath::Parse (kName), copied));
+        AssertSucceeded (ProDosVolume (prodos).Write (FilePath::Parse (kName), copied, changed));
+        AssertSucceeded (ProDosVolume (changed).Enumerate (listing));
+
+        Assert::AreEqual ((size_t) 1, listing.entries.size());
+        Assert::AreEqual (kTypeSos, listing.entries[0].type);
+        Assert::AreEqual (kAuxType, listing.entries[0].auxType);
     }
 };

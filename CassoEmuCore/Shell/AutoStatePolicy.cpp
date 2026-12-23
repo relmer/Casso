@@ -10,6 +10,26 @@
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  AutoStatePolicy::IsEnabled
+//
+//  A temporary machine has no automatic state: the one at its path is the saved
+//  machine's, so it isn't resumed, replaced or deleted.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool AutoStatePolicy::IsEnabled (
+    bool  isSettingOn,
+    bool  isTemporary)
+{
+    return isSettingOn && !isTemporary;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  AutoStatePolicy::ShouldResumeAtStartup
 //
 //  With the setting on, the machine starts from its automatic state when it
@@ -303,6 +323,28 @@ std::wstring AutoStatePolicy::FormatFreshStart (
     return std::format (L"The history for the {} couldn't be loaded because the cards it was saved with can't be built. {}",
                         machineDisplayName,
                         TextEncoding::NarrowToWide (problem));
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  AutoStatePolicy::FormatDiskChanged
+//
+//  The notice for a machine that started fresh because another program
+//  changed a hard disk's file after its automatic state was saved.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring AutoStatePolicy::FormatDiskChanged (
+    const std::wstring  & machineDisplayName,
+    const std::wstring  & fileName)
+{
+    return std::format (L"The {} started fresh because \"{}\" changed after the machine's state was saved.",
+                        machineDisplayName,
+                        fileName);
 }
 
 
