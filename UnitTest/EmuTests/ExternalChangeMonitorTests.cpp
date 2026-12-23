@@ -56,8 +56,17 @@ public:
 
     struct NoRepoint : public IBayRepoint
     {
-        HRESULT RepointBayToFile (int, int, const string &) override                         { return S_OK; }
         HRESULT RepointBayToFile (int, int, const string &, const ImageIdentity &) override  { return S_OK; }
+    };
+
+
+    struct FakeDrive : public IDriveBlock
+    {
+        int  outs  = 0;
+        int  backs = 0;
+
+        void TakeOutOfDrive (int, int) override  { outs++; }
+        void PutBackInDrive (int, int) override  { backs++; }
     };
 
 
@@ -69,7 +78,8 @@ public:
         NoRepoint              repoint;
         DiskFlusher            flusher   { bays, hooks, files, repoint };
         FakeActions            actions;
-        ExternalChangeMonitor  monitor   { bays, hooks, files, flusher, actions };
+        FakeDrive              drive;
+        ExternalChangeMonitor  monitor   { bays, hooks, files, flusher, actions, drive };
         FakeDiskFileIo         fileIo;
         InlineDiskIoQueue      ioQueue;
         int64_t                nowMs     = 1000;
@@ -229,6 +239,37 @@ public:
 
         Assert::AreEqual ((size_t) 0, rig.actions.actions.size());
         Assert::IsTrue (bay.sharedState.GetPending().seen, L"the change waits behind the answer");
+    }
+
+
+    TEST_METHOD (ApplyPendingReload_WithGuestWrites_CopiesThemWithTheDiskOutOfTheDrive)
+    {
+        Rig        rig;
+        DiskBay  & bay          = rig.Mount();
+        int        outsAtWrite  = -1;
+        int        backsAtWrite = -1;
+
+
+
+        rig.hooks.flushSink = [&rig, &outsAtWrite, &backsAtWrite] (const string &, const vector<Byte> &)
+                              {
+                                  outsAtWrite  = rig.drive.outs;
+                                  backsAtWrite = rig.drive.backs;
+                                  return S_OK;
+                              };
+
+        bay.image->WriteBit (0, 0, static_cast<uint8_t> (bay.image->ReadBit (0, 0) ^ 1));
+        rig.fileSize = 200;
+        rig.monitor.NoteExternalChange (kImagePath, ExternalChangeIntent::ReloadInPlace);
+        rig.nowMs += kSettledMs;
+
+        rig.monitor.ApplyPendingReload();
+
+        Assert::AreEqual (1, outsAtWrite,     L"the disk is out of the drive at the write");
+        Assert::AreEqual (0, backsAtWrite);
+        Assert::AreEqual (1, rig.drive.backs, L"and back after it");
+        Assert::AreEqual ((size_t) 1, rig.actions.actions.size());
+        Assert::IsTrue   (rig.actions.actions[0] == ChangeAction::ReloadInPlace);
     }
 
 

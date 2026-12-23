@@ -63,7 +63,7 @@ class IImageWatcher;
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-class DiskImageStore : private IBayRepoint, private IBayLifecycle, private IBayChangeEvents
+class DiskImageStore : private IBayRepoint, private IBayLifecycle, private IDriveBlock, private IBayChangeEvents
 {
 public:
     using EjectDone = IBayLifecycle::EjectDone;
@@ -264,7 +264,6 @@ private:
     //  How long a caller that uses a result before it returns waits for it.
     static constexpr DWORD  s_kSyncIoTimeoutMs = 30000;
 
-    HRESULT                     RepointBayToFile            (int slot, int drive, const string & newPath) override;
     HRESULT                     RepointBayToFile            (int slot, int drive, const string & newPath,
                                                              const ImageIdentity & identity) override;
     void                        EjectLostImage              (int slot, int drive) override;
@@ -276,11 +275,11 @@ private:
     //  follow every change.
     void                        EmitBayChange               (int slot, int drive, BayChange change) override;
 
-    //  Eject's step after the save, and the disk out of the drive while it
-    //  runs.
+    //  Eject's step after the save, and the disk out of the drive while an
+    //  eject's save or a conflict's copy runs.
     void                        FinishEject                 (int slot, int drive, uint64_t imageId, HRESULT hr);
-    void                        TakeOutOfDrive              (Entry & entry);
-    void                        PutBackInDrive              (Entry & entry);
+    void                        TakeOutOfDrive              (int slot, int drive) override;
+    void                        PutBackInDrive              (int slot, int drive) override;
 
     //  Returns once isDone is set, for a caller that uses the result.
     HRESULT                     WaitForIo                   (const bool & isDone);
@@ -292,7 +291,7 @@ private:
     DiskSalvager                m_salvager       { m_bays, m_hooks, m_files };
     DiskFlusher                 m_flusher        { m_bays, m_hooks, m_files, *this };
     ExternalChangeActions       m_changeActions  { m_bays, m_hooks, m_files, m_flusher, *this, *this };
-    ExternalChangeMonitor       m_changeMonitor  { m_bays, m_hooks, m_files, m_flusher, m_changeActions };
+    ExternalChangeMonitor       m_changeMonitor  { m_bays, m_hooks, m_files, m_flusher, m_changeActions, *this };
     BayWatchRegistry            m_watches        { m_bays, m_hooks, m_changeMonitor };
     RetainedMedia               m_media          { m_bays, m_watches, *this };
     DiskMounter                 m_mounter        { m_bays, m_hooks, m_files, m_flusher, m_salvager, m_watches, m_media, m_changeMonitor, *this, *this };

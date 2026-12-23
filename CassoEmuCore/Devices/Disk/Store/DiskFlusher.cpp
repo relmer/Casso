@@ -709,7 +709,7 @@ void DiskFlusher::Save (Entry & entry, FlushMoment moment, SaveDone done)
 
     if (isWaiting)
     {
-        m_waiting[imageId].push_back (SaveRequest { moment, std::move (done) });
+        m_waiting[imageId].push_back (SaveRequest { moment, std::move (done), nullptr });
     }
     else if (!isNeeded)
     {
@@ -766,6 +766,30 @@ void DiskFlusher::ResumeSaves  (uint64_t imageId)
     }
 
     StartWaitingSaves (imageId, waiting);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DiskFlusher::RunAfterSaves
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DiskFlusher::RunAfterSaves (uint64_t imageId, std::function<void()> next)
+{
+    ASSERT_THREAD_OWNERSHIP (m_bays.GetOwnership());
+
+    if (m_waiting.contains (imageId))
+    {
+        m_waiting[imageId].push_back (SaveRequest { FlushMoment::Background, nullptr, std::move (next) });
+    }
+    else
+    {
+        next();
+    }
 }
 
 
@@ -1227,7 +1251,11 @@ void DiskFlusher::StartWaitingSaves (uint64_t imageId, std::vector<SaveRequest> 
     {
         entry = m_bays.FindImage (imageId);
 
-        if (entry != nullptr)
+        if (request.next)
+        {
+            RunAfterSaves (imageId, std::move (request.next));
+        }
+        else if (entry != nullptr)
         {
             Save (*entry, request.moment, std::move (request.done));
         }
@@ -1419,47 +1447,6 @@ Error:
 ////////////////////////////////////////////////////////////////////////////////
 //
 //  DiskFlusher::SaveLoadedImage
-//
-//  Writes the bay's disk to a separate file, for a caller that uses the
-//  result before it returns. outPath is the name to use, or empty for a free
-//  preserved-copy name; afterward it is the path written to or attempted,
-//  because the notice for a failed copy prints that path.
-//
-////////////////////////////////////////////////////////////////////////////////
-
-HRESULT DiskFlusher::SaveLoadedImage (Entry & entry, string & outPath)
-{
-    HRESULT             hr   = S_OK;
-    shared_ptr<IoWait>  wait = std::make_shared<IoWait>();
-
-
-
-    wait->path = outPath;
-
-    SaveLoadedImage (entry, outPath, [wait] (HRESULT hrSave, const string & path, const ImageIdentity & identity)
-    {
-        UNREFERENCED_PARAMETER (identity);
-
-        wait->hr     = hrSave;
-        wait->path   = path;
-        wait->isDone = true;
-    });
-
-    hr      = WaitForIo (*wait);
-    outPath = wait->path;
-    CHR (hr);
-
-Error:
-    return hr;
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  DiskFlusher::SaveLoadedImage, through the queue
 //
 //  SERIALIZED FROM THE MOUNTED IMAGE, NOT COPIED FROM THE FILE. The copy
 //  exists because the file no longer has this version.

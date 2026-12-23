@@ -1991,9 +1991,11 @@ HRESULT ShellDisks::ToggleImageWriteProtect (int slot, int drive)
 //  TryGetDiskKey
 //
 //  The disk's path, its file's bytes, their SHA-256, and its loaded image
-//  when there is one. A 5.25-inch disk's bytes are the ones read at mount,
-//  so the hash doesn't change as the guest writes until the next mount. A
-//  3.5-inch disk's are read from its file.
+//  when there is one. A 5.25-inch disk's bytes are its file's as last read or
+//  saved, so the hash changes with a save of guest writes and not with the
+//  writes themselves. The prefs' real speed list stores the hash, and it must
+//  match the file at the next mount, which can be under another path. A
+//  3.5-inch disk's bytes are read from its file.
 //
 ////////////////////////////////////////////////////////////////////////////////
 

@@ -246,6 +246,7 @@ void ExternalChangeMonitor::ApplyPendingReloadToBay (int slot, int drive)
     job->path              = entry.path;
     job->intent            = intent;
     job->fromCassoExplorer = explorer;
+    job->lastSeenMs        = entry.sharedState.GetPending().lastSeenMs;
     job->recorded          = entry.sharedState.GetIdentity();
     job->fileIo            = m_hooks.fileIo;
     job->stamp             = PreservedCopy::MakeStamp (m_hooks.timestamp ? m_hooks.timestamp() : time (nullptr));
@@ -256,7 +257,7 @@ void ExternalChangeMonitor::ApplyPendingReloadToBay (int slot, int drive)
                            [this, job]
     {
         m_isJobPosted[job->slot][job->drive] = false;
-        ApplyChangedFile (*job);
+        ApplyChangedFile (job);
     });
 }
 
@@ -310,87 +311,108 @@ void ExternalChangeMonitor::RunReloadWork (ReloadJob & job, const DiskFileOps & 
 //  anything happened. This is also what stops the store's commit from coming
 //  back as another program's change.
 //
+//  A save or an answer's copy can have started since the job was posted. It
+//  changes the bay's identity or its file, so the change is pending until a
+//  later pass, as in ApplyPendingReloadToBay. It is pending for the live run
+//  when a replay is running, as in ApplyPendingReload.
+//
+//  A CONFLICT BECOMES AN ORDINARY CHANGE BEFORE ANY OTHER DECISION. The guest's version goes to a separate file straight away, which is
+//  the whole guarantee: once it is on disk nothing that follows can lose it, and
+//  what follows is then the same decision any external change gets.
+//
+//  THE FILE ALWAYS STAYS WITH WHOEVER CHANGED IT, and the guest's version is
+//  always the one that moves. The flush path applies the same rule from the
+//  other end, so the outcome does not depend on which of the two found the
+//  collision first.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
-void ExternalChangeMonitor::ApplyChangedFile (ReloadJob & job)
+void ExternalChangeMonitor::ApplyChangedFile (const shared_ptr<ReloadJob> & job)
 {
-    DiskBay                          & entry     = m_bays.GetBay (job.slot, job.drive);
-    int                                slot      = job.slot;
-    int                                drive     = job.drive;
-    bool                               usable    = false;
-    bool                               preserved = false;
-    ExternalChangeIntent               intent    = job.intent;
-    ChangeAuthor                       author    = ChangeAuthor::AnotherProgram;
-    ChangeAction                       action    = ChangeAction::Ignore;
-    vector<Byte>                     & bytes     = job.bytes;
-    ExternalChangePolicy::Situation    situation;
-    string                             savePath;
+    DiskBay       * entry  = m_bays.FindBay (job->slot, job->drive, job->imageId);
+    ChangeAction    action = ChangeAction::Ignore;
 
 
 
-    if (!entry.mounted || entry.image == nullptr || entry.image->GetImageId() != job.imageId || job.isHeldElsewhere)
+    if (entry == nullptr || job->isHeldElsewhere || m_flusher.IsSaving (job->imageId) || m_bays.IsReplaying())
     {
         return;
     }
 
-    if (!job.isChanged)
+    if (!job->isChanged)
     {
         std::lock_guard<std::mutex>  guard (m_pendingMutex);
 
-        entry.sharedState.ClearPending();
+        entry->sharedState.ClearPending();
         return;
     }
 
-    usable = SUCCEEDED (job.hrRead) && IsLoadable (entry.path, bytes);
+    job->isUsable = SUCCEEDED (job->hrRead) && IsLoadable (entry->path, job->bytes);
 
     //  An open write on a flux track is a guest write that is not in the image
     //  yet. It is committed here, as FlushEntry does, so it counts toward the
     //  conflict and goes into the preserved copy rather than reading as clean
     //  and being spliced into the reloaded disk.
-    entry.image->CommitPendingWrite();
+    entry->image->CommitPendingWrite();
 
-    situation.changeSeen = true;
-    situation.usable     = usable;
-    situation.intent     = intent;
+    action = DecideAction (*job, entry->image->IsDirty());
 
-    //  The guest's unsaved writes are what turns a pick-up into a conflict.
-    //  They were deferred outright while there was nowhere to preserve them;
-    //  now there is, so the flag goes to the policy and the conflict is
-    //  resolved rather than postponed.
-    situation.guestDirty  = entry.image->IsDirty();
-
-    action = ExternalChangePolicy::Decide (situation);
-
-    //  A CONFLICT IS RESOLVED INTO AN ORDINARY CHANGE, HERE, BEFORE ANYTHING
-    //  ELSE IS DECIDED. The guest's version goes to a file of its own straight
-    //  away, which is the whole guarantee: once it is on disk nothing that
-    //  follows can lose it, and what follows is then the same decision any
-    //  external change gets.
-    //
-    //  THE FILE ALWAYS STAYS WITH WHOEVER CHANGED IT, and the guest's version
-    //  is always the one that moves. The flush path applies the same rule from
-    //  the other end, so the outcome no longer depends on which of the two
-    //  found the collision first -- it used to, and the winner was whichever
-    //  side happened to be quicker.
     if (action == ChangeAction::Conflict)
     {
-        if (!PreserveGuestCopyForConflict (slot, drive, entry, savePath))
-        {
-            return;
-        }
-
-        //  The guest wrote after the resume and before this pass, so the user
-        //  picks a version, as for any change with no stated intent.
-        if (intent == ExternalChangeIntent::ChangedSinceSave)
-        {
-            intent           = ExternalChangeIntent::Unstated;
-            situation.intent = intent;
-        }
-
-        situation.guestDirty = false;
-        action               = ExternalChangePolicy::Decide (situation);
-        preserved            = true;
+        PreserveGuestCopyForConflict (*entry, job);
     }
+    else
+    {
+        FinishChangedFile (*entry, *job, action, false, string());
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ExternalChangeMonitor::DecideAction
+//
+//  The guest's unsaved writes are what turns a pick-up into a conflict.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+ChangeAction ExternalChangeMonitor::DecideAction (const ReloadJob & job, bool isGuestDirty)
+{
+    ExternalChangePolicy::Situation  situation;
+
+
+
+    situation.changeSeen = true;
+    situation.usable     = job.isUsable;
+    situation.intent     = job.intent;
+    situation.guestDirty = isGuestDirty;
+
+    return ExternalChangePolicy::Decide (situation);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ExternalChangeMonitor::FinishChangedFile
+//
+//  Applies the action for a change with no conflict, or with the guest's
+//  version in a separate file. Some actions are a question to the user.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void ExternalChangeMonitor::FinishChangedFile (DiskBay & entry, const ReloadJob & job, ChangeAction action, bool isPreserved, const string & savePath)
+{
+    ChangeAuthor  author = ChangeAuthor::AnotherProgram;
+    int           slot   = job.slot;
+    int           drive  = job.drive;
+
+
 
     //  A file that is simply gone gets its own sentence rather than sharing
     //  one with a file that is present and unreadable.
@@ -407,19 +429,18 @@ void ExternalChangeMonitor::ApplyChangedFile (ReloadJob & job)
 
     if (m_hooks.decisionSink)
     {
-        m_hooks.decisionSink (entry.path, action, preserved, savePath);
+        m_hooks.decisionSink (entry.path, action, isPreserved, savePath);
     }
 
-    //  THE INTENT THAT DECIDED IS THE INTENT THAT ATTRIBUTES. `intent` was read
-    //  when the change was found due, and the record it came from is refreshed
-    //  by every later write -- a read taken now would credit this reload to
-    //  whoever wrote most recently rather than to whoever asked for it.
-    author = (intent == ExternalChangeIntent::Unstated)         ? ChangeAuthor::AnotherProgram
-           : (intent == ExternalChangeIntent::ChangedSinceSave) ? ChangeAuthor::BeforeResume
-           : job.fromCassoExplorer                              ? ChangeAuthor::CassoExplorer
-                                                                : ChangeAuthor::CassoCli;
+    //  THE AUTHOR COMES FROM THE JOB'S INTENT, read when the change was found
+    //  due. The bay's record is refreshed by every later write, so its intent
+    //  now can be a later author's.
+    author = (job.intent == ExternalChangeIntent::Unstated)         ? ChangeAuthor::AnotherProgram
+           : (job.intent == ExternalChangeIntent::ChangedSinceSave) ? ChangeAuthor::BeforeResume
+           : job.fromCassoExplorer                                  ? ChangeAuthor::CassoExplorer
+                                                                    : ChangeAuthor::CassoCli;
 
-    m_actions.CarryOutChangeAction (slot, drive, action, bytes, author, job.current);
+    m_actions.CarryOutChangeAction (slot, drive, action, job.bytes, author, job.current);
 
     //  The file's writability, probed in the job, on the disk the bay has
     //  after the change. A new write-protect state is a media change
@@ -428,8 +449,6 @@ void ExternalChangeMonitor::ApplyChangedFile (ReloadJob & job)
     {
         m_bays.NotifyMediaChanged();
     }
-
-    return;
 }
 
 
@@ -534,78 +553,180 @@ bool ExternalChangeMonitor::IsLoadable (const string & path, const vector<Byte> 
 //
 //  ExternalChangeMonitor::PreserveGuestCopyForConflict
 //
-//  Writes the guest's version to a separate file, so the change that
-//  follows is no longer a conflict. False when the copy could not be written,
-//  after the failure has been dealt with, and when another disk, or none, is
-//  in the bay after the copy.
+//  Writes the guest's version to a separate file on the I/O queue, so the
+//  change that follows is no longer a conflict. FinishConflictCopy is the
+//  completion.
 //
-//  THE COPY'S WAIT RUNS OTHER COMPLETIONS, and an eject or a mount among
-//  them can empty the bay or put another disk in it. Nothing after the wait
-//  applies to that disk.
+//  THE DISK IS OUT OF THE DRIVE WHILE THE COPY RUNS, as for an eject's save. The
+//  reload after it replaces the image, so a guest write between the copy's bytes
+//  and the reload would be in neither file. Saves of the disk are deferred, so
+//  a flush, an eject or a mount starts after the reload, and
+//  ApplyPendingReloadToBay doesn't post a second job.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-bool ExternalChangeMonitor::PreserveGuestCopyForConflict (int slot, int drive, DiskBay & entry, string & outSavePath)
+void ExternalChangeMonitor::PreserveGuestCopyForConflict (DiskBay & entry, const shared_ptr<ReloadJob> & job)
 {
-    HRESULT   hr      = S_OK;
-    uint64_t  imageId = entry.image->GetImageId();
+    m_driveBlock.TakeOutOfDrive (job->slot, job->drive);
+    m_flusher.DeferSaves (job->imageId);
 
-
-
-    outSavePath = entry.sharedState.GetPreservedPath();
-
-    hr = m_flusher.SaveLoadedImage (entry, outSavePath);
-
-    if (m_bays.FindBay (slot, drive, imageId) == nullptr)
+    m_flusher.SaveLoadedImage (entry, entry.sharedState.GetPreservedPath(), [this, job] (HRESULT hr, const string & path, const ImageIdentity & identity)
     {
-        return false;
+        UNREFERENCED_PARAMETER (identity);
+
+        FinishConflictCopy (*job, hr, path);
+    });
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ExternalChangeMonitor::FinishConflictCopy
+//
+//  After the copy: the disk goes back in the drive, and the change is applied
+//  in the same call, before the guest runs again. Nothing here applies to
+//  another disk in the bay by then.
+//
+//  AN EJECT REQUESTED DURING THE COPY ENDS THE CONFLICT. The bay is about to be
+//  empty, so there is no reload and no question, and the copy is reported here, since the eject finds a clean disk and reports nothing. A
+//  dirty disk's copy is reported by the eject's save.
+//
+//  THE CHANGE IS LEFT PENDING IN THREE CASES, and a later pass reads the file
+//  again. The image is dirty after a write during the copy, including one open
+//  on a flux track; the next pass writes the copy again. A change noted during
+//  the copy means the bytes in the job are not the file's latest. A replay
+//  must not take up a changed file.
+//
+//  The saves requested during the copy start last, with the bay on the disk it
+//  ends up with.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void ExternalChangeMonitor::FinishConflictCopy (ReloadJob & job, HRESULT hr, const string & savePath)
+{
+    DiskBay  * entry     = m_bays.FindBay (job.slot, job.drive, job.imageId);
+    bool       isCopied  = entry != nullptr && SUCCEEDED (hr);
+    bool       isClean   = false;
+    bool       isCurrent = false;
+
+
+
+    if (entry != nullptr)
+    {
+        m_driveBlock.PutBackInDrive (job.slot, job.drive);
+
+        entry->sharedState.SetPreservedPath (savePath);
     }
 
-    entry.sharedState.SetPreservedPath (outSavePath);
-
-    if (FAILED (hr))
+    if (isCopied)
     {
-        //  Nothing is mounted and nothing is overwritten. The pending change
-        //  is DROPPED RATHER THAN RETRIED: retrying costs a full image read
-        //  and a failed write on every idle tick, sixty times a second for as
-        //  long as the folder stays full. The next change to the file, or the
-        //  next flush, tries again.
-        {
-            std::lock_guard<std::mutex>  guard (m_pendingMutex);
+        entry->sharedState.SetPreservedWritten (true);
+        entry->image->CommitPendingWrite();
 
-            entry.sharedState.ClearPending();
-        }
-
-        if (m_hooks.decisionSink)
-        {
-            m_hooks.decisionSink (entry.path, ChangeAction::Conflict, false, outSavePath);
-        }
-
-        //  ASKED RATHER THAN REPORTED, because "Save as..." is an answer and a
-        //  notice has nowhere to put one. The bay is left with the question
-        //  outstanding so a second failure does not stack a second dialog on
-        //  the first.
-        if (m_hooks.askSink && !entry.sharedState.IsAskOutstanding())
-        {
-            entry.sharedState.SetAskedAction (ChangeAction::Conflict);
-
-            entry.sharedState.SetAskOutstanding (
-                m_hooks.askSink (slot, drive,
-                           ChangePrompt::ComposeSaveFailure (entry.path, drive,
-                                                             outSavePath, hr,
-                                                             SaveFailureCause::ExternalChange)));
-        }
-
-        return false;
+        isClean   = !entry->image->IsDirty();
+        isCurrent = isClean && !m_bays.IsReplaying() && entry->sharedState.GetPending().lastSeenMs == job.lastSeenMs;
+    }
+    else if (entry != nullptr)
+    {
+        ReportFailedConflictCopy (*entry, hr, savePath);
     }
 
-    //  It is on disk under its own name now, so the bay carries nothing
-    //  unsaved and the change that follows is no longer a conflict.
-    entry.sharedState.SetPreservedWritten (true);
+    if (isClean && entry->isEjecting)
+    {
+        if (m_hooks.reportSink)
+        {
+            m_hooks.reportSink (job.slot, job.drive, ChangePrompt::ComposeConflictReport (entry->path, job.drive, savePath));
+        }
+    }
+    else if (isClean)
+    {
+        ForgetResumeIntent (*entry, job);
 
-    entry.image->ClearDirty();
+        if (isCurrent)
+        {
+            FinishChangedFile (*entry, job, DecideAction (job, false), true, savePath);
+        }
+    }
 
-    return true;
+    m_flusher.ResumeSaves (job.imageId);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ExternalChangeMonitor::ForgetResumeIntent
+//
+//  The guest wrote after the resume and before the change was applied, so the
+//  user picks a version, as for any change with no stated intent. With those
+//  writes in the copy the image is clean, so a later pass could not find that
+//  out, and the bay's pending change gets the same intent as the job.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void ExternalChangeMonitor::ForgetResumeIntent (DiskBay & entry, ReloadJob & job)
+{
+    PendingChange  pending = entry.sharedState.GetPending();
+
+
+
+    if (job.intent == ExternalChangeIntent::ChangedSinceSave)
+    {
+        job.intent = ExternalChangeIntent::Unstated;
+    }
+
+    if (pending.seen && pending.intent == ExternalChangeIntent::ChangedSinceSave)
+    {
+        entry.sharedState.NoteChange (pending.lastSeenMs, ExternalChangeIntent::Unstated, pending.fromCassoExplorer);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ExternalChangeMonitor::ReportFailedConflictCopy
+//
+//  Nothing is mounted and nothing is overwritten. The pending change is DROPPED
+//  RATHER THAN RETRIED: retrying costs a full image read and a failed write on
+//  every idle tick, sixty times a second for as long as the folder stays full.
+//  The next change to the file, or the next flush, starts another copy.
+//
+//  A QUESTION RATHER THAN A REPORT, because "Save as..." is an answer and a
+//  notice has nowhere to put one. The question is outstanding on the bay, so a second
+//  failure does not stack a second dialog on the first.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void ExternalChangeMonitor::ReportFailedConflictCopy (DiskBay & entry, HRESULT hr, const string & savePath)
+{
+    {
+        std::lock_guard<std::mutex>  guard (m_pendingMutex);
+
+        entry.sharedState.ClearPending();
+    }
+
+    if (m_hooks.decisionSink)
+    {
+        m_hooks.decisionSink (entry.path, ChangeAction::Conflict, false, savePath);
+    }
+
+    if (m_hooks.askSink && !entry.sharedState.IsAskOutstanding())
+    {
+        entry.sharedState.SetAskedAction (ChangeAction::Conflict);
+
+        entry.sharedState.SetAskOutstanding (
+            m_hooks.askSink (entry.slot, entry.drive,
+                       ChangePrompt::ComposeSaveFailure (entry.path, entry.drive, savePath, hr,
+                                                         SaveFailureCause::ExternalChange)));
+    }
 }
 
 

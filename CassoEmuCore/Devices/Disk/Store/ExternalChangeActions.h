@@ -62,6 +62,21 @@ public:
 private:
     using Entry = DiskBay;
 
+    //  An action and what came of it, for the reports after it. `original` is
+    //  the bay's path before the action, since keeping the disk moves the bay
+    //  onto its copy.
+    struct ActionResult
+    {
+        ChangeAction  action        = ChangeAction::Ignore;
+        ChangeAuthor  author        = ChangeAuthor::AnotherProgram;
+        string        original;
+        string        preservedPath;
+        bool          isTakenUp     = false;
+        bool          isRestarted   = false;
+        bool          isPreserved   = false;
+        HRESULT       hrPreserve    = S_OK;
+    };
+
     //  ResolvePendingChange's answers: to a conflict whose copy could not be
     //  written, and to a question about a file that is gone; and their steps
     //  after the file work: the read an answer is about, the conflict answer
@@ -71,6 +86,14 @@ private:
     void  ReadForAnswer         (int slot, int drive, Entry & entry, ChangeAction chosen);
     void  FinishConflictAnswer  (int slot, int drive, Entry & entry, bool finishEject, HRESULT hr, const string & written);
     void  SaveLostFileCopy      (int slot, int drive, Entry & entry, ChangeAction asked, const string & savePath);
+
+    //  CarryOutChangeAction's steps: for KeepHeld, writing the copy and moving
+    //  the bay onto it in the completion, and the reports after any action.
+    void  StartKeep             (int slot, int drive, uint64_t imageId, const ActionResult & result);
+    void  WriteKeptCopy         (int slot, int drive, Entry & entry, const string & path, const ActionResult & result);
+    void  FinishKeep            (int slot, int drive, uint64_t imageId, ActionResult result, HRESULT hr,
+                                 const string & path, const ImageIdentity & identity);
+    void  FinishAction          (int slot, int drive, Entry & entry, ActionResult result);
 
     DiskBayTable          & m_bays;
     const DiskStoreHooks  & m_hooks;

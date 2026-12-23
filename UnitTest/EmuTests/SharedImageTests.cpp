@@ -12,6 +12,7 @@
 #include "Machines/Apple2/Common/WozLoader.h"
 #include "SharedImageRig.h"
 #include "DeferredDiskIoQueue.h"
+#include "DiskStoreTestSupport.h"
 #include "FluxTestImages.h"
 #include "Machines/Apple2/Common/Disk2NibbleEngine.h"
 #include "HResultAssert.h"
@@ -694,11 +695,10 @@ public:
 
 
     //  The guest has written to the disk and another program has changed its
-    //  file, so the reload is a conflict, and the copy of the guest's version
-    //  runs other completions while it is written. An eject posted after the
-    //  reload empties the bay, and every question raised is about the disk's
-    //  file, never about an empty bay.
-    TEST_METHOD (AnEjectDuringAConflictsCopyEmptiesTheBayAndNoQuestionIsAboutAnEmptyBay)
+    //  file. An eject requested before the reload's completion has its save in
+    //  flight then, so no conflict copy starts. The save writes the guest's
+    //  version to a preserved copy, and the bay is empty after it.
+    TEST_METHOD (AnEjectBeforeAReloadsCompletionSavesTheGuestCopyAndPutsNoQuestion)
     {
         auto                 rig      = std::make_unique<SharedImageRig>();
         DeferredDiskIoQueue  queue;
@@ -721,11 +721,9 @@ public:
 
         Assert::IsTrue  (ejected, L"the eject empties the bay");
         Assert::IsFalse (rig->store.IsMounted (kSlot, kDrive), L"the bay is empty");
-
-        for (const ChangePrompt & question : rig->questions)
-        {
-            Assert::IsTrue (question.message.find (L"Loader.dsk") != std::wstring::npos, L"each question is about the disk's file");
-        }
+        Assert::IsTrue  (rig->questions.empty(), L"with no question");
+        Assert::AreEqual ((size_t) 1, rig->PreservedPaths().size(), L"the guest's version is in one copy");
+        Assert::AreEqual ((size_t) 1, rig->reports.size(), L"which is reported");
 
         rig->store.SetIoQueue (nullptr);
     }
@@ -763,6 +761,670 @@ public:
         AssertSucceeded  (mounted, L"the other disk is mounted");
         Assert::AreEqual (std::string (kOther), rig->store.GetSourcePath (kSlot, kDrive), L"on the file it was mounted from");
 
+        rig->store.SetIoQueue (nullptr);
+    }
+
+
+
+    static constexpr const char *  kWozPath = "C:\\work\\Loader.woz";
+
+
+
+    //  A WOZ mounted from its file, on a deferred queue, with a guest write at
+    //  bit 0 and a changed file. The reload's job is posted.
+    static void StartConflict (SharedImageRig & rig, DeferredDiskIoQueue & queue, ExternalChangeIntent intent = ExternalChangeIntent::ReloadInPlace)
+    {
+        rig.files[kWozPath] = MakeWoz();
+        rig.Stamp (kWozPath);
+        AssertSucceeded (rig.store.Mount (kSlot, kDrive, kWozPath));
+
+        rig.store.SetIoQueue (&queue);
+        FlipBit (rig, 0);
+
+        rig.Stamp (kWozPath);
+        rig.FireAndSettle (kWozPath, intent);
+    }
+
+
+
+    static void FlipBit (SharedImageRig & rig, size_t bit)
+    {
+        DiskImage  * image = rig.store.GetImage (kSlot, kDrive);
+
+
+
+        image->WriteBit (0, bit, (uint8_t) (image->ReadBit (0, bit) ^ 1));
+    }
+
+
+
+    //  Whether the file's bit differs from the one MakeWoz put there.
+    static bool IsBitFlipped (SharedImageRig & rig, const std::string & path, size_t bit)
+    {
+        DiskImage  original;
+        DiskImage  image;
+
+
+
+        original.LoadFromBytes (DiskFormat::Woz, MakeWoz(),       path);
+        image.LoadFromBytes    (DiskFormat::Woz, rig.files[path], path);
+        Assert::IsTrue (image.IsLoaded(), L"the file is a disk image");
+
+        return image.ReadBit (0, bit) != original.ReadBit (0, bit);
+    }
+
+
+
+    static void RunOneJob (DeferredDiskIoQueue & queue)
+    {
+        Assert::IsTrue (queue.RunNextWork(), L"a job is posted");
+        queue.DrainCompletions();
+    }
+
+
+
+    //  The reload waits for the copy of the guest's version, and nothing waits
+    //  on the store's thread: the copy is a posted job, and the disk is out of
+    //  the drive until its completion.
+    TEST_METHOD (AConflictsCopyRunsOnTheIoQueueAndTheReloadFollowsIt)
+    {
+        auto                 rig   = std::make_unique<SharedImageRig>();
+        DeferredDiskIoQueue  queue;
+
+
+
+        StartConflict (*rig, queue);
+        RunOneJob     (queue);
+
+        Assert::AreEqual ((size_t) 1, queue.GetPostedCount(), L"the copy is posted");
+        Assert::IsTrue   (rig->PreservedPaths().empty(), L"nothing is written");
+        Assert::IsTrue   (rig->reports.empty(), L"nothing is reloaded");
+        Assert::IsTrue   (rig->store.GetImageInDrive (kSlot, kDrive) == nullptr, L"the disk is out of the drive");
+        Assert::IsTrue   (rig->store.IsMounted (kSlot, kDrive), L"and in its bay");
+
+        rig->store.GetChangeMonitor().ApplyPendingReload();
+        rig->store.GetFlusher().SaveAllUnlessHeld();
+        Assert::AreEqual ((size_t) 1, queue.GetPostedCount(), L"a later pass and a save post nothing during the copy");
+
+        queue.RunAll();
+
+        Assert::AreEqual ((size_t) 1, rig->PreservedPaths().size(), L"one copy is written");
+        Assert::IsTrue   (IsBitFlipped (*rig, rig->PreservedPaths()[0], 0), L"with the guest's write");
+        Assert::AreEqual ((size_t) 1, rig->reports.size(), L"the reload is reported");
+        Assert::IsFalse  (IsBitFlipped (*rig, kWozPath, 0), L"the changed file is not written");
+        Assert::IsTrue   (rig->bayChanges.back() == BayChange::Swapped, L"the changed file is in the bay");
+        Assert::IsTrue   (rig->store.GetImageInDrive (kSlot, kDrive) == rig->store.GetImage (kSlot, kDrive), L"and in the drive");
+        Assert::IsFalse  (rig->store.GetSharedState (kSlot, kDrive)->GetPending().seen, L"no change is pending");
+
+        rig->store.SetIoQueue (nullptr);
+    }
+
+
+
+    //  A write put in the image during the copy, without going through the
+    //  drive, is not in the copy. The reload does not replace it: the image
+    //  is dirty, and the next pass writes a copy that has it.
+    TEST_METHOD (AGuestWriteDuringAConflictsCopyIsNotLost)
+    {
+        auto                 rig   = std::make_unique<SharedImageRig>();
+        DeferredDiskIoQueue  queue;
+
+
+
+        StartConflict (*rig, queue);
+        RunOneJob     (queue);
+        FlipBit       (*rig, 1);
+        RunOneJob     (queue);
+
+        Assert::IsTrue (rig->reports.empty(), L"no reload over the write");
+        Assert::IsTrue (rig->store.GetImage (kSlot, kDrive)->IsDirty(), L"the write is unsaved");
+
+        rig->store.GetChangeMonitor().ApplyPendingReload();
+        queue.RunAll();
+
+        Assert::AreEqual ((size_t) 1, rig->reports.size(), L"the reload follows");
+        Assert::IsTrue   (IsBitFlipped (*rig, rig->PreservedPaths().back(), 0), L"the copy has the first write");
+        Assert::IsTrue   (IsBitFlipped (*rig, rig->PreservedPaths().back(), 1), L"and the one during the copy");
+
+        rig->store.SetIoQueue (nullptr);
+    }
+
+
+
+    //  The file changes again while the copy is written. The bytes already
+    //  read are out of date, so the change is pending until a later pass reads
+    //  the file again.
+    TEST_METHOD (AChangeNotedDuringAConflictsCopyIsReadByALaterPass)
+    {
+        auto                 rig   = std::make_unique<SharedImageRig>();
+        DeferredDiskIoQueue  queue;
+        int                  reads = 0;
+
+
+
+        StartConflict (*rig, queue);
+        RunOneJob     (queue);
+
+        reads = rig->reads;
+        rig->nowMs++;
+        rig->Stamp (kWozPath);
+        rig->FireAndSettle (kWozPath, ExternalChangeIntent::ReloadInPlace);
+        RunOneJob (queue);
+
+        Assert::IsTrue (rig->reports.empty(), L"the older bytes are not loaded");
+        Assert::IsTrue (rig->store.GetSharedState (kSlot, kDrive)->GetPending().seen, L"the change is pending");
+
+        rig->store.GetChangeMonitor().ApplyPendingReload();
+        queue.RunAll();
+
+        Assert::AreEqual (reads + 1, rig->reads, L"the file is read again");
+        Assert::AreEqual ((size_t) 1, rig->reports.size(), L"and loaded once");
+
+        rig->store.SetIoQueue (nullptr);
+    }
+
+
+
+    //  The bay is emptied during the copy, and another disk goes in. The
+    //  copy's completion does nothing to the new disk.
+    TEST_METHOD (AConflictsCopyThatEndsAfterAnotherDiskIsInTheBayLeavesThatDiskAlone)
+    {
+        static constexpr const char *  kOther = "C:\\work\\Other.woz";
+
+        auto                 rig       = std::make_unique<SharedImageRig>();
+        DeferredDiskIoQueue  queue;
+        bool                 isChanged = false;
+        size_t               changes   = 0;
+
+
+
+        rig->store.SetMediaRetention (true);
+        StartConflict (*rig, queue);
+        RunOneJob     (queue);
+
+        AssertSucceeded (rig->store.SeatMedia (kSlot, kDrive, 0, isChanged));
+        AssertSucceeded (rig->store.MountFromBytes (kSlot, kDrive, kOther, DiskFormat::Woz, MakeWoz()));
+        changes = rig->bayChanges.size();
+
+        queue.RunAll();
+
+        Assert::AreEqual ((size_t) 1, rig->PreservedPaths().size(), L"the copy is written");
+        Assert::AreEqual (std::string (kOther), rig->store.GetSourcePath (kSlot, kDrive), L"the other disk is in the bay");
+        Assert::AreEqual (changes, rig->bayChanges.size(), L"with no change to the bay");
+        Assert::IsTrue   (rig->store.GetImageInDrive (kSlot, kDrive) != nullptr, L"in the drive");
+        Assert::IsTrue   (rig->reports.empty() && rig->questions.empty(), L"with no report and no question");
+
+        rig->store.SetIoQueue (nullptr);
+    }
+
+
+
+    //  A mount requested during the copy starts its save after the reload, and
+    //  its disk goes in.
+    TEST_METHOD (AMountDuringAConflictsCopyFollowsTheReload)
+    {
+        static constexpr const char *  kOther = "C:\\work\\Other.woz";
+
+        auto                              rig     = std::make_unique<SharedImageRig>();
+        DeferredDiskIoQueue               queue;
+        HRESULT                           mounted = E_PENDING;
+        std::vector<BayChange>::iterator  reload;
+
+
+
+        rig->files[kOther] = MakeWoz();
+        rig->Stamp (kOther);
+
+        StartConflict (*rig, queue);
+        RunOneJob     (queue);
+        rig->store.Mount (kSlot, kDrive, kOther, [&mounted] (HRESULT hr, const MountDiagnosis &) { mounted = hr; });
+        queue.RunAll();
+
+        reload = std::find (rig->bayChanges.begin(), rig->bayChanges.end(), BayChange::Swapped);
+
+        Assert::IsTrue   (reload != rig->bayChanges.end(), L"the changed file is reloaded");
+        Assert::IsTrue   (std::find (reload, rig->bayChanges.end(), BayChange::Inserted) != rig->bayChanges.end(), L"before the mount");
+        Assert::AreEqual ((size_t) 1, rig->reports.size(), L"and reported once");
+        AssertSucceeded  (mounted, L"the other disk is mounted");
+        Assert::AreEqual (std::string (kOther), rig->store.GetSourcePath (kSlot, kDrive), L"on its file");
+        Assert::AreEqual ((size_t) 1, rig->PreservedPaths().size(), L"the guest's version is in one copy");
+        Assert::IsTrue   (rig->store.GetImageInDrive (kSlot, kDrive) != nullptr, L"the disk is in the drive");
+
+        rig->store.SetIoQueue (nullptr);
+    }
+
+
+
+    TEST_METHOD (AConflictsCopyThatFailsPutsOneQuestionAndTheDiskIsBackInTheDrive)
+    {
+        auto                 rig   = std::make_unique<SharedImageRig>();
+        DeferredDiskIoQueue  queue;
+
+
+
+        rig->refusePreserve = true;
+        StartConflict (*rig, queue);
+        RunOneJob     (queue);
+        Assert::IsTrue (rig->questions.empty(), L"no question before the copy has run");
+
+        queue.RunAll();
+        rig->store.GetChangeMonitor().ApplyPendingReload();
+        queue.RunAll();
+
+        Assert::AreEqual ((size_t) 1, rig->questions.size(), L"the question is put once");
+        Assert::IsFalse  (rig->store.GetSharedState (kSlot, kDrive)->GetPending().seen, L"no change is pending");
+        Assert::IsTrue   (rig->store.GetImage (kSlot, kDrive)->IsDirty(), L"the guest's write is unsaved");
+        Assert::IsTrue   (rig->store.GetImageInDrive (kSlot, kDrive) != nullptr, L"the disk is in the drive");
+
+        rig->store.SetIoQueue (nullptr);
+    }
+
+
+
+    //  An eject requested during a copy that fails: the disk is out of the
+    //  drive until the eject is over, not only until the copy is.
+    TEST_METHOD (AnEjectDuringAConflictsFailedCopyHasTheDiskOutUntilTheEjectIsOver)
+    {
+        DiskStoreTestSupport::ScopedFlushNotifyCapture  capture;
+        auto                                            rig      = std::make_unique<SharedImageRig>();
+        DeferredDiskIoQueue                             queue;
+
+
+
+        rig->refusePreserve = true;
+        StartConflict (*rig, queue);
+        RunOneJob     (queue);
+        rig->store.Eject (kSlot, kDrive, nullptr);
+        RunOneJob     (queue);
+
+        Assert::IsTrue (queue.GetPostedCount() > 0, L"the eject's save is posted");
+        Assert::IsTrue (rig->store.GetImageInDrive (kSlot, kDrive) == nullptr, L"with the disk out of the drive");
+
+        queue.RunAll();
+
+        Assert::IsTrue   (rig->store.IsMounted (kSlot, kDrive), L"the disk is in its bay");
+        Assert::IsTrue   (rig->store.GetImageInDrive (kSlot, kDrive) != nullptr, L"and back in the drive");
+        Assert::AreEqual ((size_t) 1, rig->questions.size(), L"with one question");
+
+        rig->store.SetIoQueue (nullptr);
+    }
+
+
+
+    //  A KeepHeld answer's copy and the move onto it end in the copy's
+    //  completion. A guest write during the copy is in the image, which is
+    //  dirty, so the next save puts it in the copy.
+    TEST_METHOD (AGuestWriteDuringAKeepAnswersCopyIsSavedToTheCopy)
+    {
+        auto                 rig   = std::make_unique<SharedImageRig>();
+        DeferredDiskIoQueue  queue;
+        std::string          copy;
+
+
+
+        StartConflict (*rig, queue, ExternalChangeIntent::Unstated);
+        queue.RunAll();
+        Assert::AreEqual ((size_t) 1, rig->questions.size(), L"an unexplained change is a question");
+
+        copy = rig->PreservedPaths()[0];
+        FlipBit (*rig, 1);
+
+        rig->store.GetChangeActions().ResolvePendingChange (kSlot, kDrive, ChangeAction::KeepHeld);
+        RunOneJob (queue);
+
+        Assert::AreEqual ((size_t) 1, queue.GetPostedCount(), L"the copy is posted");
+        Assert::AreEqual (std::string (kWozPath), rig->store.GetSourcePath (kSlot, kDrive), L"the bay is on its file");
+        Assert::IsFalse  (IsBitFlipped (*rig, copy, 1), L"the copy has no later write");
+        Assert::IsTrue   (rig->store.GetImageInDrive (kSlot, kDrive) != nullptr, L"the disk is in the drive");
+
+        FlipBit   (*rig, 2);
+        RunOneJob (queue);
+
+        Assert::AreEqual (copy, rig->store.GetSourcePath (kSlot, kDrive), L"the bay is on the copy");
+        Assert::IsTrue   (IsBitFlipped (*rig, copy, 1), L"which has the write made before the answer");
+        Assert::IsTrue   (rig->store.GetImage (kSlot, kDrive)->IsDirty(), L"the write during the copy is unsaved");
+
+        rig->store.GetFlusher().SaveAllUnlessHeld();
+        queue.RunAll();
+
+        Assert::IsTrue   (IsBitFlipped (*rig, copy, 2), L"the next save puts it in the copy");
+        Assert::AreEqual (copy, rig->store.GetSourcePath (kSlot, kDrive), L"and does not take the copy for a changed file");
+        Assert::IsFalse  (IsBitFlipped (*rig, kWozPath, 0), L"the changed file is not written");
+
+        rig->store.SetIoQueue (nullptr);
+    }
+
+
+
+    //  The guest's version is in its copy when the answer arrives, so only
+    //  the copy's identity is read, on the queue.
+    TEST_METHOD (AKeepAnswerWithTheCopyWrittenMovesTheBayOntoItWithoutAnotherWrite)
+    {
+        auto                 rig   = std::make_unique<SharedImageRig>();
+        DeferredDiskIoQueue  queue;
+
+
+
+        StartConflict (*rig, queue, ExternalChangeIntent::Unstated);
+        queue.RunAll();
+
+        rig->store.GetChangeActions().ResolvePendingChange (kSlot, kDrive, ChangeAction::KeepHeld);
+        RunOneJob (queue);
+        Assert::AreEqual (std::string (kWozPath), rig->store.GetSourcePath (kSlot, kDrive), L"the bay is on its file");
+        RunOneJob (queue);
+
+        Assert::AreEqual ((size_t) 1, rig->PreservedPaths().size(), L"the copy is written once");
+        Assert::AreEqual (rig->PreservedPaths()[0], rig->store.GetSourcePath (kSlot, kDrive), L"the bay is on it");
+
+        rig->store.SetIoQueue (nullptr);
+    }
+
+
+
+    //  A save starts after the answer and before the answer's read completes.
+    //  The save finds the changed file, writes the preserved copy and moves the
+    //  bay onto it, so there is nothing left to do for the answer.
+    TEST_METHOD (AKeepAnswerAfterASaveMovedTheBayWritesNoCopy)
+    {
+        auto                 rig   = std::make_unique<SharedImageRig>();
+        DeferredDiskIoQueue  queue;
+
+
+
+        StartConflict (*rig, queue, ExternalChangeIntent::Unstated);
+        queue.RunAll();
+        FlipBit (*rig, 1);
+
+        rig->store.GetChangeActions().ResolvePendingChange (kSlot, kDrive, ChangeAction::KeepHeld);
+        rig->store.GetFlusher().SaveAllUnlessHeld();
+        queue.RunAll();
+
+        Assert::AreEqual (rig->PreservedPaths()[0], rig->store.GetSourcePath (kSlot, kDrive), L"the bay is on the copy");
+        Assert::IsTrue   (IsBitFlipped (*rig, rig->PreservedPaths()[0], 1), L"which has the later write");
+        Assert::AreEqual (rig->PreservedPaths()[0], rig->PreservedPaths().back(), L"and is the only one");
+        Assert::IsFalse  (rig->store.GetImage (kSlot, kDrive)->IsDirty(), L"nothing is unsaved");
+
+        rig->store.SetIoQueue (nullptr);
+    }
+
+
+
+    //  The save in flight when the answer's read completes fails to write its
+    //  copy, so the bay is on the changed file. The answer's copy starts after
+    //  that save, and the bay moves onto it.
+    TEST_METHOD (AKeepAnswersCopyStartsAfterASaveInFlight)
+    {
+        DiskStoreTestSupport::ScopedFlushNotifyCapture  capture;
+        auto                                            rig      = std::make_unique<SharedImageRig>();
+        DeferredDiskIoQueue                             queue;
+        std::string                                     copy;
+
+
+
+        StartConflict (*rig, queue, ExternalChangeIntent::Unstated);
+        queue.RunAll();
+        copy = rig->PreservedPaths()[0];
+        FlipBit (*rig, 1);
+
+        rig->store.GetChangeActions().ResolvePendingChange (kSlot, kDrive, ChangeAction::KeepHeld);
+        rig->store.GetFlusher().SaveAllUnlessHeld();
+        RunOneJob (queue);
+        Assert::AreEqual ((size_t) 1, queue.GetPostedCount(), L"the answer's copy is not posted during the save");
+
+        rig->refusePreserve = true;
+        RunOneJob (queue);
+        Assert::IsTrue (queue.RunNextWork(), L"the save's copy runs");
+        rig->refusePreserve = false;
+        queue.DrainCompletions();
+
+        Assert::AreEqual (std::string (kWozPath), rig->store.GetSourcePath (kSlot, kDrive), L"the bay is on the changed file");
+        Assert::AreEqual ((size_t) 1, queue.GetPostedCount(), L"and the answer's copy is posted");
+        Assert::IsFalse  (IsBitFlipped (*rig, copy, 1), L"with the later write in no file");
+
+        queue.RunAll();
+
+        Assert::AreEqual (copy, rig->store.GetSourcePath (kSlot, kDrive), L"the bay is on the copy");
+        Assert::IsTrue   (IsBitFlipped (*rig, copy, 1), L"which has the later write");
+
+        rig->store.SetIoQueue (nullptr);
+    }
+
+
+
+    TEST_METHOD (AKeepAnswerWhoseCopyFailsPutsOneQuestionAndTheBayIsOnItsFile)
+    {
+        auto                 rig   = std::make_unique<SharedImageRig>();
+        DeferredDiskIoQueue  queue;
+
+
+
+        StartConflict (*rig, queue, ExternalChangeIntent::Unstated);
+        queue.RunAll();
+        FlipBit (*rig, 1);
+        rig->questions.clear();
+        rig->refusePreserve = true;
+
+        rig->store.GetChangeActions().ResolvePendingChange (kSlot, kDrive, ChangeAction::KeepHeld);
+        RunOneJob (queue);
+        Assert::IsTrue (rig->questions.empty(), L"no question before the copy has run");
+        queue.RunAll();
+
+        Assert::AreEqual ((size_t) 1, rig->questions.size(), L"one question");
+        Assert::IsTrue   (rig->store.GetSharedState (kSlot, kDrive)->IsAskOutstanding(), L"which is outstanding");
+        Assert::AreEqual (std::string (kWozPath), rig->store.GetSourcePath (kSlot, kDrive), L"the bay is on its file");
+        Assert::IsTrue   (rig->store.GetImage (kSlot, kDrive)->IsDirty(), L"the later write is unsaved");
+        Assert::IsFalse  (rig->store.GetFlusher().IsSaving (rig->store.GetImage (kSlot, kDrive)->GetImageId()), L"and saves can start");
+
+        rig->store.SetIoQueue (nullptr);
+    }
+
+
+
+    //  The copy was deleted while the question was on screen, so the answer
+    //  writes it again before the bay moves onto it.
+    TEST_METHOD (AKeepAnswerWithItsCopyDeletedWritesTheCopyAgain)
+    {
+        auto                 rig   = std::make_unique<SharedImageRig>();
+        DeferredDiskIoQueue  queue;
+        std::string          copy;
+
+
+
+        StartConflict (*rig, queue, ExternalChangeIntent::Unstated);
+        queue.RunAll();
+        copy = rig->PreservedPaths()[0];
+        rig->files.erase (copy);
+        rig->identities.erase (copy);
+
+        rig->store.GetChangeActions().ResolvePendingChange (kSlot, kDrive, ChangeAction::KeepHeld);
+        queue.RunAll();
+
+        Assert::AreEqual ((size_t) 1, rig->files.count (copy), L"the copy is written again");
+        Assert::IsTrue   (IsBitFlipped (*rig, copy, 0), L"with the guest's write");
+        Assert::AreEqual (copy, rig->store.GetSourcePath (kSlot, kDrive), L"the bay is on it");
+
+        rig->store.SetIoQueue (nullptr);
+    }
+
+
+
+    //  The bay is ejected after the conflict's copy is posted. The eject ends
+    //  the conflict: there is no reload and no question, and the copy is
+    //  reported.
+    static void CheckEjectDuringCopy (ExternalChangeIntent intent, bool isChangedAgain)
+    {
+        auto                 rig       = std::make_unique<SharedImageRig>();
+        DeferredDiskIoQueue  queue;
+        bool                 isEjected = false;
+        std::wstring         copyName;
+
+
+
+        StartConflict (*rig, queue, intent);
+        RunOneJob     (queue);
+        Assert::AreEqual ((size_t) 1, queue.GetPostedCount(), L"the copy is posted");
+
+        if (isChangedAgain)
+        {
+            rig->Stamp (kWozPath);
+            rig->FireAndSettle (kWozPath, intent);
+        }
+
+        rig->store.Eject (kSlot, kDrive, [&isEjected] (bool ejected) { isEjected = ejected; });
+        queue.RunAll();
+
+        Assert::IsTrue   (isEjected && !rig->store.IsMounted (kSlot, kDrive), L"the bay is empty");
+        Assert::IsTrue   (rig->questions.empty(), L"with no question");
+        Assert::IsTrue   (std::find (rig->bayChanges.begin(), rig->bayChanges.end(), BayChange::Swapped) == rig->bayChanges.end(), L"and no reload");
+        Assert::AreEqual ((size_t) 1, rig->PreservedPaths().size(), L"one copy is written");
+        Assert::IsTrue   (IsBitFlipped (*rig, rig->PreservedPaths()[0], 0), L"with the guest's write");
+        Assert::AreEqual ((size_t) 1, rig->reports.size(), L"one report");
+
+        copyName = ChangePrompt::GetFileName (rig->PreservedPaths()[0]);
+        Assert::IsTrue   (rig->reports[0].message.find (copyName) != std::wstring::npos, L"which has the copy's name");
+
+        rig->store.SetIoQueue (nullptr);
+    }
+
+
+
+    TEST_METHOD (AnEjectDuringAConflictsCopyReportsTheCopyAndDoesNotReload)
+    {
+        CheckEjectDuringCopy (ExternalChangeIntent::ReloadInPlace, false);
+    }
+
+
+
+    TEST_METHOD (AnEjectDuringAConflictsCopyPutsNoQuestionAboutAnEmptyBay)
+    {
+        CheckEjectDuringCopy (ExternalChangeIntent::Unstated, false);
+    }
+
+
+
+    TEST_METHOD (AnEjectDuringAConflictsCopyWithANewerChangeReportsTheCopy)
+    {
+        CheckEjectDuringCopy (ExternalChangeIntent::ReloadInPlace, true);
+    }
+
+
+
+    //  The answer to a question reloads the file while an eject's save is in
+    //  flight. The reloaded disk has a new image id, and the eject empties
+    //  the bay.
+    TEST_METHOD (AnEjectDuringAnAnswersReloadEmptiesTheBay)
+    {
+        auto                 rig       = std::make_unique<SharedImageRig>();
+        DeferredDiskIoQueue  queue;
+        bool                 isEjected = false;
+
+
+
+        StartConflict (*rig, queue, ExternalChangeIntent::Unstated);
+        queue.RunAll();
+        FlipBit (*rig, 1);
+
+        rig->store.GetChangeActions().ResolvePendingChange (kSlot, kDrive, ChangeAction::ReloadInPlace);
+        rig->store.Eject (kSlot, kDrive, [&isEjected] (bool ejected) { isEjected = ejected; });
+        queue.RunAll();
+
+        Assert::IsTrue  (std::find (rig->bayChanges.begin(), rig->bayChanges.end(), BayChange::Swapped) != rig->bayChanges.end(), L"the file is reloaded");
+        Assert::IsTrue  (isEjected, L"the eject is over");
+        Assert::IsFalse (rig->store.IsMounted (kSlot, kDrive), L"and the bay is empty");
+
+        rig->store.SetIoQueue (nullptr);
+    }
+
+
+
+    //  A replay is running when the copy completes. The changed file is not
+    //  loaded until a pass after the replay. The guest wrote after the resume,
+    //  so that pass puts the question even though the image is clean by then.
+    TEST_METHOD (AConflictsCopyThatEndsInAReplayLeavesTheChangePending)
+    {
+        for (ExternalChangeIntent intent : { ExternalChangeIntent::ReloadInPlace, ExternalChangeIntent::ChangedSinceSave })
+        {
+            auto                 rig        = std::make_unique<SharedImageRig>();
+            DeferredDiskIoQueue  queue;
+            bool                 isQuestion = intent == ExternalChangeIntent::ChangedSinceSave;
+
+
+
+            StartConflict (*rig, queue, intent);
+            RunOneJob     (queue);
+            rig->store.SetReplaying (true);
+            RunOneJob     (queue);
+
+            Assert::IsTrue (rig->reports.empty() && rig->questions.empty(), L"nothing is done in the replay");
+            Assert::IsTrue (rig->store.GetSharedState (kSlot, kDrive)->GetPending().seen, L"the change is pending");
+            Assert::IsTrue (rig->store.GetImageInDrive (kSlot, kDrive) != nullptr, L"the disk is in the drive");
+
+            rig->store.SetReplaying (false);
+            rig->store.GetChangeMonitor().ApplyPendingReload();
+            queue.RunAll();
+
+            Assert::AreEqual (isQuestion ? (size_t) 1 : (size_t) 0, rig->questions.size(), L"a question only when no intent applies");
+            Assert::AreEqual (isQuestion ? (size_t) 0 : (size_t) 1, rig->reports.size(), L"and otherwise the reload");
+
+            rig->store.SetIoQueue (nullptr);
+        }
+    }
+
+
+
+    //  A replay is running when the reload's read completes: no copy starts.
+    TEST_METHOD (AReloadsReadThatEndsInAReplayStartsNoCopy)
+    {
+        auto                 rig   = std::make_unique<SharedImageRig>();
+        DeferredDiskIoQueue  queue;
+
+
+
+        StartConflict (*rig, queue);
+        rig->store.SetReplaying (true);
+        queue.RunAll();
+
+        Assert::IsTrue (rig->PreservedPaths().empty(), L"no copy is written");
+        Assert::IsTrue (rig->store.GetSharedState (kSlot, kDrive)->GetPending().seen, L"the change is pending");
+
+        rig->store.SetReplaying (false);
+        rig->store.SetIoQueue (nullptr);
+    }
+
+
+
+    //  A flux write is open when the conflict's copy completes. It is a guest
+    //  write that is not in the copy, so the disk is not reloaded over it.
+    TEST_METHOD (AFluxWriteOpenWhenAConflictsCopyEndsIsNotLost)
+    {
+        auto                 rig   = std::make_unique<SharedImageRig>();
+        DeferredDiskIoQueue  queue;
+        Disk2NibbleEngine    eng;
+        DiskImage          * image = nullptr;
+
+
+
+        rig->files[kWozPath] = MakeFluxWoz (0xFF);
+        rig->Stamp (kWozPath);
+        AssertSucceeded (rig->store.Mount (kSlot, kDrive, kWozPath));
+        rig->store.SetIoQueue (&queue);
+        image = rig->store.GetImage (kSlot, kDrive);
+        FlipBit (*rig, 0);
+
+        rig->Stamp (kWozPath);
+        rig->FireAndSettle (kWozPath, ExternalChangeIntent::ReloadInPlace);
+        RunOneJob (queue);
+
+        eng.SetDiskImage    (image);
+        eng.SetCurrentTrack (4);
+        eng.SetMotorOn      (true);
+        WriteSome (eng, 400);
+        RunOneJob (queue);
+
+        Assert::IsTrue (rig->reports.empty(), L"no reload over the write");
+        Assert::IsTrue (image->IsDirty(), L"which is unsaved");
+
+        eng.SetDiskImage (nullptr);
         rig->store.SetIoQueue (nullptr);
     }
 

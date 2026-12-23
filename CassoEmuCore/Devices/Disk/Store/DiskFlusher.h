@@ -153,6 +153,11 @@ public:
     void     DeferSaves           (uint64_t imageId);
     void     ResumeSaves          (uint64_t imageId);
 
+    //  Calls next, without a save, once every save of the disk in flight or
+    //  deferred is over. With none in flight that is at once. Another disk can
+    //  be in the bay by then.
+    void     RunAfterSaves        (uint64_t imageId, std::function<void ()> next);
+
     //  Whether a save of the disk is in flight or deferred.
     bool     IsSaving             (uint64_t imageId) const { return m_waiting.contains (imageId); }
 
@@ -206,12 +211,12 @@ public:
     bool     IsRecoveryCopyIntact  (const Entry & entry);
     HRESULT  WriteNewRecoveryImage (const Entry & entry, const vector<Byte> & wozBytes, string & outPath);
 
-    //  Writes the bay's image to a preserved copy beside the original, and
-    //  returns where it went.
+    //  Writes the bay's image to a preserved copy through the I/O queue. The
+    //  path is the name to use, or empty for a free preserved-copy name; done
+    //  receives the path written to or attempted, and the copy's identity.
     //
     //  SERIALIZED FROM THE MOUNTED IMAGE rather than copied from the file: the
     //  point of preserving it is that the file no longer contains this version.
-    HRESULT  SaveLoadedImage      (Entry & entry, string & outPath);
     void     SaveLoadedImage      (Entry & entry, const string & path, CopyDone done);
 
     //  A preserved-copy path nothing is at yet.
@@ -246,7 +251,6 @@ private:
     {
         HRESULT       hr     = S_OK;
         FlushOutcome  outcome;
-        string        path;
         bool          isDone = false;
     };
 
@@ -295,11 +299,13 @@ private:
         ImageIdentity      after;
     };
 
-    //  A save requested while one was in flight for the same disk.
+    //  A save requested while one was in flight for the same disk, or, when
+    //  `next` is set, a RunAfterSaves call and no save.
     struct SaveRequest
     {
-        FlushMoment  moment = FlushMoment::Background;
-        SaveDone     done;
+        FlushMoment             moment = FlushMoment::Background;
+        SaveDone                done;
+        std::function<void ()>  next;
     };
 
     //  Save's steps: whether the bay has anything to save, posting the work,

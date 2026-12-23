@@ -40,18 +40,10 @@ public:
     {
         vector<string>  paths;
 
-        HRESULT RepointBayToFile (int slot, int drive, const string & newPath) override
+        HRESULT RepointBayToFile (int, int, const string & newPath, const ImageIdentity &) override
         {
-            (void) slot;
-            (void) drive;
             paths.push_back (newPath);
             return S_OK;
-        }
-
-        HRESULT RepointBayToFile (int slot, int drive, const string & newPath, const ImageIdentity & identity) override
-        {
-            (void) identity;
-            return RepointBayToFile (slot, drive, newPath);
         }
     };
 

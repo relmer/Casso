@@ -50,8 +50,11 @@ struct DiskBay
     //  For a kept disk, the position at which it left its bay.
     uint64_t               retiredAt = 0;
 
-    //  Whether the disk is out of the drive while its eject's save runs, and
-    //  the position at which it left the drive.
+    //  Whether the disk is out of the drive while its eject's save or a
+    //  conflict's copy runs, and the position at which it left the drive.
     bool                   isOutOfDrive = false;
     uint64_t               outOfDriveAt = 0;
+
+    //  Whether an eject is in progress, from its start to FinishEject.
+    bool                   isEjecting   = false;
 };

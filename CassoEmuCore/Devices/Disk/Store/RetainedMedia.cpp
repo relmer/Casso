@@ -229,6 +229,7 @@ void RetainedMedia::RetireBay (Entry & entry)
     entry.mounted        = false;
     entry.salvageOffered = false;
     entry.isOutOfDrive   = false;
+    entry.isEjecting     = false;
     entry.sharedState.Eject();
 
     m_bays.MarkStatusChanged();

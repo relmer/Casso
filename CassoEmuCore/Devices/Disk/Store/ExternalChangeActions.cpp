@@ -437,10 +437,8 @@ void ExternalChangeActions::SaveLostFileCopy (int slot, int drive, Entry & entry
 //  there is no second implementation of "take it up" that can drift from the
 //  first.
 //
-//  A REPORT IS RAISED ONCE AND ABSORBS WHAT FOLLOWS. Three builds before the
-//  developer turns back to the emulator are three pick-ups and one report: the
-//  contents reloaded are always the most recent, and three reports about one
-//  disk say nothing three times.
+//  KEEPHELD FINISHES LATER, in the completion of the copy it writes. Every
+//  other action is over when this returns.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -448,110 +446,232 @@ void ExternalChangeActions::CarryOutChangeAction (int slot, int drive, ChangeAct
                                            const vector<Byte> & bytes, ChangeAuthor author,
                                            const ImageIdentity & identity)
 {
-    HRESULT   hr           = S_OK;
-    Entry &   entry        = m_bays.GetBay (slot, drive);
-    uint64_t  imageId      = (entry.image != nullptr) ? entry.image->GetImageId() : 0;
-    bool      restarted    = false;
-    bool      tookUp       = false;
-    bool      preserved    = false;
-    bool      preserveFail = false;
-    string    preservedPath;
-    //  KEEPING MOVES THE BAY ONTO THE COPY, so entry.path is no longer the file
-    //  any of these messages are about by the time they are composed. Captured
-    //  before anything can move it.
-    string    original     = entry.path;
+    Entry         & entry   = m_bays.GetBay (slot, drive);
+    uint64_t        imageId = (entry.image != nullptr) ? entry.image->GetImageId() : 0;
+    ActionResult    result;
+    HRESULT         hr      = S_OK;
 
 
 
-    switch (action)
+    result.action   = action;
+    result.author   = author;
+    result.original = entry.path;
+
+    if (action == ChangeAction::KeepHeld)
     {
-    case ChangeAction::ReloadInPlace:
-    case ChangeAction::Restart:
+        //  A save in flight can move the bay onto its preserved copy, so
+        //  StartKeep runs after it.
+        m_flusher.RunAfterSaves (imageId, [this, slot, drive, imageId, result] { StartKeep (slot, drive, imageId, result); });
+        return;
+    }
+
+    if (action == ChangeAction::ReloadInPlace || action == ChangeAction::Restart)
+    {
         hr = m_lifecycle.MountExternallyModifiedDisk (slot, drive, bytes, identity);
 
-        if (SUCCEEDED (hr))
+        result.isTakenUp   = SUCCEEDED (hr);
+        result.isRestarted = result.isTakenUp && action == ChangeAction::Restart;
+
+        //  The bytes passed a trial load and then failed the real one.
+        //  Nothing was swapped, so the mounted disk is the one from before,
+        //  and the user gets the question about an unusable file.
+        if (!result.isTakenUp)
         {
-            tookUp    = true;
-            restarted = (action == ChangeAction::Restart);
+            result.action = ChangeAction::Unusable;
+        }
+    }
+    else if (action == ChangeAction::Ignore)
+    {
+        //  THE NAME GOES BACK WHEN THE QUESTION DOES. It was reserved to put
+        //  the question, and it includes the time of the question. Used for a
+        //  later copy, it would have the wrong time, and another file may have
+        //  the name by then.
+        entry.sharedState.ReleaseUnwrittenReservation();
+    }
+
+    FinishAction (slot, drive, entry, result);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ExternalChangeActions::StartKeep
+//
+//  The user chose the disk that is in the drive, so it gets a separate file and
+//  the bay moves onto it. The original has whatever the other program wrote.
+//
+//  WRITTEN NOW RATHER THAN AT SOME LATER FLUSH. A disk with no guest writes is
+//  not dirty, so without a file at this point a quit or an eject would discard
+//  the version the user chose, with no message.
+//
+//  A flush may have written the copy already, under the name in the question.
+//  Then only its identity is read. The same file is written again when the
+//  guest has written since, or when the copy has been deleted.
+//
+//  THE DISK STAYS IN THE DRIVE. The image is not replaced, so a guest write
+//  during the copy makes it dirty and the next save writes it to the copy.
+//  Taking the disk out would cut off a write the guest is in the middle of,
+//  since an answer can arrive while the motor is on. Saves are deferred until
+//  the bay is on the copy, because one before that would compare the changed
+//  file with the bay's identity and move the bay itself.
+//
+//  Nothing is done when another disk is in the bay, or when the save in flight
+//  before this moved the bay onto its copy.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void ExternalChangeActions::StartKeep (int slot, int drive, uint64_t imageId, const ActionResult & result)
+{
+    Entry                      * entry     = m_bays.FindBay (slot, drive, imageId);
+    DiskFileOps                  ops       = m_files.GetFileOps();
+    shared_ptr<ImageIdentity>    identity  = std::make_shared<ImageIdentity>();
+    shared_ptr<bool>             isThere   = std::make_shared<bool> (false);
+    string                       path;
+    bool                         isWritten = false;
+
+
+
+    if (entry == nullptr || entry->path != result.original)
+    {
+        return;
+    }
+
+    entry->image->CommitPendingWrite();
+
+    path      = entry->sharedState.GetPreservedPath();
+    isWritten = entry->sharedState.IsPreservedWritten() && !entry->image->IsDirty();
+
+    m_flusher.DeferSaves (imageId);
+
+    if (isWritten)
+    {
+        m_hooks.ioQueue->Post ([ops, path, identity, isThere]
+        {
+            *isThere  = ops.Exists (path);
+            *identity = ops.ReadIdentity (path);
+        },
+        [this, slot, drive, imageId, result, path, identity, isThere]
+        {
+            Entry  * bay = m_bays.FindBay (slot, drive, imageId);
+
+
+
+            if (bay != nullptr && !*isThere)
+            {
+                WriteKeptCopy (slot, drive, *bay, path, result);
+            }
+            else
+            {
+                FinishKeep (slot, drive, imageId, result, S_OK, path, *identity);
+            }
+        });
+    }
+    else
+    {
+        WriteKeptCopy (slot, drive, *entry, path, result);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ExternalChangeActions::WriteKeptCopy
+//
+//  StartKeep's copy, with saves of the disk already deferred.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void ExternalChangeActions::WriteKeptCopy (int slot, int drive, Entry & entry, const string & path, const ActionResult & result)
+{
+    uint64_t  imageId = entry.image->GetImageId();
+
+
+
+    m_flusher.SaveLoadedImage (entry, path, [this, slot, drive, imageId, result] (HRESULT hr, const string & written, const ImageIdentity & after)
+    {
+        FinishKeep (slot, drive, imageId, result, hr, written, after);
+    });
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ExternalChangeActions::FinishKeep
+//
+//  After the copy: the bay moves onto it. Only the file behind the disk changes.
+//  Repointing also drops the pending change, since the file it referred to is
+//  not this bay's any more. Nothing here applies to another disk in the bay by
+//  then.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void ExternalChangeActions::FinishKeep (int slot, int drive, uint64_t imageId, ActionResult result, HRESULT hr,
+                                        const string & path, const ImageIdentity & identity)
+{
+    Entry    * entry     = m_bays.FindBay (slot, drive, imageId);
+    HRESULT    hrRepoint = S_OK;
+
+
+
+    if (entry != nullptr)
+    {
+        result.preservedPath = path;
+        result.isPreserved   = SUCCEEDED (hr);
+        result.hrPreserve    = hr;
+
+        if (result.isPreserved)
+        {
+            hrRepoint = m_repoint.RepointBayToFile (slot, drive, path, identity);
+            IGNORE_RETURN_VALUE (hrRepoint, S_OK);
+
+            entry->sharedState.ClearPreserved();
         }
         else
         {
-            //  The bytes passed a trial load and then failed the real one.
-            //  Nothing was swapped, so the mounted disk is untouched and the
-            //  user is told what they are still holding.
-            action = ChangeAction::Unusable;
+            entry->sharedState.SetPreservedPath (path);
         }
 
-        break;
-
-    case ChangeAction::KeepHeld:
-        //  The user kept the disk that is in the drive, so it gets a file of
-        //  its own and the bay moves onto it. The original keeps whatever the
-        //  other program wrote.
-        //
-        //  WRITTEN NOW RATHER THAN AT SOME LATER FLUSH. Deferring it meant the
-        //  kept version lived only in memory: a disk the guest had not written
-        //  to was not dirty, so quitting or ejecting discarded the very thing
-        //  the user had just chosen to keep, without a word. A file on disk is
-        //  the only form of "kept" that survives.
-        //  The flush may have written it already, under the very name the
-        //  question showed. Writing again would make a second copy of the same
-        //  disk and leave the first orphaned.
-        preservedPath = entry.sharedState.GetPreservedPath();
-
-        if (!entry.sharedState.IsPreservedWritten())
-        {
-            hr = m_flusher.SaveLoadedImage (entry, preservedPath);
-
-            //  The copy's wait runs other completions, as in
-            //  PreserveGuestCopyForConflict. A disk mounted among them is a
-            //  different disk, and is not moved onto the copy.
-            if (m_bays.FindBay (slot, drive, imageId) == nullptr)
-            {
-                return;
-            }
-
-            entry.sharedState.SetPreservedPath (preservedPath);
-
-            if (FAILED (hr))
-            {
-                preserveFail = true;
-                break;
-            }
-
-            entry.sharedState.SetPreservedWritten (true);
-        }
-
-        preserved = true;
-
-        entry.image->ClearDirty();
-
-        //  The disk in the drive is untouched by this; only the file behind it
-        //  changes. Repointing also drops the pending change, which is right:
-        //  the file it referred to is not this bay's any more.
-        hr = m_repoint.RepointBayToFile (slot, drive, preservedPath);
-        IGNORE_RETURN_VALUE (hr, S_OK);
-
-        entry.sharedState.ClearPreserved();
-
-        break;
-
-    case ChangeAction::Ignore:
-        //  THE NAME GOES BACK WHEN THE QUESTION DOES. It was reserved to put
-        //  the question, and it carries the moment the question was put, so
-        //  holding it after the user waves the question away labels the next
-        //  copy with a timestamp from whenever this happened to be -- and
-        //  hands it a name another file may have taken since.
-        entry.sharedState.ReleaseUnwrittenReservation();
-
-        break;
-
-    default:
-        break;
+        FinishAction (slot, drive, *entry, result);
     }
 
-    if (!preserveFail)
-    entry.sharedState.ClearPending();
+    m_flusher.ResumeSaves (imageId);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ExternalChangeActions::FinishAction
+//
+//  The bay's record of the change, the restart, and the question or the report.
+//
+//  A REPORT IS RAISED ONCE AND ABSORBS WHAT FOLLOWS. Three builds before the
+//  developer turns back to the emulator are three pick-ups and one report: the
+//  contents reloaded are always the most recent.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void ExternalChangeActions::FinishAction (int slot, int drive, Entry & entry, ActionResult result)
+{
+    bool  isPreserveFailed = FAILED (result.hrPreserve);
+
+
+
+    if (!isPreserveFailed)
+    {
+        entry.sharedState.ClearPending();
+    }
 
     //  Whatever was decided, the conflict is over: either the copy was taken
     //  up as the bay's file or the external version went in beside it.
@@ -560,15 +680,15 @@ void ExternalChangeActions::CarryOutChangeAction (int slot, int drive, ChangeAct
     //  the moment a question is put, and holds the name it tried after a write
     //  that failed, so the reserved path indicates where a copy would go and
     //  only `IsPreservedWritten` indicates whether one is there.
-    if (tookUp)
+    if (result.isTakenUp)
     {
-        preservedPath = entry.sharedState.GetPreservedPath();
-        preserved     = preserved || entry.sharedState.IsPreservedWritten();
+        result.preservedPath = entry.sharedState.GetPreservedPath();
+        result.isPreserved   = result.isPreserved || entry.sharedState.IsPreservedWritten();
 
         entry.sharedState.ClearPreserved();
     }
 
-    if (restarted && m_hooks.restartCallback)
+    if (result.isRestarted && m_hooks.restartCallback)
     {
         m_hooks.restartCallback();
     }
@@ -576,7 +696,7 @@ void ExternalChangeActions::CarryOutChangeAction (int slot, int drive, ChangeAct
     //  A COPY THAT COULD NOT BE WRITTEN IS A QUESTION, not a notice: it offers
     //  somewhere else to put the file, and a notice has nowhere to put an
     //  answer. It leaves the drive exactly as it was either way.
-    if (preserveFail)
+    if (isPreserveFailed)
     {
         if (m_hooks.askSink && !entry.sharedState.IsAskOutstanding())
         {
@@ -584,7 +704,7 @@ void ExternalChangeActions::CarryOutChangeAction (int slot, int drive, ChangeAct
 
             entry.sharedState.SetAskOutstanding (
                 m_hooks.askSink (slot, drive,
-                           ChangePrompt::ComposeSaveFailure (original, drive, preservedPath, hr,
+                           ChangePrompt::ComposeSaveFailure (result.original, drive, result.preservedPath, result.hrPreserve,
                                                              SaveFailureCause::ExternalChange)));
         }
 
@@ -600,12 +720,12 @@ void ExternalChangeActions::CarryOutChangeAction (int slot, int drive, ChangeAct
     //
     //  THE PENDING RECORD IS ALREADY CLEARED ABOVE, so nothing re-asks behind
     //  this.
-    if (ExternalChangePolicy::IsFileLost (action) && m_hooks.askSink)
+    if (ExternalChangePolicy::IsFileLost (result.action) && m_hooks.askSink)
     {
-        entry.sharedState.SetAskedAction (action);
+        entry.sharedState.SetAskedAction (result.action);
 
         entry.sharedState.SetAskOutstanding (
-            m_hooks.askSink (slot, drive, ChangePrompt::Compose (original, drive, action)));
+            m_hooks.askSink (slot, drive, ChangePrompt::Compose (result.original, drive, result.action)));
 
         return;
     }
@@ -621,19 +741,19 @@ void ExternalChangeActions::CarryOutChangeAction (int slot, int drive, ChangeAct
         //  THE RELOAD IS REPORTED AHEAD OF PRESERVING, because a conflict that
         //  reloaded did both and the reload is the headline; the copy is a
         //  clause on the end of it.
-        if (tookUp)
+        if (result.isTakenUp)
         {
-            report = ChangePrompt::ComposeReloadReport (original, drive, restarted,
-                                                        m_hooks.machineName, author,
-                                                        preservedPath, preserved);
+            report = ChangePrompt::ComposeReloadReport (result.original, drive, result.isRestarted,
+                                                        m_hooks.machineName, result.author,
+                                                        result.preservedPath, result.isPreserved);
         }
-        else if (preserved)
+        else if (result.isPreserved)
         {
-            report = ChangePrompt::ComposeConflictReport (original, drive, preservedPath);
+            report = ChangePrompt::ComposeConflictReport (result.original, drive, result.preservedPath);
         }
         else
         {
-            report = ChangePrompt::Compose (original, drive, action);
+            report = ChangePrompt::Compose (result.original, drive, result.action);
         }
 
         if (!report.title.empty())

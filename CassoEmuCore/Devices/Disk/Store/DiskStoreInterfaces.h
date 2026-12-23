@@ -21,14 +21,13 @@
 ////////////////////////////////////////////////////////////////////////////////
 
 //  Moves a mounted bay onto a different file. The disk in the drive does not
-//  change. The overload with an identity is for a caller that wrote the new
-//  file and read its identity after, so the repoint does no file I/O.
+//  change. `identity` is the new file's, read on the I/O queue, so the repoint
+//  does no file I/O.
 class IBayRepoint
 {
 public:
     virtual ~IBayRepoint() = default;
 
-    virtual HRESULT  RepointBayToFile (int slot, int drive, const string & newPath) = 0;
     virtual HRESULT  RepointBayToFile (int slot, int drive, const string & newPath,
                                        const ImageIdentity & identity) = 0;
 };
@@ -50,6 +49,20 @@ public:
     virtual void     EjectLostImage              (int slot, int drive)                 = 0;
     virtual HRESULT  MountExternallyModifiedDisk (int slot, int drive, const vector<Byte> & bytes,
                                                   const ImageIdentity & identity)      = 0;
+};
+
+
+
+//  The disk out of the drive for a while, though in its bay, so the guest
+//  cannot write it while a copy of it is written. Putting it back does nothing
+//  while an eject of the disk is in progress, since the eject's end does it.
+class IDriveBlock
+{
+public:
+    virtual ~IDriveBlock() = default;
+
+    virtual void  TakeOutOfDrive (int slot, int drive) = 0;
+    virtual void  PutBackInDrive (int slot, int drive) = 0;
 };
 
 

@@ -46,15 +46,10 @@ public:
         int             reloads      = 0;
         HRESULT         reloadResult = S_OK;
 
-        HRESULT RepointBayToFile (int, int, const string & newPath) override
+        HRESULT RepointBayToFile (int, int, const string & newPath, const ImageIdentity &) override
         {
             repointed.push_back (newPath);
             return S_OK;
-        }
-
-        HRESULT RepointBayToFile (int slot, int drive, const string & newPath, const ImageIdentity &) override
-        {
-            return RepointBayToFile (slot, drive, newPath);
         }
 
         void Eject (int, int, EjectDone done) override

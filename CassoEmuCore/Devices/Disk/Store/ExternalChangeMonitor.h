@@ -36,12 +36,14 @@ public:
                            const DiskStoreHooks  & hooks,
                            const BayFileAccess   & files,
                            DiskFlusher           & flusher,
-                           IChangeActions        & actions) :
-        m_bays    (bays),
-        m_hooks   (hooks),
-        m_files   (files),
-        m_flusher (flusher),
-        m_actions (actions)
+                           IChangeActions        & actions,
+                           IDriveBlock           & driveBlock) :
+        m_bays       (bays),
+        m_hooks      (hooks),
+        m_files      (files),
+        m_flusher    (flusher),
+        m_actions    (actions),
+        m_driveBlock (driveBlock)
     {
     }
 
@@ -56,8 +58,9 @@ public:
     static bool  IsLoadable                   (const string & path, const vector<Byte> & bytes);
 
 private:
-    //  One bay's reload from the post to the completion. The I/O thread
-    //  reads the request half and writes the result half.
+    //  One bay's reload from the post to its end, which in a conflict is the
+    //  completion of the guest's copy. The I/O thread reads the request half
+    //  and writes the result half.
     struct ReloadJob
     {
         int                    slot              = 0;
@@ -66,6 +69,7 @@ private:
         string                 path;
         ExternalChangeIntent   intent            = ExternalChangeIntent::Unstated;
         bool                   fromCassoExplorer = false;
+        int64_t                lastSeenMs        = 0;
         ImageIdentity          recorded;
         IDiskFileIo          * fileIo            = nullptr;
 
@@ -79,6 +83,9 @@ private:
         ImageIdentity          current;
         string                 stamp;
         string                 freeName;
+
+        //  Whether the bytes can be this disk, set on the store's thread.
+        bool                   isUsable          = false;
     };
 
     //  A change noted from any thread, until the drain moves it into the bays.
@@ -95,13 +102,23 @@ private:
 
     //  One bay's settled change, and its steps: whether the change is due, the
     //  file work, the decision after it, moving the guest's version to a
-    //  separate file in a conflict, and putting the question.
+    //  separate file in a conflict, applying the decision, and putting the
+    //  question. In a conflict, FinishConflictCopy runs once the copy is
+    //  written, and FinishChangedFile runs from it.
     void         ApplyPendingReloadToBay      (int slot, int drive);
     bool         IsReloadDue                  (DiskBay & entry, ExternalChangeIntent & outIntent, bool & outFromExplorer);
     static void  RunReloadWork                (ReloadJob & job, const DiskFileOps & ops);
-    void         ApplyChangedFile             (ReloadJob & job);
-    bool         PreserveGuestCopyForConflict (int slot, int drive, DiskBay & entry, string & outSavePath);
+    void         ApplyChangedFile             (const shared_ptr<ReloadJob> & job);
+    void         PreserveGuestCopyForConflict (DiskBay & entry, const shared_ptr<ReloadJob> & job);
+    void         FinishConflictCopy           (ReloadJob & job, HRESULT hr, const string & savePath);
+    void         ForgetResumeIntent           (DiskBay & entry, ReloadJob & job);
+    void         ReportFailedConflictCopy     (DiskBay & entry, HRESULT hr, const string & savePath);
+    void         FinishChangedFile            (DiskBay & entry, const ReloadJob & job, ChangeAction action, bool isPreserved, const string & savePath);
     void         AskAboutChange               (int slot, int drive, DiskBay & entry, ChangeAction action, const string & freeName);
+
+    //  The policy's action for the file read, with or without unsaved guest
+    //  writes.
+    static ChangeAction  DecideAction         (const ReloadJob & job, bool isGuestDirty);
 
     int64_t      GetNowMs                     () const;
 
@@ -110,6 +127,7 @@ private:
     const BayFileAccess                  & m_files;
     DiskFlusher                          & m_flusher;
     IChangeActions                       & m_actions;
+    IDriveBlock                          & m_driveBlock;
 
     //  Whether a bay's reload job is in flight.
     bool                                   m_isJobPosted[8][2] = {};

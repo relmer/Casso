@@ -171,10 +171,8 @@ void DiskImageStore::Eject (int slot, int drive, EjectDone done)
     {
         imageId = (m_bays.GetBay (slot, drive).image != nullptr) ? m_bays.GetBay (slot, drive).image->GetImageId() : 0;
 
-        if (!m_bays.IsReplaying())
-        {
-            TakeOutOfDrive (m_bays.GetBay (slot, drive));
-        }
+        m_bays.GetBay (slot, drive).isEjecting = true;
+        TakeOutOfDrive (slot, drive);
 
         m_flusher.Save (m_bays.GetBay (slot, drive), FlushMoment::Ejecting,
                      [this, slot, drive, imageId, done] (HRESULT hr, const FlushOutcome & outcome)
@@ -202,14 +200,16 @@ void DiskImageStore::Eject (int slot, int drive, EjectDone done)
 //  After the eject's save: the bay is emptied when the writes are in a
 //  file, and otherwise the disk goes back in the drive, and the question's
 //  answer finishes the eject, or the notice states why the disk is in the
-//  drive. Nothing is done when another disk is in the bay by then.
+//  drive. Nothing is done when another disk is in the bay by then. A disk
+//  reloaded by a question's answer during the eject has a new image id and is
+//  the disk being ejected: isEjecting is true until the bay is empty.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void DiskImageStore::FinishEject (int slot, int drive, uint64_t imageId, HRESULT hr)
 {
     Entry  & entry     = m_bays.GetBay (slot, drive);
-    bool     isSame    = entry.mounted && (entry.image == nullptr || entry.image->GetImageId() == imageId);
+    bool     isSame    = entry.mounted && (entry.image == nullptr || entry.image->GetImageId() == imageId || entry.isEjecting);
     bool     isWaiting = false;
     bool     isSaved   = false;
 
@@ -223,7 +223,8 @@ void DiskImageStore::FinishEject (int slot, int drive, uint64_t imageId, HRESULT
 
     if (isSame && (isWaiting || !isSaved))
     {
-        PutBackInDrive (entry);
+        entry.isEjecting = false;
+        PutBackInDrive (slot, drive);
     }
 
     if (isSame && !isWaiting && !isSaved && SUCCEEDED (hr))
@@ -256,14 +257,19 @@ void DiskImageStore::FinishEject (int slot, int drive, uint64_t imageId, HRESULT
 //
 //  TakeOutOfDrive
 //
-//  The drive's disk while an eject's save runs. The controller's drive is
-//  pointed at no disk through the bay-change sink.
+//  The drive's disk while an eject's save or a conflict's copy runs. The
+//  controller's drive is pointed at no disk through the bay-change sink.
+//  During a replay the disk stays in the drive.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void DiskImageStore::TakeOutOfDrive (Entry & entry)
+void DiskImageStore::TakeOutOfDrive (int slot, int drive)
 {
-    if (!entry.isOutOfDrive)
+    Entry  & entry = m_bays.GetBay (slot, drive);
+
+
+
+    if (!entry.isOutOfDrive && !m_bays.IsReplaying())
     {
         entry.isOutOfDrive = true;
         entry.outOfDriveAt = m_media.GetPosition();
@@ -280,13 +286,18 @@ void DiskImageStore::TakeOutOfDrive (Entry & entry)
 //
 //  PutBackInDrive
 //
-//  The controller's drive is pointed at the bay's disk again.
+//  The controller's drive is pointed at the bay's disk again, unless an eject
+//  of the disk is in progress.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void DiskImageStore::PutBackInDrive (Entry & entry)
+void DiskImageStore::PutBackInDrive (int slot, int drive)
 {
-    if (entry.isOutOfDrive)
+    Entry  & entry = m_bays.GetBay (slot, drive);
+
+
+
+    if (entry.isOutOfDrive && !entry.isEjecting)
     {
         entry.isOutOfDrive = false;
 
@@ -990,23 +1001,8 @@ Error:
 //  Two disks out of one folder share a watch, so the common case of a
 //  timestamped copy beside its original costs nothing.
 //
-////////////////////////////////////////////////////////////////////////////////
-
-HRESULT DiskImageStore::RepointBayToFile (int slot, int drive, const string & newPath)
-{
-    return RepointBayToFile (slot, drive, newPath, m_files.ReadIdentity (newPath));
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  DiskImageStore::RepointBayToFile, with the new file's identity
-//
-//  For a caller whose job wrote the new file and stat'd it after, so the
-//  repoint does no file I/O.
+//  The new file's identity comes from the caller's job, so this does no file
+//  I/O.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
