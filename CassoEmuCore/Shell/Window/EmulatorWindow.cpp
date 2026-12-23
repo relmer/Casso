@@ -1871,6 +1871,7 @@ DxuiMessageResult EmulatorShell::OnAppMessage (UINT msg, WPARAM wParam, LPARAM l
 
         if (change != nullptr)
         {
+            m_disks->RemoveLostImage (true, change->slot, change->drive);
             SaveHardDiskImage (change->slot, change->drive, change->path);
             delete change;
         }
@@ -1898,14 +1899,15 @@ DxuiMessageResult EmulatorShell::OnAppMessage (UINT msg, WPARAM wParam, LPARAM l
         return DxuiMessageResult::Handled;
     }
 
-    // A hard disk or 3.5-inch disk whose file didn't open or is gone.
+    // A hard disk or 3.5-inch disk whose file didn't open or is gone, or one
+    // of those once it is saved.
     if (msg == (UINT) AppMessage::ShellHardDiskLost)
     {
         ShellDisks::HardDiskImageChange *  lost = reinterpret_cast<ShellDisks::HardDiskImageChange *> (lParam);
 
         if (lost != nullptr)
         {
-            m_disks->ShowLostImageBanner (*lost);
+            m_disks->OnLostImage (*lost);
             delete lost;
         }
 

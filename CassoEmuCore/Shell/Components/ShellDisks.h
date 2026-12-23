@@ -12,6 +12,7 @@
 #include "Shell/CpuCommandTargets.h"
 #include "Shell/DiskMenuRule.h"
 #include "Shell/FloppyTurboGovernor.h"
+#include "Shell/LostImageQueue.h"
 #include "Shell/MachineStorage.h"
 #include "Config/RealSpeedDiskList.h"
 #include "Ui/Chrome/DriveWidget.h"
@@ -116,6 +117,10 @@ public:
     // file is reported in an infobar.
     void     ReportRestoredImages    (const std::vector<struct RestoredImage> & images);
     void     ReportImage             (const struct RestoredImage & image);
+
+    // Closes the infobars about disks that are only in memory, once a state or
+    // another machine replaced the disks.
+    void     ForgetLostImages        ();
 
     // Writes the hard disks and 3.5-inch disks to their files before a machine
     // switch or at exit, and reports one that couldn't be saved. A disk that
@@ -279,9 +284,12 @@ public:
     void  ShowChangeBanner (const ChangeNotice & notice);
     void  AskAboutChange   (const ChangeNotice & notice);
 
-    // The banner for a disk whose file didn't reopen, with a Save as button.
-    // UI thread.
-    void  ShowLostImageBanner (const HardDiskImageChange & lost);
+    // UI thread. OnLostImage puts up the infobar for a disk that is only in
+    // memory, with a Save as button. A second disk's infobar is up once the
+    // first disk is saved or its infobar is closed. With no path, the disk was
+    // saved or is out of its drive. With no slot, so is every disk.
+    void  OnLostImage     (const HardDiskImageChange & lost);
+    void  RemoveLostImage (bool isHardDisk, int slot, int drive);
 
     // Non-modal notice over the running machine: a disk changed outside Casso.
     //
@@ -343,6 +351,9 @@ private:
     // Reports a disk that is in memory, whose file is the one at `path`.
     void  ReportImageInMemory (bool isHardDisk, int slot, int drive, const std::string & path);
 
+    // Closes the infobar about a disk that was saved or is out of its drive.
+    void  ReportImageSaved    (bool isHardDisk, int slot, int drive);
+
     // The drive's title for a prompt, from its address in the storage cards.
     std::wstring  GetImageDriveTitle (int slot, int drive) const;
 
@@ -350,7 +361,8 @@ private:
 
     // Opens the save dialog for a disk whose file didn't reopen, and posts
     // IDM_HARDDISK_SAVE_AS with the file picked. UI thread.
-    void  SaveLostImage (const HardDiskImageChange & lost);
+    void  SaveLostImage (const LostImageQueue::Image & lost);
+    void  ShowLostImage ();
 
     // The notice for a disk saved to a new file.
     static std::wstring  FormatMoved (const struct RestoredImage & image);
@@ -435,6 +447,11 @@ private:
     //  What the change band's button does: nothing more than close the band
     //  when this is empty.
     std::function<void()>              m_changeBannerAction;
+
+    //  The disks that are only in memory, and whether the change band is about
+    //  the first of them. After another report closes, it is again.
+    LostImageQueue                     m_lostImages;
+    bool                               m_isLostImageShown = false;
 
     //  When the change band closes itself, and the frame that last looked.
     //  Zero means it stands until dismissed. Hovering does not extend the

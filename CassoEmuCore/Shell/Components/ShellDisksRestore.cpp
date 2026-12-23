@@ -39,6 +39,8 @@ std::wstring ShellDisks::GetUtf8FileName (const std::string & path)
 
 void ShellDisks::ReportRestoredImages (const std::vector<RestoredImage> & images)
 {
+    ForgetLostImages();
+
     for (const RestoredImage & image : images)
     {
         if (!image.isHardDisk)
@@ -68,6 +70,11 @@ void ShellDisks::ReportImage (const RestoredImage & image)
     std::unique_ptr<RestoredImage>  asked;
 
 
+
+    if (!image.isInDrive || !image.newPath.empty())
+    {
+        ReportImageSaved (image.isHardDisk, image.slot, image.drive);
+    }
 
     if (!image.isInDrive)
     {
@@ -284,6 +291,36 @@ void ShellDisks::SaveUnsavedImagesAtExit (const std::vector<MachineStorage::Unsa
             ReportUnsavedAtExit ({ image });
         }
     }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ShellDisks::ReportImageSaved
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void ShellDisks::ReportImageSaved (bool isHardDisk, int slot, int drive)
+{
+    PostHardDiskChange (AppMessage::ShellHardDiskLost, HardDiskImageChange { slot, drive, std::string(), isHardDisk });
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ShellDisks::ForgetLostImages
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void ShellDisks::ForgetLostImages()
+{
+    PostHardDiskChange (AppMessage::ShellHardDiskLost, HardDiskImageChange { -1, 0, std::string() });
 }
 
 

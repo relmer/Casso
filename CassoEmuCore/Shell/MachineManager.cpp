@@ -524,6 +524,9 @@ HRESULT MachineManager::SwitchMachine (const std::wstring & machineName, const s
     // pending. Both are delivered by this, on the UI thread.
     m_shell.m_input->OnMachineRebuilt();
 
+    // The infobars about the old machine's disks close.
+    m_shell.m_disks->ForgetLostImages();
+
     // The build unregistered the old disk-audio sources and created new
     // ones. They are registered with the mixer but hold no sample data yet
     // -- SetMechanism is what triggers LoadSamples on each registered

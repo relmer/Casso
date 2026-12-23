@@ -1963,6 +1963,7 @@
     <ClCompile Include="Shell\MachineStateFile.cpp" />
     <ClCompile Include="Shell\SavedImageLoader.cpp" />
     <ClCompile Include="Shell\ImageChangeMonitor.cpp" />
+    <ClCompile Include="Shell\LostImageQueue.cpp" />
     <ClCompile Include="Shell\StateSaveProgress.cpp" />
     <ClCompile Include="Shell\MachineConnectors.cpp" />
     <ClCompile Include="Shell\MachineRomIdentity.cpp" />
@@ -3828,6 +3829,7 @@
     <ClInclude Include="Shell\MachineStateFile.h" />
     <ClInclude Include="Shell\SavedImageLoader.h" />
     <ClInclude Include="Shell\ImageChangeMonitor.h" />
+    <ClInclude Include="Shell\LostImageQueue.h" />
     <ClInclude Include="Shell\StateSaveProgress.h" />
     <ClInclude Include="Shell\MachineConnectors.h" />
     <ClInclude Include="Shell\MachineRomIdentity.h" />

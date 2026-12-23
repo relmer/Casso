@@ -4546,6 +4546,10 @@ either again.
   succeeds. An eject that leaves the disk in the drive, since its changes
   couldn't be saved, MUST have a notice, whether the user or the guest ejected
   it.
+- **FR-454**: Each disk that is only in memory since its file didn't open MUST
+  have an infobar with "Save as...". The next disk's infobar MUST appear after
+  the user saves the first disk or closes its infobar. When the file dialog is
+  canceled or the save fails, the disk's infobar MUST appear again.
 - **FR-449**: A disk image file that is missing, locked or write-protected MUST
   NOT fail the load of a state. A disk image in the state file that is damaged,
   or doesn't fit its drive, MUST be reported as a damaged state file, with
