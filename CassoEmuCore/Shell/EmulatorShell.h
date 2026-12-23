@@ -1098,7 +1098,10 @@ private:
     // the CPU thread services their requests.
     vector<std::unique_ptr<DiskInspectorEntry>>  m_diskInspectors;
     ShellInspectorHost                           m_inspectorHost { m_cpuManager, m_machine };
-    ImageChangeMonitor                           m_imageMonitor { m_machine.GetStorage() };   // CPU thread only
+
+    // The hard disks' and 3.5-inch disks' files. CPU thread only.
+    ImageChangeMonitor  m_imageMonitor { m_machine.GetStorage() };
+
     // The host services the clipboard manager and the dialogs go through.
     // Declared ahead of the manager, which holds a reference to the clipboard.
     Win32Clipboard                            m_hostClipboard;

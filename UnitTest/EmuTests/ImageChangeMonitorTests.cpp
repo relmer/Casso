@@ -205,12 +205,14 @@ public:
     TEST_METHOD (AHardDisksUnsavedWritesGoToANewFile)
     {
         Rig  rig (kpszAppleScsiCardDevice, kpszHd20scDevice, kPath);
+        HRESULT  hr = S_OK;
 
 
 
         rig.Write (kGuest);
         rig.ChangeOutside (kPath, 0);
-        Assert::IsTrue (FAILED (rig.GetHardDisk().Flush()), L"the changed file isn't written");
+        hr = rig.GetHardDisk().Flush();
+        Assert::IsTrue   (FAILED (hr), L"the changed file isn't written");
 
         rig.Wait();
 
@@ -271,12 +273,14 @@ public:
     TEST_METHOD (AFailedFlushIsTriedAgainWithItsWrites)
     {
         Rig  rig (kpszAppleScsiCardDevice, kpszHd20scDevice, kPath);
+        HRESULT  hr = S_OK;
 
 
 
         rig.Write (kGuest);
         rig.io.failNextWrite = true;
-        Assert::IsTrue  (FAILED (rig.GetHardDisk().Flush()));
+        hr = rig.GetHardDisk().Flush();
+        Assert::IsTrue   (FAILED (hr));
         Assert::AreEqual<int> (0, rig.io.files[kPath][kMarkBlock * kBlock]);
 
         AssertSucceeded (rig.GetHardDisk().Flush(), L"Flush");
@@ -480,6 +484,7 @@ public:
         std::string   unsaved;
         std::wstring  error;
         Rig           rig     (kpszAppleScsiCardDevice, kpszHd20scDevice, kPath);
+        HRESULT  hr = S_OK;
 
 
 
@@ -490,11 +495,13 @@ public:
         rig.ChangeOutside (kPath, 0);
 
         rig.io.failNextWrite = true;
-        Assert::IsTrue   (FAILED (rig.machine->GetStorage().FlushImages (unsaved)));
+        hr = rig.machine->GetStorage().FlushImages (unsaved);
+        Assert::IsTrue   (FAILED (hr));
         Assert::AreEqual (std::string (kPath), unsaved);
 
         rig.io.failNextWrite = true;
-        Assert::IsTrue   (FAILED (rig.machine->GetStorage().AttachHardDisk (kSlot, 0, "C:\\Disks\\Other.hdv", error)));
+        hr = rig.machine->GetStorage().AttachHardDisk (kSlot, 0, "C:\\Disks\\Other.hdv", error);
+        Assert::IsTrue   (FAILED (hr));
         Assert::AreEqual (std::wstring (L"\"Work.hdv\" has changes that couldn't be saved, so the disk wasn't changed."), error);
         Assert::AreEqual<int> (kGuest, rig.Read());
 

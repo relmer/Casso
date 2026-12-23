@@ -539,7 +539,6 @@ MachineStateError MachineStateFile::MakeDiskError (HRESULT hr)
 
 
 
-
 ////////////////////////////////////////////////////////////////////////////////
 //
 //  MachineStateFile::MakeDefaultFileName

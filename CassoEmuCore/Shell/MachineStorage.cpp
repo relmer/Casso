@@ -813,7 +813,6 @@ std::vector<std::wstring> MachineStorage::GetCardProblems() const
 
 
 
-
 ////////////////////////////////////////////////////////////////////////////////
 //
 //  MachineStorage::GetImageProblems
@@ -842,7 +841,6 @@ std::vector<std::wstring> MachineStorage::GetImageProblems()
 
     return problems;
 }
-
 
 
 

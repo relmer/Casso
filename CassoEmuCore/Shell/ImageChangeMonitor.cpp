@@ -53,6 +53,7 @@ void ImageChangeMonitor::CheckDrive (ISavedImageDrive & drive, bool isHardDisk, 
     bool           isChanged = isWatched && drive.HasChangedOnHost();
     Change         now;
     std::string    host;
+    HRESULT        hr        = S_OK;
 
 
 
@@ -78,7 +79,8 @@ void ImageChangeMonitor::CheckDrive (ISavedImageDrive & drive, bool isHardDisk, 
     now.sinceMs    = nowMs;
 
     host        = now.path.substr (0, now.path.find (ContainerPath::kPathSeparator));
-    now.hasFile = SUCCEEDED (fileIo.Stat (host, now.stamp));
+    hr          = fileIo.Stat (host, now.stamp);
+    now.hasFile = SUCCEEDED (hr);
 
     if (found == m_changes.end())
     {

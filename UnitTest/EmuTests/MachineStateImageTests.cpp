@@ -263,6 +263,7 @@ public:
         std::vector<RestoredImage>  restored;
         MachineStateContents        contents;
         MachineStateError           error;
+        HRESULT                     hr       = S_OK;
 
 
 
@@ -277,7 +278,8 @@ public:
         ChangeOutside (io, kScsiPath);
         io.failNextWrite = true;
 
-        Assert::IsTrue   (FAILED (MachineStateFile::Apply (machine, contents, restored, error)));
+        hr = MachineStateFile::Apply (machine, contents, restored, error);
+        Assert::IsTrue   (FAILED (hr));
         Assert::AreEqual (std::string ("\"Scsi.hdv\" has changes that couldn't be saved, so nothing was loaded."), error.detail);
         Assert::AreEqual<int> (0x11, ReadMark (machine, kScsiSlot, kScsiDrive));
 
@@ -370,6 +372,7 @@ public:
         FakeDiskFileIo     io;
         std::vector<Byte>  bytes;
         MachineStateError  error;
+        HRESULT            hr    = S_OK;
 
 
 
@@ -378,7 +381,8 @@ public:
         TestMachine  machine ("Apple2eEnhanced", TestMachine::Slots::Empty, { MakeScsiCard (kScsiPath) }, io);
 
         io.files.clear();
-        Assert::IsTrue   (FAILED (MachineStateFile::Build (machine, bytes, error)));
+        hr = MachineStateFile::Build (machine, bytes, error);
+        Assert::IsTrue   (FAILED (hr));
         Assert::AreEqual (std::string ("\"Scsi.hdv\" couldn't be read, so the state was not saved."), error.detail);
 
         AddHardDisk     (io, kScsiPath, kBlocks);
@@ -699,10 +703,12 @@ private:
     {
         std::vector<RestoredImage>  restored;
         MachineStateError           error;
+        HRESULT                     hr       = S_OK;
 
 
 
-        Assert::IsTrue   (FAILED (MachineStateFile::Apply (machine, contents, restored, error)));
+        hr = MachineStateFile::Apply (machine, contents, restored, error);
+        Assert::IsTrue   (FAILED (hr));
         Assert::AreEqual (std::string ("damaged state file"), error.label);
         Assert::AreEqual (std::string ("The state file is incomplete or was modified."), error.detail);
         Assert::IsTrue   (restored.empty());

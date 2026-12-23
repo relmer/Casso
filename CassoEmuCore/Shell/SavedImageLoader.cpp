@@ -260,7 +260,6 @@ void SavedImageLoader::ReturnToFile (MachineStorage & storage, ISavedImageDrive 
 
 
 
-
 ////////////////////////////////////////////////////////////////////////////////
 //
 //  SavedImageLoader::SaveBeside

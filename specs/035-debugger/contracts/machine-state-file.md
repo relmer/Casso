@@ -96,7 +96,7 @@ disk doesn't change the machine:
 |---|---|
 | a packed image that doesn't unpack, a wrong hash or a wrong size | "The state file is incomplete or was modified." |
 | an image that doesn't fit its drive, or a drive the machine doesn't have | the same; also an assert, since Casso doesn't write one |
-| a disk in the machine with writes that can't be saved to any file | "\"<file>\" has changes that couldn't be saved, so nothing was loaded." |
+| a disk in the machine with writes that can't be saved to any file | `"<file>" has changes that couldn't be saved, so nothing was loaded.` |
 | any other failure | "The machine's state in the file could not be read, so nothing was loaded." |
 
 ## Machine state header
