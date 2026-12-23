@@ -5,8 +5,10 @@
 #include "Debugger/Channel/ChannelProtocol.h"
 #include "Debugger/Channel/HostAccessGuard.h"
 #include "Debugger/DebuggerController.h"
+#include "Devices/Disk/DiskImageStore.h"
 #include "EmuTests/TestMachine.h"
 #include "FakeHostPathResolver.h"
+#include "Machines/Apple2/Common/NibbleFormat.h"
 #include "InMemoryPipeTransport.h"
 #include "Shell/CpuManager.h"
 #include "Ui/Debugger/ConsoleLinks.h"
@@ -301,6 +303,38 @@ namespace DebuggerControllerTests
             Assert::AreEqual (std::string ("error"), Rig::StatusOf (reply));
             Assert::AreEqual (std::string ("C:\\Elsewhere\\x.bin is outside the allowed folders."), Rig::DetailOf (reply));
             Assert::AreNotEqual ((Byte) 'A', rig.machine.GetMemoryBus().ReadByte (0x300), L"nothing was loaded");
+        }
+
+
+
+
+
+        //  A client that ejects the only disk can use its folder afterward, as
+        //  to insert the disk again.
+        TEST_METHOD (AnEjectedDisksFolder_RemainsAllowed)
+        {
+            std::unique_ptr<Rig>    rigOwner = std::make_unique<Rig>();   // heap: more than a function's stack allows (C6262)
+            Rig                   & rig      = *rigOwner;
+            DiskImageStore        & store    = rig.machine.GetDiskStore();
+            JsonValue               reply;
+            HRESULT                 hr       = rig.files.WriteAllText (L"C:\\Elsewhere\\x.bin", std::string (16, 'A'));
+
+
+
+            Assert::AreEqual (S_OK, hr);
+            rig.Hello ("MCP client", {});
+
+            store.SetFlushSink ([] (const std::string &, const std::vector<Byte> &) { return S_OK; });
+            hr = store.MountFromBytes (6, 0, "C:\\Elsewhere\\game.dsk", DiskFormat::Dsk, std::vector<Byte> (NibbleFormat::kImageByteSize, 0));
+            Assert::AreEqual (S_OK, hr);
+
+            //  The line that ejects the disk runs while it is mounted.
+            reply = rig.Send ("DISK INFO");
+            store.Eject (6, 0);
+
+            reply = rig.Send ("BLOAD C:\\Elsewhere\\x.bin 300");
+            Assert::AreEqual (std::string ("ok"), Rig::StatusOf (reply), Widen (Rig::DetailOf (reply)).c_str());
+            Assert::AreEqual ((Byte) 'A', rig.machine.GetMemoryBus().ReadByte (0x300));
         }
 
 
