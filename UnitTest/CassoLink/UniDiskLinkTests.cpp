@@ -73,18 +73,6 @@ public:
 
 
 
-    //  fn once the machine has run `steps` frames into the next request.
-    static void  After (UniDiskLinkRig & rig, int steps, std::function<void()> fn)
-    {
-        auto  left = std::make_shared<int> (steps);
-
-
-
-        rig.stream->SetStepHook ([left, fn] () { if (*left > 0 && --*left == 0) { fn(); } });
-    }
-
-
-
     TEST_METHOD (TheUniDisk_IsListedWithItsSizeAndVolume)
     {
         UniDiskLinkRig        rig (MakeDisk());
@@ -121,25 +109,40 @@ public:
 
 
     //  The first unit is one the SmartPort doesn't have, whose STATUS fails,
-    //  and the second is the UniDisk, empty until its disk is inserted.
+    //  and the second is the UniDisk, empty until its disk is inserted. A
+    //  key is pressed if the disk isn't found, so that the wait ends.
     TEST_METHOD (WaitForADiskOrAKey_EndsWhenADiskIsInsertedInTheSecondUnit)
     {
+        static constexpr int  kInsertStep = 5;
+        static constexpr int  kKeyStep    = 2000;
+
         UniDiskLinkRig        rig (MakeDisk());
         CassoLinkBlockDevice  device = BlockLinkRig::ListOne (*rig.host);
         CassoLinkBlockDevice  absent = device;
         Byte                  key    = 0;
         Byte                  unit   = 0;
+        int                   step   = 0;
 
 
 
         absent.unit = 2;
         Eject (rig, device);
 
-        After (rig, 5, [&rig] ()
+        rig.stream->SetStepHook ([&rig, &step] ()
         {
             std::wstring  error;
 
-            AssertSucceeded (GetMechanism (rig).Insert (rig.io, BlockLinkRig::kDiskPath, {}, error));
+            step++;
+
+            if (step == kInsertStep)
+            {
+                AssertSucceeded (GetMechanism (rig).Insert (rig.io, BlockLinkRig::kDiskPath, {}, error));
+            }
+
+            if (step == kKeyStep)
+            {
+                rig.machine->GetRefs().iieKeyboard->PressKey (' ');
+            }
         });
 
         AssertSucceeded (rig.host->WaitForDiskOrKey ({ absent, device }, { "Put in a disk" }, key, unit));
