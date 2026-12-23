@@ -552,6 +552,7 @@
     <ClCompile Include="EmuTests\PlatterCellsTests.cpp" />
     <ClCompile Include="EmuTests\PlatterGeometryTests.cpp" />
     <ClCompile Include="EmuTests\PlatterViewTests.cpp" />
+    <ClCompile Include="EmuTests\InspectorPaintTests.cpp" />
     <ClCompile Include="EmuTests\NibblesViewTests.cpp" />
     <ClCompile Include="EmuTests\InspectorComponentTests.cpp" />
     <ClCompile Include="EmuTests\InspectorCommandSetTests.cpp" />
@@ -1234,6 +1235,7 @@
     <ClCompile Include="Floppy35Tests\Sony35DriveTests.cpp" />
     <ClCompile Include="Floppy35Tests\IwmTests.cpp" />
     <ClCompile Include="Floppy35Tests\Apple35ControllerCardTests.cpp" />
+    <ClCompile Include="Floppy35Tests\IdleDeviceCpuTests.cpp" />
     <ClCompile Include="Floppy35Tests\SmartPortBusTests.cpp" />
     <ClCompile Include="Floppy35Tests\DiskPortChainTests.cpp" />
     <ClCompile Include="BlockDeviceTests\DefaultCardsTests.cpp" />
