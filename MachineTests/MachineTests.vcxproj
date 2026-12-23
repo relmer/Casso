@@ -259,6 +259,7 @@
     <ClCompile Include="..\UnitTest\EmuTests\NibbleImageBootTests.cpp" />
     <ClCompile Include="..\UnitTest\EmuTests\CrossFormatBootTests.cpp" />
     <ClCompile Include="..\UnitTest\CassoLink\TrackMeasuresProgramTests.cpp" />
+    <ClCompile Include="..\UnitTest\CassoLink\Diagnostics\DiskCheckGoAheadTests.cpp" />
     <ClCompile Include="..\UnitTest\CassoLink\Diagnostics\DriveTestModuleTests.cpp" />
     <ClCompile Include="..\UnitTest\DiskCheck\BootProbeRunTests.cpp" />
     <ClCompile Include="..\UnitTest\EmuTests\MachineBootTests.cpp" />
