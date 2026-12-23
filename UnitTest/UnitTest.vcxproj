@@ -820,6 +820,7 @@
     <ClCompile Include="CassoExplorer\KrunchMapTests.cpp" />
     <ClCompile Include="CassoExplorer\SearchQueryTests.cpp" />
     <ClCompile Include="CassoExplorer\WozPropertiesTests.cpp" />
+    <ClCompile Include="CassoExplorer\WozDetailsTests.cpp" />
     <ClCompile Include="CassoExplorer\FolderViewsTests.cpp" />
     <ClCompile Include="CassoExplorer\RowGroupingTests.cpp" />
     <ClCompile Include="CassoExplorer\TypedPathHistoryTests.cpp" />
