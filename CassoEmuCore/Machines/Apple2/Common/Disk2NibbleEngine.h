@@ -247,6 +247,7 @@ private:
 
     DiskImage *  m_disk          = nullptr;
     int          m_currentTrack  = 0;
+    int          m_lastStep      = 0;        // 1 after a step up, -1 after a step down
 
     // A test's second track under a head halfway between two, read on
     // alternate revolutions; -1 for none (DriveFaultModel::GetReadTracks).
@@ -301,6 +302,7 @@ private:
     // The slot under the head, resolved when the head, the disk or the
     // disk's layout changes rather than on every sequencer clock.
     int          m_slot             = -1;
+    bool         m_isSlotBeside     = false;    // m_slot is the next quarter track's (DiskImage::ResolveHeadSlot)
     bool         m_isFluxSlot       = false;
     uint64_t     m_layoutGeneration = UINT64_MAX;
 

@@ -3,7 +3,7 @@
 #include "EhmTestHelper.h"
 #include "GuestSession.h"
 #include "GuestWait.h"
-#include "KeystrokeInjector.h"
+#include "SharedBoot.h"
 #include "TestMachine.h"
 #include "Core/NumberFormat.h"
 #include "Core/TextEncoding.h"
@@ -36,13 +36,27 @@ using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 //  Ultima III and IV saves come from the owner's disks, from archive.org and
 //  from 4am's crack of Ultima IV.
 //  The stock disks come from scripts/FetchStockDisks.ps1, and the disk with
-//  a game in progress was read from the owner's disk on the //c.
+//  a game in progress was read from the owner's disk on the //c. A test
+//  fails when its disk isn't in the test disks folder.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 TEST_CLASS (GameDataTests)
 {
 public:
+
+    //  A disk no script fetches, from the test disks folder.
+    static std::vector<Byte> RequireTestDisk (const char * diskName)
+    {
+        std::vector<Byte>  image = GuestSession::FindTestDisk (diskName);
+
+
+
+        Assert::IsFalse (image.empty(), std::format (L"{} is not in the test disks folder, {}", TextEncoding::Utf8ToWide (diskName), GuestSession::GetTestDisksFolder().wstring()).c_str());
+
+        return image;
+    }
+
 
     //  SCENARIO.DATA from a Wizardry scenario disk, decoded.
     static DecodedFile DecodeScenario (const char * diskName)
@@ -173,18 +187,9 @@ public:
     //  deleted characters. No one is in the maze.
     TEST_METHOD (WizardryI_PlayedDisk_ListsThePartyAndTheirItems)
     {
-        std::vector<Byte>  image = GuestSession::FindTestDisk ("wizardry-played.dsk");
-        DecodedFile        file;
+        DecodedFile  file = DecodeScenario (RequireTestDisk ("wizardry-played.dsk"), "wizardry-played.dsk");
 
 
-
-        if (image.empty())
-        {
-            Logger::WriteMessage ("SKIPPED: wizardry-played.dsk, read from the owner's disk, is not on this machine\n");
-            return;
-        }
-
-        file = DecodeScenario (image, "wizardry-played.dsk");
 
         Assert::AreEqual (std::wstring (L"Saved game: 5 characters"), GetTexts (file)[1]);
         Assert::IsTrue   (HasLineStarting (file, L"BART   Level 2 Human Samurai, Good"));
@@ -196,15 +201,15 @@ public:
     }
 
 
-    //  Types `text` into Wizardry a key at a time, with time for the game to
-    //  read each key.
+    //  Types `text` into Wizardry a key at a time, with time after each for the
+    //  game to act on it.
     static void TypeToWizardry (MachineHost & machine, const std::string & text)
     {
-        constexpr uint64_t  kPerKey = 600'000ULL;
+        constexpr uint64_t  kPerKey = 50'000ULL;
 
         for (char c : text)
         {
-            AssertSucceeded (KeystrokeInjector::InjectKey (machine, (Byte) c));
+            SharedBoot::Press (machine, (Byte) c);
             machine.RunCycles (kPerKey);
         }
     }
@@ -365,8 +370,8 @@ public:
         constexpr uint64_t  kCap = 200'000'000ULL;
 
         TestMachine                machine  ("Apple2Plus");
-        std::vector<Byte>          boot     = GuestSession::FindTestDisk ("wizardry1-boot.dsk");
-        std::vector<Byte>          scenario = GuestSession::FindTestDisk ("wizardry1-scenario.dsk");
+        std::vector<Byte>          boot     = RequireTestDisk ("wizardry1-boot.dsk");
+        std::vector<Byte>          scenario = RequireTestDisk ("wizardry1-scenario.dsk");
         std::vector<std::string>   sheet;
         std::vector<Byte>          saved;
         SectorDecodeReport         report;
@@ -377,11 +382,7 @@ public:
 
 
 
-        if (boot.empty() || scenario.empty())
-        {
-            Logger::WriteMessage ("SKIPPED: wizardry1-boot.dsk and wizardry1-scenario.dsk are not in the test disks folder\n");
-            return;
-        }
+        SharedBoot::DisableTrace (machine);
 
         AssertSucceeded (machine.GetDiskStore().MountFromBytes (6, 0, "wizardry1-boot.dsk", DiskFormat::Dsk, boot));
         machine.GetDiskStore().GetImage (6, 0)->SetUserWriteProtected (true);
@@ -529,10 +530,10 @@ public:
 
         GuestWait::RunUntilText (machine, "80-COLUMN DISPLAY?", kBootCap, L"the interpreter loads and prints the 80-column prompt");
 
-        AssertSucceeded (KeystrokeInjector::InjectKey (machine, (Byte) 'N'));
+        SharedBoot::Press (machine, (Byte) 'N');
 
         GuestWait::RunUntilText        (machine, "SMALL MAILBOX", kBootCap, L"the story loads and prints the first room");
-        GuestWait::RunUntilScreenStill (machine, kBootCap, L"the story is ready for a command");
+        GuestWait::RunUntilScreenStill (machine, kBootCap, L"the story is ready for a command", kPromptQuiet);
 
         GuestSession::CollectRows (machine, rows);
         Assert::IsTrue (GuestSession::AnyRowContains (rows, "REVISION 88 / SERIAL NUMBER 840726"));
@@ -546,7 +547,7 @@ public:
     //  than the disk, and the item text is in the game's coded text.
     TEST_METHOD (WizardryV_PlayerDataHasTheRoster)
     {
-        std::vector<Byte>         image = GuestSession::FindTestDisk ("wizardry5-a-saved.po");
+        std::vector<Byte>         image = RequireTestDisk ("wizardry5-a-saved.po");
         std::vector<Byte>         sectors;
         SectorDecodeReport        report;
         std::unique_ptr<IVolume>  volume;
@@ -557,12 +558,6 @@ public:
         FileFormat                format = FileFormat::None;
 
 
-
-        if (image.empty())
-        {
-            Logger::WriteMessage ("SKIPPED: wizardry5-a-saved.po is not in the test disks folder\n");
-            return;
-        }
 
         AssertSucceeded (VolumeImage::Load (image, "wizardry5-a-saved.po", sectors, report));
         volume = VolumeImage::CreateVolume (VolumeKind::Pascal, sectors);
@@ -588,27 +583,29 @@ public:
     }
 
 
+    //  How long a game's screen and drives are quiet at its prompt.
+    static constexpr uint64_t  kPromptQuiet = 750'000ULL;
+
+
     //  Types `text` a key at a time, then RETURN when `enter`, and runs on
-    //  until the interpreter waits for a key again. Its prompts differ from
-    //  game to game, so the wait ends when the screen stops changing and the
+    //  until the interpreter is ready for a key again. Its prompts differ from
+    //  game to game, so the run ends when the screen stops changing and the
     //  drives are quiet.
     static void TypeToZork (MachineHost & machine, const std::string & text, bool enter = true)
     {
-        constexpr uint64_t  kPerKey    = 100'000ULL;
         constexpr uint64_t  kAnswerCap = 100'000'000ULL;
 
         for (char c : text)
         {
-            AssertSucceeded (KeystrokeInjector::InjectKey (machine, (Byte) c));
-            machine.RunCycles (kPerKey);
+            SharedBoot::Press (machine, (Byte) c, kAnswerCap);
         }
 
         if (enter)
         {
-            AssertSucceeded (KeystrokeInjector::InjectKey (machine, (Byte) '\r'));
+            SharedBoot::Press (machine, (Byte) '\r', kAnswerCap);
         }
 
-        GuestWait::RunUntilScreenStill (machine, kAnswerCap, L"the response to \"" + TextEncoding::NarrowToWide (text) + L"\"");
+        GuestWait::RunUntilScreenStill (machine, kAnswerCap, L"the response to \"" + TextEncoding::NarrowToWide (text) + L"\"", kPromptQuiet);
     }
 
 
@@ -628,6 +625,7 @@ public:
 
 
 
+        SharedBoot::DisableTrace (machine);
         AssertSucceeded (machine.GetDiskStore().MountFromBytes (6, 0, "zork1.dsk", DiskFormat::Dsk, image));
         AssertSucceeded (machine.GetDiskStore().MountFromBytes (6, 1, "save.dsk",  DiskFormat::Dsk, blank));
         machine.PowerCycle();
@@ -665,25 +663,20 @@ public:
     //  A story disk from the test disks folder booted with a blank disk in
     //  drive 2, then `steps` typed: a step is a line typed and RETURN, or
     //  keys alone after a "!", and "~" is a space for [MORE]. What drive 2
-    //  then has saved. Empty when the story disk is not on this machine.
+    //  then has saved.
     static std::vector<InfocomSave::Position> SaveInfocomGame (const char * fileName, DiskFormat format, std::initializer_list<const char *> steps)
     {
         constexpr uint64_t  kBootCap = 150'000'000ULL;
 
         TestMachine                         machine ("Apple2eEnhanced");
-        std::vector<Byte>                   image = GuestSession::FindTestDisk (fileName);
+        std::vector<Byte>                   image = RequireTestDisk (fileName);
         std::vector<Byte>                   blank (143360, 0);
         std::vector<InfocomSave::Position>  positions;
         SectorDecodeReport                  report;
 
 
 
-        if (image.empty())
-        {
-            Logger::WriteMessage (std::format ("SKIPPED: {} is not in the test disks folder\n", fileName).c_str());
-            return positions;
-        }
-
+        SharedBoot::DisableTrace (machine);
         AssertSucceeded (machine.GetDiskStore().MountFromBytes (6, 0, fileName,   format,           image));
         AssertSucceeded (machine.GetDiskStore().MountFromBytes (6, 1, "save.dsk", DiskFormat::Dsk, blank));
         machine.PowerCycle();
@@ -705,6 +698,9 @@ public:
             }
         }
 
+        //  The drive's motor starts before the first access of the save.
+        GuestWait::RunUntilScreenStill (machine, kBootCap, L"the interpreter saves the game");
+
         InfocomSave::FindPositions (GuestSession::DecodeThroughTheDrive (*machine.GetDiskStore().GetImage (6, 1), report), positions);
         Assert::IsFalse (positions.empty(), L"drive 2 has the saved game");
 
@@ -720,12 +716,9 @@ public:
 
 
 
-        if (!positions.empty())
-        {
-            Assert::AreEqual (std::string ("Zork II (release 48): Inside the Barrow, score 0 of 400, 1 move"), InfocomSave::Describe (positions[0]));
-            Assert::IsTrue   (positions[0].carried == std::vector<InfocomSave::Item> ({ { 0, L"lamp" } }));
-            Assert::IsTrue   (positions[0].here    == std::vector<InfocomSave::Item> ({ { 0, L"sword" } }));
-        }
+        Assert::AreEqual (std::string ("Zork II (release 48): Inside the Barrow, score 0 of 400, 1 move"), InfocomSave::Describe (positions[0]));
+        Assert::IsTrue   (positions[0].carried == std::vector<InfocomSave::Item> ({ { 0, L"lamp" } }));
+        Assert::IsTrue   (positions[0].here    == std::vector<InfocomSave::Item> ({ { 0, L"sword" } }));
     }
 
 
@@ -737,13 +730,11 @@ public:
 
 
 
-        if (!positions.empty())
-        {
-            Assert::AreEqual (std::string ("Cutthroats (release 23): Your Room, time 8:00 AM"), InfocomSave::Describe (positions[0]));
-            Assert::IsTrue   (positions[0].carried == std::vector<InfocomSave::Item> ({ { 0, L"wrist watch" } }));
-            Assert::IsTrue   (positions[0].here[0] == InfocomSave::Item ({ 0, L"closet" }));
-            Assert::IsTrue   (positions[0].here[1] == InfocomSave::Item ({ 1, L"wet suit" }));
-        }
+        Assert::AreEqual (std::string ("Cutthroats (release 23): Your Room, time 8:00 AM"), InfocomSave::Describe (positions[0]));
+        Assert::IsTrue   (positions[0].carried == std::vector<InfocomSave::Item> ({ { 0, L"wrist watch" } }));
+        Assert::IsTrue   (positions[0].here.size() >= 2);
+        Assert::IsTrue   (positions[0].here[0] == InfocomSave::Item ({ 0, L"closet" }));
+        Assert::IsTrue   (positions[0].here[1] == InfocomSave::Item ({ 1, L"wet suit" }));
     }
 
 
@@ -755,12 +746,10 @@ public:
 
 
 
-        if (!positions.empty())
-        {
-            Assert::AreEqual (std::string ("Spellbreaker (release 63): Council Chamber, score 0 of 600, 0 moves"), InfocomSave::Describe (positions[0]));
-            Assert::IsTrue   (positions[0].carried[0] == InfocomSave::Item ({ 0, L"spell book" }));
-            Assert::IsTrue   (std::find (positions[0].here.begin(), positions[0].here.end(), InfocomSave::Item ({ 0, L"Sneffle" })) != positions[0].here.end());
-        }
+        Assert::AreEqual (std::string ("Spellbreaker (release 63): Council Chamber, score 0 of 600, 0 moves"), InfocomSave::Describe (positions[0]));
+        Assert::IsFalse  (positions[0].carried.empty());
+        Assert::IsTrue   (positions[0].carried[0] == InfocomSave::Item ({ 0, L"spell book" }));
+        Assert::IsTrue   (std::find (positions[0].here.begin(), positions[0].here.end(), InfocomSave::Item ({ 0, L"Sneffle" })) != positions[0].here.end());
     }
 
 
@@ -772,12 +761,9 @@ public:
 
 
 
-        if (!positions.empty())
-        {
-            Assert::AreEqual (std::string ("Zork III (release 10): Endless Stair, score 0 of 7, 0 moves"), InfocomSave::Describe (positions[0]));
-            Assert::IsTrue   (positions[0].carried.empty());
-            Assert::IsTrue   (positions[0].here == std::vector<InfocomSave::Item> ({ { 0, L"lamp" } }));
-        }
+        Assert::AreEqual (std::string ("Zork III (release 10): Endless Stair, score 0 of 7, 0 moves"), InfocomSave::Describe (positions[0]));
+        Assert::IsTrue   (positions[0].carried.empty());
+        Assert::IsTrue   (positions[0].here == std::vector<InfocomSave::Item> ({ { 0, L"lamp" } }));
     }
 
     //  The Ultima tests below have the OnDemand_ prefix, which excludes them

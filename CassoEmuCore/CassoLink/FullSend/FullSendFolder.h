@@ -65,6 +65,7 @@ public:
     HRESULT                    FindMovedImages (const RowMatch & matches, Renames & outRenames);
     const FullSendRow        * FindWithImage   (const RowMatch & matches);
     std::string                GetPath         (const std::string & file) const;
+    static bool                IsRawCapture    (const std::string & image);
     static std::string         GetReadsName    (const std::string & image);
     static std::string         GetOldReadsName (const std::string & image);
     std::mutex               & GetLock         () const { return GetLock (m_path); }

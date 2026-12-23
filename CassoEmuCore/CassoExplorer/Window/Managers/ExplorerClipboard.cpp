@@ -8,6 +8,7 @@
 #include "CassoExplorer/CassoExplorerDragOut.h"
 #include "CassoExplorer/Model/HostFileNaming.h"
 #include "CassoExplorer/Window/Managers/ExplorerCommandManager.h"
+#include "CassoExplorer/Window/Managers/ExplorerManifestSync.h"
 #include "CassoExplorer/Window/Managers/ExplorerVerbs.h"
 #include "CassoExplorer/Window/Managers/ExplorerDragDrop.h"
 #include "CassoExplorer/Window/Managers/ExplorerFolderSync.h"
@@ -317,9 +318,10 @@ void ExplorerClipboard::PasteHere (const std::wstring & folder)
 
 void ExplorerClipboard::FinishPaste (std::unique_ptr<PendingPaste> pending)
 {
-    const std::wstring            & folder = pending->folder;
-    IShellItemVerbs::PasteResult  & pasted = pending->pasted;
-    HRESULT                         hr     = pending->hr;
+    const std::wstring            & folder   = pending->folder;
+    IShellItemVerbs::PasteResult  & pasted   = pending->pasted;
+    IShellItemVerbs::PasteResult    undoable = pasted;
+    HRESULT                         hr       = pending->hr;
 
 
 
@@ -349,13 +351,16 @@ void ExplorerClipboard::FinishPaste (std::unique_ptr<PendingPaste> pending)
     //  has written it.
     m_context.actions.GetA2retroNet().ExpectArrivals (pasted.created);
 
-    if (!pasted.created.empty())
+    //  After a paste that was canceled, for the files it had finished.
+    m_context.manifestSync.NoteTransfers (undoable);
+
+    if (!undoable.created.empty())
     {
         ExplorerUndoStep  step;
 
-        step.kind    = pasted.moved ? ExplorerUndoStep::Kind::HostMove : ExplorerUndoStep::Kind::HostCopy;
-        step.paths   = pasted.created;
-        step.sources = pasted.sources;
+        step.kind    = undoable.moved ? ExplorerUndoStep::Kind::HostMove : ExplorerUndoStep::Kind::HostCopy;
+        step.paths   = undoable.created;
+        step.sources = undoable.sources;
 
         m_context.undo.Push (std::move (step));
     }

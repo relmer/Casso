@@ -1,12 +1,11 @@
 #include "Pch.h"
 
+#include "CiderPressFixture.h"
 #include "EhmTestHelper.h"
-#include "FixtureProvider.h"
 #include "Core/TextEncoding.h"
 #include "CassoExplorer/Model/DiskOperations.h"
 #include "Devices/Disk/Archives/ContainerDiskFileIo.h"
 #include "Devices/Disk/Archives/ContainerPath.h"
-#include "Devices/Disk/Archives/GzipFile.h"
 #include "Devices/Disk/FilePath.h"
 #include "Devices/Disk/MemoryBlockStore.h"
 #include "Devices/Disk/Partitions/PartitionAccess.h"
@@ -31,8 +30,7 @@ using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 //
 //  CiderPress II's partitioned disks, compared with the volumes and free
 //  space its catalog lists for each. The disks come from
-//  scripts/FetchCiderPressTestFiles.ps1; each test is skipped when its disk
-//  is absent.
+//  scripts/FetchCiderPressTestFiles.ps1, and a missing disk is a failure.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -40,58 +38,19 @@ TEST_CLASS (PartitionTests)
 {
 public:
 
-    static constexpr const char *  kRoot = "CiderPress";
-
-    static bool OpenImage (const std::string & image, std::vector<Byte> & outBytes)
-    {
-        FixtureProvider    fixtures;
-        std::vector<Byte>  bytes;
-        std::string        name;
-        std::string        error;
-        HRESULT            hrOpen = S_OK;
-
-
-
-        hrOpen = fixtures.OpenFixture (std::string (kRoot) + "/" + image, bytes);
-
-        if (FAILED (hrOpen))
-        {
-            Logger::WriteMessage (std::format ("SKIPPED: {} is not on this machine; run scripts/FetchCiderPressTestFiles.ps1\n", image).c_str());
-            return false;
-        }
-
-        if (GzipFile::IsGzip (bytes))
-        {
-            AssertSucceeded (GzipFile::Expand (bytes, outBytes, name, error), TextEncoding::Utf8ToWide (error).c_str());
-        }
-        else
-        {
-            outBytes = std::move (bytes);
-        }
-
-        return true;
-    }
-
     //  The free units of every partition, in the order of the list.
     static void ExpectPartitions (const std::string            & image,
                                   PartitionLayoutKind            layout,
                                   VolumeKind                     kind,
                                   const std::vector<uint32_t>  & freeUnits)
     {
-        std::vector<Byte>       bytes;
+        MemoryBlockStore        store (CiderPressFixture::RequireExpanded (image));
         std::vector<Partition>  partitions;
         PartitionLayoutKind     found = PartitionLayoutKind::None;
         std::string             listed;
         size_t                  i     = 0;
 
 
-
-        if (!OpenImage (image, bytes))
-        {
-            return;
-        }
-
-        MemoryBlockStore  store (std::move (bytes));
 
         AssertSucceeded (PartitionLayout::Detect (store, found, partitions));
 
@@ -183,7 +142,7 @@ public:
 
 
 
-        std::vector<Byte>         bytes;
+        std::vector<Byte>         bytes = CiderPressFixture::RequireFile (kImage);
         std::vector<Byte>         sectors;
         std::vector<Byte>         withDos;
         std::vector<Byte>         withBoth;
@@ -195,11 +154,6 @@ public:
         FilePayload               after;
 
 
-
-        if (!OpenImage (kImage, bytes))
-        {
-            return;
-        }
 
         AssertSucceeded (VolumeImage::Load (bytes, kImage, sectors, report));
 
@@ -217,6 +171,7 @@ public:
 
         volume = VolumeImage::CreateVolume (VolumeKind::ProDos, sectors);
         AssertSucceeded (volume->Enumerate (listing));
+        Assert::IsFalse (listing.entries.empty(), L"The ProDOS volume has files");
 
         for (const FileEntry & entry : listing.entries)
         {
@@ -246,9 +201,8 @@ public:
 
     //  A copy of a Sider reference image made by
     //  scripts/MakeSiderReferenceImages.ps1, in a new folder under the
-    //  temporary folder, or empty when the image is absent. The copy has the
-    //  extension given, .sider by default, and Casso Explorer opens it as a
-    //  block image.
+    //  temporary folder. The copy has the extension given, .sider by default,
+    //  and Casso Explorer opens it as a block image.
     static std::string  CopySiderImage (const char * file, const std::filesystem::path & folder, const char * extension = ".sider")
     {
         std::filesystem::path  reference = std::filesystem::path (__FILE__).parent_path() / "Fixtures" / "Sider" / file;
@@ -256,11 +210,7 @@ public:
 
 
 
-        if (!std::filesystem::exists (reference))
-        {
-            Logger::WriteMessage (std::format ("SKIPPED: {} is not on this machine; run scripts/MakeSiderReferenceImages.ps1\n", reference.string()).c_str());
-            return std::string();
-        }
+        Assert::IsTrue (std::filesystem::exists (reference), (reference.wstring() + L" is missing. Run scripts/MakeSiderReferenceImages.ps1.").c_str());
 
         std::filesystem::remove_all (folder);
         std::filesystem::create_directories (folder);
@@ -292,11 +242,6 @@ public:
         std::string                  listed;
 
 
-
-        if (image.empty())
-        {
-            return;
-        }
 
         ContainerDiskFileIo  io (disk);
         DiskOperations       ops (io);

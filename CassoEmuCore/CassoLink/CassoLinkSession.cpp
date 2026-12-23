@@ -1187,16 +1187,26 @@ void CassoLinkSession::Disconnect()
 
 void CassoLinkSession::SetState (LinkState state)
 {
-    LinkState  before = m_connector.m_state.exchange (state);
+    LinkState  before      = m_connector.m_state;
+    bool       isConnected = state == LinkState::Ready && before != LinkState::Ready && before != LinkState::Busy;
 
 
+
+    //  Counted before the state changes, so a thread that reads the state as
+    //  Ready reads this connection's count after it.
+    if (isConnected)
+    {
+        m_connector.m_connections++;
+    }
+
+    m_connector.m_state = state;
 
     if (before == state)
     {
         return;
     }
 
-    if (state == LinkState::Ready && before != LinkState::Busy)
+    if (isConnected)
     {
         //  A new connection may be to another Apple, with other drives.
         m_diskTransfer.m_revolutionMs          = {};

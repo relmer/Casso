@@ -33,7 +33,7 @@ public:
     bool     ClipboardHasFiles () const;
     HRESULT  PasteInto         (HWND owner, const std::wstring & folder, IShellItemVerbs::PasteResult & outResult);
     HRESULT  DropInto          (HWND owner, IDataObject * data, const std::wstring & folder, bool isMove, IShellItemVerbs::PasteResult & outResult);
-    HRESULT  MoveItemsTo       (HWND owner, const std::vector<std::wstring> & paths, const std::vector<std::wstring> & targets);
+    HRESULT  MoveItemsTo       (HWND owner, const std::vector<std::wstring> & paths, const std::vector<std::wstring> & targets, IShellItemVerbs::PasteResult & outResult);
     HRESULT  CreateFolder      (HWND owner, const std::wstring & parent, const std::wstring & name);
     HRESULT  Share             (HWND owner, const std::vector<std::wstring> & paths);
 
@@ -89,7 +89,10 @@ public:
         void  Record (IShellItem * item, HRESULT hr, IShellItem * made);
     };
 
-    static std::wstring  GetItemPath (IShellItem * item);
+    static std::wstring  GetItemPath     (IShellItem * item);
+
+    //  The folder a shortcut opens, or empty when it opens anything else.
+    static std::wstring  GetLinkedFolder (const std::wstring & shortcut);
 
 private:
     friend class Win32ShellItemVerbs;

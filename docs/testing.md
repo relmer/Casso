@@ -43,15 +43,18 @@ build machine once per clone with `git config casso.buildHost <ssh host>`.
 | Job | Where it runs |
 |---|---|
 | `debug`, or any filtered test run | here, or on the build machine when this one is busy or short of memory |
-| `release`, `analysis`, `unit`, `asan` | the build machine, or here when its wait is long and this machine is idle |
+| `release`, `analysis`, `unit`, `asan` | the build machine, or here when it is in line there and this machine is idle |
 | `scenario`, `gate` | the build machine |
 | any job that ran out of memory here | again on the build machine |
 | any job, when the build machine is unavailable | here |
 
-A long wait is about 10 minutes, estimated from the jobs in the queue. Idle means
-the CPU is at 50% or less, with 24 GB of memory and 60 GB of commit memory free.
-Only one of these jobs runs here at a time, and only if no program is running from
-the worktree. The choice is made once, when the job starts.
+A job that has been in line on the build machine for a minute moves here as soon
+as this machine is idle. Idle means the CPU is at 50% or less, with 24 GB of memory
+and 75 GB of commit memory free. One moved job runs here at a time. It runs on the
+snapshot that was sent, in `Casso-worktrees\run-job`, so later edits in the worktree
+and programs that run from it don't matter. Every worktree shares that folder. Its
+build output stays for the next job, and the folder can be deleted when no job is
+using it.
 
 Only an out-of-memory error from the compiler or linker causes a second run. Any
 other failure is the job's result. `-Where Here` or `-Where Remote` overrides the
@@ -78,9 +81,9 @@ free. A job stays in its slot from its build to the end of its tests. The merge
 gate uses a slot for one step at a time, so other jobs can run between its steps.
 Two jobs from one worktree never overlap.
 
-Two full jobs need about 75 GB of commit memory, so a machine with less than 64 GB
-of RAM has one slot. A job also waits while another one is running and less than
-40 GB of commit memory is free. Jobs sent by scripts from before the slots use the
+One full build can commit almost 60 GB, so a machine with less than 64 GB of RAM, or
+a commit limit under 150 GB, has one slot. A job also waits while another one is
+running and less than 75 GB of commit memory is free. Jobs sent by scripts from before the slots use the
 same two places, one for their builds and one for their tests.
 
 Each worktree has a work folder on the machine, so its next build is
@@ -263,10 +266,9 @@ seconds in Release.
 The Uthernet II cases (`UthernetSoftwareTests.cpp`) boot third-party network
 software, IP65's disk and Contiki's third disk, which
 `scripts/FetchNetworkDisks.ps1` fetches from the projects' GitHub releases into
-`Disks/Network/` on the same terms. They run the guest at 1.023 MHz of wall
-
-
-internet access once the disks are present, and they add about a minute.
+`Disks/Network/` on the same terms. A fake host network in the test is the
+other end of each connection, so the cases use no socket and no internet access
+once the disks are present, and their waits are on the machine's clock.
 
 Six of these cases spent a long time in the unit suite instead, logging
 SKIPPED and returning when the master was absent -- which the runner reports
@@ -313,7 +315,7 @@ any `ERROR: AddressSanitizer` line in the output even when vstest exits 0.
 **What changes in these builds.** `/RTC` is off in Debug, because it is
 incompatible with AddressSanitizer.
 
-**Fixtures.** `RunTests.ps1` runs `scripts/EnsureTestFixtures.ps1` first, which downloads any ROM, disk image or test file the run needs and the checkout lacks. A scenario run needs more than a unit run, and a filtered one fetches the CiderPress, Asimov and network files only when the filter matches a class listed for them in `scripts/TestFixtures.json`. The merge gate runs it once before its test steps.
+**Fixtures.** `RunTests.ps1` runs `scripts/EnsureTestFixtures.ps1` first, which downloads any ROM, disk image or test file the run needs and the checkout lacks. A scenario run needs more than a unit run, and a filtered one fetches the CiderPress, Asimov and network files only when the filter matches a class listed for them in `scripts/TestFixtures.json`. The merge gate runs it once before its test steps. For a scenario run, it also extracts the CiderPress test files with `cp2.exe`, and copies the Sider drive images from `Downloads\Casso\TestDisks\Sider`. Without `cp2.exe`, the tests that read the extracted files fail. Without those images, some of the tests that read them are skipped. The three tests that run the Sider installer take minutes each, so they run only when `CASSO_SIDER_INSTALL` is set, in a run on this machine.
 
 **Shard balance.** `RunTestShards.ps1` deals classes to shards longest first by the per-test seconds of the last passing run, saved in `%TEMP%\CassoTestTimes\<Dll>-<Config>.csv`. Without a record it balances by test count. A filtered run does not replace the record.
 

@@ -98,6 +98,32 @@ struct FullSendRemoval
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  FullSendImageRows
+//
+//  An image's rows in a manifest, for the manifest of a folder it is moved or
+//  copied to: its row, and those of its duplicates with no file.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+struct FullSendImageRows
+{
+    std::vector<FullSendRow>  rows;
+    std::string               fingerprint;
+    std::string               hash;
+
+    //  The image's status in a folder without the image it repeats: a
+    //  duplicate's is that of the earlier image, as the two are the same.
+    std::string               statusAlone;
+
+    bool  IsEmpty () const { return rows.empty(); }
+};
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  FullSendManifest
 //
 //  manifest.fullsend in a Full Send's folder, CSV in UTF-8 with one row per
@@ -167,6 +193,18 @@ public:
     //  removed ones in order of their sequence. A row the manifest has
     //  already is left out.
     void                 RestoreRows       (const FullSendRemoval & removal);
+
+    //  An image's rows, for another folder's manifest. Empty when no row has
+    //  the image.
+    FullSendImageRows    GetImageRows      (const std::string & name) const;
+    bool                 HasImageRow       (const std::string & name) const;
+
+    //  Whether a row with the name is for the same disk and image.
+    bool                 HasSameImageRow   (const std::string & name, const FullSendImageRows & image) const;
+
+    //  An image's rows added in order of sequence, with the image under
+    //  `name`. `original` is the folder's file with the same image, or empty.
+    void                 AddImageRows      (const FullSendImageRows & image, const std::string & name, const std::string & original);
 
 private:
     static constexpr size_t  kColumns        = 18;
