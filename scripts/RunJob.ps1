@@ -9,9 +9,11 @@
     memory. A job that fails here because the compiler or linker ran out of
     memory runs again on the build machine. Any other failure is the result.
 
-    When the wait on the build machine is long and this machine is idle, a
-    large job runs here instead, one at a time. The merge gate and the
-    scenario suite never do, because they use this machine for too long.
+    A job that is in line on the build machine for a minute moves here as soon
+    as this machine is idle, one job at a time. It runs on the snapshot that was
+    sent, in a separate folder, so later edits don't affect it. The merge gate
+    and the full scenario suite never move, because they use this machine for
+    too long.
 
     When no build machine is set, or it is unavailable, the job runs here.
 
@@ -37,7 +39,7 @@
 
 .PARAMETER Where
     Auto, Here or Remote. Default: Auto, the rules above. Here and Remote
-    always use that machine.
+    always use that machine. Here runs the job in this worktree.
 
 .EXAMPLE
     .\scripts\RunJob.ps1 unit
@@ -62,38 +64,35 @@ param(
 
 $ErrorActionPreference = 'Stop'
 
-. (Join-Path $PSScriptRoot 'JobCommand.ps1')
 
-#  One full build commits up to about 20 GB, so this leaves room for another
-#  session's build to start at the same time.
+#  For a small job, which seldom compiles everything.
 $kMinCommitGB  = 40
 $kMinMemoryGB  = 12
 $kMaxCpuLoad   = 75
 
-#  A large job runs here only when the wait on the build machine is at least
-#  this long and this machine has this much to spare.
-$kLongWaitMinutes = 10
-$kIdleCommitGB    = 60
-$kIdleMemoryGB    = 24
-$kIdleCpuLoad     = 50
-$kJobsAllowedHere = @('release', 'analysis', 'unit', 'asan')
-
-#  Typical minutes for a job with no other job running beside it.
-$kJobMinutes = @{
-    debug    = 3
-    release  = 5
-    analysis = 6
-    unit     = 6
-    asan     = 7
-    scenario = 13
-    gate     = 24
-}
+#  A job moves here from the build machine's queue after this long, when this
+#  machine has this much to spare. One full build can commit almost 60 GB.
+$kMoveAfterSeconds = 60
+$kMoveCheckSeconds = 20
+$kIdleCommitGB     = 75
+$kIdleMemoryGB     = 24
+$kIdleCpuLoad      = 50
+$kJobsAllowedHere  = @('debug', 'release', 'analysis', 'unit', 'asan')
+$kNoResult = 125
 
 #  The compiler's and linker's out-of-memory errors.
 $kMemoryErrors = 'fatal error C1002|fatal error C1060|error C1076|error C3859|fatal error LNK1102|LINK : .*out of memory|compiler is out of heap|paging file is too small'
 
 $repoRoot  = Split-Path $PSScriptRoot -Parent
 $buildHost = $env:CASSO_BUILD_HOST ? $env:CASSO_BUILD_HOST : (& git -C $repoRoot config --get casso.buildHost)
+
+#  Every worktree of a clone shares the folder for jobs that move here.
+$clone     = Split-Path (& git -C $repoRoot rev-parse --path-format=absolute --git-common-dir) -Parent
+$jobFolder = "$clone-worktrees\run-job"
+$jobMarker = "$jobFolder.unfinished"
+
+. (Join-Path $PSScriptRoot 'JobCommand.ps1')
+. (Join-Path $PSScriptRoot 'JobSnapshot.ps1')
 
 
 
@@ -132,69 +131,25 @@ function Get-BusyReason {
 
 
 #
-#  Returns about how many minutes a new job would wait for a slot on the build
-#  machine. One job that is running counts for half of its usual time, and two
-#  that run at once each take twice as long.
-#
-function Get-WaitMinutes {
-    param([object[]]$Active)
-
-    $slots   = [Math]::Max(1, [int]($Active | Select-Object -First 1).Slots)
-    $running = [System.Collections.Generic.List[double]]::new()
-    $line    = [System.Collections.Generic.Queue[double]]::new()
-    $wait    = 0.0
-
-    foreach ($other in $Active) {
-        $usual = $kJobMinutes[[string]$other.Job]
-
-        if (-not $usual) {
-            continue
-        }
-
-        if ($other.State -match '\bbuilding|\btesting') {
-            $running.Add($usual / 2)
-        }
-        else {
-            $line.Enqueue($usual)
-        }
-    }
-
-    while ($true) {
-        while ($running.Count -lt $slots -and $line.Count -gt 0) {
-            $running.Add($line.Dequeue())
-        }
-
-        if ($running.Count -lt $slots) {
-            return $wait
-        }
-
-        #  Until the shortest one ends.
-        $running.Sort()
-        $least = $running[0]
-        $wait += $least * $running.Count
-
-        $rest    = @($running | Select-Object -Skip 1 | ForEach-Object { $_ - $least })
-        $running = [System.Collections.Generic.List[double]]::new([double[]]$rest)
-    }
-}
-
-
-
-
-
-#
-#  Takes the one place for a large job here. Returns the open file, or null when
-#  another large job has it. Windows closes the file when this process ends.
+#  Takes the one place for a job that moves here, if this machine is idle.
+#  Returns the open file, or null. Windows closes it when this process ends.
 #
 function Enter-LocalPlace {
-    $path = Join-Path ([System.IO.Path]::GetTempPath()) 'CassoJob-large.lock'
-
     try {
-        return [System.IO.FileStream]::new($path, 'OpenOrCreate', 'ReadWrite', 'None', 1, [System.IO.FileOptions]::DeleteOnClose)
+        $place = [System.IO.FileStream]::new((Join-Path ([System.IO.Path]::GetTempPath()) 'CassoJob-large.lock'), 'OpenOrCreate', 'ReadWrite', 'None', 1, [System.IO.FileOptions]::DeleteOnClose)
     }
     catch [System.IO.IOException], [System.UnauthorizedAccessException] {
         return $null
     }
+
+    #  The load is measured after the place is taken, so that two jobs can't both
+    #  find an idle machine.
+    if ((Test-StepRunning) -or (Get-BusyReason $kIdleCommitGB $kIdleMemoryGB $kIdleCpuLoad)) {
+        $place.Dispose()
+        return $null
+    }
+
+    return $place
 }
 
 
@@ -202,59 +157,21 @@ function Enter-LocalPlace {
 
 
 #
-#  Returns why a large job should run here instead of waiting for the build
-#  machine, or an empty string. Sets $script:localPlace when it should.
+#  Returns whether a step from an earlier job is running in the job folder. One
+#  can outlast its job when only the job's process is stopped.
 #
-function Get-HereReason {
-    if ($Job -notin $kJobsAllowedHere) {
-        return ''
+function Test-StepRunning {
+    $step = Get-Content -LiteralPath $jobMarker -Raw -ErrorAction Ignore
+
+    if (-not $step) {
+        return $false
     }
 
-    try {
-        $active = @(& (Join-Path $PSScriptRoot 'ShowJobQueue.ps1') -BuildHost $buildHost -Recent 0 -PassThru)
-    }
-    catch {
-        Write-Warning "Could not check how long the build machine's queue is, so the job goes there. $($_.Exception.Message)"
-        return ''
-    }
+    $id, $started = $step.Trim() -split ' '
+    $process      = Get-Process -Id $id -ErrorAction Ignore
 
-    $wait = Get-WaitMinutes $active
-
-    if ($wait -lt $kLongWaitMinutes) {
-        return ''
-    }
-
-    $long = "The wait on the build machine is about $([Math]::Round($wait)) minutes"
-
-    #  A program that runs from this worktree locks its file, and a build here
-    #  would fail.
-    $inUse = Get-Process | Where-Object { $_.Path -and $_.Path.StartsWith("$repoRoot\", 'OrdinalIgnoreCase') } | Select-Object -First 1
-
-    if ($inUse) {
-        Write-Host "$long, but $($inUse.Name) is running from this worktree." -ForegroundColor Cyan
-        return ''
-    }
-
-    #  Before the load is measured, so that two jobs can't both see an idle machine.
-    $script:localPlace = Enter-LocalPlace
-
-    if (-not $script:localPlace) {
-        Write-Host "$long, but another large job is running here." -ForegroundColor Cyan
-        return ''
-    }
-
-    $busy = Get-BusyReason $kIdleCommitGB $kIdleMemoryGB $kIdleCpuLoad
-
-    if ($busy) {
-        $script:localPlace.Dispose()
-        $script:localPlace = $null
-        Write-Host "$long, but $busy." -ForegroundColor Cyan
-        return ''
-    }
-
-    return "$long, and this machine is idle"
+    return $process -and $process.StartTime.Ticks -eq $started
 }
-
 
 
 
@@ -272,9 +189,84 @@ function Test-BuildHost {
 
 
 
+#
+#  Runs the job on the build machine. Returns its exit code, or null after the
+#  job was taken out of line there to run here. $script:localPlace is set then.
+#
 function Invoke-Remote {
-    & pwsh -NoProfile -File (Join-Path $PSScriptRoot 'RunRemote.ps1') $Job -Configuration $Configuration -Filter $Filter | ForEach-Object { Write-Host $_ }
-    return $LASTEXITCODE
+    param([string]$Snapshot = '', [switch]$MayMove)
+
+    $start = [System.Diagnostics.ProcessStartInfo]::new('pwsh')
+    $start.RedirectStandardOutput = $true
+    $start.StandardOutputEncoding = [System.Text.Encoding]::UTF8
+    $start.UseShellExecute        = $false
+
+    $script    = Join-Path $PSScriptRoot 'RunRemote.ps1'
+    $utf8      = '[Console]::OutputEncoding = [System.Text.Encoding]::UTF8'
+    $arguments = @($script, $Job, $Configuration, $Filter, $Snapshot) | ForEach-Object { "'" + $_.Replace("'", "''") + "'" }
+    $command   = "$utf8; & {0} {1} -Configuration {2} -Filter {3} -Snapshot {4}; exit `$LASTEXITCODE" -f $arguments
+
+    foreach ($argument in '-NoProfile', '-Command', $command) {
+        $start.ArgumentList.Add($argument)
+    }
+
+    $remote  = [System.Diagnostics.Process]::Start($start)
+    $waiting = [System.Diagnostics.Stopwatch]::new()
+    $checkAt = $kMoveAfterSeconds
+
+    try {
+        while ($true) {
+            $read = $remote.StandardOutput.ReadLineAsync()
+
+            while (-not $read.Wait(500)) {
+                if (-not $MayMove -or -not $waiting.IsRunning -or $waiting.Elapsed.TotalSeconds -lt $checkAt) {
+                    continue
+                }
+
+                $checkAt = $waiting.Elapsed.TotalSeconds + $kMoveCheckSeconds
+                $place   = Enter-LocalPlace
+
+                if (-not $place) {
+                    continue
+                }
+
+                #  The job can have started during the check.
+                if ($read.IsCompleted) {
+                    $place.Dispose()
+                    continue
+                }
+
+                $script:localPlace = $place
+                return $null
+            }
+
+            $line = $read.Result
+
+            if ($null -eq $line) {
+                break
+            }
+
+            Write-Host $line
+
+            #  Any other line means that the job has started, or hasn't been sent.
+            if ($line -like 'Waiting for *') {
+                $waiting.Start()
+            }
+            else {
+                $waiting.Reset()
+                $checkAt = $kMoveAfterSeconds
+            }
+        }
+
+        $remote.WaitForExit()
+        return $remote.ExitCode
+    }
+    finally {
+        #  The build machine cancels the job when its connection closes.
+        if (-not $remote.HasExited) {
+            $remote.Kill($true)
+        }
+    }
 }
 
 
@@ -282,23 +274,147 @@ function Invoke-Remote {
 
 
 #
-#  Runs the job here. Returns its exit code, and whether it ran out of memory.
+#  Checks the snapshot out into the job folder. Files that differ get a new write
+#  time, so the next build compiles them. Build output stays between jobs.
 #
-function Invoke-Here {
+function Set-JobFolder {
+    param([string]$Snapshot)
+
+    if (Test-Path -LiteralPath (Join-Path $jobFolder '.git')) {
+        & git -C $jobFolder checkout --quiet --force --detach $Snapshot
+    }
+    else {
+        & git -C $repoRoot worktree add --quiet --force --detach $jobFolder $Snapshot
+    }
+
+    if ($LASTEXITCODE -ne 0) {
+        throw "Could not check out $Snapshot in $jobFolder."
+    }
+
+    & git -C $jobFolder clean --quiet -fd
+
+    $head    = & git -C $jobFolder rev-parse HEAD
+    $changes = & git -C $jobFolder -c core.fsmonitor=false status --porcelain
+
+    if ($head -ne $Snapshot -or $changes) {
+        throw "$jobFolder does not match $Snapshot."
+    }
+
+    #  Some objects can be half-written after a job is stopped.
+    if ((Test-Path -LiteralPath $jobMarker) -and (Test-Path -LiteralPath (Join-Path $jobFolder 'x64'))) {
+        Write-Host 'The last job in this folder was stopped, so this one builds from scratch.'
+        Remove-Item -Recurse -Force -LiteralPath (Join-Path $jobFolder 'x64')
+    }
+
+    Remove-Item -LiteralPath $jobMarker -Force -ErrorAction Ignore
+}
+
+
+
+
+
+#
+#  Runs the job here, in the job folder. Many tests write to fixed paths in the
+#  temp folder, so the job has a separate one, where only the test times from
+#  earlier runs stay.
+#
+function Invoke-Moved {
+    $output = New-OutputFolder
+    $temp   = "$jobFolder.temp"
+    $was    = @{ TEMP = $env:TEMP; TMP = $env:TMP; CASSO_TEST_RESULTS_DIR = $env:CASSO_TEST_RESULTS_DIR }
+
+    New-Item -ItemType Directory -Force $temp | Out-Null
+    Get-ChildItem -LiteralPath $temp -Force | Where-Object Name -ne 'CassoTestTimes' | Remove-Item -Recurse -Force -ErrorAction SilentlyContinue
+
+    try {
+        $env:TEMP                   = $temp
+        $env:TMP                    = $temp
+        $env:CASSO_TEST_RESULTS_DIR = $output
+
+        foreach ($phase in Get-JobPhase $Job $Configuration $Filter) {
+            $step = [System.Diagnostics.ProcessStartInfo]::new('cmd.exe')
+            $step.WorkingDirectory       = $jobFolder
+            $step.RedirectStandardOutput = $true
+            $step.UseShellExecute        = $false
+
+            #  cmd merges the two output streams.
+            $script         = Join-Path $jobFolder "scripts\$($phase.Script)"
+            $rest           = (@($phase.Arguments) -replace '\{output\}', $output | ForEach-Object { "`"$_`"" }) -join ' '
+            $step.Arguments = "/d /s /c `"pwsh -NoProfile -File `"$script`" $rest 2>&1 < nul`""
+
+            $process = [System.Diagnostics.Process]::Start($step)
+            Set-Content -LiteralPath $jobMarker "$($process.Id) $($process.StartTime.Ticks)"
+
+            while ($null -ne ($line = $process.StandardOutput.ReadLine())) {
+                Write-Host $line
+                Add-Content -LiteralPath (Join-Path $output 'job.log') $line
+            }
+
+            $process.WaitForExit()
+            Remove-Item -LiteralPath $jobMarker -Force
+            $exitCode = $process.ExitCode
+
+            if ($exitCode -ne 0) {
+                break
+            }
+        }
+    }
+    finally {
+        foreach ($name in $was.Keys) {
+            [Environment]::SetEnvironmentVariable($name, $was[$name])
+        }
+
+        $script:localPlace.Dispose()
+    }
+
+    $verdict = $exitCode -eq 0 ? 'PASSED' : 'FAILED'
+    Write-Host "$verdict on this machine (exit code $exitCode). Logs: $output" -ForegroundColor ($exitCode -eq 0 ? 'Green' : 'Red')
+
+    return Get-LocalResult $exitCode $output
+}
+
+
+
+
+
+function New-OutputFolder {
     $output = Join-Path ([System.IO.Path]::GetTempPath()) ('CassoJob\{0}-{1}' -f (Get-Date -Format 'yyyyMMdd-HHmmss'), $PID)
     New-Item -ItemType Directory -Force $output | Out-Null
 
+    return $output
+}
+
+
+
+
+
+#
+#  Returns a job's exit code, and whether it ran out of memory.
+#
+function Get-LocalResult {
+    param([int]$ExitCode, [string]$Output)
+
+    $noMemory = $ExitCode -ne 0 -and
+                [bool](Get-ChildItem $Output -Recurse -Filter '*.log' | Select-String -Pattern $kMemoryErrors -List)
+
+    return [pscustomobject]@{ ExitCode = $ExitCode; NoMemory = $noMemory }
+}
+
+
+
+
+#
+#  Runs the job here, in this worktree.
+#
+function Invoke-Here {
+    $output  = New-OutputFolder
     $command = @(Get-JobCommand $Job $Configuration $Filter) -replace '\{output\}', $output
     $script  = Join-Path $PSScriptRoot $command[0]
     $rest    = @($command | Select-Object -Skip 1)
 
     & pwsh -NoProfile -File $script @rest 2>&1 | Tee-Object -FilePath (Join-Path $output 'job.log') | ForEach-Object { Write-Host $_ }
-    $exitCode = $LASTEXITCODE
 
-    $noMemory = $exitCode -ne 0 -and
-                [bool](Get-ChildItem $output -Recurse -Filter '*.log' | Select-String -Pattern $kMemoryErrors -List)
-
-    return [pscustomobject]@{ ExitCode = $exitCode; NoMemory = $noMemory }
+    return Get-LocalResult $LASTEXITCODE $output
 }
 
 
@@ -313,33 +429,55 @@ if ($Where -eq 'Remote') {
     exit (Invoke-Remote)
 }
 
+$snapshot = ''
+$run      = $null
+
 if ($Where -eq 'Auto') {
     $isSmall = $Job -eq 'debug' -or $Filter
     $reason  = $isSmall ? (Get-BusyReason) : 'it is a large job'
 
-    if ($reason) {
-        if (-not (Test-BuildHost)) {
-            Write-Host "The build machine is unavailable, so the job runs here, although $reason." -ForegroundColor Yellow
-        }
-        else {
-            $here = $isSmall ? '' : (Get-HereReason)
+    if ($reason -and -not (Test-BuildHost)) {
+        Write-Host "The build machine is unavailable, so the job runs here, although $reason." -ForegroundColor Yellow
+    }
+    elseif ($reason) {
+        Write-Host "Running on the build machine: $reason." -ForegroundColor Cyan
 
-            if (-not $here) {
-                Write-Host "Running on the build machine: $reason." -ForegroundColor Cyan
-                exit (Invoke-Remote)
-            }
-
-            Write-Host "Running here. $here." -ForegroundColor Cyan
+        #  Made here, so that a job that moves runs on exactly what was sent.
+        try {
+            $snapshot = New-Snapshot
         }
+        catch {
+            Write-Host "NO RESULT: the $Job job did not start. $($_.Exception.Message)" -ForegroundColor Red
+            exit $kNoResult
+        }
+
+        $exitCode = Invoke-Remote $snapshot -MayMove:($isSmall -or $Job -in $kJobsAllowedHere)
+
+        if ($null -ne $exitCode) {
+            exit $exitCode
+        }
+
+        Write-Host "This machine is idle, so the job moves here from the build machine's queue. Running in $jobFolder." -ForegroundColor Cyan
+
+        try {
+            Set-JobFolder $snapshot | ForEach-Object { Write-Host $_ }
+        }
+        catch {
+            Write-Warning "The job can't run here, so it goes back to the build machine. $($_.Exception.Message)"
+            $script:localPlace.Dispose()
+            exit (Invoke-Remote $snapshot)
+        }
+
+        $run = Invoke-Moved
     }
 }
 
-$run = Invoke-Here
+$run ??= Invoke-Here
 
 if ($run.NoMemory -and $Where -eq 'Auto' -and (Test-BuildHost)) {
     Write-Host ''
     Write-Host 'The job ran out of memory here. Running it again on the build machine.' -ForegroundColor Yellow
-    exit (Invoke-Remote)
+    exit (Invoke-Remote $snapshot)
 }
 
 exit $run.ExitCode
