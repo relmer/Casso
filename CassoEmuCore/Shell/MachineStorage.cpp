@@ -1173,6 +1173,38 @@ HRESULT MachineStorage::FlushImages (ImageFlush flush, std::vector<UnsavedImage>
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  MachineStorage::FlushImagesForClose
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void MachineStorage::FlushImagesForClose (bool isCopyAllowed, std::vector<ClosingImage> & outDisks)
+{
+    ImageFlush  flush = isCopyAllowed ? ImageFlush::Whole : ImageFlush::InPlace;
+
+
+
+    VisitImageDrives ([this, flush, &outDisks] (ISavedImageDrive & drive, bool isHardDisk, int slot, int index)
+    {
+        ClosingImage  disk = { isHardDisk, slot, index, drive.GetImagePath(), std::string() };
+        HRESULT       hr   = drive.FlushOrSaveBeside (GetBlockMediaFileIo(), flush, disk.newPath);
+
+
+
+        if (FAILED (hr) || !disk.newPath.empty())
+        {
+            outDisks.push_back (disk);
+        }
+    });
+
+    MatchHardDiskImages();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  MachineStorage::PruneRetainedImages
 //
 ////////////////////////////////////////////////////////////////////////////////

@@ -849,6 +849,60 @@ public:
     }
 
 
+    //  Before a debugger client closes Casso, with and without new files.
+    TEST_METHOD (AClientsCloseSavesAChangedDiskOnlyWhenCopiesAreAllowed)
+    {
+        Rig                                        rig   (kpszAppleScsiCardDevice, kpszHd20scDevice, kPath);
+        std::vector<MachineStorage::ClosingImage>  disks;
+        size_t                                     files = 0;
+
+
+
+        rig.Write (kGuest);
+        rig.ChangeOutside (kPath, 0);
+        files = rig.io.files.size();
+
+        rig.machine->GetStorage().FlushImagesForClose (false, disks);
+        Assert::AreEqual ((size_t) 1, disks.size());
+        Assert::AreEqual (std::string (kPath), disks[0].path);
+        Assert::IsTrue   (disks[0].newPath.empty());
+        Assert::AreEqual (files, rig.io.files.size(), L"no new file");
+        Assert::AreEqual<int> (kGuest, rig.Read());
+
+        disks.clear();
+        rig.machine->GetStorage().FlushImagesForClose (true, disks);
+        Assert::AreEqual ((size_t) 1, disks.size());
+        Assert::AreEqual<int> (kGuest, rig.io.files.at (disks[0].newPath)[kMarkBlock * kBlock]);
+        Assert::IsTrue   (rig.reports.empty(), L"no notice");
+
+        disks.clear();
+        rig.machine->GetStorage().FlushImagesForClose (false, disks);
+        Assert::IsTrue   (disks.empty(), L"on its new file now");
+    }
+
+
+    TEST_METHOD (AClientsCloseListsAFloppyOnlyInMemory)
+    {
+        Rig                                        rig   (kpszLironCardDevice, kpszUniDisk35Device, kOldPath);
+        std::vector<MachineStorage::ClosingImage>  disks;
+
+
+
+        rig.ChangeOutside (kOldPath, kDiskBytes - 1);
+        rig.Wait();
+
+        rig.machine->GetStorage().FlushImagesForClose (false, disks);
+        Assert::AreEqual ((size_t) 1, disks.size());
+        Assert::IsFalse  (disks[0].isHardDisk);
+        Assert::IsTrue   (disks[0].newPath.empty());
+
+        disks.clear();
+        rig.machine->GetStorage().FlushImagesForClose (true, disks);
+        Assert::AreEqual ((size_t) 1, disks.size());
+        Assert::AreEqual ((size_t) 1, rig.io.files.count (disks[0].newPath));
+    }
+
+
     TEST_METHOD (ADiskThatCanNotBeSavedStaysAttached)
     {
         std::vector<MachineStorage::UnsavedImage>  unsaved;

@@ -3,6 +3,7 @@
 #include "Shell/Components/ShellDisks.h"
 
 #include "Devices/Disk/ISavedImageDrive.h"
+#include "Devices/Disk/UnsavedDiskReport.h"
 #include "Shell/Components/ShellChrome.h"
 #include "Shell/Components/ShellDeskScene.h"
 #include "Shell/EmulatorShell.h"
@@ -87,7 +88,13 @@ void ShellDisks::ReportImage (const RestoredImage & image)
         PostHardDiskImage (image.slot, image.drive, image.newPath);
     }
 
-    if (image.file == RestoredImageFile::Changed && m_shell.m_hwnd != nullptr)
+    //  For a debugger client the drive has the disk Casso had, saved to a new
+    //  file, with no question.
+    if (image.file == RestoredImageFile::Changed && m_shell.m_isUnattended)
+    {
+        PostSavedChangeAnswer (image, ChangeAction::KeepHeld);
+    }
+    else if (image.file == RestoredImageFile::Changed && m_shell.m_hwnd != nullptr)
     {
         asked = std::make_unique<RestoredImage> (image);
 
@@ -299,6 +306,56 @@ void ShellDisks::SaveUnsavedImagesAtExit (const std::vector<MachineStorage::Unsa
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  ShellDisks::SaveForClientClose
+//
+//  The CPU thread, or the UI thread once the CPU thread has stopped. A hard
+//  disk's new file is saved in the machine's settings.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void ShellDisks::SaveForClientClose (UnsavedDisksChoice choice, std::vector<UnsavedDiskReport> & outDisks)
+{
+    std::vector<MachineStorage::ClosingImage>  images;
+    bool                                       isCopyAllowed = choice == UnsavedDisksChoice::Copy;
+
+
+
+    outDisks.clear();
+
+    m_shell.m_machine.GetDiskStore().GetFlusher().FlushAllForClose (isCopyAllowed, outDisks);
+    m_shell.m_machine.GetStorage().FlushImagesForClose             (isCopyAllowed, images);
+
+    for (const MachineStorage::ClosingImage & image : images)
+    {
+        outDisks.push_back ({ image.path, image.newPath });
+
+        if (!image.newPath.empty())
+        {
+            ReportImageSaved (image.isHardDisk, image.slot, image.drive);
+        }
+
+        if (image.newPath.empty() || !image.isHardDisk)
+        {
+            continue;
+        }
+
+        if (m_shell.m_cpuManager.IsRunning())
+        {
+            PostHardDiskImage (image.slot, image.drive, image.newPath);
+        }
+        else
+        {
+            m_shell.SaveHardDiskImage (image.slot, image.drive, image.newPath);
+        }
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  ShellDisks::ReportImageSaved
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -413,8 +470,23 @@ void ShellDisks::AskAboutSavedChange (const RestoredImage & image)
         choice = (int) prompt.safeAnswer;
     }
 
+    PostSavedChangeAnswer (image, prompt.answers[(size_t) choice].action);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ShellDisks::PostSavedChangeAnswer
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void ShellDisks::PostSavedChangeAnswer (const RestoredImage & image, ChangeAction action)
+{
     m_shell.PostCommand (IDM_DISK_RESOLVE_SAVED,
-                         std::format ("{} {} {} {} {}", image.isHardDisk ? 1 : 0, image.slot, image.drive, (int) prompt.answers[(size_t) choice].action, image.path));
+                         std::format ("{} {} {} {} {}", image.isHardDisk ? 1 : 0, image.slot, image.drive, (int) action, image.path));
 }
 
 

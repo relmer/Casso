@@ -221,6 +221,9 @@ static constexpr uint32_t s_kMonoSourceTextBgra       = 0xFF00FF00;   // green
 // the mark takes a red no Apple II color or phosphor comes near.
 static constexpr uint32_t s_kBeamOverlayArgb          = 0xFFFF2050;
 
+// Why a debugger client's EXIT left Casso open.
+static constexpr const char  * s_kpszInspectorEdits = "A disk inspector has edits that aren't saved. Casso is open.";
+
 // Chrome keyboard-focus ring indices (see EmulatorShell::m_chromeFocusIndex).
 // -1 = guest (//e has focus); 0..6 = the seven menu titles File..Help; 7..16 =
 // the ten toolbar entries in strip order; 17..19 = the infobars of the disks,

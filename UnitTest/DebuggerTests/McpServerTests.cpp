@@ -152,7 +152,7 @@ namespace DebuggerTests
 
             if (text.starts_with ("EXIT"))
             {
-                m_casso.isRunning = false;
+                m_casso.isRunning = text == m_casso.failing;
             }
 
             return true;
@@ -801,7 +801,7 @@ namespace DebuggerTests
 
             result = rig.Call ("close");
             Assert::IsFalse  (IsError (result), TextEncoding::NarrowToWide (GetText (result)).c_str());
-            Assert::AreEqual (std::string ("EXIT ASK"), rig.directory.instances[4242].lines.back());
+            Assert::AreEqual (std::string ("EXIT ASK COPY"), rig.directory.instances[4242].lines.back());
             Assert::IsFalse  (rig.directory.instances[4242].isRunning);
         }
 
@@ -822,7 +822,7 @@ namespace DebuggerTests
 
             result = rig.Call ("close", R"({"saved_state":"replace"})");
             Assert::IsFalse  (IsError (result), TextEncoding::NarrowToWide (GetText (result)).c_str());
-            Assert::AreEqual (std::string ("EXIT REPLACE"), rig.directory.instances[4242].lines.back(), L"the close's choice over the launch's");
+            Assert::AreEqual (std::string ("EXIT REPLACE COPY"), rig.directory.instances[4242].lines.back(), L"the close's choice over the launch's");
 
             rig.directory.instances[4242].isRunning = true;
             result = rig.Call ("launch", R"({"saved_state":"replace"})");
@@ -831,9 +831,53 @@ namespace DebuggerTests
 
             Assert::IsTrue   (IsError (rig.Call ("close", R"({"saved_state":"maybe"})")));
             Assert::IsFalse  (IsError (rig.Call ("close")));
-            Assert::AreEqual (std::string ("EXIT REPLACE"), rig.directory.instances[4242].lines.back(), L"the launch's choice");
+            Assert::AreEqual (std::string ("EXIT REPLACE COPY"), rig.directory.instances[4242].lines.back(), L"the launch's choice");
 
             Assert::IsTrue (IsError (rig.Call ("launch", R"({"saved_state":"maybe"})")));
+        }
+
+
+
+        TEST_METHOD (CloseSendsTheChoiceForUnsavedDisks)
+        {
+            Rig        rig;
+            JsonValue  result;
+
+
+
+            Assert::IsFalse (IsError (rig.Call ("launch", R"({"saved_state":"keep"})")));
+
+            Assert::IsTrue  (IsError (rig.Call ("close", R"({"unsaved_disks":"maybe"})")));
+            Assert::IsTrue  (rig.directory.instances[4242].isRunning, L"nothing sent for a bad value");
+
+            result = rig.Call ("close", R"({"unsaved_disks":"discard"})");
+            Assert::IsFalse  (IsError (result), TextEncoding::NarrowToWide (GetText (result)).c_str());
+            Assert::AreEqual (std::string ("EXIT KEEP DISCARD"), rig.directory.instances[4242].lines.back());
+        }
+
+
+
+        //  Casso is open after the error, and a second close works.
+        TEST_METHOD (ACloseThatFailsLeavesCassoAttached)
+        {
+            Rig        rig;
+            JsonValue  result;
+
+
+
+            Assert::IsFalse (IsError (rig.Call ("launch", R"({"saved_state":"keep"})")));
+
+            rig.directory.instances[4242].failing       = "EXIT KEEP FAIL";
+            rig.directory.instances[4242].failingDetail = "A disk has changes.";
+
+            result = rig.Call ("close", R"({"unsaved_disks":"fail"})");
+            Assert::IsTrue  (IsError (result));
+            Assert::IsTrue  (GetText (result).find ("A disk has changes.") != std::string::npos, TextEncoding::NarrowToWide (GetText (result)).c_str());
+            Assert::IsTrue  (rig.directory.instances[4242].isRunning);
+
+            result = rig.Call ("close");
+            Assert::IsFalse  (IsError (result), TextEncoding::NarrowToWide (GetText (result)).c_str());
+            Assert::AreEqual (std::string ("EXIT KEEP COPY"), rig.directory.instances[4242].lines.back());
         }
 
 
@@ -858,7 +902,7 @@ namespace DebuggerTests
 
             result = rig.Call ("close");
             Assert::IsFalse  (IsError (result), TextEncoding::NarrowToWide (GetText (result)).c_str());
-            Assert::AreEqual (std::string ("EXIT KEEP"), rig.directory.instances[4242].lines.back());
+            Assert::AreEqual (std::string ("EXIT KEEP COPY"), rig.directory.instances[4242].lines.back());
         }
 
 

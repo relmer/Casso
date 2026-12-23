@@ -52,6 +52,10 @@ SharedImageRig::SharedImageRig()
 
             preserved.push_back (path);
         }
+        else if (refuseOriginal)
+        {
+            return E_ACCESSDENIED;
+        }
 
         files[path] = bytes;
         Stamp (path);
