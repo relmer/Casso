@@ -1250,6 +1250,8 @@
     <ClInclude Include="EmuTests\PartitionCard.h" />
     <ClInclude Include="EmuTests\BlockCountRig.h" />
     <ClInclude Include="EmuTests\CatalogDiskBuilder.h" />
+    <ClInclude Include="EmuTests\SparseBlockStore.h" />
+    <ClInclude Include="EmuTests\SparseHfsDisk.h" />
     <ClInclude Include="CassoLink\CassoLinkCaptures.h" />
     <ClInclude Include="CassoLink\InMemoryCassoLinkFolder.h" />
     <ClInclude Include="CassoLink\ScriptedCassetteAudio.h" />
