@@ -3,7 +3,11 @@
 #include "GuestSession.h"
 #include "TestMachine.h"
 #include "KeystrokeInjector.h"
+#include "Devices/Disk/FluxBitView.h"
+#include "Machines/Apple2/Common/Denibblizer.h"
 #include "Machines/Apple2/Common/Disk2Controller.h"
+#include "Machines/Apple2/Common/SectorDecodeReport.h"
+#include "Machines/Apple2/Common/TrackBitReader.h"
 #include "Machines/Apple2/Common/WozLoader.h"
 #include "HResultAssert.h"
 
@@ -70,6 +74,48 @@ public:
     static bool Contains (const std::vector<Byte> & hay, const std::vector<Byte> & needle)
     {
         return std::search (hay.begin(), hay.end(), needle.begin(), needle.end()) != hay.end();
+    }
+
+
+
+    //  The track number in the address fields of one track record, or -1 when
+    //  it has no address field or two of them have different numbers.
+    static int GetAddressFieldTrack (const DiskImage & disk, int slot)
+    {
+        constexpr size_t           kFieldNibbles = 7;    // the prologue, the volume and the track
+        FluxBitView                view;
+        TrackBitReader::TrackBits  bits          = TrackBitReader::GetTrackBits (disk, slot, view);
+        std::vector<Byte>          nibbles;
+        size_t                     bitPos        = 0;
+        size_t                     i             = 0;
+        int                        number        = 0;
+        int                        found         = -1;
+
+
+
+        while (bitPos < bits.bitCount)
+        {
+            nibbles.push_back (TrackBitReader::ReadNibbleAt (bits, bitPos));
+        }
+
+        for (i = 0; i + kFieldNibbles <= nibbles.size(); i++)
+        {
+            if (nibbles[i] != 0xD5 || nibbles[i + 1] != 0xAA || nibbles[i + 2] != 0x96)
+            {
+                continue;
+            }
+
+            number = ((nibbles[i + 5] << 1) | 1) & nibbles[i + 6];
+
+            if (found >= 0 && found != number)
+            {
+                return -1;
+            }
+
+            found = number;
+        }
+
+        return found;
     }
 
 
@@ -148,10 +194,11 @@ public:
 
 
 
-    //  DOS 3.3 formats a WOZ that has no tracks. Every track is created as
-    //  DOS writes it, and the saved file has all thirty-five, each at TRK
-    //  index N and quarter tracks 4N to 4N+3, with the greeting program DOS
-    //  saved.
+    //  DOS 3.3 formats a WOZ that has no tracks. The saved file maps quarter
+    //  track 4N and the quarter tracks beside it to a track record with the
+    //  sectors DOS wrote at track N. The record can be at any TRK index: a WOZ
+    //  reader finds it through the TMAP, and a created track takes the next
+    //  free index.
     TEST_METHOD (DosInitOfAWozWithNoTracksSavesEveryTrack)
     {
         constexpr int             kDosTracks  = 35;
@@ -161,10 +208,13 @@ public:
         std::vector<Byte>         master     = GuestSession::RequireDos33Master();
         std::vector<Byte>         blank;
         std::vector<Byte>         saved;
+        std::vector<Byte>         sectors;
         std::vector<std::string>  rows;
+        std::set<int>             slots;
+        SectorDecodeReport        report;
         DiskImage                 reloaded;
+        int                       slot       = 0;
         int                       n          = 0;
-        int                       k          = 0;
 
 
 
@@ -200,14 +250,23 @@ public:
         reloaded.LoadFromBytes (DiskFormat::Woz, saved, "blank.woz");
         Assert::IsTrue (reloaded.IsLoaded(), L"which loads");
 
+        AssertSucceeded (Denibblizer::Denibblize (reloaded, DiskFormat::Dsk, sectors, report), L"and decodes");
+
         for (n = 0; n < kDosTracks; n++)
         {
-            for (k = 0; k < 4; k++)
+            slot = reloaded.ResolveQuarterTrack (4 * n);
+
+            Assert::IsTrue   (slot >= 0, std::format (L"track {} has data", n).c_str());
+            Assert::IsTrue   (slots.insert (slot).second, std::format (L"no other track maps to the record of track {}", n).c_str());
+            Assert::AreEqual (n, GetAddressFieldTrack (reloaded, slot), L"the record has the address fields DOS wrote at that track");
+            Assert::AreEqual (slot, reloaded.GetMappedSlot (4 * n + 1), L"the quarter track after it maps to the same record");
+
+            if (n > 0)
             {
-                Assert::AreEqual (n, reloaded.GetMappedSlot (4 * n + k), L"each track is at its own index, at 4N to 4N+3");
+                Assert::AreEqual (slot, reloaded.GetMappedSlot (4 * n - 1), L"and so does the one before it");
             }
 
-            Assert::AreEqual (n, reloaded.ResolveQuarterTrack (4 * n), L"with what DOS wrote");
+            Assert::IsTrue (report.GetOutcome (n) == TrackDecodeOutcome::Complete, std::format (L"every sector of track {} reads", n).c_str());
         }
     }
 };
