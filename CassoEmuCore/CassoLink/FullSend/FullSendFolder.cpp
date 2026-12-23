@@ -43,14 +43,15 @@ FullSendFolder::FullSendFolder (IDiskFileIo & fileIo, std::string path, std::str
 //  FullSendFolder::Load
 //
 //  The manifest as the folder has it, under its old name when only that is
-//  there, which is renamed. A manifest that cannot be parsed is never
-//  overwritten, and the folder is damaged.
+//  there, which is renamed, and hidden as a new manifest is. A manifest that
+//  cannot be parsed is never overwritten, and the folder is damaged.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 HRESULT FullSendFolder::Load()
 {
     HRESULT                      hr         = S_OK;
+    HRESULT                      hideHr     = S_OK;
     std::string                  path       = GetPath (FullSendManifest::kFileName);
     std::string                  legacy     = GetPath (FullSendManifest::kLegacyFileName);
     std::lock_guard<std::mutex>  folderLock { GetLock() };
@@ -62,6 +63,9 @@ HRESULT FullSendFolder::Load()
     {
         hr = m_fileIo.RenameWithoutReplacing (legacy, path);
         CHRF (hr, m_damaged = true);
+
+        hideHr = m_fileIo.SetHidden (path, true);
+        IGNORE_RETURN_VALUE (hideHr, S_OK);
 
         exists = true;
     }

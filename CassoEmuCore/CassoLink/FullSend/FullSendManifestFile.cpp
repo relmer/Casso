@@ -394,12 +394,18 @@ HRESULT FullSendManifestFile::Write (IDiskFileIo & fileIo, const std::string & p
 //  second Casso, fails a write with access denied or a sharing violation
 //  for a moment. Any other failure returns at once.
 //
+//  The manifest isn't meant to be edited, so a new one is hidden from the
+//  folder's listing. A later write copies the attribute from the file it replaces, so a
+//  manifest the user made visible stays visible.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 HRESULT FullSendManifestFile::Write (IDiskFileIo & fileIo, const std::string & path, const FullSendManifest & manifest, uint64_t commitTag)
 {
     HRESULT               hr      = S_OK;
+    HRESULT               hideHr  = S_OK;
     std::vector<Byte>     bytes   = manifest.Format();
+    bool                  isNew   = !fileIo.Exists (path);
     bool                  isBusy  = false;
     CommitPlan::Progress  progress;
 
@@ -418,14 +424,9 @@ HRESULT FullSendManifestFile::Write (IDiskFileIo & fileIo, const std::string & p
         s_sleep (s_kWriteRetryMs);
     }
 
-    //  Nobody edits the manifest by hand, so it stays out of the folder's
-    //  listing. Each save copies the attribute forward.
-    if (SUCCEEDED (hr))
+    if (SUCCEEDED (hr) && isNew)
     {
-        HRESULT  hideHr = fileIo.SetHidden (path, true);
-
-
-
+        hideHr = fileIo.SetHidden (path, true);
         IGNORE_RETURN_VALUE (hideHr, S_OK);
     }
 

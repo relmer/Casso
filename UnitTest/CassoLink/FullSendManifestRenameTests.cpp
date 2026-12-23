@@ -4,6 +4,7 @@
 #include "../EmuTests/FakeDiskFileIo.h"
 #include "CassoExplorer/Model/CassoExplorerPrefs.h"
 #include "CassoLink/FullSend/FullSendDisk.h"
+#include "CassoLink/FullSend/FullSendFolder.h"
 #include "CassoLink/FullSend/FullSendLink.h"
 #include "CassoLink/FullSend/FullSendManifest.h"
 #include "CassoLink/FullSend/FullSendManifestFile.h"
@@ -546,6 +547,42 @@ public:
         Assert::AreEqual (1, sleeps);
         Assert::IsFalse  (read.GetRows().empty());
     }
+
+    //  A new manifest is hidden. One the user made visible stays visible after
+    //  a later write.
+    TEST_METHOD (Write_HidesTheManifestOnlyWhenItIsNew)
+    {
+        FakeDiskFileIo  io;
+
+
+
+        AssertSucceeded (FullSendManifestFile::Write (io, ManifestPath(), MakeManifest(), 1));
+        Assert::IsTrue  (io.hiddenFiles[ManifestPath()], L"A new manifest is hidden");
+
+        AssertSucceeded (FullSendManifestFile::Write (io, ManifestPath(), MakeManifest(), 2));
+        Assert::IsTrue  (io.hiddenFiles[ManifestPath()], L"A later write leaves it hidden");
+
+        io.hiddenFiles[ManifestPath()] = false;
+        AssertSucceeded (FullSendManifestFile::Write (io, ManifestPath(), MakeManifest(), 3));
+        Assert::IsFalse (io.hiddenFiles[ManifestPath()], L"One the user made visible stays visible");
+    }
+
+
+    //  A manifest with the older file name is hidden when it is renamed.
+    TEST_METHOD (Load_HidesAManifestRenamedFromItsOlderName)
+    {
+        FakeDiskFileIo  io;
+        FullSendFolder  folder (io, kFolder, std::string());
+
+
+
+        AssertSucceeded (io.WriteAllBytes (std::string (kFolder) + "\\" + FullSendManifest::kLegacyFileName, MakeManifest().Format()));
+        AssertSucceeded (folder.Load());
+
+        Assert::IsTrue (io.Exists (ManifestPath()));
+        Assert::IsTrue (io.hiddenFiles[ManifestPath()]);
+    }
+
 
     //  A failure other than a busy file returns at once.
     TEST_METHOD (Write_ThatFailsOtherwise_DoesNotTryAgain)
