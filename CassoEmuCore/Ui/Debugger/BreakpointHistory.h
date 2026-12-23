@@ -85,7 +85,24 @@ private:
         std::optional<Saved>           savedAfter;
     };
 
-    using Step = std::vector<Entry>;
+    //  The stops that are settings with no table entry.
+    struct StopSettings
+    {
+        bool  isUnwrittenBreak = false;     // BRKUNINIT
+        bool  isUnstableBreak  = false;     // BRKUNSTABLE
+
+        bool  operator== (const StopSettings & other) const = default;
+    };
+
+    struct Step
+    {
+        std::vector<Entry>  entries;
+        StopSettings        settingsBefore;
+        StopSettings        settingsAfter;
+
+        bool  HasSettings () const { return !(settingsBefore == settingsAfter); }
+        bool  IsEmpty     () const { return entries.empty() && !HasSettings(); }
+    };
 
     //  What applying one entry did, for the console line.
     struct Outcome
@@ -107,7 +124,7 @@ private:
 
     static std::map<int, BreakpointInfo>  ListById     (DebugSession & session);
     static std::map<int, Saved>           SaveAll      (DebugSession & session);
-    static std::vector<std::string>       Describe     (const std::vector<Outcome> & outcomes);
+    static std::vector<std::string>       Describe     (const std::vector<Outcome> & outcomes, const std::vector<std::string> & settingLines);
     static std::wstring                   DescribeStep (const Step & step);
     static bool                           IsSame       (const BreakpointInfo & left, const BreakpointInfo & right);
     static bool                           HasSameFlags (const BreakpointInfo & left, const BreakpointInfo & right);
@@ -116,6 +133,11 @@ private:
                                                         std::optional<BreakpointInfo> & info, std::optional<Saved> & saved);
     static bool                           TryRebuild   (DebugSession & session, const std::string & definition, BreakpointInfo & info, Saved & saved);
     static bool                           TryParseStep (DebugSession & session, const std::string & text, Step & step);
+
+    static StopSettings              GetStopSettings      (DebugSession & session);
+    static std::vector<std::string>  ApplyStopSettings    (DebugSession & session, const StopSettings & from, const StopSettings & to);
+    static std::string               FormatStopSettings   (const StopSettings & settings);
+    static bool                      TryParseStopSettings (const std::string & text, StopSettings & settings);
 
     std::vector<Step>   m_undo;
     std::vector<Step>   m_redo;
