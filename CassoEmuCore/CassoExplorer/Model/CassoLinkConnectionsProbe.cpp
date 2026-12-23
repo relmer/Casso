@@ -22,19 +22,21 @@ void CassoLinkConnections::ProbeDrives()
 
     for (const std::unique_ptr<Link> & link : m_started)
     {
-        LinkState  state     = link->session->GetState();
-        Byte       map       = link->session->GetDriveMap();
-        bool       connected = state == LinkState::Ready || state == LinkState::Busy;
-        bool       again     = connected && !link->connected;
-
-        link->connected = connected;
+        LinkState  state       = link->session->GetState();
+        uint32_t   connections = link->session->GetConnectionCount();
+        Byte       map         = link->session->GetDriveMap();
+        bool       connected   = state == LinkState::Ready || state == LinkState::Busy;
+        bool       again       = connected && connections != link->connections;
 
         //  A link connected again drops the reads that finished before:
         //  they may have failed with the line, and the Apple's disks may
         //  have changed while it was gone. A drive read then has its volume
-        //  again, for its row and Write image's confirmation.
+        //  again, for its row and Write image's confirmation. The count
+        //  changes even when the line dropped and connected between calls.
         if (again)
         {
+            link->connections = connections;
+
             std::erase_if (link->requests, [] (const auto & request)
             {
                 LinkOperationState  done = request.second->state;

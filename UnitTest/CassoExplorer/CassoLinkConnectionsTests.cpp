@@ -1333,6 +1333,61 @@ public:
 
 
 
+    //  The line drops and connects again with no ProbeDrives call in between,
+    //  so every call finds the link connected.
+    TEST_METHOD (ALinkConnectedAgainBetweenProbes_ReadsItsDrivesAgain)
+    {
+        Rig                         rig;
+        std::vector<LinkTreeEntry>  entries;
+        std::vector<Byte>           other (NibbleFormat::kImageByteSize, 0);
+        CassoLinkSession          * session = nullptr;
+        std::wstring                volume;
+        auto                        until   = std::chrono::steady_clock::now() + std::chrono::seconds (30);
+
+        auto  volumeOf = [&rig, &entries] () -> std::wstring
+        {
+            rig.links->ProbeDrives();
+            entries = rig.links->BuildTreeEntries();
+            return entries[0].drives.empty() ? std::wstring() : entries[0].drives[0].volume;
+        };
+
+        AssertSucceeded (rig.links->Start ("Test"));
+
+        while (volumeOf() != L"DOS 3.3 volume 200" && std::chrono::steady_clock::now() < until)
+        {
+            std::this_thread::yield();
+        }
+
+        Assert::AreEqual (std::wstring (L"DOS 3.3 volume 200"), volumeOf());
+
+        session = rig.links->GetSession ("Test");
+        Assert::IsNotNull (session);
+        Assert::AreEqual (1u, session->GetConnectionCount());
+
+        AssertSucceeded (Dos33Skeleton::Write (other, 201));
+        rig.apple.drives[0] = other;
+        rig.apple.Detach();
+
+        while (session->GetConnectionCount() < 2 && std::chrono::steady_clock::now() < until)
+        {
+            std::this_thread::yield();
+        }
+
+        Assert::AreEqual (2u, session->GetConnectionCount(), L"connected again");
+
+        do
+        {
+            volume = volumeOf();
+            std::this_thread::yield();
+        }
+        while (volume != L"DOS 3.3 volume 201" && std::chrono::steady_clock::now() < until);
+
+        Assert::AreEqual (std::wstring (L"DOS 3.3 volume 201"), volume, L"the drive read again after a drop between calls");
+    }
+
+
+
+
     //  A link is busy, and the PC kept awake, from a job's queuing until the
     //  job ends and its transfer ages out.
     TEST_METHOD (AJob_KeepsTheLinksBusy_UntilItEnds)

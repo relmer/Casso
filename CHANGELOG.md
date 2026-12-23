@@ -207,6 +207,8 @@ Entries before versioning was introduced use dates only.
   the boot check, instead of showing the old result.
 - Return the Apple to its CassoLink screen when Casso Explorer reconnects after
   a Full Send.
+- Fix an Apple's disk listings that were out of date after its CassoLink
+  connection dropped for a moment.
 - Preserve a disk image's modified time when saving its thumbnail, and stop
   two copies of Casso Explorer from rewriting each other's thumbnails.
 - Fix scrolling to the end of a folder grouped by date.
