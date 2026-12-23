@@ -364,7 +364,7 @@ namespace CommandLineTests
         {
             std::string  page = CommandLineHelp::BuildGeneralHelp ("banner\n", '-');
 
-            for (const char * mode : { "as65", "merlin", "ca65", "ld65", "cl65", "ar65", "run", "disk", "debug", "mcp", "basic", "disasm" })
+            for (const char * mode : { "as65", "merlin", "ca65", "ld65", "cl65", "ar65", "od65", "run", "disk", "debug", "mcp", "basic", "disasm" })
             {
                 Assert::IsTrue (page.find (std::string ("CassoCli ") + mode) != std::string::npos,
                                 Widen (std::string ("mode missing from the general page: ") + mode).c_str());
@@ -376,6 +376,7 @@ namespace CommandLineTests
             Assert::IsTrue (page.find ("ld65 --help")   != std::string::npos, L"route to ld65's page");
             Assert::IsTrue (page.find ("cl65 --help")   != std::string::npos, L"route to cl65's page");
             Assert::IsTrue (page.find ("ar65 --help")   != std::string::npos, L"route to ar65's page");
+            Assert::IsTrue (page.find ("od65 --help")   != std::string::npos, L"route to od65's page");
             Assert::IsTrue (page.find ("run --help")    != std::string::npos, L"route to the run page");
             Assert::IsTrue (page.find ("disk --help")   != std::string::npos, L"route to the disk page");
             Assert::IsTrue (page.find ("debug --help")  != std::string::npos, L"route to the debug page");
@@ -614,6 +615,18 @@ namespace CommandLineTests
                 Assert::IsTrue (opts.showHelp, Widen (form).c_str());
                 Assert::IsTrue (opts.helpPage == CommandLineOptions::HelpPage::Ar65,
                                 Widen (form + " must open ar65's page").c_str());
+            }
+        }
+
+        TEST_METHOD (Od65HelpRequest_OpensTheOd65Page)
+        {
+            for (const std::string & form : DialectForms())
+            {
+                CommandLineOptions  opts = ParseTyped ({ "CassoCli", "od65", form.c_str() });
+
+                Assert::IsTrue (opts.showHelp, Widen (form).c_str());
+                Assert::IsTrue (opts.helpPage == CommandLineOptions::HelpPage::Od65,
+                                Widen (form + " must open od65's page").c_str());
             }
         }
 
@@ -862,7 +875,7 @@ namespace CommandLineTests
         {
             const char    kBanner[]   = "CassoCli - 6502 Assembler and Emulator  v0.0.0\n"
                                         "Copyright (c) 2025-2026 by Robert Elmer\n";
-            const size_t  kMaxLines   = 40;
+            const size_t  kMaxLines   = 42;
             const char    kPrefixes[] = { '-', '/' };
 
             for (char prefix : kPrefixes)

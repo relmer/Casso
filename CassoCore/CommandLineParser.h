@@ -151,6 +151,12 @@ public:
         "    3  Error in a library, or in an object file or module\n"
         "    5  Finished with warnings";
 
+    static constexpr const char *  kDumpExitStatusHelpText =
+        "    0  Finished successfully\n"
+        "    1  Bad command line\n"
+        "    2  Error opening an input file\n"
+        "    3  Error in an object file";
+
     static constexpr const char *  kLinkExitStatusHelpText =
         "    0  Linked successfully\n"
         "    1  Bad command line\n"
@@ -535,6 +541,17 @@ public:
 
     static std::span<const Ar65Operation>  GetAr65Operations();
 
+    //  One option of the `od65` grammar.
+    struct Od65Option
+    {
+        const char  * flag;            // empty when it has a long form only
+        const char  * name;            // with its two dashes
+        uint32_t      tables;          // of Cc65ObjectDumper
+        const char  * description;
+    };
+
+    static std::span<const Od65Option>  GetOd65Options();
+
     // One option that sends the object onto a disk, as data. The parser walks
     // these and the help is composed from them, so the tool cannot document an
     // option it does not take or take one it does not document.
@@ -774,6 +791,7 @@ private:
     static void         ParseLd65Options     (int argc, char * argv[], int startIndex, CommandLineOptions & options);
     static void         ParseCl65Options     (int argc, char * argv[], int startIndex, CommandLineOptions & options);
     static void         ParseAr65Options     (int argc, char * argv[], int startIndex, CommandLineOptions & options);
+    static void         ParseOd65Options     (int argc, char * argv[], int startIndex, CommandLineOptions & options);
     static void         ParseRunOptions      (int argc, char * argv[], int argIndex, CommandLineOptions & options);
     static void         ParseDebugOptions    (int argc, char * argv[], int argIndex, CommandLineOptions & options);
     static void         ParseMcpOptions      (int argc, char * argv[], int argIndex, CommandLineOptions & options);
@@ -802,6 +820,7 @@ private:
     static const Ar65Operation *  FindAr65Operation  (const std::string & arg);
     static void                   ApplyAr65Operation (const std::string & arg, CommandLineOptions & options);
     static void                   CheckAr65Operands  (CommandLineOptions & options);
+    static void                   ApplyOd65Option    (const std::string & arg, uint32_t & tables, CommandLineOptions & options);
 
     static std::vector<std::string>  SplitAtCommas (const std::string & text);
 

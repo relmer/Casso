@@ -9,6 +9,7 @@
 #include "Ca65Mode.h"
 #include "Cl65Mode.h"
 #include "Ar65Mode.h"
+#include "Od65Mode.h"
 #include "Ld65Mode.h"
 #include "DisasmCommand.h"
 #include "DiskCommand.h"
@@ -146,6 +147,7 @@ int CliMain (int argc, char * argv[])
               || options.subcommand == CommandLineOptions::Subcommand::Ld65
               || options.subcommand == CommandLineOptions::Subcommand::Cl65
               || options.subcommand == CommandLineOptions::Subcommand::Ar65
+              || options.subcommand == CommandLineOptions::Subcommand::Od65
               || options.subcommand == CommandLineOptions::Subcommand::Run))
     {
         // THE MODE'S PAGE, AND THEN WHAT IT DID NOT GET.
@@ -257,6 +259,10 @@ int CliMain (int argc, char * argv[])
     else if (options.subcommand == CommandLineOptions::Subcommand::Ar65)
     {
         hr = Ar65Mode::Run (options, exitCode);
+    }
+    else if (options.subcommand == CommandLineOptions::Subcommand::Od65)
+    {
+        hr = Od65Mode::Run (options, exitCode);
     }
     else if (options.subcommand == CommandLineOptions::Subcommand::Debug)
     {

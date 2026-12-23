@@ -77,6 +77,7 @@ struct Cc65Format
     static constexpr Byte  kOptionArgumentMask = 0xC0;
     static constexpr Byte  kOptionString       = 0x00;
     static constexpr Byte  kOptionNumber       = 0x40;
+    static constexpr Byte  kOptionDateTime     = 0x40;    // the one number option
 
     static constexpr Byte  kAddressDefault  = 0x00;
     static constexpr Byte  kAddressZeroPage = 0x01;

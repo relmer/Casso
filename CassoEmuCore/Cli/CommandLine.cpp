@@ -772,6 +772,32 @@ void CommandLine::PrintAr65Page (char prefix)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  CommandLine::PrintOd65Page
+//
+//  The options match od65's.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void CommandLine::PrintOd65Page (char prefix)
+{
+    PrintPageBanner (CommandLineOptions::Subcommand::Od65);
+    CliOutput::PrintLine (s_pUsageStream);
+    PrintUsageLine ("  <files>  Object files from ca65. Put the options before the files.");
+
+    PrintSectionHeading ("od65 options");
+    PrintUsageBlock     (DialectHelp::ComposeOd65OptionLines (prefix));
+    PrintUsageLine (std::format ("    {:<24}Show this help",    std::format ("{}h  {}", prefix, CommandLineParser::FormatLongOption ("--help", prefix))));
+    PrintUsageLine (std::format ("    {:<24}Print the version", std::format ("{}V  {}", prefix, CommandLineParser::FormatLongOption ("--version", prefix))));
+
+    PrintExitCodes (std::string (CommandLineParser::kDumpExitStatusHelpText));
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  CommandLine::PrintUsage
 //
 //  The page the request asked for, and only that page.
@@ -822,6 +848,10 @@ void CommandLine::PrintUsage (const CommandLineOptions & options)
 
     case CommandLineOptions::HelpPage::Ar65:
         PrintAr65Page (prefix);
+        break;
+
+    case CommandLineOptions::HelpPage::Od65:
+        PrintOd65Page (prefix);
         break;
 
     case CommandLineOptions::HelpPage::Run:
@@ -891,6 +921,10 @@ void CommandLine::PrintPageFor (CommandLineOptions::Subcommand mode, char prefix
 
     case CommandLineOptions::Subcommand::Ar65:
         PrintAr65Page (prefix);
+        break;
+
+    case CommandLineOptions::Subcommand::Od65:
+        PrintOd65Page (prefix);
         break;
 
     case CommandLineOptions::Subcommand::Run:

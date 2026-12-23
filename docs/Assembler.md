@@ -27,6 +27,7 @@ the modern conveniences are opt-in.
   - [ld65](#ld65)
   - [cl65](#cl65)
   - [ar65](#ar65)
+  - [od65](#od65)
 
 ---
 
@@ -40,6 +41,7 @@ CassoCli ld65 <files> [flags]          link cc65 object files and libraries
 CassoCli cl65 <files> [flags]          assemble ca65 syntax and link it
 CassoCli ar65 <operation> <library> [...]
                                        create and edit cc65 libraries
+CassoCli od65 <options> <files>        print the contents of cc65 object files
 CassoCli run <binary> [opts]           run a binary
 CassoCli run <source> --as65|--merlin|--ca65 [opts]
                                        assemble under the named dialect, then run
@@ -1072,3 +1074,29 @@ CassoCli ld65 main.o game.lib -C apple2-asm.cfg -o game.bin
 ```
 
 The library has the same bytes as one that cc65's `ar65` writes.
+
+### od65
+
+```
+CassoCli od65 <options> <files>
+```
+
+`od65` prints the tables of an object file, in the format of cc65's `od65`. An
+option is for the files after it.
+
+| Option | Meaning |
+|---|---|
+| `-H`, `--dump-header` | Print the header |
+| `-S`, `--dump-segsize` | Print the size of each segment |
+| `--dump-all` | Print everything |
+| `--dump-dbgsyms` | Print the debug symbols |
+| `--dump-exports` | Print the exported symbols |
+| `--dump-files` | Print the source files |
+| `--dump-imports` | Print the imported symbols |
+| `--dump-lineinfo` | Print the source lines |
+| `--dump-options` | Print the object file options |
+| `--dump-scopes` | Print the scopes |
+| `--dump-segments` | Print the segments |
+
+The debug symbols, source lines, and scopes are in an object file from
+`ca65 -g`.

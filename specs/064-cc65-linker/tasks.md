@@ -115,6 +115,13 @@
 - [x] T061 [P] [US7] Add `UnitTest/Ar65Tests.cpp`, the editor tests in `UnitTest/Cc65LibraryTests.cpp`, and the `ar65` rows in `UnitTest/CliSwitchCoverageTests.cpp`
 - [x] T062 [US7] Compare with the real ar65 over the fixtures, `test/asm`, `libsrc` and `apple2.lib`, and compare the libraries in `scripts/RunCc65Oracles.ps1`
 
+## Phase 12: User Story 8 - Print the contents of object files (P3)
+
+- [x] T063 [US8] Add `CassoCore/Cc65/Cc65ObjectDumper.cpp`, which prints the tables of an object file in od65's format (FR-031)
+- [x] T064 [US8] Add the `od65` grammar in `CassoCore/CommandLineParserOd65.cpp` and the command in `CassoEmuCore/Cli/Od65Mode.cpp`, with its help page (FR-030)
+- [x] T065 [P] [US8] Add `UnitTest/Od65Tests.cpp` and the `od65` rows in `UnitTest/CliSwitchCoverageTests.cpp`
+- [x] T066 [US8] Compare with the real od65 over the fixtures, `test/asm`, and `libsrc`, and compare the output in `scripts/RunCc65Oracles.ps1`
+
 ## Dependencies
 
 - Phase 2 blocks everything.

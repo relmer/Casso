@@ -335,6 +335,34 @@ std::string DialectHelp::ComposeAr65OperationLines()
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  DialectHelp::ComposeOd65OptionLines
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::string DialectHelp::ComposeOd65OptionLines (char flagPrefix)
+{
+    constexpr size_t  kNameColumn        = 8;
+    constexpr size_t  kDescriptionColumn = 28;
+    std::string       text;
+    std::string       name;
+
+
+
+    for (const CommandLineParser::Od65Option & each : CommandLineParser::GetOd65Options())
+    {
+        name  = PadTo (each.flag[0] != '\0' ? std::format ("    {}{}", flagPrefix, each.flag) : "", kNameColumn);
+        text += PadTo (name + CommandLineParser::FormatLongOption (each.name, flagPrefix), kDescriptionColumn) + each.description + "\n";
+    }
+
+    return text;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  DialectHelp::ComposeLinkOptionLines
 //
 ////////////////////////////////////////////////////////////////////////////////

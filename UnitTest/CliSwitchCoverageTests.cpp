@@ -7,6 +7,7 @@
 #include "AssemblerTypes.h"
 #include "As65ExitStatus.h"
 #include "CommandLineParser.h"
+#include "Cc65/Cc65ObjectDumper.h"
 #include "CommandLineHelp.h"
 #include "Dialect.h"
 #include "Core/TextEncoding.h"
@@ -1180,6 +1181,74 @@ namespace CliSwitchCoverageTests
 
 
 
+    ////////////////////////////////////////////////////////////////////////////////
+    //
+    //  Od65Cases
+    //
+    ////////////////////////////////////////////////////////////////////////////////
+
+    static std::vector<SwitchCase> Od65Cases()
+    {
+        return std::vector<SwitchCase>
+        {
+            { "od65", "H", { "CassoCli", "od65", "-H", "p.o" },
+              [] (const CommandLineOptions & o) { return o.od65.inputs.at (0).tables == Cc65ObjectDumper::kHeader; },
+              "-H is read" },
+
+            { "od65", "S", { "CassoCli", "od65", "-S", "p.o" },
+              [] (const CommandLineOptions & o) { return o.od65.inputs.at (0).tables == Cc65ObjectDumper::kSegmentSizes; },
+              "-S is read" },
+
+            { "od65", "dump-header", { "CassoCli", "od65", "--dump-header", "p.o" },
+              [] (const CommandLineOptions & o) { return o.od65.inputs.at (0).tables == Cc65ObjectDumper::kHeader; },
+              "--dump-header is read" },
+
+            { "od65", "dump-segsize", { "CassoCli", "od65", "--dump-segsize", "p.o" },
+              [] (const CommandLineOptions & o) { return o.od65.inputs.at (0).tables == Cc65ObjectDumper::kSegmentSizes; },
+              "--dump-segsize is read" },
+
+            { "od65", "dump-all", { "CassoCli", "od65", "--dump-all", "p.o" },
+              [] (const CommandLineOptions & o) { return o.od65.inputs.at (0).tables == Cc65ObjectDumper::kAll; },
+              "--dump-all is read" },
+
+            { "od65", "dump-dbgsyms", { "CassoCli", "od65", "--dump-dbgsyms", "p.o" },
+              [] (const CommandLineOptions & o) { return o.od65.inputs.at (0).tables == Cc65ObjectDumper::kDebugSymbols; },
+              "--dump-dbgsyms is read" },
+
+            { "od65", "dump-exports", { "CassoCli", "od65", "--dump-exports", "p.o" },
+              [] (const CommandLineOptions & o) { return o.od65.inputs.at (0).tables == Cc65ObjectDumper::kExports; },
+              "--dump-exports is read" },
+
+            { "od65", "dump-files", { "CassoCli", "od65", "--dump-files", "p.o" },
+              [] (const CommandLineOptions & o) { return o.od65.inputs.at (0).tables == Cc65ObjectDumper::kFiles; },
+              "--dump-files is read" },
+
+            { "od65", "dump-imports", { "CassoCli", "od65", "--dump-imports", "p.o" },
+              [] (const CommandLineOptions & o) { return o.od65.inputs.at (0).tables == Cc65ObjectDumper::kImports; },
+              "--dump-imports is read" },
+
+            { "od65", "dump-lineinfo", { "CassoCli", "od65", "--dump-lineinfo", "p.o" },
+              [] (const CommandLineOptions & o) { return o.od65.inputs.at (0).tables == Cc65ObjectDumper::kLineInfos; },
+              "--dump-lineinfo is read" },
+
+            { "od65", "dump-options", { "CassoCli", "od65", "--dump-options", "p.o" },
+              [] (const CommandLineOptions & o) { return o.od65.inputs.at (0).tables == Cc65ObjectDumper::kOptions; },
+              "--dump-options is read" },
+
+            { "od65", "dump-scopes", { "CassoCli", "od65", "--dump-scopes", "p.o" },
+              [] (const CommandLineOptions & o) { return o.od65.inputs.at (0).tables == Cc65ObjectDumper::kScopes; },
+              "--dump-scopes is read" },
+
+            { "od65", "dump-segments", { "CassoCli", "od65", "--dump-segments", "p.o" },
+              [] (const CommandLineOptions & o) { return o.od65.inputs.at (0).tables == Cc65ObjectDumper::kSegments; },
+              "--dump-segments is read" },
+        };
+    }
+
+
+
+
+
     static std::vector<SwitchCase> Cases()
     {
         std::vector<SwitchCase>  cases = OtherCases();
@@ -1187,6 +1256,7 @@ namespace CliSwitchCoverageTests
         std::vector<SwitchCase>  ld65  = Ld65Cases();
         std::vector<SwitchCase>  cl65  = Cl65Cases();
         std::vector<SwitchCase>  ar65  = Ar65Cases();
+        std::vector<SwitchCase>  od65  = Od65Cases();
 
 
 
@@ -1194,6 +1264,7 @@ namespace CliSwitchCoverageTests
         cases.insert (cases.end(), ld65.begin(), ld65.end());
         cases.insert (cases.end(), cl65.begin(), cl65.end());
         cases.insert (cases.end(), ar65.begin(), ar65.end());
+        cases.insert (cases.end(), od65.begin(), od65.end());
 
         return cases;
     }
@@ -1294,6 +1365,18 @@ namespace CliSwitchCoverageTests
 
             names.erase ("");
         }
+        else if (mode == "od65")
+        {
+            for (const CommandLineParser::Od65Option & option : CommandLineParser::GetOd65Options())
+            {
+                names.insert (std::string (option.name).substr (2));
+
+                if (option.flag[0] != '\0')
+                {
+                    names.insert (option.flag);
+                }
+            }
+        }
         else if (mode == "ar65")
         {
             for (const CommandLineParser::Ar65Operation & operation : CommandLineParser::GetAr65Operations())
@@ -1336,7 +1419,7 @@ namespace CliSwitchCoverageTests
 
 
 
-    static const char *  kModes[] = { "as65", "merlin", "ca65", "ld65", "cl65", "ar65", "run", "disk", "debug", "mcp" };
+    static const char *  kModes[] = { "as65", "merlin", "ca65", "ld65", "cl65", "ar65", "od65", "run", "disk", "debug", "mcp" };
 
 
 
@@ -1374,6 +1457,7 @@ namespace CliSwitchCoverageTests
             Assert::IsTrue (GrammarSwitches ("ld65").size()   >= 20, L"ld65");
             Assert::IsTrue (GrammarSwitches ("cl65").size()   >= 40, L"cl65");
             Assert::IsTrue (GrammarSwitches ("ar65").size()   >= 8,  L"ar65");
+            Assert::IsTrue (GrammarSwitches ("od65").size()   >= 13, L"od65");
             Assert::IsTrue (GrammarSwitches ("run").size()    >= 8,  L"run");
             Assert::IsTrue (GrammarSwitches ("disk").size()   >= 12, L"disk");
             Assert::IsTrue (GrammarSwitches ("debug").size()  >= 8,  L"debug");

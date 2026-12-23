@@ -31,6 +31,14 @@ x64\Debug\CassoCli.exe ar65 tv game.lib
 
 Expected: `game.lib` equal to the one the real `ar65` writes.
 
+## The contents of an object file
+
+```powershell
+x64\Debug\CassoCli.exe od65 --dump-exports print.o
+```
+
+Expected: the text that the real `od65` prints.
+
 ## Three-way comparison
 
 ```powershell

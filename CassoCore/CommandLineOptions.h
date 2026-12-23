@@ -56,7 +56,7 @@
 
 struct CommandLineOptions
 {
-    enum class Subcommand    { None, Run, Help, Version, As65, Merlin, Ca65, Ld65, Cl65, Ar65, Disk, Debug, Mcp, Basic, Disasm };
+    enum class Subcommand    { None, Run, Help, Version, As65, Merlin, Ca65, Ld65, Cl65, Ar65, Od65, Disk, Debug, Mcp, Basic, Disasm };
     enum class CpuTarget     { M6502, M65C02 };
 
     //  What the parser made of the command line itself, apart from anything
@@ -101,7 +101,7 @@ struct CommandLineOptions
     //  ONE ARM PER GRAMMAR, Merlin included. Its flags, its examples and where
     //  its supported subset ends are all its own, and the dialect that answers
     //  `merlin --help` is not the one that answers `as65 --help`.
-    enum class HelpPage      { General, Assemble, Merlin, Ca65, Ld65, Cl65, Ar65, Run, Debug, Mcp };
+    enum class HelpPage      { General, Assemble, Merlin, Ca65, Ld65, Cl65, Ar65, Od65, Run, Debug, Mcp };
 
     //
     //  Everything the `disk` subcommand expresses. Nested rather than
@@ -696,4 +696,18 @@ struct CommandLineOptions
     };
 
     Ar65Options                               ar65;
+
+    //  Live only when subcommand == Od65.
+    struct Od65Options
+    {
+        struct Input
+        {
+            std::string  path;
+            uint32_t     tables = 0;     // of Cc65ObjectDumper; the options before the file
+        };
+
+        std::vector<Input>  inputs;
+    };
+
+    Od65Options                               od65;
 };

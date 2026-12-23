@@ -69,6 +69,18 @@ option of the C compiler: an error stating that Casso has no C compiler.
 | `v` | Verbose; before the other operation |
 | `V`, `--version`, `--help` | The version, and the help page |
 
+## `CassoCli od65 <options> <files>`
+
+| Option | Meaning |
+|---|---|
+| `-H`, `--dump-header` | Print the header |
+| `-S`, `--dump-segsize` | Print the size of each segment |
+| `--dump-all` | Print everything |
+| `--dump-dbgsyms`, `--dump-exports`, `--dump-files`, `--dump-imports`, `--dump-lineinfo`, `--dump-options`, `--dump-scopes`, `--dump-segments` | Print one table |
+| `-V`, `--version`, `-h`, `--help` | The version, and the help page |
+
+An option is for the files after it.
+
 ## `CassoCli run <source> --ca65`
 
 Assembles and links as `cl65` does, then runs. `--load` is the start

@@ -240,6 +240,26 @@ the same files, and compare the libraries.
 
 ---
 
+### User Story 8 - Print the contents of object files (Priority: P3)
+
+A developer runs `CassoCli od65 --dump-exports print.o` and gets the text that
+the real `od65` prints.
+
+**Why this priority**: It is a way to find a problem in an object file, and no
+build needs it.
+
+**Independent Test**: Run the same command lines with both tools and compare the
+output.
+
+**Acceptance Scenarios**:
+
+1. **Given** an object file from ca65 or Casso, **When** `od65` prints a table,
+   **Then** the text is the real tool's.
+2. **Given** a damaged object file, **When** `od65` reads it, **Then** the
+   result is an error message.
+
+---
+
 ### Edge Cases
 
 - An object file from a newer or older cc65 with another format version.
@@ -358,6 +378,13 @@ the same files, and compare the libraries.
 - **FR-029**: The lists of `t`, `l`, and `v` MUST have the text of the real
   `ar65`.
 
+#### od65
+
+- **FR-030**: `CassoCli od65` MUST have the options of the real `od65`. As with
+  the real tool, an option is for the files after it.
+- **FR-031**: The text on standard output MUST be equal to the real `od65`'s,
+  byte for byte, for every object file that is not damaged.
+
 #### General
 
 - **FR-024**: A malformed object, library or configuration MUST produce an
@@ -399,6 +426,8 @@ the same files, and compare the libraries.
 - **SC-007**: AS65 and Merlin corpora assemble to the bytes they did before.
 - **SC-008**: Every library that Casso writes in the comparison corpus is equal
   to the real `ar65`'s.
+- **SC-009**: The output of `od65 --dump-all` in the comparison corpus is equal
+  to the real `od65`'s.
 
 ## Assumptions
 
@@ -410,7 +439,7 @@ the same files, and compare the libraries.
   copied.
 - The object and library format versions are those of the cc65 release on the
   development machine. Other versions get a clear error.
-- The C compiler, `od65`, `sim65`, o65 output (issue #58), the 65816
+- The C compiler, `sim65`, o65 output (issue #58), the 65816
   and the other processors, and Merlin's relocating linker are out of scope.
 - `claude/disasm-command-121-055d04` is merged into this branch before
   `disasm --ca65` is built.

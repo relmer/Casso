@@ -358,6 +358,30 @@ Different:
 - A warning has exit code 5, as in the other commands. ar65 has 0.
 - `@file`, which reads arguments from a file, is an error.
 
+## R-019 `od65` behavior matched, and differences
+
+Matched:
+
+- The tables are printed in a fixed order, whatever the order of the options.
+- An option is for the files after it. A file with no option before it has the
+  text `(no information requested)`.
+- `--dump-all` has the segment sizes too, although `-S` is a separate option.
+- The debug symbols, lines, and scopes of a file without `-g` have a count of 0.
+- A name longer than its column has padding before it.
+- od65 does not read libraries. A library or any other file has the text
+  `(no xo65 object file)`, and the exit code is 0.
+
+Different:
+
+- Casso checks the whole object file first. A damaged one is an error, with
+  nothing printed for it. od65 prints the tables up to the damage.
+- An object file of another format version is an error. od65 does not check the
+  version.
+- Casso reports a file it can't read and prints the files after it. od65 stops.
+- A command line without a file has exit code 1. od65 has 0.
+- An empty file has the text `(no xo65 object file)`. In od65 it is an error.
+- `@file`, which reads arguments from a file, is an error.
+
 ## R-015 Malformed input
 
 - **Decision**: Every offset, size, index and count from a file is checked

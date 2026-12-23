@@ -57,7 +57,8 @@ Entries before versioning was introduced use dates only.
   code that ran in Casso.
 - Add ca65 support: `CassoCli ca65` writes cc65 object files, `ld65` links them
   with cc65 libraries and linker configurations, `cl65` does both in one step,
-  `ar65` creates libraries, and `run --ca65` builds and runs the source. See
+  `ar65` creates libraries, `od65` prints the contents of object files, and
+  `run --ca65` builds and runs the source. See
   [docs/Assembler.md](docs/Assembler.md#ca65).
 - Accept `EOM` as the end of a Merlin macro.
 - Find included files beside the source under `run`.

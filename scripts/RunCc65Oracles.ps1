@@ -8,7 +8,8 @@
     into one program. The .s files of each subfolder are put into a library
     with ar65, and the libraries are linked after the program's files, in the
     order of the folders. CassoCli ar65 must write the same bytes for each
-    library. Each set is built four ways:
+    library, and CassoCli od65 must print the same text for each object file.
+    Each set is built four ways:
 
         cc65     ca65 and ld65
         object   CassoCli ca65 and ld65
@@ -66,6 +67,7 @@ $repoRoot       = Split-Path -Parent $PSScriptRoot
 $ca65           = Join-Path $Cc65Root 'bin\ca65.exe'
 $ld65           = Join-Path $Cc65Root 'bin\ld65.exe'
 $ar65           = Join-Path $Cc65Root 'bin\ar65.exe'
+$od65           = Join-Path $Cc65Root 'bin\od65.exe'
 $includes       = Join-Path $Cc65Root 'asminc'
 $configurations = $Configuration ? @($Configuration) : @('Debug', 'Release')
 $cassoCli       = $configurations | ForEach-Object { Join-Path $repoRoot "x64\$_\CassoCli.exe" } |
@@ -83,7 +85,7 @@ if (-not $cassoCli) {
     exit 1
 }
 
-foreach ($path in @($ca65, $ld65, $ar65, $LinkerConfig) + $Library) {
+foreach ($path in @($ca65, $ld65, $ar65, $od65, $LinkerConfig) + $Library) {
     if (-not (Test-Path $path)) {
         Write-Host "Not found: $path" -ForegroundColor Red
         exit 1
@@ -150,6 +152,16 @@ function Test-Library {
     return $false
 }
 
+# True when CassoCli od65 prints the same text as od65 for every object.
+function Test-Dump {
+    param ([string[]]$Objects)
+
+    $real  = @(& $od65 --dump-all @Objects 2>$null) -join "`n"
+    $casso = @(& $cassoCli od65 --dump-all @Objects 2>$null) -join "`n"
+
+    return $real -ceq $casso
+}
+
 function Build-Program {
     param ([string]$Build, [System.IO.FileInfo[]]$Files, [string[]]$Libraries)
 
@@ -180,8 +192,12 @@ function Build-Program {
         }
 
         if (-not (Test-Path $object)) {
-            return @{ Bytes = $null; Unsupported = $unsupported }
+            return @{ Bytes = $null; Unsupported = $unsupported; Problem = $null }
         }
+    }
+
+    if (-not (Test-Dump $objects)) {
+        return @{ Bytes = $null; Unsupported = $null; Problem = 'CassoCli od65 prints different text' }
     }
 
     if ($linkCasso) {
@@ -193,10 +209,10 @@ function Build-Program {
 
     # CassoCli ld65 exits with 5 when it links with warnings.
     if ($LASTEXITCODE -notin ($linkCasso ? @(0, 5) : @(0)) -or -not (Test-Path $program)) {
-        return @{ Bytes = $null; Unsupported = $null }
+        return @{ Bytes = $null; Unsupported = $null; Problem = $null }
     }
 
-    return @{ Bytes = [System.IO.File]::ReadAllBytes($program); Unsupported = $null }
+    return @{ Bytes = [System.IO.File]::ReadAllBytes($program); Unsupported = $null; Problem = $null }
 }
 
 function Compare-Set {
@@ -219,11 +235,20 @@ function Compare-Set {
     }
 
     $libraries += $Library
-    $expected   = (Build-Program 'cc65' $files $libraries).Bytes
+    $first      = Build-Program 'cc65' $files $libraries
+    $expected   = $first.Bytes
+
+    if ($first.Problem) {
+        return @('Failed', $first.Problem)
+    }
 
     foreach ($build in $builds | Select-Object -Skip 1) {
         $result = Build-Program $build $files $libraries
         $actual = $result.Bytes
+
+        if ($result.Problem) {
+            return @('Failed', $result.Problem)
+        }
 
         if ($null -eq $expected -and $null -eq $actual) {
             continue
