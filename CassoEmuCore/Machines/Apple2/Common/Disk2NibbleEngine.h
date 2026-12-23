@@ -302,7 +302,8 @@ private:
 
     void            WriteFluxState (StateWriter & writer) const;
     static HRESULT  ReadFluxState  (StateReader & reader, SavedFlux & outFlux);
-    HRESULT         CheckFluxState (const SavedFlux & flux, int slot) const;
+    HRESULT         CheckFluxState (const SavedFlux & flux) const;
+    bool            IsOnFluxTrack  (const SavedFlux & flux, int slot) const;
     void            ApplyFluxState (SavedFlux & flux);
 protected:
     DiskImage *  m_disk          = nullptr;
