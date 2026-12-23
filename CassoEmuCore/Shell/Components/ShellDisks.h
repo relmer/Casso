@@ -12,6 +12,7 @@
 #include "Shell/CpuCommandTargets.h"
 #include "Shell/DiskMenuRule.h"
 #include "Shell/FloppyTurboGovernor.h"
+#include "Shell/MachineStorage.h"
 #include "Config/RealSpeedDiskList.h"
 #include "Ui/Chrome/DriveWidget.h"
 #include "Ui/DriveWidgetController.h"
@@ -120,9 +121,13 @@ public:
     // switch or at exit, and reports one that couldn't be saved. A disk that
     // is only in memory is saved to a new file too, unless a state with it was
     // saved. At exit the window is being destroyed, so a system box has the
-    // report.
-    void     FlushImages             (bool isStateSaved);
-    void     FlushImagesAtExit       (ImageFlush flush);
+    // report. FlushImages fails when a disk couldn't be saved, and the first
+    // one's path is in outUnsavedPath. At exit, SaveUnsavedImagesAtExit has the
+    // user pick a file for each one.
+    HRESULT  FlushImages             (bool isStateSaved, std::string & outUnsavedPath);
+    void     FlushImagesAtExit       (ImageFlush flush, std::vector<MachineStorage::UnsavedImage> & outUnsaved);
+    void     ReportUnsavedAtExit     (const std::vector<MachineStorage::UnsavedImage> & unsaved);
+    void     SaveUnsavedImagesAtExit (const std::vector<MachineStorage::UnsavedImage> & unsaved);
     void     AskAboutSavedChange     (const struct RestoredImage & image);
     HRESULT  ResolveSavedChange      (bool isHardDisk, int slot, int drive, int action, const std::string & path) override;
 

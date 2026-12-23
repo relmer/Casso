@@ -4535,6 +4535,11 @@ either again.
   MUST NOT read the file of any other disk again. A reset, a restart and a power
   cycle MUST NOT replace a 5.25-inch disk whose prompt is on screen. No disk or
   state MUST replace a 5.25-inch disk whose writes couldn't be saved.
+- **FR-452**: When a disk can't be saved to its file or a new one, a machine
+  switch or a rebuild MUST NOT go ahead unless an automatic state with the disk
+  was saved, and a notice MUST have the disk's file name. At exit without a
+  saved state, the user MUST be offered a file dialog for each such disk, again
+  after a picked file fails, until it is saved or the dialog is canceled.
 - **FR-449**: A disk image file that is missing, locked or write-protected MUST
   NOT fail the load of a state. A disk image in the state file that is damaged,
   or doesn't fit its drive, MUST be reported as a damaged state file, with

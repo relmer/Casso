@@ -1116,7 +1116,7 @@ HRESULT MachineStorage::FlushImages (ImageFlush flush, std::vector<UnsavedImage>
         if (FAILED (hrDisk))
         {
             hr = SUCCEEDED (hr) ? hrDisk : hr;
-            outUnsaved.push_back (UnsavedImage { isHardDisk, slot, index, path });
+            outUnsaved.push_back (UnsavedImage { isHardDisk, slot, index, path, drive.IsInMemory() });
         }
 
         if (!newPath.empty())

@@ -164,14 +164,14 @@ public:
     static HRESULT  CheckDisks (const MachineStateContents & contents, MachineStateError & outError);
 
     //  An error from its label and detail.
-    static MachineStateError  MakeError (const char * label, const char * detail);
+    static MachineStateError  MakeError        (const char * label, const char * detail);
+    static MachineStateError  MakeUnsavedError (const std::string & path);
 
     //  A file name for a save of machineName taken at time.
     static std::wstring  MakeDefaultFileName (const std::wstring & machineName, const SYSTEMTIME & time);
 
 private:
-    static MachineStateError  MakeDiskError    (HRESULT hr);
-    static MachineStateError  MakeUnsavedError (const std::string & path);
+    static MachineStateError  MakeDiskError (HRESULT hr);
 
     static constexpr size_t    kMagicSize                  = 8;
     static constexpr uint16_t  kFirstVersionWithThumbnail  = 2;

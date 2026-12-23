@@ -134,19 +134,28 @@ std::wstring ShellDisks::FormatMoved (const RestoredImage & image)
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void ShellDisks::FlushImages (bool isStateSaved)
+HRESULT ShellDisks::FlushImages (bool isStateSaved, std::string & outUnsavedPath)
 {
     std::vector<MachineStorage::UnsavedImage>  unsaved;
     HRESULT                                    hr      = m_shell.m_machine.GetStorage().FlushImages (isStateSaved ? ImageFlush::File : ImageFlush::Whole, unsaved);
 
 
 
-    IGNORE_RETURN_VALUE (hr, S_OK);
+    outUnsavedPath = unsaved.empty() ? std::string() : unsaved.front().path;
 
     for (const MachineStorage::UnsavedImage & image : unsaved)
     {
-        m_shell.m_chrome->PostNotice (std::format (L"\"{}\" has changes that couldn't be saved.", GetUtf8FileName (image.path)));
+        if (isStateSaved)
+        {
+            m_shell.m_chrome->PostNotice (std::format (L"\"{}\" has changes that couldn't be saved.", GetUtf8FileName (image.path)));
+        }
+        else if (image.isInMemory)
+        {
+            ReportImageInMemory (image.isHardDisk, image.slot, image.drive, image.path);
+        }
     }
+
+    return hr;
 }
 
 
@@ -162,10 +171,9 @@ void ShellDisks::FlushImages (bool isStateSaved)
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void ShellDisks::FlushImagesAtExit (ImageFlush flush)
+void ShellDisks::FlushImagesAtExit (ImageFlush flush, std::vector<MachineStorage::UnsavedImage> & outUnsaved)
 {
     MachineStorage                             & storage = m_shell.m_machine.GetStorage();
-    std::vector<MachineStorage::UnsavedImage>    unsaved;
     HRESULT                                      hr      = S_OK;
 
 
@@ -180,14 +188,87 @@ void ShellDisks::FlushImagesAtExit (ImageFlush flush)
         m_shell.ReportAtExit (FormatMoved (image));
     });
 
-    hr = storage.FlushImages (flush, unsaved);
+    hr = storage.FlushImages (flush, outUnsaved);
     IGNORE_RETURN_VALUE (hr, S_OK);
 
     storage.SetImageListener (nullptr);
+}
 
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ShellDisks::ReportUnsavedAtExit
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void ShellDisks::ReportUnsavedAtExit (const std::vector<MachineStorage::UnsavedImage> & unsaved)
+{
     for (const MachineStorage::UnsavedImage & image : unsaved)
     {
         m_shell.ReportAtExit (std::format (L"\"{}\" has changes that couldn't be saved.", GetUtf8FileName (image.path)));
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ShellDisks::SaveUnsavedImagesAtExit
+//
+//  The file dialog that a 5.25-inch disk has at exit. It opens again when the
+//  picked file can't be written. A disk whose dialog is canceled is reported.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void ShellDisks::SaveUnsavedImagesAtExit (const std::vector<MachineStorage::UnsavedImage> & unsaved)
+{
+    for (const MachineStorage::UnsavedImage & image : unsaved)
+    {
+        bool  isSaved  = false;
+        bool  isPicked = true;
+
+
+
+        while (!isSaved && isPicked)
+        {
+            std::wstring  chosen;
+            std::wstring  error;
+            std::string   path;
+            HRESULT       hr = S_OK;
+
+
+
+            isPicked = m_shell.GetExitPicker() ? m_shell.GetExitPicker() (image.path, chosen)
+                                               : AskWhereToSaveLostDisk (image.path, chosen, image.isHardDisk ? LostDiskKind::HardDisk : LostDiskKind::Floppy35);
+
+            if (!isPicked)
+            {
+                break;
+            }
+
+            path    = TextEncoding::WideToUtf8 (chosen);
+            hr      = m_shell.m_machine.GetStorage().SaveImageAs (image.isHardDisk, image.slot, image.drive, path, error);
+            isSaved = SUCCEEDED (hr);
+
+            if (!isSaved)
+            {
+                m_shell.ReportAtExit (error.empty() ? std::format (L"\"{}\" couldn't be saved.", GetUtf8FileName (path)) : error);
+            }
+            else if (image.isHardDisk)
+            {
+                m_shell.SaveHardDiskImage (image.slot, image.drive, path);
+            }
+        }
+
+        if (!isSaved)
+        {
+            ReportUnsavedAtExit ({ image });
+        }
     }
 }
 

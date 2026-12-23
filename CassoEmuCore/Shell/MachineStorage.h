@@ -164,6 +164,7 @@ public:
         int          slot       = 0;
         int          drive      = 0;
         std::string  path;
+        bool         isInMemory = false;
     };
 
     //  Writes pending changes to the disks' files, before other disks or
