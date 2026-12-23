@@ -1659,6 +1659,81 @@ public:
     }
 
 
+    //  A track whose address fields end in AF, a byte that differs between
+    //  passes, and an 80 that doesn't, as a written copy of Ultima IV reads.
+    //  A drive reads the zero bits of an 80 as random bits, so no ones are
+    //  written in place of them: a protection there fails when its byte is
+    //  the same on every pass.
+    TEST_METHOD (AProtectedEndingsSteady80_BesideAWeakByte_IsWeak)
+    {
+        static constexpr Byte  kEnding[] = { 0xAF, 0x88, 0x80 };
+        static constexpr Byte  kPasses[kLoneReads][kLoneTurns] =
+        {
+            { 0x80, 0x88 }, { 0xB5, 0xBC }, { 0xB5, 0x8A },
+            { 0xA4, 0x80 }, { 0xB5, 0xBC }, { 0xA2, 0xBA }, { 0x80, 0xAC },
+            { 0x8C, 0xB5 }, { 0xBC, 0xB5 }, { 0xA4, 0x8C }, { 0xA0, 0xBA },
+        };
+
+        CassoLinkCapture::Result  result;
+        std::vector<Byte>         framed;
+        size_t                    checked = 0;
+
+
+
+        AssertSucceeded (CassoLinkCapture::BuildWoz ({ MakeLoneBytePosition (kEnding, 1, kPasses) }, 0, "2026-12-22T00:00:00Z", 1, result));
+
+        framed = FrameTrackZero (result.woz);
+
+        for (size_t each = 0; each + 13 < framed.size(); each++)
+        {
+            if (framed[each] == 0xD5 && framed[each + 1] == 0xAA && framed[each + 2] == 0x96 && framed[each + 11] == 0xAF)
+            {
+                Assert::AreEqual ((int) 0x80, (int) framed[each + 12], L"The weak bits start with a one");
+                Assert::AreEqual ((int) 0xFF, (int) framed[each + 13], L"And are zeros up to the sync bytes");
+                checked++;
+            }
+        }
+
+        Assert::IsTrue (checked > 0, L"The track has address fields");
+    }
+
+
+    //  A track whose address fields end in AF and a C0 that every pass reads,
+    //  as one read at a write splice: it isn't weak, and a one is written
+    //  after its three zeros in a row.
+    TEST_METHOD (AnEndingsC0_WithNoWeakByteBeside_IsNotWeak)
+    {
+        static constexpr Byte  kEnding[]                       = { 0xAF, 0xC0 };
+        static constexpr Byte  kPasses[kLoneReads][kLoneTurns] =
+        {
+            { 0xC0, 0xC0 }, { 0xC0, 0xC0 }, { 0xC0, 0xC0 },
+            { 0xC0, 0xC0 }, { 0xC0, 0xC0 }, { 0xC0, 0xC0 }, { 0xC0, 0xC0 },
+            { 0xC0, 0xC0 }, { 0xC0, 0xC0 }, { 0xC0, 0xC0 }, { 0xC0, 0xC0 },
+        };
+
+        CassoLinkCapture::Result  result;
+        std::vector<Byte>         framed;
+        size_t                    checked = 0;
+
+
+
+        AssertSucceeded (CassoLinkCapture::BuildWoz ({ MakeLoneBytePosition (kEnding, 1, kPasses) }, 0, "2026-12-22T00:00:00Z", 1, result));
+
+        framed = FrameTrackZero (result.woz);
+
+        for (size_t each = 0; each + 13 < framed.size(); each++)
+        {
+            if (framed[each] == 0xD5 && framed[each + 1] == 0xAA && framed[each + 2] == 0x96 && framed[each + 11] == 0xAF)
+            {
+                Assert::AreEqual ((int) 0xC4, (int) framed[each + 12], L"The C0 has a one after three zeros");
+                checked++;
+            }
+        }
+
+        Assert::IsTrue (checked > 0, L"The track has address fields");
+    }
+
+
     //  A track whose data fields, with the D5 AA BC prolog Infocom's disks
     //  have, end in FF FF before the epilog, read with its sync bytes marked:
     //  the data's FFs are written with no zero bits, so a read of the field
