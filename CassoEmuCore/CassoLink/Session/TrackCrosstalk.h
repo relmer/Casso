@@ -54,9 +54,10 @@ private:
     static void                   ReadData    (std::span<const Byte> bytes, size_t at, bool isThirteen, std::vector<Byte> & outData);
     static bool                   HaveFields  (const std::vector<Field> & position, const std::vector<Field> & whole);
     static std::vector<uint64_t>  ListWindows (std::span<const uint8_t> bits);
-    static std::vector<bool>      FindNoise   (std::span<const uint8_t> bits);
-    static size_t                 GetLongest  (const std::vector<bool> & marked);
-    static Match                  FindBits    (std::span<const uint8_t> bits, const std::vector<bool> & noise, const std::vector<uint64_t> & windows);
+    static std::vector<Byte>      FindNoise   (std::span<const uint8_t> bits);
+    static size_t                 GetLongest  (const std::vector<Byte> & marked);
+    static Match                  FindBits    (std::span<const uint8_t> bits, const std::vector<Byte> & noise, const std::vector<uint64_t> & windows);
+    static bool                   HasWindow   (const std::vector<uint64_t> & windows, uint64_t window);
 
     static constexpr size_t  kWindowBits    = 64;       // the bits in a row that must be the same for them to be found
     static constexpr size_t  kNoiseZeros    = 12;       // the zero bits in a row that a stream has for noise
