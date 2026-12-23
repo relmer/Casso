@@ -9,7 +9,7 @@
 #include "EmuTests/FixtureRomSource.h"
 #include "Shell/MachineStateFile.h"
 #include "Shell/MachineStorage.h"
-#include "Core/MachineCards.h"
+#include "Shell/SavedImageLoader.h"
 #include "EmuTests/TestMachine.h"
 #include "Shell/EmulatorShell.h"
 #include "Shell/HeadlessMachineFactory.h"
@@ -189,7 +189,8 @@ public:
         MachineBuilder                  builder    (shell->GetMachine(), services);
         std::vector<Byte>               bytes;
         MachineStateError               error;
-        std::vector<MachineCardChange>  changes;
+        MachineStateContents            contents;
+        std::vector<RestoredImage>      images;
         size_t                          files    = 0;
         HRESULT                         hr       = S_OK;
 
@@ -207,8 +208,13 @@ public:
         io.files[kDiskPath][0]            = 0xCC;
         io.stamps[kDiskPath].modifiedUnix = 50;
 
-        hr = shell->LoadMachineStateBytes (bytes, error, changes);
+        hr = MachineStateFile::Parse (bytes, contents, error);
+        AssertSucceeded (hr, L"Parse");
+
+        hr = MachineStateFile::Apply (shell->GetMachine(), contents, StateLoadKind::LoadedByUser, images, error);
         AssertSucceeded (hr, L"the state loads");
+
+        shell->GetDisks().ReportRestoredImages (images);
 
         Assert::IsTrue   (GetHardDisk (*shell).IsInMemory());
         Assert::AreEqual (files, io.files.size(), L"no file is written before the answer");
