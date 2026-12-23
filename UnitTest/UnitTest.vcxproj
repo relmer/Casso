@@ -1250,6 +1250,7 @@
     <ClInclude Include="EmuTests\EmbeddedMachineJson.h" />
     <ClInclude Include="EmuTests\TestMachine.h" />
     <ClInclude Include="EmuTests\FixtureProvider.h" />
+    <ClInclude Include="EmuTests\FakeCardHost.h" />
     <ClInclude Include="EmuTests\PartitionCard.h" />
     <ClInclude Include="EmuTests\BlockCountRig.h" />
     <ClInclude Include="EmuTests\CatalogDiskBuilder.h" />
