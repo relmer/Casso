@@ -1,0 +1,234 @@
+#include "Pch.h"
+
+#include "../EhmTestHelper.h"
+#include "CassoLink/LinkAnnouncement.h"
+#include "CassoLink/LinkProgram.h"
+#include "Core/TextEncoding.h"
+#include "BlockLinkRig.h"
+#include "CassoLinkNetworkRig.h"
+#include "FakeNetworkCards.h"
+
+using namespace Microsoft::VisualStudio::CppUnitTestFramework;
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CassoLinkNetworkTests
+//
+//  The link over UDP on a //e with an original Uthernet's CS8900A or a
+//  LANceGS's LAN91C96 in slot 3, on a fake network. The universal disk's
+//  first stage finds the card, and the network shim sets it up, with an
+//  address from DHCP or the header's, and broadcasts its announcement. The
+//  program then reads a disk or a hard disk's blocks over it.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+TEST_CLASS (CassoLinkNetworkTests)
+{
+public:
+
+    using Rig  = CassoLinkNetworkRig;
+    using Chip = CassoLinkNetworkRig::Chip;
+
+    static constexpr Byte  kTrack = 17;
+
+
+
+    //  The universal stage finds the card, the shim sets it up for the
+    //  header's address and broadcasts it, and the program reads a track.
+    //  With asAppleWin, the fake CS8900A has AppleWin's differences from the
+    //  datasheet (FakeCs8900a::SetAsAppleWin).
+    static void  ReadsADisk (Chip chip, const char * name, bool asAppleWin = false)
+    {
+        Rig               rig (chip, false);
+        LinkAnnouncement  announced;
+        std::string       screen;
+
+
+
+        if (asAppleWin)
+        {
+            static_cast<FakeCs8900a *> (rig.card.get())->SetAsAppleWin();
+        }
+
+        rig.peer.SetHold (true);
+        rig.RunUntil ([&rig] () { return !rig.peer.GetAnnouncements().empty(); }, L"an announcement");
+        screen = rig.ScreenText();
+
+        Assert::IsTrue (screen.find (std::format ("{}, SLOT 3, 10.0.0.2:6502", name)) != std::string::npos, TextEncoding::NarrowToWide (screen).c_str());
+        Assert::IsTrue (rig.card->GetAddress() == rig.network.mac, L"the card's individual address");
+        Assert::IsTrue (LinkAnnouncement::Parse (rig.peer.GetAnnouncements().front(), announced), L"the announcement parses");
+        Assert::IsTrue (announced.udp, L"for UDP");
+        Assert::AreEqual (std::string ("10.0.0.2:6502"), announced.GetAddressText());
+
+        rig.peer.Connect();
+        AssertSucceeded (rig.host->PromptReady());
+        Assert::IsTrue (rig.ReadTrack (kTrack) == rig.ImageTrack (kTrack), L"drive 2's catalog over UDP");
+        Assert::IsTrue (rig.ScreenText().find (std::format ("{}, slot 3", chip == Chip::Cs8900a ? "Uthernet" : "LANceGS")) != std::string::npos,
+                        TextEncoding::NarrowToWide (rig.ScreenText()).c_str());
+    }
+
+
+
+    TEST_METHOD (AnUthernet_ReadsADiskOverUdp)
+    {
+        ReadsADisk (Chip::Cs8900a, "UTHERNET");
+    }
+
+
+
+    TEST_METHOD (ALanceGs_ReadsADiskOverUdp)
+    {
+        ReadsADisk (Chip::Lan91c96, "LANCEGS");
+    }
+
+
+
+    //  On AppleWin's CS8900A, the universal disk took the card for an
+    //  Uthernet II, and the Load program packet was dropped when a page came
+    //  right behind it.
+    TEST_METHOD (AnUthernetAsAppleWinHasIt_ReadsADiskOverUdp)
+    {
+        ReadsADisk (Chip::Cs8900a, "UTHERNET", true);
+    }
+
+
+
+    //  With no address in the header, the shim takes one from DHCP, and the
+    //  announcement has it. A track is read at that address.
+    static void  TakesItsAddressFromDhcp (Chip chip)
+    {
+        Rig               rig (chip, true);
+        LinkAnnouncement  announced;
+
+
+
+        rig.RunToTheShim();
+
+        Assert::AreEqual (1, rig.peer.GetDhcpAcks(), L"one ACK");
+        Assert::IsFalse (rig.peer.GetAnnouncements().empty(), L"an announcement");
+        Assert::IsTrue (LinkAnnouncement::Parse (rig.peer.GetAnnouncements().back(), announced));
+        Assert::AreEqual (std::string ("10.0.0.2:6502"), announced.GetAddressText());
+
+        AssertSucceeded (rig.host->PromptReady());
+        Assert::IsTrue (rig.ReadTrack (kTrack) == rig.ImageTrack (kTrack), L"drive 2's catalog at the offered address");
+    }
+
+
+
+    TEST_METHOD (AnUthernet_TakesItsAddressFromDhcp)
+    {
+        TakesItsAddressFromDhcp (Chip::Cs8900a);
+    }
+
+
+
+    TEST_METHOD (ALanceGs_TakesItsAddressFromDhcp)
+    {
+        TakesItsAddressFromDhcp (Chip::Lan91c96);
+    }
+
+
+
+    //  A hard disk's volume, its free blocks random when `random` is set,
+    //  read over UDP with each block's CRC when `crc` is set and compared with
+    //  the image. The runs read are the boot block and the volume directory,
+    //  then free blocks on both sides of block 256, where the block number's
+    //  second byte changes. Each is longer than the module's RUNMAX, so the
+    //  module reads and sends it in two parts. After each frame the module's
+    //  block pointer is compared with a block's place in the datagram, to
+    //  check that blocks are sent from there.
+    static void  ReadsABlockDevice (Chip chip, bool random, bool crc)
+    {
+        static constexpr uint32_t  kFirstBlocks[] = { 0, 246 };
+        static constexpr Byte      kRun           = 20;
+        static constexpr int       kBlockAt       = 8;   // past Block plain's envelope and block number
+
+        std::vector<Byte>                      volume  = BlockLinkRig::MakeVolume ("NETBLOCKS", random, BlockLinkRig::kBlocks20MB);
+        Rig                                    rig (chip, volume);
+        CassoLinkBlockDevice                   device;
+        std::unordered_map<std::string, Word>  symbols;
+        uint64_t                               inPlace = 0;
+        Word                                   pointer = 0;
+        Word                                   place   = 0;
+
+
+
+        rig.host->SetBlockCrc (crc);
+        device = BlockLinkRig::ListOne (*rig.host, LinkChip::Network);
+
+        AssertSucceeded (LinkProgram::GetBlockModuleSymbols (LinkChip::Network, symbols));
+        Assert::IsTrue (symbols.contains ("bptr") && symbols.contains ("p_TXDATA"), L"the module's symbols");
+
+        pointer = symbols["bptr"];
+        place   = (Word) (symbols["p_TXDATA"] + kBlockAt);
+
+        rig.stream->SetStepHook ([&] ()
+        {
+            Word  at = (Word) (rig.machine->GetCpu()->ReadByte (pointer) | (rig.machine->GetCpu()->ReadByte ((Word) (pointer + 1)) << 8));
+
+            inPlace += (at == place) ? 1 : 0;
+        });
+
+        for (uint32_t first : kFirstBlocks)
+        {
+            rig.ReadsAsTheVolume (device, volume, first, kRun);
+        }
+
+        rig.stream->SetStepHook (nullptr);
+
+        Assert::IsTrue (inPlace > 0, L"the blocks are sent from their place in the datagram");
+    }
+
+
+
+    TEST_METHOD (AnUthernet_ReadsABlockDevice_WithNoCrc)
+    {
+        ReadsABlockDevice (Chip::Cs8900a, true, false);
+    }
+
+
+
+    TEST_METHOD (AnUthernet_ReadsABlockDevice_WithItsCrc)
+    {
+        ReadsABlockDevice (Chip::Cs8900a, true, true);
+    }
+
+
+
+    TEST_METHOD (AnUthernet_ReadsAnEmptyBlockDevice)
+    {
+        ReadsABlockDevice (Chip::Cs8900a, false, false);
+    }
+
+
+
+    TEST_METHOD (ALanceGs_ReadsABlockDevice_WithNoCrc)
+    {
+        ReadsABlockDevice (Chip::Lan91c96, true, false);
+    }
+
+
+
+    //  An ARP request for the Apple's address gets a reply with its MAC
+    //  address, while the program runs.
+    TEST_METHOD (ALanceGs_SendsAnArpReplyForItsAddress)
+    {
+        Rig  rig (Chip::Lan91c96, false);
+
+
+
+        rig.RunToTheShim();
+        AssertSucceeded (rig.host->PromptReady());
+
+        rig.peer.SendArpRequest();
+        Assert::IsTrue (rig.ReadTrack (kTrack) == rig.ImageTrack (kTrack));
+
+        Assert::AreEqual<size_t> (1, rig.peer.GetArpReplies().size(), L"one reply");
+        Assert::IsTrue (std::equal (rig.network.mac.begin(), rig.network.mac.end(), rig.peer.GetArpReplies().front().begin() + 22), L"the sender's MAC address");
+        Assert::IsTrue (std::equal (FakeNetworkPeer::kAppleIp.begin(), FakeNetworkPeer::kAppleIp.end(), rig.peer.GetArpReplies().front().begin() + 28), L"the sender's address");
+    }
+};

@@ -172,10 +172,57 @@ and catches errors that compound into wrong behavior. Harte catches a single
 flag being wrong in a case no sensible program creates, which is exactly
 where copy protection lives.
 
+## What a unit test may do
+
+Every test is a unit test unless it truly can't be one. A unit test may run
+several real components together, such as a whole emulated machine, the real link
+program or a real session, when it runs in memory on virtual time.
+
+- No real clock, sleeps, sockets, registry or processes.
+- No file I/O, with one exception. A unit test may read, and never write, a disk
+  image or ROM that is committed to the repo, or a ROM that
+  `scripts/FetchRoms.ps1 -Fixtures` fetches, such as `SSC.rom`.
+- 1 second or less in a Debug build. A slower test that can't be shortened stays
+  in `ScenarioTests/`.
+
+### The 1-second limit
+
+The limit is 1 second in a Debug build, measured without load. After a Debug run
+of the unit suite, `RunTests.ps1` reads each test's time from the results. Tests
+that took over 1 second in the shards are run again alone, in one process. The
+run fails if a test is over the limit there too, and both times are printed. A
+`-Serial` run has no second measurement. If the list is longer than 100, the run
+fails without one.
+
+Another job on the machine can also slow the second run. If a test fails the
+limit during a merge gate or beside a build, run it again with `-Serial -Filter`.
+
+A filtered run checks only the tests it ran. Release,
+AddressSanitizer and scenario runs have no limit, and neither does CI, which
+runs `RunTestShards.ps1` directly.
+
+```powershell
+.\scripts\RunTests.ps1 -Build -MaxTestSeconds 2   # a different limit
+.\scripts\RunTests.ps1 -Build -NoTimeLimit        # no limit for this run
+```
+
+`scripts/SlowUnitTests.txt` lists the tests that are exempt. They are existing
+debt: a run prints how many of them took over the limit and doesn't fail. When a
+test on the list is shortened, delete its line. Don't add lines. The list came
+from a sharded run on 2026-12-22 and includes every test that took half a second
+or more in it. The two Dormann runs and one `ModuleFitTests` test were added
+because they take over 1 second alone. A line for a test that no longer exists
+has no effect.
+
+`RunHarteTests.ps1` turns the limit off, because the full vector set takes
+longer.
+
 ## The scenario suite
 
-`ScenarioTests.dll` holds the cases that are **system tests, not unit tests**:
-they need external inputs -- the stock DOS 3.3 System Master and ProDOS Users
+`ScenarioTests.dll` is for what **truly can't be a unit test**: third-party
+software as the oracle on fetched disks, real-world images, external emulators,
+real hardware, and Win32 file, socket or firewall code as the subject. Many of
+its cases need external inputs -- the stock DOS 3.3 System Master and ProDOS Users
 Disk, fetched by the emulator rather than committed -- and they boot real guests to
 ask what DOS 3.3, ProDOS, and Applesoft themselves make of the disks and
 programs this tool produced. A tokenizer checked against its own detokenizer,

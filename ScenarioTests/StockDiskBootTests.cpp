@@ -23,8 +23,7 @@ using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 //  StockDiskBootScenarioTests
 //
 //  The boot check's cases that boot Apple's DOS 3.3 System Master, which
-//  isn't committed: BootProbe, BootCheck and ExplorerBootWorker on a real
-//  guest.
+//  isn't committed: ExplorerBootWorker on a real guest.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -45,56 +44,6 @@ public:
 
         return S_OK;
     }
-
-    //  A machine that can't be built is passed over and listed, and the
-    //  image is booted on the next; with no machine built there is no
-    //  report.
-    TEST_METHOD (AMachineThatCantBeBuilt_IsPassedOver_AndListed)
-    {
-        std::vector<Byte>         master = GuestSession::RequireDos33Master();
-        HRESULT                   hrNone = S_OK;
-        BootReport                report;
-        std::string               machine;
-        std::vector<std::string>  missing;
-        std::vector<std::string>  built;
-        auto                      noC    = [&built] (const std::string & id, BootCheck::Built & outBuilt, std::string & outError)
-        {
-            built.push_back (id);
-
-            if (id == "Apple2c")
-            {
-                outError = "Apple2c's ROM isn't installed.";
-                return HRESULT_FROM_WIN32 (ERROR_FILE_NOT_FOUND);
-            }
-
-            return BuildFromFixtures (id, outBuilt, outError);
-        };
-        auto                      none   = [] (const std::string &, BootCheck::Built &, std::string & outError)
-        {
-            outError = "No ROM is installed.";
-            return HRESULT_FROM_WIN32 (ERROR_FILE_NOT_FOUND);
-        };
-
-
-
-        AssertSucceeded (BootCheck::Run (master, DiskFormat::Dsk, "Apple //c", BootProbe::Limits(), noC, report, machine, missing));
-
-        Assert::IsTrue (report.verdict == BootVerdict::Booted, TextEncoding::NarrowToWide (report.reason).c_str());
-        Assert::AreEqual (std::string ("Apple2eEnhanced"), machine);
-        Assert::AreEqual ((size_t) report.width * (size_t) report.height, report.frame.size(), L"The frame is the machine's size");
-        Assert::IsTrue (report.width > 0 && report.height > 0);
-        Assert::AreEqual ((size_t) BootProbe::kTextRows, report.rows.size());
-        Assert::IsTrue (report.isTextMode);
-        Assert::AreEqual ((size_t) 1, missing.size());
-        Assert::AreEqual ((size_t) 3, built.size(), L"Each machine is built, as they boot at once");
-
-        hrNone = BootCheck::Run (master, DiskFormat::Dsk, "", BootProbe::Limits(), none, report, machine, missing);
-
-        Assert::IsTrue (FAILED (hrNone), L"No report with no machine");
-        Assert::AreEqual ((size_t) 2, missing.size());
-    }
-
-
 
     //  The DOS 3.3 master as a file: queued, booted and stored; a file that
     //  isn't a disk image has no report; and a path queued twice while it

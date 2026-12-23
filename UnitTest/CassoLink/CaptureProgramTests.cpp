@@ -35,7 +35,8 @@ using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 //
 //  The capture's encoding and the analysis of its reads, on reads built in
 //  memory. The capture module on an emulated //c is tested in
-//  CaptureProgramScenarioTests.
+//  CaptureModuleTests, and in CaptureProgramScenarioTests where a test takes
+//  more than one track's reads.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -2802,7 +2803,7 @@ public:
         static constexpr size_t  kAddressAt   = 8;      // the first address field, after the sync bytes
         static constexpr size_t  kFieldBytes  = 11;     // its prolog and values
 
-        std::vector<CassoLinkCapture::Position>  positions { MakeProtectedPosition (0, kProtectedLower), MakeProtectedPosition (4, kProtectedUpper), MakeProtectedPosition (2, kProtectedLower, kErrorEvery), MakeProtectedPosition (3, kProtectedUpper, kErrorEvery) };
+        std::vector<CassoLinkCapture::Position>  positions  { MakeProtectedPosition (0, kProtectedLower), MakeProtectedPosition (4, kProtectedUpper), MakeProtectedPosition (2, kProtectedLower, kErrorEvery), MakeProtectedPosition (3, kProtectedUpper, kErrorEvery) };
         std::vector<Byte>                        revolution = MakeStandardRevolution (kProtectedUpper);
         auto                                     field      = revolution.begin() + (ptrdiff_t) (GetDataAt (kNoiseSector) - GetDataAt (0) + kAddressAt);
         uint32_t                                 seed       = 97;
@@ -2890,9 +2891,9 @@ public:
     {
         static constexpr size_t  kBytes = 6300;
 
-        std::vector<CassoLinkCapture::Position>  positions { MakeProtectedPosition (0, kProtectedLower), MakeProtectedPosition (4, kProtectedUpper) };
+        std::vector<CassoLinkCapture::Position>  positions  { MakeProtectedPosition (0, kProtectedLower), MakeProtectedPosition (4, kProtectedUpper) };
         std::vector<Byte>                        revolution;
-        uint32_t                                 seed = 4321;
+        uint32_t                                 seed       = 4321;
         CassoLinkCapture::Result                 result;
         DiskImage                                woz;
 
@@ -2922,7 +2923,7 @@ public:
         std::vector<CassoLinkCapture::Position>  positions { MakeProtectedPosition (0, kProtectedLower), MakeProtectedPosition (4, kProtectedUpper), MakeProtectedPosition (3, kProtectedUpper, kErrorEvery) };
         CassoLinkCapture::Result                 result;
         DiskImage                                woz;
-        int                                      other = 40;
+        int                                      other     = 40;
 
 
 

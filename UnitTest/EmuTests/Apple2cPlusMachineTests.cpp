@@ -1,5 +1,6 @@
 #include "Pch.h"
 
+#include "GuestRun.h"
 #include "GuestSession.h"
 #include "TestMachine.h"
 #include "Devices/IInputEventSink.h"
@@ -14,27 +15,40 @@ using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  Apple2cPlusTests
+//  Apple2cPlusMachineTests
 //
 //  The //c Plus's accelerator in a whole machine: the same delay loop takes
-//  about a quarter of the //c's machine cycles, and ROM 05 reads Open Apple
-//  within Apple2eKeyboard::kResetHoldCycles of a Ctrl-Open-Apple-Reset.
+//  about a quarter of the //c's machine cycles, ROM 05 reads Open Apple within
+//  Apple2eKeyboard::kResetHoldCycles of a Ctrl-Open-Apple-Reset, and Esc at
+//  power-on or a reset turns the accelerator off.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-TEST_CLASS (Apple2cPlusTests)
+TEST_CLASS (Apple2cPlusMachineTests)
 {
 public:
+
+    static constexpr uint64_t      kStartCap = 5'000'000ULL;
+    static constexpr const char *  kBanner   = "Apple";
+
 
     //  SEI; turn the slowdowns off with $80 at $C05E; 16 times 256 DEX
     //  loops; then JMP to itself at $0310.
     static constexpr Word  kProgram = 0x0300;
     static constexpr Word  kDone    = 0x0310;
 
+
+    static void PowerOnToTheBanner (TestMachine & machine)
+    {
+        machine.PowerCycle();
+        GuestSession::StartFromPowerOn (machine);
+        GuestRun::RunUntilText (machine, kBanner, kStartCap, L"the ROM's banner");
+    }
+
+
     static uint64_t TimeTheLoop (const char * machineId)
     {
-        constexpr uint64_t  kSettle = 2'000'000;
-        constexpr uint64_t  kCap    = 10'000'000;
+        constexpr uint64_t  kCap = 1'000'000;
 
         const Byte    program[] = { 0x78, 0xA9, 0x80, 0x8D, 0x5E, 0xC0, 0xA0, 0x10, 0xA2, 0x00,
                                     0xCA, 0xD0, 0xFD, 0x88, 0xD0, 0xF8, 0x4C, 0x10, 0x03 };
@@ -43,9 +57,7 @@ public:
 
 
 
-        machine.PowerCycle();
-        GuestSession::StartFromPowerOn (machine);
-        machine.RunCycles (kSettle);
+        PowerOnToTheBanner (machine);
 
         for (size_t i = 0; i < std::size (program); i++)
         {
@@ -83,9 +95,6 @@ public:
     //  that window.
     TEST_METHOD (OpenAppleReset_ReadsTheKeyWhileTheHoldIsOn)
     {
-        constexpr uint64_t  kPowerOn = 30'000'000;
-        constexpr uint32_t  kTick    = 1'000;
-
         TestMachine        machine ("Apple2cPlus");
         ButtonReads        sink;
         MachineObservers   observers;
@@ -97,9 +106,7 @@ public:
         sink.machine    = &machine;
         observers.input = &sink;
 
-        machine.PowerCycle();
-        GuestSession::StartFromPowerOn (machine);
-        machine.RunCycles (kPowerOn);
+        PowerOnToTheBanner (machine);
         machine.AttachObservers (observers);
 
         resetAt = machine.GetCpu()->GetTotalCycles();
@@ -108,8 +115,7 @@ public:
 
         for (uint32_t ran = 0; ran < Apple2eKeyboard::kResetHoldCycles && sink.readAt.empty(); ran += kTick)
         {
-            machine.RunCycles (kTick);
-            keyboard->TickResetHold (kTick);
+            RunOneTick (machine);
         }
 
         Assert::IsFalse (sink.readAt.empty(), L"ROM 05 reads $C061 within kResetHoldCycles");
@@ -119,59 +125,105 @@ public:
 
 
     //  ROM 05 turns the accelerator off when it finds Esc down, both at
-    //  power-on and on a reset. The setting presses Esc for the user.
-    TEST_METHOD (EscapeAtPowerOnOrReset_TurnsTheAcceleratorOff)
+    //  power-on and on a reset. The setting presses Esc for the user. The
+    //  reason is read at the banner, which ROM 05 prints after it reads Esc.
+    TEST_METHOD (PowerOn_LeavesTheAcceleratorOnByDefault)
     {
-        Assert::IsFalse (IsSlowAfterStart (true,  false), L"Default: the accelerator is on");
-        Assert::IsTrue  (IsSlowAfterStart (false, false), L"Turned off in the settings");
-        Assert::IsTrue  (IsSlowAfterStart (true,  true),  L"Esc held through a reset");
+        TestMachine  machine ("Apple2cPlus");
+
+
+
+        RunToTheBanner (machine);
+        Assert::IsFalse (IsAcceleratorOff (machine));
+    }
+
+
+    TEST_METHOD (EscapeAtPowerOn_TurnsTheAcceleratorOff)
+    {
+        TestMachine  machine ("Apple2cPlus", [] (MachineConfig & config) { config.accelerator = false; });
+
+
+
+        RunToTheBanner (machine);
+        Assert::IsTrue (IsAcceleratorOff (machine), L"Turned off in the settings");
+    }
+
+
+    TEST_METHOD (EscapeHeldThroughAReset_TurnsTheAcceleratorOff)
+    {
+        TestMachine  machine ("Apple2cPlus");
+
+
+
+        RunToTheBanner (machine);
+        Assert::IsFalse (IsAcceleratorOff (machine), L"on before the reset");
+
+        machine.HoldEscapeThroughReset();
+        machine.SoftReset();
+
+        GuestRun::RunUntil (machine, [this, &machine] ()
+        {
+            machine.GetRefs().iieKeyboard->TickResetHold (kTick);
+
+            return IsAcceleratorOff (machine);
+        }, kStartCap, L"off after the reset", kTick);
     }
 
 
 private:
 
-    static bool IsSlowAfterStart (bool isAcceleratorOn, bool isEscapeReset)
-    {
-        constexpr uint64_t  kBoot = 30'000'000;
-        constexpr uint32_t  kTick = 1'000;
+    static constexpr uint32_t  kTick = 1'000;
 
-        TestMachine  machine ("Apple2cPlus", [isAcceleratorOn] (MachineConfig & config) { config.accelerator = isAcceleratorOn; });
+
+    static void RunOneTick (TestMachine & machine)
+    {
+        machine.RunCycles (kTick);
+        machine.GetRefs().iieKeyboard->TickResetHold (kTick);
+    }
+
+
+    //  Counts down the time a key is down after a reset, as the shell does.
+    static void RunToTheBanner (TestMachine & machine)
+    {
+        constexpr int  kTicksPerLook = 50;
+
+        uint64_t  ran = 0;
 
 
 
         machine.PowerCycle();
         GuestSession::StartFromPowerOn (machine);
-        Run (machine, kBoot, kTick);
 
-        if (isEscapeReset)
+        while (!GuestRun::IsOnScreen (machine, kBanner) && ran < kStartCap)
         {
-            machine.HoldEscapeThroughReset();
-            machine.SoftReset();
-            Run (machine, kBoot, kTick);
+            for (int tick = 0; tick < kTicksPerLook; tick++)
+            {
+                RunOneTick (machine);
+            }
+
+            ran += kTick * kTicksPerLook;
         }
 
+        Assert::IsTrue (GuestRun::IsOnScreen (machine, kBanner), L"the ROM's banner");
+    }
+
+
+    static bool IsAcceleratorOff (TestMachine & machine)
+    {
         machine.GetAccelerator()->TakeSpeedSample();
-        Run (machine, kTick, kTick);
+        RunOneTick (machine);
 
         return machine.GetAccelerator()->GetSlowdownReason() == SlowdownReason::Off;
     }
 
-    static void Run (TestMachine & machine, uint64_t cycles, uint32_t tick)
-    {
-        for (uint64_t ran = 0; ran < cycles; ran += tick)
-        {
-            machine.RunCycles (tick);
-            machine.GetRefs().iieKeyboard->TickResetHold (tick);
-        }
-    }
 
     //  A sink that notes the cycle and value of each read of Open Apple.
     class ButtonReads : public IInputEventSink
     {
     public:
-        MachineHost *          machine = nullptr;
-        std::vector<uint64_t>  readAt;
-        std::vector<Byte>      values;
+        MachineHost           * machine = nullptr;
+        std::vector<uint64_t>   readAt;
+        std::vector<Byte>       values;
 
         void OnKbdDataRead    (Word, Byte, bool) override {}
         void OnKbdStrobe      (Word, Byte, bool) override {}
