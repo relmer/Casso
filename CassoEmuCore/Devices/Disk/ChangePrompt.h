@@ -227,9 +227,11 @@ struct ChangePrompt
                                               bool copyAlreadyWritten        = false);
 
     //  The notice shown when a flush found the file changed underneath it and
-    //  moved the guest's version to a file of its own.
+    //  moved the guest's version to a separate file. `isRemounted` is whether
+    //  the drive has the copy afterward, rather than no disk.
     static ChangePrompt  ComposeConflictReport (const std::string & imagePath, int drive,
-                                                const std::string & copyPath);
+                                                const std::string & copyPath,
+                                                bool isRemounted = true);
 
     //  The notice when the save before an insert of another file finds the
     //  disk's file changed by another program: the guest's version is written

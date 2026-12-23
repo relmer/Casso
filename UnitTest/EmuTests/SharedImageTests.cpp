@@ -1248,6 +1248,23 @@ public:
 
 
 
+    //  The report of a preserved copy when the bay is empty after it.
+    static void CheckSavedCopyReport (const ChangePrompt & report, const std::string & copy)
+    {
+        std::wstring  expected = L"Another program modified Loader.woz while it was mounted in Drive 1. Your disk has been saved as "
+                               + ChangePrompt::GetFileName (copy)
+                               + L". No changes were made to the other program's modified version of Loader.woz.";
+
+
+
+        Assert::AreEqual (std::wstring (L"Disk modified outside Casso"), report.title);
+        Assert::AreEqual (expected, report.message);
+        Assert::AreEqual ((size_t) 1, report.answers.size(), L"one answer");
+        Assert::AreEqual (std::wstring (L"Dismiss"), report.answers[0].label);
+    }
+
+
+
     //  The bay is ejected after the conflict's copy is posted. The eject ends
     //  the conflict: there is no reload and no question, and the copy is
     //  reported.
@@ -1256,7 +1273,6 @@ public:
         auto                 rig       = std::make_unique<SharedImageRig>();
         DeferredDiskIoQueue  queue;
         bool                 isEjected = false;
-        std::wstring         copyName;
 
 
 
@@ -1280,8 +1296,7 @@ public:
         Assert::IsTrue   (IsBitFlipped (*rig, rig->PreservedPaths()[0], 0), L"with the guest's write");
         Assert::AreEqual ((size_t) 1, rig->reports.size(), L"one report");
 
-        copyName = ChangePrompt::GetFileName (rig->PreservedPaths()[0]);
-        Assert::IsTrue   (rig->reports[0].message.find (copyName) != std::wstring::npos, L"which has the copy's name");
+        CheckSavedCopyReport (rig->reports[0], rig->PreservedPaths()[0]);
 
         rig->store.SetIoQueue (nullptr);
     }
@@ -1305,6 +1320,117 @@ public:
     TEST_METHOD (AnEjectDuringAConflictsCopyWithANewerChangeReportsTheCopy)
     {
         CheckEjectDuringCopy (ExternalChangeIntent::ReloadInPlace, true);
+    }
+
+
+
+    //  The copy is written, and a newer change is pending when the bay is
+    //  ejected. No pass has reported the copy, so the eject does.
+    TEST_METHOD (AnEjectAfterAConflictsCopyWithANewerChangeReportsTheCopy)
+    {
+        auto                 rig = std::make_unique<SharedImageRig>();
+        DeferredDiskIoQueue  queue;
+
+
+
+        StartConflict (*rig, queue);
+        RunOneJob     (queue);
+        rig->Stamp (kWozPath);
+        rig->FireAndSettle (kWozPath, ExternalChangeIntent::ReloadInPlace);
+        queue.RunAll();
+        Assert::IsTrue (rig->reports.empty(), L"nothing is reported while the change is pending");
+
+        rig->store.Eject (kSlot, kDrive, nullptr);
+        queue.RunAll();
+
+        Assert::IsFalse  (rig->store.IsMounted (kSlot, kDrive), L"the bay is empty");
+        Assert::AreEqual ((size_t) 1, rig->reports.size(), L"one report");
+        CheckSavedCopyReport (rig->reports[0], rig->PreservedPaths()[0]);
+
+        rig->store.SetIoQueue (nullptr);
+    }
+
+
+
+    //  A mount requested during the copy, with a newer change noted. The mount
+    //  replaces the disk before a pass can reload it, and reports the copy.
+    static void CheckMountWithNewerChange (const std::string & mountPath, const ChangePrompt & expected)
+    {
+        auto                 rig     = std::make_unique<SharedImageRig>();
+        DeferredDiskIoQueue  queue;
+        HRESULT              mounted = E_PENDING;
+
+
+
+        StartConflict (*rig, queue);
+        RunOneJob     (queue);
+
+        rig->Stamp (kWozPath);
+        rig->FireAndSettle (kWozPath, ExternalChangeIntent::ReloadInPlace);
+        rig->files[mountPath] = MakeWoz();
+        rig->Stamp (mountPath);
+        rig->store.Mount (kSlot, kDrive, mountPath, [&mounted] (HRESULT hr, const MountDiagnosis &) { mounted = hr; });
+        queue.RunAll();
+
+        AssertSucceeded  (mounted, L"the mount succeeds");
+        Assert::AreEqual (mountPath, rig->store.GetSourcePath (kSlot, kDrive), L"the bay is on the mounted file");
+        Assert::AreEqual ((size_t) 1, rig->PreservedPaths().size(), L"one copy is written");
+        Assert::AreEqual (std::string ("C:\\work\\Loader.20250829-134000-01.woz"), rig->PreservedPaths()[0]);
+        Assert::AreEqual ((size_t) 1, rig->reports.size(), L"one report");
+        Assert::AreEqual (expected.message, rig->reports[0].message);
+
+        rig->store.SetIoQueue (nullptr);
+    }
+
+
+
+    TEST_METHOD (AMountDuringAConflictsCopyWithANewerChangeReportsTheCopy)
+    {
+        static constexpr const char *  kOther = "C:\\work\\Other.woz";
+
+        CheckMountWithNewerChange (kOther, ChangePrompt::ComposeReplacedReport (kWozPath, kDrive, "C:\\work\\Loader.20250829-134000-01.woz", kOther));
+    }
+
+
+
+    TEST_METHOD (ARemountDuringAConflictsCopyWithANewerChangeReportsTheCopy)
+    {
+        CheckMountWithNewerChange (kWozPath, ChangePrompt::ComposeReloadReport (kWozPath, kDrive, false, std::string(), ChangeAuthor::AnotherProgram,
+                                                                                "C:\\work\\Loader.20250829-134000-01.woz", true));
+    }
+
+
+
+    //  The mount fails, so the disk is in the drive and the next pass reports
+    //  its copy with the reload.
+    TEST_METHOD (AFailedMountDuringAConflictsCopyLeavesTheReportToTheReload)
+    {
+        auto                 rig     = std::make_unique<SharedImageRig>();
+        DeferredDiskIoQueue  queue;
+        HRESULT              mounted = E_PENDING;
+
+
+
+        StartConflict (*rig, queue);
+        RunOneJob     (queue);
+
+        rig->Stamp (kWozPath);
+        rig->FireAndSettle (kWozPath, ExternalChangeIntent::ReloadInPlace);
+        rig->store.Mount (kSlot, kDrive, "C:\\work\\Missing.woz", [&mounted] (HRESULT hr, const MountDiagnosis &) { mounted = hr; });
+        queue.RunAll();
+
+        Assert::IsTrue (FAILED (mounted), L"the mount fails");
+        Assert::IsTrue (rig->reports.empty(), L"with no report");
+
+        rig->store.GetChangeMonitor().ApplyPendingReload();
+        queue.RunAll();
+        rig->store.Eject (kSlot, kDrive, nullptr);
+        queue.RunAll();
+
+        Assert::AreEqual ((size_t) 1, rig->reports.size(), L"the reload is the only report");
+        Assert::IsTrue   (rig->reports[0].message.find (L"Your disk has been renamed to") != std::wstring::npos, L"with the copy in it");
+
+        rig->store.SetIoQueue (nullptr);
     }
 
 

@@ -121,6 +121,7 @@ private:
     HRESULT         CheckInNoOtherBay    (MountJob & job);
     void            ReplaceBay           (const shared_ptr<MountJob> & job, std::function<void (HRESULT)> done);
     void            NoteKeptDisk         (MountJob & job, HRESULT hr);
+    void            NoteUnreportedCopy   (MountJob & job);
     void            ReportReplaceOutcome (int slot, int drive, const string & newPath, HRESULT hr,
                                           const FlushOutcome & outcome);
 

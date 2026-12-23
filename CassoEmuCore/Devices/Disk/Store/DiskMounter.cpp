@@ -175,6 +175,7 @@ void DiskMounter::ReplaceBay (const shared_ptr<MountJob> & job, std::function<vo
 
         if (SUCCEEDED (hrSave))
         {
+            NoteUnreportedCopy (*job);
             SwapInImage (m_bays.GetBay (job->slot, job->drive), std::move (*loaded), job->path, job->format);
         }
 
@@ -191,6 +192,32 @@ Error:
         }
 
         done (hr);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  NoteUnreportedCopy
+//
+//  A conflict's copy written before the mount, with no reload or question to
+//  report it, is reported with the mount, as one its save writes is.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DiskMounter::NoteUnreportedCopy (MountJob & job)
+{
+    const Entry  & entry = m_bays.GetBay (job.slot, job.drive);
+
+
+
+    if (entry.mounted && entry.sharedState.IsCopyUnreported() && job.outcome.movedTo.empty())
+    {
+        job.outcome.movedFrom = entry.path;
+        job.outcome.movedTo   = entry.sharedState.GetPreservedPath();
     }
 }
 

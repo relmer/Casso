@@ -145,6 +145,12 @@ public:
     bool  IsPreservedWritten  () const         { return m_preservedWritten; }
     void  SetPreservedWritten (bool written)    { m_preservedWritten = written; }
 
+    //  Whether the user has yet to get a report or a question about the copy
+    //  that was written. A later pass reports it with the reload; an eject or
+    //  a mount before that pass reports it instead.
+    bool  IsCopyUnreported    () const         { return m_isCopyUnreported; }
+    void  SetCopyUnreported   (bool unreported) { m_isCopyUnreported = unreported; }
+
     //  Whether the question standing over this bay was raised by an eject
     //  that has not happened yet.
     //
@@ -219,6 +225,7 @@ private:
     SaveFailureCause  m_askedCause        = SaveFailureCause::ExternalChange;
     std::string       m_preservedPath;
     bool              m_preservedWritten  = false;
+    bool              m_isCopyUnreported  = false;
     bool              m_ejectWhenAnswered = false;
 
     std::string            m_recoveryPath;

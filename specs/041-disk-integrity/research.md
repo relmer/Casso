@@ -2391,4 +2391,4 @@ With a queue that runs nothing until the test drains it: a spin-down save is pos
 
 **The stats in `IsRecoveryCopyIntact` run on the CPU thread.** They run only for an image that fails to serialize.
 
-**The wait for the guest's copy in a conflict moves to the I/O queue** (tasks.md T158). It is the one wait left that stalls a running machine. The drive is blocked while the copy runs, so a guest write cannot land between the copy and the repoint.
+**The wait for the guest's copy in a conflict moves to the I/O queue** (tasks.md T158). It is the one wait left that stalls a running machine. The disk is out of the drive while a conflict's copy runs before a reload, so a guest write cannot land in an image the reload replaces. For a `ChangeAction::KeepHeld` answer the disk stays in the drive and saves are delayed until the bay has the copy's path (owner, 2026-12-22): the answer can arrive with the motor on, and taking the disk out would cut off a sector the guest is writing. The image is not replaced, so the image is dirty after a write during the copy and the next save writes it to the copy.

@@ -99,6 +99,7 @@ void MountedImageState::ClearPreserved()
 {
     m_preservedPath.clear();
     m_preservedWritten = false;
+    m_isCopyUnreported = false;
 
     return;
 }

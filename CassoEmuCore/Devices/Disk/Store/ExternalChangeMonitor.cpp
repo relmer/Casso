@@ -591,8 +591,11 @@ void ExternalChangeMonitor::PreserveGuestCopyForConflict (DiskBay & entry, const
 //  another disk in the bay by then.
 //
 //  AN EJECT REQUESTED DURING THE COPY ENDS THE CONFLICT. The bay is about to be
-//  empty, so there is no reload and no question, and the copy is reported here, since the eject finds a clean disk and reports nothing. A
-//  dirty disk's copy is reported by the eject's save.
+//  empty, so there is no reload and no question.
+//
+//  The bay is marked as having an unreported copy until a reload or a question
+//  reports it. An eject or a mount before that reports it instead. A dirty
+//  disk's copy is reported by its next save.
 //
 //  THE CHANGE IS LEFT PENDING IN THREE CASES, and a later pass reads the file
 //  again. The image is dirty after a write during the copy, including one open
@@ -627,28 +630,23 @@ void ExternalChangeMonitor::FinishConflictCopy (ReloadJob & job, HRESULT hr, con
         entry->image->CommitPendingWrite();
 
         isClean   = !entry->image->IsDirty();
-        isCurrent = isClean && !m_bays.IsReplaying() && entry->sharedState.GetPending().lastSeenMs == job.lastSeenMs;
+        isCurrent = isClean && !entry->isEjecting && !m_bays.IsReplaying() && entry->sharedState.GetPending().lastSeenMs == job.lastSeenMs;
     }
     else if (entry != nullptr)
     {
         ReportFailedConflictCopy (*entry, hr, savePath);
     }
 
-    if (isClean && entry->isEjecting)
-    {
-        if (m_hooks.reportSink)
-        {
-            m_hooks.reportSink (job.slot, job.drive, ChangePrompt::ComposeConflictReport (entry->path, job.drive, savePath));
-        }
-    }
-    else if (isClean)
+    if (isClean)
     {
         ForgetResumeIntent (*entry, job);
 
-        if (isCurrent)
-        {
-            FinishChangedFile (*entry, job, DecideAction (job, false), true, savePath);
-        }
+        entry->sharedState.SetCopyUnreported (true);
+    }
+
+    if (isCurrent)
+    {
+        FinishChangedFile (*entry, job, DecideAction (job, false), true, savePath);
     }
 
     m_flusher.ResumeSaves (job.imageId);
@@ -782,4 +780,9 @@ void ExternalChangeMonitor::AskAboutChange (int slot, int drive, DiskBay & entry
                    ChangePrompt::Compose (entry.path, drive, action,
                                           reserved,
                                           entry.sharedState.IsPreservedWritten())));
+
+    if (entry.sharedState.IsAskOutstanding())
+    {
+        entry.sharedState.SetCopyUnreported (false);
+    }
 }

@@ -645,6 +645,7 @@ public:
     {
         const ChangePrompt  bar[] = {
             ChangePrompt::ComposeConflictReport ("Work.dsk", 0, "Work.x.dsk"),
+            ChangePrompt::ComposeConflictReport ("Work.dsk", 0, "Work.x.dsk", false),
             ChangePrompt::ComposeReloadReport ("Work.dsk", 0, false, "Apple //e",
                                                ChangeAuthor::CassoCli, "Work.x.dsk", true),
             ChangePrompt::ComposeReloadReport ("Work.dsk", 0, true, "Apple //e",

@@ -366,20 +366,22 @@ ChangePrompt ChangePrompt::ComposeReloadReport (const std::string & imagePath, i
 ////////////////////////////////////////////////////////////////////////////////
 
 ChangePrompt ChangePrompt::ComposeConflictReport (const std::string & imagePath, int drive,
-                                                  const std::string & copyPath)
+                                                  const std::string & copyPath,
+                                                  bool isRemounted)
 {
     ChangePrompt  prompt;
-    std::wstring  file  = GetFileName (imagePath);
-    std::wstring  where = DriveLabel (drive);
-    std::wstring  copy  = GetFileName (copyPath);
+    std::wstring  file    = GetFileName (imagePath);
+    std::wstring  where   = DriveLabel (drive);
+    std::wstring  copy    = GetFileName (copyPath);
+    std::wstring  outcome = isRemounted ? L"renamed to " + copy + L" and remounted in " + where
+                                        : L"saved as " + copy;
 
 
 
     prompt.title   = L"Disk modified outside Casso";
 
     prompt.message = L"Another program modified " + file + L" while it was mounted in "
-                   + where + L". Your disk has been renamed to " + copy
-                   + L" and remounted in " + where
+                   + where + L". Your disk has been " + outcome
                    + L". No changes were made to the other program's modified version "
                      L"of " + file + L".";
 

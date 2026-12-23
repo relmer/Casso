@@ -212,6 +212,8 @@ void DiskImageStore::FinishEject (int slot, int drive, uint64_t imageId, HRESULT
     bool     isSame    = entry.mounted && (entry.image == nullptr || entry.image->GetImageId() == imageId || entry.isEjecting);
     bool     isWaiting = false;
     bool     isSaved   = false;
+    string   original;
+    string   copy;
 
 
 
@@ -238,6 +240,12 @@ void DiskImageStore::FinishEject (int slot, int drive, uint64_t imageId, HRESULT
         //  image sits in, and there is no finding that from a cleared path.
         m_watches.EndWatching (slot, drive);
 
+        if (entry.sharedState.IsCopyUnreported())
+        {
+            original = entry.path;
+            copy     = entry.sharedState.GetPreservedPath();
+        }
+
         //  In memory while reverse execution may put it back.
         m_media.RetireBay (entry);
 
@@ -246,6 +254,12 @@ void DiskImageStore::FinishEject (int slot, int drive, uint64_t imageId, HRESULT
         EmitBayChange (slot, drive, BayChange::Ejected);
 
         m_bays.NotifyMediaChanged();
+
+        //  A conflict's copy that no reload or question reported.
+        if (!copy.empty() && m_hooks.reportSink)
+        {
+            m_hooks.reportSink (slot, drive, ChangePrompt::ComposeConflictReport (original, drive, copy, false));
+        }
     }
 }
 
