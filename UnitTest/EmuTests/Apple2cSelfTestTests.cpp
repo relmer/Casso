@@ -17,8 +17,7 @@ using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 //
 //  Both Apple keys down during a reset start the self-test in the //c's ROM,
 //  which passes on a //c and a //c Plus, with memory expansion and without.
-//  The keys are pressed as EmulatorShell::RequestReset presses them. The test
-//  runs for seconds of emulated time, which is why it is not a unit test.
+//  The keys are pressed as EmulatorShell::RequestReset presses them.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -67,32 +66,16 @@ public:
     {
         AssertSelfTestPasses ("Apple2c", 1024);
     }
-};
 
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  Apple2cPlusSelfTestTests
-//
-//  The same self-test in the //c Plus's ROM.
-//
-////////////////////////////////////////////////////////////////////////////////
-
-TEST_CLASS (Apple2cPlusSelfTestTests)
-{
-public:
 
     TEST_METHOD (Apple2cPlus_BothAppleKeysPassTheSelfTest)
     {
-        Apple2cSelfTestTests::AssertSelfTestPasses ("Apple2cPlus", 0);
+        AssertSelfTestPasses ("Apple2cPlus", 0);
     }
 
 
     TEST_METHOD (Apple2cPlus_WithMemoryExpansion_BothAppleKeysPassTheSelfTest)
     {
-        Apple2cSelfTestTests::AssertSelfTestPasses ("Apple2cPlus", 1024);
+        AssertSelfTestPasses ("Apple2cPlus", 1024);
     }
 };

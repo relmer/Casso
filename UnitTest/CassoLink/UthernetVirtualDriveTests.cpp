@@ -1,20 +1,21 @@
 #include "Pch.h"
 
-#include "EhmTestHelper.h"
-#include "FakeDiskFileIo.h"
-#include "GuestSession.h"
-#include "KeystrokeInjector.h"
-#include "Machines/Apple2/Common/NibbleFormat.h"
-#include "TestMachine.h"
+#include "../EhmTestHelper.h"
+#include "../EmuTests/FakeDiskFileIo.h"
+#include "../EmuTests/GuestProgramRig.h"
+#include "../EmuTests/GuestSession.h"
+#include "../EmuTests/KeystrokeInjector.h"
+#include "../EmuTests/TestMachine.h"
+#include "../NetworkTests/FakeHostNetwork.h"
+#include "InMemoryCassoLinkFolder.h"
+#include "MachineSocketStream.h"
 #include "CassoLink/CassoLinkHost.h"
 #include "CassoLink/CassoLinkProDosDisk.h"
-#include "CassoLink/InMemoryCassoLinkFolder.h"
 #include "CassoLink/LinkProgram.h"
-#include "CassoLink/MachineSocketStream.h"
 #include "CassoLink/Host/CassoLinkVirtualDrives.h"
 #include "Core/TextEncoding.h"
+#include "Machines/Apple2/Common/NibbleFormat.h"
 #include "Machines/Apple2/Common/ProDosSkeleton.h"
-#include "NetworkTests/FakeHostNetwork.h"
 
 using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 
@@ -24,10 +25,11 @@ using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  CassoLinkUthernetVirtualDriveTests
+//  UthernetVirtualDriveTests
 //
-//  The CassoLink ProDOS disk made for an Uthernet II, booted on an emulated
-//  enhanced //e with the card in slot 3. The PC connects to the card's
+//  The CassoLink ProDOS disk made for an Uthernet II, with ProDOS from the
+//  committed Merlin Pro disk, booted on an emulated enhanced //e with the card
+//  in slot 3. The PC connects to the card's
 //  socket during the installer's ten seconds and serves an image as drive 1:
 //  the installer prints the drives' slot, CAT lists the drive's volume, and
 //  a program saved to it is in the image on the PC.
@@ -37,7 +39,7 @@ using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-TEST_CLASS (CassoLinkUthernetVirtualDriveTests)
+TEST_CLASS (UthernetVirtualDriveTests)
 {
 public:
 
@@ -45,7 +47,7 @@ public:
     static constexpr uint16_t      kPort        = 26504;
     static constexpr int           kCardSlot    = 3;
     static constexpr uint64_t      kListenCap   = 100'000'000ULL;   // ProDOS's boot, then the installer's listen
-    static constexpr uint64_t      kStepCap     = 100'000'000ULL;   // each step, with a call's four tries to spare
+    static constexpr uint64_t      kStepCap     = 100'000'000ULL;   // each step, enough for a call sent four times
     static constexpr DWORD         kServeMs     = 20;
 
 
@@ -160,7 +162,7 @@ public:
         options.slot            = kCardSlot;
         options.network.address = { 127, 0, 0, 1 };
         options.network.port    = kPort;
-        AssertSucceeded (CassoLinkProDosDisk::Make (GuestSession::RequireProDosUsersDisk(), "Users.dsk", options, CassoLinkProDosDisk::k140KBlocks, disk));
+        AssertSucceeded (CassoLinkProDosDisk::Make (GuestProgramRig::OpenFixture (GuestProgramRig::kProDosFixture), "Users.dsk", options, CassoLinkProDosDisk::k140KBlocks, disk));
 
         GuestSession::Mount (machine, disk);
 
