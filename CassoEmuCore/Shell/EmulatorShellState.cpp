@@ -257,7 +257,17 @@ HRESULT EmulatorShell::LoadMachineStateBytes (
     CHRF (hr, outError = MachineStateFile::MakeError ("cards not available", std::format ("The state was saved with cards that can't be built here. {}", problem).c_str()));
 
     isOtherMachine = contents.machineName != m_machine.GetCurrentMachineName();
-    isOtherCards   = savedCards != currentCards;
+
+    // The running machine has other cards than settings do after an automatic
+    // state or a state file with other cards was loaded.
+    if (!isOtherMachine)
+    {
+        currentCards = MachineCards::Write (m_machine.GetConfig());
+    }
+
+    // A state from before disk images were in it uses the files its cards list.
+    isOtherCards = contents.hasImages ? MachineCards::RemoveImages (savedCards) != MachineCards::RemoveImages (currentCards)
+                                      : savedCards != currentCards;
 
     if (isOtherCards)
     {
@@ -314,6 +324,11 @@ HRESULT EmulatorShell::LoadMachineStateBytes (
     m_renderer->PublishFramebuffer();
 
 Error:
+    if (isSwitched)
+    {
+        QueueImageNotices();
+    }
+
     if (FAILED (hr) && isSwitched)
     {
         outError.detail += " The machine that saved the state is open now, and nothing was loaded into it.";
@@ -600,7 +615,9 @@ void EmulatorShell::ResumeAutoState (bool isStartup)
     // this state again. Its history starts again once the state is in.
     if (cards == ResumeCards::Saved)
     {
+        m_isLoadingStateSwitch = true;
         hr = m_machineManager->SwitchMachine (m_machine.GetCurrentMachineName(), savedCards);
+        m_isLoadingStateSwitch = false;
         CHRF (hr, error = MachineStateFile::MakeError ("machine not opened", "The machine could not be built with the cards it was saved with."));
 
         m_debugger->GetHistory().StopRecording();

@@ -93,7 +93,8 @@ Error:
 //
 //  Sony35BlockDisk::MountSaved
 //
-//  Any size other than 800K or 400K is bad data.
+//  A 3.5-inch disk is saved with the size it was inserted with, so any other
+//  size is a Casso bug.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -110,7 +111,7 @@ HRESULT Sony35BlockDisk::MountSaved (const SavedImage & saved, std::shared_ptr<c
 
     blocks = m_media.GetBlockCount();
     isFit  = blocks == Gcr35Track::kBlocksTwoSides || blocks == Gcr35Track::kBlocksOneSide;
-    CBREx (isFit, HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));
+    CBRAEx (isFit, HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));
 
     m_isInMemory = true;
     m_sides      = (blocks == Gcr35Track::kBlocksTwoSides) ? s_kSides : 1;

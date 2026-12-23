@@ -86,10 +86,10 @@ public:
                               { { kScsiSlot,    kpszAppleScsiCardDevice, MakeScsiPorts (kScsiId, kFloppyPath) },
                                 { kProFileSlot, kpszProFileCardDevice,   profile } }, io);
 
-        for (const std::wstring & problem : machine.GetStorage().GetBlockMediaProblems())
+        for (const BlockMediaProblem & problem : machine.GetStorage().GetBlockMediaProblems())
         {
-            saw140 = saw140 || problem.find (L"SCSI ID 6: The image is a 140K floppy disk image") != std::wstring::npos;
-            saw800 = saw800 || problem.find (L"ProFile: The image is a 800K floppy disk image") != std::wstring::npos;
+            saw140 = saw140 || problem.text.find (L"SCSI ID 6: The image is a 140K floppy disk image") != std::wstring::npos;
+            saw800 = saw800 || problem.text.find (L"ProFile: The image is a 800K floppy disk image") != std::wstring::npos;
         }
 
         Assert::AreEqual ((size_t) 2, machine.GetStorage().GetBlockMediaProblems().size());

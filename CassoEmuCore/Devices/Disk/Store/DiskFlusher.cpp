@@ -209,6 +209,50 @@ bool DiskFlusher::AskAboutConflict (DiskBay & entry, const string & copyPath)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  DiskFlusher::SaveBesideReadOnly
+//
+//  The guest's writes are in the image and its file became read-only since, such
+//  as between a state's save and its load. The disk moves to a new file. After a
+//  failure the writes are in memory for the next flush.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT DiskFlusher::SaveBesideReadOnly (DiskBay & entry)
+{
+    HRESULT           hr         = S_OK;
+    WriteProtectInfo  info       = entry.image->GetWriteProtectInfo();
+    bool              isReadOnly = (info.readOnlyFile || info.noPermission) && entry.sharedState.GetIdentity().recorded;
+    string            original   = entry.path;
+    string            path;
+
+
+
+    BAIL_OUT_IF (!isReadOnly, S_OK);
+
+    hr = m_files.SaveLoadedImage (entry, path);
+    CHRN (hr, DiskStoreMessages::FormatFlushLossMessage (original, hr, string()).c_str());
+
+    hr = m_repoint.RepointBayToFile (entry.slot, entry.drive, path);
+    CHRA (hr);
+
+    entry.image->SetFileWriteProtect (false, false);
+
+    if (m_hooks.reportSink)
+    {
+        m_hooks.reportSink (entry.slot, entry.drive, ChangePrompt::ComposeReadOnlyReport (original, entry.drive, path));
+    }
+
+Error:
+    return hr;
+}
+
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  FlushEntry
 //
 //  Centralized flush helper. Dispatches through SetFlushSink when the test
@@ -251,6 +295,9 @@ HRESULT DiskFlusher::FlushEntry (DiskBay & entry, FlushMoment moment)
 
     if (entry.image->IsWriteProtected())
     {
+        hr = SaveBesideReadOnly (entry);
+        CHR (hr);
+
         entry.image->ClearDirty();
         BAIL_OUT_IF (true, S_OK);
     }

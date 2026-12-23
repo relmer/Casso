@@ -336,7 +336,7 @@ void MachineStorage::InsertStartupFloppies()
 
         if (FAILED (hr))
         {
-            m_blockMediaProblems.push_back (std::format (L"{}: {}", floppy.where, error));
+            m_blockMediaProblems.push_back ({ std::format (L"{}: {}", floppy.where, error), BlockMediaProblem::Drive { false, floppy.slot, floppy.drive } });
         }
     }
 }
@@ -781,6 +781,68 @@ void MachineStorage::BindDiskDrives()
         }
     }
 }
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  MachineStorage::GetCardProblems
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::vector<std::wstring> MachineStorage::GetCardProblems() const
+{
+    std::vector<std::wstring>  problems;
+
+
+
+    for (const BlockMediaProblem & problem : m_blockMediaProblems)
+    {
+        if (!problem.drive.has_value())
+        {
+            problems.push_back (problem.text);
+        }
+    }
+
+    return problems;
+}
+
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  MachineStorage::GetImageProblems
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::vector<std::wstring> MachineStorage::GetImageProblems()
+{
+    std::vector<std::wstring>    problems;
+    const ISavedImageDrive     * drive    = nullptr;
+
+
+
+    for (const BlockMediaProblem & problem : m_blockMediaProblems)
+    {
+        if (problem.drive.has_value())
+        {
+            drive = FindImageDrive (problem.drive->isHardDisk, problem.drive->slot, problem.drive->drive);
+
+            if (drive == nullptr || !drive->HasImage())
+            {
+                problems.push_back (problem.text);
+            }
+        }
+    }
+
+    return problems;
+}
+
 
 
 

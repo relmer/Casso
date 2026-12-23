@@ -81,6 +81,33 @@ public:
 
 
     //  The state's disk is in the drive until the user picks the file.
+    //  The file became read-only after the save, so it can't take the writes
+    //  the save had.
+    TEST_METHOD (UnflushedWritesForAReadOnlyFileGoToANewFile)
+    {
+        SharedImageRig  rig;
+        Saved           saved    = Save (rig, kImagePath);
+        vector<Byte>    original = saved.bytes;
+
+
+
+        saved.bytes.assign (saved.bytes.size(), kNewFill);
+
+        Restore (rig, kSlot, kImagePath, saved, true);
+        rig.store.GetImage (kSlot, kDrive)->SetFileWriteProtect (true, false);
+        AssertSucceeded (rig.store.GetFlusher().Flush (kSlot, kDrive));
+
+        Assert::AreEqual<size_t> (1, rig.PreservedPaths().size());
+        Assert::IsTrue   (original == rig.files[kImagePath], L"the read-only file isn't written");
+        Assert::IsTrue   (saved.bytes == rig.files[rig.PreservedPaths()[0]]);
+        Assert::AreEqual (rig.PreservedPaths()[0], rig.store.GetSourcePath (kSlot, kDrive));
+        Assert::AreEqual<size_t> (1, rig.reports.size());
+        Assert::IsTrue   (rig.reports[0].message.find (L"is read-only. Your disk has been saved as ") != std::wstring::npos);
+        Assert::IsFalse  (rig.store.GetImage (kSlot, kDrive)->IsWriteProtected());
+        Assert::IsFalse  (rig.store.GetImage (kSlot, kDrive)->IsDirty());
+    }
+
+
     TEST_METHOD (AChangedFileIsOffered)
     {
         SharedImageRig  rig;

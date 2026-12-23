@@ -98,6 +98,7 @@ public:
 
 private:
     HRESULT  FlushEveryBay         (FlushMoment moment);
+    HRESULT  SaveBesideReadOnly    (DiskBay & entry);
     void     ReportPreserveFailure (DiskBay & entry, FlushMoment moment,
                                     const string & attemptedPath, HRESULT hrKeep,
                                     const string & original);

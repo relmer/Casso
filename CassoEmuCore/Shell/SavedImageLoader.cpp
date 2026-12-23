@@ -34,7 +34,7 @@ SavedImageLoader::SavedImageLoader (MachineStorage & storage, const std::vector<
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-HRESULT SavedImageLoader::Collect (MachineStorage & storage, std::vector<SavedImage> & outImages, StateSaveProgress * progress)
+HRESULT SavedImageLoader::Collect (MachineStorage & storage, std::vector<SavedImage> & outImages, std::string & outUnread, StateSaveProgress * progress)
 {
     HRESULT  hr    = S_OK;
     int      count = 0;
@@ -42,6 +42,7 @@ HRESULT SavedImageLoader::Collect (MachineStorage & storage, std::vector<SavedIm
 
 
     outImages.clear();
+    outUnread.clear();
 
     storage.VisitImageDrives ([&count] (ISavedImageDrive & drive, bool, int, int) { count += drive.HasImage() ? 1 : 0; });
 
@@ -50,7 +51,7 @@ HRESULT SavedImageLoader::Collect (MachineStorage & storage, std::vector<SavedIm
         progress->SetImages (count);
     }
 
-    storage.VisitImageDrives ([&hr, &outImages, progress] (ISavedImageDrive & drive, bool, int slot, int index)
+    storage.VisitImageDrives ([&hr, &outImages, &outUnread, progress] (ISavedImageDrive & drive, bool, int slot, int index)
     {
         SavedImage  image;
 
@@ -66,6 +67,11 @@ HRESULT SavedImageLoader::Collect (MachineStorage & storage, std::vector<SavedIm
         hr          = drive.SaveImage (image);
 
         outImages.push_back (std::move (image));
+
+        if (FAILED (hr))
+        {
+            outUnread = drive.GetImagePath();
+        }
 
         if (progress != nullptr)
         {
@@ -112,7 +118,7 @@ HRESULT SavedImageLoader::Prepare()
             }
         });
 
-        CBREx (found != nullptr, HRESULT_FROM_WIN32 (ERROR_NOT_FOUND));
+        CBRAEx (found != nullptr, HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));
 
         hr = image.image->Unpack (content);
         CHR (hr);

@@ -219,6 +219,11 @@ struct ChangePrompt
     static ChangePrompt  ComposeConflictReport (const std::string & imagePath, int drive,
                                                 const std::string & copyPath);
 
+    //  The notice for a disk whose writes its file can't take, since the file
+    //  is read-only, after the disk moved to a new file.
+    static ChangePrompt  ComposeReadOnlyReport (const std::string & imagePath, int drive,
+                                                const std::string & copyPath);
+
     //  The failure shown when a copy could not be written.
     //
     //  IT CARRIES THE PATH IT TRIED AND WHAT THE SYSTEM SAID, and offers

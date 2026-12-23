@@ -3,10 +3,12 @@
 #include "Devices/BlockDevice/BlockDeviceCatalog.h"
 #include "Devices/BlockDevice/BlockDeviceMedia.h"
 #include "Devices/Disk/ISavedImageDrive.h"
+#include "Devices/Disk/PackedImage.h"
 #include "Devices/Floppy35/Sony35Drive.h"
 #include "EmuTests/FakeDiskFileIo.h"
 #include "EmuTests/TestMachine.h"
 #include "EmuTests/Woz35Builder.h"
+#include "EhmTestHelper.h"
 #include "Floppy35Tests/Sony35TestDrive.h"
 #include "HResultAssert.h"
 #include "Shell/MachineStateFile.h"
@@ -289,6 +291,133 @@ public:
     }
 
 
+    TEST_METHOD (AnImageThatDoesNotUnpackIsADamagedFile)
+    {
+        FakeDiskFileIo        io;
+        MachineStateContents  contents;
+
+
+
+        AddHardDisk (io, kScsiPath, kBlocks);
+
+        TestMachine  machine ("Apple2eEnhanced", TestMachine::Slots::Empty, { MakeScsiCard (kScsiPath) }, io);
+
+        contents                 = BuildContents (machine);
+        contents.images[0].image = MakeImage (kBlocks * kBlock, false);
+
+        CheckDamagedFile (machine, contents);
+    }
+
+
+    //  An image that is part of a block long.
+    TEST_METHOD (AnImageOfPartOfABlockIsADamagedFile)
+    {
+        FakeDiskFileIo        io;
+        MachineStateContents  contents;
+
+
+
+        AddHardDisk (io, kScsiPath, kBlocks);
+
+        TestMachine  machine ("Apple2eEnhanced", TestMachine::Slots::Empty, { MakeScsiCard (kScsiPath) }, io);
+
+        contents                 = BuildContents (machine);
+        contents.images[0].image = MakeImage (kBlock + 1, true);
+
+        CheckDamagedFile (machine, contents);
+    }
+
+
+    //  Casso doesn't write either state, so each load asserts too.
+    TEST_METHOD (AnImageThatDoesNotFitItsDriveIsADamagedFile)
+    {
+        FakeDiskFileIo        io;
+        MachineStateContents  contents;
+
+
+
+        AddFile (io, kOldPath, kOldMark);
+
+        TestMachine  machine ("Apple2eEnhanced", TestMachine::Slots::Empty,
+                              { { kUniDiskSlot, kpszLironCardDevice, { PortConfig { .device = kpszUniDisk35Device, .image = kOldPath } } } }, io);
+
+        contents                 = BuildContents (machine);
+        contents.images[0].image = MakeImage (kBlock, true);
+
+        {
+            UnitTestHelpers::ExpectedEhmAssert  expect;
+
+            CheckDamagedFile (machine, contents);
+        }
+
+        contents                = BuildContents (machine);
+        contents.images[0].slot = kScsiSlot;
+
+        {
+            UnitTestHelpers::ExpectedEhmAssert  expect;
+
+            CheckDamagedFile (machine, contents);
+        }
+
+        Assert::AreEqual (kOldMark, Sony35TestDrive::ReadMark (*machine.GetStorage().FindFloppy35 (kUniDiskSlot, 0)));
+    }
+
+
+    //  The blocks the guest hasn't read aren't in memory until something reads
+    //  the whole disk, as a state save does.
+    TEST_METHOD (AStateIsSavedWithoutTheFileOnceTheDiskIsInMemory)
+    {
+        FakeDiskFileIo     io;
+        std::vector<Byte>  bytes;
+        MachineStateError  error;
+
+
+
+        AddHardDisk (io, kScsiPath, kBlocks);
+
+        TestMachine  machine ("Apple2eEnhanced", TestMachine::Slots::Empty, { MakeScsiCard (kScsiPath) }, io);
+
+        io.files.clear();
+        Assert::IsTrue   (FAILED (MachineStateFile::Build (machine, bytes, error)));
+        Assert::AreEqual (std::string ("\"Scsi.hdv\" couldn't be read, so the state was not saved."), error.detail);
+
+        AddHardDisk     (io, kScsiPath, kBlocks);
+        AssertSucceeded (MachineStateFile::Build (machine, bytes, error), L"Build");
+
+        io.files.clear();
+        io.stamps.clear();
+        AssertSucceeded (MachineStateFile::Build (machine, bytes, error), L"the state is saved from memory");
+    }
+
+
+    //  The state has the disk, so a notice about its file isn't displayed.
+    TEST_METHOD (AMissingImageThatTheStateHasIsNotAProblem)
+    {
+        FakeDiskFileIo              io;
+        FakeDiskFileIo              empty;
+        std::vector<Byte>           bytes;
+        std::vector<RestoredImage>  restored;
+
+
+
+        AddHardDisk (io, kScsiPath, kBlocks);
+
+        {
+            TestMachine  source ("Apple2eEnhanced", TestMachine::Slots::Empty, { MakeScsiCard (kScsiPath) }, io);
+
+            bytes = Build (source);
+        }
+
+        TestMachine  target ("Apple2eEnhanced", TestMachine::Slots::Empty, { MakeScsiCard (kScsiPath) }, empty);
+
+        Assert::AreEqual ((size_t) 1, target.GetStorage().GetImageProblems().size());
+        Assert::AreEqual ((size_t) 1, target.GetStorage().GetBlockMediaProblems().size());
+
+        AssertSucceeded  (Load (target, bytes, restored), L"Load");
+        Assert::AreEqual ((size_t) 0, target.GetStorage().GetImageProblems().size());
+    }
+
+
     //  The machine's configuration doesn't get a 3.5-inch disk inserted while
     //  the machine runs, so a machine built from it has an empty drive.
     TEST_METHOD (AThreePointFiveInchDiskInsertedWhileRunningComesBack)
@@ -529,6 +658,55 @@ private:
 
         AssertSucceeded (hr, L"Build");
         return bytes;
+    }
+
+
+    static MachineStateContents BuildContents (TestMachine & machine)
+    {
+        std::vector<Byte>     bytes    = Build (machine);
+        MachineStateContents  contents;
+        MachineStateError     error;
+
+
+
+        AssertSucceeded (MachineStateFile::Parse (bytes, contents, error), L"Parse");
+        return contents;
+    }
+
+
+    //  An image of `bytes` zeros, or one whose packed bytes don't unpack.
+    static std::shared_ptr<const PackedImage> MakeImage (size_t bytes, bool isGood)
+    {
+        std::shared_ptr<const PackedImage>  packed;
+        std::shared_ptr<PackedImage>        damaged;
+
+
+
+        AssertSucceeded (PackedImage::Pack (std::vector<Byte> (bytes, 0), packed), L"Pack");
+
+        if (!isGood)
+        {
+            damaged         = std::make_shared<PackedImage> (*packed);
+            damaged->packed = std::vector<Byte> (kBlock, 0x5A);
+            packed          = damaged;
+        }
+
+        return packed;
+    }
+
+
+    static void CheckDamagedFile (TestMachine & machine, const MachineStateContents & contents)
+    {
+        std::vector<RestoredImage>  restored;
+        MachineStateError           error;
+
+
+
+        Assert::IsTrue   (FAILED (MachineStateFile::Apply (machine, contents, restored, error)));
+        Assert::AreEqual (std::string ("damaged state file"), error.label);
+        Assert::AreEqual (std::string ("The state file is incomplete or was modified."), error.detail);
+        Assert::IsTrue   (restored.empty());
+        machine.GetStorage().VisitImageDrives ([] (ISavedImageDrive & drive, bool, int, int) { Assert::IsTrue (!drive.HasImage() || !drive.IsInMemory()); });
     }
 
 

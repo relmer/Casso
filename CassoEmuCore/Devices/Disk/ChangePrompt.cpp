@@ -381,6 +381,32 @@ ChangePrompt ChangePrompt::ComposeConflictReport (const std::string & imagePath,
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  ChangePrompt::ComposeReadOnlyReport
+//
+////////////////////////////////////////////////////////////////////////////////
+
+ChangePrompt ChangePrompt::ComposeReadOnlyReport (const std::string & imagePath, int drive,
+                                                  const std::string & copyPath)
+{
+    ChangePrompt  prompt;
+
+
+
+    prompt.title   = L"Disk is read-only";
+    prompt.message = GetFileName (imagePath) + L" is read-only. Your disk has been saved as "
+                   + GetFileName (copyPath) + L" and remounted in " + DriveLabel (drive) + L".";
+
+    prompt.answers.push_back (PromptAnswer { L"Dismiss", ChangeAction::Ignore });
+
+    return prompt;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  ChangePrompt::ComposeSaveFailure
 //
 //  A copy that could not be written.

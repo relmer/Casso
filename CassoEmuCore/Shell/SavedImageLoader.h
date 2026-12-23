@@ -70,10 +70,13 @@ class SavedImageLoader
 public:
     SavedImageLoader (MachineStorage & storage, const std::vector<SavedImage> & images);
 
-    static HRESULT  Collect (MachineStorage & storage, std::vector<SavedImage> & outImages, StateSaveProgress * progress);
+    //  `outUnread` is the path of the disk that failed. A disk whose file
+    //  can't be read is saved when all of it is in memory.
+    static HRESULT  Collect (MachineStorage & storage, std::vector<SavedImage> & outImages, std::string & outUnread, StateSaveProgress * progress);
 
-    //  Unpacks each image, and fails when the machine doesn't have a drive for
-    //  one. Doesn't change the machine.
+    //  Unpacks each image, without a change to the machine. A bad image fails
+    //  with ERROR_INVALID_DATA. The machine has the cards the state was saved
+    //  with, so an image without a drive is a Casso bug.
     HRESULT  Prepare ();
 
     //  Writes pending changes to the files of the disks in the drives, as

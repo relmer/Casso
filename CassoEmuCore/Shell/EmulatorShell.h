@@ -563,6 +563,7 @@ private:
     void    QueueUthernetNotices            ();
     void    QueueNotice                     (std::wstring text);
     void    QueueBlockMediaNotices          ();
+    void    QueueImageNotices               ();
     HRESULT InitializeUiShell               ();
     HRESULT WireUiShellChromeAndThemes      ();
     void    RestoreColorTextPref            ();

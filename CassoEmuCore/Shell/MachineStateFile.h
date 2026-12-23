@@ -156,8 +156,7 @@ public:
     static HRESULT  Apply (MachineHost & machine, const MachineStateContents & contents, MachineStateError & outError);
 
     //  `outImages` gets each hard disk and 3.5-inch disk the state has the
-    //  image of. After a changed file of a hard disk was used, the machine
-    //  needs a restart.
+    //  image of, and what became of its file.
     static HRESULT  Apply (MachineHost & machine, const MachineStateContents & contents, std::vector<RestoredImage> & outImages, MachineStateError & outError);
 
     //  The file's disk images, checked with no machine, so a load fails on a
@@ -171,6 +170,8 @@ public:
     static std::wstring  MakeDefaultFileName (const std::wstring & machineName, const SYSTEMTIME & time);
 
 private:
+    static MachineStateError  MakeDiskError (HRESULT hr);
+
     static constexpr size_t    kMagicSize                  = 8;
     static constexpr uint16_t  kFirstVersionWithThumbnail  = 2;
     static constexpr uint16_t  kFirstVersionWithIdentity   = 3;

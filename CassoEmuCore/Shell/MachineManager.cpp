@@ -614,6 +614,12 @@ HRESULT MachineManager::SwitchMachine (const std::wstring & machineName, const s
         m_shell.ResumeAutoState (false);
     }
 
+    // A switch for a state displays these once the state is loaded.
+    if (!m_shell.m_isLoadingStateSwitch)
+    {
+        m_shell.QueueImageNotices();
+    }
+
     // The new machine's history starts here, built, power cycled and with
     // its disks in.
     m_shell.m_debugger->GetHistory().StartRecording();

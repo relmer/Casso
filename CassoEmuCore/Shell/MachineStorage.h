@@ -27,6 +27,33 @@ struct TrackCopy;
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  BlockMediaProblem
+//
+//  `drive` is the drive whose image did not attach, and is empty for a problem
+//  with the card.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+struct BlockMediaProblem
+{
+    struct Drive
+    {
+        bool  isHardDisk = true;
+        int   slot       = 0;
+        int   drive      = 0;
+    };
+
+    std::wstring          text;
+    std::optional<Drive>  drive;
+};
+
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  MachineStorage
 //
 //  A machine's disks outside the 5.25-inch drive bays: its hard disks and
@@ -60,9 +87,15 @@ public:
     IDiskFileIo       & GetBlockMediaFileIo ();
     WriteProtectInfo    ProbeBlockMedia     (const std::string & path) const;
 
-    //  Why an image the machine file lists did not attach, one line each, for
-    //  a notice; cleared at each build.
-    std::vector<std::wstring>  & GetBlockMediaProblems() noexcept { return m_blockMediaProblems; }
+    //  Why an image the machine file lists did not attach, and other problems
+    //  with a storage card, one line each, for a notice; cleared at each build.
+    std::vector<BlockMediaProblem>  & GetBlockMediaProblems() noexcept { return m_blockMediaProblems; }
+
+    //  The problems with a card, and the ones with an image whose drive has no
+    //  disk now. A saved state can have put the disk in the drive after the
+    //  build.
+    std::vector<std::wstring>  GetCardProblems  () const;
+    std::vector<std::wstring>  GetImageProblems ();
 
     //  Where the stock hard disk image is made and found; with none, an
     //  HD20SC that lists "stock" has no image.
@@ -236,7 +269,7 @@ private:
     std::unique_ptr<IDiskFileIo>        m_hostBlockFileIo;
     IDiskFileIo                       * m_blockFileIo = nullptr;
     WriteProtectProbe                   m_blockProbe;
-    std::vector<std::wstring>           m_blockMediaProblems;
+    std::vector<BlockMediaProblem>      m_blockMediaProblems;
     std::string                         m_stockImageFolder;
     HardDiskReturnListener              m_hardDiskReturnListener;
     ImageListener                       m_imageListener;

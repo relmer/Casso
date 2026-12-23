@@ -1083,7 +1083,7 @@ public:
         Assert::AreEqual (SiderCard::k10MbHeads, Sider (machine).GetDrive().GetHeads());
         Assert::AreEqual (std::string (kpszSider10Device), FindPort (machine, kSiderSlot, 0).device);
         Assert::AreEqual ((size_t) 1, machine.GetStorage().GetBlockMediaProblems().size(), L"a notice");
-        Assert::IsTrue   (machine.GetStorage().GetBlockMediaProblems()[0].find (L"Sider 10 MB") != std::wstring::npos, machine.GetStorage().GetBlockMediaProblems()[0].c_str());
+        Assert::IsTrue   (machine.GetStorage().GetBlockMediaProblems()[0].text.find (L"Sider 10 MB") != std::wstring::npos, machine.GetStorage().GetBlockMediaProblems()[0].text.c_str());
     }
 
 
@@ -1100,8 +1100,8 @@ public:
 
         Assert::IsFalse  (Sider (machine).GetDrive().GetMedia().IsAttached());
         Assert::AreEqual ((size_t) 1, machine.GetStorage().GetBlockMediaProblems().size());
-        Assert::IsTrue   (machine.GetStorage().GetBlockMediaProblems()[0].find (L"10,027,008") != std::wstring::npos);
-        Assert::IsTrue   (machine.GetStorage().GetBlockMediaProblems()[0].find (L"20,054,016") != std::wstring::npos);
+        Assert::IsTrue   (machine.GetStorage().GetBlockMediaProblems()[0].text.find (L"10,027,008") != std::wstring::npos);
+        Assert::IsTrue   (machine.GetStorage().GetBlockMediaProblems()[0].text.find (L"20,054,016") != std::wstring::npos);
     }
 
 

@@ -395,8 +395,8 @@ HRESULT Sony35Drive::Flush()
 //
 //  FlushDisk
 //
-//  `isInDrive` is false before the disk is taken out of the drive, which is
-//  saved to a new file after any failure. One that stays goes to a new file
+//  `isInDrive` is false before the disk is taken out of the drive. That disk
+//  is saved to a new file after any failure. One that stays goes to a new file
 //  only when its file changed, and a later flush writes it after any other.
 //
 ////////////////////////////////////////////////////////////////////////////////
