@@ -148,7 +148,7 @@ $result = [ordered]@{
     ExitCode    = $kNoResult
     Seconds     = 0
     WaitSeconds = 0
-    Tests       = [ordered]@{ Total = 0; Passed = 0; Failed = 0; Skipped = 0 }
+    Tests       = [ordered]@{ Total = 0; Passed = 0; Failed = 0; Ignored = 0; Skipped = 0 }
     FailedTests = @()
 }
 
@@ -322,14 +322,19 @@ function Set-WorkTree {
 #
 #  Test totals, failed tests and skipped tests from the job's results. A
 #  skipped test here is one that passed and whose output starts with SKIPPED.
+#  An ignored test has TEST_IGNORE, and its outcome is NotExecuted.
 #
 function Read-TestResult {
     $rows = @(Get-ChildItem $jobDir -Recurse -Filter '*.csv' | ForEach-Object { Import-Csv $_.FullName } | Where-Object { $_.Outcome })
 
-    $result.Tests.Total  = $rows.Count
-    $result.Tests.Passed = @($rows | Where-Object Outcome -eq 'Passed').Count
-    $result.Tests.Failed = @($rows | Where-Object Outcome -ne 'Passed').Count
-    $result.FailedTests  = @($rows | Where-Object Outcome -ne 'Passed' | ForEach-Object { "$($_.Test) ($($_.Outcome))" })
+    $ignored = @($rows | Where-Object Outcome -eq 'NotExecuted')
+    $failed  = @($rows | Where-Object Outcome -notin 'Passed', 'NotExecuted')
+
+    $result.Tests.Total   = $rows.Count
+    $result.Tests.Passed  = @($rows | Where-Object Outcome -eq 'Passed').Count
+    $result.Tests.Failed  = $failed.Count
+    $result.Tests.Ignored = $ignored.Count
+    $result.FailedTests   = @($failed | ForEach-Object { "$($_.Test) ($($_.Outcome))" })
 
     $skipped = @(foreach ($file in Get-ChildItem $jobDir -Recurse -Filter '*.trx') {
         $trx = [System.Xml.XmlDocument]::new()
@@ -345,7 +350,7 @@ function Read-TestResult {
     })
 
     $result.Tests.Skipped = $skipped.Count
-    $skipped | Sort-Object | Set-Content (Join-Path $jobDir 'skipped.txt')
+    @($skipped) + @($ignored | ForEach-Object { "$($_.Test): ignored" }) | Sort-Object | Set-Content (Join-Path $jobDir 'skipped.txt')
 }
 
 
@@ -386,10 +391,10 @@ try {
     $result.WaitSeconds = [Math]::Round([double]$times.WaitSeconds, 1)
     $result.Seconds     = [Math]::Round($timer.Elapsed.TotalSeconds - $times.WaitSeconds, 1)
 
-    #  A test job that ran no tests, or lost a failure, is not a pass.
-    if ($exitCode -eq 0 -and $job.Job -in @('unit', 'asan', 'scenario', 'gate') -and ($result.Tests.Total -eq 0 -or $result.Tests.Failed -gt 0)) {
+    #  A test job with no passed tests, or with a lost failure, is not a pass.
+    if ($exitCode -eq 0 -and $job.Job -in @('unit', 'asan', 'scenario', 'gate') -and ($result.Tests.Passed -eq 0 -or $result.Tests.Failed -gt 0)) {
         $result.ExitCode = 1
-        Write-Host "The job exited with 0, but its results have $($result.Tests.Total) tests and $($result.Tests.Failed) failures." -ForegroundColor Red
+        Write-Host "The job exited with 0, but its results have $($result.Tests.Passed) passed tests and $($result.Tests.Failed) failures." -ForegroundColor Red
     }
 
 }

@@ -468,7 +468,7 @@ if (-not $result.Completed) {
 Write-Host ''
 
 if ($result.Tests.Total -gt 0) {
-    Write-Host ("Tests: {0} total, {1} passed, {2} failed, {3} logged SKIPPED" -f $result.Tests.Total, $result.Tests.Passed, $result.Tests.Failed, $result.Tests.Skipped)
+    Write-Host ("Tests: {0} total, {1} passed, {2} failed, {3} ignored, {4} logged SKIPPED" -f $result.Tests.Total, $result.Tests.Passed, $result.Tests.Failed, $result.Tests.Ignored, $result.Tests.Skipped)
 }
 
 foreach ($test in $result.FailedTests) {
