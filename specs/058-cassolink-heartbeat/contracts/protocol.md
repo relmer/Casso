@@ -127,7 +127,13 @@ already received and is not measured. The measure starts at a safe value, the
 polls in 50 ms at the fastest guest supported, at startup and after each Hello.
 
 - **Silent**: 20 times the measure with no byte. The status row reads "PC not
-  answering", and Escape is accepted. The next byte clears the row.
+  answering", and Escape is accepted. The next byte ends the silence, but the
+  row is drawn only where the PC doesn't send, as the 6551 loses the bytes that
+  arrive while it is drawn: after a whole packet or a resync, before an
+  Acknowledge, and at a heartbeat in a pause for a key. With heartbeats alone, an
+  idle link's row is drawn after the PC's next resync, within about 2 s. While
+  the PC works between an operation's requests, it is drawn at the next request.
+  A silence inside a packet doesn't draw the row until the packet is dropped.
 - **Gone**: five times that, about five seconds. The motor goes off, a Full Send
   reads that it ended incomplete, and the history gets its link-lost line. The
   label and the bars are not cleared. A write in progress goes on when its next
@@ -138,7 +144,7 @@ arrives, so when no byte arrives for the Gone time, the program drops the
 partial packet, returns to `main`, and sends Ready. This is the one poll-counted
 limit inside a packet, and a resync ends the packet long before it.
 
-The row can read "PC not answering" for about a second
+The row can read "PC not answering" for a second or more
 after a damaged packet, as heartbeats stop while a reply is due.
 
 ## Resync on the Apple

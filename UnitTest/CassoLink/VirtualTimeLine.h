@@ -110,8 +110,16 @@ public:
     uint64_t                        GetNowUs         () const { return m_nowUs; }
     double                          GetGuestCycles   () const { return m_guestCycles; }
 
-    //  Whether the program has the PC as there: a byte has arrived, and it is not silent.
-    bool  IsPcThere() { return m_machine.GetCpu()->ReadByte (m_symbols.at ("pcflag")) == m_symbols.at ("PCHERE"); }
+    //  Whether the program has the PC as there: a byte has arrived, and it is
+    //  not silent.
+    bool  IsPcThere()
+    {
+        Byte  state = m_machine.GetCpu()->ReadByte (m_symbols.at ("pcflag"));
+
+
+
+        return state == m_symbols.at ("PCHERE") || state == m_symbols.at ("PCROW");
+    }
 
     //  Runs the session's thread until `isDone` is true, for at most `limitMs`
     //  of virtual time, and returns whether it became true. Called on the

@@ -28,18 +28,21 @@ TEST_CLASS (ProgramWaitTests)
 {
 public:
 
-    static constexpr Byte      kReady     = CassoLinkCodec::kReady;
-    static constexpr Byte      kStatus    = CassoLinkCodec::kStatus;
-    static constexpr Byte      kKey       = CassoLinkCodec::kWaitForKey;
-    static constexpr Byte      kAck       = CassoLinkCodec::kAcknowledge;
-    static constexpr Byte      kLabel     = CassoLinkCodec::kLabel;
-    static constexpr Byte      kBeat      = CassoLinkCodec::kStreamHeartbeat;
-    static constexpr Byte      kResync    = CassoLinkCodec::kStreamResync;
-    static constexpr Byte      kCancel    = CassoLinkCodec::kStreamCancel;
-    static constexpr Byte      kEscape    = CassoLinkCodec::kStreamEscape;
-    static constexpr int       kRowPc     = 0;
-    static constexpr int       kRowLabel  = 4;
-    static constexpr uint64_t  kSecond    = ProgramLine::kClockHz;
+    static constexpr Byte      kReady        = CassoLinkCodec::kReady;
+    static constexpr Byte      kStatus       = CassoLinkCodec::kStatus;
+    static constexpr Byte      kKey          = CassoLinkCodec::kWaitForKey;
+    static constexpr Byte      kAck          = CassoLinkCodec::kAcknowledge;
+    static constexpr Byte      kLabel        = CassoLinkCodec::kLabel;
+    static constexpr Byte      kBeat         = CassoLinkCodec::kStreamHeartbeat;
+    static constexpr Byte      kResync       = CassoLinkCodec::kStreamResync;
+    static constexpr Byte      kCancel       = CassoLinkCodec::kStreamCancel;
+    static constexpr Byte      kEscape       = CassoLinkCodec::kStreamEscape;
+    static constexpr int       kRowPc        = 0;
+    static constexpr int       kRowLabel     = 4;
+    static constexpr uint64_t  kGapsMs[]     = { 5, 20 };
+    static constexpr char      kConnected[]  = "Connected";
+    static constexpr char      kNoReply[]    = "No reply";
+    static constexpr uint64_t  kSecond       = ProgramLine::kClockHz;
 
     static std::vector<Byte>  Dos33()
     {
@@ -342,6 +345,175 @@ public:
 
 
 
+    //  The PC silent for a second and a half after heartbeats, so the status row
+    //  reads that there is no reply.
+    static void  FallSilent (ProgramLine & line)
+    {
+        line.Beat (3);
+        line.Run (3 * kSecond / 2);
+        Assert::IsTrue (Row (line, kRowPc).ends_with (kNoReply), L"the PC is silent");
+    }
+
+    //  `bytes` in two pieces, with `gap` cycles after the first `cut`.
+    static void  SendSplit (ProgramLine & line, const std::vector<Byte> & bytes, size_t cut, uint64_t gap)
+    {
+        line.SendRaw (std::vector<Byte> (bytes.begin(), bytes.begin() + (ptrdiff_t) cut));
+        line.Run (gap);
+        line.SendRaw (std::vector<Byte> (bytes.begin() + (ptrdiff_t) cut, bytes.end()));
+    }
+
+
+
+    //  The row for a silent PC takes longer to draw than a byte takes to
+    //  arrive, so it is drawn once the packet that ends the silence is whole.
+    TEST_METHOD (AfterASilence_APacketInPieces_IsReadWhole)
+    {
+        const std::vector<Byte>  packet = ProgramLine::Pack (kLabel, { 'P', 'I', 'E', 'C', 'E', 'S' });
+        ProgramLine              line;
+        size_t                   cut    = 1;
+
+
+
+        for (uint64_t ms : kGapsMs)
+        {
+            FallSilent (line);
+            SendSplit (line, packet, cut, ms * kSecond / 1000);
+            line.Run (ProgramLine::kSettleCycles);
+
+            line.AssertReceived ({ kReady }, std::format (L"{} ms after byte {}", ms, cut).c_str());
+            Assert::IsTrue (Row (line, kRowPc).ends_with (kConnected), L"the row is drawn after the packet");
+
+            cut = packet.size() / 2;
+        }
+    }
+
+
+
+    //  The same for a heartbeat and then the packet.
+    TEST_METHOD (AfterASilence_APacketSoonAfterAHeartbeat_IsReadWhole)
+    {
+        const std::vector<Byte>  packet = ProgramLine::Pack (kLabel, { 'B', 'E', 'A', 'T' });
+        ProgramLine              line;
+
+
+
+        for (uint64_t ms : kGapsMs)
+        {
+            FallSilent (line);
+            line.SendRaw ({ kBeat });
+            line.Run (ms * kSecond / 1000);
+            line.SendRaw (packet);
+            line.Run (ProgramLine::kSettleCycles);
+
+            line.AssertReceived ({ kReady }, std::format (L"{} ms after a heartbeat", ms).c_str());
+            Assert::IsTrue (Row (line, kRowPc).ends_with (kConnected), L"the row is drawn after the packet");
+        }
+    }
+
+
+
+    //  A write's sectors, each after a silence and in two pieces, have no NAK,
+    //  and the row is drawn before the next one is requested.
+    TEST_METHOD (AfterASilence_AWritesSectorInPieces_IsReadWhole)
+    {
+        ProgramLine        line (Dos33());
+        std::vector<Byte>  data (CassoLinkHost::kSectorSize, 0x5A);
+        CassoLinkPacket    reply;
+
+
+
+        StartWrite (line);
+
+        for (Byte sector : { 3, 4 })
+        {
+            std::vector<Byte>  wire;
+            std::vector<Byte>  escaped;
+
+
+
+            AssertSucceeded (CassoLinkCodec::EncodeSectorNibbles (0, sector, data, wire));
+            CassoLinkCodec::EscapeStream (wire, escaped);
+
+            FallSilent (line);
+            SendSplit (line, escaped, escaped.size() / 2, kGapsMs[0] * kSecond / 1000);
+            reply = line.AwaitPacket (10 * kSecond);
+
+            if (sector == 3)
+            {
+                Assert::AreEqual<int> (kAck, reply.command, L"the next sector is requested");
+                Assert::AreEqual<int> (CassoLinkCodec::kAck, reply.payload[0], L"with no NAK");
+                Assert::IsTrue (Row (line, kRowPc).ends_with (kConnected), L"the row is drawn before the request");
+            }
+        }
+
+        Assert::AreEqual<int> (kStatus, reply.command, L"the write ends");
+        Assert::AreEqual<int> (2,       reply.payload[3], L"both sectors written");
+        Assert::AreEqual<int> (CassoLinkHost::kErrorNone, reply.payload[4], L"with no error");
+    }
+
+
+
+    //  Nothing is drawn for a silence inside a packet, so the rest of the packet
+    //  can arrive at any time, in pieces as well.
+    TEST_METHOD (ASilenceInsideAPacket_DrawsNoRow_AndThePacketIsTaken)
+    {
+        const std::vector<Byte>  packet = ProgramLine::Pack (kLabel, { 'S', 'L', 'O', 'W' });
+        const std::vector<Byte>  rest (packet.begin() + 3, packet.end());
+        ProgramLine              line;
+
+
+
+        line.Beat (3);
+        line.SendRaw (std::vector<Byte> (packet.begin(), packet.begin() + 3));
+        line.Run (3 * kSecond / 2);
+        Assert::IsTrue (Row (line, kRowPc).ends_with (kConnected), L"nothing is drawn inside a packet");
+        Assert::AreNotEqual<int> (1, line.Peek ("pcflag"), L"but the PC is silent, so Escape is taken");
+
+        SendSplit (line, rest, 2, kGapsMs[0] * kSecond / 1000);
+        line.Run (ProgramLine::kSettleCycles);
+        line.AssertReceived ({ kReady }, L"the packet is taken");
+        Assert::AreEqual<int> (1, line.Peek ("pcflag"), L"the PC is there");
+    }
+
+
+
+    //  A PC gone inside a packet has the packet dropped, and then the row drawn.
+    TEST_METHOD (APCGoneInsideAPacket_HasTheRowDrawn_OnceThePacketIsDropped)
+    {
+        const std::vector<Byte>  packet = ProgramLine::Pack (kLabel, { 'G', 'O', 'N', 'E' });
+        ProgramLine              line;
+
+
+
+        line.Beat (3);
+        line.SendRaw (std::vector<Byte> (packet.begin(), packet.begin() + 3));
+        line.Run (6 * kSecond);
+        line.AssertReceived ({ kReady }, L"a Ready once the PC is gone");
+        Assert::IsTrue (Row (line, kRowPc).ends_with (kNoReply), L"and the row is drawn");
+    }
+
+
+
+    //  The PC doesn't send a packet in a pause, so there the first byte after a
+    //  silence has the row drawn.
+    TEST_METHOD (AfterASilenceInAPause_AHeartbeatDrawsTheRow)
+    {
+        ProgramLine  line;
+
+
+
+        line.Beat (3);
+        line.Send (kKey, { 0, 'G', 'O', 0 });
+        line.Run (ProgramLine::kSettleCycles);
+        FallSilent (line);
+
+        line.SendRaw ({ kBeat });
+        line.Run (ProgramLine::kBeatCycles);
+        Assert::IsTrue (Row (line, kRowPc).ends_with (kConnected), L"the PC is back");
+    }
+
+
+
     //  At main a PC gone ends nothing, and its return is found by its next
     //  packet.
     TEST_METHOD (APCGoneAtMain_IsReportedOnce_AndComesBack)
@@ -432,9 +604,10 @@ public:
         static constexpr uint64_t  kFind    = 20;
         static constexpr uint64_t  kFrom    = 3850;      // before the round's 256 polls end
         static constexpr uint64_t  kTo      = 4200;
-        static constexpr Word      kCases[] = { 0, 255, kGap - 1 };
+        static constexpr Word      kCases[] = { 0, 0, 255, kGap - 1 };
 
         ProgramLine  line;
+        bool         isSilent = true;      // for the first case alone
 
 
 
@@ -459,11 +632,18 @@ public:
                     line.PokeWord ("quietn", count);
                 }
 
+                if (isSilent)
+                {
+                    line.PokeByte ("pcflag", (Byte) line.symbols.at ("PCSILENT"));
+                }
+
                 line.Run (offset);
                 line.Send (kLabel, { 'A' });
                 line.Run (ProgramLine::kBeatCycles);
-                line.AssertReceived ({ kReady }, std::format (L"count {}, {} cycles in", count, offset).c_str());
+                line.AssertReceived ({ kReady }, std::format (L"count {}, {} cycles in, silent {}", count, offset, isSilent).c_str());
             }
+
+            isSilent = false;
         }
     }
 
@@ -484,7 +664,7 @@ public:
             line.Beat (3, ProgramLine::kBeatCycles * kFaster);
         }
 
-        Assert::AreEqual<int> (1, line.Peek ("pcflag"), L"the PC is there at each speed");
+        Assert::IsTrue (line.Peek ("pcflag") < line.symbols.at ("PCSILENT"), L"the PC is there at each speed");
 
         line.Beat (3);
         line.Run (7 * kSecond);

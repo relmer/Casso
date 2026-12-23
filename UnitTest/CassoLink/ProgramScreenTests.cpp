@@ -370,7 +370,7 @@ public:
 
     //  The row for the PC changes a second after its last byte, and changes
     //  back at its next one. The wait goes on.
-    TEST_METHOD (ASilentPC_IsOnTheStatusRow_UntilItsNextByte)
+    TEST_METHOD (ASilentPC_IsOnTheStatusRow_UntilItsNextPacketOrResync)
     {
         ProgramLine  line;
 
@@ -385,14 +385,19 @@ public:
         line.AssertReceived ({}, L"nothing is sent");
 
         line.Beat (3, ProgramLine::kBeatCycles);
-        AssertRow (line, kRowStatus, kConnected, L"after the next byte");
+        AssertRow (line, kRowStatus, kNoReply, L"a packet can follow a heartbeat, so nothing is drawn");
+        Assert::AreEqual<int> (line.symbols.at ("PCROW"), line.Peek ("pcflag"), L"but the PC is back");
 
-        line.Run (2 * kSecond);
-        AssertRow (line, kRowStatus, kNoReply, L"silent again");
         line.SendRaw ({ CassoLinkCodec::kStreamResync });
         line.Run (ProgramLine::kSettleCycles);
         AssertRow (line, kRowStatus, kConnected, L"after a resync");
         line.AssertReceived ({ CassoLinkCodec::kReady }, L"one Ready");
+
+        line.Run (2 * kSecond);
+        AssertRow (line, kRowStatus, kNoReply, L"silent again");
+        line.Send (CassoLinkCodec::kLabel, { 'A' });
+        line.Run (ProgramLine::kSettleCycles);
+        AssertRow (line, kRowStatus, kConnected, L"after a packet");
     }
 
     //  Before the PC's first packet there is no reply to miss.
@@ -410,8 +415,8 @@ public:
         AssertRow (line, kRowHistory1, "", L"no link was lost");
     }
 
-    //  The row is drawn in the middle of a packet and of a write, and neither
-    //  loses anything.
+    //  The row is drawn in the middle of a write but not of a packet, and
+    //  neither loses anything.
     TEST_METHOD (ASilenceInsideAPacketAndAWrite_ChangesNeither)
     {
         std::vector<Byte>  packet = ProgramLine::Pack (CassoLinkCodec::kLabel, { 'L', 'A', 'T', 'E' });
@@ -429,7 +434,7 @@ public:
         line.Beat (3);
         line.SendRaw (std::vector<Byte> (packet.begin(), packet.begin() + 6));
         line.Run (2 * kSecond);
-        AssertRow (line, kRowStatus, kNoReply, L"inside a packet");
+        AssertRow (line, kRowStatus, kConnected, L"inside a packet");
         line.SendRaw (std::vector<Byte> (packet.begin() + 6, packet.end()));
         line.Run (ProgramLine::kSettleCycles);
         line.AssertReceived ({ CassoLinkCodec::kReady }, L"the packet is taken");

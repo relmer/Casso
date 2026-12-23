@@ -146,8 +146,9 @@ FASTEST  = 100                  ; the fastest Apple, as a multiple of the real o
 SILENT   = 20                   ; the gaps with no byte before the PC is silent
 GONE     = 100                  ; and before it is gone
 PCHERE   = 1                    ; pcstate: the PC is there
-PCSILENT = 2                    ; it is silent
-PCENDED  = 3                    ; it is silent, and a wait ended with no byte from it
+PCROW    = 2                    ; it is back, and its line isn't on the console yet
+PCSILENT = 3                    ; it is silent
+PCENDED  = 4                    ; it is silent, and a wait ended with no byte from it
 KBD      = $C000                ; the keyboard, with I/O space on
 KBDSTRB  = $C010
 ESCKEY   = $9B
@@ -842,6 +843,7 @@ sendack: sta tmp
         stx tmp2
         sty tmp3
         jsr pollcancel
+        jsr pcback              ; a write's packets have a silence's end written here
         ldx #0
 saloop: lda ackhdr,x
         jsr putb
@@ -1157,7 +1159,8 @@ gbres:  cmp #$DD
         lda op                  ; with no operation, a Cancel is dropped
         beq gbagain
         jmp cancel
-gbsync: jmp resync
+gbsync: jsr pcback
+        jmp resync
 gbesc:  jsr getbt
         eor #$20
         rts
@@ -1194,7 +1197,9 @@ setgap: lda #<(FLOOR * FASTEST)
 ; line on the console once. Neither ends the wait, but a packet cut off by a PC
 ; that is gone has no resync coming, so it is dropped, and Ready follows. With
 ; the 6551 run directly, Escape ends an operation while the PC is silent; at a
-; rate .RS232 runs, SOS has the keyboard.
+; rate .RS232 runs, SOS has the keyboard. The 6551 run directly loses the bytes
+; that arrive while a line is written, so in the middle of a packet a silent PC
+; has no line, and pcback writes the line for its return.
 gbquiet: lda quietn
         ora quietn+1
         bne gqcount
@@ -1202,10 +1207,6 @@ gbquiet: lda quietn
         cmp #PCSILENT           ; silent PC is back, unless the last wait ended
         bcc gqcount             ; with none
         dec pcstate
-        cmp #PCSILENT
-        bne gqcount
-        inc pcstate
-        jsr pcback
 gqcount: inc quietn
         bne gqgap
         inc quietn+1
@@ -1244,9 +1245,15 @@ gqend:  lda pcstate
         sta pcstate
 gqready: jmp resync
 gqsilent: lda pcstate
-        cmp #PCHERE
+        beq gqdone
+        cmp #PCSILENT
+        bcs gqdone
+        lda #PCSILENT
+        sta pcstate
+        lda #0
+        sta pclost
+        lda inpkt
         bne gqdone
-        inc pcstate
         ldx #msgquiet-msgs
         jmp showmsg
 gqkey:  bit direct
@@ -1264,8 +1271,9 @@ gqkey:  bit direct
         beq gqend               ; always
 gqdone: rts
 
-; pcback: a packet or a byte arrived, so the PC is there, with a line on the
-; console after a silence.
+; pcback: a packet or a resync arrived, so the PC is there, with a line on the
+; console after a silence. It is called where the PC doesn't send: after a
+; packet or a resync, and ahead of each Acknowledge.
 pcback: lda pcstate
         cmp #PCHERE
         beq pbsame
@@ -1273,7 +1281,7 @@ pcback: lda pcstate
         stx pcstate
         ldx #0
         stx pclost
-        cmp #PCSILENT
+        cmp #PCROW
         bcc pbsame
         ldx #msgback-msgs
         jmp showmsg

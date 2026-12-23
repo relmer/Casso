@@ -471,7 +471,8 @@ gap      = $D3                  ; and $D4: the rounds between two heartbeats, me
 quietn   = $D5                  ; and $D6: the rounds since the last byte
 waited   = $D7                  ; nonzero once a wait for a byte has lasted a round
 beat     = $D8                  ; nonzero after a heartbeat of this wait
-inpkt    = $D9                  ; nonzero from a packet's first byte to its last
+inpkt    = $D9                  ; nonzero from a packet's first byte to the next wait
+                                ; for a packet, and without bit 7 in a pause for a key
 busy     = $DA                  ; nonzero while the PC is at work between requests
 
 RUNON    = 40                   ; the heartbeats the motor runs on for
@@ -2080,6 +2081,7 @@ sendack: sta tmp
         sty acky
         ifndef CASSETTE
         jsr pollcancel
+        jsr pcback              ; a write's packets have a silence's end drawn here
         endif
         ldx #0
 saloop: lda ackhdr,x
@@ -3511,7 +3513,9 @@ setgap: lda #<(FLOOR * FASTEST)
         rts
 
 ; gbround: a round of 256 polls with no byte. The first of a wait clears the
-; counts, and with a silent PC it follows a byte, so the PC is back. X and Y
+; counts, and with a silent PC it follows a byte, so the PC is back. The rest
+; of a packet can follow that byte at any time, and the row for the PC takes
+; longer to draw than a byte to arrive, so pcback draws it later. X and Y
 ; are saved unless a key is sent, which happens where getbt's caller needs
 ; neither.
 ;
@@ -3521,25 +3525,18 @@ setgap: lda #<(FLOOR * FASTEST)
 ; slotx then.
 gbround: lda waited
         bne grcount
-        sta el
         sta el+1
         sta periods
-        sta quietn
         sta quietn+1
-        inc quietn
-        inc el
-        inc waited
+        lda #1
+        sta el
+        sta quietn
+        sta waited
         lda pcflag
         cmp #PCSILENT
         bcc grquiet
         dec pcflag              ; from PCENDED to PCSILENT when no byte came
-        bne grheard             ; always
 grquiet: rts
-grheard: cmp #PCSILENT
-        bne grquiet
-        lda #0
-        sta pclost
-        jmp grdraw
 grcount: inc quietn
         bne grgap
         inc quietn+1
@@ -3624,13 +3621,21 @@ grkeyed: sta $C010
         rts
         endif
 
-; grsilent: the PC silent. The row for the PC has it until a byte arrives. With
-; no packet received yet the row reads that the program waits for one.
+; grsilent: the PC silent. The row for the PC has it until pcback. With no
+; packet received yet the row reads that the program waits for one. In the
+; middle of a packet, whose rest can arrive while the row is drawn, it is drawn
+; only once the packet is dropped.
 grsilent: lda pcflag
-        cmp #PCHERE
-        bne grback
-        inc pcflag
-        bne grdraw              ; always
+        beq grback
+        cmp #PCSILENT
+        bcs grback
+        lda #PCSILENT
+        sta pcflag
+        lda #0
+        sta pclost
+        bit inpkt
+        bpl grdraw
+        rts
 
 ; grgone: the PC gone. The motor stops, and the history has it once, or a Full
 ; Send's screen. The label and the bars stay, and so does the wait; but a
@@ -3646,6 +3651,7 @@ grend:  lda pcflag
         beq grready
         lda #PCENDED
         sta pcflag
+        jsr showpc
 grready: jmp resync
 
 ; escape: Escape with a silent PC: the operation ends, or a Full Send, and the
@@ -3658,9 +3664,8 @@ escape: sta $C010
         jsr fsleave
         jmp grend
 
-; grdraw: the row for the PC drawn, or with the PC gone, what grlost does. The
-; wait can be in the middle of a packet, so X, Y, and the zero page both use
-; are saved.
+; grdraw: the row for the PC drawn, or with the PC gone, what grlost does. X, Y,
+; and the zero page both use are saved, for getbt's callers and sendack.
 grdraw: txa
         pha
         tya
@@ -3671,9 +3676,8 @@ gdsave: ldy grzp,x
         pha
         dex
         bpl gdsave
-        lda periods
-        cmp #GONE
-        beq gdlost
+        lda pclost
+        bne gdlost
         jsr showpc
         jmp gdback
 gdlost: jsr grlost
@@ -5206,8 +5210,9 @@ acky = $16                      ; sendack: its third byte
 pcflag = $17                    ; nonzero once the PC has replied
         ifndef CASSETTE
 PCHERE = 1                      ; pcflag: the PC is there
-PCSILENT = 2                    ; it is silent
-PCENDED = 3                     ; it is silent, and a wait ended with no byte from it
+PCROW = 2                       ; it is back, and its row isn't drawn yet
+PCSILENT = 3                    ; it is silent
+PCENDED = 4                     ; it is silent, and a wait ended with no byte from it
         endif
 left = $1A                      ; readtrack: sectors not yet read
 spinning = $1B                  ; the drive whose motor is running, or 0
@@ -6269,8 +6274,8 @@ spquiet: ldx #<pcnone
         jmp spblank
         endif
 
-pctextlo: .byte <pcwait, <pcconn, <pcnone, <pcnone
-pctexthi: .byte >pcwait, >pcconn, >pcnone, >pcnone
+pctextlo: .byte <pcwait, <pcconn, <pcconn, <pcnone, <pcnone
+pctexthi: .byte >pcwait, >pcconn, >pcconn, >pcnone, >pcnone
 
         ifdef CASSETTE
 ; pcok: a reply arrived. The line is drawn again only when it changes, as a
@@ -6324,7 +6329,9 @@ npdraw: jmp showpc
         else
 
 ; pcback: a packet or a resync arrived, so the PC is there. The row is drawn
-; only when that is new.
+; only when that is new. It is called where the PC doesn't send, as a byte
+; that arrives during the drawing is lost: after a packet, a resync, or a
+; Hello, ahead of each Acknowledge, and in a pause.
 pcback: lda pcflag
         cmp #PCHERE
         beq pcsame
@@ -6332,7 +6339,7 @@ pcback: lda pcflag
         sta pcflag
         lda #0
         sta pclost
-        jmp showpc
+        jmp grdraw
 pcsame: rts
         endif
 
@@ -6615,6 +6622,9 @@ dowaitkey: jsr motoroff
         sta $C010
         lda PKTBUF
         sta wkany
+        ifndef CASSETTE
+        lsr inpkt
+        endif
         lda #1
         sta left
         lda #FSPROMPT
@@ -6631,10 +6641,6 @@ wkchar: ldx left
         jmp wkchar
 wknext: inc sbyte
         jmp wkline
-        ifndef CASSETTE
-        lda #0
-        sta waited
-        endif
 wksec:  lda #WKROUNDS
         sta tries
 wkagain: jsr wkwait
@@ -6708,7 +6714,8 @@ wkncan: cmp #$DE
         beq wkend
         cmp #$C1
         beq wkhello
-        lda #0                  ; a heartbeat starts the PC's silence again
+        jsr pcback              ; a heartbeat starts the PC's silence again
+        lda #0
         sta waited
         beq wkwait              ; always
 wkhello: jsr fsclear
