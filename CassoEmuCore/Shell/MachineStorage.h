@@ -17,6 +17,7 @@ class ISavedImageDrive;
 class MountDiagnosis;
 struct MachineConfig;
 struct MachineParts;
+struct RestoredImage;
 class Sony35Drive;
 struct TrackCopy;
 
@@ -110,19 +111,24 @@ public:
     //  Each hard disk whose image is the copy in memory that an image change
     //  replaced, and each 3.5-inch drive whose disk is the copy that an
     //  insert or eject put in memory, back on the image's file, when the
-    //  machine goes live there. The listener is called for each hard disk,
-    //  and the 3.5-inch one for each disk whose file didn't open, which is
-    //  then in memory. Runs on the CPU thread.
+    //  machine goes live there. The return listener is called for each hard
+    //  disk, and the image listener for each 3.5-inch disk whose file changed
+    //  or didn't open. Runs on the CPU thread.
     void     ReturnImagesToFiles       ();
     void     SetHardDiskReturnListener (HardDiskReturnListener listener) { m_hardDiskReturnListener = std::move (listener); }
 
-    void     SetFloppy35LostListener   (std::function<void (const std::string & path)> listener) { m_floppy35LostListener = std::move (listener); }
+    //  Called for a disk whose file another program changed or removed, once
+    //  the disk is in memory or in a new file.
+    using ImageListener = std::function<void (const RestoredImage & image)>;
 
-    //  Called with a disk's path and its new file, after another program
-    //  changed the file at the path and the disk was saved beside it.
-    using Floppy35MoveListener = std::function<void (const std::string & path, const std::string & newPath)>;
+    void     SetImageListener          (ImageListener listener) { m_imageListener = std::move (listener); }
+    void     ReportImage               (const RestoredImage & image);
 
-    void     SetFloppy35MovedListener  (Floppy35MoveListener listener) { m_floppy35MovedListener = std::move (listener); }
+    //  Writes pending changes to the disks' files, before other disks or
+    //  another machine replace them. A disk whose file changed or can't be
+    //  written goes to a new file, and is reported. Fails when a disk can't be
+    //  saved at all, with its path in `outUnsaved`.
+    HRESULT  FlushImages               (std::string & outUnsaved);
 
     //  Releases each hard disk image an image change replaced, and each
     //  3.5-inch disk that left its drive, that history from `oldest` to
@@ -140,7 +146,7 @@ public:
     //  A hard disk whose image is in memory, because its file didn't reopen,
     //  saved to a new file at `path`, which the configuration then has.
     //  Runs on the CPU thread.
-    HRESULT  SaveHardDiskAs (int slot, int drive, const std::string & path, std::wstring & outError);
+    HRESULT  SaveImageAs (bool isHardDisk, int slot, int drive, const std::string & path, std::wstring & outError);
 
     //  The Disk II controller for bays (`slot`, 0) and (`slot`, 1): the main
     //  one for slot 6, whichever slot its card is in, and a second card's for
@@ -221,6 +227,8 @@ private:
     HRESULT  ChangeHardDisk (int slot, int drive, const std::string & path, bool isReload, std::wstring & outError);
 
     void  ReturnFloppies35ToFiles ();
+    //  Reports a disk that was saved to a new file.
+    void  ReportMovedImage        (bool isHardDisk, int slot, int drive, const std::string & path, const std::string & newPath, bool isInDrive);
 
     MachineParts                      & m_parts;
     MachineConfig                     & m_config;
@@ -231,8 +239,7 @@ private:
     std::vector<std::wstring>           m_blockMediaProblems;
     std::string                         m_stockImageFolder;
     HardDiskReturnListener              m_hardDiskReturnListener;
-    std::function<void (const std::string & path)>  m_floppy35LostListener;
-    Floppy35MoveListener                m_floppy35MovedListener;
+    ImageListener                       m_imageListener;
     std::shared_ptr<HostFileVersions>   m_floppy35Versions;
     std::vector<Disk2Roms>              m_disk2Roms;
     std::vector<DiskBootRoms>           m_bootRoms;

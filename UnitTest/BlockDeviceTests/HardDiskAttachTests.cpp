@@ -612,8 +612,8 @@ public:
 
         AssertSucceeded (Target (machine).GetMedia().WriteBlock (kAfterBlock, after), L"WriteBlock in memory");
 
-        hr = machine.GetStorage().SaveHardDiskAs (kScsiSlot, 0, kSavedPath, error);
-        AssertSucceeded (hr, L"SaveHardDiskAs");
+        hr = machine.GetStorage().SaveImageAs (true, kScsiSlot, 0, kSavedPath, error);
+        AssertSucceeded (hr, L"SaveImageAs");
 
         Assert::IsFalse (Target (machine).GetMedia().IsInMemoryCopy(), L"the image is on the new file");
         Assert::AreEqual (std::string (kSavedPath), Target (machine).GetMedia().GetPath());

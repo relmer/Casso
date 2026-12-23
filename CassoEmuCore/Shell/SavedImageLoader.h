@@ -2,6 +2,7 @@
 
 #include "Pch.h"
 
+#include "Devices/Disk/ExternalChangePolicy.h"
 #include "Devices/Disk/SavedImage.h"
 
 class ISavedImageDrive;
@@ -16,13 +17,15 @@ class StateSaveProgress;
 //
 //  RestoredImage
 //
-//  A hard disk or 3.5-inch disk after a state is loaded: its file, and where
-//  the disk is now. Same is a disk back on its file. Changed is a file with
-//  other contents, and the drive has the state's disk. Unavailable is a file
-//  that didn't open or can't be written.
+//  A hard disk or 3.5-inch disk after a state is loaded, or after its file
+//  changed while the machine ran: its file, and where the disk is now. Same is
+//  a disk back on its file. Changed is a file with other contents, and the
+//  drive has the state's disk or the guest's. Unavailable is a file that didn't
+//  open or can't be written.
 //
-//  `newPath` is the file beside it that the state's disk was saved to, when
-//  it had writes the first file didn't, and is empty otherwise.
+//  `newPath` is the file beside it that the disk was saved to, when it had
+//  writes the first file didn't, and is empty otherwise. `isInDrive` is false
+//  for a disk that another one replaces.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -43,6 +46,8 @@ struct RestoredImage
     std::string        newPath;
     RestoredImageFile  file       = RestoredImageFile::Same;
     bool               isInMemory = false;
+    ChangeFound        found      = ChangeFound::OnStateLoad;
+    bool               isInDrive  = true;
 };
 
 
@@ -71,8 +76,9 @@ public:
     //  one. Doesn't change the machine.
     HRESULT  Prepare ();
 
-    //  Writes pending changes to the files of the disks in the drives.
-    void     Flush   ();
+    //  Writes pending changes to the files of the disks in the drives, as
+    //  MachineStorage::FlushImages does.
+    HRESULT  Flush   (std::string & outUnsaved);
 
     //  Puts the state's disks in the drives, in memory, and empties the other
     //  drives. Undo puts back the disks from before.
@@ -83,9 +89,16 @@ public:
     //  back on its file.
     void     Finish  (std::vector<RestoredImage> & outRestored);
 
-private:
-    RestoredImage  ReturnToFile (ISavedImageDrive & drive, const SavedImage & saved);
+    //  Puts a disk in memory back on the file at restored.path, or saves it to
+    //  a new file when it has unflushed writes that the file doesn't, and sets
+    //  the rest of `restored`.
+    static void  ReturnToFile (MachineStorage & storage, ISavedImageDrive & drive, bool hasUnflushedWrites, RestoredImage & restored);
 
+    //  Saves a disk in memory to a new file when it has unflushed writes, and
+    //  sets where it is now in `restored`.
+    static void  SaveBeside   (MachineStorage & storage, ISavedImageDrive & drive, bool hasUnflushedWrites, RestoredImage & restored);
+
+private:
     MachineStorage                                         & m_storage;
     const std::vector<SavedImage>                          & m_images;
     std::vector<ISavedImageDrive *>                          m_drives;       // m_images' drives, in the same order

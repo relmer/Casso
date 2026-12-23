@@ -146,6 +146,12 @@ public:
             return HRESULT_FROM_WIN32 (ERROR_HANDLE_EOF);
         }
 
+        if (failNextWrite)
+        {
+            failNextWrite = false;
+            return nextWriteError;
+        }
+
         std::copy (bytes.begin(), bytes.end(), found->second.begin() + (ptrdiff_t) offset);
         return S_OK;
     }

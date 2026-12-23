@@ -404,6 +404,7 @@ HRESULT MachineStateFile::Apply (
     StateReader          reader (contents.machineState);
     StateWriter               before;
     std::vector<DiskImage *>  flushed;
+    std::string               unsaved;
     SavedImageLoader          images (machine.GetStorage(), contents.images);
 
 
@@ -418,12 +419,13 @@ HRESULT MachineStateFile::Apply (
 
     // The disks leaving the bays keep the writes made to them, as on a
     // machine switch.
-    hr = store.GetFlusher().FlushAll();
+    hr = store.GetFlusher().FlushAllForReplace();
     IGNORE_RETURN_VALUE (hr, S_OK);
 
     if (contents.hasImages)
     {
-        images.Flush();
+        hr = images.Flush (unsaved);
+        CHRF (hr, outError = MakeError ("disk not saved", std::format ("\"{}\" has changes that couldn't be saved, so nothing was loaded.", unsaved.substr (unsaved.find_last_of ("\\/") + 1)).c_str()));
     }
 
     hr = machine.GetStateStream().SaveState (before);

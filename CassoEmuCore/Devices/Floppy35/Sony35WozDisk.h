@@ -53,6 +53,8 @@ public:
     HRESULT  ReturnToFile  (IDiskFileIo & fileIo, bool isFileChanged) override;
 
     HRESULT  SaveToNewFile    (IDiskFileIo & fileIo, const std::string & path) override;
+    HRESULT  MoveToMemory     (IDiskFileIo & fileIo) override;
+    bool     HasPendingWrites () const override { return m_hasUnwrittenTracks; }
     bool     HasChangedOnHost () override;
 
     HRESULT  SaveImage         (SavedImage & outImage) override;

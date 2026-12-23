@@ -77,8 +77,9 @@ public:
     //  called.
     HRESULT  Flush  () override;
 
-    //  Called with the disk's path and its new file.
-    using MoveListener = std::function<void (const std::string & path, const std::string & newPath)>;
+    //  Called with the disk's path, its new file, and whether the disk stays
+    //  in the drive.
+    using MoveListener = std::function<void (const std::string & path, const std::string & newPath, bool isInDrive)>;
 
     void     SetMoveListener (MoveListener listener) { m_onMove = std::move (listener); }
 
@@ -172,6 +173,12 @@ public:
     HRESULT  MountSaved        (const SavedImage & saved, std::shared_ptr<const std::vector<Byte>> content) override;
     HRESULT  ReturnSavedToFile (IDiskFileIo & fileIo, const WriteProtectInfo & hostProtect, bool hasUnflushedWrites) override;
     HRESULT  SaveBesideFile    (IDiskFileIo & fileIo, std::string & outNewPath) override;
+    HRESULT  SaveToFile        (IDiskFileIo & fileIo, const std::string & path, std::wstring & outError) override;
+    bool     HasChangedOnHost  () override       { return HasDisk() && !m_disk->IsInMemory() && m_disk->HasChangedOnHost(); }
+    bool     IsWhole           () const override { return true; }
+    bool     HasPendingWrites  () const override { return HasDisk() && !m_disk->IsInMemory() && (!m_dirty.empty() || m_disk->HasPendingWrites()); }
+    HRESULT  FlushOrSaveBeside (IDiskFileIo & fileIo, std::string & outNewPath) override;
+    HRESULT  MoveToMemory      (IDiskFileIo & fileIo) override;
 
 private:
     static constexpr uint64_t  kStepNs     = 12'000'000;
@@ -198,6 +205,7 @@ private:
     size_t               GetTurnBits  ();
     bool                 IsTurning    () const { return m_motorOn && HasDisk(); }   // whichever side is selected
     void                 NoteAccess   () const;
+    HRESULT              FlushDisk    (bool isInDrive);
 
     std::optional<uint64_t>  GetHistoryPosition () const;
     HRESULT                  SeatDisk           (uint64_t mediaId);
@@ -250,6 +258,7 @@ private:
     bool                                        m_isReplayCopy = false;    // the drive of a replay on a second machine
     uint64_t                                    m_mediaId      = kEmptyMediaId;
     uint64_t                                    m_nextMediaId  = kEmptyMediaId + 1;
+    uint64_t                                    m_offFileId    = kNoMediaId;   // the disk in memory whose file changed or didn't open
     uint64_t                                    m_insertedAt   = 0;
     uint64_t                                    m_ejectedAt    = Sony35DiskHistory::kLatest;
     std::shared_ptr<HostFileVersions>           m_fileVersions = std::make_shared<HostFileVersions>();

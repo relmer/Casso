@@ -135,16 +135,9 @@ Error:
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void SavedImageLoader::Flush()
+HRESULT SavedImageLoader::Flush (std::string & outUnsaved)
 {
-    m_storage.VisitImageDrives ([] (ISavedImageDrive & drive, bool, int, int)
-    {
-        HRESULT  hr = drive.Flush();
-
-
-
-        IGNORE_RETURN_VALUE (hr, S_OK);
-    });
+    return m_storage.FlushImages (outUnsaved);
 }
 
 
@@ -211,7 +204,15 @@ void SavedImageLoader::Finish (std::vector<RestoredImage> & outRestored)
 
     for (size_t i = 0; i < m_images.size(); i++)
     {
-        outRestored.push_back (ReturnToFile (*m_drives[i], m_images[i]));
+        RestoredImage  restored;
+
+        restored.isHardDisk = m_images[i].kind == SavedImageKind::HardDisk;
+        restored.slot       = m_images[i].slot;
+        restored.drive      = m_images[i].drive;
+        restored.path       = m_images[i].path;
+
+        ReturnToFile (m_storage, *m_drives[i], m_images[i].hasUnflushedWrites, restored);
+        outRestored.push_back (std::move (restored));
     }
 
     m_storage.MatchHardDiskImages();
@@ -231,38 +232,48 @@ void SavedImageLoader::Finish (std::vector<RestoredImage> & outRestored)
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-RestoredImage SavedImageLoader::ReturnToFile (ISavedImageDrive & drive, const SavedImage & saved)
+void SavedImageLoader::ReturnToFile (MachineStorage & storage, ISavedImageDrive & drive, bool hasUnflushedWrites, RestoredImage & restored)
 {
-    HRESULT          hr       = S_OK;
-    HRESULT          hrSave   = S_OK;
-    IDiskFileIo    & fileIo   = m_storage.GetBlockMediaFileIo();
-    bool             isLocked = false;
-    RestoredImage    restored;
+    IDiskFileIo  & fileIo   = storage.GetBlockMediaFileIo();
+    HRESULT        hr       = drive.ReturnSavedToFile (fileIo, storage.ProbeBlockMedia (restored.path), hasUnflushedWrites);
+    bool           isLocked = hr == HRESULT_FROM_WIN32 (ERROR_WRITE_PROTECT);
 
 
 
-    restored.isHardDisk = saved.kind == SavedImageKind::HardDisk;
-    restored.slot       = saved.slot;
-    restored.drive      = saved.drive;
-    restored.path       = saved.path;
-
-    hr = drive.ReturnSavedToFile (fileIo, m_storage.ProbeBlockMedia (saved.path), saved.hasUnflushedWrites);
-    BAIL_OUT_IF (SUCCEEDED (hr), S_OK);
-
-    isLocked            = hr == HRESULT_FROM_WIN32 (ERROR_WRITE_PROTECT);
-    restored.file       = (hr == STG_E_NOTCURRENT) ? RestoredImageFile::Changed : RestoredImageFile::Unavailable;
-    restored.isInMemory = true;
-
-    if (saved.hasUnflushedWrites && !isLocked)
+    if (SUCCEEDED (hr))
     {
-        hrSave              = drive.SaveBesideFile (fileIo, restored.newPath);
-        restored.isInMemory = FAILED (hrSave);
+        return;
     }
 
-    hr = S_OK;
+    restored.file = (hr == STG_E_NOTCURRENT) ? RestoredImageFile::Changed : RestoredImageFile::Unavailable;
 
-Error:
-    return restored;
+    SaveBeside (storage, drive, hasUnflushedWrites && !isLocked, restored);
+}
+
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SavedImageLoader::SaveBeside
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void SavedImageLoader::SaveBeside (MachineStorage & storage, ISavedImageDrive & drive, bool hasUnflushedWrites, RestoredImage & restored)
+{
+    HRESULT  hr = S_OK;
+
+
+
+    restored.isInMemory = true;
+
+    if (hasUnflushedWrites)
+    {
+        hr                  = drive.SaveBesideFile (storage.GetBlockMediaFileIo(), restored.newPath);
+        restored.isInMemory = FAILED (hr);
+    }
 }
 
 

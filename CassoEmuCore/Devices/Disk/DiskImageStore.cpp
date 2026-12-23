@@ -138,7 +138,7 @@ HRESULT DiskImageStore::LoadIntoBay (
         //  before the path changes; Mount watches the new one on success.
         if (wasMounted)
         {
-            hr = m_flusher.FlushEntry (entry, FlushMoment::Running);
+            hr = m_flusher.FlushEntry (entry, FlushMoment::Replacing);
             IGNORE_RETURN_VALUE (hr, S_OK);
 
             m_watches.EndWatching (slot, drive);

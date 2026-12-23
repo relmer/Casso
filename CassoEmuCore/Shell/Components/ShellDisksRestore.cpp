@@ -34,44 +34,156 @@ std::wstring ShellDisks::GetUtf8FileName (const std::string & path)
 //
 //  ShellDisks::ReportRestoredImages
 //
-//  A hard disk's new file is saved in the machine's settings.
-//
 ////////////////////////////////////////////////////////////////////////////////
 
 void ShellDisks::ReportRestoredImages (const std::vector<RestoredImage> & images)
 {
     for (const RestoredImage & image : images)
     {
-        std::unique_ptr<RestoredImage>  asked;
-
-
-
         if (!image.isHardDisk)
         {
             ApplyRealSpeed (FloppyMedium::ThreePointFiveInch, image.slot, image.drive);
         }
-        else if (!image.newPath.empty())
+
+        ReportImage (image);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ShellDisks::ReportImage
+//
+//  A hard disk's new file is saved in the machine's settings. A disk that
+//  another one replaces isn't in the drive for a prompt to be about.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void ShellDisks::ReportImage (const RestoredImage & image)
+{
+    std::unique_ptr<RestoredImage>  asked;
+
+
+
+    if (!image.isInDrive)
+    {
+        m_shell.m_chrome->PostNotice (FormatMoved (image));
+        return;
+    }
+
+    if (image.isHardDisk && !image.newPath.empty())
+    {
+        PostHardDiskImage (image.slot, image.drive, image.newPath);
+    }
+
+    if (image.file == RestoredImageFile::Changed && m_shell.m_hwnd != nullptr)
+    {
+        asked = std::make_unique<RestoredImage> (image);
+
+        if (PostMessageW (m_shell.m_hwnd, (UINT) AppMessage::ShellSavedDiskAsk, 0, reinterpret_cast<LPARAM> (asked.get())))
         {
-            PostHardDiskImage (image.slot, image.drive, image.newPath);
+            (void) asked.release();
+        }
+    }
+    else if (image.file == RestoredImageFile::Unavailable && image.isInMemory)
+    {
+        ReportImageInMemory (image.isHardDisk, image.slot, image.drive, image.path);
+    }
+    else if (image.file == RestoredImageFile::Unavailable)
+    {
+        m_shell.m_chrome->PostNotice (FormatMoved (image));
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ShellDisks::FormatMoved
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring ShellDisks::FormatMoved (const RestoredImage & image)
+{
+    std::wstring  file = GetUtf8FileName (image.path);
+    std::wstring  copy = GetUtf8FileName (image.newPath);
+
+
+
+    if (image.file == RestoredImageFile::Unavailable)
+    {
+        return std::format (L"\"{}\" couldn't be opened. The disk in the drive was saved as \"{}\".", file, copy);
+    }
+
+    return std::format (L"Another program modified \"{}\". The disk in the drive was saved as \"{}\", and no changes were made to \"{}\".", file, copy, file);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ShellDisks::FlushImages
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void ShellDisks::FlushImages()
+{
+    std::string  unsaved;
+    HRESULT      hr      = m_shell.m_machine.GetStorage().FlushImages (unsaved);
+
+
+
+    if (FAILED (hr))
+    {
+        m_shell.m_chrome->PostNotice (std::format (L"\"{}\" has changes that couldn't be saved.", GetUtf8FileName (unsaved)));
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ShellDisks::FlushImagesAtExit
+//
+//  A hard disk's new file is saved in the machine's settings here, since no
+//  message is handled after this.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void ShellDisks::FlushImagesAtExit()
+{
+    MachineStorage  & storage = m_shell.m_machine.GetStorage();
+    std::string       unsaved;
+    HRESULT           hr      = S_OK;
+
+
+
+    storage.SetImageListener ([this] (const RestoredImage & image)
+    {
+        if (image.isHardDisk)
+        {
+            m_shell.SaveHardDiskImage (image.slot, image.drive, image.newPath);
         }
 
-        if (image.file == RestoredImageFile::Changed && m_shell.m_hwnd != nullptr)
-        {
-            asked = std::make_unique<RestoredImage> (image);
+        m_shell.ReportAtExit (FormatMoved (image));
+    });
 
-            if (PostMessageW (m_shell.m_hwnd, (UINT) AppMessage::ShellSavedDiskAsk, 0, reinterpret_cast<LPARAM> (asked.get())))
-            {
-                (void) asked.release();
-            }
-        }
-        else if (image.file == RestoredImageFile::Unavailable && image.isInMemory)
-        {
-            ReportImageInMemory (image.isHardDisk, image.slot, image.drive, image.path);
-        }
-        else if (image.file == RestoredImageFile::Unavailable)
-        {
-            m_shell.m_chrome->PostNotice (std::format (L"\"{}\" couldn't be opened. The disk in the drive was saved as \"{}\".", GetUtf8FileName (image.path), GetUtf8FileName (image.newPath)));
-        }
+    hr = storage.FlushImages (unsaved);
+
+    storage.SetImageListener (nullptr);
+
+    if (FAILED (hr))
+    {
+        m_shell.ReportAtExit (std::format (L"\"{}\" has changes that couldn't be saved.", GetUtf8FileName (unsaved)));
     }
 }
 
@@ -87,14 +199,7 @@ void ShellDisks::ReportRestoredImages (const std::vector<RestoredImage> & images
 
 void ShellDisks::ReportImageInMemory (bool isHardDisk, int slot, int drive, const std::string & path)
 {
-    if (isHardDisk)
-    {
-        PostHardDiskChange (AppMessage::ShellHardDiskLost, slot, drive, path);
-    }
-    else
-    {
-        OnFloppy35Lost (path);
-    }
+    PostHardDiskChange (AppMessage::ShellHardDiskLost, HardDiskImageChange { slot, drive, path, isHardDisk });
 }
 
 
@@ -132,7 +237,7 @@ std::wstring ShellDisks::GetImageDriveTitle (int slot, int drive) const
 //
 //  ShellDisks::AskAboutSavedChange
 //
-//  UI thread. The drive has the state's disk while the prompt is up. Closing
+//  UI thread. The drive has the disk Casso had while the prompt is up. Closing
 //  the prompt is the same as its second button.
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -140,7 +245,7 @@ std::wstring ShellDisks::GetImageDriveTitle (int slot, int drive) const
 void ShellDisks::AskAboutSavedChange (const RestoredImage & image)
 {
     ChangePrompt      prompt = ChangePrompt::ComposeQuestion (GetUtf8FileName (image.path), GetImageDriveTitle (image.slot, image.drive), image.isHardDisk,
-                                                              GetUtf8FileName (image.newPath), !image.newPath.empty(), ChangeFound::OnStateLoad);
+                                                              GetUtf8FileName (image.newPath), !image.newPath.empty(), image.found);
     DialogDefinition  def;
     int               choice = 0;
 
@@ -180,7 +285,7 @@ void ShellDisks::AskAboutSavedChange (const RestoredImage & image)
 //  ShellDisks::ResolveSavedChange
 //
 //  CPU thread. A file that doesn't go in is reported, and the drive has the
-//  state's disk. That disk was saved to a new file before the prompt if it had
+//  disk from before. That disk was saved to a new file before the prompt if it had
 //  writes the first file didn't, and otherwise is saved to one here.
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -210,7 +315,7 @@ HRESULT ShellDisks::ResolveSavedChange (bool isHardDisk, int slot, int drive, in
 
         saved = path;
     }
-    else if (target->IsInMemory())
+    else if (target->IsInMemory() || target->HasChangedOnHost())
     {
         hr = target->SaveBesideFile (storage.GetBlockMediaFileIo(), saved);
 
@@ -218,6 +323,10 @@ HRESULT ShellDisks::ResolveSavedChange (bool isHardDisk, int slot, int drive, in
         {
             storage.MatchHardDiskImages();
             m_shell.m_chrome->PostNotice (std::format (L"Your disk was saved as \"{}\".", GetUtf8FileName (saved)));
+        }
+        else if (!target->IsInMemory())
+        {
+            m_shell.m_chrome->PostNotice (std::format (L"\"{}\" couldn't be saved.", GetUtf8FileName (path)));
         }
     }
 

@@ -22,10 +22,15 @@ struct DiskStoreHooks;
 enum class FlushMoment
 {
     //  The machine is running and the bay stays: a spindown, an explicit
-    //  flush, a write-protect change, a machine switch, a soft reset. The
+    //  flush, a write-protect change, a soft reset. The
     //  question goes to the shell and is answered later, and nothing is
     //  lost while it stands.
     Running,
+
+    //  Another disk or machine takes the disk's place, whatever the answer to
+    //  a question is, so a disk whose file changed goes to a new file with a
+    //  notice and no question.
+    Replacing,
 
     //  The disk is coming out. The question goes the same way, but the
     //  eject waits for it: emptying the bay is what would destroy a disk
@@ -70,6 +75,7 @@ public:
 
     HRESULT  Flush                (int slot, int drive);
     HRESULT  FlushAll             ();
+    HRESULT  FlushAllForReplace   ();
 
     //  The flushes nobody asked for: the motor spinning down, a reset and a
     //  power cycle. They do nothing while the flush hold is on or a replay is

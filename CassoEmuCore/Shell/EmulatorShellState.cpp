@@ -387,7 +387,7 @@ std::wstring EmulatorShell::FormatStateError (
     return std::format (L"Machine state not {}: {}. {}",
                         verb,
                         fs::path (error.label).wstring(),
-                        fs::path (error.detail).wstring());
+                        TextEncoding::Utf8ToWide (error.detail));
 }
 
 
@@ -471,13 +471,9 @@ void EmulatorShell::SaveAutoState (bool isExiting)
     CHR (hr);
 
 Error:
-    if (FAILED (hr) && isExiting && m_exitReport != nullptr)
+    if (FAILED (hr) && isExiting)
     {
-        m_exitReport (FormatStateError (L"saved", error));
-    }
-    else if (FAILED (hr) && isExiting)
-    {
-        MessageBoxW (nullptr, FormatStateError (L"saved", error).c_str(), L"Casso", MB_OK | MB_ICONWARNING | MB_TASKMODAL);
+        ReportAtExit (FormatStateError (L"saved", error));
     }
     else if (FAILED (hr))
     {
@@ -485,6 +481,30 @@ Error:
     }
 
     return;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ReportAtExit
+//
+//  In a system box, since the window is being destroyed.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void EmulatorShell::ReportAtExit (const std::wstring & text)
+{
+    if (m_exitReport != nullptr)
+    {
+        m_exitReport (text);
+    }
+    else
+    {
+        MessageBoxW (nullptr, text.c_str(), L"Casso", MB_OK | MB_ICONWARNING | MB_TASKMODAL);
+    }
 }
 
 

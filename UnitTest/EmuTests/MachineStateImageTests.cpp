@@ -254,6 +254,41 @@ public:
     }
 
 
+    TEST_METHOD (ALoadThatWouldLoseWritesLoadsNothing)
+    {
+        FakeDiskFileIo              io;
+        std::vector<Byte>           bytes;
+        std::vector<RestoredImage>  restored;
+        MachineStateContents        contents;
+        MachineStateError           error;
+
+
+
+        AddHardDisk (io, kScsiPath, kBlocks);
+
+        TestMachine  machine ("Apple2eEnhanced", TestMachine::Slots::Empty, { MakeScsiCard (kScsiPath) }, io);
+
+        bytes = Build (machine);
+        AssertSucceeded (MachineStateFile::Parse (bytes, contents, error), L"Parse");
+
+        WriteMark     (machine, kScsiSlot, kScsiDrive, 0x11);
+        ChangeOutside (io, kScsiPath);
+        io.failNextWrite = true;
+
+        Assert::IsTrue   (FAILED (MachineStateFile::Apply (machine, contents, restored, error)));
+        Assert::AreEqual (std::string ("\"Scsi.hdv\" has changes that couldn't be saved, so nothing was loaded."), error.detail);
+        Assert::AreEqual<int> (0x11, ReadMark (machine, kScsiSlot, kScsiDrive));
+
+        //  With room for the new file, the load goes on and the file has them.
+        std::string  saved;
+
+        machine.GetStorage().SetImageListener ([&saved] (const RestoredImage & image) { saved = image.newPath; });
+        AssertSucceeded (MachineStateFile::Apply (machine, contents, restored, error), L"Apply");
+        Assert::AreEqual<int> (0x11, io.files.at (saved)[kMarkBlock * kBlock]);
+        Assert::AreEqual<int> (0xCC, io.files[kScsiPath][kMarkBlock * kBlock]);
+    }
+
+
     //  The machine's configuration doesn't get a 3.5-inch disk inserted while
     //  the machine runs, so a machine built from it has an empty drive.
     TEST_METHOD (AThreePointFiveInchDiskInsertedWhileRunningComesBack)

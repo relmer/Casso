@@ -258,6 +258,8 @@ HRESULT FileBlockSource::CopyAttachedBlocks (std::vector<Byte> & outBlocks)
     hr = m_file->GetStore().ReadBlocks (0, count, outBlocks);
     CHR (hr);
 
+    m_isWhole = m_isWhole || m_file->IsFileUnchanged();
+
     for (const auto & [block, original] : m_original)
     {
         std::copy (original.begin(), original.end(), outBlocks.begin() + (ptrdiff_t) ((size_t) block * kBlockBytes));

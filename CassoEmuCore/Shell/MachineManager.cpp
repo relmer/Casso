@@ -449,8 +449,10 @@ HRESULT MachineManager::SwitchMachine (const std::wstring & machineName, const s
     // Auto-flush every dirty disk before tearing down the previous
     // machine so user writes survive the machine switch.
     {
-        HRESULT  hrFlush = m_shell.m_machine.GetDiskStore().GetFlusher().FlushAll();
+        HRESULT  hrFlush = m_shell.m_machine.GetDiskStore().GetFlusher().FlushAllForReplace();
         IGNORE_RETURN_VALUE (hrFlush, S_OK);
+
+        m_shell.m_disks->FlushImages();
     }
 
     // Snapshot the currently-mounted slot-6 disks so they follow the

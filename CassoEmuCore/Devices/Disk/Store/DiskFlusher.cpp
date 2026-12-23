@@ -638,7 +638,7 @@ Error:
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  FlushAll / FlushAllForShutdown
+//  FlushAll / FlushAllForReplace / FlushAllForShutdown
 //
 //  MOST FLUSHES HAPPEN WITH THE MACHINE RUNNING. A drive spinning down, a
 //  machine switch and a soft reset all keep every bay and every pump, so a
@@ -650,6 +650,13 @@ Error:
 HRESULT DiskFlusher::FlushAll()
 {
     return FlushEveryBay (FlushMoment::Running);
+}
+
+
+
+HRESULT DiskFlusher::FlushAllForReplace()
+{
+    return FlushEveryBay (FlushMoment::Replacing);
 }
 
 
