@@ -43,7 +43,8 @@ struct SerialPortLines
 //  One open serial port on the PC. No call waits: Read returns what has
 //  arrived, and Write puts its bytes in the driver's buffer. A call that
 //  fails after the port opened means the device is gone, as a USB adapter
-//  unplugged. Destroying the object closes the port.
+//  unplugged, except for a format Configure does not accept. Destroying the
+//  object closes the port.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -57,6 +58,8 @@ public:
     virtual HRESULT  GetBaudRates (std::vector<uint32_t> & outRates, bool & outIsAnyRate)            = 0;
 
     //  The format's baud is a rate the port can run at.
+    //  HRESULT_FROM_WIN32 (ERROR_INVALID_PARAMETER) for a word length, parity
+    //  or stop bits the port does not support; its format does not change.
     virtual HRESULT  Configure    (const SerialLineFormat & format)                                  = 0;
     virtual HRESULT  SetControl   (bool dtr, bool rts)                                               = 0;
     virtual HRESULT  SetBreak     (bool isOn)                                                        = 0;

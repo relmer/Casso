@@ -183,6 +183,9 @@ check that the choice and its options are applied after the restart.
   reports an infobar and stays disconnected.
 - A guest sets a baud rate the PC port does not support: the nearest
   supported rate is used and an infobar reports the substitution once.
+- A guest sets a word length, parity, or stop bits the PC port does not
+  support: an infobar reports it, and no data passes until the guest sets a
+  supported format.
 - The 6551's undocumented 16x external clock setting with a COM port: the
   baud rate is the one the card's crystal produces for the guest's setting.
 - A modem command line longer than the command buffer: the modem returns

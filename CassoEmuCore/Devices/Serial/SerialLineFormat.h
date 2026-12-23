@@ -54,4 +54,7 @@ struct SerialLineFormat
     static SerialLineFormat  FromRegisters           (Byte control, Byte command);
     static double            GetBaudRate             (int code);
     int                      GetHalfBitsPerCharacter () const;
+
+    //  "300 baud, 5 data bits, no parity, 1 stop bit"
+    std::string              GetDescription          () const;
 };

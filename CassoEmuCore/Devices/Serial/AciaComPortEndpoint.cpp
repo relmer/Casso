@@ -74,15 +74,16 @@ Error:
 //
 //  AciaComPortEndpoint::OnByteTransmitted
 //
-//  Written on the next poll; dropped while the port is closed, and once
-//  kOutgoingLimit bytes are waiting, which happens only when the guest sends
-//  faster than the port, as at more than normal speed.
+//  Written on the next poll; dropped while the port is closed or does not
+//  support the guest's format, and once kOutgoingLimit bytes are waiting,
+//  which happens only when the guest sends faster than the port, as at more
+//  than normal speed.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void AciaComPortEndpoint::OnByteTransmitted (Byte value)
 {
-    if (m_port == nullptr)
+    if (m_port == nullptr || m_isFormatRejected)
     {
         return;
     }
@@ -173,6 +174,7 @@ void AciaComPortEndpoint::Open()
     m_port               = std::move (port);
     m_isSet              = false;
     m_isOverflowReported = false;
+    m_isFormatRejected   = false;
     Report ("");
 
 Error:
@@ -270,7 +272,8 @@ Error:
 //  The port runs at the fixed rate when there is one. Otherwise it runs at
 //  the nearest rate it has to the one the guest chose; one off the chip's
 //  rate by more than kRateTolerance is reported the first time the guest
-//  sets that rate.
+//  sets that rate. A format the port does not support, as 5 data bits on
+//  many USB adapters, is reported until the guest sets one it does.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -284,19 +287,36 @@ HRESULT AciaComPortEndpoint::ApplyFormat()
     uint32_t          rate        = isFixed ? m_fixedBaud : ChooseRate (nominal, m_rates, m_isAnyRate);
     uint32_t          key         = (uint32_t) llround (nominal * kHundredths);
     bool              isOff       = !isFixed && std::abs (rate - m_format.baud) > m_format.baud * kRateTolerance;
+    bool              isRejected  = false;
 
 
+
+    applied.baud = rate;
+
+    hr         = m_port->Configure (applied);
+    isRejected = hr == HRESULT_FROM_WIN32 (ERROR_INVALID_PARAMETER);
+
+    if (isRejected)
+    {
+        m_isFormatRejected = true;
+        m_outgoing.clear();
+        Report (std::format ("{} does not support the Apple's serial settings: {}.", m_portName, applied.GetDescription()));
+    }
+
+    BAIL_OUT_IF (isRejected, S_OK);
+    CHR (hr);
+
+    if (m_isFormatRejected)
+    {
+        m_isFormatRejected = false;
+        Report ("");
+    }
 
     if (isOff && !m_reportedRates.contains (key))
     {
         m_reportedRates.insert (key);
         Report (std::format ("{:g} baud is not available on {}. It runs at {} baud.", nominal, m_portName, rate));
     }
-
-    applied.baud = rate;
-
-    hr = m_port->Configure (applied);
-    CHR (hr);
 
 Error:
     return hr;
@@ -311,7 +331,8 @@ Error:
 //  AciaComPortEndpoint::Transfer
 //
 //  Writes what the guest sent, reads what fits in the chip's receive queue,
-//  and passes the port's status lines to the chip.
+//  and passes the port's status lines to the chip. While the port does not
+//  support the guest's format, what arrives is read and dropped.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -339,7 +360,10 @@ HRESULT AciaComPortEndpoint::Transfer (bool & outIsBusy)
     hr = m_port->Read (std::span<Byte> (buffer.data(), room), read, errors);
     CHR (hr);
 
-    PassReceived (buffer.data(), read, errors);
+    if (!m_isFormatRejected)
+    {
+        PassReceived (buffer.data(), read, errors);
+    }
 
     hr = m_port->GetLines (lines);
     CHR (hr);

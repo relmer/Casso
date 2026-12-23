@@ -81,6 +81,14 @@ namespace SerialLineFormatTestNs
         }
 
 
+        TEST_METHOD (TheDescriptionListsTheRateAndFormat)
+        {
+            Assert::AreEqual (std::string ("300 baud, 5 data bits, no parity, 1.5 stop bits"),   SerialLineFormat::FromRegisters (0xF6, 0x00).GetDescription());
+            Assert::AreEqual (std::string ("9600 baud, 7 data bits, even parity, 2 stop bits"),  SerialLineFormat::FromRegisters (0xBE, 0x60).GetDescription());
+            Assert::AreEqual (std::string ("115200 baud, 8 data bits, odd parity, 1 stop bit"),  SerialLineFormat::FromRegisters (0x10, 0x20).GetDescription());
+        }
+
+
         TEST_METHOD (TheChipTimesEightBitsWithParityAndSbnAsOneStopBit)
         {
             Acia6551  acia (0xC0A8);

@@ -33,6 +33,10 @@ errors, and a break, are reflected in the 6551's status register.
   infobar; within 2%, each end of the line has room for the difference. The
   6551's 110 and 134.5 baud are 109.92 and 134.58, which a PC runs at 110 and
   135.
+- Some USB adapters do not support every word length, parity, and stop bit
+  combination. FTDI adapters, for example, do not support 5 or 6 data bits.
+  An infobar reports a combination the port does not support, and no data is
+  sent or received until the program sets a supported one.
 - Windows reports a line error without the byte it came with, so the error is
   attached to the last byte successfully read.
 - An adapter unplugged while Casso is running turns DCD off, is reported via infobar, and is

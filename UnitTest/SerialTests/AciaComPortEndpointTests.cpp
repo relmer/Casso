@@ -425,6 +425,44 @@ namespace AciaComPortEndpointTestNs
         }
 
 
+        //  The port stays open and no data passes until the guest sets a
+        //  format the port supports.
+        TEST_METHOD (AnUnsupportedFormatIsReportedAndThePortStaysOpen)
+        {
+            constexpr Byte  kCtrl300With5Bits = 0x76;
+            ComRig          rig;
+
+
+
+            rig.port->minWordBits = 7;
+            rig.acia.Write (kAddrCtrl, kCtrl300With5Bits);
+            rig.Run (AciaComPortEndpoint::kReopenSeconds * kSecond * 2);
+
+            Assert::AreEqual (std::string ("COM3 does not support the Apple's serial settings: 300 baud, 5 data bits, no parity, 1 stop bit."), rig.GetReport());
+            Assert::IsTrue (rig.port->isOpen);
+            Assert::AreEqual (1, rig.port->opens);
+            Assert::IsTrue ((rig.acia.GetStatus() & Acia6551::kStatusDcd) == 0, L"the device's DCD");
+
+            rig.port->inbound = { 'x' };
+            rig.acia.Write (kAddrData, 'y');
+            rig.Run (kSecond);
+
+            Assert::IsTrue (rig.port->written.empty(), L"nothing is sent");
+            Assert::IsTrue (rig.port->inbound.empty(), L"what arrives is read");
+            Assert::IsTrue ((rig.acia.GetStatus() & Acia6551::kStatusRxFull) == 0, L"and dropped");
+
+            rig.acia.Write (kAddrCtrl, kCtrl9600);
+            rig.Run (Acia6551::kIdlePollCycles * 2);
+
+            Assert::AreEqual (std::string(), rig.GetReport(), L"cleared by a supported format");
+
+            rig.acia.Write (kAddrData, 'Q');
+            rig.Run (Acia6551::kIdlePollCycles * 2);
+
+            Assert::IsTrue (std::vector<Byte> { 'Q' } == rig.port->written);
+        }
+
+
         TEST_METHOD (AnAbsentPortIsReportedWithDcdOff)
         {
             ComRig  rig (kCmdPolled, "COM9");

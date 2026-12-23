@@ -138,3 +138,23 @@ int SerialLineFormat::GetHalfBitsPerCharacter() const
 
     return halfBits;
 }
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SerialLineFormat::GetDescription
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::string SerialLineFormat::GetDescription() const
+{
+    constexpr const char  * kParityText[] = { "no parity", "odd parity", "even parity", "mark parity", "space parity" };
+    constexpr const char  * kStopText[]   = { "1 stop bit", "1.5 stop bits", "2 stop bits" };
+
+
+
+    return std::format ("{:g} baud, {} data bits, {}, {}", baud, wordBits, kParityText[(size_t) parity], kStopText[(size_t) stopBits]);
+}

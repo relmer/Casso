@@ -29,9 +29,11 @@ class SerialLinkReports;
 //  per rate when they differ by more than kRateTolerance, the room each end
 //  of a line has: a receiver samples mid-bit, so 8N1's last sample, 9.5 bits
 //  in, lands in its bit while the two clocks differ by under about 5%. A
-//  port that
-//  fails, as an unplugged USB adapter does, is closed with DCD off, and
-//  opened again every kReopenSeconds of emulated time until it opens.
+//  word length, parity or stop bits the port does not support are reported,
+//  and no data passes either way until the guest sets a format it does. A
+//  port that fails, as an unplugged USB adapter does, is closed with DCD
+//  off, and opened again every kReopenSeconds of emulated time until it
+//  opens.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -81,6 +83,7 @@ private:
     bool                                m_isAnyRate          = false;
     std::vector<Byte>                   m_outgoing;
     bool                                m_isOverflowReported = false;
+    bool                                m_isFormatRejected   = false;  // the port does not support m_format
     uint64_t                            m_reopenAt           = 0;      // the elapsed cycle count to open the port again; 0 for none
     bool                                m_isSet              = false;  // the port has the format and controls below
     SerialLineFormat                    m_format;

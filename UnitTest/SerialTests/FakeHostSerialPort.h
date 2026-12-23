@@ -31,6 +31,7 @@ struct FakeSerialPortState
 
     std::vector<uint32_t>          rates       = { 110, 300, 600, 1200, 2400, 4800, 9600, 14400, 19200, 38400, 57600, 115200 };
     bool                           isAnyRate   = true;
+    int                            minWordBits = 5;       // Configure fails for a shorter word; 7 matches an FTDI adapter
     std::vector<SerialLineFormat>  formats;               // each Configure, in order
     bool                           dtr         = false;
     bool                           rts         = false;

@@ -83,11 +83,13 @@ HRESULT FakeHostSerialPort::GetBaudRates (
 
 HRESULT FakeHostSerialPort::Configure (const SerialLineFormat & format)
 {
-    HRESULT  hr = CheckPlugged();
+    HRESULT  hr          = CheckPlugged();
+    bool     isSupported = format.wordBits >= m_state->minWordBits;
 
 
 
     CHR (hr);
+    CBREx (isSupported, HRESULT_FROM_WIN32 (ERROR_INVALID_PARAMETER));
 
     m_state->formats.push_back (format);
 
