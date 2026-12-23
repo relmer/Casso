@@ -31,17 +31,27 @@ struct Cc65Library
 class Cc65LibraryReader
 {
 public:
-    //  `error` is empty on success.
-    static bool  TryRead (std::span<const Byte> data, Cc65Library & library, std::string & error);
-
-private:
     //  One entry of the index.
     struct Module
     {
         std::string  title;
-        uint32_t     offset = 0;
-        uint32_t     size   = 0;
+        uint16_t     flags    = 0;
+        uint32_t     modified = 0;     // seconds since 1970
+        uint32_t     offset   = 0;
+        uint32_t     size     = 0;
     };
 
-    static bool  TryReadIndex  (Cc65ByteReader & reader, size_t fileSize, std::vector<Module> & modules);
+    struct Index
+    {
+        uint16_t             flags = 0;
+        std::vector<Module>  modules;
+    };
+
+    //  `error` is empty on success.
+    static bool  TryRead       (std::span<const Byte> data, Cc65Library & library, std::string & error);
+    static bool  TryReadIndex  (std::span<const Byte> data, Index & index, std::string & error);
+    static bool  TryReadModule (std::span<const Byte> data, const Module & module, Cc65Object & object, std::string & error);
+
+private:
+    static bool  TryReadEntries (Cc65ByteReader & reader, size_t fileSize, Index & index);
 };

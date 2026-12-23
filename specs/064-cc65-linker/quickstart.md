@@ -22,6 +22,15 @@ x64\Debug\CassoCli.exe ld65 -C apple2-asm.cfg -o game.bin --dbgfile game.dbg -m 
 Expected: `game.bin` equal to the real tools' output, and `game.dbg` loads
 in the debugger with `SYM LOAD`.
 
+## A library
+
+```powershell
+x64\Debug\CassoCli.exe ar65 a game.lib print.o sound.o
+x64\Debug\CassoCli.exe ar65 tv game.lib
+```
+
+Expected: `game.lib` equal to the one the real `ar65` writes.
+
 ## Three-way comparison
 
 ```powershell

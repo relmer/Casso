@@ -58,6 +58,17 @@ With no `-C` and no `-t`: an error.
 With no `-t` and no `-C`: `-t apple2 -C apple2-asm.cfg`. A `.c` source or an
 option of the C compiler: an error stating that Casso has no C compiler.
 
+## `CassoCli ar65 <operation> <library> [...]`
+
+| Operation | Meaning |
+|---|---|
+| `a <library> <files>`, `r` | Add or replace modules; create a missing library |
+| `d <library> <modules>` | Delete modules |
+| `x <library> <modules>` | Extract modules to object files |
+| `t <library>`, `l` | List the modules; `tv` adds sizes |
+| `v` | Verbose; before the other operation |
+| `V`, `--version`, `--help` | The version, and the help page |
+
 ## `CassoCli run <source> --ca65`
 
 Assembles and links as `cl65` does, then runs. `--load` is the start

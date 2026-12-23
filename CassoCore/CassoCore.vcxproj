@@ -154,6 +154,7 @@
     <ClCompile Include="Cc65\Cc65ByteWriter.cpp" />
     <ClCompile Include="Cc65\Cc65ExprCodec.cpp" />
     <ClCompile Include="Cc65\Cc65LibraryReader.cpp" />
+    <ClCompile Include="Cc65\Cc65LibraryEditor.cpp" />
     <ClCompile Include="Cc65\Cc65Object.cpp" />
     <ClCompile Include="Cc65\Cc65ObjectReader.cpp" />
     <ClCompile Include="Cc65\Cc65ObjectWriter.cpp" />
@@ -179,6 +180,7 @@
     <ClCompile Include="CommandLineParserCa65.cpp" />
     <ClCompile Include="CommandLineParserLd65.cpp" />
     <ClCompile Include="CommandLineParserCl65.cpp" />
+    <ClCompile Include="CommandLineParserAr65.cpp" />
     <ClCompile Include="CommandLineParserDisasm.cpp" />
     <ClCompile Include="CommandLineHelpDisasm.cpp" />
     <ClCompile Include="Disassembler.cpp" />
@@ -392,6 +394,7 @@
     <ClInclude Include="Cc65\Cc65ByteWriter.h" />
     <ClInclude Include="Cc65\Cc65ExprCodec.h" />
     <ClInclude Include="Cc65\Cc65LibraryReader.h" />
+    <ClInclude Include="Cc65\Cc65LibraryEditor.h" />
     <ClInclude Include="Cc65\Cc65Object.h" />
     <ClInclude Include="Cc65\Cc65ObjectReader.h" />
     <ClInclude Include="Cc65\Cc65ObjectWriter.h" />

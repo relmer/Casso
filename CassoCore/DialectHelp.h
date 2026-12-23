@@ -61,6 +61,9 @@ public:
     //  The options of the ld65 command, by category.
     static std::string  ComposeLd65OptionLines (char flagPrefix);
 
+    //  The operations of the ar65 command.
+    static std::string  ComposeAr65OperationLines();
+
     //  The options of the cl65 command, by category.
     static std::string  ComposeCl65OptionLines (char flagPrefix);
 

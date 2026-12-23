@@ -1132,18 +1132,68 @@ namespace CliSwitchCoverageTests
 
 
 
+    ////////////////////////////////////////////////////////////////////////////////
+    //
+    //  Ar65Cases
+    //
+    ////////////////////////////////////////////////////////////////////////////////
+
+    static std::vector<SwitchCase> Ar65Cases()
+    {
+        return std::vector<SwitchCase>
+        {
+            { "ar65", "a", { "CassoCli", "ar65", "a", "x.lib", "p.o" },
+              [] (const CommandLineOptions & o) { return o.ar65.operation == CommandLineOptions::Ar65Options::Operation::Add && o.ar65.library == "x.lib" && o.ar65.files.at (0) == "p.o"; },
+              "a is read" },
+
+            { "ar65", "r", { "CassoCli", "ar65", "r", "x.lib", "p.o" },
+              [] (const CommandLineOptions & o) { return o.ar65.operation == CommandLineOptions::Ar65Options::Operation::Add; },
+              "r is read" },
+
+            { "ar65", "d", { "CassoCli", "ar65", "d", "x.lib", "p.o" },
+              [] (const CommandLineOptions & o) { return o.ar65.operation == CommandLineOptions::Ar65Options::Operation::Delete; },
+              "d is read" },
+
+            { "ar65", "x", { "CassoCli", "ar65", "x", "x.lib", "p.o" },
+              [] (const CommandLineOptions & o) { return o.ar65.operation == CommandLineOptions::Ar65Options::Operation::Extract; },
+              "x is read" },
+
+            { "ar65", "t", { "CassoCli", "ar65", "t", "x.lib" },
+              [] (const CommandLineOptions & o) { return o.ar65.operation == CommandLineOptions::Ar65Options::Operation::List; },
+              "t is read" },
+
+            { "ar65", "l", { "CassoCli", "ar65", "l", "x.lib" },
+              [] (const CommandLineOptions & o) { return o.ar65.operation == CommandLineOptions::Ar65Options::Operation::List; },
+              "l is read" },
+
+            { "ar65", "v", { "CassoCli", "ar65", "v", "t", "x.lib" },
+              [] (const CommandLineOptions & o) { return o.ar65.verbosity == 1; },
+              "v is read" },
+
+            { "ar65", "V", { "CassoCli", "ar65", "V" },
+              [] (const CommandLineOptions & o) { return o.showVersion; },
+              "V is read" },
+        };
+    }
+
+
+
+
+
     static std::vector<SwitchCase> Cases()
     {
         std::vector<SwitchCase>  cases = OtherCases();
         std::vector<SwitchCase>  ca65  = Ca65Cases();
         std::vector<SwitchCase>  ld65  = Ld65Cases();
         std::vector<SwitchCase>  cl65  = Cl65Cases();
+        std::vector<SwitchCase>  ar65  = Ar65Cases();
 
 
 
         cases.insert (cases.end(), ca65.begin(), ca65.end());
         cases.insert (cases.end(), ld65.begin(), ld65.end());
         cases.insert (cases.end(), cl65.begin(), cl65.end());
+        cases.insert (cases.end(), ar65.begin(), ar65.end());
 
         return cases;
     }
@@ -1244,6 +1294,13 @@ namespace CliSwitchCoverageTests
 
             names.erase ("");
         }
+        else if (mode == "ar65")
+        {
+            for (const CommandLineParser::Ar65Operation & operation : CommandLineParser::GetAr65Operations())
+            {
+                names.insert (std::string (1, operation.letter));
+            }
+        }
         else if (mode == "run")
         {
             for (const char * option : CommandLineParser::GetRunLongOptions())
@@ -1279,7 +1336,7 @@ namespace CliSwitchCoverageTests
 
 
 
-    static const char *  kModes[] = { "as65", "merlin", "ca65", "ld65", "cl65", "run", "disk", "debug", "mcp" };
+    static const char *  kModes[] = { "as65", "merlin", "ca65", "ld65", "cl65", "ar65", "run", "disk", "debug", "mcp" };
 
 
 
@@ -1316,6 +1373,7 @@ namespace CliSwitchCoverageTests
             Assert::IsTrue (GrammarSwitches ("ca65").size()   >= 40, L"ca65");
             Assert::IsTrue (GrammarSwitches ("ld65").size()   >= 20, L"ld65");
             Assert::IsTrue (GrammarSwitches ("cl65").size()   >= 40, L"cl65");
+            Assert::IsTrue (GrammarSwitches ("ar65").size()   >= 8,  L"ar65");
             Assert::IsTrue (GrammarSwitches ("run").size()    >= 8,  L"run");
             Assert::IsTrue (GrammarSwitches ("disk").size()   >= 12, L"disk");
             Assert::IsTrue (GrammarSwitches ("debug").size()  >= 8,  L"debug");

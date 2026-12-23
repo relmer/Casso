@@ -108,6 +108,13 @@
 - [x] T057 Close the debug table differences in research R-016, or record why each one stays
 - [x] T058 Report an error when directives give one symbol different address sizes, and match ca65's size after `.export name: abs` then `.export name`, in `CassoCore/Ca65Directives.cpp`
 
+## Phase 11: User Story 7 - Create and edit libraries (P2)
+
+- [x] T059 [US7] Add `CassoCore/Cc65/Cc65LibraryEditor.cpp`, which adds, replaces and removes modules and writes the library with ar65's layout (FR-028)
+- [x] T060 [US7] Add the `ar65` grammar in `CassoCore/CommandLineParserAr65.cpp` and the command in `CassoEmuCore/Cli/Ar65Mode.cpp`, with its help page (FR-027, FR-029)
+- [x] T061 [P] [US7] Add `UnitTest/Ar65Tests.cpp`, the editor tests in `UnitTest/Cc65LibraryTests.cpp`, and the `ar65` rows in `UnitTest/CliSwitchCoverageTests.cpp`
+- [x] T062 [US7] Compare with the real ar65 over the fixtures, `test/asm`, `libsrc` and `apple2.lib`, and compare the libraries in `scripts/RunCc65Oracles.ps1`
+
 ## Dependencies
 
 - Phase 2 blocks everything.

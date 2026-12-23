@@ -1592,6 +1592,7 @@
     <ClCompile Include="Cli\AssemblerMode.cpp" />
     <ClCompile Include="Cli\Ca65Mode.cpp" />
     <ClCompile Include="Cli\Ld65Mode.cpp" />
+    <ClCompile Include="Cli\Ar65Mode.cpp" />
     <ClCompile Include="Cli\Cl65Mode.cpp" />
     <ClCompile Include="Cli\Cc65EnvironmentReader.cpp" />
     <ClCompile Include="Cli\MerlinMode.cpp" />
@@ -3245,6 +3246,7 @@
     <ClInclude Include="Cli\AssemblerMode.h" />
     <ClInclude Include="Cli\Ca65Mode.h" />
     <ClInclude Include="Cli\Ld65Mode.h" />
+    <ClInclude Include="Cli\Ar65Mode.h" />
     <ClInclude Include="Cli\Cl65Mode.h" />
     <ClInclude Include="Cli\Cc65EnvironmentReader.h" />
     <ClInclude Include="Cli\MerlinMode.h" />

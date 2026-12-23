@@ -144,6 +144,13 @@ public:
         "    4  Out of memory, according to AS65\n"
         "    5  Assembled with warnings";
 
+    static constexpr const char *  kLibraryExitStatusHelpText =
+        "    0  Finished successfully\n"
+        "    1  Bad command line\n"
+        "    2  Error opening an input file or writing an output file\n"
+        "    3  Error in a library, or in an object file or module\n"
+        "    5  Finished with warnings";
+
     static constexpr const char *  kLinkExitStatusHelpText =
         "    0  Linked successfully\n"
         "    1  Bad command line\n"
@@ -517,6 +524,17 @@ public:
 
     static std::span<const Cl65Option>  GetCl65Options();
 
+    //  One operation of the `ar65` grammar. It is a letter without a dash.
+    struct Ar65Operation
+    {
+        char                                         letter;
+        const char                                 * operands;     // empty when it has none
+        CommandLineOptions::Ar65Options::Operation   operation;    // None for v and V
+        const char                                 * description;
+    };
+
+    static std::span<const Ar65Operation>  GetAr65Operations();
+
     // One option that sends the object onto a disk, as data. The parser walks
     // these and the help is composed from them, so the tool cannot document an
     // option it does not take or take one it does not document.
@@ -755,6 +773,7 @@ private:
     static void         RefuseCa65Value      (const std::string & name, const std::string & value, const char * advice, CommandLineOptions & options);
     static void         ParseLd65Options     (int argc, char * argv[], int startIndex, CommandLineOptions & options);
     static void         ParseCl65Options     (int argc, char * argv[], int startIndex, CommandLineOptions & options);
+    static void         ParseAr65Options     (int argc, char * argv[], int startIndex, CommandLineOptions & options);
     static void         ParseRunOptions      (int argc, char * argv[], int argIndex, CommandLineOptions & options);
     static void         ParseDebugOptions    (int argc, char * argv[], int argIndex, CommandLineOptions & options);
     static void         ParseMcpOptions      (int argc, char * argv[], int argIndex, CommandLineOptions & options);
@@ -779,6 +798,10 @@ private:
     static void                AddCl65File            (const std::string & path, CommandLineOptions & options);
     static void                ApplyCl65Defaults      (CommandLineOptions & options);
     static void                CheckCl65ObjectOnly    (CommandLineOptions & options);
+
+    static const Ar65Operation *  FindAr65Operation  (const std::string & arg);
+    static void                   ApplyAr65Operation (const std::string & arg, CommandLineOptions & options);
+    static void                   CheckAr65Operands  (CommandLineOptions & options);
 
     static std::vector<std::string>  SplitAtCommas (const std::string & text);
 

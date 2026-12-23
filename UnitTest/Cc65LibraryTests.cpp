@@ -1,6 +1,7 @@
 #include "Pch.h"
 
 #include "Ca65Fixture.h"
+#include "Cc65/Cc65LibraryEditor.h"
 #include "Cc65/Cc65LibraryReader.h"
 #include "Cc65/Cc65ObjectReader.h"
 #include "Cc65/Ld65ConfigParser.h"
@@ -303,6 +304,153 @@ namespace Cc65LibraryTests
                     bytes[offset] = old;
                 }
             }
+        }
+    };
+
+
+
+
+
+    ////////////////////////////////////////////////////////////////////////////////
+    //
+    //  Cc65LibraryEditorTests
+    //
+    //  Casso's libraries are compared with the one that ar65 wrote.
+    //
+    ////////////////////////////////////////////////////////////////////////////////
+
+    TEST_CLASS (Cc65LibraryEditorTests)
+    {
+    public:
+
+        static std::vector<Byte> GetLibraryBytes()
+        {
+            return std::vector<Byte> (std::begin (s_kLibrary), std::end (s_kLibrary));
+        }
+
+
+
+        static Cc65LibraryEditor ReadLibrary()
+        {
+            Cc65LibraryEditor  editor;
+            std::string        error;
+
+
+
+            Assert::IsTrue (editor.TryRead (s_kLibrary, error), Widen (error).c_str());
+
+            return editor;
+        }
+
+
+
+        TEST_METHOD (TheSameModulesGiveTheBytesOfAr65)
+        {
+            Cc65LibraryEditor  old = ReadLibrary();
+            Cc65LibraryEditor  editor;
+            std::string        error;
+
+
+
+            Assert::AreEqual ((size_t) 3, old.GetModules().size());
+
+            for (const Cc65LibraryEditor::Module & module : old.GetModules())
+            {
+                Assert::IsTrue (editor.TryAdd (module.title, module.modified, module.bytes, error), Widen (error).c_str());
+            }
+
+            Assert::IsTrue (GetLibraryBytes() == editor.Write());
+        }
+
+
+
+        TEST_METHOD (ALibraryWithoutChangesIsWrittenAsItWasRead)
+        {
+            Assert::IsTrue (GetLibraryBytes() == ReadLibrary().Write());
+        }
+
+
+
+        //  ar65 writes a new module before the old ones in the file.
+        TEST_METHOD (AReplacedModuleHasItsPlaceInTheIndex)
+        {
+            Cc65LibraryEditor         editor = ReadLibrary();
+            Cc65LibraryReader::Index  index;
+            std::vector<Byte>         bytes  = editor.GetModules()[2].bytes;
+            std::vector<Byte>         written;
+            std::string               error;
+
+
+
+            Assert::IsTrue (editor.TryAdd ("two.o", 5, bytes, error));
+            written = editor.Write();
+            Assert::IsTrue (Cc65LibraryReader::TryReadIndex (written, index, error), Widen (error).c_str());
+
+            Assert::AreEqual ((size_t) 3, index.modules.size());
+            Assert::AreEqual (std::string ("three.o"), index.modules[0].title);
+            Assert::AreEqual (std::string ("two.o"),   index.modules[1].title);
+            Assert::AreEqual (std::string ("one.o"),   index.modules[2].title);
+            Assert::AreEqual (Cc65Format::kLibraryHeader, index.modules[1].offset);
+            Assert::AreEqual ((uint32_t) 5,            index.modules[1].modified);
+            Assert::AreEqual ((uint32_t) bytes.size(), index.modules[1].size);
+            Assert::AreEqual (Cc65Format::kLibraryHeader + (uint32_t) bytes.size(), index.modules[0].offset);
+        }
+
+
+
+        TEST_METHOD (ARemovedModuleIsNotWritten)
+        {
+            Cc65LibraryEditor  editor = ReadLibrary();
+            Cc65Library        library;
+            std::string        error;
+
+
+
+            Assert::IsTrue  (editor.TryRemove ("two.o"));
+            Assert::IsFalse (editor.TryRemove ("two.o"));
+
+            Assert::IsTrue (Cc65LibraryReader::TryRead (editor.Write(), library, error), Widen (error).c_str());
+            Assert::AreEqual ((size_t) 2, library.modules.size());
+            Assert::AreEqual (std::string ("three.o"), library.modules[0].title);
+            Assert::AreEqual (std::string ("one.o"),   library.modules[1].title);
+        }
+
+
+
+        TEST_METHOD (ASymbolOfTwoModulesIsFound)
+        {
+            Cc65LibraryEditor                          editor = ReadLibrary();
+            std::vector<Cc65LibraryEditor::Duplicate>  duplicates;
+            std::string                                error;
+
+
+
+            Assert::IsTrue (editor.FindDuplicates().empty());
+            Assert::IsTrue (editor.TryAdd ("copy.o", 0, std::vector<Byte> (editor.GetModules()[1].bytes), error));
+
+            duplicates = editor.FindDuplicates();
+
+            Assert::AreEqual ((size_t) 1, duplicates.size());
+            Assert::AreEqual (std::string ("second"), duplicates[0].symbol);
+            Assert::AreEqual (std::string ("two.o"),  duplicates[0].firstModule);
+            Assert::AreEqual (std::string ("copy.o"), duplicates[0].secondModule);
+        }
+
+
+
+        TEST_METHOD (ADamagedObjectIsNotAdded)
+        {
+            Cc65LibraryEditor  editor = ReadLibrary();
+            std::vector<Byte>  bytes  = editor.GetModules()[0].bytes;
+            std::string        error;
+
+
+
+            bytes.resize (bytes.size() / 2);
+
+            Assert::IsFalse (editor.TryAdd ("bad.o", 0, bytes, error));
+            Assert::IsFalse (error.empty());
+            Assert::IsTrue  (GetLibraryBytes() == editor.Write());
         }
     };
 

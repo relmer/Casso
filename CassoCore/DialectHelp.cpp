@@ -310,6 +310,31 @@ std::string DialectHelp::ComposeCl65OptionLines (char flagPrefix)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  DialectHelp::ComposeAr65OperationLines
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::string DialectHelp::ComposeAr65OperationLines()
+{
+    constexpr size_t  kDescriptionColumn = 28;
+    std::string       text;
+
+
+
+    for (const CommandLineParser::Ar65Operation & each : CommandLineParser::GetAr65Operations())
+    {
+        text += PadTo (std::format ("    {} {}", each.letter, each.operands), kDescriptionColumn) + each.description + "\n";
+    }
+
+    return text;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  DialectHelp::ComposeLinkOptionLines
 //
 ////////////////////////////////////////////////////////////////////////////////

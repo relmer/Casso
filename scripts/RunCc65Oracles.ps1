@@ -7,7 +7,8 @@
     A source set is one source file, or a folder whose .s files are linked
     into one program. The .s files of each subfolder are put into a library
     with ar65, and the libraries are linked after the program's files, in the
-    order of the folders. Each set is built four ways:
+    order of the folders. CassoCli ar65 must write the same bytes for each
+    library. Each set is built four ways:
 
         cc65     ca65 and ld65
         object   CassoCli ca65 and ld65
@@ -107,7 +108,7 @@ $hasLinker = $LASTEXITCODE -eq 0
 $builds    = $hasLinker ? @('cc65', 'object', 'linker', 'casso') : @('cc65', 'object')
 
 # Returns the path of a library with the sources of the folder, or nothing when
-# a source does not assemble.
+# a source does not assemble or the library of CassoCli ar65 is different.
 function Build-Library {
     param ([System.IO.DirectoryInfo]$Folder)
 
@@ -128,9 +129,25 @@ function Build-Library {
 
     & $ar65 a $path @objects | Out-Host
 
-    if ($LASTEXITCODE -eq 0) {
+    if ($LASTEXITCODE -eq 0 -and (Test-Library $path $objects)) {
         return $path
     }
+}
+
+# True when CassoCli ar65 writes the library that ar65 did.
+function Test-Library {
+    param ([string]$Path, [string[]]$Objects)
+
+    $cassoPath = "$Path.casso"
+
+    & $cassoCli ar65 a $cassoPath @Objects *> $null
+
+    if ((Test-Path $cassoPath) -and (Get-FileHash $cassoPath).Hash -eq (Get-FileHash $Path).Hash) {
+        return $true
+    }
+
+    Write-Host "CassoCli ar65 writes a different library: $Path" -ForegroundColor Red
+    return $false
 }
 
 function Build-Program {
@@ -195,7 +212,7 @@ function Compare-Set {
         $path = Build-Library $folder
 
         if (-not $path) {
-            return @('Failed', "the library $($folder.Name) can't be built")
+            return @('Failed', "the library $($folder.Name) can't be built, or CassoCli ar65 writes a different one")
         }
 
         $libraries += $path

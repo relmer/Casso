@@ -3,7 +3,7 @@
 | File | Format | Direction |
 |---|---|---|
 | `.o` | cc65 object, version `0x0011` | written by `ca65`, read by `ld65` and `cl65` |
-| `.lib` | cc65 library, version `0x000D` | read |
+| `.lib` | cc65 library, version `0x000D` | written by `ar65`, read by `ar65`, `ld65` and `cl65` |
 | `.cfg` | ld65 configuration | read |
 | program | `bin` | written |
 | `.map` | ld65 map file | written |

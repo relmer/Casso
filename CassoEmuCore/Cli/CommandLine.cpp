@@ -744,6 +744,34 @@ void CommandLine::PrintCl65Page (char prefix)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  CommandLine::PrintAr65Page
+//
+//  The operations match ar65's.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void CommandLine::PrintAr65Page (char prefix)
+{
+    PrintPageBanner (CommandLineOptions::Subcommand::Ar65);
+    CliOutput::PrintLine (s_pUsageStream);
+    PrintUsageLine ("  <library>  A cc65 library, such as game.lib. CassoCli ld65 links the modules in it, which are object files from ca65.");
+
+    PrintSectionHeading ("ar65 operations");
+    PrintUsageBlock     (DialectHelp::ComposeAr65OperationLines());
+
+    PrintSectionHeading ("ar65 options");
+    PrintUsageLine (std::format ("    {:<24}Show this help",    CommandLineParser::FormatLongOption ("--help", prefix)));
+    PrintUsageLine (std::format ("    {:<24}Print the version", CommandLineParser::FormatLongOption ("--version", prefix)));
+
+    PrintExitCodes (std::string (CommandLineParser::kLibraryExitStatusHelpText));
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  CommandLine::PrintUsage
 //
 //  The page the request asked for, and only that page.
@@ -790,6 +818,10 @@ void CommandLine::PrintUsage (const CommandLineOptions & options)
 
     case CommandLineOptions::HelpPage::Cl65:
         PrintCl65Page (prefix);
+        break;
+
+    case CommandLineOptions::HelpPage::Ar65:
+        PrintAr65Page (prefix);
         break;
 
     case CommandLineOptions::HelpPage::Run:
@@ -855,6 +887,10 @@ void CommandLine::PrintPageFor (CommandLineOptions::Subcommand mode, char prefix
 
     case CommandLineOptions::Subcommand::Cl65:
         PrintCl65Page (prefix);
+        break;
+
+    case CommandLineOptions::Subcommand::Ar65:
+        PrintAr65Page (prefix);
         break;
 
     case CommandLineOptions::Subcommand::Run:

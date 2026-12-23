@@ -832,8 +832,9 @@ tables.
 
 **ca65** source assembles to object files in cc65's format, and `CassoCli ld65`
 links them with cc65 libraries and linker configurations. `CassoCli cl65` does
-both in one step. The commands and options match cc65's, and the two sets of
-tools can be mixed in one build. C source needs the compiler in cc65.
+both in one step, and `CassoCli ar65` creates libraries. The commands and options
+match cc65's, and the two sets of tools can be mixed in one build. C source needs
+the compiler in cc65.
 
 Beyond assembling, a `run` subcommand loads and executes a binary or source, and a
 `disk` subcommand closes the build loop: `create`, `init`, `list`, `get`, `put`,
@@ -984,6 +985,9 @@ CassoCli ca65 main.s
 CassoCli ca65 print.s
 CassoCli ld65 main.o print.o -C apple2-asm.cfg -o prog.bin
 
+# Object files, to a cc65 library
+CassoCli ar65 a game.lib print.o sound.o
+
 # Assemble and run in one step
 CassoCli run input.a65 --as65
 
@@ -1008,7 +1012,7 @@ Casso.sln
 ├── CassoEmuCore/  Static library — Apple II devices, video modes, audio generator + drive-audio mixer
 ├── Dxui/          Static library — reusable Direct2D/DirectWrite UI framework (host window, panels, layouts, widgets, menu bar, popup host, dialogs)
 ├── Casso/         Win32 application — Apple II platform emulator (D3D11, WASAPI, Disk II audio)
-├── CassoCli/      Console application — assembler CLI (`as65`, `merlin`, `ca65`) and linker (`ld65`, `cl65`) with `run`, `disasm` and `disk` subcommands
+├── CassoCli/      Console application — assembler CLI (`as65`, `merlin`, `ca65`) and linker (`ld65`, `cl65`, `ar65`) with `run`, `disasm` and `disk` subcommands
 ├── UnitTest/      Test DLL — Microsoft Native CppUnitTest
 ├── DebuggerUnitTest/ Test DLL — the debugger tests from `UnitTest/DebuggerTests/`
 ├── MachineTests/  Test DLL — the tests under `UnitTest/` that run an emulated machine
@@ -1045,7 +1049,7 @@ Casso also builds on several third-party components and assets:
 
 Casso's ca65 assembler and linker follow the file formats of another project:
 
-- **[cc65](https://github.com/cc65/cc65)**: the reference for the object file, library, linker configuration and debug file formats, and for the options of `ca65`, `ld65` and `cl65`. It is available under the zlib license. Casso does not include cc65's code, configurations or libraries.
+- **[cc65](https://github.com/cc65/cc65)**: the reference for the object file, library, linker configuration and debug file formats, and for the options of `ca65`, `ld65`, `cl65` and `ar65`. It is available under the zlib license. Casso does not include cc65's code, configurations or libraries.
 
 Casso's design also owes a debt to other emulators:
 

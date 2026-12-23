@@ -324,6 +324,40 @@ Different:
 - Casso reads every module of a library, and one damaged module is an error.
   ld65 does not read all of a module that is not linked.
 
+## R-018 `ar65` behavior matched, and differences
+
+Found by running the same command lines with both tools.
+
+Matched:
+
+- `a` and `r` are the same operation. Both create a missing library.
+- The first letter of the word selects the operation, so `rv` is `r`. `tv` and
+  `lv` are lists with sizes.
+- A module's title is the file name without its folders. An added file with the
+  title of a module replaces it, and the module has its old place in the index.
+- In the file, the added modules are first, in the order they were added, and
+  then the modules that were in the library before. A file that is added twice
+  is in the library twice, and the index has only the last one.
+- The time in the index is the time of the object file, in seconds since 1970.
+- A module to delete that is not in the library is a warning. A module to
+  extract that is not in it is an error.
+- An object file with an older time than the module it replaces, and a symbol
+  that two modules export, are warnings.
+
+Different:
+
+- The file that `x` writes has the time in the index. With the Windows build of
+  ar65 V2.19, its time is in the year 6110.
+- `t` with a module after the library is an error. ar65 lists every module and
+  does not use the argument.
+- `v` with no other operation is an error. ar65 does nothing.
+- With several problem files, Casso reports each one. ar65 stops at the first.
+- A symbol of three modules has two warnings. ar65 has three.
+- Casso checks every table of each module, and one damaged module is an error.
+  ar65 reads the string pool and the exports.
+- A warning has exit code 5, as in the other commands. ar65 has 0.
+- `@file`, which reads arguments from a file, is an error.
+
 ## R-015 Malformed input
 
 - **Decision**: Every offset, size, index and count from a file is checked

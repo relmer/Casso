@@ -55,6 +55,11 @@ part of GitHub issue #112. Merlin's relocating linker stays in #112.
   to master. The `disasm` command is on `claude/disasm-command-121-055d04`.
   **(owner, relayed by the #121 session)**
 
+### Session 2026-12-23
+
+- Q: Are the tools that create libraries and dump object files in scope? A:
+  Yes. **(owner)**
+
 ## User Scenarios & Testing *(mandatory)*
 
 ### User Story 1 - Assemble to an object file (Priority: P1)
@@ -210,6 +215,31 @@ with Casso's tools, and compare with the original bytes.
 
 ---
 
+### User Story 7 - Create and edit libraries (Priority: P2)
+
+A developer runs `CassoCli ar65 a game.lib print.o sound.o` and gets the
+library that the real `ar65` writes.
+
+**Why this priority**: Without it, a program with a library needs an installed
+cc65.
+
+**Independent Test**: Run the same command lines with both tools, on copies of
+the same files, and compare the libraries.
+
+**Acceptance Scenarios**:
+
+1. **Given** object files, **When** `ar65 a` or `ar65 r` adds them, **Then**
+   the library has the bytes of the real tool's, and a new library is created
+   when it does not exist.
+2. **Given** a library, **When** `ar65 d` deletes modules, **Then** the library
+   has the bytes of the real tool's.
+3. **Given** a library, **When** `ar65 t` or `ar65 tv` lists it, **Then** the
+   text is the real tool's.
+4. **Given** a library, **When** `ar65 x` extracts a module, **Then** the
+   object file has the bytes and the time it had when it was added.
+
+---
+
 ### Edge Cases
 
 - An object file from a newer or older cc65 with another format version.
@@ -319,6 +349,15 @@ with Casso's tools, and compare with the original bytes.
   MUST be instructions. The others are `.byte` lines with the instruction in
   a comment.
 
+#### ar65
+
+- **FR-027**: `CassoCli ar65` MUST have the operations of the real `ar65`: `a`,
+  `r`, `d`, `x`, `t`, `l`, `v`, and `V`, with the same operands.
+- **FR-028**: For the same command line and the same files, with the same file
+  times, the library MUST have the bytes that the real `ar65` writes.
+- **FR-029**: The lists of `t`, `l`, and `v` MUST have the text of the real
+  `ar65`.
+
 #### General
 
 - **FR-024**: A malformed object, library or configuration MUST produce an
@@ -358,6 +397,8 @@ with Casso's tools, and compare with the original bytes.
   source lines and symbols for every module.
 - **SC-006**: Malformed inputs never crash or hang the tools.
 - **SC-007**: AS65 and Merlin corpora assemble to the bytes they did before.
+- **SC-008**: Every library that Casso writes in the comparison corpus is equal
+  to the real `ar65`'s.
 
 ## Assumptions
 
@@ -369,7 +410,7 @@ with Casso's tools, and compare with the original bytes.
   copied.
 - The object and library format versions are those of the cc65 release on the
   development machine. Other versions get a clear error.
-- The C compiler, `ar65`, `od65`, `sim65`, o65 output (issue #58), the 65816
+- The C compiler, `od65`, `sim65`, o65 output (issue #58), the 65816
   and the other processors, and Merlin's relocating linker are out of scope.
 - `claude/disasm-command-121-055d04` is merged into this branch before
   `disasm --ca65` is built.

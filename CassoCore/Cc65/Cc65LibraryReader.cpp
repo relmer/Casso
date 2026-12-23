@@ -16,15 +16,52 @@
 
 bool Cc65LibraryReader::TryRead (std::span<const Byte> data, Cc65Library & library, std::string & error)
 {
-    Cc65ByteReader       reader (data);
-    uint32_t             magic   = reader.Read32();
-    uint16_t             version = reader.Read16();
-    std::vector<Module>  modules;
+    Index  index;
+    bool   isRead = TryReadIndex (data, index, error);
+
+
+
+    library.modules.clear();
+
+    for (const Module & module : index.modules)
+    {
+        Cc65Object  object;
+
+        isRead = isRead && TryReadModule (data, module, object, error);
+
+        library.modules.push_back (std::move (object));
+    }
+
+    if (!isRead)
+    {
+        library.modules.clear();
+    }
+
+    return isRead;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Cc65LibraryReader::TryReadIndex
+//
+//  The modules are not read.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool Cc65LibraryReader::TryReadIndex (std::span<const Byte> data, Index & index, std::string & error)
+{
+    Cc65ByteReader  reader (data);
+    uint32_t        magic   = reader.Read32();
+    uint16_t        version = reader.Read16();
 
 
 
     error.clear();
-    library.modules.clear();
+    index = Index();
 
     if (reader.HasFailed() || magic != Cc65Format::kLibraryMagic)
     {
@@ -34,28 +71,9 @@ bool Cc65LibraryReader::TryRead (std::span<const Byte> data, Cc65Library & libra
     {
         error = std::format ("The library has format version {}, and Casso reads version {}", version, Cc65Format::kLibraryVersion);
     }
-    else if (!TryReadIndex (reader, data.size(), modules))
+    else if (!TryReadEntries (reader, data.size(), index))
     {
         error = "The library is damaged";
-    }
-
-    for (const Module & module : modules)
-    {
-        Cc65Object   object;
-        std::string  problem;
-
-        if (error.empty() && !Cc65ObjectReader::TryRead (data.subspan (module.offset, module.size), object, problem))
-        {
-            error = std::format ("The module \"{}\" can't be read: {}", module.title, problem);
-        }
-
-        object.title = module.title;
-        library.modules.push_back (std::move (object));
-    }
-
-    if (!error.empty())
-    {
-        library.modules.clear();
     }
 
     return error.empty();
@@ -67,14 +85,39 @@ bool Cc65LibraryReader::TryRead (std::span<const Byte> data, Cc65Library & libra
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  Cc65LibraryReader::TryReadIndex
+//  Cc65LibraryReader::TryReadModule
+//
+//  `module` is from the index of the same data.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool Cc65LibraryReader::TryReadModule (std::span<const Byte> data, const Module & module, Cc65Object & object, std::string & error)
+{
+    std::string  problem;
+    bool         isRead = Cc65ObjectReader::TryRead (data.subspan (module.offset, module.size), object, problem);
+
+
+
+    object.title = module.title;
+    error        = isRead ? std::string() : std::format ("The module \"{}\" can't be read: {}", module.title, problem);
+
+    return isRead;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Cc65LibraryReader::TryReadEntries
 //
 //  The modules of a library do not overlap, so together they are not larger than
 //  the file.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-bool Cc65LibraryReader::TryReadIndex (Cc65ByteReader & reader, size_t fileSize, std::vector<Module> & modules)
+bool Cc65LibraryReader::TryReadEntries (Cc65ByteReader & reader, size_t fileSize, Index & index)
 {
     uint32_t  count   = 0;
     uint32_t  i       = 0;
@@ -83,7 +126,7 @@ bool Cc65LibraryReader::TryReadIndex (Cc65ByteReader & reader, size_t fileSize, 
 
 
 
-    reader.Read16();     // flags
+    index.flags = reader.Read16();
     reader.Seek (reader.Read32());
 
     count = reader.ReadCount();
@@ -92,25 +135,23 @@ bool Cc65LibraryReader::TryReadIndex (Cc65ByteReader & reader, size_t fileSize, 
     {
         Module  module;
 
-        module.title = reader.ReadString();
-
-        reader.Read16();     // flags
-        reader.Read32();     // time
-
-        module.offset = reader.Read32();
-        module.size   = reader.Read32();
-        total        += module.size;
+        module.title    = reader.ReadString();
+        module.flags    = reader.Read16();
+        module.modified = reader.Read32();
+        module.offset   = reader.Read32();
+        module.size     = reader.Read32();
+        total          += module.size;
 
         isValid = !reader.HasFailed() && module.offset <= fileSize && module.size <= fileSize - module.offset && total <= fileSize;
 
-        modules.push_back (std::move (module));
+        index.modules.push_back (std::move (module));
     }
 
     isValid = isValid && !reader.HasFailed();
 
     if (!isValid)
     {
-        modules.clear();
+        index.modules.clear();
     }
 
     return isValid;

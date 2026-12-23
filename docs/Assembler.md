@@ -26,6 +26,7 @@ the modern conveniences are opt-in.
 - [Linking cc65 object files](#linking-cc65-object-files)
   - [ld65](#ld65)
   - [cl65](#cl65)
+  - [ar65](#ar65)
 
 ---
 
@@ -37,6 +38,8 @@ CassoCli merlin <source> [flags]       assemble Merlin syntax
 CassoCli ca65 <source> [flags]         assemble ca65 syntax to an object file
 CassoCli ld65 <files> [flags]          link cc65 object files and libraries
 CassoCli cl65 <files> [flags]          assemble ca65 syntax and link it
+CassoCli ar65 <operation> <library> [...]
+                                       create and edit cc65 libraries
 CassoCli run <binary> [opts]           run a binary
 CassoCli run <source> --as65|--merlin|--ca65 [opts]
                                        assemble under the named dialect, then run
@@ -1040,3 +1043,32 @@ linked last. A program that doesn't use one links without it.
 | `-Wl <options>` | `--ld-args` | Options for the linker, with commas between them. |
 
 The options of cc65's C compiler are errors.
+
+### ar65
+
+```
+CassoCli ar65 <operation> <library> [...]
+```
+
+`ar65` creates, edits, and lists the libraries that `ld65` links. The operations
+are the letters of cc65's `ar65`, with no dash:
+
+| Operation | Meaning |
+|---|---|
+| `a <library> <files>` | Add object files. A file replaces the module with the same name. A new library is created if needed. |
+| `r <library> <files>` | Same as `a`. |
+| `d <library> <modules>` | Delete modules. |
+| `x <library> <modules>` | Extract modules to object files. A module can have a folder before it, for the output file. |
+| `t <library>` | List the modules. `tv` adds their sizes. |
+| `l <library>` | Same as `t`. |
+| `v` | Verbose. Put it before the other operation. Use it twice to list the exports of each module in a changed library. |
+| `V` | Print the version. |
+
+```
+CassoCli ca65 print.s
+CassoCli ca65 sound.s
+CassoCli ar65 a game.lib print.o sound.o
+CassoCli ld65 main.o game.lib -C apple2-asm.cfg -o game.bin
+```
+
+The library has the same bytes as one that cc65's `ar65` writes.
