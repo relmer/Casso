@@ -553,6 +553,9 @@ HRESULT SavedHistory::WriteImages (
         {
             body.WriteUInt64 (version);
         }
+
+        body.WriteUInt64 (disk.log.size());
+        body.WriteBytes  (disk.log.data(), disk.log.size());
     }
 
     body.WriteUInt32 (static_cast<uint32_t> (images.floppy35Ids.size()));
@@ -584,11 +587,12 @@ HRESULT SavedHistory::ReadImages (
     size_t               size,
     SavedImageHistory  & outImages)
 {
-    HRESULT   hr      = S_OK;
-    uint16_t  version = 0;
-    uint32_t  count   = 0;
-    uint32_t  drives  = 0;
-    bool      fits    = false;
+    HRESULT   hr       = S_OK;
+    uint16_t  version  = 0;
+    uint32_t  count    = 0;
+    uint32_t  drives   = 0;
+    uint64_t  logBytes = 0;
+    bool      fits     = false;
 
 
 
@@ -618,6 +622,17 @@ HRESULT SavedHistory::ReadImages (
         {
             reader.ReadUInt64 (each);
         }
+
+        reader.ReadUInt64 (logBytes);
+
+        hr = reader.GetResult();
+        CHR (hr);
+
+        fits = logBytes <= size;
+        CBREx (fits, HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));
+
+        disk.log.resize  (static_cast<size_t> (logBytes));
+        reader.ReadBytes (disk.log.data(), disk.log.size());
     }
 
     reader.ReadUInt32 (drives);

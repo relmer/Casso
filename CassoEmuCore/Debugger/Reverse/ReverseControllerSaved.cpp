@@ -41,7 +41,9 @@ HRESULT ReverseController::SaveHistory (SavedKeyframes & outSaved)
     CHR (hr);
 
     m_keyframes.GetArena().CollectIds (ids);
-    m_machine.GetStorage().SaveImageHistory (ids, outSaved.images);
+
+    hr = m_machine.GetStorage().SaveImageHistory (ids, outSaved.images);
+    CHR (hr);
 
     outSaved.segments[0].info.liveEndPosition = position;
     outSaved.segments[0].info.liveEndCycle    = cpu->GetHistoryCycles();

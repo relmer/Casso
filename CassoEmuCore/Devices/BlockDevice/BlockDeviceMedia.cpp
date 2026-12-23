@@ -874,32 +874,29 @@ void BlockDeviceMedia::StopHistory()
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  IsHistorySavable
-//
-//  The state file has the image's blocks as they are now, and an image that
-//  left the drive isn't in it.
-//
-////////////////////////////////////////////////////////////////////////////////
-
-bool BlockDeviceMedia::IsHistorySavable() const
-{
-    return m_retained.empty() && (m_history.writer == nullptr || m_history.writer->IsUniform());
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
 //  SaveHistory
 //
+//  With no keyframe of this media, the log was not added to, so the one saved
+//  begins at the blocks as they are now.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
-void BlockDeviceMedia::SaveHistory (std::span<const uint64_t> ids, uint64_t & outVersion, std::vector<uint64_t> & outVersions) const
+HRESULT BlockDeviceMedia::SaveHistory (
+    std::span<const uint64_t>    ids,
+    uint64_t                   & outVersion,
+    std::vector<uint64_t>      & outVersions,
+    std::vector<Byte>          & outLog) const
 {
+    HRESULT                hr      = S_OK;
+    StateWriter            writer;
+    BlockWriteLog          current;
+    const BlockWriteLog  * log     = m_history.log.get();
+
+
+
     outVersion = m_history.version;
     outVersions.clear();
+    outLog.clear();
 
     for (uint64_t id : ids)
     {
@@ -909,6 +906,22 @@ void BlockDeviceMedia::SaveHistory (std::span<const uint64_t> ids, uint64_t & ou
 
         outVersions.push_back ((found != m_history.keyframes.end()) ? found->second : 0);
     }
+
+    BAIL_OUT_IF (log == nullptr, S_OK);
+
+    if (m_history.keyframes.empty())
+    {
+        current.Reset (m_written, m_history.version);
+        log = &current;
+    }
+
+    hr = log->Export ([this] (uint32_t block, std::span<Byte> outBytes) { return m_source->ReadAttachedBlock (block, outBytes); }, writer);
+    CHR (hr);
+
+    outLog = writer.TakeBytes();
+
+Error:
+    return hr;
 }
 
 
@@ -919,38 +932,46 @@ void BlockDeviceMedia::SaveHistory (std::span<const uint64_t> ids, uint64_t & ou
 //
 //  RestoreHistory
 //
-//  Every version is the blocks as they are now, since only such a history is
-//  saved. The log begins at the lowest one, and each other one forks from it.
+//  The saved log replaces the media's, which a load began again. Every
+//  version saved with it must be in it, and nothing changes on a failure.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-HRESULT BlockDeviceMedia::RestoreHistory (uint64_t firstId, uint64_t version, std::span<const uint64_t> versions)
+HRESULT BlockDeviceMedia::RestoreHistory (
+    uint64_t                     firstId,
+    uint64_t                     version,
+    std::span<const uint64_t>    versions,
+    const std::vector<Byte>    & log)
 {
-    HRESULT             hr       = S_OK;
-    bool                hasMedia = version != 0;
-    uint64_t            range    = 0;
-    std::set<uint64_t>  distinct;
+    HRESULT        hr         = S_OK;
+    bool           hasMedia   = version != 0;
+    bool           isWholeLog = false;
+    bool           hasEach    = false;
+    uint64_t       range      = 0;
+    uint64_t       last       = 0;
+    StateReader    reader (log);
+    BlockWriteLog  imported;
 
 
 
     CBREx (hasMedia == (m_history.writer != nullptr), HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));
     BAIL_OUT_IF (!hasMedia, S_OK);
 
-    distinct.insert (version);
-    distinct.insert (versions.begin(), versions.end());
-    distinct.erase  (0);
+    //  From a copy, so the log's revision goes on from the one before.
+    imported = *m_history.writer;
 
-    m_history.keyframes.clear();
-    m_history.writer->Reset (m_written, *distinct.begin());
+    hr = imported.Import (reader, m_blockCount);
+    CHR (hr);
+
+    isWholeLog = reader.IsAtEnd();
+    CBREx (isWholeLog, HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));
+
+    hasEach = imported.Has (version) && std::all_of (versions.begin(), versions.end(), [&imported] (uint64_t each) { return each == 0 || imported.Has (each); });
+    CBREx (hasEach, HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));
+
+    *m_history.writer = std::move (imported);
     m_history.version = version;
-
-    for (uint64_t each : distinct)
-    {
-        if (each != *distinct.begin())
-        {
-            m_history.writer->Fork (*distinct.begin(), each);
-        }
-    }
+    m_history.keyframes.clear();
 
     for (size_t i = 0; i < versions.size(); i++)
     {
@@ -961,9 +982,10 @@ HRESULT BlockDeviceMedia::RestoreHistory (uint64_t firstId, uint64_t version, st
     }
 
     //  Later logs' versions are past the saved ones.
+    last  = m_history.writer->GetLastVersion() >> kWriteBits;
     range = GetVersionRanges().load();
 
-    while (range < (*distinct.rbegin() >> kWriteBits) && !GetVersionRanges().compare_exchange_weak (range, *distinct.rbegin() >> kWriteBits))
+    while (range < last && !GetVersionRanges().compare_exchange_weak (range, last))
     {
     }
 

@@ -16,6 +16,7 @@
 #include "Core/StateWriter.h"
 #include "Shell/EmulatorShell.h"
 #include "Shell/MachineStateFile.h"
+#include "Shell/SavedHistory.h"
 #include "Ui/Dialogs/DialogDefinition.h"
 #include "Ui/Settings/SettingsPanelState.h"
 #include "../EmuTests/FakeDiskFileIo.h"
@@ -1262,7 +1263,7 @@ public:
         Assert::IsTrue (target.GetStorage().IsImageHistorySavable());
 
         AssertSucceeded (Target (target).GetMedia().WriteBlock (kLaterBlock, block));
-        Assert::IsFalse (target.GetStorage().IsImageHistorySavable(), L"a block was written");
+        Assert::IsTrue  (target.GetStorage().IsImageHistorySavable(), L"a written disk's history is saved too");
         hr = restored.GetSeeker().OnMachineChanged();
         AssertSucceeded (hr, L"OnMachineChanged");
 
@@ -1273,6 +1274,226 @@ public:
         SwitchToOtherBranch (restored);
         AssertSucceeded  (Target (target).GetMedia().ReadBlock (kLaterBlock, block));
         Assert::AreEqual (kLaterMark, block[0], L"and the path it was made on has it");
+    }
+
+
+
+
+
+    //  A HARD DISK WRITTEN DURING THE HISTORY is saved with it in a state
+    //  file. In another machine, each keyframe and each point between them has
+    //  the blocks from then, from before the first write to the live end.
+    TEST_METHOD (History_SavedWithAWrittenHardDiskHasTheBlocksOfEachPoint)
+    {
+        constexpr int               kRounds  = 3;
+        FakeDiskFileIo              io;
+        FakeDiskFileIo              otherIo;
+        BlocksByPosition            blocksAt;
+        BlocksByPosition            pointsAt;
+        SavedHistoryContents        saved;
+        SavedHistoryContents        parsed;
+        MachineStateContents        contents;
+        MachineStateError           error;
+        ReverseResult               result;
+        HRESULT                     hr       = S_OK;
+        uint64_t                    liveEnd  = 0;
+        std::vector<Byte>           unwritten (kGuestBlocks * 512, 0);
+        std::vector<Byte>           section;
+        std::vector<Byte>           file;
+        std::vector<RestoredImage>  images;
+
+
+
+        AddFile (io, kOldPath, kHardDiskBlocks);
+
+        TestMachine        source   ("Apple2eEnhanced", TestMachine::Slots::Empty, { ScsiCard (kOldPath) }, io);
+        ReverseController  recorded (source);
+
+        StartGuest (source, recorded, blocksAt);
+        pointsAt[source.GetRunner().GetPosition()] = ReadGuestBlocks (source);
+
+        for (int i = 0; i < kRounds; i++)
+        {
+            RunGuest (source, kRunCycles / kRounds);
+            liveEnd           = source.GetRunner().GetPosition();
+            pointsAt[liveEnd] = ReadGuestBlocks (source);
+        }
+
+        Assert::IsTrue (pointsAt.begin()->second == unwritten,       L"the first point is before every write");
+        Assert::IsTrue (pointsAt[liveEnd]        != unwritten,       L"the guest wrote the disk");
+        Assert::IsTrue (source.GetStorage().IsImageHistorySavable(), L"a written disk's history is saved");
+
+        hr = recorded.SaveHistory (saved.keyframes);
+        AssertSucceeded (hr, L"SaveHistory");
+        hr = SavedHistory::Build (saved, section);
+        AssertSucceeded (hr, L"Build the history");
+        hr = MachineStateFile::Build (source, file, error);
+        AssertSucceeded (hr, L"Build the state");
+
+        //  The other machine's file has the writes, as it does when Casso
+        //  starts again after an exit.
+        AssertSucceeded (Target (source).GetMedia().Flush(), L"Flush");
+        otherIo.files[kOldPath]  = io.files[kOldPath];
+        otherIo.stamps[kOldPath] = io.stamps[kOldPath];
+
+        TestMachine        target   ("Apple2eEnhanced", TestMachine::Slots::Empty, { ScsiCard (kOldPath) }, otherIo);
+        ReverseController  restored (target);
+
+        hr = target.GetRefs().scsiCards[0]->UseCassoFirmware();
+        AssertSucceeded (hr, L"UseCassoFirmware");
+
+        hr = MachineStateFile::Parse (file, contents, error);
+        AssertSucceeded (hr, L"Parse the state");
+        hr = MachineStateFile::Apply (target, contents, StateLoadKind::LoadedByUser, images, error);
+        AssertSucceeded (hr, L"Apply");
+        hr = SavedHistory::Parse (section.data(), section.size(), parsed);
+        AssertSucceeded (hr, L"Parse the history");
+
+        StartFromSavedGuest (target, restored, parsed.keyframes, blocksAt);
+
+        for (const auto & [position, blocks] : pointsAt)
+        {
+            hr = restored.GetSeeker().SeekToPosition (position, result);
+            AssertSucceeded (hr, L"SeekToPosition");
+            Assert::IsTrue  (ReadGuestBlocks (target) == blocks, std::format (L"the blocks at position {}", position).c_str());
+        }
+
+        CheckEachKeyframe (target, restored, blocksAt);
+
+        hr = restored.GetSeeker().SeekToPosition (liveEnd, result);
+        AssertSucceeded  (hr, L"SeekToPosition to live");
+        Assert::IsTrue   (ReadGuestBlocks (target) == pointsAt[liveEnd], L"the latest blocks");
+        CheckFileMatches (target, otherIo);
+    }
+
+
+
+
+
+    //  A HARD DISK WRITTEN ON TWO BRANCHES has each branch's blocks after the
+    //  history is saved and loaded, and the disk's blocks from before the
+    //  writes at the oldest keyframe of either. The other machine's file is
+    //  the disk without the writes.
+    TEST_METHOD (History_SavedWithAHardDiskWrittenOnTwoBranches)
+    {
+        FakeDiskFileIo     io;
+        FakeDiskFileIo     otherIo;
+        BlocksByPosition   blocksAt;
+        BlocksByPosition   firstAt;
+        ReverseResult      result;
+        SavedKeyframes     saved;
+        HRESULT            hr     = S_OK;
+        uint64_t           middle = 0;
+        std::vector<Byte>  firstRun;
+        std::vector<Byte>  secondRun;
+        std::vector<Byte>  state;
+
+
+
+        AddFile (io,      kOldPath, kHardDiskBlocks);
+        AddFile (otherIo, kOldPath, kHardDiskBlocks);
+
+        TestMachine        source   ("Apple2eEnhanced", TestMachine::Slots::Empty, { ScsiCard (kOldPath) }, io);
+        TestMachine        target   ("Apple2eEnhanced", TestMachine::Slots::Empty, { ScsiCard (kOldPath) }, otherIo);
+        ReverseController  recorded (source);
+        ReverseController  restored (target);
+
+        StartGuest (source, recorded, blocksAt);
+
+        RunGuest (source, kRunCycles / 2);
+        middle = source.GetRunner().GetPosition();
+        RunGuest (source, kRunCycles / 2);
+        firstRun = ReadGuestBlocks (source);
+
+        hr = recorded.GetSeeker().SeekToPosition (middle, result);
+        AssertSucceeded (hr, L"SeekToPosition to the middle");
+
+        firstAt = blocksAt;
+        blocksAt.erase (blocksAt.lower_bound (middle), blocksAt.end());
+
+        source.GetMemoryBus().WriteByte (kGuestMask, kOtherMask);
+
+        hr = recorded.GetSeeker().OnMachineChanged();
+        AssertSucceeded (hr, L"OnMachineChanged");
+
+        RunGuest (source, kRunCycles / 2);
+        secondRun = ReadGuestBlocks (source);
+        Assert::IsTrue (firstRun != secondRun);
+
+        hr = recorded.SaveHistory (saved);
+        AssertSucceeded (hr, L"SaveHistory");
+
+        state = ReverseSessionRig::Save (source);
+
+        StateReader  reader (state);
+
+        hr = target.GetRefs().scsiCards[0]->UseCassoFirmware();
+        AssertSucceeded (hr, L"UseCassoFirmware");
+        hr = target.GetStateStream().LoadState (reader);
+        AssertSucceeded (hr, L"LoadState");
+
+        StartFromSavedGuest (target, restored, saved, blocksAt);
+
+        SwitchToOtherBranch (restored);
+        Assert::IsTrue    (ReadGuestBlocks (target) == firstRun, L"the first branch's blocks");
+        CheckGuestBlocks  (target);
+        CheckEachKeyframe (target, restored, firstAt);
+
+        SwitchToOtherBranch (restored);
+        Assert::IsTrue    (ReadGuestBlocks (target) == secondRun, L"the second branch's blocks");
+        CheckGuestBlocks  (target);
+        CheckFileMatches  (target, otherIo);
+        CheckEachKeyframe (target, restored, blocksAt);
+    }
+
+
+
+
+
+    //  A DAMAGED WRITE LOG doesn't load, and the drive's log is as it was. A
+    //  disk with writes and no keyframe yet loads.
+    TEST_METHOD (History_ADamagedWriteLogIsBadData)
+    {
+        FakeDiskFileIo     io;
+        FakeDiskFileIo     otherIo;
+        SavedImageHistory  images;
+        SavedImageHistory  damaged;
+        uint64_t           revision = 0;
+        std::vector<Byte>  block (512, kLaterMark);
+
+
+
+        AddFile (io,      kOldPath, kHardDiskBlocks);
+        AddFile (otherIo, kOldPath, kHardDiskBlocks);
+
+        TestMachine  source ("Apple2eEnhanced", TestMachine::Slots::Empty, { ScsiCard (kOldPath) }, io);
+        TestMachine  target ("Apple2eEnhanced", TestMachine::Slots::Empty, { ScsiCard (kOldPath) }, otherIo);
+
+        AssertSucceeded (Target (source).GetMedia().WriteBlock (kLaterBlock, block));
+        AssertSucceeded (source.GetStorage().SaveImageHistory ({}, images));
+
+        revision = Target (target).GetMedia().GetWriteLog()->GetRevision();
+
+        damaged = images;
+        damaged.hardDisks[0].log.pop_back();
+        Assert::AreEqual (HRESULT_FROM_WIN32 (ERROR_INVALID_DATA), target.GetStorage().RestoreImageHistory (1, 0, damaged), L"cut short");
+
+        damaged = images;
+        damaged.hardDisks[0].log.push_back (0);
+        Assert::AreEqual (HRESULT_FROM_WIN32 (ERROR_INVALID_DATA), target.GetStorage().RestoreImageHistory (1, 0, damaged), L"run long");
+
+        damaged = images;
+        damaged.hardDisks[0].version++;
+        Assert::AreEqual (HRESULT_FROM_WIN32 (ERROR_INVALID_DATA), target.GetStorage().RestoreImageHistory (1, 0, damaged), L"a version not in the log");
+
+        damaged = images;
+        damaged.hardDisks[0].keyframeVersions.push_back (1);
+        Assert::AreEqual (HRESULT_FROM_WIN32 (ERROR_INVALID_DATA), target.GetStorage().RestoreImageHistory (1, 1, damaged), L"a keyframe's version not in the log");
+
+        Assert::AreEqual (revision, Target (target).GetMedia().GetWriteLog()->GetRevision(), L"the log is as it was");
+
+        AssertSucceeded (target.GetStorage().RestoreImageHistory (1, 0, images));
+        Assert::IsTrue  (Target (target).GetMedia().GetWriteLog()->Has (images.hardDisks[0].version));
     }
 
 
@@ -1292,7 +1513,7 @@ public:
         TestMachine  source ("Apple2eEnhanced", TestMachine::Slots::Empty, { ScsiCard (kOldPath) }, io);
         TestMachine  bare   ("Apple2eEnhanced");
 
-        source.GetStorage().SaveImageHistory ({}, images);
+        AssertSucceeded  (source.GetStorage().SaveImageHistory ({}, images));
         Assert::AreEqual (HRESULT_FROM_WIN32 (ERROR_INVALID_DATA), bare.GetStorage().RestoreImageHistory (1, 0, images));
     }
 
@@ -1925,6 +2146,32 @@ private:
 
         hr = controller.Start (settings);
         AssertSucceeded (hr, L"Start");
+    }
+
+
+    //  Recording started from saved history with StartGuest's settings. The
+    //  blocks at each keyframe taken from then on are added to blocksAt.
+    static void StartFromSavedGuest (
+        TestMachine           & machine,
+        ReverseController     & controller,
+        const SavedKeyframes  & saved,
+        BlocksByPosition      & blocksAt)
+    {
+        HRESULT          hr = S_OK;
+        ReverseSettings  settings;
+
+
+
+        settings.keyframes.budgetBytes    = kHistoryBudgetBytes;
+        settings.keyframes.intervalCycles = KeyframeSettings::kFrameCycles;
+
+        controller.GetCapturer().SetKeyframeListener (&blocksAt, [&machine, &blocksAt] (uint64_t position)
+        {
+            blocksAt[position] = ReadGuestBlocks (machine);
+        });
+
+        hr = controller.StartFromSaved (settings, saved);
+        AssertSucceeded (hr, L"StartFromSaved");
     }
 
 

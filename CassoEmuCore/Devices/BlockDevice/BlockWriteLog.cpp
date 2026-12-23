@@ -2,6 +2,10 @@
 
 #include "Devices/BlockDevice/BlockWriteLog.h"
 
+#include "Core/StateReader.h"
+#include "Core/StateWriter.h"
+#include "Devices/BlockDevice/BlockDeviceMedia.h"
+
 
 
 
@@ -435,6 +439,279 @@ bool BlockWriteLog::IsUniform() const
 
 
     return begun <= 1 && GetEntryCount() == 0;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BlockWriteLog::Export
+//
+//  Per stretch: its base version, whether it forks and the version it forks
+//  from, then the count of its base blocks and each one's number and content,
+//  then the count of its entries and each one's version, block and content.
+//
+//  The attached blocks differ after a load: a file may have the content of
+//  the last write by then. So a block that only a later version wrote is in
+//  the base too, with its content from before that write.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT BlockWriteLog::Export (const AttachedReader & readAttached, StateWriter & writer) const
+{
+    HRESULT        hr = S_OK;
+    WrittenBlocks  every;
+
+
+
+    hr = ReadEveryBlock (readAttached, every);
+    CHR (hr);
+
+    writer.WriteUInt32 (static_cast<uint32_t> (m_stretches.size()));
+
+    for (const auto & [key, stretch] : m_stretches)
+    {
+        WrittenBlocks  base = stretch.base;
+
+
+
+        if (!stretch.forkVersion.has_value())
+        {
+            //  A block the base has already is not replaced.
+            base.insert (every.begin(), every.end());
+        }
+
+        writer.WriteUInt64 (stretch.baseVersion);
+        writer.WriteBool   (stretch.forkVersion.has_value());
+        writer.WriteUInt64 (stretch.forkVersion.value_or (0));
+        writer.WriteUInt32 (static_cast<uint32_t> (base.size()));
+
+        for (const auto & [block, content] : base)
+        {
+            writer.WriteUInt32 (block);
+            writer.WriteBytes  (content->data(), content->size());
+        }
+
+        writer.WriteUInt32 (static_cast<uint32_t> (stretch.entries.size()));
+
+        for (const Entry & entry : stretch.entries)
+        {
+            writer.WriteUInt64 (entry.version);
+            writer.WriteUInt32 (entry.block);
+            writer.WriteBytes  (entry.content->data(), entry.content->size());
+        }
+    }
+
+Error:
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BlockWriteLog::ReadEveryBlock
+//
+//  The attached content of each block that is anywhere in the log.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT BlockWriteLog::ReadEveryBlock (const AttachedReader & readAttached, WrittenBlocks & outBlocks) const
+{
+    HRESULT             hr = S_OK;
+    std::set<uint32_t>  blocks;
+
+
+
+    for (const auto & [key, stretch] : m_stretches)
+    {
+        for (const auto & [block, content] : stretch.base)
+        {
+            blocks.insert (block);
+        }
+
+        for (const Entry & entry : stretch.entries)
+        {
+            blocks.insert (entry.block);
+        }
+    }
+
+    for (uint32_t block : blocks)
+    {
+        std::vector<Byte>  content (BlockDeviceMedia::kBlockBytes, 0);
+
+
+
+        hr = readAttached (block, content);
+        CHR (hr);
+
+        outBlocks[block] = std::make_shared<const std::vector<Byte>> (std::move (content));
+    }
+
+Error:
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BlockWriteLog::Import
+//
+//  No memory is reserved from a count in the data: a count past the end of
+//  the data fails at the first read there.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT BlockWriteLog::Import (StateReader & reader, uint32_t blockCount)
+{
+    HRESULT        hr    = S_OK;
+    uint32_t       count = 0;
+    BlockWriteLog  imported;
+
+
+
+    reader.ReadUInt32 (count);
+
+    hr = reader.GetResult();
+    CHR (hr);
+
+    for (uint32_t i = 0; i < count; i++)
+    {
+        hr = imported.ImportStretch (reader, blockCount);
+        CHR (hr);
+    }
+
+    m_stretches = std::move (imported.m_stretches);
+    m_revision++;
+
+Error:
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BlockWriteLog::ImportStretch
+//
+//  Adds the next stretch in the data to the log. It begins past every version
+//  before it, and a fork is from a version of an earlier stretch.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT BlockWriteLog::ImportStretch (StateReader & reader, uint32_t blockCount)
+{
+    HRESULT   hr          = S_OK;
+    bool      isFork      = false;
+    bool      isAscending = false;
+    bool      hasSource   = false;
+    uint64_t  forkVersion = 0;
+    uint32_t  count       = 0;
+    Stretch   stretch;
+
+
+
+    reader.ReadUInt64 (stretch.baseVersion);
+    reader.ReadBool   (isFork);
+    reader.ReadUInt64 (forkVersion);
+    reader.ReadUInt32 (count);
+
+    hr = reader.GetResult();
+    CHR (hr);
+
+    isAscending = m_stretches.empty() || stretch.baseVersion > GetLastVersion();
+    CBREx (isAscending, HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));
+
+    hasSource = isFork ? (Has (forkVersion) && count == 0) : (forkVersion == 0 && count <= blockCount);
+    CBREx (hasSource, HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));
+
+    if (isFork)
+    {
+        stretch.forkVersion = forkVersion;
+    }
+
+    for (uint32_t i = 0; i < count; i++)
+    {
+        uint32_t  block = 0;
+        Content   content;
+
+
+
+        hr = ImportBlock (reader, blockCount, block, content);
+        CHR (hr);
+
+        isAscending = stretch.base.empty() || block > stretch.base.rbegin()->first;
+        CBREx (isAscending, HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));
+
+        stretch.base[block] = std::move (content);
+    }
+
+    reader.ReadUInt32 (count);
+
+    hr = reader.GetResult();
+    CHR (hr);
+
+    for (uint32_t i = 0; i < count; i++)
+    {
+        Entry  entry;
+
+
+
+        reader.ReadUInt64 (entry.version);
+
+        hr = ImportBlock (reader, blockCount, entry.block, entry.content);
+        CHR (hr);
+
+        isAscending = entry.version > stretch.GetLastVersion();
+        CBREx (isAscending, HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));
+
+        stretch.entries.push_back (std::move (entry));
+    }
+
+    m_stretches[stretch.baseVersion] = std::move (stretch);
+
+Error:
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BlockWriteLog::ImportBlock
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT BlockWriteLog::ImportBlock (StateReader & reader, uint32_t blockCount, uint32_t & outBlock, Content & outContent)
+{
+    HRESULT            hr = S_OK;
+    std::vector<Byte>  bytes (BlockDeviceMedia::kBlockBytes, 0);
+
+
+
+    reader.ReadUInt32 (outBlock);
+    reader.ReadBytes  (bytes.data(), bytes.size());
+
+    hr = reader.GetResult();
+    CHR (hr);
+
+    CBREx (outBlock < blockCount, HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));
+
+    outContent = std::make_shared<const std::vector<Byte>> (std::move (bytes));
+
+Error:
+    return hr;
 }
 
 

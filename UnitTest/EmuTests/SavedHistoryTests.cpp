@@ -174,7 +174,7 @@ namespace SavedHistoryTests
 
             contents.media.push_back (SavedBayMedium { 6, 1, 42 });
 
-            contents.keyframes.images.hardDisks.push_back   ({ 7, { 5, 0, 7 } });
+            contents.keyframes.images.hardDisks.push_back   ({ 7, { 5, 0, 7 }, { 0x4C, 0x4F, 0x47 } });
             contents.keyframes.images.floppy35Ids.push_back (9);
 
             contents.resumePosition = 22;
@@ -290,6 +290,7 @@ namespace SavedHistoryTests
             Assert::AreEqual<size_t>   (1,  actual.keyframes.images.hardDisks.size(),     L"hard disks");
             Assert::AreEqual<uint64_t> (7,  actual.keyframes.images.hardDisks[0].version, L"version");
             Assert::IsTrue             (expected.keyframes.images.hardDisks[0].keyframeVersions == actual.keyframes.images.hardDisks[0].keyframeVersions, L"keyframe versions");
+            Assert::IsTrue             (expected.keyframes.images.hardDisks[0].log == actual.keyframes.images.hardDisks[0].log, L"write log");
             Assert::IsTrue             (expected.keyframes.images.floppy35Ids == actual.keyframes.images.floppy35Ids, L"3.5-inch disks");
         }
 
@@ -313,8 +314,12 @@ namespace SavedHistoryTests
             AssertRefused (damaged, L"a wrong tag");
 
             damaged = section;
-            damaged[4] = 3;
+            damaged[4] = SavedHistory::kVersion + 1;
             AssertRefused (damaged, L"a newer version");
+
+            damaged = section;
+            damaged[4] = SavedHistory::kVersion - 1;
+            AssertRefused (damaged, L"an older version");
 
             damaged = section;
             damaged.pop_back();

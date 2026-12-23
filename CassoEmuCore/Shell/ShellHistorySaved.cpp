@@ -49,9 +49,9 @@ HRESULT ShellHistory::BuildSavedHistory (
     //  history whose keyframes may have it in a bay.
     BAIL_OUT_IF (store.GetRetainedMediaCount() > 0, S_OK);
 
-    //  Nor is history in which a hard disk or a 3.5-inch disk was written or
-    //  changed: the state has each disk's blocks as they are now, and not as
-    //  they were before a write.
+    //  Nor is history in which a hard disk's image was replaced, or a
+    //  3.5-inch disk was written or changed: the state has only the images in
+    //  the drives now.
     BAIL_OUT_IF (!m_machine.GetStorage().IsImageHistorySavable(), S_OK);
 
     contents.resumePosition = m_machine.GetRunner().GetPosition();

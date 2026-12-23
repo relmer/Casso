@@ -88,7 +88,7 @@ class SavedHistory
 {
 public:
     static constexpr uint32_t  kTag        = IMachineState::MakeTag ('H', 'I', 'S', 'T');
-    static constexpr uint16_t  kVersion    = 2;
+    static constexpr uint16_t  kVersion    = 3;
     static constexpr size_t    kHeaderSize = 24;
 
     static HRESULT  Build (const SavedHistoryContents & contents, std::vector<Byte> & outSection);

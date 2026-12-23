@@ -106,15 +106,23 @@ public:
     //  that a branch has.
     void     ReleaseRetainedFiles ();
 
-    //  Whether a saved file can have this media's history: its log has no
-    //  write and one set of written blocks, and no media is retained.
-    bool     IsHistorySavable () const;
+    //  Whether a saved file can have this media's history: no media is
+    //  retained, and the media was not saved to a new file, since a keyframe
+    //  from before that has the earlier path.
+    bool     IsHistorySavable () const { return m_retained.empty() && m_formerPaths.empty(); }
 
-    //  The version now, and that of each keyframe in `ids`, 0 for one not of
-    //  this media; and the same put back for the media a state file loaded,
-    //  whose keyframes then have ids from `firstId` on.
-    void     SaveHistory      (std::span<const uint64_t> ids, uint64_t & outVersion, std::vector<uint64_t> & outVersions) const;
-    HRESULT  RestoreHistory   (uint64_t firstId, uint64_t version, std::span<const uint64_t> versions);
+    //  The version now, that of each keyframe in `ids`, 0 for one not of
+    //  this media, and the write log, empty for an empty drive; and the same
+    //  put back for the media a state file loaded, whose keyframes then have
+    //  ids from `firstId` on.
+    HRESULT  SaveHistory      (std::span<const uint64_t>    ids,
+                               uint64_t                   & outVersion,
+                               std::vector<uint64_t>      & outVersions,
+                               std::vector<Byte>          & outLog) const;
+    HRESULT  RestoreHistory   (uint64_t                     firstId,
+                               uint64_t                     version,
+                               std::span<const uint64_t>    versions,
+                               const std::vector<Byte>    & log);
 
     //  The bytes of the writes in the logs after their oldest version, of the
     //  media in the drive and the retained media: what dropping the oldest

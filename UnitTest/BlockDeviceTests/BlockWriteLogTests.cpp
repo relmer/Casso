@@ -1,5 +1,7 @@
 #include "Pch.h"
 
+#include "Core/StateReader.h"
+#include "Core/StateWriter.h"
 #include "Devices/BlockDevice/BlockWriteLog.h"
 
 using namespace Microsoft::VisualStudio::CppUnitTestFramework;
@@ -13,7 +15,8 @@ using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 //  BlockWriteLogTests
 //
 //  The written blocks at each version of a log, after appends, a replay's
-//  repeated appends, folds, forks and a reset.
+//  repeated appends, folds, forks, a reset, and a trip through a state file's
+//  bytes.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -24,6 +27,16 @@ public:
     static constexpr uint64_t  kBase  = 100;
     static constexpr uint64_t  kFork  = 1000;
     static constexpr size_t    kBlock = 512;
+
+    //  The blocks of the media a log is exported for, each one filled with
+    //  its number plus kAttached.
+    static constexpr uint32_t  kBlockCount = 16;
+    static constexpr Byte      kAttached   = 0xA0;
+
+    //  Where the first stretch's fields and its first base block are in an
+    //  exported log.
+    static constexpr size_t    kBaseVersionAt = 4;
+    static constexpr size_t    kFirstBlockAt  = 25;
 
 
     static BlockWriteLog::Content MakeContent (Byte fill)
@@ -53,6 +66,69 @@ public:
         Assert::AreEqual (S_OK, log.Resolve (version, written));
 
         return written.contains (block) ? (int) written[block]->front() : -1;
+    }
+
+
+    //  A base with block 9, the writes of Fill, a fork before the last one
+    //  that writes block 3, and a state load's blocks.
+    static BlockWriteLog MakeForkedLog()
+    {
+        BlockWriteLog                 log;
+        BlockWriteLog::WrittenBlocks  base;
+        BlockWriteLog::WrittenBlocks  loaded;
+
+
+
+        base[9]   = MakeContent (0x99);
+        loaded[5] = MakeContent (0x55);
+
+        log.Reset  (base, kBase);
+        log.Append (kBase + 1, 1, MakeContent (0x11));
+        log.Append (kBase + 2, 2, MakeContent (0x22));
+        log.Append (kBase + 3, 1, MakeContent (0x33));
+        log.Fork   (kBase + 2, kFork);
+        log.Append (kFork + 1, 3, MakeContent (0x44));
+        log.Begin  (loaded, kFork * 2);
+
+        return log;
+    }
+
+
+    static std::vector<Byte> ExportLog (const BlockWriteLog & log)
+    {
+        StateWriter  writer;
+        HRESULT      hr = S_OK;
+
+
+
+        hr = log.Export ([] (uint32_t block, std::span<Byte> outBytes)
+        {
+            std::fill (outBytes.begin(), outBytes.end(), (Byte) (kAttached + block));
+            return S_OK;
+        }, writer);
+
+        Assert::AreEqual (S_OK, hr);
+
+        return writer.TakeBytes();
+    }
+
+
+    //  Import fails on `bytes`, and the log it would replace is the same.
+    static void AssertBadData (const std::vector<Byte> & bytes, const wchar_t * what)
+    {
+        StateReader    reader (bytes);
+        BlockWriteLog  log;
+        uint64_t       revision = 0;
+
+
+
+        Fill (log);
+        revision = log.GetRevision();
+
+        Assert::AreEqual (HRESULT_FROM_WIN32 (ERROR_INVALID_DATA), log.Import (reader, kBlockCount), what);
+        Assert::AreEqual (revision, log.GetRevision(), what);
+        Assert::AreEqual (0x33, GetFill (log, kBase + 3, 1), what);
+        Assert::AreEqual (kBase + 3, log.GetLastVersion(), what);
     }
 
 
@@ -384,5 +460,115 @@ public:
 
         loaded.Begin ({}, kFork * 2);
         Assert::IsFalse (loaded.IsUniform());
+    }
+
+
+
+
+
+    //  A LOG EXPORTED AND IMPORTED HAS EACH VERSION'S BLOCKS. A block that a
+    //  later version or another branch wrote has its attached content.
+    TEST_METHOD (Export_ThenImport_EachVersionHasItsBlocks)
+    {
+        std::vector<Byte>  bytes    = ExportLog (MakeForkedLog());
+        StateReader        reader (bytes);
+        BlockWriteLog      log;
+        uint64_t           revision = 0;
+
+
+
+        Fill (log);
+        revision = log.GetRevision();
+
+        Assert::AreEqual (S_OK, log.Import (reader, kBlockCount));
+        Assert::IsTrue   (reader.IsAtEnd());
+        Assert::IsTrue   (log.GetRevision() != revision);
+
+        Assert::AreEqual (0xA1, GetFill (log, kBase,         1), L"attached: written later");
+        Assert::AreEqual (0xA2, GetFill (log, kBase,         2), L"attached: written later");
+        Assert::AreEqual (0xA3, GetFill (log, kBase,         3), L"attached: written on the branch");
+        Assert::AreEqual (0xA5, GetFill (log, kBase,         5), L"attached: in the loaded state");
+        Assert::AreEqual (0x99, GetFill (log, kBase,         9), L"the base's content");
+        Assert::AreEqual (-1,   GetFill (log, kBase,         4), L"a block nothing wrote");
+
+        Assert::AreEqual (0x11, GetFill (log, kBase + 1,     1));
+        Assert::AreEqual (0xA2, GetFill (log, kBase + 1,     2));
+        Assert::AreEqual (0x22, GetFill (log, kBase + 2,     2));
+        Assert::AreEqual (0x33, GetFill (log, kBase + 3,     1));
+
+        Assert::AreEqual (0x11, GetFill (log, kFork,         1), L"forked before the last write");
+        Assert::AreEqual (0xA3, GetFill (log, kFork,         3));
+        Assert::AreEqual (0x44, GetFill (log, kFork + 1,     3));
+
+        Assert::AreEqual (0x55, GetFill (log, kFork * 2,     5));
+        Assert::AreEqual (0xA1, GetFill (log, kFork * 2,     1), L"attached: not in the loaded state");
+        Assert::AreEqual (0xA9, GetFill (log, kFork * 2,     9));
+
+        Assert::IsFalse  (log.Has (kBase + 4));
+        Assert::AreEqual (kFork * 2, log.GetLastVersion());
+    }
+
+
+
+
+
+    //  AN EXPORT FAILS WHEN A BLOCK CAN'T BE READ.
+    TEST_METHOD (Export_FailsWhenAnAttachedBlockCantBeRead)
+    {
+        StateWriter  writer;
+
+
+
+        Assert::AreEqual (E_ACCESSDENIED, MakeForkedLog().Export ([] (uint32_t, std::span<Byte>) { return E_ACCESSDENIED; }, writer));
+    }
+
+
+
+
+
+    //  DAMAGED BYTES FAIL AS BAD DATA, and the log is as it was.
+    TEST_METHOD (Import_DamagedBytes_LeavesTheLog)
+    {
+        const std::vector<Byte>  bytes   = ExportLog (MakeForkedLog());
+        std::vector<Byte>        damaged;
+        BlockWriteLog            unknown;
+        BlockWriteLog            early;
+
+
+
+        for (size_t size : { (size_t) 0, (size_t) 3, kFirstBlockAt - 1, kFirstBlockAt + kBlock, bytes.size() / 2, bytes.size() - 1 })
+        {
+            damaged.assign (bytes.begin(), bytes.begin() + (ptrdiff_t) size);
+            AssertBadData  (damaged, std::format (L"cut to {} bytes", size).c_str());
+        }
+
+        damaged                = bytes;
+        damaged[kFirstBlockAt] = (Byte) kBlockCount;
+        AssertBadData (damaged, L"a block past the end of the media");
+
+        damaged                = bytes;
+        damaged[kFirstBlockAt] = 2;
+        AssertBadData (damaged, L"base blocks out of order");
+
+        damaged    = bytes;
+        damaged[3] = 0xFF;
+        AssertBadData (damaged, L"more stretches than there are bytes for");
+
+        damaged                     = bytes;
+        damaged[kFirstBlockAt - 1]  = 0xFF;
+        AssertBadData (damaged, L"more base blocks than the media has");
+
+        damaged                 = bytes;
+        damaged[kBaseVersionAt] = (Byte) (kBase + 1);
+        AssertBadData (damaged, L"a write at its stretch's base version");
+
+        unknown.Reset ({}, kBase);
+        unknown.Fork  (kBase + 1, kFork);
+        AssertBadData (ExportLog (unknown), L"a fork from a version that isn't in the log");
+
+        early.Reset  ({}, kBase);
+        early.Append (kFork, 1, MakeContent (0x11));
+        early.Begin  ({}, kFork);
+        AssertBadData (ExportLog (early), L"a stretch that begins at a version already in the log");
     }
 };

@@ -1053,20 +1053,32 @@ bool MachineStorage::IsImageHistorySavable()
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void MachineStorage::SaveImageHistory (std::span<const uint64_t> ids, SavedImageHistory & outImages)
+HRESULT MachineStorage::SaveImageHistory (std::span<const uint64_t> ids, SavedImageHistory & outImages)
 {
+    HRESULT  hr = S_OK;
+
+
+
     outImages = {};
 
-    VisitHardDisks ([ids, &outImages] (BlockDeviceMedia & media, int, int)
+    VisitHardDisks ([ids, &outImages, &hr] (BlockDeviceMedia & media, int, int)
     {
         SavedImageHistory::HardDisk  & saved = outImages.hardDisks.emplace_back();
 
 
 
-        media.SaveHistory (ids, saved.version, saved.keyframeVersions);
+        if (SUCCEEDED (hr))
+        {
+            hr = media.SaveHistory (ids, saved.version, saved.keyframeVersions, saved.log);
+        }
     });
 
+    CHR (hr);
+
     VisitFloppies35 ([&outImages] (Sony35Drive & drive, int, int) { outImages.floppy35Ids.push_back (drive.GetMediaId()); });
+
+Error:
+    return hr;
 }
 
 
@@ -1100,7 +1112,7 @@ HRESULT MachineStorage::RestoreImageHistory (uint64_t firstId, size_t count, con
         hasCount = images.hardDisks[i].keyframeVersions.size() == count;
         CBREx (hasCount, HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));
 
-        hr = hardDisks[i]->RestoreHistory (firstId, images.hardDisks[i].version, images.hardDisks[i].keyframeVersions);
+        hr = hardDisks[i]->RestoreHistory (firstId, images.hardDisks[i].version, images.hardDisks[i].keyframeVersions, images.hardDisks[i].log);
         CHR (hr);
     }
 

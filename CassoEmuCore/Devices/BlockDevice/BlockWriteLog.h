@@ -4,6 +4,9 @@
 
 #include "Devices/BlockDevice/IBlockSource.h"
 
+class StateReader;
+class StateWriter;
+
 
 
 
@@ -35,6 +38,9 @@ public:
     using WrittenBlocks = IBlockSource::WrittenBlocks;
     using Content       = WrittenBlocks::mapped_type;
 
+    //  Reads a block's content from when the media was attached.
+    using AttachedReader = std::function<HRESULT (uint32_t block, std::span<Byte> outBytes)>;
+
     void      Append  (uint64_t version, uint32_t block, const Content & content);
 
     //  The written blocks at `version`. Fails with ERROR_INVALID_DATA,
@@ -64,6 +70,14 @@ public:
 
     //  Whether every version has the same written blocks.
     bool      IsUniform      () const;
+
+    //  The log for a state file. Each stretch that begins from written blocks
+    //  gets every block in the log, with the attached content of the ones it
+    //  doesn't have, so a version resolves the same over other attached
+    //  blocks. Import replaces this log. On damaged data it fails with
+    //  ERROR_INVALID_DATA, and this log isn't changed.
+    HRESULT   Export (const AttachedReader & readAttached, StateWriter & writer) const;
+    HRESULT   Import (StateReader & reader, uint32_t blockCount);
 
     //  Changes with each change to the log. A copy has the same one until
     //  either changes.
@@ -111,6 +125,12 @@ private:
 
     void  FindUses   (std::span<const uint64_t> versions, Uses & outUses) const;
     void  JoinForked (Uses & uses);
+
+    HRESULT  ReadEveryBlock (const AttachedReader & readAttached, WrittenBlocks & outBlocks) const;
+    HRESULT  ImportStretch  (StateReader & reader, uint32_t blockCount);
+
+    //  A block number below blockCount, and the block's content.
+    static HRESULT  ImportBlock (StateReader & reader, uint32_t blockCount, uint32_t & outBlock, Content & outContent);
 
     //  By the base version each stretch began at.
     Stretches  m_stretches;

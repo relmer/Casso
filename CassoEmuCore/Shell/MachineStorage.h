@@ -143,7 +143,7 @@ public:
     //  file loaded, whose `count` keyframes have ids from `firstId` on. Fails with
     //  ERROR_INVALID_DATA when the drives or the disks in them aren't those.
     bool     IsImageHistorySavable     ();
-    void     SaveImageHistory          (std::span<const uint64_t> ids, SavedImageHistory & outImages);
+    HRESULT  SaveImageHistory          (std::span<const uint64_t> ids, SavedImageHistory & outImages);
     HRESULT  RestoreImageHistory       (uint64_t firstId, size_t count, const SavedImageHistory & images);
 
     //  Empties each hard disk's write log and releases each 3.5-inch disk
