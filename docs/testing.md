@@ -225,8 +225,8 @@ and recent jobs.
 **Check the SKIPPED count.** Without CiderPress II, MAME or a test disk, some
 tests check nothing and are reported as passed. The script copies those from
 this machine, along with `Documents\Casso Disks` and the disks in Downloads that
-tests read. It prints how many tests logged SKIPPED, and lists them in
-`skipped.txt` beside the logs.
+tests read. It prints how many tests logged SKIPPED or are ignored with
+`TEST_IGNORE`, and lists them in `skipped.txt` beside the logs.
 
 The machine needs an SSH server with PowerShell 7 as its default shell, Git, and
 Visual Studio 2026 with the C++ desktop workload, the ARM64 tools and
