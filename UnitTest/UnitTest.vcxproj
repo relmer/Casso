@@ -701,6 +701,10 @@
     <ClCompile Include="CassoLink\SerialLoaderTests.cpp" />
     <ClCompile Include="CassoLink\SessionDeadlineTests.cpp" />
     <ClCompile Include="CassoLink\ShimTests.cpp" />
+    <ClCompile Include="CassoLink\CassoLinkNetworkTests.cpp" />
+    <ClCompile Include="CassoLink\SiderLinkTests.cpp" />
+    <ClCompile Include="CassoLink\UniDiskLinkTests.cpp" />
+    <ClCompile Include="CassoLink\UthernetBlockTests.cpp" />
     <ClCompile Include="CassoLink\UthernetProgramTests.cpp" />
     <ClCompile Include="EmuTests\AciaBridgeEndpointTests.cpp" />
     <ClCompile Include="EmuTests\SerialPortDeviceTests.cpp" />
@@ -1313,6 +1317,8 @@
     <ClInclude Include="CassoLink\CassetteLinkRig.h" />
     <ClInclude Include="CassoLink\EmulatedCassetteAudio.h" />
     <ClInclude Include="CassoLink\MachineSocketStream.h" />
+    <ClInclude Include="CassoLink\BlockLinkRig.h" />
+    <ClInclude Include="CassoLink\CassoLinkNetworkRig.h" />
     <ClInclude Include="CassoLink\SteppedByteStream.h" />
     <ClInclude Include="EmuTests\GoldenImage.h" />
     <ClInclude Include="CaptureTests\FakeHostDialogs.h" />
