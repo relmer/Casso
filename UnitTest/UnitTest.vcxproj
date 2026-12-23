@@ -884,6 +884,9 @@
     <ClCompile Include="EmuTests\BlockBootBuilderTests.cpp" />
     <ClCompile Include="EmuTests\BootDiskTests.cpp" />
     <ClCompile Include="EmuTests\LaunchBootTests.cpp" />
+    <ClCompile Include="EmuTests\GuestVisibleBasicToolsTests.cpp" />
+    <ClCompile Include="EmuTests\BasicCorpusFixtureTests.cpp" />
+    <ClCompile Include="EmuTests\GuestVisibleJoyportTests.cpp" />
     <ClCompile Include="EmuTests\Apple2cClosedAppleResetTests.cpp" />
     <ClCompile Include="EmuTests\Apple2cPlusMachineTests.cpp" />
     <ClCompile Include="EmuTests\Apple2cMemoryExpansionTests.cpp" />
@@ -1307,6 +1310,7 @@
     <ClInclude Include="EmuTests\GuestRun.h" />
     <ClInclude Include="EmuTests\GuestSession.h" />
     <ClInclude Include="EmuTests\LaunchBootRig.h" />
+    <ClInclude Include="EmuTests\RomBasicRig.h" />
     <ClInclude Include="EmuTests\TextScreenScraper.h" />
     <ClInclude Include="EmuTests\KeystrokeInjector.h" />
     <ClInclude Include="EmuTests\MachineIdle.h" />
