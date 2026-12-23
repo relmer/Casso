@@ -311,10 +311,11 @@ void ExternalChangeMonitor::RunReloadWork (ReloadJob & job, const DiskFileOps & 
 //  anything happened. This is also what stops the store's commit from coming
 //  back as another program's change.
 //
-//  A save or an answer's copy can have started since the job was posted. It
-//  changes the bay's identity or its file, so the change is pending until a
-//  later pass, as in ApplyPendingReloadToBay. It is pending for the live run
-//  when a replay is running, as in ApplyPendingReload.
+//  A save or the copy for a KeepHeld answer can have started since the job was
+//  posted. It changes the bay's identity or its file, so the change is pending
+//  until a later pass, as in ApplyPendingReloadToBay. The copy for a
+//  "Save as..." answer does not defer the change. The change is pending for the
+//  live run when a replay is running, as in ApplyPendingReload.
 //
 //  A CONFLICT BECOMES AN ORDINARY CHANGE BEFORE ANY OTHER DECISION. The guest's version goes to a separate file straight away, which is
 //  the whole guarantee: once it is on disk nothing that follows can lose it, and

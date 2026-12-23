@@ -206,24 +206,35 @@ Error:
 //  A conflict's copy written before the mount, with no reload or question to
 //  report it, is reported with the mount, as one its save writes is. So is a
 //  copy with its report deferred, from a save in flight when the mount was
-//  requested.
+//  requested. When another program changed that copy, the mount's save wrote a
+//  copy of it, and the mount's report is about the last copy and the first
+//  file.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void DiskMounter::NoteUnreportedCopy (MountJob & job)
 {
     const Entry  & entry = m_bays.GetBay (job.slot, job.drive);
+    string         original;
 
 
 
-    if (entry.mounted && entry.sharedState.IsCopyUnreported() && job.outcome.movedTo.empty())
+    if (!job.outcome.movedTo.empty())
+    {
+        if (m_flusher.TakeDeferredCopy (job.slot, job.drive, job.outcome.movedFrom, original))
+        {
+            job.outcome.movedFrom = original;
+        }
+    }
+    else if (entry.mounted && entry.sharedState.IsCopyUnreported())
     {
         job.outcome.movedFrom = entry.path;
         job.outcome.movedTo   = entry.sharedState.GetPreservedPath();
     }
-    else if (job.outcome.movedTo.empty())
+    else if (entry.mounted && m_flusher.TakeDeferredCopy (job.slot, job.drive, entry.path, original))
     {
-        (void) m_flusher.TakeDeferredCopy (job.slot, job.drive, job.outcome.movedFrom, job.outcome.movedTo);
+        job.outcome.movedFrom = original;
+        job.outcome.movedTo   = entry.path;
     }
 }
 

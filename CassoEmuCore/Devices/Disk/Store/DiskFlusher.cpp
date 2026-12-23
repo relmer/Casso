@@ -1062,6 +1062,9 @@ void DiskFlusher::PreserveAfterChange (Entry & entry, const shared_ptr<SaveJob> 
 
 
 
+    job->hasEarlierCopy = entry.sharedState.IsPreservedWritten();
+    job->isFileLost     = isAsked && ExternalChangePolicy::IsFileLost (entry.sharedState.GetAskedAction());
+
     SaveLoadedImage (entry, preservedPath, [this, job, original, isAsked] (HRESULT hrKeep, const string & triedPath, const ImageIdentity & identity)
     {
         FinishPreserve (job, original, isAsked, hrKeep, triedPath, identity);
@@ -1092,6 +1095,11 @@ void DiskFlusher::PreserveAfterChange (Entry & entry, const shared_ptr<SaveJob> 
 //  which left the user being asked about a file the bay no longer had. The
 //  copy is on disk under the name that dialog is showing, so either answer
 //  does what it states.
+//
+//  ANOTHER DISK CAN BE IN THE BAY BY NOW, or none: an answer's reload, a
+//  discard or a reverse step can run during the copy. The copy is reported
+//  here then, unless an earlier copy is at its path. The question, the reload
+//  or the step reported that one.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -1142,21 +1150,48 @@ void DiskFlusher::FinishPreserve (const shared_ptr<SaveJob> & job, const string 
         IGNORE_RETURN_VALUE (hrMove, S_OK);
 
         //  Composed from the path the bay HAD, since that is the file the
-        //  message is about and the repoint above has already moved it. Before
-        //  a mount, the mount reports the copy, in a text that depends on its
-        //  end.
-        if (job->moment == FlushMoment::Replacing)
+        //  message is about and the repoint above has already moved it.
+        ReportPreservedCopy (*job, original, triedPath, outcome);
+    }
+    else if (entry == nullptr && SUCCEEDED (hrKeep) && !job->hasEarlierCopy)
+    {
+        if (job->isFileLost)
         {
-            outcome.movedFrom = original;
-            outcome.movedTo   = triedPath;
+            EhmNotifyUser (DiskStoreMessages::FormatCopySavedMessage (job->drive, triedPath).c_str());
         }
         else
         {
-            ReportMovedCopy (entry->slot, entry->drive, original, triedPath);
+            ReportPreservedCopy (*job, original, triedPath, outcome);
         }
     }
 
     FinishSave (job->imageId, hr, outcome, job->done);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DiskFlusher::ReportPreservedCopy
+//
+//  Before a mount, the mount reports the copy, in a text that depends on its
+//  end.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DiskFlusher::ReportPreservedCopy (const SaveJob & job, const string & original, const string & copy, FlushOutcome & outcome)
+{
+    if (job.moment == FlushMoment::Replacing)
+    {
+        outcome.movedFrom = original;
+        outcome.movedTo   = copy;
+    }
+    else
+    {
+        ReportMovedCopy (job.slot, job.drive, original, copy);
+    }
 }
 
 
@@ -1242,21 +1277,19 @@ void DiskFlusher::ResumeCopyReports()
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-bool DiskFlusher::TakeDeferredCopy (int slot, int drive, string & outOriginal, string & outCopy)
+bool DiskFlusher::TakeDeferredCopy (int slot, int drive, const string & path, string & outOriginal)
 {
-    const Entry  & entry = m_bays.GetBay (slot, drive);
-    auto           found = std::find_if (m_movedCopies.begin(), m_movedCopies.end(), [&] (const MovedCopy & moved)
+    auto  found   = std::find_if (m_movedCopies.begin(), m_movedCopies.end(), [&] (const MovedCopy & moved)
     {
-        return moved.slot == slot && moved.drive == drive && entry.mounted && DiskFileOps::IsSameFile (entry.path, moved.copy);
+        return moved.slot == slot && moved.drive == drive && DiskFileOps::IsSameFile (path, moved.copy);
     });
-    bool           isFound = found != m_movedCopies.end();
+    bool  isFound = found != m_movedCopies.end();
 
 
 
     if (isFound)
     {
         outOriginal = found->original;
-        outCopy     = found->copy;
 
         m_movedCopies.erase (found);
     }

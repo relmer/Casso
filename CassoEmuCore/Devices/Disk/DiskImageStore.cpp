@@ -1236,11 +1236,38 @@ bool DiskImageStore::CanSeatMedia (int slot, int drive, uint64_t mediaId) const
 //
 //  DiskImageStore::SeatMedia
 //
+//  When this takes a disk out of the bay and its guest copy has no report, the
+//  copy is reported, with the bay's new disk in the text. The retained disk has
+//  no record of the copy, so there is one report.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 HRESULT DiskImageStore::SeatMedia (int slot, int drive, uint64_t mediaId, bool & outChanged)
 {
-    return m_media.SeatMedia (slot, drive, mediaId, outChanged);
+    HRESULT  hr           = S_OK;
+    bool     isValid      = DiskBayTable::IsValidBay (slot, drive);
+    bool     isUnreported = isValid && m_bays.GetBay (slot, drive).sharedState.IsCopyUnreported();
+    string   original;
+    string   copy;
+
+
+
+    if (isUnreported)
+    {
+        original = m_bays.GetBay (slot, drive).path;
+        copy     = m_bays.GetBay (slot, drive).sharedState.GetPreservedPath();
+    }
+
+    hr = m_media.SeatMedia (slot, drive, mediaId, outChanged);
+    CHR (hr);
+
+    if (outChanged && isUnreported)
+    {
+        m_flusher.ReportMovedCopy (slot, drive, original, copy);
+    }
+
+Error:
+    return hr;
 }
 
 

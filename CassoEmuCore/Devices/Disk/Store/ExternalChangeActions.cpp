@@ -660,11 +660,15 @@ void ExternalChangeActions::FinishKeep (int slot, int drive, uint64_t imageId, A
 //  developer turns back to the emulator are three pick-ups and one report: the
 //  contents reloaded are always the most recent.
 //
+//  A RELOAD DURING AN EJECT IS NOT REPORTED. The drive is empty right after it,
+//  so only a copy of the guest's version is, once the eject is over.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 void ExternalChangeActions::FinishAction (int slot, int drive, Entry & entry, ActionResult result)
 {
     bool  isPreserveFailed = FAILED (result.hrPreserve);
+    bool  isReloadReported = result.isTakenUp && !entry.isEjecting;
 
 
 
@@ -734,11 +738,11 @@ void ExternalChangeActions::FinishAction (int slot, int drive, Entry & entry, Ac
     //  for this bay rather than raising a second, so absorbing further changes
     //  costs nothing -- and reporting only the first left the bar saying
     //  something that had stopped being true.
-    if (result.isPreserved && !result.isTakenUp)
+    if (result.isPreserved && !isReloadReported)
     {
         m_flusher.ReportMovedCopy (slot, drive, result.original, result.preservedPath);
     }
-    else if (m_hooks.reportSink)
+    else if (m_hooks.reportSink && (isReloadReported || !result.isTakenUp))
     {
         ChangePrompt  report;
 

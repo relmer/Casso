@@ -182,9 +182,9 @@ public:
     void     DeferCopyReports     ();
     void     ResumeCopyReports    ();
 
-    //  Removes the deferred report of the copy the bay is on, for a mount that
+    //  Removes the deferred report of the copy at `path`, for a mount that
     //  reports it with the disk it inserts. Returns whether there was one.
-    bool     TakeDeferredCopy     (int slot, int drive, string & outOriginal, string & outCopy);
+    bool     TakeDeferredCopy     (int slot, int drive, const string & path, string & outOriginal);
 
     //  Tells the user the guest's version could not be written beside the
     //  file that displaced it: as a question where one can be answered, and
@@ -287,6 +287,12 @@ private:
         bool               isChanged   = false;
         HRESULT            hrCommit    = S_OK;
         ImageIdentity      after;
+
+        //  Read from the bay when the preserved copy is posted: whether an
+        //  earlier copy is at its path, and whether a question about a lost
+        //  file is outstanding.
+        bool               hasEarlierCopy = false;
+        bool               isFileLost     = false;
     };
 
     //  A recovery copy's state, in the same halves.
@@ -342,6 +348,7 @@ private:
     void           PreserveAfterChange (Entry & entry, const shared_ptr<SaveJob> & job);
     void           FinishPreserve      (const shared_ptr<SaveJob> & job, const string & original, bool isAsked,
                                         HRESULT hrKeep, const string & triedPath, const ImageIdentity & identity);
+    void           ReportPreservedCopy (const SaveJob & job, const string & original, const string & copy, FlushOutcome & outcome);
     void           SaveUnserializable  (Entry & entry, const shared_ptr<SaveJob> & job);
     static void    RunRecoveryWork     (RecoveryJob & job, const DiskFileOps & ops);
     void           CompleteRecovery    (const shared_ptr<RecoveryJob> & job);
