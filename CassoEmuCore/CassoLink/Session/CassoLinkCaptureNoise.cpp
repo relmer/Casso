@@ -673,9 +673,10 @@ bool CassoLinkCapture::CanFollow (const std::pair<size_t, size_t> & before, cons
 
 bool CassoLinkCapture::MapAnchored (std::span<const Byte> ring, std::span<const Byte> bytes, const std::vector<std::pair<size_t, size_t>> & hits, Alignment & outAlignment)
 {
-    size_t  length = ring.size() + 1 - kAlignBytes;
-    size_t  first  = SIZE_MAX;
-    size_t  last   = 0;
+    size_t   length = ring.size() + 1 - kAlignBytes;
+    size_t   first  = SIZE_MAX;
+    size_t   last   = 0;
+    int    * map    = nullptr;
 
 
 
@@ -684,11 +685,13 @@ bool CassoLinkCapture::MapAnchored (std::span<const Byte> ring, std::span<const 
     outAlignment.from   = hits.front().first - std::min (hits.front().first, hits.front().second);
     outAlignment.differ = 0;
 
+    map = outAlignment.map.data();
+
     for (const auto & [at, place] : hits)
     {
         for (size_t each = 0; each < kAlignBytes && place + each < length; each++)
         {
-            outAlignment.map[place + each] = (int) (at + each);
+            map[place + each] = (int) (at + each);
         }
 
         first = std::min (first, place);
@@ -1159,13 +1162,14 @@ size_t CassoLinkCapture::CountSameBits (std::span<const Byte> a, std::span<const
 
 uint64_t CassoLinkCapture::HashWindow (std::span<const Byte> bytes, size_t at)
 {
-    uint64_t  hash = s_kFnvBasis;
+    const Byte  * window = bytes.data() + at;
+    uint64_t      hash   = s_kFnvBasis;
 
 
 
     for (size_t each = 0; each < kAlignBytes; each++)
     {
-        hash = (hash ^ (Byte) (bytes[at + each] | 0x80)) * s_kFnvPrime;
+        hash = (hash ^ (Byte) (window[each] | 0x80)) * s_kFnvPrime;
     }
 
     return hash;
