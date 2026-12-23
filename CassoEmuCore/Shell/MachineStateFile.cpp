@@ -8,6 +8,7 @@
 #include "Debugger/Reverse/SnapshotCompressor.h"
 #include "Devices/Disk/DiskImage.h"
 #include "Devices/Disk/DiskImageStore.h"
+#include "Devices/Disk/Store/DiskFlusher.h"
 #include "Shell/MachineHost.h"
 
 
@@ -306,6 +307,7 @@ HRESULT MachineStateFile::Apply (
     StateReader          reader (contents.machineState);
     StateWriter               before;
     std::vector<DiskImage *>  flushed;
+    CopyReportDeferral        reports (store.GetFlusher());
 
 
 

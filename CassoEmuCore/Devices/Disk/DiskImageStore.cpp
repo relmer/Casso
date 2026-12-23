@@ -173,6 +173,7 @@ void DiskImageStore::Eject (int slot, int drive, EjectDone done)
 
         m_bays.GetBay (slot, drive).isEjecting = true;
         TakeOutOfDrive (slot, drive);
+        m_flusher.DeferCopyReports();
 
         m_flusher.Save (m_bays.GetBay (slot, drive), FlushMoment::Ejecting,
                      [this, slot, drive, imageId, done] (HRESULT hr, const FlushOutcome & outcome)
@@ -180,6 +181,7 @@ void DiskImageStore::Eject (int slot, int drive, EjectDone done)
             UNREFERENCED_PARAMETER (outcome);
 
             FinishEject (slot, drive, imageId, hr);
+            m_flusher.ResumeCopyReports();
 
             if (done)
             {
@@ -204,8 +206,7 @@ void DiskImageStore::Eject (int slot, int drive, EjectDone done)
 //  reloaded by a question's answer during the eject has a new image id and is
 //  the disk being ejected: isEjecting is true until the bay is empty.
 //
-//  A guest copy written during the eject, or before it with no report, is
-//  reported last. The text depends on whether the bay is empty.
+//  A guest copy written before the eject with no report is reported after it.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -216,8 +217,6 @@ void DiskImageStore::FinishEject (int slot, int drive, uint64_t imageId, HRESULT
     bool     isWaiting = false;
     bool     isSaved   = false;
     bool     isEmptied = false;
-    string   original;
-    string   copy;
 
 
 
@@ -226,9 +225,6 @@ void DiskImageStore::FinishEject (int slot, int drive, uint64_t imageId, HRESULT
         isWaiting = entry.sharedState.IsEjectWhenAnswered();
         isSaved   = m_flusher.AreWritesSaved (entry);
         isEmptied = !isWaiting && isSaved;
-
-        original.swap (entry.movedFrom);
-        copy.swap     (entry.movedTo);
     }
 
     if (isSame && !isEmptied)
@@ -248,10 +244,9 @@ void DiskImageStore::FinishEject (int slot, int drive, uint64_t imageId, HRESULT
         //  image sits in, and there is no finding that from a cleared path.
         m_watches.EndWatching (slot, drive);
 
-        if (copy.empty() && entry.sharedState.IsCopyUnreported())
+        if (entry.sharedState.IsCopyUnreported())
         {
-            original = entry.path;
-            copy     = entry.sharedState.GetPreservedPath();
+            m_flusher.ReportMovedCopy (slot, drive, entry.path, entry.sharedState.GetPreservedPath());
         }
 
         //  In memory while reverse execution may put it back.
@@ -262,11 +257,6 @@ void DiskImageStore::FinishEject (int slot, int drive, uint64_t imageId, HRESULT
         EmitBayChange (slot, drive, BayChange::Ejected);
 
         m_bays.NotifyMediaChanged();
-    }
-
-    if (!copy.empty())
-    {
-        m_flusher.ReportMovedCopy (entry, original, copy, false);
     }
 }
 

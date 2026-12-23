@@ -204,7 +204,9 @@ Error:
 //  NoteUnreportedCopy
 //
 //  A conflict's copy written before the mount, with no reload or question to
-//  report it, is reported with the mount, as one its save writes is.
+//  report it, is reported with the mount, as one its save writes is. So is a
+//  copy with its report deferred, from a save in flight when the mount was
+//  requested.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -218,6 +220,10 @@ void DiskMounter::NoteUnreportedCopy (MountJob & job)
     {
         job.outcome.movedFrom = entry.path;
         job.outcome.movedTo   = entry.sharedState.GetPreservedPath();
+    }
+    else if (job.outcome.movedTo.empty())
+    {
+        (void) m_flusher.TakeDeferredCopy (job.slot, job.drive, job.outcome.movedFrom, job.outcome.movedTo);
     }
 }
 
@@ -403,6 +409,8 @@ void DiskMounter::Mount (int slot, int drive, const string & path, MountDone don
     job->isFromFile = true;
     job->done       = std::move (done);
 
+    m_flusher.DeferCopyReports();
+
     CBRAEx (isValid, E_INVALIDARG);
 
     isImage = ImageClassifier::IsImageExtension (fs::path (job->path).extension().wstring());
@@ -506,7 +514,8 @@ void DiskMounter::StartFileMount (const shared_ptr<MountJob> & job)
 //
 //  After the save before a remount of the bay's file: the file is stat'd on
 //  the I/O queue, and a file that matches the bay's identity, over a clean
-//  disk, is not read again.
+//  disk, is not read again. The save can move the bay to a guest copy, and the
+//  bay's identity is then the copy's, so the file is read.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -527,6 +536,7 @@ void DiskMounter::CheckSameFile (const shared_ptr<MountJob> & job, HRESULT hr)
         {
             Entry  & entry       = m_bays.GetBay (job->slot, job->drive);
             bool     isUnchanged = entry.mounted && entry.image != nullptr
+                                && DiskFileOps::IsSameFile (entry.path, job->path)
                                 && !entry.image->IsDirty()
                                 && entry.sharedState.GetIdentity().recorded
                                 && entry.sharedState.GetIdentity().Matches (job->identity);
@@ -651,6 +661,8 @@ void DiskMounter::FinishMount (const shared_ptr<MountJob> & job, HRESULT hr)
         NoteKeptDisk (*job, hr);
         ReportReplaceOutcome (job->slot, job->drive, job->path, hr, job->outcome);
     }
+
+    m_flusher.ResumeCopyReports();
 
     job->result = hr;
 
@@ -802,7 +814,7 @@ void DiskMounter::SwapInImage (Entry & entry, unique_ptr<DiskImage> loaded,
 //  Reports a guest copy the save before a mount moved off a file another
 //  program changed. The text depends on how the mount ended: the same file
 //  reloaded, another file inserted, or no swap at all, with the bay on the
-//  copy or emptied by an eject.
+//  copy, emptied by an eject, or with another disk in it.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -820,9 +832,7 @@ void DiskMounter::ReportReplaceOutcome (int slot, int drive, const string & newP
 
     if (FAILED (hr))
     {
-        Entry  & entry = m_bays.GetBay (slot, drive);
-
-        m_flusher.ReportMovedCopy (entry, outcome.movedFrom, outcome.movedTo, entry.isEjecting);
+        m_flusher.ReportMovedCopy (slot, drive, outcome.movedFrom, outcome.movedTo);
         return;
     }
 
@@ -937,10 +947,16 @@ HRESULT DiskMounter::MountRestored (
     CHR (hr);
 
     {
-        Entry &  entry = m_bays.GetBay (slot, drive);
+        Entry &             entry   = m_bays.GetBay (slot, drive);
+        CopyReportDeferral  reports (m_flusher);
 
         isSafeToSwap = m_flusher.AreWritesSaved (entry);
         CBREx (isSafeToSwap, E_UNEXPECTED);
+
+        if (entry.mounted && entry.sharedState.IsCopyUnreported())
+        {
+            m_flusher.ReportMovedCopy (slot, drive, entry.path, entry.sharedState.GetPreservedPath());
+        }
 
         SwapInImage (entry, std::move (loaded), fullPath, fmt);
     }

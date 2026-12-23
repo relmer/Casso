@@ -222,6 +222,7 @@ HRESULT MachineManager::SwitchMachine (const std::wstring & machineName, const s
     HRESULT                hrMerge           = S_OK;
     std::string            carryDisk1;
     std::string            carryDisk2;
+    CopyReportDeferral     reports           (m_shell.m_machine.GetDiskStore().GetFlusher());
     const JsonValue *      inputUiPrefs      = nullptr;
     bool                   externalConnected = false;
     bool                   mouseConnected    = true;

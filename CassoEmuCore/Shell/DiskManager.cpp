@@ -1117,7 +1117,8 @@ Disk2AudioSource * DiskManager::FindDriveAudio (int slot, int drive)
 
 void DiskManager::RemountDisks()
 {
-    HRESULT  hrMount = S_OK;
+    HRESULT             hrMount = S_OK;
+    CopyReportDeferral  reports (m_diskStore.GetFlusher());
 
 
 

@@ -25,6 +25,7 @@
 #include "Machines/Apple2/Common/AppleSpeaker.h"
 #include "resource.h"
 #include "Devices/Disk/Store/DiskFileCommit.h"
+#include "Devices/Disk/Store/DiskFlusher.h"
 
 
 
@@ -238,6 +239,7 @@ HRESULT EmulatorShell::LoadMachineStateBytes (
     std::string            savedCards;
     std::string            currentCards;
     std::string            problem;
+    CopyReportDeferral     reports        (m_machine.GetDiskStore().GetFlusher());
 
 
 

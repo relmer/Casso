@@ -8,6 +8,7 @@
 #include "Debugger/Reverse/DivergenceGate.h"
 #include "Devices/Disk/DiskImageStore.h"
 #include "Devices/Disk/IImageWatcher.h"
+#include "Devices/Disk/Store/DiskFlusher.h"
 #include "Machines/Apple2/Common/Disk2AudioSource.h"
 #include "Machines/Apple2/Common/NibbleImageCodec.h"
 #include "Shell/CpuCommandDispatcher.h"
@@ -18,6 +19,7 @@
 #include "Ui/DriveWidgetController.h"
 #include "Ui/DriveWidgetState.h"
 #include "EmuTests/OwnerThreadStandIn.h"
+#include "EmuTests/DeferredDiskIoQueue.h"
 #include "EmuTests/DiskManagerRig.h"
 #include "EmuTests/FakeDiskFileIo.h"
 #include "EmuTests/FakeImageWatcher.h"
@@ -837,6 +839,68 @@ public:
     }
 
 
+    //  A switch's save writes a copy of each card's disk. The second card's disk
+    //  is ejected afterward, and the main card's is in the drive on its copy.
+    TEST_METHOD (AMachineSwitchReportsEachCopyByWhereItsDiskIs)
+    {
+        static constexpr const char *  kSecondPath = "C:\\work\\second.nib";
+        static constexpr int           kSecondSlot = 5;
+
+        ConflictRun  run;
+        std::string  mainCopy;
+
+
+
+        run.Mount (s_kRemountSlot, s_kRemountPath);
+        run.Mount (kSecondSlot,    kSecondPath);
+
+        run.Run ([] (DiskManager & manager, TestMachine & machine)
+        {
+            DiskImageStore      & store   = machine.GetDiskStore();
+            CopyReportDeferral    reports (store.GetFlusher());
+
+
+
+            AssertSucceeded (store.GetFlusher().FlushAll(), L"the switch's save");
+            machine.PowerCycle();
+            manager.MountCommandLineDisks (store.GetSourcePath (s_kRemountSlot, s_kRemountDrive), "");
+        });
+
+        mainCopy = run.machine.GetDiskStore().GetSourcePath (s_kRemountSlot, s_kRemountDrive);
+
+        Assert::AreNotEqual (std::string (s_kRemountPath), mainCopy, L"the main card's disk is on its copy");
+        Assert::IsFalse  (run.machine.GetDiskStore().IsMounted (kSecondSlot, s_kRemountDrive), L"the second card's drive is empty");
+        Assert::AreEqual ((size_t) 2, run.reports.size(), L"one report for each disk");
+        Assert::AreEqual ((size_t) 1, run.CountReports (L"Another program modified second.nib", L"Your disk has been saved as "));
+        Assert::AreEqual ((size_t) 1, run.CountReports (L"Another program modified remount.nib", L" and remounted in Drive 1."));
+    }
+
+
+    //  The Power Cycle command posts the save and then mounts the file again.
+    TEST_METHOD (APowerCycleReportsTheReloadOfAChangedFile)
+    {
+        DeferredDiskIoQueue  queue;
+        ConflictRun          run;
+
+
+
+        run.Mount (s_kRemountSlot, s_kRemountPath);
+        run.machine.GetDiskStore().SetIoQueue (&queue);
+
+        run.Run ([] (DiskManager & manager, TestMachine & machine)
+        {
+            machine.PowerCycle();
+            manager.RemountDisks();
+        });
+
+        run.machine.GetDiskStore().SetIoQueue (nullptr);
+
+        Assert::AreEqual (std::string (s_kRemountPath), run.machine.GetDiskStore().GetSourcePath (s_kRemountSlot, s_kRemountDrive), L"the drive is on the changed file");
+        Assert::AreEqual ((size_t) 1, run.reports.size(), L"one report");
+        Assert::AreEqual ((size_t) 1, run.CountReports (L"Drive 1 now has the modified version.", L"Your disk has been renamed to "));
+    }
+
+
     //  A disk mounted by a path relative to the working directory, then
     //  inserted again by its absolute path, is the same file.
     TEST_METHOD (ARelativeMountThenAnAbsoluteReinsertIsTheSameFile)
@@ -905,6 +969,60 @@ private:
                 writes++;
 
                 return S_OK;
+            });
+        }
+    };
+
+
+    //  A machine whose disks each have a guest write and a file another program
+    //  changed, and the reports a run of its disk manager produces.
+    struct ConflictRun
+    {
+        TestMachine                machine { "Apple2e" };
+        FileMap                    map;
+        FakeDiskFileIo             fileIo;
+        std::vector<std::wstring>  reports;
+
+
+
+        void  Mount (int slot, const std::string & path)
+        {
+            DiskImageStore  & store = machine.GetDiskStore();
+            DiskImage       * image = nullptr;
+
+
+
+            map.files[path] = MakeImage();
+            map.Install (store);
+            store.SetFileIo (&fileIo);
+            store.SetChangeReportSink ([this] (int, int, const ChangePrompt & prompt) { reports.push_back (prompt.message); });
+
+            AssertSucceeded (store.Mount (slot, s_kRemountDrive, path), L"Mount");
+            image = store.GetImage (slot, s_kRemountDrive);
+            image->WriteBit (0, s_kGuestBitIndex, image->ReadBit (0, s_kGuestBitIndex) ^ 1);
+            map.stamps[path]++;
+        }
+
+
+        void  Run (const std::function<void (DiskManager &, TestMachine &)> & command)
+        {
+            auto         shell   = std::make_unique<Shell>();
+            DiskManager  manager (machine, machine.GetDiskStore(), shell->audioSources, shell->audio, shell->widgets,
+                                  shell->widgetState, shell->chrome, shell->cpuManager, shell->machineName,
+                                  shell->config, shell->fs, shell->writeProtect, shell->workingDirectory);
+
+
+
+            command (manager, machine);
+        }
+
+
+        //  The reports with both texts in them.
+        size_t  CountReports (const std::wstring & first, const std::wstring & second) const
+        {
+            return (size_t) std::count_if (reports.begin(), reports.end(), [&] (const std::wstring & text)
+            {
+                return text.find (first) != std::wstring::npos && text.find (second) != std::wstring::npos;
             });
         }
     };

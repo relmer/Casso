@@ -1692,6 +1692,329 @@ public:
 
 
 
+    //  A question about the changed file is on screen, and a motor-off save has
+    //  written the guest's version to its copy.
+    static void StartSavedQuestion (SharedImageRig & rig, DeferredDiskIoQueue & queue)
+    {
+        rig.files[kWozPath] = MakeWoz();
+        rig.Stamp (kWozPath);
+        AssertSucceeded (rig.store.Mount (kSlot, kDrive, kWozPath));
+        rig.Stamp (kWozPath);
+        rig.FireAndSettle (kWozPath);
+        Assert::AreEqual ((size_t) 1, rig.questions.size(), L"an unexplained change is a question");
+
+        rig.store.SetIoQueue (&queue);
+        FlipBit (rig, 0);
+        rig.store.GetFlusher().SaveAllUnlessHeld();
+        queue.RunAll();
+
+        Assert::AreEqual ((size_t) 1, rig.PreservedPaths().size(), L"the save writes the copy");
+        Assert::IsTrue   (rig.reports.empty(), L"with no report before the answer");
+    }
+
+
+
+    TEST_METHOD (AnEjectAfterASaveBehindAQuestionReportsTheSavedCopy)
+    {
+        auto                 rig   = std::make_unique<SharedImageRig>();
+        DeferredDiskIoQueue  queue;
+
+
+
+        StartSavedQuestion (*rig, queue);
+
+        rig->store.Eject (kSlot, kDrive, nullptr);
+        queue.RunAll();
+
+        CheckEjectedOntoCopy (*rig);
+
+        rig->store.SetIoQueue (nullptr);
+    }
+
+
+
+    TEST_METHOD (AMountAfterASaveBehindAQuestionReportsTheReplacedCopy)
+    {
+        static constexpr const char *  kOther = "C:\\work\\Other.woz";
+
+        auto                 rig   = std::make_unique<SharedImageRig>();
+        DeferredDiskIoQueue  queue;
+
+
+
+        StartSavedQuestion (*rig, queue);
+        rig->files[kOther] = MakeWoz();
+        rig->Stamp (kOther);
+
+        rig->store.Mount (kSlot, kDrive, kOther, [] (HRESULT, const MountDiagnosis &) {});
+        queue.RunAll();
+
+        Assert::AreEqual (std::string (kOther), rig->store.GetSourcePath (kSlot, kDrive), L"the bay is on the mounted file");
+        Assert::AreEqual ((size_t) 1, rig->reports.size(), L"one report");
+        Assert::AreEqual (ChangePrompt::ComposeReplacedReport (kWozPath, kDrive, rig->PreservedPaths()[0], kOther).message, rig->reports[0].message);
+
+        rig->store.SetIoQueue (nullptr);
+    }
+
+
+
+    //  The answer reports the copy, and a later eject does not report it again.
+    TEST_METHOD (AnAnswerAfterASaveBehindAQuestionReportsTheCopyOnce)
+    {
+        for (ChangeAction answer : { ChangeAction::KeepHeld, ChangeAction::ReloadInPlace })
+        {
+            auto                 rig      = std::make_unique<SharedImageRig>();
+            DeferredDiskIoQueue  queue;
+            std::string          copy;
+            ChangePrompt         expected;
+
+
+
+            StartSavedQuestion (*rig, queue);
+            copy     = rig->PreservedPaths()[0];
+            expected = (answer == ChangeAction::KeepHeld)
+                           ? ChangePrompt::ComposeConflictReport (kWozPath, kDrive, copy)
+                           : ChangePrompt::ComposeReloadReport   (kWozPath, kDrive, false, std::string(), ChangeAuthor::AnotherProgram, copy, true);
+
+            rig->store.GetChangeActions().ResolvePendingChange (kSlot, kDrive, answer);
+            queue.RunAll();
+
+            Assert::AreEqual ((size_t) 1, rig->reports.size(), L"the answer is reported");
+            Assert::AreEqual (expected.message, rig->reports[0].message);
+
+            rig->store.Eject (kSlot, kDrive, nullptr);
+            queue.RunAll();
+
+            Assert::IsFalse  (rig->store.IsMounted (kSlot, kDrive), L"the bay is empty");
+            Assert::AreEqual ((size_t) 1, rig->reports.size(), L"with no second report");
+
+            rig->store.SetIoQueue (nullptr);
+        }
+    }
+
+
+
+    //  The copy for a KeepHeld answer is posted, with a later write in it.
+    static void StartKeepCopy (SharedImageRig & rig, DeferredDiskIoQueue & queue)
+    {
+        StartConflict (rig, queue, ExternalChangeIntent::Unstated);
+        queue.RunAll();
+        FlipBit (rig, 1);
+
+        rig.store.GetChangeActions().ResolvePendingChange (kSlot, kDrive, ChangeAction::KeepHeld);
+        RunOneJob (queue);
+
+        Assert::AreEqual ((size_t) 1, queue.GetPostedCount(), L"the copy is posted");
+        Assert::IsTrue   (rig.reports.empty(), L"with nothing reported");
+    }
+
+
+
+    TEST_METHOD (AnEjectDuringAKeepAnswersCopyReportsTheSavedCopy)
+    {
+        auto                 rig   = std::make_unique<SharedImageRig>();
+        DeferredDiskIoQueue  queue;
+
+
+
+        StartKeepCopy (*rig, queue);
+        rig->store.Eject (kSlot, kDrive, nullptr);
+        queue.RunAll();
+
+        Assert::IsFalse  (rig->store.IsMounted (kSlot, kDrive), L"the bay is empty");
+        Assert::IsTrue   (IsBitFlipped (*rig, rig->PreservedPaths()[0], 1), L"the copy has the later write");
+        Assert::AreEqual ((size_t) 1, rig->reports.size(), L"one report");
+        CheckSavedCopyReport (rig->reports[0], rig->PreservedPaths()[0]);
+
+        rig->store.SetIoQueue (nullptr);
+    }
+
+
+
+    TEST_METHOD (AMountDuringAKeepAnswersCopyReportsTheReplacedCopy)
+    {
+        static constexpr const char *  kOther = "C:\\work\\Other.woz";
+
+        auto                 rig   = std::make_unique<SharedImageRig>();
+        DeferredDiskIoQueue  queue;
+
+
+
+        StartKeepCopy (*rig, queue);
+        rig->files[kOther] = MakeWoz();
+        rig->Stamp (kOther);
+
+        rig->store.Mount (kSlot, kDrive, kOther, [] (HRESULT, const MountDiagnosis &) {});
+        queue.RunAll();
+
+        Assert::AreEqual (std::string (kOther), rig->store.GetSourcePath (kSlot, kDrive), L"the bay is on the mounted file");
+        Assert::AreEqual ((size_t) 1, rig->reports.size(), L"one report");
+        Assert::AreEqual (ChangePrompt::ComposeReplacedReport (kWozPath, kDrive, rig->PreservedPaths()[0], kOther).message, rig->reports[0].message);
+
+        rig->store.SetIoQueue (nullptr);
+    }
+
+
+
+    //  A motor-off save's copy is posted, the guest writes again, and the bay is
+    //  ejected. The eject's save is posted once the copy is written.
+    static void StartEjectWithLaterWrite (SharedImageRig & rig, DeferredDiskIoQueue & queue)
+    {
+        StartUnnoticedChange (rig, queue);
+
+        rig.store.GetFlusher().SaveAllUnlessHeld();
+        RunOneJob (queue);
+        FlipBit   (rig, 1);
+        rig.store.Eject (kSlot, kDrive, nullptr);
+        RunOneJob (queue);
+
+        Assert::AreEqual ((size_t) 1, rig.PreservedPaths().size(), L"the copy is written");
+        Assert::AreEqual ((size_t) 1, queue.GetPostedCount(), L"and the eject's save is posted");
+    }
+
+
+
+    TEST_METHOD (AnEjectWhoseSaveToTheCopyFailsReportsTheRemountedCopy)
+    {
+        DiskStoreTestSupport::ScopedFlushNotifyCapture  capture;
+        auto                                            rig      = std::make_unique<SharedImageRig>();
+        DeferredDiskIoQueue                             queue;
+
+
+
+        StartEjectWithLaterWrite (*rig, queue);
+        rig->refusePreserve = true;
+        queue.RunAll();
+
+        Assert::AreEqual ((size_t) 1, rig->questions.size(), L"the failed save is a question");
+        CheckRemountedOnCopy (*rig);
+
+        rig->store.GetChangeActions().ResolvePendingChange (kSlot, kDrive, ChangeAction::Discard);
+        queue.RunAll();
+
+        Assert::IsFalse  (rig->store.IsMounted (kSlot, kDrive), L"the answer finishes the eject");
+        Assert::AreEqual ((size_t) 1, rig->reports.size(), L"with no second report");
+
+        rig->store.SetIoQueue (nullptr);
+    }
+
+
+
+    //  Another program changes the copy before the eject's save, so the save
+    //  writes a second copy.
+    TEST_METHOD (AnEjectWhoseCopyIsChangedTooReportsTheLastCopy)
+    {
+        auto                 rig   = std::make_unique<SharedImageRig>();
+        DeferredDiskIoQueue  queue;
+
+
+
+        StartEjectWithLaterWrite (*rig, queue);
+        rig->Stamp (rig->PreservedPaths()[0]);
+        queue.RunAll();
+
+        Assert::IsFalse  (rig->store.IsMounted (kSlot, kDrive), L"the bay is empty");
+        Assert::AreEqual ((size_t) 2, rig->PreservedPaths().size(), L"two copies are written");
+        Assert::IsTrue   (IsBitFlipped (*rig, rig->PreservedPaths()[1], 1), L"the last one has every write");
+        Assert::AreEqual ((size_t) 1, rig->reports.size(), L"one report");
+        CheckSavedCopyReport (rig->reports[0], rig->PreservedPaths()[1]);
+
+        rig->store.SetIoQueue (nullptr);
+    }
+
+
+
+    //  A power cycle saves the disk and mounts its file again, so the drive has
+    //  the other program's version after it.
+    TEST_METHOD (ARemountDuringASaveThatFindsTheFileChangedReportsTheReload)
+    {
+        auto                 rig   = std::make_unique<SharedImageRig>();
+        DeferredDiskIoQueue  queue;
+
+
+
+        StartUnnoticedChange (*rig, queue);
+
+        rig->store.GetFlusher().SaveAllUnlessHeld();
+        rig->store.Mount (kSlot, kDrive, kWozPath, [] (HRESULT, const MountDiagnosis &) {});
+        queue.RunAll();
+
+        Assert::AreEqual (std::string (kWozPath), rig->store.GetSourcePath (kSlot, kDrive), L"the bay is on the changed file");
+        Assert::AreEqual ((size_t) 1, rig->reports.size(), L"one report");
+        Assert::AreEqual (ChangePrompt::ComposeReloadReport (kWozPath, kDrive, false, std::string(), ChangeAuthor::AnotherProgram, rig->PreservedPaths()[0], true).message,
+                          rig->reports[0].message);
+
+        rig->store.SetIoQueue (nullptr);
+    }
+
+
+
+    TEST_METHOD (TheStoresPowerCycleReportsTheSavedCopy)
+    {
+        auto                 rig   = std::make_unique<SharedImageRig>();
+        DeferredDiskIoQueue  queue;
+
+
+
+        StartUnnoticedChange (*rig, queue);
+        rig->store.PowerCycle();
+
+        CheckEjectedOntoCopy (*rig);
+
+        rig->store.SetIoQueue (nullptr);
+    }
+
+
+
+    TEST_METHOD (AMoveToTheOtherDriveReportsTheSavedCopy)
+    {
+        auto                 rig   = std::make_unique<SharedImageRig>();
+        DeferredDiskIoQueue  queue;
+
+
+
+        StartUnnoticedChange (*rig, queue);
+        rig->store.Mount (kSlot, kDrive + 1, kWozPath, [] (HRESULT, const MountDiagnosis &) {});
+        queue.RunAll();
+
+        Assert::AreEqual (std::string (kWozPath), rig->store.GetSourcePath (kSlot, kDrive + 1), L"the other drive has the changed file");
+        CheckEjectedOntoCopy (*rig);
+
+        rig->store.SetIoQueue (nullptr);
+    }
+
+
+
+    TEST_METHOD (AnEjectFromASecondCardReportsTheSavedCopy)
+    {
+        static constexpr int  kSecondSlot = 5;
+
+        auto                 rig   = std::make_unique<SharedImageRig>();
+        DeferredDiskIoQueue  queue;
+        DiskImage          * image = nullptr;
+
+
+
+        rig->files[kWozPath] = MakeWoz();
+        rig->Stamp (kWozPath);
+        AssertSucceeded (rig->store.Mount (kSecondSlot, kDrive, kWozPath));
+        rig->store.SetIoQueue (&queue);
+
+        image = rig->store.GetImage (kSecondSlot, kDrive);
+        image->WriteBit (0, 0, (uint8_t) (image->ReadBit (0, 0) ^ 1));
+        rig->Stamp (kWozPath);
+
+        rig->store.Eject (kSecondSlot, kDrive, nullptr);
+        queue.RunAll();
+
+        Assert::IsFalse (rig->store.IsMounted (kSecondSlot, kDrive), L"the second card's drive is empty");
+        CheckEjectedOntoCopy (*rig);
+
+        rig->store.SetIoQueue (nullptr);
+    }
+
+
+
     //  The answer to a question reloads the file while an eject's save is in
     //  flight. The reloaded disk has a new image id, and the eject empties
     //  the bay.

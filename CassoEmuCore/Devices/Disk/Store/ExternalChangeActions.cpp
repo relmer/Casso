@@ -734,7 +734,11 @@ void ExternalChangeActions::FinishAction (int slot, int drive, Entry & entry, Ac
     //  for this bay rather than raising a second, so absorbing further changes
     //  costs nothing -- and reporting only the first left the bar saying
     //  something that had stopped being true.
-    if (m_hooks.reportSink)
+    if (result.isPreserved && !result.isTakenUp)
+    {
+        m_flusher.ReportMovedCopy (slot, drive, result.original, result.preservedPath);
+    }
+    else if (m_hooks.reportSink)
     {
         ChangePrompt  report;
 
@@ -746,10 +750,6 @@ void ExternalChangeActions::FinishAction (int slot, int drive, Entry & entry, Ac
             report = ChangePrompt::ComposeReloadReport (result.original, drive, result.isRestarted,
                                                         m_hooks.machineName, result.author,
                                                         result.preservedPath, result.isPreserved);
-        }
-        else if (result.isPreserved)
-        {
-            report = ChangePrompt::ComposeConflictReport (result.original, drive, result.preservedPath);
         }
         else
         {

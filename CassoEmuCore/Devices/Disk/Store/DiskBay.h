@@ -57,9 +57,4 @@ struct DiskBay
 
     //  Whether an eject is in progress, from its start to FinishEject.
     bool                   isEjecting   = false;
-
-    //  The file another program changed and the guest copy the bay moved onto
-    //  during an eject, for FinishEject to report. Empty at any other time.
-    string                 movedFrom;
-    string                 movedTo;
 };

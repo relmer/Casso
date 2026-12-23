@@ -174,10 +174,17 @@ public:
     void     ReportSaveFailure    (Entry & entry, FlushMoment moment, const FlushOutcome & outcome);
 
     //  Reports a guest copy written in place of a file another program
-    //  changed. The text depends on whether the disk is in the drive on the
-    //  copy, so during an eject the copy is set on the bay instead, and
-    //  FinishEject reports it.
-    void     ReportMovedCopy      (Entry & entry, const string & original, const string & copy, bool isEjecting);
+    //  changed. The text depends on what is in the drive, so the report waits
+    //  for the end of every eject, mount, machine switch and state load in
+    //  progress, each of which is between DeferCopyReports and
+    //  ResumeCopyReports. The calls nest.
+    void     ReportMovedCopy      (int slot, int drive, const string & original, const string & copy);
+    void     DeferCopyReports     ();
+    void     ResumeCopyReports    ();
+
+    //  Removes the deferred report of the copy the bay is on, for a mount that
+    //  reports it with the disk it inserts. Returns whether there was one.
+    bool     TakeDeferredCopy     (int slot, int drive, string & outOriginal, string & outCopy);
 
     //  Tells the user the guest's version could not be written beside the
     //  file that displaced it: as a question where one can be answered, and
@@ -314,6 +321,15 @@ private:
         std::function<void ()>  next;
     };
 
+    //  A guest copy to report once no report is deferred.
+    struct MovedCopy
+    {
+        int     slot  = 0;
+        int     drive = 0;
+        string  original;
+        string  copy;
+    };
+
     //  Save's steps: whether the bay has anything to save, posting the work,
     //  the work, and the completion, which goes on to a preserved copy when
     //  the file had changed, to a recovery copy when the image would not
@@ -345,6 +361,8 @@ private:
     //  What FlushAll and FlushAllForShutdown do once the moment is decided.
     HRESULT        FlushEveryBay       (FlushMoment moment);
 
+    void           SendCopyReports     ();
+
     //  Returns once the completion for wait has run, for a caller that uses
     //  the result.
     HRESULT        WaitForIo           (const IoWait & wait);
@@ -356,4 +374,40 @@ private:
 
     //  For each disk with a save in flight, the saves requested meanwhile.
     std::map<uint64_t, std::vector<SaveRequest>>    m_waiting;
+
+    std::vector<MovedCopy>                          m_movedCopies;
+    int                                             m_copyReportDeferrals = 0;
+};
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CopyReportDeferral
+//
+//  Defers the reports of guest copies for one scope.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+class CopyReportDeferral
+{
+public:
+    explicit CopyReportDeferral (DiskFlusher & flusher) :
+        m_flusher (flusher)
+    {
+        m_flusher.DeferCopyReports();
+    }
+
+    ~CopyReportDeferral()
+    {
+        m_flusher.ResumeCopyReports();
+    }
+
+    CopyReportDeferral             (const CopyReportDeferral &) = delete;
+    CopyReportDeferral & operator= (const CopyReportDeferral &) = delete;
+
+private:
+    DiskFlusher  & m_flusher;
 };
