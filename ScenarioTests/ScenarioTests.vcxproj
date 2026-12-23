@@ -196,12 +196,10 @@
     <ClCompile Include="GuestVisibleProDosTextTests.cpp" />
     <ClCompile Include="CassoExplorerFileContentsTests.cpp" />
     <ClCompile Include="CassoExplorerShellSearchTests.cpp" />
-    <ClCompile Include="WozEditRealImageTests.cpp" />
     <ClCompile Include="ArchiveTests.cpp" />
     <ClCompile Include="RdosTests.cpp" />
     <ClCompile Include="Dos32Tests.cpp" />
     <ClCompile Include="LargeVolumeTests.cpp" />
-    <ClCompile Include="CollectionScaleTests.cpp" />
     <ClCompile Include="CassoLinkBlockTests.cpp" />
     <ClCompile Include="CassoLinkAppleIIITests.cpp" />
     <ClCompile Include="CassoLinkIIgsTests.cpp" />

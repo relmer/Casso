@@ -558,6 +558,7 @@
     <ClCompile Include="EmuTests\PlatterCellsTests.cpp" />
     <ClCompile Include="EmuTests\PlatterGeometryTests.cpp" />
     <ClCompile Include="EmuTests\PlatterViewTests.cpp" />
+    <ClCompile Include="EmuTests\InspectorPaintTests.cpp" />
     <ClCompile Include="EmuTests\NibblesViewTests.cpp" />
     <ClCompile Include="EmuTests\InspectorComponentTests.cpp" />
     <ClCompile Include="EmuTests\InspectorCommandSetTests.cpp" />
@@ -690,6 +691,8 @@
     <ClCompile Include="CassoLink\BlockStrideTunerTests.cpp" />
     <ClCompile Include="CassoLink\DriveProbeTests.cpp" />
     <ClCompile Include="CassoLink\CaptureProgramTests.cpp" />
+    <ClCompile Include="CassoLink\CaptureModuleTests.cpp" />
+    <ClCompile Include="CassoLink\RawWriteModuleTests.cpp" />
     <ClCompile Include="CassoLink\ProgramDriveTests.cpp" />
     <ClCompile Include="CassoLink\ProgramKeyTests.cpp" />
     <ClCompile Include="CassoLink\ProgramKrunchMapTests.cpp" />
@@ -828,6 +831,7 @@
     <ClCompile Include="CassoExplorer\KrunchMapTests.cpp" />
     <ClCompile Include="CassoExplorer\SearchQueryTests.cpp" />
     <ClCompile Include="CassoExplorer\WozPropertiesTests.cpp" />
+    <ClCompile Include="CassoExplorer\WozDetailsTests.cpp" />
     <ClCompile Include="CassoExplorer\FolderViewsTests.cpp" />
     <ClCompile Include="CassoExplorer\RowGroupingTests.cpp" />
     <ClCompile Include="CassoExplorer\TypedPathHistoryTests.cpp" />
@@ -1253,6 +1257,7 @@
     <ClCompile Include="Floppy35Tests\Sony35DriveTests.cpp" />
     <ClCompile Include="Floppy35Tests\IwmTests.cpp" />
     <ClCompile Include="Floppy35Tests\Apple35ControllerCardTests.cpp" />
+    <ClCompile Include="Floppy35Tests\IdleDeviceCpuTests.cpp" />
     <ClCompile Include="Floppy35Tests\SmartPortBusTests.cpp" />
     <ClCompile Include="Floppy35Tests\DiskPortChainTests.cpp" />
     <ClCompile Include="BlockDeviceTests\DefaultCardsTests.cpp" />
@@ -1303,6 +1308,7 @@
     <ClInclude Include="CassoLink\IigsTestCpu.h" />
     <ClInclude Include="CassoLink\FullSendRig.h" />
     <ClInclude Include="CassoLink\FullSendTestDisks.h" />
+    <ClInclude Include="CassoLink\PlacedProgramRig.h" />
     <ClInclude Include="CassoLink\ProgramRig.h" />
     <ClInclude Include="CassoLink\CassetteLinkRig.h" />
     <ClInclude Include="CassoLink\EmulatedCassetteAudio.h" />
