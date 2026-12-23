@@ -569,8 +569,9 @@ Every test is a unit test unless it truly can't be one.
 - No real clock, sleeps, sockets, registry or processes. No real windows, shell
   calls or COM servers, even behind a null `HWND`. No file I/O except the
   fixtures listed above.
-- Each unit test takes 1 second or less in a Debug build. `RunTests.ps1` fails a
-  Debug run that has a slower one, unless it is listed in
+- Each unit test takes 1 second or less in a Debug build, measured without
+  load. `RunTests.ps1` fails a Debug run that has a slower one, unless it is
+  listed in
   `scripts/SlowUnitTests.txt`. That list is existing debt: shorten those tests
   and delete their lines, and don't add any.
 - A test that can't take 1 second or less stays in `ScenarioTests/`. Shorten it

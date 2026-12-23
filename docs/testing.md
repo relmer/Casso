@@ -180,9 +180,17 @@ program or a real session, when it runs in memory on virtual time.
 
 ### The 1-second limit
 
-After a Debug run of the unit suite, `RunTests.ps1` reads each test's time from
-the results and fails the run if any test took over 1 second. It lists those
-tests and their seconds. A filtered run checks only the tests it ran. Release,
+The limit is 1 second in a Debug build, measured without load. After a Debug run
+of the unit suite, `RunTests.ps1` reads each test's time from the results. Tests
+that took over 1 second in the shards are run again alone, in one process. The
+run fails if a test is over the limit there too, and both times are printed. A
+`-Serial` run has no second measurement. If the list is longer than 100, the run
+fails without one.
+
+Another job on the machine can also slow the second run. If a test fails the
+limit during a merge gate or beside a build, run it again with `-Serial -Filter`.
+
+A filtered run checks only the tests it ran. Release,
 AddressSanitizer and scenario runs have no limit, and neither does CI, which
 runs `RunTestShards.ps1` directly.
 
@@ -194,9 +202,10 @@ runs `RunTestShards.ps1` directly.
 `scripts/SlowUnitTests.txt` lists the tests that are exempt. They are existing
 debt: a run prints how many of them took over the limit and doesn't fail. When a
 test on the list is shortened, delete its line. Don't add lines. The list came
-from a run on 2026-12-22 and includes every test that took half a second or
-more, because times vary with the load from the other shards. A line for a test
-that no longer exists has no effect.
+from a sharded run on 2026-12-22 and includes every test that took half a second
+or more in it. The two Dormann runs and one `ModuleFitTests` test were added
+because they take over 1 second alone. A line for a test that no longer exists
+has no effect.
 
 `RunHarteTests.ps1` turns the limit off, because the full vector set takes
 longer.

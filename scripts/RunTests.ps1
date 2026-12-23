@@ -79,9 +79,13 @@
     up to 12.
 
 .PARAMETER MaxTestSeconds
-    The time limit on one unit test, in seconds. A Debug run of the unit suite
-    fails when a test takes longer, and lists the tests that did. A test listed
-    in scripts/SlowUnitTests.txt is exempt and is counted in a one-line total.
+    The time limit on one unit test, in seconds, measured without load. In a
+    Debug run of the unit suite, the tests that take longer in the shards are
+    run again alone, in one process. The run fails when a test is over the limit
+    there too, and both times are printed. A -Serial run has no second
+    measurement. If the list is longer than 100, the run fails without one.
+    A test listed in scripts/SlowUnitTests.txt is exempt and is counted in a
+    one-line total.
     A filtered run checks only the tests it ran. Release, -Sanitize and
     -Scenario runs have no limit. Default: 1.
 
@@ -524,7 +528,20 @@ if ($runSerial -and $vstestOutput) {
 #  The time limit is for the unit suite in a plain Debug build. The other builds
 #  run at different speeds, and a scenario test has no limit.
 if ($Configuration -eq 'Debug' -and -not $Sanitize -and -not $Scenario -and -not $NoTimeLimit) {
-    $isWithinLimit = Test-UnitTestTimes -ResultsCsv $resultsCsv -BaselinePath (Join-Path $PSScriptRoot 'SlowUnitTests.txt') -MaxSeconds $MaxTestSeconds
+    #  Its results go to %TEMP%, not $resultsDir, because RemoteJob.ps1 counts
+    #  every test result in its job folder and would count these tests twice.
+    $runAlone = {
+        param([string]$AloneFilter)
+
+        $aloneDir = Join-Path ([System.IO.Path]::GetTempPath()) 'CassoTestResults'
+        $aloneRun = "$shardRun-alone-$PID"
+
+        & (Join-Path $PSScriptRoot 'RunTestShards.ps1') -TestDll $testAssembly -Shards 1 -VSTestPath $vstestPath -Filter $AloneFilter -TimeoutMinutes $TimeoutMinutes -ResultsDirectory $aloneDir -RunName $aloneRun | Out-Host
+
+        return ($LASTEXITCODE -eq 0) ? (Join-Path $aloneDir "$aloneRun.csv") : ''
+    }
+
+    $isWithinLimit = Test-UnitTestTimes -ResultsCsv $resultsCsv -BaselinePath (Join-Path $PSScriptRoot 'SlowUnitTests.txt') -MaxSeconds $MaxTestSeconds -RunAlone ($runSerial ? $null : $runAlone)
 
     if (-not $isWithinLimit -and $testExit -eq 0) {
         $testExit = 1
