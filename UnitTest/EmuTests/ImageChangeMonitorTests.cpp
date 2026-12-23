@@ -71,8 +71,12 @@ public:
             io.stamps[kPath]    = FileStamp { io.files[kPath].size(), 1 };
             io.files[kOldPath]  = std::vector<Byte> (kDiskBytes, kOldMark);
             io.stamps[kOldPath] = FileStamp { kDiskBytes, 1 };
-            io.files[kWozPath]  = Woz35Builder::Build (std::vector<Byte> (kDiskBytes, kOldMark));
-            io.stamps[kWozPath] = FileStamp { io.files[kWozPath].size(), 1 };
+
+            if (path == kWozPath)
+            {
+                io.files[kWozPath]  = Woz35Builder::Build (std::vector<Byte> (kDiskBytes, kOldMark));
+                io.stamps[kWozPath] = FileStamp { io.files[kWozPath].size(), 1 };
+            }
 
             if (std::string_view (device) == kpszSider10Device)
             {
@@ -361,21 +365,33 @@ public:
     }
 
 
-    //  Another program's version of the floppy at `path`.
-    static std::vector<Byte> MakeChangedFloppy (std::string_view path)
+    //  Another program's version of the floppy at `path`. For a WOZ it is the
+    //  same image with one byte of track 0 changed and no checksum, which is a
+    //  valid file and much quicker to make than a new one.
+    static std::vector<Byte> MakeChangedFloppy (Rig & rig, const std::string & path)
     {
-        std::vector<Byte>  blocks (kDiskBytes, kNewMark);
+        constexpr size_t   kCrcOffset = 8;
+        constexpr size_t   kCrcBytes  = 4;
+        constexpr size_t   kTrack0    = 1536;
+        std::vector<Byte>  changed (kDiskBytes, kNewMark);
 
 
 
-        return (path == kWozPath) ? Woz35Builder::Build (blocks) : blocks;
+        if (path == kWozPath)
+        {
+            changed = rig.io.files.at (path);
+            std::fill_n (changed.begin() + kCrcOffset, kCrcBytes, (Byte) 0);
+            changed[kTrack0 + kBlock] ^= 0xFF;
+        }
+
+        return changed;
     }
 
 
     static void CheckEjectFromMemory (const char * path)
     {
         Rig                rig     (kpszLironCardDevice, kpszUniDisk35Device, path);
-        std::vector<Byte>  changed = MakeChangedFloppy (path);
+        std::vector<Byte>  changed = MakeChangedFloppy (rig, path);
         HRESULT            hr      = S_OK;
 
 
@@ -743,7 +759,7 @@ public:
     {
         Rig                rig     (kpszLironCardDevice, kpszUniDisk35Device, path);
         std::wstring       error;
-        std::vector<Byte>  changed = MakeChangedFloppy (path);
+        std::vector<Byte>  changed = MakeChangedFloppy (rig, path);
 
 
 
