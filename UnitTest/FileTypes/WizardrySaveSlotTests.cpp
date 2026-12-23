@@ -92,7 +92,7 @@ public:
         Assert::AreEqual (36, slot.werdna.items[1].item);
         Assert::IsTrue   (slot.werdna.items[1].equipped);
         Assert::AreEqual (std::wstring (L"BATS (7), RAT (1)"), slot.GetGroupsText());
-        Assert::AreEqual (std::wstring (L"9 East 5 North 10 Down, facing South"), slot.GetPositionText());
+        Assert::AreEqual (std::wstring (L"Level 10, 9 east, 5 north, facing South"), slot.GetPositionText());
     }
 
 
@@ -112,7 +112,7 @@ public:
         Assert::AreEqual (8, slot.werdna.attributes[0]);
         Assert::IsTrue   (slot.werdna.experience == 999996);
         Assert::AreEqual (std::wstring (L"None"), slot.GetGroupsText());
-        Assert::AreEqual (std::wstring (L"10 East 9 North 10 Down, facing West"), slot.GetPositionText());
+        Assert::AreEqual (std::wstring (L"Level 10, 10 east, 9 north, facing West"), slot.GetPositionText());
     }
 
 
@@ -256,7 +256,7 @@ public:
         Slots::PutWord (block, 0, 274, 14);
         WizardrySaveSlot::Decode (block, 0, slot);
 
-        Assert::AreEqual (std::wstring (L"9 East 5 North -2 Down, facing South"), slot.GetPositionText());
+        Assert::AreEqual (std::wstring (L"Level -2, 9 east, 5 north, facing South"), slot.GetPositionText());
     }
 
 
@@ -268,7 +268,7 @@ public:
         Slots::PutWord (block, 0, 276, 4);
         WizardrySaveSlot::Decode (block, 0, slot);
 
-        Assert::AreEqual (std::wstring (L"9 East 5 North 10 Down"), slot.GetPositionText());
+        Assert::AreEqual (std::wstring (L"Level 10, 9 east, 5 north"), slot.GetPositionText());
     }
 
 

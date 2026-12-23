@@ -378,14 +378,15 @@ public:
 
         const PreviewContent &  preview = host->Select (kSlotsPath);
 
-        Assert::IsTrue   (HasText (preview, L"Position: 9 East 5 North 10 Down, facing South"));
+        Assert::IsTrue   (HasText (preview, L"Position\tLevel 10, 9 east, 5 north, facing South"));
         Assert::IsFalse  (HasText (preview, L"Add that side's disk image"), L"The side may be in the folder");
         Assert::AreEqual ((size_t) 0, CountPictures (preview));
 
         host->Finish();
 
         Assert::AreEqual ((size_t) 1, CountPictures (host->fixture.preview));
-        Assert::IsFalse  (HasText (host->fixture.preview, L"1 Down"), L"a level with no side has no heading");
+        Assert::IsTrue   (HasText (host->fixture.preview, L"Level 10"));
+        Assert::IsTrue   (std::none_of (host->fixture.preview.paragraphs.begin(), host->fixture.preview.paragraphs.end(), [] (const Paragraph & p) { return GetText (p) == L"Level 1"; }), L"a level with no side has no heading");
     }
 
 

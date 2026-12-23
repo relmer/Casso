@@ -149,6 +149,30 @@ public:
     }
 
 
+    TEST_METHOD (DoColumnsFit_IgnoresARowThatCanWrap)
+    {
+        DxuiTextLayout        layout;
+        MockDxuiTextRenderer  text;
+        MockDxuiTheme         theme;
+        DxuiTextLayout::Row   list   = MakeRow ({ L"Items", L"A list of items much longer than the text is wide" });
+
+
+
+        layout.SetProportional (true);
+        layout.SetCellSize (8, 16);
+        layout.SetRows ({ MakeRow ({ L"Name", L"Weapon" }), list });
+        layout.MeasureCharacters (text, theme.BodyFont());
+
+        Assert::IsFalse (layout.DoColumnsFit (200.0f));
+
+        list.canWrap = true;
+        layout.SetRows ({ MakeRow ({ L"Name", L"Weapon" }), list });
+        layout.MeasureCharacters (text, theme.BodyFont());
+
+        Assert::IsTrue  (layout.DoColumnsFit (200.0f), L"The list wraps in its column");
+    }
+
+
     TEST_METHOD (RowText_JoinsCellsWithTabs)
     {
         DxuiTextLayout::Row  row = MakeRow ({ L"A", L"one", L"two" });

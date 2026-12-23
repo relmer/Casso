@@ -136,7 +136,7 @@ public:
         Assert::AreEqual (std::wstring(), session.GetDiscardQuestion());
         Assert::AreEqual (std::wstring (L"Equipped:\nPOTION OF MILK\n\nCarried:\nACORN"), session.GetItems (kFirst).GetText());
         Assert::IsTrue   (session.GetItems (kUnused).IsEmpty());
-        Assert::AreEqual (std::wstring (L"Level 5, 9 East 5 North 10 Down, facing South"), session.DescribeSlot (kSecond));
+        Assert::AreEqual (std::wstring (L"Level 5, on level 10, 9 east, 5 north, facing South"), session.DescribeSlot (kSecond));
         Assert::AreEqual (std::wstring (L"Free"), session.DescribeSlot (kUnused));
     }
 
@@ -469,7 +469,7 @@ public:
         Assert::IsTrue   (session.GetFree() == std::vector<int> { 3, 4, 5, 6, 7 });
         Assert::IsTrue   (session.CanCopy (kUnused));
         Assert::IsTrue   (session.CanFree (kUnused));
-        Assert::AreEqual (std::wstring (L"Level 0, 10 East 9 North 10 Down, facing West"), session.DescribeSlot (kUnused));
+        Assert::AreEqual (std::wstring (L"Level 0, on level 10, 10 east, 9 north, facing West"), session.DescribeSlot (kUnused));
         Assert::AreEqual (std::wstring (L"Slot 2 has a saved game. The copy replaces it."), session.GetCopyNote (kUnused));
         Assert::AreEqual (std::wstring (L"Replace slot 2?\n\nIts saved game is replaced by a copy of slot 1."), session.GetCopyQuestion (kFirst, kUnused));
 

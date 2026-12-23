@@ -182,8 +182,8 @@ public:
 
         AssertSucceeded (WizardryRoster::Decode (bytes, MakeFacts ("WERDNA.DATA"), DecodeOptions(), file, error));
 
-        Assert::IsTrue (HasText (file, L"      Summoned groups: BATS (7), RAT (1)"));
-        Assert::IsTrue (HasText (file, L"      Position: 9 East 5 North 10 Down, facing South"));
+        Assert::IsTrue (HasText (file, L"Summoned groups\tBATS (7), RAT (1)"));
+        Assert::IsTrue (HasText (file, L"Position\tLevel 10, 9 east, 5 north, facing South"));
     }
 
 
@@ -201,14 +201,14 @@ public:
         options.diskSectors = disk;
 
         AssertSucceeded (WizardryRoster::Decode (bytes, MakeFacts ("WERDNA.DATA"), options, file, error));
-        Assert::IsTrue  (HasText (file, L"      Equipped: POTION OF MILK"));
-        Assert::IsTrue  (HasText (file, L"      Carried: ACORN"));
+        Assert::IsTrue  (HasText (file, L"Equipped\tPOTION OF MILK"));
+        Assert::IsTrue  (HasText (file, L"Carried\tACORN"));
 
         WizardrySaveSlotBuilder::PutWord (bytes, 0, 58, 0);
 
         AssertSucceeded (WizardryRoster::Decode (bytes, MakeFacts ("WERDNA.DATA"), options, file, error));
-        Assert::IsTrue  (HasText (file, L"      Equipped: None"));
-        Assert::IsTrue  (HasText (file, L"      Carried: None"));
+        Assert::IsTrue  (HasText (file, L"Equipped\tNone"));
+        Assert::IsTrue  (HasText (file, L"Carried\tNone"));
     }
 
 
@@ -310,8 +310,8 @@ public:
 
         AssertSucceeded (WizardryRoster::Decode (bytes, MakeFacts ("PLAYER.DATA"), DecodeOptions(), file, error));
 
-        Assert::IsTrue (HasText (file, L"      Marks: 20,034 (monsters killed) \u00B7 Rip: 3 (deaths)"));
-        Assert::IsTrue (HasText (file, L"      Marks: 0 (monsters killed) \u00B7 Rip: 0 (deaths)"));
+        Assert::IsTrue (HasText (file, L"Marks\t20,034 (monsters killed) \u00B7 Rip: 3 (deaths)"));
+        Assert::IsTrue (HasText (file, L"Marks\t0 (monsters killed) \u00B7 Rip: 0 (deaths)"));
     }
 
 
@@ -430,8 +430,8 @@ public:
 
         AssertSucceeded (WizardryRoster::Decode (bytes, MakeFacts ("PLAYER.DATA"), options, file, error));
 
-        Assert::IsTrue (HasText (file, L"      LONG SWORD"));
-        Assert::IsTrue (HasText (file, L"      Item 9"));
+        Assert::IsTrue (HasText (file, L"Items\tLONG SWORD, Item 9"));
+        Assert::IsTrue (HasText (file, L"Items\tNone"));
     }
 
 
@@ -602,13 +602,13 @@ public:
         maps = GetMaps (file);
 
         Assert::AreEqual ((size_t) 1, maps.size());
-        Assert::IsTrue   (HasText (file, L"10 Down"));
+        Assert::IsTrue   (HasText (file, L"Level 10"));
         Assert::IsTrue   (HasText (file, L"Saved game   Door   Stairs   Darkness   Rock or water   Fight zone   Special square"));
-        Assert::IsTrue   (HasText (file, L"Save slot 5 is on level 1 Down. Its map is on disk side C. Add that side's disk image to this folder to see the map."));
-        Assert::IsFalse  (HasText (file, L"0 Down"));
+        Assert::IsTrue   (HasText (file, L"Save slot 5 is on level 1. That level's map is on disk side C. Add that side's disk image to this folder to see the map."));
+        Assert::IsFalse  (HasText (file, L"Level 0"));
 
         Assert::AreEqual ((size_t) 4, getTip (9, 5).size());
-        Assert::AreEqual (std::wstring (L"9 East 5 North 10 Down"),    getTip (9, 5)[0].second);
+        Assert::AreEqual (std::wstring (L"9 east, 5 north"),          getTip (9, 5)[0].second);
         Assert::AreEqual (std::wstring (L"Save slot 1, facing South"), getTip (9, 5)[1].second);
         Assert::AreEqual (std::wstring (L"Save slot 3, facing North"), getTip (9, 5)[2].second);
         Assert::AreEqual (std::wstring (L"Door to the east"),          getTip (9, 5)[3].second);
@@ -670,8 +670,8 @@ public:
 
         AssertSucceeded (WizardryRoster::Decode (MakeSlotsInMaze(), MakeFacts ("WERDNA.DATA"), options, file, error));
 
-        Assert::IsTrue  (HasText (file, L"Save slots 1, 2, and 3 are on level 10 Down. Its map is on disk side B. Add that side's disk image to this folder to see the map."));
-        Assert::IsTrue  (HasText (file, L"Save slot 5 is on level 1 Down. Its map is on disk side C. Add that side's disk image to this folder to see the map."));
+        Assert::IsTrue  (HasText (file, L"Save slots 1, 2, and 3 are on level 10. That level's map is on disk side B. Add that side's disk image to this folder to see the map."));
+        Assert::IsTrue  (HasText (file, L"Save slot 5 is on level 1. That level's map is on disk side C. Add that side's disk image to this folder to see the map."));
         Assert::IsFalse (HasText (file, L"Saved game   Door"));
         Assert::IsTrue  (GetMaps (file).empty());
     }
@@ -695,14 +695,14 @@ public:
         AssertSucceeded (WizardryRoster::Decode (MakeSlotsInMaze(), MakeFacts ("WERDNA.DATA"), options, file, error));
 
         texts = GetTexts (file);
-        std::erase_if (texts, [] (const std::wstring & text) { return !text.ends_with (L" Down") || text.find (L"East") != std::wstring::npos; });
+        std::erase_if (texts, [] (const std::wstring & text) { return !text.starts_with (L"Level "); });
 
         Assert::AreEqual ((size_t) 14, texts.size());
-        Assert::AreEqual (std::wstring (L"-2 Down"), texts[0]);
-        Assert::AreEqual (std::wstring (L"-1 Down"), texts[1]);
-        Assert::AreEqual (std::wstring (L"0 Down"),  texts[2]);
-        Assert::AreEqual (std::wstring (L"11 Down"), texts[13]);
-        Assert::IsFalse  (HasText (file, L"Save slot 5 is on level 1 Down. Its map is on disk side C. Add that side's disk image to this folder to see the map."));
+        Assert::AreEqual (std::wstring (L"Level -2"), texts[0]);
+        Assert::AreEqual (std::wstring (L"Level -1"), texts[1]);
+        Assert::AreEqual (std::wstring (L"Level 0"),  texts[2]);
+        Assert::AreEqual (std::wstring (L"Level 11"), texts[13]);
+        Assert::IsFalse  (HasText (file, L"Save slot 5 is on level 1. That level's map is on disk side C. Add that side's disk image to this folder to see the map."));
         Assert::IsTrue   (GetMaps (file).empty());
     }
 

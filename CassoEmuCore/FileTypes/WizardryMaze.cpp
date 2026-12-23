@@ -639,14 +639,14 @@ bool WizardryMaze::FindWizardry4Level (std::span<const Byte> disk, std::span<con
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  WizardryMaze::GetDown
+//  WizardryMaze::GetDisplayedLevel
 //
 //  The game's formula: -1 and -2 for levels 13 and 14, and one less than the
 //  level for the rest.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-int WizardryMaze::GetDown (int level)
+int WizardryMaze::GetDisplayedLevel (int level)
 {
     return (level >= kFirstAbove && level <= kLastAbove) ? kFirstAbove - 1 - level : level - 1;
 }

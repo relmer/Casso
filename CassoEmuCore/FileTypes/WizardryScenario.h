@@ -160,6 +160,7 @@ public:
     static void          WriteString   (std::span<Byte> bytes, size_t at, size_t maximum, const std::wstring & text);
     static RunColor      GetHpColor    (int left, int max);
     static Paragraph     MakeParagraph (std::vector<Run> runs);
+    static Paragraph     MakeDetail    (const wchar_t * label, std::vector<Run> value);
 
     //  An item's true name, or before it is identified, its unknown one.
     static std::wstring  GetItemName   (std::span<const Byte> bytes, const Contents & contents, int item, bool identified);

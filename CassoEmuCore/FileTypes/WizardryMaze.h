@@ -180,8 +180,8 @@ public:
     static int                   FindWizardry4Side    (std::span<const Byte> disk, int level);
     static bool                  FindWizardry4Level   (std::span<const Byte> disk, std::span<const std::vector<Byte>> sides, int level, std::vector<Byte> & outRecord);
 
-    //  The number Wizardry IV displays before "Down" for a level.
-    static int                   GetDown              (int level);
+    //  The number Wizardry IV displays for a level.
+    static int                   GetDisplayedLevel    (int level);
 
 private:
     static bool                  ReadTable     (std::span<const Byte> disk, int & outCount, int & outFirstBlock);

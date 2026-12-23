@@ -84,6 +84,39 @@ public:
     }
 
 
+    //  A detail's label is at the fields' indent, and its value starts in the
+    //  second field's column.
+    TEST_METHOD (Fields_LineUpWithTheDetailsUnderThem)
+    {
+        auto                            table = std::make_shared<RecordTable>();
+        RecordTable::Record             record;
+        Paragraph                       detail;
+        Paragraph                       holder;
+        std::vector<DxuiTextView::Row>  rows;
+
+
+
+        detail.runs     = { Run { L"Items", false, false, false, RunColor::Muted }, Run { L"\t" }, Run { L"MACE, HELM", true } };
+        record.cells    = { Run { L"ELVE" }, Run { L"18" }, Run { L"32" } };
+        record.details  = { detail };
+        table->headings = { L"Name", L"Age", L"Gold" };
+        table->records  = { record };
+        holder.table    = table;
+
+        rows = PreviewText::BuildDocumentRows ({ holder }, {}, TableForm::TwoFields);
+
+        Assert::AreEqual ((size_t) 3, rows.size());
+        Assert::IsTrue   (rows[1].cells == std::vector<std::wstring> ({ L"   Age 18   ", L"Gold 32" }));
+        Assert::IsTrue   (rows[2].cells == std::vector<std::wstring> ({ L"   Items   ", L"MACE, HELM" }));
+        Assert::IsTrue   (rows[2].canWrap && !rows[1].canWrap, L"A long list wraps, and the fields don't");
+        Assert::AreEqual (0, rows[2].spans.back().start, L"The indent moves only the label's span");
+
+        rows = PreviewText::BuildDocumentRows ({ holder }, {}, TableForm::Table);
+
+        Assert::IsTrue (rows[2].cells == std::vector<std::wstring> ({ L"Items", L"MACE, HELM" }), L"In a table the label is under the name");
+    }
+
+
     TEST_METHOD (Narrow_IsEachRecordsCard)
     {
         std::vector<DxuiTextView::Row>  rows = PreviewText::BuildDocumentRows (MakeDocument(), {}, TableForm::Cards);

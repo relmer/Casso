@@ -55,6 +55,9 @@ public:
     static std::vector<DxuiTextView::Row>  BuildDocumentRows  (const std::vector<Paragraph> & paragraphs, const SourceSyntax::Colors & colors = {},
                                                               TableForm form = TableForm::Cards, std::vector<int> * outRowParagraph = nullptr, int legendColumns = 0);
 
+    //  The rows of a record's details, at the indent of the record's lines.
+    static std::vector<DxuiTextView::Row>  BuildRecordDetailRows (const RecordTable::Record & record, const SourceSyntax::Colors & colors, const std::wstring & indent);
+
     //  A paragraph's picture as a row's, or its space when it has no pixels
     //  yet, or null when it has neither.
     static std::shared_ptr<const DxuiTextView::Picture>  MakePicture   (const Paragraph & paragraph);

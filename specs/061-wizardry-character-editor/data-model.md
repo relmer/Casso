@@ -87,7 +87,7 @@ One 512-byte slot of Wizardry IV's `WERDNA.DATA` (R-015).
 |----------------|--------------------|-------|
 | werdna         | WizardryCharacter  | The first 208 bytes, with the keys in `experience`. The in-maze flag and the location aren't read |
 | groups[3]      | members, monster, name | Members 1 to 9 for a group with a monster; the monster is read-only, and the text changes only with the count (FR-041a). The count is read-only when the monster names can't be read |
-| east, north, level, facing | word   | Read-only. `WizardryMaze::GetDown(level)` is the number the game displays |
+| east, north, level, facing | word   | Read-only. `WizardryMaze::GetDisplayedLevel(level)` is the number the game displays |
 | isUsed         | bool               | False at level 0 with the keys, position, facing, and combat fields of a slot never saved to. An edit doesn't change it |
 
 `IsFree()` is true when `isUsed` is false. `Encode` writes only edited fields. `MakeStartBlock()` returns the embedded starting record. `SetName` writes a group's name as the game does. `GetItems(messages)` returns the equipped and the carried items by name, or by number without the messages. `GetDisplayName()` returns the name in the record, or "Save slot N" when it is blank.
@@ -122,7 +122,7 @@ Records of 1,024 bytes in `SCENARIO.DATA`, over disk sides B to E (R-017). The s
 - `CountWizardry4Levels(disk)`: 0 when the table can't be read.
 - `FindWizardry4Side(disk, level)`: the number of the side with a level, 2 for B, or 0.
 - `FindWizardry4Level(disk, sides, level)`: a level's record from the disk or one of the other sides.
-- `GetDown(level)`: -1 for 13, -2 for 14, and one less than the level for the rest.
+- `GetDisplayedLevel(level)`: -1 for 13, -2 for 14, and one less than the level for the rest.
 
 `WizardryVolume::TryReadBlocks` with another side reads the blocks the save disk doesn't have. `WizardryScenario::MakeWizardry4Map` makes the map with the slots' numbers.
 

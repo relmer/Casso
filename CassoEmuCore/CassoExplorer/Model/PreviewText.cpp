@@ -365,7 +365,7 @@ void PreviewText::AddTableRows (const RecordTable & table, const SourceSyntax::C
     {
         const RecordTable::Record &     record  = table.records[i];
         DxuiTextView::Row               row;
-        std::vector<DxuiTextView::Row>  details = BuildDocumentRows (record.details, colors);
+        std::vector<DxuiTextView::Row>  details = BuildRecordDetailRows (record, colors, L"");
 
         if (i > 0 && hasDetails)
         {
@@ -389,17 +389,55 @@ void PreviewText::AddTableRows (const RecordTable & table, const SourceSyntax::C
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  PreviewText::BuildRecordDetailRows
+//
+//  A detail's label has the indent before it and after it, as a field in
+//  AddFieldRows has. A long value wraps under its first character, so it
+//  doesn't make the table too wide for the view.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::vector<DxuiTextView::Row> PreviewText::BuildRecordDetailRows (const RecordTable::Record & record, const SourceSyntax::Colors & colors, const std::wstring & indent)
+{
+    std::vector<DxuiTextView::Row>  rows = BuildDocumentRows (record.details, colors);
+
+
+
+    for (DxuiTextView::Row & row : rows)
+    {
+        row.canWrap = true;
+
+        for (DxuiTextView::Span & span : row.spans)
+        {
+            span.start += (span.cell == 0) ? (int) indent.size() : 0;
+        }
+
+        row.cells[0] = indent + row.cells[0] + ((row.cells.size() > 1) ? indent : std::wstring());
+    }
+
+    return rows;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  PreviewText::AddFieldRows
 //
 //  Each record's first cell on a line, then its other cells as fields, a
 //  heading in the muted color and the cell after it, perLine to a line in
-//  columns, then its details. A blank line between records.
+//  columns, then its details. A blank line between records. The spaces
+//  between two fields end the first, so the second starts its column and a
+//  detail's value lines up with it.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void PreviewText::AddFieldRows (const RecordTable & table, const SourceSyntax::Colors & colors, int perLine, std::vector<DxuiTextView::Row> & ioRows)
 {
-    uint32_t  muted = GetRunColor (RunColor::Muted, colors);
+    static constexpr const wchar_t  * kpszIndent = L"   ";
+    uint32_t                          muted      = GetRunColor (RunColor::Muted, colors);
 
 
 
@@ -408,7 +446,7 @@ void PreviewText::AddFieldRows (const RecordTable & table, const SourceSyntax::C
         const RecordTable::Record &     record  = table.records[i];
         DxuiTextView::Row               first   { { std::wstring() } };
         DxuiTextView::Row               fields;
-        std::vector<DxuiTextView::Row>  details = BuildDocumentRows (record.details, colors);
+        std::vector<DxuiTextView::Row>  details = BuildRecordDetailRows (record, colors, kpszIndent);
 
         if (record.cells.empty())
         {
@@ -426,7 +464,7 @@ void PreviewText::AddFieldRows (const RecordTable & table, const SourceSyntax::C
         for (size_t c = 1; c < record.cells.size(); c++)
         {
             const Run &   cell  = record.cells[c];
-            std::wstring  label = L"   " + ((c < table.headings.size()) ? table.headings[c] : std::wstring()) + L" ";
+            std::wstring  label = (fields.cells.empty() ? kpszIndent : L"") + ((c < table.headings.size()) ? table.headings[c] : std::wstring()) + L" ";
 
             fields.cells.push_back (std::wstring());
             AddRunText (fields, Run { label, false, false, false, RunColor::Muted }, muted, label);
@@ -436,6 +474,10 @@ void PreviewText::AddFieldRows (const RecordTable & table, const SourceSyntax::C
             {
                 ioRows.push_back (std::move (fields));
                 fields = DxuiTextView::Row();
+            }
+            else
+            {
+                fields.cells.back() += kpszIndent;
             }
         }
 

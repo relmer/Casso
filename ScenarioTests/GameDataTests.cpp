@@ -120,19 +120,12 @@ public:
     }
 
 
-    //  Whether an item's line, from its start, is in a list with this heading.
-    static bool HasLineUnder (const DecodedFile & file, const std::wstring & start, const std::wstring & heading)
+    //  Whether a line with this label has the item in its list.
+    static bool HasItem (const DecodedFile & file, const std::wstring & label, const std::wstring & item)
     {
-        std::wstring  list;
-        bool          found = false;
+        std::vector<std::wstring>  texts = GetTexts (file);
 
-        for (const std::wstring & line : GetTexts (file))
-        {
-            list  = (line.starts_with (L"      ") && !line.starts_with (L"         ")) ? line : list;
-            found = found || (line.starts_with (start) && list == heading);
-        }
-
-        return found;
+        return std::any_of (texts.begin(), texts.end(), [&] (const std::wstring & line) { return line.starts_with (label + L"\t") && line.find (item) != std::wstring::npos; });
     }
 
 
@@ -168,8 +161,8 @@ public:
         Assert::AreEqual (std::wstring (L"Saved game: 4 characters"), GetTexts (file)[1]);
         Assert::IsTrue   (HasLineStarting (file, L"THUG   Level 38 Human Fighter, Neutral"));
         Assert::IsTrue   (HasLineStarting (file, L"Status OK   HP 338/338   Age 19   Gold 121,657   Exp 7,811,260"));
-        Assert::IsTrue   (HasLineUnder (file, L"         KOD'S GAUNTLETS\t", L"      Equipped:"));
-        Assert::IsTrue   (HasLineUnder (file, L"         DAMIEN STONE\t", L"      Carried:"));
+        Assert::IsTrue   (HasItem (file, L"Equipped", L"KOD'S GAUNTLETS"));
+        Assert::IsTrue   (HasItem (file, L"Carried", L"DAMIEN STONE"));
     }
 
 
@@ -204,8 +197,8 @@ public:
 
         Assert::AreEqual (std::wstring (L"Saved game: 5 characters"), GetTexts (file)[1]);
         Assert::IsTrue   (HasLineStarting (file, L"BART   Level 2 Human Samurai, Good"));
-        Assert::IsTrue   (HasLineUnder (file, L"         MURASAMA BLADE\t", L"      Equipped:"));
-        Assert::IsTrue   (HasLineUnder (file, L"         BLADE CUSINART'\t", L"      Carried:"));
+        Assert::IsTrue   (HasItem (file, L"Equipped", L"MURASAMA BLADE"));
+        Assert::IsTrue   (HasItem (file, L"Carried", L"BLADE CUSINART'"));
         Assert::IsTrue   (HasLineStarting (file, L"DIRTY DAN   Level 2 Gnome Samurai, Neutral"));
         Assert::IsFalse  (HasLineStarting (file, L"CHUNKY"), L"a deleted character");
         Assert::IsTrue   (HasPicture (file), L"the scenario's maps");

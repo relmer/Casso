@@ -681,7 +681,7 @@ std::wstring WizardryCharacter::GetAwardsText (int awards)
 
 std::wstring WizardryCharacter::GetMarksText (uint64_t marks, int rip)
 {
-    return std::format (L"Marks: {} (monsters killed) {} Rip: {} (deaths)", NumberFormat::FormatInteger ((int64_t) marks), s_kpszMiddleDot, NumberFormat::FormatInteger (rip));
+    return std::format (L"{} (monsters killed) {} Rip: {} (deaths)", NumberFormat::FormatInteger ((int64_t) marks), s_kpszMiddleDot, NumberFormat::FormatInteger (rip));
 }
 
 

@@ -611,8 +611,8 @@ int DxuiTextLayout::GetContentColumns() const
 //
 //  Whether every row of more than one cell fits a width with each cell at
 //  its natural width. A row's last cell starts past the columns before it,
-//  and its natural width is its last character's place. True before the
-//  text is measured.
+//  and its natural width is its last character's place. A row with canWrap
+//  isn't checked. True before the text is measured.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -627,7 +627,7 @@ bool DxuiTextLayout::DoColumnsFit (float widthPx) const
         const Row &  row  = m_rows[r];
         int          last = (int) row.cells.size() - 1;
 
-        if (last > 0 && (size_t) last < m_charX[r].size() && !m_charX[r][(size_t) last].empty())
+        if (last > 0 && !row.canWrap && (size_t) last < m_charX[r].size() && !m_charX[r][(size_t) last].empty())
         {
             fits = GetCellX (row, last) + m_charX[r][(size_t) last].back() <= widthPx;
         }

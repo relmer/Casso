@@ -429,8 +429,8 @@ std::wstring WizardryScenario::GetItemName (std::span<const Byte> bytes, const C
 //  Each character with a slot in use as a short block, which reads in a
 //  narrow pane: the name in bold and the level, race, class and alignment;
 //  the status, hit points, age in years, gold and experience; a line with the
-//  awards on its sheet, for a character with any; and its
-//  equipped items and carried items, each list under a heading. A
+//  awards on its sheet, for a character with any; and a line with its
+//  equipped items and one with its carried items. A
 //  character with the in-maze flag has the game's status OUT, or In a party
 //  with no maze level saved, since the flag is also set in the castle. One
 //  with a status other than OK is in red.
@@ -521,7 +521,7 @@ void WizardryScenario::ListRoster (std::span<const Byte> bytes, const Contents &
 
         if (awards != 0)
         {
-            record.details.push_back (MakeParagraph ({ Run { L"      Awards: ", false, false, false, RunColor::Muted }, Run { WizardryCharacter::GetAwardsText (awards) } }));
+            record.details.push_back (MakeDetail (L"Awards", { Run { WizardryCharacter::GetAwardsText (awards) } }));
         }
 
         AddItems (bytes, contents, at, true,  record.details);
@@ -587,17 +587,16 @@ RunColor WizardryScenario::GetHpColor (int left, int max)
 //  WizardryScenario::AddItems
 //
 //  The items of the character at `at` that are equipped, or the ones that
-//  aren't, each on a line under the list's heading. A cursed item's name is
-//  red, and an unidentified item has its unknown name in gray italics. The
-//  heading of an empty list ends in "None".
+//  aren't, on one line after the list's label, with commas between them. A
+//  cursed item's name is red, and an unidentified item has its unknown name in
+//  gray italics. An empty list is "None".
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void WizardryScenario::AddItems (std::span<const Byte> bytes, const Contents & contents, size_t at, bool isEquipped, std::vector<Paragraph> & ioParagraphs)
 {
-    std::vector<Paragraph>  lines;
-    Paragraph               heading;
-    int                     count   = (std::clamp) (ReadWord (bytes, at + s_kCharItemCountAt), 0, s_kMaxPossessions);
+    std::vector<Run>  items;
+    int               count = (std::clamp) (ReadWord (bytes, at + s_kCharItemCountAt), 0, s_kMaxPossessions);
 
 
 
@@ -607,26 +606,27 @@ void WizardryScenario::AddItems (std::span<const Byte> bytes, const Contents & c
         bool          cursed     = ReadWord (bytes, item + s_kPossCursedAt)     != 0;
         bool          identified = ReadWord (bytes, item + s_kPossIdentifiedAt) != 0;
         std::wstring  itemName   = GetItemName (bytes, contents, ReadWord (bytes, item + s_kPossItemAt), identified);
-        Paragraph     line       = MakeParagraph ({ Run { L"         " },
-                                                    Run { itemName, false, !identified, false, cursed ? RunColor::Bad : identified ? RunColor::Text : RunColor::Muted },
-                                                    Run { L"\t" } });
 
-        if ((ReadWord (bytes, item + s_kPossEquippedAt) != 0) == isEquipped)
+        if ((ReadWord (bytes, item + s_kPossEquippedAt) != 0) != isEquipped)
         {
-            AddItemStates (cursed, identified, line.runs);
-            lines.push_back (std::move (line));
+            continue;
         }
+
+        if (!items.empty())
+        {
+            items.push_back (Run { L", " });
+        }
+
+        items.push_back (Run { itemName, false, !identified, false, cursed ? RunColor::Bad : identified ? RunColor::Text : RunColor::Muted });
+        AddItemStates (cursed, identified, items);
     }
 
-    heading = MakeParagraph ({ Run { std::format (L"      {}:", isEquipped ? WizardryItemLists::s_kpszEquipped : WizardryItemLists::s_kpszCarried), false, false, false, RunColor::Muted } });
-
-    if (lines.empty())
+    if (items.empty())
     {
-        heading.runs.push_back (Run { std::format (L" {}", WizardryItemLists::s_kpszNone) });
+        items.push_back (Run { WizardryItemLists::s_kpszNone });
     }
 
-    ioParagraphs.push_back (std::move (heading));
-    std::move (lines.begin(), lines.end(), std::back_inserter (ioParagraphs));
+    ioParagraphs.push_back (MakeDetail (isEquipped ? WizardryItemLists::s_kpszEquipped : WizardryItemLists::s_kpszCarried, std::move (items)));
 }
 
 
@@ -637,9 +637,9 @@ void WizardryScenario::AddItems (std::span<const Byte> bytes, const Contents & c
 //
 //  WizardryScenario::AddItemStates
 //
-//  An item's states, in the column after its name, each with its mark in
-//  its color: a skull before cursed and a question mark before unidentified.
-//  Nothing for an item in neither of them.
+//  An item's states, after its name, each with its mark in its color: a
+//  skull before cursed and a question mark before unidentified. Nothing for
+//  an item in neither of them.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -659,14 +659,10 @@ void WizardryScenario::AddItemStates (bool cursed, bool identified, std::vector<
         states.push_back (Run { std::wstring (s_kpszUnknownMark) + L" unidentified", false, true, false, RunColor::Muted });
     }
 
-    for (size_t i = 0; i < states.size(); i++)
+    for (Run & state : states)
     {
-        if (i > 0)
-        {
-            ioRuns.push_back (Run { L"   " });
-        }
-
-        ioRuns.push_back (std::move (states[i]));
+        ioRuns.push_back (Run { L" " });
+        ioRuns.push_back (std::move (state));
     }
 }
 
@@ -687,6 +683,30 @@ Paragraph WizardryScenario::MakeParagraph (std::vector<Run> runs)
 
 
     paragraph.runs = std::move (runs);
+
+    return paragraph;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  WizardryScenario::MakeDetail
+//
+//  A line under a record: a label in the muted color, and its value in the
+//  next column.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+Paragraph WizardryScenario::MakeDetail (const wchar_t * label, std::vector<Run> value)
+{
+    Paragraph  paragraph = MakeParagraph (std::move (value));
+
+
+
+    paragraph.runs.insert (paragraph.runs.begin(), { Run { label, false, false, false, RunColor::Muted }, Run { L"\t" } });
 
     return paragraph;
 }
@@ -1478,8 +1498,8 @@ Paragraph WizardryScenario::MakeLegend (const std::wstring & marked)
 //
 //  WizardryScenario::MakeWizardry4Map
 //
-//  Each square's tip starts with its place in the game's words, then has a
-//  line for each saved game there.
+//  Each square's tip starts with its place, then has a line for each saved
+//  game there.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -1496,14 +1516,6 @@ void WizardryScenario::MakeWizardry4Map (std::span<const Byte> record, int level
     AddSquareTips (maze, outMap);
 
     outMap.canZoom = true;
-
-    for (int y = 0; y < kMazeSide; y++)
-    {
-        for (int x = 0; x < kMazeSide; x++)
-        {
-            outMap.tips[(size_t) (kMazeSide - 1 - y) * kMazeSide + (size_t) x].lines[0].second = WizardrySaveSlot::GetPlaceText (x, y, level);
-        }
-    }
 
     for (const WizardrySaveSlot & slot : slots)
     {

@@ -196,15 +196,15 @@ int WizardryRoster::ListSlots (std::span<const Byte> bytes, const WizardryMessag
                                                                   Run { L"   Items ", false, false, false, RunColor::Muted },
                                                                   Run { items, true, false, false, RunColor::Keyword } }));
 
-        record.details.push_back (WizardryScenario::MakeParagraph ({ Run { L"      Summoned groups: ", false, false, false, RunColor::Muted }, Run { saved.GetGroupsText() } }));
-        record.details.push_back (WizardryScenario::MakeParagraph ({ Run { L"      Position: ", false, false, false, RunColor::Muted }, Run { saved.GetPositionText() } }));
+        record.details.push_back (WizardryScenario::MakeDetail (L"Summoned groups", { Run { saved.GetGroupsText() } }));
+        record.details.push_back (WizardryScenario::MakeDetail (L"Position", { Run { saved.GetPositionText() } }));
 
         if (messages.IsOpen())
         {
             WizardryItemLists  lists = saved.GetItems (messages);
 
-            record.details.push_back (WizardryScenario::MakeParagraph ({ Run { L"      Equipped: ", false, false, false, RunColor::Muted }, Run { WizardryItemLists::Join (lists.equipped) } }));
-            record.details.push_back (WizardryScenario::MakeParagraph ({ Run { L"      Carried: ", false, false, false, RunColor::Muted }, Run { WizardryItemLists::Join (lists.carried) } }));
+            record.details.push_back (WizardryScenario::MakeDetail (WizardryItemLists::s_kpszEquipped, { Run { WizardryItemLists::Join (lists.equipped) } }));
+            record.details.push_back (WizardryScenario::MakeDetail (WizardryItemLists::s_kpszCarried, { Run { WizardryItemLists::Join (lists.carried) } }));
         }
 
         slots->records.push_back (std::move (record));
@@ -312,7 +312,7 @@ std::wstring WizardryRoster::GetStatusName (int status)
 //  the status Out, in the maze, and a dead one's name is red. The word at
 //  38 isn't listed: the game clears it at the next start. Under it, a line
 //  with the marks and deaths on the character's sheet, and with the game's
-//  item text, a line for each item, by its true name.
+//  item text, a line with the items, by their true names.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -373,16 +373,21 @@ void WizardryRoster::ListRoster (std::span<const Byte> bytes, const std::vector<
                                                                   Run { L"   Exp ", false, false, false, RunColor::Muted },
                                                                   Run { exp, true, false, false, RunColor::Keyword } }));
 
-        record.details.push_back (WizardryScenario::MakeParagraph ({ Run { L"      " + marks, false, false, false, RunColor::Muted } }));
+        record.details.push_back (WizardryScenario::MakeDetail (L"Marks", { Run { marks } }));
 
-        int  count = items.empty() ? 0 : (std::clamp) (WizardryScenario::ReadWord (bytes, at + kItemCountAt), 0, kMaxItems);
+        int                        count = (std::clamp) (WizardryScenario::ReadWord (bytes, at + kItemCountAt), 0, kMaxItems);
+        std::vector<std::wstring>  names;
 
         for (int k = 0; k < count; k++)
         {
-            int           item = WizardryScenario::ReadWord (bytes, at + kItemsAt + (size_t) k * kItemBytes);
-            std::wstring  text = (item >= 0 && item < (int) items.size()) ? items[(size_t) item].name : std::format (L"Item {}", item);
+            int  item = WizardryScenario::ReadWord (bytes, at + kItemsAt + (size_t) k * kItemBytes);
 
-            record.details.push_back (WizardryScenario::MakeParagraph ({ Run { L"      " + text } }));
+            names.push_back ((item >= 0 && item < (int) items.size()) ? items[(size_t) item].name : std::format (L"Item {}", item));
+        }
+
+        if (!items.empty())
+        {
+            record.details.push_back (WizardryScenario::MakeDetail (L"Items", { Run { WizardryItemLists::Join (names) } }));
         }
 
         roster->records.push_back (std::move (record));
@@ -630,7 +635,7 @@ void WizardryRoster::DrawSlotMaps (std::span<const Byte> bytes, const DecodeOpti
     }
 
     std::iota (levels.begin(), levels.end(), 1);
-    std::sort (levels.begin(), levels.end(), [] (int a, int b) { return WizardryMaze::GetDown (a) < WizardryMaze::GetDown (b); });
+    std::sort (levels.begin(), levels.end(), [] (int a, int b) { return WizardryMaze::GetDisplayedLevel (a) < WizardryMaze::GetDisplayedLevel (b); });
 
     for (int level : levels)
     {
@@ -655,8 +660,8 @@ void WizardryRoster::DrawSlotMaps (std::span<const Byte> bytes, const DecodeOpti
             hasLine = true;
         }
 
-        ioParagraphs.push_back (WizardryScenario::MakeParagraph ({ Run { std::format (L"{} on level {} Down.", GetSlotsText (slots, level), WizardryMaze::GetDown (level)), true },
-                                                                   Run { std::format (L" Its map is on disk side {}. Add that side's disk image to this folder to see the map.", (wchar_t) (L'A' + side - 1)),
+        ioParagraphs.push_back (WizardryScenario::MakeParagraph ({ Run { std::format (L"{} on level {}.", GetSlotsText (slots, level), WizardryMaze::GetDisplayedLevel (level)), true },
+                                                                   Run { std::format (L" That level's map is on disk side {}. Add that side's disk image to this folder to see the map.", (wchar_t) (L'A' + side - 1)),
                                                                          false, false, false, RunColor::Muted } }));
     }
 
@@ -664,7 +669,7 @@ void WizardryRoster::DrawSlotMaps (std::span<const Byte> bytes, const DecodeOpti
 
     for (PendingMap & map : maps)
     {
-        AddHeading (std::format (L"{} Down", WizardryMaze::GetDown (map.level)), legend, hasLegend, ioParagraphs);
+        AddHeading (std::format (L"Level {}", WizardryMaze::GetDisplayedLevel (map.level)), legend, hasLegend, ioParagraphs);
 
         map.at = ioParagraphs.size();
 

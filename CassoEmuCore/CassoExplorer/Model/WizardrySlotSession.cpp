@@ -5,6 +5,7 @@
 #include "CassoExplorer/Model/WizardryCharacterText.h"
 #include "Core/NumberFormat.h"
 #include "Core/UnicodeSymbols.h"
+#include "FileTypes/WizardryMaze.h"
 #include "FileTypes/WizardryRoster.h"
 #include "FileTypes/WizardryScenario.h"
 #include "FileTypes/WizardrySpells.h"
@@ -696,6 +697,8 @@ std::wstring WizardrySlotSession::GetListRow (int slot, size_t & outMutedAt) con
 //
 //  WizardrySlotSession::DescribeSlot
 //
+//  Werdna's level, then the maze level and the place on it.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 std::wstring WizardrySlotSession::DescribeSlot (int slot) const
@@ -704,7 +707,9 @@ std::wstring WizardrySlotSession::DescribeSlot (int slot) const
 
 
 
-    return IsFree (slot) ? std::wstring (L"Free") : std::format (L"Level {}, {}", edited.werdna.level, edited.GetPositionText());
+    return IsFree (slot) ? std::wstring (L"Free")
+                         : std::format (L"Level {}, on level {}, {}{}", edited.werdna.level, WizardryMaze::GetDisplayedLevel (edited.level),
+                                        WizardryMaze::GetOffsetText (edited.east, edited.north), edited.GetFacingText());
 }
 
 

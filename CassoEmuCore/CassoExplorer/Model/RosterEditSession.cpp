@@ -1539,7 +1539,7 @@ std::wstring RosterEditSession::GetAwardsLine (size_t edit) const
 
 
 
-    return (m_game == Game::Wizardry5) ? WizardryCharacter::GetMarksText (c.marks, c.rip) : L"Awards: " + WizardryCharacter::GetAwardsText (c.awards);
+    return (m_game == Game::Wizardry5) ? L"Marks: " + WizardryCharacter::GetMarksText (c.marks, c.rip) : L"Awards: " + WizardryCharacter::GetAwardsText (c.awards);
 }
 
 

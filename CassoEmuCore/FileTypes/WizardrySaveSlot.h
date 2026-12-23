@@ -78,10 +78,8 @@ public:
     //  Whether the place is a square of a maze level.
     bool  IsInMaze () const          { return level >= 1 && east >= 0 && east < kLevelSide && north >= 0 && north < kLevelSide; }
 
-    //  Where Werdna is, as the game displays it: 9 East 10 North 10 Down.
-    //  GetPlaceText is a square of the maze. GetPositionText also has the
-    //  facing, unless GetFacingText is empty.
-    static std::wstring  GetPlaceText    (int east, int north, int level);
+    //  Where Werdna is, as Level 10, 9 east, 10 north, facing West. The level
+    //  is the number the game displays, and GetFacingText can be empty.
     std::wstring         GetFacingText   () const;
     std::wstring         GetPositionText () const;
 

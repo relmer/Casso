@@ -185,15 +185,15 @@ public:
 
         const PreviewContent &  preview = host.Select (kpszPath);
 
-        Assert::IsTrue (HasText (preview, L"Equipped: POTION OF MILK"));
-        Assert::IsTrue (HasText (preview, L"Carried: ACORN"));
+        Assert::IsTrue (HasText (preview, L"Equipped\tPOTION OF MILK"));
+        Assert::IsTrue (HasText (preview, L"Carried\tACORN"));
 
         entry.name           = "WERDNA.DATA";
         host.fixture.preview = PreviewContent();
         host.previewer.PreviewEntry (L"C:\\Disks\\wizardry4.dsk", "WERDNA.DATA", entry, VolumeKind::Pascal);
 
-        Assert::IsTrue (HasText (host.fixture.preview, L"Equipped: POTION OF MILK"));
-        Assert::IsTrue (HasText (host.fixture.preview, L"Carried: ACORN"));
+        Assert::IsTrue (HasText (host.fixture.preview, L"Equipped\tPOTION OF MILK"));
+        Assert::IsTrue (HasText (host.fixture.preview, L"Carried\tACORN"));
     }
 
 

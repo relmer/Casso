@@ -22,9 +22,10 @@ N, X, Y, NAME, and FILE in a string below are values filled in at run time. The 
 - Heading of the roster: "Saved game: 1 character", or "Saved game: N characters".
 - Columns: Name, Level, Race, Class, Alignment, Status, Hit points, Age, Gold, Experience. In a narrow preview, the labels are Level, Status, HP, Age, Gold, and Exp. With no characters: "No characters."
 - The races, classes, alignments, and statuses of Wizardry V: "No race", "Human", "Elf", "Dwarf", "Gnome", "Hobbit"; "Fighter", "Mage", "Priest", "Thief", "Bishop", "Samurai", "Lord", "Ninja"; "Unaligned", "Good", "Neutral", "Evil"; "OK", "Afraid", "Asleep", "Paralyzed", "Stoned", "Dead", "Ashes", "Lost". The other games' are read from the scenario file.
-- Items: in Wizardry I, II, and III, the headings "Equipped:" and "Carried:", each with its items on the lines below, indented further, or "Equipped: None" and "Carried: None" for an empty list. An item is the name, or "Item N" for one with no name, then "cursed" or "unidentified", each with a symbol before it. Wizardry V's items are one list with no heading and the names only (research.md R-010).
-- Awards in Wizardry I, II, and III: a line before the items, only for a character with an award, as "Awards: > (completed Wizardry I), K (Knight of Llylgamyn)". The texts are in Awards under Dialog.
-- Marks in Wizardry V: a line before the items for every character, as "Marks: 20,034 (monsters killed) · Rip: 3 (deaths)".
+- Lines under a character: a label with no colon at the same indent as the labels on the line above it, and its value in the next column, where "Race", "Status", and "Gold" start when the fields are in columns. A long value wraps under its first character. A tab separates the label and the value in copied text.
+- Items: in Wizardry I, II, and III, the labels "Equipped" and "Carried", each with its items on the same line and a comma between them, as "SILVER GLOVES, RING OF HEALING", or "None" for an empty list. An item is the name, or "Item N" for one with no name, then "cursed" or "unidentified", each with a symbol before it. Wizardry V's items are one list with the label "Items" and the names only (research.md R-010). The line is omitted when the item names can't be read.
+- Awards in Wizardry I, II, and III: a line before the items, only for a character with an award, with the label "Awards" and the value "> (completed Wizardry I), K (Knight of Llylgamyn)". The texts are in Awards under Dialog.
+- Marks in Wizardry V: a line before the items for every character, with the label "Marks" and the value "20,034 (monsters killed) · Rip: 3 (deaths)".
 - Status in Wizardry I, II, and III: "In a party" for the in-maze flag with no maze level, and "Out, in the maze" for the flag with a maze level. A dead party's flag is clear, so the column has the status of each member.
 - Status in Wizardry V: "Out, in the maze" for a character with a square in the maze, except a dead one or ashes. There is no "In a party". In every game, the name of a dead character or ashes is red.
 - The party's line: "Party: Level 1, 3 east, 0 north". With more than one party, a line for each, numbered in the order of their levels and squares: "Party 1: Level 1, 3 east, 0 north".
@@ -40,14 +41,14 @@ N, X, Y, NAME, and FILE in a string below are values filled in at run time. The 
 
 - Title: "Wizardry IV: The Return of Werdna". Heading: "Saved game: 1 save slot", or "Saved game: N save slots".
 - Columns: Save slot, Name, Level, Race, Class, Alignment, Status, Hit points, Age, Gold, Keys, Items. The name is the record's, or "Save slot N" when it is blank. In a narrow preview, two lines: "Save slot 1   WERDNA   Level 10 Human Mage, Evil", and "Status OK   HP 10/10   Age 100   Gold 879   Keys 999,845   Items 4".
-- Under each slot: "Summoned groups: Skeletons (7)" with a comma between groups, or "None"; "Position: 9 East 10 North 10 Down, facing West"; then "Equipped: STAFF" and "Carried: ACORN, POTION OF MILK", or "None" for an empty list. The items' lines are omitted when the game's messages can't be read.
+- Under each slot, in the same form as the lines under a character: "Summoned groups" and "Skeletons (7)" with a comma between groups, or "None"; "Position" and "Level 10, 9 east, 10 north, facing West"; then "Equipped" and "STAFF", and "Carried" and "ACORN, POTION OF MILK", or "None" for an empty list. The items' lines are omitted when the game's messages can't be read.
 - With no saved game: "No game saved yet."
 - After the slots: "No slots are free.", "1 slot is free.", or "N slots are free."
-- For a level with a saved game and without its disk side: "Save slot 1 is on level 10 Down. Its map is on disk side B. Add that side's disk image to this folder to see the map." With more slots, it starts with "Save slots 1 and 2 are on level 10 Down.", or "Save slots 1, 2, and 3 are on level 10 Down." The sides are found among the disk images in the folder, in any format.
+- For a level with a saved game and without its disk side: "Save slot 1 is on level 10. That level's map is on disk side B. Add that side's disk image to this folder to see the map." With more slots, it starts with "Save slots 1 and 2 are on level 10.", or "Save slots 1, 2, and 3 are on level 10." The sides are found among the disk images in the folder, in any format.
 - Legend: "Saved game", "Door", "Stairs", "Darkness", "Rock or water", "Fight zone", and "Special square". "Saved game" is omitted when no game is saved.
-- A heading for each map: "10 Down". The first two are "-2 Down" and "-1 Down".
+- A heading for each map: "Level 10". The first two are "Level -2" and "Level -1".
 - A saved game's square has a green circle with the slot's number, and a plus sign after the lowest number when more slots are on the square.
-- Tooltip of a square: its place, as "9 East 10 North 10 Down", then "Save slot 1, facing West" for each saved game on it, then the same lines as Wizardry I's.
+- Tooltip of a square: its place, as "9 east, 10 north", then "Save slot 1, facing West" for each saved game on it, then the same lines as Wizardry I's.
 
 ## Dialog
 
@@ -225,7 +226,7 @@ Right, top to bottom:
 | Spell points    | Row Mage, a number edit for each spell level 1 to 7; row Priest, read-only, only for a slot with priest points |
 | (spells)        | Read-only, on one line that ends in an ellipsis when it is cut off: "Knows 21 spells: HALITO, MOGREF, KATINO", "Knows 1 spell: HALITO", or "Knows no spells". Button "Spell book..." |
 | Summoned groups | Rows Group 1 to Group 3, a number edit and the monster, or "None" |
-| Position        | Read-only, as "9 East 10 North 10 Down, facing West"            |
+| Position        | Read-only, as "Level 10, 9 east, 10 north, facing West"         |
 | Equipped        | Read-only, by name, as "STAFF", or "None". Button "All items..." |
 | Carried         | Read-only, by name, as "ACORN, POTION OF DIOS", or "None"       |
 | (actions)       | "Restore to health", "Copy to slot...", "Free slot"             |
@@ -239,7 +240,7 @@ Right, top to bottom:
 - The buttons in the body have one width and height, as in the character dialog.
 - For a free slot the fields and actions are disabled, and the note is "This slot is free. A saved game can be copied to it."
 - Validation messages are the character dialog's for the shared fields, with "Enter an age from 14 to 629 years.", "Enter keys from 0 to 999,999.", "Enter spell points from 0 to 9.", and "Enter 1 to 9 monsters in a group."
-- Copy to slot... opens "Copy slot 1": "Copy to:" (access key T), a list of the other slots, and under it "Slot 2 is free." or "Slot 3 has a saved game. The copy replaces it." The list's columns are Slot and Saved game, which is "Free" or "Level 1, 9 East 10 North 10 Down, facing West". Buttons: Copy and Cancel. The first free slot is selected.
+- Copy to slot... opens "Copy slot 1": "Copy to:" (access key T), a list of the other slots, and under it "Slot 2 is free." or "Slot 3 has a saved game. The copy replaces it." The list's columns are Slot and Saved game, which is "Free" or "Level 1, on level 10, 9 east, 10 north, facing West". Buttons: Copy and Cancel. The first free slot is selected.
 - Copy to a slot with a saved game opens a message box, "Edit saved games": "Replace slot 3?" and "Its saved game is replaced by a copy of slot 1." Buttons: "Replace" and "Cancel", the default.
 - Free slot opens a message box, "Edit saved games": "Free slot 1?" and "Its saved game is replaced by the start of a new game." Buttons: "Free slot" and "Cancel", the default.
 - Cancel with unsaved changes: "Discard changes to 1 saved game?", or "Discard changes to 3 saved games?" with the count.

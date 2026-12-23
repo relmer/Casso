@@ -381,14 +381,14 @@ public:
     }
 
 
-    TEST_METHOD (GetDown_IsTheNumberTheGameDisplays)
+    TEST_METHOD (GetDisplayedLevel_IsTheNumberTheGameDisplays)
     {
-        Assert::AreEqual (0,  WizardryMaze::GetDown (1));
-        Assert::AreEqual (10, WizardryMaze::GetDown (11));
-        Assert::AreEqual (11, WizardryMaze::GetDown (12));
-        Assert::AreEqual (-1, WizardryMaze::GetDown (13));
-        Assert::AreEqual (-2, WizardryMaze::GetDown (14));
-        Assert::AreEqual (14, WizardryMaze::GetDown (15));
+        Assert::AreEqual (0,  WizardryMaze::GetDisplayedLevel (1));
+        Assert::AreEqual (10, WizardryMaze::GetDisplayedLevel (11));
+        Assert::AreEqual (11, WizardryMaze::GetDisplayedLevel (12));
+        Assert::AreEqual (-1, WizardryMaze::GetDisplayedLevel (13));
+        Assert::AreEqual (-2, WizardryMaze::GetDisplayedLevel (14));
+        Assert::AreEqual (14, WizardryMaze::GetDisplayedLevel (15));
     }
 
 

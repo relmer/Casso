@@ -144,21 +144,6 @@ void WizardrySaveSlot::Encode (const WizardrySaveSlot & original, const Wizardry
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  WizardrySaveSlot::GetPlaceText
-//
-////////////////////////////////////////////////////////////////////////////////
-
-std::wstring WizardrySaveSlot::GetPlaceText (int east, int north, int level)
-{
-    return std::format (L"{} East {} North {} Down", east, north, WizardryMaze::GetDown (level));
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
 //  WizardrySaveSlot::GetFacingText
 //
 //  Empty for a facing out of range.
@@ -186,7 +171,7 @@ std::wstring WizardrySaveSlot::GetFacingText() const
 
 std::wstring WizardrySaveSlot::GetPositionText() const
 {
-    return GetPlaceText (east, north, level) + GetFacingText();
+    return WizardryMaze::GetPositionText (WizardryMaze::GetDisplayedLevel (level), east, north) + GetFacingText();
 }
 
 

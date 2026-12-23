@@ -110,7 +110,8 @@ public:
 
     //  Whether every row of more than one cell fits the text's width with each
     //  cell at its natural width, so no cell wraps: false for a table that
-    //  doesn't fit. True before the text is measured.
+    //  doesn't fit. A row with canWrap isn't checked. True before the text is
+    //  measured.
     bool  DoColumnsFit () const;
 
     bool  IsInteracting   () const { return m_selection.IsDragging() || m_scroll.IsDragging(); }
