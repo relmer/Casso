@@ -358,7 +358,7 @@ enum class FatTrackPart
     None,
     Erase,          // a turn with no flux changes
     Ring,           // the fat track's one stream, at its middle
-    LeftOut,        // the first track of a fat track that is written as separate tracks
+    LeftOut,        // the first track of a fat track of three or more whole tracks, which are written separately
 };
 
 

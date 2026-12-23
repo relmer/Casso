@@ -1531,7 +1531,7 @@ std::string RawWriteStream::DescribeTrack (const RawWriteTrack & track, const Ra
 
     if (track.fatPart == FatTrackPart::Erase)
     {
-        return std::format ("Raw write of track {}: an erase with no flux changes.", FormatPosition (track.position));
+        return std::format ("Raw write of track {}: erased.", FormatPosition (track.position));
     }
 
     if (fit.cutBytes > 0)

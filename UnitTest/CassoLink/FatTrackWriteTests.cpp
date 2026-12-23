@@ -499,13 +499,13 @@ public:
 
         AssertSamePlan (separate, tracks);
         Assert::AreEqual (std::string(), FatTrackWrite::DescribeRings (tracks));
-        Assert::AreEqual (std::string ("Tracks 5 to 7 are one extra-wide track, which can't be written as one. This copy may not pass its copy protection check."), FatTrackWrite::DescribeLeftOut (tracks));
+        Assert::AreEqual (std::string ("Tracks 5 to 7 are one extra-wide track, which can't be accurately written by a normal drive. This copy may not pass its copy protection check."), FatTrackWrite::DescribeLeftOut (tracks));
     }
 
 
     //  Hard Hat Mack's layout: a stream of tracks 5 and 6, and another at
     //  6.5, which a ring's erases would destroy.
-    TEST_METHOD (GetImageTracks_OfAFatTrackWithAnotherStreamInIt_WritesThemSeparately_WithAWarning)
+    TEST_METHOD (GetImageTracks_OfAFatTrackWithAnotherStreamInIt_WritesThemSeparately_WithNoWarning)
     {
         std::vector<Byte>           file     = MakeWoz ({ MakeWozTrack (1, FatTrackWrite::kBelow), MakeSectorTrack (19, 25), MakeSectorTrack (26, 26, kOtherTrack), MakeWozTrack (3, FatTrackWrite::kAbove) });
         std::vector<RawWriteTrack>  separate;
@@ -516,7 +516,7 @@ public:
         Assert::IsTrue (GetPositions (separate) == std::vector<int> ({ FatTrackWrite::kBelow, FatTrackWrite::kRingTrack, kTrackSix, 26, FatTrackWrite::kAbove }), L"6.5 is a track of the image");
         AssertSamePlan (separate, tracks);
         Assert::AreEqual (std::string(), FatTrackWrite::DescribeRings (tracks));
-        Assert::AreEqual (std::string ("Tracks 5 and 6 are one extra-wide track, which can't be written as one. This copy may not pass its copy protection check."), FatTrackWrite::DescribeLeftOut (tracks));
+        Assert::AreEqual (std::string(), FatTrackWrite::DescribeLeftOut (tracks));
     }
 
 
@@ -578,7 +578,7 @@ public:
         Assert::IsTrue   (erase.stream.values == expected.values);
         Assert::IsTrue   (erase.stream.zeros  == expected.zeros);
         Assert::IsTrue   (FatTrackWrite::IsBandStep (erase));
-        Assert::AreEqual (std::string ("Raw write of track 4.5: an erase with no flux changes."), RawWriteStream::DescribeTrack (erase, fit));
+        Assert::AreEqual (std::string ("Raw write of track 4.5: erased."), RawWriteStream::DescribeTrack (erase, fit));
     }
 
 

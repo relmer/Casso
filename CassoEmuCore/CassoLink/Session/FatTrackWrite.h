@@ -70,10 +70,11 @@ public:
     //  which are written after them.
     //
     //  One ring reads from about a half track below it to a half track above,
-    //  so it covers two whole tracks. A fat track of three or more, or one
-    //  with another stream inside its band, is written as separate tracks
-    //  and marked LeftOut. A stream that covers one whole track, as an
-    //  ordinary track's does, isn't a fat track.
+    //  so it covers two whole tracks. A fat track of three or more is written
+    //  as separate tracks and marked LeftOut. A fat track of two with another
+    //  stream inside its band is written the same way, but isn't marked. A
+    //  stream that covers one whole track, as an ordinary track's does, isn't
+    //  a fat track.
     static void     PlanImage (const DiskImage & image, std::vector<RawWriteTrack> & ioTracks);
 
     //  Whether a track is one of a fat track's erases or its ring. No other
@@ -126,7 +127,4 @@ private:
 
     //  The erases, in order, and then the ring at each position of `rings`.
     static void  AddBandSteps      (const RawWriteTrack & ring, std::span<const int> erases, std::span<const int> rings, std::vector<RawWriteTrack> & ioSteps);
-
-    //  "Tracks 5 and 6", or "Tracks 5 to 7".
-    static std::string  FormatTracks (const RawWriteTrack & track);
 };

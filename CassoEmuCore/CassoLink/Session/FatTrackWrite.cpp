@@ -160,7 +160,7 @@ void FatTrackWrite::PlanImage (const DiskImage & image, std::vector<RawWriteTrac
             AddBandSteps (source, erases, ring, steps);
             std::erase_if (ioTracks, isIn);
         }
-        else if (!ioTracks.empty())
+        else if (band.last - band.first + 1 > kRingTracks && !ioTracks.empty())
         {
             //  Arcs in the band can start below it.
             marked = marked == ioTracks.end() ? ioTracks.begin() : marked;
@@ -399,21 +399,6 @@ bool FatTrackWrite::FitTrack (RawWriteTrack & ioTrack, size_t turn, RawWriteFit 
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  FatTrackWrite::FormatTracks
-//
-////////////////////////////////////////////////////////////////////////////////
-
-std::string FatTrackWrite::FormatTracks (const RawWriteTrack & track)
-{
-    return std::format ("Tracks {} {} {}", track.fatFirst, track.fatLast == track.fatFirst + 1 ? "and" : "to", track.fatLast);
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
 //  FatTrackWrite::DescribeRings
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -428,7 +413,7 @@ std::string FatTrackWrite::DescribeRings (const std::vector<RawWriteTrack> & tra
     {
         if (track.fatPart == FatTrackPart::Ring)
         {
-            text += std::format ("{}{} are one extra-wide track. They will be written as one track at {:g}.", text.empty() ? "" : " ", FormatTracks (track), track.position / (double) kFullTrack);
+            text += std::format ("{}Tracks {} and {} are one extra-wide track. They will be written as one track at {:g}.", text.empty() ? "" : " ", track.fatFirst, track.fatLast, track.position / (double) kFullTrack);
         }
     }
 
@@ -455,7 +440,7 @@ std::string FatTrackWrite::DescribeLeftOut (const std::vector<RawWriteTrack> & t
     {
         if (track.fatPart == FatTrackPart::LeftOut)
         {
-            text += std::format ("{}{} are one extra-wide track, which can't be written as one.", text.empty() ? "" : " ", FormatTracks (track));
+            text += std::format ("{}Tracks {} to {} are one extra-wide track, which can't be accurately written by a normal drive.", text.empty() ? "" : " ", track.fatFirst, track.fatLast);
         }
     }
 
