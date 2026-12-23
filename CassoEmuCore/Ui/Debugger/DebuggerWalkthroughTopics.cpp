@@ -342,7 +342,8 @@ std::span<const DebuggerWalkthroughTopics::Topic> DebuggerWalkthroughTopics::Get
 
 const DebuggerWalkthroughTopics::Topic & DebuggerWalkthroughTopics::GetTopic (DebuggerTopic id)
 {
-    size_t  index = std::min (static_cast<size_t> (id), std::size (s_kTopics) - 1);
+    size_t  last  = std::size (s_kTopics) - 1;
+    size_t  index = static_cast<size_t> (id) < last ? static_cast<size_t> (id) : last;
 
 
 

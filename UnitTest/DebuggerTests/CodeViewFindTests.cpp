@@ -320,7 +320,7 @@ namespace DebuggerTests
 
             Assert::IsTrue (next.has_value());
 
-            r.pc = *next;
+            r.pc = next.value_or (r.pc);
             session.GetTarget().SetRegisters (r);
             rig.view.GetCodeViews().RequestFindText();
             snapshot = rig.view.BuildCaptured (session, true);

@@ -1164,6 +1164,7 @@ private:
     {
         constexpr SavedImageKind  kKinds[] = { SavedImageKind::HardDisk, SavedImageKind::Floppy35Blocks, SavedImageKind::Floppy35Woz };
         MachineStateContents      contents;
+        size_t                    i        = 0;
         HRESULT                   hr       = S_OK;
 
 
@@ -1172,13 +1173,13 @@ private:
         contents.machineState = { 1, 2, 3 };
         contents.hasImages    = true;
 
-        for (size_t i = 0; i < std::size (kKinds); i++)
+        for (SavedImageKind kind : kKinds)
         {
             SavedImage  saved;
 
 
 
-            saved.kind                        = kKinds[i];
+            saved.kind                        = kind;
             saved.slot                        = static_cast<int> (i) + 1;
             saved.drive                       = static_cast<int> (i);
             saved.path                        = std::format ("C:\\Disks\\disk {}.po", i);
@@ -1192,6 +1193,7 @@ private:
             AssertSucceeded (hr, L"Pack");
 
             contents.images.push_back (std::move (saved));
+            i++;
         }
 
         return contents;
