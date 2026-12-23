@@ -168,16 +168,49 @@ Error:
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  JsonParser::AppendUtf8
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void JsonParser::AppendUtf8 (string & text, unsigned long code)
+{
+    if (code < 0x80)
+    {
+        text += static_cast<char> (code);
+    }
+    else if (code < 0x800)
+    {
+        text += static_cast<char> (0xC0 | (code >> 6));
+        text += static_cast<char> (0x80 | (code & 0x3F));
+    }
+    else if (code < 0x10000)
+    {
+        text += static_cast<char> (0xE0 | (code >> 12));
+        text += static_cast<char> (0x80 | ((code >> 6) & 0x3F));
+        text += static_cast<char> (0x80 | (code & 0x3F));
+    }
+    else
+    {
+        text += static_cast<char> (0xF0 | (code >> 18));
+        text += static_cast<char> (0x80 | ((code >> 12) & 0x3F));
+        text += static_cast<char> (0x80 | ((code >> 6) & 0x3F));
+        text += static_cast<char> (0x80 | (code & 0x3F));
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  JsonParser::ParseString
 //
 //  Parses a quoted string, decoding the JSON escape sequences.
 //
-//  \u escapes are decoded but only EMITTED below U+0080. The parser's output
-//  is a narrow std::string, and the configs it reads -- machine definitions,
-//  theme files, user prefs -- are ASCII by design, so a higher code point is
-//  consumed and dropped rather than being written as a mojibake byte or
-//  forcing a UTF-8 encoder into the core. It stays consumed so the four hex
-//  digits never leak into the string as literal text.
+//  A \u escape is written as UTF-8, the encoding of the rest of the text,
+//  and a pair of them for one character past U+FFFF as that one character.
+//  A debug client's file path can have any character in it.
 //
 //  A truncated escape, a truncated \u, and a missing closing quote are all
 //  errors rather than being tolerated at end of input -- a file cut short mid
@@ -192,6 +225,8 @@ HRESULT JsonParser::ParseString (string & outStr)
     char          esc       = 0;
     string        hex;
     unsigned long code      = 0;
+    unsigned long pending   = 0;
+    bool          isPaired  = false;
     bool          done      = false;
     bool          hasInput  = false;
     bool          isQuote   = false;
@@ -253,11 +288,27 @@ HRESULT JsonParser::ParseString (string & outStr)
 
                 code = strtoul (hex.c_str(), nullptr, 16);
 
-                if (code < 0x80)
+                //  The first half of a pair waits for the second; a half
+                //  with no partner is dropped.
+                if (code >= kHighSurrogate && code < kLowSurrogate)
                 {
-                    outStr += static_cast<char> (code);
+                    pending = code;
+                    break;
                 }
 
+                if (code >= kLowSurrogate && code < kSurrogateEnd)
+                {
+                    isPaired = pending != 0;
+                    code     = 0x10000 + ((pending - kHighSurrogate) << 10) + (code - kLowSurrogate);
+                    pending  = 0;
+
+                    if (!isPaired)
+                    {
+                        break;
+                    }
+                }
+
+                AppendUtf8 (outStr, code);
                 break;
             }
 

@@ -7,6 +7,7 @@
 #include "Devices/Disk/IDiskImage.h"
 
 class BlockImageFile;
+class BlockWriteLog;
 class IDiskFileIo;
 
 
@@ -68,18 +69,34 @@ public:
     //  with its blocks in memory and its path reserved, for a state from
     //  before the attach. Retain writes pending blocks and moves the media
     //  there, which empties the drive, with `position` as the history
-    //  position the media left the drive at; UndoRetain puts it back after
-    //  an attach that failed. SeatRetained swaps the retained media with
+    //  position the media left the drive at. The media is on its file
+    //  until CommitRetain, called after the attach that replaces it, moves
+    //  its blocks to memory; UndoRetain puts it back, file and written
+    //  blocks included, after an attach that failed. SeatRetained swaps the retained media with
     //  path into the drive; ReleaseRetained releases all of them.
     //  PruneRetained releases each one that was in the drive only outside
     //  the history from `oldest` to `newest`: before the oldest keyframe, or
     //  after a cut that dropped the history it was in.
+    //
+    //  A keyframe of the media is a version in its write log.
+    //  PruneRetained is called right after each keyframe is taken, with
+    //  `newest` as the keyframe's position: the log has every write from the
+    //  first call on, and drops the versions before the oldest keyframe's.
+    //  StopHistory, called when recording stops, empties every log, and no
+    //  write goes to one until the next PruneRetained.
     HRESULT  Retain           (uint64_t position);
+    HRESULT  CommitRetain     ();
     HRESULT  UndoRetain       ();
     HRESULT  SeatRetained     (const std::string & path);
     void     ReleaseRetained  ();
     void     PruneRetained    (uint64_t oldest, uint64_t newest);
+    void     StopHistory      ();
     size_t   GetRetainedCount () const { return m_retained.size(); }
+
+    //  The bytes of the writes in the logs after their oldest version, of the
+    //  media in the drive and the retained media: what dropping the oldest
+    //  keyframes frees.
+    size_t   GetHistoryBytes  () const;
 
     //  Media that SeatRetained put in the drive from memory goes back to its
     //  file: the file is written to match the media, and writes go to the
@@ -87,6 +104,10 @@ public:
     //  stays in memory.
     HRESULT  ReturnToFile    (IDiskFileIo & fileIo);
     bool     IsInMemoryCopy  () const { return m_isInMemoryCopy; }
+
+    //  The same for media that MountReplayCopy made, whose path isn't
+    //  reserved. When it fails, the path isn't either.
+    HRESULT  ReturnCopyToFile (IDiskFileIo & fileIo);
 
     //  Media in memory goes to a new ProDOS-order file at `path`, and writes
     //  go to that file from then on. A state saved with the media's earlier
@@ -101,6 +122,7 @@ public:
     HRESULT  Flush   ();
 
     bool                       IsAttached        () const { return m_source != nullptr; }
+    bool                       IsOnPath          (const IDiskFileIo & fileIo, const std::string & path) const;
     uint32_t                   GetBlockCount     () const { return m_blockCount; }
     bool                       IsWriteProtected  () const { return m_protect.Any(); }
     const WriteProtectInfo   & GetWriteProtect   () const { return m_protect; }
@@ -111,11 +133,27 @@ public:
     void     SetUserWriteProtected (bool isProtected) { m_protect.userSetting = isProtected; }
 
     //  The blocks written since the media was attached, as each was written,
-    //  for a machine state; a keyframe shares the block buffers. A load puts
-    //  them back, and a block written since the save gets its content from
-    //  before the first write. A state saved with other media doesn't load.
+    //  for a machine state. A load puts them back, and a block written since
+    //  the save gets its content from before the first write. A state saved
+    //  with other media doesn't load.
+    //
+    //  A state for a file also has an identity of every block of the media.
+    //  A load checks it against the media in the drive with the state's
+    //  blocks put back, and fails when they differ: the image changed
+    //  between the save and the load, and writing the state's blocks into it
+    //  would mix the two.
+    //
+    //  A keyframe has the version of the media's write log in place of the
+    //  blocks and the identity, so its size is the same however many blocks
+    //  were written. It loads while the log has that version.
     void     SaveState (StateWriter & writer) const;
     HRESULT  LoadState (StateReader & reader);
+
+    //  Keyframes of this media have its written blocks, not a version, for a
+    //  drive that PruneRetained isn't called for.
+    void     SetWholeInKeyframes () { m_isWholeInKeyframes = true; }
+
+    const BlockWriteLog  * GetWriteLog () const { return m_history.log.get(); }
 
     //  The state an empty media saves, written without making one, since a
     //  keyframe saves it for every drive with no disk and may not allocate.
@@ -136,12 +174,47 @@ public:
     static bool  IsFloppyBlockCount (uint32_t blockCount);
 
 private:
-    static std::string  NormalizePath  (const std::string & path);
-    static std::string  GetClaimKey    (const IDiskFileIo & fileIo, const std::string & path);
-    static bool         ChangeClaim    (const std::string & key, bool isClaim);
-    static bool         IsLockedTwoImg (const BlockImageFile & file);
-    static bool         IsNibbleImage  (const std::string & path);
-    static bool         IsPathOf       (const std::string & path, const std::string & current, const std::vector<std::string> & former);
+    //  The media's write log, and the version of its blocks now, which each
+    //  write adds 1 to.
+    struct WriteHistory
+    {
+        std::shared_ptr<const BlockWriteLog>  log;
+
+        //  The same log. Null on a replay copy, whose log doesn't change.
+        std::shared_ptr<BlockWriteLog>        writer;
+
+        //  The last copy made of the log, for as long as a replay uses it.
+        std::weak_ptr<const BlockWriteLog>    copy;
+        uint64_t                              version = 0;
+
+        //  Each keyframe's version, by position. Empty while history is off.
+        std::map<uint64_t, uint64_t>          keyframes;
+    };
+
+    static std::string  NormalizePath (const std::string & path);
+    static std::string  GetClaimKey   (const IDiskFileIo & fileIo, const std::string & path);
+    static bool         ChangeClaim   (const std::string & key, bool isClaim);
+    static bool         IsNibbleImage (const std::string & path);
+    static bool         IsPathOf      (const std::string & path, const std::string & current, const std::vector<std::string> & former);
+
+    //  The identity of the media's blocks as attached with `written` in
+    //  place of the blocks it lists. Never 0.
+    HRESULT  GetIdentity (const IBlockSource::WrittenBlocks & written, uint64_t & outIdentity) const;
+
+    static uint64_t      MakeFirstVersion ();
+    static WriteHistory  MakeHistory      ();
+
+    //  A copy of the log for a replay on a second machine: the last one made,
+    //  when the log hasn't changed since.
+    static std::shared_ptr<const BlockWriteLog>  CopyLog (WriteHistory & history);
+
+    static void          RestartHistory   (WriteHistory & history, const IBlockSource::WrittenBlocks & written);
+    static void          NoteKeyframe     (WriteHistory & history, const IBlockSource::WrittenBlocks & written, uint64_t position);
+    static void          PruneHistory     (WriteHistory & history, uint64_t oldest, uint64_t newest);
+
+    //  The write log of the media with `path`, in the drive or retained. Null
+    //  when no media has the path.
+    const BlockWriteLog *  FindLog (const std::string & path) const;
 
     //  The file the media is on is `file` from now on, written to match the
     //  media.
@@ -160,6 +233,20 @@ private:
     //  Each block written since the media was attached, as it is now.
     IBlockSource::WrittenBlocks       m_written;
 
+    //  Set in a saved block count when an identity follows the blocks.
+    static constexpr uint32_t         kHasIdentity     = 0x80000000;
+
+    //  A saved block count of exactly this is a keyframe's: a version of the
+    //  write log follows, with no blocks.
+    static constexpr uint32_t         kIsVersion       = 0x40000000;
+
+    //  The identity SaveState last wrote, and the count of changes to the
+    //  blocks it was made at, so a save with no write since is not hashed
+    //  again.
+    uint64_t                          m_changes        = 0;
+    mutable uint64_t                  m_identity       = 0;
+    mutable uint64_t                  m_identityAt     = UINT64_MAX;
+
     //  The retiredAt of media that is in the drive at the end of history.
     static constexpr uint64_t         kLatest          = UINT64_MAX;
 
@@ -173,8 +260,10 @@ private:
         WriteProtectInfo               protect;
         std::vector<std::string>       formerPaths;
         bool                           isInMemory = false;
+        IBlockSource::WrittenBlocks    written;                 // until CommitRetain, for UndoRetain
         uint64_t                       attachedAt = 0;
         uint64_t                       retiredAt  = kLatest;
+        WriteHistory                   history;
     };
 
     std::vector<RetainedMedia>        m_retained;
@@ -188,4 +277,7 @@ private:
     //  The history positions the media in the drive entered and left it at.
     uint64_t                          m_attachedAt     = 0;
     uint64_t                          m_retiredAt      = kLatest;
+
+    WriteHistory                      m_history;
+    bool                              m_isWholeInKeyframes = false;
 };

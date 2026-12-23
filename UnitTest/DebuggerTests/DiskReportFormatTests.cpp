@@ -145,6 +145,20 @@ namespace DebuggerTests
             Assert::AreEqual (std::string ("  head on track 17 (quarter track $44), motor on; read by $B925, address field found by $B94F, data field by $B8E1"), lines[2]);
         }
 
+        //  A second card's report has its slot ahead of the drive.
+        TEST_METHOD (ASecondCardsStopHasItsSlot)
+        {
+            StopEvent  stop = MakeSectorReadStop();
+
+
+
+            stop.disk->slot         = 5;
+            stop.disk->isSecondCard = true;
+
+            Assert::AreEqual (std::string ("Disk breakpoint #3: sector read, track $11 (17) sector $00 volume $FE, slot 5 drive 1, 16-sector"),
+                              Lines (AppleWinFormatter::FormatStop (stop))[0]);
+        }
+
         //  A breakpoint's stop at the routine is its own line, with the call's
         //  report after it (FR-153).
         TEST_METHOD (AnotherStopHasTheReportAfterItsLine)
@@ -242,9 +256,10 @@ namespace DebuggerTests
 
         TEST_METHOD (TheJsonBreakpointHasItsDefinition)
         {
-            Reply        unresolved;
-            Reply        resolved;
-            std::string  json;
+            Reply           unresolved;
+            Reply           resolved;
+            BreakpointInfo  info       = MakeRwtsInfo (0x2000);
+            std::string     json;
 
 
 
@@ -257,6 +272,13 @@ namespace DebuggerTests
 
             json = ReplyJson::WriteReply (resolved, std::nullopt);
             Assert::IsTrue (json.find ("\"disk\":{\"event\":\"rwtsCall\",\"track\":17,\"command\":1},\"resolved\":8192") != std::string::npos, Wide (json).c_str());
+
+            info.disk->slot  = 5;
+            info.disk->drive = DiskDriveFilter::Drive1;
+            resolved.data    = BreakpointSetData { info };
+
+            json = ReplyJson::WriteReply (resolved, std::nullopt);
+            Assert::IsTrue (json.find ("\"disk\":{\"event\":\"rwtsCall\",\"slot\":5,\"drive\":1,\"track\":17") != std::string::npos, Wide (json).c_str());
         }
     };
 }

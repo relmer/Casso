@@ -375,6 +375,18 @@ settings, `ITrackFormatDecoder`, `TrackCaptures`, a lane list in the Nibbles
 tab, a `Protection` finding category, and quarter tracks as a comparison
 source.
 
+### RW18 decoder (User Story 15)
+
+`Rw18Format` has the format's constants and the decode of one data field's
+nibbles into three pages. It has no inspector types, so capture verification
+can call it later. `Rw18TrackDecoder` is an `ITrackFormatDecoder` that runs
+after `StandardTrackDecoder` and appends RW18 fields outside the standard
+ones. `TrackAnalyzer` sorts the fields by position, counts RW18 sectors apart
+from standard ones, and adds the RW18 findings. A track with RW18 fields and
+no standard ones has `TrackClass::Rw18`. The Sectors view shows an RW18 sector
+as three pages, and RW18 sectors are read-only. "Decode RW18 tracks" in Decode
+settings turns the decoder off for a range of tracks.
+
 ## Complexity Tracking
 
 | Violation | Why Needed | Simpler Alternative Rejected Because |

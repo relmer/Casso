@@ -6,6 +6,7 @@
 #include "Debugger/Channel/GuardedFileSystem.h"
 #include "Debugger/Channel/HostAccessGuard.h"
 #include "Debugger/Channel/HostAccessPolicy.h"
+#include "Debugger/Handlers/ConfigHandlers.h"
 #include "Shell/CpuManager.h"
 #include "Shell/MachineHost.h"
 
@@ -148,16 +149,21 @@ Reply DebuggerController::RunLine (const std::string          & line,
     GuardedFileSystem          guarded (m_files, guard);
     std::vector<std::string>   lines;
     Reply                      reply;
+    uint64_t                   owner  = m_nextScriptOwner++;
 
 
 
     m_session.GetHostFiles().SetFileSystem (&guarded);
     m_session.GetHostFiles().SetHostAccessGuard (&guard);
+    m_session.SetScriptOwner (owner);
 
     reply = RunGuardedLine (line, mode, budget);
 
+    m_session.SetScriptOwner (0);
     m_session.GetHostFiles().SetHostAccessGuard (nullptr);
     m_session.GetHostFiles().SetFileSystem (&m_files);
+
+    NotePendingScript (owner, client, overwrite);
 
     lines = guard.TakeConsoleLines();
 
@@ -167,6 +173,97 @@ Reply DebuggerController::RunLine (const std::string          & line,
     }
 
     return reply;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DebuggerController::NotePendingScript
+//
+//  Stores the client of a script a line set aside, and removes the clients
+//  of scripts that are no longer waiting.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DebuggerController::NotePendingScript (uint64_t owner, const ChannelClient & client, bool overwrite)
+{
+    std::erase_if (m_scriptOwners, [this] (const auto & each) { return !m_session.IsScriptPendingFor (each.first); });
+
+    if (m_session.IsScriptPendingFor (owner))
+    {
+        m_scriptOwners[owner] = { client, overwrite };
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DebuggerController::TryRunPendingClientScript
+//
+//  A script with an owner this controller has no client for is dropped: its
+//  lines never run without a policy.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DebuggerController::TryRunPendingClientScript()
+{
+    uint64_t                    owner = m_session.GetPendingScriptOwner();
+    auto                        found = m_scriptOwners.find (owner);
+    DebugSession::PendingScript script;
+    std::vector<std::string>    lines;
+    ScriptOwner                 who;
+    Reply                       reply;
+
+
+
+    if (owner == 0)
+    {
+        return false;
+    }
+
+    m_session.TakePendingScript (script);
+
+    if (found == m_scriptOwners.end())
+    {
+        return true;
+    }
+
+    who = found->second;
+
+    {
+        HostAccessPolicy   policy  (*m_resolver, GetAllowedFolders (who.client));
+        HostAccessGuard    guard   (policy, who.client.name, who.overwrite);
+        GuardedFileSystem  guarded (m_files, guard);
+
+        m_session.GetHostFiles().SetFileSystem (&guarded);
+        m_session.GetHostFiles().SetHostAccessGuard (&guard);
+        m_session.SetScriptOwner (owner);
+
+        ConfigHandlers::RunScript (m_session, script.content, script.mode, reply);
+
+        m_session.SetScriptOwner (0);
+        m_session.GetHostFiles().SetHostAccessGuard (nullptr);
+        m_session.GetHostFiles().SetFileSystem (&m_files);
+
+        lines = guard.TakeConsoleLines();
+    }
+
+    NotePendingScript (owner, who.client, who.overwrite);
+
+    lines.insert (lines.end(), reply.text.begin(), reply.text.end());
+
+    if (!lines.empty() && m_consoleSink)
+    {
+        m_consoleSink (lines);
+    }
+
+    return true;
 }
 
 
@@ -258,14 +355,23 @@ ChannelHello DebuggerController::GetInstance() const
 {
     ChannelHello      hello;
     DebugMachineInfo  info = m_target.GetMachineInfo();
-
-
-
-    //  An empty drive is reported as null rather than as an empty name, so a
-    //  client can tell "no disk" from a disk it cannot name.
-    for (const std::string & disk : info.disks)
+    auto              add  = [&hello] (int slot, int drive, const std::string & path)
     {
-        hello.disks.push_back (disk.empty() ? std::optional<std::string>() : std::optional<std::string> (disk));
+        //  An empty drive's path is reported as null rather than as an empty
+        //  string, so "no disk" differs from a disk with no path.
+        hello.disks.push_back ({ slot, drive + 1, path.empty() ? std::optional<std::string>() : std::optional<std::string> (path) });
+    };
+
+
+
+    for (size_t drive = 0; drive < info.disks.size(); drive++)
+    {
+        add (DebugMachineInfo::kMainDiskSlot, (int) drive, info.disks[drive]);
+    }
+
+    for (const DebugSecondCardDisk & disk : info.secondCardDisks)
+    {
+        add (disk.slot, disk.drive, disk.path);
     }
 
     hello.protocol = ChannelProtocol::kProtocolVersion;
@@ -322,6 +428,14 @@ std::vector<std::wstring> DebuggerController::GetAllowedFolders (const ChannelCl
         if (!disk.empty())
         {
             folders.push_back (GetFolder (TextEncoding::NarrowToWide (disk)));
+        }
+    }
+
+    for (const DebugSecondCardDisk & disk : info.secondCardDisks)
+    {
+        if (!disk.path.empty())
+        {
+            folders.push_back (GetFolder (TextEncoding::NarrowToWide (disk.path)));
         }
     }
 

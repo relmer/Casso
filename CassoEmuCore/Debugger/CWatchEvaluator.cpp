@@ -5,6 +5,7 @@
 #include "Debugger/CDebug/CDebugInfo.h"
 #include "Debugger/CDebug/CExpressionEvaluator.h"
 #include "Debugger/CDebug/CExpressionParser.h"
+#include "Debugger/IDebugExpressionContext.h"
 
 
 
@@ -110,6 +111,8 @@ std::vector<CWatchRow> CWatchEvaluator::Evaluate (const std::string & text)
 //
 //  CWatchEvaluator::EvaluateNumber
 //
+//  Returns kNotInScope for a variable that isn't in scope.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 HRESULT CWatchEvaluator::EvaluateNumber (const std::string & text, int64_t & number, std::string & error)
@@ -128,7 +131,7 @@ HRESULT CWatchEvaluator::EvaluateNumber (const std::string & text, int64_t & num
     CHR (hr);
 
     isEvaluated = evaluator.TryEvaluate (expression, value, error) && evaluator.TryGetNumber (value, number, error);
-    CBR (isEvaluated);
+    CBREx (isEvaluated, evaluator.IsOutOfScope() ? IDebugExpressionContext::kNotInScope : E_FAIL);
 
 Error:
     return hr;
@@ -280,7 +283,9 @@ bool CWatchEvaluator::TryMakeEdit (const CWatchRow                             &
             return false;
         }
 
-        if (value < -((int64_t) 1 << (row.bitSize - 1)) || value >= ((int64_t) 1 << row.bitSize))
+        //  Every value fits in a field as wide as the value, and a shift by
+        //  that width is not defined.
+        if (row.bitSize < kValueBits && (value < -((int64_t) 1 << (row.bitSize - 1)) || value >= ((int64_t) 1 << row.bitSize)))
         {
             error = std::format ("{} doesn't fit in {} bits.", value, row.bitSize);
             return false;
@@ -769,6 +774,8 @@ bool CWatchEvaluator::IsSimplePath (const std::string & path)
 //
 //  A struct, union or array with a row for every member or element, each
 //  optimized out or not live, is one row with that value and nothing under it.
+//  A row at the deepest level listed has nothing under it either, so it is
+//  not expandable; a watch of its path lists what it contains.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -782,7 +789,12 @@ void CWatchEvaluator::AddRows (const std::string & path, const std::string & nam
 
     rows.push_back (MakeRow (path, name, value, depth));
 
-    if (!rows.back().isExpandable || depth >= kMaxDepth)
+    if (depth >= kMaxDepth)
+    {
+        rows.back().isExpandable = false;
+    }
+
+    if (!rows.back().isExpandable)
     {
         return;
     }
@@ -865,6 +877,11 @@ void CWatchEvaluator::AddChildRows (const std::string & path, const CValue & val
                 AddRows (std::format ("{}[{}]", base, i), std::format ("[{}]", i), GetElement (value, i, elementSize, type.target), depth, rows);
             }
 
+            if (type.dimensions.size() == 1)
+            {
+                AddRestRow (base, count, depth, rows);
+            }
+
             break;
 
         case CType::Kind::Pointer:
@@ -893,6 +910,37 @@ void CWatchEvaluator::AddChildRows (const std::string & path, const CValue & val
         default:
             break;
     }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CWatchEvaluator::AddRestRow
+//
+//  An array of more than kMaxElements has a last row for the elements not
+//  listed, so the list does not look like the whole array.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void CWatchEvaluator::AddRestRow (const std::string & base, uint32_t count, int depth, std::vector<CWatchRow> & rows) const
+{
+    CWatchRow  row;
+
+
+
+    if (count <= kMaxElements)
+    {
+        return;
+    }
+
+    row.path  = std::format ("{}[{}..{}]", base, kMaxElements, count - 1);
+    row.name  = std::format ("[{}..{}]", kMaxElements, count - 1);
+    row.value = std::format ("{} more elements. Watch one by its index, as {}[{}].", count - kMaxElements, base, kMaxElements);
+    row.depth = depth;
+    rows.push_back (row);
 }
 
 
@@ -944,7 +992,7 @@ void CWatchEvaluator::AddSubarrayRows (const std::string & base, const CValue & 
         row.depth              = depth;
         row.typeName           = evaluator.GetTypeName (part);
         row.value              = FormatPartialArray (part);
-        row.isExpandable       = true;
+        row.isExpandable       = depth < kMaxDepth;
         row.info               = m_info;
         row.type               = part.type;
         rows.push_back (row);
@@ -954,6 +1002,8 @@ void CWatchEvaluator::AddSubarrayRows (const std::string & base, const CValue & 
             AddSubarrayRows (path, part, underlying, depth + 1, rows);
         }
     }
+
+    AddRestRow (base, count, depth, rows);
 }
 
 

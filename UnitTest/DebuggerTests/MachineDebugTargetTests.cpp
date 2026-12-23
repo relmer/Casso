@@ -223,6 +223,60 @@ namespace DebuggerTests
 
 
 
+        //  A routine that prints the text after its JSR pulls its return
+        //  address, then calls and jumps with the stack at the caller's
+        //  level. The step over ends past the text, not inside the routine.
+        TEST_METHOD (StepOver_ARoutineWithInlineText_EndsPastTheText)
+        {
+            Rig  rig ("Apple2e");
+
+
+
+            // $0300: JSR $0320 / "A", 0 / NOP
+            // $0320: PLA / STA $06 / PLA / STA $07
+            // $0326: INC $06 / BNE +2 / INC $07 / LDY #0 / LDA ($06),Y / BEQ $0338 / JSR $0340 / JMP $0326
+            // $0338: LDA $07 / PHA / LDA $06 / PHA / RTS
+            // $0340: INX / RTS
+            Load (rig, 0x0320, { 0x68, 0x85, 0x06, 0x68, 0x85, 0x07,
+                                 0xE6, 0x06, 0xD0, 0x02, 0xE6, 0x07, 0xA0, 0x00, 0xB1, 0x06, 0xF0, 0x06, 0x20, 0x40, 0x03, 0x4C, 0x26, 0x03,
+                                 0xA5, 0x07, 0x48, 0xA5, 0x06, 0x48, 0x60 }, 0x0300, 0);
+            Load (rig, 0x0340, { 0xE8, 0x60 }, 0x0300, 0);
+            Load (rig, 0x0300, { 0x20, 0x20, 0x03, 0x41, 0x00, 0xEA, 0xEA }, 0x0300, 0);
+
+            Assert::AreEqual (S_OK, rig.target.StartRun (MakeRun (RunKind::StepOver)));
+
+            Assert::AreEqual ((int) StopReason::Step, (int) LastStop (rig).reason);
+            Assert::AreEqual ((Word) 0x0305,          LastStop (rig).pc);
+            Assert::AreEqual ((uint8_t) 1,            LastStop (rig).registers.x, L"the character was printed");
+            Assert::AreEqual ((uint8_t) kStackTop,    LastStop (rig).registers.sp);
+        }
+
+
+
+        //  With no call on record a step out ends at the first RTS that
+        //  raises the stack: a pull and a tail jump are a level deeper.
+        TEST_METHOD (StepOut_AfterAPullAndATailJump_EndsAtTheCaller)
+        {
+            Rig  rig ("Apple2e");
+
+
+
+            // $0300: JSR $0310 / NOP ... $0310: PHA / PLA / JMP $0330 ... $0330: INX / RTS
+            Load (rig, 0x0310, { 0x48, 0x68, 0x4C, 0x30, 0x03 }, 0x0300, 0);
+            Load (rig, 0x0330, { 0xE8, 0x60 },                   0x0300, 0);
+            Load (rig, 0x0300, { 0x20, 0x10, 0x03, 0xEA },       0x0300, 0);
+
+            Assert::AreEqual (S_OK, rig.target.StartRun (MakeRun (RunKind::StepInto)));
+            Assert::AreEqual (S_OK, rig.target.StartRun (MakeRun (RunKind::StepInto)));
+            Assert::AreEqual ((Word) 0x0311, LastStop (rig).pc);
+
+            Assert::AreEqual (S_OK, rig.target.StartRun (MakeRun (RunKind::StepOut)));
+            Assert::AreEqual ((Word) 0x0303,  LastStop (rig).pc);
+            Assert::AreEqual ((uint8_t) 1,    LastStop (rig).registers.x);
+        }
+
+
+
         TEST_METHOD (StepOut_StopsAfterReturn)
         {
             Rig         rig ("Apple2e");

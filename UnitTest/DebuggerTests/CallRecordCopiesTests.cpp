@@ -62,6 +62,7 @@ namespace DebuggerTests
             frame.isVerified  = false;
             frame.isRewritten = true;
             frame.hasRisen    = true;
+            frame.source      = 0x0305;
             frame.symbol      = "INNER";
             frame.note        = "return address changed by the store at $0860";
             record.frames.push_back (frame);
@@ -114,6 +115,7 @@ namespace DebuggerTests
             Assert::AreEqual (expected.cycle,            actual.cycle,            L"cycle");
             Assert::AreEqual (expected.isVerified,       actual.isVerified,       L"verified");
             Assert::AreEqual (expected.isRewritten,      actual.isRewritten,      L"rewritten");
+            Assert::AreEqual ((int) expected.source,     (int) actual.source,     L"what was mapped at the call site");
             Assert::AreEqual (expected.hasRisen,         actual.hasRisen,         L"risen");
             Assert::AreEqual (expected.symbol,           actual.symbol,           L"symbol");
             Assert::AreEqual (expected.note,             actual.note,             L"note");

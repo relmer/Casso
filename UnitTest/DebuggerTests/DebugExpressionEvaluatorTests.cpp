@@ -88,24 +88,33 @@ namespace DebuggerTests
 
 
 
-        //  WinDbg's 0x and 0n prefixes are numbers only in WinDbg's syntax.
-        TEST_METHOD (Numbers_WinDbgPrefixes)
+        //  0x and $ mark hex and 0n decimal in every syntax; # marks hex only
+        //  in AppleWin's.
+        TEST_METHOD (Numbers_Prefixes)
         {
             MockExpressionContext  appleWin;
             MockExpressionContext  winDbg;
+            MockExpressionContext  gsSquared;
 
 
 
-            winDbg.syntax = NumberSyntax::WinDbg;
+            winDbg.syntax    = NumberSyntax::WinDbg;
+            gsSquared.syntax = NumberSyntax::GSSquared;
 
-            Expect      (winDbg,   "0x300",      0x300);
-            Expect      (winDbg,   "0X1f",       0x1F);
-            Expect      (winDbg,   "0n10",       10);
-            Expect      (winDbg,   "0n10+0x10",  26);
-            Expect      (winDbg,   "$300",       0x300);
-            Expect      (winDbg,   "300",        0x300);
-            ExpectError (winDbg,   "0n1A",       "0n1A is not a decimal number.");
-            ExpectError (appleWin, "0x300",      "not a hex number");
+            for (MockExpressionContext * context : { &appleWin, &winDbg, &gsSquared })
+            {
+                Expect      (*context, "0x300",      0x300);
+                Expect      (*context, "0X1f",       0x1F);
+                Expect      (*context, "0n10",       10);
+                Expect      (*context, "0n10+0x10",  26);
+                Expect      (*context, "$300",       0x300);
+                Expect      (*context, "300",        0x300);
+                ExpectError (*context, "0n1A",       "0n1A is not a decimal number.");
+            }
+
+            Expect      (appleWin,  "#10", 0x10);
+            ExpectError (winDbg,    "#10", "A value was expected");
+            ExpectError (gsSquared, "#10", "A value was expected");
         }
 
 
@@ -134,6 +143,25 @@ namespace DebuggerTests
             Expect (context, "5=5",       1);
             Expect (context, "5==6",      0);
             Expect (context, "5!=6",      1);
+        }
+
+
+
+        //  `<<` and `>>` shift, as in C, and bind between + and a
+        //  comparison. With a space, `< <` is a comparison with a low byte.
+        TEST_METHOD (Shifts)
+        {
+            MockExpressionContext context;
+
+
+
+            Expect (context, "1<<4",        0x10);
+            Expect (context, "F0>>4",       0x0F);
+            Expect (context, "30>>4==3",    1);
+            Expect (context, "1<<2+1",      8);
+            Expect (context, "-10>>2",      -4);
+            Expect (context, "1 < <1234",   1);
+            Expect (context, "50 > >1234",  1);
         }
 
 
@@ -226,6 +254,12 @@ namespace DebuggerTests
             context.memory[0x0301]   = 0x20;
 
             Expect      (context, "count.b",        0x05);
+
+            //  P.B is the Break flag, a name, not the byte at P.
+            context.symbols["P.B"] = 1;
+            context.memory[0x30]   = 0x77;
+            Expect      (context, "P.B",            1);
+            Expect      (context, "p.b == 1",       1);
             Expect      (context, "count.w",        0x2005);
             Expect      (context, "count.B == 5",   1);
             Expect      (context, "-count.b",       -5);

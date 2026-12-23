@@ -792,13 +792,41 @@ std::string ApplesoftProgram::FormatPacked (Word address) const
 //
 //  ApplesoftProgram::FormatRealByRom
 //
+//  A value's text is the same each time, and a run of FOUT costs a CPU
+//  and thousands of instructions, so an array of one value repeated runs
+//  it once.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::string ApplesoftProgram::FormatRealByRom (const std::array<Byte, 5> & bytes) const
+{
+    auto  found = m_realTexts.find (bytes);
+
+
+
+    if (found == m_realTexts.end())
+    {
+        found = m_realTexts.emplace (bytes, RunFout (bytes)).first;
+    }
+
+    return found->second;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ApplesoftProgram::RunFout
+//
 //  The value unpacked into FOUT's accumulator, FOUT run over an overlay of
 //  the machine, and its text read back. A machine without Applesoft's FOUT
 //  at its address, or a run that does not return, falls back to FormatReal.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-std::string ApplesoftProgram::FormatRealByRom (const std::array<Byte, 5> & bytes) const
+std::string ApplesoftProgram::RunFout (const std::array<Byte, 5> & bytes) const
 {
     static constexpr Byte  kFoutFirst[] = { 0xA0, 0x01, 0xA9, 0x2D };      // LDY #$01, LDA #'-'
     OverlayCpu             cpu  (m_peek);

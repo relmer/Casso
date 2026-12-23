@@ -177,7 +177,7 @@ private:
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-vector<std::wstring> CompareDialog::GetDiskLabels (int driveCount)
+vector<std::wstring> CompareDialog::GetDiskLabels (int driveCount, const vector<std::wstring> & driveNames)
 {
     vector<std::wstring>  labels;
 
@@ -190,7 +190,7 @@ vector<std::wstring> CompareDialog::GetDiskLabels (int driveCount)
 
     for (int drive = 0; drive < driveCount; drive++)
     {
-        labels.push_back (std::format (L"Disk in drive {}", drive + 1));
+        labels.push_back ((drive < static_cast<int> (driveNames.size())) ? L"Disk in " + driveNames[drive] : std::format (L"Disk in drive {}", drive + 1));
     }
 
     labels.push_back (L"Image file");
@@ -395,7 +395,7 @@ void CompareDialog::InitSide (int side)
     s.title.SetTextRole (DxuiTextRole::Heading);
 
     s.disk.SetPopupHost (GetPopupHost());
-    s.disk.SetItems     (GetDiskLabels (m_driveCount));
+    s.disk.SetItems     (GetDiskLabels (m_driveCount, m_driveNames));
     s.disk.SetSelected  (disk);
     s.disk.SetSelect    ([this] (int) { Validate(); });
 

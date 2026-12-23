@@ -9,6 +9,7 @@
 #include "Ca65Mode.h"
 #include "Cl65Mode.h"
 #include "Ld65Mode.h"
+#include "DisasmCommand.h"
 #include "DiskCommand.h"
 #include "Cli/McpMode.h"
 #include "MerlinMode.h"
@@ -209,6 +210,14 @@ int CliMain (int argc, char * argv[])
     else if (options.subcommand == CommandLineOptions::Subcommand::Basic)
     {
         exitCode = BasicCommand::Run (options);
+    }
+    else if (options.subcommand == CommandLineOptions::Subcommand::Disasm && options.disasm.isHelp)
+    {
+        CommandLine::PrintPageFor (options.subcommand, options.flagPrefix);
+    }
+    else if (options.subcommand == CommandLineOptions::Subcommand::Disasm)
+    {
+        exitCode = DisasmCommand::Run (options);
     }
     else if (options.subcommand == CommandLineOptions::Subcommand::Disk)
     {

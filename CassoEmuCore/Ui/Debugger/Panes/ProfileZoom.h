@@ -80,6 +80,18 @@ public:
     //  profile counted as the machine ran is Whole.
     void    SetRequest (const Request & request);
     Target  Route      (const std::optional<CycleRange> & historyRange, uint64_t build);
+
+    //  Where a profile counted as the machine ran goes: Whole, or None when
+    //  its totals are those of the one taken last, as they are in each
+    //  snapshot of a stopped machine.
+    Target  RouteLive  (bool isOn, uint64_t instructions, uint64_t cycles);
+
+    //  Sets each routine's colorIndex in lists to the routine's place in
+    //  timeline, the routines of the profile the timeline is drawn from.
+    static void  MatchColors (std::optional<ProfileData> & lists, const std::vector<ProfileRoutineEntry> & timeline);
+
+    //  The most ranges m_requested has; the oldest goes first.
+    static constexpr size_t  kMaxRequested = 64;
     Target  GetTarget  (const Request & request) const;
 
     //  The view zoomed by factor around anchor, less than 1 zooming in, and
@@ -98,4 +110,18 @@ private:
     std::optional<Request>  m_expected;
     std::vector<Range>      m_requested;             // the ranges requested since the stack was emptied
     uint64_t                m_seenBuild = 0;         // the latest build taken
+
+    //  The totals of the live profile taken last.
+    struct LiveTotals
+    {
+        bool      isOn         = false;
+        uint64_t  instructions = 0;
+        uint64_t  cycles       = 0;
+
+        bool operator== (const LiveTotals &) const = default;
+    };
+
+    void  AddRequested (const Range & range);
+
+    std::optional<LiveTotals>  m_live;
 };

@@ -289,7 +289,7 @@ void DebugBatchRunner::RouteDiskIo (bool writeThrough)
 //  DebugBatchRunner::FollowBays
 //
 //  The store holds the image, but the controller reads whatever it was last
-//  pointed at, so each insert, swap or eject in slot 6 re-points the drive --
+//  pointed at, so each insert, swap or eject re-points the drive --
 //  what the emulator's disk manager does for its own mounts. Without it the
 //  drive keeps reading the controller's own empty disk.
 //
@@ -299,11 +299,11 @@ void DebugBatchRunner::FollowBays()
 {
     m_host->GetDiskStore().SetBayChangeSink ([this] (int slot, int drive, BayChange change)
     {
-        Disk2Controller * controller = m_host->GetRefs().diskController;
+        Disk2Controller * controller = m_host->GetStorage().FindDiskController (slot);
 
 
 
-        if (slot == kDiskSlot && controller != nullptr && change != BayChange::Restored)
+        if (controller != nullptr && change != BayChange::Restored)
         {
             controller->SetExternalDisk (drive, m_host->GetDiskStore().GetImage (slot, drive));
         }

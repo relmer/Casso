@@ -31,7 +31,9 @@ enum class DiskFormat;
 class Nibblizer
 {
 public:
-    static HRESULT  Nibblize    (const vector<Byte> & raw, DiskFormat fmt, DiskImage & out);
+    //  `volume` is the address fields' volume, when the image's container has
+    //  one. Without it, GetAddressVolume finds the volume in the disk.
+    static HRESULT  Nibblize    (const vector<Byte> & raw, DiskFormat fmt, DiskImage & out, std::optional<Byte> volume = std::nullopt);
     static HRESULT  NibblizeDsk (const vector<Byte> & raw, DiskImage & out);
     static HRESULT  NibblizeDo  (const vector<Byte> & raw, DiskImage & out);
     static HRESULT  NibblizePo  (const vector<Byte> & raw, DiskImage & out);
@@ -51,5 +53,6 @@ private:
     static Byte     GetAddressVolume (const vector<Byte> & raw, const int * interleave);
     static HRESULT  NibblizeWithMap  (const vector<Byte>  &  raw,
                                       const int           *  interleave,
-                                      DiskImage           &  out);
+                                      DiskImage           &  out,
+                                      std::optional<Byte>    volume = std::nullopt);
 };

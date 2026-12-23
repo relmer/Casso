@@ -4,6 +4,7 @@
 #include "Cpu.h"
 #include "Microcode.h"
 #include "Core/Cpu65C02Table.h"
+#include "../TestCpu65C02.h"
 
 using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 
@@ -220,7 +221,7 @@ public:
 
 
 
-    TEST_METHOD (NmosUndocumented_DecodesTheOpcodesTheTableLeavesUndefined)
+    TEST_METHOD (NmosUndocumented_DecodesJam)
     {
         Cpu                                   cpu;
         std::vector<Byte>                     bytes   = { 0x0B, 0x7F, 0x9C, 0x00, 0x20, 0x02 };
@@ -237,7 +238,26 @@ public:
         Assert::AreEqual (std::string ("0305  02        JAM"),         Disassembler::FormatLine (lines[2]));
 
         Disassembler::Disassemble (bytes, kOrigin, cpu.GetInstructionSet(), lines);
-        Assert::AreEqual (std::string (Disassembler::kUndefinedMnemonic), lines[0].mnemonic, L"Without the option, the opcode is undefined");
+        Assert::AreEqual (std::string (Disassembler::kUndefinedMnemonic), lines[2].mnemonic, L"Without the option, the opcode is undefined");
+    }
+
+
+
+    //  The disk checker and the code tracer treat these opcodes as a sign of
+    //  data. The CPU runs them, so isLegal does not identify them.
+    TEST_METHOD (IsUndocumented_OnlyForRareNmosOpcodes)
+    {
+        Cpu           nmos;
+        TestCpu65C02  cmos;
+
+        for (Byte opcode : { (Byte) 0x0B, (Byte) 0x9C, (Byte) 0xEB, (Byte) 0x02 })
+        {
+            Assert::IsTrue  (Disassembler::IsUndocumented (nmos.GetInstructionSet(), opcode));
+            Assert::IsFalse (Disassembler::IsUndocumented (cmos.GetInstructionSet(), opcode));
+        }
+
+        Assert::IsFalse (Disassembler::IsUndocumented (nmos.GetInstructionSet(), 0xA9), L"LDA");
+        Assert::IsFalse (Disassembler::IsUndocumented (nmos.GetInstructionSet(), 0x07), L"SLO");
     }
 
 

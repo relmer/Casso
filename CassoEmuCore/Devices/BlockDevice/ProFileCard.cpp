@@ -414,6 +414,9 @@ HRESULT ProFileCard::SaveState (StateWriter & writer) const
     hr = m_drive->SaveState (writer);
     CHR (hr);
 
+    writer.WriteUInt32 (m_drive->GetCylinder());
+    m_casso.SaveState  (writer);
+
     hr = writer.EndSection();
 
 Error:
@@ -432,8 +435,9 @@ Error:
 
 HRESULT ProFileCard::LoadState (StateReader & reader)
 {
-    HRESULT   hr      = S_OK;
-    uint16_t  version = 0;
+    HRESULT   hr       = S_OK;
+    uint16_t  version  = 0;
+    uint32_t  cylinder = 0;
 
 
 
@@ -445,6 +449,16 @@ HRESULT ProFileCard::LoadState (StateReader & reader)
 
     hr = m_drive->LoadState (reader);
     CHR (hr);
+
+    //  A state from before the head and the firmware ports were saved has
+    //  the head at cylinder 0 and the ports as a reset has them.
+    if (version >= kFirstWithHead)
+    {
+        reader.ReadUInt32 (cylinder);
+        m_casso.LoadState (reader);
+    }
+
+    m_drive->SetCylinder (cylinder);
 
     hr = reader.EndSection();
 

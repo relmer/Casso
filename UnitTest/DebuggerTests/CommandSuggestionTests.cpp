@@ -115,6 +115,38 @@ namespace DebuggerTests
 
 
 
+        //  A Casso command a mode runs is one of the mode's commands, so a
+        //  typo of one is corrected there too.
+        TEST_METHOD (ATypoOfACassoCommandIsCorrectedInEveryMode)
+        {
+            ControllerRig  rig;
+
+
+
+            Assert::AreEqual (std::string ("history 5"), rig.Run ("histroy 5", CommandMode::GSSquared).suggestion);
+            Assert::AreEqual (std::string ("!history"),  rig.Run ("!histroy",  CommandMode::WinDbg).suggestion);
+        }
+
+
+
+        //  Monitor mode reads a line a character at a time, so a Casso
+        //  command there fails at a letter. The reply has the line after
+        //  the slash that runs it.
+        TEST_METHOD (ACassoCommandInMonitorModeIsOfferedAfterASlash)
+        {
+            ControllerRig  rig;
+            Reply          reply;
+
+
+
+            reply = rig.Run ("bpl", CommandMode::Monitor);
+
+            Assert::AreEqual (std::string ("/bpl"), reply.suggestion);
+            Assert::AreEqual (std::string ("bpl is an AppleWin command. Monitor's is /bpl."), reply.error.detail);
+        }
+
+
+
         TEST_METHOD (WordFarFromEveryCommand_SuggestsNothing)
         {
             ControllerRig  rig;

@@ -60,11 +60,14 @@ void DebuggerViewCommands::AddRequests (DebuggerViewSnapshot & snapshot) const
     snapshot.actionReplySerial  = m_actionReplySerial;
     snapshot.actionReplyPane    = m_actionReplyPane;
     snapshot.isActionReplyBoxed = m_isActionReplyBoxed;
+    snapshot.savedFile          = m_savedFile;
+    snapshot.savedFileSerial    = m_savedFileSerial;
     snapshot.isActionReplyError = m_isActionReplyError;
 
     snapshot.suggestion       = m_suggestion;
     snapshot.suggestionSerial = m_suggestionSerial;
     snapshot.findProgress     = m_findProgress;
+    snapshot.saveProgress     = m_saveProgress;
 
     snapshot.canUndoBreakpoints  = m_breakpointHistory.CanUndo();
     snapshot.canRedoBreakpoints  = m_breakpointHistory.CanRedo();
@@ -277,6 +280,19 @@ void DebuggerViewCommands::AddActionLines (DebugSession & session, const Debugge
     CommandMode  mode = action.echoMode.value_or (session.GetMode());
 
 
+
+    //  The file is the command's: a reply lists only a path it resolved.
+    if (action.isSavedFileOffered && reply.status == CommandStatus::Ok)
+    {
+        m_savedFile = TextEncoding::Utf8ToWide (action.command.text);
+
+        if (m_savedFile.size() >= 2 && m_savedFile.front() == L'"' && m_savedFile.back() == L'"')
+        {
+            m_savedFile = m_savedFile.substr (1, m_savedFile.size() - 2);
+        }
+
+        m_savedFileSerial++;
+    }
 
     if (action.isEchoed)
     {

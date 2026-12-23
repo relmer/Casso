@@ -84,21 +84,23 @@ struct DriveHeadState
 class InspectorStatusPublisher
 {
 public:
-    static constexpr int  kDriveCount = 2;
+    static constexpr int  kDrivesPerController = 2;
 
     //  Any thread.
     void                                   SetActive (bool isActive) { m_isActive = isActive; }
     std::shared_ptr<const DriveHeadState>  Get       (int drive) const;
 
     //  Emulation thread only.
-    void  Publish (const Disk2Controller * controller, IInspectorDiskSource & source);
+    //  The drives are the controllers' in order, two each. A null controller's
+    //  drives are published without one.
+    void  Publish (const vector<const Disk2Controller *> & controllers, IInspectorDiskSource & source);
 
     static DriveHeadState  Build (const Disk2Controller * controller, IInspectorDiskSource & source, int drive, const DriveHeadState * previous);
 
 private:
     static bool  IsSameCounts (const DriveHeadState & a, const DriveHeadState & b);
 
-    std::atomic<bool>                                                 m_isActive = false;
-    mutable std::mutex                                                m_lock;
-    std::array<std::shared_ptr<const DriveHeadState>, kDriveCount>    m_states;
+    std::atomic<bool>                              m_isActive = false;
+    mutable std::mutex                             m_lock;
+    vector<std::shared_ptr<const DriveHeadState>>  m_states;
 };

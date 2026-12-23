@@ -63,6 +63,12 @@ private:
 
     HRESULT ParseValue   (JsonValue & outValue);
     HRESULT ParseString  (string & outStr);
+
+    static void  AppendUtf8 (string & text, unsigned long code);
+
+    static constexpr unsigned long  kHighSurrogate = 0xD800;
+    static constexpr unsigned long  kLowSurrogate  = 0xDC00;
+    static constexpr unsigned long  kSurrogateEnd  = 0xE000;
     HRESULT ParseNumber  (JsonValue & outValue);
     HRESULT ParseObject  (JsonValue & outValue);
     HRESULT ParseArray   (JsonValue & outValue);

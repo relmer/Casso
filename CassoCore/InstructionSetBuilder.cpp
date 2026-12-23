@@ -287,11 +287,22 @@ void InstructionSetBuilder::InitializeMisc()
 //
 //  InstructionSetBuilder::InitializeUndocumented
 //
-//  Registers the stable NMOS 6502 undocumented opcodes that real Apple II
-//  software relies on. Each combined opcode fuses a memory step with an ALU
+//  Registers every NMOS 6502 undocumented opcode except the JAMs, which
+//  StepOne handles. Each combined opcode fuses a memory step with an ALU
 //  step and is dispatched to the matching CpuOperations method; the NOP
-//  family just consumes its operand bytes. The unstable "magic constant"
-//  opcodes (ANE, LXA, SHA, SHX, SHY, TAS) are deliberately left illegal.
+//  family just consumes its operand bytes.
+//
+//  Six are unstable on a real 6502:
+//
+//    ANE and LXA OR a constant into A first. The constant depends on the
+//    individual chip, so with a non-zero operand (and A not $FF) so does the
+//    result. Casso uses $EE, the value in the Tom Harte SingleStepTests
+//    vectors; see CpuOperations::kUnstableConstant.
+//
+//    SHA, SHX, SHY and TAS store a register ANDed with the high byte of the
+//    target address plus one. They vary only when RDY halts the CPU in the
+//    middle of the instruction. Nothing in an Apple II does that in normal
+//    operation, so RDY is not modeled; see CpuOperations::StoreAndHighByte.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -335,6 +346,13 @@ void InstructionSetBuilder::InitializeUndocumented()
     static constexpr Byte s_kNopZeroPageX = 4;
     static constexpr Byte s_kNopAbsolute  = 4;
     static constexpr Byte s_kNopAbsoluteX = 4;
+
+    // Immediate, LAS and unstable store timing. LAS adds 1 on page cross at
+    // run time; the stores never do.
+    static constexpr Byte s_kImmediate      = 2;
+    static constexpr Byte s_kLasAbsoluteY   = 4;
+    static constexpr Byte s_kStoreAbsolute  = 5;
+    static constexpr Byte s_kStoreIndirectY = 6;
 
     static constexpr UndocumentedOpcode s_kUndocumentedOpcodes[] =
     {
@@ -417,6 +435,20 @@ void InstructionSetBuilder::InitializeUndocumented()
         { 0x7C, "NOP", Microcode::NoOperation,          GlobalAddressingMode::AbsoluteX,           s_kNopAbsoluteX },
         { 0xDC, "NOP", Microcode::NoOperation,          GlobalAddressingMode::AbsoluteX,           s_kNopAbsoluteX },
         { 0xFC, "NOP", Microcode::NoOperation,          GlobalAddressingMode::AbsoluteX,           s_kNopAbsoluteX },
+        { 0x0B, "ANC", Microcode::AndToCarry,           GlobalAddressingMode::Immediate,           s_kImmediate },
+        { 0x2B, "ANC", Microcode::AndToCarry,           GlobalAddressingMode::Immediate,           s_kImmediate },
+        { 0x4B, "ALR", Microcode::AndAndShiftRight,     GlobalAddressingMode::Immediate,           s_kImmediate },
+        { 0x6B, "ARR", Microcode::AndAndRotateRight,    GlobalAddressingMode::Immediate,           s_kImmediate },
+        { 0x8B, "ANE", Microcode::AndXWithUnstableA,    GlobalAddressingMode::Immediate,           s_kImmediate },
+        { 0xAB, "LXA", Microcode::LoadAXWithUnstableA,  GlobalAddressingMode::Immediate,           s_kImmediate },
+        { 0xCB, "SBX", Microcode::SubtractFromAAndX,    GlobalAddressingMode::Immediate,           s_kImmediate },
+        { 0xEB, "SBC", Microcode::SubtractWithCarry,    GlobalAddressingMode::Immediate,           s_kImmediate },
+        { 0xBB, "LAS", Microcode::AndWithStackPointer,  GlobalAddressingMode::AbsoluteY,           s_kLasAbsoluteY },
+        { 0x93, "SHA", Microcode::StoreAXAndHighByte,   GlobalAddressingMode::ZeroPageIndirectY,   s_kStoreIndirectY },
+        { 0x9F, "SHA", Microcode::StoreAXAndHighByte,   GlobalAddressingMode::AbsoluteY,           s_kStoreAbsolute },
+        { 0x9E, "SHX", Microcode::StoreXAndHighByte,    GlobalAddressingMode::AbsoluteY,           s_kStoreAbsolute },
+        { 0x9C, "SHY", Microcode::StoreYAndHighByte,    GlobalAddressingMode::AbsoluteX,           s_kStoreAbsolute },
+        { 0x9B, "TAS", Microcode::SetSpAndStore,        GlobalAddressingMode::AbsoluteY,           s_kStoreAbsolute },
     };
 
     for (const UndocumentedOpcode & op : s_kUndocumentedOpcodes)

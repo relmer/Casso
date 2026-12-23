@@ -408,7 +408,8 @@ void CassoLinkCapture::AnchorRead (std::span<const Byte> ring, const std::unorde
 {
     ptrdiff_t                               length  = (ptrdiff_t) (ring.size() + 1 - kAlignBytes);
     ptrdiff_t                               offset  = 0;
-    std::vector<std::pair<size_t, size_t>>  hits;     // a window's place in the read and in the revolution
+    std::vector<std::pair<size_t, size_t>>  found;    // every window of the read found in the revolution, as its place in the read and in the revolution
+    std::vector<std::pair<size_t, size_t>>  hits;     // the windows of the revolution being aligned
     size_t                                  wholes  = 0;
     size_t                                  covered = 0;
     Alignment                               widest;
@@ -444,15 +445,25 @@ void CassoLinkCapture::AnchorRead (std::span<const Byte> ring, const std::unorde
 
     for (size_t at = 0; at + kAlignBytes <= bytes.size(); at++)
     {
-        auto       known = places.find (HashWindow (bytes, at));
-        ptrdiff_t  here  = 0;
+        auto  known = places.find (HashWindow (bytes, at));
+
+
 
         if (known == places.end() || known->second == SIZE_MAX || CountDiffer (ring, known->second, bytes, at, 0) > 0)
         {
             continue;
         }
 
-        here = (ptrdiff_t) at - (ptrdiff_t) known->second;
+        found.push_back ({ at, known->second });
+    }
+
+    DropLoneHits ((size_t) length, found);
+
+    for (const auto & hit : found)
+    {
+        ptrdiff_t  here = (ptrdiff_t) hit.first - (ptrdiff_t) hit.second;
+
+
 
         if (!hits.empty() && std::abs (here - offset) > length / 2)
         {
@@ -460,7 +471,7 @@ void CassoLinkCapture::AnchorRead (std::span<const Byte> ring, const std::unorde
         }
 
         offset = here;
-        hits.push_back ({ at, known->second });
+        hits.push_back (hit);
     }
 
     flush();
@@ -469,6 +480,62 @@ void CassoLinkCapture::AnchorRead (std::span<const Byte> ring, const std::unorde
     {
         ioAlignments.push_back (std::move (widest));
     }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CassoLinkCapture::DropLoneHits
+//
+//  The windows of a read that were found in a revolution of `length` bytes,
+//  less each run of windows whose offset in the read is more than
+//  length / s_kLoneFarOf from the offset of the window before it, when the
+//  window after it has an offset within kAlignBytes of that window's. A
+//  window that occurs once in the revolution can occur again in the read, and
+//  its place there isn't the revolution's; the bytes around it can't be
+//  mapped from it. After a drift, where a stretch with no flux changes its
+//  length from one pass to the next, every window has the new offset, so the
+//  window after the run is also far from the one before it, and the run
+//  stays. Windows overlap, so a window that occurs again is followed by
+//  others with the same offset, and the run is dropped whole.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void CassoLinkCapture::DropLoneHits (size_t length, std::vector<std::pair<size_t, size_t>> & ioHits)
+{
+    ptrdiff_t                               tooFar = (ptrdiff_t) (length / s_kLoneFarOf);
+    std::vector<std::pair<size_t, size_t>>  remaining;
+    size_t                                  first  = 0;
+    auto                                    offset = [&] (size_t at) { return (ptrdiff_t) ioHits[at].first - (ptrdiff_t) ioHits[at].second; };
+
+
+
+    while (first < ioHits.size())
+    {
+        size_t  end  = first + 1;
+        bool    lone = false;
+
+        while (end < ioHits.size() && std::abs (offset (end) - offset (end - 1)) <= (ptrdiff_t) kAlignBytes)
+        {
+            end++;
+        }
+
+        lone = first > 0 && end < ioHits.size() &&
+               std::abs (offset (end)   - offset (first - 1)) <= (ptrdiff_t) kAlignBytes &&
+               std::abs (offset (first) - offset (first - 1)) > tooFar;
+
+        if (!lone)
+        {
+            remaining.insert (remaining.end(), ioHits.begin() + first, ioHits.begin() + end);
+        }
+
+        first = end;
+    }
+
+    ioHits = std::move (remaining);
 }
 
 

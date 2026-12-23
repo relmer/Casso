@@ -40,6 +40,23 @@ private:
     static constexpr uint64_t  kDefaultListsBase    = 12;
     static constexpr uint32_t  kDefaultPointerSize  = sizeof (Word);
     static constexpr int       kBitsPerByte         = 8;
+    static constexpr uint32_t  kMaxBitFieldSize     = 64;
+
+    //  Nested scopes past this depth are left out. C requires a compiler to
+    //  accept 127 nested blocks.
+    static constexpr int       kMaxScopeDepth       = 160;
+
+    //  A function built from an inlined call inside another function counts
+    //  as this many scopes, since it uses that much more of the stack.
+    static constexpr int       kFunctionScopeDepth  = 4;
+
+    //  A type past this depth of nested GetType calls is filled later from
+    //  m_deferredTypes, so a chain of types of any length loads.
+    static constexpr int       kMaxTypeDepth        = 32;
+
+    //  Attributes such as DW_FORM_flag_present have no bytes in the file. A
+    //  unit with more of them than this per byte is not decoded.
+    static constexpr size_t    kMaxEmptyPerByte     = 8;
 
     struct Die
     {
@@ -78,6 +95,7 @@ private:
     int      BuildVariable    (int die, CVariableScope scope);
     int      BuildInlinedCall (int die);
     int      GetType          (int die);
+    void     BuildType        (int die);
     void     FillType         (int die, CType & type);
     void     FillArray        (int die, CType & type);
     void     FillMembers      (int die, CType & type);
@@ -91,6 +109,7 @@ private:
     bool                          HasFlag         (int die, uint32_t attribute) const;
     int                           GetFileId       (int die, uint32_t attribute) const;
     uint32_t                      GetTypeSize     (int type) const;
+    uint32_t                      CapSize         (int die, uint64_t size, uint32_t limit);
     void                          ReadRanges      (int die, std::vector<CAddressRange> & out);
     void                          ReadRangeList   (const Unit & unit, uint64_t offset, std::vector<CAddressRange> & out);
     void                          ReadLocation    (int die, CVariableLocation & out);
@@ -106,5 +125,8 @@ private:
     std::unordered_map<int, int>             m_typeOfDie;
     std::unordered_map<int, int>             m_functionOfDie;
     std::unordered_map<std::string, int>     m_fileIds;
+    std::vector<int>                         m_deferredTypes;
+    int                                      m_typeDepth  = 0;
+    int                                      m_scopeDepth = 0;
     CDebugInfo                               m_info;
 };

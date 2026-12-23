@@ -2,6 +2,7 @@
 
 #include "Devices/Disk/Inspector/FindingFormatter.h"
 #include "Devices/Disk/Inspector/InspectorFormat.h"
+#include "Devices/Disk/Rw18Format.h"
 #include "Core/TextEncoding.h"
 #include "Core/UnicodeSymbols.h"
 #include "Core/NumberFormat.h"
@@ -76,6 +77,9 @@ FindingSeverity FindingFormatter::GetSeverity (const Finding & finding)
                 case FindingKind::DamagedMapEntry:
                 case FindingKind::ChecksumMismatch:
                 case FindingKind::MapEntryToEmptyRecord:
+                case FindingKind::Rw18ChecksumFailed:
+                case FindingKind::Rw18NibblesOutsideTable:
+                case FindingKind::Rw18SectorsMissing:
                     severity = FindingSeverity::Error;
                     break;
 
@@ -247,6 +251,23 @@ std::wstring FindingFormatter::FormatFieldFinding (const Finding & finding)
 
             break;
 
+        case FindingKind::Rw18ChecksumFailed:
+            text = std::format (L"{}RW18 data field checksum failed: stored {}, computed {}. The sector has {}.", sector,
+                                InspectorFormat::FormatHexByte (finding.value), InspectorFormat::FormatHexByte (finding.value2),
+                                FormatRw18Pages (finding.sector));
+            break;
+
+        case FindingKind::Rw18NibblesOutsideTable:
+            text = std::format (L"{}RW18 data field has nibbles outside the 6-and-2 table:", sector);
+
+            for (const InvalidNibbleCount & n : finding.nibbles)
+            {
+                text += std::format (L" {:02X} {}{}", n.value, s_kpszMultiplyX, n.count);
+            }
+
+            text += L". Affects " + FormatRw18Bytes (finding.sector, finding.byteOffsets) + L".";
+            break;
+
         default:
             text = FormatTrackFinding (finding);
             break;
@@ -255,6 +276,73 @@ std::wstring FindingFormatter::FormatFieldFinding (const Finding & finding)
     if (!text.empty() && text[0] >= L'a' && text[0] <= L'z')
     {
         text[0] = static_cast<wchar_t> (text[0] - L'a' + L'A');
+    }
+
+    return text;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  FindingFormatter::FormatRw18Pages
+//
+//  The three track pages of an RW18 sector, as "pages 3, 9, and 15".
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring FindingFormatter::FormatRw18Pages (int sector)
+{
+    static constexpr int  kFirst  = 0;
+    static constexpr int  kSecond = 1;
+    static constexpr int  kThird  = 2;
+
+
+
+    return std::format (L"pages {}, {}, and {}",
+                        Rw18Format::GetPage (sector, kFirst),
+                        Rw18Format::GetPage (sector, kSecond),
+                        Rw18Format::GetPage (sector, kThird));
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  FindingFormatter::FormatRw18Bytes
+//
+//  The sector bytes a finding's nibbles have bits of, as "byte $1F of page
+//  9", the first few of them and a count of the rest.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring FindingFormatter::FormatRw18Bytes (int sector, const vector<int> & byteOffsets)
+{
+    static constexpr size_t  kListed = 3;
+
+
+
+    std::wstring  text;
+    size_t        i    = 0;
+    size_t        rest = (byteOffsets.size() > kListed) ? byteOffsets.size() - kListed : 0;
+
+
+
+    for (i = 0; i < byteOffsets.size() && i < kListed; i++)
+    {
+        text += std::format (L"{}byte ${:02X} of page {}",
+                             text.empty() ? L"" : L", ",
+                             byteOffsets[i] % Rw18Format::kPageBytes,
+                             Rw18Format::GetPage (sector, byteOffsets[i] / Rw18Format::kPageBytes));
+    }
+
+    if (rest > 0)
+    {
+        text += std::format (L", and {} more", rest);
     }
 
     return text;
@@ -291,9 +379,18 @@ std::wstring FindingFormatter::FormatTrackFinding (const Finding & finding)
         case FindingKind::SectorRepeated:             text = std::format (L"Sector {} appears {} times", InspectorFormat::FormatSector (finding.value), finding.value2); break;
         case FindingKind::SectorsMissing:             text = L"Sectors missing: " + sectors;                                                                         break;
         case FindingKind::SectorNumberOutOfRange:     text = std::format (L"Sector number {} is outside the format's range", InspectorFormat::FormatSector (finding.value)); break;
+        case FindingKind::Rw18IdDiffers:              text = std::format (L"RW18 data fields have ID nibble {}; most of the disk's RW18 tracks have {}", InspectorFormat::FormatHexByte (finding.value), InspectorFormat::FormatHexByte (finding.value2)); break;
         case FindingKind::StrayFieldMark:             text = std::format (L"{} outside any field", InspectorFormat::FormatByteSequence (finding.bytes));               break;
         case FindingKind::ThirteenSectorFields:       text = L"This disk with 16-sector fields also has 13-sector fields";                                          break;
         case FindingKind::RandomBitsOnFormattedTrack: text = std::format (L"{} {} random-bit {}, {} cells in all", finding.value == 1 ? L"There is" : L"There are", finding.value, finding.value == 1 ? L"region" : L"regions", NumberFormat::FormatInteger (static_cast<uint64_t> (finding.value2))); break;
+
+        case FindingKind::Rw18SectorsMissing:
+            for (int s : finding.sectors)
+            {
+                text += std::format (L"{}RW18 sector {} is missing ({})", text.empty() ? L"" : L"; ", InspectorFormat::FormatSector (s), FormatRw18Pages (s));
+            }
+
+            break;
 
         case FindingKind::TrackLengthDiffers:
             text = std::format (L"Track is {} cells, {:+.1f}% from nominal", NumberFormat::FormatInteger (static_cast<uint64_t> (finding.value)), finding.value2 / kPermilleToPercent);

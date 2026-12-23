@@ -54,6 +54,7 @@ void TraceController::On()
     cpu->GetTrace().Enable (m_windowLength);
 
     m_ringFrom   = m_host.GetRunner().GetPosition();
+    m_tracedCpu  = cpu;
     m_isOn       = true;
     m_hasEntries = true;
 }
@@ -104,15 +105,25 @@ void TraceController::Off()
 //
 //  After a machine switch the entries belonged to the old CPU, which went
 //  with them. The new CPU's ring is its own -- the --trace capture or a Debug
-//  build's look-back -- and is left recording.
+//  build's look-back -- and is left recording. A state loaded into the same
+//  machine has the same CPU, whose ring this trace turned on, so it is
+//  stopped here.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void TraceController::Clear()
 {
     MemoryBus  & bus = m_host.GetMemoryBus();
+    EmuCpu     * cpu = m_host.GetCpu();
 
 
+
+    if (m_isOn && cpu != nullptr && cpu->GetCpu6502() == m_tracedCpu)
+    {
+        cpu->GetCpu6502()->GetTrace().Stop();
+    }
+
+    m_tracedCpu = nullptr;
 
     bus.SetTraceAllPages (false);
     bus.SetTraceSink     (nullptr);

@@ -90,6 +90,20 @@ namespace DebuggerTests
             Assert::IsTrue   (guard.TryAllow (demo, now + 1), L"and the old scopes switch again");
         }
 
+        //  A known member of the wrong type makes the text no project, so
+        //  the store sets the file aside and a save never replaces it.
+        TEST_METHOD (AMemberOfTheWrongTypeMakesTheTextNoProject)
+        {
+            DebugProject  damaged;
+            std::string   why;
+
+
+
+            Assert::IsFalse (DebugProject::TryParse (R"({"format":"casso-debug-project","version":1,"engineScript":"BP 300"})", L"C:\\Work", damaged, why));
+            Assert::IsTrue  (why.find ("engineScript") != std::string::npos, TextEncoding::NarrowToWide (why).c_str());
+        }
+
+
         //  Breakpoints with a name and a disabled one, a watch, a zero-page
         //  pointer, a bookmark, a data block, a step filter and a symbol file
         //  set in one session are all there in the next, through the JSON.

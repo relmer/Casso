@@ -150,7 +150,7 @@ public:
 
         MakeDisk (disk);
         ctrl.SetExternalDisk   (0, &disk);
-        ctrl.GetClock().SetSource (&now);
+        ctrl.SetCpuCycleSource (&now);
 
         //  The motor on, and its spin-up, which the machine's tick drains,
         //  over before the first peek.
@@ -200,7 +200,7 @@ public:
 
         MakeDisk (disk);
         ctrl.SetExternalDisk   (0, &disk);
-        ctrl.GetClock().SetSource (&now);
+        ctrl.SetCpuCycleSource (&now);
 
         (void) ctrl.Read (0xC0E9);
         now += Disk2CardSequencer::kMotorSpinupCycles + 10;
@@ -244,7 +244,7 @@ public:
 
         MakeDisk (disk);
         ctrl.SetExternalDisk   (0, &disk);
-        ctrl.GetClock().SetSource (&now);
+        ctrl.SetCpuCycleSource (&now);
 
         (void) ctrl.Read (0xC0E9);
         now += Disk2CardSequencer::kMotorSpinupCycles + 10;

@@ -177,12 +177,15 @@
     <ClCompile Include="DebuggerOpenScenarioTests.cpp" />
     <ClCompile Include="BlockCountTests.cpp" />
     <ClCompile Include="BootRuleHarnessTests.cpp" />
+    <ClCompile Include="BootScoreTests.cpp" />
+    <ClCompile Include="ThumbnailRecordTests.cpp" />
     <ClCompile Include="DiskFileCommitScenarioTests.cpp" />
     <ClCompile Include="DiskCommandRealDiskTests.cpp" />
     <ClCompile Include="RealDiskFixtures.cpp" />
     <ClCompile Include="ProDosVolumeRealDiskTests.cpp" />
     <ClCompile Include="ImageClassifierScenarioTests.cpp" />
     <ClCompile Include="BlockModeTests.cpp" />
+    <ClCompile Include="DisassemblerCorpusTests.cpp" />
     <ClCompile Include="InspectorPerformanceTests.cpp" />
     <ClCompile Include="EmulationPerformanceTests.cpp" />
     <ClCompile Include="IdleDevicePerformanceTests.cpp" />
@@ -196,6 +199,7 @@
     <ClCompile Include="FileMapStockDiskTests.cpp" />
     <ClCompile Include="FormatStampRealDiskTests.cpp" />
     <ClCompile Include="FileSystemVerdictTests.cpp" />
+    <ClCompile Include="Rw18RealDiskTests.cpp" />
     <ClCompile Include="FullSendFileSystemCheckTests.cpp" />
     <ClCompile Include="GuestVisibleBasicTests.cpp" />
     <ClCompile Include="GuestVisibleBasicToolsTests.cpp" />
@@ -231,6 +235,7 @@
     <ClCompile Include="CassoLinkThirteenSectorTests.cpp" />
     <ClCompile Include="NestedContainerTests.cpp" />
     <ClCompile Include="StockDiskBootTests.cpp" />
+    <ClCompile Include="ProtectedDiskBootTests.cpp" />
     <ClCompile Include="CassoLinkVirtualDriveTests.cpp" />
     <ClCompile Include="CaptureCardDosTests.cpp" />
     <ClCompile Include="CaptureProgramScenarioTests.cpp" />
@@ -248,6 +253,7 @@
     <ClCompile Include="GuestVisibleDiskAccessTests.cpp" />
     <ClCompile Include="GuestVisibleInspectorEditTests.cpp" />
     <ClCompile Include="GuestVisibleSharedImageTests.cpp" />
+    <ClCompile Include="GuestVisibleTwoImgTests.cpp" />
     <ClCompile Include="GuestVisibleFluxTests.cpp" />
     <ClCompile Include="IdleHistoryRateTests.cpp" />
     <ClCompile Include="HistoryRateTests.cpp" />
@@ -282,6 +288,7 @@
     <ClCompile Include="..\UnitTest\ModuleSetup.cpp" />
     <ClCompile Include="..\UnitTest\TestSystemState.cpp" />
     <ClCompile Include="..\UnitTest\EhmTestHelper.cpp" />
+    <ClCompile Include="..\UnitTest\ThreadCpuTime.cpp" />
     <ClCompile Include="..\UnitTest\Dxui\MockDxuiTextRenderer.cpp" />
     <ClCompile Include="..\UnitTest\EmuTests\FixtureProvider.cpp" />
     <ClCompile Include="..\UnitTest\EmuTests\DiskRunnerFixtures.cpp" />
@@ -305,16 +312,22 @@
     <ClCompile Include="..\UnitTest\NetworkTests\W5100Driver.cpp" />
     <ClCompile Include="BlankProDosBootTests.cpp" />
     <ClCompile Include="NoSlotClockBootTests.cpp" />
+    <ClCompile Include="MemoryExpansionBootTests.cpp" />
+    <ClCompile Include="Apple2cSelfTestTests.cpp" />
+    <ClCompile Include="ProDosDeleteBootTests.cpp" />
+    <ClCompile Include="ProDosFileDateTests.cpp" />
     <ClCompile Include="BlockDeviceBootTests.cpp" />
     <ClCompile Include="SiderCommandLog.cpp" />
     <ClCompile Include="SiderInstallTests.cpp" />
     <ClCompile Include="SiderMameTests.cpp" />
     <ClCompile Include="Floppy35BootTests.cpp" />
+    <ClCompile Include="LanguageCardBootTests.cpp" />
     <ClCompile Include="LaunchBootTests.cpp" />
     <ClCompile Include="PickerTimingTests.cpp" />
     <ClCompile Include="Apple2cPlusTests.cpp" />
     <ClCompile Include="DeskModelAssetTests.cpp" />
     <ClCompile Include="MameComparisonTests.cpp" />
+    <ClCompile Include="Woz35FileTests.cpp" />
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="EmulatorLink.h" />

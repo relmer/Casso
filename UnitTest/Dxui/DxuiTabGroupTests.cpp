@@ -340,6 +340,34 @@ namespace DxuiTabGroupTests
         }
 
 
+        //  Enter on a pane's close button closes it, and the group is then
+        //  given another group's panes. A second Enter does not close one
+        //  of those.
+        TEST_METHOD (TheKeyboardLeavesTheButtonOfAPaneThatIsGone)
+        {
+            Rig              rig;
+            MockDxuiControl  other;
+            int              clicks = 0;
+            DxuiKeyEvent     enter  = { DxuiKeyEventKind::Down, VK_RETURN, false, false, false, false };
+
+
+
+            rig.group.SetKind (DxuiTabGroup::Kind::ToolWindow);
+            rig.group.SetOnTitleButton ([&] (DxuiTabGroup::TitleButton, int, POINT) { clicks++; });
+            rig.group.SetKeyboardStops (true);
+            rig.group.OnFocusEntered (false);
+
+            Assert::AreEqual (3, rig.group.GetKeyboardStop(), L"on the close button");
+
+            rig.group.ReplaceTabs ({ { L"Memory", &other } }, 0);
+
+            Assert::AreEqual (0, rig.group.GetKeyboardStop(), L"on the tabs of the panes now here");
+
+            (void) rig.group.OnKey (enter);
+            Assert::AreEqual (0, clicks);
+        }
+
+
         TEST_METHOD (TheCloseButtonShowsOnlyWhileTheActivePaneCanClose)
         {
             Rig  rig;

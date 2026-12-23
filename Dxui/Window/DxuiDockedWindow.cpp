@@ -631,10 +631,13 @@ void DxuiDockedWindow::PollCaptionDrag()
 
 
 
-    //  A move whose capture went elsewhere, as to a menu, ends there.
+    //  A move whose capture went elsewhere, as to a menu or to another
+    //  window after Alt+Tab, ends there. The button was not released, so
+    //  this is no drop: the window stays where it is and docks nowhere.
     if (m_isMoving && !GetSource()->HasMouseCapture())
     {
-        EndMove (false);
+        m_isMoving = false;
+        Report (m_drag.Cancel());
         return;
     }
 

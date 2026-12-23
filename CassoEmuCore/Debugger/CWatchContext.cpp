@@ -382,7 +382,9 @@ void CWatchContext::GetByteTargets (const CLocationExpression & expression, uint
 //
 //  A hardware register is one byte; a 1-bit register piece has no whole
 //  byte to write. RC and RS registers are zero page bytes, and the
-//  memory kinds are their address's bytes.
+//  memory kinds are their address's bytes. A caller's frame reads a
+//  register from what its call stored, which is not the live register the
+//  routine it called is using, so there the register has no target.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -403,7 +405,7 @@ void CWatchContext::AddPieceTargets (const CLocationPiece & piece, uint32_t size
             isHw = piece.reg.kind == CRegisterKind::A || piece.reg.kind == CRegisterKind::X ||
                    piece.reg.kind == CRegisterKind::Y || piece.reg.kind == CRegisterKind::P;
 
-            if (piece.reg.isBit || size == 0)
+            if (piece.reg.isBit || size == 0 || (m_frame.isOuter && !(piece.reg.kind == CRegisterKind::Rs && piece.reg.index == 0)))
             {
                 break;
             }

@@ -88,8 +88,8 @@ public:
     void     GetReplayMedia (std::vector<IReplayMedia *> & outDrives) override;
 
     static constexpr uint32_t  kStateTag           = IMachineState::MakeTag ('L', 'I', 'R', 'N');
-    static constexpr uint16_t  kStateVersion       = 2;
-    static constexpr uint16_t  kOldestStateVersion = 2;   // version 1 was never released
+    static constexpr uint16_t  kStateVersion       = 3;
+    static constexpr uint16_t  kOldestStateVersion = 3;   // versions 1 and 2 were never released
 
 private:
     static constexpr Word  kSlotIoBase   = 0xC080;

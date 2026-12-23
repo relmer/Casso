@@ -8,7 +8,7 @@
 #include "Debugger/CommandModeHelp.h"
 #include "Debugger/DebugExpressionEvaluator.h"
 #include "Debugger/IDebugExpressionContext.h"
-#include "Debugger/WinDbgExpressionContext.h"
+#include "Debugger/NumberSyntaxContext.h"
 
 
 
@@ -39,7 +39,7 @@ static constexpr WinDbgCommand s_kCommands[] =
     { "bc",       "BPC"   },
     { "bd",       "BPD"   },
     { "be",       "BPE"   },
-    { "ba",       "BPMR"  },
+    { "ba",       "BPM"   },
     { "db",       "D"     },
     { "dw",       "D"     },
     { "dd",       "D"     },
@@ -163,7 +163,7 @@ WinDbgParseResult WinDbgParser::Parse (const std::string & line, const IDebugExp
     size_t                     restFrom  = 0;
     size_t                     bangName  = (first == std::string::npos) ? std::string::npos : line.find_first_not_of (" \t", first + 1);
     const WinDbgExclusion    * exclusion = nullptr;
-    WinDbgExpressionContext    windbg (context);
+    NumberSyntaxContext        windbg (context, NumberSyntax::WinDbg);
 
 
 
@@ -308,7 +308,7 @@ bool WinDbgParser::TryParseEngine (const std::string & line, const IDebugExpress
         return true;
     }
 
-    parsed                    = AppleWinParser::Parse (text, WinDbgExpressionContext (context));
+    parsed                    = AppleWinParser::Parse (text, NumberSyntaxContext (context, NumberSyntax::WinDbg));
     result.status             = parsed.status;
     result.command            = parsed.command;
     result.command.sourceName = "!" + tokens[0];
@@ -500,14 +500,14 @@ bool WinDbgParser::TryBuild (
     }
     else if (name == "lsa")
     {
-        if (!args.empty())
+        if (!args.empty() && (!AppleWinArgumentForms::TryParseSourceLine (StripBackquotes (rest), context, command) || command.count == 0))
         {
-            build.isDeferred = true;
-            build.error      = "lsa with a line is not available yet. Use lsa alone to show the source line at PC.";
+            build.error = "lsa takes a source line, as in lsa main.s:12, or nothing for the line at the PC.";
             return false;
         }
 
-        command.verb = DebugVerb::ShowSource;
+        command.verb         = DebugVerb::ShowSource;
+        command.isSourceList = args.empty();
     }
     else if (name == "wt")
     {
@@ -754,7 +754,7 @@ bool WinDbgParser::TryBuildDump (
 
     last = address + kDefaultBytes - 1;
 
-    if (TrySplitLength (args, 1, length, next))
+    if (TrySplitLength (args, 1, context, length, next))
     {
         if (!TryEvaluate (length, context, count, build.error))
         {
@@ -1233,7 +1233,7 @@ bool WinDbgParser::TryBuildRange (
     build.error = (name == "m") ? "m takes a source, a length and a destination: m 300 l10 2000."
                                 : std::format ("{} takes an address, a length and bytes: {} 2000 l20 00.", name, name);
 
-    if (args.empty() || !TrySplitLength (args, 1, length, next) || next >= args.size() || (name == "m" && next + 1 != args.size()))
+    if (args.empty() || !TrySplitLength (args, 1, context, length, next) || next >= args.size() || (name == "m" && next + 1 != args.size()))
     {
         return false;
     }
@@ -1277,15 +1277,22 @@ bool WinDbgParser::TryBuildRange (
 //  WinDbgParser::TrySplitLength
 //
 //  `l20` or `l 20` at args[first], leaving the count in length and the
-//  index after it in next.
+//  index after it in next. A word that is a symbol is an address and not a
+//  length: LEAD and LOOP are common labels in 6502 sources.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-bool WinDbgParser::TrySplitLength (const Tokens & args, size_t first, std::string & length, size_t & next)
+bool WinDbgParser::TrySplitLength (const Tokens & args, size_t first, const IDebugExpressionContext & context, std::string & length, size_t & next)
 {
-    std::string  token = (first < args.size()) ? ToLower (args[first]) : std::string();
+    std::string  token  = (first < args.size()) ? ToLower (args[first]) : std::string();
+    Word         symbol = 0;
 
 
+
+    if (token.size() > 1 && token[0] == 'l' && context.TryResolveSymbol (args[first], symbol))
+    {
+        return false;
+    }
 
     if (token.size() > 1 && token[0] == 'l')
     {

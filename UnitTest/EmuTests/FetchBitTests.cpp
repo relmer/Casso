@@ -206,4 +206,133 @@ public:
         Assert::IsTrue  (bus.IsFetched (0x0301));
         Assert::IsFalse (bus.IsFetched (0x0302), L"an operand");
     }
+
+
+    //  A soft switch maps many pages to the pointers they already have. The
+    //  bits and the written flag of such a page work as they did.
+    TEST_METHOD (APageMappedToTheSamePointerAgainKeepsItsMarks)
+    {
+        Rig  rig;
+
+
+
+        rig.bus.NoteFetch (0x0300);
+        rig.MapBoth (rig.main);
+        Assert::IsTrue (rig.bus.IsFetched (0x0300));
+
+        rig.bus.WriteByte (0x0310, kNop);
+        Assert::AreEqual ((Byte) 1, rig.mainFlags[3], L"the page's written flag");
+
+        rig.bus.WriteByte (0x0300, kNop);
+        Assert::IsFalse (rig.bus.IsFetched (0x0300));
+
+        rig.bus.SetWatchedPage (3, true);
+        rig.MapBoth (rig.main);
+        Assert::IsNull (rig.bus.GetReadPage  (0x0300), L"a watched page is not published");
+        Assert::IsNull (rig.bus.GetWritePage (0x0300), L"a watched page is not published");
+
+        rig.MapBoth (rig.aux);
+        rig.bus.SetWatchedPage (3, false);
+        rig.bus.WriteByte (0x0300, kNop);
+        Assert::AreEqual ((Byte) 1,    rig.auxFlags[3], L"mapped while watched");
+        Assert::AreEqual ((Byte) kNop, rig.aux[0x300]);
+    }
+
+
+    //  A run of pages mapped at once has the same pages, bits and flags as
+    //  the pages mapped one by one.
+    TEST_METHOD (ARunOfPagesHasTheMarksOfEachPage)
+    {
+        static constexpr int  kFirst = 2;
+        static constexpr int  kCount = 4;
+        Rig                   rig;
+
+
+
+        rig.bus.SetReadPages  (kFirst, kCount, &rig.aux[0x200]);
+        rig.bus.SetWritePages (kFirst, kCount, &rig.aux[0x200]);
+
+        for (int page = kFirst; page < kFirst + kCount; page++)
+        {
+            Word  address = (Word) (page * 0x100 + 0x40);
+
+
+
+            Assert::IsTrue (rig.bus.GetShadowReadPage  (address) == &rig.aux[(size_t) page * 0x100]);
+            Assert::IsTrue (rig.bus.GetShadowWritePage (address) == &rig.aux[(size_t) page * 0x100]);
+
+            rig.bus.NoteFetch (address);
+            Assert::IsTrue (rig.bus.IsFetched (address));
+
+            rig.bus.SetReadPage (page, &rig.main[(size_t) page * 0x100]);
+            Assert::IsFalse (rig.bus.IsFetched (address), L"main's bit");
+            rig.bus.SetReadPage (page, &rig.aux[(size_t) page * 0x100]);
+            Assert::IsTrue (rig.bus.IsFetched (address), L"the same bit through either call");
+
+            rig.bus.WriteByte (address, kNop);
+            Assert::IsFalse  (rig.bus.IsFetched (address));
+            Assert::AreEqual ((Byte) 1, rig.auxFlags[(size_t) page]);
+        }
+
+        Assert::AreEqual ((Byte) 0, rig.auxFlags[kFirst - 1]);
+        Assert::AreEqual ((Byte) 0, rig.auxFlags[kFirst + kCount]);
+    }
+
+
+    //  A run in no registered buffer, as the language card's ROM is, has bits
+    //  too, and a run with no base has no pages.
+    TEST_METHOD (ARunOfRomPagesHasBitsAndANullRunHasNone)
+    {
+        Rig  rig;
+
+
+
+        rig.bus.SetReadPages (2, 4, &rig.rom[0x200]);
+        rig.bus.NoteFetch (0x0510);
+        Assert::IsTrue (rig.bus.IsFetched (0x0510));
+
+        for (int flip = 0; flip < 3; flip++)
+        {
+            rig.bus.SetReadPages (2, 4, &rig.main[0x200]);
+            Assert::IsFalse (rig.bus.IsFetched (0x0510), L"RAM's bit");
+            rig.bus.SetReadPages (2, 4, &rig.aux[0x200]);
+            Assert::IsFalse (rig.bus.IsFetched (0x0510), L"aux RAM's bit");
+            rig.bus.SetReadPages (2, 4, &rig.rom[0x200]);
+            Assert::IsTrue (rig.bus.IsFetched (0x0510), L"the ROM's bit, back");
+        }
+
+        rig.bus.SetReadPages  (2, 4, nullptr);
+        rig.bus.SetWritePages (2, 4, nullptr);
+        Assert::IsNull  (rig.bus.GetReadPage  (0x0510));
+        Assert::IsNull  (rig.bus.GetWritePage (0x0510));
+        Assert::IsFalse (rig.bus.IsFetched (0x0510));
+    }
+
+
+    //  A buffer registered after its pages are mapped marks them from then
+    //  on, with the bits they had, and one unregistered marks nothing.
+    TEST_METHOD (ABufferRegisteredAfterItsPagesAreMappedMarksThem)
+    {
+        MemoryBus          bus;
+        std::vector<Byte>  ram   = std::vector<Byte> (0x1000, 0);
+        std::vector<Byte>  flags = std::vector<Byte> (0x10, 0);
+
+
+
+        bus.SetReadPages  (0, 0x10, ram.data());
+        bus.SetWritePages (0, 0x10, ram.data());
+        bus.NoteFetch (0x0300);
+
+        bus.RegisterRamPages (nullptr, ram.data(), ram.size(), flags.data());
+        Assert::IsTrue (bus.IsFetched (0x0300), L"the bit from before");
+
+        bus.WriteByte (0x0300, kNop);
+        Assert::IsFalse  (bus.IsFetched (0x0300));
+        Assert::AreEqual ((Byte) 1, flags[3]);
+
+        bus.UnregisterRamPages (ram.data());
+        bus.WriteByte (0x0400, kNop);
+        Assert::AreEqual ((Byte) kNop, ram[0x400]);
+        Assert::AreEqual ((Byte) 0,    flags[4]);
+    }
 };

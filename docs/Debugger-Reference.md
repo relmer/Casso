@@ -652,6 +652,20 @@ are on. The length is the one the CPU executes:
 - **65C02**: every opcode is defined, and the undocumented ones are `NOP`s: 32
   one-byte, eleven two-byte and three three-byte (`$5C`, `$DC`, `$FC`).
 
+`BRKUNSTABLE ON` stops before the undocumented opcodes whose result varies
+between 6502 chips, or with what the bus did before them: `ANE` (`$8B`), `LXA`
+(`$AB`), `SHA` (`$93`, `$9F`), `SHX` (`$9E`), `SHY` (`$9C`) and `TAS` (`$9B`).
+A program that uses one can run on some Apple IIs and fail on others. The stop
+is reported with the mnemonic and the address, as "Unstable opcode: SHX at
+$0300", and with no breakpoint's id; a breakpoint at the same instruction is
+reported instead. The stable undocumented opcodes, such as `LAX` and `SBX`,
+run on. `BRKUNSTABLE OFF` turns it off, and `BRKUNSTABLE` alone reports the
+setting, which is off by default. A reverse run stops on it too. A 65C02 has no
+unstable opcodes, so `BRKUNSTABLE ON` is an error on a machine with one, and
+loading a debug project or a `BPSAVE` file that has it skips it there.
+`BPC *` clears it with the breakpoints, `BPSAVE` writes it, the debug project
+saves it, and opening another machine or loading a machine state turns it off.
+
 `BRKINT ON` stops on an interrupt.
 
 ### Beam breakpoints
@@ -698,7 +712,11 @@ field, a head move, a write, a DOS 3.3 sector, a ProDOS block, a call to RWTS
 or to ProDOS's disk driver, the motor, a drive select, and a disk going in or
 out. It is a Casso command, `/bpdisk` in Monitor mode, `bpdisk` in GSSquared
 mode and `!bpdisk` in WinDbg mode. `D1` or `D2` before the event limits it to
-one drive; numbers are hex, and `*` matches any.
+one drive; numbers are hex, and `*` matches any. On a machine with two Disk II
+cards, a breakpoint without a drive is for both, and `D1` and `D2` are the main
+card's drives. A slot before the drive, `S5` for slot 5, limits the breakpoint
+to that slot's card. The slot must have a Disk II card. The breakpoint
+dialog's **Drive** list has each card's drives.
 
 | Example | Stops |
 |---|---|
@@ -714,6 +732,7 @@ one drive; numbers are hex, and `*` matches any.
 | `BPDISK MOTOR ON` | when the motor starts (`OFF` when it is switched off, `STOPPED` when it stops a second later) |
 | `BPDISK SELECT` | when the drive selected changes (`EVERY` on each selection) |
 | `BPDISK D2 INSERT`, `BPDISK EJECT` | when a disk goes into drive 2, or out of either |
+| `BPDISK S5 D1 READ 11 0` | the first example, for drive 1 of the Disk II card in slot 5 |
 
 Custom marks follow the event: `ADDR D5 AA ?? DATA D5 AA AD` matches fields with
 those prologues in place of the standard ones, and `SECTORS 13` reads a 5-and-3
@@ -754,7 +773,8 @@ copy-protected disk can make differ. `DISK.ATRACK`, `DISK.ASECTOR` and
 `DISK.AVOLUME` are older names for the address field's values. They come from the
 controller, never through the bus, so reading them changes nothing, and they
 take precedence over a program symbol of the same name. On a machine with no
-Disk II they are unknown.
+Disk II they are unknown. They are the main card's, except in the `IF` of a
+disk breakpoint, where they are the values of the card with the event.
 
 ```text
 BPDISK MOTOR ON IF DISK.QTRACK == 0
@@ -813,9 +833,11 @@ line has the expression and its value. On a data breakpoint, `ACCESS` and
 is set, so an unknown symbol or a read of an I/O address is an error then, not
 at the first hit.
 
-An expression has `+ - * / %`, `& | ^ ~`, `! && ||`, the comparisons `== != <
-> <= >=`, and parentheses. Numbers are hex; `0n10` is decimal. A register is
-`A`, `X`, `Y`, `P`, `S` or `PC`, and a symbol is its address; `*addr` is the
+An expression has `+ - * / %`, `& | ^ ~`, the shifts `<< >>`, `! && ||`, the
+comparisons `== != < > <= >=`, and parentheses. Numbers are hex; `0n10` is decimal. A condition
+typed in a dialog reads numbers as the console's mode does. A register is
+`A`, `X`, `Y`, `P`, `S` or `PC`, in either case, whether or not a symbol or a C
+variable has the same name; a symbol is its address; `*addr` is the
 byte at an address, and `<` and `>` before a value are its low and high byte.
 After a value, `.b` is the byte at that address and `.w` the word there, as in
 a watch, so `count.b == 5` compares the byte at `count`. A watch also takes
@@ -828,7 +850,7 @@ BP COUT IF *FB == 0
 ```
 
 While a C program's debug info is loaded, a condition that has a C variable
-in it is a C expression, with C's numbers and operators: see
+in it, other than a register letter alone, is a C expression, with C's numbers and operators: see
 [C conditions](#c-conditions).
 
 ### Breakpoint name
@@ -863,17 +885,18 @@ server's `breakpoint_messages` tool lists them with `BPLOGS`.
 ### The Breakpoints pane
 
 The Breakpoints pane's **New** drop-down lists Execution's types (Address,
-Source line, Condition, Opcode, BRK, BRK on interrupt) and the Memory, BASIC and Hardware
-submenus. **Delete all** opens a confirmation with Delete and Cancel first. A
+Source line, Condition, Opcode, BRK, BRK on interrupt, Unstable opcodes) and
+the Memory, BASIC and Hardware submenus. **Delete all** opens a confirmation with Delete and Cancel first. A
 type with fields opens the breakpoint dialog on it, sized to those fields;
-BRK, BRK on interrupt, Reading uninitialized memory and BASIC errors have none,
-so they are set or cleared at once and checked while on, and **Edit...** on
-the row adds a condition. Every type that is a row of the table takes a
+BRK, BRK on interrupt, Unstable opcodes, Reading uninitialized memory and BASIC
+errors have none, so they are set or cleared at once and checked while on, and
+**Edit...** on the row adds a condition. **Unstable opcodes** is unavailable on
+a machine with a 65C02. Every type that is a row of the table takes a
 condition, and the info tip after the Condition label lists what it can use,
 with examples; the tip stays open while the pointer is over it or its tip, or
 while it has the focus. **Source line** takes a file of the loaded debug file
 and a line number in it, and is offered only while a debug file is loaded.
-Every type has **Log message**, which sets `BPLOG` (see [breakpoint logging](#breakpoint-logging)),
+Every type but Reading uninitialized memory and Unstable opcodes has **Log message**, which sets `BPLOG` (see [breakpoint logging](#breakpoint-logging)),
 and **Don't break**: a hit is counted, and logged when there is a message,
 and the machine runs on. The Breakpoints pane marks such a breakpoint's hit
 count "(don't break)".
@@ -890,10 +913,11 @@ volume in decimal, and the address and data prologues and the 13-sector format
 for the events that read or write a field; the info tips after Disk event and
 Stops at list the events and the positions.
 
-Reading uninitialized memory, a video line and a beam position are rows of the
-pane after the table's breakpoints; unchecking or removing one runs
-`BRKUNINIT OFF`, `BPV OFF` or `BPBEAM OFF`, and a read before written is listed
-as counting from the next power cycle until the heat map tracks writes.
+Reading uninitialized memory, unstable opcodes, a video line and a beam position
+are rows of the pane after the table's breakpoints; unchecking or removing one
+runs `BRKUNINIT OFF`, `BRKUNSTABLE OFF`, `BPV OFF` or `BPBEAM OFF`, and a read
+before written is listed as counting from the next power cycle until the heat
+map tracks writes.
 
 The Kind, Trigger and File headings each have a chevron that opens a menu of
 the column's values, each checked while its breakpoints are listed. Clearing a
@@ -1158,7 +1182,7 @@ builds the Monitor, Applesoft, DOS 3.3 and ProDOS tables in, adding the
 SYM LOAD "game.dbg"       load into the User table
 SYMUSER2 LOAD "lib.sym",4000   load another table, with a hex offset
 SYM COUT                  look a name up in every enabled table
-SYM FDED                  look an address up
+SYM FDED                  look an address up; with a $, never a symbol
 SYM                       count the symbols in each table
 ```
 
@@ -1843,6 +1867,10 @@ and the filters are saved with the log's settings.
 
 ### Disk II
 
+A machine with two Disk II cards has a panel for each, and the second card's
+title has its slot, as in "Disk II, slot 5" (`PANEL disk-5`). A second
+Mockingboard's panel is the same (`PANEL mockingboard-5`).
+
 The Disk II panel's bar chooses the drives it draws: **D1**, **D2** or
 **Both**, the default, which is saved with the debugger's settings. With both,
 each drive is drawn side by side where the pane is wide enough and one over
@@ -1856,7 +1884,8 @@ track, then the quarter track, then the phases in the same order.
 The **Disk II log** (Ctrl+Alt+L, D) has an entry for each thing the controller
 does: the motor, a head step or bump, an address field, a sector read or
 written, the door and the drive selected, with a Severity of Info, Warning or
-Error. Its Track, Sector and Volume columns have the event's place: the quarter
+Error. Its Slot and Drive columns have the card and its drive. Its Track,
+Sector and Volume columns have the event's place: the quarter
 track a step or a bump is at, an address or data field's numbers, and `?` for a
 number not read yet.
 
@@ -1875,10 +1904,10 @@ pressing Shift. Each AY-3-8910's card has a row per channel: a mute, the
 note and frequency, tone and noise indicators, a level meter and a scope. Below
 them are a picture of the envelope, the noise frequency, and its 6522's bus
 state, AY write count, last AY write, registers, T1 rate and lamps. A tip on
-each part has the raw register values. A mute changes the host's audio only, so
-it isn't part of machine state or history, and the muted channel's scope is
-unaffected. `PANEL` in the console and a saved state have the chips' values as
-rows and fields.
+each part has the raw register values. A mute is for the panel's card alone. It
+changes the host's audio only, so it isn't part of machine state or history,
+and the muted channel's scope is unaffected. `PANEL` in the console and a saved
+state have the chips' values as rows and fields.
 
 ### Video and sound logs
 
@@ -1887,7 +1916,7 @@ The video log has an entry for each change of video mode (`TEXT`, `MIXED`,
 machine's cycle count and the scanline and cycle within the line the beam was
 at, grouped under the frame each fell in. An access that does not change the
 mode doesn't make an entry. The sound log has an entry for each speaker toggle
-and each write to the Mockingboard's 6522s, with its cycle count and the cycles
+and each write to a Mockingboard's 6522s, with its cycle count and the cycles
 since the last entry of its kind; a port B write that clocks a value into an AY
 register also makes an entry for that write, with the register and the value.
 A write to a Mockingboard C's speech chip makes an entry too, decoded by
@@ -1911,7 +1940,8 @@ The debugger window lists each log in a separate pane, **Video log** and
 panels' menus. A row is an entry, with the same text the command lists, in
 columns that can be sorted, displayed or hidden: the video log has the frame,
 the scanline and the line cycle (the CPU cycle within the scanline); the sound
-log has the cycles since the last entry of its kind and its source, which the
+log has the cycles since the last entry of its kind, the Mockingboard's slot
+(`S4` for slot 4 on an AY write's line in `SOUNDLOG`), and its source, which the
 Source heading's chevron narrows to the speaker, the 6522s, the AY-3-8910s or the
 SSI-263. Scrolling to the top rebuilds older entries from history. Clear and
 Save on the pane's bar do what `CLEAR` and `SAVE` do, so the pane and the
@@ -2220,10 +2250,18 @@ set. It can't check scope: a local is in scope only where the breakpoint
 stops, so the dialog accepts a local's name. With no C debug info loaded, a C
 name is an unknown symbol, which is an error in the dialog.
 
+In a condition, `a`, `x`, `y`, `p`, `s` and `pc` alone are the registers, even
+when the program has a variable of that name, so `IF x == 5` tests the X
+register. For the variable, write what only C reads: `p->x`, `a[2]`, or a cast,
+as in `IF (int) x == 5`.
+
 A C condition is evaluated against the innermost frame at each hit. A false one
-neither stops the machine nor counts a hit. One that can't be evaluated, such
-as a variable out of scope, stops the program with the reason, so the stop line
-ends with `IF <condition> can't be evaluated: <reason>`.
+neither stops the machine nor counts a hit. Nor does one with a variable that
+isn't in scope there, and the console has one message for the breakpoint:
+`Breakpoint #3 didn't stop: IF count > 5 can't be evaluated: 'count' isn't in scope here.`
+One that can't be evaluated for another reason, such as a division by zero,
+stops the program, and the stop line ends with
+`IF <condition> can't be evaluated: <reason>`.
 
 ### Stepping and the call stack in C
 
@@ -2450,9 +2488,10 @@ the instructions since. A row history cannot replay, because its disks were
 changed since, reads "Not available".
 
 `HISTORY SAVE` with no span writes the newest 1,000,000 entries. With a span
-in cycles, or `LAST` for the instructions since the last stop, it writes at
-most 5,000,000. For a longer run, start Casso with `--trace`. A window or a span that
-starts before history reports the cycle history starts at.
+in cycles, or `LAST` for the instructions since the last stop, it writes the
+whole span, however long. The status bar has the save's progress, and Esc
+cancels it. A window or a span that starts before history reports the cycle
+history starts at.
 
 ```text
 HISTORY                  the newest 20 entries
@@ -2468,7 +2507,7 @@ Each entry is identified by its cycle count, which no later instruction
 changes.
 
 `HISTORY SAVE` can choose its entries by an event or a count instead of a
-cycle span. The same caps apply: at most 5,000,000 instructions.
+cycle span.
 
 ```text
 HISTORY SAVE run.txt HITS      between the last two hits of the breakpoint that stopped
@@ -2561,10 +2600,19 @@ The window's trace pane lists its keys above its rows, and a click on a key
 there does what the key does. With the pane focused, `Space`, `O` and `R` step
 into, over and out, `Enter` runs, `T` turns the trace off and on, `B` turns
 the bytes column off and on, and `S` saves the trace to a file you pick, as
-`HISTORY SAVE` does. **File > Save trace...** saves it too. While the machine
+`HISTORY SAVE` does. **File > Save trace...** saves it too. After a save, an
+infobar has Open and Show in folder for the file. While the machine
 is stopped, the next few instructions from the PC follow the last entry,
 taking each branch the way the current flags send it and ending at one an
 earlier instruction may have changed the flags for.
+
+The Mode drop-down above the keys is the console's: a choice in either pane
+sets the command mode for both. In GSSquared mode the trace has GSSquared's
+columns: Cycle in decimal, A, X, Y, SP and P in hex, PC, Bytes, Instruction,
+the address and value an instruction read (`>`) or wrote (`<`), and Label.
+Label is the symbol of that address, or of the PC, or of the operand. Bytes
+is off at first in GSSquared mode, as in GSSquared, and `B` turns it on. Each
+set of columns has separate column widths and a separate Bytes setting.
 
 ## Projects
 
@@ -2626,10 +2674,15 @@ The debugger reads each line in one of five modes.
 
 - **AppleWin** (the default) uses AppleWin's debugger commands: `BP`, `G`,
   `T`, `D`, `U`, `SYM` and so on. Values may be expressions and symbols. A
-  bare number is hex; `$` or `#` also marks hex, as in AppleWin, and `0n`
-  marks decimal, as in `0n192`. A word is a loaded symbol first, as in
-  AppleWin, then a register, then a hex number, so with Applesoft's symbols
-  loaded `FADD` is the routine and `$FADD` the number. `@A`, `@X`, `@Y`, `@P`,
+  bare number is hex; `$` or `#` also marks hex, as in AppleWin, so does
+  `0x`, and `0n` marks decimal, as in `0n192`. A word is a loaded symbol first, as in
+  AppleWin, then a register, then a hex number. `FADD`, `FAC` and `ACC` are
+  ROM symbols and hex numbers too: while their tables are on, `FADD` is the
+  routine at $E7BE, `FAC` is $9D and `ACC` is $45, and `$FADD`, `$FAC` and
+  `$ACC` are the numbers. The same rule applies wherever the debugger takes an
+  expression: a command, a condition, a watch, the address boxes of the Memory
+  and Heat map panes, **Go to**, and a step filter. In a condition a register
+  letter is always the register. `@A`, `@X`, `@Y`, `@P`,
   `@S` and `@PC` are always the register. A word resolves the same way in
   Casso and GSSquared modes.
 - **Monitor** uses the Apple II Monitor's syntax: `300.30F`, `300: A9 41`,
@@ -2651,7 +2704,8 @@ Switch with `MODE MONITOR`, `MODE GSSQUARED`, `MODE WINDBG`, `MODE CASSO` and
 sets. Every mode's commands are in [Debugger-Commands.md](Debugger-Commands.md).
 
 In Monitor mode, a line starting with `/` is read as a Casso command, so it
-gets to everything the Monitor has no command for:
+gets to everything the Monitor has no command for. Its numbers are read as
+in AppleWin mode:
 
 ```
 */BPL
@@ -2675,10 +2729,10 @@ gets to everything the Monitor has no command for:
 | `sload "file"`, `slookup addr`, `sclear` | load, look up and clear symbols |
 | `s`, `o`, `r`, `g` | step into, step over, step out, run |
 
-- Addresses and bytes are hex with no prefix, and `0n` marks a decimal one, as
-  in `bp 0n768`; ids are decimal and may also have `0n`. Command words are
-  case-insensitive. `bp`, `bpd` and `bpi` take a trailing `IF expression`, as
-  in AppleWin mode.
+- Addresses and bytes are hex. `$` or `0x` also marks hex, and `0n` marks a
+  decimal one, as in `bp 0n768`; ids are decimal and may also have `0n`.
+  Command words are case-insensitive. `bp`, `bpd` and `bpi` take a trailing
+  `IF expression`, as in AppleWin mode.
 - An address may have a bank, as on a IIgs: `00/300` is $0300. Any other bank
   is an error, since only bank 00 exists on these machines.
 - `map` lists the current machine's memory map, as `MAP` does. `m`, `x`,
@@ -2700,7 +2754,7 @@ Each command has the effect of the AppleWin command beside it.
 | `t`, `p`, `gu` | step into, over, out | `T`, `P`, `RTS` |
 | `g [addr]`, `pa addr`, `ta addr` | resume, or run to an address | `G` |
 | `bp addr`, ``bp `file:line` `` | execution breakpoint | `BP` |
-| `ba r1\|w1\|e1 addr` | stop on a read, a write, or execution of one byte; a larger size covers more | `BPMR`, `BPMW`, `BP` |
+| `ba r1\|w1\|e1 addr` | stop on a read or a write (`r`), a write (`w`), or execution (`e`) of one byte; a larger size covers more | `BPM`, `BPMW`, `BP` |
 | `bl`, `bc n\|*`, `bd n\|*`, `be n\|*` | list, clear, disable, enable | `BPL`, `BPC`, `BPD`, `BPE` |
 | `db`, `dw`, `dd`, `da` `addr [l n]` | bytes, words, double words, a string to a zero | `D` |
 | `eb addr b ...`, `ew addr w ...`, `ea addr "text"` | deposit | `MEB`, `MEW` |
@@ -2708,17 +2762,19 @@ Each command has the effect of the AppleWin command beside it.
 | `r`, `r a=41` | display or set registers (`a`, `x`, `y`, `sp`, `pc`, `fl`) | `R` |
 | `u [addr]`, `x pattern`, `k` | disassemble, find symbols (`*` and `?` match), call stack | `U`, `SYM`, `CALLS` |
 | `? expr`, `.formats value` | evaluate | `CALC` |
-| `l+s`, `l-s`, `lsa` | step by source line on, off; the line at PC | `SRC` |
+| `l+s`, `l-s` | step by source line on, off | `SRC ON`, `SRC OFF` |
+| `lsa [file:line]` | the source around a line, or around the PC's, with `>` at the line | none |
 
 - A bare number is hex; `0x300` and `$300` are the same, and `0n10` is
-  decimal. A loaded symbol comes before a number, and `@a`, `@x`, `@y`, `@sp`,
+  decimal. A loaded symbol comes before a number, so `FAC` is the symbol and
+  `0xFAC` or `$FAC` the number; `a` is $0A, not the register. `@a`, `@x`, `@y`, `@sp`,
   `@pc` and `@fl` are the registers. A length is `l` and a count in the
   command's units.
 - The prompt is `0:000>`. A stop prints AppleWin's stop line, then `r`'s.
 - Threads, modules, exceptions, the kernel, dump files, types and scripting
   (`~`, `lm`, `sxe`, `!pte`, `.dump`, `dt`, `.foreach` and the like) reply
-  `Error: no meaning on this machine` with the family. `wt`, `s -a`, `s -b`
-  and `lsa file:line` are not available yet.
+  `Error: no meaning on this machine` with the family. `wt`, `s -a` and
+  `s -b` are not available yet.
 
 ### Output format
 

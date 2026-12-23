@@ -82,14 +82,13 @@ public:
     }
 
 
-    //  AN IMAGE IN ONE DRIVE isn't inserted in a second.
-    TEST_METHOD (Insert_ImageInAnotherDrive_Fails)
+    //  AN IMAGE IN ONE DRIVE moves to a second when inserted there.
+    TEST_METHOD (Insert_ImageInAnotherDrive_MovesIt)
     {
         FakeDiskFileIo     io;
         std::vector<Byte>  image (Gcr35Track::kBlocksTwoSides * Gcr35Track::kDataBytes, 0);
         MountDiagnosis     diagnosis;
         std::wstring       error;
-        HRESULT            hr = S_OK;
 
 
 
@@ -98,11 +97,9 @@ public:
         TestMachine  machine ("Apple2eEnhanced", TestMachine::Slots::Empty, { UniDiskCard (2, "") }, io);
 
         AssertSucceeded (machine.GetStorage().InsertFloppy (FloppyMedium::ThreePointFiveInch, kSlot, 0, kDiskPath, diagnosis, error));
-        hr = machine.GetStorage().InsertFloppy (FloppyMedium::ThreePointFiveInch, kSlot, 1, kDiskPath, diagnosis, error);
-        Assert::IsTrue  (FAILED (hr));
-        Assert::IsTrue  (error.find (L"another drive") != std::wstring::npos, error.c_str());
-        Assert::IsTrue  (machine.GetStorage().FindFloppy35 (kSlot, 0)->HasDisk());
-        Assert::IsFalse (machine.GetStorage().FindFloppy35 (kSlot, 1)->HasDisk());
+        AssertSucceeded (machine.GetStorage().InsertFloppy (FloppyMedium::ThreePointFiveInch, kSlot, 1, kDiskPath, diagnosis, error));
+        Assert::IsFalse (machine.GetStorage().FindFloppy35 (kSlot, 0)->HasDisk());
+        Assert::IsTrue  (machine.GetStorage().FindFloppy35 (kSlot, 1)->HasDisk());
     }
 
 

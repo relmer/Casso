@@ -1,5 +1,6 @@
 #include "Pch.h"
 
+#include "Debugger/DiskCallVector.h"
 #include "Debugger/Handlers/BreakpointHandlers.h"
 #include "Debugger/Handlers/MemoryHandlers.h"
 #include "HandlerTestRig.h"
@@ -154,6 +155,36 @@ namespace DebuggerTests
             Assert::AreEqual (kCallEnd, stop.pc);
             Assert::AreEqual (0u, Entry (call.rig).hits);
         }
+
+        //  The call's request is for slot 6. A breakpoint for another slot
+        //  follows that slot's driver vector and runs on.
+        TEST_METHOD (ASlotFilterMatchesTheRequestsSlot)
+        {
+            DiskBreakSpec             spec;
+            std::unique_ptr<CallRig>  call = std::make_unique<CallRig>();
+
+
+
+            LoadRwtsCall (call->rig, kRwtsJmp);
+            spec.event = DiskEvent::DriverCall;
+            spec.slot  = 5;
+            Assert::AreEqual ((Word) 0xBF1A, DiskCallVector::GetVectorAddress (spec, 6));
+            spec.drive = DiskDriveFilter::Drive2;
+            Assert::AreEqual ((Word) 0xBF2A, DiskCallVector::GetVectorAddress (spec, 6));
+
+            call->rig.RunOk ("BPDISK S6 D1 RWTS 11 5");
+            Assert::IsTrue (Go (call->rig).reason == StopReason::Disk);
+
+            spec       = DiskBreakSpec();
+            spec.event = DiskEvent::RwtsCall;
+            spec.slot  = 6;
+            Assert::IsTrue  (DiskCallVector::IsRequestMatch (spec, 6, call->rig.session));
+            Assert::IsTrue  (DiskCallVector::IsRequestMatch (spec, 5, call->rig.session), L"whichever card is the main one");
+            spec.slot  = 5;
+            Assert::IsFalse (DiskCallVector::IsRequestMatch (spec, 6, call->rig.session));
+        }
+
+
 
         TEST_METHOD (TheUsersConditionIsTestedAfterTheRequest)
         {

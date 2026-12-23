@@ -3,6 +3,7 @@
 #include "Debugger/EffectiveAddress.h"
 
 #include "Debugger/IDebugExpressionContext.h"
+#include "CpuOperations.h"
 #include "OpcodeTable.h"
 #include "Microcode.h"
 #include "I6502DebugInfo.h"
@@ -148,7 +149,7 @@ HRESULT EffectiveAddress::Predict (
 
     if (TouchesOperand (microcode->globalAddressingMode))
     {
-        prediction.touches.push_back ({ effective, access });
+        prediction.touches.push_back ({ GetWriteAddress (*microcode, registers, effective), access });
     }
 
 Error:
@@ -188,6 +189,43 @@ bool EffectiveAddress::TryPeekWord (const IDebugExpressionContext & memory, Word
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  EffectiveAddress::GetWriteAddress
+//
+//  SHA, SHX, SHY and TAS write to an altered address when indexing crosses a
+//  page, computed from the registers by the function the CPU uses. Any other
+//  instruction accesses the effective address itself.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+Word EffectiveAddress::GetWriteAddress (const Microcode & microcode, const Cpu6502Registers & registers, Word effective)
+{
+    Byte  stored = 0;
+
+
+
+    switch (microcode.operation)
+    {
+    case Microcode::StoreAXAndHighByte:
+    case Microcode::SetSpAndStore:
+        return CpuOperations::GetHighByteStore (registers.a & registers.x, effective, registers.y, stored);
+
+    case Microcode::StoreXAndHighByte:
+        return CpuOperations::GetHighByteStore (registers.x, effective, registers.y, stored);
+
+    case Microcode::StoreYAndHighByte:
+        return CpuOperations::GetHighByteStore (registers.y, effective, registers.x, stored);
+
+    default:
+        return effective;
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  EffectiveAddress::ClassifyOperand
 //
 //  Stores write, read-modify-writes do both, and everything else that has a
@@ -202,6 +240,10 @@ PredictedAccess EffectiveAddress::ClassifyOperand (const Microcode & microcode)
     case Microcode::Store:
     case Microcode::StoreZero:
     case Microcode::StoreAccumulatorAndX:
+    case Microcode::StoreAXAndHighByte:
+    case Microcode::StoreXAndHighByte:
+    case Microcode::StoreYAndHighByte:
+    case Microcode::SetSpAndStore:
         return PredictedAccess::Write;
 
     case Microcode::Increment:

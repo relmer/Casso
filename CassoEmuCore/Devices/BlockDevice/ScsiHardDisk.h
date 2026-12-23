@@ -63,6 +63,10 @@ public:
     BlockDeviceMedia        & GetMedia ()       override { return m_media; }
     const BlockDeviceMedia  & GetMedia () const { return m_media; }
 
+    //  The cylinder the head is over, which the next seek's time is counted from.
+    uint32_t  GetCylinder () const             { return m_timing.GetCylinder(); }
+    void      SetCylinder (uint32_t cylinder)  { m_timing.SetCylinder (cylinder); }
+
     //  The sense data, the write under way, the cycle the drive powered on
     //  at and the disk's written blocks, written into and read from the
     //  card's state section.

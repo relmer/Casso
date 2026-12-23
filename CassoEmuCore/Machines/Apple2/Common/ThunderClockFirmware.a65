@@ -1,0 +1,94 @@
+; ============================================================================
+;  ThunderClockFirmware.a65 -- original slot firmware for Casso's ThunderClock
+;  card. It implements the interface in the ProDOS 8 Technical Reference
+;  Manual, section 6.1, without any of the real card's ROM code. The
+;  assembled bytes are in ThunderClockFirmware.h, and ThunderClockCardTests
+;  assembles this source and compares the two.
+;
+;    $Cn00 = $08, $Cn02 = $28, $Cn04 = $58, $Cn06 = $70
+;               the bytes ProDOS looks for in each slot
+;    $Cn00      character output after PR#n: prints on the screen
+;    $Cn08      READ:  puts "mo,da,dt,hr,mn" and a return at $0200
+;    $Cn0B      WRITE: takes a format command in A. ProDOS sends "#", and this
+;               card has only that format, so every command is accepted.
+;
+;  mo is the month (01-12), da the day of the week (00 is Sunday), dt the day
+;  (01-31), hr the hour (00-23), and mn the minute (00-59). Every character
+;  has its high bit set.
+;
+;  The code runs in any slot: it has no absolute reference to its page. It
+;  doesn't call the monitor for its slot number, because ProDOS calls it with
+;  the language card's RAM in place of the monitor ROM.
+; ============================================================================
+
+ROMBASE = $C400          ; assembly origin only
+CLOCK   = $C080          ; the card's I/O; indexed by slot * 16
+INBUF   = $0200          ; the GETLN input buffer
+STACK   = $0100
+COUT1   = $FDF0          ; monitor: print the character in A on the screen
+TEXTLEN = 15             ; "mo,da,dt,hr,mn" and a return
+RTSOP   = $60            ; the RTS opcode
+
+        .org ROMBASE
+
+; Both branches go to PRINT, whichever way the overflow flag is set.
+        php                      ; $Cn00 = $08
+        nop
+        plp                      ; $Cn02 = $28
+        bvc PRINT                ; $Cn04 = $58, the branch's offset
+        nop
+        bvs PRINT                ; $Cn06 = $70
+
+        clc                      ; $Cn08: READ
+        bcc READ
+
+        rts                      ; $Cn0B: WRITE
+
+; ----------------------------------------------------------------------------
+;  READ -- X and Y are preserved.
+;
+;  After a JSR to an RTS, the return address is just below the stack pointer, and
+;  its high byte is $Cn. The RTS is at INBUF, which READ fills anyway.
+;  Interrupts are off until the address is read, since one would overwrite it.
+; ----------------------------------------------------------------------------
+READ:
+        cld
+        txa
+        pha
+        tya
+        pha
+
+        php
+        sei
+        lda #RTSOP
+        sta INBUF
+        jsr INBUF
+        tsx
+        lda STACK,x              ; $Cn
+        plp
+
+        asl a
+        asl a
+        asl a
+        asl a
+        tax                      ; slot * 16
+
+        sta CLOCK,x              ; any write copies the time to the card's I/O
+        ldy #0
+COPY:   lda CLOCK,x
+        sta INBUF,y
+        inx
+        iny
+        cpy #TEXTLEN
+        bne COPY
+
+        pla
+        tay
+        pla
+        tax
+        rts
+
+; PRINT's address is set by the $58 at $Cn04.
+        .org ROMBASE+$5D
+PRINT:
+        jmp COUT1

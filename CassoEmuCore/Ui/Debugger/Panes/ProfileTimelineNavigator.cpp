@@ -63,7 +63,10 @@ ProfileZoom::Target ProfileTimelineNavigator::TakeSnapshotProfile (const std::op
 
     if (byOpcode.has_value())
     {
-        target = m_zoom.Route (byOpcode->historyRange, byOpcode->historyBuild);
+        target = byOpcode->historyRange.has_value()
+                     ? m_zoom.Route (byOpcode->historyRange, byOpcode->historyBuild)
+                     : m_zoom.RouteLive (byOpcode->isOn, byOpcode->instructions, byOpcode->cycles);
+
         Take ({ byOpcode, byAddress }, target);
     }
 
@@ -190,6 +193,19 @@ void ProfileTimelineNavigator::Take (const Profiles & profiles, ProfileZoom::Tar
         m_timeline->SetSelection (std::nullopt);
     }
 
+    //  A range past the limit takes the place of one that is on neither
+    //  the timeline nor the lists; that one is built again on its next
+    //  request.
+    if (range.has_value() && !m_built.contains (*range) && m_built.size() >= kMaxBuilt)
+    {
+        auto  spare = std::find_if (m_built.begin(), m_built.end(), [this] (const auto & built) { return built.first != m_timelineRange && built.first != m_listsRange && built.first != m_wholeRange; });
+
+        if (spare != m_built.end())
+        {
+            m_built.erase (spare);
+        }
+    }
+
     if (range.has_value())
     {
         m_built[*range] = profiles;
@@ -198,6 +214,14 @@ void ProfileTimelineNavigator::Take (const Profiles & profiles, ProfileZoom::Tar
     if (target != Target::Lists)
     {
         SetTimeline (profiles, range);
+    }
+
+    //  The lists' colors follow the timeline's new profile.
+    if (target == Target::Timeline && profiles.byOpcode.has_value())
+    {
+        ProfileZoom::MatchColors (m_lists.byOpcode,  profiles.byOpcode->routines);
+        ProfileZoom::MatchColors (m_lists.byAddress, profiles.byOpcode->routines);
+        m_flameGraph->SetData (m_lists.byOpcode);
     }
 
     if (target != Target::Timeline)
@@ -254,6 +278,13 @@ void ProfileTimelineNavigator::SetLists (const Profiles & profiles, const std::o
     m_lists.byOpcode  = profiles.byOpcode;
     m_lists.byAddress = profiles.byAddress;
     m_listsRange      = range;
+
+    if (m_timelineData.byOpcode.has_value())
+    {
+        ProfileZoom::MatchColors (m_lists.byOpcode,  m_timelineData.byOpcode->routines);
+        ProfileZoom::MatchColors (m_lists.byAddress, m_timelineData.byOpcode->routines);
+    }
+
     m_flameGraph->SetData (m_lists.byOpcode);
 
     if (m_flameZoomDue.has_value())

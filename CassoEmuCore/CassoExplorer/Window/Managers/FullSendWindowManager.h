@@ -38,6 +38,7 @@ public:
     //  the keyboard focus is where it was.
     void          ShowFullSendWindow (bool activate);
     bool          IsFullSendRunning  ();
+    bool          IsAnyWindowShown   () const;
     std::wstring  GetFullSendFolder  () const;
 
 private:

@@ -93,7 +93,7 @@ enum class Disk2EventType : uint8_t
 //      offset 0  : EventCategory   category   (uint8_t)
 //      offset 1  : Disk2EventType type       (uint8_t)
 //      offset 2  : int8_t          drive      (0-based; -1 == n/a)
-//      offset 3  : uint8_t         reserved   (alignment padding)
+//      offset 3  : uint8_t         slot       (the card's; 0 == n/a)
 //      offset 4  : uint32_t        reserved2  (alignment padding for cycle)
 //      offset 8  : uint64_t        cycle      (CPU cycle snapshot)
 //      offset 16 : payload union              (12 bytes max)
@@ -178,7 +178,7 @@ struct Disk2Event
     EventCategory           category;
     Disk2EventType          type;
     int8_t                  drive;
-    uint8_t                 reserved;
+    uint8_t                 slot;
     uint32_t                reserved2;
     uint64_t                cycle;
     Payload                 payload;

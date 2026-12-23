@@ -112,14 +112,15 @@ public:
             ChangeAction          expected;
         };
 
-        //  Three intents, three rows, no second axis. The stored fallback that
+        //  One row an intent, no second axis. The stored fallback that
         //  used to multiply this by three is gone: a writer that can speak says
         //  what it meant, and one that cannot leaves the question to a person.
         const Row  rows[] =
         {
-            { ExternalChangeIntent::ReloadInPlace, ChangeAction::ReloadInPlace },
-            { ExternalChangeIntent::Restart,       ChangeAction::Restart },
-            { ExternalChangeIntent::Unstated,      ChangeAction::Ask },
+            { ExternalChangeIntent::ReloadInPlace,    ChangeAction::ReloadInPlace },
+            { ExternalChangeIntent::Restart,          ChangeAction::Restart },
+            { ExternalChangeIntent::ChangedSinceSave, ChangeAction::ReloadInPlace },
+            { ExternalChangeIntent::Unstated,         ChangeAction::Ask },
         };
 
 
@@ -144,7 +145,8 @@ public:
         //  away the guest's unsaved writes.
         const ExternalChangeIntent  intents[] = { ExternalChangeIntent::Unstated,
                                           ExternalChangeIntent::ReloadInPlace,
-                                          ExternalChangeIntent::Restart };
+                                          ExternalChangeIntent::Restart,
+                                          ExternalChangeIntent::ChangedSinceSave };
 
 
 

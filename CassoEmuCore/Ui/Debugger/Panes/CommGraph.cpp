@@ -105,9 +105,17 @@ void CommGraph::AddBits (
     double                  perBit = (double) kCpuClockHz / Acia6551::GetBaudRate (control & Acia6551::kControlBaudMask);
     uint64_t                from   = 0;
     uint64_t                to     = 0;
+    uint64_t                length = (uint64_t) std::llround (SerialWaveform::GetCharacterBits (control, command) * perBit);
     std::wstring            what;
 
 
+
+    //  Most bytes of a long log are outside the window, and are skipped
+    //  before their bits are laid out. One bit of slack covers rounding.
+    if (start >= last || start + length + (uint64_t) std::llround (perBit) <= first)
+    {
+        return;
+    }
 
     SerialWaveform::LayOut (value, control, command, bits);
 

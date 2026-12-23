@@ -113,6 +113,39 @@ namespace DebuggerTests
         }
 
 
+        //  An ELF loaded while a loader is at its addresses is off at a stop
+        //  there, and on again at the first stop after its program is in
+        //  memory.
+        TEST_METHOD (TheCInfoComesBackOnceTheProgramIsInMemory)
+        {
+            MockDebugTarget           target;
+            SymbolTable               symbols;
+            DebugProgramFiles         files (target, symbols);
+            std::vector<std::string>  notices;
+
+
+
+            target.registers.pc = kCodeAddress;
+            LoadElf (files);
+            files.CheckProgram();
+
+            Assert::IsNull   (files.GetCDebugInfo().get(), L"another program is there");
+            Assert::AreEqual ((size_t) 1, files.TakeNotices().size());
+
+            files.CheckProgram();
+            Assert::IsTrue   (files.TakeNotices().empty(), L"the mismatch is reported once");
+
+            WriteCode (target);
+            files.CheckProgram();
+            notices = files.TakeNotices();
+
+            Assert::IsNotNull (files.GetCDebugInfo().get());
+            Assert::IsFalse   (files.IsDebugFileStale());
+            Assert::AreEqual  ((size_t) 1, notices.size());
+            Assert::AreEqual  (std::string ("The program in memory matches bounce.sys.elf now, so its C debug info is on."), notices[0]);
+        }
+
+
         TEST_METHOD (AFileLoadedBeforeItsProgramIsCheckedAtTheFirstStopInItsCode)
         {
             MockDebugTarget    target;

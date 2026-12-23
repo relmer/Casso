@@ -24,7 +24,8 @@ class IDebugExpressionContext;
 //  IOB at Y (low) and A (high) for RWTS, with the drive at +2, the track at
 //  +4, the sector at +5 and the command at +$0C; $42 to $47 for the driver,
 //  the command at $42, the unit at $43, whose bit 7 is drive 2, and the
-//  block at $46-$47.
+//  block at $46-$47. A slot filter matches a request for that slot alone,
+//  and a drive filter without one is for the main card's drives.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -40,7 +41,7 @@ public:
     static Word                 GetVectorAddress (const DiskBreakSpec & spec, int slot);
     static std::optional<Word>  TryResolve       (const DiskBreakSpec & spec, int slot, const IDebugExpressionContext & memory);
     static void                 AddVectorBytes   (const DiskBreakSpec & spec, int slot, std::vector<Word> & bytes);
-    static bool                 IsRequestMatch   (const DiskBreakSpec & spec, const IDebugExpressionContext & context);
+    static bool                 IsRequestMatch   (const DiskBreakSpec & spec, int mainSlot, const IDebugExpressionContext & context);
     static DiskCallRequest      ReadRequest      (const DiskBreakSpec & spec, const IDebugExpressionContext & context);
 
 private:

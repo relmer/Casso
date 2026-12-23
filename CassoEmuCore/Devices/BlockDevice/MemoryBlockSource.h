@@ -30,6 +30,7 @@ public:
     bool     HasPendingWrites  () const override { return false; }
     bool     HasChangedOnHost  () override { return false; }
     HRESULT  GetAttachedBlocks (std::shared_ptr<const std::vector<Byte>> & outBlocks) override;
+    HRESULT  ReadAttachedBlock (uint32_t block, std::span<Byte> outBytes) override { return ReadBlock (block, outBytes); }
 
 private:
     std::shared_ptr<const std::vector<Byte>>  m_blocks;

@@ -78,39 +78,39 @@ class DxuiPaneLayout
 public:
     static constexpr int  kVersion = 1;
 
-    //  A floating pane. Panes that share a `window` float as tabs in one
-    //  window, in the order of their entries, with one of them `isActive`;
-    //  every entry of a window has the window's monitor and rect. A pane
-    //  floating alone is a window of its own, keyed by its name.
-    //  `homeIndex` is the pane's index among its group's tabs when it
-    //  floated, or -1 when it was alone in its group; DockBack inserts it
-    //  there rather than last.
-    struct Floating
+    //  Where DockBack returns a pane that left the tree: beside `homePane`.
+    //  For a pane that was alone in its group there are also the panes on the
+    //  other side of its split, the side it was on, and the split's ratio, so
+    //  DockBack splits them again rather than tabbing it in. `homeIndex` is
+    //  the pane's index among its group's tabs, or -1 when it was alone in
+    //  its group; DockBack inserts it there rather than last.
+    struct Home
     {
-        std::wstring  pane;
-        std::wstring  monitorKey;
-        RECT          rectDip   = {};
-        std::wstring  homePane;
-        std::wstring  window;
-        bool          isActive  = true;
-        int           homeIndex = -1;
-    };
-
-    //  A pane that was alone in its group also keeps the panes on the other
-    //  side of the split it left, which side it lay on, and the split's ratio,
-    //  so docking it back splits them again rather than tabbing it in.
-    //  `homeIndex` is the pane's index among its group's tabs, or -1 when it
-    //  was alone in its group; DockBack inserts it there rather than last.
-    struct AutoHidden
-    {
-        std::wstring               pane;
-        DxuiDockSide               edge      = DxuiDockSide::Left;
         std::wstring               homePane;
         bool                       homeSplit = false;
         DxuiDockSide               homeSide  = DxuiDockSide::Left;
         float                      homeRatio = 0.5f;
         std::vector<std::wstring>  homeSiblings;
         int                        homeIndex = -1;
+    };
+
+    //  A floating pane. Panes that share a `window` float as tabs in one
+    //  window, in the order of their entries, with one of them `isActive`;
+    //  every entry of a window has the window's monitor and rect. The window
+    //  of a pane floating alone is keyed by the pane's name.
+    struct Floating : Home
+    {
+        std::wstring  pane;
+        std::wstring  monitorKey;
+        RECT          rectDip  = {};
+        std::wstring  window;
+        bool          isActive = true;
+    };
+
+    struct AutoHidden : Home
+    {
+        std::wstring  pane;
+        DxuiDockSide  edge = DxuiDockSide::Left;
     };
 
     //  One monitor, as the application identifies it.
@@ -187,8 +187,9 @@ public:
     //  window for one of its own, and a pane floating alone moves.
     bool  Float       (const std::wstring & pane, const std::wstring & monitorKey, const RECT & rectDip);
 
-    //  A whole tab group into one window, `active` the tab shown, each pane
-    //  remembering the pane beside the group to dock back to.
+    //  A whole tab group into one window, `active` the selected tab. The home of
+    //  each pane is the pane beside the group. A group of one pane is floated
+    //  as Float does it.
     bool  FloatGroup  (const std::vector<std::wstring> & panes, const std::wstring & active,
                        const std::wstring & monitorKey, const RECT & rectDip);
 
@@ -259,6 +260,7 @@ private:
 
     bool          Detach             (const std::wstring & pane);
     void          Split              (Node & group, std::unique_ptr<Node> added, DxuiDockSide side);
+    Home          GetHome            (const std::wstring & pane) const;
     std::wstring  GetNeighbor        (const std::wstring & pane) const;
     std::wstring  GetNeighborOutside (const std::vector<std::wstring> & panes) const;
     std::wstring  MakeWindowKey      (const std::wstring & preferred) const;

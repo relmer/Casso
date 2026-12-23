@@ -7,6 +7,7 @@
 #include "resource.h"
 #include "Core/TextEncoding.h"
 #include "Shell/CpuManager.h"
+#include "Shell/MachineStorage.h"
 #include "Debugger/Reverse/InputJournal.h"
 #include "Core/JsonParser.h"
 #include "Core/JsonValue.h"
@@ -131,7 +132,8 @@ void CpuCommandDispatcher::Dispatch (const EmulatorCommand & cmd, const CpuComma
 
         case IDM_DISK_WP1:
         case IDM_DISK_WP2:
-            hr = targets.disks.ToggleImageWriteProtect ((cmd.id == IDM_DISK_WP1) ? 0 : 1);
+            // The payload is a second Disk II card's slot, empty for slot 6.
+            hr = targets.disks.ToggleImageWriteProtect (cmd.payload.empty() ? 6 : std::atoi (cmd.payload.c_str()), (cmd.id == IDM_DISK_WP1) ? 0 : 1);
             IGNORE_RETURN_VALUE (hr, S_OK);
             break;
 
@@ -293,7 +295,10 @@ void CpuCommandDispatcher::Dispatch (const EmulatorCommand & cmd, const CpuComma
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-bool CpuCommandDispatcher::TryGetJournalInput (const EmulatorCommand & cmd, InputRecord & input)
+bool CpuCommandDispatcher::TryGetJournalInput (
+    const EmulatorCommand  & cmd,
+    InputRecord            & input,
+    const MachineStorage   * storage)
 {
     bool  isInput = true;
 
@@ -356,6 +361,12 @@ bool CpuCommandDispatcher::TryGetJournalInput (const EmulatorCommand & cmd, Inpu
         case IDM_DISK_WP2:
             input.kind  = InputKind::ImageWriteProtect;
             input.value = (cmd.id == IDM_DISK_WP1) ? 0 : 1;
+            input.SetDiskBay (cmd.payload.empty() ? InputRecord::kMainDiskBay : std::atoi (cmd.payload.c_str()));
+            break;
+
+        case IDM_FLOPPY35_INSERT:
+        case IDM_FLOPPY35_EJECT:
+            isInput = TryGetSlotDisk (cmd, storage, input);
             break;
 
         default:
@@ -364,6 +375,60 @@ bool CpuCommandDispatcher::TryGetJournalInput (const EmulatorCommand & cmd, Inpu
     }
 
     return isInput;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  TryGetSlotDisk
+//
+//  "<slot> <drive> <path>" for an insert and "<slot> <drive>" for an eject,
+//  of a second Disk II card's drive or a 3.5-inch drive. Slot 0 is a //c's
+//  disk port. A slot and drive the machine doesn't have is not an input.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool CpuCommandDispatcher::TryGetSlotDisk (
+    const EmulatorCommand  & cmd,
+    const MachineStorage   * storage,
+    InputRecord            & input)
+{
+    int   slot     = 0;
+    int   drive    = 0;
+    int   consumed = 0;
+    int   fields   = sscanf_s (cmd.payload.c_str(), "%d %d %n", &slot, &drive, &consumed);
+    bool  isInsert = cmd.id == IDM_FLOPPY35_INSERT;
+    bool  isKnown  = fields == 2 && storage != nullptr;
+    bool  isSecond = isKnown && slot != InputRecord::kMainDiskBay && storage->FindDiskController (slot) != nullptr;
+    bool  is35     = isKnown && !isSecond && storage->FindFloppy35 (slot, drive) != nullptr;
+
+
+
+    if (isSecond)
+    {
+        input.kind = isInsert ? InputKind::DiskMount : InputKind::DiskEject;
+        input.SetDiskBay (slot);
+    }
+    else if (is35)
+    {
+        input.kind   = isInsert ? InputKind::Floppy35Mount : InputKind::Floppy35Eject;
+        input.detail = static_cast<uint16_t> (slot << InputRecord::kDiskBayShift);
+    }
+
+    if (isSecond || is35)
+    {
+        input.value = static_cast<Byte> (drive);
+    }
+
+    if ((isSecond || is35) && isInsert)
+    {
+        input.payload = cmd.payload.substr ((size_t) consumed);
+    }
+
+    return isSecond || is35;
 }
 
 

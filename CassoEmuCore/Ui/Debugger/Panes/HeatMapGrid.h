@@ -76,7 +76,7 @@ public:
     void   ZoomTo              (int cellPx);
     void   ApplyCellPx         (int cellPx, POINT point);
     void   ResetZoom           ();
-    void   ShowAddress         (Word address);
+    bool   ShowAddress         (Word address);
     void   ScrollBy            (int dy);
     void   ScrollToPlace       (const HeatMapBands::Place & place);
 

@@ -55,6 +55,17 @@ public:
 
         AssertSucceeded (DiskSourceFormat::GetSourceFormatByExtension ("foo.WOZ", fmt));
         Assert::IsTrue (fmt == DiskFormat::Woz);
+
+        AssertSucceeded (DiskSourceFormat::GetSourceFormatByExtension ("foo.D13", fmt));
+        Assert::IsTrue (fmt == DiskFormat::D13);
+    }
+
+    TEST_METHOD (ClassifyLoadFailure_A140KD13_GivesTheSizeOfAThirteenSectorImage)
+    {
+        MountDiagnosis  diagnosis = DiskSourceFormat::ClassifyLoadFailure (DiskFormat::D13, vector<Byte> (143360, 0));
+
+        Assert::IsTrue (diagnosis.failure == MountFailure::WrongSizeForFormat);
+        Assert::AreEqual (string ("is not a valid .d13 image. File size is 143,360 bytes but should be 116,480 bytes"), diagnosis.Describe());
     }
 
     TEST_METHOD (GetSourceFormatByExtension_UnknownReturnsFail)

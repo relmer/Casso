@@ -227,7 +227,7 @@ Byte Apple2eKeyboard::PeekButton (Word address) const
     }
     else if (m_mouse != nullptr)
     {
-        return m_mouse->ReadButton();
+        return m_mouse->PeekButton();
     }
     else
     {

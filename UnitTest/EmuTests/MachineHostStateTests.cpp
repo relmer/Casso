@@ -2,6 +2,7 @@
 
 #include "TestMachine.h"
 #include "HResultAssert.h"
+#include "Audio/DriveAudioMixer.h"
 #include "Core/StateReader.h"
 #include "Core/StateWriter.h"
 #include "Devices/BlockDevice/AppleScsiCard.h"
@@ -11,8 +12,12 @@
 #include "Devices/Floppy35/Gcr35Track.h"
 #include "Devices/RomDevice.h"
 #include "FakeDiskFileIo.h"
+#include "Machines/Apple2/Common/Disk2AudioSource.h"
+#include "Machines/Apple2/Common/Disk2Controller.h"
 #include "Machines/Apple2/Common/NibbleFormat.h"
+#include "Core/StateHash.h"
 #include "Core/TextEncoding.h"
+#include "Shell/MachineRomIdentity.h"
 
 using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 
@@ -21,6 +26,7 @@ static constexpr uint64_t  s_kFrameCycles       = 17030;
 static constexpr uint64_t  s_kWarmupFrames      = 30;
 static constexpr uint64_t  s_kRunFrames         = 20;
 static constexpr int       s_kDiskSlot          = 6;
+static constexpr int       s_kSecondDiskSlot    = 5;
 static constexpr int       s_kDiskDrive         = 0;
 static constexpr int       s_kMockingboardSlot  = 4;
 static constexpr size_t    s_kPatternStep       = 7;
@@ -85,6 +91,88 @@ public:
         machine.GetRunner().RunCycles (s_kWarmupFrames * s_kFrameCycles);
 
         CheckRunRepeats (machine, L"Apple2e with a disk");
+    }
+
+
+    //  With Disk II cards in slots 5 and 6, a disk spinning in slot 5 repeats
+    //  its run from a loaded state, and each controller reads its bay's disk.
+    TEST_METHOD (RunningFromALoadedStateRepeatsTheRunOfASecondDiskCard)
+    {
+        TestMachine  machine ("Apple2e", TestMachine::Slots::DiskOnly, [] (MachineConfig & config, MachineBuildServices &)
+        {
+            SlotConfig  second = config.slots.front();
+
+            second.slot = s_kSecondDiskSlot;
+            config.slots.push_back (second);
+        });
+        Disk2Controller  * second = machine.GetStorage().FindDiskController (s_kSecondDiskSlot);
+        HRESULT            hr     = S_OK;
+
+
+
+        Assert::IsNotNull (second);
+
+        MountPatternDisk (machine);
+
+        hr = machine.GetDiskStore().MountFromBytes (s_kSecondDiskSlot, s_kDiskDrive, "second.dsk", DiskFormat::Dsk, std::vector<Byte> (NibbleFormat::kImageByteSize, 0xA5));
+        AssertSucceeded (hr, L"MountFromBytes");
+
+        // Slot 6 boots first, then slot 5's boot ROM reads its disk.
+        machine.GetRunner().RunCycles (s_kWarmupFrames * s_kFrameCycles);
+        machine.GetCpu()->SetPC ((Word) (0xC000 + s_kSecondDiskSlot * 0x100));
+        machine.GetRunner().RunCycles (s_kWarmupFrames * s_kFrameCycles);
+        Assert::IsTrue (second->GetLines().IsMotorOn(), L"the second card's drive turns");
+
+        CheckRunRepeats (machine, L"Apple2e with two disk cards");
+
+        Assert::IsTrue (second->GetDrive (s_kDiskDrive).GetDisk() == machine.GetDiskStore().GetImage (s_kSecondDiskSlot, s_kDiskDrive), L"slot 5 reads its disk");
+        Assert::IsTrue (machine.GetRefs().diskController->GetDrive (s_kDiskDrive).GetDisk() == machine.GetDiskStore().GetImage (s_kDiskSlot, s_kDiskDrive), L"slot 6 reads its disk");
+    }
+
+
+    //  Muting detaches the sound sink of each Disk II card, and unmuting puts
+    //  each one back.
+    TEST_METHOD (MutingSilencesEveryDiskCard)
+    {
+        DriveAudioMixer                                 mixer;
+        std::vector<std::unique_ptr<Disk2AudioSource>>  sources;
+        TestMachine                                     machine ("Apple2e", TestMachine::Slots::DiskOnly, [&] (MachineConfig & config, MachineBuildServices & services)
+        {
+            SlotConfig  second;
+
+            second.slot   = s_kSecondDiskSlot;
+            second.device = kpszDiskIiDevice;
+            config.slots.push_back (second);
+
+            services.driveAudioMixer  = &mixer;
+            services.diskAudioSources = &sources;
+        });
+        std::vector<IDriveAudioSink *>  live;
+        size_t                          i = 0;
+
+
+
+        for (Disk2Controller * controller : machine.GetRefs().diskControllers)
+        {
+            live.push_back (controller->GetSignals().GetAudioSink());
+            Assert::IsNotNull (live.back());
+        }
+
+        Assert::AreEqual<size_t> (2, live.size());
+
+        machine.GetOutputMute().SetMuted (true);
+
+        for (Disk2Controller * controller : machine.GetRefs().diskControllers)
+        {
+            Assert::IsNull (controller->GetSignals().GetAudioSink());
+        }
+
+        machine.GetOutputMute().SetMuted (false);
+
+        for (Disk2Controller * controller : machine.GetRefs().diskControllers)
+        {
+            Assert::IsTrue (controller->GetSignals().GetAudioSink() == live[i++]);
+        }
     }
 
 
@@ -376,6 +464,72 @@ public:
         Assert::IsTrue (patched, L"the slot 6 ROM must take a patch");
 
         Assert::AreNotEqual<uint64_t> (second, machine.GetRomIdentity(), L"and so does a patched slot ROM");
+    }
+
+
+    //  A slot page as MachineBuilder installs firmware in it.
+    static std::vector<Byte> MakeFirmwarePage (const std::vector<Byte> & firmware)
+    {
+        constexpr size_t   kPageSize = 0x100;
+        constexpr Byte     kFill     = 0xFF;
+        std::vector<Byte>  page      = firmware;
+
+
+
+        page.resize (kPageSize, kFill);
+
+        return page;
+    }
+
+
+    //  A state saved before an update to Casso's firmware for a card loads
+    //  after it: two revisions with one ID have the same identity. A page
+    //  that is neither, as after a debugger patch, has another.
+    TEST_METHOD (ARevisionOfCassosFirmware_HasTheSameRomIdentity)
+    {
+        constexpr uint32_t                         kId      = 0x12345678;
+        std::vector<Byte>                          oldPage  = MakeFirmwarePage ({ 0x4C, 0x0D, 0xC1 });
+        std::vector<Byte>                          newPage  = MakeFirmwarePage ({ 0x18, 0x90, 0x0A, 0x60 });
+        std::vector<MachineRomIdentity::Firmware>  oldBuild = { { kId, { 0x4C, 0x0D, 0xC1 } } };
+        std::vector<MachineRomIdentity::Firmware>  newBuild = { { kId, { 0x18, 0x90, 0x0A, 0x60 } } };
+        uint64_t                                   before   = 0;
+        uint64_t                                   after    = 0;
+
+
+
+        before = MachineRomIdentity::HashImage (StateHash::kSeed, oldPage.data(), oldPage.size(), oldBuild);
+        after  = MachineRomIdentity::HashImage (StateHash::kSeed, newPage.data(), newPage.size(), newBuild);
+        Assert::AreEqual<uint64_t> (before, after, L"the page before the update and after it");
+
+        newPage.back() = 0;
+        after          = MachineRomIdentity::HashImage (StateHash::kSeed, newPage.data(), newPage.size(), newBuild);
+        Assert::AreNotEqual<uint64_t> (before, after, L"a patched page");
+    }
+
+
+    //  A machine's page for each card is found in the list, by its ID and not
+    //  its bytes, and no two IDs are the same.
+    TEST_METHOD (EachOfCassosFirmwares_IsHashedAsItsId)
+    {
+        std::vector<MachineRomIdentity::Firmware>  firmwares = MachineRomIdentity::GetFirmwares();
+        std::set<uint64_t>                         hashes;
+
+
+
+        Assert::IsFalse (firmwares.empty());
+
+        for (const MachineRomIdentity::Firmware & firmware : firmwares)
+        {
+            std::vector<Byte>  page = MakeFirmwarePage (firmware.bytes);
+            uint64_t           hash = MachineRomIdentity::HashImage (StateHash::kSeed, page.data(), page.size(), firmwares);
+
+
+
+            Assert::AreEqual<uint64_t> (StateHash::Hash (reinterpret_cast<const Byte *> (&firmware.id), sizeof (firmware.id)), hash);
+            hashes.insert (hash);
+        }
+
+        Assert::AreEqual (firmwares.size(), hashes.size(), L"each has a separate ID");
     }
 
 

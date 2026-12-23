@@ -263,5 +263,30 @@ namespace DebuggerTests
             rig.target.memory[kRc0 + 4] = 0x13;
             Assert::IsTrue  (IsMet (rig, "RC4 == 13"), L"read again at each evaluation");
         }
+
+
+
+        //  A C global called `x` is a C variable and a symbol. In a condition
+        //  the letter is the X register all the same.
+        TEST_METHOD (ARegisterLetterInAConditionIsTheRegister)
+        {
+            Rig                          rig;
+            DebugFile                    file;
+            std::shared_ptr<CDebugInfo>  info = std::make_shared<CDebugInfo>();
+
+
+
+            info->variables.push_back ({ .name = "x", .scope = CVariableScope::Global });
+            file.cDebugInfo = info;
+            rig.session.GetFiles().SetDebugFile (std::move (file), L"C:\\Work\\calls.sys.elf");
+            rig.session.GetSymbols().Add (SymbolTableId::User, "x", 0x2010);
+
+            rig.target.registers.x = 5;
+            Assert::IsTrue  (IsMet (rig, "x == 5"));
+            Assert::IsTrue  (IsMet (rig, "X == 5"));
+
+            rig.target.registers.x = 6;
+            Assert::IsFalse (IsMet (rig, "x == 5"));
+        }
     };
 }

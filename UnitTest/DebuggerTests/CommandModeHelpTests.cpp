@@ -192,7 +192,7 @@ namespace DebuggerTests
                         MonitorState        state;
                         MonitorParseResult  monitor = MonitorParser::Parse ("/" + name, state);
 
-                        Assert::AreEqual (name, monitor.appleWinLine, Widen ("Monitor /" + name).c_str());
+                        Assert::AreEqual (name, monitor.cassoLine, Widen ("Monitor /" + name).c_str());
                         ++checked;
                     }
                 }

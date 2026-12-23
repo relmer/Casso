@@ -32,6 +32,9 @@ public:
     //  The state of the find on the machine's thread, from each snapshot.
     void  Apply (const TraceFindState & state);
 
+    //  The trace pane's columns, which a find searches the visible ones of.
+    void  SetLayout (TraceLayout layout) { m_layout = layout; }
+
     //  The find box's text for a state.
     static std::wstring  GetStatusText (const TraceFindState & state);
 
@@ -58,4 +61,5 @@ private:
     uint64_t                                       m_nextId    = 1;
     TraceFindState                                 m_state;            // the last find's, as last reported
     bool                                           m_isStarted = false; // m_state is of a find started here, not of a search as typed
+    TraceLayout                                    m_layout    = TraceLayout::Casso;
 };

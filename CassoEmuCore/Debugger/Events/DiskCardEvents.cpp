@@ -1,0 +1,390 @@
+#include "Pch.h"
+
+#include "Debugger/Events/DiskCardEvents.h"
+#include "Debugger/Events/MachineEventFeed.h"
+#include "Machines/Apple2/Common/Disk2Controller.h"
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Constructor
+//
+////////////////////////////////////////////////////////////////////////////////
+
+DiskCardEvents::DiskCardEvents (MachineEventFeed & feed, Disk2Controller & controller) :
+    m_feed       (feed),
+    m_controller (controller),
+    m_drive      (controller.GetLines().GetActiveDrive())
+{
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Emit
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DiskCardEvents::Emit (
+    Disk2EventType                type,
+    int                           drive,
+    const Disk2Event::Payload   & payload,
+    std::span<const Byte>         bytes)
+{
+    m_feed.EmitDisk (type, m_controller.GetSlot(), drive, payload, bytes);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  OnMotorCommandOn
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DiskCardEvents::OnMotorCommandOn()
+{
+    Emit (Disk2EventType::MotorCommandOn, m_drive, {});
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  OnMotorEngaged
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DiskCardEvents::OnMotorEngaged()
+{
+    Emit (Disk2EventType::MotorEngaged, m_drive, {});
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  OnMotorCommandOff
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DiskCardEvents::OnMotorCommandOff()
+{
+    Emit (Disk2EventType::MotorCommandOff, m_drive, {});
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  OnMotorDisengaged
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DiskCardEvents::OnMotorDisengaged()
+{
+    Emit (Disk2EventType::MotorDisengaged, m_drive, {});
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  OnHeadStep
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DiskCardEvents::OnHeadStep (int prevQt, int newQt)
+{
+    Disk2Event::Payload  payload = {};
+
+
+
+    payload.step = { prevQt, newQt };
+
+    Emit (Disk2EventType::HeadStep, m_drive, payload);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  OnHeadBump
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DiskCardEvents::OnHeadBump (int atQt)
+{
+    Disk2Event::Payload  payload = {};
+
+
+
+    payload.bump = { atQt };
+
+    Emit (Disk2EventType::HeadBump, m_drive, payload);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  OnAddressMark
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DiskCardEvents::OnAddressMark (int track, int sector, int volume)
+{
+    Disk2Event::Payload  payload = {};
+
+
+
+    payload.addrMark = { track, sector, volume };
+
+    Emit (Disk2EventType::AddrMark, m_drive, payload);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  OnDataMarkRead
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DiskCardEvents::OnDataMarkRead (int track, int sector, int volume, std::span<const Byte> bytes)
+{
+    Disk2Event::Payload  payload = {};
+
+
+
+    payload.dataMark = { track, sector, volume, (int) bytes.size() };
+
+    Emit (Disk2EventType::DataRead, m_drive, payload, bytes);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  OnDataMarkWrite
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DiskCardEvents::OnDataMarkWrite (int track, int sector, int volume, std::span<const Byte> bytes)
+{
+    Disk2Event::Payload  payload = {};
+
+
+
+    payload.dataMark = { track, sector, volume, (int) bytes.size() };
+
+    Emit (Disk2EventType::DataWrite, m_drive, payload, bytes);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  OnReadStall
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DiskCardEvents::OnReadStall (int quarterTrack)
+{
+    Disk2Event::Payload  payload = {};
+
+
+
+    payload.bump = { quarterTrack };
+
+    Emit (Disk2EventType::ReadStall, m_drive, payload);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  OnAddressChecksumError
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DiskCardEvents::OnAddressChecksumError (int track, int sector, int volume)
+{
+    Disk2Event::Payload  payload = {};
+
+
+
+    payload.addrMark = { track, sector, volume };
+
+    Emit (Disk2EventType::AddrChecksumError, m_drive, payload);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  OnDataChecksumError
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DiskCardEvents::OnDataChecksumError (int track, int sector, int volume, std::span<const Byte> bytes)
+{
+    Disk2Event::Payload  payload = {};
+
+
+
+    payload.dataMark = { track, sector, volume, (int) bytes.size() };
+
+    Emit (Disk2EventType::DataChecksumError, m_drive, payload, bytes);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  OnDataFieldCutOff
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DiskCardEvents::OnDataFieldCutOff (int track, int sector, int volume)
+{
+    Disk2Event::Payload  payload = {};
+
+
+
+    payload.addrMark = { track, sector, volume };
+
+    Emit (Disk2EventType::DataCutOff, m_drive, payload);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  OnDataWithoutAddress
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DiskCardEvents::OnDataWithoutAddress (std::span<const Byte> bytes)
+{
+    Disk2Event::Payload  payload = {};
+
+
+
+    payload.dataMark = { -1, -1, -1, (int) bytes.size() };
+
+    Emit (Disk2EventType::DataNoAddress, m_drive, payload, bytes);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  OnWriteProtected
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DiskCardEvents::OnWriteProtected()
+{
+    Emit (Disk2EventType::WriteProtected, m_drive, Disk2Event::Payload {});
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  OnDriveSelect
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DiskCardEvents::OnDriveSelect (int drive)
+{
+    Disk2Event::Payload  payload = {};
+
+
+
+    m_drive       = drive;
+    payload.drive = { drive };
+
+    Emit (Disk2EventType::DriveSelect, drive, payload);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  OnDiskInserted
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DiskCardEvents::OnDiskInserted (int drive)
+{
+    Disk2Event::Payload  payload = {};
+
+
+
+    payload.drive = { drive };
+
+    Emit (Disk2EventType::DiskInserted, drive, payload);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  OnDiskEjected
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DiskCardEvents::OnDiskEjected (int drive)
+{
+    Disk2Event::Payload  payload = {};
+
+
+
+    payload.drive = { drive };
+
+    Emit (Disk2EventType::DiskEjected, drive, payload);
+}

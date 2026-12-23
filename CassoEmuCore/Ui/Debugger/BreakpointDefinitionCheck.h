@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Pch.h"
+#include "Debugger/CommandModeHelp.h"
 #include "Ui/Debugger/DebuggerViewState.h"
 
 
@@ -28,6 +29,11 @@ public:
     //  being edited, which is no duplicate of itself.
     static std::string  GetError (const BreakpointDefinition & definition, const DebuggerViewSnapshot & snapshot, std::optional<int> editedId);
 
+    //  Why a condition typed alone, such as a trace filter, can't be used:
+    //  it can't be read, or it has a name that is no register, number or
+    //  symbol. Nothing for one that can, and for blank text.
+    static std::string  GetConditionError (const std::string & text, const DebuggerViewSnapshot & snapshot);
+
 private:
     //  The snapshot as an expression context: the registers and memory as
     //  zero, the flags and the disk values as zero, and the snapshot's
@@ -37,10 +43,11 @@ private:
     public:
         explicit SnapshotContext (const DebuggerViewSnapshot & snapshot) : m_snapshot (snapshot) {}
 
-        bool  TryGetRegister   (const std::string & name, Word & value) const override;
-        bool  TryPeek          (Word address, Byte & value) const override;
-        bool  TryResolveSymbol (const std::string & name, Word & address) const override;
-        bool  IsCExpression    (const std::string & text) const override;
+        bool          TryGetRegister   (const std::string & name, Word & value) const override;
+        bool          TryPeek          (Word address, Byte & value) const override;
+        bool          TryResolveSymbol (const std::string & name, Word & address) const override;
+        bool          IsCExpression    (const std::string & text) const override;
+        NumberSyntax  GetNumberSyntax  () const override { return CommandModeHelp::GetNumberSyntax (m_snapshot.mode); }
 
     private:
         const DebuggerViewSnapshot  & m_snapshot;

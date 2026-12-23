@@ -41,8 +41,14 @@ public:
     HRESULT  SaveState     (StateWriter & writer) const override;
     HRESULT  LoadState     (StateReader & reader) override;
     HRESULT  CopyForReplay (ReplayBlockMedia & outCopy) override;
+    bool     IsInMemory    () const override { return m_fileIo == nullptr; }
+
+    //  The file is written only when its tracks differ from the disk's.
+    HRESULT  ReturnToFile  (IDiskFileIo & fileIo) override;
 
 private:
+    static bool  IsSameTracks (const DiskImage & a, const DiskImage & b);
+
     DiskImage                                 m_image;
     std::shared_ptr<const std::vector<Byte>>  m_bytes;
     IDiskFileIo                             * m_fileIo      = nullptr;

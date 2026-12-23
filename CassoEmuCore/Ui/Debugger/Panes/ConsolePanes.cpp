@@ -890,7 +890,7 @@ void CommandLine::Configure()
     m_box->SetHwnd         (m_paneRouting.GetOwnerHwnd());
     m_box->SetTextRenderer (m_paneWindow.GetTextRenderer());
     m_box->SetMaxLength    (256);
-    m_box->SetPrompt       (ConsoleModeBar::GetPromptText (CommandMode::AppleWin));
+    m_box->SetPrompt       (CommandModeBar::GetPromptText (CommandMode::AppleWin));
     m_box->SetPlaceholder  (L"Command (Enter to run, HELP for help)");
 
     //  The gray text follows each key typed, not the next frame, or it shows
@@ -922,8 +922,8 @@ void CommandLine::Configure()
 
 void CommandLine::Apply (const DebuggerViewSnapshot & snapshot)
 {
-    m_box->SetPrompt      (ConsoleModeBar::GetPromptText (snapshot.mode));
-    m_box->SetPlaceholder (std::format (L"Command (Enter to run, {} for help)", ConsoleModeBar::GetHelpCommand (snapshot.mode)));
+    m_box->SetPrompt      (CommandModeBar::GetPromptText (snapshot.mode));
+    m_box->SetPlaceholder (std::format (L"Command (Enter to run, {} for help)", CommandModeBar::GetHelpCommand (snapshot.mode)));
 
     m_completion.SetMode (snapshot.mode);
 
@@ -1337,216 +1337,6 @@ void CommandLine::SaveHistory()
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  ConsoleModeBar::ConsoleModeBar
-//
-////////////////////////////////////////////////////////////////////////////////
-
-ConsoleModeBar::ConsoleModeBar (const DebuggerPaneParts & parts) :
-    m_paneBars     (parts.bars),
-    m_paneCommands (parts.commands),
-    m_latest       (parts.latest),
-    m_bar          (parts, DebuggerLayout::kConsole, L"Console commands")
-{
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  ConsoleModeBar::~ConsoleModeBar
-//
-////////////////////////////////////////////////////////////////////////////////
-
-ConsoleModeBar::~ConsoleModeBar() = default;
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  ConsoleModeBar::Configure
-//
-////////////////////////////////////////////////////////////////////////////////
-
-void ConsoleModeBar::Configure()
-{
-    DxuiToolbar::Entry  label;
-    DxuiToolbar::Entry  dialect;
-
-
-
-    m_label = std::make_unique<ToolbarLabelEntry> (L"Mode:");
-
-    label.command       = m_label->GetCommand();
-    label.custom        = m_label.get();
-    label.pinned        = true;
-
-    m_dialect        = std::make_shared<DxuiCommand>();
-    m_dialect->id    = kDialectEntry;
-    m_dialect->label = GetModeLabel (L"AppleWin");
-    m_dialect->tip   = L"Choose the command mode for the console and the memory Address box";
-
-    dialect.command       = m_dialect;
-    dialect.kind          = DxuiToolbar::Kind::DropDown;
-    dialect.pinned        = true;
-
-    m_bar.Configure();
-    m_bar.GetBar()->SetEntries ({ label, dialect, m_paneBars.GetFindEntry (DebuggerLayout::kConsole) });
-    m_bar.SetOnPress ([this] { SetMenus(); });
-
-    SetMenus();
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  ConsoleModeBar::GetModeChoices
-//
-//  Only the order is the drop-down's; the mode a choice sets, and so the
-//  name saved for it, is the same.
-//
-////////////////////////////////////////////////////////////////////////////////
-
-const std::vector<ConsoleModeBar::ModeChoice> & ConsoleModeBar::GetModeChoices()
-{
-    static const std::vector<ModeChoice>  kChoices =
-    {
-        { CommandMode::AppleWin,  L"AppleWin"  },
-        { CommandMode::Casso,     L"Casso"     },
-        { CommandMode::GSSquared, L"GSSquared" },
-        { CommandMode::Monitor,   L"Monitor"   },
-        { CommandMode::WinDbg,    L"WinDbg"    },
-    };
-
-
-
-    return kChoices;
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  ConsoleModeBar::SetMenus
-//
-//  A pick changes the mode and nothing more: the prompt has the new one, and
-//  the console gains no MODE line the user never typed. The entry is as wide
-//  as its text, so a new mode lays the strip out again.
-//
-////////////////////////////////////////////////////////////////////////////////
-
-void ConsoleModeBar::SetMenus()
-{
-    const DebuggerViewSnapshot      * snapshot = m_latest.Get();
-    std::vector<DxuiPopupMenuItem>    modes;
-    std::wstring                      before   = m_dialect->label;
-
-
-
-    for (const auto & [mode, label] : GetModeChoices())
-    {
-        CommandMode  target  = mode;
-        bool         current = (snapshot != nullptr) && snapshot->mode == mode;
-
-        if (current || (snapshot == nullptr && mode == CommandMode::AppleWin))
-        {
-            m_dialect->label = GetModeLabel (label);
-        }
-
-        modes.push_back (DxuiPopupMenuItem::ForCommand (DebuggerMenuCommand::Make (label, current, [this, target]
-        {
-            DebuggerAction  action = SessionActions::GetSetMode (target, m_latest.GetMode());
-
-
-
-            action.quiet = true;
-            m_paneCommands.RunAction (action);
-        })));
-    }
-
-    m_bar.GetBar()->SetDropDownItems (kDialectEntry, std::move (modes));
-
-    if (m_dialect->label != before)
-    {
-        m_bar.Place();
-    }
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  ConsoleModeBar::GetModeLabel
-//
-////////////////////////////////////////////////////////////////////////////////
-
-std::wstring ConsoleModeBar::GetModeLabel (const wchar_t * mode)
-{
-    return std::wstring (mode);
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  ConsoleModeBar::GetPromptText
-//
-////////////////////////////////////////////////////////////////////////////////
-
-std::wstring ConsoleModeBar::GetPromptText (CommandMode mode)
-{
-    switch (mode)
-    {
-    case CommandMode::Monitor:   return L"Monitor>";
-    case CommandMode::GSSquared: return L"GSSquared>";
-    case CommandMode::WinDbg:    return L"WinDbg>";
-    case CommandMode::Casso:     return L"Casso>";
-    default:                     return L"AppleWin>";
-    }
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  ConsoleModeBar::GetHelpCommand
-//
-//  Monitor mode runs HELP through its slash, as it runs every AppleWin
-//  command.
-//
-////////////////////////////////////////////////////////////////////////////////
-
-std::wstring ConsoleModeBar::GetHelpCommand (CommandMode mode)
-{
-    switch (mode)
-    {
-    case CommandMode::Monitor:   return L"/HELP";
-    case CommandMode::GSSquared: return L"help";
-    case CommandMode::WinDbg:    return L".help";
-    default:                     return L"HELP";
-    }
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
 //  ConsolePane::ConsolePane
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -1554,7 +1344,7 @@ std::wstring ConsoleModeBar::GetHelpCommand (CommandMode mode)
 ConsolePane::ConsolePane (const DebuggerPaneParts & parts) :
     m_output      (parts),
     m_commandLine (parts, m_output),
-    m_modeBar     (parts)
+    m_modeBar     (parts, DebuggerLayout::kConsole, L"Console commands", L"Choose the command mode for the console and the memory Address box")
 {
 }
 

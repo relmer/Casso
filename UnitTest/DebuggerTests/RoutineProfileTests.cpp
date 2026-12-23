@@ -145,6 +145,26 @@ namespace DebuggerTests
 
         //  A routine that pulls its return address returns from its caller:
         //  it ends with the pulls, and the RTS ends the caller.
+        //  Applesoft resets the stack with LDX #$F8, TXS from wherever it
+        //  is. From a deep stack that is a rise of more than half the page,
+        //  and it ends the routines open below it.
+        TEST_METHOD (ATxsFromADeepStackEndsTheOpenRoutines)
+        {
+            Feed  feed;
+
+
+
+            feed.Run (0x0300, RoutineProfile::kJsr, 6, 0x70);
+            feed.Run (0x0500, kLda, 2, 0x70);
+            feed.Run (0x0502, RoutineProfile::kTxs, 2, 0xF8);
+            feed.Run (0x0503, kLda, 2, 0xF8);
+
+            Assert::AreEqual ((uint64_t) 4, feed.profile.GetNodes()[(size_t) FindNode (feed.profile, 0x0500)].self, L"the load and the TXS");
+            Assert::AreEqual ((uint64_t) 8, feed.profile.GetNodes()[0].self, L"the JSR, and the load after the stack was reset");
+        }
+
+
+
         TEST_METHOD (PullingTheReturnAddressEndsTheRoutine)
         {
             Feed  feed;
@@ -475,10 +495,16 @@ namespace DebuggerTests
             symbols.Add (SymbolTableId::User, "NEWSTT", 0xD7D2);
 
             Assert::IsTrue   (symbols.TryFindNearestName (0xD7D5, 64, name));
-            Assert::AreEqual (std::string ("NEWSTT+3"), name);
+            Assert::AreEqual (std::string ("NEWSTT+$3"), name);
             Assert::IsTrue   (symbols.TryFindNearestName (0xD7D2, 64, name));
             Assert::AreEqual (std::string ("NEWSTT"), name);
             Assert::IsFalse  (symbols.TryFindNearestName (0xD900, 64, name), L"too far past it");
+
+            //  A built-in name for a memory location is no routine.
+            symbols.Add (SymbolTableId::Main, "MSLOT", 0x07F8);
+            Assert::IsTrue   (symbols.TryFindNearestName (0x07F8, 0x100, name));
+            Assert::AreEqual (std::string ("MSLOT"), name);
+            Assert::IsFalse  (symbols.TryFindNearestName (0x0820, 0x100, name), L"code past it is not labeled from it");
 
             data.topAddresses = { { 0xD7D5, "NEWSTT+3", 12345 } };
 

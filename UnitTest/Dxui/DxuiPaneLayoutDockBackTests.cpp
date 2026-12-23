@@ -315,5 +315,117 @@ namespace DxuiPaneLayoutDockBackTests
             Assert::IsTrue   (older.DockBack (L"code"));
             Assert::IsTrue   (older.GetGroup (L"console") == std::vector<std::wstring> { L"console", L"regs", L"code" });
         }
+
+
+        static void AssertSameRect (const RECT & before, const RECT & after)
+        {
+            Assert::AreEqual (before.left,   after.left);
+            Assert::AreEqual (before.top,    after.top);
+            Assert::AreEqual (before.right,  after.right);
+            Assert::AreEqual (before.bottom, after.bottom);
+        }
+
+
+        //  regs alone at the left, a third of the way across.
+        static DxuiPaneLayout MakeLoneLeftPane()
+        {
+            constexpr float  kRatio = 0.3f;
+            DxuiPaneLayout   layout = MakeSample();
+
+
+
+            layout.DockToSide (L"regs", L"code", DxuiDockSide::Left);
+
+            for (const DxuiPaneLayout::SplitRect & split : layout.ArrangeSplits (s_kArea, nullptr, nullptr))
+            {
+                Assert::IsTrue (layout.SetRatio (split.path, kRatio));
+            }
+
+            return layout;
+        }
+
+
+        TEST_METHOD (ALoneFloatingPaneDocksBackToItsSideAndRatio)
+        {
+            DxuiPaneLayout  layout = MakeLoneLeftPane();
+            RECT            before = GetRectOf (layout, L"regs");
+
+
+
+            Assert::IsTrue   (layout.Float    (L"regs", L"mon1", RECT { 10, 20, 310, 220 }));
+            Assert::IsTrue   (layout.Float    (L"regs", L"mon1", RECT { 50, 60, 350, 260 }), L"moved while it floats");
+            Assert::IsTrue   (layout.DockBack (L"regs"));
+
+            Assert::AreEqual ((size_t) 1, layout.GetGroup (L"regs").size(), L"alone again, not a tab beside code");
+            AssertSameRect   (before, GetRectOf (layout, L"regs"));
+        }
+
+
+        //  A drag of a pane's title floats its whole group, which for a pane
+        //  alone is a group of one.
+        TEST_METHOD (AGroupOfOneDocksBackToItsSideAndRatio)
+        {
+            DxuiPaneLayout  layout = MakeLoneLeftPane();
+            RECT            before = GetRectOf (layout, L"regs");
+
+
+
+            Assert::IsTrue   (layout.FloatGroup ({ L"regs" }, L"regs", L"mon1", RECT { 10, 20, 310, 220 }));
+            Assert::IsTrue   (layout.DockBack   (L"regs"));
+
+            Assert::AreEqual ((size_t) 1, layout.GetGroup (L"regs").size());
+            AssertSameRect   (before, GetRectOf (layout, L"regs"));
+        }
+
+
+        TEST_METHOD (ALonePanesPlaceSurvivesHidingAndFloatingInEitherOrder)
+        {
+            DxuiPaneLayout  hiddenFirst  = MakeLoneLeftPane();
+            DxuiPaneLayout  floatedFirst = MakeLoneLeftPane();
+            RECT            before       = GetRectOf (hiddenFirst, L"regs");
+
+
+
+            Assert::IsTrue (hiddenFirst.AutoHide  (L"regs", DxuiDockSide::Left));
+            Assert::IsTrue (hiddenFirst.Float     (L"regs", L"mon1", RECT { 10, 20, 310, 220 }));
+            Assert::IsTrue (hiddenFirst.DockBack  (L"regs"));
+            AssertSameRect (before, GetRectOf (hiddenFirst, L"regs"));
+
+            Assert::IsTrue (floatedFirst.Float    (L"regs", L"mon1", RECT { 10, 20, 310, 220 }));
+            Assert::IsTrue (floatedFirst.AutoHide (L"regs", DxuiDockSide::Left));
+            Assert::IsTrue (floatedFirst.DockBack (L"regs"));
+            AssertSameRect (before, GetRectOf (floatedFirst, L"regs"));
+        }
+
+
+        //  The split is saved with the layout and read back. A layout saved
+        //  without it loads, and DockBack tabs the pane with its neighbor.
+        TEST_METHOD (ALoneFloatingPanesPlaceSurvivesTheText)
+        {
+            DxuiPaneLayout  layout   = MakeLoneLeftPane();
+            DxuiPaneLayout  restored;
+            DxuiPaneLayout  older;
+            RECT            before   = GetRectOf (layout, L"regs");
+            std::wstring    text;
+            size_t          at       = 0;
+
+
+
+            Assert::IsTrue   (layout.Float (L"regs", L"mon1", RECT { 10, 20, 310, 220 }));
+
+            text = layout.ToText();
+            at   = text.find (L" split left 0.3000 ");
+            Assert::IsTrue   (at != std::wstring::npos, L"the float line has the split");
+
+            Assert::IsTrue   (DxuiPaneLayout::TryParse (text, restored));
+            Assert::IsTrue   (restored.DockBack (L"regs"));
+            AssertSameRect   (before, GetRectOf (restored, L"regs"));
+
+            text.erase (at, text.find (L'\n', at) - at);
+
+            Assert::IsTrue   (DxuiPaneLayout::TryParse (text, older), L"a layout saved without the split");
+            Assert::IsTrue   (older.DockBack (L"regs"));
+            Assert::AreEqual ((size_t) 2, older.GetGroup (L"regs").size());
+        }
     };
 }

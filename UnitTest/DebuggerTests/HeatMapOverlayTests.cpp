@@ -167,6 +167,28 @@ namespace DebuggerTests
 
 
 
+        //  An address outside the ranges on the map has no cell, so the map
+        //  is not zoomed for it.
+        TEST_METHOD (AnAddressOffTheMapChangesNothing)
+        {
+            HeatMapView  view;
+            int          before = 0;
+
+
+
+            Place (view);
+            view.SetRanges ({ { L"Hi-res page 1", 0x2000, 0x2000 } });
+            Place (view);
+            before = view.GetCellPx();
+
+            Assert::IsFalse  (view.ShowAddress (0xC600));
+            Assert::AreEqual (before, view.GetCellPx());
+
+            Assert::IsTrue   (view.ShowAddress (0x2100));
+            Assert::AreEqual (HeatMapGrid::kMaxCellPx, view.GetCellPx());
+        }
+
+
         TEST_METHOD (ZoomedAllTheWayInACellShowsItsValueAndSecondLine)
         {
             HeatMapView           view;

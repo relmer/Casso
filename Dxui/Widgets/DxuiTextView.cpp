@@ -188,7 +188,9 @@ int DxuiTextView::GetLineCap() const
 
 int DxuiTextView::GetTopForLast (int lineIndex) const
 {
-    int  height = (int) (m_boundsDip.bottom - m_boundsDip.top) - m_scaler.ToPx (s_kPadDip) * 2;
+    //  The room for lines ends above the horizontal scrollbar, as in
+    //  GetLineCap, so the last line is not left partly under the bar.
+    int  height = (int) (m_boundsDip.bottom - m_boundsDip.top) - m_scaler.ToPx (s_kPadDip) * 2 - GetHorzBarPx();
 
 
 

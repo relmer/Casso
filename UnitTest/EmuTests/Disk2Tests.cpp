@@ -233,13 +233,15 @@ public:
             L"$C0E8 must disable the motor after the spindown timer expires");
     }
 
-    //  The IWM status register's motor flag follows the motor COMMAND. The
-    //  disk keeps turning through the spin-down second after $C0E8, and reads
-    //  in that window still find nibbles, but the flag drops at once: the //c
-    //  reset routine polls it after strobing the motor on and off, and a real
-    //  //c reboots without waiting for the spin-down.
-    TEST_METHOD (IwmStatusMotorFlagFollowsTheCommandNotTheSpinDown)
+    //  The IWM status register's enable bit is set through the spin-down
+    //  after $C0E8, and a mode written in it goes to the write buffer: the
+    //  mode register takes a write only with the drive not enabled. The //c
+    //  ROM waits for the bit to clear, and writes the mode until the status
+    //  register returns it.
+    TEST_METHOD (IwmStatusMotorFlagStaysOnThroughTheSpinDown)
     {
+        constexpr uint32_t  kPastTheTimer = 1'300'000;
+
         unique_ptr<Disk2Controller>   disk = make_unique<Disk2Controller> (6);
 
         disk->SetIwmMode (true);
@@ -248,23 +250,19 @@ public:
 
         Assert::AreEqual<Byte> (0x20, disk->Read (s_kQ7Off) & 0x20, L"motor on: status bit 5 set");
 
-        disk->Read (s_kMotorOff);
-
-        Assert::AreEqual<Byte> (0x00, disk->Read (s_kQ7Off) & 0x20, L"motor commanded off: bit 5 clears at once");
-        Assert::IsTrue (disk->GetLines().IsMotorOn(), L"while the disk itself is still spinning down");
-
-        //  The mode register is likewise writable as soon as the motor is
-        //  commanded off: the //c reset routine writes it and reads it back
-        //  until they agree, and a refusal through the spin-down held the
-        //  machine there for a second.
+        disk->Read  (s_kMotorOff);
         disk->Write (s_kQ7On, 0x1B);
 
-        Assert::AreEqual<Byte> (0x1B, disk->Read (s_kQ7Off) & 0x1F, L"the mode written reads back through the spin-down");
+        Assert::AreEqual<Byte> (0x20, disk->Read (s_kQ7Off) & 0x3F, L"in the spin-down: bit 5 set, the mode not written");
+        Assert::IsTrue (disk->GetLines().IsMotorOn(), L"the disk turns through the spin-down");
 
-        disk->Tick (Disk2CardSequencer::kMotorSpindownCycles);
+        disk->Tick (kPastTheTimer);
 
-        Assert::IsFalse (disk->GetLines().IsMotorOn(), L"and stops when the spin-down runs out");
-        Assert::AreEqual<Byte> (0x00, disk->Read (s_kQ7Off) & 0x20);
+        Assert::IsFalse (disk->GetLines().IsMotorOn(), L"and stops when the timer runs out");
+
+        disk->Write (s_kQ7On, 0x1B);
+
+        Assert::AreEqual<Byte> (0x1B, disk->Read (s_kQ7Off) & 0x3F, L"bit 5 clear, the mode written");
     }
 
     //  The //c writes the IWM mode register with the motor commanded off and

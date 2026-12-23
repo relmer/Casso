@@ -64,7 +64,7 @@ namespace MusicDemoReplayTests
             settings.keyframes.budgetBytes    = s_kBudgetBytes;
 
             machine.GetDiskStore().SetFlushSink ([] (const std::string &, const std::vector<Byte> &) { return S_OK; });
-            GuestSession::Mount (machine, GuestSession::RequireRepoImage ("Apple2/Demos/mockingboard-music.dsk"));
+            GuestSession::Mount (machine, GuestSession::RequireRepoImage ("Apple2/Demos/mockingboard-music-demo.dsk"));
 
             hr = controller.Start (settings);
             AssertSucceeded (hr, L"Start");

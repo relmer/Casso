@@ -246,6 +246,10 @@ HRESULT W5100::LoadState (StateReader & reader)
 
     CBREx (m_pointer < kMemorySize, HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));
 
+    //  Each socket's buffers follow from the two size registers just read,
+    //  so they are laid out from those, whatever a damaged file has for them.
+    LayOutBuffers();
+
 Error:
     return hr;
 }

@@ -1,6 +1,8 @@
 #include "Pch.h"
 
 #include "Ui/DiskInspector/InspectorText.h"
+#include "Devices/Disk/Inspector/AddressDecoder.h"
+#include "Devices/Disk/Rw18Format.h"
 #include "Core/TextEncoding.h"
 #include "Devices/Disk/Stamp/FormatStampJson.h"
 #include "Core/UnicodeSymbols.h"
@@ -107,7 +109,7 @@ vector<SummaryChip> InspectorText::BuildChips (const DiskSummary & summary)
 
 
 
-    chips.push_back ({ SummaryChipKind::Format, FormatDiskFormat (summary.format), false });
+    chips.push_back ({ SummaryChipKind::Format, FormatDiskFormat (summary.format, summary.rw18Tracks > 0), false });
 
     if (summary.tracksWithData > 0)
     {
@@ -129,6 +131,12 @@ vector<SummaryChip> InspectorText::BuildChips (const DiskSummary & summary)
         }
 
         chips.push_back ({ SummaryChipKind::SectorsGood, good, summary.badSectors > 0 });
+    }
+
+    if (summary.rw18Found > 0)
+    {
+        good = std::format (L"{} of {} RW18 sectors good", NumberFormat::FormatInteger (summary.rw18Good), NumberFormat::FormatInteger (summary.rw18Found));
+        chips.push_back ({ SummaryChipKind::Rw18Sectors, good, summary.rw18Good < summary.rw18Found });
     }
 
     if (summary.badSectors > 0)
@@ -494,11 +502,15 @@ std::wstring InspectorText::FormatUnsavedChanges (int count, LPCWSTR singular, L
 //
 //  InspectorText::FormatDiskFormat
 //
+//  A disk with standard tracks and RW18 tracks has both, as "16-sector and
+//  RW18".
+//
 ////////////////////////////////////////////////////////////////////////////////
 
-std::wstring InspectorText::FormatDiskFormat (DiskFormatClass format)
+std::wstring InspectorText::FormatDiskFormat (DiskFormatClass format, bool hasRw18)
 {
     std::wstring  text;
+    bool          isStandard = format == DiskFormatClass::ThirteenAndSixteen || format == DiskFormatClass::Sixteen || format == DiskFormatClass::Thirteen;
 
 
 
@@ -508,9 +520,15 @@ std::wstring InspectorText::FormatDiskFormat (DiskFormatClass format)
         case DiskFormatClass::ThirteenAndSixteen: text = L"13- and 16-sector"; break;
         case DiskFormatClass::Sixteen:            text = L"16-sector";          break;
         case DiskFormatClass::Thirteen:           text = L"13-sector";          break;
+        case DiskFormatClass::Rw18:               text = L"RW18";               break;
         case DiskFormatClass::Nonstandard:        text = L"Nonstandard";        break;
         case DiskFormatClass::Unformatted:        text = L"Unformatted";        break;
         case DiskFormatClass::Damaged:            text = L"Damaged";            break;
+    }
+
+    if (isStandard && hasRw18)
+    {
+        text += L" and RW18";
     }
 
     return text;
@@ -609,6 +627,7 @@ std::wstring InspectorText::FormatTrackClass (TrackClass trackClass)
         case TrackClass::ThirteenAndSixteen: text = L"13- and 16-sector"; break;
         case TrackClass::Unformatted:        text = L"Unformatted";      break;
         case TrackClass::Nonstandard:        text = L"Nonstandard";      break;
+        case TrackClass::Rw18:               text = L"RW18";             break;
     }
 
     return text;
@@ -640,6 +659,10 @@ std::wstring InspectorText::FormatTrackLine (const TrackAnalysis * track)
                 ? FormatCount (track->sectorsFound, L"sector", L"sectors") +
                   (track->sectorsBad > 0 ? std::format (L", {} bad", track->sectorsBad) : std::wstring()) +
                   (track->sectorsUnverified > 0 ? std::format (L", {} unverified", track->sectorsUnverified) : std::wstring())
+                : track->rw18Found > 0
+                ? FormatCount (track->rw18Found, L"RW18 sector", L"RW18 sectors") +
+                  (track->rw18Good < track->rw18Found ? std::format (L", {} bad", track->rw18Found - track->rw18Good) : std::wstring()) +
+                  (track->rw18Id >= 0 ? s_kSeparator + std::wstring (L"ID nibble ") + InspectorFormat::FormatHexByte (track->rw18Id) : std::wstring())
                 : std::wstring (L"no standard sectors"));
 
         if (track->framed.isFlux)
@@ -896,30 +919,69 @@ HeaderItem HeaderItem::MakeCheck (LPCWSTR label, bool isPresent, bool isChecked,
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-SectorHeader InspectorText::BuildSectorHeader (const AnalyzedSector & sector, const TrackAnalysis & track, MapFileSystem fileSystem)
+SectorHeader InspectorText::BuildSectorHeader (const AnalyzedSector & sector, const TrackAnalysis & track, MapFileSystem fileSystem, int commonVolume)
 {
-    const LocatedField &  address  = track.fields[sector.addressField];
-    SectorHeader          lines;
-    std::wstring          trackText;
-    HeaderItem            location;
-    bool                  isSkewed = sector.kind == DiskFieldKind::Sixteen && sector.dosOrderIndex >= 0;
+    const LocatedField &                                 address     = track.fields[sector.addressField];
+    SectorHeader                                         lines;
+    std::wstring                                         trackText;
+    HeaderItem                                           location;
+    HeaderItem                                           volume;
+    std::array<AddressPart, AddressDecoder::kPartCount>  parts;
+    bool                                                 isRw18      = sector.kind == DiskFieldKind::Rw18;
+    bool                                                 hasParts    = !isRw18 && AddressDecoder::FindParts (track, commonVolume, address.bodyNibble, parts) >= 0;
+    bool                                                 isTrackBad  = false;
+    bool                                                 isSectorBad = false;
+    bool                                                 isSkewed    = sector.kind == DiskFieldKind::Sixteen && sector.dosOrderIndex >= 0;
 
 
 
     //  The track is in the error color when it is neither whole track the
-    //  record is read as.
+    //  record is read as, and the sector when it is past the format's last.
     trackText = std::format (L"Track {}", address.track);
     location  = { L"", std::format (L"{}, sector {}", trackText, InspectorFormat::FormatSector (sector.sector)) };
 
-    if (address.track != track.context.physicalTrack && address.track != track.context.alsoTrack)
+    isTrackBad  = address.track != track.context.physicalTrack && address.track != track.context.alsoTrack;
+    isSectorBad = isRw18 ? sector.sector >= Rw18Format::kSectors : hasParts && parts[static_cast<size_t> (AddressPartKind::Sector)].isWrong;
+
+    if (isTrackBad)
     {
         location.badStart  = 0;
-        location.badLength = trackText.size();
+        location.badLength = isSectorBad ? location.value.size() : trackText.size();
+    }
+    else if (isSectorBad)
+    {
+        location.badStart  = trackText.size() + 2;
+        location.badLength = location.value.size() - location.badStart;
+    }
+
+    //  So is a volume other than the disk's.
+    volume = { L"Volume", std::to_wstring (address.volume) };
+
+    if (hasParts && parts[static_cast<size_t> (AddressPartKind::Volume)].isWrong)
+    {
+        volume.badStart  = 0;
+        volume.badLength = volume.value.size();
     }
 
     lines[0].push_back (location);
-    lines[0].push_back ({ L"Volume", std::to_wstring (address.volume) });
-    lines[0].push_back ({ L"", sector.kind == DiskFieldKind::Sixteen ? L"6-and-2" : L"5-and-3" });
+
+    if (isRw18)
+    {
+        lines[0].push_back ({ L"", L"RW18" });
+
+        if (sector.dataField >= 0)
+        {
+            lines[0].push_back ({ L"ID nibble", InspectorFormat::FormatHexByte (track.fields[sector.dataField].prologueFound[0]) });
+        }
+
+        lines[2].push_back ({ L"Pages", std::format (L"{}, {}, and {}", Rw18Format::GetPage (sector.sector, 0), Rw18Format::GetPage (sector.sector, 1),
+                                                     Rw18Format::GetPage (sector.sector, Rw18Format::kPagesPerSector - 1)) });
+    }
+    else
+    {
+        lines[0].push_back (volume);
+        lines[0].push_back ({ L"", sector.kind == DiskFieldKind::Sixteen ? L"6-and-2" : L"5-and-3" });
+    }
 
     lines[1].push_back (HeaderItem::MakeCheck (L"Address", true, sector.isAddressCheck, sector.isAddressGood));
     lines[1].push_back (HeaderItem::MakeCheck (L"Data", sector.dataField >= 0, sector.isDataCheck, sector.isDataGood));
@@ -934,6 +996,23 @@ SectorHeader InspectorText::BuildSectorHeader (const AnalyzedSector & sector, co
     }
 
     return lines;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  InspectorText::FormatRw18PageLabel
+//
+//  The label over one page of an RW18 sector in the Sector data tab.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring InspectorText::FormatRw18PageLabel (int sector, int part, bool isChecksumBad)
+{
+    return std::format (L"Sector ${:02X}, page {}{}", sector, Rw18Format::GetPage (sector, part), isChecksumBad ? L", checksum failed" : L"");
 }
 
 

@@ -102,7 +102,7 @@ $demos = @(
     'casso-rocks.dsk',
     'mockingboard-speech-demo-hgr.dsk',
     'mockingboard-speech-demo-dhgr.dsk',
-    'mockingboard-test.dsk',
+    'mockingboard-music-demo.dsk',
     'Samples/ProDOS Samples.po',
     'Samples/DOS 3.3 Sampler.dsk',
     'Samples/Disk Inspector Sampler.woz',

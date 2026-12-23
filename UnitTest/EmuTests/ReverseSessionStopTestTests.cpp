@@ -31,6 +31,14 @@ TEST_CLASS (ReverseSessionStopTestTests)
 {
 public:
 
+    //  Bytes stored over the rig's program before it runs.
+    struct Patch
+    {
+        Word                   address = 0;
+        std::span<const Byte>  bytes;
+    };
+
+
     TEST_METHOD (ABreakpointStopsReverseContinueWhereTheProbeDoes)
     {
         TestMachine                machine    ("Apple2e");
@@ -121,6 +129,49 @@ public:
     }
 
 
+    //  Reverse continue lands before the latest unstable opcode, SHY in the
+    //  routine in place of its first instruction.
+    TEST_METHOD (AnUnstableOpcodeStopsReverseContinue)
+    {
+        static constexpr Word      kPatched   = ReverseSessionRig::kWriteRoutine;
+        static constexpr Byte      kPatch[]   = { 0x9C, 0xE9, 0x02 };     // SHY $02E9,X
+        TestMachine                machine    ("Apple2e");
+        ReverseController          controller (machine);
+        MachineDebugTarget         target     (machine);
+        RecordingNotificationSink  sink;
+        DebugSession               session    (target, sink, RunState::Paused);
+        BreakpointHandlers         handlers;
+        ReverseStopTest            stopTest   (session);
+        ReverseProbe               probe;
+        ReverseResult              expected;
+        ReverseResult              result;
+        uint64_t                   live       = 0;
+        HRESULT                    hr         = S_OK;
+
+
+
+        session.AddHandler (&handlers);
+        live = Record (machine, controller, { kPatched, kPatch });
+
+        probe.breakPc = kPatched;
+
+        hr = controller.GetSeeker().ReverseContinue (probe, expected);
+        AssertSucceeded (hr, L"ReverseContinue with the probe");
+
+        hr = controller.GetSeeker().SeekToPosition (live, result);
+        AssertSucceeded (hr, L"SeekToPosition live");
+
+        session.ExecuteLine ("BRKUNSTABLE ON");
+
+        hr = controller.GetSeeker().ReverseContinue (stopTest, result);
+        AssertSucceeded (hr, L"ReverseContinue with the session");
+
+        Assert::IsTrue (result.outcome == ReverseOutcome::Moved, L"the opcode stopped it");
+        Assert::AreEqual<uint64_t> (expected.position, result.position, L"where the probe stopped");
+        Assert::AreEqual<Word>     (kPatched, machine.GetCpu()->GetPC());
+    }
+
+
     //  A read watchpoint on a JSR's operand sees only the CPU fetching it,
     //  which is not the program reading memory, so it never fires. The
     //  opcode byte is left out, since the instruction before it reads it as
@@ -186,7 +237,7 @@ private:
 
     //  Records the rig's guest loop one instruction at a time, pressing a key
     //  now and then for the loop to store; returns the live position.
-    static uint64_t Record (TestMachine & machine, ReverseController & controller)
+    static uint64_t Record (TestMachine & machine, ReverseController & controller, const Patch & patch = {})
     {
         static constexpr size_t  kKeyEvery = 1000;
         HRESULT                  hr        = S_OK;
@@ -195,6 +246,11 @@ private:
 
 
         ReverseSessionRig::Prepare (machine);
+
+        for (Byte value : patch.bytes)
+        {
+            machine.GetMemoryBus().WriteByte (static_cast<Word> (patch.address + i++), value);
+        }
 
         hr = controller.Start (ReverseSessionRig::MakeSettings (1));
         AssertSucceeded (hr, L"Start");

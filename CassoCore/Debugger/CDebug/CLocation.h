@@ -148,6 +148,9 @@ enum class CByteState
 
 struct CValueBytes
 {
+    //  The 6502's whole address space, which no value can be larger than.
+    static constexpr uint32_t  kMaxSize = 0x10000;
+
     std::vector<Byte>        bytes;
     std::vector<CByteState>  states;
     std::string              missingText;

@@ -5,10 +5,10 @@
   "actualDepths": [
     200
   ],
-  "opcodeCount": 230,
+  "opcodeCount": 244,
   "source": "https://github.com/SingleStepTests/65x02",
   "upstreamRef": "main",
   "reducedFrom": "full-depth set produced by scripts/GenerateHarteTests.py",
-  "generated": "2026-08-28",
+  "generated": "2026-12-21",
   "note": "Reduced set, checked in so every clone and CI run has real opcode coverage without a 1.7 GB download. See docs/testing.md for when the full-depth set is warranted."
 }

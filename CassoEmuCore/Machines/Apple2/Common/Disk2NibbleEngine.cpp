@@ -253,6 +253,8 @@ void Disk2NibbleEngine::SetDiskImage (DiskImage * disk)
 {
     CommitPendingWrite();
 
+    //  The store frees the old image before this call, so no trim is made to it.
+    m_trimCells        = 0;
     m_disk             = disk;
     m_bitPos           = 0;
     m_headWindow       = 0;
@@ -273,14 +275,18 @@ void Disk2NibbleEngine::SetDiskImage (DiskImage * disk)
 //  Motor-off freezes the bit cursor; the next motor-on resumes from the
 //  same position (real Disk II behavior -- the disk keeps spinning for ~1s
 //  after motor-off, which the controller models with its spindown timer).
+//  The motor going off ends a write even with Q7 high. The trim is done here
+//  so it is in the image before the controller's motor-off flush.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void Disk2NibbleEngine::SetMotorOn (bool on)
 {
-    if (!on)
+    if (!on && (m_burstActive || m_trimCells > 0))
     {
         CommitPendingWrite();
+        TrimNeighbors();
+        SettleSlot();
     }
 
     m_motorOn = on;
@@ -303,6 +309,8 @@ void Disk2NibbleEngine::SetWriteMode (bool q7)
     if (!q7)
     {
         CommitPendingWrite();
+        TrimNeighbors();
+        SettleSlot();
 
         m_isWritePrepared = false;
     }
@@ -370,6 +378,7 @@ void Disk2NibbleEngine::SetCurrentTrack (int track)
         // located -- which on a tight RWTS read loop frequently times
         // out and reports a checksum error.
         CommitPendingWrite();
+        TrimNeighbors();
 
         angle             = GetAngle();
         m_currentTrack    = clamped;
@@ -422,6 +431,28 @@ void Disk2NibbleEngine::RefreshSlot()
 
     ResolveSlot();
     PlaceHead (angle);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SettleSlot
+//
+//  Called after a write ends, which can splice a flux track. RefreshSlot
+//  rounds a flux track's time to a whole tick, so a refresh left for the next
+//  clock would be absent from a machine loaded from a state saved before it.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void Disk2NibbleEngine::SettleSlot()
+{
+    if (m_disk != nullptr && m_disk->GetLayoutGeneration() != m_layoutGeneration)
+    {
+        RefreshSlot();
+    }
 }
 
 
@@ -608,6 +639,7 @@ void Disk2NibbleEngine::RecordFluxWriteBit (uint8_t bit)
     }
 
     m_burstBits.push_back (bit);
+    NoteWrittenCell();
 }
 
 
@@ -640,6 +672,60 @@ void Disk2NibbleEngine::PrepareWrite()
 
     (void) m_disk->PrepareQuarterTrackWrite (m_currentTrack, kUnformattedTrackBits);
     ResolveSlot();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  NoteWrittenCell
+//
+//  A write is counted cell by cell from the angle of its first.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void Disk2NibbleEngine::NoteWrittenCell()
+{
+    if (m_trimCells == 0)
+    {
+        m_trimStart = GetAngle();
+    }
+
+    m_trimCells++;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  TrimNeighbors
+//
+//  Called as a write ends: DiskImage::TrimNeighborBands erases the written
+//  stretch from the data a half track to either side.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void Disk2NibbleEngine::TrimNeighbors()
+{
+    size_t  turn = 0;
+
+
+
+    if (m_trimCells > 0 && m_disk != nullptr)
+    {
+        turn = m_isFluxSlot ? static_cast<size_t> (m_fluxRevUnits / kFluxUnitsPerCell) : GetCurrentTrackBits();
+    }
+
+    if (turn > 0)
+    {
+        m_disk->TrimNeighborBands (m_currentTrack, m_trimStart, std::min (1.0, static_cast<double> (m_trimCells) / static_cast<double> (turn)));
+    }
+
+    m_trimCells = 0;
 }
 
 
@@ -740,6 +826,7 @@ void Disk2NibbleEngine::Reset()
 
 
     CommitPendingWrite();
+    TrimNeighbors();
 
     m_motorOn         = false;
     m_writeMode       = false;
@@ -805,6 +892,10 @@ void Disk2NibbleEngine::Tick (uint32_t cpuCycles)
 //
 //  StepCell
 //
+//  The controller calls SetWriteMode for a Disk II card only. With an IWM a
+//  write starts at its first cell and ends at the first cell that isn't
+//  written, after Q7 or the motor switch goes off or the buffer runs dry.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 uint8_t Disk2NibbleEngine::StepCell (bool isWriting, uint8_t bit)
@@ -816,6 +907,11 @@ uint8_t Disk2NibbleEngine::StepCell (bool isWriting, uint8_t bit)
     size_t         trackBits         = 0;
 
 
+
+    if (isWriting != m_writeMode)
+    {
+        SetWriteMode (isWriting);
+    }
 
     if (m_disk != nullptr && m_disk->GetLayoutGeneration() != m_layoutGeneration)
     {
@@ -859,6 +955,7 @@ uint8_t Disk2NibbleEngine::StepCell (bool isWriting, uint8_t bit)
 
         if (writing)
         {
+            NoteWrittenCell();
             m_disk->WriteBit (m_slot, m_bitPos, bit);
         }
 
@@ -1027,6 +1124,7 @@ void Disk2NibbleEngine::StepLss()
         {
             if (writing)
             {
+                NoteWrittenCell();
                 m_disk->WriteBit (m_slot, m_bitPos, outBit);
             }
 
@@ -1216,6 +1314,8 @@ HRESULT Disk2NibbleEngine::SaveState (StateWriter & writer) const
     writer.WriteUInt64 (m_writeNibbles);
     writer.WriteBool   (m_isWritePrepared);
     writer.WriteUInt32 (static_cast<uint32_t> (m_lagCellCount));
+    writer.WriteUInt64 (m_trimCells);
+    writer.WriteUInt64 (std::bit_cast<uint64_t> (m_trimStart));
 
     WriteFluxState (writer);
 
@@ -1266,6 +1366,9 @@ HRESULT Disk2NibbleEngine::LoadState (StateReader & reader)
     uint64_t  writeNibbles  = 0;
     bool      isPrepared    = false;
     uint32_t  lagCellCount  = 0;
+    uint64_t  trimCells     = 0;
+    uint64_t  trimStartBits = 0;
+    double    trimStart     = 0;
     int       slot          = -1;
     size_t    trackBits     = 0;
     SavedFlux flux;
@@ -1306,6 +1409,14 @@ HRESULT Disk2NibbleEngine::LoadState (StateReader & reader)
         reader.ReadUInt32 (lagCellCount);
     }
 
+    // Versions before 5 load with no trim due.
+    if (version >= kTrimStateVersion)
+    {
+        reader.ReadUInt64 (trimCells);
+        reader.ReadUInt64 (trimStartBits);
+        trimStart = std::bit_cast<double> (trimStartBits);
+    }
+
     hr = ReadFluxState (reader, flux);
     CHR (hr);
 
@@ -1316,6 +1427,9 @@ HRESULT Disk2NibbleEngine::LoadState (StateReader & reader)
     CBREx (lssState     <  kLssStateCount, HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));
     CBREx (lssClock     <  kLssClockCount, HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));
     CBREx (lagCellCount <= INT_MAX,        HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));
+
+    // A part of a turn; a NaN fails too.
+    CBREx (trimStart >= 0 && trimStart < 1, HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));
 
     if (m_disk != nullptr)
     {
@@ -1344,6 +1458,8 @@ HRESULT Disk2NibbleEngine::LoadState (StateReader & reader)
     m_writeNibbles    = writeNibbles;
     m_isWritePrepared = isPrepared;
     m_lagCellCount    = static_cast<int> (lagCellCount);
+    m_trimCells       = static_cast<size_t> (trimCells);
+    m_trimStart       = trimStart;
 
     ApplyFluxState (flux);
 

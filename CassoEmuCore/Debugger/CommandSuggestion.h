@@ -30,6 +30,10 @@ public:
     //  of one given wrong arguments; leaves any other reply alone.
     static void         Annotate        (Reply & reply, const std::string & text, CommandMode mode, const IDebugExpressionContext & context);
 
+    //  The same for a line Monitor mode could not read: a Casso or AppleWin
+    //  command typed there runs after a slash.
+    static void         AnnotateMonitorLine (Reply & reply, const std::string & text);
+
     //  The command's syntax line in the mode; empty for a word with none.
     static std::string  FindUsage       (const std::string & word, CommandMode mode);
 

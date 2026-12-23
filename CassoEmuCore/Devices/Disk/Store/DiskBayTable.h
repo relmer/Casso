@@ -31,7 +31,7 @@ public:
     const DiskBay   & GetBay                      (int slot, int drive) const;
 
     bool              IsFileInAnotherBay          (const string & path, int exceptSlot, int exceptDrive,
-                                                   int & outDrive) const;
+                                                   int & outSlot, int & outDrive) const;
     bool              IsDirectoryInAnotherBay     (const string & directory, int exceptSlot, int exceptDrive) const;
 
     uint64_t          TakeNextMediaId             ();

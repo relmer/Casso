@@ -54,6 +54,7 @@ enum class EditBlock
     NoiseInDataField,
     NibblesOutsideTable,
     DamagedRecord,
+    CustomFormat,
 };
 
 
@@ -64,6 +65,7 @@ enum class TrackClass
     Sixteen,
     Thirteen,
     ThirteenAndSixteen,
+    Rw18,
     Unformatted,
     Nonstandard,
 };
@@ -159,4 +161,11 @@ struct TrackAnalysis
     int                    sectorsBad        = 0;
     bool                   has16             = false;
     bool                   has13             = false;
+
+    //  RW18 sectors are counted apart from the standard ones, and rw18Id is
+    //  the ID nibble most of the track's RW18 data fields have, or -1.
+    bool                   hasRw18           = false;
+    int                    rw18Good          = 0;
+    int                    rw18Found         = 0;
+    int                    rw18Id            = -1;
 };

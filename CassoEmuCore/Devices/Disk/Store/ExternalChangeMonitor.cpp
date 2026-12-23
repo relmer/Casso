@@ -199,6 +199,7 @@ void ExternalChangeMonitor::ApplyPendingReloadToBay (int slot, int drive)
     ImageIdentity                      current;
     vector<Byte>                       bytes;
     DiskFormat                         fmt       = DiskFormat::Dsk;
+    MountDiagnosis                     ignored;
     ExternalChangePolicy::Situation    situation;
     string                             savePath;
 
@@ -269,7 +270,7 @@ void ExternalChangeMonitor::ApplyPendingReloadToBay (int slot, int drive)
 
     if (SUCCEEDED (hr))
     {
-        hr = DiskSourceFormat::GetSourceFormatByExtension (entry.path, fmt);
+        hr = DiskSourceFormat::ResolveFormat (entry.path, bytes, fmt, ignored);
     }
 
     if (SUCCEEDED (hr))
@@ -353,6 +354,14 @@ void ExternalChangeMonitor::ApplyPendingReloadToBay (int slot, int drive)
 
         entry.image->ClearDirty();
 
+        //  The guest wrote after the resume and before this pass, so the user
+        //  picks a version, as for any change with no stated intent.
+        if (intent == ExternalChangeIntent::ChangedSinceSave)
+        {
+            intent           = ExternalChangeIntent::Unstated;
+            situation.intent = intent;
+        }
+
         situation.guestDirty = false;
         action               = ExternalChangePolicy::Decide (situation);
         preserved            = true;
@@ -418,9 +427,10 @@ void ExternalChangeMonitor::ApplyPendingReloadToBay (int slot, int drive)
     //  at the top of this function, and the record it came from is refreshed by
     //  every later write -- a read taken now would credit this reload to
     //  whoever wrote most recently rather than to whoever asked for it.
-    author = (intent == ExternalChangeIntent::Unstated) ? ChangeAuthor::AnotherProgram
-           : explorer                                   ? ChangeAuthor::CassoExplorer
-                                                        : ChangeAuthor::CassoCli;
+    author = (intent == ExternalChangeIntent::Unstated)         ? ChangeAuthor::AnotherProgram
+           : (intent == ExternalChangeIntent::ChangedSinceSave) ? ChangeAuthor::BeforeResume
+           : explorer                                           ? ChangeAuthor::CassoExplorer
+                                                                : ChangeAuthor::CassoCli;
 
     m_actions.CarryOutChangeAction (slot, drive, action, bytes, author);
 

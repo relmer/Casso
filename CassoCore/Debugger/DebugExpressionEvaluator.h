@@ -30,6 +30,8 @@ enum class ExpressionOperator
     NotEqual,
     LogicalAnd,
     LogicalOr,
+    ShiftLeft,
+    ShiftRight,
     Negate,
     Identity,
     LogicalNot,
@@ -153,6 +155,9 @@ public:
                                       int32_t                       & value,
                                       std::string                   & error);
 
+    //  A, X, Y, P, S or PC, in either case.
+    static bool     IsRegisterLetter (const std::string & name);
+
 private:
     struct OperatorSpelling
     {
@@ -163,7 +168,9 @@ private:
 
     using OperatorStack = std::vector<ExpressionOperator>;
 
-    static const OperatorSpelling  s_kBinaryOperators[18];
+    static constexpr int           kShiftBits = 32;
+
+    static const OperatorSpelling  s_kBinaryOperators[20];
     static const OperatorSpelling  s_kUnaryOperators[8];
 
     static bool    TryParseOperandPosition  (const std::string & text, size_t & pos, NumberSyntax syntax, bool & expectOperand, OperatorStack & stack, Expression & expression, std::string & error);

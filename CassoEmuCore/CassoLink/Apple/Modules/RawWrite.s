@@ -23,6 +23,10 @@
 ; the stream into the program's end of a write, which writes two self-sync
 ; bytes before write mode is turned off.
 ;
+; A stream whose first value is 0 is an erase with no flux changes. Write
+; mode starts with a 0 loaded in place of the self-sync byte (rplay), and is
+; turned off with no self-sync bytes written (rdone).
+;
 ; A byte whose count of zeros is RGAP is a stretch the drive doesn't write
 ; (rgap). Its value, a self-sync byte, is the last the drive writes, and
 ; after it the stream has three bytes for each part of the stretch: a wait,
@@ -33,6 +37,13 @@
 ; PC builds, a stretch's bytes are short of the end of their page. So a
 ; track's arcs are written with the turn between them left as it was, and
 ; arcs a half track apart in one pass, each at its angle from the one before.
+;
+; The request can add a marker: its length, 0 for none or 2 to 6, its
+; even quarter-track position, and its nibbles. With one, the arm goes to
+; the marker's position, and the track is written from a time after the
+; marker passes (rfind): the stream starts with the parts of a stretch not
+; written, which step the arm to the track and wait, so a track is written
+; at an angle from the one before it.
 ; ---------------------------------------------------------------------------
 
 ; CMDWRAW and the other commands are assigned ahead of this source by
@@ -52,9 +63,11 @@ RGAP       = 8                  ; the count of zeros of a stretch not written
 RGUP       = 8                  ; after a wait: the arm is a half track up
 RGDOWN     = 9                  ; or down
 RGWRITE    = $FF                ; or the drive writes again
+RMARKMAX   = 6                  ; the most nibbles of a marker
+RFTURNS    = 72                 ; rounds of 256 nibbles to look for it: about 3 turns
 
         .org $5000
-        .byte 'C', 'M', 4, 2    ; raw write, version 2
+        .byte 'C', 'M', 4, 4    ; raw write, version 4
         .word PROGVER
         .word modend - $5000
         .word 0                 ; the CRC, which the PC fills in
@@ -79,6 +92,9 @@ vptr     = $6E                  ; and $6F: that copy's page of values
 gy       = $70                  ; the stream's place past the stretch's bytes
 ghi      = $71                  ; a wait's rounds of 256
 nhalf    = $6B                  ; the half track nseek takes the arm to
+wmlen    = $72                  ; the marker's nibbles, 0 for none
+wmiss    = $73                  ; 1 when the marker wasn't found
+wmark    = $74                  ; to $79: the marker
 
 ; nprep: an operation's fields cleared, and the drive, the track and the
 ; bar's percentages from the request. The carry is set when the drive isn't
@@ -244,12 +260,17 @@ wraw:   lda #p_OPWRITE
         sbc #0
         sta wcount+1            ; the last byte's place
         cmp #RPAGES
+        bcs wrbad
+        jsr rmark
         bcc wrshow
 wrbad:  lda #p_ERRDRIVE
         sta p_err
         jmp p_opdone
-wrshow: lda wpos
-        lsr a
+wrshow: lda wpos                ; the arm to the track, or to the marker
+        ldx wmlen
+        beq wrseek
+        lda p_PKTBUF+7
+wrseek: lsr a
         jsr nseekh
         jsr p_protected
         bcs wrdone
@@ -260,7 +281,14 @@ wrshow: lda wpos
         jmp p_opdone
 wrgot:  jsr rbuild
         jsr rconv
-        lda wpos
+        lda wmlen
+        beq wrnone
+        php                     ; no interrupt from the marker to the track's end
+        sei
+        jsr rfind
+        plp
+        jmp wrok
+wrnone: lda wpos
         and #1
         beq wrplay
         jsr rquarter
@@ -276,15 +304,100 @@ wrok:   lda #1                  ; the one stream of one, for the bar's end
         sta p_count
         sta p_index
         jsr p_showop            ; the bar at the track's end
+        lda wmiss               ; 2 when the marker wasn't found
+        beq wrdone
+        inc p_index
 wrdone: jmp p_opdone
 
+; rmark: the request's marker, its length in wmlen and its nibbles in
+; wmark. C is set for a length of 1 or more than RMARKMAX, or with a marker,
+; an odd position of the marker or of the track.
+rmark:  lda #0
+        sta wmiss
+        lda p_PKTBUF+6
+        sta wmlen
+        beq rmok
+        cmp #2
+        bcc rmbad
+        cmp #RMARKMAX + 1
+        bcs rmbad
+        lda p_PKTBUF+7
+        ora wpos
+        lsr a
+        bcs rmbad
+        lda p_PKTBUF+7
+        cmp #140
+        bcs rmbad
+        ldx #RMARKMAX - 1
+rmcopy: lda p_PKTBUF+8,x
+        sta wmark,x
+        dex
+        bpl rmcopy
+rmok:   clc
+        rts
+rmbad:  sec
+        rts
+
+; rfind: the marker's nibbles read in a row at the arm's position, then the
+; stream from rgseg, as rgap enters it, with the first copy's wlnext to
+; return to: the stream's first bytes are the parts of a stretch, which step
+; the arm to the track and wait, then write mode. Without the marker in
+; RFTURNS rounds of 256 nibbles, wmiss is set and the stream starts anyway.
+; Each path of the loop is under the 32 cycles of a nibble. A round's end
+; drops a nibble and starts the marker again.
+rfind:  lda #0
+        sta wmiss
+        lda p_diskx             ; the read's address is the slot's
+        clc
+        adc #<p_Q6L
+        sta rfread+1
+        ldx p_diskx
+        lda p_Q6L,x             ; read mode
+        lda p_Q7L,x
+        lda #RFTURNS
+        sta wtmp
+        ldx #0
+        ldy #0
+rfread: lda p_Q6L               ; 4
+        bpl rfread              ; 2
+        dey                     ; 2
+        beq rfround             ; 2
+        cmp wmark,x             ; 4
+        bne rfmiss              ; 2
+        inx                     ; 2
+        cpx wmlen               ; 3
+        bne rfread              ; 2: 19 cycles from the read to rffound
+rffound: lda #<RVALS            ; 2   the stream's first page
+        sta vptr                ; 3
+        lda #>RVALS             ; 2
+        sta vptr+1              ; 3
+        lda #>(RCODE + wlnext - wlmpl - 1) ; 2
+        pha                     ; 3
+        lda #<(RCODE + wlnext - wlmpl - 1) ; 2
+        pha                     ; 3
+        ldy #0                  ; 2
+        jmp rgseg               ; 3: 44 cycles from the read
+rfmiss: ldx #0                  ; the nibble may start the marker
+        cmp wmark
+        bne rfread
+        inx
+        bne rfread
+rfround: ldx #0
+        dec wtmp
+        bne rfread
+        inc wmiss
+        bne rffound
+
 ; rplay: write mode with a self-sync byte loaded, as the program's player
-; starts, and the first copy 40 cycles after that store.
+; starts, and the first copy 40 cycles after that store. An erase has a 0
+; loaded instead.
 rplay:  ldx p_diskx
         lda p_Q6H,x
         lda p_Q7L,x
+        lda RVALS               ; 0 for an erase
+        beq rpload
         lda #$FF
-        sta p_Q7H,x
+rpload: sta p_Q7H,x
         ora p_Q6L,x             ; 4
         ldy #0                  ; 2
         jsr p_dly12             ; 12
@@ -513,12 +626,15 @@ rgwrite: sty gy
         rts                     ; 6, 3 in the copy and 9 to its store: 40
 
 ; rdone: the end of a raw write, 20 cycles after the last store, to the
-; program's end of a write 31 after it, as its player has it.
-rdone:  nop                     ; 8
-        nop
-        nop
-        nop
+; program's end of a write 31 after it, as its player has it. An erase ends
+; here.
+rdone:  lda RVALS               ; 4
+        beq rderase             ; 2
+        nop                     ; 2
         jmp p_pdone             ; 3
+rderase: lda p_Q7L,x            ; read mode
+        lda p_Q6L,x
+        rts
 
 ; wlmpl: the loop for one page, copied by rbuild. Cycles from the store to
 ; the jump into a run are 17; each run is 2 for each nop, then 6 more, and

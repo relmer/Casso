@@ -17,6 +17,7 @@
 #include "Debugger/IMachineControl.h"
 #include "Debugger/ITapeControl.h"
 #include "Debugger/Handlers/BreakpointHandlers.h"
+#include "Debugger/Handlers/BrkHandlers.h"
 #include "Debugger/Handlers/WatchHandlers.h"
 #include "Debugger/WinDbgParser.h"
 #include "Devices/Tape/ITapeAudioDecoder.h"
@@ -134,7 +135,7 @@ void ConfigHandlers::RunScript (DebugSession & session, const std::string & cont
                 lineMode = session.GetMode();
             }
 
-            if ((session.GetRunState() != RunState::Paused || session.IsReversePending()) && end != std::string::npos &&
+            if (session.IsScriptHeld() && end != std::string::npos &&
                 content.find_first_not_of (" \t\r\n", end + 1) != std::string::npos)
             {
                 session.SetPendingScript ({ content.substr (end + 1), mode.has_value() ? mode : std::optional<CommandMode> (lineMode) });
@@ -307,6 +308,38 @@ bool ConfigHandlers::HasTextAfterQuotedName (const std::string & name)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  ConfigHandlers::RemoveUnavailable
+//
+//  A saved script without the breaks this machine's CPU can't have. LOAD and
+//  BPLOAD skip those lines; a script RUN runs has them, and they fail.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::string ConfigHandlers::RemoveUnavailable (const DebugSession & session, const std::string & content)
+{
+    std::istringstream  in (content);
+    std::string         line;
+    std::string         rest;
+
+
+
+    while (std::getline (in, line))
+    {
+        if (!BrkHandlers::IsUnavailable (session, line))
+        {
+            rest += line + "\n";
+        }
+    }
+
+    return rest;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  ConfigHandlers::RunFile
 //
 //  LOAD runs its lines as AppleWin lines, which is what SAVE writes; RUN
@@ -361,6 +394,11 @@ void ConfigHandlers::RunFile (DebugSession & session, const std::string & name, 
     if (content.starts_with ("\xEF\xBB\xBF"))
     {
         content.erase (0, 3);
+    }
+
+    if (mode.has_value())
+    {
+        content = RemoveUnavailable (session, content);
     }
 
     s_scriptDepth++;
@@ -454,6 +492,11 @@ void ConfigHandlers::Disk (DebugSession & session, const DebugCommand & command,
         for (size_t drive = 0; drive < info.disks.size(); ++drive)
         {
             message.lines.push_back (std::format ("Slot {}, drive {}: {}", kDiskSlot, drive + 1, info.disks[drive].empty() ? "empty" : info.disks[drive]));
+        }
+
+        for (const DebugSecondCardDisk & disk : info.secondCardDisks)
+        {
+            message.lines.push_back (std::format ("Slot {}, drive {}: {}", disk.slot, disk.drive + 1, disk.path.empty() ? "empty" : disk.path));
         }
 
         reply.data = message;
@@ -1178,7 +1221,7 @@ void ConfigHandlers::Output (DebugSession & session, const DebugCommand & comman
 
 void ConfigHandlers::ListPanels (DebugSession & session, Reply & reply)
 {
-    constexpr int                              kIdWidth  = 14;
+    constexpr int                              kIdWidth  = 16;
     std::vector<const IDiagnosticsProvider *>  providers = session.GetTarget().GetDiagnosticsProviders();
     MessageData                                message;
 

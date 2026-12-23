@@ -378,8 +378,11 @@ private:
     bool                 IsDiskInspectorWindow    (HWND hwnd) const;
     void                 ReleaseClosedInspectors  ();
 
-    //  Whether an enabled Disk II card is in a slot other than 6.
-    bool               HasOtherDiskController () const;
+    //  The image in one of the inspector host's drives, or empty, and whether
+    //  the drive is attached.
+    std::wstring       GetInspectorDrivePath    (int drive) const;
+    bool               IsInspectorDriveAttached (int drive) const;
+
     DxuiMessageResult  OnKeyDown              (WPARAM vk, LPARAM lParam) override;
     DxuiMessageResult  OnKeyUp                (WPARAM vk, LPARAM lParam) override;
 
@@ -624,6 +627,8 @@ private:
     // `outNth` specify the drive's place on the //c Plus's disk port chain,
     // empty and -1 for a drive that can't be unplugged.
     void    ShowFloppyContextMenu     (const DeskDrive & drive, int x, int y);
+    void    AddSwapDiskRow            (const DeskDrive & drive, std::vector<DxuiPopupMenuItem> & items);
+    void    AddSecondDiskIiRows       (const DeskDrive & drive, std::vector<DxuiPopupMenuItem> & items);
     void    FindPortDrive             (const DeskDrive & drive, std::string & outDevice, int & outNth) const;
     int     StorageDeviceAt           (int x, int y) const;
 

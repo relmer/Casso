@@ -665,12 +665,18 @@ void HeatMapGrid::ZoomTo (int cellPx)
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void HeatMapGrid::ShowAddress (Word address)
+bool HeatMapGrid::ShowAddress (Word address)
 {
-    std::optional<HeatMapBands::Place>  place;
+    std::optional<HeatMapBands::Place>  place = m_bands.GetPlaceOf (address);
     long                                pitch = 0;
 
 
+
+    //  An address outside the ranges on the map has no cell to zoom in on.
+    if (!place.has_value())
+    {
+        return false;
+    }
 
     m_cellPx   = kMaxCellPx;
     m_isFitted = false;
@@ -692,6 +698,7 @@ void HeatMapGrid::ShowAddress (Word address)
     }
 
     m_revision++;
+    return true;
 }
 
 

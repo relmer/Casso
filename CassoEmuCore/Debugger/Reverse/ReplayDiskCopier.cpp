@@ -4,6 +4,7 @@
 
 #include "Devices/Disk/DiskImage.h"
 #include "Devices/Disk/DiskImageStore.h"
+#include "Machines/Apple2/Common/ThirteenSectorCodec.h"
 
 
 
@@ -21,14 +22,15 @@ HRESULT ReplayDiskCopier::Copy (
     DiskImageStore           & store,
     std::vector<ReplayDisk>  & outDisks)
 {
-    HRESULT                                                                  hr       = S_OK;
-    DiskImage                                                              * image    = nullptr;
+    HRESULT                                                                  hr         = S_OK;
+    DiskImage                                                              * image      = nullptr;
     std::unordered_map<uint64_t, std::shared_ptr<const std::vector<Byte>>>   kept;
     std::shared_ptr<std::vector<Byte>>                                       bytes;
     ReplayDisk                                                               disk;
-    int                                                                      slot     = 0;
-    int                                                                      drive    = 0;
-    bool                                                                     isSector = false;
+    int                                                                      slot       = 0;
+    int                                                                      drive      = 0;
+    bool                                                                     isSector   = false;
+    bool                                                                     isThirteen = false;
 
 
 
@@ -36,7 +38,8 @@ HRESULT ReplayDiskCopier::Copy (
 
     if (m_blankSectorImage == nullptr)
     {
-        m_blankSectorImage = std::make_shared<const std::vector<Byte>> (DiskImage::kDos33ImageSize, (Byte) 0);
+        m_blankSectorImage         = std::make_shared<const std::vector<Byte>> (DiskImage::kDos33ImageSize, (Byte) 0);
+        m_blankThirteenSectorImage = std::make_shared<const std::vector<Byte>> (ThirteenSectorCodec::kImageByteSize, (Byte) 0);
     }
 
     for (slot = 0; slot < DiskBayTable::kSlotCount; slot++)
@@ -56,11 +59,12 @@ HRESULT ReplayDiskCopier::Copy (
             disk.mediaId    = store.GetMediaId (slot, drive);
             disk.trackCount = image->GetTrackCount();
             disk.format     = image->GetSourceFormat();
-            isSector        = disk.format == DiskFormat::Dsk || disk.format == DiskFormat::Do || disk.format == DiskFormat::Po;
+            isThirteen      = disk.format == DiskFormat::D13;
+            isSector        = isThirteen || disk.format == DiskFormat::Dsk || disk.format == DiskFormat::Do || disk.format == DiskFormat::Po;
 
             if (isSector)
             {
-                disk.image = m_blankSectorImage;
+                disk.image = isThirteen ? m_blankThirteenSectorImage : m_blankSectorImage;
             }
             else if (m_images.contains (disk.mediaId))
             {

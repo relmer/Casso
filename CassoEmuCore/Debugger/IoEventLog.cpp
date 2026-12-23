@@ -162,6 +162,9 @@ void IoEventLog::FormatEntries (
 //
 //  IoEventLog::FormatEntry
 //
+//  An AY write has no address, so its line has the card's slot in its place:
+//  S4 for slot 4.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 void IoEventLog::FormatEntry (
@@ -187,7 +190,7 @@ void IoEventLog::FormatEntry (
         break;
 
     case IoEventKind::AyWrite:
-        line = std::format ("cycle {:>12}  {:>8}         {}", entry.cycle, sinceText, FormatEvent (entry));
+        line = std::format ("cycle {:>12}  {:>8}  {:<5}  {}", entry.cycle, sinceText, (entry.slot > 0) ? std::format ("S{}", entry.slot) : std::string(), FormatEvent (entry));
         break;
 
     default:

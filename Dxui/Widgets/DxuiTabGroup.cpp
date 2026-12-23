@@ -178,6 +178,7 @@ void DxuiTabGroup::SetOnMove (MoveFn fn)
 void DxuiTabGroup::ReplaceTabs (const std::vector<std::pair<std::wstring, IDxuiControl *>> & tabs, int active)
 {
     std::vector<Tab>  replaced;
+    IDxuiControl    * shown    = (m_active >= 0 && m_active < (int) m_tabs.size()) ? m_tabs[(size_t) m_active].content : nullptr;
 
 
 
@@ -198,6 +199,14 @@ void DxuiTabGroup::ReplaceTabs (const std::vector<std::pair<std::wstring, IDxuiC
 
     m_tabs   = std::move (replaced);
     m_active = m_tabs.empty() ? -1 : std::clamp (active, 0, (int) m_tabs.size() - 1);
+
+    //  The keyboard was on a title button of a pane that is gone, as after
+    //  Enter on its Close or Pin. It moves to the tabs, so a second Enter
+    //  does not press that button on the pane now here.
+    if (m_kbStop > 0 && IndexOf (shown) < 0)
+    {
+        SetKeyboardStop (0);
+    }
 
     LayoutStrip();
     LayoutContent();
@@ -1456,7 +1465,7 @@ bool DxuiTabGroup::OnKey (const DxuiKeyEvent & ev)
         return true;
     }
 
-    if (m_kbStop >= 1 && m_kbStop <= 4 && (ev.vk == VK_RETURN || ev.vk == VK_SPACE) && m_onTitleButton)
+    if (m_kbStop >= 1 && m_kbStop <= 4 && IsStopShown (m_kbStop) && (ev.vk == VK_RETURN || ev.vk == VK_SPACE) && m_onTitleButton)
     {
         rect = GetStopRect (m_kbStop);
         m_onTitleButton ((m_kbStop == 4) ? TitleButton::Extra : kButtons[m_kbStop - 1], m_active, POINT { rect.left, rect.bottom });

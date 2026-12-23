@@ -34,6 +34,7 @@ public:
 
     Byte    ReadByteSlow     (Word address) override;
     void    WriteByte        (Word address, Byte value) override;
+    void    WritePushed      (Word address, Byte value) override;
     Word    ReadWord         (Word address) override;
     void    WriteWord        (Word address, Word value) override;
 
@@ -78,10 +79,14 @@ public:
     void    LoadRegisters (StateReader & reader, uint16_t version);
 
     static constexpr uint32_t  kStateTag     = IMachineState::MakeTag ('C', 'P', 'U', ' ');
-    static constexpr uint16_t  kStateVersion = 3;
+    static constexpr uint16_t  kStateVersion = 4;
     static constexpr size_t    kStateRamSize = 0xC000;
 
 private:
+    //  The accesses while an access sink is set.
+    Byte          ReadReported  (Word address);
+    void          WriteReported (Word address, Byte value);
+
     MemoryBus   & m_memoryBus;
     RamPages      m_pages;                  // marks memory[]'s written pages; see RamPages
     IWatchSink  * m_accessSink = nullptr;

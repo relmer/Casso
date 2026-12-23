@@ -72,7 +72,7 @@ public:
         hr = MachineStateFile::Parse (ReadFile (path), contents, error);
         AssertSucceeded (hr, L"Parse");
 
-        hr = MachineStateFile::Apply (patched, contents, error);
+        hr = MachineStateFile::Apply (patched, contents, StateLoadKind::AutomaticResume, error);
         Assert::IsTrue (FAILED (hr), L"a state saved with other ROM images does not resume");
         Assert::AreEqual (std::string ("different ROM images"), error.label);
 

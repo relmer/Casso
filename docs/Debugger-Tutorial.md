@@ -277,14 +277,14 @@ columns have each event's place.
 
 **In this tutorial:** the Mockingboard panel, a channel mute, the sound log,
 and the SSI-263 speech chip's card. The Apple //e has a Mockingboard C in slot
-4. It uses `Apple2/Demos/mockingboard-music.dsk`, a tune for the card's two
+4. It uses `Apple2/Demos/mockingboard-music-demo.dsk`, a tune for the card's two
 AY-3-8910 chips, and `Apple2/Demos/mockingboard-speech-demo-hgr.dsk`, a demo
 of speech and song through the SSI-263.
 
 **Steps**
 
 1. Boot the music disk with
-   `Casso.exe --machine Apple2e --disk1 Apple2\Demos\mockingboard-music.dsk`.
+   `Casso.exe --machine Apple2e --disk1 Apple2\Demos\mockingboard-music-demo.dsk`.
    The tune starts.
 2. Open the debugger (F12) and choose **View > Device panels > Mockingboard**,
    or type `PANEL mockingboard`. Each AY-3-8910 has a card with a row per

@@ -17,7 +17,7 @@ struct SoftSwitch;
 //  One entry in the video, sound, serial or network log: the machine's cycle
 //  count at the access, the beam position then, and what happened. A video
 //  entry has the mode bits that went on and off; a Mockingboard entry the
-//  chip, the register and the byte written.
+//  card's slot, the chip, the register and the byte written.
 //
 //  A serial entry has the port in `chip`, its 6551's base in `address`, the
 //  byte in `value`, and the control and command registers and the line
@@ -57,6 +57,7 @@ struct IoEvent
     Word         address      = 0;
     uint16_t     turnedOn     = 0;
     uint16_t     turnedOff    = 0;
+    Byte         slot         = 0;     // the Mockingboard's; 0 for an entry with no card
     Byte         chip         = 0;
     Byte         reg          = 0;
     Byte         value        = 0;

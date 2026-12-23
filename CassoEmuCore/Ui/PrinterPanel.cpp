@@ -4,13 +4,18 @@
 
 #include "CassoTheme.h"
 #include "Printer3DScene.h"
+#include "PrinterChromeFocus.h"
+#include "PrinterFanfoldLayout.h"
+#include "PrinterGestureMap.h"
 #include "../resource.h"
 #include "Devices/Printer/PaperRenderer.h"
+#include "Devices/Printer/PrinterChromeModel.h"
 #include "Devices/Printer/PrintRaster.h"
 #include "Devices/Printer/PrinterPreviewModel.h"
 #include "Devices/Printer/RgbaImage.h"
 #include "Print/PrinterWorker.h"
 #include "Ui/PrinterPaperView.h"
+#include "Ui/Scene/SceneOrbit.h"
 
 
 
@@ -44,23 +49,20 @@ static constexpr float     s_kZoomStep = 1.25f;
 static constexpr float     s_kZoomMin  = 1.0f;
 static constexpr float     s_kZoomMax  = 4.0f;
 
-// Framing reach: a plain (1 - 1/Z) can only center the content EDGE, but the
-// status LEDs + switches sit just inside the lower-right corner and need a
-// touch more camera travel to bring to the middle at ~300%. Boost the reach
-// so the corners are framable by 3x, clamped to 1 so the printer can't be
-// panned clear out of the view.
-static constexpr float     s_kFramingReach = 1.5f;
-
 // Fanfold paper furniture (FR-032; panel-only per FR-027), all in px at the
-// fixed 144 dpi preview scale. Real continuous-form stock: 9.5" wide with
-// 0.5" tractor strips both sides (tear width 8.5"), 5/32" sprocket holes on
-// a 1/2" pitch, and the 8" printable area centered between the strips.
-static constexpr int       s_kStockWidthPx   = (19 * PrinterGrid::kRowsPerInch) / 2;   // 9.5" = 1368
-static constexpr int       s_kStripWidthPx   = PrinterGrid::kRowsPerInch / 2;          // 0.5" =   72
-static constexpr int       s_kContentXPx     = s_kStripWidthPx + PrinterGrid::kRowsPerInch / 4;   // 0.75" = 108
-static constexpr int       s_kHoleRadiusPx   = 11;                                     // ~5/32" dia
-static constexpr int       s_kHolePitchPx    = PrinterGrid::kRowsPerInch / 2;          // 0.5" =   72
-static constexpr uint32_t  s_kArgbHoleRim    = 0xFFB8B8B8;   // sprocket hole edge
+// fixed 144 dpi preview scale. The stock is in PrinterFanfoldLayout.
+static constexpr int       s_kStockWidthPx   = PrinterFanfoldLayout::kStockWidthPx;
+static constexpr int       s_kStripWidthPx   = PrinterFanfoldLayout::kStripWidthPx;
+static constexpr int       s_kContentXPx     = PrinterFanfoldLayout::kContentXPx;
+static constexpr int       s_kHoleRadiusPx   = PrinterFanfoldLayout::kHoleRadiusPx;
+static constexpr uint32_t  s_kArgbHoleRim    = PrinterFanfoldLayout::kArgbHoleRim;
+
+// The compass, as the desk scene places it: its side, its inset from the
+// paper area's corner, and the narrowest paper area it is visible in, in
+// compass sides.
+static constexpr int       s_kCompassSideDip    = 72;
+static constexpr int       s_kCompassMarginDip  = 10;
+static constexpr int       s_kCompassMinSpanMul = 3;
 
 // The live pin band (FR-034): a head pass strikes 8 pins spaced 1/72",
 // i.e. 2 native rows each -- 16 rows below the paper row. The reveal mask
@@ -78,73 +80,6 @@ static constexpr int       s_kSweepOvertravelDots = PrinterGrid::kDotsPerInchH /
 // line being swept is always fully in the raster -- comfortably more than a
 // pin band, ~1/6" (one text line). Released to the live head once idle.
 static constexpr int       s_kBidiLagRows = 24;
-
-static constexpr wchar_t   s_kpszScrollHint [] =
-    L"Scroll wheel or Up/Down to review \u2022 scroll past the end to lift the last page \u2022 rejoins a live print when idle";
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  PrinterPanel::FloorMod
-//
-//  Floor modulus: hole / perforation phase stays continuous for rows above the
-//  top of the strip (the leading fanfold paper), where absRow < 0.
-//
-////////////////////////////////////////////////////////////////////////////////
-
-int PrinterPanel::FloorMod (int a, int m)
-{
-    return ((a % m) + m) % m;
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  PrinterPanel::DarkenPerf
-//
-//  Perforation dash: a slight darkening of whatever it crosses -- light gray on
-//  paper white, a shade darker on ink -- like a real perf cut, instead of
-//  stamping gray over (and visually erasing) printed content.
-//
-////////////////////////////////////////////////////////////////////////////////
-
-void PrinterPanel::DarkenPerf (uint32_t & px)
-{
-    uint32_t  a = px & 0xFF000000u;
-    uint32_t  r = ((px >> 16) & 0xFF) * 210 / 255;
-    uint32_t  g = ((px >>  8) & 0xFF) * 210 / 255;
-    uint32_t  b = ( px        & 0xFF) * 210 / 255;
-
-
-
-    px = a | (r << 16) | (g << 8) | b;
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  ToolbarTip
-//
-//  One toolbar button's hover help. Two strings because a disabled button
-//  explains why rather than what. See PrinterPanel::UpdateTooltip.
-//
-////////////////////////////////////////////////////////////////////////////////
-
-struct ToolbarTip
-{
-    DxuiButton       *  button;
-    const wchar_t    *  enabledText;
-    const wchar_t    *  disabledText;
-};
 
 
 
@@ -305,14 +240,12 @@ DxuiPanZoom::Config PrinterPanel::GetPanZoomConfig()
 //  Creates the print-preview window, with three window parameters that are
 //  each load-bearing.
 //
-//  MINIMUM SIZE. The toolbar is the only thing in the panel that cannot adapt,
-//  so it alone sets the floor. Its top band packs a fixed left group against a
-//  fixed zoom group hugging the right edge and nothing reflows, so below a
-//  certain width the two overlap. The chosen minimum leaves enough space that
-//  "document actions" and "zoom" still read as separate clusters rather than
-//  one undifferentiated run of six buttons. Everything else yields instead of
-//  dictating -- the 3D scene widens its FOV to stay whole, and the hint wraps
-//  onto its reserved second line.
+//  MINIMUM SIZE. The status bar's fixed fields (light, state, page and zoom)
+//  and the toolbar's entries set the floor. The toolbar drops its labels and
+//  closes its group gaps before an entry is cut, and the status bar elides
+//  its hint, so the minimum has room for the fixed fields and the
+//  entries' icons. Everything else yields instead of dictating -- the 3D
+//  scene widens its FOV to stay whole.
 //
 //  UNSYNCED PRESENT. The preview animates on the same UI thread that presents
 //  the vsynced main window. Syncing this one too would stack two vblank waits
@@ -353,30 +286,12 @@ HRESULT PrinterPanel::Create (
     params.title             = s_kpszTitle;
     params.hInstance         = hInstance;
     params.ownerHwnd         = hwndOwner;
-    params.initialSizeDip    = { kPreferredWidthDip, kPreferredHeightDip };
+    params.initialSizeDip    = { kPreferredWidthDip, GetPreferredHeightDip() };
 
-    // Minimum IS the preferred size: this layout has no smaller valid form.
-    // The top band packs a fixed-width left cluster (Print / Save / Copy,
-    // ending at pad + 3*btnW + 2*gap = 274dip) against a fixed-width zoom
-    // cluster hugging the right edge (starting at width - 160dip), so below
-    // 434dip the two collide -- and nothing reflows to prevent it. Vertically
-    // the caption, both 46dip toolbars and the 20dip hint strip are fixed, so
-    // every dip lost comes out of the printer scene and then the hint clips.
-    // The toolbar is the ONLY thing that cannot adapt, so it alone sets the
-    // floor. Its top band packs a fixed left group (Print / Save / Copy,
-    // ending at pad + 3*btnW + 2*gap = 274dip) against a fixed zoom group
-    // hugging the right edge (starting at width - 160dip); nothing reflows, so
-    // below 434dip they overlap. 460 leaves 26dip between the two groups --
-    // 440 would technically clear them, but only by the same 6dip gap used
-    // WITHIN the left group, so the six buttons read as one undifferentiated
-    // run. The extra 20dip keeps "document actions" and "zoom" legible as
-    // separate clusters.
-    //
-    // Everything else in the panel now yields instead of dictating: the 3D
-    // scene widens its FOV to stay whole (Printer3DScene, "contain rather than
-    // crop"), and the hint wraps onto its reserved second line. Height is
-    // likewise unconstrained by content -- only the caption, the two 46dip
-    // toolbars and the hint strip are fixed.
+    // Height is unconstrained by content: only the caption, the toolbar and
+    // the status bar are fixed, and every dip lost comes out of the printer
+    // scene. Width is limited by the status bar's fixed fields and the
+    // toolbar's icons; labels drop and the hint is elided before either is cut.
     params.minSizeDip        = { kMinWidthDip, kMinHeightDip };
     params.resizable         = true;
     params.captionStyle      = DxuiCaptionStyle::CloseOnly;
@@ -408,6 +323,7 @@ HRESULT PrinterPanel::Create (
     CHR (hr);
 
     SetTheme (m_theme);
+    PushBackdropColor();
 
     // The shell's UI loop repaints this panel every frame (RenderFrame), so the
     // per-wheel-message auto-invalidate is redundant here -- and a precision
@@ -421,13 +337,14 @@ HRESULT PrinterPanel::Create (
 
     m_tooltip.SetPopupHost (GetPopupHost());
 
-    // 3D presentation (FR-032): build the scene on THIS window's own device
-    // (its swap chain does not live on the emulator renderer's device) and
-    // draw it from the before-present hook -- under the panel chrome, which
-    // deliberately leaves the paper rect unfilled. Failure falls back to the
-    // flat PrinterPaperView silently.
+    // 3D presentation: build the scene on THIS window's own device (its swap
+    // chain does not live on the emulator renderer's device) and draw it from
+    // the before-present hook, under the panel chrome, which leaves the paper
+    // rect unfilled. If the scene cannot start or the printer model fails to
+    // load, the failure is logged and the flat PrinterPaperView stays.
     {
         std::unique_ptr<Printer3DScene>   scene   = std::make_unique<Printer3DScene> ();
+        std::span<const uint8_t>          mesh    = LoadBinaryResource (IDR_MODEL_IMAGEWRITER_MESH);
         HRESULT                           hrScene = E_FAIL;
 
         if (GetPopupHost() != nullptr)
@@ -437,32 +354,27 @@ HRESULT PrinterPanel::Create (
 
         if (SUCCEEDED (hrScene))
         {
+            hrScene = scene->SetModel (mesh);
+        }
+
+        if (FAILED (hrScene))
+        {
+            DEBUGMSG (L"Printer window: 3D scene unavailable (0x%08X); showing the flat paper view\n", hrScene);
+        }
+        else
+        {
             m_scene = std::move (scene);
-
-            // The user's ImageWriter CAD model, embedded as a baked mesh.
-            // Failure silently keeps the procedural body.
-            {
-                std::span<const uint8_t>   mesh = LoadBinaryResource (IDR_MODEL_IMAGEWRITER_MESH);
-
-                if (!mesh.empty())
-                {
-                    hr = m_scene->SetModel (mesh);
-                    IGNORE_RETURN_VALUE (hr, S_OK);
-                }
-            }
 
             GetPopupHost()->SetBeforePresentHook ([this] ()
             {
-                if (m_scene != nullptr && m_paperRectPx.right > m_paperRectPx.left)
+                if (Is3DShown() && m_paperRectPx.right > m_paperRectPx.left)
                 {
                     m_scene->Render (m_paperRectPx);
                 }
             });
 
-            if (m_paper != nullptr)
-            {
-                m_paper->SetVisible (false);   // the scene presents the content now
-            }
+            ApplyPresentation();
+            PushBackdropColor();
         }
     }
 
@@ -489,15 +401,14 @@ Error:
 //
 //  The delivery actions -- Print, Save, Copy, Discard -- start DISABLED. A
 //  freshly opened panel has nothing on the paper, and RefreshLive enables them
-//  as soon as content appears. Starting enabled would show them wrongly live
+//  as soon as content appears. Starting enabled would make them appear live
 //  on a machine with no printer card, where RefreshLive never runs at all.
 //
-//  Print and Save carry an ellipsis because a dialog follows; Copy does not,
-//  because it completes immediately.
+//  The zoom control is created after the other children so its slider, which
+//  opens over the paper, is drawn on top and has the pointer there.
 //
-//  The pan callback drops the viewport out of follow mode, so once a user
-//  scrolls the scrollback holds where they parked it instead of being dragged
-//  back to the live row.
+//  A pan drops the viewport out of follow mode, so a scrollback stays where
+//  the user parked it instead of being dragged back to the live row.
 //
 //  There is deliberately NO OnChange to Invalidate. RenderFrame already
 //  repaints the panel every UI-loop frame, so repainting per input event would
@@ -509,29 +420,26 @@ Error:
 
 void PrinterPanel::OnCreate()
 {
-    m_paper     = CreateChild<PrinterPaperView> ();
+    m_paper = CreateChild<PrinterPaperView> ();
 
-    // Top toolbar. The ellipsis on Print / Save signals a dialog follows.
-    m_print     = CreateChild<DxuiButton> (L"Print\u2026");
-    m_saveAs    = CreateChild<DxuiButton> (L"Save\u2026");
-    m_copy      = CreateChild<DxuiButton> (L"Copy");
-    m_zoomOut   = CreateChild<DxuiButton> (L"\u2212");   // minus sign
-    m_zoomReset = CreateChild<DxuiButton> (L"100%");
-    m_zoomIn    = CreateChild<DxuiButton> (L"+");
+    m_toolbar.Create (*this, GetTextRenderer(), GetPopupHost(), [this] (PrinterCommandId id) { DispatchCommand (id); });
 
-    // Bottom row.
-    m_formFeed  = CreateChild<DxuiButton> (L"Form feed");
-    m_discard   = CreateChild<DxuiButton> (L"Discard");
+    // Ahead of the zoom control, so the zoom's slider is drawn over it.
+    m_compass = CreateChild<DxuiOrbitControl> ();
+    WireCompass();
 
-    m_print->SetOnClick     ([this] () { if (m_onPrint)    { m_onPrint    (); } });
-    m_saveAs->SetOnClick    ([this] () { if (m_onSaveAs)   { m_onSaveAs   (); } });
-    m_copy->SetOnClick      ([this] () { if (m_onCopy)     { m_onCopy     (); } });
-    m_formFeed->SetOnClick  ([this] () { if (m_onFormFeed) { m_onFormFeed(); } });
-    m_discard->SetOnClick   ([this] () { if (m_onDiscard)  { m_onDiscard  (); } });
+    m_statusBand.Create (*this, (double) s_kZoomMin, (double) s_kZoomMax,
+                         [this] (double zoom) { m_panZoom.SetZoomTarget ((float) zoom); },
+                         [] (double zoom, int steps) { return zoom * std::pow ((double) s_kZoomStep, steps); });
 
-    m_zoomOut->SetOnClick   ([this] () { m_panZoom.ZoomOut(); });
-    m_zoomReset->SetOnClick ([this] () { m_panZoom.ResetZoom(); });
-    m_zoomIn->SetOnClick    ([this] () { m_panZoom.ZoomIn(); });
+    m_focus = std::make_unique<PrinterChromeFocus> (m_toolbar,
+                                                    m_statusBand,
+                                                    [this] (int steps) { if (steps > 0) { m_panZoom.ZoomIn(); } else { m_panZoom.ZoomOut(); } },
+                                                    [this] () { m_panZoom.ResetZoom(); },
+                                                    PrinterChromeFocus::CompassFns {
+                                                        [this] (int dx, int dy) { OrbitBy (-(float) dx * SceneOrbit::kCompassStepYawRad,
+                                                                                            (float) dy * SceneOrbit::kCompassStepPitchRad); },
+                                                        [this] () { ResetView(); } });
 
     // A genuine user pan drops the viewport out of follow mode so the
     // scrollback holds where the user parks it (RefreshLive stops chasing the
@@ -542,17 +450,9 @@ void PrinterPanel::OnCreate()
     // view until the fingers stop (the paint pacing stays owned by the loop).
     m_panZoom.SetOnUserPanY ([this] () { m_viewport.NotifyUserScroll (GetNowMs()); });
 
-    // A freshly opened panel has nothing on the paper yet, so the delivery
-    // actions start disabled; RefreshLive enables them the moment content
-    // appears. (Without this, a preview opened over a machine with no printer
-    // card -- which never runs RefreshLive -- would show them wrongly live.)
-    m_print->SetEnabled   (false);
-    m_saveAs->SetEnabled  (false);
-    m_copy->SetEnabled    (false);
-    m_discard->SetEnabled (false);
-
-    // Establish the zoom label ("100%") and disable [-] at the low end.
+    // Establish the zoom control's value.
     SyncTransform();
+    ApplyPresentation();
 }
 
 
@@ -575,6 +475,29 @@ void PrinterPanel::SetTheme (const CassoTheme * theme)
     if (theme != nullptr)
     {
         m_tooltip.SetTheme (*theme);
+    }
+
+    PushBackdropColor();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  PrinterPanel::PushBackdropColor
+//
+//  The 3D scene fills its backdrop, so it takes the theme's panel color
+//  to match the chrome around it.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void PrinterPanel::PushBackdropColor()
+{
+    if (m_scene != nullptr && m_theme != nullptr)
+    {
+        m_scene->SetBackdropColor (m_theme->Background());
     }
 }
 
@@ -599,7 +522,13 @@ HRESULT PrinterPanel::RenderFrame()
 
     BAIL_OUT_IF (!isCreated, S_OK);
 
-    m_tooltip.Tick (GetNowMs());
+    m_tips.Tick (GetNowMs());
+    m_statusBand.Tick (GetHwnd(), GetNowMs());
+    m_compass->Tick (GetNowMs());
+    m_focus->Refresh();
+
+    // The theme changes in place, so its backdrop is read again each frame.
+    PushBackdropColor();
 
     // Advance the pan/zoom glide and push the transform to the scene every
     // frame (runs even with no printer card, so zooming a blank sheet still
@@ -622,65 +551,29 @@ Error:
 //
 //  PrinterPanel::UpdateTooltip
 //
-//  Hover help for the toolbar. A disabled button's tip is the reason it is
-//  disabled instead of what it would do, which is why each row has two
-//  strings. Each button's tip is set for its state, and the tip service
-//  finds the button under the pointer.
+//  Hover help for the toolbar. A disabled entry's tip is the reason it is
+//  disabled instead of what it would do.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void PrinterPanel::UpdateTooltip (int x, int y)
 {
-    int64_t   now   = GetNowMs();
+    int64_t  now   = GetNowMs();
+    POINT    point = { x, y };
+    DxuiTip  tip;
 
 
 
-    // Toolbar order, left to right. m_zoomReset is the one button that is
-    // always enabled, so its two strings are the same.
-    const ToolbarTip  tips[] =
+    tip.text = m_toolbar.GetTip (point, tip.anchor);
+
+    if (tip.text.empty())
     {
-        { m_print,
-          L"Send the printout to a Windows printer (the paper stays in the printer, so you can also save or copy it)",
-          L"Print (nothing has been printed yet)" },
-
-        { m_saveAs,
-          L"Save the printout as a PNG image file (the paper stays in the printer)",
-          L"Save (nothing has been printed yet)" },
-
-        { m_copy,
-          L"Copy the whole printout to the clipboard (the paper stays in the printer)",
-          L"Copy to clipboard (nothing has been printed yet)" },
-
-        { m_zoomOut,
-          L"Zoom out",
-          L"Zoom out (already at fit-to-window)" },
-
-        { m_zoomReset,
-          L"Reset the zoom to fit the window",
-          L"Reset the zoom to fit the window" },
-
-        { m_zoomIn,
-          L"Zoom in",
-          L"Zoom in (already at maximum)" },
-
-        { m_formFeed,
-          L"Feed the paper to the top of the next page",
-          L"Form feed (waiting for the current print to finish)" },
-
-        { m_discard,
-          L"Tear off the printout and throw it away, loading a fresh sheet",
-          L"Discard (nothing has been printed yet)" },
-    };
-
-    for (const ToolbarTip & tip : tips)
-    {
-        if (tip.button != nullptr)
-        {
-            tip.button->SetTip (tip.button->IsEnabled() ? tip.enabledText : tip.disabledText);
-        }
+        m_tips.Hide (now);
     }
-
-    m_tips.Update (*this, POINT { x, y }, now);
+    else
+    {
+        m_tips.Show (tip, point, now);
+    }
 }
 
 
@@ -691,11 +584,11 @@ void PrinterPanel::UpdateTooltip (int x, int y)
 //
 //  PrinterPanel::SyncTransform
 //
-//  Per-frame bridge from the pan/zoom controller to the 3D scene and toolbar.
-//  Pushes the eased zoom + horizontal pan to the camera, refreshes the
+//  Per-frame bridge from the pan/zoom controller to the 3D scene and the zoom
+//  control. Pushes the eased zoom + horizontal pan to the camera, refreshes the
 //  zoom-dependent pan bounds and drag scale, and (only when the zoom actually
-//  changed) relabels the reset button and re-enables the +/- ends. Zoom is
-//  preview-only chrome (FR-027): it never touches the raster or delivery.
+//  changed) sets the zoom control's value. Zoom is preview-only chrome
+//  (FR-027): it never touches the raster or delivery.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -706,29 +599,65 @@ void PrinterPanel::SyncTransform()
 
 
 
-    // Framing is only possible once zoomed in. Horizontal: at zoom Z the paper
-    // is Z times wider than the view, so panX may slide +/- half the hidden
-    // width (content px; the scene takes a normalized -1..1 paper edge).
-    // Vertical camera framing spans a normalized +/-(1 - 1/Z): zero at fit,
-    // approaching +/-1 (full up/down reach) as the zoom climbs.
+    // The flat paper has no camera: its horizontal pan stops at the paper's
+    // edges, growing with zoom, and the vertical is the scroll alone. panX is
+    // in content px, +/- half the stock's width = a paper edge centered.
+    if (!Is3DShown())
     {
-        float   f         = (std::min) (1.0f, s_kFramingReach * (1.0f - 1.0f / zoom));
-        float   halfRange = (float) s_kStockWidthPx * 0.5f * f;
-        float   camRange  = f;
+        float   halfRange = (float) s_kStockWidthPx * 0.5f * PrinterGestureMap::GetPanRange (zoom);
 
         m_panZoom.SetPanXBounds (-halfRange, halfRange);
-        m_panZoom.SetPanYCamBounds (-camRange, camRange);
+        m_panZoom.SetPanYCamBounds (0.0f, 0.0f);
     }
 
-    // Drag scale: a screen-pixel drag moves this much. panX is content px (paper
-    // width shrinks with zoom -> fewer content px per dragged pixel). panYCam is
-    // the normalized camera framing -- a fixed fraction per pixel so a partial
-    // drag reaches the up/down limit at any zoom (it clamps to the bounds above).
+    // Drag scale: what one dragged screen pixel moves. In the 3D view the
+    // printer moves by the pointer's travel, so the scale is the view's mm
+    // per pixel over the mm a unit of each pan covers.
     {
         int    pw     = m_paperRectPx.right - m_paperRectPx.left;
         int    ph     = m_paperRectPx.bottom - m_paperRectPx.top;
         float  perPxX = (pw > 0) ? (float) s_kStockWidthPx / ((float) pw * zoom) : 1.0f;
-        float  perPxY = (ph > 0) ? 2.2f / (float) ph : 1.0f;
+        float  perPxY = 0.0f;
+
+        if (Is3DShown() && m_scene != nullptr && pw > 0 && ph > 0)
+        {
+            float  mmPerPx = m_scene->GetViewHeightMm ((float) pw / (float) ph) / (float) ph;
+            float  spanX   = m_scene->GetPanXSpanMm();
+
+            float  halfH   = mmPerPx * (float) ph * 0.5f;
+            float  halfW   = mmPerPx * (float) pw * 0.5f;
+            float  pxPerMm = (spanX > 0.0f) ? (float) s_kStockWidthPx * 0.5f / spanX : 0.0f;
+            float  xLo     = 0.0f;
+            float  xHi     = 0.0f;
+            float  yLo     = 0.0f;
+            float  yHi     = 0.0f;
+            float  yPerPan = 1.0f;
+            float  camSpan = Printer3DScene::GetCamPanYSpanMm();
+            float  panLo   = 0.0f;
+            float  panHi   = 0.0f;
+
+            perPxX = (pxPerMm > 0.0f) ? mmPerPx * pxPerMm : perPxX;
+
+            // The 3D view pans at any zoom, up to where only part of the
+            // printer is on screen.
+            m_scene->GetPanExtentsMm (xLo, xHi, yLo, yHi, yPerPan);
+
+            yPerPan = (std::max) (yPerPan, 0.05f);
+            perPxY  = mmPerPx / (yPerPan * camSpan);
+
+            PrinterGestureMap::GetPanLimit (xLo, xHi, halfW, panLo, panHi);
+            m_panZoom.SetPanXBounds (panLo * pxPerMm, panHi * pxPerMm);
+
+            PrinterGestureMap::GetPanLimit (yLo, yHi, halfH, panLo, panHi);
+            m_panZoom.SetPanYCamBounds (panLo / (yPerPan * camSpan), panHi / (yPerPan * camSpan));
+        }
+
+        if (!Is3DShown() && m_paper != nullptr)
+        {
+            float  scale = m_paper->GetPlacement().scale;
+
+            perPxX = (scale > 0.0f) ? 1.0f / scale : 1.0f;
+        }
 
         m_panZoom.SetDragScale (perPxX, perPxY);
     }
@@ -750,22 +679,19 @@ void PrinterPanel::SyncTransform()
         m_scene->SetPanX (m_panZoom.GetPanX() / ((float) s_kStockWidthPx * 0.5f));
         m_scene->SetCameraPanY (m_panZoom.GetPanYCam());
         m_scene->SetWorldPanY ((overMax > 0.0f) ? (m_panZoom.GetOverscrollY() / overMax) : 0.0f);
+        m_scene->SetOrbit (m_orbitYaw, m_orbitPitch);
+    }
+
+    if (m_paper != nullptr)
+    {
+        m_paper->SetView (zoom, m_panZoom.GetPanX());
     }
 
     // Zoom chrome changes rarely; refresh it only when the target moves.
     if (m_panZoom.ZoomTarget() != m_zoomChromeSynced)
     {
         m_zoomChromeSynced = m_panZoom.ZoomTarget();
-
-        if (m_zoomReset != nullptr)
-        {
-            wchar_t   label[16];
-            swprintf_s (label, L"%d%%", (int) std::lround (m_zoomChromeSynced * 100.0f));
-            m_zoomReset->SetLabel (label);
-        }
-
-        if (m_zoomOut != nullptr) { m_zoomOut->SetEnabled (m_zoomChromeSynced > s_kZoomMin + 1e-3f); }
-        if (m_zoomIn  != nullptr) { m_zoomIn->SetEnabled  (m_zoomChromeSynced < s_kZoomMax - 1e-3f); }
+        m_statusBand.SetZoom ((double) m_zoomChromeSynced);
     }
 }
 
@@ -779,7 +705,7 @@ void PrinterPanel::SyncTransform()
 //
 //  True when (x,y) DIP lands on the paper area (the 3D scene / paper view),
 //  where a left-press begins a pan-drag. Toolbar bands sit outside this rect,
-//  so their buttons keep their clicks.
+//  so the toolbar receives its clicks.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -872,7 +798,6 @@ void PrinterPanel::RefreshLive (PrinterWorker & worker, int64_t nowMs, bool forc
         }
 
         {
-            bool   hasContent = rows > 0;
             bool   printing   = (m_lastActivityChangeMs != 0)
                                 && (nowMs - m_lastActivityChangeMs < s_kPrintIdleMs);
 
@@ -881,11 +806,8 @@ void PrinterPanel::RefreshLive (PrinterWorker & worker, int64_t nowMs, bool forc
             // idle tick jerking the carriage at every line boundary).
             m_printingActive = printing;
 
-            if (m_print    != nullptr) { m_print->SetEnabled    (hasContent); }
-            if (m_saveAs   != nullptr) { m_saveAs->SetEnabled   (hasContent); }
-            if (m_copy     != nullptr) { m_copy->SetEnabled     (hasContent); }
-            if (m_discard  != nullptr) { m_discard->SetEnabled  (hasContent); }
-            if (m_formFeed != nullptr) { m_formFeed->SetEnabled (!printing);  }
+            m_toolbar.SetState (rows, printing);
+            m_statusBand.SetRowsUsed (rows);
         }
 
         // A shrunk strip means eject/discard tore the paper off: rewind the view to
@@ -951,12 +873,14 @@ void PrinterPanel::RefreshLive (PrinterWorker & worker, int64_t nowMs, bool forc
             // not follow it).
             m_scene->SetHeadColumn01 ((float) worker.GetCarriageCol() / (float) PrinterGrid::kDotsPerRow);
 
-            // Front-panel status lamps carry fixed per-lamp meanings (see
-            // Printer3DScene::LampRole): Power + Select sit steady-lit while the
-            // emulated printer is powered + online, while Print Quality (draft) and
-            // the red fault lamp stay dark. They no longer pulse together with the
-            // receive activity -- the carriage motion and sound convey that.
+            // Each front-panel lamp has its meaning on the real machine (see
+            // PrinterLampRole): Power and Select are steady while the emulated
+            // printer is powered and online, the print quality lamps follow
+            // the quality the guest selected, and the red Error lamp is dark.
+            // Receive activity shows in the carriage motion and sound, not in
+            // the lamps.
             m_scene->SetLeds (/*online*/ true, /*error*/ false);
+            m_scene->SetPrintQuality (worker.GetPrintQuality());
         }
 
         // The viewport follows the REVEALED edge, not the raster's -- so a paced
@@ -1010,7 +934,7 @@ void PrinterPanel::RefreshLive (PrinterWorker & worker, int64_t nowMs, bool forc
         //     (the change lands next frame).
         // As one expression: render when urgent, else only when a real change has
         // waited out the interval.
-        urgent  = force || moved;
+        urgent  = force || moved || m_forceRender;
         changed = revealMoved || !m_hasRendered || (activity != m_renderedActivity);
         paced   = (nowMs - m_lastRenderMs) >= s_kMinRenderIntervalMs;
 
@@ -1088,6 +1012,7 @@ void PrinterPanel::RefreshLive (PrinterWorker & worker, int64_t nowMs, bool forc
             m_renderedPlaten    = platenRow;
             m_lastRenderMs      = nowMs;
             m_hasRendered       = true;
+            m_forceRender       = false;
             Invalidate();
         }
     }
@@ -1443,25 +1368,25 @@ void PrinterPanel::ComposeCanvas (const RgbaImage * content, int contentFirstAbs
         // sheet: dotted 1-px columns, phase locked to the paper.
         for (int y = rowFirst; y <= rowLast; y++)
         {
-            if (FloorMod (topAbsRow + y, 8) < 4)
+            if (PrinterFanfoldLayout::IsPerfDash (topAbsRow + y))
             {
-                DarkenPerf (m_canvas[(size_t) y * canvasW + s_kStripWidthPx - 1]);
-                DarkenPerf (m_canvas[(size_t) y * canvasW + canvasW - s_kStripWidthPx]);
+                PrinterFanfoldLayout::DarkenPerf (m_canvas[(size_t) y * canvasW + s_kStripWidthPx - 1]);
+                PrinterFanfoldLayout::DarkenPerf (m_canvas[(size_t) y * canvasW + canvasW - s_kStripWidthPx]);
             }
         }
 
         // Cross perforations at every page boundary (11" pitch).
         for (int y = rowFirst; y <= rowLast; y++)
         {
-            if (FloorMod (topAbsRow + y, PrinterGrid::kPageRows) == 0)
+            if (PrinterFanfoldLayout::IsPageBoundaryRow (topAbsRow + y))
             {
                 uint32_t *   row = &m_canvas[(size_t) y * canvasW];
 
                 for (int x = 0; x < canvasW; x++)
                 {
-                    if (x % 8 < 4)
+                    if (PrinterFanfoldLayout::IsPerfDash (x))
                     {
-                        DarkenPerf (row[x]);
+                        PrinterFanfoldLayout::DarkenPerf (row[x]);
                     }
                 }
             }
@@ -1472,12 +1397,12 @@ void PrinterPanel::ComposeCanvas (const RgbaImage * content, int contentFirstAbs
         // pitch. Center rows just outside the range still reach into it, so
         // scan wider and clip the writes to the range.
         {
-            int   xL = s_kStripWidthPx / 2;
-            int   xR = canvasW - s_kStripWidthPx / 2;
+            int   xL = PrinterFanfoldLayout::GetHoleCenterX (canvasW, false);
+            int   xR = PrinterFanfoldLayout::GetHoleCenterX (canvasW, true);
 
             for (int y = rowFirst - holeR - 1; y <= rowLast + holeR + 1; y++)
             {
-                if (FloorMod (topAbsRow + y, s_kHolePitchPx) != s_kHolePitchPx / 2)
+                if (!PrinterFanfoldLayout::IsHoleCenterRow (topAbsRow + y))
                 {
                     continue;   // y is not a hole-center row
                 }
@@ -1572,26 +1497,60 @@ void PrinterPanel::ComposeCanvas (const RgbaImage * content, int contentFirstAbs
     m_canvasHasContent = (content != nullptr);
     m_canvasValid      = true;
 
-    if (m_scene != nullptr)
+    PushCanvas();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  PrinterPanel::PushCanvas
+//
+//  Passes the composed canvas to the current view: the 3D sheet's texture,
+//  or the flat paper.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void PrinterPanel::PushCanvas()
+{
+    // A short leader is always on the 3D sheet: a loaded fanfold's edge sits
+    // just past the head, and with nothing visible the printer reads as out
+    // of paper.
+    constexpr int   kLeaderRows = 48;   // ~1/3" of leading edge
+
+
+
+    HRESULT  hr           = S_OK;
+    int      canvasW      = s_kStockWidthPx;
+    int      canvasH      = m_viewport.GetViewportRows();
+    int      bottomAbsRow = m_canvasTopAbs + canvasH - 1;
+    bool     hasCanvas    = m_canvasValid && m_canvas.size() == (size_t) canvasW * canvasH;
+
+
+
+    BAIL_OUT_IF (!hasCanvas, S_OK);
+
+    if (Is3DShown())
     {
         // The sheet above the head only exists as far as paper has fed past
         // it: bottomAbsRow IS that feed (rows 0..bottom have passed) -- no
-        // phantom blank page on a fresh sheet. A short leader always shows
-        // (a loaded fanfold's edge sits just past the head; with nothing
-        // visible the printer reads as out of paper).
-        constexpr int   kLeaderRows = 48;   // ~1/3" of leading edge
-
+        // phantom blank page on a fresh sheet.
         m_scene->SetPaperFeed01 ((float) std::clamp ((std::max) (bottomAbsRow, kLeaderRows), 0, canvasH)
                                  / (float) canvasH);
         hr = m_scene->SetContent (m_canvas.data(), canvasW, canvasH);
         IGNORE_RETURN_VALUE (hr, S_OK);
     }
-    else
+    else if (m_paper != nullptr)
     {
         std::vector<uint32_t>   copy = m_canvas;
 
         m_paper->SetImage (std::move (copy), canvasW, canvasH);
     }
+
+Error:
+    return;
 }
 
 
@@ -1602,45 +1561,30 @@ void PrinterPanel::ComposeCanvas (const RgbaImage * content, int contentFirstAbs
 //
 //  PrinterPanel::OnMouse
 //
-//  The paper area is a pan/zoom surface driven by the reusable controller:
-//  vertical wheel scrolls (wheel up = back toward earlier pages), horizontal
-//  wheel / two-finger pan slides sideways when zoomed, Ctrl+wheel (and touchpad
-//  pinch) zooms, and a left-drag on the paper pans. The toolbar bands sit
-//  outside the paper rect, so their button clicks flow through the base
-//  dispatch untouched.
+//  A drag in flight takes its moves and its release first: the compass's,
+//  the camera orbit's, the flat paper's scroll, or the zoomed view's framing.
+//  Then a wheel or a press over the paper area is mapped to its gesture by
+//  PrinterGestureMap. Whatever is left is the toolbar's, the zoom control's
+//  or the window's. The zoom's slider opens over the paper, so a press on it
+//  is the control's.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 bool PrinterPanel::OnMouse (const DxuiMouseEvent & ev)
 {
-    bool  isMove    = (ev.kind == DxuiMouseEventKind::Move);
-    bool  isDown    = (ev.kind == DxuiMouseEventKind::Down);
-    bool  handled   = false;
-    bool  isPaperLb = isDown
-                      && ev.button == DxuiMouseButton::Left
-                      && IsPaperHit (ev.positionDip.x, ev.positionDip.y);
+    bool  isMove  = (ev.kind == DxuiMouseEventKind::Move);
+    bool  isDown  = (ev.kind == DxuiMouseEventKind::Down);
+    bool  handled = false;
 
 
 
-    if (ev.kind == DxuiMouseEventKind::Wheel)
+    if (m_focus == nullptr)
     {
-        // Wheel gestures (scroll / pan / zoom) always belong to the controller.
-        handled = m_panZoom.OnMouse (ev);
+        return DxuiWindow::OnMouse (ev);
     }
-    else if (isPaperLb)
-    {
-        // A left-press on the paper begins a pan-drag; presses on the toolbar
-        // fall through so the buttons get their clicks.
-        m_tips.OnPress();
-        m_panZoom.OnMouse (ev);
-        handled = true;
-    }
-    else if (isMove || ev.kind == DxuiMouseEventKind::Up)
-    {
-        // Continue / end an active drag. OnMouse returns true only WHILE a drag
-        // is in progress, so a plain hover move falls through to the tooltip.
-        handled = m_panZoom.OnMouse (ev);
-    }
+
+    handled = OnDragMouse (ev);
+    handled = handled || OnPaperGesture (ev);
 
     if (!handled)
     {
@@ -1651,9 +1595,189 @@ bool PrinterPanel::OnMouse (const DxuiMouseEvent & ev)
         else if (isDown)
         {
             m_tips.OnPress();
+            m_focus->Clear();
         }
 
-        handled = DxuiWindow::OnMouse (ev);
+        handled = m_toolbar.OnMouse (ev);
+        handled = handled || DxuiWindow::OnMouse (ev);
+    }
+
+    return handled;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  PrinterPanel::OnDragMouse
+//
+//  The moves and the release of a drag in flight. Every move goes to the
+//  compass, so its parts light under the pointer. An orbit press turns the
+//  camera only once it travels past the slop, and from then on the turn is
+//  absolute from the press, so a long drag tracks the pointer exactly.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool PrinterPanel::OnDragMouse (const DxuiMouseEvent & ev)
+{
+    bool  isMove  = (ev.kind == DxuiMouseEventKind::Move);
+    bool  isUp    = (ev.kind == DxuiMouseEventKind::Up);
+    int   x       = ev.positionDip.x;
+    int   y       = ev.positionDip.y;
+    bool  handled = false;
+
+
+
+    if (isMove && m_compass->IsVisible())
+    {
+        handled = m_compass->OnPointerMove (x, y);
+    }
+    else if (isUp && m_compass->IsVisible())
+    {
+        handled = m_compass->OnPointerUp (x, y);
+    }
+
+    // The compass took it, or it is not a drag's move or release.
+    if (handled || (!isMove && !isUp))
+    {
+        return handled;
+    }
+
+    if (m_orbitArmed)
+    {
+        int  dx = x - m_orbitStartPx.x;
+        int  dy = y - m_orbitStartPx.y;
+
+        if (isMove && (m_orbitDragging || std::abs (dx) > SceneOrbit::kDragSlopPx || std::abs (dy) > SceneOrbit::kDragSlopPx))
+        {
+            float  rate = GetOrbitRadPerPx();
+            float  lo   = 0.0f;
+            float  hi   = 0.0f;
+
+            Printer3DScene::GetPitchRange (lo, hi);
+
+            m_orbitDragging = true;
+            m_orbitYaw      = SceneOrbit::AddYaw   (m_orbitStartYaw,   -(float) dx * rate);
+            m_orbitPitch    = SceneOrbit::AddPitch (m_orbitStartPitch,  (float) dy * rate, lo, hi);
+        }
+        else if (isUp)
+        {
+            m_orbitArmed    = false;
+            m_orbitDragging = false;
+        }
+
+        handled = true;
+    }
+    else if (m_scrollDragging)
+    {
+        float  scale = (m_paper != nullptr) ? m_paper->GetPlacement().scale : 0.0f;
+
+        // Content follows the pointer: a drag down brings earlier rows in.
+        if (isMove && scale > 0.0f)
+        {
+            m_panZoom.PanByUser (-(float) (x - m_scrollLastPx.x) / scale,
+                                 -(float) (y - m_scrollLastPx.y) / scale);
+            m_scrollLastPx = ev.positionDip;
+        }
+        else if (isUp)
+        {
+            m_scrollDragging = false;
+        }
+
+        handled = true;
+    }
+    else
+    {
+        // The zoomed view's framing drag, which the controller tracks; true
+        // only while one is in progress.
+        handled = m_panZoom.OnMouse (ev);
+    }
+
+    return handled;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  PrinterPanel::OnPaperGesture
+//
+//  A wheel anywhere in the window, or a press over the paper area. Shift is
+//  read from the keyboard as well as from the event, because a precision
+//  touchpad sends Shift+slide without the Shift flag, as the desk scene
+//  found.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool PrinterPanel::OnPaperGesture (const DxuiMouseEvent & ev)
+{
+    PrinterGestureInput  in;
+    bool                 isOverZoom = m_statusBand.IsOverZoom (ev.positionDip) || m_statusBand.IsZoomDragging();
+    int                  x          = ev.positionDip.x;
+    int                  y          = ev.positionDip.y;
+    bool                 handled    = true;
+
+
+
+    in.isWheel   = (ev.kind == DxuiMouseEventKind::Wheel);
+    in.isDown    = (ev.kind == DxuiMouseEventKind::Down);
+    in.isLeft    = (ev.button == DxuiMouseButton::Left);
+    in.ctrl      = ev.ctrl;
+    in.shift     = ev.shift || (GetKeyState (VK_SHIFT) & 0x8000) != 0;
+    in.onCompass = m_compass->HitPart (x, y) != DxuiOrbitControl::Part::None;
+    in.onPaper   = !isOverZoom && IsPaperHit (x, y);
+    in.is3D      = Is3DShown();
+
+    if (in.isDown)
+    {
+        m_tips.OnPress();
+    }
+
+    switch (PrinterGestureMap::GetGesture (in))
+    {
+        case PrinterGesture::Compass:
+            m_focus->Clear();
+            handled = m_compass->OnPointerDown (x, y);
+            break;
+
+        case PrinterGesture::Zoom:
+        case PrinterGesture::ScrollPaper:
+            handled = m_panZoom.OnMouse (ev);
+            break;
+
+        case PrinterGesture::OrbitByNotch:
+            OrbitBy (ev.wheelHorizontal ? ev.wheelDelta * SceneOrbit::kRadPerNotch : 0.0f,
+                     ev.wheelHorizontal ? 0.0f : ev.wheelDelta * SceneOrbit::kRadPerNotch);
+            break;
+
+        case PrinterGesture::BeginOrbitDrag:
+            m_focus->Clear();
+            m_orbitArmed      = true;
+            m_orbitDragging   = false;
+            m_orbitStartPx    = ev.positionDip;
+            m_orbitStartYaw   = m_orbitYaw;
+            m_orbitStartPitch = m_orbitPitch;
+            break;
+
+        case PrinterGesture::BeginFramingDrag:
+            m_focus->Clear();
+            m_panZoom.OnMouse (ev);
+            break;
+
+        case PrinterGesture::BeginScrollDrag:
+            m_focus->Clear();
+            m_scrollDragging = true;
+            m_scrollLastPx   = ev.positionDip;
+            break;
+
+        case PrinterGesture::None:
+        default:
+            handled = false;
+            break;
     }
 
     return handled;
@@ -1667,10 +1791,13 @@ bool PrinterPanel::OnMouse (const DxuiMouseEvent & ev)
 //
 //  PrinterPanel::OnKey
 //
-//  Ctrl +/-/0 zoom via the controller (also the touchpad pinch path); Up/Down
-//  and PageUp/PageDown scroll (FR-033); Escape hides the preview (its close-box
-//  does the same). Everything else falls through to the base, which fans the
-//  key to the child controls.
+//  Ctrl +/-/0 zoom via the controller (also the touchpad pinch path); Tab,
+//  Shift+Tab, the arrows, Enter, Space and Home go to the chrome's focus
+//  first, which also routes keys to an open popup; Up/Down, PageUp/PageDown
+//  and Home/End scroll (FR-033); Escape hides the preview (its close-box does
+//  the same).
+//  Everything else falls through to the base, which fans the key to the
+//  child controls.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -1686,14 +1813,19 @@ bool PrinterPanel::OnKey (const DxuiKeyEvent & ev)
         handled = ev.ctrl && m_panZoom.OnKey (ev);
     }
 
+    if (!handled && m_focus != nullptr)
+    {
+        handled = m_focus->OnKey (ev);
+    }
+
     if (!handled && ev.kind == DxuiKeyEventKind::Down)
     {
-        handled = true;   // every case below claims the key; default takes it back
+        handled = true;   // set false again by the default case
 
         switch (ev.vk)
         {
             case VK_ESCAPE:
-                Hide();
+                HideWindow();
                 break;
 
             case VK_UP:
@@ -1712,13 +1844,21 @@ bool PrinterPanel::OnKey (const DxuiKeyEvent & ev)
                 m_panZoom.PanByUser (0.0f, +(float) PrinterGrid::kPageRows);
                 break;
 
+            case VK_HOME:
+                ScrollToEnd (true);
+                break;
+
+            case VK_END:
+                ScrollToEnd (false);
+                break;
+
             default:
                 handled = false;
                 break;
         }
     }
 
-    // Anything we did not claim fans out to the child controls.
+    // Keys not handled above go to the child controls.
     if (!handled)
     {
         handled = DxuiWindow::OnKey (ev);
@@ -1733,121 +1873,380 @@ bool PrinterPanel::OnKey (const DxuiKeyEvent & ev)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  PrinterPanel::ScrollToEnd
+//
+//  Home scrolls back to the top of the paper. End scrolls to the live row and
+//  follows it again.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void PrinterPanel::ScrollToEnd (bool toStart)
+{
+    float  target = (float) (toStart ? m_viewport.GetMinBottomRow() : m_viewport.GetMaxBottomRow());
+
+
+
+    m_panZoom.PanByUser (0.0f, target - m_panZoom.GetPanYTarget());
+
+    if (!toStart)
+    {
+        m_viewport.ResumeFollowing();
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  PrinterPanel::SetShow3D
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void PrinterPanel::SetShow3D (bool show3D)
+{
+    if (show3D != m_show3D)
+    {
+        m_show3D = show3D;
+        ApplyPresentation();
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  PrinterPanel::ApplyPresentation
+//
+//  Makes the 3D printer or the flat paper visible, whichever is current, and
+//  passes the canvas to it at once, so a swap never draws a blank view. A drag in
+//  flight in the other view ends here.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void PrinterPanel::ApplyPresentation()
+{
+    if (m_paper != nullptr)
+    {
+        m_paper->SetVisible (!Is3DShown());
+    }
+
+    m_orbitArmed     = false;
+    m_orbitDragging  = false;
+    m_scrollDragging = false;
+    m_forceRender    = true;
+
+    LayoutCompass();
+    PushCanvas();
+    Invalidate();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  PrinterPanel::LayoutCompass
+//
+//  The compass sits in the paper area's bottom-right corner at the desk
+//  scene's size and inset, while the 3D printer is visible and the area has
+//  room for the printer beside it. It is a tab stop only while it is
+//  visible.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void PrinterPanel::LayoutCompass()
+{
+    HRESULT  hr       = S_OK;
+    LONG     sidePx   = m_scaler.ToPx (s_kCompassSideDip);
+    LONG     marginPx = m_scaler.ToPx (s_kCompassMarginDip);
+    RECT     paper    = m_paperRectPx;
+    bool     hasRoom  = (paper.right - paper.left) > sidePx * s_kCompassMinSpanMul &&
+                        (paper.bottom - paper.top) > sidePx + 2 * marginPx;
+    RECT     rc       = {};
+
+
+
+    BAIL_OUT_IF (m_compass == nullptr, S_OK);
+
+    if (Is3DShown() && hasRoom)
+    {
+        rc.right  = paper.right  - marginPx;
+        rc.bottom = paper.bottom - marginPx;
+        rc.left   = rc.right     - sidePx;
+        rc.top    = rc.bottom    - sidePx;
+
+        m_compass->Layout     (m_compass->GetBounds(), m_scaler);
+        m_compass->SetRect    (rc);
+        m_compass->SetVisible (true);
+    }
+    else
+    {
+        m_compass->SetVisible (false);
+    }
+
+    if (m_focus != nullptr)
+    {
+        m_focus->SetCompassShown (m_compass->IsVisible());
+    }
+
+Error:
+    return;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  PrinterPanel::WireCompass
+//
+//  The compass reports parts, steps and pixel travel; the panel turns them
+//  into the orbit with the desk scene's signs. The content goes where the
+//  arrow points, so the right arrow and a rightward drag turn the printer
+//  the same way. A drag that starts on an arrow is locked to that arrow's
+//  axis.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void PrinterPanel::WireCompass()
+{
+    m_compass->SetOnStep ([this] (DxuiOrbitControl::Part part)
+    {
+        switch (part)
+        {
+            case DxuiOrbitControl::Part::Left:   OrbitBy ( SceneOrbit::kCompassStepYawRad,   0.0f); break;
+            case DxuiOrbitControl::Part::Right:  OrbitBy (-SceneOrbit::kCompassStepYawRad,   0.0f); break;
+            case DxuiOrbitControl::Part::Up:     OrbitBy (0.0f, -SceneOrbit::kCompassStepPitchRad); break;
+            case DxuiOrbitControl::Part::Down:   OrbitBy (0.0f,  SceneOrbit::kCompassStepPitchRad); break;
+            default: break;
+        }
+    });
+
+    m_compass->SetOnDrag ([this] (DxuiOrbitControl::Part part, float dxPx, float dyPx)
+    {
+        float  rate = GetOrbitRadPerPx();
+
+        switch (part)
+        {
+            case DxuiOrbitControl::Part::Left:
+            case DxuiOrbitControl::Part::Right:  OrbitBy (-dxPx * rate, 0.0f); break;
+            case DxuiOrbitControl::Part::Up:
+            case DxuiOrbitControl::Part::Down:   OrbitBy (0.0f,  dyPx * rate); break;
+            default: break;
+        }
+    });
+
+    m_compass->SetOnHome ([this] () { ResetView(); });
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  PrinterPanel::OrbitBy
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void PrinterPanel::OrbitBy (float yawRad, float pitchRad)
+{
+    float  lo = 0.0f;
+    float  hi = 0.0f;
+
+
+
+    Printer3DScene::GetPitchRange (lo, hi);
+
+    m_orbitYaw   = SceneOrbit::AddYaw   (m_orbitYaw, yawRad);
+    m_orbitPitch = SceneOrbit::AddPitch (m_orbitPitch, pitchRad, lo, hi);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  PrinterPanel::ResetView
+//
+//  The compass orb: the authored camera, fit zoom with no pan, and the paper
+//  back at the live row, following it.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void PrinterPanel::ResetView()
+{
+    m_orbitYaw   = 0.0f;
+    m_orbitPitch = 0.0f;
+
+    m_panZoom.ResetZoom();
+    m_panZoom.ResetPan();
+    m_viewport.ResumeFollowing();
+    m_panZoom.SetPanYTarget ((float) m_viewport.GetLiveRow());
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  PrinterPanel::GetOrbitRadPerPx
+//
+////////////////////////////////////////////////////////////////////////////////
+
+float PrinterPanel::GetOrbitRadPerPx() const
+{
+    return SceneOrbit::GetRadPerPx ((float) (m_paperRectPx.right - m_paperRectPx.left));
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  PrinterPanel::OnWindowClose
+//
+//  The close box hides the window, as Escape does.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void PrinterPanel::OnWindowClose()
+{
+    HideWindow();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  PrinterPanel::HideWindow
+//
+//  Hides the window and calls the owner's callback, which saves its placement.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void PrinterPanel::HideWindow()
+{
+    Hide();
+
+    if (m_focus != nullptr)
+    {
+        m_focus->Clear();
+    }
+
+    if (m_onHidden)
+    {
+        m_onHidden();
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  PrinterPanel::DispatchCommand
+//
+//  A toolbar entry's action goes to the callback the shell set.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void PrinterPanel::DispatchCommand (PrinterCommandId id)
+{
+    const ActionFn *  action = nullptr;
+
+
+
+    switch (id)
+    {
+        case PrinterCommandId::Print:    action = &m_onPrint;    break;
+        case PrinterCommandId::SaveAs:   action = &m_onSaveAs;   break;
+        case PrinterCommandId::Copy:     action = &m_onCopy;     break;
+        case PrinterCommandId::FormFeed: action = &m_onFormFeed; break;
+        case PrinterCommandId::Discard:  action = &m_onDiscard;  break;
+    }
+
+    if (action != nullptr && *action)
+    {
+        (*action)();
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  PrinterPanel::GetPreferredHeightDip
+//
+//  The height at which the paper box is square at the minimum width: the
+//  paper plus the caption, the toolbar and the status bar.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+int PrinterPanel::GetPreferredHeightDip()
+{
+    return kPaperSquareDip + kCaptionHDip + PrinterToolbar::kBandDip + DxuiStatusBar::GetBandDp();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  PrinterPanel::Layout
 //
-//  Two toolbars sandwich the paper. The TOP band carries the document actions
-//  (Print / Save / Copy, left) and the zoom cluster ([-] [nnn%] [+], right).
-//  The paper view fills the middle, above a hint strip. The BOTTOM band
-//  carries paper handling (Form feed, then Discard).
+//  The command strip runs along the top, under the caption, and the status
+//  bar along the bottom. The paper view fills the space between them, inset
+//  from the left and right by the padding.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void PrinterPanel::Layout (const RECT & boundsDip, const DxuiDpiScaler & scaler)
 {
-    int  pad        = scaler.ToPx (kPadDip);
-    int  gap        = scaler.ToPx (6);
-    int  captionH   = GetCaptionHeightPx();
-    int  toolbarH   = scaler.ToPx (kToolbarHDip);
-    int  topBandTop = 0;
-    int  topBy      = 0;
-    int  botBandTop = 0;
-    int  botBy      = 0;
-    // Two lines' worth. The hint wraps rather than clipping (see Paint), so the
-    // strip has to reserve the second line up front -- Layout has no text
-    // renderer to measure with, and sizing it per-frame would make the paper
-    // area jump as the window crosses the wrap threshold. A single line simply
-    // centers in the taller box.
-    int  hintH      = scaler.ToPx (kHintHDip);
-    int  btnH       = scaler.ToPx (30);
-    int  btnW       = scaler.ToPx (84);   // Print... / Save... / Copy / Form feed / Discard
-    int  zoomW      = scaler.ToPx (42);   // [-] and [+]
-    int  zoomResetW = scaler.ToPx (54);   // [nnn%]
+    int   pad        = scaler.ToPx (kPadDip);
+    int   captionH   = GetCaptionHeightPx();
+    int   toolbarH   = m_toolbar.GetHeightPx (scaler);
+    int   statusH    = m_statusBand.GetHeightPx (scaler);
+    RECT  toolbarR   = { boundsDip.left, boundsDip.top + captionH,            boundsDip.right, boundsDip.top + captionH + toolbarH };
+    RECT  statusR    = { boundsDip.left, boundsDip.bottom - statusH,          boundsDip.right, boundsDip.bottom };
+    RECT  paperR     = { boundsDip.left + pad, toolbarR.bottom,               boundsDip.right - pad, statusR.top };
 
 
 
     // Our override replaces DxuiPanel::Layout, which would otherwise record the
-    // panel's own bounds; set them so Paint's backdrop fills the whole client.
+    // panel's bounds; set them so Paint's backdrop fills the whole client.
     SetBounds (boundsDip);
 
-    topBandTop = boundsDip.top + captionH;
-    topBy = topBandTop + (toolbarH - btnH) / 2;
-    botBandTop = boundsDip.bottom - toolbarH;
-    botBy = botBandTop + (toolbarH - btnH) / 2;
+    m_paperRectPx = paperR;   // the 3D scene's viewport (before-present hook)
+    m_scaler      = scaler;
 
-    // Top band: document actions run left-to-right from the left pad.
+    if (m_paper != nullptr)
     {
-        int   bx = boundsDip.left + pad;
-
-        for (DxuiButton * btn : { m_print, m_saveAs, m_copy })
-        {
-            if (btn != nullptr)
-            {
-                RECT  r = { bx, topBy, bx + btnW, topBy + btnH };
-                btn->Layout (r, scaler);
-                bx += btnW + gap;
-            }
-        }
+        m_paper->Layout (paperR, scaler);
     }
 
-    // Top band: zoom cluster [-] [nnn%] [+] hugs the right edge.
+    if (m_focus != nullptr)
     {
-        int   clusterW = zoomW + gap + zoomResetW + gap + zoomW;
-        int   zx       = boundsDip.right - pad - clusterW;
-
-        struct { DxuiButton * btn; int w; }   zoomBtns[] =
-        {
-            { m_zoomOut,   zoomW      },
-            { m_zoomReset, zoomResetW },
-            { m_zoomIn,    zoomW      },
-        };
-
-        for (auto & z : zoomBtns)
-        {
-            if (z.btn != nullptr)
-            {
-                RECT  r = { zx, topBy, zx + z.w, topBy + btnH };
-                z.btn->Layout (r, scaler);
-            }
-
-            zx += z.w + gap;
-        }
+        m_toolbar.Layout    (toolbarR, scaler);
+        m_statusBand.Layout (statusR,  scaler);
     }
 
-    m_hintFontPx = scaler.ToPxf (11.0f);
-    m_hintRect   = { boundsDip.left + pad,
-                     botBandTop - hintH,
-                     boundsDip.right - pad,
-                     botBandTop };
-
-    {
-        // The paper fills the middle, between the two toolbar bands (the top
-        // band already reserves the caption, so the paper never rides up over
-        // the title bar).
-        RECT  paperR = { boundsDip.left + pad, topBandTop + toolbarH,
-                         boundsDip.right - pad, botBandTop - hintH };
-
-        m_paperRectPx = paperR;   // the 3D scene's viewport (before-present hook)
-
-        if (m_paper != nullptr)
-        {
-            m_paper->Layout (paperR, scaler);
-        }
-    }
-
-    // Bottom band: paper handling, left-to-right.
-    {
-        int   bx = boundsDip.left + pad;
-
-        for (DxuiButton * btn : { m_formFeed, m_discard })
-        {
-            if (btn != nullptr)
-            {
-                RECT  r = { bx, botBy, bx + btnW, botBy + btnH };
-                btn->Layout (r, scaler);
-                bx += btnW + gap;
-            }
-        }
-    }
+    LayoutCompass();
 
     m_tooltip.SetViewportSize (boundsDip.right - boundsDip.left,
                                boundsDip.bottom - boundsDip.top);
@@ -1861,70 +2260,65 @@ void PrinterPanel::Layout (const RECT & boundsDip, const DxuiDpiScaler & scaler)
 //
 //  PrinterPanel::Paint
 //
-//  Fill the client with the device-bezel backdrop, let the base pump paint the
-//  paper view and toolbar buttons, then draw the scroll hint in its strip
-//  between them (FR-033's discoverability line).
+//  Fill the client with the theme's panel color, draw the toolbar's and the
+//  status bar's surfaces, then let the base pump paint the paper view, the
+//  toolbar's entries and the zoom control. The keyboard focus ring on the zoom
+//  control goes over those.
+//
+//  Paint does not fill the paper rect when the 3D scene owns it: the scene
+//  is drawn from the before-present hook, under this painter's flush, and a
+//  fill here would cover it.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void PrinterPanel::Paint (IDxuiPainter & painter, IDxuiTextRenderer & text, const IDxuiTheme & theme)
 {
-    HRESULT  hr = S_OK;
-    RECT     b  = GetBounds();
+    RECT      b     = GetBounds();
+    RECT      p     = m_paperRectPx;
+    uint32_t  frame = theme.Background();
 
 
 
-    // Matches the 3D scene's mat color (Printer3DScene s_kArgbMat) so the
-    // frame and the scene backdrop read as one surface.
-    constexpr uint32_t   kArgbFrame = 0xFF4A505A;
-
-    if (m_scene != nullptr && m_paperRectPx.right > m_paperRectPx.left)
+    if (Is3DShown() && p.right > p.left)
     {
-        // The 3D scene owns the paper rect (drawn from the before-present
-        // hook, UNDER this painter flush) -- fill only the frame around it,
-        // or the backdrop would cover the scene.
-        RECT   p = m_paperRectPx;
-
         painter.FillRect ((float) b.left, (float) b.top,
-                          (float) (b.right - b.left), (float) (p.top - b.top), kArgbFrame);
+                          (float) (b.right - b.left), (float) (p.top - b.top), frame);
         painter.FillRect ((float) b.left, (float) p.bottom,
-                          (float) (b.right - b.left), (float) (b.bottom - p.bottom), kArgbFrame);
+                          (float) (b.right - b.left), (float) (b.bottom - p.bottom), frame);
         painter.FillRect ((float) b.left, (float) p.top,
-                          (float) (p.left - b.left), (float) (p.bottom - p.top), kArgbFrame);
+                          (float) (p.left - b.left), (float) (p.bottom - p.top), frame);
         painter.FillRect ((float) p.right, (float) p.top,
-                          (float) (b.right - p.right), (float) (p.bottom - p.top), kArgbFrame);
+                          (float) (b.right - p.right), (float) (p.bottom - p.top), frame);
     }
     else
     {
-        painter.FillRect ((float) b.left,
-                          (float) b.top,
-                          (float) (b.right  - b.left),
-                          (float) (b.bottom - b.top),
-                          kArgbFrame);
+        painter.FillRect ((float) b.left, (float) b.top,
+                          (float) (b.right - b.left), (float) (b.bottom - b.top), frame);
+    }
+
+    if (m_focus != nullptr)
+    {
+        m_toolbar.PaintUnder (painter, text, theme);
+        m_statusBand.Paint   (painter, text, theme);
     }
 
     DxuiPanel::Paint (painter, text, theme);
 
+    if (m_focus != nullptr)
     {
-        DxuiFontHandle  bf = theme.BodyFont();
+        m_statusBand.PaintFocus (painter, theme, m_focus->IsZoomFocused());
+    }
 
-        hr = text.DrawString (
-s_kpszScrollHint,
-(float) m_hintRect.left,
-(float) m_hintRect.top,
-(float) (m_hintRect.right  - m_hintRect.left),
-(float) (m_hintRect.bottom - m_hintRect.top),
-0xFF8A8F98,
-m_hintFontPx,
-bf.face,
-DxuiTextHAlign::Center,
-DxuiTextVAlign::Center,
-DxuiFontWeight::Normal,
-// Wrap: the hint must never be the thing that sets the window's
-// minimum width. The strip is laid out two lines tall, so a narrow
-// panel spills onto the second line instead of losing both ends,
-// and a wide one centers a single line in the same box.
-true);
-        IGNORE_RETURN_VALUE (hr, S_OK);
+    if (m_focus != nullptr && m_focus->IsCompassFocused() && m_compass->IsVisible())
+    {
+        RECT  rc = m_compass->GetBounds();
+
+        DxuiFocusRing::Around (painter,
+                               (float) rc.left,
+                               (float) rc.top,
+                               (float) (rc.right - rc.left),
+                               (float) (rc.bottom - rc.top),
+                               m_scaler,
+                               theme.FocusRing());
     }
 }

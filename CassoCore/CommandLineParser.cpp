@@ -28,6 +28,7 @@ static constexpr CommandLineParser::SubcommandName  s_kSubcommands[] =
     { "debug",  CommandLineOptions::Subcommand::Debug  },
     { "mcp",    CommandLineOptions::Subcommand::Mcp    },
     { "basic",  CommandLineOptions::Subcommand::Basic  },
+    { "disasm", CommandLineOptions::Subcommand::Disasm },
 };
 
 
@@ -775,7 +776,8 @@ int CommandLineParser::GetExitCodeForRefusal (CommandLineOptions::Subcommand mod
     bool  startedNothing = mode == CommandLineOptions::Subcommand::Run  ||
                            mode == CommandLineOptions::Subcommand::Disk ||
                            mode == CommandLineOptions::Subcommand::Debug ||
-                           mode == CommandLineOptions::Subcommand::Basic;
+                           mode == CommandLineOptions::Subcommand::Basic ||
+                           mode == CommandLineOptions::Subcommand::Disasm;
 
 
 
@@ -4618,7 +4620,8 @@ void CommandLineParser::ParseDebugOptions (int argc, char * argv[], int argIndex
         {
             hr = ParseDecimal (argv[++argIndex], debug.timeoutSeconds);
 
-            if (FAILED (hr))
+            //  With zero seconds each reply would time out before it came.
+            if (FAILED (hr) || debug.timeoutSeconds == 0)
             {
                 Refusal (options) << "Error: invalid timeout value\n";
                 options.parseVerdict = CommandLineOptions::ParseVerdict::Refused;
@@ -4700,6 +4703,15 @@ void CommandLineParser::ParseDebugOptions (int argc, char * argv[], int argIndex
     {
         Refusal (options) << "Error: " << FormatLongOption ("--attach", options.flagPrefix) << " and "
                           << FormatLongOption ("--output", options.flagPrefix) << " cannot be used together\n";
+        options.parseVerdict = CommandLineOptions::ParseVerdict::Refused;
+    }
+    else if (debug.isAttach && (!debug.disk1.empty() || !debug.disk2.empty() || !debug.tape.empty() || debug.writeDisks))
+    {
+        //  These set up a machine built here. The running Casso has its
+        //  disks and tape already; DISK INSERT in a command changes them.
+        Refusal (options) << "Error: " << FormatLongOption ("--attach", options.flagPrefix) << " cannot be used with "
+                          << FormatLongOption ("--disk1", options.flagPrefix) << ", " << FormatLongOption ("--disk2", options.flagPrefix) << ", "
+                          << FormatLongOption ("--tape", options.flagPrefix) << " or " << FormatLongOption ("--write-disks", options.flagPrefix) << "\n";
         options.parseVerdict = CommandLineOptions::ParseVerdict::Refused;
     }
     else if (!debug.isAttach && debug.machine.empty())
@@ -5059,6 +5071,10 @@ CommandLineOptions CommandLineParser::Parse (int argc, char * argv[], const File
     {
         ParseBasicOptions (argc, argv, 2, options);
     }
+    else if (named == CommandLineOptions::Subcommand::Disasm)
+    {
+        ParseDisasmOptions (argc, argv, 2, options);
+    }
 
 Error:
     return options;
@@ -5320,7 +5336,7 @@ CommandLineOptions::EmulatorOptions CommandLineParser::ParseEmulator (int argc, 
 //
 //  CommandLineParser::IsDiskImagePath
 //
-//  The six extensions Casso mounts, compared without regard to case.
+//  The extensions Casso mounts, compared without regard to case.
 //
 ////////////////////////////////////////////////////////////////////////////////
 

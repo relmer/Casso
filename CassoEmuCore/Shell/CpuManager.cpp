@@ -110,6 +110,11 @@ Error:
 
 void CpuManager::Stop()
 {
+    if (m_onStopping)
+    {
+        m_onStopping();
+    }
+
     m_running.store (false, std::memory_order_release);
 
     {

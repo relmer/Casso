@@ -1,5 +1,7 @@
 #pragma once
 
+#include "Debugger/Channel/ChannelProtocol.h"
+
 class IInstanceDirectory;
 
 
@@ -16,13 +18,13 @@ class IInstanceDirectory;
 
 struct ListedInstance
 {
-    uint32_t                                  processId = 0;
-    std::string                               title;
-    std::string                               machine;
-    std::vector<std::optional<std::string>>   disks;
+    uint32_t                  processId = 0;
+    std::string               title;
+    std::string               machine;
+    std::vector<ChannelDisk>  disks;
 
     //  The hello record as the instance sent it, for --list --json.
-    std::string                               record;
+    std::string               record;
 };
 
 
@@ -54,12 +56,17 @@ public:
 
     static std::vector<ListedInstance>  List   (IInstanceDirectory & directory, DWORD helloTimeoutMs = kHelloTimeoutMs, const Clock & clock = [] { return GetTickCount64(); });
 
-    //  Columns `pid title machine disk1 disk2`, a header then one row each.
-    //  An empty title or drive prints as `-`, so every row has five fields.
+    //  Columns `pid title machine disk1 disk2 other-disks`, a header then one
+    //  row each. The first two disks are the main Disk II card's, and the
+    //  last field lists the second card's. An empty field prints as `-`, so
+    //  every row has every field.
     static std::string  Format     (const std::vector<ListedInstance> & instances);
     static std::string  FormatJson (const std::vector<ListedInstance> & instances);
 
     //  The handshake reply read back into an instance. False for anything that
     //  is not a hello record.
     static bool  TryParseHello (const std::string & record, ListedInstance & instance);
+
+private:
+    static std::string  FormatOtherDisks (const std::vector<ChannelDisk> & disks, int mainSlot);
 };

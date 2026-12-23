@@ -67,6 +67,44 @@ Error:
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  GetEntryOffset
+//
+//  The offset of entry `index` in a table of `entrySize`-byte entries that
+//  starts at `base`. Fails unless the whole entry is in the section. The base
+//  and the index are 64-bit numbers from the file, so their sum could wrap.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT DwarfSections::GetEntryOffset (
+    std::span<const Byte>   section,
+    uint64_t                base,
+    uint64_t                index,
+    size_t                  entrySize,
+    size_t                & out)
+{
+    HRESULT   hr       = S_OK;
+    uint64_t  count    = 0;
+    bool      isInside = entrySize != 0 && base <= section.size();
+
+
+
+    CBR (isInside);
+
+    count = (section.size() - base) / entrySize;
+    CBR (index < count);
+
+    out = (size_t) (base + index * entrySize);
+
+Error:
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  GetString
 //
 //  The strings at an offset in .debug_str and .debug_line_str.
@@ -111,16 +149,15 @@ HRESULT DwarfSections::GetStringByIndex (
     uint64_t       strOffsetsBase,
     std::string  & out) const
 {
-    HRESULT     hr     = S_OK;
-    ByteCursor  cursor (strOffsets, (size_t) (strOffsetsBase + index * kOffsetSize));
-    uint32_t    offset = cursor.ReadU32();
-    bool        isCut  = cursor.HasFailed();
+    HRESULT  hr    = S_OK;
+    size_t   entry = 0;
 
 
 
-    CBR (!isCut);
+    hr = GetEntryOffset (strOffsets, strOffsetsBase, index, kOffsetSize, entry);
+    CHR (hr);
 
-    hr = GetString (offset, out);
+    hr = GetString (ByteCursor (strOffsets, entry).ReadU32(), out);
     CHR (hr);
 
 Error:
@@ -147,13 +184,21 @@ HRESULT DwarfSections::GetAddressByIndex (
     uint32_t  & out) const
 {
     HRESULT     hr      = S_OK;
-    ByteCursor  cursor (addr, (size_t) (addrBase + index * addressSize));
-    uint64_t    address = cursor.ReadUnsigned (addressSize);
-    bool        isCut   = cursor.HasFailed();
+    ByteCursor  cursor;
+    size_t      entry   = 0;
+    uint64_t    address = 0;
+    bool        isCut   = false;
 
 
 
+    hr = GetEntryOffset (addr, addrBase, index, addressSize, entry);
+    CHR (hr);
+
+    cursor  = ByteCursor (addr, entry);
+    address = cursor.ReadUnsigned (addressSize);
+    isCut   = cursor.HasFailed();
     CBR (!isCut);
+
     out = (uint32_t) address;
 
 Error:
@@ -179,15 +224,15 @@ HRESULT DwarfSections::GetListOffset (
     uint64_t                index,
     uint64_t              & out) const
 {
-    HRESULT     hr       = S_OK;
-    ByteCursor  cursor (section, (size_t) (listsBase + index * kOffsetSize));
-    uint32_t    relative = cursor.ReadU32();
-    bool        isCut    = cursor.HasFailed();
+    HRESULT  hr    = S_OK;
+    size_t   entry = 0;
 
 
 
-    CBR (!isCut);
-    out = listsBase + relative;
+    hr = GetEntryOffset (section, listsBase, index, kOffsetSize, entry);
+    CHR (hr);
+
+    out = listsBase + ByteCursor (section, entry).ReadU32();
 
 Error:
     return hr;

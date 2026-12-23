@@ -109,7 +109,7 @@ namespace DebuggerTests
             AppleWinParseResult    appleWin  = AppleWinParser::Parse (line, context);
             MonitorState           state;
             MonitorParseResult     monitor   = MonitorParser::Parse ("/" + ToLower (line), state);
-            AppleWinParseResult    viaSlash  = AppleWinParser::Parse (monitor.appleWinLine, context);
+            AppleWinParseResult    viaSlash  = AppleWinParser::Parse (monitor.cassoLine, context);
             GSSquaredParseResult   gssquared = GSSquaredParser::Parse (ToLower (line), context);
             WinDbgParseResult      windbg    = WinDbgParser::Parse ("!" + ToLower (line), context);
 
@@ -138,13 +138,13 @@ namespace DebuggerTests
                 GSSquaredParseResult  gssquared = GSSquaredParser::Parse (line, context);
                 GSSquaredParseResult  lowered   = GSSquaredParser::Parse (ToLower (line), context);
                 WinDbgParseResult     windbg    = WinDbgParser::Parse ("!" + ToLower (line), context);
-                AppleWinParseResult   viaSlash  = AppleWinParser::Parse (monitor.appleWinLine, context);
+                AppleWinParseResult   viaSlash  = AppleWinParser::Parse (monitor.cassoLine, context);
 
 
 
                 Assert::IsTrue (appleWin.status == ParseStatus::Ok, Widen (line + ": " + appleWin.error).c_str());
 
-                Assert::AreEqual (line, monitor.appleWinLine, Widen ("/" + line).c_str());
+                Assert::AreEqual (line, monitor.cassoLine, Widen ("/" + line).c_str());
                 Assert::IsTrue   (viaSlash.status == ParseStatus::Ok, Widen ("/" + line).c_str());
                 Assert::AreEqual ((int) appleWin.command.verb, (int) viaSlash.command.verb, Widen ("/" + line).c_str());
 

@@ -451,9 +451,8 @@ void CallStackHistory::Abandon()
 //  A rebuild to where the machine stands. Where the machine stands at the
 //  newest point the record would start again from, the record begun there
 //  is the one a rebuild would give, and none is needed. Where history cannot
-//  reach the machine -- recording paused at Maximum speed -- or the record a
-//  rebuild would give begins later than the live one, none can help, and the
-//  record is given up on.
+//  reach the machine, or the record a rebuild would give begins later than
+//  the live one, none can help, and the record is given up on.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -462,7 +461,7 @@ void CallStackHistory::Request()
     HRESULT                               hr         = S_OK;
     KeyframeStore                       & keyframes  = m_history->GetKeyframes();
     uint64_t                              target     = m_machine.GetRunner().GetPosition();
-    uint64_t                              recorded   = m_history->GetSeeker().GetRecordedEnd();
+    uint64_t                              recorded   = m_history->GetSeeker().GetLiveEndPosition();
     uint64_t                              recordFrom = 0;
     size_t                                start      = 0;
     bool                                  hasJob     = false;
@@ -632,7 +631,7 @@ HRESULT CallStackHistory::Continue (
     HRESULT                               hr       = S_OK;
     const EmuCpu                        * cpu      = m_machine.GetCpu();
     uint64_t                              target   = m_machine.GetRunner().GetPosition();
-    uint64_t                              recorded = m_history->GetSeeker().GetRecordedEnd();
+    uint64_t                              recorded = m_history->GetSeeker().GetLiveEndPosition();
     uint64_t                              cycle    = 0;
     uint64_t                              limit    = 0;
     bool                                  hasJob   = false;

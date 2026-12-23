@@ -617,6 +617,24 @@ public:
 
 
 
+    //  A letter typed in a list moves its selection, so with a list in the
+    //  dialog the letter doesn't click a button.
+    TEST_METHOD (ALetter_InADialogWithAList_NeedsAlt)
+    {
+        DialogFixture   fixture;
+        DxuiButton    & cancel = fixture.AddButton (IDCANCEL);
+
+        cancel.SetLabel (L"Cancel");
+        (void) fixture.root.Add<DxuiListView>();
+        fixture.controller.Begin (nullptr, IDCANCEL, true, nullptr);
+
+        Assert::IsFalse  (fixture.controller.HandleKey ('C', false, false), L"the letter is the list's");
+        Assert::AreEqual (0, fixture.host.endCalls);
+    }
+
+
+
+
     TEST_METHOD (End_Modal_ExitsTheLoopOnce_AndKeepsTheFirstResult)
     {
         DialogFixture  fixture;
