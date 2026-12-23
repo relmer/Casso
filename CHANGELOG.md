@@ -141,6 +141,8 @@ Entries before versioning was introduced use dates only.
   could start inside a sector or cut bytes from the end of the track.
 - Fix Full Send so that it waits for a new image's boot check when the image
   has the name of one booted earlier in the session.
+- Fix Read again with Automatic protection on, so that it saves a sector image
+  with the unreadable sectors as zeros. It captured the disk raw instead.
 - Fix raw writes of Ultima IV that could start inside a sector on a drive that
   turns fast.
 - Switch to the tab already open on a folder or disk image when a command
