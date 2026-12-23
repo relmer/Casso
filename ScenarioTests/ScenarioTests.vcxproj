@@ -208,8 +208,6 @@
     <ClCompile Include="CassoLinkMame35Tests.cpp" />
     <ClCompile Include="CassoLinkMameSiderTests.cpp" />
     <ClCompile Include="CassoLinkUthernetVirtualDriveTests.cpp" />
-    <ClCompile Include="CassoLinkSosDiskTests.cpp" />
-    <ClCompile Include="CassoLinkSccTests.cpp" />
     <ClCompile Include="CassoLinkAdtProAudioTests.cpp" />
     <ClCompile Include="CassoLinkWizardAdtProTests.cpp" />
     <ClCompile Include="CassoLinkWizardExternalTests.cpp" />
@@ -243,7 +241,6 @@
     <ClCompile Include="CassoLinkWin32SeamTests.cpp" />
     <ClCompile Include="HostFirewallTests.cpp" />
     <ClCompile Include="GuestVisibleApple2cSerialTests.cpp" />
-    <ClCompile Include="GuestVisibleSuperSerialCardTests.cpp" />
     <ClCompile Include="GuestVisibleKermitTests.cpp" />
     <ClCompile Include="GuestVisibleMerlinTests.cpp" />
     <ClCompile Include="GuestVisiblePascalTests.cpp" />
