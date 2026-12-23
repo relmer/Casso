@@ -36,9 +36,10 @@ struct FatTrackStep
 //
 //  A fat track is one stream at every quarter-track position across two or
 //  more whole tracks, as tracks 5 and 6 of Archon are: its loader reads the
-//  ring at 5, 5.5 and 6. Two writes a half track apart or less can't both be
-//  read, and with two a full track apart nothing between them reads, so the
-//  band is erased with no flux and the ring is written once, at its middle.
+//  ring at 5, 5.5 and 6. Of two writes a half track apart or less, the second
+//  can destroy the first, and with two a full track apart nothing between
+//  them reads, so the band is erased with no flux and the ring is written
+//  once, at its middle.
 //
 //  PlanImage does so for a raw image's write. BuildSteps is an experiment
 //  with the ring and the erases at any positions, for tracks 5 and 6 only.
@@ -48,20 +49,19 @@ struct FatTrackStep
 class FatTrackWrite
 {
 public:
-    static constexpr int  kFirstErase = 19;     // 4.75
-    static constexpr int  kLastErase  = 25;     // 6.25
-    static constexpr int  kRingTrack  = 20;     // the image's track 5, the ring's bits
-    static constexpr int  kBelow      = 16;     // track 4, the last track written below the ring
-    static constexpr int  kAbove      = 28;     // track 7, the first above it
-    static constexpr int  kFirstRead  = 18;     // 4.5
-    static constexpr int  kLastRead   = 27;     // 6.75
+    static constexpr int  kRingTrack = 20;     // the image's track 5, the ring's bits
+    static constexpr int  kTopTrack  = 24;     // track 6, the last the ring covers
+    static constexpr int  kBelow     = 16;     // track 4, the last track written below the ring
+    static constexpr int  kAbove     = 28;     // track 7, the first above it
+    static constexpr int  kFirstRead = 18;     // 4.5
+    static constexpr int  kLastRead  = 27;     // 6.75
 
     //  The steps for a WOZ, NIB or NB2 file, each fitted to a turn of
     //  `turn` cells. E_INVALIDARG for no ring position or one past the
     //  module's, ERROR_INVALID_DATA for a file with no track 5, a ring
     //  that doesn't fit the turn, or arcs between tracks 4 and 7. With
-    //  `erases`, the erases are at those positions in place of kFirstErase
-    //  to kLastErase.
+    //  `erases`, the erases are at those positions in place of PlanImage's
+    //  for tracks 5 and 6.
     static HRESULT  BuildSteps (std::span<const Byte> fileBytes, std::span<const int> rings, size_t turn, std::vector<FatTrackStep> & outSteps, std::span<const int> erases = {});
 
     //  Replaces the tracks of each fat track that one ring can cover with
@@ -118,6 +118,10 @@ private:
 
     static void  FindBands         (const DiskImage & image, std::vector<Band> & outBands);
     static bool  HasAddressField   (const RawWriteStream & stream);
+
+    //  The positions erased for a fat track, from its first and last whole
+    //  track's positions.
+    static void  ListErases        (int first, int last, std::vector<int> & outErases);
 
     //  Whether the image's tracks inside a band are only its whole tracks.
     static bool  CanWriteAsRing    (const Band & band, const std::vector<RawWriteTrack> & tracks);

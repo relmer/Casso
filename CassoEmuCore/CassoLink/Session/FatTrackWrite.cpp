@@ -56,9 +56,9 @@ HRESULT FatTrackWrite::BuildSteps (std::span<const Byte> fileBytes, std::span<co
 
     CBREx (ring != nullptr, HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));
 
-    for (int position = kFirstErase; erases.empty() && position <= kLastErase; position++)
+    if (erases.empty())
     {
-        erased.push_back (position);
+        ListErases (kRingTrack, kTopTrack, erased);
     }
 
     for (int position : erased)
@@ -118,10 +118,6 @@ Error:
 //
 //  FatTrackWrite::PlanImage
 //
-//  The erases are a half track apart, from a half track below the first whole
-//  track to a half track above the last. After a write at an odd quarter
-//  track, the arm is between two phases.
-//
 ////////////////////////////////////////////////////////////////////////////////
 
 void FatTrackWrite::PlanImage (const DiskImage & image, std::vector<RawWriteTrack> & ioTracks)
@@ -146,17 +142,10 @@ void FatTrackWrite::PlanImage (const DiskImage & image, std::vector<RawWriteTrac
             std::vector<int>  erases;
             RawWriteTrack     source = *marked;
 
-            for (int position = first - kHalfTrack; position <= last + kHalfTrack; position += kHalfTrack)
-            {
-                if (position >= 0 && position < RawWriteStream::kWritablePositions)
-                {
-                    erases.push_back (position);
-                }
-            }
-
             source.fatFirst = band.first;
             source.fatLast  = band.last;
 
+            ListErases   (first, last, erases);
             AddBandSteps (source, erases, ring, steps);
             std::erase_if (ioTracks, isIn);
         }
@@ -172,6 +161,33 @@ void FatTrackWrite::PlanImage (const DiskImage & image, std::vector<RawWriteTrac
     }
 
     ioTracks.insert (ioTracks.begin(), std::make_move_iterator (steps.begin()), std::make_move_iterator (steps.end()));
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  FatTrackWrite::ListErases
+//
+//  The erases are a half track apart, from a half track below the first whole
+//  track to a half track above the last. After a write at an odd quarter
+//  track, the arm is between two phases.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void FatTrackWrite::ListErases (int first, int last, std::vector<int> & outErases)
+{
+    outErases.clear();
+
+    for (int position = first - kHalfTrack; position <= last + kHalfTrack; position += kHalfTrack)
+    {
+        if (position >= 0 && position < RawWriteStream::kWritablePositions)
+        {
+            outErases.push_back (position);
+        }
+    }
 }
 
 

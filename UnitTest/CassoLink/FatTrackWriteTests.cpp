@@ -47,6 +47,9 @@ public:
     static constexpr int     kTrackSix    = 24;
     static constexpr int     kOtherTrack  = 9;
 
+    //  The erases of tracks 5 and 6: from 4.5 to 6.5, a half track apart.
+    inline static const std::vector<int>  kBandErases = { kHalfBelow, FatTrackWrite::kRingTrack, kHalfAbove, kTrackSix, 26 };
+
     using Bits = std::vector<uint8_t>;
 
 
@@ -588,23 +591,18 @@ public:
     //
     ////////////////////////////////////////////////////////////////////////
 
-    //  Erases at 19 to 25, then the ring at each position in the order given,
-    //  then the tracks of the image outside the ring: none from 17 to 27.
+    //  Erases from 4.5 to 6.5, then the ring at each position in the order
+    //  given, then the tracks of the image outside the ring: none from 17 to
+    //  27.
     TEST_METHOD (BuildSteps_ErasesThenRingsThenTheOtherTracks)
     {
         HRESULT                    hr    = S_OK;
         std::vector<Byte>          file  = MakeFatWoz (true);
         std::vector<int>           rings = { 19, 22 };
         std::vector<FatTrackStep>  steps;
-        std::vector<int>           expectedErases;
         size_t                     at    = 0;
 
 
-
-        for (int position = FatTrackWrite::kFirstErase; position <= FatTrackWrite::kLastErase; position++)
-        {
-            expectedErases.push_back (position);
-        }
 
         hr = FatTrackWrite::BuildSteps (file, rings, kTurn, steps);
 
@@ -620,9 +618,59 @@ public:
         }
 
         Assert::AreEqual (steps.size(), at, L"the kinds of step come in the order erase, ring, track");
-        Assert::IsTrue   (GetPositions (steps, FatTrackStep::Kind::Erase) == expectedErases, L"the erase positions");
-        Assert::IsTrue   (GetPositions (steps, FatTrackStep::Kind::Ring)  == rings,          L"the ring positions");
-        Assert::IsTrue   (steps[expectedErases.size()].kind == FatTrackStep::Kind::Ring,    L"the first ring follows the erases");
+        Assert::IsTrue   (GetPositions (steps, FatTrackStep::Kind::Erase) == kBandErases, L"the erase positions");
+        Assert::IsTrue   (GetPositions (steps, FatTrackStep::Kind::Ring)  == rings,       L"the ring positions");
+        Assert::IsTrue   (steps[kBandErases.size()].kind == FatTrackStep::Kind::Ring,      L"the first ring follows the erases");
+    }
+
+
+    //  Archon's layout, with a ring at 5.5 and no erases given: every step is
+    //  the one a raw write of the image has.
+    TEST_METHOD (BuildSteps_OfArchonsLayout_MatchesARawWrite)
+    {
+        std::vector<Byte>           file     = MakeWoz ({ MakeWozTrack (1, kLowTrack), MakeWozTrack (2, FatTrackWrite::kBelow), MakeSectorTrack (19, 26), MakeWozTrack (3, FatTrackWrite::kAbove) });
+        std::vector<int>            rings    = { kHalfAbove };
+        std::vector<FatTrackStep>   steps;
+        std::vector<RawWriteTrack>  separate;
+        std::vector<RawWriteTrack>  tracks   = GetTracks (file, separate);
+
+
+
+        AssertSucceeded (FatTrackWrite::BuildSteps (file, rings, kTurn, steps));
+
+        Assert::IsTrue   (GetPositions (steps, FatTrackStep::Kind::Erase) == kBandErases, L"the erases");
+        Assert::AreEqual (tracks.size(), steps.size());
+
+        for (size_t at = 0; at < steps.size(); at++)
+        {
+            FatTrackPart  part = steps[at].kind == FatTrackStep::Kind::Erase ? FatTrackPart::Erase
+                               : steps[at].kind == FatTrackStep::Kind::Ring  ? FatTrackPart::Ring
+                               :                                               FatTrackPart::None;
+            std::wstring  step = std::format (L"step {}", at);
+            RawWriteFit   fit;
+
+            Assert::IsTrue   (FatTrackWrite::FitTrack (tracks[at], kTurn, fit),    step.c_str());
+            Assert::IsTrue   (tracks[at].fatPart == part,                          step.c_str());
+            Assert::AreEqual (tracks[at].position, steps[at].position,             step.c_str());
+            Assert::IsTrue   (tracks[at].stream.values == steps[at].stream.values, step.c_str());
+            Assert::IsTrue   (tracks[at].stream.zeros  == steps[at].stream.zeros,  step.c_str());
+        }
+    }
+
+
+    TEST_METHOD (BuildSteps_WithErasesGiven_HasThoseErases)
+    {
+        std::vector<Byte>          file   = MakeFatWoz (true);
+        std::vector<int>           rings  = { kHalfAbove };
+        std::vector<int>           erases = { 19, 21, 23, 25 };
+        std::vector<FatTrackStep>  steps;
+
+
+
+        AssertSucceeded (FatTrackWrite::BuildSteps (file, rings, kTurn, steps, erases));
+
+        Assert::IsTrue (GetPositions (steps, FatTrackStep::Kind::Erase) == erases);
+        Assert::IsTrue (GetPositions (steps, FatTrackStep::Kind::Ring)  == rings);
     }
 
 
@@ -785,9 +833,9 @@ public:
         Assert::AreEqual (S_OK, FatTrackWrite::BuildSteps (file, rings, kTurn, steps));
 
         erase = FatTrackWrite::DescribeStep (steps.front());
-        ring  = FatTrackWrite::DescribeStep (steps[FatTrackWrite::kLastErase - FatTrackWrite::kFirstErase + 1]);
+        ring  = FatTrackWrite::DescribeStep (steps[kBandErases.size()]);
 
-        Assert::IsTrue (erase.starts_with ("erase with no flux at 4.75: "), TextEncoding::NarrowToWide (erase).c_str());
+        Assert::IsTrue (erase.starts_with ("erase with no flux at 4.5: "),  TextEncoding::NarrowToWide (erase).c_str());
         Assert::IsTrue (ring.starts_with  ("ring at 5.5: "),               TextEncoding::NarrowToWide (ring).c_str());
         Assert::IsTrue (ring.find (std::format (" for a turn of {}", kTurn)) != std::string::npos, TextEncoding::NarrowToWide (ring).c_str());
     }
