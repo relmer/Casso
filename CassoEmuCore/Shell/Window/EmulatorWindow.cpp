@@ -1394,13 +1394,9 @@ void EmulatorShell::OnDestroy()
     m_cpuManager.Stop();
     m_stateSave->CloseDialog();
 
-    // Before the state is saved, so it has the disk's new file when a changed
-    // file sends the disk to one.
-    m_disks->FlushImagesAtExit();
-
     // The machine is quiet once the CPU thread has stopped. The window is
     // being destroyed, so a failed write is reported in a system box.
-    SaveAutoState (true);
+    SaveAtExit();
 
     // IDxuiHostClient::OnDestroy is notification-only — the host
     // does NOT call PostQuitMessage. EmulatorShell is the
@@ -1875,6 +1871,7 @@ DxuiMessageResult EmulatorShell::OnAppMessage (UINT msg, WPARAM wParam, LPARAM l
 
         if (change != nullptr)
         {
+            m_disks->RemoveLostImage (true, change->slot, change->drive);
             SaveHardDiskImage (change->slot, change->drive, change->path);
             delete change;
         }
@@ -1902,14 +1899,15 @@ DxuiMessageResult EmulatorShell::OnAppMessage (UINT msg, WPARAM wParam, LPARAM l
         return DxuiMessageResult::Handled;
     }
 
-    // A hard disk or 3.5-inch disk whose file didn't open or is gone.
+    // A hard disk or 3.5-inch disk whose file didn't open or is gone, or one
+    // of those once it is saved.
     if (msg == (UINT) AppMessage::ShellHardDiskLost)
     {
         ShellDisks::HardDiskImageChange *  lost = reinterpret_cast<ShellDisks::HardDiskImageChange *> (lParam);
 
         if (lost != nullptr)
         {
-            m_disks->ShowLostImageBanner (*lost);
+            m_disks->OnLostImage (*lost);
             delete lost;
         }
 

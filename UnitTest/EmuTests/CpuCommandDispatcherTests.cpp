@@ -347,7 +347,8 @@ public:
 
 
     //  Only a hard disk's changed file reboots the machine, and only once it
-    //  is attached.
+    //  is attached. The other disks aren't read again, since one can have a
+    //  question on screen.
     TEST_METHOD (ASavedHardDisksChangedFileRebootsTheMachine)
     {
         std::string  use    = std::format ("{} C:\\My Disks\\big disk.hdv", (int) ChangeAction::ReloadInPlace);
@@ -359,10 +360,9 @@ public:
 
         Dispatch (IDM_DISK_RESOLVE_SAVED, ("1 7 2 " + use).c_str(), hard);
 
-        Assert::AreEqual ((size_t) 3, hard.calls.size());
+        Assert::AreEqual ((size_t) 2, hard.calls.size());
         Assert::AreEqual ("ResolveSavedChange hard 7 2 " + use, hard.calls[0]);
-        Assert::AreEqual (std::string ("RemountDisks"), hard.calls[1]);
-        Assert::AreEqual (std::string ("Reboot"),       hard.calls[2]);
+        Assert::AreEqual (std::string ("Reboot"), hard.calls[1]);
 
         Dispatch (IDM_DISK_RESOLVE_SAVED, ("1 7 2 " + keep).c_str(), others);
         Dispatch (IDM_DISK_RESOLVE_SAVED, ("0 5 1 " + use).c_str(),  others);

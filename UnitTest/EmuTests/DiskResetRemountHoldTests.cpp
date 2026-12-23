@@ -138,6 +138,40 @@ public:
     }
 
 
+    //  The answer to the question selects the disk's version, so a reset
+    //  doesn't read the file first.
+    TEST_METHOD (RemountSkipsADiskWithAQuestionOnScreen)
+    {
+        TestMachine       machine ("Apple2e");
+        auto              shell   = std::make_unique<Shell>();
+        size_t            reads   = 0;
+        DiskImageStore  & store   = machine.GetDiskStore();
+
+
+
+        store.SetImageReader    ([&reads] (const std::string &, std::vector<Byte> & bytes) { reads++; bytes = MakeImage(); return S_OK; });
+        store.SetIdentityReader ([] (const std::string &) { return ImageIdentity(); });
+        store.SetFlushSink      ([] (const std::string &, const std::vector<Byte> &) { return S_OK; });
+
+        AssertSucceeded (store.Mount (6, 0, "asked.nib"),  L"Mount");
+        AssertSucceeded (store.Mount (6, 1, "second.nib"), L"Mount");
+
+        store.GetSharedState (6, 0)->SetAskOutstanding (true);
+        reads = 0;
+
+        {
+            DiskManager  manager (machine, store, shell->audioSources, shell->audio, shell->widgets,
+                                  shell->widgetState, shell->chrome, shell->cpuManager, shell->machineName,
+                                  shell->config, shell->fs, shell->writeProtect);
+
+            manager.RemountDisks();
+        }
+
+        Assert::AreEqual ((size_t) 1, reads);
+        Assert::IsTrue   (store.GetSharedState (6, 0)->IsAskOutstanding());
+    }
+
+
     //  A temporary machine's disks are changed with insert and eject as any
     //  other's are, and nothing is saved.
     TEST_METHOD (InsertAndEjectWorkOnATemporaryMachineAndSaveNothing)

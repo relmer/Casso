@@ -158,6 +158,10 @@ string MountDiagnosis::Describe() const
             text = "is not a valid 2IMG image. " + problem.substr (0, problem.find_last_not_of ('.') + 1);
             break;
 
+        case MountFailure::NotSaved:
+            text = problem.substr (0, problem.find_last_not_of ('.') + 1);
+            break;
+
         case MountFailure::NoDrive:
             snprintf (note, sizeof (note), "Drive %d is not configured on this machine", missingDrive + 1);
 
@@ -193,7 +197,7 @@ bool MountDiagnosis::IsWholeSentence() const
 
 
 
-    return failure == MountFailure::Not525 || failure == MountFailure::NoDrive || (failure == MountFailure::WrongSizeForFormat && is35Size);
+    return failure == MountFailure::Not525 || failure == MountFailure::NoDrive || failure == MountFailure::NotSaved || (failure == MountFailure::WrongSizeForFormat && is35Size);
 }
 
 

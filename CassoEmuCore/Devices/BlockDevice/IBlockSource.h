@@ -43,6 +43,9 @@ public:
     //  so GetAttachedBlocks returns the blocks from before that change.
     virtual bool     IsWhole           () const = 0;
 
+    //  Reads every block into memory.
+    virtual HRESULT  ReadAll           () = 0;
+
     //  The blocks as they were when the source was attached.
     virtual HRESULT  GetAttachedBlocks (std::shared_ptr<const std::vector<Byte>> & outBlocks) = 0;
 

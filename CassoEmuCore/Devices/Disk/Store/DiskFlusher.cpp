@@ -289,6 +289,7 @@ HRESULT DiskFlusher::FlushEntry (DiskBay & entry, FlushMoment moment)
     // A write still open on a flux track has not reached the image yet, so
     // the image is not dirty until it is committed.
     entry.image->CommitPendingWrite();
+    entry.hasRecoveryCopy = false;
 
     BAIL_OUT_IF (!entry.image->IsDirty(), S_OK);
 
@@ -417,8 +418,8 @@ HRESULT DiskFlusher::FlushEntry (DiskBay & entry, FlushMoment moment)
 
     if (FAILED (hr))
     {
-        hrRecovery = m_files.TryWriteRecoveryImage (entry, recoveryPath);
-        IGNORE_RETURN_VALUE (hrRecovery, S_OK);
+        hrRecovery            = m_files.TryWriteRecoveryImage (entry, recoveryPath);
+        entry.hasRecoveryCopy = SUCCEEDED (hrRecovery);
     }
 
     CHRN (hr, DiskStoreMessages::FormatFlushLossMessage (entry.path, hr, recoveryPath).c_str());
@@ -465,6 +466,27 @@ HRESULT DiskFlusher::FlushEntry (DiskBay & entry, FlushMoment moment)
 
 Error:
     return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DiskFlusher::FlushBeforeReplace
+//
+//  FlushEntry reports a failure to the user.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT DiskFlusher::FlushBeforeReplace (DiskBay & entry)
+{
+    HRESULT  hr = FlushEntry (entry, FlushMoment::Replacing);
+
+
+
+    return (FAILED (hr) && entry.hasRecoveryCopy) ? S_OK : hr;
 }
 
 
@@ -695,7 +717,11 @@ Error:
 
 HRESULT DiskFlusher::FlushAll()
 {
-    return FlushEveryBay (FlushMoment::Running);
+    std::string  unsaved;
+
+
+
+    return FlushEveryBay (FlushMoment::Running, unsaved);
 }
 
 
@@ -710,9 +736,9 @@ HRESULT DiskFlusher::FlushAll()
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-HRESULT DiskFlusher::FlushAllForReplace()
+HRESULT DiskFlusher::FlushAllForReplace (std::string & outUnsavedPath)
 {
-    return FlushEveryBay (FlushMoment::Replacing);
+    return FlushEveryBay (FlushMoment::Replacing, outUnsavedPath);
 }
 
 
@@ -727,7 +753,11 @@ HRESULT DiskFlusher::FlushAllForReplace()
 
 HRESULT DiskFlusher::FlushAllForShutdown()
 {
-    return FlushEveryBay (FlushMoment::ShuttingDown);
+    std::string  unsaved;
+
+
+
+    return FlushEveryBay (FlushMoment::ShuttingDown, unsaved);
 }
 
 
@@ -742,7 +772,7 @@ HRESULT DiskFlusher::FlushAllForShutdown()
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-HRESULT DiskFlusher::FlushEveryBay (FlushMoment moment)
+HRESULT DiskFlusher::FlushEveryBay (FlushMoment moment, std::string & outUnsavedPath)
 {
     HRESULT   hr      = S_OK;
     HRESULT   hrFirst = S_OK;
@@ -751,15 +781,22 @@ HRESULT DiskFlusher::FlushEveryBay (FlushMoment moment)
 
 
 
+    outUnsavedPath.clear();
+
     for (slot = 0; slot < DiskBayTable::kSlotCount; slot++)
     {
         for (drive = 0; drive < DiskBayTable::kDriveCount; drive++)
         {
-            hr = FlushEntry (m_bays.GetBay (slot, drive), moment);
+            DiskBay &  entry = m_bays.GetBay (slot, drive);
+
+
+
+            hr = (moment == FlushMoment::Replacing) ? FlushBeforeReplace (entry) : FlushEntry (entry, moment);
 
             if (FAILED (hr) && SUCCEEDED (hrFirst))
             {
-                hrFirst = hr;
+                hrFirst        = hr;
+                outUnsavedPath = entry.path;
             }
         }
     }

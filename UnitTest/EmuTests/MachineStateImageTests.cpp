@@ -365,9 +365,9 @@ public:
     }
 
 
-    //  The blocks the guest hasn't read aren't in memory until something reads
-    //  the whole disk, as a state save does.
-    TEST_METHOD (AStateIsSavedWithoutTheFileOnceTheDiskIsInMemory)
+    //  The whole disk is read when it is attached, so a state is saved with
+    //  the file gone. A disk with a block that couldn't be read isn't whole.
+    TEST_METHOD (AStateIsSavedWithoutTheFile)
     {
         FakeDiskFileIo     io;
         std::vector<Byte>  bytes;
@@ -377,16 +377,19 @@ public:
 
 
         AddHardDisk (io, kScsiPath, kBlocks);
+        io.badOffset = (kBlocks / 2) * BlockDeviceMedia::kBlockBytes;
+
+        {
+            TestMachine  unreadable ("Apple2eEnhanced", TestMachine::Slots::Empty, { MakeScsiCard (kScsiPath) }, io);
+
+            hr = MachineStateFile::Build (unreadable, bytes, error);
+            Assert::IsTrue   (FAILED (hr));
+            Assert::AreEqual (std::string ("\"Scsi.hdv\" couldn't be read, so the state was not saved."), error.detail);
+        }
+
+        io.badOffset.reset();
 
         TestMachine  machine ("Apple2eEnhanced", TestMachine::Slots::Empty, { MakeScsiCard (kScsiPath) }, io);
-
-        io.files.clear();
-        hr = MachineStateFile::Build (machine, bytes, error);
-        Assert::IsTrue   (FAILED (hr));
-        Assert::AreEqual (std::string ("\"Scsi.hdv\" couldn't be read, so the state was not saved."), error.detail);
-
-        AddHardDisk     (io, kScsiPath, kBlocks);
-        AssertSucceeded (MachineStateFile::Build (machine, bytes, error), L"Build");
 
         io.files.clear();
         io.stamps.clear();

@@ -83,6 +83,12 @@ wstring DiskStoreMessages::FormatMountFailureMessage (const string & path,
         widePath = L"(unknown path)";
     }
 
+    //  The file is good, so the message is about the disk in the drive.
+    if (diagnosis.failure == MountFailure::NotSaved)
+    {
+        return diagnosis.FormatSentence (std::wstring()) + L".";
+    }
+
     return L"Casso could not open this file as a disk image:\n\n" + widePath +
            L"\n\n" + diagnosis.FormatSentence (L"This file") + L".";
 }

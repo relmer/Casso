@@ -234,6 +234,117 @@ public:
     }
 
 
+    //  The state folder is under a file, so no state can be saved, and the
+    //  disk that is only in memory goes to a new file.
+    TEST_METHOD (ADiskInMemoryIsSavedAtExitWhenNoStateIs)
+    {
+        FakeDiskFileIo                  io;
+        MachineBuildServices            services;
+        std::unique_ptr<EmulatorShell>  shell            = std::make_unique<EmulatorShell>();
+        MachineBuilder                  builder            (shell->GetMachine(), services);
+        std::vector<std::wstring>       reports;
+        std::vector<Byte>               before;
+        std::string                     copy;
+        wchar_t                         module[MAX_PATH] = {};
+        DWORD                           length           = 0;
+
+
+
+        io.files[kDiskPath]  = std::vector<Byte> (kDiskBytes, 0x11);
+        io.stamps[kDiskPath] = FileStamp { kDiskBytes, 1 };
+        before               = io.files[kDiskPath];
+
+        BuildWithHardDisk (*shell, builder, io);
+        shell->GetMachine().SetCurrentMachineName (L"Machine with no config");
+
+        length = GetModuleFileNameW (nullptr, module, MAX_PATH);
+        Assert::IsTrue (length > 0, L"the test host's path");
+
+        shell->SetStateFolder (std::filesystem::path (module) / L"States");
+        shell->SetExitReport  ([&reports] (const std::wstring & text) { reports.push_back (text); });
+
+        io.files[kDiskPath][0]            = 0xCC;
+        io.stamps[kDiskPath].modifiedUnix = 50;
+        AssertSucceeded (GetHardDisk (*shell).MoveToMemory (io), L"MoveToMemory");
+
+        shell->SaveAtExit();
+
+        copy = GetHardDisk (*shell).GetImagePath();
+        Assert::AreNotEqual (std::string (kDiskPath), copy);
+        Assert::IsTrue      (io.files.at (copy) == before);
+        Assert::AreEqual    ((size_t) 2, reports.size(), L"the state that wasn't saved, and the disk's new file");
+    }
+
+
+    //  No file beside the old one can be written, so the user picks one. The
+    //  first pick fails and the file dialog opens again.
+    TEST_METHOD (ADiskThatCannotBeSavedAtExitGoesToThePickedFile)
+    {
+        PickyDiskFileIo             io;
+        std::vector<std::wstring>   reports;
+        std::vector<std::string>    asked;
+        std::vector<std::wstring>   picks = { L"C:\\Full\\Copy.hdv", L"D:\\Copy.hdv" };
+
+
+
+        io.writable = "D:\\Copy.hdv";
+        RunExit (io, picks, reports, asked);
+
+        Assert::IsTrue   (asked == std::vector<std::string> { kDiskPath, kDiskPath });
+        Assert::IsTrue   (io.files.at ("D:\\Copy.hdv") == std::vector<Byte> (kDiskBytes, 0x11));
+        Assert::AreEqual ((size_t) 2, reports.size(), L"the state that wasn't saved, and the first pick");
+    }
+
+
+    TEST_METHOD (ACanceledDialogAtExitReportsTheUnsavedDisk)
+    {
+        PickyDiskFileIo             io;
+        std::vector<std::wstring>   reports;
+        std::vector<std::string>    asked;
+        std::vector<std::wstring>   picks;
+
+
+
+        RunExit (io, picks, reports, asked);
+
+        Assert::AreEqual ((size_t) 1, asked.size());
+        Assert::AreEqual ((size_t) 2, reports.size());
+        Assert::AreEqual (std::wstring (L"\"Hard Disk.hdv\" has changes that couldn't be saved."), reports[1]);
+    }
+
+
+    //  The machine and its disk are as they were, and a later switch works.
+    TEST_METHOD (ASwitchStopsWhenADiskCannotBeSaved)
+    {
+        PickyDiskFileIo                 io;
+        MachineBuildServices            services;
+        std::unique_ptr<EmulatorShell>  shell    = std::make_unique<EmulatorShell>();
+        MachineBuilder                  builder    (shell->GetMachine(), services);
+        std::string                     copy;
+        HRESULT                         hr       = S_OK;
+
+
+
+        AddDiskFile (io);
+        BuildWithHardDisk (*shell, builder, io);
+        AssertSucceeded (GetHardDisk (*shell).MoveToMemory (io), L"MoveToMemory");
+
+        hr = shell->SaveBeforeSwitch (true);
+
+        AssertFailed     (hr);
+        Assert::AreEqual (std::string (kDiskPath), shell->GetUnsavedAtSwitch());
+        Assert::IsTrue   (GetHardDisk (*shell).IsInMemory());
+
+        io.isPicky = false;
+        AssertSucceeded  (shell->SaveBeforeSwitch (true), L"SaveBeforeSwitch");
+        Assert::IsTrue   (shell->GetUnsavedAtSwitch().empty());
+
+        copy = GetHardDisk (*shell).GetImagePath();
+        Assert::AreNotEqual (std::string (kDiskPath), copy);
+        Assert::IsTrue      (io.files.at (copy) == std::vector<Byte> (kDiskBytes, 0x11));
+    }
+
+
     //  The machine has cards that settings don't, as after an automatic state
     //  with other cards. A state with the running machine's cards loads into
     //  it without a rebuild. No machine config has this machine's name, so the
@@ -313,6 +424,68 @@ private:
     static constexpr int           kCardSlot  = 7;
     static constexpr size_t        kDiskBytes = 4096 * BlockDeviceMedia::kBlockBytes;
     static constexpr const char  * kDiskPath  = "C:\\Disks\\Hard Disk.hdv";
+
+
+    //  Every whole-file write fails but one to `writable`, as with a full drive
+    //  and another with room.
+    struct PickyDiskFileIo : public FakeDiskFileIo
+    {
+        std::string  writable;
+        bool         isPicky = true;
+
+
+
+        HRESULT WriteAllBytes (const std::string & path, const std::vector<Byte> & bytes) override
+        {
+            failNextWrite = isPicky && path != writable;
+            return FakeDiskFileIo::WriteAllBytes (path, bytes);
+        }
+    };
+
+
+    static void AddDiskFile (FakeDiskFileIo & io)
+    {
+        io.files[kDiskPath]  = std::vector<Byte> (kDiskBytes, 0x11);
+        io.stamps[kDiskPath] = FileStamp { kDiskBytes, 1 };
+    }
+
+
+    //  Exit with a hard disk in memory and no folder for a state. `picks` are
+    //  the files picked in the dialog, in order, and then it is canceled.
+    static void RunExit (PickyDiskFileIo & io, const std::vector<std::wstring> & picks, std::vector<std::wstring> & outReports, std::vector<std::string> & outAsked)
+    {
+        MachineBuildServices            services;
+        std::unique_ptr<EmulatorShell>  shell            = std::make_unique<EmulatorShell>();
+        MachineBuilder                  builder            (shell->GetMachine(), services);
+        wchar_t                         module[MAX_PATH] = {};
+        DWORD                           length           = 0;
+
+
+
+        AddDiskFile (io);
+        BuildWithHardDisk (*shell, builder, io);
+        shell->GetMachine().SetCurrentMachineName (L"Machine with no config");
+
+        length = GetModuleFileNameW (nullptr, module, MAX_PATH);
+        Assert::IsTrue (length > 0, L"the test host's path");
+
+        shell->SetStateFolder (std::filesystem::path (module) / L"States");
+        shell->SetExitReport  ([&outReports] (const std::wstring & text) { outReports.push_back (text); });
+
+        shell->SetExitPicker  ([&picks, &outAsked] (const std::string & path, std::wstring & outPath)
+        {
+            size_t  index = outAsked.size();
+
+
+
+            outAsked.push_back (path);
+            outPath = (index < picks.size()) ? picks[index] : std::wstring();
+            return index < picks.size();
+        });
+
+        AssertSucceeded (GetHardDisk (*shell).MoveToMemory (io), L"MoveToMemory");
+        shell->SaveAtExit();
+    }
 
 
     //  A //e with a hard disk. The caller has the builder, which the machine

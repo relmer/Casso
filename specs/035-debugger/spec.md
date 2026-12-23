@@ -4521,6 +4521,35 @@ either again.
   another program changes MUST have the prompt a 5.25-inch disk has. Guest
   writes that aren't in the file MUST go to a new file, or stay in memory with
   an infobar when no file can be written. The changed file MUST NOT be written.
+  A hard disk's file MUST be read whole when it is attached, as a 3.5-inch
+  disk's is, so the disk that stays in the drive has none of the changed file's
+  blocks. When part of the file can't be read, the prompt MUST have that risk.
+- **FR-450**: A hard disk or 3.5-inch disk that is only in memory, since its
+  file changed or didn't open, MUST be saved to a new file beside it before it
+  leaves its drive: on eject, when another disk replaces it, when a state is
+  loaded, and on a machine switch, a rebuild or exit that saves no automatic
+  state with the disk. When the user picks the changed file, the disk MUST be
+  saved first if the guest wrote to it since it was on a file. When the disk
+  can't be saved, it MUST stay in the drive, with an error.
+- **FR-451**: Picking the changed file of a hard disk restarts the machine, and
+  MUST NOT read the file of any other disk again. A reset, a restart and a power
+  cycle MUST NOT replace a 5.25-inch disk whose prompt is on screen. No disk or
+  state MUST replace a 5.25-inch disk whose writes couldn't be saved.
+- **FR-452**: When a disk can't be saved to its file or a new one, a machine
+  switch or a rebuild MUST NOT go ahead unless an automatic state with the disk
+  was saved, and a notice MUST have the disk's file name. At exit without a
+  saved state, the user MUST be offered a file dialog for each such disk, again
+  after a picked file fails, until it is saved or the dialog is canceled.
+- **FR-453**: When a write to a hard disk's or 3.5-inch disk's file fails and
+  the file hasn't changed, the write MUST be tried again a second later. A
+  second failure MUST have one notice, with no other until a write to the disk
+  succeeds. An eject that leaves the disk in the drive, since its changes
+  couldn't be saved, MUST have a notice, whether the user or the guest ejected
+  it.
+- **FR-454**: Each disk that is only in memory since its file didn't open MUST
+  have an infobar with "Save as...". The next disk's infobar MUST appear after
+  the user saves the first disk or closes its infobar. When the file dialog is
+  canceled or the save fails, the disk's infobar MUST appear again.
 - **FR-449**: A disk image file that is missing, locked or write-protected MUST
   NOT fail the load of a state. A disk image in the state file that is damaged,
   or doesn't fit its drive, MUST be reported as a damaged state file, with

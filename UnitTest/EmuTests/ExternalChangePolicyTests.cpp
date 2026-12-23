@@ -970,6 +970,19 @@ public:
     }
 
 
+    TEST_METHOD (TheWarningAboutPartsOfTheModifiedFileIsLast)
+    {
+        ChangePrompt  prompt = ChangePrompt::ComposeQuestion (L"Work.hdv", L"ProFile", true, L"", false, ChangeFound::WhileRunning);
+        std::wstring  before = prompt.message;
+
+
+
+        prompt.AddMixedWarning();
+
+        Assert::AreEqual (before + L"\n\nSome of this disk couldn't be read before the change, so your current version can have parts of the modified file.", prompt.message);
+    }
+
+
     //  Only the first line depends on when the change was found.
     TEST_METHOD (TheQuestionWhileRunningDiffersOnlyInItsFirstLine)
     {
