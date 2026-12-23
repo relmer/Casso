@@ -1419,6 +1419,7 @@ Paths are relative to `C:\Users\relmer\source\repos\relmer\Casso-worktrees\041-d
    - The slot is TRK index N when that index is free. Otherwise it is the lowest free index.
    - Quarter tracks **4N, 4N+1, 4N+2 and 4N+3** are mapped to that slot wherever they are still unmapped. This is Casso's own qt/4 placement.
    - An empty slot still resolves to -1, so reads, `Serialize` and every report behave exactly as before until the guest writes.
+   - **Update (2026-12-23)**: since merge `18933fa82` the storage is not reserved at load. `DiskImage::PrepareQuarterTrackWrite` creates the track as the write starts, as 035 does. The track takes the next free slot, whatever its track number, and only the quarter tracks beside the write map to it. For a write at 4N those are 4N-1 and 4N+1, except one that an earlier write was centered on. The reservation, the index N rule and the 4N to 4N+3 placement here, and the rationale, design detail and test plan for them below, are the original design. `ScenarioTests/GuestVisibleBlankTrackTests.cpp` was matched to the new numbering in `dbf810999`.
 3. **Which images get it.** Only an image that is loaded, is a WOZ, and is not write-protected. Never `.dsk`, `.do`, `.po` or `.nib`, and never an empty drive.
 4. **What kind of track.** Always a bit track, including on a WOZ 2.1 image that has flux tracks.
 5. **Its length.** 51,200 bits, which is `Disk2NibbleEngine::kUnformattedTrackBits`. A `static_assert` ties it to `NibblizationLayer::kTrackBitCapacity`.
@@ -2105,6 +2106,8 @@ The rest of the callers already run on the owning thread: every CPU-thread comma
 > - in the AddressSanitizer build, the run ends with no AddressSanitizer report.
 >
 > Run once against a status read from the live bays instead of the published copy, the same test fails in the AddressSanitizer build. The commit that adds the test records that result.
+
+**Update (2026-12-23, owner decision)**: the count is now 500, in SC-002 and in the test. A published status is immutable by construction, which is checked at compile time and by `DriveStatusPublisherTests`, and the threaded run exists so that the AddressSanitizer build has a test with real threads. The test is `DiskChangesOnAnotherThreadPublishOnlyWholeStatuses` in `ScenarioTests/DriveStatusStressTests.cpp`, and its AddressSanitizer run is `scripts/RunTests.ps1 -Build -Sanitize -Scenario -Filter DriveStatusStress`. The test plan below has the original count, name and path.
 
 SC-003 could optionally add "and in the AddressSanitizer build" after "with the full suite passing".
 

@@ -179,7 +179,6 @@
     <ClCompile Include="EmuTests\DiskOwnershipTests.cpp" />
     <ClCompile Include="EmuTests\DriveStatusPublisherTests.cpp" />
     <ClCompile Include="EmuTests\DeploySaveTests.cpp" />
-    <ClCompile Include="EmuTests\DriveStatusStressTests.cpp" />
     <ClCompile Include="EmuTests\SanitizerCanaryTests.cpp" />
     <ClCompile Include="EmuTests\DiskManagerDriveStatusTests.cpp" />
     <ClCompile Include="UiTests\HistoryTimelineViewTests.cpp" />

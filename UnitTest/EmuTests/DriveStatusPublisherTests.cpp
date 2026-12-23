@@ -22,6 +22,16 @@ static constexpr int     s_kStatusDrive    = 0;
 static constexpr Word    s_kMotorOn        = 0xC0E9;
 static constexpr size_t  s_kStatusBitIndex = 120;
 
+//  A reader on another thread cannot change a published status: Take returns
+//  it as const, and the bays and the activity are const even through a
+//  DriveStatus that is not.
+static_assert (std::is_same_v<decltype (std::declval<const DriveStatusPublisher &>().Take()), std::shared_ptr<const DriveStatus>>,
+               "Take returns a const status");
+static_assert (std::is_same_v<decltype (std::declval<DriveStatus &>().GetBay (0, 0)), const BayStatus &>,
+               "the shared bay table is reachable only as const");
+static_assert (std::is_same_v<decltype (std::declval<DriveStatus &>().GetActivity (0, 0)), const DriveActivity &>,
+               "a drive's activity is reachable only as const");
+
 
 
 

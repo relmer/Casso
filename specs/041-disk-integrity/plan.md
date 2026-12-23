@@ -423,6 +423,11 @@ the commit message. Nothing committed fails under `-Sanitize`.
 `scripts/Build.ps1 -Sanitize` and `scripts/RunTests.ps1 -Build -Sanitize`
 drive the ASan build into `x64\DebugAsan\`.
 
+**Update (2026-12-23, owner decision)**: `DriveStatusStressTests` is now in
+`ScenarioTests/` and makes 500 disk changes rather than 10,000 (tasks.md T182).
+Its ASan run is
+`scripts/RunTests.ps1 -Build -Sanitize -Scenario -Filter DriveStatusStress`.
+
 ### 8. After 035 reaches `master`
 
 Merge `master`, with the Merge procedure's checks; confirm that

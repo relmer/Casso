@@ -334,7 +334,7 @@ and checks the file parses and holds both changes.
 - **SC-001**: Every confirmed defect in scope has a regression test that fails
   before its fix and passes after.
 - **SC-002**: The drive-status stress test passes in the Debug, Release and
-  AddressSanitizer builds. It performs 10,000 mount, eject, swap and reload
+  AddressSanitizer builds. It performs 500 mount, eject, swap and reload
   operations on a thread holding the disk store's ownership while another
   thread reads the published status throughout, and passes only when every
   status read equals a state the owning thread published, each published state
@@ -344,6 +344,12 @@ and checks the file parses and holds both changes.
   committed, that makes the test read the live bays instead of the published
   copy fails in the AddressSanitizer build; the commit that adds the test
   records that result.
+  **Update (2026-12-23, owner decision)**: the count was 10,000. It was reduced
+  because a published status is immutable by construction, which is checked at
+  compile time and by `DriveStatusPublisherTests`. The threaded run exists so
+  that the AddressSanitizer build has a test with real threads. The test is now
+  in the scenario suite, so its AddressSanitizer run is
+  `scripts/RunTests.ps1 -Build -Sanitize -Scenario -Filter DriveStatusStress`.
 - **SC-003**: No code outside the emulation thread touches the disk store, its
   images or the Disk II drive. In Debug builds this is shown by an ownership
   assertion on every guarded entry point, a sweep that calls each one from the

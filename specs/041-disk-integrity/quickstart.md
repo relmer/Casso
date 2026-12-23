@@ -45,7 +45,12 @@ Before the merge, the code-analysis rebuild and the tree style sweep:
 
 ```powershell
 .\scripts\RunTests.ps1 -Build -Sanitize
+.\scripts\RunTests.ps1 -Build -Sanitize -Scenario -Filter DriveStatusStress
 ```
+
+**Update (2026-12-23)**: the second command is for the drive-status stress test,
+which is now in the scenario suite and makes 500 disk changes rather than
+10,000. The first command does not run it.
 
 Passes when every test passes in the AddressSanitizer build and
 AddressSanitizer reports nothing. The canary test passes in every build: it

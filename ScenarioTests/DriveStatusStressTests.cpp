@@ -1,6 +1,6 @@
 #include "Pch.h"
 
-#include "../EhmTestHelper.h"
+#include "EhmTestHelper.h"
 #include "HResultAssert.h"
 #include "Core/TextEncoding.h"
 #include "FakeDiskFileIo.h"
@@ -22,10 +22,10 @@ using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 static constexpr int     s_kStressSlot         = 6;
 static constexpr int     s_kChangingDrive      = 0;
 static constexpr int     s_kFixedDrive         = 1;
-static constexpr int     s_kCycleCount         = 1000;
+static constexpr int     s_kCycleCount         = 50;
 static constexpr int     s_kOperationsPerCycle = 10;
-static constexpr int     s_kCyclesPerHandshake = 50;
-static constexpr int     s_kMinimumReads       = 1000;
+static constexpr int     s_kCyclesPerHandshake = 5;
+static constexpr int     s_kMinimumReads       = 500;
 static constexpr int     s_kWozTrackCount      = 2;
 static constexpr Byte    s_kNibbleHighBit      = 0x80;
 
@@ -53,6 +53,11 @@ static const std::string  s_kPathC      = "C:\\work\\drive-status-stress-test-im
 //
 //  A third thread notes external changes to one image throughout, as the
 //  folder watcher does from another thread.
+//
+//  A published status is const, which DriveStatusPublisherTests checks at
+//  compile time. This test exists so that the AddressSanitizer build has one
+//  with real threads. To run it there:
+//  RunTests.ps1 -Build -Sanitize -Scenario -Filter DriveStatusStress
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -116,7 +121,7 @@ public:
     };
 
 
-    TEST_METHOD (TenThousandDiskChangesPublishOnlyWholeStatuses)
+    TEST_METHOD (DiskChangesOnAnotherThreadPublishOnlyWholeStatuses)
     {
         Rig                                    rig;
         OwnerThreadStandIn                     standIn;

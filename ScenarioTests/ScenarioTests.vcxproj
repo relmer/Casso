@@ -274,6 +274,7 @@
     <ClCompile Include="DiskReadbackTests.cpp" />
     <ClCompile Include="DormannIntegrationTests.cpp" />
     <ClCompile Include="DriveAudioMixerMechanismTests.cpp" />
+    <ClCompile Include="DriveStatusStressTests.cpp" />
     <ClCompile Include="EmuIntegrationTests.cpp" />
     <ClCompile Include="MachineConfigTests.cpp" />
     <ClCompile Include="MerlinListingSymbolTableTests.cpp" />
@@ -295,6 +296,7 @@
     <ClCompile Include="..\UnitTest\Inspector\RepairFixtures.cpp" />
     <ClCompile Include="..\UnitTest\EmuTests\GuestSession.cpp" />
     <ClCompile Include="..\UnitTest\EmuTests\InlineWorkQueue.cpp" />
+    <ClCompile Include="..\UnitTest\EmuTests\OwnerThreadStandIn.cpp" />
     <ClCompile Include="..\UnitTest\EmuTests\EmbeddedMachineJson.cpp" />
     <ClCompile Include="ExeManifestTests.cpp" />
     <ClCompile Include="..\UnitTest\EmuTests\TestMachine.cpp" />
