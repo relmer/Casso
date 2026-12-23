@@ -214,6 +214,7 @@ function Get-HereReason {
         $active = @(& (Join-Path $PSScriptRoot 'ShowJobQueue.ps1') -BuildHost $buildHost -Recent 0 -PassThru)
     }
     catch {
+        Write-Warning "Could not check how long the build machine's queue is, so the job goes there. $($_.Exception.Message)"
         return ''
     }
 
