@@ -360,8 +360,6 @@ public:
                                   }
                               });
 
-        machine.SetVideoTiming (std::make_unique<VideoTiming>());
-        machine.GetCpu()->SetVideoTiming (machine.GetVideoTiming());
         machine.PowerCycle();
         MemoryExpansionGuest::BootToBasic (machine);
         MemoryExpansionGuest::AssertRamDiskWorks (machine, MemoryExpansionCard::kApple2cSlot, kMemoryKB);
@@ -406,8 +404,6 @@ public:
         bytes.assign (std::istreambuf_iterator<char> (file), std::istreambuf_iterator<char>());
         StockDisk800K::ToDosOrder (bytes, dosOrder);
 
-        machine.SetVideoTiming (std::make_unique<VideoTiming>());
-        machine.GetCpu()->SetVideoTiming (machine.GetVideoTiming());
         machine.PowerCycle();
         AssertSucceeded (machine.GetDiskStore().MountFromBytes (6, 0, "prodos.dsk", DiskFormat::Dsk, dosOrder));
         GuestSession::StartFromPowerOn (machine);

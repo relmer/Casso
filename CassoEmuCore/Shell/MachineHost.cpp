@@ -237,14 +237,25 @@ void MachineHost::SetJoyport (std::unique_ptr<SiriusJoyport> joyport)
 //  MachineHost::SetVideoTiming
 //
 //  Before the machine is built: the build points the video scanner, the
-//  keyboard, the soft switches and the mouse at this timing, so one set
-//  after the build frees the timing they read.
+//  keyboard, the soft switches and the mouse at this timing. Replacing it after
+//  the build would free the timing they read, so that is a bug in the caller,
+//  and the timing in use stays.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void MachineHost::SetVideoTiming (std::unique_ptr<VideoTiming> videoTiming)
 {
+    HRESULT  hr      = S_OK;
+    bool     isInUse = m_parts.cpu != nullptr && m_parts.videoTiming != nullptr;
+
+
+
+    CBRA (!isInUse);
+
     m_parts.videoTiming = std::move (videoTiming);
+
+Error:
+    return;
 }
 
 
