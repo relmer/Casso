@@ -57,6 +57,21 @@ public:
     }
 
 
+    //  Blocks 294 and 295 of the volume are on side A, and 296 isn't.
+    TEST_METHOD (AWholeFileHasZerosForBlocksOnOtherSides)
+    {
+        std::vector<Byte>  disk = Builder::MakeDisk();
+        std::vector<Byte>  bytes;
+
+        Assert::IsTrue   (WizardryVolume::TryReadFile (disk, "DRAGON.DATA", bytes));
+        Assert::AreEqual ((size_t) (700 - 294) * WizardryVolume::kBlockBytes, bytes.size());
+        Assert::AreEqual (624, bytes[92] | (bytes[93] << 8));
+        Assert::IsTrue   (std::all_of (bytes.begin() + 1024, bytes.begin() + 1536, [] (Byte b) { return b == 0; }));
+        Assert::IsFalse  (WizardryVolume::TryReadFile (disk, "SCENARIO.DATA", bytes));
+        Assert::IsFalse  (WizardryVolume::TryReadFile ({}, "DRAGON.DATA", bytes));
+    }
+
+
     TEST_METHOD (AMissingFileOrBlockPastItsEndIsNotRead)
     {
         std::vector<Byte>  disk = Builder::MakeDisk();

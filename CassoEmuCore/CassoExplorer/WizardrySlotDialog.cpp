@@ -100,8 +100,8 @@ void WizardrySlotDialog::OnCreate()
 
     //  Alt and the first letter of each label, or another of its letters
     //  when that one is taken.
-    m_body->SetAccessKeys ({ { 'N', &m_list }, { 'T', &m_attrs[0] }, { 'S', &m_status }, { 'I', &m_hpLeft }, { 'G', &m_age }, { 'D', &m_gold }, { 'K', &m_keys },
-                             { 'M', &m_mage[0] }, { 'P', &m_priest[0] }, { 'O', &m_members[0] }, { 'R', &m_heal }, { 'C', &m_copy }, { 'F', &m_free }, { 'U', m_undo } });
+    m_body->SetAccessKeys ({ { 'N', &m_list }, { 'T', &m_attrs[0] }, { 'I', &m_hpLeft }, { 'G', &m_age }, { 'D', &m_gold }, { 'K', &m_keys },
+                             { 'M', &m_mage[0] }, { 'O', &m_members[0] }, { 'R', &m_heal }, { 'C', &m_copy }, { 'F', &m_free }, { 'U', m_undo } });
 
     FillList();
     SelectSlot (used.empty() ? 0 : used[0]);
@@ -154,13 +154,12 @@ void WizardrySlotDialog::SetTabOrder()
 
     add (m_attrs);
 
-    for (IDxuiControl * control : std::initializer_list<IDxuiControl *> { &m_status, &m_hpLeft, &m_hpMost, &m_age, &m_gold, &m_keys })
+    for (IDxuiControl * control : std::initializer_list<IDxuiControl *> { &m_hpLeft, &m_hpMost, &m_age, &m_gold, &m_keys })
     {
         order.push_back (control);
     }
 
     add (m_mage);
-    add (m_priest);
     add (m_members);
 
     for (IDxuiControl * control : std::initializer_list<IDxuiControl *> { &m_heal, &m_copy, &m_free })
@@ -206,14 +205,9 @@ void WizardrySlotDialog::CreateInputs()
 
     for (int i = 0; i < W::kSpellLevels; i++)
     {
-        for (DxuiTextInput * input : { &m_mage[i], &m_priest[i] })
-        {
-            input->SetMaxLength (1);
-            input->SetSpinRange (0, SlotEdit::kSpellPointsMax);
-        }
-
-        m_numbers.push_back ({ &m_mage[i],   SlotField::MagePoints,   i, &m_mageLabel });
-        m_numbers.push_back ({ &m_priest[i], SlotField::PriestPoints, i, &m_priestLabel });
+        m_mage[i].SetMaxLength (1);
+        m_mage[i].SetSpinRange (0, SlotEdit::kSpellPointsMax);
+        m_numbers.push_back ({ &m_mage[i], SlotField::MagePoints, i, &m_mageLabel });
     }
 
     for (int i = 0; i < WizardrySaveSlot::kGroups; i++)
@@ -262,7 +256,7 @@ void WizardrySlotDialog::CreateLabels()
     std::vector<std::pair<DxuiLabel *, std::wstring>>  labels   = { { &m_statusLabel, L"Status" }, { &m_hpLabel, L"Hit points" }, { &m_hpOf, L"of" }, { &m_ageLabel, L"Age" }, { &m_ageYears, L"years" },
                                                                     { &m_goldLabel, L"Gold" }, { &m_keysLabel, L"Keys" }, { &m_mageLabel, L"Mage" }, { &m_priestLabel, L"Priest" },
                                                                     { &m_positionLabel, L"Position" }, { &m_itemsLabel, L"Items" } };
-    std::vector<DxuiLabel *>                           values   = { &m_identity, &m_level, &m_position };
+    std::vector<DxuiLabel *>                           values   = { &m_identity, &m_level, &m_status, &m_position };
 
 
 
@@ -280,6 +274,7 @@ void WizardrySlotDialog::CreateLabels()
     for (int i = 0; i < WizardryCharacter::kSpellLevels; i++)
     {
         headings.push_back ({ &m_pointLevels[i], std::format (L"{}", i + 1) });
+        values.push_back   (&m_priest[i]);
     }
 
     for (auto & [label, text] : headings)
@@ -306,6 +301,11 @@ void WizardrySlotDialog::CreateLabels()
     for (DxuiLabel & level : m_pointLevels)
     {
         level.SetTextAlign (DxuiTextHAlign::Center, DxuiTextVAlign::Center);
+    }
+
+    for (DxuiLabel & points : m_priest)
+    {
+        points.SetTextAlign (DxuiTextHAlign::Center, DxuiTextVAlign::Center);
     }
 
     ExplorerTextStyles::Apply (m_name, ExplorerTextStyles::kPropertiesName);
@@ -338,16 +338,6 @@ void WizardrySlotDialog::CreateLabels()
 
 void WizardrySlotDialog::CreateControls()
 {
-    m_status.SetPopupHost (GetPopupHost());
-    m_status.SetSelect ([this] (int index)
-    {
-        if (!m_loading && index >= 0 && index < (int) m_statusShown.size())
-        {
-            m_session->SetStatus (m_current, m_statusShown[(size_t) index]);
-            UpdateState();
-        }
-    });
-
     m_heal.SetOnClick ([this]() { Heal(); });
     m_copy.SetOnClick ([this]() { CopySlot(); });
     m_free.SetOnClick ([this]() { FreeSlot(); });
@@ -357,6 +347,7 @@ void WizardrySlotDialog::CreateControls()
     m_list.SetColumns             ({ DxuiListView::Column { L"Slot", 0, true } });
     m_list.SetShowHeader          (false);
     m_list.SetAlwaysShowSelection (true);
+    m_list.SetOutlineFocusedRow   (true);
     m_list.SetRowBackground       (WizardryCharacterPanel::GetInsetColor (*m_theme));
     m_list.SetOnSelectionChanged  ([this] (int row) { OnListSelection (row); });
 }
@@ -369,8 +360,8 @@ void WizardrySlotDialog::CreateControls()
 //
 //  WizardrySlotDialog::CreateRows
 //
-//  The header, the two columns and the sections below, in Tab order. Every
-//  row is visible for every slot, so the sheet has one size.
+//  The header, the two columns and the sections below, in Tab order. The
+//  priest spell points are visible only for a slot with some.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -420,7 +411,7 @@ void WizardrySlotDialog::CreateRows()
     m_attributes.Init (std::move (attributes));
 
     m_condition.Init ({ Row { &m_conditionLabel, {}, false, s_kHeadingDip, true },
-                        Row { &m_statusLabel,    { { &m_status, s_kComboDip } }, false, s_kRowDip },
+                        Row { &m_statusLabel,    { { &m_status, 0 } }, false, s_kRowDip },
                         Row { &m_hpLabel,        { { &m_hpLeft, s_kShortDip }, { &m_hpOf, s_kOfDip }, { &m_hpMost, s_kShortDip } }, false, s_kRowDip },
                         Row { &m_ageLabel,       { { &m_age,    s_kShortDip }, { &m_ageYears, s_kYearsDip } }, false, s_kRowDip },
                         Row { &m_goldLabel,      { { &m_gold,   s_kGoldDip } }, false, s_kRowDip },
@@ -666,35 +657,28 @@ void WizardrySlotDialog::ReloadSlot()
 
 void WizardrySlotDialog::LoadFields()
 {
-    const WizardrySaveSlot     & slot   = m_session->GetEdit (m_current).edited;
-    bool                         isFree = slot.IsFree();
-    std::vector<std::wstring>    items;
-    auto                         shown  = m_statusShown.end();
+    const WizardrySaveSlot     & slot     = m_session->GetEdit (m_current).edited;
+    bool                         isFree   = slot.IsFree();
+    bool                         isPriest = m_session->HasPriestPoints (m_current);
 
 
 
-    m_loading     = true;
-    m_statusShown = m_session->GetStatusChoices (m_current);
-    shown         = std::find (m_statusShown.begin(), m_statusShown.end(), slot.werdna.status);
+    m_loading = true;
 
-    for (int status : m_statusShown)
+    m_status.SetText         (WizardryRoster::GetStatusName (slot.werdna.status));
+    m_priestLabel.SetVisible (isPriest);
+
+    for (int i = 0; i < WizardryCharacter::kSpellLevels; i++)
     {
-        items.push_back (WizardryRoster::GetStatusName (status));
+        m_priest[i].SetText    (std::format (L"{}", slot.werdna.priestSp[i]));
+        m_priest[i].SetVisible (isPriest);
     }
-
-    m_status.SetItems    (items);
-    m_status.SetSelected ((shown == m_statusShown.end()) ? -1 : (int) (shown - m_statusShown.begin()));
 
     for (const NumberInput & number : m_numbers)
     {
         bool  isNoGroup = number.field == SlotField::GroupMembers && !slot.HasGroup (number.index);
 
         number.input->SetText (isNoGroup ? std::wstring() : m_session->GetNumberText (m_current, number.field, number.index));
-    }
-
-    for (int i = 0; i < WizardrySaveSlot::kGroups; i++)
-    {
-        m_monsters[i].SetText (slot.HasGroup (i) ? slot.groups[i].name : std::wstring (L"None"));
     }
 
     m_name.SetText     (WizardrySlotSession::GetSlotName (m_current));
@@ -718,22 +702,21 @@ void WizardrySlotDialog::LoadFields()
 //  WizardrySlotDialog::EnableFields
 //
 //  A free slot's fields, and the count of a group with no monster, can't be
-//  edited.
+//  edited. No count can when the monster names can't be read.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void WizardrySlotDialog::EnableFields()
 {
-    const WizardrySaveSlot  & slot   = m_session->GetEdit (m_current).edited;
-    bool                      isUsed = !slot.IsFree();
+    const WizardrySaveSlot  & slot     = m_session->GetEdit (m_current).edited;
+    bool                      isUsed   = !slot.IsFree();
+    bool                      canCount = m_session->CanEditGroups (m_current);
 
 
-
-    m_status.SetEnabled (isUsed);
 
     for (const NumberInput & number : m_numbers)
     {
-        number.input->SetEnabled (isUsed && (number.field != SlotField::GroupMembers || slot.HasGroup (number.index)));
+        number.input->SetEnabled (isUsed && (number.field != SlotField::GroupMembers || (canCount && slot.HasGroup (number.index))));
     }
 }
 
@@ -746,17 +729,24 @@ void WizardrySlotDialog::EnableFields()
 //  WizardrySlotDialog::UpdateState
 //
 //  The label of each invalid field in red, the note with the fields'
-//  messages, each once, the slot's actions, and OK.
+//  messages, each once, the slot's actions, and OK. An edit of a group's
+//  count can change its monster's name to the singular or the plural.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void WizardrySlotDialog::UpdateState()
 {
-    std::vector<SlotEdit::Problem>  problems = m_session->GetEdit (m_current).Validate();
-    std::vector<std::wstring>       lines;
-    std::wstring                    note;
+    const WizardrySaveSlot          & slot     = m_session->GetEdit (m_current).edited;
+    std::vector<SlotEdit::Problem>    problems = m_session->GetEdit (m_current).Validate();
+    std::vector<std::wstring>         lines;
+    std::wstring                      note;
 
 
+
+    for (int i = 0; i < WizardrySaveSlot::kGroups; i++)
+    {
+        m_monsters[i].SetText (slot.HasGroup (i) ? slot.groups[i].name : std::wstring (L"None"));
+    }
 
     for (const NumberInput & number : m_numbers)
     {
@@ -782,6 +772,10 @@ void WizardrySlotDialog::UpdateState()
     if (m_session->IsFree (m_current))
     {
         lines.push_back (L"This slot is free. A saved game can be copied to it.");
+    }
+    else if (!m_session->CanEditGroups (m_current))
+    {
+        lines.push_back (L"The monster names on this disk can't be read, so the group sizes can't be changed.");
     }
 
     if (!m_actionNote.empty())

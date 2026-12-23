@@ -666,6 +666,7 @@ void WizardryCharacterDialog::CreateFields()
     m_list.SetColumns             ({ DxuiListView::Column { L"Character", 0, true } });
     m_list.SetShowHeader          (false);
     m_list.SetAlwaysShowSelection (true);
+    m_list.SetOutlineFocusedRow   (true);
     m_list.SetRowBackground       (WizardryCharacterPanel::GetInsetColor (*m_theme));
     m_list.SetOnSelectionChanged  ([this] (int row) { OnListSelection (row); });
 }

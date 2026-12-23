@@ -1,4 +1,5 @@
 #include "Pch.h"
+#include "WizardryMessagesBuilder.h"
 #include "WizardrySaveSlotBuilder.h"
 
 using namespace Microsoft::VisualStudio::CppUnitTestFramework;
@@ -115,6 +116,101 @@ public:
     }
 
 
+    //  Slot 3 of the game's disk was never saved to and has 999,994 keys.
+    TEST_METHOD (Decode_LevelZeroSlotThreesKeys_IsFree)
+    {
+        std::vector<Byte>  block = WizardrySaveSlot::MakeStartBlock();
+        WizardrySaveSlot   slot;
+
+        Slots::PutWord (block, 0, 124, 9994);
+        WizardrySaveSlot::Decode (block, 0, slot);
+
+        Assert::IsTrue (slot.IsFree());
+    }
+
+
+    TEST_METHOD (Decode_LevelZeroSavedGame_IsNotFree)
+    {
+        std::vector<Byte>  block = WizardrySaveSlot::MakeStartBlock();
+        WizardrySaveSlot   slot;
+
+        Slots::FillLevelZero (block, 0);
+        WizardrySaveSlot::Decode (block, 0, slot);
+
+        Assert::AreEqual (0, slot.werdna.level);
+        Assert::IsFalse  (slot.IsFree());
+    }
+
+
+    //  One field with another value than the start's is enough: a combat
+    //  field, the keys, the place, or the facing.
+    TEST_METHOD (Decode_LevelZeroAnyFieldChanged_IsNotFree)
+    {
+        for (size_t at : { 48, 50, 174, 184, 186, 124, 126, 128, 270, 272, 274, 276 })
+        {
+            std::vector<Byte>  block = WizardrySaveSlot::MakeStartBlock();
+            WizardrySaveSlot   slot;
+
+            Slots::PutWord (block, 0, at, Slots::GetWord (block, 0, at) + 1);
+            WizardrySaveSlot::Decode (block, 0, slot);
+
+            Assert::IsFalse (slot.IsFree(), std::format (L"word {}", at).c_str());
+        }
+    }
+
+
+    //  A game saved after a few moves and before the first camp, which has
+    //  the start's combat fields.
+    TEST_METHOD (Decode_LevelZeroSavedBeforeCamp_IsNotFree)
+    {
+        std::vector<Byte>  block = WizardrySaveSlot::MakeStartBlock();
+        WizardrySaveSlot   slot;
+
+        Slots::PutWord (block, 0, 124, 9991);
+        Slots::PutWord (block, 0, 276, 1);
+        WizardrySaveSlot::Decode (block, 0, slot);
+
+        Assert::IsFalse (slot.IsFree());
+    }
+
+
+    TEST_METHOD (GetItemsText_ByNameWithMessages)
+    {
+        std::vector<Byte>  block = MakeUsedBlock();
+        WizardryMessages   none;
+        WizardrySaveSlot   slot;
+
+        WizardrySaveSlot::Decode (block, 0, slot);
+
+        Assert::AreEqual (std::wstring (L"ACORN, POTION OF MILK (equipped)"), slot.GetItemsText (WizardryMessagesBuilder::MakeMessages()));
+        Assert::AreEqual (std::wstring (L"Item numbers 35, 36 (equipped)"),   slot.GetItemsText (none));
+
+        slot.werdna.items[0].item = 95;
+        Assert::AreEqual (std::wstring (L"Item 95, POTION OF MILK (equipped)"), slot.GetItemsText (WizardryMessagesBuilder::MakeMessages()));
+
+        slot.werdna.items.clear();
+        Assert::AreEqual (std::wstring (L"None"), slot.GetItemsText (none));
+    }
+
+
+    TEST_METHOD (SetName_WritesTheLengthAndCharactersOnly)
+    {
+        WizardrySaveSlot::Group  group;
+
+        group.nameBytes.fill (0x55);
+        WizardrySaveSlot::SetName (group, "Bat");
+
+        Assert::AreEqual (std::wstring (L"Bat"), group.name);
+        Assert::AreEqual (3, (int) group.nameBytes[0]);
+        Assert::IsTrue   (memcmp (&group.nameBytes[1], "Bat", 3) == 0);
+        Assert::IsTrue   (std::all_of (group.nameBytes.begin() + 4, group.nameBytes.end(), [] (Byte b) { return b == 0x55; }));
+
+        WizardrySaveSlot::SetName (group, "Sixteen letters.");
+        Assert::AreEqual (15, (int) group.nameBytes[0]);
+        Assert::AreEqual (std::wstring (L"Sixteen letters"), group.name);
+    }
+
+
     TEST_METHOD (Decode_AnotherFacing_HasNoFacingText)
     {
         std::vector<Byte>  block = MakeUsedBlock();
@@ -144,6 +240,8 @@ public:
         AssertWrites ([] (Slot & s) { s.werdna.priestSp[0]   = 9; },                160, 2);
         AssertWrites ([] (Slot & s) { s.groups[0].members    = 9; },                208, 2);
         AssertWrites ([] (Slot & s) { s.groups[1].members    = 9; },                210, 2);
+        AssertWrites ([] (Slot & s) { s.groups[2].name       = L"OLD TEXU";
+                                      s.groups[2].nameBytes[8]++; },            260, 1);
     }
 
 

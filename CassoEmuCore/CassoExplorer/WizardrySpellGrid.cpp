@@ -170,6 +170,9 @@ WizardrySpellGrid::Cell WizardrySpellGrid::HitTest (POINT pt) const
 //
 //  WizardrySpellGrid::Paint
 //
+//  The focus outline is inside the cell's edge. An outline around the cell
+//  would overlap the next cells, which are painted over it.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 void WizardrySpellGrid::Paint (IDxuiPainter & painter, IDxuiTextRenderer & text, const IDxuiTheme & theme)
@@ -214,7 +217,8 @@ void WizardrySpellGrid::Paint (IDxuiPainter & painter, IDxuiTextRenderer & text,
 
             if (m_focused && m_focusCueVisible && cell == m_focus)
             {
-                DxuiFocusRing::Around (painter, (float) rect.left, (float) rect.top, (float) (rect.right - rect.left), (float) (rect.bottom - rect.top), m_scaler, theme.FocusRing());
+                painter.OutlineRoundedRect ((float) rect.left, (float) rect.top, (float) (rect.right - rect.left), (float) (rect.bottom - rect.top), radius,
+                                            m_scaler.ToPxf (theme.FocusRingWidthDip()), theme.FocusRing());
             }
 
             draw (value, rect, (value == L"-") ? theme.ForegroundMuted() : theme.Foreground(), DxuiTextHAlign::Center);

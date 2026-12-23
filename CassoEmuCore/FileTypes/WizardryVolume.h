@@ -10,8 +10,8 @@
 //
 //  WizardryVolume
 //
-//  A file's blocks on a Wizardry V disk. The game is an Apple Pascal volume
-//  of 1,600 blocks spread over several disk sides, so the directory's block
+//  A file's blocks on a Wizardry IV or V disk. Each game is an Apple Pascal
+//  volume, of 2,048 or 1,600 blocks, spread over several disk sides, so the directory's block
 //  numbers are the volume's and not a side's. SYSTEM.RELOC has the map: a
 //  word, then for each side its number, its count of segments, and each
 //  segment's first block on the volume, first block on the side and length,
@@ -30,6 +30,10 @@ public:
     //  sectors. False when the file, or any of the blocks, isn't on the disk.
     static bool  TryReadBlocks (std::span<const Byte> sectors, const char * fileName, int first, int count, std::vector<Byte> & outBytes);
 
+    //  Every block of a file, with zeros for one that isn't on the disk.
+    //  False when the file isn't in the directory.
+    static bool  TryReadFile   (std::span<const Byte> sectors, const char * fileName, std::vector<Byte> & outBytes);
+
     static constexpr size_t  kBlockBytes = 512;
 
 private:
@@ -37,6 +41,15 @@ private:
     {
         int  first = 0;
         int  end   = 0;
+    };
+
+    //  A file, and the map from the volume's blocks to the disk's.
+    struct Source
+    {
+        Extent             file;
+        bool               isSpread = false;
+        int                side     = 0;
+        std::vector<Byte>  map;
     };
 
     static constexpr int     kDirectoryBlock  = 2;
@@ -47,6 +60,8 @@ private:
     static constexpr size_t  kVolumeBlocksAt  = 14;
     static constexpr size_t  kFileCountAt     = 16;
 
+    static bool  TryOpen        (std::span<const Byte> sectors, const char * fileName, Source & outSource);
+    static bool  TryReadBlock   (std::span<const Byte> sectors, const Source & source, int block, std::vector<Byte> & ioBytes);
     static bool  TryAppendBlock (std::span<const Byte> sectors, int block, std::vector<Byte> & ioBytes);
     static bool  TryFindFile    (std::span<const Byte> directory, const char * fileName, Extent & outExtent);
     static bool  TryMapBlock    (std::span<const Byte> map, int side, int block, int & outBlock);

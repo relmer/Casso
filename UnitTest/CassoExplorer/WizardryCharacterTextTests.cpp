@@ -1,5 +1,6 @@
 #include "Pch.h"
 #include "CassoExplorer/Model/WizardryCharacterText.h"
+#include "Core/UnicodeSymbols.h"
 #include "FileTypes/WizardryCharacter.h"
 #include "FileTypes/WizardryRoster.h"
 
@@ -54,6 +55,15 @@ public:
     {
         Assert::AreEqual (std::wstring (L"-"),   WizardryCharacterText::GetSpellCell (0, 0));
         Assert::AreEqual (std::wstring (L"2/3"), WizardryCharacterText::GetSpellCell (2, 3));
+    }
+
+    TEST_METHOD (LevelChangeTextHasAnArrowOnlyWhenTheLevelChanges)
+    {
+        std::wstring  arrow = s_kpszRightArrow;
+
+        Assert::AreEqual (L"1 " + arrow + L" 2",  WizardryCharacterText::GetLevelChangeText (1, 2));
+        Assert::AreEqual (L"13 " + arrow + L" 9", WizardryCharacterText::GetLevelChangeText (13, 9));
+        Assert::AreEqual (std::wstring (L"4"),    WizardryCharacterText::GetLevelChangeText (4, 4));
     }
 
     TEST_METHOD (KnownSpellsLineCountsAndLists)

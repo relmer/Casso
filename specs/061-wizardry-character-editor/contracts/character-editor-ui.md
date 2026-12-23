@@ -80,6 +80,7 @@ Join party opens a dialog, "NAME: Join party":
 ## Level dialog
 
 - Instructions at the top, muted: "Drag the slider to set the experience. The level, hit points, attributes, and spells follow the game's rules for each level gained."
+- Level is the level before and after, as "1 → 2", or just the level when it doesn't change.
 - Beside the Reroll button, muted: "The game rolls dice at each level for attribute changes and new spells. Reroll rolls them again."
 
 ## Saved games dialog (Wizardry IV)
@@ -94,14 +95,17 @@ Right, top to bottom:
 |-----------------|-----------------------------------------------------------------|
 | (header)        | "Slot 1", and "Level 1" or "Free"; alignment, race, and class   |
 | Attributes      | Six number edits                                                |
-| Condition       | Status drop-down; hit points left and most; age; gold; keys     |
-| Spell points    | Rows Mage and Priest, a number edit for each spell level 1 to 7 |
+| Condition       | Status, read-only, as "OK"; hit points left and most; age; gold; keys |
+| Spell points    | Row Mage, a number edit for each spell level 1 to 7; row Priest, read-only, only for a slot with priest points |
 | Summoned groups | Rows Group 1 to Group 3, a number edit and the monster, or "None" |
 | Position        | Read-only, as "9 East 10 North 10 Down, facing West"            |
-| Items           | Read-only, as "Item numbers 35, 36 (equipped)", or "None"       |
+| Items           | Read-only, by name, as "STAFF (equipped), POTION OF DIOS", or "None" |
 | (actions)       | "Restore to health", "Copy to slot...", "Free slot"             |
-| (note)          | Validation messages, and the result of a copy, as "Slot 1 was copied to slot 3." |
+| (note)          | Validation messages, the reason the counts can't be edited, and the result of a copy, as "Slot 1 was copied to slot 3." |
 
+- A game saved at level 0 is in "Saved games" with "Level 0", except a new game saved at once, which is in "Free". Its fields and actions are those of any saved game.
+- The monster beside a group's count changes with the count, as "Lvl 1 Mage" for one and "Lvl 1 Mages" for more (FR-041a).
+- When the game's messages can't be read from the disk, the items are listed as "Item numbers 35, 36 (equipped)". An item with no name in the messages is "Item 95". When the monster names can't be read, the three count fields are disabled and skipped by Tab, and the note of a slot with a group is "The monster names on this disk can't be read, so the group sizes can't be changed."
 - For a free slot the fields and actions are disabled, and the note is "This slot is free. A saved game can be copied to it."
 - Copy to slot... opens "Copy slot 1": "Copy to:" (access key T), a list of the other slots, and under it "Slot 2 is free." or "Slot 3 has a saved game. The copy replaces it." Buttons: Copy and Cancel. The first free slot is selected.
 - Copy to a slot with a saved game opens a message box, "Edit saved games": "Replace slot 3?" and "Its saved game is replaced by a copy of slot 1." Buttons: "Replace" and "Cancel", the default.

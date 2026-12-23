@@ -1,5 +1,7 @@
 #include "Pch.h"
 
+#include "Core/TextEncoding.h"
+#include "FileTypes/WizardryMessages.h"
 #include "FileTypes/WizardrySaveSlot.h"
 #include "FileTypes/WizardryScenario.h"
 
@@ -67,12 +69,40 @@ void WizardrySaveSlot::Decode (std::span<const Byte> block, int index, WizardryS
         outSlot.groups[i].members = WizardryScenario::ReadWord   (block, kMembersAt  + 2 * (size_t) i);
         outSlot.groups[i].monster = WizardryScenario::ReadWord   (block, kMonstersAt + 2 * (size_t) i);
         outSlot.groups[i].name    = WizardryScenario::ReadString (block, kNamesAt    + kNameBytes * (size_t) i, kNameMax);
+
+        std::copy_n (block.begin() + kNamesAt + kNameBytes * (size_t) i, kNameBytes, outSlot.groups[i].nameBytes.begin());
     }
 
     outSlot.east   = WizardryScenario::ReadWord (block, kEastAt);
     outSlot.north  = WizardryScenario::ReadWord (block, kNorthAt);
     outSlot.level  = WizardryScenario::ReadWord (block, kLevelAt);
     outSlot.facing = WizardryScenario::ReadWord (block, kFacingAt);
+    outSlot.isUsed = !IsUnused (block, outSlot);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  WizardrySaveSlot::IsUnused
+//
+//  A difference in any one of the fields is enough to treat the slot as a
+//  saved game, so that a copy never replaces one without a question.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool WizardrySaveSlot::IsUnused (std::span<const Byte> block, const WizardrySaveSlot & slot)
+{
+    std::vector<Byte>  start   = MakeStartBlock();
+    auto               isStart = [&] (size_t at) { return WizardryScenario::ReadWord (block, at) == WizardryScenario::ReadWord (start, at); };
+    bool               hasKeys = std::find (std::begin (kUnusedKeys), std::end (kUnusedKeys), slot.werdna.experience) != std::end (kUnusedKeys);
+    bool               isPlace = isStart (kEastAt) && isStart (kNorthAt) && isStart (kLevelAt) && isStart (kFacingAt);
+
+
+
+    return slot.werdna.level <= 0 && hasKeys && isPlace && std::all_of (std::begin (kCombatAt), std::end (kCombatAt), isStart);
 }
 
 
@@ -98,6 +128,11 @@ void WizardrySaveSlot::Encode (const WizardrySaveSlot & original, const Wizardry
         if (edited.groups[i].members != original.groups[i].members)
         {
             WizardryScenario::WriteWord (ioBlock, kMembersAt + 2 * (size_t) i, edited.groups[i].members);
+        }
+
+        if (edited.groups[i].nameBytes != original.groups[i].nameBytes)
+        {
+            std::copy_n (edited.groups[i].nameBytes.begin(), kNameBytes, ioBlock.begin() + kNamesAt + kNameBytes * (size_t) i);
         }
     }
 }
@@ -155,6 +190,69 @@ std::wstring WizardrySaveSlot::GetGroupsText() const
     }
 
     return text.empty() ? std::wstring (L"None") : text;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  WizardrySaveSlot::GetItemsText
+//
+//  An item with no name in the messages is listed by number.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring WizardrySaveSlot::GetItemsText (const WizardryMessages & messages) const
+{
+    std::wstring  text;
+    std::wstring  name;
+
+
+
+    if (werdna.items.empty())
+    {
+        return L"None";
+    }
+
+    for (const WizardryCharacter::Item & item : werdna.items)
+    {
+        if (!messages.IsOpen())
+        {
+            name = std::format (L"{}", item.item);
+        }
+        else if (!messages.TryGetItemName (item.item, name))
+        {
+            name = std::format (L"Item {}", item.item);
+        }
+
+        text += std::format (L"{}{}{}", text.empty() ? L"" : L", ", name, item.equipped ? L" (equipped)" : L"");
+    }
+
+    return messages.IsOpen() ? text : L"Item numbers " + text;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  WizardrySaveSlot::SetName
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void WizardrySaveSlot::SetName (Group & ioGroup, const std::string & name)
+{
+    size_t  length = (std::min) (name.size(), kNameMax);
+
+
+
+    ioGroup.nameBytes[0] = (Byte) length;
+    std::copy_n (name.begin(), length, ioGroup.nameBytes.begin() + 1);
+
+    ioGroup.name = TextEncoding::NarrowToWide (name.substr (0, length));
 }
 
 

@@ -56,8 +56,9 @@ public:
 private:
     using DetailIterator = std::vector<std::pair<std::wstring, std::wstring>>::iterator;
 
-    //  The disks a Wizardry V roster refers to: the one it is on, in DOS
-    //  order, and the maze sides, none while they aren't decoded yet.
+    //  The disks a Wizardry IV or V saved game refers to: the one it is on,
+    //  in DOS order, and Wizardry V's maze sides, none while they aren't
+    //  decoded yet.
     struct SavedGameDisks
     {
         std::vector<Byte>               sectors;
@@ -74,7 +75,8 @@ private:
     bool                      TryTakeListing    (const std::wstring & imagePath, ImageContents & outContents, bool & outIsWaiting, bool & outIsLarge);
     bool                      TryDecodeDiskSave (const std::wstring & imagePath, DecodedFile & outFile);
     bool                      PreviewSavedGame  (const std::wstring & imagePath, const VolumeListing & listing, VolumeKind kind);
-    void                      ReadDisks         (const std::wstring & imagePath, SavedGameDisks & outDisks);
+    void                      ReadDisk          (const std::wstring & imagePath, SavedGameDisks & outDisks);
+    void                      ReadSides         (const std::wstring & imagePath, SavedGameDisks & outDisks);
     void                      RenderEntry       (const std::wstring & imagePath, const std::string & entryPath, const FileEntry & entry, VolumeKind kind, const SavedGameDisks & disks);
     static const FileEntry  * FindSavedGame     (const VolumeListing & listing, VolumeKind kind);
     bool                      PreviewPartitions (const std::wstring & imagePath, PartitionLayoutKind layout, const std::vector<PartitionEntry> & entries, const std::wstring & error);

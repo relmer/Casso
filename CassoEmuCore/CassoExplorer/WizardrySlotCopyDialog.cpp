@@ -92,6 +92,7 @@ void WizardrySlotCopyDialog::OnCreate()
     m_list.SetOwnerWindow         (GetHwnd());
     m_list.SetColumns             ({ DxuiListView::Column { L"Slot", s_kSlotDip }, DxuiListView::Column { L"Saved game", 0, true } });
     m_list.SetAlwaysShowSelection (true);
+    m_list.SetOutlineFocusedRow   (true);
     m_list.SetOnSelectionChanged  ([this] (int row) { SelectSlot (row); });
 
     m_body = CreateDialogContent<WizardryJoinPanel>();

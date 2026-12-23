@@ -15,8 +15,9 @@
 //
 //  Wizardry IV's WERDNA.DATA in memory: eight free slots, then blocks after
 //  them filled with a pattern. FillSlot turns a slot into a saved game with
-//  two summoned groups, four items, and a value in each word whose meaning
-//  isn't known.
+//  two summoned groups, two items, and a value in each word whose meaning
+//  isn't known. FillLevelZero turns one into a game saved before the first
+//  pentagram but after the first camp, which changes the combat fields.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -53,6 +54,17 @@ public:
     static int GetWord (std::span<const Byte> bytes, int slot, size_t at)
     {
         return WizardryScenario::ReadWord (bytes, (size_t) slot * kBlockBytes + at);
+    }
+
+
+    static void FillLevelZero (std::vector<Byte> & bytes, int slot)
+    {
+        PutWord (bytes, slot, 48,  20082);
+        PutWord (bytes, slot, 50,  531);
+        PutWord (bytes, slot, 124, 9991);
+        PutWord (bytes, slot, 174, 0);
+        PutWord (bytes, slot, 184, 2);
+        PutWord (bytes, slot, 186, 2);
     }
 
 

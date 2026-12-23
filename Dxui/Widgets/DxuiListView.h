@@ -499,6 +499,11 @@ public:
     void  SetAlwaysShowSelection   (bool enabled)                { m_alwaysShowSelection = enabled; }
     void  SetRowBackground         (uint32_t argb)               { m_rowBackground = argb; }
 
+    // In Details, outlines the keyboard's row in the theme's focus color
+    // while the list has focus, when the theme has no outline for a selected
+    // row. Off by default.
+    void  SetOutlineFocusedRow     (bool enabled)                { m_outlineFocusedRow = enabled; }
+
     // A host that marks the selected row itself, as the Slots page's outline
     // does, turns off the row's selection fill and focus cue. The hover
     // and press fills are drawn.
@@ -746,6 +751,7 @@ private:
     int                        m_hovered             = -1;
     int                        m_dropRow             = -1;
     bool                       m_alwaysShowSelection = false;
+    bool                       m_outlineFocusedRow   = false;
     uint32_t                   m_rowBackground       = 0;       // 0: the theme's color
     bool                       m_selectionPainted    = true;
     float                      m_rowCornerDip        = 0.0f;

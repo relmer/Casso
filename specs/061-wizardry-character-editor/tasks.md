@@ -203,6 +203,15 @@ These tasks block every story.
 - [x] T100 [US4] Decline Join party in `CassoEmuCore/CassoExplorer/Model/RosterEditSession.cpp` when the room has five characters that Inspect would list, with the room from `WizardryScenario::FindRoom`. Add tests for Wizardry I, II, and III (FR-015a)
 - [x] T101 [US4] Warn when Join party mixes Good and Evil, in `CassoEmuCore/CassoExplorer/Model/RosterEditSession.cpp`, with tests (FR-009)
 - [x] T102 [US4] Display "In a party" for the in-maze flag with no maze level, in the preview, the location and its tooltip, and the list groups, with tests (FR-015b)
+- [x] T103 [US9] Make the status read-only in `CassoEmuCore/CassoExplorer/WizardrySlotDialog.cpp`, and remove the status edit from `CassoEmuCore/CassoExplorer/Model/WizardrySlotSession.cpp` (FR-041)
+- [x] T104 [US9] Separate a game saved at level 0 from a free slot in `CassoEmuCore/FileTypes/WizardrySaveSlot.cpp`, and list it in the preview and the editor. Add tests of the listing, the copy question, and Free slot (FR-039, FR-040, FR-043, FR-044)
+- [x] T105 [US9] Make Wizardry IV's priest spell points read-only, and display them only for a slot with some, with a test (FR-041)
+- [x] T106 [US9] Record the results of the Wizardry IV check in the game in `specs/061-wizardry-character-editor/research.md` R-015
+- [x] T107 [US9] Write the singular or plural of a group's name with a count changed between one and more than one, in `CassoEmuCore/CassoExplorer/Model/WizardrySlotSession.cpp`, and decline the count when no slot has that form. Add tests (FR-041a)
+- [x] T108 [US9] Decode Wizardry IV's `ASCII.KRN` in `CassoEmuCore/FileTypes/WizardryMessages.cpp`, and read a file's blocks on side A in `CassoEmuCore/FileTypes/WizardryVolume.cpp`. Add tests with invented text and damaged data (R-015)
+- [x] T109 [US9] Write a group's name from the game's messages with every edited count in `CassoEmuCore/CassoExplorer/Model/WizardrySlotSession.cpp`, and remove the copy from another slot. Add tests of both forms, the correction of a wrong name, and a disk with no messages (FR-041a)
+- [x] T110 [US9] List Wizardry IV's items by name in the editor and the preview, with tests (FR-039, FR-041)
+- [x] T111 [US9] Compare the keys, position, and facing with an unused slot's before a level 0 slot is listed as free, in `CassoEmuCore/FileTypes/WizardrySaveSlot.cpp`, with tests (FR-040)
 - [ ] T066 Raise a Wizardry V character's level in the game and compare it with the Level dialog, and check the priest spells and spell points of a Priest's record against the game. Quit in the maze on level 2 or below and confirm the location word, then use Return to town and Join party on that save.
 
 ## Dependencies

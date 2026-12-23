@@ -76,11 +76,10 @@ private:
     static constexpr int    s_kButtonDip        = 26;
     static constexpr int    s_kHeadingDip       = 26;
     static constexpr int    s_kLineDip          = 20;
-    static constexpr int    s_kItemsDip         = 2 * s_kLineDip;
-    static constexpr int    s_kNoteDip          = 5 * s_kLineDip;
+    static constexpr int    s_kItemsDip         = 3 * s_kLineDip;
+    static constexpr int    s_kNoteDip          = 4 * s_kLineDip;
     static constexpr int    s_kShortDip         = 56;
     static constexpr int    s_kPointsDip        = 40;
-    static constexpr int    s_kComboDip         = 150;
     static constexpr int    s_kOfDip            = 18;
     static constexpr int    s_kYearsDip         = 50;
     static constexpr int    s_kGoldDip          = 120;
@@ -99,7 +98,6 @@ private:
     int                         m_listRow      = -1;
     bool                        m_loading      = false;
     std::vector<int>            m_rowSlots;
-    std::vector<int>            m_statusShown;
     std::vector<NumberInput>    m_numbers;
     std::wstring                m_actionNote;
 
@@ -112,7 +110,7 @@ private:
     DxuiTextInput             m_attrs[WizardryCharacter::kAttributeCount];
     DxuiLabel                 m_conditionLabel;
     DxuiLabel                 m_statusLabel;
-    DxuiComboBox              m_status;
+    DxuiLabel                 m_status;
     DxuiLabel                 m_hpLabel;
     DxuiTextInput             m_hpLeft;
     DxuiLabel                 m_hpOf;
@@ -129,7 +127,7 @@ private:
     DxuiLabel                 m_mageLabel;
     DxuiTextInput             m_mage[WizardryCharacter::kSpellLevels];
     DxuiLabel                 m_priestLabel;
-    DxuiTextInput             m_priest[WizardryCharacter::kSpellLevels];
+    DxuiLabel                 m_priest[WizardryCharacter::kSpellLevels];
     DxuiLabel                 m_groupsLabel;
     DxuiLabel                 m_groupLabels[WizardrySaveSlot::kGroups];
     DxuiTextInput             m_members[WizardrySaveSlot::kGroups];

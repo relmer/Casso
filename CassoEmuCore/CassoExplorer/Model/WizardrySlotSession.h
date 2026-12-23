@@ -3,6 +3,7 @@
 #include "Pch.h"
 
 #include "CassoExplorer/Model/IRosterWriteTarget.h"
+#include "FileTypes/WizardryMessages.h"
 #include "FileTypes/WizardrySaveSlot.h"
 
 
@@ -17,7 +18,7 @@
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-enum class SlotField { Status, HpLeft, HpMost, Age, Gold, Keys, Attribute, MagePoints, PriestPoints, GroupMembers };
+enum class SlotField { HpLeft, HpMost, Age, Gold, Keys, Attribute, MagePoints, GroupMembers };
 
 
 
@@ -38,7 +39,7 @@ struct SlotEdit
 {
     struct Problem
     {
-        SlotField     field = SlotField::Status;
+        SlotField     field = SlotField::HpLeft;
         int           index = -1;   // for an attribute, a spell level or a group, which one
         std::wstring  message;
     };
@@ -73,14 +74,15 @@ private:
 //  The save slots of Wizardry IV's WERDNA.DATA, edited: the file as read
 //  when the editor opened, an edit for each slot, and the actions that heal
 //  Werdna, copy a saved game and free a slot. Commit writes every changed
-//  slot in one same-size write, through an IRosterWriteTarget.
+//  slot in one same-size write, through an IRosterWriteTarget. The names of
+//  monsters and items are from the game's messages, on the same disk.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 class WizardrySlotSession
 {
 public:
-    HRESULT  Open (std::span<const Byte> fileBytes, const std::wstring & fileName);
+    HRESULT  Open (std::span<const Byte> fileBytes, const std::wstring & fileName, const WizardryMessages & messages = WizardryMessages());
 
     const SlotEdit  & GetEdit      (int slot) const { return m_edits[(size_t) slot]; }
     bool              IsFree       (int slot) const { return m_edits[(size_t) slot].edited.IsFree(); }
@@ -90,13 +92,18 @@ public:
     std::vector<int>  GetUsed      () const { return GetSlots (false); }
     std::vector<int>  GetFree      () const { return GetSlots (true); }
 
-    //  Every status except Lost, and the one in the slot.
-    std::vector<int>  GetStatusChoices (int slot) const;
-    void              SetStatus        (int slot, int status);
-
     //  A number field from its text. A free slot isn't edited.
     void              SetNumber        (int slot, SlotField field, int index, const std::wstring & text);
     std::wstring      GetNumberText    (int slot, SlotField field, int index) const;
+
+    //  False when a group's monster has no name in the game's messages, as
+    //  when they can't be read. The counts of the slot's groups aren't edited
+    //  then.
+    bool              CanEditGroups    (int slot) const;
+
+    //  Werdna has no priest spells, so priest spell points are displayed only
+    //  for a slot with some, and aren't edited.
+    bool              HasPriestPoints  (int slot) const;
 
     //  Status OK, and the hit points left set to the most. The record has no
     //  most for the spell points, so they aren't set.
@@ -107,7 +114,7 @@ public:
     bool              CanCopy          (int slot) const;
     void              CopyTo           (int slot, int target);
 
-    //  The slot as the game begins, from a free slot of the disk or, with
+    //  The slot as the game begins, from a slot never saved to or, with
     //  none, from WizardrySaveSlot::MakeStartBlock.
     bool              CanFree          (int slot) const { return !IsFree (slot); }
     void              FreeSlot         (int slot);
@@ -139,7 +146,9 @@ private:
     std::vector<Byte>      BuildBlock    (int slot) const;
     std::vector<Byte>      GetStartBlock () const;
     void                   SetBlock      (int slot, std::span<const Byte> block);
+    void                   SetMembers    (int slot, int group, int members);
 
+    WizardryMessages       m_messages;
     std::vector<Byte>      m_fileBytes;
     std::wstring           m_fileName;
     std::vector<SlotEdit>  m_edits;

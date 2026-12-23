@@ -440,6 +440,7 @@ void WizardrySpellBookDialog::SetUpList (DxuiListView & list, int page)
     list.SetShowHeader          (false);
     list.SetColumns             ({ DxuiListView::Column { L"Spell", 0, true, DxuiTextHAlign::Left, true, false, false, DxuiElide::Tail } });
     list.SetAlwaysShowSelection (true);
+    list.SetOutlineFocusedRow   (true);
     list.SetRowBackground       (WizardryCharacterPanel::GetInsetColor (*m_theme));
     list.SetOnSelectionChanged  ([this, page] (int row) { OnSelection (page, row); });
     list.SetOnCheckToggled      ([this, page] (int row) { OnToggle (page, row); });

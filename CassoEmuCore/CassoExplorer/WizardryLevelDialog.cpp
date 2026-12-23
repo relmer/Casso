@@ -3,6 +3,7 @@
 #include "CassoExplorer/WizardryLevelDialog.h"
 #include "CassoExplorer/Model/PreviewText.h"
 #include "CassoExplorer/Model/RosterEditSession.h"
+#include "CassoExplorer/Model/WizardryCharacterText.h"
 #include "CassoExplorer/Window/ExplorerTextStyles.h"
 #include "Core/NumberFormat.h"
 #include "FileTypes/WizardrySpells.h"
@@ -194,6 +195,7 @@ void WizardryLevelDialog::CreateFields()
                                        DxuiListView::Column { L"Level", 0, true } });
     m_spells.SetKeyboardColumnNav   (true);
     m_spells.SetAlwaysShowSelection (true);
+    m_spells.SetOutlineFocusedRow   (true);
 }
 
 
@@ -303,8 +305,7 @@ void WizardryLevelDialog::LoadPlan (const IDxuiControl * editing)
         m_hp.SetText (std::format (L"{}", plan.hpMost));
     }
 
-    m_level.SetText   (plan.level == m_planner.GetStart().level ? std::format (L"{}", plan.level)
-                                                                : std::format (L"{} (now {})", plan.level, m_planner.GetStart().level));
+    m_level.SetText   (WizardryCharacterText::GetLevelChangeText (m_planner.GetStart().level, plan.level));
     m_hpRange.SetText (std::format (L"most, from {} to {}", plan.hpLow, plan.hpHigh));
 
     for (int i = 0; i < W::kSpellLevels; i++)

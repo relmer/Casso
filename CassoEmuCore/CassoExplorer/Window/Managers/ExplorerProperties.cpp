@@ -282,6 +282,7 @@ void ExplorerProperties::ShowWizardryCharacters()
     FilePayload                       payload;
     RosterEditSession                 session;
     WizardrySlotSession               slots;
+    WizardryMessages                  messages;
     DiskOperations::Result            result;
     DiskOperations::Result            disk;
     std::vector<Byte>                 sectors;
@@ -318,20 +319,29 @@ void ExplorerProperties::ShowWizardryCharacters()
     fileName  = TextEncoding::NarrowToWide (entries[0].name);
     result    = browser.GetOperations().Read (image, entryPath, payload, entries[0].catalogIndex);
 
+    isSlots = _wcsicmp (fileName.c_str(), L"WERDNA.DATA") == 0;
+
     //  Wizardry V's experience table is in another file of the disk. Without
-    //  it the editor opens with the Level dialog disabled.
-    if (SUCCEEDED (result.hr) && _wcsicmp (fileName.c_str(), L"PLAYER.DATA") == 0)
+    //  it the editor opens with the Level dialog disabled. Wizardry IV's
+    //  monster and item names are too, and without them the items are listed
+    //  by number.
+    if (SUCCEEDED (result.hr) && (isSlots || _wcsicmp (fileName.c_str(), L"PLAYER.DATA") == 0))
     {
         disk = browser.GetOperations().ReadSectors (image, sectors);
         IGNORE_RETURN_VALUE (disk.hr, S_OK);
     }
 
-    isSlots = _wcsicmp (fileName.c_str(), L"WERDNA.DATA") == 0;
-    hr      = result.hr;
+    if (isSlots)
+    {
+        hr = messages.OpenDisk (sectors);
+        IGNORE_RETURN_VALUE (hr, S_OK);
+    }
+
+    hr = result.hr;
 
     if (SUCCEEDED (hr))
     {
-        hr = isSlots ? slots.Open (payload.bytes, fileName) : session.Open (payload.bytes, fileName, sectors);
+        hr = isSlots ? slots.Open (payload.bytes, fileName, messages) : session.Open (payload.bytes, fileName, sectors);
     }
 
     if (FAILED (hr))

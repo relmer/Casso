@@ -38,17 +38,7 @@ public:
         std::wstring  name;
     };
 
-    //  The item strings from a scenario disk A's sectors, in DOS order, or
-    //  false when the disk doesn't have them.
-    static bool  ReadItemNames (std::span<const Byte> sectors, std::vector<ItemName> & outItems);
-
-    static constexpr int     kTreeBlock      = 207;
-    static constexpr int     kFirstTextBlock = 209;
-    static constexpr int     kLastTextBlock  = 279;
-    static constexpr size_t  kBlockBytes     = 512;
-    static constexpr size_t  kTableBytes     = 256;
-
-private:
+    //  A string's bits, read from the low bit of each byte.
     struct Bits
     {
         std::span<const Byte>  data;
@@ -57,8 +47,22 @@ private:
         int                    left = 0;
     };
 
+    //  The item strings from a scenario disk A's sectors, in DOS order, or
+    //  false when the disk doesn't have them.
+    static bool  ReadItemNames (std::span<const Byte> sectors, std::vector<ItemName> & outItems);
+
+    //  One character. Wizardry IV's messages have the same code. The tree is
+    //  the three tables.
+    static bool  ReadSymbol    (std::span<const Byte> tree, Bits & ioBits, Byte & outSymbol);
+
+    static constexpr int     kTreeBlock      = 207;
+    static constexpr int     kFirstTextBlock = 209;
+    static constexpr int     kLastTextBlock  = 279;
+    static constexpr size_t  kBlockBytes     = 512;
+    static constexpr size_t  kTableBytes     = 256;
+
+private:
     static constexpr size_t  kMaxSteps = 64;
 
-    static bool  ReadSymbol (std::span<const Byte> tree, Bits & ioBits, Byte & outSymbol);
     static bool  ReadString (std::span<const Byte> tree, Bits & ioBits, std::wstring & outText);
 };

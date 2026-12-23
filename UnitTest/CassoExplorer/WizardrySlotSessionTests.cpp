@@ -1,5 +1,6 @@
 #include "Pch.h"
 #include "../EhmTestHelper.h"
+#include "../FileTypes/WizardryMessagesBuilder.h"
 #include "../FileTypes/WizardrySaveSlotBuilder.h"
 #include "CassoExplorer/Model/WizardrySlotSession.h"
 
@@ -13,8 +14,8 @@ using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 //
 //  WizardrySlotSessionTests
 //
-//  WizardrySaveSlotBuilder's file with saved games in slots 1 and 3. The
-//  write goes to a fake target.
+//  WizardrySaveSlotBuilder's file with saved games in slots 1 and 3, and
+//  WizardryMessagesBuilder's names. The write goes to a fake target.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -68,7 +69,7 @@ public:
     {
         WizardrySlotSession  session;
 
-        AssertSucceeded (session.Open (bytes, L"WERDNA.DATA"));
+        AssertSucceeded (session.Open (bytes, L"WERDNA.DATA", WizardryMessagesBuilder::MakeMessages()));
 
         return session;
     }
@@ -79,6 +80,22 @@ public:
         auto  at = bytes.begin() + (size_t) slot * Slots::kBlockBytes;
 
         return std::vector<Byte> (at, at + Slots::kBlockBytes);
+    }
+
+
+    //  A slot's group as the game writes it: the length and the characters
+    //  of the name, over the bytes before it.
+    static void PutGroup (std::vector<Byte> & bytes, int slot, int group, int members, const char * name)
+    {
+        WizardrySaveSlot::Group  written;
+        size_t                   at = (size_t) slot * Slots::kBlockBytes + 220 + (size_t) group * WizardrySaveSlot::kNameBytes;
+
+        std::copy_n (bytes.begin() + at, WizardrySaveSlot::kNameBytes, written.nameBytes.begin());
+        memcpy      (&written.nameBytes[1], name, strlen (name));
+        written.nameBytes[0] = (Byte) strlen (name);
+        std::copy_n (written.nameBytes.begin(), WizardrySaveSlot::kNameBytes, bytes.begin() + at);
+
+        Slots::PutWord (bytes, slot, 208 + 2 * (size_t) group, members);
     }
 
 
@@ -117,7 +134,7 @@ public:
         Assert::AreEqual (0, session.CountChanged());
         Assert::IsFalse  (session.CanCommit());
         Assert::AreEqual (std::wstring(), session.GetDiscardQuestion());
-        Assert::AreEqual (std::wstring (L"Item numbers 35, 36 (equipped)"), session.GetItemsText (kFirst));
+        Assert::AreEqual (std::wstring (L"ACORN, POTION OF MILK (equipped)"), session.GetItemsText (kFirst));
         Assert::AreEqual (std::wstring (L"None"), session.GetItemsText (kUnused));
         Assert::AreEqual (std::wstring (L"Level 5, 9 East 5 North 10 Down, facing South"), session.DescribeSlot (kSecond));
         Assert::AreEqual (std::wstring (L"Free"), session.DescribeSlot (kUnused));
@@ -145,10 +162,138 @@ public:
         AssertNumber (SlotField::Attribute,     3, L"18",           L"19",            L"Enter each attribute from 3 to 18.");
         AssertNumber (SlotField::Attribute,     3, L"3",            L"2",             L"Enter each attribute from 3 to 18.");
         AssertNumber (SlotField::MagePoints,    6, L"9",            L"10",            L"Enter spell points from 0 to 9.");
-        AssertNumber (SlotField::PriestPoints,  1, L"9",            L"10",            L"Enter spell points from 0 to 9.");
-        AssertNumber (SlotField::GroupMembers,  1, L"9",            L"10",            L"Enter 1 to 9 monsters in a group.");
-        AssertNumber (SlotField::GroupMembers,  1, L"2",            L"0",             L"Enter 1 to 9 monsters in a group.");
+        AssertNumber (SlotField::GroupMembers,  0, L"9",            L"10",            L"Enter 1 to 9 monsters in a group.");
+        AssertNumber (SlotField::GroupMembers,  0, L"2",            L"0",             L"Enter 1 to 9 monsters in a group.");
         AssertNumber (SlotField::Gold,         -1, L"0",            L"x",             L"Enter a whole number.");
+    }
+
+
+    TEST_METHOD (SetNumber_GroupToOne_HasTheGamesSingular)
+    {
+        std::vector<Byte>    bytes    = MakeFile();
+        std::vector<Byte>    expected = bytes;
+        WizardrySlotSession  session  = MakeSession (bytes);
+
+        PutGroup (expected, kFirst, 0, 1, "Bat");
+
+        session.SetNumber (kFirst, SlotField::GroupMembers, 0, L"1");
+        Assert::AreEqual  (std::wstring(), GetMessage (session, kFirst));
+        Assert::AreEqual  (std::wstring (L"Bat"), session.GetEdit (kFirst).edited.groups[0].name);
+        Assert::IsTrue    (session.CanCommit());
+        Assert::IsTrue    (session.BuildBytes() == expected);
+
+        //  A copy has the singular, and an edit of the copy the plural.
+        session.CopyTo    (kFirst, kUnused);
+        session.SetNumber (kUnused, SlotField::GroupMembers, 0, L"4");
+        Assert::AreEqual  (std::wstring (L"Bats"), session.GetEdit (kUnused).edited.groups[0].name);
+        session.UndoChanges (kUnused);
+
+        //  The slot's count has the slot's bytes.
+        session.SetNumber (kFirst, SlotField::GroupMembers, 0, L"7");
+        Assert::IsTrue    (session.BuildBytes() == bytes);
+    }
+
+
+    TEST_METHOD (SetNumber_GroupToMore_HasTheGamesPlural)
+    {
+        std::vector<Byte>    bytes    = MakeFile();
+        std::vector<Byte>    expected = bytes;
+        WizardrySlotSession  session  = MakeSession (bytes);
+
+        PutGroup (expected, kFirst, 1, 9, "Rats");
+
+        session.SetNumber (kFirst, SlotField::GroupMembers, 1, L"9");
+        Assert::AreEqual  (std::wstring(), GetMessage (session, kFirst));
+        Assert::IsTrue    (session.BuildBytes() == expected);
+
+        session.UndoChanges (kFirst);
+        Assert::IsTrue (session.BuildBytes() == bytes);
+    }
+
+
+    //  Nine monsters with the singular, as an earlier version of the editor
+    //  wrote them. Only an edit of that group's count corrects the name.
+    TEST_METHOD (SetNumber_NameNotMatchingTheCount_IsCorrected)
+    {
+        std::vector<Byte>    bytes    = MakeFile();
+        std::vector<Byte>    expected;
+        WizardrySlotSession  session;
+
+        PutGroup (bytes, kFirst,  0, 9, "Bat");
+        PutGroup (bytes, kSecond, 0, 9, "Bat");
+        session  = MakeSession (bytes);
+        expected = bytes;
+        Slots::PutWord (expected, kFirst, 52, 5);
+
+        session.SetNumber (kFirst, SlotField::Gold, -1, L"5");
+        Assert::IsTrue    (session.BuildBytes() == expected);
+
+        PutGroup (expected, kFirst, 0, 8, "Bats");
+
+        session.SetNumber (kFirst, SlotField::GroupMembers, 0, L"8");
+        Assert::IsTrue    (session.BuildBytes() == expected);
+    }
+
+
+    static void AssertCountsNotEdited (const WizardryMessages & messages)
+    {
+        std::vector<Byte>    bytes = MakeFile();
+        WizardrySlotSession  session;
+
+        AssertSucceeded (session.Open (bytes, L"WERDNA.DATA", messages));
+        Assert::IsFalse (session.CanEditGroups (kFirst));
+
+        for (const wchar_t * text : { L"1", L"2", L"9", L"10", L"x" })
+        {
+            session.SetNumber (kFirst, SlotField::GroupMembers, 0, text);
+            session.SetNumber (kFirst, SlotField::GroupMembers, 1, text);
+
+            Assert::AreEqual (std::wstring(), GetMessage (session, kFirst), text);
+            Assert::IsTrue   (session.BuildBytes() == bytes, text);
+            Assert::AreEqual (0, session.CountChanged(), text);
+        }
+
+        //  The other fields are edited, and the slot is copied.
+        session.SetNumber (kFirst, SlotField::Gold, -1, L"5");
+        Assert::IsTrue    (session.CanCommit());
+        Assert::IsTrue    (session.CanCopy (kFirst));
+    }
+
+
+    TEST_METHOD (SetNumber_NamesCantBeRead_CountIsNotEdited)
+    {
+        AssertCountsNotEdited (WizardryMessages());
+    }
+
+
+    TEST_METHOD (SetNumber_OneNameCantBeRead_NoCountIsEdited)
+    {
+        std::vector<WizardryMessagesBuilder::Messages>  text = WizardryMessagesBuilder::MakeText();
+        WizardryMessages                                messages;
+
+        text[0].erase (13047);
+        AssertSucceeded (messages.Open (WizardryMessagesBuilder::MakeStrings (text), WizardryMessagesBuilder::MakeTree()));
+
+        AssertCountsNotEdited (messages);
+    }
+
+
+    TEST_METHOD (CanEditGroups_NamesReadOrNoGroup_IsTrue)
+    {
+        WizardrySlotSession  session = MakeSession (MakeFile());
+        WizardrySlotSession  noNames;
+        std::vector<Byte>    bytes   = MakeFile();
+
+        for (size_t group = 0; group < WizardrySaveSlot::kGroups; group++)
+        {
+            Slots::PutWord (bytes, kFirst, 214 + 2 * group, 0xFFFF);
+        }
+
+        AssertSucceeded (noNames.Open (bytes, L"WERDNA.DATA"));
+
+        Assert::IsTrue  (session.CanEditGroups (kFirst));
+        Assert::IsTrue  (noNames.CanEditGroups (kFirst));
+        Assert::IsFalse (noNames.CanEditGroups (kSecond));
     }
 
 
@@ -189,23 +334,51 @@ public:
         WizardrySlotSession  session = MakeSession (MakeFile());
 
         session.SetNumber (kUnused, SlotField::Gold,         -1, L"5");
-        session.SetStatus (kUnused, 3);
         session.SetNumber (kFirst,  SlotField::GroupMembers,  2, L"5");
 
         Assert::AreEqual (0, session.CountChanged());
     }
 
 
-    TEST_METHOD (GetStatusChoices_EveryStatusButLost)
+    TEST_METHOD (HasPriestPoints_OnlyWithACountAboveZero)
     {
         std::vector<Byte>    bytes   = MakeFile();
-        WizardrySlotSession  session = MakeSession (bytes);
+        WizardrySlotSession  session;
 
-        Assert::IsTrue (session.GetStatusChoices (kFirst) == std::vector<int> { 0, 1, 2, 3, 4, 5, 6 });
-
-        Slots::PutWord (bytes, kFirst, 40, 7);
+        Slots::PutWord (bytes, kSecond, 172, 5);
         session = MakeSession (bytes);
-        Assert::IsTrue (session.GetStatusChoices (kFirst) == std::vector<int> { 0, 1, 2, 3, 4, 5, 6, 7 });
+
+        Assert::IsFalse (session.HasPriestPoints (kFirst));
+        Assert::IsFalse (session.HasPriestPoints (kUnused));
+        Assert::IsTrue  (session.HasPriestPoints (kSecond));
+    }
+
+
+    //  A game saved before the first pentagram is a saved game like another:
+    //  listed, edited, and replaced or freed only after a question.
+    TEST_METHOD (LevelZeroSave_IsASavedGame)
+    {
+        std::vector<Byte>    bytes   = MakeFile();
+        WizardrySlotSession  session;
+
+        Slots::FillLevelZero (bytes, kUnused);
+        session = MakeSession (bytes);
+
+        Assert::IsTrue   (session.GetUsed() == std::vector<int> { 0, 1, 2 });
+        Assert::IsTrue   (session.GetFree() == std::vector<int> { 3, 4, 5, 6, 7 });
+        Assert::IsTrue   (session.CanCopy (kUnused));
+        Assert::IsTrue   (session.CanFree (kUnused));
+        Assert::AreEqual (std::wstring (L"Level 0, 10 East 9 North 10 Down, facing West"), session.DescribeSlot (kUnused));
+        Assert::AreEqual (std::wstring (L"Slot 2 has a saved game. The copy replaces it."), session.GetCopyNote (kUnused));
+        Assert::AreEqual (std::wstring (L"Replace slot 2?\n\nIts saved game is replaced by a copy of slot 1."), session.GetCopyQuestion (kFirst, kUnused));
+
+        session.SetNumber (kUnused, SlotField::Gold, -1, L"5");
+        Assert::IsTrue    (session.CanCommit());
+        Assert::AreEqual  (5, Slots::GetWord (session.BuildBytes(), kUnused, 52));
+
+        session.FreeSlot (kUnused);
+        Assert::IsTrue   (session.IsFree (kUnused));
+        Assert::IsTrue   (GetBlock (session.BuildBytes(), kUnused) == GetBlock (bytes, 3));
     }
 
 
@@ -297,19 +470,21 @@ public:
     }
 
 
-    //  A slot at level 0 with fewer keys than the start is a game saved
-    //  before Werdna has a level.
+    //  The game saved at level 0 has the start's keys here, so only its
+    //  combat fields differ. The free slot after it has fewer keys.
     TEST_METHOD (FreeSlot_PassesOverAGameSavedAtLevelZero)
     {
         std::vector<Byte>    bytes   = MakeFile();
         WizardrySlotSession  session;
 
-        Slots::PutWord (bytes, kUnused, 124, 9000);
-        Slots::PutWord (bytes, 3,       400, 1234);
+        Slots::FillLevelZero (bytes, kUnused);
+        Slots::PutWord (bytes, kUnused, 124, 9996);
+        Slots::PutWord (bytes, 3,       124, 9994);
+        Slots::PutWord (bytes, 4,       400, 1234);
         session = MakeSession (bytes);
         session.FreeSlot (kFirst);
 
-        Assert::IsTrue (GetBlock (session.BuildBytes(), kFirst) == GetBlock (bytes, 3));
+        Assert::IsTrue (GetBlock (session.BuildBytes(), kFirst) == GetBlock (bytes, 4));
     }
 
 
@@ -355,13 +530,11 @@ public:
         WizardrySlotSession  session  = MakeSession (bytes);
         FakeTarget           target;
 
-        Slots::PutWord (expected, kFirst,  40,  0);
-        Slots::PutWord (expected, kFirst,  160, 4);
-        Slots::PutWord (expected, kFirst,  208, 3);
+        Slots::PutWord (expected, kFirst,  146, 4);
         Slots::PutWord (expected, kSecond, 136, 99);
+        PutGroup       (expected, kFirst,  0, 3, "Bats");
 
-        session.SetStatus (kFirst, 0);
-        session.SetNumber (kFirst,  SlotField::PriestPoints,  0, L"4");
+        session.SetNumber (kFirst,  SlotField::MagePoints,    0, L"4");
         session.SetNumber (kFirst,  SlotField::GroupMembers,  0, L"3");
         session.SetNumber (kSecond, SlotField::HpMost,       -1, L"99");
 

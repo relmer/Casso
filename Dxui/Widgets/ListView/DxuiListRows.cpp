@@ -809,6 +809,11 @@ void DxuiListRows::Paint (
         bool                       isKey = m_list.m_selectionPainted && r == m_list.m_selectedRow && m_list.m_focusGroup < 0;
         DxuiRowLook                look  = DxuiRowLook::Resolve (*m_list.m_theme, isSel, isKey, isHov, m_list.m_listFocused);
 
+        if (m_list.m_outlineFocusedRow && look.edge == 0 && isKey && m_list.m_listFocused)
+        {
+            look.edge = m_list.m_theme->FocusRing();
+        }
+
         //  A text-like list (a hex dump) selects as text does: the text
         //  selection color, no outline.
         if (m_list.m_textSelectionColors)

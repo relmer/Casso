@@ -1,4 +1,5 @@
 #include "Pch.h"
+#include "WizardryMessagesBuilder.h"
 #include "WizardrySaveSlotBuilder.h"
 #include "../EhmTestHelper.h"
 #include "FileTypes/FileFormatTable.h"
@@ -135,25 +136,15 @@ public:
     }
 
 
-    //  Wizardry IV's WERDNA.DATA: Werdna in each of the eight slots, at level
-    //  0 in a slot not saved to. Slots 1 and 3 are saved here.
+    //  Wizardry IV's WERDNA.DATA: Werdna in each of the eight slots, as the
+    //  game begins in a slot not saved to. Slots 1 and 3 are saved here.
     TEST_METHOD (Decode_WerdnaData_ListsTheSlotsSavedTo)
     {
-        std::vector<Byte>  bytes (WizardryRoster::kSlots * WizardryRoster::kSlotBytes, 0);
+        std::vector<Byte>  bytes = WizardrySaveSlotBuilder::MakeFile();
         DecodedFile        file;
         std::wstring       error;
 
 
-
-        for (int slot = 0; slot < WizardryRoster::kSlots; slot++)
-        {
-            size_t  at = (size_t) slot * WizardryRoster::kSlotBytes;
-
-            PutName (bytes, at, "WERDNA");
-            PutWord (bytes, at + WizardryRoster::kWAgeAt,   5200);
-            PutWord (bytes, at + WizardryRoster::kWHpLeftAt, 1);
-            PutWord (bytes, at + WizardryRoster::kWHpMaxAt,  1);
-        }
 
         PutWord (bytes, WizardryRoster::kWLevelAt,     1);
         PutWord (bytes, WizardryRoster::kWHpLeftAt,    10);
@@ -193,6 +184,41 @@ public:
 
         Assert::IsTrue (HasText (file, L"      Summoned groups: BATS (7), RAT (1)"));
         Assert::IsTrue (HasText (file, L"      Position: 9 East 5 North 10 Down, facing South"));
+    }
+
+
+    TEST_METHOD (Decode_WerdnaDataWithTheDisk_ListsTheItems)
+    {
+        std::vector<Byte>  bytes = WizardrySaveSlotBuilder::MakeFile();
+        std::vector<Byte>  disk  = WizardryMessagesBuilder::MakeDisk();
+        DecodeOptions      options;
+        DecodedFile        file;
+        std::wstring       error;
+
+
+
+        WizardrySaveSlotBuilder::FillSlot (bytes, 0);
+        options.diskSectors = disk;
+
+        AssertSucceeded (WizardryRoster::Decode (bytes, MakeFacts ("WERDNA.DATA"), options, file, error));
+        Assert::IsTrue  (HasText (file, L"      Items: ACORN, POTION OF MILK (equipped)"));
+    }
+
+
+    TEST_METHOD (Decode_WerdnaData_ListsAGameSavedAtLevelZero)
+    {
+        std::vector<Byte>  bytes = WizardrySaveSlotBuilder::MakeFile();
+        DecodedFile        file;
+        std::wstring       error;
+
+
+
+        WizardrySaveSlotBuilder::FillLevelZero (bytes, 1);
+
+        AssertSucceeded  (WizardryRoster::Decode (bytes, MakeFacts ("WERDNA.DATA"), DecodeOptions(), file, error));
+        Assert::IsTrue   (HasText (file, L"Save slot 2   Level 0"));
+        Assert::IsTrue   (HasText (file, L"7 slots are free."));
+        Assert::AreEqual (1, file.rosterCharacters);
     }
 
 

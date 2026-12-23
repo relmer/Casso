@@ -2,6 +2,8 @@
 #include "../EhmTestHelper.h"
 #include "../EmuTests/FakeDiskFileIo.h"
 #include "../EmuTests/InfocomSaveBuilder.h"
+#include "../FileTypes/WizardryMessagesBuilder.h"
+#include "../FileTypes/WizardrySaveSlotBuilder.h"
 #include "../FileTypes/WizardryScenarioBuilder.h"
 #include "BrowserPartsFixture.h"
 #include "CassoExplorer/Browser/Preview/DiskImagePreviewer.h"
@@ -59,12 +61,21 @@ public:
     static std::vector<Byte> MakeDisk (const char * name, const std::vector<Byte> & bytes)
     {
         std::vector<Byte>  disk (kDiskBytes, 0);
-        std::vector<Byte>  next;
-        FilePayload        payload;
 
 
 
         PascalVolume::WriteBlank ("WIZ", PascalVolume::MakeDate (1981, 9, 1), disk);
+
+        return AddFile (disk, name, bytes);
+    }
+
+
+    static std::vector<Byte> AddFile (std::vector<Byte> disk, const char * name, const std::vector<Byte> & bytes)
+    {
+        std::vector<Byte>  next;
+        FilePayload        payload;
+
+
 
         payload.bytes = bytes;
         payload.type  = PascalVolume::kKindData;
@@ -150,6 +161,35 @@ public:
         Assert::IsTrue (preview.kind == PreviewContent::Kind::Document, L"The disk previews as its saved game");
         Assert::IsTrue (HasText (preview, L"ALDRIC   Level 0 Dwarf Fighter, Unaligned"));
         Assert::IsTrue (preview.hasSavedGame && preview.savedGameShown);
+    }
+
+
+    //  The names of a Wizardry IV saved game's items are in other files of the
+    //  disk, for the disk's preview and for the file's.
+    TEST_METHOD (WizardryIVDisk_PreviewsWithTheItemNames)
+    {
+        static constexpr const char  * kpszPath = "C:\\Disks\\wizardry4.dsk";
+        Host                           host;
+        std::vector<Byte>              slots    = WizardrySaveSlotBuilder::MakeFile();
+        std::vector<Byte>              disk;
+        FileEntry                      entry;
+
+
+
+        WizardrySaveSlotBuilder::FillSlot (slots, 0);
+
+        disk = MakeDisk ("WERDNA.DATA", slots);
+        disk = AddFile  (disk, "ASCII.KRN",  WizardryMessagesBuilder::MakeStrings (WizardryMessagesBuilder::MakeText()));
+        disk = AddFile  (disk, "ASCII.HUFF", WizardryMessagesBuilder::MakeTree());
+        host.Seed (disk, kpszPath);
+
+        Assert::IsTrue (HasText (host.Select (kpszPath), L"Items: ACORN, POTION OF MILK (equipped)"));
+
+        entry.name           = "WERDNA.DATA";
+        host.fixture.preview = PreviewContent();
+        host.previewer.PreviewEntry (L"C:\\Disks\\wizardry4.dsk", "WERDNA.DATA", entry, VolumeKind::Pascal);
+
+        Assert::IsTrue (HasText (host.fixture.preview, L"Items: ACORN, POTION OF MILK (equipped)"));
     }
 
 

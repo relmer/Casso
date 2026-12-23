@@ -79,7 +79,7 @@ std::vector<SlotEdit::Problem> SlotEdit::Validate() const
 //
 //  SlotEdit::AddRangeProblems
 //
-//  The attributes, the spell points of each spell level, and each group's
+//  The attributes, the mage spell points of each level, and each group's
 //  count.
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -108,11 +108,6 @@ void SlotEdit::AddRangeProblems (std::vector<Problem> & ioProblems) const
         {
             ioProblems.push_back ({ SlotField::MagePoints, i, std::format (L"Enter spell points from 0 to {}.", kSpellPointsMax) });
         }
-
-        if (isBad (now.priestSp[i], was.priestSp[i], 0, kSpellPointsMax))
-        {
-            ioProblems.push_back ({ SlotField::PriestPoints, i, std::format (L"Enter spell points from 0 to {}.", kSpellPointsMax) });
-        }
     }
 
     for (int i = 0; i < WizardrySaveSlot::kGroups; i++)
@@ -134,7 +129,7 @@ void SlotEdit::AddRangeProblems (std::vector<Problem> & ioProblems) const
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-HRESULT WizardrySlotSession::Open (std::span<const Byte> fileBytes, const std::wstring & fileName)
+HRESULT WizardrySlotSession::Open (std::span<const Byte> fileBytes, const std::wstring & fileName, const WizardryMessages & messages)
 {
     HRESULT  hr       = S_OK;
     bool     hasSlots = fileBytes.size() >= WizardrySaveSlot::kSlots * WizardrySaveSlot::kBlockBytes;
@@ -145,6 +140,7 @@ HRESULT WizardrySlotSession::Open (std::span<const Byte> fileBytes, const std::w
 
     m_fileBytes.assign (fileBytes.begin(), fileBytes.end());
     m_fileName = fileName;
+    m_messages = messages;
     m_edits.assign ((size_t) WizardrySaveSlot::kSlots, SlotEdit());
 
     for (int slot = 0; slot < WizardrySaveSlot::kSlots; slot++)
@@ -271,58 +267,11 @@ std::vector<int> WizardrySlotSession::GetSlots (bool isFree) const
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  WizardrySlotSession::GetStatusChoices
-//
-////////////////////////////////////////////////////////////////////////////////
-
-std::vector<int> WizardrySlotSession::GetStatusChoices (int slot) const
-{
-    std::vector<int>  choices;
-    int               inSlot  = m_edits[(size_t) slot].start.werdna.status;
-
-
-
-    for (int status = WizardryCharacter::kStatusOk; status < WizardryCharacter::kStatusLost; status++)
-    {
-        choices.push_back (status);
-    }
-
-    if (std::find (choices.begin(), choices.end(), inSlot) == choices.end())
-    {
-        choices.push_back (inSlot);
-    }
-
-    return choices;
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  WizardrySlotSession::SetStatus
-//
-////////////////////////////////////////////////////////////////////////////////
-
-void WizardrySlotSession::SetStatus (int slot, int status)
-{
-    if (!IsFree (slot))
-    {
-        m_edits[(size_t) slot].edited.werdna.status = status;
-    }
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
 //  WizardrySlotSession::SetNumber
 //
 //  An age in years is stored with the slot's weeks past the year. A group
-//  with no monster has no count to edit.
+//  with no monster has no count to edit. No count is edited when the
+//  monster names can't be read.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -336,7 +285,7 @@ void WizardrySlotSession::SetNumber (int slot, SlotField field, int index, const
 
 
 
-    if (IsFree (slot) || (field == SlotField::GroupMembers && !target.edited.HasGroup (index)))
+    if (IsFree (slot) || (field == SlotField::GroupMembers && (!target.edited.HasGroup (index) || !CanEditGroups (slot))))
     {
         return;
     }
@@ -358,18 +307,55 @@ void WizardrySlotSession::SetNumber (int slot, SlotField field, int index, const
         case SlotField::Keys:         c.experience        = value;   break;
         case SlotField::Attribute:    c.attributes[index] = clamped; break;
         case SlotField::MagePoints:   c.mageSp[index]     = clamped; break;
-        case SlotField::PriestPoints: c.priestSp[index]   = clamped; break;
 
         case SlotField::Age:
             c.ageWeeks = clamped * WizardryCharacter::kWeeksPerYear + target.start.werdna.ageWeeks % WizardryCharacter::kWeeksPerYear;
             break;
 
         case SlotField::GroupMembers:
-            target.edited.groups[index].members = clamped;
+            SetMembers (slot, index, clamped);
             break;
 
         default:
             break;
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  WizardrySlotSession::SetMembers
+//
+//  The game stores a group's name in the singular for one monster and in the
+//  plural for more, so an edited count has the matching form from the game's
+//  messages. That also corrects a name that didn't match its count in the
+//  slot. The slot's count has the slot's name.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void WizardrySlotSession::SetMembers (int slot, int group, int members)
+{
+    SlotEdit                       & edit  = m_edits[(size_t) slot];
+    const WizardrySaveSlot::Group  & was   = edit.start.groups[group];
+    WizardrySaveSlot::Group        & now   = edit.edited.groups[group];
+    std::string                      name;
+
+
+
+    now         = was;
+    now.members = members;
+
+    if (members <= 0 || members == was.members)
+    {
+        return;
+    }
+
+    if (m_messages.TryGetMonsterName (was.monster, members == 1, name))
+    {
+        WizardrySaveSlot::SetName (now, name);
     }
 }
 
@@ -399,10 +385,61 @@ std::wstring WizardrySlotSession::GetNumberText (int slot, SlotField field, int 
         case SlotField::Keys:         return std::format (L"{}", c.experience);
         case SlotField::Attribute:    return std::format (L"{}", c.attributes[index]);
         case SlotField::MagePoints:   return std::format (L"{}", c.mageSp[index]);
-        case SlotField::PriestPoints: return std::format (L"{}", c.priestSp[index]);
         case SlotField::GroupMembers: return std::format (L"{}", edited.groups[index].members);
         default:                      return std::wstring();
     }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  WizardrySlotSession::CanEditGroups
+//
+//  An edited count can need either form of a name, so each group's monster
+//  must have both.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool WizardrySlotSession::CanEditGroups (int slot) const
+{
+    const WizardrySaveSlot  & edited = m_edits[(size_t) slot].edited;
+    std::string               name;
+
+
+
+    for (int i = 0; i < WizardrySaveSlot::kGroups; i++)
+    {
+        int  monster = edited.groups[i].monster;
+
+        if (edited.HasGroup (i) && (!m_messages.TryGetMonsterName (monster, true, name) || !m_messages.TryGetMonsterName (monster, false, name)))
+        {
+            return false;
+        }
+    }
+
+    return true;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  WizardrySlotSession::HasPriestPoints
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool WizardrySlotSession::HasPriestPoints (int slot) const
+{
+    const auto  & points = m_edits[(size_t) slot].edited.werdna.priestSp;
+
+
+
+    return std::any_of (std::begin (points), std::end (points), [] (int count) { return count != 0; });
 }
 
 
@@ -491,9 +528,9 @@ void WizardrySlotSession::CopyTo (int slot, int target)
 //
 //  WizardrySlotSession::GetStartBlock
 //
-//  A game saved before Werdna has a level looks like a free slot, with fewer
-//  keys than the start. Only a slot with at least the start's keys is
-//  copied.
+//  A game saved before Werdna has a level isn't free, so it is never copied.
+//  Some free slots have fewer keys than the start, and they aren't copied
+//  either.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -583,22 +620,11 @@ std::wstring WizardrySlotSession::DescribeSlot (int slot) const
 //
 //  WizardrySlotSession::GetItemsText
 //
-//  By number: the text for the items is on another side of the game.
-//
 ////////////////////////////////////////////////////////////////////////////////
 
 std::wstring WizardrySlotSession::GetItemsText (int slot) const
 {
-    std::wstring  text;
-
-
-
-    for (const WizardryCharacter::Item & item : m_edits[(size_t) slot].edited.werdna.items)
-    {
-        text += std::format (L"{}{}{}", text.empty() ? L"Item numbers " : L", ", item.item, item.equipped ? L" (equipped)" : L"");
-    }
-
-    return text.empty() ? std::wstring (L"None") : text;
+    return m_edits[(size_t) slot].edited.GetItemsText (m_messages);
 }
 
 
@@ -727,9 +753,8 @@ bool WizardrySlotSession::CanCommit() const
 //
 //  WizardrySlotSession::BuildBytes
 //
-//  The combat fields the other games compute from the level, strength and
-//  luck are left as they are, since Wizardry IV's rules for them aren't
-//  known.
+//  The combat fields that depend on strength and luck are left as they are.
+//  The game computes them again when the player opens camp.
 //
 ////////////////////////////////////////////////////////////////////////////////
 

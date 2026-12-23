@@ -24,7 +24,7 @@ Run `scripts/RunTests.ps1` with a filter for `Wizardry*` and `RosterEdit*`. Test
 Then, on the Wizardry IV copy:
 
 1. Select `WERDNA.DATA`. The preview lists the saved games, and states how many slots are free.
-2. Open the editor. Change the gold, the keys, and a group's count, copy the slot to a free one, and choose OK.
+2. Open the editor. Confirm the status can't be edited, and that no Priest row is displayed. Change the gold, the keys, and a group's count, copy the slot to a free one, and choose OK.
 3. Compare the file with the original's, as in step 4 above. Only the edited bytes and the target slot differ.
 
 ## In the game (Casso)
@@ -33,4 +33,4 @@ Then, on the Wizardry IV copy:
 2. Restore a Lost character, boot, and confirm it is listed at the Training Grounds.
 3. Return an out character to town, boot, and confirm the roster doesn't show OUT for it.
 4. On Wizardry II: use Join party to add a town character to a party out in the maze, then take another party to the square. Confirm it picks up the character. Record the result in research.md R-005.
-5. On Wizardry IV: load the edited slot and the copied slot. Confirm the gold, keys, hit points, spell points, and group counts on the game's screens, then start a game from a slot that was freed. Record the result in research.md R-015.
+5. On Wizardry IV: load the edited slot and the copied slot. Confirm the gold, keys, hit points, mage points, and group counts on the game's screens, then start a game from a slot that was freed. Record the result in research.md R-015.

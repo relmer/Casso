@@ -808,6 +808,7 @@
     <ClCompile Include="FileTypes\ZMachineStory.cpp" />
     <ClCompile Include="FileTypes\DiskSaveTable.cpp" />
     <ClCompile Include="FileTypes\WizardryMaze.cpp" />
+    <ClCompile Include="FileTypes\WizardryMessages.cpp" />
     <ClCompile Include="FileTypes\WizardryRoster.cpp" />
     <ClCompile Include="FileTypes\WizardrySaveSlot.cpp" />
     <ClCompile Include="FileTypes\SaveSummary.cpp" />
@@ -2309,6 +2310,7 @@
     <ClInclude Include="FileTypes\ZMachineStory.h" />
     <ClInclude Include="FileTypes\DiskSaveTable.h" />
     <ClInclude Include="FileTypes\WizardryMaze.h" />
+    <ClInclude Include="FileTypes\WizardryMessages.h" />
     <ClInclude Include="FileTypes\WizardryRoster.h" />
     <ClInclude Include="FileTypes\WizardrySaveSlot.h" />
     <ClInclude Include="FileTypes\SaveSummary.h" />

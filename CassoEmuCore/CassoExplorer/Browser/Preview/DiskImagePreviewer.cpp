@@ -462,9 +462,14 @@ bool DiskImagePreviewer::PreviewSavedGame (const std::wstring & imagePath, const
         return true;
     }
 
+    if (_stricmp (scenario->name.c_str(), "SCENARIO.DATA") != 0)
+    {
+        ReadDisk (imagePath, disks);
+    }
+
     if (_stricmp (scenario->name.c_str(), "PLAYER.DATA") == 0)
     {
-        ReadDisks (imagePath, disks);
+        ReadSides (imagePath, disks);
     }
 
     RenderEntry (imagePath, scenario->name, *scenario, kind, disks);
@@ -490,15 +495,14 @@ bool DiskImagePreviewer::PreviewSavedGame (const std::wstring & imagePath, const
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  DiskImagePreviewer::ReadDisks
+//  DiskImagePreviewer::ReadDisk
 //
-//  Wizardry V's roster has item numbers, and the text for them is elsewhere
-//  on the disk. Its maze is on the other disks. Sides that aren't cached are
-//  decoded by PreviewMaps on its thread, or here without a window to post to.
+//  The saved games of Wizardry IV and V have item numbers, and the text for
+//  them is elsewhere on the disk.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void DiskImagePreviewer::ReadDisks (const std::wstring & imagePath, SavedGameDisks & outDisks)
+void DiskImagePreviewer::ReadDisk (const std::wstring & imagePath, SavedGameDisks & outDisks)
 {
     IDiskFileIo         & fileIo = m_parts.operations.GetFileIo();
     std::string           narrow = TextEncoding::WideToNarrow (imagePath);
@@ -517,6 +521,27 @@ void DiskImagePreviewer::ReadDisks (const std::wstring & imagePath, SavedGameDis
 
     //  Without the disk, the items aren't listed.
     IGNORE_RETURN_VALUE (hr, S_OK);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DiskImagePreviewer::ReadSides
+//
+//  Wizardry V's maze is on the other disks. Sides that aren't cached are
+//  decoded by PreviewMaps on its thread, or here without a window to post to.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DiskImagePreviewer::ReadSides (const std::wstring & imagePath, SavedGameDisks & outDisks)
+{
+    IDiskFileIo  & fileIo = m_parts.operations.GetFileIo();
+    std::string    narrow = TextEncoding::WideToNarrow (imagePath);
+
+
 
     outDisks.hasSides        = true;
     outDisks.areSidesPending = m_maps.HasTarget() && !WizardryMaze::AreSidesCached (fileIo, narrow);
@@ -638,7 +663,17 @@ Error:
 
 void DiskImagePreviewer::PreviewEntry (const std::wstring & imagePath, const std::string & entryPath, const FileEntry & entry, VolumeKind kind)
 {
-    RenderEntry (imagePath, entryPath, entry, kind, SavedGameDisks());
+    SavedGameDisks  disks;
+
+
+
+    //  The names of the items are in another file of the disk.
+    if (kind == VolumeKind::Pascal && _stricmp (entry.name.c_str(), "WERDNA.DATA") == 0)
+    {
+        ReadDisk (imagePath, disks);
+    }
+
+    RenderEntry (imagePath, entryPath, entry, kind, disks);
 }
 
 

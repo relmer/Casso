@@ -29,6 +29,10 @@ public:
     //  Current over most spell points, as 2/3, or a hyphen when the most is 0.
     static std::wstring  GetSpellCell         (int current, int most);
 
+    //  The level before and after, with a right arrow between them, or just
+    //  the level when they are the same.
+    static std::wstring  GetLevelChangeText   (int start, int level);
+
     //  Knows 3 spells: HALITO, MOGREF, KATINO. "Knows no spells" for an empty list.
     static std::wstring  GetKnownSpellsLine   (const std::vector<std::wstring> & names);
 

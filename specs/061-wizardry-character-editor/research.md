@@ -173,7 +173,7 @@ The game computes these fields from the rest of the record when a party enters t
 
 ## R-015: Wizardry IV save slots
 
-`WERDNA.DATA` is 24 blocks, first at block 44 of side A. The first eight blocks are the save slots, one block each. The use of the other sixteen isn't known, and the editor doesn't change them.
+`WERDNA.DATA` is 24 blocks, first at block 44 of side A. The first eight blocks are the save slots, one block each. The other sixteen contain the game's title and the race, class, status, and alignment words, and the editor doesn't change them.
 
 Four saves made in the game on two disks were compared with the game's screens. A slot no game was saved to is the starting Werdna at level 0. The free slots of one disk aren't all identical: slot 3 has 999,994 keys instead of 999,996, and leftover text and bytes differ.
 
@@ -191,16 +191,36 @@ Four saves made in the game on two disks were compared with the game's screens. 
 - **Inferred**:
   - The level is at 274, stored one higher than displayed: 11 for "10 Down". All four saves are on that level, so the rule wasn't checked on another. Position text is read-only.
   - The facing is at 276, 0 to 3 for North, East, South, and West. Only 2 and 3 were seen.
-  - A slot is free when the level is 0. The game has no mark for a used slot that was found, so a game saved before the first pentagram looks free.
+  - A slot is free when the level is 0 and the words below are those of a slot never saved to. No mark for a used slot was found, and a game saved before the first pentagram is also at level 0. The combat fields aren't enough to separate the two: the game changes them when the player opens camp, not when it saves. The keys go down with every keypress.
+
+    | Offset | Never saved to | New game, saved at once | Saved after two turns | Saved after camp |
+    |--------|----------------|-------------------------|-----------------------|------------------|
+    | 124, 126, 128 (keys) | 999,996, or 999,994 in slot 3 | 999,996 | 999,991 | 999,991 and 999,994 |
+    | 270, 272, 274 (position) | 10, 9, 11 | the same | the same | the same |
+    | 276 (facing) | 3 | 3 | 1 | 3 |
+    | 48, 50 (saving throws) | 16912, 528 | the same | the same | 20082, 531 |
+    | 174 (to-hit bonus) | 1 | 1 | 1 | 0 |
+    | 184, 186 (damage dice and sides) | 1, 4 | 1, 4 | 1, 4 | 2, 2 |
+
+    The level 0 slots of every image in the two test folders were compared. Any difference from the first column makes the slot a saved game, so it is never replaced without a question. A new game saved at once differs from an unused slot only in leftover text, so it is listed as free. It has no progress to lose.
   - The spell points are the ones left. The saves have no table of the most, so Restore to health doesn't change the points.
-- **Unknown, and written back as read**: the words at 200, 202, 204, 268, 278, 280, 290, and 294, and the bytes from 296. The three words at 200 are a maze location in Wizardry I, but the position isn't there, so they aren't decoded. The words at 282, 284, and 286 repeat the position in the starting record.
+  - The word at 280 is the status window's switch, 1 for on and 0 for off. Pressing O before a save changed it from 1 to 0, and the owner's slot with 0 has no window.
+  - The word at 278 is probably a progress flag. It changed from 0 to 1 in the save after the Inner Guardian was beaten, seen once.
+  - The word at 290 is probably the light left. It went from 33 to 30 over a fight and a few moves.
+  - An item's name is message 14001 plus twice the item number, and the message before it is the name of an item that isn't identified. It matched the game's screens for the nine items seen: 25, 28, 29, 31, 34, 35, 36, 47, and 48. `SCENARIO.DATA` has 120 item records, and the item messages run from 14000 to 14239, two for each. By this rule the records of items 21 to 36 also start with the same bytes for items of the same kind: weapons, shields, armor, and potions. Items 0, 95, and 96 have no name.
+- **Unknown, and written back as read**: the words at 200, 202, 204, 268, and 294, and the bytes from 296. The words at 278, 280, and 290 are also written back as read. The three words at 200 are a maze location in Wizardry I, but the position isn't there, so they aren't decoded. The words at 282, 284, and 286 repeat the position in the starting record.
 - **Limits**:
   - Group members: 1 to 9. The game's limit isn't known. The largest group seen has 7.
-  - A group's text is stored in the singular or plural for its count, as "Lvl 1 Mage" with 1. An edit of the count doesn't change the text.
+  - A group's text is stored in the singular or plural for its count, as "Lvl 1 Mage" with 1. Both forms are in the game's messages, at 13002 plus four times the monster number for the singular and one more for the plural, and the editor writes the form for the edited count. The game writes the length and the characters in the message's case, and the bytes after them are left from the text before. Every group the game wrote on the test images matches its message. The only ones that don't are a group an earlier build of the editor changed from 1 to 9, and an edit of its count corrects it. When either form of a monster's name in the slot can't be read, the counts of the slot's groups are read-only.
   - Spell points: 0 to 9 for each spell level, since the game displays one digit for each.
   - Keys: 0 to 999,999.
   - Age: 14 to 629 years, the most that fits the word of weeks. Werdna starts at 100, past the limit for the other games.
   - Gold, attributes, and hit points: as in R-006 and R-007.
-- **Combat fields**: not written after an edit of Strength or Luck. The saving throws of the four saves match R-014's formula, but those of the starting record don't, and Wizardry IV's code hasn't been read.
+- **Status**: read-only. A slot edited to Paralyzed, with 2 of 10 hit points left, made the game start a new game instead of loading the save, both times. The check didn't include the other statuses, or a status edit alone. Restore to health sets the status to OK.
+- **Priest spell points**: read-only, and displayed only when a slot has some. No priest spell is in Werdna's record. With 6 points, casting DIOS gave "You can't cast that".
+- **Combat fields**: not written after an edit of Strength or Luck. The game computes them again. In a game loaded from an edited slot, the next save had new saving throws (words 48 and 50), to-hit bonus (174), and damage bonus (188).
+- **Messages**: `ASCII.KRN` is 118 blocks of the 2,048-block volume, and `SYSTEM.RELOC` maps them to the sides. Side A doesn't have every block, but it has the index, the Huffman tree `ASCII.HUFF`, and every monster and item name. All 38 image files found with `WERDNA.DATA` also have `ASCII.KRN`, so the editor reads only the save's disk. The format is in `CassoEmuCore/FileTypes/WizardryMessages.h`. The decoder was compared with a separate Python one on the 1,929 messages of side A, with no difference.
 - **Embedded starting record**: made from a free slot, with zeros in place of the leftover text and the bytes from 302. It is used only when the disk has no free slot with at least 999,996 keys.
-- **Not checked in the game**: no edited save has been loaded in Wizardry IV.
+- **Checked in the game**: edits of the gold, keys, hit points, age, attributes, mage points, and group counts were loaded in Wizardry IV, and its screens had the edited values. Another save from the game after a fight matched its screens.
+- **The "Insert SCENARIO Diskette B" prompt**: before the game reads the item names, it writes block 262 of drive 2. When the side B image is write-protected, the write fails and the prompt repeats. A copy of side B with the protection flag cleared works, in drive 2, with side A or the save disk in drive 1. A save disk in drive 2 at that prompt would be written to.
+- **Not checked in the game**: a slot made by Copy to slot, Free slot, or Restore to health, and a maze level other than "10 Down".

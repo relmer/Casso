@@ -68,15 +68,26 @@ One 512-byte slot of Wizardry IV's `WERDNA.DATA` (R-015).
 | Field          | Type               | Notes |
 |----------------|--------------------|-------|
 | werdna         | WizardryCharacter  | The first 208 bytes, with the keys in `experience`. The in-maze flag and the location aren't read |
-| groups[3]      | members, monster, name | Members 1 to 9 for a group with a monster; the monster and text are read-only |
+| groups[3]      | members, monster, name | Members 1 to 9 for a group with a monster; the monster is read-only, and the text changes only with the count (FR-041a). The count is read-only when the monster names can't be read |
 | east, north, level, facing | word   | Read-only |
+| isUsed         | bool               | False at level 0 with the keys, position, facing, and combat fields of a slot never saved to. An edit doesn't change it |
 
-`IsFree()` is true at level 0. `Encode` writes only edited fields. `MakeStartBlock()` returns the embedded starting record.
+`IsFree()` is true when `isUsed` is false. `Encode` writes only edited fields. `MakeStartBlock()` returns the embedded starting record. `SetName` writes a group's name as the game does. `GetItemsText(messages)` returns the items by name, or by number without the messages.
+
+## WizardryMessages (FileTypes)
+
+Wizardry IV's numbered text, from `ASCII.KRN` and `ASCII.HUFF` (R-015).
+
+- `Open(strings, tree)`, `OpenDisk(sectors)`: from the two files' bytes, or from the disk they are on. Each fails for a missing file or a bad index.
+- `Read(number)`: a message's characters as stored. It fails for a number with no message, or damaged data.
+- `TryGetMonsterName(monster, isOne)`: message 13002 plus four times the monster number, or the next one for the plural.
+- `TryGetItemName(item)`: message 14001 plus twice the item number.
 
 ## SlotEdit and WizardrySlotSession (Model)
 
 - `SlotEdit`: the block the edits apply to, the slot decoded from it, the working copy, and `Validate()`, a list of field, index, and message.
-- `GetUsed()`, `GetFree()`: the slots by their edited level.
+- `GetUsed()`, `GetFree()`: the slots with a saved game, and the free ones.
+- `CanEditGroups(i)`: false when a group's monster in the slot has no name in the messages. The counts are read-only then.
 - `Heal(i)`, `CopyTo(i, target)`, `FreeSlot(i)`, `UndoChanges(i)`: the actions in FR-042 to FR-045.
 - `CountChanged()`: the slots whose bytes differ from the disk.
 - `BuildBytes()`, `Commit(target)`: the whole file, written once through `IRosterWriteTarget`.

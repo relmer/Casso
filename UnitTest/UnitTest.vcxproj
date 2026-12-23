@@ -489,6 +489,7 @@
     <ClCompile Include="FileTypes\VisiCalcSheetTests.cpp" />
     <ClCompile Include="FileTypes\ZMachineStoryTests.cpp" />
     <ClCompile Include="FileTypes\WizardryMazeTests.cpp" />
+    <ClCompile Include="FileTypes\WizardryMessagesTests.cpp" />
     <ClCompile Include="FileTypes\WizardryRosterTests.cpp" />
     <ClCompile Include="FileTypes\WizardrySaveSlotTests.cpp" />
     <ClCompile Include="FileTypes\WizardryScenarioTests.cpp" />
@@ -1277,6 +1278,7 @@
     <ClInclude Include="FileTypes\WizardrySaveSlotBuilder.h" />
     <ClInclude Include="FileTypes\WizardryScenarioBuilder.h" />
     <ClInclude Include="FileTypes\WizardryMazeBuilder.h" />
+    <ClInclude Include="FileTypes\WizardryMessagesBuilder.h" />
     <ClInclude Include="FileTypes\WizardryVolumeBuilder.h" />
     <ClInclude Include="EmuTests\InfocomSaveBuilder.h" />
     <ClInclude Include="EmuTests\SiderImageBuilder.h" />
