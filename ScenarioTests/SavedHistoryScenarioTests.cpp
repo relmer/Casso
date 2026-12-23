@@ -22,9 +22,10 @@ using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 //
 //  History saved in a state file on a //e booted from the DOS 3.3 master:
 //  a session with a fork, saved and loaded into a fresh machine, switches
-//  branches there as on the machine it was saved from; and a history
-//  filled to the default budget is saved and loaded, with the times logged
-//  (SC-007 allows a second for the load).
+//  branches there as on the machine it was saved from. A full history loads
+//  within a second: the load time of a short recording is scaled to the
+//  default budget, and a history of synthetic keyframes near that budget is
+//  saved and loaded.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -33,9 +34,8 @@ TEST_CLASS (SavedHistoryScenarioTests)
 public:
 
     static constexpr uint64_t  kFramesPerSecond = 60;
-    static constexpr uint64_t  kMostSeconds     = 8000;
-    static constexpr double    kFullShare       = 0.9;
     static constexpr double    kMsPerSecond     = 1e3;
+    static constexpr double    kLoadLimitMs     = 1000.0;
 
 
     static void RunSeconds (TestMachine & machine, uint64_t seconds)
@@ -226,21 +226,141 @@ public:
     }
 
 
-    //  A //e drawing hi-res lines at random until its history fills most of the
-    //  default budget, saved and loaded, each timed.
-    TEST_METHOD (AFullHistorySavesAndLoads)
+    //  The source's history saved and loaded into the target, each timed.
+    //  Returns the file's size.
+    static size_t TimeSaveAndLoad (TestMachine & source, ReverseHost & sourceHost, TestMachine & target, ReverseHost & targetHost, double & outSaveMs, double & outLoadMs)
     {
-        TestMachine        source     ("Apple2eEnhanced");
-        TestMachine        target     ("Apple2eEnhanced");
-        ReverseHost        sourceHost (source);
-        ReverseHost        targetHost (target);
         std::vector<Byte>  bytes;
-        size_t             full       = static_cast<size_t> (KeyframeSettings::kDefaultBudgetBytes * kFullShare);
-        uint64_t           seconds    = 0;
-        double             saveMs     = 0;
-        double             loadMs     = 0;
-        LARGE_INTEGER      start      = {};
-        HRESULT            hr         = S_OK;
+        LARGE_INTEGER      start = {};
+
+
+
+        QueryPerformanceCounter (&start);
+        bytes     = Save (source, sourceHost);
+        outSaveMs = ElapsedMs (start);
+
+        QueryPerformanceCounter (&start);
+        Load (target, targetHost, bytes);
+        outLoadMs = ElapsedMs (start);
+
+        return bytes.size();
+    }
+
+
+    //  Fills size bytes at data with noise, which doesn't compress.
+    static void FillNoise (std::mt19937_64 & random, Byte * data, size_t size)
+    {
+        uint64_t  word = 0;
+        size_t    at   = 0;
+
+
+
+        for (at = 0; at + sizeof (word) <= size; at += sizeof (word))
+        {
+            word = random();
+            memcpy (data + at, &word, sizeof (word));
+        }
+    }
+
+
+    //  Adds keyframes to a recording, a keyframe interval apart, until the
+    //  oldest are dropped for room. Then moves the machine's position and
+    //  history cycles past them and captures the machine there. Each state is
+    //  the same noise with one run of it replaced, so a difference, which has
+    //  its run and the whole snapshot's, packs to about the size of one from
+    //  a program that draws.
+    static void FillWithSyntheticKeyframes (TestMachine & machine, ReverseHost & host)
+    {
+        constexpr uint64_t    kSeed         = 0xCA550045;
+        constexpr size_t      kStateBytes   = 16 * 1024;
+        constexpr size_t      kChangedBytes = 640;
+        constexpr size_t      kMostToAdd    = 100000;
+        constexpr uint64_t    kCycles       = KeyframeSettings::kFrameCycles * KeyframeSettings::kDefaultFrames;
+        constexpr uint64_t    kInstructions = kCycles / 4;
+        KeyframeStore       & keyframes     = host.GetController().GetKeyframes();
+        std::mt19937_64       random (kSeed);
+        std::vector<Byte>     base (kStateBytes);
+        std::vector<Byte>     state;
+        uint64_t              position      = machine.GetRunner().GetPosition();
+        uint64_t              cycle         = machine.GetCpu()->GetHistoryCycles();
+        size_t                added         = 0;
+        HRESULT               hr            = S_OK;
+
+
+
+        FillNoise (random, base.data(), base.size());
+
+        while (!keyframes.GetArena().IsFull() && added < kMostToAdd)
+        {
+            state = base;
+            FillNoise (random, state.data() + random() % (kStateBytes - kChangedBytes), kChangedBytes);
+
+            position += kInstructions;
+            cycle    += kCycles;
+
+            hr = keyframes.Add (position, cycle, state);
+            AssertSucceeded (hr, L"Add");
+
+            added++;
+        }
+
+        machine.GetRunner().SetPosition (position + kInstructions);
+        machine.GetCpu()->AdvanceHistoryCycles (cycle + kCycles);
+
+        hr = keyframes.Capture (machine, machine.GetRunner().GetPosition());
+        AssertSucceeded (hr, L"Capture");
+
+        hr = keyframes.WaitForPending();
+        AssertSucceeded (hr, L"WaitForPending");
+    }
+
+
+    static void AssertSameKeyframes (const KeyframeArena & saved, const KeyframeArena & loaded)
+    {
+        KeyframeCodec::Packed  savedPacked;
+        KeyframeCodec::Packed  loadedPacked;
+        size_t                 i            = 0;
+
+
+
+        Assert::AreEqual<size_t> (saved.GetCount(),     loaded.GetCount(),     L"the same number of keyframes");
+        Assert::AreEqual<size_t> (saved.GetByteCount(), loaded.GetByteCount(), L"in the same number of bytes");
+
+        for (i = 0; i < saved.GetCount(); i++)
+        {
+            savedPacked  = saved.GetPacked  (i);
+            loadedPacked = loaded.GetPacked (i);
+
+            Assert::AreEqual<uint64_t> (saved.GetInfo (i).position, loaded.GetInfo (i).position, L"at the same position");
+            Assert::AreEqual<uint64_t> (saved.GetInfo (i).cycle,    loaded.GetInfo (i).cycle,    L"and cycle");
+            Assert::AreEqual<uint64_t> (saved.GetInfo (i).checksum, loaded.GetInfo (i).checksum, L"with the same checksum");
+            Assert::AreEqual<size_t>   (savedPacked.packedBytes,    loadedPacked.packedBytes,    L"and packed size");
+            Assert::AreEqual (0, memcmp (savedPacked.data, loadedPacked.data, savedPacked.packedBytes), L"and packed bytes");
+        }
+    }
+
+
+    //  A //e drawing hi-res lines at random fills a small part of the default
+    //  budget. The load time is scaled to the whole budget. The part of a load
+    //  that doesn't depend on the history's size is scaled with it, which puts
+    //  a Debug build too near the limit, so only a Release build has the
+    //  assertion.
+    TEST_METHOD (AShortRecordingsLoadTimeScalesToUnderASecondForAFullHistory)
+    {
+        constexpr size_t    kSmallBytes  = 4 * 1024 * 1024;
+        constexpr uint64_t  kMostSeconds = 600;
+        constexpr uint64_t  kStepSeconds = 10;
+        TestMachine         source     ("Apple2eEnhanced");
+        TestMachine         target     ("Apple2eEnhanced");
+        ReverseHost         sourceHost (source);
+        ReverseHost         targetHost (target);
+        size_t              fileBytes    = 0;
+        size_t              arenaBytes   = 0;
+        uint64_t            seconds      = 0;
+        double              saveMs       = 0;
+        double              loadMs       = 0;
+        double              scaledMs     = 0;
+        HRESULT             hr           = S_OK;
 
 
 
@@ -256,28 +376,79 @@ public:
         KeystrokeInjector::InjectLine (source, "20 HCOLOR= RND (1) * 8 : Y = RND (1) * 159 : HPLOT 0,Y TO 279,Y : GOTO 20");
         KeystrokeInjector::InjectLine (source, "RUN");
 
-        while (sourceHost.GetController().GetKeyframes().GetArena().GetByteCount() < full && seconds < kMostSeconds)
+        while (sourceHost.GetController().GetKeyframes().GetArena().GetByteCount() < kSmallBytes && seconds < kMostSeconds)
         {
-            RunSeconds (source, 10);
-            seconds += 10;
+            RunSeconds (source, kStepSeconds);
+            seconds += kStepSeconds;
         }
 
-        QueryPerformanceCounter (&start);
-        bytes  = Save (source, sourceHost);
-        saveMs = ElapsedMs (start);
+        arenaBytes = sourceHost.GetController().GetKeyframes().GetArena().GetByteCount();
+        Assert::IsTrue (arenaBytes >= kSmallBytes, L"the recording fills the size measured");
 
-        QueryPerformanceCounter (&start);
-        Load (target, targetHost, bytes);
-        loadMs = ElapsedMs (start);
+        fileBytes = TimeSaveAndLoad (source, sourceHost, target, targetHost, saveMs, loadMs);
+        scaledMs  = loadMs * static_cast<double> (KeyframeSettings::kDefaultBudgetBytes) / static_cast<double> (arenaBytes);
+
+        Logger::WriteMessage (std::format ("short recording: {} s, {} keyframes in {} bytes; file {} bytes; save {:.1f} ms, load {:.1f} ms; load scaled to the default budget {:.0f} ms\n",
+                                           seconds,
+                                           sourceHost.GetController().GetKeyframes().GetArena().GetCount(),
+                                           arenaBytes,
+                                           fileBytes,
+                                           saveMs,
+                                           loadMs,
+                                           scaledMs).c_str());
 
         Assert::AreEqual<uint64_t> (Checksum (source), Checksum (target), L"the loaded machine is the saved one");
 
-        Logger::WriteMessage (std::format ("saved history: {} s of recording, {} keyframes in {} bytes; file {} bytes; save {:.0f} ms, load {:.0f} ms\n",
-                                           seconds,
+#ifndef _DEBUG
+        Assert::IsTrue (scaledMs < kLoadLimitMs, L"a full history loads within a second");
+#endif
+    }
+
+
+    //  A history that fills the default budget, with synthetic keyframes before
+    //  one of a booted //e. The budget includes the keyframe table, so the
+    //  keyframes' bytes are less than the whole of it.
+    TEST_METHOD (AFullHistoryOfSyntheticKeyframesLoadsWithinASecond)
+    {
+        constexpr double  kLeastShare = 0.8;
+        constexpr size_t  kLeastBytes = static_cast<size_t> (KeyframeSettings::kDefaultBudgetBytes * kLeastShare);
+        TestMachine       source     ("Apple2eEnhanced");
+        TestMachine       target     ("Apple2eEnhanced");
+        ReverseHost       sourceHost (source);
+        ReverseHost       targetHost (target);
+        size_t            fileBytes  = 0;
+        size_t            arenaBytes = 0;
+        double            saveMs     = 0;
+        double            loadMs     = 0;
+        HRESULT           hr         = S_OK;
+
+
+
+        source.GetDiskStore().SetFlushSink ([] (const std::string &, const std::vector<Byte> &) { return S_OK; });
+        target.GetDiskStore().SetFlushSink ([] (const std::string &, const std::vector<Byte> &) { return S_OK; });
+
+        GuestSession::BootToPrompt (source, GuestSession::RequireDos33Master());
+
+        hr = sourceHost.StartRecording (ReverseSettings());
+        AssertSucceeded (hr, L"StartRecording");
+
+        FillWithSyntheticKeyframes (source, sourceHost);
+
+        arenaBytes = sourceHost.GetController().GetKeyframes().GetArena().GetByteCount();
+        Assert::IsTrue (sourceHost.GetController().GetKeyframes().GetArena().IsFull(), L"the keyframes fill the budget");
+        Assert::IsTrue (arenaBytes >= kLeastBytes, L"and most of it is their bytes");
+
+        fileBytes = TimeSaveAndLoad (source, sourceHost, target, targetHost, saveMs, loadMs);
+
+        Logger::WriteMessage (std::format ("synthetic history: {} keyframes in {} bytes; file {} bytes; save {:.1f} ms, load {:.1f} ms\n",
                                            sourceHost.GetController().GetKeyframes().GetArena().GetCount(),
-                                           sourceHost.GetController().GetKeyframes().GetArena().GetByteCount(),
-                                           bytes.size(),
+                                           arenaBytes,
+                                           fileBytes,
                                            saveMs,
                                            loadMs).c_str());
+
+        Assert::AreEqual<uint64_t> (Checksum (source), Checksum (target), L"the loaded machine is the saved one");
+        AssertSameKeyframes (sourceHost.GetController().GetKeyframes().GetArena(), targetHost.GetController().GetKeyframes().GetArena());
+        Assert::IsTrue (loadMs < kLoadLimitMs, L"a full history loads within a second");
     }
 };
