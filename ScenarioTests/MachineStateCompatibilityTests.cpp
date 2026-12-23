@@ -1,4 +1,5 @@
 #include "Pch.h"
+#include "FakeDiskFileIo.h"
 #include "FixtureProvider.h"
 #include "Machines/Apple2/Common/NibbleFormat.h"
 #include "TestMachine.h"
@@ -10,6 +11,9 @@
 #include "Core/TextEncoding.h"
 #include "Shell/MachineStateFile.h"
 #include "Shell/MachineStateStream.h"
+#include "Shell/MachineStorage.h"
+#include "Devices/Disk/ISavedImageDrive.h"
+#include "Devices/Floppy35/Sony35Drive.h"
 #include "HResultAssert.h"
 #include "Devices/Disk/Store/DiskFileCommit.h"
 
@@ -49,6 +53,11 @@ public:
     static constexpr int              kDiskSlot         = 6;
     static constexpr int              kDiskDrive        = 0;
     static constexpr int              kMockingboardSlot = 4;
+    static constexpr int              kUniDiskSlot      = 5;
+    static constexpr int              kScsiSlot         = 7;
+    static constexpr size_t           kBlockBytes       = 512;
+    static constexpr size_t           kHardDiskBlocks   = 4096;
+    static constexpr size_t           kFloppyBlocks     = 1600;
 
     TEST_METHOD (EveryReleasedStateLoadsAndRuns)
     {
@@ -77,7 +86,8 @@ public:
     //  The release step's tool: with CASSO_WRITE_STATE_FIXTURES set to a
     //  folder, saves one state per machine kind there, each machine booted
     //  from a synthetic disk where it has a disk drive, and one of a //e
-    //  without its stock Mockingboard. The //c Plus gets a Disk IIc on its
+    //  without its stock Mockingboard, and one of an enhanced //e with a small
+    //  hard disk and a 3.5-inch disk. The //c Plus gets a Disk IIc on its
     //  disk port for the disk. Without the variable it writes nothing.
     TEST_METHOD (WriteStateFixturesForARelease)
     {
@@ -121,6 +131,8 @@ public:
         {
             std::erase_if (config.slots, [] (const SlotConfig & slot) { return slot.slot == kMockingboardSlot; });
         });
+
+        WriteHardDiskFixture (std::filesystem::path (folder));
     }
 
 
@@ -135,6 +147,7 @@ private:
         std::string                   cards;
         std::unique_ptr<TestMachine>  machine;
         uint64_t                      before    = 0;
+        size_t                        images    = 0;
         HRESULT                       hr        = S_OK;
 
 
@@ -165,6 +178,9 @@ private:
         AssertSucceeded (hr, std::format (L"{} loads into a {}: {} {}", path.filename().wstring(), contents.machineName,
                                           TextEncoding::NarrowToWide (error.label), TextEncoding::NarrowToWide (error.detail)).c_str());
 
+        machine->GetStorage().VisitImageDrives ([&images] (ISavedImageDrive & drive, bool, int, int) { images += drive.HasImage() ? 1 : 0; });
+        Assert::AreEqual (contents.images.size(), images, std::format (L"{} has its hard disks and 3.5-inch disks", path.filename().wstring()).c_str());
+
         before = machine->GetCpu()->GetTotalCycles();
         machine->GetRunner().RunCycles (kOneSecondCycles);
 
@@ -182,8 +198,6 @@ private:
     {
         TestMachine            machine (machineId, configure);
         std::vector<Byte>      disk;
-        std::vector<Byte>      bytes;
-        MachineStateError      error;
         std::filesystem::path  path    = folder / (std::string (fileName) + ".cassostate");
         HRESULT                hr      = S_OK;
 
@@ -206,12 +220,102 @@ private:
         }
 
         machine.GetRunner().RunCycles (kBootCycles);
+        Save (machine, path);
+    }
+
+
+    //  The machine boots the hard disk, whose first block jumps to itself.
+    static void WriteHardDiskFixture (const std::filesystem::path & folder)
+    {
+        constexpr const char  * kMachineId    = "Apple2eEnhanced";
+        constexpr const char  * kHardDiskPath = "synthetic.hdv";
+        constexpr const char  * kFloppyPath   = "synthetic.po";
+        FakeDiskFileIo          io;
+        std::wstring            error;
+        HRESULT                 hr            = S_OK;
+
+
+
+        io.files[kHardDiskPath]  = MakePatternBlocks (kHardDiskBlocks);
+        io.stamps[kHardDiskPath] = FileStamp { io.files[kHardDiskPath].size(), 1 };
+        io.files[kFloppyPath]    = MakePatternBlocks (kFloppyBlocks);
+        io.stamps[kFloppyPath]   = FileStamp { io.files[kFloppyPath].size(), 1 };
+
+        TestMachine  machine (kMachineId, [&] (MachineConfig & config)
+        {
+            config.slots = { MakeCard (kMachineId, kUniDiskSlot, kpszLironCardDevice,     kpszUniDisk35Device),
+                             MakeCard (kMachineId, kScsiSlot,    kpszAppleScsiCardDevice, kpszHd20scDevice) };
+        });
+
+        machine.GetStorage().SetBlockMediaFileIo (&io);
+
+        hr = machine.GetStorage().AttachHardDisk (kScsiSlot, 0, kHardDiskPath, error);
+        AssertSucceeded (hr, L"the hard disk is attached");
+
+        hr = machine.GetStorage().FindFloppy35 (kUniDiskSlot, 0)->Insert (io, kFloppyPath, {}, error);
+        AssertSucceeded (hr, L"the 3.5-inch disk is inserted");
+
+        machine.PowerCycle();
+        machine.GetRunner().RunCycles (kBootCycles);
+        Save (machine, folder / "Apple2eEnhancedWithHardDisk.cassostate");
+    }
+
+
+    static SlotConfig MakeCard (const char * machineId, int slot, const char * device, const char * drive)
+    {
+        const BlockCardSpec  * spec = BlockDeviceCatalog::FindCard (device);
+        SlotConfig             card;
+        PortConfig             port;
+
+
+
+        Assert::IsNotNull (spec);
+
+        port.device   = drive;
+        card.slot     = slot;
+        card.device   = device;
+        card.ports    = { port };
+        card.firmware = spec->defaultFirmware;
+
+        TestMachine::ResolveCard (machineId, card);
+
+        return card;
+    }
+
+
+    static void Save (TestMachine & machine, const std::filesystem::path & path)
+    {
+        std::vector<Byte>  bytes;
+        MachineStateError  error;
+        HRESULT            hr    = S_OK;
+
+
 
         hr = MachineStateFile::Build (machine, bytes, error);
         AssertSucceeded (hr, L"Build");
 
         hr = DiskFileCommit::WriteFileAtomically (path.string(), bytes);
         AssertSucceeded (hr, L"write the fixture");
+    }
+
+
+    //  A block-order image: the boot block is a jump to itself at $0801, and
+    //  each other block is filled with its number.
+    static std::vector<Byte> MakePatternBlocks (size_t blocks)
+    {
+        constexpr Byte     kBoot[] = { 0x01, 0x4C, 0x01, 0x08 };
+        std::vector<Byte>  image (blocks * kBlockBytes, 0);
+
+
+
+        for (size_t i = kBlockBytes; i < image.size(); i++)
+        {
+            image[i] = static_cast<Byte> (i / kBlockBytes);
+        }
+
+        memcpy (image.data(), kBoot, sizeof (kBoot));
+
+        return image;
     }
 
 

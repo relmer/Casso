@@ -486,6 +486,10 @@ public:
     // outcome.
     HRESULT  LoadMachineStateBytes (const std::vector<Byte> & bytes, struct MachineStateError & outError, std::vector<struct MachineCardChange> & outChanges);
 
+    // An automatic state applied to the machine it was saved from, with the
+    // disk files that changed since then in their drives.
+    HRESULT  ResumeMachineState    (const struct MachineStateContents & contents, struct MachineStateError & outError);
+
     // Automatic machine states: the machine's own state file in the state
     // folder, written at exit and on a switch away from the machine, and
     // resumed at startup and on a switch to it. SaveAutoState and

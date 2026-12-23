@@ -493,6 +493,53 @@ Error:
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  ResumeMachineState
+//
+//  When another program changed a hard disk's file since the save, the file is
+//  in the drive, the machine starts cold, and a notice with the file appears.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT EmulatorShell::ResumeMachineState (const MachineStateContents & contents, MachineStateError & outError)
+{
+    HRESULT                     hr      = S_OK;
+    std::vector<RestoredImage>  images;
+    std::wstring                changed;
+
+
+
+    hr = MachineStateFile::Apply (m_machine, contents, StateLoadKind::AutomaticResume, images, outError);
+    CHR (hr);
+
+    // The resumed program has the hard disk's earlier contents in memory, so
+    // with a changed file in the drive the machine starts cold.
+    for (const RestoredImage & image : images)
+    {
+        if (image.isHardDisk && image.file == RestoredImageFile::Used)
+        {
+            changed = fs::path (TextEncoding::Utf8ToWide (image.path)).filename().wstring();
+        }
+    }
+
+    if (!changed.empty())
+    {
+        PowerCycle();
+        m_disks->RemountDisks();
+        m_chrome->PostNotice (AutoStatePolicy::FormatDiskChanged (TextEncoding::NarrowToWide (m_machine.GetConfig().name), changed));
+    }
+
+    m_disks->ReportRestoredImages (images);
+
+Error:
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  ResumeAutoState
 //
 //  The thread that owns the machine, with history not recording: at startup
@@ -501,9 +548,6 @@ Error:
 //  state does not resume, the cold-booted machine runs on, the file is not
 //  modified, and a notice with the reason appears. A state saved before
 //  states stored the machine's cards is deleted instead, with no notice.
-//
-//  When another program changed a hard disk's file since the save, the file is
-//  in the drive, the machine starts cold, and a notice with the file appears.
 //
 //  A state saved with other cards rebuilds the machine with them first, and
 //  settings don't change. When they can't be built, the machine runs on
@@ -528,8 +572,6 @@ void EmulatorShell::ResumeAutoState (bool isStartup)
     std::string                   settingsCards;
     std::string                   problem;
     ResumeCards                   cards         = ResumeCards::Settings;
-    std::vector<RestoredImage>    images;
-    std::wstring                  changed;
 
 
 
@@ -562,27 +604,8 @@ void EmulatorShell::ResumeAutoState (bool isStartup)
         m_debugger->GetHistory().StopRecording();
     }
 
-    hr = MachineStateFile::Apply (m_machine, contents, StateLoadKind::AutomaticResume, images, error);
+    hr = ResumeMachineState (contents, error);
     CHR (hr);
-
-    // The resumed program has the hard disk's earlier contents in memory, so
-    // with a changed file in the drive the machine starts cold.
-    for (const RestoredImage & image : images)
-    {
-        if (image.isHardDisk && image.file == RestoredImageFile::Used)
-        {
-            changed = fs::path (TextEncoding::Utf8ToWide (image.path)).filename().wstring();
-        }
-    }
-
-    if (!changed.empty())
-    {
-        PowerCycle();
-        m_disks->RemountDisks();
-        m_chrome->PostNotice (AutoStatePolicy::FormatDiskChanged (TextEncoding::NarrowToWide (m_machine.GetConfig().name), changed));
-    }
-
-    m_disks->ReportRestoredImages (images);
 
     speaker = m_machine.GetRefs().speaker;
 
