@@ -3,6 +3,7 @@
 #include "Machines/Apple2/Common/NibbleFormat.h"
 #include "TestMachine.h"
 #include "Devices/Disk/DiskImageStore.h"
+#include "Devices/BlockDevice/BlockDeviceCatalog.h"
 #include "Core/JsonParser.h"
 #include "Core/JsonWriter.h"
 #include "Core/MachineCards.h"
@@ -76,8 +77,8 @@ public:
     //  The release step's tool: with CASSO_WRITE_STATE_FIXTURES set to a
     //  folder, saves one state per machine kind there, each machine booted
     //  from a synthetic disk where it has a disk drive, and one of a //e
-    //  without its stock Mockingboard. Without the variable it writes
-    //  nothing.
+    //  without its stock Mockingboard. The //c Plus gets a Disk IIc on its
+    //  disk port for the disk. Without the variable it writes nothing.
     TEST_METHOD (WriteStateFixturesForARelease)
     {
         constexpr DWORD   kPathChars         = 1024;
@@ -98,6 +99,23 @@ public:
         {
             WriteFixture (machineId, machineId, std::filesystem::path (folder), [] (MachineConfig &) {});
         }
+
+        WriteFixture ("Apple2cPlus", "Apple2cPlus", std::filesystem::path (folder), [] (MachineConfig & config)
+        {
+            PortConfig  drive;
+
+
+
+            drive.device = kpszDiskIicDevice;
+
+            for (PortConfig & port : config.ports)
+            {
+                if (port.name == "disk")
+                {
+                    port.chain.push_back (drive);
+                }
+            }
+        });
 
         WriteFixture ("Apple2e", "Apple2eWithoutMockingboard", std::filesystem::path (folder), [] (MachineConfig & config)
         {
