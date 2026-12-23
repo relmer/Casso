@@ -34,6 +34,7 @@ public:
     //  Any size other than 800K or 400K fails, with the drive left empty.
     HRESULT  Attach          (IDiskFileIo & fileIo, const std::string & path, const WriteProtectInfo & hostProtect, std::wstring & outError);
     HRESULT  MountReplayCopy (const ReplayBlockMedia & copy);
+    HRESULT  MountSaved      (const SavedImage & saved, std::shared_ptr<const std::vector<Byte>> content);
 
     int                  GetSides         () const override { return m_sides; }
     bool                 IsWriteProtected () const override { return m_media.IsWriteProtected(); }
@@ -44,6 +45,7 @@ public:
     void     ReadTrack     (int track, int side, std::vector<Byte> & outBits) override;
     HRESULT  Flush         (const Tracks & tracks, std::set<int> & dirty) override;
     HRESULT  Detach        () override { return m_media.Detach(); }
+    void     Release       () override { m_media.Release(); }
     HRESULT  SaveState     (StateWriter & writer) const override;
     HRESULT  LoadState     (StateReader & reader) override { return m_media.LoadState (reader); }
     HRESULT  CopyForReplay (ReplayBlockMedia & outCopy) override { return m_media.CopyForReplay (outCopy); }
@@ -53,6 +55,9 @@ public:
     //  A ProDOS-order file, whatever the first one's format was.
     HRESULT  SaveToNewFile    (IDiskFileIo & fileIo, const std::string & path) override;
     bool     HasChangedOnHost () override { return m_media.HasChangedOnHost(); }
+
+    HRESULT  SaveImage         (SavedImage & outImage) override;
+    HRESULT  ReturnSavedToFile (IDiskFileIo & fileIo, const WriteProtectInfo & hostProtect, bool hasUnflushedWrites) override;
 
 private:
     BlockDeviceMedia  m_media;

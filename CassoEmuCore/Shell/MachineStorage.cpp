@@ -318,6 +318,13 @@ void MachineStorage::InsertStartupFloppies()
     {
         drive.SetPositionSource ([this] { return m_diskStore.IsRetainingMedia() ? std::optional<uint64_t> (m_diskStore.GetPosition()) : std::nullopt; });
         drive.SetFileVersions   (m_floppy35Versions);
+        drive.SetMoveListener   ([this] (const std::string & path, const std::string & newPath)
+        {
+            if (m_floppy35MovedListener)
+            {
+                m_floppy35MovedListener (path, newPath);
+            }
+        });
     });
 
     for (const StartupFloppy & floppy : m_parts.refs.startupFloppies)

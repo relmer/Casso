@@ -976,17 +976,18 @@ Error:
 
 HRESULT BlockDeviceMedia::SaveToFile (IDiskFileIo & fileIo, const std::string & path, std::wstring & outError)
 {
-    HRESULT                                   hr        = S_OK;
-    bool                                      isSize    = false;
-    bool                                      isClaimed = false;
-    bool                                      released  = false;
-    std::string                               key       = GetClaimKey (fileIo, path);
+    HRESULT                                   hr         = S_OK;
+    bool                                      isAttached = IsAttached();
+    bool                                      isSize     = false;
+    bool                                      isClaimed  = false;
+    bool                                      released   = false;
+    std::string                               key        = GetClaimKey (fileIo, path);
     std::unique_ptr<BlockImageFile>           file;
     std::shared_ptr<const std::vector<Byte>>  attached;
 
 
 
-    CBREx (m_isInMemoryCopy, HRESULT_FROM_WIN32 (ERROR_INVALID_STATE));
+    CBREx (isAttached, HRESULT_FROM_WIN32 (ERROR_INVALID_STATE));
 
     isClaimed = ChangeClaim (key, true);
     CBREx (isClaimed, HRESULT_FROM_WIN32 (ERROR_SHARING_VIOLATION));
@@ -1019,33 +1020,6 @@ Error:
         released = ChangeClaim (key, false);
         IGNORE_RETURN_VALUE (released, false);
     }
-
-    return hr;
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  BlockDeviceMedia::SaveCopyToFile
-//
-////////////////////////////////////////////////////////////////////////////////
-
-HRESULT BlockDeviceMedia::SaveCopyToFile (IDiskFileIo & fileIo, const std::string & path, std::wstring & outError)
-{
-    HRESULT  hr = S_OK;
-
-
-
-    m_isInMemoryCopy = true;
-
-    hr = SaveToFile (fileIo, path, outError);
-    CHR (hr);
-
-Error:
-    m_isInMemoryCopy = false;
 
     return hr;
 }

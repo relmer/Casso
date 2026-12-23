@@ -65,8 +65,9 @@ public:
                       const WriteProtectInfo  & hostProtect,
                       std::wstring            & outError);
 
-    //  Writes pending blocks, then releases the file.
+    //  Writes pending blocks, then releases the file. Release writes nothing.
     HRESULT  Detach  ();
+    void     Release ();
 
     //  With history on, the media an attach replaces moves to m_retained,
     //  with its blocks in memory and its path reserved, for a state from
@@ -118,13 +119,10 @@ public:
     //  are now. The file isn't written.
     HRESULT  CompareWithFile  (IDiskFileIo & fileIo, bool & outIsSame);
 
-    //  Media in memory goes to a new ProDOS-order file at `path`, and writes
-    //  go to that file from then on. A state saved with the media's earlier
-    //  path loads too.
+    //  The media goes to a new ProDOS-order file at `path`, and writes go to
+    //  that file from then on. The file it was on, if any, isn't written. A
+    //  state saved with the media's earlier path loads too.
     HRESULT  SaveToFile      (IDiskFileIo & fileIo, const std::string & path, std::wstring & outError);
-
-    //  The same for media that MountReplayCopy made.
-    HRESULT  SaveCopyToFile  (IDiskFileIo & fileIo, const std::string & path, std::wstring & outError);
 
     HRESULT  ReadBlock  (uint32_t block, std::span<Byte> outBytes);
     HRESULT  WriteBlock (uint32_t block, std::span<const Byte> bytes);
@@ -256,9 +254,6 @@ private:
 
     //  Puts media in memory on `file`, the one at the media's path.
     HRESULT  PutOnFile (IDiskFileIo & fileIo, std::unique_ptr<BlockImageFile> file, FileContents contents);
-
-    //  Empties the drive without writing to the file.
-    void     Release   ();
 
     //  Trades media with another drive's.
     void     Swap      (BlockDeviceMedia & other);

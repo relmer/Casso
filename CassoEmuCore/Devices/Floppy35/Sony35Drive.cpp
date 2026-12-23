@@ -4,7 +4,6 @@
 #include "Core/StateWriter.h"
 #include "Devices/Disk/DiskImage.h"
 #include "Devices/Disk/IDiskFileIo.h"
-#include "Devices/Disk/PreservedCopy.h"
 #include "Devices/Floppy35/Gcr35Track.h"
 #include "Devices/Floppy35/Sony35BlockDisk.h"
 #include "Devices/Floppy35/Sony35Drive.h"
@@ -160,7 +159,7 @@ HRESULT Sony35Drive::Eject()
     bool                      isInMemory = hasDisk && m_disk->IsInMemory();
     bool                      isRetained = position.has_value() || m_isReplayCopy;
     bool                      hasChanged = false;
-    std::string               path       = GetImagePath();
+    std::string               path;
     ReplayBlockMedia          copy;
     Sony35DiskHistory::Entry  entry;
 
@@ -171,6 +170,7 @@ HRESULT Sony35Drive::Eject()
     hr = Flush();
     CHR (hr);
 
+    path       = GetImagePath();
     hasChanged = !isInMemory && m_disk->HasChangedOnHost();
 
     if (isRetained && !isInMemory)
@@ -338,39 +338,10 @@ HRESULT Sony35Drive::ReturnToFile (IDiskFileIo & fileIo, std::string & outNewPat
 
     CHR (hr);
 
+    BAIL_OUT_IF (!outNewPath.empty(), S_OK);
+
     m_fileIo      = &fileIo;
     m_fileVersion = m_fileVersions->Open (fileIo, GetImagePath());
-
-Error:
-    return hr;
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  SaveBesideFile
-//
-//  A block image is saved in ProDOS order.
-//
-////////////////////////////////////////////////////////////////////////////////
-
-HRESULT Sony35Drive::SaveBesideFile (IDiskFileIo & fileIo, std::string & outNewPath)
-{
-    HRESULT      hr   = S_OK;
-    std::string  path;
-
-
-
-    hr = PreservedCopy::FindPathBeside (fileIo, GetImagePath(), m_disk->IsWoz() ? ".woz" : ".po", path);
-    CHR (hr);
-
-    hr = m_disk->SaveToNewFile (fileIo, path);
-    CHR (hr);
-
-    outNewPath = path;
 
 Error:
     return hr;
@@ -409,7 +380,32 @@ void Sony35Drive::ReleaseReplacedFiles()
 
 HRESULT Sony35Drive::Flush()
 {
-    return (m_disk != nullptr) ? m_disk->Flush (m_tracks, m_dirty) : S_OK;
+    HRESULT      hr         = S_OK;
+    std::string  path       = GetImagePath();
+    std::string  newPath;
+    bool         isConflict = false;
+
+
+
+    BAIL_OUT_IF (!HasDisk(), S_OK);
+
+    hr         = m_disk->Flush (m_tracks, m_dirty);
+    isConflict = hr == HRESULT_FROM_WIN32 (ERROR_FILE_INVALID) && !m_disk->IsInMemory() && m_fileIo != nullptr;
+
+    if (isConflict)
+    {
+        hr = SaveBesideFile (*m_fileIo, newPath);
+    }
+
+    CHR (hr);
+
+    if (isConflict && m_onMove)
+    {
+        m_onMove (path, newPath);
+    }
+
+Error:
+    return hr;
 }
 
 

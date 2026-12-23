@@ -2088,6 +2088,7 @@
     <ClCompile Include="Devices\Floppy35\HostFileVersions.cpp" />
     <ClCompile Include="Devices\Floppy35\Sony35DiskHistory.cpp" />
     <ClCompile Include="Devices\Floppy35\Sony35Drive.cpp" />
+    <ClCompile Include="Devices\Floppy35\Sony35DriveRestore.cpp" />
     <ClCompile Include="Devices\Floppy35\Sony35BlockDisk.cpp" />
     <ClCompile Include="Devices\Floppy35\Sony35WozDisk.cpp" />
     <ClCompile Include="Devices\Floppy35\Iwm.cpp" />
