@@ -187,6 +187,7 @@
     <ClCompile Include="UiTests\InkWriterTests.cpp" />
     <ClCompile Include="UiTests\TapeManagerTests.cpp" />
     <ClCompile Include="EmuTests\TapeRecordScannerTests.cpp" />
+    <ClCompile Include="EmuTests\TapeRecordingTests.cpp" />
     <ClCompile Include="EmuTests\TapeRecordingWriterTests.cpp" />
     <ClCompile Include="EmuTests\TapeRecordingVolumeTests.cpp" />
     <ClCompile Include="EmuTests\A2retroNetConfigTests.cpp" />
@@ -620,6 +621,7 @@
     <ClCompile Include="CassoExplorer\CassoExplorerFixtureTests.cpp" />
     <ClCompile Include="CassoLink\AdtProAudioCodecTests.cpp" />
     <ClCompile Include="CassoLink\CassetteCodecTests.cpp" />
+    <ClCompile Include="CassoLink\CassetteLinkTests.cpp" />
     <ClCompile Include="CassoLink\DualCassetteByteStreamTests.cpp" />
     <ClCompile Include="CassoLink\InProcessByteStreamTests.cpp" />
     <ClCompile Include="CassoLink\CassoLinkCodecTests.cpp" />
@@ -1302,6 +1304,7 @@
     <ClInclude Include="CassoLink\FullSendRig.h" />
     <ClInclude Include="CassoLink\FullSendTestDisks.h" />
     <ClInclude Include="CassoLink\ProgramRig.h" />
+    <ClInclude Include="CassoLink\CassetteLinkRig.h" />
     <ClInclude Include="CassoLink\EmulatedCassetteAudio.h" />
     <ClInclude Include="CassoLink\MachineSocketStream.h" />
     <ClInclude Include="CassoLink\SteppedByteStream.h" />
