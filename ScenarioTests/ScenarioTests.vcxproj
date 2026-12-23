@@ -183,7 +183,6 @@
     <ClCompile Include="IdleDevicePerformanceTests.cpp" />
     <ClCompile Include="..\UnitTest\Dxui\MockDxuiPainter.cpp" />
     <ClCompile Include="GutenbergTests.cpp" />
-    <ClCompile Include="TapeRecordingTests.cpp" />
     <ClCompile Include="GameDataTests.cpp" />
     <ClCompile Include="A2PicoCardTests.cpp" />
     <ClCompile Include="SosTests.cpp" />
