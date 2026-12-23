@@ -81,8 +81,12 @@ public:
 
         Assert::IsFalse (card->IsReadRam() || card->IsWriteRam(), L"the ROM read and the card not written");
         Assert::IsTrue  (card->IsBank2(), L"bank 2 selected");
-        Assert::AreEqual ((Byte) 0x80, (Byte) (card->ReadRam (0xE000) & 0x80), L"$E000 has its top bit set");
-        Assert::AreEqual ((Byte) 0x80, (Byte) (card->ReadRam (0xD100) & 0x80), L"$D100 has its top bit set");
+
+        for (Word page : { (Word) 0xD100, (Word) 0xE000, (Word) 0xFE00 })
+        {
+            Assert::AreEqual ((Byte) 0x80, card->ReadRam (page),                  L"the page's first byte is the one stored");
+            Assert::AreEqual ((Byte) 0xA5, card->ReadRam ((Word) (page + 0x25)), L"and a byte further on it");
+        }
 
         rows = GuestSession::TypeAndCollect (machine, "INT");
 
