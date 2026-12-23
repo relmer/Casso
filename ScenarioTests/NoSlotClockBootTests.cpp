@@ -2,13 +2,9 @@
 
 #include "AssetBootstrap.h"
 #include "EhmTestHelper.h"
-#include "FakeDiskFileIo.h"
-#include "FakeDiskFileIo.h"
 #include "GuestSession.h"
 #include "GuestWait.h"
 #include "TestMachine.h"
-#include "Devices/BlockDevice/BlockDeviceCatalog.h"
-#include "Devices/BlockDevice/BlockDeviceCatalog.h"
 #include "Machines/Apple2/Apple2e/Apple2eMmu.h"
 #include "Machines/Apple2/Common/CassoNscInstaller.h"
 #include "Machines/Apple2/Common/HostClock.h"
@@ -28,7 +24,8 @@ using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 //  The stock ProDOS 2.4.3 disk, with CASSONSC.SYSTEM installed, boots to Bitsy
 //  Bye, the program it boots to without the driver. ProDOS reads the clock on
 //  each MLI call, so on a //e or //c with the no-slot clock, the date and time
-//  in the ProDOS global page are the clock's. Without the clock, MACHID doesn't indicate a clock and the date is zero.
+//  in the ProDOS global page are the clock's. The unit suite's
+//  ProDosGuestTests has the driver on each model, with and without the clock.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -39,7 +36,6 @@ public:
     static constexpr int           kSlot6       = 6;
     static constexpr int           kDrive1      = 0;
     static constexpr uint64_t      kBootCycles  = 80'000'000ULL;
-    static constexpr const char *  kpszDiskPath = "C:\\disks\\800k.po";
     static constexpr const char *  kpszBanner   = "BITSY";
     static constexpr const char *  kpszMenu     = "PLEASE SELECT ONE OF THE ABOVE";
     static constexpr Word          kDateTime    = 0xBF90;
@@ -105,20 +101,6 @@ public:
     }
 
 
-    //  The 800K stock disk with the driver, for the //c Plus's internal drive.
-    static std::vector<Byte> Make800K()
-    {
-        std::vector<Byte>  image;
-
-
-
-        AssertSucceeded (StockDisk800K::Build (LoadStockDisk(), image));
-        AssertSucceeded (CassoNscInstaller::Install (image));
-
-        return image;
-    }
-
-
     //  Boots the mounted disk to Bitsy Bye. The video
     //  timing makes an unmapped I/O read return the scanned screen byte, as
     //  on hardware: ProDOS's probe for a //c memory card waits on one.
@@ -167,18 +149,6 @@ public:
     }
 
 
-    static void AssertNoClock (TestMachine & machine)
-    {
-        std::vector<Byte>  date   = GuestSession::GuestBytesAt (machine, kDateTime, 4);
-        std::vector<Byte>  machId = GuestSession::GuestBytesAt (machine, kMachId, 1);
-
-
-
-        Assert::AreEqual (0, machId[0] & kClockBit,         L"MACHID indicates no clock");
-        Assert::AreEqual (0, (int) date[0] | (int) date[1], L"the date is zero");
-    }
-
-
     static void SetFixedTime (TestMachine & machine)
     {
         NoSlotClock  * clock = machine.GetMmu()->GetNoSlotClock();
@@ -202,49 +172,9 @@ public:
     }
 
 
-    TEST_METHOD (Apple2e_ProDosReadsTheClock)
-    {
-        AssertDatedOn140K ("Apple2e");
-    }
-
-
     TEST_METHOD (Apple2eEnhanced_ProDosReadsTheClock)
     {
         AssertDatedOn140K ("Apple2eEnhanced");
-    }
-
-
-    TEST_METHOD (Apple2c_ProDosReadsTheClock)
-    {
-        AssertDatedOn140K ("Apple2c");
-    }
-
-
-    TEST_METHOD (Apple2cPlus_ProDosReadsTheClock)
-    {
-        FakeDiskFileIo           io;
-        std::vector<PortConfig>  internal (1);
-        std::vector<Byte>        image = Make800K();
-
-
-
-        io.files[kpszDiskPath]  = image;
-        io.stamps[kpszDiskPath] = FileStamp { image.size(), 1 };
-
-        internal[0].name   = "internal";
-        internal[0].device = kpszApple35DriveDevice;
-        internal[0].image  = kpszDiskPath;
-
-        {
-            TestMachine  machine ("Apple2cPlus", internal, io);
-
-
-
-            SetFixedTime (machine);
-            machine.PowerCycle();
-            BootToMenu (machine);
-            AssertClockDate (machine);
-        }
     }
 
 
@@ -284,26 +214,4 @@ public:
     }
 
 
-    TEST_METHOD (Apple2PlusWithLanguageCard_BootsWithoutAClock)
-    {
-        TestMachine  machine ("Apple2Plus");
-
-
-
-        BootFrom140K (machine);
-        AssertNoClock (machine);
-    }
-
-
-    TEST_METHOD (Apple2eWithClockOff_BootsWithoutAClock)
-    {
-        TestMachine  machine ("Apple2eEnhanced", [] (MachineConfig & config) { config.noSlotClock = false; });
-
-
-
-        Assert::IsNull (machine.GetMmu()->GetNoSlotClock(), L"the machine has no clock");
-
-        BootFrom140K (machine);
-        AssertNoClock (machine);
-    }
 };

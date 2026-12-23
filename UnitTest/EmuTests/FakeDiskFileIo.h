@@ -279,11 +279,13 @@ public:
             return HRESULT_FROM_WIN32 (ERROR_FILE_NOT_FOUND);
         }
 
-        files[targetPath]  = found->second;
-        stamps[targetPath] = FileStamp { found->second.size(), 2 };
+        files[targetPath]       = found->second;
+        stamps[targetPath]      = FileStamp { found->second.size(), 2 };
+        hiddenFiles[targetPath] = hiddenFiles[tempPath];
 
         files.erase (tempPath);
         stamps.erase (tempPath);
+        hiddenFiles.erase (tempPath);
 
         return S_OK;
     }
@@ -310,6 +312,14 @@ public:
 
     std::map<std::string, bool>  readOnlyFiles;   // each SetReadOnly, by path
 
+    HRESULT  SetHidden (const std::string & path, bool hidden) override
+    {
+        hiddenFiles[path] = hidden;
+        return S_OK;
+    }
+
+    std::map<std::string, bool>  hiddenFiles;     // each file's hidden attribute, by path
+
     HRESULT  CopyFileMetadata (const std::string & fromPath, const std::string & toPath) override
     {
         metadataCount++;
@@ -319,6 +329,8 @@ public:
             failNextMetadata = false;
             return E_ACCESSDENIED;
         }
+
+        hiddenFiles[toPath] = hiddenFiles[fromPath];
 
         return (Exists (fromPath) && Exists (toPath)) ? S_OK : HRESULT_FROM_WIN32 (ERROR_FILE_NOT_FOUND);
     }

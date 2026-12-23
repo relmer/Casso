@@ -12,6 +12,7 @@
 #include "Seams/Win32ContextMenuLayout.h"
 #include "CassoExplorer/Window/Panes/ExplorerListPane.h"
 #include "CassoExplorer/Window/Panes/ExplorerAddressBar.h"
+#include "CassoExplorer/Window/Managers/ExplorerManifestSync.h"
 #include "CassoExplorer/Window/Managers/ExplorerTabManager.h"
 #include "CassoExplorer/Window/Managers/ExplorerPreviewManager.h"
 #include "Seams/Win32ShellIcons.h"
@@ -1770,9 +1771,17 @@ void ExplorerMenus::AddSendToMenu (std::vector<DxuiPopupMenuItem> & items, const
 
         AddMenuCommand (children, target.label.c_str(), [this, paths, path]()
         {
-            HRESULT  sent = m_context.shellVerbs.SendTo (paths, path);
+            HRESULT       sent   = S_OK;
+            std::wstring  folder = m_context.shellVerbs.GetSendToFolder (path);
 
+            if (!folder.empty())
+            {
+                m_context.manifestSync.ExpectTransfers (paths, folder, GetTickCount64());
+            }
+
+            sent = m_context.shellVerbs.SendTo (paths, path);
             IGNORE_RETURN_VALUE (sent, S_OK);
+            m_context.manifestSync.ResolveTransfers (GetTickCount64());
             m_context.folderSync.RefreshAfterHostChange();
         });
         m_menuCommands.back()->menuImage = GetFileMenuImage (path);

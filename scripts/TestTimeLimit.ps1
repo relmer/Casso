@@ -1,10 +1,10 @@
 <#
 .SYNOPSIS
-    The time limit on one unit test.
+    The time limit on one unit test or machine test.
 
 .DESCRIPTION
     Dot-source this file. RunTests.ps1 calls Test-UnitTestTimes after a Debug
-    run of the unit suite. The tests listed in SlowUnitTests.txt took too long
+    run of the unit and machine suites. The tests listed in SlowUnitTests.txt took too long
     before the limit was added, and are exempt.
 #>
 
@@ -42,14 +42,28 @@ function Get-SlowTestBaseline {
 
 
 #
+#  The limit for a result's test. DllLimits maps a test DLL to its limit, and a
+#  DLL that isn't in it has the default, MaxSeconds.
+#
+function Get-TestLimit {
+    param([object]$Result, [double]$MaxSeconds, [hashtable]$DllLimits)
+
+    return ($Result.Dll -and $DllLimits.ContainsKey($Result.Dll)) ? [double] $DllLimits[$Result.Dll] : $MaxSeconds
+}
+
+
+
+
+
+#
 #  Splits the passed tests over the limit into Offenders and Debt, which are on
 #  the baseline. Each result has a Test, its Outcome and its Seconds, and both
 #  lists are slowest first. A test that did not pass fails the run anyway.
 #
 function Get-SlowTest {
-    param([object[]]$Results, [System.Collections.Generic.HashSet[string]]$Baseline, [double]$MaxSeconds)
+    param([object[]]$Results, [System.Collections.Generic.HashSet[string]]$Baseline, [double]$MaxSeconds, [hashtable]$DllLimits = @{})
 
-    $slow = @($Results | Where-Object { $_.Outcome -eq 'Passed' -and [double] $_.Seconds -gt $MaxSeconds } | Sort-Object { [double] $_.Seconds } -Descending)
+    $slow = @($Results | Where-Object { $_.Outcome -eq 'Passed' -and [double] $_.Seconds -gt (Get-TestLimit $_ $MaxSeconds $DllLimits) } | Sort-Object { [double] $_.Seconds } -Descending)
 
     return [pscustomobject]@{
         Offenders = @($slow | Where-Object { -not $Baseline.Contains($_.Test) })
@@ -102,7 +116,7 @@ function Write-SlowTest {
 #  filter that can be as long as this one.
 #
 function Test-UnitTestTimes {
-    param([string]$ResultsCsv, [string]$BaselinePath, [double]$MaxSeconds, [scriptblock]$RunAlone = $null, [int]$MaxRerun = 100)
+    param([string]$ResultsCsv, [string]$BaselinePath, [double]$MaxSeconds, [hashtable]$DllLimits = @{}, [scriptblock]$RunAlone = $null, [int]$MaxRerun = 100)
 
     $maxFilterLength = 15000
     $results         = @((Test-Path -LiteralPath $ResultsCsv) ? (Import-Csv -LiteralPath $ResultsCsv) : @())
@@ -114,11 +128,12 @@ function Test-UnitTestTimes {
     }
 
     $baseline  = Get-SlowTestBaseline $BaselinePath
-    $slow      = Get-SlowTest -Results $results -Baseline $baseline -MaxSeconds $MaxSeconds
+    $slow      = Get-SlowTest -Results $results -Baseline $baseline -MaxSeconds $MaxSeconds -DllLimits $DllLimits
+    $limits    = (@("$MaxSeconds s") + @($DllLimits.Keys | ForEach-Object { "$($DllLimits[$_]) s in $_" })) -join ', '
     $offenders = $slow.Offenders
 
     if ($slow.Debt.Count -gt 0) {
-        Write-Host ("Slow test debt: {0} of the {1} tests in {2} took over {3} s." -f $slow.Debt.Count, $baseline.Count, (Split-Path $BaselinePath -Leaf), $MaxSeconds) -ForegroundColor DarkGray
+        Write-Host ("Slow test debt: {0} of the {1} tests in {2} took over the limit." -f $slow.Debt.Count, $baseline.Count, (Split-Path $BaselinePath -Leaf)) -ForegroundColor DarkGray
     }
 
     if ($offenders.Count -eq 0) {
@@ -128,21 +143,21 @@ function Test-UnitTestTimes {
     Write-Host ''
 
     if (-not $RunAlone) {
-        Write-Host ("UNIT TESTS OVER THE {0} s LIMIT, so this run fails:" -f $MaxSeconds) -ForegroundColor Red
+        Write-Host ("TESTS OVER THE LIMIT ({0}), so this run fails:" -f $limits) -ForegroundColor Red
         Write-SlowTest $offenders
-        Write-Host 'Shorten each one, or move it to ScenarioTests/. See docs/testing.md.' -ForegroundColor Red
+        Write-Host 'Shorten each one. See docs/testing.md.' -ForegroundColor Red
         return $false
     }
 
     $filter = Get-ExactTestFilter @($offenders.Test)
 
     if ($offenders.Count -gt $MaxRerun -or $filter.Length -gt $maxFilterLength) {
-        Write-Host ("{0} UNIT TESTS OVER THE {1} s LIMIT, too many to run again alone, so this run fails:" -f $offenders.Count, $MaxSeconds) -ForegroundColor Red
+        Write-Host ("{0} TESTS OVER THE LIMIT ({1}), too many to run again alone, so this run fails:" -f $offenders.Count, $limits) -ForegroundColor Red
         Write-SlowTest $offenders
         return $false
     }
 
-    Write-Host ("Tests over the {0} s limit in the sharded run: {1}. Running them again alone, in one process." -f $MaxSeconds, $offenders.Count) -ForegroundColor Yellow
+    Write-Host ("Tests over the limit ({0}) in the sharded run: {1}. Running them again alone, in one process." -f $limits, $offenders.Count) -ForegroundColor Yellow
 
     $aloneCsv     = & $RunAlone $filter
     $aloneSeconds = @{}
@@ -162,23 +177,23 @@ function Test-UnitTestTimes {
         return $false
     }
 
-    $over = @($offenders | Where-Object { $aloneSeconds[$_.Test] -gt $MaxSeconds })
+    $over = @($offenders | Where-Object { $aloneSeconds[$_.Test] -gt (Get-TestLimit $_ $MaxSeconds $DllLimits) })
 
     Write-Host ''
     Write-Host '   Sharded       Alone'
 
     foreach ($test in ($offenders | Sort-Object { $aloneSeconds[$_.Test] } -Descending)) {
-        $isOver = $aloneSeconds[$test.Test] -gt $MaxSeconds
+        $isOver = $aloneSeconds[$test.Test] -gt (Get-TestLimit $test $MaxSeconds $DllLimits)
         Write-Host ("  {0,8:N3} s  {1,8:N3} s  {2}  {3}" -f [double] $test.Seconds, $aloneSeconds[$test.Test], ($isOver ? 'OVER' : 'ok  '), $test.Test) -ForegroundColor ($isOver ? 'Red' : 'DarkGray')
     }
 
     if ($over.Count -eq 0) {
-        Write-Host ("Every one takes {0} s or less alone, so the time limit passes." -f $MaxSeconds)
+        Write-Host 'Every one is within its limit alone, so the time limit passes.'
         return $true
     }
 
     Write-Host ''
-    Write-Host ("UNIT TESTS OVER THE {0} s LIMIT ALONE: {1}, so this run fails." -f $MaxSeconds, $over.Count) -ForegroundColor Red
-    Write-Host 'Shorten each one, or move it to ScenarioTests/. See docs/testing.md.' -ForegroundColor Red
+    Write-Host ("TESTS OVER THE LIMIT ALONE ({0}): {1}, so this run fails." -f $limits, $over.Count) -ForegroundColor Red
+    Write-Host 'Shorten each one. See docs/testing.md.' -ForegroundColor Red
     return $false
 }

@@ -22,10 +22,11 @@ using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 //
 //  GuestVisibleMerlinTests
 //
-//  A Merlin source copied out of Merlin Pro's ProDOS disk as text and put
+//  A Merlin source copied out of Merlin Pro's DOS 3.3 disk as text and put
 //  back under another name, loaded by Merlin itself on an enhanced //e
 //  (SC-048). The byte-for-byte round trip is FileTypeFixtureTests'; this is
-//  the program that wrote the format reading the file Casso made.
+//  the program that wrote the format reading the file Casso made. The ProDOS
+//  disk is in GuestMerlinTests.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -35,26 +36,9 @@ public:
 
     //  Merlin's Load source takes the file and opens its editor, and the
     //  editor lists the file from its first line to its last.
-    TEST_METHOD (MerlinLoadsASourcePutBackOntoItsProDosDisk)
-    {
-        PutBack      putBack = MakeDiskWithPutBackSource ("Disks/Merlin-proProdos2.33-a.dsk", VolumeKind::ProDos, "SOURCE/", "PI.NAMES.S");
-        TestMachine  machine ("Apple2eEnhanced", TestMachine::Video::Timed);
-
-
-
-        GuestSession::MountAndBoot (machine, putBack.disk);
-
-        TypeAndWait (machine, "",               "Load source");
-        TypeAndWait (machine, "L",              "Load:");
-        TypeAndWait (machine, "SOURCE/CASSO\r", "Editor");
-        TypeAndWait (machine, "L\r",            putBack.firstWord.c_str());
-        TypeAndWait (machine, "",               putBack.lastWord.c_str());
-    }
-
-
     TEST_METHOD (MerlinLoadsASourcePutBackOntoItsDos33Disk)
     {
-        PutBack      putBack = MakeDiskWithPutBackSource ("Disks/Merlin-proDos2.23.dsk", VolumeKind::Dos33, "", "LABELS.S");
+        PutBack      putBack = MakeDiskWithPutBackSource ("Disks/Merlin-proDos2.23.dsk", VolumeKind::Dos33, "", "PI.LOOK.S");
         TestMachine  machine ("Apple2eEnhanced", TestMachine::Video::Timed);
 
 
