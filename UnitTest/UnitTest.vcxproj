@@ -163,6 +163,7 @@
     <ClCompile Include="CassoExplorer\HostFolderReaderTests.cpp" />
     <ClCompile Include="EmuTests\IntRangeTests.cpp" />
     <ClCompile Include="EmuTests\DiskCommandTextTests.cpp" />
+    <ClCompile Include="EmuTests\DiskCommandFileTests.cpp" />
     <ClCompile Include="EmuTests\DiskFilePayloadTests.cpp" />
     <ClCompile Include="Pch.cpp">
       <PrecompiledHeader Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">Create</PrecompiledHeader>
