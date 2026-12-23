@@ -162,6 +162,96 @@ bool DiskFlusher::RescueOnTheWayOut (DiskBay & entry, const string & original)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  DiskFlusher::AskAboutConflict
+//
+//  Puts up the question about a changed file whose disk was just saved to a
+//  new one. A change with a stated intent has no question: the change monitor
+//  acts on it at its next pass. False when there is nowhere to put it.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DiskFlusher::AskAboutConflict (DiskBay & entry, const string & copyPath)
+{
+    bool  isStated = false;
+    bool  isAsked  = false;
+
+
+
+    if (!m_hooks.askSink)
+    {
+        return false;
+    }
+
+    {
+        std::lock_guard<std::mutex>  guard (m_bays.GetPendingMutex());
+
+        isStated = entry.sharedState.GetPending().seen && entry.sharedState.GetPending().intent != ExternalChangeIntent::Unstated;
+    }
+
+    if (isStated)
+    {
+        return true;
+    }
+
+    isAsked = m_hooks.askSink (entry.slot, entry.drive,
+                               ChangePrompt::Compose (entry.path, entry.drive, ChangeAction::Ask,
+                                                      copyPath, true, entry.sharedState.GetChangeFound()));
+
+    entry.sharedState.SetAskedAction    (ChangeAction::Ask);
+    entry.sharedState.SetAskOutstanding (isAsked);
+
+    return isAsked;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DiskFlusher::SaveBesideReadOnly
+//
+//  The guest's writes are in the image and its file became read-only since, such
+//  as between a state's save and its load. The disk moves to a new file. After a
+//  failure the writes are in memory for the next flush.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT DiskFlusher::SaveBesideReadOnly (DiskBay & entry)
+{
+    HRESULT           hr         = S_OK;
+    WriteProtectInfo  info       = entry.image->GetWriteProtectInfo();
+    bool              isReadOnly = (info.readOnlyFile || info.noPermission) && entry.sharedState.GetIdentity().recorded;
+    string            original   = entry.path;
+    string            path;
+
+
+
+    BAIL_OUT_IF (!isReadOnly, S_OK);
+
+    hr = m_files.SaveLoadedImage (entry, path);
+    CHRN (hr, DiskStoreMessages::FormatFlushLossMessage (original, hr, string()).c_str());
+
+    hr = m_repoint.RepointBayToFile (entry.slot, entry.drive, path);
+    CHRA (hr);
+
+    entry.image->SetFileWriteProtect (false, false);
+
+    if (m_hooks.reportSink)
+    {
+        m_hooks.reportSink (entry.slot, entry.drive, ChangePrompt::ComposeReadOnlyReport (original, entry.drive, path));
+    }
+
+Error:
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  FlushEntry
 //
 //  Centralized flush helper. Dispatches through SetFlushSink when the test
@@ -204,6 +294,9 @@ HRESULT DiskFlusher::FlushEntry (DiskBay & entry, FlushMoment moment)
 
     if (entry.image->IsWriteProtected())
     {
+        hr = SaveBesideReadOnly (entry);
+        CHR (hr);
+
         entry.image->ClearDirty();
         BAIL_OUT_IF (true, S_OK);
     }
@@ -291,6 +384,13 @@ HRESULT DiskFlusher::FlushEntry (DiskBay & entry, FlushMoment moment)
             //  The copy is on disk under the name that dialog is showing, so
             //  either answer still does what it says.
             if (asked)
+            {
+                BAIL_OUT_IF (true, S_OK);
+            }
+
+            //  The copy is safe, so the user picks a version, as when the
+            //  change monitor finds the change first.
+            if (moment == FlushMoment::Running && current.recorded && AskAboutConflict (entry, preservedPath))
             {
                 BAIL_OUT_IF (true, S_OK);
             }
@@ -584,7 +684,7 @@ Error:
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  FlushAll / FlushAllForShutdown
+//  FlushAll
 //
 //  MOST FLUSHES HAPPEN WITH THE MACHINE RUNNING. A drive spinning down, a
 //  machine switch and a soft reset all keep every bay and every pump, so a
@@ -599,6 +699,31 @@ HRESULT DiskFlusher::FlushAll()
 }
 
 
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  FlushAllForReplace
+//
+//  The flush before the disks in the drives are replaced, such as by a state.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT DiskFlusher::FlushAllForReplace()
+{
+    return FlushEveryBay (FlushMoment::Replacing);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  FlushAllForShutdown
+//
+////////////////////////////////////////////////////////////////////////////////
 
 HRESULT DiskFlusher::FlushAllForShutdown()
 {

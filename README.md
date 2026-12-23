@@ -1011,6 +1011,7 @@ Casso.sln
 ├── CassoCli/      Console application — assembler CLI (`as65`, `merlin`, `ca65`) and linker (`ld65`, `cl65`) with `run`, `disasm` and `disk` subcommands
 ├── UnitTest/      Test DLL — Microsoft Native CppUnitTest
 ├── DebuggerUnitTest/ Test DLL — the debugger tests from `UnitTest/DebuggerTests/`
+├── MachineTests/  Test DLL — the tests under `UnitTest/` that run an emulated machine
 └── ScenarioTests/ Test DLL — system tests needing the DOS 3.3 System Master and a booted guest (`RunTests.ps1 -Scenario`)
 ```
 

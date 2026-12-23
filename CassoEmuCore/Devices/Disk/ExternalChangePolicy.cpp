@@ -48,8 +48,7 @@ ChangeAction ExternalChangePolicy::Decide (const Situation & situation)
     {
         action = ChangeAction::Conflict;
     }
-    else if (situation.intent == ExternalChangeIntent::ReloadInPlace ||
-             situation.intent == ExternalChangeIntent::ChangedSinceSave)
+    else if (situation.intent == ExternalChangeIntent::ReloadInPlace)
     {
         action = ChangeAction::ReloadInPlace;
     }

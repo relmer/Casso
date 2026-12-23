@@ -53,8 +53,8 @@ public:
         hr = dropped.GetStorage().InsertFloppy (FloppyMedium::ThreePointFiveInch, kSlot, 0, kBigPath, diagnosis, error);
         Assert::IsTrue (FAILED (hr), L"the dropped image isn't inserted");
         Assert::IsFalse (error.empty());
-        Assert::IsTrue (attached.GetStorage().GetBlockMediaProblems()[0].find (error) != std::wstring::npos,
-                        std::format (L"the same error: \"{}\" and \"{}\"", attached.GetStorage().GetBlockMediaProblems()[0], error).c_str());
+        Assert::IsTrue (attached.GetStorage().GetBlockMediaProblems()[0].text.find (error) != std::wstring::npos,
+                        std::format (L"the same error: \"{}\" and \"{}\"", attached.GetStorage().GetBlockMediaProblems()[0].text, error).c_str());
         Assert::IsTrue (error.find (L"at most 1600") != std::wstring::npos, L"the error states the drive's limit");
 
         Assert::IsFalse (dropped.GetStorage().FindFloppy35 (kSlot, 0)->HasDisk(), L"the drive stays empty");

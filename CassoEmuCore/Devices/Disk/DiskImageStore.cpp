@@ -138,7 +138,7 @@ HRESULT DiskImageStore::LoadIntoBay (
         //  before the path changes; Mount watches the new one on success.
         if (wasMounted)
         {
-            hr = m_flusher.FlushEntry (entry, FlushMoment::Running);
+            hr = m_flusher.FlushEntry (entry, FlushMoment::Replacing);
             IGNORE_RETURN_VALUE (hr, S_OK);
 
             m_watches.EndWatching (slot, drive);
@@ -313,12 +313,9 @@ Error:
 //  the state's bytes, the write was Casso's flush of this disk, as at exit,
 //  where the state is saved before the flush. The bay then gets the file's
 //  current identity and has nothing left to flush. With any other bytes, or no
-//  file, a change is noted and the change monitor acts on it at its next pass.
-//  On an automatic resume, for a disk whose writes were all in the file at
-//  the save, the file's contents are mounted with no question. A disk with
-//  unflushed writes, or in a state the user loaded, gets the question any
-//  outside change gets. A flush before that pass finds the identities differ
-//  and writes to a new file, so the changed file is never overwritten.
+//  file, a change is noted and the change monitor puts up the prompt at its next
+//  pass. A flush before that pass finds the identities differ and writes to a
+//  new file, so the changed file is never overwritten.
 //
 //  A state without an identity gets the file's current one, and
 //  hasUnflushedWrites is not used: nothing indicates whether the file changed.
@@ -332,17 +329,15 @@ HRESULT DiskImageStore::MountRestored (
     DiskFormat             fmt,
     const vector<Byte>  &  bytes,
     const ImageIdentity &  savedIdentity,
-    bool                   hasUnflushedWrites,
-    StateLoadKind          kind)
+    bool                   hasUnflushedWrites)
 {
-    HRESULT               hr          = S_OK;
-    HRESULT               hrRead      = S_OK;
-    bool                  isValid     = DiskBayTable::IsValidBay (slot, drive);
-    bool                  isCurrent   = true;
-    bool                  isUnwritten = hasUnflushedWrites && savedIdentity.recorded;
-    ExternalChangeIntent  intent      = ExternalChangeIntent::Unstated;
-    ImageIdentity         identity;
-    vector<Byte>          fileBytes;
+    HRESULT        hr          = S_OK;
+    HRESULT        hrRead      = S_OK;
+    bool           isValid     = DiskBayTable::IsValidBay (slot, drive);
+    bool           isCurrent   = true;
+    bool           isUnwritten = hasUnflushedWrites && savedIdentity.recorded;
+    ImageIdentity  identity;
+    vector<Byte>   fileBytes;
 
 
 
@@ -391,12 +386,8 @@ HRESULT DiskImageStore::MountRestored (
 
     if (!isCurrent)
     {
-        if (kind == StateLoadKind::AutomaticResume && !isUnwritten)
-        {
-            intent = ExternalChangeIntent::ChangedSinceSave;
-        }
-
-        m_changeMonitor.NoteExternalChange (path, intent);
+        m_bays.GetBay (slot, drive).sharedState.SetChangeFound (ChangeFound::OnStateLoad);
+        m_changeMonitor.NoteExternalChange (path, ExternalChangeIntent::Unstated);
     }
 
     EmitBayChange (slot, drive, BayChange::Inserted);

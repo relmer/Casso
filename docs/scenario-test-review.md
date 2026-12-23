@@ -425,6 +425,39 @@ Two product findings came out of the work and are not fixed:
 prologue, and the emulated drive erases the half track beside a link write
 only when the arm next moves.
 
+### Step 6, measured
+
+Step 6 was done on 2026-12-22 for 64 (b) cases in the boot and guest
+classes. 61 are now unit tests and 3 were shortened in place. The scenario
+suite is 78 classes and 293 regular cases, 786 seconds of class time in
+Debug. The slowest class is `CassoLinkWizardSetupTests` at 97 seconds, which
+is step 7 work. The unit suite is 13,535 cases, and its slowest shard of 12
+took 72 seconds.
+
+| Group | Assigned | Moved | Not moved |
+|---|---|---|---|
+| 3.5-inch boots | 20 | 20 | 0 |
+| Cards, clock and RAM disk | 20 | 18 | 2 |
+| Guest-visible files and boots | 14 | 13 | 1 |
+| Guest sector reads and writes | 10 | 10 | 0 |
+
+Checks that the moved cases dropped or changed:
+
+- The 3.5-inch and card boot cases boot a small program and not ProDOS.
+  Guest writes are checked as a raw block. A //c write to drive 2 behind a
+  UniDisk has no case, and the stock 800K disk boots only on the //c Plus.
+- The clock, RAM disk and Language Card cases run ProDOS 1.1.1 from the
+  committed `/APPLESOFT` disk and call the MLI. On the //c and //c Plus the
+  kernel is put in memory and no drive is read.
+- The inspector edit, flux and shared-image cases run a 6502 program that
+  reads and writes sectors through the Disk II card. DOS 3.3 is not the
+  guest, and no case runs its `SAVE` or `CATALOG` on a flux disk.
+- The old `LironCard_EmptyDrivePassesToTheFloppy` had its card in slot 5, so
+  the floppy in slot 6 booted first and the card was not exercised. The moved
+  case uses slot 7.
+- The many-blocks write case fails at three sync groups between sectors and
+  passes at six, as the old case did.
+
 ## Cases that pass without checking anything
 
 The project rule is that a test that cannot get to its data fails. These
@@ -595,6 +628,17 @@ Runs a //c with a UniDisk 3.5. It boots the fetched ProDOS Users Disk padded to 
 | Blocks_AreWrittenVerified_AndReadBack (562) | Blocks written are verified and read back | a | BlockLinkRig | Built boot block | 1.7 | 7.5 |
 
 ### CassoLinkCaptureScenarioTests (CassoLinkCaptureTests.cpp)
+
+Split after this review, because the class took about 20 minutes. The line
+numbers and times below are from before the split.
+
+| Class | File | Cases |
+|---|---|---|
+| CassoLinkCaptureScenarioTests | CassoLinkCaptureTests.cpp | 223, 316, 336, 496, 990 |
+| CassoLinkCaptureBootScenarioTests | CassoLinkCaptureBootTests.cpp | 434, 444, 691, 860 |
+| CassoLinkCaptureAngleScenarioTests | CassoLinkCaptureAngleTests.cpp | 871 |
+| CassoLinkCaptureAlignScenarioTests | CassoLinkCaptureAlignTests.cpp | 894, 918 |
+| EmulatedCaptureTests, in the unit suite | EmulatedCaptureTests.cpp | 454, 623 |
 
 Captures real WOZ images through `ProgramRig` and boots the results with `BootCheck`. Game images come from `Documents\Casso Disks`; the CiderPress samples are fetched. Everything except 223 is inside `#ifdef NDEBUG` (276-1152, with the comment "Unoptimized, they take most of an hour"), so **a Debug run silently omits all of them**. Gates: `CASSO_CAPTURE_WOZ` (918), `CASSO_TRACE_WOZ` with `CASSO_TRACE_DIR` (990).
 

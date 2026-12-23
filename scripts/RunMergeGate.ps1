@@ -106,21 +106,21 @@ function Start-GateStep {
 }
 
 #
-#  On the build machine, builds and test runs take turns with other jobs' steps,
-#  see JobLane.ps1. The gate gets in line for one step per lane at a time, so a
-#  job from another worktree can run between two of its steps.
+#  On the build machine, each build and test run needs a slot, see JobLane.ps1.
+#  The gate gets in line for one build and one test run at a time, so a job from
+#  another worktree can run between two of its steps.
 #
-$useLanes = [bool]$env:CASSO_JOB_LANES
+$useSlots = [bool]$env:CASSO_JOB_LANES
 $tickets  = @{}
 
-if ($useLanes) {
+if ($useSlots) {
     . (Join-Path $PSScriptRoot 'JobLane.ps1')
 }
 
-function Get-StepLane {
+function Get-StepKind {
     param($Step)
 
-    if (-not $useLanes) {
+    if (-not $useSlots) {
         return ''
     }
 
@@ -146,15 +146,15 @@ while ($pending.Count -gt 0 -or $running.Count -gt 0) {
             $ready = @($step.Needs | Where-Object { -not $passed.ContainsKey($_) }).Count -eq 0
             $room  = -not $step.IsBuild -or @($running | Where-Object { $_.Step.IsBuild }).Count -lt $MaxBuilds
 
-            $lane  = Get-StepLane $step
+            $kind  = Get-StepKind $step
 
-            if ($ready -and $room -and $lane) {
-                if ($running | Where-Object { (Get-StepLane $_.Step) -eq $lane }) {
+            if ($ready -and $room -and $kind) {
+                if ($running | Where-Object { (Get-StepKind $_.Step) -eq $kind }) {
                     continue
                 }
 
-                $tickets[$lane] ??= New-LaneTicket $lane
-                $room = Enter-JobLane $tickets[$lane]
+                $tickets[$kind] ??= New-SlotTicket
+                $room = Enter-JobSlot $tickets[$kind] $kind
             }
 
             if ($ready -and $room) {
@@ -164,7 +164,7 @@ while ($pending.Count -gt 0 -or $running.Count -gt 0) {
         }
     }
 
-    #  With nothing running, the only thing left to wait for is a lane.
+    #  With nothing running, the only thing left to wait for is a slot.
     if ($running.Count -eq 0 -and $tickets.Count -eq 0) {
         break
     }
@@ -179,11 +179,11 @@ while ($pending.Count -gt 0 -or $running.Count -gt 0) {
         $r.Timer.Stop()
         $running.Remove($r) | Out-Null
 
-        $lane = Get-StepLane $r.Step
+        $kind = Get-StepKind $r.Step
 
-        if ($lane) {
-            Exit-JobLane $tickets[$lane]
-            $tickets.Remove($lane)
+        if ($kind) {
+            Exit-JobSlot $tickets[$kind]
+            $tickets.Remove($kind)
         }
 
         $code   = $r.Process.ExitCode
@@ -197,8 +197,8 @@ while ($pending.Count -gt 0 -or $running.Count -gt 0) {
             $failed = $r
 
             #  Nothing new starts, so remove this gate's tickets.
-            foreach ($name in @($tickets.Keys | Where-Object { -not $tickets[$_].Lock })) {
-                Exit-JobLane $tickets[$name]
+            foreach ($name in @($tickets.Keys | Where-Object { -not $tickets[$_].HasSlot })) {
+                Exit-JobSlot $tickets[$name]
                 $tickets.Remove($name)
             }
         }

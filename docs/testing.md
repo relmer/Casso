@@ -11,20 +11,22 @@ Everything below runs from the repository root in PowerShell 7.
 
 | Binary | Source | Contents | How to run |
 |---|---|---|---|
-| `UnitTest.dll` | `UnitTest/`, except `UnitTest/DebuggerTests/` | The unit suite. CI runs it. | `.\scripts\RunTests.ps1 -Build` |
-| `DebuggerUnitTest.dll` | `UnitTest/DebuggerTests/`, built by `DebuggerUnitTest/DebuggerUnitTest.vcxproj` | The debugger tests, the other part of the unit suite. CI runs it. | The same command runs both DLLs |
+| `UnitTest.dll` | `UnitTest/`, except `UnitTest/DebuggerTests/` and the machine tests | The unit suite. CI runs it. | `.\scripts\RunTests.ps1 -Build` |
+| `DebuggerUnitTest.dll` | `UnitTest/DebuggerTests/`, built by `DebuggerUnitTest/DebuggerUnitTest.vcxproj` | The debugger tests, the other part of the unit suite. CI runs it. | The same command runs all three DLLs |
+| `MachineTests.dll` | `UnitTest/`, built by `MachineTests/MachineTests.vcxproj` | The tests that run an emulated machine. CI runs it. | The same command |
 | `ScenarioTests.dll` | `ScenarioTests/` | System tests that boot real guests from fetched disks. Not run by CI. | `.\scripts\RunTests.ps1 -Build -Scenario` |
 
-The unit suite is two DLLs. A DLL has at most 65,535 exports, and one over that
+The unit suite is two DLLs, and the machine tests are a third. A DLL has at most 65,535 exports, and one over that
 limit fails to link with LNK1189. Each test takes two exports, from the
-`TEST_METHOD` in `UnitTest/Pch.h`. `RunTests.ps1` runs both DLLs, applies
-`-Filter` to both, and prints one `Total:` line for the two. The results CSV has
-the tests of both DLLs.
+`TEST_METHOD` in `UnitTest/Pch.h`. `RunTests.ps1` runs the three DLLs, applies
+`-Filter` to each, and prints one `Total:` line for them. The results CSV has
+the tests of all three.
 
 A new test source under `UnitTest/DebuggerTests/` goes in
-`DebuggerUnitTest.vcxproj`, and any other in `UnitTest.vcxproj`. A source with
+`DebuggerUnitTest.vcxproj`, one that runs an emulated machine in
+`MachineTests.vcxproj`, and any other in `UnitTest.vcxproj`. A source with
 tests is in one project only. A helper source with no tests, such as
-`EmuTests/TestMachine.cpp`, is in both when both use it.
+`EmuTests/TestMachine.cpp`, is in each project that uses it.
 
 ### `RunTests.ps1` switches
 
@@ -34,7 +36,7 @@ tests is in one project only. A helper source with no tests, such as
 | `-Configuration Debug\|Release` | Which build to run. Default: Debug. |
 | `-Platform x64\|ARM64\|Auto` | Default: Auto, the host's architecture. |
 | `-Filter <text>` | Run matching tests only. See below. |
-| `-Scenario` | Run `ScenarioTests.dll` in place of the unit test DLLs. Fetches the stock disks first. |
+| `-Scenario` | Run `ScenarioTests.dll` in place of the unit and machine test DLLs. Fetches the stock disks first. |
 | `-Sanitize` | Run the AddressSanitizer build. x64 only. Combine with `-Build`. |
 | `-AllowStale` | Run a test assembly that is older than its sources. |
 | `-NormalPriority` | Run at normal process priority. The default is below normal. |
@@ -56,7 +58,7 @@ operator (`~ = ! & | ( )`) is passed to vstest as written.
 The console lists each test by its method name alone, with its time. A method
 name used in more than one class is listed once per class, so two lines with
 one name and different times are two tests. Use
-`FullyQualifiedName~Class.Method` to run one of them.
+`FullyQualifiedName~Class::Method` to run one of them.
 
 A filtered run prints `FILTERED RUN -- this is NOT the full suite.` Run the
 full suite before a merge.
@@ -103,7 +105,6 @@ times are fixed from run to run, and they take about 21 seconds of a Debug run.
 | `CallStackRebuildCostTests.RebuildCostIsLogged` | Rebuilding the call stack from history | Release |
 | `ShadowCpuCostTests.AScratchCpuIsCheapEnoughToBuildPerPrediction` | A scratch CPU for one prediction | Release |
 | `PerformanceTests.CycleEmulation_MeetsBudget` | Emulated cycles per second | Release |
-| `PerformanceTests.SharedImageIdleProbe_CostsNothingTheUserCanFeel` | The shared image's idle probe | Release |
 
 The Release tests are inside `#ifdef NDEBUG`. To read the costs, run the
 benchmarks alone. Each cost is printed above its test's result line:
@@ -136,7 +137,7 @@ history picture: first 7.57 ms (builds the scratch machine), then 0.328 ms each;
 ### What CI runs
 
 `.github/workflows/ci.yml` runs the style gate over the tree, builds, fetches
-the fixture ROMs, runs `UnitTest.dll` and `DebuggerUnitTest.dll` through
+the fixture ROMs, runs `UnitTest.dll`, `DebuggerUnitTest.dll` and `MachineTests.dll` through
 `vstest.console.exe`, checks that the demo disks match their sources, and
 checks that the test run left the working tree as it was. The scenario suite, the AddressSanitizer builds and the
 full Harte depth are local runs.
@@ -149,7 +150,7 @@ The `Run Tests` tasks do not build. The `Build + Test Debug (current arch)` and
 ## Running it
 
 ```powershell
-.\scripts\RunTests.ps1 -Build            # build, then run the unit suite
+.\scripts\RunTests.ps1 -Build            # build, then run the unit and machine suites
 .\scripts\RunTests.ps1 -Build -Filter Merlin
 .\scripts\RunTests.ps1 -Build -Scenario  # the scenario suite -- see below
 ```
@@ -174,8 +175,8 @@ machine, whichever suits it, and returns the job's exit code:
 .\scripts\RunJob.ps1 debug      # build x64 Debug
 .\scripts\RunJob.ps1 release    # build x64 Release
 .\scripts\RunJob.ps1 analysis   # rebuild x64 Debug with code analysis
-.\scripts\RunJob.ps1 unit       # build, then the unit suite
-.\scripts\RunJob.ps1 asan       # the unit suite with AddressSanitizer
+.\scripts\RunJob.ps1 unit       # build, then the unit and machine suites
+.\scripts\RunJob.ps1 asan       # the same two suites with AddressSanitizer
 .\scripts\RunJob.ps1 scenario   # build, then the scenario suite
 .\scripts\RunJob.ps1 gate       # RunMergeGate.ps1
 ```
@@ -216,13 +217,20 @@ dropped, or the job was canceled. It is not a test failure, and never a pass:
 exit code 0 requires a result file for the exact snapshot that was sent, and at
 least one test for a test job.
 
-The machine has a build lane and a test lane, so one job can build while
-another tests. A job uses the build lane, then the test lane. The merge gate
-takes a lane for one step at a time, so other jobs can run between its steps.
-Each lane runs jobs in order, and two jobs from one worktree never overlap.
+The machine has two slots, and the next job in line gets the first one that is
+free. A job stays in its slot from its build to the end of its tests. The merge
+gate uses a slot for one step at a time, so other jobs can run between its steps.
+Two jobs from one worktree never overlap.
+
+Two full jobs need about 75 GB of commit memory, so a machine with less than 64 GB
+of RAM has one slot. A job also waits while another one is running and less than
+40 GB of commit memory is free. Jobs sent by scripts from before the slots use the
+same two places, one for their builds and one for their tests.
 
 Each worktree has a work folder on the machine, so its next build is
-incremental. Ctrl+C cancels a job. `scripts/ShowJobQueue.ps1` lists the active
+incremental. It also has a separate temp folder, because many tests write to fixed
+paths there. An analysis job builds into `x64\DebugAnalysis` there, so it does not
+cause a full Debug build in the next job. Ctrl+C cancels a job. `scripts/ShowJobQueue.ps1` lists the active
 and recent jobs.
 
 **Check the SKIPPED count.** Without CiderPress II, MAME or a test disk, some
@@ -298,7 +306,7 @@ prepare `artifacts\MsixUpdateTest` without starting the sandbox.
 | Layer | What it proves |
 |---|---|
 | Unit tests | Encoding, addressing modes, arithmetic, flags, assembler, audio, video, disk formats, UI models |
-| `HeadlessHost` integration | Cold boot, disk boot, framebuffer hashing, reset semantics, the emulator with no Win32 window |
+| Machine tests (`MachineTests.dll`) | Cold boot, disk boot, framebuffer hashing, reset semantics, the emulator with no Win32 window |
 | Scenario suite (`ScenarioTests.dll`) | What a real guest makes of what we wrote, against material we do not own |
 | Dormann functional suite | That whole *programs* behave correctly on the CPU |
 | Harte SingleStepTests | That each *instruction* is correct in isolation: what it computes and what it costs |
@@ -310,25 +318,41 @@ where copy protection lives.
 
 ## What a unit test may do
 
-Every test is a unit test unless it truly can't be one. A unit test may run
-several real components together, such as a whole emulated machine, the real link
-program or a real session, when it runs in memory on virtual time.
+Every test is a unit test unless it runs an emulated machine or truly can't be
+one. A unit test may run several real components together, such as a real session,
+when it runs in memory on virtual time. It may build a machine and inspect it, or
+run 6502 code on a bare CPU.
 
 - No real clock, sleeps, sockets, registry or processes.
 - No file I/O, with one exception. A unit test may read, and never write, a disk
   image or ROM that is committed to the repo, or a ROM that
   `scripts/FetchRoms.ps1 -Fixtures` fetches, such as `SSC.rom`.
-- 1 second or less in a Debug build. A slower test that can't be shortened stays
-  in `ScenarioTests/`.
+- 1 second or less in a Debug build.
 
-### The 1-second limit
+## Machine tests
 
-The limit is 1 second in a Debug build, measured without load. After a Debug run
-of the unit suite, `RunTests.ps1` reads each test's time from the results. Tests
-that took over 1 second in the shards are run again alone, in one process. The
-run fails if a test is over the limit there too, and both times are printed. A
-`-Serial` run has no second measurement. If the list is longer than 100, the run
-fails without one.
+A test that runs an emulated machine is a machine test, in `MachineTests.dll`.
+The other rules for a unit test apply to it: no window, no real clock, no socket,
+and only the fixtures above. Its limit is 10 seconds.
+
+The sources are under `UnitTest/`, beside the unit tests, and
+`MachineTests/MachineTests.vcxproj` compiles them from there. Add a new source
+with tests to one test project only. `CheckStyle.ps1 -Mode Tree` reports one
+that is in none or in two (CS0027). A helper source with no tests can be in
+several.
+
+`RunTests.ps1` runs the unit test DLLs and this one and prints one total for
+them, and CI does the same. A debugger test under `UnitTest/DebuggerTests/` is in
+`DebuggerUnitTest.dll` and has the unit test limit, though it may run a machine.
+
+## The time limits
+
+The limit is 1 second for a unit test and 10 seconds for a machine test, in a
+Debug build, measured without load. After a Debug run, `RunTests.ps1` reads each
+test's time from the results. Tests that took longer in the shards are run again
+alone, in one process. The run fails if a test is over the limit there too, and
+both times are printed. A `-Serial` run has no second measurement. If the list is
+longer than 100, the run fails without one.
 
 Another job on the machine can also slow the second run. If a test fails the
 limit during a merge gate or beside a build, run it again with `-Serial -Filter`.
@@ -338,7 +362,8 @@ AddressSanitizer and scenario runs have no limit, and neither does CI, which
 runs `RunTestShards.ps1` directly.
 
 ```powershell
-.\scripts\RunTests.ps1 -Build -MaxTestSeconds 2   # a different limit
+.\scripts\RunTests.ps1 -Build -MaxTestSeconds 2   # a different unit test limit
+.\scripts\RunTests.ps1 -Build -MaxMachineTestSeconds 20
 .\scripts\RunTests.ps1 -Build -NoTimeLimit        # no limit for this run
 ```
 
@@ -355,10 +380,10 @@ longer.
 
 ## The scenario suite
 
-`ScenarioTests.dll` is for what **truly can't be a unit test**: third-party
-software as the oracle on fetched disks, real-world images, external emulators,
-real hardware, and Win32 file, socket or firewall code as the subject. Many of
-its cases need external inputs -- the stock DOS 3.3 System Master and ProDOS Users
+`ScenarioTests.dll` is for what **truly can't be a unit or machine test**:
+third-party software as the oracle on fetched disks, real-world images, external
+emulators, real hardware, and Win32 file, socket, or firewall code as the subject.
+Many of its cases need external inputs -- the stock DOS 3.3 System Master and ProDOS Users
 Disk, fetched by the emulator rather than committed -- and they boot real guests to
 ask what DOS 3.3, ProDOS, and Applesoft themselves make of the disks and
 programs this tool produced. A tokenizer checked against its own detokenizer,
@@ -366,9 +391,9 @@ or a disk read back through the writer's own understanding, agrees with
 itself perfectly while being wrong; the guest is the oracle that cannot.
 
 They live in a **separate binary** rather than behind a category or filter,
-so they structurally cannot run in the unit suite by accident: CI runs
-the unit test DLLs only, and `RunTests.ps1 -Scenario` is the one deliberate way
-to run them. A case that cannot reach the master FAILS rather than skipping,
+so they structurally cannot run in the other suites by accident: CI runs the
+unit test DLLs and `MachineTests.dll` only, and `RunTests.ps1 -Scenario` is the
+one deliberate way to run them. A case that cannot reach the master FAILS rather than skipping,
 because a guest-visible gate that never started a guest has checked nothing.
 
 **Run them before landing a change to what a guest reads**: anything under

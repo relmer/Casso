@@ -40,6 +40,7 @@ public:
     HRESULT        Flush              () override;
     bool           HasPendingWrites   () const override { return m_hasPendingWrites; }
     bool           HasChangedOnHost   () override;
+    bool           IsWhole            () const override { return m_isWhole; }
     HRESULT        GetAttachedBlocks  (std::shared_ptr<const std::vector<Byte>> & outBlocks) override;
     HRESULT        CopyAttachedBlocks (std::vector<Byte> & outBlocks) override;
     ImageIdentity  GetFileIdentity    () const override;
@@ -50,4 +51,5 @@ private:
     std::map<uint32_t, std::vector<Byte>>     m_original;
     std::shared_ptr<const std::vector<Byte>>  m_attachedBlocks;
     bool                                      m_hasPendingWrites = false;
+    bool                                      m_isWhole          = false;
 };

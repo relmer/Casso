@@ -1394,6 +1394,10 @@ void EmulatorShell::OnDestroy()
     m_cpuManager.Stop();
     m_stateSave->CloseDialog();
 
+    // Before the state is saved, so it has the disk's new file when a changed
+    // file sends the disk to one.
+    m_disks->FlushImagesAtExit();
+
     // The machine is quiet once the CPU thread has stopped. The window is
     // being destroyed, so a failed write is reported in a system box.
     SaveAutoState (true);
@@ -1884,7 +1888,7 @@ DxuiMessageResult EmulatorShell::OnAppMessage (UINT msg, WPARAM wParam, LPARAM l
         return DxuiMessageResult::Handled;
     }
 
-    // A disk whose file changed after the state just loaded was saved.
+    // A hard disk or 3.5-inch disk whose file another program changed.
     if (msg == (UINT) AppMessage::ShellSavedDiskAsk)
     {
         RestoredImage *  image = reinterpret_cast<RestoredImage *> (lParam);
@@ -1898,15 +1902,14 @@ DxuiMessageResult EmulatorShell::OnAppMessage (UINT msg, WPARAM wParam, LPARAM l
         return DxuiMessageResult::Handled;
     }
 
-    // A hard disk image whose file didn't reopen when the machine went on
-    // from before an image change.
+    // A hard disk or 3.5-inch disk whose file didn't open or is gone.
     if (msg == (UINT) AppMessage::ShellHardDiskLost)
     {
         ShellDisks::HardDiskImageChange *  lost = reinterpret_cast<ShellDisks::HardDiskImageChange *> (lParam);
 
         if (lost != nullptr)
         {
-            m_disks->ShowHardDiskLostBanner (*lost);
+            m_disks->ShowLostImageBanner (*lost);
             delete lost;
         }
 

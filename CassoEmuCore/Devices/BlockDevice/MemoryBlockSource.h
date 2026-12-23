@@ -29,6 +29,7 @@ public:
     HRESULT        Flush              () override { return S_OK; }
     bool           HasPendingWrites   () const override { return false; }
     bool           HasChangedOnHost   () override { return false; }
+    bool           IsWhole            () const override { return true; }
     HRESULT        GetAttachedBlocks  (std::shared_ptr<const std::vector<Byte>> & outBlocks) override;
     HRESULT        CopyAttachedBlocks (std::vector<Byte> & outBlocks) override { outBlocks = *m_blocks; return S_OK; }
     ImageIdentity  GetFileIdentity    () const override { return {}; }

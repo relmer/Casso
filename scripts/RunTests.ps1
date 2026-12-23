@@ -13,9 +13,10 @@
     check stops the run with an error when a test assembly is older than the newest
     source file that compiles into it.
 
-    The unit suite is two DLLs, UnitTest.dll and DebuggerUnitTest.dll. Every
-    run covers both, a filter applies to both, and the totals and the results
-    CSV are for both together.
+    A run without -Scenario is three DLLs: UnitTest.dll and DebuggerUnitTest.dll,
+    which are the unit suite, and MachineTests.dll, whose tests run an emulated
+    machine. A filter applies to all of them, and the totals and the results CSV
+    are for all of them together.
 
 .PARAMETER Configuration
     The build configuration whose test DLL to run.
@@ -93,8 +94,11 @@
     A filtered run checks only the tests it ran. Release, -Sanitize and
     -Scenario runs have no limit. Default: 1.
 
+.PARAMETER MaxMachineTestSeconds
+    The same limit for a test in MachineTests.dll. Default: 10.
+
 .PARAMETER NoTimeLimit
-    Turn off the -MaxTestSeconds check for this run.
+    Turn off both time limits for this run.
 
 .EXAMPLE
     ./scripts/RunTests.ps1 -Build -Scenario
@@ -131,6 +135,8 @@ param(
 
     [ValidateRange(0.001, 3600)]
     [double]$MaxTestSeconds = 1.0,
+
+    [double]$MaxMachineTestSeconds = 10.0,
 
     [switch]$NoTimeLimit
 )
@@ -273,16 +279,22 @@ function Get-UnitTestFilesIn {
         ForEach-Object { $_.Groups[1].Value -replace '\\', '/' }
 }
 
+#  The sources that only MachineTests.vcxproj compiles. Helper sources are in
+#  more than one project.
+$unitProject  = Get-Content -LiteralPath (Join-Path $repoRoot 'UnitTest/UnitTest.vcxproj') -Raw
+$machineFiles = @(Get-UnitTestFilesIn 'MachineTests/MachineTests.vcxproj' 'ClCompile|ResourceCompile')
+$machineOnly  = @($machineFiles | Where-Object { -not $unitProject.Contains('Include="' + ($_ -replace '^UnitTest/', '' -replace '/', '\') + '"') })
+
 #  Each test DLL and the sources that compile into it. The unit suite is two
-#  DLLs. A DLL has at most 65,535 exports, and each test takes two.
+#  DLLs, because a DLL has at most 65,535 exports and each test takes two.
 #  UnitTest's headers are left out here and checked separately below: an edit
-#  to a header that only one of the two DLLs includes rebuilds only that DLL.
+#  to a header that only one of the DLLs includes rebuilds only that DLL.
 $assemblies = @(
     @{
         Name    = 'UnitTest.dll'
         Sources = @{
             Projects = @('CassoCore/', 'CassoEmuCore/', 'Dxui/', 'Casso/', 'UnitTest/')
-            Exclude  = @('UnitTest/DebuggerTests/*', 'UnitTest/*.h')
+            Exclude  = @('UnitTest/DebuggerTests/*', 'UnitTest/*.h') + $machineOnly
         }
     }
     @{
@@ -290,6 +302,13 @@ $assemblies = @(
         Sources = @{
             Projects = @('CassoCore/', 'CassoEmuCore/', 'Dxui/', 'Casso/', 'DebuggerUnitTest/')
             Files    = @(Get-UnitTestFilesIn 'DebuggerUnitTest/DebuggerUnitTest.vcxproj' 'ClCompile|ResourceCompile')
+        }
+    }
+    @{
+        Name    = 'MachineTests.dll'
+        Sources = @{
+            Projects = @('CassoCore/', 'CassoEmuCore/', 'Dxui/', 'Casso/', 'MachineTests/')
+            Files    = $machineFiles
         }
     }
 )
@@ -583,8 +602,8 @@ if ($runSerial -and $vstestOutput) {
     }
 }
 
-#  The time limit is for the unit suite in a plain Debug build. The other builds
-#  run at different speeds, and a scenario test has no limit.
+#  The time limits are for a plain Debug build. The other builds run at
+#  different speeds, and a scenario test has no limit.
 if ($Configuration -eq 'Debug' -and -not $Sanitize -and -not $Scenario -and -not $NoTimeLimit) {
     #  Its results go to %TEMP%, not $resultsDir, because RemoteJob.ps1 counts
     #  every test result in its job folder and would count these tests twice.
@@ -599,7 +618,7 @@ if ($Configuration -eq 'Debug' -and -not $Sanitize -and -not $Scenario -and -not
         return ($LASTEXITCODE -eq 0) ? (Join-Path $aloneDir "$aloneRun.csv") : ''
     }
 
-    $isWithinLimit = Test-UnitTestTimes -ResultsCsv $resultsCsv -BaselinePath (Join-Path $PSScriptRoot 'SlowUnitTests.txt') -MaxSeconds $MaxTestSeconds -RunAlone ($runSerial ? $null : $runAlone)
+    $isWithinLimit = Test-UnitTestTimes -ResultsCsv $resultsCsv -BaselinePath (Join-Path $PSScriptRoot 'SlowUnitTests.txt') -MaxSeconds $MaxTestSeconds -DllLimits @{ MachineTests = $MaxMachineTestSeconds } -RunAlone ($runSerial ? $null : $runAlone)
 
     if (-not $isWithinLimit -and $testExit -eq 0) {
         $testExit = 1

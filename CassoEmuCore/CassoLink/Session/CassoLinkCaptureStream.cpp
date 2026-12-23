@@ -1182,7 +1182,8 @@ size_t CassoLinkCapture::FindFramed (std::span<const Byte> read, size_t limit)
 
 size_t CassoLinkCapture::FindLength (std::span<const Byte> read)
 {
-    size_t  best    = FindRepeat (read);
+    size_t  field   = 0;
+    size_t  best    = FindRepeat (read, field);
     size_t  fewest  = SIZE_MAX;
     size_t  samples = 0;
 
@@ -1237,16 +1238,19 @@ size_t CassoLinkCapture::FindLength (std::span<const Byte> read)
 //  its track. A shift-tolerant sample matches at almost any length on a
 //  track of one value repeated, which a protected disk's filler is. A field
 //  whose bytes come back sooner than a revolution is skipped: D5 AA B5 is
-//  some disks' data prolog, and the data fields of empty sectors match. 0
-//  for a read with no address field that repeats.
+//  some disks' data prolog, and the data fields of empty sectors match. outAt
+//  is the field's place in the read. 0 for a read with no address field that
+//  repeats.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-size_t CassoLinkCapture::FindRepeat (std::span<const Byte> read)
+size_t CassoLinkCapture::FindRepeat (std::span<const Byte> read, size_t & outAt)
 {
     size_t  length = 0;
 
 
+
+    outAt = 0;
 
     for (size_t at = 0; length == 0 && at + s_kLongestRevolution + s_kMarkerBytes <= read.size(); at++)
     {
@@ -1262,6 +1266,7 @@ size_t CassoLinkCapture::FindRepeat (std::span<const Byte> read)
         }
 
         length = FindRepeatAt (read, at, s_kShortestRevolution, s_kLongestRevolution + 1);
+        outAt  = at;
     }
 
     return length;

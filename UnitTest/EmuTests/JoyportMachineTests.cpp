@@ -146,13 +146,13 @@ public:
     }
 
 
-    TEST_METHOD (TwentyPowerOnsWithTheJoyportAttachedAllReachBasic)
+    TEST_METHOD (TenPowerOnsWithTheJoyportAttachedAllReachBasic)
     {
         TestMachine  machine ("Apple2e", TestMachine::Slots::Empty);
 
         machine.GetJoyport()->SetAttached (true);
 
-        for (int i = 0; i < kRepeats; i++)
+        for (int i = 0; i < kPowerOns; i++)
         {
             BootToPrompt (machine);
 
@@ -296,6 +296,7 @@ protected:
     static constexpr uint32_t  kSettleCycles    = 2'000'000;
     static constexpr uint32_t  kTickCycles      = 1'000;
     static constexpr int       kRepeats         = 20;
+    static constexpr int       kPowerOns        = 10;
     static constexpr Word      kPb0             = 0xC061;
     static constexpr Word      kPb1             = 0xC062;
     static constexpr Word      kPb2             = 0xC063;

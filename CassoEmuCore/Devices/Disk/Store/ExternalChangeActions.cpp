@@ -273,6 +273,27 @@ void ExternalChangeActions::CarryOutChangeAction (
     {
     case ChangeAction::ReloadInPlace:
     case ChangeAction::Restart:
+        //  A write made while the question was up isn't in any file yet.
+        if (entry.image != nullptr)
+        {
+            entry.image->CommitPendingWrite();
+
+            if (entry.image->IsDirty())
+            {
+                preservedPath = entry.sharedState.GetPreservedPath();
+
+                hr           = m_files.SaveLoadedImage (entry, preservedPath);
+                preserveFail = FAILED (hr);
+                entry.sharedState.SetPreservedPath    (preservedPath);
+                entry.sharedState.SetPreservedWritten (!preserveFail);
+            }
+        }
+
+        if (preserveFail)
+        {
+            break;
+        }
+
         hr = m_lifecycle.MountExternallyModifiedDisk (slot, drive, bytes);
 
         if (SUCCEEDED (hr))
@@ -303,9 +324,12 @@ void ExternalChangeActions::CarryOutChangeAction (
         //  The flush may have written it already, under the very name the
         //  question showed. Writing again would make a second copy of the same
         //  disk and leave the first orphaned.
+        //
+        //  A guest write after that copy is written to it again.
         preservedPath = entry.sharedState.GetPreservedPath();
+        entry.image->CommitPendingWrite();
 
-        if (!entry.sharedState.IsPreservedWritten())
+        if (!entry.sharedState.IsPreservedWritten() || entry.image->IsDirty())
         {
             hr = m_files.SaveLoadedImage (entry, preservedPath);
 
