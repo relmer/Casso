@@ -14,7 +14,9 @@
       work\<name> one checkout per client worktree. Build output and
                   downloaded fixtures stay between jobs. The least recently
                   used ones are deleted when the drive is short of space
-      queue       one folder per lane, see JobLane.ps1
+      work\<name>.temp
+                  the temp folder for jobs from that worktree
+      queue       one folder per lane or slot, see JobLane.ps1
       files       test files copied from the developer's machine, in folders
                   that never change after the copy
       jobs\<id>   one folder per job: logs, test results, result.json
@@ -64,8 +66,36 @@ $files = Join-Path $Root 'files'
 
 
 #
-#  The second process: run the job's steps, each in its lane, and exit with the
-#  first exit code that isn't zero.
+#  Makes this folder the temp folder for everything the job starts. Many tests
+#  write to fixed paths there, so two jobs at once would change each other's
+#  files. Only the test times from earlier runs stay, and a new folder starts
+#  with a copy of the signed-in user's.
+#
+function Set-JobTemp {
+    param([string]$Path)
+
+    $times     = Join-Path $Path 'CassoTestTimes'
+    $userTimes = Join-Path ([System.IO.Path]::GetTempPath()) 'CassoTestTimes'
+
+    New-Item -ItemType Directory -Force $Path | Out-Null
+    Get-ChildItem -LiteralPath $Path -Force | Where-Object FullName -ne $times |
+        Remove-Item -Recurse -Force -ErrorAction SilentlyContinue
+
+    if (-not (Test-Path -LiteralPath $times) -and (Test-Path -LiteralPath $userTimes)) {
+        Copy-Item -LiteralPath $userTimes $times -Recurse
+    }
+
+    $env:TEMP = $Path
+    $env:TMP  = $Path
+}
+
+
+
+
+
+#
+#  The second process: run the job's steps in one slot, and exit with the first
+#  exit code that isn't zero.
 #
 if ($Run) {
     $job   = Get-Content -LiteralPath (Join-Path $Run 'request.json') -Raw | ConvertFrom-Json
@@ -94,19 +124,30 @@ if ($Run) {
 
     $env:CASSO_JOB_FILES = $links | ConvertTo-Json -Compress
 
+    Set-JobTemp "$work.temp"
     Set-Location $work
 
-    foreach ($phase in $job.Phases) {
-        $lane  = $null
-        $timer = [System.Diagnostics.Stopwatch]::StartNew()
+    $timer     = [System.Diagnostics.Stopwatch]::StartNew()
+    $slot      = $null
+    $testLinks = $null
 
-        if ($phase.Lane) {
-            $lane = Wait-JobLane $phase.Lane "the $($phase.Lane) lane"
-            $times.WaitSeconds += $timer.Elapsed.TotalSeconds
+    if ($job.Phases | Where-Object Kind -ne 'build') {
+        $testLinks = Wait-TestLink
+    }
+
+    if ($job.Phases[0].Kind) {
+        $slot = Wait-JobSlot $job.Phases[0].Kind
+    }
+
+    $times.WaitSeconds = $timer.Elapsed.TotalSeconds
+
+    foreach ($phase in $job.Phases) {
+        if ($slot) {
+            Set-SlotStep $slot $phase.Kind
         }
 
         #  Objects can be half-written if the job is stopped from here on.
-        if ($phase.Lane -ne 'test') {
+        if ($phase.Kind -ne 'test') {
             Set-Content $dirty $job.Id
         }
 
@@ -116,13 +157,17 @@ if ($Run) {
 
         Remove-Item $dirty -Force -ErrorAction Ignore
 
-        if ($lane) {
-            Exit-JobLane $lane
-        }
-
         if ($exitCode -ne 0) {
             break
         }
+    }
+
+    if ($slot) {
+        Exit-JobSlot $slot
+    }
+
+    if ($testLinks) {
+        $testLinks.Dispose()
     }
 
     $times | ConvertTo-Json | Set-Content (Join-Path $Run 'times.json')
@@ -230,7 +275,7 @@ function Clear-OldWork {
 
         if (Enter-JobLane $lane) {
             Write-Host "Short of disk space: deleting the work folder $(Split-Path $folder -Leaf)."
-            Remove-Item -LiteralPath $folder, "$folder.unfinished" -Recurse -Force -ErrorAction SilentlyContinue
+            Remove-Item -LiteralPath $folder, "$folder.temp", "$folder.unfinished" -Recurse -Force -ErrorAction SilentlyContinue
 
             if (-not (Test-Path -LiteralPath $folder)) {
                 Remove-Item -LiteralPath $stamp.FullName -Force

@@ -109,7 +109,7 @@ void CpuCommandDispatcher::Dispatch (const EmulatorCommand & cmd, const CpuComma
             break;
 
         case IDM_HARDDISK_SAVE_AS:
-            DispatchHardDiskSaveAs (cmd.payload, targets.disks);
+            DispatchImageSaveAs (cmd.payload, targets.disks);
             break;
 
         case IDM_START_FROM_SLOT_ONCE:
@@ -912,26 +912,27 @@ Error:
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  DispatchHardDiskSaveAs
+//  DispatchImageSaveAs
 //
-//  The payload is "slot drive path". The machine runs on: the guest reads
-//  the same blocks.
+//  The payload is "0|1 slot drive path", with 1 for a hard disk. The machine
+//  runs on: the guest reads the same blocks.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void CpuCommandDispatcher::DispatchHardDiskSaveAs (const std::string & payload, ICpuDiskCommands & disks)
+void CpuCommandDispatcher::DispatchImageSaveAs (const std::string & payload, ICpuDiskCommands & disks)
 {
-    HRESULT  hr       = S_OK;
-    int      slot     = 0;
-    int      drive    = 0;
-    int      consumed = 0;
-    int      fields   = sscanf_s (payload.c_str(), "%d %d %n", &slot, &drive, &consumed);
+    HRESULT  hr         = S_OK;
+    int      isHardDisk = 0;
+    int      slot       = 0;
+    int      drive      = 0;
+    int      consumed   = 0;
+    int      fields     = sscanf_s (payload.c_str(), "%d %d %d %n", &isHardDisk, &slot, &drive, &consumed);
 
 
 
-    BAIL_OUT_IF (fields != 2, S_OK);
+    BAIL_OUT_IF (fields != 3, S_OK);
 
-    hr = disks.SaveHardDiskAs (slot, drive, payload.substr ((size_t) consumed));
+    hr = disks.SaveImageAs (isHardDisk != 0, slot, drive, payload.substr ((size_t) consumed));
     IGNORE_RETURN_VALUE (hr, S_OK);
 
 Error:

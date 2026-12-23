@@ -222,6 +222,8 @@ HRESULT BlockDeviceMedia::Attach (
     m_blockCount        = blockCount;
     m_history           = MakeHistory();
 
+    ReadWhole();
+
 Error:
     if (hr == HRESULT_FROM_WIN32 (ERROR_DISK_TOO_FRAGMENTED))
     {
@@ -1057,6 +1059,8 @@ HRESULT BlockDeviceMedia::MoveToFile (std::unique_ptr<BlockImageFile> file)
     m_source         = std::move (source);
     m_isInMemoryCopy = false;
 
+    ReadWhole();
+
 Error:
     return hr;
 }
@@ -1177,11 +1181,52 @@ Error:
 //
 //  Flush
 //
+//  A flush that fails partway drops the writes from the source, so they are
+//  written to it again for the next flush.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 HRESULT BlockDeviceMedia::Flush()
 {
-    return (m_source != nullptr) ? m_source->Flush() : S_OK;
+    HRESULT  hr      = (m_source != nullptr) ? m_source->Flush() : S_OK;
+    HRESULT  hrAgain = S_OK;
+
+
+
+    if (FAILED (hr) && hr != HRESULT_FROM_WIN32 (ERROR_FILE_INVALID))
+    {
+        hrAgain = m_source->RestoreWritten (m_written);
+        IGNORE_RETURN_VALUE (hrAgain, S_OK);
+    }
+
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ReadWhole
+//
+//  A file that can't be read whole is attached anyway, and each read of a bad
+//  block fails.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void BlockDeviceMedia::ReadWhole()
+{
+    HRESULT            hr = S_OK;
+    std::vector<Byte>  blocks;
+
+
+
+    if (m_isReadWhole)
+    {
+        hr = m_source->CopyAttachedBlocks (blocks);
+        IGNORE_RETURN_VALUE (hr, S_OK);
+    }
 }
 
 

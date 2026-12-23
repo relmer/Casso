@@ -1,0 +1,348 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Project DefaultTargets="Build" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <ItemGroup Label="ProjectConfigurations">
+    <ProjectConfiguration Include="Debug|x64">
+      <Configuration>Debug</Configuration>
+      <Platform>x64</Platform>
+    </ProjectConfiguration>
+    <ProjectConfiguration Include="Release|x64">
+      <Configuration>Release</Configuration>
+      <Platform>x64</Platform>
+    </ProjectConfiguration>
+    <ProjectConfiguration Include="Debug|ARM64">
+      <Configuration>Debug</Configuration>
+      <Platform>ARM64</Platform>
+    </ProjectConfiguration>
+    <ProjectConfiguration Include="Release|ARM64">
+      <Configuration>Release</Configuration>
+      <Platform>ARM64</Platform>
+    </ProjectConfiguration>
+  </ItemGroup>
+  <PropertyGroup Label="Globals">
+    <VCProjectVersion>17.0</VCProjectVersion>
+    <ProjectGuid>{24EFD804-A2A4-5A5B-9E99-6A623C1C4046}</ProjectGuid>
+    <Keyword>Win32Proj</Keyword>
+    <RootNamespace>MachineTests</RootNamespace>
+    <WindowsTargetPlatformVersion>10.0</WindowsTargetPlatformVersion>
+    <ProjectSubType>NativeUnitTestProject</ProjectSubType>
+  </PropertyGroup>
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.Default.props" />
+  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Debug|x64'" Label="Configuration">
+    <ConfigurationType>DynamicLibrary</ConfigurationType>
+    <UseDebugLibraries>true</UseDebugLibraries>
+    <PlatformToolset>v145</PlatformToolset>
+    <CharacterSet>Unicode</CharacterSet>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Release|x64'" Label="Configuration">
+    <ConfigurationType>DynamicLibrary</ConfigurationType>
+    <UseDebugLibraries>false</UseDebugLibraries>
+    <PlatformToolset>v145</PlatformToolset>
+    <WholeProgramOptimization>true</WholeProgramOptimization>
+    <CharacterSet>Unicode</CharacterSet>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Debug|ARM64'" Label="Configuration">
+    <ConfigurationType>DynamicLibrary</ConfigurationType>
+    <UseDebugLibraries>true</UseDebugLibraries>
+    <PlatformToolset>v145</PlatformToolset>
+    <CharacterSet>Unicode</CharacterSet>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Release|ARM64'" Label="Configuration">
+    <ConfigurationType>DynamicLibrary</ConfigurationType>
+    <UseDebugLibraries>false</UseDebugLibraries>
+    <PlatformToolset>v145</PlatformToolset>
+    <WholeProgramOptimization>true</WholeProgramOptimization>
+    <CharacterSet>Unicode</CharacterSet>
+  </PropertyGroup>
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.props" />
+  <ImportGroup Label="ExtensionSettings">
+  </ImportGroup>
+  <ImportGroup Label="Shared">
+  </ImportGroup>
+  <ImportGroup Label="PropertySheets" Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">
+    <Import Project="$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props" Condition="exists('$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props')" Label="LocalAppDataPlatform" />
+  </ImportGroup>
+  <ImportGroup Label="PropertySheets" Condition="'$(Configuration)|$(Platform)'=='Release|x64'">
+    <Import Project="$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props" Condition="exists('$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props')" Label="LocalAppDataPlatform" />
+  </ImportGroup>
+  <ImportGroup Label="PropertySheets" Condition="'$(Configuration)|$(Platform)'=='Debug|ARM64'">
+    <Import Project="$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props" Condition="exists('$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props')" Label="LocalAppDataPlatform" />
+  </ImportGroup>
+  <ImportGroup Label="PropertySheets" Condition="'$(Configuration)|$(Platform)'=='Release|ARM64'">
+    <Import Project="$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props" Condition="exists('$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props')" Label="LocalAppDataPlatform" />
+  </ImportGroup>
+  <PropertyGroup Label="UserMacros" />
+  <PropertyGroup>
+    <OutDir>$(SolutionDir)$(Platform)\$(Configuration)$(CassoBuildFlavor)\</OutDir>
+    <IntDir>$(SolutionDir)$(Platform)\$(Configuration)$(CassoBuildFlavor)\obj\$(ProjectName)\</IntDir>
+  </PropertyGroup>
+  <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">
+    <ClCompile>
+      <PrecompiledHeader>Use</PrecompiledHeader>
+      <PrecompiledHeaderFile>Pch.h</PrecompiledHeaderFile>
+      <WarningLevel>Level3</WarningLevel>
+      <SDLCheck>true</SDLCheck>
+      <AdditionalIncludeDirectories>$(VCInstallDir)Auxiliary\VS\UnitTest\include;..\UnitTest;..\CassoEmuCore;..\CassoCore;..\CassoEmuCore\Ui\Chrome;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <PreprocessorDefinitions>_DEBUG;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <LanguageStandard>stdcpplatest</LanguageStandard>
+    </ClCompile>
+    <Link>
+      <SubSystem>Windows</SubSystem>
+      <AdditionalDependencies>winhttp.lib;wintrust.lib;crypt32.lib;runtimeobject.lib;bcrypt.lib;version.lib;%(AdditionalDependencies)</AdditionalDependencies>
+      <AdditionalLibraryDirectories>$(VCInstallDir)Auxiliary\VS\UnitTest\lib;%(AdditionalLibraryDirectories)</AdditionalLibraryDirectories>
+    </Link>
+  </ItemDefinitionGroup>
+  <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Release|x64'">
+    <ClCompile>
+      <PrecompiledHeader>Use</PrecompiledHeader>
+      <PrecompiledHeaderFile>Pch.h</PrecompiledHeaderFile>
+      <WarningLevel>Level3</WarningLevel>
+      <FunctionLevelLinking>true</FunctionLevelLinking>
+      <IntrinsicFunctions>true</IntrinsicFunctions>
+      <SDLCheck>true</SDLCheck>
+      <AdditionalIncludeDirectories>$(VCInstallDir)Auxiliary\VS\UnitTest\include;..\UnitTest;..\CassoEmuCore;..\CassoCore;..\CassoEmuCore\Ui\Chrome;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <PreprocessorDefinitions>NDEBUG;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <LanguageStandard>stdcpplatest</LanguageStandard>
+    </ClCompile>
+    <Link>
+      <SubSystem>Windows</SubSystem>
+      <EnableCOMDATFolding>true</EnableCOMDATFolding>
+      <OptimizeReferences>true</OptimizeReferences>
+      <AdditionalDependencies>winhttp.lib;wintrust.lib;crypt32.lib;runtimeobject.lib;bcrypt.lib;version.lib;%(AdditionalDependencies)</AdditionalDependencies>
+      <AdditionalLibraryDirectories>$(VCInstallDir)Auxiliary\VS\UnitTest\lib;%(AdditionalLibraryDirectories)</AdditionalLibraryDirectories>
+    </Link>
+  </ItemDefinitionGroup>
+  <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Debug|ARM64'">
+    <ClCompile>
+      <PrecompiledHeader>Use</PrecompiledHeader>
+      <PrecompiledHeaderFile>Pch.h</PrecompiledHeaderFile>
+      <WarningLevel>Level3</WarningLevel>
+      <SDLCheck>true</SDLCheck>
+      <AdditionalIncludeDirectories>$(VCInstallDir)Auxiliary\VS\UnitTest\include;..\UnitTest;..\CassoEmuCore;..\CassoCore;..\CassoEmuCore\Ui\Chrome;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <PreprocessorDefinitions>_DEBUG;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <LanguageStandard>stdcpplatest</LanguageStandard>
+    </ClCompile>
+    <Link>
+      <SubSystem>Windows</SubSystem>
+      <AdditionalDependencies>winhttp.lib;wintrust.lib;crypt32.lib;runtimeobject.lib;bcrypt.lib;version.lib;%(AdditionalDependencies)</AdditionalDependencies>
+      <AdditionalLibraryDirectories>$(VCInstallDir)Auxiliary\VS\UnitTest\lib;%(AdditionalLibraryDirectories)</AdditionalLibraryDirectories>
+    </Link>
+  </ItemDefinitionGroup>
+  <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Release|ARM64'">
+    <ClCompile>
+      <PrecompiledHeader>Use</PrecompiledHeader>
+      <PrecompiledHeaderFile>Pch.h</PrecompiledHeaderFile>
+      <WarningLevel>Level3</WarningLevel>
+      <FunctionLevelLinking>true</FunctionLevelLinking>
+      <IntrinsicFunctions>true</IntrinsicFunctions>
+      <SDLCheck>true</SDLCheck>
+      <AdditionalIncludeDirectories>$(VCInstallDir)Auxiliary\VS\UnitTest\include;..\UnitTest;..\CassoEmuCore;..\CassoCore;..\CassoEmuCore\Ui\Chrome;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <PreprocessorDefinitions>NDEBUG;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <LanguageStandard>stdcpplatest</LanguageStandard>
+    </ClCompile>
+    <Link>
+      <SubSystem>Windows</SubSystem>
+      <EnableCOMDATFolding>true</EnableCOMDATFolding>
+      <OptimizeReferences>true</OptimizeReferences>
+      <AdditionalDependencies>winhttp.lib;wintrust.lib;crypt32.lib;runtimeobject.lib;bcrypt.lib;version.lib;%(AdditionalDependencies)</AdditionalDependencies>
+      <AdditionalLibraryDirectories>$(VCInstallDir)Auxiliary\VS\UnitTest\lib;%(AdditionalLibraryDirectories)</AdditionalLibraryDirectories>
+    </Link>
+  </ItemDefinitionGroup>
+  <ItemGroup>
+    <ResourceCompile Include="..\UnitTest\EmuTests\DemoAssets.rc" />
+    <ResourceCompile Include="..\UnitTest\EmuTests\MachineConfigs.rc" />
+  </ItemGroup>
+  <ItemGroup>
+    <ClCompile Include="..\UnitTest\Pch.cpp">
+      <PrecompiledHeader Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">Create</PrecompiledHeader>
+      <PrecompiledHeader Condition="'$(Configuration)|$(Platform)'=='Release|x64'">Create</PrecompiledHeader>
+      <PrecompiledHeader Condition="'$(Configuration)|$(Platform)'=='Debug|ARM64'">Create</PrecompiledHeader>
+      <PrecompiledHeader Condition="'$(Configuration)|$(Platform)'=='Release|ARM64'">Create</PrecompiledHeader>
+    </ClCompile>
+    <ClCompile Include="..\UnitTest\EmuTests\TapeRecordingTests.cpp" />
+    <ClCompile Include="..\UnitTest\EmuTests\TapeRomLoadTests.cpp" />
+    <ClCompile Include="..\UnitTest\EmuTests\TapeTestEncoder.cpp" />
+    <ClCompile Include="..\UnitTest\EmuTests\DemoAssets.cpp" />
+    <ClCompile Include="..\UnitTest\EhmTestHelper.cpp" />
+    <ClCompile Include="..\UnitTest\ModuleSetup.cpp" />
+    <ClCompile Include="..\UnitTest\EmuTests\JoyportMachineTests.cpp" />
+    <ClCompile Include="..\UnitTest\EmuTests\Phase7IntegrationTests.cpp" />
+    <ClCompile Include="..\UnitTest\EmuTests\Apple2cBootTests.cpp" />
+    <ClCompile Include="..\UnitTest\EmuTests\AppleMouseTests.cpp" />
+    <ClCompile Include="..\UnitTest\EmuTests\Disk2RomSwapTests.cpp" />
+    <ClCompile Include="..\UnitTest\EmuTests\DiskRunnerFixtures.cpp" />
+    <ClCompile Include="..\UnitTest\EmuTests\ProDosVolumeFixtures.cpp" />
+    <ClCompile Include="..\UnitTest\EmuTests\FluxTestImages.cpp" />
+    <ClCompile Include="..\UnitTest\EmuTests\ComparisonTestImages.cpp" />
+    <ClCompile Include="..\UnitTest\EmuTests\InspectorTrackBuilder.cpp" />
+    <ClCompile Include="..\UnitTest\EmuTests\SharedImageRig.cpp" />
+    <ClCompile Include="..\UnitTest\EmuTests\FixtureProvider.cpp" />
+    <ClCompile Include="..\UnitTest\CassoLink\CassetteLinkTests.cpp" />
+    <ClCompile Include="..\UnitTest\DiskCheck\BootCheckTests.cpp" />
+    <ClCompile Include="..\UnitTest\CassoLink\CassoLinkBlockBootDiskTests.cpp" />
+    <ClCompile Include="..\UnitTest\CassoLink\CassoLinkBootDiskTests.cpp" />
+    <ClCompile Include="..\UnitTest\CassoLink\CassoLinkFaultTests.cpp" />
+    <ClCompile Include="..\UnitTest\CassoLink\FakeAppleContractTests.cpp" />
+    <ClCompile Include="..\UnitTest\CassoLink\CassoLinkSectorTests.cpp" />
+    <ClCompile Include="..\UnitTest\CassoLink\DiskDriverTimingTests.cpp" />
+    <ClCompile Include="..\UnitTest\CassoLink\KrunchProgramTests.cpp" />
+    <ClCompile Include="..\UnitTest\CassoLink\ModuleProgramTests.cpp" />
+    <ClCompile Include="..\UnitTest\CassoLink\CaptureModuleTests.cpp" />
+    <ClCompile Include="..\UnitTest\CassoLink\RawWriteModuleTests.cpp" />
+    <ClCompile Include="..\UnitTest\CassoLink\ProgramDriveTests.cpp" />
+    <ClCompile Include="..\UnitTest\CassoLink\ProgramKeyTests.cpp" />
+    <ClCompile Include="..\UnitTest\CassoLink\ProgramKrunchMapTests.cpp" />
+    <ClCompile Include="..\UnitTest\CassoLink\ProgramScreenTests.cpp" />
+    <ClCompile Include="..\UnitTest\CassoLink\PromptProbeTests.cpp" />
+    <ClCompile Include="..\UnitTest\CassoLink\CassoLinkSuperSerialTests.cpp" />
+    <ClCompile Include="..\UnitTest\CassoLink\CassoLinkOldApplesTests.cpp" />
+    <ClCompile Include="..\UnitTest\CassoLink\CassoLinkSccTests.cpp" />
+    <ClCompile Include="..\UnitTest\CassoLink\EmulatedCaptureTests.cpp" />
+    <ClCompile Include="..\UnitTest\CassoLink\SerialLoaderTests.cpp" />
+    <ClCompile Include="..\UnitTest\CassoLink\SessionDeadlineTests.cpp" />
+    <ClCompile Include="..\UnitTest\CassoLink\ShimTests.cpp" />
+    <ClCompile Include="..\UnitTest\CassoLink\CassoLinkNetworkTests.cpp" />
+    <ClCompile Include="..\UnitTest\CassoLink\SiderLinkTests.cpp" />
+    <ClCompile Include="..\UnitTest\CassoLink\UthernetBlockTests.cpp" />
+    <ClCompile Include="..\UnitTest\CassoLink\UthernetProgramTests.cpp" />
+    <ClCompile Include="..\UnitTest\EmuTests\OpenAppleResetTests.cpp" />
+    <ClCompile Include="..\UnitTest\EmuTests\GuestSession.cpp" />
+    <ClCompile Include="..\UnitTest\EmuTests\SuperSerialCardMachineTests.cpp" />
+    <ClCompile Include="..\UnitTest\EmuTests\SuperSerialCardFirmwareTests.cpp" />
+    <ClCompile Include="..\UnitTest\EmuTests\Apple2cPrinterPortTests.cpp" />
+    <ClCompile Include="..\UnitTest\EmuTests\TextScreenScraper.cpp" />
+    <ClCompile Include="..\UnitTest\EmuTests\TextScreenScraperTests.cpp" />
+    <ClCompile Include="..\UnitTest\EmuTests\KeystrokeInjector.cpp" />
+    <ClCompile Include="..\UnitTest\EmuTests\MachineIdle.cpp" />
+    <ClCompile Include="..\UnitTest\EmuTests\MemoryProbeHelpers.cpp" />
+    <ClCompile Include="..\UnitTest\EmuTests\Phase8IntegrationTests.cpp" />
+    <ClCompile Include="..\UnitTest\EmuTests\Phase11IntegrationTests.cpp" />
+    <ClCompile Include="..\UnitTest\EmuTests\BootRomDecoderTests.cpp" />
+    <ClCompile Include="..\UnitTest\EmuTests\BootDiskTests.cpp" />
+    <ClCompile Include="..\UnitTest\EmuTests\LaunchBootTests.cpp" />
+    <ClCompile Include="..\UnitTest\EmuTests\GuestVisibleBasicToolsTests.cpp" />
+    <ClCompile Include="..\UnitTest\EmuTests\BasicCorpusFixtureTests.cpp" />
+    <ClCompile Include="..\UnitTest\EmuTests\GuestVisibleJoyportTests.cpp" />
+    <ClCompile Include="..\UnitTest\EmuTests\DirectBootGuestTests.cpp" />
+    <ClCompile Include="..\UnitTest\EmuTests\GuestDiskAccessTests.cpp" />
+    <ClCompile Include="..\UnitTest\EmuTests\GuestFileTests.cpp" />
+    <ClCompile Include="..\UnitTest\EmuTests\GuestMerlinTests.cpp" />
+    <ClCompile Include="..\UnitTest\EmuTests\GuestSerialLoaderTests.cpp" />
+    <ClCompile Include="..\UnitTest\EmuTests\GuestStartupProgramTests.cpp" />
+    <ClCompile Include="..\UnitTest\EmuTests\BlankProDosBootTests.cpp" />
+    <ClCompile Include="..\UnitTest\EmuTests\Apple2cClosedAppleResetTests.cpp" />
+    <ClCompile Include="..\UnitTest\EmuTests\Apple2cPlusMachineTests.cpp" />
+    <ClCompile Include="..\UnitTest\EmuTests\Apple2cMemoryExpansionTests.cpp" />
+    <ClCompile Include="..\UnitTest\Floppy35Tests\DiskPortPowerOnTests.cpp" />
+    <ClCompile Include="..\UnitTest\BlockDeviceTests\HardDiskMachineTests.cpp" />
+    <ClCompile Include="..\UnitTest\BlockDeviceTests\CardBootTests.cpp" />
+    <ClCompile Include="..\UnitTest\EmuTests\ProDosGuestTests.cpp" />
+    <ClCompile Include="..\UnitTest\CassoExplorer\A2PicoCardTests.cpp" />
+    <ClCompile Include="..\UnitTest\EmuTests\GameBootTests.cpp" />
+    <ClCompile Include="..\UnitTest\EmuTests\DiskWritePathTests.cpp" />
+    <ClCompile Include="..\UnitTest\EmuTests\FiveAndThreeGuestReadTests.cpp" />
+    <ClCompile Include="..\UnitTest\EmuTests\GuestFluxTests.cpp" />
+    <ClCompile Include="..\UnitTest\EmuTests\GuestInspectorEditTests.cpp" />
+    <ClCompile Include="..\UnitTest\EmuTests\GuestSharedImageTests.cpp" />
+    <ClCompile Include="..\UnitTest\EmuTests\Pr3AuxClearTest.cpp" />
+    <ClCompile Include="..\UnitTest\EmuTests\EmuValidationSuiteTests.cpp" />
+    <ClCompile Include="..\UnitTest\EmuTests\EmbeddedMachineJson.cpp" />
+    <ClCompile Include="..\UnitTest\EmuTests\Machines\MachineModelTests.cpp" />
+    <ClCompile Include="..\UnitTest\EmuTests\TestMachine.cpp" />
+    <ClCompile Include="..\UnitTest\EmuTests\FixtureRomSource.cpp" />
+    <ClCompile Include="..\UnitTest\EmuTests\InlineWorkQueue.cpp" />
+    <ClCompile Include="..\UnitTest\EmuTests\ThreadAllocationCounter.cpp" />
+    <ClCompile Include="..\UnitTest\TestSystemState.cpp" />
+    <ClCompile Include="..\UnitTest\EmuTests\MachineHostLifecycleTests.cpp" />
+    <ClCompile Include="..\UnitTest\NetworkTests\FakeHostSocket.cpp" />
+    <ClCompile Include="..\UnitTest\NetworkTests\FakeHostNetwork.cpp" />
+    <ClCompile Include="..\UnitTest\NetworkTests\FakeHostNameLookup.cpp" />
+    <ClCompile Include="..\UnitTest\NetworkTests\DhcpTestPackets.cpp" />
+    <ClCompile Include="..\UnitTest\EmuTests\UthernetGuestTests.cpp" />
+    <ClCompile Include="..\UnitTest\Floppy35Tests\Floppy35BootTests.cpp" />
+    <ClCompile Include="..\UnitTest\Floppy35Tests\IdleDeviceCpuTests.cpp" />
+    <ClCompile Include="..\UnitTest\EmuTests\MemoryExpansionFirmwareTests.cpp" />
+    <ClCompile Include="..\UnitTest\EmuTests\TapeTurboLoadTests.cpp" />
+    <ClCompile Include="..\UnitTest\EmuTests\NibbleImageBootTests.cpp" />
+    <ClCompile Include="..\UnitTest\EmuTests\CrossFormatBootTests.cpp" />
+    <ClCompile Include="..\UnitTest\CassoLink\TrackMeasuresProgramTests.cpp" />
+    <ClCompile Include="..\UnitTest\DiskCheck\BootProbeRunTests.cpp" />
+    <ClCompile Include="..\UnitTest\EmuTests\MachineBootTests.cpp" />
+    <ClCompile Include="..\UnitTest\BlockDeviceTests\SiderBootTests.cpp" />
+    <ClCompile Include="..\UnitTest\EmuTests\AutoStateShellTests.cpp" />
+    <ClCompile Include="..\UnitTest\EmuTests\DebugEventLogsTests.cpp" />
+    <ClCompile Include="..\UnitTest\EmuTests\DebugEventRebuildTests.cpp" />
+    <ClCompile Include="..\UnitTest\EmuTests\DiskHistoryTests.cpp" />
+    <ClCompile Include="..\UnitTest\EmuTests\DiskProtectionHistoryTests.cpp" />
+    <ClCompile Include="..\UnitTest\EmuTests\FrameTimingTests.cpp" />
+    <ClCompile Include="..\UnitTest\EmuTests\HeatChannelHistoryTests.cpp" />
+    <ClCompile Include="..\UnitTest\EmuTests\HeatHistoryTests.cpp" />
+    <ClCompile Include="..\UnitTest\EmuTests\HeldInputReadTests.cpp" />
+    <ClCompile Include="..\UnitTest\EmuTests\HistoryScratchPictureTests.cpp" />
+    <ClCompile Include="..\UnitTest\EmuTests\HistorySeekCostTests.cpp" />
+    <ClCompile Include="..\UnitTest\EmuTests\HistoryThumbnailCostTests.cpp" />
+    <ClCompile Include="..\UnitTest\EmuTests\HistoryTraceTests.cpp" />
+    <ClCompile Include="..\UnitTest\EmuTests\KeyframeCaptureTests.cpp" />
+    <ClCompile Include="..\UnitTest\EmuTests\KeyframeQueueSeekTests.cpp" />
+    <ClCompile Include="..\UnitTest\EmuTests\MachineHostStateTests.cpp" />
+    <ClCompile Include="..\UnitTest\EmuTests\MachineRebootTests.cpp" />
+    <ClCompile Include="..\UnitTest\EmuTests\MachineRunCostTests.cpp" />
+    <ClCompile Include="..\UnitTest\EmuTests\MachineStateFileTests.cpp" />
+    <ClCompile Include="..\UnitTest\EmuTests\MachineStateGoldenTests.cpp" />
+    <ClCompile Include="..\UnitTest\EmuTests\MemoryExpansionHistoryTests.cpp" />
+    <ClCompile Include="..\UnitTest\EmuTests\ObserverSlotTests.cpp" />
+    <ClCompile Include="..\UnitTest\EmuTests\ProfileHistoryTests.cpp" />
+    <ClCompile Include="..\UnitTest\EmuTests\RecordingBufferTests.cpp" />
+    <ClCompile Include="..\UnitTest\EmuTests\ReplayOutputGateTests.cpp" />
+    <ClCompile Include="..\UnitTest\EmuTests\ReplayStopTests.cpp" />
+    <ClCompile Include="..\UnitTest\EmuTests\ReverseBasicBreakpointTests.cpp" />
+    <ClCompile Include="..\UnitTest\EmuTests\ReverseClockTests.cpp" />
+    <ClCompile Include="..\UnitTest\EmuTests\ReverseCommandTests.cpp" />
+    <ClCompile Include="..\UnitTest\EmuTests\ReverseContinueSpeedTests.cpp" />
+    <ClCompile Include="..\UnitTest\EmuTests\ReverseDebuggerEditTests.cpp" />
+    <ClCompile Include="..\UnitTest\EmuTests\ReverseDiskBreakpointTests.cpp" />
+    <ClCompile Include="..\UnitTest\EmuTests\ReverseHostTests.cpp" />
+    <ClCompile Include="..\UnitTest\EmuTests\ReverseNoCallerTests.cpp" />
+    <ClCompile Include="..\UnitTest\EmuTests\ReversePowerCycleReplayTests.cpp" />
+    <ClCompile Include="..\UnitTest\EmuTests\ReverseReplayTests.cpp" />
+    <ClCompile Include="..\UnitTest\EmuTests\ReverseSerialTests.cpp" />
+    <ClCompile Include="..\UnitTest\EmuTests\ReverseSerialLinkTests.cpp" />
+    <ClCompile Include="..\UnitTest\SerialTests\SerialAttachmentMachineTests.cpp" />
+    <ClCompile Include="..\UnitTest\SerialTests\SerialGuestTests.cpp" />
+    <ClCompile Include="..\UnitTest\SerialTests\FakeHostSerialPort.cpp" />
+    <ClCompile Include="..\UnitTest\SerialTests\FakeHostSerialPorts.cpp" />
+    <ClCompile Include="..\UnitTest\EmuTests\ReverseSessionStopTestTests.cpp" />
+    <ClCompile Include="..\UnitTest\EmuTests\ReverseStepOutSeekTests.cpp" />
+    <ClCompile Include="..\UnitTest\EmuTests\ReverseThunderClockTests.cpp" />
+    <ClCompile Include="..\UnitTest\EmuTests\SecondDiskCardHistoryTests.cpp" />
+    <ClCompile Include="..\UnitTest\EmuTests\SharedCheckpointTests.cpp" />
+    <ClCompile Include="..\UnitTest\EmuTests\SliceInputSampleTests.cpp" />
+    <ClCompile Include="..\UnitTest\EmuTests\TraceHistoryTests.cpp" />
+    <ClCompile Include="..\UnitTest\EmuTests\VideoScannerFloatingBusTests.cpp" />
+    <ClCompile Include="..\UnitTest\EmuTests\WrittenPageTests.cpp" />
+    <ClCompile Include="..\UnitTest\Floppy35Tests\Floppy35HistoryTests.cpp" />
+    <ClCompile Include="..\UnitTest\UiTests\CpuManagerPauseTests.cpp" />
+    <ClCompile Include="..\UnitTest\BlockDeviceTests\HardDiskAttachTests.cpp" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\Ehm\Ehm.vcxproj">
+      <Project>{5E1D2C3B-7A49-4F08-B6E1-2C8D9A0F4E71}</Project>
+    </ProjectReference>
+    <ProjectReference Include="..\CassoCore\CassoCore.vcxproj">
+      <Project>{B7E3F1A2-4C8D-4F5E-9A6B-1D2E3F4A5B6C}</Project>
+    </ProjectReference>
+    <ProjectReference Include="..\CassoEmuCore\CassoEmuCore.vcxproj">
+      <Project>{A1B2C3D4-E5F6-4A7B-8C9D-0E1F2A3B4C5D}</Project>
+    </ProjectReference>
+    <ProjectReference Include="..\Dxui\Dxui.vcxproj">
+      <Project>{C981717F-FA2A-4AEA-9AE6-FA36152C38E5}</Project>
+    </ProjectReference>
+  </ItemGroup>
+  <Import Project="..\CassoEmuCore\Shaders\Shaders.targets" />
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
+  <ImportGroup Label="ExtensionTargets">
+  </ImportGroup>
+</Project>
+
+
+
+

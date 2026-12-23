@@ -99,21 +99,27 @@ public:
     void     InsertFloppy35          (int slot, int drive, const std::string & path) override;
     void     EjectFloppy35           (int slot, int drive) override;
     HRESULT  AttachHardDisk          (int slot, int drive, const std::string & path) override;
-    HRESULT  SaveHardDiskAs          (int slot, int drive, const std::string & path) override;
+    HRESULT  SaveImageAs             (bool isHardDisk, int slot, int drive, const std::string & path) override;
 
     // A hard disk's image back on its file after the machine went on from
     // before an image change: saved with the machine, or an infobar that
     // offers to save the image to a new file when the file didn't reopen.
     // CPU thread.
     void     OnHardDiskReturned      (int slot, int drive, const std::string & path, HRESULT hr);
-    void     OnFloppy35Lost          (const std::string & path);
-    void     OnFloppy35Moved         (const std::string & path, const std::string & newPath);
 
     // The hard disks and 3.5-inch disks after a state is loaded, on the thread
-    // that loaded it. A disk whose file changed is posted to the UI thread for
-    // its prompt, and the answer comes back as IDM_DISK_RESOLVE_SAVED. One in
-    // memory or in a new file is reported in an infobar.
+    // that loaded it, and one whose file changed while the machine ran. A disk
+    // whose file changed is posted to the UI thread for its prompt, and the
+    // answer comes back as IDM_DISK_RESOLVE_SAVED. One in memory or in a new
+    // file is reported in an infobar.
     void     ReportRestoredImages    (const std::vector<struct RestoredImage> & images);
+    void     ReportImage             (const struct RestoredImage & image);
+
+    // Writes the hard disks and 3.5-inch disks to their files before a machine
+    // switch or at exit, and reports one that couldn't be saved. At exit the
+    // window is being destroyed, so a system box has the report.
+    void     FlushImages             ();
+    void     FlushImagesAtExit       ();
     void     AskAboutSavedChange     (const struct RestoredImage & image);
     HRESULT  ResolveSavedChange      (bool isHardDisk, int slot, int drive, int action, const std::string & path) override;
 
@@ -121,9 +127,10 @@ public:
     // as AppMessage::ShellHardDiskImage, which saves it with the machine.
     struct HardDiskImageChange
     {
-        int          slot  = 0;
-        int          drive = 0;
+        int          slot       = 0;
+        int          drive      = 0;
         std::string  path;
+        bool         isHardDisk = true;
     };
 
     // IDriveCommandSink
@@ -264,9 +271,9 @@ public:
     void  ShowChangeBanner (const ChangeNotice & notice);
     void  AskAboutChange   (const ChangeNotice & notice);
 
-    // The banner for a hard disk image whose file didn't reopen, with a
-    // Save as button. UI thread.
-    void  ShowHardDiskLostBanner (const HardDiskImageChange & lost);
+    // The banner for a disk whose file didn't reopen, with a Save as button.
+    // UI thread.
+    void  ShowLostImageBanner (const HardDiskImageChange & lost);
 
     // Non-modal notice over the running machine: a disk changed outside Casso.
     //
@@ -323,7 +330,7 @@ private:
     // Posts a hard disk's image to the UI thread, which saves it with the
     // machine, as AppMessage::ShellHardDiskImage. CPU thread.
     void  PostHardDiskImage  (int slot, int drive, const std::string & path);
-    void  PostHardDiskChange (AppMessage message, int slot, int drive, const std::string & path);
+    void  PostHardDiskChange (AppMessage message, const HardDiskImageChange & posted);
 
     // Reports a disk that is in memory, whose file is the one at `path`.
     void  ReportImageInMemory (bool isHardDisk, int slot, int drive, const std::string & path);
@@ -333,15 +340,26 @@ private:
 
     static std::wstring  GetUtf8FileName (const std::string & path);
 
-    // Opens the save dialog for a hard disk image whose file didn't reopen,
-    // and posts IDM_HARDDISK_SAVE_AS with the file picked. UI thread.
-    void  SaveLostHardDisk (int slot, int drive, const std::string & path);
+    // Opens the save dialog for a disk whose file didn't reopen, and posts
+    // IDM_HARDDISK_SAVE_AS with the file picked. UI thread.
+    void  SaveLostImage (const HardDiskImageChange & lost);
+
+    // The notice for a disk saved to a new file.
+    static std::wstring  FormatMoved (const struct RestoredImage & image);
 
     // Shows a dialog whose body is a caller-built panel rather than text runs,
     // for content a string cannot carry (here: an aligned figures table and a
     // warning banner).
     int   ShowSalvageDialog (const DialogDefinition & def,
                              std::unique_ptr<SalvageDialogContent> content);
+
+    //  What a disk without a file is saved as.
+    enum class LostDiskKind
+    {
+        Floppy525,
+        Floppy35,
+        HardDisk,
+    };
 
     // Asks where to save the contents of a disk whose file has gone.
     //
@@ -351,7 +369,7 @@ private:
     //
     // Returns false where the user cancelled, which is the same outcome as
     // declining: the drive is emptied either way and nothing is written.
-    bool  AskWhereToSaveLostDisk (const std::string & imagePath, std::wstring & outPath, bool isHardDisk = false);
+    bool  AskWhereToSaveLostDisk (const std::string & imagePath, std::wstring & outPath, LostDiskKind kind = LostDiskKind::Floppy525);
 
     //  Closes the change band and gives its height back to the picture.
     void  HideChangeBanner ();

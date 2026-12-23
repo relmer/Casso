@@ -301,7 +301,9 @@ private:
     static int            CountRead     (const FullSendDriveStatus & drive);
     void                  AddTimedLine  (const std::string & text, int drive = 0);
     std::string           GetNameNow    (const std::string & file) const;
-    static bool           ReplaceName   (std::string & ioText, const std::string & oldName, const std::string & newName);
+    std::set<std::string> GetLongNames  (const std::string & name) const;
+    static bool           ReplaceName   (std::string & ioText, const std::string & oldName, const std::string & newName, const std::set<std::string> & longNames);
+    static bool           IsInLongName  (const std::string & text, size_t at, const std::string & name, const std::set<std::string> & longNames);
     static bool           IsIdle        (FullSendActivity activity);
     void                  NoteIdle      ();
 

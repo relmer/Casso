@@ -806,7 +806,9 @@ Byte XebecS1410::WriteSectors (uint32_t sector, uint32_t count, size_t stride)
 
     hr = m_media.Flush();
 
-    if (FAILED (hr) && sense == kSenseNone)
+    //  When another program changed the file, the sectors are in memory, and
+    //  the user picks what to do with the disk.
+    if (FAILED (hr) && hr != HRESULT_FROM_WIN32 (ERROR_FILE_INVALID) && sense == kSenseNone)
     {
         sense = kSenseWriteFault;
     }

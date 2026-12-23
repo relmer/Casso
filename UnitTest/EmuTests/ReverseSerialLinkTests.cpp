@@ -870,7 +870,7 @@ namespace ReverseSerialLinkTestNs
             hr = MachineStateFile::Parse (bytes, contents, error);
             AssertSucceeded (hr, L"Parse");
 
-            hr = MachineStateFile::Apply (machine, contents, StateLoadKind::LoadedByUser, error);
+            hr = MachineStateFile::Apply (machine, contents, error);
             AssertSucceeded (hr, L"Apply");
 
             Assert::IsTrue  (client->destroyed, L"the real connection is closed");

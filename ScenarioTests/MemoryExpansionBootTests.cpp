@@ -2,14 +2,11 @@
 
 #include "AssetBootstrap.h"
 #include "EhmTestHelper.h"
-#include "FakeDiskFileIo.h"
 #include "GuestSession.h"
 #include "KeystrokeInjector.h"
 #include "TestMachine.h"
 #include "Core/TextEncoding.h"
-#include "Devices/BlockDevice/BlockDeviceCatalog.h"
 #include "Machines/Apple2/Common/MemoryExpansionCard.h"
-#include "Machines/Apple2/Common/ProDosSkeleton.h"
 #include "Machines/Apple2/Common/StockDisk800K.h"
 
 using namespace Microsoft::VisualStudio::CppUnitTestFramework;
@@ -23,9 +20,8 @@ using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 //  MemoryExpansionGuest
 //
 //  The ProDOS Users Disk booted to BASIC with a memory expansion card in the
-//  machine, and the checks each machine's tests make: ProDOS lists the RAM
-//  disk, a program saved to it loads back and runs, and the program is on it
-//  after a reset.
+//  machine, and the checks on it: ProDOS lists the RAM disk, a program saved to
+//  it loads back and runs, and the program is on it after a reset.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -38,7 +34,6 @@ public:
     static constexpr size_t        kMaxDevices  = 14;
     static constexpr uint64_t      kBootCycles  = 60'000'000ULL;
     static constexpr uint64_t      kResetCycles = 10'000'000ULL;
-    static constexpr const char *  kDiskPath    = "C:\\disks\\800k.po";
 
 
     //  A card of `memoryKB` in `slot`.
@@ -185,31 +180,10 @@ public:
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  MemoryExpansionBootTests
-//
-//  Casso's firmware on a ][+.
-//
-////////////////////////////////////////////////////////////////////////////////
-
-TEST_CLASS (MemoryExpansionBootTests)
-{
-public:
-
-    TEST_METHOD (Apple2Plus_ProDosUsesTheRamDisk)
-    {
-        MemoryExpansionGuest::AssertSlotCardWorks ("Apple2Plus", 4, 1024);
-    }
-};
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
 //  MemoryExpansionSizeBootTests
 //
-//  Casso's firmware at the largest size.
+//  Casso's firmware at the largest size. The unit suite's ProDosGuestTests has
+//  1 MB on a ][+, a //c and a //c Plus.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -220,97 +194,6 @@ public:
     TEST_METHOD (Apple2eEnhanced_ProDosUsesA8MBRamDisk)
     {
         MemoryExpansionGuest::AssertSlotCardWorks ("Apple2eEnhanced", 5, 8192);
-    }
-};
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  MemoryExpansionApple2cBootTests
-//
-//  The firmware in the //c's ROM 4 at the largest size. The unit suite's
-//  Apple2cMemoryExpansionTests has the other sizes, and no memory.
-//
-////////////////////////////////////////////////////////////////////////////////
-
-TEST_CLASS (MemoryExpansionApple2cBootTests)
-{
-public:
-
-    static void AssertBuiltInWorks (int memoryKB)
-    {
-        TestMachine  machine ("Apple2c", TestMachine::Video::Timed, [memoryKB] (MachineConfig & config) { config.memoryExpansionKB = memoryKB; });
-
-
-
-        MemoryExpansionGuest::BootFrom140K (machine);
-        MemoryExpansionGuest::AssertRamDiskWorks (machine, MemoryExpansionCard::kApple2cSlot, memoryKB);
-    }
-
-
-    TEST_METHOD (Apple2c_ProDosUsesA1024KRamDisk)
-    {
-        AssertBuiltInWorks (1024);
-    }
-};
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  MemoryExpansionApple2cPlusBootTests
-//
-//  The firmware in the //c Plus's ROM 5.
-//
-////////////////////////////////////////////////////////////////////////////////
-
-TEST_CLASS (MemoryExpansionApple2cPlusBootTests)
-{
-public:
-
-    TEST_METHOD (Apple2cPlus_ProDosUsesTheRamDisk)
-    {
-        constexpr int             kMemoryKB = 1024;
-        FakeDiskFileIo            io;
-        std::vector<Byte>         users     = GuestSession::RequireProDosUsersDisk();
-        std::vector<Byte>         proDosOrder (users.size());
-        std::vector<Byte>         image;
-
-
-
-        for (size_t i = 0; i < users.size(); i++)
-        {
-            proDosOrder[i] = users[ProDosSkeleton::GetBlockByteOffset ((int) (i / 512), i % 512)];
-        }
-
-        AssertSucceeded (StockDisk800K::Build (proDosOrder, image));
-
-        io.files[MemoryExpansionGuest::kDiskPath]  = image;
-        io.stamps[MemoryExpansionGuest::kDiskPath] = FileStamp { image.size(), 1 };
-
-        TestMachine  machine ("Apple2cPlus", TestMachine::Slots::AsShipped, {}, io,
-                              [] (MachineConfig & config, MachineBuildServices &)
-                              {
-                                  config.memoryExpansionKB = kMemoryKB;
-
-                                  for (PortConfig & port : config.ports)
-                                  {
-                                      if (port.name == "internal")
-                                      {
-                                          port.device = kpszApple35DriveDevice;
-                                          port.image  = MemoryExpansionGuest::kDiskPath;
-                                      }
-                                  }
-                              });
-
-        machine.PowerCycle();
-        MemoryExpansionGuest::BootToBasic (machine);
-        MemoryExpansionGuest::AssertRamDiskWorks (machine, MemoryExpansionCard::kApple2cSlot, kMemoryKB);
     }
 };
 

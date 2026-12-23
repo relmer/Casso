@@ -38,10 +38,4 @@ enum class ExternalChangeIntent
     //  image in a drive, and say what machine is running.
     InsertDisk,
     DescribeMachine,
-
-    //  The file was changed after a machine state with this disk was saved and
-    //  before the machine resumed. Used only inside the emulator, never valid
-    //  in a message. The file's contents are mounted with no question and no
-    //  notice, since nothing indicates what changed the file.
-    ChangedSinceSave,
 };

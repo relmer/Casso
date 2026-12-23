@@ -1769,6 +1769,30 @@ public:
 
 
 
+    //  Read again writes a sector image with the unreadable sectors as zeros,
+    //  which is what its button is for, so Automatic doesn't capture the disk
+    //  raw for them.
+    TEST_METHOD (ReadDisk_AutomaticWithBlankSectors_IsASectorImage_NotARawCapture)
+    {
+        Rig                        rig;
+        FullSendProtectionChoices  choices;
+
+        choices.volumeWoz    = false;
+        rig.apple.badSectors = { { 3, 5 } };
+        rig.Start();
+
+        auto  read = rig.Finish (rig.session->ReadDisk (1, "blank", true, false, choices));
+
+        AssertSucceeded (read->result);
+        Assert::AreEqual (size_t (1), read->unreadable.size());
+        Assert::AreEqual (std::string ("blank.dsk"), read->imagePath, L"not a .woz");
+        Assert::IsTrue   (rig.fileIo.files.find ("blank.dsk") != rig.fileIo.files.end());
+        Assert::IsTrue   (rig.fileIo.files.find ("blank.dsk.unreadable.txt") != rig.fileIo.files.end(), L"with the list of its unreadable sectors");
+    }
+
+
+
+
     //  Each Read sectors request for `track`, in the order received.
     static std::vector<std::vector<Byte>>  GetTrackRequests (FakeApple & apple, int track)
     {

@@ -106,7 +106,9 @@ Entries before versioning was introduced use dates only.
 - GH #204: Capture plain 13-sector disks, and disks Casso formatted, over CassoLink with far fewer reads.
 - Rename a disk image's reads file with it, and update the Full Send list and
   manifest to match.
-- Hide the Full Send folder's manifest file.
+- Move or copy a disk image's Full Send manifest rows and reads file with it to
+  another folder.
+- Hide the Full Send folder's manifest file when it is created.
 - Name a raw capture's reads file `foo.reads` instead of `foo.woz.reads`.
 
 ### Fixed
@@ -153,6 +155,16 @@ Entries before versioning was introduced use dates only.
   Ultima IV, which could fail to boot though the floppy did.
 - Fix raw writes that started inside a sector, which broke the sector at the
   start of the track.
+- Fix raw writes of 13-sector disks, and of tracks with short sectors, that
+  could start inside a sector or cut bytes from the end of the track.
+- Fix Full Send so that it waits for a new image's boot check when the image
+  has the name of one booted earlier in the session.
+- Fix raw captures that left out a damaged track whose sectors read differently
+  on every turn.
+- Fix Read again with Automatic protection on, so that it saves a sector image
+  with the unreadable sectors as zeros. It captured the disk raw instead.
+- Fix raw writes of Ultima IV that could start inside a sector on a drive that
+  turns fast.
 - Switch to the tab already open on a folder or disk image when a command
   line, a copied folder, or a shell folder name opens it, instead of adding
   another tab.
@@ -216,6 +228,15 @@ Entries before versioning was introduced use dates only.
 - Fix scrolling to the end of a folder grouped by date.
 - Fix high CPU use and jerky window drags with a large file in the preview.
 - Stop the status bar shimmer while a transfer window is open.
+- Rename another disk's leftover `.reads` file to `name (2).reads` when a raw
+  capture is renamed to its name, so a capture isn't paired with another
+  disk's reads.
+- Fix problem reports about a sector image that included the reads of a raw
+  capture with the same name.
+- Fix a rename that also changed any longer file name ending with the old name
+  in the Full Send window's activity.
+- Fix boot results that were set on a renamed image when a new image was saved
+  with its old name.
 
 #### CassoCli
 

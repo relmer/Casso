@@ -352,7 +352,7 @@ bool WinDbgParser::TryFindExclusion (const std::string & name, const WinDbgExclu
 
     for (const WinDbgExclusion & entry : s_kExclusions)
     {
-        if (family != nullptr && entry.family == family)
+        if (family != nullptr && std::string_view (entry.family) == family)
         {
             exclusion = &entry;
             return true;

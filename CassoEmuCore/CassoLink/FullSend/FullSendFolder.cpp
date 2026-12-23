@@ -44,14 +44,15 @@ FullSendFolder::FullSendFolder (IDiskFileIo & fileIo, std::string path, std::str
 //  FullSendFolder::Load
 //
 //  The manifest as the folder has it, under its old name when only that is
-//  there, which is renamed. A manifest that cannot be parsed is never
-//  overwritten, and the folder is damaged.
+//  there, which is renamed, and hidden as a new manifest is. A manifest that
+//  cannot be parsed is never overwritten, and the folder is damaged.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 HRESULT FullSendFolder::Load()
 {
     HRESULT                      hr         = S_OK;
+    HRESULT                      hideHr     = S_OK;
     std::string                  path       = GetPath (FullSendManifest::kFileName);
     std::string                  legacy     = GetPath (FullSendManifest::kLegacyFileName);
     std::lock_guard<std::mutex>  folderLock { GetLock() };
@@ -63,6 +64,9 @@ HRESULT FullSendFolder::Load()
     {
         hr = m_fileIo.RenameWithoutReplacing (legacy, path);
         CHRF (hr, m_damaged = true);
+
+        hideHr = m_fileIo.SetHidden (path, true);
+        IGNORE_RETURN_VALUE (hideHr, S_OK);
 
         exists = true;
     }
@@ -551,6 +555,28 @@ const FullSendRow * FullSendFolder::FindWithImage (const RowMatch & matches)
 std::string FullSendFolder::GetPath (const std::string & file) const
 {
     return (std::filesystem::path (m_path) / file).string();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  FullSendFolder::IsRawCapture
+//
+//  Whether an image's extension is a raw capture's. Only a raw capture has a
+//  reads file: foo.reads is for foo.woz, not for a foo.dsk beside it.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool FullSendFolder::IsRawCapture (const std::string & image)
+{
+    std::string  extension = std::filesystem::path (image).extension().string();
+
+
+
+    return _stricmp (extension.c_str(), kRawExtension) == 0;
 }
 
 

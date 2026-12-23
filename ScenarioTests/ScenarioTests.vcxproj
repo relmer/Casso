@@ -198,11 +198,6 @@
     <ClCompile Include="FileSystemVerdictTests.cpp" />
     <ClCompile Include="Rw18RealDiskTests.cpp" />
     <ClCompile Include="FullSendFileSystemCheckTests.cpp" />
-    <ClCompile Include="GuestVisibleBasicTests.cpp" />
-    <ClCompile Include="GuestVisibleBootTests.cpp" />
-    <ClCompile Include="GuestVisibleDirectBootTests.cpp" />
-    <ClCompile Include="GuestVisiblePlacementTests.cpp" />
-    <ClCompile Include="GuestVisibleProDosTextTests.cpp" />
     <ClCompile Include="CassoExplorerFileContentsTests.cpp" />
     <ClCompile Include="CassoExplorerShellSearchTests.cpp" />
     <ClCompile Include="ArchiveTests.cpp" />
@@ -229,6 +224,10 @@
     <ClCompile Include="CaptureCardDosTests.cpp" />
     <ClCompile Include="CaptureProgramScenarioTests.cpp" />
     <ClCompile Include="CassoLinkCaptureTests.cpp" />
+    <ClCompile Include="CassoLinkCaptureBootTests.cpp" />
+    <ClCompile Include="CassoLinkCaptureAngleTests.cpp" />
+    <ClCompile Include="CassoLinkCaptureAlignTests.cpp" />
+    <ClCompile Include="CaptureBootHelper.cpp" />
     <ClCompile Include="CassoLinkHardwareTests.cpp" />
     <ClCompile Include="VisiCalcTests.cpp" />
     <ClCompile Include="PartitionTests.cpp" />
@@ -238,10 +237,6 @@
     <ClCompile Include="FolderWatcherTests.cpp" />
     <ClCompile Include="HostAccessJunctionTests.cpp" />
     <ClCompile Include="SharedPrefsFileTests.cpp" />
-    <ClCompile Include="GuestVisibleDiskAccessTests.cpp" />
-    <ClCompile Include="GuestVisibleInspectorEditTests.cpp" />
-    <ClCompile Include="GuestVisibleSharedImageTests.cpp" />
-    <ClCompile Include="GuestVisibleFluxTests.cpp" />
     <ClCompile Include="IdleHistoryRateTests.cpp" />
     <ClCompile Include="HistoryRateTests.cpp" />
     <ClCompile Include="LongRunReplayTests.cpp" />
@@ -265,7 +260,6 @@
     <ClCompile Include="TcpStreamTests.cpp" />
     <ClCompile Include="CassoLinkWin32SeamTests.cpp" />
     <ClCompile Include="HostFirewallTests.cpp" />
-    <ClCompile Include="GuestVisibleApple2cSerialTests.cpp" />
     <ClCompile Include="GuestVisibleKermitTests.cpp" />
     <ClCompile Include="GuestVisibleMerlinTests.cpp" />
     <ClCompile Include="GuestVisiblePascalTests.cpp" />
@@ -296,7 +290,6 @@
     <ClCompile Include="NoSlotClockBootTests.cpp" />
     <ClCompile Include="MemoryExpansionBootTests.cpp" />
     <ClCompile Include="Apple2cSelfTestTests.cpp" />
-    <ClCompile Include="ProDosDeleteBootTests.cpp" />
     <ClCompile Include="ProDosFileDateTests.cpp" />
     <ClCompile Include="BlockDeviceBootTests.cpp" />
     <ClCompile Include="SiderCommandLog.cpp" />
@@ -309,6 +302,8 @@
     <ClCompile Include="Woz35FileTests.cpp" />
   </ItemGroup>
   <ItemGroup>
+    <ClInclude Include="CaptureBootHelper.h" />
+    <ClInclude Include="DelayedByteStream.h" />
     <ClInclude Include="EmulatorLink.h" />
     <ClInclude Include="SiderCommandLog.h" />
     <ClInclude Include="PacedRun.h" />

@@ -34,8 +34,26 @@ public:
     //  The disk is in memory, and its writes don't go to a file.
     virtual bool                 IsInMemory   () const = 0;
 
+    //  Whether another program changed or removed the disk's file since the
+    //  disk was last on it. False for a disk in memory.
+    virtual bool     HasChangedOnHost () = 0;
+    virtual bool     HasPendingWrites () const = 0;
+
+    //  Whether the drive had all of the disk in memory before the file
+    //  changed. When it didn't, the rest is read from the changed file.
+    virtual bool     IsWhole          () const = 0;
+
     //  Writes pending changes to the disk's file.
     virtual HRESULT  Flush         () = 0;
+
+    //  The same, before the disk is taken out of the drive. When the file changed or
+    //  can't be written, the disk is saved to a new file beside it, at
+    //  `outNewPath`, which is empty otherwise.
+    virtual HRESULT  FlushOrSaveBeside (IDiskFileIo & fileIo, std::string & outNewPath) = 0;
+
+    //  Takes the disk off its file, with its pending writes, so it is as
+    //  MountSaved makes it. ReturnSavedToFile puts it back.
+    virtual HRESULT  MoveToMemory      (IDiskFileIo & fileIo) = 0;
 
     //  The disk, without its slot and drive. Its image is packed once, and
     //  again only after the image changes.
@@ -62,4 +80,7 @@ public:
     //  A disk in memory saved to a new file beside its file, which its writes
     //  go to from then on.
     virtual HRESULT  SaveBesideFile    (IDiskFileIo & fileIo, std::string & outNewPath) = 0;
+
+    //  The same, to the new file at `path`.
+    virtual HRESULT  SaveToFile        (IDiskFileIo & fileIo, const std::string & path, std::wstring & outError) = 0;
 };

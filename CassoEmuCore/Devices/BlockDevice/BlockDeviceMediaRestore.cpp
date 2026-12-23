@@ -251,6 +251,8 @@ HRESULT BlockDeviceMedia::ReturnSavedToFile (IDiskFileIo & fileIo, const WritePr
 
     CBREx (m_isInMemoryCopy, HRESULT_FROM_WIN32 (ERROR_INVALID_STATE));
 
+    protect.userSetting = m_protect.userSetting;
+
     hr = BlockImageFile::Open (fileIo, m_path, file, error);
     CHR (hr);
 
@@ -361,6 +363,8 @@ HRESULT BlockDeviceMedia::PutOnFile (IDiskFileIo & fileIo, std::unique_ptr<Block
     m_isInMemoryCopy = false;
     m_pathKey        = key;
 
+    ReadWhole();
+
 Error:
     if (FAILED (hr) && isClaimed)
     {
@@ -412,6 +416,83 @@ Error:
         IGNORE_RETURN_VALUE (hrRemove, S_OK);
     }
 
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BlockDeviceMedia::FlushOrSaveBeside
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT BlockDeviceMedia::FlushOrSaveBeside (IDiskFileIo & fileIo, std::string & outNewPath)
+{
+    HRESULT  hr = Flush();
+
+
+
+    outNewPath.clear();
+
+    if (FAILED (hr))
+    {
+        hr = SaveBesideFile (fileIo, outNewPath);
+    }
+
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BlockDeviceMedia::MoveToMemory
+//
+//  Blocks the guest never read come from the file as it is now. When they
+//  can't be read, the media is on its file.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT BlockDeviceMedia::MoveToMemory (IDiskFileIo & fileIo)
+{
+    HRESULT                                   hr         = S_OK;
+    bool                                      isAttached = IsAttached();
+    bool                                      released   = false;
+    ImageIdentity                             identity;
+    std::shared_ptr<const std::vector<Byte>>  blocks;
+
+
+
+    (void) fileIo;
+
+    CBREx (isAttached, HRESULT_FROM_WIN32 (ERROR_NOT_READY));
+    BAIL_OUT_IF (m_isInMemoryCopy, S_OK);
+
+    hr = m_source->GetAttachedBlocks (blocks);
+    CHR (hr);
+
+    identity = m_source->GetFileIdentity();
+
+    if (identity.recorded)
+    {
+        m_fileIdentity = identity;
+    }
+
+    m_source         = std::make_unique<MemoryBlockSource> (std::move (blocks));
+    m_isInMemoryCopy = true;
+
+    released = ChangeClaim (m_pathKey, false);
+    IGNORE_RETURN_VALUE (released, false);
+
+    m_pathKey.clear();
+    m_packed.reset();
+
+Error:
     return hr;
 }
 

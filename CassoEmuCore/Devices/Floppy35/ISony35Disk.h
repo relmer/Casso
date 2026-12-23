@@ -67,6 +67,12 @@ public:
     //  the earlier path loads too.
     virtual HRESULT  SaveToNewFile (IDiskFileIo & fileIo, const std::string & path) = 0;
 
+    //  Takes the disk off its file, with the writes the file doesn't have.
+    virtual HRESULT  MoveToMemory  (IDiskFileIo & fileIo) = 0;
+
+    //  Whether the disk has writes that its file doesn't.
+    virtual bool     HasPendingWrites () const = 0;
+
     //  Whether another program changed the disk's file since the disk was
     //  read from it or last written to it.
     virtual bool     HasChangedOnHost () = 0;

@@ -411,7 +411,7 @@ namespace DebuggerTests
 
             for (const DebuggerWalkthroughTopics::Step & step : heatMap)
             {
-                auto  found = std::ranges::find_if (general, [&] (const DebuggerWalkthroughTopics::Step & each) { return each.title == step.title && each.body == step.body; });
+                auto  found = std::ranges::find_if (general, [&] (const DebuggerWalkthroughTopics::Step & each) { return std::wstring_view (each.title) == step.title && std::wstring_view (each.body) == step.body; });
 
                 Assert::IsTrue (found != general.end(), step.title);
                 Assert::IsTrue (found->topic == DebuggerTopic::HeatMap);
