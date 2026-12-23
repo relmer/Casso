@@ -48,7 +48,7 @@ std::vector<SlotEdit::Problem> SlotEdit::Validate() const
 
     if (now.hpMost != was.hpMost && (now.hpMost < W::kHpMostMin || now.hpMost > W::kHpMax))
     {
-        problems.push_back ({ SlotField::HpMost, -1, std::format (L"Enter the most hit points from {} to {}.", W::kHpMostMin, NumberFormat::FormatInteger (W::kHpMax)) });
+        problems.push_back ({ SlotField::HpMost, -1, std::format (L"Enter the maximum hit points from {} to {}.", W::kHpMostMin, NumberFormat::FormatInteger (W::kHpMax)) });
     }
 
     if (hasHpChange && (now.hpLeft < 0 || now.hpLeft > now.hpMost))

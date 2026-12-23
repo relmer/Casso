@@ -204,6 +204,7 @@ struct Run
     bool          underline = false;
     RunColor      color     = RunColor::Text;
     uint32_t      swatch    = 0;
+    std::wstring  tip;                          // hover text on screen, or empty for none
 
     bool  operator== (const Run &) const = default;
 };
@@ -248,6 +249,8 @@ struct Paragraph
     bool                                canZoom    = false;             // the wheel zooms the picture and a drag pans it
     bool                                isLegend   = false;             // each run is an entry, laid out in columns as many as fit
     bool                                hasRule    = false;             // a horizontal line under the paragraph
+    std::vector<Run>                    shortRuns;                      // in place of the runs when they don't fit on a line; empty for none
+    int                                 cellRuns   = 0;                 // how many of the first runs repeat a record's cells
     std::shared_ptr<const RecordTable>  table;
 
     bool  operator== (const Paragraph &) const = default;               //  The tip of the cell at a pixel of the picture, or nullptr.
@@ -276,6 +279,12 @@ struct Paragraph
 //  character's inventory. The title, when there is one, is a bold heading
 //  above either form, with a rule under it above the cards.
 //
+//  Between those widths, a record is a line with its first cell, then its
+//  other cells as fields. A record's heading replaces that line, and the
+//  columns in notInFields, in the heading or a detail, aren't repeated as
+//  fields under it. A table has every column, so it omits the first
+//  cellRuns runs of a detail, which repeat them.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 struct RecordTable
@@ -285,6 +294,7 @@ struct RecordTable
         std::vector<Run>        cells;
         std::vector<Paragraph>  card;
         std::vector<Paragraph>  details;
+        std::vector<Run>        heading;
 
         bool  operator== (const Record &) const = default;
     };
@@ -292,6 +302,7 @@ struct RecordTable
     std::wstring               title;
     std::vector<std::wstring>  headings;
     std::vector<Record>        records;
+    std::set<size_t>           notInFields;
 
     bool  operator== (const RecordTable &) const = default;
 };

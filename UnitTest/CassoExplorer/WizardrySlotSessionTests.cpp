@@ -134,7 +134,7 @@ public:
         Assert::AreEqual (0, session.CountChanged());
         Assert::IsFalse  (session.CanCommit());
         Assert::AreEqual (std::wstring(), session.GetDiscardQuestion());
-        Assert::AreEqual (std::wstring (L"Equipped:\nPOTION OF MILK\n\nCarried:\nACORN"), session.GetItems (kFirst).GetText());
+        Assert::AreEqual (std::wstring (L"Equipped:\nPotion of Milk\n\nCarried:\nAcorn"), session.GetItems (kFirst).GetText());
         Assert::IsTrue   (session.GetItems (kUnused).IsEmpty());
         Assert::AreEqual (std::wstring (L"Level 5, on level 10, 9 east, 5 north, facing South"), session.DescribeSlot (kSecond));
         Assert::AreEqual (std::wstring (L"Free"), session.DescribeSlot (kUnused));
@@ -153,7 +153,7 @@ public:
 
     TEST_METHOD (SetNumber_EachField_HasItsRange)
     {
-        AssertNumber (SlotField::HpMost,       -1, L"9999",         L"10000",         L"Enter the most hit points from 1 to 9,999.");
+        AssertNumber (SlotField::HpMost,       -1, L"9999",         L"10000",         L"Enter the maximum hit points from 1 to 9,999.");
         AssertNumber (SlotField::HpLeft,       -1, L"0",            L"11",            L"Enter the hit points left from 0 to 10.");
         AssertNumber (SlotField::Age,          -1, L"629",          L"630",           L"Enter an age from 14 to 629 years.");
         AssertNumber (SlotField::Age,          -1, L"14",           L"13",            L"Enter an age from 14 to 629 years.");

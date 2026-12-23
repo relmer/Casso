@@ -336,7 +336,7 @@ public:
         host->Finish();
 
         Assert::IsTrue   (HasText (host->fixture.preview, L"Out, in the maze"));
-        Assert::IsTrue   (HasText (host->fixture.preview, L"LONG SWORD"));
+        Assert::IsTrue   (HasText (host->fixture.preview, L"Long Sword"));
         Assert::AreEqual ((size_t) 2, CountPictures (host->fixture.preview), L"a map for each group of blocks");
     }
 

@@ -59,7 +59,7 @@ public:
     //  Every mouse event in the window: a move over a document's picture with
     //  tips, such as a Wizardry map, puts up the tip of the cell under the
     //  pointer, and any other event hides it.
-    void            UpdatePictureTipAt    (const DxuiMouseEvent & ev);
+    void            UpdateTipAt           (const DxuiMouseEvent & ev);
 
     //  The width a document's record tables are drawn as tables from;
     //  narrower, they are fields or cards.

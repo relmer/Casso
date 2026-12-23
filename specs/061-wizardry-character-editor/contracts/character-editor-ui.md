@@ -20,12 +20,13 @@ N, X, Y, NAME, and FILE in a string below are values filled in at run time. The 
 
 - Title: "Wizardry I: Proving Grounds of the Mad Overlord", "Wizardry II: The Knight of Diamonds", "Wizardry III: Legacy of Llylgamyn", or "Wizardry V: Heart of the Maelstrom". For a scenario with another name, "Wizardry: " and the name in the file.
 - Heading of the roster: "Saved game: 1 character", or "Saved game: N characters".
-- Columns: Name, Level, Race, Class, Alignment, Status, Hit points, Age, Gold, Experience. In a narrow preview, the labels are Level, Status, HP, Age, Gold, and Exp. With no characters: "No characters."
+- Columns: Name, Level, Race, Class, Alignment, Status, Hit points, Age, Gold, Experience. In a narrower preview, each character has a line with the name in bold, then the alignment, race, class, and level in italics, as "GOLF   Neutral Human Thief, level 5". The other columns are fields under it, and the narrowest preview has the labels Status, HP, and Gold. The age and experience are on the line after the attributes, as "Age 19   Exp 26", and aren't repeated under a table. With no characters: "No characters."
 - The races, classes, alignments, and statuses of Wizardry V: "No race", "Human", "Elf", "Dwarf", "Gnome", "Hobbit"; "Fighter", "Mage", "Priest", "Thief", "Bishop", "Samurai", "Lord", "Ninja"; "Unaligned", "Good", "Neutral", "Evil"; "OK", "Afraid", "Asleep", "Paralyzed", "Stoned", "Dead", "Ashes", "Lost". The other games' are read from the scenario file.
 - Lines under a character: a label with no colon at the same indent as the labels on the line above it, and its value in the next column, where "Race", "Status", and "Gold" start when the fields are in columns. A long value wraps under its first character. A tab separates the label and the value in copied text.
-- Items: in Wizardry I, II, III, and V, the labels "Equipped" and "Carried", each with its items on the same line and a comma between them, as "SILVER GLOVES, RING OF HEALING", or "None" for an empty list. An item is the name, or "Item N" for one with no name, then "cursed" or "unidentified", each with a symbol before it. The lines are omitted when Wizardry V's item names can't be read.
+- Items: in Wizardry I, II, III, and V, the labels "Equipped" and "Carried", each with its items on the same line and a comma between them, as "Silver Gloves, Ring of Healing", or "None" for an empty list. An item is the name, with a capital for each word in place of the game's capitals, or "Item N" for one with no name, then "cursed" or "unidentified", each with a symbol before it. The lines are omitted when Wizardry V's item names can't be read.
+- Attributes: the first line under every character, and under a Wizardry IV saved game, with no label and across the whole width, as "Strength 16   I.Q. 9   Piety 6   Vitality 8   Agility 11   Luck 18". The values are bold and in the highlight color. When a character's line doesn't fit, every line has the labels "Str", "I.Q.", "Pie", "Vit", "Agi", and "Luc".
 - Awards in Wizardry I, II, and III: a line before the items, only for a character with an award, with the label "Awards" and the value "> (completed Wizardry I), K (Knight of Llylgamyn)". The texts are in Awards under Dialog.
-- Marks in Wizardry V: a line before the items for every character, with the label "Marks" and the value "20,034 (monsters killed) · Rip: 3 (deaths)".
+- Marks in Wizardry V: a line before the items for every character, on the line of the age and experience, as "Marks 20,034   RIP 3". The tooltip of "Marks" and its number is "Monsters killed", and of "RIP" and its number "Deaths".
 - Status in Wizardry I, II, and III: "In a party" for the in-maze flag with no maze level, and "Out, in the maze" for the flag with a maze level. A dead party's flag is clear, so the column has the status of each member.
 - Status in Wizardry V: "Out, in the maze" for a character with a square in the maze, except a dead one or ashes. There is no "In a party". In every game, the name of a dead character or ashes is red.
 - The party's line: "Party: Level 1, 3 east, 0 north". With more than one party, a line for each, numbered in the order of their levels and squares: "Party 1: Level 1, 3 east, 0 north".
@@ -61,7 +62,7 @@ Right, top to bottom:
 | Label         | Control                                                      |
 |---------------|--------------------------------------------------------------|
 | (header)      | Read-only text: the name, "Level N", "Experience N", and a line with the alignment, race, and class. Button "Level up..." |
-| (awards)      | Read-only, under the header, as "Awards: > (completed Wizardry I)", or "Awards: None". In Wizardry V, "Marks: 12 (monsters killed) · Rip: 1 (deaths)" |
+| (awards)      | Read-only, under the header, as "Awards: > (completed Wizardry I)", or "Awards: None". In Wizardry V, "Marks: 12 (monsters killed) · RIP: 1 (deaths)" |
 | Attributes    | Six number edits: Strength, I.Q., Piety, Vitality, Agility, Luck |
 | Condition     | The heading of the rows from Status to Password              |
 | Status        | Drop-down of the game's status names                         |
@@ -73,7 +74,7 @@ Right, top to bottom:
 | Password      | Masked edit, "Show" check box, "Clear" button. The password can be typed only with Show checked |
 | Spells        | Grid of spell points, a line of known spells, and the button "Spell book..." |
 | Abilities     | Read-only lines                                              |
-| Equipped      | Read-only, by name, as "LONG SWORD (cursed), HELM", or "None". Button "All items..." |
+| Equipped      | Read-only, by name, as "Long Sword (cursed), Helm", or "None". Button "All items..." |
 | Carried       | Read-only, by name, as "ARMOR (unidentified)", or "None"     |
 | Location      | Text: "In town", the place in the maze such as "Level 2, 3 east, 2 north", "Level 2" for Wizardry V without the level's disk side, "In a party", "Out", or "Unreachable", plus the button "Return to town" for a character who is out, or "Join party..." for one in town |
 | (note)        | Warnings and validation messages                             |
@@ -82,7 +83,7 @@ The rows of the abilities, the items, and the note are as high as their text, an
 
 The buttons beside and under the fields have one width and height, wide enough for the longest label. Undo changes, OK, and Cancel have the standard size.
 
-All items... opens a message box, "NAME: Items", with "Equipped:" and "Carried:", each with a line for each item under it, as "LONG SWORD (cursed)", or "None". Without Wizardry V's item names, a line is "Item 7". Button: OK. All items... is always displayed, so the Tab order is the same for every character. It is disabled, and skipped by Tab, only for a character with no items.
+All items... opens a message box, "NAME: Items", with "Equipped:" and "Carried:", each with a line for each item under it, as "Long Sword (cursed)", or "None". Without Wizardry V's item names, a line is "Item 7". Button: OK. All items... is always displayed, so the Tab order is the same for every character. It is disabled, and skipped by Tab, only for a character with no items.
 
 Level and experience are read-only, and change through the Level dialog. When the experience table can't be read, "Level up..." is disabled, with the tooltip "The scenario has no experience table."
 
@@ -127,8 +128,9 @@ The row has room for two lines, and Wizardry V's has one. It can't be edited.
 
 ### Spells
 
+- The heading of the section is "Spells (casts left / max)".
 - The grid has the heading "Spell level" with 1 to 7, and the rows "Mage" and "Priest". A cell is the points left over the most, as "3/5", or "-" for a level the character can't cast.
-- The line under it: "Knows no spells", "Knows 1 spell: X", or "Knows 3 spells: X, Y, Z". With a cell selected: "Mage level 2: X, Y", or "Mage level 2: none known".
+- The line under it: "Knows no spells", "Knows 1 spell: X", or "Knows 3 spells: X, Y, Z". With a cell selected: "Mage level 2, 3 of 5 casts left: X, Y", or "Mage level 2: none known" for a level the character can't cast.
 
 ### Abilities
 
@@ -150,7 +152,7 @@ A value that is the same as on the disk is valid, and has no message.
 - "Enter a whole number."
 - "Use up to 15 letters, digits, spaces, or punctuation marks."
 - "The character's class doesn't allow this alignment."
-- "Enter the most hit points from 1 to 9,999."
+- "Enter the maximum hit points from 1 to 9,999."
 - "Enter the hit points left from 1 to N.", or "from 0 to N" for a Lost character, or for a living one with 0 on the disk that wasn't edited. None for Dead or Ashes
 - "Enter an age from 14 to 99 years."
 - "Enter gold from 0 to 999,999,999,999."
@@ -174,7 +176,7 @@ Title: "NAME: Join party"
 - A line under the list with the reason a party can't be joined: "This party is unreachable in the game.", "No square is saved for this party.", "Five characters are already in this room." in Wizardry I, II, and III, or "The party is full." The row is muted and OK is disabled.
 - At the right, the map of the selected party's level with its square marked, or one of these: "No map: the disk side for this level isn't in this folder.", "No map: no square is saved for this party.", or "No map: this level isn't in the file."
 - The map has the preview's tooltips, with "The party: " and the members' names on the party's square, and the preview's legend under it. Under the legend: "Use Ctrl+scroll to zoom". Ctrl with the wheel zooms the map around the pointer, and a drag pans it. Another party's map starts at its full size.
-- OK (Enter) applies R-005 with the selected party, and Cancel (Esc) doesn't. Tab moves from the list to OK to Cancel. The note in the editor then states how the game picks the character up: "The next party to reach the square picks up the character." in Wizardry I, II, and III, or "The character is in the party when the game restarts the out party." in Wizardry V.
+- OK (Enter) applies R-005 with the selected party, and Cancel (Esc) doesn't. Tab moves from the list to OK to Cancel. The note in the editor is then "The next party to reach the square picks up the character." in Wizardry I, II, and III, or "The character is in the party." in Wizardry V.
 
 ## Level dialog
 
@@ -186,7 +188,7 @@ Title: "NAME: Level up"
 |-----------------|----------------------------------------------------------------|
 | "Experience:"   | Slider with a step for each level, and a number edit            |
 | "Level:"        | Read-only: the level before and after, as "1 → 2", or just the level when it doesn't change |
-| "Hit points:"   | Number edit, then "most, from N to N"                           |
+| "Max hit points:" | Number edit, then "from N to N"                               |
 | "Mage spells:"  | Read-only spell points                                         |
 | "Priest spells:" | Read-only spell points                                        |
 | "Attributes:"   | Six number edits, each with its change, as "+1" or "-1"         |

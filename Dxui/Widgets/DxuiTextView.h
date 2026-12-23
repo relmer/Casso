@@ -114,6 +114,13 @@ public:
     //  measured.
     bool  DoColumnsFit () const;
 
+    //  Whether every row with a shorter form fits the view on one line.
+    bool  DoLongRowsFit () const;
+
+    //  The tip of the span drawn at a point, and where the span is on that
+    //  line. Empty when no span with a tip is there.
+    std::wstring  GetTipAt (POINT point, RECT & outSpan) const;
+
     bool  IsInteracting   () const { return m_selection.IsDragging() || m_scroll.IsDragging(); }
     bool  IsOverScrollbar (POINT pt) const override { return m_scroll.IsOverScrollbar (pt); }
 

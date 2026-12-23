@@ -28,14 +28,15 @@ public:
     //  color and its text drawn in the background color.
     struct Span
     {
-        int       cell      = 0;
-        int       start     = 0;
-        int       length    = 0;
-        uint32_t  argb      = 0;
-        bool      bold      = false;
-        bool      italic    = false;
-        bool      underline = false;
-        bool      inverse   = false;
+        int           cell      = 0;
+        int           start     = 0;
+        int           length    = 0;
+        uint32_t      argb      = 0;
+        bool          bold      = false;
+        bool          italic    = false;
+        bool          underline = false;
+        bool          inverse   = false;
+        std::wstring  tip;                  // hover text, or empty for none
     };
 
     using Picture = DxuiTextPicture;
@@ -57,6 +58,7 @@ public:
         bool                            rule        = false;     // a line across the text under the row, in the divider color
         int                             columnGroup = 0;         // rows of one group line their cells up in columns; groups are apart
         bool                            canWrap     = false;     // the last cell can wrap in columns that fit
+        bool                            hasShort    = false;     // the row's source has a shorter form
 
         bool  HasMark () const { return warning || info; }
     };
@@ -124,6 +126,7 @@ public:
     int    GetCellStart       (const Row & row, int cell) const;
     int    GetContentColumns  () const;
     bool   DoColumnsFit       (float widthPx) const;
+    bool   DoLongRowsFit      (float widthPx) const;
     float  GetLineShift       (int lineIndex, int textColumns) const;
 
     static int                   GetCellBase   (const Row & row, int cell);
@@ -134,6 +137,7 @@ public:
     static DxuiFontWeight        GetWeight     (bool bold, bool italic);
 
 private:
+    bool   DoesRowFit         (size_t index, float widthPx) const;
     //  A row's column group's widths, made when absent, or nullptr when absent.
     template <typename T>
     static std::vector<T> & GetGroupColumns (std::vector<std::vector<T>> & groups, const Row & row)

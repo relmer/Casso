@@ -1,6 +1,7 @@
 #include "Pch.h"
 
 #include "FileTypes/WizardryScenario.h"
+#include "FileTypes/WizardryText.h"
 #include "FileTypes/WizardryCharacter.h"
 #include "FileTypes/WizardryItemLists.h"
 #include "FileTypes/WizardrySaveSlot.h"
@@ -412,7 +413,7 @@ std::wstring WizardryScenario::GetItemName (std::span<const Byte> bytes, const C
 
     if (item >= 0 && item < contents.count[kZoneItem] && TryLocate (bytes, contents, kZoneItem, item, kItemBytes, at))
     {
-        name = ReadString (bytes, at + (identified ? s_kItemNameAt : s_kItemUnknownAt), kShortStringMax);
+        name = WizardryText::GetItemCase (ReadString (bytes, at + (identified ? s_kItemNameAt : s_kItemUnknownAt), kShortStringMax));
     }
 
     return name;
@@ -427,11 +428,12 @@ std::wstring WizardryScenario::GetItemName (std::span<const Byte> bytes, const C
 //  WizardryScenario::ListRoster
 //
 //  Each character with a slot in use as a short block, which reads in a
-//  narrow pane: the name in bold and the level, race, class and alignment;
-//  the status, hit points, age in years, gold and experience; a line with the
-//  awards on its sheet, for a character with any; and a line with its
-//  equipped items and one with its carried items. A
-//  character with the in-maze flag has the game's status OUT, or In a party
+//  narrow pane: the name in bold, the alignment, race, class and level; the
+//  status, hit points and gold; the attributes; the age in years and the
+//  experience; a line with the awards on its sheet, for a character with
+//  any; and a line with its equipped items and one with its carried items.
+//  A character
+//  with the in-maze flag has the game's status OUT, or In a party
 //  with no maze level saved, since the flag is also set in the castle. One
 //  with a status other than OK is in red.
 //
@@ -444,9 +446,8 @@ void WizardryScenario::ListRoster (std::span<const Byte> bytes, const Contents &
 
 
 
-    roster->headings = { L"Name", L"Level", L"Race", L"Class", L"Alignment", L"Status", L"Hit points", L"Age", L"Gold", L"Experience" };
-
-
+    roster->headings    = { L"Name", L"Level", L"Race", L"Class", L"Alignment", L"Status", L"Hit points", L"Age", L"Gold", L"Experience" };
+    roster->notInFields = { 1, 2, 3, 4, 7, 9 };
 
     for (int i = 0; i < contents.count[kZoneCharacter]; i++)
     {
@@ -463,6 +464,7 @@ void WizardryScenario::ListRoster (std::span<const Byte> bytes, const Contents &
         RunColor             color     = RunColor::Text;
         RunColor             nameColor = RunColor::Text;
         RecordTable::Record  record;
+        WizardryCharacter    character;
 
         if (!TryLocate (bytes, contents, kZoneCharacter, i, kCharacterBytes, at))
         {
@@ -502,20 +504,19 @@ void WizardryScenario::ListRoster (std::span<const Byte> bytes, const Contents &
                          Run { kind, false, true, false, RunColor::Muted }, Run { align, false, true, false, RunColor::Muted },
                          Run { shown, true, false, false, color }, Run { hits, true, false, false, hpColor }, Run { age }, Run { gold }, Run { exp } };
 
-        record.card.push_back (MakeParagraph ({ Run { name, true, false, false, nameColor },
-                                                Run { L"   Level ", false, false, false, RunColor::Muted },
-                                                Run { level, true, false, false, RunColor::Keyword },
-                                                Run { std::format (L" {} {}, {}", race, kind, align), false, true, false, RunColor::Muted } }));
+        record.heading = MakeCharacterHeading (name, nameColor, align, race, kind, level);
+
+        record.card.push_back (MakeParagraph (record.heading));
         record.card.push_back (MakeParagraph ({ Run { L"Status ", false, false, false, RunColor::Muted },
                                                 Run { shown, true, false, false, color },
                                                 Run { L"   HP ", false, false, false, RunColor::Muted },
                                                 Run { hits, true, false, false, hpColor },
-                                                Run { L"   Age ", false, false, false, RunColor::Muted },
-                                                Run { age, true, false, false, RunColor::Keyword },
                                                 Run { L"   Gold ", false, false, false, RunColor::Muted },
-                                                Run { gold, true, false, false, RunColor::Keyword },
-                                                Run { L"   Exp ", false, false, false, RunColor::Muted },
-                                                Run { exp, true, false, false, RunColor::Keyword } }));
+                                                Run { gold, true, false, false, RunColor::Keyword } }));
+
+        WizardryCharacter::Decode (bytes.subspan (at, kCharacterBytes), WizardryCharacter::Game::Wizardry1, i, character);
+        record.details.push_back (MakeAttributeLine (character.attributes));
+        record.details.push_back (MakeAgeLine (age, exp));
 
         awards = (uint16_t) ReadWord (bytes, at + WizardryCharacter::kAwardsAt);
 
@@ -742,6 +743,85 @@ Paragraph WizardryScenario::MakeDetail (const wchar_t * label, std::vector<Run> 
     paragraph.runs.insert (paragraph.runs.begin(), { Run { label, false, false, false, RunColor::Muted }, Run { L"\t" } });
 
     return paragraph;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  WizardryScenario::MakeCharacterHeading
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::vector<Run> WizardryScenario::MakeCharacterHeading (const std::wstring & name, RunColor nameColor, const std::wstring & align, const std::wstring & race, const std::wstring & kind, const std::wstring & level)
+{
+    return { Run { name, true, false, false, nameColor }, Run { std::format (L"   {} {} {}, level {}", align, race, kind, level), false, true, false, RunColor::Muted } };
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  WizardryScenario::MakeAttributeLine
+//
+//  With a no-break space before each value, so a line never ends between an
+//  attribute and its value. The shorter form has three-letter labels.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+Paragraph WizardryScenario::MakeAttributeLine (std::span<const int> attributes)
+{
+    Paragraph         line;
+    std::vector<Run>  longRuns;
+    std::vector<Run>  shortRuns;
+
+
+
+    for (int i = 0; i < (int) attributes.size(); i++)
+    {
+        std::wstring  gap = (i == 0) ? L"" : L"   ";
+        Run           value { std::format (L"{}", attributes[(size_t) i]), true, false, false, RunColor::Keyword };
+
+        longRuns.push_back  (Run { gap + WizardryCharacter::GetAttributeName (i) + s_kchNoBreakSpace, false, false, false, RunColor::Muted });
+        longRuns.push_back  (value);
+        shortRuns.push_back (Run { gap + WizardryCharacter::GetShortAttributeName (i) + s_kchNoBreakSpace, false, false, false, RunColor::Muted });
+        shortRuns.push_back (value);
+    }
+
+    line           = MakeParagraph (std::move (longRuns));
+    line.shortRuns = std::move (shortRuns);
+
+    return line;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  WizardryScenario::MakeAgeLine
+//
+//  The age and experience are also in the record's cells.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+Paragraph WizardryScenario::MakeAgeLine (const std::wstring & age, const std::wstring & experience)
+{
+    Paragraph  line = MakeParagraph ({ Run { std::wstring (L"Age") + s_kchNoBreakSpace, false, false, false, RunColor::Muted },
+                                       Run { age, true, false, false, RunColor::Keyword },
+                                       Run { std::wstring (L"   Exp") + s_kchNoBreakSpace, false, false, false, RunColor::Muted },
+                                       Run { experience, true, false, false, RunColor::Keyword } });
+
+
+
+    line.cellRuns = (int) line.runs.size();
+
+    return line;
 }
 
 

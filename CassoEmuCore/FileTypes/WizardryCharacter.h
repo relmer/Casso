@@ -114,6 +114,10 @@ public:
     static std::wstring      GetAwardsText         (int awards);
     static std::wstring      GetMarksText          (uint64_t marks, int rip);
 
+    //  Strength, I.Q., Piety, Vitality, Agility, or Luck, in the record's order.
+    static const wchar_t *   GetAttributeName      (int attribute);
+    static const wchar_t *   GetShortAttributeName (int attribute);
+
     //  The alignments a class allows, by the Training Grounds' rule.
     static bool              IsAlignmentAllowed    (int kind, int alignment);
     static std::vector<int>  GetAllowedAlignments  (int kind);

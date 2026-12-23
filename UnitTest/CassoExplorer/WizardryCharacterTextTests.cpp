@@ -75,8 +75,8 @@ public:
 
     TEST_METHOD (LevelSpellsLineListsOrSaysNoneKnown)
     {
-        Assert::AreEqual (std::wstring (L"Priest level 2: MATU, CALFO"), WizardryCharacterText::GetLevelSpellsLine (false, 2, { L"MATU", L"CALFO" }));
-        Assert::AreEqual (std::wstring (L"Mage level 3: none known"),    WizardryCharacterText::GetLevelSpellsLine (true, 3, {}));
+        Assert::AreEqual (std::wstring (L"Priest level 2, 3 of 5 casts left: MATU, CALFO"), WizardryCharacterText::GetLevelSpellsLine (false, 2, 3, 5, { L"MATU", L"CALFO" }));
+        Assert::AreEqual (std::wstring (L"Mage level 3: none known"),                         WizardryCharacterText::GetLevelSpellsLine (true, 3, 0, 0, {}));
     }
 
     TEST_METHOD (KnowsCountTextFollowsAMiddleDot)

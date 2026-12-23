@@ -14,16 +14,6 @@
 
 
 
-//  The attributes' labels, in the record's order.
-static constexpr const wchar_t *  s_kLevelAttributeNames[WizardryCharacter::kAttributeCount] =
-{
-    L"Strength", L"I.Q.", L"Piety", L"Vitality", L"Agility", L"Luck",
-};
-
-
-
-
-
 ////////////////////////////////////////////////////////////////////////////////
 //
 //  WizardryLevelPanel::Layout
@@ -205,7 +195,7 @@ void WizardryLevelDialog::CreateFields()
 
     m_expLabel.SetText    (L"Experience:");
     m_levelLabel.SetText  (L"Level:");
-    m_hpLabel.SetText     (L"Hit points:");
+    m_hpLabel.SetText     (L"Max hit points:");
     m_mageLabel.SetText   (L"Mage spells:");
     m_priestLabel.SetText (L"Priest spells:");
     m_attrLabel.SetText   (L"Attributes:");
@@ -225,7 +215,7 @@ void WizardryLevelDialog::CreateFields()
     {
         int  attribute = i;
 
-        m_attrNames[i].SetText  (s_kLevelAttributeNames[i]);
+        m_attrNames[i].SetText  (WizardryCharacter::GetAttributeName (i));
         m_attrs[i].SetMaxLength (2);
         m_attrs[i].SetSpinRange (W::kAttributeMin, W::kAttributeMax);
         m_attrs[i].SetOnChange  ([this, attribute] (const std::wstring & text)
@@ -368,7 +358,7 @@ void WizardryLevelDialog::LoadPlan (const IDxuiControl * editing)
     }
 
     m_level.SetText   (WizardryCharacterText::GetLevelChangeText (m_planner.GetStart().level, plan.level));
-    m_hpRange.SetText (std::format (L"most, from {} to {}", plan.hpLow, plan.hpHigh));
+    m_hpRange.SetText (std::format (L"from {} to {}", plan.hpLow, plan.hpHigh));
 
     for (int i = 0; i < W::kSpellLevels; i++)
     {

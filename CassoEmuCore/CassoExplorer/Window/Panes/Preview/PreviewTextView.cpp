@@ -262,6 +262,7 @@ void PreviewTextView::FillRows (const PreviewContent & preview, bool keepPlace)
     TableForm             form      = IsWide() ? TableForm::Table : measure ? TableForm::FourFields : TableForm::Cards;
     bool                  done      = false;
     bool                  fits      = false;
+    bool                  isShort   = false;
     int                   paragraph = -1;
     int                   legend    = GetLegendEntryCount (preview);
     float                 within    = 0.0f;
@@ -298,13 +299,29 @@ void PreviewTextView::FillRows (const PreviewContent & preview, bool keepPlace)
         }
     }
 
+    //  With a long row that doesn't fit on a line, every row with a shorter
+    //  form has it, so every record matches. Cards aren't measured above.
+    if (measure)
+    {
+        m_text->Measure (*m_context.window.GetTextRenderer(), *m_context.theme);
+    }
+
+    isShort = measure && !m_text->DoLongRowsFit();
+
+    if (isShort)
+    {
+        m_rowParagraph.clear();
+        m_text->SetRows (PreviewText::BuildTextRows (preview, m_context.prefs.lineAddresses, colors, form, &m_rowParagraph, 1, isShort));
+        m_text->Measure (*m_context.window.GetTextRenderer(), *m_context.theme);
+    }
+
     //  A legend takes as many columns as fit with each entry whole: one an
     //  entry, then one fewer until its rows fit, and one column when none
     //  does. Its columns are apart from the table's, so the form stays.
     for (int columns = legend; measure && !fits && columns > 1; columns--)
     {
         m_rowParagraph.clear();
-        m_text->SetRows (PreviewText::BuildTextRows (preview, m_context.prefs.lineAddresses, colors, form, &m_rowParagraph, columns));
+        m_text->SetRows (PreviewText::BuildTextRows (preview, m_context.prefs.lineAddresses, colors, form, &m_rowParagraph, columns, isShort));
         m_text->Measure (*m_context.window.GetTextRenderer(), *m_context.theme);
 
         fits = m_text->DoColumnsFit();
@@ -313,7 +330,7 @@ void PreviewTextView::FillRows (const PreviewContent & preview, bool keepPlace)
     if (legend > 1 && measure && !fits)
     {
         m_rowParagraph.clear();
-        m_text->SetRows (PreviewText::BuildTextRows (preview, m_context.prefs.lineAddresses, colors, form, &m_rowParagraph, 1));
+        m_text->SetRows (PreviewText::BuildTextRows (preview, m_context.prefs.lineAddresses, colors, form, &m_rowParagraph, 1, isShort));
     }
 
     if (paragraph >= 0 && measure)
@@ -559,14 +576,15 @@ bool PreviewTextView::HandleTextMouse (const DxuiMouseEvent & ev)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  PreviewTextView::UpdatePictureTipAt
+//  PreviewTextView::UpdateTipAt
 //
-//  The tip is anchored on the pointer. Each line has a swatch of the color
-//  the picture draws that thing in.
+//  A picture's tip is anchored on the pointer. Each line has a swatch of the
+//  color the picture draws that thing in. A tip of the text is anchored on
+//  the text it is for.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void PreviewTextView::UpdatePictureTipAt (const DxuiMouseEvent & ev)
+void PreviewTextView::UpdateTipAt (const DxuiMouseEvent & ev)
 {
     const PreviewContent            & preview = m_context.browser.GetPreviewer().GetPreview();
     const PictureTip                * tip     = nullptr;
@@ -576,6 +594,7 @@ void PreviewTextView::UpdatePictureTipAt (const DxuiMouseEvent & ev)
     std::wstring                      text;
     std::vector<DxuiTooltipSwatch>    swatches;
     RECT                              cell    = {};
+    RECT                              span    = {};
     bool                              over    = m_text->IsVisible() && ev.kind == DxuiMouseEventKind::Move && preview.kind == PreviewContent::Kind::Document
                                              && ExplorerLayout::Contains (m_text->GetBounds(), ev.positionDip);
 
@@ -601,6 +620,14 @@ void PreviewTextView::UpdatePictureTipAt (const DxuiMouseEvent & ev)
     if (m_text->GetPictures().SetOutline (tip != nullptr ? row : -1, cell))
     {
         m_context.window.Invalidate();
+    }
+
+    text = (over && tip == nullptr && !m_text->IsInteracting()) ? m_text->GetTipAt (ev.positionDip, span) : std::wstring();
+
+    if (!text.empty())
+    {
+        m_context.tips.ShowHoverTip (ExplorerTips::TipOwner::Preview, span, text);
+        return;
     }
 
     if (tip == nullptr || tip->lines.empty())

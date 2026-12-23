@@ -37,7 +37,7 @@ public:
     static std::wstring  GetKnownSpellsLine   (const std::vector<std::wstring> & names);
 
     //  Priest level 2: MATU, CALFO, or Priest level 2: none known.
-    static std::wstring  GetLevelSpellsLine   (bool isMage, int level, const std::vector<std::wstring> & names);
+    static std::wstring  GetLevelSpellsLine   (bool isMage, int level, int current, int most, const std::vector<std::wstring> & names);
 
     //  The count after a spell book page's heading: "knows 3 of 12" after
     //  a middle dot.

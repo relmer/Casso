@@ -161,7 +161,61 @@ std::wstring WizardryText::GetItemName (const std::vector<ItemName> & items, int
         return std::format (L"Item {}", item);
     }
 
-    return identified ? items[(size_t) item].name : items[(size_t) item].unknown;
+    return GetItemCase (identified ? items[(size_t) item].name : items[(size_t) item].unknown);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  WizardryText::GetItemCase
+//
+//  A short word such as OF is lowercase past the first word, and a Roman
+//  numeral stays in capitals. A name with a lowercase letter is returned as
+//  it is.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring WizardryText::GetItemCase (const std::wstring & name)
+{
+    static const std::set<std::wstring>  s_kLowerWords = { L"A", L"AN", L"AND", L"BY", L"FOR", L"FROM", L"IN", L"OF", L"OR", L"THE", L"TO", L"WITH" };
+    std::wstring                         text          = name;
+    size_t                               at            = 0;
+
+
+
+    if (std::any_of (name.begin(), name.end(), [] (wchar_t c) { return c >= L'a' && c <= L'z'; }))
+    {
+        return text;
+    }
+
+    while (at < text.size())
+    {
+        size_t        end     = at;
+        std::wstring  word;
+        bool          isLower = false;
+        bool          isRoman = false;
+
+        while (end < text.size() && ((text[end] >= L'A' && text[end] <= L'Z') || text[end] == L'\''))
+        {
+            end++;
+        }
+
+        word    = text.substr (at, end - at);
+        isLower = at > 0 && s_kLowerWords.contains (word);
+        isRoman = word.size() > 1 && word.find_first_not_of (L"IVX") == std::wstring::npos;
+
+        for (size_t i = at; i < end && !isRoman; i++)
+        {
+            text[i] = (i > at || isLower) ? (wchar_t) towlower (text[i]) : text[i];
+        }
+
+        at = end + 1;
+    }
+
+    return text;
 }
 
 

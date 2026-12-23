@@ -132,11 +132,15 @@ std::wstring WizardryCharacterText::GetKnownSpellsLine (const std::vector<std::w
 //
 //  WizardryCharacterText::GetLevelSpellsLine
 //
+//  The spells known in a spell level, with the casts in the grid's cell in
+//  words when the character has any.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
-std::wstring WizardryCharacterText::GetLevelSpellsLine (bool isMage, int level, const std::vector<std::wstring> & names)
+std::wstring WizardryCharacterText::GetLevelSpellsLine (bool isMage, int level, int current, int most, const std::vector<std::wstring> & names)
 {
     std::wstring  list;
+    std::wstring  casts = (most == 0) ? std::wstring() : std::format (L", {} of {} casts left", current, most);
 
 
 
@@ -145,7 +149,7 @@ std::wstring WizardryCharacterText::GetLevelSpellsLine (bool isMage, int level, 
         list += (list.empty() ? L"" : L", ") + name;
     }
 
-    return std::format (L"{} level {}: {}", isMage ? L"Mage" : L"Priest", level, list.empty() ? std::wstring (L"none known") : list);
+    return std::format (L"{} level {}{}: {}", isMage ? L"Mage" : L"Priest", level, casts, list.empty() ? std::wstring (L"none known") : list);
 }
 
 

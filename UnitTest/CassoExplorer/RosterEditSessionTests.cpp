@@ -368,14 +368,14 @@ public:
 
         Open (session, bytes);
         lists = session.GetItems (kGandalf);
-        Assert::IsTrue (lists.equipped == std::vector<std::wstring> { L"LONG SWORD" });
-        Assert::IsTrue (lists.carried  == std::vector<std::wstring> { L"ARMOR (unidentified)" });
+        Assert::IsTrue (lists.equipped == std::vector<std::wstring> { L"Long Sword" });
+        Assert::IsTrue (lists.carried  == std::vector<std::wstring> { L"Armor (unidentified)" });
         Assert::IsTrue (session.GetItems (kArthur).IsEmpty());
 
         WizardryScenarioBuilder::PutWord (bytes, GetRecordAt (kGandalf) + 62, 1);
         WizardryScenarioBuilder::PutWord (bytes, GetRecordAt (kGandalf) + 74, 95);
         Open (session, bytes);
-        Assert::AreEqual (std::wstring (L"Equipped:\nLONG SWORD (cursed)\n\nCarried:\nItem 95 (unidentified)"), session.GetItems (kGandalf).GetText());
+        Assert::AreEqual (std::wstring (L"Equipped:\nLong Sword (cursed)\n\nCarried:\nItem 95 (unidentified)"), session.GetItems (kGandalf).GetText());
     }
 
 
@@ -397,7 +397,7 @@ public:
         WizardryScenarioBuilder::PutWord (bytes, 66, 3);
 
         AssertSucceeded  (session.Open (bytes, L"PLAYER.DATA", disk));
-        Assert::AreEqual (std::wstring (L"Equipped:\nItem 9\n\nCarried:\nLONG SWORD"), session.GetItems (0).GetText());
+        Assert::AreEqual (std::wstring (L"Equipped:\nItem 9\n\nCarried:\nLong Sword"), session.GetItems (0).GetText());
 
         AssertSucceeded  (session.Open (bytes, L"PLAYER.DATA"));
         Assert::AreEqual (std::wstring (L"Equipped:\nItem 9\n\nCarried:\nItem 1"), session.GetItems (0).GetText());
@@ -406,7 +406,7 @@ public:
         WizardryScenarioBuilder::PutWord (bytes, 66, 0);
 
         AssertSucceeded  (session.Open (bytes, L"PLAYER.DATA", disk));
-        Assert::AreEqual (std::wstring (L"Equipped:\nSWORD (cursed, unidentified)\n\nCarried:\nItem 9 (unidentified)"), session.GetItems (0).GetText());
+        Assert::AreEqual (std::wstring (L"Equipped:\nSword (cursed, unidentified)\n\nCarried:\nItem 9 (unidentified)"), session.GetItems (0).GetText());
     }
 
 
@@ -613,7 +613,7 @@ public:
         WizardryScenarioBuilder::PutWord (player, 162, 12);
         WizardryScenarioBuilder::PutWord (player, 168, 1);
         Open (session, player, L"PLAYER.DATA");
-        Assert::AreEqual (std::wstring (L"Marks: 12 (monsters killed) \u00B7 Rip: 1 (deaths)"), session.GetAwardsLine (0));
+        Assert::AreEqual (std::wstring (L"Marks: 12 (monsters killed) \u00B7 RIP: 1 (deaths)"), session.GetAwardsLine (0));
     }
 
 
@@ -1570,7 +1570,7 @@ public:
         Assert::AreEqual (std::wstring (L"The next party to reach the square picks up the character."), first.GetJoinNote());
         Assert::AreEqual (first.GetJoinNote(), second.GetJoinNote());
         Assert::AreEqual (first.GetJoinNote(), third.GetJoinNote());
-        Assert::AreEqual (std::wstring (L"The character is in the party when the game restarts the out party."), fifth.GetJoinNote());
+        Assert::AreEqual (std::wstring (L"The character is in the party."), fifth.GetJoinNote());
     }
 
 
@@ -1804,7 +1804,7 @@ public:
 
         Assert::AreEqual (std::wstring (L"Level 2"), session.DescribeLocation (2));
         Assert::IsTrue   (session.BuildBytes() == expected);
-        Assert::IsTrue   (session.GetJoinNote().find (L"restarts") != std::wstring::npos);
+        Assert::AreEqual (std::wstring (L"The character is in the party."), session.GetJoinNote());
     }
 
 

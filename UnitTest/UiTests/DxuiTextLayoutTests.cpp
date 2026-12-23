@@ -173,6 +173,67 @@ public:
     }
 
 
+    TEST_METHOD (Proportional_WrappedLinesStartWithAWordAtTheIndent)
+    {
+        DxuiTextLayout                     layout;
+        MockDxuiTextRenderer               text;
+        MockDxuiTheme                      theme;
+        DxuiTextLayout::Row                row   = MakeRow ({ L"   aaaa   bbbb   cccc   dddd   eeee   ffff" });
+        std::wstring                       cell  = row.cells[0];
+        int                                lines = 0;
+
+
+
+        row.wrapIndent = 3;
+
+        layout.SetProportional (true);
+        layout.SetCellSize (8, 16);
+        layout.SetRows ({ row });
+        layout.MeasureCharacters (text, theme.BodyFont());
+
+        for (int columns = 12; columns < 40; columns++)
+        {
+            layout.BuildProportionalLines ((float) columns * 8.0f, 1.0f);
+
+            for (int i = 1; i < (int) layout.GetLines().size(); i++)
+            {
+                Assert::AreNotEqual (L' ', cell[(size_t) layout.GetLines()[(size_t) i].start]);
+                Assert::IsTrue      (layout.GetLineShift (i, columns) > 0.0f);
+                lines++;
+            }
+        }
+
+        Assert::IsTrue (lines > 0);
+    }
+
+
+    TEST_METHOD (DoLongRowsFit_ChecksOnlyRowsWithAShorterForm)
+    {
+        DxuiTextLayout        layout;
+        MockDxuiTextRenderer  text;
+        MockDxuiTheme         theme;
+        DxuiTextLayout::Row   list   = MakeRow ({ L"Items", L"A list of items much longer than the text is wide" });
+
+
+
+        list.canWrap = true;
+
+        layout.SetProportional (true);
+        layout.SetCellSize (8, 16);
+        layout.SetRows ({ list });
+        layout.MeasureCharacters (text, theme.BodyFont());
+
+        Assert::IsTrue  (layout.DoLongRowsFit (200.0f), L"The row has no shorter form");
+
+        list.hasShort = true;
+        layout.SetRows ({ list });
+        layout.MeasureCharacters (text, theme.BodyFont());
+
+        Assert::IsFalse (layout.DoLongRowsFit (200.0f));
+        Assert::IsTrue  (layout.DoLongRowsFit (1984.0f));
+    }
+
+
     TEST_METHOD (RowText_JoinsCellsWithTabs)
     {
         DxuiTextLayout::Row  row = MakeRow ({ L"A", L"one", L"two" });

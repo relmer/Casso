@@ -59,6 +59,10 @@ Entries before versioning was introduced use dates only.
   Wizardry V's maps include stairs, darkness, and special squares.
 - Add each character's age and awards to the preview of a Wizardry I, II, or III
   disk.
+- Add each character's Strength, I.Q., and other attributes to the preview of
+  a Wizardry disk.
+- Add each character's marks and deaths to the preview of a Wizardry V disk.
+  The tooltips are "Monsters killed" and "Deaths".
 - Show who is out in the maze in the preview of a Wizardry V disk. The maps
   and each character's equipped and carried items are also in the preview of
   `PLAYER.DATA` inside the disk image.
@@ -108,6 +112,9 @@ Entries before versioning was introduced use dates only.
   manifest to match.
 - Hide the Full Send folder's manifest file.
 - Name a raw capture's reads file `foo.reads` instead of `foo.woz.reads`.
+- List items in mixed case in the preview of a Wizardry disk, as "Long Sword".
+- Start each character in a narrow Wizardry preview with a line such as "ALPHA
+  Good Human Fighter, level 1".
 
 ### Fixed
 

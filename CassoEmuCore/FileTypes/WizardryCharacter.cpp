@@ -686,7 +686,45 @@ std::wstring WizardryCharacter::GetAwardsText (int awards)
 
 std::wstring WizardryCharacter::GetMarksText (uint64_t marks, int rip)
 {
-    return std::format (L"{} (monsters killed) {} Rip: {} (deaths)", NumberFormat::FormatInteger ((int64_t) marks), s_kpszMiddleDot, NumberFormat::FormatInteger (rip));
+    return std::format (L"{} (monsters killed) {} RIP: {} (deaths)", NumberFormat::FormatInteger ((int64_t) marks), s_kpszMiddleDot, NumberFormat::FormatInteger (rip));
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  WizardryCharacter::GetAttributeName
+//
+////////////////////////////////////////////////////////////////////////////////
+
+const wchar_t * WizardryCharacter::GetAttributeName (int attribute)
+{
+    static constexpr const wchar_t *  s_kNames[kAttributeCount] = { L"Strength", L"I.Q.", L"Piety", L"Vitality", L"Agility", L"Luck" };
+
+
+
+    return (attribute >= 0 && attribute < kAttributeCount) ? s_kNames[attribute] : L"";
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  WizardryCharacter::GetShortAttributeName
+//
+////////////////////////////////////////////////////////////////////////////////
+
+const wchar_t * WizardryCharacter::GetShortAttributeName (int attribute)
+{
+    static constexpr const wchar_t *  s_kNames[kAttributeCount] = { L"Str", L"I.Q.", L"Pie", L"Vit", L"Agi", L"Luc" };
+
+
+
+    return (attribute >= 0 && attribute < kAttributeCount) ? s_kNames[attribute] : L"";
 }
 
 

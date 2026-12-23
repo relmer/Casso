@@ -17,16 +17,6 @@
 
 
 
-//  The attributes' labels, in the record's order.
-static constexpr const wchar_t *  s_kAttributeNames[WizardryCharacter::kAttributeCount] =
-{
-    L"Strength", L"I.Q.", L"Piety", L"Vitality", L"Agility", L"Luck",
-};
-
-
-
-
-
 ////////////////////////////////////////////////////////////////////////////////
 //
 //  WizardryCharacterPanel::Init
@@ -692,7 +682,7 @@ void WizardryCharacterDialog::CreateFields()
 
     m_attrLabel.SetText      (L"Attributes");
     m_conditionLabel.SetText (L"Condition");
-    m_spellsLabel.SetText    (L"Spells");
+    m_spellsLabel.SetText    (L"Spells (casts left / max)");
     m_abilitiesLabel.SetText (L"Abilities");
     m_passwordLabel.SetText  (L"Password");
     m_statusLabel.SetText    (L"Status");
@@ -710,7 +700,7 @@ void WizardryCharacterDialog::CreateFields()
     {
         int  attribute = i;
 
-        m_attrNames[i].SetText (s_kAttributeNames[i]);
+        m_attrNames[i].SetText (WizardryCharacter::GetAttributeName (i));
         m_attrs[i].SetMaxLength (2);
         m_attrs[i].SetSpinRange (WizardryCharacter::kAttributeMin, WizardryCharacter::kAttributeMax);
         m_attrs[i].SetOnChange ([this, attribute] (const std::wstring & text) { OnNumberChanged (RosterField::Attribute, attribute, text); });
@@ -1636,7 +1626,8 @@ void WizardryCharacterDialog::LoadSpells()
 //  WizardryCharacterDialog::OnSpellCell
 //
 //  The line under the grid lists the spells of the active cell's kind and
-//  level, or with no active cell, every spell the character knows.
+//  level and the casts left, or with no active cell, all of the character's
+//  known spells.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -1648,7 +1639,14 @@ void WizardryCharacterDialog::OnSpellCell (const WizardrySpellGrid::Cell & cell)
     }
     else
     {
-        m_spellLine.SetText (WizardryCharacterText::GetLevelSpellsLine (cell.isMage, cell.level + 1, (cell.isMage ? m_mageNames : m_priestNames)[(size_t) cell.level]));
+        const WizardryCharacter &        c     = m_session->GetEdit (m_current).edited;
+        size_t                           level = (size_t) cell.level;
+        WizardryLevelRules::SpellPoints  mage;
+        WizardryLevelRules::SpellPoints  priest;
+
+        WizardryLevelRules::GetSpellPoints (m_session->GetGame(), c.kind, c.level, c.spellsKnown, mage, priest);
+
+        m_spellLine.SetText (WizardryCharacterText::GetLevelSpellsLine (cell.isMage, cell.level + 1, (cell.isMage ? c.mageSp : c.priestSp)[level], (cell.isMage ? mage : priest)[level], (cell.isMage ? m_mageNames : m_priestNames)[level]));
     }
 
     Invalidate();

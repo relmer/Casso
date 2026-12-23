@@ -56,6 +56,35 @@ public:
     }
 
 
+    TEST_METHOD (GetTipAt_IsTheTipOfTheSpanAtThePoint)
+    {
+        DxuiTextView        view;
+        DxuiTextView::Row   row  = MakeRow ({ L"Marks 0   RIP 0" });
+        DxuiTextView::Span  tipped;
+        RECT                span = {};
+
+
+
+        tipped.start  = 10;
+        tipped.length = 5;
+        tipped.tip    = L"Deaths";
+        row.spans     = { tipped };
+
+        LayOut (view, 400, 400);
+        view.SetRows ({ MakeRow ({ L"above" }), row });
+
+        Assert::AreEqual (std::wstring (L"Deaths"), view.GetTipAt (POINT { 6 + 11 * 8, 6 + 20 }, span));
+        Assert::AreEqual ((LONG) (6 + 10 * 8), span.left);
+        Assert::AreEqual ((LONG) (6 + 15 * 8), span.right);
+        Assert::AreEqual ((LONG) (6 + 16),     span.top);
+
+        Assert::IsTrue (view.GetTipAt (POINT { 6 + 2 * 8,  6 + 20 }, span).empty(), L"Text with no tip");
+        Assert::IsTrue (view.GetTipAt (POINT { 6 + 20 * 8, 6 + 20 }, span).empty(), L"Past the end of the line");
+        Assert::IsTrue (view.GetTipAt (POINT { 6 + 11 * 8, 6 + 4 },  span).empty(), L"The line above");
+        Assert::IsTrue (view.GetTipAt (POINT { 6 + 11 * 8, 6 + 60 }, span).empty(), L"Below the text");
+    }
+
+
     //  A zoomable picture with a ping, 100 pixels square, on the second line.
     static void  SetMapRows (DxuiTextView & view)
     {

@@ -8,16 +8,7 @@
 #include "CassoExplorer/WizardrySlotCopyDialog.h"
 #include "CassoExplorer/WizardrySpellBookDialog.h"
 #include "FileTypes/WizardryRoster.h"
-
-
-
-
-
-//  The attributes' labels, in the record's order.
-static constexpr const wchar_t *  s_kAttributeNames[WizardryCharacter::kAttributeCount] =
-{
-    L"Strength", L"I.Q.", L"Piety", L"Vitality", L"Agility", L"Luck",
-};
+#include "FileTypes/WizardryText.h"
 
 
 
@@ -265,7 +256,7 @@ void WizardrySlotDialog::CreateLabels()
 
     for (int i = 0; i < WizardryCharacter::kAttributeCount; i++)
     {
-        labels.push_back ({ &m_attrNames[i], s_kAttributeNames[i] });
+        labels.push_back ({ &m_attrNames[i], WizardryCharacter::GetAttributeName (i) });
     }
 
     for (int i = 0; i < WizardrySaveSlot::kGroups; i++)
@@ -767,7 +758,7 @@ void WizardrySlotDialog::UpdateState()
 
     for (int i = 0; i < WizardrySaveSlot::kGroups; i++)
     {
-        m_monsters[i].SetText (slot.HasGroup (i) ? slot.groups[i].name : std::wstring (L"None"));
+        m_monsters[i].SetText (slot.HasGroup (i) ? WizardryText::GetItemCase (slot.groups[i].name) : std::wstring (L"None"));
     }
 
     for (const NumberInput & number : m_numbers)

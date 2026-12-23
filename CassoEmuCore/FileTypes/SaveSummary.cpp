@@ -114,13 +114,9 @@ bool SaveSummary::FindInfocom (const std::vector<Byte> & sectors, std::vector<st
 //  SaveSummary::FindWizardry
 //
 //  An Apple Pascal volume's SCENARIO.DATA decoded as the viewer decodes it:
-//  each character's first line from the roster's count on. A scenario with
-//  no characters is the line "No characters.", since its disk stops at a
-//  monitor prompt or a missing-file message when booted.
-//
-//  The roster is a table, so its paragraphs are read flattened: the table's
-//  title is the count, and each record's card starts with the character's
-//  first line.
+//  a line for each record of the roster's table, from its cells. A scenario
+//  with no characters is the line "No characters.", since its disk stops at
+//  a monitor prompt or a missing-file message when booted.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -134,7 +130,6 @@ bool SaveSummary::FindWizardry (const std::vector<Byte> & sectors, std::vector<s
     DecodedFile               file;
     std::wstring              error;
     bool                      isRoster = false;
-    bool                      hasCount = false;
 
 
 
@@ -157,57 +152,42 @@ bool SaveSummary::FindWizardry (const std::vector<Byte> & sectors, std::vector<s
     hr = WizardryScenario::Decode (payload.bytes, facts, options, file, error);
     BAIL_OUT_IF (FAILED (hr), S_OK);
 
-    for (const Paragraph & paragraph : FlattenRecordTables (file.paragraphs))
+    for (const Paragraph & paragraph : file.paragraphs)
     {
-        std::string  text;
-
-        if (!paragraph.picture.empty())
+        //  With no characters, the count is a line of text and not a title.
+        if (paragraph.table == nullptr)
         {
+            isRoster = isRoster || (!paragraph.runs.empty() && paragraph.runs[0].text.starts_with (L"Saved game: "));
             continue;
         }
 
-        for (const Run & run : paragraph.runs)
+        isRoster = true;
+
+        //  The name in a column, then L and the level, as BART  L2 Human Samurai, Good.
+        for (const RecordTable::Record & record : paragraph.table->records)
         {
-            for (wchar_t ch : run.text)
+            std::vector<std::string>  cells;
+
+            for (const Run & cell : record.cells)
             {
-                text += (ch >= L' ' && ch < 0x7F) ? (char) ch : ' ';
-            }
-        }
+                std::string  text;
 
-        //  The roster begins at its count, "Saved game: 3 characters".
-        if (!isRoster && text.starts_with ("Saved game: "))
-        {
-            isRoster = true;
-            hasCount = !text.starts_with ("Saved game: 0 ");
-            continue;
-        }
+                for (wchar_t ch : cell.text)
+                {
+                    text += (ch >= L' ' && ch < 0x7F) ? (char) ch : ' ';
+                }
 
-        //  A character's first line is its name, level, race, class and
-        //  alignment; its status and items follow, indented or below it.
-        if (isRoster && !text.starts_with (" ") && text.find ("   Level ") != std::string::npos)
-        {
-            size_t  gap   = text.find ("  ");
-            size_t  rest  = (gap == std::string::npos) ? std::string::npos : text.find_first_not_of (' ', gap);
-            size_t  level = 0;
-
-            //  The name in a column, then L and the level, as BART  L2 Human Samurai, Good.
-            if (rest != std::string::npos)
-            {
-                text = std::format ("{:<{}}{}", text.substr (0, gap), kNameColumn, text.substr (rest));
+                cells.push_back (text);
             }
 
-            level = text.find ("Level ");
-
-            if (level != std::string::npos)
+            if (cells.size() > kAlignmentCell)
             {
-                text.replace (level, 6, "L");
+                outLines.push_back (std::format ("{:<{}}L{} {} {}, {}", cells[kNameCell], kNameColumn, cells[kLevelCell], cells[kRaceCell], cells[kClassCell], cells[kAlignmentCell]));
             }
-
-            outLines.push_back (text);
         }
     }
 
-    if (isRoster && !hasCount)
+    if (isRoster && outLines.empty())
     {
         outLines.push_back ("No characters.");
     }

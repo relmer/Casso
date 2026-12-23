@@ -159,7 +159,7 @@ public:
         const PreviewContent &  preview = host.Select ("C:\\Disks\\wizardry5.dsk");
 
         Assert::IsTrue (preview.kind == PreviewContent::Kind::Document, L"The disk previews as its saved game");
-        Assert::IsTrue (HasText (preview, L"ALDRIC   Level 0 Dwarf Fighter, Unaligned"));
+        Assert::IsTrue (HasText (preview, L"ALDRIC   Unaligned Dwarf Fighter, level 0"));
         Assert::IsTrue (preview.hasSavedGame && preview.savedGameShown);
     }
 
@@ -185,15 +185,15 @@ public:
 
         const PreviewContent &  preview = host.Select (kpszPath);
 
-        Assert::IsTrue (HasText (preview, L"Equipped\tPOTION OF MILK"));
-        Assert::IsTrue (HasText (preview, L"Carried\tACORN"));
+        Assert::IsTrue (HasText (preview, L"Equipped\tPotion of Milk"));
+        Assert::IsTrue (HasText (preview, L"Carried\tAcorn"));
 
         entry.name           = "WERDNA.DATA";
         host.fixture.preview = PreviewContent();
         host.previewer.PreviewEntry (L"C:\\Disks\\wizardry4.dsk", "WERDNA.DATA", entry, VolumeKind::Pascal);
 
-        Assert::IsTrue (HasText (host.fixture.preview, L"Equipped\tPOTION OF MILK"));
-        Assert::IsTrue (HasText (host.fixture.preview, L"Carried\tACORN"));
+        Assert::IsTrue (HasText (host.fixture.preview, L"Equipped\tPotion of Milk"));
+        Assert::IsTrue (HasText (host.fixture.preview, L"Carried\tAcorn"));
     }
 
 

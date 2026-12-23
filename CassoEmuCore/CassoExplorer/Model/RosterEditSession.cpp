@@ -6,6 +6,7 @@
 #include "Core/NumberFormat.h"
 #include "FileTypes/WizardryMaze.h"
 #include "FileTypes/WizardryRoster.h"
+#include "FileTypes/WizardryText.h"
 
 
 
@@ -78,7 +79,7 @@ std::vector<CharacterEdit::Problem> CharacterEdit::Validate() const
 
     if (edited.hpMost != original.hpMost && (edited.hpMost < W::kHpMostMin || edited.hpMost > W::kHpMax))
     {
-        problems.push_back ({ RosterField::HpMost, -1, std::format (L"Enter the most hit points from {} to {}.", W::kHpMostMin, NumberFormat::FormatInteger (W::kHpMax)) });
+        problems.push_back ({ RosterField::HpMost, -1, std::format (L"Enter the maximum hit points from {} to {}.", W::kHpMostMin, NumberFormat::FormatInteger (W::kHpMax)) });
     }
 
     if (!edited.IsDead() && (isHpTooLow || isHpTooHigh))
@@ -790,10 +791,10 @@ void RosterEditSession::AddItemWarnings (const WizardryCharacter & character, st
         }
         else if (TryLocateItem (item.item, at))
         {
-            itemName = WizardryScenario::ReadString (m_fileBytes, at + s_kItemNameAt, s_kItemNameMax);
+            itemName = WizardryText::GetItemCase (WizardryScenario::ReadString (m_fileBytes, at + s_kItemNameAt, s_kItemNameMax));
         }
 
-        ioWarnings.push_back (std::format (L"{} is equipped, and its alignment doesn't match. {}", WizardryScenario::ToTitleCase (itemName),
+        ioWarnings.push_back (std::format (L"{} is equipped, and its alignment doesn't match. {}", itemName,
                                            (m_game == Game::Wizardry5) ? L"It will become cursed, and the shop's Uncurse destroys it." : L"The character can't equip it again."));
     }
 }
@@ -1229,7 +1230,7 @@ void RosterEditSession::JoinParty (size_t edit, size_t member)
 
 std::wstring RosterEditSession::GetJoinNote() const
 {
-    return (m_game == Game::Wizardry5) ? std::wstring (L"The character is in the party when the game restarts the out party.")
+    return (m_game == Game::Wizardry5) ? std::wstring (L"The character is in the party.")
                                        : std::wstring (L"The next party to reach the square picks up the character.");
 }
 

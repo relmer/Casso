@@ -59,6 +59,10 @@ public:
     //  "Item 9" for one with no name.
     static std::wstring  GetItemName (const std::vector<ItemName> & items, int item, bool identified);
 
+    //  A name in capitals, as the games have them, with each word's first
+    //  letter a capital: SWORD OF FIRE as Sword of Fire.
+    static std::wstring  GetItemCase (const std::wstring & name);
+
     //  The tree's three tables, from the same sectors.
     static bool  TryReadTree   (std::span<const Byte> sectors, std::vector<Byte> & outTree);
 

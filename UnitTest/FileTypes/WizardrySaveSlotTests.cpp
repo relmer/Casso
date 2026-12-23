@@ -91,7 +91,7 @@ public:
         Assert::IsFalse  (slot.werdna.items[0].equipped);
         Assert::AreEqual (36, slot.werdna.items[1].item);
         Assert::IsTrue   (slot.werdna.items[1].equipped);
-        Assert::AreEqual (std::wstring (L"BATS (7), RAT (1)"), slot.GetGroupsText());
+        Assert::AreEqual (std::wstring (L"Bats (7), Rat (1)"), slot.GetGroupsText());
         Assert::AreEqual (std::wstring (L"Level 10, 9 east, 5 north, facing South"), slot.GetPositionText());
     }
 
@@ -184,8 +184,8 @@ public:
         WizardrySaveSlot::Decode (block, 0, slot);
 
         lists = slot.GetItems (WizardryMessagesBuilder::MakeMessages());
-        Assert::IsTrue (lists.equipped == std::vector<std::wstring> { L"POTION OF MILK" });
-        Assert::IsTrue (lists.carried  == std::vector<std::wstring> { L"ACORN" });
+        Assert::IsTrue (lists.equipped == std::vector<std::wstring> { L"Potion of Milk" });
+        Assert::IsTrue (lists.carried  == std::vector<std::wstring> { L"Acorn" });
 
         lists = slot.GetItems (none);
         Assert::IsTrue (lists.equipped == std::vector<std::wstring> { L"Item 36" });

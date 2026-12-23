@@ -47,16 +47,17 @@ public:
     //  The text view's rows for a preview; given colors, an assembler's source
     //  and a disassembly have their syntax colored.
     //  `form` specifies the layout of a document's record tables;
-    //  outRowParagraph, when given, has the paragraph of each row.
+    //  outRowParagraph, when given, has the paragraph of each row. With
+    //  isShort, a paragraph with shortRuns has them in place of its runs.
     static std::vector<DxuiTextView::Row>  BuildTextRows      (const PreviewContent & preview, bool lineAddresses, const SourceSyntax::Colors & colors = {},
-                                                              TableForm form = TableForm::Cards, std::vector<int> * outRowParagraph = nullptr, int legendColumns = 0);
+                                                              TableForm form = TableForm::Cards, std::vector<int> * outRowParagraph = nullptr, int legendColumns = 0, bool isShort = false);
     static std::vector<DxuiTextView::Row>  BuildDetailRows    (const std::vector<std::pair<std::wstring, std::wstring>> & details);
     static std::vector<DxuiTextView::Row>  BuildWarningRows   (const std::wstring & warning);
     static std::vector<DxuiTextView::Row>  BuildDocumentRows  (const std::vector<Paragraph> & paragraphs, const SourceSyntax::Colors & colors = {},
-                                                              TableForm form = TableForm::Cards, std::vector<int> * outRowParagraph = nullptr, int legendColumns = 0);
+                                                              TableForm form = TableForm::Cards, std::vector<int> * outRowParagraph = nullptr, int legendColumns = 0, bool isShort = false);
 
     //  The rows of a record's details, at the indent of the record's lines.
-    static std::vector<DxuiTextView::Row>  BuildRecordDetailRows (const RecordTable::Record & record, const SourceSyntax::Colors & colors, const std::wstring & indent);
+    static std::vector<DxuiTextView::Row>  BuildRecordDetailRows (const RecordTable::Record & record, const SourceSyntax::Colors & colors, const std::wstring & indent, bool isShort = false);
 
     //  A paragraph's picture as a row's, or its space when it has no pixels
     //  yet, or null when it has neither.
@@ -128,7 +129,7 @@ public:
     static std::vector<SourceSyntax::Run>  GetBasicRuns      (const std::wstring & statements);
     static size_t                          MatchBasicKeyword (const std::wstring & text, size_t at);
     static void                            AddRunText        (DxuiTextView::Row & ioRow, const Run & run, uint32_t argb, const std::wstring & text);
-    static void                            AddTableRows      (const RecordTable & table, const SourceSyntax::Colors & colors, TableForm form, std::vector<DxuiTextView::Row> & ioRows);
+    static void                            AddTableRows      (const RecordTable & table, const SourceSyntax::Colors & colors, TableForm form, bool isShort, std::vector<DxuiTextView::Row> & ioRows);
     static void                            AddLegendRows     (const std::vector<Run> & entries, const SourceSyntax::Colors & colors, int columns, std::vector<DxuiTextView::Row> & ioRows);
-    static void                            AddFieldRows      (const RecordTable & table, const SourceSyntax::Colors & colors, int perLine, std::vector<DxuiTextView::Row> & ioRows);
+    static void                            AddFieldRows      (const RecordTable & table, const SourceSyntax::Colors & colors, int perLine, bool isShort, std::vector<DxuiTextView::Row> & ioRows);
 };

@@ -6,6 +6,7 @@
 #include "FileTypes/WizardrySaveSlot.h"
 #include "FileTypes/WizardryScenario.h"
 #include "Core/NumberFormat.h"
+#include "Core/UnicodeSymbols.h"
 
 
 
@@ -126,9 +127,10 @@ bool WizardryRoster::IsWerdnaData (const FileFacts & facts, std::span<const Byte
 //
 //  Each save slot saved to, as a row: its number in bold, then Werdna's name,
 //  level, race, class, alignment, status, hit points, age in years, gold,
-//  keys and item count. Under it are the summoned groups, Werdna's place,
-//  and, with the game's messages, the equipped items and the carried ones. After the table is how many slots are free. Returns
-//  how many are listed.
+//  keys and item count. Under it are the attributes, the summoned groups,
+//  Werdna's place, and, with the game's messages, the equipped items and the
+//  carried ones. After the table is how many slots are free. Returns how many
+//  are listed.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -196,6 +198,7 @@ int WizardryRoster::ListSlots (std::span<const Byte> bytes, const WizardryMessag
                                                                   Run { L"   Items ", false, false, false, RunColor::Muted },
                                                                   Run { items, true, false, false, RunColor::Keyword } }));
 
+        record.details.push_back (WizardryScenario::MakeAttributeLine (saved.werdna.attributes));
         record.details.push_back (WizardryScenario::MakeDetail (L"Summoned groups", { Run { saved.GetGroupsText() } }));
         record.details.push_back (WizardryScenario::MakeDetail (L"Position", { Run { saved.GetPositionText() } }));
 
@@ -306,13 +309,14 @@ std::wstring WizardryRoster::GetStatusName (int status)
 //  WizardryRoster::ListRoster
 //
 //  Each character with a slot in use, as the roster of Wizardry I, II and
-//  III: the name in bold, the level, race, class and alignment, the status
+//  III: the name in bold, the alignment, race, class and level, the status
 //  in green when OK and red otherwise, the hit points, the age in years,
 //  the gold and the experience. A character with a square in the maze has
 //  the status Out, in the maze, and a dead one's name is red. The word at
 //  38 isn't listed: the game clears it at the next start. Under it, a line
-//  with the marks and deaths on the character's sheet, and with the game's
-//  item text, a line with the equipped items and one with the carried ones.
+//  with the attributes, one with the marks and deaths on the character's
+//  sheet, and with the game's item text, a line with the equipped items and
+//  one with the carried ones.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -323,7 +327,8 @@ void WizardryRoster::ListRoster (std::span<const Byte> bytes, const std::vector<
 
 
 
-    roster->headings = { L"Name", L"Level", L"Race", L"Class", L"Alignment", L"Status", L"Hit points", L"Age", L"Gold", L"Experience" };
+    roster->headings    = { L"Name", L"Level", L"Race", L"Class", L"Alignment", L"Status", L"Hit points", L"Age", L"Gold", L"Experience" };
+    roster->notInFields = { 1, 2, 3, 4, 7, 9 };
 
     for (size_t at = 0; at + kCharacterBytes <= bytes.size(); at += kCharacterBytes)
     {
@@ -336,6 +341,8 @@ void WizardryRoster::ListRoster (std::span<const Byte> bytes, const std::vector<
         RunColor             live   = isDead ? RunColor::Bad : RunColor::Text;
         RunColor             hp     = WizardryScenario::GetHpColor (left, most);
         RecordTable::Record  record;
+        WizardryCharacter    character;
+        Paragraph            line;
 
         if (status == kStatusLost)
         {
@@ -352,28 +359,36 @@ void WizardryRoster::ListRoster (std::span<const Byte> bytes, const std::vector<
         std::wstring  age   = std::format (L"{}", WizardryScenario::ReadWord (bytes, at + kAgeAt) / kWeeksPerYear);
         std::wstring  gold  = NumberFormat::FormatInteger ((int64_t) WizardryScenario::ReadAmount (bytes, at + kGoldAt));
         std::wstring  exp   = NumberFormat::FormatInteger ((int64_t) WizardryScenario::ReadAmount (bytes, at + kExperienceAt));
-        std::wstring  marks = WizardryCharacter::GetMarksText (WizardryScenario::ReadAmount (bytes, at + WizardryCharacter::kMarksAt), WizardryScenario::ReadWord (bytes, at + WizardryCharacter::kRipAt));
+        std::wstring  marks = NumberFormat::FormatInteger ((int64_t) WizardryScenario::ReadAmount (bytes, at + WizardryCharacter::kMarksAt));
+        std::wstring  rip   = NumberFormat::FormatInteger (WizardryScenario::ReadWord (bytes, at + WizardryCharacter::kRipAt));
 
         record.cells = { Run { name, true, false, false, live }, Run { level }, Run { race, false, true, false, RunColor::Muted },
                          Run { kind, false, true, false, RunColor::Muted }, Run { align, false, true, false, RunColor::Muted },
                          Run { shown, true, false, false, color }, Run { hits, true, false, false, hp }, Run { age }, Run { gold }, Run { exp } };
 
-        record.card.push_back (WizardryScenario::MakeParagraph ({ Run { name, true, false, false, live },
-                                                                  Run { L"   Level ", false, false, false, RunColor::Muted },
-                                                                  Run { level, true, false, false, RunColor::Keyword },
-                                                                  Run { std::format (L" {} {}, {}", race, kind, align), false, true, false, RunColor::Muted } }));
+        record.heading = WizardryScenario::MakeCharacterHeading (name, live, align, race, kind, level);
+
+        record.card.push_back (WizardryScenario::MakeParagraph (record.heading));
         record.card.push_back (WizardryScenario::MakeParagraph ({ Run { L"Status ", false, false, false, RunColor::Muted },
                                                                   Run { shown, true, false, false, color },
                                                                   Run { L"   HP ", false, false, false, RunColor::Muted },
                                                                   Run { hits, true, false, false, hp },
-                                                                  Run { L"   Age ", false, false, false, RunColor::Muted },
-                                                                  Run { age, true, false, false, RunColor::Keyword },
                                                                   Run { L"   Gold ", false, false, false, RunColor::Muted },
-                                                                  Run { gold, true, false, false, RunColor::Keyword },
-                                                                  Run { L"   Exp ", false, false, false, RunColor::Muted },
-                                                                  Run { exp, true, false, false, RunColor::Keyword } }));
+                                                                  Run { gold, true, false, false, RunColor::Keyword } }));
 
-        record.details.push_back (WizardryScenario::MakeDetail (L"Marks", { Run { marks } }));
+        WizardryCharacter::Decode (bytes.subspan (at, kCharacterBytes), WizardryCharacter::Game::Wizardry5, 0, character);
+        record.details.push_back (WizardryScenario::MakeAttributeLine (character.attributes));
+        //  A table has the age and experience in columns, so the gap after them
+        //  is one of the runs it omits.
+        line = WizardryScenario::MakeAgeLine (age, exp);
+        line.runs.push_back (Run { L"   " });
+        line.cellRuns = (int) line.runs.size();
+        line.runs.push_back (Run { std::wstring (L"Marks") + s_kchNoBreakSpace, false, false, false, RunColor::Muted, 0, L"Monsters killed" });
+        line.runs.push_back (Run { marks, true, false, false, RunColor::Keyword, 0, L"Monsters killed" });
+        line.runs.push_back (Run { L"   " });
+        line.runs.push_back (Run { std::wstring (L"RIP") + s_kchNoBreakSpace, false, false, false, RunColor::Muted, 0, L"Deaths" });
+        line.runs.push_back (Run { rip, true, false, false, RunColor::Keyword, 0, L"Deaths" });
+        record.details.push_back (std::move (line));
 
         if (!items.empty())
         {
