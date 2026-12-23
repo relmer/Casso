@@ -507,7 +507,11 @@ HRESULT BlockDeviceMedia::FlushOrSaveBeside (IDiskFileIo & fileIo, ImageFlush fl
 
     outNewPath.clear();
 
-    if (FAILED (hr) || IsFlushedToNewFile (flush))
+    if (flush == ImageFlush::InPlace)
+    {
+        hr = (SUCCEEDED (hr) && IsFlushedToNewFile (ImageFlush::Whole)) ? STG_E_NOTCURRENT : hr;
+    }
+    else if (FAILED (hr) || IsFlushedToNewFile (flush))
     {
         hr = SaveBesideFile (fileIo, outNewPath);
     }

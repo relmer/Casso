@@ -184,6 +184,20 @@ public:
     //  Called after each keyframe is taken, with its KeyframeInfo::id.
     void     NoteKeyframe              (uint64_t id);
 
+    //  The same as Casso closes for a debugger client, with no report to the
+    //  image listener. Each disk that couldn't be saved to its file is in
+    //  outDisks, with the new file it was saved to.
+    struct ClosingImage
+    {
+        bool         isHardDisk = true;
+        int          slot       = 0;
+        int          drive      = 0;
+        std::string  path;
+        std::string  newPath;
+    };
+
+    void     FlushImagesForClose       (bool isCopyAllowed, std::vector<ClosingImage> & outDisks);
+
     //  Releases each hard disk image an image change replaced, and each
     //  3.5-inch disk that left its drive, that is in no keyframe with an id
     //  in `ids`: those of every keyframe left in history, in ascending order.

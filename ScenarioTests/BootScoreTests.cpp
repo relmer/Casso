@@ -1,6 +1,7 @@
 #include "Pch.h"
 
 #include "EhmTestHelper.h"
+#include "ParallelRun.h"
 #include "Core/TextEncoding.h"
 #include "DiskCheck/BootCheck.h"
 #include "DiskCheck/BootImage.h"
@@ -25,15 +26,14 @@ using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 //  one that boots judged did-not-boot or not-bootable.
 //
 //  A row's root is repo, for a path under the repository, or downloads, for
-//  a path under the user's Downloads folder. A disk that isn't on this
-//  machine, or whose contents don't match the row's hash, is skipped. Both
-//  tests fail when no disk could be checked.
+//  a path under the user's Downloads folder. Both tests fail when a disk
+//  isn't on this machine.
 //
 //  The score's test boots real disks from one PC, so its OnDemand_ prefix
 //  excludes it from every run whose filter doesn't contain OnDemand. It
 //  checks the disks that are here, logs the score, and then fails when a
-//  disk was skipped, when no machine could be built for one, or when the
-//  score is below s_kMinScore.
+//  disk's contents don't match the row's hash, when no machine could be
+//  built for one, or when the score is below s_kMinScore.
 //
 //  CASSO_BOOT_SCORE_OUT, when set, is a folder for score.tsv and each disk's
 //  final screen as a bitmap.
@@ -51,8 +51,11 @@ namespace BootScore
         std::string               expected;
         std::string               note;
         std::filesystem::path     file;
+        bool                      hasFile  = false;
         std::vector<Byte>         disk;
         DiskFormat                format   = DiskFormat::Dsk;
+        std::string               why;                                   // the reason the disk isn't loaded
+        std::string               needs;                                 // what UnemulatedHardware found
         std::string               verdict;
         std::string               reason;
         std::string               ranOn;
@@ -130,8 +133,8 @@ namespace BootScore
     //
     //  GetHash
     //
-    //  The first s_kHashChars hex digits of the bytes' SHA-256, lowercase, as
-    //  as Get-FileHash computes it, in lowercase.
+    //  The first s_kHashChars hex digits of the bytes' SHA-256, as
+    //  Get-FileHash computes it, in lowercase. Empty when it can't be computed.
     //
     ////////////////////////////////////////////////////////////////////////////
 
@@ -139,10 +142,16 @@ namespace BootScore
     {
         std::vector<Byte>  digest;
         std::string        hex;
+        HRESULT            hr     = S_OK;
 
 
 
-        AssertSucceeded (Sha256Digest::Compute (bytes, digest));
+        hr = Sha256Digest::Compute (bytes, digest);
+
+        if (FAILED (hr))
+        {
+            return hex;
+        }
 
         for (Byte each : digest)
         {
@@ -240,6 +249,8 @@ namespace BootScore
             return false;
         }
 
+        row.hasFile = true;
+
         {
             std::ifstream  in (row.file, std::ios::binary);
 
@@ -248,7 +259,7 @@ namespace BootScore
 
         hash = GetHash (bytes);
 
-        if (!row.hash.empty() && row.hash != hash)
+        if (hash.empty() || (!row.hash.empty() && row.hash != hash))
         {
             outWhy = std::format ("contents differ: hash {}", hash);
             return false;
@@ -518,13 +529,16 @@ public:
     //  UnemulatedHardware finds every disk a person found needs an Apple ///,
     //  an Apple IIgs or a Z-80 card, from the image alone, and no other disk.
     //  A disk that boots marked not tested is the worst result, so every row
-    //  of the inventory is checked.
+    //  of the inventory is checked, except one whose disk has other contents
+    //  than the ones a person booted. The log lists those.
     TEST_METHOD (UnemulatedHardwareMatchesTheInventory)
     {
         std::filesystem::path          repo    = BootScore::FindRepoRoot();
         std::vector<BootScore::Row>    rows;
         std::ostringstream             log;
+        std::string                    missing;
         size_t                         checked = 0;
+        size_t                         found   = 0;
         size_t                         wrong   = 0;
 
 
@@ -534,36 +548,44 @@ public:
         BootScore::ReadInventory (repo, rows);
         Assert::IsFalse (rows.empty(), L"The inventory has no rows");
 
-        for (BootScore::Row & row : rows)
+        ParallelRun::ForEach (rows.size(), [&rows] (size_t i)
         {
-            std::string  why;
-            std::string  needs;
-            bool         isExpected = row.expected == BootProbe::GetVerdictName (BootVerdict::NotTested);
-
-            if (!BootScore::TryLoad (row, why))
+            if (BootScore::TryLoad (rows[i], rows[i].why))
             {
-                log << std::format ("SKIPPED {}: {}\n", row.path, why);
+                rows[i].needs = UnemulatedHardware::Find (rows[i].disk, rows[i].format);
+            }
+        });
+
+        for (const BootScore::Row & row : rows)
+        {
+            bool  isExpected = row.expected == BootProbe::GetVerdictName (BootVerdict::NotTested);
+
+            if (!row.why.empty())
+            {
+                missing += row.hasFile ? "" : std::format ("{}: {}\n", row.path, row.why);
+                log << std::format ("NOT CHECKED {}: {}\n", row.path, row.why);
                 continue;
             }
 
-            needs = UnemulatedHardware::Find (row.disk, row.format);
             checked++;
+            found += isExpected ? 1 : 0;
 
-            if (needs.empty() == isExpected)
+            if (row.needs.empty() == isExpected)
             {
                 wrong++;
-                log << std::format ("WRONG {}: expected {}, found \"{}\"\n", row.path, row.expected, needs);
+                log << std::format ("WRONG {}: expected {}, found \"{}\"\n", row.path, row.expected, row.needs);
             }
             else if (isExpected)
             {
-                log << std::format ("FOUND {}: {}\n", row.path, needs);
+                log << std::format ("FOUND {}: {}\n", row.path, row.needs);
             }
         }
 
         log << std::format ("{} of {} disks wrong\n", wrong, checked);
         Logger::WriteMessage (log.str().c_str());
 
-        Assert::IsTrue (checked > 0, L"No disk in the inventory is on this machine");
+        Assert::IsTrue   (missing.empty(), TextEncoding::Utf8ToWide ("Disks that are missing:\n" + missing).c_str());
+        Assert::IsTrue   (found > 0 && found < checked, L"Disks that need other hardware and disks that don't were checked");
         Assert::AreEqual ((size_t) 0, wrong, TextEncoding::Utf8ToWide (log.str()).c_str());
     }
 };

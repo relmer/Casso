@@ -13,6 +13,8 @@
 #include "Machines/Apple2/Common/HfsVolume.h"
 #include "Machines/Apple2/Common/HfsWriter.h"
 #include "Machines/Apple2/Common/ProDosVolume.h"
+#include "SparseBlockStore.h"
+#include "SparseHfsDisk.h"
 
 using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 
@@ -25,8 +27,9 @@ using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 //  BlockReadCountTests
 //
 //  The blocks a listing and a copy read and write on a full ProDOS volume,
-//  and on a ProDOS and an HFS partition of a card through Casso Explorer's
-//  DiskOperations. The blocks are counted by BlockCountRig.
+//  on a 1 GB HFS volume, and on a ProDOS and an HFS partition of a card
+//  through Casso Explorer's DiskOperations. The blocks are counted by
+//  BlockCountRig.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -175,5 +178,60 @@ public:
     TEST_METHOD (CopyOntoAnHfsCardPartition_ReadsOnlyTheBlocksItTouches)
     {
         CheckCopyOntoCard (MakeHfsVolume(), "New File");
+    }
+
+
+    //  The builder's volume is the one HfsWriter::Format makes, at a size
+    //  that takes little memory. Only the time it was last modified can differ.
+    TEST_METHOD (SparseHfsVolume_MatchesAFormattedOne)
+    {
+        constexpr size_t  kModifiedAt    = 6;
+        constexpr size_t  kModifiedBytes = 4;
+
+        std::vector<Byte>                  formatted;
+        std::vector<Byte>                  sparse;
+        std::unique_ptr<SparseBlockStore>  store;
+        size_t                             copy      = ((size_t) kPartitionBlocks - 2) * IBlockStore::kBlockBytes;
+
+
+
+        AssertSucceeded (HfsWriter::Format (formatted, kPartitionBlocks, "Big"));
+
+        store = SparseHfsDisk::Make (kPartitionBlocks, "Big", HfsBTree::GetLong (formatted, SparseHfsDisk::kMdbOffset + 2));
+
+        sparse.resize (formatted.size());
+        AssertSucceeded (store->ReadBlocks (0, kPartitionBlocks, sparse));
+
+        for (size_t mdb : { SparseHfsDisk::kMdbOffset, copy })
+        {
+            std::fill_n (formatted.begin() + (ptrdiff_t) (mdb + kModifiedAt), kModifiedBytes, (Byte) 0);
+            std::fill_n (sparse.begin()    + (ptrdiff_t) (mdb + kModifiedAt), kModifiedBytes, (Byte) 0);
+        }
+
+        Assert::IsTrue (formatted == sparse);
+    }
+
+
+
+    //  A 1 GB volume, whose catalog and extents files are 8 MB each.
+    TEST_METHOD (OneGigabyteHfs_ListsAndCopiesInFewerThan64Blocks)
+    {
+        constexpr uint32_t  kGigabyteBlocks = 1024 * 1024 * 1024 / (uint32_t) IBlockStore::kBlockBytes;
+        constexpr uint32_t  kCreated        = 3000000000;
+        constexpr size_t    kFiles          = 3;
+
+        std::vector<std::pair<std::string, FilePayload>>  files;
+        std::unique_ptr<SparseBlockStore>                 store = SparseHfsDisk::Make (kGigabyteBlocks, "Big", kCreated);
+
+
+
+        for (size_t i = 0; i < kFiles; i++)
+        {
+            files.emplace_back (std::format ("File {}", i), BlockCountRig::MakeFile (BlockCountRig::kFileBytes * (i + 1), (Byte) i));
+        }
+
+        SparseHfsDisk::AddFiles (*store, files);
+
+        BlockCountRig::CountOnCard (std::move (store), "1 GB HFS", "New File", [] (const BlockImage & blocks) { return std::make_unique<HfsVolume> (blocks); });
     }
 };

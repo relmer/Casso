@@ -242,6 +242,22 @@ public:
     // half/quarter-track-formatted protections resolve to distinct streams.
     int              ResolveQuarterTrack (int quarterTrack) const;
 
+    // The slot a head reads at a quarter track after its last step went up
+    // (`step` 1) or down (-1), or 0 for a head that hasn't moved. It is the
+    // quarter track's slot, except where a write in this drive removed all
+    // of its flux. The arm stops about a quarter track short of where it is
+    // sent, so there the head reads the quarter track before it on its way: a
+    // track written at 5.5 between erased tracks reads at 5 from above and at
+    // 6 from below. An image with no writes since it was loaded reads by its
+    // map alone.
+    int              ResolveHeadSlot     (int quarterTrack, int step) const;
+
+    // The slot a saved WOZ's map has for a quarter track. A WOZ has no step
+    // direction, so a whole track that reads from one side only
+    // (ResolveHeadSlot) is mapped to what it reads there, as a disk with one
+    // wide track is imaged. Between two different tracks it stays erased.
+    int              ResolveSavedSlot    (int quarterTrack) const;
+
     // The slot whole track N plays: what the map gives quarter track 4N. A
     // file's records need not be in track order, so slot N is not track N.
     int              ResolveWholeTrack   (int track) const;
@@ -333,7 +349,7 @@ public:
     HRESULT          LoadState           (StateReader & reader) override;
 
     static constexpr uint32_t  kStateTag           = IMachineState::MakeTag ('D', 'I', 'S', 'K');
-    static constexpr uint16_t  kStateVersion       = 5;
+    static constexpr uint16_t  kStateVersion       = 6;
     static constexpr uint16_t  kOldestStateVersion = 3;   // versions 1 and 2 were never released
     static constexpr uint32_t  kMaxStateTrackSize  = 0x100000;
 
@@ -389,6 +405,11 @@ private:
     // `quarterTrack`, so a write there overwrites all of them.
     bool     IsSlotWithinBand (int slot, int quarterTrack) const;
 
+    bool     HasFlux          (int slot) const;
+
+    // Whether a write in this drive removed the slot's last flux.
+    bool     IsErasedByWrite  (int slot) const;
+
     // Adds a slot with a copy of `fromSlot`, or a blank one where it is -1.
     int      CreateWriteSlot  (int fromSlot, size_t blankBitCount);
 
@@ -398,6 +419,7 @@ private:
     vector<bool>                   m_trackDirty;
     vector<bool>                   m_trackChangedByWriter;
     vector<bool>                   m_trackGuestWritten;
+    vector<bool>                   m_isWrittenByDrive;    // since the load; a save doesn't clear it
     vector<uint64_t>               m_guestWriteCounts;
     uint64_t                       m_saveCount            = 0;
     vector<int>                    m_quarterTrackMap;

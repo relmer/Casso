@@ -1,5 +1,6 @@
 #include "Pch.h"
 
+#include "CassoLink/Session/FatTrackWrite.h"
 #include "CassoLink/Session/RawWriteArcs.h"
 #include "CassoLink/Session/RawWriteStream.h"
 #include "Devices/Disk/DiskImage.h"
@@ -1192,8 +1193,33 @@ bool RawWriteStream::IsRawImage (std::span<const Byte> fileBytes)
 
 HRESULT RawWriteStream::GetImageTracks (std::span<const Byte> fileBytes, std::vector<RawWriteTrack> & outTracks, std::vector<RawWriteSkip> & outSkipped, int & outTooLong)
 {
+    HRESULT    hr = S_OK;
+    DiskImage  image;
+
+
+
+    hr = ListImageTracks (fileBytes, image, outTracks, outSkipped, outTooLong);
+    CHR (hr);
+
+    FatTrackWrite::PlanImage (image, outTracks);
+
+Error:
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  RawWriteStream::ListImageTracks
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT RawWriteStream::ListImageTracks (std::span<const Byte> fileBytes, DiskImage & outImage, std::vector<RawWriteTrack> & outTracks, std::vector<RawWriteSkip> & outSkipped, int & outTooLong)
+{
     HRESULT                        hr        = S_OK;
-    DiskImage                      image;
     std::vector<Byte>              raw (fileBytes.begin(), fileBytes.end());
     std::vector<Byte>              moduleStream;
     std::vector<RawWriteSkip>      empty;
@@ -1224,15 +1250,15 @@ HRESULT RawWriteStream::GetImageTracks (std::span<const Byte> fileBytes, std::ve
     }
     else
     {
-        hr = WozLoader::Load (raw, image);
+        hr = WozLoader::Load (raw, outImage);
         CHR (hr);
 
         for (int position = 0; position < kWritablePositions; position++)
         {
-            int            slot     = image.ResolveQuarterTrack (position);
+            int            slot     = outImage.ResolveQuarterTrack (position);
             int            whole    = position - position % DiskImage::kQuarterTracksPerWholeTrack;
             int            next     = whole + DiskImage::kQuarterTracksPerWholeTrack;
-            bool           distinct = position == whole || (slot != image.ResolveQuarterTrack (whole) && (next >= DiskImage::kQuarterTrackCount || slot != image.ResolveQuarterTrack (next)));
+            bool           distinct = position == whole || (slot != outImage.ResolveQuarterTrack (whole) && (next >= DiskImage::kQuarterTrackCount || slot != outImage.ResolveQuarterTrack (next)));
             RawWriteTrack  entry;
 
             if (slot < 0 || !distinct)
@@ -1240,7 +1266,7 @@ HRESULT RawWriteStream::GetImageTracks (std::span<const Byte> fileBytes, std::ve
                 continue;
             }
 
-            if (!TryFromSlot (image, slot, entry.stream, entry.hasVariedBitRate))
+            if (!TryFromSlot (outImage, slot, entry.stream, entry.hasVariedBitRate))
             {
                 empty.push_back ({ position, RawWriteSkip::Reason::NoBits });
                 continue;
@@ -1503,6 +1529,11 @@ std::string RawWriteStream::DescribeTrack (const RawWriteTrack & track, const Ra
 
 
 
+    if (track.fatPart == FatTrackPart::Erase)
+    {
+        return std::format ("Raw write of track {}: erased.", FormatPosition (track.position));
+    }
+
     if (fit.cutBytes > 0)
     {
         text += std::format (" Too long by {} bits: left out the last {} bytes.", fit.written + fit.cutCells - fit.longest, fit.cutBytes);
@@ -1572,7 +1603,7 @@ std::string RawWriteStream::DescribeOverruns (const std::vector<RawWriteTrack> &
         RawWriteStream  stream = track.stream;
         RawWriteFit     fit;
 
-        if (track.plan != nullptr || stream.FitToTurn (cells, fit))
+        if (track.plan != nullptr || track.fatPart == FatTrackPart::Erase || stream.FitToTurn (cells, fit))
         {
             continue;
         }

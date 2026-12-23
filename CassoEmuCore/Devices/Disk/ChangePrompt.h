@@ -152,6 +152,9 @@ struct ChangePrompt
     //  answers is safe rather than inherit a rule written for a different one.
     size_t                     safeAnswer = 0;
 
+    //  For a question about a changed or lost file: when the change was found.
+    ChangeFound                found = ChangeFound::WhileRunning;
+
     //  Whether there is anything to show at all. An action that needs no answer
     //  composes an empty prompt rather than a blank dialog.
     bool  IsAsked () const { return !answers.empty(); }

@@ -7,6 +7,7 @@
 #include "Debugger/Reverse/ReverseHost.h"
 #include "Devices/Disk/DiskImage.h"
 #include "Devices/Disk/PackedImage.h"
+#include "Machines/Apple2/Common/Disk2Controller.h"
 #include "Machines/Apple2/Common/NibbleFormat.h"
 #include "Shell/SavedHistory.h"
 
@@ -21,6 +22,11 @@ namespace SavedHistoryTests
     static constexpr uint64_t  kRecordCycles = 400'000;
     static constexpr uint64_t  kBranchCycles = 120'000;
     static constexpr uint64_t  kBack         = 2'000;
+    static constexpr uint64_t  kErasedCycles = 60'000;
+    static constexpr int       kBelow        = 12;
+    static constexpr int       kErased       = 20;   // quarter tracks
+    static constexpr int       kWide         = 22;
+    static constexpr int       kAbove        = 28;
 
 
 
@@ -619,6 +625,165 @@ namespace SavedHistoryTests
             AssertSucceeded (hr, L"the second machine's seek");
 
             Assert::AreEqual<uint64_t> (ReverseSessionRig::Checksum (source), ReverseSessionRig::Checksum (target), L"and the same machine near the oldest point");
+        }
+
+
+        static Disk2NibbleEngine & GetEngine (TestMachine & machine)
+        {
+            return machine.GetRefs().diskController->GetDrive (ReverseSessionRig::kDiskDrive).GetEngine();
+        }
+
+
+        //  Steps away from the erased track and back from above, where the head
+        //  reads the wide track, and to it from below, where it reads nothing.
+        static void AssertErasedTrackReads (TestMachine & machine)
+        {
+            Disk2NibbleEngine  & engine = GetEngine (machine);
+            const DiskImage    & disk   = *machine.GetDiskStore().GetImage (ReverseSessionRig::kDiskSlot, ReverseSessionRig::kDiskDrive);
+
+
+
+            Assert::AreNotEqual (disk.ResolveQuarterTrack (kWide), disk.ResolveQuarterTrack (kErased));
+            Assert::AreEqual    (disk.ResolveQuarterTrack (kWide), engine.GetSlot(), L"as saved, the head reads the wide track");
+
+            engine.SetCurrentTrack (kAbove);
+            engine.SetCurrentTrack (kErased);
+            Assert::AreEqual (disk.ResolveQuarterTrack (kWide), engine.GetSlot(), L"from above");
+
+            engine.SetCurrentTrack (kBelow);
+            engine.SetCurrentTrack (kErased);
+            Assert::AreEqual (disk.ResolveQuarterTrack (kErased), engine.GetSlot(), L"from below");
+        }
+
+
+        static void WriteTurn (Disk2NibbleEngine & engine, int position, uint8_t bit)
+        {
+            size_t  cells = 0;
+            size_t  i     = 0;
+
+
+
+            engine.SetCurrentTrack (position);
+            engine.SetWriteMode    (true);
+
+            cells = engine.GetCurrentTrackBits();
+
+            for (i = 0; i < cells; i++)
+            {
+                engine.StepCell (true, bit);
+            }
+
+            engine.SetWriteMode (false);
+        }
+
+
+        //  The rig's loop without its disk write, reading an erased track that
+        //  the head came down to, beside a track written at a half track.
+        static void PrepareErasedTrack (TestMachine & machine)
+        {
+            static constexpr Byte  kNop     = 0xEA;
+            Disk2NibbleEngine    & engine   = GetEngine (machine);
+
+
+
+            ReverseSessionRig::Prepare (machine);
+
+            for (Word at = ReverseSessionRig::kCallSite; at < ReverseSessionRig::kReturnSite; at++)
+            {
+                machine.GetMemoryBus().WriteByte (at, kNop);
+            }
+
+            engine.SetMotorOn (true);
+
+            for (int position : { 18, 20, 22, 24, 26 })
+            {
+                WriteTurn (engine, position, 0);
+            }
+
+            WriteTurn (engine, kWide, 1);
+
+            engine.SetCurrentTrack (kAbove);
+            engine.SetCurrentTrack (kErased);
+
+            //  The controller moves the engine's head to the drive's when the
+            //  guest selects the drive.
+            machine.GetRefs().diskController->GetDrive (ReverseSessionRig::kDiskDrive).SetQuarterTrack (kErased);
+        }
+
+
+        //  A head over an erased track reads the track beside it or nothing,
+        //  by the direction of its last step. A rewind restores that, and so
+        //  does the history in a state file.
+        TEST_METHOD (AnErasedTrackReadsTheSameInHistory)
+        {
+            TestMachine           source     ("Apple2e");
+            TestMachine           target     ("Apple2e");
+            ReverseHost           sourceHost (source);
+            ReverseHost           targetHost (target);
+            SavedHistoryContents  saved;
+            SavedHistoryContents  parsed;
+            std::vector<Byte>     section;
+            std::vector<Byte>     state;
+            ReverseResult         result;
+            uint64_t              early       = 0;
+            uint64_t              earlySum    = 0;
+            uint64_t              live        = 0;
+            uint64_t              liveSum     = 0;
+            HRESULT               hr          = S_OK;
+
+
+
+            PrepareErasedTrack (source);
+
+            hr = sourceHost.StartRecording (ReverseSessionRig::MakeSettings (1));
+            AssertSucceeded (hr, L"StartRecording");
+
+            Run (source, kErasedCycles);
+            early    = source.GetRunner().GetPosition();
+            earlySum = ReverseSessionRig::Checksum (source);
+            Run (source, kErasedCycles);
+            live     = source.GetRunner().GetPosition();
+            liveSum  = ReverseSessionRig::Checksum (source);
+
+            hr = sourceHost.GetController().SaveHistory (saved.keyframes);
+            AssertSucceeded (hr, L"SaveHistory");
+            hr = SavedHistory::Build (saved, section);
+            AssertSucceeded (hr, L"Build");
+            hr = SavedHistory::Parse (section.data(), section.size(), parsed);
+            AssertSucceeded (hr, L"Parse");
+
+            state = ReverseSessionRig::Save (source);
+
+            for (uint64_t position : { early, live })
+            {
+                hr = sourceHost.Execute (ReverseCommand::Seek, position, nullptr, result);
+                AssertSucceeded  (hr, L"the seek");
+                Assert::AreEqual (position == early ? earlySum : liveSum, ReverseSessionRig::Checksum (source), L"the machine after a rewind");
+            }
+
+            hr = sourceHost.Execute (ReverseCommand::Seek, early, nullptr, result);
+            AssertSucceeded (hr, L"the rewind");
+            AssertErasedTrackReads (source);
+
+            ReverseSessionRig::Prepare (target);
+            target.GetDiskStore().GetImage (ReverseSessionRig::kDiskSlot, ReverseSessionRig::kDiskDrive)->SetImageId (source.GetDiskStore().GetMediaId (ReverseSessionRig::kDiskSlot, ReverseSessionRig::kDiskDrive));
+
+            {
+                StateReader  reader (state);
+
+
+
+                hr = target.GetStateStream().LoadState (reader);
+                AssertSucceeded (hr, L"LoadState");
+            }
+
+            hr = targetHost.StartRecordingFromSaved (ReverseSessionRig::MakeSettings (1), parsed.keyframes);
+            AssertSucceeded (hr, L"StartRecordingFromSaved");
+
+            hr = targetHost.Execute (ReverseCommand::Seek, early, nullptr, result);
+            AssertSucceeded  (hr, L"a rewind in the loaded history");
+            Assert::AreEqual (earlySum, ReverseSessionRig::Checksum (target), L"the machine in the loaded history");
+            AssertErasedTrackReads (target);
         }
 
 

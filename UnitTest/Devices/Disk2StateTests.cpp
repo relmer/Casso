@@ -161,6 +161,8 @@ namespace Disk2State
             // A write under way, for the trim as it ends.
             m_trimCells = kBitBase + seed + 14;
             m_trimStart = 1.0 / (seed + 1);
+
+            m_lastStep = (seed & 0x01) != 0 ? 1 : -1;
         }
 
         void SetFluxIndex (size_t index)
@@ -208,6 +210,7 @@ namespace Disk2State
             Assert::IsTrue   (m_burstBits ==          other.m_burstBits,            L"held write cells");
             Assert::AreEqual (m_trimCells,            other.m_trimCells,            L"cells written since the write began");
             Assert::AreEqual (m_trimStart,            other.m_trimStart,            L"angle the write began at");
+            Assert::AreEqual (m_lastStep,             other.m_lastStep,             L"direction of the last step");
         }
     };
 
@@ -466,6 +469,28 @@ namespace Disk2State
     static void WriteCells (Disk2NibbleEngine & engine, int count)
     {
         StepCells (engine, count, true, 1);
+    }
+
+
+    // Writes a whole turn of one bit at a quarter track.
+    static void WriteTurn (Disk2NibbleEngine & engine, int position, uint8_t bit)
+    {
+        size_t  cells = 0;
+        size_t  i     = 0;
+
+
+
+        engine.SetCurrentTrack (position);
+        engine.SetWriteMode    (true);
+
+        cells = engine.GetCurrentTrackBits();
+
+        for (i = 0; i < cells; i++)
+        {
+            engine.StepCell (true, bit);
+        }
+
+        engine.SetWriteMode (false);
     }
 
 
@@ -789,7 +814,7 @@ namespace Disk2State
         {
             constexpr size_t    kVersionOffset = 4;
             constexpr size_t    kSizeOffset    = 6;
-            constexpr size_t    kAdded         = 2;
+            constexpr size_t    kAdded         = 2 + DiskImage::kDefaultTrackCount;
             auto                source         = std::make_unique<DiskImage>();
             auto                target         = std::make_unique<DiskImage>();
             std::vector<Byte>   state;
@@ -950,6 +975,64 @@ namespace Disk2State
             engine.SetWriteMode (false);
 
             Assert::IsTrue (firstMedia == SavePart (*disk), L"the same bits are trimmed after a load");
+        }
+
+
+        //  A head that came down to an erased track reads the one it stopped
+        //  short on, and so does a drive loaded from a state saved there.
+        TEST_METHOD (AnErasedTrackReadsTheSameAfterLoad)
+        {
+            constexpr int       kFrom       = 28;
+            constexpr int       kWide       = 22;
+            constexpr int       kErased     = 20;
+            constexpr int       kReadCells  = 2000;
+            auto                disk        = std::make_unique<DiskImage>();
+            auto                loadedDisk  = std::make_unique<DiskImage>();
+            Disk2NibbleEngine   engine;
+            Disk2NibbleEngine   loaded;
+            HRESULT             hr          = S_OK;
+            int                 cell        = 0;
+
+
+
+            LoadTestDisk (*disk);
+            LoadTestDisk (*loadedDisk);
+
+            engine.SetDiskImage (disk.get());
+            engine.SetMotorOn   (true);
+
+            for (int position : { 18, 20, 22, 24, 26 })
+            {
+                WriteTurn (engine, position, 0);
+            }
+
+            WriteTurn (engine, kWide, 1);
+
+            engine.SetCurrentTrack (kFrom);
+            engine.SetCurrentTrack (kErased);
+
+            Assert::AreEqual    (disk->ResolveQuarterTrack (kWide),   engine.GetSlot(), L"the head reads the wide track");
+            Assert::AreNotEqual (disk->ResolveQuarterTrack (kErased), engine.GetSlot());
+
+            loaded.SetDiskImage (loadedDisk.get());
+
+            hr = LoadFrom (*loadedDisk, SavePart (*disk));
+            Assert::AreEqual (S_OK, hr);
+
+            hr = LoadFrom (loaded, SavePart (engine));
+            Assert::AreEqual (S_OK, hr);
+
+            Assert::AreEqual (engine.GetSlot(), loaded.GetSlot());
+
+            for (cell = 0; cell < kReadCells; cell++)
+            {
+                Assert::AreEqual (engine.StepCell (false, 0), loaded.StepCell (false, 0));
+            }
+
+            // Up and back down, which finds the slot again from the disk.
+            loaded.SetCurrentTrack (kFrom);
+            loaded.SetCurrentTrack (kErased);
+            Assert::AreEqual (engine.GetSlot(), loaded.GetSlot(), L"after a step on the loaded disk");
         }
 
 

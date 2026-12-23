@@ -7,6 +7,7 @@
 #include "Devices/Disk/ISavedImageDrive.h"
 #include "EmuTests/FakeDiskFileIo.h"
 #include "EmuTests/FixtureRomSource.h"
+#include "Core/TextEncoding.h"
 #include "Shell/MachineStateFile.h"
 #include "Shell/MachineStorage.h"
 #include "Shell/SavedImageLoader.h"
@@ -313,6 +314,115 @@ public:
     }
 
 
+    //  After a state load for a debugger client, a command replaces the question
+    //  about a changed file. For the user the question is posted to the window,
+    //  and there is no window here.
+    TEST_METHOD (AClientsLoadAnswersTheQuestionAboutAChangedFile)
+    {
+        for (bool isUnattended : { false, true })
+        {
+            FakeDiskFileIo              io;
+            MachineBuildServices        services;
+            std::unique_ptr<ExitShell>  shell   = std::make_unique<ExitShell>();
+            MachineBuilder              builder   (shell->GetMachine(), services);
+            EmulatorCommand             command;
+            RestoredImage               image;
+
+
+
+            AddDiskFile (io);
+            BuildWithHardDisk (*shell, builder, io);
+
+            image.isHardDisk = true;
+            image.isInDrive  = true;
+            image.slot       = kCardSlot;
+            image.path       = kDiskPath;
+            image.file       = RestoredImageFile::Changed;
+
+            command.id           = IDM_DEBUG_VIEW;
+            command.isUnattended = isUnattended;
+            command.call         = [&shell, &image] (IDebugCommandTarget &) { shell->GetDisks().ReportImage (image); };
+
+            shell->DispatchCpuCommand (command);
+
+            Assert::AreEqual (isUnattended, shell->HasPendingCommandsForTest());
+        }
+    }
+
+
+    //  Each choice of a debugger client's EXIT, with a disk whose file can't be
+    //  written and room for a new one, and then with room for none.
+    TEST_METHOD (AClientsExitTreatsAnUnsavedDiskAsItsChoiceSpecifies)
+    {
+        static constexpr struct
+        {
+            UnsavedDisksChoice  choice;
+            bool                hasRoom;
+            bool                isClosing;
+            bool                isSaved;
+        } kCases[] =
+        {
+            { UnsavedDisksChoice::Copy,    true,  true,  true  },
+            { UnsavedDisksChoice::Copy,    false, false, false },
+            { UnsavedDisksChoice::Discard, true,  true,  false },
+            { UnsavedDisksChoice::Fail,    true,  false, false },
+        };
+
+
+
+        for (const auto & test : kCases)
+        {
+            PickyDiskFileIo             io;
+            MachineBuildServices        services;
+            std::unique_ptr<ExitShell>  shell   = std::make_unique<ExitShell>();
+            MachineBuilder              builder   (shell->GetMachine(), services);
+            int                         asked   = 0;
+            int                         reports = 0;
+            ExitOutcome                 outcome;
+            MSG                         msg     = {};
+            std::string                 copy;
+
+
+
+            AddDiskFile (io);
+            BuildWithHardDisk (*shell, builder, io);
+            shell->GetMachine().SetCurrentMachineName (L"Machine with no config");
+            shell->SetExitReport ([&reports] (const std::wstring &) { reports++; });
+            shell->SetExitPicker ([&asked] (const std::string &, std::wstring &) { asked++; return false; });
+            AssertSucceeded (GetHardDisk (*shell).MoveToMemory (io), L"MoveToMemory");
+
+            io.isPicky = !test.hasRoom;
+            outcome    = shell->RequestExitForTest ({ SavedStateChoice::Keep, test.choice });
+            copy       = GetHardDisk (*shell).GetImagePath();
+
+            while (PeekMessageW (&msg, nullptr, WM_CLOSE, WM_CLOSE, PM_REMOVE))
+            {
+            }
+
+            Assert::AreEqual (test.isClosing, outcome.IsClosing(), TextEncoding::Utf8ToWide (outcome.problem).c_str());
+            Assert::AreEqual (test.isSaved, copy != kDiskPath);
+            Assert::AreEqual (test.isSaved ? 1 : 0, (int) io.files.count (copy == kDiskPath ? std::string() : copy));
+            Assert::AreEqual (test.isClosing ? (size_t) 1 : (size_t) 0, outcome.lines.size());
+
+            if (test.isSaved)
+            {
+                Assert::AreEqual (std::format ("\"{}\" was saved as \"{}\".", kDiskPath, copy), outcome.lines[0]);
+            }
+            else if (test.isClosing)
+            {
+                Assert::AreEqual (std::format ("The changes to \"{}\" weren't saved.", kDiskPath), outcome.lines[0]);
+            }
+            else
+            {
+                Assert::AreEqual (std::format ("\"{}\" has changes that couldn't be saved. Casso is open.", kDiskPath), outcome.problem);
+            }
+
+            Assert::AreEqual (0, asked);
+            Assert::AreEqual (0, reports);
+        }
+    }
+
+
     //  The machine and its disk are as they were, and a later switch works.
     TEST_METHOD (ASwitchStopsWhenADiskCannotBeSaved)
     {
@@ -395,6 +505,114 @@ public:
         StartLoop (*shell);
         RunFrames (*shell, kFrames);
         Assert::IsTrue (GetKeyframeCount (*shell) > 1, L"and recording goes on");
+    }
+
+
+    //  A debugger client's eject of a disk that can't be saved is journaled,
+    //  and the disk is in the drive after it, so history has a boundary
+    //  keyframe there.
+    TEST_METHOD (AClientsFailedEjectTakesABoundaryKeyframe)
+    {
+        constexpr int                   kSlot   = 6;
+        std::unique_ptr<EmulatorShell>  shell   = MakeShell();
+        DiskImageStore                & store   = shell->GetMachine().GetDiskStore();
+        const KeyframeArena           * arena   = nullptr;
+        DiskImage                     * image   = nullptr;
+        uint64_t                        ejected = 0;
+        EmulatorCommand                 command;
+        HRESULT                         hr      = S_OK;
+
+
+
+        store.SetFlushSink ([] (const std::string &, const std::vector<Byte> &) { return E_ACCESSDENIED; });
+
+        hr = store.MountFromBytes (kSlot, 0, "client.dsk", DiskFormat::Dsk, std::vector<Byte> (DiskImage::kDos33ImageSize, 0));
+        AssertSucceeded (hr, L"MountFromBytes");
+
+        image = store.GetImage (kSlot, 0);
+        Assert::IsNotNull (image);
+
+        RunFrames (*shell, kFrames);
+        shell->GetMachine().GetRunner().StepOne();
+        image->WriteBit (0, 0, image->ReadBit (0, 0) ^ 1);
+
+        command.id           = IDM_DISK_EJECT1;
+        command.isUnattended = true;
+        shell->DispatchCpuCommand (command);
+
+        Assert::IsTrue (store.IsMounted (kSlot, 0), L"the disk is in the drive");
+
+        ejected = shell->GetMachine().GetRunner().GetPosition();
+        shell->GetMachine().GetRunner().StepOne();
+
+        arena = &shell->GetDebugger().GetHistory().GetReverseHost()->GetController().GetKeyframes().GetArena();
+        Assert::IsTrue   (arena->GetInfo (arena->GetCount() - 1).isBoundary);
+        Assert::AreEqual (ejected, arena->GetInfo (arena->GetCount() - 1).position);
+    }
+
+
+    //  Behind live, a debugger client's exit saves the live disk, not the
+    //  one from history, and the machine is where it was.
+    TEST_METHOD (AClientsExitBehindLiveSavesTheLiveDisk)
+    {
+        constexpr int                   kSlot     = 6;
+        constexpr Byte                  kPastFill = 0x22;
+        constexpr Byte                  kLiveFill = 0x11;
+        std::unique_ptr<ExitShell>      shell     = MakeShell();
+        MachineHost                   & machine   = shell->GetMachine();
+        DiskImageStore                & store     = machine.GetDiskStore();
+        DiskImage                     * disk      = nullptr;
+        DiskImage                     * other     = nullptr;
+        uint64_t                        early     = 0;
+        std::vector<Byte>               file;
+        ReverseResult                   result;
+        ExitOutcome                     outcome;
+        MSG                             msg       = {};
+        HRESULT                         hr        = S_OK;
+
+
+
+        store.SetFlushSink ([&file] (const std::string &, const std::vector<Byte> & bytes) { file = bytes; return S_OK; });
+
+        hr = store.MountFromBytes (kSlot, 0, "client.dsk", DiskFormat::Dsk, std::vector<Byte> (DiskImage::kDos33ImageSize, kPastFill));
+        AssertSucceeded (hr, L"MountFromBytes");
+
+        hr = store.MountFromBytes (kSlot, 1, "other.dsk", DiskFormat::Dsk, std::vector<Byte> (DiskImage::kDos33ImageSize, kLiveFill));
+        AssertSucceeded (hr, L"MountFromBytes");
+
+        disk  = store.GetImage (kSlot, 0);
+        other = store.GetImage (kSlot, 1);
+        Assert::AreEqual (disk->GetTrackBitCount (0), other->GetTrackBitCount (0));
+
+        RunFrames (*shell, kFrames);
+        early = machine.GetRunner().GetPosition();
+        machine.GetRunner().StepOne();
+
+        for (size_t bit = 0; bit < disk->GetTrackBitCount (0); bit++)
+        {
+            disk->WriteBit (0, bit, other->ReadBit (0, bit));
+        }
+
+        store.NotifyMediaChanged();
+        RunFrames (*shell, kFrames);
+
+        hr = store.GetFlusher().FlushForClientEject (kSlot, 0);
+        AssertSucceeded  (hr, L"FlushForClientEject");
+        Assert::AreEqual (kLiveFill, file.at (0));
+
+        hr = shell->GetDebugger().GetHistory().GetReverseHost()->Execute (ReverseCommand::Seek, early, nullptr, result);
+        AssertSucceeded  (hr, L"the rewind");
+        Assert::AreEqual (early, machine.GetRunner().GetPosition());
+
+        outcome = shell->RequestExitForTest ({ SavedStateChoice::Keep, UnsavedDisksChoice::Fail });
+
+        while (PeekMessageW (&msg, nullptr, WM_CLOSE, WM_CLOSE, PM_REMOVE))
+        {
+        }
+
+        Assert::IsTrue   (outcome.IsClosing());
+        Assert::AreEqual (early, machine.GetRunner().GetPosition());
+        Assert::AreEqual (kLiveFill, file.at (0));
     }
 
 
@@ -488,6 +706,13 @@ private:
     }
 
 
+    struct ExitShell : public EmulatorShell
+    {
+        using EmulatorShell::RequestExitForTest;
+        using EmulatorShell::HasPendingCommandsForTest;
+    };
+
+
     //  A //e with a hard disk. The caller has the builder, which the machine
     //  uses to change banking.
     static void BuildWithHardDisk (EmulatorShell & shell, MachineBuilder & builder, FakeDiskFileIo & io)
@@ -540,9 +765,9 @@ private:
     }
 
 
-    static std::unique_ptr<EmulatorShell> MakeShell()
+    static std::unique_ptr<ExitShell> MakeShell()
     {
-        std::unique_ptr<EmulatorShell>  shell    = std::make_unique<EmulatorShell>();
+        std::unique_ptr<ExitShell>      shell    = std::make_unique<ExitShell>();
         MachineHost                   & machine  = shell->GetMachine();
         MachineBuildServices            services;
         MachineBuilder                  builder (machine, services);

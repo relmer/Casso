@@ -1,6 +1,7 @@
 #include "Pch.h"
 
 #include "../EhmTestHelper.h"
+#include "../DiskCheck/FakeThumbnailFiles.h"
 #include "CassoExplorer/Model/DiskImagePictures.h"
 #include "CassoExplorer/Model/PicturePreview.h"
 
@@ -14,8 +15,7 @@ using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 //
 //  DiskImagePicturesTests
 //
-//  A disk image's picture from the thumbnail store, over a folder of the
-//  test's in the temporary folder.
+//  A disk image's picture from the thumbnail store, over files in memory.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -105,9 +105,9 @@ public:
     //  its thumbnail is stored it has one.
     TEST_METHOD (AnImageWithNoThumbnail_IsQueuedOnce_AndHasItsPictureOnceStored)
     {
-        HRESULT                         hr    = S_OK;
-        std::filesystem::path           root  = std::filesystem::temp_directory_path() / std::format (L"CassoPictures{}", ::GetCurrentProcessId());
-        std::filesystem::path           image = root / L"0001.dsk";
+        HRESULT                               hr     = S_OK;
+        std::filesystem::path                 image  = L"C:\\disks\\0001.dsk";
+        FakeThumbnailFiles                    files;
         std::vector<std::wstring>             queued;
         std::vector<Byte>                     png;
         std::shared_ptr<DxuiIconImage>        icon;
@@ -117,17 +117,10 @@ public:
 
 
 
-        std::filesystem::remove_all (root);
-        std::filesystem::create_directories (root);
+        files.AddFile (image, std::vector<Byte> (143360, 'Z'));
 
         {
-            std::ofstream  out (image, std::ios::binary);
-
-            out << std::string (143360, 'Z');
-        }
-
-        {
-            ThumbnailStore     store (root / L"cache");
+            ThumbnailStore     store    (L"C:\\cache", &files);
             DiskImagePictures  pictures (store, [&queued] (const std::wstring & path) { queued.push_back (path); });
 
             Assert::IsNull (pictures.Load (image.wstring(), 128).get());
@@ -147,15 +140,13 @@ public:
             Assert::AreEqual (0xFF00FF00u, icon->bgraPremul[(size_t) 64 * 128 + 64]);
             Assert::AreEqual ((size_t) 1, queued.size());
 
-            Assert::IsNull (pictures.Load ((root / L"missing.dsk").wstring(), 128).get(), L"No such file");
+            Assert::IsNull (pictures.Load (L"C:\\disks\\missing.dsk", 128).get(), L"No such file");
 
             Assert::IsTrue (pictures.Find (image.wstring(), whole, result));
             Assert::AreEqual (560, whole->width);
             Assert::AreEqual (384, whole->height);
             Assert::AreEqual (0xFF00FF00u, whole->bgraPremul[0]);
         }
-
-        std::filesystem::remove_all (root);
 
         if (SUCCEEDED (hrCom))
         {
@@ -170,9 +161,9 @@ public:
     //  image's thumbnail is removed by its key.
     TEST_METHOD (AThumbnail_IsRemovedClearedAndDeleted)
     {
-        std::filesystem::path      root    = std::filesystem::temp_directory_path() / std::format (L"CassoPicturesClear{}", ::GetCurrentProcessId());
-        std::filesystem::path      image   = root / L"0001.dsk";
-        std::filesystem::path      other   = root / L"0002.dsk";
+        std::filesystem::path     image     = L"C:\\disks\\0001.dsk";
+        std::filesystem::path     other     = L"C:\\disks\\0002.dsk";
+        FakeThumbnailFiles        files;
         std::vector<Byte>         booted    = { 0x89, 'P', 'N', 'G', 1 };
         std::vector<Byte>         byUser    = { 0x89, 'P', 'N', 'G', 2 };
         std::vector<Byte>         found;
@@ -182,23 +173,12 @@ public:
 
 
 
-        std::filesystem::remove_all (root);
-        std::filesystem::create_directories (root);
+        files.AddFile (image, std::vector<Byte> (143360, 'Z'));
+        files.AddFile (other, std::vector<Byte> (143360, 'Y'));
+        files.AddFile (L"C:\\disks\\readme.txt", { 'A' });
 
         {
-            std::ofstream  out (image, std::ios::binary);
-
-            out << std::string (143360, 'Z');
-        }
-
-        {
-            std::ofstream  out (other, std::ios::binary);
-
-            out << std::string (143360, 'Y');
-        }
-
-        {
-            ThumbnailStore     store (root / L"cache");
+            ThumbnailStore     store    (L"C:\\cache", &files);
             DiskImagePictures  pictures (store, nullptr);
 
             AssertSucceeded (store.Store (image, booted, ThumbnailRecord()));
@@ -226,19 +206,17 @@ public:
             AssertSucceeded (pictures.Clear (true));
             Assert::AreEqual (0, pictures.CountUserSet());
 
-            std::filesystem::remove (other.wstring() + ThumbnailStore::kStreamName);
+            files.RemoveStreams (other);
             AssertSucceeded (store.Store (other, booted, ThumbnailRecord()));
-            std::filesystem::remove (other.wstring() + ThumbnailStore::kStreamName);
+            files.RemoveStreams (other);
 
-            keys = pictures.GetKeys ({ other.wstring(), (root / L"missing.dsk").wstring() });
+            keys = pictures.GetKeys ({ other.wstring(), L"C:\\disks\\missing.dsk" });
             Assert::AreEqual ((size_t) 1, keys.size(), L"A key for the file that is there");
-            Assert::AreEqual ((size_t) 2, pictures.GetKeys ({ root.wstring() }).size(), L"A folder's keys are its disk images'");
+            Assert::AreEqual ((size_t) 2, pictures.GetKeys ({ L"C:\\disks" }).size(), L"A folder's keys are its disk images'");
 
             pictures.RemoveDeleted (keys);
             AssertSucceeded (store.Find (other, found, record, isUserSet));
             Assert::IsTrue  (found.empty(), L"No thumbnail in the cache or the stream");
         }
-
-        std::filesystem::remove_all (root);
     }
 };

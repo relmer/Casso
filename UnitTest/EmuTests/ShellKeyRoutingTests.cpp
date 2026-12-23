@@ -242,4 +242,18 @@ public:
         Assert::AreEqual (384, visited);
         Assert::IsTrue (claimed > 0);
     }
+
+
+    TEST_METHOD (GetNextStop_PassesOverAStopThatIsntAvailable)
+    {
+        auto  isAvailable = [] (int stop) { return stop != 2 && stop != 3; };
+
+
+
+        Assert::AreEqual (4,  ShellKeyRouting::GetNextStop (1, 1,  5, isAvailable));
+        Assert::AreEqual (1,  ShellKeyRouting::GetNextStop (4, -1, 5, isAvailable));
+        Assert::AreEqual (0,  ShellKeyRouting::GetNextStop (4, 1,  5, isAvailable), L"wraps at the end");
+        Assert::AreEqual (4,  ShellKeyRouting::GetNextStop (0, -1, 5, isAvailable), L"wraps at the start");
+        Assert::AreEqual (-1, ShellKeyRouting::GetNextStop (-1, 1, 5, [] (int) { return false; }));
+    }
 };

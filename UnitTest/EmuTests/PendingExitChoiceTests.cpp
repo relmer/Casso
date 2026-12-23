@@ -27,26 +27,27 @@ public:
 
 
 
-        Assert::IsFalse (pending.Take().has_value());
+        Assert::IsFalse (pending.Take().savedState.has_value());
     }
 
 
     TEST_METHOD (ACloseTakesTheChoiceOnce)
     {
-        PendingExitChoice                pending;
-        std::optional<SavedStateChoice>  first;
-        std::optional<SavedStateChoice>  second;
+        PendingExitChoice  pending;
+        ExitRequest        first;
+        ExitRequest        second;
 
 
 
-        pending.Set (SavedStateChoice::Keep);
+        pending.Set ({ SavedStateChoice::Keep, UnsavedDisksChoice::Discard });
 
         first  = pending.Take();
         second = pending.Take();
 
-        Assert::IsTrue  (first.has_value());
-        Assert::IsTrue  (*first == SavedStateChoice::Keep);
-        Assert::IsFalse (second.has_value(), L"a canceled close leaves nothing for a later one");
+        Assert::IsTrue  (first.savedState   == SavedStateChoice::Keep);
+        Assert::IsTrue  (first.unsavedDisks == UnsavedDisksChoice::Discard);
+        Assert::IsFalse (second.savedState.has_value(),   L"a canceled close leaves nothing for a later one");
+        Assert::IsFalse (second.unsavedDisks.has_value(), L"and the same for the disks");
     }
 
 
@@ -56,10 +57,10 @@ public:
 
 
 
-        pending.Set (SavedStateChoice::Replace);
-        pending.Set (std::nullopt);
+        pending.Set ({ SavedStateChoice::Replace, std::nullopt });
+        pending.Set (ExitRequest());
 
-        Assert::IsFalse (pending.Take().has_value());
+        Assert::IsFalse (pending.Take().savedState.has_value());
     }
 };
 

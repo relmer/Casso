@@ -274,7 +274,11 @@ void EmulatorShell::DispatchCpuCommand (const EmulatorCommand & cmd)
     // disk and the file have one path: each keyframe has its disk's number or
     // write log version, not only the path. The answer isn't journaled. The
     // boundary keyframe taken after it has the change, and a replay loads that.
+    m_isUnattended = cmd.isUnattended;
+
     CpuCommandDispatcher::Dispatch (cmd, { *this, *m_disks, *m_audio, *m_tapeDeck, *m_debugger });
+
+    m_isUnattended = false;
 
     // After the power cycle warning, the machine starts fresh: recording
     // begins again at the new power-on, which drops the keyframes, the input

@@ -198,6 +198,21 @@ that prompt. To debug or test something, pass `"saved_state": "keep"` to
 no prompt, and `ask`, the default, prompts. A `saved_state` passed to `close`
 applies to that close only.
 
+`unsaved_disks`, passed to `close`, is for a disk whose changes can't be saved to
+its file, because the file can't be written or another program changed it:
+
+| `unsaved_disks` | Result |
+|---|---|
+| `copy` (the default) | the disk is saved to a new file beside the old one, and the reply lists both files |
+| `discard` | Casso closes, the changes are lost, and the reply lists each disk that lost changes |
+| `fail` | `close` returns an error and Casso stays open, with no new file |
+
+When a disk can't be saved to a new file either, `copy` returns an error and
+Casso stays open. `close` also returns an error when a disk inspector has edits
+that aren't saved. No dialog about a disk opens for any of them. An error or a
+question about a disk from `insert_disk`, `eject_disk`, `reset` or a state load is
+an infobar in Casso's window.
+
 By default `launch` starts the saved machine. A drive with no image given has
 the disk the machine last had in it, and the disks in the drives are saved for
 its next launch. For a launch that should not change the saved machine, such as

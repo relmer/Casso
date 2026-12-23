@@ -38,6 +38,7 @@ enum class AppMessage : UINT
     ShellHardDiskLost        = WM_APP + 0x56,   // a hard disk image whose file didn't reopen, from the CPU thread to the UI thread for its infobar
     ShellSavedDiskAsk        = WM_APP + 0x57,   // a disk whose file changed after a state was saved, for its prompt on the UI thread
     ShellStateSaveStarted    = WM_APP + 0x58,   // a save of the machine's state began, for its progress dialog on the UI thread
+    ShellHasInspectorEdits   = WM_APP + 0x59,   // sent from the CPU thread: the result is nonzero when a disk inspector has unsaved edits
 
     ExplorerReply            = WM_APP + 0x31,
     ExplorerFolderChanged    = WM_APP + 0x32,

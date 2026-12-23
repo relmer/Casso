@@ -64,6 +64,15 @@ namespace SavedChangeHistoryTests
 
 
 
+    struct ClientShell : public EmulatorShell
+    {
+        using EmulatorShell::RequestExitForTest;
+    };
+
+
+
+
+
     ////////////////////////////////////////////////////////////////////////////////
     //
     //  Rig
@@ -80,7 +89,7 @@ namespace SavedChangeHistoryTests
     public:
         FakeDiskFileIo                  io;
         MachineBuildServices            services;
-        std::unique_ptr<EmulatorShell>  shell    = std::make_unique<EmulatorShell>();
+        std::unique_ptr<ClientShell>    shell    = std::make_unique<ClientShell>();
         MachineBuilder                  builder  { shell->GetMachine(), services };
         Drive                           kind     = Drive::HardDisk;
 
@@ -1543,6 +1552,37 @@ namespace SavedChangeHistoryTests
             rig.Seek (early);
             rig.ReplayToLive();
             Assert::AreEqual (kLaterWrite, rig.ReadDisk());
+        }
+
+
+        //  A debugger client's exit flushes the disks, and Casso is left open
+        //  for one that can't be saved. A replay across it matches.
+        TEST_METHOD (AClientsExitThatFailsKeepsHistory)
+        {
+            Rig          rig     (Drive::Floppy35, kOldMark);
+            uint64_t     early   = 0;
+            ExitOutcome  outcome;
+
+
+
+            rig.Run (kFramesBefore);
+            early = rig.GetPosition();
+
+            rig.shell->GetMachine().GetRunner().StepOne();
+            WriteTrack (rig.GetSony(), kWriteMark, false);
+            rig.shell->GetMachine().GetDiskStore().NotifyMediaChanged();
+            rig.Run (1);
+
+            rig.io.failNextWrite = true;
+            outcome              = rig.shell->RequestExitForTest ({ SavedStateChoice::Keep, UnsavedDisksChoice::Fail });
+
+            Assert::IsFalse (outcome.IsClosing(), L"Casso is open");
+            Assert::IsFalse (rig.io.failNextWrite, L"the save failed");
+
+            rig.Run  (kFramesAfter);
+            rig.Seek (early);
+            rig.ReplayToLive();
+            Assert::AreEqual (kWriteMark, rig.ReadDisk());
         }
 
 

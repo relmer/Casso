@@ -307,6 +307,10 @@ public:
     void    ServiceDebugger ();
     bool    IsDebuggerOpen  () const { return m_debugController != nullptr; }
 
+    //  Whether the CPU thread is running a line from a debug channel client.
+    //  False on the UI thread.
+    bool    IsRunningClientLine () const;
+
     // IDebuggerWindowHost: the window's next view and console lines, and a
     // file a console link opens.
     bool    TakeDebuggerUpdate (std::shared_ptr<const DebuggerViewSnapshot> & snapshot,

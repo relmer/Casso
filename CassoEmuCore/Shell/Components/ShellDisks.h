@@ -29,7 +29,9 @@ class IFileSystem;
 class SalvageDialogContent;
 class UserConfigStore;
 struct DialogDefinition;
+struct UnsavedDiskReport;
 enum class ImageFlush;
+enum class UnsavedDisksChoice;
 
 
 
@@ -131,6 +133,12 @@ public:
     // one's path is in outUnsavedPath. At exit, SaveUnsavedImagesAtExit has the
     // user pick a file for each one.
     HRESULT  FlushImages             (bool isStateSaved, std::string & outUnsavedPath);
+    //  CPU thread. Whether a debugger client loaded the machine's state.
+    void     SetIsClientLoad         (bool isClientLoad) { m_isClientLoad = isClientLoad; }
+
+    //  Saves every disk as Casso closes for a debugger client, with no dialog
+    //  or notice. Each disk that couldn't be saved to its file is in outDisks.
+    void     SaveForClientClose      (UnsavedDisksChoice choice, std::vector<UnsavedDiskReport> & outDisks);
     void     FlushImagesAtExit       (ImageFlush flush, std::vector<MachineStorage::UnsavedImage> & outUnsaved);
     void     ReportUnsavedAtExit     (const std::vector<MachineStorage::UnsavedImage> & unsaved);
     void     SaveUnsavedImagesAtExit (const std::vector<MachineStorage::UnsavedImage> & unsaved);
@@ -201,7 +209,7 @@ public:
     // salvage offered inline. Raised here rather than by the loader because a
     // dialog with an action on it is the shell's business, and EhmNotifyUser
     // carries a string and nothing else.
-    void  ReportDamagedMount (int slot, int drive);
+    void  ReportDamagedMount (int slot, int drive, bool isUnattended = false);
 
     // Whether the second drive is shown, and whether this machine has anywhere
     // to plug one. The //c's external drive is an optional add-on, shown only
@@ -353,8 +361,9 @@ private:
 
     // Posts a hard disk's image to the UI thread, which saves it with the
     // machine, as AppMessage::ShellHardDiskImage. CPU thread.
-    void  PostHardDiskImage  (int slot, int drive, const std::string & path);
-    void  PostHardDiskChange (AppMessage message, const HardDiskImageChange & posted);
+    void  PostHardDiskImage     (int slot, int drive, const std::string & path);
+    void  PostSavedChangeAnswer (const struct RestoredImage & image, ChangeAction action);
+    void  PostHardDiskChange    (AppMessage message, const HardDiskImageChange & posted);
 
     // Reports a disk that is in memory, whose file is the one at `path`.
     void  ReportImageInMemory (bool isHardDisk, int slot, int drive, const std::string & path);
@@ -449,6 +458,10 @@ private:
     // ShouldShowExternalDrive(). No effect on machines whose second drive is
     // fixed hardware (they have no banked ROM, so the gate is always open).
     bool                               m_externalDriveConnected = false;
+
+    //  CPU thread: a debugger client loaded the machine's state, so a disk
+    //  whose file changed since the save stays, with no question.
+    bool                               m_isClientLoad = false;
 
     DxuiInfoBar                        m_changeBanner;
 

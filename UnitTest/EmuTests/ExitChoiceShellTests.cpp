@@ -23,6 +23,7 @@ namespace ExitChoiceShellTests
     {
     public:
         using EmulatorShell::RequestExitForTest;
+        using EmulatorShell::m_inspectorEditsFn;
 
         //  Each close takes the next result: whether it goes ahead, and
         //  whether a Save in the confirmation came first.
@@ -107,7 +108,7 @@ namespace ExitChoiceShellTests
 
 
             shell->results = { { true, false } };
-            shell->RequestExitForTest (SavedStateChoice::Keep);
+            shell->RequestExitForTest ({ SavedStateChoice::Keep, std::nullopt });
             TestShell::DrainPostedCloses();
 
             Assert::IsTrue (shell->Close() == DxuiMessageResult::NotHandled, L"the close goes ahead");
@@ -123,7 +124,7 @@ namespace ExitChoiceShellTests
 
             shell->SetSavedStateChoice (SavedStateChoice::Ask);
             shell->results = { { false, false }, { true, false } };
-            shell->RequestExitForTest (SavedStateChoice::Replace);
+            shell->RequestExitForTest ({ SavedStateChoice::Replace, std::nullopt });
             TestShell::DrainPostedCloses();
 
             Assert::IsTrue (shell->Close() == DxuiMessageResult::Handled, L"the user cancels the close");
@@ -142,12 +143,42 @@ namespace ExitChoiceShellTests
 
             shell->SetSavedStateChoice (SavedStateChoice::Ask);
             shell->results = { { false, true }, { true, false } };
-            shell->RequestExitForTest (SavedStateChoice::Keep);
+            shell->RequestExitForTest ({ SavedStateChoice::Keep, std::nullopt });
             TestShell::DrainPostedCloses();
 
             Assert::IsTrue (shell->Close() == DxuiMessageResult::Handled, L"the Save posts the close again");
             Assert::IsTrue (shell->Close() == DxuiMessageResult::NotHandled, L"the posted close goes ahead");
             Assert::IsTrue (shell->GetSavedStateChoice() == SavedStateChoice::Keep, L"with EXIT KEEP's choice");
+        }
+
+
+        //  The confirmation would be a dialog no one may be there to answer.
+        TEST_METHOD (AClientsExitWithInspectorEditsLeavesCassoOpen)
+        {
+            std::unique_ptr<TestShell>  shell    = std::make_unique<TestShell>();
+            bool                        hasEdits = true;
+            ExitOutcome                 outcome;
+
+
+
+            shell->m_inspectorEditsFn = [&hasEdits] { return hasEdits; };
+
+            outcome = shell->RequestExitForTest ({ SavedStateChoice::Keep, UnsavedDisksChoice::Discard });
+            Assert::IsFalse (outcome.IsClosing());
+
+            hasEdits = false;
+            outcome  = shell->RequestExitForTest ({ SavedStateChoice::Keep, UnsavedDisksChoice::Discard });
+            Assert::IsTrue (outcome.IsClosing());
+            TestShell::DrainPostedCloses();
+
+            hasEdits = true;
+            Assert::IsTrue   (shell->Close() == DxuiMessageResult::Handled, L"an edit made after the reply");
+
+            hasEdits = false;
+            outcome  = shell->RequestExitForTest ({ SavedStateChoice::Keep, UnsavedDisksChoice::Discard });
+            TestShell::DrainPostedCloses();
+            Assert::IsTrue   (shell->Close() == DxuiMessageResult::NotHandled);
+            Assert::AreEqual ((size_t) 0, shell->closes, L"no confirmation in any of them");
         }
     };
 }

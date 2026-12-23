@@ -25,17 +25,28 @@ TEST_CLASS (ProtectedDiskBootScenarioTests)
 {
 public:
 
+    //  The probe's default limits run a minute of the Apple's time past the
+    //  end of the boot, for a loader that pauses. The disks here load without
+    //  a pause.
+    static constexpr int  kSettledSlices = 4;
+    static constexpr int  kBootedSlices  = 2;
+
+
     static void  AssertBoots (const char * machineId, const wchar_t * name)
     {
         TestMachine        machine (machineId);
         BootReport         report;
+        BootProbe::Limits  limits;
         std::vector<Byte>  image = GuestSession::FindGameImage (name);
 
 
 
+        limits.settledSlices = kSettledSlices;
+        limits.bootedSlices  = kBootedSlices;
+
         Assert::IsFalse (image.empty(), (std::wstring (name) + L" is in the game images").c_str());
 
-        AssertSucceeded (BootProbe::Probe (machine, machine.GetBuilder(), image, DiskFormat::Woz, BootProbe::Limits(), report));
+        AssertSucceeded (BootProbe::Probe (machine, machine.GetBuilder(), image, DiskFormat::Woz, limits, report));
 
         Assert::IsTrue (report.verdict == BootVerdict::Booted, TextEncoding::NarrowToWide (report.reason).c_str());
     }

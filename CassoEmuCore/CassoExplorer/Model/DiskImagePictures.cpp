@@ -144,9 +144,8 @@ bool DiskImagePictures::Read (const std::wstring & path, RgbaImage & outPicture,
 {
     HRESULT                hr       = S_OK;
     std::filesystem::path  file     = path;
-    std::error_code        failed;
-    uint64_t               bytes    = std::filesystem::file_size (file, failed);
-    bool                   isSized  = !failed && IsBootableSize (file.extension().wstring(), bytes);
+    uint64_t               bytes    = 0;
+    bool                   isSized  = m_store.GetFiles().TryGetSize (file, bytes) && IsBootableSize (file.extension().wstring(), bytes);
     int64_t                time     = 0;
     std::vector<Byte>      png;
     bool                   isNew    = false;
@@ -166,7 +165,7 @@ bool DiskImagePictures::Read (const std::wstring & path, RgbaImage & outPicture,
 
     if (png.empty())
     {
-        time  = (int64_t) std::filesystem::last_write_time (file, failed).time_since_epoch().count();
+        time  = m_store.GetFiles().GetWriteTime (file);
         isNew = TryMarkQueued (path, bytes, time);
 
         //  An image a folder sweep queued is queued again, to be booted ahead
@@ -301,14 +300,14 @@ void DiskImagePictures::ForgetQueued()
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-bool DiskImagePictures::IsCandidate (const std::filesystem::path & file)
+bool DiskImagePictures::IsCandidate (const std::filesystem::path & file) const
 {
-    std::error_code  failed;
-    uint64_t         bytes = std::filesystem::file_size (file, failed);
+    uint64_t  bytes   = 0;
+    bool      isSized = m_store.GetFiles().TryGetSize (file, bytes);
 
 
 
-    return !failed && IsBootableSize (file.extension().wstring(), bytes);
+    return isSized && IsBootableSize (file.extension().wstring(), bytes);
 }
 
 
@@ -443,30 +442,30 @@ Error:
 
 std::vector<std::string> DiskImagePictures::GetKeys (const std::vector<std::wstring> & paths)
 {
-    std::vector<std::string>   keys;
-    std::vector<std::wstring>  files;
-    std::string                hash;
-    std::error_code            error;
-    DiskFormat                 format = {};
-    HRESULT                    hr     = S_OK;
+    std::vector<std::string>            keys;
+    std::vector<std::wstring>           files;
+    std::vector<std::filesystem::path>  tree;
+    std::string                         hash;
+    DiskFormat                          format = {};
+    HRESULT                             hr     = S_OK;
 
 
 
     for (const std::wstring & path : paths)
     {
-        if (!std::filesystem::is_directory (path, error))
+        if (!m_store.GetFiles().TryListTree (path, tree))
         {
             files.push_back (path);
             continue;
         }
 
-        for (const std::filesystem::directory_entry & entry : std::filesystem::recursive_directory_iterator (path, std::filesystem::directory_options::skip_permission_denied, error))
+        for (const std::filesystem::path & each : tree)
         {
-            HRESULT  hrFormat = entry.is_regular_file (error) ? DiskSourceFormat::GetSourceFormatByExtension (TextEncoding::WideToNarrow (entry.path().wstring()), format) : E_FAIL;
+            HRESULT  hrFormat = DiskSourceFormat::GetSourceFormatByExtension (TextEncoding::WideToNarrow (each.wstring()), format);
 
             if (SUCCEEDED (hrFormat))
             {
-                files.push_back (entry.path().wstring());
+                files.push_back (each.wstring());
             }
         }
     }

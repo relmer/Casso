@@ -73,13 +73,16 @@ public:
     //  Saved history, on the thread that owns the machine. A save's history
     //  section is empty with history off, and while a disk that left a bay is
     //  retained for history's keyframes; behind live, the machine first goes to
-    //  the live end, and ReturnFromSave brings it back. A loaded state's
+    //  the live end, and ReturnFromSave brings it back. GoLiveForFlush does
+    //  that move alone, for a flush of the disks that writes the live ones, and
+    //  returns the position it was at. A loaded state's
     //  section waits for the next StartRecording, which starts from it when
     //  this build can load it. A state loaded with no history is marked in
     //  the history recording: PrepareStateLoad forks it behind live, and
     //  FinishStateLoad marks the load, its history cycles going on from those
     //  before it.
     HRESULT  BuildSavedHistory (std::vector<Byte> & outSection, uint64_t & outResumePosition);
+    uint64_t GoLiveForFlush    ();
     void     ReturnFromSave    (uint64_t resumePosition);
     void     SetPendingHistory (std::vector<Byte> section) { m_pendingHistory = std::move (section); }
     void     PrepareStateLoad  ();

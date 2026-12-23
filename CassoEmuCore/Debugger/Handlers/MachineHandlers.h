@@ -34,7 +34,8 @@ public:
     static std::string  GetDefaultScreenshotName (const SYSTEMTIME & when);
 
 private:
-    static IMachineControl *  GetControl (DebugSession & session, const DebugCommand & command, Reply & reply);
+    static bool               TryParseExit (const std::string & text, struct ExitRequest & request);
+    static IMachineControl *  GetControl   (DebugSession & session, const DebugCommand & command, Reply & reply);
 
     static void  Reset      (DebugSession & session, const DebugCommand & command, Reply & reply);
     static void  Paste      (DebugSession & session, const DebugCommand & command, Reply & reply);

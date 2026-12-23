@@ -2,6 +2,8 @@
 
 #include "CassoLink/FullSend/FullSendStatus.h"
 #include "CassoLink/FullSend/FullSendManifest.h"
+#include "CassoLink/Session/CassoLinkCapture.h"
+#include "CassoLink/Session/CassoLinkDiskStatus.h"
 
 using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 
@@ -314,6 +316,34 @@ public:
         Assert::AreEqual (3, snapshot.drives[0].reads);
         Assert::AreEqual (6, snapshot.drives[0].percent);
         Assert::AreEqual (390.0, snapshot.drives[0].secondsLeft, 0.001);
+    }
+
+
+
+    //  A finished capture's tracks left out of the image are in the activity,
+    //  one line each.
+    TEST_METHOD (ACapturesLeftOutTracks_AreInTheActivity)
+    {
+        Rig                       rig;
+        CassoLinkCapture::Result  result;
+        FullSendSnapshot          snapshot;
+
+
+
+        result.leftOut = { 52, 88 };
+
+        rig.status.Begin();
+        rig.status.BeginDisk (1, false, {});
+        rig.status.BeginCapture (1);
+
+        CassoLinkDiskStatus::NoteCaptureResult (rig.status, 1, result);
+
+        snapshot = rig.status.GetSnapshot();
+
+        for (const char * text : { "Track 13 could not be read consistently and was not added to the image", "Track 22 could not be read consistently and was not added to the image" })
+        {
+            Assert::AreEqual ((ptrdiff_t) 1, std::ranges::count_if (snapshot.lines, [text] (const FullSendLine & line) { return line.text == text && line.drive == 1; }), L"The track's line");
+        }
     }
 
 

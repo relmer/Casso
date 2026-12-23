@@ -2,15 +2,11 @@
 
 #include "EhmTestHelper.h"
 #include "FakeDiskFileIo.h"
-#include "FixtureProvider.h"
 #include "GuestSession.h"
 #include "KeystrokeInjector.h"
 #include "TestMachine.h"
 #include "AssetBootstrap.h"
-#include "Devices/Disk/BlockImage.h"
 #include "Machines/Apple2/Common/BlankDiskBuilder.h"
-#include "Machines/Apple2/Common/ProDosVolume.h"
-#include "Machines/Apple2/Common/VolumeIntegrityReport.h"
 #include "Devices/BlockDevice/AppleScsiCard.h"
 #include "Devices/BlockDevice/BlockDeviceCatalog.h"
 #include "Devices/BlockDevice/ScsiHardDisk.h"
@@ -25,8 +21,9 @@ using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 //
 //  BlockDeviceBootTests
 //
-//  Real ProDOS on the emulated hard disk cards. The unit suite's CardBootTests
-//  has the boots that run without an operating system.
+//  ProDOS 2.4.3, which is downloaded, on the emulated SCSI card. In
+//  MachineTests, ScsiProDosTests has ProDOS 1.1.1 on the card, and
+//  CardBootTests has the boots without an operating system.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -34,71 +31,11 @@ TEST_CLASS (BlockDeviceBootTests)
 {
 public:
 
-    static constexpr const char *  kHardDiskPath = "C:\\disks\\hd.po";
-    static constexpr uint64_t      kBootCap      = 60'000'000ULL;
-
-
-    //  A 140K disk reordered between DOS sector order and ProDOS blocks:
-    //  block b is DOS sectors map[2(b mod 8)] and map[2(b mod 8)+1] of track
-    //  b/8.
-    static std::vector<Byte> Reorder (const std::vector<Byte> & bytes, bool toProDos)
-    {
-        constexpr size_t  kSector          = 256;
-        constexpr size_t  kSectorsPerTrack = 16;
-        constexpr size_t  kBlocksPerTrack  = 8;
-        constexpr int     kMap[]           = { 0, 14, 13, 12, 11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1, 15 };
-
-        std::vector<Byte> out (bytes.size());
-        size_t            blocks = bytes.size() / (2 * kSector);
-
-
-
-        for (size_t block = 0; block < blocks; block++)
-        {
-            size_t  track = block / kBlocksPerTrack;
-
-
-
-            for (size_t half = 0; half < 2; half++)
-            {
-                size_t  proSector = (block % kBlocksPerTrack) * 2 + half;
-                size_t  dosAt     = (track * kSectorsPerTrack + (size_t) kMap[proSector]) * kSector;
-                size_t  proAt     = block * 2 * kSector + half * kSector;
-                size_t  from      = toProDos ? dosAt : proAt;
-                size_t  to        = toProDos ? proAt : dosAt;
-
-
-
-                std::copy_n (bytes.begin() + (ptrdiff_t) from, kSector, out.begin() + (ptrdiff_t) to);
-            }
-        }
-
-        return out;
-    }
-
+    static constexpr uint64_t  kBootCap = 60'000'000ULL;
 
     //  A hard disk doesn't take a floppy-size image, so a 140K volume becomes
-    //  a hard disk image by being padded to a size no floppy has. The volume
-    //  inside it is 280 blocks long, and ToDosOrder reads those 280 back.
-    static constexpr size_t  kFloppyBytes    = 143'360;
+    //  a hard disk image by being padded to a size no floppy has.
     static constexpr size_t  kHardDiskBlocks = 2'048;
-
-    static std::vector<Byte> ToHardDiskImage (const std::vector<Byte> & dosOrder)
-    {
-        std::vector<Byte>  image = Reorder (dosOrder, true);
-
-
-
-        image.resize (kHardDiskBlocks * BlockDeviceMedia::kBlockBytes, 0);
-
-        return image;
-    }
-
-    static std::vector<Byte> ToDosOrder (const std::vector<Byte> & hardDisk)
-    {
-        return Reorder (std::vector<Byte> (hardDisk.begin(), hardDisk.begin() + (ptrdiff_t) std::min (hardDisk.size(), kFloppyBytes)), false);
-    }
-
 
     static bool RunUntilScreenShows (MachineHost & host, const std::string & needle, uint64_t cycleCap)
     {
@@ -120,19 +57,6 @@ public:
         }
 
         return onScreen;
-    }
-
-
-    static std::vector<PortConfig> MakeScsiPorts (int id, const std::string & image)
-    {
-        std::vector<PortConfig>  ports (AppleScsiCard::kTargets);
-
-
-
-        ports[(size_t) id].device = kpszHd20scDevice;
-        ports[(size_t) id].image  = image;
-
-        return ports;
     }
 
 
@@ -242,70 +166,5 @@ public:
         Assert::AreNotEqual ((uint64_t) 0, machine.GetRefs().scsiCards[0]->GetTarget (5).GetLastActivityCycle(), L"the third drive was read");
 
         Assert::IsTrue (machine.GetRefs().scsiCards[0]->GetTarget (5).GetCommandLog().empty(), L"no SCSI command ran");
-    }
-
-
-    //  A DIRECTORY THE GUEST CREATES ON THE HARD DISK IS IN THE IMAGE, and the
-    //  volume is clean; a second hard disk at another ID is online.
-    TEST_METHOD (ScsiCard_GuestWritesReachTheImageAndTwoIdsAreOnline)
-    {
-        constexpr const char *  kSecondPath = "C:\\disks\\second.po";
-
-        FakeDiskFileIo            io;
-        FixtureProvider           fixtures;
-        std::vector<Byte>         merlin;
-        std::vector<Byte>         second;
-        BlankDiskSpec             spec;
-        VolumeListing             listing;
-        VolumeIntegrityReport     report;
-        std::vector<PortConfig>   ports;
-        std::vector<std::string>  rows;
-        bool                      found    = false;
-
-
-
-        AssertSucceeded (fixtures.OpenFixture ("Disks/Merlin-proProdos2.33-b.dsk", merlin));
-
-        spec.format     = DiskFormat::Po;
-        spec.contents   = BlankDiskContents::ProDos;
-        spec.volumeName = "SECOND";
-        AssertSucceeded (BlankDiskBuilder::Build (spec, {}, second));
-        second.resize (kHardDiskBlocks * BlockDeviceMedia::kBlockBytes, 0);
-
-        merlin = ToHardDiskImage (merlin);
-        io.files[kHardDiskPath]  = merlin;
-        io.stamps[kHardDiskPath] = FileStamp { merlin.size(), 1 };
-        io.files[kSecondPath]    = second;
-        io.stamps[kSecondPath]   = FileStamp { second.size(), 1 };
-
-        ports = MakeScsiPorts (6, kHardDiskPath);
-        ports[5].device = kpszHd20scDevice;
-        ports[5].image  = kSecondPath;
-
-        TestMachine  machine ("Apple2eEnhanced", TestMachine::Slots::Empty, { { 7, kpszAppleScsiCardDevice, ports } }, io);
-
-        Boot (machine);
-        Assert::IsTrue (RunUntilScreenShows (machine, "RETURN", kBootCap), L"ProDOS, BASIC.SYSTEM and STARTUP run from the hard disk");
-
-        Assert::IsTrue (GuestSession::TryPageToPrompt (machine, rows), L"the disk's STARTUP pages to the prompt");
-
-        GuestSession::TypeAndCollect (machine, "CREATE CASSODIR");
-        rows = GuestSession::TypeAndCollect (machine, "CAT /SECOND");
-
-        Assert::IsTrue  (GuestSession::AnyRowContains (rows, "/SECOND"), L"the hard disk at ID 5 is online");
-        AssertSucceeded (machine.GetRefs().scsiCards[0]->GetTarget (6).GetMedia().Flush());
-
-        merlin = ToDosOrder (io.files[kHardDiskPath]);
-
-        AssertSucceeded (ProDosVolume (merlin).Enumerate (listing));
-        AssertSucceeded (ProDosVolume (merlin).BuildIntegrityReport (report));
-
-        for (const FileEntry & entry : listing.entries)
-        {
-            found = found || (entry.name == "CASSODIR" && entry.isDirectory);
-        }
-
-        Assert::IsTrue (found, L"the guest's directory is in the image");
-        Assert::IsTrue (report.IsClean(), L"the volume is clean after the guest's write");
     }
 };
