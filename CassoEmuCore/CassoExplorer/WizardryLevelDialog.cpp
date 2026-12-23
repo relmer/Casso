@@ -71,18 +71,18 @@ void WizardryLevelPanel::Paint (IDxuiPainter & painter, IDxuiTextRenderer & text
 
 bool WizardryLevelDialog::Show (HWND owner, const IDxuiTheme * theme, RosterEditSession & session, size_t edit, IWizardryRandom & random)
 {
-    HRESULT                   hr     = S_OK;
-    WizardryLevelDialog       dialog;
-    DxuiWindow::CreateParams  params;
-    bool                      isOk   = false;
+    HRESULT                               hr     = S_OK;
+    std::unique_ptr<WizardryLevelDialog>  dialog = std::make_unique<WizardryLevelDialog>();   // too large for the stack
+    DxuiWindow::CreateParams              params;
+    bool                                  isOk   = false;
 
 
 
-    dialog.m_theme     = theme;
-    dialog.m_session   = &session;
-    dialog.m_edit      = edit;
-    dialog.m_hasSpells = WizardryLevelRules::IsSpellClass (session.GetEdit (edit).edited.kind);
-    dialog.m_planner.Init (session.GetGame(), session.GetEdit (edit).edited, session.GetExperienceTable(), random);
+    dialog->m_theme     = theme;
+    dialog->m_session   = &session;
+    dialog->m_edit      = edit;
+    dialog->m_hasSpells = WizardryLevelRules::IsSpellClass (session.GetEdit (edit).edited.kind);
+    dialog->m_planner.Init (session.GetGame(), session.GetEdit (edit).edited, session.GetExperienceTable(), random);
 
     params.title                    = std::format (L"{}: Level up", session.GetEdit (edit).edited.name);
     params.hInstance                = GetModuleHandleW (nullptr);
@@ -94,16 +94,16 @@ bool WizardryLevelDialog::Show (HWND owner, const IDxuiTheme * theme, RosterEdit
     params.captionStyle             = DxuiCaptionStyle::CloseOnly;
     params.placement                = DxuiWindowPlacement::CenteredOnOwner;
 
-    hr = dialog.Create (params);
+    hr = dialog->Create (params);
     CHRA (hr);
 
-    dialog.SetTheme (theme);
+    dialog->SetTheme (theme);
 
-    isOk = dialog.ShowModalDialog (IDOK) == IDOK;
+    isOk = dialog->ShowModalDialog (IDOK) == IDOK;
 
     if (isOk)
     {
-        session.ApplyLevelPlan (edit, dialog.m_planner);
+        session.ApplyLevelPlan (edit, dialog->m_planner);
     }
 
 Error:
