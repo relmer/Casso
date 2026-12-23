@@ -883,6 +883,7 @@
     <ClCompile Include="EmuTests\BootRomDecoderTests.cpp" />
     <ClCompile Include="EmuTests\BlockBootBuilderTests.cpp" />
     <ClCompile Include="EmuTests\BootDiskTests.cpp" />
+    <ClCompile Include="EmuTests\LaunchBootTests.cpp" />
     <ClCompile Include="EmuTests\GameBootTests.cpp" />
     <ClCompile Include="EmuTests\DiskWritePathTests.cpp" />
     <ClCompile Include="EmuTests\FiveAndThreeGuestReadTests.cpp" />
@@ -1298,7 +1299,10 @@
     <ClInclude Include="UpdateTests\RecordingResultPoster.h" />
     <ClInclude Include="Casso\FakeHostClipboard.h" />
     <ClInclude Include="EmuTests\MockIrqAsserter.h" />
+    <ClInclude Include="EmuTests\BootMarker.h" />
+    <ClInclude Include="EmuTests\GuestRun.h" />
     <ClInclude Include="EmuTests\GuestSession.h" />
+    <ClInclude Include="EmuTests\LaunchBootRig.h" />
     <ClInclude Include="EmuTests\TextScreenScraper.h" />
     <ClInclude Include="EmuTests\KeystrokeInjector.h" />
     <ClInclude Include="EmuTests\MachineIdle.h" />
