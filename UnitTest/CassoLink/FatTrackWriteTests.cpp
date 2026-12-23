@@ -41,6 +41,8 @@ public:
     static constexpr size_t  kWozSectors  = 16;
     static constexpr size_t  kWozSyncs    = 20;
     static constexpr size_t  kWozNibbles  = 340;
+    static constexpr size_t  kNoiseZeros  = 5;
+    static constexpr size_t  kNoiseEvery  = 10;
     static constexpr int     kLowTrack    = 0;
     static constexpr int     kHalfBelow   = 18;
     static constexpr int     kHalfAbove   = 22;
@@ -159,8 +161,10 @@ public:
 
 
     //  A bit track at one quarter-track position: sync bytes, then nibbles
-    //  that differ with the seed, for each of 16 sectors.
-    static WozSyntheticTrack MakeWozTrack (uint32_t seed, int quarterTrack)
+    //  that differ with the seed, for each of 16 sectors. With `noiseEvery`,
+    //  one nibble in that many has more zero bits after it than a drive can
+    //  read, as between two tracks.
+    static WozSyntheticTrack MakeWozTrack (uint32_t seed, int quarterTrack, size_t noiseEvery = 0)
     {
         Bits               bits;
         std::vector<Byte>  packed;
@@ -178,7 +182,7 @@ public:
             for (size_t nibble = 0; nibble < kWozNibbles; nibble++)
             {
                 seed = seed * 1103515245 + 12345;
-                AppendByte ((Byte) (0x96 | (seed >> 16)), 0, bits);
+                AppendByte ((Byte) (0x96 | (seed >> 16)), noiseEvery > 0 && nibble % noiseEvery == 0 ? kNoiseZeros : 0, bits);
             }
         }
 
@@ -524,10 +528,11 @@ public:
 
 
     //  A capture stores what the head reads between two tracks. With no
-    //  sectors in it, a raw write drops it, and the erases can cover it.
+    //  sectors in it and unreadable bytes all through it, a raw write drops
+    //  it, and the erases can cover it.
     TEST_METHOD (GetImageTracks_OfAFatTrackBesideNoise_HasOneRing)
     {
-        std::vector<Byte>           file     = MakeWoz ({ MakeWozTrack (1, FatTrackWrite::kBelow), MakeSectorTrack (19, 25), MakeWozTrack (2, 26), MakeWozTrack (3, FatTrackWrite::kAbove) });
+        std::vector<Byte>           file     = MakeWoz ({ MakeWozTrack (1, FatTrackWrite::kBelow), MakeSectorTrack (19, 25), MakeWozTrack (2, 26, kNoiseEvery), MakeWozTrack (3, FatTrackWrite::kAbove) });
         std::vector<RawWriteTrack>  separate;
         std::vector<RawWriteTrack>  tracks   = GetTracks (file, separate);
 

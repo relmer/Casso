@@ -156,6 +156,8 @@ Entries before versioning was introduced use dates only.
   result.
 - Fix raw writes of Ultima IV that could start inside a sector on a drive that
   turns fast.
+- Fix raw writes that skipped a quarter or half track with different data from
+  the tracks beside it.
 - Switch to the tab already open on a folder or disk image when a command
   line, a copied folder, or a shell folder name opens it, instead of adding
   another tab.

@@ -2,6 +2,7 @@
 
 #include "CassoLink/Session/FatTrackWrite.h"
 #include "CassoLink/Session/RawWriteArcs.h"
+#include "CassoLink/Session/RawWriteBitMatch.h"
 #include "CassoLink/Session/RawWriteStream.h"
 #include "Devices/Disk/DiskImage.h"
 #include "Devices/Disk/FluxBitView.h"
@@ -1225,6 +1226,7 @@ HRESULT RawWriteStream::ListImageTracks (std::span<const Byte> fileBytes, DiskIm
     std::vector<RawWriteSkip>      empty;
     std::vector<RawWriteArcPlan>   plans;
     std::vector<RawWriteArcGroup>  groups;
+    std::vector<RawWriteTrack>     planned;
     size_t                         trackSize = fileBytes.size() / NibbleImageCodec::kTrackCount;
     size_t                         count     = 0;
     bool                           nib       = fileBytes.size() == NibbleImageCodec::kNibImageSize || fileBytes.size() == NibbleImageCodec::kNb2ImageSize;
@@ -1277,16 +1279,18 @@ HRESULT RawWriteStream::ListImageTracks (std::span<const Byte> fileBytes, DiskIm
         }
 
         //  The positions of a plan are written as its arcs, so they are
-        //  taken out before the tracks beside them are compared with them.
+        //  taken out of the tracks. The tracks beside them are compared with
+        //  them too.
         hr = RawWriteArcs::PlanImage (fileBytes, plans, groups);
         CHR (hr);
 
         for (const RawWriteArcPlan & plan : plans)
         {
+            std::ranges::copy_if (outTracks, std::back_inserter (planned), [&plan] (const RawWriteTrack & track) { return IsInPlan (plan, track.position); });
             std::erase_if (outTracks, [&plan] (const RawWriteTrack & track) { return IsInPlan (plan, track.position); });
         }
 
-        DropOffCenterReads (outTracks, outSkipped);
+        DropOffCenterReads (outTracks, outSkipped, planned);
 
         outSkipped.insert (outSkipped.end(), empty.begin(), empty.end());
         std::ranges::sort (outSkipped, {}, &RawWriteSkip::position);
@@ -1391,7 +1395,7 @@ void RawWriteStream::AddPlan (const RawWriteArcPlan & plan, std::vector<RawWrite
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void RawWriteStream::DropOffCenterReads (std::vector<RawWriteTrack> & ioTracks, std::vector<RawWriteSkip> & outSkipped)
+void RawWriteStream::DropOffCenterReads (std::vector<RawWriteTrack> & ioTracks, std::vector<RawWriteSkip> & outSkipped, std::span<const RawWriteTrack> planned)
 {
     std::set<int>                          dropped;
     std::set<int>                          erasedAll;
@@ -1416,12 +1420,19 @@ void RawWriteStream::DropOffCenterReads (std::vector<RawWriteTrack> & ioTracks, 
         return nullptr;
     };
 
+    auto  findWhole = [&find, &planned] (int position) -> const RawWriteStream *
+    {
+        auto  inPlan = std::ranges::find (planned, position, &RawWriteTrack::position);
+
+        return inPlan != planned.end() ? &inPlan->stream : find (position);
+    };
+
 
     for (const RawWriteTrack & track : ioTracks)
     {
         int  whole = track.position - track.position % perTrack;
 
-        if (track.position != whole && IsOffCenterRead (track.stream, find (whole), find (whole + perTrack)))
+        if (track.position != whole && IsOffCenterRead (track.stream, findWhole (whole), findWhole (whole + perTrack)))
         {
             dropped.insert (track.position);
         }
@@ -1833,10 +1844,11 @@ double RawWriteStream::GetSharedPart (const RawWriteStream & stream, const RawWr
 //
 //  RawWriteStream::IsOffCenterRead
 //
-//  Sectors, not all of the stream, are compared: a slip in framing after a
-//  weak-bit stretch changes the bytes for a while, but a sector starts at its
-//  prolog. Each stream is looked at around twice, so a sector that wraps past
-//  its end is found too.
+//  Each D5 AA in the stream, with the bytes after it, has to be in a track
+//  beside it, and so does the rest (HasOtherData). Sectors are looked for apart
+//  because a slip in framing after a weak-bit stretch changes the bytes for a
+//  while, but a sector starts at its prolog. Each stream is looked at around
+//  twice, so a sector that wraps past its end is found too.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -1890,5 +1902,118 @@ bool RawWriteStream::IsOffCenterRead (const RawWriteStream & quarter, const RawW
         }
     }
 
-    return true;
+    return !HasOtherData (quarter, below, above);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  RawWriteStream::HasOtherData
+//
+//  Whether a stream has data that isn't in the tracks beside it, below and
+//  above, either of which can be null. An off-center read has misread bits, so
+//  some of its bytes match neither track. The data is different only when more
+//  than s_kOtherShare of a sector's bytes, or of the whole stream's, are
+//  readable bytes found in neither track.
+//
+//  In captures of disks, a sector of an off-center read had up to 40% of its
+//  bytes unmatched, and a sector that was only on the quarter track had 90%
+//  or more. An off-center read of a track three quarters of a track away
+//  isn't in the tracks beside it either, but 8% or more of its bytes are
+//  unreadable. Tracks with different data had 1% or fewer.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool RawWriteStream::HasOtherData (const RawWriteStream & quarter, const RawWriteStream * below, const RawWriteStream * above)
+{
+    RawWriteBitMatch   beside;
+    std::vector<bool>  unmatched;
+    size_t             count      = quarter.values.size();
+    size_t             other      = 0;
+    size_t             unreadable = 0;
+    size_t             inSector   = 0;
+    size_t             length     = 0;
+
+
+
+    if (below != nullptr)
+    {
+        beside.Add (*below);
+    }
+
+    if (above != nullptr)
+    {
+        beside.Add (*above);
+    }
+
+    beside.FindUnmatched (quarter, unmatched);
+
+    //  Sync bytes read off center can have more or fewer zero bits after them.
+    for (size_t at = 0; at < count; at++)
+    {
+        unmatched[at] = unmatched[at] && !quarter.IsSyncByte (at);
+    }
+
+    for (size_t at = 0; at < count; at++)
+    {
+        other      += unmatched[at] ? 1 : 0;
+        unreadable += RawWriteBitMatch::IsReadable (quarter, at) ? 0 : 1;
+
+        if (quarter.values[at] != s_kPrologFirst || quarter.values[(at + 1) % count] != s_kPrologSecond)
+        {
+            continue;
+        }
+
+        length   = quarter.GetSectorLength (at);
+        inSector = 0;
+
+        for (size_t i = 0; i < length; i++)
+        {
+            inSector += unmatched[(at + i) % count] ? 1 : 0;
+        }
+
+        if (length >= s_kMinSector && (double) inSector > s_kOtherShare * (double) length)
+        {
+            return true;
+        }
+    }
+
+    return (double) other > s_kOtherShare * (double) count && (double) unreadable <= s_kUnreadable * (double) count;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  RawWriteStream::GetSectorLength
+//
+//  The bytes from a D5 AA prolog up to the next one, or a data field's bytes
+//  with its prolog and epilog when that is fewer.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+size_t RawWriteStream::GetSectorLength (size_t prolog) const
+{
+    size_t  count   = values.size();
+    size_t  data    = IsThirteenSectorField (prolog) ? s_kThirteenBytes : s_kDataBytes;
+    size_t  longest = std::min (count, s_kPrologBytes + data + s_kEpilogBytes);
+
+
+
+    for (size_t length = s_kPrologBytes; length < longest; length++)
+    {
+        size_t  at = (prolog + length) % count;
+
+        if (values[at] == s_kPrologFirst && values[(at + 1) % count] == s_kPrologSecond)
+        {
+            return length;
+        }
+    }
+
+    return longest;
 }

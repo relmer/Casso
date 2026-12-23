@@ -133,18 +133,20 @@ public:
 
     //  Whether a quarter-track position's stream is only the whole tracks on
     //  either side read off center, as a capture stores it: each D5 AA in it
-    //  begins s_kSectorBytes bytes found in one of them. A half track with a
-    //  sector of its own, as copy protection reads, isn't. Writing an
-    //  off-center read would overwrite the track beside it. Either neighbor
-    //  can be null.
+    //  begins s_kSectorBytes bytes found in one of them, and no sector's data
+    //  nor most of the stream is missing from both. A half track with a
+    //  sector or a stream that neither has, as copy protection reads, isn't.
+    //  Writing an off-center read would overwrite the track beside it. Either
+    //  neighbor can be null.
     static bool     IsOffCenterRead (const RawWriteStream & quarter, const RawWriteStream * below, const RawWriteStream * above);
 
     //  Drops each quarter position that is IsOffCenterRead. A whole track
     //  beside a half track that is kept, with no sector of its own and at
     //  least s_kBleedShare of it in that half track, becomes an erase of sync
     //  bytes moved ahead of the half track. outSkipped has the positions
-    //  dropped, other than those erased.
-    static void     DropOffCenterReads (std::vector<RawWriteTrack> & ioTracks, std::vector<RawWriteSkip> & outSkipped);
+    //  dropped, other than those erased. `planned` has the tracks written as
+    //  a plan's arcs, which the quarter positions beside them are compared with.
+    static void     DropOffCenterReads (std::vector<RawWriteTrack> & ioTracks, std::vector<RawWriteSkip> & outSkipped, std::span<const RawWriteTrack> planned = {});
 
     //  A track for the activity log: its bits, the most that fit the drive's
     //  turn, and the sync bytes and weak bits added or dropped to fit. The
@@ -226,6 +228,9 @@ private:
     static constexpr size_t  s_kWeakZeros     = 16;       // the fewest zero bits FitToTurn leaves in a weak-bit run it shortens, and the shortest run written as weak
     static constexpr Byte    s_kWeakFlux      = 0x80;     // a weak-bit run's filler byte: one flux change, then seven cells with none
     static constexpr size_t  s_kSectorBytes   = 16;       // the bytes from a D5 AA that IsOffCenterRead looks for in the tracks beside
+    static constexpr double  s_kOtherShare    = 0.5;      // the share of a sector or a stream found in no track beside it that makes it different data (HasOtherData)
+    static constexpr double  s_kUnreadable    = 0.05;     // the most of a stream that is unreadable when it is a track rather than an off-center read
+    static constexpr size_t  s_kMinSector     = 128;      // the bytes from a D5 AA to the next, below which it is an address field or a piece of a sector
     static constexpr size_t  s_kChunkBytes    = 12;       // the chunk GetSharedPart looks for in the tracks beside
     static constexpr double  s_kBleedShare    = 0.75;     // the part of a whole track found in the half track beside that makes it that half track's edge
     static constexpr Byte    s_kEraseEnd      = 0x96;     // the byte that ends each of an erase's sync runs
@@ -301,6 +306,12 @@ private:
 
     //  The part of a stream's chunks found in either neighbor, 0 to 1.
     static double  GetSharedPart      (const RawWriteStream & stream, const RawWriteStream * below, const RawWriteStream * above);
+
+    //  Whether a quarter position has data that isn't in the tracks beside it.
+    static bool  HasOtherData  (const RawWriteStream & quarter, const RawWriteStream * below, const RawWriteStream * above);
+
+    //  The bytes of a sector's field from its D5 AA prolog.
+    size_t  GetSectorLength  (size_t prolog) const;
 
     //  Where the write's seam goes: the longest run of sync bytes when it has
     //  kSyncRun or more, with outSync set and outLength its length. A track

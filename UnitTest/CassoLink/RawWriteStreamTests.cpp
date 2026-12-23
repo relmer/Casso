@@ -1162,6 +1162,10 @@ public:
         halfTrack.values = whole.values;
         PutSector (halfTrack.values, 2300, 99);
 
+        whole.zeros.assign     (whole.values.size(),     0);
+        offCenter.zeros.assign (offCenter.values.size(), 0);
+        halfTrack.zeros.assign (halfTrack.values.size(), 0);
+
         Assert::IsTrue  (RawWriteStream::IsOffCenterRead (offCenter, nullptr, &whole));
         Assert::IsTrue  (RawWriteStream::IsOffCenterRead (offCenter, &whole, nullptr));
         Assert::IsFalse (RawWriteStream::IsOffCenterRead (halfTrack, &whole, &whole));
@@ -1171,7 +1175,7 @@ public:
 
     //  A half track with no D5 AA prologs and no track beside it, as on a
     //  disk with half tracks only and sector marks that aren't the standard
-    //  ones, isn't an off-center read. Beside a track, it is one.
+    //  ones, isn't an off-center read. Beside a track with the same bytes, it is one.
     TEST_METHOD (IsOffCenterRead_IsNotATrackWithNoTrackBeside)
     {
         RawWriteStream  halfTrack;
@@ -1180,10 +1184,224 @@ public:
 
 
         halfTrack.values.assign (6000, 0xAB);
+        halfTrack.zeros.assign  (6000, 0);
         whole.values.assign (6000, 0xAB);
+        whole.zeros.assign  (6000, 0);
 
         Assert::IsFalse (RawWriteStream::IsOffCenterRead (halfTrack, nullptr, nullptr));
         Assert::IsTrue  (RawWriteStream::IsOffCenterRead (halfTrack, &whole, nullptr));
+    }
+
+
+    //  A turn of kSectors standard sectors: sync bytes, an address field with
+    //  the track and sector, and a data field of random nibbles from `seed`,
+    //  the first kSameNibbles of them the same for every seed.
+    static constexpr size_t  kSectors     = 16;
+    static constexpr size_t  kSameNibbles = 13;
+
+    static void AppendSector (Byte track, size_t sector, uint32_t seed, Bits & ioBits)
+    {
+        static constexpr size_t  kGapSyncs    = 12;
+        static constexpr size_t  kDataNibbles = 343;
+
+
+
+        for (size_t i = 0; i < kGapSyncs; i++)
+        {
+            AppendByte (0xFF, 2, ioBits);
+        }
+
+        for (Byte value : { (Byte) 0xD5, (Byte) 0xAA, (Byte) 0x96, (Byte) 0xFF, (Byte) 0xFE, (Byte) (0xAA | track), (Byte) (0xAA | (track << 1)), (Byte) (0xAA | (sector >> 1)), (Byte) (0xAA | sector), (Byte) 0xDE, (Byte) 0xAA, (Byte) 0xEB })
+        {
+            AppendByte (value, 0, ioBits);
+        }
+
+        for (size_t i = 0; i < RawWriteStream::kSyncRun; i++)
+        {
+            AppendByte (0xFF, 2, ioBits);
+        }
+
+        AppendByte (0xD5, 0, ioBits);
+        AppendByte (0xAA, 0, ioBits);
+        AppendByte (0xAD, 0, ioBits);
+
+        for (size_t i = 0; i < kDataNibbles; i++)
+        {
+            seed = i == kSameNibbles ? seed * 2654435761u + 7 : seed * 1103515245 + 12345;
+            AppendByte (i < kSameNibbles ? (Byte) (0x96 + i) : (Byte) (0x96 | (seed >> 16)), 0, ioBits);
+        }
+
+        AppendByte (0xDE, 0, ioBits);
+        AppendByte (0xAA, 0, ioBits);
+        AppendByte (0xEB, 0, ioBits);
+    }
+
+
+    static void MakeSectors (Byte track, uint32_t seed, Bits & outBits)
+    {
+        outBits.clear();
+
+        for (size_t sector = 0; sector < kSectors; sector++)
+        {
+            AppendSector (track, sector, seed + (uint32_t) sector, outBits);
+        }
+    }
+
+
+    static bool IsOffCenter (const Bits & quarter, const Bits & below, const Bits & above)
+    {
+        RawWriteStream  streams[3];
+
+
+
+        RawWriteStream::FromBits (quarter, streams[0]);
+        RawWriteStream::FromBits (below,   streams[1]);
+        RawWriteStream::FromBits (above,   streams[2]);
+
+        return RawWriteStream::IsOffCenterRead (streams[0], &streams[1], &streams[2]);
+    }
+
+
+    //  The address fields and the first nibbles of each data field are the same
+    //  as the track's below, but the data after them isn't. One such sector is
+    //  enough.
+    TEST_METHOD (IsOffCenterRead_IsNotATrackWithOtherDataInTheSameSectors)
+    {
+        Bits  below;
+        Bits  above;
+        Bits  quarter;
+        Bits  oneSector;
+
+
+
+        MakeSectors (3, 1000, below);
+        MakeSectors (4, 2000, above);
+        MakeSectors (3, 3000, quarter);
+
+        for (size_t sector = 0; sector < kSectors; sector++)
+        {
+            AppendSector (3, sector, (sector == 5 ? 3000 : 1000) + (uint32_t) sector, oneSector);
+        }
+
+        Assert::IsFalse (IsOffCenter (quarter,   below, above), L"Every sector has other data");
+        Assert::IsFalse (IsOffCenter (oneSector, below, above), L"One sector has other data");
+    }
+
+
+    //  As Bandits's half tracks, which have no D5 AA prologs.
+    TEST_METHOD (IsOffCenterRead_IsNotATrackWithNoPrologsAndOtherBytes)
+    {
+        std::vector<Byte>  nibbles (6000);
+        Bits               below;
+        Bits               above;
+        Bits               quarter;
+
+
+
+        FillRandom (nibbles);
+        MakeSectors (3, 1000, below);
+        MakeSectors (4, 2000, above);
+
+        for (Byte nibble : nibbles)
+        {
+            AppendByte (nibble == 0xD5 ? (Byte) 0xD6 : nibble, 0, quarter);
+        }
+
+        Assert::IsFalse (IsOffCenter (quarter, below, above));
+        Assert::IsTrue  (IsOffCenter (quarter, below, quarter), L"The track above has the same bytes");
+    }
+
+
+    //  Identical to a track beside it, half its sectors from each, or either
+    //  with misread bits in the data: a bit changed, dropped or added here and
+    //  there, as in a capture.
+    TEST_METHOD (IsOffCenterRead_IsTheTracksBeside_MixedOrMisread)
+    {
+        static constexpr size_t  kMisreadEvery = 1500;
+
+        Bits  below;
+        Bits  above;
+        Bits  mixed;
+        Bits  misread;
+        Bits  sector;
+
+
+
+        MakeSectors (3, 1000, below);
+        MakeSectors (4, 2000, above);
+
+        for (size_t each = 0; each < kSectors; each++)
+        {
+            bool  isBelow = each < kSectors / 2;
+
+            AppendSector (isBelow ? (Byte) 3 : (Byte) 4, each, (isBelow ? 1000 : 2000) + (uint32_t) each, mixed);
+
+            sector.clear();
+            AppendSector (isBelow ? (Byte) 3 : (Byte) 4, each, (isBelow ? 1000 : 2000) + (uint32_t) each, sector);
+
+            sector[kMisreadEvery] ^= 1;
+            sector.erase  (sector.begin() + (ptrdiff_t) (kMisreadEvery + kMisreadEvery / 2));
+            sector.insert (sector.begin() + (ptrdiff_t) (kMisreadEvery * 2 - each), 1);
+            misread.insert (misread.end(), sector.begin(), sector.end());
+        }
+
+        Assert::IsTrue (IsOffCenter (below,   below, above), L"Identical to the track below");
+        Assert::IsTrue (IsOffCenter (above,   below, above), L"Identical to the track above");
+        Assert::IsTrue (IsOffCenter (mixed,   below, above), L"Half of each");
+        Assert::IsTrue (IsOffCenter (misread, below, above), L"Half of each, misread");
+    }
+
+
+    //  A read of a track three quarters of a track away matches neither track
+    //  beside it, and has unreadable bytes all through it.
+    TEST_METHOD (IsOffCenterRead_IsAStreamWithUnreadableBytesThroughIt)
+    {
+        std::vector<Byte>  nibbles (6000);
+        Bits               below;
+        Bits               quarter;
+        Bits               unreadable;
+
+
+
+        FillRandom (nibbles);
+        MakeSectors (3, 1000, below);
+
+        for (size_t at = 0; at < nibbles.size(); at++)
+        {
+            Byte  nibble = nibbles[at] == 0xD5 ? (Byte) 0xD6 : nibbles[at];
+
+            AppendByte (nibble, 0, quarter);
+            AppendByte (nibble, at % 10 == 0 ? 5 : 0, unreadable);
+        }
+
+        Assert::IsFalse (IsOffCenter (quarter,    below, below));
+        Assert::IsTrue  (IsOffCenter (unreadable, below, below));
+    }
+
+
+    //  The whole tracks beside it are written as a plan's arcs, so they aren't
+    //  in the list. A quarter position that is a read of one of them is dropped.
+    TEST_METHOD (DropOffCenterReads_DropsAReadOfAPlannedTrack)
+    {
+        std::vector<RawWriteTrack>  tracks (1);
+        std::vector<RawWriteTrack>  planned (1);
+        std::vector<RawWriteSkip>   skipped;
+        Bits                        bits;
+
+
+
+        MakeSectors (3, 1000, bits);
+
+        tracks[0].position  = 13;
+        planned[0].position = 12;
+        RawWriteStream::FromBits (bits, tracks[0].stream);
+        RawWriteStream::FromBits (bits, planned[0].stream);
+
+        RawWriteStream::DropOffCenterReads (tracks, skipped, planned);
+
+        Assert::AreEqual ((size_t) 0, tracks.size());
+        Assert::AreEqual ((size_t) 1, skipped.size());
+        Assert::AreEqual (13, skipped[0].position);
     }
 
 
