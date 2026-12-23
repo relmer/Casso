@@ -1919,7 +1919,7 @@ void CommandLineParser::ParseDiskOptions (
         //  three would answer a question nobody asked.
         if (limit > 0 && positional >= limit)
         {
-            Refusal (options) << "Error: surplus argument: " << arg << "\n"
+            Refusal (options) << "Error: unexpected argument: " << arg << "\n"
                               << "       `disk " << GetDiskCommandWord (options.disk.command) << "` takes "
                               << (limit == 1 ? "the image and nothing else\n"
                                      : "the image and one file\n");
@@ -3166,7 +3166,7 @@ void CommandLineParser::ParseAs65Flags (int argc, char * argv[], int startIndex,
                 continue;
             }
 
-            Refusal (options) << "Error: surplus argument: " << arg << "\n";
+            Refusal (options) << "Error: unexpected argument: " << arg << "\n";
             Refusal (options) << "       Only one source file can be assembled, and "
                               << options.inputFile << " was already given.\n";
 
@@ -3999,7 +3999,7 @@ void CommandLineParser::ParseMerlinFlags (int argc, char * argv[], int startInde
             //  named two files got one assembled, exit 0, and no word about
             //  the other. Merlin was still silently discarding it after as65
             //  stopped, so the two grammars disagreed about the same mistake.
-            Refusal (options) << "Error: surplus argument: " << arg << "\n";
+            Refusal (options) << "Error: unexpected argument: " << arg << "\n";
             Refusal (options) << "       Only one source file can be assembled, and "
                               << options.inputFile << " was already given.\n";
 
@@ -4332,7 +4332,7 @@ void CommandLineParser::ParseRunOptions (int argc, char * argv[], int argIndex, 
             //  which is the right verdict, but under the words "Unknown
             //  option" -- and a filename is not an option, so the reader was
             //  sent looking for a flag they had not typed.
-            Refusal (options) << "Error: surplus argument: " << arg << "\n"
+            Refusal (options) << "Error: unexpected argument: " << arg << "\n"
                               << "       `run` takes one input file, and " << options.inputFile
                               << " was already given.\n";
 
@@ -4669,7 +4669,7 @@ void CommandLineParser::ParseDebugOptions (int argc, char * argv[], int argIndex
         }
         else
         {
-            Refusal (options) << "Error: surplus argument: " << arg << "\n"
+            Refusal (options) << "Error: unexpected argument: " << arg << "\n"
                               << "       `debug` takes no operand. Use "
                               << FormatLongOption ("--machine", options.flagPrefix) << " to give a machine and "
                               << FormatLongOption ("--script", options.flagPrefix) << " to give a script.\n";
@@ -4803,7 +4803,7 @@ void CommandLineParser::ParseMcpOptions (int argc, char * argv[], int argIndex, 
         }
         else
         {
-            Refusal (options) << "Error: surplus argument: " << arg << "\n"
+            Refusal (options) << "Error: unexpected argument: " << arg << "\n"
                               << "       `mcp` doesn't take an operand. Its client writes to its standard input.\n";
             options.parseVerdict = CommandLineOptions::ParseVerdict::Refused;
         }

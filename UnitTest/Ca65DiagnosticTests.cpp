@@ -75,6 +75,10 @@ namespace Ca65DiagnosticTests
             Ca65Fixture::AssertError (".endproc\n",                   1, ".endproc has no .proc");
             Ca65Fixture::AssertError (".macro m\n nop\n",             1, "Macro has no .endmacro");
             Ca65Fixture::AssertError (".repeat 2\n nop\n",            1, ".repeat has no .endrepeat");
+            Ca65Fixture::AssertError (" nop\n.proc main\n nop\n",    2, ".proc main has no .endproc");
+            Ca65Fixture::AssertError (" nop\n.scope foo\n nop\n",    2, ".scope foo has no .endscope");
+            Ca65Fixture::AssertError (" nop\n.scope\n nop\n",        2, "This .scope has no .endscope");
+            Ca65Fixture::AssertError (" nop\n.proc\n nop\n",         2, "This .proc has no .endscope");
         }
 
 

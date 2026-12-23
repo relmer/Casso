@@ -86,6 +86,7 @@ public:
 private:
     Ca65Symbol  & AddSymbol        (const std::string & name, Ca65Scope * scope);
     void          ResolveReference (Ca65Symbol & symbol);
+    void          ReportOpenScope  (const Ca65Scope & scope);
     void          ReportSize       (const Ca65Symbol & symbol, const Ca65Position & position);
     bool          CanExport        (const Ca65Symbol & symbol, const Ca65Position & position);
 

@@ -651,6 +651,35 @@ void Ca65SymbolTable::MakeGlobal (Ca65Symbol & symbol, Ca65AddressSize size, con
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  Ca65SymbolTable::ReportOpenScope
+//
+//  The internal name of an unnamed scope is its directive and a number, such
+//  as ".scope 1". An unnamed .proc ends with .endscope.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void Ca65SymbolTable::ReportOpenScope (const Ca65Scope & scope)
+{
+    bool         isUnnamed = scope.name.starts_with ('.');
+    bool         isProc    = scope.label != nullptr;
+    std::string  start     = isProc ? ".proc " + scope.name : ".scope " + scope.name;
+
+
+
+    if (isUnnamed)
+    {
+        start = "This " + scope.name.substr (0, scope.name.find (' '));
+    }
+
+    m_diagnostics.AddError (scope.openedAt, start + " has no " + (isProc ? ".endproc" : ".endscope"));
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  Ca65SymbolTable::ResolveReferences
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -659,8 +688,7 @@ void Ca65SymbolTable::ResolveReferences()
 {
     for (Ca65Scope * open = m_current; open->parent != nullptr; open = open->parent)
     {
-        m_diagnostics.AddError (open->openedAt, std::string (open->label != nullptr ? ".proc" : ".scope") +
-                                                " has no end: " + open->name);
+        ReportOpenScope (*open);
     }
 
     for (Ca65Symbol & symbol : m_symbols)

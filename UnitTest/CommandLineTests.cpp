@@ -1645,8 +1645,8 @@ namespace CommandLineTests
         TEST_METHOD (TheReason_QuotesTheArgumentItIsAbout)
         {
             Assert::IsTrue (Parse ({ "CassoCli", "as65", "prog.a65", "extra.a65" })
-                                .refusalMessage.find ("extra.a65") != std::string::npos,
-                            L"the surplus argument is quoted");
+                                .refusalMessage.find ("unexpected argument: extra.a65") != std::string::npos,
+                            L"the unexpected argument is quoted");
             Assert::IsTrue (Parse ({ "CassoCli", "disk", "list", "img.dsk", "--bogus" })
                                 .refusalMessage.find ("--bogus") != std::string::npos,
                             L"and so is the option nobody has");
@@ -1889,7 +1889,7 @@ namespace CommandLineTests
         //  name and a parameter name may not contain a `.`, so it cuts
         //  `-oprog.bin` into `-oprog` and `.bin` before this program starts.
         //  Both halves reach the parser, the second has nowhere to go, and
-        //  "surplus argument: .bin" describes nothing the reader typed.
+        //  ".bin" is not something the reader typed.
         //
         //  EVERY CASE BELOW WAS MEASURED by handing the argument to a native
         //  executable that prints its argv, under PowerShell 7.6.5 and Windows

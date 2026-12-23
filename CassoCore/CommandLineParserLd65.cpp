@@ -394,19 +394,29 @@ void CommandLineParser::CheckLd65Groups (CommandLineOptions & options)
     std::string  start     = FormatLongOption ("--start-group", options.flagPrefix);
     std::string  end       = FormatLongOption ("--end-group",   options.flagPrefix);
     bool         isInGroup = false;
-    bool         isValid   = true;
+    bool         isNested  = false;
+    bool         isExtra   = false;
 
 
 
     for (const CommandLineOptions::Ld65Input & input : options.ld65.inputs)
     {
-        isValid   = isValid && !(input.kind == Kind::StartGroup && isInGroup) && !(input.kind == Kind::EndGroup && !isInGroup);
+        isNested  = isNested || (input.kind == Kind::StartGroup && isInGroup);
+        isExtra   = isExtra  || (input.kind == Kind::EndGroup && !isInGroup);
         isInGroup = input.kind == Kind::StartGroup || (isInGroup && input.kind != Kind::EndGroup);
     }
 
-    if (!isValid || isInGroup)
+    if (isNested)
     {
-        RefuseLd65 (std::format ("Each {} needs an {}", start, end), "End each group before the next one starts.", options);
+        RefuseLd65 ("Groups can't be nested", "End each group before the next one starts.", options);
+    }
+    else if (isExtra)
+    {
+        RefuseLd65 (std::format ("{} has no {}", end, start), "", options);
+    }
+    else if (isInGroup)
+    {
+        RefuseLd65 (std::format ("{} has no {}", start, end), "", options);
     }
 }
 
@@ -621,7 +631,7 @@ void CommandLineParser::RefuseLd65Option (const std::string & arg, CommandLineOp
 {
     if (IsLd65OptionMissing (arg))
     {
-        RefuseLd65 (arg + " is not supported", "Casso's ld65 does not support this option.", options);
+        RefuseLd65 (arg + " is not supported", "", options);
     }
     else
     {

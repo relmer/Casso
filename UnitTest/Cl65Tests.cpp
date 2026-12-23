@@ -125,7 +125,7 @@ namespace Cl65Tests
                 { { "-S", "a.s" },                  "-S is not supported\n       This is an option of the C compiler" },
                 { { "-Cl", "a.s" },                 "-Cl is not supported\n       This is an option of the C compiler" },
                 { { "-W", "error", "a.s" },         "-W is not supported\n       This is an option of the C compiler" },
-                { { "--module", "a.s" },            "--module is not supported\n       Casso's cl65 does not support this option" },
+                { { "--module", "a.s" },            "--module is not supported\n" },
                 { { "a.s", "-t", "c64" },           "-t c64 is not supported" },
                 { { "a.s", "-o" },                  "-o needs a value" },
                 { { "a.s", "-Wa", "-o,x" },         "-o is not an assembler option for cl65" },
@@ -134,7 +134,7 @@ namespace Cl65Tests
                 { { "a.s", "-Wl", "--bogus" },      "--bogus is not a linker option for cl65" },
                 { { "a.s", "-Wl", "--module-id" },  "--module-id is not supported" },
                 { { "a.s", "-Wl", "-m" },           "-m needs a value" },
-                { { "a.s", "-Wl", "-(" },           "Each --start-group needs an --end-group" },
+                { { "a.s", "-Wl", "-(" },           "--start-group has no --end-group" },
                 { { "a.s", "-c", "--flat" },        "-c stops before linking, so --disk, --dos-bin and --flat can't be used with it\n" },
                 { { "a.s", "--as", "GAME" },        "--as" },
             };

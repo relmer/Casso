@@ -729,9 +729,9 @@ namespace Ld65LinkTests
                 { { "-t", "none", "--on-change", "x", "a.o" }, "unknown value for --on-change" },
                 { { "-t", "none", "a.o", "-o" },             "-o needs a value" },
                 { { "-t", "none", "--module-id", "1", "a.o" }, "--module-id is not supported" },
-                { { "-t", "none", "a.o", "-(" },             "Each --start-group needs an --end-group" },
-                { { "-t", "none", "a.o", "-)" },             "Each --start-group needs an --end-group" },
-                { { "-t", "none", "a.o", "-(", "-(", "-)" }, "Each --start-group needs an --end-group" },
+                { { "-t", "none", "a.o", "-(" },             "--start-group has no --end-group" },
+                { { "-t", "none", "a.o", "-)" },             "--end-group has no --start-group" },
+                { { "-t", "none", "a.o", "-(", "-(", "-)" }, "Groups can't be nested" },
             };
 
 

@@ -313,7 +313,7 @@ void CommandLineParser::ApplyCl65Option (const Cl65Option & option, const std::s
     }
     else if (option.use == Cl65Use::Missing)
     {
-        RefuseLd65 (arg + " is not supported", "Casso's cl65 does not support this option.", options);
+        RefuseLd65 (arg + " is not supported", "", options);
     }
     else if (key == "c")
     {

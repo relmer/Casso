@@ -417,7 +417,7 @@ namespace DebugOptionsParseTests
 
 
             Assert::IsTrue (IsRefused (options));
-            Assert::IsTrue (options.refusalMessage.find ("surplus") != std::string::npos, Widen (options.refusalMessage).c_str());
+            Assert::IsTrue (options.refusalMessage.find ("unexpected argument: stop.txt") != std::string::npos, Widen (options.refusalMessage).c_str());
         }
 
         TEST_METHOD (OptionWithoutItsValue_IsRefused)
