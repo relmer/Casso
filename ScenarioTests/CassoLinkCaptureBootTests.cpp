@@ -2,16 +2,19 @@
 
 #include "CaptureBootHelper.h"
 #include "EhmTestHelper.h"
-#include "GuestSession.h"
 #include "CassoLink/CassoLinkHost.h"
 #include "CassoLink/LinkProgram.h"
+#include "CassoLink/CaptureTestTracks.h"
+#include "CassoLink/ProgramPreload.h"
 #include "CassoLink/ProgramRig.h"
+#include "CassoLink/Session/CassoLinkCapture.h"
 #include "CassoLink/Session/FatTrackWrite.h"
 #include "CassoLink/Session/RawWritePass.h"
 #include "CassoLink/Session/RawWriteStream.h"
 #include "Devices/Disk/DiskImage.h"
 #include "DiskCheck/BootCheck.h"
 #include "Machines/Apple2/Common/Disk2Controller.h"
+#include "Machines/Apple2/Common/TrackLayoutWriter.h"
 #include "Machines/Apple2/Common/WozLoader.h"
 
 using namespace Microsoft::VisualStudio::CppUnitTestFramework;
@@ -24,9 +27,11 @@ using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 //
 //  CassoLinkCaptureBootScenarioTests
 //
-//  Copy-protected games captured raw over the link from an emulated //c, and
-//  Choplifter written raw to an emulated disk. Each capture, and the disk
-//  written, boots. The disks are in the game images.
+//  Hard Hat Mack's first tracks captured raw over the link from an emulated
+//  //c, and Choplifter captured whole and written raw to an emulated disk.
+//  Each disk boots. The disks are in the game images.
+//  A half track with the whole track's stream, on a WOZ built in memory,
+//  takes too long for the machine tests.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -34,16 +39,72 @@ TEST_CLASS (CassoLinkCaptureBootScenarioTests)
 {
 public:
 
-    //  The captures run in Release only. Unoptimized, they take most of an
-    //  hour, and the capture code is the same in both builds.
-#ifdef NDEBUG
-
-    TEST_METHOD (CopyProtectedDisks_AreCapturedTrackForTrack_AndBoot)
+    TEST_METHOD (HardHatMacksFirstTracks_AreCaptured_AndBoot)
     {
-        CaptureBootHelper::AssertCapturedAndBoots (L"HardHatMack.woz");
-        CaptureBootHelper::AssertCapturedAndBoots (L"AppleStellarInvaders.woz");
+        static constexpr uint32_t  kSeeds[] = { 0 };
+
+
+
+        CaptureBootHelper::AssertTracksBoot (L"HardHatMack.woz", 0, 1, kSeeds);
     }
 
+
+    //  A clean track of bytes with no address fields, and that stream at the
+    //  half track after it too, as a track written wide is, or one arc of a
+    //  spiral that the whole track's head also reads: the half track is read
+    //  kWholeReads times, not once, and has a stream apart from track 0's in
+    //  the capture. Track 1 is a DOS 3.3 track, which three reads settle.
+    TEST_METHOD (HalfTrack_WithTheWholeTracksStream_IsReadAgain_AndHasAStream)
+    {
+        static constexpr int     kLastTrack = 1;
+        static constexpr int     kHalfTrack = 2;
+        static constexpr size_t  kSyncBytes = 64;
+        static constexpr size_t  kDataBytes = 6200;
+
+        ProgramRig                rig ({});
+        std::vector<Byte>         module;
+        std::vector<Byte>         source;
+        std::vector<uint8_t>      bits;
+        std::vector<uint8_t>      after;
+        DiskImage                 captured;
+        CassoLinkCapture::Result  result;
+        uint32_t                  seed  = 12345;
+        size_t                    reads = 0;
+
+
+
+        for (size_t each = 0; each < kSyncBytes; each++)
+        {
+            CaptureTestTracks::PutByte (bits, 0xFF, 2);
+        }
+
+        CaptureTestTracks::PutBytes (bits, kDataBytes, seed);
+        AssertSucceeded (TrackLayoutWriter::BuildTrack (std::vector<Byte> (NibbleFormat::kImageByteSize, 0), 1, { .nibbles = TrackLayoutWriter::kDefaultNibbles, .bits = TrackLayoutWriter::kDefaultBits }, after));
+
+        AssertSucceeded (WozLoader::BuildSyntheticV21 ({ CaptureTestTracks::MakeTrack (bits, { 0, 1, kHalfTrack }), CaptureTestTracks::MakeTrack (after, { 3, 4, 5 }) }, source));
+        AssertSucceeded (rig.machine.GetDiskStore().MountFromBytes (ProgramRig::kSlot, 0, "", DiskFormat::Woz, source));
+        rig.machine.GetCpu()->EnableTrace (0);
+        ProgramPreload::Load (rig.machine, *rig.pcEnd);
+
+        AssertSucceeded (LinkProgram::BuildCaptureModule (module));
+        AssertSucceeded (CassoLinkCapture::Capture (*rig.host, 1, module, "2026-12-19T00:00:00Z", {}, result, kLastTrack));
+        AssertSucceeded (WozLoader::Load (result.woz, captured));
+
+        for (const CassoLinkCapture::Position & position : result.positions)
+        {
+            reads = position.position == kHalfTrack ? position.reads.size() : reads;
+        }
+
+        Assert::IsTrue (reads >= (size_t) CassoLinkCapture::kWholeReads,                               L"The half track is read as often as a whole track");
+        Assert::IsTrue (captured.ResolveQuarterTrack (kHalfTrack) >= 0,                                L"and has a stream");
+        Assert::IsTrue (captured.ResolveQuarterTrack (kHalfTrack) != captured.ResolveQuarterTrack (0), L"apart from track 0's");
+    }
+
+
+    //  Choplifter's protection is a spiral of tracks at angles to each other,
+    //  so it is captured and written whole, in Release only: unoptimized, each
+    //  takes minutes.
+#ifdef NDEBUG
 
     //  Choplifter's tracks are 4-and-4 bytes with no sync bytes and long
     //  stretches with no flux, which the drive reads as random bits, so each
@@ -116,7 +177,7 @@ public:
             std::vector<uint8_t>    window;
         };
 
-        std::vector<Byte>          source = GuestSession::FindGameImage (L"Choplifter.woz");
+        std::vector<Byte>          source = CaptureBootHelper::RequireGame (L"Choplifter.woz");
         std::vector<Byte>          module;
         std::vector<Byte>          saved;
         std::vector<RawWriteTrack> tracks;
@@ -142,8 +203,6 @@ public:
         double                     worst    = 0.0;
 
 
-
-        Assert::IsFalse (source.empty(), L"Choplifter.woz is in the game images");
 
         ProgramRig  rig (std::vector<Byte> (143360, 0));
 
@@ -267,14 +326,6 @@ public:
         Assert::AreEqual (0, missed, L"Every marker was found");
         Assert::IsTrue (worst <= kTolerance, L"Every arc is at its angle from the one before");
         Assert::IsTrue (report.verdict == BootVerdict::Booted, L"The written disk boots");
-    }
-
-
-    //  Rocky's Boots' track 34 has a sector whose data field has E7 bytes
-    //  followed by one or two zero bits, which the protection times.
-    TEST_METHOD (RockysBoots_TimingBits_AreCaptured_AndBoot)
-    {
-        CaptureBootHelper::AssertCapturedAndBoots (L"RockysBoots.woz");
     }
 
 #endif

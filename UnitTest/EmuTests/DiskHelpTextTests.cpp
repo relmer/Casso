@@ -875,9 +875,8 @@ public:
     //  default, leaving the flag nothing to do but cancel a `--text` earlier on
     //  the same line.
     //
-    //  WHAT THE COLUMNS ARE is asserted against the LISTING of a real ProDOS
-    //  disk, in the scenario suite's DiskCommandRealDiskTests, where a rendered
-    //  row is compared whole.
+    //  WHAT THE COLUMNS ARE is asserted against the LISTING of a ProDOS
+    //  disk, in DiskCommandFileTests, where a rendered row is compared whole.
     //  This test used to also require the help to contain the words "eof= and
     //  aux=", which pinned a sentence rather than a behavior and kept a
     //  paragraph on the page that a reader gets from running the command.

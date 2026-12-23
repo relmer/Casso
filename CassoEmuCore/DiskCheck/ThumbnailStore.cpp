@@ -19,7 +19,8 @@
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-ThumbnailStore::ThumbnailStore (std::filesystem::path folder) :
+ThumbnailStore::ThumbnailStore (std::filesystem::path folder, IThumbnailFiles * files) :
+    m_files  (files != nullptr ? *files : m_hostFiles),
     m_folder (std::move (folder))
 {
 }
@@ -64,211 +65,6 @@ std::filesystem::path ThumbnailStore::GetPath (const std::string & hash, const w
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  ThumbnailStore::ReadFile
-//
-////////////////////////////////////////////////////////////////////////////////
-
-HRESULT ThumbnailStore::ReadFile (const std::filesystem::path & path, std::vector<Byte> & outBytes)
-{
-    HRESULT          hr     = S_OK;
-    std::ifstream    in (path, std::ios::binary | std::ios::ate);
-    bool             isOpen = in.is_open();
-    std::streamoff   size   = 0;
-    std::streamsize  read   = 0;
-
-
-
-    outBytes.clear();
-
-    CBREx (isOpen, HRESULT_FROM_WIN32 (ERROR_FILE_NOT_FOUND));
-
-    //  Read in one call; a character iterator costs a call a byte.
-    size = (std::streamoff) in.tellg();
-    CBR (size >= 0);
-
-    outBytes.resize ((size_t) size);
-    in.seekg (0);
-    in.read ((char *) outBytes.data(), (std::streamsize) size);
-    read = in.gcount();
-    CBR (read == (std::streamsize) size);
-
-Error:
-    return hr;
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  ThumbnailStore::WriteFile
-//
-////////////////////////////////////////////////////////////////////////////////
-
-HRESULT ThumbnailStore::WriteFile (const std::filesystem::path & path, std::span<const Byte> bytes)
-{
-    HRESULT          hr     = S_OK;
-    std::error_code  error;
-    std::ofstream    out;
-    bool             isGood = false;
-
-
-
-    std::filesystem::create_directories (path.parent_path(), error);
-
-    out.open (path, std::ios::binary | std::ios::trunc);
-    out.write ((const char *) bytes.data(), (std::streamsize) bytes.size());
-
-    isGood = out.good();
-    CBREx (isGood, HRESULT_FROM_WIN32 (ERROR_WRITE_FAULT));
-
-Error:
-    return hr;
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  ThumbnailStore::WriteStreams
-//
-//  The PNG and its record into the image file's streams, and the file's
-//  times as they were: a write to any stream of a file sets its last write
-//  time, by which a backup or a sync would take the image for a changed one.
-//  An empty PNG deletes the picture's stream, and an empty record deletes
-//  the record's.
-//
-//  A read-only image, made so that no emulator writes to the disk, has its
-//  streams written too: the attribute is cleared for the write and set
-//  again after it.
-//
-//  Nothing is touched on a drive with no streams, and the times are set
-//  again only after a stream is written or deleted. A file changed with no
-//  stream written would load a folder that Casso Explorer watches again, the
-//  thumbnail would be found, and the streams written again without end.
-//
-////////////////////////////////////////////////////////////////////////////////
-
-HRESULT ThumbnailStore::WriteStreams (const std::filesystem::path & image, std::span<const Byte> png, const std::string & record)
-{
-    HRESULT                    hr         = S_OK;
-    WIN32_FILE_ATTRIBUTE_DATA  before     = {};
-    BOOL                       hasTimes   = ::GetFileAttributesExW (image.c_str(), GetFileExInfoStandard, &before);
-    std::wstring               picture    = image.wstring() + kStreamName;
-    std::wstring               fields     = image.wstring() + kRecordStreamName;
-    HANDLE                     whole      = INVALID_HANDLE_VALUE;
-    bool                       isReadOnly = hasTimes && (before.dwFileAttributes & FILE_ATTRIBUTE_READONLY) != 0;
-    bool                       hasStreams = HasStreams (image);
-    bool                       isCleared  = false;
-    bool                       isTouched  = false;
-
-
-
-    CBREx (hasTimes, HRESULT_FROM_WIN32 (ERROR_FILE_NOT_FOUND));
-    CBREx (hasStreams, HRESULT_FROM_WIN32 (ERROR_NOT_SUPPORTED));
-
-    if (isReadOnly)
-    {
-        isCleared = ::SetFileAttributesW (image.c_str(), before.dwFileAttributes & ~FILE_ATTRIBUTE_READONLY) != FALSE;
-        CBREx (isCleared, HRESULT_FROM_WIN32 (::GetLastError()));
-    }
-
-    for (const auto & [name, bytes] : { std::pair (picture, png), std::pair (fields, std::span<const Byte> ((const Byte *) record.data(), record.size())) })
-    {
-        //  A write time of all ones on a handle stops writes through it from
-        //  moving the file's write time. Restoring the time afterward isn't
-        //  enough alone: another Casso Explorer writing the same image's
-        //  streams at the same moment reads the moved time as the original.
-        static constexpr FILETIME  s_kKeepTime = { 0xFFFFFFFF, 0xFFFFFFFF };
-
-        HANDLE                 file        = INVALID_HANDLE_VALUE;
-        DWORD                  written     = 0;
-        BOOL                   isDone      = FALSE;
-        bool                   isDelete    = bytes.empty();
-        FILE_DISPOSITION_INFO  disposition = { TRUE };
-
-        file = ::CreateFileW (name.c_str(), isDelete ? DELETE : (GENERIC_WRITE | DELETE), FILE_SHARE_READ | FILE_SHARE_DELETE, nullptr, isDelete ? OPEN_EXISTING : OPEN_ALWAYS,
-                              FILE_ATTRIBUTE_NORMAL, nullptr);
-
-        if (file == INVALID_HANDLE_VALUE && isDelete)
-        {
-            continue;
-        }
-
-        CBREx (file != INVALID_HANDLE_VALUE, HRESULT_FROM_WIN32 (::GetLastError()));
-
-        ::SetFileTime (file, nullptr, nullptr, &s_kKeepTime);
-        isTouched = true;
-
-        if (isDelete)
-        {
-            isDone = ::SetFileInformationByHandle (file, FileDispositionInfo, &disposition, sizeof (disposition));
-        }
-        else
-        {
-            isDone = ::WriteFile (file, bytes.data(), (DWORD) bytes.size(), &written, nullptr) && written == (DWORD) bytes.size() && ::SetEndOfFile (file);
-        }
-
-        ::CloseHandle (file);
-
-        CBREx (isDone, HRESULT_FROM_WIN32 (ERROR_WRITE_FAULT));
-    }
-
-Error:
-    if (isTouched)
-    {
-        whole = ::CreateFileW (image.c_str(), FILE_WRITE_ATTRIBUTES, FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
-    }
-
-    if (whole != INVALID_HANDLE_VALUE)
-    {
-        ::SetFileTime (whole, &before.ftCreationTime, &before.ftLastAccessTime, &before.ftLastWriteTime);
-        ::CloseHandle (whole);
-    }
-
-    if (isCleared)
-    {
-        ::SetFileAttributesW (image.c_str(), before.dwFileAttributes);
-    }
-
-    return hr;
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  ThumbnailStore::HasStreams
-//
-//  Whether the image's drive has alternate data streams: NTFS and ReFS do,
-//  FAT and exFAT don't.
-//
-////////////////////////////////////////////////////////////////////////////////
-
-bool ThumbnailStore::HasStreams (const std::filesystem::path & image)
-{
-    wchar_t  volume[MAX_PATH] = {};
-    DWORD    flags            = 0;
-    BOOL     isFound          = ::GetVolumePathNameW (image.c_str(), volume, MAX_PATH);
-
-
-
-    isFound = isFound && ::GetVolumeInformationW (volume, nullptr, 0, nullptr, nullptr, &flags, nullptr, 0);
-
-    return isFound && (flags & FILE_NAMED_STREAMS) != 0;
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
 //  ThumbnailStore::CopyStream
 //
 //  A write that renames a temporary file over an image replaces the image's
@@ -281,25 +77,26 @@ bool ThumbnailStore::HasStreams (const std::filesystem::path & image)
 
 HRESULT ThumbnailStore::CopyStream (const std::filesystem::path & from, const std::filesystem::path & to)
 {
-    HRESULT            hr        = S_OK;
-    HRESULT            hrRead    = S_OK;
-    std::vector<Byte>  png;
-    std::vector<Byte>  record;
-    bool               hasStream = false;
+    HRESULT              hr        = S_OK;
+    HRESULT              hrRead    = S_OK;
+    Win32ThumbnailFiles  files;
+    std::vector<Byte>    png;
+    std::vector<Byte>    record;
+    bool                 hasStream = false;
 
 
 
-    hrRead = ReadFile (std::filesystem::path (from.wstring() + kStreamName), png);
+    hrRead = files.ReadFile (std::filesystem::path (from.wstring() + kStreamName), png);
     IGNORE_RETURN_VALUE (hrRead, S_OK);
 
-    hrRead = ReadFile (std::filesystem::path (from.wstring() + kRecordStreamName), record);
+    hrRead = files.ReadFile (std::filesystem::path (from.wstring() + kRecordStreamName), record);
     IGNORE_RETURN_VALUE (hrRead, S_OK);
 
     //  A record with no picture is for a disk the boot check didn't test.
     hasStream = !png.empty() || !record.empty();
     BAIL_OUT_IF (!hasStream, S_OK);
 
-    hr = WriteStreams (to, png, std::string (record.begin(), record.end()));
+    hr = files.WriteStreams (to, png, std::string (record.begin(), record.end()));
     CHR (hr);
 
 Error:
@@ -318,20 +115,19 @@ Error:
 
 HRESULT ThumbnailStore::GetHash (const std::filesystem::path & image, std::string & outHash)
 {
-    HRESULT                    hr       = S_OK;
-    WIN32_FILE_ATTRIBUTE_DATA  data     = {};
-    BOOL                       hasData  = ::GetFileAttributesExW (image.c_str(), GetFileExInfoStandard, &data);
-    uint64_t                   size     = ((uint64_t) data.nFileSizeHigh << 32) | data.nFileSizeLow;
-    int64_t                    time     = (int64_t) (((uint64_t) data.ftLastWriteTime.dwHighDateTime << 32) | data.ftLastWriteTime.dwLowDateTime);
-    std::wstring               key      = image.wstring();
-    std::vector<Byte>          bytes;
-    bool                       isKnown  = false;
+    HRESULT            hr      = S_OK;
+    uint64_t           size    = 0;
+    int64_t            time    = 0;
+    std::wstring       key     = image.wstring();
+    std::vector<Byte>  bytes;
+    bool               isKnown = false;
 
 
 
     outHash.clear();
 
-    CBREx (hasData, HRESULT_FROM_WIN32 (ERROR_FILE_NOT_FOUND));
+    hr = m_files.GetStamp (image, size, time);
+    CHR (hr);
 
     {
         std::lock_guard  lock (m_lock);
@@ -343,7 +139,7 @@ HRESULT ThumbnailStore::GetHash (const std::filesystem::path & image, std::strin
 
     BAIL_OUT_IF (isKnown, S_OK);
 
-    hr = ReadFile (image, bytes);
+    hr = m_files.ReadFile (image, bytes);
     CHR (hr);
 
     hr = FullSendDisk::ComputeHash (bytes, outHash);
@@ -479,7 +275,7 @@ std::string ThumbnailStore::FormatStreamRecord (const ThumbnailRecord & record, 
 int ThumbnailStore::GetClears() const
 {
     std::vector<Byte>  bytes;
-    HRESULT            hr     = ReadFile (m_folder / s_kClears, bytes);
+    HRESULT            hr     = m_files.ReadFile (m_folder / s_kClears, bytes);
     int                clears = 0;
 
 
@@ -574,8 +370,8 @@ HRESULT ThumbnailStore::RefreshStreams (const std::filesystem::path & image, std
 
 
 
-    hrPng    = ReadFile (std::filesystem::path (image.wstring() + kStreamName), stream);
-    hrFields = ReadFile (std::filesystem::path (image.wstring() + kRecordStreamName), fields);
+    hrPng    = m_files.ReadFile (std::filesystem::path (image.wstring() + kStreamName), stream);
+    hrFields = m_files.ReadFile (std::filesystem::path (image.wstring() + kRecordStreamName), fields);
 
     //  A record with no picture matches a file with no picture's stream.
     isSame = (SUCCEEDED (hrPng) || png.empty()) && std::equal (stream.begin(), stream.end(), png.begin(), png.end());
@@ -596,7 +392,7 @@ HRESULT ThumbnailStore::RefreshStreams (const std::filesystem::path & image, std
 
     if (!isValid && (!isSame || FAILED (hrFields) || std::string (fields.begin(), fields.end()) != wanted))
     {
-        hrWrite = WriteStreams (image, png, wanted);
+        hrWrite = m_files.WriteStreams (image, png, wanted);
         IGNORE_RETURN_VALUE (hrWrite, S_OK);
     }
 
@@ -625,7 +421,7 @@ HRESULT ThumbnailStore::ReadRecord (const std::string & hash, ThumbnailRecord & 
     outRecord         = ThumbnailRecord();
     outRecord.version = 0;
 
-    hr = ReadFile (GetPath (hash, s_kRecord), bytes);
+    hr = m_files.ReadFile (GetPath (hash, s_kRecord), bytes);
     CHR (hr);
 
     hr = ParseRecord (bytes, outRecord, isUserSet, clears);
@@ -656,7 +452,7 @@ HRESULT ThumbnailStore::WriteRecord (const std::string & hash, const ThumbnailRe
     hr = JsonWriter::Write (JsonValue (GetRecordFields (record)), options, text);
     CHR (hr);
 
-    hr = WriteFile (GetPath (hash, s_kRecord), std::span<const Byte> ((const Byte *) text.data(), text.size()));
+    hr = m_files.WriteFile (GetPath (hash, s_kRecord), std::span<const Byte> ((const Byte *) text.data(), text.size()));
     CHR (hr);
 
 Error:
@@ -702,12 +498,12 @@ HRESULT ThumbnailStore::Find (const std::filesystem::path & image, std::vector<B
     hr = GetHash (image, hash);
     CHR (hr);
 
-    hrRead       = ReadFile (GetPath (hash, s_kByUser), outPng);
+    hrRead       = m_files.ReadFile (GetPath (hash, s_kByUser), outPng);
     outIsUserSet = SUCCEEDED (hrRead);
 
     if (!outIsUserSet)
     {
-        hrRead = ReadFile (GetPath (hash, s_kBooted), outPng);
+        hrRead = m_files.ReadFile (GetPath (hash, s_kBooted), outPng);
     }
 
     //  The streams the cache lacks, unless they are from before a clear:
@@ -715,8 +511,8 @@ HRESULT ThumbnailStore::Find (const std::filesystem::path & image, std::vector<B
     //  A record stream with no picture is taken when it has a verdict.
     if (FAILED (hrRead))
     {
-        hrRead   = ReadFile (std::filesystem::path (image.wstring() + kStreamName), stream);
-        hrStream = ReadFile (std::filesystem::path (image.wstring() + kRecordStreamName), fields);
+        hrRead   = m_files.ReadFile (std::filesystem::path (image.wstring() + kStreamName), stream);
+        hrStream = m_files.ReadFile (std::filesystem::path (image.wstring() + kRecordStreamName), fields);
         hrStream = SUCCEEDED (hrStream) ? ParseRecord (fields, streamRecord, streamIsUser, streamClears) : hrStream;
         isTaken  = SUCCEEDED (hrStream) ? streamClears >= GetClears() : GetClears() == 0;
         isTaken  = isTaken && (!stream.empty() || (SUCCEEDED (hrStream) && !streamIsUser && !streamRecord.verdict.empty()));
@@ -732,7 +528,7 @@ HRESULT ThumbnailStore::Find (const std::filesystem::path & image, std::vector<B
 
         if (!outPng.empty())
         {
-            hrRead = WriteFile (GetPath (hash, streamIsUser ? s_kByUser : s_kBooted), outPng);
+            hrRead = m_files.WriteFile (GetPath (hash, streamIsUser ? s_kByUser : s_kBooted), outPng);
             IGNORE_RETURN_VALUE (hrRead, S_OK);
         }
 
@@ -778,7 +574,6 @@ HRESULT ThumbnailStore::Store (const std::filesystem::path & image, std::span<co
     HRESULT            hrUser   = S_OK;
     std::string        hash;
     std::vector<Byte>  byUser;
-    std::error_code    error;
 
 
 
@@ -787,18 +582,18 @@ HRESULT ThumbnailStore::Store (const std::filesystem::path & image, std::span<co
 
     if (png.empty())
     {
-        std::filesystem::remove (GetPath (hash, s_kBooted), error);
+        m_files.RemoveFile (GetPath (hash, s_kBooted));
     }
     else
     {
-        hr = WriteFile (GetPath (hash, s_kBooted), png);
+        hr = m_files.WriteFile (GetPath (hash, s_kBooted), png);
         CHR (hr);
     }
 
     hr = WriteRecord (hash, record);
     CHR (hr);
 
-    hrUser = ReadFile (GetPath (hash, s_kByUser), byUser);
+    hrUser = m_files.ReadFile (GetPath (hash, s_kByUser), byUser);
 
     hr = SUCCEEDED (hrUser) ? RefreshStreams (image, byUser, record, true) : RefreshStreams (image, png, record, false);
     CHR (hr);
@@ -829,7 +624,7 @@ HRESULT ThumbnailStore::SetByUser (const std::filesystem::path & image, std::spa
     hr = GetHash (image, hash);
     CHR (hr);
 
-    hr = WriteFile (GetPath (hash, s_kByUser), png);
+    hr = m_files.WriteFile (GetPath (hash, s_kByUser), png);
     CHR (hr);
 
     hrRecord = ReadRecord (hash, record);
@@ -858,7 +653,6 @@ HRESULT ThumbnailStore::Remove (const std::filesystem::path & image)
     HRESULT            hrBooted = S_OK;
     HRESULT            hrStream = S_OK;
     std::string        hash;
-    std::error_code    error;
     std::vector<Byte>  booted;
     ThumbnailRecord    record;
 
@@ -867,9 +661,9 @@ HRESULT ThumbnailStore::Remove (const std::filesystem::path & image)
     hr = GetHash (image, hash);
     CHR (hr);
 
-    std::filesystem::remove (GetPath (hash, s_kByUser), error);
+    m_files.RemoveFile (GetPath (hash, s_kByUser));
 
-    hrBooted = ReadFile (GetPath (hash, s_kBooted), booted);
+    hrBooted = m_files.ReadFile (GetPath (hash, s_kBooted), booted);
 
     //  With no booted thumbnail, the streams are deleted, so the one the user
     //  set isn't taken from them again.
@@ -883,7 +677,7 @@ HRESULT ThumbnailStore::Remove (const std::filesystem::path & image)
     }
     else
     {
-        hrStream = WriteStreams (image, {}, std::string());
+        hrStream = m_files.WriteStreams (image, {}, std::string());
         IGNORE_RETURN_VALUE (hrStream, S_OK);
     }
 
@@ -915,7 +709,7 @@ HRESULT ThumbnailStore::RemoveAll (const std::filesystem::path & image)
     hr = RemoveForDeleted (hash);
     CHR (hr);
 
-    hrStream = WriteStreams (image, {}, std::string());
+    hrStream = m_files.WriteStreams (image, {}, std::string());
     IGNORE_RETURN_VALUE (hrStream, S_OK);
 
 Error:
@@ -934,13 +728,9 @@ Error:
 
 HRESULT ThumbnailStore::RemoveForDeleted (const std::string & hash)
 {
-    std::error_code  error;
-
-
-
     for (const wchar_t * suffix : { s_kBooted, s_kByUser, s_kRecord })
     {
-        std::filesystem::remove (GetPath (hash, suffix), error);
+        m_files.RemoveFile (GetPath (hash, suffix));
     }
 
     return S_OK;
@@ -958,14 +748,13 @@ HRESULT ThumbnailStore::RemoveForDeleted (const std::string & hash)
 
 int ThumbnailStore::CountUserSet() const
 {
-    std::error_code  error;
-    int              count = 0;
+    int  count = 0;
 
 
 
-    for (const std::filesystem::directory_entry & entry : std::filesystem::directory_iterator (m_folder, error))
+    for (const std::filesystem::path & path : m_files.ListFiles (m_folder))
     {
-        std::wstring  file = entry.path().filename().wstring();
+        std::wstring  file = path.filename().wstring();
 
         count += (IsHashName (file) && file.ends_with (s_kByUser)) ? 1 : 0;
     }
@@ -986,7 +775,6 @@ int ThumbnailStore::CountUserSet() const
 HRESULT ThumbnailStore::Clear (bool includeUserSet, int & outUserSet)
 {
     HRESULT                             hr     = S_OK;
-    std::error_code                     error;
     std::vector<std::filesystem::path>  doomed;
     std::string                         clears = std::to_string (GetClears() + 1);
 
@@ -994,25 +782,25 @@ HRESULT ThumbnailStore::Clear (bool includeUserSet, int & outUserSet)
 
     outUserSet = CountUserSet();
 
-    for (const std::filesystem::directory_entry & entry : std::filesystem::directory_iterator (m_folder, error))
+    for (const std::filesystem::path & path : m_files.ListFiles (m_folder))
     {
-        std::wstring  file     = entry.path().filename().wstring();
+        std::wstring  file     = path.filename().wstring();
         bool          isByUser = file.ends_with (s_kByUser);
         bool          isOurs   = IsHashName (file) && (isByUser || file.ends_with (s_kBooted) || file.ends_with (s_kRecord));
 
         if (isOurs && (includeUserSet || !isByUser))
         {
-            doomed.push_back (entry.path());
+            doomed.push_back (path);
         }
     }
 
     for (const std::filesystem::path & path : doomed)
     {
-        std::filesystem::remove (path, error);
+        m_files.RemoveFile (path);
     }
 
     //  An image's streams from before this are no longer taken into the cache.
-    hr = WriteFile (m_folder / s_kClears, std::span<const Byte> ((const Byte *) clears.data(), clears.size()));
+    hr = m_files.WriteFile (m_folder / s_kClears, std::span<const Byte> ((const Byte *) clears.data(), clears.size()));
     CHR (hr);
 
 Error:

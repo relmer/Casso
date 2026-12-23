@@ -274,6 +274,7 @@
     <ClCompile Include="Seams\InProcessByteStream.cpp" />
     <ClCompile Include="Seams\ByteStreamSettings.cpp" />
     <ClCompile Include="Seams\Win32TcpStream.cpp" />
+    <ClCompile Include="Seams\Win32ThumbnailFiles.cpp" />
     <ClCompile Include="Seams\UdpServerByteStream.cpp" />
     <ClCompile Include="Seams\Win32UdpStream.cpp" />
     <ClCompile Include="Seams\RawDevice\RawDeviceClient.cpp" />
@@ -2454,6 +2455,8 @@
     <ClInclude Include="Seams\InProcessByteStream.h" />
     <ClInclude Include="Seams\ByteStreamSettings.h" />
     <ClInclude Include="Seams\Win32TcpStream.h" />
+    <ClInclude Include="Seams\IThumbnailFiles.h" />
+    <ClInclude Include="Seams\Win32ThumbnailFiles.h" />
     <ClInclude Include="Seams\UdpServerByteStream.h" />
     <ClInclude Include="Seams\Win32UdpStream.h" />
     <ClInclude Include="Seams\ILinkAnnouncements.h" />

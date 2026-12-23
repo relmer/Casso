@@ -103,7 +103,7 @@ private:
     //  been passed to the queue function.
     bool  Read (const std::wstring & path, RgbaImage & outPicture, ThumbnailRecord & outRecord, bool & outIsUserSet);
 
-    static bool  IsCandidate (const std::filesystem::path & file);
+    bool  IsCandidate (const std::filesystem::path & file) const;
 
     struct Target
     {

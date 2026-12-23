@@ -1,5 +1,6 @@
 #include "Pch.h"
 
+#include "GuestProgramRig.h"
 #include "ProDosMliGuest.h"
 #include "Core/TextEncoding.h"
 #include "Machines/Apple2/Common/HostClock.h"
@@ -145,6 +146,42 @@ public:
     }
 
 
+    //  A floppy with BASIC.SYSTEM and a STARTUP program. ProDOS calls the clock
+    //  driver on each MLI call, so the program's file calls put the clock's
+    //  date in the global page.
+    static void AssertDatedFromAFloppy (const char * modelId)
+    {
+        const std::vector<Byte>  kExpected = { 0x89, 0x35, 37, 14 };
+        std::vector<Byte>        image     = GuestProgramRig::MakeProDosDisk();
+        TestMachine              machine (modelId, TestMachine::Video::Timed);
+
+
+
+        GuestProgramRig::WriteProDosBasic (image, "STARTUP", std::format ("10 PRINT CHR$(4)\"CATALOG\"\n"
+                                                                          "20 {}\n", GuestProgramRig::kSign));
+        AssertSucceeded (CassoNscInstaller::Install (image));
+
+        SetFixedTime                    (machine);
+        GuestSession::Mount             (machine, image);
+        GuestProgramRig::RunUntilSigned (machine, L"the driver runs BASIC.SYSTEM, which runs STARTUP");
+
+        Assert::AreEqual (kClockBit, static_cast<Byte> (machine.GetMemoryBus().ReadByte (ProDosMliGuest::kMachId) & kClockBit), L"MACHID indicates a clock");
+        Assert::IsTrue   (GuestSession::GuestBytesAt (machine, ProDosMliGuest::kDateTime, kExpected.size()) == kExpected, L"the date and time are the clock's");
+    }
+
+
+    TEST_METHOD (Apple2e_BasicFromAFloppy_HasTheClocksDate)
+    {
+        AssertDatedFromAFloppy ("Apple2eEnhanced");
+    }
+
+
+    TEST_METHOD (Apple2c_BasicFromAFloppy_HasTheClocksDate)
+    {
+        AssertDatedFromAFloppy ("Apple2c");
+    }
+
+
     TEST_METHOD (Apple2PlusWithLanguageCard_BootsWithoutAClock)
     {
         FakeDiskFileIo                io;
@@ -233,25 +270,42 @@ public:
     }
 
 
-    //  Casso's firmware on the slot card of a ][+, with ProDOS booted from a
-    //  hard disk.
-    TEST_METHOD (Apple2Plus_ProDosUsesTheRamDisk)
+    //  Casso's firmware on a slot card, with ProDOS booted from a hard disk.
+    static void AssertSlotCardWorks (const char * modelId, int slot, int memoryKB)
     {
         FakeDiskFileIo                io;
-        std::unique_ptr<TestMachine>  machine = ProDosMliGuest::MakeHardDiskMachine (io, "Apple2Plus", ProDosMliGuest::MakeVolume(), [] (MachineConfig & config)
+        std::unique_ptr<TestMachine>  machine = ProDosMliGuest::MakeHardDiskMachine (io, modelId, ProDosMliGuest::MakeVolume(), [slot, memoryKB] (MachineConfig & config)
         {
             SlotConfig  card;
 
-            card.slot     = kRamSlot;
+            card.slot     = slot;
             card.device   = kpszMemoryExpansionDevice;
-            card.memoryKB = kMemoryKB;
+            card.memoryKB = memoryKB;
             config.slots.push_back (card);
         });
 
 
 
         Assert::AreEqual   (kGuestFile, ProDosMliGuest::Boot (*machine));
-        AssertRamDiskWorks (*machine, kRamSlot, kMemoryKB);
+        AssertRamDiskWorks (*machine, slot, memoryKB);
+    }
+
+
+    TEST_METHOD (Apple2Plus_ProDosUsesTheRamDisk)
+    {
+        AssertSlotCardWorks ("Apple2Plus", kRamSlot, kMemoryKB);
+    }
+
+
+    //  The largest card, in another slot.
+    TEST_METHOD (Apple2eEnhanced_ProDosUsesAn8MBRamDisk)
+    {
+        constexpr int  kSlot      = 5;
+        constexpr int  kLargestKB = 8192;
+
+
+
+        AssertSlotCardWorks ("Apple2eEnhanced", kSlot, kLargestKB);
     }
 
 
