@@ -308,8 +308,8 @@ public:
 
 
 
-        options.loadSpeed    = kFullSpeed;
-        options.loadsProgram = true;
+        options.loadSpeed = kFullSpeed;
+        options.start     = VirtualTimeRig::Start::Load;
 
         VirtualTimeRig  rig (std::move (options));
 

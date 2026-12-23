@@ -189,7 +189,7 @@ public:
 
             if (isBlocks || options.machineId == kIIcPlus.id)               // which must have a volume
             {
-                options.volume = MakeVolume();
+                options.volumes = { MakeVolume() };
             }
 
             rig = std::make_unique<VirtualTimeRig> (std::move (options));
@@ -328,7 +328,7 @@ public:
 
 
             CHR (hr);
-            isSame = std::ranges::equal (data, std::span<const Byte> (rig.options.volume).subspan (first * kBlockBytes, runBytes));
+            isSame = std::ranges::equal (data, std::span<const Byte> (rig.options.volumes.front()).subspan (first * kBlockBytes, runBytes));
             CBREx (isSame, HRESULT_FROM_WIN32 (ERROR_CRC));
 
         Error:
