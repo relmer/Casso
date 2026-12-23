@@ -547,6 +547,214 @@ public:
     }
 
 
+    //  A track whose data fields have `dataBytes` bytes after their prolog, a
+    //  run of `run` bytes of `runValue` in them from `runAt`, each with
+    //  `runZeros` zero bits after, and the epilog `epilog`. `third` is the
+    //  third byte of its address prologs and `dataThird` of its data prologs.
+    //  outFields has each field, from its prolog to its last data byte.
+    static void MakeFieldTrack (size_t                            sectors,
+                                Byte                              third,
+                                size_t                            dataBytes,
+                                size_t                            runAt,
+                                size_t                            run,
+                                Byte                              runValue,
+                                size_t                            runZeros,
+                                const std::vector<Byte>         & epilog,
+                                Bits                            & outBits,
+                                std::vector<std::vector<Byte>>  & outFields,
+                                Byte                              dataThird = 0xAD)
+    {
+        static constexpr size_t  kGap      = 20;
+        static constexpr size_t  kFieldGap = 6;
+
+        std::vector<Byte>  random (sectors * dataBytes);
+
+
+
+        FillRandom (random);
+
+        for (size_t i = 0; i < sectors; i++)
+        {
+            std::vector<Byte>  field = { 0xD5, 0xAA, dataThird };
+
+            for (size_t at = 0; at < dataBytes; at++)
+            {
+                Byte  value   = random[i * dataBytes + at];
+                bool  isInRun = at >= runAt && at < runAt + run;
+
+                //  AA is not a data byte on any disk.
+                value = value == 0xAA ? (Byte) 0xAB : value;
+                field.push_back (isInRun ? runValue : value);
+            }
+
+            for (size_t sync = 0; sync < kGap; sync++)
+            {
+                AppendByte (0xFF, RawWriteStream::kSyncZeros, outBits);
+            }
+
+            for (Byte value : { (Byte) 0xD5, (Byte) 0xAA, third, (Byte) 0xFE, (Byte) 0xAB, (Byte) 0xAB, (Byte) 0xAE, (Byte) 0xDE, (Byte) 0xAA, (Byte) 0xEB })
+            {
+                AppendByte (value, 0, outBits);
+            }
+
+            for (size_t sync = 0; sync < kFieldGap; sync++)
+            {
+                AppendByte (0xFF, RawWriteStream::kSyncZeros, outBits);
+            }
+
+            for (size_t at = 0; at < field.size(); at++)
+            {
+                bool  isInRun = at >= runAt + 3 && at < runAt + 3 + run;
+
+                AppendByte (field[at], isInRun ? runZeros : 0, outBits);
+            }
+
+            for (Byte value : epilog)
+            {
+                AppendByte (value, 0, outBits);
+            }
+
+            outFields.push_back (std::move (field));
+        }
+    }
+
+
+    static constexpr size_t  kThirteenSectors   = 13;
+    static constexpr size_t  kThirteenDataBytes = 411;    // a 13-sector data field's bytes, with its checksum
+    static constexpr Byte    kThirteenThird     = 0xB5;   // the third byte of a 13-sector address prolog
+
+
+    //  $FF bytes at the end of a 13-sector disk's data field, past the length
+    //  of a 16-sector one, are data as well: with zero bits after them, they
+    //  aren't the seam or a gap to trim.
+    TEST_METHOD (FitToTurn_WithFFLateInA13SectorField_LeavesTheDataWhole)
+    {
+        Bits                            bits;
+        RawWriteStream                  stream;
+        RawWriteFit                     fit;
+        std::vector<std::vector<Byte>>  fields;
+
+
+
+        MakeFieldTrack (kThirteenSectors, kThirteenThird, kThirteenDataBytes, 350, 40, 0xFF, 1, { 0xDE, 0xAA, 0xEB }, bits, fields);
+        RawWriteStream::FromBits (bits, stream);
+
+        Assert::IsTrue (stream.FitToTurn (bits.size() - 300, fit));
+        Assert::IsTrue (fit.gapSyncs > 0);
+        AssertFieldsWhole (stream, fields);
+    }
+
+
+    //  With a changed epilog, a 13-sector disk's address prolog indicates
+    //  the length of the data field after it.
+    TEST_METHOD (FitToTurn_WithAChangedEpilogOnA13SectorField_LeavesTheDataWhole)
+    {
+        Bits                            bits;
+        RawWriteStream                  stream;
+        RawWriteFit                     fit;
+        std::vector<std::vector<Byte>>  fields;
+
+
+
+        MakeFieldTrack (kThirteenSectors, kThirteenThird, kThirteenDataBytes, 350, 40, 0xFF, 1, { 0xDF, 0xAB, 0xEB }, bits, fields);
+        RawWriteStream::FromBits (bits, stream);
+
+        Assert::IsTrue (stream.FitToTurn (bits.size() - 300, fit));
+        Assert::IsTrue (fit.gapSyncs > 0);
+        AssertFieldsWhole (stream, fields);
+    }
+
+
+    //  A run of one byte at the end of a 13-sector data field isn't filler
+    //  for the end of a track too long for the turn to overlap.
+    TEST_METHOD (FitToTurn_DoesntPutTheSeam_LateInA13SectorField)
+    {
+        Bits                            bits;
+        RawWriteStream                  stream;
+        RawWriteFit                     fit;
+        std::vector<std::vector<Byte>>  fields;
+
+
+
+        MakeFieldTrack (kThirteenSectors, kThirteenThird, kThirteenDataBytes, 350, 61, 0xAB, 0, { 0xDE, 0xAA, 0xEB }, bits, fields);
+        RawWriteStream::FromBits (bits, stream);
+
+        Assert::IsFalse  (stream.FitToTurn (bits.size() - 2100, fit), L"The track is too long, so it is cut");
+        Assert::AreEqual ((Byte) 0xD5, GetFirstAfterSeam (stream), L"The seam is in the gap ahead of an address field");
+    }
+
+
+    //  The gaps after data fields shorter than a standard one are gaps: the
+    //  seam goes in one, and the fit trims them.
+    TEST_METHOD (FitToTurn_WithShortDataFields_PutsTheSeamInAGap)
+    {
+        static constexpr size_t  kSectors   = 20;
+        static constexpr size_t  kDataBytes = 250;
+
+        for (const std::vector<Byte> & epilog : { std::vector<Byte> { 0xDE, 0xAA, 0xEB }, std::vector<Byte> { 0xDF, 0xAB, 0xEB } })
+        {
+            Bits                            bits;
+            RawWriteStream                  stream;
+            RawWriteFit                     fit;
+            std::vector<std::vector<Byte>>  fields;
+
+
+
+            MakeFieldTrack (kSectors, 0x96, kDataBytes, 100, 40, 0xFF, 1, epilog, bits, fields);
+            RawWriteStream::FromBits (bits, stream);
+
+            Assert::IsTrue   (stream.FitToTurn (bits.size() - 300, fit), L"The gaps are trimmed to fit");
+            Assert::AreEqual ((Byte) 0xD5, GetFirstAfterSeam (stream), L"The seam is in the gap ahead of an address field");
+            AssertFieldsWhole (stream, fields);
+        }
+    }
+
+
+    static constexpr size_t  kUltimaSectors   = 16;
+    static constexpr size_t  kUltimaDataBytes = 343;
+    static constexpr Byte    kUltimaThird     = 0x97;   // the third byte of one of Ultima IV's address prologs
+    static constexpr Byte    kUltimaDataThird = 0xB5;   // and of its data prologs
+
+
+    //  Zeros in one of Ultima IV's sectors, after its D5 AA B5 data prolog,
+    //  aren't filler for the end of a track too long for the turn to overlap.
+    TEST_METHOD (FitToTurn_DoesntPutTheSeam_InAnUltimaIVSectorsZeros)
+    {
+        Bits                            bits;
+        RawWriteStream                  stream;
+        RawWriteFit                     fit;
+        std::vector<std::vector<Byte>>  fields;
+
+
+
+        MakeFieldTrack (kUltimaSectors, kUltimaThird, kUltimaDataBytes, 4, 339, 0x96, 0, { 0xDE, 0xAA, 0xEB }, bits, fields, kUltimaDataThird);
+        RawWriteStream::FromBits (bits, stream);
+
+        Assert::IsFalse  (stream.FitToTurn (bits.size() - 2600, fit), L"The track is too long, so it is cut");
+        Assert::AreEqual ((Byte) 0xD5, GetFirstAfterSeam (stream), L"The seam is in the gap ahead of an address field");
+    }
+
+
+    //  $FF bytes in one of Ultima IV's sectors, with zero bits after them,
+    //  aren't the seam or a gap to trim.
+    TEST_METHOD (FitToTurn_WithFFInAnUltimaIVSector_LeavesTheDataWhole)
+    {
+        Bits                            bits;
+        RawWriteStream                  stream;
+        RawWriteFit                     fit;
+        std::vector<std::vector<Byte>>  fields;
+
+
+
+        MakeFieldTrack (kUltimaSectors, kUltimaThird, kUltimaDataBytes, 218, 98, 0xFF, 1, { 0xDE, 0xAA, 0xEB }, bits, fields, kUltimaDataThird);
+        RawWriteStream::FromBits (bits, stream);
+
+        Assert::IsTrue (stream.FitToTurn (bits.size() - 300, fit));
+        Assert::IsTrue (fit.gapSyncs > 0);
+        AssertFieldsWhole (stream, fields);
+    }
+
+
     static constexpr size_t  kGappedSectors = 16;
     static constexpr size_t  kAddressBytes  = 14;     // D5 AA 96, eight bytes, DE AA EB
     static constexpr size_t  kFieldBytes    = 349;    // D5 AA AD, 343 bytes, DE AA EB

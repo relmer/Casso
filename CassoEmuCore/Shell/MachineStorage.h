@@ -17,9 +17,36 @@ class ISavedImageDrive;
 class MountDiagnosis;
 struct MachineConfig;
 struct MachineParts;
+struct RestoredImage;
 struct SavedImageHistory;
 class Sony35Drive;
 struct TrackCopy;
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BlockMediaProblem
+//
+//  `drive` is the drive whose image did not attach, and is empty for a problem
+//  with the card.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+struct BlockMediaProblem
+{
+    struct Drive
+    {
+        bool  isHardDisk = true;
+        int   slot       = 0;
+        int   drive      = 0;
+    };
+
+    std::wstring          text;
+    std::optional<Drive>  drive;
+};
 
 
 
@@ -60,9 +87,15 @@ public:
     IDiskFileIo       & GetBlockMediaFileIo ();
     WriteProtectInfo    ProbeBlockMedia     (const std::string & path) const;
 
-    //  Why an image the machine file lists did not attach, one line each, for
-    //  a notice; cleared at each build.
-    std::vector<std::wstring>  & GetBlockMediaProblems() noexcept { return m_blockMediaProblems; }
+    //  Why an image the machine file lists did not attach, and other problems
+    //  with a storage card, one line each, for a notice; cleared at each build.
+    std::vector<BlockMediaProblem>  & GetBlockMediaProblems() noexcept { return m_blockMediaProblems; }
+
+    //  The problems with a card, and the ones with an image whose drive has no
+    //  disk now. A saved state can have put the disk in the drive after the
+    //  build.
+    std::vector<std::wstring>  GetCardProblems  () const;
+    std::vector<std::wstring>  GetImageProblems ();
 
     //  Where the stock hard disk image is made and found; with none, an
     //  HD20SC that lists "stock" has no image.
@@ -111,19 +144,24 @@ public:
     //  Each hard disk whose image is the copy in memory that an image change
     //  replaced, and each 3.5-inch drive whose disk is the copy that an
     //  insert or eject put in memory, back on the image's file, when the
-    //  machine goes live there. The listener is called for each hard disk,
-    //  and the 3.5-inch one for each disk whose file didn't open, which is
-    //  then in memory. Runs on the CPU thread.
+    //  machine goes live there. The return listener is called for each hard
+    //  disk, and the image listener for each 3.5-inch disk whose file changed
+    //  or didn't open. Runs on the CPU thread.
     void     ReturnImagesToFiles       ();
     void     SetHardDiskReturnListener (HardDiskReturnListener listener) { m_hardDiskReturnListener = std::move (listener); }
 
-    void     SetFloppy35LostListener   (std::function<void (const std::string & path)> listener) { m_floppy35LostListener = std::move (listener); }
+    //  Called for a disk whose file another program changed or removed, once
+    //  the disk is in memory or in a new file.
+    using ImageListener = std::function<void (const RestoredImage & image)>;
 
-    //  Called with a disk's path and its new file, after another program
-    //  changed the file at the path and the disk was saved beside it.
-    using Floppy35MoveListener = std::function<void (const std::string & path, const std::string & newPath)>;
+    void     SetImageListener          (ImageListener listener) { m_imageListener = std::move (listener); }
+    void     ReportImage               (const RestoredImage & image);
 
-    void     SetFloppy35MovedListener  (Floppy35MoveListener listener) { m_floppy35MovedListener = std::move (listener); }
+    //  Writes pending changes to the disks' files, before other disks or
+    //  another machine replace them. A disk whose file changed or can't be
+    //  written goes to a new file, and is reported. Fails when a disk can't be
+    //  saved at all, with its path in `outUnsaved`.
+    HRESULT  FlushImages               (std::string & outUnsaved);
 
     //  Called after each keyframe is taken, with its KeyframeInfo::id.
     void     NoteKeyframe              (uint64_t id);
@@ -157,7 +195,7 @@ public:
     //  A hard disk whose image is in memory, because its file didn't reopen,
     //  saved to a new file at `path`, which the configuration then has.
     //  Runs on the CPU thread.
-    HRESULT  SaveHardDiskAs (int slot, int drive, const std::string & path, std::wstring & outError);
+    HRESULT  SaveImageAs (bool isHardDisk, int slot, int drive, const std::string & path, std::wstring & outError);
 
     //  The Disk II controller for bays (`slot`, 0) and (`slot`, 1): the main
     //  one for slot 6, whichever slot its card is in, and a second card's for
@@ -238,6 +276,8 @@ private:
     HRESULT  ChangeHardDisk (int slot, int drive, const std::string & path, bool isReload, std::wstring & outError);
 
     void  ReturnFloppies35ToFiles ();
+    //  Reports a disk that was saved to a new file.
+    void  ReportMovedImage        (bool isHardDisk, int slot, int drive, const std::string & path, const std::string & newPath, bool isInDrive);
 
     MachineParts                      & m_parts;
     MachineConfig                     & m_config;
@@ -245,11 +285,10 @@ private:
     std::unique_ptr<IDiskFileIo>        m_hostBlockFileIo;
     IDiskFileIo                       * m_blockFileIo = nullptr;
     WriteProtectProbe                   m_blockProbe;
-    std::vector<std::wstring>           m_blockMediaProblems;
+    std::vector<BlockMediaProblem>      m_blockMediaProblems;
     std::string                         m_stockImageFolder;
     HardDiskReturnListener              m_hardDiskReturnListener;
-    std::function<void (const std::string & path)>  m_floppy35LostListener;
-    Floppy35MoveListener                m_floppy35MovedListener;
+    ImageListener                       m_imageListener;
     std::shared_ptr<HostFileVersions>   m_floppy35Versions;
     std::vector<Disk2Roms>              m_disk2Roms;
     std::vector<DiskBootRoms>           m_bootRoms;

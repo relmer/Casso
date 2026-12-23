@@ -2,6 +2,7 @@
 
 #include "Shell/MachineStorage.h"
 #include "Core/MachineConfig.h"
+#include "Core/TextEncoding.h"
 #include "Debugger/Reverse/KeyframeTypes.h"
 #include "Devices/BlockDevice/AppleScsiCard.h"
 #include "Devices/BlockDevice/BlockDeviceCatalog.h"
@@ -28,6 +29,7 @@
 #include "Seams/Win32DiskFileIo.h"
 #include "Shell/DiskManager.h"
 #include "Shell/MachineParts.h"
+#include "Shell/SavedImageLoader.h"
 #include "Shell/StorageCardWiring.h"
 
 
@@ -315,16 +317,13 @@ void MachineStorage::EjectFloppy35Elsewhere (int slot, int drive, const std::str
 
 void MachineStorage::InsertStartupFloppies()
 {
-    VisitFloppies35 ([this] (Sony35Drive & drive, int, int)
+    VisitFloppies35 ([this] (Sony35Drive & drive, int slot, int index)
     {
         drive.SetPositionSource ([this] { return m_diskStore.IsRetainingMedia() ? std::optional<uint64_t> (m_diskStore.GetPosition()) : std::nullopt; });
         drive.SetFileVersions   (m_floppy35Versions);
-        drive.SetMoveListener   ([this] (const std::string & path, const std::string & newPath)
+        drive.SetMoveListener   ([this, slot, index] (const std::string & path, const std::string & newPath, bool isInDrive)
         {
-            if (m_floppy35MovedListener)
-            {
-                m_floppy35MovedListener (path, newPath);
-            }
+            ReportMovedImage (false, slot, index, path, newPath, isInDrive);
         });
     });
 
@@ -338,7 +337,7 @@ void MachineStorage::InsertStartupFloppies()
 
         if (FAILED (hr))
         {
-            m_blockMediaProblems.push_back (std::format (L"{}: {}", floppy.where, error));
+            m_blockMediaProblems.push_back ({ std::format (L"{}: {}", floppy.where, error), BlockMediaProblem::Drive { false, floppy.slot, floppy.drive } });
         }
     }
 }
@@ -497,6 +496,7 @@ HRESULT MachineStorage::ChangeHardDisk (int slot, int drive, const std::string &
     std::string              label      = "hard disk";
     std::wstring             notice;
     std::string              previous;
+    std::string              newPath;
     std::wstring             ignored;
 
 
@@ -580,7 +580,19 @@ HRESULT MachineStorage::ChangeHardDisk (int slot, int drive, const std::string &
 
     BAIL_OUT_IF (isSameImage, hr);
 
-    previous    = media->GetPath();
+    //  The disk is taken out of the drive, so writes its file can't take go to a new
+    //  file first.
+    previous = media->GetPath();
+
+    hr = media->FlushOrSaveBeside (GetBlockMediaFileIo(), newPath);
+    CHRF (hr, outError = std::format (L"\"{}\" has changes that couldn't be saved, so the disk wasn't changed.", std::filesystem::path (TextEncoding::Utf8ToWide (previous)).filename().wstring()));
+
+    if (!newPath.empty())
+    {
+        ReportMovedImage (true, slot, drive, previous, newPath, false);
+        previous = newPath;
+    }
+
     isRetained  = media->IsAttached() && (m_diskStore.IsRetainingMedia() || media->IsInMemoryCopy());
 
     if (!m_diskStore.IsRetainingMedia())
@@ -777,6 +789,66 @@ void MachineStorage::BindDiskDrives()
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  MachineStorage::GetCardProblems
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::vector<std::wstring> MachineStorage::GetCardProblems() const
+{
+    std::vector<std::wstring>  problems;
+
+
+
+    for (const BlockMediaProblem & problem : m_blockMediaProblems)
+    {
+        if (!problem.drive.has_value())
+        {
+            problems.push_back (problem.text);
+        }
+    }
+
+    return problems;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  MachineStorage::GetImageProblems
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::vector<std::wstring> MachineStorage::GetImageProblems()
+{
+    std::vector<std::wstring>    problems;
+    const ISavedImageDrive     * drive    = nullptr;
+
+
+
+    for (const BlockMediaProblem & problem : m_blockMediaProblems)
+    {
+        if (problem.drive.has_value())
+        {
+            drive = FindImageDrive (problem.drive->isHardDisk, problem.drive->slot, problem.drive->drive);
+
+            if (drive == nullptr || !drive->HasImage())
+            {
+                problems.push_back (problem.text);
+            }
+        }
+    }
+
+    return problems;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  MachineStorage::MatchHardDiskImages
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -902,7 +974,7 @@ void MachineStorage::ReturnFloppies35ToFiles()
 {
     VisitFloppies35 ([] (Sony35Drive & drive, int, int) { drive.ReleaseReplacedFiles(); });
 
-    VisitFloppies35 ([this] (Sony35Drive & drive, int, int)
+    VisitFloppies35 ([this] (Sony35Drive & drive, int slot, int index)
     {
         std::string  path    = drive.GetImagePath();
         std::string  newPath;
@@ -910,14 +982,24 @@ void MachineStorage::ReturnFloppies35ToFiles()
 
 
 
-        if (FAILED (hr) && m_floppy35LostListener)
+        if (FAILED (hr))
         {
-            m_floppy35LostListener (path);
+            RestoredImage  lost;
+
+            lost.isHardDisk = false;
+            lost.slot       = slot;
+            lost.drive      = index;
+            lost.path       = path;
+            lost.file       = RestoredImageFile::Unavailable;
+            lost.isInMemory = true;
+            lost.found      = ChangeFound::WhileRunning;
+
+            ReportImage (lost);
         }
 
-        if (!newPath.empty() && m_floppy35MovedListener)
+        if (!newPath.empty())
         {
-            m_floppy35MovedListener (path, newPath);
+            ReportMovedImage (false, slot, index, path, newPath, true);
         }
     });
 }
@@ -928,49 +1010,122 @@ void MachineStorage::ReturnFloppies35ToFiles()
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  MachineStorage::SaveHardDiskAs
+//  MachineStorage::SaveImageAs
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-HRESULT MachineStorage::SaveHardDiskAs (int slot, int drive, const std::string & path, std::wstring & outError)
+HRESULT MachineStorage::SaveImageAs (bool isHardDisk, int slot, int drive, const std::string & path, std::wstring & outError)
 {
     HRESULT             hr    = S_OK;
-    BlockDeviceMedia  * media = nullptr;
+    ISavedImageDrive  * found = FindImageDrive (isHardDisk, slot, drive);
 
 
 
-    for (AppleScsiCard * card : m_parts.refs.scsiCards)
-    {
-        if (card->GetSlot() == slot && drive >= 0 && drive < AppleScsiCard::kTargets)
-        {
-            media = &card->GetTarget (drive).GetMedia();
-        }
-    }
+    CBREx (found != nullptr, HRESULT_FROM_WIN32 (ERROR_NOT_FOUND));
 
-    for (ProFileCard * card : m_parts.refs.proFileCards)
-    {
-        if (card->GetDrive().GetSlot() == slot && drive == 0)
-        {
-            media = &card->GetDrive().GetMedia();
-        }
-    }
-
-    for (SiderCard * card : m_parts.refs.siderCards)
-    {
-        if (card->GetSlot() == slot && drive >= 0 && card->HasDrive ((size_t) drive))
-        {
-            media = &card->GetDrive ((size_t) drive).GetMedia();
-        }
-    }
-
-    CBREx (media != nullptr, HRESULT_FROM_WIN32 (ERROR_NOT_FOUND));
-
-    hr = media->SaveToFile (GetBlockMediaFileIo(), path, outError);
+    hr = found->SaveToFile (GetBlockMediaFileIo(), path, outError);
     CHR (hr);
 
     MatchHardDiskImages();
 
 Error:
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  MachineStorage::ReportImage
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void MachineStorage::ReportImage (const RestoredImage & image)
+{
+    if (m_imageListener)
+    {
+        m_imageListener (image);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  MachineStorage::ReportMovedImage
+//
+//  A file that is gone is reported as one that didn't open.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void MachineStorage::ReportMovedImage (
+    bool                 isHardDisk,
+    int                  slot,
+    int                  drive,
+    const std::string  & path,
+    const std::string  & newPath,
+    bool                 isInDrive)
+{
+    RestoredImage  moved;
+
+
+
+    moved.isHardDisk = isHardDisk;
+    moved.slot       = slot;
+    moved.drive      = drive;
+    moved.path       = path;
+    moved.newPath    = newPath;
+    moved.file       = GetBlockMediaFileIo().Exists (path) ? RestoredImageFile::Changed : RestoredImageFile::Unavailable;
+    moved.found      = ChangeFound::WhileRunning;
+    moved.isInDrive  = isInDrive;
+
+    ReportImage (moved);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  MachineStorage::FlushImages
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT MachineStorage::FlushImages (std::string & outUnsaved)
+{
+    HRESULT  hr = S_OK;
+
+
+
+    outUnsaved.clear();
+
+    VisitImageDrives ([this, &hr, &outUnsaved] (ISavedImageDrive & drive, bool isHardDisk, int slot, int index)
+    {
+        std::string  path   = drive.GetImagePath();
+        std::string  newPath;
+        HRESULT      hrDisk = drive.FlushOrSaveBeside (GetBlockMediaFileIo(), newPath);
+
+
+
+        if (FAILED (hrDisk) && SUCCEEDED (hr))
+        {
+            hr         = hrDisk;
+            outUnsaved = path;
+        }
+
+        if (!newPath.empty())
+        {
+            ReportMovedImage (isHardDisk, slot, index, path, newPath, false);
+        }
+    });
+
+    MatchHardDiskImages();
+
     return hr;
 }
 

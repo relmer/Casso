@@ -109,8 +109,9 @@ public:
     void          SetHostPathResolver (IHostPathResolver & resolver)   { m_resolver = &resolver; }
 
     //  The folders a channel client's line may read and write besides
-    //  Documents\Casso: the mounted disks', the debug and symbol files', and
-    //  the client's `allowPaths`.
+    //  Documents\Casso: the mounted disks', those of disks that were mounted
+    //  when an earlier line ran, the debug and symbol files', and the client's
+    //  `allowPaths`.
     std::vector<std::wstring>  GetAllowedFolders (const ChannelClient & client) const;
 
 private:
@@ -126,6 +127,11 @@ private:
 
     void                 NotePendingScript (uint64_t owner, const ChannelClient & client, bool overwrite);
 
+    //  Adds the mounted disks' folders to the ones that remain allowed after
+    //  an eject.
+    void                       NoteDiskFolders       ();
+    std::vector<std::wstring>  GetMountedDiskFolders () const;
+
     static std::wstring  GetFolder      (const std::wstring & path);
 
     MachineHost          & m_host;
@@ -137,6 +143,8 @@ private:
     Win32HostPathResolver  m_win32Resolver;
     IHostPathResolver    * m_resolver  = &m_win32Resolver;
     ConsoleSink            m_consoleSink;
+
+    std::vector<std::wstring>        m_diskFolders;
 
     std::map<uint64_t, ScriptOwner>  m_scriptOwners;
     uint64_t                         m_nextScriptOwner = 1;

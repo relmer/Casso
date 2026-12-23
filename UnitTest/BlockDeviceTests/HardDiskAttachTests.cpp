@@ -619,8 +619,8 @@ public:
 
         AssertSucceeded (Target (machine).GetMedia().WriteBlock (kAfterBlock, after), L"WriteBlock in memory");
 
-        hr = machine.GetStorage().SaveHardDiskAs (kScsiSlot, 0, kSavedPath, error);
-        AssertSucceeded (hr, L"SaveHardDiskAs");
+        hr = machine.GetStorage().SaveImageAs (true, kScsiSlot, 0, kSavedPath, error);
+        AssertSucceeded (hr, L"SaveImageAs");
 
         Assert::IsFalse (Target (machine).GetMedia().IsInMemoryCopy(), L"the image is on the new file");
         Assert::AreEqual (std::string (kSavedPath), Target (machine).GetMedia().GetPath());
@@ -1178,7 +1178,7 @@ public:
         hr = MachineStateFile::Parse (file, contents, error);
         AssertSucceeded (hr, L"Parse");
 
-        hr = MachineStateFile::Apply (machine, contents, StateLoadKind::LoadedByUser, restored, error);
+        hr = MachineStateFile::Apply (machine, contents, restored, error);
         AssertSucceeded (hr, L"Apply");
         machine.GetCpu()->AdvanceHistoryCycles (cycles);
 
@@ -1344,7 +1344,7 @@ public:
 
         hr = MachineStateFile::Parse (file, contents, error);
         AssertSucceeded (hr, L"Parse the state");
-        hr = MachineStateFile::Apply (target, contents, StateLoadKind::LoadedByUser, images, error);
+        hr = MachineStateFile::Apply (target, contents, images, error);
         AssertSucceeded (hr, L"Apply");
         hr = SavedHistory::Parse (section.data(), section.size(), parsed);
         AssertSucceeded (hr, L"Parse the history");
@@ -1733,7 +1733,7 @@ public:
         Assert::AreEqual (SiderCard::k10MbHeads, Sider (machine).GetDrive().GetHeads());
         Assert::AreEqual (std::string (kpszSider10Device), FindPort (machine, kSiderSlot, 0).device);
         Assert::AreEqual ((size_t) 1, machine.GetStorage().GetBlockMediaProblems().size(), L"a notice");
-        Assert::IsTrue   (machine.GetStorage().GetBlockMediaProblems()[0].find (L"Sider 10 MB") != std::wstring::npos, machine.GetStorage().GetBlockMediaProblems()[0].c_str());
+        Assert::IsTrue   (machine.GetStorage().GetBlockMediaProblems()[0].text.find (L"Sider 10 MB") != std::wstring::npos, machine.GetStorage().GetBlockMediaProblems()[0].text.c_str());
     }
 
 
@@ -1750,8 +1750,8 @@ public:
 
         Assert::IsFalse  (Sider (machine).GetDrive().GetMedia().IsAttached());
         Assert::AreEqual ((size_t) 1, machine.GetStorage().GetBlockMediaProblems().size());
-        Assert::IsTrue   (machine.GetStorage().GetBlockMediaProblems()[0].find (L"10,027,008") != std::wstring::npos);
-        Assert::IsTrue   (machine.GetStorage().GetBlockMediaProblems()[0].find (L"20,054,016") != std::wstring::npos);
+        Assert::IsTrue   (machine.GetStorage().GetBlockMediaProblems()[0].text.find (L"10,027,008") != std::wstring::npos);
+        Assert::IsTrue   (machine.GetStorage().GetBlockMediaProblems()[0].text.find (L"20,054,016") != std::wstring::npos);
     }
 
 
@@ -1845,43 +1845,6 @@ public:
         Assert::IsFalse  (Sider (machine).HasDrive (1));
         Assert::AreEqual (HRESULT_FROM_WIN32 (ERROR_NOT_FOUND), machine.GetStorage().AttachHardDisk (kSiderSlot, 1, kSiderPath, error));
     }
-
-
-    //  THE CARD'S ROM BOOTS from the drive: power-on reads sector 0.
-    TEST_METHOD (Sider_Boot_ReadsSectorZero)
-    {
-        class Sink : public IBlockDeviceEventSink
-        {
-        public:
-            void OnBlockDeviceEvent (const BlockDeviceEvent & event) override { events.push_back (event); }
-
-            std::vector<BlockDeviceEvent>  events;
-        };
-
-        constexpr uint64_t  kBootCycles = 2'000'000;
-        FakeDiskFileIo      io;
-        Sink                sink;
-        bool                isRead      = false;
-
-
-
-        AddFile (io, kSiderPath, BlockDeviceMedia::kSider20MbBlocks);
-
-        TestMachine  machine ("Apple2eEnhanced", TestMachine::Slots::Empty, { SiderCardFor (kpszSider20Device, kSiderPath) }, io);
-
-        Assert::IsTrue (Sider (machine).HasFirmware(), L"the fixture ROM is installed");
-
-        Sider (machine).SetBlockDeviceEventSink (&sink);
-        machine.GetRunner().RunCycles (kBootCycles);
-
-        for (const BlockDeviceEvent & event : sink.events)
-        {
-            isRead |= event.op == BlockDeviceOp::Read && event.firstBlock == 0;
-        }
-
-        Assert::IsTrue (isRead, L"the boot code reads sector 0");
-    }
-
 
 
     //  HISTORY HAS THE SIDER'S IMAGE AT EACH POINT: seeking back before a
@@ -2033,6 +1996,7 @@ public:
         AssertSucceeded (Sider (replay).GetDrive().GetMedia().ReadBlock (0, block));
         Assert::AreEqual (kOldMark, block[0]);
     }
+
 
 private:
 

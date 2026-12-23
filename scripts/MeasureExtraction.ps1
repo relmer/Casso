@@ -194,7 +194,7 @@ function Get-FunctionCount
 
 function Get-DualCompileCount
 {
-    $projects = @('UnitTest\UnitTest.vcxproj', 'DebuggerUnitTest\DebuggerUnitTest.vcxproj' |
+    $projects = @('UnitTest\UnitTest.vcxproj', 'DebuggerUnitTest\DebuggerUnitTest.vcxproj', 'MachineTests\MachineTests.vcxproj' |
                   ForEach-Object { Join-Path $repoRoot $_ } |
                   Where-Object   { Test-Path $_ })
 

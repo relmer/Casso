@@ -11,6 +11,7 @@
 #include "Shell/Components/ShellAudio.h"
 #include "Shell/DiskManager.h"
 #include "Shell/EmulatorShell.h"
+#include "Shell/SavedImageLoader.h"
 #include "Shell/WindowCommandManager.h"
 #include "Ui/Dialogs/DialogDefinition.h"
 #include "Shell/Components/ShellRenderer.h"
@@ -1559,20 +1560,36 @@ void ShellDisks::AskAboutChange (const ChangeNotice & notice)
 
 bool ShellDisks::AskWhereToSaveLostDisk (const std::string & imagePath,
                                          std::wstring & outPath,
-                                         bool isHardDisk)
+                                         LostDiskKind kind)
 {
     HRESULT         hr       = S_OK;
     FileDialogSpec  spec;
     fs::path        original (imagePath);
     fs::path        chosen;
-    bool            picked   = false;
-    std::wstring    ext;
+    bool            picked      = false;
+    bool            isKnownType = true;
+    std::wstring    ext         = original.extension().wstring();
 
 
 
-    //  A hard disk's blocks are saved in ProDOS order, whatever its file was.
-    spec.filters       = { isHardDisk ? FileDialogFilter { L"Hard disk image", L"*.po;*.hdv" }
-                                      : FileDialogFilter { L"Disk image",      L"*.dsk;*.do;*.po;*.woz" } };
+    std::transform (ext.begin(), ext.end(), ext.begin(), [] (wchar_t c) { return (wchar_t) towlower (c); });
+
+    //  Blocks are saved in ProDOS order, whatever the file was.
+    if (kind == LostDiskKind::HardDisk)
+    {
+        spec.filters = { FileDialogFilter { L"Hard disk image", L"*.po;*.hdv" } };
+        isKnownType  = ext == L".po" || ext == L".hdv";
+    }
+    else if (kind == LostDiskKind::Floppy35)
+    {
+        isKnownType  = ext == L".po" || ext == L".woz";
+        spec.filters = { FileDialogFilter { L"Disk image", ext == L".woz" ? L"*.woz" : L"*.po" } };
+    }
+    else
+    {
+        spec.filters = { FileDialogFilter { L"Disk image", L"*.dsk;*.do;*.po;*.woz" } };
+    }
+
     spec.initialFolder = original.parent_path();
 
     //  The picker while the machine runs. This is also the last-chance route
@@ -1588,11 +1605,8 @@ bool ShellDisks::AskWhereToSaveLostDisk (const std::string & imagePath,
                                      0);
 
         spec.defaultFileName = fs::path (suggested).filename().wstring();
-        ext                  = fs::path (suggested).extension().wstring();
 
-        std::transform (ext.begin(), ext.end(), ext.begin(), [] (wchar_t c) { return (wchar_t) towlower (c); });
-
-        if (isHardDisk && ext != L".po" && ext != L".hdv")
+        if (!isKnownType)
         {
             spec.defaultFileName = fs::path (suggested).replace_extension (L".po").filename().wstring();
         }
@@ -2492,58 +2506,21 @@ void ShellDisks::OnHardDiskReturned (int slot, int drive, const std::string & pa
 {
     if (FAILED (hr))
     {
-        PostHardDiskChange (AppMessage::ShellHardDiskLost, slot, drive, path);
+        RestoredImage  image;
+
+        image.slot       = slot;
+        image.drive      = drive;
+        image.path       = path;
+        image.file       = (hr == STG_E_NOTCURRENT) ? RestoredImageFile::Changed : RestoredImageFile::Unavailable;
+        image.isInMemory = true;
+        image.found      = ChangeFound::WhileRunning;
+
+        ReportImage (image);
     }
     else
     {
         PostHardDiskImage (slot, drive, path);
     }
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  OnFloppy35Lost
-//
-//  CPU thread. The disk's file didn't open when the machine went live in the
-//  past, so the disk is in memory. The path is UTF-8.
-//
-////////////////////////////////////////////////////////////////////////////////
-
-void ShellDisks::OnFloppy35Lost (const std::string & path)
-{
-    std::wstring  file = fs::path (TextEncoding::Utf8ToWide (path)).filename().wstring();
-
-
-
-    m_shell.m_chrome->PostNotice (std::format (L"\"{}\" couldn't be reopened, so changes made to it from here on aren't saved.", file));
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  OnFloppy35Moved
-//
-//  CPU thread. Another program changed the disk's file, so the disk was saved
-//  to a new one when it was next written, or when the machine went live in the
-//  past. The paths are UTF-8.
-//
-////////////////////////////////////////////////////////////////////////////////
-
-void ShellDisks::OnFloppy35Moved (const std::string & path, const std::string & newPath)
-{
-    std::wstring  file = fs::path (TextEncoding::Utf8ToWide (path)).filename().wstring();
-    std::wstring  copy = fs::path (TextEncoding::Utf8ToWide (newPath)).filename().wstring();
-
-
-
-    m_shell.m_chrome->PostNotice (std::format (L"Another program modified \"{}\". The disk in the drive was saved as \"{}\", and no changes were made to \"{}\".", file, copy, file));
 }
 
 
@@ -2561,7 +2538,7 @@ void ShellDisks::OnFloppy35Moved (const std::string & path, const std::string & 
 
 void ShellDisks::PostHardDiskImage (int slot, int drive, const std::string & path)
 {
-    PostHardDiskChange (AppMessage::ShellHardDiskImage, slot, drive, path);
+    PostHardDiskChange (AppMessage::ShellHardDiskImage, HardDiskImageChange { slot, drive, path });
 }
 
 
@@ -2577,7 +2554,7 @@ void ShellDisks::PostHardDiskImage (int slot, int drive, const std::string & pat
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void ShellDisks::PostHardDiskChange (AppMessage message, int slot, int drive, const std::string & path)
+void ShellDisks::PostHardDiskChange (AppMessage message, const HardDiskImageChange & posted)
 {
     std::unique_ptr<HardDiskImageChange>  change;
 
@@ -2585,7 +2562,7 @@ void ShellDisks::PostHardDiskChange (AppMessage message, int slot, int drive, co
 
     if (m_shell.m_hwnd != nullptr)
     {
-        change = std::make_unique<HardDiskImageChange> (HardDiskImageChange { slot, drive, path });
+        change = std::make_unique<HardDiskImageChange> (posted);
 
         if (PostMessageW (m_shell.m_hwnd, (UINT) message, 0, reinterpret_cast<LPARAM> (change.get())))
         {
@@ -2641,29 +2618,33 @@ HRESULT ShellDisks::AttachHardDisk (int slot, int drive, const std::string & pat
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  SaveHardDiskAs
+//  SaveImageAs
 //
 //  CPU thread. An image that isn't saved is reported in a notice and stays
-//  in memory. A saved one is posted to the UI thread to be saved with the
-//  machine.
+//  in memory. A saved hard disk is posted to the UI thread to be saved with
+//  the machine.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-HRESULT ShellDisks::SaveHardDiskAs (int slot, int drive, const std::string & path)
+HRESULT ShellDisks::SaveImageAs (bool isHardDisk, int slot, int drive, const std::string & path)
 {
     std::wstring  error;
-    HRESULT       hr    = m_shell.m_machine.GetStorage().SaveHardDiskAs (slot, drive, path, error);
+    HRESULT       hr    = m_shell.m_machine.GetStorage().SaveImageAs (isHardDisk, slot, drive, path, error);
 
 
 
     if (FAILED (hr))
     {
-        m_shell.m_chrome->PostNotice (error.empty() ? std::format (L"\"{}\" couldn't be saved.", fs::path (path).filename().wstring()) : error);
+        m_shell.m_chrome->PostNotice (error.empty() ? std::format (L"\"{}\" couldn't be saved.", GetUtf8FileName (path)) : error);
     }
     else
     {
         RecordKnownFolder (path);
-        PostHardDiskImage (slot, drive, path);
+
+        if (isHardDisk)
+        {
+            PostHardDiskImage (slot, drive, path);
+        }
     }
 
     return hr;
@@ -2675,16 +2656,16 @@ HRESULT ShellDisks::SaveHardDiskAs (int slot, int drive, const std::string & pat
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  ShowHardDiskLostBanner
+//  ShowLostImageBanner
 //
 //  The band is up until it is dismissed or its button is pressed: changes
 //  to the image are lost when Casso closes, unless it is saved.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void ShellDisks::ShowHardDiskLostBanner (const HardDiskImageChange & lost)
+void ShellDisks::ShowLostImageBanner (const HardDiskImageChange & lost)
 {
-    std::wstring  name = fs::path (lost.path).filename().wstring();
+    std::wstring  name = GetUtf8FileName (lost.path);
 
 
 
@@ -2694,7 +2675,7 @@ void ShellDisks::ShowHardDiskLostBanner (const HardDiskImageChange & lost)
 
     m_changeBannerAction = [this, lost] ()
     {
-        SaveLostHardDisk (lost.slot, lost.drive, lost.path);
+        SaveLostImage (lost);
     };
 
     m_changeBannerHideAtMs = 0;
@@ -2710,22 +2691,22 @@ void ShellDisks::ShowHardDiskLostBanner (const HardDiskImageChange & lost)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  SaveLostHardDisk
+//  SaveLostImage
 //
 //  When the picker is canceled, nothing is written and the image is in
 //  memory.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void ShellDisks::SaveLostHardDisk (int slot, int drive, const std::string & path)
+void ShellDisks::SaveLostImage (const HardDiskImageChange & lost)
 {
     std::wstring  chosen;
 
 
 
-    if (AskWhereToSaveLostDisk (path, chosen, true))
+    if (AskWhereToSaveLostDisk (lost.path, chosen, lost.isHardDisk ? LostDiskKind::HardDisk : LostDiskKind::Floppy35))
     {
         m_shell.PostCommand (IDM_HARDDISK_SAVE_AS,
-                             std::format ("{} {} {}", slot, drive, TextEncoding::WideToUtf8 (chosen)));
+                             std::format ("{} {} {} {}", lost.isHardDisk ? 1 : 0, lost.slot, lost.drive, TextEncoding::WideToUtf8 (chosen)));
     }
 }

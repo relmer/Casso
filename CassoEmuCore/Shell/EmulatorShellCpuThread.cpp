@@ -779,6 +779,7 @@ void EmulatorShell::RunCpuThreadFrame()
     ExecuteCpuSlices();
     UpdateAcceleratorSlowdown();
     ReportUthernetListenFailures();
+    CheckImageFiles();
 
     m_renderer->PublishFrameIfChanged();
 
@@ -786,6 +787,30 @@ void EmulatorShell::RunCpuThreadFrame()
     //  check any apply that waits for a safe point again.
     m_inspectorHost.PublishStatus();
     m_inspectorHost.ServiceWaiting();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CheckImageFiles
+//
+//  The hard disks' and 3.5-inch disks' files. Not while the machine is behind
+//  live or in a replay, where the disks are history's.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void EmulatorShell::CheckImageFiles()
+{
+    if (m_debugger->GetHistory().IsBehindLive() || m_machine.GetDiskStore().IsReplaying())
+    {
+        return;
+    }
+
+    m_imageMonitor.SetPendingOnly (m_imageWatchDisabled);
+    m_imageMonitor.Check          ((int64_t) GetTickCount64());
 }
 
 

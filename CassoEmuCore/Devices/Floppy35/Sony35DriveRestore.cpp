@@ -240,12 +240,15 @@ HRESULT Sony35Drive::ReturnSavedToFile (IDiskFileIo & fileIo, const WriteProtect
 
     CBREx (hasDisk, HRESULT_FROM_WIN32 (ERROR_NOT_READY));
 
+    m_offFileId = m_mediaId;
+
     hr = m_disk->Flush (m_tracks, m_dirty);
     CHR (hr);
 
     hr = m_disk->ReturnSavedToFile (fileIo, hostProtect, hasUnflushedWrites);
     CHR (hr);
 
+    m_offFileId   = kNoMediaId;
     m_fileIo      = &fileIo;
     m_fileVersion = m_fileVersions->Open (fileIo, GetImagePath());
 
@@ -267,13 +270,12 @@ Error:
 
 HRESULT Sony35Drive::SaveBesideFile (IDiskFileIo & fileIo, std::string & outNewPath)
 {
-    HRESULT      hr        = S_OK;
-    HRESULT      hrRemove  = S_OK;
-    bool         hasDisk   = HasDisk();
-    bool         isOnFile  = hasDisk && !m_disk->IsInMemory();
-    bool         isWriting = false;
-    std::string  oldPath   = GetImagePath();
-    std::string  path;
+    HRESULT       hr        = S_OK;
+    HRESULT       hrRemove  = S_OK;
+    bool          hasDisk   = HasDisk();
+    bool          isWriting = false;
+    std::string   path;
+    std::wstring  error;
 
 
 
@@ -281,10 +283,53 @@ HRESULT Sony35Drive::SaveBesideFile (IDiskFileIo & fileIo, std::string & outNewP
 
     CBREx (hasDisk, HRESULT_FROM_WIN32 (ERROR_NOT_READY));
 
-    hr = PreservedCopy::FindPathBeside (fileIo, oldPath, m_disk->IsWoz() ? ".woz" : ".po", path);
+    hr = PreservedCopy::FindPathBeside (fileIo, GetImagePath(), m_disk->IsWoz() ? ".woz" : ".po", path);
     CHR (hr);
 
     isWriting = true;
+
+    hr = SaveToFile (fileIo, path, error);
+    CHR (hr);
+
+    outNewPath = path;
+
+Error:
+    if (FAILED (hr) && isWriting)
+    {
+        hrRemove = fileIo.Remove (path);
+        IGNORE_RETURN_VALUE (hrRemove, S_OK);
+    }
+
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Sony35Drive::SaveToFile
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT Sony35Drive::SaveToFile (IDiskFileIo & fileIo, const std::string & path, std::wstring & outError)
+{
+    HRESULT      hr       = S_OK;
+    bool         hasDisk  = HasDisk();
+    bool         isOnFile = hasDisk && !m_disk->IsInMemory();
+    std::string  oldPath  = GetImagePath();
+
+
+
+    (void) outError;
+
+    CBREx (hasDisk, HRESULT_FROM_WIN32 (ERROR_NOT_READY));
+
+    //  Tracks written since the last flush. A disk on a file that changed
+    //  takes them and doesn't write the file, which is the failure here.
+    hr = m_disk->Flush (m_tracks, m_dirty);
+    IGNORE_RETURN_VALUE (hr, S_OK);
 
     hr = m_disk->SaveToNewFile (fileIo, path);
     CHR (hr);
@@ -294,21 +339,82 @@ HRESULT Sony35Drive::SaveBesideFile (IDiskFileIo & fileIo, std::string & outNewP
         m_fileVersions->Close (fileIo, oldPath, true);
     }
 
+    m_offFileId   = kNoMediaId;
     m_fileIo      = &fileIo;
     m_fileVersion = m_fileVersions->Open (fileIo, path);
-    outNewPath    = path;
 
     //  The keyframes have the earlier path, and a state file's disk has only
     //  the new one.
     m_isWritten = true;
 
 Error:
-    if (FAILED (hr) && isWriting)
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Sony35Drive::FlushOrSaveBeside
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT Sony35Drive::FlushOrSaveBeside (IDiskFileIo & fileIo, std::string & outNewPath)
+{
+    HRESULT  hr = S_OK;
+
+
+
+    outNewPath.clear();
+
+    BAIL_OUT_IF (!HasDisk(), S_OK);
+
+    hr = m_disk->Flush (m_tracks, m_dirty);
+
+    if (FAILED (hr) && !m_disk->IsInMemory())
     {
-        hrRemove = fileIo.Remove (path);
-        IGNORE_RETURN_VALUE (hrRemove, S_OK);
+        hr = SaveBesideFile (fileIo, outNewPath);
     }
 
+    CHR (hr);
+
+Error:
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Sony35Drive::MoveToMemory
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT Sony35Drive::MoveToMemory (IDiskFileIo & fileIo)
+{
+    HRESULT      hr      = S_OK;
+    bool         hasDisk = HasDisk();
+    std::string  path    = GetImagePath();
+
+
+
+    CBREx (hasDisk, HRESULT_FROM_WIN32 (ERROR_NOT_READY));
+    BAIL_OUT_IF (m_disk->IsInMemory(), S_OK);
+
+    hr = m_disk->MoveToMemory (fileIo);
+    CHR (hr);
+
+    m_fileVersions->Close (fileIo, path, true);
+    m_offFileId = m_mediaId;
+
+    hr = m_disk->Flush (m_tracks, m_dirty);
+    CHR (hr);
+
+Error:
     return hr;
 }
 
@@ -334,7 +440,7 @@ HRESULT Sony35Drive::ReplaceDisk (IDiskFileIo & fileIo, const std::string & path
 
 
 
-    hr = Flush();
+    hr = FlushDisk (false);
     CHR (hr);
 
     if (!hasHistory)

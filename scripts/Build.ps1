@@ -46,10 +46,10 @@
 .PARAMETER ProgramsOnly
     Build only the projects that ship (Casso, CassoCli, CassoExplorer,
     CassoShellExtension, CassoStorageCardBroker) and the libraries they link,
-    leaving out UnitTest, DebuggerUnitTest and ScenarioTests. For a platform
-    that can't run the tests, such as ARM64 on an x64 machine: a clean ARM64
-    Release build takes 2.4 minutes this way and 7.5 minutes without it. CI
-    builds the same set.
+    leaving out UnitTest, DebuggerUnitTest, MachineTests and ScenarioTests. For
+    a platform that can't run the tests, such as ARM64 on an x64 machine: a
+    clean ARM64 Release build takes 2.4 minutes this way and 7.5 minutes
+    without it. CI builds the same set.
 
 .PARAMETER Sanitize
     Build the AddressSanitizer flavor (-p:CassoSanitize=Address) into

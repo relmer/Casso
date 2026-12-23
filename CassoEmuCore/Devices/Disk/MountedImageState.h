@@ -96,6 +96,11 @@ public:
 
     const PendingChange &  GetPending () const { return m_pending; }
 
+    //  When the change was found, for the question's text. It is WhileRunning
+    //  again after a mount, an eject and an answer.
+    ChangeFound  GetChangeFound () const            { return m_changeFound; }
+    void         SetChangeFound (ChangeFound found) { m_changeFound = found; }
+
     //  The change has been dealt with.
     void  ClearPending ();
 
@@ -186,4 +191,5 @@ private:
     std::string    m_preservedPath;
     bool           m_preservedWritten  = false;
     bool           m_ejectWhenAnswered = false;
+    ChangeFound    m_changeFound       = ChangeFound::WhileRunning;
 };

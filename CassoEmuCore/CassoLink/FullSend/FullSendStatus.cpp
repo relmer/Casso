@@ -567,6 +567,12 @@ void FullSendStatus::EndDisk (int drive, const FullSendRow & row, uint64_t bytes
 
     m_snapshot.disks.insert (m_snapshot.disks.begin(), done);
 
+    //  A new image can have the name of an earlier one that was renamed or
+    //  deleted. A boot result under that name is the new image's from here on,
+    //  and the earlier image's result isn't.
+    m_renames.erase (row.file);
+    m_booted.erase  (row.file);
+
     totals.duplicates         += isDuplicate ? 1 : 0;
     totals.sent               += isDuplicate ? 0 : 1;
     totals.rawCaptures        += isRaw ? 1 : 0;
@@ -723,8 +729,9 @@ void FullSendStatus::RenameDisks (const std::vector<FullSendRow> & rows)
 
 void FullSendStatus::RenameFile (const std::string & oldName, const std::string & newName)
 {
-    std::lock_guard  lock (m_lock);
-    bool             changed = false;
+    std::lock_guard        lock      (m_lock);
+    std::set<std::string>  longNames = GetLongNames (oldName);
+    bool                   changed   = false;
 
 
 
@@ -744,12 +751,12 @@ void FullSendStatus::RenameFile (const std::string & oldName, const std::string 
 
     for (FullSendDriveStatus & drive : m_snapshot.drives)
     {
-        changed |= ReplaceName (drive.title, oldName, newName);
+        changed |= ReplaceName (drive.title, oldName, newName, longNames);
     }
 
     for (FullSendLine & line : m_snapshot.lines)
     {
-        changed |= ReplaceName (line.text, oldName, newName);
+        changed |= ReplaceName (line.text, oldName, newName, longNames);
     }
 
     for (auto & [old, renamed] : m_renames)
@@ -788,15 +795,77 @@ std::string FullSendStatus::GetNameNow (const std::string & file) const
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  FullSendStatus::ReplaceName
+//  FullSendStatus::GetLongNames
 //
-//  Each whole occurrence of oldName in the text: one not followed by a
-//  character that could continue a file name, so 0001.woz in 0001.woz.bak
-//  is left alone. Whether any was replaced.
+//  Each image with a longer file name that contains `name`, such as
+//  0005 Zork.woz for Zork.woz. Called with the lock taken.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-bool FullSendStatus::ReplaceName (std::string & ioText, const std::string & oldName, const std::string & newName)
+std::set<std::string> FullSendStatus::GetLongNames (const std::string & name) const
+{
+    std::set<std::string>  found;
+
+
+
+    for (const FullSendDoneDisk & disk : m_snapshot.disks)
+    {
+        for (const std::string & file : { disk.row.file, disk.row.duplicateOf })
+        {
+            if (file.size() > name.size() && file.find (name) != std::string::npos)
+            {
+                found.insert (file);
+            }
+        }
+    }
+
+    return found;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  FullSendStatus::IsInLongName
+//
+//  Whether the occurrence of `name` at `at` is part of one of longNames.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool FullSendStatus::IsInLongName (const std::string & text, size_t at, const std::string & name, const std::set<std::string> & longNames)
+{
+    for (const std::string & longName : longNames)
+    {
+        for (size_t in = longName.find (name); in != std::string::npos; in = longName.find (name, in + 1))
+        {
+            if (at >= in && text.compare (at - in, longName.size(), longName) == 0)
+            {
+                return true;
+            }
+        }
+    }
+
+    return false;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  FullSendStatus::ReplaceName
+//
+//  Each whole occurrence of oldName in the text: one with no character before
+//  or after it that could be part of a file name, so 0001.woz in 0001.woz.bak
+//  is left alone. A file name can have spaces, so each longer one of an image
+//  is checked too. Whether any was replaced.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool FullSendStatus::ReplaceName (std::string & ioText, const std::string & oldName, const std::string & newName, const std::set<std::string> & longNames)
 {
     bool    replaced = false;
     size_t  at       = ioText.find (oldName);
@@ -807,7 +876,8 @@ bool FullSendStatus::ReplaceName (std::string & ioText, const std::string & oldN
     {
         size_t  end     = at + oldName.size();
         bool    goesOn  = end < ioText.size() && (std::isalnum ((unsigned char) ioText[end]) || (ioText[end] == '.' && end + 1 < ioText.size() && std::isalnum ((unsigned char) ioText[end + 1])));
-        bool    isWhole = !goesOn;
+        bool    isInner = at > 0 && (std::isalnum ((unsigned char) ioText[at - 1]) || strchr ("-_.", ioText[at - 1]) != nullptr);
+        bool    isWhole = !goesOn && !isInner && !IsInLongName (ioText, at, oldName, longNames);
 
         if (isWhole)
         {

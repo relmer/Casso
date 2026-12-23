@@ -983,6 +983,7 @@ HRESULT EmulatorShell::Initialize (
     // starts, so the first frame is the resumed machine.
     m_isCommandLineMediaSession = !disk1Path.empty() || !disk2Path.empty() || !tapePath.empty();
     ResumeAutoState (true);
+    QueueImageNotices();
 
 Error:
     return hr;
@@ -1026,8 +1027,7 @@ void EmulatorShell::InitAssetPathsAndStores()
         m_disks->OnHardDiskReturned (slot, drive, path, hr);
     });
 
-    m_machine.GetStorage().SetFloppy35LostListener  ([this] (const std::string & path) { m_disks->OnFloppy35Lost (path); });
-    m_machine.GetStorage().SetFloppy35MovedListener ([this] (const std::string & path, const std::string & newPath) { m_disks->OnFloppy35Moved (path, newPath); });
+    m_machine.GetStorage().SetImageListener ([this] (const RestoredImage & image) { m_disks->ReportImage (image); });
 
     m_audio->AttachTape (&m_machine.GetTape().GetDeck(),
                          [this] () { return m_machine.GetCpu() != nullptr ? *m_machine.GetCpu()->GetBusCyclePtr() : 0; });
@@ -1249,14 +1249,14 @@ void EmulatorShell::QueueNotice (std::wstring text)
 //
 //  QueueBlockMediaNotices
 //
-//  An image the machine file lists that did not attach, and a card that
-//  could not be installed, each as a notice.
+//  A storage card's problem, and a card that could not be installed, each as
+//  a notice.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void EmulatorShell::QueueBlockMediaNotices()
 {
-    for (const std::wstring & problem : m_machine.GetStorage().GetBlockMediaProblems())
+    for (const std::wstring & problem : m_machine.GetStorage().GetCardProblems())
     {
         QueueNotice (problem);
     }
@@ -1267,6 +1267,27 @@ void EmulatorShell::QueueBlockMediaNotices()
         {
             QueueNotice (std::format (L"Slot {}: {}", slot.slot, TextEncoding::NarrowToWide (slot.deviceProblem)));
         }
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  QueueImageNotices
+//
+//  An image the machine file lists that did not attach, as a notice. After the
+//  machine's state is loaded, since the state can have the disk.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void EmulatorShell::QueueImageNotices()
+{
+    for (const std::wstring & problem : m_machine.GetStorage().GetImageProblems())
+    {
+        QueueNotice (problem);
     }
 }
 

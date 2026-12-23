@@ -34,7 +34,7 @@ SavedImageLoader::SavedImageLoader (MachineStorage & storage, const std::vector<
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-HRESULT SavedImageLoader::Collect (MachineStorage & storage, std::vector<SavedImage> & outImages, StateSaveProgress * progress)
+HRESULT SavedImageLoader::Collect (MachineStorage & storage, std::vector<SavedImage> & outImages, std::string & outUnread, StateSaveProgress * progress)
 {
     HRESULT  hr    = S_OK;
     int      count = 0;
@@ -42,6 +42,7 @@ HRESULT SavedImageLoader::Collect (MachineStorage & storage, std::vector<SavedIm
 
 
     outImages.clear();
+    outUnread.clear();
 
     storage.VisitImageDrives ([&count] (ISavedImageDrive & drive, bool, int, int) { count += drive.HasImage() ? 1 : 0; });
 
@@ -50,7 +51,7 @@ HRESULT SavedImageLoader::Collect (MachineStorage & storage, std::vector<SavedIm
         progress->SetImages (count);
     }
 
-    storage.VisitImageDrives ([&hr, &outImages, progress] (ISavedImageDrive & drive, bool, int slot, int index)
+    storage.VisitImageDrives ([&hr, &outImages, &outUnread, progress] (ISavedImageDrive & drive, bool, int slot, int index)
     {
         SavedImage  image;
 
@@ -66,6 +67,11 @@ HRESULT SavedImageLoader::Collect (MachineStorage & storage, std::vector<SavedIm
         hr          = drive.SaveImage (image);
 
         outImages.push_back (std::move (image));
+
+        if (FAILED (hr))
+        {
+            outUnread = drive.GetImagePath();
+        }
 
         if (progress != nullptr)
         {
@@ -112,7 +118,7 @@ HRESULT SavedImageLoader::Prepare()
             }
         });
 
-        CBREx (found != nullptr, HRESULT_FROM_WIN32 (ERROR_NOT_FOUND));
+        CBRAEx (found != nullptr, HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));
 
         hr = image.image->Unpack (content);
         CHR (hr);
@@ -135,16 +141,9 @@ Error:
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void SavedImageLoader::Flush()
+HRESULT SavedImageLoader::Flush (std::string & outUnsaved)
 {
-    m_storage.VisitImageDrives ([] (ISavedImageDrive & drive, bool, int, int)
-    {
-        HRESULT  hr = drive.Flush();
-
-
-
-        IGNORE_RETURN_VALUE (hr, S_OK);
-    });
+    return m_storage.FlushImages (outUnsaved);
 }
 
 
@@ -203,7 +202,7 @@ void SavedImageLoader::Undo()
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void SavedImageLoader::Finish (StateLoadKind kind, std::vector<RestoredImage> & outRestored)
+void SavedImageLoader::Finish (std::vector<RestoredImage> & outRestored)
 {
     outRestored.clear();
 
@@ -211,7 +210,15 @@ void SavedImageLoader::Finish (StateLoadKind kind, std::vector<RestoredImage> & 
 
     for (size_t i = 0; i < m_images.size(); i++)
     {
-        outRestored.push_back (ReturnToFile (*m_drives[i], m_images[i], kind));
+        RestoredImage  restored;
+
+        restored.isHardDisk = m_images[i].kind == SavedImageKind::HardDisk;
+        restored.slot       = m_images[i].slot;
+        restored.drive      = m_images[i].drive;
+        restored.path       = m_images[i].path;
+
+        ReturnToFile (m_storage, *m_drives[i], m_images[i].hasUnflushedWrites, restored);
+        outRestored.push_back (std::move (restored));
     }
 
     m_storage.MatchHardDiskImages();
@@ -231,66 +238,50 @@ void SavedImageLoader::Finish (StateLoadKind kind, std::vector<RestoredImage> & 
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-RestoredImage SavedImageLoader::ReturnToFile (ISavedImageDrive & drive, const SavedImage & saved, StateLoadKind kind)
+void SavedImageLoader::ReturnToFile (MachineStorage & storage, ISavedImageDrive & drive, bool hasUnflushedWrites, RestoredImage & restored)
 {
-    HRESULT          hr       = S_OK;
-    HRESULT          hrSave   = S_OK;
-    IDiskFileIo    & fileIo   = m_storage.GetBlockMediaFileIo();
-    bool             isLocked = false;
-    RestoredImage    restored;
+    IDiskFileIo  & fileIo   = storage.GetBlockMediaFileIo();
+    HRESULT        hr       = drive.ReturnSavedToFile (fileIo, storage.ProbeBlockMedia (restored.path), hasUnflushedWrites);
+    bool           isLocked = hr == HRESULT_FROM_WIN32 (ERROR_WRITE_PROTECT);
 
 
 
-    restored.isHardDisk = saved.kind == SavedImageKind::HardDisk;
-    restored.slot       = saved.slot;
-    restored.drive      = saved.drive;
-    restored.path       = saved.path;
+    if (SUCCEEDED (hr))
+    {
+        return;
+    }
 
-    hr = drive.ReturnSavedToFile (fileIo, m_storage.ProbeBlockMedia (saved.path), saved.hasUnflushedWrites);
-    BAIL_OUT_IF (SUCCEEDED (hr), S_OK);
+    restored.file = (hr == STG_E_NOTCURRENT) ? RestoredImageFile::Changed : RestoredImageFile::Unavailable;
 
-    isLocked            = hr == HRESULT_FROM_WIN32 (ERROR_WRITE_PROTECT);
-    restored.file       = (hr == STG_E_NOTCURRENT) ? RestoredImageFile::Changed : RestoredImageFile::Unavailable;
+    SaveBeside (storage, drive, hasUnflushedWrites && !isLocked, restored);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SavedImageLoader::SaveBeside
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void SavedImageLoader::SaveBeside (MachineStorage & storage, ISavedImageDrive & drive, bool hasUnflushedWrites, RestoredImage & restored)
+{
+    HRESULT  hr = S_OK;
+
+
+
     restored.isInMemory = true;
 
-    if (saved.hasUnflushedWrites && !isLocked)
+    if (hasUnflushedWrites)
     {
-        hrSave              = drive.SaveBesideFile (fileIo, restored.newPath);
-        restored.isInMemory = FAILED (hrSave);
+        hr                  = drive.SaveBesideFile (storage.GetBlockMediaFileIo(), restored.newPath);
+        restored.isInMemory = FAILED (hr);
     }
-    else if (restored.file == RestoredImageFile::Changed && kind == StateLoadKind::AutomaticResume && TryUseFile (saved))
-    {
-        restored.file       = RestoredImageFile::Used;
-        restored.isInMemory = false;
-    }
-
-    hr = S_OK;
-
-Error:
-    return restored;
 }
 
 
 
 
 
-////////////////////////////////////////////////////////////////////////////////
-//
-//  SavedImageLoader::TryUseFile
-//
-//  After a failure, the drive has the state's disk.
-//
-////////////////////////////////////////////////////////////////////////////////
-
-bool SavedImageLoader::TryUseFile (const SavedImage & saved)
-{
-    HRESULT       hr         = S_OK;
-    bool          isHardDisk = saved.kind == SavedImageKind::HardDisk;
-    std::wstring  error;
-
-
-
-    hr = m_storage.ReloadImage (isHardDisk, saved.slot, saved.drive, saved.path, error);
-
-    return SUCCEEDED (hr);
-}

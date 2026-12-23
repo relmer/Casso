@@ -16,6 +16,7 @@
 #include "HResultAssert.h"
 #include "Shell/CpuCommandDispatcher.h"
 #include "Shell/CpuManager.h"
+#include "Shell/SavedImageLoader.h"
 #include "resource.h"
 
 using namespace Microsoft::VisualStudio::CppUnitTestFramework;
@@ -101,8 +102,19 @@ namespace Floppy35HistoryTests
             machine    = std::make_unique<TestMachine> ("Apple2eEnhanced", TestMachine::Slots::Empty, std::vector<TestMachine::BlockCard> { MakeCard() }, io);
             controller = std::make_unique<ReverseController> (*machine);
 
-            machine->GetStorage().SetFloppy35LostListener ([this] (const std::string &) { lost++; });
-            machine->GetStorage().SetFloppy35MovedListener ([this] (const std::string & path, const std::string & newPath) { movedFrom = path; movedTo = newPath; });
+            machine->GetStorage().SetImageListener ([this] (const RestoredImage & image)
+            {
+                lost += image.isInMemory ? 1 : 0;
+
+                if (!image.newPath.empty())
+                {
+                    Assert::IsTrue   (image.file == RestoredImageFile::Changed && image.isInDrive, L"the prompt is about the disk in the drive");
+                    Assert::AreEqual (kSlot, image.slot);
+
+                    movedFrom = image.path;
+                    movedTo   = image.newPath;
+                }
+            });
 
             hr = controller->Start (ReverseSessionRig::MakeSettings (KeyframeSettings::kDefaultFrames));
             AssertSucceeded (hr, L"Start");

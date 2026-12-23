@@ -165,7 +165,7 @@ HRESULT Sony35Drive::Eject()
 
     BAIL_OUT_IF (!hasDisk, S_OK);
 
-    hr = Flush();
+    hr = FlushDisk (false);
     CHR (hr);
 
     path       = GetImagePath();
@@ -311,6 +311,9 @@ Error:
 //  the file has that program's version, and the guest's goes to a new file
 //  that the drive then has.
 //
+//  A disk that is in memory since its file changed or didn't open stays there:
+//  the user picks where it goes.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 HRESULT Sony35Drive::ReturnToFile (IDiskFileIo & fileIo, std::string & outNewPath)
@@ -323,6 +326,7 @@ HRESULT Sony35Drive::ReturnToFile (IDiskFileIo & fileIo, std::string & outNewPat
     outNewPath.clear();
 
     BAIL_OUT_IF (!HasDisk() || !m_disk->IsInMemory(), S_OK);
+    BAIL_OUT_IF (m_mediaId == m_offFileId, S_OK);
 
     isCurrent = m_fileVersions->IsCurrent (fileIo, GetImagePath(), m_fileVersion);
     hr        = m_disk->ReturnToFile (fileIo, !isCurrent);
@@ -450,28 +454,47 @@ void Sony35Drive::ReleaseReplacedFiles()
 
 HRESULT Sony35Drive::Flush()
 {
-    HRESULT      hr         = S_OK;
-    std::string  path       = GetImagePath();
+    return FlushDisk (true);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  FlushDisk
+//
+//  `isInDrive` is false before the disk is taken out of the drive. That disk
+//  is saved to a new file after any failure. One that stays goes to a new file
+//  only when its file changed, and a later flush writes it after any other.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT Sony35Drive::FlushDisk (bool isInDrive)
+{
+    HRESULT      hr        = S_OK;
+    std::string  path      = GetImagePath();
     std::string  newPath;
-    bool         isConflict = false;
+    bool         isNewFile = false;
 
 
 
     BAIL_OUT_IF (!HasDisk(), S_OK);
 
-    hr         = m_disk->Flush (m_tracks, m_dirty);
-    isConflict = hr == HRESULT_FROM_WIN32 (ERROR_FILE_INVALID) && !m_disk->IsInMemory() && m_fileIo != nullptr;
+    hr        = m_disk->Flush (m_tracks, m_dirty);
+    isNewFile = hr == HRESULT_FROM_WIN32 (ERROR_FILE_INVALID) || (FAILED (hr) && !isInDrive);
 
-    if (isConflict)
+    if (isNewFile && !m_disk->IsInMemory() && m_fileIo != nullptr)
     {
         hr = SaveBesideFile (*m_fileIo, newPath);
     }
 
     CHR (hr);
 
-    if (isConflict && m_onMove)
+    if (!newPath.empty() && m_onMove)
     {
-        m_onMove (path, newPath);
+        m_onMove (path, newPath, isInDrive);
     }
 
 Error:

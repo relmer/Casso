@@ -226,7 +226,9 @@ Error:
 //  anything changes; a state another machine kind saved opens that machine
 //  first, as opening a machine does, and the rest is checked on it. A state
 //  saved with other cards rebuilds the machine with them first, and
-//  settings don't change. A state with history replaces the history recording
+//  settings don't change. A state with the running machine's cards builds
+//  nothing, so it loads without the machine's config. A state with history
+//  replaces the history recording
 //  with the state's history when this build can load it, and history starts
 //  again at the loaded point when it cannot. A state with no history is a
 //  marked point in the history recording, which forks there behind live. The
@@ -247,6 +249,7 @@ HRESULT EmulatorShell::LoadMachineStateBytes (
     bool                   isSwitched     = false;
     std::string            savedCards;
     std::string            currentCards;
+    std::string            settingsCards;
     std::string            problem;
 
 
@@ -264,11 +267,28 @@ HRESULT EmulatorShell::LoadMachineStateBytes (
     hr = MachineStateStream::ReadSavedCards (contents.machineState, savedCards);
     CHRF (hr, outError = MachineStateFile::MakeError ("damaged state file", "The file is not a complete Casso machine state."));
 
-    hr = m_machineManager->CheckCards (contents.machineName, savedCards, currentCards, problem);
-    CHRF (hr, outError = MachineStateFile::MakeError ("cards not available", std::format ("The state was saved with cards that can't be built here. {}", problem).c_str()));
-
     isOtherMachine = contents.machineName != m_machine.GetCurrentMachineName();
-    isOtherCards   = savedCards != currentCards;
+
+    // The running machine has other cards than settings do after an automatic
+    // state or a state file with other cards was loaded.
+    if (!isOtherMachine)
+    {
+        currentCards = MachineCards::Write (m_machine.GetConfig());
+        isOtherCards = !MachineCards::AreSame (savedCards, currentCards, !contents.hasImages);
+    }
+
+    // These are the loads that build a machine.
+    if (isOtherMachine || isOtherCards)
+    {
+        hr = m_machineManager->CheckCards (contents.machineName, savedCards, settingsCards, problem);
+        CHRF (hr, outError = MachineStateFile::MakeError ("cards not available", std::format ("The state was saved with cards that can't be built here. {}", problem).c_str()));
+    }
+
+    if (isOtherMachine)
+    {
+        currentCards = settingsCards;
+        isOtherCards = !MachineCards::AreSame (savedCards, currentCards, !contents.hasImages);
+    }
 
     if (isOtherCards)
     {
@@ -293,6 +313,11 @@ HRESULT EmulatorShell::LoadMachineStateBytes (
     CHR (hr);
 
 Error:
+    if (isSwitched)
+    {
+        QueueImageNotices();
+    }
+
     if (FAILED (hr) && isSwitched)
     {
         outError.detail += " The machine that saved the state is open now, and nothing was loaded into it.";
@@ -332,7 +357,8 @@ HRESULT EmulatorShell::ApplyMachineState (
     {
         m_history->StopRecording();
 
-        hr = MachineStateFile::Apply (m_machine, contents, StateLoadKind::LoadedByUser, images, outError);
+        hr = MachineStateFile::Apply (m_machine, contents, images, outError);
+
 
         if (SUCCEEDED (hr))
         {
@@ -345,7 +371,7 @@ HRESULT EmulatorShell::ApplyMachineState (
     {
         m_history->PrepareStateLoad();
 
-        hr = MachineStateFile::Apply (m_machine, contents, StateLoadKind::LoadedByUser, images, outError);
+        hr = MachineStateFile::Apply (m_machine, contents, images, outError);
 
         m_history->FinishStateLoad (SUCCEEDED (hr));
     }
@@ -445,7 +471,7 @@ std::wstring EmulatorShell::FormatStateError (
     return std::format (L"Machine state not {}: {}. {}",
                         verb,
                         fs::path (error.label).wstring(),
-                        fs::path (error.detail).wstring());
+                        TextEncoding::Utf8ToWide (error.detail));
 }
 
 
@@ -563,13 +589,9 @@ void EmulatorShell::SaveAutoState (bool isExiting)
     CHR (hr);
 
 Error:
-    if (FAILED (hr) && isExiting && m_exitReport != nullptr)
+    if (FAILED (hr) && isExiting)
     {
-        m_exitReport (FormatStateError (L"saved", error));
-    }
-    else if (FAILED (hr) && isExiting)
-    {
-        MessageBoxW (nullptr, FormatStateError (L"saved", error).c_str(), L"Casso", MB_OK | MB_ICONWARNING | MB_TASKMODAL);
+        ReportAtExit (FormatStateError (L"saved", error));
     }
     else if (FAILED (hr))
     {
@@ -585,45 +607,46 @@ Error:
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  ResumeMachineState
+//  ReportAtExit
 //
-//  When another program changed a hard disk's file since the save, the file is
-//  in the drive, the machine starts cold, and a notice with the file appears.
-//  `outIsColdStart` is true then, and the state's history isn't the machine's.
+//  In a system box, since the window is being destroyed.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-HRESULT EmulatorShell::ResumeMachineState (const MachineStateContents & contents, bool & outIsColdStart, MachineStateError & outError)
+void EmulatorShell::ReportAtExit (const std::wstring & text)
 {
-    HRESULT                     hr      = S_OK;
+    if (m_exitReport != nullptr)
+    {
+        m_exitReport (text);
+    }
+    else
+    {
+        MessageBoxW (nullptr, text.c_str(), L"Casso", MB_OK | MB_ICONWARNING | MB_TASKMODAL);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ResumeMachineState
+//
+//  The machine resumes with the state's disks. When another program changed a
+//  hard disk's or 3.5-inch disk's file since the save, a prompt offers it.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT EmulatorShell::ResumeMachineState (const MachineStateContents & contents, MachineStateError & outError)
+{
+    HRESULT                     hr     = S_OK;
     std::vector<RestoredImage>  images;
-    std::wstring                changed;
 
 
 
-    outIsColdStart = false;
-
-    hr = MachineStateFile::Apply (m_machine, contents, StateLoadKind::AutomaticResume, images, outError);
+    hr = MachineStateFile::Apply (m_machine, contents, images, outError);
     CHR (hr);
-
-    // The resumed program has the hard disk's earlier contents in memory, so
-    // with a changed file in the drive the machine starts cold.
-    for (const RestoredImage & image : images)
-    {
-        if (image.isHardDisk && image.file == RestoredImageFile::Used)
-        {
-            changed = fs::path (TextEncoding::Utf8ToWide (image.path)).filename().wstring();
-        }
-    }
-
-    if (!changed.empty())
-    {
-        outIsColdStart = true;
-
-        PowerCycle();
-        m_disks->RemountDisks();
-        m_chrome->PostNotice (AutoStatePolicy::FormatDiskChanged (TextEncoding::NarrowToWide (m_machine.GetConfig().name), changed));
-    }
 
     m_disks->ReportRestoredImages (images);
 
@@ -661,7 +684,6 @@ void EmulatorShell::ResumeAutoState (bool isStartup)
     bool                          hasState      = std::filesystem::exists (path, ec);
     bool                          isEnabled     = IsAutoStateEnabled();
     bool                          shouldLoad    = false;
-    bool                          isColdStart   = false;
     std::vector<Byte>             bytes;
     MachineStateContents          contents;
     MachineStateError             error;
@@ -696,20 +718,19 @@ void EmulatorShell::ResumeAutoState (bool isStartup)
     // this state again. Its history starts again once the state is in.
     if (cards == ResumeCards::Saved)
     {
+        m_isLoadingStateSwitch = true;
         hr = m_machineManager->SwitchMachine (m_machine.GetCurrentMachineName(), savedCards);
+        m_isLoadingStateSwitch = false;
         CHRF (hr, error = MachineStateFile::MakeError ("machine not opened", "The machine could not be built with the cards it was saved with."));
 
         m_debugger->GetHistory().StopRecording();
     }
 
-    hr = ResumeMachineState (contents, isColdStart, error);
+    hr = ResumeMachineState (contents, error);
     CHR (hr);
 
     // History starts from the state's history once the machine is ready.
-    if (!isColdStart)
-    {
-        m_history->SetPendingHistory (std::move (contents.historySection));
-    }
+    m_history->SetPendingHistory (std::move (contents.historySection));
 
     speaker = m_machine.GetRefs().speaker;
 

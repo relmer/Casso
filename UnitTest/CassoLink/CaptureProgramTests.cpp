@@ -2755,6 +2755,50 @@ public:
     }
 
 
+    //  A damaged track whose every data field reads otherwise on the next turn
+    //  has a stream, with each field taken from a turn that reads it.
+    TEST_METHOD (ATrackWhoseDataFieldsDontRepeat_HasEverySector)
+    {
+        static constexpr size_t  kSectors = 16;
+        static constexpr size_t  kTenths  = 22;
+
+        std::vector<CassoLinkCapture::Position>  positions { MakeStandardPosition (0, kTenths), MakeStandardPosition (1, kTenths) };
+        size_t                                   length    = MakeStandardRevolution (1).size();
+        uint32_t                                 seed      = 2468;
+        CassoLinkCapture::Result                 result;
+        DiskImage                                woz;
+
+
+
+        //  Every other data field of each turn is noise, and the rest of
+        //  them on the turn after.
+        for (size_t read = 0; read < positions[1].reads.size(); read++)
+        {
+            for (size_t at = 0; at < positions[1].reads[read].size(); at++)
+            {
+                size_t  place  = (at + read * 997) % length;
+                size_t  turn   = (at + read * 997) / length;
+                size_t  sector = place * kSectors / length;
+                size_t  data   = GetDataAt ((int) sector);
+                bool    isData = place >= data && place < data + NibbleFormat::kDataNibbleCount;
+
+                if (isData && (sector + turn + read) % 2 == 0)
+                {
+                    seed                          = seed * 1103515245u + 12345u;
+                    positions[1].reads[read][at] = (Byte) (0xB6 | ((seed >> 16) & 0x49));
+                }
+            }
+        }
+
+        AssertSucceeded (CassoLinkCapture::BuildWoz (positions, 4, "2026-12-23T00:00:00Z", 1, result));
+        AssertSucceeded (WozLoader::Load (result.woz, woz));
+
+        Assert::AreEqual ((size_t) 2, result.streams.size(), L"Both tracks have a stream");
+        Assert::IsTrue   (woz.ResolveQuarterTrack (4) >= 0, L"The damaged track is in the image");
+        Assert::IsTrue   (result.unstable.empty(), L"Every sector of it decodes");
+    }
+
+
     //  A position's reads of a revolution whose data fields DOS 3.3 doesn't
     //  read. Its address fields have a track number of `track`, not the
     //  position's, as some protected disks' do. One nibble in `every` of each
@@ -2920,17 +2964,21 @@ public:
     //  track's stream is a single read's.
     TEST_METHOD (ANoisyReadOfAnUnstableTrack_IsSeparate)
     {
-        std::vector<CassoLinkCapture::Position>  positions { MakeProtectedPosition (0, kProtectedLower), MakeProtectedPosition (4, kProtectedUpper), MakeProtectedPosition (3, kProtectedUpper, kErrorEvery) };
+        std::vector<CassoLinkCapture::Position>  positions   { MakeProtectedPosition (0, kProtectedLower), {}, MakeProtectedPosition (3, kProtectedUpper, kErrorEvery) };
+        std::vector<std::vector<Byte>>           revolutions { MakeStandardRevolution (kProtectedUpper) };
         CassoLinkCapture::Result                 result;
         DiskImage                                woz;
-        int                                      other     = 40;
+        int                                      other       = 40;
 
 
 
-        for (size_t read = 1; read < positions[1].reads.size(); read++)
+        while (revolutions.size() < CassoLinkCapture::kWholeReads)
         {
-            positions[1].reads[read] = MakeProtectedPosition (4, other++).reads[read];
+            revolutions.push_back (MakeStandardRevolution (other++));
         }
+
+        positions[1] = MakeReadsOf (1, revolutions);
+        HideDataFields (positions[1]);
 
         AssertSucceeded (CassoLinkCapture::BuildWoz (positions, 4, "2026-12-22T00:00:00Z", 1, result));
         AssertSucceeded (WozLoader::Load (result.woz, woz));

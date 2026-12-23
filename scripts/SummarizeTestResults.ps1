@@ -5,7 +5,7 @@
 
 .DESCRIPTION
     RunTestShards.ps1 and RunTests.ps1 -Serial ask vstest for a TRX file per
-    process. This reads them, writes one row per test (Shard, Test, Outcome,
+    process. This reads them, writes one row per test (Shard, Dll, Test, Outcome,
     Seconds) to -OutputCsv, and prints the -Top slowest tests and each file's
     total. A TRX file that is missing or cannot be read fails the run, since
     a crashed test host writes none.
@@ -52,12 +52,14 @@ for ($i = 0; $i -lt $TrxPath.Count; $i++) {
     $ns.AddNamespace('t', 'http://microsoft.com/schemas/VisualStudio/TeamTest/2010')
 
     $classOf = @{}
+    $dllOf   = @{}
 
     foreach ($definition in $xml.SelectNodes('//t:UnitTest', $ns)) {
         $method = $definition.SelectSingleNode('t:TestMethod', $ns)
 
         if ($method) {
             $classOf[$definition.id] = $method.className
+            $dllOf[$definition.id]   = [System.IO.Path]::GetFileNameWithoutExtension($method.codeBase)
         }
     }
 
@@ -70,6 +72,7 @@ for ($i = 0; $i -lt $TrxPath.Count; $i++) {
 
         $rows.Add([pscustomobject]@{
             Shard   = $i
+            Dll     = $dllOf[$result.testId]
             Test    = $classOf[$result.testId] ? ($classOf[$result.testId] + '::' + $result.testName) : $result.testName
             Outcome = $result.outcome
             Seconds = [Math]::Round($seconds, 3)

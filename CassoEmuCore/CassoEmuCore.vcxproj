@@ -1969,6 +1969,7 @@
     <ClCompile Include="Shell\MachineTape.cpp" />
     <ClCompile Include="Shell\MachineStateFile.cpp" />
     <ClCompile Include="Shell\SavedImageLoader.cpp" />
+    <ClCompile Include="Shell\ImageChangeMonitor.cpp" />
     <ClCompile Include="Shell\StateSaveProgress.cpp" />
     <ClCompile Include="Shell\MachineConnectors.cpp" />
     <ClCompile Include="Shell\MachineRomIdentity.cpp" />
@@ -3277,7 +3278,6 @@
     <ClInclude Include="Devices\Disk\Store\DiskStoreMessages.h" />
     <ClInclude Include="Devices\Disk\Store\DiskSourceFormat.h" />
     <ClInclude Include="Devices\Disk\ImageIdentity.h" />
-    <ClInclude Include="Devices\Disk\StateLoadKind.h" />
     <ClInclude Include="Devices\Disk\ChangePrompt.h" />
     <ClInclude Include="Devices\Disk\ISavedImageDrive.h" />
     <ClInclude Include="Devices\Disk\PackedImage.h" />
@@ -3843,6 +3843,7 @@
     <ClInclude Include="Shell\MachineTape.h" />
     <ClInclude Include="Shell\MachineStateFile.h" />
     <ClInclude Include="Shell\SavedImageLoader.h" />
+    <ClInclude Include="Shell\ImageChangeMonitor.h" />
     <ClInclude Include="Shell\StateSaveProgress.h" />
     <ClInclude Include="Shell\MachineConnectors.h" />
     <ClInclude Include="Shell\MachineRomIdentity.h" />

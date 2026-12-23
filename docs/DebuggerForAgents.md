@@ -237,7 +237,7 @@ A command from the channel that reads or writes a file on the host, such as
 `BLOAD`, `BSAVE`, `W`, `R`, `SYM LOAD`, `DISK INSERT`, `SCREENSHOT`, `SAVE` or
 `CD`, can access only these folders:
 
-- the folders of the mounted disk images;
+- the folders of the mounted disk images, including one ejected since;
 - the folders of the loaded debug and symbol files;
 - `Documents\Casso`;
 - each folder given with `--allow-path`.
