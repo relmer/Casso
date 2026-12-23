@@ -94,8 +94,8 @@
 ## Phase 9: User Story 6 - Undocumented opcodes and ca65 disassembly (P3)
 
 - [x] T048 [US6] Add the `6502X` table to `CassoCore/Ca65Processor.cpp`, checked one opcode at a time against the real tool, with tests in `UnitTest/Ca65OpcodeTests.cpp`
-- [ ] T049 [US6] After the `disasm` branch is in `035-debugger`: add the ca65 row in `CassoEmuCore/FileTypes/DisassemblySyntax.cpp`, the `--ca65` option, and the `a:` operands, `6502X` mnemonics and `.setcpu` line in `SourceDisassembler.cpp`, following `issue-121-disasm-ca65-output.md` in the shared notes
-- [ ] T050 [US6] Extend the disasm unit tests and the repository round trip to ca65
+- [x] T049 [US6] After the `disasm` branch is in `035-debugger`: add the ca65 row in `CassoEmuCore/FileTypes/DisassemblySyntax.cpp`, the `--ca65` option, and the `a:` operands, `6502X` mnemonics and `.setcpu` line in `SourceDisassembler.cpp`, following `issue-121-disasm-ca65-output.md` in the shared notes
+- [x] T050 [US6] Extend the disasm unit tests and the repository round trip to ca65
 
 ## Phase 10: Polish
 

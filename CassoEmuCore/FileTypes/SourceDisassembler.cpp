@@ -2,9 +2,12 @@
 
 #include "FileTypes/SourceDisassembler.h"
 #include "Assembler.h"
+#include "Ca65Processor.h"
+#include "FileTypes/Ca65SourceBuilder.h"
 #include "FileTypes/ExecutionTrace.h"
 #include "FileTypes/ListingData.h"
 #include "FileTypes/DisassemblySyntax.h"
+#include "InstructionSetProvider.h"
 #include "Microcode.h"
 
 
@@ -76,7 +79,7 @@ std::string SourceDisassembler::MakeLabel (Word address, const std::map<Word, st
 SourceDisassembler::SourceDisassembler (const SourceDisassemblyRequest & request) :
     m_request (request),
     m_syntax  (DisassemblySyntax::Get (request.dialect)),
-    m_opcodes (request.instructionSet),
+    m_opcodes (MakeOpcodes (request)),
     m_walk    (request.bytes, request.origin, request.instructionSet, m_options, m_hints)
 {
     m_options.nmosUndocumented = !request.isCmos;
@@ -88,6 +91,33 @@ SourceDisassembler::SourceDisassembler (const SourceDisassemblyRequest & request
     {
         m_options.mliEntry = kMliEntry;
     }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SourceDisassembler::MakeOpcodes
+//
+//  The instructions the assembler has. ca65 has undocumented ones for the 6502.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+OpcodeTable SourceDisassembler::MakeOpcodes (const SourceDisassemblyRequest & request)
+{
+    InstructionSetProvider  instructionSets (request.instructionSet);
+    Ca65Processor           processor       (instructionSets);
+
+
+
+    if (request.dialect == DialectId::Ca65 && !request.isCmos)
+    {
+        processor.Select (Ca65Processor::Model::Nmos6502X);
+    }
+
+    return processor.GetOpcodes();
 }
 
 
@@ -287,11 +317,18 @@ void SourceDisassembler::WriteHeader()
 {
     std::string  comment = std::string (m_syntax.commentLine);
     std::string  span    = "$" + Disassembler::FormatHexWord (m_request.origin) + "-$" + Disassembler::FormatHexWord ((Word) (GetEnd() - 1));
+    std::string  command = m_request.isCmos ? m_syntax.assembleCommandCmos : m_syntax.assembleCommand;
+    std::string  cpu     = m_request.isCmos ? m_syntax.cmosDirective : HasUndocumented() ? m_syntax.undocumentedDirective : m_syntax.nmosDirective;
 
 
+
+    if (m_request.bytes.size() > m_syntax.maxCommandBytes)
+    {
+        command = m_syntax.assembleCommandLarge;
+    }
 
     m_result.source += comment + " " + (m_request.title.empty() ? span : m_request.title + ", " + span) + "\n";
-    m_result.source += comment + " Assemble with: CassoCli " + (m_request.isCmos ? m_syntax.assembleCommandCmos : m_syntax.assembleCommand) + "\n";
+    m_result.source += comment + " Assemble with: CassoCli " + command + "\n";
 
     if (!m_result.unfollowed.empty())
     {
@@ -305,10 +342,39 @@ void SourceDisassembler::WriteHeader()
 
     m_result.source += "\n";
 
-    if (m_request.isCmos)
+    if (!cpu.empty())
     {
-        WriteLine (m_syntax.cmosDirective);
+        WriteLine (cpu);
     }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SourceDisassembler::HasUndocumented
+//
+//  Whether a line of the source is an undocumented instruction.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool SourceDisassembler::HasUndocumented() const
+{
+    for (const auto & [address, widths] : m_walk.GetInstructions())
+    {
+        DisassembledInstruction  line;
+
+        Disassembler::TryDecodeOne (m_request.bytes, address - m_request.origin, m_request.origin, m_request.instructionSet, m_options, line);
+
+        if (DoesAssemble (line) && Ca65Processor::FindUndocumented (line.bytes[0]) != nullptr && !m_request.isCmos)
+        {
+            return true;
+        }
+    }
+
+    return false;
 }
 
 
@@ -409,7 +475,7 @@ void SourceDisassembler::WriteInstruction (uint32_t & ioAddress)
 
     Disassembler::TryDecodeOne (m_request.bytes, ioAddress - m_request.origin, m_request.origin, m_request.instructionSet, m_options, line);
 
-    text = FormatStatement (line.mnemonic, FormatOperand (line));
+    text = FormatStatement (GetMnemonic (line), FormatOperand (line));
 
     if (jump != m_unfollowed.end())
     {
@@ -558,13 +624,41 @@ void SourceDisassembler::WriteLine (const std::string & text, const std::string 
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  SourceDisassembler::GetMnemonic
+//
+//  ca65 has different mnemonics for some undocumented opcodes, such as AXS for
+//  SBX.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::string SourceDisassembler::GetMnemonic (const DisassembledInstruction & line) const
+{
+    const Ca65Processor::UndocumentedInstruction  * undocumented = nullptr;
+
+
+
+    if (m_request.dialect == DialectId::Ca65 && !m_request.isCmos)
+    {
+        undocumented = Ca65Processor::FindUndocumented (line.bytes[0]);
+    }
+
+    return undocumented != nullptr ? undocumented->mnemonic : line.mnemonic;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  SourceDisassembler::DoesAssemble
 //
 //  Whether the assembler produces this instruction's bytes from its text. The
-//  opcode table has no entry for an undocumented opcode, or has the documented
-//  opcode for the same instruction. An absolute operand in zero page gets the
-//  zero page form where the instruction has one. A branch past either end of
-//  memory is out of the assembler's range.
+//  opcode table has no entry for an undocumented opcode, or has another opcode
+//  for the same instruction. An absolute operand in zero page gets the zero
+//  page form where the instruction has one, unless the assembler has a prefix
+//  for the absolute form. A branch past either end of memory is out of the
+//  assembler's range.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -573,34 +667,56 @@ bool SourceDisassembler::DoesAssemble (const DisassembledInstruction & line) con
     using AM = GlobalAddressingMode::AddressingMode;
 
     const Microcode & microcode   = m_request.instructionSet[line.bytes[0]];
-    AM                mode        = microcode.globalAddressingMode;
-    AM                shortMode   = AM::SingleByteNoOperand;
+    AM                mode        = microcode.isLegal ? microcode.globalAddressingMode : AM::SingleByteNoOperand;
     OpcodeEntry       entry       = {};
     int               destination = 0;
 
 
 
-    if (!microcode.isLegal || !m_opcodes.TryLookup (line.mnemonic, mode, entry) || entry.opcode != line.bytes[0])
+    if (!m_opcodes.TryLookup (GetMnemonic (line), mode, entry) || entry.opcode != line.bytes[0])
     {
         return false;
     }
 
-    switch (mode)
+    if (mode == AM::Relative || mode == AM::ZeroPageRelative)
+    {
+        destination = line.address + (int) line.bytes.size() + (SByte) line.bytes.back();
+        return destination >= 0 && destination < (int) kMemorySize;
+    }
+
+    return !HasShortForm (line) || m_syntax.absolutePrefix[0] != '\0';
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SourceDisassembler::HasShortForm
+//
+//  Whether the operand is an absolute address in zero page, and the
+//  instruction has a zero page form too.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool SourceDisassembler::HasShortForm (const DisassembledInstruction & line) const
+{
+    using AM = GlobalAddressingMode::AddressingMode;
+
+    AM  shortMode = AM::SingleByteNoOperand;
+
+
+
+    switch (m_request.instructionSet[line.bytes[0]].globalAddressingMode)
     {
         case AM::Absolute:   shortMode = AM::ZeroPage;   break;
         case AM::AbsoluteX:  shortMode = AM::ZeroPageX;  break;
         case AM::AbsoluteY:  shortMode = AM::ZeroPageY;  break;
-
-        case AM::Relative:
-        case AM::ZeroPageRelative:
-            destination = line.address + (int) line.bytes.size() + (SByte) line.bytes.back();
-            return destination >= 0 && destination < (int) kMemorySize;
-
-        default:
-            return true;
+        default:             return false;
     }
 
-    return line.bytes[2] != 0 || !m_opcodes.HasMode (line.mnemonic, shortMode);
+    return line.bytes.size() > 2 && line.bytes[2] == 0 && m_opcodes.HasMode (GetMnemonic (line), shortMode);
 }
 
 
@@ -613,13 +729,15 @@ bool SourceDisassembler::DoesAssemble (const DisassembledInstruction & line) con
 //
 //  The operand with a label in place of its address. A label in the program
 //  isn't used for a zero page operand: the assembler doesn't have its value yet
-//  when it is further down, and writes the longer form.
+//  when it is further down, and writes the longer form. An absolute operand
+//  that has a shorter form gets the assembler's prefix, if there is one.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 std::string SourceDisassembler::FormatOperand (const DisassembledInstruction & line) const
 {
     std::string          operand  = line.operand;
+    std::string          prefix   = HasShortForm (line) ? m_syntax.absolutePrefix : "";
     std::optional<Word>  address  = Disassembler::GetOperandAddress (m_request.instructionSet, line);
     bool                 isShort  = line.bytes.size() == 2 && !CodeWalk6502::IsBranch (line);
     size_t               start    = operand.rfind ('$');
@@ -637,14 +755,14 @@ std::string SourceDisassembler::FormatOperand (const DisassembledInstruction & l
 
     if (!hasLabel || start == std::string::npos)
     {
-        return operand;
+        return prefix + operand;
     }
 
     for (end = start + 1; end < operand.size() && std::isxdigit ((unsigned char) operand[end]); end++)
     {
     }
 
-    return operand.replace (start, end - start, DescribeAddress (*address));
+    return prefix + operand.replace (start, end - start, DescribeAddress (*address));
 }
 
 
@@ -775,13 +893,21 @@ void SourceDisassembler::Verify()
 
 
 
-    options.warningMode      = WarningMode::NoWarn;
-    options.dialect          = m_request.dialect;
-    options.dialectSelection = DialectSelection::Stated;
-    assembled                = Assembler (m_request.instructionSet, m_request.instructionSet, options).Assemble (m_result.source);
-    m_result.matches         = assembled.success && std::ranges::equal (assembled.bytes, m_request.bytes);
+    if (m_request.dialect == DialectId::Ca65)
+    {
+        assembled.success = Ca65SourceBuilder::TryBuild (m_result.source, m_request.instructionSet, assembled.bytes, m_result.problem);
+    }
+    else
+    {
+        options.warningMode      = WarningMode::NoWarn;
+        options.dialect          = m_request.dialect;
+        options.dialectSelection = DialectSelection::Stated;
+        assembled                = Assembler (m_request.instructionSet, m_request.instructionSet, options).Assemble (m_result.source);
+    }
 
-    if (m_result.matches)
+    m_result.matches = assembled.success && std::ranges::equal (assembled.bytes, m_request.bytes);
+
+    if (m_result.matches || !m_result.problem.empty())
     {
         return;
     }

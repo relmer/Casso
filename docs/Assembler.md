@@ -40,7 +40,7 @@ CassoCli cl65 <files> [flags]          assemble ca65 syntax and link it
 CassoCli run <binary> [opts]           run a binary
 CassoCli run <source> --as65|--merlin|--ca65 [opts]
                                        assemble under the named dialect, then run
-CassoCli disasm <binary> [opts]        disassemble a binary to as65 or Merlin source
+CassoCli disasm <binary> [opts]        disassemble a binary to as65, Merlin or ca65 source
 CassoCli --help | -?
 CassoCli --version
 ```
@@ -311,8 +311,8 @@ Addresses accept `$8000` or `0x8000`.
 
 ## Disassembling
 
-`disasm` turns a 6502 binary into source that `as65` or `merlin` assembles to
-the same bytes:
+`disasm` turns a 6502 binary into source that `as65`, `merlin` or `cl65` builds
+to the same bytes:
 
 ```
 CassoCli disk get mydisk.dsk PROG --out prog.bin
@@ -322,7 +322,7 @@ CassoCli as65 prog.a65 -o prog2.bin
 
 Code is followed from the first byte through branches, jumps and calls. Every
 byte that isn't code is a `.byte`, or a `DFB` in Merlin source. Before writing
-the source, `disasm` assembles it and compares the result to the input, and writes nothing if they
+the source, `disasm` builds it and compares the result to the input, and writes nothing if they
 differ.
 
 | Option | Meaning |
@@ -331,7 +331,8 @@ differ.
 | `--out <file>` | Write the source to a file instead of standard output. |
 | `--as65` | Write as65 source. This is the default. |
 | `--merlin` | Write Merlin source. |
-| `-x` | Disassemble 65C02 code. Assemble as65 source with `as65 -x`. Merlin source selects the 65C02 with `XC`. |
+| `--ca65` | Write ca65 source. |
+| `-x` | Disassemble 65C02 code. Assemble as65 source with `as65 -x`. Merlin source selects the 65C02 with `XC`, and ca65 source with `.setcpu`. |
 | `--entry <addr>` | Another address where code starts. Can be repeated. |
 | `--data <first>-<last>` | Addresses that are data, both ends included. Can be repeated. |
 | `--label <name>=<addr>` | The label for an address. It is an equate for an address outside the program. Can be repeated. |
@@ -354,8 +355,8 @@ Add the destinations with `--entry`, or get them from a trace: start Casso with
 it writes to the desktop with `--trace`. The list then includes the addresses
 each jump went to.
 
-**Undocumented opcodes are data with the instruction in a comment**, since
-neither assembler has mnemonics for them:
+**In as65 and Merlin source, undocumented opcodes are data with the instruction
+in a comment**, since neither assembler has mnemonics for them:
 
 ```
         .byte $A7,$12                         ; LAX $12 (undocumented)
@@ -376,6 +377,26 @@ START    LDA   #$C1
          JSR   COUT
          RTS
 ```
+
+With `--ca65`, the source builds with `cl65`, or with `ca65` and `ld65`, here or
+in cc65. Undocumented opcodes are instructions with ca65's mnemonics, and
+`.setcpu` selects the processor that has them. An opcode that ca65 has no
+instruction for, such as `$EB`, is a `.byte`. An absolute operand in zero page
+has the `a:` prefix, so it stays two bytes:
+
+```
+        .setcpu "6502X"
+
+        .org  $6000
+
+        LAX   $12
+        LDA   a:$0012
+        RTS
+```
+
+The second line of the source has the command that builds it. The `.org` sets
+the addresses, so a start address isn't needed. A program larger than cl65's
+default configuration has room for needs the longer command that is given there.
 
 The exit code is 0 when the source was written and 2 when it wasn't.
 

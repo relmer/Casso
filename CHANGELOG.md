@@ -51,8 +51,9 @@ Entries before versioning was introduced use dates only.
 #### CassoCli
 
 - Add a `disasm` command that turns a 6502 or 65C02 binary into source that
-  assembles to the same bytes, for `as65` or, with `--merlin`, for `merlin`. It
-  lists the jumps it can't follow, and `--trace` adds the code that ran in Casso.
+  assembles to the same bytes, for `as65` or, with `--merlin` or `--ca65`, for
+  `merlin` or `cl65`. It lists the jumps it can't follow, and `--trace` adds the
+  code that ran in Casso.
 - Add ca65 support: `CassoCli ca65` writes cc65 object files, `ld65` links them
   with cc65 libraries and linker configurations, `cl65` does both in one step,
   and `run --ca65` builds and runs the source. See

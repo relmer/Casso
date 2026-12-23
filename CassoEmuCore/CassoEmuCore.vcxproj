@@ -1174,6 +1174,7 @@
     <ClCompile Include="FileTypes\CodeTracer.cpp" />
     <ClCompile Include="FileTypes\CodeWalk6502.cpp" />
     <ClCompile Include="FileTypes\ExecutionTrace.cpp" />
+    <ClCompile Include="FileTypes\Ca65SourceBuilder.cpp" />
     <ClCompile Include="FileTypes\SourceDisassembler.cpp" />
     <ClCompile Include="FileTypes\DisassemblySyntax.cpp" />
     <ClCompile Include="FileTypes\Listing6502.cpp" />
@@ -3122,6 +3123,7 @@
     <ClInclude Include="FileTypes\CodeTracer.h" />
     <ClInclude Include="FileTypes\CodeWalk6502.h" />
     <ClInclude Include="FileTypes\ExecutionTrace.h" />
+    <ClInclude Include="FileTypes\Ca65SourceBuilder.h" />
     <ClInclude Include="FileTypes\SourceDisassembler.h" />
     <ClInclude Include="FileTypes\DisassemblySyntax.h" />
     <ClInclude Include="FileTypes\Listing6502.h" />

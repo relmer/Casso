@@ -362,6 +362,30 @@ std::span<const Ca65Processor::Constant> Ca65Processor::GetConstants()
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  Ca65Processor::FindUndocumented
+//
+////////////////////////////////////////////////////////////////////////////////
+
+const Ca65Processor::UndocumentedInstruction * Ca65Processor::FindUndocumented (Byte opcode)
+{
+    const UndocumentedInstruction  * found = nullptr;
+
+
+
+    for (const UndocumentedInstruction & instruction : s_kUndocumented)
+    {
+        found = instruction.opcode == opcode ? &instruction : found;
+    }
+
+    return found;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  Ca65Processor::IsCmosCapability
 //
 ////////////////////////////////////////////////////////////////////////////////

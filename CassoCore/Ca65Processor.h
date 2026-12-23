@@ -63,6 +63,9 @@ public:
     static bool                       TryParse     (const std::string & upperName, Model & model);
     static std::span<const Constant>  GetConstants ();
 
+    //  The 6502X instruction with this opcode, or null.
+    static const UndocumentedInstruction *  FindUndocumented (Byte opcode);
+
     //  Whether every CMOS processor has the .cap capability. False in
     //  `isKnown` when ca65 has no such capability.
     static bool                       IsCmosCapability (const std::string & upperName, bool & isKnown);
