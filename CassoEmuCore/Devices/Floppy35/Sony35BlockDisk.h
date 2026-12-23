@@ -54,6 +54,7 @@ public:
 
     //  A ProDOS-order file, whatever the first one's format was.
     HRESULT  SaveToNewFile    (IDiskFileIo & fileIo, const std::string & path) override;
+    bool     HasFormerPaths   () const override { return m_media.HasFormerPaths(); }
     HRESULT  MoveToMemory     (IDiskFileIo & fileIo) override;
     bool     HasPendingWrites () const override { return m_media.HasPendingWrites(); }
     bool     HasChangedOnHost () override { return m_media.HasChangedOnHost(); }

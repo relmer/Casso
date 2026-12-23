@@ -397,7 +397,9 @@ void Sony35Drive::PruneHistory (std::span<const uint64_t> ids)
 //
 //  RestoreHistory
 //
-//  A drive that had a disk has one, and one that was empty is empty.
+//  A drive that had a disk has one, and one that was empty is empty. A disk
+//  whose file changed has the saved number in m_offFileId too, so it stays in
+//  memory until the user answers the prompt.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -410,6 +412,7 @@ HRESULT Sony35Drive::RestoreHistory (uint64_t mediaId, uint64_t firstId, size_t 
 
     CBREx (isSameDisk, HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));
 
+    m_offFileId   = (m_offFileId == m_mediaId) ? mediaId : m_offFileId;
     m_mediaId     = mediaId;
     m_nextMediaId = std::max (m_nextMediaId, mediaId + 1);
     m_isWritten   = false;

@@ -29,6 +29,7 @@
 #include "Seams/Win32DiskFileIo.h"
 #include "Shell/DiskManager.h"
 #include "Shell/MachineParts.h"
+#include "Shell/MachineStateStream.h"
 #include "Shell/SavedImageLoader.h"
 #include "Shell/StorageCardWiring.h"
 
@@ -393,6 +394,9 @@ HRESULT MachineStorage::AttachHardDisk (int slot, int drive, const std::string &
 //
 //  MachineStorage::ReloadImage
 //
+//  A 3.5-inch file that doesn't go in stops the drive's motor and flushes its
+//  tracks, so history takes a boundary keyframe then too.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 HRESULT MachineStorage::ReloadImage (bool isHardDisk, int slot, int drive, const std::string & path, std::wstring & outError)
@@ -413,9 +417,8 @@ HRESULT MachineStorage::ReloadImage (bool isHardDisk, int slot, int drive, const
     CBREx (target != nullptr, HRESULT_FROM_WIN32 (ERROR_NOT_FOUND));
 
     hr = target->ReplaceDisk (GetBlockMediaFileIo(), path, ProbeBlockMedia (path), outError);
-    CHR (hr);
-
     m_diskStore.NotifyMediaChanged();
+    CHR (hr);
 
 Error:
     return hr;
@@ -622,6 +625,13 @@ HRESULT MachineStorage::ChangeHardDisk (int slot, int drive, const std::string &
     {
         hrPrevious = media->CommitRetain();
         IGNORE_RETURN_VALUE (hrPrevious, S_OK);
+
+        //  The disks from before the reload don't go back over the file
+        //  another program changed.
+        if (isReload)
+        {
+            media->ClearCopiesFileIdentity (path);
+        }
     }
     else if (FAILED (hr) && !previous.empty())
     {
@@ -849,6 +859,36 @@ std::vector<std::wstring> MachineStorage::GetImageProblems()
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  MachineStorage::GetHardDiskPaths
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::vector<HardDiskPath> MachineStorage::GetHardDiskPaths() const
+{
+    std::vector<HardDiskPath>  paths;
+
+
+
+    VisitHardDisks ([&paths, this] (BlockDeviceMedia & media, int slot, int drive)
+    {
+        for (const SlotConfig & entry : m_config.slots)
+        {
+            if (media.IsAttached() && entry.slot == slot && (size_t) drive < entry.ports.size() && entry.ports[drive].image != media.GetFirstPath())
+            {
+                paths.push_back (HardDiskPath { slot, (size_t) drive, media.GetFirstPath() });
+            }
+        }
+    });
+
+    return paths;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  MachineStorage::MatchHardDiskImages
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -1030,6 +1070,21 @@ HRESULT MachineStorage::SaveImageAs (bool isHardDisk, int slot, int drive, const
 
 Error:
     return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  MachineStorage::NotifyImageChanged
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void MachineStorage::NotifyImageChanged() const
+{
+    m_diskStore.NotifyMediaChanged();
 }
 
 
@@ -1335,7 +1390,7 @@ size_t MachineStorage::GetImageHistoryBytes()
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void MachineStorage::VisitHardDisks (const std::function<void (BlockDeviceMedia & media, int slot, int drive)> & visit)
+void MachineStorage::VisitHardDisks (const std::function<void (BlockDeviceMedia & media, int slot, int drive)> & visit) const
 {
     for (AppleScsiCard * card : m_parts.refs.scsiCards)
     {

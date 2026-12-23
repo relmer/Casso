@@ -18,11 +18,34 @@ struct SlotConfig;
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  HardDiskPath
+//
+//  A hard disk's card's slot, its port on the card, and the path it was
+//  attached with.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+struct HardDiskPath
+{
+    int          slot = 0;
+    size_t       port = 0;
+    std::string  firstPath;
+
+    bool operator== (const HardDiskPath &) const = default;
+};
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  IMachineStateParts
 //
 //  What a machine's state stream reads from the machine it is for: the
-//  parts in their save order, the ROM identity, the power-on Prng, and the
-//  drives to point at the bays once the saved disks are back in them.
+//  parts in their save order, the ROM identity, the power-on Prng, the paths
+//  the hard disks were attached with, and the drives to point at the bays once
+//  the saved disks are back in them.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -36,6 +59,8 @@ public:
     virtual bool      HasRomIdentity (uint64_t identity) const                 = 0;
     virtual Prng    * GetStatePrng   () const                                 = 0;
     virtual void      BindDiskDrives ()                                       = 0;
+
+    virtual std::vector<HardDiskPath>  GetHardDiskPaths () const = 0;
 };
 
 
@@ -118,6 +143,11 @@ private:
 
     const std::string &  GetCards () const;
 
+    //  The cards with the path each hard disk was attached with, so they are
+    //  the same in the keyframes before and after a disk is saved to a new
+    //  file.
+    const std::string &  GetKeyframeCards () const;
+
     void            WriteStateHeader  (StateWriter & writer, size_t partCount) const;
     HRESULT         LoadStateSeating  (StateReader & reader, bool isOverMounted);
     HRESULT         CheckStateHeader  (StateReader & reader, bool isOverMounted, uint32_t & outParts);
@@ -145,4 +175,10 @@ private:
     mutable bool                     m_cardsLanguageCard = false;
     mutable std::vector<SlotConfig>  m_cardsSlots;
     mutable std::vector<PortConfig>  m_cardsPorts;
+
+    // The same for GetKeyframeCards: the cards it was written from, and the
+    // paths put in them.
+    mutable std::string                m_keyframeCards;
+    mutable std::string                m_keyframeCardsFrom;
+    mutable std::vector<HardDiskPath>  m_keyframeCardsPaths;
 };

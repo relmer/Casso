@@ -114,6 +114,9 @@ void ImageChangeMonitor::CheckDrive (ISavedImageDrive & drive, bool isHardDisk, 
 //  comes back. A disk that wasn't all in memory before the change can't be
 //  compared to the file, since the rest is read from the changed one.
 //
+//  Moving a 3.5-inch disk to memory flushes its tracks, which changes the
+//  drive's state, so history takes a boundary keyframe after it.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 void ImageChangeMonitor::Report (ISavedImageDrive & drive, const Change & change)
@@ -153,6 +156,8 @@ void ImageChangeMonitor::Report (ISavedImageDrive & drive, const Change & change
         {
             SavedImageLoader::SaveBeside (m_storage, drive, hasPending, image);
         }
+
+        m_storage.NotifyImageChanged();
     }
 
     m_storage.MatchHardDiskImages();

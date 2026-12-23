@@ -53,6 +53,7 @@ public:
     HRESULT  ReturnToFile  (IDiskFileIo & fileIo, bool isFileChanged) override;
 
     HRESULT  SaveToNewFile    (IDiskFileIo & fileIo, const std::string & path) override;
+    bool     HasFormerPaths   () const override { return !m_formerPaths.empty(); }
     HRESULT  MoveToMemory     (IDiskFileIo & fileIo) override;
     bool     HasPendingWrites () const override { return m_hasUnwrittenTracks; }
     bool     HasChangedOnHost () override;

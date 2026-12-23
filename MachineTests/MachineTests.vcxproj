@@ -304,6 +304,7 @@
     <ClCompile Include="..\UnitTest\EmuTests\ReverseNoCallerTests.cpp" />
     <ClCompile Include="..\UnitTest\EmuTests\ReversePowerCycleReplayTests.cpp" />
     <ClCompile Include="..\UnitTest\EmuTests\ReverseReplayTests.cpp" />
+    <ClCompile Include="..\UnitTest\EmuTests\SavedChangeHistoryTests.cpp" />
     <ClCompile Include="..\UnitTest\EmuTests\SavedHistoryTests.cpp" />
     <ClCompile Include="..\UnitTest\EmuTests\ShellHistoryTests.cpp" />
     <ClCompile Include="..\UnitTest\EmuTests\StateLoadHistoryTests.cpp" />

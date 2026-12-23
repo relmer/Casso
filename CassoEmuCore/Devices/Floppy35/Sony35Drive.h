@@ -117,7 +117,7 @@ public:
     //  and the disk in it wasn't written or saved to a new file. The drive's
     //  number for the disk, put back after a state file is loaded, whose
     //  keyframes then have `count` ids from `firstId` on.
-    bool      IsHistorySavable    () const { return m_history.GetCount() == 0 && !m_isWritten; }
+    bool      IsHistorySavable    () const { return m_history.GetCount() == 0 && !m_isWritten && (m_disk == nullptr || !m_disk->HasFormerPaths()); }
     uint64_t  GetMediaId          () const { return m_mediaId; }
     HRESULT   RestoreHistory      (uint64_t mediaId, uint64_t firstId, size_t count);
 

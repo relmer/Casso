@@ -17,6 +17,7 @@ class ISavedImageDrive;
 class MountDiagnosis;
 struct MachineConfig;
 struct MachineParts;
+struct HardDiskPath;
 struct RestoredImage;
 struct SavedImageHistory;
 class Sony35Drive;
@@ -141,6 +142,10 @@ public:
     //  its drive, after a state from before an image change is loaded.
     void     MatchHardDiskImages ();
 
+    //  The path each hard disk was attached with, where the configuration has
+    //  another image: the stock one, or a new file the disk was saved to.
+    std::vector<HardDiskPath>  GetHardDiskPaths () const;
+
     //  Each hard disk whose image is the copy in memory that an image change
     //  replaced, and each 3.5-inch drive whose disk is the copy that an
     //  insert or eject put in memory, back on the image's file, when the
@@ -196,6 +201,10 @@ public:
     //  saved to a new file at `path`, which the configuration then has.
     //  Runs on the CPU thread.
     HRESULT  SaveImageAs (bool isHardDisk, int slot, int drive, const std::string & path, std::wstring & outError);
+
+    //  History takes a boundary keyframe: a drive's state changed with no
+    //  instruction run.
+    void     NotifyImageChanged () const;
 
     //  The Disk II controller for bays (`slot`, 0) and (`slot`, 1): the main
     //  one for slot 6, whichever slot its card is in, and a second card's for
@@ -266,7 +275,7 @@ private:
 
     //  Calls `visit` with each hard disk's and ProFile's media, and with its
     //  card's slot and its drive on the card.
-    void  VisitHardDisks (const std::function<void (BlockDeviceMedia & media, int slot, int drive)> & visit);
+    void  VisitHardDisks (const std::function<void (BlockDeviceMedia & media, int slot, int drive)> & visit) const;
 
     //  Every 3.5-inch drive that FindFloppy35 finds.
     void  VisitFloppies35 (const std::function<void (Sony35Drive & drive, int slot, int index)> & visit);

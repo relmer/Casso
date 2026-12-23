@@ -575,7 +575,7 @@ void MachineStateStream::WriteStateHeader (StateWriter & writer, size_t partCoun
     int                  slot  = 0;
     int                  drive = 0;
     const Prng         * prng  = m_parts.GetStatePrng();
-    const std::string  & cards = GetCards();
+    const std::string  & cards = writer.IsKeyframe() ? GetKeyframeCards() : GetCards();
 
 
 
@@ -632,6 +632,54 @@ const std::string & MachineStateStream::GetCards() const
     }
 
     return m_cards;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  MachineStateStream::GetKeyframeCards
+//
+////////////////////////////////////////////////////////////////////////////////
+
+const std::string & MachineStateStream::GetKeyframeCards() const
+{
+    const std::string          & cards  = GetCards();
+    std::vector<HardDiskPath>    paths  = m_parts.GetHardDiskPaths();
+    MachineConfig                config;
+
+
+
+    if (paths.empty())
+    {
+        return cards;
+    }
+
+    if (paths != m_keyframeCardsPaths || cards != m_keyframeCardsFrom)
+    {
+        config.languageCard = m_config.languageCard;
+        config.slots        = m_config.slots;
+        config.ports        = m_config.ports;
+
+        for (const HardDiskPath & disk : paths)
+        {
+            for (SlotConfig & entry : config.slots)
+            {
+                if (entry.slot == disk.slot && disk.port < entry.ports.size())
+                {
+                    entry.ports[disk.port].image = disk.firstPath;
+                }
+            }
+        }
+
+        m_keyframeCards      = MachineCards::Write (config);
+        m_keyframeCardsFrom  = cards;
+        m_keyframeCardsPaths = std::move (paths);
+    }
+
+    return m_keyframeCards;
 }
 
 

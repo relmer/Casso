@@ -176,6 +176,9 @@ void Sony35Drive::CommitRestore()
 //
 //  Sony35Drive::MountSaved
 //
+//  No version of the file is the disk's until ReturnSavedToFile puts it on the
+//  file, so the disk isn't written over a file another program changed.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 HRESULT Sony35Drive::MountSaved (const SavedImage & saved, std::shared_ptr<const std::vector<Byte>> content)
@@ -206,9 +209,10 @@ HRESULT Sony35Drive::MountSaved (const SavedImage & saved, std::shared_ptr<const
         m_disk = std::move (blocks);
     }
 
-    m_sides     = m_disk->GetSides();
-    m_mediaId   = m_nextMediaId++;
-    m_isWritten = false;
+    m_sides       = m_disk->GetSides();
+    m_mediaId     = m_nextMediaId++;
+    m_isWritten   = false;
+    m_fileVersion = 0;
 
     m_tracks.clear();
     m_dirty.clear();
@@ -427,7 +431,9 @@ Error:
 //  Sony35Drive::ReplaceDisk
 //
 //  With history on, the insert puts the earlier disk in the history, and a
-//  failure takes it back from there.
+//  failure takes it back from there. After a success, the user has
+//  picked the changed file, and the earlier disk goes to a new file if the
+//  machine goes on from before the change.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -462,6 +468,7 @@ HRESULT Sony35Drive::ReplaceDisk (IDiskFileIo & fileIo, const std::string & path
     else
     {
         CommitRestore();
+        m_offFileId = kNoMediaId;
     }
 
     CHR (hr);

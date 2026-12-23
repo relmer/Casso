@@ -685,6 +685,7 @@ void BlockDeviceMedia::ReleaseRetainedFiles()
             if (identity.recorded)
             {
                 SetCopiesFileIdentity (kept.path, identity);
+                kept.fileIdentity = identity;
             }
 
             kept.source     = std::make_unique<MemoryBlockSource> (std::move (blocks));
@@ -706,20 +707,44 @@ void BlockDeviceMedia::ReleaseRetainedFiles()
 //
 //  SetCopiesFileIdentity
 //
+//  Not a copy whose identity ClearCopiesFileIdentity cleared, and not one that
+//  was saved to another file since: neither has this file's contents.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 void BlockDeviceMedia::SetCopiesFileIdentity (const std::string & path, const ImageIdentity & identity)
 {
-    if (m_isInMemoryCopy && IsPathOf (path, m_path, m_formerPaths))
+    if (m_isInMemoryCopy && m_fileIdentity.recorded && m_path == path)
     {
         m_fileIdentity = identity;
     }
 
     for (RetainedMedia & kept : m_retained)
     {
-        if (IsPathOf (path, kept.path, kept.formerPaths))
+        if (kept.fileIdentity.recorded && kept.path == path)
         {
             kept.fileIdentity = identity;
+        }
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ClearCopiesFileIdentity
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void BlockDeviceMedia::ClearCopiesFileIdentity (const std::string & path)
+{
+    for (RetainedMedia & kept : m_retained)
+    {
+        if (kept.path == path)
+        {
+            kept.fileIdentity = {};
         }
     }
 }
@@ -1719,21 +1744,24 @@ bool BlockDeviceMedia::ChangeClaim (const std::string & key, bool isClaim)
 //  BlockDeviceMedia::SaveState
 //
 //  The media's path and size, then each written block and its content, or a
-//  keyframe's version.
+//  keyframe's version. A keyframe has the path the media was attached with,
+//  so the media's state is the same before and after it is saved to a new
+//  file, and a replay from before the save matches the keyframes there.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void BlockDeviceMedia::SaveState (StateWriter & writer) const
 {
-    HRESULT   hr          = S_OK;
-    bool      isVersion   = writer.IsKeyframe() && IsAttached() && !m_isWholeInKeyframes;
-    bool      hasIdentity = !writer.IsKeyframe() && IsAttached();
-    uint32_t  count       = static_cast<uint32_t> (m_written.size());
+    HRESULT              hr          = S_OK;
+    bool                 isVersion   = writer.IsKeyframe() && IsAttached() && !m_isWholeInKeyframes;
+    bool                 hasIdentity = !writer.IsKeyframe() && IsAttached();
+    uint32_t             count       = static_cast<uint32_t> (m_written.size());
+    const std::string  & path        = writer.IsKeyframe() ? GetFirstPath() : m_path;
 
 
 
-    writer.WriteUInt32 (static_cast<uint32_t> (m_path.size()));
-    writer.WriteBytes  (reinterpret_cast<const Byte *> (m_path.data()), m_path.size());
+    writer.WriteUInt32 (static_cast<uint32_t> (path.size()));
+    writer.WriteBytes  (reinterpret_cast<const Byte *> (path.data()), path.size());
 
     if (isVersion)
     {

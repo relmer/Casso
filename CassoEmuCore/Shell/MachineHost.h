@@ -252,6 +252,8 @@ private:
     Prng  * GetStatePrng   () const override { return m_parts.prng.get(); }
     void    BindDiskDrives () override       { m_storage.BindDiskDrives(); }
 
+    std::vector<HardDiskPath>  GetHardDiskPaths () const override { return m_storage.GetHardDiskPaths(); }
+
     void  OnMediaChanged        ();
     void  ApplyPowerOnOverrides ();
     void  PressEscapeForReset   ();

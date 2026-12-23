@@ -106,10 +106,19 @@ public:
     //  that a branch has.
     void     ReleaseRetainedFiles ();
 
+    //  The file at `path` is another program's now, and the media in the drive
+    //  was read from it: a retained copy with that path goes back to the file
+    //  only if the two have the same blocks.
+    void     ClearCopiesFileIdentity (const std::string & path);
+
     //  Whether a saved file can have this media's history: no media is
     //  retained, and the media was not saved to a new file, since a keyframe
     //  from before that has the earlier path.
-    bool     IsHistorySavable () const { return m_retained.empty() && m_formerPaths.empty(); }
+    bool     IsHistorySavable () const { return m_retained.empty() && !HasFormerPaths(); }
+    bool     HasFormerPaths   () const { return !m_formerPaths.empty(); }
+
+    //  The path the media was attached with, which every keyframe it is in has.
+    const std::string  & GetFirstPath () const { return HasFormerPaths() ? m_formerPaths.front() : m_path; }
 
     //  The version now, that of each keyframe in `ids`, 0 for one not of
     //  this media, and the write log, empty for an empty drive; and the same
