@@ -879,6 +879,9 @@ These options change the listing, the warnings and the checks, as in `ca65`:
 | | `--warn-align-waste` | Warn about the bytes `.align` adds. |
 | | `--relax-checks` | Allow an address that may not fit its operand, a branch to another file or segment, and a `JMP` pointer that crosses a page. |
 
+A warning in a macro is reported for each use of the macro, at the line of the
+use. A `note:` line after it has the line in the macro.
+
 These `ca65` options are accepted and have no effect, so a build script that
 has them works: `-s` (`--smart`), `-mm near` (`--memory-model`),
 `--color auto`, `--color off`, `--large-alignment`, and `--no-utf8`. `-d`

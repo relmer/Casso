@@ -15,7 +15,7 @@
 
 Ca65Context::Ca65Context (const InstructionSetProvider & instructionSets, const AssemblerOptions & assemblerOptions) :
     options      (assemblerOptions),
-    diagnostics  (lines, assemblerOptions.warningMode, assemblerOptions.ca65.warningLevel),
+    diagnostics  (lines, lineInfos, assemblerOptions.warningMode, assemblerOptions.ca65.warningLevel),
     processor    (instructionSets),
     lineInfos    (lines, segments),
     listing      (assemblerOptions, lines, segments),

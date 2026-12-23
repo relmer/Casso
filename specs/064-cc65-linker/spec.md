@@ -385,6 +385,12 @@ output.
 - **FR-031**: The text on standard output MUST be equal to the real `od65`'s,
   byte for byte, for every object file that is not damaged.
 
+#### ca65
+
+- **FR-032**: A warning in a macro MUST be reported for each use of the macro,
+  at the line of the use, as in the real `ca65`. The line of each macro in the
+  expansion MUST be in a note.
+
 #### General
 
 - **FR-024**: A malformed object, library or configuration MUST produce an

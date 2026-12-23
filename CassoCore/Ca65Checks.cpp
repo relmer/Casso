@@ -89,7 +89,8 @@ void Ca65Checks::CheckGuesses()
 
         for (const Ca65Position & position : symbol.absoluteGuesses)
         {
-            m_context.diagnostics.AddWarning (position, symbol.name +
+            //  ca65 has the line of the macro here, and not the one that uses it.
+            m_context.diagnostics.AddWarningWithoutNotes (position, symbol.name +
                 " is in zero page but is defined later, so this uses absolute addressing. Define it earlier to use zero page", 0);
         }
     }

@@ -1,6 +1,8 @@
 #include "Pch.h"
 
 #include "Ca65Fixture.h"
+#include "DiagnosticFormatter.h"
+#include "Core/TextEncoding.h"
 
 
 
@@ -166,6 +168,141 @@ namespace Ca65DiagnosticTests
             Assert::IsTrue   (result.success);
             Assert::AreEqual ((size_t) 1, result.warnings.size());
             Assert::IsTrue   (result.warnings[0].message.find ("look here") != std::string::npos);
+        }
+
+
+
+        static std::string FormatWarnings (const std::string & source, const AssemblerOptions & options = {})
+        {
+            AssemblyResult  result = Ca65Fixture::AssembleObject (source, options);
+            std::string     text;
+
+
+
+            Assert::IsTrue (result.success, TextEncoding::NarrowToWide (Ca65Fixture::FormatErrors (result)).c_str());
+
+            for (const AssemblyError & warning : result.warnings)
+            {
+                text += DiagnosticFormatter::Format (warning, "test.s", DiagnosticSeverity::Warning) + "\n";
+            }
+
+            return text;
+        }
+
+
+
+        //  The lines are those of ca65.
+        TEST_METHOD (AWarningInAMacroIsReportedForEachUse)
+        {
+            Assert::AreEqual (std::string ("test.s:5:2: warning: look\ntest.s:3:2: note: This line is in the macro\n"
+                                           "test.s:7:2: warning: look\ntest.s:3:2: note: This line is in the macro\n"),
+                              FormatWarnings (".macro mac\n nop\n .warning \"look\"\n.endmacro\n mac\n nop\n mac\n"));
+
+            Assert::AreEqual (std::string ("test.s:7:2: warning: look\ntest.s:5:2: note: This line is in the macro\ntest.s:2:2: note: This line is in the macro\n"),
+                              FormatWarnings (".macro inner\n .warning \"look\"\n.endmacro\n.macro outer\n inner\n.endmacro\n outer\n"));
+
+            Assert::AreEqual (std::string ("test.s:4:2: warning: Assertion failed: nine\ntest.s:2:2: note: This line is in the macro\n"
+                                           "test.s:5:2: warning: Assertion failed: nine\ntest.s:2:2: note: This line is in the macro\n"),
+                              FormatWarnings (".macro mac v1\n .assert v1 = 9, warning, \"nine\"\n.endmacro\n mac 1\n mac 2\n"));
+        }
+
+
+
+        TEST_METHOD (AWarningInARepeatIsReportedOnce)
+        {
+            Assert::AreEqual (std::string ("test.s:3:1: warning: look\ntest.s:2:2: note: This line is in the .repeat\n"),
+                              FormatWarnings (".repeat 3\n .warning \"look\"\n.endrepeat\n"));
+        }
+
+
+
+        TEST_METHOD (AWarningAtTheEndHasTheLineOfTheUse)
+        {
+            AssemblerOptions  options;
+
+
+
+            options.ca65.warningLevel = 2;
+
+            Assert::AreEqual (std::string ("test.s:5:2: warning: This unnamed label is never used\ntest.s:3:1: note: This line is in the macro\n"
+                                           "test.s:5:2: warning: Symbol is defined but never used: one\ntest.s:2:1: note: This line is in the macro\n"
+                                           "test.s:6:2: warning: This unnamed label is never used\ntest.s:3:1: note: This line is in the macro\n"
+                                           "test.s:6:2: warning: Symbol is defined but never used: two\ntest.s:2:1: note: This line is in the macro\n"),
+                              FormatWarnings (".macro mac v1\nv1: nop\n: nop\n.endmacro\n mac one\n mac two\n", options));
+        }
+
+
+
+        TEST_METHOD (AMacroInAnIncludedFileHasItsFileInTheNote)
+        {
+            MockFileReader    reader;
+            AssemblerOptions  options;
+
+
+
+            reader.files["mac.inc"] = ".macro mac\n .warning \"look\"\n.endmacro\n";
+            reader.files["use.inc"] = " mac\n";
+            options.fileReader      = &reader;
+
+            Assert::AreEqual (std::string ("test.s:2:2: warning: look\nmac.inc:2:2: note: This line is in the macro\n"
+                                           "use.inc:1:2: warning: look\nmac.inc:2:2: note: This line is in the macro\n"
+                                           "use.inc:1:2: warning: look\nmac.inc:2:2: note: This line is in the macro\n"),
+                              FormatWarnings (" .include \"mac.inc\"\n mac\n .include \"use.inc\"\n .include \"use.inc\"\n", options));
+        }
+
+
+
+        //  The line of the macro is first in ca65 too.
+        TEST_METHOD (AWarningInAFileThatAMacroIncludesHasTheLineOfTheMacro)
+        {
+            MockFileReader    reader;
+            AssemblerOptions  options;
+
+
+
+            reader.files["one.inc"] = " .warning \"look\"\n";
+            options.fileReader      = &reader;
+
+            Assert::AreEqual (std::string ("test.s:2:2: warning: look\none.inc:1:2: note: This line is in the included file\n"),
+                              FormatWarnings (".macro mac\n .include \"one.inc\"\n.endmacro\n mac\n", options));
+        }
+
+
+
+        TEST_METHOD (ARecursiveMacroHasALimitOfNotes)
+        {
+            AssemblyResult  result = Ca65Fixture::AssembleObject (".macro mac n1\n .if n1 > 0\n mac n1 - 1\n .else\n .warning \"look\"\n .endif\n.endmacro\n mac 10\n");
+
+
+
+            Assert::AreEqual ((size_t) 1, result.warnings.size());
+            Assert::AreEqual (8, result.warnings[0].lineNumber);
+            Assert::AreEqual ((size_t) 9, result.warnings[0].notes.size());
+            Assert::AreEqual (3, result.warnings[0].notes[0].lineNumber);
+            Assert::AreEqual (8, result.warnings[0].notes[8].lineNumber);
+            Assert::AreEqual (std::string ("The number of lines not printed: 3"), result.warnings[0].notes[8].message);
+        }
+
+
+
+        TEST_METHOD (AFatalWarningInAMacroHasTheLineOfTheUse)
+        {
+            AssemblerOptions  options;
+
+
+
+            options.warningMode = WarningMode::FatalWarnings;
+
+            Ca65Fixture::AssertError (".macro mac\n .warning \"look\"\n.endmacro\n mac\n", 4, "look", options);
+        }
+
+
+
+        //  ca65 has the line of the macro here too.
+        TEST_METHOD (AnAddressSizeWarningHasTheLineOfTheMacro)
+        {
+            Assert::AreEqual (std::string ("test.s:2:11: warning: later is in zero page but is defined later, so this uses absolute addressing. Define it earlier to use zero page\n"),
+                              FormatWarnings (".macro mac\n lda later\n.endmacro\n mac\n mac\nlater = 5\n"));
         }
 
 

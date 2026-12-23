@@ -122,6 +122,10 @@
 - [x] T065 [P] [US8] Add `UnitTest/Od65Tests.cpp` and the `od65` rows in `UnitTest/CliSwitchCoverageTests.cpp`
 - [x] T066 [US8] Compare with the real od65 over the fixtures, `test/asm`, and `libsrc`, and compare the output in `scripts/RunCc65Oracles.ps1`
 
+## Phase 13: Warnings in macros
+
+- [x] T067 Report a warning in a macro for each use, at the line of the use, with a note for each line of the macros in `CassoCore/Ca65Diagnostics.cpp`, and add the tests to `UnitTest/Ca65DiagnosticTests.cpp` (FR-032)
+
 ## Dependencies
 
 - Phase 2 blocks everything.

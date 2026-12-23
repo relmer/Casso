@@ -371,6 +371,8 @@ bool Ca65SymbolTable::TryDefine (Ca65Symbol & symbol, const Definition & definit
     symbol.definedAt     = definition.position;
     symbol.definitionLines.push_back (m_lineInfos.GetActiveSet());
 
+    symbol.definedAt.lineSet = symbol.definitionLines.back();
+
     CheckExportSize (symbol, definition.position);
 
     if (symbol.scope != nullptr && !isRedefinition)
@@ -439,6 +441,8 @@ void Ca65SymbolTable::Import (Ca65Symbol & symbol, Ca65AddressSize size, bool is
     symbol.addressSize = used;
     symbol.definedAt   = position;
     symbol.definitionLines.push_back (m_lineInfos.GetActiveSet());
+
+    symbol.definedAt.lineSet = symbol.definitionLines.back();
 }
 
 

@@ -145,6 +145,30 @@ void Ca65LineInfos::SetFileLine (const Ca65Position & position)
         m_fileLine = Start (position, Cc65Format::kLineAssembler, 0);
         m_fileSet  = kNoSet;
     }
+
+    m_fileReading = position.line;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Ca65LineInfos::GetPosition
+//
+////////////////////////////////////////////////////////////////////////////////
+
+Ca65Position Ca65LineInfos::GetPosition (int info) const
+{
+    Ca65Position  position;
+
+
+
+    position.line   = info == m_fileLine ? m_fileReading : m_infos[(size_t) info].line;
+    position.column = (int) m_infos[(size_t) info].column + 1;
+
+    return position;
 }
 
 

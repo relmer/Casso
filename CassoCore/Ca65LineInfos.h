@@ -51,6 +51,10 @@ public:
     void                            End              (int info);
     void                            EndAll           ();
 
+    //  The line of a file for an info. For the line being read, this is the
+    //  current reading of a file that is included more than once.
+    Ca65Position                    GetPosition      (int info) const;
+
     //  The position of a token that was read from a file.
     void                            SetFileLine      (const Ca65Position & position);
 
@@ -92,6 +96,7 @@ private:
     std::map<std::pair<std::string, int>, int>    m_firstReadings;    // the first reading of each line of a file
     std::vector<Active>                           m_active;
     int                                           m_fileLine      = 0;
+    int                                           m_fileReading   = -1;     // the source line of m_fileLine
     std::vector<std::vector<int>>                 m_sets;
     std::map<std::vector<int>, int>               m_setIndexes;
     int                                           m_activeSet     = kNoSet;

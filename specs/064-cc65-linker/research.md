@@ -256,11 +256,17 @@ Found by comparing against the real assembler over the fixtures, cc65's
 - **Listing header**: the first line is `CassoCli ca65`, not ca65's version.
 - **`-W 2`**: ca65 also reports each of its CPU constants that the source
   does not use. Casso does not report those.
-- **Warnings in a macro**: the line is the one in the macro body, and a
-  warning is printed once. ca65 prints it for each use, with the line of the
-  use.
+- **Errors in a macro**: the line is the one in the macro, and an error is
+  printed once. ca65 prints it for each use, with the line of the use.
+- **Warnings in a `.repeat`**: a warning is printed once for each `.repeat`.
+  ca65 prints it for each repetition, with the same lines each time.
+- **A reference that uses absolute addressing for a zero page symbol**: the
+  warning has the line of the macro, as in ca65. Casso prints it for each such
+  line, and ca65 only for the first reference to the symbol.
 
-These were different and are now the same: the lines of `.repeat` and
+These were different and are now the same: a warning in a macro for each use,
+at the line of the use and with a note for each line of the macros, the lines
+of `.repeat` and
 `.define` expansions, macro lines that start with a parameter, the size of
 the file scope, the size of a symbol equal to one defined later, the program
 counter of the last row of a file, and the depth of a file included in a

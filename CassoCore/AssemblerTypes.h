@@ -233,6 +233,20 @@ enum class DiagnosticKind
 //
 ////////////////////////////////////////////////////////////////////////////////
 
+//  Another place in the source that has to do with an error or a warning, such as
+//  a line of a macro.
+struct AssemblyNote
+{
+    int          lineNumber = 0;
+    int          column     = 0;
+    std::string  file;
+    std::string  message;
+};
+
+
+
+
+
 struct AssemblyError
 {
     int             lineNumber = 0;
@@ -240,6 +254,8 @@ struct AssemblyError
     std::string     file;
     int             column     = 0;
     DiagnosticKind  kind       = DiagnosticKind::SourceError;
+
+    std::vector<AssemblyNote>  notes;
 };
 
 

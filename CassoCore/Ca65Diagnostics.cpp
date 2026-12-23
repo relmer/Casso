@@ -1,7 +1,9 @@
 #include "Pch.h"
 
 #include "Ca65Diagnostics.h"
+#include "Ca65LineInfos.h"
 #include "Ca65SubsetBoundary.h"
+#include "Cc65/Cc65Object.h"
 
 
 
@@ -13,8 +15,9 @@
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-Ca65Diagnostics::Ca65Diagnostics (const Ca65SourceLines & lines, WarningMode warningMode, int warningLevel) :
+Ca65Diagnostics::Ca65Diagnostics (const Ca65SourceLines & lines, Ca65LineInfos & lineInfos, WarningMode warningMode, int warningLevel) :
     m_lines        (lines),
+    m_lineInfos    (lineInfos),
     m_warningMode  (warningMode),
     m_warningLevel (warningLevel)
 {
@@ -46,24 +49,57 @@ void Ca65Diagnostics::AddError (const Ca65Position & position, const std::string
 //
 //  Ca65Diagnostics::AddWarning
 //
-//  With fatal warnings on, a warning is an error.
-//
 ////////////////////////////////////////////////////////////////////////////////
 
 void Ca65Diagnostics::AddWarning (const Ca65Position & position, const std::string & message, int level)
 {
-    if (level > m_warningLevel)
+    int                       lineSet = position.lineSet != kNoLineSet ? position.lineSet : m_lineInfos.GetActiveSet();
+    const std::vector<int>  & infos   = m_lineInfos.GetSet (lineSet);
+    Entry                     entry   = { position, message, DiagnosticKind::SourceError };
+
+
+
+    if (infos.size() > 1)
     {
-        return;
+        entry.position = m_lineInfos.GetPosition (infos.front());
+        entry.lineSet  = lineSet;
     }
 
-    if (m_warningMode == WarningMode::FatalWarnings)
+    AddEntry (entry, level);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Ca65Diagnostics::AddWarningWithoutNotes
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void Ca65Diagnostics::AddWarningWithoutNotes (const Ca65Position & position, const std::string & message, int level)
+{
+    AddEntry ({ position, message, DiagnosticKind::SourceError }, level);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Ca65Diagnostics::AddEntry
+//
+//  With fatal warnings on, a warning is an error.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void Ca65Diagnostics::AddEntry (const Entry & entry, int level)
+{
+    if (level <= m_warningLevel && m_isProcessorKnown && m_warningMode != WarningMode::NoWarn)
     {
-        AddError (position, message);
-    }
-    else if (m_warningMode == WarningMode::Warn && m_isProcessorKnown)
-    {
-        Append (m_warnings, { position, message, DiagnosticKind::SourceError });
+        Append (m_warningMode == WarningMode::FatalWarnings ? m_errors : m_warnings, entry);
     }
 }
 
@@ -96,13 +132,13 @@ void Ca65Diagnostics::AddRefusal (const Ca65Position & position, const Ca65Bound
 //  Ca65Diagnostics::Append
 //
 //  A line inside .repeat is assembled many times, and one report of it is
-//  enough.
+//  enough. The set of lines is different for each use of a macro.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void Ca65Diagnostics::Append (EntryList & list, const Entry & entry)
 {
-    bool  isNew = list.reported.insert ({ entry.position.line, entry.message }).second;
+    bool  isNew = list.reported.insert ({ entry.position.line, entry.message, entry.lineSet }).second;
 
 
 
@@ -157,10 +193,62 @@ std::vector<AssemblyError> Ca65Diagnostics::Convert (std::vector<Entry> entries)
         error.message    = entry.message;
         error.kind       = entry.kind;
 
+        AddNotes (error, entry.lineSet);
+
         converted.push_back (error);
     }
 
     return converted;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Ca65Diagnostics::AddNotes
+//
+//  The first line of the set is the one the error has. A recursive macro can
+//  have a great many lines, so there is a limit.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void Ca65Diagnostics::AddNotes (AssemblyError & error, int lineSet) const
+{
+    constexpr size_t    kMaxNotes = 8;
+    constexpr uint32_t  kTypeMask = (1u << Cc65Format::kLineDepthShift) - 1;
+    size_t              index     = 0;
+    size_t              count     = lineSet != kNoLineSet ? m_lineInfos.GetSet (lineSet).size() : 0;
+
+
+
+    for (index = 1; index < count && index <= kMaxNotes; index++)
+    {
+        const Ca65LineInfos::Info    & info = m_lineInfos.GetInfos()[(size_t) m_lineInfos.GetSet (lineSet)[index]];
+        const Ca65SourceLines::Line  & line = m_lines.Get (info.line);
+        AssemblyNote                   note = { line.number, (int) info.column + 1, line.file, "This line is in the .repeat" };
+
+        if ((info.type & kTypeMask) == Cc65Format::kLineMacro)
+        {
+            note.message = "This line is in the macro";
+        }
+        else if ((info.type & kTypeMask) == Cc65Format::kLineMacroArgument)
+        {
+            note.message = "The macro argument is here";
+        }
+        else if (info.type == Cc65Format::kLineAssembler)
+        {
+            note.message = "This line is in the included file";
+        }
+
+        error.notes.push_back (std::move (note));
+    }
+
+    if (count > kMaxNotes + 1)
+    {
+        error.notes.push_back ({ error.lineNumber, error.column, error.file, std::format ("The number of lines not printed: {}", count - kMaxNotes - 1) });
+    }
 }
 
 

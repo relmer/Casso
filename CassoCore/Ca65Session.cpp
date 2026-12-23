@@ -262,6 +262,27 @@ void Ca65Session::RunStatement()
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  Ca65Session::DefineUnnamedLabel
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void Ca65Session::DefineUnnamedLabel()
+{
+    Ca65Position  position = m_context.tokens.Current().position;
+
+
+
+    position.lineSet = m_context.lineInfos.GetActiveSet();
+
+    m_context.labels.Define (m_context.segments.MakeProgramCounter(), position);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  Ca65Session::RunUnnamedLabels
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -274,7 +295,7 @@ void Ca65Session::RunUnnamedLabels()
 
     if (tokens.TryAccept (Ca65TokenKind::Colon))
     {
-        m_context.labels.Define (m_context.segments.MakeProgramCounter(), tokens.Current().position);
+        DefineUnnamedLabel();
     }
 
     if (tokens.Is (Ca65TokenKind::UnnamedReference))
@@ -284,7 +305,7 @@ void Ca65Session::RunUnnamedLabels()
             tokens.ReportHere ("An unnamed label is a colon by itself");
         }
 
-        m_context.labels.Define (m_context.segments.MakeProgramCounter(), tokens.Current().position);
+        DefineUnnamedLabel();
         tokens.Advance();
 
         if (!m_context.features.labelsWithoutColons || tokens.Is (Ca65TokenKind::Colon))

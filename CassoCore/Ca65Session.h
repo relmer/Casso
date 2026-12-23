@@ -48,9 +48,10 @@ private:
     void  ApplySettings   ();
     void  DefineConstant  (const std::string & name, int32_t value, bool isBuiltIn);
 
-    void  RunStatement     ();
-    void  RunUnnamedLabels ();
-    bool  IsOperation      () const;
+    void  RunStatement       ();
+    void  RunUnnamedLabels   ();
+    void  DefineUnnamedLabel ();
+    bool  IsOperation        () const;
 
     //  False when the statement ends with the symbol, as in name = value.
     bool  TryRunSymbol   (Label & label);
