@@ -54,6 +54,7 @@ Entries before versioning was introduced use dates only.
 - GH #199: Color C (`.C`, `.H`) and BASIC (`.BAS`) source in the preview, on
   CP/M disks and on the PC, and 8080 and Z80 assembly (`.ASM`, `.MAC`, `.Z80`)
   on CP/M disks.
+- Show the name of the disk being booted for its thumbnail in the status bar.
 
 #### CassoCli
 
@@ -141,6 +142,8 @@ Entries before versioning was introduced use dates only.
   firmware hides the card's ROM.
 - GH #52: Skip the operand bytes of undocumented 6502 opcodes that Casso didn't
   support. They used to run as instructions.
+- Fix lost network settings and switches on a card put in an empty slot.
+- Fix a heap corruption crash when two machines start at the same time.
 
 #### Casso Explorer
 
@@ -173,6 +176,8 @@ Entries before versioning was introduced use dates only.
 - Fix a capture of a copy-protected disk, such as Lode Runner, that
   occasionally replaced a stretch of repeated data with zero bits and failed
   to boot.
+- Fix captures that replaced good sectors near a damaged part of a track with
+  zero bits, as on Ultima III's player disk.
 - Open, and copy files to, 3.5-inch WOZ images.
 - Don't change a 2IMG image that is marked as locked.
 - Fix a ProDOS 2.4.3 disk that failed to boot after a file on it was deleted.
@@ -181,6 +186,36 @@ Entries before versioning was introduced use dates only.
   blinked while the mouse moved.
 - Place the caret before the extension when renaming starts.
 - Fix missing text in the preview of a CP/M source file that contains tabs.
+- Mark the Mockingboard speech demos as booted. A jump to itself, where a
+  program stops on purpose, no longer counts as stuck.
+- Stop marking a program as stuck when it waits in a short loop that reads
+  a card or draws on the screen.
+- Report that a disk didn't boot when its program crashed: it ran from the
+  screen or the stack, ran undocumented instructions, or restarted the boot.
+- Mark a boot as unclear, not failed, when the only sign of a crash is a short
+  loop at the end. Report the monitor's ERR message as a failed boot.
+- Type a space at the end of an unclear boot, and mark the disk booted when its
+  program reads the key and responds. The thumbnail is the screen from before
+  the key.
+- Mark a blank disk, a data disk whose first sector is empty, and a game's data
+  disk that prompts for another disk as not bootable.
+- Fix boot checks of 800K and hard disk images that failed with no machine
+  when two ran at once.
+- Mark Apple ///, Apple IIgs, and CP/M disks as not tested without booting
+  them, since Casso doesn't emulate the machine or card they need.
+- Check disks again whose saved boot results came from an older version of
+  the boot check, instead of showing the old result.
+- Return the Apple to its CassoLink screen when Casso Explorer reconnects after
+  a Full Send.
+- Preserve a disk image's modified time when saving its thumbnail, and stop
+  two copies of Casso Explorer from rewriting each other's thumbnails.
+- Fix scrolling to the end of a folder grouped by date.
+- Fix high CPU use and jerky window drags with a large file in the preview.
+- Stop the status bar shimmer while a transfer window is open.
+
+#### CassoCli
+
+- Don't change a 2IMG image marked as locked with a `disk` command.
 
 ## [1.34.2] - 2026-12-18
 
@@ -196,7 +231,6 @@ Entries before versioning was introduced use dates only.
 
 #### Casso Explorer
 
-- Show the name of the disk being booted for its thumbnail in the status bar.
 - Record the Casso version, its build commit and the CassoLink versions in a
   raw capture's WOZ metadata.
 - List a WOZ disk's Load at real speed setting in its preview.
@@ -246,29 +280,9 @@ Entries before versioning was introduced use dates only.
 - Turn Load at real speed on or off for a WOZ disk without a warning that
   the disk was modified outside Casso.
 - Boot Rocky's Boots and other disks protected the same way on the //c.
-- Fix a heap corruption crash when two machines start at the same time.
 
 #### Casso Explorer
 
-- Mark the Mockingboard speech demos as booted. A jump to itself, where a
-  program stops on purpose, no longer counts as stuck.
-- Stop marking a program as stuck when it waits in a short loop that reads
-  a card or draws on the screen.
-- Report that a disk didn't boot when its program crashed: it ran from the
-  screen or the stack, ran undocumented instructions, or restarted the boot.
-- Mark a boot as unclear, not failed, when the only sign of a crash is a short
-  loop at the end. Report the monitor's ERR message as a failed boot.
-- Type a space at the end of an unclear boot, and mark the disk booted when its
-  program reads the key and responds. The thumbnail is the screen from before
-  the key.
-- Mark a blank disk, a data disk whose first sector is empty, and a game's data
-  disk that prompts for another disk as not bootable.
-- Fix boot checks of 800K and hard disk images that failed with no machine
-  when two ran at once.
-- Mark Apple ///, Apple IIgs, and CP/M disks as not tested without booting
-  them, since Casso doesn't emulate the machine or card they need.
-- Check disks again whose saved boot results came from an older version of
-  the boot check, instead of showing the old result.
 - Fix raw captures of disks protected by timing bits, such as Rocky's Boots,
   that came out with the wrong zero bits and didn't boot. Capture such a disk
   again to fix its image.

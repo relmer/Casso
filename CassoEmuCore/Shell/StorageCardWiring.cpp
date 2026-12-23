@@ -686,6 +686,7 @@ void StorageCardWiring::WireLironCard (const SlotConfig & slot, LironCard & card
             m_host.GetRefs().startupFloppies.push_back ({ slot.slot, (int) card.GetDriveCount(), entry.image, std::format (L"Slot {}, drive {}", slot.slot, port + 1) });
         }
 
+        m_host.GetRefs().floppy35Drives.push_back (&drive->GetMechanism());
         card.AddDrive (std::move (drive));
     }
 

@@ -162,6 +162,78 @@ destructor's did-an-assert-fire check compiled out in Release, so those tests
 still execute the code under test but verify nothing about the assert; they
 would pass with the guard deleted. Run Debug before merging.
 
+## Running it on another machine
+
+`scripts/RunJob.ps1` runs a job on this machine or on a separate Windows build
+machine, whichever suits it, and returns the job's exit code:
+
+```powershell
+.\scripts\RunJob.ps1 debug      # build x64 Debug
+.\scripts\RunJob.ps1 release    # build x64 Release
+.\scripts\RunJob.ps1 analysis   # rebuild x64 Debug with code analysis
+.\scripts\RunJob.ps1 unit       # build, then the unit suite
+.\scripts\RunJob.ps1 asan       # the unit suite with AddressSanitizer
+.\scripts\RunJob.ps1 scenario   # build, then the scenario suite
+.\scripts\RunJob.ps1 gate       # RunMergeGate.ps1
+```
+
+`-Configuration` and `-Filter` work as they do for `RunTests.ps1`. Set the
+build machine once per clone with `git config casso.buildHost <ssh host>`.
+
+| Job | Where it runs |
+|---|---|
+| `debug`, or any filtered test run | here, or on the build machine when this one is busy or short of memory |
+| `release`, `analysis`, `unit`, `asan` | the build machine, or here when its wait is long and this machine is idle |
+| `scenario`, `gate` | the build machine |
+| any job that ran out of memory here | again on the build machine |
+| any job, when the build machine is unavailable | here |
+
+A long wait is about 10 minutes, estimated from the jobs in the queue. Idle means
+the CPU is at 50% or less, with 24 GB of memory and 60 GB of commit memory free.
+Only one of these jobs runs here at a time, and only if no program is running from
+the worktree. The choice is made once, when the job starts.
+
+Only an out-of-memory error from the compiler or linker causes a second run. Any
+other failure is the job's result. `-Where Here` or `-Where Remote` overrides the
+table.
+
+**A program built on the build machine is not copied back.** For one to run on this
+machine, use `Build.ps1`.
+
+### On the build machine
+
+`scripts/RunRemote.ps1` sends the job over SSH.
+
+The job runs on the working tree as it is, uncommitted and new files included.
+Nothing in the checkout changes, and there is no need to commit first. Of the
+ignored files, only test fixtures and disks are sent.
+
+**Exit code 125 means there is no result.** The machine was off, the connection
+dropped, or the job was canceled. It is not a test failure, and never a pass:
+exit code 0 requires a result file for the exact snapshot that was sent, and at
+least one test for a test job.
+
+The machine has a build lane and a test lane, so one job can build while
+another tests. A job uses the build lane, then the test lane. The merge gate
+takes a lane for one step at a time, so other jobs can run between its steps.
+Each lane runs jobs in order, and two jobs from one worktree never overlap.
+
+Each worktree has a work folder on the machine, so its next build is
+incremental. Ctrl+C cancels a job. `scripts/ShowJobQueue.ps1` lists the active
+and recent jobs.
+
+**Check the SKIPPED count.** Without CiderPress II, MAME or a test disk, some
+tests check nothing and are reported as passed. The script copies those from
+this machine, along with `Documents\Casso Disks` and the disks in Downloads that
+tests read. It prints how many tests logged SKIPPED or are ignored with
+`TEST_IGNORE`, and lists them in `skipped.txt` beside the logs.
+
+The machine needs an SSH server with PowerShell 7 as its default shell, Git, and
+Visual Studio 2026 with the C++ desktop workload, the ARM64 tools and
+AddressSanitizer. CiderPress II needs the .NET 8 runtime there, and the search
+tests fail when File Explorer hides file extensions. Everything is stored in
+`D:\casso`.
+
 ## Where a build keeps its data
 
 A build that is not an official release stores every file it reads and writes in

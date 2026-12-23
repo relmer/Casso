@@ -48,7 +48,11 @@ public:
     HRESULT  LoadState     (StateReader & reader) override { return m_media.LoadState (reader); }
     HRESULT  CopyForReplay (ReplayBlockMedia & outCopy) override { return m_media.CopyForReplay (outCopy); }
     bool     IsInMemory    () const override { return m_isInMemory; }
-    HRESULT  ReturnToFile  (IDiskFileIo & fileIo) override;
+    HRESULT  ReturnToFile  (IDiskFileIo & fileIo, bool isFileChanged) override;
+
+    //  A ProDOS-order file, whatever the first one's format was.
+    HRESULT  SaveToNewFile    (IDiskFileIo & fileIo, const std::string & path) override;
+    bool     HasChangedOnHost () override { return m_media.HasChangedOnHost(); }
 
 private:
     BlockDeviceMedia  m_media;
