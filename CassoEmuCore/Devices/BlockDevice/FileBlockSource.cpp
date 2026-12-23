@@ -27,6 +27,22 @@ FileBlockSource::FileBlockSource (std::unique_ptr<BlockImageFile> file) :
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  FileBlockSource
+//
+////////////////////////////////////////////////////////////////////////////////
+
+FileBlockSource::FileBlockSource (std::unique_ptr<BlockImageFile> file, std::map<uint32_t, std::vector<Byte>> originals) :
+    m_file     (std::move (file)),
+    m_original (std::move (originals))
+{
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  ~FileBlockSource
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -207,33 +223,73 @@ bool FileBlockSource::HasChangedOnHost()
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  FileBlockSource::GetAttachedBlocks
+//  FileBlockSource::GetFileIdentity
+//
+////////////////////////////////////////////////////////////////////////////////
+
+ImageIdentity FileBlockSource::GetFileIdentity() const
+{
+    return ImageIdentity { m_file->GetStamp(), true };
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  FileBlockSource::CopyAttachedBlocks
 //
 //  The blocks now, with each written block's content before its first write
-//  put back. Made once and shared by every copy after.
+//  put back.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT FileBlockSource::CopyAttachedBlocks (std::vector<Byte> & outBlocks)
+{
+    constexpr size_t  kBlockBytes = BlockDeviceMedia::kBlockBytes;
+    HRESULT           hr          = S_OK;
+    uint32_t          count       = m_file->GetBlockCount();
+
+
+
+    outBlocks.assign ((size_t) count * kBlockBytes, 0);
+
+    hr = m_file->GetStore().ReadBlocks (0, count, outBlocks);
+    CHR (hr);
+
+    for (const auto & [block, original] : m_original)
+    {
+        std::copy (original.begin(), original.end(), outBlocks.begin() + (ptrdiff_t) ((size_t) block * kBlockBytes));
+    }
+
+Error:
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  FileBlockSource::GetAttachedBlocks
+//
+//  Made once and shared by every copy after.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 HRESULT FileBlockSource::GetAttachedBlocks (std::shared_ptr<const std::vector<Byte>> & outBlocks)
 {
-    constexpr size_t   kBlockBytes = BlockDeviceMedia::kBlockBytes;
-    HRESULT            hr          = S_OK;
-    uint32_t           count       = m_file->GetBlockCount();
+    HRESULT            hr     = S_OK;
     std::vector<Byte>  blocks;
 
 
 
     if (m_attachedBlocks == nullptr)
     {
-        blocks.assign ((size_t) count * kBlockBytes, 0);
-
-        hr = m_file->GetStore().ReadBlocks (0, count, blocks);
+        hr = CopyAttachedBlocks (blocks);
         CHR (hr);
-
-        for (const auto & [block, original] : m_original)
-        {
-            std::copy (original.begin(), original.end(), blocks.begin() + (ptrdiff_t) ((size_t) block * kBlockBytes));
-        }
 
         m_attachedBlocks = std::make_shared<const std::vector<Byte>> (std::move (blocks));
     }
@@ -243,3 +299,8 @@ HRESULT FileBlockSource::GetAttachedBlocks (std::shared_ptr<const std::vector<By
 Error:
     return hr;
 }
+
+
+
+
+

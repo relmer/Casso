@@ -2067,6 +2067,7 @@
     </ClCompile>
     <ClCompile Include="Devices\BlockDevice\BlockDeviceCatalog.cpp" />
     <ClCompile Include="Devices\BlockDevice\BlockDeviceMedia.cpp" />
+    <ClCompile Include="Devices\BlockDevice\BlockDeviceMediaRestore.cpp" />
     <ClCompile Include="Devices\BlockDevice\BlockWriteLog.cpp" />
     <ClCompile Include="Devices\BlockDevice\FileBlockSource.cpp" />
     <ClCompile Include="Devices\BlockDevice\MemoryBlockSource.cpp" />
@@ -3255,6 +3256,7 @@
     <ClInclude Include="Devices\Disk\ImageIdentity.h" />
     <ClInclude Include="Devices\Disk\StateLoadKind.h" />
     <ClInclude Include="Devices\Disk\ChangePrompt.h" />
+    <ClInclude Include="Devices\Disk\ISavedImageDrive.h" />
     <ClInclude Include="Devices\Disk\PackedImage.h" />
     <ClInclude Include="Devices\Disk\PreservedCopy.h" />
     <ClInclude Include="Devices\Disk\SavedImage.h" />

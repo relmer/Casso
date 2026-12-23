@@ -999,7 +999,7 @@ public:
 
 
     //  Each image, of the same kind and in the same drive, with its file's
-    //  identity and flags. A parse leaves it packed.
+    //  identity and flags. After a parse it is packed.
     TEST_METHOD (DiskImagesAreReadBack)
     {
         MachineStateContents  saved   = MakeContentsWithImages();

@@ -2,6 +2,9 @@
 
 #include "PreservedCopy.h"
 
+#include "Devices/Disk/Archives/ContainerPath.h"
+#include "Devices/Disk/IDiskFileIo.h"
+
 
 
 
@@ -102,3 +105,57 @@ std::string PreservedCopy::MakeStamp (time_t when)
 
     return std::string (text);
 }
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  PreservedCopy::FindPathBeside
+//
+//  The extension is replaced as text, since the path is UTF-8.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT PreservedCopy::FindPathBeside (
+    IDiskFileIo       & fileIo,
+    const std::string & imagePath,
+    const std::string & extension,
+    std::string       & outPath)
+{
+    constexpr std::string_view  kStem     = "disk";
+    HRESULT                     hr        = S_OK;
+    std::string                 base      = imagePath.substr (0, imagePath.find (ContainerPath::kPathSeparator));
+    std::string                 blank     = std::string (kStem) + extension;
+    std::string                 stamp     = MakeStamp (time (nullptr));
+    std::string                 candidate;
+    size_t                      slash     = base.find_last_of ("\\/");
+    size_t                      dot       = base.find_last_of ('.');
+    bool                        hasName   = false;
+
+
+
+    if (dot != std::string::npos && (slash == std::string::npos || dot > slash + 1))
+    {
+        base.resize (dot);
+    }
+
+    for (int attempt = 0; !hasName && attempt < kMaxAttempts; attempt++)
+    {
+        candidate = base + MakePath (blank, stamp, attempt).substr (kStem.size());
+        hasName   = !fileIo.Exists (candidate);
+    }
+
+    CBREx (hasName, HRESULT_FROM_WIN32 (ERROR_FILE_EXISTS));
+
+    outPath = candidate;
+
+Error:
+    return hr;
+}
+
+
+
+
+

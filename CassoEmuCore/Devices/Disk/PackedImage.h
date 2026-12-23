@@ -18,7 +18,7 @@
 
 struct PackedImage
 {
-    //  A larger image isn't saved, and a stream that claims one isn't
+    //  A larger image isn't saved, and a stream with a larger size isn't
     //  unpacked, so a damaged size can't request gigabytes.
     static constexpr uint64_t  kMaxImageBytes = 512ull * 1024 * 1024;
 

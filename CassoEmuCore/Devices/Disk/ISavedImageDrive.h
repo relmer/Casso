@@ -1,0 +1,59 @@
+#pragma once
+
+#include "Pch.h"
+
+#include "Devices/Disk/IDiskImage.h"
+
+class IDiskFileIo;
+struct SavedImage;
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ISavedImageDrive
+//
+//  A hard disk or 3.5-inch drive whose whole image is saved in a machine
+//  state. A load goes in this order: BeginRestore, MountSaved when the state
+//  has an image for the drive, the machine's state loaded over it, then
+//  CommitRestore or, after a failure, UndoRestore. No file is read or written
+//  up to there. ReturnSavedToFile then puts the disk back on its file.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+class ISavedImageDrive
+{
+public:
+    virtual ~ISavedImageDrive() = default;
+
+    virtual bool                 HasImage     () const = 0;
+    virtual const std::string  & GetImagePath () const = 0;
+
+    //  The disk, without its slot and drive. Its image is packed once, and
+    //  again only after the image changes.
+    virtual HRESULT  SaveImage     (SavedImage & outImage) = 0;
+
+    //  Sets the disk aside, which empties the drive. UndoRestore puts it back
+    //  as it was, on its file. CommitRestore releases it without writing its
+    //  file, so the caller flushes it first.
+    virtual void     BeginRestore  () = 0;
+    virtual void     UndoRestore   () = 0;
+    virtual void     CommitRestore () = 0;
+
+    //  The state's disk in the drive, in memory. `content` is its unpacked
+    //  image.
+    virtual HRESULT  MountSaved    (const SavedImage & saved, std::shared_ptr<const std::vector<Byte>> content) = 0;
+
+    //  The state's disk back on its file. When the file is as it was at the
+    //  save, the disk's unflushed writes are written to it. When the file
+    //  changed and doesn't have the disk's contents, nothing is written, and
+    //  this fails with STG_E_NOTCURRENT. After any failure the disk is in
+    //  memory.
+    virtual HRESULT  ReturnSavedToFile (IDiskFileIo & fileIo, const WriteProtectInfo & hostProtect, bool hasUnflushedWrites) = 0;
+
+    //  A disk in memory saved to a new file beside its file, which its writes
+    //  go to from then on.
+    virtual HRESULT  SaveBesideFile    (IDiskFileIo & fileIo, std::string & outNewPath) = 0;
+};

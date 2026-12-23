@@ -2,7 +2,6 @@
 
 #include "Core/StateReader.h"
 #include "Core/StateWriter.h"
-#include "Devices/Disk/Archives/ContainerPath.h"
 #include "Devices/Disk/DiskImage.h"
 #include "Devices/Disk/IDiskFileIo.h"
 #include "Devices/Disk/PreservedCopy.h"
@@ -354,44 +353,24 @@ Error:
 //
 //  SaveBesideFile
 //
-//  The path is UTF-8, so the extension is replaced as text. A block image is
-//  saved in ProDOS order, and an image inside another file is saved beside that
-//  file.
+//  A block image is saved in ProDOS order.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 HRESULT Sony35Drive::SaveBesideFile (IDiskFileIo & fileIo, std::string & outNewPath)
 {
-    constexpr std::string_view  kStem     = "disk";
-    HRESULT                     hr        = S_OK;
-    std::string                 path      = GetImagePath();
-    std::string                 base      = path.substr (0, path.find (ContainerPath::kPathSeparator));
-    std::string                 blank     = std::string (kStem) + (m_disk->IsWoz() ? ".woz" : ".po");
-    std::string                 stamp     = PreservedCopy::MakeStamp (time (nullptr));
-    std::string                 candidate;
-    size_t                      slash     = base.find_last_of ("\\/");
-    size_t                      dot       = base.find_last_of ('.');
-    bool                        hasName   = false;
+    HRESULT      hr   = S_OK;
+    std::string  path;
 
 
 
-    if (dot != std::string::npos && (slash == std::string::npos || dot > slash + 1))
-    {
-        base.resize (dot);
-    }
-
-    for (int attempt = 0; !hasName && attempt < PreservedCopy::kMaxAttempts; attempt++)
-    {
-        candidate = base + PreservedCopy::MakePath (blank, stamp, attempt).substr (kStem.size());
-        hasName   = !fileIo.Exists (candidate);
-    }
-
-    CBREx (hasName, HRESULT_FROM_WIN32 (ERROR_FILE_EXISTS));
-
-    hr = m_disk->SaveToNewFile (fileIo, candidate);
+    hr = PreservedCopy::FindPathBeside (fileIo, GetImagePath(), m_disk->IsWoz() ? ".woz" : ".po", path);
     CHR (hr);
 
-    outNewPath = candidate;
+    hr = m_disk->SaveToNewFile (fileIo, path);
+    CHR (hr);
+
+    outNewPath = path;
 
 Error:
     return hr;

@@ -1404,6 +1404,7 @@
     <ClCompile Include="BlockDeviceTests\BlockDeviceEventRingTests.cpp" />
     <ClCompile Include="BlockDeviceTests\BlockDeviceMediaTests.cpp" />
     <ClCompile Include="BlockDeviceTests\BlockSourceTests.cpp" />
+    <ClCompile Include="BlockDeviceTests\SavedBlockImageTests.cpp" />
     <ClCompile Include="BlockDeviceTests\BlockWriteLogTests.cpp" />
     <ClCompile Include="BlockDeviceTests\BlockMediaKeyframeTests.cpp" />
     <ClCompile Include="BlockDeviceTests\DriveRuleMountAgreementTests.cpp" />
