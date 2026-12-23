@@ -164,6 +164,8 @@
     <ClCompile Include="EmuTests\IntRangeTests.cpp" />
     <ClCompile Include="EmuTests\DiskCommandTextTests.cpp" />
     <ClCompile Include="EmuTests\DiskCommandFileTests.cpp" />
+    <ClCompile Include="EmuTests\DiskCommandCatalogTests.cpp" />
+    <ClCompile Include="EmuTests\DiskCommandBootTests.cpp" />
     <ClCompile Include="EmuTests\DiskFilePayloadTests.cpp" />
     <ClCompile Include="Pch.cpp">
       <PrecompiledHeader Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">Create</PrecompiledHeader>
@@ -687,6 +689,7 @@
     <ClCompile Include="CassoExplorer\CassoExplorerDropTests.cpp" />
     <ClCompile Include="CassoExplorer\ArchiveProbeTests.cpp" />
     <ClCompile Include="CassoExplorer\FileContentsTextTests.cpp" />
+    <ClCompile Include="CassoExplorer\FolderSearchMatchTests.cpp" />
     <ClCompile Include="CassoExplorer\CassoExplorerSourcePreviewTests.cpp" />
     <ClCompile Include="CassoExplorer\LanguageSyntaxTests.cpp" />
     <ClCompile Include="CassoExplorer\CassoExplorerShellIconsTests.cpp" />
@@ -1039,6 +1042,7 @@
     <ClCompile Include="UiTests\ChromeBandLayoutTests.cpp" />
     <ClCompile Include="UiTests\ChromeStatusBarTests.cpp" />
     <ClCompile Include="UiTests\DeskSceneModelTests.cpp" />
+    <ClCompile Include="UiTests\DeskModelResourceTests.cpp" />
     <ClCompile Include="UiTests\PrinterSceneModelTests.cpp" />
     <ClCompile Include="UiTests\DeskSceneRecorderTests.cpp" />
     <ClCompile Include="UiTests\DeskSceneHitTesterTests.cpp" />
@@ -1248,6 +1252,9 @@
     <ClInclude Include="EmuTests\FixtureProvider.h" />
     <ClInclude Include="EmuTests\PartitionCard.h" />
     <ClInclude Include="EmuTests\BlockCountRig.h" />
+    <ClInclude Include="EmuTests\CatalogDiskBuilder.h" />
+    <ClInclude Include="EmuTests\SparseBlockStore.h" />
+    <ClInclude Include="EmuTests\SparseHfsDisk.h" />
     <ClInclude Include="CassoLink\CassoLinkCaptures.h" />
     <ClInclude Include="CassoLink\InMemoryCassoLinkFolder.h" />
     <ClInclude Include="CassoLink\ScriptedCassetteAudio.h" />
@@ -1307,6 +1314,7 @@
     <ClInclude Include="UiTests\FakeTextSelectionRange.h" />
     <ClInclude Include="UiTests\FakeTextViewport.h" />
     <ClInclude Include="CassoExplorer\FakeProcessLauncher.h" />
+    <ClInclude Include="CassoExplorer\FakeSearchFolder.h" />
     <ClInclude Include="EmuTests\MemoryProbeHelpers.h" />
     <ClInclude Include="Dxui\MockDxuiControl.h" />
     <ClInclude Include="Dxui\MockDxuiPainter.h" />
