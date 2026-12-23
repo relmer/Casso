@@ -39,7 +39,7 @@ tool:
 flowchart TD
     Casso["<b>Casso.exe</b><br/>the emulator<br/>no code: links CassoEmuCore.lib,<br/>adds resources"]
     Cli["<b>CassoCli.exe</b><br/>assembler, disk tool, run<br/>no code: links CassoEmuCore.lib"]
-    UT["<b>UnitTest.dll</b>"]
+    UT["<b>UnitTest.dll</b><br/><b>MachineTests.dll</b>"]
     ST["<b>ScenarioTests.dll</b><br/>boots real software"]
     Mesh["<b>MeshCreator.exe</b><br/>bakes the desk-scene meshes at build time"]
 
@@ -71,6 +71,7 @@ flowchart TD
 | **Casso** | `Casso.exe` | no code: links `CassoEmuCore.lib` and adds the resources |
 | **CassoCli** | `CassoCli.exe` | no code: links `CassoEmuCore.lib` for the assembler, disk tool and `run` |
 | **UnitTest** | `UnitTest.dll` | MS Native CppUnitTest; links all three libraries |
+| **MachineTests** | `MachineTests.dll` | the tests under `UnitTest/` that run an emulated machine; links all three libraries |
 | **ScenarioTests** | `ScenarioTests.dll` | boots real software and checks its guest-visible results |
 | **MeshCreator** | `MeshCreator.exe` | bakes the desk scene's OBJ models into the blobs the emulator loads; runs at build time |
 

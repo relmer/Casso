@@ -1,21 +1,22 @@
 <#
 .SYNOPSIS
-    Runs a test DLL as several vstest.console processes at once, one per
-    shard of its test classes, and fails if any shard fails.
+    Runs one or more test DLLs as several vstest.console processes at once,
+    one per shard of their test classes, and fails if any shard fails.
 
 .DESCRIPTION
     vstest.console runs the tests in one DLL on one thread; /Parallel only
     runs separate DLLs side by side. CI's 4-core runners spent most of the
     test step with three cores idle. This lists the tests, splits the test
     classes into -Shards groups, and runs one vstest.console per group with
-    a /TestCaseFilter that selects those classes.
+    a /TestCaseFilter that selects those classes. Classes from several DLLs
+    are dealt out together, and a shard runs only the DLLs its classes are in.
 
     Classes are dealt out longest first to the shard with the least predicted
     time so far. A test's predicted time is its seconds in the last passing run
-    of the same DLL and configuration, which that run saved to
-    %TEMP%\CassoTestTimes\<Dll>-<Config>.csv. A test with no record costs the
-    median recorded time, so with no record at all the shards are balanced by
-    test count. A class always runs whole in one process, so its
+    of the same DLLs and configuration, which that run saved to
+    %TEMP%\CassoTestTimes\<Dll>-<Config>.csv, where <Dll> is the first DLL. A
+    test with no record costs the median recorded time, so with no record at
+    all the shards are balanced by test count. A class always runs whole in one process, so its
     CLASS_INITIALIZE and any state its methods share are not split.
     Predicted and actual seconds per shard are printed after the run.
 
@@ -24,7 +25,8 @@
     every filter, fails the run.
 
 .PARAMETER TestDll
-    The test DLL to run.
+    The test DLLs to run, separated by commas. The totals and the CSV are
+    for all of them together.
 
 .PARAMETER Shards
     How many vstest.console processes. Default: the logical core count.
@@ -57,11 +59,11 @@
     Default: <Dll>-<Config>-<time>.
 
 .EXAMPLE
-    .\RunTestShards.ps1 -TestDll x64\Debug\UnitTest.dll
+    .\RunTestShards.ps1 -TestDll x64\Debug\UnitTest.dll, x64\Debug\MachineTests.dll
 #>
 param(
     [Parameter(Mandatory = $true)]
-    [string]$TestDll,
+    [string[]]$TestDll,
 
     [int]$Shards = [Environment]::ProcessorCount,
 
@@ -80,9 +82,9 @@ param(
 
 $ErrorActionPreference = 'Stop'
 
-$TestDll  = (Resolve-Path $TestDll).Path
+$TestDll  = @($TestDll | ForEach-Object { (Resolve-Path -LiteralPath $_).Path })
+$dllNames = ($TestDll | ForEach-Object { Split-Path $_ -Leaf }) -join ' and '
 $workDir  = Join-Path ([System.IO.Path]::GetTempPath()) "CassoTestShards-$PID"
-$listPath = Join-Path $workDir 'tests.txt'
 
 New-Item -ItemType Directory -Force $workDir | Out-Null
 
@@ -94,35 +96,61 @@ New-Item -ItemType Directory -Force $ResultsDirectory | Out-Null
 
 #  Where the last passing run's per-test times are kept.
 $timesDir  = Join-Path ([System.IO.Path]::GetTempPath()) 'CassoTestTimes'
-$timesPath = Join-Path $timesDir ('{0}-{1}.csv' -f [System.IO.Path]::GetFileNameWithoutExtension($TestDll), (Split-Path (Split-Path $TestDll -Parent) -Leaf))
+$baseName  = '{0}-{1}' -f [System.IO.Path]::GetFileNameWithoutExtension($TestDll[0]), (Split-Path (Split-Path $TestDll[0] -Parent) -Leaf)
+$timesPath = Join-Path $timesDir "$baseName.csv"
 
 if (-not $RunName) {
-    $RunName = '{0}-{1}-{2}' -f [System.IO.Path]::GetFileNameWithoutExtension($TestDll), (Split-Path (Split-Path $TestDll -Parent) -Leaf), (Get-Date -Format 'HHmmss')
+    $RunName = '{0}-{1}' -f $baseName, (Get-Date -Format 'HHmmss')
 }
 
 $trxDir = Join-Path $ResultsDirectory $RunName
 
 #  The listing applies a filter the same way a run does, so the shards' totals
-#  can be checked against it.
-$listArgs = @($TestDll, '/ListFullyQualifiedTests', "/ListTestsTargetPath:$listPath")
+#  can be checked against it. Each DLL is listed separately, so the DLLs each
+#  class is in are known.
+$allTests  = @()
+$dllsOf    = @{}
+$emptyDlls = @()
 
-if ($Filter) {
-    $listArgs += "/TestCaseFilter:$Filter"
+foreach ($dll in $TestDll) {
+    $listPath = Join-Path $workDir ([System.IO.Path]::GetFileNameWithoutExtension($dll) + '-tests.txt')
+    $listArgs = @($dll, '/ListFullyQualifiedTests', "/ListTestsTargetPath:$listPath")
+
+    if ($Filter) {
+        $listArgs += "/TestCaseFilter:$Filter"
+    }
+
+    & $VSTestPath @listArgs | Out-Null
+
+    if ($LASTEXITCODE -ne 0 -or -not (Test-Path $listPath)) {
+        throw "Listing the tests in $dll failed."
+    }
+
+    #  Tests with the OnDemand_ prefix run only from a filter, so they
+    #  are left out of the shards and out of the count. With a filter, they are
+    #  listed when it matches them.
+    $dllTests = @(Get-Content $listPath | Where-Object { $_ -match '::' -and ($Filter -or $_ -notmatch '::OnDemand_') })
+
+    if ($dllTests.Count -eq 0) {
+        $emptyDlls += $dll
+    }
+
+    foreach ($className in ($dllTests | ForEach-Object { $_.Substring(0, $_.LastIndexOf('::')) } | Sort-Object -Unique)) {
+        $dllsOf[$className] = @($dllsOf[$className] | Where-Object { $_ }) + $dll
+    }
+
+    $allTests += $dllTests
 }
-
-& $VSTestPath @listArgs | Out-Null
-
-if ($LASTEXITCODE -ne 0 -or -not (Test-Path $listPath)) {
-    throw "Listing the tests in $TestDll failed."
-}
-
-#  Tests whose names start with OnDemand_ run only when asked for, so they are
-#  left out of the shards and out of the count. With a filter, they are
-#  listed when it matches them.
-$allTests = @(Get-Content $listPath | Where-Object { $_ -match '::' -and ($Filter -or $_ -notmatch '::OnDemand_') })
 
 if ($allTests.Count -eq 0) {
-    Write-Host ($Filter ? "No tests in $TestDll match $Filter." : "No tests found in $TestDll.") -ForegroundColor Red
+    Write-Host ($Filter ? "No tests in $dllNames match $Filter." : "No tests found in $dllNames.") -ForegroundColor Red
+    exit 1
+}
+
+#  A filter often matches tests in one DLL only. Without a filter, a DLL with
+#  no tests is a broken build.
+if (-not $Filter -and $emptyDlls.Count -gt 0) {
+    Write-Host "No tests found in $($emptyDlls -join ', ')." -ForegroundColor Red
     exit 1
 }
 
@@ -213,7 +241,7 @@ foreach ($class in $classes) {
     $shardCost[$target]  += $class.Cost
 }
 
-Write-Host ("{0} tests in {1} classes, {2} shards ({3})" -f $allTests.Count, $byClass.Count, $shardCount, ($recorded.Count -gt 0 ? "balanced by times in $timesPath" : 'no recorded times, balanced by count'))
+Write-Host ("{0} tests in {1} classes in {2}, {3} shards ({4})" -f $allTests.Count, $byClass.Count, $dllNames, $shardCount, ($recorded.Count -gt 0 ? "balanced by times in $timesPath" : 'no recorded times, balanced by count'))
 
 #
 #  One vstest.console per shard. The filter selects each class by the
@@ -222,10 +250,10 @@ Write-Host ("{0} tests in {1} classes, {2} shards ({3})" -f $allTests.Count, $by
 #
 $processes = @()
 
-function Start-Shard ($shardIndex, $shardFilter)
+function Start-Shard ($shardIndex, $shardFilter, $shardDlls)
 {
     $logPath    = Join-Path $workDir "shard$shardIndex.log"
-    $vstestArgs = @("`"$TestDll`"", "`"/TestCaseFilter:$shardFilter`"", "`"/ResultsDirectory:$trxDir`"", "/Logger:trx;LogFileName=shard$shardIndex.trx", '--', "RunConfiguration.TestSessionTimeout=$($TimeoutMinutes * 60000)")
+    $vstestArgs = @($shardDlls | ForEach-Object { "`"$_`"" }) + @("`"/TestCaseFilter:$shardFilter`"", "`"/ResultsDirectory:$trxDir`"", "/Logger:trx;LogFileName=shard$shardIndex.trx", '--', "RunConfiguration.TestSessionTimeout=$($TimeoutMinutes * 60000)")
 
     return Start-Process -FilePath $VSTestPath -ArgumentList $vstestArgs -NoNewWindow -PassThru `                         -RedirectStandardOutput $logPath -RedirectStandardError "$logPath.err"
 }
@@ -237,12 +265,15 @@ for ($i = 0; $i -lt $shardCount; $i++) {
     $byName = ($shardNames[$i] | ForEach-Object { "FullyQualifiedName~$($_)::" }) -join '|'
     $shard  = $Filter ? "($byName)&($Filter)" : "($byName)&FullyQualifiedName!~OnDemand_"
 
+    $dlls   = @($shardNames[$i] | ForEach-Object { $dllsOf[$_] } | Sort-Object -Unique)
+
     $processes += [pscustomobject]@{
         Index      = $i
+        Dlls       = $dlls
         Expected   = $shardTests[$i]
         Log        = Join-Path $workDir "shard$i.log"
         Filter     = $shard
-        Process    = Start-Shard $i $shard
+        Process    = Start-Shard $i $shard $dlls
         Attempts   = 1
         Stalled    = $false
         LastLength = -1
@@ -310,7 +341,7 @@ while (@($processes | Where-Object { -not $_.Process.HasExited }).Count -gt 0) {
         }
 
         $p.Attempts++
-        $p.Process    = Start-Shard $p.Index $p.Filter
+        $p.Process    = Start-Shard $p.Index $p.Filter $p.Dlls
         $p.LastLength = -1
         $p.LastCpu    = 0.0
         $p.LastChange = Get-Date
@@ -320,6 +351,7 @@ while (@($processes | Where-Object { -not $_.Process.HasExited }).Count -gt 0) {
 $failed      = $false
 $totalRun    = 0
 $totalPass   = 0
+$totalSkip   = 0
 $failedNames = @()
 
 foreach ($p in $processes) {
@@ -332,8 +364,14 @@ foreach ($p in $processes) {
     $total     = $totalHit  ? [int] $totalHit.Matches[0].Groups[1].Value  : 0
     $passed    = $passedHit ? [int] $passedHit.Matches[0].Groups[1].Value : 0
 
+    #  A test marked TEST_IGNORE is reported as skipped, not failed, as the
+    #  serial run treats it.
+    $skipLine = $log | Select-String '^\s*Skipped:\s*(\d+)' | Select-Object -Last 1
+    $skipped  = ($null -ne $skipLine) ? [int]$skipLine.Matches.Groups[1].Value : 0
+
     $totalRun  += $total
     $totalPass += $passed
+    $totalSkip += $skipped
 
     #  Failed tests are listed again after the totals.
     $failedNames += $log | Select-String '^\s*Failed\s+(\S+)' | ForEach-Object { $_.Matches[0].Groups[1].Value }
@@ -347,21 +385,21 @@ foreach ($p in $processes) {
         $log | ForEach-Object { Write-Host $_ }
     }
 
-    if ($p.Process.ExitCode -ne 0 -or $total -ne $p.Expected -or $passed -ne $total -or $asanHit -or $p.Stalled) {
+    if ($p.Process.ExitCode -ne 0 -or $total -ne $p.Expected -or $passed + $skipped -ne $total -or $asanHit -or $p.Stalled) {
         $status = 'FAILED'
         $failed = $true
     }
 
     $retried = $p.Attempts -gt 1 ? "  (run $($p.Attempts) times after a stall)" : ''
 
-    Write-Host ("Shard {0}: {1} of {2} listed tests run, {3} passed, exit {4}  {5}{6}" -f $p.Index, $total, $p.Expected, $passed, $p.Process.ExitCode, $status, $retried)
+    Write-Host ("Shard {0}: {1} of {2} listed tests run, {3} passed, {4} skipped, exit {5}  {6}{7}" -f $p.Index, $total, $p.Expected, $passed, $skipped, $p.Process.ExitCode, $status, $retried)
 
     if ($status -ne 'OK' -and -not $asanHit) {
         $log | Select-String -Pattern '^\s*Failed |Error Message' -Context 0, 2 | ForEach-Object { Write-Host $_ }
     }
 }
 
-Write-Host ("Total: {0} of {1} tests run, {2} passed" -f $totalRun, $allTests.Count, $totalPass)
+Write-Host ("Total: {0} of {1} tests run, {2} passed, {3} skipped" -f $totalRun, $allTests.Count, $totalPass, $totalSkip)
 
 #  The shards' TRX files hold every test's outcome and duration. A shard
 #  whose test host crashed wrote none, and that fails the run.
