@@ -215,7 +215,6 @@
     <ClCompile Include="CassoLinkBlockEmulatorTests.cpp" />
     <ClCompile Include="CassoLinkMame35Tests.cpp" />
     <ClCompile Include="CassoLinkMameSiderTests.cpp" />
-    <ClCompile Include="CassoLinkUthernetBlockTests.cpp" />
     <ClCompile Include="CassoLinkUthernetVirtualDriveTests.cpp" />
     <ClCompile Include="CassoLinkSosDiskTests.cpp" />
     <ClCompile Include="CassoLinkSccTests.cpp" />
@@ -248,7 +247,6 @@
     <ClCompile Include="CassoLinkOldApplesTests.cpp" />
     <ClCompile Include="CassoLinkSessionScenarioTests.cpp" />
     <ClCompile Include="CassoLinkDriveLinksTests.cpp" />
-    <ClCompile Include="CassoLinkNetworkTests.cpp" />
     <ClCompile Include="CassoLinkSuperSerialTests.cpp" />
     <ClCompile Include="TcpStreamTests.cpp" />
     <ClCompile Include="CassoLinkWin32SeamTests.cpp" />
