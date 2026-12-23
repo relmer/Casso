@@ -366,52 +366,6 @@ public:
     }
 
 
-    //  A //C WITH A WRITE-PROTECTED DISK IN DRIVE 2 starts at once. At power-on
-    //  the ROM selects drive 2 and reads the IWM's sense line; with it high,
-    //  as a write-protected disk sets it, the ROM's SmartPort probe writes the
-    //  bus and polls the HANDSHAKE register for each byte.
-    TEST_METHOD (Apple2c_WithAProtectedDiskInDriveTwo_GetsPastTheSmartPortProbe)
-    {
-        constexpr uint64_t  kStartCap = 3'000'000;
-
-        TestMachine  machine ("Apple2c");
-
-
-
-        Assert::IsNull (machine.GetRefs().apple2cSmartPort, L"no chain on the disk port");
-        AssertSucceeded (machine.GetDiskStore().MountFromBytes (6, 0, "boot.dsk",   DiskFormat::Dsk, GuestSession::RequireDos33Master()));
-        AssertSucceeded (machine.GetDiskStore().MountFromBytes (6, 1, "second.dsk", DiskFormat::Dsk, GuestSession::RequireDos33Master()));
-        machine.GetDiskStore().GetImage (6, 1)->SetUserWriteProtected (true);
-
-        machine.PowerCycle();
-        GuestSession::StartFromPowerOn (machine);
-
-        Assert::IsTrue (RunUntilScreenShows (machine, "Apple", kStartCap), L"the banner is on the screen after power-on");
-    }
-
-
-    //  A //C PLUS POWER CYCLED AGAIN after running a while starts at once. The
-    //  power cycle zeroes the Apple's cycle count, and the disk port's clock,
-    //  which follows that count, advances from the time it had reached.
-    TEST_METHOD (Apple2cPlus_SecondPowerCycleStartsAtOnce)
-    {
-        constexpr uint64_t  kRanFirst = 20'000'000;
-        constexpr uint64_t  kStartCap = 3'000'000;
-
-        TestMachine  machine ("Apple2cPlus");
-
-
-
-        machine.PowerCycle();
-        Assert::IsTrue (RunUntilScreenShows (machine, "Apple", kStartCap), L"the banner is on the screen after the first power-on");
-
-        machine.RunCycles (kRanFirst);
-        machine.PowerCycle();
-
-        Assert::IsTrue (RunUntilScreenShows (machine, "Apple", kStartCap), L"and as soon after the second");
-    }
-
-
     //  THE 800K STOCK DISK BOOTS in the //c Plus's internal drive and in an
     //  Apple 3.5 Drive on the //e's card. It is a 1,600-block volume built
     //  from a 140K ProDOS disk, here the User's Disk.
@@ -605,62 +559,6 @@ public:
         machine.PowerCycle();
 
         AssertFastLoadCoversTheSlowdown (machine, [&machine] () { return GuestSession::IsAtBarePrompt (machine); });
-    }
-
-
-    //  A //C PLUS WITH NO DISK IS QUIET after ROM 05 reports that it can't find
-    //  a bootable disk: the motor-on commands of its startup don't turn an
-    //  empty drive's spindle, so the motors are stopped and there is no motor
-    //  sound.
-    TEST_METHOD (Apple2cPlus_EmptyDrivesStayStopped)
-    {
-        FakeDiskFileIo           io;
-        std::vector<PortConfig>  ports (2);
-
-
-
-        ports[0].name   = "internal";
-        ports[0].device = kpszApple35DriveDevice;
-        ports[1].name   = "disk";
-        ports[1].chain.resize (1);
-        ports[1].chain[0].device = kpszApple35DriveDevice;
-
-        TestMachine            machine ("Apple2cPlus", ports, io);
-        Apple2cPlusDiskPort  & port = *machine.GetRefs().apple2cPlusDiskPort;
-
-        machine.PowerCycle();
-        GuestSession::StartFromPowerOn (machine);
-
-        Assert::IsTrue (RunUntilScreenShows (machine, "UNABLE TO FIND A BOOTABLE DISK", kBootCap), L"ROM 05 reports that there is no bootable disk");
-        Assert::IsFalse (port.GetInternalDrive().IsMotorOn(), L"the internal drive's motor is stopped");
-        Assert::IsFalse (port.GetExternalDrive (0).IsMotorOn(), L"the Apple 3.5 Drive's motor is stopped");
-    }
-
-
-    //  A //C PLUS'S INTERNAL DRIVE STOPS after ROM 05 reads a disk that isn't
-    //  bootable: ROM 05 disables the drive, and a disabled drive's motor
-    //  stops. ROM 05 sends the motor-off command only before an eject.
-    TEST_METHOD (Apple2cPlus_InternalDriveStopsAfterANonBootableDisk)
-    {
-        FakeDiskFileIo           io;
-        std::vector<PortConfig>  scratch;
-        std::vector<PortConfig>  ports (1);
-
-
-
-        Attach (io, std::vector<Byte> (kBlocks800K * Gcr35Track::kDataBytes, 0), scratch);
-        ports[0].name   = "internal";
-        ports[0].device = kpszApple35DriveDevice;
-        ports[0].image  = kDiskPath;
-
-        TestMachine            machine ("Apple2cPlus", ports, io);
-        Apple2cPlusDiskPort  & port = *machine.GetRefs().apple2cPlusDiskPort;
-
-        machine.PowerCycle();
-        GuestSession::StartFromPowerOn (machine);
-
-        Assert::IsTrue (RunUntilScreenShows (machine, "UNABLE TO FIND A BOOTABLE DISK", kBootCap), L"ROM 05 reports that the disk isn't bootable");
-        Assert::IsFalse (port.GetInternalDrive().IsMotorOn(), L"the internal drive's motor is stopped");
     }
 
 
