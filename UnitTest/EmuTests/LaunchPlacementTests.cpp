@@ -619,6 +619,96 @@ public:
         Assert::AreEqual (0, plan.config.bootSlot);
     }
 
+    //  A Disk II card with a drive on its first connector only, and a //c
+    //  with nothing on its disk port, get a drive 2 for the second image.
+    TEST_METHOD (PlaceSecond_OnMachinesWithoutADrive2_AddsOne)
+    {
+        MachineConfig  saved = MakeIIe();
+        LaunchPlan     plan;
+
+
+
+        for (SlotConfig & slot : saved.slots)
+        {
+            if (slot.device == kpszDiskIiDevice)
+            {
+                slot.ports.resize (2);
+                slot.ports[0].device = kpszDiskIiDrive;
+            }
+        }
+
+        plan = LaunchPlacement::Place (MakeFacts (LaunchImageKind::Floppy525, 280), "C:\\a.dsk", StockMachines::GetDefault(), saved);
+        Assert::AreEqual (1, plan.config.AttachedDiskIiDriveCount());
+
+        LaunchPlacement::PlaceSecond (plan, MakeFacts (LaunchImageKind::Floppy525, 280), "C:\\b.dsk", StockMachines::GetDefault());
+        Assert::AreEqual (std::wstring(), plan.refusal);
+        Assert::AreEqual (std::string ("C:\\a.dsk"), plan.disk1Path);
+        Assert::AreEqual (std::string ("C:\\b.dsk"), plan.disk2Path);
+        Assert::AreEqual (2, plan.config.AttachedDiskIiDriveCount());
+
+        plan = LaunchPlacement::Place (MakeFacts (LaunchImageKind::Floppy525, 280), "C:\\a.dsk", *StockMachines::Find ("Apple2c"), MakeIIc (false));
+        plan.config.systemRom.romBankSize = 0x4000;
+        Assert::IsFalse (plan.config.IsDiskDriveAttached (6, 1));
+
+        LaunchPlacement::PlaceSecond (plan, MakeFacts (LaunchImageKind::ThirteenSector), "C:\\b.d13", *StockMachines::Find ("Apple2c"));
+        Assert::AreEqual (std::wstring(), plan.refusal);
+        Assert::AreEqual (std::string ("C:\\b.d13"), plan.disk2Path);
+        Assert::IsTrue   (plan.config.IsDiskDriveAttached (6, 1));
+    }
+
+    //  The //c's 5.25-inch drive goes after the 3.5-inch drives on the port.
+    TEST_METHOD (PlaceSecond_OnIIcWithAUniDisk_AddsTheDriveAfterIt)
+    {
+        MachineConfig  saved = MakeIIc (false);
+        PortConfig     uniDisk;
+        LaunchPlan     plan;
+
+
+
+        uniDisk.device = kpszUniDisk35Device;
+
+        for (PortConfig & port : saved.ports)
+        {
+            if (port.name == "disk")
+            {
+                port.chain.push_back (uniDisk);
+            }
+        }
+
+        plan = LaunchPlacement::Place (MakeFacts (LaunchImageKind::Floppy525, 280), "C:\\a.dsk", *StockMachines::Find ("Apple2c"), saved);
+        LaunchPlacement::PlaceSecond (plan, MakeFacts (LaunchImageKind::Floppy525, 280), "C:\\b.dsk", *StockMachines::Find ("Apple2c"));
+
+        Assert::AreEqual (std::wstring(), plan.refusal);
+        Assert::AreEqual ((size_t) 2, plan.config.FindPort ("disk")->chain.size());
+        Assert::AreEqual (std::string (kpszDiskIicDevice), plan.config.FindPort ("disk")->chain.back().device);
+    }
+
+    TEST_METHOD (PlaceSecond_WhereDrive2CantTakeIt_IsRefused)
+    {
+        struct Row { const char * machineId; LaunchImageKind first; LaunchImageKind second; const wchar_t * refusal; };
+
+        static constexpr Row  kRows[] =
+        {
+            { "Apple2eEnhanced", LaunchImageKind::Floppy525,    LaunchImageKind::FloppyBlocks, L"b.po can't go in drive 2. It isn't a 5.25-inch disk image." },
+            { "Apple2eEnhanced", LaunchImageKind::FloppyBlocks, LaunchImageKind::Floppy525,    L"b.po can't go in drive 2. The first image isn't a 5.25-inch disk image." },
+            { "Apple2cPlus",     LaunchImageKind::Floppy525,    LaunchImageKind::Floppy525,    L"b.po can't go in drive 2. The Apple //c Plus takes only one 5.25-inch drive." },
+        };
+
+
+
+        for (const Row & row : kRows)
+        {
+            const StockMachine  & machine = *StockMachines::Find (row.machineId);
+            LaunchPlan            plan    = LaunchPlacement::Place (MakeFacts (row.first, 1600), "C:\\a.po", machine, machine.hasSlots ? MakeIIe() : MakeIIc (true));
+
+
+
+            Assert::IsFalse (plan.IsRefused(), row.refusal);
+            LaunchPlacement::PlaceSecond (plan, MakeFacts (row.second, 1600), "C:\\b.po", machine);
+            Assert::AreEqual (std::wstring (row.refusal), plan.refusal);
+        }
+    }
+
     TEST_METHOD (ResolveFirmware_800KOnIIc_LooksUpTheUniDiskRom)
     {
         LaunchPlan                plan  = LaunchPlacement::Place (MakeFacts (LaunchImageKind::FloppyBlocks, 1600), "C:\\800.po",

@@ -31,6 +31,7 @@ public:
 
     virtual void      GetStateParts  (std::vector<IMachineState *> & outParts) = 0;
     virtual uint64_t  GetRomIdentity () const                                 = 0;
+    virtual bool      HasRomIdentity (uint64_t identity) const                 = 0;
     virtual Prng    * GetStatePrng   () const                                 = 0;
     virtual void      BindDiskDrives ()                                       = 0;
 };

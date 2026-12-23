@@ -2444,8 +2444,9 @@ void ShellDisks::OnFloppy35Lost (const std::string & path)
 //
 //  OnFloppy35Moved
 //
-//  CPU thread. Another program changed the disk's file, so when the machine went
-//  live in the past the disk was saved to a new one. The paths are UTF-8.
+//  CPU thread. Another program changed the disk's file, so the disk was saved
+//  to a new one when it was next written, or when the machine went live in the
+//  past. The paths are UTF-8.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -2456,7 +2457,7 @@ void ShellDisks::OnFloppy35Moved (const std::string & path, const std::string & 
 
 
 
-    m_shell.m_chrome->PostNotice (std::format (L"Another program modified \"{}\" after the disk was ejected. The disk in the drive was saved as \"{}\", and no changes were made to \"{}\".", file, copy, file));
+    m_shell.m_chrome->PostNotice (std::format (L"Another program modified \"{}\". The disk in the drive was saved as \"{}\", and no changes were made to \"{}\".", file, copy, file));
 }
 
 

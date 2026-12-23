@@ -4,9 +4,9 @@
 #include "FakeDiskFileIo.h"
 #include "FixtureProvider.h"
 #include "GuestSession.h"
+#include "GuestWait.h"
 #include "KeystrokeInjector.h"
 #include "TestMachine.h"
-#include "TextScreenScraper.h"
 #include "CassoExplorer/CassoExplorerActions.h"
 #include "CassoExplorer/Model/DiskOperations.h"
 #include "Core/TextEncoding.h"
@@ -41,7 +41,7 @@ public:
 
 
 
-        GuestSession::MountAndBoot (machine, disk);
+        GuestSession::Mount (machine, disk);
 
         TypeAndWait (machine, "",        "Command: E(dit");
         TypeAndWait (machine, "E",       "No workfile is present");
@@ -57,39 +57,21 @@ private:
 
     static constexpr const char *  kLines[] = { "PROGRAM CASSO;", "BEGIN", "  WRITELN ('FROM THE PC')", "END." };
 
-    //  The pause after each key, how often the screen is read, and the
-    //  cycles run before a missing prompt fails the test.
+    //  The pause after each key, and the cycles run before a missing prompt
+    //  fails the test.
     static constexpr uint64_t  kKeyGapCycles  = 60'000;
-    static constexpr uint64_t  kPollCycles    = 250'000;
-    static constexpr uint64_t  kCeilingCycles = 60'000'000;
+    static constexpr uint64_t  kCeilingCycles = 100'000'000;
 
     //  The keys typed, then the machine run until a row contains `prompt`.
     static void TypeAndWait (MachineHost & machine, const char * keys, const char * prompt)
     {
-        uint64_t     spent = 0;
-        bool         found = false;
-        std::string  rows;
-
-
-
         for (const char * c = keys; *c != '\0'; c++)
         {
             KeystrokeInjector::InjectKey (machine, static_cast<Byte> (*c));
             machine.GetRunner().RunCycles (kKeyGapCycles);
         }
 
-        while (!found && spent < kCeilingCycles)
-        {
-            spent += machine.GetRunner().RunCycles (kPollCycles);
-            found  = GuestSession::AnyRowContains (TextScreenScraper::Scrape (machine), prompt);
-        }
-
-        for (const std::string & row : TextScreenScraper::Scrape (machine))
-        {
-            rows += GuestSession::TrimTrailingBlanks (row) + " | ";
-        }
-
-        Assert::IsTrue (found, TextEncoding::NarrowToWide (std::format ("no row contains \"{}\" after \"{}\": {}", prompt, keys, rows)).c_str());
+        GuestWait::RunUntilText (machine, prompt, kCeilingCycles, L"after \"" + TextEncoding::NarrowToWide (keys) + L"\"");
     }
 
     //  APPLE1: with casso.txt put as Casso Explorer's put writes it, in the

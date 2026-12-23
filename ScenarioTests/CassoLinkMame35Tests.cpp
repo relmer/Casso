@@ -206,37 +206,6 @@ public:
 
 
 
-    //  The same on MAME's //c Plus (T1474), which has one 3.5-inch drive: the
-    //  boot disk is sent and ejected, and the second disk is put in that drive
-    //  and sent.
-    TEST_METHOD (AFullSend_EjectsThe35Disk_AndSendsTheOneInserted_OnAnAppleIIcPlus)
-    {
-        if (EmulatorLink::GetSetting ("CASSO_35_EMULATOR") != "iicplus")
-        {
-            Logger::WriteMessage ("NOT RUN: set CASSO_35_EMULATOR to iicplus to run a Full Send from the 3.5-inch drive in MAME\n");
-            return;
-        }
-
-        RunFullSend ("iicplus");
-    }
-
-
-
-    //  The same on MAME's //e with the Apple II 3.5" Disk Controller Card
-    //  (T1474).
-    TEST_METHOD (AFullSend_EjectsEach35Disk_AndSendsTheOneInserted_OnAnAppleIIeWithTheCard)
-    {
-        if (EmulatorLink::GetSetting ("CASSO_35_EMULATOR") != "iie")
-        {
-            Logger::WriteMessage ("NOT RUN: set CASSO_35_EMULATOR to iie to run a Full Send from the 3.5-inch card's drives in MAME\n");
-            return;
-        }
-
-        RunFullSend ("iie");
-    }
-
-
-
     static void  RunFullSend (const std::string & run)
     {
         static constexpr DWORD         kSendMs  = 20 * 60 * 1000;

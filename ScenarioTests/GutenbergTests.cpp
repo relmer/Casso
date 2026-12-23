@@ -2,6 +2,7 @@
 
 #include "EhmTestHelper.h"
 #include "GuestSession.h"
+#include "GuestWait.h"
 #include "TestMachine.h"
 #include "CassoExplorer/Model/CrossVolumeCopy.h"
 #include "Devices/Disk/FilePath.h"
@@ -36,7 +37,7 @@ public:
 
     static constexpr int       kSlot6      = 6;
     static constexpr int       kDrive2     = 1;
-    static constexpr uint64_t  kMillion    = 1'000'000ULL;
+    static constexpr uint64_t  kStepCap    = 200'000'000ULL;
     static constexpr uint64_t  kKeyCycles  = 300'000ULL;
     static constexpr Byte      kReturn     = 0x0D;
     static constexpr Byte      kEscape     = 0x1B;
@@ -45,9 +46,10 @@ public:
 
 
 
-    static void Run (TestMachine & machine, uint64_t millions)
+    //  Gutenberg is at its next prompt once it has finished with the drives.
+    static void Finish (TestMachine & machine, const wchar_t * what)
     {
-        machine.GetRunner().RunCycles (millions * kMillion);
+        GuestWait::RunUntilDriveQuiet (machine, kStepCap, what);
     }
 
 
@@ -93,24 +95,24 @@ public:
         GuestSession::Mount (machine, GuestSession::RequireGutenbergJrDisk());
         MountDrive2 (machine, data);
 
-        Run   (machine, 60);
-        Type  (machine, "Y");
-        Run   (machine, 30);
-        Type  (machine, "Y");
-        Run   (machine, 40);
+        Finish (machine, L"the first opening question");
+        Type   (machine, "Y");
+        Finish (machine, L"the second opening question");
+        Type   (machine, "Y");
+        Finish (machine, L"READY:");
     }
 
 
     //  Utility 3, FORMAT DATA DISKS, on drive 2.
     static void FormatDrive2 (TestMachine & machine, const std::string & name)
     {
-        Press (machine, kCtrlU);
-        Type  (machine, "32");
-        Type  (machine, name);
-        Press (machine, kReturn);
-        Run   (machine, 150);
-        Press (machine, kEscape);
-        Run   (machine, 10);
+        Press  (machine, kCtrlU);
+        Type   (machine, "32");
+        Type   (machine, name);
+        Press  (machine, kReturn);
+        Finish (machine, L"the data disk is formatted");
+        Press  (machine, kEscape);
+        Finish (machine, L"READY: after the format");
     }
 
 
@@ -172,33 +174,33 @@ public:
 
         //  A document of Gutenberg's, whose sectors come from the map Casso
         //  wrote.
-        Type  (machine, "2");
-        Press (machine, kReturn);
-        Run   (machine, 5);
-        Type  (machine, "LETTER");
-        Press (machine, kReturn);
-        Run   (machine, 30);
-        Press (machine, kReturn);
-        Run   (machine, 30);
-        Type  (machine, "I");
-        Type  (machine, "Gutenberg wrote this.");
-        Press (machine, kEscape);
-        Run   (machine, 5);
-        Press (machine, kCtrlQ);
-        Run   (machine, 80);
+        Type   (machine, "2");
+        Press  (machine, kReturn);
+        Finish (machine, L"the prompt for the first document");
+        Type   (machine, "LETTER");
+        Press  (machine, kReturn);
+        Finish (machine, L"the search for LETTER");
+        Press  (machine, kReturn);
+        Finish (machine, L"LETTER is open");
+        Type   (machine, "I");
+        Type   (machine, "Gutenberg wrote this.");
+        Press  (machine, kEscape);
+        Finish (machine, L"the end of the insert in LETTER");
+        Press  (machine, kCtrlQ);
+        Finish (machine, L"LETTER is saved");
 
         //  Open Casso's document, insert at its start and quit, which saves it.
-        Press (machine, kReturn);
-        Run   (machine, 5);
-        Type  (machine, "FROMCASSO");
-        Press (machine, kReturn);
-        Run   (machine, 40);
-        Type  (machine, "I");
-        Type  (machine, "Edited. ");
-        Press (machine, kEscape);
-        Run   (machine, 5);
-        Press (machine, kCtrlQ);
-        Run   (machine, 80);
+        Press  (machine, kReturn);
+        Finish (machine, L"the prompt for the second document");
+        Type   (machine, "FROMCASSO");
+        Press  (machine, kReturn);
+        Finish (machine, L"FROMCASSO is open");
+        Type   (machine, "I");
+        Type   (machine, "Edited. ");
+        Press  (machine, kEscape);
+        Finish (machine, L"the end of the insert in FROMCASSO");
+        Press  (machine, kCtrlQ);
+        Finish (machine, L"FROMCASSO is saved");
 
         saved = ReadDrive2 (machine);
 

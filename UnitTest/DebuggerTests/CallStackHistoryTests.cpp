@@ -27,7 +27,7 @@ using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 //  is the record a recorder that watched from power-on would hold, resets,
 //  power cycles and recorded inputs included, and the live record goes on
 //  from it as that one would; history that does not reach power-on, or is
-//  cut by a gap or a change of disks, gives a record whose bottom marks the
+//  cut by a change of disks, results in a record whose bottom marks the
 //  calls before it as not available, and the rebuild replays nothing before
 //  that point; a rebuild under way is shown in the pane, with its progress; a
 //  rebuild that stopped anywhere but where the machine stands is not taken;

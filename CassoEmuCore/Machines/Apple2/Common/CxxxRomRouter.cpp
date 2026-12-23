@@ -130,6 +130,7 @@ void CxxxRomRouter::PatchSlotRom (int slot, const vector<Byte> & data)
     if (data.size() == m_slotRom[slot].size())
     {
         std::copy (data.begin(), data.end(), m_slotRom[slot].begin());
+        RomGeneration::Bump();
     }
 
 Error:

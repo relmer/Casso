@@ -474,9 +474,9 @@ public:
 
     TEST_METHOD (TextMode2KRom_InverseLetter_IsComplementOfNormal)
     {
-        CharacterRomData              romData;
-        std::unique_ptr<MemoryBus>    busOwner = std::make_unique<MemoryBus>();   // heap: the bus overflows the frame (C6262)
-        MemoryBus                   & bus      = *busOwner;
+        CharacterRomData            romData;
+        std::unique_ptr<MemoryBus>  busOwner = std::make_unique<MemoryBus>();   // heap: the page tables overflow the frame (C6262)
+        MemoryBus                &  bus      = *busOwner;
 
 
 
@@ -1097,9 +1097,9 @@ public:
 
     TEST_METHOD (IIeRom_AppleTextMode_InverseSpace_RendersSolidBlock)
     {
-        CharacterRomData              rom;
-        std::unique_ptr<MemoryBus>    busOwner = std::make_unique<MemoryBus>();   // heap: the bus overflows the frame (C6262)
-        MemoryBus                   & bus      = *busOwner;
+        CharacterRomData            rom;
+        std::unique_ptr<MemoryBus>  busOwner = std::make_unique<MemoryBus>();   // heap: the page tables overflow the frame (C6262)
+        MemoryBus                &  bus      = *busOwner;
 
         LoadIIeCharRom (rom);
 

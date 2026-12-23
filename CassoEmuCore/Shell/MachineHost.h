@@ -238,8 +238,10 @@ public:
     void  Reboot();
 
     //  A hash of every ROM image the machine was built with, computed again
-    //  after a ROM image is patched or replaced.
-    uint64_t  GetRomIdentity() const override;
+    //  after a ROM image is patched or replaced. HasRomIdentity is whether a
+    //  saved state's hash is for this machine's ROMs.
+    uint64_t  GetRomIdentity ()                  const override;
+    bool      HasRomIdentity (uint64_t identity) const override;
 
     //  Starts from `slot` the next time the machine is at boot, once, as the
     //  config's boot slot does. A power cycle cancels it.

@@ -152,8 +152,7 @@ public:
         m_list->SetKeyboardColumnNav (true);
         m_list->SetOnSortColumn      ([this] (int column) { SortBy (column); });
 
-        for (const wchar_t * label : { EventLogText::GetGapLabel(), EventLogText::GetUnavailableLabel(),
-                                       EventLogText::GetResetLabel(), EventLogText::GetPowerCycleLabel() })
+        for (const wchar_t * label : { EventLogText::GetUnavailableLabel(), EventLogText::GetResetLabel(), EventLogText::GetPowerCycleLabel() })
         {
             m_list->NoteFitText (GetLabelColumn(), label);
         }
@@ -872,10 +871,6 @@ public:
         switch (row->kind)
         {
             case DebugLogRowKind::Event:
-                break;
-
-            case DebugLogRowKind::Gap:
-                SetMarkCells (out, EventLogText::GetGapLabel(), EventLogText::GetGapText());
                 break;
 
             case DebugLogRowKind::Unavailable:

@@ -8,6 +8,7 @@ class StateWriter;
 #include "Core/IMachineState.h"
 #include "Devices/BlockDevice/BlockDeviceMedia.h"
 #include "Devices/BlockDevice/IReplayMedia.h"
+#include "Devices/Disk/ISavedImageDrive.h"
 #include "Devices/Floppy35/IDiskDriveBus.h"
 #include "Devices/Floppy35/HostFileVersions.h"
 #include "Devices/Floppy35/IFloppy35EventSink.h"
@@ -56,7 +57,7 @@ class IDiskFileIo;
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-class Sony35Drive : public IFloppy35EventSource, public IDiskDriveBus, public IReplayMedia
+class Sony35Drive : public IFloppy35EventSource, public IDiskDriveBus, public IReplayMedia, public ISavedImageDrive
 {
 public:
     static constexpr int       kSides  = 2;
@@ -70,7 +71,20 @@ public:
 
     HRESULT  Insert (IDiskFileIo & fileIo, const std::string & path, const WriteProtectInfo & hostProtect, std::wstring & outError);
     HRESULT  Eject  ();
-    HRESULT  Flush  ();
+
+    //  When another program changed the disk's file, the file isn't written.
+    //  The disk is saved to a new file beside it, and the move listener is
+    //  called.
+    HRESULT  Flush  () override;
+
+    //  Called with the disk's path and its new file.
+    using MoveListener = std::function<void (const std::string & path, const std::string & newPath)>;
+
+    void     SetMoveListener (MoveListener listener) { m_onMove = std::move (listener); }
+
+    //  Puts the file at `path` in the drive in place of the disk there. When
+    //  it doesn't go in, the drive has the disk from before.
+    HRESULT  ReplaceDisk (IDiskFileIo & fileIo, const std::string & path, const WriteProtectInfo & hostProtect, std::wstring & outError);
 
     //  The machine's history position, or nullopt while history is off.
     using PositionSource = std::function<std::optional<uint64_t> ()>;
@@ -99,7 +113,7 @@ public:
 
     DiskImage *  GetWozImage () { return (m_disk != nullptr) ? m_disk->GetWozImage() : nullptr; }
 
-    const std::string &  GetImagePath () const;
+    const std::string &  GetImagePath () const override;
     int                  GetSides     () const { return m_sides; }
 
     // IDiskDriveBus: the phases are CA0, CA1, CA2 and LSTRB; time passing,
@@ -148,6 +162,17 @@ public:
     HRESULT  CopyForReplay   (ReplayBlockMedia & outCopy) override;
     HRESULT  MountReplayCopy (const ReplayBlockMedia & copy) override;
 
+    //  ISavedImageDrive
+    bool     HasImage          () const override { return HasDisk(); }
+    bool     IsInMemory        () const override { return HasDisk() && m_disk->IsInMemory(); }
+    HRESULT  SaveImage         (SavedImage & outImage) override;
+    void     BeginRestore      () override;
+    void     UndoRestore       () override;
+    void     CommitRestore     () override;
+    HRESULT  MountSaved        (const SavedImage & saved, std::shared_ptr<const std::vector<Byte>> content) override;
+    HRESULT  ReturnSavedToFile (IDiskFileIo & fileIo, const WriteProtectInfo & hostProtect, bool hasUnflushedWrites) override;
+    HRESULT  SaveBesideFile    (IDiskFileIo & fileIo, std::string & outNewPath) override;
+
 private:
     static constexpr uint64_t  kStepNs     = 12'000'000;
     static constexpr uint64_t  kSpinUpNs   = 50'000'000;
@@ -177,8 +202,20 @@ private:
     std::optional<uint64_t>  GetHistoryPosition () const;
     HRESULT                  SeatDisk           (uint64_t mediaId);
 
-    //  The disk in memory, saved to a file with an unused name beside its file.
-    HRESULT                  SaveBesideFile     (IDiskFileIo & fileIo, std::string & outNewPath);
+    //  The disk BeginRestore took out of the drive, with the tracks read and
+    //  written since its last flush.
+    struct SetAsideDisk
+    {
+        std::unique_ptr<ISony35Disk>      disk;
+        int                               sides       = kSides;
+        std::map<int, std::vector<Byte>>  tracks;
+        std::set<int>                     dirty;
+        uint64_t                          mediaId     = kEmptyMediaId;
+        uint64_t                          insertedAt  = 0;
+        uint64_t                          ejectedAt   = Sony35DiskHistory::kLatest;
+        IDiskFileIo                     * fileIo      = nullptr;
+        uint64_t                          fileVersion = 0;
+    };
 
     int                                         m_driveIndex = 0;
     std::unique_ptr<ISony35Disk>                m_disk;
@@ -218,4 +255,6 @@ private:
     std::shared_ptr<HostFileVersions>           m_fileVersions = std::make_shared<HostFileVersions>();
     IDiskFileIo                               * m_fileIo       = nullptr;  // of the last disk on a file
     uint64_t                                    m_fileVersion  = 0;
+    MoveListener                                m_onMove;
+    std::unique_ptr<SetAsideDisk>               m_setAside;
 };

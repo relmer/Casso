@@ -208,8 +208,6 @@ public:
             clock->SetTimeSource ([time] () { return time; });
         }
 
-        machine.SetVideoTiming (std::make_unique<VideoTiming>());
-        machine.GetCpu()->SetVideoTiming (machine.GetVideoTiming());
         machine.PowerCycle();
         AssertSucceeded (machine.GetDiskStore().MountFromBytes (kSlot6, kDrive1, "prodos.dsk", DiskFormat::Dsk, image));
 

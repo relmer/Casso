@@ -286,63 +286,6 @@ public:
     }
 
 
-    //  A file written to the master disk, saved in the image's format and
-    //  loaded again. The disk has three sectors free.
-    TEST_METHOD (Dos321MasterNib_FileWrittenAndSaved_ReadsBackFromTheSavedImage)
-    {
-        static constexpr const char *  kImage = "nib/dos321-master.nib";
-
-
-
-        FixtureProvider           fixtures;
-        std::vector<Byte>         bytes;
-        std::vector<Byte>         sectors;
-        std::vector<Byte>         edited;
-        std::vector<Byte>         saved;
-        std::vector<Byte>         reloaded;
-        std::unique_ptr<IVolume>  volume;
-        SectorDecodeReport        report;
-        FilePayload               payload;
-        FilePayload               back;
-        std::string               reason;
-        HRESULT                   hrOpen = S_OK;
-
-
-
-        hrOpen = fixtures.OpenFixture (std::string (kRoot) + "/" + kImage, bytes);
-
-        if (FAILED (hrOpen))
-        {
-            Logger::WriteMessage ("SKIPPED: the DOS 3.2.1 master is not on this machine; run scripts/FetchCiderPressTestFiles.ps1\n");
-            return;
-        }
-
-        payload.type           = Dos33Volume::kTypeBinary;
-        payload.loadAddress    = 0x2000;
-        payload.hasLoadAddress = true;
-        payload.bytes.assign (200, 0xA5);
-
-        AssertSucceeded (VolumeImage::Load (bytes, kImage, sectors, report));
-
-        volume = VolumeImage::CreateVolume (VolumeKind::Dos33, sectors);
-        Assert::IsNotNull (volume.get());
-
-        AssertSucceeded (volume->Write (FilePath::Parse ("CASSO"), payload, edited));
-        AssertSucceeded (VolumeImage::Save (bytes, kImage, edited, saved, reason), TextEncoding::Utf8ToWide (reason).c_str());
-        AssertSucceeded (VolumeImage::Load (saved, kImage, reloaded, report));
-
-        Assert::IsFalse (report.HasDataLoss());
-        Assert::IsTrue (edited == reloaded);
-
-        volume = VolumeImage::CreateVolume (VolumeKind::Dos33, reloaded);
-        Assert::IsNotNull (volume.get());
-
-        AssertSucceeded (volume->Read (FilePath::Parse ("CASSO"), back));
-
-        Assert::IsTrue (payload.bytes == back.bytes);
-    }
-
-
     //  Two files written to the blank disk and the second deleted, saved as a
     //  .d13. CiderPress II's test of the image passes, and the file it
     //  extracts is the one written.

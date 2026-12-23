@@ -912,31 +912,6 @@ Error:
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  MarkNewestGap
-//
-//  Recording paused at gapStart and resumed at the newest keyframe, so the
-//  positions between are not in history and a replay loads that keyframe
-//  rather than running to it.
-//
-////////////////////////////////////////////////////////////////////////////////
-
-void KeyframeStore::MarkNewestGap (uint64_t gapStart)
-{
-    KeyframeInfo  & info = m_arena.GetNewestInfo();
-
-
-
-    info.isBoundary   = true;
-    info.hasGapBefore = true;
-    info.gapStart     = gapStart;
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
 //  TruncateAfter
 //
 //  Drops every keyframe taken after cycle: the history after a change from

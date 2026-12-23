@@ -130,6 +130,13 @@ public:
     //  A hard disk whose image is in memory, saved to a new file
     //  (MachineStorage::SaveHardDiskAs).
     virtual HRESULT  SaveHardDiskAs           (int slot, int drive, const std::string & path) = 0;
+
+    //  The answer about a hard disk or 3.5-inch disk whose file, at `path`,
+    //  changed after a state was saved: a ChangeAction, ReloadInPlace for the
+    //  file and KeepHeld for the state's disk. Fails when the answer has no
+    //  effect.
+    virtual HRESULT  ResolveSavedChange       (bool isHardDisk, int slot, int drive, int action,
+                                               const std::string & path)                      = 0;
 };
 
 

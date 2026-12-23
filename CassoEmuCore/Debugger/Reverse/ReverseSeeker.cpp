@@ -212,10 +212,8 @@ Error:
 //
 //  A target in the stretch the machine is in, and ahead of it, is replayed
 //  on from where the machine is; any other loads the keyframe at or before
-//  it first. A target in a gap stops at its edge: the near edge going
-//  forward from before it, the far one otherwise. Reaching the end of
-//  history makes the machine live again. Keyframe indices are taken only
-//  once nothing is in flight.
+//  it first. At the end of history the machine is live again.
+//  Keyframe indices are taken only once nothing is in flight.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -230,7 +228,6 @@ HRESULT ReverseSeeker::Seek (
     EmuCpu  * cpu       = m_machine.GetCpu();
     bool      isForward = false;
     bool      isHere    = false;
-    bool      isShort   = false;
     size_t    keyframe  = 0;
     bool      isRecord  = m_span.IsRecording();
     Stretch   stretch;
@@ -264,16 +261,6 @@ HRESULT ReverseSeeker::Seek (
     {
         hr = RestoreAtOrBefore (target.position, target.cycle, isByCycle, stretch);
         CHR (hr);
-
-        // Going forward into a gap: on to the keyframe where it ends.
-        if (isForward && !isByCycle && target.position > stretch.end && stretch.keyframe + 1 < m_keyframes.GetArena().GetCount())
-        {
-            hr = m_replayer.RestoreKeyframe (stretch.keyframe + 1);
-            CHR (hr);
-
-            result.outcome = ReverseOutcome::AtHistoryGap;
-            stretch.end    = m_machine.GetRunner().GetPosition();
-        }
     }
 
     hr = m_replayer.RunTo (target, stretch.end, stopTest, report);
@@ -284,13 +271,6 @@ HRESULT ReverseSeeker::Seek (
         hr = HandleDivergence (report, result);
         CHR (hr);
         BAIL_OUT_IF (true, S_OK);
-    }
-
-    isShort = isByCycle ? cpu->GetHistoryCycles() < target.cycle : m_machine.GetRunner().GetPosition() < target.position;
-
-    if (isShort && m_machine.GetRunner().GetPosition() < m_span.GetLeftAt())
-    {
-        result.outcome = ReverseOutcome::AtHistoryGap;
     }
 
     if (m_machine.GetRunner().GetPosition() >= m_span.GetLeftAt())
@@ -484,10 +464,9 @@ Error:
 //  a point in history. That is replaying the recorded future, so the inputs
 //  recorded there are applied first, as a replay applies them, and the
 //  instruction then runs with the debug hook attached, so breakpoints stop
-//  it as they stop a live run. A stretch that ends in a gap goes on at the
-//  keyframe after it, and reaching the end of history makes the machine
-//  live there. The machine runs at its pace here, so its sound plays as it
-//  did live; the printer stays muted, since what it prints was printed live,
+//  it as they stop a live run. At the end of history the machine is live
+//  again. The machine runs at its pace here, so its sound is the same as it
+//  was live; the printer stays muted, since what it prints was printed live,
 //  and the disk files are not touched, as in any replay. The stretch is
 //  looked up only when the machine leaves the one it was in.
 //
@@ -519,16 +498,6 @@ HRESULT ReverseSeeker::ReplayHere (bool isStarting)
     {
         isFound = TryFindStretch (position, stretch);
         CBRAEx (isFound, E_UNEXPECTED);
-
-        if (position >= stretch.end && stretch.keyframe + 1 < m_keyframes.GetArena().GetCount())
-        {
-            hr = m_replayer.RestoreKeyframe (stretch.keyframe + 1);
-            CHR (hr);
-
-            position = m_machine.GetRunner().GetPosition();
-            isFound  = TryFindStretch (position, stretch);
-            CBRAEx (isFound, E_UNEXPECTED);
-        }
 
         m_span.SetHere (stretch.start, std::max (stretch.end, stretch.start + 1));
     }

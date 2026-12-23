@@ -197,11 +197,11 @@ bool ProfileHistory::IsStopped() const
 //  ProfileHistory::GetBounds
 //
 //  History's stretches from the keyframe at or before fromCycle to the
-//  machine's position, the one it is in cut there, joined wherever no gap
-//  divides them and the second does not start at a boundary keyframe, whose
-//  state does not follow from the one before it; then the stretch since the
-//  newest keyframe, unless the machine runs live, so it grows, or recording
-//  is paused, so it ends where history has no record.
+//  machine's position, the one it is in cut there, joined wherever the
+//  second does not start at a boundary keyframe, whose state does not follow
+//  from the one before it; then the stretch since the newest keyframe, unless
+//  the machine runs live, so it grows, or recording is paused, so it ends where
+//  history has no record.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -251,13 +251,11 @@ void ProfileHistory::GetBounds (uint64_t fromCycle, std::vector<DebugEventBounds
         if (bounds.endPosition > position)
         {
             bounds.endPosition = position;
-            bounds.hasGapAfter = false;
         }
 
-        if (!outBounds.empty() && !outBounds.back().hasGapAfter && outBounds.back().endPosition == bounds.startPosition && !isBoundary (bounds.startPosition))
+        if (!outBounds.empty() && outBounds.back().endPosition == bounds.startPosition && !isBoundary (bounds.startPosition))
         {
             outBounds.back().endPosition = bounds.endPosition;
-            outBounds.back().hasGapAfter = bounds.hasGapAfter;
         }
         else
         {
@@ -269,13 +267,13 @@ void ProfileHistory::GetBounds (uint64_t fromCycle, std::vector<DebugEventBounds
 
     if (newest < position && newest >= start && !(m_controller->IsRecordingLive() && !IsStopped()))
     {
-        if (!outBounds.empty() && !outBounds.back().hasGapAfter && outBounds.back().endPosition == newest && !isBoundary (newest))
+        if (!outBounds.empty() && outBounds.back().endPosition == newest && !isBoundary (newest))
         {
             outBounds.back().endPosition = position;
         }
         else
         {
-            outBounds.push_back ({ newest, position, false });
+            outBounds.push_back ({ newest, position });
         }
     }
 }
@@ -327,7 +325,7 @@ void ProfileHistory::GetBlocks (
             continue;
         }
 
-        block.bounds        = { span.startPosition, span.endPosition, span.hasGapAfter };
+        block.bounds        = { span.startPosition, span.endPosition };
         block.startChecksum = keyframes->GetArena().GetInfo (index).checksum;
         block.isCacheable        = keyframes->GetArena().GetInfo (index).cycle >= fromCycle;
 
@@ -341,18 +339,17 @@ void ProfileHistory::GetBlocks (
             }
 
             block.bounds.endPosition = info.position;
-            block.bounds.hasGapAfter = false;
             block.endChecksum        = info.checksum;
             outBlocks.push_back (block);
 
             block               = Block();
-            block.bounds        = { info.position, span.endPosition, span.hasGapAfter };
+            block.bounds        = { info.position, span.endPosition };
             block.startChecksum = info.checksum;
             block.isCacheable        = true;
         }
 
         block.endChecksum = 0;
-        block.isCacheable      = block.isCacheable && keyframes->GetArena().TryFindByPosition (span.endPosition, index) && !span.hasGapAfter;
+        block.isCacheable      = block.isCacheable && keyframes->GetArena().TryFindByPosition (span.endPosition, index);
         block.endChecksum = block.isCacheable ? keyframes->GetArena().GetInfo (index).checksum : 0;
         outBlocks.push_back (block);
     }

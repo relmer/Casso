@@ -147,6 +147,10 @@ public:
     //  serial ports, which ship with nothing on them.
     static void  PlugInSerialLoopbacks (MachineConfig & config);
 
+    //  Finds a storage card's firmware in the fixtures, for a config a test
+    //  adds a card to.
+    static void  ResolveCard (const std::string & machineId, SlotConfig & slot);
+
     //  The shipped config's JSON, and a config's JSON loaded with the fixture
     //  ROMs, for a test that edits the JSON before loading it.
     static std::string  GetShippedJson (const std::string & machineId);

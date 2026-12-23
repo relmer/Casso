@@ -26,8 +26,14 @@ using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 //
 //  A row's root is repo, for a path under the repository, or downloads, for
 //  a path under the user's Downloads folder. A disk that isn't on this
-//  machine, or whose contents don't match the row's hash, is skipped. The
-//  test fails when no disk could be checked.
+//  machine, or whose contents don't match the row's hash, is skipped. Both
+//  tests fail when no disk could be checked.
+//
+//  The score's test boots real disks from one PC, so its OnDemand_ prefix
+//  excludes it from every run whose filter doesn't contain OnDemand. It
+//  checks the disks that are here, logs the score, and then fails when a
+//  disk was skipped, when no machine could be built for one, or when the
+//  score is below s_kMinScore.
 //
 //  CASSO_BOOT_SCORE_OUT, when set, is a folder for score.tsv and each disk's
 //  final screen as a bitmap.
@@ -62,6 +68,8 @@ namespace BootScore
     static constexpr DWORD         s_kPathChars    = 4096;
     static constexpr unsigned      s_kSpareCores   = 2;
     static constexpr size_t        s_kColumns      = 6;
+    static constexpr size_t        s_kMinScore     = 75;                 // the score of the first run, when the inventory was added
+    static constexpr const char *  s_kpszFailed    = "failed";           // the verdict when no machine could be built
 
 
 
@@ -267,7 +275,8 @@ namespace BootScore
     //
     //  CheckOne
     //
-    //  BootCheck::Run with the limits Casso Explorer uses.
+    //  BootCheck::Run with the limits Casso Explorer uses. When it fails, the
+    //  reason lists the machines that couldn't be built.
     //
     ////////////////////////////////////////////////////////////////////////////
 
@@ -286,12 +295,20 @@ namespace BootScore
         hr = BootCheck::Run (row.disk, row.format, row.machine, limits, BootCheck::BuildInstalled, report, row.ranOn, missing);
 
         row.seconds = std::chrono::duration<double> (std::chrono::steady_clock::now() - start).count();
-        row.verdict = SUCCEEDED (hr) ? BootProbe::GetVerdictName (report.verdict) : "failed";
+        row.verdict = SUCCEEDED (hr) ? BootProbe::GetVerdictName (report.verdict) : s_kpszFailed;
         row.reason  = report.reason;
         row.frame   = std::move (report.frame);
         row.width   = report.width;
         row.height  = report.height;
         row.rows    = std::move (report.rows);
+
+        if (FAILED (hr))
+        {
+            for (const std::string & each : missing)
+            {
+                row.reason += (row.reason.empty() ? "" : " ") + each;
+            }
+        }
     }
 
 
@@ -402,7 +419,7 @@ TEST_CLASS (BootScoreTests)
 {
 public:
 
-    TEST_METHOD (ScoreBootCheckOnInventory)
+    TEST_METHOD (OnDemand_ScoreBootCheckOnInventory)
     {
         std::filesystem::path       repo     = BootScore::FindRepoRoot();
         std::filesystem::path       out      = BootScore::ReadEnvironment (L"CASSO_BOOT_SCORE_OUT");
@@ -413,6 +430,7 @@ public:
         size_t                         matched   = 0;
         size_t                         falsePass = 0;
         size_t                         falseFail = 0;
+        size_t                         unscored  = 0;
         size_t                         index     = 0;
 
 
@@ -433,6 +451,7 @@ public:
             else
             {
                 log << std::format ("SKIPPED {}: {}\n", row.path, why);
+                unscored++;
             }
         }
 
@@ -447,6 +466,7 @@ public:
             bool  isMatch = row->verdict == row->expected;
 
             matched   += isMatch ? 1 : 0;
+            unscored  += row->verdict == BootScore::s_kpszFailed ? 1 : 0;
             falsePass += !BootScore::IsBootedVerdict (row->expected) && BootScore::IsBootedVerdict (row->verdict) ? 1 : 0;
             falseFail += BootScore::IsBootedVerdict (row->expected) && BootScore::IsFailedVerdict (row->verdict) ? 1 : 0;
 
@@ -489,6 +509,9 @@ public:
         }
 
         Logger::WriteMessage (log.str().c_str());
+
+        Assert::AreEqual ((size_t) 0, unscored, TextEncoding::Utf8ToWide ("Disks with no score:\n" + log.str()).c_str());
+        Assert::IsTrue   (matched >= BootScore::s_kMinScore, TextEncoding::Utf8ToWide (std::format ("The score is below {}:\n{}", BootScore::s_kMinScore, log.str())).c_str());
     }
 
 

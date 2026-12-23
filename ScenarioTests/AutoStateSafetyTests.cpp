@@ -1,5 +1,17 @@
 #include "Pch.h"
+#include "FakeDiskFileIo.h"
 #include "TestMachine.h"
+#include "UiTests/InMemoryFileSystem.h"
+#include "Config/UserConfigStore.h"
+#include "Core/Prng.h"
+#include "Devices/BlockDevice/BlockDeviceCatalog.h"
+#include "Devices/BlockDevice/BlockDeviceMedia.h"
+#include "Seams/Win32DiskFileIo.h"
+#include "Shell/Components/ShellDisks.h"
+#include "Shell/EmulatorShell.h"
+#include "Shell/MachineBuilder.h"
+#include "Shell/MachineStorage.h"
+#include "Shell/ShellDebugger.h"
 #include "Devices/Disk/DiskImageStore.h"
 #include "Devices/RomDevice.h"
 #include "Shell/AutoStatePolicy.h"
@@ -110,9 +122,140 @@ public:
     }
 
 
+    //  The shell's automatic save and resume with a hard disk's real file. An
+    //  untouched file is resumed. One another program changed is in the drive
+    //  after the resume, and the machine starts cold.
+    TEST_METHOD (AChangedHardDiskFileStartsTheMachineCold)
+    {
+        constexpr Word                  kMark    = 0x0300;
+        constexpr Byte                  kBefore  = 0x5A;
+        constexpr uint32_t              kBlock   = 9;
+        std::filesystem::path           diskPath = m_folder / L"Hard Disk.hdv";
+        Win32DiskFileIo                 io;
+        MachineBuildServices            services;
+        std::unique_ptr<EmulatorShell>  shell    = std::make_unique<EmulatorShell>();
+        MachineBuilder                  builder    (shell->GetMachine(), services);
+        std::vector<Byte>               read       (BlockDeviceMedia::kBlockBytes, 0);
+        HRESULT                         hr       = S_OK;
+
+
+
+        WriteDisk (diskPath, 0x11);
+        BuildWithHardDisk (*shell, builder, io, diskPath.string());
+        shell->SetStateFolder (m_folder);
+
+        shell->GetMachine().GetMemoryBus().WriteByte (kMark, kBefore);
+        shell->SaveAutoState (true);
+        Assert::IsTrue (std::filesystem::exists (shell->GetAutoStatePath()), L"the state is saved at exit");
+
+        shell->GetMachine().GetMemoryBus().WriteByte (kMark, 0);
+        Resume (*shell);
+        Assert::AreEqual<int> (kBefore, shell->GetMachine().GetMemoryBus().ReadByte (kMark), L"the state resumes with its file untouched");
+        Assert::IsFalse (GetHardDisk (*shell).IsInMemoryCopy());
+
+        shell->SaveAutoState (true);
+        Assert::IsFalse (GetHardDisk (*shell).IsInMemoryCopy());
+
+        WriteDisk (diskPath, 0xCC);
+        std::filesystem::last_write_time (diskPath, std::filesystem::file_time_type::clock::now() + std::chrono::seconds (10));
+
+        shell->GetMachine().GetMemoryBus().WriteByte (kMark, 0);
+        Resume (*shell);
+
+        hr = GetHardDisk (*shell).ReadBlock (kBlock, read);
+        AssertSucceeded (hr, L"ReadBlock");
+        Assert::AreEqual<int>    (0xCC, read[0], L"the changed file is in the drive");
+        Assert::AreEqual         (diskPath.string(), GetHardDisk (*shell).GetImagePath());
+        Assert::AreNotEqual<int> (kBefore, shell->GetMachine().GetMemoryBus().ReadByte (kMark), L"the program from the state isn't running");
+    }
+
+
 private:
 
+    static constexpr int     kCardSlot   = 7;
+    static constexpr size_t  kDiskBlocks = 4096;
+
     std::filesystem::path  m_folder;
+
+    static inline UserConfigStore     s_config { fs::path ("C:\\UserData") };
+    static inline InMemoryFileSystem  s_fileSystem;
+
+
+    static void WriteDisk (const std::filesystem::path & path, Byte fill)
+    {
+        std::vector<Byte>  bytes (kDiskBlocks * BlockDeviceMedia::kBlockBytes, fill);
+        std::ofstream      out   (path, std::ios::binary | std::ios::trunc);
+
+
+
+        out.write (reinterpret_cast<const char *> (bytes.data()), (std::streamsize) bytes.size());
+        Assert::IsTrue (out.good(), L"the disk image is written");
+    }
+
+
+    static void BuildWithHardDisk (EmulatorShell & shell, MachineBuilder & builder, IDiskFileIo & io, const std::string & image)
+    {
+        MachineHost          & machine = shell.GetMachine();
+        const BlockCardSpec  * spec    = BlockDeviceCatalog::FindCard (kpszAppleScsiCardDevice);
+        MachineConfig          config;
+        SlotConfig             slot;
+        PortConfig             port;
+        HRESULT                hr      = S_OK;
+
+
+
+        Assert::IsNotNull (spec);
+
+        port.device   = kpszHd20scDevice;
+        port.image    = image;
+        slot.slot     = kCardSlot;
+        slot.device   = kpszAppleScsiCardDevice;
+        slot.ports    = { port };
+        slot.firmware = spec->defaultFirmware;
+
+        TestMachine::LoadConfig  ("Apple2eEnhanced", config);
+        TestMachine::ResolveCard ("Apple2eEnhanced", slot);
+        config.slots = { slot };
+
+        machine.GetStorage().SetBlockMediaFileIo (&io);
+        machine.SetPrng               (std::make_unique<Prng> (TestMachine::kSeed));
+        machine.SetVideoTiming        (std::make_unique<VideoTiming>());
+        machine.SetCurrentMachineName (L"Apple2eEnhanced");
+        machine.GetConfig() = config;
+
+        hr = builder.Build (config);
+        AssertSucceeded (hr, L"the shell's machine builds");
+
+        machine.PowerCycle();
+        shell.GetDebugger().PrepareFramebuffers();
+        shell.GetDisks().Initialize (s_config, s_fileSystem, true);
+    }
+
+
+    static void Resume (EmulatorShell & shell)
+    {
+        MachineStateContents  contents;
+        MachineStateError     error;
+        HRESULT               hr       = MachineStateFile::Parse (ReadFile (shell.GetAutoStatePath()), contents, error);
+
+
+
+        AssertSucceeded (hr, L"Parse");
+
+        hr = shell.ResumeMachineState (contents, error);
+        AssertSucceeded (hr, L"ResumeMachineState");
+    }
+
+
+    static BlockDeviceMedia & GetHardDisk (EmulatorShell & shell)
+    {
+        BlockDeviceMedia  * media = dynamic_cast<BlockDeviceMedia *> (shell.GetMachine().GetStorage().FindImageDrive (true, kCardSlot, 0));
+
+
+
+        Assert::IsNotNull (media);
+        return *media;
+    }
 
     static std::vector<Byte> SaveState (const std::filesystem::path & path)
     {

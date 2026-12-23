@@ -5,6 +5,7 @@
 #include "Cli/CommandLineQuoting.h"
 #include "Cli/ICassoLauncher.h"
 #include "Cli/McpChannel.h"
+#include "Config/TemporaryLaunchCheck.h"
 #include "Core/JsonParser.h"
 #include "Core/TextEncoding.h"
 #include "Debugger/Channel/HostAccessPolicy.h"
@@ -30,8 +31,8 @@ const McpTools::Tool McpTools::s_kTools[] =
     { "list_instances", "List the running Casso instances whose debugger is open: process id, title, machine, and each disk drive's slot, drive number and image path.",
       R"({"type":"object","properties":{}})", &McpTools::ListInstances },
 
-    { "launch", "Start Casso with its debugger open and attach to it. The other tools then act on it, and close can close it. To debug or test something, pass saved_state \"keep\", or close waits on a \"Replace the saved machine state?\" prompt.",
-      R"({"type":"object","properties":{"machine":{"type":"string","description":"Machine name, such as Apple2eEnhanced or Apple2c"},"disk1":{"type":"string","description":"Disk image for drive 1"},"disk2":{"type":"string","description":"Disk image for drive 2"},"title":{"type":"string","description":"Window title prefix"},"saved_state":{"type":"string","enum":["keep","replace","ask"],"description":"When Casso starts with a disk, whether closing it replaces the machine state saved by an earlier session: keep, replace, or ask in a prompt. The default is ask."}}})", &McpTools::Launch },
+    { "launch", "Start Casso with its debugger open and attach to it. The other tools then act on it, and close can close it. To debug or test something, pass saved_state \"keep\", or close waits on a \"Replace the saved machine state?\" prompt. By default the saved machine starts: a drive with no image given has the disk the machine last had in it, and the disks in the drives are saved for its next launch. For a launch that should not change the saved machine, such as a test or one of several Cassos running at a time, pass temporary true.",
+      R"({"type":"object","properties":{"machine":{"type":"string","description":"Machine name, such as Apple2eEnhanced or Apple2c"},"disk1":{"type":"string","description":"Disk image for drive 1"},"disk2":{"type":"string","description":"Disk image for drive 2"},"title":{"type":"string","description":"Window title prefix"},"saved_state":{"type":"string","enum":["keep","replace","ask"],"description":"When Casso starts with a disk, whether closing it replaces the machine state saved by an earlier session: keep, replace, or ask in a prompt. The default is ask."},"temporary":{"type":"boolean","description":"Boot disk1 in a temporary copy of the saved machine, and don't save its disks, settings or state. Requires disk1. A drive with no image given is empty, and saved_state is ignored. The default is false."}}})", &McpTools::Launch },
 
     { "attach", "Choose the Casso the other tools act on, by process id.",
       R"({"type":"object","properties":{"pid":{"type":"integer"}},"required":["pid"]})", &McpTools::Attach },
@@ -620,22 +621,37 @@ std::string McpTools::AddAllowPathHint (const std::string & reason)
 //  command line mounts it without the channel, and a mounted disk's folder
 //  is then one of the allowed folders.
 //
+//  A temporary launch doesn't open a dialog, so what Casso would report in one is
+//  checked before it starts.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 void McpTools::Launch (const JsonValue & arguments, McpToolResult & result)
 {
-    std::wstring           commandLine = L"--debugger";
-    std::string            error;
-    std::string            savedState;
-    uint32_t               processId   = 0;
-    ULONGLONG              waited      = 0;
-    ULONGLONG              total       = 0;
-    std::string            dialog;
-    std::vector<uint32_t>  running;
+    std::wstring            commandLine = L"--debugger";
+    std::string             error;
+    std::string             savedState;
+    TemporaryLaunchRequest  request;
+    std::string             problem;
+    bool                    isTemporary = false;
+    uint32_t                processId   = 0;
+    ULONGLONG               waited      = 0;
+    ULONGLONG               total       = 0;
+    std::string             dialog;
+    std::vector<uint32_t>   running;
 
 
 
-    for (const auto & [key, flag] : { std::pair { "title", L"--title" }, std::pair { "machine", L"--machine" }, std::pair { "disk1", L"--disk1" }, std::pair { "disk2", L"--disk2" } })
+    (void) arguments.HasBool ("temporary", isTemporary);
+
+    if (isTemporary && GetString (arguments, "disk1").empty())
+    {
+        result.Fail ("A temporary launch requires disk1, the image the machine boots.");
+        return;
+    }
+
+    for (const auto & [key, flag] : { std::pair { "title", L"--title" }, std::pair { "machine", L"--machine" },
+                                      std::pair { "disk1", isTemporary ? L"--launch" : L"--disk1" }, std::pair { "disk2", L"--disk2" } })
     {
         std::string        value  = GetString (arguments, key);
         bool               isDisk = std::string_view (key).starts_with ("disk");
@@ -660,13 +676,29 @@ void McpTools::Launch (const JsonValue & arguments, McpToolResult & result)
         }
     }
 
-    if (!TryGetSavedState (arguments, "ask", savedState, error))
+    if (isTemporary)
+    {
+        request = { GetString (arguments, "machine"), GetString (arguments, "disk1"), GetString (arguments, "disk2") };
+        problem = m_launcher.FindTemporaryProblem (request);
+
+        if (!problem.empty())
+        {
+            result.Fail (problem);
+            return;
+        }
+
+        savedState   = "keep";
+        commandLine += L" --no-downloads";
+    }
+    else if (!TryGetSavedState (arguments, "ask", savedState, error))
     {
         result.Fail (error);
         return;
     }
-
-    commandLine += std::format (L" --saved-state {}", TextEncoding::NarrowToWide (savedState));
+    else
+    {
+        commandLine += std::format (L" --saved-state {}", TextEncoding::NarrowToWide (savedState));
+    }
 
     processId = m_launcher.Launch (commandLine, error);
 
