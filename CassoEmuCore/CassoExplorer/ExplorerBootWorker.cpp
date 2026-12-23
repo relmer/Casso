@@ -14,6 +14,7 @@
 #include "Machines/Apple2/Common/CpmVolume.h"
 #include "Machines/Apple2/Common/SectorDecodeReport.h"
 #include "Machines/Apple2/Common/VolumeImage.h"
+#include "Seams/Win32DiskFileIo.h"
 
 
 
@@ -441,10 +442,10 @@ ExplorerBootWorker::Result ExplorerBootWorker::Check (const std::wstring & path,
     BootReport             report;
     ThumbnailRecord        record;
     BootProbe::Limits      limits;
+    Win32DiskFileIo        hostIo;
     IDiskFileIo          * fileIo   = nullptr;
     GivenNames           * given    = nullptr;
     bool                   isKnown  = false;
-    bool                   isOpen   = false;
 
 
 
@@ -464,18 +465,8 @@ ExplorerBootWorker::Result ExplorerBootWorker::Check (const std::wstring & path,
     isKnown = BootImage::IsKnownExtension (narrow);
     CBREx (isKnown, HRESULT_FROM_WIN32 (ERROR_NOT_SUPPORTED));
 
-    {
-        std::ifstream  in (file, std::ios::binary);
-
-        isOpen = in.is_open();
-
-        if (isOpen)
-        {
-            bytes.assign (std::istreambuf_iterator<char> (in), std::istreambuf_iterator<char>());
-        }
-    }
-
-    CBREx (isOpen, HRESULT_FROM_WIN32 (ERROR_FILE_NOT_FOUND));
+    hr = (fileIo != nullptr) ? fileIo->ReadAllBytes (narrow, bytes) : hostIo.ReadAllBytes (narrow, bytes);
+    CHR (hr);
 
     //  A container is booted as the disk inside it. The steps after the boot
     //  read the file as it is, since VolumeImage opens containers itself.

@@ -260,6 +260,9 @@
     <ClCompile Include="..\UnitTest\EmuTests\CrossFormatBootTests.cpp" />
     <ClCompile Include="..\UnitTest\CassoLink\TrackMeasuresProgramTests.cpp" />
     <ClCompile Include="..\UnitTest\DiskCheck\BootProbeRunTests.cpp" />
+    <ClCompile Include="..\UnitTest\DiskCheck\ExplorerBootWorkerRunTests.cpp" />
+    <ClCompile Include="..\UnitTest\EmuTests\FileMapTestImages.cpp" />
+    <ClCompile Include="..\UnitTest\Inspector\RepairFixtures.cpp" />
     <ClCompile Include="..\UnitTest\EmuTests\MachineBootTests.cpp" />
     <ClCompile Include="..\UnitTest\BlockDeviceTests\SiderBootTests.cpp" />
   </ItemGroup>

@@ -1,9 +1,8 @@
 #include "Pch.h"
 
 #include "../EhmTestHelper.h"
+#include "FakeThumbnailFiles.h"
 #include "DiskCheck/ThumbnailStore.h"
-#include "Devices/Disk/DurableCommit.h"
-#include "Seams/Win32DiskFileIo.h"
 
 using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 
@@ -15,8 +14,9 @@ using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 //
 //  ThumbnailStoreTests
 //
-//  A disk image's thumbnail in the cache and in the image file's stream,
-//  over a folder of the test's in the temporary folder.
+//  A disk image's thumbnail in the cache and in the image file's stream, over
+//  files in memory. ThumbnailStoreFileTests in the scenario suite has the
+//  same store on real files.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -26,64 +26,29 @@ public:
 
     struct Rig
     {
-        std::filesystem::path  root;
-        std::filesystem::path  image;
+        FakeThumbnailFiles     files;
+        std::filesystem::path  image = L"C:\\disks\\0001.dsk";
 
         Rig()
         {
-            static int  s_next = 0;
-
-            root  = std::filesystem::temp_directory_path() / std::format (L"CassoThumbs{}_{}", ::GetCurrentProcessId(), s_next++);
-            image = root / L"disks" / L"0001.dsk";
-
-            std::filesystem::remove_all (root);
-            std::filesystem::create_directories (image.parent_path());
-
-            Write (image, std::vector<Byte> (4096, 0x5A));
-        }
-
-        ~Rig()
-        {
-            std::error_code  error;
-
-            std::filesystem::remove_all (root, error);
-        }
-
-        static void  Write (const std::filesystem::path & path, const std::vector<Byte> & bytes)
-        {
-            std::ofstream  out (path, std::ios::binary | std::ios::trunc);
-
-            out.write ((const char *) bytes.data(), (std::streamsize) bytes.size());
-        }
-
-        static std::vector<Byte>  Read (const std::filesystem::path & path)
-        {
-            std::ifstream  in (path, std::ios::binary);
-
-            return std::vector<Byte> (std::istreambuf_iterator<char> (in), std::istreambuf_iterator<char>());
-        }
-
-        std::filesystem::path  GetStream (const std::filesystem::path & file) const
-        {
-            return std::filesystem::path (file.wstring() + ThumbnailStore::kStreamName);
+            files.AddFile (image, std::vector<Byte> (4096, 0x5A));
         }
     };
 
     //  A thumbnail stored for a file is found for the file renamed and for
     //  a copy of its bytes in another folder, with its record; the stream
-    //  is written, and the file's last write time is as it was.
+    //  is written.
     TEST_METHOD (AThumbnail_IsFoundByContent_ForARenamedFileAndACopy)
     {
         Rig                    rig;
-        ThumbnailStore         store (rig.root / L"cache");
-        std::vector<Byte>  png       = { 0x89, 'P', 'N', 'G', 1, 2, 3 };
-        std::vector<Byte>  found;
-        ThumbnailRecord    record;
-        ThumbnailRecord    read;
-        bool               isUserSet = true;
-        std::filesystem::path  renamed = rig.image.parent_path() / L"Arcticfox.dsk";
-        std::filesystem::path  copy    = rig.root / L"elsewhere.dsk";
-        auto                   before  = std::filesystem::last_write_time (rig.image);
+        ThumbnailStore         store     (L"C:\\cache", &rig.files);
+        std::vector<Byte>      png       = { 0x89, 'P', 'N', 'G', 1, 2, 3 };
+        std::vector<Byte>      found;
+        ThumbnailRecord        record;
+        ThumbnailRecord        read;
+        bool                   isUserSet = true;
+        std::filesystem::path  renamed   = L"C:\\disks\\Arcticfox.dsk";
+        std::filesystem::path  copy      = L"C:\\elsewhere.dsk";
 
 
 
@@ -96,11 +61,10 @@ public:
 
         AssertSucceeded (store.Store (rig.image, png, record));
 
-        Assert::IsTrue (std::filesystem::last_write_time (rig.image) == before, L"The image's last write time is as it was");
-        Assert::IsTrue (Rig::Read (rig.GetStream (rig.image)) == png, L"The stream has the thumbnail");
+        Assert::IsTrue (rig.files.GetPicture (rig.image) == png, L"The stream has the thumbnail");
 
-        std::filesystem::rename (rig.image, renamed);
-        Rig::Write (copy, Rig::Read (renamed));
+        rig.files.Rename  (rig.image, renamed);
+        rig.files.AddFile (copy, rig.files.files[renamed.wstring()]);
 
         Assert::AreEqual (S_OK, store.Find (renamed, found, read, isUserSet));
         Assert::IsTrue (found == png);
@@ -110,7 +74,7 @@ public:
 
         Assert::AreEqual (S_OK, store.Find (copy, found, read, isUserSet), L"A copy of the bytes, with no stream");
         Assert::IsTrue (found == png);
-        Assert::IsTrue (Rig::Read (rig.GetStream (copy)) == png, L"The copy's stream is written from the cache");
+        Assert::IsTrue (rig.files.GetPicture (copy) == png, L"The copy's stream is written from the cache");
     }
 
     //  A file that arrives with its stream and no entry in the cache has
@@ -118,8 +82,8 @@ public:
     TEST_METHOD (AStreamWithNoCacheEntry_IsTakenIntoTheCache)
     {
         Rig                rig;
-        ThumbnailStore     first  (rig.root / L"cache1");
-        ThumbnailStore     second (rig.root / L"cache2");
+        ThumbnailStore     first  (L"C:\\cache1", &rig.files);
+        ThumbnailStore     second (L"C:\\cache2", &rig.files);
         std::vector<Byte>  png       = { 0x89, 'P', 'N', 'G', 9 };
         std::vector<Byte>  found;
         ThumbnailRecord    read;
@@ -132,8 +96,7 @@ public:
         Assert::AreEqual (S_OK, second.Find (rig.image, found, read, isUserSet), L"Another PC's cache has nothing; the stream has it");
         Assert::IsTrue (found == png);
 
-        Rig::Write (rig.GetStream (rig.image), {});
-        std::filesystem::remove (rig.GetStream (rig.image));
+        rig.files.RemoveStreams (rig.image);
 
         Assert::AreEqual (S_OK, second.Find (rig.image, found, read, isUserSet), L"Now from the second cache");
         Assert::IsTrue (found == png);
@@ -144,7 +107,7 @@ public:
     TEST_METHOD (AThumbnailTheUserSet_ReplacesTheBootedOne_UntilRemoved)
     {
         Rig                rig;
-        ThumbnailStore     store (rig.root / L"cache");
+        ThumbnailStore     store (L"C:\\cache", &rig.files);
         std::vector<Byte>  booted    = { 0x89, 'P', 'N', 'G', 1 };
         std::vector<Byte>  chosen    = { 0x89, 'P', 'N', 'G', 2, 2 };
         std::vector<Byte>  found;
@@ -161,7 +124,7 @@ public:
         Assert::AreEqual (S_OK, store.Find (rig.image, found, read, isUserSet));
         Assert::IsTrue (found == chosen);
         Assert::IsTrue (isUserSet);
-        Assert::IsTrue (Rig::Read (rig.GetStream (rig.image)) == chosen, L"The stream has the one returned");
+        Assert::IsTrue (rig.files.GetPicture (rig.image) == chosen, L"The stream has the one returned");
         Assert::AreEqual (1, store.CountUserSet());
 
         AssertSucceeded (store.Clear (false, userSet));
@@ -179,55 +142,25 @@ public:
         AssertSucceeded (store.GetHash (rig.image, hash));
         AssertSucceeded (store.RemoveForDeleted (hash));
 
-        std::filesystem::remove (rig.GetStream (rig.image));
+        rig.files.RemoveStreams (rig.image);
 
         AssertSucceeded (store.Find (rig.image, found, read, isUserSet));
         Assert::IsTrue (found.empty(), L"Nothing for a deleted image's hash");
     }
 
-    //  After a write that renames a temporary file over the image, as a save
-    //  does, the image has its thumbnail: the stream is copied to the temporary, and the
-    //  new bytes' hash finds it there.
-    TEST_METHOD (AWriteThroughATemporaryFile_KeepsTheThumbnail)
+    //  A thumbnail the user set is the user's after new bytes are written
+    //  under the image's streams, as a save does, with the record of the
+    //  image's boot.
+    TEST_METHOD (AnImageWithNewBytes_KeepsTheUsersMarkAndTheRecordInItsStreams)
     {
-        Rig                   rig;
-        ThumbnailStore        store (rig.root / L"cache");
-        std::vector<Byte>     png       = { 0x89, 'P', 'N', 'G', 7 };
-        std::vector<Byte>     found;
-        ThumbnailRecord       read;
-        bool                  isUserSet = false;
-        Win32DiskFileIo       io;
-        CommitPlan::Progress  progress;
-
-
-
-        AssertSucceeded (store.Store (rig.image, png, ThumbnailRecord()));
-
-        AssertSucceeded (DurableCommit::Commit (io, rig.image.string(), std::vector<Byte> (4096, 0x11), 1, CommitMode::Replace, progress));
-
-        Assert::IsTrue (Rig::Read (rig.image) == std::vector<Byte> (4096, 0x11), L"The new bytes were written");
-        Assert::IsTrue (Rig::Read (rig.GetStream (rig.image)) == png, L"The stream was copied");
-
-        AssertSucceeded (store.Find (rig.image, found, read, isUserSet));
-        Assert::IsTrue (found == png, L"Found for the new hash");
-
-        Assert::AreEqual (S_OK, ThumbnailStore::CopyStream (rig.root / L"missing.dsk", rig.image), L"No stream is no error");
-    }
-
-    //  A thumbnail the user set is the user's after a write, with the record
-    //  of the image's boot.
-    TEST_METHOD (AWriteThroughATemporaryFile_KeepsTheUsersMarkAndTheRecord)
-    {
-        Rig                   rig;
-        ThumbnailStore        store (rig.root / L"cache");
-        std::vector<Byte>     booted    = { 0x89, 'P', 'N', 'G', 1 };
-        std::vector<Byte>     chosen    = { 0x89, 'P', 'N', 'G', 2 };
-        std::vector<Byte>     found;
-        ThumbnailRecord       record;
-        ThumbnailRecord       read;
-        bool                  isUserSet = false;
-        Win32DiskFileIo       io;
-        CommitPlan::Progress  progress;
+        Rig                rig;
+        ThumbnailStore     store     (L"C:\\cache", &rig.files);
+        std::vector<Byte>  booted    = { 0x89, 'P', 'N', 'G', 1 };
+        std::vector<Byte>  chosen    = { 0x89, 'P', 'N', 'G', 2 };
+        std::vector<Byte>  found;
+        ThumbnailRecord    record;
+        ThumbnailRecord    read;
+        bool               isUserSet = false;
 
 
 
@@ -236,7 +169,7 @@ public:
 
         AssertSucceeded (store.Store (rig.image, booted, record));
         AssertSucceeded (store.SetByUser (rig.image, chosen));
-        AssertSucceeded (DurableCommit::Commit (io, rig.image.string(), std::vector<Byte> (4096, 0x22), 1, CommitMode::Replace, progress));
+        rig.files.AddFile (rig.image, std::vector<Byte> (4096, 0x22));
 
         AssertSucceeded (store.Find (rig.image, found, read, isUserSet));
         Assert::IsTrue (found == chosen);
@@ -251,22 +184,22 @@ public:
     TEST_METHOD (AClear_IgnoresTheStreamsFromBeforeIt_AndKeepsOtherFiles)
     {
         Rig                    rig;
-        ThumbnailStore         store (rig.root / L"cache");
+        ThumbnailStore         store (L"C:\\cache", &rig.files);
         std::vector<Byte>      chosen    = { 0x89, 'P', 'N', 'G', 3 };
         std::vector<Byte>      found;
         ThumbnailRecord        read;
         bool                   isUserSet = false;
         int                    userSet   = 0;
-        std::filesystem::path  given     = rig.root / L"cache" / L"given.json";
+        std::filesystem::path  given     = L"C:\\cache\\given.json";
 
 
 
         AssertSucceeded (store.SetByUser (rig.image, chosen));
-        Rig::Write (given, { '{', '}' });
+        rig.files.AddFile (given, { '{', '}' });
 
         AssertSucceeded (store.Clear (true, userSet));
         Assert::AreEqual (1, userSet);
-        Assert::IsTrue (std::filesystem::exists (given), L"A file whose name isn't a hash is left");
+        Assert::IsTrue (rig.files.files.contains (given.wstring()), L"A file whose name isn't a hash is left");
 
         AssertSucceeded (store.Find (rig.image, found, read, isUserSet));
         Assert::IsTrue (found.empty(), L"The stream is from before the clear");
@@ -315,7 +248,7 @@ public:
     TEST_METHOD (Remove_WithNoBootedThumbnail_DeletesTheStreams)
     {
         Rig                rig;
-        ThumbnailStore     store (rig.root / L"cache");
+        ThumbnailStore     store (L"C:\\cache", &rig.files);
         std::vector<Byte>  chosen    = { 0x89, 'P', 'N', 'G', 4 };
         std::vector<Byte>  found;
         ThumbnailRecord    read;
@@ -326,50 +259,9 @@ public:
         AssertSucceeded (store.SetByUser (rig.image, chosen));
         AssertSucceeded (store.Remove (rig.image));
 
-        Assert::IsFalse (std::filesystem::exists (rig.GetStream (rig.image)));
+        Assert::IsTrue (rig.files.streams.empty());
 
         AssertSucceeded (store.Find (rig.image, found, read, isUserSet));
         Assert::IsTrue (found.empty());
-    }
-
-    //  A read-only image, made so that no emulator writes to the disk, has
-    //  its streams written and is read-only again, with its last write time
-    //  as it was. A Find after that changes nothing in its folder, as a change
-    //  would load a folder that Casso Explorer has open again, and Find would
-    //  run again.
-    TEST_METHOD (AReadOnlyImage_HasItsStreamsWritten_AndStaysReadOnly)
-    {
-        Rig                rig;
-        ThumbnailStore     store (rig.root / L"cache");
-        std::vector<Byte>  png       = { 0x89, 'P', 'N', 'G', 5 };
-        std::vector<Byte>  found;
-        ThumbnailRecord    read;
-        bool               isUserSet = false;
-        HANDLE             changes   = INVALID_HANDLE_VALUE;
-        DWORD              waited    = 0;
-        DWORD              attrs     = 0;
-        auto               before    = std::filesystem::last_write_time (rig.image);
-
-
-
-        ::SetFileAttributesW (rig.image.c_str(), FILE_ATTRIBUTE_READONLY);
-
-        AssertSucceeded (store.Store (rig.image, png, ThumbnailRecord()));
-
-        attrs = ::GetFileAttributesW (rig.image.c_str());
-        Assert::IsTrue ((attrs & FILE_ATTRIBUTE_READONLY) != 0, L"Read-only again");
-        Assert::IsTrue (std::filesystem::last_write_time (rig.image) == before, L"The last write time is as it was");
-        Assert::IsTrue (Rig::Read (rig.GetStream (rig.image)) == png, L"The stream has the thumbnail");
-
-        changes = ::FindFirstChangeNotificationW (rig.image.parent_path().c_str(), FALSE, FILE_NOTIFY_CHANGE_LAST_WRITE | FILE_NOTIFY_CHANGE_ATTRIBUTES | FILE_NOTIFY_CHANGE_SIZE);
-        Assert::IsTrue (changes != INVALID_HANDLE_VALUE);
-
-        AssertSucceeded (store.Find (rig.image, found, read, isUserSet));
-        waited = ::WaitForSingleObject (changes, 250);
-        ::FindCloseChangeNotification (changes);
-        ::SetFileAttributesW (rig.image.c_str(), FILE_ATTRIBUTE_NORMAL);
-
-        Assert::IsTrue (found == png);
-        Assert::AreEqual<DWORD> (WAIT_TIMEOUT, waited, L"Nothing in the folder changed");
     }
 };

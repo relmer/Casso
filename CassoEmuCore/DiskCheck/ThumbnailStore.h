@@ -3,6 +3,7 @@
 #include "Pch.h"
 
 #include "Core/JsonValue.h"
+#include "Seams/Win32ThumbnailFiles.h"
 
 
 
@@ -70,7 +71,11 @@ public:
     static constexpr const wchar_t *  kStreamName       = L":casso.thumbnail";
     static constexpr const wchar_t *  kRecordStreamName = L":casso.thumbnail.json";
 
-    explicit ThumbnailStore (std::filesystem::path folder);
+    //  The images, their streams and the cache folder are read and written
+    //  through `files`, or on the host's drives with none.
+    explicit ThumbnailStore (std::filesystem::path folder, IThumbnailFiles * files = nullptr);
+
+    IThumbnailFiles &  GetFiles () const { return m_files; }
 
     //  The folder under the user's local application data.
     static std::filesystem::path  GetDefaultFolder ();
@@ -136,10 +141,6 @@ private:
     std::filesystem::path  GetPath            (const std::string & hash, const wchar_t * suffix) const;
     int                    GetClears          () const;
     std::string            FormatStreamRecord (const ThumbnailRecord & record, bool isUserSet) const;
-    static HRESULT         ReadFile           (const std::filesystem::path & path, std::vector<Byte> & outBytes);
-    static HRESULT         WriteFile          (const std::filesystem::path & path, std::span<const Byte> bytes);
-    static HRESULT         WriteStreams       (const std::filesystem::path & image, std::span<const Byte> png, const std::string & record);
-    static bool            HasStreams         (const std::filesystem::path & image);
     static Fields          GetRecordFields    (const ThumbnailRecord & record);
     static bool            IsHashName         (const std::wstring & file);
     HRESULT                ReadRecord         (const std::string & hash, ThumbnailRecord & outRecord) const;
@@ -152,6 +153,8 @@ private:
     static constexpr const wchar_t *  s_kClears    = L"clears.txt";
     static constexpr size_t           s_kHashChars = 64;
 
+    Win32ThumbnailFiles                  m_hostFiles;
+    IThumbnailFiles                    & m_files;
     std::filesystem::path                m_folder;
     mutable std::mutex                   m_lock;
     std::map<std::wstring, Indexed>      m_index;
