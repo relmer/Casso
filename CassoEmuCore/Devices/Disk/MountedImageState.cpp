@@ -22,6 +22,7 @@ void MountedImageState::Mount (const ImageIdentity & identity)
     m_askedAction       = ChangeAction::Ignore;
     m_askedCause        = SaveFailureCause::ExternalChange;
     m_ejectWhenAnswered = false;
+    m_changeFound       = ChangeFound::WhileRunning;
 
     ClearPreserved();
     ClearRecovery();
@@ -46,6 +47,7 @@ void MountedImageState::ClearQuestion()
     m_askedAction       = ChangeAction::Ignore;
     m_askedCause        = SaveFailureCause::ExternalChange;
     m_ejectWhenAnswered = false;
+    m_changeFound       = ChangeFound::WhileRunning;
 
     ClearPreserved();
 }
@@ -73,6 +75,7 @@ void MountedImageState::Eject()
     m_askedAction       = ChangeAction::Ignore;
     m_askedCause        = SaveFailureCause::ExternalChange;
     m_ejectWhenAnswered = false;
+    m_changeFound       = ChangeFound::WhileRunning;
 
     ClearPreserved();
     ClearRecovery();
@@ -317,7 +320,8 @@ bool MountedImageState::IsSettled (int64_t nowMs) const
 
 void MountedImageState::ClearPending()
 {
-    m_pending = PendingChange();
+    m_pending     = PendingChange();
+    m_changeFound = ChangeFound::WhileRunning;
 
     return;
 }

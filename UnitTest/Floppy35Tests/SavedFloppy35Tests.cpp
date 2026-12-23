@@ -100,37 +100,46 @@ public:
 
     TEST_METHOD (AChangedFileIsNotWritten)
     {
-        for (const char * path : { kOldPath, kWozPath })
-        {
-            FakeDiskFileIo     io;
-            Sony35Drive        drive    (0);
-            State              state;
-            std::vector<Byte>  changed;
-            std::string        newPath;
-            HRESULT            hr       = S_OK;
+        CheckChangedFile (kOldPath);
+    }
+
+
+    TEST_METHOD (AChangedWozFileIsNotWritten)
+    {
+        CheckChangedFile (kWozPath);
+    }
+
+
+    static void CheckChangedFile (const std::string & path)
+    {
+        FakeDiskFileIo     io;
+        Sony35Drive        drive    (0);
+        State              state;
+        std::vector<Byte>  changed;
+        std::string        newPath;
+        HRESULT            hr       = S_OK;
 
 
 
-            Insert (io, drive, path);
-            WriteTrack (drive, kWriteMark, false);
-            state = Save (drive);
-            Restore (drive, state);
+        Insert (io, drive, path);
+        WriteTrack (drive, kWriteMark, false);
+        state = Save (drive);
+        Restore (drive, state);
 
-            ChangeOutside (io, path);
-            changed = io.files[path];
+        ChangeOutside (io, path);
+        changed = io.files[path];
 
-            hr = drive.ReturnSavedToFile (io, {}, true);
-            Assert::AreEqual (STG_E_NOTCURRENT, hr);
-            Assert::IsTrue   (io.files[path] == changed);
-            Assert::AreEqual (kWriteMark, ReadMark (drive));
+        hr = drive.ReturnSavedToFile (io, {}, true);
+        Assert::AreEqual (STG_E_NOTCURRENT, hr);
+        Assert::IsTrue   (io.files[path] == changed);
+        Assert::AreEqual (kWriteMark, ReadMark (drive));
 
-            AssertSucceeded (drive.SaveBesideFile (io, newPath), L"SaveBesideFile");
-            Assert::IsTrue   (newPath.ends_with ((path == std::string (kWozPath)) ? ".woz" : ".po"));
-            Assert::AreEqual (newPath, drive.GetImagePath());
-            Assert::AreEqual (kWriteMark, ReadMark (drive));
-            Assert::IsTrue   (io.files[path] == changed);
-            AssertSucceeded  (Load (drive, state.device), L"a state with the earlier path loads");
-        }
+        AssertSucceeded (drive.SaveBesideFile (io, newPath), L"SaveBesideFile");
+        Assert::IsTrue   (newPath.ends_with ((path == std::string (kWozPath)) ? ".woz" : ".po"));
+        Assert::AreEqual (newPath, drive.GetImagePath());
+        Assert::AreEqual (kWriteMark, ReadMark (drive));
+        Assert::IsTrue   (io.files[path] == changed);
+        AssertSucceeded  (Load (drive, state.device), L"a state with the earlier path loads");
     }
 
 
@@ -253,7 +262,7 @@ public:
 
 
 
-            drive.SetMoveListener ([&] (const std::string & oldPath, const std::string & newPath) { from = oldPath; to = newPath; });
+            drive.SetMoveListener ([&] (const std::string & oldPath, const std::string & newPath, bool isInDrive) { from = oldPath; to = newPath; Assert::IsTrue (isInDrive); });
 
             Insert (io, drive, path);
             ChangeOutside (io, path);
@@ -316,14 +325,11 @@ private:
     }
 
 
-    //  As another program writes the file.
+    //  As another program writes the file. No test reads the new contents, so one
+    //  byte is enough, and quicker than a whole new WOZ.
     static void ChangeOutside (FakeDiskFileIo & io, const std::string & path)
     {
-        std::vector<Byte>  blocks (kDiskBytes, kNewMark);
-
-
-
-        io.files[path]  = (path == kWozPath) ? Woz35Builder::Build (blocks) : blocks;
+        io.files[path].back() ^= 0xFF;
         io.stamps[path] = FileStamp { io.files[path].size(), 50 };
     }
 

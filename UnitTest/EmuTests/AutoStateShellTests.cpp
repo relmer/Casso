@@ -250,7 +250,7 @@ public:
         hr = MachineStateFile::Parse (bytes, contents, error);
         AssertSucceeded (hr, L"Parse");
 
-        hr = MachineStateFile::Apply (shell->GetMachine(), contents, StateLoadKind::LoadedByUser, images, error);
+        hr = MachineStateFile::Apply (shell->GetMachine(), contents, images, error);
         AssertSucceeded (hr, L"the state loads");
 
         shell->GetDisks().ReportRestoredImages (images);
@@ -270,6 +270,38 @@ public:
 
         Assert::IsFalse  (GetHardDisk (*shell).IsInMemory());
         Assert::AreEqual (std::string (kDiskPath), GetHardDisk (*shell).GetImagePath());
+    }
+
+
+    //  The machine has cards that settings don't, as after an automatic state
+    //  with other cards. A state with the running machine's cards loads into
+    //  it without a rebuild. No machine config has this machine's name, so the
+    //  load fails if it looks for one.
+    TEST_METHOD (AStateWithTheRunningCardsLoadsWithoutARebuild)
+    {
+        FakeDiskFileIo                  io;
+        MachineBuildServices            services;
+        std::unique_ptr<EmulatorShell>  shell    = std::make_unique<EmulatorShell>();
+        MachineBuilder                  builder    (shell->GetMachine(), services);
+        std::vector<Byte>               bytes;
+        MachineStateError               error;
+        std::vector<MachineCardChange>  changes;
+        const ISavedImageDrive        * drive    = nullptr;
+
+
+
+        io.files[kDiskPath]  = std::vector<Byte> (kDiskBytes, 0x11);
+        io.stamps[kDiskPath] = FileStamp { kDiskBytes, 1 };
+
+        BuildWithHardDisk (*shell, builder, io);
+        shell->GetMachine().SetCurrentMachineName (L"Machine with no config");
+        drive = &GetHardDisk (*shell);
+
+        AssertSucceeded  (MachineStateFile::Build (shell->GetMachine(), bytes, error), L"Build");
+        AssertSucceeded  (shell->LoadMachineStateBytes (bytes, error, changes), L"the state loads");
+        Assert::IsTrue   (changes.empty());
+        Assert::IsTrue   (drive == &GetHardDisk (*shell), L"the same machine");
+        Assert::IsTrue   (drive->HasImage());
     }
 
 

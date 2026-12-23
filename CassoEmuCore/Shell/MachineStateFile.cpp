@@ -18,6 +18,9 @@
 
 
 //  The first eight bytes of every machine state file.
+static constexpr const char  * s_kpszDamagedFile = "The state file is incomplete or was modified.";
+static constexpr const char  * s_kpszNotLoaded   = "The machine's state in the file could not be read, so nothing was loaded.";
+
 static constexpr Byte  s_kMagic[] =
 {
     'C', 'A', 'S', 'S', 'O', 'S', 'T', 'A',
@@ -88,6 +91,7 @@ HRESULT MachineStateFile::Build (
     int                    drive    = 0;
     FILETIME               now      = {};
     ULARGE_INTEGER         savedAt  = {};
+    std::string            unread;
 
 
 
@@ -134,8 +138,8 @@ HRESULT MachineStateFile::Build (
     contents.thumbnailPng = thumbnailPng;
     contents.hasImages    = true;
 
-    hr = SavedImageLoader::Collect (machine.GetStorage(), contents.images, progress);
-    CHRF (hr, outError = MakeError ("disk not saved", "A disk's image could not be saved, so the state was not saved."));
+    hr = SavedImageLoader::Collect (machine.GetStorage(), contents.images, unread, progress);
+    CHRF (hr, outError = MakeError ("disk not saved", std::format ("\"{}\" couldn't be read, so the state was not saved.", unread.substr (unread.find_last_of ("\\/") + 1)).c_str()));
 
     hr = Write (contents, outBytes, outError);
     CHR (hr);
@@ -273,7 +277,7 @@ HRESULT MachineStateFile::Parse (
     CHR (hr);
 
     hr = UnpackPayload (bytes.data() + kHeaderSize, payloadSize, section);
-    CHRF (hr, outError = MakeError ("damaged state file", "The state file is incomplete or was modified."));
+    CHRF (hr, outError = MakeError ("damaged state file", s_kpszDamagedFile));
 
     hr      = ReadPayload (section.data(), section.size(), outContents, streams);
     isNewer = hr == HRESULT_FROM_WIN32 (ERROR_REVISION_MISMATCH);
@@ -281,7 +285,7 @@ HRESULT MachineStateFile::Parse (
     CHRF   (hr,       outError = MakeError ("damaged state file", "The file is not a complete Casso machine state."));
 
     hr = ReadImageStreams (std::span<const Byte> (bytes).subspan (kHeaderSize + payloadSize), streams, outContents);
-    CHRF (hr, outError = MakeError ("damaged state file", "The state file is incomplete or was modified."));
+    CHRF (hr, outError = MakeError ("damaged state file", s_kpszDamagedFile));
 
 Error:
     if (FAILED (hr))
@@ -367,14 +371,13 @@ Error:
 HRESULT MachineStateFile::Apply (
     MachineHost                 & machine,
     const MachineStateContents  & contents,
-    StateLoadKind                 kind,
     MachineStateError           & outError)
 {
     std::vector<RestoredImage>  images;
 
 
 
-    return Apply (machine, contents, kind, images, outError);
+    return Apply (machine, contents, images, outError);
 }
 
 
@@ -395,21 +398,21 @@ HRESULT MachineStateFile::Apply (
 HRESULT MachineStateFile::Apply (
     MachineHost                 & machine,
     const MachineStateContents  & contents,
-    StateLoadKind                 kind,
     std::vector<RestoredImage>  & outImages,
     MachineStateError           & outError)
 {
-    HRESULT              hr           = S_OK;
-    HRESULT              hrRollBack   = S_OK;
-    DiskImageStore     & store        = machine.GetDiskStore();
-    bool                 wasRetaining = store.IsRetainingMedia();
-    bool                 isStaged     = false;
-    bool                 isNewer      = false;
-    StateReader          reader (contents.machineState);
+    HRESULT                   hr           = S_OK;
+    HRESULT                   hrRollBack   = S_OK;
+    DiskImageStore          & store        = machine.GetDiskStore();
+    bool                      wasRetaining = store.IsRetainingMedia();
+    bool                      isStaged     = false;
+    bool                      isNewer      = false;
+    StateReader               reader       (contents.machineState);
     StateWriter               before;
     std::vector<DiskImage *>  flushed;
-    CopyReportDeferral        reports (store.GetFlusher());
-    SavedImageLoader          images (machine.GetStorage(), contents.images);
+    CopyReportDeferral        reports      (store.GetFlusher());
+    std::string               unsaved;
+    SavedImageLoader          images       (machine.GetStorage(), contents.images);
 
 
 
@@ -419,29 +422,32 @@ HRESULT MachineStateFile::Apply (
     CHR (hr);
 
     hr = images.Prepare();
-    CHRF (hr, outError = MakeError ("damaged disk in state", "A disk in the state file could not be put in a drive."));
+    CHRF (hr, outError = MakeDiskError (hr));
 
     hr = SaveDisksFirst (machine, outError);
     CHR (hr);
 
     if (contents.hasImages)
     {
-        images.Flush();
+        hr = images.Flush (unsaved);
+        CHRF (hr, outError = MakeError ("disk not saved", std::format ("\"{}\" has changes that couldn't be saved, so nothing was loaded.", unsaved.substr (unsaved.find_last_of ("\\/") + 1)).c_str()));
     }
 
     hr = machine.GetStateStream().SaveState (before);
-    CHRF (hr, outError = MakeError ("state not loaded", "The machine's state in the file could not be read, so nothing was loaded."));
+    CHRF (hr, outError = MakeError ("state not loaded", s_kpszNotLoaded));
 
     store.SetMediaRetention (true);
     isStaged = true;
 
-    hr = RestoreDisks (machine, contents, kind, flushed);
-    CHRF (hr, outError = MakeError ("disk not restored", "A disk in the state file could not be mounted."));
+    // Check has loaded each of these disks, and the machine has the cards the
+    // state was saved with.
+    hr = RestoreDisks (machine, contents, flushed);
+    CHRAF (hr, outError = MakeError ("damaged state file", s_kpszDamagedFile));
 
     if (contents.hasImages)
     {
         hr = images.Mount();
-        CHRF (hr, outError = MakeError ("disk not restored", "A disk in the state file could not be mounted."));
+        CHRF (hr, outError = MakeDiskError (hr));
     }
 
     hr      = machine.GetStateStream().LoadStateOverMountedMedia (reader);
@@ -476,7 +482,7 @@ Error:
 
     if (SUCCEEDED (hr) && contents.hasImages)
     {
-        images.Finish (kind, outImages);
+        images.Finish (outImages);
     }
 
     return hr;
@@ -508,7 +514,7 @@ HRESULT MachineStateFile::SaveDisksFirst (
 
 
 
-    hrSave = store.GetFlusher().FlushAll();
+    hrSave = store.GetFlusher().FlushAllForReplace();
     IGNORE_RETURN_VALUE (hrSave, S_OK);
 
     areAllSaved = store.GetFlusher().AreAllWritesSaved();
@@ -541,6 +547,30 @@ MachineStateError MachineStateFile::MakeError (
     error.detail = detail;
 
     return error;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  MachineStateFile::MakeDiskError
+//
+//  The error for a hard disk's or 3.5-inch disk's image that can't be loaded.
+//  No disk image file is read before the state is loaded, so either the image in
+//  the state file is bad, or Casso ran out of a resource.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+MachineStateError MachineStateFile::MakeDiskError (HRESULT hr)
+{
+    if (hr == HRESULT_FROM_WIN32 (ERROR_INVALID_DATA))
+    {
+        return MakeError ("damaged state file", s_kpszDamagedFile);
+    }
+
+    return MakeError ("state not loaded", s_kpszNotLoaded);
 }
 
 
@@ -647,7 +677,7 @@ HRESULT MachineStateFile::CheckHeader (
     hash        = ReadLittleEndian (bytes.data() + kHashOffset, sizeof (uint64_t));
 
     isWholeFile = payloadSize == bytes.size() - kHeaderSize || (version >= kFirstFormatWithImages && payloadSize < bytes.size() - kHeaderSize);
-    CBRFEx (isWholeFile, HRESULT_FROM_WIN32 (ERROR_INVALID_DATA), outError = MakeError ("damaged state file", "The state file is incomplete or was modified."));
+    CBRFEx (isWholeFile, HRESULT_FROM_WIN32 (ERROR_INVALID_DATA), outError = MakeError ("damaged state file", s_kpszDamagedFile));
 
     outPayloadSize = static_cast<size_t> (payloadSize);
 
@@ -1120,7 +1150,6 @@ Error:
 HRESULT MachineStateFile::RestoreDisks (
     MachineHost                 & machine,
     const MachineStateContents  & contents,
-    StateLoadKind                 kind,
     std::vector<DiskImage *>    & outFlushed)
 {
     HRESULT            hr     = S_OK;
@@ -1148,7 +1177,7 @@ HRESULT MachineStateFile::RestoreDisks (
 
             if (saved != nullptr)
             {
-                hr = store.MountRestored (slot, drive, saved->path, saved->format, saved->image, saved->identity, saved->hasUnflushedWrites, kind);
+                hr = store.MountRestored (slot, drive, saved->path, saved->format, saved->image, saved->identity, saved->hasUnflushedWrites);
                 CHR (hr);
 
                 image = store.GetImage (slot, drive);

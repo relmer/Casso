@@ -1564,6 +1564,7 @@ public:
 
 
 
+    //  The question isn't delivered, so the bay moves to the copy.
     TEST_METHOD (ASaveThatFindsTheFileChangedReportsTheRemountedCopy)
     {
         auto                 rig   = std::make_unique<SharedImageRig>();
@@ -1571,6 +1572,7 @@ public:
 
 
 
+        rig->askSinkDelivers = false;
         StartUnnoticedChange (*rig, queue);
 
         rig->store.GetFlusher().SaveAllUnlessHeld();
@@ -1579,6 +1581,97 @@ public:
         CheckRemountedOnCopy (*rig);
 
         rig->store.SetIoQueue (nullptr);
+    }
+
+
+
+    //  The save writes the copy and puts up the question. The disk is on its
+    //  file until the answer, and the change monitor's pass puts up no second
+    //  question.
+    TEST_METHOD (ASaveThatFindsTheFileChangedPutsUpOneQuestion)
+    {
+        for (ChangeAction answer : { ChangeAction::KeepHeld, ChangeAction::ReloadInPlace })
+        {
+            auto                 rig    = std::make_unique<SharedImageRig>();
+            DeferredDiskIoQueue  queue;
+            bool                 isKept = answer == ChangeAction::KeepHeld;
+
+
+
+            StartUnnoticedChange (*rig, queue);
+
+            rig->store.GetFlusher().SaveAllUnlessHeld();
+            queue.RunAll();
+
+            Assert::AreEqual ((size_t) 1, rig->PreservedPaths().size(), L"one copy is written");
+            Assert::AreEqual (std::string (kWozPath), rig->store.GetSourcePath (kSlot, kDrive), L"the disk is on its file");
+
+            rig->FireAndSettle (kWozPath, ExternalChangeIntent::Unstated);
+            queue.RunAll();
+
+            Assert::AreEqual ((size_t) 1, rig->questions.size(), L"one question");
+            Assert::IsTrue   (rig->reports.empty(), L"and no report");
+
+            rig->store.GetChangeActions().ResolvePendingChange (kSlot, kDrive, answer);
+            queue.RunAll();
+
+            Assert::AreEqual (isKept ? rig->PreservedPaths()[0] : std::string (kWozPath), rig->store.GetSourcePath (kSlot, kDrive), L"the disk the user picked");
+            Assert::AreEqual ((size_t) 1, rig->PreservedPaths().size(), L"in the one copy");
+            Assert::AreEqual ((size_t) 1, rig->questions.size());
+
+            rig->store.SetIoQueue (nullptr);
+        }
+    }
+
+
+
+    //  The change has a stated intent, so the reload replaces the question and
+    //  reports the copy the save wrote.
+    TEST_METHOD (ASaveThatFindsAStatedChangeHasNoQuestion)
+    {
+        auto                 rig   = std::make_unique<SharedImageRig>();
+        DeferredDiskIoQueue  queue;
+
+
+
+        StartUnnoticedChange (*rig, queue);
+        rig->store.GetChangeMonitor().NoteExternalChange (kWozPath, ExternalChangeIntent::ReloadInPlace);
+        rig->store.GetChangeMonitor().ApplyPendingReload();
+
+        rig->store.GetFlusher().SaveAllUnlessHeld();
+        queue.RunAll();
+        Assert::AreEqual ((size_t) 1, rig->PreservedPaths().size(), L"the save writes the copy");
+
+        rig->FireAndSettle (kWozPath, ExternalChangeIntent::ReloadInPlace);
+        queue.RunAll();
+
+        Assert::IsTrue   (rig->questions.empty(), L"no question");
+        Assert::AreEqual ((size_t) 1, rig->reports.size(), L"one report");
+        Assert::IsTrue   (rig->reports[0].message.find (L"Loader.2") != std::wstring::npos, L"which has the copy's file");
+        Assert::AreEqual ((size_t) 1, rig->PreservedPaths().size(), L"one copy");
+        Assert::AreEqual (std::string (kWozPath), rig->store.GetSourcePath (kSlot, kDrive), L"with the changed file in the drive");
+
+        rig->store.SetIoQueue (nullptr);
+    }
+
+
+
+    //  The machine switch and the state load save the disks this way. The
+    //  disk is about to be replaced, so there is no question.
+    TEST_METHOD (ASaveBeforeAReplaceReportsTheRemountedCopy)
+    {
+        auto                 rig   = std::make_unique<SharedImageRig>();
+        DeferredDiskIoQueue  queue;
+
+
+
+        StartUnnoticedChange (*rig, queue);
+        rig->store.SetIoQueue (nullptr);
+
+        AssertSucceeded (rig->store.GetFlusher().FlushAllForReplace());
+
+        Assert::IsTrue (rig->questions.empty(), L"no question");
+        CheckRemountedOnCopy (*rig);
     }
 
 
@@ -2576,36 +2669,31 @@ public:
 
 
     //  A replay is running when the copy completes. The changed file is not
-    //  loaded until a pass after the replay. The guest wrote after the resume,
-    //  so that pass puts the question even though the image is clean by then.
+    //  loaded until a pass after the replay.
     TEST_METHOD (AConflictsCopyThatEndsInAReplayLeavesTheChangePending)
     {
-        for (ExternalChangeIntent intent : { ExternalChangeIntent::ReloadInPlace, ExternalChangeIntent::ChangedSinceSave })
-        {
-            auto                 rig        = std::make_unique<SharedImageRig>();
-            DeferredDiskIoQueue  queue;
-            bool                 isQuestion = intent == ExternalChangeIntent::ChangedSinceSave;
+        auto                 rig   = std::make_unique<SharedImageRig>();
+        DeferredDiskIoQueue  queue;
 
 
 
-            StartConflict (*rig, queue, intent);
-            RunOneJob     (queue);
-            rig->store.SetReplaying (true);
-            RunOneJob     (queue);
+        StartConflict (*rig, queue, ExternalChangeIntent::ReloadInPlace);
+        RunOneJob     (queue);
+        rig->store.SetReplaying (true);
+        RunOneJob     (queue);
 
-            Assert::IsTrue (rig->reports.empty() && rig->questions.empty(), L"nothing is done in the replay");
-            Assert::IsTrue (rig->store.GetSharedState (kSlot, kDrive)->GetPending().seen, L"the change is pending");
-            Assert::IsTrue (rig->store.GetImageInDrive (kSlot, kDrive) != nullptr, L"the disk is in the drive");
+        Assert::IsTrue (rig->reports.empty() && rig->questions.empty(), L"nothing is done in the replay");
+        Assert::IsTrue (rig->store.GetSharedState (kSlot, kDrive)->GetPending().seen, L"the change is pending");
+        Assert::IsTrue (rig->store.GetImageInDrive (kSlot, kDrive) != nullptr, L"the disk is in the drive");
 
-            rig->store.SetReplaying (false);
-            rig->store.GetChangeMonitor().ApplyPendingReload();
-            queue.RunAll();
+        rig->store.SetReplaying (false);
+        rig->store.GetChangeMonitor().ApplyPendingReload();
+        queue.RunAll();
 
-            Assert::AreEqual (isQuestion ? (size_t) 1 : (size_t) 0, rig->questions.size(), L"a question only when no intent applies");
-            Assert::AreEqual (isQuestion ? (size_t) 0 : (size_t) 1, rig->reports.size(), L"and otherwise the reload");
+        Assert::IsTrue   (rig->questions.empty(), L"a stated intent has no question");
+        Assert::AreEqual ((size_t) 1, rig->reports.size(), L"and the reload is reported");
 
-            rig->store.SetIoQueue (nullptr);
-        }
+        rig->store.SetIoQueue (nullptr);
     }
 
 

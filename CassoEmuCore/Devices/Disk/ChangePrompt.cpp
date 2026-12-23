@@ -139,6 +139,70 @@ std::wstring ChangePrompt::DescribeErrorAsSentence (HRESULT reason)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  ChangePrompt::ComposeQuestion
+//
+//  A disk already saved to a new file has the copy in a separate paragraph.
+//  One that isn't has it in the sentence about keeping the disk, with the new
+//  file's name when that is known.
+//
+//  The second button writes nothing to the changed file, so it is the
+//  safe answer.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+ChangePrompt ChangePrompt::ComposeQuestion (const std::wstring & file, const std::wstring & drive,
+                                            bool isHardDisk,
+                                            const std::wstring & copyFile, bool isCopyWritten,
+                                            ChangeFound found)
+{
+    ChangePrompt  prompt;
+    bool          isRenamed = isCopyWritten && !copyFile.empty();
+
+
+
+    prompt.title    = L"Disk modified outside Casso";
+    prompt.message  = (found == ChangeFound::OnStateLoad)
+                          ? L"This disk's file changed after the state was saved."
+                          : L"Another program modified this disk while it was mounted in Casso:";
+    prompt.message += L"\n\n" + file + L" (" + drive + L")";
+
+    if (isRenamed)
+    {
+        prompt.message += L"\n\nYour disk has been renamed to " + copyFile + L".";
+    }
+
+    prompt.message += L"\n\nInsert the modified disk to use the other program's version.";
+
+    if (isHardDisk)
+    {
+        prompt.message += L" This restarts the machine.";
+    }
+
+    prompt.message += L"\n\nKeep your current version to continue using the disk as it is.";
+
+    if (!isRenamed && !copyFile.empty())
+    {
+        prompt.message += L" It will be renamed to " + copyFile
+                        + L" so that it doesn't conflict with the modified file.";
+    }
+    else if (!isRenamed)
+    {
+        prompt.message += L" It will be saved to a new file so that it doesn't conflict with the modified file.";
+    }
+
+    prompt.safeAnswer = 1;
+    prompt.answers.push_back (PromptAnswer { L"Insert the modified disk",  ChangeAction::ReloadInPlace });
+    prompt.answers.push_back (PromptAnswer { L"Keep your current version", ChangeAction::KeepHeld });
+
+    return prompt;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  ChangePrompt::Compose
 //
 //  The question put when something else changed a mounted file.
@@ -167,57 +231,18 @@ std::wstring ChangePrompt::DescribeErrorAsSentence (HRESULT reason)
 ChangePrompt ChangePrompt::Compose (const std::string & imagePath, int drive,
                                     ChangeAction action,
                                     const std::string & copyPath,
-                                    bool copyAlreadyWritten)
+                                    bool copyAlreadyWritten,
+                                    ChangeFound found)
 {
     ChangePrompt  prompt;
-    std::wstring  file  = GetFileName (imagePath);
-    std::wstring  where = DriveLabel (drive);
-    std::wstring  copy  = GetFileName (copyPath);
 
 
 
     switch (action)
     {
     case ChangeAction::Ask:
-        prompt.title   = L"Disk modified outside Casso";
-
-        prompt.message = L"Another program modified this disk while it was mounted in Casso:"
-                         L"\n\n" + file + L" (" + where + L")";
-
-        //  A conflict renamed the disk before anything was asked, and the
-        //  reader is told that and nothing else. It used to say their writes
-        //  "hadn't been saved yet", which describes a write cache they cannot
-        //  see and reads as though work had been at risk. What they expect is
-        //  that their disk is a file and that it is still there under a new
-        //  name, which is exactly what happened.
-        if (copyAlreadyWritten && !copy.empty())
-        {
-            prompt.message += L"\n\nYour disk has been renamed to " + copy + L".";
-        }
-
-        prompt.message += L"\n\nInsert the modified disk to use the other program's "
-                          L"version.";
-
-        prompt.message += L"\n\nKeep your current version to continue using the disk "
-                          L"as it is.";
-
-        //  ONLY WHERE THE RENAME IS STILL AHEAD. Once it has happened the
-        //  paragraph above has already said so, and repeating the new name
-        //  here put it on the screen twice.
-        if (!copy.empty() && !copyAlreadyWritten)
-        {
-            prompt.message += L" It will be renamed to " + copy
-                            + L" so that it doesn't conflict with the modified file.";
-        }
-
-        //  Keeping what is in the drive leaves the file alone and the disk
-        //  where it is.
-        prompt.safeAnswer = 1;
-
-        prompt.answers.push_back (PromptAnswer { L"Insert the modified disk",
-                                                 ChangeAction::ReloadInPlace });
-        prompt.answers.push_back (PromptAnswer { L"Keep your current version",
-                                                 ChangeAction::KeepHeld });
+        prompt = ComposeQuestion (GetFileName (imagePath), DriveLabel (drive), false,
+                                  GetFileName (copyPath), copyAlreadyWritten, found);
         break;
 
     case ChangeAction::Unusable:
@@ -266,8 +291,6 @@ ChangePrompt ChangePrompt::Compose (const std::string & imagePath, int drive,
 //  gets here too, and there the writer is unknown and the insertion is theirs.
 //  Naming the wrong program sends them to look at a build that never ran.
 //
-//  A change from before a resume has an empty prompt, which is never put up.
-//
 ////////////////////////////////////////////////////////////////////////////////
 
 ChangePrompt ChangePrompt::ComposeReloadReport (const std::string & imagePath, int drive,
@@ -286,11 +309,6 @@ ChangePrompt ChangePrompt::ComposeReloadReport (const std::string & imagePath, i
                                             : (L"the " + machine);
 
 
-
-    if (author == ChangeAuthor::BeforeResume)
-    {
-        return prompt;
-    }
 
     prompt.title = L"Disk modified outside Casso";
 
@@ -433,6 +451,32 @@ ChangePrompt ChangePrompt::ComposeReplacedReport (const std::string & imagePath,
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  ChangePrompt::ComposeReadOnlyReport
+//
+////////////////////////////////////////////////////////////////////////////////
+
+ChangePrompt ChangePrompt::ComposeReadOnlyReport (const std::string & imagePath, int drive,
+                                                  const std::string & copyPath)
+{
+    ChangePrompt  prompt;
+
+
+
+    prompt.title   = L"Disk is read-only";
+    prompt.message = GetFileName (imagePath) + L" is read-only. Your disk has been saved as "
+                   + GetFileName (copyPath) + L" and remounted in " + DriveLabel (drive) + L".";
+
+    prompt.answers.push_back (PromptAnswer { L"Dismiss", ChangeAction::Ignore });
+
+    return prompt;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  ChangePrompt::ComposeSaveFailure
 //
 //  A copy that could not be written.
@@ -560,57 +604,6 @@ ChangePrompt ChangePrompt::ComposeEjectSaveFailure (const std::string & imagePat
     prompt.answers.push_back (PromptAnswer { L"Eject and discard", ChangeAction::Discard });
 
     prompt.imagePath = imagePath;
-
-    return prompt;
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  ChangePrompt::ComposeSavedChange
-//
-//  The buttons are the same as Compose's. The file and the drive are on a
-//  separate line.
-//
-////////////////////////////////////////////////////////////////////////////////
-
-ChangePrompt ChangePrompt::ComposeSavedChange (const std::wstring & file, const std::wstring & drive,
-                                               bool isHardDisk, const std::wstring & copyFile)
-{
-    ChangePrompt  prompt;
-
-
-
-    prompt.title   = L"Disk modified outside Casso";
-    prompt.message = L"This disk's file changed after the state was saved."
-                     L"\n\n" + file + L" (" + drive + L")";
-
-    if (!copyFile.empty())
-    {
-        prompt.message += L"\n\nYour disk has been renamed to " + copyFile + L".";
-    }
-
-    prompt.message += L"\n\nInsert the modified disk to use the other program's version.";
-
-    if (isHardDisk)
-    {
-        prompt.message += L" This restarts the machine.";
-    }
-
-    prompt.message += L"\n\nKeep your current version to continue using the disk as it is.";
-
-    if (copyFile.empty())
-    {
-        prompt.message += L" It will be saved to a new file so that it doesn't conflict with the modified file.";
-    }
-
-    prompt.safeAnswer = 1;
-
-    prompt.answers.push_back (PromptAnswer { L"Insert the modified disk",  ChangeAction::ReloadInPlace });
-    prompt.answers.push_back (PromptAnswer { L"Keep your current version", ChangeAction::KeepHeld });
 
     return prompt;
 }

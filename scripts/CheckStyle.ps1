@@ -16,7 +16,7 @@
     gated: it flags only runs scripts/FixDeclAlign.ps1 can mechanically
     repair, and skips every shape that parser does not understand.
     `Tree` mode also checks that each test source under UnitTest/ is in
-    exactly one of the two unit test projects (CS0027).
+    exactly one of the test projects (CS0027).
 
     DEFAULT MODE IS `Diff`, which suits the pre-push hook: it inspects
     only lines the push ADDS, so a push is judged on its own contribution.
@@ -741,11 +741,10 @@ function Test-PchFirst
 #  Test-TestProjects  (CS0027)
 #
 #  Every .cpp under UnitTest/ with a TEST_CLASS or TEST_METHOD is
-#  compiled by exactly one of UnitTest.vcxproj and
-#  DebuggerUnitTest.vcxproj, and one under UnitTest/DebuggerTests/ by
-#  DebuggerUnitTest.vcxproj. A source in neither project never runs,
-#  and nothing fails; one in both runs its tests twice. A helper
-#  source with no tests can be in both.
+#  compiled by exactly one of the test projects below, and one under
+#  UnitTest/DebuggerTests/ by DebuggerUnitTest.vcxproj. A source in no
+#  project never runs, and nothing fails; one in two runs its tests
+#  twice. A helper source with no tests can be in several.
 #
 #  Tree mode only: the evidence is in a project file, not in a line a
 #  diff adds, and a merge can lose the project's line for a source.
@@ -757,12 +756,12 @@ function Test-TestProjects
     param([string[]]$Files)
 
     $bad      = @()
-    $unit     = 'UnitTest/UnitTest.vcxproj'
     $debugger = 'DebuggerUnitTest/DebuggerUnitTest.vcxproj'
+    $projects = @('UnitTest/UnitTest.vcxproj', $debugger, 'MachineTests/MachineTests.vcxproj')
     $macro    = [regex]::new('^[ \t]*TEST_(CLASS|METHOD)\s*\(', 'Multiline')
     $sources  = @{}
 
-    foreach ($project in @($unit, $debugger))
+    foreach ($project in $projects)
     {
         $full   = Join-Path $repoRoot $project
         $folder = Split-Path -Parent $full
@@ -787,31 +786,28 @@ function Test-TestProjects
         if ($rel -notlike 'UnitTest/*.cpp') { continue }
 
         $full = [IO.Path]::GetFullPath($rel, $repoRoot)
-        if (-not (Test-Path -LiteralPath $full)) { continue }
 
+        if (-not (Test-Path -LiteralPath $full)) { continue }
         if (-not $macro.IsMatch([IO.File]::ReadAllText($full))) { continue }
 
-        $inUnit     = $sources[$unit].Contains($full)
-        $inDebugger = $sources[$debugger].Contains($full)
-        $wanted     = ($rel -like 'UnitTest/DebuggerTests/*') ? $debugger : $unit
+        $in = @($projects | Where-Object { $sources[$_].Contains($full) })
 
-        if ($inUnit -and $inDebugger)
+        if ($in.Count -gt 1)
         {
-            $bad += "${rel}:1 -- a source with tests is in both $unit and $debugger; remove it from one of them"
+            $bad += "${rel}:1 -- a source with tests is in $($in -join ' and '); remove it from all but one"
         }
-        elseif (-not $inUnit -and -not $inDebugger)
+        elseif ($in.Count -eq 0)
         {
-            $bad += "${rel}:1 -- a source with tests is in no test project, so its tests never run; add it to $wanted"
+            $bad += "${rel}:1 -- a source with tests is in no test project, so its tests never run; add it to one of $($projects -join ', ')"
         }
-        elseif ($wanted -eq $debugger -and -not $inDebugger)
+        elseif ($rel -like 'UnitTest/DebuggerTests/*' -and $in[0] -ne $debugger)
         {
-            $bad += "${rel}:1 -- a source under UnitTest/DebuggerTests/ is in $unit; move it to $debugger"
+            $bad += "${rel}:1 -- a source under UnitTest/DebuggerTests/ is in $($in[0]); move it to $debugger"
         }
     }
 
     return $bad
 }
-
 
 ####################################################################
 #

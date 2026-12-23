@@ -33,7 +33,8 @@ enum class FlushMoment
 
     //  The machine is running, the bay stays, and nobody asked: every bay
     //  is saved at a spindown, a machine switch or a soft reset. The
-    //  question goes the same way as at Running.
+    //  question goes the same way as at Running. A disk that another disk or
+    //  machine is about to replace has no question: see FlushAllForReplace.
     Background,
 
     //  The save before a mount over the bay. Only a first recovery copy is
@@ -115,6 +116,7 @@ public:
     HRESULT  Flush                (int slot, int drive);
     void     Flush                (int slot, int drive, std::function<void (HRESULT)> done);
     HRESULT  FlushAll             ();
+    HRESULT  FlushAllForReplace   ();
 
     //  The flushes nobody asked for: the motor spinning down, a reset and a
     //  power cycle. They do nothing while the flush hold is on or a replay is
@@ -178,7 +180,9 @@ public:
     //  for the end of every eject, mount, machine switch and state load in
     //  progress, each of which is between DeferCopyReports and
     //  ResumeCopyReports. So is the time the machine is behind live. The calls
-    //  nest. `imageId` is the disk the copy was made from.
+    //  nest. `imageId` is the disk the copy was made from. While reports are
+    //  deferred, a save that finds a changed file puts up no question: the disk
+    //  goes to the copy and the report states it.
     void     ReportMovedCopy      (int slot, int drive, const string & original, const string & copy, uint64_t imageId = 0);
     void     DeferCopyReports     ();
     void     ResumeCopyReports    ();
@@ -286,8 +290,13 @@ private:
         vector<uint64_t>   generations;
 
         bool               isChanged   = false;
+        bool               isFileThere = false;
         HRESULT            hrCommit    = S_OK;
         ImageIdentity      after;
+
+        //  The file is read-only, so the copy is written with no attempt to
+        //  save the disk to the file.
+        bool               isReadOnly  = false;
 
         //  Read from the bay when the preserved copy is posted: whether an
         //  earlier copy is at its path, and whether a question about a lost
@@ -331,11 +340,12 @@ private:
     //  A guest copy to report once no report is deferred.
     struct MovedCopy
     {
-        int       slot    = 0;
-        int       drive   = 0;
+        int       slot       = 0;
+        int       drive      = 0;
         string    original;
         string    copy;
-        uint64_t  imageId = 0;
+        uint64_t  imageId    = 0;
+        bool      isReadOnly = false;
     };
 
     //  Save's steps: whether the bay has anything to save, posting the work,
@@ -343,6 +353,7 @@ private:
     //  the file had changed, to a recovery copy when the image would not
     //  serialize, and otherwise applies the save to the bay.
     bool           IsSaveNeeded        (Entry & entry);
+    static bool    IsFileReadOnly      (const Entry & entry);
     void           StartSave           (Entry & entry, FlushMoment moment, SaveDone done);
     static void    RunSaveWork         (SaveJob & job, const DiskFileOps & ops);
     void           CompleteSave        (const shared_ptr<SaveJob> & job);
@@ -350,7 +361,9 @@ private:
     void           PreserveAfterChange (Entry & entry, const shared_ptr<SaveJob> & job);
     void           FinishPreserve      (const shared_ptr<SaveJob> & job, const string & original, bool isAsked,
                                         HRESULT hrKeep, const string & triedPath, const ImageIdentity & identity);
+    bool           AskAboutConflict    (Entry & entry, const SaveJob & job, const string & copyPath);
     void           ReportPreservedCopy (const SaveJob & job, const string & original, const string & copy, FlushOutcome & outcome);
+    void           AddMovedCopy        (const MovedCopy & added);
     void           SaveUnserializable  (Entry & entry, const shared_ptr<SaveJob> & job);
     static void    RunRecoveryWork     (RecoveryJob & job, const DiskFileOps & ops);
     void           CompleteRecovery    (const shared_ptr<RecoveryJob> & job);

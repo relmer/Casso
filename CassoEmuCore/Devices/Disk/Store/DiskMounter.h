@@ -4,7 +4,6 @@
 
 #include "Devices/Disk/ImageIdentity.h"
 #include "Devices/Disk/MountDiagnosis.h"
-#include "Devices/Disk/StateLoadKind.h"
 #include "Devices/Disk/Store/DiskBay.h"
 #include "Devices/Disk/Store/DiskFlusher.h"
 #include "Devices/Disk/Store/DiskStoreInterfaces.h"
@@ -78,8 +77,7 @@ public:
     //  the save, or a default one for an older state (see the .cpp).
     HRESULT       MountRestored     (int slot, int drive, const string & path,
                                      DiskFormat fmt, const vector<Byte> & bytes,
-                                     const ImageIdentity & savedIdentity, bool hasUnflushedWrites,
-                                     StateLoadKind kind);
+                                     const ImageIdentity & savedIdentity, bool hasUnflushedWrites);
 
     //  Puts a loaded image in a bay, retiring the disk that was there.
     void          SwapInImage       (Entry & entry, unique_ptr<DiskImage> loaded,

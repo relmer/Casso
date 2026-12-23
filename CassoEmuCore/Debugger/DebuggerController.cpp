@@ -153,6 +153,8 @@ Reply DebuggerController::RunLine (const std::string          & line,
 
 
 
+    NoteDiskFolders();
+
     m_session.GetHostFiles().SetFileSystem (&guarded);
     m_session.GetHostFiles().SetHostAccessGuard (&guard);
     m_session.SetScriptOwner (owner);
@@ -418,8 +420,42 @@ void DebuggerController::WriteConsole (const std::vector<std::string> & lines)
 std::vector<std::wstring> DebuggerController::GetAllowedFolders (const ChannelClient & client) const
 {
     std::vector<std::wstring>  folders = client.allowPaths;
-    DebugMachineInfo           info    = m_target.GetMachineInfo();
+    std::vector<std::wstring>  mounted = GetMountedDiskFolders();
     const DebugSession       & session = m_session;
+
+
+
+    folders.insert (folders.end(), mounted.begin(),       mounted.end());
+    folders.insert (folders.end(), m_diskFolders.begin(), m_diskFolders.end());
+
+    if (session.GetFiles().HasDebugFile())
+    {
+        folders.push_back (GetFolder (session.GetFiles().GetDebugFilePath()));
+    }
+
+    for (const DebugSession::SymbolLoad & load : session.GetFiles().GetSymbolLoads())
+    {
+        folders.push_back (GetFolder (load.path));
+    }
+
+    std::erase_if (folders, [] (const std::wstring & folder) { return folder.empty(); });
+    return folders;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DebuggerController::GetMountedDiskFolders
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::vector<std::wstring> DebuggerController::GetMountedDiskFolders() const
+{
+    DebugMachineInfo           info    = m_target.GetMachineInfo();
+    std::vector<std::wstring>  folders;
 
 
 
@@ -439,18 +475,31 @@ std::vector<std::wstring> DebuggerController::GetAllowedFolders (const ChannelCl
         }
     }
 
-    if (session.GetFiles().HasDebugFile())
-    {
-        folders.push_back (GetFolder (session.GetFiles().GetDebugFilePath()));
-    }
-
-    for (const DebugSession::SymbolLoad & load : session.GetFiles().GetSymbolLoads())
-    {
-        folders.push_back (GetFolder (load.path));
-    }
-
-    std::erase_if (folders, [] (const std::wstring & folder) { return folder.empty(); });
     return folders;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DebuggerController::NoteDiskFolders
+//
+//  Before each client line. Without this, a client that ejects the only
+//  mounted disk can't insert it again, or any other disk in its folder.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DebuggerController::NoteDiskFolders()
+{
+    for (const std::wstring & folder : GetMountedDiskFolders())
+    {
+        if (std::ranges::find (m_diskFolders, folder) == m_diskFolders.end())
+        {
+            m_diskFolders.push_back (folder);
+        }
+    }
 }
 
 

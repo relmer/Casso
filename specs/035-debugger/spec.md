@@ -437,11 +437,14 @@ Settled from the request sent by the disk inspector work (spec 040) on the owner
 
 ### Session 2026-12-22 (owner decisions: whole disk images in a machine state)
 
-- Q: Does a machine state have the whole image of a hard disk or a 3.5-inch disk? -> A: Yes, as it does for a 5.25-inch disk. A state loads with the image file missing. A changed file follows the 5.25-inch rules in contracts/machine-state-file.md. FR-445.
-- Q: What happens when the changed file of a hard disk is used? -> A: The machine restarts, since the running program has the disk's earlier contents in memory. An automatic resume becomes a cold start with a notice. This applies to hard disks only. FR-446.
-- Q: What is the prompt's text after the user loads a state? -> A: Proposed: "This disk's file changed after the state was saved." The owner approves the final text. FR-446.
+- Q: Does a machine state have the whole image of a hard disk or a 3.5-inch disk? -> A: Yes, as it does for a 5.25-inch disk. A state loads with the image file missing. The rules for a changed file are in contracts/machine-state-file.md. FR-445.
+- Q: What happens when the changed file of a hard disk is used? -> A: The machine restarts, since the running program has the disk's earlier contents in memory. This applies to hard disks only. FR-446.
+- Q: What is the prompt's text after the user loads a state? -> A: "This disk's file changed after the state was saved." FR-446.
 - Q: How long may a save take at exit? -> A: About 0.5 s for the first save that packs an image. A save that takes longer has a progress dialog. An image that hasn't changed isn't packed again. FR-447.
 - Q: Is a 3.5-inch WOZ disk included? -> A: Yes. A flush no longer replaces a WOZ file that another program changed. FR-445.
+- Q: What does an automatic resume do when a disk's file changed after the save? -> A: The same as a file changed while the machine runs: the machine resumes with the state's disk and the "Disk modified outside Casso" prompt appears, for every type of disk. There is no cold start. FR-446.
+- Q: What happens when another program changes a hard disk's or 3.5-inch disk's file while the machine runs? -> A: The same prompt appears as for a 5.25-inch disk. Writes the guest made go to a new file, and the changed file is never overwritten. FR-448.
+- Q: Which errors can a disk in a state file have? -> A: A damaged or altered image is reported as a damaged state file. An image that doesn't fit its drive is a Casso bug, with the same report and an assert. A file that doesn't open doesn't fail the load, since the state has the disk. FR-449.
 
 ## User Scenarios & Testing *(mandatory)*
 
@@ -1927,13 +1930,10 @@ either again.
 - **Exit prompt closed without a choice**: the existing automatic state is
   not replaced.
 - **Disk image file changed outside Casso since the save**: the machine starts
-  with the disk as the state saved it. After an automatic resume with no
-  unsaved guest writes, the changed file is then mounted without a question or
-  a notice. After the user loads a state file, a prompt offers the changed file
-  or the disk in the drive. Unsaved guest writes go to a new file first, and
-  the same prompt appears for either kind of load. The changed file is never
-  overwritten by the disk from the state. Using a hard disk's changed file
-  restarts the machine, with a notice after an automatic resume (FR-446).
+  with the disk as the state saved it, and a prompt offers the changed file or
+  the disk in the drive. Unsaved guest writes go to a new file first. The
+  changed file is never overwritten by the disk from the state. Using a hard
+  disk's changed file restarts the machine (FR-446).
 - **Machine kind no longer available** (its definition removed or renamed):
   its automatic state is not resumed; FR-222 applies when that machine was the
   one running at exit.
@@ -4509,14 +4509,22 @@ either again.
   disk and 3.5-inch disk, WOZ disks included, and MUST load when their files
   are missing. The state's disk MUST NOT overwrite a file that another program
   changed.
-- **FR-446**: After the user loads a state, a hard disk or 3.5-inch disk whose
-  file changed MUST have a prompt that offers the changed file or the state's
-  disk. An automatic resume uses the changed file when the state's disk has no
-  unflushed writes. Using a hard disk's changed file MUST restart the machine,
-  and after an automatic resume a notice MUST have the file's name.
+- **FR-446**: After the user loads a state, and after an automatic resume, a
+  disk of any type whose file changed since the save MUST have a prompt that
+  offers the changed file or the state's disk. The state's disk MUST be in the
+  drive until the user answers. Using a hard disk's changed file MUST restart
+  the machine. Nothing else about a changed file restarts it.
 - **FR-447**: A save of the machine's state that takes more than 0.5 seconds
   MUST have a progress dialog, at exit too. Hiding the dialog MUST NOT stop the
   save. A save MUST NOT pack an image again that hasn't changed.
+- **FR-448**: While the machine runs, a hard disk or 3.5-inch disk whose file
+  another program changes MUST have the prompt a 5.25-inch disk has. Guest
+  writes that aren't in the file MUST go to a new file, or stay in memory with
+  an infobar when no file can be written. The changed file MUST NOT be written.
+- **FR-449**: A disk image file that is missing, locked or write-protected MUST
+  NOT fail the load of a state. A disk image in the state file that is damaged,
+  or doesn't fit its drive, MUST be reported as a damaged state file, with
+  nothing loaded.
 
 ### Key Entities
 

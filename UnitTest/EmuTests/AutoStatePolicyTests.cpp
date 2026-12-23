@@ -186,13 +186,6 @@ public:
                                         L"ROM file not found: Mockingboard.rom"),
                           AutoStatePolicy::FormatFreshStart (L"Apple //e", "ROM file not found: Mockingboard.rom"));
     }
-
-
-    TEST_METHOD (AChangedHardDiskNoticeHasTheMachineAndTheFile)
-    {
-        Assert::AreEqual (std::wstring (L"The Apple //e started fresh because \"Work.hdv\" changed after the machine's state was saved."),
-                          AutoStatePolicy::FormatDiskChanged (L"Apple //e", L"Work.hdv"));
-    }
 };
 
 

@@ -1989,7 +1989,7 @@ DxuiMessageResult EmulatorShell::OnDiskAppMessage (UINT msg, LPARAM lParam)
         return DxuiMessageResult::Handled;
     }
 
-    // A disk whose file changed after the state just loaded was saved.
+    // A hard disk or 3.5-inch disk whose file another program changed.
     if (msg == (UINT) AppMessage::ShellSavedDiskAsk)
     {
         RestoredImage *  image = reinterpret_cast<RestoredImage *> (lParam);
@@ -2003,15 +2003,14 @@ DxuiMessageResult EmulatorShell::OnDiskAppMessage (UINT msg, LPARAM lParam)
         return DxuiMessageResult::Handled;
     }
 
-    // A hard disk image whose file didn't reopen when the machine went on
-    // from before an image change.
+    // A hard disk or 3.5-inch disk whose file didn't open or is gone.
     if (msg == (UINT) AppMessage::ShellHardDiskLost)
     {
         ShellDisks::HardDiskImageChange *  lost = reinterpret_cast<ShellDisks::HardDiskImageChange *> (lParam);
 
         if (lost != nullptr)
         {
-            m_disks->ShowHardDiskLostBanner (*lost);
+            m_disks->ShowLostImageBanner (*lost);
             delete lost;
         }
 

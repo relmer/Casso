@@ -456,8 +456,10 @@ HRESULT MachineManager::SwitchMachine (const std::wstring & machineName, const s
     // in the drive after the switch, with its writes: the remount below
     // mounts the same file, and that mount is declined.
     {
-        HRESULT  hrFlush = m_shell.m_machine.GetDiskStore().GetFlusher().FlushAll();
+        HRESULT  hrFlush = m_shell.m_machine.GetDiskStore().GetFlusher().FlushAllForReplace();
         IGNORE_RETURN_VALUE (hrFlush, S_OK);
+
+        m_shell.m_disks->FlushImages();
     }
 
     // Snapshot the currently-mounted slot-6 disks so they follow the
@@ -621,6 +623,12 @@ HRESULT MachineManager::SwitchMachine (const std::wstring & machineName, const s
     if (!isRebuild)
     {
         m_shell.ResumeAutoState (false);
+    }
+
+    // A switch for a state displays these once the state is loaded.
+    if (!m_shell.m_isLoadingStateSwitch)
+    {
+        m_shell.QueueImageNotices();
     }
 
     // The new machine's history starts here, built, power cycled and with

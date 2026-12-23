@@ -84,7 +84,7 @@ public:
         hr = MachineStateFile::Parse (ReadFile (path), contents, error);
         AssertSucceeded (hr, L"Parse");
 
-        hr = MachineStateFile::Apply (patched, contents, StateLoadKind::AutomaticResume, error);
+        hr = MachineStateFile::Apply (patched, contents, error);
         Assert::IsTrue (FAILED (hr), L"a state saved with other ROM images does not resume");
         Assert::AreEqual (std::string ("different ROM images"), error.label);
 
@@ -123,9 +123,10 @@ public:
 
 
     //  The shell's automatic save and resume with a hard disk's real file. An
-    //  untouched file is resumed. One another program changed is in the drive
-    //  after the resume, and the machine starts cold.
-    TEST_METHOD (AChangedHardDiskFileStartsTheMachineCold)
+    //  untouched file is on its drive after the resume. With a file that another
+    //  program changed, the machine resumes with the state's disk in memory, and
+    //  the changed file isn't written.
+    TEST_METHOD (AChangedHardDiskFileResumesWithTheStatesDisk)
     {
         constexpr Word                  kMark    = 0x0300;
         constexpr Byte                  kBefore  = 0x5A;
@@ -164,9 +165,10 @@ public:
 
         hr = GetHardDisk (*shell).ReadBlock (kBlock, read);
         AssertSucceeded (hr, L"ReadBlock");
-        Assert::AreEqual<int>    (0xCC, read[0], L"the changed file is in the drive");
-        Assert::AreEqual         (diskPath.string(), GetHardDisk (*shell).GetImagePath());
-        Assert::AreNotEqual<int> (kBefore, shell->GetMachine().GetMemoryBus().ReadByte (kMark), L"the program from the state isn't running");
+        Assert::AreEqual<int> (0x11, read[0], L"the state's disk is in the drive");
+        Assert::IsTrue        (GetHardDisk (*shell).IsInMemoryCopy());
+        Assert::AreEqual<int> (kBefore, shell->GetMachine().GetMemoryBus().ReadByte (kMark), L"the program from the state is running");
+        Assert::AreEqual<int> (0xCC, std::ifstream (diskPath, std::ios::binary).get(), L"the changed file isn't written");
     }
 
 

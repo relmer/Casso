@@ -29,7 +29,7 @@ public:
     //  History doesn't prune a 3.5-inch disk's write log, and a disk that is
     //  ejected and inserted again has a new one, so its keyframes have its
     //  written blocks, 800K at most.
-    Sony35BlockDisk() { m_media.SetWholeInKeyframes(); }
+    Sony35BlockDisk() { m_media.SetWholeInKeyframes(); m_media.SetReadWhole(); }
 
     //  Any size other than 800K or 400K fails, with the drive left empty.
     HRESULT  Attach          (IDiskFileIo & fileIo, const std::string & path, const WriteProtectInfo & hostProtect, std::wstring & outError);
@@ -54,6 +54,8 @@ public:
 
     //  A ProDOS-order file, whatever the first one's format was.
     HRESULT  SaveToNewFile    (IDiskFileIo & fileIo, const std::string & path) override;
+    HRESULT  MoveToMemory     (IDiskFileIo & fileIo) override;
+    bool     HasPendingWrites () const override { return m_media.HasPendingWrites(); }
     bool     HasChangedOnHost () override { return m_media.HasChangedOnHost(); }
 
     HRESULT  SaveImage         (SavedImage & outImage) override;

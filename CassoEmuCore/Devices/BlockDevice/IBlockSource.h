@@ -39,6 +39,10 @@ public:
     virtual bool     HasPendingWrites  () const = 0;
     virtual bool     HasChangedOnHost  () = 0;
 
+    //  Whether every block was read into memory before any change to the file,
+    //  so GetAttachedBlocks returns the blocks from before that change.
+    virtual bool     IsWhole           () const = 0;
+
     //  The blocks as they were when the source was attached.
     virtual HRESULT  GetAttachedBlocks (std::shared_ptr<const std::vector<Byte>> & outBlocks) = 0;
 

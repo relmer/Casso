@@ -436,10 +436,9 @@ void ExternalChangeMonitor::FinishChangedFile (DiskBay & entry, const ReloadJob 
     //  THE AUTHOR COMES FROM THE JOB'S INTENT, read when the change was found
     //  due. The bay's record is refreshed by every later write, so its intent
     //  now can be a later author's.
-    author = (job.intent == ExternalChangeIntent::Unstated)         ? ChangeAuthor::AnotherProgram
-           : (job.intent == ExternalChangeIntent::ChangedSinceSave) ? ChangeAuthor::BeforeResume
-           : job.fromCassoExplorer                                  ? ChangeAuthor::CassoExplorer
-                                                                    : ChangeAuthor::CassoCli;
+    author = (job.intent == ExternalChangeIntent::Unstated) ? ChangeAuthor::AnotherProgram
+           : job.fromCassoExplorer                          ? ChangeAuthor::CassoExplorer
+                                                            : ChangeAuthor::CassoCli;
 
     m_actions.CarryOutChangeAction (slot, drive, action, job.bytes, author, job.current);
 
@@ -617,7 +616,6 @@ void ExternalChangeMonitor::FinishConflictCopy (ReloadJob & job, HRESULT hr, con
 {
     DiskBay  * entry     = m_bays.FindBay (job.slot, job.drive, job.imageId);
     bool       isCopied  = entry != nullptr && SUCCEEDED (hr);
-    bool       isClean   = false;
     bool       isCurrent = false;
 
 
@@ -635,8 +633,7 @@ void ExternalChangeMonitor::FinishConflictCopy (ReloadJob & job, HRESULT hr, con
         entry->sharedState.SetCopyUnreported   (true);
         entry->image->CommitPendingWrite();
 
-        isClean   = !entry->image->IsDirty();
-        isCurrent = isClean && !entry->isEjecting && !m_bays.IsReplaying() && entry->sharedState.GetPending().lastSeenMs == job.lastSeenMs;
+        isCurrent = !entry->image->IsDirty() && !entry->isEjecting && !m_bays.IsReplaying() && entry->sharedState.GetPending().lastSeenMs == job.lastSeenMs;
     }
     else if (entry != nullptr)
     {
@@ -647,49 +644,12 @@ void ExternalChangeMonitor::FinishConflictCopy (ReloadJob & job, HRESULT hr, con
         m_flusher.ReportMovedCopy (job.slot, job.drive, job.path, savePath, job.imageId);
     }
 
-    if (isClean)
-    {
-        ForgetResumeIntent (*entry, job);
-    }
-
     if (isCurrent)
     {
         FinishChangedFile (*entry, job, DecideAction (job, false), true, savePath);
     }
 
     m_flusher.ResumeSaves (job.imageId);
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  ExternalChangeMonitor::ForgetResumeIntent
-//
-//  The guest wrote after the resume and before the change was applied, so the
-//  user picks a version, as for any change with no stated intent. With those
-//  writes in the copy the image is clean, so a later pass could not find that
-//  out, and the bay's pending change gets the same intent as the job.
-//
-////////////////////////////////////////////////////////////////////////////////
-
-void ExternalChangeMonitor::ForgetResumeIntent (DiskBay & entry, ReloadJob & job)
-{
-    PendingChange  pending = entry.sharedState.GetPending();
-
-
-
-    if (job.intent == ExternalChangeIntent::ChangedSinceSave)
-    {
-        job.intent = ExternalChangeIntent::Unstated;
-    }
-
-    if (pending.seen && pending.intent == ExternalChangeIntent::ChangedSinceSave)
-    {
-        entry.sharedState.NoteChange (pending.lastSeenMs, ExternalChangeIntent::Unstated, pending.fromCassoExplorer);
-    }
 }
 
 
@@ -787,7 +747,8 @@ void ExternalChangeMonitor::AskAboutChange (int slot, int drive, DiskBay & entry
         m_hooks.askSink (slot, drive,
                    ChangePrompt::Compose (entry.path, drive, action,
                                           reserved,
-                                          entry.sharedState.IsPreservedWritten())));
+                                          entry.sharedState.IsPreservedWritten(),
+                                          entry.sharedState.GetChangeFound())));
 
     if (entry.sharedState.IsAskOutstanding())
     {

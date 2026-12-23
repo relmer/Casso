@@ -100,19 +100,32 @@ public:
         return BuildDisk (kSizes, kDeleted);
     }
 
+    //  Three files that move, one of 12 blocks that crosses tracks at both
+    //  places.
+    static std::vector<Byte>  BuildSmallestDisk()
+    {
+        static constexpr int  kSizes[]   = { 3, 1, 4, 2, 12, 1, 3 };
+        static constexpr int  kDeleted[] = { 1, 3, 5 };
+
+
+
+        return BuildDisk (kSizes, kDeleted);
+    }
+
     //  Enough files that the directory's last block has entries, and the
     //  entry in slot 59 has its first block in one sector and its next block
-    //  in the following one.
+    //  in the following one. The files before the first deleted one don't
+    //  move, so the krunch is short.
     static std::vector<Byte>  BuildLargeDisk()
     {
-        static constexpr int  kDeleted[] = { 2, 9, 25, 33, 50, 64 };
+        static constexpr int  kDeleted[] = { 50, 54, 64 };
         std::vector<int>      sizes;
 
 
 
         for (int i = 0; i < 66; i++)
         {
-            sizes.push_back (i == 10 ? 20 : i == 40 ? 17 : 1 + i % 3);
+            sizes.push_back (i == 52 ? 20 : 1 + i % 3);
         }
 
         return BuildDisk (sizes, kDeleted);
@@ -169,7 +182,7 @@ public:
 
 
         AssertSucceeded (PascalVolume (disk).Krunch (pcKrunch, moved));
-        Assert::IsTrue (moved > 50, L"most files move");
+        Assert::AreEqual (13, moved, L"every file after the first deleted one moves");
 
         AssertSucceeded (rig.host->Krunch (kDrive, crc, [&] (Byte percent, Byte) { reported.push_back (percent); }, status));
 
@@ -256,7 +269,7 @@ public:
     {
         static constexpr uint64_t  kStopCycles = 50'000;   // between the points copied
 
-        std::vector<Byte>                         disk     = BuildSmallDisk();
+        std::vector<Byte>                         disk     = BuildSmallestDisk();
         std::map<std::string, std::vector<Byte>>  before   = ReadFiles (disk);
         std::vector<PascalKrunchMove>             moves;
         Word                                      crc      = DirectoryCrc (disk, moves);

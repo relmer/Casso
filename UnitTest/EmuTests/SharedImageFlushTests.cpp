@@ -170,8 +170,14 @@ public:
         Assert::IsFalse (rig.store.GetImage (kSlot, kDrive)->IsDirty(),
                          L"which leaves nothing unsaved in the bay");
 
+        //  The user picks a version, as when the watcher finds the change.
+        Assert::AreEqual ((size_t) 1, rig.questions.size());
+        Assert::AreEqual (std::string (kImagePath), rig.store.GetSourcePath (kSlot, kDrive), L"the bay waits for the answer");
+
+        rig.store.GetChangeActions().ResolvePendingChange (kSlot, kDrive, ChangeAction::KeepHeld);
+
         Assert::AreEqual (rig.PreservedPaths()[0], rig.store.GetSourcePath (kSlot, kDrive),
-                          L"and the bay now reads and writes that file");
+                          L"and then reads and writes the new file");
     }
 
 

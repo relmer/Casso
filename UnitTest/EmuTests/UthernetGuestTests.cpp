@@ -1097,7 +1097,7 @@ slots:      db $80, $86, $8C, $92, $98, $9E, $A4, $AA
             hr = MachineStateFile::Parse (bytes, contents, error);
             AssertSucceeded (hr, L"Parse");
 
-            hr = MachineStateFile::Apply (machine, contents, StateLoadKind::LoadedByUser, error);
+            hr = MachineStateFile::Apply (machine, contents, error);
             AssertSucceeded (hr, L"Apply");
 
             Assert::AreEqual (R::kSockClosed, chip.GetSocketStatus (0), L"the guest's socket is closed");

@@ -115,10 +115,9 @@ HRESULT DiskImageStore::MountRestored (
     DiskFormat             fmt,
     const vector<Byte>  &  bytes,
     const ImageIdentity &  savedIdentity,
-    bool                   hasUnflushedWrites,
-    StateLoadKind          kind)
+    bool                   hasUnflushedWrites)
 {
-    return m_mounter.MountRestored (slot, drive, path, fmt, bytes, savedIdentity, hasUnflushedWrites, kind);
+    return m_mounter.MountRestored (slot, drive, path, fmt, bytes, savedIdentity, hasUnflushedWrites);
 }
 
 

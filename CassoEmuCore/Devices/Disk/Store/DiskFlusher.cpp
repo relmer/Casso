@@ -317,9 +317,9 @@ void DiskFlusher::SaveAnswerCopy (Entry & entry, const string & savePath, bool i
 
 
 
-    job->slot        = entry.slot;
-    job->drive       = entry.drive;
-    job->imageId     = entry.image->GetImageId();
+    job->slot       = entry.slot;
+    job->drive      = entry.drive;
+    job->imageId    = entry.image->GetImageId();
     job->generations = entry.image->GetTrackGenerations();
     job->outPath     = savePath;
     job->hr          = entry.image->Serialize (job->bytes);
@@ -838,13 +838,36 @@ bool DiskFlusher::IsSaveNeeded (Entry & entry)
 
     isNeeded = isNeeded && entry.image->IsDirty();
 
-    if (isNeeded && entry.image->IsWriteProtected())
+    if (isNeeded && entry.image->IsWriteProtected() && !IsFileReadOnly (entry))
     {
         entry.image->ClearDirty();
         isNeeded = false;
     }
 
     return isNeeded;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DiskFlusher::IsFileReadOnly
+//
+//  Whether the bay's file can't be written, by its attribute or its
+//  permissions. A dirty disk on one had its writes before the file became
+//  read-only, such as between a state's save and its load.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DiskFlusher::IsFileReadOnly (const Entry & entry)
+{
+    WriteProtectInfo  info = entry.image->GetWriteProtectInfo();
+
+
+
+    return (info.readOnlyFile || info.noPermission) && entry.sharedState.GetIdentity().recorded;
 }
 
 
@@ -864,6 +887,9 @@ bool DiskFlusher::IsSaveNeeded (Entry & entry)
 //  track could not be read. The work then only checks the file, and the
 //  completion writes a recovery copy.
 //
+//  A disk whose file is read-only goes to a new file instead, and the bay
+//  moves there with it.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 void DiskFlusher::StartSave (Entry & entry, FlushMoment moment, SaveDone done)
@@ -873,19 +899,28 @@ void DiskFlusher::StartSave (Entry & entry, FlushMoment moment, SaveDone done)
 
 
 
-    job->slot        = entry.slot;
-    job->drive       = entry.drive;
-    job->imageId     = entry.image->GetImageId();
-    job->moment      = moment;
-    job->done        = std::move (done);
-    job->path        = entry.path;
-    job->recorded    = entry.sharedState.GetIdentity();
-    job->hasTarget   = m_hooks.flushSink || !entry.path.empty();
-    job->hrSerialize = entry.image->Serialize (job->bytes);
-    job->generations = entry.image->GetTrackGenerations();
+    job->slot       = entry.slot;
+    job->drive      = entry.drive;
+    job->imageId    = entry.image->GetImageId();
+    job->moment     = moment;
+    job->done       = std::move (done);
+    job->path       = entry.path;
+    job->recorded   = entry.sharedState.GetIdentity();
+    job->isReadOnly = IsFileReadOnly (entry);
 
-    m_hooks.ioQueue->Post ([job, ops] { RunSaveWork (*job, ops); },
-                             [this, job] { CompleteSave (job); });
+    if (job->isReadOnly)
+    {
+        PreserveAfterChange (entry, job);
+    }
+    else
+    {
+        job->hasTarget   = m_hooks.flushSink || !entry.path.empty();
+        job->hrSerialize = entry.image->Serialize (job->bytes);
+        job->generations = entry.image->GetTrackGenerations();
+
+        m_hooks.ioQueue->Post ([job, ops] { RunSaveWork (*job, ops); },
+                               [this, job] { CompleteSave (job); });
+    }
 }
 
 
@@ -916,13 +951,16 @@ void DiskFlusher::StartSave (Entry & entry, FlushMoment moment, SaveDone done)
 
 void DiskFlusher::RunSaveWork (SaveJob & job, const DiskFileOps & ops)
 {
-    bool  isCommitting = false;
+    bool           isCommitting = false;
+    ImageIdentity  current;
 
 
 
     if (job.recorded.recorded)
     {
-        job.isChanged = !job.recorded.Matches (ops.ReadIdentity (job.path));
+        current         = ops.ReadIdentity (job.path);
+        job.isChanged   = !job.recorded.Matches (current);
+        job.isFileThere = current.recorded;
     }
 
     isCommitting = !job.isChanged && SUCCEEDED (job.hrSerialize) && job.hasTarget;
@@ -1052,6 +1090,8 @@ void DiskFlusher::RecordSave (Entry & entry, const SaveJob & job)
 //  The copy is written under the name shown in a question on screen, when
 //  there is one. The name is reserved once, wherever that happens first.
 //
+//  A disk whose file is read-only gets its copy here too.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 void DiskFlusher::PreserveAfterChange (Entry & entry, const shared_ptr<SaveJob> & job)
@@ -1096,6 +1136,10 @@ void DiskFlusher::PreserveAfterChange (Entry & entry, const shared_ptr<SaveJob> 
 //  copy is on disk under the name that dialog is showing, so either answer
 //  does what it states.
 //
+//  WITH NO QUESTION ON SCREEN, THE SAVE PUTS ONE UP when there is one to put,
+//  as the change monitor does when it finds the change first. Otherwise the bay
+//  moves to the copy and the copy is reported.
+//
 //  ANOTHER DISK CAN BE IN THE BAY BY NOW, or none: a discard or a reverse step
 //  can run during the copy. The copy is reported here then, unless an earlier
 //  copy is at its path. That one was reported by the question or the step.
@@ -1117,7 +1161,13 @@ void DiskFlusher::FinishPreserve (const shared_ptr<SaveJob> & job, const string 
         entry->sharedState.SetPreservedPath (triedPath);
     }
 
-    if (entry != nullptr && FAILED (hrKeep))
+    if (entry != nullptr && FAILED (hrKeep) && job->isReadOnly)
+    {
+        outcome.saveError = hrKeep;
+        ReportSaveFailure (*entry, job->moment, outcome);
+        hr = hrKeep;
+    }
+    else if (entry != nullptr && FAILED (hrKeep))
     {
         ReportPreserveFailure (*entry, job->moment, triedPath, hrKeep, original);
         hr = STG_E_NOTCURRENT;
@@ -1143,10 +1193,16 @@ void DiskFlusher::FinishPreserve (const shared_ptr<SaveJob> & job, const string 
         }
     }
 
-    if (entry != nullptr && SUCCEEDED (hrKeep) && !isAsked)
+    if (entry != nullptr && SUCCEEDED (hrKeep) && !isAsked && !AskAboutConflict (*entry, *job, triedPath))
     {
         hrMove = m_repoint.RepointBayToFile (entry->slot, entry->drive, triedPath, identity);
         IGNORE_RETURN_VALUE (hrMove, S_OK);
+
+        //  The copy can be written, so the drive's disk can be too.
+        if (job->isReadOnly && m_bays.SetFileWriteProtect (entry->slot, entry->drive, false, false))
+        {
+            m_bays.NotifyMediaChanged();
+        }
 
         //  Composed from the path the bay HAD, since that is the file the
         //  message is about and the repoint above has already moved it.
@@ -1173,16 +1229,67 @@ void DiskFlusher::FinishPreserve (const shared_ptr<SaveJob> & job, const string 
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  DiskFlusher::AskAboutConflict
+//
+//  Puts up the question about a changed file whose disk was just saved to a
+//  new one, with the bay on its file until the answer. Returns true when the
+//  change monitor or the answer moves the bay later, and false when the caller
+//  moves it now. A change with a stated intent has no question: the monitor
+//  acts on it at its next pass, and the reload reports the copy.
+//
+//  There is no question about a file that is gone or read-only, or at a moment
+//  when the disk is being replaced or the machine is behind live.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DiskFlusher::AskAboutConflict (Entry & entry, const SaveJob & job, const string & copyPath)
+{
+    const PendingChange  & pending   = entry.sharedState.GetPending();
+    bool                   isRunning = job.moment == FlushMoment::Running || job.moment == FlushMoment::Background;
+    bool                   isAskable = isRunning && job.isChanged && job.isFileThere && m_copyReportDeferrals == 0 && m_hooks.askSink;
+    bool                   isStated  = pending.seen && pending.intent != ExternalChangeIntent::Unstated;
+    bool                   isAsked   = false;
+
+
+
+    if (isAskable && isStated)
+    {
+        entry.sharedState.SetCopyUnreported (true);
+    }
+    else if (isAskable)
+    {
+        isAsked = m_hooks.askSink (entry.slot, entry.drive,
+                                   ChangePrompt::Compose (entry.path, entry.drive, ChangeAction::Ask,
+                                                          copyPath, true, entry.sharedState.GetChangeFound()));
+
+        entry.sharedState.SetAskedAction    (ChangeAction::Ask);
+        entry.sharedState.SetAskOutstanding (isAsked);
+    }
+
+    return isAsked || (isAskable && isStated);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  DiskFlusher::ReportPreservedCopy
 //
 //  Before a mount, the mount reports the copy, in a text that depends on its
-//  end.
+//  end. That text is about a changed file, so a read-only file's copy has a
+//  separate report.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void DiskFlusher::ReportPreservedCopy (const SaveJob & job, const string & original, const string & copy, FlushOutcome & outcome)
 {
-    if (job.moment == FlushMoment::Replacing)
+    if (job.isReadOnly)
+    {
+        AddMovedCopy (MovedCopy { job.slot, job.drive, original, copy, job.imageId, true });
+    }
+    else if (job.moment == FlushMoment::Replacing)
     {
         outcome.movedFrom = original;
         outcome.movedTo   = copy;
@@ -1201,12 +1308,27 @@ void DiskFlusher::ReportPreservedCopy (const SaveJob & job, const string & origi
 //
 //  DiskFlusher::ReportMovedCopy
 //
+////////////////////////////////////////////////////////////////////////////////
+
+void DiskFlusher::ReportMovedCopy (int slot, int drive, const string & original, const string & copy, uint64_t imageId)
+{
+    AddMovedCopy (MovedCopy { slot, drive, original, copy, imageId });
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DiskFlusher::AddMovedCopy
+//
 //  A copy of the copy, when another program changed that one too, is reported
 //  once, against the first file.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void DiskFlusher::ReportMovedCopy (int slot, int drive, const string & original, const string & copy, uint64_t imageId)
+void DiskFlusher::AddMovedCopy (const MovedCopy & added)
 {
     bool  isKnown = false;
 
@@ -1214,17 +1336,17 @@ void DiskFlusher::ReportMovedCopy (int slot, int drive, const string & original,
 
     for (MovedCopy & moved : m_movedCopies)
     {
-        if (moved.slot == slot && moved.drive == drive && DiskFileOps::IsSameFile (moved.copy, original))
+        if (moved.slot == added.slot && moved.drive == added.drive && DiskFileOps::IsSameFile (moved.copy, added.original))
         {
-            moved.copy    = copy;
-            moved.imageId = imageId;
+            moved.copy    = added.copy;
+            moved.imageId = added.imageId;
             isKnown       = true;
         }
     }
 
     if (!isKnown)
     {
-        m_movedCopies.push_back (MovedCopy { slot, drive, original, copy, imageId });
+        m_movedCopies.push_back (added);
     }
 
     SendCopyReports();
@@ -1281,7 +1403,7 @@ bool DiskFlusher::TakeDeferredCopy (int slot, int drive, const string & path, st
 {
     auto  found   = std::find_if (m_movedCopies.begin(), m_movedCopies.end(), [&] (const MovedCopy & moved)
     {
-        return moved.slot == slot && moved.drive == drive && DiskFileOps::IsSameFile (path, moved.copy);
+        return !moved.isReadOnly && moved.slot == slot && moved.drive == drive && DiskFileOps::IsSameFile (path, moved.copy);
     });
     bool  isFound = found != m_movedCopies.end();
 
@@ -1309,6 +1431,9 @@ bool DiskFlusher::TakeDeferredCopy (int slot, int drive, const string & path, st
 //  another disk in it. A disk that reverse execution put back on its first file
 //  is the disk that was copied, so it is reported as saved, not as replaced.
 //
+//  A read-only file's report states that the copy is in the drive. When it
+//  isn't, the notice states the copy alone.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 void DiskFlusher::SendCopyReports()
@@ -1331,7 +1456,17 @@ void DiskFlusher::SendCopyReports()
 
 
 
-        if (entry.mounted && !isOnCopy && !isSameDisk)
+        if (moved.isReadOnly && !isOnCopy)
+        {
+            EhmNotifyUser (DiskStoreMessages::FormatCopySavedMessage (moved.drive, moved.copy).c_str());
+            continue;
+        }
+
+        if (moved.isReadOnly)
+        {
+            prompt = ChangePrompt::ComposeReadOnlyReport (moved.original, moved.drive, moved.copy);
+        }
+        else if (entry.mounted && !isOnCopy && !isSameDisk)
         {
             prompt = ChangePrompt::ComposeReplacedReport (moved.original, moved.drive, moved.copy, entry.path);
         }
@@ -2204,7 +2339,7 @@ void DiskFlusher::PatchRealSpeedKey (int slot, int drive, uint64_t imageId, cons
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  FlushAll / FlushAllForShutdown
+//  FlushAll
 //
 //  MOST FLUSHES HAPPEN WITH THE MACHINE RUNNING, AND NOBODY ASKED FOR THEM.
 //  After a spindown, a machine switch or a soft reset, every bay and every
@@ -2220,6 +2355,37 @@ HRESULT DiskFlusher::FlushAll()
 }
 
 
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  FlushAllForReplace
+//
+//  The flush before the disks in the drives are replaced, by a machine switch
+//  or a state. A disk whose file changed goes to a new file with a report and
+//  no question, because it is replaced whatever the answer is.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT DiskFlusher::FlushAllForReplace()
+{
+    CopyReportDeferral  reports (*this);
+
+
+
+    return FlushAll();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  FlushAllForShutdown
+//
+////////////////////////////////////////////////////////////////////////////////
 
 HRESULT DiskFlusher::FlushAllForShutdown()
 {

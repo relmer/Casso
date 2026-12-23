@@ -210,6 +210,12 @@ public:
             return HRESULT_FROM_WIN32 (ERROR_HANDLE_EOF);
         }
 
+        if (failNextWrite)
+        {
+            failNextWrite = false;
+            return nextWriteError;
+        }
+
         std::copy (bytes.begin(), bytes.end(), found->second.begin() + (ptrdiff_t) offset);
         return S_OK;
     }
@@ -383,6 +389,14 @@ public:
 
     std::map<std::string, bool>  readOnlyFiles;   // each SetReadOnly, by path
 
+    HRESULT  SetHidden (const std::string & path, bool hidden) override
+    {
+        hiddenFiles[path] = hidden;
+        return S_OK;
+    }
+
+    std::map<std::string, bool>  hiddenFiles;     // each file's hidden attribute, by path
+
     HRESULT  CopyFileMetadata (const std::string & fromPath, const std::string & toPath) override
     {
         metadataCount++;
@@ -399,7 +413,8 @@ public:
             return HRESULT_FROM_WIN32 (ERROR_FILE_NOT_FOUND);
         }
 
-        metadata[toPath] = metadata[fromPath];
+        metadata[toPath]    = metadata[fromPath];
+        hiddenFiles[toPath] = hiddenFiles[fromPath];
 
         return S_OK;
     }
@@ -441,10 +456,13 @@ public:
         durable[targetPath]  = durable[tempPath];
         metadata[targetPath] = metadata[tempPath];
 
+        hiddenFiles[targetPath] = hiddenFiles[tempPath];
+
         files.erase (tempPath);
         stamps.erase (tempPath);
         durable.erase (tempPath);
         metadata.erase (tempPath);
+        hiddenFiles.erase (tempPath);
     }
 
     //  The working directory a relative path resolves against: synthetic, so

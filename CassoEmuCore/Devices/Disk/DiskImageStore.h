@@ -9,7 +9,6 @@
 #include "Devices/Disk/DiskIoQueue.h"
 #include "Devices/Disk/MountDiagnosis.h"
 #include "Devices/Disk/MountedImageState.h"
-#include "Devices/Disk/StateLoadKind.h"
 #include "Devices/Disk/Store/BayFileAccess.h"
 #include "Devices/Disk/Store/BayWatchRegistry.h"
 #include "Devices/Disk/Store/DiskBayTable.h"
@@ -103,8 +102,7 @@ public:
     HRESULT                     MountRestored             (int slot, int drive, const string & path,
                                                            DiskFormat fmt, const vector<Byte> & bytes,
                                                            const ImageIdentity & savedIdentity = ImageIdentity(),
-                                                           bool hasUnflushedWrites = false,
-                                                           StateLoadKind kind = StateLoadKind::LoadedByUser);
+                                                           bool hasUnflushedWrites = false);
 
     //  Reverse execution keeps guest writes in memory while it records: the
     //  disk is machine state then, and the file is written only by an eject,

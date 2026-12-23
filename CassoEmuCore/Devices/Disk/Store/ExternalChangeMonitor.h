@@ -113,7 +113,6 @@ private:
     void         ApplyChangedFile             (const shared_ptr<ReloadJob> & job);
     void         PreserveGuestCopyForConflict (DiskBay & entry, const shared_ptr<ReloadJob> & job);
     void         FinishConflictCopy           (ReloadJob & job, HRESULT hr, const string & savePath);
-    void         ForgetResumeIntent           (DiskBay & entry, ReloadJob & job);
     void         ReportFailedConflictCopy     (DiskBay & entry, HRESULT hr, const string & savePath);
     void         FinishChangedFile            (DiskBay & entry, const ReloadJob & job, ChangeAction action, bool isPreserved, const string & savePath);
     void         AskAboutChange               (int slot, int drive, DiskBay & entry, ChangeAction action, const string & freeName);

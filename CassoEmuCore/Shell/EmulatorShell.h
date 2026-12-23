@@ -12,6 +12,7 @@
 #include "Net/FirewallMonitor.h"
 #include "Net/ListenGate.h"
 #include "Shell/Input/CapsLockTracker.h"
+#include "Shell/ImageChangeMonitor.h"
 #include "Shell/Input/ShellKeyRouting.h"
 #include "Shell/CpuCommandDispatcher.h"
 #include "Shell/CpuManager.h"
@@ -454,6 +455,7 @@ private:
     void  ServiceCpuThread             ();
     void  ExecuteCpuSlices             ();
     void  ReportUthernetListenFailures ();
+    void  CheckImageFiles              ();
 
     // One slice of a frame, watching input held back behind live.
     uint32_t  RunWatchedSlice (uint32_t sliceTarget, const DebuggerSliceHooks & hooks);
@@ -520,6 +522,7 @@ public:
     //  setting, except for a temporary machine.
     bool                   IsAutoStateEnabled       () const;
     void                   SaveAutoState            (bool isExiting = false);
+    void                   ReportAtExit             (const std::wstring & text);
     void                   ResumeAutoState          (bool isStartup);
     void                   PromptToReplaceAutoState ();
     void                   ReconcileCards           (const std::wstring & machineName);
@@ -581,6 +584,7 @@ private:
     void    QueueUthernetNotices            ();
     void    QueueNotice                     (std::wstring text);
     void    QueueBlockMediaNotices          ();
+    void    QueueImageNotices               ();
     HRESULT InitializeUiShell               ();
     HRESULT WireUiShellChromeAndThemes      ();
     void    RestoreColorTextPref            ();
@@ -1137,6 +1141,10 @@ private:
     // the CPU thread services their requests.
     vector<std::unique_ptr<DiskInspectorEntry>>  m_diskInspectors;
     ShellInspectorHost                           m_inspectorHost { m_cpuManager, m_machine };
+
+    // The hard disks' and 3.5-inch disks' files. CPU thread only.
+    ImageChangeMonitor  m_imageMonitor { m_machine.GetStorage() };
+
     // The host services the clipboard manager and the dialogs go through.
     // Declared ahead of the manager, which holds a reference to the clipboard.
     Win32Clipboard                            m_hostClipboard;
