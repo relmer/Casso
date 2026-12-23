@@ -2942,17 +2942,21 @@ public:
     //  track's stream is a single read's.
     TEST_METHOD (ANoisyReadOfAnUnstableTrack_IsSeparate)
     {
-        std::vector<CassoLinkCapture::Position>  positions { MakeProtectedPosition (0, kProtectedLower), MakeProtectedPosition (4, kProtectedUpper), MakeProtectedPosition (3, kProtectedUpper, kErrorEvery) };
+        std::vector<CassoLinkCapture::Position>  positions   { MakeProtectedPosition (0, kProtectedLower), {}, MakeProtectedPosition (3, kProtectedUpper, kErrorEvery) };
+        std::vector<std::vector<Byte>>           revolutions { MakeStandardRevolution (kProtectedUpper) };
         CassoLinkCapture::Result                 result;
         DiskImage                                woz;
-        int                                      other     = 40;
+        int                                      other       = 40;
 
 
 
-        for (size_t read = 1; read < positions[1].reads.size(); read++)
+        while (revolutions.size() < CassoLinkCapture::kWholeReads)
         {
-            positions[1].reads[read] = MakeProtectedPosition (4, other++).reads[read];
+            revolutions.push_back (MakeStandardRevolution (other++));
         }
+
+        positions[1] = MakeReadsOf (1, revolutions);
+        HideDataFields (positions[1]);
 
         AssertSucceeded (CassoLinkCapture::BuildWoz (positions, 4, "2026-12-22T00:00:00Z", 1, result));
         AssertSucceeded (WozLoader::Load (result.woz, woz));

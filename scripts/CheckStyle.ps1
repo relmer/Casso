@@ -15,6 +15,8 @@
     and remain review's job. Declaration-run column alignment (CS0019) IS
     gated: it flags only runs scripts/FixDeclAlign.ps1 can mechanically
     repair, and skips every shape that parser does not understand.
+    `Tree` mode also checks that each test source under UnitTest/ is in
+    exactly one of the test projects (CS0027).
 
     DEFAULT MODE IS `Diff`, which suits the pre-push hook: it inspects
     only lines the push ADDS, so a push is judged on its own contribution.
@@ -733,6 +735,73 @@ function Test-PchFirst
     return $bad
 }
 
+
+####################################################################
+#
+#  Test-TestProjects  (CS0027)
+#
+#  Every .cpp under UnitTest/ with a TEST_CLASS or TEST_METHOD is
+#  compiled by exactly one of the test projects below. A source in no
+#  project never runs, and nothing fails; one in two runs its tests
+#  twice. A helper source with no tests can be in several.
+#
+#  Tree mode only: the evidence is in a project file, not in a line a
+#  diff adds, and a merge can lose the project's line for a source.
+#
+####################################################################
+
+function Test-TestProjects
+{
+    param([string[]]$Files)
+
+    $bad      = @()
+    $projects = @('UnitTest/UnitTest.vcxproj', 'MachineTests/MachineTests.vcxproj')
+    $macro    = [regex]::new('^[ \t]*TEST_(CLASS|METHOD)\s*\(', 'Multiline')
+    $sources  = @{}
+
+    foreach ($project in $projects)
+    {
+        $full   = Join-Path $repoRoot $project
+        $folder = Split-Path -Parent $full
+        $set    = [System.Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
+
+        foreach ($node in ([xml][IO.File]::ReadAllText($full)).GetElementsByTagName('ClCompile'))
+        {
+            $include = $node.GetAttribute('Include')
+
+            if ($include) { [void] $set.Add([IO.Path]::GetFullPath($include, $folder)) }
+        }
+
+        # An empty list means the project was not read, and every source
+        # would be reported as missing from it.
+        if ($set.Count -eq 0) { return @("${project}:1 -- no ClCompile item was read from this project") }
+
+        $sources[$project] = $set
+    }
+
+    foreach ($rel in $Files)
+    {
+        if ($rel -notlike 'UnitTest/*.cpp') { continue }
+
+        $full = [IO.Path]::GetFullPath($rel, $repoRoot)
+
+        if (-not (Test-Path -LiteralPath $full)) { continue }
+        if (-not $macro.IsMatch([IO.File]::ReadAllText($full))) { continue }
+
+        $in = @($projects | Where-Object { $sources[$_].Contains($full) })
+
+        if ($in.Count -gt 1)
+        {
+            $bad += "${rel}:1 -- a source with tests is in $($in -join ' and '); remove it from all but one"
+        }
+        elseif ($in.Count -eq 0)
+        {
+            $bad += "${rel}:1 -- a source with tests is in no test project, so its tests never run; add it to one of $($projects -join ', ')"
+        }
+    }
+
+    return $bad
+}
 
 ####################################################################
 #
@@ -1569,6 +1638,14 @@ foreach ($b in (Test-PchFirst -Files $touchedFiles))
 foreach ($b in (Test-EhmConditionCalls -Files $touchedFiles))
 {
     $sink.Add([pscustomobject]@{ Id = 'CS0011'; Text = $b })
+}
+
+if ($Mode -eq 'Tree')
+{
+    foreach ($b in (Test-TestProjects -Files $touchedFiles))
+    {
+        $sink.Add([pscustomobject]@{ Id = 'CS0027'; Text = $b })
+    }
 }
 
 # Structural rules analyse the whole file but report only where the diff

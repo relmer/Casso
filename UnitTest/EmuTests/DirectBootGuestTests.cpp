@@ -1,6 +1,7 @@
 #include "Pch.h"
 
 #include "DirectBootGuest.h"
+#include "GuestProgramRig.h"
 #include "GuestSession.h"
 
 using namespace Microsoft::VisualStudio::CppUnitTestFramework;
@@ -16,7 +17,7 @@ using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 //  A //e boots a disk with a program and no operating system on it: the disk
 //  controller's ROM jumps to the loader, the loader reads the payload's
 //  sectors in the right order and steps the head, and then jumps to the entry
-//  address.
+//  address. The same program BRUN from a DOS 3.3 disk takes far longer.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -92,5 +93,46 @@ public:
         Assert::IsTrue  (outcome.reached,   L"the guest is at the trap");
         Assert::IsFalse (outcome.signature, L"the program didn't run");
         Assert::IsFalse (GuestSession::AnyRowIs (outcome.rows, DirectBootGuest::kBanner), L"its text isn't on the screen");
+    }
+
+
+    //  The controller's ROM takes the same time on both disks, to recalibrate
+    //  the head and read the first sector. It is over a quarter of a whole DOS
+    //  boot, so no disk could beat a quarter with it included. The limit is on
+    //  the cycles after it. The program has several pages, so the loader's order
+    //  of sectors counts too. The bare PRINT puts the cursor at the start of a
+    //  line, where DOS looks for its command character.
+    TEST_METHOD (ADirectBoot_TakesUnderAQuarterOfTheCyclesDos33Takes)
+    {
+        constexpr uint64_t  kTimesFaster = 4;
+        constexpr size_t    kPages       = 8;
+
+        std::vector<Byte>                program = DirectBootGuest::MakeProgramPaddedToPages (kLoadAddress, kPages);
+        std::vector<Byte>                direct  = DirectBootGuest::BuildImage (program, kLoadAddress, kLoadAddress);
+        std::vector<Byte>                viaDos  = GuestProgramRig::MakeDos33Disk();
+        Word                             hangAt  = DirectBootGuest::GetHangAddress (kLoadAddress);
+        CommandLineOptions::DiskOptions  binary;
+        DirectBootGuest::BootOutcome     fast;
+        DirectBootGuest::BootOutcome     slow;
+
+
+
+        binary.path           = "PROG";
+        binary.typeName       = "B";
+        binary.loadAddress    = kLoadAddress;
+        binary.hasLoadAddress = true;
+        GuestProgramRig::Put             (viaDos, program, binary);
+        GuestProgramRig::WriteDos33Basic (viaDos, "HELLO", "10 PRINT: PRINT CHR$(4)\"BRUN PROG\"\n");
+
+        fast = DirectBootGuest::Boot (direct, hangAt, 0, 0);
+        slow = DirectBootGuest::Boot (viaDos, hangAt, 0, 0);
+
+        Assert::IsTrue   (fast.reached && fast.signature, L"the direct boot runs the program");
+        Assert::IsTrue   (slow.reached && slow.signature, L"DOS 3.3 runs the same program");
+        Assert::AreEqual (fast.handoff, slow.handoff,     L"the controller's ROM takes the same time on both disks");
+
+        Assert::IsTrue ((fast.cycles - fast.handoff) * kTimesFaster < slow.cycles - slow.handoff,
+                        std::format (L"after {} cycles in the ROM, the direct boot took {} and DOS 3.3 took {}",
+                                     fast.handoff, fast.cycles - fast.handoff, slow.cycles - slow.handoff).c_str());
     }
 };
