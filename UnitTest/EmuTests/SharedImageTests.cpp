@@ -1660,16 +1660,18 @@ public:
     //  disk is about to be replaced, so there is no question.
     TEST_METHOD (ASaveBeforeAReplaceReportsTheRemountedCopy)
     {
-        auto                 rig   = std::make_unique<SharedImageRig>();
+        auto                 rig     = std::make_unique<SharedImageRig>();
         DeferredDiskIoQueue  queue;
+        std::string          unsaved;
 
 
 
         StartUnnoticedChange (*rig, queue);
         rig->store.SetIoQueue (nullptr);
 
-        AssertSucceeded (rig->store.GetFlusher().FlushAllForReplace());
+        AssertSucceeded (rig->store.GetFlusher().FlushAllForReplace (unsaved));
 
+        Assert::IsTrue (unsaved.empty(),        L"no disk is unsaved");
         Assert::IsTrue (rig->questions.empty(), L"no question");
         CheckRemountedOnCopy (*rig);
     }

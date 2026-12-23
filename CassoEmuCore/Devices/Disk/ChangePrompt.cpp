@@ -1,6 +1,7 @@
 #include "Pch.h"
 
 #include "ChangePrompt.h"
+#include "Core/TextEncoding.h"
 
 
 
@@ -195,6 +196,66 @@ ChangePrompt ChangePrompt::ComposeQuestion (const std::wstring & file, const std
     prompt.answers.push_back (PromptAnswer { L"Keep your current version", ChangeAction::KeepHeld });
 
     return prompt;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ChangePrompt::FormatNotChanged
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring ChangePrompt::FormatNotChanged (const std::string & path)
+{
+    return std::format (L"\"{}\" has changes that couldn't be saved, so the disk wasn't changed.", std::filesystem::path (TextEncoding::Utf8ToWide (path)).filename().wstring());
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ChangePrompt::FormatUnsaved
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring ChangePrompt::FormatUnsaved (const std::string & path)
+{
+    return std::format (L"\"{}\" has changes that couldn't be saved.", std::filesystem::path (TextEncoding::Utf8ToWide (path)).filename().wstring());
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ChangePrompt::FormatNotEjected
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring ChangePrompt::FormatNotEjected (const std::string & path)
+{
+    return std::format (L"\"{}\" has changes that couldn't be saved, so the disk wasn't ejected.", std::filesystem::path (TextEncoding::Utf8ToWide (path)).filename().wstring());
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ChangePrompt::AddMixedWarning
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void ChangePrompt::AddMixedWarning()
+{
+    message += L"\n\nSome of this disk couldn't be read before the change, so your current version can have parts of the modified file.";
 }
 
 

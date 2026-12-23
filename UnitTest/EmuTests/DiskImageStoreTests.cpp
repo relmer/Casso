@@ -491,6 +491,72 @@ public:
         Assert::IsTrue (store.GetSourcePath (kSlot, kDrive) == "b.dsk");
     }
 
+    //  The guest's writes are in no file, so the new disk doesn't go in, and a
+    //  later insert puts it in once the writes are saved.
+    TEST_METHOD (ADiskWhoseWritesCannotBeSavedIsNotReplaced)
+    {
+        ScopedFlushNotifyCapture  capture;
+        DiskImageStore            store;
+        vector<Byte>              raw    = MakeDsk (0x11);
+        HRESULT                   write  = E_FAIL;
+        DiskImage               * first  = nullptr;
+        MountDiagnosis            why;
+        HRESULT                   hr     = S_OK;
+
+
+
+        store.SetFlushSink ([&write] (const string &, const vector<Byte> &) { return write; });
+
+        AssertSucceeded (store.MountFromBytes (kSlot, kDrive, "a.dsk", DiskFormat::Dsk, raw));
+
+        first = store.GetImage (kSlot, kDrive);
+        first->WriteBit (0, 0, 1);
+
+        hr = store.MountFromBytes (kSlot, kDrive, "b.dsk", DiskFormat::Dsk, raw, why);
+
+        AssertFailed     (hr);
+        Assert::IsTrue   (why.failure == MountFailure::UnsavedWrites);
+        Assert::AreEqual (string ("a.dsk"), why.keptPath);
+        Assert::IsTrue   (store.GetImage (kSlot, kDrive) == first);
+        Assert::IsTrue   (first->IsDirty());
+        Assert::AreEqual (string ("a.dsk"), store.GetSourcePath (kSlot, kDrive));
+        Assert::AreEqual (0, s_flushNotifyCount, L"the mount's failure is the report");
+
+        write = S_OK;
+        AssertSucceeded  (store.MountFromBytes (kSlot, kDrive, "b.dsk", DiskFormat::Dsk, raw));
+        Assert::AreEqual (string ("b.dsk"), store.GetSourcePath (kSlot, kDrive));
+    }
+
+
+    //  The save before a machine switch fails with the path of the disk whose
+    //  writes are in no file, and succeeds once they are saved.
+    TEST_METHOD (TheSaveBeforeASwitchReturnsTheUnsavedDisksPath)
+    {
+        ScopedFlushNotifyCapture  capture;
+        DiskImageStore            store;
+        vector<Byte>              raw     = MakeDsk (0x11);
+        HRESULT                   write   = E_FAIL;
+        string                    unsaved;
+
+
+
+        store.SetFlushSink ([&write] (const string &, const vector<Byte> &) { return write; });
+
+        AssertSucceeded (store.MountFromBytes (6, 0, "a.dsk", DiskFormat::Dsk, raw));
+        AssertSucceeded (store.MountFromBytes (6, 1, "b.dsk", DiskFormat::Dsk, raw));
+        store.GetImage (6, 1)->WriteBit (0, 0, 1);
+
+        AssertFailed     (store.GetFlusher().FlushAllForReplace (unsaved));
+        Assert::AreEqual (string ("b.dsk"), unsaved);
+        Assert::AreEqual (1, s_flushNotifyCount);
+        Assert::IsTrue   (store.GetImage (6, 1)->IsDirty());
+
+        write = S_OK;
+        AssertSucceeded  (store.GetFlusher().FlushAllForReplace (unsaved));
+        Assert::IsTrue   (unsaved.empty());
+        Assert::IsFalse  (store.GetImage (6, 1)->IsDirty());
+    }
+
 
     TEST_METHOD (MountFromBytes_RejectsBadSlotOrDrive)
     {

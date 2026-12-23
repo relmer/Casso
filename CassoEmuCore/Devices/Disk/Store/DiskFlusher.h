@@ -116,7 +116,11 @@ public:
     HRESULT  Flush                (int slot, int drive);
     void     Flush                (int slot, int drive, std::function<void (HRESULT)> done);
     HRESULT  FlushAll             ();
-    HRESULT  FlushAllForReplace   ();
+
+    //  Succeeds when every disk's writes are in a file, which can be the
+    //  recovery copy of a disk its format can't store. The first disk that
+    //  couldn't be saved is in outUnsavedPath.
+    HRESULT  FlushAllForReplace   (std::string & outUnsavedPath);
 
     //  The flushes nobody asked for: the motor spinning down, a reset and a
     //  power cycle. They do nothing while the flush hold is on or a replay is

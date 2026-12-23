@@ -320,6 +320,41 @@ function Clear-StaleLinkCache {
 }
 
 #
+#  Stops the MCP servers that run from the folder being built, and deletes the
+#  copies of CassoCli.exe that were renamed while in use. Every Claude
+#  session starts a server and keeps it running, and the linker can't replace
+#  a program that is running. A session's next Casso call starts the new build.
+#
+#  A Casso.exe that a server launched keeps running, and a new server can
+#  attach to it. Other CassoCli commands, and servers in other folders, are
+#  not stopped.
+#
+function Stop-McpServers {
+    param(
+        [Parameter(Mandatory)] [string]$OutputFolder
+    )
+
+    $servers = @(Get-CimInstance Win32_Process -Filter "Name LIKE 'CassoCli%'" -ErrorAction Ignore | Where-Object {
+        $_.ExecutablePath -and
+        (Split-Path $_.ExecutablePath -Parent) -eq $OutputFolder -and
+        $_.CommandLine -match '^\s*("[^"]*"|\S+)\s+mcp(\s|$)'
+    })
+
+    foreach ($server in $servers) {
+        try {
+            Stop-Process -Id $server.ProcessId -Force -Confirm:$false -ErrorAction Stop
+            Wait-Process -Id $server.ProcessId -Timeout 5 -ErrorAction Ignore
+            Write-Host "Stopped the Casso MCP server $($server.ProcessId), which was running from the folder being built." -ForegroundColor DarkGray
+        } catch {
+            Write-Host "Could not stop the Casso MCP server $($server.ProcessId): $($_.Exception.Message)" -ForegroundColor DarkYellow
+        }
+    }
+
+    Get-ChildItem $OutputFolder -File -Filter 'CassoCli.running-*.exe' -ErrorAction Ignore |
+        Remove-Item -Force -Confirm:$false -ErrorAction Ignore
+}
+
+#
 #  ONE LOOP FOR EVERY SHAPE OF BUILD. All that varies between a plain
 #  `.\Build.ps1` and `-Target RebuildAll` is which configurations to build,
 #  which platforms, and which msbuild target, so those three are resolved
@@ -402,6 +437,9 @@ foreach ($config in $configsToBuild) {
         }
 
         $flavorText = if ($Sanitize) { ' AddressSanitizer' } else { '' }
+
+        $outputName = if ($Sanitize) { "${config}Asan" } else { $config }
+        Stop-McpServers -OutputFolder (Join-Path $repoRoot "$platformToBuild\$outputName")
 
         if ($config -eq 'Release' -and -not $Sanitize -and $msbuildTarget -ne 'Clean') {
             Clear-StaleLinkCache -ObjFolder (Join-Path $repoRoot "$platformToBuild\Release\obj")

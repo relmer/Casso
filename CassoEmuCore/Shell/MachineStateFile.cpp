@@ -430,7 +430,7 @@ HRESULT MachineStateFile::Apply (
     if (contents.hasImages)
     {
         hr = images.Flush (unsaved);
-        CHRF (hr, outError = MakeError ("disk not saved", std::format ("\"{}\" has changes that couldn't be saved, so nothing was loaded.", unsaved.substr (unsaved.find_last_of ("\\/") + 1)).c_str()));
+        CHRF (hr, outError = MakeUnsavedError (unsaved));
     }
 
     hr = machine.GetStateStream().SaveState (before);
@@ -511,10 +511,11 @@ HRESULT MachineStateFile::SaveDisksFirst (
     HRESULT           hrSave      = S_OK;
     DiskImageStore  & store       = machine.GetDiskStore();
     bool              areAllSaved = false;
+    std::string       unsaved;
 
 
 
-    hrSave = store.GetFlusher().FlushAllForReplace();
+    hrSave = store.GetFlusher().FlushAllForReplace (unsaved);
     IGNORE_RETURN_VALUE (hrSave, S_OK);
 
     areAllSaved = store.GetFlusher().AreAllWritesSaved();
@@ -571,6 +572,28 @@ MachineStateError MachineStateFile::MakeDiskError (HRESULT hr)
     }
 
     return MakeError ("state not loaded", s_kpszNotLoaded);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  MachineStateFile::MakeUnsavedError
+//
+//  The error for the disk at `path`, whose changes couldn't be saved before a
+//  state replaced it.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+MachineStateError MachineStateFile::MakeUnsavedError (const std::string & path)
+{
+    std::string  fileName = path.substr (path.find_last_of ("\\/") + 1);
+
+
+
+    return MakeError ("disk not saved", std::format ("\"{}\" has changes that couldn't be saved, so nothing was loaded.", fileName).c_str());
 }
 
 

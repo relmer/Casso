@@ -1111,7 +1111,8 @@ Disk2AudioSource * DiskManager::FindDriveAudio (int slot, int drive)
 //  Each remount is a mount of the file in the bay: the disk is saved first
 //  and the file is read after, and when the file is as the bay last wrote
 //  it, the disk stays and nothing is read. A disk whose save fails is in
-//  the drive afterward, with its writes.
+//  the drive afterward, with its writes. A disk with a question on screen
+//  is skipped, since the answer selects its version.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -1136,11 +1137,13 @@ void DiskManager::RemountDisks()
     {
         for (int drive = 0; drive < DiskBayTable::kDriveCount; drive++)
         {
-            std::string  path = m_diskStore.GetSourcePath (slot, drive);
+            std::string                path    = m_diskStore.GetSourcePath  (slot, drive);
+            const MountedImageState  * state   = m_diskStore.GetSharedState (slot, drive);
+            bool                       isAsked = state != nullptr && state->IsAskOutstanding();
 
 
 
-            if (!path.empty() && m_machine.GetStorage().FindDiskController (slot) != nullptr)
+            if (!path.empty() && !isAsked && m_machine.GetStorage().FindDiskController (slot) != nullptr)
             {
                 hrMount = MountFloppy (FloppyMedium::FiveQuarterInch, slot, drive, path);
                 IGNORE_RETURN_VALUE (hrMount, S_OK);

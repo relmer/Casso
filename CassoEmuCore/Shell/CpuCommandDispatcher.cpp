@@ -590,7 +590,6 @@ void CpuCommandDispatcher::DispatchResolveSaved (const std::string & payload, co
 
     if (SUCCEEDED (hr) && isHardDisk != 0 && action == (int) ChangeAction::ReloadInPlace)
     {
-        targets.disks.RemountDisks();
         targets.machine.Reboot();
     }
 

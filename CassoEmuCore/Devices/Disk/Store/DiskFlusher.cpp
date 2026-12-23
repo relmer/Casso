@@ -2366,15 +2366,44 @@ HRESULT DiskFlusher::FlushAll()
 //  or a state. A disk whose file changed goes to a new file with a report and
 //  no question, because it is replaced whatever the answer is.
 //
+//  FlushAll reports a failure to the user. A disk with a current recovery copy
+//  counts as saved.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
-HRESULT DiskFlusher::FlushAllForReplace()
+HRESULT DiskFlusher::FlushAllForReplace (std::string & outUnsavedPath)
 {
-    CopyReportDeferral  reports (*this);
+    CopyReportDeferral  reports   (*this);
+    HRESULT             hr        = S_OK;
+    HRESULT             hrFlush   = S_OK;
+    bool                isUnsaved = false;
 
 
 
-    return FlushAll();
+    outUnsavedPath.clear();
+
+    hrFlush = FlushAll();
+
+    for (int slot = 0; slot < DiskBayTable::kSlotCount && !isUnsaved; slot++)
+    {
+        for (int drive = 0; drive < DiskBayTable::kDriveCount && !isUnsaved; drive++)
+        {
+            Entry  & entry = m_bays.GetBay (slot, drive);
+
+
+
+            if (!AreWritesSaved (entry))
+            {
+                isUnsaved      = true;
+                outUnsavedPath = entry.path;
+            }
+        }
+    }
+
+    CBREx (!isUnsaved, FAILED (hrFlush) ? hrFlush : STG_E_CANTSAVE);
+
+Error:
+    return hr;
 }
 
 

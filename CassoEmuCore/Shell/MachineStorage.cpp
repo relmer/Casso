@@ -9,6 +9,7 @@
 #include "Devices/BlockDevice/ProFileCard.h"
 #include "Devices/BlockDevice/SiderCard.h"
 #include "Devices/BlockDevice/ScsiHardDisk.h"
+#include "Devices/Disk/ChangePrompt.h"
 #include "Devices/Disk/DiskImageStore.h"
 #include "Devices/Disk/Inspector/TrackCopy.h"
 #include "Devices/Disk/MountDiagnosis.h"
@@ -255,7 +256,8 @@ HRESULT MachineStorage::InsertFloppy (
     CBREx (target != nullptr, HRESULT_FROM_WIN32 (ERROR_NOT_FOUND));
 
     //  An image in another 3.5-inch drive moves to this one.
-    EjectFloppy35Elsewhere (slot, drive, path);
+    hr = EjectFloppy35Elsewhere (slot, drive, path);
+    CHRF (hr, outError = ChangePrompt::FormatNotChanged (path));
 
     hr = target->Insert (GetBlockMediaFileIo(), path, ProbeBlockMedia (path), outError);
     m_diskStore.NotifyMediaChanged();
@@ -274,11 +276,12 @@ Error:
 //  MachineStorage::EjectFloppy35Elsewhere
 //
 //  Ejects the image at `path` from every 3.5-inch drive but (slot, drive).
-//  An image is attached to one drive at a time.
+//  An image is attached to one drive at a time, so this fails when a disk
+//  can't be saved and stays in its drive.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void MachineStorage::EjectFloppy35Elsewhere (int slot, int drive, const std::string & path)
+HRESULT MachineStorage::EjectFloppy35Elsewhere (int slot, int drive, const std::string & path)
 {
     HRESULT        hr    = S_OK;
     Sony35Drive  * other = nullptr;
@@ -297,9 +300,12 @@ void MachineStorage::EjectFloppy35Elsewhere (int slot, int drive, const std::str
             }
 
             hr = other->Eject();
-            IGNORE_RETURN_VALUE (hr, S_OK);
+            CHR (hr);
         }
     }
+
+Error:
+    return hr;
 }
 
 
@@ -324,6 +330,11 @@ void MachineStorage::InsertStartupFloppies()
         drive.SetMoveListener   ([this, slot, index] (const std::string & path, const std::string & newPath, bool isInDrive)
         {
             ReportMovedImage (false, slot, index, path, newPath, isInDrive);
+        });
+
+        drive.SetEjectFailureListener ([this, slot, index, &drive]
+        {
+            ReportFailedEject (slot, index, drive.GetImagePath(), drive.IsInMemory());
         });
     });
 
@@ -362,7 +373,7 @@ HRESULT MachineStorage::EjectFloppy35 (int slot, int drive)
     CBREx (target != nullptr, HRESULT_FROM_WIN32 (ERROR_NOT_FOUND));
 
     hr = target->Eject();
-    CHR (hr);
+    CHRF (hr, ReportFailedEject (slot, drive, target->GetImagePath(), target->IsInMemory()));
 
     m_diskStore.NotifyMediaChanged();
 
@@ -495,6 +506,7 @@ HRESULT MachineStorage::ChangeHardDisk (int slot, int drive, const std::string &
     std::string             device;
     std::string              label      = "hard disk";
     std::wstring             notice;
+    std::string              original;
     std::string              previous;
     std::string              newPath;
     std::wstring             ignored;
@@ -582,16 +594,12 @@ HRESULT MachineStorage::ChangeHardDisk (int slot, int drive, const std::string &
 
     //  The disk is taken out of the drive, so writes its file can't take go to a new
     //  file first.
+    original = media->GetPath();
+
+    hr = media->FlushOrSaveBeside (GetBlockMediaFileIo(), isReload ? ImageFlush::Writes : ImageFlush::Whole, newPath);
+    CHRF (hr, outError = ChangePrompt::FormatNotChanged (original));
+
     previous = media->GetPath();
-
-    hr = media->FlushOrSaveBeside (GetBlockMediaFileIo(), newPath);
-    CHRF (hr, outError = std::format (L"\"{}\" has changes that couldn't be saved, so the disk wasn't changed.", std::filesystem::path (TextEncoding::Utf8ToWide (previous)).filename().wstring()));
-
-    if (!newPath.empty())
-    {
-        ReportMovedImage (true, slot, drive, previous, newPath, false);
-        previous = newPath;
-    }
 
     isRetained  = media->IsAttached() && (m_diskStore.IsRetainingMedia() || media->IsInMemoryCopy());
 
@@ -650,6 +658,12 @@ HRESULT MachineStorage::ChangeHardDisk (int slot, int drive, const std::string &
     m_diskStore.NotifyMediaChanged();
 
 Error:
+    if (!newPath.empty())
+    {
+        MatchHardDiskImages();
+        ReportMovedImage (true, slot, drive, original, newPath, FAILED (hr));
+    }
+
     return hr;
 }
 
@@ -1055,6 +1069,33 @@ void MachineStorage::ReportImage (const RestoredImage & image)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  MachineStorage::ReportFailedEject
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void MachineStorage::ReportFailedEject (int slot, int drive, const std::string & path, bool isInMemory)
+{
+    RestoredImage  image;
+
+
+
+    image.isHardDisk = false;
+    image.slot       = slot;
+    image.drive      = drive;
+    image.path       = path;
+    image.file       = RestoredImageFile::NotEjected;
+    image.found      = ChangeFound::WhileRunning;
+    image.isInMemory = isInMemory;
+
+    ReportImage (image);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  MachineStorage::ReportMovedImage
 //
 //  A file that is gone is reported as one that didn't open.
@@ -1095,7 +1136,7 @@ void MachineStorage::ReportMovedImage (
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-HRESULT MachineStorage::FlushImages (std::string & outUnsaved)
+HRESULT MachineStorage::FlushImages (ImageFlush flush, std::vector<UnsavedImage> & outUnsaved)
 {
     HRESULT  hr = S_OK;
 
@@ -1103,18 +1144,18 @@ HRESULT MachineStorage::FlushImages (std::string & outUnsaved)
 
     outUnsaved.clear();
 
-    VisitImageDrives ([this, &hr, &outUnsaved] (ISavedImageDrive & drive, bool isHardDisk, int slot, int index)
+    VisitImageDrives ([this, flush, &hr, &outUnsaved] (ISavedImageDrive & drive, bool isHardDisk, int slot, int index)
     {
         std::string  path   = drive.GetImagePath();
         std::string  newPath;
-        HRESULT      hrDisk = drive.FlushOrSaveBeside (GetBlockMediaFileIo(), newPath);
+        HRESULT      hrDisk = drive.FlushOrSaveBeside (GetBlockMediaFileIo(), flush, newPath);
 
 
 
-        if (FAILED (hrDisk) && SUCCEEDED (hr))
+        if (FAILED (hrDisk))
         {
-            hr         = hrDisk;
-            outUnsaved = path;
+            hr = SUCCEEDED (hr) ? hrDisk : hr;
+            outUnsaved.push_back (UnsavedImage { isHardDisk, slot, index, path, drive.IsInMemory() });
         }
 
         if (!newPath.empty())

@@ -231,6 +231,8 @@ HRESULT MachineManager::SwitchMachine (const std::wstring & machineName, const s
 
 
 
+    m_shell.m_unsavedAtSwitch.clear();
+
     // A rebuild of the running machine can add or remove drives.
     if (machineName == m_shell.GetCurrentMachineName())
     {
@@ -416,6 +418,16 @@ HRESULT MachineManager::SwitchMachine (const std::wstring & machineName, const s
     CHRN (hr, std::format (L"Failed to load machine config:\n{}",
                            TextEncoding::NarrowToWide (error)).c_str());
 
+    // The machine being left saves its automatic state here, where only a disk
+    // that can't be saved stops the switch and the machine is intact, unless
+    // the switch rebuilds it.
+    hr = m_shell.SaveBeforeSwitch (isRebuild);
+    CHR (hr);
+
+    // A command-line session ends with its machine, so the machine switched to
+    // is an ordinary one.
+    m_shell.m_isCommandLineMediaSession = false;
+
     // The mapping and the //c pointer nudge are applied HERE, past the last
     // refusal. The loader above can still reject the config, and until it has
     // not, the machine that keeps running is the one being left: applying them
@@ -434,33 +446,6 @@ HRESULT MachineManager::SwitchMachine (const std::wstring & machineName, const s
     // sees the restored mapping rather than being overwritten by it.
     m_shell.m_input->AdoptInputModeForMachine (inputUiPrefs, newConfig.machineId);
     m_shell.m_input->ApplyDefaultPointerForMachine();
-
-    // The machine being left saves its automatic state here, where the
-    // switch can no longer fail and the machine is intact, unless the switch
-    // rebuilds it. A command-line session ends with its machine, so the
-    // machine switched to is an ordinary one.
-    if (!isRebuild)
-    {
-        m_shell.SaveAutoState();
-    }
-
-    m_shell.m_isCommandLineMediaSession  = false;
-    m_shell.m_isAutoStateReplaceApproved = false;
-
-    // Reverse execution's history belongs to the machine being left, whose
-    // devices are about to go; stopping it also lets the flush below write.
-    m_shell.m_debugger->GetHistory().StopRecording();
-
-    // Save every dirty disk before tearing down the previous machine, so
-    // user writes survive the machine switch. A disk whose save fails is
-    // in the drive after the switch, with its writes: the remount below
-    // mounts the same file, and that mount is declined.
-    {
-        HRESULT  hrFlush = m_shell.m_machine.GetDiskStore().GetFlusher().FlushAllForReplace();
-        IGNORE_RETURN_VALUE (hrFlush, S_OK);
-
-        m_shell.m_disks->FlushImages();
-    }
 
     // Snapshot the currently-mounted slot-6 disks so they follow the
     // user across the machine switch. The mental model is physical:
@@ -552,6 +537,9 @@ HRESULT MachineManager::SwitchMachine (const std::wstring & machineName, const s
     // old ones, and a write refused while the rebuild held the lock is still
     // pending. Both are delivered by this, on the UI thread.
     m_shell.m_input->OnMachineRebuilt();
+
+    // The infobars about the old machine's disks close.
+    m_shell.m_disks->ForgetLostImages();
 
     // The build unregistered the old disk-audio sources and created new
     // ones. They are registered with the mixer but hold no sample data yet

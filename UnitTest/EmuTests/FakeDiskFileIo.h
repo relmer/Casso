@@ -90,6 +90,9 @@ public:
     //  file, write after write.
     std::string  failWritesContaining;
 
+    //  Every ReadAt with this offset in it fails, as a bad sector's does.
+    std::optional<uint64_t>  badOffset;
+
     //  Set to make Stat report something different from what was recorded at
     //  read time, which is how the staleness check is exercised without a
     //  second process.
@@ -232,6 +235,11 @@ public:
         if (offset + outBytes.size() > found->second.size())
         {
             return HRESULT_FROM_WIN32 (ERROR_HANDLE_EOF);
+        }
+
+        if (badOffset.has_value() && *badOffset >= offset && *badOffset < offset + outBytes.size())
+        {
+            return HRESULT_FROM_WIN32 (ERROR_CRC);
         }
 
         std::copy_n (found->second.begin() + (ptrdiff_t) offset, outBytes.size(), outBytes.begin());
