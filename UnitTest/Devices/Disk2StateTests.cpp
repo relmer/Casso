@@ -765,13 +765,14 @@ namespace Disk2State
         }
 
 
-        //  A version 4 state has no host file protection, so after its load
-        //  the disk has the file's present protection.
+        //  A version 4 state ends before the host file's protection and the
+        //  tracks written by a drive, so after its load the disk has the
+        //  file's present protection.
         TEST_METHOD (AfterAnOlderDiskStateTheFilesPresentProtectionApplies)
         {
             constexpr size_t    kVersionOffset = 4;
             constexpr size_t    kSizeOffset    = 6;
-            constexpr size_t    kAdded         = 2;
+            constexpr size_t    kAdded         = 2 + DiskImage::kDefaultTrackCount;
             auto                source         = std::make_unique<DiskImage>();
             auto                target         = std::make_unique<DiskImage>();
             std::vector<Byte>   state;
@@ -932,6 +933,75 @@ namespace Disk2State
             engine.SetWriteMode (false);
 
             Assert::IsTrue (firstMedia == SavePart (*disk), L"the same bits are trimmed after a load");
+        }
+
+
+        //  At 5, between an erased track and one written at 5.5, the head reads
+        //  the track at 5.5 only when it came from above. A loaded drive reads
+        //  the same track, and so does one that steps there after the load.
+        TEST_METHOD (HeadSlotBesideAnErasedTrackIsTheSameAfterLoad)
+        {
+            constexpr int       kTurn       = 64;
+            constexpr int       kFarBelow   = 16;
+            constexpr int       kErased     = 20;
+            constexpr int       kWritten    = 22;
+            constexpr int       kFarAbove   = 28;
+            auto                disk        = std::make_unique<DiskImage>();
+            auto                target      = std::make_unique<DiskImage>();
+            Disk2NibbleEngine   engine;
+            Disk2NibbleEngine   loaded;
+            int                 track       = 0;
+            int                 besideSlot  = -1;
+            HRESULT             hr          = S_OK;
+
+
+
+            LoadTestDisk (*disk);
+            LoadTestDisk (*target);
+
+            for (track = 0; track < DiskImage::kDefaultTrackCount; track++)
+            {
+                disk->ResizeTrack   (track, kTurn);
+                target->ResizeTrack (track, kTurn);
+            }
+
+            engine.SetDiskImage (disk.get());
+            engine.SetMotorOn   (true);
+
+            engine.SetCurrentTrack (kErased);
+            engine.SetWriteMode    (true);
+
+            for (track = 0; track < kTurn; track++)
+            {
+                engine.StepCell (true, 0);
+            }
+
+            engine.SetWriteMode    (false);
+            engine.SetCurrentTrack (kWritten);
+            engine.SetWriteMode    (true);
+            WriteCells             (engine, kTurn);
+            engine.SetWriteMode    (false);
+
+            besideSlot = engine.GetSlot();
+
+            engine.SetCurrentTrack (kFarAbove);
+            engine.SetCurrentTrack (kErased);
+            Assert::AreEqual (besideSlot, engine.GetSlot(), L"5 from above");
+
+            CopyMedia (*disk, *target);
+            loaded.SetDiskImage (target.get());
+
+            hr = LoadFrom (loaded, SavePart (engine));
+            Assert::AreEqual (S_OK, hr);
+            Assert::AreEqual (besideSlot, loaded.GetSlot(), L"5 after the load");
+
+            loaded.SetCurrentTrack (kFarBelow);
+            loaded.SetCurrentTrack (kErased);
+            Assert::AreNotEqual (besideSlot, loaded.GetSlot(), L"5 from below");
+
+            loaded.SetCurrentTrack (kFarAbove);
+            loaded.SetCurrentTrack (kErased);
+            Assert::AreEqual (besideSlot, loaded.GetSlot(), L"5 from above, after the load");
         }
 
 

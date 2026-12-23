@@ -177,9 +177,10 @@ public:
     HRESULT    LoadState (StateReader & reader) override;
 
     static constexpr uint32_t  kStateTag           = IMachineState::MakeTag ('D', '2', 'E', 'N');
-    static constexpr uint16_t  kStateVersion       = 5;
+    static constexpr uint16_t  kStateVersion       = 6;
     static constexpr uint16_t  kLagStateVersion    = 4;   // the first with the read lag's cell count
     static constexpr uint16_t  kTrimStateVersion   = 5;   // the first with the stretch a write covered
+    static constexpr uint16_t  kStepStateVersion   = 6;   // the first with the head's last step
     static constexpr uint16_t  kOldestStateVersion = 2;   // version 1 was never released
     // Puts any write the drive is in the middle of on a flux track into the
     // track now. A write to a flux track is held until it ends -- write mode
