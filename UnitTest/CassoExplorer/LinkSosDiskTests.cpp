@@ -113,6 +113,7 @@ public:
 
         AssertSucceeded (ProDosReader::ExtractFile (io.files["C:/Disks/Link.dsk"], "SOS.INTERP", file, fileType, auxType));
         Assert::IsFalse (file == MakeContent ("SOS.INTERP"), L"CassoLink's interpreter");
+        Assert::AreEqual (kSosType, fileType, L"SOS loads only a SOS system file");
 
         AssertSucceeded (ProDosSkeleton::Write (blank, "EMPTY"));
         AddDisk (io, "C:/Disks/Empty.dsk", blank);

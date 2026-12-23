@@ -173,23 +173,31 @@ public:
     }
 
 
-    //  A track with a stretch of no flux before its marker, as Choplifter's
-    //  tracks are, read kReads times. The drive reads the stretch as other
-    //  bits on each turn, and the second read is begun s_kSelfSyncCycles after
-    //  the marker passed, as a read that waited on the track's marker is.
+    //  A track with kStretches stretches of no flux, as Choplifter's tracks
+    //  are, read kReads times: each stretch follows a block of data shorter
+    //  than the capture looks for a repeat in, and sync bytes follow it. The
+    //  drive reads a stretch as other bits, and a different count of them, on
+    //  each turn. The second read is begun s_kSelfSyncCycles after the marker
+    //  passed, as a read that waited on the track's marker is.
     static CassoLinkCapture::Position  MakeNoFluxPosition (const std::vector<Byte> & marker, size_t & outBits)
     {
         static constexpr size_t  kReads      = 3;
         static constexpr size_t  kTurns      = 3;
-        static constexpr size_t  kDataBytes  = 6100;
-        static constexpr size_t  kNoFluxBits = 2400;
+        static constexpr size_t  kStretches  = 2;
+        static constexpr size_t  kSyncBytes  = 16;
+        static constexpr size_t  kSyncBits   = 10;
+        static constexpr size_t  kDataBytes  = 3000;
+        static constexpr size_t  kNoFluxBits = 750;
+        static constexpr size_t  kMoreBits   = 330;            // the bits a turn reads more of a stretch than the one before
+        static constexpr size_t  kCounts     = 4;
         static constexpr size_t  kReadBytes  = 13312;
         static constexpr size_t  kDelayBits  = 6420;           // s_kSelfSyncCycles at 4 cycles a bit
         static constexpr size_t  kStartStep  = 9000;
 
         CassoLinkCapture::Position  position;
-        uint32_t                    seed      = 12345;
+        uint32_t                    seed      = 0;
         uint32_t                    noise     = 777;
+        size_t                      passes    = 0;
 
 
 
@@ -197,23 +205,31 @@ public:
         {
             std::vector<uint8_t>  bits;
             std::vector<Byte>     read;
-            size_t                start = each == 1 ? marker.size() * 8 + kDelayBits : each * kStartStep;
+            size_t                start = each == 1 ? kSyncBytes * kSyncBits + marker.size() * 8 + kDelayBits : each * kStartStep;
 
-            for (size_t turn = 0; turn < kTurns; turn++)
+            for (size_t turn = 0; turn < kTurns; turn++, passes++)
             {
                 seed = 12345;
 
-                for (Byte value : marker)
+                for (size_t stretch = 0; stretch < kStretches; stretch++)
                 {
-                    CaptureTestTracks::PutByte (bits, value, 0);
-                }
+                    for (size_t sync = 0; sync < kSyncBytes; sync++)
+                    {
+                        CaptureTestTracks::PutByte (bits, 0xFF, kSyncBits - 8);
+                    }
 
-                CaptureTestTracks::PutBytes (bits, kDataBytes, seed);
+                    for (size_t at = 0; stretch == 0 && at < marker.size(); at++)
+                    {
+                        CaptureTestTracks::PutByte (bits, marker[at], 0);
+                    }
 
-                for (size_t bit = 0; bit < kNoFluxBits; bit++)
-                {
-                    noise = noise * 1103515245u + 12345u;
-                    bits.push_back ((uint8_t) ((noise >> 16) % 10 < 4 ? 1 : 0));
+                    CaptureTestTracks::PutBytes (bits, kDataBytes, seed);
+
+                    for (size_t bit = 0; bit < kNoFluxBits + kMoreBits * (passes % kCounts); bit++)
+                    {
+                        noise = noise * 1103515245u + 12345u;
+                        bits.push_back ((uint8_t) ((noise >> 16) % 10 < 4 ? 1 : 0));
+                    }
                 }
             }
 
