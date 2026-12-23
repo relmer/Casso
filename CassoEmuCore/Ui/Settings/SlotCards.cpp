@@ -146,14 +146,39 @@ static std::string GetCardLabel (const HardwareEntry & entry)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  WithAddOnCards
-//
-//  The machine's stock cards and each add-on card that isn't one of them.
+//  IsApple3
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-static std::vector<HardwareEntry> WithAddOnCards (std::vector<HardwareEntry> cards)
+static bool IsApple3 (const std::string & machineId)
 {
+    const MachineDefinition  * definition = MachineDefinitions::Find (machineId);
+
+
+
+    return definition != nullptr && definition->hasBankedMemory;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  WithAddOnCards
+//
+//  The machine's stock cards and each add-on card that isn't one of them. The
+//  add-on cards are Apple II cards, so the Apple /// has its stock cards only.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+static std::vector<HardwareEntry> WithAddOnCards (const std::string & machineId, std::vector<HardwareEntry> cards)
+{
+    if (IsApple3 (machineId))
+    {
+        return cards;
+    }
+
     for (const AddOnCard & addOn : s_kAddOnCards)
     {
         HardwareEntry  entry;
@@ -188,15 +213,14 @@ static std::vector<HardwareEntry> WithAddOnCards (std::vector<HardwareEntry> car
 
 std::vector<SlotCardChoice> SlotCards::GetChoices (const std::string & machineId, const std::vector<HardwareEntry> & stock)
 {
-    std::vector<SlotCardChoice>   cards;
-    std::vector<SlotCardChoice>   out;
-    SlotCardChoice                none;
-    const MachineDefinition     * definition = MachineDefinitions::Find (machineId);
-    bool                          isApple3   = definition != nullptr && definition->hasBankedMemory;
+    std::vector<SlotCardChoice>  cards;
+    std::vector<SlotCardChoice>  out;
+    SlotCardChoice               none;
+    bool                         isApple3 = IsApple3 (machineId);
 
 
 
-    for (const HardwareEntry & entry : WithAddOnCards (stock))
+    for (const HardwareEntry & entry : WithAddOnCards (machineId, stock))
     {
         SlotCardChoice  choice;
         bool            isListed = std::any_of (cards.begin(), cards.end(), [&] (const SlotCardChoice & c) { return c.device == entry.type; });
@@ -443,7 +467,7 @@ HRESULT SlotCards::SetCard (std::vector<HardwareEntry> & entries, const std::str
 
     if (card == nullptr)
     {
-        std::vector<HardwareEntry>  cards = WithAddOnCards (stock);
+        std::vector<HardwareEntry>  cards = WithAddOnCards (machineId, stock);
         auto                        found = std::find_if (cards.begin(), cards.end(), [&] (const HardwareEntry & e)
                                                           { return e.kind == HardwareEntryKind::Slot && e.type == device; });
 
