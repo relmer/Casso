@@ -4550,6 +4550,10 @@ either again.
   have an infobar with "Save as...". The next disk's infobar MUST appear after
   the user saves the first disk or closes its infobar. When the file dialog is
   canceled or the save fails, the disk's infobar MUST appear again.
+- **FR-455**: A machine switch or a rebuild that stops before the running
+  machine is gone MUST NOT change a setting. The color mode, the external
+  drive, the mouse and the cassette recorder change after the last check that
+  can stop it.
 - **FR-449**: A disk image file that is missing, locked or write-protected MUST
   NOT fail the load of a state. A disk image in the state file that is damaged,
   or doesn't fit its drive, MUST be reported as a damaged state file, with
