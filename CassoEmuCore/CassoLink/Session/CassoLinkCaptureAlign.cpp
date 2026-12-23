@@ -13,7 +13,10 @@
 //
 //  The first read's revolution, from a stable start (FindReference), made the
 //  consensus of every revolution of every read aligned to it, with each
-//  alignment to that. False when the first read doesn't repeat.
+//  alignment to that. A damaged track can have no stretch that repeats
+//  although its address fields do, so a whole track's revolution then starts
+//  at the first address field that repeats (FindRepeat). False when the first
+//  read doesn't repeat.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -23,6 +26,7 @@ bool CassoLinkCapture::AlignStream (const Position & position, Stream & outStrea
     size_t             length   = 0;
     std::vector<Byte>  agreed;
     bool               repaired = false;
+    bool               found    = false;
 
 
 
@@ -32,7 +36,20 @@ bool CassoLinkCapture::AlignStream (const Position & position, Stream & outStrea
 
     outAlignments.clear();
 
-    if (position.reads.empty() || !FindReference (position.reads[0], start, length))
+    if (position.reads.empty())
+    {
+        return false;
+    }
+
+    found = FindReference (position.reads[0], start, length);
+
+    if (!found && position.position % 4 == 0)
+    {
+        length = FindRepeat (position.reads[0], start);
+        found  = length != 0;
+    }
+
+    if (!found)
     {
         return false;
     }

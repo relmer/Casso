@@ -174,6 +174,9 @@ public:
     virtual HRESULT  ListFileActions   (const std::vector<std::wstring> & paths, const std::vector<std::string> & verbs, std::vector<ItemVerb> & outFound) { (void) paths; (void) verbs; outFound.clear(); return S_OK; }
     virtual HRESULT  SendTo            (const std::vector<std::wstring> & paths, const std::wstring & target) { (void) paths; (void) target; return E_NOTIMPL; }
 
+    //  The folder a Send to shortcut opens, or empty for any other target.
+    virtual std::wstring  GetSendToFolder (const std::wstring & target) { (void) target; return std::wstring(); }
+
     //  Explorer's own file operations, with its progress, conflict and undo
     //  handling: deleting to the Recycle Bin, renaming, and cut, copy and
     //  paste through the clipboard other programs share.
@@ -293,8 +296,9 @@ public:
     virtual bool     HasNamedStreams   (const std::wstring & folder) const = 0;
 
     //  Each item moved to the full path beside it, as an undo of a move puts
-    //  items back where they were.
-    virtual HRESULT  MoveItemsTo       (HWND owner, const std::vector<std::wstring> & paths, const std::vector<std::wstring> & targets) = 0;
+    //  items back where they were. A canceled move's result has the items it
+    //  had moved, as a paste's and a drop's do.
+    virtual HRESULT  MoveItemsTo       (HWND owner, const std::vector<std::wstring> & paths, const std::vector<std::wstring> & targets, PasteResult & outResult) = 0;
     virtual HRESULT  CreateFolder      (HWND owner, const std::wstring & parent, const std::wstring & name) = 0;
 
     //  Windows' share sheet for the items, as Explorer's Share opens it.

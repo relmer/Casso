@@ -651,7 +651,9 @@ HRESULT CassoLinkDiskTransfer::ChooseAutomatic (LinkOperation & operation, const
 
 
 
-    outRaw = IsAutomaticRaw (sectors, operation.unreadable, choices);
+    //  A read that writes the unreadable sectors as zeros always makes a
+    //  sector image. The Capture raw button makes a WOZ.
+    outRaw = !operation.blankUnreadable && IsAutomaticRaw (sectors, operation.unreadable, choices);
 
     if (outRaw)
     {

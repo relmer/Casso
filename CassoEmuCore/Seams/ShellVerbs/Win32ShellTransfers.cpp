@@ -525,8 +525,8 @@ HRESULT Win32ShellTransfers::TransferInto (HWND owner, IDataObject * data, const
     hr        = Win32RecycleBin::Perform (operation.Get());
     unadvised = operation->Unadvise (cookie);
     IGNORE_RETURN_VALUE (unadvised, S_OK);
-    CHR (hr);
 
+    //  A canceled operation has finished some items, which are in the result.
     outResult.moved = isMove;
 
     for (size_t i = 0; i < recorder.created.size(); i++)
@@ -539,6 +539,8 @@ HRESULT Win32ShellTransfers::TransferInto (HWND owner, IDataObject * data, const
             outResult.created.push_back (recorder.created[i]);
         }
     }
+
+    CHR (hr);
 
 Error:
     return hr;
@@ -623,14 +625,19 @@ bool Win32ShellTransfers::HasNameInFolder (IDataObject * data, const std::wstrin
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-HRESULT Win32ShellTransfers::MoveItemsTo (HWND owner, const std::vector<std::wstring> & paths, const std::vector<std::wstring> & targets)
+HRESULT Win32ShellTransfers::MoveItemsTo (HWND owner, const std::vector<std::wstring> & paths, const std::vector<std::wstring> & targets, IShellItemVerbs::PasteResult & outResult)
 {
     Win32ShellVerbsTypes::CenterDialogsOver       centered (owner);
     HRESULT                 hr        = S_OK;
+    HRESULT                 unadvised = S_OK;
     ComPtr<IFileOperation>  operation;
+    OperationRecorder       recorder;
+    DWORD                   cookie    = 0;
     bool                    paired    = paths.size() == targets.size();
 
 
+
+    outResult = IShellItemVerbs::PasteResult();
 
     CBRAEx (paired, E_INVALIDARG);
 
@@ -653,11 +660,57 @@ HRESULT Win32ShellTransfers::MoveItemsTo (HWND owner, const std::vector<std::wst
         CHR (hr);
     }
 
-    hr = Win32RecycleBin::Perform (operation.Get());
+    hr = operation->Advise (&recorder, &cookie);
+    CHR (hr);
+
+    hr        = Win32RecycleBin::Perform (operation.Get());
+    unadvised = operation->Unadvise (cookie);
+    IGNORE_RETURN_VALUE (unadvised, S_OK);
+
+    outResult.moved   = true;
+    outResult.sources = recorder.sources;
+    outResult.created = recorder.created;
     CHR (hr);
 
 Error:
     return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Win32ShellTransfers::GetLinkedFolder
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring Win32ShellTransfers::GetLinkedFolder (const std::wstring & shortcut)
+{
+    HRESULT             hr       = S_OK;
+    ComPtr<IShellItem>  link;
+    ComPtr<IShellItem>  target;
+    SFGAOF              found    = 0;
+    std::wstring        folder;
+
+
+
+    hr = SHCreateItemFromParsingName (shortcut.c_str(), nullptr, IID_PPV_ARGS (&link));
+    CHR (hr);
+
+    hr = link->BindToHandler (nullptr, BHID_LinkTargetItem, IID_PPV_ARGS (&target));
+    BAIL_OUT_IF (FAILED (hr), S_OK);
+
+    //  A ZIP file is a folder with a stream.
+    hr = target->GetAttributes (SFGAO_FILESYSTEM | SFGAO_FOLDER | SFGAO_STREAM, &found);
+    CHR (hr);
+    BAIL_OUT_IF (found != (SFGAO_FILESYSTEM | SFGAO_FOLDER), S_OK);
+
+    folder = GetItemPath (target.Get());
+
+Error:
+    return folder;
 }
 
 
