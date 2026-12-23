@@ -223,9 +223,9 @@ public:
 
     //  Every build of the program ends below PAGEBUF, the page sendpage sends
     //  a module's data from.
-    //  The timed loops of msfind and the player stay in one page in every
-    //  build, so none of their branches costs a cycle more. Their spans are
-    //  MSSPAN in Measure.s and PLAYSPAN in Program.s.
+    //  The timed loops of msfind, msstep, and the player stay in one page in
+    //  every build, so none of their branches costs a cycle more. Their spans
+    //  are MSSPAN and STEPSPAN in Measure.s, and PLAYSPAN in Program.s.
     TEST_METHOD (TheTimedLoops_StayInOnePage)
     {
         std::unordered_map<std::string, Word>  symbols;
@@ -247,6 +247,8 @@ public:
             Assert::IsTrue (SUCCEEDED (hr), TextEncoding::NarrowToWide (errors).c_str());
 
             Assert::AreEqual (measure["msover"] - measure["msfind"], (int) measure["MSSPAN"], L"MSSPAN is msfind's bytes to msover");
+            Assert::AreEqual (measure["msstend"] - measure["msstep"], (int) measure["STEPSPAN"], L"STEPSPAN is the bytes from msstep to msdelay's end");
+            Assert::AreEqual (measure["msstep"] >> 8, (measure["msstend"] - 1) >> 8, std::format (L"chip {}: msstep is in one page", (int) chip).c_str());
             Assert::AreEqual (symbols["dly12"] + 1 - symbols["play"], (int) symbols["PLAYSPAN"], L"PLAYSPAN is the player's bytes to dly12's end");
             Assert::AreEqual (measure["msfind"] >> 8, (measure["msover"] - 1) >> 8, std::format (L"chip {}: msfind is in one page", (int) chip).c_str());
             Assert::AreEqual (symbols["play"] >> 8, symbols["dly12"] >> 8, std::format (L"chip {}: the player is in one page", (int) chip).c_str());

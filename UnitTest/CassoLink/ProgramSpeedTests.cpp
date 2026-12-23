@@ -2,6 +2,7 @@
 
 #include "../EhmTestHelper.h"
 
+#include "CassoLink/Session/TrackMeasures.h"
 #include "CaptureModuleCpu.h"
 
 using namespace Microsoft::VisualStudio::CppUnitTestFramework;
@@ -341,6 +342,41 @@ public:
             PokePayload (cpu, { 1, 0, 0, 0 });
             cpu.AssertSlowAt (cpu.GetModuleSymbol ("msread"), cpu.GetModuleSymbol ("domeasure"), cpu.GetProgramSymbol ("mnwait"), L"a measure");
             Assert::IsTrue (kind != Machine::IIgs || !cpu.IsSlow(), L"fast at the next wait");
+        }
+    }
+
+    //  Measure track's step from one track to the next. TrackMeasures converts
+    //  its time to a share of a turn with one constant for every Apple, so the
+    //  step takes the same number of cycles at 1 MHz on each. A change here
+    //  moves every track of a capture's WOZ against the one before it: put the
+    //  step's time back rather than change the constant.
+    TEST_METHOD (AMeasuresStep_TakesTheSameTimeOnEveryMachine)
+    {
+        for (Machine kind : { Machine::IIe, Machine::IIgs, Machine::IIcPlus })
+        {
+            SpeedCpu  cpu;
+            Word      curhalf = 0;
+            uint64_t  start   = 0;
+
+
+
+            cpu.Start (kind, kind == Machine::IIe ? 0 : kind == Machine::IIgs ? kWasFast : kZipFast, kind == Machine::IIgs ? kIigsSlow : 0, LinkProgram::GetMeasureModuleSource());
+
+            curhalf = cpu.GetProgramSymbol ("curhalf");
+            cpu.Poke (cpu.GetProgramSymbol ("drive"), 1);
+            cpu.Poke (cpu.GetModuleSymbol ("mtrack"), 1);
+            cpu.Poke (cpu.GetProgramSymbol ("target"), 2);
+            cpu.Poke (curhalf, 0);
+            cpu.Call (cpu.GetProgramSymbol ("slow"));
+
+            start = cpu.cycles;
+            cpu.wasAccessed = false;
+            cpu.Poke (SpeedCpu::kStub, 0x20);
+            cpu.PokeWord ((Word) (SpeedCpu::kStub + 1), cpu.GetModuleSymbol ("msstep"));
+            cpu.AssertSlowAt (cpu.GetModuleSymbol ("msinner"), SpeedCpu::kStub, (Word) (SpeedCpu::kStub + 3), L"the step");
+
+            Assert::AreEqual<int> (2, cpu.Peek (curhalf), L"the arm is on the next track");
+            Assert::AreEqual<uint64_t> (TrackMeasures::kStepCycles, cpu.cycles - start, std::format (L"machine {}", (int) kind).c_str());
         }
     }
 

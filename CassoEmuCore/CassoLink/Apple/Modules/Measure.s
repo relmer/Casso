@@ -117,8 +117,67 @@ msmiss: jmp msd5                ; out of a branch's range
 msover: sec
         rts
 
+; msstep: stepto, with a fixed delay of 1,023 cycles for each millisecond. The
+; step takes the same number of cycles at 1 MHz on every Apple and in every
+; build, as the PC converts it to a share of the disk's turn
+; (TrackMeasures::kStepCycles). The program's delayms takes longer on a IIgs and
+; a //c Plus, and changes with the program, so it isn't used here. A //c Plus is
+; at 1 MHz for about 50 ms after each access to its drive, longer than either
+; delay. No branch may cross a page. A unit test counts the cycles.
+STEPSPAN = $52                  ; the bytes from msstep to msdelay's end
+        if (* & $FF) > ($100 - STEPSPAN)
+        .align 256
+        endif
+msstep: ldx p_drive
+        lda p_curhalf-1,x
+        cmp p_target
+        beq msthere
+        bcc msup
+        sec
+        sbc #1
+        jmp msmove
+msup:   clc
+        adc #1
+msmove: ldy p_curhalf-1,x       ; the phase that is on
+        sta p_curhalf-1,x
+        and #3
+        asl a
+        ora p_diskx
+        tax
+        lda p_PHASEON,x
+        lda #12
+        jsr msdelay
+        tya
+        and #3
+        asl a
+        ora p_diskx
+        tax
+        lda p_PHASEOFF,x
+        jmp msstep
+msthere: lda #25
+        jsr msdelay
+        lda p_curhalf-1,x
+        and #3
+        asl a
+        ora p_diskx
+        tax
+        lda p_PHASEOFF,x
+        rts
+
+; msdelay: A times 1,023 cycles. Y is saved, and X isn't used.
+msdelay: sty p_savex
+msouter: ldy #203
+msinner: dey
+        bne msinner
+        sec
+        sbc #1
+        bne msouter
+        ldy p_savex
+        rts
+msstend:
+
 ; Measure track: on the track before `track`, sector 0's address field found;
-; the arm stepped to `track` by stepto, whose time is always the same; and the
+; the arm stepped to `track` by msstep, whose time is always the same; and the
 ; nibbles read counted until sector 0's address field on it is read through
 ; its sector number, then on to its next pass. Every nibble read is counted,
 ; so a count is a time. Track measure has the first count, the second less
@@ -154,7 +213,7 @@ msbegin: lda #p_OPREAD
         sta p_track
         asl a
         sta p_target
-        jsr p_stepto
+        jsr msstep
         jsr msfind
         bcs msnone
         lda mcnt
