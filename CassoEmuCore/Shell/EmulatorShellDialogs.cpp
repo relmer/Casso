@@ -330,11 +330,31 @@ void EmulatorShell::ShowPendingNotificationsWithoutWindow()
 //  Every modal in Casso goes through the Dxui host path. Kept as its own
 //  entry point so callers name the intent rather than the renderer.
 //
+//  The dialog's message loop runs in place of RunMessageLoop, so the window's
+//  frames come from the keep-alive tick. Without it, a prompt at startup can
+//  open before the first frame, over a black screen.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 int EmulatorShell::ShowModalDialog (const DialogDefinition & def)
 {
-    return ShowSimpleDialogViaDxui (def);
+    int  result = 0;
+
+
+
+    if (m_host != nullptr)
+    {
+        m_host->BeginModalKeepAlive();
+    }
+
+    result = ShowSimpleDialogViaDxui (def);
+
+    if (m_host != nullptr)
+    {
+        m_host->EndModalKeepAlive();
+    }
+
+    return result;
 }
 
 

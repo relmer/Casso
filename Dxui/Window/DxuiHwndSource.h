@@ -606,10 +606,15 @@ public:
     //  thread, so `IDxuiHostClient::OnModalLoopTick` keeps chrome
     //  animation and the printer preview running while the dialog's
     //  GetMessage loop owns the thread. Begin ticks once immediately.
+    //  The pairs can nest: the tick runs until the outermost End.
     //
-    void          BeginModalKeepAlive ();
-    void          ArmModalKeepAlive   ();
-    void          EndModalKeepAlive   ();
+    void          BeginModalKeepAlive   ();
+    void          EndModalKeepAlive     ();
+    bool          IsModalKeepAliveArmed () const { return m_modalKeepAliveDepth > 0 || m_isMoveKeepAliveArmed; }
+
+    //  The tick alone, for the system's move and size loop.
+    void          ArmMoveKeepAlive      ();
+    void          DisarmMoveKeepAlive   ();
 
     //
     //  Install an optional client object that receives the Win32
@@ -1023,6 +1028,11 @@ private:
     int                               m_statsInputs     = 0;
     double                            m_statsInputSumMs = 0.0;
     double                            m_statsInputMaxMs = 0.0;
+
+    //  The keep-alive tick: Begin calls with no End yet, and a move.
+    void                              UpdateKeepAliveTimer ();
+    int                               m_modalKeepAliveDepth  = 0;
+    bool                              m_isMoveKeepAliveArmed = false;
 
     // m_device / m_context now live in the DxuiRenderTarget base (protected);
     // this subclass still creates + tears them down in CreateDeviceAndSwapChain
