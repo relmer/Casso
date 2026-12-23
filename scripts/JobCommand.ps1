@@ -38,6 +38,12 @@ function Get-JobPhase {
     $command = @(Get-JobCommand $Job $Configuration $Filter)
     $rest    = @($command | Select-Object -Skip 1)
 
+    #  Analysis compiles with other options. In the same folder as the Debug
+    #  build, x64\Debug, each of the two makes the next one compile every file.
+    if ($Job -eq 'analysis') {
+        $rest += @('-Property', 'CassoBuildFlavor=Analysis')
+    }
+
     if ($command[0] -ne 'RunTests.ps1') {
         return @([ordered]@{ Lane = $Job -eq 'gate' ? '' : 'build'; Script = $command[0]; Arguments = $rest })
     }

@@ -79,7 +79,8 @@ takes a lane for one step at a time, so other jobs can run between its steps.
 Each lane runs jobs in order, and two jobs from one worktree never overlap.
 
 Each worktree has a work folder on the machine, so its next build is
-incremental. Ctrl+C cancels a job. `scripts/ShowJobQueue.ps1` lists the active
+incremental. An analysis job builds into `x64\DebugAnalysis` there, so it does not
+cause a full Debug build in the next job. Ctrl+C cancels a job. `scripts/ShowJobQueue.ps1` lists the active
 and recent jobs.
 
 **Check the SKIPPED count.** Without CiderPress II, MAME or a test disk, some
