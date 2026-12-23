@@ -2,6 +2,8 @@
 
 #include "Devices/Floppy35/Sony35Drive.h"
 
+#include "Core/StateReader.h"
+#include "Core/StateWriter.h"
 #include "Devices/Disk/DiskImage.h"
 #include "Devices/Disk/IDiskFileIo.h"
 #include "Devices/Disk/PreservedCopy.h"
@@ -315,14 +317,25 @@ Error:
 //
 //  Sony35Drive::SaveToFile
 //
+//  The tracks written since the last flush go to the file. The disk gets its
+//  state from before the flush back, with those tracks unflushed, so the
+//  drive's state is the same before and after the save. A flush here would be
+//  a change no instruction made: a replay across it wouldn't match the next
+//  keyframe, and behind live it would fork history. The next flush writes the
+//  tracks to the file again.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 HRESULT Sony35Drive::SaveToFile (IDiskFileIo & fileIo, const std::string & path, std::wstring & outError)
 {
-    HRESULT      hr       = S_OK;
-    bool         hasDisk  = HasDisk();
-    bool         isOnFile = hasDisk && !m_disk->IsInMemory();
-    std::string  oldPath  = GetImagePath();
+    HRESULT        hr       = S_OK;
+    HRESULT        hrSave   = S_OK;
+    bool           hasDisk  = HasDisk();
+    bool           isOnFile = hasDisk && !m_disk->IsInMemory();
+    bool           hasDirty = !m_dirty.empty();
+    std::string    oldPath  = GetImagePath();
+    std::set<int>  dirty    = m_dirty;
+    StateWriter    before;
 
 
 
@@ -330,12 +343,34 @@ HRESULT Sony35Drive::SaveToFile (IDiskFileIo & fileIo, const std::string & path,
 
     CBREx (hasDisk, HRESULT_FROM_WIN32 (ERROR_NOT_READY));
 
+    if (hasDirty)
+    {
+        before.SetKeyframe (true);
+
+        hr = m_disk->SaveState (before);
+        CHR (hr);
+    }
+
     //  Tracks written since the last flush. A disk on a file that changed
     //  takes them and doesn't write the file, which is the failure here.
     hr = m_disk->Flush (m_tracks, m_dirty);
     IGNORE_RETURN_VALUE (hr, S_OK);
 
-    hr = m_disk->SaveToNewFile (fileIo, path);
+    hrSave = m_disk->SaveToNewFile (fileIo, path);
+
+    if (hasDirty)
+    {
+        StateReader  reader (before.GetBytes());
+
+
+
+        hr = m_disk->LoadState (reader);
+        CHRA (hr);
+
+        m_dirty = std::move (dirty);
+    }
+
+    hr = hrSave;
     CHR (hr);
 
     if (isOnFile)

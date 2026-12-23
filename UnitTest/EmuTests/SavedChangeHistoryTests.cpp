@@ -77,7 +77,7 @@ namespace SavedChangeHistoryTests
         FakeDiskFileIo                  io;
         MachineBuildServices            services;
         std::unique_ptr<EmulatorShell>  shell    = std::make_unique<EmulatorShell>();
-        MachineBuilder                  builder    { shell->GetMachine(), services };
+        MachineBuilder                  builder  { shell->GetMachine(), services };
         Drive                           kind     = Drive::HardDisk;
 
 
@@ -542,6 +542,27 @@ namespace SavedChangeHistoryTests
         }
 
 
+        //  The first byte of the 3.5-inch disk in a file.
+        static Byte ReadFile (Rig & rig, const std::string & path)
+        {
+            Sony35Drive        drive (0);
+            Byte               mark  = 0;
+            FakeDiskFileIo     copy;
+            std::wstring       error;
+
+
+
+            copy.files[path]  = rig.io.files[path];
+            copy.stamps[path] = rig.io.stamps[path];
+
+            AssertSucceeded (drive.Insert (copy, path, {}, error), L"Insert");
+            mark = ReadMark (drive);
+            AssertSucceeded (drive.Eject(), L"Eject");
+
+            return mark;
+        }
+
+
         static void AssertKeepingTheDisk (Drive kind)
         {
             Rig          rig     (kind, kNewMark);
@@ -796,6 +817,94 @@ namespace SavedChangeHistoryTests
 
                 CheckTravel (rig, session, kWriteMark);
             }
+        }
+
+
+        //  Save As for a disk with a track that wasn't flushed. The file gets
+        //  the track, and the machine's state is the same after the save, live
+        //  and behind live, so history doesn't fork and a replay across the
+        //  save matches.
+        TEST_METHOD (SavingADiskWithAnUnflushedTrackAsAFileKeepsHistory)
+        {
+            for (Drive kind : { Drive::Floppy35, Drive::Woz35 })
+            {
+                for (bool isBehind : { false, true })
+                {
+                    Rig          rig   (kind, kOldMark);
+                    std::string  path  = (kind == Drive::Woz35) ? "C:\\Disks\\Copy.woz" : "C:\\Disks\\Copy.po";
+                    uint64_t     early = 0;
+                    uint64_t     saved = 0;
+                    uint64_t     sum   = 0;
+
+
+
+                    rig.Run (kFramesBefore);
+                    early = rig.GetPosition();
+
+                    rig.shell->GetMachine().GetRunner().StepOne();
+                    WriteTrack (rig.GetSony(), kWriteMark, false);
+                    rig.shell->GetMachine().GetDiskStore().NotifyMediaChanged();
+                    rig.Run (kFramesAfter);
+                    saved = rig.GetPosition();
+                    sum   = rig.GetChecksum();
+
+                    if (isBehind)
+                    {
+                        rig.Run  (kFramesAfter);
+                        rig.Seek (saved);
+                    }
+
+                    rig.Dispatch (IDM_HARDDISK_SAVE_AS, std::format ("0 {} 0 {}", kDiskSlot, path));
+
+                    Assert::AreEqual (path,       rig.GetDrive().GetImagePath());
+                    Assert::AreEqual (kWriteMark, ReadFile (rig, path),                        L"the file has the track");
+                    Assert::AreEqual (sum,        rig.GetChecksum(),                           L"the machine's state is the same");
+                    Assert::AreEqual (isBehind,   rig.shell->GetHistory().IsBehindLive());
+                    Assert::AreEqual<size_t> (0,  rig.GetArena().GetBranchCount(),             L"no fork");
+
+                    if (!isBehind)
+                    {
+                        rig.Run  (kFramesAfter);
+                        rig.Seek (early);
+                    }
+
+                    rig.ReplayToLive();
+                    Assert::AreEqual (kWriteMark, rig.ReadDisk());
+
+                    Command (rig.GetSony(), kCmdMotorOff);
+                    Assert::AreEqual (kWriteMark, ReadFile (rig, path), L"and has it after a flush");
+                }
+            }
+        }
+
+
+        //  A save that fails doesn't change the machine's state either.
+        TEST_METHOD (ASaveThatFailsWithAnUnflushedTrackKeepsHistory)
+        {
+            Rig           rig   (Drive::Floppy35, kOldMark);
+            std::wstring  error;
+            HRESULT       hr    = S_OK;
+            uint64_t      early = 0;
+            uint64_t      sum   = 0;
+
+
+
+            rig.Run (kFramesBefore);
+            early = rig.GetPosition();
+
+            rig.shell->GetMachine().GetRunner().StepOne();
+            WriteTrack (rig.GetSony(), kWriteMark, false);
+            rig.shell->GetMachine().GetDiskStore().NotifyMediaChanged();
+            rig.Run (1);
+            sum = rig.GetChecksum();
+
+            hr = rig.shell->GetMachine().GetStorage().SaveImageAs (false, kDiskSlot, 0, rig.GetPath(), error);
+            Assert::IsTrue   (FAILED (hr), L"the disk's path is in use");
+            Assert::AreEqual (sum, rig.GetChecksum());
+
+            rig.Run  (kFramesAfter);
+            rig.Seek (early);
+            rig.ReplayToLive();
         }
 
 

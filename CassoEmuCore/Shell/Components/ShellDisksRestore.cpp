@@ -288,8 +288,8 @@ void ShellDisks::AskAboutSavedChange (const RestoredImage & image)
 //  disk from before. That disk was saved to a new file before the prompt if it had
 //  writes the first file didn't, and otherwise is saved to one here.
 //
-//  A save flushes a 3.5-inch disk's tracks, which changes the drive's state, so
-//  history takes a boundary keyframe after it. A reload takes one too.
+//  A save doesn't change the drive's state. A reload does, and history takes a
+//  boundary keyframe after it.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -321,7 +321,6 @@ HRESULT ShellDisks::ResolveSavedChange (bool isHardDisk, int slot, int drive, in
     else if (target->IsInMemory() || target->HasChangedOnHost())
     {
         hr = target->SaveBesideFile (storage.GetBlockMediaFileIo(), saved);
-        storage.NotifyImageChanged();
 
         if (SUCCEEDED (hr))
         {
