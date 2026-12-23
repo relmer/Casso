@@ -7,6 +7,8 @@
 #include "CassoLink/CassoLinkCodec.h"
 #include "CassoLink/CassoLinkHost.h"
 #include "CassoLink/LinkProgram.h"
+#include "Core/MachineConfig.h"
+#include "Devices/Acia6551.h"
 #include "Seams/FaultInjectingByteStream.h"
 #include "Seams/IByteStreamFactory.h"
 #include "Seams/InProcessByteStream.h"
@@ -39,15 +41,20 @@
 //  each one with a key pressed. The machine's cycle counter doesn't count the
 //  polls passed over, and the drive doesn't turn during them.
 //
+//  The line is to one serial port, on a card or built in. With kNoPort the
+//  line is only the clock, for a cassette or a network link, whose streams
+//  call WaitIdle. The machine then runs every poll.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 class VirtualTimeLine : public IByteStream
 {
 public:
     static constexpr int       kPort        = 2;
+    static constexpr int       kNoPort      = 0;
     static constexpr uint64_t  kUsPerMs     = 1000;
     static constexpr uint64_t  kStepUs      = 250;
-    static constexpr uint64_t  kFastStepUs  = 1000;    // a step at a multiple of 1 MHz, which has more cycles in it
+    static constexpr uint64_t  kFastStepUs  = 1000;    // a step at a multiple of 1 MHz, which has more cycles in it, or with no serial port
     static constexpr uint64_t  kPollCycles  = 16;      // gbwait's loop on the 6551
     static constexpr Byte      kLastPoll    = 0xFF;    // tmo before the poll that ends a round
     static constexpr uint64_t  kRoundCycles = 256 * kPollCycles + 84;   // a round's polls, and gbround's count of it
@@ -62,14 +69,19 @@ public:
         uint64_t           ms    = 0;
     };
 
-    //  A line to the machine's serial port 2.
-    explicit VirtualTimeLine (TestMachine & machine) : m_machine (machine)
+    //  A line to the machine's serial port `port`: a Super Serial Card's slot,
+    //  or a //c's port 1 or 2.
+    explicit VirtualTimeLine (TestMachine & machine, int port = kPort) : m_machine (machine)
     {
         InProcessByteStream::CreatePair (m_machineEnd, m_end);
-        AssertSucceeded (m_machine.AttachSerialStream (kPort, m_machineEnd));
         AssertSucceeded (LinkProgram::GetProgramSymbols (LinkChip::Acia, m_symbols));
 
-        m_port          = m_machine.GetRefs().serialChips.back();
+        if (port != kNoPort)
+        {
+            AssertSucceeded (m_machine.AttachSerialStream (port, m_machineEnd));
+            m_port = FindChip (m_machine, port);
+        }
+
         m_waitAddress   = m_symbols.at ("gbwait");
         m_pollAddress   = m_symbols.at ("tmo");
         m_waitedAddress = m_symbols.at ("waited");
@@ -132,6 +144,12 @@ public:
     uint64_t                        GetNowUs         () const { return m_nowUs; }
     double                          GetGuestCycles   () const { return m_guestCycles; }
 
+    //  The PC's end of the serial line with no clock, for a modem between the
+    //  Apple and the session, and the 6551 at the Apple's end, or nullptr with
+    //  kNoPort.
+    std::shared_ptr<InProcessByteStream>  GetEnd  () const { return m_end; }
+    Acia6551                            * GetChip () const { return m_port; }
+
     //  Whether the program has the PC as there: a byte has arrived, and it is
     //  not silent.
     bool  IsPcThere()
@@ -192,7 +210,8 @@ public:
         }
     }
 
-    //  A wait of the session's with no line open.
+    //  A wait of the session's with no line open, or on another line whose
+    //  stream takes its time from this clock.
     void  WaitIdle (uint64_t us)
     {
         for (uint64_t left = us; left != 0;)
@@ -305,6 +324,27 @@ private:
     static constexpr size_t  kHeadBytes = 8;
     static constexpr size_t  kCommandAt = 3;
 
+    //  The 6551 of the card in slot `port`, or of a //c's port. The machine's
+    //  chips are in the order of its cards.
+    static Acia6551 *  FindChip (TestMachine & machine, int port)
+    {
+        const std::vector<Acia6551 *>  & chips = machine.GetRefs().serialChips;
+        size_t                           at    = 0;
+        bool                             found = false;
+
+
+
+        for (const SlotConfig & slot : machine.GetConfig().slots)
+        {
+            bool  isCard = slot.device == kpszSuperSerialCardDevice && slot.enabled;
+
+            found = found || (isCard && slot.slot == port);
+            at   += (isCard && !found) ? 1 : 0;
+        }
+
+        return chips.at (found ? at : (size_t) port - 1);
+    }
+
     //  Parks the session's thread once RunUntil's condition is true or its
     //  time is over, until the next RunUntil.
     void  ParkWhenDone()
@@ -331,7 +371,7 @@ private:
         }
     }
 
-    uint64_t  GetStepUs() const { return m_multiple > 1.0 ? kFastStepUs : kStepUs; }
+    uint64_t  GetStepUs() const { return m_multiple > 1.0 || m_port == nullptr ? kFastStepUs : kStepUs; }
 
     void  RunStep (uint64_t us)
     {
@@ -375,14 +415,14 @@ private:
     //  them, and the next step is shorter by that.
     void  RunOwed()
     {
-        while (m_owed > 0.0)
+        while (m_owed > 0.0 && m_port != nullptr)
         {
             m_owed -= (double) PassPolls();
             m_owed -= (double) m_machine.StepOne();
         }
 
         //  Cards with a processor run up to the Apple's time.
-        m_owed -= (double) m_machine.RunCycles (1);
+        m_owed -= (double) m_machine.RunCycles ((uint64_t) (std::max) (m_owed, 1.0));
     }
 
     //  The polls left in the wait's round added to its counter, up to the
@@ -396,7 +436,7 @@ private:
 
 
 
-        if (!m_skipsPolls || m_machine.GetCpu()->GetPC() != m_waitAddress || !IsLineQuiet())
+        if (!m_skipsPolls || m_port == nullptr || m_machine.GetCpu()->GetPC() != m_waitAddress || !IsLineQuiet())
         {
             return 0;
         }

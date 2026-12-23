@@ -19,6 +19,7 @@
 #include "CassoExplorer/Model/LinkWizardRoutes.h"
 #include "CassoLink/CassoLinkSession.h"
 #include "CassoLink/EmulatedCassetteAudio.h"
+#include "CassoLink/HayesModem.h"
 #include "CassoLink/InMemoryCassoLinkFolder.h"
 #include "CassoLink/LinkAudioBootstrap.h"
 #include "CassoLink/LinkProgram.h"
@@ -80,7 +81,7 @@ public:
     static constexpr uint64_t         kResetCycles     = 3 * kClockHz;
     static constexpr uint64_t         kBootCycles      = 25 * kClockHz;
     static constexpr uint64_t         kBlockBootCycles = 60'000'000;
-    static constexpr uint64_t         kConnectCycles   = 30 * kClockHz;
+    static constexpr uint64_t         kConnectSteps    = 30 * kClockHz / SteppedByteStream::kStepCycles;
     static constexpr uint64_t         kListenCycles    = 60 * kClockHz;
     static constexpr DWORD            kBootstrapMs     = 10 * 60 * 1000;
     static constexpr DWORD            kReadyMs         = 4 * 60 * 1000;
@@ -99,13 +100,8 @@ public:
     static constexpr const wchar_t *  kFile800         = L"casso-link.po";
     static constexpr const wchar_t *  kPcAddress       = L"192.168.1.50";
     static constexpr const wchar_t *  kCardAddress     = L"192.168.1.60:6502";
-    static constexpr const char *     kConnect         = "\r\nCONNECT 9600\r\n";
-    static constexpr const char *     kOk              = "\r\nOK\r\n";
     static constexpr Byte             kCtrlA           = 0x01;
-    static constexpr Byte             kBackspace       = 0x08;
     static constexpr Byte             kReturn          = 0x0D;
-    static constexpr Byte             kAsciiMask       = 0x7F;
-    static constexpr Byte             kFirstPrintable  = 0x20;
 
     //  Communications mode at 9,600 baud, and the second bank as it ships.
     static constexpr const char *  kCommunicationsSw1 = "off off off on on on on";
@@ -212,97 +208,6 @@ public:
     };
 
 
-    //  A Hayes modem on the Apple's serial line. In command state each byte
-    //  from the Apple is echoed and added to the command, Return ends the
-    //  command, a command that starts with ATDT is the dial and CONNECT is
-    //  sent, and any other AT command is sent OK. After CONNECT the line is
-    //  the PC's stream.
-    struct Modem
-    {
-        std::shared_ptr<InProcessByteStream>  line;
-        std::string                           command;
-        std::string                           dialed;
-        std::string                           received;
-        bool                                  isConnected = false;
-
-        void  Send (const char * text)
-        {
-            line->Write (reinterpret_cast<const Byte *> (text), strlen (text));
-        }
-
-        void  OnByte (Byte b)
-        {
-            char  ch = (char) (b & kAsciiMask);
-
-
-
-            received += ch;
-            line->Write (&b, 1);
-
-            if (ch == (char) kReturn)
-            {
-                if (command.starts_with ("ATDT"))
-                {
-                    dialed      = command;
-                    isConnected = true;
-                    Send (kConnect);
-                }
-                else if (command.starts_with ("AT"))
-                {
-                    Send (kOk);
-                }
-
-                command.clear();
-            }
-            else if (ch == (char) kBackspace && !command.empty())
-            {
-                command.pop_back();
-            }
-            else if (ch >= (char) kFirstPrintable)
-            {
-                command += ch;
-            }
-        }
-
-        //  Takes each byte the Apple sent, a byte at a time, until CONNECT.
-        void  Pump()
-        {
-            Byte     b   = 0;
-            size_t   got = 0;
-            HRESULT  hr  = S_OK;
-
-
-
-            while (!isConnected && line->GetReadableCount() > 0)
-            {
-                hr = line->Read (&b, 1, 0, got);
-
-                if (SUCCEEDED (hr) && got == 1)
-                {
-                    OnByte (b);
-                }
-            }
-        }
-
-        //  Runs the machine a frame at a time until CONNECT or `cap` cycles.
-        void  RunUntilConnected (TestMachine & machine, uint64_t cap)
-        {
-            uint64_t  spent = 0;
-
-
-
-            Pump();
-
-            while (!isConnected && spent < cap)
-            {
-                machine.RunCycles (SteppedByteStream::kStepCycles);
-                spent += SteppedByteStream::kStepCycles;
-                Pump();
-            }
-        }
-    };
-
-
     //  The PC's COM port, sound devices, TCP listener and TCP connection: the
     //  machine's serial line, its cassette ports, the modem's line once it
     //  connects, and an Uthernet II's listening socket on the fake host
@@ -312,7 +217,7 @@ public:
         TestMachine                         * machine    = nullptr;
         LineLog                               log;
         std::shared_ptr<SteppedByteStream>    serial;
-        Modem                               * modem      = nullptr;
+        HayesModem                          * modem      = nullptr;
         FakeHostNetwork                     * network    = nullptr;
         std::string                           connectedTo;
         uint16_t                              listenPort = 0;
@@ -373,7 +278,7 @@ public:
                 return E_NOTIMPL;
             }
 
-            modem->RunUntilConnected (*machine, kConnectCycles);
+            modem->RunUntilConnected ([this] () { machine->RunCycles (SteppedByteStream::kStepCycles); }, kConnectSteps);
 
             if (!modem->isConnected)
             {
@@ -677,7 +582,7 @@ public:
 
     //  Keys typed, each read before the next; the modem, when given, takes
     //  what the Apple sends after each. Returns the failure's text, or empty.
-    static std::string  TypeKeys (TestMachine & machine, const std::string & keys, Modem * modem)
+    static std::string  TypeKeys (TestMachine & machine, const std::string & keys, HayesModem * modem)
     {
         HRESULT  hr = S_OK;
 
@@ -707,7 +612,7 @@ public:
     //  Each step done on the Apple as its text instructs, up to the step
     //  with the text Choose Bootstrap, which must be the last. Returns the
     //  failure's text, or empty.
-    static std::string  FollowSteps (TestMachine & machine, const std::vector<LinkBootstrapSteps::Step> & steps, Modem * modem)
+    static std::string  FollowSteps (TestMachine & machine, const std::vector<LinkBootstrapSteps::Step> & steps, HayesModem * modem)
     {
         std::string  failure;
         bool         chose   = false;
@@ -747,7 +652,7 @@ public:
 
                 if (failure.empty() && modem != nullptr)
                 {
-                    modem->RunUntilConnected (machine, kConnectCycles);
+                    modem->RunUntilConnected ([&machine] () { machine.RunCycles (SteppedByteStream::kStepCycles); }, kConnectSteps);
                 }
 
                 if (failure.empty() && (modem == nullptr || !modem->isConnected))
@@ -834,9 +739,8 @@ public:
     //  The one-time setup over a serial cable: the checklist's steps typed
     //  on the model at BASIC's prompt (DOS 3.3 booted when `withDos` is set),
     //  then the bootstrap, to Ready. The line is on the card's slot or the
-    //  //c port the checklist has. With `isDsrReady` clear, a //c's DSR input
-    //  reads not ready, as on a real //c's port 1.
-    static void  RunCableSetup (AppleModel model, int sscSlot, int iicPort, bool withDos, bool isDsrReady = true)
+    //  //c port the checklist has.
+    static void  RunCableSetup (AppleModel model, int sscSlot, int iicPort, bool withDos)
     {
         LinkWizardChecklist                    checklist = MakeCableChecklist (model, sscSlot, iicPort);
         LinkWizardConnectionFields             fields    = MakeFields();
@@ -863,7 +767,7 @@ public:
         //  data set ready and carrier detect from the PC's handshake lines.
         if (IsIIcFamily (model))
         {
-            machine->GetRefs().serialChips[(size_t) (port - 1)]->SetModemInputs (true, isDsrReady, true);
+            machine->GetRefs().serialChips[(size_t) (port - 1)]->SetModemInputs (true, true, true);
         }
 
         if (!powersOn)
@@ -873,13 +777,6 @@ public:
 
         failure = FollowSteps (*machine, steps, nullptr);
         Assert::IsTrue (failure.empty(), Widen (failure).c_str());
-
-        //  Set again after the power cycle in the steps, so DSR reads not
-        //  ready whatever a reset restores.
-        if (!isDsrReady)
-        {
-            machine->GetRefs().serialChips[(size_t) (port - 1)]->SetModemInputs (true, false, true);
-        }
 
         factory.machine = machine.get();
         factory.serial  = std::make_shared<SteppedByteStream> (*machine, pcEnd);
@@ -894,12 +791,6 @@ public:
     }
 
 
-    TEST_METHOD (TheCableSetup_EndsReady_OnAnApple2eWithACardInSlot4)
-    {
-        RunCableSetup (AppleModel::AppleIIe, kOtherSscSlot, LinkWizardChecklist::kDefaultIIcPort, true);
-    }
-
-
     TEST_METHOD (TheCableSetup_EndsReady_OnAnApple2PlusWithACard)
     {
         RunCableSetup (AppleModel::AppleII, LinkWizardChecklist::kDefaultSscSlot, LinkWizardChecklist::kDefaultIIcPort, true);
@@ -909,14 +800,6 @@ public:
     TEST_METHOD (TheCableSetup_EndsReady_OnAnApple2cPort2)
     {
         RunCableSetup (AppleModel::AppleIIc, LinkWizardChecklist::kDefaultSscSlot, LinkWizardChecklist::kMaxIIcPort, true);
-    }
-
-
-    //  A real //c's port 1 reads DSR not ready whatever the PC does. The
-    //  one-time setup, which the wizard lists first for port 1, ignores DSR.
-    TEST_METHOD (TheCableSetup_EndsReady_OnAnApple2cPort1WithDsrNotReady)
-    {
-        RunCableSetup (AppleModel::AppleIIc, LinkWizardChecklist::kDefaultSscSlot, LinkWizardChecklist::kMinIIcPort, false, false);
     }
 
 
@@ -967,12 +850,6 @@ public:
     }
 
 
-    TEST_METHOD (TheAudioSetup_EndsReady_OnAnApple2e)
-    {
-        RunAudioSetup (AppleModel::AppleIIe);
-    }
-
-
     TEST_METHOD (TheAudioSetup_EndsReady_OnAnApple2Plus)
     {
         RunAudioSetup (AppleModel::AppleII);
@@ -990,7 +867,7 @@ public:
         std::vector<LinkBootstrapSteps::Step>  steps     = GetWizardSteps (checklist, fields);
         std::unique_ptr<TestMachine>           machine   = MakeMachine (model, LinkWizardChecklist::kDefaultSscSlot);
         std::shared_ptr<InProcessByteStream>   machineEnd;
-        Modem                                  modem;
+        HayesModem                             modem;
         Factory                                factory;
         std::string                            failure;
         std::string                            printed;
@@ -1020,12 +897,6 @@ public:
         factory.modem   = &modem;
         AssertBootstrapReachesReady (*machine, factory, settings);
         Assert::AreEqual<uint16_t> (CassoLinkSettings::kModemPort, factory.listenPort, L"the session listens on the port the wizard dials");
-    }
-
-
-    TEST_METHOD (TheModemSetup_EndsReady_OnAnApple2eWithACard)
-    {
-        RunModemSetup (AppleModel::AppleIIe);
     }
 
 
@@ -1225,7 +1096,7 @@ public:
         std::shared_ptr<InProcessByteStream>  machineEnd;
         std::shared_ptr<InProcessByteStream>  port1End;
         std::shared_ptr<InProcessByteStream>  port1Line;
-        Modem                                 modem;
+        HayesModem                            modem;
         Factory                               factory;
         bool                                  isIIc     = IsIIcFamily (model);
 
@@ -1442,12 +1313,6 @@ public:
         }
 
         return done();
-    }
-
-
-    TEST_METHOD (TheUthernetDisk_EndsReady_WithAnAddress)
-    {
-        RunUthernetDisk (kCardAddress, LinkWizardChecklist::kDefaultUthernetSlot);
     }
 
 

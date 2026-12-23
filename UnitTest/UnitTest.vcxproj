@@ -1259,6 +1259,7 @@
     <ClInclude Include="EmuTests\SparseBlockStore.h" />
     <ClInclude Include="EmuTests\SparseHfsDisk.h" />
     <ClInclude Include="CassoLink\CassoLinkCaptures.h" />
+    <ClInclude Include="CassoLink\HayesModem.h" />
     <ClInclude Include="CassoLink\InMemoryCassoLinkFolder.h" />
     <ClInclude Include="CassoLink\ScriptedCassetteAudio.h" />
     <ClInclude Include="CassoExplorer\AppleDriveRig.h" />
