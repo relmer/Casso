@@ -451,6 +451,13 @@ void ShellDisks::HandleMountCompletion (const MountCompletion & completion)
         IGNORE_RETURN_VALUE (handedOff, true);
     }
 
+    //  The flush of the disk in the drive reported its failure, and the file to
+    //  insert is good.
+    if (completion.diagnosis.failure == MountFailure::NotSaved && replyTo == nullptr)
+    {
+        return;
+    }
+
     RecordRecentDisk (fs::path (completion.path).wstring(), completion.result);
 
     if (SUCCEEDED (completion.result))

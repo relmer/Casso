@@ -170,7 +170,8 @@ public:
     static std::wstring  MakeDefaultFileName (const std::wstring & machineName, const SYSTEMTIME & time);
 
 private:
-    static MachineStateError  MakeDiskError (HRESULT hr);
+    static MachineStateError  MakeDiskError    (HRESULT hr);
+    static MachineStateError  MakeUnsavedError (const std::string & path);
 
     static constexpr size_t    kMagicSize                  = 8;
     static constexpr uint16_t  kFirstVersionWithThumbnail  = 2;

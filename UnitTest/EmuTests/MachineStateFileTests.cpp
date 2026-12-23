@@ -55,9 +55,10 @@ public:
 
     struct FileLog
     {
-        size_t  reads   = 0;
-        size_t  flushes = 0;
-        size_t  pattern = s_kStatePattern;
+        size_t   reads   = 0;
+        size_t   flushes = 0;
+        size_t   pattern = s_kStatePattern;
+        HRESULT  written = S_OK;
     };
 
 
@@ -97,6 +98,38 @@ public:
         actual = Take (machine);
 
         AssertSame (expected, actual);
+    }
+
+
+    //  The guest's writes are in no file, so the state doesn't replace the
+    //  disk.
+    TEST_METHOD (AStateIsNotLoadedOverADiskThatCannotBeSaved)
+    {
+        TestMachine        machine ("Apple2e");
+        FileLog            log;
+        std::vector<Byte>  bytes;
+        Snapshot           before;
+        Snapshot           after;
+        MachineStateError  error;
+        HRESULT            hr      = S_OK;
+
+
+
+        Prepare (machine, log, true);
+        machine.GetRunner().RunCycles (s_kStateWarmupCycles);
+        bytes = Build (machine);
+
+        machine.GetRunner().RunCycles (s_kStateRunCycles);
+        before = Take (machine);
+
+        log.written = E_FAIL;
+        hr          = LoadIfValid (machine, bytes, error);
+        after       = Take (machine);
+
+        AssertFailed     (hr);
+        Assert::AreEqual (std::string ("disk not saved"), error.label);
+        AssertSame       (before, after);
+        Assert::IsTrue   (machine.GetDiskStore().GetImage (6, 0)->IsDirty());
     }
 
 
@@ -1228,7 +1261,7 @@ private:
         store.SetFlushSink ([&log] (const std::string &, const std::vector<Byte> &)
         {
             log.flushes++;
-            return S_OK;
+            return log.written;
         });
 
         hr = store.Mount (ReverseSessionRig::kDiskSlot, ReverseSessionRig::kDiskDrive, s_kImagePath);

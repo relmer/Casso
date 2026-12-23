@@ -4531,6 +4531,10 @@ either again.
   state with the disk. When the user picks the changed file, the disk MUST be
   saved first if the guest wrote to it since it was on a file. When the disk
   can't be saved, it MUST stay in the drive, with an error.
+- **FR-451**: Picking the changed file of a hard disk restarts the machine, and
+  MUST NOT read the file of any other disk again. A reset, a restart and a power
+  cycle MUST NOT replace a 5.25-inch disk whose prompt is on screen. No disk or
+  state MUST replace a 5.25-inch disk whose writes couldn't be saved.
 - **FR-449**: A disk image file that is missing, locked or write-protected MUST
   NOT fail the load of a state. A disk image in the state file that is damaged,
   or doesn't fit its drive, MUST be reported as a damaged state file, with
