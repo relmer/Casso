@@ -184,7 +184,6 @@
     <ClCompile Include="GutenbergTests.cpp" />
     <ClCompile Include="TapeRecordingTests.cpp" />
     <ClCompile Include="GameDataTests.cpp" />
-    <ClCompile Include="A2PicoCardTests.cpp" />
     <ClCompile Include="SosTests.cpp" />
     <ClCompile Include="CatalogReproductionTest.cpp" />
     <ClCompile Include="FileMapStockDiskTests.cpp" />
@@ -276,7 +275,6 @@
     <ClCompile Include="UthernetLoopbackTests.cpp" />
     <ClCompile Include="UthernetSoftwareTests.cpp" />
     <ClCompile Include="..\UnitTest\NetworkTests\W5100Driver.cpp" />
-    <ClCompile Include="BlankProDosBootTests.cpp" />
     <ClCompile Include="NoSlotClockBootTests.cpp" />
     <ClCompile Include="MemoryExpansionBootTests.cpp" />
     <ClCompile Include="Apple2cSelfTestTests.cpp" />

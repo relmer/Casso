@@ -887,10 +887,14 @@
     <ClCompile Include="EmuTests\GuestVisibleBasicToolsTests.cpp" />
     <ClCompile Include="EmuTests\BasicCorpusFixtureTests.cpp" />
     <ClCompile Include="EmuTests\GuestVisibleJoyportTests.cpp" />
+    <ClCompile Include="EmuTests\DirectBootGuestTests.cpp" />
+    <ClCompile Include="EmuTests\BlankProDosBootTests.cpp" />
     <ClCompile Include="EmuTests\Apple2cClosedAppleResetTests.cpp" />
     <ClCompile Include="EmuTests\Apple2cPlusMachineTests.cpp" />
     <ClCompile Include="EmuTests\Apple2cMemoryExpansionTests.cpp" />
     <ClCompile Include="Floppy35Tests\DiskPortPowerOnTests.cpp" />
+    <ClCompile Include="BlockDeviceTests\HardDiskMachineTests.cpp" />
+    <ClCompile Include="CassoExplorer\A2PicoCardTests.cpp" />
     <ClCompile Include="EmuTests\GameBootTests.cpp" />
     <ClCompile Include="EmuTests\DiskWritePathTests.cpp" />
     <ClCompile Include="EmuTests\FiveAndThreeGuestReadTests.cpp" />
@@ -1307,6 +1311,7 @@
     <ClInclude Include="Casso\FakeHostClipboard.h" />
     <ClInclude Include="EmuTests\MockIrqAsserter.h" />
     <ClInclude Include="EmuTests\BootMarker.h" />
+    <ClInclude Include="EmuTests\DirectBootGuest.h" />
     <ClInclude Include="EmuTests\GuestRun.h" />
     <ClInclude Include="EmuTests\GuestSession.h" />
     <ClInclude Include="EmuTests\LaunchBootRig.h" />
