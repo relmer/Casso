@@ -2409,6 +2409,7 @@ void ShellDisks::EjectFloppy35 (int slot, int drive)
         return;
     }
 
+    //  A failure is reported through the image listener.
     hr = m_shell.m_machine.GetStorage().EjectFloppy35 (slot, drive);
     IGNORE_RETURN_VALUE (hr, S_OK);
 }

@@ -255,7 +255,8 @@ HRESULT MachineStorage::InsertFloppy (
     CBREx (target != nullptr, HRESULT_FROM_WIN32 (ERROR_NOT_FOUND));
 
     //  An image in another 3.5-inch drive moves to this one.
-    EjectFloppy35Elsewhere (slot, drive, path);
+    hr = EjectFloppy35Elsewhere (slot, drive, path);
+    CHRF (hr, outError = ChangePrompt::FormatNotChanged (path));
 
     hr = target->Insert (GetBlockMediaFileIo(), path, ProbeBlockMedia (path), outError);
     m_diskStore.NotifyMediaChanged();
@@ -274,11 +275,12 @@ Error:
 //  MachineStorage::EjectFloppy35Elsewhere
 //
 //  Ejects the image at `path` from every 3.5-inch drive but (slot, drive).
-//  An image is attached to one drive at a time.
+//  An image is attached to one drive at a time, so this fails when a disk
+//  can't be saved and stays in its drive.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void MachineStorage::EjectFloppy35Elsewhere (int slot, int drive, const std::string & path)
+HRESULT MachineStorage::EjectFloppy35Elsewhere (int slot, int drive, const std::string & path)
 {
     HRESULT        hr    = S_OK;
     Sony35Drive  * other = nullptr;
@@ -297,9 +299,12 @@ void MachineStorage::EjectFloppy35Elsewhere (int slot, int drive, const std::str
             }
 
             hr = other->Eject();
-            IGNORE_RETURN_VALUE (hr, S_OK);
+            CHR (hr);
         }
     }
+
+Error:
+    return hr;
 }
 
 
@@ -324,6 +329,11 @@ void MachineStorage::InsertStartupFloppies()
         drive.SetMoveListener   ([this, slot, index] (const std::string & path, const std::string & newPath, bool isInDrive)
         {
             ReportMovedImage (false, slot, index, path, newPath, isInDrive);
+        });
+
+        drive.SetEjectFailureListener ([this, slot, index, &drive]
+        {
+            ReportFailedEject (slot, index, drive.GetImagePath(), drive.IsInMemory());
         });
     });
 
@@ -362,7 +372,7 @@ HRESULT MachineStorage::EjectFloppy35 (int slot, int drive)
     CBREx (target != nullptr, HRESULT_FROM_WIN32 (ERROR_NOT_FOUND));
 
     hr = target->Eject();
-    CHR (hr);
+    CHRF (hr, ReportFailedEject (slot, drive, target->GetImagePath(), target->IsInMemory()));
 
     m_diskStore.NotifyMediaChanged();
 
@@ -1049,6 +1059,33 @@ void MachineStorage::ReportImage (const RestoredImage & image)
     {
         m_imageListener (image);
     }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  MachineStorage::ReportFailedEject
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void MachineStorage::ReportFailedEject (int slot, int drive, const std::string & path, bool isInMemory)
+{
+    RestoredImage  image;
+
+
+
+    image.isHardDisk = false;
+    image.slot       = slot;
+    image.drive      = drive;
+    image.path       = path;
+    image.file       = RestoredImageFile::NotEjected;
+    image.found      = ChangeFound::WhileRunning;
+    image.isInMemory = isInMemory;
+
+    ReportImage (image);
 }
 
 

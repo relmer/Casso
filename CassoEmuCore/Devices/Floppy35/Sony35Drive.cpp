@@ -474,9 +474,16 @@ Error:
 
 HRESULT Sony35Drive::PutTracks()
 {
+    HRESULT  hr = S_OK;
+
+
+
     m_hasNewWrites = m_hasNewWrites || (!m_dirty.empty() && m_mediaId == m_unsavedId);
 
-    return m_disk->Flush (m_tracks, m_dirty);
+    hr          = m_disk->Flush (m_tracks, m_dirty);
+    m_hasFailed = FAILED (hr) && hr != HRESULT_FROM_WIN32 (ERROR_FILE_INVALID);
+
+    return hr;
 }
 
 
@@ -722,7 +729,10 @@ void Sony35Drive::Advance (uint64_t elapsedNs)
 
 
 
-            IGNORE_RETURN_VALUE (hr, S_OK);
+            if (FAILED (hr) && m_onEjectFailed)
+            {
+                m_onEjectFailed();
+            }
         }
     }
 }

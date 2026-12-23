@@ -194,6 +194,11 @@ struct ChangePrompt
     //  can be saved nowhere.
     static std::wstring  FormatNotChanged (const std::string & path);
 
+    //  The notices about a disk whose changes couldn't be saved: after a
+    //  flush, and after an eject that left it in its drive.
+    static std::wstring  FormatUnsaved    (const std::string & path);
+    static std::wstring  FormatNotEjected (const std::string & path);
+
     //  Adds the risk to the question about a disk that couldn't be read whole
     //  before the change: the current version can have some of the changed
     //  file's blocks.

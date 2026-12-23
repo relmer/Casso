@@ -109,7 +109,7 @@ public:
     //  thread.
     Sony35Drive  * FindFloppy35           (int slot, int drive) const;
     HRESULT        EjectFloppy35          (int slot, int drive);
-    void           EjectFloppy35Elsewhere (int slot, int drive, const std::string & path);
+    HRESULT        EjectFloppy35Elsewhere (int slot, int drive, const std::string & path);
 
     //  Every floppy insert goes through this, for either medium. A 5.25-inch
     //  failure sets outDiagnosis, a 3.5-inch one sets outError.
@@ -273,6 +273,7 @@ private:
 
     void  ReturnFloppies35ToFiles ();
     //  Reports a disk that was saved to a new file.
+    void  ReportFailedEject       (int slot, int drive, const std::string & path, bool isInMemory);
     void  ReportMovedImage        (bool isHardDisk, int slot, int drive, const std::string & path, const std::string & newPath, bool isInDrive);
 
     MachineParts                      & m_parts;

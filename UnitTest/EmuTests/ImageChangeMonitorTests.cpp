@@ -390,15 +390,32 @@ public:
         hr = rig.machine->GetStorage().EjectFloppy35 (kSlot, 0);
         Assert::IsTrue   (FAILED (hr));
         Assert::AreEqual (kWriteMark, Sony35TestDrive::ReadMark (rig.GetFloppy()), L"the disk is in the drive");
+        CheckNotEjected  (rig, 2, path);
+
+        //  The guest's eject.
+        rig.io.failNextWrite = true;
+        Sony35TestDrive::Command (rig.GetFloppy(), Sony35TestDrive::kCmdEject);
+        rig.GetFloppy().Advance  (1'000'000'000);
+        CheckNotEjected  (rig, 3, path);
 
         AssertSucceeded  (rig.machine->GetStorage().EjectFloppy35 (kSlot, 0), L"EjectFloppy35");
-        CheckFloppyCopy  (rig);
+        CheckFloppyCopy  (rig, 4);
+    }
+
+
+    static void CheckNotEjected (Rig & rig, size_t reportCount, const char * path)
+    {
+        Assert::AreEqual (reportCount, rig.reports.size());
+        Assert::IsTrue   (rig.reports.back().file == RestoredImageFile::NotEjected);
+        Assert::IsTrue   (rig.reports.back().isInMemory);
+        Assert::AreEqual (std::string (path), rig.reports.back().path);
+        Assert::IsTrue   (rig.GetFloppy().HasDisk());
     }
 
 
     //  The last report is the guest's floppy, saved to a new file as it left
     //  the drive.
-    static void CheckFloppyCopy (Rig & rig)
+    static void CheckFloppyCopy (Rig & rig, size_t reportCount)
     {
         Sony35Drive       other   (0);
         WriteProtectInfo  protect;
@@ -406,10 +423,96 @@ public:
 
 
 
-        Assert::AreEqual ((size_t) 2, rig.reports.size());
-        Assert::IsFalse  (rig.reports[1].isInDrive);
-        AssertSucceeded  (other.Insert (rig.io, rig.reports[1].newPath, protect, error), L"Insert");
+        Assert::AreEqual (reportCount, rig.reports.size());
+        Assert::IsFalse  (rig.reports.back().isInDrive);
+        AssertSucceeded  (other.Insert (rig.io, rig.reports.back().newPath, protect, error), L"Insert");
         Assert::AreEqual (kWriteMark, Sony35TestDrive::ReadMark (other));
+    }
+
+
+    TEST_METHOD (AFailedWriteToAHardDiskIsReportedOnce)
+    {
+        CheckFailedFlush (kpszAppleScsiCardDevice, kpszHd20scDevice, kPath);
+    }
+
+
+    TEST_METHOD (AFailedWriteToAFloppyIsReportedOnce)
+    {
+        CheckFailedFlush (kpszLironCardDevice, kpszUniDisk35Device, kOldPath);
+    }
+
+
+    TEST_METHOD (AFailedWriteToAWozFloppyIsReportedOnce)
+    {
+        CheckFailedFlush (kpszLironCardDevice, kpszUniDisk35Device, kWozPath);
+    }
+
+
+    //  Every write fails for a few checks, and then one works. The next
+    //  failure is reported again.
+    static void CheckFailedFlush (const char * card, const char * device, const char * path)
+    {
+        Rig                 rig        (card, device, path);
+        bool                isHardDisk = path == std::string_view (kPath);
+        ISavedImageDrive  * drive      = rig.machine->GetStorage().FindImageDrive (isHardDisk, kSlot, 0);
+        HRESULT             hr         = S_OK;
+
+
+
+        Assert::IsNotNull (drive);
+
+        for (size_t failures = 1; failures <= 2; failures++)
+        {
+            if (isHardDisk)
+            {
+                rig.Write (kGuest);
+            }
+            else
+            {
+                WriteTrack (rig.GetFloppy(), kWriteMark, false);
+            }
+
+            rig.io.failNextWrite = true;
+            hr                   = drive->Flush();
+            Assert::IsTrue (FAILED (hr));
+            Assert::IsTrue (drive->HasFlushFailed());
+
+            for (int i = 0; i < 4; i++)
+            {
+                rig.io.failNextWrite = true;
+                rig.nowMs           += ImageChangeMonitor::kPollMs;
+                rig.monitor->Check (rig.nowMs);
+            }
+
+            Assert::AreEqual (failures, rig.reports.size());
+            Assert::IsTrue   (rig.reports.back().file == RestoredImageFile::NotWritten);
+            Assert::AreEqual (std::string (path), rig.reports.back().path);
+
+            rig.io.failNextWrite = false;
+            AssertSucceeded (drive->Flush(), L"Flush");
+            Assert::IsFalse (drive->HasFlushFailed());
+            rig.Wait();
+        }
+    }
+
+
+    //  The file was busy for a moment, and the monitor's flush writes it.
+    TEST_METHOD (AFailedWriteThatWorksASecondLaterIsNotReported)
+    {
+        Rig      rig (kpszAppleScsiCardDevice, kpszHd20scDevice, kPath);
+        HRESULT  hr  = S_OK;
+
+
+
+        rig.Write (kGuest);
+        rig.io.failNextWrite = true;
+        hr                   = rig.GetHardDisk().Flush();
+        Assert::IsTrue (FAILED (hr));
+
+        rig.Wait();
+
+        Assert::IsTrue (rig.reports.empty());
+        Assert::AreEqual<int> (kGuest, rig.io.files.at (kPath)[kMarkBlock * kBlock]);
     }
 
 
@@ -663,7 +766,7 @@ public:
 
         AssertSucceeded  (rig.machine->GetStorage().ReloadImage (false, kSlot, 0, path, error), L"ReloadImage");
         Assert::IsFalse  (rig.GetFloppy().IsInMemory());
-        CheckFloppyCopy  (rig);
+        CheckFloppyCopy  (rig, 2);
 
         if (path == std::string (kOldPath))
         {

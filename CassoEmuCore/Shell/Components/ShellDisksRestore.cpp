@@ -97,6 +97,20 @@ void ShellDisks::ReportImage (const RestoredImage & image)
     {
         m_shell.m_chrome->PostNotice (FormatMoved (image));
     }
+    else if (image.file == RestoredImageFile::NotWritten)
+    {
+        m_shell.m_chrome->PostNotice (ChangePrompt::FormatUnsaved (image.path));
+    }
+    else if (image.file == RestoredImageFile::NotEjected)
+    {
+        m_shell.m_chrome->PostNotice (ChangePrompt::FormatNotEjected (image.path));
+
+        //  The infobar has the button that saves it to a file the user picks.
+        if (image.isInMemory)
+        {
+            ReportImageInMemory (image.isHardDisk, image.slot, image.drive, image.path);
+        }
+    }
 }
 
 
@@ -147,7 +161,7 @@ HRESULT ShellDisks::FlushImages (bool isStateSaved, std::string & outUnsavedPath
     {
         if (isStateSaved)
         {
-            m_shell.m_chrome->PostNotice (std::format (L"\"{}\" has changes that couldn't be saved.", GetUtf8FileName (image.path)));
+            m_shell.m_chrome->PostNotice (ChangePrompt::FormatUnsaved (image.path));
         }
         else if (image.isInMemory)
         {
@@ -208,7 +222,7 @@ void ShellDisks::ReportUnsavedAtExit (const std::vector<MachineStorage::UnsavedI
 {
     for (const MachineStorage::UnsavedImage & image : unsaved)
     {
-        m_shell.ReportAtExit (std::format (L"\"{}\" has changes that couldn't be saved.", GetUtf8FileName (image.path)));
+        m_shell.ReportAtExit (ChangePrompt::FormatUnsaved (image.path));
     }
 }
 

@@ -137,6 +137,7 @@ public:
     bool                       IsWriteProtected  () const { return m_protect.Any(); }
     const WriteProtectInfo   & GetWriteProtect   () const { return m_protect; }
     bool                       HasPendingWrites  () const override;
+    bool                       HasFlushFailed    () const override { return m_hasFlushFailed && HasPendingWrites(); }
     const std::string        & GetPath           () const { return m_path; }
     ImageIdentity              GetFileIdentity   () const;
     bool                       HasChangedOnHost  () override;
@@ -333,6 +334,8 @@ private:
     //  was on a file.
     bool                              m_isUnsaved      = false;
     bool                              m_hasNewWrites   = false;
+
+    bool                              m_hasFlushFailed = false;
 
     //  The history positions the media in the drive entered and left it at.
     uint64_t                          m_attachedAt     = 0;

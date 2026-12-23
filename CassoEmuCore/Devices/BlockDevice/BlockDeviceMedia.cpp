@@ -359,6 +359,7 @@ void BlockDeviceMedia::Release()
     m_formerPaths.clear();
     m_packed.reset();
 
+    m_hasFlushFailed = false;
     m_isInMemoryCopy = false;
     m_isUnsaved      = false;
     m_hasNewWrites   = false;
@@ -415,6 +416,7 @@ HRESULT BlockDeviceMedia::Retain (uint64_t position)
     m_pathKey.clear();
     m_blockCount = 0;
     m_protect        = {};
+    m_hasFlushFailed = false;
     m_isInMemoryCopy = false;
     m_isUnsaved      = false;
     m_hasNewWrites   = false;
@@ -1212,7 +1214,9 @@ HRESULT BlockDeviceMedia::Flush()
 
 
 
-    if (FAILED (hr) && hr != HRESULT_FROM_WIN32 (ERROR_FILE_INVALID))
+    m_hasFlushFailed = FAILED (hr) && hr != HRESULT_FROM_WIN32 (ERROR_FILE_INVALID);
+
+    if (m_hasFlushFailed)
     {
         hrAgain = m_source->RestoreWritten (m_written);
         IGNORE_RETURN_VALUE (hrAgain, S_OK);

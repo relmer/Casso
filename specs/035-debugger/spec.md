@@ -4540,6 +4540,12 @@ either again.
   was saved, and a notice MUST have the disk's file name. At exit without a
   saved state, the user MUST be offered a file dialog for each such disk, again
   after a picked file fails, until it is saved or the dialog is canceled.
+- **FR-453**: When a write to a hard disk's or 3.5-inch disk's file fails and
+  the file hasn't changed, the write MUST be tried again a second later. A
+  second failure MUST have one notice, with no other until a write to the disk
+  succeeds. An eject that leaves the disk in the drive, since its changes
+  couldn't be saved, MUST have a notice, whether the user or the guest ejected
+  it.
 - **FR-449**: A disk image file that is missing, locked or write-protected MUST
   NOT fail the load of a state. A disk image in the state file that is damaged,
   or doesn't fit its drive, MUST be reported as a damaged state file, with

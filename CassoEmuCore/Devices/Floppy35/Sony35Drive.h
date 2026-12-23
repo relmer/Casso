@@ -87,6 +87,10 @@ public:
 
     void     SetMoveListener (MoveListener listener) { m_onMove = std::move (listener); }
 
+    //  Called when the guest ejects the disk and it stays in the drive, since
+    //  its changes couldn't be saved.
+    void     SetEjectFailureListener (std::function<void ()> listener) { m_onEjectFailed = std::move (listener); }
+
     //  Puts the file at `path` in the drive in place of the disk there. When
     //  it doesn't go in, the drive has the disk from before.
     HRESULT  ReplaceDisk (IDiskFileIo & fileIo, const std::string & path, const WriteProtectInfo & hostProtect, std::wstring & outError);
@@ -181,6 +185,7 @@ public:
     bool     HasChangedOnHost  () override       { return HasDisk() && !m_disk->IsInMemory() && m_disk->HasChangedOnHost(); }
     bool     IsWhole           () const override { return true; }
     bool     HasPendingWrites  () const override { return HasDisk() && !m_disk->IsInMemory() && (!m_dirty.empty() || m_disk->HasPendingWrites()); }
+    bool     HasFlushFailed    () const override { return m_hasFailed && HasPendingWrites(); }
     HRESULT  FlushOrSaveBeside (IDiskFileIo & fileIo, ImageFlush flush, std::string & outNewPath) override;
     HRESULT  MoveToMemory      (IDiskFileIo & fileIo) override;
 
@@ -271,6 +276,7 @@ private:
     std::set<int>                               m_dirty;
     PositionSource                              m_getPosition;
     Sony35DiskHistory                           m_history;
+    bool                                        m_hasFailed    = false;    // the last flush, with the file the same
     bool                                        m_isReplayCopy = false;    // the drive of a replay on a second machine
     uint64_t                                    m_mediaId      = kEmptyMediaId;
     uint64_t                                    m_nextMediaId  = kEmptyMediaId + 1;
@@ -283,5 +289,6 @@ private:
     IDiskFileIo                               * m_fileIo       = nullptr;  // of the last disk on a file
     uint64_t                                    m_fileVersion  = 0;
     MoveListener                                m_onMove;
+    std::function<void ()>                      m_onEjectFailed;
     std::unique_ptr<SetAsideDisk>               m_setAside;
 };

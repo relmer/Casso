@@ -63,6 +63,10 @@ public:
     virtual bool     HasChangedOnHost () = 0;
     virtual bool     HasPendingWrites () const = 0;
 
+    //  Whether the last flush couldn't write the disk's pending writes to a
+    //  file that hadn't changed.
+    virtual bool     HasFlushFailed   () const = 0;
+
     //  Whether the drive had all of the disk in memory before the file
     //  changed. When it didn't, the rest is read from the changed file.
     virtual bool     IsWhole          () const = 0;
