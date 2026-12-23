@@ -123,6 +123,24 @@ public:
     }
 
 
+    TEST_METHOD (AGapIsAnEntryOfItsOwn)
+    {
+        Cache  cache (8);
+
+
+
+        cache.Reset (0);
+        cache.Append  (1, 4, 1);
+        cache.MarkGap (9, 36);
+        cache.Append  (9, 36, 9);
+
+        Assert::AreEqual ((size_t) 3, cache.GetCount());
+        Assert::IsTrue   (cache.GetAt (1).kind == DebugEventEntryKind::Gap);
+        Assert::AreEqual ((uint64_t) 9, cache.GetAt (1).position);
+        Assert::IsTrue   (cache.GetAt (2).kind == DebugEventEntryKind::Event);
+    }
+
+
     TEST_METHOD (ASpanIsCopiedFromItsStartUpToItsEnd)
     {
         Cache                                cache (6);

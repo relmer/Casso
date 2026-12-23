@@ -45,8 +45,10 @@ public:
     //  control character.
     static wchar_t       GetPrintable   (uint8_t value);
 
-    //  The label and text of a row that is not an event: an unavailable
-    //  stretch, a reset or a power cycle.
+    //  The label and text of a row that is not an event: a gap, an
+    //  unavailable stretch, a reset or a power cycle.
+    static const wchar_t *  GetGapLabel          () { return L"Gap"; }
+    static const wchar_t *  GetGapText           () { return L"Recording paused until here"; }
     static const wchar_t *  GetUnavailableLabel  () { return L"Unavailable"; }
     static const wchar_t *  GetUnavailableText   () { return L"Other disks were in the drives here: events until the next keyframe can't be rebuilt"; }
     static const wchar_t *  GetResetLabel        () { return L"Reset"; }

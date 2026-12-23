@@ -47,7 +47,8 @@ const KeyframeStretches & DebugEventHistory::GetSynced() const
 //
 //  DebugEventHistory::GetStretches
 //
-//  From each keyframe to the next.
+//  From each keyframe to the next, or to where recording paused when a gap
+//  lies before the next.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -120,8 +121,9 @@ Error:
 //
 //  The stretch whose keyframe is at the bounds' start, a keyframe history
 //  must have; the end's cycle is the next keyframe's when the bounds end
-//  there, and zero otherwise: for part of a stretch, or the live one after
-//  the newest keyframe, which end at the machine's position.
+//  there, and zero otherwise: before a gap, since KeyframeInfo has no cycle
+//  for a gap's start, and for part of a stretch or the live one after the
+//  newest keyframe, which end at the machine's position.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -152,7 +154,7 @@ HRESULT DebugEventHistory::AddStretch (
     stretch.startCycle    = m_keyframes->GetArena().GetInfo (index).cycle;
     stretch.journalIndex  = m_keyframes->GetArena().GetInfo (index).journalIndex;
     stretch.endPosition   = bounds.endPosition;
-    stretch.endCycle      = (hasNext && bounds.endPosition == m_keyframes->GetArena().GetInfo (index + 1).position)
+    stretch.endCycle      = (hasNext && !bounds.hasGapAfter && bounds.endPosition == m_keyframes->GetArena().GetInfo (index + 1).position)
                           ? m_keyframes->GetArena().GetInfo (index + 1).cycle : 0;
 
     ioJob.stretches.push_back (std::move (stretch));

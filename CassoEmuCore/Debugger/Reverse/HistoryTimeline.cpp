@@ -58,11 +58,12 @@ uint64_t HistoryTimeline::GetWallTimeAt (uint64_t cycle) const
 //  HistoryTimeline::GetWallTimeAtPosition
 //
 //  The host's clock when the machine was at position. Between two keyframes
-//  the time is spread between theirs by position, since a position never
-//  starts again and the CPU's cycle count does at a power cycle. Before the
-//  oldest keyframe it is counted back at the pace of the first stretch. After
-//  the newest it is counted on from the keyframe by the emulated time to cycle,
-//  given in history's cycles. 0 with no keyframe.
+//  with no gap, the time is spread between theirs by position, since a
+//  position never starts again and the CPU's cycle count does at a power
+//  cycle. Before the oldest keyframe it is counted back at the pace of the
+//  first stretch. After the newest, or before a gap, it is counted on from
+//  the keyframe by the emulated time to cycle, given in history's cycles.
+//  0 with no keyframe.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -89,7 +90,7 @@ uint64_t HistoryTimeline::GetWallTimeAtPosition (
     at    = &m_keyframes.GetArena().GetInfo (index);
     next  = (index + 1 < count) ? &m_keyframes.GetArena().GetInfo (index + 1) : nullptr;
 
-    if (next == nullptr || next->position <= at->position || at->wallTime == 0)
+    if (next == nullptr || next->hasGapBefore || next->position <= at->position || at->wallTime == 0)
     {
         return HistoryStatus::GetWallTimeAt (at->wallTime, at->cycle, cycle);
     }
@@ -185,17 +186,24 @@ bool HistoryTimeline::TryFindStretch (
 //  HistoryTimeline::GetSegmentEnd
 //
 //  The last position a replay from keyframe can reach: the next keyframe,
-//  or, for the newest, newestEnd.
+//  or where recording paused before it, or, for the newest, newestEnd.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 uint64_t HistoryTimeline::GetSegmentEnd (size_t keyframe, uint64_t newestEnd) const
 {
-    bool  hasNext = keyframe + 1 < m_keyframes.GetArena().GetCount();
+    uint64_t              end  = newestEnd;
+    const KeyframeInfo  * next = nullptr;
 
 
 
-    return hasNext ? m_keyframes.GetArena().GetInfo (keyframe + 1).position : newestEnd;
+    if (keyframe + 1 < m_keyframes.GetArena().GetCount())
+    {
+        next = &m_keyframes.GetArena().GetInfo (keyframe + 1);
+        end  = next->hasGapBefore ? next->gapStart : next->position;
+    }
+
+    return end;
 }
 
 

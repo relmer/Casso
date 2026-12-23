@@ -30,6 +30,7 @@ namespace DebugEventReplayerTests
     {
     public:
         uint64_t  end         = 1000;
+        uint64_t  gapAfter    = UINT64_MAX;     // the start of a stretch that ends at a gap
         uint64_t  generation  = 0;
 
         void  GetStretches (std::vector<DebugEventBounds> & outStretches) const override
@@ -38,7 +39,7 @@ namespace DebugEventReplayerTests
 
             for (uint64_t start = 0; start + kStretch <= end; start += kStretch)
             {
-                outStretches.push_back ({ start, start + kStretch });
+                outStretches.push_back ({ start, start + kStretch, start == gapAfter });
             }
         }
 
@@ -139,7 +140,7 @@ namespace DebugEventReplayerTests
     //  Spans served from the cache where it is complete and from rebuilt
     //  stretches before it: the stretches a span overlaps queued newest first
     //  with the prefetch, a request already on its way not sent again,
-    //  rebuilt stretches reused, unavailable stretches marked, and a
+    //  rebuilt stretches reused, gaps and unavailable stretches marked, and a
     //  cut of history dropping what it made stale.
     //
     ////////////////////////////////////////////////////////////////////////////////
@@ -313,16 +314,21 @@ namespace DebugEventReplayerTests
         }
 
 
-        TEST_METHOD (AnUnavailableStretchIsMarked)
+        TEST_METHOD (UnavailableAndGapStretchesAreMarked)
         {
             Rig                 rig;
             std::vector<Entry>  span;
 
 
 
+            rig.history.gapAfter = 700;
+
             (void) rig.replayer.Request (700, 800);
             rig.runner.Finish (1);
             (void) rig.replayer.Pump();
+
+            Assert::IsTrue (rig.replayer.GetSpan (700, 800, span));
+            Assert::IsTrue (span.back().kind == DebugEventEntryKind::Event, L"the gap sits where the next stretch, which the cache covers, begins");
 
             (void) rig.replayer.Request (600, 700);
             rig.runner.Finish (1, true);
@@ -331,6 +337,30 @@ namespace DebugEventReplayerTests
             Assert::IsTrue   (rig.replayer.GetSpan (600, 800, span));
             Assert::IsTrue   (span.front().kind == DebugEventEntryKind::Unavailable, L"600's keyframe was taken with other disks");
             Assert::AreEqual ((uint64_t) 600, span.front().position);
+        }
+
+
+        TEST_METHOD (AGapBetweenRebuiltStretchesIsMarkedWhereRecordingResumed)
+        {
+            Rig                 rig;
+            std::vector<Entry>  span;
+            auto                gap = span.end();
+
+
+
+            rig.history.gapAfter = 600;
+
+            (void) rig.replayer.Request (600, 800);
+            rig.runner.Finish();
+            (void) rig.replayer.Pump();
+
+            Assert::IsTrue (rig.replayer.GetSpan (600, 800, span));
+
+            gap = std::ranges::find_if (span, [] (const Entry & entry) { return entry.kind == DebugEventEntryKind::Gap; });
+
+            Assert::IsTrue   (gap != span.end(), L"a gap row");
+            Assert::AreEqual ((uint64_t) 700, gap->position);
+            Assert::AreEqual (690, (gap - 1)->event, L"after the stretch before it");
         }
 
 

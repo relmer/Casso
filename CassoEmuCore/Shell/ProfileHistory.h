@@ -81,7 +81,7 @@ public:
     std::optional<double>  GetProgress () const;
 
     //  The stretches a build from fromCycle replays, oldest first, joined
-    //  where the state follows from one to the next; for a test.
+    //  wherever no gap divides them; for a test.
     void  GetBounds (uint64_t fromCycle, std::vector<DebugEventBounds> & outBounds) const;
 
     //  Those stretches cut into blocks, oldest first, the ones that start

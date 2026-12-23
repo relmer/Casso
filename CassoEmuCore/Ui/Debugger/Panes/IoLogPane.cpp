@@ -218,7 +218,7 @@ IoLogPane::ColumnSpecs IoLogPane::GetColumnSpecs() const
 //
 //  The cycles since the last entry of the same, as SOUNDLOG has them: the
 //  speaker's since the speaker's last toggle, a board's since the last
-//  write to any board. A stretch that cannot be rebuilt starts
+//  write to any board. A gap, or a stretch that cannot be rebuilt, starts
 //  both again. Rows before `from` are as they were, so the walk starts from
 //  the last of each before it.
 //
@@ -238,13 +238,12 @@ void IoLogPane::PrepareView (
     from = std::min (from, rows.size());
     m_since.resize (rows.size());
 
-    //  Back from `from` for the last of each, to a stretch that can't be
-    //  rebuilt at most.
+    //  Back from `from` for the last of each, to a gap at most.
     for (i = from; i > 0 && !isFound; i--)
     {
         const Row  & row = rows[i - 1];
 
-        if (row.kind == DebugLogRowKind::Unavailable)
+        if (row.kind == DebugLogRowKind::Gap || row.kind == DebugLogRowKind::Unavailable)
         {
             break;
         }
@@ -274,7 +273,7 @@ void IoLogPane::PrepareView (
 
         m_since[i].reset();
 
-        if (row.kind == DebugLogRowKind::Unavailable)
+        if (row.kind == DebugLogRowKind::Gap || row.kind == DebugLogRowKind::Unavailable)
         {
             lastSpeaker.reset();
             lastBoard.reset();

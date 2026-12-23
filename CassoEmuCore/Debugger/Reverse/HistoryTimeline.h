@@ -24,7 +24,7 @@ class HistoryTimeline
 {
 public:
     //  The positions one keyframe's replay covers: from the keyframe to the
-    //  next one, or to the end of history.
+    //  next one, or to where recording paused, or to the end of history.
     struct Stretch
     {
         size_t    keyframe = 0;

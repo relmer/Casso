@@ -150,11 +150,12 @@ public:
         Assert::AreEqual (std::wstring (L"Start of history. 1 instruction (0.003 ms) behind live."), HistoryBand::GetCompactText (status), L"the compact text");
         Assert::AreEqual (std::wstring (L"Start of history"), HistoryBand::GetShortText (status));
 
-        for (ReverseOutcome outcome : { ReverseOutcome::AtHistoryStart, ReverseOutcome::HistoryCut, ReverseOutcome::NoCaller })
+        for (ReverseOutcome outcome : { ReverseOutcome::AtHistoryStart, ReverseOutcome::AtHistoryGap, ReverseOutcome::HistoryCut, ReverseOutcome::NoCaller })
         {
             Assert::IsFalse (HistoryBand::GetOutcomeText (outcome).empty(), L"every stop short is put in words");
         }
 
+        Assert::IsTrue (HistoryBand::GetOutcomeText (ReverseOutcome::AtHistoryGap).find (L"Maximum speed") != std::wstring::npos);
         Assert::IsTrue (HistoryBand::GetOutcomeText (ReverseOutcome::HistoryCut).find (L"live") != std::wstring::npos);
     }
 };

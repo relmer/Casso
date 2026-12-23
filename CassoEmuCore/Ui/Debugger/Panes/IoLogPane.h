@@ -75,8 +75,7 @@ public:
     static Lane             GetLane      (const IoEvent & event);
 
     //  The cycles since the last entry of the same, for the row at index;
-    //  none for the first after a stretch that can't be rebuilt, and for a
-    //  video switch.
+    //  none for the first after a gap, and for a video switch.
     std::optional<uint64_t>  GetSince (size_t index) const;
 
 protected:

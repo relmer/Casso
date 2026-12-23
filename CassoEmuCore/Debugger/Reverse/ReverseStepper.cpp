@@ -85,7 +85,7 @@ void ReverseStepper::DiscardCallerLinks()
 //  ReverseStepper::StepBack
 //
 //  To the instruction before this one. The first step into a stretch builds
-//  its table.
+//  its table; one into a gap stops at the edge of it.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -95,6 +95,8 @@ HRESULT ReverseStepper::StepBack (ReverseResult & result)
     uint64_t    position = m_machine.GetRunner().GetPosition();
     uint64_t    oldest   = GetOldestPosition();
     ReplayStep  step;
+    bool        isInGap  = false;
+    uint64_t    gapStart = 0;
 
 
 
@@ -107,7 +109,7 @@ HRESULT ReverseStepper::StepBack (ReverseResult & result)
 
     m_isCut = false;
 
-    hr = GetStep (position - 1, step);
+    hr = GetStep (position - 1, step, isInGap, gapStart);
     CHR (hr);
 
     if (m_isCut)
@@ -116,7 +118,7 @@ HRESULT ReverseStepper::StepBack (ReverseResult & result)
         BAIL_OUT_IF (true, S_OK);
     }
 
-    hr = m_seeker.LandAt (position - 1, ReverseOutcome::Moved, result);
+    hr = m_seeker.LandAt (isInGap ? gapStart : position - 1, isInGap ? ReverseOutcome::AtHistoryGap : ReverseOutcome::Moved, result);
     CHR (hr);
 
 Error:
@@ -140,6 +142,7 @@ HRESULT ReverseStepper::StepBackOver (ReverseResult & result)
 {
     HRESULT   hr      = S_OK;
     bool      isFound = false;
+    bool      isGap   = false;
     uint64_t  target  = 0;
 
 
@@ -147,10 +150,10 @@ HRESULT ReverseStepper::StepBackOver (ReverseResult & result)
     m_isCut     = false;
     m_isStopped = false;
 
-    hr = FindStepOverTarget (m_machine.GetRunner().GetPosition(), m_machine.GetCpu()->GetSP(), isFound, target);
+    hr = FindStepOverTarget (m_machine.GetRunner().GetPosition(), m_machine.GetCpu()->GetSP(), isFound, target, isGap);
     CHR (hr);
 
-    hr = Land (isFound, target, result);
+    hr = Land (isFound, target, isGap, result);
     CHR (hr);
 
 Error:
@@ -180,6 +183,7 @@ HRESULT ReverseStepper::StepBackOut (ReverseResult & result)
     int       spNow   = m_machine.GetCpu()->GetSP();
     bool      isDone  = false;
     bool      isFound = false;
+    bool      isGap   = false;
     uint64_t  target  = 0;
 
 
@@ -199,10 +203,10 @@ HRESULT ReverseStepper::StepBackOut (ReverseResult & result)
 
     BAIL_OUT_IF (isDone, S_OK);
 
-    hr = FindStepOutTarget (current, spNow, isFound, target);
+    hr = FindStepOutTarget (current, spNow, isFound, target, isGap);
     CHR (hr);
 
-    hr = Land (isFound, target, result);
+    hr = Land (isFound, target, isGap, result);
     CHR (hr);
 
 Error:
@@ -217,12 +221,12 @@ Error:
 //
 //  ReverseStepper::Land
 //
-//  Where a search ended: the cut it made, the target it found, where the
-//  user stopped it, or the start of history.
+//  Where a search ended: the cut it made, the target it found, the edge of
+//  a gap, where the user stopped it, or the start of history.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-HRESULT ReverseStepper::Land (bool isFound, uint64_t target, ReverseResult & result)
+HRESULT ReverseStepper::Land (bool isFound, uint64_t target, bool isGap, ReverseResult & result)
 {
     HRESULT         hr      = S_OK;
     ReverseOutcome  outcome = ReverseOutcome::Moved;
@@ -235,7 +239,7 @@ HRESULT ReverseStepper::Land (bool isFound, uint64_t target, ReverseResult & res
         BAIL_OUT_IF (true, S_OK);
     }
 
-    outcome = isFound ? ReverseOutcome::Moved : ReverseOutcome::AtHistoryStart;
+    outcome = isGap ? ReverseOutcome::AtHistoryGap : (isFound ? ReverseOutcome::Moved : ReverseOutcome::AtHistoryStart);
     outcome = m_isStopped ? ReverseOutcome::Stopped : outcome;
 
     hr = m_seeker.LandAt (isFound ? target : GetOldestPosition(), outcome, result);
@@ -311,6 +315,8 @@ HRESULT ReverseStepper::PrepareRecentSteps (ReverseResult & result)
 {
     HRESULT        hr        = S_OK;
     uint64_t       position  = m_machine.GetRunner().GetPosition();
+    bool           isInGap   = false;
+    uint64_t       gapStart  = 0;
     ReplayStep     step;
     ReverseResult  landed;
 
@@ -320,7 +326,7 @@ HRESULT ReverseStepper::PrepareRecentSteps (ReverseResult & result)
 
     m_isCut = false;
 
-    hr = GetStep (position - 1, step);
+    hr = GetStep (position - 1, step, isInGap, gapStart);
     CHR (hr);
 
     if (m_isCut)
@@ -365,20 +371,25 @@ void ReverseStepper::GetRecentSteps (
 //
 //  The registers the instruction at position began with, from the table of
 //  its stretch, which is built first when the table has another stretch or
-//  none. The machine is where building the table left it, so the caller
-//  seeks afterward.
+//  none. A position recording skipped is in a gap, and outGapStart is where
+//  the gap began. The machine is where building the table left it, so the
+//  caller seeks afterward.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 HRESULT ReverseStepper::GetStep (
     uint64_t      position,
-    ReplayStep  & outStep)
+    ReplayStep  & outStep,
+    bool        & outIsInGap,
+    uint64_t    & outGapStart)
 {
     HRESULT  hr      = S_OK;
     bool     isFound = false;
     Stretch  stretch;
 
 
+
+    outIsInGap = false;
 
     hr = m_seeker.LeaveLive();
     CHR (hr);
@@ -388,6 +399,13 @@ HRESULT ReverseStepper::GetStep (
 
     isFound = TryFindStretch (position, stretch);
     CBRAEx (isFound, E_INVALIDARG);
+
+    if (position >= stretch.end)
+    {
+        outIsInGap  = true;
+        outGapStart = stretch.end;
+        BAIL_OUT_IF (true, S_OK);
+    }
 
     if (!m_stepTable.IsBuiltFor (stretch.start, stretch.end))
     {
@@ -488,13 +506,15 @@ Error:
 //  The stack pointer each instruction from the start of the stretch that
 //  has end - 1 up to end began with, into m_stackPointers: a replay from
 //  the stretch's keyframe that stores one byte per instruction and nothing
-//  else.
+//  else. A position recording skipped is in a gap, and outStretch.end is
+//  where the gap began.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 HRESULT ReverseStepper::ReplayStackLevels (
     uint64_t    end,
-    Stretch   & outStretch)
+    Stretch   & outStretch,
+    bool      & outIsInGap)
 {
     HRESULT       hr      = S_OK;
     bool          isFound = false;
@@ -504,6 +524,8 @@ HRESULT ReverseStepper::ReplayStackLevels (
 
 
 
+    outIsInGap = false;
+
     hr = m_seeker.LeaveLive();
     CHR (hr);
 
@@ -512,6 +534,9 @@ HRESULT ReverseStepper::ReplayStackLevels (
 
     isFound = TryFindStretch (end - 1, outStretch);
     CBRAEx (isFound, E_INVALIDARG);
+
+    outIsInGap = end - 1 >= outStretch.end;
+    BAIL_OUT_IF (outIsInGap, S_OK);
 
     m_stackPointers.clear();
 
@@ -549,7 +574,7 @@ Error:
 //  that began with the stack two or more bytes deeper than now. Then the
 //  target is the newest instruction before it that began no deeper than now,
 //  which is the JSR (or the interrupted instruction) the return came back
-//  over.
+//  over. A gap stops the search at its edge.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -557,7 +582,8 @@ HRESULT ReverseStepper::FindStepOverTarget (
     uint64_t    current,
     int         spNow,
     bool      & outFound,
-    uint64_t  & outTarget)
+    uint64_t  & outTarget,
+    bool      & outIsGap)
 {
     constexpr int  kRtsRise     = 2;
     constexpr int  kRtiRise     = 3;
@@ -566,15 +592,17 @@ HRESULT ReverseStepper::FindStepOverTarget (
     uint64_t       oldest       = GetOldestPosition();
     uint64_t       q            = 0;
     bool           isReturn     = false;
+    bool           isInGap      = false;
     Stretch        stretch;
 
 
 
     outFound = false;
+    outIsGap = false;
 
     BAIL_OUT_IF (current <= oldest, S_OK);
 
-    hr = ReplayStackLevels (current, stretch);
+    hr = ReplayStackLevels (current, stretch, isInGap);
     CHR (hr);
 
     BAIL_OUT_IF (m_isCut, S_OK);
@@ -583,12 +611,13 @@ HRESULT ReverseStepper::FindStepOverTarget (
     //  larger rise is a TXS that reset the stack, which is one instruction
     //  to step back over and no return to search for the call of.
     rise     = spNow - static_cast<int> (m_stackPointers.back());
-    isReturn = rise == kRtsRise || rise == kRtiRise;
+    isReturn = !isInGap && (rise == kRtsRise || rise == kRtiRise);
 
     if (!isReturn)
     {
         outFound  = true;
-        outTarget = current - 1;
+        outIsGap  = isInGap;
+        outTarget = isInGap ? stretch.end : current - 1;
         BAIL_OUT_IF (true, S_OK);
     }
 
@@ -605,14 +634,15 @@ HRESULT ReverseStepper::FindStepOverTarget (
                 break;
             }
 
-            hr = ReplayStackLevels (q, stretch);
+            hr = ReplayStackLevels (q, stretch, isInGap);
             CHR (hr);
 
             BAIL_OUT_IF (m_isCut, S_OK);
         }
 
-        outFound  = static_cast<int> (m_stackPointers[static_cast<size_t> (q - 1 - stretch.start)]) >= spNow;
-        outTarget = q - 1;
+        outFound  = isInGap || static_cast<int> (m_stackPointers[static_cast<size_t> (q - 1 - stretch.start)]) >= spNow;
+        outIsGap  = isInGap;
+        outTarget = isInGap ? q : q - 1;
     }
 
 Error:
@@ -630,9 +660,9 @@ Error:
 //  Walking back, the call that entered the current routine is the newest
 //  JSR (the stack two bytes deeper after it) or interrupt (three bytes)
 //  whose stack after it is as shallow as anything since: a call that already
-//  returned left a shallower stack behind it. The search replays one stretch
-//  at a time, newest first. The progress runs to where the search ended, the
-//  last stretch included.
+//  returned left a shallower stack behind it. A gap stops the search at its
+//  edge. The search replays one stretch at a time, newest first. The
+//  progress reaches where the search ended, the last stretch included.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -640,7 +670,8 @@ HRESULT ReverseStepper::FindStepOutTarget (
     uint64_t    current,
     int         spNow,
     bool      & outFound,
-    uint64_t  & outTarget)
+    uint64_t  & outTarget,
+    bool      & outIsGap)
 {
     constexpr int  kCallDepth      = 2;
     constexpr int  kInterruptDepth = 3;
@@ -651,12 +682,14 @@ HRESULT ReverseStepper::FindStepOutTarget (
     int            sp              = 0;
     int            pushed          = 0;
     uint64_t       q               = current;
+    bool           isInGap         = false;
     bool           isStopDue       = false;
     Stretch        stretch;
 
 
 
     outFound = false;
+    outIsGap = false;
 
     while (q > oldest && !outFound)
     {
@@ -668,10 +701,18 @@ HRESULT ReverseStepper::FindStepOutTarget (
             break;
         }
 
-        hr = ReplayStackLevels (q, stretch);
+        hr = ReplayStackLevels (q, stretch, isInGap);
         CHR (hr);
 
         BAIL_OUT_IF (m_isCut, S_OK);
+
+        if (isInGap)
+        {
+            outFound  = true;
+            outIsGap  = true;
+            outTarget = (q == current) ? stretch.end : q;
+            break;
+        }
 
         for (; q > stretch.start && !outFound; q--)
         {
@@ -730,8 +771,8 @@ bool ReverseStepper::HasNoCaller() const
 //  find, so the machine seeks straight to the cycle it began at: one
 //  keyframe loaded and at most one stretch replayed. The landing is checked
 //  against the link (the cycle, PC and stack pointer, and the JSR or BRK
-//  there), and on a mismatch, with no link, or with a link older than
-//  history, outIsDone stays false and the search runs.
+//  there), and on a mismatch, with no link, with a link older than history,
+//  or with a gap since the call, outIsDone stays false and the search runs.
 //  A replay that diverges cuts history, and result then reports the cut.
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -757,7 +798,7 @@ HRESULT ReverseStepper::StepOutByRecord (
     BAIL_OUT_IF (!hasLinks || count == 0, S_OK);
 
     link     = m_callerLinks[count - 1];
-    isUsable = link.cycle >= m_keyframes.GetArena().GetInfo (0).cycle;
+    isUsable = link.cycle >= m_keyframes.GetArena().GetInfo (0).cycle && !HasGapSince (link.cycle, m_machine.GetRunner().GetPosition());
 
     if (!isUsable)
     {
@@ -829,6 +870,45 @@ bool ReverseStepper::TryGetCallerLinks (size_t & outCount)
     outCount = m_callerDepth;
 
     return isAskable || isLanded;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ReverseStepper::HasGapSince
+//
+//  Whether recording skipped any position between cycle and position: a
+//  keyframe after cycle, at or before position, that ends a gap.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool ReverseStepper::HasGapSince (
+    uint64_t  cycle,
+    uint64_t  position) const
+{
+    size_t                index  = m_keyframes.GetArena().GetCount();
+    bool                  hasGap = false;
+    const KeyframeInfo  * info   = nullptr;
+
+
+
+    while (index > 0 && !hasGap)
+    {
+        index--;
+        info = &m_keyframes.GetArena().GetInfo (index);
+
+        if (info->cycle <= cycle)
+        {
+            break;
+        }
+
+        hasGap = info->hasGapBefore && info->position <= position;
+    }
+
+    return hasGap;
 }
 
 

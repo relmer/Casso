@@ -79,19 +79,20 @@ public:
 private:
     using Stretch = HistoryTimeline::Stretch;
 
-    HRESULT  GetStep            (uint64_t position, ReplayStep & outStep);
+    HRESULT  GetStep            (uint64_t position, ReplayStep & outStep, bool & outIsInGap, uint64_t & outGapStart);
     HRESULT  BuildStepTable     (const Stretch & stretch);
-    HRESULT  ReplayStackLevels  (uint64_t end, Stretch & outStretch);
-    HRESULT  FindStepOverTarget (uint64_t current, int spNow, bool & outFound, uint64_t & outTarget);
-    HRESULT  FindStepOutTarget  (uint64_t current, int spNow, bool & outFound, uint64_t & outTarget);
+    HRESULT  ReplayStackLevels  (uint64_t end, Stretch & outStretch, bool & outIsInGap);
+    HRESULT  FindStepOverTarget (uint64_t current, int spNow, bool & outFound, uint64_t & outTarget, bool & outIsGap);
+    HRESULT  FindStepOutTarget  (uint64_t current, int spNow, bool & outFound, uint64_t & outTarget, bool & outIsGap);
     bool     HasNoCaller        () const;
     HRESULT  StepOutByRecord    (bool & outIsDone, ReverseResult & result);
     bool     TryGetCallerLinks  (size_t & outCount);
+    bool     HasGapSince        (uint64_t cycle, uint64_t position) const;
     bool     IsAtCallerLink     (const CallerLink & link);
     bool     TryFindStretch     (uint64_t position, Stretch & outStretch) const;
     uint64_t GetOldestPosition  () const;
     HRESULT  Cut                (const ReplayReport & report);
-    HRESULT  Land               (bool isFound, uint64_t target, ReverseResult & result);
+    HRESULT  Land               (bool isFound, uint64_t target, bool isGap, ReverseResult & result);
 
     MachineHost                & m_machine;
     KeyframeStore              & m_keyframes;

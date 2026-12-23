@@ -1467,12 +1467,12 @@ namespace EventLogPaneTests
     }
 
 
-    static IoLogRow  MakeUnavailableRow (uint64_t position)
+    static IoLogRow  MakeGapRow (uint64_t position)
     {
         IoLogRow  row;
 
 
-        row.kind     = DebugLogRowKind::Unavailable;
+        row.kind     = DebugLogRowKind::Gap;
         row.position = position;
 
         return row;
@@ -1608,8 +1608,7 @@ namespace EventLogPaneTests
 
 
         //  As SOUNDLOG: the speaker's since its last toggle, a board's since
-        //  the last write to any board, and a stretch that can't be
-        //  rebuilt starts both again.
+        //  the last write to any board, and a gap starts both again.
         TEST_METHOD (ASoundRowsSinceIsFromTheLastOfTheSame)
         {
             DxuiListView                list;
@@ -1627,7 +1626,7 @@ namespace EventLogPaneTests
                                 MakeIoRow (2, 150, IoEventKind::ViaWrite, 0xC401),
                                 MakeIoRow (3, 400, IoEventKind::Speaker,  0xC030),
                                 MakeIoRow (4, 450, IoEventKind::AyWrite),
-                                MakeUnavailableRow (5),
+                                MakeGapRow (5),
                                 MakeIoRow (6, 900, IoEventKind::Speaker,  0xC030) };
 
             pane.Apply   (delta);
@@ -1639,7 +1638,7 @@ namespace EventLogPaneTests
             Assert::AreEqual (std::wstring (L""),     since[2], L"the first board write");
             Assert::AreEqual (std::wstring (L"+300"), since[3], L"from the speaker's last toggle, not the board's write");
             Assert::AreEqual (std::wstring (L"+300"), since[4], L"from the board's last write");
-            Assert::AreEqual (std::wstring (L""),     since[6], L"the count starts again");
+            Assert::AreEqual (std::wstring (L""),     since[6], L"a gap starts it again");
             Assert::AreEqual (std::wstring (L"Speaker"),        GetColumn (pane, IoLogPane::kSource)[1]);
             Assert::AreEqual (std::wstring (L"Mockingboard 1"), GetColumn (pane, IoLogPane::kSource)[2]);
             Assert::AreEqual (std::wstring (L""),               GetColumn (pane, IoLogPane::kAddress)[4], L"an AY write has no address of its own");

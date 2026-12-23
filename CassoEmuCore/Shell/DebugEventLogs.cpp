@@ -541,19 +541,37 @@ void DebugEventLogs::OnLive (uint64_t position)
 //
 //  EndAt
 //
-//  No cached event is from at or after the machine's position. Called when a
-//  keyframe is taken and when the machine becomes live.
+//  No cached event is from at or after the machine's position, and when
+//  the newest keyframe is there after a gap, the gap is the last entry:
+//  recording resumed there. Taking a keyframe and becoming live both come
+//  here, the second just after the first when recording resumes.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void DebugEventLogs::EndAt (uint64_t position)
 {
+    const KeyframeStore  * keyframes = (m_controller != nullptr) ? &m_controller->GetKeyframes() : nullptr;
+    size_t                 count     = (keyframes != nullptr) ? keyframes->GetArena().GetCount() : 0;
+    bool                   isGap     = count > 0 && keyframes->GetArena().GetInfo (count - 1).position == position && keyframes->GetArena().GetInfo (count - 1).hasGapBefore;
+
+
+
     CutBack (m_disk,  position);
     CutBack (m_input, position);
     CutBack (m_video, position);
     CutBack (m_sound, position);
     CutBack (m_serial, position);
     CutBack (m_network, position);
+
+    if (isGap)
+    {
+        m_disk.cache.MarkGap    (position, keyframes->GetArena().GetInfo (count - 1).cycle);
+        m_input.cache.MarkGap   (position, keyframes->GetArena().GetInfo (count - 1).cycle);
+        m_video.cache.MarkGap   (position, keyframes->GetArena().GetInfo (count - 1).cycle);
+        m_sound.cache.MarkGap   (position, keyframes->GetArena().GetInfo (count - 1).cycle);
+        m_serial.cache.MarkGap  (position, keyframes->GetArena().GetInfo (count - 1).cycle);
+        m_network.cache.MarkGap (position, keyframes->GetArena().GetInfo (count - 1).cycle);
+    }
 }
 
 
@@ -748,7 +766,8 @@ Error:
 //  targetCount entries are found, the oldest stretch rebuilt begins at or before
 //  from, or kListingBudgetMs pass. The
 //  entries found go ahead of those in ioEntries, oldest first. A stretch
-//  that cannot be rebuilt is one Unavailable entry.
+//  that cannot be rebuilt is one Unavailable entry; a gap in recording
+//  after a stretch, a Gap entry where recording resumed.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -772,6 +791,8 @@ HRESULT DebugEventLogs::RebuildIoBefore (
     size_t                                         next       = 0;
     size_t                                         found      = 0;
     size_t                                         k          = 0;
+    size_t                                         first      = 0;
+    size_t                                         s          = 0;
     uint64_t                                       reached    = before;
     bool                                           isLate     = false;
     bool                                           isFailed   = false;
@@ -806,6 +827,8 @@ HRESULT DebugEventLogs::RebuildIoBefore (
             break;
         }
 
+        first = next;
+
         hr = m_history.BuildJob (batch, job);
         CHR (hr);
 
@@ -835,6 +858,15 @@ HRESULT DebugEventLogs::RebuildIoBefore (
                     chunk.push_back (entry);
                     found++;
                 }
+            }
+
+            //  batch[k - 1] is stretches[s]; recording resumed where the next
+            //  one begins, unless the cache has that gap.
+            s = first + batch.size() - k;
+
+            if (stretches[s].hasGapAfter && s + 1 < stretches.size() && stretches[s + 1].startPosition < before)
+            {
+                chunk.push_back ({ DebugEventEntryKind::Gap, stretches[s + 1].startPosition, 0, IoEvent {} });
             }
 
             reached = std::min (reached, result.startPosition);
@@ -1259,6 +1291,7 @@ void DebugEventLogs::AppendEntries (
     {
         switch (entry.kind)
         {
+            case DebugEventEntryKind::Gap:         row.kind = DebugLogRowKind::Gap;         break;
             case DebugEventEntryKind::Unavailable: row.kind = DebugLogRowKind::Unavailable; break;
             default:                               row.kind = DebugLogRowKind::Event;       break;
         }
