@@ -1315,19 +1315,22 @@ size_t CassoLinkCapture::FindRepeatAt (std::span<const Byte> read, size_t at, si
 //  CassoLinkCapture::CountDiffer
 //
 //  The bytes of kAlignBytes from `a` at aAt that differ from those of `b`
-//  at bAt, marks ignored, counting no further than one past `limit`.
+//  at bAt, marks ignored, counting no further than one past `limit`. Raw
+//  pointers mean the loop doesn't call a function in a Debug build.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 size_t CassoLinkCapture::CountDiffer (std::span<const Byte> a, size_t aAt, std::span<const Byte> b, size_t bAt, size_t limit)
 {
-    size_t  differ = 0;
+    const Byte  * mine   = a.data() + aAt;
+    const Byte  * theirs = b.data() + bAt;
+    size_t        differ = 0;
 
 
 
     for (size_t at = 0; at < kAlignBytes && differ <= limit; at++)
     {
-        differ += ((a[aAt + at] | 0x80) != (b[bAt + at] | 0x80)) ? 1 : 0;
+        differ += ((mine[at] | 0x80) != (theirs[at] | 0x80)) ? 1 : 0;
     }
 
     return differ;
@@ -1352,13 +1355,17 @@ size_t CassoLinkCapture::CountDiffer (std::span<const Byte> a, size_t aAt, std::
 
 bool CassoLinkCapture::IsUnique (std::span<const Byte> read, size_t start, size_t length)
 {
-    bool  unique = true;
+    const Byte  * bytes  = read.data();
+    size_t        size   = read.size();
+    bool          unique = true;
 
 
 
-    for (size_t other = start + kAlignBytes / 2; unique && other + s_kWindowDrift < start + length && other + kAlignBytes <= read.size(); other++)
+    //  Most places differ in the first byte, and are passed over without a
+    //  call.
+    for (size_t other = start + kAlignBytes / 2; unique && other + s_kWindowDrift < start + length && other + kAlignBytes <= size; other++)
     {
-        unique = CountDiffer (read, start, read, other, 0) > 0;
+        unique = ((bytes[start] ^ bytes[other]) & 0x7F) != 0 || CountDiffer (read, start, read, other, 0) > 0;
     }
 
     return unique;

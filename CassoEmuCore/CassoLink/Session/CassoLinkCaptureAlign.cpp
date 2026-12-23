@@ -244,6 +244,10 @@ void CassoLinkCapture::MakeConsensus (const Position & position, const std::vect
 std::vector<size_t> CassoLinkCapture::FindAnchors (std::span<const Byte> revolution, std::span<const Byte> read)
 {
     std::vector<size_t>  anchors;
+    const Byte         * mine   = revolution.data();
+    const Byte         * theirs = read.data();
+    size_t               room   = revolution.size() + s_kBand;
+    size_t               starts = read.size() >= room ? read.size() - room + 1 : 0;     // the places with room for the revolution after them
 
 
 
@@ -272,11 +276,18 @@ std::vector<size_t> CassoLinkCapture::FindAnchors (std::span<const Byte> revolut
                 continue;
             }
 
-            for (size_t at = window; at + kAlignBytes <= read.size(); at++)
+            for (size_t start = 0; start < starts; start++)
             {
-                size_t  start = at - window;
+                size_t  differ = 0;
 
-                if (start + revolution.size() + s_kBand > read.size() || CountDiffer (revolution, window, read, at, mismatch) > mismatch)
+                //  A place whose first mismatch + 1 bytes all differ is no
+                //  match. Most are, so most are passed over without a call.
+                while (differ <= mismatch && ((mine[window + differ] ^ theirs[start + window + differ]) & 0x7F) != 0)
+                {
+                    differ++;
+                }
+
+                if (differ > mismatch || CountDiffer (revolution, window, read, start + window, mismatch) > mismatch)
                 {
                     continue;
                 }

@@ -2736,7 +2736,7 @@ public:
     //  are its stream, and the half track between them doesn't have a stream.
     TEST_METHOD (TwoStandardTracksReads_AreAWozOfTwoStreams)
     {
-        std::vector<CassoLinkCapture::Position>  positions { MakeStandardPosition (0), MakeStandardPosition (1) };
+        std::vector<CassoLinkCapture::Position>  positions { MakeStandardPosition (0, 22), MakeStandardPosition (1, 22) };
         CassoLinkCapture::Result                 result;
         DiskImage                                woz;
 
