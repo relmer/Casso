@@ -240,7 +240,7 @@ public:
         AssertSucceeded (RawWriteStream::GetImageTracks (file, tracks, skipped, tooLong));
 
         log.open (folder / "write.log");
-        log << RawWriteStream::DescribeSkipped (skipped) << "\n" << RawWriteStream::DescribeVariedBitRate (tracks) << "\n";
+        log << RawWriteStream::DescribeSkipped (skipped) << "\n" << RawWriteStream::DescribeVariedBitRate (tracks) << "\n" << FatTrackWrite::DescribeRings (tracks) << "\n" << FatTrackWrite::DescribeLeftOut (tracks) << "\n";
 
         OpenPort (factory, port, settings, opened);
 
@@ -334,13 +334,14 @@ public:
                 continue;
             }
 
-            if (!track.stream.FitToTurn (turn, fit))
+            if (!FatTrackWrite::FitTrack (track, turn, fit))
             {
                 log << std::format ("Track {} doesn't fit the turn, so it wraps\n", track.position / 4.0);
             }
 
             //  Lined up with the track before, as a write from Casso Explorer is.
             aligned = track.position % RawWritePass::kEvenPositions == 0
+                      && !FatTrackWrite::IsBandStep (track)
                       && beforeAt >= 0
                       && std::abs (track.position - beforeAt) <= RawWritePass::kMarkerReach
                       && alignedPass.TryBuildAligned (before, fitBefore, beforeAt, track.stream, fit, track.position, turn);
@@ -364,14 +365,14 @@ public:
 
             Assert::AreEqual ((Byte) 0, status.error);
 
-            if (track.position % RawWritePass::kEvenPositions == 0)
+            if (track.position % RawWritePass::kEvenPositions == 0 && !FatTrackWrite::IsBandStep (track))
             {
                 before    = track.stream;
                 fitBefore = fit;
                 beforeAt  = track.position;
             }
 
-            if (track.position % DiskImage::kQuarterTracksPerWholeTrack == 0 && !track.isErase)
+            if (track.position % DiskImage::kQuarterTracksPerWholeTrack == 0 && !track.isErase && !FatTrackWrite::IsBandStep (track))
             {
                 whole    = track.stream;
                 fitWhole = fit;

@@ -13,9 +13,11 @@
 #include "Core/TextEncoding.h"
 #include "Devices/Disk/DiskFieldFormat.h"
 #include "Devices/Disk/DiskImage.h"
+#include "Machines/Apple2/Common/NibbleFormat.h"
 #include "Machines/Apple2/Common/SectorDecodeReport.h"
 #include "Machines/Apple2/Common/ThirteenSectorCodec.h"
 #include "Machines/Apple2/Common/WozLoader.h"
+#include "CaptureTestTracks.h"
 #include "PlacedProgramRig.h"
 
 using namespace Microsoft::VisualStudio::CppUnitTestFramework;
@@ -722,5 +724,95 @@ public:
 
         Assert::AreEqual ((size_t) 0, CountFlux (rig, kErased), L"Position 6 has no flux");
         Assert::IsTrue (PlacedProgramRig::FindBits (GetBitsAfterSyncs (track.stream), PlacedProgramRig::GetTrackBits (rig, FatTrackWrite::kAbove)) >= 0, L"Track 7 is on the disk");
+    }
+
+
+    //  The nibbles of a turn of the disk and a little more, as the drive's
+    //  latch has them.
+    static std::vector<Byte>  GetNibbles (const std::vector<uint8_t> & bits)
+    {
+        static constexpr size_t  kOverlap = 4096;
+        static constexpr Byte    kReady   = 0x80;
+
+        std::vector<Byte>  nibbles;
+        Byte               latch = 0;
+
+
+
+        for (size_t at = 0; at < bits.size() + kOverlap; at++)
+        {
+            latch = (Byte) ((latch << 1) | bits[at % bits.size()]);
+
+            if ((latch & kReady) != 0)
+            {
+                nibbles.push_back (latch);
+                latch = 0;
+            }
+        }
+
+        return nibbles;
+    }
+
+
+    //  A raw image whose tracks 5 and 6 are one stream, as Archon's are,
+    //  written in the raw write's order: the ring has every sector after the
+    //  tracks beside it are written.
+    //
+    //  The emulated drive has no arm backlash, so a ring is readable there
+    //  only at the position it is written at, 5.5. A real drive reads it at 5 and 6 too.
+    TEST_METHOD (AFatTracksRing_HasEverySector_AfterTheTracksBesideIt)
+    {
+        static constexpr int  kSourceTrack = 9;
+        static constexpr int  kFirst       = 19;    // 4.75
+        static constexpr int  kLast        = 26;    // 6.5
+
+        PlacedProgramRig                rig;
+        std::vector<Byte>               module;
+        std::vector<Byte>               file;
+        std::vector<WozSyntheticTrack>  woz;
+        std::vector<RawWriteTrack>      tracks;
+        std::vector<RawWriteSkip>       skipped;
+        std::vector<uint8_t>            source  = PlacedProgramRig::GetTrackBits (rig, kSourceTrack * DiskImage::kQuarterTracksPerWholeTrack);
+        std::vector<uint8_t>            onDisk;
+        std::vector<int>                wide;
+        auto                            isRing  = [] (const RawWriteTrack & track) { return track.fatPart == FatTrackPart::Ring; };
+        ptrdiff_t                       ring    = 0;
+        int                             tooLong = -1;
+
+
+
+        for (int position = kFirst; position <= kLast; position++)
+        {
+            wide.push_back (position);
+        }
+
+        woz.push_back (MakeFatWozTrack (1, FatTrackWrite::kBelow));
+        woz.push_back (CaptureTestTracks::MakeTrack (source, wide));
+        woz.push_back (MakeFatWozTrack (2, FatTrackWrite::kAbove));
+
+        AssertSucceeded (WozLoader::BuildSyntheticV21 (woz, file));
+        AssertSucceeded (RawWriteStream::GetImageTracks (file, tracks, skipped, tooLong));
+
+        ring = std::ranges::find_if (tracks, isRing) - tracks.begin();
+        Assert::IsTrue (ring < (ptrdiff_t) tracks.size(), L"The raw write has a ring");
+
+        AssertSucceeded (LinkProgram::BuildRawWriteModule (module));
+        AssertSucceeded (rig.host->EnsureModule (module));
+        rig.SetDriveRunning();
+
+        for (size_t at = 0; at < tracks.size(); at++)
+        {
+            RawWriteFit      fit;
+            CassoLinkStatus  status;
+
+            Assert::IsTrue (FatTrackWrite::FitTrack (tracks[at], source.size(), fit), std::format (L"Position {} fits", tracks[at].position).c_str());
+            AssertSucceeded (rig.host->WriteRawTrack (1, (Byte) tracks[at].position, tracks[at].stream, CassoLinkHost::GetStepPercents (at, tracks.size()), status));
+            Assert::AreEqual ((Byte) 0, status.error);
+        }
+
+        onDisk = PlacedProgramRig::GetTrackBits (rig, kRingHigh);
+
+        Assert::IsTrue   (PlacedProgramRig::FindBits (GetBitsAfterSyncs (tracks[(size_t) ring].stream), onDisk) >= 0, L"The ring is on the disk at 5.5");
+        Assert::AreEqual (NibbleFormat::kSectorsPerTrack, FatTrackWrite::CountSectors (GetNibbles (onDisk)));
     }
 };

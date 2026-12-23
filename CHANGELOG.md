@@ -149,6 +149,9 @@ Entries before versioning was introduced use dates only.
   on every turn.
 - Fix Read again with Automatic protection on, so that it saves a sector image
   with the unreadable sectors as zeros. It captured the disk raw instead.
+- Fix raw writes of disks with an extra-wide track, such as Archon, by writing
+  it as one track. If a track can't be written as one, the write's result lists
+  it.
 - Fix raw writes of Ultima IV that could start inside a sector on a drive that
   turns fast.
 - Switch to the tab already open on a folder or disk image when a command

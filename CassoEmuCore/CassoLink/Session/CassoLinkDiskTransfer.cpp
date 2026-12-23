@@ -4,6 +4,7 @@
 #include "CassoLink/Session/CassoLinkCapture.h"
 #include "CassoLink/Session/CassoLinkDiskStatus.h"
 #include "CassoLink/Session/CassoLinkThirteenSector.h"
+#include "CassoLink/Session/FatTrackWrite.h"
 #include "CassoLink/Session/LinkImageSource.h"
 #include "CassoLink/Session/RawWritePass.h"
 #include "CassoLink/Session/RawWriteStream.h"
@@ -1326,8 +1327,9 @@ Error:
 //
 //  Each track is written at its position, in order, so a half or quarter
 //  track is written after the whole track before it, as a disk mastered in
-//  one pass across it was. The drive's sectors and listing are dropped
-//  after, as the disk is another one.
+//  one pass across it was. A fat track's erases and ring are written first.
+//  The drive's sectors and listing are dropped after, as the disk is another
+//  one.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -1349,6 +1351,8 @@ HRESULT CassoLinkDiskTransfer::WriteRawDisk (LinkOperation & operation, const st
     std::string                         arcsMessage;
     std::string                         variedMessage;
     std::string                         overrunMessage;
+    std::string                         ringMessage;
+    std::string                         fatMessage;
     RawWritePass                        pass;
     bool                                arcsFit  = true;
     RawWriteStream                      before;
@@ -1407,6 +1411,20 @@ HRESULT CassoLinkDiskTransfer::WriteRawDisk (LinkOperation & operation, const st
         m_session.m_sink.OnActivity (overrunMessage);
     }
 
+    ringMessage = FatTrackWrite::DescribeRings (tracks);
+
+    if (!ringMessage.empty())
+    {
+        m_session.m_sink.OnActivity (ringMessage);
+    }
+
+    fatMessage = FatTrackWrite::DescribeLeftOut (tracks);
+
+    if (!fatMessage.empty())
+    {
+        m_session.m_sink.OnActivity (fatMessage);
+    }
+
     for (size_t i = 0; i < tracks.size(); i++)
     {
         RawWriteTrack  & track = tracks[i];
@@ -1461,7 +1479,7 @@ HRESULT CassoLinkDiskTransfer::WriteRawDisk (LinkOperation & operation, const st
             continue;
         }
 
-        if (!track.stream.FitToTurn ((size_t) turn, fit))
+        if (!FatTrackWrite::FitTrack (track, (size_t) turn, fit))
         {
             if (fit.cutBytes > 0)
             {
@@ -1476,6 +1494,7 @@ HRESULT CassoLinkDiskTransfer::WriteRawDisk (LinkOperation & operation, const st
         //  A whole or half track is written at its source angle from the one
         //  written before it, after a marker read from that one.
         aligned = track.position % RawWritePass::kEvenPositions == 0
+                  && !FatTrackWrite::IsBandStep (track)
                   && beforeAt >= 0
                   && std::abs (track.position - beforeAt) <= RawWritePass::kMarkerReach
                   && pass.TryBuildAligned (before, fitBefore, beforeAt, track.stream, fit, track.position, (size_t) turn);
@@ -1508,6 +1527,19 @@ HRESULT CassoLinkDiskTransfer::WriteRawDisk (LinkOperation & operation, const st
             m_session.m_sink.OnActivity (RawWritePass::DescribeMarkerMissed (beforeAt));
         }
 
+        if (track.fatPart == FatTrackPart::Ring)
+        {
+            for (int covered = track.fatFirst; covered <= track.fatLast; covered++)
+            {
+                MarkWrittenTrack (operation, covered);
+            }
+        }
+
+        if (FatTrackWrite::IsBandStep (track))
+        {
+            continue;
+        }
+
         if (track.position % RawWritePass::kEvenPositions == 0)
         {
             before    = track.stream;
@@ -1538,7 +1570,12 @@ HRESULT CassoLinkDiskTransfer::WriteRawDisk (LinkOperation & operation, const st
 
         for (const RawWriteTrack & track : tracks)
         {
-            if (track.position / DiskImage::kQuarterTracksPerWholeTrack < FullSendDriveStatus::kTracks)
+            for (int covered = track.fatFirst; track.fatPart == FatTrackPart::Ring && covered <= track.fatLast && covered < FullSendDriveStatus::kTracks; covered++)
+            {
+                hasData[(size_t) covered] = true;
+            }
+
+            if (!FatTrackWrite::IsBandStep (track) && track.position / DiskImage::kQuarterTracksPerWholeTrack < FullSendDriveStatus::kTracks)
             {
                 hasData[(size_t) (track.position / DiskImage::kQuarterTracksPerWholeTrack)] = true;
             }
@@ -1561,6 +1598,11 @@ HRESULT CassoLinkDiskTransfer::WriteRawDisk (LinkOperation & operation, const st
     if (!wrapped.empty() || !cut.empty())
     {
         operation.message = RawWriteStream::DescribeUnfitTracks (wrapped, cut);
+    }
+
+    if (!fatMessage.empty())
+    {
+        operation.message += (operation.message.empty() ? "" : " ") + fatMessage;
     }
 
 Error:

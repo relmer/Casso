@@ -124,7 +124,12 @@ public:
     //  are one entry with a plan, after the erases of their positions.
     //  ERROR_INVALID_DATA for a file that doesn't load, with outTooLong the
     //  first position of a track longer than the module's buffers, or -1.
+    //  A fat track's erases and ring come first (FatTrackWrite::PlanImage).
     static HRESULT  GetImageTracks (std::span<const Byte> fileBytes, std::vector<RawWriteTrack> & outTracks, std::vector<RawWriteSkip> & outSkipped, int & outTooLong);
+
+    //  GetImageTracks's tracks with every fat track as separate whole tracks.
+    //  outImage has a WOZ file's tracks, and is empty for a NIB or NB2 file.
+    static HRESULT  ListImageTracks (std::span<const Byte> fileBytes, DiskImage & outImage, std::vector<RawWriteTrack> & outTracks, std::vector<RawWriteSkip> & outSkipped, int & outTooLong);
 
     //  Whether a quarter-track position's stream is only the whole tracks on
     //  either side read off center, as a capture stores it: each D5 AA in it
@@ -346,6 +351,20 @@ private:
 
 
 
+//  A track's part in the write of a fat track, one stream that covers two or
+//  more whole tracks (FatTrackWrite).
+enum class FatTrackPart
+{
+    None,
+    Erase,          // a turn with no flux changes
+    Ring,           // the fat track's one stream, at its middle
+    LeftOut,        // the first track of a fat track that is written as separate tracks
+};
+
+
+
+
+
 //  A track of a raw image to write, at its quarter-track position.
 struct RawWriteTrack
 {
@@ -354,4 +373,7 @@ struct RawWriteTrack
     bool                                    isErase          = false;    // sync bytes in place of a whole track beside a half track (DropOffCenterReads), or before a plan's arcs
     bool                                    hasVariedBitRate = false;    // a flux track with a bit rate that varies along it, written at one bit rate
     std::shared_ptr<const RawWriteArcPlan>  plan;                // the arcs written from this position on, in place of a stream
+    FatTrackPart                            fatPart          = FatTrackPart::None;
+    int                                     fatFirst         = 0;        // the whole tracks a Ring or LeftOut fat track covers
+    int                                     fatLast          = 0;
 };
