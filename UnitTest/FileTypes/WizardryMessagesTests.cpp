@@ -84,6 +84,26 @@ public:
     }
 
 
+    //  Without the mark of the first spell of a spell level. Message 5000 isn't
+    //  a spell.
+    TEST_METHOD (TryGetSpellName_HasNoMark)
+    {
+        WizardryMessages  messages = Builder::MakeMessages();
+        std::wstring      spell;
+
+        Assert::IsTrue   (messages.TryGetSpellName (1, spell));
+        Assert::AreEqual (std::wstring (L"ZAP"), spell);
+        Assert::IsTrue   (messages.TryGetSpellName (2, spell));
+        Assert::AreEqual (std::wstring (L"FIZZ"), spell);
+
+        for (int none : { -1, 0, 3, WizardryMessages::kSpells + 1 })
+        {
+            Assert::IsFalse (messages.TryGetSpellName (none, spell));
+            Assert::IsTrue  (spell.empty());
+        }
+    }
+
+
     //  Monster 250's number would be item 0's message.
     TEST_METHOD (TryGetName_PastTheLast_Fails)
     {

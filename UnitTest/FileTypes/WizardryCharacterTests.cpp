@@ -204,6 +204,84 @@ public:
     }
 
 
+    TEST_METHOD (TheAwardsAreReadAndNotWritten)
+    {
+        std::vector<Byte>  bytes  = WizardryScenarioBuilder::MakeScenario();
+        std::span<Byte>    record = std::span<Byte> (bytes).subspan (kCharacterAt, 208);
+        std::vector<Byte>  before;
+        WizardryCharacter  original;
+        WizardryCharacter  edited;
+
+        WizardryScenarioBuilder::PutWord (bytes, kCharacterAt + 206, 0xA001);
+        before = bytes;
+
+        for (Game game : { Game::Wizardry1, Game::Wizardry2, Game::Wizardry3 })
+        {
+            WizardryCharacter::Decode (record, game, 0, original);
+            Assert::AreEqual (0xA001, original.awards);
+            Assert::IsTrue   (original.IsDescendant());
+
+            edited        = original;
+            edited.awards = 0;
+            Assert::IsFalse (edited.IsDescendant());
+
+            WizardryCharacter::Encode (original, edited, game, record);
+            Assert::IsTrue (bytes == before);
+        }
+
+        WizardryCharacter::Decode (record, Game::Wizardry4, 0, original);
+        Assert::AreEqual (0, original.awards);
+    }
+
+
+    TEST_METHOD (EachAwardHasItsLetterAndMeaning)
+    {
+        struct { int awards; const wchar_t * text; }  cases[] =
+        {
+            { 0x0000, L"None" },
+            { 0x0001, L"> (completed Wizardry I)" },
+            { 0x0020, L"* (Star of Llylgamyn)" },
+            { 0x0801, L"> (completed Wizardry I), K (Knight of Llylgamyn)" },
+            { 0x2000, L"D (descendant)" },
+            { 0x4000, L"G (Keeper of the Staff)" },
+            { 0x001E, L"! (bit 1), $ (bit 2), # (bit 3), & (bit 4)" },
+            { 0x97C0, L"< (bit 6), ? (bit 7), B (bit 8), C (bit 9), P (bit 10), O (bit 12), @ (bit 15)" },
+        };
+
+        for (const auto & each : cases)
+        {
+            Assert::AreEqual (std::wstring (each.text), WizardryCharacter::GetAwardsText (each.awards));
+        }
+    }
+
+
+    //  The marks are three words of four digits, as the gold is.
+    TEST_METHOD (Wizardry5sMarksAndDeathsAreReadAndNotWritten)
+    {
+        std::vector<Byte>  bytes = MakePlayer();
+        std::vector<Byte>  before;
+        WizardryCharacter  original;
+        WizardryCharacter  edited;
+
+        WizardryScenarioBuilder::PutWord (bytes, 162, 34);
+        WizardryScenarioBuilder::PutWord (bytes, 164, 2);
+        WizardryScenarioBuilder::PutWord (bytes, 168, 3);
+        before   = bytes;
+        original = Decode (bytes, Game::Wizardry5);
+
+        Assert::AreEqual ((uint64_t) 20034, original.marks);
+        Assert::AreEqual (3, original.rip);
+        Assert::AreEqual (0, original.awards);
+
+        edited       = original;
+        edited.marks = 1;
+        edited.rip   = 0;
+
+        WizardryCharacter::Encode (original, edited, Game::Wizardry5, bytes);
+        Assert::IsTrue (bytes == before);
+    }
+
+
     TEST_METHOD (OneFieldChangesOnlyItsBytes)
     {
         std::vector<Byte>  bytes  = WizardryScenarioBuilder::MakeScenario();

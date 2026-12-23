@@ -4,9 +4,11 @@
 
 #include "FileTypes/FileFormatTable.h"
 #include "FileTypes/WizardryMaze.h"
+#include "FileTypes/WizardryScenario.h"
 #include "FileTypes/WizardryText.h"
 
 class WizardryMessages;
+class WizardrySaveSlot;
 
 
 
@@ -47,8 +49,8 @@ public:
     static bool     Matches        (const FileFacts & facts, std::span<const Byte> bytes);
     static HRESULT  Decode         (std::span<const Byte> bytes, const FileFacts & facts, const DecodeOptions & options, DecodedFile & outFile, std::wstring & outError);
 
-    //  The square of a party out in the maze, from the first character out.
-    static bool     FindParty      (std::span<const Byte> bytes, WizardryMaze::Square & outSquare);
+    //  The parties out in the maze, numbered.
+    static std::vector<WizardryScenario::Party>  FindParties (std::span<const Byte> bytes);
 
     //  The labels the game displays.
     static std::wstring  GetRaceName    (int race);
@@ -99,5 +101,7 @@ private:
     static int           ListSlots     (std::span<const Byte> bytes, const WizardryMessages & messages, std::vector<Paragraph> & ioParagraphs);
     static void          ListRoster    (std::span<const Byte> bytes, const std::vector<WizardryText::ItemName> & items, std::vector<Paragraph> & ioParagraphs);
     static void          DrawLevels    (std::span<const Byte> bytes, const DecodeOptions & options, std::vector<Paragraph> & ioParagraphs);
-    static void          AddHeading    (int level, bool hasParty, bool & ioHasLegend, std::vector<Paragraph> & ioParagraphs);
+    static void          DrawSlotMaps  (std::span<const Byte> bytes, const DecodeOptions & options, std::vector<Paragraph> & ioParagraphs);
+    static std::wstring  GetSlotsText  (const std::vector<WizardrySaveSlot> & slots, int level);
+    static void          AddHeading    (const std::wstring & heading, const Paragraph & legend, bool & ioHasLegend, std::vector<Paragraph> & ioParagraphs);
 };

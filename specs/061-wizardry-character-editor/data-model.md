@@ -2,28 +2,32 @@
 
 ## WizardryCharacter (FileTypes)
 
-The decoded editable fields of one record, and the means to put them back. A layout per game supplies the offsets: the 208-byte Wizardry I to III record ([research.md](research.md) R-001) or the 246-byte Wizardry V record (R-010). The Wizardry V layout has the swimming skill, which is read and not written, a one-word maze location, the saved party counters, and the active party's flag (R-013).
+The decoded editable fields of one record, and the means to put them back. A layout per game supplies the offsets: the 208-byte Wizardry I to III record ([research.md](research.md) R-001) or the 246-byte Wizardry V record (R-010). The awards of the 208-byte record, and the marks and deaths of the 246-byte one, are read and not written (R-018). The Wizardry V layout has the swimming skill, which is read and not written, a one-word maze location, the saved party counters, and the active party's flag (R-013).
 
 | Field          | Type                | Range or rule                                        |
 |----------------|---------------------|------------------------------------------------------|
 | index          | int                 | Record number in the character zone                  |
 | name           | string              | Read-only                                            |
 | password       | string              | 0 to 15 printable ASCII characters; converted as Wizardry III and V read it (R-002) |
-| inMaze         | bool                | Set only by Return to town and Join party            |
+| inMaze         | bool                | Wizardry I to III; cleared by Return to town and Restore, copied by Join party |
 | inParty        | bool                | Wizardry V's active party flag; cleared by Return to town and Join party |
 | race, kind     | int                 | Read-only                                            |
 | ageWeeks       | int                 | Edited as years 14 to 99; weeks past the year kept   |
-| status         | int                 | 0 to 7; Lost only when Lost now (R-004)              |
+| status         | int                 | 0 to 7; Lost is a choice only when Lost now (R-004)  |
 | alignment      | int                 | Allowed set by class, or the one on the disk (R-003) |
 | attributes[6]  | int                 | 3 to 18 each (R-006)                                 |
 | gold           | uint64              | 0 to 999,999,999,999                                 |
-| experience     | uint64              | 0 to 999,999,999,999                                 |
-| level          | int                 | 1 to 9,999; highest level raised to match, or set to it for Wizardry V |
+| experience     | uint64              | 0 to 999,999,999,999; set only by the Level dialog   |
+| level          | int                 | 1 to 9,999; set only by the Level dialog, with the highest level |
 | hpLeft, hpMost | int                 | hpMost 1 to 9,999; hpLeft 0 to hpMost                |
-| location[3]    | int                 | Set only by Return to town and Join party; one packed word for Wizardry V |
+| location[3]    | int                 | x, y, and level; set only by Return to town, Restore, and Join party; one packed word for Wizardry V |
 | swim           | int                 | Wizardry V's swimming skill before Agility; read-only |
+| awards         | int                 | The word at 206 in Wizardry I to III, a bit for each award; read-only |
+| marks, rip     | uint64, int         | Wizardry V's monsters killed, three words at 162, and deaths, the word at 168; read-only |
 | mazeState[24]  | byte                | Wizardry V's saved level flags and party counters; set only by Join party |
-| items          | list of item, flags | Read-only; used for the alignment warning            |
+| spellsKnown    | uint64              | A bit for each spell; set by the Level dialog and the Spell book |
+| mageSp[7], priestSp[7] | int         | Set to the game's formula with the spells known (R-011, R-013) |
+| items          | list of item, equipped, cursed, identified | Read-only; displayed, and used for the alignment warning and the combat fields. Cursed and identified are read only for Wizardry I to III |
 
 Encoding writes only the bytes of edited fields. After an edit of the level, Strength, or Luck, `WizardryCombatFields` writes the fields computed from them (R-014). The attribute words are rewritten with the other bits of each word kept.
 
@@ -32,20 +36,28 @@ Encoding writes only the bytes of edited fields. After an edit of the level, Str
 - `original`: the record as read.
 - `edited`: the working copy.
 - `IsChanged()`: whether any field differs.
-- `Validate()`: a list of field and message pairs; empty when valid.
-- `GetWarnings()`: a list of messages for the alignment rules (R-003).
+- `Validate()`: a list of field and message pairs; empty when valid. A value equal to the one in `original` is valid (FR-045).
+- `lost`, `restored`: whether the status was Lost when the editor opened, and whether the character was then restored.
 
 ## RosterEditSession (Model)
 
 - `fileBytes`: `SCENARIO.DATA` or `PLAYER.DATA` as read when the dialog opened.
 - `game`: Wizardry I, II, III, or V, from the file.
 - `active`, `lost`: the edits, split by their edited status, so a restored character moves to `active`.
-- `outParties`: the parties out in the maze, one for each square, with the members, the location text, and why a character can't join, for Join party.
+- `outParties`: the parties out in the maze, one for each square, with the members, the location text, and why a character can't join, for Join party. The limit is five characters in the room for Wizardry I, II, and III, and six on the square for Wizardry V.
+- `IsInActiveParty(i)`: the in-maze flag with no maze level, displayed as "In a party". Return to town is available, and Join party isn't.
+- `GetWarnings(i)`: a list of messages for the alignment rules (R-003), and for a Wizardry III character without the descendant mark (R-018).
+- `itemNames`: Wizardry V's item names, from the disk's sectors; empty when they can't be read.
+- `GetItemsText(i)`: the character's items by name, with their states for Wizardry I to III. `GetItemsList(i)` has one on each line.
+- `GetAwardsLine(i)`: the awards with their letters and meanings, or Wizardry V's marks and deaths.
 - `mazeLevels`: Wizardry V's maze levels, each with its walls and block origins, from the disk sides in the image's folder.
-- `MakePartyMap(member)`: the map of a party's level with its square marked, or the text in its place.
+- `MakePartyMap(member)`: the map of a party's level with its square marked and its members in the square's tooltip, or the text in its place. `MakeMapLegend()` returns the map's legend.
 - `ReturnToTown(i)`, `JoinParty(i, member)`: the actions in R-005.
 - `Restore(i)`: the Lost restore rule in R-004.
 - `SetStatus(i, status)`: sets the status. For a character that was Lost, any status except Dead, Ashes, and Lost applies the restore rule first.
+- `ApplyLevelPlan(i, planner)`, `SetSpellKnown(i, spell, known)`: the results of the Level dialog and the Spell book.
+- `UndoChanges(i)`: the character as it is on the disk.
+- `CountChanged()`, `GetDiscardQuestion()`: the characters with unsaved changes, and the question before they are discarded.
 - `CanCommit()`: true when an edit changed and every edit is valid.
 - `BuildBytes()`: the file with every changed record encoded. Same size as `fileBytes`.
 
@@ -61,6 +73,12 @@ Out ──Return to town──▶ In town (location zero, in-maze clear)
 Any non-Lost ──status edit──▶ any non-Lost
 ```
 
+## WizardryLevelPlanner and LevelPlan (Model)
+
+- `LevelPlan`: the experience, level, highest level, hit point range and choice, attributes with their changes, new spells, spells known, and spell points.
+- `SetExperience`, `SetLevel`, `SetHpMost`, `SetAttribute`: each rebuilds the plan. The rolls are stored by level, so the same level has the same result until `Reroll()`.
+- `Apply(character)`: the plan's values into a character.
+
 ## WizardrySaveSlot (FileTypes)
 
 One 512-byte slot of Wizardry IV's `WERDNA.DATA` (R-015).
@@ -69,10 +87,44 @@ One 512-byte slot of Wizardry IV's `WERDNA.DATA` (R-015).
 |----------------|--------------------|-------|
 | werdna         | WizardryCharacter  | The first 208 bytes, with the keys in `experience`. The in-maze flag and the location aren't read |
 | groups[3]      | members, monster, name | Members 1 to 9 for a group with a monster; the monster is read-only, and the text changes only with the count (FR-041a). The count is read-only when the monster names can't be read |
-| east, north, level, facing | word   | Read-only |
+| east, north, level, facing | word   | Read-only. `WizardryMaze::GetDown(level)` is the number the game displays |
 | isUsed         | bool               | False at level 0 with the keys, position, facing, and combat fields of a slot never saved to. An edit doesn't change it |
 
-`IsFree()` is true when `isUsed` is false. `Encode` writes only edited fields. `MakeStartBlock()` returns the embedded starting record. `SetName` writes a group's name as the game does. `GetItemsText(messages)` returns the items by name, or by number without the messages.
+`IsFree()` is true when `isUsed` is false. `Encode` writes only edited fields. `MakeStartBlock()` returns the embedded starting record. `SetName` writes a group's name as the game does. `GetItemsText(messages)` returns the items by name, or by number without the messages. `GetItemsList(messages)` has one on each line.
+
+## WizardryScenario::Party (FileTypes)
+
+| Field  | Type           | Notes                                                       |
+|--------|----------------|-------------------------------------------------------------|
+| number | int            | From 1 in the order of level and square, or 0 for the only party |
+| square | Square         | Level, x, y, and in Wizardry V the block                    |
+| order  | two ints       | The square's words in the record, for grouping and sorting  |
+| names  | list of text   | The members, in roster order                                |
+
+`WizardryScenario::FindParties` returns the parties of Wizardry I, II, and III, and `WizardryRoster::FindParties` those of Wizardry V. Every character out in the maze and not Lost is in one.
+
+## WizardryMaze::Level (FileTypes)
+
+A Wizardry V level, from physical blocks 135 to 137 of its disk side (R-013, R-019).
+
+| Field              | Type                 | Notes |
+|--------------------|----------------------|-------|
+| walls              | 512 bytes            | Two bits for the east and north side of each square |
+| xOrigins, yOrigins | 16 bytes each        | The place of each block's southwest square |
+| features           | a value for each square | None, Stairs, or Special, by block, x, and y. Stairs come before another entry on the same square |
+
+`WizardryMaze::GetFeature(level, point)` is None for rock.
+
+## WizardryMaze: Wizardry IV's levels (FileTypes)
+
+Records of 1,024 bytes in `SCENARIO.DATA`, over disk sides B to E (R-017). The save disk has the table of contents and the map of the volume.
+
+- `CountWizardry4Levels(disk)`: 0 when the table can't be read.
+- `FindWizardry4Side(disk, level)`: the number of the side with a level, 2 for B, or 0.
+- `FindWizardry4Level(disk, sides, level)`: a level's record from the disk or one of the other sides.
+- `GetDown(level)`: -1 for 13, -2 for 14, and one less than the level for the rest.
+
+`WizardryVolume::TryReadBlocks` with another side reads the blocks the save disk doesn't have. `WizardryScenario::MakeWizardry4Map` makes the map with the slots' numbers.
 
 ## WizardryMessages (FileTypes)
 
@@ -83,13 +135,15 @@ Wizardry IV's numbered text, from `ASCII.KRN` and `ASCII.HUFF` (R-015).
 - `TryGetMonsterName(monster, isOne)`: message 13002 plus four times the monster number, or the next one for the plural.
 - `TryGetItemName(item)`: message 14001 plus twice the item number.
 
+`TryGetSpellName(spell)` returns the name of spell 1 to 50, message 5000 plus the spell, without the mark on the first spell of each spell level.
+
 ## SlotEdit and WizardrySlotSession (Model)
 
 - `SlotEdit`: the block the edits apply to, the slot decoded from it, the working copy, and `Validate()`, a list of field, index, and message.
 - `GetUsed()`, `GetFree()`: the slots with a saved game, and the free ones.
 - `CanEditGroups(i)`: false when a group's monster in the slot has no name in the messages. The counts are read-only then.
 - `Heal(i)`, `CopyTo(i, target)`, `FreeSlot(i)`, `UndoChanges(i)`: the actions in FR-042 to FR-045.
-- `CountChanged()`: the slots whose bytes differ from the disk.
+- `CountChanged()`, `GetDiscardQuestion()`: the slots whose bytes differ from the disk, and the question before the changes are discarded.
 - `BuildBytes()`, `Commit(target)`: the whole file, written once through `IRosterWriteTarget`.
 
 ```
@@ -98,6 +152,8 @@ Free ──Copy to slot, as the target──▶ Used
 Used ──Copy to slot, as the target──▶ Used, replaced
 Any ──Undo changes──▶ as on the disk
 ```
+
+`GetSpellsLine(slot)` and `GetSpellsText(slot)` return the known spells on one line and by spell level, with names from the messages or from Wizardry I's table.
 
 ## IRosterWriteTarget (Model interface)
 

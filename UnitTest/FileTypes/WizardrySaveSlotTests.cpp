@@ -193,6 +193,22 @@ public:
     }
 
 
+    TEST_METHOD (GetItemsList_HasALineForEachItem)
+    {
+        std::vector<Byte>  block = MakeUsedBlock();
+        WizardryMessages   none;
+        WizardrySaveSlot   slot;
+
+        WizardrySaveSlot::Decode (block, 0, slot);
+
+        Assert::AreEqual (std::wstring (L"ACORN\nPOTION OF MILK (equipped)"), slot.GetItemsList (WizardryMessagesBuilder::MakeMessages()));
+        Assert::AreEqual (std::wstring (L"Item 35\nItem 36 (equipped)"),      slot.GetItemsList (none));
+
+        slot.werdna.items.clear();
+        Assert::AreEqual (std::wstring(), slot.GetItemsList (none));
+    }
+
+
     TEST_METHOD (SetName_WritesTheLengthAndCharactersOnly)
     {
         WizardrySaveSlot::Group  group;
@@ -208,6 +224,20 @@ public:
         WizardrySaveSlot::SetName (group, "Sixteen letters.");
         Assert::AreEqual (15, (int) group.nameBytes[0]);
         Assert::AreEqual (std::wstring (L"Sixteen letters"), group.name);
+    }
+
+
+    TEST_METHOD (GetPositionText_HasTheNumberTheGameDisplays)
+    {
+        std::vector<Byte>  block = MakeUsedBlock();
+        WizardrySaveSlot   slot;
+
+
+
+        Slots::PutWord (block, 0, 274, 14);
+        WizardrySaveSlot::Decode (block, 0, slot);
+
+        Assert::AreEqual (std::wstring (L"9 East 5 North -2 Down, facing South"), slot.GetPositionText());
     }
 
 

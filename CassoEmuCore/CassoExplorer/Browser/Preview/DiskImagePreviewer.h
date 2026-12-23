@@ -57,7 +57,7 @@ private:
     using DetailIterator = std::vector<std::pair<std::wstring, std::wstring>>::iterator;
 
     //  The disks a Wizardry IV or V saved game refers to: the one it is on,
-    //  in DOS order, and Wizardry V's maze sides, none while they aren't
+    //  in DOS order, and the sides with the maze, none while they aren't
     //  decoded yet.
     struct SavedGameDisks
     {

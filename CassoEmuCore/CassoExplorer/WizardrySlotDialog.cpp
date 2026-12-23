@@ -101,7 +101,7 @@ void WizardrySlotDialog::OnCreate()
     //  Alt and the first letter of each label, or another of its letters
     //  when that one is taken.
     m_body->SetAccessKeys ({ { 'N', &m_list }, { 'T', &m_attrs[0] }, { 'I', &m_hpLeft }, { 'G', &m_age }, { 'D', &m_gold }, { 'K', &m_keys },
-                             { 'M', &m_mage[0] }, { 'O', &m_members[0] }, { 'R', &m_heal }, { 'C', &m_copy }, { 'F', &m_free }, { 'U', m_undo } });
+                             { 'M', &m_mage[0] }, { 'A', &m_allSpells }, { 'O', &m_members[0] }, { 'L', &m_allItems }, { 'R', &m_heal }, { 'C', &m_copy }, { 'F', &m_free }, { 'U', m_undo } });
 
     FillList();
     SelectSlot (used.empty() ? 0 : used[0]);
@@ -160,7 +160,9 @@ void WizardrySlotDialog::SetTabOrder()
     }
 
     add (m_mage);
+    order.push_back (&m_allSpells);
     add (m_members);
+    order.push_back (&m_allItems);
 
     for (IDxuiControl * control : std::initializer_list<IDxuiControl *> { &m_heal, &m_copy, &m_free })
     {
@@ -256,7 +258,7 @@ void WizardrySlotDialog::CreateLabels()
     std::vector<std::pair<DxuiLabel *, std::wstring>>  labels   = { { &m_statusLabel, L"Status" }, { &m_hpLabel, L"Hit points" }, { &m_hpOf, L"of" }, { &m_ageLabel, L"Age" }, { &m_ageYears, L"years" },
                                                                     { &m_goldLabel, L"Gold" }, { &m_keysLabel, L"Keys" }, { &m_mageLabel, L"Mage" }, { &m_priestLabel, L"Priest" },
                                                                     { &m_positionLabel, L"Position" }, { &m_itemsLabel, L"Items" } };
-    std::vector<DxuiLabel *>                           values   = { &m_identity, &m_level, &m_status, &m_position };
+    std::vector<DxuiLabel *>                           values   = { &m_identity, &m_level, &m_status, &m_position, &m_spellLine };
 
 
 
@@ -322,6 +324,7 @@ void WizardrySlotDialog::CreateLabels()
         label->SetTextAlign (DxuiTextHAlign::Left, DxuiTextVAlign::Top);
     }
 
+    m_spellLine.SetElide      (DxuiElide::Tail);
     m_items.SetTextRole       (DxuiTextRole::Body);
     m_itemsLabel.SetTextAlign (DxuiTextHAlign::Left, DxuiTextVAlign::Top);
 }
@@ -341,6 +344,9 @@ void WizardrySlotDialog::CreateControls()
     m_heal.SetOnClick ([this]() { Heal(); });
     m_copy.SetOnClick ([this]() { CopySlot(); });
     m_free.SetOnClick ([this]() { FreeSlot(); });
+
+    m_allSpells.SetOnClick ([this]() { ListSpells(); });
+    m_allItems.SetOnClick  ([this]() { ListItems(); });
 
     m_list.SetTheme               (m_theme);
     m_list.SetOwnerWindow         (GetHwnd());
@@ -391,6 +397,8 @@ void WizardrySlotDialog::CreateRows()
         priest.push_back ({ &m_priest[i],      s_kPointsDip });
     }
 
+    levels.push_back ({ &m_allSpells, fit (m_allSpells), true, s_kButtonDip });
+
     for (int i = 0; i < WizardrySaveSlot::kGroups; i++)
     {
         groups.push_back ({ &m_groupLabels[i], { { &m_members[i], s_kShortDip }, { &m_monsters[i], 0 } }, false, s_kRowDip });
@@ -419,12 +427,13 @@ void WizardrySlotDialog::CreateRows()
 
     m_pointsPart.Init ({ Row { &m_pointsLabel, std::move (levels), false, s_kHeadingDip },
                          Row { &m_mageLabel,   std::move (mage),   false, s_kRowDip },
-                         Row { &m_priestLabel, std::move (priest), false, s_kRowDip } });
+                         Row { &m_priestLabel, std::move (priest), false, s_kRowDip },
+                         Row { nullptr,        { { &m_spellLine, 0 } }, false, s_kLineDip, true } });
 
     m_groupsPart.Init (std::move (groups));
 
     m_actionsPart.Init ({ Row { &m_positionLabel, { { &m_position, 0 } }, false, s_kRowDip },
-                          Row { &m_itemsLabel,    { { &m_items,    0 } }, false, s_kItemsDip },
+                          Row { &m_itemsLabel,    { { &m_items,    0 }, { &m_allItems, fit (m_allItems), true, s_kButtonDip } }, false, s_kItemsDip },
                           Row { nullptr,          { { &m_heal, fit (m_heal), false, s_kButtonDip }, { &m_copy, fit (m_copy), false, s_kButtonDip }, { &m_free, fit (m_free), false, s_kButtonDip } }, false, s_kRowDip, true },
                           Row { &m_note,          {}, false, s_kNoteDip, true } });
 }
@@ -681,11 +690,15 @@ void WizardrySlotDialog::LoadFields()
         number.input->SetText (isNoGroup ? std::wstring() : m_session->GetNumberText (m_current, number.field, number.index));
     }
 
-    m_name.SetText     (WizardrySlotSession::GetSlotName (m_current));
-    m_level.SetText    (isFree ? std::wstring (L"Free") : std::format (L"Level {}", slot.werdna.level));
-    m_identity.SetText (WizardryCharacterText::GetIdentityLine (WizardryRoster::GetAlignName (slot.werdna.alignment), WizardryRoster::GetRaceName (slot.werdna.race), WizardryRoster::GetClassName (slot.werdna.kind)));
-    m_position.SetText (slot.GetPositionText());
-    m_items.SetText    (m_session->GetItemsText (m_current));
+    m_name.SetText        (WizardrySlotSession::GetSlotName (m_current));
+    m_level.SetText       (isFree ? std::wstring (L"Free") : std::format (L"Level {}", slot.werdna.level));
+    m_identity.SetText    (WizardryCharacterText::GetIdentityLine (WizardryRoster::GetAlignName (slot.werdna.alignment), WizardryRoster::GetRaceName (slot.werdna.race), WizardryRoster::GetClassName (slot.werdna.kind)));
+    m_position.SetText    (slot.GetPositionText());
+    m_items.SetText       (m_session->GetItemsText (m_current));
+    m_allItems.SetEnabled (!m_session->GetItemsList (m_current).empty());
+
+    m_spellLine.SetText    (m_session->GetSpellsLine (m_current));
+    m_allSpells.SetEnabled (!m_session->GetSpellsText (m_current).empty());
 
     m_loading = false;
 
@@ -897,6 +910,53 @@ void WizardrySlotDialog::FreeSlot()
     m_actionNote.clear();
     ReloadSlot();
     FocusControl (&m_list);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  WizardrySlotDialog::ListSpells
+//
+//  Every known spell, since the line under the spell points is cut to the
+//  dialog's width. The spells aren't editable: Werdna starts with every mage
+//  spell and can't cast a priest spell.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void WizardrySlotDialog::ListSpells()
+{
+    std::wstring  title = std::format (L"{}: Spells", WizardrySlotSession::GetSlotName (m_current));
+    std::wstring  text  = m_session->GetSpellsText (m_current);
+
+
+
+    DxuiMessageBox (GetHwnd(), m_theme, text.c_str(), title.c_str(), MB_OK);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  WizardrySlotDialog::ListItems
+//
+//  Every item, one on each line, since a long list doesn't fit in the Items
+//  row.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void WizardrySlotDialog::ListItems()
+{
+    std::wstring  title = std::format (L"{}: Items", WizardrySlotSession::GetSlotName (m_current));
+    std::wstring  text  = m_session->GetItemsList (m_current);
+
+
+
+    DxuiMessageBox (GetHwnd(), m_theme, text.c_str(), title.c_str(), MB_OK);
 }
 
 

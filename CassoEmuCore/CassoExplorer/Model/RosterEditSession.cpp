@@ -36,9 +36,11 @@ static constexpr int     s_kUnreachable    = -1;
 //  CharacterEdit::Validate
 //
 //  Each field outside the game's range, with the message displayed beside
-//  it. Empty when the edit can be written. The alignment on the disk is
-//  valid whatever the class: the Thieves Dagger makes a Ninja of any
-//  alignment, and a Good character can become Evil in a fight.
+//  it. Empty when the edit can be written. A value that is the same as on
+//  the disk is valid whatever it is: the Thieves Dagger makes a Ninja of any
+//  alignment, and other programs can write attributes above 18. The most hit
+//  points limit the ones left, so both are compared. The level and the
+//  experience are from the Level dialog's planner, which limits them.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -47,10 +49,8 @@ std::vector<CharacterEdit::Problem> CharacterEdit::Validate() const
     using W = WizardryCharacter;
 
     std::vector<Problem>  problems;
-    int                   years    = edited.ageWeeks / W::kWeeksPerYear;
-    std::wstring          maxLevel = NumberFormat::FormatInteger (W::kLevelMax);
-    std::wstring          maxHp    = NumberFormat::FormatInteger (W::kHpMax);
-    std::wstring          maxGold  = NumberFormat::FormatInteger ((int64_t) W::kAmountMax);
+    bool                  hasHpChange = edited.hpLeft != original.hpLeft || edited.hpMost != original.hpMost;
+    int                   years       = edited.ageWeeks / W::kWeeksPerYear;
 
 
 
@@ -59,14 +59,9 @@ std::vector<CharacterEdit::Problem> CharacterEdit::Validate() const
         problems.push_back ({ field, attribute, L"Enter a whole number." });
     }
 
-    if (!W::IsValidPassword (edited.password))
+    if (edited.password != original.password && !W::IsValidPassword (edited.password))
     {
         problems.push_back ({ RosterField::Password, -1, std::format (L"Use up to {} letters, digits, spaces, or punctuation marks.", W::kPasswordMax) });
-    }
-
-    if (edited.status < W::kStatusOk || edited.status > W::kStatusLost || (edited.status == W::kStatusLost && !lost))
-    {
-        problems.push_back ({ RosterField::Status, -1, L"Lost can be chosen only for a character that is lost now." });
     }
 
     if (edited.alignment != original.alignment && !W::IsAlignmentAllowed (edited.kind, edited.alignment))
@@ -74,39 +69,29 @@ std::vector<CharacterEdit::Problem> CharacterEdit::Validate() const
         problems.push_back ({ RosterField::Alignment, -1, L"The character's class doesn't allow this alignment." });
     }
 
-    if (edited.level < W::kLevelMin || edited.level > W::kLevelMax)
+    if (edited.hpMost != original.hpMost && (edited.hpMost < W::kHpMostMin || edited.hpMost > W::kHpMax))
     {
-        problems.push_back ({ RosterField::Level, -1, std::format (L"Enter a level from {} to {}.", W::kLevelMin, maxLevel) });
+        problems.push_back ({ RosterField::HpMost, -1, std::format (L"Enter the most hit points from {} to {}.", W::kHpMostMin, NumberFormat::FormatInteger (W::kHpMax)) });
     }
 
-    if (edited.hpMost < W::kHpMostMin || edited.hpMost > W::kHpMax)
-    {
-        problems.push_back ({ RosterField::HpMost, -1, std::format (L"Enter the most hit points from {} to {}.", W::kHpMostMin, maxHp) });
-    }
-
-    if (edited.hpLeft < 0 || edited.hpLeft > edited.hpMost)
+    if (hasHpChange && (edited.hpLeft < 0 || edited.hpLeft > edited.hpMost))
     {
         problems.push_back ({ RosterField::HpLeft, -1, std::format (L"Enter the hit points left from 0 to {}.", NumberFormat::FormatInteger ((std::max) (0, edited.hpMost))) });
     }
 
-    if (years < W::kAgeYearsMin || years > W::kAgeYearsMax)
+    if (edited.ageWeeks != original.ageWeeks && (years < W::kAgeYearsMin || years > W::kAgeYearsMax))
     {
         problems.push_back ({ RosterField::Age, -1, std::format (L"Enter an age from {} to {} years.", W::kAgeYearsMin, W::kAgeYearsMax) });
     }
 
-    if (edited.gold > W::kAmountMax)
+    if (edited.gold != original.gold && edited.gold > W::kAmountMax)
     {
-        problems.push_back ({ RosterField::Gold, -1, std::format (L"Enter gold from 0 to {}.", maxGold) });
-    }
-
-    if (edited.experience > W::kAmountMax)
-    {
-        problems.push_back ({ RosterField::Experience, -1, std::format (L"Enter experience from 0 to {}.", maxGold) });
+        problems.push_back ({ RosterField::Gold, -1, std::format (L"Enter gold from 0 to {}.", NumberFormat::FormatInteger ((int64_t) W::kAmountMax)) });
     }
 
     for (int i = 0; i < W::kAttributeCount; i++)
     {
-        if (edited.attributes[i] < W::kAttributeMin || edited.attributes[i] > W::kAttributeMax)
+        if (edited.attributes[i] != original.attributes[i] && (edited.attributes[i] < W::kAttributeMin || edited.attributes[i] > W::kAttributeMax))
         {
             problems.push_back ({ RosterField::Attribute, i, std::format (L"Enter each attribute from {} to {}.", W::kAttributeMin, W::kAttributeMax) });
         }
@@ -125,7 +110,8 @@ std::vector<CharacterEdit::Problem> CharacterEdit::Validate() const
 //
 //  PLAYER.DATA is Wizardry V's; any other file is read as a SCENARIO.DATA.
 //  A record with no name, or a slot not in use, has no edit.
-//  Wizardry V's experience table is read from the disk's sectors.
+//  Wizardry V's experience table and item names are read from the disk's
+//  sectors.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -143,6 +129,7 @@ HRESULT RosterEditSession::Open (std::span<const Byte> fileBytes, const std::wst
     m_fileName = fileName;
     m_edits.clear();
     m_offsets.clear();
+    m_itemNames.clear();
 
     isValid = WizardryCharacter::DecodeFile (m_fileBytes, isPlayer, m_game, records, offsets);
     CBREx (isValid, HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));
@@ -150,6 +137,11 @@ HRESULT RosterEditSession::Open (std::span<const Byte> fileBytes, const std::wst
     if (isPlayer)
     {
         m_hasExperience = WizardryLevelRules::TryReadWizardry5Table (diskSectors, m_experience);
+
+        if (!WizardryText::ReadItemNames (diskSectors, m_itemNames))
+        {
+            m_itemNames.clear();
+        }
     }
     else
     {
@@ -538,21 +530,9 @@ void RosterEditSession::SetNumber (size_t edit, RosterField field, int attribute
 
     switch (field)
     {
-        case RosterField::Level:
-            c.level    = clamped;
-            c.maxLevel = (std::max) (target.original.maxLevel, clamped);
-
-            if (m_game == Game::Wizardry5)
-            {
-                c.maxLevel = (clamped == target.original.level) ? target.original.maxLevel : clamped;
-            }
-
-            break;
-
-        case RosterField::HpLeft:     c.hpLeft     = clamped; break;
-        case RosterField::HpMost:     c.hpMost     = clamped; break;
-        case RosterField::Gold:       c.gold       = value; break;
-        case RosterField::Experience: c.experience = value; break;
+        case RosterField::HpLeft: c.hpLeft = clamped; break;
+        case RosterField::HpMost: c.hpMost = clamped; break;
+        case RosterField::Gold:   c.gold   = value;   break;
 
         case RosterField::Age:
             c.ageWeeks = clamped * WizardryCharacter::kWeeksPerYear + target.original.ageWeeks % WizardryCharacter::kWeeksPerYear;
@@ -589,12 +569,10 @@ std::wstring RosterEditSession::GetNumberText (size_t edit, RosterField field, i
 
     switch (field)
     {
-        case RosterField::Level:      return std::format (L"{}", c.level);
-        case RosterField::HpLeft:     return std::format (L"{}", c.hpLeft);
-        case RosterField::HpMost:     return std::format (L"{}", c.hpMost);
-        case RosterField::Gold:       return std::format (L"{}", c.gold);
-        case RosterField::Experience: return std::format (L"{}", c.experience);
-        case RosterField::Age:        return std::format (L"{}", c.ageWeeks / WizardryCharacter::kWeeksPerYear);
+        case RosterField::HpLeft: return std::format (L"{}", c.hpLeft);
+        case RosterField::HpMost: return std::format (L"{}", c.hpMost);
+        case RosterField::Gold:   return std::format (L"{}", c.gold);
+        case RosterField::Age:    return std::format (L"{}", c.ageWeeks / WizardryCharacter::kWeeksPerYear);
 
         case RosterField::Attribute:
             return (attribute >= 0 && attribute < WizardryCharacter::kAttributeCount) ? std::format (L"{}", c.attributes[attribute]) : std::wstring();
@@ -779,6 +757,9 @@ bool RosterEditSession::IsPartyMixed (size_t edit) const
 //
 //  RosterEditSession::GetWarnings
 //
+//  Wizardry III's tavern displays ** ONLY A MEMORY ** for a character without
+//  the descendant mark, and doesn't add the character to the party.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 std::vector<std::wstring> RosterEditSession::GetWarnings (size_t edit) const
@@ -788,6 +769,11 @@ std::vector<std::wstring> RosterEditSession::GetWarnings (size_t edit) const
     bool                          isAligned = c.alignment != m_edits[edit].original.alignment;
 
 
+
+    if (m_game == Game::Wizardry3 && !c.IsDescendant())
+    {
+        warnings.push_back (L"Without the descendant mark (D), this character can't join a party in the tavern.");
+    }
 
     if (isAligned)
     {
@@ -1296,7 +1282,7 @@ bool RosterEditSession::MakePartyMap (size_t member, Paragraph & outMap, std::ws
 
     if (m_game == Game::Wizardry5)
     {
-        isMade   = MakeWizardry5PartyMap (c, outMap);
+        isMade   = MakeWizardry5PartyMap (MakeParty (member), outMap);
         outNoMap = isMade ? L"" : L"No map: the disk side for this level isn't in this folder.";
     }
     else if (!hasSquare)
@@ -1305,7 +1291,7 @@ bool RosterEditSession::MakePartyMap (size_t member, Paragraph & outMap, std::ws
     }
     else
     {
-        isMade   = WizardryScenario::MakeLevelMap (m_fileBytes, m_contents, level, c.location[0], c.location[1], outMap);
+        isMade   = WizardryScenario::MakeLevelMap (m_fileBytes, m_contents, level, { MakeParty (member) }, outMap);
         outNoMap = isMade ? L"" : L"No map: this level isn't in the file.";
     }
 
@@ -1318,17 +1304,67 @@ bool RosterEditSession::MakePartyMap (size_t member, Paragraph & outMap, std::ws
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  RosterEditSession::MakeWizardry5PartyMap
-//
-//  The cluster of blocks with the member's square.
+//  RosterEditSession::MakeMapLegend
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-bool RosterEditSession::MakeWizardry5PartyMap (const WizardryCharacter & member, Paragraph & outMap) const
+Paragraph RosterEditSession::MakeMapLegend() const
 {
-    WizardryMaze::Square  square = WizardryMaze::ReadSquare (member.location[0]);
-    WizardryMaze::Point   point;
-    auto                  maze   = m_mazeLevels.find (square.level);
+    constexpr const wchar_t  * kpszMarked = L"The party";
+
+
+
+    return (m_game == Game::Wizardry5) ? WizardryScenario::MakeWizardry5Legend (kpszMarked) : WizardryScenario::MakeLegend (kpszMarked);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  RosterEditSession::MakeParty
+//
+//  The member's square and everyone on it, as edited, for the map.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+WizardryScenario::Party RosterEditSession::MakeParty (size_t member) const
+{
+    const WizardryCharacter  & c     = m_edits[member].edited;
+    WizardryScenario::Party    party;
+
+
+
+    party.square = (m_game == Game::Wizardry5) ? WizardryMaze::ReadSquare (c.location[0])
+                                               : WizardryMaze::Square { c.location[0], c.location[1], c.GetMazeLevel (m_game), 0 };
+
+    for (const CharacterEdit & edit : m_edits)
+    {
+        if (IsOnSquare (edit.edited, c))
+        {
+            party.names.push_back (edit.edited.name);
+        }
+    }
+
+    return party;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  RosterEditSession::MakeWizardry5PartyMap
+//
+//  The cluster of blocks with the party's square.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool RosterEditSession::MakeWizardry5PartyMap (const WizardryScenario::Party & party, Paragraph & outMap) const
+{
+    auto  maze = m_mazeLevels.find (party.square.level);
 
 
 
@@ -1337,13 +1373,11 @@ bool RosterEditSession::MakeWizardry5PartyMap (const WizardryCharacter & member,
         return false;
     }
 
-    point = WizardryMaze::GetPoint (square, maze->second);
-
     for (const WizardryMaze::Cluster & cluster : WizardryMaze::FindClusters (maze->second))
     {
-        if (std::find (cluster.blocks.begin(), cluster.blocks.end(), square.block) != cluster.blocks.end())
+        if (std::find (cluster.blocks.begin(), cluster.blocks.end(), party.square.block) != cluster.blocks.end())
         {
-            WizardryScenario::MakeWizardry5Map (maze->second, cluster, &point, outMap);
+            WizardryScenario::MakeWizardry5Map (party.square.level, maze->second, cluster, { party }, outMap);
             return true;
         }
     }
@@ -1394,30 +1428,129 @@ void RosterEditSession::ApplyLevelPlan (size_t edit, const WizardryLevelPlanner 
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  RosterEditSession::GetSpellPointText
-//
-//  Current over most for each spell level: the current points as the
-//  record has them, and the most by the game's formula.
+//  RosterEditSession::GetItemsText
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-std::wstring RosterEditSession::GetSpellPointText (size_t edit, bool isMage) const
+std::wstring RosterEditSession::GetItemsText (size_t edit) const
 {
-    const WizardryCharacter          & c      = m_edits[edit].edited;
-    WizardryLevelRules::SpellPoints    mage   = {};
-    WizardryLevelRules::SpellPoints    priest = {};
-    std::wstring                       text;
+    const std::vector<WizardryCharacter::Item>  & items      = m_edits[edit].edited.items;
+    bool                                          isNumbered = m_game == Game::Wizardry5 && m_itemNames.empty();
+    std::wstring                                  text;
 
 
 
-    WizardryLevelRules::GetSpellPoints (m_game, c.kind, c.level, c.spellsKnown, mage, priest);
-
-    for (int i = 0; i < WizardryCharacter::kSpellLevels; i++)
+    if (items.empty())
     {
-        text += std::format (L"{}{}/{}", text.empty() ? L"" : L"   ", isMage ? c.mageSp[i] : c.priestSp[i], isMage ? mage[(size_t) i] : priest[(size_t) i]);
+        return L"None";
+    }
+
+    for (const WizardryCharacter::Item & item : items)
+    {
+        text += (text.empty() ? L"" : L", ") + (isNumbered ? std::format (L"{}", item.item) : GetItemText (item));
+    }
+
+    return isNumbered ? L"Item numbers " + text : text;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  RosterEditSession::GetItemsList
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring RosterEditSession::GetItemsList (size_t edit) const
+{
+    std::wstring  text;
+
+
+
+    for (const WizardryCharacter::Item & item : m_edits[edit].edited.items)
+    {
+        text += (text.empty() ? L"" : L"\n") + GetItemText (item);
     }
 
     return text;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  RosterEditSession::GetItemText
+//
+//  Wizardry V's items have their true names and no states. The equipped bit
+//  of its flags hasn't been seen set on a disk, and the meaning of the bit
+//  that is set isn't known.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring RosterEditSession::GetItemText (const WizardryCharacter::Item & item) const
+{
+    if (m_game != Game::Wizardry5)
+    {
+        return WizardryScenario::GetItemName (m_fileBytes, m_contents, item.item, item.identified) + GetItemStates (item);
+    }
+
+    if (item.item >= 0 && item.item < (int) m_itemNames.size())
+    {
+        return m_itemNames[(size_t) item.item].name;
+    }
+
+    return std::format (L"Item {}", item.item);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  RosterEditSession::GetAwardsLine
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring RosterEditSession::GetAwardsLine (size_t edit) const
+{
+    const WizardryCharacter  & c = m_edits[edit].edited;
+
+
+
+    return (m_game == Game::Wizardry5) ? WizardryCharacter::GetMarksText (c.marks, c.rip) : L"Awards: " + WizardryCharacter::GetAwardsText (c.awards);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  RosterEditSession::GetItemStates
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring RosterEditSession::GetItemStates (const WizardryCharacter::Item & item)
+{
+    std::pair<bool, const wchar_t *>  states[] = { { item.equipped, L"equipped" }, { item.cursed, L"cursed" }, { !item.identified, L"unidentified" } };
+    std::wstring                      text;
+
+
+
+    for (const auto & [isSet, state] : states)
+    {
+        if (isSet)
+        {
+            text += (text.empty() ? L" (" : L", ") + std::wstring (state);
+        }
+    }
+
+    return text.empty() ? text : text + L")";
 }
 
 
@@ -1641,6 +1774,9 @@ std::vector<Byte> RosterEditSession::BuildBytes() const
 //
 //  RosterEditSession::Commit
 //
+//  Nothing is written without a valid change. OK is disabled then, so the
+//  outcome has no message.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 IRosterWriteTarget::Outcome RosterEditSession::Commit (IRosterWriteTarget & target) const
@@ -1651,7 +1787,6 @@ IRosterWriteTarget::Outcome RosterEditSession::Commit (IRosterWriteTarget & targ
 
     if (!CanCommit())
     {
-        outcome.message = L"Nothing was changed.";
         return outcome;
     }
 

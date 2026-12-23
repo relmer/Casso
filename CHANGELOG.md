@@ -48,6 +48,21 @@ Entries before versioning was introduced use dates only.
   CP/M disks and on the PC, and 8080 and Z80 assembly (`.ASM`, `.MAC`, `.Z80`)
   on CP/M disks.
 - Show the name of the disk being booted for its thumbnail in the status bar.
+- Add a character editor for Wizardry I, II, III, and V. Edit stats, passwords,
+  levels, and spells, bring back lost characters, and return characters from
+  the maze or add them to a party there.
+- Add a saved game editor for Wizardry IV. Edit Werdna and the summoned
+  groups, and copy or free save slots.
+- Add a map of every maze level to the preview of a Wizardry disk, not only the
+  party's level. Every party in the maze is marked, with its members in the
+  tooltip. Wizardry IV's maps have the number of each saved game's slot.
+  Wizardry V's maps include stairs and special squares.
+- Add each character's age and awards to the preview of a Wizardry I, II, or III
+  disk.
+- Show who is out in the maze in the preview of a Wizardry V disk. Selecting
+  `PLAYER.DATA` inside the disk image shows its item names and maps.
+- Add the summoned groups, position, items, and free slots to the preview of a
+  Wizardry IV disk.
 
 #### CassoCli
 
@@ -196,6 +211,10 @@ Entries before versioning was introduced use dates only.
 - Fix scrolling to the end of a folder grouped by date.
 - Fix high CPU use and jerky window drags with a large file in the preview.
 - Stop the status bar shimmer while a transfer window is open.
+- Fix long status bar text that overlapped the zoom slider.
+- Stop reporting the files on a Wizardry V disk's other sides as damaged
+  directory entries, and report a Pascal disk's damaged entries once with
+  their count.
 
 #### CassoCli
 

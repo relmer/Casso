@@ -12,7 +12,7 @@
 //
 //  WizardrySideCache
 //
-//  The sectors read from the disk images beside a Wizardry V saved game, by
+//  The sectors read from the disk images beside a Wizardry IV or V saved game, by
 //  path, size and modification time, so the next preview in the folder, the
 //  character editor and a selection of another saved game there don't decode
 //  the maze sides again. A file that isn't a maze side is stored with no

@@ -36,9 +36,11 @@ void WizardryJoinPanel::Init (const Parts & parts)
 //
 //  WizardryJoinPanel::SetMap
 //
+//  The whole map is visible at first.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
-void WizardryJoinPanel::SetMap (Paragraph && map)
+void WizardryJoinPanel::SetMap (Paragraph && map, Paragraph && legend)
 {
     m_picture        = DxuiTextPicture();
     m_picture.bgra   = std::move (map.picture);
@@ -46,6 +48,12 @@ void WizardryJoinPanel::SetMap (Paragraph && map)
     m_picture.height = map.height;
     m_picture.pingX  = map.pingX;
     m_picture.pingY  = map.pingY;
+    m_picture.zoom   = map.canZoom;
+    m_map            = std::move (map);
+    m_legend         = std::move (legend);
+    m_outline        = RECT();
+
+    m_view.Begin (GetMapKey());
 }
 
 
@@ -60,7 +68,163 @@ void WizardryJoinPanel::SetMap (Paragraph && map)
 
 bool WizardryJoinPanel::TickPing (int64_t nowMs)
 {
-    return m_ping.TickPing (nowMs, m_picture.pingX >= 0);
+    return m_view.TickPing (nowMs, m_picture.pingX >= 0);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  WizardryJoinPanel::CountLegendRows
+//
+////////////////////////////////////////////////////////////////////////////////
+
+int WizardryJoinPanel::CountLegendRows() const
+{
+    return ((int) m_legend.runs.size() + kLegendColumns - 1) / kLegendColumns;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  WizardryJoinPanel::GetMapKey
+//
+////////////////////////////////////////////////////////////////////////////////
+
+DxuiPictureMap::Key WizardryJoinPanel::GetMapKey() const
+{
+    return DxuiPictureMap::Key { 0, m_picture.width, m_picture.height, m_picture.pingX, m_picture.pingY };
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  WizardryJoinPanel::GetMapFrame
+//
+//  Where the map is drawn at its normal size: in the middle of its place,
+//  above the legend and the line about the zoom, and small enough for the
+//  room there. False with no map.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool WizardryJoinPanel::GetMapFrame (DxuiPictureMap::Frame & outFrame) const
+{
+    float  legend = m_scaler.ToPxf ((float) ((CountLegendRows() + 1) * kLegendLineDip + kLegendGapDip));
+    float  place  = (float) (m_mapPlace.right - m_mapPlace.left);
+    float  room   = (float) (m_mapPlace.bottom - m_mapPlace.top) - legend;
+    float  width  = place;
+
+
+
+    if (m_picture.bgra.empty() || m_picture.width <= 0 || m_picture.height <= 0 || place <= 0.0f || room <= 0.0f)
+    {
+        return false;
+    }
+
+    width          = (std::min) (place, room * (float) m_picture.width / (float) m_picture.height);
+    outFrame.scale = DxuiTextPictures::GetPictureScale (m_picture, width, m_scaler.ToPxf (1.0f));
+    outFrame.left  = (float) m_mapPlace.left + (place - (float) m_picture.width * outFrame.scale) / 2.0f;
+    outFrame.top   = (float) m_mapPlace.top + (room - (float) m_picture.height * outFrame.scale) / 2.0f;
+
+    return outFrame.scale > 0.0f;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  WizardryJoinPanel::HitTestMap
+//
+//  The map's pixel at a point, through any zoom; false off the map.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool WizardryJoinPanel::HitTestMap (POINT point, int & outX, int & outY) const
+{
+    DxuiPictureMap::Frame  frame;
+    DxuiPictureMap::Key    key   = GetMapKey();
+    float                  x     = 0.0f;
+    float                  y     = 0.0f;
+
+
+
+    if (!GetMapFrame (frame))
+    {
+        return false;
+    }
+
+    x = (float) point.x - frame.left;
+    y = (float) point.y - frame.top;
+
+    if (x < 0.0f || y < 0.0f || x >= (float) m_picture.width * frame.scale || y >= (float) m_picture.height * frame.scale)
+    {
+        return false;
+    }
+
+    outX = (int) (x / (frame.scale * m_view.GetZoom (key)) + m_view.GetOriginX (key));
+    outY = (int) (y / (frame.scale * m_view.GetZoom (key)) + m_view.GetOriginY (key));
+
+    return outX < m_picture.width && outY < m_picture.height;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  WizardryJoinPanel::GetMapTipAt
+//
+////////////////////////////////////////////////////////////////////////////////
+
+const PictureTip * WizardryJoinPanel::GetMapTipAt (POINT point) const
+{
+    int  x = 0;
+    int  y = 0;
+
+
+
+    return HitTestMap (point, x, y) ? m_map.GetTipAt (x, y) : nullptr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  WizardryJoinPanel::SetOutline
+//
+//  The square under the pointer is outlined, as in the preview.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void WizardryJoinPanel::SetOutline (POINT point)
+{
+    int  x = 0;
+    int  y = 0;
+
+
+
+    m_outline = RECT();
+
+    if (HitTestMap (point, x, y) && m_map.GetTipAt (x, y) != nullptr)
+    {
+        m_outline.left   = m_map.tipLeft + (x - m_map.tipLeft) / m_map.tipCell * m_map.tipCell;
+        m_outline.top    = m_map.tipTop  + (y - m_map.tipTop)  / m_map.tipCell * m_map.tipCell;
+        m_outline.right  = m_outline.left + m_map.tipCell;
+        m_outline.bottom = m_outline.top  + m_map.tipCell;
+    }
 }
 
 
@@ -109,7 +273,8 @@ void WizardryJoinPanel::Paint (IDxuiPainter & painter, IDxuiTextRenderer & text,
 {
     DxuiPanel::Paint (painter, text, theme);
 
-    PaintMap (text, theme);
+    PaintMap    (text, theme);
+    PaintLegend (text, theme);
 }
 
 
@@ -120,42 +285,187 @@ void WizardryJoinPanel::Paint (IDxuiPainter & painter, IDxuiTextRenderer & text,
 //
 //  WizardryJoinPanel::PaintMap
 //
-//  The picture as the preview pane draws one, in the middle of its place and
-//  small enough for its width and height, and the ping over it.
+//  The picture as the preview pane draws one: a zoomed one is larger,
+//  shifted by its origin, and clipped to the place it has at its normal
+//  size. The outline and the ping are over it.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void WizardryJoinPanel::PaintMap (IDxuiTextRenderer & text, const IDxuiTheme & theme) const
 {
-    HRESULT  hr     = S_OK;
-    float    place  = (float) (m_mapPlace.right - m_mapPlace.left);
-    float    room   = (float) (m_mapPlace.bottom - m_mapPlace.top);
-    float    width  = place;
-    float    scale  = 0.0f;
-    float    left   = 0.0f;
-    float    top    = 0.0f;
+    HRESULT                hr         = S_OK;
+    DxuiPictureMap::Frame  frame;
+    DxuiPictureMap::Key    key        = GetMapKey();
+    float                  drawnScale = 0.0f;
+    float                  left       = 0.0f;
+    float                  top        = 0.0f;
 
 
 
-    if (m_picture.bgra.empty() || place <= 0.0f || room <= 0.0f)
+    if (!GetMapFrame (frame) || m_picture.bgra.size() < (size_t) m_picture.width * (size_t) m_picture.height)
     {
         return;
     }
 
-    width = (std::min) (place, room * (float) m_picture.width / (float) m_picture.height);
-    scale = DxuiTextPictures::GetPictureScale (m_picture, width, m_scaler.ToPxf (1.0f));
-    left  = (float) m_mapPlace.left + (place - (float) m_picture.width * scale) / 2.0f;
-    top   = (float) m_mapPlace.top + (room - (float) m_picture.height * scale) / 2.0f;
+    drawnScale = frame.scale * m_view.GetZoom (key);
+    left       = frame.left - m_view.GetOriginX (key) * drawnScale;
+    top        = frame.top  - m_view.GetOriginY (key) * drawnScale;
 
-    DxuiTextPictures::PaintPicture (text, m_picture, left, top, width, m_scaler.ToPxf (1.0f));
-
-    hr = text.PushClipRect (left, top, (float) m_picture.width * scale, (float) m_picture.height * scale);
+    hr = text.PushClipRect (frame.left, frame.top, (float) m_picture.width * frame.scale, (float) m_picture.height * frame.scale);
     IGNORE_RETURN_VALUE (hr, S_OK);
 
-    m_ping.PaintPing (text, theme, m_scaler, m_picture.pingX, m_picture.pingY, left, top, scale);
+    hr = text.DrawFramebuffer (m_picture.bgra.data(), m_picture.width, m_picture.height, left, top, (float) m_picture.width * drawnScale, (float) m_picture.height * drawnScale);
+    IGNORE_RETURN_VALUE (hr, S_OK);
+
+    PaintOutline (text, theme, left, top, drawnScale);
+    m_view.PaintPing (text, theme, m_scaler, m_picture.pingX, m_picture.pingY, left, top, drawnScale);
 
     hr = text.PopClipRect();
     IGNORE_RETURN_VALUE (hr, S_OK);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  WizardryJoinPanel::PaintOutline
+//
+//  Four edges around the square under the pointer, with the map's top left
+//  at `left` and `top`.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void WizardryJoinPanel::PaintOutline (IDxuiTextRenderer & text, const IDxuiTheme & theme, float left, float top, float scale) const
+{
+    HRESULT                              hr     = S_OK;
+    float                                stroke = m_scaler.ToPxf (2.0f);
+    float                                x      = left + (float) m_outline.left * scale - stroke;
+    float                                y      = top  + (float) m_outline.top  * scale - stroke;
+    float                                w      = (float) (m_outline.right - m_outline.left) * scale + 2.0f * stroke;
+    float                                h      = (float) (m_outline.bottom - m_outline.top) * scale + 2.0f * stroke;
+    std::array<std::array<float, 4>, 4>  edges  = { { { x, y, w, stroke }, { x, y + h - stroke, w, stroke }, { x, y, stroke, h }, { x + w - stroke, y, stroke, h } } };
+
+
+
+    if (IsRectEmpty (&m_outline))
+    {
+        return;
+    }
+
+    for (const std::array<float, 4> & edge : edges)
+    {
+        hr = text.FillRect (edge[0], edge[1], edge[2], edge[3], theme.Accent());
+        IGNORE_RETURN_VALUE (hr, S_OK);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  WizardryJoinPanel::PaintLegend
+//
+//  The legend's entries under the map, kLegendColumns to a row, each with an
+//  outlined swatch of its color, then the line about the zoom.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void WizardryJoinPanel::PaintLegend (IDxuiTextRenderer & text, const IDxuiTheme & theme) const
+{
+    HRESULT                hr     = S_OK;
+    DxuiPictureMap::Frame  frame;
+    DxuiFontHandle         font   = theme.BodyFont();
+    uint32_t               argb   = theme.TextColor (DxuiTextRole::Muted);
+    float                  line   = m_scaler.ToPxf ((float) kLegendLineDip);
+    float                  swatch = m_scaler.ToPxf ((float) kSwatchDip);
+    float                  edge   = (std::max) (1.0f, m_scaler.ToPxf (1.0f));
+    float                  left   = (float) m_mapPlace.left;
+    float                  width  = (float) (m_mapPlace.right - m_mapPlace.left);
+    float                  cell   = width / (float) kLegendColumns;
+    float                  top    = (float) m_mapPlace.bottom - (float) (CountLegendRows() + 1) * line;
+
+
+
+    if (!GetMapFrame (frame))
+    {
+        return;
+    }
+
+    font.sizeDip = m_scaler.ToPxf (font.sizeDip);
+
+    for (size_t i = 0; i < m_legend.runs.size(); i++)
+    {
+        const Run  & entry = m_legend.runs[i];
+        float        x     = left + (float) (i % kLegendColumns) * cell;
+        float        y     = top  + (float) (i / kLegendColumns) * line;
+        float        inset = (line - swatch) / 2.0f;
+
+        hr = text.FillRect (x, y + inset, swatch, swatch, theme.Border());
+        IGNORE_RETURN_VALUE (hr, S_OK);
+
+        hr = text.FillRect (x + edge, y + inset + edge, swatch - 2.0f * edge, swatch - 2.0f * edge, entry.swatch);
+        IGNORE_RETURN_VALUE (hr, S_OK);
+
+        hr = text.DrawString (entry.text.c_str(), x + swatch + inset, y, cell - swatch - inset, line, argb, font, DxuiTextHAlign::Left, DxuiTextVAlign::Center, false);
+        IGNORE_RETURN_VALUE (hr, S_OK);
+    }
+
+    hr = text.DrawString (L"Use Ctrl+scroll to zoom", left, (float) m_mapPlace.bottom - line, width, line, argb, font, DxuiTextHAlign::Center, DxuiTextVAlign::Center, false);
+    IGNORE_RETURN_VALUE (hr, S_OK);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  WizardryJoinPanel::OnMapMouse
+//
+//  Ctrl with the wheel zooms the map around the pointer, and a drag that
+//  starts on it pans it wherever the pointer goes.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool WizardryJoinPanel::OnMapMouse (const DxuiMouseEvent & ev)
+{
+    DxuiPictureMap::Frame  frame;
+    POINT                  point = ev.positionDip;
+    int                    x     = 0;
+    int                    y     = 0;
+    bool                   isOn  = m_picture.zoom && HitTestMap (point, x, y) && GetMapFrame (frame);
+    bool                   taken = false;
+
+
+
+    if (ev.kind == DxuiMouseEventKind::Wheel && ev.ctrl && !ev.wheelHorizontal && isOn)
+    {
+        m_view.Zoom (GetMapKey(), frame, point, ev.wheelDelta);
+        taken = true;
+    }
+    else if (ev.kind == DxuiMouseEventKind::Down && ev.button == DxuiMouseButton::Left && isOn)
+    {
+        m_view.StartPan (GetMapKey(), point);
+        taken = true;
+    }
+    else if (ev.kind == DxuiMouseEventKind::Move && m_view.IsPanning() && GetMapFrame (frame))
+    {
+        m_view.Pan (frame, point);
+        taken = true;
+    }
+    else if (ev.kind == DxuiMouseEventKind::Up && m_view.IsPanning())
+    {
+        m_view.EndPan();
+        taken = true;
+    }
+
+    SetOutline ((ev.kind == DxuiMouseEventKind::Leave) ? POINT { -1, -1 } : point);
+
+    return taken;
 }
 
 
@@ -179,9 +489,20 @@ bool WizardryJoinPanel::OnMouse (const DxuiMouseEvent & ev)
 
 
 
+    if (!m_parts.list->IsInteracting() && OnMapMouse (ev))
+    {
+        taken = true;
+    }
+
     if (m_onMouse)
     {
         m_onMouse (ev);
+    }
+
+    if (taken)
+    {
+        m_parts.list->SetHoveredRow (-1);
+        return true;
     }
 
     if (!m_parts.list->IsInteracting() && ev.kind != DxuiMouseEventKind::Leave && !PtInRect (&bounds, point))
@@ -263,8 +584,15 @@ bool WizardryJoinPanel::OnDescendantKey (const DxuiKeyEvent & ev)
 LPCWSTR WizardryJoinPanel::GetCursorForPoint (POINT clientPx) const
 {
     RECT  bounds = m_parts.list->GetBounds();
+    int   x      = 0;
+    int   y      = 0;
 
 
+
+    if (m_view.IsPanning() || (m_picture.zoom && HitTestMap (clientPx, x, y)))
+    {
+        return IDC_SIZEALL;
+    }
 
     if (PtInRect (&bounds, clientPx))
     {
@@ -440,7 +768,7 @@ void WizardryJoinDialog::SelectParty (int row)
 
     hasMap = m_session->MakePartyMap (party.members.front(), map, noMap);
 
-    m_body->SetMap     (std::move (map));
+    m_body->SetMap     (std::move (map), m_session->MakeMapLegend());
     m_noMap.SetText    (noMap);
     m_noMap.SetVisible (!hasMap);
     m_reason.SetText   (party.reason);
@@ -483,23 +811,32 @@ bool WizardryJoinDialog::OnListKey (WPARAM vk)
 //
 //  WizardryJoinDialog::ShowTip
 //
-//  With the pointer over a cell cut short, the tip has the whole text.
+//  With the pointer over a square of the map, the square's tip. Over a cell
+//  cut short, the tip has the whole text.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void WizardryJoinDialog::ShowTip (const DxuiMouseEvent & ev)
 {
-    int64_t       now    = (int64_t) GetTickCount64();
-    RECT          bounds = m_list.GetBounds();
-    POINT         pt     = { ev.positionDip.x, ev.positionDip.y };
-    RECT          cell   = {};
-    std::wstring  full;
-    int           row    = -1;
+    int64_t             now    = (int64_t) GetTickCount64();
+    RECT                bounds = m_list.GetBounds();
+    POINT               pt     = { ev.positionDip.x, ev.positionDip.y };
+    RECT                cell   = {};
+    std::wstring        full;
+    int                 row    = -1;
+    const PictureTip  * square = m_body->GetMapTipAt (pt);
 
 
 
     if (ev.kind != DxuiMouseEventKind::Move)
     {
+        m_tip.RequestHide (now);
+        return;
+    }
+
+    if (square != nullptr && !square->lines.empty())
+    {
+        ShowMapTip (*square, pt);
         return;
     }
 
@@ -515,7 +852,44 @@ void WizardryJoinDialog::ShowTip (const DxuiMouseEvent & ev)
     }
 
     OffsetRect (&cell, bounds.left, bounds.top);
-    m_tip.RequestShow (cell, full, now);
+    m_tip.SetFollowPointer (false);
+    m_tip.SetSwatches      ({});
+    m_tip.RequestShow      (cell, full, now);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  WizardryJoinDialog::ShowMapTip
+//
+//  A line for each thing on the square, with a swatch of the color the map
+//  draws it in, as the preview has.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void WizardryJoinDialog::ShowMapTip (const PictureTip & tip, POINT point)
+{
+    std::wstring                    text;
+    std::vector<DxuiTooltipSwatch>  swatches;
+
+
+
+    for (size_t i = 0; i < tip.lines.size(); i++)
+    {
+        if (tip.lines[i].first != 0)
+        {
+            swatches.push_back (DxuiTooltipSwatch { (int) i, tip.lines[i].first });
+        }
+
+        text += (i > 0 ? L"\n" : L"") + tip.lines[i].second;
+    }
+
+    m_tip.SetFollowPointer           (true);
+    m_tip.SetSwatches                (swatches);
+    m_tip.RequestShowNowBelowPointer (point, text, (int64_t) GetTickCount64());
 }
 
 

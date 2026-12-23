@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Pch.h"
+#include "FileTypes/WizardryText.h"
 #include "FileTypes/WizardryVolume.h"
 #include "Machines/Apple2/Common/ProDosSkeleton.h"
 #include "WizardryScenarioBuilder.h"
@@ -17,6 +18,7 @@
 //  experience table needs: the side number, the directory of a 1,600-block
 //  volume, SYSTEM.RELOC with the game's segments for side A and one for side
 //  B, and DRAGON.DATA's header and zone 7. The amounts are the game's.
+//  PutItemNames adds item names to any 140K disk.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -86,6 +88,51 @@ public:
                 PutWord (disk, block, at,     s_kAmounts[kind][entry] % 10000);
                 PutWord (disk, block, at + 2, s_kAmounts[kind][entry] / 10000);
             }
+        }
+    }
+
+
+    //  A string in the game's text: its length, then its characters, each a
+    //  code of 8 bits from the top of its byte.
+    static void PutText (std::vector<Byte> & disk, int block, size_t & ioAt, const std::string & text)
+    {
+        std::string  symbols = (char) text.size() + text;
+
+        for (char symbol : symbols)
+        {
+            int  code = 0;
+
+            for (int bit = 0; bit < 8; bit++)
+            {
+                code |= (((Byte) symbol >> bit) & 1) << (7 - bit);
+            }
+
+            PutByte (disk, block, ioAt++, code);
+        }
+    }
+
+
+    //  Item names, each an unknown name and a true one, in the first text
+    //  block, and a tree whose 256 leaves are all 8 levels down.
+    static void PutItemNames (std::vector<Byte> & disk, const std::vector<std::pair<std::string, std::string>> & items)
+    {
+        constexpr int  kNodes = 255;
+        size_t         at     = 0;
+
+        for (int node = 0; node < kNodes; node++)
+        {
+            int   child  = 2 * node + 1;
+            bool  isLeaf = child >= kNodes;
+
+            PutByte (disk, WizardryText::kTreeBlock, (size_t) node,                                isLeaf ? 3 : 0);
+            PutByte (disk, WizardryText::kTreeBlock, WizardryText::kTableBytes + (size_t) node,     isLeaf ? child + 1 - kNodes : child + 1);
+            PutByte (disk, WizardryText::kTreeBlock, 2 * WizardryText::kTableBytes + (size_t) node, isLeaf ? child - kNodes : child);
+        }
+
+        for (const auto & [unknown, name] : items)
+        {
+            PutText (disk, WizardryText::kFirstTextBlock, at, unknown);
+            PutText (disk, WizardryText::kFirstTextBlock, at, name);
         }
     }
 

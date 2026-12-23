@@ -42,6 +42,7 @@ public:
     static constexpr int     kMembersMin  = 1;
     static constexpr int     kMembersMax  = 9;
     static constexpr size_t  kNameBytes   = 16;
+    static constexpr int     kLevelSide   = 20;
 
     //  A group of summoned monsters: how many, the monster's number, and the
     //  game's text for it, singular for one monster and plural for more, with
@@ -73,8 +74,15 @@ public:
     bool  IsFree   () const          { return !isUsed; }
     bool  HasGroup (int group) const { return groups[group].monster >= 0; }
 
+    //  Whether the place is a square of a maze level.
+    bool  IsInMaze () const          { return level >= 1 && east >= 0 && east < kLevelSide && north >= 0 && north < kLevelSide; }
+
     //  Where Werdna is, as the game displays it: 9 East 10 North 10 Down.
-    std::wstring  GetPositionText () const;
+    //  GetPlaceText is a square of the maze. GetPositionText also has the
+    //  facing, unless GetFacingText is empty.
+    static std::wstring  GetPlaceText    (int east, int north, int level);
+    std::wstring         GetFacingText   () const;
+    std::wstring         GetPositionText () const;
 
     //  Each group as the game lists it, as Skeletons (7), or None.
     std::wstring  GetGroupsText   () const;
@@ -82,6 +90,9 @@ public:
     //  Werdna's items by name, or by number without the game's messages, and
     //  which are equipped, or None.
     std::wstring  GetItemsText    (const WizardryMessages & messages) const;
+
+    //  The same items, one on each line, or empty with none.
+    std::wstring  GetItemsList    (const WizardryMessages & messages) const;
 
     //  A group's text as the game writes it: the length and the characters,
     //  over the bytes of the text before it.

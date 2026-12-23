@@ -20,8 +20,8 @@ These tasks block every story.
 - [x] T003 [P] Write tests in `UnitTest/FileTypes/WizardryCharacterTests.cpp`, using `UnitTest/FileTypes/WizardryScenarioBuilder.h` and a synthetic 246-byte Wizardry V record built from the R-010 values (ALPHA: attributes 16, 8, 5, 8, 8, 9; password `SECRET1`). Cover decode of every field in data-model.md, an encode round trip, and an encode that changes one field and leaves every other byte of the 208-byte record identical. Also cover an attribute encode that keeps the other bits of each packed word
 - [x] T004 Implement `WizardryCharacter` decode and encode in `CassoEmuCore/FileTypes/WizardryCharacter.cpp`, with a layout per game:
   - Wizardry I to III, 208 bytes (research.md R-001): name 0, password 16, in-maze 32, race 34, class 36, age 38, status 40, alignment 42, attributes 44, gold 52, item count 58, items 60, experience 124, highest level 130, level 132, hit points 134 and 136, location 200.
-  - Wizardry V, 246 bytes (R-010): name 0, password 16, race 32, class 34, alignment 36, status 40, age 42, attributes 44, gold 52, item count 58, items 60, experience 92, level 100, hit points 102 and 104, with no maze fields.
-  - Upper-case the password on encode for Wizardry V only.
+  - Wizardry V, 246 bytes (R-010): name 0, password 16, race 32, class 34, alignment 36, status 40, age 42, attributes 44, gold 52, item count 58, items 60, experience 92, level 100, hit points 102 and 104. T069 added the maze fields.
+  - Convert a new password on encode as the game reads it from the keyboard. T086 corrected this to Wizardry III and V.
   - Share `WizardryScenario::ReadWord`, `ReadString`, and `ReadAmount`, and add matching write helpers there
 - [x] T005 [P] Write rule tests in `UnitTest/FileTypes/WizardryCharacterTests.cpp`:
   - The alignments allowed per class: "Fighter and Mage any; Priest not Neutral; Thief not Good; Bishop not Neutral; Samurai not Evil; Lord Good; Ninja Evil".
@@ -75,9 +75,9 @@ These tasks block every story.
   - Age keeps the weeks past the year.
   - A warning appears for an equipped item whose alignment doesn't match, and for an out party that would mix Good and Evil.
   - The Wizardry III alignment warning appears (FR-009).
-  - A saved alignment the class doesn't allow shows as invalid until a valid one is chosen
+  - The alignment on the disk is valid for any class (T088)
 - [x] T020 [US2] Add the field edits, validation messages, and `GetWarnings` to `CassoEmuCore/CassoExplorer/Model/RosterEditSession.cpp` (FR-004, FR-007 to FR-013, FR-017)
-- [x] T021 [US2] Add the status, alignment, level, hit point, age, gold, experience, and attribute rows, and the note area for warnings, to `CassoEmuCore/CassoExplorer/WizardryCharacterDialog.cpp`. Show invalid fields in red, and disable OK while any field is invalid
+- [x] T021 [US2] Add the status, alignment, hit point, age, gold, and attribute rows, the level and experience (read-only since T052), and the note area for warnings, to `CassoEmuCore/CassoExplorer/WizardryCharacterDialog.cpp`. Show invalid fields in red, and disable OK while any field is invalid
 - [x] T022 [US2] Commit Phase 4
 
 ## Phase 5: User Story 3, bring back a lost or deleted character (P2)
@@ -100,14 +100,14 @@ These tasks block every story.
 **Independent Test**: quickstart.md game steps 3 and 4.
 
 - [x] T027 [P] [US4] Write tests in `UnitTest/CassoExplorer/RosterEditSessionTests.cpp`:
-  - `ReturnToTown` clears the in-maze flag and all four location words.
+  - `ReturnToTown` clears the in-maze flag and the three location words. The word at 206 is the awards, and isn't written.
   - `JoinParty` copies the in-maze flag and the location from the chosen member.
-  - Join party is disabled with no member out, or when the member's square already has six characters.
+  - Join party is disabled with no member out, or when the party is full: five characters in the room in Wizardry I, II, and III (T100), or six in Wizardry V.
   - The note text depends on the game (FR-014, FR-015).
   - Both actions are disabled for Wizardry V (R-010) until T070
 - [x] T028 [US4] Implement `ReturnToTown`, `JoinParty`, and `outMembers` in `CassoEmuCore/CassoExplorer/Model/RosterEditSession.cpp` (research.md R-005)
-- [x] T029 [US4] Add the Location row, the Return to town button, and the Join party... picker, grouped by square, to `CassoEmuCore/CassoExplorer/WizardryCharacterDialog.cpp`
-- [ ] T030 [US4] Run quickstart.md game step 4 on a Wizardry II copy. Record whether the Apple II release has the restart, in `specs/061-wizardry-character-editor/research.md` R-005, and adjust the note text in T028
+- [x] T029 [US4] Add the Location row, the Return to town button, and the Join party... button to `CassoEmuCore/CassoExplorer/WizardryCharacterDialog.cpp`. The button opens the dialog from T077
+- [ ] T030 [US4] Run quickstart.md game step 4 on a Wizardry II copy. Record whether the Apple II release has the restart, in `specs/061-wizardry-character-editor/research.md` R-005, and adjust the note text in T028. T087 corrected the note from the game's p-code, which has no restart. **Blocked** on 2026-12-22: the available images aren't a Wizardry II boot disk and a factory scenario master. The captures needed are in R-016
 - [x] T031 [US4] Commit Phase 6
 
 ## Phase 7: User Story 5, know when editing is not possible (P3)
@@ -124,8 +124,8 @@ These tasks block every story.
 
 - [ ] T035 Show the owner every new UI string: the button, tooltips, dialog labels, notes, and messages, and apply the changes before the first push
 - [ ] T036 Walk the whole dialog with Tab, Shift+Tab, the access keys, Enter, and Esc, with no mouse, in a Debug build (FR-023)
-- [ ] T037 Run every quickstart.md step on copies of the Wizardry I and II captures and the Wizardry V test save
-- [ ] T038 [P] Add a CHANGELOG.md entry, after the owner approves the UI text
+- [ ] T037 Run every quickstart.md step on copies of the disks for each game. On 2026-12-22 the game steps were run for Wizardry I, III, IV, and V, with the edits made through the editor's model in a harness (R-016). Remaining: the Explorer steps in the dialogs themselves, the previews of Wizardry IV and of the age in Wizardry I to III, and every Wizardry II step (T030)
+- [ ] T038 [P] Add a CHANGELOG.md entry. The entry is in the Unreleased section. Remaining: compare it with the UI text the owner approves in T035
 - [x] T039 Run `scripts/CheckStyle.ps1 -Mode Tree`, the analysis build, and the full unit tests, then commit
 
 ## Phase 9: User Story 8, undo changes to one character (P3)
@@ -145,17 +145,17 @@ These tasks block every story.
 
 ## Phase 11: User Story 6, level a character up or down (P2)
 
-- [x] T049 [P] [US6] Write tests in `UnitTest/CassoExplorer/RosterEditSessionTests.cpp` for `BuildLevelPlan (edit, experience)` and `ApplyLevelPlan`: level from experience, the hit point range and default, spell points, new spells checked with one per castable spell level guaranteed, the highest level kept on a lower level, hit points left limited, attribute rolls per level gained that repeat for the same slider position, removal of those rolls, declines below the starting level, overrides, and the Vitality floor (FR-025 to FR-029)
+- [x] T049 [P] [US6] Write tests in `UnitTest/CassoExplorer/RosterEditSessionTests.cpp` for `BuildLevelPlan (edit, experience)` and `ApplyLevelPlan`: level from experience, the hit point range and default, spell points, new spells, the highest level kept on a lower level, hit points left limited, attribute rolls per level gained that repeat for the same slider position, removal of those rolls, declines below the starting level, overrides, and the Vitality floor (FR-025 to FR-029). T078 replaced the choice of new spells with the game's rolls
 - [x] T050 [US6] Implement `LevelPlan`, `BuildLevelPlan`, and `ApplyLevelPlan` in `CassoEmuCore/CassoExplorer/Model/RosterEditSession.cpp`
 - [x] T051 [US6] Build `WizardryLevelDialog` in `CassoEmuCore/CassoExplorer/WizardryLevelDialog.cpp`: the experience slider, level, hit point range and value, spell points, the new spells, the attributes with +n and -n changes in the theme's good and bad colors and an override for each, and Reroll, keyboard accessible
-- [x] T052 [US6] Make level and experience read-only in `WizardryCharacterDialog`, beside a Level... button, and remove the level spinner
-- [ ] T053 [US6] Run a level change on a copy of the Wizardry I capture and compare the game's character screen (SC-007)
+- [x] T052 [US6] Make level and experience read-only in `WizardryCharacterDialog`, beside a "Level up..." button, and remove the level spinner
+- [x] T053 [US6] Run a level change on a copy of the Wizardry I capture and compare the game's character screen (SC-007). Two characters raised to level 3 matched on 2026-12-22 (R-016)
 - [x] T054 [US6] Commit Phase 11
 
 ## Phase 12: User Story 7, see spells and class abilities (P3)
 
 - [x] T055 [P] [US7] Write tests for the session's spell point lines, known spells, Spell book checks, swings, and abilities text (FR-030 to FR-033)
-- [x] T056 [US7] Add the Mage and Priest spell point lines, the known-spells list (Spell, Meaning, Kind, Level, Roll, Effect), swings per round, and class abilities to `WizardryCharacterDialog`
+- [x] T056 [US7] Add the Mage and Priest spell point lines, the line of known spells, swings per round, and class abilities to `WizardryCharacterDialog`
 - [x] T057 [US7] Build `WizardrySpellBookDialog` in `CassoEmuCore/CassoExplorer/WizardrySpellBookDialog.cpp`: every spell of the game with all details and a check for each known spell
 - [x] T058 [US7] Commit Phase 12
 
@@ -199,7 +199,7 @@ These tasks block every story.
 - [x] T096 [US9] List the summoned groups, the position, and the count of free slots in `CassoEmuCore/FileTypes/WizardryRoster.cpp`, and enable the button for `WERDNA.DATA`. Add tests (FR-039, FR-040)
 - [x] T097 [US9] Edit, validate, heal, copy, and free slots in `CassoEmuCore/CassoExplorer/Model/WizardrySlotSession.cpp`, with tests of the bytes written (FR-041 to FR-045)
 - [x] T098 [US9] Build `WizardrySlotDialog` and `WizardrySlotCopyDialog` in `CassoEmuCore/CassoExplorer/`, and open them from `ExplorerProperties` (FR-040 to FR-044)
-- [ ] T099 [US9] Edit, copy, and free Wizardry IV slots on a copy of a disk, load them in the game, and compare its screens with the editor (R-015)
+- [x] T099 [US9] Edit, copy, and free Wizardry IV slots on a copy of a disk, load them in the game, and compare its screens with the editor (R-015). Run on 2026-12-22, along with Restore to health. T112 has the checks that weren't part of it
 - [x] T100 [US4] Decline Join party in `CassoEmuCore/CassoExplorer/Model/RosterEditSession.cpp` when the room has five characters that Inspect would list, with the room from `WizardryScenario::FindRoom`. Add tests for Wizardry I, II, and III (FR-015a)
 - [x] T101 [US4] Warn when Join party mixes Good and Evil, in `CassoEmuCore/CassoExplorer/Model/RosterEditSession.cpp`, with tests (FR-009)
 - [x] T102 [US4] Display "In a party" for the in-maze flag with no maze level, in the preview, the location and its tooltip, and the list groups, with tests (FR-015b)
@@ -207,19 +207,52 @@ These tasks block every story.
 - [x] T104 [US9] Separate a game saved at level 0 from a free slot in `CassoEmuCore/FileTypes/WizardrySaveSlot.cpp`, and list it in the preview and the editor. Add tests of the listing, the copy question, and Free slot (FR-039, FR-040, FR-043, FR-044)
 - [x] T105 [US9] Make Wizardry IV's priest spell points read-only, and display them only for a slot with some, with a test (FR-041)
 - [x] T106 [US9] Record the results of the Wizardry IV check in the game in `specs/061-wizardry-character-editor/research.md` R-015
-- [x] T107 [US9] Write the singular or plural of a group's name with a count changed between one and more than one, in `CassoEmuCore/CassoExplorer/Model/WizardrySlotSession.cpp`, and decline the count when no slot has that form. Add tests (FR-041a)
+- [x] T107 [US9] Match a group's text to an edited count in `CassoEmuCore/CassoExplorer/Model/WizardrySlotSession.cpp`, with tests. T109 has the final design: the text is from the game's message file, and the counts are read-only when that file can't be read (FR-041a)
 - [x] T108 [US9] Decode Wizardry IV's `ASCII.KRN` in `CassoEmuCore/FileTypes/WizardryMessages.cpp`, and read a file's blocks on side A in `CassoEmuCore/FileTypes/WizardryVolume.cpp`. Add tests with invented text and damaged data (R-015)
-- [x] T109 [US9] Write a group's name from the game's messages with every edited count in `CassoEmuCore/CassoExplorer/Model/WizardrySlotSession.cpp`, and remove the copy from another slot. Add tests of both forms, the correction of a wrong name, and a disk with no messages (FR-041a)
+- [x] T109 [US9] Write a group's name from the game's messages with every edited count in `CassoEmuCore/CassoExplorer/Model/WizardrySlotSession.cpp`, and make the counts read-only when the messages can't be read. Remove the copy of a name from another slot. Add tests of both forms, the correction of a wrong name, and a disk with no messages (FR-041a)
 - [x] T110 [US9] List Wizardry IV's items by name in the editor and the preview, with tests (FR-039, FR-041)
 - [x] T111 [US9] Compare the keys, position, and facing with an unused slot's before a level 0 slot is listed as free, in `CassoEmuCore/FileTypes/WizardrySaveSlot.cpp`, with tests (FR-040)
-- [ ] T066 Raise a Wizardry V character's level in the game and compare it with the Level dialog, and check the priest spells and spell points of a Priest's record against the game. Quit in the maze on level 2 or below and confirm the location word, then use Return to town and Join party on that save.
+- [ ] T112 [US9] In Wizardry IV, load a slot after an edit of a group's count and compare the group's text, load a save from a level other than "10 Down" and compare the position, and compare the Explorer preview with the game (R-015)
+- [x] T113 [US9] Find the format of Wizardry IV's maze levels and compare it with the game's screenshots (R-017)
+- [x] T114 [US9] Read Wizardry IV's levels from the other disk sides, in `CassoEmuCore/FileTypes/WizardryMaze.cpp` and `WizardryVolume.cpp`, with tests (FR-039a)
+- [x] T115 [US9] Add the maps and the saved games' squares to the preview, in `CassoEmuCore/FileTypes/WizardryRoster.cpp` and `WizardryScenario.cpp`, with tests (FR-039a)
+- [x] T116 [US9] Read the other sides on the preview's background thread for `WERDNA.DATA`, in `CassoEmuCore/CassoExplorer/Browser/Preview/DiskImagePreviewer.cpp`, with a test (FR-036, FR-039a)
+- [ ] T117 [US9] Look at the Wizardry IV maps in Casso Explorer, and compare a level other than "10 Down" with the game (R-017)
+- [x] T118 [US2] Accept a value that is the same as on the disk in Wizardry I, II, III, and V, in `CassoEmuCore/CassoExplorer/Model/RosterEditSession.cpp`, with tests (FR-045)
+- [x] T119 Read the item names and the maze sides for `PLAYER.DATA` selected inside a disk image, in `CassoEmuCore/CassoExplorer/Browser/Preview/DiskImagePreviewer.cpp`, with a test (FR-016b)
+- [x] T120 Add "Out, in the maze" and the red names of the dead to the Wizardry V preview, in `CassoEmuCore/FileTypes/WizardryRoster.cpp`, with tests (FR-016b)
+- [x] T121 Look for an equipped character on the Wizardry V test disks. None has one, so Wizardry V's items have no states (R-010)
+- [x] T122 [US1] Add the Items row to the character dialog, with `RosterEditSession::GetItemsText` and tests (FR-016a)
+- [x] T123 Remove messages, fields, and parameters the dialogs don't use, and correct the caption of the message box for an unreadable `WERDNA.DATA`
+- [ ] T124 Equip an item on a Wizardry V character in the game, save, and compare the item's flags. If bit 0 is set, add the equipped state to the preview and the editor (R-010)
+- [ ] T125 Look at the Items row in Casso Explorer for a character with eight items, and check that the dialog's sections fit
+- [x] T126 Mark every party out in the maze on the preview's maps, with numbered lines and circles for more than one and the members in the tooltip, in `CassoEmuCore/FileTypes/WizardryScenario.cpp` and `CassoEmuCore/FileTypes/WizardryRoster.cpp`, with tests (FR-038a)
+- [x] T127 Add the preview's tooltips, legend, and zoom to the map in `CassoEmuCore/CassoExplorer/WizardryJoinDialog.cpp`, and its legend and members to `CassoEmuCore/CassoExplorer/Model/RosterEditSession.cpp`, with tests (FR-015)
+- [x] T128 [US9] Add the race, class, and alignment to the Wizardry IV preview, and the age to its narrow form, in `CassoEmuCore/FileTypes/WizardryRoster.cpp`, with tests (FR-039)
+- [x] T129 [US9] List Werdna's spells in `CassoEmuCore/CassoExplorer/WizardrySlotDialog.cpp`, with names from `CassoEmuCore/FileTypes/WizardryMessages.cpp` and tests (FR-041)
+- [ ] T130 Look at the Join party dialog's map, legend, and zoom, and at the spells line and "All spells..." in the saved games dialog, in Casso Explorer
+- [x] T131 Find the meaning of each award in Wizardry I, II, and III, and the offsets of Wizardry V's marks and deaths (R-018)
+- [x] T132 [US2] Display the awards, and Wizardry V's marks and deaths, read-only in `CassoEmuCore/CassoExplorer/WizardryCharacterDialog.cpp` and the previews, with tests of the text and that an edit doesn't write them (FR-046)
+- [x] T133 [US2] Warn of a Wizardry III character without the descendant mark in `CassoEmuCore/CassoExplorer/Model/RosterEditSession.cpp`, with a test for each game (FR-046)
+- [x] T134 Add "All items..." to `CassoEmuCore/CassoExplorer/WizardryCharacterDialog.cpp` and `CassoEmuCore/CassoExplorer/WizardrySlotDialog.cpp`, with tests of the text (FR-016a, FR-041)
+- [ ] T135 Look at the awards row and "All items..." in both dialogs in Casso Explorer, and check that the sections fit
+- [x] T136 Correct the four spell names cut to eight letters in `CassoEmuCore/FileTypes/WizardrySpells.cpp`, from the names on the disks, with a test (R-012)
+- [x] T137 Decode the special squares and zones of Wizardry V's levels, with the evidence for each kind (R-019)
+- [x] T138 Read the stairs and special squares in `CassoEmuCore/FileTypes/WizardryMaze.cpp`, with tests from sides built in memory (FR-038b)
+- [x] T139 Draw them in the maps, legend, and tooltips in `CassoEmuCore/FileTypes/WizardryScenario.cpp`, with tests for the preview and the Join party dialog (FR-038b)
+- [x] T140 Compare the decoded squares of the eight real sides with a separate script's (R-019)
+- [ ] T141 Look at a Wizardry V map's stairs, special squares, and legend in Casso Explorer
+- [x] T142 Skip Wizardry IV's sides when finding a Wizardry V level in `CassoEmuCore/FileTypes/WizardryMaze.cpp`, with tests for both orders of the sides in the folder (R-013)
+- [ ] T066 Compare Wizardry V with the Level dialog and with the maze location word (R-013, R-016)
+  - Done on 2026-12-22: planned levels 3 and 4 matched the game's sheets, and the experience for the next level. The spells and spell points of a Priest and a Bishop matched. Two characters gained level 2 in the game. Return to town and Join party worked on a save from level 1.
+  - Remaining: raise a character in the game and compare the gains with the Level dialog's ranges for that character. Quit in the maze on level 2 or below, confirm the location word, and use Return to town and Join party on that save
 
 ## Dependencies
 
 - Phase 2 blocks every story.
 - US1 builds the session, the dialog, the button, and the opener, so US2 to US5 depend on it.
 - US2, US3, US4, and US5 are independent of each other after US1.
-- T030 needs T028 and a Debug build.
+- T030 needs T028, a Debug build, and the Wizardry II captures in R-016.
 - Phase 10 blocks US6 and US7. US6 and US7 are independent of each other after it; both change `WizardryCharacterDialog`, so do their dialog tasks in order.
 - T035 to T038 also cover the new UI from Phases 9 to 12.
 

@@ -10,58 +10,14 @@
 //
 //  WizardrySpellGrid::SetRow
 //
-//  The focused cell moves to the other row when its row is hidden.
-//
 ////////////////////////////////////////////////////////////////////////////////
 
-void WizardrySpellGrid::SetRow (bool isMage, bool isShown, const std::array<std::wstring, WizardryCharacter::kSpellLevels> & cells)
+void WizardrySpellGrid::SetRow (bool isMage, const std::array<std::wstring, WizardryCharacter::kSpellLevels> & cells)
 {
-    RowData &  row = m_rows[isMage ? 0 : 1];
-
-
-
-    row.isShown = isShown;
-    row.cells   = cells;
-
-    if (m_focus.isValid && !m_rows[m_focus.isMage ? 0 : 1].isShown)
-    {
-        m_focus.isMage  = !m_focus.isMage;
-        m_focus.isValid = m_rows[m_focus.isMage ? 0 : 1].isShown;
-    }
+    m_rows[isMage ? 0 : 1] = cells;
 
     m_hover = Cell();
     Report();
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  WizardrySpellGrid::GetShownKinds
-//
-//  True for Mage, false for Priest, in the order the rows are drawn.
-//
-////////////////////////////////////////////////////////////////////////////////
-
-std::vector<bool> WizardrySpellGrid::GetShownKinds() const
-{
-    std::vector<bool>  kinds;
-
-
-
-    if (m_rows[0].isShown)
-    {
-        kinds.push_back (true);
-    }
-
-    if (m_rows[1].isShown)
-    {
-        kinds.push_back (false);
-    }
-
-    return kinds;
 }
 
 
@@ -79,7 +35,7 @@ std::vector<bool> WizardrySpellGrid::GetShownKinds() const
 
 int WizardrySpellGrid::GetHeightDip() const
 {
-    return kRowHeightDip * 3;
+    return kRowHeightDip * (kRows + 1);
 }
 
 
@@ -110,12 +66,12 @@ void WizardrySpellGrid::Layout (const RECT & boundsDip, const DxuiDpiScaler & sc
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-RECT WizardrySpellGrid::GetCellRect (int shownRow, int level) const
+RECT WizardrySpellGrid::GetCellRect (int gridRow, int level) const
 {
     int  rowHeight = m_scaler.ToPx (kRowHeightDip);
     int  cellsLeft = m_boundsDip.left + m_scaler.ToPx (kLabelWidthDip);
     int  cellsWide = (std::max) (0, (int) m_boundsDip.right - cellsLeft);
-    int  top       = m_boundsDip.top + shownRow * rowHeight;
+    int  top       = m_boundsDip.top + gridRow * rowHeight;
 
 
 
@@ -141,20 +97,19 @@ RECT WizardrySpellGrid::GetCellRect (int shownRow, int level) const
 
 WizardrySpellGrid::Cell WizardrySpellGrid::HitTest (POINT pt) const
 {
-    std::vector<bool>  kinds = GetShownKinds();
-    Cell               cell;
+    Cell  cell;
 
 
 
-    for (size_t row = 0; row < kinds.size(); row++)
+    for (int row = 0; row < kRows; row++)
     {
         for (int level = 0; level < WizardryCharacter::kSpellLevels; level++)
         {
-            RECT  rect = GetCellRect ((int) row + 1, level);
+            RECT  rect = GetCellRect (row + 1, level);
 
             if (PtInRect (&rect, pt))
             {
-                cell = Cell { true, kinds[row], level };
+                cell = Cell { true, IsMageRow (row), level };
             }
         }
     }
@@ -177,12 +132,11 @@ WizardrySpellGrid::Cell WizardrySpellGrid::HitTest (POINT pt) const
 
 void WizardrySpellGrid::Paint (IDxuiPainter & painter, IDxuiTextRenderer & text, const IDxuiTheme & theme)
 {
-    HRESULT            hr     = S_OK;
-    std::vector<bool>  kinds  = GetShownKinds();
-    float              font   = m_scaler.ToPxf (theme.BodyFont().sizeDip);
-    int                inset  = m_scaler.ToPx (kCellInsetDip);
-    float              radius = m_scaler.ToPxf (kCellRadiusDip);
-    auto               draw   = [&] (const std::wstring & s, const RECT & r, uint32_t argb, DxuiTextHAlign align)
+    HRESULT  hr     = S_OK;
+    float    font   = m_scaler.ToPxf (theme.BodyFont().sizeDip);
+    int      inset  = m_scaler.ToPx (kCellInsetDip);
+    float    radius = m_scaler.ToPxf (kCellRadiusDip);
+    auto     draw   = [&] (const std::wstring & s, const RECT & r, uint32_t argb, DxuiTextHAlign align)
     {
         hr = text.DrawString (s.c_str(), (float) r.left, (float) r.top, (float) (r.right - r.left), (float) (r.bottom - r.top), argb, font,
                               theme.BodyFont().face, align, DxuiTextVAlign::Center, DxuiFontWeight::Normal, false);
@@ -198,17 +152,15 @@ void WizardrySpellGrid::Paint (IDxuiPainter & painter, IDxuiTextRenderer & text,
         draw (std::format (L"{}", level + 1), GetCellRect (0, level), theme.ForegroundMuted(), DxuiTextHAlign::Center);
     }
 
-    for (size_t row = 0; row < kinds.size(); row++)
+    for (int row = 0; row < kRows; row++)
     {
-        const RowData &  data = m_rows[kinds[row] ? 0 : 1];
-
-        draw (kinds[row] ? L"Mage" : L"Priest", GetCellRect ((int) row + 1, -1), theme.ForegroundMuted(), DxuiTextHAlign::Left);
+        draw (IsMageRow (row) ? L"Mage" : L"Priest", GetCellRect (row + 1, -1), theme.ForegroundMuted(), DxuiTextHAlign::Left);
 
         for (int level = 0; level < WizardryCharacter::kSpellLevels; level++)
         {
-            RECT                  rect   = GetCellRect ((int) row + 1, level);
-            Cell                  cell   = { true, kinds[row], level };
-            const std::wstring  & value  = data.cells[(size_t) level];
+            RECT                  rect   = GetCellRect (row + 1, level);
+            Cell                  cell   = { true, IsMageRow (row), level };
+            const std::wstring  & value  = m_rows[row][(size_t) level];
             bool                  active = cell == m_hover || (m_focused && cell == m_focus);
 
             InflateRect (&rect, -inset, -inset);
@@ -275,8 +227,7 @@ bool WizardrySpellGrid::OnMouse (const DxuiMouseEvent & ev)
 
 bool WizardrySpellGrid::OnKey (const DxuiKeyEvent & ev)
 {
-    std::vector<bool>  kinds = GetShownKinds();
-    bool               taken = true;
+    bool  taken = true;
 
 
 
@@ -289,8 +240,8 @@ bool WizardrySpellGrid::OnKey (const DxuiKeyEvent & ev)
     {
         case VK_LEFT:  m_focus.level = (std::max) (0, m_focus.level - 1);                                break;
         case VK_RIGHT: m_focus.level = (std::min) (WizardryCharacter::kSpellLevels - 1, m_focus.level + 1); break;
-        case VK_UP:    m_focus.isMage = (kinds.size() > 1) ? true  : m_focus.isMage;                      break;
-        case VK_DOWN:  m_focus.isMage = (kinds.size() > 1) ? false : m_focus.isMage;                      break;
+        case VK_UP:    m_focus.isMage = true;                                                             break;
+        case VK_DOWN:  m_focus.isMage = false;                                                            break;
         default:       taken = false;                                                                     break;
     }
 
@@ -307,21 +258,17 @@ bool WizardrySpellGrid::OnKey (const DxuiKeyEvent & ev)
 //
 //  WizardrySpellGrid::OnFocusChanged
 //
-//  Focus arriving starts on the first cell of the first row shown.
+//  Focus arriving starts on the first cell of the Mage row.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void WizardrySpellGrid::OnFocusChanged (bool focused)
 {
-    std::vector<bool>  kinds = GetShownKinds();
-
-
-
     m_focused = focused;
 
-    if (focused && !m_focus.isValid && !kinds.empty())
+    if (focused && !m_focus.isValid)
     {
-        m_focus = Cell { true, kinds[0], 0 };
+        m_focus = Cell { true, true, 0 };
     }
 
     Report();

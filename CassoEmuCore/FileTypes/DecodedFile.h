@@ -161,7 +161,7 @@ struct DecodeOptions
     DiskSectorsList         otherDisks;                                // other disks of the same game, from the image's folder
     bool                    levelMaps        = true;                   // a Wizardry roster's maze maps and party line; false for a caller that reads only the characters
     bool                    drawMaps         = true;                   // false for each of those maps' size with no picture
-    bool                    areSidesPending  = false;                  // otherDisks isn't read yet, so every Wizardry V level has a heading and no map
+    bool                    areSidesPending  = false;                  // otherDisks isn't read yet, so every Wizardry IV or V level has a heading and no map
     MapsDrawnFn             onMapsDrawn;                               // called as the maps are drawn
     const IQuickDrawFonts * quickDrawFonts   = nullptr;                // the fonts a QuickDraw II picture's text is drawn in
 };

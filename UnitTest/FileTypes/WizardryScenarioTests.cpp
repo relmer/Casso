@@ -261,10 +261,133 @@ public:
         Assert::AreEqual  (std::wstring (L"Door to the east"), door->lines[1].second);
         Assert::AreNotEqual (0u, door->lines[1].first, L"and a door has its color");
 
-        Assert::AreEqual  (std::wstring (L"The party"), stairs->lines[1].second);
+        Assert::AreEqual  (std::wstring (L"The party: GANDALF"), stairs->lines[1].second);
         Assert::AreEqual  (std::wstring (L"Stairs"),    stairs->lines[2].second);
         Assert::AreEqual  (std::wstring (L"Fight zone"), fight->lines[1].second);
         Assert::IsNull    (map->GetTipAt (1, 1), L"The border has no tip");
+    }
+
+
+    //  The square at (x, y)'s center, and a point a few pixels in from its
+    //  west side, in a map RenderLevel drew.
+    static uint32_t Pixel (const std::vector<uint32_t> & bgra, int width, int x, int y, int dx, int dy)
+    {
+        constexpr int  kCell   = 24;
+        constexpr int  kBorder = 4;
+
+        return bgra[(size_t) (kBorder + (19 - y) * kCell + dy) * (size_t) width + (size_t) (kBorder + x * kCell + dx)];
+    }
+
+
+    static void PutCharacter (std::vector<Byte> & bytes, int index, const char * name, int x, int y, int level)
+    {
+        size_t  at = WizardryScenarioBuilder::kCharacterBlock * WizardryScenario::kBlockBytes + (size_t) index * WizardryScenario::kCharacterBytes;
+
+
+
+        WizardryScenarioBuilder::PutString (bytes, at, name);
+        WizardryScenarioBuilder::PutWord   (bytes, at + 40,  5);
+        WizardryScenarioBuilder::PutWord   (bytes, at + 200, x);
+        WizardryScenarioBuilder::PutWord   (bytes, at + 202, y);
+        WizardryScenarioBuilder::PutWord   (bytes, at + 204, level);
+    }
+
+
+    //  The parties are numbered by level and square, not in the roster's
+    //  order. BELLA and DORA are on one square.
+    TEST_METHOD (Decode_SeveralParties_AreEachMarkedWithTheirNumber)
+    {
+        std::vector<Byte>               bytes = WizardryScenarioBuilder::MakeScenarioWithLevels (2);
+        DecodedFile                     file;
+        std::wstring                    error;
+        std::vector<const Paragraph *>  maps;
+        auto                            tip   = [&maps] (size_t map, int x, int y) { return maps[map]->tips[(size_t) (19 - y) * 20 + (size_t) x].lines; };
+
+
+
+        WizardryScenarioBuilder::PutWord (bytes, 58 + 2 * WizardryScenario::kZoneCharacter, 4);
+        PutCharacter (bytes, 0, "ALAN",  4, 5, 2);
+        PutCharacter (bytes, 1, "BELLA", 7, 3, 1);
+        PutCharacter (bytes, 2, "CARL",  2, 9, 1);
+        PutCharacter (bytes, 3, "DORA",  7, 3, 1);
+
+        AssertSucceeded (WizardryScenario::Decode (bytes, MakeFacts ("SCENARIO.DATA"), DecodeOptions(), file, error));
+
+        for (const Paragraph & paragraph : file.paragraphs)
+        {
+            if (!paragraph.picture.empty())
+            {
+                maps.push_back (&paragraph);
+            }
+        }
+
+        Assert::IsTrue   (HasText (file, L"Party 1: Level 1, 2 east, 9 north"));
+        Assert::IsTrue   (HasText (file, L"Party 2: Level 1, 7 east, 3 north"));
+        Assert::IsTrue   (HasText (file, L"Party 3: Level 2, 4 east, 5 north"));
+        Assert::IsTrue   (HasText (file, L"Party   Door   Stairs   Darkness   Rock or water   Fight zone   Special square"));
+        Assert::AreEqual ((size_t) 2, maps.size());
+        Assert::AreEqual (std::wstring (L"Party 1: CARL"),        tip (0, 2, 9)[1].second);
+        Assert::AreEqual (std::wstring (L"Party 2: BELLA, DORA"), tip (0, 7, 3)[1].second);
+        Assert::AreEqual (std::wstring (L"Party 3: ALAN"),        tip (1, 4, 5)[1].second);
+        Assert::AreEqual (0xFF12B05Au, tip (0, 7, 3)[1].first, L"the circle's color");
+        Assert::AreEqual (4 + 2 * 24 + 12, maps[0]->pingX, L"the first party on the level");
+
+        //  The middle of the 1 and of the 2, and a dot beside the 1 that the
+        //  2 has. The circles are green.
+        Assert::AreEqual (0xFFFFFFFFu, Pixel (maps[0]->picture, maps[0]->width, 2, 9, 12, 12));
+        Assert::AreEqual (0xFF12B05Au, Pixel (maps[0]->picture, maps[0]->width, 2, 9, 9,  12));
+        Assert::AreEqual (0xFFFFFFFFu, Pixel (maps[0]->picture, maps[0]->width, 7, 3, 9,  12));
+        Assert::AreEqual (0xFF12B05Au, Pixel (maps[0]->picture, maps[0]->width, 7, 3, 12, 6));
+    }
+
+
+    //  The only party has no number, and a long list of members has a line
+    //  for each six.
+    TEST_METHOD (MakeLevelMap_OneParty_HasNoNumberAndListsItsMembers)
+    {
+        std::vector<Byte>          bytes = WizardryScenarioBuilder::MakeScenario();
+        WizardryScenario::Contents contents;
+        WizardryScenario::Party    party;
+        Paragraph                  map;
+
+
+
+        party.square = { 5, 5, 1, 0 };
+        party.names  = { L"A", L"B", L"C", L"D", L"E", L"F", L"G" };
+
+        Assert::IsTrue (WizardryScenario::ReadContents (bytes, contents));
+        Assert::IsTrue (WizardryScenario::MakeLevelMap (bytes, contents, 1, { party }, map));
+
+        const PictureTip &  tip = map.tips[(size_t) (19 - 5) * 20 + 5];
+
+        Assert::AreEqual ((size_t) 3, tip.lines.size());
+        Assert::AreEqual (std::wstring (L"The party: A, B, C, D, E, F,"), tip.lines[1].second);
+        Assert::AreEqual (std::wstring (L"G"), tip.lines[2].second);
+        Assert::AreEqual (0u, tip.lines[2].first);
+        Assert::AreEqual (0xFF12B05Au, Pixel (map.picture, map.width, 5, 5, 12, 12), L"no number in the circle");
+    }
+
+
+    //  A number of two digits is drawn in the middle of the circle.
+    TEST_METHOD (MakeLevelMap_PartyTen_HasBothDigits)
+    {
+        std::vector<Byte>          bytes = WizardryScenarioBuilder::MakeScenario();
+        WizardryScenario::Contents contents;
+        WizardryScenario::Party    party;
+        Paragraph                  map;
+
+
+
+        party.number = 10;
+        party.square = { 5, 5, 1, 0 };
+        party.names  = { L"A" };
+
+        Assert::IsTrue   (WizardryScenario::ReadContents (bytes, contents));
+        Assert::IsTrue   (WizardryScenario::MakeLevelMap (bytes, contents, 1, { party }, map));
+        Assert::AreEqual (0xFFFFFFFFu, Pixel (map.picture, map.width, 5, 5, 8,  12), L"the 1");
+        Assert::AreEqual (0xFFFFFFFFu, Pixel (map.picture, map.width, 5, 5, 13, 12), L"the left of the 0");
+        Assert::AreEqual (0xFF12B05Au, Pixel (map.picture, map.width, 5, 5, 15, 12), L"the middle of the 0");
+        Assert::AreEqual (0xFFFFFFFFu, Pixel (map.picture, map.width, 5, 5, 17, 12), L"the right of the 0");
     }
 
 
@@ -363,6 +486,30 @@ public:
     }
 
 
+    //  A line before the items, only for a character with an award.
+    TEST_METHOD (Decode_ListsTheAwardsOfACharacterWithAny)
+    {
+        std::vector<Byte>  bytes  = WizardryScenarioBuilder::MakeScenario();
+        size_t             awards = WizardryScenarioBuilder::kCharacterBlock * WizardryScenario::kBlockBytes + 206;
+        DecodedFile        file;
+        std::wstring       error;
+
+
+
+        WizardryScenarioBuilder::PutWord (bytes, awards, 0x0803);
+        AssertSucceeded (WizardryScenario::Decode (bytes, MakeFacts ("SCENARIO.DATA"), DecodeOptions(), file, error));
+
+        Assert::IsTrue   (HasText (file, L"      Awards: > (completed Wizardry I), ! (bit 1), K (Knight of Llylgamyn)"));
+        Assert::AreEqual ((size_t) 3, FindRoster (file).records[0].details.size());
+        Assert::AreEqual (std::wstring (L"      Awards: "), FindRoster (file).records[0].details[0].runs[0].text);
+
+        WizardryScenarioBuilder::PutWord (bytes, awards, 0);
+        AssertSucceeded (WizardryScenario::Decode (bytes, MakeFacts ("SCENARIO.DATA"), DecodeOptions(), file, error));
+
+        Assert::AreEqual ((size_t) 2, FindRoster (file).records[0].details.size());
+    }
+
+
     TEST_METHOD (ToTitleCase)
     {
         Assert::AreEqual (std::wstring (L"Human"),  WizardryScenario::ToTitleCase (L"HUMAN"));
@@ -371,18 +518,7 @@ public:
     }
 
 
-    //  The square at (x, y)'s center, and a point a few pixels in from its
-    //  west side, in a map RenderLevel drew.
-    static uint32_t Pixel (const std::vector<uint32_t> & bgra, int width, int x, int y, int dx, int dy)
-    {
-        constexpr int  kCell   = 24;
-        constexpr int  kBorder = 4;
-
-        return bgra[(size_t) (kBorder + (19 - y) * kCell + dy) * (size_t) width + (size_t) (kBorder + x * kCell + dx)];
-    }
-
-
-    TEST_METHOD (RenderLevel_DrawsWallsDoorsStairsFightZonesAndTheParty)
+    TEST_METHOD (RenderLevel_DrawsWallsDoorsStairsFightZones)
     {
         std::vector<Byte>      bytes  = WizardryScenarioBuilder::MakeScenario();
         std::vector<uint32_t>  bgra;
@@ -391,14 +527,13 @@ public:
 
 
 
-        WizardryScenario::RenderLevel (std::span<const Byte> (bytes).subspan (WizardryScenarioBuilder::kMazeBlock * WizardryScenario::kBlockBytes, WizardryScenario::kMazeBytes), 5, 5, bgra, width, height);
+        WizardryScenario::RenderLevel (std::span<const Byte> (bytes).subspan (WizardryScenarioBuilder::kMazeBlock * WizardryScenario::kBlockBytes, WizardryScenario::kMazeBytes), bgra, width, height);
 
         Assert::AreEqual (24 * 20 + 9, width);
         Assert::AreEqual (0xFF202020u, Pixel (bgra, width, 0,  0, 0,  12), L"the wall west of (0, 0)");
         Assert::AreEqual (0xFFC0601Au, Pixel (bgra, width, 0,  0, 24, 12), L"the door east of (0, 0), brown in the middle");
         Assert::AreEqual (0xFFCFE0FFu, Pixel (bgra, width, 1,  0, 8,  8),  L"the stairs at (1, 0)");
         Assert::AreEqual (0xFFFBE0E0u, Pixel (bgra, width, 0,  1, 8,  8),  L"the fight zone at (0, 1)");
-        Assert::AreEqual (0xFF12B05Au, Pixel (bgra, width, 5,  5, 12, 12), L"the party at (5, 5), in green");
         Assert::AreEqual (0xFFFFFFFFu, Pixel (bgra, width, 10, 10, 12, 12), L"an empty square");
     }
 

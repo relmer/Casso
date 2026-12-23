@@ -11,7 +11,7 @@ Sources:
 
 ## R-001: Character record layout
 
-- **Decision**: Use the `TCHAR` record from W1 (lines 58 to 100). It has the name, the password, `INMAZE`, race, class, age in weeks (offset 38), status (40), alignment (42), and the six attributes packed 0 to 18. Next come the luck and skill bits, gold (three words), the eight possessions, experience, the highest level, the level, hit points left and most, the spells, and derived combat fields. `LOSTXYL` (offset 200) has x, y, and level. The word at 206 is the awards, displayed as marks on the character's sheet (W1 lines 97 and 8962).
+- **Decision**: Use the `TCHAR` record from W1 (lines 58 to 100). It has the name, the password, `INMAZE`, race, class, age in weeks (offset 38), status (40), alignment (42), and the six attributes packed 0 to 18. Next come the luck and skill bits, gold (three words), the eight possessions, experience, the highest level, the level, hit points left and most, the spells, and derived combat fields. `LOSTXYL` (offset 200) has x, y, and level. The word at 206 is the awards, displayed as marks on the character's sheet (W1 lines 97 and 8962). It is not part of the location. In Wizardry III, one of its bits marks a character who can adventure, and clearing it made the character ineligible, so the editor doesn't write the word. R-018 has the meaning of each bit.
 - **Rationale**: The offsets match `WizardryScenario`'s constants and the bytes read from both captures.
 - **Alternatives considered**: Reverse engineering from captures alone. Rejected, because the source is exact.
 
@@ -19,9 +19,9 @@ Sources:
 
 - **Decision**: Plain Pascal `STRING[15]` at offset 16, with no encoding. The password accepts up to 15 of any key the game reads (W1 `GETPASS`, line 7425). An empty password means no prompt. Each game reads the keys in its `GETKEY`:
   - Wizardry I: as typed. Version 2.1 accepted `Kil-7 x` in the game.
-  - Wizardry II: as typed. `GETPASS` (`CASTLE` procedure 2) and `GETKEY` (`WIZARDRY` procedure 13) in its p-code are identical to Wizardry I version 2.1's, instruction for instruction. It hasn't been tried in the game.
+  - Wizardry II: as typed. `GETPASS` (`CASTLE` procedure 2) and `GETKEY` (`WIZARDRY` procedure 13) in its p-code are identical to Wizardry I version 2.1's, instruction for instruction. It hasn't been checked in the game (R-016).
   - Wizardry III: 32 is subtracted from each key above 95, in both releases read. A saved `Rune7` couldn't be entered in the game, and `RUNE7` was accepted.
-  - Wizardry V: the same subtraction (`WIZARDRY` procedure 12).
+  - Wizardry V: the same subtraction (`WIZARDRY` procedure 12). An edited password was accepted in the game.
 - **Conversion**: a letter becomes upper case, and the keys `` ` { | } ~ `` become `@ [ \ ] ^`. The editor converts a new password the same way. A password that wasn't edited is written back as it is on the disk.
 - **Rationale**: Captured disks show plain text (`LUNCH`, `JUXT`, `RENEE'`). W3 tells players who forget a password to mail the disk to Sir-Tech for "password deletion", so a Clear button matches the vendor's fix.
 - **Spec change**: FR-006 accepts printable ASCII, and converts it for Wizardry III and V only.
@@ -44,7 +44,7 @@ Sources:
 ## R-005: Out in the maze
 
 - **Decision**: The game treats a character as out when `INMAZE` is set or a `LOSTXYL` location word (x, y, or level) is non-zero (W1 lines 1671, 6729, 7960). The awards at 206 are not part of the location. Every rule below follows from that.
-  - Dead party in the maze: status at least Dead, `INMAZE` clear, gold halved, and the location set to the square, or to −1, −1, −1 (unreachable) at random by depth (W1 `BADSTUFF`, line 2303).
+  - Dead party in the maze: status at least Dead, `INMAZE` clear, gold halved, and the location set to the square, or to −1, −1, −1 (unreachable) at random by depth (W1 `BADSTUFF`, line 2303). Seen in Wizardry III: a character who died at 18 east, 3 north on level 1 was saved as Dead, with that square and the flag clear.
   - Wizardry I camp disband: `INMAZE` clear, the location set, and age plus 25 weeks (W1 line 9191).
   - Body pickup: a party in the maze picks up characters whose location is in its room (W1 `LOOKLOST`, `PICKUP`, line 2640). Then the location is cleared and `INMAZE` is set.
   - Limit of five: `LOOKLOST` lists the characters in disk order and stops at five. A sixth is listed only after another is picked up, as seen in Wizardry I. It lists any status, and only characters with `INMAZE` clear. The room is every square with a way to it from the party's square through open sides, not through doors (W1 `EXPLROOM`). Join party counts the same characters and declines a sixth.
@@ -52,9 +52,8 @@ Sources:
   - Wizardry V differs: its flag for the active party is the word at 38, and the game clears it at the next start (R-013). A character with that flag and no maze level is displayed as "In town".
   - Wizardry II's newer release and Wizardry V add a quit in the maze and "Restart an 'Out' party". Restart picks a leader and lists every character on the leader's square (W2, W5).
 - **Return to town**: Clear `INMAZE` and the three `LOSTXYL` location words. This makes the character "in the morgue" or in town by the game's test (W1 `KANDILOC`, line 636).
-- **Join party**: Copy the chosen out member's x, y, level, and `INMAZE` to the character. A party that was active when the game was switched off has `INMAZE` set and level 0, so there is no square to copy and it can't be joined. In Wizardry V, the character is then listed for that party's restart. Wizardry I, II, and III have no restart, so the character joins the group of bodies, and the next party to reach the square picks it up with the rest. The dialog note states which applies.
-- **Restart by game**: The Apple II releases of Wizardry II (4-Mar-82) and III (version 4) have no restart and no quit in the maze: neither is in their menus or their p-code. Both have Wizardry I's `LOOKLOST` and `PICKUP`. The pickup was confirmed in the game for Wizardry I only.
-- **To verify in the game**: Whether Wizardry V's restart checks anything besides the square. It goes in [quickstart.md](quickstart.md).
+- **Join party**: Copy the chosen out member's x, y, level, and `INMAZE` to the character. The flag is clear for a dead party, so it is clear for the character too. A party that was active when the game was switched off has `INMAZE` set and level 0, so there is no square to copy and it can't be joined. In Wizardry V, the character is then listed for that party's restart. Wizardry I, II, and III have no restart, so the character joins the group of bodies, and the next party to reach the square picks it up with the rest. The dialog note states which applies.
+- **Restart by game**: The Apple II releases of Wizardry II (4-Mar-82) and III (version 4) have no restart and no quit in the maze: neither is in their menus or their p-code. Both have Wizardry I's `LOOKLOST` and `PICKUP`. The pickup was confirmed in the game for Wizardry I and III. In Wizardry V, a restart was confirmed on level 1 (R-016).
 
 ## R-006: Attribute and age limits
 
@@ -78,10 +77,11 @@ Sources:
 - **Passwords**: plain text. The game converts them to upper case, so `gOnE` is stored as `GONE`.
 - **Deleted and unused**: DELTA keeps every field with status Lost. Unused slots have the name and password `UNSET` and status Lost, and are excluded from the Lost group.
 - **Maze location**: worked out later from the game's code. It is in R-013.
+- **Item flags**: an item is two words, the item number and the flags. Bit 0 is taken as the equipped flag from the game's code (R-014), and isn't confirmed on a disk. On 2026-12-22 the `PLAYER.DATA` records of every Wizardry V side A in `Downloads\Casso\061-test`, `Downloads\Casso\TestDisks`, and `Downloads\Apple II Disks\References` were read. Every item of every character has the flags 2, in town and in the maze, and no character has an equipped item. Bit 1 may mean identified, which is inferred. The preview and the editor therefore list Wizardry V's items without states. The editor still uses bit 0 to leave the combat fields to the game (R-014), which is safe if the bit has another meaning.
 
 ## R-009: Where the code goes
 
-- **Decision**: The model goes next to `AppleFileProperties` in `CassoEmuCore/CassoExplorer/Model`. The record codec goes in `CassoEmuCore/FileTypes`, beside `WizardryScenario`. The dialog goes next to `AppleFilePropertiesDialog`. The disk write goes through `DiskOperations`, behind an interface the tests mock. The button goes in `PreviewTextView`, and its enabled state comes from `CassoExplorerBrowser::IsImageLocation`, `IsWriteProtected`, and the drive source.
+- **Decision**: The model goes next to `AppleFileProperties` in `CassoEmuCore/CassoExplorer/Model`. The record codec goes in `CassoEmuCore/FileTypes`, beside `WizardryScenario`. The dialog goes next to `AppleFilePropertiesDialog`. The disk write goes through `DiskOperations`, behind an interface the tests mock. The button is a command on the preview's toolbar, in `CassoExplorerCommands`, and its enabled state comes from `CassoExplorerBrowser::IsImageLocation`, `IsWriteProtected`, and the drive source.
 - **Rationale**: This follows the patterns of the properties dialog, which edits and writes a file on the open disk.
 
 ## R-011: Levels, hit points, spells, and swings (Wizardry I)
@@ -100,17 +100,18 @@ Sources:
 - **Identifying an item** (`IDITEM`, W1 line 589): a Bishop succeeds when a roll of 0 to 99 is below 10 plus 5 per level. Then, whatever the result, a roll of 0 to 99 below 35 less 3 per level curses the Bishop with the item.
 - **Dispelling** (`DODISPEL`, W1 line 6434): a Priest at any level, a Lord above level 8, and a Bishop above level 3 can dispel (W1 line 4415). Each undead monster of the group dissolves when a roll of 0 to 99 is below 50 plus 5 per level, less 10 per monster level, less 40 for a Lord or 20 for a Bishop.
 - **Raising the dead** (`DIKADORT`, W1 line 8551): DI and KADORTO succeed when a roll of 0 to 99 is at most 4 times vitality; vitality then drops by 1, and a character at vitality 3 is lost.
-- **Not taken from the source**: the Wizardry II and III rules in this section are assumed to match, except the to-hit bonus and swings, which match characters the games wrote (R-014). The Level dialog applies the hit points from the plan's final Vitality, where the game rolls them after each level's attribute changes; for one level at a time, as the inn gains them, the two are the same.
+- **Not taken from the source**: the Wizardry II and III rules in this section are assumed to match, except the to-hit bonus and swings, which match characters the games wrote (R-014). In Wizardry III, a planned level's spells, spell points, and next level's experience also matched the game's sheet (R-016). The Level dialog applies the hit points from the plan's final Vitality, where the game rolls them after each level's attribute changes; for one level at a time, as the inn gains them, the two are the same.
 
 ## R-012: Spell table
 
 - **Decision**: a table in the codec, one per game, with each spell's index in `SPELLSKN`, name, meaning, kind, level, roll, effect, target, and where it can be cast. Names and levels come from the W1 constants (W1 line 3693) and the manuals; rolls and effects from the casting code in W1, `CASTASPE` and its callers.
 - **Rationale**: the names and numbers are facts of the game. No text from the manuals is copied: the meanings and effects are written in plain words.
+- **Names**: a Pascal identifier has eight significant letters, and four names in the constants are cut to eight. `SCENARIO.DATA` on the disks of Wizardry I, II, and III has the 50 names in full, in a list with a `*` before the first of each spell level: TILTOWAIT, LATUMAPIC, LATUMOFIS, and LOKTOFEIT for those four, and the same as the constants for the rest. The table has the names from the disks. The cause of the cut is inferred. Each of the 63 Wizardry V names is the same as the message on the disk.
 - **Wizardry V**: its spell list differs. Its table and offsets are in R-013.
 
 ## R-013: Wizardry V
 
-These facts are from the p-code of the Apple II release and the records of a test save. A second pass on 2026-12-21 read the casting, combat, camp, and save code, and corrected the first pass where they differ. A third pass read the maze level and monster records. No pass ran the game.
+These facts are from the p-code of the Apple II release and the records of a test save. A second pass on 2026-12-21 read the casting, combat, camp, and save code, and corrected the first pass where they differ. A third pass read the maze level and monster records. The checks in the game came later, and are in R-016.
 
 - **Record offsets**: the level is the word at 100. The word at 98 is the level when the game last checked for a drain, after a combat, and not the highest level ever made, so the editor sets it to the level whenever the level changes, up or down. Spells known are the 8 bytes at 106, where bit n of the 64 is spell n and bit 0 is unused. Mage spell points are 7 bytes at 114 and priest spell points 7 bytes at 122, one byte for each spell level, where Wizardry I has words. BRAVO, a level 1 Elf Mage, has `06 00 00 00 00 00 00 00` at 106, which is KATINO and HALITO, and 2 at 114.
 - **Spell numbering**: mage spells are 1 to 31, with spell levels at 1-4, 5-9, 10-13, 14-17, 18-22, 23-26, and 27-31. Priest spells are 32 to 63, at 32-36, 37-40, 41-45, 46-50, 51-55, 56-59, and 60-63. The order on the disk differs from the printed card's within a spell level. Rolls and effects are from the casting code, in plain words.
@@ -133,19 +134,22 @@ These facts are from the p-code of the Apple II release and the records of a tes
 - **Critical hits** (`SWINGASW` procedure 20): the flag is the word at 140, set for every Ninja and for a weapon that has it. The word at 150 is the weapon's range, which the first pass had as the flag. The chance is 2 per level, at most 50 percent, times 24 less the monster's level, over 35. The Abilities line has the first part as the upper limit.
 - **Maze location**: the word at 170 has x and y in an 8 by 8 block in bits 0 to 2 and 3 to 5, the block in bits 6 to 9, and the maze level in bits 10 to 13. The level is 0 in town. Four words saved by a party that quit on level 1, 0x0421, 0x0439, 0x0513, and 0x0551, match this, and are in `WizardryMazeTests`. The bytes at 206 to 229 are the level's flags and the party's counters.
 - **Maze levels**: the game has 8 levels, one to a disk side, B to I. A level's record is 922 bytes from physical block 135 of its side. Bytes 0 to 255 are each square's east side and bytes 256 to 511 its north side. A square's word is the block times 8 plus x, with two bits at twice y. Bytes 512 to 527, the start of block 136, are the y origin of each of the 16 blocks, and bytes 528 to 543 the x origins, one unsigned byte each.
+- **A side of another game**: Wizardry IV's sides B to F have the same side numbers in the same place, and no field on sides B to I was found that identifies the game. The volume name is on side A only, and the boot block's text is also on Wizardry IV's sides A and F. A side is accepted as a level only when no two of its 16 blocks overlap. That is true of all eight sides of Wizardry V. Each of Wizardry IV's sides B to F has at least eight overlapping pairs at those bytes.
 - **Coordinates**: a square's place on its level is its block's origin plus x and y in the block. Blocks don't overlap, and some are apart from the rest: level 1's block 15 is at 20, 20, and level 8 has four groups. The level doesn't wrap. A square with no block to its south or west has a wall there, and a point in no block is rock. The game prints a place as its distance from the castle stairs, which are at 129, 129, such as "3 East, 2 North", with West and South in the other directions. The preview, the editor, and the Join party dialog have the same numbers. On level 8 the game prints the level as 777 in the blocks above block 8, which the editor doesn't.
 - **Monster kinds**: kind 10 is the undead and kind 11 demons, from the monster records. MOGATO, ZILWAN, and dispelling use them.
 - **Swim**: the skill the game displays is the byte at 192 plus Agility, DIV 10. The editor displays it and doesn't change it.
 - **The word at 38**: 1 while the character is in the active party, and not a flag for the maze. It is cleared by a quit in the maze, and set by a quick save, along with the location. The game clears it at the next start. The preview used to take a set flag to mean the character was in town, so it had no map after a quick save.
 - **Return to town**: clears the words at 170 and 38, as the game does when a party returns to the castle. The status isn't changed.
 - **Join party**: copies the word at 170 and the bytes at 206 to 229 from the member, and clears the word at 38, as the game does when a party picks up a character, except that the game then sets 38. A restart lists the characters whose word at 170 equals the leader's.
-- **Open questions**: the priest offsets are from the code, as the test save has no Priest. A level made in the game hasn't been compared with the dialog. No save from level 2 or below has been read, so bits 11 to 13 of the location are from the code.
+- **Priest offsets**: from the code, then confirmed in the game with a Priest and a Bishop, whose spells and points matched their sheets.
+- **Open questions**: characters gained a level in the game, but the gain hasn't been compared with the Level dialog's ranges for the same character. No save from level 2 or below has been read, so bits 11 to 13 of the location are from the code.
+- **Special squares and zones**: R-019.
 
 ## R-014: Combat fields
 
 The game computes these fields from the rest of the record when a party enters the maze, and an edit of the level, Strength, or Luck left them out of date until then.
 
-- **Source**: `EQUIPCHR` and `ARMORPOW` in the Wizardry I source, and `UTILITIE` procedure 15 in Wizardry V's p-code. The formulas were compared with the records on Wizardry I, II, and III disks and in the Wizardry V round trip. They match every character that had been in the maze since its last change.
+- **Source**: `EQUIPCHR` and `ARMORPOW` in the Wizardry I source, and `UTILITIE` procedure 15 in Wizardry V's p-code. The formulas were compared with the records on Wizardry I, II, and III disks and in the Wizardry V round trip. They match every character that had been in the maze since its last change. In Wizardry I and III, the values the editor wrote were compared with the values the game saved after a fight and a stay at the inn, for characters with and without equipment, and they were the same.
 - **Saving throws**: five values of five bits each, three to a word, at 48 and 50. Each starts at 20, less level DIV 5, less Luck DIV 6, and at least 1. Wizardry V also limits this to 16. Then the class and the race each subtract from some of the five, numbered from 0, with a result of at least 1:
 
 | Class   | Subtracted                              | Race   | Subtracted |
@@ -167,7 +171,7 @@ The game computes these fields from the rest of the record when a party enters t
 - **Wizardry V, with nothing equipped**: to-hit bonus (130) and swings (142) by R-013's formulas, and damage bonus (148) of Strength over 15. A Ninja also has armor class (132) of 8 less level DIV 2, damage dice sides (146) of 4 plus 2 for each 8 levels, at most 10, and range (150) of 1 over level 8.
 - **Not written for Wizardry V**:
   - With an item equipped, the fields at 130, 132, and 142 to 150 depend on the item's record. It is Huffman-coded in `DRAGON.DATA`, and the editor doesn't decode it. The game computes them on entering the maze.
-  - The word at 162 is a count of kills, displayed as marks. It isn't computed from the other fields.
+  - The three words at 162 are a count of kills, displayed as marks, and the word at 168 is a count of deaths, displayed as Rip (R-018). They aren't computed from the other fields.
   - The bytes at 206 to 229, which include 206 to 209 and 214, are the maze state saved with the party (R-013). They aren't computed from the character's fields.
 - **When written**: only after an edit of the level, Strength, or Luck. An edit of the alignment alone doesn't write them.
 
@@ -189,7 +193,7 @@ Four saves made in the game on two disks were compared with the game's screens. 
 | 270, 272 | Position, East and North |
 
 - **Inferred**:
-  - The level is at 274, stored one higher than displayed: 11 for "10 Down". All four saves are on that level, so the rule wasn't checked on another. Position text is read-only.
+  - The level is at 274: 11 for "10 Down". All four saves are on that level. The rule for the displayed number is from the game's code (R-017). Position text is read-only.
   - The facing is at 276, 0 to 3 for North, East, South, and West. Only 2 and 3 were seen.
   - A slot is free when the level is 0 and the words below are those of a slot never saved to. No mark for a used slot was found, and a game saved before the first pentagram is also at level 0. The combat fields aren't enough to separate the two: the game changes them when the player opens camp, not when it saves. The keys go down with every keypress.
 
@@ -216,11 +220,162 @@ Four saves made in the game on two disks were compared with the game's screens. 
   - Keys: 0 to 999,999.
   - Age: 14 to 629 years, the most that fits the word of weeks. Werdna starts at 100, past the limit for the other games.
   - Gold, attributes, and hit points: as in R-006 and R-007.
-- **Status**: read-only. A slot edited to Paralyzed, with 2 of 10 hit points left, made the game start a new game instead of loading the save, both times. The check didn't include the other statuses, or a status edit alone. Restore to health sets the status to OK.
+- **Status**: read-only. The game starts a new game instead of loading a slot with any status but OK. Afraid, Asleep, Stoned, Dead, and Ashes were each checked with 10 of 10 hit points left, and Paralyzed with 2 of 10. A slot with status OK and 2 of 10 loaded, so the cause is the status and not the hit points. Lost wasn't checked. Restore to health sets the status to OK.
 - **Priest spell points**: read-only, and displayed only when a slot has some. No priest spell is in Werdna's record. With 6 points, casting DIOS gave "You can't cast that".
-- **Combat fields**: not written after an edit of Strength or Luck. The game computes them again. In a game loaded from an edited slot, the next save had new saving throws (words 48 and 50), to-hit bonus (174), and damage bonus (188).
+- **Combat fields**: not written after an edit of Strength or Luck. The game computes them again when the player opens camp. In a game loaded from an edited slot, the next save had new saving throws (words 48 and 50), to-hit bonus (174), and damage bonus (188).
 - **Messages**: `ASCII.KRN` is 118 blocks of the 2,048-block volume, and `SYSTEM.RELOC` maps them to the sides. Side A doesn't have every block, but it has the index, the Huffman tree `ASCII.HUFF`, and every monster and item name. All 38 image files found with `WERDNA.DATA` also have `ASCII.KRN`, so the editor reads only the save's disk. The format is in `CassoEmuCore/FileTypes/WizardryMessages.h`. The decoder was compared with a separate Python one on the 1,929 messages of side A, with no difference.
+- **Spells**: messages 5001 to 5050 are the spell names, in the order of Wizardry I's spells (words 138 to 144 have the same bits), and all of them are on side A. A `*` before a name marks the first spell of a spell level, and the levels start at the same spells as Wizardry I's. They are the same as Wizardry I's (R-012). Every slot on the test images has the 21 mage spells and no priest spell.
 - **Embedded starting record**: made from a free slot, with zeros in place of the leftover text and the bytes from 302. It is used only when the disk has no free slot with at least 999,996 keys.
 - **Checked in the game**: edits of the gold, keys, hit points, age, attributes, mage points, and group counts were loaded in Wizardry IV, and its screens had the edited values. Another save from the game after a fight matched its screens.
 - **The "Insert SCENARIO Diskette B" prompt**: before the game reads the item names, it writes block 262 of drive 2. When the side B image is write-protected, the write fails and the prompt repeats. A copy of side B with the protection flag cleared works, in drive 2, with side A or the save disk in drive 1. A save disk in drive 2 at that prompt would be written to.
-- **Not checked in the game**: a slot made by Copy to slot, Free slot, or Restore to health, and a maze level other than "10 Down".
+- **Actions checked in the game**: a copy to a free slot and a copy over a saved game both loaded with the source's values. A freed slot started a new game at level 0. Slots restored to health from Paralyzed with 2 of 10 hit points, and from Dead with 0 of 10, both loaded.
+- **Not checked in the game**: a maze level other than "10 Down", and a group's text written with an edited count. The text was added to the edit after the check.
+
+## R-017: Wizardry IV maze levels
+
+From the disk data, and compared with screenshots of the game. No other tool's code was read.
+
+- **Verified**:
+  - **File**: the 15 levels are in `SCENARIO.DATA`, blocks 413 to 556 of the 2,048-block volume. Its first block is a table of contents like Wizardry I's, and is on side A. The word at 60 is the count of levels, 15. The word at 76 is the size of a record, 1,024 bytes. The word at 92 is the first level's block, 99, counted from the start of the file. So the levels are in volume blocks 512 to 541, two blocks each.
+  - **Sides**: side A has `SYSTEM.RELOC` and no level. Sides B to E have the levels and no map, so the save disk's map locates every level. Side F has no level.
+
+    | Levels as stored | Side |
+    |------------------|------|
+    | 7 to 11 | B |
+    | 2 to 6, 15 | C |
+    | 1, 13 | D |
+    | 12, 14 | E |
+
+  - **Record**: the first 894 bytes are a level in Wizardry I's format, 20 by 20 squares. The sides are 2 bits each, west at 0, south at 120, east at 240, and north at 360, with 0 for open, 1 for a wall, 2 for a door, and 3 for a hidden door. The bytes at 480 are the fight zones, at 560 each square's special number, and at 760 the type of each special number. Bytes 894 to 1023 are zero in all 15.
+  - **Level number**: the game displays -1 for stored level 13, -2 for 14, and one less than the stored level for the rest. This is from the p-code of the position display. The four saves are all at stored level 11, "10 Down".
+  - **Walls**: the 3D view in the game's screenshots was compared with the decoded walls at 6 positions, all on "10 Down". Five matched in full: 10 East 9 North and 9 East 10 North facing West, 10 East 10 North facing East, and 9 East 9 North and 9 East 5 North facing South. At the sixth, 9 East 9 North facing West, only the top of the view is visible, and that part matched.
+  - **Stairs**: a stairs square's data has a level, a north, and an east. For the pairs between stored levels 11 and 5, each destination is a stairs square with the first one as its destination. This confirms the order of the levels, the direction of both coordinates, and type 1 as stairs.
+- **Inferred**: type 5 as darkness, type 9 as rock or water, and the fight zones, as in Wizardry I. They weren't compared with the game.
+- **Unknown**: when the game uses levels 12 to 15, and why level 15 is nearly a copy of level 5. The walls of levels other than "10 Down" weren't compared with the game's screens. On levels 5, 7, 12, and 15 the two sides of some walls differ, and levels 5, 7, 12, 13, 14, and 15 have open outer edges.
+- **A side of another game**: Wizardry V's sides have the same side numbers in the same place. A record is accepted as a level only when it isn't all zeros, no special type is over 12, and the bytes from 894 are zero. With Wizardry V's sides B and D in the folder, the levels were read from Wizardry IV's sides.
+- **Compared**: the C++ decode of the real images has the same bytes as a separate Python decode for all 15 levels, and the tooltips of all 6,000 squares match it.
+
+## R-018: Awards and marks
+
+- **Decision**: display the awards of Wizardry I, II, and III, and Wizardry V's marks and deaths, and never write them. A bit with no known meaning is displayed as its letter and its number.
+- **Source**: the word at 206 is `AWARDS[4]` in W1 (line 97). The sheet displays a letter for each bit from bit 0, from the string `>!$#&*<?BCPKODG@` (W1 lines 8939 to 8962). The p-code of Wizardry II and III has the same string. Every procedure of the three scenario disks was searched for access to the word.
+
+| Bit | Letter | Meaning | Evidence |
+|-----|--------|---------|----------|
+| 0 | `>` | The chevron of the Overlord's Honor Guard, for returning the Amulet: Wizardry I completed | Verified: characters with the bit have `">"` on their sheet. W1 line 2500 sets it |
+| 5 | `*` | The Star of Llylgamyn, for completing Wizardry III. The party and characters it chooses get it | From the game's code: Wizardry III `SHOPS` procedures 33 and 34. Not seen on a screen or a disk |
+| 11 | `K` | Knight of Llylgamyn, one of the five knighthoods granted by the winners of Wizardry II | From the game's code: Wizardry II `SHOPS` procedure 31. Set on a disk, and not seen on a screen |
+| 13 | `D` | Descendant. The tavern of Wizardry III displays `** ONLY A MEMORY **` for a character without it | Verified: characters with the bit have `"D"` on their sheet, and the game didn't accept one with the word cleared. `ROLLER` procedure 14, the Rite of Passage, sets it |
+| 14 | `G` | Keeper of the Holy Staff of Gnilda, for the first character of the party that returned it: Wizardry II completed | From the game's code: Wizardry II `SHOPS` procedure 30. Set on a disk, and not seen on a screen |
+| 1, 2, 3, 4, 6, 7, 8, 9, 10, 12, 15 | `!` `$` `#` `&` `<` `?` `B` `C` `P` `O` `@` | Unknown | The letters are in the string. No code in the three games sets or tests the bits |
+
+- **Sign**: Wizardry I and II display the awards only when the word is over 0 as a signed number, so a word with bit 15 set displays nothing there. Wizardry III has no such test. The editor lists the bits either way.
+- **Wizardry V**: `CAMP` procedure 9 displays "Marks" from the three words at 162, four decimal digits each with the low digits first, and "Rip" from the word at 168. Marks rises by 1 for each monster the character kills, and Rip by 1 for each death. Marks is verified: in `roundtrip-wiz5`, BRAVO and GOLF have 1 in the word at 162 and "Marks 1" on their sheets, and the rest have 0 in both. Rip was 0 for every character in the bytes and on the sheets, so its offset is from the code.
+- **Not found**: where Wizardry V stores the insignia awarded at its end. The editor doesn't display it.
+
+## R-019: Wizardry V special squares and zones
+
+From the records on sides B to I and the p-code of `RUNNER`, `SPECIAL`, and `REWARDS`. No game screen was compared.
+
+**Decision**: the maps have the stairs, and one symbol for every other special square, as in Wizardry I to III. Stairs include ladders and ropes. The zones aren't drawn, since their meaning is from the code only.
+
+The table of special squares is a record of 752 bytes from physical block 137 of each level's side, the block after the level's record. It has 96 entries, in an array for each field, low bits first:
+
+| Bytes | Field |
+|-------|-------|
+| 0-47 | Type, 4 bits. 0 is an unused entry |
+| 48-87 | y in the block, 3 bits, five to a word |
+| 88-127 | x in the block, 3 bits, five to a word |
+| 128-175 | Block, 4 bits |
+| 176-271 | Game flag, 6 bits, two to a word. The game skips an entry whose flag is set |
+| 272-463 | A word that depends on the type: a message number, or the variant |
+| 464-559 | A byte that depends on the type |
+| 560-751 | A word that depends on the type |
+
+A square can have several entries. The map has a square's symbol whether or not its flag is set.
+
+**Verified** from the data of more than one level:
+
+- **Stairs, ladders, ropes, and portals**: type 1, variants 0 to 3. The word at 560 is the destination: x in bits 0 to 2, y in bits 3 to 5, block in bits 6 to 9, and level in bits 10 to 13, with 0 for the castle. Nine pairs of entries on different levels lead to each other's squares: three of stairs, two of ladders, two of ropes, and two of portals. Every stairs, ladder, and rope entry with a destination in the maze is in a pair, and no destination is in rock. The other stairs lead to the castle, and one of them is at 129, 129, where the game's distances start.
+- **Elevator**: type 15 with the byte at 464 equal to 0. Levels 2 to 5 each have it at 136, 125, with the range 2 to 5 in the word at 560.
+- **Which squares are special**: the pairs above confirm the type, x, y, and block fields. The game's bitmap of special squares has every entry with a type other than 0.
+
+**Inferred** from the code only:
+
+- **Other ways down**: type 1, variants 4 to 7, are a chute, a shaft, a trapdoor or slide, and a teleport without a message.
+- **Other types**: 2 moves or turns the party, 3 is a search or an item, 4 a placed encounter, 6 an event that checks for an item, 7 a message with a change of a wall or door, 8 a message, 9 a trap, 10 a change of a square's walls, 11 a change of a game flag, 12 a puzzle with lettered choices, 13 a riddle, and 14 a pool. For type 15, 1 to 4 at 464 are a message, a change of the block's encounters, a change of the magic in effect, and a square to use an item on.
+- **Zones** in the level's record: two words for each block, one with y and one with x, for up to five squares, where 0, 0 is none. A zone is every square reached from them through open sides inside the block. The y words at 544 and x words at 576 are monster lairs, the nearest to a fight zone. Those at 608 and 640 are squares a random teleport doesn't land on, and those at 672 and 704 are darkness.
+- **Encounters** in the level's record: bytes 736 to 921 have each block's groups and percentages, a bit for each block where no teleport lands, and the groups.
+
+**Unknown**: type 5. No entry on the disks has it. No type for water was found other than the pools.
+
+**To verify darkness**: level 1 at 10 East, 4 North is dark by the code. A game screen there with a light spell in effect would settle it.
+
+## R-016: Checks in the game, 2026-12-22
+
+Each check edited a copy of a disk, ran the game in Casso, and compared the game's screens and its next save with the editor's values. The edits went through the editor's model and its disk write in a test harness. Nobody used the dialogs, so the editor's windows are not part of any result here.
+
+| Game | Release | Result |
+|------|---------|--------|
+| Wizardry I | version 2.1, 22-JAN-82 | Checked |
+| Wizardry II | none | Blocked: no usable boot disk or factory scenario disk |
+| Wizardry III | version 4, 4-MAY-83 | Checked |
+| Wizardry IV | Apple II, sides A and B | Checked at "10 Down" |
+| Wizardry V | Apple II | Checked on maze level 1 |
+
+### Wizardry I
+
+- **Edits**: gold, age, hit points, attributes, alignment, status, and level plans to level 3 matched the game's sheets, with the planned spells and points.
+- **Passwords**: case is significant. `Kil-7 x` and `MixEd9` were accepted as typed, and `MIXED9` was not accepted for `MixEd9`.
+- **Awards**: the first build cleared the word at 206 in Restore, Return to town, and Join party. After the fix, the marks stay on the sheets of the edited characters.
+- **Restore and Return to town**: a restored character and a returned one both joined a party in the tavern.
+- **Join party**: the character was found in the room with the rest of the group and picked up.
+- **Limit of five**: Inspect listed five of the six bodies in one room, and the sixth after a pickup. Bodies on other squares of the room count too.
+- **Active party**: saves of one party in the castle and in the maze have the same bytes.
+- **Good Ninja**: HAGAR joined a party, fought, used the temple and the shop, equipped an item, and gained a level at the inn.
+- **Mixed party**: an Evil character picked up by a Good party fought and returned to the castle.
+- **Derived combat values**: the editor's matched the game's after a fight, a stay at the inn, and leaving the game.
+
+### Wizardry II
+
+Nothing was checked in the game. The available images labeled as its boot disk are a Wizardry III boot disk and a different program. The available scenario disk of 4-Mar-82 is a copy with characters on it from play. A Wizardry I boot disk with Wizardry II's code got as far as the request for the scenario master and stopped there. The probable cause is the copy protection.
+
+Two captures are needed, both raw WOZ captures that preserve the angle between tracks:
+
+1. The original Wizardry II boot disk.
+2. The factory scenario master, and not a duplicate made by the game or a copy used for play.
+
+From the code and the disks only: passwords are read as in Wizardry I (R-002), there is no restart (R-005), town characters have non-zero awards, and a party left in the maze is saved with its square and the in-maze flag clear.
+
+### Wizardry III
+
+The game needs a write-protected scenario master to make a playable disk.
+
+- **Edits**: a level plan to level 3 matched the sheet, with the spells, the points, and the experience for the next level.
+- **Passwords**: typed letters become upper case. `Rune7` stored as typed couldn't be entered, `RUNE7` could, and after the fix a password edited as `Rune7` worked.
+- **Awards**: with the word at 206 cleared, the game didn't accept the character. After the fix, restored and returned characters joined a party and fought.
+- **Join party**: an Evil character joined to a dead one was picked up by a Good party, walked, and returned to the castle. The tavern didn't accept the same pair.
+- **Forbidden pairs**: a Good Thief was accepted in the tavern and entered a fight, and an Evil Lord was picked up and returned to the castle.
+- **Derived combat values**: the editor's matched the game's for a character with nothing equipped after a fight, and for one with several items after a fight and a stay at the inn.
+- **Not checked**: a fight with a mixed party, a stay at the inn with a forbidden pair, and a character brought from Wizardry I or II.
+
+### Wizardry IV
+
+The results are in R-015: the edits, Copy to slot, Free slot, Restore to health, the status rule, and the write-protected side B.
+
+### Wizardry V
+
+- **Edits**: no value differed on the game's sheets, in the next save, or in the Explorer preview. Characters lowered to levels 1, 3, and 4 and edited in their other fields matched their sheets. A Bishop set to Dead was dead in the game, and the temple raised the character on its second attempt.
+- **Spells**: spells the editor added were cast in the game. A Priest's and a Bishop's spells and points matched.
+- **Levels**: two characters gained level 2 at the inn, each with 1 more hit point and attribute gains. The gains weren't compared with the Level dialog's ranges for the same character.
+- **Return to town**: the character was in the tavern again, and not in the list of parties to restart.
+- **Join party**: an Evil character joined to a party with a Good one was on the restart list with it. The restart began in camp with all three, and the party moved in the maze. This was on level 1.
+- **Classes**: Fighter, Mage, Priest, and Bishop had level plans. A Thief was restored only.
+
+### Never checked
+
+- The editor's windows, in any game.
+- The age in the Explorer preview for Wizardry I, II, and III, and the whole preview for Wizardry IV.
+- Everything in Wizardry II.
+- Wizardry V: the Samurai, Lord, and Ninja classes, a level plan for a Thief, an edit to Ashes or Stoned, and maze level 2 and deeper.
+- Wizardry IV: a second maze level, status Lost, Paralyzed with full hit points, and a group's text after an edited count.

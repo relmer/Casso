@@ -15,9 +15,10 @@ class IDxuiTheme;
 //  WizardryJoinPanel
 //
 //  The Join party dialog's content: the list of parties at the left with a
-//  line under it, and the map of the selected party's level at the right,
-//  or a line of text with no map. Without the text's label, the list has
-//  the whole width, as in the dialog that copies a saved game.
+//  line under it, and the map of the selected party's level at the right
+//  over its legend, or a line of text with no map. The map zooms and pans as
+//  the preview's do. Without the text's label, the list has the whole width,
+//  as in the dialog that copies a saved game.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -38,8 +39,11 @@ public:
     void     SetOnMouse        (std::function<void (const DxuiMouseEvent &)> fn) { m_onMouse = std::move (fn); }
     void     SetAccessKey      (WPARAM vk) { m_accessKey = vk; }
 
-    //  The map, or none for a paragraph with no picture.
-    void     SetMap            (Paragraph && map);
+    //  The map and its legend, or none for a paragraph with no picture.
+    void     SetMap            (Paragraph && map, Paragraph && legend);
+
+    //  The tip of the map's square at a point, or null off the map.
+    const PictureTip * GetMapTipAt (POINT point) const;
 
     //  True when the ping's rings moved and the panel has to be painted.
     bool     TickPing          (int64_t nowMs);
@@ -51,17 +55,32 @@ public:
     bool     OnDescendantKey   (const DxuiKeyEvent & ev) override;
     LPCWSTR  GetCursorForPoint (POINT clientPx) const override;
 
-    static constexpr int  kListWidthDip = 360;
-    static constexpr int  kLineDip      = 24;
-    static constexpr int  kReasonDip    = 40;
-    static constexpr int  kGapDip       = 16;
+    static constexpr int  kListWidthDip  = 360;
+    static constexpr int  kLineDip       = 24;
+    static constexpr int  kReasonDip     = 40;
+    static constexpr int  kGapDip        = 16;
+    static constexpr int  kLegendLineDip = 20;
+    static constexpr int  kLegendGapDip  = 6;
+    static constexpr int  kLegendColumns = 4;
+    static constexpr int  kSwatchDip     = 10;
 
 private:
-    void  PaintMap (IDxuiTextRenderer & text, const IDxuiTheme & theme) const;
+    int                  CountLegendRows () const;
+    DxuiPictureMap::Key  GetMapKey       () const;
+    bool                 GetMapFrame     (DxuiPictureMap::Frame & outFrame) const;
+    bool                 HitTestMap      (POINT point, int & outX, int & outY) const;
+    void                 SetOutline      (POINT point);
+    bool                 OnMapMouse      (const DxuiMouseEvent & ev);
+    void                 PaintMap        (IDxuiTextRenderer & text, const IDxuiTheme & theme) const;
+    void                 PaintOutline    (IDxuiTextRenderer & text, const IDxuiTheme & theme, float left, float top, float scale) const;
+    void                 PaintLegend     (IDxuiTextRenderer & text, const IDxuiTheme & theme) const;
 
     Parts            m_parts;
+    Paragraph        m_map;         // the map's tips; its pixels are in m_picture
+    Paragraph        m_legend;
     DxuiTextPicture  m_picture;
-    DxuiPictureMap   m_ping;
+    DxuiPictureMap   m_view;
+    RECT             m_outline   = {};      // the square under the pointer, in the picture's pixels
     RECT             m_mapPlace  = {};
     DxuiDpiScaler    m_scaler;
     WPARAM           m_accessKey = 'P';
@@ -100,6 +119,7 @@ private:
     void  SelectParty (int row);
     bool  OnListKey   (WPARAM vk);
     void  ShowTip     (const DxuiMouseEvent & ev);
+    void  ShowMapTip  (const PictureTip & tip, POINT point);
 
     static constexpr int   s_kWidthDip   = 880;
     static constexpr int   s_kHeightDip  = 600;

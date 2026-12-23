@@ -35,8 +35,7 @@ public:
 
     WizardrySpellGrid() { m_focusable = true; }
 
-    //  The cells' text, and whether the row is visible. A hidden row has no height.
-    void  SetRow          (bool isMage, bool isShown, const std::array<std::wstring, WizardryCharacter::kSpellLevels> & cells);
+    void  SetRow          (bool isMage, const std::array<std::wstring, WizardryCharacter::kSpellLevels> & cells);
     void  SetOnCellChange (CellFn fn) { m_onCell = std::move (fn); }
     int   GetHeightDip    () const;
 
@@ -54,18 +53,16 @@ public:
     static constexpr float  kCellRadiusDip = 4.0f;
 
 private:
-    struct RowData
-    {
-        bool                                                         isShown = false;
-        std::array<std::wstring, WizardryCharacter::kSpellLevels>    cells;
-    };
+    using RowCells = std::array<std::wstring, WizardryCharacter::kSpellLevels>;
 
-    std::vector<bool>  GetShownKinds () const;
-    RECT               GetCellRect   (int shownRow, int level) const;
-    Cell               HitTest       (POINT pt) const;
-    void               Report        ();
+    static constexpr int  kRows = 2;    // Mage, then Priest
 
-    RowData        m_rows[2];           // Mage, then Priest
+    static bool  IsMageRow   (int row) { return row == 0; }
+    RECT         GetCellRect (int gridRow, int level) const;
+    Cell         HitTest     (POINT pt) const;
+    void         Report      ();
+
+    RowCells       m_rows[kRows];
     Cell           m_hover;
     Cell           m_focus;
     Cell           m_reported;

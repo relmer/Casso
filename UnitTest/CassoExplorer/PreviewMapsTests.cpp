@@ -1,6 +1,7 @@
 #include "Pch.h"
 #include "../EhmTestHelper.h"
 #include "../FileTypes/WizardryMazeBuilder.h"
+#include "../FileTypes/WizardrySaveSlotBuilder.h"
 #include "../FileTypes/WizardryScenarioBuilder.h"
 #include "BrowserPartsFixture.h"
 #include "CassoExplorer/Browser/Preview/DiskImagePreviewer.h"
@@ -33,7 +34,10 @@ public:
     static constexpr const char *  kRosterPath   = "C:\\Wiz5\\scenario.dsk";
     static constexpr const char *  kSidePath     = "C:\\Wiz5\\side.dsk";
     static constexpr const char *  kLonePath     = "C:\\Lone\\scenario.dsk";
+    static constexpr const char *  kSlotsPath    = "C:\\Wiz4\\save.dsk";
+    static constexpr const char *  kSlotsSide    = "C:\\Wiz4\\side.dsk";
     static constexpr size_t        kDiskBytes    = 143360;
+    static constexpr int           kRosterBlock  = 6;
     static constexpr DWORD         kWaitMs       = 30000;
 
     using Sides = std::vector<std::vector<Byte>>;
@@ -124,6 +128,13 @@ public:
         roster[WizardryRoster::kCharacterBytes + WizardryRoster::kStatusAt] = WizardryRoster::kStatusLost;
 
         return MakeDisk ("PLAYER.DATA", roster);
+    }
+
+
+    //  A word of ALDRIC's record, in the first block after the directory.
+    static void PutRosterWord (std::vector<Byte> & disk, size_t at, int value)
+    {
+        WizardryVolumeBuilder::PutWord (disk, kRosterBlock, at, value);
     }
 
 
@@ -293,6 +304,88 @@ public:
 
         Assert::AreEqual ((size_t) 4, CountPictures (host.fixture.preview));
         AssertSame       (expected, host.fixture.preview);
+    }
+
+
+    //  PLAYER.DATA selected in an opened image has the item names and maps of
+    //  the disk's preview.
+    TEST_METHOD (RosterInAnImage_HasItsItemsAndMaps)
+    {
+        //  On the heap, since a host is too large for the stack.
+        std::unique_ptr<Host>   host    = std::make_unique<Host> (true);
+        std::vector<Byte>       disk    = MakeRosterDisk();
+        VolumeListing           listing;
+
+
+
+        AssertSucceeded  (PascalVolume (disk).Enumerate (listing));
+        Assert::AreEqual ((size_t) 1, listing.entries.size());
+
+        WizardryVolumeBuilder::PutItemNames (disk, { { "BROKEN ITEM", "BROKEN ITEM" }, { "SWORD", "LONG SWORD" } });
+        PutRosterWord (disk, WizardryRoster::kItemCountAt, 1);
+        PutRosterWord (disk, WizardryRoster::kItemsAt,     1);
+
+        host->fixture.Seed (kRosterPath, disk);
+        host->fixture.Seed (kSidePath,   std::vector<Byte> (kDiskBytes, 1));
+        host->previewer.GetMaps().SetSideReader ([] (const std::wstring &, Sides & outSides) { outSides = { WizardryMazeBuilder::MakeSide (1) }; });
+
+        host->previewer.GetMaps().BeginPreview();
+        host->previewer.PreviewEntry (TextEncoding::NarrowToWide (kRosterPath), "PLAYER.DATA", listing.entries[0], VolumeKind::Pascal);
+        host->previewer.GetMaps().EndPreview();
+        host->Finish();
+
+        Assert::IsTrue   (HasText (host->fixture.preview, L"Out, in the maze"));
+        Assert::IsTrue   (HasText (host->fixture.preview, L"LONG SWORD"));
+        Assert::AreEqual ((size_t) 2, CountPictures (host->fixture.preview), L"a map for each group of blocks");
+    }
+
+
+    //  Wizardry IV's text doesn't wait for the maze sides either.
+    TEST_METHOD (Slots_MapsArriveAfterTheText)
+    {
+        using Volume = WizardryVolumeBuilder;
+
+        //  On the heap, since a host is too large for the stack.
+        std::unique_ptr<Host>  host  = std::make_unique<Host> (true);
+        std::vector<Byte>      disk  = WizardryMazeBuilder::MakeWizardry4Disk();
+        std::vector<Byte>      slots = WizardrySaveSlotBuilder::MakeFile();
+
+
+
+        WizardrySaveSlotBuilder::FillSlot (slots, 0);
+        Volume::PutFile (disk, 0, "WIZBOOT",       0,   Volume::kReloc);
+        Volume::PutFile (disk, 2, "WERDNA.DATA",   20,  44);
+        Volume::PutFile (disk, 3, "SCENARIO.DATA", 413, 557);
+        Volume::PutWord (disk, Volume::kDirectory, 16, 3);
+
+        for (size_t entry = 1; entry <= 3; entry++)
+        {
+            Volume::PutWord (disk, Volume::kDirectory, 26 * entry + 4,  PascalVolume::kKindData);
+            Volume::PutWord (disk, Volume::kDirectory, 26 * entry + 22, 512);
+        }
+
+        for (size_t i = 0; i < slots.size(); i++)
+        {
+            Volume::PutByte (disk, 20, i, slots[i]);
+        }
+
+        host->fixture.Seed (kSlotsPath, disk);
+        host->fixture.Seed (kSlotsSide, std::vector<Byte> (kDiskBytes, 1));
+        host->previewer.GetMaps().SetSideReader ([] (const std::wstring &, Sides & outSides)
+        {
+            outSides = { WizardryMazeBuilder::MakeWizardry4Side (2, 262, WizardryMazeBuilder::MakeWizardry4Level()) };
+        });
+
+        const PreviewContent &  preview = host->Select (kSlotsPath);
+
+        Assert::IsTrue   (HasText (preview, L"Position: 9 East 5 North 10 Down, facing South"));
+        Assert::IsFalse  (HasText (preview, L"To see the map"), L"The side may be in the folder");
+        Assert::AreEqual ((size_t) 0, CountPictures (preview));
+
+        host->Finish();
+
+        Assert::AreEqual ((size_t) 1, CountPictures (host->fixture.preview));
+        Assert::IsFalse  (HasText (host->fixture.preview, L"1 Down"), L"a level with no side has no heading");
     }
 
 

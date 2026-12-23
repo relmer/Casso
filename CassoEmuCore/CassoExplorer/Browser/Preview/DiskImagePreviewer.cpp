@@ -433,8 +433,8 @@ const FileEntry * DiskImagePreviewer::FindSavedGame (const VolumeListing & listi
 //
 //  DiskImagePreviewer::PreviewSavedGame
 //
-//  A Wizardry disk previews as the saved game in its SCENARIO.DATA or
-//  PLAYER.DATA: the roster, and the maps of the maze levels. False, with the
+//  A Wizardry disk previews as the saved game in its SCENARIO.DATA,
+//  PLAYER.DATA or WERDNA.DATA: the roster or the save slots, and the maps of the maze levels. False, with the
 //  preview cleared, for any other disk or a file that doesn't decode.
 //
 //  The disk is decoded on another thread. Until it is, the listing is pending
@@ -464,11 +464,7 @@ bool DiskImagePreviewer::PreviewSavedGame (const std::wstring & imagePath, const
 
     if (_stricmp (scenario->name.c_str(), "SCENARIO.DATA") != 0)
     {
-        ReadDisk (imagePath, disks);
-    }
-
-    if (_stricmp (scenario->name.c_str(), "PLAYER.DATA") == 0)
-    {
+        ReadDisk  (imagePath, disks);
         ReadSides (imagePath, disks);
     }
 
@@ -531,7 +527,7 @@ void DiskImagePreviewer::ReadDisk (const std::wstring & imagePath, SavedGameDisk
 //
 //  DiskImagePreviewer::ReadSides
 //
-//  Wizardry V's maze is on the other disks. Sides that aren't cached are
+//  The mazes of Wizardry IV and V are on the other disks. Sides that aren't cached are
 //  decoded by PreviewMaps on its thread, or here without a window to post to.
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -664,13 +660,16 @@ Error:
 void DiskImagePreviewer::PreviewEntry (const std::wstring & imagePath, const std::string & entryPath, const FileEntry & entry, VolumeKind kind)
 {
     SavedGameDisks  disks;
+    bool            isRoster = _stricmp (entry.name.c_str(), "WERDNA.DATA") == 0 || _stricmp (entry.name.c_str(), "PLAYER.DATA") == 0;
 
 
 
-    //  The names of the items are in another file of the disk.
-    if (kind == VolumeKind::Pascal && _stricmp (entry.name.c_str(), "WERDNA.DATA") == 0)
+    //  The item names are in another file of the disk, and the maze is on the
+    //  other sides.
+    if (kind == VolumeKind::Pascal && isRoster)
     {
-        ReadDisk (imagePath, disks);
+        ReadDisk  (imagePath, disks);
+        ReadSides (imagePath, disks);
     }
 
     RenderEntry (imagePath, entryPath, entry, kind, disks);

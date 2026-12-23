@@ -346,7 +346,7 @@ void ExplorerProperties::ShowWizardryCharacters()
 
     if (FAILED (hr))
     {
-        DxuiMessageBox (m_context.window.GetHwnd(), m_context.theme, std::format (L"{} can't be read as a Wizardry roster.", fileName).c_str(), L"Edit characters", MB_OK | MB_ICONWARNING);
+        DxuiMessageBox (m_context.window.GetHwnd(), m_context.theme, std::format (L"{} can't be read as a Wizardry roster.", fileName).c_str(), isSlots ? L"Edit saved games" : L"Edit characters", MB_OK | MB_ICONWARNING);
         return;
     }
 

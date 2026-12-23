@@ -136,6 +136,8 @@ public:
         Assert::AreEqual (std::wstring(), session.GetDiscardQuestion());
         Assert::AreEqual (std::wstring (L"ACORN, POTION OF MILK (equipped)"), session.GetItemsText (kFirst));
         Assert::AreEqual (std::wstring (L"None"), session.GetItemsText (kUnused));
+        Assert::AreEqual (std::wstring (L"ACORN\nPOTION OF MILK (equipped)"), session.GetItemsList (kFirst));
+        Assert::AreEqual (std::wstring(), session.GetItemsList (kUnused));
         Assert::AreEqual (std::wstring (L"Level 5, 9 East 5 North 10 Down, facing South"), session.DescribeSlot (kSecond));
         Assert::AreEqual (std::wstring (L"Free"), session.DescribeSlot (kUnused));
     }
@@ -356,6 +358,45 @@ public:
 
     //  A game saved before the first pentagram is a saved game like another:
     //  listed, edited, and replaced or freed only after a question.
+    //  Spells 1, 2 and 5, with bit n of the words at 138 for spell n. Spell 3
+    //  has no message, so its name is Wizardry I's.
+    TEST_METHOD (GetSpells_NamesFromTheGamesMessages)
+    {
+        WizardrySlotSession  session;
+        WizardrySlotSession  plain;
+        std::vector<Byte>    bytes = MakeFile();
+
+        for (size_t at = 138; at < 146; at += 2)
+        {
+            Slots::PutWord (bytes, kFirst,  at, 0);
+            Slots::PutWord (bytes, kSecond, at, 0);
+        }
+
+        Slots::PutWord (bytes, kFirst, 138, (1 << 1) | (1 << 2) | (1 << 3) | (1 << 5));
+
+        AssertSucceeded (session.Open (bytes, L"WERDNA.DATA", WizardryMessagesBuilder::MakeMessages()));
+        AssertSucceeded (plain.Open   (bytes, L"WERDNA.DATA"));
+
+        Assert::AreEqual (std::wstring (L"Knows 4 spells: ZAP, FIZZ, KATINO, BOOM"),             session.GetSpellsLine (kFirst));
+        Assert::AreEqual (std::wstring (L"Mage level 1: ZAP, FIZZ, KATINO\nMage level 2: BOOM"), session.GetSpellsText (kFirst));
+        Assert::IsTrue   (plain.GetSpellsLine (kFirst).starts_with (L"Knows 4 spells: HALITO, "));
+        Assert::AreEqual (std::wstring (L"Knows no spells"),                                     session.GetSpellsLine (kSecond));
+        Assert::AreEqual (std::wstring(),                                                        session.GetSpellsText (kSecond));
+    }
+
+
+    //  The starting Werdna has every mage spell.
+    TEST_METHOD (GetSpells_AFreeSlot_HasTheMageSpells)
+    {
+        WizardrySlotSession  session;
+
+        AssertSucceeded (session.Open (MakeFile(), L"WERDNA.DATA"));
+
+        Assert::IsTrue (session.GetSpellsLine (kUnused).starts_with (L"Knows 21 spells: "));
+        Assert::IsTrue (session.GetSpellsText (kUnused).find (L"Priest") == std::wstring::npos);
+    }
+
+
     TEST_METHOD (LevelZeroSave_IsASavedGame)
     {
         std::vector<Byte>    bytes   = MakeFile();
@@ -549,7 +590,7 @@ public:
         WizardrySlotSession  session = MakeSession (MakeFile());
         FakeTarget           target;
 
-        Assert::AreEqual (std::wstring (L"Nothing was changed."), session.Commit (target).message);
+        Assert::IsFalse (session.Commit (target).succeeded);
 
         session.SetNumber (kFirst, SlotField::Gold, -1, L"5");
         target.isSame = false;

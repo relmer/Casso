@@ -32,11 +32,14 @@ public:
     static constexpr int  kSpellLevels    = 7;
     static constexpr int  kStateBytes     = 24;
 
-    //  One possession: the item's record number, and whether it is equipped.
+    //  One possession: the item's record number and its states. Cursed and
+    //  unidentified are read only from Wizardry I, II and III.
     struct Item
     {
-        int   item     = 0;
-        bool  equipped = false;
+        int   item       = 0;
+        bool  equipped   = false;
+        bool  cursed     = false;
+        bool  identified = true;
 
         bool  operator== (const Item & other) const = default;
     };
@@ -62,6 +65,9 @@ public:
     Byte               mazeState[kStateBytes]      = {};       // Wizardry V: the level's flags and the party's counters
     std::vector<Item>  items;
     int                swim                        = 0;    // Wizardry V: the swimming skill before Agility; not encoded
+    int                awards                      = 0;    // Wizardry I, II and III: bit n is award n; not encoded
+    uint64_t           marks                       = 0;    // Wizardry V: the monsters killed; not encoded
+    int                rip                         = 0;    // Wizardry V: the times the character died; not encoded
     uint64_t           spellsKnown                 = 0;    // bit n is spell n
     int                mageSp[kSpellLevels]        = {};
     int                priestSp[kSpellLevels]      = {};
@@ -96,6 +102,14 @@ public:
     //  active party when the disk was last saved, in the castle or the maze.
     bool           IsInActiveParty (Game game) const;
     int            GetMazeLevel    (Game game) const;
+
+    //  In Wizardry III, the award that the tavern requires.
+    bool           IsDescendant    () const { return ((awards >> kAwardDescendant) & 1) != 0; }
+
+    //  The awards as "> (completed Wizardry I), D (descendant)", or None,
+    //  and Wizardry V's marks and deaths.
+    static std::wstring      GetAwardsText         (int awards);
+    static std::wstring      GetMarksText          (uint64_t marks, int rip);
 
     //  The alignments a class allows, by the Training Grounds' rule.
     static bool              IsAlignmentAllowed    (int kind, int alignment);
@@ -148,6 +162,17 @@ public:
     static constexpr int       kHpMax          = 9'999;
     static constexpr int       kSpellBits      = 64;
 
+    static constexpr int       kAwardChevron    = 0;
+    static constexpr int       kAwardStar       = 5;
+    static constexpr int       kAwardKnight     = 11;
+    static constexpr int       kAwardDescendant = 13;
+    static constexpr int       kAwardKeeper     = 14;
+
+    //  Where the awards, the marks and the deaths are in a record.
+    static constexpr size_t    kAwardsAt       = 206;
+    static constexpr size_t    kMarksAt        = 162;
+    static constexpr size_t    kRipAt          = 168;
+
 private:
     //  Where each field begins in a game's record; kNone for a field the
     //  record doesn't have.
@@ -163,6 +188,8 @@ private:
         size_t  itemBytes;
         size_t  itemEquipped;
         int     itemEquippedMask;
+        size_t  itemCursed;
+        size_t  itemIdentified;
         size_t  itemNumber;
         size_t  experience;
         size_t  maxLevel;
@@ -174,6 +201,9 @@ private:
         size_t  inParty;
         size_t  mazeState;
         size_t  swim;
+        size_t  awards;
+        size_t  marks;
+        size_t  rip;
         size_t  spellsKnown;
         size_t  mageSp;
         size_t  priestSp;

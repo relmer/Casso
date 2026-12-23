@@ -30,6 +30,13 @@ public:
     //  sectors. False when the file, or any of the blocks, isn't on the disk.
     static bool  TryReadBlocks (std::span<const Byte> sectors, const char * fileName, int first, int count, std::vector<Byte> & outBytes);
 
+    //  The same, with each block the disk doesn't have from another side of
+    //  the volume. Only side A has the map.
+    static bool  TryReadBlocks (std::span<const Byte> sectors, std::span<const Byte> otherSide, const char * fileName, int first, int count, std::vector<Byte> & outBytes);
+
+    //  The number of the first side with a block of a file, or 0 for none.
+    static int   FindSide      (std::span<const Byte> sectors, const char * fileName, int block);
+
     //  Every block of a file, with zeros for one that isn't on the disk.
     //  False when the file isn't in the directory.
     static bool  TryReadFile   (std::span<const Byte> sectors, const char * fileName, std::vector<Byte> & outBytes);
@@ -59,6 +66,7 @@ private:
     static constexpr size_t  kNameMax         = 15;
     static constexpr size_t  kVolumeBlocksAt  = 14;
     static constexpr size_t  kFileCountAt     = 16;
+    static constexpr int     kMaxSides        = 9;
 
     static bool  TryOpen        (std::span<const Byte> sectors, const char * fileName, Source & outSource);
     static bool  TryReadBlock   (std::span<const Byte> sectors, const Source & source, int block, std::vector<Byte> & ioBytes);

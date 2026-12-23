@@ -2,8 +2,10 @@
 
 #include "CassoExplorer/Model/WizardrySlotSession.h"
 #include "CassoExplorer/Model/RosterEditSession.h"
+#include "CassoExplorer/Model/WizardryCharacterText.h"
 #include "Core/NumberFormat.h"
 #include "FileTypes/WizardryScenario.h"
+#include "FileTypes/WizardrySpells.h"
 
 
 
@@ -633,6 +635,117 @@ std::wstring WizardrySlotSession::GetItemsText (int slot) const
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  WizardrySlotSession::GetItemsList
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring WizardrySlotSession::GetItemsList (int slot) const
+{
+    return m_edits[(size_t) slot].edited.GetItemsList (m_messages);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  WizardrySlotSession::GetSpellName
+//
+//  Wizardry I's name when the game's can't be read.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring WizardrySlotSession::GetSpellName (int spell) const
+{
+    const WizardrySpell  * known = WizardrySpells::FindSpell (WizardryCharacter::Game::Wizardry4, spell);
+    std::wstring           name;
+
+
+
+    if (!m_messages.TryGetSpellName (spell, name) && known != nullptr)
+    {
+        name = known->name;
+    }
+
+    return name;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  WizardrySlotSession::GetSpellsLine
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring WizardrySlotSession::GetSpellsLine (int slot) const
+{
+    std::vector<std::wstring>  names;
+
+
+
+    for (const WizardrySpell & spell : WizardrySpells::GetSpells (WizardryCharacter::Game::Wizardry4))
+    {
+        if (m_edits[(size_t) slot].edited.werdna.IsSpellKnown (spell.index))
+        {
+            names.push_back (GetSpellName (spell.index));
+        }
+    }
+
+    return WizardryCharacterText::GetKnownSpellsLine (names);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  WizardrySlotSession::GetSpellsText
+//
+//  A line for each spell level with a known spell, or empty with none.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring WizardrySlotSession::GetSpellsText (int slot) const
+{
+    std::wstring  text;
+
+
+
+    for (bool isMage : { true, false })
+    {
+        for (int level = 1; level <= WizardryCharacter::kSpellLevels; level++)
+        {
+            std::vector<std::wstring>  names;
+
+            for (const WizardrySpell & spell : WizardrySpells::GetSpells (WizardryCharacter::Game::Wizardry4))
+            {
+                if (spell.isMage == isMage && spell.level == level && m_edits[(size_t) slot].edited.werdna.IsSpellKnown (spell.index))
+                {
+                    names.push_back (GetSpellName (spell.index));
+                }
+            }
+
+            if (!names.empty())
+            {
+                text += (text.empty() ? L"" : L"\n") + WizardryCharacterText::GetLevelSpellsLine (isMage, level, names);
+            }
+        }
+    }
+
+    return text;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  WizardrySlotSession::GetCopyNote
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -782,6 +895,9 @@ std::vector<Byte> WizardrySlotSession::BuildBytes() const
 //
 //  WizardrySlotSession::Commit
 //
+//  Nothing is written without a valid change. OK is disabled then, so the
+//  outcome has no message.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 IRosterWriteTarget::Outcome WizardrySlotSession::Commit (IRosterWriteTarget & target) const
@@ -792,7 +908,6 @@ IRosterWriteTarget::Outcome WizardrySlotSession::Commit (IRosterWriteTarget & ta
 
     if (!CanCommit())
     {
-        outcome.message = L"Nothing was changed.";
         return outcome;
     }
 

@@ -25,7 +25,7 @@
 //  byte, or in two with the high bit of the first set.
 //
 //  The file is on several sides of the game. Side A has the index, the tree,
-//  and every monster and item name. A block on another side is zeros here,
+//  and every monster, item, and spell name. A block on another side is zeros here,
 //  so it has no messages.
 //
 //  Characters 9, 10, and 11 are pictures in the game's font, for " OF ",
@@ -47,6 +47,12 @@ public:
     static constexpr int     kFirstItem    = 14001;
     static constexpr int     kItemStep     = 2;
 
+    //  The spells are numbered from 1, in Wizardry I's order. A mark before the
+    //  name of the first spell of each spell level isn't part of the name.
+    static constexpr int     kSpells       = 50;
+    static constexpr int     kNoSpell      = 5000;
+    static constexpr char    kLevelMark    = '*';
+
     //  The two files' bytes, or the sectors of the disk they are on, in DOS
     //  order.
     HRESULT  Open     (std::span<const Byte> strings, std::span<const Byte> tree);
@@ -59,6 +65,7 @@ public:
     //  False when the file has no printable name for the number.
     bool     TryGetMonsterName (int monster, bool isOne, std::string & outName) const;
     bool     TryGetItemName    (int item, std::wstring & outName) const;
+    bool     TryGetSpellName   (int spell, std::wstring & outName) const;
 
 private:
     static constexpr size_t  kBlockBytes   = 512;

@@ -1,6 +1,8 @@
 #include "Pch.h"
 
 #include "FileTypes/WizardryCharacter.h"
+#include "Core/NumberFormat.h"
+#include "Core/UnicodeSymbols.h"
 #include "FileTypes/WizardryMaze.h"
 #include "FileTypes/WizardryScenario.h"
 
@@ -21,9 +23,14 @@
 //  and spell points of a byte each. The word at 38 is set for a character in
 //  the active party, the maze location is one packed word, and the level's
 //  flags and the party's counters are saved at 206. The byte at 192 is the
-//  swimming skill, less the part from Agility.
+//  swimming skill, less the part from Agility. The monsters killed are three
+//  words at 162, as the gold is, and the times the character died are the
+//  word at 168.
 //
-//  In Wizardry IV the meaning of the words at 202 and 204 isn't known, and
+//  In Wizardry I, II and III, the word at 206 has a bit for each award on
+//  the character's sheet.
+//
+//  In Wizardry IV the meaning of the words from 202 to 206 isn't known, and
 //  the place in the maze is after the record, so the in-maze flag and the
 //  location aren't read.
 //
@@ -34,25 +41,25 @@ const WizardryCharacter::Layout & WizardryCharacter::GetLayout (Game game)
     static constexpr Layout  kScenario =
     {
         .recordBytes = 208, .inMaze = 32, .race = 34, .kind = 36, .alignment = 42, .status = 40, .age = 38,
-        .itemBytes = 8, .itemEquipped = 0, .itemEquippedMask = 0xFFFF, .itemNumber = 6, .experience = 124, .maxLevel = 130, .level = 132,
+        .itemBytes = 8, .itemEquipped = 0, .itemEquippedMask = 0xFFFF, .itemCursed = 2, .itemIdentified = 4, .itemNumber = 6, .experience = 124, .maxLevel = 130, .level = 132,
         .hpLeft = 134, .hpMost = 136, .location = 200, .locationWords = kLocationWords, .inParty = kNone, .mazeState = kNone,
-        .swim = kNone,
+        .swim = kNone, .awards = kAwardsAt, .marks = kNone, .rip = kNone,
         .spellsKnown = 138, .mageSp = 146, .priestSp = 160, .spBytes = 2,
     };
     static constexpr Layout  kSaveSlot =
     {
         .recordBytes = 208, .inMaze = kNone, .race = 34, .kind = 36, .alignment = 42, .status = 40, .age = 38,
-        .itemBytes = 8, .itemEquipped = 0, .itemEquippedMask = 0xFFFF, .itemNumber = 6, .experience = 124, .maxLevel = 130, .level = 132,
+        .itemBytes = 8, .itemEquipped = 0, .itemEquippedMask = 0xFFFF, .itemCursed = kNone, .itemIdentified = kNone, .itemNumber = 6, .experience = 124, .maxLevel = 130, .level = 132,
         .hpLeft = 134, .hpMost = 136, .location = kNone, .locationWords = 0, .inParty = kNone, .mazeState = kNone,
-        .swim = kNone,
+        .swim = kNone, .awards = kNone, .marks = kNone, .rip = kNone,
         .spellsKnown = 138, .mageSp = 146, .priestSp = 160, .spBytes = 2,
     };
     static constexpr Layout  kPlayer =
     {
         .recordBytes = 246, .inMaze = kNone, .race = 32, .kind = 34, .alignment = 36, .status = 40, .age = 42,
-        .itemBytes = 4, .itemEquipped = 2, .itemEquippedMask = 1, .itemNumber = 0, .experience = 92, .maxLevel = 98, .level = 100,
+        .itemBytes = 4, .itemEquipped = 2, .itemEquippedMask = 1, .itemCursed = kNone, .itemIdentified = kNone, .itemNumber = 0, .experience = 92, .maxLevel = 98, .level = 100,
         .hpLeft = 102, .hpMost = 104, .location = 170, .locationWords = 1, .inParty = 38, .mazeState = 206,
-        .swim = 192,
+        .swim = 192, .awards = kNone, .marks = kMarksAt, .rip = kRipAt,
         .spellsKnown = 106, .mageSp = 114, .priestSp = 122, .spBytes = 1,
     };
 
@@ -211,6 +218,9 @@ void WizardryCharacter::Decode (std::span<const Byte> record, Game game, int ind
     outCharacter.hpLeft     = WizardryScenario::ReadWord   (record, layout.hpLeft);
     outCharacter.hpMost     = WizardryScenario::ReadWord   (record, layout.hpMost);
     outCharacter.swim       = layout.swim != kNone ? record[layout.swim] : 0;
+    outCharacter.awards     = layout.awards != kNone ? (uint16_t) WizardryScenario::ReadWord (record, layout.awards) : 0;
+    outCharacter.marks      = layout.marks != kNone ? WizardryScenario::ReadAmount (record, layout.marks) : 0;
+    outCharacter.rip        = layout.rip != kNone ? WizardryScenario::ReadWord (record, layout.rip) : 0;
 
     for (int i = 0; i < kAttributeCount; i++)
     {
@@ -243,8 +253,10 @@ void WizardryCharacter::Decode (std::span<const Byte> record, Game game, int ind
         size_t  at = kItemsAt + (size_t) i * layout.itemBytes;
         Item    item;
 
-        item.item     = WizardryScenario::ReadWord (record, at + layout.itemNumber);
-        item.equipped = (WizardryScenario::ReadWord (record, at + layout.itemEquipped) & layout.itemEquippedMask) != 0;
+        item.item       = WizardryScenario::ReadWord (record, at + layout.itemNumber);
+        item.equipped   = (WizardryScenario::ReadWord (record, at + layout.itemEquipped) & layout.itemEquippedMask) != 0;
+        item.cursed     = layout.itemCursed     != kNone && WizardryScenario::ReadWord (record, at + layout.itemCursed) != 0;
+        item.identified = layout.itemIdentified == kNone || WizardryScenario::ReadWord (record, at + layout.itemIdentified) != 0;
 
         outCharacter.items.push_back (item);
     }
@@ -260,8 +272,8 @@ void WizardryCharacter::Decode (std::span<const Byte> record, Game game, int ind
 //
 //  Each field that differs between `original` and `edited`, into the record
 //  `original` was decoded from. A new password is stored as the game reads
-//  it from the keyboard. The name, race, class, items and swimming skill are
-//  not written.
+//  it from the keyboard. The name, race, class, items, swimming skill,
+//  awards, marks and deaths are not written.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -602,6 +614,74 @@ int WizardryCharacter::GetMazeLevel (Game game) const
 
 
     return (game == Game::Wizardry5) ? WizardryMaze::ReadSquare (location[0]).level : location[kLevelWord];
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  WizardryCharacter::GetAwardsText
+//
+//  Each award as the letter on the character's sheet and its meaning. The
+//  letters are the games' table, the same one in Wizardry I, II and III. The
+//  rest of its letters are for bits that none of the three games sets, so an
+//  award of that kind has its bit number in place of a meaning.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring WizardryCharacter::GetAwardsText (int awards)
+{
+    static constexpr wchar_t                                           s_kLetters[]  = L">!$#&*<?BCPKODG@";
+    static constexpr struct { int award; const wchar_t * meaning; }    s_kMeanings[] =
+    {
+        { kAwardChevron,    L"completed Wizardry I" },
+        { kAwardStar,       L"Star of Llylgamyn"    },
+        { kAwardKnight,     L"Knight of Llylgamyn"  },
+        { kAwardDescendant, L"descendant"           },
+        { kAwardKeeper,     L"Keeper of the Staff"  },
+    };
+    std::wstring  text;
+
+
+
+    for (int award = 0; award < kWordBits; award++)
+    {
+        std::wstring  meaning = std::format (L"bit {}", award);
+
+        if (((awards >> award) & 1) == 0)
+        {
+            continue;
+        }
+
+        for (const auto & known : s_kMeanings)
+        {
+            if (known.award == award)
+            {
+                meaning = known.meaning;
+            }
+        }
+
+        text += std::format (L"{}{} ({})", text.empty() ? L"" : L", ", s_kLetters[award], meaning);
+    }
+
+    return text.empty() ? std::wstring (L"None") : text;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  WizardryCharacter::GetMarksText
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring WizardryCharacter::GetMarksText (uint64_t marks, int rip)
+{
+    return std::format (L"Marks: {} (monsters killed) {} Rip: {} (deaths)", NumberFormat::FormatInteger ((int64_t) marks), s_kpszMiddleDot, NumberFormat::FormatInteger (rip));
 }
 
 

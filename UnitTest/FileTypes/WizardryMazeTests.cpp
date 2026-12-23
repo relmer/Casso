@@ -16,7 +16,8 @@ using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 //  WizardryMazeTests
 //
 //  Wizardry V's maze: the square a character's record saves, a level's
-//  walls and block origins, places as text, and the disk sides found beside the saved game.
+//  walls and block origins, places as text, and the disk sides found beside
+//  the saved game. Wizardry IV's: the levels found through the map on side A.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -143,6 +144,108 @@ public:
     }
 
 
+    //  Entries of level 1: the castle stairs, a rope down, a portal, a
+    //  shaft, and a sign. The entry numbers are the game's.
+    TEST_METHOD (FindLevel_ReadsTheSpecialSquares)
+    {
+        using Feature = WizardryMaze::Feature;
+
+        std::vector<std::vector<Byte>>  sides { WizardryMazeBuilder::MakeSide (1) };
+        WizardryMaze::Level             level;
+
+
+
+        WizardryMazeBuilder::PutSpecial (sides[0], 34, 15, 0,  1, 0, 15010);
+        WizardryMazeBuilder::PutSpecial (sides[0], 35, 1,  0,  1, 1, 0);
+        WizardryMazeBuilder::PutSpecial (sides[0], 52, 1,  1,  2, 6, 2);
+        WizardryMazeBuilder::PutSpecial (sides[0], 54, 1,  1,  5, 2, 5);
+        WizardryMazeBuilder::PutSpecial (sides[0], 65, 1,  6,  0, 2, 3);
+        WizardryMazeBuilder::PutSpecial (sides[0], 95, 1,  15, 7, 7, 1);
+
+        Assert::IsTrue (WizardryMaze::FindLevel (sides, 1, level));
+
+        Assert::IsTrue (WizardryMaze::GetFeature (level, { 129, 129 }) == Feature::Stairs,  L"the castle stairs");
+        Assert::IsTrue (WizardryMaze::GetFeature (level, { 138, 134 }) == Feature::Stairs,  L"a rope");
+        Assert::IsTrue (WizardryMaze::GetFeature (level, { 27, 27 })   == Feature::Stairs,  L"a ladder in the last entry");
+        Assert::IsTrue (WizardryMaze::GetFeature (level, { 129, 128 }) == Feature::Special, L"a sign");
+        Assert::IsTrue (WizardryMaze::GetFeature (level, { 141, 130 }) == Feature::Special, L"a shaft");
+        Assert::IsTrue (WizardryMaze::GetFeature (level, { 144, 138 }) == Feature::Special, L"a portal");
+        Assert::IsTrue (WizardryMaze::GetFeature (level, { 128, 128 }) == Feature::None,    L"an unused entry is at (0, 0) of block 0");
+        Assert::IsTrue (WizardryMaze::GetFeature (level, { 50, 50 })   == Feature::None,    L"rock");
+    }
+
+
+    //  A square with several entries has stairs when one of them is stairs,
+    //  wherever it is among them.
+    TEST_METHOD (FindLevel_StairsComeBeforeOtherEntriesOnTheirSquare)
+    {
+        using Feature = WizardryMaze::Feature;
+
+        std::vector<std::vector<Byte>>  sides { WizardryMazeBuilder::MakeSide (1) };
+        WizardryMaze::Level             level;
+
+
+
+        WizardryMazeBuilder::PutSpecial (sides[0], 0, 15, 2, 3, 4, 15000);
+        WizardryMazeBuilder::PutSpecial (sides[0], 1, 1,  2, 3, 4, 1);
+        WizardryMazeBuilder::PutSpecial (sides[0], 2, 4,  2, 3, 4, 0);
+        WizardryMazeBuilder::PutSpecial (sides[0], 3, 9,  2, 5, 4, 723);
+        WizardryMazeBuilder::PutSpecial (sides[0], 4, 4,  2, 5, 4, 0);
+
+        Assert::IsTrue (WizardryMaze::FindLevel (sides, 1, level));
+        Assert::IsTrue (WizardryMaze::GetFeature (level, { 147, 132 }) == Feature::Stairs);
+        Assert::IsTrue (WizardryMaze::GetFeature (level, { 149, 132 }) == Feature::Special);
+    }
+
+
+    //  Sides of Wizardry IV have the same side numbers. The level and its
+    //  special squares are from the side of Wizardry V in either order.
+    TEST_METHOD (FindLevel_SkipsAWizardry4SideInEitherOrder)
+    {
+        using Feature = WizardryMaze::Feature;
+
+        std::vector<Byte>               side4 = WizardryMazeBuilder::MakeWizardry4SideWithData (2, 262, WizardryMazeBuilder::MakeWizardry4Level());
+        std::vector<Byte>               side5 = WizardryMazeBuilder::MakeSide (1, 0x22);
+        std::vector<std::vector<Byte>>  orders[2];
+        WizardryMaze::Level             level;
+
+
+
+        WizardryMazeBuilder::PutSpecial (side5, 35, 1, 0, 1, 1, 0);
+
+        orders[0] = { side4, side5 };
+        orders[1] = { side5, side4 };
+
+        for (const std::vector<std::vector<Byte>> & sides : orders)
+        {
+            Assert::IsTrue   (WizardryMaze::FindLevel (sides, 1, level));
+            Assert::AreEqual ((int) 0x22, (int) level.walls[0]);
+            Assert::IsTrue   (level.xOrigins == WizardryMazeBuilder::kXOrigins);
+            Assert::IsTrue   (WizardryMaze::GetFeature (level, { 129, 129 }) == Feature::Stairs);
+            Assert::IsTrue   (WizardryMaze::GetFeature (level, { 130, 130 }) == Feature::None);
+        }
+
+        Assert::IsFalse (WizardryMaze::FindLevel (std::vector<std::vector<Byte>> { side4 }, 1, level), L"only Wizardry IV's side");
+    }
+
+
+    //  Blocks of a level can touch and can't overlap.
+    TEST_METHOD (FindLevel_RejectsASideWithOverlappingBlocks)
+    {
+        std::vector<std::vector<Byte>>  sides { WizardryMazeBuilder::MakeSide (1) };
+        WizardryMaze::Level             level;
+
+
+
+        WizardryMazeBuilder::Put (sides[0], WizardryMaze::kOriginsBlock, WizardryMaze::kXOriginsAt + 15, 120);
+        WizardryMazeBuilder::Put (sides[0], WizardryMaze::kOriginsBlock, WizardryMaze::kYOriginsAt + 15, 128);
+        Assert::IsTrue  (WizardryMaze::FindLevel (sides, 1, level), L"block 15 touches block 0");
+
+        WizardryMazeBuilder::Put (sides[0], WizardryMaze::kOriginsBlock, WizardryMaze::kXOriginsAt + 15, 121);
+        Assert::IsFalse (WizardryMaze::FindLevel (sides, 1, level), L"block 15 overlaps block 0");
+    }
+
+
     TEST_METHOD (FindClusters_GroupsTheBlocksThatTouch)
     {
         WizardryMaze::Level                 level    = WizardryMazeBuilder::MakeLevel();
@@ -171,6 +274,121 @@ public:
         Assert::IsTrue   (clusters[3].blocks == std::vector<int> { 11, 12 });
         Assert::AreEqual (16, clusters[3].width);
         Assert::AreEqual (11, clusters[3].height);
+    }
+
+
+    TEST_METHOD (Wizardry4_FindsTheSideOfEachLevel)
+    {
+        std::vector<Byte>  disk = WizardryMazeBuilder::MakeWizardry4Disk();
+
+
+
+        Assert::AreEqual (14, WizardryMaze::CountWizardry4Levels (disk));
+        Assert::AreEqual (4,  WizardryMaze::FindWizardry4Side (disk, 1));
+        Assert::AreEqual (3,  WizardryMaze::FindWizardry4Side (disk, 2));
+        Assert::AreEqual (2,  WizardryMaze::FindWizardry4Side (disk, 11));
+        Assert::AreEqual (4,  WizardryMaze::FindWizardry4Side (disk, 13));
+        Assert::AreEqual (0,  WizardryMaze::FindWizardry4Side (disk, 12), L"on no side");
+        Assert::AreEqual (0,  WizardryMaze::FindWizardry4Side (disk, 0));
+        Assert::AreEqual (0,  WizardryMaze::FindWizardry4Side (disk, 15), L"past the last level");
+    }
+
+
+    TEST_METHOD (Wizardry4_AnotherRecordSizeHasNoLevels)
+    {
+        std::vector<Byte>  disk = WizardryMazeBuilder::MakeWizardry4Disk();
+
+
+
+        WizardryVolumeBuilder::PutWord (disk, 218, WizardryMaze::kLevelBytesAt, 894);
+
+        Assert::AreEqual (0, WizardryMaze::CountWizardry4Levels (disk));
+        Assert::AreEqual (0, WizardryMaze::CountWizardry4Levels ({}));
+        Assert::AreEqual (0, WizardryMaze::FindWizardry4Side (disk, 11));
+    }
+
+
+    //  Level 11 is at block 262 of side B. A side of Wizardry V before it with
+    //  the same number has no level there.
+    TEST_METHOD (Wizardry4_FindLevel_ReadsTheRecordFromItsSide)
+    {
+        std::vector<Byte>               disk   = WizardryMazeBuilder::MakeWizardry4Disk();
+        std::vector<Byte>               level  = WizardryMazeBuilder::MakeWizardry4Level();
+        std::vector<std::vector<Byte>>  sides { WizardryMazeBuilder::MakeSide (1, 0x22), WizardryMazeBuilder::MakeWizardry4Side (3, 252, level), WizardryMazeBuilder::MakeWizardry4Side (2, 262, level) };
+        std::vector<Byte>               record;
+
+
+
+        Assert::IsTrue  (WizardryMaze::FindWizardry4Level (disk, sides, 11, record));
+        Assert::IsTrue  (record == level);
+        Assert::IsTrue  (WizardryMaze::FindWizardry4Level (disk, sides, 2, record));
+        Assert::IsFalse (WizardryMaze::FindWizardry4Level (disk, sides, 1, record), L"no side D");
+        Assert::IsTrue  (record.empty());
+        Assert::IsFalse (WizardryMaze::FindWizardry4Level (disk, sides, 12, record), L"on no side");
+        Assert::IsFalse (WizardryMaze::FindWizardry4Level (disk, sides, 0, record));
+        Assert::IsFalse (WizardryMaze::FindWizardry4Level (disk, {}, 11, record));
+    }
+
+
+    //  A side of Wizardry V with the same number has other data in the
+    //  record's blocks.
+    TEST_METHOD (Wizardry4_FindLevel_SkipsAWizardry5SideInEitherOrder)
+    {
+        std::vector<Byte>               disk  = WizardryMazeBuilder::MakeWizardry4Disk();
+        std::vector<Byte>               level = WizardryMazeBuilder::MakeWizardry4Level();
+        std::vector<Byte>               side4 = WizardryMazeBuilder::MakeWizardry4SideWithData (2, 262, level);
+        std::vector<Byte>               side5 = WizardryMazeBuilder::MakeSide (1, 0x22);
+        std::vector<std::vector<Byte>>  orders[2];
+        std::vector<Byte>               record;
+
+
+
+        for (size_t i = 0; i < WizardryMaze::kWizardry4Bytes; i++)
+        {
+            WizardryVolumeBuilder::PutByte (side5, 262, i, 0xFF);
+        }
+
+        orders[0] = { side4, side5 };
+        orders[1] = { side5, side4 };
+
+        for (const std::vector<std::vector<Byte>> & sides : orders)
+        {
+            Assert::IsTrue (WizardryMaze::FindWizardry4Level (disk, sides, 11, record));
+            Assert::IsTrue (record == level);
+        }
+    }
+
+
+    TEST_METHOD (Wizardry4_FindLevel_RejectsBytesThatAreNotALevel)
+    {
+        std::vector<Byte>               disk     = WizardryMazeBuilder::MakeWizardry4Disk();
+        std::vector<Byte>               badType  = WizardryMazeBuilder::MakeWizardry4Level();
+        std::vector<Byte>               badTail  = badType;
+        std::vector<std::vector<Byte>>  sides;
+        std::vector<Byte>               record;
+
+
+
+        badType[762]  = 0x0D;
+        badTail[1000] = 1;
+
+        for (const std::vector<Byte> & bad : { badType, badTail, std::vector<Byte> (WizardryMaze::kWizardry4Bytes, 0) })
+        {
+            sides = { WizardryMazeBuilder::MakeWizardry4Side (2, 262, bad) };
+
+            Assert::IsFalse (WizardryMaze::FindWizardry4Level (disk, sides, 11, record));
+        }
+    }
+
+
+    TEST_METHOD (GetDown_IsTheNumberTheGameDisplays)
+    {
+        Assert::AreEqual (0,  WizardryMaze::GetDown (1));
+        Assert::AreEqual (10, WizardryMaze::GetDown (11));
+        Assert::AreEqual (11, WizardryMaze::GetDown (12));
+        Assert::AreEqual (-1, WizardryMaze::GetDown (13));
+        Assert::AreEqual (-2, WizardryMaze::GetDown (14));
+        Assert::AreEqual (14, WizardryMaze::GetDown (15));
     }
 
 

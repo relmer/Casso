@@ -18,8 +18,8 @@ class WizardryCharacterPanel;
 //  WizardrySlotDialog
 //
 //  The save slots of Wizardry IV, grouped as saved games and free slots,
-//  and the selected one's attributes, condition, spell points, summoned
-//  groups, position and items, in the character editor's panel. OK writes
+//  and the selected one's attributes, condition, spell points, known spells,
+//  summoned groups, position and items, in the character editor's panel. OK writes
 //  every change through the target in one write, and is disabled while
 //  nothing changed or a field is invalid.
 //
@@ -66,6 +66,8 @@ private:
     void  Heal            ();
     void  CopySlot        ();
     void  FreeSlot        ();
+    void  ListSpells      ();
+    void  ListItems       ();
     bool  Commit          ();
     void  Cancel          ();
 
@@ -76,8 +78,9 @@ private:
     static constexpr int    s_kButtonDip        = 26;
     static constexpr int    s_kHeadingDip       = 26;
     static constexpr int    s_kLineDip          = 20;
-    static constexpr int    s_kItemsDip         = 3 * s_kLineDip;
-    static constexpr int    s_kNoteDip          = 4 * s_kLineDip;
+    static constexpr int    s_kNoteLineDip      = 18;
+    static constexpr int    s_kItemsDip         = 4 * s_kNoteLineDip;
+    static constexpr int    s_kNoteDip          = 4 * s_kNoteLineDip;
     static constexpr int    s_kShortDip         = 56;
     static constexpr int    s_kPointsDip        = 40;
     static constexpr int    s_kOfDip            = 18;
@@ -128,6 +131,8 @@ private:
     DxuiTextInput             m_mage[WizardryCharacter::kSpellLevels];
     DxuiLabel                 m_priestLabel;
     DxuiLabel                 m_priest[WizardryCharacter::kSpellLevels];
+    DxuiButton                m_allSpells     { L"All spells..." };
+    DxuiLabel                 m_spellLine;
     DxuiLabel                 m_groupsLabel;
     DxuiLabel                 m_groupLabels[WizardrySaveSlot::kGroups];
     DxuiTextInput             m_members[WizardrySaveSlot::kGroups];
@@ -136,6 +141,7 @@ private:
     DxuiLabel                 m_position;
     DxuiLabel                 m_itemsLabel;
     DxuiLabel                 m_items;
+    DxuiButton                m_allItems      { L"All items..." };
     DxuiButton                m_heal          { L"Restore to health" };
     DxuiButton                m_copy          { L"Copy to slot..." };
     DxuiButton                m_free          { L"Free slot" };

@@ -274,22 +274,172 @@ public:
         Assert::AreEqual (std::wstring (L"The disk is full.\n\nThe disk wasn't changed."), outcome.message);
     }
 
-    TEST_METHOD (AnOutOfRangeLevelIsInvalid)
+
+    TEST_METHOD (CommitWithNoChangeWritesNothing)
     {
         RosterEditSession  session;
+        FakeTarget         target;
 
         Open (session, MakeScenario());
 
-        session.SetNumber (kGandalf, RosterField::Level, -1, L"0");
-        Assert::IsTrue (HasProblem (session.GetEdit (kGandalf), RosterField::Level));
+        Assert::IsFalse  (session.Commit (target).succeeded);
+        Assert::AreEqual (0, target.writes);
+    }
 
-        session.SetNumber (kGandalf, RosterField::Level, -1, L"10000");
-        Assert::IsTrue  (HasProblem (session.GetEdit (kGandalf), RosterField::Level));
+
+    //  GANDALF with every edited field outside its range on the disk.
+    static std::vector<Byte> MakeOutOfRange()
+    {
+        std::vector<Byte>  bytes = MakeScenario();
+
+        bytes[GetRecordAt (kGandalf) + 17] = 0x07;
+        WizardryScenarioBuilder::PutWord (bytes, GetRecordAt (kGandalf) + 38,  200 * 52);
+        WizardryScenarioBuilder::PutWord (bytes, GetRecordAt (kGandalf) + 44,  25 | (1 << 5) | (10 << 10));
+        WizardryScenarioBuilder::PutWord (bytes, GetRecordAt (kGandalf) + 132, 0);
+        WizardryScenarioBuilder::PutWord (bytes, GetRecordAt (kGandalf) + 134, 60);
+        WizardryScenarioBuilder::PutWord (bytes, GetRecordAt (kGandalf) + 136, 0);
+
+        return bytes;
+    }
+
+
+    TEST_METHOD (AValueOnTheDiskOutOfRangeDoesNotBlockAnEdit)
+    {
+        RosterEditSession  session;
+        std::vector<Byte>  before = MakeOutOfRange();
+        std::vector<Byte>  after;
+
+        Open (session, before);
+        session.SetNumber (kGandalf, RosterField::Gold, -1, L"5000");
+
+        Assert::IsTrue (session.GetEdit (kGandalf).Validate().empty());
+        Assert::IsTrue (session.CanCommit());
+
+        after = session.BuildBytes();
+        WizardryScenarioBuilder::PutWord (before, GetRecordAt (kGandalf) + 52, 5000);
+        WizardryScenarioBuilder::PutWord (before, GetRecordAt (kGandalf) + 54, 0);
+
+        Assert::IsTrue (after == before);
+    }
+
+
+    TEST_METHOD (AChangeToAnotherValueOutOfRangeIsInvalid)
+    {
+        RosterEditSession  session;
+
+        Open (session, MakeOutOfRange());
+
+        session.SetNumber (kGandalf, RosterField::Attribute, 0,  L"24");
+        session.SetNumber (kGandalf, RosterField::Age,       -1, L"150");
+        session.SetNumber (kGandalf, RosterField::HpMost,    -1, L"20");
+
+        Assert::IsTrue  (HasProblem (session.GetEdit (kGandalf), RosterField::Attribute));
+        Assert::IsTrue  (HasProblem (session.GetEdit (kGandalf), RosterField::Age));
+        Assert::IsTrue  (HasProblem (session.GetEdit (kGandalf), RosterField::HpLeft), L"60 left of 20");
         Assert::IsFalse (session.CanCommit());
 
-        session.SetNumber (kGandalf, RosterField::Level, -1, L"9999");
-        Assert::IsFalse (HasProblem (session.GetEdit (kGandalf), RosterField::Level));
-        Assert::IsTrue  (session.CanCommit());
+        session.SetNumber (kGandalf, RosterField::Attribute, 0,  L"25");
+        session.SetNumber (kGandalf, RosterField::Age,       -1, L"200");
+        session.SetNumber (kGandalf, RosterField::HpLeft,    -1, L"20");
+
+        Assert::IsTrue (session.GetEdit (kGandalf).Validate().empty());
+    }
+
+
+    TEST_METHOD (Wizardry5sValuesOnTheDiskDoNotBlockAnEdit)
+    {
+        RosterEditSession  session;
+        std::vector<Byte>  bytes = MakePlayer();
+
+        WizardryScenarioBuilder::PutWord (bytes, 44, 25 | (1 << 5) | (10 << 10));
+        Open (session, bytes, L"PLAYER.DATA");
+        session.SetNumber (0, RosterField::Gold, -1, L"5000");
+
+        Assert::IsTrue (session.CanCommit());
+    }
+
+
+    //  GANDALF's sword is equipped, and his other item isn't identified.
+    TEST_METHOD (TheItemsAreListedWithTheirStates)
+    {
+        RosterEditSession  session;
+        std::vector<Byte>  bytes = MakeScenario();
+
+        Open (session, bytes);
+        Assert::AreEqual (std::wstring (L"LONG SWORD (equipped), ARMOR (unidentified)"), session.GetItemsText (kGandalf));
+        Assert::AreEqual (std::wstring (L"None"),                                        session.GetItemsText (kArthur));
+
+        WizardryScenarioBuilder::PutWord (bytes, GetRecordAt (kGandalf) + 62, 1);
+        WizardryScenarioBuilder::PutWord (bytes, GetRecordAt (kGandalf) + 74, 95);
+        Open (session, bytes);
+        Assert::AreEqual (std::wstring (L"LONG SWORD (equipped, cursed), Item 95 (unidentified)"), session.GetItemsText (kGandalf));
+        Assert::AreEqual (std::wstring (L"LONG SWORD (equipped, cursed)\nItem 95 (unidentified)"), session.GetItemsList (kGandalf));
+        Assert::AreEqual (std::wstring(), session.GetItemsList (kArthur));
+    }
+
+
+    TEST_METHOD (Wizardry5sItemsAreListedByName)
+    {
+        RosterEditSession  session;
+        std::vector<Byte>  bytes = MakePlayer();
+        std::vector<Byte>  disk  = WizardryVolumeBuilder::MakeDisk();
+
+        WizardryVolumeBuilder::PutItemNames (disk, { { "BROKEN ITEM", "BROKEN ITEM" }, { "SWORD", "LONG SWORD" } });
+
+        AssertSucceeded  (session.Open (bytes, L"PLAYER.DATA", disk));
+        Assert::AreEqual (std::wstring (L"None"), session.GetItemsText (0));
+
+        WizardryScenarioBuilder::PutWord (bytes, 58, 2);
+        WizardryScenarioBuilder::PutWord (bytes, 60, 1);
+        WizardryScenarioBuilder::PutWord (bytes, 62, 2);
+        WizardryScenarioBuilder::PutWord (bytes, 64, 9);
+
+        AssertSucceeded  (session.Open (bytes, L"PLAYER.DATA", disk));
+        Assert::AreEqual (std::wstring (L"LONG SWORD, Item 9"), session.GetItemsText (0));
+        Assert::AreEqual (std::wstring (L"LONG SWORD\nItem 9"), session.GetItemsList (0));
+
+        AssertSucceeded  (session.Open (bytes, L"PLAYER.DATA"));
+        Assert::AreEqual (std::wstring (L"Item numbers 1, 9"), session.GetItemsText (0));
+        Assert::AreEqual (std::wstring (L"Item 1\nItem 9"),    session.GetItemsList (0));
+    }
+
+
+    TEST_METHOD (TheAwardsLineHasTheMarksOnTheSheet)
+    {
+        RosterEditSession  session;
+        std::vector<Byte>  bytes  = MakeScenario();
+        std::vector<Byte>  player = MakePlayer();
+
+        WizardryScenarioBuilder::PutWord (bytes, GetRecordAt (kGandalf) + 206, 0x4001);
+        Open (session, bytes);
+        Assert::AreEqual (std::wstring (L"Awards: > (completed Wizardry I), G (Keeper of the Staff)"), session.GetAwardsLine (kGandalf));
+        Assert::AreEqual (std::wstring (L"Awards: None"), session.GetAwardsLine (kArthur));
+
+        WizardryScenarioBuilder::PutWord (player, 162, 12);
+        WizardryScenarioBuilder::PutWord (player, 168, 1);
+        Open (session, player, L"PLAYER.DATA");
+        Assert::AreEqual (std::wstring (L"Marks: 12 (monsters killed) \u00B7 Rip: 1 (deaths)"), session.GetAwardsLine (0));
+    }
+
+
+    TEST_METHOD (OnlyWizardryIIIWarnsOfAMissingDescendantMark)
+    {
+        constexpr const wchar_t  * kpszWarning = L"Without the descendant mark (D), this character can't join a party in the tavern.";
+
+        for (const char * name : { "TEST SCENARIO", "THE KNIGHT OF DIAMONDS", "THE LEGACY OF LLYLGAMYN" })
+        {
+            RosterEditSession  session;
+            std::vector<Byte>  bytes = MakeScenario (name);
+
+            WizardryScenarioBuilder::PutWord (bytes, GetRecordAt (kArthur) + 206, 0x2000);
+            Open (session, bytes);
+
+            Assert::AreEqual (session.GetGame() == Game::Wizardry3, HasWarning (session.GetWarnings (kGandalf), kpszWarning));
+            Assert::IsFalse  (HasWarning (session.GetWarnings (kArthur), kpszWarning));
+
+            session.SetNumber (kGandalf, RosterField::Gold, -1, L"5000");
+            Assert::IsTrue (session.CanCommit());
+        }
     }
 
 
@@ -308,20 +458,6 @@ public:
 
         Assert::IsFalse  (HasProblem (session.GetEdit (kGandalf), RosterField::Gold));
         Assert::AreEqual ((uint64_t) 5000, session.GetEdit (kGandalf).edited.gold);
-    }
-
-
-    TEST_METHOD (ALevelRaisesTheHighestLevel)
-    {
-        RosterEditSession  session;
-
-        Open (session, MakeScenario());
-
-        session.SetNumber (kGandalf, RosterField::Level, -1, L"20");
-        Assert::AreEqual (20, session.GetEdit (kGandalf).edited.maxLevel);
-
-        session.SetNumber (kGandalf, RosterField::Level, -1, L"5");
-        Assert::AreEqual (13, session.GetEdit (kGandalf).edited.maxLevel);
     }
 
 
@@ -547,6 +683,7 @@ public:
             std::vector<Byte>          bytes = MakeScenario ("THE LEGACY OF LLYLGAMYN");
             std::vector<std::wstring>  warnings;
 
+            WizardryScenarioBuilder::PutWord (bytes, GetRecordAt (kGandalf) + 206, 0x2000);
             WizardryScenarioBuilder::PutWord (bytes, GetRecordAt (kGandalf) + 42, each.joins);
             WizardryScenarioBuilder::PutWord (bytes, GetRecordAt (kArthur)  + 42, each.member);
             PutLost (bytes, kArthur, 2, 3, 1);
@@ -759,9 +896,6 @@ public:
 
         Assert::AreEqual (WizardryCharacter::kStatusLost, lost.back());
         Assert::IsTrue   (std::find (active.begin(), active.end(), WizardryCharacter::kStatusLost) == active.end());
-
-        session.SetStatus (kGandalf, WizardryCharacter::kStatusLost);
-        Assert::IsTrue (HasProblem (session.GetEdit (kGandalf), RosterField::Status));
     }
 
 
@@ -1033,12 +1167,19 @@ public:
         Assert::IsTrue   (session.MakePartyMap (kArthur, map, noMap));
         Assert::IsTrue   (noMap.empty());
         Assert::IsTrue   (map.pingX > 0 && map.pingX < map.width / 5, L"the third square from the west");
+        Assert::IsTrue   (map.canZoom);
+        Assert::AreEqual (std::wstring (L"The party: ARTHUR"), map.tips[(size_t) (19 - 3) * 20 + 2].lines[1].second);
+        Assert::AreEqual (std::wstring (L"6 north"),           map.tips[(size_t) (19 - 6) * 20 + 5].lines[0].second.substr (8), L"the other party's square");
+        Assert::AreEqual ((size_t) 7, session.MakeMapLegend().runs.size());
+        Assert::AreEqual (std::wstring (L"The party   "),      session.MakeMapLegend().runs[0].text);
 
         session.JoinParty (kGandalf, kArthur);
         parties = session.GetOutParties (kDeleted);
 
         Assert::AreEqual ((size_t) 1, parties.size());
         Assert::AreEqual (std::wstring (L"GANDALF, ARTHUR"), parties[0].names);
+        Assert::IsTrue   (session.MakePartyMap (kArthur, map, noMap));
+        Assert::AreEqual (std::wstring (L"The party: GANDALF, ARTHUR"), map.tips[(size_t) (19 - 3) * 20 + 2].lines[1].second);
     }
 
 
@@ -1188,14 +1329,12 @@ public:
     }
 
 
-    TEST_METHOD (TheSpellPointsAreCurrentOverMost)
+    TEST_METHOD (TheKnownSpellsAreTheRecords)
     {
         RosterEditSession  session;
 
         Open (session, MakeCaster());
 
-        Assert::AreEqual (std::wstring (L"2/9   0/9   0/9   0/7   0/5   0/3   0/1"), session.GetSpellPointText (kGandalf, true));
-        Assert::AreEqual (std::wstring (L"0/0   0/0   0/0   0/0   0/0   0/0   0/0"), session.GetSpellPointText (kGandalf, false));
         Assert::IsTrue   (session.GetKnownSpells (kGandalf) == std::vector<int> { 1, 2 });
         Assert::IsTrue   (session.GetKnownSpells (kArthur).empty());
     }
@@ -1204,13 +1343,15 @@ public:
     TEST_METHOD (ASpellBookCheckSetsTheSpellPoints)
     {
         RosterEditSession  session;
+        std::vector<int>   points;
 
         Open (session, MakeCaster());
         session.SetSpellKnown (kGandalf, 22, true);
         session.SetSpellKnown (kGandalf, 2,  false);
 
         Assert::IsTrue   (session.GetKnownSpells (kGandalf) == std::vector<int> { 1, 22 });
-        Assert::AreEqual (std::wstring (L"9/9   9/9   9/9   7/7   5/5   3/3   1/1"), session.GetSpellPointText (kGandalf, true));
+        points.assign (std::begin (session.GetEdit (kGandalf).edited.mageSp), std::end (session.GetEdit (kGandalf).edited.mageSp));
+        Assert::IsTrue   (points == std::vector<int> { 9, 9, 9, 7, 5, 3, 1 });
         Assert::AreEqual (1, session.GetEdit (kGandalf).edited.priestSp[0]);
         Assert::IsTrue   (session.CanCommit());
     }
@@ -1335,6 +1476,7 @@ public:
         Assert::IsTrue   (map.picture.empty());
 
         sides.push_back (WizardryMazeBuilder::MakeSide (2));
+        WizardryMazeBuilder::PutSpecial (sides.back(), 88, 1, 13, 0, 1, 0);
         session.SetMazeSides (sides);
         parties = session.GetOutParties (2);
 
@@ -1343,6 +1485,9 @@ public:
         Assert::AreEqual (std::wstring (L"Level 2, 8 east, 9 north"), parties[0].location);
         Assert::IsTrue   (session.MakePartyMap (0, map, noMap));
         Assert::IsTrue   (map.pingX > 0 && map.width < map.height);
+        Assert::IsTrue   (std::any_of (map.tips.begin(), map.tips.end(), [] (const PictureTip & tip) { return tip.lines.size() > 1 && tip.lines[1].second == L"The party: OUT1, OUT2"; }));
+        Assert::IsTrue   (std::any_of (map.tips.begin(), map.tips.end(), [] (const PictureTip & tip) { return tip.lines.size() > 1 && tip.lines[1].second == L"Stairs"; }));
+        Assert::AreEqual ((size_t) 5, session.MakeMapLegend().runs.size());
     }
 
 
@@ -1357,22 +1502,5 @@ public:
 
         Assert::IsFalse  (session.CanReturnToTown (2));
         Assert::AreEqual (std::wstring (L"In town"), session.DescribeLocation (2));
-    }
-
-
-    TEST_METHOD (Wizardry5sLevelSetsTheHighestLevel)
-    {
-        RosterEditSession  session;
-
-        Open (session, MakePlayerParty(), L"PLAYER.DATA");
-
-        session.SetNumber (0, RosterField::Level, -1, L"7");
-        Assert::AreEqual (7, session.GetEdit (0).edited.maxLevel);
-
-        session.SetNumber (0, RosterField::Level, -1, L"2");
-        Assert::AreEqual (2, session.GetEdit (0).edited.maxLevel);
-
-        session.SetNumber (0, RosterField::Level, -1, L"3");
-        Assert::IsFalse (session.GetEdit (0).IsChanged());
     }
 };

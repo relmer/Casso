@@ -81,8 +81,30 @@ public:
     {
         Assert::AreEqual ((size_t) WizardrySpells::kLastSpell, WizardrySpells::GetSpells (Game::Wizardry2).size());
         Assert::AreEqual ((size_t) WizardrySpells::kLastSpell, WizardrySpells::GetSpells (Game::Wizardry3).size());
-        Assert::AreEqual (std::wstring (L"TILTOWAI"), std::wstring (WizardrySpells::FindSpell (Game::Wizardry1, 21)->name));
+        Assert::AreEqual (std::wstring (L"TILTOWAIT"), std::wstring (WizardrySpells::FindSpell (Game::Wizardry1, 21)->name));
         Assert::IsNull   (WizardrySpells::FindSpell (Game::Wizardry1, 0));
+    }
+
+
+    //  The four names longer than eight letters, as the scenario disks have
+    //  them.
+    TEST_METHOD (TheLongNamesHaveEveryLetter)
+    {
+        struct { int spell; const wchar_t * name; }  rows[] =
+        {
+            { 21, L"TILTOWAIT" },
+            { 33, L"LATUMAPIC" },
+            { 37, L"LATUMOFIS" },
+            { 48, L"LOKTOFEIT" },
+        };
+
+        for (Game game : { Game::Wizardry1, Game::Wizardry2, Game::Wizardry3, Game::Wizardry4 })
+        {
+            for (const auto & row : rows)
+            {
+                Assert::AreEqual (std::wstring (row.name), std::wstring (WizardrySpells::FindSpell (game, row.spell)->name));
+            }
+        }
     }
 
 

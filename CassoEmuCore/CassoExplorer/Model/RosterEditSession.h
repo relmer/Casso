@@ -8,6 +8,7 @@
 #include "FileTypes/WizardryLevelRules.h"
 #include "FileTypes/WizardryMaze.h"
 #include "FileTypes/WizardryScenario.h"
+#include "FileTypes/WizardryText.h"
 
 class WizardryLevelPlanner;
 
@@ -19,11 +20,12 @@ class WizardryLevelPlanner;
 //
 //  RosterField
 //
-//  An editable field of a character, for its validation message.
+//  A field of a character with a text box or a drop-down, for its
+//  validation message.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-enum class RosterField { Password, Status, Alignment, Level, HpLeft, HpMost, Age, Gold, Experience, Attribute };
+enum class RosterField { Password, Alignment, HpLeft, HpMost, Age, Gold, Attribute };
 
 
 
@@ -95,7 +97,7 @@ public:
     };
 
     //  `diskSectors` is the disk the file is on, in DOS order, for Wizardry
-    //  V, whose experience table is in another file.
+    //  V, whose experience table and item names are in other files.
     HRESULT  Open (std::span<const Byte> fileBytes, const std::wstring & fileName, std::span<const Byte> diskSectors = {});
 
     //  Wizardry V's maze levels, each on another disk side: the sectors of
@@ -133,13 +135,13 @@ public:
     void                   SetStatus     (size_t edit, int status);
     void                   SetAlignment  (size_t edit, int alignment);
 
-    //  A number field from its text: a level raises the highest level to
-    //  match, or in Wizardry V sets it, and an age in years is stored with
-    //  the original weeks past the year.
+    //  A number field from its text. An age in years is stored with the
+    //  original weeks past the year.
     void                   SetNumber     (size_t edit, RosterField field, int attribute, const std::wstring & text);
     std::wstring           GetNumberText (size_t edit, RosterField field, int attribute) const;
 
-    //  The warnings after a change of alignment: an equipped item whose
+    //  The warnings. In Wizardry III, a character without the descendant
+    //  mark. After a change of alignment: an equipped item whose
     //  alignment doesn't match, and Wizardry III's quest. After a change of
     //  alignment or Join party: a party that would mix Good and Evil.
     std::vector<std::wstring>  GetWarnings (size_t edit) const;
@@ -171,6 +173,7 @@ public:
     //  marked. With no map, `outNoMap` is the text in its place.
     std::vector<OutParty>  GetOutParties    (size_t edit) const;
     bool                   MakePartyMap     (size_t member, Paragraph & outMap, std::wstring & outNoMap) const;
+    Paragraph              MakeMapLegend    () const;
 
     //  The Level dialog: whether the scenario's experience table was found,
     //  the table, and the plan's values into the edit.
@@ -178,15 +181,23 @@ public:
     const WizardryLevelRules::ExperienceTable  & GetExperienceTable () const { return m_experience; }
     void                                         ApplyLevelPlan     (size_t edit, const WizardryLevelPlanner & planner);
 
-    //  The spells and abilities: spell points as current over most for
-    //  spell levels 1 to 7, the spells known, a spell added or removed with
-    //  the spell points set by the game's formula, swings per round, and
-    //  the abilities that follow from the class and level.
-    std::wstring               GetSpellPointText (size_t edit, bool isMage) const;
-    std::vector<int>           GetKnownSpells    (size_t edit) const;
-    void                       SetSpellKnown     (size_t edit, int spell, bool known);
-    int                        GetSwings         (size_t edit) const;
-    std::vector<std::wstring>  GetAbilities      (size_t edit) const;
+    //  The spells and abilities: the spells known, a spell added or removed
+    //  with the spell points set by the game's formula, swings per round,
+    //  and the abilities that follow from the class and level.
+    std::vector<int>           GetKnownSpells (size_t edit) const;
+    void                       SetSpellKnown  (size_t edit, int spell, bool known);
+    int                        GetSwings      (size_t edit) const;
+    std::vector<std::wstring>  GetAbilities   (size_t edit) const;
+
+    //  The character's items by name, each with its states in parentheses, or
+    //  None. By number when Wizardry V's names can't be read.
+    std::wstring               GetItemsText   (size_t edit) const;
+
+    //  The same items, one on each line, or empty with none.
+    std::wstring               GetItemsList   (size_t edit) const;
+
+    //  The awards on the character's sheet, or Wizardry V's marks and deaths.
+    std::wstring               GetAwardsLine  (size_t edit) const;
 
     //  The characters with unsaved changes, and the question to ask before
     //  discarding them, empty when there are none.
@@ -214,10 +225,17 @@ private:
     int   CountFoundInRoom      (size_t member) const;
     bool  HasJoinedParty        (size_t edit) const;
     bool  IsPartyMixed          (size_t edit) const;
-    bool  MakeWizardry5PartyMap (const WizardryCharacter & member, Paragraph & outMap) const;
+    WizardryScenario::Party  MakeParty             (size_t member) const;
+    bool                     MakeWizardry5PartyMap (const WizardryScenario::Party & party, Paragraph & outMap) const;
     void  AddItemWarnings       (const WizardryCharacter & character, std::vector<std::wstring> & ioWarnings) const;
     bool  TryLocateItem         (int item, size_t & outAt) const;
     bool  TryGetEquipment       (const WizardryCharacter & character, std::vector<WizardryCombatFields::Equipment> & outEquipment) const;
+
+    //  An item's name with its states, or "Item 9" for one with no name.
+    std::wstring  GetItemText (const WizardryCharacter::Item & item) const;
+
+    //  " (equipped, cursed)", or empty for an item with no state.
+    static std::wstring  GetItemStates (const WizardryCharacter::Item & item);
 
     std::vector<Byte>                     m_fileBytes;
     std::wstring                          m_fileName;
@@ -228,4 +246,5 @@ private:
     WizardryLevelRules::ExperienceTable   m_experience;
     bool                                  m_hasExperience = false;
     std::map<int, WizardryMaze::Level>    m_mazeLevels;               // Wizardry V, by level from 1
+    std::vector<WizardryText::ItemName>   m_itemNames;                // Wizardry V, by item number
 };

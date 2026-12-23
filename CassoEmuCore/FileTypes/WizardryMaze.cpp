@@ -2,7 +2,9 @@
 
 #include "FileTypes/WizardryMaze.h"
 #include "Devices/Disk/IDiskFileIo.h"
+#include "FileTypes/WizardryScenario.h"
 #include "FileTypes/WizardrySideCache.h"
+#include "FileTypes/WizardryVolume.h"
 #include "Machines/Apple2/Common/ProDosSkeleton.h"
 #include "Machines/Apple2/Common/VolumeImage.h"
 
@@ -50,7 +52,7 @@ int WizardryMaze::GetSide (std::span<const Byte> sectors)
 
 
 
-    if (sectors.size() < (size_t) (kOriginsBlock + 1) * kWallsBytes)
+    if (sectors.size() < (size_t) (kSpecialsBlock + 1) * kWallsBytes)
     {
         return 0;
     }
@@ -67,22 +69,58 @@ int WizardryMaze::GetSide (std::span<const Byte> sectors)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  WizardryMaze::IsLevelSide
+//
+//  Whether a disk is the side of Wizardry V with a level: level 1 is on side
+//  2. Wizardry IV's sides have the same side numbers, and no field on a side
+//  identifies the game, so the block origins are checked too. No two blocks
+//  of a level overlap, and some do on every side of Wizardry IV.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool WizardryMaze::IsLevelSide (std::span<const Byte> side, int level)
+{
+    bool  isLevel   = level >= 1 && level <= kLevels && GetSide (side) == level + 1;
+    auto  getOrigin = [side] (size_t table, int block)
+    {
+        return (int) side[ProDosSkeleton::GetBlockByteOffset (side.size(), kOriginsBlock, table + (size_t) block)];
+    };
+
+
+
+    for (int first = 0; isLevel && first < kBlocks; first++)
+    {
+        for (int second = first + 1; isLevel && second < kBlocks; second++)
+        {
+            isLevel = std::abs (getOrigin (kXOriginsAt, first) - getOrigin (kXOriginsAt, second)) >= kBlockSide
+                   || std::abs (getOrigin (kYOriginsAt, first) - getOrigin (kYOriginsAt, second)) >= kBlockSide;
+        }
+    }
+
+    return isLevel;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  WizardryMaze::FindLevel
 //
-//  A level's walls and origins, from the side that has it: level 1 is on
-//  side 2.
+//  A level's walls, origins, and special squares, from the side that has it.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 bool WizardryMaze::FindLevel (std::span<const std::vector<Byte>> sides, int level, Level & outLevel)
 {
-    auto  found = std::find_if (sides.begin(), sides.end(), [level] (const std::vector<Byte> & side) { return GetSide (side) == level + 1; });
+    auto  found = std::find_if (sides.begin(), sides.end(), [level] (const std::vector<Byte> & side) { return IsLevelSide (side, level); });
 
 
 
     outLevel = Level();
 
-    if (level < 1 || found == sides.end())
+    if (found == sides.end())
     {
         return false;
     }
@@ -98,7 +136,102 @@ bool WizardryMaze::FindLevel (std::span<const std::vector<Byte>> sides, int leve
         outLevel.yOrigins[i] = (*found)[ProDosSkeleton::GetBlockByteOffset (found->size(), kOriginsBlock, kYOriginsAt + i)];
     }
 
+    ReadFeatures (*found, outLevel);
+
     return true;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  WizardryMaze::ReadFeatures
+//
+//  What each square has, from the table of special squares. Stairs come
+//  before anything else on the same square.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void WizardryMaze::ReadFeatures (std::span<const Byte> side, Level & ioLevel)
+{
+    static constexpr int  kWordBits  = 16;
+    static constexpr int  kTypeBits  = 4;
+    static constexpr int  kPlaceBits = 3;
+    static constexpr int  kBlockBits = 4;
+    auto  readField = [side] (size_t table, int index, int bits)
+    {
+        int     perWord = kWordBits / bits;
+        size_t  at      = table + 2 * (size_t) (index / perWord);
+        int     low     = side[ProDosSkeleton::GetBlockByteOffset (side.size(), kSpecialsBlock, at)];
+        int     high    = side[ProDosSkeleton::GetBlockByteOffset (side.size(), kSpecialsBlock, at + 1)];
+
+        return ((low | (high << 8)) >> (bits * (index % perWord))) & ((1 << bits) - 1);
+    };
+
+
+
+    for (int i = 0; i < kSpecials; i++)
+    {
+        int        type     = readField (kTypesAt,      i, kTypeBits);
+        int        y        = readField (kSpecialYsAt,  i, kPlaceBits);
+        int        x        = readField (kSpecialXsAt,  i, kPlaceBits);
+        int        block    = readField (kSpecialsInAt, i, kBlockBits);
+        int        way      = readField (kWaysAt,       i, kWordBits);
+        bool       isStairs = type == kTypeWay && way >= kWayStairs && way <= kWayRope;
+        Feature  & feature  = ioLevel.features[GetSquareAt (block, x, y)];
+
+        if (isStairs)
+        {
+            feature = Feature::Stairs;
+        }
+        else if (type != 0 && feature == Feature::None)
+        {
+            feature = Feature::Special;
+        }
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  WizardryMaze::GetSquareAt
+//
+//  A square's index in Level::features.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+size_t WizardryMaze::GetSquareAt (int block, int x, int y)
+{
+    return (size_t) ((block * kBlockSide + x) * kBlockSide + y);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  WizardryMaze::GetFeature
+//
+////////////////////////////////////////////////////////////////////////////////
+
+WizardryMaze::Feature WizardryMaze::GetFeature (const Level & level, Point point)
+{
+    int  block = FindBlock (level, point);
+
+
+
+    if (block < 0)
+    {
+        return Feature::None;
+    }
+
+    return level.features[GetSquareAt (block, point.x - level.xOrigins[(size_t) block], point.y - level.yOrigins[(size_t) block])];
 }
 
 
@@ -355,6 +488,166 @@ std::wstring WizardryMaze::GetPositionText (const Square & square, const Level *
     point = GetPoint (square, *level);
 
     return GetPositionText (square.level, point.x - kStairs, point.y - kStairs);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  WizardryMaze::ReadTable
+//
+//  How many levels Wizardry IV's SCENARIO.DATA has, and the first one's block
+//  in the file, from the table of contents in its first block.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool WizardryMaze::ReadTable (std::span<const Byte> disk, int & outCount, int & outFirstBlock)
+{
+    std::vector<Byte>  table;
+    bool               isRead = WizardryVolume::TryReadBlocks (disk, "SCENARIO.DATA", 0, 1, table)
+                             && WizardryScenario::ReadWord (table, kLevelBytesAt) == (int) kWizardry4Bytes;
+
+
+
+    outCount      = isRead ? WizardryScenario::ReadWord (table, kLevelCountAt) : 0;
+    outFirstBlock = isRead ? WizardryScenario::ReadWord (table, kFirstLevelAt) : 0;
+
+    return outCount >= 1 && outCount <= kMaxLevels && outFirstBlock >= 1;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  WizardryMaze::CountWizardry4Levels
+//
+////////////////////////////////////////////////////////////////////////////////
+
+int WizardryMaze::CountWizardry4Levels (std::span<const Byte> disk)
+{
+    int  count = 0;
+    int  first = 0;
+
+
+
+    return ReadTable (disk, count, first) ? count : 0;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  WizardryMaze::FindWizardry4Side
+//
+////////////////////////////////////////////////////////////////////////////////
+
+int WizardryMaze::FindWizardry4Side (std::span<const Byte> disk, int level)
+{
+    int   count   = 0;
+    int   first   = 0;
+    bool  isThere = ReadTable (disk, count, first) && level >= 1 && level <= count;
+
+
+
+    return isThere ? WizardryVolume::FindSide (disk, "SCENARIO.DATA", first + (level - 1) * kLevelBlocks) : 0;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  WizardryMaze::IsLevelRecord
+//
+//  Whether the bytes can be a level of Wizardry IV: something in the level,
+//  special square types in the game's range, and zeros after the level. The
+//  sides of Wizardry V have the same side numbers and fail this.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool WizardryMaze::IsLevelRecord (std::span<const Byte> record)
+{
+    static constexpr int   kMaxSquareType = 12;
+    auto                   isZero         = [] (Byte value) { return value == 0; };
+    std::span<const Byte>  level          = record.first (WizardryScenario::kMazeBytes);
+    std::span<const Byte>  rest           = record.subspan (WizardryScenario::kMazeBytes);
+    std::span<const Byte>  types          = level.subspan (WizardryScenario::kSquareTypesAt, WizardryScenario::kSquareTypesBytes);
+
+
+
+    return !std::all_of (level.begin(), level.end(), isZero)
+        && std::all_of (rest.begin(), rest.end(), isZero)
+        && std::all_of (types.begin(), types.end(), [] (Byte pair) { return (pair & 0xF) <= kMaxSquareType && (pair >> 4) <= kMaxSquareType; });
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  WizardryMaze::FindWizardry4Level
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool WizardryMaze::FindWizardry4Level (std::span<const Byte> disk, std::span<const std::vector<Byte>> sides, int level, std::vector<Byte> & outRecord)
+{
+    int   count   = 0;
+    int   first   = 0;
+    bool  isThere = ReadTable (disk, count, first) && level >= 1 && level <= count;
+    bool  isFound = false;
+    auto  tryRead = [&] (std::span<const Byte> side)
+    {
+        return WizardryVolume::TryReadBlocks (disk, side, "SCENARIO.DATA", first + (level - 1) * kLevelBlocks, kLevelBlocks, outRecord) && IsLevelRecord (outRecord);
+    };
+
+
+
+    outRecord.clear();
+
+    if (!isThere)
+    {
+        return false;
+    }
+
+    isFound = tryRead ({});
+
+    for (size_t i = 0; !isFound && i < sides.size(); i++)
+    {
+        isFound = tryRead (sides[i]);
+    }
+
+    if (!isFound)
+    {
+        outRecord.clear();
+    }
+
+    return isFound;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  WizardryMaze::GetDown
+//
+//  The game's formula: -1 and -2 for levels 13 and 14, and one less than the
+//  level for the rest.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+int WizardryMaze::GetDown (int level)
+{
+    return (level >= kFirstAbove && level <= kLastAbove) ? kFirstAbove - 1 - level : level - 1;
 }
 
 

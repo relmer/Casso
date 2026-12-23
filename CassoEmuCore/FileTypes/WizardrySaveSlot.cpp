@@ -1,6 +1,7 @@
 #include "Pch.h"
 
 #include "Core/TextEncoding.h"
+#include "FileTypes/WizardryMaze.h"
 #include "FileTypes/WizardryMessages.h"
 #include "FileTypes/WizardrySaveSlot.h"
 #include "FileTypes/WizardryScenario.h"
@@ -143,26 +144,49 @@ void WizardrySaveSlot::Encode (const WizardrySaveSlot & original, const Wizardry
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  WizardrySaveSlot::GetPositionText
+//  WizardrySaveSlot::GetPlaceText
 //
-//  The level is stored one higher than the game displays it. That was
-//  compared on one level only.
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring WizardrySaveSlot::GetPlaceText (int east, int north, int level)
+{
+    return std::format (L"{} East {} North {} Down", east, north, WizardryMaze::GetDown (level));
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  WizardrySaveSlot::GetFacingText
+//
+//  Empty for a facing out of range.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring WizardrySaveSlot::GetFacingText() const
+{
+    static constexpr const wchar_t *  kFacings[] = { L"North", L"East", L"South", L"West" };
+
+
+
+    return (facing >= 0 && facing < (int) std::size (kFacings)) ? std::format (L", facing {}", kFacings[facing]) : std::wstring();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  WizardrySaveSlot::GetPositionText
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 std::wstring WizardrySaveSlot::GetPositionText() const
 {
-    static constexpr const wchar_t *  kFacings[] = { L"North", L"East", L"South", L"West" };
-    std::wstring                      text       = std::format (L"{} East {} North {} Down", east, north, level - 1);
-
-
-
-    if (facing >= 0 && facing < (int) std::size (kFacings))
-    {
-        text += std::format (L", facing {}", kFacings[facing]);
-    }
-
-    return text;
+    return GetPlaceText (east, north, level) + GetFacingText();
 }
 
 
@@ -231,6 +255,36 @@ std::wstring WizardrySaveSlot::GetItemsText (const WizardryMessages & messages) 
     }
 
     return messages.IsOpen() ? text : L"Item numbers " + text;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  WizardrySaveSlot::GetItemsList
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring WizardrySaveSlot::GetItemsList (const WizardryMessages & messages) const
+{
+    std::wstring  text;
+    std::wstring  name;
+
+
+
+    for (const WizardryCharacter::Item & item : werdna.items)
+    {
+        if (!messages.IsOpen() || !messages.TryGetItemName (item.item, name))
+        {
+            name = std::format (L"Item {}", item.item);
+        }
+
+        text += std::format (L"{}{}{}", text.empty() ? L"" : L"\n", name, item.equipped ? L" (equipped)" : L"");
+    }
+
+    return text;
 }
 
 

@@ -199,16 +199,39 @@ bool WizardryVolume::TryReadBlock (std::span<const Byte> sectors, const Source &
 
 bool WizardryVolume::TryReadBlocks (std::span<const Byte> sectors, const char * fileName, int first, int count, std::vector<Byte> & outBytes)
 {
+    return TryReadBlocks (sectors, {}, fileName, first, count, outBytes);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  WizardryVolume::TryReadBlocks
+//
+//  A block that is on both disks is read from the first.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool WizardryVolume::TryReadBlocks (std::span<const Byte> sectors, std::span<const Byte> otherSide, const char * fileName, int first, int count, std::vector<Byte> & outBytes)
+{
     Source  source;
+    Source  other;
     bool    isRead = TryOpen (sectors, fileName, source) && first >= 0 && source.file.first + first + count <= source.file.end;
 
 
 
     outBytes.clear();
 
+    other      = source;
+    other.side = WizardryMaze::GetSide (otherSide);
+
     for (int i = 0; isRead && i < count; i++)
     {
-        isRead = TryReadBlock (sectors, source, source.file.first + first + i, outBytes);
+        int  block = source.file.first + first + i;
+
+        isRead = TryReadBlock (sectors, source, block, outBytes) || TryReadBlock (otherSide, other, block, outBytes);
     }
 
     if (!isRead)
@@ -217,6 +240,33 @@ bool WizardryVolume::TryReadBlocks (std::span<const Byte> sectors, const char * 
     }
 
     return isRead;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  WizardryVolume::FindSide
+//
+////////////////////////////////////////////////////////////////////////////////
+
+int WizardryVolume::FindSide (std::span<const Byte> sectors, const char * fileName, int block)
+{
+    Source  source;
+    bool    isOpen = TryOpen (sectors, fileName, source) && source.isSpread;
+    int     found  = 0;
+    int     at     = 0;
+
+
+
+    for (int side = 1; isOpen && found == 0 && side <= kMaxSides; side++)
+    {
+        found = TryMapBlock (source.map, side, source.file.first + block, at) ? side : 0;
+    }
+
+    return found;
 }
 
 

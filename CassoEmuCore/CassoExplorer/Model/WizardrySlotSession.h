@@ -75,7 +75,7 @@ private:
 //  when the editor opened, an edit for each slot, and the actions that heal
 //  Werdna, copy a saved game and free a slot. Commit writes every changed
 //  slot in one same-size write, through an IRosterWriteTarget. The names of
-//  monsters and items are from the game's messages, on the same disk.
+//  monsters, items, and spells are from the game's messages, on the same disk.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -123,10 +123,14 @@ public:
     void              UndoChanges      (int slot) { SetBlock (slot, GetDiskBlock (slot)); }
 
     //  The dialog's text: a slot's number, its contents for the list of
-    //  slots to copy to, its items, and what a copy or a freed slot replaces.
+    //  slots to copy to, its items on one line and one to a line, the spells
+    //  Werdna knows on one line and by spell level, and what a copy or a freed slot replaces.
     static std::wstring  GetSlotName     (int slot);
     std::wstring         DescribeSlot    (int slot) const;
     std::wstring         GetItemsText    (int slot) const;
+    std::wstring         GetItemsList    (int slot) const;
+    std::wstring         GetSpellsLine   (int slot) const;
+    std::wstring         GetSpellsText   (int slot) const;
     std::wstring         GetCopyNote     (int target) const;
     std::wstring         GetCopyQuestion (int slot, int target) const;
     std::wstring         GetFreeQuestion (int slot) const;
@@ -147,6 +151,7 @@ private:
     std::vector<Byte>      GetStartBlock () const;
     void                   SetBlock      (int slot, std::span<const Byte> block);
     void                   SetMembers    (int slot, int group, int members);
+    std::wstring           GetSpellName  (int spell) const;
 
     WizardryMessages       m_messages;
     std::vector<Byte>      m_fileBytes;

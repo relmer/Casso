@@ -152,10 +152,11 @@ public:
 
 
     //  Monsters 0 and 11 and items 35 and 36, as in WizardrySaveSlotBuilder's
-    //  saved games, and a block between them for another side of the game.
+    //  saved games, spells 1, 2 and 5, the first of a spell level with its
+    //  mark, and a block between them for another side of the game.
     static std::vector<Messages> MakeText()
     {
-        return { { { 1, "FIRST" }, { 2, "SECOND" }, { 13002, "Rat" }, { 13003, "Rats" }, { 13046, "Bat" }, { 13047, "Bats" } },
+        return { { { 1, "FIRST" }, { 2, "SECOND" }, { 5001, "*ZAP" }, { 5002, "FIZZ" }, { 5005, "*BOOM" }, { 13002, "Rat" }, { 13003, "Rats" }, { 13046, "Bat" }, { 13047, "Bats" } },
                  { { 13500, "ELSEWHERE" } },
                  { { 14071, "ACORN" }, { 14073, "\x0A\x09MILK" } } };
     }

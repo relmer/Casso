@@ -309,3 +309,41 @@ bool WizardryMessages::TryGetItemName (int item, std::wstring & outName) const
 Error:
     return SUCCEEDED (hr);
 }
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  WizardryMessages::TryGetSpellName
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool WizardryMessages::TryGetSpellName (int spell, std::wstring & outName) const
+{
+    HRESULT      hr      = S_OK;
+    bool         isValid = spell >= 1 && spell <= kSpells;
+    std::string  text;
+
+
+
+    outName.clear();
+    CBR (isValid);
+
+    hr = Read (kNoSpell + spell, text);
+    CHR (hr);
+
+    if (text.starts_with (kLevelMark))
+    {
+        text.erase (0, 1);
+    }
+
+    isValid = IsPrintable (text);
+    CBR (isValid);
+
+    outName = TextEncoding::NarrowToWide (text);
+
+Error:
+    return SUCCEEDED (hr);
+}

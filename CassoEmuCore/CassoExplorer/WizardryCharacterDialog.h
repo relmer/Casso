@@ -59,7 +59,7 @@ public:
     static constexpr int    kListMaxWidthDip    = 280;
     static constexpr int    kAttributesWidthDip = 140;
     static constexpr int    kGapDip             = 16;
-    static constexpr int    kSectionGapDip      = 8;
+    static constexpr int    kSectionGapDip      = 5;
     static constexpr int    kRosterPadDip       = 12;
     static constexpr int    kSheetPadDip        = 16;
     static constexpr float  kCardRadiusDip      = 8.0f;
@@ -98,9 +98,9 @@ private:
 //  WizardryCharacterDialog
 //
 //  The characters of a Wizardry roster, grouped as in town, in the maze
-//  and Lost, and the selected one's level, experience, attributes,
-//  status, alignment, hit points, age, gold, password, spells, abilities
-//  and place in the maze. OK writes every change through the target in one write, and is
+//  and Lost, and the selected one's level, experience, awards, attributes,
+//  status, alignment, hit points, age, gold, password, spells, abilities,
+//  items and place in the maze. OK writes every change through the target in one write, and is
 //  disabled while nothing changed or a field is invalid.
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -139,7 +139,9 @@ private:
     void                      ShowJoinDialog  ();
     void                      ShowLevelDialog ();
     void                      ShowSpellBook   ();
+    void                      ListItems       ();
     void                      LoadSpells      ();
+    bool                      AreItemsCutOff  () const;
     bool                      Commit          ();
     void                      Cancel          ();
 
@@ -150,8 +152,12 @@ private:
     static constexpr int    s_kButtonDip        = 26;
     static constexpr int    s_kHeadingDip       = 26;
     static constexpr int    s_kLineDip          = 20;
-    static constexpr int    s_kAbilityLines     = 7;
-    static constexpr int    s_kNoteDip          = 44;
+    static constexpr int    s_kNoteLineDip      = 18;
+    static constexpr int    s_kAbilityLines     = 5;
+    static constexpr int    s_kAbilityLinesV    = 6;
+    static constexpr int    s_kAwardsDip        = 2 * s_kNoteLineDip;
+    static constexpr int    s_kItemsDip         = 2 * s_kNoteLineDip;
+    static constexpr int    s_kNoteDip          = 2 * s_kNoteLineDip;
     static constexpr int    s_kStatusHintDip    = 2 * s_kLineDip;
     static constexpr int    s_kShortDip         = 56;
     static constexpr int    s_kComboDip         = 150;
@@ -195,6 +201,7 @@ private:
     std::wstring              m_levelReason;
     DxuiTooltip               m_tip;
     DxuiLabel                 m_exp;
+    DxuiLabel                 m_awards;
     DxuiLabel                 m_attrLabel;
     DxuiLabel                 m_attrNames[WizardryCharacter::kAttributeCount];
     DxuiTextInput             m_attrs[WizardryCharacter::kAttributeCount];
@@ -223,6 +230,9 @@ private:
     DxuiLabel                 m_spellLine;
     DxuiLabel                 m_abilitiesLabel;
     DxuiLabel                 m_abilities;
+    DxuiLabel                 m_itemsLabel;
+    DxuiLabel                 m_items;
+    DxuiButton                m_allItems      { L"All items..." };
     DxuiLabel                 m_locationLabel;
     DxuiLabel                 m_location;
     DxuiButton                m_returnToTown  { L"Return to town" };
