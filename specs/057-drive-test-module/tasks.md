@@ -237,7 +237,7 @@ are the new spec's. T053 and T054 run after Phase 20.
 - [ ] T121 Tab through the tree and every page in each state, in the emulator (FR-015, SC-012)
 - [ ] T122 Run `scripts/CheckStyle.ps1 -Mode Tree`, and check the new modules cite only Apple's documentation and Sather for hardware facts (FR-013)
 - [ ] T123 Update quickstart.md, then run T053 and T054 against the new design
-- [ ] T128 Before the merge to master, move this branch's tests in `ScenarioTests/` that don't need a fetched disk to `UnitTest/`, and shorten any over the limits in `docs/testing.md`. A test that runs a machine goes in `MachineTests/MachineTests.vcxproj`
+- [ ] T128 Before the merge to master, move this branch's tests in `ScenarioTests/` that don't need a fetched disk to `UnitTest/`, and shorten any over the limits in `docs/testing.md`. A test that runs a machine goes in `MachineTests/MachineTests.vcxproj`. `MoreProtectedDisks_AreCaptured_AndBoot` needs a fetched disk and takes 344 seconds in Release, so capture only the protected tracks of each game, as the tests beside it do
 
 ## Dependencies after the redesign
 
