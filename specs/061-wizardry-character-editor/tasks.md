@@ -107,7 +107,7 @@ These tasks block every story.
   - Both actions are disabled for Wizardry V (R-010) until T070
 - [x] T028 [US4] Implement `ReturnToTown`, `JoinParty`, and `outMembers` in `CassoEmuCore/CassoExplorer/Model/RosterEditSession.cpp` (research.md R-005)
 - [x] T029 [US4] Add the Location row, the Return to town button, and the Join party... button to `CassoEmuCore/CassoExplorer/WizardryCharacterDialog.cpp`. The button opens the dialog from T077
-- [ ] T030 [US4] Run quickstart.md game step 4 on a Wizardry II copy. Record whether the Apple II release has the restart, in `specs/061-wizardry-character-editor/research.md` R-005, and adjust the note text in T028. T087 corrected the note from the game's p-code, which has no restart. **Blocked** on 2026-12-22: the available images aren't a Wizardry II boot disk and a factory scenario master. The captures needed are in R-016
+- [x] T030 [US4] Run quickstart.md game step 4 on a Wizardry II copy. Record whether the Apple II release has the restart, in `specs/061-wizardry-character-editor/research.md` R-005, and adjust the note text in T028. T087 corrected the note from the game's p-code, which has no restart. Done on 2026-12-22 with version PV3S2V1: Inspect found the joined characters and the party picked them up (R-016). Not checked: a fight after the edit, a stay at the inn for a character with a level plan, and a Dead character at the temple
 - [x] T031 [US4] Commit Phase 6
 
 ## Phase 7: User Story 5, know when editing is not possible (P3)
@@ -124,7 +124,7 @@ These tasks block every story.
 
 - [ ] T035 Show the owner every new UI string: the button, tooltips, dialog labels, notes, and messages, and apply the changes before the first push
 - [ ] T036 Walk the whole dialog with Tab, Shift+Tab, the access keys, Enter, and Esc, with no mouse, in a Debug build (FR-023)
-- [ ] T037 Run every quickstart.md step on copies of the disks for each game. On 2026-12-22 the game steps were run for Wizardry I, III, IV, and V, with the edits made through the editor's model in a harness (R-016). Remaining: the Explorer steps in the dialogs themselves, the previews of Wizardry IV and of the age in Wizardry I to III, and every Wizardry II step (T030)
+- [ ] T037 Run every quickstart.md step on copies of the disks for each game. On 2026-12-22 the game steps were run for all five games, with the edits made through the editor's model in a harness (R-016). Remaining: the Explorer steps in the dialogs themselves, the previews of Wizardry IV and of the age in Wizardry I to III, and the Wizardry II checks left in T030
 - [ ] T038 [P] Add a CHANGELOG.md entry. The entry is in the Unreleased section. Remaining: compare it with the UI text the owner approves in T035
 - [x] T039 Run `scripts/CheckStyle.ps1 -Mode Tree`, the analysis build, and the full unit tests, then commit
 
@@ -251,6 +251,8 @@ These tasks block every story.
 - [x] T148 Edit Wizardry IV's mage spells in the Spell book through `CassoEmuCore/CassoExplorer/Model/WizardrySpellBook.cpp`, with tests (FR-041)
 - [x] T149 Display the record's name in the saved games dialog and the Wizardry IV preview, with tests (FR-039, FR-041)
 - [ ] T150 Look at the changed dialogs in Casso Explorer
+- [x] T151 [US2] Set the hit points left to 0 with Dead or Ashes, and to at least 1 with a living status after either, in `CassoEmuCore/CassoExplorer/Model/RosterEditSession.cpp`, with the field read-only in `CassoEmuCore/CassoExplorer/WizardryCharacterDialog.cpp` while the status is Dead or Ashes. Add tests of each transition (FR-007b, FR-011)
+- [x] T152 [US1] Correct the password prompt for a character with no password in `specs/061-wizardry-character-editor/research.md` R-002 and `spec.md` SC-002
 - [ ] T066 Compare Wizardry V with the Level dialog and with the maze location word (R-013, R-016)
   - Done on 2026-12-22: planned levels 3 and 4 matched the game's sheets, and the experience for the next level. The spells and spell points of a Priest and a Bishop matched. Two characters gained level 2 in the game. Return to town and Join party worked on a save from level 1.
   - Remaining: raise a character in the game and compare the gains with the Level dialog's ranges for that character. Quit in the maze on level 2 or below, confirm the location word, and use Return to town and Join party on that save
@@ -260,7 +262,7 @@ These tasks block every story.
 - Phase 2 blocks every story.
 - US1 builds the session, the dialog, the button, and the opener, so US2 to US5 depend on it.
 - US2, US3, US4, and US5 are independent of each other after US1.
-- T030 needs T028, a Debug build, and the Wizardry II captures in R-016.
+- T030 needs T028 and a Debug build.
 - Phase 10 blocks US6 and US7. US6 and US7 are independent of each other after it; both change `WizardryCharacterDialog`, so do their dialog tasks in order.
 - T035 to T038 also cover the new UI from Phases 9 to 12.
 

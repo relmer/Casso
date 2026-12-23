@@ -828,8 +828,8 @@ public:
     }
 
 
-    //  Dead and Ashes write only the status, and a living status after either
-    //  is a restore.
+    //  With 0 hit points left on the disk, Dead and Ashes write only the
+    //  status, and a living status after either is a restore.
     TEST_METHOD (DeadOrAshesForALostCharacterChangesOnlyTheStatus)
     {
         for (int status : { WizardryCharacter::kStatusDead, WizardryCharacter::kStatusAshes })
@@ -846,6 +846,160 @@ public:
             session.SetStatus (kDeleted, WizardryCharacter::kStatusOk);
             Assert::IsTrue (session.BuildBytes() == MakeRestored (WizardryCharacter::kStatusOk));
         }
+    }
+
+
+    //  One character of each game with a status and hit points: slot 0 of
+    //  the scenario, or of Wizardry V's PLAYER.DATA.
+    static void OpenWithHp (RosterEditSession & session, Game game, int status, int left)
+    {
+        bool               isV   = game == Game::Wizardry5;
+        std::vector<Byte>  bytes = isV ? MakePlayer()
+                                       : MakeScenario (game == Game::Wizardry1 ? "TEST SCENARIO" : game == Game::Wizardry2 ? "THE KNIGHT OF DIAMONDS" : "THE LEGACY OF LLYLGAMYN");
+        size_t             at    = isV ? 0 : GetRecordAt (0);
+
+        WizardryScenarioBuilder::PutWord (bytes, at + 40,                status);
+        WizardryScenarioBuilder::PutWord (bytes, at + (isV ? 102 : 134), left);
+        WizardryScenarioBuilder::PutWord (bytes, at + (isV ? 104 : 136), 12);
+
+        Open (session, bytes, isV ? L"PLAYER.DATA" : L"SCENARIO.DATA");
+        Assert::IsTrue   (session.GetGame() == game);
+        Assert::AreEqual (left, session.GetEdit (0).edited.hpLeft);
+    }
+
+
+    static constexpr Game  kGames[] = { Game::Wizardry1, Game::Wizardry2, Game::Wizardry3, Game::Wizardry5 };
+
+
+    TEST_METHOD (DeadOrAshesSetsTheHitPointsLeftToZero)
+    {
+        for (Game game : kGames)
+        {
+            for (int status : { WizardryCharacter::kStatusDead, WizardryCharacter::kStatusAshes })
+            {
+                RosterEditSession  session;
+
+                OpenWithHp (session, game, WizardryCharacter::kStatusOk, 7);
+                session.SetStatus (0, status);
+
+                Assert::AreEqual (0, session.GetEdit (0).edited.hpLeft);
+                Assert::AreEqual (std::wstring (L"0"), session.GetNumberText (0, RosterField::HpLeft, -1));
+                Assert::IsTrue   (session.CanCommit());
+
+                session.SetNumber (0, RosterField::HpLeft, -1, L"5");
+                session.SetNumber (0, RosterField::HpLeft, -1, L"x");
+                Assert::AreEqual (0, session.GetEdit (0).edited.hpLeft, L"read-only while dead");
+                Assert::IsTrue   (session.CanCommit());
+
+                session.UndoChanges (0);
+                Assert::AreEqual (7, session.GetEdit (0).edited.hpLeft);
+                Assert::IsFalse  (session.GetEdit (0).IsChanged());
+            }
+        }
+    }
+
+
+    TEST_METHOD (ALivingStatusAfterDeadOrAshesSetsOneHitPoint)
+    {
+        for (Game game : kGames)
+        {
+            for (int dead : { WizardryCharacter::kStatusDead, WizardryCharacter::kStatusAshes })
+            {
+                for (int status = WizardryCharacter::kStatusOk; status < WizardryCharacter::kStatusDead; status++)
+                {
+                    RosterEditSession  session;
+
+                    OpenWithHp (session, game, dead, 0);
+                    session.SetStatus (0, status);
+                    Assert::AreEqual (1, session.GetEdit (0).edited.hpLeft);
+                    Assert::IsTrue   (session.CanCommit());
+
+                    session.SetNumber (0, RosterField::HpLeft, -1, L"9");
+                    Assert::AreEqual (9, session.GetEdit (0).edited.hpLeft, L"editable again");
+
+                    session.UndoChanges (0);
+                    Assert::AreEqual (0, session.GetEdit (0).edited.hpLeft);
+                    Assert::AreEqual (dead, session.GetEdit (0).edited.status);
+                }
+            }
+        }
+    }
+
+
+    TEST_METHOD (ADeadCharactersHitPointsOnTheDiskAreLeftUntilTheStatusChanges)
+    {
+        RosterEditSession  session;
+
+        OpenWithHp (session, Game::Wizardry2, WizardryCharacter::kStatusDead, 3);
+
+        session.SetStatus (0, WizardryCharacter::kStatusDead);
+        Assert::IsFalse (session.GetEdit (0).IsChanged());
+
+        session.SetNumber (0, RosterField::HpMost, -1, L"2");
+        Assert::AreEqual (3, session.GetEdit (0).edited.hpLeft);
+        Assert::IsTrue   (session.CanCommit(), L"no message for a field that can't be edited");
+
+        session.UndoChanges (0);
+        session.SetStatus   (0, WizardryCharacter::kStatusOk);
+        Assert::AreEqual (3, session.GetEdit (0).edited.hpLeft);
+
+        session.UndoChanges (0);
+        session.SetStatus   (0, WizardryCharacter::kStatusAshes);
+        Assert::AreEqual (0, session.GetEdit (0).edited.hpLeft);
+    }
+
+
+    TEST_METHOD (DeadAndThenALivingStatusForALostCharacterSetsTheHitPoints)
+    {
+        RosterEditSession  session;
+
+        OpenWithHp (session, Game::Wizardry1, WizardryCharacter::kStatusLost, 5);
+
+        session.SetStatus (0, WizardryCharacter::kStatusDead);
+        Assert::AreEqual (0, session.GetEdit (0).edited.hpLeft);
+
+        session.SetStatus (0, WizardryCharacter::kStatusOk);
+        Assert::AreEqual (1, session.GetEdit (0).edited.hpLeft);
+
+        session.UndoChanges (0);
+        session.Restore     (0);
+        Assert::AreEqual (5, session.GetEdit (0).edited.hpLeft);
+    }
+
+
+    TEST_METHOD (DeadClearsHitPointsTextThatIsNotANumber)
+    {
+        RosterEditSession  session;
+
+        OpenWithHp (session, Game::Wizardry1, WizardryCharacter::kStatusOk, 7);
+
+        session.SetNumber (0, RosterField::HpLeft, -1, L"x");
+        Assert::IsFalse (session.CanCommit());
+
+        session.SetStatus (0, WizardryCharacter::kStatusDead);
+        Assert::IsTrue (session.CanCommit());
+    }
+
+
+    TEST_METHOD (ALivingCharacterCannotBeSetToZeroHitPoints)
+    {
+        RosterEditSession                    session;
+        std::vector<CharacterEdit::Problem>  problems;
+
+        OpenWithHp (session, Game::Wizardry1, WizardryCharacter::kStatusOk, 7);
+        session.SetNumber (0, RosterField::HpLeft, -1, L"0");
+        problems = session.GetEdit (0).Validate();
+        Assert::AreEqual ((size_t) 1, problems.size());
+        Assert::AreEqual (std::wstring (L"Enter the hit points left from 1 to 12."), problems[0].message);
+
+        OpenWithHp (session, Game::Wizardry1, WizardryCharacter::kStatusDead, 0);
+        session.SetStatus (0, WizardryCharacter::kStatusOk);
+        session.SetNumber (0, RosterField::HpLeft, -1, L"0");
+        Assert::IsTrue (HasProblem (session.GetEdit (0), RosterField::HpLeft), L"0 on the disk was for a dead character");
+
+        OpenWithHp (session, Game::Wizardry1, WizardryCharacter::kStatusOk, 0);
+        session.SetNumber (0, RosterField::HpMost, -1, L"10");
+        Assert::IsTrue (session.CanCommit(), L"a living character with 0 on the disk");
     }
 
 
@@ -868,7 +1022,7 @@ public:
 
 
     //  The square of a character that wasn't Lost isn't cleared.
-    TEST_METHOD (AStatusForACharacterInTheMazeChangesOnlyTheStatus)
+    TEST_METHOD (AStatusForACharacterInTheMazeLeavesTheSquare)
     {
         RosterEditSession  session;
         std::vector<Byte>  expected = MakeScenario();
@@ -878,7 +1032,8 @@ public:
         Open (session, expected);
 
         session.SetStatus (kArthur, WizardryCharacter::kStatusOk);
-        WizardryScenarioBuilder::PutWord (expected, GetRecordAt (kArthur) + 40, WizardryCharacter::kStatusOk);
+        WizardryScenarioBuilder::PutWord (expected, GetRecordAt (kArthur) + 40,  WizardryCharacter::kStatusOk);
+        WizardryScenarioBuilder::PutWord (expected, GetRecordAt (kArthur) + 134, 1);
 
         Assert::IsTrue (session.BuildBytes() == expected);
     }

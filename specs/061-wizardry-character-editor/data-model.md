@@ -54,7 +54,7 @@ Encoding writes only the bytes of edited fields. After an edit of the level, Str
 - `MakePartyMap(member)`: the map of a party's level with its square marked and its members in the square's tooltip, or the text in its place. `MakeMapLegend()` returns the map's legend.
 - `ReturnToTown(i)`, `JoinParty(i, member)`: the actions in R-005.
 - `Restore(i)`: the Lost restore rule in R-004.
-- `SetStatus(i, status)`: sets the status. For a character that was Lost, any status except Dead, Ashes, and Lost applies the restore rule first.
+- `SetStatus(i, status)`: sets the status. For a character that was Lost, any status except Dead, Ashes, and Lost applies the restore rule first. A change to Dead or Ashes sets the hit points left to 0, and `SetNumber` doesn't change them for either status. A living status after either sets them to 1 when they are 0.
 - `ApplyLevelPlan(i, planner)`, `SetSpellKnown(i, spell, known)`: the results of the Level dialog and the Spell book.
 - `UndoChanges(i)`: the character as it is on the disk.
 - `CountChanged()`, `GetDiscardQuestion()`: the characters with unsaved changes, and the question before they are discarded.
@@ -66,11 +66,11 @@ Encoding writes only the bytes of edited fields. After an edit of the level, Str
 ```
 Lost ──Restore──▶ OK, in town
 Lost ──status edit──▶ OK to Stoned, in town
-Lost ──status edit──▶ Dead or Ashes (only the status changes)
+Lost ──status edit──▶ Dead or Ashes (hit points left 0)
 In town ──Join party──▶ Out (location of chosen member)
 In a party ──Return to town──▶ In town (in-maze clear)
 Out ──Return to town──▶ In town (location zero, in-maze clear)
-Any non-Lost ──status edit──▶ any non-Lost
+Any non-Lost ──status edit──▶ any non-Lost (hit points left 0 for Dead or Ashes, at least 1 after either)
 ```
 
 ## WizardryLevelPlanner and LevelPlan (Model)

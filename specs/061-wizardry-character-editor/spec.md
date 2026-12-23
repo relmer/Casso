@@ -32,7 +32,7 @@ An owner of an old Wizardry scenario disk has characters whose passwords they no
 
 **Why this priority**: Recovering access to old characters is the request that started the feature.
 
-**Independent Test**: Open the editor on a scenario disk image with a password-protected character, show the password, and compare it with the bytes on the disk. Clear it, choose OK, and confirm the record on the image has an empty password and the game enters the character's menu with no password prompt.
+**Independent Test**: Open the editor on a scenario disk image with a password-protected character, show the password, and compare it with the bytes on the disk. Clear it, choose OK, and confirm the record on the image has an empty password and the game accepts Return alone at the password prompt.
 
 **Acceptance Scenarios**:
 
@@ -216,10 +216,11 @@ A Wizardry IV player refills a saved Werdna's hit points, keys, or summoned grou
 - **FR-006**: The password MUST accept at most 15 printable ASCII characters. A new password MUST be stored as the game reads it from the keyboard: as typed for Wizardry I and II, and with letters in upper case for Wizardry III and V (research.md R-002). The field MUST show the converted text as the user types. A password that wasn't edited MUST NOT be converted.
 - **FR-007**: Status MUST be chosen from the game's status names read from the scenario file. Lost MUST be a choice only for a character that was Lost when the editor opened. A line under the status MUST state what the status does in the game and what ends it, and it is empty for OK. The dialog MUST be the same size for every status.
 - **FR-007a**: Choosing any status except Dead, Ashes, and Lost for a character that was Lost MUST write the same fields as Restore, with the chosen status. The list MUST show a character under Lost characters only while its status is Lost.
+- **FR-007b**: In Wizardry I, II, III, and V, changing the status to Dead or Ashes MUST set the hit points left to 0, and the field MUST be read-only for either status. Hit points left on the disk for a dead character MUST NOT change until the status is edited. A change from Dead, Ashes, or Lost to a living status MUST set the hit points left to 1 when they are 0, and the field MUST be editable again.
 - **FR-008**: Alignment MUST be chosen only from those valid for the class: Lord Good; Samurai Good or Neutral; Ninja Evil; Thief Neutral or Evil; Bishop Good or Evil; Priest Good or Evil; Fighter and Mage any. The alignment on the disk MUST also be offered, and MUST be valid whatever the class, since the game can make other pairs (research.md R-003).
 - **FR-009**: Changing the alignment MUST show a warning that lists each equipped item whose alignment doesn't match, and a warning when the character's party would then mix Good and Evil. The same warning MUST appear after Join party when a Good character joins an Evil member or an Evil character joins a Good one, without a change of alignment. Neutral mixes with either. The warning MUST NOT block OK. On Wizardry III, the warning after a change of alignment MUST also state that alignment decides which parts of the quest the character can reach.
 - **FR-010**: Gold and experience MUST accept 0 to 999,999,999,999, the range of the game's three-word amount.
-- **FR-011**: Hit points left MUST be 0 to hit points most; hit points most MUST be 1 to 9,999. Level MUST be 1 to 9,999 in the Level dialog.
+- **FR-011**: Hit points left MUST be 1 to hit points most for a living character, and 0 to hit points most for a Lost one; hit points most MUST be 1 to 9,999. FR-045 has the exception for a value on the disk. Level MUST be 1 to 9,999 in the Level dialog.
 - **FR-012**: Each attribute MUST accept 3 to 18, the range the game rolls and allows.
 - **FR-013**: Age MUST be edited in whole years from 14 to 99. The weeks past the last whole year MUST be kept.
 - **FR-014**: Return to town MUST clear the in-maze flag and the maze location of a character out in the maze, since the game treats either one as out.
@@ -279,7 +280,7 @@ A Wizardry IV player refills a saved Werdna's hit points, keys, or summoned grou
 ### Measurable Outcomes
 
 - **SC-001**: A user recovers a character's password in under 30 seconds from selecting `SCENARIO.DATA`.
-- **SC-002**: After a cleared password, the game accepts the character with no password prompt on the first try.
+- **SC-002**: After a cleared password, the game accepts the character on the first try. The game displays the password prompt for a character with no password, and Return alone is accepted.
 - **SC-003**: After any edit, every byte outside the edited fields of the edited records, and the combat fields in FR-037, is identical to the original file.
 - **SC-004**: A restored Lost character and a character returned to town appear in the game's Training Grounds roster on the first boot after the edit.
 - **SC-005**: Every dialog action can be done without a mouse.

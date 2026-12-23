@@ -58,6 +58,7 @@ struct CharacterEdit
 
     bool                  IsChanged () const { return edited != original || !unreadable.empty(); }
     std::vector<Problem>  Validate  () const;
+    void                  SetHpLeft (int hpLeft);
 };
 
 
@@ -132,7 +133,9 @@ public:
     void                   SetPassword   (size_t edit, const std::wstring & password);
 
     //  A character that was Lost when the editor opened gets Restore's changes
-    //  too, the first time its status is one of a living character.
+    //  too, the first time its status is one of a living character. Dead and
+    //  Ashes set the hit points left to 0, and SetNumber doesn't change them
+    //  until the character has another status.
     void                   SetStatus     (size_t edit, int status);
     void                   SetAlignment  (size_t edit, int alignment);
 

@@ -66,7 +66,7 @@ Right, top to bottom:
 | Status        | Drop-down of the game's status names                         |
 | (status line) | Muted text for the selected status, below                    |
 | Alignment     | Drop-down of the class's alignments and the one on the disk  |
-| Hit points    | Two number edits, left and most, with "of" between them      |
+| Hit points    | Two number edits, left and most, with "of" between them. Left is read-only while the status is Dead or Ashes, and 0 after a change to either |
 | Age           | Number edit, then "years"                                    |
 | Gold          | Number edit                                                  |
 | Password      | Masked edit, "Show" check box, "Clear" button. The password can be typed only with Show checked |
@@ -151,7 +151,7 @@ A value that is the same as on the disk is valid, and has no message.
 - "Use up to 15 letters, digits, spaces, or punctuation marks."
 - "The character's class doesn't allow this alignment."
 - "Enter the most hit points from 1 to 9,999."
-- "Enter the hit points left from 0 to N."
+- "Enter the hit points left from 1 to N.", or "from 0 to N" for a Lost character, or for a living one with 0 on the disk that wasn't edited. None for Dead or Ashes
 - "Enter an age from 14 to 99 years."
 - "Enter gold from 0 to 999,999,999,999."
 - "Enter each attribute from 3 to 18."

@@ -106,6 +106,9 @@ public:
     //  In Wizardry III, the award that the tavern requires.
     bool           IsDescendant    () const { return ((awards >> kAwardDescendant) & 1) != 0; }
 
+    //  Dead or Ashes, in which the game has 0 hit points left.
+    bool           IsDead          () const { return status == kStatusDead || status == kStatusAshes; }
+
     //  The awards as "> (completed Wizardry I), D (descendant)", or None,
     //  and Wizardry V's marks and deaths.
     static std::wstring      GetAwardsText         (int awards);

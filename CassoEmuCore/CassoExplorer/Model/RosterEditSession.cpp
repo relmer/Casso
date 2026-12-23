@@ -39,7 +39,9 @@ static constexpr int     s_kUnreachable    = -1;
 //  it. Empty when the edit can be written. A value that is the same as on
 //  the disk is valid whatever it is: the Thieves Dagger makes a Ninja of any
 //  alignment, and other programs can write attributes above 18. The most hit
-//  points limit the ones left, so both are compared. The level and the
+//  points limit the ones left, so both are compared. A living character has
+//  at least 1 left, unless the disk has a living character with 0. A dead
+//  character's can't be edited, so they have no message. The level and the
 //  experience are from the Level dialog's planner, which limits them.
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -50,6 +52,11 @@ std::vector<CharacterEdit::Problem> CharacterEdit::Validate() const
 
     std::vector<Problem>  problems;
     bool                  hasHpChange = edited.hpLeft != original.hpLeft || edited.hpMost != original.hpMost;
+    bool                  isLiving    = edited.status < W::kStatusDead;
+    bool                  isRevived   = isLiving && original.status >= W::kStatusDead;
+    int                   hpLowest    = (isRevived || (isLiving && edited.hpLeft != original.hpLeft)) ? 1 : 0;
+    bool                  isHpTooLow  = (hasHpChange || isRevived) && edited.hpLeft < hpLowest;
+    bool                  isHpTooHigh = hasHpChange && edited.hpLeft > edited.hpMost;
     int                   years       = edited.ageWeeks / W::kWeeksPerYear;
 
 
@@ -74,9 +81,9 @@ std::vector<CharacterEdit::Problem> CharacterEdit::Validate() const
         problems.push_back ({ RosterField::HpMost, -1, std::format (L"Enter the most hit points from {} to {}.", W::kHpMostMin, NumberFormat::FormatInteger (W::kHpMax)) });
     }
 
-    if (hasHpChange && (edited.hpLeft < 0 || edited.hpLeft > edited.hpMost))
+    if (!edited.IsDead() && (isHpTooLow || isHpTooHigh))
     {
-        problems.push_back ({ RosterField::HpLeft, -1, std::format (L"Enter the hit points left from 0 to {}.", NumberFormat::FormatInteger ((std::max) (0, edited.hpMost))) });
+        problems.push_back ({ RosterField::HpLeft, -1, std::format (L"Enter the hit points left from {} to {}.", hpLowest, NumberFormat::FormatInteger ((std::max) (hpLowest, edited.hpMost))) });
     }
 
     if (edited.ageWeeks != original.ageWeeks && (years < W::kAgeYearsMin || years > W::kAgeYearsMax))
@@ -98,6 +105,24 @@ std::vector<CharacterEdit::Problem> CharacterEdit::Validate() const
     }
 
     return problems;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CharacterEdit::SetHpLeft
+//
+//  Replaces any text in the field that isn't a number.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void CharacterEdit::SetHpLeft (int hpLeft)
+{
+    edited.hpLeft = hpLeft;
+    unreadable.erase (std::make_pair (RosterField::HpLeft, -1));
 }
 
 
@@ -417,12 +442,17 @@ void RosterEditSession::SetPassword (size_t edit, const std::wstring & password)
 //  one set to Dead or Ashes and then to a living status. Choosing Lost again
 //  makes the next living status a restore again.
 //
+//  The game has 0 hit points left for a character that is Dead or Ashes, so
+//  a change to either sets 0. A living status after either sets at least 1.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 void RosterEditSession::SetStatus (size_t edit, int status)
 {
     CharacterEdit  & character = m_edits[edit];
     bool             isLiving  = status < WizardryCharacter::kStatusDead;
+    bool             wasLiving = character.edited.status < WizardryCharacter::kStatusDead;
+    bool             isChanged = character.edited.status != status;
 
 
 
@@ -433,6 +463,15 @@ void RosterEditSession::SetStatus (size_t edit, int status)
 
     character.edited.status = status;
     character.restored      = character.restored && status != WizardryCharacter::kStatusLost;
+
+    if (isChanged && character.edited.IsDead())
+    {
+        character.SetHpLeft (0);
+    }
+    else if (isLiving && !wasLiving && character.edited.hpLeft == 0)
+    {
+        character.SetHpLeft (1);
+    }
 }
 
 
@@ -507,6 +546,8 @@ bool RosterEditSession::TryParseNumber (const std::wstring & text, uint64_t & ou
 //
 //  RosterEditSession::SetNumber
 //
+//  The hit points left of a character that is Dead or Ashes don't change.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 void RosterEditSession::SetNumber (size_t edit, RosterField field, int attribute, const std::wstring & text)
@@ -518,6 +559,11 @@ void RosterEditSession::SetNumber (size_t edit, RosterField field, int attribute
     auto                 key     = std::make_pair (field, attribute);
 
 
+
+    if (field == RosterField::HpLeft && c.IsDead())
+    {
+        return;
+    }
 
     if (!TryParseNumber (text, value))
     {
@@ -823,7 +869,7 @@ void RosterEditSession::Restore (size_t edit)
 
     if (c.hpLeft == 0)
     {
-        c.hpLeft = 1;
+        m_edits[edit].SetHpLeft (1);
     }
 }
 

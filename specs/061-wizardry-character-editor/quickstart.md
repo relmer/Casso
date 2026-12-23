@@ -55,7 +55,7 @@ Run `scripts/RunTests.ps1` with a filter for `Wizardry*`, `RosterEdit*`, and `Pr
 1. Boot the edited copy. At Gilgamesh's Tavern, add ARNOLD and press Return at the password prompt. ARNOLD joins.
 2. Restore a Lost character, boot, and confirm it is listed at the Training Grounds.
 3. Return an out character to town, boot, and confirm the roster doesn't show OUT for it.
-4. On Wizardry I, II, and III: use Join party to add a town character to a party out in the maze, then take another party to the square. Confirm that Inspect finds the character and that the party picks it up. Record a Wizardry II result in research.md R-016.
+4. On Wizardry I, II, and III: use Join party to add a town character to a party out in the maze, then take another party to the square. Confirm that Inspect finds the character and that the party picks it up. The results are in research.md R-016.
 5. On Wizardry V: use Join party, boot, and restart the out party. Confirm the character is with it.
 6. Compare a character from the Level dialog with the game's character sheet: the level, hit points, attributes, spells, and spell points.
 7. On Wizardry IV: load the edited slot, the copied slot, and one restored to health. Confirm the gold, keys, hit points, mage points, and group counts and names on the game's screens, then start a game from a slot that was freed. At the prompt for diskette B, use the copy of side B that isn't write-protected, in drive 2.

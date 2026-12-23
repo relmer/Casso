@@ -17,9 +17,9 @@ Sources:
 
 ## R-002: Passwords
 
-- **Decision**: Plain Pascal `STRING[15]` at offset 16, with no encoding. The password accepts up to 15 of any key the game reads (W1 `GETPASS`, line 7425). An empty password means no prompt. Each game reads the keys in its `GETKEY`:
+- **Decision**: Plain Pascal `STRING[15]` at offset 16, with no encoding. The password accepts up to 15 of any key the game reads (W1 `GETPASS`, line 7425). With an empty password, the game displays the prompt, and Return alone is accepted. This was seen in Wizardry II, where the prompt appears when a member is added in the tavern ("ENTER PASSWORD >") and after a name at the Training Grounds ("PASSWORD >"). The prompt doesn't appear when seeing a member in the tavern, inspecting in camp, choosing a member at the inn, or at Inspect or a pickup in the maze. Each game reads the keys in its `GETKEY`:
   - Wizardry I: as typed. Version 2.1 accepted `Kil-7 x` in the game.
-  - Wizardry II: as typed. `GETPASS` (`CASTLE` procedure 2) and `GETKEY` (`WIZARDRY` procedure 13) in its p-code are identical to Wizardry I version 2.1's, instruction for instruction. It hasn't been checked in the game (R-016).
+  - Wizardry II: as typed. `GETPASS` (`CASTLE` procedure 2) and `GETKEY` (`WIZARDRY` procedure 13) in its p-code are identical to Wizardry I version 2.1's, instruction for instruction. Version PV3S2V1 accepted `Kil-7 x`, `MixEd9`, and `Zz 9!q` as typed, and didn't accept `MIXED9` or `ZZ 9!Q` (R-016).
   - Wizardry III: 32 is subtracted from each key above 95, in both releases read. A saved `Rune7` couldn't be entered in the game, and `RUNE7` was accepted.
   - Wizardry V: the same subtraction (`WIZARDRY` procedure 12). An edited password was accepted in the game.
 - **Conversion**: a letter becomes upper case, and the keys `` ` { | } ~ `` become `@ [ \ ] ^`. The editor converts a new password the same way. A password that wasn't edited is written back as it is on the disk.
@@ -40,6 +40,7 @@ Sources:
 - **Decision**: Status order OK, Afraid, Asleep, Paralyzed, Stoned, Dead, Ashes, Lost (W1 line 45). Deleting at the Training Grounds sets Lost and clears `INMAZE`, and changes nothing else (W1 `LOSECHAR`, line 7983). A failed Ashes resurrection, solid rock teleport, and death of old age also set Lost.
 - **Rationale**: The rest of the record is intact, so restoring status restores the character. A new character may overwrite a Lost slot; once it does, the old character is gone.
 - **Restore rule**: A restored character gets status OK, the in-maze flag clear, and the location zeroed. Hit points left are set to 1 when they are 0, since death of old age zeroes them (W1 line 7164).
+- **Dead and Ashes**: the game has 0 hit points left. Wizardry II displayed 0 for a character saved as Dead with 3, and wrote 0 at its next save (R-016). The editor sets 0 with either status, and at least 1 with a living status after either.
 
 ## R-005: Out in the maze
 
@@ -53,7 +54,7 @@ Sources:
   - Wizardry II's newer release and Wizardry V add a quit in the maze and "Restart an 'Out' party". Restart picks a leader and lists every character on the leader's square (W2, W5).
 - **Return to town**: Clear `INMAZE` and the three `LOSTXYL` location words. This makes the character "in the morgue" or in town by the game's test (W1 `KANDILOC`, line 636).
 - **Join party**: Copy the chosen out member's x, y, level, and `INMAZE` to the character. The flag is clear for a dead party, so it is clear for the character too. A party that was active when the game was switched off has `INMAZE` set and level 0, so there is no square to copy and it can't be joined. In Wizardry V, the character is then listed for that party's restart. Wizardry I, II, and III have no restart, so the character joins the group of bodies, and the next party to reach the square picks it up with the rest. The dialog note states which applies.
-- **Restart by game**: The Apple II releases of Wizardry II (4-Mar-82) and III (version 4) have no restart and no quit in the maze: neither is in their menus or their p-code. Both have Wizardry I's `LOOKLOST` and `PICKUP`. The pickup was confirmed in the game for Wizardry I and III. In Wizardry V, a restart was confirmed on level 1 (R-016).
+- **Restart by game**: The Apple II releases of Wizardry II (4-Mar-82) and III (version 4) have no restart and no quit in the maze: neither is in their menus or their p-code. Both have Wizardry I's `LOOKLOST` and `PICKUP`. The pickup was confirmed in the game for Wizardry I, II, and III. In Wizardry V, a restart was confirmed on level 1 (R-016).
 
 ## R-006: Attribute and age limits
 
@@ -149,7 +150,7 @@ These facts are from the p-code of the Apple II release and the records of a tes
 
 The game computes these fields from the rest of the record when a party enters the maze, and an edit of the level, Strength, or Luck left them out of date until then.
 
-- **Source**: `EQUIPCHR` and `ARMORPOW` in the Wizardry I source, and `UTILITIE` procedure 15 in Wizardry V's p-code. The formulas were compared with the records on Wizardry I, II, and III disks and in the Wizardry V round trip. They match every character that had been in the maze since its last change. In Wizardry I and III, the values the editor wrote were compared with the values the game saved after a fight and a stay at the inn, for characters with and without equipment, and they were the same.
+- **Source**: `EQUIPCHR` and `ARMORPOW` in the Wizardry I source, and `UTILITIE` procedure 15 in Wizardry V's p-code. The formulas were compared with the records on Wizardry I, II, and III disks and in the Wizardry V round trip. They match every character that had been in the maze since its last change. In Wizardry I and III, the values the editor wrote were compared with the values the game saved after a fight and a stay at the inn, for characters with and without equipment, and they were the same. In Wizardry II, they were the same as the game's after the party entered the maze. A stay at the inn doesn't compute them there (R-016).
 - **Saving throws**: five values of five bits each, three to a word, at 48 and 50. Each starts at 20, less level DIV 5, less Luck DIV 6, and at least 1. Wizardry V also limits this to 16. Then the class and the race each subtract from some of the five, numbered from 0, with a result of at least 1:
 
 | Class   | Subtracted                              | Race   | Subtracted |
@@ -264,9 +265,9 @@ From the disk data, and compared with screenshots of the game. No other tool's c
 |-----|--------|---------|----------|
 | 0 | `>` | The chevron of the Overlord's Honor Guard, for returning the Amulet: Wizardry I completed | Verified: characters with the bit have `">"` on their sheet. W1 line 2500 sets it |
 | 5 | `*` | The Star of Llylgamyn, for completing Wizardry III. The party and characters it chooses get it | From the game's code: Wizardry III `SHOPS` procedures 33 and 34. Not seen on a screen or a disk |
-| 11 | `K` | Knight of Llylgamyn, one of the five knighthoods granted by the winners of Wizardry II | From the game's code: Wizardry II `SHOPS` procedure 31. Set on a disk, and not seen on a screen |
+| 11 | `K` | Knight of Llylgamyn, one of the five knighthoods granted by the winners of Wizardry II | Verified: a Wizardry II character with bits 0, 11, and 14, set by a direct write to the disk, has `">KG"` on the sheet. Wizardry II `SHOPS` procedure 31 sets it, and the meaning is from that code |
 | 13 | `D` | Descendant. The tavern of Wizardry III displays `** ONLY A MEMORY **` for a character without it | Verified: characters with the bit have `"D"` on their sheet, and the game didn't accept one with the word cleared. `ROLLER` procedure 14, the Rite of Passage, sets it |
-| 14 | `G` | Keeper of the Holy Staff of Gnilda, for the first character of the party that returned it: Wizardry II completed | From the game's code: Wizardry II `SHOPS` procedure 30. Set on a disk, and not seen on a screen |
+| 14 | `G` | Keeper of the Holy Staff of Gnilda, for the first character of the party that returned it: Wizardry II completed | Verified on the same sheet as `K`. Wizardry II `SHOPS` procedure 30 sets it, and the meaning is from that code |
 | 1, 2, 3, 4, 6, 7, 8, 9, 10, 12, 15 | `!` `$` `#` `&` `<` `?` `B` `C` `P` `O` `@` | Unknown | The letters are in the string. No code in the three games sets or tests the bits |
 
 - **Sign**: Wizardry I and II display the awards only when the word is over 0 as a signed number, so a word with bit 15 set displays nothing there. Wizardry III has no such test. The editor lists the bits either way.
@@ -318,7 +319,7 @@ Each check edited a copy of a disk, ran the game in Casso, and compared the game
 | Game | Release | Result |
 |------|---------|--------|
 | Wizardry I | version 2.1, 22-JAN-82 | Checked |
-| Wizardry II | none | Blocked: no usable boot disk or factory scenario disk |
+| Wizardry II | version PV3S2V1, 10-MAR-82 | Checked |
 | Wizardry III | version 4, 4-MAY-83 | Checked |
 | Wizardry IV | Apple II, sides A and B | Checked at "10 Down" |
 | Wizardry V | Apple II | Checked on maze level 1 |
@@ -338,14 +339,18 @@ Each check edited a copy of a disk, ran the game in Casso, and compared the game
 
 ### Wizardry II
 
-Nothing was checked in the game. The available images labeled as its boot disk are a Wizardry III boot disk and a different program. The available scenario disk of 4-Mar-82 is a copy with characters on it from play. A Wizardry I boot disk with Wizardry II's code got as far as the request for the scenario master and stopped there. The probable cause is the copy protection.
+The check used five characters: BART, DIRTY DAN, PIOUS, JOHN PAUL, and MERLA. The files are in `Downloads\Casso\061-test\roundtrip-wiz2b`.
 
-Two captures are needed, both raw WOZ captures that preserve the angle between tracks:
-
-1. The original Wizardry II boot disk.
-2. The factory scenario master, and not a duplicate made by the game or a copy used for play.
-
-From the code and the disks only: passwords are read as in Wizardry I (R-002), there is no restart (R-005), town characters have non-zero awards, and a party left in the maze is saved with its square and the in-maze flag clear.
+- **Decode**: name, race, class, alignment, status, level, age, gold, experience, hit points, attributes, spell points, and items with equipped marks matched the sheets of all five. The spell books of MERLA and JOHN PAUL matched.
+- **Edits**: gold, attributes, age, alignment, hit points, passwords, spells added and removed, and a level plan from 3 to 6 matched the sheets and spell books. After play, the only differences on the disk were the game's changes.
+- **Passwords**: stored and compared as typed (R-002). With no password, the prompt appears, and Return alone is accepted.
+- **Awards**: a character with bits 0, 11, and 14, set by a direct write to the disk, has `">KG"` on the sheet. The editor lists the same three, and its save didn't change the word (R-018).
+- **Return to town, Restore, and Join party**: three returned characters joined a party in the tavern. A restored character and a Dead one, both joined to a square in the maze, were listed by Inspect there and picked up.
+- **Dead**: MERLA was saved as Dead with 3 of 4 hit points left. The game displayed 0 and wrote 0 at its next save. The editor now sets 0 (R-004).
+- **Derived combat values**: the game computes them when the party enters the maze, and not at the inn. A level and Strength gained at the inn changed them only after the maze. The editor's values matched the game's for all five characters, including one with a level plan.
+- **Experience**: the total for the next level at the inn matched the editor's table.
+- **When the game writes the roster**: adding a member in the tavern sets the in-maze flag on the disk. A fight and opening camp write nothing. Disband in camp writes the location, experience, hit points, spell points, and 25 weeks of age, and clears the flag. The results of a stay at the inn are written on leaving the game, which also clears the flag.
+- **Not checked**: a fight after the edit, PIOUS at the inn after the level plan, a Dead character at the temple, and the editor's windows.
 
 ### Wizardry III
 
@@ -376,6 +381,7 @@ The results are in R-015: the edits, Copy to slot, Free slot, Restore to health,
 
 - The editor's windows, in any game.
 - The age in the Explorer preview for Wizardry I, II, and III, and the whole preview for Wizardry IV.
-- Everything in Wizardry II.
+- Wizardry II: a fight after the edit, a stay at the inn for a character with a level plan, and a Dead character at the temple.
+- The password prompt for a character with no password in Wizardry I, III, and V.
 - Wizardry V: the Samurai, Lord, and Ninja classes, a level plan for a Thief, an edit to Ashes or Stoned, and maze level 2 and deeper.
 - Wizardry IV: a second maze level, status Lost, Paralyzed with full hit points, and a group's text after an edited count.

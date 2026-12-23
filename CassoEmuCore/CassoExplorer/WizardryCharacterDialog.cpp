@@ -982,17 +982,15 @@ void WizardryCharacterDialog::OnListSelection (int row)
 //
 //  WizardryCharacterDialog::OnStatus
 //
-//  A Lost character given a living status is restored, which can change the
-//  hit points left, and the roster lists it in another group.
+//  Dead, Ashes, and a living status after either can change the hit points
+//  left. A Lost character given another status is in another group of the
+//  roster. Text in the hit points field that isn't a number isn't replaced
+//  until the session has a new value for the field.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void WizardryCharacterDialog::OnStatus (int index)
 {
-    int  hpLeft = m_session->GetEdit (m_current).edited.hpLeft;
-
-
-
     if (m_loading || index < 0 || index >= (int) m_statusShown.size())
     {
         return;
@@ -1000,7 +998,7 @@ void WizardryCharacterDialog::OnStatus (int index)
 
     m_session->SetStatus (m_current, m_statusShown[(size_t) index]);
 
-    if (m_session->GetEdit (m_current).edited.hpLeft != hpLeft)
+    if (!m_session->GetEdit (m_current).unreadable.contains ({ RosterField::HpLeft, -1 }))
     {
         m_loading = true;
         m_hpLeft.SetText (m_session->GetNumberText (m_current, RosterField::HpLeft, -1));
@@ -1346,6 +1344,7 @@ void WizardryCharacterDialog::UpdateState()
     m_returnToTown.SetVisible (!isLost && inMaze);
     m_joinParty.SetVisible    (!isLost && !inMaze);
     m_restore.SetVisible      (isLost);
+    m_hpLeft.SetEnabled       (!c.IsDead());
     m_joinParty.SetEnabled    (m_session->CanJoinAnyParty (m_current));
     m_levelButton.SetEnabled  (m_session->CanChangeLevel (reason));
     m_levelReason = reason;
