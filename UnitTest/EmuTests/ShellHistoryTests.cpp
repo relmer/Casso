@@ -97,24 +97,29 @@ namespace ShellHistoryTests
         TEST_METHOD (TheHistoryMenuItemsAreEnabledByTheirRules)
         {
             //  Rewind and step back: on, and past the oldest point.
-            Assert::IsTrue  (ShellHistory::IsMenuItemEnabled (IDM_HISTORY_REWIND,    true,  false, false), L"rewind, live");
-            Assert::IsTrue  (ShellHistory::IsMenuItemEnabled (IDM_HISTORY_REWIND,    true,  true,  false), L"rewind, behind live");
-            Assert::IsFalse (ShellHistory::IsMenuItemEnabled (IDM_HISTORY_REWIND,    true,  true,  true),  L"rewind, at the oldest point");
-            Assert::IsFalse (ShellHistory::IsMenuItemEnabled (IDM_HISTORY_REWIND,    false, false, false), L"rewind, history off");
-            Assert::IsTrue  (ShellHistory::IsMenuItemEnabled (IDM_HISTORY_STEP_BACK, true,  false, false), L"step back, live");
-            Assert::IsFalse (ShellHistory::IsMenuItemEnabled (IDM_HISTORY_STEP_BACK, true,  true,  true),  L"step back, at the oldest point");
-            Assert::IsFalse (ShellHistory::IsMenuItemEnabled (IDM_HISTORY_STEP_BACK, false, false, false), L"step back, history off");
+            Assert::IsTrue  (ShellHistory::IsMenuItemEnabled (IDM_HISTORY_REWIND,    true,  false, false, false), L"rewind, live");
+            Assert::IsTrue  (ShellHistory::IsMenuItemEnabled (IDM_HISTORY_REWIND,    true,  true,  false, false), L"rewind, behind live");
+            Assert::IsFalse (ShellHistory::IsMenuItemEnabled (IDM_HISTORY_REWIND,    true,  true,  true,  false), L"rewind, at the oldest point");
+            Assert::IsFalse (ShellHistory::IsMenuItemEnabled (IDM_HISTORY_REWIND,    false, false, false, false), L"rewind, history off");
+            Assert::IsTrue  (ShellHistory::IsMenuItemEnabled (IDM_HISTORY_STEP_BACK, true,  false, false, false), L"step back, live");
+            Assert::IsFalse (ShellHistory::IsMenuItemEnabled (IDM_HISTORY_STEP_BACK, true,  true,  true,  false), L"step back, at the oldest point");
+            Assert::IsFalse (ShellHistory::IsMenuItemEnabled (IDM_HISTORY_STEP_BACK, false, false, false, false), L"step back, history off");
 
             //  Forward and go live: behind live.
-            Assert::IsTrue  (ShellHistory::IsMenuItemEnabled (IDM_HISTORY_FORWARD,   true,  true,  false), L"forward, behind live");
-            Assert::IsFalse (ShellHistory::IsMenuItemEnabled (IDM_HISTORY_FORWARD,   true,  false, false), L"forward, live");
-            Assert::IsFalse (ShellHistory::IsMenuItemEnabled (IDM_HISTORY_FORWARD,   false, true,  false), L"forward, history off");
-            Assert::IsTrue  (ShellHistory::IsMenuItemEnabled (IDM_HISTORY_GO_LIVE,   true,  true,  false), L"go live, behind live");
-            Assert::IsFalse (ShellHistory::IsMenuItemEnabled (IDM_HISTORY_GO_LIVE,   true,  false, false), L"go live, live");
+            Assert::IsTrue  (ShellHistory::IsMenuItemEnabled (IDM_HISTORY_FORWARD,   true,  true,  false, false), L"forward, behind live");
+            Assert::IsFalse (ShellHistory::IsMenuItemEnabled (IDM_HISTORY_FORWARD,   true,  false, false, false), L"forward, live");
+            Assert::IsFalse (ShellHistory::IsMenuItemEnabled (IDM_HISTORY_FORWARD,   false, true,  false, false), L"forward, history off");
+            Assert::IsTrue  (ShellHistory::IsMenuItemEnabled (IDM_HISTORY_GO_LIVE,   true,  true,  false, false), L"go live, behind live");
+            Assert::IsFalse (ShellHistory::IsMenuItemEnabled (IDM_HISTORY_GO_LIVE,   true,  false, false, false), L"go live, live");
 
             //  History on: always.
-            Assert::IsTrue  (ShellHistory::IsMenuItemEnabled (IDM_HISTORY_TOGGLE,    true,  false, false), L"history on, on");
-            Assert::IsTrue  (ShellHistory::IsMenuItemEnabled (IDM_HISTORY_TOGGLE,    false, false, false), L"history on, off");
+            Assert::IsTrue  (ShellHistory::IsMenuItemEnabled (IDM_HISTORY_TOGGLE,    true,  false, false, false), L"history on, on");
+            Assert::IsTrue  (ShellHistory::IsMenuItemEnabled (IDM_HISTORY_TOGGLE,    false, false, false, false), L"history on, off");
+
+            for (WORD id : { IDM_HISTORY_REWIND, IDM_HISTORY_STEP_BACK, IDM_HISTORY_FORWARD, IDM_HISTORY_GO_LIVE, IDM_HISTORY_TOGGLE })
+            {
+                Assert::IsFalse (ShellHistory::IsMenuItemEnabled (id, true, true, false, true), L"under a modal dialog");
+            }
         }
 
 

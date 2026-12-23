@@ -103,10 +103,11 @@ public:
 
     //  UI thread: the History menu's commands, and whether each is enabled:
     //  rewind and step back while history is on and the machine is past the
-    //  oldest point, go live behind live, and history on always.
+    //  oldest point, go live behind live, and history on always. None is
+    //  enabled under a modal dialog.
     void         RunMenuCommand       (WORD id);
     bool         IsMenuCommandEnabled (WORD id) const;
-    static bool  IsMenuItemEnabled    (WORD id, bool isOn, bool isBehindLive, bool isAtOldest);
+    static bool  IsMenuItemEnabled    (WORD id, bool isOn, bool isBehindLive, bool isAtOldest, bool isDialogOpen);
 
     //  CPU thread, ahead of each frame: the machine run from the past made
     //  live again.

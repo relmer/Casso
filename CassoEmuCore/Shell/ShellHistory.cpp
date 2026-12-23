@@ -604,13 +604,20 @@ void ShellHistory::RunMenuCommand (WORD id)
 //
 //  ShellHistory::IsMenuCommandEnabled
 //
-//  UI thread, from what the CPU thread last published.
+//  UI thread, from what the CPU thread last published. A modal dialog
+//  disables the main window. A rewind under the prompt about a changed disk
+//  would undo the guest's writes to that disk, so no command runs then.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 bool ShellHistory::IsMenuCommandEnabled (WORD id) const
 {
-    return IsMenuItemEnabled (id, m_settings.isRecording, m_barThumbnails.IsBehindLive(), m_isAtOldestForUi.load (std::memory_order_acquire));
+    HWND  mainWindow   = m_host.GetMainWindow();
+    bool  isDialogOpen = mainWindow != nullptr && !IsWindowEnabled (mainWindow);
+
+
+
+    return IsMenuItemEnabled (id, m_settings.isRecording, m_barThumbnails.IsBehindLive(), m_isAtOldestForUi.load (std::memory_order_acquire), isDialogOpen);
 }
 
 
@@ -627,7 +634,8 @@ bool ShellHistory::IsMenuItemEnabled (
     WORD  id,
     bool  isOn,
     bool  isBehindLive,
-    bool  isAtOldest)
+    bool  isAtOldest,
+    bool  isDialogOpen)
 {
     bool  isEnabled = true;
 
@@ -649,7 +657,7 @@ bool ShellHistory::IsMenuItemEnabled (
             break;
     }
 
-    return isEnabled;
+    return isEnabled && !isDialogOpen;
 }
 
 
