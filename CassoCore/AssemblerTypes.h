@@ -235,11 +235,11 @@ enum class DiagnosticKind
 
 struct AssemblyError
 {
-    int             lineNumber;
+    int             lineNumber = 0;
     std::string     message;
     std::string     file;
-    int             column = 0;
-    DiagnosticKind  kind   = DiagnosticKind::SourceError;
+    int             column     = 0;
+    DiagnosticKind  kind       = DiagnosticKind::SourceError;
 };
 
 
