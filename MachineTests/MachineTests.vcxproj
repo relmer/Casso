@@ -149,6 +149,7 @@
   </ItemDefinitionGroup>
   <ItemGroup>
     <ResourceCompile Include="..\UnitTest\EmuTests\DemoAssets.rc" />
+    <ResourceCompile Include="..\UnitTest\EmuTests\MachineConfigs.rc" />
   </ItemGroup>
   <ItemGroup>
     <ClCompile Include="..\UnitTest\Pch.cpp">
@@ -279,14 +280,14 @@
     <ClCompile Include="..\UnitTest\EmuTests\HistorySeekCostTests.cpp" />
     <ClCompile Include="..\UnitTest\EmuTests\HistoryThumbnailCostTests.cpp" />
     <ClCompile Include="..\UnitTest\EmuTests\HistoryTraceTests.cpp" />
-    <ClCompile Include="..\UnitTest\EmuTests\KeyframeStoreTests.cpp" />
-    <ClCompile Include="..\UnitTest\EmuTests\KeyframeWorkQueueTests.cpp" />
+    <ClCompile Include="..\UnitTest\EmuTests\KeyframeCaptureTests.cpp" />
+    <ClCompile Include="..\UnitTest\EmuTests\KeyframeQueueSeekTests.cpp" />
     <ClCompile Include="..\UnitTest\EmuTests\MachineHostStateTests.cpp" />
     <ClCompile Include="..\UnitTest\EmuTests\MachineRebootTests.cpp" />
     <ClCompile Include="..\UnitTest\EmuTests\MachineRunCostTests.cpp" />
     <ClCompile Include="..\UnitTest\EmuTests\MachineStateFileTests.cpp" />
     <ClCompile Include="..\UnitTest\EmuTests\MachineStateGoldenTests.cpp" />
-    <ClCompile Include="..\UnitTest\EmuTests\MemoryExpansionStateTests.cpp" />
+    <ClCompile Include="..\UnitTest\EmuTests\MemoryExpansionHistoryTests.cpp" />
     <ClCompile Include="..\UnitTest\EmuTests\ObserverSlotTests.cpp" />
     <ClCompile Include="..\UnitTest\EmuTests\ProfileHistoryTests.cpp" />
     <ClCompile Include="..\UnitTest\EmuTests\RecordingBufferTests.cpp" />

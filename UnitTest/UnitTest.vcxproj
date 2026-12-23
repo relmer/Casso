@@ -1275,6 +1275,9 @@
     <ClCompile Include="EmuTests\JoyportHostSettingStateTests.cpp" />
     <ClCompile Include="EmuTests\KeyframeBudgetChangeTests.cpp" />
     <ClCompile Include="EmuTests\KeyframeArenaTests.cpp" />
+    <ClCompile Include="EmuTests\MemoryExpansionStateTests.cpp" />
+    <ClCompile Include="EmuTests\KeyframeWorkQueueTests.cpp" />
+    <ClCompile Include="EmuTests\KeyframeStoreTests.cpp" />
     <ClCompile Include="EmuTests\HistorySpanTests.cpp" />
     <ClCompile Include="EmuTests\KeyframeStretchesTests.cpp" />
     <ClCompile Include="EmuTests\KeyframeSideTests.cpp" />
