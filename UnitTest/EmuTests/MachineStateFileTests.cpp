@@ -14,6 +14,7 @@
 #include "Core/StateHash.h"
 #include "Core/StateWriter.h"
 #include "Debugger/Reverse/SnapshotCompressor.h"
+#include "Devices/Disk/PackedImage.h"
 #include "HResultAssert.h"
 
 using namespace Microsoft::VisualStudio::CppUnitTestFramework;
@@ -997,7 +998,205 @@ public:
     }
 
 
+    //  Each image, of the same kind and in the same drive, with its file's
+    //  identity and flags. A parse leaves it packed.
+    TEST_METHOD (DiskImagesAreReadBack)
+    {
+        MachineStateContents  saved   = MakeContentsWithImages();
+        MachineStateContents  parsed;
+        std::vector<Byte>     bytes;
+        std::vector<Byte>     image;
+        MachineStateError     error;
+        HRESULT               hr      = MachineStateFile::Write (saved, bytes, error);
+
+
+
+        AssertSucceeded (hr, L"Write");
+
+        hr = MachineStateFile::Parse (bytes, parsed, error);
+        AssertSucceeded (hr, L"Parse");
+
+        Assert::IsTrue (parsed.hasImages);
+        Assert::AreEqual (saved.images.size(), parsed.images.size());
+
+        for (size_t i = 0; i < saved.images.size(); i++)
+        {
+            const SavedImage  & expected = saved.images[i];
+            const SavedImage  & actual   = parsed.images[i];
+
+
+
+            Assert::IsTrue   (expected.kind == actual.kind, L"kind");
+            Assert::AreEqual (expected.slot,  actual.slot);
+            Assert::AreEqual (expected.drive, actual.drive);
+            Assert::AreEqual (expected.path,  actual.path);
+            Assert::IsTrue   (expected.identity.Matches (actual.identity), L"identity");
+            Assert::AreEqual (expected.isLocked,           actual.isLocked);
+            Assert::AreEqual (expected.hasUnflushedWrites, actual.hasUnflushedWrites);
+            Assert::IsTrue   (expected.image->packed == actual.image->packed, L"the packed bytes");
+
+            hr = actual.image->Unpack (image);
+            AssertSucceeded (hr, L"Unpack");
+            Assert::IsTrue (image == MakeImage (i), L"the image");
+        }
+    }
+
+
+    //  A state of format version 4, which has no disk images, loads.
+    TEST_METHOD (AVersionFourStateLoadsWithNoDiskImages)
+    {
+        constexpr uint16_t    kFormatFour   = 4;
+        constexpr uint16_t    kSectionThree = 3;
+        TestMachine           machine ("Apple2e");
+        FileLog               log;
+        std::vector<Byte>     bytes;
+        MachineStateContents  contents;
+        MachineStateContents  parsed;
+        MachineStateError     error;
+        Snapshot              expected;
+        Snapshot              actual;
+        HRESULT               hr            = S_OK;
+
+
+
+        Prepare (machine, log, true);
+        machine.GetRunner().RunCycles (s_kStateWarmupCycles);
+
+        bytes = Build (machine);
+
+        hr = MachineStateFile::Parse (bytes, contents, error);
+        AssertSucceeded (hr, L"Parse");
+        Assert::IsTrue (contents.hasImages, L"a state saved now has a list of disk images");
+
+        machine.GetRunner().RunCycles (s_kStateRunCycles);
+        expected = Take (machine);
+
+        bytes = Assemble (kFormatFour, kSectionThree, contents);
+
+        hr = MachineStateFile::Parse (bytes, parsed, error);
+        AssertSucceeded (hr, L"Parse version 4");
+        Assert::IsFalse (parsed.hasImages, L"a version 4 state doesn't");
+
+        Load (machine, bytes);
+
+        machine.GetRunner().RunCycles (s_kStateRunCycles);
+        actual = Take (machine);
+
+        AssertSame (expected, actual);
+    }
+
+
+    //  The header's hash is of the payload, so a changed or missing byte in an
+    //  image is found by the image's hash and size.
+    TEST_METHOD (ADamagedDiskImageIsADamagedFile)
+    {
+        MachineStateContents  parsed;
+        std::vector<Byte>     bytes;
+        std::vector<Byte>     damaged;
+        MachineStateError     error;
+        HRESULT               hr      = MachineStateFile::Write (MakeContentsWithImages(), bytes, error);
+
+
+
+        AssertSucceeded (hr, L"Write");
+
+        damaged = bytes;
+        damaged.back() ^= 1;
+        hr = MachineStateFile::Parse (damaged, parsed, error);
+        Assert::AreEqual (HRESULT_FROM_WIN32 (ERROR_INVALID_DATA), hr, L"a changed image must not load");
+        Assert::AreEqual (std::string ("damaged state file"), error.label);
+
+        damaged = bytes;
+        damaged.pop_back();
+        hr = MachineStateFile::Parse (damaged, parsed, error);
+        Assert::AreEqual (HRESULT_FROM_WIN32 (ERROR_INVALID_DATA), hr, L"a cut-short image must not load");
+
+        damaged = bytes;
+        damaged.push_back (0);
+        hr = MachineStateFile::Parse (damaged, parsed, error);
+        Assert::AreEqual (HRESULT_FROM_WIN32 (ERROR_INVALID_DATA), hr, L"bytes after the last image must not load");
+    }
+
+
+    //  An image past the limit fails at the save, not at the load.
+    TEST_METHOD (ADiskImagePastTheLimitIsNotSaved)
+    {
+        MachineStateContents          contents = MakeContentsWithImages();
+        std::shared_ptr<PackedImage>  large    = std::make_shared<PackedImage> (*contents.images[0].image);
+        std::vector<Byte>             bytes;
+        MachineStateError             error;
+        HRESULT                       hr       = S_OK;
+
+
+
+        large->imageBytes        = PackedImage::kMaxImageBytes + 1;
+        contents.images[0].image = large;
+
+        hr = MachineStateFile::Write (contents, bytes, error);
+        Assert::AreEqual (HRESULT_FROM_WIN32 (ERROR_INVALID_DATA), hr);
+        Assert::AreEqual (std::string ("disk not saved"), error.label);
+        Assert::IsTrue   (bytes.empty(), L"and no file is made");
+
+        hr = large->Unpack (bytes);
+        Assert::AreEqual (HRESULT_FROM_WIN32 (ERROR_INVALID_DATA), hr, L"nor is such an image unpacked");
+    }
+
+
 private:
+
+    static std::vector<Byte> MakeImage (size_t index)
+    {
+        constexpr size_t   kImageBytes = 64 * 1024;
+        std::vector<Byte>  image (kImageBytes, 0);
+
+
+
+        for (size_t i = 0; i < image.size(); i++)
+        {
+            image[i] = static_cast<Byte> ((i * s_kStatePattern) >> (index + 1));
+        }
+
+        return image;
+    }
+
+
+    static MachineStateContents MakeContentsWithImages()
+    {
+        constexpr SavedImageKind  kKinds[] = { SavedImageKind::HardDisk, SavedImageKind::Floppy35Blocks, SavedImageKind::Floppy35Woz };
+        MachineStateContents      contents;
+        HRESULT                   hr       = S_OK;
+
+
+
+        contents.machineName  = L"Apple2e";
+        contents.machineState = { 1, 2, 3 };
+        contents.hasImages    = true;
+
+        for (size_t i = 0; i < std::size (kKinds); i++)
+        {
+            SavedImage  saved;
+
+
+
+            saved.kind                        = kKinds[i];
+            saved.slot                        = static_cast<int> (i) + 1;
+            saved.drive                       = static_cast<int> (i);
+            saved.path                        = std::format ("C:\\Disks\\disk {}.po", i);
+            saved.identity.recorded           = true;
+            saved.identity.stamp.sizeBytes    = 1000 + i;
+            saved.identity.stamp.modifiedUnix = -1 - static_cast<int64_t> (i);
+            saved.isLocked                    = i == 1;
+            saved.hasUnflushedWrites          = i == 2;
+
+            hr = PackedImage::Pack (MakeImage (i), saved.image);
+            AssertSucceeded (hr, L"Pack");
+
+            contents.images.push_back (std::move (saved));
+        }
+
+        return contents;
+    }
+
 
     //  The rig's //e and loop, with a nibble image read from s_kImagePath in
     //  slot 6 drive 1 and every read and write of an image file counted.
@@ -1128,12 +1327,14 @@ private:
     //  A state file built field by field from contents, at the given format
     //  and section versions: from section version 2 on, with the save time
     //  and thumbnail, from section version 3 on, with each disk's file identity
-    //  and unflushed flag, and from format version 3 on, compressed, as
+    //  and unflushed flag, from section version 4 on, with a list of no disk
+    //  images, and from format version 3 on, compressed, as
     //  contracts/machine-state-file.md lays them out.
     static std::vector<Byte> Assemble (uint16_t formatVersion, uint16_t payloadVersion, const MachineStateContents & contents)
     {
         constexpr uint16_t  kFirstWithThumbnail = 2;
         constexpr uint16_t  kFirstWithIdentity  = 3;
+        constexpr uint16_t  kFirstWithImages    = 4;
         constexpr uint16_t  kFirstCompressed    = 3;
         StateWriter         payload;
         SnapshotCompressor  compressor (COMPRESS_ALGORITHM_MSZIP);
@@ -1181,6 +1382,11 @@ private:
             payload.WriteUInt64 (contents.savedAtUtc);
             payload.WriteUInt32 (static_cast<uint32_t> (contents.thumbnailPng.size()));
             payload.WriteBytes  (contents.thumbnailPng.data(), contents.thumbnailPng.size());
+        }
+
+        if (payloadVersion >= kFirstWithImages)
+        {
+            payload.WriteUInt32 (0);
         }
 
         hr = payload.EndSection();

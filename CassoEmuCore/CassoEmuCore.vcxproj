@@ -1611,6 +1611,7 @@
     <ClCompile Include="Devices\Disk\Store\DiskSourceFormat.cpp" />
     <ClCompile Include="Devices\Disk\ImageIdentity.cpp" />
     <ClCompile Include="Devices\Disk\ChangePrompt.cpp" />
+    <ClCompile Include="Devices\Disk\PackedImage.cpp" />
     <ClCompile Include="Devices\Disk\PreservedCopy.cpp" />
     <ClCompile Include="Seams\Win32IntentChannel.cpp" />
     <ClCompile Include="Seams\Win32HostDialogs.cpp" />
@@ -3254,7 +3255,9 @@
     <ClInclude Include="Devices\Disk\ImageIdentity.h" />
     <ClInclude Include="Devices\Disk\StateLoadKind.h" />
     <ClInclude Include="Devices\Disk\ChangePrompt.h" />
+    <ClInclude Include="Devices\Disk\PackedImage.h" />
     <ClInclude Include="Devices\Disk\PreservedCopy.h" />
+    <ClInclude Include="Devices\Disk\SavedImage.h" />
     <ClInclude Include="Devices\Disk\Win32ImageWatcher.h" />
     <ClInclude Include="Seams\IIntentChannel.h" />
     <ClInclude Include="Seams\Win32IntentChannel.h" />
