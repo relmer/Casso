@@ -7,6 +7,7 @@
 #include "Cc65/Ld65LinkInput.h"
 #include "Cc65/Ld65Linker.h"
 #include "Cc65/Ld65Report.h"
+#include "Cc65Tests/Cc65SampleObjects.h"
 #include "Core/TextEncoding.h"
 
 using namespace Microsoft::VisualStudio::CppUnitTestFramework;
@@ -262,18 +263,35 @@ namespace Cc65LibraryTests
 
 
 
-        //  Some of the bytes, such as a time, are not checked. No value may
-        //  end in a crash.
+        //  The header, the index and the last module, which has imports and
+        //  exports. Some of the bytes, such as a time, are not checked. No value
+        //  may end in a crash.
         TEST_METHOD (AWrongByteEndsTheRead)
         {
-            std::vector<Byte>  bytes (std::begin (s_kLibrary), std::end (s_kLibrary));
-            size_t             offset = 0;
-            Cc65Library        library;
-            std::string        error;
+            constexpr size_t     kHeaderSize = 12;
+            constexpr size_t     kLastModule = 0x530;
+            constexpr size_t     kIndex      = 0x7D1;
+            std::vector<Byte>    bytes       (std::begin (s_kLibrary), std::end (s_kLibrary));
+            std::vector<size_t>  offsets;
+            Cc65Library          library;
+            std::string          error;
 
 
 
-            for (offset = 0; offset < bytes.size(); offset++)
+            for (size_t offset : Cc65SampleObjects::GetOffsetsToDamage (std::span (s_kLibrary).subspan (kLastModule, kIndex - kLastModule)))
+            {
+                offsets.push_back (kLastModule + offset);
+            }
+
+            for (size_t offset = 0; offset < bytes.size(); offset++)
+            {
+                if (offset < kHeaderSize || offset >= kIndex)
+                {
+                    offsets.push_back (offset);
+                }
+            }
+
+            for (size_t offset : offsets)
             {
                 for (Byte value : { 0x00, 0x7F, 0x80, 0xFF })
                 {

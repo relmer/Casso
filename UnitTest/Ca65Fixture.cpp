@@ -225,9 +225,9 @@ void Ca65Fixture::AssertBytes (const std::string & source, const std::string & h
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void Ca65Fixture::AssertError (const std::string & source, int line, const std::string & text)
+void Ca65Fixture::AssertError (const std::string & source, int line, const std::string & text, const AssemblerOptions & options)
 {
-    AssemblyResult  result  = Assemble (source);
+    AssemblyResult  result  = Assemble (source, options);
     bool            isFound = false;
 
 

@@ -6,6 +6,7 @@
 #include "Cc65/Ld65LinkInput.h"
 #include "Cc65/Ld65Linker.h"
 #include "Cc65/Ld65Report.h"
+#include "Cc65Tests/Cc65SampleObjects.h"
 #include "Core/TextEncoding.h"
 #include "Debugger/DebugFile.h"
 #include "Debugger/DebugFileReader.h"
@@ -182,13 +183,13 @@ namespace Ld65OutputTests
 
         TEST_METHOD (AnIndexOutsideItsTableIsAnError)
         {
-            std::vector<Byte>  bytes = Assemble (kMain, "main.s");
-            size_t             i     = 0;
+            std::vector<Byte>  bytes  = Assemble (kMain, "main.s");
+            Ld65Config         config = GetConfig();
 
 
 
             //  Any byte can be wrong. A link either works or has a message.
-            for (i = 0; i < bytes.size(); i++)
+            for (size_t offset : Cc65SampleObjects::GetOffsetsToDamage (bytes))
             {
                 std::vector<Byte>  damaged  = bytes;
                 Cc65Object         object;
@@ -198,14 +199,14 @@ namespace Ld65OutputTests
                 Ld65LinkOutput     output;
                 Ld65LinkInput      input    = { .hasMapFile = true, .hasLabelFile = true, .hasDebugFile = true, .isVerboseMap = true };
 
-                damaged[i] ^= 0x55;
+                damaged[offset] ^= 0x55;
 
                 if (Cc65ObjectReader::TryRead (damaged, object, problem))
                 {
                     input.definitions = { { "sub", 0 }, { "limit", 0 } };
                     input.AddObject (std::move (object));
 
-                    isLinked = TryLink (input, output, report);
+                    isLinked = Ld65Linker::TryLink (input, config, output, report);
 
                     Assert::AreNotEqual (isLinked, report.HasErrors());
                 }
@@ -262,10 +263,11 @@ namespace Ld65OutputTests
 
 
 
-        static bool TryLink (const Ld65LinkInput & input, Ld65LinkOutput & output, Ld65Report & report)
+        static Ld65Config GetConfig()
         {
             Ld65ConfigParser::Settings  settings;
             Ld65Config                  config;
+            Ld65Report                  report;
 
 
 
@@ -276,7 +278,14 @@ namespace Ld65OutputTests
                                                         "SEGMENTS { CODE: load=M, align=4; DATA: load=M, optional=yes; BSS: load=M, type=bss, optional=yes; ZEROPAGE: load=Z, type=zp, optional=yes; }\n",
                                                         settings, config, report), Widen (report.GetText()).c_str());
 
-            return Ld65Linker::TryLink (input, config, output, report);
+            return config;
+        }
+
+
+
+        static bool TryLink (const Ld65LinkInput & input, Ld65LinkOutput & output, Ld65Report & report)
+        {
+            return Ld65Linker::TryLink (input, GetConfig(), output, report);
         }
 
 

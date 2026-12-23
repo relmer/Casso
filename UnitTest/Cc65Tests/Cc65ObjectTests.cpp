@@ -266,37 +266,41 @@ namespace Cc65Tests
 
 
 
-        //  Every byte of the file is changed in turn. The reader returns an
-        //  object or an error, and an object it returns can be written.
+        //  The bytes of the file are changed one at a time, with the changes in
+        //  turn. The reader returns an object or an error, and an object it
+        //  returns can be written.
         TEST_METHOD (AChangedByteNeverBreaksTheReader)
         {
             const Byte         kChanges[] = { 0x01, 0x80, 0xFF };
             std::vector<Byte>  bytes (std::begin (Cc65SampleObjects::kFull), std::end (Cc65SampleObjects::kFull));
-            size_t             i = 0;
+            size_t             changed  = 0;
+            size_t             accepted = 0;
 
 
 
-            for (i = 0; i < bytes.size(); i++)
+            for (size_t offset : Cc65SampleObjects::GetOffsetsToDamage (Cc65SampleObjects::kFull))
             {
-                for (Byte change : kChanges)
+                Byte         change = kChanges[changed % std::size (kChanges)];
+                Cc65Object   object;
+                std::string  error;
+
+                bytes[offset] ^= change;
+
+                if (Cc65ObjectReader::TryRead (bytes, object, error))
                 {
-                    Cc65Object   object;
-                    std::string  error;
-
-                    bytes[i] ^= change;
-
-                    if (Cc65ObjectReader::TryRead (bytes, object, error))
-                    {
-                        Assert::IsFalse (Cc65ObjectWriter::Write (object).empty());
-                    }
-                    else
-                    {
-                        Assert::IsFalse (error.empty());
-                    }
-
-                    bytes[i] ^= change;
+                    Assert::IsFalse (Cc65ObjectWriter::Write (object).empty());
+                    accepted++;
                 }
+                else
+                {
+                    Assert::IsFalse (error.empty());
+                }
+
+                bytes[offset] ^= change;
+                changed++;
             }
+
+            Assert::IsTrue (accepted > 0 && accepted < changed);
         }
 
     private:

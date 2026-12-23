@@ -3,6 +3,7 @@
 #include "Ca65Processor.h"
 #include "Core/Cpu65C02Table.h"
 #include "Core/TextEncoding.h"
+#include "FileTypes/DisassemblySyntax.h"
 #include "FileTypes/ExecutionTrace.h"
 #include "FileTypes/SourceDisassembler.h"
 #include "Microcode.h"
@@ -28,6 +29,9 @@ TEST_CLASS (SourceDisassemblerTests)
 public:
 
     static constexpr DialectId  kDialects[] = { DialectId::As65, DialectId::Merlin, DialectId::Ca65 };
+
+    //  For a ca65 source that does not fit cl65's default configuration.
+    static constexpr const char  * kLargeCommand = "cl65 <source> -t none --start-addr 0 -Wl \"-D,__STACKSTART__=0x10800\"";
 
 
     static const Microcode * GetTable (bool isCmos)
@@ -281,18 +285,20 @@ public:
 
 
     //  The configuration cl65 uses by default has room for $B7FD bytes.
+    //  AllOfMemory_AssemblesToTheSameBytes checks the source of a program larger
+    //  than that.
     TEST_METHOD (Ca65_CommandForAProgramTooLargeForTheDefaultConfiguration)
     {
-        constexpr size_t   kLargest = 0xB7FD;
-        std::vector<Byte>  bytes      (kLargest, 0xEA);
+        constexpr size_t           kLargest = 0xB7FD;
+        const std::string          usual    = "cl65 <source>";
+        const DisassemblySyntax  & syntax   = DisassemblySyntax::Get (DialectId::Ca65);
 
 
 
-        AssertHas (GetSource (MakeRequest (bytes, 0x0803, false, DialectId::Ca65)), "; Assemble with: CassoCli cl65 <source>\n");
+        Assert::AreEqual (usual, std::string (syntax.GetAssembleCommand (kLargest,     false)));
+        Assert::AreEqual (std::string (kLargeCommand), std::string (syntax.GetAssembleCommand (kLargest + 1, false)));
 
-        bytes.push_back (0x60);
-
-        AssertHas (GetSource (MakeRequest (bytes, 0x0803, false, DialectId::Ca65)), "; Assemble with: CassoCli cl65 <source> -t none --start-addr 0 -Wl \"-D,__STACKSTART__=0x10800\"\n");
+        AssertHas (GetSource (MakeRequest ({ 0x60 }, 0x0803, false, DialectId::Ca65)), "; Assemble with: CassoCli " + usual + "\n");
     }
 
 
@@ -564,7 +570,8 @@ public:
 
         GetSource (MakeRequest (bytes, 0x0000));
         GetSource (MakeRequest (bytes, 0x0000, false, DialectId::Merlin));
-        GetSource (MakeRequest (bytes, 0x0000, false, DialectId::Ca65));
+
+        AssertHas (GetSource (MakeRequest (bytes, 0x0000, false, DialectId::Ca65)), std::string ("; Assemble with: CassoCli ") + kLargeCommand + "\n");
     }
 
 

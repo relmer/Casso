@@ -136,8 +136,14 @@ namespace Ca65DiagnosticTests
 
         TEST_METHOD (EndlessExpansionsAreErrors)
         {
+            AssemblerOptions  options;
+
+
+
+            options.ca65.maxExpandedTokens = 20'000;
+
             Ca65Fixture::AssertError (".macro m1\n m1\n.endmacro\n m1\n",            2, "nested too deeply");
-            Ca65Fixture::AssertError (".macro m1 a1\n m1 {a1 a1}\n.endmacro\n m1 x\n", 4, "expansion produced too much source");
+            Ca65Fixture::AssertError (".macro m1 a1\n m1 {a1 a1}\n.endmacro\n m1 x\n", 4, "expansion produced too much source", options);
             Ca65Fixture::AssertError (" .byte .sprintf (\"%2000000000d\", 1)\n",      1, "format");
         }
 

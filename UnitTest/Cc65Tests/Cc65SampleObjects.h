@@ -1,5 +1,7 @@
 #pragma once
 
+#include "Cc65/Cc65ByteReader.h"
+
 
 
 
@@ -54,6 +56,46 @@
 
 struct Cc65SampleObjects
 {
+    //  The bytes of an object file for a test to change, one at a time: all but
+    //  the characters of each string after the first. No reader checks those.
+    static std::vector<size_t> GetOffsetsToDamage (std::span<const Byte> object)
+    {
+        constexpr size_t     kStringsPointer = 0x40;
+        Cc65ByteReader       reader          (object);
+        std::vector<bool>    isSkipped       (object.size());
+        std::vector<size_t>  offsets;
+        uint32_t             count           = 0;
+        uint32_t             i               = 0;
+
+
+
+        reader.Seek (kStringsPointer);
+        reader.Seek (reader.Read32());
+        count = reader.ReadCount();
+
+        for (i = 0; i < count; i++)
+        {
+            size_t  length = reader.ReadString().size();
+
+            for (size_t at = reader.GetPosition() + 1 - std::max<size_t> (length, 1); at < reader.GetPosition(); at++)
+            {
+                isSkipped[at] = true;
+            }
+        }
+
+        for (size_t offset = 0; offset < object.size(); offset++)
+        {
+            if (!isSkipped[offset])
+            {
+                offsets.push_back (offset);
+            }
+        }
+
+        return offsets;
+    }
+
+
+
     static constexpr Byte  kPlain[] =
     {
         0x55, 0x7A, 0x6E, 0x61, 0x11, 0x00, 0x00, 0x00, 0x60, 0x00, 0x00, 0x00, 0x09, 0x00, 0x00, 0x00,

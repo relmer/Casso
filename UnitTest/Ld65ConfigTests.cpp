@@ -219,12 +219,32 @@ namespace Ld65ConfigTests
 
 
         //  Cut off at each character, a configuration is an error or a shorter
-        //  configuration.
+        //  configuration. The text has every block and every kind of token.
         TEST_METHOD (ACutOffConfigurationEndsTheParse)
         {
-            std::string  text = *Ld65BuiltInConfigs::Find ("apple2-overlay.cfg");
+            const std::string  text = "FEATURES {  # the start\n"
+                                      "    STARTADDRESS: default = $0803;\n"
+                                      "    CONDES: type = constructor, label = table, count = total, segment = ONCE, order = increasing;\n"
+                                      "}\n"
+                                      "SYMBOLS {\n"
+                                      "    top: type = weak, value = $9600; end: type = export, value = -(top - 2) * 3 / 4, addrsize = abs;\n"
+                                      "    start: type = import;\n"
+                                      "}\n"
+                                      "MEMORY {\n"
+                                      "    ZP: start = 0, size = 26, file = \"\";\n"
+                                      "    MAIN: start = %S, size = top - %S, file = %O, define = yes, fillval = $EA;\n"
+                                      "    OVL: start = %S, size = $1000, file = \"%O.1\";\n"
+                                      "}\n"
+                                      "FILES { %O: format = bin; }\n"
+                                      "FORMATS { bin:; }\n"
+                                      "SEGMENTS {\n"
+                                      "    CODE: load = MAIN, type = ro, optional = yes;\n"
+                                      "    DATA: load = MAIN, run = OVL, type = rw, align = $100, define = yes;\n"
+                                      "}\n";
 
 
+
+            Assert::AreEqual ((size_t) 2, Parse (text).segments.size());
 
             for (size_t length = 0; length < text.size(); length++)
             {

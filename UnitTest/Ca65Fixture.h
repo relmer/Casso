@@ -28,7 +28,7 @@ public:
     static void            AssertBytes    (const std::string & source, const std::string & hexBytes, const AssemblerOptions & options = {});
 
     //  Has an error on this line that contains this text.
-    static void            AssertError    (const std::string & source, int line, const std::string & text);
+    static void            AssertError    (const std::string & source, int line, const std::string & text, const AssemblerOptions & options = {});
 
     static std::string     FormatErrors   (const AssemblyResult & result);
 
