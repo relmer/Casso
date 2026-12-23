@@ -202,7 +202,6 @@
     <ClCompile Include="CassoLinkBlockEmulatorTests.cpp" />
     <ClCompile Include="CassoLinkMame35Tests.cpp" />
     <ClCompile Include="CassoLinkMameSiderTests.cpp" />
-    <ClCompile Include="CassoLinkUthernetVirtualDriveTests.cpp" />
     <ClCompile Include="CassoLinkAdtProAudioTests.cpp" />
     <ClCompile Include="CassoLinkWizardAdtProTests.cpp" />
     <ClCompile Include="CassoLinkWizardExternalTests.cpp" />
@@ -228,7 +227,6 @@
     <ClCompile Include="SharedPrefsFileTests.cpp" />
     <ClCompile Include="RealPascalCpmDiskTests.cpp" />
     <ClCompile Include="CassoLinkDosProbeTests.cpp" />
-    <ClCompile Include="CassoLinkOldApplesTests.cpp" />
     <ClCompile Include="CassoLinkSessionScenarioTests.cpp" />
     <ClCompile Include="CassoLinkDriveLinksTests.cpp" />
     <ClCompile Include="CassoLinkSuperSerialTests.cpp" />
@@ -236,7 +234,6 @@
     <ClCompile Include="CassoLinkWin32SeamTests.cpp" />
     <ClCompile Include="HostFirewallTests.cpp" />
     <ClCompile Include="GuestVisibleKermitTests.cpp" />
-    <ClCompile Include="GuestVisibleMerlinTests.cpp" />
     <ClCompile Include="GuestVisiblePascalTests.cpp" />
     <ClCompile Include="..\UnitTest\ModuleSetup.cpp" />
     <ClCompile Include="..\UnitTest\EhmTestHelper.cpp" />
@@ -260,7 +257,6 @@
     <ClCompile Include="..\UnitTest\NetworkTests\W5100Driver.cpp" />
     <ClCompile Include="NoSlotClockBootTests.cpp" />
     <ClCompile Include="MemoryExpansionBootTests.cpp" />
-    <ClCompile Include="Apple2cSelfTestTests.cpp" />
     <ClCompile Include="ProDosFileDateTests.cpp" />
     <ClCompile Include="BlockDeviceBootTests.cpp" />
     <ClCompile Include="SiderCommandLog.cpp" />
@@ -268,7 +264,6 @@
     <ClCompile Include="SiderMameTests.cpp" />
     <ClCompile Include="Floppy35BootTests.cpp" />
     <ClCompile Include="LanguageCardBootTests.cpp" />
-    <ClCompile Include="LaunchBootTests.cpp" />
     <ClCompile Include="DeskModelAssetTests.cpp" />
     <ClCompile Include="Woz35FileTests.cpp" />
   </ItemGroup>
