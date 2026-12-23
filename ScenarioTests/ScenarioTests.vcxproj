@@ -280,6 +280,7 @@
     <ClInclude Include="PacedRun.h" />
     <ClInclude Include="MachineTime.h" />
     <ClInclude Include="GuestWait.h" />
+    <ClInclude Include="SharedBoot.h" />
     <ClInclude Include="RealDiskFixtures.h" />
     <ClInclude Include="Pch.h" />
   </ItemGroup>
