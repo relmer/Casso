@@ -96,6 +96,7 @@ private:
     std::wstring                                m_port;
     std::shared_ptr<IByteStream>                m_stream;
     std::atomic<LinkState>                      m_state            { LinkState::Closed };
+    std::atomic<uint32_t>                       m_connections      { 0 };
     std::atomic<Byte>                           m_driveMap         { 0 };
     std::atomic<bool>                           m_adtPro           { false };
     mutable std::mutex                          m_lock;
