@@ -478,7 +478,7 @@ std::wstring DriveTestPageModel::GetStateText() const
             break;
 
         case DriveTestState::Running:
-            text = m_isStopping ? L"Stopping..." : L"Adjust the speed until the reading stays between 299 and 301 RPM.";
+            text = m_isStopping ? L"Stopping..." : std::format (L"Adjust the speed until the reading stays between {:.1f} and {:.1f} RPM.", kTargetLowRpm, kTargetHighRpm);
             break;
 
         case DriveTestState::Complete:

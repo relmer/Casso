@@ -643,7 +643,7 @@ the image's nibbles for that track.
   302.8 RPM outside that, and red beyond. Yellow is the acceptable range of
   Apple's Disk ][ Technical Procedures, 26 either side of center on the D-Speed
   scale, where one unit measured 0.106 RPM in the emulator. The gauge MUST mark
-  299.5 to 300.0 RPM, the range that procedure adjusts a drive to, as the target.
+  299.5 to 300.5 RPM, 300 RPM within FR-003's accuracy, as the target.
   The drive's speed health MUST use the same bands.
 
 **Disk check**
@@ -817,7 +817,7 @@ the image's nibbles for that track.
 
 - **SC-001**: On a drive whose speed has been measured by another tool, the speed
   test result is within 0.5 RPM of that measurement.
-- **SC-002**: A user can bring a drive's speed into the 299.5 to 300.0 RPM range with the
+- **SC-002**: A user can bring a drive's speed into the 299.5 to 300.5 RPM range with the
   speed test alone, in under 5 minutes.
 - **SC-003**: A full single-pass format and verify of 35 tracks finishes in under 3
   minutes.

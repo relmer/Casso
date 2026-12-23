@@ -31,7 +31,7 @@ struct ExplorerContext;
 //  The drive test window's page for a linked Apple: a drive picker, then a section for each test, one under another, in a
 //  panel that scrolls when they run past the pane. The speed section has
 //  the latest reading, a gauge and a strip chart of the last minute with
-//  the 299.5 to 300.0 RPM band, and Start and Stop. The verify
+//  the 299.5 to 300.5 RPM band, and Start and Stop. The verify
 //  section under it has the passes, the pattern, the neighbor-track check,
 //  Verify and Stop, the grid of sectors, the sectors passed,
 //  and the list of failures. Verify starts with a disk check on the Apple,

@@ -176,6 +176,30 @@ public:
     }
 
 
+    //  The target is 300 RPM, half an RPM either way, and the text has the
+    //  same range as the gauge.
+    TEST_METHOD (Target_IsHalfAnRpmEitherSideOf300_AndTheTextHasIt)
+    {
+        DriveTestPageModel  model = MakeRunning();
+
+
+
+        model.AddReading (1000, 299.4);
+        Assert::IsFalse (model.IsOnTarget(), L"299.4");
+
+        model.AddReading (2000, 299.5);
+        Assert::IsTrue  (model.IsOnTarget(), L"299.5");
+
+        model.AddReading (3000, 300.5);
+        Assert::IsTrue  (model.IsOnTarget(), L"300.5");
+
+        model.AddReading (4000, 300.6);
+        Assert::IsFalse (model.IsOnTarget(), L"300.6");
+
+        Assert::AreEqual (std::wstring (L"Adjust the speed until the reading stays between 299.5 and 300.5 RPM."), model.GetStateText());
+    }
+
+
     TEST_METHOD (Stop_ThenStatus_IsCanceled)
     {
         DriveTestPageModel  model = MakeRunning();
