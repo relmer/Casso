@@ -12,8 +12,7 @@
 //
 //  TraceSpan
 //
-//  Positions [from, to) history can rebuild the instructions of, with no
-//  gap in recording between them.
+//  Positions [from, to) history can rebuild the instructions of.
 //
 ////////////////////////////////////////////////////////////////////////////////
 

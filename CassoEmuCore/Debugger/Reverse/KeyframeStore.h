@@ -108,7 +108,6 @@ public:
     //  before it can be dropped.
     void      EndGroup          ()                                 { m_isGroupEnding = true; }
     void      MarkNewestBoundary()                                 { m_arena.GetNewestInfo().isBoundary = true; }
-    void      MarkNewestGap     (uint64_t gapStart);
     void      SetNewestActivity (const StretchActivity & activity) { m_arena.GetNewestInfo().activity = activity; }
 
     //  The keyframes stored, and their facts.

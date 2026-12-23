@@ -13,10 +13,10 @@
 //  KeyframeStretches::Sync
 //
 //  Drops the stretches whose keyframe is gone from the oldest end, then the
-//  ones at the newest end that no longer match the store (a trim, or a gap
-//  marked on the newest keyframe), then adds one for each keyframe since.
-//  A store whose oldest keyframe is not the oldest stretch's start has been
-//  cleared and started over, and the lists are made again.
+//  ones at the newest end that no longer match the store after a trim, then
+//  adds one for each keyframe since. A store whose oldest keyframe is not the
+//  oldest stretch's start has been cleared and started over, and the list is
+//  made again.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -37,7 +37,7 @@ void KeyframeStretches::Sync (const KeyframeStore * keyframes)
 
     while (!m_stretches.empty() && m_stretches.front().startPosition < first)
     {
-        PopFront();
+        m_stretches.pop_front();
     }
 
     if (!m_stretches.empty() && m_stretches.front().startPosition != first)
@@ -47,17 +47,17 @@ void KeyframeStretches::Sync (const KeyframeStore * keyframes)
 
     while (m_stretches.size() > count - 1)
     {
-        PopBack();
+        m_stretches.pop_back();
     }
 
     while (!m_stretches.empty() && m_stretches.back() != MakeStretch (*keyframes, m_stretches.size() - 1))
     {
-        PopBack();
+        m_stretches.pop_back();
     }
 
     while (m_stretches.size() < count - 1)
     {
-        PushBack (MakeStretch (*keyframes, m_stretches.size()));
+        m_stretches.push_back (MakeStretch (*keyframes, m_stretches.size()));
         m_madeCount++;
     }
 }
@@ -75,7 +75,6 @@ void KeyframeStretches::Sync (const KeyframeStore * keyframes)
 void KeyframeStretches::Clear()
 {
     m_stretches.clear();
-    m_runs.clear();
 }
 
 
@@ -108,8 +107,7 @@ size_t KeyframeStretches::FindFirstEndingAfter (uint64_t position) const
 //
 //  KeyframeStretches::MakeStretch
 //
-//  From keyframe index to the next, or to where recording paused when a gap
-//  lies before the next.
+//  From keyframe index to the next.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -122,98 +120,10 @@ DebugEventBounds KeyframeStretches::MakeStretch (
 
 
 
-    return { start.position, next.hasGapBefore ? next.gapStart : next.position, next.hasGapBefore };
+    return { start.position, next.position };
 }
 
 
 
 
 
-////////////////////////////////////////////////////////////////////////////////
-//
-//  KeyframeStretches::PushBack
-//
-//  A stretch after a gap starts a run; otherwise it extends the newest run.
-//
-////////////////////////////////////////////////////////////////////////////////
-
-void KeyframeStretches::PushBack (const DebugEventBounds & stretch)
-{
-    if (m_runs.empty() || m_runs.back().hasGapAfter)
-    {
-        m_runs.push_back (stretch);
-    }
-    else
-    {
-        m_runs.back().endPosition = stretch.endPosition;
-        m_runs.back().hasGapAfter = stretch.hasGapAfter;
-    }
-
-    m_stretches.push_back (stretch);
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  KeyframeStretches::PopFront
-//
-//  The first stretch is removed from the oldest run, and the run is removed
-//  when that was its only stretch.
-//
-////////////////////////////////////////////////////////////////////////////////
-
-void KeyframeStretches::PopFront()
-{
-    const DebugEventBounds  & stretch = m_stretches.front();
-    DebugEventBounds        & run     = m_runs.front();
-
-
-
-    if (run.endPosition == stretch.endPosition)
-    {
-        m_runs.pop_front();
-    }
-    else
-    {
-        run.startPosition = stretch.endPosition;
-    }
-
-    m_stretches.pop_front();
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  KeyframeStretches::PopBack
-//
-//  The last stretch is removed from the newest run, and the run is removed
-//  when that was its only stretch. The stretch before it had no gap after
-//  it, or the run would have ended there.
-//
-////////////////////////////////////////////////////////////////////////////////
-
-void KeyframeStretches::PopBack()
-{
-    const DebugEventBounds  & stretch = m_stretches.back();
-    DebugEventBounds        & run     = m_runs.back();
-
-
-
-    if (run.startPosition == stretch.startPosition)
-    {
-        m_runs.pop_back();
-    }
-    else
-    {
-        run.endPosition = stretch.startPosition;
-        run.hasGapAfter = false;
-    }
-
-    m_stretches.pop_back();
-}
