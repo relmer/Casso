@@ -571,8 +571,8 @@ bool RawWriteStream::IsSyncRunSoonAfter (size_t at) const
 //  RawWriteStream::IsInDataField
 //
 //  Whether a byte is in the data (GetDataLength) or the epilog after the
-//  nearest D5 AA AD data prolog before it: a run of one byte there, such as
-//  a sector of zeros, is data.
+//  nearest data prolog before it (IsDataProlog): a run of one byte there,
+//  such as a sector of zeros, is data.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -682,15 +682,34 @@ bool RawWriteStream::IsThirteenSectorField (size_t prolog) const
 //
 //  RawWriteStream::IsDataProlog
 //
+//  D5 AA B5 begins a 13-sector disk's address fields and Ultima IV's data
+//  fields. It is a data prolog when the DE AA epilog is a 16-sector data
+//  field's length after it, or a byte less, since a capture can miss a byte.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 bool RawWriteStream::IsDataProlog (size_t at) const
 {
-    size_t  count = values.size();
+    size_t  count     = values.size();
+    Byte    third     = values[(at + 2) % count];
+    bool    isProlog  = values[at] == s_kPrologFirst && values[(at + 1) % count] == s_kPrologSecond;
+    bool    hasEpilog = false;
 
 
 
-    return values[at] == s_kPrologFirst && values[(at + 1) % count] == s_kPrologSecond && values[(at + 2) % count] == s_kDataThird;
+    if (!isProlog || third != s_kThirteenThird)
+    {
+        return isProlog && third == s_kDataThird;
+    }
+
+    for (size_t length = s_kDataBytes - 1; length <= s_kDataBytes; length++)
+    {
+        size_t  end = (at + s_kPrologBytes + length) % count;
+
+        hasEpilog = hasEpilog || (values[end] == s_kEpilogFirst && values[(end + 1) % count] == s_kPrologSecond);
+    }
+
+    return hasEpilog;
 }
 
 

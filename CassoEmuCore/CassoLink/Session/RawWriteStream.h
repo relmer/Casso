@@ -210,7 +210,7 @@ private:
     static constexpr Byte    s_kPrologSecond  = 0xAA;
     static constexpr size_t  s_kDataBytes     = 343;      // a 16-sector data field's bytes, with its checksum
     static constexpr size_t  s_kThirteenBytes = 411;      // a 13-sector data field's bytes, with its checksum
-    static constexpr Byte    s_kThirteenThird = 0xB5;     // the third byte of a 13-sector address field's D5 AA B5 prolog
+    static constexpr Byte    s_kThirteenThird = 0xB5;     // the third byte of a 13-sector address field's D5 AA B5 prolog, and of Ultima IV's data fields'
     static constexpr size_t  s_kAddressReach  = 64;       // the bytes before a data prolog its address field's prolog is looked for in
     static constexpr Byte    s_kEpilogFirst   = 0xDE;     // the first byte of a field's DE AA EB epilog
     static constexpr size_t  s_kEpilogBytes   = 3;        // an epilog's bytes
@@ -337,7 +337,8 @@ private:
     //  it. Most disks use $FF; Ultima III's gaps are runs of 10-bit $D7.
     bool  IsSyncByte (size_t at) const { return zeros[at] >= 1 && zeros[at] <= kSyncZeros; }
 
-    //  Whether a D5 AA AD data prolog starts at a byte.
+    //  Whether a data prolog starts at a byte: D5 AA AD, or a D5 AA B5 with
+    //  Ultima IV's data after it.
     bool  IsDataProlog (size_t at) const;
 };
 
