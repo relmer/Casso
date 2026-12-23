@@ -202,6 +202,15 @@ Entries before versioning was introduced use dates only.
 - Fix scrolling to the end of a folder grouped by date.
 - Fix high CPU use and jerky window drags with a large file in the preview.
 - Stop the status bar shimmer while a transfer window is open.
+- Rename another disk's leftover `.reads` file to `name (2).reads` when a raw
+  capture is renamed to its name, so a capture isn't paired with another
+  disk's reads.
+- Fix problem reports about a sector image that included the reads of a raw
+  capture with the same name.
+- Fix a rename that also changed any longer file name ending with the old name
+  in the Full Send window's activity.
+- Fix boot results that were set on a renamed image when a new image was saved
+  with its old name.
 
 #### CassoCli
 

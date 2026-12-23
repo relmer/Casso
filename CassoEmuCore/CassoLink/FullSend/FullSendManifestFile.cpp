@@ -149,6 +149,10 @@ Error:
 //  foo.woz.reads name is renamed to the foo.reads form. A failed rename is
 //  ignored, since the image is renamed already.
 //
+//  No image had the new name, so a reads file with that name is from a
+//  capture whose image was deleted or moved. It is renamed first, even when
+//  this image has no reads, so the image isn't beside another disk's reads.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 void FullSendManifestFile::RenameReads (IDiskFileIo & fileIo, const std::string & oldImage, const std::string & newImage)
@@ -156,11 +160,20 @@ void FullSendManifestFile::RenameReads (IDiskFileIo & fileIo, const std::string 
     HRESULT      hr       = S_OK;
     std::string  newReads = FullSendFolder::GetReadsName (newImage);
     std::string  oldReads = FullSendFolder::GetReadsName (oldImage);
-    std::string  ext      = std::filesystem::path (oldImage).extension().string();
+    bool         isRaw    = FullSendFolder::IsRawCapture (oldImage);
+    bool         isTaken  = false;
 
 
 
-    BAIL_OUT_IF (_stricmp (ext.c_str(), FullSendFolder::kRawExtension) != 0, S_OK);
+    BAIL_OUT_IF (!isRaw, S_OK);
+
+    isTaken = FullSendFolder::IsRawCapture (newImage) && _stricmp (oldReads.c_str(), newReads.c_str()) != 0 && fileIo.Exists (newReads);
+
+    if (isTaken)
+    {
+        hr = MoveReadsAside (fileIo, newImage);
+        IGNORE_RETURN_VALUE (hr, S_OK);
+    }
 
     if (!fileIo.Exists (oldReads))
     {
@@ -174,6 +187,40 @@ void FullSendManifestFile::RenameReads (IDiskFileIo & fileIo, const std::string 
 
 Error:
     return;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  FullSendManifestFile::MoveReadsAside
+//
+//  foo.reads is renamed to foo (2).reads, or the first number that neither a
+//  reads file nor a raw capture has.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT FullSendManifestFile::MoveReadsAside (IDiskFileIo & fileIo, const std::string & image)
+{
+    HRESULT      hr    = S_OK;
+    std::string  reads = FullSendFolder::GetReadsName (image);
+    std::string  stem  = reads.substr (0, reads.size() - strlen (FullSendFolder::kReadsExtension));
+    std::string  free;
+
+
+
+    for (int n = 2; free.empty() || fileIo.Exists (free + FullSendFolder::kReadsExtension) || fileIo.Exists (free + FullSendFolder::kRawExtension); n++)
+    {
+        free = std::format ("{} ({})", stem, n);
+    }
+
+    hr = fileIo.RenameWithoutReplacing (reads, free + FullSendFolder::kReadsExtension);
+    CHR (hr);
+
+Error:
+    return hr;
 }
 
 

@@ -558,6 +558,28 @@ std::string FullSendFolder::GetPath (const std::string & file) const
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  FullSendFolder::IsRawCapture
+//
+//  Whether an image's extension is a raw capture's. Only a raw capture has a
+//  reads file: foo.reads is for foo.woz, not for a foo.dsk beside it.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool FullSendFolder::IsRawCapture (const std::string & image)
+{
+    std::string  extension = std::filesystem::path (image).extension().string();
+
+
+
+    return _stricmp (extension.c_str(), kRawExtension) == 0;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  FullSendFolder::GetReadsName
 //
 //  The reads file beside a raw capture: foo.woz has foo.reads.

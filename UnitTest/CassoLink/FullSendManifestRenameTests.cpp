@@ -295,6 +295,65 @@ public:
     }
 
 
+    //  Zork.reads is from a capture whose image is gone. It gets another
+    //  name, one no image has, so Zork.woz is beside the reads it came with.
+    TEST_METHOD (RenameReads_ToANameAnotherCapturesReadsHave_MovesThoseAside)
+    {
+        FakeDiskFileIo     io;
+        std::string        folder = std::string (kFolder) + "\\";
+        std::vector<Byte>  bytes;
+
+
+
+        AssertSucceeded (io.WriteAllBytes (folder + "0005.reads", { 5 }));
+        AssertSucceeded (io.WriteAllBytes (folder + "Zork.reads", { 1 }));
+        AssertSucceeded (io.WriteAllBytes (folder + "Zork (2).woz", { 2 }));
+
+        FullSendManifestFile::RenameReads (io, folder + "0005.woz", folder + "Zork.woz");
+
+        AssertSucceeded  (io.ReadAllBytes (folder + "Zork.reads", bytes));
+        Assert::IsTrue   (bytes == std::vector<Byte> { 5 }, L"The renamed capture's reads");
+        AssertSucceeded  (io.ReadAllBytes (folder + "Zork (3).reads", bytes));
+        Assert::IsTrue   (bytes == std::vector<Byte> { 1 }, L"The other capture's reads");
+        Assert::IsFalse  (io.Exists (folder + "0005.reads"));
+    }
+
+
+    TEST_METHOD (RenameReads_OfACaptureWithNoReads_MovesAnotherCapturesAside)
+    {
+        FakeDiskFileIo  io;
+        std::string     folder = std::string (kFolder) + "\\";
+
+
+
+        AssertSucceeded (io.WriteAllBytes (folder + "Zork.reads", { 1 }));
+
+        FullSendManifestFile::RenameReads (io, folder + "0005.woz", folder + "Zork.woz");
+
+        Assert::IsFalse (io.Exists (folder + "Zork.reads"));
+        Assert::IsTrue  (io.Exists (folder + "Zork (2).reads"));
+    }
+
+
+    //  A rename that changes only the case of the name has the image's reads
+    //  under the new name already.
+    TEST_METHOD (RenameReads_OfACaseChange_LeavesTheReadsAlone)
+    {
+        FakeDiskFileIo  io;
+        std::string     folder = std::string (kFolder) + "\\";
+
+
+
+        AssertSucceeded (io.WriteAllBytes (folder + "zork.reads", { 1 }));
+        AssertSucceeded (io.WriteAllBytes (folder + "Zork.reads", { 1 }));
+
+        FullSendManifestFile::RenameReads (io, folder + "zork.woz", folder + "Zork.woz");
+
+        Assert::IsTrue  (io.Exists (folder + "Zork.reads"));
+        Assert::IsFalse (io.Exists (folder + "Zork (2).reads"));
+    }
+
+
     TEST_METHOD (NoteRename_OfAFileTheManifestLacks_LeavesItAsItIs)
     {
         FakeDiskFileIo     io;

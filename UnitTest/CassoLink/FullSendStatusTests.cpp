@@ -637,6 +637,57 @@ public:
 
 
 
+    //  A longer file name that ends with the renamed image's is left alone in
+    //  the activity lines, whether or not its image is a disk done.
+    TEST_METHOD (ARenamedImage_LeavesALongerNameThatEndsWithItAlone)
+    {
+        Rig          rig;
+        FullSendRow  row;
+
+
+
+        row.sequence = 5;
+        row.file     = "0005 Zork.woz";
+        row.status   = FullSendManifest::kStatusRawCapture;
+
+        rig.status.Begin();
+        rig.status.BeginDisk (1, false, {});
+        rig.status.EndDisk (1, row, 1);
+        rig.status.AddLine ("Disk 0005 is 0005 Zork.woz, a duplicate of Zork.woz. my-Zork.woz is another.", 1);
+
+        rig.status.RenameFile ("Zork.woz", "Zork I.woz");
+
+        Assert::AreEqual (std::string ("Disk 0005 is 0005 Zork.woz, a duplicate of Zork I.woz. my-Zork.woz is another."), rig.status.GetSnapshot().lines.back().text);
+        Assert::AreEqual (std::string ("0005 Zork.woz"), rig.status.GetSnapshot().disks[0].row.file);
+    }
+
+
+
+    //  A new image saved under a renamed image's old name has its boot result
+    //  in its row, and the renamed image's row isn't changed.
+    TEST_METHOD (ANewImage_WithARenamedImagesOldName_HasItsBootResult)
+    {
+        Rig               rig;
+        FullSendSnapshot  snapshot;
+
+
+
+        rig.status.Begin();
+        rig.SendDisk (1, 1, false);
+        rig.status.RenameFile ("0001.dsk", "Karateka.dsk");
+        rig.SendDisk (1, 1, false);
+        rig.status.SetBoot ("0001.dsk", FullSendManifest::kBootBooted);
+
+        snapshot = rig.status.GetSnapshot();
+
+        Assert::AreEqual (std::string ("0001.dsk"), snapshot.disks[0].row.file);
+        Assert::AreEqual (std::string (FullSendManifest::kBootBooted), snapshot.disks[0].row.boot, L"the new image's row");
+        Assert::AreEqual (std::string ("Karateka.dsk"), snapshot.disks[1].row.file);
+        Assert::IsTrue   (snapshot.disks[1].row.boot.empty(), L"the renamed image's row");
+    }
+
+
+
     //  An activity line has the drive it's about, 0 for the session.
     TEST_METHOD (AnActivityLine_HasItsDrive)
     {

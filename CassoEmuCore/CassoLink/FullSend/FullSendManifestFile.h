@@ -40,7 +40,8 @@ public:
     static HRESULT  RenameCapture (IDiskFileIo & fileIo, const std::string & folder, const std::string & oldName, const std::string & newName, bool & outRenamed);
 
     //  A raw capture's reads file, foo.reads or the older foo.woz.reads,
-    //  renamed to follow its image, which is renamed already.
+    //  renamed to follow its image, which is renamed already. Another
+    //  capture's reads with the new name are renamed out of the way.
     static void     RenameReads (IDiskFileIo & fileIo, const std::string & oldImage, const std::string & newImage);
 
     //  A file in `folder` deleted: what NoteDelete removed and changed is
@@ -65,6 +66,7 @@ public:
     static inline std::function<void (DWORD)>  s_sleep = [] (DWORD ms) { Sleep (ms); };
 
 private:
-    static HRESULT  Read  (IDiskFileIo & fileIo, const std::string & path, FullSendManifest & outManifest, bool & outExists);
-    static HRESULT  Write (IDiskFileIo & fileIo, const std::string & path, const FullSendManifest & manifest);
+    static HRESULT  MoveReadsAside (IDiskFileIo & fileIo, const std::string & image);
+    static HRESULT  Read           (IDiskFileIo & fileIo, const std::string & path, FullSendManifest & outManifest, bool & outExists);
+    static HRESULT  Write          (IDiskFileIo & fileIo, const std::string & path, const FullSendManifest & manifest);
 };
