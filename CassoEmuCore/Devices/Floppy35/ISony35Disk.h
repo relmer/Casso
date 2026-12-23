@@ -53,7 +53,17 @@ public:
 
     //  Whether the disk is a copy in memory, whose writes don't go to a file,
     //  and the copy put back on the file at its path, which is written to
-    //  match it. When that fails, the disk is in memory.
+    //  match it. When that fails, the disk is in memory. With isFileChanged,
+    //  another program changed the file, and it isn't written: a file without
+    //  the disk's contents fails with STG_E_NOTCURRENT.
     virtual bool     IsInMemory    () const = 0;
-    virtual HRESULT  ReturnToFile  (IDiskFileIo & fileIo) = 0;
+    virtual HRESULT  ReturnToFile  (IDiskFileIo & fileIo, bool isFileChanged) = 0;
+
+    //  A disk in memory written to a new file at `path`, which its writes go
+    //  to from then on. A state saved with the earlier path loads too.
+    virtual HRESULT  SaveToNewFile (IDiskFileIo & fileIo, const std::string & path) = 0;
+
+    //  Whether another program changed the disk's file since the disk was
+    //  read from it or last written to it.
+    virtual bool     HasChangedOnHost () = 0;
 };

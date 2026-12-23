@@ -109,10 +109,17 @@ public:
     //  reserved. When it fails, the path isn't either.
     HRESULT  ReturnCopyToFile (IDiskFileIo & fileIo);
 
+    //  Whether the file at the media's path has the media's blocks as they
+    //  are now. The file isn't written.
+    HRESULT  CompareWithFile  (IDiskFileIo & fileIo, bool & outIsSame);
+
     //  Media in memory goes to a new ProDOS-order file at `path`, and writes
     //  go to that file from then on. A state saved with the media's earlier
     //  path loads too.
     HRESULT  SaveToFile      (IDiskFileIo & fileIo, const std::string & path, std::wstring & outError);
+
+    //  The same for media that MountReplayCopy made.
+    HRESULT  SaveCopyToFile  (IDiskFileIo & fileIo, const std::string & path, std::wstring & outError);
 
     HRESULT  ReadBlock  (uint32_t block, std::span<Byte> outBytes);
     HRESULT  WriteBlock (uint32_t block, std::span<const Byte> bytes);

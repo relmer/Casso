@@ -6,6 +6,7 @@
 #include "Debugger/Reverse/ReverseController.h"
 #include "Devices/BlockDevice/BlockDeviceCatalog.h"
 #include "Devices/Floppy35/Gcr35Track.h"
+#include "Devices/Floppy35/HostFileVersions.h"
 #include "Devices/Floppy35/Sony35Drive.h"
 #include "EmuTests/FakeDiskFileIo.h"
 #include "EmuTests/ReverseSessionRig.h"
@@ -180,6 +181,8 @@ namespace Floppy35HistoryTests
         std::unique_ptr<TestMachine>        machine;
         std::unique_ptr<ReverseController>  controller;
         int                                 lost = 0;
+        std::string                         movedFrom;
+        std::string                         movedTo;
 
         Session()
         {
@@ -194,6 +197,7 @@ namespace Floppy35HistoryTests
             controller = std::make_unique<ReverseController> (*machine);
 
             machine->GetStorage().SetFloppy35LostListener ([this] (const std::string &) { lost++; });
+            machine->GetStorage().SetFloppy35MovedListener ([this] (const std::string & path, const std::string & newPath) { movedFrom = path; movedTo = newPath; });
 
             hr = controller->Start (ReverseSessionRig::MakeSettings (KeyframeSettings::kDefaultFrames));
             AssertSucceeded (hr, L"Start");
@@ -427,6 +431,120 @@ namespace Floppy35HistoryTests
         }
 
 
+        //  A FILE ANOTHER PROGRAM CHANGED AFTER THE EJECT isn't written. The
+        //  disk goes to a new file beside it, which its writes are in, and a
+        //  rewind to before the eject has the disk.
+        TEST_METHOD (GoingOnWithAFileChangedOutsideCassoSavesTheDiskBesideIt)
+        {
+            Session   session;
+            uint64_t  before  = session.RunAcross ({ IDM_FLOPPY35_EJECT, "5 0" });
+            uint64_t  end     = 0;
+
+
+
+            session.Seek (before);
+            AddFile (session.io, kOldPath, kNewMark);
+            session.io.stamps[kOldPath].modifiedUnix++;
+            session.GoLive();
+
+            Assert::AreEqual (0, session.lost);
+            Assert::AreEqual (kNewMark, session.io.files[kOldPath][0], L"the other program's file");
+            Assert::AreEqual (std::string (kOldPath), session.movedFrom);
+            Assert::IsTrue   (session.movedTo.starts_with ("old.") && session.movedTo.ends_with (".po"));
+            Assert::AreEqual (session.movedTo, session.GetDrive().GetImagePath());
+            Assert::AreEqual (kDiskBytes, session.io.files[session.movedTo].size());
+            Assert::AreEqual (kOldMark, session.io.files[session.movedTo][0]);
+            Assert::AreEqual (kOldMark, ReadMark (session.GetDrive()));
+
+            session.Run();
+            end = session.GetPosition();
+            session.Seek (before);
+            session.Seek (end);
+
+            WriteTrack (session.GetDrive(), kWriteMark);
+            Assert::AreEqual (kWriteMark, session.io.files[session.movedTo][0]);
+            Assert::AreEqual (kNewMark, session.io.files[kOldPath][0]);
+        }
+
+
+        //  A file with a later time and the disk's contents is the disk's file.
+        TEST_METHOD (GoingOnWithAFileSavedAgainWithTheSameContentsUsesIt)
+        {
+            Session   session;
+            uint64_t  before  = session.RunAcross ({ IDM_FLOPPY35_EJECT, "5 0" });
+
+
+
+            session.Seek (before);
+            session.io.stamps[kOldPath].modifiedUnix++;
+            session.GoLive();
+
+            Assert::AreEqual (std::string(), session.movedTo);
+            Assert::AreEqual (std::string (kOldPath), session.GetDrive().GetImagePath());
+
+            WriteTrack (session.GetDrive(), kWriteMark);
+            Assert::AreEqual (kWriteMark, session.io.files[kOldPath][0]);
+        }
+
+
+        //  A file changed between an eject and a second insert of it has the
+        //  other program's contents, before the first eject too.
+        TEST_METHOD (GoingOnFromBeforeAnEjectAndAnInsertOfTheChangedFileLeavesIt)
+        {
+            Session   session;
+            uint64_t  before  = 0;
+
+
+
+            session.Run();
+            before = session.GetPosition();
+            session.machine->GetRunner().StepOne();
+            session.Post ({ IDM_FLOPPY35_EJECT, "5 0" });
+
+            AddFile (session.io, kOldPath, kNewMark);
+            session.io.stamps[kOldPath].modifiedUnix++;
+            session.Post ({ IDM_FLOPPY35_INSERT, std::string ("5 0 ") + kOldPath });
+            session.Run();
+            session.Post ({ IDM_FLOPPY35_EJECT, "5 0" });
+            session.Run();
+
+            session.Seek (before);
+            session.GoLive();
+
+            Assert::AreEqual (kNewMark, session.io.files[kOldPath][0]);
+            Assert::AreEqual (kOldMark, ReadMark (session.GetDrive()));
+            Assert::AreEqual (kOldMark, session.io.files[session.movedTo][0]);
+        }
+
+
+        //  The version goes up only for a change that isn't Casso's.
+        TEST_METHOD (AFilesVersionChangesWithAnotherProgramsWrites)
+        {
+            FakeDiskFileIo    io;
+            HostFileVersions  versions;
+            uint64_t          first    = 0;
+            uint64_t          second   = 0;
+
+
+
+            AddFile (io, kOldPath, kOldMark);
+            first = versions.Open (io, kOldPath);
+
+            io.stamps[kOldPath].modifiedUnix++;
+            io.stamps["OLD.PO"] = io.stamps[kOldPath];
+            versions.Close (io, kOldPath, false);
+            Assert::IsTrue  (versions.IsCurrent (io, kOldPath, first), L"Casso's write");
+            Assert::IsTrue  (versions.IsCurrent (io, "OLD.PO", first), L"a path in another case");
+
+            io.stamps[kOldPath].modifiedUnix++;
+            Assert::IsFalse (versions.IsCurrent (io, kOldPath, first), L"another program's write");
+
+            second = versions.Open (io, kOldPath);
+            versions.Close (io, kOldPath, true);
+            Assert::IsFalse (versions.IsCurrent (io, kOldPath, second), L"another program's write to an open file");
+        }
+
+
         //  With its file gone, the disk is in memory and is reported.
         TEST_METHOD (GoingOnWithTheFileGoneReportsTheDisk)
         {
@@ -543,6 +661,7 @@ namespace Floppy35HistoryTests
             StateWriter        written;
             StateWriter        empty;
             std::wstring       error;
+            std::string        newPath;
             uint64_t           position = 10;
             HRESULT            hr       = S_OK;
 
@@ -575,13 +694,66 @@ namespace Floppy35HistoryTests
             AssertSucceeded (hr, L"LoadState");
             Assert::AreEqual (kWriteMark, ReadMark (drive));
 
-            hr = drive.ReturnToFile (io);
+            hr = drive.ReturnToFile (io, newPath);
             AssertSucceeded (hr, L"ReturnToFile");
+            Assert::AreEqual (std::string(), newPath);
             Assert::AreEqual (kWriteMark, ReadMark (drive));
 
             hr = drive.LoadState (forward);
             AssertSucceeded (hr, L"LoadState");
             Assert::IsFalse (drive.HasDisk());
+        }
+
+
+        //  A WOZ image another program changed after the eject isn't written,
+        //  and a state with the first path loads on the new file.
+        TEST_METHOD (AWozFileChangedOutsideCassoIsNotWritten)
+        {
+            FakeDiskFileIo     io;
+            Sony35Drive        drive    (0);
+            StateWriter        written;
+            std::wstring       error;
+            std::string        newPath;
+            std::vector<Byte>  changed  = Woz35Builder::Build (std::vector<Byte> (kDiskBytes, kNewMark));
+            HRESULT            hr       = S_OK;
+
+
+
+            io.files[kWozPath]  = Woz35Builder::Build (std::vector<Byte> (kDiskBytes, kOldMark));
+            io.stamps[kWozPath] = FileStamp { io.files[kWozPath].size(), 1 };
+            drive.SetPositionSource ([] { return std::optional<uint64_t> (1); });
+
+            hr = drive.Insert (io, kWozPath, {}, error);
+            AssertSucceeded (hr, L"Insert");
+
+            written.SetKeyframe (true);
+            hr = drive.SaveState (written);
+            AssertSucceeded (hr, L"SaveState");
+
+            hr = drive.Eject();
+            AssertSucceeded (hr, L"Eject");
+
+            io.files[kWozPath] = changed;
+            io.stamps[kWozPath].modifiedUnix++;
+
+            StateReader  back  (written.GetBytes());
+            StateReader  again (written.GetBytes());
+
+            hr = drive.LoadState (back);
+            AssertSucceeded (hr, L"LoadState");
+
+            hr = drive.ReturnToFile (io, newPath);
+            AssertSucceeded (hr, L"ReturnToFile");
+            Assert::IsTrue   (io.files[kWozPath] == changed, L"the other program's file");
+            Assert::IsTrue   (newPath.starts_with ("disk.") && newPath.ends_with (".woz"));
+            Assert::AreEqual (newPath, drive.GetImagePath());
+
+            hr = drive.LoadState (again);
+            AssertSucceeded (hr, L"LoadState");
+            Assert::AreEqual (kOldMark, ReadMark (drive));
+
+            WriteTrack (drive, kWriteMark);
+            Assert::IsTrue (io.files[kWozPath] == changed, L"the other program's file after a write");
         }
     };
 }
