@@ -270,7 +270,7 @@ These tasks block every story.
 - [x] T167 Move the gold and experience to the line after the attributes in the previews of Wizardry I, II, III, and V, and omit them from that line under a table, which has them in columns, in `CassoEmuCore/FileTypes/WizardryScenario.cpp`, `CassoEmuCore/FileTypes/WizardryRoster.cpp`, and `CassoEmuCore/CassoExplorer/Model/PreviewText.cpp`, with tests (FR-038)
 - [x] T168 List the items of every game and Wizardry IV's monsters in mixed case, in the previews and the dialogs, with `WizardryText::GetItemCase` in `CassoEmuCore/FileTypes/WizardryText.cpp`, with tests (FR-016a, FR-039, FR-041)
 - [x] T169 Look at the preview at its wider widths, and the changed text in the character, Level, and Join party dialogs, in Casso Explorer
-- [ ] T170 Look at the marks and deaths tooltips in Casso Explorer with the mouse
+- [x] T170 Look at the marks and deaths tooltips in Casso Explorer with the mouse
 - [x] T066 Compare Wizardry V with the Level dialog and with the maze location word (R-013, R-016)
   - Done on 2026-12-22: planned levels 3 and 4 matched the game's sheets, and the experience for the next level. The spells and spell points of a Priest and a Bishop matched. Two characters gained level 2 in the game. Return to town and Join party worked on a save from level 1.
   - Done on 2026-12-23: 50 levels gained in the game matched the editor's rules, for every class. A quit on level 2 saved a location word that matched DUMAPIC, and Return to town and Join party worked on that save. The checks ran the editor's code, and the dialogs weren't opened
