@@ -5,6 +5,7 @@
 #include "KeystrokeInjector.h"
 #include "TestMachine.h"
 #include "Core/MachineConfig.h"
+#include "Core/PathResolver.h"
 #include "Core/StateWriter.h"
 #include "Core/TextEncoding.h"
 #include "Debugger/Reverse/IReverseStopTest.h"
@@ -350,25 +351,19 @@ private:
     }
 
 
+    //  Apple's firmware, which scripts/FetchRoms.ps1 writes to the data folder.
     static std::filesystem::path RequireFirmwarePath()
     {
-        char *                 root = nullptr;
-        size_t                 len  = 0;
-        std::filesystem::path  path;
+        std::filesystem::path  folder  = PathResolver::GetDataFolder();
+        std::filesystem::path  path    = folder / L"Devices" / L"SuperSerialCard" / L"SSC.rom";
         std::error_code        ec;
+        std::wstring           message = std::format (
+            L"Apple's Super Serial Card firmware is REQUIRED by this case and was not found in the "
+            L"data folder {}. To get it, run scripts/FetchRoms.ps1", folder.wstring());
 
 
 
-        if (_dupenv_s (&root, &len, "LOCALAPPDATA") == 0 && root != nullptr)
-        {
-            path = std::filesystem::path (root) / "Casso" / "Devices" / "SuperSerialCard" / "SSC.rom";
-            free (root);
-        }
-
-        Assert::AreEqual<uintmax_t> (2048, std::filesystem::file_size (path, ec),
-            L"Apple's Super Serial Card firmware is REQUIRED by this case and was not "
-            L"found at %LOCALAPPDATA%\\Casso\\Devices\\SuperSerialCard\\SSC.rom. To get it, "
-            L"turn the card on under Settings > Machine and accept the download");
+        Assert::AreEqual<uintmax_t> (2048, std::filesystem::file_size (path, ec), message.c_str());
 
         return path;
     }
