@@ -614,4 +614,240 @@ public:
         Assert::IsTrue (report.GetOutcome (0) == TrackDecodeOutcome::Complete, L"track 0 has all sixteen sectors");
         Assert::IsTrue (std::equal (recovered.begin(), recovered.begin() + kTrack0, sectors.begin()), L"with their bytes");
     }
+
+
+
+    //  The bit stream to compare a loaded track with, computed the slow way: a
+    //  byte is gap sync when it is $FF and the next byte on the circle either starts a
+    //  field or is gap sync too. Each byte is eight cells, MSB first, with two
+    //  zero cells after a gap sync byte. Returns the bit count.
+    static size_t  MakeReferenceTrack (const vector<Byte> & raw, size_t trackSize, int track, vector<Byte> & outBits)
+    {
+        const Byte  * block    = &raw[static_cast<size_t> (track) * trackSize];
+        size_t        bitCount = 0;
+        size_t        i        = 0;
+        size_t        at       = 0;
+        size_t        next     = 0;
+        int           bit      = 0;
+        bool          isField  = false;
+        vector<char>  isSync (trackSize, 0);
+
+        //  Twice around, so a run that wraps is marked from its far side.
+        for (i = 2 * trackSize; i > 0; i--)
+        {
+            at      = (i - 1) % trackSize;
+            next    = i % trackSize;
+            isField = block[next]                   == 0xD5 &&
+                      block[(next + 1) % trackSize] == 0xAA &&
+                      (block[(next + 2) % trackSize] == 0x96 || block[(next + 2) % trackSize] == 0xAD);
+
+            isSync[at] = block[at] == 0xFF && (isField || isSync[next] != 0);
+        }
+
+        outBits.assign (trackSize * 10 / 8, 0);
+
+        for (i = 0; i < trackSize; i++)
+        {
+            for (bit = 7; bit >= 0; bit--, bitCount++)
+            {
+                if (((block[i] >> bit) & 1) != 0)
+                {
+                    outBits[bitCount / 8] = static_cast<Byte> (outBits[bitCount / 8] | (0x80 >> (bitCount % 8)));
+                }
+            }
+
+            bitCount += (isSync[i] != 0) ? 2 : 0;
+        }
+
+        outBits.resize ((bitCount + 7) / 8);
+
+        return bitCount;
+    }
+
+
+
+    static void  AssertLoadMatchesReference (const vector<Byte> & raw, size_t trackSize, DiskImage & img)
+    {
+        vector<Byte>  expected;
+        size_t        bitCount = 0;
+        int           track    = 0;
+
+        AssertSucceeded (NibbleImageCodec::Load (raw, img));
+        Assert::AreEqual (NibbleImageCodec::kTrackCount, img.GetTrackCount());
+
+        for (track = 0; track < NibbleImageCodec::kTrackCount; track++)
+        {
+            bitCount = MakeReferenceTrack (raw, trackSize, track, expected);
+
+            Assert::AreEqual (bitCount, img.GetTrackBitCount (track), std::format (L"bit count of track {}", track).c_str());
+            Assert::IsTrue   (expected == img.GetTrackBits (track),   std::format (L"bits of track {}", track).c_str());
+        }
+    }
+
+
+
+    //  Writes bytes into one track's block, wrapping at the end of the block.
+    static void  PutBytes (vector<Byte> & raw, size_t trackSize, int track, size_t offset, const vector<Byte> & bytes)
+    {
+        size_t  i = 0;
+
+        for (i = 0; i < bytes.size(); i++)
+        {
+            raw[static_cast<size_t> (track) * trackSize + (offset + i) % trackSize] = bytes[i];
+        }
+    }
+
+
+
+    TEST_METHOD (Load_GapSyncIsTenCellsAndEveryOtherByteIsEight)
+    {
+        constexpr size_t  kTrackSize   = NibbleImageCodec::kNibTrackSize;
+        constexpr size_t  kAddressSync = 20;
+        constexpr size_t  kDataSync    = 5;
+        DiskImage         img;
+        vector<Byte>      raw          = MakeImage (kTrackSize);
+        vector<Byte>      tenCells     = { 0xFF, 0x3F, 0xCF, 0xF3, 0xFC };
+
+        PutBytes (raw, kTrackSize, 0, 0,                vector<Byte> (kAddressSync, 0xFF));
+        PutBytes (raw, kTrackSize, 0, kAddressSync,     { 0xD5, 0xAA, 0x96 });
+        PutBytes (raw, kTrackSize, 0, 100,              vector<Byte> (kDataSync, 0xFF));
+        PutBytes (raw, kTrackSize, 0, 100 + kDataSync,  { 0xD5, 0xAA, 0xAD });
+
+        AssertLoadMatchesReference (raw, kTrackSize, img);
+
+        Assert::AreEqual (kTrackSize * 8 + (kAddressSync + kDataSync) * 2, img.GetTrackBitCount (0));
+        Assert::IsTrue   (std::equal (tenCells.begin(), tenCells.end(), img.GetTrackBits (0).begin()),
+            L"four sync bytes are forty cells");
+    }
+
+
+
+    TEST_METHOD (Load_ATrackWithNoGapSyncIsTheBytesOfItsBlock)
+    {
+        constexpr size_t  kTrackSize = NibbleImageCodec::kNibTrackSize;
+        DiskImage         img;
+        vector<Byte>      raw        = MakeImage (kTrackSize);
+
+        //  Sync before data, sync before a prologue this format does not use,
+        //  sync before two bytes of a prologue, and a prologue with no sync.
+        PutBytes (raw, kTrackSize, 0,  50, { 0xFF, 0xFF, 0xFF, 0x96 });
+        PutBytes (raw, kTrackSize, 0, 100, { 0xFF, 0xFF, 0xD5, 0xAA, 0xB5 });
+        PutBytes (raw, kTrackSize, 0, 150, { 0xFF, 0xFF, 0xD5, 0xAA, 0xFF });
+        PutBytes (raw, kTrackSize, 0, 200, { 0x97, 0xD5, 0xAA, 0x96 });
+
+        //  Sync all the way around, with no field.
+        PutBytes (raw, kTrackSize, 1, 0, vector<Byte> (kTrackSize, 0xFF));
+
+        AssertLoadMatchesReference (raw, kTrackSize, img);
+
+        Assert::AreEqual (kTrackSize * 8, img.GetTrackBitCount (0));
+        Assert::AreEqual (kTrackSize * 8, img.GetTrackBitCount (1));
+        Assert::AreEqual (0, memcmp (raw.data(), img.GetTrackBits (0).data(), kTrackSize));
+    }
+
+
+
+    TEST_METHOD (Load_AGapThatWrapsTheEndOfTheBlockIsAllSelfSync)
+    {
+        constexpr size_t  kTrackSize = NibbleImageCodec::kNb2TrackSize;
+        constexpr size_t  kSync      = 10;
+        DiskImage         img;
+        vector<Byte>      raw        = MakeImage (kTrackSize);
+        vector<Byte>      gap        (kSync, 0xFF);
+        size_t            start      = 0;
+        int               track      = 0;
+
+        gap.insert (gap.end(), { 0xD5, 0xAA, 0xAD });
+
+        //  One track for each place the end of the block can fall in the gap
+        //  and the prologue after it.
+        for (track = 0; track <= static_cast<int> (gap.size()); track++)
+        {
+            start = kTrackSize - static_cast<size_t> (track);
+
+            //  The bytes at both ends of the gap are not sync.
+            PutBytes (raw, kTrackSize, track, start - 1, { 0x97 });
+            PutBytes (raw, kTrackSize, track, start,     gap);
+        }
+
+        AssertLoadMatchesReference (raw, kTrackSize, img);
+
+        for (track = 0; track <= static_cast<int> (gap.size()); track++)
+        {
+            Assert::AreEqual (kTrackSize * 8 + kSync * 2, img.GetTrackBitCount (track));
+        }
+    }
+
+
+
+    TEST_METHOD (Load_UnusualTracksMatchTheReference)
+    {
+        constexpr size_t  kTrackSize = NibbleImageCodec::kNibTrackSize;
+        DiskImage         img;
+        vector<Byte>      raw        = MakeImage (kTrackSize);
+
+        //  All sync but one prologue, so the run goes all the way around.
+        PutBytes (raw, kTrackSize, 0, 0,    vector<Byte> (kTrackSize, 0xFF));
+        PutBytes (raw, kTrackSize, 0, 3000, { 0xD5, 0xAA, 0x96 });
+
+        //  A field right after a field, and a $D5 right before one.
+        PutBytes (raw, kTrackSize, 1, 100, { 0xFF, 0xD5, 0xAA, 0x96, 0xD5, 0xAA, 0xAD, 0xFF, 0xD5, 0xD5, 0xAA, 0x96 });
+
+        //  Bytes with the high bit clear around a gap.
+        PutBytes (raw, kTrackSize, 2, 0,   vector<Byte> (kTrackSize, 0x00));
+        PutBytes (raw, kTrackSize, 2, 100, { 0x7F, 0xFF, 0xFF, 0xFF, 0xD5, 0xAA, 0x96, 0x01 });
+
+        AssertLoadMatchesReference (raw, kTrackSize, img);
+
+        Assert::AreEqual (kTrackSize * 8 + (kTrackSize - 3) * 2, img.GetTrackBitCount (0));
+        Assert::AreEqual (kTrackSize * 8 + 1 * 2,                img.GetTrackBitCount (1));
+        Assert::AreEqual (kTrackSize * 8 + 3 * 2,                img.GetTrackBitCount (2));
+    }
+
+
+
+    TEST_METHOD (Load_ScrambledPrologueBytesMatchTheReference)
+    {
+        //  Mostly the bytes that matter to a gap, in a fixed scrambled order,
+        //  so sync, prologues and parts of prologues are next to each other often.
+        static constexpr Byte  kBytes[] = { 0xFF, 0xFF, 0xFF, 0xFF, 0xD5, 0xD5, 0xAA, 0xAA, 0x96, 0xAD, 0xB5, 0x00 };
+
+        DiskImage     img;
+        vector<Byte>  raw (NibbleImageCodec::kNb2ImageSize, 0);
+        uint32_t      seed = 1;
+        size_t        i    = 0;
+
+        for (i = 0; i < raw.size(); i++)
+        {
+            seed   = seed * 1664525 + 1013904223;
+            raw[i] = kBytes[(seed >> 16) % std::size (kBytes)];
+
+            //  Whole prologues, often enough that each track has many gaps.
+            if ((seed >> 28) == 0 && i >= 2)
+            {
+                raw[i - 2] = 0xD5;
+                raw[i - 1] = 0xAA;
+                raw[i]     = (seed & 0x10000) != 0 ? 0x96 : 0xAD;
+            }
+        }
+
+        AssertLoadMatchesReference (raw, NibbleImageCodec::kNb2TrackSize, img);
+
+        Assert::IsTrue (img.GetTrackBitCount (0) > NibbleImageCodec::kNb2TrackSize * 8 + 100, L"the track has gaps");
+    }
+
+
+
+    TEST_METHOD (Load_ADosDiskMatchesTheReferenceOverAnEarlierLoad)
+    {
+        DiskImage     img;
+        vector<Byte>  sectors;
+        vector<Byte>  nibFile;
+
+        MakeDosNibble (sectors, nibFile);
+
+        //  The second load goes over the tracks of the first.
+        AssertSucceeded (NibbleImageCodec::Load (vector<Byte> (NibbleImageCodec::kNibImageSize, 0xFF), img));
+        AssertLoadMatchesReference (nibFile, NibbleImageCodec::kNibTrackSize, img);
+    }
 };

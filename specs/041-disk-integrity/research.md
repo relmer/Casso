@@ -2109,6 +2109,8 @@ The rest of the callers already run on the owning thread: every CPU-thread comma
 
 **Update (2026-12-23, owner decision)**: the count is now 500, in SC-002 and in the test. A published status is immutable by construction, which is checked at compile time and by `DriveStatusPublisherTests`, and the threaded run exists so that the AddressSanitizer build has a test with real threads. The test is `DiskChangesOnAnotherThreadPublishOnlyWholeStatuses` in `ScenarioTests/DriveStatusStressTests.cpp`, and its AddressSanitizer run is `scripts/RunTests.ps1 -Build -Sanitize -Scenario -Filter DriveStatusStress`. The test plan below has the original count, name and path.
 
+**Update (2026-12-23)**: the count is 10,000 again, in SC-002 and in the test, after the `.nib` load fix (tasks.md T183). The count, the wait for the reader every 500 operations and the minimum of 1,000 reads in the test plan below are correct again.
+
 SC-003 could optionally add "and in the AddressSanitizer build" after "with the full suite passing".
 
 ### Rationale

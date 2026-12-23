@@ -428,6 +428,9 @@ drive the ASan build into `x64\DebugAsan\`.
 Its ASan run is
 `scripts/RunTests.ps1 -Build -Sanitize -Scenario -Filter DriveStatusStress`.
 
+**Update (2026-12-23)**: the count is 10,000 again, after the `.nib` load fix
+(tasks.md T183).
+
 ### 8. After 035 reaches `master`
 
 Merge `master`, with the Merge procedure's checks; confirm that

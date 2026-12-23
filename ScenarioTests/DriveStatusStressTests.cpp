@@ -22,10 +22,10 @@ using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 static constexpr int     s_kStressSlot         = 6;
 static constexpr int     s_kChangingDrive      = 0;
 static constexpr int     s_kFixedDrive         = 1;
-static constexpr int     s_kCycleCount         = 50;
+static constexpr int     s_kCycleCount         = 1000;
 static constexpr int     s_kOperationsPerCycle = 10;
-static constexpr int     s_kCyclesPerHandshake = 5;
-static constexpr int     s_kMinimumReads       = 500;
+static constexpr int     s_kCyclesPerHandshake = 50;
+static constexpr int     s_kMinimumReads       = 1000;
 static constexpr int     s_kWozTrackCount      = 2;
 static constexpr Byte    s_kNibbleHighBit      = 0x80;
 

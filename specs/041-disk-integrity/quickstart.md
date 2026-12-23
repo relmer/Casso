@@ -52,6 +52,9 @@ Before the merge, the code-analysis rebuild and the tree style sweep:
 which is now in the scenario suite and makes 500 disk changes rather than
 10,000. The first command does not run it.
 
+**Update (2026-12-23)**: the count is 10,000 again, after the `.nib` load fix
+(tasks.md T183).
+
 Passes when every test passes in the AddressSanitizer build and
 AddressSanitizer reports nothing. The canary test passes in every build: it
 checks that the sanitizer build is instrumented. The run that shows the

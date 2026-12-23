@@ -66,5 +66,6 @@ private:
                                      vector<Byte>        &  out);
 
     static void     RotateGapToEnd  (vector<Byte> & nibbles);
-    static void     FindGapSync     (const Byte * block, size_t count, vector<bool> & outIsGapSync);
+    static size_t   FindGapSync     (const Byte * block, size_t count, vector<Byte> & outIsGapSync);
+    static void     PackTrack       (const Byte * block, const Byte * isGapSync, size_t count, Byte * outBits);
 };

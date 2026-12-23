@@ -143,13 +143,12 @@ HRESULT NibbleImageCodec::Load (const vector<Byte> & raw, DiskImage & out)
     HRESULT       hr        = S_OK;
     size_t        trackSize = 0;
     size_t        rawSize   = 0;
-    size_t        bitCount  = 0;
-    size_t        bitPos    = 0;
-    size_t        i         = 0;
-    int           bit       = 0;
+    size_t        gapCount  = 0;
     int           track     = 0;
     bool          readable  = false;
-    vector<bool>  isGapSync;
+    const Byte  * block     = nullptr;
+    Byte        * bits      = nullptr;
+    vector<Byte>  isGapSync;
 
 
 
@@ -168,33 +167,20 @@ HRESULT NibbleImageCodec::Load (const vector<Byte> & raw, DiskImage & out)
 
     for (track = 0; track < kTrackCount; track++)
     {
-        const Byte  * block = &raw[static_cast<size_t> (track) * trackSize];
+        block    = &raw[static_cast<size_t> (track) * trackSize];
+        gapCount = FindGapSync (block, trackSize, isGapSync);
 
-        FindGapSync (block, trackSize, isGapSync);
+        out.ResizeTrack (track, trackSize * kBitsPerNibble + gapCount * kSelfSyncZeros);
 
-        bitCount = trackSize * kBitsPerNibble + static_cast<size_t> (std::ranges::count (isGapSync, true)) * kSelfSyncZeros;
+        bits = out.GetTrackBitsForWrite (track).data();
 
-        out.ResizeTrack (track, bitCount);
-
-        vector<Byte>  &  buf = out.GetTrackBitsForWrite (track);
-
-        for (i = 0, bitPos = 0; i < trackSize; i++)
+        if (gapCount == 0)
         {
-            for (bit = 7; bit >= 0; bit--, bitPos++)
-            {
-                if (((block[i] >> bit) & 1) != 0)
-                {
-                    buf[bitPos >> 3] = static_cast<Byte> (buf[bitPos >> 3] | (0x80 >> (bitPos & 7)));
-                }
-            }
-
-            //  ResizeTrack zero-filled the buffer, so the self-sync zeros
-            //  are already there.
-            if (isGapSync[i])
-            {
-                bitPos += kSelfSyncZeros;
-            }
+            memcpy (bits, block, trackSize);
+            continue;
         }
+
+        PackTrack (block, isGapSync.data(), trackSize, bits);
     }
 
     out.SetSourceFormat (DiskFormat::Nib);
@@ -202,6 +188,56 @@ HRESULT NibbleImageCodec::Load (const vector<Byte> & raw, DiskImage & out)
 
 Error:
     return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  NibbleImageCodec::PackTrack
+//
+//  One track's block packed into a zero-filled bit buffer, each gap sync byte
+//  followed by its zero cells. Each byte is one or two writes through raw
+//  pointers, because a mount packs a whole disk and checked indexing for each
+//  bit is very slow in a Debug build.
+//
+//  A byte that does not start on a byte boundary of the buffer has its low
+//  bits in the next byte. The buffer is sized for the cells of every byte, so
+//  that next byte is in it.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void NibbleImageCodec::PackTrack (const Byte * block, const Byte * isGapSync, size_t count, Byte * outBits)
+{
+    size_t  bitPos = 0;
+    size_t  at     = 0;
+    size_t  shift  = 0;
+    size_t  i      = 0;
+
+
+
+    for (i = 0; i < count; i++)
+    {
+        at    = bitPos / kBitsPerNibble;
+        shift = bitPos % kBitsPerNibble;
+
+        outBits[at] = static_cast<Byte> (outBits[at] | (block[i] >> shift));
+
+        if (shift != 0)
+        {
+            outBits[at + 1] = static_cast<Byte> (block[i] << (kBitsPerNibble - shift));
+        }
+
+        bitPos += kBitsPerNibble;
+
+        //  The buffer is already zero, so the zero cells are only skipped.
+        if (isGapSync[i] != 0)
+        {
+            bitPos += kSelfSyncZeros;
+        }
+    }
 }
 
 
@@ -297,38 +333,55 @@ Error:
 //  $FF is a legal data nibble too, so a run counts only by what follows it,
 //  as in RotateGapToEnd.
 //
+//  Sets a flag for each such byte and returns how many there are. memchr finds
+//  each prologue's first byte, which is rare in a track. The walk back from a
+//  prologue ends at the first byte that is not $FF, at the latest the prologue
+//  itself, and no byte is before two prologues, so none is counted twice.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
-void NibbleImageCodec::FindGapSync (const Byte * block, size_t count, vector<bool> & outIsGapSync)
+size_t NibbleImageCodec::FindGapSync (const Byte * block, size_t count, vector<Byte> & outIsGapSync)
 {
-    size_t  i       = 0;
-    size_t  back    = 0;
-    size_t  at      = 0;
-    bool    isField = false;
+    const Byte  * end     = block + count;
+    const Byte  * prolog  = nullptr;
+    Byte        * flags   = nullptr;
+    size_t        found   = 0;
+    size_t        field   = 0;
+    size_t        at      = 0;
+    bool          isField = false;
 
 
 
-    outIsGapSync.assign (count, false);
+    outIsGapSync.assign (count, 0);
 
-    for (i = 0; i < count; i++)
+    flags  = outIsGapSync.data();
+    prolog = static_cast<const Byte *> (memchr (block, NibbleFormat::kProlog0, count));
+
+    while (prolog != nullptr)
     {
-        isField = block[i]               == NibbleFormat::kProlog0 &&
-                  block[(i + 1) % count] == NibbleFormat::kProlog1 &&
-                  (block[(i + 2) % count] == NibbleFormat::kAddressProlog2 ||
-                   block[(i + 2) % count] == NibbleFormat::kDataProlog2);
+        field   = static_cast<size_t> (prolog - block);
+        isField = block[(field + 1) % count] == NibbleFormat::kProlog1 &&
+                  (block[(field + 2) % count] == NibbleFormat::kAddressProlog2 ||
+                   block[(field + 2) % count] == NibbleFormat::kDataProlog2);
 
-        for (back = 1; isField && back < count; back++)
+        if (isField)
         {
-            at = (i + count - back) % count;
+            at = (field + count - 1) % count;
 
-            if (block[at] != kSyncNibble || outIsGapSync[at])
+            while (block[at] == kSyncNibble)
             {
-                break;
-            }
+                flags[at] = 1;
+                found++;
 
-            outIsGapSync[at] = true;
+                at = (at + count - 1) % count;
+            }
         }
+
+        prolog++;
+        prolog = static_cast<const Byte *> (memchr (prolog, NibbleFormat::kProlog0, static_cast<size_t> (end - prolog)));
     }
+
+    return found;
 }
 
 
