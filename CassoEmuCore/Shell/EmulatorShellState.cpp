@@ -215,7 +215,8 @@ Error:
 //  anything changes; a state another machine kind saved opens that machine
 //  first, as opening a machine does, and the rest is checked on it. A state
 //  saved with other cards rebuilds the machine with them first, and
-//  settings don't change. History is dropped
+//  settings don't change. A state with the running machine's cards builds
+//  nothing, so it loads without the machine's config. History is dropped
 //  and starts again at the loaded point, and the debugger is notified of a
 //  state loaded: its breakpoints and watchpoints stay, since the machine is
 //  the kind that saved the state.
@@ -235,6 +236,7 @@ HRESULT EmulatorShell::LoadMachineStateBytes (
     bool                          isSwitched     = false;
     std::string                   savedCards;
     std::string                   currentCards;
+    std::string                   settingsCards;
     std::string                   problem;
     std::vector<RestoredImage>    images;
 
@@ -253,9 +255,6 @@ HRESULT EmulatorShell::LoadMachineStateBytes (
     hr = MachineStateStream::ReadSavedCards (contents.machineState, savedCards);
     CHRF (hr, outError = MachineStateFile::MakeError ("damaged state file", "The file is not a complete Casso machine state."));
 
-    hr = m_machineManager->CheckCards (contents.machineName, savedCards, currentCards, problem);
-    CHRF (hr, outError = MachineStateFile::MakeError ("cards not available", std::format ("The state was saved with cards that can't be built here. {}", problem).c_str()));
-
     isOtherMachine = contents.machineName != m_machine.GetCurrentMachineName();
 
     // The running machine has other cards than settings do after an automatic
@@ -263,11 +262,21 @@ HRESULT EmulatorShell::LoadMachineStateBytes (
     if (!isOtherMachine)
     {
         currentCards = MachineCards::Write (m_machine.GetConfig());
+        isOtherCards = !MachineCards::AreSame (savedCards, currentCards, !contents.hasImages);
     }
 
-    // A state from before disk images were in it uses the files its cards list.
-    isOtherCards = contents.hasImages ? MachineCards::RemoveImages (savedCards) != MachineCards::RemoveImages (currentCards)
-                                      : savedCards != currentCards;
+    // These are the loads that build a machine.
+    if (isOtherMachine || isOtherCards)
+    {
+        hr = m_machineManager->CheckCards (contents.machineName, savedCards, settingsCards, problem);
+        CHRF (hr, outError = MachineStateFile::MakeError ("cards not available", std::format ("The state was saved with cards that can't be built here. {}", problem).c_str()));
+    }
+
+    if (isOtherMachine)
+    {
+        currentCards = settingsCards;
+        isOtherCards = !MachineCards::AreSame (savedCards, currentCards, !contents.hasImages);
+    }
 
     if (isOtherCards)
     {

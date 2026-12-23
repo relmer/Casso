@@ -236,7 +236,8 @@ public:
 
     //  The machine has cards that settings don't, as after an automatic state
     //  with other cards. A state with the running machine's cards loads into
-    //  it without a rebuild.
+    //  it without a rebuild. No machine config has this machine's name, so the
+    //  load fails if it looks for one.
     TEST_METHOD (AStateWithTheRunningCardsLoadsWithoutARebuild)
     {
         FakeDiskFileIo                  io;
@@ -254,6 +255,7 @@ public:
         io.stamps[kDiskPath] = FileStamp { kDiskBytes, 1 };
 
         BuildWithHardDisk (*shell, builder, io);
+        shell->GetMachine().SetCurrentMachineName (L"Machine with no config");
         drive = &GetHardDisk (*shell);
 
         AssertSucceeded  (MachineStateFile::Build (shell->GetMachine(), bytes, error), L"Build");
