@@ -347,6 +347,41 @@ public:
     }
 
 
+    //  ACU computes a data CRC correctly only for forks of up to 256 bytes, so
+    //  a longer fork with the wrong CRC isn't damage.
+    TEST_METHOD (Volume_CollectsTheShortForksThatFailTheirCrc)
+    {
+        std::vector<Record>       records;
+        std::vector<Byte>         bytes;
+        std::vector<std::string>  damage;
+        VolumeListing             listing;
+        std::string               error;
+
+
+
+        for (size_t length : { 255, 256, 257 })
+        {
+            records.push_back (MakeRecord (std::format ("PAT{}.OK", length),  std::vector<Byte> (length, 0x41)));
+            records.push_back (MakeRecord (std::format ("PAT{}.BAD", length), std::vector<Byte> (length, 0x41)));
+            records.back().badDataCrc = true;
+        }
+
+        bytes = Build (records);
+
+        ArchiveVolume  volume (bytes);
+
+        AssertSucceeded (volume.GetParseResult (error));
+        AssertSucceeded (volume.Enumerate (listing));
+        Assert::AreEqual (records.size(), listing.entries.size());
+
+        volume.CollectDamage (damage);
+
+        Assert::AreEqual ((size_t) 2, damage.size());
+        Assert::AreEqual ((size_t) 0, damage[0].find ("PAT255.BAD: "));
+        Assert::AreEqual ((size_t) 0, damage[1].find ("PAT256.BAD: "));
+    }
+
+
     TEST_METHOD (Parse_IgnoresBytesAfterTheLastRecord)
     {
         std::vector<Byte>            bytes = Build ({ MakeRecord ("A", { 1 }), MakeRecord ("B", { 2 }) });

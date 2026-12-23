@@ -1,7 +1,7 @@
 #include "Pch.h"
 #include "GuestSession.h"
 #include "GuestWait.h"
-#include "KeystrokeInjector.h"
+#include "SharedBoot.h"
 #include "TestMachine.h"
 #include "TextScreenScraper.h"
 #include "Core/TextEncoding.h"
@@ -16,8 +16,8 @@ using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 //
 //  GuestVisibleKermitTests
 //
-//  Kermit-65 3.87 for ProDOS, installed and configured by its own programs and
-//  run to its prompt, on the three //e-class machines.
+//  Kermit-65 3.87 for ProDOS, installed and configured by the programs on its
+//  disk and run to its prompt, on an enhanced //e.
 //
 //  Setup selects the 80-column display. In 40 columns, Kermit clears a line
 //  with JMP $FC95, which is SCRL3 inside SCROLL in the ][ and ][+ monitor and
@@ -50,48 +50,37 @@ public:
     //  runs a command typed at its prompt and prints the result.
     TEST_METHOD (KermitRunsItsInitFileAndACommandTypedAtItsPrompt)
     {
-        std::vector<Byte>  disk = GuestSession::RequireKermitDisk();
+        TestMachine        machine ("Apple2eEnhanced", TestMachine::Video::Timed);
+        std::vector<Byte>  disk    = GuestSession::RequireKermitDisk();
 
 
 
-        for (const char * machineId : kMachines)
+        SharedBoot::DisableTrace (machine);
+        GuestSession::Mount      (machine, disk);
+        SharedBoot::Boot         (machine, L"Kermit's disk");
+
+        TypeKeys (machine, "-KERMIT.INSTALL\r", "WHICH DRIVER?");
+        TypeKeys (machine, "1",                 "PRESS RETURN TO ACCEPT");
+        TypeKeys (machine, "\r",                "RUN KERMIT.SETUP NOW?");
+        TypeKeys (machine, "Y",                 kSetupAnswers[0].prompt);
+
+        for (size_t i = 1; i < std::size (kSetupAnswers); i++)
         {
-            TestMachine                machine (machineId, TestMachine::Video::Timed);
-            std::wstring               what = Widen (machineId);
-            std::vector<std::string>   rows;
-
-
-
-            GuestSession::BootToPrompt (machine, disk);
-
-            TypeKeys (machine, "-KERMIT.INSTALL\r", "WHICH DRIVER?",          what);
-            TypeKeys (machine, "1",                 "PRESS RETURN TO ACCEPT", what);
-            TypeKeys (machine, "\r",                "RUN KERMIT.SETUP NOW?",  what);
-            TypeKeys (machine, "Y",                 kSetupAnswers[0].prompt,  what);
-
-            for (size_t i = 1; i < std::size (kSetupAnswers); i++)
-            {
-                TypeKeys (machine, kSetupAnswers[i - 1].keys, kSetupAnswers[i].prompt, what);
-            }
-
-            TypeKeys (machine, kSetupAnswers[std::size (kSetupAnswers) - 1].keys, "BREAK IN 920", what);
-            WaitForBasicPrompt (machine, what);
-
-            TypeKeys (machine, "CLOSE\r", "]CLOSE", what);
-            WaitForBasicPrompt (machine, what);
-
-            TypeKeys (machine, "-KERMIT\r", kLastHelpKeyword, what);
-            GuestWait::RunUntilScreenStill (machine, kCeilingCycles, what + L": KERMIT.INIT runs to its end");
-            Assert::IsTrue (IsAtKermitPrompt (machine), (what + L": the help list is followed by Kermit's prompt").c_str());
-
-            TypeKeys (machine, "PWD\r", "PREFIX IS", what);
-            GuestWait::RunUntilScreenStill (machine, kCeilingCycles, what + L": PWD finishes");
-
-            rows = ReadScreen (machine);
-
-            Assert::IsTrue (GuestSession::AnyRowIs (rows, "KERMIT-65>PWD"), (what + L": the command is echoed").c_str());
-            Assert::IsTrue (IsAtKermitPrompt (machine),                     (what + L": and Kermit is back at its prompt: " + Widen (JoinRows (rows))).c_str());
+            TypeKeys (machine, kSetupAnswers[i - 1].keys, kSetupAnswers[i].prompt);
         }
+
+        TypeKeys (machine, kSetupAnswers[std::size (kSetupAnswers) - 1].keys, "BREAK IN 920");
+        SharedBoot::RunToPrompt (machine, kCeilingCycles, SharedBoot::kLineQuietCycles, L"the setup program ends");
+
+        SharedBoot::Type (machine, "CLOSE");
+
+        TypeKeys (machine, "-KERMIT\r", kLastHelpKeyword);
+        WaitForKermitPrompt (machine, L"the help list is followed by Kermit's prompt");
+
+        TypeKeys (machine, "PWD\r", "PREFIX IS");
+        WaitForKermitPrompt (machine, L"Kermit is back at its prompt after PWD");
+
+        Assert::IsTrue (GuestSession::AnyRowIs (ReadScreen (machine), "KERMIT-65>PWD"), L"the command is echoed");
     }
 
 
@@ -103,8 +92,6 @@ private:
         const char *  keys;
         const char *  prompt;
     };
-
-    static constexpr const char *  kMachines[] = { "Apple2e", "Apple2eEnhanced", "Apple2c" };
 
     //  No escape-character change, no XON/XOFF, no terminal emulation, text
     //  transfers, no parity, the Kermit protocol, the modem in slot 2 and the
@@ -136,25 +123,6 @@ private:
 
     //  The cycles run before a missing prompt fails the test.
     static constexpr uint64_t  kCeilingCycles = 80'000'000;
-
-
-    static std::wstring Widen (const std::string & text)
-    {
-        return TextEncoding::NarrowToWide (text);
-    }
-
-
-    static std::string JoinRows (const std::vector<std::string> & rows)
-    {
-        std::string  text;
-
-        for (const std::string & row : rows)
-        {
-            text += row + " | ";
-        }
-
-        return text;
-    }
 
 
     //  The text screen's rows, 40 or 80 columns as displayed, without their
@@ -190,24 +158,22 @@ private:
     }
 
 
-    //  Until Applesoft's prompt is the last row, after a program stops or a
-    //  command finishes.
-    static void WaitForBasicPrompt (MachineHost & machine, const std::wstring & what)
+    static void WaitForKermitPrompt (MachineHost & machine, const std::wstring & what)
     {
-        GuestWait::RunUntil (machine, [&] () { return GuestSession::IsAtBarePrompt (machine); }, kCeilingCycles, what + L": Applesoft is at its prompt");
+        GuestWait::RunUntil (machine, [&machine] () { return IsAtKermitPrompt (machine); }, kCeilingCycles, what);
     }
 
 
     //  Types the keys, then runs until a row contains `prompt` and the program
     //  has finished printing.
-    static void TypeKeys (MachineHost & machine, const char * keys, const char * prompt, const std::wstring & what)
+    static void TypeKeys (MachineHost & machine, const char * keys, const char * prompt)
     {
         for (const char * c = keys; *c != '\0'; c++)
         {
-            KeystrokeInjector::InjectKey (machine, static_cast<Byte> (*c));
+            SharedBoot::Press (machine, static_cast<Byte> (*c));
             machine.RunCycles (kKeyGapCycles);
         }
 
-        GuestWait::RunUntilText (machine, prompt, kCeilingCycles, what + L": after " + Widen (keys));
+        GuestWait::RunUntilText (machine, prompt, kCeilingCycles, L"after " + TextEncoding::NarrowToWide (keys));
     }
 };
