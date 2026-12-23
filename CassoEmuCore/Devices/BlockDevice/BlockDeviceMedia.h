@@ -111,6 +111,10 @@ public:
     HRESULT  ReturnToFile    (IDiskFileIo & fileIo);
     bool     IsInMemoryCopy  () const { return m_isInMemoryCopy; }
 
+    //  Whether the media in the drive is in memory since its file changed or
+    //  didn't open. That was reported, and the user picks where it goes.
+    bool     IsUnsaved       () const { return m_isUnsaved; }
+
     //  The same for media that MountReplayCopy made, whose path isn't
     //  reserved. When it fails, the path isn't either.
     HRESULT  ReturnCopyToFile (IDiskFileIo & fileIo);

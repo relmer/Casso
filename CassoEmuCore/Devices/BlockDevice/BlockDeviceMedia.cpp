@@ -442,6 +442,10 @@ Error:
 //  media's blocks go to memory, as a retired floppy's do, so a state from
 //  before the attach loads after the file is deleted too.
 //
+//  Media that was only in memory was replaced by the user's choice. If the
+//  machine goes on from before the attach, ReturnToFile runs for it, and a
+//  failure is reported again.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 HRESULT BlockDeviceMedia::CommitRetain()
@@ -467,6 +471,7 @@ HRESULT BlockDeviceMedia::CommitRetain()
 
     m_retained.back().source     = std::make_unique<MemoryBlockSource> (std::move (blocks));
     m_retained.back().isInMemory = true;
+    m_retained.back().isUnsaved  = false;
     m_retained.back().written.clear();
 
 Error:

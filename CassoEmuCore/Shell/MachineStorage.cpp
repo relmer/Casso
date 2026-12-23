@@ -914,6 +914,10 @@ void MachineStorage::MatchHardDiskImages()
 //
 //  MachineStorage::ReturnImagesToFiles
 //
+//  Not a hard disk that is in memory since its file changed or didn't open.
+//  As for a 3.5-inch disk, the user picks where it goes, and history that
+//  starts with a loaded state doesn't report the file a second time.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 void MachineStorage::ReturnImagesToFiles()
@@ -924,7 +928,7 @@ void MachineStorage::ReturnImagesToFiles()
 
 
 
-        if (media.IsInMemoryCopy())
+        if (media.IsInMemoryCopy() && !media.IsUnsaved())
         {
             hr = media.ReturnToFile (GetBlockMediaFileIo());
 
