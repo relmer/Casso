@@ -297,4 +297,4 @@ A Wizardry IV player refills a saved Werdna's hit points, keys, or summoned grou
 - CassoLink drives are excluded until writes through them are proven for this file.
 - Out of scope for the first release: editing race, class, and items. Spells are edited through the Level dialog and the Spell book.
 - Wizardry I's rules come from its source (R-011). Wizardry II and III are assumed to match. Wizardry III matched in the game. Wizardry II hasn't been checked, for lack of a usable boot disk and scenario master (research.md R-016). Wizardry V's spell table and rules are from its code (R-013), and planned levels matched the game's sheets.
-- Wizardry V's maze location offsets are from the game's code (R-013). They were checked in the game on level 1 only.
+- Wizardry V's maze location offsets are from the game's code (R-013). They were checked in the game on levels 1 and 2.

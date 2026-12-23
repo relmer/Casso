@@ -147,7 +147,7 @@ These facts are from the p-code of the Apple II release and the records of a tes
 - **Dispelling** (`SWINGASW` procedure 24): a Priest at any level, a Bishop from level 4, and a Lord from level 9. The chance is 50 plus 5 per level, less 10 per monster level, less 20 for a Bishop or 30 for a Lord, and at least 5 percent.
 - **Identifying an item** (`CAMP` procedure 53): a Bishop succeeds with a chance of 20 percent for each level from the item's level to the Bishop's, both included, from 5 to 75 percent. When twice the item's level is over the Bishop's, a second roll can touch the item, with a quarter of 95 less the first chance. A touched item that is cursed is equipped. For an item of the Bishop's level the chances are 20 and 18 percent. The Abilities line has the first chance only. The item's level is word 16 of its record, and that meaning is inferred.
 - **Critical hits** (`SWINGASW` procedure 20): the flag is the word at 140, set for every Ninja and for a weapon that has it. The word at 150 is the weapon's range, which the first pass had as the flag. The chance is 2 per level, at most 50 percent, times 24 less the monster's level, over 35. The Abilities line has the first part as the upper limit.
-- **Maze location**: the word at 170 has x and y in an 8 by 8 block in bits 0 to 2 and 3 to 5, the block in bits 6 to 9, and the maze level in bits 10 to 13. The level is 0 in town. Four words saved by a party that quit on level 1, 0x0421, 0x0439, 0x0513, and 0x0551, match this, and are in `WizardryMazeTests`. The bytes at 206 to 229 are the level's flags and the party's counters.
+- **Maze location**: the word at 170 has x and y in an 8 by 8 block in bits 0 to 2 and 3 to 5, the block in bits 6 to 9, and the maze level in bits 10 to 13. The level is 0 in town. Four words saved by a party that quit on level 1, 0x0421, 0x0439, 0x0513, and 0x0551, match this, and are in `WizardryMazeTests`. A quit on level 2 at 5 East, 9 South saved 0x0986, which matches too. The bytes at 206 to 229 are the level's flags and the party's counters.
 - **Maze levels**: the game has 8 levels, one to a disk side, B to I. A level's record is 922 bytes from physical block 135 of its side. Bytes 0 to 255 are each square's east side and bytes 256 to 511 its north side. A square's word is the block times 8 plus x, with two bits at twice y. Bytes 512 to 527, the start of block 136, are the y origin of each of the 16 blocks, and bytes 528 to 543 the x origins, one unsigned byte each.
 - **A side of another game**: Wizardry IV's sides B to F have the same side numbers in the same place, and no field on sides B to I was found that identifies the game. The volume name is on side A only, and the boot block's text is also on Wizardry IV's sides A and F. A side is accepted as a level only when no two of its 16 blocks overlap. That is true of all eight sides of Wizardry V. Each of Wizardry IV's sides B to F has at least eight overlapping pairs at those bytes.
 - **Coordinates**: a square's place on its level is its block's origin plus x and y in the block. Blocks don't overlap, and some are apart from the rest: level 1's block 15 is at 20, 20, and level 8 has four groups. The level doesn't wrap. A square with no block to its south or west has a wall there, and a point in no block is rock. The game prints a place as its distance from the castle stairs, which are at 129, 129, such as "3 East, 2 North", with West and South in the other directions. The preview, the editor, and the Join party dialog have the same numbers. On level 8 the game prints the level as 777 in the blocks above block 8, which the editor doesn't.
@@ -157,7 +157,7 @@ These facts are from the p-code of the Apple II release and the records of a tes
 - **Return to town**: clears the words at 170 and 38, as the game does when a party returns to the castle. The status isn't changed.
 - **Join party**: copies the word at 170 and the bytes at 206 to 229 from the member, and clears the word at 38, as the game does when a party picks up a character, except that the game then sets 38. A restart lists the characters whose word at 170 equals the leader's.
 - **Priest offsets**: from the code, then confirmed in the game with a Priest and a Bishop, whose spells and points matched their sheets.
-- **Open questions**: characters gained a level in the game, but the gain hasn't been compared with the Level dialog's ranges for the same character. No save from level 2 or below has been read, so bits 11 to 13 of the location are from the code.
+- **Open question**: no save from level 4 or below has been read, so bits 12 and 13 of the location are from the code.
 - **Special squares and zones**: R-019.
 
 ## R-014: Combat fields
@@ -367,7 +367,7 @@ Each check edited a copy of a disk, ran the game in Casso, and compared the game
 | Wizardry II | version PV3S2V1, 10-MAR-82 | Checked |
 | Wizardry III | version 4, 4-MAY-83 | Checked |
 | Wizardry IV | Apple II, sides A and B | Checked at "10 Down" |
-| Wizardry V | Apple II | Checked on maze level 1 |
+| Wizardry V | Apple II | Checked on maze levels 1 and 2 |
 
 ### Wizardry I
 
@@ -417,10 +417,10 @@ The results are in R-015: the edits, Copy to slot, Free slot, Restore to health,
 
 - **Edits**: no value differed on the game's sheets, in the next save, or in the Explorer preview. Characters lowered to levels 1, 3, and 4 and edited in their other fields matched their sheets. A Bishop set to Dead was dead in the game, and the temple raised the character on its second attempt.
 - **Spells**: spells the editor added were cast in the game. A Priest's and a Bishop's spells and points matched.
-- **Levels**: two characters gained level 2 at the inn, each with 1 more hit point and attribute gains. The gains weren't compared with the Level dialog's ranges for the same character.
-- **Return to town**: the character was in the tavern again, and not in the list of parties to restart.
-- **Join party**: an Evil character joined to a party with a Good one was on the restart list with it. The restart began in camp with all three, and the party moved in the maze. This was on level 1.
-- **Cause unknown**: on level 2, opening camp at 6 East, 7 South displayed "Please Insert SCENARIO Diskette C" with side C in drive 2. Return didn't clear it, and neither did inserting the side again. It happened once, on a disk that a script had edited to put the party on level 2. The cause wasn't looked for.
+- **Levels**: on 2026-12-23, characters of every class gained 50 levels at the inn, and no gain differed from the editor's rules. The levels were 1 to 9 and 12 to 14, at ages 20 and 60. Every hit point total was in the range from `WizardryLevelRules::GetHpRange`, and every spell point count matched `WizardryLevelRules::GetSpellPoints`. No attribute changed by more than 1 in a level. Attributes rose 96 times and dropped 6 times, where the rules predict 98 and 6. Beyond the one spell guaranteed in each spell level, 36 spells were learned, where the rules predict 32. Experience didn't change. The attributes and learned spells were compared with a script's version of the rules, not the editor's code. No Vitality was 3.
+- **Return to town**: the character was in the tavern again, and not in the list of parties to restart. This was checked on levels 1 and 2.
+- **Join party**: an Evil character joined to a party with a Good one was on the restart list with it. The restart began in camp with all three, and the party moved in the maze. This was on level 1. On level 2, a character joined in the editor restarted with the party, and DUMAPIC displayed the party's square, 5 East, 9 South.
+- **Write-protected side C**: on level 2, opening camp displayed "Please Insert SCENARIO Diskette C" with side C in drive 2, and Return didn't clear it. The image of side C was write-protected. With the write protection off, camp opened at the same square.
 - **Classes**: Fighter, Mage, Priest, and Bishop had level plans. A Thief was restored only.
 
 ### Never checked
@@ -429,5 +429,5 @@ The results are in R-015: the edits, Copy to slot, Free slot, Restore to health,
 - The age in the Explorer preview for Wizardry I, II, and III, and the whole preview for Wizardry IV.
 - Wizardry II: a fight after the edit, a stay at the inn for a character with a level plan, and a Dead character at the temple.
 - The password prompt for a character with no password in Wizardry I, III, and V.
-- Wizardry V: a level plan for a Samurai, Lord, or Ninja, a level plan for a Thief, an edit to Ashes or Stoned, and maze level 2 and deeper.
+- Wizardry V: a level plan for a Samurai, Lord, or Ninja, a level plan for a Thief, an edit to Ashes or Stoned, and maze level 3 and deeper.
 - Wizardry IV: a second maze level, status Lost, Paralyzed with full hit points, and a group's text after an edited count.

@@ -263,9 +263,9 @@ These tasks block every story.
 - [x] T160 [US1] Write a Wizardry V character's swings, critical hits, healing, bonuses, protection, and resistance, and an equipped Ninja's fields, in `CassoEmuCore/FileTypes/WizardryCombatFields.cpp`, with the item words they depend on in `CassoEmuCore/FileTypes/WizardryItemRecords.cpp`. Test them against the characters from the game check (FR-037, R-014)
 - [x] T161 [US1] Test that old combat fields have no warning and aren't written for a character without an edit of the level, Strength, or Luck (FR-037, R-014)
 - [x] T162 [US1] Correct Wizardry V's warning about an equipped item of another alignment, in `CassoEmuCore/CassoExplorer/Model/RosterEditSession.cpp` (FR-009, R-010)
-- [ ] T066 Compare Wizardry V with the Level dialog and with the maze location word (R-013, R-016)
+- [x] T066 Compare Wizardry V with the Level dialog and with the maze location word (R-013, R-016)
   - Done on 2026-12-22: planned levels 3 and 4 matched the game's sheets, and the experience for the next level. The spells and spell points of a Priest and a Bishop matched. Two characters gained level 2 in the game. Return to town and Join party worked on a save from level 1.
-  - Remaining: raise a character in the game and compare the gains with the Level dialog's ranges for that character. Quit in the maze on level 2 or below, confirm the location word, and use Return to town and Join party on that save
+  - Done on 2026-12-23: 50 levels gained in the game matched the editor's rules, for every class. A quit on level 2 saved a location word that matched DUMAPIC, and Return to town and Join party worked on that save. The checks ran the editor's code, and the dialogs weren't opened
 
 ## Dependencies
 
