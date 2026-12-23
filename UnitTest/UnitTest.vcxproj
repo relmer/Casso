@@ -912,6 +912,11 @@
     <ClCompile Include="EmuTests\BasicCorpusFixtureTests.cpp" />
     <ClCompile Include="EmuTests\GuestVisibleJoyportTests.cpp" />
     <ClCompile Include="EmuTests\DirectBootGuestTests.cpp" />
+    <ClCompile Include="EmuTests\GuestDiskAccessTests.cpp" />
+    <ClCompile Include="EmuTests\GuestFileTests.cpp" />
+    <ClCompile Include="EmuTests\GuestMerlinTests.cpp" />
+    <ClCompile Include="EmuTests\GuestSerialLoaderTests.cpp" />
+    <ClCompile Include="EmuTests\GuestStartupProgramTests.cpp" />
     <ClCompile Include="EmuTests\BlankProDosBootTests.cpp" />
     <ClCompile Include="EmuTests\Apple2cClosedAppleResetTests.cpp" />
     <ClCompile Include="EmuTests\Apple2cPlusMachineTests.cpp" />
@@ -1349,6 +1354,7 @@
     <ClInclude Include="EmuTests\MockIrqAsserter.h" />
     <ClInclude Include="EmuTests\BootMarker.h" />
     <ClInclude Include="EmuTests\DirectBootGuest.h" />
+    <ClInclude Include="EmuTests\GuestProgramRig.h" />
     <ClInclude Include="EmuTests\GuestRun.h" />
     <ClInclude Include="EmuTests\GuestSession.h" />
     <ClInclude Include="EmuTests\LaunchBootRig.h" />
