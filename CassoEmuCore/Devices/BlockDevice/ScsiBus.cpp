@@ -125,11 +125,14 @@ void ScsiBus::SetInitiatorLines (const ScsiInitiatorLines & lines)
 //
 //  GetData
 //
+//  With I/O on, the target drives the data lines, and the 5380 turns its
+//  outputs off even when ASSERT DATA BUS is set.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 Byte ScsiBus::GetData() const
 {
-    Byte  initiator = m_initiator.driveData ? m_initiator.data : (Byte) 0;
+    Byte  initiator = (m_initiator.driveData && !m_io) ? m_initiator.data : (Byte) 0;
 
 
 
