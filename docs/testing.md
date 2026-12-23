@@ -73,13 +73,19 @@ dropped, or the job was canceled. It is not a test failure, and never a pass:
 exit code 0 requires a result file for the exact snapshot that was sent, and at
 least one test for a test job.
 
-The machine has a build lane and a test lane, so one job can build while
-another tests. A job uses the build lane, then the test lane. The merge gate
-takes a lane for one step at a time, so other jobs can run between its steps.
-Each lane runs jobs in order, and two jobs from one worktree never overlap.
+The machine has two slots, and the next job in line gets the first one that is
+free. A job stays in its slot from its build to the end of its tests. The merge
+gate uses a slot for one step at a time, so other jobs can run between its steps.
+Two jobs from one worktree never overlap.
+
+Two full jobs need about 75 GB of commit memory, so a machine with less than 64 GB
+of RAM has one slot. A job also waits while another one is running and less than
+40 GB of commit memory is free. Jobs sent by scripts from before the slots use the
+same two places, one for their builds and one for their tests.
 
 Each worktree has a work folder on the machine, so its next build is
-incremental. An analysis job builds into `x64\DebugAnalysis` there, so it does not
+incremental. It also has a separate temp folder, because many tests write to fixed
+paths there. An analysis job builds into `x64\DebugAnalysis` there, so it does not
 cause a full Debug build in the next job. Ctrl+C cancels a job. `scripts/ShowJobQueue.ps1` lists the active
 and recent jobs.
 

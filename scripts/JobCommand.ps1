@@ -4,9 +4,9 @@
 
 .DESCRIPTION
     Dot-source this file. Get-JobCommand returns the whole job as one command.
-    Get-JobPhase returns it as the steps the build machine runs, each with the
-    lane it needs, see JobLane.ps1. The gate has no lane here, because its steps
-    take the lanes themselves.
+    Get-JobPhase returns it as the steps the build machine runs. All of them run
+    in one slot, see JobLane.ps1. The gate's kind is empty, because the gate gets
+    a slot for each of its steps.
 
     {output} is replaced with the job's log folder.
 #>
@@ -45,13 +45,13 @@ function Get-JobPhase {
     }
 
     if ($command[0] -ne 'RunTests.ps1') {
-        return @([ordered]@{ Lane = $Job -eq 'gate' ? '' : 'build'; Script = $command[0]; Arguments = $rest })
+        return @([ordered]@{ Kind = $Job -eq 'gate' ? '' : 'build'; Script = $command[0]; Arguments = $rest })
     }
 
     $build = @('-Configuration', $Configuration, '-Platform', 'x64') + ($Job -eq 'asan' ? @('-Sanitize') : @())
 
     return @(
-        [ordered]@{ Lane = 'build'; Script = 'Build.ps1';    Arguments = $build }
-        [ordered]@{ Lane = 'test';  Script = 'RunTests.ps1'; Arguments = @($rest | Where-Object { $_ -ne '-Build' }) }
+        [ordered]@{ Kind = 'build'; Script = 'Build.ps1';    Arguments = $build }
+        [ordered]@{ Kind = 'test';  Script = 'RunTests.ps1'; Arguments = @($rest | Where-Object { $_ -ne '-Build' }) }
     )
 }
