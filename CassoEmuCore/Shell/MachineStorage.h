@@ -9,6 +9,7 @@
 #include "Shell/MachineRomIdentity.h"
 
 class BlockDeviceMedia;
+struct PortConfig;
 class Disk2Controller;
 class DiskImage;
 class DiskImageStore;
@@ -301,6 +302,8 @@ private:
     //  Reports a disk that was saved to a new file.
     void  ReportFailedEject       (int slot, int drive, const std::string & path, bool isInMemory);
     void  ReportMovedImage        (bool isHardDisk, int slot, int drive, const std::string & path, const std::string & newPath, bool isInDrive);
+
+    static void  MatchImage (const BlockDeviceMedia & media, PortConfig & ioPort);
 
     MachineParts                      & m_parts;
     MachineConfig                     & m_config;

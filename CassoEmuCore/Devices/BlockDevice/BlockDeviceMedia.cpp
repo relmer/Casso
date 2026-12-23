@@ -507,6 +507,9 @@ Error:
 //
 //  SeatRetained
 //
+//  An empty path is an empty drive, from before an attach. The media in the
+//  drive is then retained, which only history does.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 HRESULT BlockDeviceMedia::SeatRetained (const std::string & path)
@@ -514,10 +517,19 @@ HRESULT BlockDeviceMedia::SeatRetained (const std::string & path)
     HRESULT  hr      = S_OK;
     auto     found   = std::find_if (m_retained.begin(), m_retained.end(), [&path] (const RetainedMedia & entry) { return IsPathOf (path, entry.path, entry.formerPaths); });
     bool     isFound = found != m_retained.end();
+    bool     isKept  = !m_history.keyframes.empty() || (m_history.log != nullptr && m_history.writer == nullptr);   // a replay copy's log has no writer
 
 
 
     BAIL_OUT_IF (IsPathOf (path, m_path, m_formerPaths), S_OK);
+
+    if (path.empty() && isKept)
+    {
+        MoveToRetained();
+        m_retained.back().written.clear();
+        BAIL_OUT_IF (true, S_OK);
+    }
+
     CBREx (isFound, HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));
 
     SeatRetainedAt ((size_t) (found - m_retained.begin()));
@@ -2312,7 +2324,8 @@ Error:
 //
 //  The blocks as they were when the media was attached, and the write log as
 //  it is now, since the replay runs on another thread while this machine
-//  writes, drops and cuts history. An empty drive's copy has no content.
+//  writes, drops and cuts history. An empty drive's copy has no content, and
+//  can have the images history retained.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -2324,15 +2337,16 @@ HRESULT BlockDeviceMedia::CopyForReplay (ReplayBlockMedia & outCopy)
 
     outCopy = {};
 
-    BAIL_OUT_IF (!IsAttached(), S_OK);
+    if (IsAttached())
+    {
+        hr = m_source->GetAttachedBlocks (outCopy.content);
+        CHR (hr);
 
-    hr = m_source->GetAttachedBlocks (outCopy.content);
-    CHR (hr);
-
-    outCopy.path        = m_path;
-    outCopy.formerPaths = m_formerPaths;
-    outCopy.protect     = m_protect;
-    outCopy.log         = CopyLog (m_history);
+        outCopy.path        = m_path;
+        outCopy.formerPaths = m_formerPaths;
+        outCopy.protect     = m_protect;
+        outCopy.log         = CopyLog (m_history);
+    }
 
     for (RetainedMedia & kept : m_retained)
     {
@@ -2381,20 +2395,21 @@ HRESULT BlockDeviceMedia::MountReplayCopy (const ReplayBlockMedia & copy)
     hr = Detach();
     CHR (hr);
 
-    BAIL_OUT_IF (copy.content == nullptr, S_OK);
+    if (copy.content != nullptr)
+    {
+        size    = copy.content->size();
+        isWhole = size > 0 && size % kBlockBytes == 0;
+        CBRAEx (isWhole, E_INVALIDARG);
 
-    size    = copy.content->size();
-    isWhole = size > 0 && size % kBlockBytes == 0;
-    CBRAEx (isWhole, E_INVALIDARG);
+        m_source      = std::make_unique<MemoryBlockSource> (copy.content);
+        m_path        = copy.path;
+        m_formerPaths = copy.formerPaths;
+        m_blockCount  = (uint32_t) (size / kBlockBytes);
+        m_protect     = copy.protect;
 
-    m_source     = std::make_unique<MemoryBlockSource> (copy.content);
-    m_path        = copy.path;
-    m_formerPaths = copy.formerPaths;
-    m_blockCount  = (uint32_t) (size / kBlockBytes);
-    m_protect     = copy.protect;
-
-    m_history     = {};
-    m_history.log = copy.log;
+        m_history     = {};
+        m_history.log = copy.log;
+    }
 
     ReleaseRetained();
 

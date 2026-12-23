@@ -173,6 +173,10 @@ public:
     HRESULT  Flush   () override;
 
     bool                       IsAttached        () const { return m_source != nullptr; }
+
+    //  History is at a point before the first image was attached.
+    bool                       IsEmptyInHistory  () const { return !IsAttached() && !m_retained.empty(); }
+
     bool                       IsOnPath          (const IDiskFileIo & fileIo, const std::string & path) const;
     uint32_t                   GetBlockCount     () const { return m_blockCount; }
     bool                       IsWriteProtected  () const { return m_protect.Any(); }
