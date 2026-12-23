@@ -1,5 +1,7 @@
 #include "Pch.h"
 
+#include "Core/StateReader.h"
+#include "Core/StateWriter.h"
 #include "Devices/Disk/DiskImage.h"
 #include "Devices/Floppy35/Gcr35Track.h"
 #include "Devices/Floppy35/Sony35Drive.h"
@@ -715,5 +717,90 @@ public:
         Assert::AreEqual ((Byte) 0x3C, io.files[kPath][0]);
         Assert::AreEqual ((Byte) 0x3C, io.files[kPath][12 * Gcr35Track::kDataBytes - 1]);
         Assert::AreEqual ((Byte) 0,    io.files[kPath][12 * Gcr35Track::kDataBytes], L"side 1 is untouched");
+    }
+
+    //  A state saved at each stage of a drive's work loads into a drive with
+    //  the same disk, or into an empty one after an eject: the motor starting,
+    //  the head stepping, a read stopped at any of the first cells, a write,
+    //  the motor stopping, and an eject.
+    TEST_METHOD (StateSavedAtEachStageLoads)
+    {
+        constexpr int       kCells  = 1200;
+        constexpr int       kStride = 37;
+        FakeDiskFileIo      io;
+        EventLog            log;
+        Sony35Drive         drive (0);
+        uint64_t            now   = 0;
+
+
+
+        Insert (io, drive, Gcr35Track::kBlocksOneSide, 0x5A);
+        drive.SetFloppy35EventSink (&log);
+        CheckAReload (drive, L"a disk in, the motor off");
+
+        Command (drive, kCmdMotorOn);
+        CheckAReload (drive, L"the motor starting");
+        drive.Advance (kSecondNs);
+
+        Command (drive, kCmdStep);
+        CheckAReload (drive, L"the head stepping");
+        drive.Advance (kSecondNs);
+
+        for (bool isSideOne : { false, true })
+        {
+            drive.SetSel (isSideOne);
+
+            for (int i = 0; i < kCells; i++)
+            {
+                (void) drive.ReadCell (now += Sony35Drive::kCellNs);
+
+                if (i % kStride == 0)
+                {
+                    CheckAReload (drive, std::format (L"cell {} read, side {}", i, isSideOne ? 1 : 0));
+                }
+            }
+        }
+
+        drive.SetSel (false);
+
+        for (int i = 0; i < kCells; i++)
+        {
+            drive.WriteCell ((Byte) (i & 1), now += Sony35Drive::kCellNs);
+        }
+
+        CheckAReload (drive, L"a track written");
+
+        Command (drive, kCmdMotorOff);
+        CheckAReload (drive, L"the motor off");
+
+        Command (drive, kCmdEject);
+        CheckAReload (drive, L"the eject under way");
+        drive.Advance (kSecondNs);
+        Assert::IsFalse (drive.HasDisk());
+        CheckAReload (drive, L"after the eject of a one-sided disk");
+    }
+
+
+    static void CheckAReload (Sony35Drive & drive, const std::wstring & label)
+    {
+        FakeDiskFileIo  io;
+        Sony35Drive     target (0);
+        StateWriter     saved;
+        StateWriter     again;
+
+
+
+        if (drive.HasDisk())
+        {
+            Insert (io, target, Gcr35Track::kBlocksOneSide, 0x5A);
+        }
+
+        Assert::AreEqual (S_OK, drive.SaveState (saved), label.c_str());
+
+        StateReader  reader (saved.GetBytes());
+
+        Assert::AreEqual (S_OK, target.LoadState (reader), label.c_str());
+        Assert::AreEqual (S_OK, target.SaveState (again),  label.c_str());
+        Assert::IsTrue   (saved.GetBytes() == again.GetBytes(), label.c_str());
     }
 };
