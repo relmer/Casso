@@ -241,9 +241,9 @@ public:
     //  Wizardry V's text doesn't wait for the maze sides.
     TEST_METHOD (Roster_TextIsBeforeTheSidesAreRead)
     {
-        Host                    host { true };
-        std::promise<void>      release;
-        std::shared_future<void> released = release.get_future().share();
+        Host                      host     { true };
+        std::promise<void>        release;
+        std::shared_future<void>  released = release.get_future().share();
 
 
 

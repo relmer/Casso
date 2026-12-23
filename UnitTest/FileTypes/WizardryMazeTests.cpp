@@ -314,7 +314,7 @@ public:
     {
         std::vector<Byte>               disk   = WizardryMazeBuilder::MakeWizardry4Disk();
         std::vector<Byte>               level  = WizardryMazeBuilder::MakeWizardry4Level();
-        std::vector<std::vector<Byte>>  sides { WizardryMazeBuilder::MakeSide (1, 0x22), WizardryMazeBuilder::MakeWizardry4Side (3, 252, level), WizardryMazeBuilder::MakeWizardry4Side (2, 262, level) };
+        std::vector<std::vector<Byte>>  sides  { WizardryMazeBuilder::MakeSide (1, 0x22), WizardryMazeBuilder::MakeWizardry4Side (3, 252, level), WizardryMazeBuilder::MakeWizardry4Side (2, 262, level) };
         std::vector<Byte>               record;
 
 

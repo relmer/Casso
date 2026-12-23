@@ -1039,7 +1039,7 @@ void WizardryScenario::AddMarks (const std::vector<Mark> & marks, int rows, Para
 WizardryScenario::Mark WizardryScenario::MakeMark (const Party & party, int column, int row)
 {
     static constexpr size_t  kNamesPerLine = 6;
-    Mark                     mark { column, row, party.number, {} };
+    Mark                     mark          { column, row, party.number, {} };
     std::wstring             line          = (party.number == 0) ? std::wstring (L"The party: ") : GetPartyLabel (party);
 
 

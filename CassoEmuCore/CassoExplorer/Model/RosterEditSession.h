@@ -219,16 +219,16 @@ public:
     static std::wstring  GetEditBlockReason (bool isImage, bool isWriteProtected, bool isLink, int characterCount, bool isSlots = false);
 
 private:
-    bool  IsOnSquare            (const WizardryCharacter & character, const WizardryCharacter & member) const;
-    int   CountOnSquare         (size_t member) const;
-    int   CountFoundInRoom      (size_t member) const;
-    bool  HasJoinedParty        (size_t edit) const;
-    bool  IsPartyMixed          (size_t edit) const;
+    bool                     IsOnSquare            (const WizardryCharacter & character, const WizardryCharacter & member) const;
+    int                      CountOnSquare         (size_t member) const;
+    int                      CountFoundInRoom      (size_t member) const;
+    bool                     HasJoinedParty        (size_t edit) const;
+    bool                     IsPartyMixed          (size_t edit) const;
     WizardryScenario::Party  MakeParty             (size_t member) const;
     bool                     MakeWizardry5PartyMap (const WizardryScenario::Party & party, Paragraph & outMap) const;
-    void  AddItemWarnings       (const WizardryCharacter & character, std::vector<std::wstring> & ioWarnings) const;
-    bool  TryLocateItem         (int item, size_t & outAt) const;
-    bool  TryGetEquipment       (const WizardryCharacter & character, std::vector<WizardryCombatFields::Equipment> & outEquipment) const;
+    void                     AddItemWarnings       (const WizardryCharacter & character, std::vector<std::wstring> & ioWarnings) const;
+    bool                     TryLocateItem         (int item, size_t & outAt) const;
+    bool                     TryGetEquipment       (const WizardryCharacter & character, std::vector<WizardryCombatFields::Equipment> & outEquipment) const;
 
     //  An item's name with its states, or "Item 9" for one with no name.
     std::wstring  GetItemText (const WizardryCharacter::Item & item) const;

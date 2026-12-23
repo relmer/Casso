@@ -634,8 +634,8 @@ void WizardryRoster::DrawSlotMaps (std::span<const Byte> bytes, const DecodeOpti
 
     for (int level : levels)
     {
-        PendingMap  map { 0, level, {} };
-        int         side    = WizardryMaze::FindWizardry4Side (options.diskSectors, level);
+        PendingMap  map  { 0, level, {} };
+        int         side = WizardryMaze::FindWizardry4Side (options.diskSectors, level);
         bool        isSaved = std::any_of (slots.begin(), slots.end(), [level] (const WizardrySaveSlot & slot) { return slot.level == level; });
 
         if (WizardryMaze::FindWizardry4Level (options.diskSectors, options.otherDisks, level, map.record) || options.areSidesPending)
