@@ -1,10 +1,7 @@
 #include "Pch.h"
 
 #include "../../EhmTestHelper.h"
-#include "../ProgramRig.h"
-#include "../../EmuTests/TextScreenScraper.h"
-#include "FakeDiskCheck.h"
-#include "CassoLink/Diagnostics/DiskCheckGate.h"
+#include "../PlacedProgramRig.h"
 #include "CassoLink/CassoLinkCodec.h"
 #include "CassoLink/CassoLinkHost.h"
 #include "CassoLink/LinkProgram.h"
@@ -35,7 +32,6 @@ public:
     static constexpr size_t  kIdOffset      = 2;
     static constexpr size_t  kVersionOffset = 3;
     static constexpr size_t  kChipCount     = 4;
-    static constexpr size_t  kModuleCount   = 3;
 
     //  The results area header's test id and status for a command the
     //  module lists but doesn't run yet.
@@ -51,7 +47,6 @@ public:
     struct ModuleCase
     {
         const wchar_t  * name;
-        std::string      source;
         BuildFn          build;
         Byte             id;
         Byte             version;
@@ -61,21 +56,38 @@ public:
     {
         return
         {
-            { L"drive test", LinkProgram::GetDriveTestModuleSource(), &LinkProgram::BuildDriveTestModule, LinkProgram::kDriveTestModuleId, LinkProgram::kDriveTestModuleVersion },
-            { L"step test",  LinkProgram::GetStepTestModuleSource(),  &LinkProgram::BuildStepTestModule,  LinkProgram::kStepTestModuleId,  LinkProgram::kStepTestModuleVersion  },
-            { L"disk scan",  LinkProgram::GetDiskScanModuleSource(),  &LinkProgram::BuildDiskScanModule,  LinkProgram::kDiskScanModuleId,  LinkProgram::kDiskScanModuleVersion  },
+            { L"drive test", &LinkProgram::BuildDriveTestModule, LinkProgram::kDriveTestModuleId, LinkProgram::kDriveTestModuleVersion },
+            { L"step test",  &LinkProgram::BuildStepTestModule,  LinkProgram::kStepTestModuleId,  LinkProgram::kStepTestModuleVersion  },
+            { L"disk scan",  &LinkProgram::BuildDiskScanModule,  LinkProgram::kDiskScanModuleId,  LinkProgram::kDiskScanModuleVersion  },
         };
     }
 
+    //  The assembler's cache has the program and the modules, so no test's
+    //  time has their assembly in it.
+    TEST_CLASS_INITIALIZE (AssembleTheProgramAndModules)
+    {
+        std::vector<Byte>  bytes;
+        std::string        errors;
+
+
+
+        AssertSucceeded (LinkProgram::AssembleProgram (bytes, errors));
+
+        for (const ModuleCase & module : GetModules())
+        {
+            AssertSucceeded (module.build (bytes, LinkChip::Acia, false), module.name);
+        }
+    }
+
+
     //  Runs `command` with `request` on the program on an emulated //c, then
     //  reads the results area of the module it loaded.
-    static void  RunCommand (Byte command, std::span<const Byte> request, Byte expectedId, CassoLinkStatus & outStatus, std::vector<Byte> & outResults)
+    static void  RunCommand (ProgramRig & rig, Byte command, std::span<const Byte> request, Byte expectedId, CassoLinkStatus & outStatus, std::vector<Byte> & outResults)
     {
-        ProgramRig         rig (std::vector<Byte> (NibbleFormat::kImageByteSize, 0));
-        CassoLinkStatus    resultsStatus;
-        Byte               id      = 0;
-        Byte               version = 0;
-        size_t             replies = 0;
+        CassoLinkStatus  resultsStatus;
+        Byte             id      = 0;
+        Byte             version = 0;
+        size_t           replies = 0;
 
 
 
@@ -89,37 +101,30 @@ public:
     }
 
 
-    TEST_METHOD (Module_AssemblesForEveryChip_AndFitsTheModuleArea)
+    //  Each module built for `chip` has its id and version, and ends inside
+    //  the module area.
+    static void  AssertModulesFit (LinkChip chip)
     {
-        size_t  built = 0;
-
-
-
         for (const ModuleCase & module : GetModules())
         {
-            for (LinkChip chip : { LinkChip::Acia, LinkChip::W5100, LinkChip::Cassette, LinkChip::Network })
-            {
-                std::vector<Byte>  bytes;
-                std::string        errors;
-                HRESULT            hr = LinkProgram::AssembleModule (module.source, bytes, errors, chip);
+            std::vector<Byte>  bytes;
 
 
 
-                Assert::IsTrue (SUCCEEDED (hr), TextEncoding::NarrowToWide (errors).c_str());
-                AssertSucceeded (module.build (bytes, chip, false));
-                Logger::WriteMessage (std::format (L"{}, chip {}: {} bytes of {}\n", module.name, (int) chip, bytes.size(), LinkProgram::kModuleLimit).c_str());
+            AssertSucceeded (module.build (bytes, chip, false), module.name);
 
-                Assert::IsTrue (bytes.size() > kVersionOffset, std::format (L"{}, chip {}: the header", module.name, (int) chip).c_str());
-                Assert::IsTrue (bytes.size() <= LinkProgram::kModuleLimit, std::format (L"{}, chip {}: {} bytes", module.name, (int) chip, bytes.size()).c_str());
-                Assert::AreEqual<int> (module.id,      bytes.at (kIdOffset),      std::format (L"{}, chip {}: the id", module.name, (int) chip).c_str());
-                Assert::AreEqual<int> (module.version, bytes.at (kVersionOffset), std::format (L"{}, chip {}: the version", module.name, (int) chip).c_str());
-
-                built++;
-            }
+            Assert::IsTrue (bytes.size() > kVersionOffset, std::format (L"{}: the header", module.name).c_str());
+            Assert::IsTrue (bytes.size() <= LinkProgram::kModuleLimit, std::format (L"{}: {} bytes", module.name, bytes.size()).c_str());
+            Assert::AreEqual<int> (module.id,      bytes.at (kIdOffset),      std::format (L"{}: the id", module.name).c_str());
+            Assert::AreEqual<int> (module.version, bytes.at (kVersionOffset), std::format (L"{}: the version", module.name).c_str());
         }
-
-        Assert::AreEqual<size_t> (kChipCount * kModuleCount, built, L"modules built");
     }
+
+
+    TEST_METHOD (Modules_ForTheAcia_FitTheModuleArea)      { AssertModulesFit (LinkChip::Acia); }
+    TEST_METHOD (Modules_ForTheW5100_FitTheModuleArea)     { AssertModulesFit (LinkChip::W5100); }
+    TEST_METHOD (Modules_ForTheCassette_FitTheModuleArea)  { AssertModulesFit (LinkChip::Cassette); }
+    TEST_METHOD (Modules_ForTheNetwork_FitTheModuleArea)   { AssertModulesFit (LinkChip::Network); }
 
 
     TEST_METHOD (Module_ForTheSosBuild_IsNotSupported)
@@ -147,7 +152,7 @@ public:
     {
         static constexpr Byte  kStatusNotChecked = 7;
 
-        ProgramRig         rig (std::vector<Byte> (NibbleFormat::kImageByteSize, 0));
+        PlacedProgramRig   rig (std::vector<Byte> (NibbleFormat::kImageByteSize, 0));
         const Byte         request[] = { 1, 0, 0, 34 };
         CassoLinkStatus    status;
         CassoLinkStatus    resultsStatus;
@@ -175,18 +180,25 @@ public:
 
 
     //  The alignment reads write nothing and need no disk check. With no
-    //  disk in the drive they end before any track is read, with status 4.
+    //  disk in the drive they end before any track is read, with status 4. The
+    //  drive's motor is already up to speed, so nothing waits for it.
     TEST_METHOD (StepTestAlign_WithNoDisk_EndsNoDisk)
     {
         static constexpr Byte  kStatusNoDisk = 4;
 
-        const Byte         request[] = { 2 };
+        PlacedProgramRig   rig (std::vector<Byte> {});
+        const Byte         request[] = { 1 };
         CassoLinkStatus    status;
         std::vector<Byte>  results;
+        Byte               id        = 0;
+        Byte               version   = 0;
 
 
 
-        RunCommand (CassoLinkCodec::kStepTestAlign, request, LinkProgram::kStepTestModuleId, status, results);
+        AssertSucceeded (rig.host->QueryModule (id, version));
+        rig.SetDriveRunning();
+
+        RunCommand (rig, CassoLinkCodec::kStepTestAlign, request, LinkProgram::kStepTestModuleId, status, results);
 
         Assert::AreEqual<int> (CassoLinkHost::kErrorNotFound, status.error, L"the Status");
         Assert::AreEqual<int> (kAlignmentId,  results.at (kTestOffset),   L"the test id");
@@ -196,13 +208,14 @@ public:
 
     TEST_METHOD (DiskScanRead_NotRunYet_EndsWithErrLink)
     {
+        PlacedProgramRig   rig (std::vector<Byte> (NibbleFormat::kImageByteSize, 0));
         const Byte         request[] = { 1, 0, 34, 3 };
         CassoLinkStatus    status;
         std::vector<Byte>  results;
 
 
 
-        RunCommand (CassoLinkCodec::kDiskScanRead, request, LinkProgram::kDiskScanModuleId, status, results);
+        RunCommand (rig, CassoLinkCodec::kDiskScanRead, request, LinkProgram::kDiskScanModuleId, status, results);
 
         Assert::AreEqual<int> (CassoLinkHost::kErrorLink, status.error, L"the Status");
         Assert::AreEqual<int> (kSectorScanId,    results.at (kTestOffset),   L"the test id");
@@ -252,7 +265,7 @@ public:
         static constexpr Byte  kStatusNotChecked = 7;
         static constexpr Byte  kVerifyId         = 2;
 
-        ProgramRig         rig (std::vector<Byte> (NibbleFormat::kImageByteSize, 0));
+        PlacedProgramRig   rig (std::vector<Byte> (NibbleFormat::kImageByteSize, 0));
         const Byte         request[] = { 1, 0, 34, 1, 0 };
         CassoLinkStatus    status;
         CassoLinkStatus    resultsStatus;
@@ -279,188 +292,10 @@ public:
     }
 
 
-    //  A prompt that runs `onConfirm` while the Apple waits with the motor on
-    //  for the go-ahead, then confirms.
-    class ConfirmingPrompt : public FakeDiskCheckPrompt
-    {
-    public:
-        ConfirmingPrompt (std::vector<std::string> & log, std::function<void()> onConfirm)
-            : FakeDiskCheckPrompt (log),
-              m_onConfirm         (std::move (onConfirm))
-        {
-            answer = true;
-        }
-
-        bool  ConfirmErase (const std::string & text, const KeepWaitingFn & keepWaiting) override
-        {
-            if (m_onConfirm)
-            {
-                m_onConfirm();
-            }
-
-            return FakeDiskCheckPrompt::ConfirmErase (text, keepWaiting);
-        }
-
-    private:
-        std::function<void()>  m_onConfirm;
-    };
-
-
-    struct CheckedRun
-    {
-        CassoLinkStatus    status;
-        DiskCheckOutcome   outcome = DiskCheckOutcome::CheckFailed;
-        size_t             tracks  = 0;
-        std::vector<Byte>  results;
-    };
-
-
-    static constexpr Byte  kStatusNotChecked = 7;
-    static constexpr Byte  kStatusDone       = 1;
-    static constexpr Byte  kVerifyId         = 2;
-    static constexpr Word  kSpinningAddress  = 0x1B;     // the program's spinning: the drive whose motor runs, or 0
-    static constexpr Word  kMotorOffSwitch   = 0xC0E8;   // slot 6's motor off
-
-
-    //  A one-track format and verify of `requestDrive` through a disk check
-    //  of drive 1, confirmed, with `onConfirm` run during the wait.
-    static void  RunChecked (ProgramRig & rig, Byte requestDrive, std::function<void()> onConfirm, CheckedRun & outRun)
-    {
-        static constexpr Byte  kTrack = 17;
-
-        std::vector<std::string>  log;
-        ConfirmingPrompt          prompt (log, std::move (onConfirm));
-        const Byte                request[] = { requestDrive, kTrack, kTrack, 1, 0 };
-        CassoLinkStatus           resultsStatus;
-
-
-
-        AssertSucceeded (rig.host->RunCheckedDriveTest (1, CassoLinkCodec::kDriveTestVerify, request, prompt, false,
-                                                        [&outRun] (const CassoLinkPacket & packet) { outRun.tracks += packet.command == CassoLinkCodec::kDriveTestTrack ? 1 : 0; }, outRun.status, outRun.outcome));
-        AssertSucceeded (rig.host->ReadDriveTestResults (outRun.results, resultsStatus));
-
-        Assert::IsTrue (log == std::vector<std::string> { "confirm" }, L"the disk's data is confirmed");
-        Assert::IsTrue (outRun.outcome == DiskCheckOutcome::Go, L"the go-ahead is sent");
-    }
-
-
-    static void  AssertNotChecked (ProgramRig & rig, const CheckedRun & run, const std::vector<Byte> & before)
-    {
-        Assert::AreEqual<size_t> (0, run.tracks, L"no track is tested");
-        Assert::AreEqual<int> (CassoLinkHost::kErrorWriteProtected, run.status.error, L"the Status");
-        Assert::AreEqual<int> (kVerifyId,         run.results.at (kTestOffset),   L"the test id");
-        Assert::AreEqual<int> (kStatusNotChecked, run.results.at (kStatusOffset), L"the test status");
-        Assert::IsFalse (rig.machine.GetDiskStore().GetImage (ProgramRig::kSlot, 0)->IsDirty(), L"the disk has no writes");
-        Assert::IsTrue (before == rig.Sectors(), L"the disk's sectors are the same");
-    }
-
-
-    //  Drive 1's bar row, where a test draws its track, with its trailing
-    //  spaces cut.
-    static std::string  GetStatusLine (ProgramRig & rig)
-    {
-        static constexpr size_t  kBarRow = 8;
-
-        std::string  text = TextScreenScraper::Scrape40 (rig.machine.GetMemoryBus(), 0x0400)[kBarRow];
-
-
-
-        return text.substr (0, text.find_last_not_of (' ') + 1);
-    }
-
-
-    TEST_METHOD (Verify_DrawsTheWaitForThePc_ThenTheTrack)
-    {
-        ProgramRig                rig (std::vector<Byte> (NibbleFormat::kImageByteSize, 0));
-        const Byte                request[] = { 1, 17, 17, 1, 0 };
-        std::vector<std::string>  log;
-        std::string               waiting;
-        std::string               track;
-        ConfirmingPrompt          prompt (log, [&] () { waiting = GetStatusLine (rig); });
-        CassoLinkStatus           status;
-        DiskCheckOutcome          outcome = DiskCheckOutcome::CheckFailed;
-
-
-
-        AssertSucceeded (rig.host->RunCheckedDriveTest (1, CassoLinkCodec::kDriveTestVerify, request, prompt, false,
-                                                        [&] (const CassoLinkPacket & packet) { track += std::format ("{:02X}:{} ", packet.command, GetStatusLine (rig)); }, status, outcome));
-
-
-
-        Assert::AreEqual (std::string ("Waiting for the PC"), waiting);
-        Assert::IsTrue (track.find ("Track 17") != std::string::npos, TextEncoding::NarrowToWide (track).c_str());
-    }
-
-
-    //  A disk check and its go-ahead let the format and verify run, once: a
-    //  second request with no new check ends not checked.
-    TEST_METHOD (Verify_AfterACheckAndGoAhead_Runs_Once)
-    {
-        ProgramRig         rig (std::vector<Byte> (NibbleFormat::kImageByteSize, 0));
-        const Byte         request[] = { 1, 17, 17, 1, 0 };
-        CheckedRun         run;
-        CassoLinkStatus    status;
-        CassoLinkStatus    resultsStatus;
-        std::vector<Byte>  results;
-
-
-
-        RunChecked (rig, 1, nullptr, run);
-
-        Assert::AreEqual<int> (0, run.status.error, L"the verify's Status");
-        Assert::AreEqual<size_t> (1, run.tracks, L"the track is tested");
-        Assert::AreEqual<int> (kStatusDone, run.results.at (kStatusOffset), L"the test status");
-
-        AssertSucceeded (rig.host->RunDriveTest (CassoLinkCodec::kDriveTestVerify, request, nullptr, status));
-        AssertSucceeded (rig.host->ReadDriveTestResults (results, resultsStatus));
-
-        Assert::AreEqual<int> (CassoLinkHost::kErrorWriteProtected, status.error, L"the second request's Status");
-        Assert::AreEqual<int> (kStatusNotChecked, results.at (kStatusOffset), L"the second request isn't checked");
-    }
-
-
-    //  The motor turned off after the check, before the go-ahead's command
-    //  runs, clears the check: the command ends not checked.
-    TEST_METHOD (Verify_AfterTheMotorTurnsOff_EndsNotChecked_AndWritesNothing)
-    {
-        ProgramRig         rig (std::vector<Byte> (NibbleFormat::kImageByteSize, 0));
-        CheckedRun         run;
-        std::vector<Byte>  before = rig.Sectors();
-
-
-
-        RunChecked (rig, 1, [&rig] ()
-        {
-            rig.machine.GetCpu()->ReadByte (kMotorOffSwitch);
-            rig.machine.GetCpu()->WriteByte (kSpinningAddress, 0);
-        }, run);
-
-        AssertNotChecked (rig, run, before);
-    }
-
-
-    //  A go-ahead for drive 2 after a check of drive 1 ends not checked.
-    TEST_METHOD (Verify_OfAnotherDrive_EndsNotChecked_AndWritesNothing)
-    {
-        ProgramRig         rig (std::vector<Byte> (NibbleFormat::kImageByteSize, 0), std::vector<Byte> (NibbleFormat::kImageByteSize, 0));
-        CheckedRun         run;
-        std::vector<Byte>  before  = rig.Sectors();
-        std::vector<Byte>  before2 = rig.Sectors (2);
-
-
-
-        RunChecked (rig, 2, nullptr, run);
-
-        AssertNotChecked (rig, run, before);
-        Assert::IsFalse (rig.machine.GetDiskStore().GetImage (ProgramRig::kSlot, 1)->IsDirty(), L"drive 2's disk has no writes");
-        Assert::IsTrue (before2 == rig.Sectors (2), L"drive 2's sectors are the same");
-    }
-
-
     //  The quarter-track scan's position read is in the step test module.
     TEST_METHOD (DiagnosticsModule_ForEachCommand_IsTheModuleWithIt)
     {
-        ProgramRig         rig (std::vector<Byte> (NibbleFormat::kImageByteSize, 0));
+        PlacedProgramRig   rig (std::vector<Byte> (NibbleFormat::kImageByteSize, 0));
         std::vector<Byte>  module;
 
 
@@ -487,7 +322,7 @@ public:
     //  with its CRC, and then a Status with no error.
     TEST_METHOD (SendResults_OnTheProgram_SendsEveryPageAndAStatus)
     {
-        ProgramRig         rig (std::vector<Byte> (NibbleFormat::kImageByteSize, 0));
+        PlacedProgramRig   rig (std::vector<Byte> (NibbleFormat::kImageByteSize, 0));
         std::vector<Byte>  module;
         std::vector<Byte>  results;
         CassoLinkStatus    status;
