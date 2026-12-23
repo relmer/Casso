@@ -170,7 +170,8 @@ public:
     static HRESULT  CheckDisks (const MachineStateContents & contents, MachineStateError & outError);
 
     //  An error from its label and detail.
-    static MachineStateError  MakeError (const char * label, const char * detail);
+    static MachineStateError  MakeError        (const char * label, const char * detail);
+    static MachineStateError  MakeUnsavedError (const std::string & path);
 
     //  A file name for a save of machineName taken at time.
     static std::wstring  MakeDefaultFileName (const std::wstring & machineName, const SYSTEMTIME & time);

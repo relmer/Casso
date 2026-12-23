@@ -43,9 +43,9 @@ ImageIdentity BlockDeviceMedia::GetFileIdentity() const
 //
 //  The image is the blocks as they were attached, since the written ones are
 //  in the machine's state. They don't change while the media is in the drive,
-//  so they are packed once. A file another program changed is the exception:
-//  a block not read before comes from the changed file, in the image as in
-//  what the guest reads.
+//  so they are packed once. The exception is a file that wasn't read whole
+//  before another program changed it: a block not read before comes from the
+//  changed file, in the image as in what the guest reads.
 //
 //  Media in memory, and media whose file changed, is saved as having unflushed
 //  writes: the file doesn't have its contents.
@@ -65,7 +65,7 @@ HRESULT BlockDeviceMedia::SaveImage (SavedImage & outImage)
 
     CBREx (isAttached, HRESULT_FROM_WIN32 (ERROR_NOT_READY));
 
-    if (hasChanged)
+    if (hasChanged && !IsWhole())
     {
         m_packed.reset();
     }
@@ -123,6 +123,8 @@ void BlockDeviceMedia::Swap (BlockDeviceMedia & other)
     std::swap (m_retained,       other.m_retained);
     std::swap (m_formerPaths,    other.m_formerPaths);
     std::swap (m_isInMemoryCopy, other.m_isInMemoryCopy);
+    std::swap (m_isUnsaved,      other.m_isUnsaved);
+    std::swap (m_hasNewWrites,   other.m_hasNewWrites);
     std::swap (m_history,        other.m_history);
     std::swap (m_fileIdentity,   other.m_fileIdentity);
     std::swap (m_packed,         other.m_packed);
@@ -315,6 +317,8 @@ HRESULT BlockDeviceMedia::ReturnSavedToFile (IDiskFileIo & fileIo, const WritePr
 
     CBREx (m_isInMemoryCopy, HRESULT_FROM_WIN32 (ERROR_INVALID_STATE));
 
+    m_isUnsaved         = true;
+    m_hasNewWrites      = hasUnflushedWrites;
     protect.userSetting = m_protect.userSetting;
 
     hr = BlockImageFile::Open (fileIo, m_path, file, error);
@@ -425,6 +429,8 @@ HRESULT BlockDeviceMedia::PutOnFile (IDiskFileIo & fileIo, std::unique_ptr<Block
 
     m_source         = std::make_unique<FileBlockSource> (std::move (file), std::move (originals));
     m_isInMemoryCopy = false;
+    m_isUnsaved      = false;
+    m_hasNewWrites   = false;
     m_pathKey        = key;
 
     ReadWhole();
@@ -493,7 +499,7 @@ Error:
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-HRESULT BlockDeviceMedia::FlushOrSaveBeside (IDiskFileIo & fileIo, std::string & outNewPath)
+HRESULT BlockDeviceMedia::FlushOrSaveBeside (IDiskFileIo & fileIo, ImageFlush flush, std::string & outNewPath)
 {
     HRESULT  hr = Flush();
 
@@ -501,7 +507,7 @@ HRESULT BlockDeviceMedia::FlushOrSaveBeside (IDiskFileIo & fileIo, std::string &
 
     outNewPath.clear();
 
-    if (FAILED (hr))
+    if (FAILED (hr) || IsFlushedToNewFile (flush))
     {
         hr = SaveBesideFile (fileIo, outNewPath);
     }
@@ -517,8 +523,8 @@ HRESULT BlockDeviceMedia::FlushOrSaveBeside (IDiskFileIo & fileIo, std::string &
 //
 //  BlockDeviceMedia::MoveToMemory
 //
-//  Blocks the guest never read come from the file as it is now. When they
-//  can't be read, the media is on its file.
+//  Blocks that couldn't be read when the file was attached come from the file
+//  as it is now. When they can't be read, the media is on its file.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -526,6 +532,7 @@ HRESULT BlockDeviceMedia::MoveToMemory (IDiskFileIo & fileIo)
 {
     HRESULT                                   hr         = S_OK;
     bool                                      isAttached = IsAttached();
+    bool                                      hasWrites  = HasPendingWrites();
     bool                                      released   = false;
     ImageIdentity                             identity;
     std::shared_ptr<const std::vector<Byte>>  blocks;
@@ -549,6 +556,8 @@ HRESULT BlockDeviceMedia::MoveToMemory (IDiskFileIo & fileIo)
 
     m_source         = std::make_unique<MemoryBlockSource> (std::move (blocks));
     m_isInMemoryCopy = true;
+    m_isUnsaved      = true;
+    m_hasNewWrites   = hasWrites;
 
     released = ChangeClaim (m_pathKey, false);
     IGNORE_RETURN_VALUE (released, false);

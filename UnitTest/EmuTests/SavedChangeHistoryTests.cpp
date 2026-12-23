@@ -450,6 +450,7 @@ namespace SavedChangeHistoryTests
 
         static constexpr int  kFramesBefore = 24;
         static constexpr int  kFramesAfter  = 24;
+        static constexpr int  kEjectFrames  = 60;
 
 
         //  The points in a session that has a state load, the user's answer to
@@ -1375,11 +1376,6 @@ namespace SavedChangeHistoryTests
 
 
 
-                    if (kind == Drive::HardDisk)
-                    {
-                        rig.GetMedia().SetReadWhole();
-                    }
-
                     rig.Run (kFramesBefore);
                     session.before = rig.GetPosition();
                     rig.Run (1);
@@ -1395,21 +1391,199 @@ namespace SavedChangeHistoryTests
 
                     Assert::AreEqual (start, rig.GetOldest());
                     rig.Seek (session.before);
-
-                    if (kind != Drive::HardDisk)
-                    {
-                        Assert::AreEqual (kOldMark, rig.ReadDisk());
-                    }
+                    Assert::AreEqual (kOldMark, rig.ReadDisk());
 
                     rig.ReplayToLive();
                     Assert::AreEqual (session.endSum, rig.GetChecksum());
-
-                    if (!isKept || kind != Drive::HardDisk)
-                    {
-                        Assert::AreEqual (isKept ? kOldMark : kNewMark, rig.ReadDisk());
-                    }
+                    Assert::AreEqual (isKept ? kOldMark : kNewMark, rig.ReadDisk());
                 }
             }
+        }
+
+
+        //  The load reports the changed file, and the start of history after
+        //  it doesn't report it again. Once the changed file is in, the disk
+        //  from before it is reported when the machine goes on with that disk.
+        TEST_METHOD (AChangedHardDiskFileIsReportedOnce)
+        {
+            Rig                   rig      (Drive::HardDisk, kNewMark);
+            Session               session;
+            std::vector<HRESULT>  returned;
+
+
+
+            rig.shell->GetMachine().GetStorage().SetHardDiskReturnListener ([&returned] (int, int, const std::string &, HRESULT hr) { returned.push_back (hr); });
+
+            LoadState (rig, true, session);
+            Assert::AreEqual<size_t> (0, returned.size(), L"after the load");
+
+            rig.Answer (ChangeAction::ReloadInPlace);
+            rig.Run    (1);
+            Assert::AreEqual<size_t> (0, returned.size(), L"after the answer");
+
+            rig.Seek (session.early);
+            AssertSucceeded (rig.GetController().GetSeeker().OnMachineChanged(), L"OnMachineChanged");
+            Assert::AreEqual<size_t> (1, returned.size(), L"after going on from before the answer");
+            Assert::AreEqual (STG_E_NOTCURRENT, returned[0]);
+        }
+
+
+        //  With no answer to the prompt, another disk goes in the drive. The
+        //  state's disk is in no file, so it is saved to a new one first.
+        TEST_METHOD (AStateDiskInMemoryIsSavedBeforeAnotherReplacesIt)
+        {
+            for (Drive kind : { Drive::HardDisk, Drive::Floppy35 })
+            {
+                Rig                rig     (kind, kNewMark);
+                Session            session;
+                std::vector<Byte>  changed;
+
+
+
+                rig.SetFile (GetOtherPath (kind), kOtherMark);
+
+                LoadState (rig, true, session);
+                changed = rig.io.files[rig.GetPath()];
+
+                rig.shell->GetMachine().GetRunner().StepOne();
+                rig.Insert (GetOtherPath (kind));
+                rig.Run    (kFramesAfter);
+
+                session.end    = rig.GetPosition();
+                session.endSum = rig.GetChecksum();
+
+                Assert::AreEqual (session.writes + 1, rig.io.files.size(), L"the state's disk is in a new file");
+                Assert::IsTrue   (rig.io.files[rig.GetPath()] == changed,  L"the changed file isn't written");
+
+                CheckTravel (rig, session, kOtherMark);
+            }
+        }
+
+
+        //  A 3.5-inch disk that can't be saved stays in the drive when the user
+        //  or the guest ejects it, with its unflushed track on the disk. A
+        //  replay across the eject matches.
+        static void CheckFailedEject (bool isGuest)
+        {
+            Rig      rig     (Drive::Floppy35, kNewMark);
+            Session  session;
+
+
+
+            LoadState (rig, true, session);
+
+            rig.shell->GetMachine().GetRunner().StepOne();
+            WriteTrack (rig.GetSony(), kWriteMark, false);
+            rig.shell->GetMachine().GetDiskStore().NotifyMediaChanged();
+            rig.Run (1);
+
+            rig.io.failNextWrite = true;
+
+            if (isGuest)
+            {
+                Command (rig.GetSony(), kCmdEject);
+                rig.shell->GetMachine().GetDiskStore().NotifyMediaChanged();
+            }
+            else
+            {
+                rig.Dispatch (IDM_FLOPPY35_EJECT, std::format ("{} 0", kDiskSlot));
+            }
+
+            rig.Run (kEjectFrames);
+
+            Assert::IsFalse (rig.io.failNextWrite, L"the save failed");
+            Assert::IsTrue  (rig.GetSony().HasDisk());
+
+            session.end    = rig.GetPosition();
+            session.endSum = rig.GetChecksum();
+
+            CheckTravel (rig, session, kWriteMark);
+        }
+
+
+        TEST_METHOD (AFailedEjectByTheUserKeepsHistory)
+        {
+            CheckFailedEject (false);
+        }
+
+
+        TEST_METHOD (AFailedEjectByTheGuestKeepsHistory)
+        {
+            CheckFailedEject (true);
+        }
+
+
+        //  After a flush fails, the monitor flushes the disk again while the
+        //  guest is writing the next track. A replay across it matches.
+        TEST_METHOD (AFlushRepeatedByTheMonitorKeepsHistory)
+        {
+            Rig                 rig     (Drive::Floppy35, kOldMark);
+            ImageChangeMonitor  monitor (rig.shell->GetMachine().GetStorage());
+            uint64_t            early   = 0;
+
+
+
+            rig.Run (kFramesBefore);
+            early = rig.GetPosition();
+
+            rig.shell->GetMachine().GetRunner().StepOne();
+            rig.io.failNextWrite = true;
+            WriteTrack (rig.GetSony(), kWriteMark);
+            WriteTrack (rig.GetSony(), kLaterWrite, false);
+            rig.shell->GetMachine().GetDiskStore().NotifyMediaChanged();
+            rig.Run (1);
+
+            Assert::IsTrue (rig.GetDrive().HasFlushFailed());
+            monitor.Check (ImageChangeMonitor::kPollMs);
+            monitor.Check (ImageChangeMonitor::kPollMs * 2);
+            Assert::IsFalse  (rig.GetDrive().HasFlushFailed());
+            Assert::AreEqual (kLaterWrite, ReadFile (rig, rig.GetPath()));
+
+            rig.Run  (kFramesAfter);
+            rig.Seek (early);
+            rig.ReplayToLive();
+            Assert::AreEqual (kLaterWrite, rig.ReadDisk());
+        }
+
+
+        //  At exit the history is saved, recording stops, and the disks are
+        //  flushed before the state is saved. The disk has an unflushed track
+        //  in the history, and a flushed one in the state.
+        TEST_METHOD (HistoryLoadsAfterADiskIsFlushedAtExit)
+        {
+            Rig                                        rig      (Drive::Floppy35, kOldMark);
+            Rig                                        target   (Drive::Floppy35, kOtherMark);
+            uint64_t                                   early    = 0;
+            uint64_t                                   resumeAt = 0;
+            std::vector<Byte>                          history;
+            std::vector<Byte>                          state;
+            std::vector<MachineStorage::UnsavedImage>  unsaved;
+            MachineStateError                          error;
+
+
+
+            rig.Run (kFramesBefore);
+            early = rig.GetPosition();
+
+            rig.shell->GetMachine().GetRunner().StepOne();
+            WriteTrack (rig.GetSony(), kWriteMark, false);
+            rig.shell->GetMachine().GetDiskStore().NotifyMediaChanged();
+            rig.Run (1);
+
+            AssertSucceeded (rig.shell->GetHistory().BuildSavedHistory (history, resumeAt), L"BuildSavedHistory");
+            rig.shell->GetHistory().StopRecording();
+            AssertSucceeded (rig.shell->GetMachine().GetStorage().FlushImages (ImageFlush::File, unsaved), L"FlushImages");
+            AssertSucceeded (MachineStateFile::Build (rig.shell->GetMachine(), std::vector<Byte>(), history, state, error), L"Build");
+
+            target.io.files  = rig.io.files;
+            target.io.stamps = rig.io.stamps;
+            target.Load (state);
+            Assert::IsTrue (target.GetOldest() < early, L"the state's history is loaded");
+
+            target.Run  (kFramesAfter);
+            target.Seek (early);
+            target.ReplayToLive();
+            Assert::AreEqual (kWriteMark, target.ReadDisk());
         }
     };
 }

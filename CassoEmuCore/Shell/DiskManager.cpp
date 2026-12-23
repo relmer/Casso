@@ -805,7 +805,8 @@ Disk2AudioSource * DiskManager::FindDriveAudio (int slot, int drive)
 //  a developer iterating on a demo image) is picked up by the next
 //  boot. Used by the Reset and Power Cycle menu commands. A power cycle
 //  reconnects the drives to their mounts without this call, so a disk
-//  with no file behind it is skipped and remains in its drive. Each path is
+//  with no file behind it is skipped and remains in its drive. So does a disk
+//  with a question on screen, since the answer selects its version. Each path is
 //  copied first because the re-mount path goes through Eject + Mount
 //  internally, which transiently blanks the source-path slot.
 //
@@ -831,11 +832,13 @@ void DiskManager::RemountDisks()
     {
         for (int drive = 0; drive < DiskBayTable::kDriveCount; drive++)
         {
-            std::string  path = m_diskStore.GetSourcePath (slot, drive);
+            std::string                path    = m_diskStore.GetSourcePath  (slot, drive);
+            const MountedImageState  * state   = m_diskStore.GetSharedState (slot, drive);
+            bool                       isAsked = state != nullptr && state->IsAskOutstanding();
 
 
 
-            if (!path.empty() && m_machine.GetStorage().FindDiskController (slot) != nullptr)
+            if (!path.empty() && !isAsked && m_machine.GetStorage().FindDiskController (slot) != nullptr)
             {
                 hrMount = MountFloppy (FloppyMedium::FiveQuarterInch, slot, drive, path);
                 IGNORE_RETURN_VALUE (hrMount, S_OK);

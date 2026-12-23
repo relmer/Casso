@@ -29,6 +29,7 @@ void ImageChangeMonitor::Check (int64_t nowMs)
     m_storage.VisitImageDrives ([this, nowMs] (ISavedImageDrive & drive, bool isHardDisk, int slot, int index)
     {
         CheckDrive (drive, isHardDisk, slot, index, nowMs);
+        CheckFlush (drive, isHardDisk, slot, index);
     });
 }
 
@@ -108,6 +109,81 @@ void ImageChangeMonitor::CheckDrive (ISavedImageDrive & drive, bool isHardDisk, 
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  ImageChangeMonitor::CheckFlush
+//
+//  The second flush is for a file another program had open for a moment. The
+//  guest's next write is also followed by a flush.
+//
+//  A 3.5-inch disk's flush changes the drive's state, so history takes a
+//  boundary keyframe after it.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void ImageChangeMonitor::CheckFlush (ISavedImageDrive & drive, bool isHardDisk, int slot, int index)
+{
+    HRESULT        hr       = S_OK;
+    bool           isFailed = drive.HasImage() && drive.HasFlushFailed() && !drive.HasChangedOnHost();
+    RestoredImage  image;
+
+
+
+    auto  found = std::find_if (m_failedFlushes.begin(), m_failedFlushes.end(), [isHardDisk, slot, index] (const FailedFlush & failed)
+    {
+        return failed.isHardDisk == isHardDisk && failed.slot == slot && failed.drive == index;
+    });
+
+    if (found != m_failedFlushes.end() && (!isFailed || found->path != drive.GetImagePath()))
+    {
+        m_failedFlushes.erase (found);
+        found = m_failedFlushes.end();
+    }
+
+    if (!isFailed)
+    {
+        return;
+    }
+
+    if (found == m_failedFlushes.end())
+    {
+        m_failedFlushes.push_back (FailedFlush { isHardDisk, slot, index, drive.GetImagePath(), false });
+        return;
+    }
+
+    if (found->isReported)
+    {
+        return;
+    }
+
+    hr = drive.Flush();
+
+    if (!isHardDisk)
+    {
+        m_storage.NotifyImageChanged();
+    }
+
+    if (SUCCEEDED (hr) || !drive.HasFlushFailed())
+    {
+        return;
+    }
+
+    found->isReported = true;
+
+    image.isHardDisk = isHardDisk;
+    image.slot       = slot;
+    image.drive      = index;
+    image.path       = drive.GetImagePath();
+    image.file       = RestoredImageFile::NotWritten;
+    image.found      = ChangeFound::WhileRunning;
+
+    m_storage.ReportImage (image);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  ImageChangeMonitor::Report
 //
 //  With its file gone, the disk is on it, so it goes on from there if the file
@@ -149,7 +225,8 @@ void ImageChangeMonitor::Report (ISavedImageDrive & drive, const Change & change
         }
         else
         {
-            image.file = RestoredImageFile::Changed;
+            image.file    = RestoredImageFile::Changed;
+            image.isMixed = !isWhole;
         }
 
         if (SUCCEEDED (hr) && !isWhole)

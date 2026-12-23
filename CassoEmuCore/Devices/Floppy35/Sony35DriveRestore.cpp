@@ -4,6 +4,7 @@
 
 #include "Core/StateReader.h"
 #include "Core/StateWriter.h"
+#include "Devices/Disk/ChangePrompt.h"
 #include "Devices/Disk/DiskImage.h"
 #include "Devices/Disk/IDiskFileIo.h"
 #include "Devices/Disk/PreservedCopy.h"
@@ -242,15 +243,19 @@ HRESULT Sony35Drive::ReturnSavedToFile (IDiskFileIo & fileIo, const WriteProtect
     CBREx (hasDisk, HRESULT_FROM_WIN32 (ERROR_NOT_READY));
 
     m_offFileId = m_mediaId;
+    m_fileIo    = &fileIo;
 
-    hr = m_disk->Flush (m_tracks, m_dirty);
+    SetUnsaved (hasUnflushedWrites);
+
+    hr = PutTracks();
     CHR (hr);
 
     hr = m_disk->ReturnSavedToFile (fileIo, hostProtect, hasUnflushedWrites);
     CHR (hr);
 
+    ClearUnsaved();
+
     m_offFileId   = kNoMediaId;
-    m_fileIo      = &fileIo;
     m_fileVersion = m_fileVersions->Open (fileIo, GetImagePath());
 
 Error:
@@ -348,7 +353,7 @@ HRESULT Sony35Drive::SaveToFile (IDiskFileIo & fileIo, const std::string & path,
 
     //  Tracks written since the last flush. A disk on a file that changed
     //  takes them and doesn't write the file, which is the failure here.
-    hr = m_disk->Flush (m_tracks, m_dirty);
+    hr = PutTracks();
     IGNORE_RETURN_VALUE (hr, S_OK);
 
     hrSave = m_disk->SaveToNewFile (fileIo, path);
@@ -373,6 +378,8 @@ HRESULT Sony35Drive::SaveToFile (IDiskFileIo & fileIo, const std::string & path,
         m_fileVersions->Close (fileIo, oldPath, true);
     }
 
+    ClearUnsaved();
+
     m_offFileId   = kNoMediaId;
     m_fileIo      = &fileIo;
     m_fileVersion = m_fileVersions->Open (fileIo, path);
@@ -391,9 +398,10 @@ Error:
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-HRESULT Sony35Drive::FlushOrSaveBeside (IDiskFileIo & fileIo, std::string & outNewPath)
+HRESULT Sony35Drive::FlushOrSaveBeside (IDiskFileIo & fileIo, ImageFlush flush, std::string & outNewPath)
 {
-    HRESULT  hr = S_OK;
+    HRESULT  hr        = S_OK;
+    bool     isNewFile = false;
 
 
 
@@ -401,9 +409,10 @@ HRESULT Sony35Drive::FlushOrSaveBeside (IDiskFileIo & fileIo, std::string & outN
 
     BAIL_OUT_IF (!HasDisk(), S_OK);
 
-    hr = m_disk->Flush (m_tracks, m_dirty);
+    hr        = PutTracks();
+    isNewFile = (FAILED (hr) && !m_disk->IsInMemory()) || IsFlushedToNewFile (flush);
 
-    if (FAILED (hr) && !m_disk->IsInMemory())
+    if (isNewFile)
     {
         hr = SaveBesideFile (fileIo, outNewPath);
     }
@@ -426,9 +435,10 @@ Error:
 
 HRESULT Sony35Drive::MoveToMemory (IDiskFileIo & fileIo)
 {
-    HRESULT      hr      = S_OK;
-    bool         hasDisk = HasDisk();
-    std::string  path    = GetImagePath();
+    HRESULT      hr        = S_OK;
+    bool         hasDisk   = HasDisk();
+    bool         hasWrites = HasPendingWrites();
+    std::string  path      = GetImagePath();
 
 
 
@@ -441,7 +451,9 @@ HRESULT Sony35Drive::MoveToMemory (IDiskFileIo & fileIo)
     m_fileVersions->Close (fileIo, path, true);
     m_offFileId = m_mediaId;
 
-    hr = m_disk->Flush (m_tracks, m_dirty);
+    SetUnsaved (hasWrites);
+
+    hr = PutTracks();
     CHR (hr);
 
 Error:
@@ -456,26 +468,35 @@ Error:
 //
 //  Sony35Drive::ReplaceDisk
 //
-//  With history on, the insert puts the earlier disk in the history, and a
-//  failure takes it back from there. After a success, the user has
-//  picked the changed file, and the earlier disk goes to a new file if the
-//  machine goes on from before the change.
+//  The disk's writes that are in no file go to a new one first. With history
+//  on, the disk then goes in the history, and a failure takes it back from
+//  there and puts it back on its file, if it was on one. After a success, the
+//  user has picked the changed file, and the earlier disk goes to a new file
+//  if the machine goes on from before the change.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 HRESULT Sony35Drive::ReplaceDisk (IDiskFileIo & fileIo, const std::string & path, const WriteProtectInfo & hostProtect, std::wstring & outError)
 {
-    HRESULT   hr         = S_OK;
-    HRESULT   hrSeat     = S_OK;
-    uint64_t  mediaId    = m_mediaId;
-    bool      hasHistory = GetHistoryPosition().has_value();
+    HRESULT      hr         = S_OK;
+    HRESULT      hrSeat     = S_OK;
+    uint64_t     mediaId    = m_mediaId;
+    bool         hasHistory = GetHistoryPosition().has_value();
+    std::string  oldPath    = GetImagePath();
+    std::string  newPath;
+    std::string  movedPath;
 
 
 
-    hr = FlushDisk (false);
-    CHR (hr);
+    hr = FlushOrSaveBeside (fileIo, ImageFlush::Writes, newPath);
+    CHRF (hr, outError = ChangePrompt::FormatNotChanged (oldPath));
 
-    if (!hasHistory)
+    if (hasHistory)
+    {
+        hr = RemoveDisk();
+        CHR (hr);
+    }
+    else
     {
         BeginRestore();
     }
@@ -485,6 +506,12 @@ HRESULT Sony35Drive::ReplaceDisk (IDiskFileIo & fileIo, const std::string & path
     if (FAILED (hr) && hasHistory)
     {
         hrSeat = SeatDisk (mediaId);
+
+        if (SUCCEEDED (hrSeat))
+        {
+            hrSeat = ReturnToFile (fileIo, movedPath);
+        }
+
         IGNORE_RETURN_VALUE (hrSeat, S_OK);
     }
     else if (FAILED (hr))
@@ -495,6 +522,13 @@ HRESULT Sony35Drive::ReplaceDisk (IDiskFileIo & fileIo, const std::string & path
     {
         CommitRestore();
         m_offFileId = kNoMediaId;
+    }
+
+    newPath = movedPath.empty() ? newPath : movedPath;
+
+    if (!newPath.empty() && m_onMove)
+    {
+        m_onMove (oldPath, newPath, FAILED (hr));
     }
 
     CHR (hr);

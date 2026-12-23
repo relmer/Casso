@@ -453,6 +453,13 @@ void ShellDisks::HandleMountCompletion (const MountCompletion & completion)
         IGNORE_RETURN_VALUE (handedOff, true);
     }
 
+    //  The flush of the disk in the drive reported its failure, and the file to
+    //  insert is good.
+    if (completion.diagnosis.failure == MountFailure::NotSaved && replyTo == nullptr)
+    {
+        return;
+    }
+
     RecordRecentDisk (fs::path (completion.path).wstring(), completion.result);
 
     if (SUCCEEDED (completion.result))
@@ -1200,7 +1207,7 @@ void ShellDisks::InstallChangeReporting()
     //  dialog, so a floppy notice's buttons do nothing more. A hard disk's
     //  lost-file notice has one button, Save as, which runs
     //  m_changeBannerAction after the strip closes. Dismissing it and its
-    //  countdown running out are the same thing.
+    //  countdown running out are the same thing. Another disk's notice is next.
     m_changeBanner.SetOnAction ([this] (size_t index)
     {
         std::function<void()>  action = m_changeBannerAction;
@@ -1215,11 +1222,24 @@ void ShellDisks::InstallChangeReporting()
         {
             action();
         }
+
+        ShowLostImage();
     });
 
     m_changeBanner.SetOnDismiss ([this] ()
     {
+        LostImageQueue::Image  lost;
+
+
+
+        if (m_isLostImageShown)
+        {
+            lost = m_lostImages.GetFirst();
+            m_lostImages.Remove (lost.isHardDisk, lost.slot, lost.drive);
+        }
+
         HideChangeBanner();
+        ShowLostImage();
     });
 
     return;
@@ -1356,6 +1376,7 @@ void ShellDisks::ShowChangeBanner (const ChangeNotice & notice)
     m_changeBanner.SetDismissible (dismissible);
 
     m_changeBannerAction = nullptr;
+    m_isLostImageShown   = false;
 
     //  RE-ARMED ON EVERY CHANGE, not only the first. A later change re-words
     //  the strip already on screen, and a countdown left running from the
@@ -1640,6 +1661,7 @@ void ShellDisks::HideChangeBanner()
 {
     m_changeBanner.SetVisible (false);
     m_changeBannerHideAtMs = 0;
+    m_isLostImageShown     = false;
 
     m_shell.m_chrome->ReflowChromeForChangeBand();
 
@@ -1700,6 +1722,7 @@ void ShellDisks::ExpireChangeBannerIfDue()
     if (now >= m_changeBannerHideAtMs)
     {
         HideChangeBanner();
+        ShowLostImage();
     }
 
     return;
@@ -2392,6 +2415,7 @@ void ShellDisks::ReportFloppy35Mount (const FloppyMountReport & report)
 {
     if (SUCCEEDED (report.result))
     {
+        RemoveLostImage   (false, report.slot, report.drive);
         RecordKnownFolder (report.path);
         return;
     }
@@ -2488,8 +2512,13 @@ void ShellDisks::EjectFloppy35 (int slot, int drive)
         return;
     }
 
+    //  A failure is reported through the image listener.
     hr = m_shell.m_machine.GetStorage().EjectFloppy35 (slot, drive);
-    IGNORE_RETURN_VALUE (hr, S_OK);
+
+    if (SUCCEEDED (hr))
+    {
+        ReportImageSaved (false, slot, drive);
+    }
 }
 
 
@@ -2620,22 +2649,29 @@ HRESULT ShellDisks::AttachHardDisk (int slot, int drive, const std::string & pat
 //
 //  SaveImageAs
 //
-//  CPU thread. An image that isn't saved is reported in a notice and stays
-//  in memory. A saved hard disk is posted to the UI thread to be saved with
-//  the machine.
+//  CPU thread. An image that isn't saved is reported in a notice, and the
+//  infobar about it is up again. A saved hard disk is posted to the UI thread
+//  to be saved with the machine.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 HRESULT ShellDisks::SaveImageAs (bool isHardDisk, int slot, int drive, const std::string & path)
 {
-    std::wstring  error;
-    HRESULT       hr    = m_shell.m_machine.GetStorage().SaveImageAs (isHardDisk, slot, drive, path, error);
+    MachineStorage    & storage = m_shell.m_machine.GetStorage();
+    ISavedImageDrive  * lost    = storage.FindImageDrive (isHardDisk, slot, drive);
+    std::wstring        error;
+    HRESULT             hr      = storage.SaveImageAs (isHardDisk, slot, drive, path, error);
 
 
 
     if (FAILED (hr))
     {
         m_shell.m_chrome->PostNotice (error.empty() ? std::format (L"\"{}\" couldn't be saved.", GetUtf8FileName (path)) : error);
+
+        if (lost != nullptr && lost->IsInMemory())
+        {
+            ReportImageInMemory (isHardDisk, slot, drive, lost->GetImagePath());
+        }
     }
     else
     {
@@ -2656,20 +2692,82 @@ HRESULT ShellDisks::SaveImageAs (bool isHardDisk, int slot, int drive, const std
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  ShowLostImageBanner
-//
-//  The band is up until it is dismissed or its button is pressed: changes
-//  to the image are lost when Casso closes, unless it is saved.
+//  ShellDisks::OnLostImage
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void ShellDisks::ShowLostImageBanner (const HardDiskImageChange & lost)
+void ShellDisks::OnLostImage (const HardDiskImageChange & lost)
 {
-    std::wstring  name = GetUtf8FileName (lost.path);
+    if (lost.slot < 0)
+    {
+        m_lostImages.Clear();
+
+        if (m_isLostImageShown)
+        {
+            HideChangeBanner();
+        }
+    }
+    else if (lost.path.empty())
+    {
+        RemoveLostImage (lost.isHardDisk, lost.slot, lost.drive);
+    }
+    else
+    {
+        m_lostImages.Add ({ lost.isHardDisk, lost.slot, lost.drive, lost.path });
+        ShowLostImage();
+    }
+}
 
 
 
-    m_changeBanner.SetText        (std::format (L"\"{}\" couldn't be reopened, so changes made to it from here on are lost when Casso closes unless you save it to a new file.", name));
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ShellDisks::RemoveLostImage
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void ShellDisks::RemoveLostImage (bool isHardDisk, int slot, int drive)
+{
+    bool  isRemoved = m_lostImages.Remove (isHardDisk, slot, drive);
+
+
+
+    if (isRemoved && m_isLostImageShown)
+    {
+        HideChangeBanner();
+        ShowLostImage();
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ShellDisks::ShowLostImage
+//
+//  The band is about the first disk in the queue until it is dismissed or its
+//  button is pressed.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void ShellDisks::ShowLostImage()
+{
+    LostImageQueue::Image  lost;
+
+
+
+    if (m_lostImages.IsEmpty())
+    {
+        return;
+    }
+
+    lost = m_lostImages.GetFirst();
+
+    m_changeBanner.SetText        (std::format (L"\"{}\" couldn't be reopened, so changes to it are in memory only. Save it to a new file to keep them.", GetUtf8FileName (lost.path)));
     m_changeBanner.SetActions     ({ std::wstring (L"Save as...") });
     m_changeBanner.SetDismissible (true);
 
@@ -2680,6 +2778,7 @@ void ShellDisks::ShowLostImageBanner (const HardDiskImageChange & lost)
 
     m_changeBannerHideAtMs = 0;
     m_changeBannerTickMs   = ChangeBannerNowMs();
+    m_isLostImageShown     = true;
 
     m_changeBanner.SetVisible (true);
     m_shell.m_chrome->ReflowChromeForChangeBand();
@@ -2691,14 +2790,14 @@ void ShellDisks::ShowLostImageBanner (const HardDiskImageChange & lost)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  SaveLostImage
+//  ShellDisks::SaveLostImage
 //
-//  When the picker is canceled, nothing is written and the image is in
-//  memory.
+//  When the picker is canceled, nothing is written, and the disk isn't removed
+//  from the queue. A failed save reports the disk again.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void ShellDisks::SaveLostImage (const HardDiskImageChange & lost)
+void ShellDisks::SaveLostImage (const LostImageQueue::Image & lost)
 {
     std::wstring  chosen;
 
@@ -2706,6 +2805,8 @@ void ShellDisks::SaveLostImage (const HardDiskImageChange & lost)
 
     if (AskWhereToSaveLostDisk (lost.path, chosen, lost.isHardDisk ? LostDiskKind::HardDisk : LostDiskKind::Floppy35))
     {
+        m_lostImages.Remove (lost.isHardDisk, lost.slot, lost.drive);
+
         m_shell.PostCommand (IDM_HARDDISK_SAVE_AS,
                              std::format ("{} {} {} {}", lost.isHardDisk ? 1 : 0, lost.slot, lost.drive, TextEncoding::WideToUtf8 (chosen)));
     }

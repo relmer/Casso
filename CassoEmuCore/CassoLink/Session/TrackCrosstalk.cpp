@@ -24,7 +24,7 @@ bool TrackCrosstalk::IsReadOf (std::span<const uint8_t> position, std::span<cons
 {
     std::vector<Field>  mine;
     std::vector<Field>  theirs;
-    std::vector<bool>   noise;
+    std::vector<Byte>   noise;
     Match               match;
     Match               missing;
     bool                isRead  = false;
@@ -249,13 +249,15 @@ std::vector<uint64_t> TrackCrosstalk::ListWindows (std::span<const uint8_t> bits
 //  TrackCrosstalk::FindNoise
 //
 //  Whether each bit of a stream is in a run of kNoiseZeros zero bits or more,
-//  which a stream has where the drive reads noise.
+//  which a stream has where the drive reads noise: 1 for one that is. The
+//  marks in this class are bytes, as each element of a std::vector<bool>
+//  takes several calls in a Debug build.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-std::vector<bool> TrackCrosstalk::FindNoise (std::span<const uint8_t> bits)
+std::vector<Byte> TrackCrosstalk::FindNoise (std::span<const uint8_t> bits)
 {
-    std::vector<bool>  noise (bits.size(), false);
+    std::vector<Byte>  noise (bits.size(), 0);
     size_t             zeros = 0;
 
 
@@ -266,7 +268,7 @@ std::vector<bool> TrackCrosstalk::FindNoise (std::span<const uint8_t> bits)
 
         for (size_t back = 0; zeros >= kNoiseZeros && back < (zeros == kNoiseZeros ? zeros : 1); back++)
         {
-            noise[(at - back) % bits.size()] = true;
+            noise[(at - back) % bits.size()] = 1;
         }
     }
 
@@ -285,20 +287,22 @@ std::vector<bool> TrackCrosstalk::FindNoise (std::span<const uint8_t> bits)
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-size_t TrackCrosstalk::GetLongest (const std::vector<bool> & marked)
+size_t TrackCrosstalk::GetLongest (const std::vector<Byte> & marked)
 {
-    size_t  longest = 0;
-    size_t  run     = 0;
+    const Byte  * marks   = marked.data();
+    size_t        count   = marked.size();
+    size_t        longest = 0;
+    size_t        run     = 0;
 
 
 
-    for (size_t at = 0; at < 2 * marked.size(); at++)
+    for (size_t at = 0; at < 2 * count; at++)
     {
-        run     = marked[at % marked.size()] ? run + 1 : 0;
-        longest = std::max (longest, run);
+        run     = marks[at % count] != 0 ? run + 1 : 0;
+        longest = run > longest ? run : longest;
     }
 
-    return std::min (longest, marked.size());
+    return std::min (longest, count);
 }
 
 
@@ -314,11 +318,11 @@ size_t TrackCrosstalk::GetLongest (const std::vector<bool> & marked)
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-TrackCrosstalk::Match TrackCrosstalk::FindBits (std::span<const uint8_t> bits, const std::vector<bool> & noise, const std::vector<uint64_t> & windows)
+TrackCrosstalk::Match TrackCrosstalk::FindBits (std::span<const uint8_t> bits, const std::vector<Byte> & noise, const std::vector<uint64_t> & windows)
 {
     size_t             count  = bits.size();
-    std::vector<bool>  starts (count, false);     // a window the other stream has starts at the bit
-    std::vector<bool>  others (count, false);     // neither noise nor found
+    std::vector<Byte>  starts (count, 0);         // a window the other stream has starts at the bit
+    std::vector<Byte>  others (count, 0);         // neither noise nor found
     uint64_t           window = 0;
     size_t             left   = 0;                // the bits left of the last window found
     size_t             live   = 0;
@@ -333,7 +337,7 @@ TrackCrosstalk::Match TrackCrosstalk::FindBits (std::span<const uint8_t> bits, c
 
         if (at + 1 >= kWindowBits)
         {
-            starts[at + 1 - kWindowBits] = std::binary_search (windows.begin(), windows.end(), window);
+            starts[at + 1 - kWindowBits] = HasWindow (windows, window) ? 1 : 0;
         }
     }
 
@@ -343,15 +347,15 @@ TrackCrosstalk::Match TrackCrosstalk::FindBits (std::span<const uint8_t> bits, c
         size_t  bit     = at % count;
         bool    isFound = false;
 
-        left    = starts[bit] ? kWindowBits : left;
+        left    = starts[bit] != 0 ? kWindowBits : left;
         isFound = left > 0;
         left   -= isFound ? 1 : 0;
 
-        if (at >= count && !noise[bit])
+        if (at >= count && noise[bit] == 0)
         {
             live++;
             found       += isFound ? 1 : 0;
-            others[bit]  = !isFound;
+            others[bit]  = isFound ? 0 : 1;
         }
     }
 
@@ -359,4 +363,44 @@ TrackCrosstalk::Match TrackCrosstalk::FindBits (std::span<const uint8_t> bits, c
     match.longest = GetLongest (others);
 
     return match;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  TrackCrosstalk::HasWindow
+//
+//  Whether sorted windows contain one, by a binary search. It is called for
+//  each bit of a stream, and std::binary_search makes several calls for each
+//  step in a Debug build.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool TrackCrosstalk::HasWindow (const std::vector<uint64_t> & windows, uint64_t window)
+{
+    const uint64_t  * sorted = windows.data();
+    size_t            count  = windows.size();
+    size_t            low    = 0;
+    size_t            high   = count;
+
+
+
+    while (low < high)
+    {
+        size_t  middle = low + (high - low) / 2;
+
+        if (sorted[middle] < window)
+        {
+            low = middle + 1;
+        }
+        else
+        {
+            high = middle;
+        }
+    }
+
+    return low < count && sorted[low] == window;
 }

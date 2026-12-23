@@ -304,7 +304,8 @@ HRESULT EmulatorShell::LoadMachineStateBytes (
         m_isLoadingStateSwitch = true;
         hr = m_machineManager->SwitchMachine (contents.machineName, isOtherCards ? savedCards : std::string());
         m_isLoadingStateSwitch = false;
-        CHRF (hr, outError = MachineStateFile::MakeError ("machine not opened", "The machine that saved the state could not be opened with the cards it was saved with."));
+        CHRF (hr, outError = m_unsavedAtSwitch.empty() ? MachineStateFile::MakeError ("machine not opened", "The machine that saved the state could not be opened with the cards it was saved with.")
+                                                       : MachineStateFile::MakeUnsavedError (m_unsavedAtSwitch));
 
         isSwitched = true;
     }
@@ -546,7 +547,7 @@ bool EmulatorShell::IsAutoStateEnabled() const
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void EmulatorShell::SaveAutoState (bool isExiting)
+bool EmulatorShell::SaveAutoState (bool isExiting)
 {
     HRESULT                hr         = S_OK;
     std::filesystem::path  path       = GetAutoStatePath();
@@ -556,6 +557,7 @@ void EmulatorShell::SaveAutoState (bool isExiting)
     std::vector<Byte>      thumbnail;
     std::vector<Byte>      history;
     MachineStateError      error;
+    bool                   isSaved    = false;
 
 
 
@@ -588,6 +590,8 @@ void EmulatorShell::SaveAutoState (bool isExiting)
     hr = isExiting ? m_stateSave->WriteAtExit (path, thumbnail, history, error) : m_stateSave->Write (path, thumbnail, history, error);
     CHR (hr);
 
+    isSaved = true;
+
 Error:
     if (FAILED (hr) && isExiting)
     {
@@ -598,7 +602,102 @@ Error:
         m_chrome->PostNotice (FormatStateError (L"saved", error));
     }
 
-    return;
+    return isSaved;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SaveAtExit
+//
+//  The disks are flushed before the state is saved, so it has the disk's new
+//  file when a changed file sends the disk to one. The machine is quiet: the
+//  CPU thread has stopped. A state has the writes of a disk that couldn't be
+//  flushed, so the user picks a file for that disk only when no state is saved.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void EmulatorShell::SaveAtExit()
+{
+    std::vector<MachineStorage::UnsavedImage>  unsaved;
+    bool                                       isSaved = false;
+
+
+
+    m_disks->FlushImagesAtExit (ImageFlush::File, unsaved);
+
+    isSaved = SaveAutoState (true);
+
+    if (isSaved)
+    {
+        m_disks->ReportUnsavedAtExit (unsaved);
+    }
+    else
+    {
+        m_disks->FlushImagesAtExit       (ImageFlush::Whole, unsaved);
+        m_disks->SaveUnsavedImagesAtExit (unsaved);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SaveBeforeSwitch
+//
+//  The history of the machine being replaced ends here, which also lets the
+//  flush write. With a state saved, no write is lost when a disk can't be
+//  flushed, so the switch goes ahead. A disk with a recovery copy counts as
+//  saved.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT EmulatorShell::SaveBeforeSwitch (bool isRebuild)
+{
+    HRESULT      hr           = S_OK;
+    HRESULT      hrImages     = S_OK;
+    bool         isStateSaved = !isRebuild && SaveAutoState();
+    std::string  unsaved;
+
+
+
+    m_unsavedAtSwitch.clear();
+    m_isAutoStateReplaceApproved = false;
+
+    m_debugger->GetHistory().StopRecording();
+
+    hr       = m_machine.GetDiskStore().GetFlusher().FlushAllForReplace (m_unsavedAtSwitch);
+    hrImages = m_disks->FlushImages (isStateSaved, unsaved);
+
+    if (SUCCEEDED (hr))
+    {
+        hr                = hrImages;
+        m_unsavedAtSwitch = unsaved;
+    }
+
+    if (isStateSaved)
+    {
+        hr = S_OK;
+        m_unsavedAtSwitch.clear();
+    }
+
+    if (FAILED (hr))
+    {
+        m_debugger->GetHistory().StartRecording();
+    }
+
+    // A failed load of a state reports the disk in its error.
+    if (FAILED (hr) && !m_isLoadingStateSwitch)
+    {
+        m_chrome->PostNotice (std::format (L"\"{}\" has changes that couldn't be saved, so the machine wasn't changed.", TextEncoding::Utf8ToWide (fs::path (m_unsavedAtSwitch).filename().string())));
+    }
+
+    return hr;
 }
 
 
@@ -721,7 +820,8 @@ void EmulatorShell::ResumeAutoState (bool isStartup)
         m_isLoadingStateSwitch = true;
         hr = m_machineManager->SwitchMachine (m_machine.GetCurrentMachineName(), savedCards);
         m_isLoadingStateSwitch = false;
-        CHRF (hr, error = MachineStateFile::MakeError ("machine not opened", "The machine could not be built with the cards it was saved with."));
+        CHRF (hr, error = m_unsavedAtSwitch.empty() ? MachineStateFile::MakeError ("machine not opened", "The machine could not be built with the cards it was saved with.")
+                                                    : MachineStateFile::MakeUnsavedError (m_unsavedAtSwitch));
 
         m_debugger->GetHistory().StopRecording();
     }

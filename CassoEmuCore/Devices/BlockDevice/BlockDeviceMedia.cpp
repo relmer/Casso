@@ -363,7 +363,10 @@ void BlockDeviceMedia::Release()
     m_formerPaths.clear();
     m_packed.reset();
 
+    m_hasFlushFailed = false;
     m_isInMemoryCopy = false;
+    m_isUnsaved      = false;
+    m_hasNewWrites   = false;
     m_history        = {};
     m_fileIdentity   = {};
 }
@@ -423,6 +426,8 @@ void BlockDeviceMedia::MoveToRetained()
 
     kept.fileIdentity = m_fileIdentity;
     kept.packed       = std::move (m_packed);
+    kept.isUnsaved    = m_isUnsaved;
+    kept.hasNewWrites = m_hasNewWrites;
 
     m_retained.push_back (std::move (kept));
 
@@ -432,7 +437,10 @@ void BlockDeviceMedia::MoveToRetained()
     m_pathKey.clear();
     m_blockCount = 0;
     m_protect        = {};
+    m_hasFlushFailed = false;
     m_isInMemoryCopy = false;
+    m_isUnsaved      = false;
+    m_hasNewWrites   = false;
     m_history        = {};
     m_fileIdentity   = {};
     m_packed.reset();
@@ -451,6 +459,10 @@ void BlockDeviceMedia::MoveToRetained()
 //  The attach that replaced the media Retain moved has succeeded. The
 //  media's blocks go to memory, as a retired floppy's do, so a state from
 //  before the attach loads after the file is deleted too.
+//
+//  Media that was only in memory was replaced by the user's choice. If the
+//  machine goes on from before the attach, ReturnToFile runs for it, and a
+//  failure is reported again.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -480,6 +492,7 @@ HRESULT BlockDeviceMedia::CommitRetain()
 
     m_retained.back().source     = std::make_unique<MemoryBlockSource> (std::move (blocks));
     m_retained.back().isInMemory = true;
+    m_retained.back().isUnsaved  = false;
     m_retained.back().written.clear();
 
 Error:
@@ -548,6 +561,8 @@ void BlockDeviceMedia::SeatRetainedAt (size_t index)
 
         outgoing.fileIdentity = m_fileIdentity;
         outgoing.packed       = std::move (m_packed);
+        outgoing.isUnsaved    = m_isUnsaved;
+        outgoing.hasNewWrites = m_hasNewWrites;
 
         m_retained.push_back (std::move (outgoing));
     }
@@ -559,6 +574,8 @@ void BlockDeviceMedia::SeatRetainedAt (size_t index)
     m_blockCount     = seat.blockCount;
     m_protect        = seat.protect;
     m_isInMemoryCopy = seat.isInMemory;
+    m_isUnsaved      = seat.isUnsaved;
+    m_hasNewWrites   = seat.hasNewWrites;
     m_history        = std::move (seat.history);
     m_fileIdentity   = seat.fileIdentity;
     m_packed         = std::move (seat.packed);
@@ -1496,6 +1513,12 @@ HRESULT BlockDeviceMedia::ReturnToFile (IDiskFileIo & fileIo)
     CHR (hr);
 
 Error:
+    if (FAILED (hr))
+    {
+        m_isUnsaved    = true;
+        m_hasNewWrites = true;
+    }
+
     return hr;
 }
 
@@ -1665,6 +1688,8 @@ HRESULT BlockDeviceMedia::MoveToFile (std::unique_ptr<BlockImageFile> file)
 
     m_source         = std::move (source);
     m_isInMemoryCopy = false;
+    m_isUnsaved      = false;
+    m_hasNewWrites   = false;
 
     ReadWhole();
 
@@ -1768,6 +1793,7 @@ HRESULT BlockDeviceMedia::WriteBlock (uint32_t block, std::span<const Byte> byte
     CHR (hr);
 
     m_written[block] = std::make_shared<const std::vector<Byte>> (bytes.begin(), bytes.end());
+    m_hasNewWrites   = m_isUnsaved;
     m_changes++;
     m_history.version++;
 
@@ -1800,7 +1826,9 @@ HRESULT BlockDeviceMedia::Flush()
 
 
 
-    if (FAILED (hr) && hr != HRESULT_FROM_WIN32 (ERROR_FILE_INVALID))
+    m_hasFlushFailed = FAILED (hr) && hr != HRESULT_FROM_WIN32 (ERROR_FILE_INVALID);
+
+    if (m_hasFlushFailed)
     {
         hrAgain = m_source->RestoreWritten (m_written);
         IGNORE_RETURN_VALUE (hrAgain, S_OK);
@@ -1824,16 +1852,11 @@ HRESULT BlockDeviceMedia::Flush()
 
 void BlockDeviceMedia::ReadWhole()
 {
-    HRESULT            hr = S_OK;
-    std::vector<Byte>  blocks;
+    HRESULT  hr = m_source->ReadAll();
 
 
 
-    if (m_isReadWhole)
-    {
-        hr = m_source->CopyAttachedBlocks (blocks);
-        IGNORE_RETURN_VALUE (hr, S_OK);
-    }
+    IGNORE_RETURN_VALUE (hr, S_OK);
 }
 
 

@@ -75,7 +75,7 @@ public:
         {
             for (const char * path : { kDrive1, kDrive2 })
             {
-                std::vector<Byte>  volume = MakeVolume (path == kDrive1 ? "ONE" : "TWO");
+                std::vector<Byte>  volume = MakeVolume (std::string_view (path) == kDrive1 ? "ONE" : "TWO");
 
                 io.files[path]  = volume;
                 io.stamps[path] = FileStamp { volume.size(), 1 };

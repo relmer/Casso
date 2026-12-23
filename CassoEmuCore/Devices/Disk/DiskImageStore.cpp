@@ -1,6 +1,7 @@
 #include "Pch.h"
 
 #include "Devices/Disk/DiskImageStore.h"
+#include "Core/TextEncoding.h"
 #include "Devices/Disk/ImageClassifier.h"
 #include "Devices/Disk/Store/DiskSourceFormat.h"
 #include "Machines/Apple2/Common/WozLoader.h"
@@ -81,7 +82,8 @@ Error:
 //  LoadIntoBay
 //
 //  Replaces a bay's image with one loaded from bytes, flushing the old one
-//  first. When the loader cannot load the bytes, the bay ends empty.
+//  first. When the flush fails, the bay has the old image and its writes. When
+//  the loader cannot load the bytes, the bay ends empty.
 //
 //  THE OLD IMAGE IS FREED BEFORE THE LOAD, so a bay that had a disk and ends
 //  empty calls the bay-change sink with Ejected. Without that call, a
@@ -138,8 +140,15 @@ HRESULT DiskImageStore::LoadIntoBay (
         //  before the path changes; Mount watches the new one on success.
         if (wasMounted)
         {
-            hr = m_flusher.FlushEntry (entry, FlushMoment::Replacing);
-            IGNORE_RETURN_VALUE (hr, S_OK);
+            hr = m_flusher.FlushBeforeReplace (entry);
+
+            if (FAILED (hr))
+            {
+                outDiagnosis.failure = MountFailure::NotSaved;
+                outDiagnosis.problem = TextEncoding::WideToNarrow (ChangePrompt::FormatNotChanged (entry.path));
+            }
+
+            CHR (hr);
 
             m_watches.EndWatching (slot, drive);
             RetireBay (entry);

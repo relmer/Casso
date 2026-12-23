@@ -1698,7 +1698,7 @@ namespace DebuggerTests
 
             RunTo (rig.base.machine, kAttachAt);
             rig.Attach();
-            rig.base.machine.GetRunner().RunCycles (KeyframeSettings::kFrameCycles * 60);
+            rig.base.machine.GetRunner().RunCycles (KeyframeSettings::kFrameCycles * 24);
             rig.Drain();
 
             forkAt = (rig.controller.GetSeeker().GetOldestPosition() + rig.base.machine.GetRunner().GetPosition()) / 2;
@@ -1709,7 +1709,7 @@ namespace DebuggerTests
             hr = rig.controller.GetSeeker().OnMachineChanged();
             AssertSucceeded (hr, L"OnMachineChanged forks");
 
-            rig.base.machine.GetRunner().RunCycles (KeyframeSettings::kFrameCycles * 30);
+            rig.base.machine.GetRunner().RunCycles (KeyframeSettings::kFrameCycles * 12);
             rig.Drain();
 
             rig.controller.GetKeyframes().GetArena().GetBranches (branches);
@@ -1720,6 +1720,7 @@ namespace DebuggerTests
 
             rig.Drain();
 
+            Assert::IsTrue (rig.history.GetCopies().GetCount() > 1, L"copies on the new path");
             Assert::IsTrue (AreCopiesAtKeyframes (rig), L"no copy off the new path");
         }
 

@@ -15,8 +15,9 @@
     one and test in the other. A mix of old and new jobs never has more than two
     running.
 
-    Two full jobs at once commit about 75 GB, so a machine with less memory than
-    $kTwoSlotMemory has one slot.
+    A machine has one slot when it has less memory than $kTwoSlotMemory, or when
+    its commit limit, which is memory plus page files, is too low for two builds
+    that peak at the same time.
 
     A lane is a folder of ticket files and a lock file, in the folder that
     CASSO_JOB_LANES is set to. Windows deletes a ticket and releases a lock when
@@ -26,8 +27,9 @@
 
 $kTwoSlotMemory = 64GB
 
-#  One full job commits up to about 38 GB.
-$kJobCommit = 40GB
+#  The most that one build is expected to commit. A build measured on 2026-12-23
+#  reached 58 GB, mostly precompiled headers that each cl.exe reserves in full.
+$kJobCommit = 75GB
 
 
 
@@ -164,7 +166,9 @@ function Set-SlotStep {
 #
 function New-SlotTicket {
     $memory = (Get-CimInstance Win32_ComputerSystem).TotalPhysicalMemory
-    $lanes  = $memory -ge $kTwoSlotMemory ? @('build', 'test') : @('build')
+    $commit = (Get-CimInstance Win32_OperatingSystem).TotalVirtualMemorySize * 1KB
+    $hasTwo = $memory -ge $kTwoSlotMemory -and $commit -ge 2 * $kJobCommit
+    $lanes  = $hasTwo ? @('build', 'test') : @('build')
     $ticket = [pscustomobject]@{ Lines = @($lanes | ForEach-Object { New-LaneTicket $_ }); HasSlot = $false; Ahead = 0 }
 
     Set-SlotStep $ticket 'waiting'
