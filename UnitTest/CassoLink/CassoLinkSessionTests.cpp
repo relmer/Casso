@@ -45,6 +45,21 @@ TEST_CLASS (CassoLinkSessionTests)
 {
 public:
 
+    //  The assembler's cache has the program and the block device modules, so
+    //  no test's time has their assembly in it.
+    TEST_CLASS_INITIALIZE (AssembleTheProgramAndModules)
+    {
+        std::vector<Byte>  bytes;
+        std::string        errors;
+
+
+
+        AssertSucceeded (LinkProgram::AssembleProgram (bytes, errors));
+        AssertSucceeded (LinkProgram::BuildBlockModule (bytes));
+        AssertSucceeded (LinkProgram::BuildSiderModule (bytes));
+    }
+
+
     struct Sink : ICassoLinkSessionSink
     {
         std::mutex                                    lock;
