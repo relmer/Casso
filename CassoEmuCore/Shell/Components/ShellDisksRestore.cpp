@@ -34,9 +34,7 @@ std::wstring ShellDisks::GetUtf8FileName (const std::string & path)
 //
 //  ShellDisks::ReportRestoredImages
 //
-//  A hard disk's new file is saved in the machine's settings. A changed file
-//  that a resume put in a 3.5-inch drive isn't reported, as with a 5.25-inch
-//  one.
+//  A hard disk's new file is saved in the machine's settings.
 //
 ////////////////////////////////////////////////////////////////////////////////
 

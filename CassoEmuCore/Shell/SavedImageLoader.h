@@ -3,7 +3,6 @@
 #include "Pch.h"
 
 #include "Devices/Disk/SavedImage.h"
-#include "Devices/Disk/StateLoadKind.h"
 
 class ISavedImageDrive;
 class MachineStorage;
@@ -19,9 +18,8 @@ class StateSaveProgress;
 //
 //  A hard disk or 3.5-inch disk after a state is loaded: its file, and where
 //  the disk is now. Same is a disk back on its file. Changed is a file with
-//  other contents, and the drive has the state's disk. Used is a changed file
-//  that an automatic resume put in the drive in place of the state's disk.
-//  Unavailable is a file that didn't open or can't be written.
+//  other contents, and the drive has the state's disk. Unavailable is a file
+//  that didn't open or can't be written.
 //
 //  `newPath` is the file beside it that the state's disk was saved to, when
 //  it had writes the first file didn't, and is empty otherwise.
@@ -32,7 +30,6 @@ enum class RestoredImageFile
 {
     Same,
     Changed,
-    Used,
     Unavailable,
 };
 
@@ -84,11 +81,10 @@ public:
 
     //  Releases the disks from before, then puts each of the state's disks
     //  back on its file.
-    void     Finish  (StateLoadKind kind, std::vector<RestoredImage> & outRestored);
+    void     Finish  (std::vector<RestoredImage> & outRestored);
 
 private:
-    RestoredImage  ReturnToFile   (ISavedImageDrive & drive, const SavedImage & saved, StateLoadKind kind);
-    bool           TryUseFile     (const SavedImage & saved);
+    RestoredImage  ReturnToFile (ISavedImageDrive & drive, const SavedImage & saved);
 
     MachineStorage                                         & m_storage;
     const std::vector<SavedImage>                          & m_images;

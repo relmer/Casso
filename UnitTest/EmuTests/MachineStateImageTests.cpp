@@ -79,7 +79,7 @@ public:
 
         TestMachine  target ("Apple2eEnhanced", TestMachine::Slots::Empty, MakeCards (false), empty);
 
-        AssertSucceeded (Load (target, bytes, StateLoadKind::LoadedByUser, restored), L"Load");
+        AssertSucceeded (Load (target, bytes, restored), L"Load");
 
         Assert::AreEqual ((size_t) 5, restored.size());
         Assert::AreEqual<int> (0x11, ReadMark (target, kScsiSlot,    kScsiDrive));
@@ -113,7 +113,7 @@ public:
         AssertSucceeded (GetDisk (machine, kScsiSlot, kScsiDrive).Flush(), L"Flush");
         bytes = Build (machine);
 
-        AssertSucceeded (Load (machine, bytes, StateLoadKind::LoadedByUser, restored), L"Load");
+        AssertSucceeded (Load (machine, bytes, restored), L"Load");
 
         Assert::AreEqual ((size_t) 1, restored.size());
         Assert::IsTrue   (restored[0].file == RestoredImageFile::Same);
@@ -124,7 +124,7 @@ public:
 
 
     //  The drive has the state's disk while the prompt is up.
-    TEST_METHOD (AfterALoadByTheUserAChangedFileIsNotUsed)
+    TEST_METHOD (AChangedFileIsOnlyUsedWhenPicked)
     {
         FakeDiskFileIo              io;
         std::vector<Byte>           bytes;
@@ -139,7 +139,7 @@ public:
         bytes = Build (machine);
         ChangeOutside (io, kScsiPath);
 
-        AssertSucceeded (Load (machine, bytes, StateLoadKind::LoadedByUser, restored), L"Load");
+        AssertSucceeded (Load (machine, bytes, restored), L"Load");
 
         Assert::IsTrue   (restored.at (0).file == RestoredImageFile::Changed);
         Assert::IsTrue   (restored[0].isInMemory);
@@ -155,32 +155,8 @@ public:
     }
 
 
-    TEST_METHOD (AfterAResumeAChangedFileIsUsed)
-    {
-        FakeDiskFileIo              io;
-        std::vector<Byte>           bytes;
-        std::vector<RestoredImage>  restored;
-
-
-
-        AddHardDisk (io, kScsiPath, kBlocks);
-
-        TestMachine  machine ("Apple2eEnhanced", TestMachine::Slots::Empty, { MakeScsiCard (kScsiPath) }, io);
-
-        bytes = Build (machine);
-        ChangeOutside (io, kScsiPath);
-
-        AssertSucceeded (Load (machine, bytes, StateLoadKind::AutomaticResume, restored), L"Load");
-
-        Assert::IsTrue  (restored.at (0).file == RestoredImageFile::Used);
-        Assert::IsFalse (restored[0].isInMemory);
-        Assert::AreEqual<int> (0xCC, ReadMark (machine, kScsiSlot, kScsiDrive));
-    }
-
-
-    //  A file that isn't a hard disk any more doesn't go in, and the drive has
-    //  the state's disk.
-    TEST_METHOD (AChangedFileThatDoesNotAttachLeavesTheStatesDisk)
+    //  A file that isn't a hard disk any more is offered as any changed file is.
+    TEST_METHOD (AChangedFileThatDoesNotAttachIsChanged)
     {
         constexpr uint32_t          kFloppyBlocks = 1600;
         FakeDiskFileIo              io;
@@ -199,7 +175,7 @@ public:
 
         AddHardDisk (io, kScsiPath, kFloppyBlocks);
 
-        AssertSucceeded (Load (machine, bytes, StateLoadKind::AutomaticResume, restored), L"Load");
+        AssertSucceeded (Load (machine, bytes, restored), L"Load");
 
         Assert::IsTrue (restored.at (0).file == RestoredImageFile::Changed);
         Assert::IsTrue (restored[0].isInMemory);
@@ -209,36 +185,33 @@ public:
 
     TEST_METHOD (UnflushedWritesGoToANewFileBesideAChangedOne)
     {
-        for (StateLoadKind kind : { StateLoadKind::LoadedByUser, StateLoadKind::AutomaticResume })
-        {
-            FakeDiskFileIo              io;
-            std::vector<Byte>           bytes;
-            std::vector<RestoredImage>  restored;
+        FakeDiskFileIo              io;
+        std::vector<Byte>           bytes;
+        std::vector<RestoredImage>  restored;
 
 
 
-            AddHardDisk (io, kScsiPath, kBlocks);
+        AddHardDisk (io, kScsiPath, kBlocks);
 
-            TestMachine  source ("Apple2eEnhanced", TestMachine::Slots::Empty, { MakeScsiCard (kScsiPath) }, io);
+        TestMachine  source ("Apple2eEnhanced", TestMachine::Slots::Empty, { MakeScsiCard (kScsiPath) }, io);
 
-            WriteMark (source, kScsiSlot, kScsiDrive, 0x11);
-            bytes = Build (source);
-            AssertSucceeded (GetDisk (source, kScsiSlot, kScsiDrive).Detach(), L"Detach");
+        WriteMark (source, kScsiSlot, kScsiDrive, 0x11);
+        bytes = Build (source);
+        AssertSucceeded (GetDisk (source, kScsiSlot, kScsiDrive).Detach(), L"Detach");
 
-            ChangeOutside (io, kScsiPath);
+        ChangeOutside (io, kScsiPath);
 
-            TestMachine  target ("Apple2eEnhanced", TestMachine::Slots::Empty, { MakeScsiCard ("") }, io);
+        TestMachine  target ("Apple2eEnhanced", TestMachine::Slots::Empty, { MakeScsiCard ("") }, io);
 
-            AssertSucceeded (Load (target, bytes, kind, restored), L"Load");
+        AssertSucceeded (Load (target, bytes, restored), L"Load");
 
-            Assert::IsTrue   (restored.at (0).file == RestoredImageFile::Changed);
-            Assert::IsFalse  (restored[0].isInMemory);
-            Assert::IsFalse  (restored[0].newPath.empty());
-            Assert::AreEqual<int> (0x11, ReadMark (target, kScsiSlot, kScsiDrive));
-            Assert::AreEqual<int> (0x11, io.files[restored[0].newPath][kMarkBlock * kBlock]);
-            Assert::AreEqual<int> (0xCC, io.files[kScsiPath][kMarkBlock * kBlock]);
-            Assert::AreEqual (restored[0].newPath, FindPort (target, kScsiSlot, kScsiDrive).image, L"the next build attaches the new file");
-        }
+        Assert::IsTrue   (restored.at (0).file == RestoredImageFile::Changed);
+        Assert::IsFalse  (restored[0].isInMemory);
+        Assert::IsFalse  (restored[0].newPath.empty());
+        Assert::AreEqual<int> (0x11, ReadMark (target, kScsiSlot, kScsiDrive));
+        Assert::AreEqual<int> (0x11, io.files[restored[0].newPath][kMarkBlock * kBlock]);
+        Assert::AreEqual<int> (0xCC, io.files[kScsiPath][kMarkBlock * kBlock]);
+        Assert::AreEqual (restored[0].newPath, FindPort (target, kScsiSlot, kScsiDrive).image, L"the next build attaches the new file");
     }
 
 
@@ -306,7 +279,7 @@ public:
 
         TestMachine  target ("Apple2eEnhanced", TestMachine::Slots::Empty, { MakeUniDiskCard ("") }, io);
 
-        AssertSucceeded (Load (target, bytes, StateLoadKind::AutomaticResume, restored), L"Load");
+        AssertSucceeded (Load (target, bytes, restored), L"Load");
         Assert::AreEqual (std::string (kOldPath), target.GetStorage().FindFloppy35 (kUniDiskSlot, 0)->GetImagePath());
         Assert::IsTrue   (restored.at (0).file == RestoredImageFile::Same);
     }
@@ -330,7 +303,7 @@ public:
         bytes = Build (machine);
         AssertSucceeded (machine.GetStorage().EjectFloppy35 (0, 0), L"EjectFloppy35");
 
-        AssertSucceeded (Load (machine, bytes, StateLoadKind::LoadedByUser, restored), L"Load");
+        AssertSucceeded (Load (machine, bytes, restored), L"Load");
         Assert::AreEqual (std::string (kOldPath), machine.GetStorage().FindFloppy35 (0, 0)->GetImagePath());
     }
 
@@ -353,7 +326,7 @@ public:
         bytes = Build (machine);
         AssertSucceeded (machine.GetStorage().InsertFloppy (FloppyMedium::ThreePointFiveInch, kUniDiskSlot, 0, kOldPath, diagnosis, error), L"InsertFloppy");
 
-        AssertSucceeded (Load (machine, bytes, StateLoadKind::LoadedByUser, restored), L"Load");
+        AssertSucceeded (Load (machine, bytes, restored), L"Load");
         Assert::IsFalse  (machine.GetStorage().FindFloppy35 (kUniDiskSlot, 0)->HasDisk());
     }
 
@@ -524,7 +497,7 @@ private:
     }
 
 
-    static HRESULT Load (TestMachine & machine, const std::vector<Byte> & bytes, StateLoadKind kind, std::vector<RestoredImage> & outRestored)
+    static HRESULT Load (TestMachine & machine, const std::vector<Byte> & bytes, std::vector<RestoredImage> & outRestored)
     {
         MachineStateContents  contents;
         MachineStateError     error;
@@ -533,6 +506,6 @@ private:
 
 
         AssertSucceeded (hr, L"Parse");
-        return MachineStateFile::Apply (machine, contents, kind, outRestored, error);
+        return MachineStateFile::Apply (machine, contents, StateLoadKind::AutomaticResume, outRestored, error);
     }
 };

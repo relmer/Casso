@@ -475,7 +475,7 @@ Error:
 
     if (SUCCEEDED (hr) && contents.hasImages)
     {
-        images.Finish (kind, outImages);
+        images.Finish (outImages);
     }
 
     return hr;

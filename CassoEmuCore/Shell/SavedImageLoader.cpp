@@ -203,7 +203,7 @@ void SavedImageLoader::Undo()
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void SavedImageLoader::Finish (StateLoadKind kind, std::vector<RestoredImage> & outRestored)
+void SavedImageLoader::Finish (std::vector<RestoredImage> & outRestored)
 {
     outRestored.clear();
 
@@ -211,7 +211,7 @@ void SavedImageLoader::Finish (StateLoadKind kind, std::vector<RestoredImage> & 
 
     for (size_t i = 0; i < m_images.size(); i++)
     {
-        outRestored.push_back (ReturnToFile (*m_drives[i], m_images[i], kind));
+        outRestored.push_back (ReturnToFile (*m_drives[i], m_images[i]));
     }
 
     m_storage.MatchHardDiskImages();
@@ -231,7 +231,7 @@ void SavedImageLoader::Finish (StateLoadKind kind, std::vector<RestoredImage> & 
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-RestoredImage SavedImageLoader::ReturnToFile (ISavedImageDrive & drive, const SavedImage & saved, StateLoadKind kind)
+RestoredImage SavedImageLoader::ReturnToFile (ISavedImageDrive & drive, const SavedImage & saved)
 {
     HRESULT          hr       = S_OK;
     HRESULT          hrSave   = S_OK;
@@ -258,11 +258,6 @@ RestoredImage SavedImageLoader::ReturnToFile (ISavedImageDrive & drive, const Sa
         hrSave              = drive.SaveBesideFile (fileIo, restored.newPath);
         restored.isInMemory = FAILED (hrSave);
     }
-    else if (restored.file == RestoredImageFile::Changed && kind == StateLoadKind::AutomaticResume && TryUseFile (saved))
-    {
-        restored.file       = RestoredImageFile::Used;
-        restored.isInMemory = false;
-    }
 
     hr = S_OK;
 
@@ -274,23 +269,3 @@ Error:
 
 
 
-////////////////////////////////////////////////////////////////////////////////
-//
-//  SavedImageLoader::TryUseFile
-//
-//  After a failure, the drive has the state's disk.
-//
-////////////////////////////////////////////////////////////////////////////////
-
-bool SavedImageLoader::TryUseFile (const SavedImage & saved)
-{
-    HRESULT       hr         = S_OK;
-    bool          isHardDisk = saved.kind == SavedImageKind::HardDisk;
-    std::wstring  error;
-
-
-
-    hr = m_storage.ReloadImage (isHardDisk, saved.slot, saved.drive, saved.path, error);
-
-    return SUCCEEDED (hr);
-}
