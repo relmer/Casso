@@ -265,7 +265,7 @@ std::string DialectHelp::ComposeCa65LongOptionLines (char flagPrefix)
 
 std::string DialectHelp::ComposeLd65OptionLines (char flagPrefix)
 {
-    constexpr size_t  kDescriptionColumn = 27;
+    constexpr size_t  kDescriptionColumn = 34;
     constexpr size_t  kLongColumn        = 33;
 
 

@@ -69,10 +69,38 @@ AssemblyResult Ca65Session::Run (const std::string & source)
     m_context.diagnostics.CopyTo (result);
 
     result.messages                    = m_context.messages;
+    result.sourceFiles                 = GetSourceFiles();
     result.linesAssembled              = (size_t) m_context.lines.GetCount();
     result.extendedSetSelectedInSource = m_context.processor.HasUsedCmos();
 
     return result;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Ca65Session::GetSourceFiles
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::vector<std::string> Ca65Session::GetSourceFiles() const
+{
+    std::vector<std::string>  files = { m_context.options.ca65.sourceName };
+
+
+
+    for (const Ca65Context::IncludedFile & file : m_context.files)
+    {
+        if (!file.name.starts_with (Ca65SourceLines::kPackagePrefix))
+        {
+            files.push_back (file.name);
+        }
+    }
+
+    return files;
 }
 
 

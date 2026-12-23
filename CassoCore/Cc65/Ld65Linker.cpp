@@ -76,7 +76,7 @@ Ld65Linker::Ld65Linker (const Ld65LinkInput & input, const Ld65Config & config, 
 
 bool Ld65Linker::TryLink (Ld65LinkOutput & output)
 {
-    Ld65SectionList   sections  (m_program, m_report);
+    Ld65SectionList   sections  (m_program, m_input, m_report);
     Ld65CondesTables  condes    (m_program, m_config, sections);
     Ld65ModuleLoader  loader    (m_program, sections, condes, m_report);
     Ld65Evaluator     evaluator (m_program);
@@ -84,6 +84,11 @@ bool Ld65Linker::TryLink (Ld65LinkOutput & output)
     Ld65Outputs       outputs   (m_program, m_config, evaluator, m_report);
 
 
+
+    if (m_input.allowsDuplicates)
+    {
+        m_program.symbols.AllowDuplicates();
+    }
 
     m_program.linkerObject = m_config.module;
     m_program.modules.push_back ({ &m_program.linkerObject });

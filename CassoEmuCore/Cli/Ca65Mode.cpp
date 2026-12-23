@@ -1,6 +1,8 @@
 #include "Pch.h"
 
 #include "Ca65Mode.h"
+#include "ArtifactWriter.h"
+#include "Ca65DependencyFile.h"
 #include "Cc65EnvironmentReader.h"
 #include "CommandLineParser.h"
 #include "Cpu65C02Table.h"
@@ -44,7 +46,7 @@ void Ca65Mode::AddSearchFolders (AssemblerOptions & asmOptions) const
 
     for (const std::string & folder : paths.GetFolders (Cc65SearchPaths::Kind::Include))
     {
-        asmOptions.includeFolders.push_back (std::filesystem::absolute (folder).generic_string());
+        asmOptions.includeFolders.push_back (folder);
     }
 }
 
@@ -64,4 +66,33 @@ std::string Ca65Mode::ResolveOutputName (const CommandLineOptions & options, con
 
     return !options.outputFile.empty() ? options.outputFile
                                        : CommandLineParser::StripExtension (options.inputFile) + ".o";
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Ca65Mode::WriteDependencies
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT Ca65Mode::WriteDependencies (const CommandLineOptions & options, const AssemblyResult & result, ArtifactSink & sink) const
+{
+    HRESULT  hr = S_OK;
+
+
+
+    for (const std::string & path : { options.ca65.dependencyFile, options.ca65.fullDependencyFile })
+    {
+        if (!path.empty())
+        {
+            hr = sink.WriteText (path, Ca65DependencyFile::Compose (ResolveOutputName (options, result), result.sourceFiles));
+            CHR (hr);
+        }
+    }
+
+Error:
+    return hr;
 }

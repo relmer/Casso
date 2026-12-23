@@ -72,6 +72,9 @@ public:
     void    AddReference  (const std::string & name, Ld65Reference reference);
     bool    IsUnresolved  (const std::string & name) const;
 
+    //  Ignores every definition of a symbol after the first.
+    void    AllowDuplicates () { m_allowsDuplicates = true; }
+
     Ld65Symbol              &  GetSymbol  (size_t index) { return m_symbols[index]; }
     std::deque<Ld65Symbol>  &  GetSymbols ()             { return m_symbols; }
 
@@ -81,4 +84,5 @@ public:
 private:
     std::deque<Ld65Symbol>                   m_symbols;
     std::unordered_map<std::string, size_t>  m_indices;
+    bool                                     m_allowsDuplicates = false;
 };

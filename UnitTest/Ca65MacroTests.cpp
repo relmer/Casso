@@ -109,6 +109,65 @@ namespace Ca65MacroTests
 
 
 
+        //  The text is ca65's, which is not C's for a string, a character, or #.
+        TEST_METHOD (SprintfHasFlagsWidthsAndPrecisions)
+        {
+            struct Case
+            {
+                const char  * format;
+                const char  * value;
+                const char  * text;
+            };
+
+            const Case  cases[] =
+            {
+                { "[%5d]",             "42",        "[   42]" },
+                { "[%-5d]",            "42",        "[42   ]" },
+                { "[%05d]",            "-42",       "[-0042]" },
+                { "[%-05d]",           "42",        "[42   ]" },
+                { "[%+05d]",           "42",        "[+0042]" },
+                { "[% d]",             "42",        "[ 42]" },
+                { "[%+ d]",            "42",        "[+42]" },
+                { "[%+u]",             "42",        "[+42]" },
+                { "[%u]",              "-1",        "[4294967295]" },
+                { "[%5.3d]",           "7",         "[  007]" },
+                { "[%05.3d]",          "7",         "[  007]" },
+                { "[%.0d]",            "0",         "[]" },
+                { "[%.d]",             "0",         "[]" },
+                { "[%#x]",             "0",         "[0x0]" },
+                { "[%#X]",             "255",       "[0XFF]" },
+                { "[%#08x]",           "255",       "[0x0000ff]" },
+                { "[%-#8x]",           "255",       "[0xff    ]" },
+                { "[%#o]",             "8",         "[010]" },
+                { "[%#.5o]",           "8",         "[00010]" },
+                { "[%x]",              "-1",        "[ffffffff]" },
+                { "[%i]",              "$80000000", "[-2147483648]" },
+                { "[%5s]",             "\"abc\"",   "[abc  ]" },
+                { "[%-5s]",            "\"abc\"",   "[  abc]" },
+                { "[%05s]",            "\"abc\"",   "[abc  ]" },
+                { "[%.2s]",            "\"abc\"",   "[ab]" },
+                { "[%5.2s]",           "\"abc\"",   "[ab   ]" },
+                { "[%3c]",             "'x'",       "[x  ]" },
+                { "[%-3c]",            "'x'",       "[  x]" },
+                { "[%.0c]",            "'x'",       "[]" },
+                { "[%- +#010.4d]",     "42",        "[+0042     ]" },
+            };
+
+
+
+            for (const Case & one : cases)
+            {
+                AssemblyResult  result = Ca65Fixture::Assemble (std::format (" .byte .sprintf (\"{}\", {}), \"|\"\n", one.format, one.value));
+
+                Assert::AreEqual (one.text + std::string ("|"), std::string (result.bytes.begin(), result.bytes.end()));
+            }
+
+            Ca65Fixture::AssertError (" .byte .sprintf (\"%65536d\", 1)\n", 1, "Invalid .sprintf format");
+            Ca65Fixture::AssertError (" .byte .sprintf (\"%f\", 1)\n",     1, "Invalid .sprintf format");
+        }
+
+
+
         TEST_METHOD (RepeatsNest)
         {
             Ca65Fixture::AssertBytes (

@@ -14,10 +14,11 @@
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-Ca65TokenStream::Ca65TokenStream (Ca65Diagnostics & diagnostics, Ca65LineInfos & lineInfos, size_t maxExpandedTokens) :
-    m_diagnostics (diagnostics),
-    m_lineInfos   (lineInfos),
-    m_maxExpanded (maxExpandedTokens)
+Ca65TokenStream::Ca65TokenStream (Ca65Diagnostics & diagnostics, Ca65LineInfos & lineInfos, size_t maxExpandedTokens, size_t maxExpansionSize) :
+    m_diagnostics      (diagnostics),
+    m_lineInfos        (lineInfos),
+    m_maxExpanded      (maxExpandedTokens),
+    m_maxExpansionSize (maxExpansionSize)
 {
 }
 
@@ -121,17 +122,34 @@ bool Ca65TokenStream::TryNextExpanded()
 
     if (m_expandedCount > m_maxExpanded && !m_isEnded)
     {
-        ReportHere ("Macro and .repeat expansion produced too much source");
-
-        while (!m_expansions.empty())
-        {
-            PopExpansion();
-        }
-
-        m_isEnded = true;
+        EndWithError ("Macro and .repeat expansion produced too much source");
     }
 
     return hasToken;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Ca65TokenStream::EndWithError
+//
+//  For an expansion that may never end.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void Ca65TokenStream::EndWithError (const std::string & message)
+{
+    ReportHere (message);
+
+    while (!m_expansions.empty())
+    {
+        PopExpansion();
+    }
+
+    m_isEnded = true;
 }
 
 
@@ -146,6 +164,7 @@ bool Ca65TokenStream::TryNextExpanded()
 
 void Ca65TokenStream::PopExpansion()
 {
+    m_expansionSize -= m_expansions.back()->GetSize();
     m_expansions.pop_back();
     m_expansionDepth--;
 }
@@ -220,12 +239,30 @@ void Ca65TokenStream::PushFile (std::unique_ptr<Ca65Lexer> lexer)
 //
 //  Ca65TokenStream::PushTokens
 //
+//  ca65 has the same limit on the macros, .define macros, and .repeat blocks
+//  that are in progress. The limit on their size ends a macro whose arguments
+//  double in length each time it uses itself.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 void Ca65TokenStream::PushTokens (std::unique_ptr<ICa65TokenSource> source)
 {
+    constexpr int  kMaxDepth = 257;
+
+
+
+    m_expansionSize += source->GetSize();
     m_expansions.push_back (std::move (source));
     m_expansionDepth++;
+
+    if (m_expansionDepth > kMaxDepth)
+    {
+        EndWithError ("Macros and .repeat blocks are nested too deeply");
+    }
+    else if (m_expansionSize > m_maxExpansionSize)
+    {
+        EndWithError ("Macro and .repeat expansion produced too much source");
+    }
 }
 
 
@@ -234,13 +271,46 @@ void Ca65TokenStream::PushTokens (std::unique_ptr<ICa65TokenSource> source)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  Ca65TokenStream::GetDirectory
+//  ICa65TokenSource::GetSize
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-std::string Ca65TokenStream::GetDirectory() const
+size_t ICa65TokenSource::GetSize (const std::vector<Ca65Token> & tokens)
 {
-    return m_files.empty() ? std::string() : m_files.back().lexer->GetDirectory();
+    size_t  size = tokens.size() * sizeof (Ca65Token);
+
+
+
+    for (const Ca65Token & token : tokens)
+    {
+        size += token.text.size();
+    }
+
+    return size;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Ca65TokenStream::GetDirectories
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::vector<std::string> Ca65TokenStream::GetDirectories() const
+{
+    std::vector<std::string>  directories;
+
+
+
+    for (const OpenFile & file : m_files)
+    {
+        directories.insert (directories.begin(), file.lexer->GetDirectory());
+    }
+
+    return directories;
 }
 
 

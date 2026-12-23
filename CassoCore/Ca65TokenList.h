@@ -27,7 +27,8 @@ public:
     Ca65TokenList (Ca65Context & context, std::vector<Ca65Token> tokens, int32_t passes = 1, std::string counter = {});
     ~Ca65TokenList() override;
 
-    bool  TryNext (Ca65Token & token) override;
+    bool    TryNext (Ca65Token & token) override;
+    size_t  GetSize () const override { return ICa65TokenSource::GetSize (m_tokens); }
 
 private:
     static constexpr int  kNoLine = -1;

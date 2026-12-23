@@ -65,10 +65,13 @@ struct Ld65LinkInput
     std::vector<Ld65SymbolValue>   definitions;
     std::vector<Ld65ForcedImport>  forcedImports;
     std::string                    configPath;               // for the map file; empty for a built-in configuration
-    bool                           hasMapFile   = false;     // the files to write besides the program
-    bool                           hasLabelFile = false;
-    bool                           hasDebugFile = false;
-    bool                           isVerboseMap = false;     // has empty segments and symbols without a reference
+    bool                           hasMapFile           = false;     // the files to write besides the program
+    bool                           hasLabelFile         = false;
+    bool                           hasDebugFile         = false;
+    bool                           isVerboseMap         = false;     // has empty segments and symbols without a reference
+    bool                           allowsDuplicates     = false;     // the first definition of a symbol is used
+    bool                           allowsLargeAlignment = false;     // with no warning
+    bool                           warnsAlignWaste      = false;     // about the bytes added to align a section
 
     void  AddObject  (Cc65Object object);
     void  AddLibrary (Cc65Library library);

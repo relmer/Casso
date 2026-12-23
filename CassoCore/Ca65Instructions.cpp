@@ -584,9 +584,9 @@ void Ca65Instructions::EmitOpcode (const std::string & mnemonic, Mode mode)
 
 void Ca65Instructions::RecordGuess (const Ca65Expr & expr, const Ca65Position & position)
 {
-    if (expr.op == Ca65ExprOp::Symbol && !expr.symbol->Resolve().isDefined)
+    if (expr.op == Ca65ExprOp::Symbol && !expr.symbol->Resolve().isDefined && !expr.symbol->absoluteGuess.has_value())
     {
-        expr.symbol->absoluteGuesses.push_back (position);
+        expr.symbol->absoluteGuess = position;
     }
 
     if (expr.left != nullptr)

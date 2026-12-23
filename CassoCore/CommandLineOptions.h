@@ -665,11 +665,15 @@ struct CommandLineOptions
         std::string                                   mapFile;           // -m
         std::string                                   labelFile;         // -Ln
         std::string                                   debugFile;         // --dbgfile
-        bool                                          isVerboseMap    = false;     // -vm
+        bool                                          isVerboseMap         = false;     // -vm
+        bool                                          allowsDuplicates     = false;     // --allow-multiple-definition
+        bool                                          allowsLargeAlignment = false;     // --large-alignment
+        bool                                          warnsAlignWaste      = false;     // --warn-align-waste
+        bool                                          warningsAsErrors     = false;     // --warnings-as-errors
         std::vector<std::pair<std::string, int32_t>>  definitions;       // -D
         std::vector<std::pair<std::string, Byte>>     forcedImports;     // -u, with an address size
-        bool                                          hasStartAddress = false;
-        uint32_t                                      startAddress    = 0;
+        bool                                          hasStartAddress      = false;
+        uint32_t                                      startAddress         = 0;
         std::string                                   targetLibrary;                  // linked last when it is found
     };
 
@@ -678,8 +682,17 @@ struct CommandLineOptions
     //  Live only when subcommand == Cl65.
     struct Cl65Options
     {
-        bool  isObjectOnly     = false;     // -c
-        bool  hasTargetLibrary = true;      // false with --no-target-lib
+        //  Something to print, in place of a build.
+        enum class Query
+        {
+            None,
+            Targets,        // --list-targets
+            TargetFolder,   // --print-target-path
+        };
+
+        bool   isObjectOnly     = false;     // -c
+        bool   hasTargetLibrary = true;      // false with --no-target-lib
+        Query  query            = Query::None;
     };
 
     Cl65Options                               cl65;

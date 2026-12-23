@@ -43,7 +43,7 @@ public:
         std::vector<Span>  spans;
     };
 
-    Ca65LineInfos (const Ca65SourceLines & lines, const Ca65Segments & segments);
+    explicit Ca65LineInfos (const Ca65Segments & segments);
 
     //  Makes a line active until End is called with the index that Start
     //  returns.
@@ -51,8 +51,7 @@ public:
     void                            End              (int info);
     void                            EndAll           ();
 
-    //  The line of a file for an info. For the line being read, this is the
-    //  current reading of a file that is included more than once.
+    //  The line of a file for an info.
     Ca65Position                    GetPosition      (int info) const;
 
     //  The position of a token that was read from a file.
@@ -85,18 +84,13 @@ private:
 
     int   GetOrAdd    (const Ca65Position & position, uint32_t type);
     int   GetOrAddSet (const std::vector<int> & infos);
-    bool  IsSameLine  (int left, int right) const;
-    int   FindFirst   (int line);
     void  UpdateSizes ();
 
-    const Ca65SourceLines                       & m_lines;
     const Ca65Segments                          & m_segments;
     std::vector<Info>                             m_infos;
     std::map<Key, int>                            m_indexes;          // by source line and type
-    std::map<std::pair<std::string, int>, int>    m_firstReadings;    // the first reading of each line of a file
     std::vector<Active>                           m_active;
     int                                           m_fileLine      = 0;
-    int                                           m_fileReading   = -1;     // the source line of m_fileLine
     std::vector<std::vector<int>>                 m_sets;
     std::map<std::vector<int>, int>               m_setIndexes;
     int                                           m_activeSet     = kNoSet;
@@ -104,5 +98,4 @@ private:
     std::vector<TypedSpan>                        m_typedSpans;
     Sizes                                         m_sizes;              // the current ones
     uint32_t                                      m_fragmentCount = 0;  // when m_sizes was made
-    std::vector<int>                              m_firsts;             // by line, what FindFirst returned
 };

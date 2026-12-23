@@ -434,6 +434,10 @@ struct AssemblyResult
     //  step with the several-output one.
     std::vector<SavePoint>                      savePoints;
 
+    //  For ca65 source: the main source and each file it includes, once for
+    //  each time. A macro package inside Casso is not here.
+    std::vector<std::string>                    sourceFiles;
+
     //  Text from ca65's .out, for the caller to print.
     std::vector<std::string>                    messages;
 

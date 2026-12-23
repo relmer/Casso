@@ -212,6 +212,10 @@ static constexpr CommandLineParser::DialectFlag  s_kCa65Flags[] =
            nullptr,
            CommandLineParser::FlagCategory::General, "",
            "Accepted, with no effect: smart mode is for the 65816" },
+    { "d",  CommandLineParser::ValueKind::None,             CommandLineParser::Attachment::AttachedOnly,
+           nullptr,
+           CommandLineParser::FlagCategory::General, "",
+           "Accepted, with no effect: ca65 prints its internal tables" },
 };
 
 

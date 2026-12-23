@@ -207,6 +207,34 @@ Error:
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  ArtifactSink::WriteText
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT ArtifactSink::WriteText (const std::string & path, const std::string & text)
+{
+    HRESULT        hr   = S_OK;
+    bool           isOk = false;
+    std::ofstream  file (path);
+
+
+
+    file << text;
+    file.close();
+
+    isOk = !file.fail();
+    CBRFEx (isOk, HRESULT_FROM_WIN32 (ERROR_WRITE_FAULT), std::cerr << "Error: Cannot write file: " << path << "\n");
+
+Error:
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  ArtifactSink::GetDiagnostics
 //
 //  Nothing, for a sink that says its own piece as it goes. The one that writes

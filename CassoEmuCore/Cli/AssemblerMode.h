@@ -113,4 +113,7 @@ protected:
 
     //  Anything beyond the listing and the object. Nothing, by default.
     virtual HRESULT      WriteExtraArtifacts     (const CommandLineOptions & options, const AssemblyResult & result) const;
+
+    //  The files that list the source files, for make. Nothing, by default.
+    virtual HRESULT      WriteDependencies       (const CommandLineOptions & options, const AssemblyResult & result, ArtifactSink & sink) const;
 };

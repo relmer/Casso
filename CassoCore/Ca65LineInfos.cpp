@@ -16,8 +16,7 @@
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-Ca65LineInfos::Ca65LineInfos (const Ca65SourceLines & lines, const Ca65Segments & segments) :
-    m_lines    (lines),
+Ca65LineInfos::Ca65LineInfos (const Ca65Segments & segments) :
     m_segments (segments)
 {
     m_fileLine = Start ({}, Cc65Format::kLineAssembler, 0);
@@ -139,14 +138,12 @@ void Ca65LineInfos::EndAll()
 
 void Ca65LineInfos::SetFileLine (const Ca65Position & position)
 {
-    if (!IsSameLine (m_infos[(size_t) m_fileLine].line, position.line))
+    if (m_infos[(size_t) m_fileLine].line != position.line)
     {
         End (m_fileLine);
         m_fileLine = Start (position, Cc65Format::kLineAssembler, 0);
         m_fileSet  = kNoSet;
     }
-
-    m_fileReading = position.line;
 }
 
 
@@ -165,7 +162,7 @@ Ca65Position Ca65LineInfos::GetPosition (int info) const
 
 
 
-    position.line   = info == m_fileLine ? m_fileReading : m_infos[(size_t) info].line;
+    position.line   = m_infos[(size_t) info].line;
     position.column = (int) m_infos[(size_t) info].column + 1;
 
     return position;
@@ -259,14 +256,14 @@ int Ca65LineInfos::GetOrAddSet (const std::vector<int> & infos)
 //
 //  Ca65LineInfos::GetOrAdd
 //
-//  One entry for each line and type. A file that is included again uses the
-//  entries of the first time. The column is the one of the first token.
+//  One entry for each line and type. A file that is included again has more
+//  entries. The column is the one of the first token.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 int Ca65LineInfos::GetOrAdd (const Ca65Position & position, uint32_t type)
 {
-    Key                                 key   = { FindFirst (position.line), type };
+    Key                                 key   = { position.line, type };
     std::map<Key, int>::const_iterator  found = m_indexes.find (key);
     Info                                info;
     int                                 index = 0;
@@ -310,60 +307,4 @@ void Ca65LineInfos::UpdateSizes()
         m_sizes         = std::make_shared<const std::vector<uint32_t>> (m_segments.GetSizes());
         m_fragmentCount = m_segments.GetFragmentCount();
     }
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  Ca65LineInfos::FindFirst
-//
-////////////////////////////////////////////////////////////////////////////////
-
-int Ca65LineInfos::FindFirst (int line)
-{
-    constexpr int  kNotRead = -1;
-
-
-
-    if (line < 0)
-    {
-        return line;
-    }
-
-    if ((size_t) line >= m_firsts.size())
-    {
-        m_firsts.resize ((size_t) line + 1, kNotRead);
-    }
-
-    if (m_firsts[(size_t) line] == kNotRead)
-    {
-        const Ca65SourceLines::Line  & source = m_lines.Get (line);
-
-        m_firsts[(size_t) line] = m_firstReadings.try_emplace ({ source.file, source.number }, line).first->second;
-    }
-
-    return m_firsts[(size_t) line];
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  Ca65LineInfos::IsSameLine
-//
-////////////////////////////////////////////////////////////////////////////////
-
-bool Ca65LineInfos::IsSameLine (int left, int right) const
-{
-    const Ca65SourceLines::Line  & leftLine  = m_lines.Get (left);
-    const Ca65SourceLines::Line  & rightLine = m_lines.Get (right);
-
-
-
-    return left == right || (left >= 0 && right >= 0 && leftLine.number == rightLine.number && leftLine.file == rightLine.file);
 }

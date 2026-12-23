@@ -33,6 +33,12 @@ public:
     //  True when the token that TryNext returned is the last one and the source
     //  has ended.
     virtual bool  IsDone  () const { return false; }
+
+    //  The bytes of memory for the tokens that are only in this source. The
+    //  body of a macro is shared, so it does not count.
+    virtual size_t  GetSize () const = 0;
+
+    static size_t  GetSize (const std::vector<Ca65Token> & tokens);
 };
 
 
@@ -78,7 +84,7 @@ public:
 class Ca65TokenStream
 {
 public:
-    Ca65TokenStream (Ca65Diagnostics & diagnostics, Ca65LineInfos & lineInfos, size_t maxExpandedTokens);
+    Ca65TokenStream (Ca65Diagnostics & diagnostics, Ca65LineInfos & lineInfos, size_t maxExpandedTokens, size_t maxExpansionSize);
 
     void                 SetHooks       (ICa65TokenHooks * hooks) { m_hooks = hooks; }
 
@@ -90,7 +96,9 @@ public:
     void         PushFile          (std::unique_ptr<Ca65Lexer> lexer);
     void         PushTokens        (std::unique_ptr<ICa65TokenSource> source);
     size_t       GetFileDepth      () const { return m_files.size(); }
-    std::string  GetDirectory      () const;
+
+    //  The folders of the files being read. The current file's is first.
+    std::vector<std::string>  GetDirectories () const;
 
     //  True when the next token is from an expansion that the current file
     //  started.
@@ -138,6 +146,7 @@ private:
     bool  TryNextExpanded ();
     bool  TryNextInFile   ();
     void  PopExpansion    ();
+    void  EndWithError    (const std::string & message);
 
     Ca65Diagnostics                                 & m_diagnostics;
     Ca65LineInfos                                   & m_lineInfos;
@@ -151,4 +160,6 @@ private:
     bool                                              m_isEnded           = false;
     size_t                                            m_expandedCount     = 0;
     size_t                                            m_maxExpanded       = 0;
+    size_t                                            m_maxExpansionSize  = 0;
+    size_t                                            m_expansionSize     = 0;    // the bytes of memory for the expansions in progress
 };

@@ -29,6 +29,7 @@ public:
     struct Source
     {
         std::string  file;              // empty for the main source
+        int          fileIndex = 0;     // in the object file's list; 0 for the main source
         std::string  directory;         // where the file's includes are looked up first
         std::string  text;
         bool         isBuiltIn = false;

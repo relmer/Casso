@@ -2,8 +2,8 @@
 
 Each grammar follows the real tool: one option in each argument, and a value
 attached to a short flag or in the next argument. `/` is accepted as a
-prefix, as elsewhere in CassoCli. An option of the real tool that Casso does
-not honor is an error.
+prefix, as elsewhere in CassoCli. Every option of the real tools is accepted,
+except those of the C compiler, `--module`, and `@file`.
 
 ## `CassoCli ca65 <source> [options]`
 
@@ -18,6 +18,8 @@ As in 023's options commit, with these changes:
 | `-x`, `--expand-macros`, `--list-bytes <n>` | Change the listing |
 | `-S`, `--pagelength`, `--warn-align-waste` | As in ca65 |
 | `--cpu 6502X` | Undocumented NMOS opcodes |
+| `--create-dep <file>`, `--create-full-dep <file>` | A file for `make` |
+| `--color <mode>`, `-d`, `--debug` | Accepted, with no effect |
 | `--start-addr`, `--dos-bin`, `--flat`, `--disk` and the disk options | Removed. They are on `ld65` and `cl65` |
 
 ## `CassoCli ld65 [options] <objects and libraries>`
@@ -38,6 +40,9 @@ As in 023's options commit, with these changes:
 | `-D <sym>=<value>`, `--define` | Define a symbol |
 | `-u <sym>`, `--force-import` | Force an import |
 | `--start-group`, `--end-group` | Library group |
+| `--allow-multiple-definition` | Use the first definition of a symbol |
+| `--large-alignment`, `--warn-align-waste`, `--warnings-as-errors` | Warnings, as in ld65 |
+| `--color <mode>`, `--module-id <number>`, `--no-utf8` | Accepted, with no effect |
 | `-v`, `-vm`, `-h`, `--help`, `-V`, `--version` | As in ld65 |
 | `--dos-bin`, `--flat`, `--disk`, `--as`, `--type`, `--startup`, `--on-change` | Casso's output options |
 
@@ -53,6 +58,10 @@ With no `-C` and no `-t`: an error.
 | `-Wa <opts>`, `--asm-args` | Options for the assembler |
 | `-Wl <opts>`, `--ld-args` | Options for the linker, such as `--dbgfile,prog.dbg` |
 | `--dbgfile <file>` | Casso's short form of `-Wl --dbgfile,<file>` |
+| `--create-dep`, `--create-full-dep` | Passed to the assembler |
+| `--warn-align-waste`, `--warnings-as-errors` | Passed to the assembler and the linker |
+| `--list-targets`, `--print-target-path` | Print the targets, or the target folder |
+| `--color`, `--no-utf8`, `-d`, `--module-id`, `--o65-model`, `--bss-label`, `--code-label`, `--data-label`, `--zeropage-label` | Accepted, with no effect |
 | Casso's output options | As on `ld65` |
 
 With no `-t` and no `-C`: `-t apple2 -C apple2-asm.cfg`. A `.c` source or an

@@ -48,7 +48,7 @@ struct Ca65Symbol
     Ca65Position                        definedAt;
     std::vector<int>                    definitionLines;        // sets of lines in Ca65LineInfos
     std::vector<Ca65Position>           references;
-    std::vector<Ca65Position>           absoluteGuesses;        // operands assembled as absolute before the definition
+    std::optional<Ca65Position>         absoluteGuess;          // the first operand assembled as absolute before the definition
 
     //  The definition in an enclosing scope that this reference turned out to
     //  mean.

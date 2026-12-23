@@ -144,9 +144,38 @@ namespace Ca65DiagnosticTests
 
             options.ca65.maxExpandedTokens = 20'000;
 
-            Ca65Fixture::AssertError (".macro m1\n m1\n.endmacro\n m1\n",            2, "nested too deeply");
+            Ca65Fixture::AssertError (".macro m1\n m1\n.endmacro\n m1\n",            2, "Macros are nested too deeply");
             Ca65Fixture::AssertError (".macro m1 a1\n m1 {a1 a1}\n.endmacro\n m1 x\n", 4, "expansion produced too much source", options);
             Ca65Fixture::AssertError (" .byte .sprintf (\"%2000000000d\", 1)\n",      1, "format");
+        }
+
+
+
+        //  ca65 stops at the same depth.
+        TEST_METHOD (RepeatsHaveALimitOfNesting)
+        {
+            const std::string  source = ".macro m\nn .set n-1\n.if n > 0\n .repeat 1\n m\n .endrepeat\n.endif\n.endmacro\n";
+
+
+
+            Ca65Fixture::AssertBytes (source + "n .set 129\n m\n nop\n", "ea");
+            Ca65Fixture::AssertError (source + "n .set 130\n m\n nop\n", 6, "Macros and .repeat blocks are nested too deeply");
+        }
+
+
+
+        TEST_METHOD (ArgumentsThatDoubleInLengthAreAnError)
+        {
+            AssemblerOptions  options = {};
+            AssemblyResult    result;
+
+
+
+            options.ca65.maxExpansionSize = 100'000;
+
+            result = Ca65Fixture::Assemble (".macro m1 a1\n m1 .concat (a1, a1)\n.endmacro\n m1 \"0123456789abcdef\"\n", options);
+
+            Assert::IsTrue (Ca65Fixture::FormatErrors (result).find ("Macro and .repeat expansion produced too much source") != std::string::npos);
         }
 
 
@@ -303,6 +332,19 @@ namespace Ca65DiagnosticTests
         {
             Assert::AreEqual (std::string ("test.s:2:11: warning: later is in zero page but is defined later, so this uses absolute addressing. Define it earlier to use zero page\n"),
                               FormatWarnings (".macro mac\n lda later\n.endmacro\n mac\n mac\nlater = 5\n"));
+        }
+
+
+
+        //  ca65 has the first use, and only when the definition is in the scope
+        //  of the use.
+        TEST_METHOD (AnAddressSizeWarningIsForTheFirstUseInTheScope)
+        {
+            Assert::AreEqual (std::string ("test.s:1:11: warning: later is in zero page but is defined later, so this uses absolute addressing. Define it earlier to use zero page\n"),
+                              FormatWarnings (" lda later\n lda later+1\nlater = 5\n"));
+            Assert::AreEqual (std::string(), FormatWarnings (".proc one\n lda later\n.endproc\nlater = 5\n"));
+            Assert::AreEqual (std::string ("test.s:2:11: warning: later is in zero page but is defined later, so this uses absolute addressing. Define it earlier to use zero page\n"),
+                              FormatWarnings (".proc one\n lda later\nlater = 5\n.endproc\n"));
         }
 
 

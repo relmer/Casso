@@ -79,18 +79,14 @@ AssemblerOptions SourceAssembler::BuildOptions (const CommandLineOptions & optio
     asmOptions.disableOpt         = options.disableOpt;
     asmOptions.predefinedSymbols  = options.predefinedSymbols;
 
-    //  The assembler reads files relative to the source, and these are relative
-    //  to the current folder.
+    asmOptions.ca65               = options.ca65;
+
+    //  The as65 and merlin dialects read files relative to the source, and these
+    //  folders are relative to the current folder. ca65 reads files relative to
+    //  the current folder, and the paths in the object file are as given.
     for (const std::string & folder : options.includeFolders)
     {
-        asmOptions.includeFolders.push_back (std::filesystem::absolute (folder).generic_string());
-    }
-
-    asmOptions.ca65 = options.ca65;
-
-    for (std::string & folder : asmOptions.ca65.binaryIncludeFolders)
-    {
-        folder = std::filesystem::absolute (folder).generic_string();
+        asmOptions.includeFolders.push_back (options.dialect == DialectId::Ca65 ? folder : std::filesystem::absolute (folder).generic_string());
     }
 
     if (options.dialect == DialectId::Ca65)

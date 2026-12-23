@@ -161,10 +161,13 @@ Ld65Mode::Ld65Mode (const CommandLineOptions & options, const Host & host, std::
         m_input.forcedImports.push_back ({ name, addressSize });
     }
 
-    m_input.hasMapFile   = !options.ld65.mapFile.empty();
-    m_input.hasLabelFile = !options.ld65.labelFile.empty();
-    m_input.hasDebugFile = !options.ld65.debugFile.empty();
-    m_input.isVerboseMap = options.ld65.isVerboseMap;
+    m_input.hasMapFile           = !options.ld65.mapFile.empty();
+    m_input.hasLabelFile         = !options.ld65.labelFile.empty();
+    m_input.hasDebugFile         = !options.ld65.debugFile.empty();
+    m_input.isVerboseMap         = options.ld65.isVerboseMap;
+    m_input.allowsDuplicates     = options.ld65.allowsDuplicates;
+    m_input.allowsLargeAlignment = options.ld65.allowsLargeAlignment;
+    m_input.warnsAlignWaste      = options.ld65.warnsAlignWaste;
 }
 
 
@@ -226,6 +229,12 @@ HRESULT Ld65Mode::Link (int & exitCode, Ld65LinkOutput & output)
     if (output.hasUndefinedSymbols && !m_hasTargetLibrary)
     {
         AddError (std::format ("The library \"{}\" is not found", m_options.ld65.targetLibrary), m_paths.DescribeSearch (Cc65SearchPaths::Kind::Library));
+    }
+
+    if (isLinked && m_options.ld65.warningsAsErrors && report.HasWarnings())
+    {
+        AddError ("Warnings are treated as errors");
+        isLinked = false;
     }
 
     CBREx (isLinked, HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));

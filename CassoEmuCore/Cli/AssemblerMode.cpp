@@ -193,6 +193,9 @@ HRESULT AssemblerMode::Run (const CommandLineOptions & options, int & exitCode,
     hr = WriteExtraArtifacts (options, ar.result);
     CHRF (hr, exitCode = kNoOutput);
 
+    hr = WriteDependencies (options, ar.result, *out);
+    CHRF (hr, exitCode = kNoOutput);
+
     if (options.verbose)
     {
         std::cerr << "Assembly successful\n";
@@ -414,6 +417,25 @@ HRESULT AssemblerMode::WriteExtraArtifacts (const CommandLineOptions & options, 
 {
     (void) options;
     (void) result;
+
+    return S_OK;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  AssemblerMode::WriteDependencies
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT AssemblerMode::WriteDependencies (const CommandLineOptions & options, const AssemblyResult & result, ArtifactSink & sink) const
+{
+    (void) options;
+    (void) result;
+    (void) sink;
 
     return S_OK;
 }

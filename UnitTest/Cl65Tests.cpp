@@ -132,7 +132,8 @@ namespace Cl65Tests
                 { { "a.s", "-Wa", "b.s" },          "b.s is not an assembler option for cl65" },
                 { { "a.s", "-Wa", "--cpu" },        "--cpu needs a value" },
                 { { "a.s", "-Wl", "--bogus" },      "--bogus is not a linker option for cl65" },
-                { { "a.s", "-Wl", "--module-id" },  "--module-id is not supported" },
+                { { "a.s", "-Wl", "--module-id" },  "--module-id needs a value" },
+                { { "a.s", "--color", "red" },      "--color red is not supported\n       use on, off, or auto" },
                 { { "a.s", "-Wl", "-m" },           "-m needs a value" },
                 { { "a.s", "-Wl", "-(" },           "--start-group has no --end-group" },
                 { { "a.s", "-c", "--flat" },        "-c stops before linking, so --disk, --dos-bin and --flat can't be used with it\n" },
@@ -346,6 +347,57 @@ namespace Cl65Tests
 
 
 
+        TEST_METHOD (WarningsOfBothStepsCanBeErrors)
+        {
+            m_reader.files["a.s"] = " .warning \"old\"\n nop\n";
+            m_reader.files["b.s"] = " .assert * = 0, ldwarning, \"no\"\n nop\n";
+
+            Assert::AreEqual (3, Run ({ "a.s", "--warnings-as-errors" }));
+            Assert::IsTrue   (m_messages.empty(), Widen (m_messages).c_str());
+            Assert::AreEqual (3, Run ({ "b.s", "--warnings-as-errors" }));
+            Assert::IsTrue   (m_messages.ends_with ("Error: Warnings are treated as errors\n"), Widen (m_messages).c_str());
+            Assert::IsTrue   (m_sink.paths.empty());
+        }
+
+
+
+        TEST_METHOD (DependencyFilesAreWritten)
+        {
+            std::string  expected = "src/a.o:\tsrc/a.s src/one.inc\n\nsrc/a.s src/one.inc:\n\n";
+
+
+
+            m_reader.files["src/a.s"]     = " .include \"one.inc\"\n";
+            m_reader.files["src/one.inc"] = " nop\n";
+
+            Assert::AreEqual (0, Run ({ "src/a.s", "--create-dep", "a.d", "--create-full-dep", "full.d" }));
+            Assert::AreEqual (expected, m_sink.texts["a.d"]);
+            Assert::AreEqual (expected, m_sink.texts["full.d"]);
+        }
+
+
+
+        TEST_METHOD (AQueryHasAnAnswerWithoutFiles)
+        {
+            using Query = CommandLineOptions::Cl65Options::Query;
+
+            std::string  text;
+
+
+
+            Assert::IsTrue   (Parse ("cl65", { "--list-targets" }).cl65.query == Query::Targets);
+            Assert::IsTrue   (Cl65Mode::TryAnswer (Query::Targets, "", text));
+            Assert::AreEqual (std::string ("none\napple2\napple2enh\n"), text);
+
+            Assert::IsTrue   (Cl65Mode::TryAnswer (Query::TargetFolder, "C:/my cc65/target", text));
+            Assert::AreEqual (std::string ("C:/my\\ cc65/target\n"), text);
+
+            Assert::IsFalse  (Cl65Mode::TryAnswer (Query::TargetFolder, "", text));
+            Assert::AreEqual (std::string ("Error: The target folder is not found\n       Set CC65_HOME to the folder of a cc65 installation.\n"), text);
+        }
+
+
+
         TEST_METHOD (AListingIsWritten)
         {
             m_reader.files["a.s"] = " nop\n";
@@ -405,10 +457,19 @@ namespace Cl65Tests
                 return S_OK;
             }
 
+            HRESULT WriteText (const std::string & path, const std::string & text) override
+            {
+                texts[path] = text;
+
+                return S_OK;
+            }
+
             std::vector<std::string>  paths;
             std::vector<Byte>         bytes;
             std::string               listing;
             Word                      startAddress = 0;
+
+            std::map<std::string, std::string>  texts;
         };
 
 

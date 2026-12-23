@@ -496,6 +496,9 @@ public:
 
     static std::span<const Ca65LongOption>  GetCa65LongOptions();
 
+    //  The values of -t.
+    static std::span<const std::string_view>  GetCa65Targets();
+
     //  One option of the `ld65` grammar, without its dashes.
     struct Ld65Option
     {
@@ -515,6 +518,8 @@ public:
         Cl65,
         Assembler,
         Linker,
+        Both,
+        Nothing,
         Compiler,
         Missing,
     };
@@ -787,6 +792,7 @@ private:
     static bool         TryReadCa65Option    (const std::string & arg, std::string & name, std::string & attached, bool & hasValue);
     static void         ApplyCa65Option      (const std::string & name, const std::string & value, CommandLineOptions & options);
     static bool         TryReadCa65Number    (const std::string & text, int low, int high, int & number);
+    static void         CheckColorMode       (const std::string & value, CommandLineOptions & options);
     static void         RefuseCa65Value      (const std::string & name, const std::string & value, const char * advice, CommandLineOptions & options);
     static void         ParseLd65Options     (int argc, char * argv[], int startIndex, CommandLineOptions & options);
     static void         ParseCl65Options     (int argc, char * argv[], int startIndex, CommandLineOptions & options);
@@ -797,7 +803,6 @@ private:
     static void         ParseMcpOptions      (int argc, char * argv[], int argIndex, CommandLineOptions & options);
 
     static const Ld65Option *  MatchLd65Option        (const std::string & arg, std::string & attached);
-    static bool                IsLd65OptionMissing    (const std::string & arg);
     static bool                IsLd65Symbol           (const std::string & text);
     static bool                TryParseLd65Number     (const std::string & text, int32_t & value);
     static void                ApplyLd65Option        (const std::string & name, const std::string & value, CommandLineOptions & options);
@@ -806,7 +811,7 @@ private:
     static void                ApplyLd65StartAddress  (const std::string & value, CommandLineOptions & options);
     static void                ApplyLd65Define        (const std::string & text, CommandLineOptions & options);
     static void                ApplyLd65ForcedImport  (const std::string & text, CommandLineOptions & options);
-    static void                RefuseLd65Option       (const std::string & arg, CommandLineOptions & options);
+    static void                CheckLd65ModuleId      (const std::string & value, CommandLineOptions & options);
     static void                RefuseLd65             (const std::string & problem, const std::string & advice, CommandLineOptions & options);
 
     static const Cl65Option *  MatchCl65Option        (const std::string & arg, std::string & attached);

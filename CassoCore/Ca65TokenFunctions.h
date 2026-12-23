@@ -32,6 +32,18 @@ public:
     void  Run();
 
 private:
+    //  The part of a .sprintf conversion before its letter.
+    struct Format
+    {
+        bool                   isLeft      = false;     // -
+        bool                   hasPlus     = false;     // +
+        bool                   hasSpace    = false;     // a space
+        bool                   hasPrefix   = false;     // #
+        bool                   isZeroed    = false;     // 0
+        size_t                 width       = 0;
+        std::optional<size_t>  precision;
+    };
+
     void  RunConcat   ();
     void  RunIdent    ();
     void  RunStringOf ();
@@ -40,12 +52,14 @@ private:
 
     bool         TryReadString  (std::string & text);
     void         Finish         (Ca65TokenKind kind, const std::string & text);
-    std::string  TakeFormat     (const std::string & format, size_t & at);
-    std::string  FormatArgument (const std::string & specifier, char conversion);
+    Format       TakeFormat     (const std::string & text, size_t & at);
+    size_t       TakeNumber     (const std::string & text, size_t & at);
+    std::string  FormatArgument (const Format & format, char conversion);
     void         ReportFormat   ();
 
-    template <typename Value>
-    static std::string  Print     (const std::string & specifier, Value value);
+    static bool         TryTakeFlag   (Format & format, char flag);
+    static std::string  FormatInteger (const Format & format, char conversion, int32_t value);
+    static std::string  FormatText    (const Format & format, const std::string & text);
 
     Ca65Context     & m_context;
     Ca65ExprParser  & m_exprs;

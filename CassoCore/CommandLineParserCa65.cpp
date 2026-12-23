@@ -15,8 +15,11 @@ static constexpr CommandLineParser::Ca65LongOption  s_kCa65LongOptions[] =
 {
     { "auto-import",        "U",     "",          "" },
     { "bin-include-dir",    nullptr, "<folder>",  "Add a folder to search for .incbin files" },
-    { "color",              nullptr, "<mode>",    "Accepted, with no effect: auto or off. Messages have no color" },
+    { "color",              nullptr, "<mode>",    "Accepted, with no effect: on, off, or auto. Messages have no color" },
     { "cpu",                nullptr, "<cpu>",     "Set the processor: 6502, 6502X, 65SC02 or 65C02" },
+    { "create-dep",         nullptr, "<file>",    "Write the object file's source files to <file>, for make" },
+    { "create-full-dep",    nullptr, "<file>",    "Same as --create-dep" },
+    { "debug",              "d",     "",          "" },
     { "debug-info",         "g",     "",          "" },
     { "expand-macros",      "x",     "",          "" },
     { "feature",            nullptr, "<name>",    "Turn on a feature, as .feature does" },
@@ -41,7 +44,7 @@ static constexpr CommandLineParser::Ca65LongOption  s_kCa65LongOptions[] =
 };
 
 static constexpr std::string_view  s_kCa65Targets[]    = { "none", "apple2", "apple2enh" };
-static constexpr std::string_view  s_kCa65ColorModes[] = { "auto", "off" };
+static constexpr std::string_view  s_kCa65ColorModes[] = { "on", "true", "off", "false", "auto" };
 
 
 
@@ -56,6 +59,21 @@ static constexpr std::string_view  s_kCa65ColorModes[] = { "auto", "off" };
 std::span<const CommandLineParser::Ca65LongOption> CommandLineParser::GetCa65LongOptions()
 {
     return std::span<const Ca65LongOption> (s_kCa65LongOptions);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CommandLineParser::GetCa65Targets
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::span<const std::string_view> CommandLineParser::GetCa65Targets()
+{
+    return std::span<const std::string_view> (s_kCa65Targets);
 }
 
 
@@ -309,9 +327,17 @@ void CommandLineParser::ApplyCa65Option (const std::string & name, const std::st
     {
         RefuseCa65Value ("-mm", value, "the 6502 has the near memory model only", options);
     }
-    else if (name == "color" && std::ranges::find (s_kCa65ColorModes, std::string_view (value)) == std::end (s_kCa65ColorModes))
+    else if (name == "color")
     {
-        RefuseCa65Value ("--color", value, "messages have no color, so use auto or off", options);
+        CheckColorMode (value, options);
+    }
+    else if (name == "create-dep")
+    {
+        options.ca65.dependencyFile = value;
+    }
+    else if (name == "create-full-dep")
+    {
+        options.ca65.fullDependencyFile = value;
     }
     else if (name == "g")
     {
@@ -365,6 +391,26 @@ void CommandLineParser::ApplyCa65Option (const std::string & name, const std::st
         {
             RefuseCa65Value ("--pagelength", value, "use 32 to 127, or -1 for one page", options);
         }
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CommandLineParser::CheckColorMode
+//
+//  ca65, ld65, and cl65 have the same values.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void CommandLineParser::CheckColorMode (const std::string & value, CommandLineOptions & options)
+{
+    if (std::ranges::find (s_kCa65ColorModes, std::string_view (value)) == std::end (s_kCa65ColorModes))
+    {
+        RefuseCa65Value ("--color", value, "use on, off, or auto", options);
     }
 }
 

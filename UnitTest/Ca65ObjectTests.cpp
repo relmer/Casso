@@ -592,6 +592,40 @@ namespace Ca65ObjectTests
 
 
 
+        //  ca65 has an entry for each time too, and separate lines.
+        TEST_METHOD (AFileHasAnEntryForEachTimeItIsIncluded)
+        {
+            AssemblerOptions       options = {};
+            MockFileReader         reader;
+            Cc65Object             object;
+            std::vector<uint32_t>  files;
+
+
+
+            reader.files["one.inc"] = " nop\n";
+            reader.files["two.bin"] = "12";
+            options.fileReader      = &reader;
+            object                  = AssembleObject (" .include \"one.inc\"\n .incbin \"two.bin\"\n .include \"one.inc\"\n", true, options);
+
+            Assert::AreEqual ((size_t) 4, object.files.size());
+            Assert::AreEqual (std::string ("one.inc"), object.GetString (object.files[1].name));
+            Assert::AreEqual (std::string ("two.bin"), object.GetString (object.files[2].name));
+            Assert::AreEqual (std::string ("one.inc"), object.GetString (object.files[3].name));
+
+            for (const Cc65LineInfo & line : object.lineInfos)
+            {
+                if (line.file != 0)
+                {
+                    files.push_back (line.file);
+                    Assert::AreEqual ((size_t) 1, line.spans.size());
+                }
+            }
+
+            Assert::IsTrue (files == std::vector<uint32_t> { 1, 3 });
+        }
+
+
+
         TEST_METHOD (DebuginfoTurnsDebugInfoOnAndOff)
         {
             Assert::IsTrue ((AssembleObject (" .debuginfo on\n nop\n").flags & Cc65Format::kFlagDebugInfo) != 0);

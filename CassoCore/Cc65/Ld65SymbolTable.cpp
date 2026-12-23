@@ -39,7 +39,14 @@ size_t Ld65SymbolTable::GetIndex (const std::string & name)
 
 void Ld65SymbolTable::AddDefinition (const std::string & name, Ld65Definition definition)
 {
-    m_symbols[GetIndex (name)].definitions.push_back (std::move (definition));
+    Ld65Symbol  & symbol = m_symbols[GetIndex (name)];
+
+
+
+    if (!m_allowsDuplicates || !symbol.IsDefined())
+    {
+        symbol.definitions.push_back (std::move (definition));
+    }
 }
 
 

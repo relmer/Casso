@@ -324,8 +324,8 @@ output.
   `-t`/`--target`, `-S`/`--start-addr`, `-m`/`--mapfile`, `-Ln`, `--dbgfile`,
   `-L`/`--lib-path`, `--cfg-path`, `--obj-path`, `--obj`, `--lib`,
   `-D`/`--define`, `-u`/`--force-import`, `--start-group`/`--end-group`,
-  `-v`, `-h`/`--help`, `-V`/`--version`. An option of ld65 that Casso does not
-  honor is an error, never ignored.
+  `-v`, `-h`/`--help`, `-V`/`--version`, `--allow-multiple-definition`,
+  `--large-alignment`, `--warn-align-waste` and `--warnings-as-errors`.
 - **FR-014**: Unresolved imports, duplicate exports, memory overflow and
   link-time range errors MUST be reported with the modules and symbols
   involved. All errors of one kind are reported, not only the first.
@@ -390,6 +390,25 @@ output.
 - **FR-032**: A warning in a macro MUST be reported for each use of the macro,
   at the line of the use, as in the real `ca65`. The line of each macro in the
   expansion MUST be in a note.
+- **FR-033**: The object file MUST have an entry in its file table for each
+  time a file is included, with the path that ca65 has: the folder of the
+  source or of `-I` as it was given, and the text of the directive.
+- **FR-034**: A zero page symbol that is defined after its use MUST have one
+  warning, at the first use, and only when the definition is in the scope of
+  the use, as in ca65.
+- **FR-035**: The text of `.sprintf` MUST be equal to ca65's for every flag,
+  width, precision and conversion.
+- **FR-036**: A source that ca65 assembles MUST NOT get an error about the size
+  of the expanded source.
+- **FR-037**: `--create-dep` and `--create-full-dep` MUST write the text that
+  ca65 writes, without the macro packages that are inside Casso.
+
+#### Options of every command
+
+- **FR-038**: Every option of the real tools MUST be accepted, except those of
+  the C compiler, `--module`, and `@file`. An option for o65 files or for the
+  format of messages has no effect. `--color` takes ca65's values, and another
+  value is an error.
 
 #### General
 
@@ -425,7 +444,8 @@ output.
   sources works when the commands are replaced with `CassoCli ca65`,
   `CassoCli ld65` and `CassoCli cl65`.
 - **SC-004**: No option is accepted and ignored when the real tool would
-  change the output, the diagnostics or the exit status.
+  change the output, the diagnostics or the exit status. The options of FR-038
+  that have no effect are listed in the help.
 - **SC-005**: A debug file from Casso's `ld65` loads in Casso's debugger with
   source lines and symbols for every module.
 - **SC-006**: Malformed inputs never crash or hang the tools.

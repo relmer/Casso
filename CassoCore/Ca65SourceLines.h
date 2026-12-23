@@ -43,6 +43,7 @@ public:
         std::string  text;
         bool         isBuiltIn = false;   // from a macro package inside Casso
         int          depth     = 1;       // 1 for the main source, 2 for a file it includes
+        int          fileIndex = 0;       // in the object file's list; each reading of a file is separate
     };
 
     int           Add      (const Line & line);

@@ -708,6 +708,56 @@ namespace Ld65LinkTests
 
 
 
+        TEST_METHOD (WarningsCanBeErrors)
+        {
+            m_objects["c.o"] = AssembleBytes (" .assert * = 0, ldwarning, \"no\"\n nop\n");
+
+            Assert::AreEqual (3, Run ({ "-C", "apple2-asm.cfg", "--warnings-as-errors", "-m", "game.map", "c.o" }));
+            Assert::IsFalse  (m_sink.isWritten);
+            Assert::IsTrue   (m_texts.empty());
+            Assert::IsTrue   (m_messages.starts_with ("Warning: Assertion failed: no\n"), Widen (m_messages).c_str());
+            Assert::IsTrue   (m_messages.ends_with ("Error: Warnings are treated as errors\n"), Widen (m_messages).c_str());
+
+            Assert::AreEqual (0, Run ({ "-C", "apple2-asm.cfg", "--warnings-as-errors", "a.o" }));
+            Assert::IsTrue   (m_sink.isWritten);
+        }
+
+
+
+        TEST_METHOD (TheFirstOfSeveralDefinitionsCanBeUsed)
+        {
+            m_objects["b.o"] = AssembleBytes (" .import far\n .byte <far\n");
+            m_objects["c.o"] = AssembleBytes (" .export far\nfar = $1234\n .byte 3\n");
+            m_objects["d.o"] = AssembleBytes (" .export far\nfar = $5678\n .byte 4\n");
+
+            Assert::AreEqual (3, Run ({ "-C", "apple2-asm.cfg", "b.o", "c.o", "d.o" }));
+            Assert::AreEqual (0, Run ({ "-C", "apple2-asm.cfg", "--allow-multiple-definition", "b.o", "c.o", "d.o" }));
+            Assert::IsTrue   (m_messages.empty(), Widen (m_messages).c_str());
+            Assert::IsTrue   (m_sink.bytes == std::vector<Byte> { 0x34, 3, 4 });
+        }
+
+
+
+        TEST_METHOD (AlignmentWarningsHaveOptions)
+        {
+            m_objects["b.o"] = AssembleBytes (" .byte 1\n");
+            m_objects["c.o"] = AssembleBytes (" .align 4\n .byte 2\n");
+            m_objects["d.o"] = AssembleBytes (" .align 16\n");
+            m_objects["e.o"] = AssembleBytes (" .align 17\n");
+
+            Run ({ "-C", "apple2-asm.cfg", "b.o", "c.o" });
+            Assert::IsTrue   (m_messages.find ("Aligning the segment") == std::string::npos, Widen (m_messages).c_str());
+            Assert::AreEqual (5, Run ({ "-C", "apple2-asm.cfg", "--warn-align-waste", "b.o", "c.o" }));
+            Assert::IsTrue   (m_messages.starts_with ("Warning: Aligning the segment \"CODE\" adds 3 bytes\n       Before c.o\n"), Widen (m_messages).c_str());
+
+            Run ({ "-C", "apple2-asm.cfg", "d.o", "e.o" });
+            Assert::IsTrue   (m_messages.find ("needs an alignment of $110") != std::string::npos, Widen (m_messages).c_str());
+            Run ({ "-C", "apple2-asm.cfg", "--large-alignment", "d.o", "e.o" });
+            Assert::IsTrue   (m_messages.find ("needs an alignment of") == std::string::npos, Widen (m_messages).c_str());
+        }
+
+
+
         TEST_METHOD (BadCommandLinesAreRefused)
         {
             struct Case
@@ -728,7 +778,8 @@ namespace Ld65LinkTests
                 { { "-t", "none", "-u", "a:x", "a.o" },      "-u a:x has an unknown address size" },
                 { { "-t", "none", "--on-change", "x", "a.o" }, "unknown value for --on-change" },
                 { { "-t", "none", "a.o", "-o" },             "-o needs a value" },
-                { { "-t", "none", "--module-id", "1", "a.o" }, "--module-id is not supported" },
+                { { "-t", "none", "--module-id", "$10000", "a.o" }, "--module-id $10000 is not a module ID" },
+                { { "-t", "none", "--color", "red", "a.o" }, "--color red is not supported" },
                 { { "-t", "none", "a.o", "-(" },             "--start-group has no --end-group" },
                 { { "-t", "none", "a.o", "-)" },             "--end-group has no --start-group" },
                 { { "-t", "none", "a.o", "-(", "-(", "-)" }, "Groups can't be nested" },

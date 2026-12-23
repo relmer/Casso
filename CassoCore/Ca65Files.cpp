@@ -53,7 +53,8 @@ void Ca65Files::Open (const std::string & path, const std::string & text, bool i
 
 
     source.file      = path;
-    source.directory = isBuiltIn ? m_context.tokens.GetDirectory() : GetDirectory (path);
+    source.fileIndex = (int) m_context.files.size();
+    source.directory = isBuiltIn ? m_context.tokens.GetDirectories().front() : GetDirectory (path.empty() ? m_context.options.ca65.sourceName : path);
     source.text      = text;
     source.isBuiltIn = isBuiltIn;
     source.depth     = (int) m_context.tokens.GetFileDepth() + 1;
@@ -69,7 +70,7 @@ void Ca65Files::Open (const std::string & path, const std::string & text, bool i
 //
 //  Ca65Files::GetDirectory
 //
-//  The folder part of a path, with its separator.
+//  The folder part of a path, without its separator.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -79,7 +80,7 @@ std::string Ca65Files::GetDirectory (const std::string & path)
 
 
 
-    return separator != std::string::npos ? path.substr (0, separator + 1) : std::string();
+    return separator != std::string::npos ? path.substr (0, separator) : std::string();
 }
 
 
@@ -103,21 +104,71 @@ bool Ca65Files::IsAbsolute (const std::string & path)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  Ca65Files::Join
+//
+//  An empty folder is the current one. One separator at the end of the folder
+//  is removed, as in ca65, because the path is written to the object file.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::string Ca65Files::Join (const std::string & folder, const std::string & name)
+{
+    bool  isEnded = folder.ends_with ('/') || folder.ends_with ('\\');
+
+
+
+    return folder.empty() ? name : folder.substr (0, folder.size() - (isEnded ? 1 : 0)) + "/" + name;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Ca65Files::GetFolders
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::vector<std::string> Ca65Files::GetFolders (const std::string & name, bool isBinary) const
+{
+    const std::vector<std::string>  & included = isBinary ? m_context.options.ca65.binaryIncludeFolders : m_context.options.includeFolders;
+    std::vector<std::string>          searched = m_context.tokens.GetDirectories();
+    std::vector<std::string>          folders;
+
+
+
+    if (isBinary || IsAbsolute (name))
+    {
+        folders.push_back ("");
+    }
+
+    if (!IsAbsolute (name))
+    {
+        folders.insert (folders.end(), searched.begin(), searched.end());
+        folders.insert (folders.end(), included.begin(), included.end());
+    }
+
+    return folders;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  Ca65Files::Read
 //
-//  Looks in the folder of the file that includes this one, then the folder of
-//  the main source, then the include folders.
+//  The error is the one for the first folder.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 FileReadResult Ca65Files::Read (const std::string & name, bool isBinary, std::string & path) const
 {
-    FileReader                * reader    = m_context.options.fileReader;
-    std::string                 directory = m_context.tokens.GetDirectory();
-    std::vector<std::string>    folders;
-    std::string                 baseDir;
-    FileReadResult              attempt;
-    FileReadResult              result;
+    FileReader      * reader = m_context.options.fileReader;
+    FileReadResult    attempt;
+    FileReadResult    result;
 
 
 
@@ -127,25 +178,12 @@ FileReadResult Ca65Files::Read (const std::string & name, bool isBinary, std::st
         return result;
     }
 
-    if (!directory.empty())
+    for (const std::string & folder : GetFolders (name, isBinary))
     {
-        folders.push_back (directory);
-    }
+        path    = Join (folder, name);
+        attempt = isBinary ? reader->ReadBinaryFile (path, {}) : reader->ReadFile (path, {});
 
-    folders.push_back ("");
-
-    for (const std::string & folder : isBinary ? m_context.options.ca65.binaryIncludeFolders : m_context.options.includeFolders)
-    {
-        folders.push_back (folder + "/");
-    }
-
-    for (const std::string & folder : folders)
-    {
-        path    = folder + name;
-        baseDir = IsAbsolute (path) ? std::string() : m_context.options.baseDir;
-        attempt = isBinary ? reader->ReadBinaryFile (path, baseDir) : reader->ReadFile (path, baseDir);
-
-        if (attempt.success || folder == folders.front())
+        if (attempt.success || result.error.empty())
         {
             result = attempt;
         }

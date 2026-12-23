@@ -236,6 +236,34 @@ namespace CliSwitchCoverageTests
               [] (const CommandLineOptions & o) { return o.ld65.configFolders == std::vector<std::string> { "cfgs" }; },
               "--cfg-path is read" },
 
+            { "ld65", "allow-multiple-definition", { "CassoCli", "ld65", "p.o", "-t", "none", "--allow-multiple-definition" },
+              [] (const CommandLineOptions & o) { return o.ld65.allowsDuplicates; },
+              "--allow-multiple-definition is read" },
+
+            { "ld65", "large-alignment", { "CassoCli", "ld65", "p.o", "-t", "none", "--large-alignment" },
+              [] (const CommandLineOptions & o) { return o.ld65.allowsLargeAlignment; },
+              "--large-alignment is read" },
+
+            { "ld65", "warn-align-waste", { "CassoCli", "ld65", "p.o", "-t", "none", "--warn-align-waste" },
+              [] (const CommandLineOptions & o) { return o.ld65.warnsAlignWaste; },
+              "--warn-align-waste is read" },
+
+            { "ld65", "warnings-as-errors", { "CassoCli", "ld65", "p.o", "-t", "none", "--warnings-as-errors" },
+              [] (const CommandLineOptions & o) { return o.ld65.warningsAsErrors; },
+              "--warnings-as-errors is read" },
+
+            { "ld65", "color", { "CassoCli", "ld65", "p.o", "-t", "none", "--color", "on" },
+              [] (const CommandLineOptions & o) { return o.parseVerdict == CommandLineOptions::ParseVerdict::Clean; },
+              "--color is accepted" },
+
+            { "ld65", "module-id", { "CassoCli", "ld65", "p.o", "-t", "none", "--module-id", "7" },
+              [] (const CommandLineOptions & o) { return o.parseVerdict == CommandLineOptions::ParseVerdict::Clean; },
+              "--module-id is accepted" },
+
+            { "ld65", "no-utf8", { "CassoCli", "ld65", "p.o", "-t", "none", "--no-utf8" },
+              [] (const CommandLineOptions & o) { return o.parseVerdict == CommandLineOptions::ParseVerdict::Clean; },
+              "--no-utf8 is accepted" },
+
             { "ld65", "v", { "CassoCli", "ld65", "p.o", "-t", "none", "-v" },
               [] (const CommandLineOptions & o) { return o.verbose; },
               "-v is read" },
@@ -394,6 +422,22 @@ namespace CliSwitchCoverageTests
             { "ca65", "bin-include-dir", { "CassoCli", "ca65", "p.s", "--bin-include-dir", "bin" },
               [] (const CommandLineOptions & o) { return o.ca65.binaryIncludeFolders == std::vector<std::string> { "bin" }; },
               "--bin-include-dir adds a folder for .incbin" },
+
+            { "ca65", "create-dep", { "CassoCli", "ca65", "p.s", "--create-dep", "p.d" },
+              [] (const CommandLineOptions & o) { return o.ca65.dependencyFile == "p.d"; },
+              "--create-dep is read" },
+
+            { "ca65", "create-full-dep", { "CassoCli", "ca65", "p.s", "--create-full-dep", "p.d" },
+              [] (const CommandLineOptions & o) { return o.ca65.fullDependencyFile == "p.d"; },
+              "--create-full-dep is read" },
+
+            { "ca65", "d", { "CassoCli", "ca65", "p.s", "-d" },
+              [] (const CommandLineOptions & o) { return o.parseVerdict == CommandLineOptions::ParseVerdict::Clean; },
+              "-d is accepted" },
+
+            { "ca65", "debug", { "CassoCli", "ca65", "p.s", "--debug" },
+              [] (const CommandLineOptions & o) { return o.parseVerdict == CommandLineOptions::ParseVerdict::Clean; },
+              "--debug is accepted" },
 
             { "ca65", "color", { "CassoCli", "ca65", "p.s", "--color", "auto" },
               [] (const CommandLineOptions & o) { return o.parseVerdict == CommandLineOptions::ParseVerdict::Clean; },
@@ -1070,6 +1114,70 @@ namespace CliSwitchCoverageTests
             { "cl65", "lib-path", { "CassoCli", "cl65", "p.s", "--lib-path", "libs" },
               [] (const CommandLineOptions & o) { return o.ld65.libraryFolders == std::vector<std::string> { "libs" }; },
               "--lib-path is read" },
+
+            { "cl65", "create-dep", { "CassoCli", "cl65", "p.s", "--create-dep", "p.d" },
+              [] (const CommandLineOptions & o) { return o.ca65.dependencyFile == "p.d"; },
+              "--create-dep is read" },
+
+            { "cl65", "create-full-dep", { "CassoCli", "cl65", "p.s", "--create-full-dep", "p.d" },
+              [] (const CommandLineOptions & o) { return o.ca65.fullDependencyFile == "p.d"; },
+              "--create-full-dep is read" },
+
+            { "cl65", "warn-align-waste", { "CassoCli", "cl65", "p.s", "--warn-align-waste" },
+              [] (const CommandLineOptions & o) { return o.ca65.warnAlignWaste && o.ld65.warnsAlignWaste; },
+              "--warn-align-waste is for both steps" },
+
+            { "cl65", "warnings-as-errors", { "CassoCli", "cl65", "p.s", "--warnings-as-errors" },
+              [] (const CommandLineOptions & o) { return o.ca65.warningsAsErrors && o.ld65.warningsAsErrors; },
+              "--warnings-as-errors is for both steps" },
+
+            { "cl65", "list-targets", { "CassoCli", "cl65", "p.s", "--list-targets" },
+              [] (const CommandLineOptions & o) { return o.cl65.query == CommandLineOptions::Cl65Options::Query::Targets; },
+              "--list-targets is read" },
+
+            { "cl65", "print-target-path", { "CassoCli", "cl65", "p.s", "--print-target-path" },
+              [] (const CommandLineOptions & o) { return o.cl65.query == CommandLineOptions::Cl65Options::Query::TargetFolder; },
+              "--print-target-path is read" },
+
+            { "cl65", "color", { "CassoCli", "cl65", "p.s", "--color", "off" },
+              [] (const CommandLineOptions & o) { return o.parseVerdict == CommandLineOptions::ParseVerdict::Clean; },
+              "--color is accepted" },
+
+            { "cl65", "module-id", { "CassoCli", "cl65", "p.s", "--module-id", "7" },
+              [] (const CommandLineOptions & o) { return o.parseVerdict == CommandLineOptions::ParseVerdict::Clean; },
+              "--module-id is accepted" },
+
+            { "cl65", "no-utf8", { "CassoCli", "cl65", "p.s", "--no-utf8" },
+              [] (const CommandLineOptions & o) { return o.parseVerdict == CommandLineOptions::ParseVerdict::Clean; },
+              "--no-utf8 is accepted" },
+
+            { "cl65", "d", { "CassoCli", "cl65", "p.s", "-d" },
+              [] (const CommandLineOptions & o) { return o.parseVerdict == CommandLineOptions::ParseVerdict::Clean; },
+              "-d is accepted" },
+
+            { "cl65", "debug", { "CassoCli", "cl65", "p.s", "--debug" },
+              [] (const CommandLineOptions & o) { return o.parseVerdict == CommandLineOptions::ParseVerdict::Clean; },
+              "--debug is accepted" },
+
+            { "cl65", "o65-model", { "CassoCli", "cl65", "p.s", "--o65-model", "x" },
+              [] (const CommandLineOptions & o) { return o.parseVerdict == CommandLineOptions::ParseVerdict::Clean; },
+              "--o65-model is accepted" },
+
+            { "cl65", "bss-label", { "CassoCli", "cl65", "p.s", "--bss-label", "x" },
+              [] (const CommandLineOptions & o) { return o.parseVerdict == CommandLineOptions::ParseVerdict::Clean; },
+              "--bss-label is accepted" },
+
+            { "cl65", "code-label", { "CassoCli", "cl65", "p.s", "--code-label", "x" },
+              [] (const CommandLineOptions & o) { return o.parseVerdict == CommandLineOptions::ParseVerdict::Clean; },
+              "--code-label is accepted" },
+
+            { "cl65", "data-label", { "CassoCli", "cl65", "p.s", "--data-label", "x" },
+              [] (const CommandLineOptions & o) { return o.parseVerdict == CommandLineOptions::ParseVerdict::Clean; },
+              "--data-label is accepted" },
+
+            { "cl65", "zeropage-label", { "CassoCli", "cl65", "p.s", "--zeropage-label", "x" },
+              [] (const CommandLineOptions & o) { return o.parseVerdict == CommandLineOptions::ParseVerdict::Clean; },
+              "--zeropage-label is accepted" },
 
             { "cl65", "no-target-lib", { "CassoCli", "cl65", "p.s", "--no-target-lib" },
               [] (const CommandLineOptions & o) { return o.ld65.targetLibrary.empty(); },

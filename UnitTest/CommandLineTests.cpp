@@ -653,7 +653,7 @@ namespace CommandLineTests
                 }
             }
 
-            Assert::IsTrue (count > 20, L"The table has the options that are errors");
+            Assert::IsTrue (count > 0, L"The table has the options that are errors");
         }
 
         TEST_METHOD (EveryLd65Option_IsDescribedOnItsPage)

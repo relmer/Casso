@@ -210,12 +210,17 @@ Different:
 - **A level that is not a number** is an error. ca65 reads it as 0.
 - **Accepted with no effect**: `-s` (65816 only), `--large-alignment` (the
   condition for ca65's warning is never true), `--no-utf8`
-  (Casso's messages are ASCII), `--color auto` and `--color off` (Casso's
-  messages have no color).
-- **Errors**: `-d`, which prints ca65's internal expressions, and `--color on`.
-- **cl65**: `--warn-align-waste` and `--warnings-as-errors` are errors, as in
-  phase 7, because cl65 passes them to the linker too and Casso's `ld65` does
-  not have them. `-Wa,--warn-align-waste` works.
+  (Casso's messages are ASCII), `--color` with `on`, `true`, `off`, `false` or
+  `auto` (Casso's messages have no color), and `-d` (it prints ca65's internal
+  tables).
+- **cl65**: `--warn-align-waste` and `--warnings-as-errors` are for both steps.
+- **`--warnings-as-errors`**: each tool prints its warnings, and then an error.
+  It doesn't write a file. The exit code is 3, as for other errors.
+- **`--create-dep`**: the object file, a tab, the main source and every file it
+  includes, and then the same files as targets with no dependencies. A file is
+  listed for each time it is included. `--create-full-dep` adds the files of
+  `.dbg file`, which Casso does not read, so its text is the same. A macro
+  package is not listed, because Casso has no file for it.
 - **`.dbg`** is accepted with no effect. It is for the C compiler's output.
 
 ## R-014 `6502X`
@@ -261,13 +266,21 @@ Found by comparing against the real assembler over the fixtures, cc65's
 - **Warnings in a `.repeat`**: a warning is printed once for each `.repeat`.
   ca65 prints it for each repetition, with the same lines each time.
 - **A reference that uses absolute addressing for a zero page symbol**: the
-  warning has the line of the macro, as in ca65. Casso prints it for each such
-  line, and ca65 only for the first reference to the symbol.
+  warning has the line of the macro, as in ca65.
+- **Width and precision in `.sprintf`**: the limit is 65535. ca65 does not
+  have a limit.
+- **Size of an expansion**: a source whose macros and `.repeat` blocks expand
+  to more than 300 million tokens is an error, and so are arguments that need
+  more than 256 MB. ca65 has no limit, and it ends when the memory is full. The
+  largest unit of the a2d desktop needs 15 million tokens.
+- **An absolute path in `.include`** is opened as it is. ca65 puts the folder
+  of the source before it.
 
 These were different and are now the same: a warning in a macro for each use,
 at the line of the use and with a note for each line of the macros, the lines
 of `.repeat` and
-`.define` expansions, macro lines that start with a parameter, the size of
+`.define` expansions, the limit of nested macros and `.repeat` blocks, the
+entries and the paths of the file table, macro lines that start with a parameter, the size of
 the file scope, the size of a symbol equal to one defined later, the program
 counter of the last row of a file, and the depth of a file included in a
 macro or `.repeat`.
@@ -292,6 +305,11 @@ Matched:
 - An `overwrite` segment writes into the bytes before it and does not move
   the address of the next segment. A segment of another type after it is an
   error.
+- With `--allow-multiple-definition`, the first definition is used, in the
+  order the modules are linked.
+- `--warn-align-waste` is a warning for each section that has bytes added
+  before it, and `--large-alignment` turns off the warning about the alignment
+  of a segment.
 - A shift count is masked to five bits, as on the x86 builds of ld65.
 - An expression in a `SYMBOLS` entry can use symbols from anywhere. An
   attribute of a memory area or segment that needs a constant can use only
@@ -315,7 +333,6 @@ Different:
 - A number on the command line with other characters after it is an error.
   ld65 reads the start of it.
 - `-t` for a target without a built-in configuration is an error.
-- An option ld65 has and Casso does not is an error.
 - When no memory area has a file, an undefined symbol is not an error. An
   export calculated from one has 0 for it in the map, label and debug files.
   ld65 ends with an internal error when it writes one of those files.

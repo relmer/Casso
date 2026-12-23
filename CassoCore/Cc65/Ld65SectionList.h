@@ -3,6 +3,7 @@
 struct Cc65Section;
 struct Ld65Program;
 class  Ld65Report;
+struct Ld65LinkInput;
 
 
 
@@ -19,7 +20,7 @@ class  Ld65Report;
 class Ld65SectionList
 {
 public:
-    Ld65SectionList (Ld65Program & program, Ld65Report & report);
+    Ld65SectionList (Ld65Program & program, const Ld65LinkInput & input, Ld65Report & report);
 
     //  Sections of one segment are in the order they are added.
     void  Add (size_t module, const Cc65Section & source, const std::string & segmentName);
@@ -29,6 +30,7 @@ private:
 
     static uint64_t  MeasureSection (const Cc65Section & section);
 
-    Ld65Program  & m_program;
-    Ld65Report   & m_report;
+    Ld65Program          & m_program;
+    const Ld65LinkInput  & m_input;
+    Ld65Report           & m_report;
 };

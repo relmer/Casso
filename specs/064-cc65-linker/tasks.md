@@ -126,6 +126,16 @@
 
 - [x] T067 Report a warning in a macro for each use, at the line of the use, with a note for each line of the macros in `CassoCore/Ca65Diagnostics.cpp`, and add the tests to `UnitTest/Ca65DiagnosticTests.cpp` (FR-032)
 
+## Phase 14: Differences found with other projects
+
+- [x] T068 Accept every option of the real tools that affects the output or the messages, in `CassoCore/CommandLineParserCa65.cpp`, `CassoCore/CommandLineParserLd65.cpp` and `CassoCore/CommandLineParserCl65.cpp`, with rows in `UnitTest/CliSwitchCoverageTests.cpp` (FR-013, FR-038)
+- [x] T069 Write the files of `--create-dep` with `CassoCore/Ca65DependencyFile.cpp` (FR-037)
+- [x] T070 Add ca65's limit of nested macros and `.repeat` blocks, and raise the limit on the expanded source, in `CassoCore/Ca65TokenStream.cpp` (FR-036)
+- [x] T071 Report a zero page symbol defined after its use once, and not for a definition in an enclosing scope, in `CassoCore/Ca65Checks.cpp` (FR-034)
+- [x] T072 Match the text of `.sprintf` in `CassoCore/Ca65TokenFunctions.cpp` (FR-035)
+- [x] T073 Add an entry to the file table for each time a file is included, and match ca65's paths and search order, in `CassoCore/Ca65Files.cpp` and `CassoCore/Ca65ObjectBuilder.cpp` (FR-033)
+- [x] T074 Compare with the real tools over a2d, msbasic, fs2, dos33fsprogs and ADTPro, with their options
+
 ## Dependencies
 
 - Phase 2 blocks everything.

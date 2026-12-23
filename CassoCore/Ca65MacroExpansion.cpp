@@ -69,6 +69,30 @@ void Ca65MacroExpansion::Finish()
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  Ca65MacroExpansion::GetSize
+//
+////////////////////////////////////////////////////////////////////////////////
+
+size_t Ca65MacroExpansion::GetSize() const
+{
+    size_t  size = 0;
+
+
+
+    for (const std::vector<Ca65Token> & argument : m_arguments)
+    {
+        size += ICa65TokenSource::GetSize (argument);
+    }
+
+    return size;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  Ca65MacroExpansion::TryNext
 //
 //  .exitmacro may be inside .if blocks of the macro. Leaving the macro closes

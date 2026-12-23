@@ -1,6 +1,7 @@
 #include "Pch.h"
 
 #include "Cc65/Ld65SectionList.h"
+#include "Cc65/Ld65LinkInput.h"
 #include "Cc65/Ld65Program.h"
 #include "Cc65/Ld65Report.h"
 
@@ -14,8 +15,9 @@
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-Ld65SectionList::Ld65SectionList (Ld65Program & program, Ld65Report & report) :
+Ld65SectionList::Ld65SectionList (Ld65Program & program, const Ld65LinkInput & input, Ld65Report & report) :
     m_program (program),
+    m_input   (input),
     m_report  (report)
 {
 }
@@ -73,6 +75,11 @@ void Ld65SectionList::Add (size_t module, const Cc65Section & source, const std:
         JoinAlignment (index, alignment, title);
     }
 
+    if (m_input.warnsAlignWaste && section.fill != 0)
+    {
+        m_report.AddWarning (std::format ("Aligning the segment \"{}\" adds {} {}", segmentName, section.fill, section.fill == 1 ? "byte" : "bytes"), { "Before " + title });
+    }
+
     //  The module's section numbers are indices, so one with an error is in
     //  the list too.
     owner.sections.push_back (section);
@@ -106,7 +113,7 @@ void Ld65SectionList::JoinAlignment (size_t index, uint32_t alignment, const std
     }
     else
     {
-        if (joined >= kLargeAlignment && joined > segment.alignment && joined > alignment)
+        if (!m_input.allowsLargeAlignment && joined >= kLargeAlignment && joined > segment.alignment && joined > alignment)
         {
             m_report.AddWarning (std::format ("The segment \"{}\" needs an alignment of ${:X}, because its modules' alignments are not multiples of each other", segment.name, joined),
                                  { "The last module that sets it is " + title });

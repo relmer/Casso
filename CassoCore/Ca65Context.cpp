@@ -17,12 +17,12 @@ Ca65Context::Ca65Context (const InstructionSetProvider & instructionSets, const 
     options      (assemblerOptions),
     diagnostics  (lines, lineInfos, assemblerOptions.warningMode, assemblerOptions.ca65.warningLevel),
     processor    (instructionSets),
-    lineInfos    (lines, segments),
+    lineInfos    (segments),
     listing      (assemblerOptions, lines, segments),
     symbols      (diagnostics, segments, lineInfos),
     analyzer     (segments, symbols, labels),
     hasDebugInfo (assemblerOptions.debugInfo),
-    tokens       (diagnostics, lineInfos, assemblerOptions.ca65.maxExpandedTokens)
+    tokens       (diagnostics, lineInfos, assemblerOptions.ca65.maxExpandedTokens, assemblerOptions.ca65.maxExpansionSize)
 {
     segments.SetRecorders (&lineInfos, &listing);
 

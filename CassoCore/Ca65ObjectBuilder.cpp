@@ -116,25 +116,17 @@ void Ca65ObjectBuilder::AddOptions()
 //  Ca65ObjectBuilder::AddFiles
 //
 //  The main source is the first file. The others are in the order they were
-//  included.
+//  included, once for each time.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void Ca65ObjectBuilder::AddFiles()
 {
-    uint32_t  index = GetFile ({});
-
-
-
-    m_object.files[index].modified = m_context.options.ca65.sourceTime;
-    m_object.files[index].size     = m_context.options.ca65.sourceSize;
+    AddFile (m_context.options.ca65.sourceName, m_context.options.ca65.sourceSize, m_context.options.ca65.sourceTime);
 
     for (const Ca65Context::IncludedFile & file : m_context.files)
     {
-        index = GetFile (file.name);
-
-        m_object.files[index].modified = file.modified;
-        m_object.files[index].size     = file.size;
+        AddFile (Ca65SourceLines::GetFileName (file.name), file.size, file.modified);
     }
 }
 
@@ -144,35 +136,21 @@ void Ca65ObjectBuilder::AddFiles()
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  Ca65ObjectBuilder::GetFile
-//
-//  An empty name is the main source.
+//  Ca65ObjectBuilder::AddFile
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-uint32_t Ca65ObjectBuilder::GetFile (const std::string & name)
+void Ca65ObjectBuilder::AddFile (const std::string & name, uint32_t size, uint32_t modified)
 {
-    std::map<std::string, uint32_t>::const_iterator  found = m_files.find (name);
-    Cc65SourceFile                                   file;
-    uint32_t                                         index = 0;
+    Cc65SourceFile  file;
 
 
 
-    if (found != m_files.end())
-    {
-        index = found->second;
-    }
-    else
-    {
-        index = (uint32_t) m_object.files.size();
+    file.name     = m_object.AddString (name);
+    file.size     = size;
+    file.modified = modified;
 
-        file.name = m_object.AddString (name.empty() ? m_context.options.ca65.sourceName : Ca65SourceLines::GetFileName (name));
-
-        m_object.files.push_back (file);
-        m_files[name] = index;
-    }
-
-    return index;
+    m_object.files.push_back (file);
 }
 
 
@@ -206,7 +184,7 @@ uint32_t Ca65ObjectBuilder::GetLineInfo (int info)
 
     index      = (uint32_t) m_object.lineInfos.size();
     added.type = source.type;
-    added.file = GetFile (hasLine ? m_context.lines.Get (source.line).file : std::string());
+    added.file = (uint32_t) m_context.lines.Get (source.line).fileIndex;
 
     if (hasLine)
     {

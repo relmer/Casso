@@ -76,21 +76,19 @@ void Ca65Checks::CheckValue (const Ca65Fragment & fragment, const Ca65ExprSummar
 //
 //  Ca65Checks::CheckGuesses
 //
+//  A symbol has one warning, at its first use. As in ca65, a symbol defined in
+//  an enclosing scope does not have a warning.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 void Ca65Checks::CheckGuesses()
 {
     for (const Ca65Symbol & symbol : m_context.symbols.GetSymbols())
     {
-        if (symbol.Resolve().addressSize != Ca65AddressSize::ZeroPage)
-        {
-            continue;
-        }
-
-        for (const Ca65Position & position : symbol.absoluteGuesses)
+        if (symbol.absoluteGuess.has_value() && symbol.definition == nullptr && symbol.addressSize == Ca65AddressSize::ZeroPage)
         {
             //  ca65 has the line of the macro here, and not the one that uses it.
-            m_context.diagnostics.AddWarningWithoutNotes (position, symbol.name +
+            m_context.diagnostics.AddWarningWithoutNotes (*symbol.absoluteGuess, symbol.name +
                 " is in zero page but is defined later, so this uses absolute addressing. Define it earlier to use zero page", 0);
         }
     }

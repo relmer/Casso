@@ -49,6 +49,21 @@ static constexpr CommandLineParser::Cl65Option  s_kCl65Options[] =
     { { "",    "cfg-path",            "<folder>",         Category::General,       "Add a folder to search for linker configurations" },                       Cl65Use::Linker,    "cfg-path"        },
     { { "Wa",  "asm-args",            "<options>",        Category::General,       "Options for the assembler, with commas between them" },                    Cl65Use::Cl65,      "asm-args"        },
     { { "Wl",  "ld-args",             "<options>",        Category::General,       "Options for the linker, with commas between them" },                       Cl65Use::Cl65,      "ld-args"         },
+    { { "",    "create-dep",          "<file>",           Category::General,       "Write each object file's source files to <file>, for make" }, Cl65Use::Assembler, "create-dep" },
+    { { "",    "create-full-dep",     "<file>",           Category::General,       "Same as --create-dep" }, Cl65Use::Assembler, "create-full-dep" },
+    { { "",    "warn-align-waste",    "",                 Category::General,       "Warn about the bytes added for an alignment" }, Cl65Use::Both, "warn-align-waste" },
+    { { "",    "warnings-as-errors",  "",                 Category::General,       "Treat warnings as errors" }, Cl65Use::Both, "warnings-as-errors" },
+    { { "",    "list-targets",        "",                 Category::General,       "Print the targets" }, Cl65Use::Cl65, "list-targets" },
+    { { "",    "print-target-path",   "",                 Category::General,       "Print the target folder of the cc65 installation" }, Cl65Use::Cl65, "print-target-path" },
+    { { "",    "color",               "<mode>",           Category::General,       "Accepted, with no effect: on, off, or auto. Messages have no color" }, Cl65Use::Assembler, "color" },
+    { { "",    "no-utf8",             "",                 Category::General,       "Accepted, with no effect: messages are plain text" }, Cl65Use::Nothing, "" },
+    { { "d",   "debug",               "",                 Category::General,       "Accepted, with no effect: cl65 prints the commands it runs" }, Cl65Use::Nothing, "" },
+    { { "",    "module-id",           "<number>",         Category::General,       "Accepted, with no effect: it is for o65 files" }, Cl65Use::Linker, "module-id" },
+    { { "",    "o65-model",           "<model>",          Category::General,       "Accepted, with no effect: it is for o65 files" }, Cl65Use::Nothing, "" },
+    { { "",    "bss-label",           "<name>",           Category::General,       "Accepted, with no effect: it is for o65 files" }, Cl65Use::Nothing, "" },
+    { { "",    "code-label",          "<name>",           Category::General,       "Accepted, with no effect: it is for o65 files" }, Cl65Use::Nothing, "" },
+    { { "",    "data-label",          "<name>",           Category::General,       "Accepted, with no effect: it is for o65 files" }, Cl65Use::Nothing, "" },
+    { { "",    "zeropage-label",      "<name>",           Category::General,       "Accepted, with no effect: it is for o65 files" }, Cl65Use::Nothing, "" },
     { { "v",   "verbose",             "",                 Category::General,       "Verbose: a link summary on stderr" },                                      Cl65Use::Linker,    "v"               },
     { { "h",   "help",                "",                 Category::General,       "Show this help" },                                                         Cl65Use::Cl65,      "help"            },
     { { "V",   "version",             "",                 Category::General,       "Print the version" },                                                      Cl65Use::Linker,    "version"         },
@@ -60,7 +75,6 @@ static constexpr CommandLineParser::Cl65Option  s_kCl65Options[] =
     { { "T",   "add-source",          "",                 Category::General,       "" }, Cl65Use::Compiler, "" },
     { { "W",   "",                    "<list>",           Category::General,       "" }, Cl65Use::Compiler, "" },
     { { "Wc",  "cc-args",             "<options>",        Category::General,       "" }, Cl65Use::Compiler, "" },
-    { { "d",   "debug",               "",                 Category::General,       "" }, Cl65Use::Compiler, "" },
     { { "j",   "signed-chars",        "",                 Category::General,       "" }, Cl65Use::Compiler, "" },
     { { "r",   "register-vars",       "",                 Category::General,       "" }, Cl65Use::Compiler, "" },
     { { "",    "all-cdecl",           "",                 Category::General,       "" }, Cl65Use::Compiler, "" },
@@ -74,21 +88,7 @@ static constexpr CommandLineParser::Cl65Option  s_kCl65Options[] =
     { { "",    "standard",            "<standard>",       Category::General,       "" }, Cl65Use::Compiler, "" },
     { { "",    "zeropage-name",       "<segment>",        Category::General,       "" }, Cl65Use::Compiler, "" },
 
-    { { "",    "bss-label",           "<name>",           Category::General,       "" }, Cl65Use::Missing, "" },
-    { { "",    "code-label",          "<name>",           Category::General,       "" }, Cl65Use::Missing, "" },
-    { { "",    "color",               "<mode>",           Category::General,       "" }, Cl65Use::Missing, "" },
-    { { "",    "create-dep",          "<file>",           Category::General,       "" }, Cl65Use::Missing, "" },
-    { { "",    "create-full-dep",     "<file>",           Category::General,       "" }, Cl65Use::Missing, "" },
-    { { "",    "data-label",          "<name>",           Category::General,       "" }, Cl65Use::Missing, "" },
-    { { "",    "list-targets",        "",                 Category::General,       "" }, Cl65Use::Missing, "" },
     { { "",    "module",              "",                 Category::General,       "" }, Cl65Use::Missing, "" },
-    { { "",    "module-id",           "<id>",             Category::General,       "" }, Cl65Use::Missing, "" },
-    { { "",    "no-utf8",             "",                 Category::General,       "" }, Cl65Use::Missing, "" },
-    { { "",    "o65-model",           "<model>",          Category::General,       "" }, Cl65Use::Missing, "" },
-    { { "",    "print-target-path",   "",                 Category::General,       "" }, Cl65Use::Missing, "" },
-    { { "",    "warn-align-waste",    "",                 Category::General,       "" }, Cl65Use::Missing, "" },
-    { { "",    "warnings-as-errors",  "",                 Category::General,       "" }, Cl65Use::Missing, "" },
-    { { "",    "zeropage-label",      "<name>",           Category::General,       "" }, Cl65Use::Missing, "" },
 };
 
 
@@ -153,7 +153,8 @@ std::span<const CommandLineParser::Cl65Option> CommandLineParser::GetCl65Options
 
 void CommandLineParser::ParseCl65Options (int argc, char * argv[], int startIndex, CommandLineOptions & options)
 {
-    using Kind = CommandLineOptions::Ld65Input::Kind;
+    using Kind  = CommandLineOptions::Ld65Input::Kind;
+    using Query = CommandLineOptions::Cl65Options::Query;
 
     int          argIndex = startIndex;
     std::string  value;
@@ -165,7 +166,7 @@ void CommandLineParser::ParseCl65Options (int argc, char * argv[], int startInde
     options.dialectSelection = DialectSelection::Stated;
     options.outputFormat     = CommandLineOptions::OutputFormat::Raw;
 
-    while (argIndex < argc && options.parseVerdict != CommandLineOptions::ParseVerdict::Refused && !options.showHelp)
+    while (argIndex < argc && options.parseVerdict != CommandLineOptions::ParseVerdict::Refused && !options.showHelp && options.cl65.query == Query::None)
     {
         std::string          arg (argv[argIndex]);
         const Cl65Option   * option   = nullptr;
@@ -212,7 +213,7 @@ void CommandLineParser::ParseCl65Options (int argc, char * argv[], int startInde
         }
     }
 
-    if (options.parseVerdict == CommandLineOptions::ParseVerdict::Refused || options.showHelp || options.showVersion)
+    if (options.parseVerdict == CommandLineOptions::ParseVerdict::Refused || options.showHelp || options.showVersion || options.cl65.query != Query::None)
     {
         return;
     }
@@ -307,6 +308,11 @@ void CommandLineParser::ApplyCl65Option (const Cl65Option & option, const std::s
     {
         ApplyLd65Option (key, value, options);
     }
+    else if (option.use == Cl65Use::Both)
+    {
+        ApplyCa65Option (key, value, options);
+        ApplyLd65Option (key, value, options);
+    }
     else if (option.use == Cl65Use::Compiler)
     {
         RefuseLd65 (arg + " is not supported", "This is an option of the C compiler, and Casso has no C compiler.", options);
@@ -322,6 +328,14 @@ void CommandLineParser::ApplyCl65Option (const Cl65Option & option, const std::s
     else if (key == "no-target-lib")
     {
         options.cl65.hasTargetLibrary = false;
+    }
+    else if (key == "list-targets")
+    {
+        options.cl65.query = CommandLineOptions::Cl65Options::Query::Targets;
+    }
+    else if (key == "print-target-path")
+    {
+        options.cl65.query = CommandLineOptions::Cl65Options::Query::TargetFolder;
     }
     else if (key == "asm-args")
     {
@@ -427,11 +441,7 @@ void CommandLineParser::ApplyCl65LinkerArgs (const std::string & args, CommandLi
         key      = option == nullptr ? "" : option->name[0] != '\0' ? option->name : option->flag;
         hasValue = option != nullptr && option->valueName[0] != '\0';
 
-        if (option == nullptr && IsLd65OptionMissing (word))
-        {
-            RefuseLd65Option (word, options);
-        }
-        else if (option == nullptr || key == "help" || key == "version")
+        if (option == nullptr || key == "help" || key == "version")
         {
             RefuseLd65 (word + " is not a linker option for cl65", "See the ld65 page for the options.", options);
         }

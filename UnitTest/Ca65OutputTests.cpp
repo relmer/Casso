@@ -1,5 +1,6 @@
 #include "Pch.h"
 
+#include "Ca65DependencyFile.h"
 #include "Ca65Fixture.h"
 #include "Core/TextEncoding.h"
 
@@ -123,6 +124,60 @@ namespace Ca65OutputTests
             options.fileReader       = &reader;
 
             Ca65Fixture::AssertBytes (" .incbin \"data.bin\"\n .incbin \"data.bin\", 1, 2\n .incbin \"data.bin\", 6\n", "68650d0a6c6f0021650d0021", options);
+        }
+
+
+
+        //  The paths are those in ca65's object file.
+        TEST_METHOD (IncludedFilesHaveThePathsOfTheCommandLine)
+        {
+            AssemblerOptions          options = {};
+            MockFileReader            reader;
+            AssemblyResult            result;
+            std::vector<std::string>  files   = { "sub/m.s", "sub/lib/one.inc", "sub/two.inc", "./inc/three.inc", "bin/four.bin" };
+
+
+
+            reader.files["sub/lib/one.inc"]   = " .include \"two.inc\"\n";
+            reader.files["sub/two.inc"]       = " nop\n";
+            reader.files["./inc/three.inc"]   = " .incbin \"four.bin\"\n";
+            reader.files["bin/four.bin"]      = "A";
+            reader.files["three.inc"]         = " .error \"The current folder is not searched\"\n";
+            options.fileReader                = &reader;
+            options.ca65.sourceName           = "sub/m.s";
+            options.includeFolders            = { "./inc/" };
+            options.ca65.binaryIncludeFolders = { "bin" };
+
+            result = Ca65Fixture::AssembleObject (" .macpack generic\n .include \"lib/one.inc\"\n .include \"three.inc\"\n", options);
+
+            Assert::IsTrue (result.success, TextEncoding::NarrowToWide (Ca65Fixture::FormatErrors (result)).c_str());
+            Assert::IsTrue (result.sourceFiles == files);
+        }
+
+
+
+        TEST_METHOD (IncbinLooksInTheCurrentFolderFirst)
+        {
+            AssemblerOptions  options = {};
+            MockFileReader    reader;
+
+
+
+            reader.files["one.bin"]     = "A";
+            reader.files["sub/one.bin"] = "B";
+            reader.files["sub/two.bin"] = "C";
+            options.fileReader          = &reader;
+            options.ca65.sourceName     = "sub/m.s";
+
+            Ca65Fixture::AssertBytes (" .incbin \"one.bin\"\n .incbin \"two.bin\"\n", "4143", options);
+        }
+
+
+
+        TEST_METHOD (ADependencyFileHasTheSourceFiles)
+        {
+            Assert::AreEqual (std::string ("my\\ obj.o:\ta.s inc/b\\ c.inc\n\na.s inc/b\\ c.inc:\n\n"),
+                              Ca65DependencyFile::Compose ("my obj.o", { "a.s", "inc/b c.inc" }));
         }
 
 

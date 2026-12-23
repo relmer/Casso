@@ -3,6 +3,7 @@
 #include "Cl65Mode.h"
 #include "As65ExitStatus.h"
 #include "Ca65Mode.h"
+#include "Cc65EnvironmentReader.h"
 #include "CommandLineParser.h"
 
 
@@ -23,11 +24,98 @@ HRESULT Cl65Mode::Run (const CommandLineOptions & options, int & exitCode)
 
 
 
+    if (options.cl65.query != CommandLineOptions::Cl65Options::Query::None)
+    {
+        return Answer (options.cl65.query, exitCode);
+    }
+
     hr = Run (options, host, nullptr, exitCode, messages);
 
     std::cerr << messages;
 
     return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Cl65Mode::Answer
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT Cl65Mode::Answer (CommandLineOptions::Cl65Options::Query query, int & exitCode)
+{
+    HRESULT          hr       = S_OK;
+    std::string      home     = Cc65EnvironmentReader::Read().home;
+    std::string      folder;
+    std::string      text;
+    bool             isFound  = false;
+    std::error_code  error;
+
+
+
+    if (!home.empty())
+    {
+        folder  = home + (home.ends_with ('/') || home.ends_with ('\\') ? "" : "/") + "target";
+        isFound = std::filesystem::is_directory (folder, error);
+    }
+
+    isFound  = TryAnswer (query, isFound ? folder : std::string(), text);
+    exitCode = isFound ? As65ExitStatus::kClean : As65ExitStatus::kNoOutput;
+
+    (isFound ? std::cout : std::cerr) << text;
+
+    CBREx (isFound, HRESULT_FROM_WIN32 (ERROR_PATH_NOT_FOUND));
+
+Error:
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Cl65Mode::TryAnswer
+//
+//  A space in the folder has a backslash before it, for make.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool Cl65Mode::TryAnswer (CommandLineOptions::Cl65Options::Query query, const std::string & targetFolder, std::string & text)
+{
+    bool  isTargets = query == CommandLineOptions::Cl65Options::Query::Targets;
+
+
+
+    text.clear();
+
+    if (isTargets)
+    {
+        for (std::string_view target : CommandLineParser::GetCa65Targets())
+        {
+            text += std::string (target) + "\n";
+        }
+    }
+    else if (targetFolder.empty())
+    {
+        text = "Error: The target folder is not found\n       Set CC65_HOME to the folder of a cc65 installation.\n";
+    }
+    else
+    {
+        for (char c : targetFolder)
+        {
+            text += c == ' ' ? "\\ " : std::string (1, c);
+        }
+
+        text += "\n";
+    }
+
+    return isTargets || !targetFolder.empty();
 }
 
 

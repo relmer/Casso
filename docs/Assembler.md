@@ -863,6 +863,7 @@ argument: `-DDEBUG=1` and `-D DEBUG=1` are the same.
 | `-U` | `--auto-import` | Mark unresolved symbols as imports. |
 | | `--merge-scopes` | Allow a `.scope` to be opened again. |
 | | `--warnings-as-errors` | Treat warnings as errors. |
+| | `--create-dep <file>`, `--create-full-dep <file>` | Write the object file's source files to a file, for `make`. |
 | `-v` | `--verbose` | Verbose: an assembly summary on stderr. |
 | `-h` | `--help` | Show the help. |
 | `-V` | `--version` | Print the version. |
@@ -883,12 +884,13 @@ A warning in a macro is reported for each use of the macro, at the line of the
 use. A `note:` line after it has the line in the macro.
 
 These `ca65` options are accepted and have no effect, so a build script that
-has them works: `-s` (`--smart`), `-mm near` (`--memory-model`),
-`--color auto`, `--color off`, `--large-alignment`, and `--no-utf8`. `-d`
-(`--debug`) and `--color on` are errors.
+has them works: `-s` (`--smart`), `-mm near` (`--memory-model`), `--color`,
+`--large-alignment`, `--no-utf8`, and `-d` (`--debug`). A target other than the
+three in the table is an error.
 
-`--create-dep` and `--create-full-dep` are errors, because Casso doesn't write
-dependency files. So is a target other than the three in the table.
+An `.include` file is searched for in the folder of the file that includes it,
+then in the folders of the files that include that one, and then in the folders
+of `-I`. An `.incbin` file is searched for in the current folder first.
 
 #### What assembles
 
@@ -971,9 +973,16 @@ each other's symbols.
 | | `--cfg-path <folder>` | Add a folder to search for linker configurations. |
 | | `--lib <file>`, `--obj <file>` | Link this library or object file. |
 | `-(`, `-)` | `--start-group`, `--end-group` | Start and end a group of libraries that use each other's symbols. |
+| | `--allow-multiple-definition` | Use the first definition of a symbol that is defined more than once. |
+| | `--large-alignment` | Do not warn about a segment with a large alignment. |
+| | `--warn-align-waste` | Warn about the bytes added to align a module's part of a segment. |
+| | `--warnings-as-errors` | Treat warnings as errors. No file is written when there is a warning. |
 | `-v` | | Verbose: a link summary on stderr. |
 | `-h` | `--help` | Print the help. |
 | `-V` | `--version` | Print the version. |
+
+These `ld65` options are accepted and have no effect: `--color`, `--module-id`,
+and `--no-utf8`.
 
 These options are Casso's:
 
@@ -1044,10 +1053,18 @@ linked last. A program that doesn't use one links without it.
 | `-D <name>[=<value>]` | `--asm-define` | Define a symbol for the assembler. |
 | `-I <folder>` | `--asm-include-dir`, `--include-dir` | Add a folder to search for included files. |
 | | `--no-target-lib` | Do not link the target's library. |
+| | `--warn-align-waste`, `--warnings-as-errors` | These are for both steps. |
+| | `--list-targets` | Print the targets. |
+| | `--print-target-path` | Print the target folder of the cc65 installation in `CC65_HOME`. |
 | `-Wa <options>` | `--asm-args` | Options for the assembler, with commas between them. |
 | `-Wl <options>` | `--ld-args` | Options for the linker, with commas between them. |
 
-The options of cc65's C compiler are errors.
+These `cl65` options are accepted and have no effect: `--color`, `--no-utf8`,
+`-d` (`--debug`), and the options for o65 files: `--module-id`, `--o65-model`,
+`--bss-label`, `--code-label`, `--data-label`, and `--zeropage-label`.
+
+The options of cc65's C compiler are errors. So is `--module`, which makes an
+o65 file.
 
 ### ar65
 

@@ -19,6 +19,8 @@ struct Ca65Settings
     std::string               target;                 // -t; empty for none
     std::vector<std::string>  features;               // --feature
     std::vector<std::string>  binaryIncludeFolders;   // --bin-include-dir
+    std::string               dependencyFile;         // --create-dep
+    std::string               fullDependencyFile;     // --create-full-dep
     bool                      ignoreCase       = false;   // -i
     bool                      autoImport       = false;   // -U
     bool                      warningsAsErrors = false;   // --warnings-as-errors
@@ -35,7 +37,10 @@ struct Ca65Settings
     uint32_t                  assemblyTime     = 0;       // when the object is written; 0 for no time
 
     //  A limit on the tokens from all macros and .repeat blocks, so that one
-    //  with no end is an error before the memory is full. ca65 has no limit,
-    //  and no option sets this one.
-    size_t                    maxExpandedTokens = 2'000'000;
+    //  with no end is an error. ca65 has no limit. The largest real programs
+    //  need a small part of this one, and no option sets it.
+    size_t                    maxExpandedTokens = 300'000'000;
+
+    //  A limit on the bytes of memory for the expansions in progress.
+    size_t                    maxExpansionSize  = 0x10000000;
 };

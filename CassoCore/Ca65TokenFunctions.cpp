@@ -308,9 +308,9 @@ void Ca65TokenFunctions::RunSlice (Ca65Keyword function)
 void Ca65TokenFunctions::RunSprintf()
 {
     Ca65TokenStream  & tokens = m_context.tokens;
-    std::string        format;
+    std::string        text;
     std::string        result;
-    std::string        specifier;
+    Format             format;
     size_t             at     = 0;
 
 
@@ -318,35 +318,35 @@ void Ca65TokenFunctions::RunSprintf()
     tokens.Advance();
     tokens.TryConsume (Ca65TokenKind::LeftParen, "an opening parenthesis");
 
-    if (!TryReadString (format))
+    if (!TryReadString (text))
     {
         return;
     }
 
-    while (at < format.size())
+    while (at < text.size())
     {
-        if (format[at] != '%')
+        if (text[at] != '%')
         {
-            result += format[at];
+            result += text[at];
             at++;
         }
-        else if (at + 1 < format.size() && format[at + 1] == '%')
+        else if (at + 1 < text.size() && text[at + 1] == '%')
         {
             result += '%';
             at     += 2;
         }
         else
         {
-            specifier = TakeFormat (format, at);
+            format = TakeFormat (text, at);
 
-            if (at == format.size())
+            if (at == text.size())
             {
                 ReportFormat();
                 break;
             }
 
             tokens.TryConsume (Ca65TokenKind::Comma, "a comma");
-            result += FormatArgument (specifier, format[at]);
+            result += FormatArgument (format, text[at]);
             at++;
         }
     }
@@ -367,45 +367,111 @@ void Ca65TokenFunctions::RunSprintf()
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-std::string Ca65TokenFunctions::TakeFormat (const std::string & format, size_t & at)
+Ca65TokenFunctions::Format Ca65TokenFunctions::TakeFormat (const std::string & text, size_t & at)
 {
-    constexpr size_t  kMaxLength = 8;
-    size_t            start      = at;
-    std::string       specifier;
+    Format  format;
 
 
 
     at++;
 
-    while (at < format.size() && std::string_view ("-+ #0").find (format[at]) != std::string_view::npos)
+    while (at < text.size() && TryTakeFlag (format, text[at]))
     {
         at++;
     }
 
-    while (at < format.size() && isdigit ((Byte) format[at]))
+    format.width = TakeNumber (text, at);
+
+    if (at < text.size() && text[at] == '.')
     {
+        at++;
+        format.precision = TakeNumber (text, at);
+    }
+
+    return format;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Ca65TokenFunctions::TryTakeFlag
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool Ca65TokenFunctions::TryTakeFlag (Format & format, char flag)
+{
+    bool  isFlag = true;
+
+
+
+    switch (flag)
+    {
+        case '-':
+            format.isLeft = true;
+            break;
+
+        case '+':
+            format.hasPlus = true;
+            break;
+
+        case ' ':
+            format.hasSpace = true;
+            break;
+
+        case '#':
+            format.hasPrefix = true;
+            break;
+
+        case '0':
+            format.isZeroed = true;
+            break;
+
+        default:
+            isFlag = false;
+            break;
+    }
+
+    return isFlag;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Ca65TokenFunctions::TakeNumber
+//
+//  A width or a precision. Zero when there is no digit.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+size_t Ca65TokenFunctions::TakeNumber (const std::string & text, size_t & at)
+{
+    constexpr size_t  kMaxNumber = 0xFFFF;
+    constexpr size_t  kBase      = 10;
+    size_t            number     = 0;
+    bool              isTooLarge = false;
+
+
+
+    while (at < text.size() && isdigit ((Byte) text[at]))
+    {
+        number     = number * kBase + (size_t) (text[at] - '0');
+        isTooLarge = isTooLarge || number > kMaxNumber;
+        number     = isTooLarge ? 0 : number;
         at++;
     }
 
-    if (at < format.size() && format[at] == '.')
-    {
-        at++;
-
-        while (at < format.size() && isdigit ((Byte) format[at]))
-        {
-            at++;
-        }
-    }
-
-    specifier = format.substr (start, at - start);
-
-    if (specifier.size() > kMaxLength)
+    if (isTooLarge)
     {
         ReportFormat();
-        specifier = "%";
     }
 
-    return specifier;
+    return number;
 }
 
 
@@ -418,7 +484,7 @@ std::string Ca65TokenFunctions::TakeFormat (const std::string & format, size_t &
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-std::string Ca65TokenFunctions::FormatArgument (const std::string & specifier, char conversion)
+std::string Ca65TokenFunctions::FormatArgument (const Format & format, char conversion)
 {
     constexpr int32_t  kMaxCharacter = 255;
     std::string        text;
@@ -435,7 +501,7 @@ std::string Ca65TokenFunctions::FormatArgument (const std::string & specifier, c
         case 'u':
         case 'x':
         case 'X':
-            result = Print (specifier + conversion, m_exprs.ParseConstant());
+            result = FormatInteger (format, conversion, m_exprs.ParseConstant());
             break;
 
         case 'c':
@@ -447,13 +513,13 @@ std::string Ca65TokenFunctions::FormatArgument (const std::string & specifier, c
                 value = ' ';
             }
 
-            result = Print (specifier + conversion, value);
+            result = FormatText (format, std::string (1, (char) value));
             break;
 
         case 's':
             if (TryReadString (text))
             {
-                result = Print (specifier + conversion, text.c_str());
+                result = FormatText (format, text);
             }
 
             break;
@@ -472,24 +538,96 @@ std::string Ca65TokenFunctions::FormatArgument (const std::string & specifier, c
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  Ca65TokenFunctions::Print
+//  Ca65TokenFunctions::FormatInteger
 //
-//  The specifier is one conversion that TakeFormat has checked.
+//  ca65 differs from C here. The sign flags apply to the unsigned conversions
+//  too, and # adds a prefix to zero.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-template <typename Value>
-std::string Ca65TokenFunctions::Print (const std::string & specifier, Value value)
+std::string Ca65TokenFunctions::FormatInteger (const Format & format, char conversion, int32_t value)
 {
-    int          length = _scprintf (specifier.c_str(), value);
-    std::string  text   ((size_t) std::max (length, 0) + 1, '\0');
+    bool         isSigned  = conversion == 'd' || conversion == 'i';
+    bool         isHex     = conversion == 'x' || conversion == 'X';
+    size_t       precision = format.precision.value_or (1);
+    uint32_t     magnitude = isSigned && value < 0 ? 0u - (uint32_t) value : (uint32_t) value;
+    std::string  digits;
+    std::string  prefix;
+    size_t       length    = 0;
+    size_t       padding   = 0;
 
 
 
-    snprintf (text.data(), text.size(), specifier.c_str(), value);
-    text.pop_back();
+    if (magnitude != 0)
+    {
+        digits = conversion == 'x' ? std::format ("{:x}", magnitude)
+               : conversion == 'X' ? std::format ("{:X}", magnitude)
+               : conversion == 'o' ? std::format ("{:o}", magnitude)
+               :                     std::format ("{}",   magnitude);
+    }
 
-    return text;
+    if (isSigned && value < 0)
+    {
+        prefix = "-";
+    }
+    else if (format.hasPlus || format.hasSpace)
+    {
+        prefix = format.hasPlus ? "+" : " ";
+    }
+
+    if (format.hasPrefix && isHex)
+    {
+        prefix += std::string ("0") + conversion;
+    }
+    else if (format.hasPrefix && conversion == 'o' && precision <= digits.size())
+    {
+        prefix += "0";
+    }
+
+    digits.insert (0, precision > digits.size() ? precision - digits.size() : 0, '0');
+
+    length  = prefix.size() + digits.size();
+    padding = format.width > length ? format.width - length : 0;
+
+    if (format.isLeft)
+    {
+        digits.append (padding, ' ');
+    }
+    else if (format.isZeroed && !format.precision.has_value())
+    {
+        digits.insert (0, padding, '0');
+    }
+    else
+    {
+        prefix.insert (0, padding, ' ');
+    }
+
+    return prefix + digits;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Ca65TokenFunctions::FormatText
+//
+//  The spaces are on the other side than in C: on the right by default, and on
+//  the left with the - flag.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::string Ca65TokenFunctions::FormatText (const Format & format, const std::string & text)
+{
+    std::string  result  = text.substr (0, format.precision.value_or (text.size()));
+    size_t       padding = format.width > result.size() ? format.width - result.size() : 0;
+
+
+
+    result.insert (format.isLeft ? 0 : result.size(), padding, ' ');
+
+    return result;
 }
 
 

@@ -33,8 +33,9 @@ public:
     //  already. It is returned after the body, when the expansion has ended.
     void  SetFinalToken (const Ca65Token & token) { m_finalToken = token; }
 
-    bool  TryNext       (Ca65Token & token) override;
-    bool  IsDone        () const override { return m_isDone; }
+    bool    TryNext (Ca65Token & token) override;
+    bool    IsDone  () const override { return m_isDone; }
+    size_t  GetSize () const override;
 
 private:
     static constexpr int  kNoLine = -1;

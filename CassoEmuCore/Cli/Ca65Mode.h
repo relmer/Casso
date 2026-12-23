@@ -22,4 +22,8 @@ public:
 protected:
     void                    AddSearchFolders             (AssemblerOptions & asmOptions) const override;
     std::string             ResolveOutputName            (const CommandLineOptions & options, const AssemblyResult & result) const override;
+
+    //  The files of --create-dep and --create-full-dep. They have the same text,
+    //  because ca65's differ only for the C compiler's output.
+    HRESULT                 WriteDependencies            (const CommandLineOptions & options, const AssemblyResult & result, ArtifactSink & sink) const override;
 };

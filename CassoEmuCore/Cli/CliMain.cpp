@@ -140,7 +140,7 @@ int CliMain (int argc, char * argv[])
 
         exitCode = CommandLineParser::GetExitCodeForRefusal (options.subcommand);
     }
-    else if (options.inputFile.empty()
+    else if (options.inputFile.empty() && options.cl65.query == CommandLineOptions::Cl65Options::Query::None
              && (options.subcommand == CommandLineOptions::Subcommand::As65
               || options.subcommand == CommandLineOptions::Subcommand::Merlin
               || options.subcommand == CommandLineOptions::Subcommand::Ca65

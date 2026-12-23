@@ -138,7 +138,7 @@ bool Ca65Lexer::TryReadLine()
             m_line.pop_back();
         }
 
-        m_lineIndex = m_lines.Add ({ m_source.file, m_lineNumber, m_line, m_source.isBuiltIn, m_source.depth });
+        m_lineIndex = m_lines.Add ({ m_source.file, m_lineNumber, m_line, m_source.isBuiltIn, m_source.depth, m_source.fileIndex });
         m_at        = 0;
         m_isInLine  = true;
         m_listing.AddLine (m_lineIndex);

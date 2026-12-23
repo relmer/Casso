@@ -35,32 +35,18 @@ static constexpr CommandLineParser::Ld65Option  s_kLd65Options[] =
     { "",      "obj",          "<file>",           CommandLineParser::FlagCategory::General,       "Link this object file" },
     { "",      "obj-path",     "<folder>",         CommandLineParser::FlagCategory::General,       "Add a folder to search for object files" },
     { "",      "cfg-path",     "<folder>",         CommandLineParser::FlagCategory::General,       "Add a folder to search for linker configurations" },
+    { "",      "allow-multiple-definition", "",    CommandLineParser::FlagCategory::General,       "Use the first definition of a symbol that is defined more than once" },
+    { "",      "large-alignment", "",              CommandLineParser::FlagCategory::General,       "Do not warn about a segment with a large alignment" },
+    { "",      "warn-align-waste", "",             CommandLineParser::FlagCategory::General,       "Warn about the bytes added to align a module's part of a segment" },
+    { "",      "warnings-as-errors", "",           CommandLineParser::FlagCategory::General,       "Treat warnings as errors" },
+    { "",      "color",        "<mode>",           CommandLineParser::FlagCategory::General,       "Accepted, with no effect: on, off, or auto. Messages have no color" },
+    { "",      "module-id",    "<number>",         CommandLineParser::FlagCategory::General,       "Accepted, with no effect: it is for o65 files" },
+    { "",      "no-utf8",      "",                 CommandLineParser::FlagCategory::General,       "Accepted, with no effect: messages are plain text" },
     { "v",     "",             "",                 CommandLineParser::FlagCategory::General,       "Verbose: a link summary on stderr" },
     { "h",     "help",         "",                 CommandLineParser::FlagCategory::General,       "Show this help" },
     { "V",     "version",      "",                 CommandLineParser::FlagCategory::General,       "Print the version" },
 };
 
-
-//
-//  ld65's options that Casso does not have.
-//
-struct Ld65MissingOption
-{
-    const char  * flag;
-    const char  * name;
-    bool          hasValue;
-};
-
-static constexpr Ld65MissingOption  s_kLd65MissingOptions[] =
-{
-    { "",   "allow-multiple-definition", false },
-    { "",   "color",                     true  },
-    { "",   "large-alignment",           false },
-    { "",   "module-id",                 true  },
-    { "",   "no-utf8",                   false },
-    { "",   "warn-align-waste",          false },
-    { "",   "warnings-as-errors",        false },
-};
 
 static constexpr std::string_view  s_kLd65Targets[] = { "none", "apple2", "apple2enh" };
 
@@ -130,7 +116,7 @@ void CommandLineParser::ParseLd65Options (int argc, char * argv[], int startInde
 
             if (option == nullptr)
             {
-                RefuseLd65Option (arg, options);
+                RecordUnrecognizedFlag (arg, options);
             }
             else if (option->valueName[0] != '\0' && value.empty() && argIndex >= argc)
             {
@@ -204,7 +190,7 @@ const CommandLineParser::Ld65Option * CommandLineParser::MatchLd65Option (const 
         }
     }
 
-    if (found == nullptr && !arg.starts_with ("--") && !IsLd65OptionMissing (arg))
+    if (found == nullptr && !arg.starts_with ("--"))
     {
         for (const Ld65Option & option : s_kLd65Options)
         {
@@ -228,35 +214,10 @@ const CommandLineParser::Ld65Option * CommandLineParser::MatchLd65Option (const 
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  CommandLineParser::IsLd65OptionMissing
-//
-////////////////////////////////////////////////////////////////////////////////
-
-bool CommandLineParser::IsLd65OptionMissing (const std::string & arg)
-{
-    bool         isDoubled = arg.starts_with ("--");
-    bool         isLong    = isDoubled || arg[0] == '/';
-    std::string  word      = arg.substr (isDoubled ? 2 : 1);
-
-
-
-    return std::ranges::any_of (s_kLd65MissingOptions, [&] (const Ld65MissingOption & option)
-    {
-        bool  isFlag = !isDoubled && option.flag[0] != '\0' && (option.hasValue ? word.starts_with (option.flag) : word == option.flag);
-
-        return isFlag || (isLong && !word.empty() && word == option.name);
-    });
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
 //  CommandLineParser::ApplyLd65Option
 //
-//  `name` is the long name, or the flag of an option without one.
+//  `name` is the long name, or the flag of an option without one. An option
+//  that is not here is accepted and has no effect.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -327,6 +288,30 @@ void CommandLineParser::ApplyLd65Option (const std::string & name, const std::st
     else if (name == "cfg-path")
     {
         ld65.configFolders.push_back (value);
+    }
+    else if (name == "allow-multiple-definition")
+    {
+        ld65.allowsDuplicates = true;
+    }
+    else if (name == "large-alignment")
+    {
+        ld65.allowsLargeAlignment = true;
+    }
+    else if (name == "warn-align-waste")
+    {
+        ld65.warnsAlignWaste = true;
+    }
+    else if (name == "warnings-as-errors")
+    {
+        ld65.warningsAsErrors = true;
+    }
+    else if (name == "color")
+    {
+        CheckColorMode (value, options);
+    }
+    else if (name == "module-id")
+    {
+        CheckLd65ModuleId (value, options);
     }
     else if (name == "dos-bin")
     {
@@ -489,6 +474,31 @@ void CommandLineParser::ApplyLd65StartAddress (const std::string & value, Comman
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  CommandLineParser::CheckLd65ModuleId
+//
+//  The number is for an o65 file, which Casso does not write.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void CommandLineParser::CheckLd65ModuleId (const std::string & value, CommandLineOptions & options)
+{
+    constexpr int32_t  kMaxModuleId = 0xFFFF;
+    int32_t            id           = 0;
+
+
+
+    if (!TryParseLd65Number (value, id) || id < 0 || id > kMaxModuleId)
+    {
+        RefuseLd65 (std::format ("{} {} is not a module ID", FormatLongOption ("--module-id", options.flagPrefix), value), "Use a number from 0 to 65535.", options);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  CommandLineParser::ApplyLd65Define
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -613,30 +623,6 @@ bool CommandLineParser::TryParseLd65Number (const std::string & text, int32_t & 
     value = (int32_t) (isNegative ? 0 - magnitude : magnitude);
 
     return !digits.empty() && read.ec == std::errc() && read.ptr == digits.data() + digits.size();
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  CommandLineParser::RefuseLd65Option
-//
-//  There is a separate message for an option of the real ld65.
-//
-////////////////////////////////////////////////////////////////////////////////
-
-void CommandLineParser::RefuseLd65Option (const std::string & arg, CommandLineOptions & options)
-{
-    if (IsLd65OptionMissing (arg))
-    {
-        RefuseLd65 (arg + " is not supported", "", options);
-    }
-    else
-    {
-        RecordUnrecognizedFlag (arg, options);
-    }
 }
 
 

@@ -41,6 +41,7 @@ private:
 
     void      AddOptions     ();
     void      AddFiles       ();
+    void      AddFile        (const std::string & name, uint32_t size, uint32_t modified);
     void      AddSections    (AssemblyResult & result);
     void      AddFragment    (Cc65Section & section, const Ca65Fragment & fragment);
     void      AddLiteral     (Cc65Section & section, std::span<const Byte> bytes, const std::vector<uint32_t> & lineInfos);
@@ -67,7 +68,6 @@ private:
     int32_t   AddLiteralExpr (int32_t value);
     int32_t   AddNode        (Byte op, int32_t left, int32_t right);
     uint32_t  GetLineInfo    (int info);
-    uint32_t  GetFile        (const std::string & name);
     void      AddLines       (std::vector<uint32_t> & lines, int set);
     void      AddSymbolLines (const Ca65Symbol & symbol, std::vector<uint32_t> & definitions, std::vector<uint32_t> & references);
 
@@ -84,5 +84,4 @@ private:
     std::map<const Ca65Scope *, uint32_t>               m_scopes;
     std::map<int, uint32_t>                             m_lineInfos;     // by index in Ca65LineInfos
     std::map<std::array<uint32_t, 3>, uint32_t>         m_spans;         // by section, offset and size
-    std::map<std::string, uint32_t>                     m_files;
 };

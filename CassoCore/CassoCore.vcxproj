@@ -218,6 +218,7 @@
     <ClCompile Include="Ca65Checks.cpp" />
     <ClCompile Include="Ca65Context.cpp" />
     <ClCompile Include="Ca65DataDirectives.cpp" />
+    <ClCompile Include="Ca65DependencyFile.cpp" />
     <ClCompile Include="Ca65Diagnostics.cpp" />
     <ClCompile Include="Ca65Dialect.cpp" />
     <ClCompile Include="Ca65Directives.cpp" />
@@ -371,6 +372,7 @@
     <ClInclude Include="Ca65Checks.h" />
     <ClInclude Include="Ca65Context.h" />
     <ClInclude Include="Ca65DataDirectives.h" />
+    <ClInclude Include="Ca65DependencyFile.h" />
     <ClInclude Include="Ca65Diagnostics.h" />
     <ClInclude Include="Ca65Dialect.h" />
     <ClInclude Include="Ca65Directives.h" />
