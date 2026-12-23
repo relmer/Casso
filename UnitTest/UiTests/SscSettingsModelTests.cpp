@@ -146,6 +146,84 @@ namespace SscSettingsModelTestNs
         }
 
 
+        //  Every switch has a label in every mode, with one check mark, on the
+        //  line it reports.
+        TEST_METHOD (EverySwitchHasATipInEveryMode)
+        {
+            SscSwitches  sw = SscSwitches::MakeDefault();
+
+
+
+            for (int c = 0; c < 4; ++c)
+            {
+                SscSettingsModel::ApplyChoice (SscSetting::Mode, c, sw);
+
+                for (int i = 0; i < 2 * SscSwitches::kSwitchesPerBank; ++i)
+                {
+                    SscBank                      bank  = (i < SscSwitches::kSwitchesPerBank) ? SscBank::Sw1 : SscBank::Sw2;
+                    SscSettingsModel::SwitchTip  tip   = SscSettingsModel::GetSwitchTip (sw, bank, i % SscSwitches::kSwitchesPerBank + 1);
+                    size_t                       check = tip.text.find (s_kpszCheckMark);
+
+                    Assert::IsTrue   (check != wstring::npos, tip.text.c_str());
+                    Assert::IsTrue   (tip.text.find (s_kpszCheckMark, check + 1) == wstring::npos, tip.text.c_str());
+                    Assert::AreEqual ((ptrdiff_t) tip.currentLine, count (tip.text.begin(), tip.text.begin() + check, L'\n'), tip.text.c_str());
+                }
+            }
+        }
+
+
+        //  Any switch of a group has the group's label.
+        TEST_METHOD (AGroupsTipListsEveryChoice)
+        {
+            SscSwitches  sw   = SscSwitches::MakeDefault();
+            wstring      baud = SscSettingsModel::GetSwitchTip (sw, SscBank::Sw1, 1).text;
+
+
+
+            Assert::IsTrue   (baud.starts_with (L"SW1-1 - SW1-4: Baud rate\n\t1\t2\t3\t4\t\n\tOn\tOn\tOn\tOff\t50\n"), baud.c_str());
+            Assert::IsTrue   (baud.find (L"\n\x2713\tOff\tOff\tOff\tOn\t9,600\n") != wstring::npos, baud.c_str());
+            Assert::IsTrue   (baud.ends_with (L"\n\tOn\tOn\tOn\tOn\t115,200"), baud.c_str());
+            Assert::AreEqual (baud, SscSettingsModel::GetSwitchTip (sw, SscBank::Sw1, 4).text);
+
+            Assert::AreEqual (wstring (L"SW2-3 - SW2-4: Parity\n\t3\t4\t\n\x2713\tAny\tOn\tNone\n\tOn\tOff\tOdd\n\tOff\tOff\tEven"),
+                              SscSettingsModel::GetSwitchTip (sw, SscBank::Sw2, 4).text);
+        }
+
+
+        //  Clear to send has a switch in each bank; positions outside its choices
+        //  are listed as Custom.
+        TEST_METHOD (PositionsNoChoiceHasAreCustom)
+        {
+            SscSwitches  sw = SscSwitches::MakeDefault();
+
+
+
+            Assert::AreEqual (wstring (L"SW1-7, SW2-7: Clear to send\n\tSW1-7\tSW2-7\t\n\x2713\tOn\tOff\tNormal (pin 4 or 20)\n\tOff\tOn\tSecondary (pin 19)"),
+                              SscSettingsModel::GetSwitchTip (sw, SscBank::Sw2, 7).text);
+
+            sw.SetOn (SscBank::Sw2, 7, true);
+            Assert::IsTrue (SscSettingsModel::GetSwitchTip (sw, SscBank::Sw1, 7).text.ends_with (L"\tSecondary (pin 19)\n\x2713\tOn\tOn\tCustom"));
+        }
+
+
+        //  SW2-2 to SW2-4 select other settings in the printer modes.
+        TEST_METHOD (ASwitchsTipFollowsTheMode)
+        {
+            SscSwitches  sw = SscSwitches::MakeDefault();
+
+
+
+            Assert::AreEqual (wstring (L"SW2-1: Stop bits\n\x2713\tOn\t1\n\tOff\t2"),              SscSettingsModel::GetSwitchTip (sw, SscBank::Sw2, 1).text);
+            Assert::AreEqual (wstring (L"SW2-2: Data bits\n\x2713\tOn\t8\n\tOff\t7"),              SscSettingsModel::GetSwitchTip (sw, SscBank::Sw2, 2).text);
+            Assert::AreEqual (wstring (L"SW2-6: Interrupts\n\x2713\tOff\tBlocked\n\tOn\tAllowed"), SscSettingsModel::GetSwitchTip (sw, SscBank::Sw2, 6).text);
+
+            SscSettingsModel::ApplyChoice (SscSetting::Mode, 1, sw);
+
+            Assert::AreEqual (wstring (L"SW2-2: Delay after CR\n\tOff\tNone\n\x2713\tOn\t1/4 second"), SscSettingsModel::GetSwitchTip (sw, SscBank::Sw2, 2).text);
+            Assert::IsTrue   (SscSettingsModel::GetSwitchTip (sw, SscBank::Sw2, 3).text.starts_with (L"SW2-3 - SW2-4: Line width\n"));
+        }
+
+
         TEST_METHOD (ModeChangesTheSettingsOffered)
         {
             vector<SscSetting>  comm    = SscSettingsModel::GetSettings (SscMode::Communications);

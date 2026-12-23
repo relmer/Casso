@@ -96,7 +96,7 @@ public:
     const DxuiSegmentedControl  & GetFirmwareChoice () const { return m_firmware; }
 
     // Whether a control on the page is moving and wants frame-rate ticks.
-    bool  IsAnimating () const { return m_firmware.WantsTick(); }
+    bool  IsAnimating () const { return m_firmware.WantsTick() || m_serial.WantsTick(); }
 
     // A slot's line in the list, "Slot 5: Apple II SCSI Card" or "Slot 2:
     // Empty". Exposed for unit tests.

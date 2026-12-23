@@ -156,7 +156,8 @@ void SerialCardPage::SetPopupHost (DxuiHwndSource * host)
         m_rowTips[i].SetPopupHost   (host);
     }
 
-    m_attachment.SetPopupHost (host);
+    m_switchesView.SetPopupHost (host);
+    m_attachment.SetPopupHost   (host);
 }
 
 

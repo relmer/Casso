@@ -70,6 +70,9 @@ public:
     void  Layout   (const RECT & rect, const DxuiDpiScaler & scaler) override;
     void  Rebuild  ();
 
+    // Whether a switch's tip needs ticks at frame rate.
+    bool  WantsTick () const { return m_switchesView.WantsTick(); }
+
     // Test accessors.
     int                    GetRowCount       () const { return static_cast<int> (m_rowSettings.size()); }
     SscSetting             GetRowSetting     (int row) const { return m_rowSettings[static_cast<size_t> (row)]; }
