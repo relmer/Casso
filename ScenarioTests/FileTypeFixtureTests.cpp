@@ -327,8 +327,8 @@ public:
         Logger::WriteMessage (log.c_str());
         Logger::WriteMessage (std::format ("Decoded {} files, {} through an import and back\n", decoded, roundTrips).c_str());
         Logger::WriteMessage (std::format ("Formats with no fixture:\n{}", missing).c_str());
-        Assert::IsTrue (decoded > 0);
-        Assert::IsTrue (roundTrips > 0);
         Assert::IsTrue (failures.empty(), TextEncoding::Utf8ToWide (failures).c_str());
+        Assert::IsTrue (decoded > 0,      L"Files were decoded");
+        Assert::IsTrue (roundTrips > 0,   L"Files were put through an import and back");
     }
 };
