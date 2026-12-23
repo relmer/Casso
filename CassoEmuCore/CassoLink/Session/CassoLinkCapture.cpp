@@ -282,7 +282,7 @@ void CassoLinkCapture::SerializeReads (const std::vector<Position> & positions, 
 //
 //  The WOZ's notes, one line: where the capture came from, the first
 //  s_kNotedSectors sectors taken from another read and the count of the
-//  rest, and the tracks with weak bits.
+//  rest, the tracks with weak bits, and those left out of the image.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -290,6 +290,7 @@ std::string CassoLinkCapture::DescribeResult (const Result & result, Byte drive)
 {
     std::string  notes = std::format ("Raw capture by Casso Explorer from drive {} over CassoLink.", drive);
     std::string  weak;
+    std::string  leftOut;
 
 
 
@@ -318,6 +319,18 @@ std::string CassoLinkCapture::DescribeResult (const Result & result, Byte drive)
         notes += std::format (" Weak bits on {} {}.", result.weak.size() == 1 ? "track" : "tracks", weak);
     }
 
+    for (int position : result.leftOut)
+    {
+        leftOut += (leftOut.empty() ? "" : ", ") + getTrack (position);
+    }
+
+    if (!leftOut.empty())
+    {
+        bool  isOne = result.leftOut.size() == 1;
+
+        notes += std::format (" {} {} could not be read consistently and {} not in the image.", isOne ? "Track" : "Tracks", leftOut, isOne ? "is" : "are");
+    }
+
     return notes;
 }
 
@@ -336,6 +349,7 @@ std::string CassoLinkCapture::FormatMarks (const Result & result)
     std::string  weak;
     std::string  replaced;
     std::string  differs;
+    std::string  leftOut;
     std::string  marks;
 
 
@@ -368,9 +382,15 @@ std::string CassoLinkCapture::FormatMarks (const Result & result)
         differs += (differs.empty() ? "" : ", ") + getTrack (position);
     }
 
+    for (int position : result.leftOut)
+    {
+        leftOut += (leftOut.empty() ? "" : ", ") + getTrack (position);
+    }
+
     add ("weak", weak);
     add ("replaced", replaced);
     add ("differs", differs);
+    add ("left out", leftOut);
 
     return marks;
 }
@@ -1888,6 +1908,57 @@ bool CassoLinkCapture::IsCrosstalk (std::span<const Byte> revolution, int positi
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  CassoLinkCapture::HasData
+//
+//  Whether a whole track has data, even if no two reads of it match: a read
+//  has an address field for the track with its checksum right, or
+//  s_kDataRuns runs of s_kDataSyncs sync bytes or more, each ended by another
+//  byte. The noise a drive reads from an unformatted track has neither, and
+//  neither does an empty drive's one value repeated. Always false for a
+//  position between tracks: a head there reads the tracks beside it.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool CassoLinkCapture::HasData (const Position & position)
+{
+    bool  hasData = false;
+
+
+
+    if (position.position % 4 != 0)
+    {
+        return false;
+    }
+
+    for (const std::vector<Byte> & read : position.reads)
+    {
+        bool    thirteen  = false;
+        int     addressed = 0;
+        size_t  run       = 0;
+        size_t  runs      = 0;
+
+        for (Byte value : read)
+        {
+            bool  isSync = (value | 0x80) == s_kSyncByte;
+
+            runs += (!isSync && run >= s_kDataSyncs) ? 1 : 0;
+            run   = isSync ? run + 1 : 0;
+        }
+
+        CountSectors (read, position.position / 4, thirteen, addressed);
+
+        hasData = hasData || runs >= s_kDataRuns || addressed > 0;
+    }
+
+    return hasData;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  CassoLinkCapture::FindMarker
 //
 //  The first address field in a revolution whose s_kMarkerBytes bytes are
@@ -2317,7 +2388,8 @@ std::string CassoLinkCapture::FormatLinkVersions (Byte captureModule)
 //  it has one, or that of a whole track beside it when it is a read of the
 //  track (FindWholeTrack). A position up to one past lastPosition that wasn't
 //  read has a standard disk's entry: a quarter track its nearer whole track's
-//  stream, a half track none.
+//  stream, a half track none. A whole track with data but no stream isn't in
+//  the image, and the result lists it.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -2339,6 +2411,7 @@ HRESULT CassoLinkCapture::BuildWoz (const std::vector<Position> & positions, int
     outResult.unstable.clear();
     outResult.weak.clear();
     outResult.streams.clear();
+    outResult.leftOut.clear();
     outResult.replaced.clear();
 
     for (const Position & position : positions)
@@ -2352,6 +2425,11 @@ HRESULT CassoLinkCapture::BuildWoz (const std::vector<Position> & positions, int
 
         if (!MakeStream (position, stream, unstable))
         {
+            if (HasData (position))
+            {
+                outResult.leftOut.push_back (position.position);
+            }
+
             continue;
         }
 

@@ -151,6 +151,11 @@ HRESULT CassoLinkDiskTransfer::CaptureWholeDisk (LinkOperation & operation)
         operation.message += (operation.message.empty() ? "" : " ") + std::string ("Tracks whose reads differ in length: ") + listTracks (result.unstable) + ".";
     }
 
+    if (!result.leftOut.empty())
+    {
+        operation.message += (operation.message.empty() ? "" : " ") + std::string ("Tracks that could not be read consistently and are not in the image: ") + listTracks (result.leftOut) + ".";
+    }
+
     operation.message += (operation.message.empty() ? "" : " ") + FormatCaptureTimes (result);
     operation.summary       = MakeCaptureSummary (result);
     operation.weakPositions = result.weak;
@@ -243,6 +248,7 @@ std::vector<std::pair<std::string, std::string>> CassoLinkDiskTransfer::MakeCapt
 
     rows.push_back ({ "Tracks with weak bits",          list (result.weak) });
     rows.push_back ({ "Tracks whose reads vary in length", list (result.unstable) });
+    rows.push_back ({ "Tracks that could not be read", list (result.leftOut) });
     rows.push_back ({ "Reads",                          std::to_string (result.reads) });
     rows.push_back ({ "Stepping and reading",           FormatDuration (result.diskMs / 1000.0) });
     rows.push_back ({ "Sending",                        std::format ("{}, {} KB compressed to {} KB, at {:.1f} KB/s", FormatDuration (result.lineMs / 1000.0),
