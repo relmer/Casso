@@ -1620,6 +1620,7 @@
     <ClCompile Include="Devices\Disk\DriveStatus.cpp" />
     <ClCompile Include="Devices\Disk\ImageIdentity.cpp" />
     <ClCompile Include="Devices\Disk\ChangePrompt.cpp" />
+    <ClCompile Include="Devices\Disk\OnlyInMemoryText.cpp" />
     <ClCompile Include="Devices\Disk\PackedImage.cpp" />
     <ClCompile Include="Devices\Disk\PreservedCopy.cpp" />
     <ClCompile Include="Seams\Win32IntentChannel.cpp" />
@@ -3284,6 +3285,7 @@
     <ClInclude Include="Devices\Disk\DriveStatus.h" />
     <ClInclude Include="Devices\Disk\ImageIdentity.h" />
     <ClInclude Include="Devices\Disk\ChangePrompt.h" />
+    <ClInclude Include="Devices\Disk\OnlyInMemoryText.h" />
     <ClInclude Include="Devices\Disk\ISavedImageDrive.h" />
     <ClInclude Include="Devices\Disk\PackedImage.h" />
     <ClInclude Include="Devices\Disk\PreservedCopy.h" />

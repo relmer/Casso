@@ -4,6 +4,7 @@
 
 #include "Devices/Disk/DurableCommit.h"
 #include "Devices/Disk/ImageIdentity.h"
+#include "Devices/Disk/OnlyInMemoryText.h"
 #include "Devices/Disk/Store/DiskBay.h"
 #include "Devices/Disk/Store/DiskFileOps.h"
 
@@ -71,6 +72,9 @@ struct FlushOutcome
     //  guest's version went instead, for the mount to report.
     string   movedFrom;
     string   movedTo;
+
+    //  Whether that disk was only in memory before the copy, for the report.
+    MemoryOnly  movedMemory   = MemoryOnly::No;
 };
 
 //  Where a save's result goes, on the store's thread: its HRESULT, and what
@@ -190,13 +194,14 @@ public:
     //  nest. `imageId` is the disk the copy was made from. While reports are
     //  deferred, a save that finds a changed file puts up no question: the disk
     //  goes to the copy and the report states it.
-    void     ReportMovedCopy      (int slot, int drive, const string & original, const string & copy, uint64_t imageId = 0);
+    void     ReportMovedCopy      (int slot, int drive, const string & original, const string & copy, uint64_t imageId = 0,
+                                   MemoryOnly memory = MemoryOnly::No);
     void     DeferCopyReports     ();
     void     ResumeCopyReports    ();
 
     //  Removes the deferred report of the copy at `path`, for a mount that
     //  reports it with the disk it inserts. Returns whether there was one.
-    bool     TakeDeferredCopy     (int slot, int drive, const string & path, string & outOriginal);
+    bool     TakeDeferredCopy     (int slot, int drive, const string & path, string & outOriginal, MemoryOnly & outMemory);
 
     //  Tells the user the guest's version could not be written beside the
     //  file that displaced it: as a question where one can be answered, and
@@ -267,6 +272,13 @@ public:
     //  it.
     bool     AreWritesSaved       (Entry & entry);
     bool     IsRecoveryCurrent    (Entry & entry);
+
+    //  Whether a bay's disk is only in memory, for the text of a message. A
+    //  disk with guest writes whose file has another program's version is
+    //  MemoryOnly::No, because the texts about changes are true of it. For a
+    //  path, MemoryOnly::No when no bay has the file.
+    static MemoryOnly  GetMemoryOnly (const Entry & entry);
+    MemoryOnly         GetMemoryOnly (const string & path) const;
 
     //  AreWritesSaved, for every bay.
     bool     AreAllWritesSaved    ();
@@ -355,12 +367,13 @@ private:
     //  A guest copy to report once no report is deferred.
     struct MovedCopy
     {
-        int       slot       = 0;
-        int       drive      = 0;
-        string    original;
-        string    copy;
-        uint64_t  imageId    = 0;
-        bool      isReadOnly = false;
+        int         slot       = 0;
+        int         drive      = 0;
+        string      original;
+        string      copy;
+        uint64_t    imageId    = 0;
+        bool        isReadOnly = false;
+        MemoryOnly  memory     = MemoryOnly::No;
     };
 
     //  Save's steps: whether the bay has anything to save, posting the work,
@@ -369,6 +382,13 @@ private:
     //  serialize, and otherwise applies the save to the bay.
     bool           IsSaveNeeded        (Entry & entry, FlushMoment moment);
     static bool    IsFileReadOnly      (const Entry & entry);
+
+    //  Whether the save is the last one before the disk is taken out of the
+    //  drive or the process ends.
+    static bool    IsLeaving           (FlushMoment moment);
+
+    //  The notice after a failed save of a disk that is only in memory.
+    static wstring FormatOnlyInMemory  (const string & path, MemoryOnly memory, FlushMoment moment);
     void           StartSave           (Entry & entry, FlushMoment moment, SaveDone done);
     static void    RunSaveWork         (SaveJob & job, const DiskFileOps & ops);
     void           CompleteSave        (const shared_ptr<SaveJob> & job);
@@ -377,7 +397,7 @@ private:
     void           FinishPreserve      (const shared_ptr<SaveJob> & job, const string & original, bool isAsked,
                                         HRESULT hrKeep, const string & triedPath, const ImageIdentity & identity);
     bool           AskAboutConflict    (Entry & entry, const SaveJob & job, const string & copyPath);
-    void           ReportPreservedCopy (const SaveJob & job, const string & original, const string & copy, FlushOutcome & outcome);
+    void           ReportPreservedCopy (const SaveJob & job, const string & original, const string & copy, MemoryOnly memory, FlushOutcome & outcome);
     void           AddMovedCopy        (const MovedCopy & added);
     void           SaveUnserializable  (Entry & entry, const shared_ptr<SaveJob> & job);
     static void    RunRecoveryWork     (RecoveryJob & job, const DiskFileOps & ops);

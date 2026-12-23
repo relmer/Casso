@@ -18,6 +18,7 @@
 #include "Core/TextEncoding.h"
 #include "AssetBootstrap.h"
 #include "Devices/Disk/DiskImageStore.h"
+#include "Devices/Disk/OnlyInMemoryText.h"
 #include "Devices/Printer/PngCodec.h"
 #include "Devices/Printer/RgbaImage.h"
 #include "Shell/AutoStatePolicy.h"
@@ -316,7 +317,7 @@ HRESULT EmulatorShell::LoadMachineStateBytes (
         hr = m_machineManager->SwitchMachine (contents.machineName, isOtherCards ? savedCards : std::string());
         m_isLoadingStateSwitch = false;
         CHRF (hr, outError = m_unsavedAtSwitch.empty() ? MachineStateFile::MakeError ("machine not opened", "The machine that saved the state could not be opened with the cards it was saved with.")
-                                                       : MachineStateFile::MakeUnsavedError (m_unsavedAtSwitch));
+                                                       : MachineStateFile::MakeUnsavedError (m_unsavedAtSwitch, m_machine.GetDiskStore().GetFlusher().GetMemoryOnly (m_unsavedAtSwitch)));
 
         isSwitched = true;
     }
@@ -649,10 +650,42 @@ HRESULT EmulatorShell::SaveBeforeSwitch (bool isRebuild)
     // A failed load of a state reports the disk in its error.
     if (FAILED (hr) && !m_isLoadingStateSwitch)
     {
-        m_chrome->PostNotice (std::format (L"\"{}\" has changes that couldn't be saved, so the machine wasn't changed.", TextEncoding::Utf8ToWide (fs::path (m_unsavedAtSwitch).filename().string())));
+        m_chrome->PostNotice (FormatUnsavedAtSwitch());
     }
 
     return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  FormatUnsavedAtSwitch
+//
+//  The notice for a machine switch declined because of the disk at
+//  m_unsavedAtSwitch.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring EmulatorShell::FormatUnsavedAtSwitch()
+{
+    MemoryOnly    memory = m_machine.GetDiskStore().GetFlusher().GetMemoryOnly (m_unsavedAtSwitch);
+    std::wstring  notice;
+
+
+
+    if (memory != MemoryOnly::No)
+    {
+        notice = OnlyInMemoryText::FormatMachineNotChanged (m_unsavedAtSwitch, memory);
+    }
+    else
+    {
+        notice = std::format (L"\"{}\" has changes that couldn't be saved, so the machine wasn't changed.", TextEncoding::Utf8ToWide (fs::path (m_unsavedAtSwitch).filename().string()));
+    }
+
+    return notice;
 }
 
 
@@ -776,7 +809,7 @@ void EmulatorShell::ResumeAutoState (bool isStartup)
         hr = m_machineManager->SwitchMachine (m_machine.GetCurrentMachineName(), savedCards);
         m_isLoadingStateSwitch = false;
         CHRF (hr, error = m_unsavedAtSwitch.empty() ? MachineStateFile::MakeError ("machine not opened", "The machine could not be built with the cards it was saved with.")
-                                                    : MachineStateFile::MakeUnsavedError (m_unsavedAtSwitch));
+                                                    : MachineStateFile::MakeUnsavedError (m_unsavedAtSwitch, m_machine.GetDiskStore().GetFlusher().GetMemoryOnly (m_unsavedAtSwitch)));
 
         m_debugger->GetHistory().StopRecording();
     }

@@ -9,6 +9,8 @@
 #include "Machines/Apple2/Common/BlankDiskBuilder.h"
 #include "Devices/Disk/DiskImageStore.h"
 #include "Devices/Disk/Store/DiskFlusher.h"
+#include "Devices/Disk/Store/ExternalChangeMonitor.h"
+#include "Devices/Disk/MountedImageState.h"
 #include "Machines/Apple2/Common/Disk2Controller.h"
 #include "Machines/Apple2/Common/Disk2NibbleEngine.h"
 #include "Devices/Disk/DiskImage.h"
@@ -1099,6 +1101,67 @@ public:
         Assert::AreEqual (std::string ("\"shell.nib\" has changes that couldn't be saved, so nothing was loaded."), error.detail);
         Assert::IsTrue   (rig.GetImage() == image, L"the bay has the same disk");
         Assert::IsTrue   (image->IsDirty(), L"with its changes");
+    }
+
+
+    //  The disk's file is gone and the disk can't be saved. A state load and a
+    //  machine switch are declined with the text for a disk that is only in
+    //  memory.
+    static void CheckDeclinesOverADiskOnlyInMemory (bool isWritten)
+    {
+        ShellRig                        rig;
+        std::vector<Byte>               state;
+        MachineStateError               error;
+        std::vector<MachineCardChange>  changes;
+        int64_t                         nowMs = 0;
+        int                             asked = 0;
+        HRESULT                         hr    = S_OK;
+
+
+
+        hr = MachineStateFile::Build (rig.shell->GetMachine(), state, error);
+        AssertSucceeded (hr, L"Build");
+
+        rig.GetStore().SetClock       ([&nowMs] { return nowMs; });
+        rig.GetStore().SetImageReader ([] (const std::string &, std::vector<Byte> &) { return E_FAIL; });
+        rig.GetStore().SetAskSink     ([&asked] (int, int, const ChangePrompt &) { asked++; return true; });
+
+        rig.GetStore().GetChangeMonitor().NoteExternalChange (kShellDiskPath, ExternalChangeIntent::Unstated, false);
+        nowMs += MountedImageState::kQuietPeriodMs;
+        rig.GetStore().GetChangeMonitor().ApplyPendingReload();
+        Assert::AreEqual (1, asked, L"the question about the lost file is on screen");
+
+        if (isWritten)
+        {
+            rig.WriteOneBit();
+        }
+
+        rig.writeResult = HRESULT_FROM_WIN32 (ERROR_DISK_FULL);
+
+        SetNotifyFunction ([] (const wchar_t *) {});
+
+        hr = rig.shell->LoadMachineStateBytes (state, error, changes);
+        AssertFailed     (hr, L"the state is not loaded");
+        Assert::AreEqual (std::string ("disk not saved"), error.label);
+        Assert::AreEqual (std::string ("\"shell.nib\" is only in memory and couldn't be saved, so nothing was loaded."), error.detail);
+
+        hr = rig.shell->SaveBeforeSwitch (true);
+        AssertFailed     (hr, L"the machine is not changed");
+        Assert::AreEqual (std::wstring (L"\"shell.nib\" is only in memory and couldn't be saved, so the machine wasn't changed."), rig.shell->FormatUnsavedAtSwitch());
+
+        SetNotifyFunction (nullptr);
+    }
+
+
+    TEST_METHOD (AStateLoadAndASwitchOverADiskOnlyInMemoryAreDeclined)
+    {
+        CheckDeclinesOverADiskOnlyInMemory (false);
+    }
+
+
+    TEST_METHOD (AStateLoadAndASwitchOverADiskOnlyInMemoryWithGuestWritesAreDeclined)
+    {
+        CheckDeclinesOverADiskOnlyInMemory (true);
     }
 
 

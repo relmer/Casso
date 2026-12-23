@@ -5,6 +5,7 @@
 #include "Core/StateHash.h"
 #include "Core/StateReader.h"
 #include "Core/StateWriter.h"
+#include "Core/TextEncoding.h"
 #include "Debugger/Reverse/SnapshotCompressor.h"
 #include "Devices/Disk/DiskImage.h"
 #include "Devices/Disk/DiskImageStore.h"
@@ -519,7 +520,7 @@ HRESULT MachineStateFile::SaveDisksFirst (
     IGNORE_RETURN_VALUE (hrSave, S_OK);
 
     areAllSaved = store.GetFlusher().AreAllWritesSaved();
-    CBRFEx (areAllSaved, STG_E_CANTSAVE, outError = MakeUnsavedError (unsaved));
+    CBRFEx (areAllSaved, STG_E_CANTSAVE, outError = MakeUnsavedError (unsaved, store.GetFlusher().GetMemoryOnly (unsaved)));
 
 Error:
     return hr;
@@ -582,15 +583,20 @@ MachineStateError MachineStateFile::MakeDiskError (HRESULT hr)
 //  MachineStateFile::MakeUnsavedError
 //
 //  The error for the disk at `path`, whose changes couldn't be saved before a
-//  state replaced it.
+//  state replaced it, or which is only in memory and couldn't be saved.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-MachineStateError MachineStateFile::MakeUnsavedError (const std::string & path)
+MachineStateError MachineStateFile::MakeUnsavedError (const std::string & path, MemoryOnly memory)
 {
     std::string  fileName = path.substr (path.find_last_of ("\\/") + 1);
 
 
+
+    if (memory != MemoryOnly::No)
+    {
+        return MakeError ("disk not saved", TextEncoding::WideToUtf8 (OnlyInMemoryText::FormatNotLoaded (path, memory)).c_str());
+    }
 
     return MakeError ("disk not saved", std::format ("\"{}\" has changes that couldn't be saved, so nothing was loaded.", fileName).c_str());
 }

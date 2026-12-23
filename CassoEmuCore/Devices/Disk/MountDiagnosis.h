@@ -3,6 +3,7 @@
 #include "Pch.h"
 
 #include "IDiskImage.h"
+#include "OnlyInMemoryText.h"
 
 
 
@@ -134,6 +135,10 @@ public:
     HRESULT       saveError     = S_OK;
     bool          isSameFile    = false;
     bool          wasReported   = false;
+
+    //  For UnsavedWrites, whether the disk that stays in the drive is only in
+    //  memory.
+    MemoryOnly    keptMemory    = MemoryOnly::No;
 
     //  The drive with nothing attached, zero-based, for NoDrive alone.
     int           missingDrive  = -1;

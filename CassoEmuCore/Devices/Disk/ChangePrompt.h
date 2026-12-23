@@ -2,6 +2,7 @@
 
 #include "Pch.h"
 #include "ExternalChangePolicy.h"
+#include "OnlyInMemoryText.h"
 
 
 
@@ -65,6 +66,12 @@ enum class SaveFailureCause
     //  could not be written either, found as the disk was coming out of the
     //  drive.
     Unserializable,
+
+    //  The disk is only in memory and couldn't be saved to a new file, before
+    //  an insert, a machine switch or a state load, or as the disk was coming
+    //  out of the drive.
+    OnlyInMemory,
+    OnlyInMemoryEjecting,
 };
 
 
@@ -252,17 +259,20 @@ struct ChangePrompt
 
     //  The notice shown when a flush found the file changed underneath it and
     //  moved the guest's version to a separate file. `isRemounted` is whether
-    //  the drive has the copy afterward, rather than no disk.
+    //  the drive has the copy afterward, rather than no disk. The text for a
+    //  disk whose file is gone, by `memory`, has no other program in it.
     static ChangePrompt  ComposeConflictReport (const std::string & imagePath, int drive,
                                                 const std::string & copyPath,
-                                                bool isRemounted = true);
+                                                bool isRemounted  = true,
+                                                MemoryOnly memory = MemoryOnly::No);
 
     //  The notice when the save before an insert of another file finds the
     //  disk's file changed by another program: the guest's version is written
     //  to a new file, and then the new disk is inserted.
     static ChangePrompt  ComposeReplacedReport (const std::string & imagePath, int drive,
                                                 const std::string & copyPath,
-                                                const std::string & insertedPath);
+                                                const std::string & insertedPath,
+                                                MemoryOnly memory = MemoryOnly::No);
 
     //  The notice for a disk whose writes its file can't take, since the file
     //  is read-only, after the disk moved to a new file.

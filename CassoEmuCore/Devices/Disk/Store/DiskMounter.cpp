@@ -221,17 +221,18 @@ void DiskMounter::NoteUnreportedCopy (MountJob & job)
 
     if (!job.outcome.movedTo.empty())
     {
-        if (m_flusher.TakeDeferredCopy (job.slot, job.drive, job.outcome.movedFrom, original))
+        if (m_flusher.TakeDeferredCopy (job.slot, job.drive, job.outcome.movedFrom, original, job.outcome.movedMemory))
         {
             job.outcome.movedFrom = original;
         }
     }
     else if (entry.mounted && entry.sharedState.IsCopyUnreported())
     {
-        job.outcome.movedFrom = entry.path;
-        job.outcome.movedTo   = entry.sharedState.GetPreservedPath();
+        job.outcome.movedFrom   = entry.path;
+        job.outcome.movedTo     = entry.sharedState.GetPreservedPath();
+        job.outcome.movedMemory = entry.sharedState.GetCopyMemory();
     }
-    else if (entry.mounted && m_flusher.TakeDeferredCopy (job.slot, job.drive, entry.path, original))
+    else if (entry.mounted && m_flusher.TakeDeferredCopy (job.slot, job.drive, entry.path, original, job.outcome.movedMemory))
     {
         job.outcome.movedFrom = original;
         job.outcome.movedTo   = entry.path;
@@ -332,6 +333,7 @@ HRESULT DiskMounter::DecideReplace (MountJob & job)
         job.diagnosis.keptPath      = entry.path;
         job.diagnosis.isSameFile    = isSameFile;
         job.diagnosis.occupiedDrive = entry.drive;
+        job.diagnosis.keptMemory    = m_flusher.GetMemoryOnly (entry);
         job.diagnosis.wasReported   = entry.sharedState.IsSaveFailureReported();
 
         entry.sharedState.MarkSaveFailureReported (string());
@@ -844,7 +846,7 @@ void DiskMounter::ReportReplaceOutcome (int slot, int drive, const string & newP
 
     if (FAILED (hr))
     {
-        m_flusher.ReportMovedCopy (slot, drive, outcome.movedFrom, outcome.movedTo);
+        m_flusher.ReportMovedCopy (slot, drive, outcome.movedFrom, outcome.movedTo, 0, outcome.movedMemory);
         return;
     }
 
@@ -855,7 +857,7 @@ void DiskMounter::ReportReplaceOutcome (int slot, int drive, const string & newP
     }
     else
     {
-        prompt = ChangePrompt::ComposeReplacedReport (outcome.movedFrom, drive, outcome.movedTo, newPath);
+        prompt = ChangePrompt::ComposeReplacedReport (outcome.movedFrom, drive, outcome.movedTo, newPath, outcome.movedMemory);
     }
 
     m_hooks.reportSink (slot, drive, prompt);
@@ -962,7 +964,7 @@ HRESULT DiskMounter::MountRestored (
 
         if (entry.mounted && entry.sharedState.IsCopyUnreported())
         {
-            m_flusher.ReportMovedCopy (slot, drive, entry.path, entry.sharedState.GetPreservedPath());
+            m_flusher.ReportMovedCopy (slot, drive, entry.path, entry.sharedState.GetPreservedPath(), 0, entry.sharedState.GetCopyMemory());
         }
 
         SwapInImage (entry, std::move (loaded), fullPath, fmt);

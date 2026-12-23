@@ -23,6 +23,7 @@ void MountedImageState::Mount (const ImageIdentity & identity)
     m_askedCause        = SaveFailureCause::ExternalChange;
     m_ejectWhenAnswered = false;
     m_isOnlyInMemory    = false;
+    m_isFileLost        = false;
     m_changeFound       = ChangeFound::WhileRunning;
 
     ClearPreserved();
@@ -49,6 +50,7 @@ void MountedImageState::ClearQuestion()
     m_askedCause        = SaveFailureCause::ExternalChange;
     m_ejectWhenAnswered = false;
     m_isOnlyInMemory    = false;
+    m_isFileLost        = false;
     m_changeFound       = ChangeFound::WhileRunning;
 
     ClearPreserved();
@@ -78,6 +80,7 @@ void MountedImageState::Eject()
     m_askedCause        = SaveFailureCause::ExternalChange;
     m_ejectWhenAnswered = false;
     m_isOnlyInMemory    = false;
+    m_isFileLost        = false;
     m_changeFound       = ChangeFound::WhileRunning;
 
     ClearPreserved();
@@ -106,6 +109,7 @@ void MountedImageState::ClearPreserved()
     m_preservedPath.clear();
     m_preservedWritten = false;
     m_isCopyUnreported = false;
+    m_copyMemory       = MemoryOnly::No;
 
     return;
 }

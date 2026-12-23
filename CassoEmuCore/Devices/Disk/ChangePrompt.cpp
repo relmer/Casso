@@ -1,6 +1,7 @@
 #include "Pch.h"
 
 #include "ChangePrompt.h"
+#include "OnlyInMemoryText.h"
 #include "Core/TextEncoding.h"
 
 
@@ -461,7 +462,8 @@ ChangePrompt ChangePrompt::ComposeReloadReport (const std::string & imagePath, i
 
 ChangePrompt ChangePrompt::ComposeConflictReport (const std::string & imagePath, int drive,
                                                   const std::string & copyPath,
-                                                  bool isRemounted)
+                                                  bool isRemounted,
+                                                  MemoryOnly memory)
 {
     ChangePrompt  prompt;
     std::wstring  file    = GetFileName (imagePath);
@@ -478,6 +480,11 @@ ChangePrompt ChangePrompt::ComposeConflictReport (const std::string & imagePath,
                    + where + L". Your disk has been " + outcome
                    + L". No changes were made to the other program's modified version "
                      L"of " + file + L".";
+
+    if (memory == MemoryOnly::FileLost)
+    {
+        prompt.message = OnlyInMemoryText::FormatMoved (imagePath, drive, copyPath, isRemounted);
+    }
 
     prompt.answers.push_back (PromptAnswer { L"Dismiss", ChangeAction::Ignore });
 
@@ -498,7 +505,8 @@ ChangePrompt ChangePrompt::ComposeConflictReport (const std::string & imagePath,
 
 ChangePrompt ChangePrompt::ComposeReplacedReport (const std::string & imagePath, int drive,
                                                   const std::string & copyPath,
-                                                  const std::string & insertedPath)
+                                                  const std::string & insertedPath,
+                                                  MemoryOnly memory)
 {
     ChangePrompt  prompt;
     std::wstring  file     = GetFileName (imagePath);
@@ -513,6 +521,11 @@ ChangePrompt ChangePrompt::ComposeReplacedReport (const std::string & imagePath,
                    + L" had unsaved changes to it. Casso saved your version to\n\n" + copy
                    + L"\n\nand then inserted\n\n" + inserted
                    + L"\n\nThe original file keeps the other program's version.";
+
+    if (memory != MemoryOnly::No)
+    {
+        prompt.message = OnlyInMemoryText::FormatReplaced (imagePath, drive, copyPath, insertedPath, memory);
+    }
 
     prompt.answers.push_back (PromptAnswer { L"Dismiss", ChangeAction::Ignore });
 
@@ -568,9 +581,11 @@ ChangePrompt ChangePrompt::ComposeSaveFailure (const std::string & imagePath, in
                                                SaveFailureCause    cause)
 {
     ChangePrompt  prompt;
-    std::wstring  file  = GetFileName (imagePath);
-    std::wstring  where = DriveLabel (drive);
-    std::wstring  full  = fs::path (attemptedPath).wstring();
+    std::wstring  file           = GetFileName (imagePath);
+    std::wstring  where          = DriveLabel (drive);
+    std::wstring  full           = fs::path (attemptedPath).wstring();
+    bool          isOnlyInMemory = cause == SaveFailureCause::OnlyInMemory || cause == SaveFailureCause::OnlyInMemoryEjecting;
+    bool          isEjecting     = cause == SaveFailureCause::Ejecting     || cause == SaveFailureCause::OnlyInMemoryEjecting;
 
 
 
@@ -604,7 +619,12 @@ ChangePrompt ChangePrompt::ComposeSaveFailure (const std::string & imagePath, in
                             + file + L" hasn't been inserted.";
         }
 
-        if (cause == SaveFailureCause::Ejecting)
+        if (isOnlyInMemory)
+        {
+            prompt.message = OnlyInMemoryText::FormatQuestion (imagePath, drive, attemptedPath, reason, isEjecting);
+        }
+
+        if (isEjecting)
         {
             //  THE DISK COMES OUT EITHER WAY, and the labels say which of the two
             //  ways. There is no answer here that costs nothing: the nearest is

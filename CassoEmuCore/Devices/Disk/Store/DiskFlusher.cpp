@@ -55,6 +55,121 @@ bool DiskFlusher::IsRecoveryCurrent (Entry & entry)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  DiskFlusher::GetMemoryOnly
+//
+////////////////////////////////////////////////////////////////////////////////
+
+MemoryOnly DiskFlusher::GetMemoryOnly (const Entry & entry)
+{
+    MemoryOnly  memory = MemoryOnly::No;
+
+
+
+    if (entry.mounted && entry.image != nullptr)
+    {
+        if (entry.sharedState.IsFileLost())
+        {
+            memory = MemoryOnly::FileLost;
+        }
+        else if (entry.sharedState.IsOnlyInMemory() && !entry.image->IsDirty())
+        {
+            memory = MemoryOnly::KeptVersion;
+        }
+    }
+
+    return memory;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DiskFlusher::GetMemoryOnly, for a file
+//
+////////////////////////////////////////////////////////////////////////////////
+
+MemoryOnly DiskFlusher::GetMemoryOnly (const string & path) const
+{
+    MemoryOnly  memory = MemoryOnly::No;
+
+
+
+    for (int slot = 0; slot < DiskBayTable::kSlotCount; slot++)
+    {
+        for (int drive = 0; drive < DiskBayTable::kDriveCount; drive++)
+        {
+            const Entry  & entry = m_bays.GetBay (slot, drive);
+
+
+
+            if (entry.mounted && MountedImageState::IsSamePath (entry.path, path))
+            {
+                memory = GetMemoryOnly (entry);
+            }
+        }
+    }
+
+    return memory;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DiskFlusher::IsLeaving
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DiskFlusher::IsLeaving (FlushMoment moment)
+{
+    return moment != FlushMoment::Running && moment != FlushMoment::Background;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DiskFlusher::FormatOnlyInMemory
+//
+//  A machine switch, a state load and an insert each report the decline in a
+//  separate message, so the notice here is only about the save.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+wstring DiskFlusher::FormatOnlyInMemory (const string & path, MemoryOnly memory, FlushMoment moment)
+{
+    wstring  notice;
+
+
+
+    if (moment == FlushMoment::Ejecting)
+    {
+        notice = OnlyInMemoryText::FormatNotEjected (path, memory);
+    }
+    else if (moment == FlushMoment::ShuttingDown)
+    {
+        notice = OnlyInMemoryText::FormatLost (path, memory);
+    }
+    else
+    {
+        notice = OnlyInMemoryText::FormatNotSaved (path, memory);
+    }
+
+    return notice;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  DiskFlusher::ReportPreserveFailure
 //
 //  The guest's version could not be written beside the file that displaced it.
@@ -88,10 +203,26 @@ void DiskFlusher::ReportPreserveFailure (Entry & entry, FlushMoment moment,
     SaveFailureCause  cause     = (moment == FlushMoment::Ejecting)
                                       ? SaveFailureCause::Ejecting
                                       : SaveFailureCause::ExternalChange;
+    MemoryOnly        memory    = IsLeaving (moment) ? GetMemoryOnly (entry) : MemoryOnly::No;
     bool              isAskable = m_hooks.askSink && !entry.sharedState.IsAskOutstanding();
     bool              isAsked   = false;
+    wstring           notice;
 
 
+
+    if (memory != MemoryOnly::No)
+    {
+        cause  = (moment == FlushMoment::Ejecting) ? SaveFailureCause::OnlyInMemoryEjecting : SaveFailureCause::OnlyInMemory;
+        notice = FormatOnlyInMemory (original, memory, moment);
+    }
+    else if (moment == FlushMoment::ShuttingDown || moment == FlushMoment::Ejecting)
+    {
+        notice = DiskStoreMessages::FormatPreserveFailureMessage (original, attemptedPath, hrKeep, entry.drive, moment);
+    }
+    else
+    {
+        notice = DiskStoreMessages::FormatExternalChangeMessage (original);
+    }
 
     if (moment == FlushMoment::ShuttingDown)
     {
@@ -99,7 +230,7 @@ void DiskFlusher::ReportPreserveFailure (Entry & entry, FlushMoment moment,
         //  call rather than by an answer that will never arrive.
         if (!RescueOnTheWayOut (entry, original, false))
         {
-            EhmNotifyUser (DiskStoreMessages::FormatPreserveFailureMessage (original, attemptedPath, hrKeep, entry.drive, moment).c_str());
+            EhmNotifyUser (notice.c_str());
         }
     }
     else
@@ -123,13 +254,9 @@ void DiskFlusher::ReportPreserveFailure (Entry & entry, FlushMoment moment,
         {
             entry.sharedState.SetEjectWhenAnswered (true);
         }
-        else if (moment == FlushMoment::Ejecting)
-        {
-            EhmNotifyUser (DiskStoreMessages::FormatPreserveFailureMessage (original, attemptedPath, hrKeep, entry.drive, moment).c_str());
-        }
         else if (!isAsked)
         {
-            EhmNotifyUser (DiskStoreMessages::FormatExternalChangeMessage (original).c_str());
+            EhmNotifyUser (notice.c_str());
         }
     }
 }
@@ -264,6 +391,13 @@ bool DiskFlusher::AskBeforeEject (Entry & entry, const FlushOutcome & outcome)
                                                        outcome.recoveryError, cause);
 
             prompt.suggestedSavePath = BayFileAccess::MakeRecoveryPath (entry.path, 0);
+        }
+        else if (GetMemoryOnly (entry) != MemoryOnly::No)
+        {
+            cause  = SaveFailureCause::OnlyInMemoryEjecting;
+            prompt = ChangePrompt::ComposeSaveFailure (entry.path, entry.drive,
+                                                       state.GetPreservedPath().empty() ? entry.path : state.GetPreservedPath(),
+                                                       outcome.saveError, cause);
         }
         else
         {
@@ -706,8 +840,9 @@ void DiskFlusher::MergeOutcome (const FlushOutcome & from, FlushOutcome & into)
 
     if (!from.movedTo.empty())
     {
-        into.movedFrom = from.movedFrom;
-        into.movedTo   = from.movedTo;
+        into.movedFrom   = from.movedFrom;
+        into.movedTo     = from.movedTo;
+        into.movedMemory = from.movedMemory;
     }
 }
 
@@ -868,8 +1003,7 @@ void DiskFlusher::RunAfterSaves (uint64_t imageId, std::function<void()> next)
 bool DiskFlusher::IsSaveNeeded (Entry & entry, FlushMoment moment)
 {
     bool  isNeeded       = !m_bays.IsReplaying() && entry.mounted && entry.image != nullptr;
-    bool  isLeaving      = moment != FlushMoment::Running && moment != FlushMoment::Background;
-    bool  isOnlyInMemory = isLeaving && entry.sharedState.IsOnlyInMemory();
+    bool  isOnlyInMemory = IsLeaving (moment) && entry.sharedState.IsOnlyInMemory();
 
 
 
@@ -1051,6 +1185,12 @@ void DiskFlusher::CompleteSave (const shared_ptr<SaveJob> & job)
 
 
 
+    //  The file is back with the bay's identity.
+    if (entry != nullptr && !job->isChanged && job->isFileThere)
+    {
+        entry->sharedState.SetFileLost (false);
+    }
+
     if (entry == nullptr)
     {
         FinishSave (job->imageId, S_OK, outcome, job->done);
@@ -1207,13 +1347,30 @@ void DiskFlusher::FinishPreserve (const shared_ptr<SaveJob> & job, const string 
     FlushOutcome  outcome;
     HRESULT       hr     = S_OK;
     HRESULT       hrMove = S_OK;
+    MemoryOnly    memory = job->isOnlyInMemory ? MemoryOnly::KeptVersion : MemoryOnly::No;
+    wstring       saved;
 
 
 
     if (entry != nullptr)
     {
+        if (job->isChanged && !job->isFileThere)
+        {
+            entry->sharedState.SetFileLost (true);
+        }
+
+        if (entry->sharedState.IsFileLost())
+        {
+            memory = MemoryOnly::FileLost;
+        }
+
         entry->sharedState.SetPreservedPath (triedPath);
     }
+
+    //  The disk was not only in memory when an earlier copy is in a file, and at
+    //  any other moment it stays in the drive.
+    saved = (IsLeaving (job->moment) && !job->hasEarlierCopy) ? OnlyInMemoryText::FormatSaved (original, triedPath)
+                                                              : DiskStoreMessages::FormatCopySavedMessage (job->drive, triedPath);
 
     if (entry != nullptr && FAILED (hrKeep) && job->isReadOnly)
     {
@@ -1237,13 +1394,13 @@ void DiskFlusher::FinishPreserve (const shared_ptr<SaveJob> & job, const string 
         //  disk exists in memory only; a second dialog states the copy.
         if (isAsked && ExternalChangePolicy::IsFileLost (entry->sharedState.GetAskedAction()))
         {
-            EhmNotifyUser (DiskStoreMessages::FormatCopySavedMessage (entry->drive, triedPath).c_str());
+            EhmNotifyUser (saved.c_str());
         }
         else if (isAsked)
         {
             //  The answer to any other question reports the copy. An eject or
             //  a mount before the answer reports it instead.
-            entry->sharedState.SetCopyUnreported (true);
+            entry->sharedState.SetCopyUnreported (true, memory);
         }
     }
 
@@ -1260,17 +1417,17 @@ void DiskFlusher::FinishPreserve (const shared_ptr<SaveJob> & job, const string 
 
         //  Composed from the path the bay HAD, since that is the file the
         //  message is about and the repoint above has already moved it.
-        ReportPreservedCopy (*job, original, triedPath, outcome);
+        ReportPreservedCopy (*job, original, triedPath, memory, outcome);
     }
     else if (entry == nullptr && SUCCEEDED (hrKeep) && !job->hasEarlierCopy)
     {
         if (job->isFileLost)
         {
-            EhmNotifyUser (DiskStoreMessages::FormatCopySavedMessage (job->drive, triedPath).c_str());
+            EhmNotifyUser (saved.c_str());
         }
         else
         {
-            ReportPreservedCopy (*job, original, triedPath, outcome);
+            ReportPreservedCopy (*job, original, triedPath, memory, outcome);
         }
     }
 
@@ -1333,24 +1490,25 @@ bool DiskFlusher::AskAboutConflict (Entry & entry, const SaveJob & job, const st
 //
 //  Before a mount, the mount reports the copy, in a text that depends on its
 //  end. That text is about a changed file, so a read-only file's copy has a
-//  separate report.
+//  separate report. A file that is gone is not read-only.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void DiskFlusher::ReportPreservedCopy (const SaveJob & job, const string & original, const string & copy, FlushOutcome & outcome)
+void DiskFlusher::ReportPreservedCopy (const SaveJob & job, const string & original, const string & copy, MemoryOnly memory, FlushOutcome & outcome)
 {
-    if (job.isReadOnly)
+    if (job.isReadOnly && memory != MemoryOnly::FileLost)
     {
         AddMovedCopy (MovedCopy { job.slot, job.drive, original, copy, job.imageId, true });
     }
     else if (job.moment == FlushMoment::Replacing)
     {
-        outcome.movedFrom = original;
-        outcome.movedTo   = copy;
+        outcome.movedFrom   = original;
+        outcome.movedTo     = copy;
+        outcome.movedMemory = memory;
     }
     else
     {
-        ReportMovedCopy (job.slot, job.drive, original, copy, job.imageId);
+        ReportMovedCopy (job.slot, job.drive, original, copy, job.imageId, memory);
     }
 }
 
@@ -1364,9 +1522,9 @@ void DiskFlusher::ReportPreservedCopy (const SaveJob & job, const string & origi
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void DiskFlusher::ReportMovedCopy (int slot, int drive, const string & original, const string & copy, uint64_t imageId)
+void DiskFlusher::ReportMovedCopy (int slot, int drive, const string & original, const string & copy, uint64_t imageId, MemoryOnly memory)
 {
-    AddMovedCopy (MovedCopy { slot, drive, original, copy, imageId });
+    AddMovedCopy (MovedCopy { slot, drive, original, copy, imageId, false, memory });
 }
 
 
@@ -1453,7 +1611,7 @@ void DiskFlusher::ResumeCopyReports()
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-bool DiskFlusher::TakeDeferredCopy (int slot, int drive, const string & path, string & outOriginal)
+bool DiskFlusher::TakeDeferredCopy (int slot, int drive, const string & path, string & outOriginal, MemoryOnly & outMemory)
 {
     auto  found   = std::find_if (m_movedCopies.begin(), m_movedCopies.end(), [&] (const MovedCopy & moved)
     {
@@ -1466,6 +1624,7 @@ bool DiskFlusher::TakeDeferredCopy (int slot, int drive, const string & path, st
     if (isFound)
     {
         outOriginal = found->original;
+        outMemory   = found->memory;
 
         m_movedCopies.erase (found);
     }
@@ -1522,11 +1681,11 @@ void DiskFlusher::SendCopyReports()
         }
         else if (entry.mounted && !isOnCopy && !isSameDisk)
         {
-            prompt = ChangePrompt::ComposeReplacedReport (moved.original, moved.drive, moved.copy, entry.path);
+            prompt = ChangePrompt::ComposeReplacedReport (moved.original, moved.drive, moved.copy, entry.path, moved.memory);
         }
         else
         {
-            prompt = ChangePrompt::ComposeConflictReport (moved.original, moved.drive, moved.copy, isOnCopy);
+            prompt = ChangePrompt::ComposeConflictReport (moved.original, moved.drive, moved.copy, isOnCopy, moved.memory);
         }
 
         if (m_hooks.reportSink)
@@ -1708,6 +1867,8 @@ void DiskFlusher::ReportSaveFailure (Entry & entry, FlushMoment moment, const Fl
     bool                 hasCopy  = !copyPath.empty();
     bool                 isNews   = state.ShouldReportSaveFailure (copyPath);
     bool                 isShown  = true;
+    MemoryOnly           memory   = MemoryOnly::No;
+    wstring              notice;
 
 
 
@@ -1734,9 +1895,17 @@ void DiskFlusher::ReportSaveFailure (Entry & entry, FlushMoment moment, const Fl
         isShown = !RescueOnTheWayOut (entry, entry.path, outcome.isUnserializable);
     }
 
+    if (isShown && IsLeaving (moment) && !outcome.isUnserializable)
+    {
+        memory = GetMemoryOnly (entry);
+    }
+
     if (isShown)
     {
-        EhmNotifyUser (DiskStoreMessages::FormatFlushLossMessage (entry.path, outcome, moment).c_str());
+        notice = (memory != MemoryOnly::No) ? FormatOnlyInMemory (entry.path, memory, moment)
+                                            : DiskStoreMessages::FormatFlushLossMessage (entry.path, outcome, moment);
+
+        EhmNotifyUser (notice.c_str());
         state.MarkSaveFailureReported (copyPath);
     }
 }

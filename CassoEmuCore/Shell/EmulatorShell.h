@@ -536,6 +536,7 @@ public:
     // GetUnsavedAtSwitch.
     HRESULT                SaveBeforeSwitch         (bool isRebuild);
     const std::string    & GetUnsavedAtSwitch       () const { return m_unsavedAtSwitch; }
+    std::wstring           FormatUnsavedAtSwitch    ();
     void                   ReportAtExit             (const std::wstring & text);
     void                   ResumeAutoState          (bool isStartup);
     void                   PromptToReplaceAutoState ();

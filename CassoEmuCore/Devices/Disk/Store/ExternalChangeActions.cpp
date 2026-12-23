@@ -932,6 +932,7 @@ void ExternalChangeActions::FinishAction (int slot, int drive, Entry & entry, Ac
     if (ExternalChangePolicy::IsFileLost (result.action) && m_hooks.askSink)
     {
         entry.sharedState.SetOnlyInMemory (true);
+        entry.sharedState.SetFileLost     (true);
         entry.sharedState.SetAskedAction (result.action);
 
         entry.sharedState.SetAskOutstanding (

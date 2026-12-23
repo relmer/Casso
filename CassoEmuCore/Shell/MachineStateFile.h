@@ -5,6 +5,7 @@
 #include "Core/IMachineState.h"
 #include "Devices/Disk/IDiskImage.h"
 #include "Devices/Disk/ImageIdentity.h"
+#include "Devices/Disk/OnlyInMemoryText.h"
 #include "Devices/Disk/SavedImage.h"
 #include "Shell/SavedImageLoader.h"
 
@@ -169,7 +170,7 @@ public:
 
     //  An error from its label and detail.
     static MachineStateError  MakeError        (const char * label, const char * detail);
-    static MachineStateError  MakeUnsavedError (const std::string & path);
+    static MachineStateError  MakeUnsavedError (const std::string & path, MemoryOnly memory = MemoryOnly::No);
 
     //  A file name for a save of machineName taken at time.
     static std::wstring  MakeDefaultFileName (const std::wstring & machineName, const SYSTEMTIME & time);

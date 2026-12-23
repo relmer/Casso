@@ -765,5 +765,6 @@ void ExternalChangeMonitor::AskAboutChange (int slot, int drive, DiskBay & entry
     if (entry.sharedState.IsAskOutstanding() && ExternalChangePolicy::IsFileLost (action))
     {
         entry.sharedState.SetOnlyInMemory (true);
+        entry.sharedState.SetFileLost     (true);
     }
 }

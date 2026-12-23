@@ -3,6 +3,7 @@
 #include "Devices/Disk/Store/DiskStoreMessages.h"
 #include "Devices/Disk/ChangePrompt.h"
 #include "Devices/Disk/MountDiagnosis.h"
+#include "Devices/Disk/OnlyInMemoryText.h"
 #include "Core/TextEncoding.h"
 
 
@@ -124,7 +125,8 @@ wstring DiskStoreMessages::FormatMountFailureMessage (const string & path,
 //  The text for a mount declined because the disk in the drive has writes in
 //  no file. For another file, the insert did not happen; for the file the disk
 //  was read from, the save failed and the file was not read again. With no save
-//  attempted, there is no Error paragraph.
+//  attempted, there is no Error paragraph. A disk that is only in memory has a
+//  separate text.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -142,7 +144,13 @@ wstring DiskStoreMessages::FormatUnsavedWritesMessage (const string & path, cons
         errorPara = L"\n\nError: " + ChangePrompt::DescribeError (diagnosis.saveError);
     }
 
-    if (diagnosis.isSameFile)
+    if (diagnosis.keptMemory != MemoryOnly::No)
+    {
+        message = diagnosis.isSameFile
+                      ? OnlyInMemoryText::FormatNotReadAgain (diagnosis.keptPath, diagnosis.occupiedDrive, diagnosis.saveError)
+                      : OnlyInMemoryText::FormatNotInserted  (path, diagnosis.keptPath, diagnosis.occupiedDrive, diagnosis.saveError);
+    }
+    else if (diagnosis.isSameFile)
     {
         message = L"Casso could not save changes to the disk image:\n\n" + wideKept + errorPara
                 + L"\n\nThe file on disk is unchanged, and the disk was not read from it again. "

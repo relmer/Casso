@@ -626,6 +626,7 @@
     <ClCompile Include="EmuTests\SharedImageTests.cpp" />
     <ClCompile Include="EmuTests\RestoredDiskChangeTests.cpp" />
     <ClCompile Include="EmuTests\SharedImageFlushTests.cpp" />
+    <ClCompile Include="EmuTests\OnlyInMemoryTextTests.cpp" />
     <ClCompile Include="EmuTests\SharedImageQuestionTests.cpp" />
     <ClCompile Include="EmuTests\SharedImageReloadTests.cpp" />
     <ClCompile Include="EmuTests\SharedImageRig.cpp" />

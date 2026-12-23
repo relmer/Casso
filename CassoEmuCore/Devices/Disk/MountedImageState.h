@@ -4,6 +4,7 @@
 #include "ImageIdentity.h"
 #include "ExternalChangePolicy.h"
 #include "ChangePrompt.h"
+#include "OnlyInMemoryText.h"
 
 
 
@@ -154,7 +155,12 @@ public:
     //  that was written. A later pass reports it with the reload; an eject or
     //  a mount before that pass reports it instead.
     bool  IsCopyUnreported    () const         { return m_isCopyUnreported; }
-    void  SetCopyUnreported   (bool unreported) { m_isCopyUnreported = unreported; }
+    void  SetCopyUnreported   (bool unreported) { SetCopyUnreported (unreported, MemoryOnly::No); }
+
+    //  With whether the disk was only in memory before the copy, for the
+    //  report's text.
+    void        SetCopyUnreported (bool unreported, MemoryOnly memory) { m_isCopyUnreported = unreported; m_copyMemory = memory; }
+    MemoryOnly  GetCopyMemory     () const                             { return m_copyMemory; }
 
     //  Whether the question standing over this bay was raised by an eject
     //  that has not happened yet.
@@ -172,7 +178,13 @@ public:
     //  wrote nothing to it. A disk like this is saved before an eject
     //  or a replacement. A preserved copy that was written has the disk.
     bool  IsOnlyInMemory  () const          { return m_isOnlyInMemory && !m_preservedWritten; }
-    void  SetOnlyInMemory (bool onlyInMemory) { m_isOnlyInMemory = onlyInMemory; }
+    void  SetOnlyInMemory (bool onlyInMemory) { m_isOnlyInMemory = onlyInMemory; m_isFileLost = false; }
+
+    //  Whether the disk's file was gone, or couldn't be read as a disk, when
+    //  Casso last checked. It selects the text of a message, and no save
+    //  depends on it.
+    bool  IsFileLost  () const    { return m_isFileLost && !m_preservedWritten; }
+    void  SetFileLost (bool lost) { m_isFileLost = lost; }
 
     //  A copy under this name is no longer this bay's concern.
     void  ClearPreserved ();
@@ -240,6 +252,8 @@ private:
     bool              m_isCopyUnreported  = false;
     bool              m_ejectWhenAnswered = false;
     bool              m_isOnlyInMemory    = false;
+    bool              m_isFileLost        = false;
+    MemoryOnly        m_copyMemory        = MemoryOnly::No;
     ChangeFound       m_changeFound       = ChangeFound::WhileRunning;
 
     std::string            m_recoveryPath;
