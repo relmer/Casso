@@ -290,7 +290,7 @@ private:
     BayFileAccess               m_files          { m_hooks };
     DiskSalvager                m_salvager       { m_bays, m_hooks, m_files };
     DiskFlusher                 m_flusher        { m_bays, m_hooks, m_files, *this };
-    ExternalChangeActions       m_changeActions  { m_bays, m_hooks, m_files, m_flusher, *this, *this };
+    ExternalChangeActions       m_changeActions  { m_bays, m_hooks, m_files, m_flusher, *this, *this, *this };
     ExternalChangeMonitor       m_changeMonitor  { m_bays, m_hooks, m_files, m_flusher, m_changeActions, *this };
     BayWatchRegistry            m_watches        { m_bays, m_hooks, m_changeMonitor };
     RetainedMedia               m_media          { m_bays, m_watches, *this };

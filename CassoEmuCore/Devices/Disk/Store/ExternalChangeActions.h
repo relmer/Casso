@@ -34,13 +34,15 @@ public:
                            const BayFileAccess  & files,
                            DiskFlusher          & flusher,
                            IBayRepoint          & repoint,
-                           IBayLifecycle        & lifecycle) :
-        m_bays      (bays),
-        m_hooks     (hooks),
-        m_files     (files),
-        m_flusher   (flusher),
-        m_repoint   (repoint),
-        m_lifecycle (lifecycle)
+                           IBayLifecycle        & lifecycle,
+                           IDriveBlock          & driveBlock) :
+        m_bays       (bays),
+        m_hooks      (hooks),
+        m_files      (files),
+        m_flusher    (flusher),
+        m_repoint    (repoint),
+        m_lifecycle  (lifecycle),
+        m_driveBlock (driveBlock)
     {
     }
 
@@ -77,15 +79,40 @@ private:
         HRESULT       hrPreserve    = S_OK;
     };
 
+    //  The file an answer is about, read on the I/O queue.
+    struct AnswerJob
+    {
+        int            slot       = 0;
+        int            drive      = 0;
+        uint64_t       imageId    = 0;
+        ChangeAction   chosen     = ChangeAction::Ignore;
+        string         path;
+        HRESULT        hrRead     = S_OK;
+        bool           isReadOnly = false;
+        bool           isDenied   = false;
+        vector<Byte>   bytes;
+        ImageIdentity  current;
+    };
+
     //  ResolvePendingChange's answers: to a conflict whose copy could not be
     //  written, and to a question about a file that is gone; and their steps
     //  after the file work: the read an answer is about, the conflict answer
     //  after its copy, and the lost file's copy.
     void  ResolveConflictAnswer (int slot, int drive, Entry & entry, ChangeAction chosen, const string & savePath);
     void  ResolveLostFileAnswer (int slot, int drive, Entry & entry, ChangeAction chosen, const string & savePath);
-    void  ReadForAnswer         (int slot, int drive, Entry & entry, ChangeAction chosen);
+    void  ReadForAnswer         (Entry & entry, ChangeAction chosen);
     void  FinishConflictAnswer  (int slot, int drive, Entry & entry, bool finishEject, HRESULT hr, const string & written);
     void  SaveLostFileCopy      (int slot, int drive, Entry & entry, ChangeAction asked, const string & savePath);
+
+    //  Whether an answer replaces the disk in the drive with the changed file.
+    static bool  IsInsert       (ChangeAction chosen);
+
+    //  ReadForAnswer's completion. Before an insert, unsaved guest writes go to
+    //  the preserved copy, and the file is read again after it.
+    void  ApplyAnswer           (const AnswerJob & job);
+    void  CarryOutAnswer        (const AnswerJob & job, ChangeAction action);
+    void  CopyBeforeInsert      (Entry & entry, ChangeAction chosen);
+    void  FinishInsertCopy      (int slot, int drive, uint64_t imageId, ActionResult result, bool hasEarlierCopy);
 
     //  CarryOutChangeAction's steps: for KeepHeld, writing the copy and moving
     //  the bay onto it in the completion, and the reports after any action.
@@ -101,4 +128,5 @@ private:
     DiskFlusher           & m_flusher;
     IBayRepoint           & m_repoint;
     IBayLifecycle         & m_lifecycle;
+    IDriveBlock           & m_driveBlock;
 };

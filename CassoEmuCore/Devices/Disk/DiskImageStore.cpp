@@ -246,7 +246,7 @@ void DiskImageStore::FinishEject (int slot, int drive, uint64_t imageId, HRESULT
 
         if (entry.sharedState.IsCopyUnreported())
         {
-            m_flusher.ReportMovedCopy (slot, drive, entry.path, entry.sharedState.GetPreservedPath());
+            m_flusher.ReportMovedCopy (slot, drive, entry.path, entry.sharedState.GetPreservedPath(), imageId);
         }
 
         //  In memory while reverse execution may put it back.
@@ -1102,13 +1102,30 @@ void DiskImageStore::EjectLostImage (int slot, int drive)
 //
 //  DiskImageStore::SetFlushHold / IsFlushHeld
 //
+//  The flag is set while the machine is behind live. A reverse step can take a
+//  disk out of its bay and a later one put it back, so the reports of guest
+//  copies are deferred until the machine is live again.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 void DiskImageStore::SetFlushHold (bool isHeld)
 {
+    bool  wasHeld = m_bays.IsFlushHeld();
+
+
+
     ASSERT_THREAD_OWNERSHIP (m_bays.GetOwnership());
 
     m_bays.SetFlushHold (isHeld);
+
+    if (isHeld && !wasHeld)
+    {
+        m_flusher.DeferCopyReports();
+    }
+    else if (!isHeld && wasHeld)
+    {
+        m_flusher.ResumeCopyReports();
+    }
 }
 
 
@@ -1237,18 +1254,19 @@ bool DiskImageStore::CanSeatMedia (int slot, int drive, uint64_t mediaId) const
 //  DiskImageStore::SeatMedia
 //
 //  When this takes a disk out of the bay and its guest copy has no report, the
-//  copy is reported, with the bay's new disk in the text. The retained disk has
-//  no record of the copy, so there is one report.
+//  copy is reported, with the bay's disk in the text once the machine is live.
+//  The retained disk has no record of the copy, so there is one report.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 HRESULT DiskImageStore::SeatMedia (int slot, int drive, uint64_t mediaId, bool & outChanged)
 {
-    HRESULT  hr           = S_OK;
-    bool     isValid      = DiskBayTable::IsValidBay (slot, drive);
-    bool     isUnreported = isValid && m_bays.GetBay (slot, drive).sharedState.IsCopyUnreported();
-    string   original;
-    string   copy;
+    HRESULT   hr           = S_OK;
+    bool      isValid      = DiskBayTable::IsValidBay (slot, drive);
+    bool      isUnreported = isValid && m_bays.GetBay (slot, drive).sharedState.IsCopyUnreported();
+    uint64_t  imageId      = 0;
+    string    original;
+    string    copy;
 
 
 
@@ -1256,6 +1274,7 @@ HRESULT DiskImageStore::SeatMedia (int slot, int drive, uint64_t mediaId, bool &
     {
         original = m_bays.GetBay (slot, drive).path;
         copy     = m_bays.GetBay (slot, drive).sharedState.GetPreservedPath();
+        imageId  = m_bays.GetMountedImageId (slot, drive);
     }
 
     hr = m_media.SeatMedia (slot, drive, mediaId, outChanged);
@@ -1263,7 +1282,7 @@ HRESULT DiskImageStore::SeatMedia (int slot, int drive, uint64_t mediaId, bool &
 
     if (outChanged && isUnreported)
     {
-        m_flusher.ReportMovedCopy (slot, drive, original, copy);
+        m_flusher.ReportMovedCopy (slot, drive, original, copy, imageId);
     }
 
 Error:

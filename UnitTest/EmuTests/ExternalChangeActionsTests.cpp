@@ -38,7 +38,7 @@ public:
 
 
 
-    struct FakeStore : public IBayRepoint, public IBayLifecycle
+    struct FakeStore : public IBayRepoint, public IBayLifecycle, public IDriveBlock
     {
         vector<string>  repointed;
         int             ejects       = 0;
@@ -72,6 +72,9 @@ public:
             reloads++;
             return reloadResult;
         }
+
+        void TakeOutOfDrive (int, int) override {}
+        void PutBackInDrive (int, int) override {}
     };
 
 
@@ -82,7 +85,7 @@ public:
         BayFileAccess                     files   { hooks };
         FakeStore                         store;
         DiskFlusher                       flusher { bays, hooks, files, store };
-        ExternalChangeActions             actions { bays, hooks, files, flusher, store, store };
+        ExternalChangeActions             actions { bays, hooks, files, flusher, store, store, store };
         FakeDiskFileIo                    fileIo;
         InlineDiskIoQueue                 ioQueue;
         std::map<string, vector<Byte>>    written;

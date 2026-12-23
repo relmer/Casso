@@ -25,6 +25,11 @@
 //  version they mean is the one they just built -- not the one that was on disk
 //  when the question was composed.
 //
+//  AN INSERT DURING A SAVE RUNS AFTER IT. The question is outstanding until
+//  then, so the save writes the copy with the bay on its file, and the reload
+//  reports it. An eject or a mount that ends first clears the question, and the
+//  answer is dropped. Saves are then deferred until the insert is over.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 void ExternalChangeActions::ResolvePendingChange (int slot, int drive, ChangeAction chosen,
@@ -38,7 +43,8 @@ void ExternalChangeActions::ResolvePendingChange (int slot, int drive, ChangeAct
     }
 
     {
-        Entry &  entry = m_bays.GetBay (slot, drive);
+        Entry     & entry   = m_bays.GetBay (slot, drive);
+        uint64_t    imageId = (entry.image != nullptr) ? entry.image->GetImageId() : 0;
 
         //  AN ANSWER TO A QUESTION NOBODY IS ASKING ANY MORE IS DROPPED. Mount
         //  and eject both clear this flag, so a disk that left the drive while
@@ -57,6 +63,19 @@ void ExternalChangeActions::ResolvePendingChange (int slot, int drive, ChangeAct
         //  cleared.
         if (!questionPath.empty() && !DiskFileOps::IsSameFile (questionPath, entry.path))
         {
+            return;
+        }
+
+        if (IsInsert (chosen) && m_flusher.IsSaving (imageId))
+        {
+            m_flusher.RunAfterSaves (imageId, [this, slot, drive, imageId, chosen, savePath, questionPath]
+            {
+                if (m_bays.FindBay (slot, drive, imageId) != nullptr)
+                {
+                    ResolvePendingChange (slot, drive, chosen, savePath, questionPath);
+                }
+            });
+
             return;
         }
 
@@ -79,10 +98,30 @@ void ExternalChangeActions::ResolvePendingChange (int slot, int drive, ChangeAct
             return;
         }
 
-        ReadForAnswer (slot, drive, entry, chosen);
+        if (IsInsert (chosen))
+        {
+            m_flusher.DeferSaves (imageId);
+        }
+
+        ReadForAnswer (entry, chosen);
     }
 
     return;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ExternalChangeActions::IsInsert
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool ExternalChangeActions::IsInsert (ChangeAction chosen)
+{
+    return chosen == ChangeAction::ReloadInPlace || chosen == ChangeAction::Restart;
 }
 
 
@@ -99,29 +138,17 @@ void ExternalChangeActions::ResolvePendingChange (int slot, int drive, ChangeAct
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void ExternalChangeActions::ReadForAnswer (int slot, int drive, Entry & entry, ChangeAction chosen)
+void ExternalChangeActions::ReadForAnswer (Entry & entry, ChangeAction chosen)
 {
-    struct ReadJob
-    {
-        int            slot       = 0;
-        int            drive      = 0;
-        uint64_t       imageId    = 0;
-        string         path;
-        HRESULT        hrRead     = S_OK;
-        bool           isReadOnly = false;
-        bool           isDenied   = false;
-        vector<Byte>   bytes;
-        ImageIdentity  current;
-    };
-
-    shared_ptr<ReadJob>  job = std::make_shared<ReadJob>();
-    DiskFileOps          ops = m_files.GetFileOps();
+    shared_ptr<AnswerJob>  job = std::make_shared<AnswerJob>();
+    DiskFileOps            ops = m_files.GetFileOps();
 
 
 
-    job->slot    = slot;
-    job->drive   = drive;
+    job->slot    = entry.slot;
+    job->drive   = entry.drive;
     job->imageId = entry.image->GetImageId();
+    job->chosen  = chosen;
     job->path    = entry.path;
 
     m_hooks.ioQueue->Post ([job, ops]
@@ -130,38 +157,207 @@ void ExternalChangeActions::ReadForAnswer (int slot, int drive, Entry & entry, C
         job->current = ops.ReadIdentity (job->path);
         DiskFileOps::ProbeWritability (job->path, job->isReadOnly, job->isDenied);
     },
-    [this, job, chosen]
+    [this, job] { ApplyAnswer (*job); });
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ExternalChangeActions::ApplyAnswer
+//
+//  The answer, after the file is read. The guest can write to the disk while
+//  the question is on screen or the file is read, and an insert replaces the
+//  image, so unsaved writes go to the preserved copy first. An open write on a
+//  flux track is one of them, and it is committed here.
+//
+//  With an eject requested by then there is no insert over unsaved writes. The
+//  eject's save starts when saves resume, and it writes the copy.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void ExternalChangeActions::ApplyAnswer (const AnswerJob & job)
+{
+    Entry         * entry     = m_bays.FindBay (job.slot, job.drive, job.imageId);
+    ChangeAction    action    = job.chosen;
+    bool            isUnsaved = false;
+
+
+
+    //  Answering "take it up" about a file that has since gone is not the
+    //  same question any more.
+    if (FAILED (job.hrRead) && action != ChangeAction::Ignore)
     {
-        Entry         & bay    = m_bays.GetBay (job->slot, job->drive);
-        ChangeAction    action = chosen;
+        action = ChangeAction::Deleted;
+    }
 
+    if (entry != nullptr && IsInsert (action))
+    {
+        entry->image->CommitPendingWrite();
+        isUnsaved = entry->image->IsDirty();
+    }
 
-
-        if (!bay.mounted || bay.image == nullptr || bay.image->GetImageId() != job->imageId)
+    if (isUnsaved && !entry->isEjecting)
+    {
+        CopyBeforeInsert (*entry, job.chosen);
+    }
+    else
+    {
+        if (entry != nullptr && !isUnsaved)
         {
-            return;
+            CarryOutAnswer (job, action);
         }
 
-        //  Answering "take it up" about a file that has since gone is not the
-        //  same question any more.
-        if (FAILED (job->hrRead) && action != ChangeAction::Ignore)
+        if (IsInsert (job.chosen))
         {
-            action = ChangeAction::Deleted;
+            m_flusher.ResumeSaves (job.imageId);
         }
+    }
+}
 
-        //  THE USER DID THE INSERTING, so no program is given as the author.
-        //  A question is put only when no intent was stated -- that is what
-        //  `Ask` means -- and one that arrives while the question is on
-        //  screen does not turn the answer into somebody else's reload.
-        CarryOutChangeAction (job->slot, job->drive, action, job->bytes, ChangeAuthor::AnotherProgram, job->current);
 
-        //  A new write-protect state is a media change too: the reload above
-        //  reported one before the state was set.
-        if (m_bays.GetBay (job->slot, job->drive).mounted && m_bays.SetFileWriteProtect (job->slot, job->drive, job->isReadOnly, job->isDenied))
-        {
-            m_bays.NotifyMediaChanged();
-        }
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ExternalChangeActions::CarryOutAnswer
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void ExternalChangeActions::CarryOutAnswer (const AnswerJob & job, ChangeAction action)
+{
+    if (IsInsert (job.chosen))
+    {
+        m_driveBlock.PutBackInDrive (job.slot, job.drive);
+    }
+
+    //  THE USER DID THE INSERTING, so no program is given as the author.
+    //  A question is put only for a change with no stated intent, and an
+    //  intent stated while the question is on screen does not change the
+    //  author.
+    CarryOutChangeAction (job.slot, job.drive, action, job.bytes, ChangeAuthor::AnotherProgram, job.current);
+
+    //  A new write-protect state is a media change too: the reload above
+    //  reported one before the state was set.
+    if (m_bays.GetBay (job.slot, job.drive).mounted && m_bays.SetFileWriteProtect (job.slot, job.drive, job.isReadOnly, job.isDenied))
+    {
+        m_bays.NotifyMediaChanged();
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ExternalChangeActions::CopyBeforeInsert
+//
+//  Writes the guest's version to the preserved copy on the I/O queue, at the
+//  path in the question, before an insert replaces the image. As for a
+//  conflict's copy, the disk is out of the drive until the insert is over.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void ExternalChangeActions::CopyBeforeInsert (Entry & entry, ChangeAction chosen)
+{
+    int           slot           = entry.slot;
+    int           drive          = entry.drive;
+    uint64_t      imageId        = entry.image->GetImageId();
+    bool          hasEarlierCopy = entry.sharedState.IsPreservedWritten();
+    ActionResult  result;
+
+
+
+    result.action   = chosen;
+    result.original = entry.path;
+
+    m_driveBlock.TakeOutOfDrive (slot, drive);
+
+    m_flusher.SaveLoadedImage (entry, entry.sharedState.GetPreservedPath(),
+                               [this, slot, drive, imageId, result, hasEarlierCopy] (HRESULT hr, const string & path, const ImageIdentity & identity)
+    {
+        ActionResult  copied = result;
+
+
+
+        UNREFERENCED_PARAMETER (identity);
+
+        copied.preservedPath = path;
+        copied.hrPreserve    = hr;
+
+        FinishInsertCopy (slot, drive, imageId, copied, hasEarlierCopy);
     });
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ExternalChangeActions::FinishInsertCopy
+//
+//  After the copy the file is read again, since another program can change it
+//  during the copy. That read's completion inserts it, or writes the copy
+//  again after a write during this one. The reload's report states the copy.
+//
+//  AN EJECT REQUESTED DURING THE COPY ENDS THE INSERT, and the eject reports
+//  the copy. After a failed copy the disk is back in the drive with its writes,
+//  and the failure is a question: the eject's when there is one, and otherwise
+//  FinishAction's.
+//
+//  When a reverse step has taken the disk out of the bay, the copy is reported
+//  here, unless an earlier copy is at its path. That one was
+//  reported by the question or the step.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void ExternalChangeActions::FinishInsertCopy (int slot, int drive, uint64_t imageId, ActionResult result, bool hasEarlierCopy)
+{
+    Entry  * entry     = m_bays.FindBay (slot, drive, imageId);
+    bool     isCopied  = SUCCEEDED (result.hrPreserve);
+    bool     isReading = false;
+
+
+
+    if (entry != nullptr)
+    {
+        entry->sharedState.SetPreservedPath (result.preservedPath);
+    }
+
+    if (entry != nullptr && isCopied)
+    {
+        entry->sharedState.SetPreservedWritten (true);
+        entry->sharedState.SetCopyUnreported   (true);
+
+        isReading = !entry->isEjecting;
+    }
+    else if (entry != nullptr)
+    {
+        m_driveBlock.PutBackInDrive (slot, drive);
+
+        if (!entry->isEjecting)
+        {
+            FinishAction (slot, drive, *entry, result);
+        }
+    }
+    else if (isCopied && !hasEarlierCopy)
+    {
+        m_flusher.ReportMovedCopy (slot, drive, result.original, result.preservedPath, imageId);
+    }
+
+    if (isReading)
+    {
+        ReadForAnswer (*entry, result.action);
+    }
+    else
+    {
+        m_flusher.ResumeSaves (imageId);
+    }
 }
 
 
@@ -669,6 +865,7 @@ void ExternalChangeActions::FinishAction (int slot, int drive, Entry & entry, Ac
 {
     bool  isPreserveFailed = FAILED (result.hrPreserve);
     bool  isReloadReported = result.isTakenUp && !entry.isEjecting;
+    bool  isCopyCurrent    = entry.sharedState.IsPreservedWritten() && entry.image != nullptr && !entry.image->IsDirty();
 
 
 
@@ -723,13 +920,19 @@ void ExternalChangeActions::FinishAction (int slot, int drive, Entry & entry, Ac
     //  no answers.
     //
     //  THE PENDING RECORD IS ALREADY CLEARED ABOVE, so nothing re-asks behind
-    //  this.
+    //  this. A copy with every guest write in it is stated in the question.
     if (ExternalChangePolicy::IsFileLost (result.action) && m_hooks.askSink)
     {
         entry.sharedState.SetAskedAction (result.action);
 
         entry.sharedState.SetAskOutstanding (
-            m_hooks.askSink (slot, drive, ChangePrompt::Compose (result.original, drive, result.action)));
+            m_hooks.askSink (slot, drive, ChangePrompt::Compose (result.original, drive, result.action,
+                                                                 entry.sharedState.GetPreservedPath(), isCopyCurrent)));
+
+        if (isCopyCurrent && entry.sharedState.IsAskOutstanding())
+        {
+            entry.sharedState.SetCopyUnreported (false);
+        }
 
         return;
     }

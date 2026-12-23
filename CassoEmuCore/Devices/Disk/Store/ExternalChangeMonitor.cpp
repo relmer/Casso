@@ -568,6 +568,8 @@ bool ExternalChangeMonitor::IsLoadable (const string & path, const vector<Byte> 
 
 void ExternalChangeMonitor::PreserveGuestCopyForConflict (DiskBay & entry, const shared_ptr<ReloadJob> & job)
 {
+    job->hasEarlierCopy = entry.sharedState.IsPreservedWritten();
+
     m_driveBlock.TakeOutOfDrive (job->slot, job->drive);
     m_flusher.DeferSaves (job->imageId);
 
@@ -589,14 +591,16 @@ void ExternalChangeMonitor::PreserveGuestCopyForConflict (DiskBay & entry, const
 //
 //  After the copy: the disk goes back in the drive, and the change is applied
 //  in the same call, before the guest runs again. Nothing here applies to
-//  another disk in the bay by then.
+//  another disk in the bay by then. With the disk out of the bay, the copy is
+//  reported here, unless an earlier copy is at its path: that one was reported
+//  when the bay was emptied.
 //
 //  AN EJECT REQUESTED DURING THE COPY ENDS THE CONFLICT. The bay is about to be
 //  empty, so there is no reload and no question.
 //
 //  The bay is marked as having an unreported copy until a reload or a question
-//  reports it. An eject or a mount before that reports it instead. A dirty
-//  disk's copy is reported by its next save.
+//  reports it. An eject, a mount, a reverse step or a save of later writes
+//  before that reports it instead.
 //
 //  THE CHANGE IS LEFT PENDING IN THREE CASES, and a later pass reads the file
 //  again. The image is dirty after a write during the copy, including one open
@@ -628,6 +632,7 @@ void ExternalChangeMonitor::FinishConflictCopy (ReloadJob & job, HRESULT hr, con
     if (isCopied)
     {
         entry->sharedState.SetPreservedWritten (true);
+        entry->sharedState.SetCopyUnreported   (true);
         entry->image->CommitPendingWrite();
 
         isClean   = !entry->image->IsDirty();
@@ -637,12 +642,14 @@ void ExternalChangeMonitor::FinishConflictCopy (ReloadJob & job, HRESULT hr, con
     {
         ReportFailedConflictCopy (*entry, hr, savePath);
     }
+    else if (SUCCEEDED (hr) && !job.hasEarlierCopy)
+    {
+        m_flusher.ReportMovedCopy (job.slot, job.drive, job.path, savePath, job.imageId);
+    }
 
     if (isClean)
     {
         ForgetResumeIntent (*entry, job);
-
-        entry->sharedState.SetCopyUnreported (true);
     }
 
     if (isCurrent)

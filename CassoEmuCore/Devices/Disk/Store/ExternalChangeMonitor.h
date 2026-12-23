@@ -84,8 +84,10 @@ private:
         string                 stamp;
         string                 freeName;
 
-        //  Whether the bytes can be this disk, set on the store's thread.
+        //  Whether the bytes can be this disk, and whether an earlier copy is at
+        //  the conflict copy's path, set on the store's thread.
         bool                   isUsable          = false;
+        bool                   hasEarlierCopy    = false;
     };
 
     //  A change noted from any thread, until the drain moves it into the bays.

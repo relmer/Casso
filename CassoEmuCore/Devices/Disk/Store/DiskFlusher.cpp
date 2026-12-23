@@ -1096,10 +1096,9 @@ void DiskFlusher::PreserveAfterChange (Entry & entry, const shared_ptr<SaveJob> 
 //  copy is on disk under the name that dialog is showing, so either answer
 //  does what it states.
 //
-//  ANOTHER DISK CAN BE IN THE BAY BY NOW, or none: an answer's reload, a
-//  discard or a reverse step can run during the copy. The copy is reported
-//  here then, unless an earlier copy is at its path. The question, the reload
-//  or the step reported that one.
+//  ANOTHER DISK CAN BE IN THE BAY BY NOW, or none: a discard or a reverse step
+//  can run during the copy. The copy is reported here then, unless an earlier
+//  copy is at its path. That one was reported by the question or the step.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -1190,7 +1189,7 @@ void DiskFlusher::ReportPreservedCopy (const SaveJob & job, const string & origi
     }
     else
     {
-        ReportMovedCopy (job.slot, job.drive, original, copy);
+        ReportMovedCopy (job.slot, job.drive, original, copy, job.imageId);
     }
 }
 
@@ -1207,7 +1206,7 @@ void DiskFlusher::ReportPreservedCopy (const SaveJob & job, const string & origi
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void DiskFlusher::ReportMovedCopy (int slot, int drive, const string & original, const string & copy)
+void DiskFlusher::ReportMovedCopy (int slot, int drive, const string & original, const string & copy, uint64_t imageId)
 {
     bool  isKnown = false;
 
@@ -1217,14 +1216,15 @@ void DiskFlusher::ReportMovedCopy (int slot, int drive, const string & original,
     {
         if (moved.slot == slot && moved.drive == drive && DiskFileOps::IsSameFile (moved.copy, original))
         {
-            moved.copy = copy;
-            isKnown    = true;
+            moved.copy    = copy;
+            moved.imageId = imageId;
+            isKnown       = true;
         }
     }
 
     if (!isKnown)
     {
-        m_movedCopies.push_back (MovedCopy { slot, drive, original, copy });
+        m_movedCopies.push_back (MovedCopy { slot, drive, original, copy, imageId });
     }
 
     SendCopyReports();
@@ -1306,7 +1306,8 @@ bool DiskFlusher::TakeDeferredCopy (int slot, int drive, const string & path, st
 //  DiskFlusher::SendCopyReports
 //
 //  THE TEXT IS COMPOSED FROM THE BAY AS IT IS NOW: on the copy, empty, or with
-//  another disk in it.
+//  another disk in it. A disk that reverse execution put back on its first file
+//  is the disk that was copied, so it is reported as saved, not as replaced.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -1323,13 +1324,14 @@ void DiskFlusher::SendCopyReports()
 
     for (const MovedCopy & moved : copies)
     {
-        const Entry   & entry    = m_bays.GetBay (moved.slot, moved.drive);
-        bool            isOnCopy = entry.mounted && DiskFileOps::IsSameFile (entry.path, moved.copy);
+        const Entry   & entry      = m_bays.GetBay (moved.slot, moved.drive);
+        bool            isOnCopy   = entry.mounted && DiskFileOps::IsSameFile (entry.path, moved.copy);
+        bool            isSameDisk = moved.imageId != 0 && m_bays.FindBay (moved.slot, moved.drive, moved.imageId) != nullptr;
         ChangePrompt    prompt;
 
 
 
-        if (entry.mounted && !isOnCopy)
+        if (entry.mounted && !isOnCopy && !isSameDisk)
         {
             prompt = ChangePrompt::ComposeReplacedReport (moved.original, moved.drive, moved.copy, entry.path);
         }

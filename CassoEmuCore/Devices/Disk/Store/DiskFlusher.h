@@ -177,8 +177,9 @@ public:
     //  changed. The text depends on what is in the drive, so the report waits
     //  for the end of every eject, mount, machine switch and state load in
     //  progress, each of which is between DeferCopyReports and
-    //  ResumeCopyReports. The calls nest.
-    void     ReportMovedCopy      (int slot, int drive, const string & original, const string & copy);
+    //  ResumeCopyReports. So is the time the machine is behind live. The calls
+    //  nest. `imageId` is the disk the copy was made from.
+    void     ReportMovedCopy      (int slot, int drive, const string & original, const string & copy, uint64_t imageId = 0);
     void     DeferCopyReports     ();
     void     ResumeCopyReports    ();
 
@@ -330,10 +331,11 @@ private:
     //  A guest copy to report once no report is deferred.
     struct MovedCopy
     {
-        int     slot  = 0;
-        int     drive = 0;
-        string  original;
-        string  copy;
+        int       slot    = 0;
+        int       drive   = 0;
+        string    original;
+        string    copy;
+        uint64_t  imageId = 0;
     };
 
     //  Save's steps: whether the bay has anything to save, posting the work,
