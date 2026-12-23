@@ -153,7 +153,7 @@ HRESULT CassoLinkDiskTransfer::CaptureWholeDisk (LinkOperation & operation)
 
     if (!result.leftOut.empty())
     {
-        operation.message += (operation.message.empty() ? "" : " ") + std::string ("Tracks that could not be read consistently and are not in the image: ") + listTracks (result.leftOut) + ".";
+        operation.message += (operation.message.empty() ? "" : " ") + std::string ("Tracks that could not be read consistently and were not added to the image: ") + listTracks (result.leftOut) + ".";
     }
 
     operation.message += (operation.message.empty() ? "" : " ") + FormatCaptureTimes (result);

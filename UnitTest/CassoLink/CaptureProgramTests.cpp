@@ -2865,7 +2865,7 @@ public:
         Assert::IsTrue   (result.streams == std::vector<int> { 0 }, L"The image has track 0 alone");
         Assert::IsTrue   (result.leftOut == std::vector<int> { 4 }, L"Track 1 is left out");
         Assert::AreEqual (std::string ("left out 1"), CassoLinkCapture::FormatMarks (result));
-        Assert::IsTrue   (HasText (result.woz, " Track 1 could not be read consistently and is not in the image."), L"The notes have the track");
+        Assert::IsTrue   (HasText (result.woz, " Track 1 could not be read consistently and was not added to the image."), L"The notes have the track");
     }
 
 
@@ -2892,7 +2892,7 @@ public:
 
         Assert::IsTrue   (result.leftOut == std::vector<int> { 4, 8 }, L"Tracks 1 and 2 are left out");
         Assert::AreEqual (std::string ("left out 1, 2"), CassoLinkCapture::FormatMarks (result));
-        Assert::IsTrue   (HasText (result.woz, " Tracks 1, 2 could not be read consistently and are not in the image."), L"The notes have both");
+        Assert::IsTrue   (HasText (result.woz, " Tracks 1, 2 could not be read consistently and were not added to the image."), L"The notes have both");
 
         //  The next image built into the same result has a new list.
         AssertSucceeded (CassoLinkCapture::BuildWoz ({ positions[0] }, 0, "2026-12-23T00:00:00Z", 1, result));

@@ -340,7 +340,7 @@ public:
 
         snapshot = rig.status.GetSnapshot();
 
-        for (const char * text : { "Track 13 could not be read consistently and is not in the image", "Track 22 could not be read consistently and is not in the image" })
+        for (const char * text : { "Track 13 could not be read consistently and was not added to the image", "Track 22 could not be read consistently and was not added to the image" })
         {
             Assert::AreEqual ((ptrdiff_t) 1, std::ranges::count_if (snapshot.lines, [text] (const FullSendLine & line) { return line.text == text && line.drive == 1; }), L"The track's line");
         }

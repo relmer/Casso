@@ -328,7 +328,7 @@ std::string CassoLinkCapture::DescribeResult (const Result & result, Byte drive)
     {
         bool  isOne = result.leftOut.size() == 1;
 
-        notes += std::format (" {} {} could not be read consistently and {} not in the image.", isOne ? "Track" : "Tracks", leftOut, isOne ? "is" : "are");
+        notes += std::format (" {} {} could not be read consistently and {} not added to the image.", isOne ? "Track" : "Tracks", leftOut, isOne ? "was" : "were");
     }
 
     return notes;
