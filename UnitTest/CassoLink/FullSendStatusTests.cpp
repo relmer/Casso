@@ -688,6 +688,28 @@ public:
 
 
 
+    //  A new image saved under the name of one booted earlier in the session
+    //  has no boot result until its boot check ends.
+    TEST_METHOD (ANewImage_WithABootedImagesName_HasNoBootResultYet)
+    {
+        Rig  rig;
+
+
+
+        rig.status.Begin();
+        rig.SendDisk (1, 1, false);
+        rig.status.SetBoot ("0001.dsk", FullSendManifest::kBootBooted);
+        Assert::IsTrue  (rig.status.HasBoot ("0001.dsk"), L"the first image's result");
+
+        rig.SendDisk (1, 1, false);
+        Assert::IsFalse (rig.status.HasBoot ("0001.dsk"), L"before the new image's result");
+
+        rig.status.SetBoot ("0001.dsk", FullSendManifest::kBootDidNotBoot);
+        Assert::IsTrue  (rig.status.HasBoot ("0001.dsk"), L"the new image's result");
+    }
+
+
+
     //  An activity line has the drive it's about, 0 for the session.
     TEST_METHOD (AnActivityLine_HasItsDrive)
     {

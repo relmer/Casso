@@ -139,6 +139,8 @@ Entries before versioning was introduced use dates only.
   start of the track.
 - Fix raw writes of 13-sector disks, and of tracks with short sectors, that
   could start inside a sector or cut bytes from the end of the track.
+- Fix Full Send so that it waits for a new image's boot check when the image
+  has the name of one booted earlier in the session.
 - Switch to the tab already open on a folder or disk image when a command
   line, a copied folder, or a shell folder name opens it, instead of adding
   another tab.

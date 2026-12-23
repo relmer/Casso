@@ -567,9 +567,11 @@ void FullSendStatus::EndDisk (int drive, const FullSendRow & row, uint64_t bytes
 
     m_snapshot.disks.insert (m_snapshot.disks.begin(), done);
 
-    //  A new image can have a renamed image's old name. A boot result under
-    //  that name is the new image's from here on.
+    //  A new image can have the name of an earlier one that was renamed or
+    //  deleted. A boot result under that name is the new image's from here on,
+    //  and the earlier image's result isn't.
     m_renames.erase (row.file);
+    m_booted.erase  (row.file);
 
     totals.duplicates         += isDuplicate ? 1 : 0;
     totals.sent               += isDuplicate ? 0 : 1;
