@@ -5,6 +5,7 @@
 #include "Machines/Apple2/Common/Dos33Skeleton.h"
 #include "Machines/Apple2/Common/NibbleFormat.h"
 #include "Machines/Apple2/Common/SectorInterleave.h"
+#include "PlacedProgramRig.h"
 #include "ProgramRig.h"
 
 using namespace Microsoft::VisualStudio::CppUnitTestFramework;
@@ -258,5 +259,77 @@ public:
             Assert::AreEqual<int> (CassoLinkHost::kErrorNone, status.error, std::format (L"track {} read", t).c_str());
             Assert::IsTrue (data == track, std::format (L"track {} reads back as written", t).c_str());
         }
+    }
+
+
+    //  A track with one valid address field in each revolution, as on a
+    //  copy-protected disk: a sector it doesn't have is given up on in about
+    //  six revolutions, not the 96 a search of 96 address fields took.
+    TEST_METHOD (ASectorMissingFromASparseTrack_IsGivenUpOnQuickly)
+    {
+        static constexpr uint64_t  kRevolutionCycles = 200'000;
+
+        PlacedProgramRig      rig;
+        DiskImage           * disk     = rig.machine.GetDiskStore().GetImage (ProgramRig::kSlot, 0);
+        int                   slot     = disk->ResolveQuarterTrack (0);
+        size_t                bits     = disk->GetTrackBitCount (slot);
+        const Byte            wanted[] = { 0, 5 };
+        std::vector<Byte>     data;
+        std::vector<bool>     read;
+        CassoLinkStatus       status;
+        uint64_t              started  = 0;
+        uint64_t              spent    = 0;
+        int                   spoiled  = 0;
+
+
+
+        //  Each address field's third prologue byte but sector 0's is changed
+        //  from $96 to $97, which the Apple passes over.
+        for (size_t at = 0; at + 24 * 8 < bits; at++)
+        {
+            Byte  prologue[3] = {};
+
+            for (int b = 0; b < 3; b++)
+            {
+                for (int i = 0; i < 8; i++)
+                {
+                    prologue[b] = (Byte) ((prologue[b] << 1) | disk->ReadBit (slot, at + b * 8 + i));
+                }
+            }
+
+            if (prologue[0] != 0xD5 || prologue[1] != 0xAA || prologue[2] != 0x96)
+            {
+                continue;
+            }
+
+            //  The sector is the fourth and fifth bytes after, 4-and-4 encoded.
+            Byte  odd    = 0;
+            Byte  even   = 0;
+
+            for (int i = 0; i < 8; i++)
+            {
+                odd  = (Byte) ((odd  << 1) | disk->ReadBit (slot, at + 7 * 8 + i));
+                even = (Byte) ((even << 1) | disk->ReadBit (slot, at + 8 * 8 + i));
+            }
+
+            if ((((odd << 1) | 1) & even) != 0)
+            {
+                disk->WriteBit (slot, at + 2 * 8 + 7, 1);
+                spoiled++;
+            }
+        }
+
+        Assert::AreEqual (15, spoiled, L"every address field but sector 0's");
+
+        //  The first request loads the program, so it isn't timed.
+        AssertSucceeded (rig.host->ReadSectors (1, 0, std::span<const Byte> (wanted, 1), data, read, status));
+
+        started = rig.machine.GetCpu()->GetCycleCount();
+        AssertSucceeded (rig.host->ReadSectors (1, 0, wanted, data, read, status));
+        spent   = rig.machine.GetCpu()->GetCycleCount() - started;
+
+        Assert::IsTrue  (read[0], L"sector 0 is read");
+        Assert::IsFalse (read[1], L"sector 5 isn't there");
+        Assert::IsTrue  (spent < 12 * kRevolutionCycles, std::format (L"given up in {} revolutions", spent / kRevolutionCycles).c_str());
     }
 };

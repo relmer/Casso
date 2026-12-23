@@ -382,6 +382,49 @@ Differences from the plan above:
   and fails below a score of 75.
 - The appendix lists each case under the title it had before these steps.
 
+### Step 5, measured
+
+Step 5 was done on 2026-12-22. Of the 190 (a) cases, 163 are now unit tests
+and 27 are scenario tests that were shortened. A case that takes over 1 second
+in Debug without load was not moved.
+
+| Suite, Debug | Before step 1 | After step 4 | After step 5 |
+|---|---|---|---|
+| Scenario, seconds of class time | 5,907 | about 2,520 | 1,103 |
+| Scenario, slowest class | 1,158 | 136 | 126 (`Floppy35BootTests`) |
+| Unit, slowest of 12 shards | not measured | not measured | 69 |
+
+The scenario figure is one run of every class, three classes at a time, and
+includes about a second of process start per class.
+
+| Area | Assigned | Moved | Not moved |
+|---|---|---|---|
+| Cassette and tape | 17 | 12 | 5 |
+| Serial | 31 | 27 | 4 |
+| Network and block | 32 | 24 | 8 |
+| Capture and timing | 29 | 25 | 4 |
+| Boot and machine | 40 | 34 | 6 |
+| File and volume | 41 | 41 | 0 |
+
+Checks that the moved cases dropped or changed:
+
+- The launch boot, protected-disk and boot-check cases boot a small synthetic
+  disk and not DOS or ProDOS. The //c RAM disk cases call the ROM's block
+  driver directly.
+- Three time limits have no case: five minutes for 5,000 images, the
+  inspector's frame time, and the shared-image idle probe. The moved cases
+  count draw calls, clock reads and duplicates found.
+- The network and Uthernet block cases read a hard disk card and not a
+  UniDisk.
+- The Sider cases use a small drive built in memory. Only a scenario case
+  lists every partition of the 20 MB default drive.
+- The fat-track write covers track 7 and two rings.
+
+Two product findings came out of the work and are not fixed:
+`NibbleImageCodec::RotateGapToEnd` does not recognize the 13-sector address
+prologue, and the emulated drive erases the half track beside a link write
+only when the arm next moves.
+
 ## Cases that pass without checking anything
 
 The project rule is that a test that cannot get to its data fails. These
@@ -558,10 +601,11 @@ numbers and times below are from before the split.
 
 | Class | File | Cases |
 |---|---|---|
-| CassoLinkCaptureScenarioTests | CassoLinkCaptureTests.cpp | 223, 316, 336, 454, 496, 623, 990 |
+| CassoLinkCaptureScenarioTests | CassoLinkCaptureTests.cpp | 223, 316, 336, 496, 990 |
 | CassoLinkCaptureBootScenarioTests | CassoLinkCaptureBootTests.cpp | 434, 444, 691, 860 |
 | CassoLinkCaptureAngleScenarioTests | CassoLinkCaptureAngleTests.cpp | 871 |
 | CassoLinkCaptureAlignScenarioTests | CassoLinkCaptureAlignTests.cpp | 894, 918 |
+| EmulatedCaptureTests, in the unit suite | EmulatedCaptureTests.cpp | 454, 623 |
 
 Captures real WOZ images through `ProgramRig` and boots the results with `BootCheck`. Game images come from `Documents\Casso Disks`; the CiderPress samples are fetched. Everything except 223 is inside `#ifdef NDEBUG` (276-1152, with the comment "Unoptimized, they take most of an hour"), so **a Debug run silently omits all of them**. Gates: `CASSO_CAPTURE_WOZ` (918), `CASSO_TRACE_WOZ` with `CASSO_TRACE_DIR` (990).
 

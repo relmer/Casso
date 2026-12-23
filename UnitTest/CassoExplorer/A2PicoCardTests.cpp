@@ -1,10 +1,11 @@
 #include "Pch.h"
 
-#include "EhmTestHelper.h"
-#include "FakeDiskFileIo.h"
-#include "GuestSession.h"
-#include "TestMachine.h"
-#include "UiTests/InMemoryFileSystem.h"
+#include "../EhmTestHelper.h"
+#include "../EmuTests/FakeDiskFileIo.h"
+#include "../EmuTests/GuestRun.h"
+#include "../EmuTests/GuestSession.h"
+#include "../EmuTests/TestMachine.h"
+#include "../UiTests/InMemoryFileSystem.h"
 #include "CassoExplorer/CassoExplorerActions.h"
 #include "CassoExplorer/CassoExplorerBrowser.h"
 #include "Core/TextEncoding.h"
@@ -21,12 +22,12 @@ using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 //  A2PicoCardTests
 //
 //  An A2Pico card made and filled through Casso Explorer's actions, on an
-//  in-memory card at E:, with Apple's ProDOS Users Disk: the starter
+//  in-memory card at E:, with a ProDOS disk that boots: the starter
 //  A2retroNET.txt, the disk copied in DOS order as it is distributed, Write
 //  as .po, the .po set as drive 1, and the drive's image checked as the
-//  firmware opens it. Casso has no SmartPort card, so the .po is booted from
-//  a Disk II on a //e, which reads the same blocks in ProDOS order. The owner
-//  has no A2Pico, so nothing here runs on one.
+//  firmware opens it. The .po is booted from a Disk II on a //e, which reads
+//  the same blocks in ProDOS order. The owner has no A2Pico, so nothing here
+//  runs on one.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -66,36 +67,15 @@ public:
     };
 
 
-    //  Runs the machine a slice at a time until a row of the text screen
-    //  contains `needle`, or until `cycleCap` cycles have run.
-    static bool RunUntilScreenShows (MachineHost & host, const std::string & needle, uint64_t cycleCap)
-    {
-        constexpr uint64_t  kSlice = 1'000'000ULL;
-
-        std::vector<std::string>  rows;
-        uint64_t                  spent    = 0;
-        bool                      onScreen = false;
+    static constexpr const char *  kDiskPath = "UnitTest/Fixtures/Disks/Merlin-proProdos2.33-b.dsk";
+    static constexpr uint64_t      kBootCap  = 10'000'000ULL;
 
 
-
-        while (!onScreen && spent < cycleCap)
-        {
-            spent += host.RunCycles (kSlice);
-
-            rows.clear();
-            GuestSession::CollectRows (host, rows);
-            onScreen = GuestSession::AnyRowContains (rows, needle);
-        }
-
-        return onScreen;
-    }
-
-
-    TEST_METHOD (UsersDisk_IsWrittenAsAPoSetAsADriveAndBoots)
+    TEST_METHOD (AProDosDisk_IsWrittenAsAPoSetAsADriveAndBoots)
     {
         Card                           card;
         TestMachine                    machine ("Apple2eEnhanced");
-        std::vector<Byte>              usersDisk = GuestSession::RequireProDosUsersDisk();
+        std::vector<Byte>              disk    = GuestSession::RequireRepoImage (kDiskPath);
         std::vector<std::wstring>      convertible;
         std::wstring                   written;
         CassoExplorerActions::Outcome  outcome;
@@ -112,14 +92,14 @@ public:
 
         //  The disk as it is distributed, a ProDOS volume in DOS order, which
         //  A2retroNET doesn't read.
-        card.Seed (usersDisk, L"E:\\apple\\users.dsk");
+        card.Seed (disk, L"E:\\apple\\prodos.dsk");
 
         AssertSucceeded  (card.actions.GetA2retroNet().FindConvertible (L"E:\\apple", convertible));
         Assert::AreEqual ((size_t) 1, convertible.size());
 
         outcome = card.actions.GetA2retroNet().ConvertToPo (convertible[0], written);
         Assert::IsTrue   (outcome.Succeeded(), outcome.message.c_str());
-        Assert::AreEqual (std::wstring (L"E:\\apple\\users.po"), written);
+        Assert::AreEqual (std::wstring (L"E:\\apple\\prodos.po"), written);
         card.List (written);
 
         //  Set as drive 1, as A2retroNET drives sets it.
@@ -131,18 +111,18 @@ public:
         card.List (L"E:\\A2retroNET.txt");
 
         AssertSucceeded  (card.actions.ReadA2PicoCard (L"E:\\", read));
-        Assert::AreEqual (std::string ("apple/users.po"), read.drives[0].path);
+        Assert::AreEqual (std::string ("apple/prodos.po"), read.drives[0].path);
         Assert::IsTrue   (read.drives[0].isPresent);
         Assert::IsTrue   (read.drives[0].problem.empty(), read.drives[0].problem.c_str());
         Assert::AreEqual (std::wstring (L"This A2Pico card is using 1 of its 8 drives."), ActionsA2retroNet::Summarize (read));
 
         //  The .po boots ProDOS from a Disk II, read in ProDOS order.
-        po = card.io.files["E:\\apple\\users.po"];
+        po = card.io.files["E:\\apple\\prodos.po"];
 
-        AssertSucceeded (machine.GetDiskStore().MountFromBytes (6, 0, "users.po", DiskFormat::Po, po));
+        AssertSucceeded (machine.GetDiskStore().MountFromBytes (6, 0, "prodos.po", DiskFormat::Po, po));
         machine.PowerCycle();
         GuestSession::StartFromPowerOn (machine);
 
-        Assert::IsTrue (RunUntilScreenShows (machine, "PRODOS", 40'000'000ULL), L"the .po boots ProDOS");
+        GuestRun::RunUntilText (machine, "PRODOS", kBootCap, L"the .po boots ProDOS");
     }
 };

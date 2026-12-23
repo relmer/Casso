@@ -1,10 +1,14 @@
 #include "Pch.h"
 #include "../EhmTestHelper.h"
+#include "Core/TextEncoding.h"
+#include "Devices/Disk/DiskImage.h"
 #include "Devices/Disk/FilePath.h"
 #include "Machines/Apple2/Common/Dos33Geometry.h"
 #include "Machines/Apple2/Common/Dos33Skeleton.h"
 #include "Machines/Apple2/Common/Dos33Volume.h"
 #include "Machines/Apple2/Common/NibbleFormat.h"
+#include "Machines/Apple2/Common/NibbleImageCodec.h"
+#include "Machines/Apple2/Common/SectorDecodeReport.h"
 #include "Machines/Apple2/Common/ThirteenSectorCodec.h"
 #include "Machines/Apple2/Common/VolumeImage.h"
 
@@ -332,5 +336,68 @@ public:
             Assert::IsTrue (replacement.bytes == back.bytes, label.c_str());
             Assert::IsTrue (report.IsClean(), label.c_str());
         }
+    }
+
+
+    //  A .nib of a disk's tracks, each padded with sync after its last
+    //  sector, as a drive reads them from the start of sector 0's gap.
+    static vector<Byte> MakeNib (const DiskImage & disk)
+    {
+        vector<Byte>  nib (NibbleImageCodec::kNibImageSize, NibbleImageCodec::kSyncNibble);
+        vector<Byte>  nibbles;
+
+
+
+        for (int track = 0; track < NibbleImageCodec::kTrackCount; track++)
+        {
+            AssertSucceeded (NibbleImageCodec::DeriveTrack (disk, track, nibbles));
+            Assert::IsTrue  (nibbles.size() <= NibbleImageCodec::kNibTrackSize);
+
+            std::ranges::copy (nibbles, nib.begin() + (ptrdiff_t) (track * NibbleImageCodec::kNibTrackSize));
+        }
+
+        return nib;
+    }
+
+
+    //  A file written to a disk in a nibble image, saved in the image's
+    //  format and loaded again.
+    TEST_METHOD (ThirteenSectorNib_FileWrittenAndSaved_ReadsBackFromTheSavedImage)
+    {
+        static constexpr const char *  kImage = "dos32.nib";
+
+        DiskImage                 disk;
+        vector<Byte>              blank   = MakeBlankVolume (Dos33Geometry::Make (35, 13));
+        vector<Byte>              nib;
+        vector<Byte>              edited;
+        vector<Byte>              saved;
+        vector<Byte>              reloaded;
+        std::unique_ptr<IVolume>  volume;
+        SectorDecodeReport        report;
+        FilePayload               payload = MakeBinaryPayload (200, 0x2000);
+        FilePayload               back;
+        std::string               reason;
+
+
+
+        AssertSucceeded (ThirteenSectorCodec::Nibblize (blank, kVolumeNumber, disk));
+        nib = MakeNib (disk);
+
+        volume = VolumeImage::CreateVolume (VolumeKind::Dos33, blank);
+        Assert::IsNotNull (volume.get());
+
+        AssertSucceeded (volume->Write (FilePath::Parse ("CASSO"), payload, edited));
+        AssertSucceeded (VolumeImage::Save (nib, kImage, edited, saved, reason), TextEncoding::Utf8ToWide (reason).c_str());
+        AssertSucceeded (VolumeImage::Load (saved, kImage, reloaded, report));
+
+        Assert::IsFalse (report.HasDataLoss());
+        Assert::IsTrue  (saved  != nib);
+        Assert::IsTrue  (edited == reloaded);
+
+        volume = VolumeImage::CreateVolume (VolumeKind::Dos33, reloaded);
+        Assert::IsNotNull (volume.get());
+
+        AssertSucceeded (volume->Read (FilePath::Parse ("CASSO"), back));
+        Assert::IsTrue  (payload.bytes == back.bytes);
     }
 };
