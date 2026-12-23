@@ -195,15 +195,20 @@
     <ClCompile Include="..\UnitTest\CassoLink\PromptProbeTests.cpp" />
     <ClCompile Include="..\UnitTest\CassoLink\CassoLinkSuperSerialTests.cpp" />
     <ClCompile Include="..\UnitTest\CassoLink\CassoLinkOldApplesTests.cpp" />
+    <ClCompile Include="..\UnitTest\CassoLink\OldAppleResetTests.cpp" />
     <ClCompile Include="..\UnitTest\CassoLink\CassoLinkSccTests.cpp" />
+    <ClCompile Include="..\UnitTest\CassoLink\CaptureCardDosTests.cpp" />
+    <ClCompile Include="..\UnitTest\CassoLink\CapturedTrackTests.cpp" />
     <ClCompile Include="..\UnitTest\CassoLink\EmulatedCaptureTests.cpp" />
     <ClCompile Include="..\UnitTest\CassoLink\SerialLoaderTests.cpp" />
     <ClCompile Include="..\UnitTest\CassoLink\SessionDeadlineTests.cpp" />
     <ClCompile Include="..\UnitTest\CassoLink\ShimTests.cpp" />
     <ClCompile Include="..\UnitTest\CassoLink\CassoLinkNetworkTests.cpp" />
     <ClCompile Include="..\UnitTest\CassoLink\SiderLinkTests.cpp" />
+    <ClCompile Include="..\UnitTest\CassoLink\UniDiskLinkTests.cpp" />
     <ClCompile Include="..\UnitTest\CassoLink\UthernetBlockTests.cpp" />
     <ClCompile Include="..\UnitTest\CassoLink\UthernetProgramTests.cpp" />
+    <ClCompile Include="..\UnitTest\CassoLink\UthernetVirtualDriveTests.cpp" />
     <ClCompile Include="..\UnitTest\EmuTests\OpenAppleResetTests.cpp" />
     <ClCompile Include="..\UnitTest\EmuTests\GuestSession.cpp" />
     <ClCompile Include="..\UnitTest\EmuTests\SuperSerialCardMachineTests.cpp" />
@@ -230,11 +235,13 @@
     <ClCompile Include="..\UnitTest\EmuTests\GuestStartupProgramTests.cpp" />
     <ClCompile Include="..\UnitTest\EmuTests\BlankProDosBootTests.cpp" />
     <ClCompile Include="..\UnitTest\EmuTests\Apple2cClosedAppleResetTests.cpp" />
+    <ClCompile Include="..\UnitTest\EmuTests\Apple2cSelfTestTests.cpp" />
     <ClCompile Include="..\UnitTest\EmuTests\Apple2cPlusMachineTests.cpp" />
     <ClCompile Include="..\UnitTest\EmuTests\Apple2cMemoryExpansionTests.cpp" />
     <ClCompile Include="..\UnitTest\Floppy35Tests\DiskPortPowerOnTests.cpp" />
     <ClCompile Include="..\UnitTest\BlockDeviceTests\HardDiskMachineTests.cpp" />
     <ClCompile Include="..\UnitTest\BlockDeviceTests\CardBootTests.cpp" />
+    <ClCompile Include="..\UnitTest\BlockDeviceTests\ScsiProDosTests.cpp" />
     <ClCompile Include="..\UnitTest\EmuTests\ProDosGuestTests.cpp" />
     <ClCompile Include="..\UnitTest\CassoExplorer\A2PicoCardTests.cpp" />
     <ClCompile Include="..\UnitTest\EmuTests\GameBootTests.cpp" />
@@ -265,6 +272,9 @@
     <ClCompile Include="..\UnitTest\EmuTests\CrossFormatBootTests.cpp" />
     <ClCompile Include="..\UnitTest\CassoLink\TrackMeasuresProgramTests.cpp" />
     <ClCompile Include="..\UnitTest\DiskCheck\BootProbeRunTests.cpp" />
+    <ClCompile Include="..\UnitTest\DiskCheck\ExplorerBootWorkerRunTests.cpp" />
+    <ClCompile Include="..\UnitTest\EmuTests\FileMapTestImages.cpp" />
+    <ClCompile Include="..\UnitTest\Inspector\RepairFixtures.cpp" />
     <ClCompile Include="..\UnitTest\EmuTests\MachineBootTests.cpp" />
     <ClCompile Include="..\UnitTest\BlockDeviceTests\SiderBootTests.cpp" />
     <ClCompile Include="..\UnitTest\EmuTests\AutoStateShellTests.cpp" />
@@ -323,6 +333,7 @@
     <ClCompile Include="..\UnitTest\Apple3Tests\Apple3SoundTests.cpp" />
     <ClCompile Include="..\UnitTest\Apple3Tests\Apple3StateTests.cpp" />
     <ClCompile Include="..\UnitTest\Apple3Tests\Apple3TimingTests.cpp" />
+    <ClCompile Include="..\UnitTest\BlockDeviceTests\SiderWareTests.cpp" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\Ehm\Ehm.vcxproj">

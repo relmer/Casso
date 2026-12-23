@@ -2,6 +2,7 @@
 #include "Machines/Apple2/Common/Disk2NibbleEngine.h"
 #include "Core/StateWriter.h"
 #include "Devices/Disk/DiskImage.h"
+#include "Machines/Apple2/Common/WozLoader.h"
 
 using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 
@@ -326,6 +327,188 @@ public:
         Assert::AreEqual (64, CountOnes (img, 2), L"track 2 of the old image");
         Assert::AreEqual (64, CountOnes (img, 3), L"track 3 of the old image");
     }
+
+    static constexpr int     kBandTurn = 64;
+    static constexpr int     kWide     = 22;    // 5.5
+
+
+    //  A whole turn written at a quarter track: every cell with a transition,
+    //  every other one, or none.
+    static void WriteTurn (Disk2NibbleEngine & eng, int position, int every)
+    {
+        eng.SetCurrentTrack (position);
+        eng.SetWriteMode    (true);
+
+        for (int cell = 0; cell < kBandTurn; cell++)
+        {
+            eng.StepCell (true, (uint8_t) (every > 0 && cell % every == 0 ? 1 : 0));
+        }
+
+        eng.SetWriteMode (false);
+    }
+
+
+    //  Whether the head at a quarter track, after a step from another, reads
+    //  a turn with a transition in every cell. The first cells can have the
+    //  read amplifier's noise in them.
+    static bool ReadsAllOnes (Disk2NibbleEngine & eng, int from, int position)
+    {
+        int  ones = 0;
+
+        eng.SetCurrentTrack (from);
+        eng.SetCurrentTrack (position);
+
+        for (int cell = 0; cell < 2 * kBandTurn; cell++)
+        {
+            ones += eng.StepCell (false, 0) != 0 && cell >= kBandTurn ? 1 : 0;
+        }
+
+        return ones == kBandTurn;
+    }
+
+
+    static void MakeBand (DiskImage & img, Disk2NibbleEngine & eng)
+    {
+        for (int track = 0; track < DiskImage::kDefaultTrackCount; track++)
+        {
+            img.ResizeTrack (track, kBandTurn);
+        }
+
+        eng.SetDiskImage (&img);
+        eng.SetMotorOn   (true);
+
+        for (int position : { 18, 20, 22, 24, 26 })
+        {
+            WriteTurn (eng, position, 0);
+        }
+
+        WriteTurn (eng, kWide, 1);
+        WriteTurn (eng, 16,    2);
+        WriteTurn (eng, 28,    2);
+    }
+
+
+    static void AssertBandReads (Disk2NibbleEngine & eng)
+    {
+        Assert::IsTrue  (ReadsAllOnes (eng, 20, 21), L"5.25 from below");
+        Assert::IsTrue  (ReadsAllOnes (eng, 24, 21), L"5.25 from above");
+        Assert::IsTrue  (ReadsAllOnes (eng, 20, 22), L"5.5 from below");
+        Assert::IsTrue  (ReadsAllOnes (eng, 24, 22), L"5.5 from above");
+        Assert::IsTrue  (ReadsAllOnes (eng, 20, 23), L"5.75 from below");
+        Assert::IsTrue  (ReadsAllOnes (eng, 24, 23), L"5.75 from above");
+        Assert::IsFalse (ReadsAllOnes (eng, 16, 19), L"4.75 from below");
+        Assert::IsFalse (ReadsAllOnes (eng, 24, 19), L"4.75 from above");
+        Assert::IsFalse (ReadsAllOnes (eng, 20, 25), L"6.25 from below");
+        Assert::IsFalse (ReadsAllOnes (eng, 28, 25), L"6.25 from above");
+    }
+
+
+    //  A track written once at 5.5 between erased tracks. As measured on two
+    //  real drives, 5 reads it from above only, and 6 from below only.
+    TEST_METHOD (ATrackBetweenErasedTracks_ReadsAHalfTrackAway_FromItsFarSide)
+    {
+        DiskImage          img;
+        Disk2NibbleEngine  eng;
+
+        MakeBand        (img, eng);
+        AssertBandReads (eng);
+
+        Assert::IsTrue  (ReadsAllOnes (eng, 28, 20), L"5 from above");
+        Assert::IsFalse (ReadsAllOnes (eng, 16, 20), L"5 from below");
+        Assert::IsTrue  (ReadsAllOnes (eng, 16, 24), L"6 from below");
+        Assert::IsFalse (ReadsAllOnes (eng, 28, 24), L"6 from above");
+    }
+
+
+    //  A save has no direction, so the saved image reads the wide track at 5
+    //  and 6 from both sides, as an image of the original disk does.
+    TEST_METHOD (ATrackBetweenErasedTracks_SavedAndLoaded_ReadsAtBothWholeTracks)
+    {
+        DiskImage          img;
+        DiskImage          loaded;
+        Disk2NibbleEngine  eng;
+        vector<Byte>       file;
+
+        MakeBand (img, eng);
+
+        Assert::AreEqual (S_OK, WozLoader::Serialize (img, file));
+        Assert::AreEqual (S_OK, WozLoader::Load (file, loaded));
+
+        eng.SetDiskImage (&loaded);
+        AssertBandReads  (eng);
+
+        for (int from : { 16, 28 })
+        {
+            Assert::IsTrue (ReadsAllOnes (eng, from, 20), L"5 after a load");
+            Assert::IsTrue (ReadsAllOnes (eng, from, 24), L"6 after a load");
+        }
+    }
+
+
+    //  A loaded image reads by its map, though a blank track of it is beside
+    //  one with data.
+    TEST_METHOD (ABlankTrackOfALoadedImage_ReadsBlank_FromBothSides)
+    {
+        DiskImage          img;
+        Disk2NibbleEngine  eng;
+
+        img.ResizeTrack (5, kBandTurn);
+        img.ResizeTrack (6, kBandTurn);
+
+        for (size_t at = 0; at < kBandTurn; at++)
+        {
+            img.WriteBit (6, at, 1);
+        }
+
+        img.ClearQuarterTrackMap();
+        img.SetQuarterTrackSlot (20, 5);
+
+        for (int position : { 21, 22, 23 })
+        {
+            img.SetQuarterTrackSlot (position, 6);
+        }
+
+        eng.SetDiskImage (&img);
+        eng.SetMotorOn   (true);
+
+        Assert::IsTrue  (ReadsAllOnes (eng, 24, 22));
+        Assert::IsFalse (ReadsAllOnes (eng, 24, 20), L"5 from above");
+        Assert::IsFalse (ReadsAllOnes (eng, 16, 20), L"5 from below");
+    }
+
+
+    //  A write a half track away erases the earlier track, and what is read
+    //  there from its side is the later one.
+    TEST_METHOD (ALaterWriteAHalfTrackAway_ErasesTheEarlierTrack)
+    {
+        DiskImage          img;
+        Disk2NibbleEngine  eng;
+
+        MakeBand  (img, eng);
+        WriteTurn (eng, 24, 2);
+
+        Assert::IsFalse (ReadsAllOnes (eng, 20, 22), L"5.5 from below");
+        Assert::IsFalse (ReadsAllOnes (eng, 28, 22), L"5.5 from above");
+    }
+
+
+    //  The arm came from above, so the head reads the track at 5.5, and a
+    //  write goes to 5.
+    TEST_METHOD (AWriteWhereTheNextTrackReads_GoesToItsPosition)
+    {
+        DiskImage          img;
+        Disk2NibbleEngine  eng;
+
+        MakeBand (img, eng);
+        Assert::IsTrue (ReadsAllOnes (eng, 28, 20));
+
+        WriteTurn (eng, 20, 1);
+
+        Assert::AreEqual (img.ResolveQuarterTrack (20), eng.GetSlot());
+        Assert::IsTrue   (ReadsAllOnes (eng, 16, 20), L"5 from below");
+        Assert::IsFalse  (ReadsAllOnes (eng, 28, 22), L"5.5 is erased");
+    }
+
 
     ////////////////////////////////////////////////////////////////////////////
     //

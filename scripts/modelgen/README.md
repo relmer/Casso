@@ -38,7 +38,7 @@ rest in `DeskSceneModel.h`). Two finishes are matched by `Kd` value within
 drifts inside that epsilon of one of them takes that finish with no
 diagnostic, so every other color has to be at least a channel clear of
 both.
-`DeskModelAssetTests` checks the drive models for it.
+`DeskModelResourceTests` checks the drive models for it.
 
 The Monitor //c's glass is a true spherical-sag mesh — the surface the
 live emulator framebuffer will texture onto in the desk scene, with the

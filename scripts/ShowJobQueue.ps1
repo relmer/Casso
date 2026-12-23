@@ -3,6 +3,11 @@
     Lists the build machine's active and recent jobs, with the title
     of the Claude session each came from. Jobs from a plain terminal have a dash there.
 
+.DESCRIPTION
+    Waited is a job's time in line, behind earlier jobs from its worktree and
+    then for a slot. Worked is its time in a slot. Both are in minutes. A merge
+    gate gets a slot for each step, and its waits between steps are in Worked.
+
 .PARAMETER BuildHost
     The SSH host of the build machine. Default: as for RunRemote.ps1.
 
@@ -48,6 +53,7 @@ $query = {
     $first  = @{}
     $states = [ordered]@{}
     $sent   = @{}
+    $began  = @{}
     $memory = (Get-CimInstance Win32_ComputerSystem).TotalPhysicalMemory
 
     #  The same limit as in JobLane.ps1.
@@ -73,6 +79,12 @@ $query = {
             continue
         }
 
+        #  A job from an older copy of these scripts has no file with its start,
+        #  so the start of its current step is used.
+        if (($step ? $step : $hasLane ? $lane : '') -in 'build', 'test') {
+            $began[$id] ??= [System.IO.File]::GetLastWriteTimeUtc($ticket.FullName)
+        }
+
         $state = switch ($step ? $step : $lane) {
             'waiting' { 'waiting' }
             'build'   { $step -or $hasLane ? 'building' : 'waiting to build' }
@@ -87,11 +99,14 @@ $query = {
 
     $rows = foreach ($id in $active) {
         $request = Get-Content "$root\jobs\$id\request.json" -Raw -ErrorAction Ignore | ConvertFrom-Json
+        $started = Get-Item "$root\jobs\$id\started" -ErrorAction Ignore
+        $start   = $started ? $started.CreationTimeUtc : ($began[$id] ?? $now)
 
         [ordered]@{
             State   = $states[$id] ? (@($states[$id]) -join ', ') : 'starting'
             Job     = $request.Job
-            Minutes = [Math]::Round(($now - $sent[$id]).TotalMinutes, 1)
+            Waited  = [Math]::Round(($start - $sent[$id]).TotalMinutes, 1)
+            Worked  = $start -lt $now ? [Math]::Round(($now - $start).TotalMinutes, 1) : $null
             From    = $request.From
             Session = $request.Session
             Id      = $id
@@ -99,7 +114,7 @@ $query = {
         }
     }
 
-    $done = Get-ChildItem "$root\jobs" -Directory -ErrorAction Ignore | Where-Object Name -notin $active |
+    $done = Get-ChildItem "$root\jobs" -Directory -Filter '2*' -ErrorAction Ignore | Where-Object Name -notin $active |
             Sort-Object Name -Descending | Select-Object -First $Recent
 
     $rows = @($rows) + @(foreach ($folder in $done) {
@@ -109,7 +124,8 @@ $query = {
         [ordered]@{
             State   = -not $result.Completed ? 'canceled' : $result.ExitCode -eq 0 ? 'passed' : 'failed'
             Job     = $request.Job
-            Minutes = $result.Completed ? [Math]::Round($result.Seconds / 60, 1) : $null
+            Waited  = $result.Completed ? [Math]::Round($result.WaitSeconds / 60, 1) : $null
+            Worked  = $result.Completed ? [Math]::Round($result.Seconds / 60, 1) : $null
             From    = $request.From
             Session = $request.Session
             Id      = $folder.Name
@@ -119,9 +135,10 @@ $query = {
     ConvertTo-Json @($rows | Where-Object { $_ }) -Compress
 }
 
-$text    = "& { $query } $Recent"
-$encoded = [Convert]::ToBase64String([System.Text.Encoding]::Unicode.GetBytes($text))
-$json    = & ssh -n -o BatchMode=yes -o ConnectTimeout=15 $BuildHost "pwsh -NoProfile -OutputFormat Text -EncodedCommand $encoded"
+#  The query is sent on standard input. Git's ssh, which is the one that Git Bash
+#  runs, cuts off a command of more than about 8100 characters.
+$text = "& { $query } $Recent"
+$json = $text | & ssh -o BatchMode=yes -o ConnectTimeout=15 $BuildHost 'pwsh -NoProfile -OutputFormat Text -Command "& ([scriptblock]::Create([Console]::In.ReadToEnd()))"'
 
 if ($LASTEXITCODE -ne 0) {
     throw "Could not read the queue on '$BuildHost' (exit code $LASTEXITCODE)."
@@ -144,4 +161,11 @@ foreach ($row in $rows) {
     $row.Session = $row.Session ? $row.Session : '-'
 }
 
-$rows | Format-Table Session, State, Job, Minutes, Worktree, Id -AutoSize
+$table = $rows | Format-Table Session, State, Job, Waited, Worked, Worktree, Id -AutoSize
+
+#  Without a window, PowerShell cuts lines off at 120 characters.
+if ([Console]::IsOutputRedirected) {
+    $table = ($table | Out-String -Width 300) -replace '(?m) +(?=\r?$)', ''
+}
+
+$table

@@ -67,13 +67,13 @@ public:
 
 
         row.boot  = "did-not-boot";
-        row.marks = "weak 3, 11; replaced 1.3";
+        row.marks = "weak 3, 11; replaced 1.3; left out 13, 22";
 
         written.Add (row);
         AssertSucceeded (read.Parse (written.Format()));
 
         Assert::AreEqual (std::string ("did-not-boot"), read.GetRows()[0].boot);
-        Assert::AreEqual (std::string ("weak 3, 11; replaced 1.3"), read.GetRows()[0].marks);
+        Assert::AreEqual (std::string ("weak 3, 11; replaced 1.3; left out 13, 22"), read.GetRows()[0].marks);
 
         AssertSucceeded (prior.Parse (std::vector<Byte> (older.begin(), older.end())));
 

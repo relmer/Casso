@@ -3,7 +3,6 @@
 #include "AssetBootstrap.h"
 #include "EhmTestHelper.h"
 #include "GuestSession.h"
-#include "KeystrokeInjector.h"
 #include "TestMachine.h"
 #include "Core/TextEncoding.h"
 #include "Machines/Apple2/Common/MemoryExpansionCard.h"
@@ -19,9 +18,8 @@ using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 //
 //  MemoryExpansionGuest
 //
-//  The ProDOS Users Disk booted to BASIC with a memory expansion card in the
-//  machine, and the checks on it: ProDOS lists the RAM disk, a program saved to
-//  it loads back and runs, and the program is on it after a reset.
+//  A machine with a memory expansion card, and whether ProDOS lists its RAM
+//  disk.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -33,7 +31,6 @@ public:
     static constexpr Word          kDevList     = 0xBF32;
     static constexpr size_t        kMaxDevices  = 14;
     static constexpr uint64_t      kBootCycles  = 60'000'000ULL;
-    static constexpr uint64_t      kResetCycles = 10'000'000ULL;
 
 
     //  A card of `memoryKB` in `slot`.
@@ -90,111 +87,6 @@ public:
 
         Assert::IsTrue (GuestSession::AnyRowContains (rows, needle), TextEncoding::NarrowToWide (needle).c_str());
     }
-
-
-    //  Boots the mounted disk to its menu, then to BASIC.
-    static void BootToBasic (TestMachine & machine)
-    {
-        constexpr uint64_t        kSlice = 500'000ULL;
-        std::vector<std::string>  rows;
-        uint64_t                  spent  = 0;
-        bool                      isMenu = false;
-
-
-
-        GuestSession::StartFromPowerOn (machine);
-
-        while (!isMenu && spent < kBootCycles)
-        {
-            spent += machine.GetRunner().RunCycles (kSlice);
-
-            rows.clear();
-            GuestSession::CollectRows (machine, rows);
-            isMenu = GuestSession::AnyRowContains (rows, "B - APPLESOFT BASIC");
-        }
-
-        AssertRow (rows, "B - APPLESOFT BASIC");
-        AssertSucceeded (KeystrokeInjector::InjectKey (machine, 'B'));
-
-        rows.clear();
-        Assert::IsTrue (GuestSession::TryPageToPrompt (machine, rows), L"BASIC.SYSTEM's prompt");
-    }
-
-
-    static void BootFrom140K (TestMachine & machine)
-    {
-        machine.PowerCycle();
-        AssertSucceeded (machine.GetDiskStore().MountFromBytes (6, 0, "users.dsk", DiskFormat::Dsk, GuestSession::RequireProDosUsersDisk()));
-        BootToBasic (machine);
-    }
-
-
-    //  At BASIC.SYSTEM's prompt: the volume, its size, and a program saved to
-    //  it, before and after a reset.
-    static void AssertRamDiskWorks (TestMachine & machine, int slot, int memoryKB)
-    {
-        std::string               volume = std::format ("/RAM{}", slot);
-        std::vector<std::string>  rows;
-
-
-
-        Assert::IsTrue (IsDeviceListed (machine, slot), L"ProDOS lists the RAM disk");
-
-        rows = GuestSession::TypeAndCollect (machine, std::format ("CATALOG ,S{},D1", slot));
-        AssertRow (rows, volume);
-        AssertRow (rows, "BLOCKS FREE:");
-        AssertRow (rows, std::format ("TOTAL BLOCKS:{:>5}", memoryKB * 2));
-
-        GuestSession::TypeAndCollect (machine, "NEW");
-        GuestSession::TypeAndCollect (machine, "10 PRINT 6*7000");
-        GuestSession::TypeAndCollect (machine, "SAVE " + volume + "/FIRST");
-        GuestSession::TypeAndCollect (machine, "NEW");
-
-        rows = GuestSession::TypeAndCollect (machine, "RUN " + volume + "/FIRST");
-        AssertRow (rows, "42000");
-
-        machine.SoftReset();
-        machine.GetRunner().RunCycles (kResetCycles);
-        GuestSession::TypeAndCollect (machine, "HOME");
-        GuestSession::TypeAndCollect (machine, "NEW");
-
-        rows = GuestSession::TypeAndCollect (machine, "RUN " + volume + "/FIRST");
-        AssertRow (rows, "42000");
-    }
-
-
-    static void AssertSlotCardWorks (const std::string & machineId, int slot, int memoryKB)
-    {
-        TestMachine  machine (machineId, WithCard (slot, memoryKB));
-
-
-
-        BootFrom140K (machine);
-        AssertRamDiskWorks (machine, slot, memoryKB);
-    }
-};
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  MemoryExpansionSizeBootTests
-//
-//  Casso's firmware at the largest size. The unit suite's ProDosGuestTests has
-//  1 MB on a ][+, a //c and a //c Plus.
-//
-////////////////////////////////////////////////////////////////////////////////
-
-TEST_CLASS (MemoryExpansionSizeBootTests)
-{
-public:
-
-    TEST_METHOD (Apple2eEnhanced_ProDosUsesA8MBRamDisk)
-    {
-        MemoryExpansionGuest::AssertSlotCardWorks ("Apple2eEnhanced", 5, 8192);
-    }
 };
 
 
@@ -206,7 +98,7 @@ public:
 //  MemoryExpansionStockDiskTests
 //
 //  ProDOS 2.4.3, the stock disk, boots to Bitsy Bye with the RAM disk among
-//  its devices.
+//  its devices. ProDosGuestTests in MachineTests has ProDOS 1.1.1's use of it.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
