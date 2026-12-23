@@ -690,6 +690,7 @@ public:
 
         Assert::AreEqual (std::string ("Cutthroats (release 23): Your Room, time 8:00 AM"), InfocomSave::Describe (positions[0]));
         Assert::IsTrue   (positions[0].carried == std::vector<InfocomSave::Item> ({ { 0, L"wrist watch" } }));
+        Assert::IsTrue   (positions[0].here.size() >= 2);
         Assert::IsTrue   (positions[0].here[0] == InfocomSave::Item ({ 0, L"closet" }));
         Assert::IsTrue   (positions[0].here[1] == InfocomSave::Item ({ 1, L"wet suit" }));
     }
@@ -704,6 +705,7 @@ public:
 
 
         Assert::AreEqual (std::string ("Spellbreaker (release 63): Council Chamber, score 0 of 600, 0 moves"), InfocomSave::Describe (positions[0]));
+        Assert::IsFalse  (positions[0].carried.empty());
         Assert::IsTrue   (positions[0].carried[0] == InfocomSave::Item ({ 0, L"spell book" }));
         Assert::IsTrue   (std::find (positions[0].here.begin(), positions[0].here.end(), InfocomSave::Item ({ 0, L"Sneffle" })) != positions[0].here.end());
     }
