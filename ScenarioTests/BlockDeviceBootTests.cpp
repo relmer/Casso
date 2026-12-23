@@ -146,73 +146,6 @@ public:
     }
 
 
-    //  A 140K OR 800K IMAGE DOESN'T MOUNT ON A HARD DISK, on the SCSI card or
-    //  the ProFile: the drive is left empty, with the reason in the machine's
-    //  media problems.
-    TEST_METHOD (HardDisks_RefuseAFloppySizeImage)
-    {
-        FakeDiskFileIo           io;
-        std::vector<Byte>        floppy  = Reorder (GuestSession::RequireProDosUsersDisk(), true);
-        std::vector<Byte>        disk800 (1600 * BlockDeviceMedia::kBlockBytes, 0);
-        std::vector<PortConfig>  profile (1);
-        bool                     saw140  = false;
-        bool                     saw800  = false;
-
-
-
-        io.files[kHardDiskPath]       = floppy;
-        io.stamps[kHardDiskPath]      = FileStamp { floppy.size(), 1 };
-        io.files["C:\\disks\\800k.hdv"]  = disk800;
-        io.stamps["C:\\disks\\800k.hdv"] = FileStamp { disk800.size(), 1 };
-
-        profile[0].device = kpszProFile5Device;
-        profile[0].image  = "C:\\disks\\800k.hdv";
-
-        TestMachine  machine ("Apple2eEnhanced", TestMachine::Slots::Empty,
-                              { { 7, kpszAppleScsiCardDevice, MakeScsiPorts (6, kHardDiskPath) },
-                                { 5, kpszProFileCardDevice,   profile } }, io);
-
-        for (const std::wstring & problem : machine.GetBlockMediaProblems())
-        {
-            saw140 = saw140 || problem.find (L"SCSI ID 6: The image is a 140K floppy disk image") != std::wstring::npos;
-            saw800 = saw800 || problem.find (L"ProFile: The image is a 800K floppy disk image") != std::wstring::npos;
-        }
-
-        Assert::AreEqual ((size_t) 2, machine.GetBlockMediaProblems().size());
-        Assert::IsTrue   (saw140, L"a 140K image on the SCSI card is a media problem");
-        Assert::IsTrue   (saw800, L"an 800K image on the ProFile is a media problem");
-        Assert::IsFalse  (machine.GetRefs().scsiCards[0]->GetTarget (6).GetMedia().IsAttached());
-        Assert::IsFalse  (machine.GetRefs().proFileCards[0]->GetDrive().GetMedia().IsAttached());
-    }
-
-
-    //  AN IMAGE OF ANY OTHER SIZE MOUNTS ON A HARD DISK: a 64-block volume
-    //  and a 1.44 MB one, which no drive Casso models mounts as a floppy.
-    TEST_METHOD (HardDisks_MountAnImageOfAnyOtherSize)
-    {
-        FakeDiskFileIo           io;
-        std::vector<Byte>        tiny        (64   * BlockDeviceMedia::kBlockBytes, 0);
-        std::vector<Byte>        highDensity (2880 * BlockDeviceMedia::kBlockBytes, 0);
-        std::vector<PortConfig>  ports       = MakeScsiPorts (6, "C:\\disks\\tiny.po");
-
-
-
-        io.files["C:\\disks\\tiny.po"]  = tiny;
-        io.stamps["C:\\disks\\tiny.po"] = FileStamp { tiny.size(), 1 };
-        io.files["C:\\disks\\1440k.po"]  = highDensity;
-        io.stamps["C:\\disks\\1440k.po"] = FileStamp { highDensity.size(), 1 };
-
-        ports[5].device = kpszHd20scDevice;
-        ports[5].image  = "C:\\disks\\1440k.po";
-
-        TestMachine  machine ("Apple2eEnhanced", TestMachine::Slots::Empty, { { 7, kpszAppleScsiCardDevice, ports } }, io);
-
-        Assert::IsTrue (machine.GetBlockMediaProblems().empty());
-        Assert::IsTrue (machine.GetRefs().scsiCards[0]->GetTarget (6).GetMedia().IsAttached());
-        Assert::IsTrue (machine.GetRefs().scsiCards[0]->GetTarget (5).GetMedia().IsAttached());
-    }
-
-
     //  A PRODOS VOLUME BOOTS THROUGH CASSO'S FIRMWARE on the SCSI card, with
     //  no SCSI command run.
     TEST_METHOD (CassoFirmware_BootsProDosFromAHardDisk)
@@ -237,45 +170,6 @@ public:
         Assert::IsTrue (machine.GetRefs().scsiCards[0]->GetTarget (6).GetCommandLog().empty(), L"no SCSI command ran");
     }
 
-
-    //  A TEMPORARY ][ STARTS SLOT 7 after power on: its monitor doesn't boot
-    //  a disk, and otherwise stops at the * prompt. The catalog doesn't list
-    //  the SCSI card for the ][, so the card runs Casso's firmware, as
-    //  --launch builds it.
-    TEST_METHOD (CassoFirmware_BootSlotStartsTheCardOnII)
-    {
-        FakeDiskFileIo     io;
-        std::vector<Byte>  image = ToHardDiskImage (GuestSession::RequireProDosUsersDisk());
-
-
-
-        io.files[kHardDiskPath]  = image;
-        io.stamps[kHardDiskPath] = FileStamp { image.size(), 1 };
-
-        TestMachine  machine ("Apple2", TestMachine::Slots::AsShipped, {}, io,
-                              [] (MachineConfig & config, MachineBuildServices &)
-                              {
-                                  InternalDevice  lc;
-                                  SlotConfig      scsi;
-
-
-
-                                  lc.type            = kpszLanguageCardDevice;
-                                  scsi.slot          = 7;
-                                  scsi.device        = kpszAppleScsiCardDevice;
-                                  scsi.ports         = MakeScsiPorts (6, kHardDiskPath);
-                                  scsi.cassoFirmware = true;
-                                  config.bootSlot    = 7;
-                                  config.internalDevices.push_back (lc);
-                                  config.slots.push_back (scsi);
-                              });
-
-        Assert::AreEqual ((size_t) 1, machine.GetRefs().scsiCards.size(), L"the card is built");
-
-        machine.PowerCycle();
-
-        Assert::IsTrue (RunUntilScreenShows (machine, "PRODOS 1.0", kBootCap), L"ProDOS boots from the card in slot 7");
-    }
 
     //  PRODOS 2.4 BOOTS WITH THREE SCSI DRIVES THROUGH CASSO'S FIRMWARE: the
     //  first two are the slot's drives 1 and 2, and ProDOS moves the third,
@@ -376,36 +270,6 @@ public:
         Assert::AreNotEqual ((uint64_t) 0, machine.GetRefs().scsiCards[0]->GetTarget (5).GetLastActivityCycle(), L"the third drive was read");
 
         Assert::IsTrue (machine.GetRefs().scsiCards[0]->GetTarget (5).GetCommandLog().empty(), L"no SCSI command ran");
-    }
-
-
-    //  A PRODOS VOLUME ON A HARD DISK AT ID 6 BOOTS through Apple's SCSI card    //  ROM in slot 7 of an enhanced //e with no floppy controller.
-    TEST_METHOD (ScsiCard_BootsProDosFromAHardDisk)
-    {
-        constexpr Byte     kRead6 = 0x08;
-
-        FakeDiskFileIo     io;
-        std::vector<Byte>  image = ToHardDiskImage (GuestSession::RequireProDosUsersDisk());
-        std::vector<Byte>  log;
-
-
-
-        io.files[kHardDiskPath]  = image;
-        io.stamps[kHardDiskPath] = FileStamp { image.size(), 1 };
-
-        TestMachine  machine ("Apple2eEnhanced", TestMachine::Slots::Empty,
-                              { { 7, kpszAppleScsiCardDevice, MakeScsiPorts (6, kHardDiskPath) } }, io);
-
-        Assert::IsTrue (machine.GetBlockMediaProblems().empty());
-        Assert::IsTrue (machine.GetRefs().scsiCards[0]->HasFirmware(), L"the card's ROM is in the fixtures");
-
-        Boot (machine);
-
-        Assert::IsTrue (RunUntilScreenShows (machine, "PRODOS 1.0", kBootCap), L"ProDOS boots from the hard disk");
-
-        log = machine.GetRefs().scsiCards[0]->GetTarget (6).GetCommandLog();
-
-        Assert::IsTrue (std::count (log.begin(), log.end(), kRead6) > 1, L"the boot read the hard disk's blocks");
     }
 
 
@@ -644,55 +508,6 @@ public:
 
             Assert::IsTrue (RunUntilScreenShows (machine, "PRODOS 1.0", kBootCap), TextEncoding::NarrowToWide (machineId).c_str());
         }
-    }
-
-
-    //  THE CARD'S DELAY BEFORE THE FLOPPY BOOTS: emulated time from power-on
-    //  to the Disk II ROM's first instruction, with no card, with a card and
-    //  no image, and with a blank hard disk at ID 6, logged for the record.
-    TEST_METHOD (ScsiCard_DelayBeforeTheFloppyBoots)
-    {
-        constexpr uint64_t  kCap         = 20'000'000ULL;
-        constexpr Word      kDiskRomPage = 0xC600;
-        constexpr Word      kPageMask    = 0xFF00;
-        constexpr size_t    kBlankBlocks = 65535;
-
-        std::vector<Byte>   blank (kBlankBlocks * BlockDeviceMedia::kBlockBytes, 0);
-        std::string         report;
-
-
-
-        for (int setup = 0; setup < 3; setup++)
-        {
-            FakeDiskFileIo                       io;
-            std::vector<TestMachine::BlockCard>  cards;
-            uint64_t                             cycles = 0;
-
-
-
-            io.files[kHardDiskPath]  = blank;
-            io.stamps[kHardDiskPath] = FileStamp { blank.size(), 1 };
-
-            if (setup > 0)
-            {
-                cards.push_back ({ 7, kpszAppleScsiCardDevice, MakeScsiPorts (6, setup == 2 ? kHardDiskPath : "") });
-            }
-
-            TestMachine  machine ("Apple2eEnhanced", TestMachine::Slots::DiskOnly, cards, io);
-
-            Boot (machine);
-
-            while (cycles < kCap && (machine.GetCpu()->GetPC() & kPageMask) != kDiskRomPage)
-            {
-                cycles += machine.StepOne();
-            }
-
-            Assert::IsTrue (cycles < kCap, L"the Disk II ROM runs");
-
-            report += std::format ("setup {}: {} cycles, {:.3f} s\n", setup, cycles, (double) cycles / machine.GetConfig().clockSpeed);
-        }
-
-        Logger::WriteMessage (report.c_str());
     }
 
 

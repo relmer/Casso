@@ -180,10 +180,16 @@ function New-Snapshot {
 #  the ones in the boot inventory, and those with a path in a test's source.
 #
 function Get-DownloadFile {
-    $inventory = Get-Content -LiteralPath (Join-Path $repoRoot 'ScenarioTests\BootInventory.tsv') -Encoding utf8 |
-                 ForEach-Object { , ($_ -split "`t") } |
-                 Where-Object { $_[0] -eq 'downloads' } |
-                 ForEach-Object { $_[1] }
+    $path      = Join-Path $repoRoot 'ScenarioTests\BootInventory.tsv'
+    $inventory = @()
+
+    #  Older branches don't have the inventory.
+    if (Test-Path -LiteralPath $path) {
+        $inventory = Get-Content -LiteralPath $path -Encoding utf8 |
+                     ForEach-Object { , ($_ -split "`t") } |
+                     Where-Object { $_[0] -eq 'downloads' } |
+                     ForEach-Object { $_[1] }
+    }
 
     $others = @(
         'Casso Full Send/0005.dsk'                                                          # RealPascalCpmDiskTests
@@ -468,7 +474,7 @@ if (-not $result.Completed) {
 Write-Host ''
 
 if ($result.Tests.Total -gt 0) {
-    Write-Host ("Tests: {0} total, {1} passed, {2} failed, {3} logged SKIPPED" -f $result.Tests.Total, $result.Tests.Passed, $result.Tests.Failed, $result.Tests.Skipped)
+    Write-Host ("Tests: {0} total, {1} passed, {2} failed, {3} ignored, {4} logged SKIPPED" -f $result.Tests.Total, $result.Tests.Passed, $result.Tests.Failed, $result.Tests.Ignored, $result.Tests.Skipped)
 }
 
 foreach ($test in $result.FailedTests) {

@@ -1,6 +1,10 @@
 #include "Pch.h"
 #include "../EhmTestHelper.h"
+#include "FakeDiskFileIo.h"
+#include "ProDosVolumeFixtures.h"
 #include "Woz35Builder.h"
+#include "CassoExplorer/Model/DiskOperations.h"
+#include "Machines/Apple2/Common/HfsWriter.h"
 #include "Machines/Apple2/Common/NibbleFormat.h"
 #include "Machines/Apple2/Common/ProDosSkeleton.h"
 #include "Machines/Apple2/Common/ProDosVolume.h"
@@ -475,5 +479,85 @@ public:
         Assert::IsTrue (text.find ("2IMG header") != std::string::npos);
         Assert::IsTrue (text.find ("From the archive") != std::string::npos);
         Assert::IsTrue (DiskImageSession::DescribeContainerHeader (vector<Byte> (kBlockBytes, 0)).empty());
+    }
+
+
+    //  A new folder, a file copied into it and read back, and an integrity
+    //  check of the volume after. One volume is blank, and the other has a
+    //  sparse file.
+    TEST_METHOD (Write_AFileInANewFolderOnAn800KVolume_ReadsBackAndTheVolumeChecksClean)
+    {
+        constexpr const char *  kSparseName = "SPARSE";
+
+        for (bool hasSparse : { false, true })
+        {
+            vector<Byte>           buffer = MakeVolume (k800KBlocks);
+            vector<Byte>           withFolder;
+            vector<Byte>           withFile;
+            FilePayload            sparse;
+            FilePayload            back;
+            VolumeIntegrityReport  report;
+
+            if (hasSparse)
+            {
+                ProDosVolumeFixtures::WriteSparseFile (buffer, kSparseName);
+                AssertSucceeded (ProDosVolume (buffer).Read (FilePath::Parse (kSparseName), sparse));
+            }
+
+            AssertSucceeded (ProDosVolume (buffer).CreateDirectory (FilePath::Parse ("NEW.FOLDER"), withFolder));
+            AssertSucceeded (ProDosVolume (withFolder).Write (FilePath::Parse ("NEW.FOLDER/PROGRAM"), MakePayload(), withFile));
+
+            ProDosVolume  written (withFile);
+
+            AssertSucceeded  (written.Read (FilePath::Parse ("NEW.FOLDER/PROGRAM"), back));
+            Assert::IsTrue   (back.bytes == MakePayload().bytes);
+            Assert::AreEqual (MakePayload().loadAddress, back.loadAddress);
+
+            AssertSucceeded (written.BuildIntegrityReport (report));
+            Assert::IsTrue  (report.IsClean());
+
+            if (hasSparse)
+            {
+                AssertSucceeded (written.Read (FilePath::Parse (kSparseName), back));
+                Assert::IsTrue  (back.bytes == sparse.bytes, L"the sparse file reads the same after the copy");
+            }
+        }
+    }
+
+
+    //  An HFS volume over 1 MB is listed and read by the block, not as a
+    //  whole file.
+    TEST_METHOD (HfsPastOneMegabyte_IsListedAndReadByTheBlock)
+    {
+        constexpr size_t        kBlocks      = 8192;
+        constexpr size_t        kLargeBytes  = 131'073;
+        constexpr uint64_t      kListedBytes = 512 * 1024;
+        constexpr const char *  kPath        = "C:\\big.po";
+
+        FakeDiskFileIo  io;
+        DiskOperations  ops (io);
+        vector<Byte>    image;
+        VolumeListing   listing;
+        VolumeKind      kind = VolumeKind::Unknown;
+        FilePayload     back;
+
+
+
+        AssertSucceeded (HfsWriter::Format (image, kBlocks, "Big"));
+        AssertSucceeded (HfsWriter::Write (image, FilePath::Parse ("Large"), MakePayload (kLargeBytes)));
+
+        io.stamps[kPath] = FileStamp { image.size(), 1 };
+        io.files[kPath]  = std::move (image);
+
+        AssertSucceeded  (ops.List (kPath, listing, kind).hr);
+        Assert::IsTrue   (kind == VolumeKind::Hfs);
+        Assert::AreEqual ((size_t) 1, listing.entries.size());
+        Assert::AreEqual (0, io.wholeReads);
+        Assert::IsTrue   (io.bytesReadAt > 0);
+        Assert::IsTrue   (io.bytesReadAt < kListedBytes);
+
+        AssertSucceeded  (ops.Read (kPath, "Large", back, 0).hr);
+        Assert::IsTrue   (back.bytes == MakePayload (kLargeBytes).bytes);
+        Assert::AreEqual (0, io.wholeReads);
     }
 };

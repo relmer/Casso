@@ -254,6 +254,75 @@ public:
         Assert::IsTrue (report.verdict == BootVerdict::DidNotBoot, TextEncoding::NarrowToWide (report.reason).c_str());
     }
 
+    //  A machine that can't be built is passed over and listed, and the
+    //  image is booted on the next; with no machine built there is no
+    //  report.
+    TEST_METHOD (AMachineThatCantBeBuilt_IsPassedOver_AndListed)
+    {
+        constexpr Byte  kProgram[] =
+        {
+            0x01,                    //  one sector to load
+            0x20, 0x58, 0xFC,        //  $801  JSR HOME
+            0xA9, 0xC1,              //  $804  LDA #'A'
+            0xA2, 0x27,              //  $806  LDX #39
+            0x9D, 0x00, 0x04,        //  $808  STA $0400,X
+            0xCA,                    //  $80B  DEX
+            0x10, 0xFA,              //  $80C  BPL $808
+            0xAD, 0xE8, 0xC0,        //  $80E  LDA MOTOROFF
+            0xAD, 0x00, 0xC0,        //  $811  LDA KBD
+            0x4C, 0x11, 0x08,        //  $814  JMP $0811
+        };
+
+        std::vector<Byte>         disk (NibbleFormat::kImageByteSize, 0);
+        HRESULT                   hrNone = S_OK;
+        BootReport                report;
+        BootProbe::Limits         limits;
+        std::string               machine;
+        std::vector<std::string>  missing;
+        std::vector<std::string>  built;
+        auto                      noC    = [&built] (const std::string & id, BootCheck::Built & outBuilt, std::string & outError)
+        {
+            built.push_back (id);
+
+            if (id == "Apple2c")
+            {
+                outError = "Apple2c's ROM isn't installed.";
+                return HRESULT_FROM_WIN32 (ERROR_FILE_NOT_FOUND);
+            }
+
+            return BuildFromFixtures (id, outBuilt, outError);
+        };
+        auto                      none   = [] (const std::string &, BootCheck::Built &, std::string & outError)
+        {
+            outError = "No ROM is installed.";
+            return HRESULT_FROM_WIN32 (ERROR_FILE_NOT_FOUND);
+        };
+
+
+
+        std::copy (std::begin (kProgram), std::end (kProgram), disk.begin());
+
+        limits.sliceCycles   = 100'000;
+        limits.settledSlices = 2;
+        limits.bootedSlices  = 1;
+
+        AssertSucceeded (BootCheck::Run (disk, DiskFormat::Dsk, "Apple //c", limits, noC, report, machine, missing));
+
+        Assert::IsTrue (report.verdict == BootVerdict::Booted, TextEncoding::NarrowToWide (report.reason).c_str());
+        Assert::AreEqual (std::string ("Apple2eEnhanced"), machine);
+        Assert::AreEqual ((size_t) report.width * (size_t) report.height, report.frame.size(), L"The frame is the machine's size");
+        Assert::IsTrue (report.width > 0 && report.height > 0);
+        Assert::AreEqual ((size_t) BootProbe::kTextRows, report.rows.size());
+        Assert::IsTrue (report.isTextMode);
+        Assert::AreEqual ((size_t) 1, missing.size());
+        Assert::AreEqual ((size_t) 3, built.size(), L"Each machine is built, as they boot at once");
+
+        hrNone = BootCheck::Run (disk, DiskFormat::Dsk, "", limits, none, report, machine, missing);
+
+        Assert::IsTrue (FAILED (hrNone), L"No report with no machine");
+        Assert::AreEqual ((size_t) 2, missing.size());
+    }
+
     //  An Apple /// disk isn't tested, from its first sector alone: no
     //  machine is built for it.
     TEST_METHOD (AnAppleIIIDisk_IsNotTested_WithNoMachineBuilt)

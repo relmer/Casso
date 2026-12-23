@@ -19,17 +19,16 @@ using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 //  was typed into a booted machine.
 //
 //  THE FIXTURE IS THE ORACLE'S ANSWER, NOT OURS. construct-corpus.tok is a
-//  dump of guest memory between TXTTAB and VARTAB, produced by the scenario
-//  suite typing construct-corpus.bas into a booted DOS 3.3 master. A
+//  dump of guest memory between TXTTAB and VARTAB, produced by
+//  BasicCorpusFixtureTests typing construct-corpus.bas into ROM Applesoft. A
 //  tokenizer checked against its own detokenizer agrees with itself perfectly
 //  while storing something no guest would recognize; checking against what
 //  the ROM stored is what rules that out.
 //
 //  THE CIRCULARITY GUARD: the fixture may only be regenerated from the guest,
 //  never from this tokenizer's own output -- see
-//  UnitTest/Fixtures/Basic/construct-inventory.md. Regeneration needs the
-//  DOS 3.3 System Master and a booted guest, so it cannot happen by accident,
-//  and a fixture diff is visible in review.
+//  UnitTest/Fixtures/Basic/construct-inventory.md. A fixture diff is visible
+//  in review.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
