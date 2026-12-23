@@ -38,5 +38,8 @@ struct DisassemblySyntax
     bool          hasAccumulatorOperand;       // `ASL A`, otherwise `ASL`
     size_t        textColumn;                  // where the instruction starts
 
-    static const DisassemblySyntax &  Get (DialectId dialect);
+    //  The command for a program of this many bytes.
+    const char *                      GetAssembleCommand (size_t programBytes, bool isCmos) const;
+
+    static const DisassemblySyntax &  Get                (DialectId dialect);
 };

@@ -317,15 +317,10 @@ void SourceDisassembler::WriteHeader()
 {
     std::string  comment = std::string (m_syntax.commentLine);
     std::string  span    = "$" + Disassembler::FormatHexWord (m_request.origin) + "-$" + Disassembler::FormatHexWord ((Word) (GetEnd() - 1));
-    std::string  command = m_request.isCmos ? m_syntax.assembleCommandCmos : m_syntax.assembleCommand;
+    std::string  command = m_syntax.GetAssembleCommand (m_request.bytes.size(), m_request.isCmos);
     std::string  cpu     = m_request.isCmos ? m_syntax.cmosDirective : HasUndocumented() ? m_syntax.undocumentedDirective : m_syntax.nmosDirective;
 
 
-
-    if (m_request.bytes.size() > m_syntax.maxCommandBytes)
-    {
-        command = m_syntax.assembleCommandLarge;
-    }
 
     m_result.source += comment + " " + (m_request.title.empty() ? span : m_request.title + ", " + span) + "\n";
     m_result.source += comment + " Assemble with: CassoCli " + command + "\n";

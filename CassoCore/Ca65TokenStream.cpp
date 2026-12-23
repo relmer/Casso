@@ -14,9 +14,10 @@
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-Ca65TokenStream::Ca65TokenStream (Ca65Diagnostics & diagnostics, Ca65LineInfos & lineInfos) :
+Ca65TokenStream::Ca65TokenStream (Ca65Diagnostics & diagnostics, Ca65LineInfos & lineInfos, size_t maxExpandedTokens) :
     m_diagnostics (diagnostics),
-    m_lineInfos   (lineInfos)
+    m_lineInfos   (lineInfos),
+    m_maxExpanded (maxExpandedTokens)
 {
 }
 
@@ -118,7 +119,7 @@ bool Ca65TokenStream::TryNextExpanded()
 
     m_expandedCount += hasToken ? 1 : 0;
 
-    if (m_expandedCount > kMaxExpanded && !m_isEnded)
+    if (m_expandedCount > m_maxExpanded && !m_isEnded)
     {
         ReportHere ("Macro and .repeat expansion produced too much source");
 

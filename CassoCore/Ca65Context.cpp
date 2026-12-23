@@ -22,7 +22,7 @@ Ca65Context::Ca65Context (const InstructionSetProvider & instructionSets, const 
     symbols      (diagnostics, segments, lineInfos),
     analyzer     (segments, symbols, labels),
     hasDebugInfo (assemblerOptions.debugInfo),
-    tokens       (diagnostics, lineInfos)
+    tokens       (diagnostics, lineInfos, assemblerOptions.ca65.maxExpandedTokens)
 {
     segments.SetRecorders (&lineInfos, &listing);
 

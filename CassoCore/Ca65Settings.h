@@ -33,4 +33,9 @@ struct Ca65Settings
     uint32_t                  sourceTime       = 0;       // its modification time, in seconds since 1970
     uint32_t                  sourceSize       = 0;       // its size in bytes
     uint32_t                  assemblyTime     = 0;       // when the object is written; 0 for no time
+
+    //  A limit on the tokens from all macros and .repeat blocks, so that one
+    //  with no end is an error before the memory is full. ca65 has no limit,
+    //  and no option sets this one.
+    size_t                    maxExpandedTokens = 2'000'000;
 };

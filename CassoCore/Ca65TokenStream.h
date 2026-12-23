@@ -78,7 +78,7 @@ public:
 class Ca65TokenStream
 {
 public:
-    Ca65TokenStream (Ca65Diagnostics & diagnostics, Ca65LineInfos & lineInfos);
+    Ca65TokenStream (Ca65Diagnostics & diagnostics, Ca65LineInfos & lineInfos, size_t maxExpandedTokens);
 
     void                 SetHooks       (ICa65TokenHooks * hooks) { m_hooks = hooks; }
 
@@ -128,10 +128,6 @@ public:
     std::string  DescribeCurrent  () const;
 
 private:
-    //  A limit on the tokens from all macros and .repeat blocks, so that one
-    //  with no end is an error before the memory is full.
-    static constexpr size_t  kMaxExpanded = 2'000'000;
-
     //  A file, and the expansions that go on after it.
     struct OpenFile
     {
@@ -154,4 +150,5 @@ private:
     int                                               m_defineSuspensions = 0;
     bool                                              m_isEnded           = false;
     size_t                                            m_expandedCount     = 0;
+    size_t                                            m_maxExpanded       = 0;
 };
