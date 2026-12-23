@@ -1,6 +1,8 @@
 #include "Pch.h"
 
 #include "Core/MachineCards.h"
+#include "Core/StateHash.h"
+#include "Core/TextEncoding.h"
 #include "Debugger/Reverse/ReverseCommand.h"
 #include "Debugger/Reverse/ReverseHost.h"
 #include "Devices/BlockDevice/BlockDeviceCatalog.h"
@@ -8,6 +10,7 @@
 #include "Devices/Disk/DiskImage.h"
 #include "Devices/Disk/DiskImageStore.h"
 #include "Devices/Disk/ISavedImageDrive.h"
+#include "Devices/Disk/PackedImage.h"
 #include "Devices/Disk/Store/DiskFlusher.h"
 #include "EmuTests/FakeDiskFileIo.h"
 #include "EmuTests/TestMachine.h"
@@ -20,6 +23,7 @@
 #include "Shell/MachineStateFile.h"
 #include "Shell/MachineStorage.h"
 #include "Shell/ShellDebugger.h"
+#include "Shell/StateLoadCheck.h"
 #include "resource.h"
 #include "HResultAssert.h"
 
@@ -78,6 +82,180 @@ public:
     }
 
 
+    //  The device sections are read last, over the state's disks.
+    TEST_METHOD (AStateWithANewerDeviceSectionChangesNothing)
+    {
+        constexpr size_t             kVersionOffset = sizeof (uint32_t);
+        constexpr Byte               kTag[]         = { 'D', 'S', 'K', '2' };
+        Rig                          rig;
+        MachineStateContents         contents       = rig.BuildContents();
+        std::vector<Byte>::iterator  section        = std::search (contents.machineState.begin(), contents.machineState.end(), std::begin (kTag), std::end (kTag));
+
+
+
+        Assert::IsTrue (section != contents.machineState.end(), L"the state has the Disk II controller's section");
+
+        section[kVersionOffset]     = 0xFF;
+        section[kVersionOffset + 1] = 0xFF;
+
+        AssertDeclined (rig, contents, "newer state format");
+    }
+
+
+    TEST_METHOD (AStateWithAHardDiskThatDoesNotUnpackChangesNothing)
+    {
+        Rig                           rig;
+        MachineStateContents          contents = rig.BuildContents();
+        std::shared_ptr<PackedImage>  damaged;
+
+
+
+        Assert::AreEqual ((size_t) 1, contents.images.size());
+
+        damaged         = std::make_shared<PackedImage> (*contents.images[0].image);
+        damaged->packed = std::vector<Byte> (damaged->packed.size(), 0xA5);
+        damaged->hash   = StateHash::Hash (damaged->packed.data(), damaged->packed.size());
+
+        contents.images[0].image = damaged;
+
+        AssertDeclined (rig, contents, "damaged state file");
+    }
+
+
+    //  The hard disk has writes in memory only, and its new file can't be
+    //  written.
+    TEST_METHOD (AHardDiskThatCannotBeSavedChangesNothing)
+    {
+        Rig                   rig;
+        MachineStateContents  contents = rig.BuildContents();
+
+
+
+        AssertSucceeded (rig.GetHardDisk().MoveToMemory (rig.io), L"MoveToMemory");
+        rig.io.isFull = true;
+
+        AssertDeclined (rig, contents, "disk not saved");
+    }
+
+
+    TEST_METHOD (AFloppyThatCannotBeSavedChangesNothing)
+    {
+        Rig                   rig;
+        MachineStateContents  contents = rig.BuildContents();
+
+
+
+        rig.StepBehindASavedWrite();
+        rig.fullPath = kFloppyPath;
+
+        AssertDeclinedBehindLive (rig, contents, "disk not saved");
+    }
+
+
+    //  Drive 1 is saved as it is at this point in history before drive 2
+    //  fails. At live, its file gets the later write again.
+    TEST_METHOD (AFloppySavedBeforeAnotherFailsGetsTheLaterWriteAtLive)
+    {
+        Rig                   rig;
+        MachineStateContents  contents = rig.BuildContents();
+        MachineStateError     error;
+        HRESULT               hr       = S_OK;
+
+
+
+        rig.StepBehindASavedWrite();
+        rig.fullPath = kFloppy2Path;
+
+        hr = rig.Load (MakeFile (contents), error);
+        Assert::IsTrue (FAILED (hr), L"the load is declined");
+        Assert::IsTrue (rig.IsBehindLive(), L"the history after this point is there");
+
+        AssertLiveHasTheWrite (rig);
+    }
+
+
+    //  A state from another machine is checked before that machine is opened.
+    TEST_METHOD (AStateForAMachineWithOtherRomsIsDeclinedBeforeItIsOpened)
+    {
+        Rig                   rig;
+        MachineStateContents  contents = rig.BuildContents();
+        MachineStateError     error;
+        MachineConfig         config   = rig.shell->GetMachine().GetConfig();
+
+
+
+        AssertSucceeded (StateLoadCheck::Run (config, contents, nullptr, error), L"with the same ROMs");
+
+        contents.romIdentity++;
+
+        AssertFailed     (StateLoadCheck::Run (config, contents, nullptr, error), L"with other ROMs");
+        Assert::AreEqual (std::string ("different ROM images"), error.label);
+        Assert::AreEqual (0, rig.io.writeCount, L"no file is written");
+    }
+
+
+    //  Every device of each stock machine takes its state in the machine built
+    //  for the check, so no good state is declined.
+    TEST_METHOD (EachStockMachinesStateLoadsInTheCheck)
+    {
+        for (const char * machineId : { "Apple2", "Apple2Plus", "Apple2e", "Apple2eEnhanced", "Apple2c", "Apple2cPlus" })
+        {
+            TestMachine  machine (machineId, TestMachine::Video::Timed);
+
+
+
+            machine.PowerCycle();
+            machine.GetRunner().RunCycles (kFrameCycles);
+
+            AssertLoadsInTheCheck (machine);
+        }
+    }
+
+
+    TEST_METHOD (AStateWithEveryDiskDriveLoadsInTheCheck)
+    {
+        constexpr size_t         kFloppyBytes = 1600 * BlockDeviceMedia::kBlockBytes;
+        FakeDiskFileIo           io;
+        MachineHost              machine;
+        MachineBuildServices     services;
+        MachineBuilder           builder        (machine, services);
+        MachineConfig            config;
+        std::vector<SlotConfig>  cards;
+
+
+
+        for (const char * path : { "scsi.hdv", "profile.hdv", "unidisk.po", "apple35.po" })
+        {
+            size_t  size = std::string (path).ends_with (".po") ? kFloppyBytes : kDiskBytes;
+
+            io.files[path]  = std::vector<Byte> (size, 0x22);
+            io.stamps[path] = FileStamp { size, 1 };
+        }
+
+        cards.push_back (MakeCard (7, kpszAppleScsiCardDevice, kpszHd20scDevice,       "scsi.hdv"));
+        cards.push_back (MakeCard (5, kpszLironCardDevice,     kpszUniDisk35Device,    "unidisk.po"));
+        cards.push_back (MakeCard (4, kpszApple35CardDevice,   kpszApple35DriveDevice, "apple35.po"));
+        cards.push_back (MakeCard (2, kpszProFileCardDevice,   kpszProFile5Device,     "profile.hdv"));
+
+        TestMachine::LoadConfig ("Apple2eEnhanced", config);
+        config.slots = cards;
+
+        machine.GetStorage().SetBlockMediaFileIo (&io);
+        machine.SetPrng               (std::make_unique<Prng> (TestMachine::kSeed));
+        machine.SetVideoTiming        (std::make_unique<VideoTiming>());
+        machine.SetCurrentMachineName (L"Apple2eEnhanced");
+        machine.GetConfig() = config;
+
+        AssertSucceeded (builder.Build (config), L"the machine builds");
+        machine.PowerCycle();
+
+        Assert::AreEqual ((size_t) 0, machine.GetStorage().GetBlockMediaProblems().size());
+
+        AssertLoadsInTheCheck (machine);
+        Assert::AreEqual (0, io.writeCount, L"no file is written");
+    }
+
+
 private:
 
     static constexpr Word          kStart       = 0x0800;
@@ -88,6 +266,7 @@ private:
     static constexpr int           kCardSlot    = 7;
     static constexpr size_t        kDiskBytes   = 4096 * BlockDeviceMedia::kBlockBytes;
     static constexpr const char  * kFloppyPath  = "C:\\Disks\\Floppy.nib";
+    static constexpr const char  * kFloppy2Path = "C:\\Disks\\Floppy 2.nib";
     static constexpr const char  * kHardPath    = "C:\\Disks\\Hard Disk.hdv";
 
 
@@ -106,18 +285,18 @@ private:
     };
 
 
-    //  A shell with an Enhanced //e, a 5.25-inch disk mounted from bytes in
-    //  slot 6 and a hard disk in slot 7. A save of the 5.25-inch disk goes to
-    //  `file`, or fails with writeResult.
+    //  A shell with an Enhanced //e, two 5.25-inch disks mounted from bytes in
+    //  slot 6 and a hard disk in slot 7. A save of the disk in drive 1 goes to
+    //  `file`, and a save to fullPath fails.
     struct Rig
     {
         FullDiskFileIo                  io;
-        std::vector<Byte>               file        = BuildNibbleImage();
+        std::vector<Byte>               file     = BuildNibbleImage();
         std::vector<Byte>               written;
-        HRESULT                         writeResult = S_OK;
-        std::unique_ptr<EmulatorShell>  shell       = std::make_unique<EmulatorShell>();
+        std::string                     fullPath;
+        std::unique_ptr<EmulatorShell>  shell    = std::make_unique<EmulatorShell>();
         MachineBuildServices            services;
-        MachineBuilder                  builder     { shell->GetMachine(), services };
+        MachineBuilder                  builder  { shell->GetMachine(), services };
 
 
 
@@ -147,13 +326,24 @@ private:
             shell->GetDebugger().PrepareFramebuffers();
 
             GetStore().SetImageReader ([this] (const std::string &, std::vector<Byte> & bytes) { bytes = file; return S_OK; });
-            GetStore().SetFlushSink   ([this] (const std::string &, const std::vector<Byte> & bytes)
+            GetStore().SetFlushSink   ([this] (const std::string & path, const std::vector<Byte> & bytes)
             {
-                file = SUCCEEDED (writeResult) ? bytes : file;
-                return writeResult;
+                bool  isFull = path == fullPath;
+
+
+
+                if (!isFull && path == kFloppyPath)
+                {
+                    file = bytes;
+                }
+
+                return isFull ? HRESULT_FROM_WIN32 (ERROR_DISK_FULL) : S_OK;
             });
 
             hr = GetStore().MountFromBytes (kFloppySlot, 0, kFloppyPath, DiskFormat::Nib, file);
+            AssertSucceeded (hr, L"MountFromBytes");
+
+            hr = GetStore().MountFromBytes (kFloppySlot, 1, kFloppy2Path, DiskFormat::Nib, file);
             AssertSucceeded (hr, L"MountFromBytes");
         }
 
@@ -186,6 +376,18 @@ private:
         }
 
 
+        MachineStateContents BuildContents()
+        {
+            MachineStateContents  contents;
+            MachineStateError     error;
+
+
+
+            AssertSucceeded (MachineStateFile::Parse (BuildState(), contents, error), L"Parse");
+            return contents;
+        }
+
+
         HRESULT Load (const std::vector<Byte> & state, MachineStateError & outError)
         {
             std::vector<MachineCardChange>  changes;
@@ -210,17 +412,17 @@ private:
         }
 
 
-        //  Starts history over a loop with no soft switch in it, writes to the
-        //  5.25-inch disk, saves it, and moves back to before the write.
+        //  Starts history over a loop with no soft switch in it, writes to both
+        //  5.25-inch disks, saves them, and moves back to before the writes.
         void StepBehindASavedWrite()
         {
             static constexpr Byte  kLoop[] = { 0x4C, 0x00, 0x08 };   // JMP $0800
 
             MachineHost          & machine = shell->GetMachine();
             EmulatorCommand        options;
-            DiskImage            * image   = GetStore().GetImage (kFloppySlot, 0);
             uint64_t               before  = 0;
             size_t                 i       = 0;
+            int                    drive   = 0;
 
 
 
@@ -239,7 +441,13 @@ private:
             before = machine.GetRunner().GetPosition();
             RunFrames();
 
-            image->WriteBit (0, 0, (uint8_t) (image->ReadBit (0, 0) ^ 1));
+            for (drive = 0; drive < DiskBayTable::kDriveCount; drive++)
+            {
+                DiskImage  * image = GetStore().GetImage (kFloppySlot, drive);
+
+                image->WriteBit (0, 0, (uint8_t) (image->ReadBit (0, 0) ^ 1));
+            }
+
             AssertSucceeded (GetStore().GetFlusher().FlushAll(), L"FlushAll after the write");
             written = file;
             RunFrames();
@@ -250,10 +458,9 @@ private:
     };
 
 
-    //  The Enhanced //e with a hard disk card in slot 7.
-    static void LoadConfig (MachineConfig & outConfig, const std::string & image)
+    static SlotConfig MakeCard (int slotNumber, const char * device, const char * drive, const std::string & image)
     {
-        const BlockCardSpec  * spec = BlockDeviceCatalog::FindCard (kpszAppleScsiCardDevice);
+        const BlockCardSpec  * spec = BlockDeviceCatalog::FindCard (device);
         SlotConfig             slot;
         PortConfig             port;
 
@@ -261,18 +468,25 @@ private:
 
         Assert::IsNotNull (spec);
 
-        port.device   = kpszHd20scDevice;
+        port.device   = drive;
         port.image    = image;
-        slot.slot     = kCardSlot;
-        slot.device   = kpszAppleScsiCardDevice;
+        slot.slot     = slotNumber;
+        slot.device   = device;
         slot.ports    = { port };
         slot.firmware = spec->defaultFirmware;
 
-        TestMachine::LoadConfig  ("Apple2eEnhanced", outConfig);
         TestMachine::ResolveCard ("Apple2eEnhanced", slot);
+        return slot;
+    }
+
+
+    //  The Enhanced //e with a hard disk card in slot 7.
+    static void LoadConfig (MachineConfig & outConfig, const std::string & image)
+    {
+        TestMachine::LoadConfig ("Apple2eEnhanced", outConfig);
 
         std::erase_if (outConfig.slots, [] (const SlotConfig & entry) { return entry.slot != kFloppySlot; });
-        outConfig.slots.push_back (slot);
+        outConfig.slots.push_back (MakeCard (kCardSlot, kpszAppleScsiCardDevice, kpszHd20scDevice, image));
     }
 
 
@@ -290,13 +504,68 @@ private:
     }
 
 
-    //  The file has the write, and so does the disk once the machine is live.
+    static std::vector<Byte> MakeFile (const MachineStateContents & contents)
+    {
+        std::vector<Byte>  bytes;
+        MachineStateError  error;
+
+
+
+        AssertSucceeded (MachineStateFile::Write (contents, bytes, error), L"Write");
+        return bytes;
+    }
+
+
+    static void AssertLoadsInTheCheck (MachineHost & machine)
+    {
+        std::vector<Byte>     bytes;
+        MachineStateContents  contents;
+        MachineStateError     error;
+        HRESULT               hr       = S_OK;
+
+
+
+        AssertSucceeded (MachineStateFile::Build (machine, bytes, error),    L"Build");
+        AssertSucceeded (MachineStateFile::Parse (bytes, contents, error),   L"Parse");
+
+        hr = StateLoadCheck::Run (machine.GetConfig(), contents, nullptr, error);
+        AssertSucceeded (hr, std::format (L"{}: {}", machine.GetCurrentMachineName(), TextEncoding::NarrowToWide (error.label)).c_str());
+    }
+
+
+    static void AssertDeclined (Rig & rig, const MachineStateContents & contents, const char * label)
+    {
+        rig.StepBehindASavedWrite();
+        AssertDeclinedBehindLive (rig, contents, label);
+    }
+
+
+    static void AssertDeclinedBehindLive (Rig & rig, const MachineStateContents & contents, const char * label)
+    {
+        MachineStateError  error;
+        HRESULT            hr    = rig.Load (MakeFile (contents), error);
+
+
+
+        Assert::IsTrue   (FAILED (hr), L"the load is declined");
+        Assert::AreEqual (std::string (label), error.label);
+
+        AssertNothingChanged (rig);
+    }
+
+
     static void AssertNothingChanged (Rig & rig)
     {
+        Assert::IsTrue (rig.IsBehindLive(), L"the history after this point is there");
         Assert::IsTrue (rig.file == rig.written, L"the file has the guest's write");
-        Assert::IsTrue (rig.IsBehindLive(), L"the machine is where it was in history");
 
-        rig.writeResult = S_OK;
+        AssertLiveHasTheWrite (rig);
+    }
+
+
+    static void AssertLiveHasTheWrite (Rig & rig)
+    {
+        rig.fullPath.clear();
         rig.GetHistory().RunCommand (ReverseCommand::GoLive, 0);
 
         Assert::IsFalse (rig.IsBehindLive(), L"live");

@@ -1159,6 +1159,8 @@ HRESULT EmulatorShell::BuildMachineDevices (const MachineConfig & config)
         m_settings->GetConfigStore()->SetRunningMachine (config);
     }
 
+    m_attachedConfig.reset();
+
     // --hd and --smartport apply to the first machine only, and are never
     // saved: the copy built from has them, the config does not.
     if (!m_runHdAttachments.empty() || !m_runSmartPortAttachments.empty())
@@ -1174,6 +1176,8 @@ HRESULT EmulatorShell::BuildMachineDevices (const MachineConfig & config)
 
         m_runHdAttachments.clear();
         m_runSmartPortAttachments.clear();
+
+        m_attachedConfig = std::make_unique<MachineConfig> (built);
     }
 
     hr = m_machineBuilder->Build (built);

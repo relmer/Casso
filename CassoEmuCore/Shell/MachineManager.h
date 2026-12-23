@@ -46,8 +46,9 @@ public:
 
     //  The machine's cards in settings, and whether it can be built with
     //  cards in place of them. No machine or setting changes; outError has
-    //  the reason when it can't.
-    HRESULT  CheckCards           (const std::wstring & machineName, const std::string & cards, std::string & outCurrentCards, std::string & outError);
+    //  the reason when it can't. outConfig has the machine's config with the
+    //  cards.
+    HRESULT  CheckCards           (const std::wstring & machineName, const std::string & cards, std::string & outCurrentCards, std::string & outError, MachineConfig * outConfig = nullptr);
 
     //  UI thread, before a switch to another machine: CardReconciler's dialog
     //  for its cards.

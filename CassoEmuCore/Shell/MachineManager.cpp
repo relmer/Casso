@@ -641,7 +641,7 @@ void MachineManager::ApplyPeripheralSettings (const PeripheralSettings & setting
 //  CheckCards
 //
 //  The config SwitchMachine would load, without cards and then with them,
-//  loaded the same way and discarded.
+//  loaded the same way.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -649,7 +649,8 @@ HRESULT MachineManager::CheckCards (
     const std::wstring  & machineName,
     const std::string   & cards,
     std::string         & outCurrentCards,
-    std::string         & outError)
+    std::string         & outError,
+    MachineConfig       * outConfig)
 {
     HRESULT                hr                = S_OK;
     std::vector<fs::path>  searchPaths       = PathResolver::BuildSearchPaths (PathResolver::GetExecutableDirectory(), PathResolver::GetWorkingDirectory());
@@ -709,6 +710,11 @@ HRESULT MachineManager::CheckCards (
                                     config,
                                     outError);
     CHR (hr);
+
+    if (outConfig != nullptr)
+    {
+        *outConfig = config;
+    }
 
 Error:
     return hr;

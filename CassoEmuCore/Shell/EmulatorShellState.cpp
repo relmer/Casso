@@ -12,6 +12,7 @@
 #include "Shell/EmulatorShellInternal.h"
 #include "Shell/CpuCommandDispatcher.h"
 #include "Shell/MachineStateFile.h"
+#include "Shell/StateLoadCheck.h"
 #include "Shell/MachineStateStream.h"
 #include "Shell/MachineManager.h"
 #include "Core/MachineCards.h"
@@ -213,15 +214,15 @@ Error:
 //
 //  LoadMachineStateBytes
 //
-//  CPU thread. Parses the state and checks its disk images and cards before
-//  anything changes; a state another machine kind saved opens that machine
-//  first, as opening a machine does, and the rest is checked on it. A state
-//  saved with other cards rebuilds the machine with them first, and
-//  settings don't change. A state with the running machine's cards builds
-//  nothing, so it loads without the machine's config. History is dropped
-//  and starts again at the loaded point, and the debugger is notified of a
-//  state loaded: its breakpoints and watchpoints stay, since the machine is
-//  the kind that saved the state.
+//  CPU thread. Parses the state, checks its disk images and cards, loads it
+//  into a machine built for the check, and saves the disks in the drives,
+//  before anything changes. A state another machine kind saved then opens
+//  that machine, as opening a machine does. A state saved with other cards
+//  rebuilds the machine with them, and settings don't change. A state with
+//  the running machine's cards loads without the machine's config file.
+//  History is dropped and starts again at the loaded point, and the debugger
+//  is notified of a state loaded: its breakpoints and watchpoints stay, since
+//  the machine is the kind that saved the state.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -236,6 +237,7 @@ HRESULT EmulatorShell::LoadMachineStateBytes (
     bool                          isOtherMachine = false;
     bool                          isOtherCards   = false;
     bool                          isSwitched     = false;
+    MachineConfig                 config;
     std::string                   savedCards;
     std::string                   currentCards;
     std::string                   settingsCards;
@@ -272,8 +274,16 @@ HRESULT EmulatorShell::LoadMachineStateBytes (
     // These are the loads that build a machine.
     if (isOtherMachine || isOtherCards)
     {
-        hr = m_machineManager->CheckCards (contents.machineName, savedCards, settingsCards, problem);
+        hr = m_machineManager->CheckCards (contents.machineName, savedCards, settingsCards, problem, &config);
         CHRF (hr, outError = MachineStateFile::MakeError ("cards not available", std::format ("The state was saved with cards that can't be built here. {}", problem).c_str()));
+
+        hr = StateLoadCheck::Run (config, contents, nullptr, outError);
+        CHR (hr);
+    }
+    else
+    {
+        hr = StateLoadCheck::Run (m_attachedConfig != nullptr ? *m_attachedConfig : m_machine.GetConfig(), contents, &m_machine, outError);
+        CHR (hr);
     }
 
     if (isOtherMachine)
@@ -294,6 +304,14 @@ HRESULT EmulatorShell::LoadMachineStateBytes (
         hr = MachineStateFile::Check (m_machine, contents, outError);
         CHR (hr);
     }
+
+    //  After the checks: behind live the save writes the disks as they were
+    //  at this point in history, and a declined load must not put that over a
+    //  later write in a disk's file. Ahead of the switch to another machine
+    //  and of the history's stop, so a load declined for a disk that could
+    //  not be saved changes neither.
+    hr = MachineStateFile::SaveDisksFirst (m_machine, outError);
+    CHR (hr);
 
     //  The load goes ahead, so the history after this point is dropped.
     if (m_debugger->GetHistory().IsBehindLive())

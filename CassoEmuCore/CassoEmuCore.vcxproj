@@ -1962,6 +1962,7 @@
     <ClCompile Include="Shell\MachineStorage.cpp" />
     <ClCompile Include="Shell\MachineTape.cpp" />
     <ClCompile Include="Shell\MachineStateFile.cpp" />
+    <ClCompile Include="Shell\StateLoadCheck.cpp" />
     <ClCompile Include="Shell\SavedImageLoader.cpp" />
     <ClCompile Include="Shell\ImageChangeMonitor.cpp" />
     <ClCompile Include="Shell\LostImageQueue.cpp" />
@@ -3832,6 +3833,7 @@
     <ClInclude Include="Shell\MachineStorage.h" />
     <ClInclude Include="Shell\MachineTape.h" />
     <ClInclude Include="Shell\MachineStateFile.h" />
+    <ClInclude Include="Shell\StateLoadCheck.h" />
     <ClInclude Include="Shell\SavedImageLoader.h" />
     <ClInclude Include="Shell\ImageChangeMonitor.h" />
     <ClInclude Include="Shell\LostImageQueue.h" />

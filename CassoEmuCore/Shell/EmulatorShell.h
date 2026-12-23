@@ -965,6 +965,10 @@ private:
     std::vector<CommandLineOptions::EmulatorOptions::BlockAttachment>  m_runHdAttachments;
     std::vector<CommandLineOptions::EmulatorOptions::BlockAttachment>  m_runSmartPortAttachments;
 
+    //  The running machine's config with the --hd and --smartport images, when
+    //  it was built with any.
+    std::unique_ptr<MachineConfig>                                     m_attachedConfig;
+
     //  The emulated machine: bus, CPU, devices, video modes, and the
     //  configuration and identity that say which machine this is. Everything
     //  the emulator wraps around a machine stays on this class and reaches

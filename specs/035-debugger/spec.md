@@ -4578,6 +4578,13 @@ either again.
 - **FR-459**: Loading a state while the machine is behind live MUST drop the
   later history only after the state's checks pass. A state file that can't be
   read or loaded MUST NOT change the history or the position in it.
+- **FR-460**: A state load MUST be checked before the history is dropped, a disk
+  is saved or another machine is opened. The checks MUST include the ROM images,
+  each disk image and each device's state, for the running machine and for
+  another one. Then every disk in the drives MUST be saved, and the load MUST be
+  declined when one can't be, with the history and the machine as they were.
+  A disk saved before another one fails has its content at that point in history
+  until the machine is live and the disk is saved again.
 
 ### Key Entities
 
