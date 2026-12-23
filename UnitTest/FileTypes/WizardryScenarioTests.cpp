@@ -143,7 +143,7 @@ public:
         const Paragraph &  armor   = FindParagraph (file, L"Carried\tArmor ? unidentified");
 
         Assert::IsTrue (gandalf.runs[0].bold);
-        Assert::IsTrue (HasText (file, L"Status OK   HP 40/52   Gold 14,321"));
+        Assert::IsTrue (HasText (file, L"Status OK   HP 40/52   Age 19"));
         Assert::IsTrue (sword.runs[0].color == RunColor::Muted && sword.runs.size() == 3, L"a label, and an item with no state");
         Assert::IsTrue (armor.runs[2].italic && armor.runs[2].color == RunColor::Muted, L"one not identified is gray italics, by its unknown name");
         Assert::IsTrue (armor.runs[4].color == RunColor::Muted);
@@ -201,7 +201,7 @@ public:
         Assert::IsTrue   (map->pingX > map->width / 16 && map->pingX < map->width / 8 && map->pingY > map->height - map->height / 16,
                           L"The ping is at the party's square, the second from the left in the bottom row");
         Assert::AreEqual (map->width, map->height);
-        Assert::IsTrue   (FindParagraph (file, L"Status Dead   HP 40/52   Gold 14,321").runs[1].color == RunColor::Bad);
+        Assert::IsTrue   (FindParagraph (file, L"Status Dead   HP 40/52   Age 19").runs[1].color == RunColor::Bad);
         Assert::IsTrue   (FindParagraph (file, L"GANDALF   Evil Elf Mage, level 13").runs[0].color == RunColor::Bad, L"A dead character's name is red");
         Assert::IsTrue   (FindRoster (file).records[0].cells[0].color == RunColor::Bad, L"in the table too");
         Assert::IsTrue   (map > std::find_if (file.paragraphs.begin(), file.paragraphs.end(), [] (const Paragraph & p) { return p.table != nullptr; }),
@@ -430,7 +430,7 @@ public:
         AssertSucceeded (WizardryScenario::Decode (bytes, MakeFacts ("SCENARIO.DATA"), DecodeOptions(), file, error));
 
         Assert::IsTrue (HasText (file, L"Equipped\tLong Sword"), L"Item 1000 is item 0");
-        Assert::IsTrue (HasText (file, L"Status In a party   HP 40/52   Gold 14,321"));
+        Assert::IsTrue (HasText (file, L"Status In a party   HP 40/52   Age 19"));
         Assert::IsTrue (HasText (file, L"A party was active when the disk was last saved, in the castle or in the maze, and no square is saved for it. To return it to town, choose Recover in the boot disk's Utilities menu."));
     }
 
@@ -449,7 +449,7 @@ public:
 
         AssertSucceeded (WizardryScenario::Decode (bytes, MakeFacts ("SCENARIO.DATA"), DecodeOptions(), file, error));
 
-        Assert::IsTrue (HasText (file, L"Status Out, in the maze   HP 40/52   Gold 14,321"));
+        Assert::IsTrue (HasText (file, L"Status Out, in the maze   HP 40/52   Age 19"));
     }
 
 
@@ -503,7 +503,7 @@ public:
         Assert::IsTrue   (roster.records[0].cells[0].bold);
         Assert::AreEqual (std::wstring (L"Mage"),  roster.records[0].cells[3].text);
         Assert::AreEqual (std::wstring (L"40/52"), roster.records[0].cells[6].text);
-        Assert::AreEqual ((size_t) 4, roster.records[0].details.size(), L"The attributes, the age and experience, and a line for each list of items");
+        Assert::AreEqual ((size_t) 4, roster.records[0].details.size(), L"The attributes, the gold and experience, and a line for each list of items");
     }
 
 

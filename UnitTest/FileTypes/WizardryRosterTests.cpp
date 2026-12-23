@@ -290,9 +290,9 @@ public:
         Assert::AreEqual (std::wstring (L"Wizardry V: Heart of the Maelstrom"), GetTexts (file)[0]);
         Assert::IsTrue   (HasText (file, L"Saved game: 2 characters"));
         Assert::IsTrue   (HasText (file, L"ALDRIC   Good Dwarf Fighter, level 3"));
-        Assert::IsTrue   (HasText (file, L"Status OK   HP 20/20   Gold 12,345"));
+        Assert::IsTrue   (HasText (file, L"Status OK   HP 20/20   Age 20"));
         Assert::IsTrue   (HasText (file, L"MIRIEL   Neutral Elf Mage, level 2"));
-        Assert::IsTrue   (HasText (file, L"Status Dead   HP 0/6   Gold 0"));
+        Assert::IsTrue   (HasText (file, L"Status Dead   HP 0/6   Age 25"));
         Assert::IsFalse  (HasText (file, L"UNSET"));
     }
 
@@ -327,7 +327,7 @@ public:
             }
         }
 
-        Assert::AreEqual (std::wstring (L"Str\u00A016   I.Q.\u00A09   Pie\u00A06   Vit\u00A08   Agi\u00A011   Luc\u00A018"), shorter);
+        Assert::AreEqual (std::wstring (L"Str\u00A016   I.Q.\u00A09   Pie\u00A06   Vit\u00A08   Agl\u00A011   Lck\u00A018"), shorter);
     }
 
 
@@ -345,8 +345,8 @@ public:
 
         AssertSucceeded (WizardryRoster::Decode (bytes, MakeFacts ("PLAYER.DATA"), DecodeOptions(), file, error));
 
-        Assert::IsTrue (HasText (file, L"Age\u00A020   Exp\u00A0500   Marks\u00A020,034   RIP\u00A03"));
-        Assert::IsTrue (HasText (file, L"Age\u00A025   Exp\u00A00   Marks\u00A00   RIP\u00A00"));
+        Assert::IsTrue (HasText (file, L"Gold\u00A012,345   Exp\u00A0500   Marks\u00A020,034   RIP\u00A03"));
+        Assert::IsTrue (HasText (file, L"Gold\u00A00   Exp\u00A00   Marks\u00A00   RIP\u00A00"));
     }
 
 
@@ -400,8 +400,8 @@ public:
         cards = FlattenRecordTables (file.paragraphs);
         out   = FindRun (cards, L"Out, in the maze");
 
-        Assert::IsTrue (HasText (file, L"Status Out, in the maze   HP 20/20   Gold 12,345"));
-        Assert::IsTrue (HasText (file, L"Status Dead   HP 0/6   Gold 0"));
+        Assert::IsTrue (HasText (file, L"Status Out, in the maze   HP 20/20   Age 20"));
+        Assert::IsTrue (HasText (file, L"Status Dead   HP 0/6   Age 25"));
         Assert::IsTrue (out != nullptr && out->color == RunColor::Bad);
     }
 
@@ -418,7 +418,7 @@ public:
         PutWord (bytes, 38, 1);
         AssertSucceeded (WizardryRoster::Decode (bytes, MakeFacts ("PLAYER.DATA"), DecodeOptions(), file, error));
 
-        Assert::IsTrue (HasText (file, L"Status OK   HP 20/20   Gold 12,345"));
+        Assert::IsTrue (HasText (file, L"Status OK   HP 20/20   Age 20"));
     }
 
 

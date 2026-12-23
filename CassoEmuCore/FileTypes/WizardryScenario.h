@@ -166,7 +166,7 @@ public:
     //  six attributes, for the previews of every game.
     static std::vector<Run>  MakeCharacterHeading (const std::wstring & name, RunColor nameColor, const std::wstring & align, const std::wstring & race, const std::wstring & kind, const std::wstring & level);
     static Paragraph         MakeAttributeLine    (std::span<const int> attributes);
-    static Paragraph         MakeAgeLine          (const std::wstring & age, const std::wstring & experience);
+    static Paragraph         MakeGoldLine         (const std::wstring & gold, const std::wstring & experience);
 
     //  An item's name and states at the end of a list of items, and the list
     //  as the preview's line of equipped or carried items.

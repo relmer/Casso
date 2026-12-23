@@ -720,7 +720,7 @@ const wchar_t * WizardryCharacter::GetAttributeName (int attribute)
 
 const wchar_t * WizardryCharacter::GetShortAttributeName (int attribute)
 {
-    static constexpr const wchar_t *  s_kNames[kAttributeCount] = { L"Str", L"I.Q.", L"Pie", L"Vit", L"Agi", L"Luc" };
+    static constexpr const wchar_t *  s_kNames[kAttributeCount] = { L"Str", L"I.Q.", L"Pie", L"Vit", L"Agl", L"Lck" };
 
 
 

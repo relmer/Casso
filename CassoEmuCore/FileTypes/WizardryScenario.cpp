@@ -429,7 +429,7 @@ std::wstring WizardryScenario::GetItemName (std::span<const Byte> bytes, const C
 //
 //  Each character with a slot in use as a short block, which reads in a
 //  narrow pane: the name in bold, the alignment, race, class and level; the
-//  status, hit points and gold; the attributes; the age in years and the
+//  status, hit points and age in years; the attributes; the gold and the
 //  experience; a line with the awards on its sheet, for a character with
 //  any; and a line with its equipped items and one with its carried items.
 //  A character
@@ -447,7 +447,7 @@ void WizardryScenario::ListRoster (std::span<const Byte> bytes, const Contents &
 
 
     roster->headings    = { L"Name", L"Level", L"Race", L"Class", L"Alignment", L"Status", L"Hit points", L"Age", L"Gold", L"Experience" };
-    roster->notInFields = { 1, 2, 3, 4, 7, 9 };
+    roster->notInFields = { 1, 2, 3, 4, 8, 9 };
 
     for (int i = 0; i < contents.count[kZoneCharacter]; i++)
     {
@@ -511,12 +511,12 @@ void WizardryScenario::ListRoster (std::span<const Byte> bytes, const Contents &
                                                 Run { shown, true, false, false, color },
                                                 Run { L"   HP ", false, false, false, RunColor::Muted },
                                                 Run { hits, true, false, false, hpColor },
-                                                Run { L"   Gold ", false, false, false, RunColor::Muted },
-                                                Run { gold, true, false, false, RunColor::Keyword } }));
+                                                Run { L"   Age ", false, false, false, RunColor::Muted },
+                                                Run { age, true, false, false, RunColor::Keyword } }));
 
         WizardryCharacter::Decode (bytes.subspan (at, kCharacterBytes), WizardryCharacter::Game::Wizardry1, i, character);
         record.details.push_back (MakeAttributeLine (character.attributes));
-        record.details.push_back (MakeAgeLine (age, exp));
+        record.details.push_back (MakeGoldLine (gold, exp));
 
         awards = (uint16_t) ReadWord (bytes, at + WizardryCharacter::kAwardsAt);
 
@@ -804,16 +804,16 @@ Paragraph WizardryScenario::MakeAttributeLine (std::span<const int> attributes)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  WizardryScenario::MakeAgeLine
+//  WizardryScenario::MakeGoldLine
 //
-//  The age and experience are also in the record's cells.
+//  The gold and experience are also in the record's cells.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-Paragraph WizardryScenario::MakeAgeLine (const std::wstring & age, const std::wstring & experience)
+Paragraph WizardryScenario::MakeGoldLine (const std::wstring & gold, const std::wstring & experience)
 {
-    Paragraph  line = MakeParagraph ({ Run { std::wstring (L"Age") + s_kchNoBreakSpace, false, false, false, RunColor::Muted },
-                                       Run { age, true, false, false, RunColor::Keyword },
+    Paragraph  line = MakeParagraph ({ Run { std::wstring (L"Gold") + s_kchNoBreakSpace, false, false, false, RunColor::Muted },
+                                       Run { gold, true, false, false, RunColor::Keyword },
                                        Run { std::wstring (L"   Exp") + s_kchNoBreakSpace, false, false, false, RunColor::Muted },
                                        Run { experience, true, false, false, RunColor::Keyword } });
 

@@ -328,7 +328,7 @@ void WizardryRoster::ListRoster (std::span<const Byte> bytes, const std::vector<
 
 
     roster->headings    = { L"Name", L"Level", L"Race", L"Class", L"Alignment", L"Status", L"Hit points", L"Age", L"Gold", L"Experience" };
-    roster->notInFields = { 1, 2, 3, 4, 7, 9 };
+    roster->notInFields = { 1, 2, 3, 4, 8, 9 };
 
     for (size_t at = 0; at + kCharacterBytes <= bytes.size(); at += kCharacterBytes)
     {
@@ -373,14 +373,14 @@ void WizardryRoster::ListRoster (std::span<const Byte> bytes, const std::vector<
                                                                   Run { shown, true, false, false, color },
                                                                   Run { L"   HP ", false, false, false, RunColor::Muted },
                                                                   Run { hits, true, false, false, hp },
-                                                                  Run { L"   Gold ", false, false, false, RunColor::Muted },
-                                                                  Run { gold, true, false, false, RunColor::Keyword } }));
+                                                                  Run { L"   Age ", false, false, false, RunColor::Muted },
+                                                                  Run { age, true, false, false, RunColor::Keyword } }));
 
         WizardryCharacter::Decode (bytes.subspan (at, kCharacterBytes), WizardryCharacter::Game::Wizardry5, 0, character);
         record.details.push_back (WizardryScenario::MakeAttributeLine (character.attributes));
-        //  A table has the age and experience in columns, so the gap after them
+        //  A table has the gold and experience in columns, so the gap after them
         //  is one of the runs it omits.
-        line = WizardryScenario::MakeAgeLine (age, exp);
+        line = WizardryScenario::MakeGoldLine (gold, exp);
         line.runs.push_back (Run { L"   " });
         line.cellRuns = (int) line.runs.size();
         line.runs.push_back (Run { std::wstring (L"Marks") + s_kchNoBreakSpace, false, false, false, RunColor::Muted, 0, L"Monsters killed" });
