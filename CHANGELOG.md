@@ -137,6 +137,8 @@ Entries before versioning was introduced use dates only.
   Ultima IV, which could fail to boot though the floppy did.
 - Fix raw writes that started inside a sector, which broke the sector at the
   start of the track.
+- Fix raw writes of 13-sector disks, and of tracks with short sectors, that
+  could start inside a sector or cut bytes from the end of the track.
 - Switch to the tab already open on a folder or disk image when a command
   line, a copied folder, or a shell folder name opens it, instead of adding
   another tab.

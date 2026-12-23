@@ -209,11 +209,15 @@ private:
     static constexpr Byte    s_kPrologFirst   = 0xD5;
     static constexpr Byte    s_kPrologSecond  = 0xAA;
     static constexpr size_t  s_kDataBytes     = 343;      // a 16-sector data field's bytes, with its checksum
+    static constexpr size_t  s_kThirteenBytes = 411;      // a 13-sector data field's bytes, with its checksum
+    static constexpr Byte    s_kThirteenThird = 0xB5;     // the third byte of a 13-sector address field's D5 AA B5 prolog
+    static constexpr size_t  s_kAddressReach  = 64;       // the bytes before a data prolog its address field's prolog is looked for in
+    static constexpr Byte    s_kEpilogFirst   = 0xDE;     // the first byte of a field's DE AA EB epilog
+    static constexpr size_t  s_kEpilogBytes   = 3;        // an epilog's bytes
     static constexpr size_t  s_kGroupBytes    = 200;      // the stretch a group of prologs is counted over
     static constexpr size_t  s_kMarginShare   = 500;      // a fitted track's margin under the longest fit, as a share of the turn
     static constexpr Byte    s_kDataThird     = 0xAD;     // the third byte of a data field's D5 AA AD prolog
     static constexpr size_t  s_kPrologBytes   = 3;        // a prolog's bytes
-    static constexpr size_t  s_kFieldBytes    = 349;      // a 6-and-2 data field: its prolog, 343 bytes, and its epilog
     static constexpr size_t  s_kWeakZeros     = 16;       // the fewest zero bits FitToTurn leaves in a weak-bit run it shortens, and the shortest run written as weak
     static constexpr Byte    s_kWeakFlux      = 0x80;     // a weak-bit run's filler byte: one flux change, then seven cells with none
     static constexpr size_t  s_kSectorBytes   = 16;       // the bytes from a D5 AA that IsOffCenterRead looks for in the tracks beside
@@ -318,6 +322,13 @@ private:
 
     //  Whether a byte is in a sector's data field.
     bool  IsInDataField (size_t at) const;
+
+    //  The bytes between a data prolog and the end of its field's data, on a
+    //  13-sector disk, a 16-sector one, or a track with shorter fields.
+    size_t  GetDataLength (size_t prolog) const;
+
+    //  Whether a data prolog follows a 13-sector disk's address prolog.
+    bool  IsThirteenSectorField (size_t prolog) const;
 
     //  The stream turned to its seam and fitted to a turn of `cells`.
     void  FitAtSeam (size_t cells, size_t bestAt, size_t bestRun, bool sync, bool cutEnd, RawWriteFit & outFit);
