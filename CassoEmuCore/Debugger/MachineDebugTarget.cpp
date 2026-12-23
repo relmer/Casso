@@ -1457,9 +1457,9 @@ const Microcode * MachineDebugTarget::GetInstructionSet() const
 //
 //  The machine's name, its devices' bus registers, the card and ROM file in
 //  each slot that is turned on, the system ROM's file, and each Disk II
-//  card's two drives, with an empty entry for an empty drive. A machine
-//  with no Disk II controller has no drives. An Apple /// in Apple II
-//  emulation is a ][+, with the built-in drive at slot 6's addresses.
+//  card's two drives or the Apple ///'s four, with an empty entry for an empty
+//  drive. A machine with no Disk II controller has no drives. An Apple /// in
+//  Apple II emulation is a ][+, with the built-in drive at slot 6's addresses.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -1469,6 +1469,7 @@ DebugMachineInfo MachineDebugTarget::GetMachineInfo() const
     static constexpr const char  * kEmulatedId = "Apple2Plus";
     const std::wstring           & name        = m_host.GetCurrentMachineName();
     const DiskImageStore         & disks       = m_host.GetDiskStore();
+    const int                      mainDrives  = (m_host.GetRefs().apple3Disk != nullptr) ? Apple3DiskController::kDriveCount : Disk2Controller::kDriveCount;
     DebugMachineInfo               info;
 
 
@@ -1508,7 +1509,7 @@ DebugMachineInfo MachineDebugTarget::GetMachineInfo() const
         return info;
     }
 
-    for (int drive = 0; drive < DiskBayTable::kDriveCount; ++drive)
+    for (int drive = 0; drive < mainDrives; ++drive)
     {
         info.disks.push_back (disks.IsMounted (kDiskSlot, drive) ? disks.GetSourcePath (kDiskSlot, drive) : std::string());
     }
