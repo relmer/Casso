@@ -1,5 +1,6 @@
 #include "Pch.h"
 #include "EmuTests/EmbeddedMachineJson.h"
+#include "GuestSession.h"
 #include "Core/PathResolver.h"
 #include "resource.h"
 
@@ -16,10 +17,13 @@ namespace fs = std::filesystem;
 //  DebuggerOpenScenarioTests
 //
 //  The built Casso, started minimized in a data folder of the test's with
-//  the checkout's ROMs, machines, themes and drive sounds, and with a machine
-//  and boot disk given, so no download or disk picker is offered, opens its
-//  debugger window for the Debug menu's Debugger command. A menu command whose handler case is lost passes every unit
-//  test, as one lost in a merge did.
+//  the checkout's ROMs, and with a machine and boot disk given, opens its
+//  debugger window for the Debug menu's Debugger command. A menu command whose
+//  handler case is lost passes every unit test, as one lost in a merge did.
+//
+//  Casso writes its machine configs, themes and drive sounds to a new data
+//  folder when it starts. The Disk II sounds are a download, so the test's
+//  preferences decline it, and no dialog opens before the machine's window.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -31,6 +35,7 @@ public:
     static constexpr DWORD           kOpenMs  = 10'000;
     static constexpr DWORD           kPollMs  = 50;
     static constexpr const wchar_t * kTitle   = L"ScenarioTest debugger open";
+    static constexpr const char    * kPrefs   = "{ \"audioDownloadConsent\": \"decline\" }";
 
 
     struct Found
@@ -109,8 +114,77 @@ public:
     }
 
 
+    //  The process's exit code, and each of its windows with a title and the
+    //  text in it, for a failure's message.
+    static std::wstring DescribeProcess (HANDLE process, DWORD processId)
+    {
+        struct Search
+        {
+            DWORD         processId = 0;
+            std::wstring  text;
+        };
+
+        Search  search   { processId };
+        DWORD   exitCode = 0;
+
+
+
+        GetExitCodeProcess (process, &exitCode);
+
+        search.text = exitCode == STILL_ACTIVE ? std::wstring (L"Casso is running.") : std::format (L"Casso exited with {}.", exitCode);
+
+        EnumWindows ([] (HWND hwnd, LPARAM param) -> BOOL
+        {
+            Search   & found     = *(Search *) param;
+            DWORD      pid       = 0;
+            wchar_t    text[512] = {};
+
+
+
+            GetWindowThreadProcessId (hwnd, &pid);
+
+            if (pid == found.processId && GetWindowTextW (hwnd, text, (int) std::size (text)) > 0)
+            {
+                found.text += std::format (L" Window: {}.", text);
+
+                EnumChildWindows (hwnd, [] (HWND child, LPARAM childParam) -> BOOL
+                {
+                    wchar_t  childText[512] = {};
+
+
+
+                    if (GetWindowTextW (child, childText, (int) std::size (childText)) > 0)
+                    {
+                        ((Search *) childParam)->text += std::format (L" [{}]", childText);
+                    }
+
+                    return TRUE;
+                }, param);
+            }
+
+            return TRUE;
+        }, (LPARAM) &search);
+
+        return search.text;
+    }
+
+
+    static void WriteFile (const fs::path & path, const char * data, size_t size)
+    {
+        std::ofstream  file (path, std::ios::binary);
+
+
+
+        file.write (data, (std::streamsize) size);
+        file.close();
+
+        Assert::IsFalse (file.fail(), path.c_str());
+    }
+
+
     TEST_METHOD (TheDebuggerCommandOpensTheDebugger)
     {
+        std::vector<Byte>    master  = GuestSession::RequireDos33Master();
         fs::path             exe     = EmbeddedMachineJson::LocateCassoExe();
         fs::path             data    = PathResolver::GetDataFolder();
         fs::path             profile = fs::temp_directory_path() / std::format (L"CassoDebuggerOpen-{}", GetCurrentProcessId());
@@ -121,18 +195,20 @@ public:
         HWND                 main    = nullptr;
         HWND                 opened  = nullptr;
         BOOL                 started = FALSE;
+        std::wstring         state;
 
 
 
         fs::remove_all    (profile);
         fs::create_directories (profile);
 
-        for (const wchar_t * folder : { L"Devices", L"Machines", L"Themes", L"Drive Sounds" })
+        for (const wchar_t * folder : { L"Devices", L"Machines" })
         {
             fs::copy (data / folder, profile / folder, fs::copy_options::recursive);
         }
 
-        fs::copy_file (data / L"Disks" / L"DOS 3.3 System Master.dsk", disk);
+        WriteFile (disk,                        (const char *) master.data(), master.size());
+        WriteFile (profile / L"UserPrefs.json", kPrefs,                       strlen (kPrefs));
 
         startup.dwFlags     = STARTF_USESHOWWINDOW;
         startup.wShowWindow = SW_SHOWMINNOACTIVE;
@@ -151,6 +227,8 @@ public:
             opened = WaitForWindow (process.dwProcessId, L"CassoDebuggerWindow", nullptr, kOpenMs);
         }
 
+        state = DescribeProcess (process.hProcess, process.dwProcessId);
+
         TerminateProcess (process.hProcess, 0);
         WaitForSingleObject (process.hProcess, kOpenMs);
         CloseHandle (process.hProcess);
@@ -159,7 +237,7 @@ public:
         std::error_code  ignored;
         fs::remove_all (profile, ignored);
 
-        Assert::IsNotNull (main,   L"the machine's window opens");
-        Assert::IsNotNull (opened, L"the Debugger command opens the debugger");
+        Assert::IsNotNull (main,   (L"the machine's window opens. " + state).c_str());
+        Assert::IsNotNull (opened, (L"the Debugger command opens the debugger. " + state).c_str());
     }
 };
