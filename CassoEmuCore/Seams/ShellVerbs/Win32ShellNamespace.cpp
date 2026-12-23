@@ -745,8 +745,8 @@ HRESULT Win32ShellNamespace::ListNavigationRoots (std::vector<IShellItemVerbs::S
 
         if (SUCCEEDED (hrItem))
         {
-            entry.isNetwork   = id == s_kNetworkId;
-            entry.isLibraries  = id == s_kLibrariesId;
+            entry.isNetwork    = std::wstring_view (id) == s_kNetworkId;
+            entry.isLibraries  = std::wstring_view (id) == s_kLibrariesId;
             entry.shownByShell = false;
             outRoots.push_back (std::move (entry));
         }

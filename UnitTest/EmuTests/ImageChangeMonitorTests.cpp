@@ -74,7 +74,7 @@ public:
             io.files[kWozPath]  = Woz35Builder::Build (std::vector<Byte> (kDiskBytes, kOldMark));
             io.stamps[kWozPath] = FileStamp { io.files[kWozPath].size(), 1 };
 
-            if (device == kpszSider10Device)
+            if (std::string_view (device) == kpszSider10Device)
             {
                 io.files[kPath]  = std::vector<Byte> (BlockDeviceMedia::kSider10MbBlocks * kBlock, 0);
                 io.stamps[kPath] = FileStamp { io.files[kPath].size(), 1 };
@@ -374,7 +374,7 @@ public:
     {
         Rig                rig     (kpszLironCardDevice, kpszUniDisk35Device, path);
         std::wstring       error;
-        std::vector<Byte>  changed = (path == kWozPath) ? Woz35Builder::Build (std::vector<Byte> (kDiskBytes, kNewMark)) : std::vector<Byte> (kDiskBytes, kNewMark);
+        std::vector<Byte>  changed = (std::string_view (path) == kWozPath) ? Woz35Builder::Build (std::vector<Byte> (kDiskBytes, kNewMark)) : std::vector<Byte> (kDiskBytes, kNewMark);
 
 
 
