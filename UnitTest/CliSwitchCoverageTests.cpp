@@ -253,8 +253,8 @@ namespace CliSwitchCoverageTests
               "--warnings-as-errors is read" },
 
             { "ld65", "color", { "CassoCli", "ld65", "p.o", "-t", "none", "--color", "on" },
-              [] (const CommandLineOptions & o) { return o.parseVerdict == CommandLineOptions::ParseVerdict::Clean; },
-              "--color is accepted" },
+              [] (const CommandLineOptions & o) { return o.messageColor == CommandLineOptions::MessageColor::On; },
+              "--color is read" },
 
             { "ld65", "module-id", { "CassoCli", "ld65", "p.o", "-t", "none", "--module-id", "7" },
               [] (const CommandLineOptions & o) { return o.parseVerdict == CommandLineOptions::ParseVerdict::Clean; },
@@ -439,9 +439,9 @@ namespace CliSwitchCoverageTests
               [] (const CommandLineOptions & o) { return o.parseVerdict == CommandLineOptions::ParseVerdict::Clean; },
               "--debug is accepted" },
 
-            { "ca65", "color", { "CassoCli", "ca65", "p.s", "--color", "auto" },
-              [] (const CommandLineOptions & o) { return o.parseVerdict == CommandLineOptions::ParseVerdict::Clean; },
-              "--color is accepted" },
+            { "ca65", "color", { "CassoCli", "ca65", "p.s", "--color", "on" },
+              [] (const CommandLineOptions & o) { return o.messageColor == CommandLineOptions::MessageColor::On; },
+              "--color is read" },
 
             { "ca65", "cpu", { "CassoCli", "ca65", "p.s", "--cpu", "65c02" },
               [] (const CommandLineOptions & o) { return o.ca65.cpu == "65c02"; },
@@ -1140,8 +1140,8 @@ namespace CliSwitchCoverageTests
               "--print-target-path is read" },
 
             { "cl65", "color", { "CassoCli", "cl65", "p.s", "--color", "off" },
-              [] (const CommandLineOptions & o) { return o.parseVerdict == CommandLineOptions::ParseVerdict::Clean; },
-              "--color is accepted" },
+              [] (const CommandLineOptions & o) { return o.messageColor == CommandLineOptions::MessageColor::Off; },
+              "--color is read" },
 
             { "cl65", "module-id", { "CassoCli", "cl65", "p.s", "--module-id", "7" },
               [] (const CommandLineOptions & o) { return o.parseVerdict == CommandLineOptions::ParseVerdict::Clean; },

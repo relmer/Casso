@@ -879,12 +879,13 @@ These options change the listing, the warnings and the checks, as in `ca65`:
 | `-W <level>` | | Set the warning level: 0 for the important ones only, 1 (the default), or 2 for all. |
 | | `--warn-align-waste` | Warn about the bytes `.align` adds. |
 | | `--relax-checks` | Allow an address that may not fit its operand, a branch to another file or segment, and a `JMP` pointer that crosses a page. |
+| | `--color <mode>` | Color the messages: `on`, `off`, or `auto`. The default is `auto`, which is on only in a terminal. |
 
 A warning in a macro is reported for each use of the macro, at the line of the
 use. A `note:` line after it has the line in the macro.
 
 These `ca65` options are accepted and have no effect, so a build script that
-has them works: `-s` (`--smart`), `-mm near` (`--memory-model`), `--color`,
+has them works: `-s` (`--smart`), `-mm near` (`--memory-model`),
 `--large-alignment`, `--no-utf8`, and `-d` (`--debug`). A target other than the
 three in the table is an error.
 
@@ -977,12 +978,13 @@ each other's symbols.
 | | `--large-alignment` | Do not warn about a segment with a large alignment. |
 | | `--warn-align-waste` | Warn about the bytes added to align a module's part of a segment. |
 | | `--warnings-as-errors` | Treat warnings as errors. No file is written when there is a warning. |
+| | `--color <mode>` | Color the messages: `on`, `off`, or `auto`. The default is `auto`, which is on only in a terminal. |
 | `-v` | | Verbose: a link summary on stderr. |
 | `-h` | `--help` | Print the help. |
 | `-V` | `--version` | Print the version. |
 
-These `ld65` options are accepted and have no effect: `--color`, `--module-id`,
-and `--no-utf8`.
+These `ld65` options are accepted and have no effect: `--module-id` and
+`--no-utf8`.
 
 These options are Casso's:
 
@@ -1053,14 +1055,14 @@ linked last. A program that doesn't use one links without it.
 | `-D <name>[=<value>]` | `--asm-define` | Define a symbol for the assembler. |
 | `-I <folder>` | `--asm-include-dir`, `--include-dir` | Add a folder to search for included files. |
 | | `--no-target-lib` | Do not link the target's library. |
-| | `--warn-align-waste`, `--warnings-as-errors` | These are for both steps. |
+| | `--warn-align-waste`, `--warnings-as-errors`, `--color` | These are for both steps. |
 | | `--list-targets` | Print the targets. |
 | | `--print-target-path` | Print the target folder of the cc65 installation in `CC65_HOME`. |
 | `-Wa <options>` | `--asm-args` | Options for the assembler, with commas between them. |
 | `-Wl <options>` | `--ld-args` | Options for the linker, with commas between them. |
 
-These `cl65` options are accepted and have no effect: `--color`, `--no-utf8`,
-`-d` (`--debug`), and the options for o65 files: `--module-id`, `--o65-model`,
+These `cl65` options are accepted and have no effect: `--no-utf8`, `-d`
+(`--debug`), and the options for o65 files: `--module-id`, `--o65-model`,
 `--bss-label`, `--code-label`, `--data-label`, and `--zeropage-label`.
 
 The options of cc65's C compiler are errors. So is `--module`, which makes an

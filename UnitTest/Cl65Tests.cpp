@@ -153,6 +153,25 @@ namespace Cl65Tests
 
 
 
+        TEST_METHOD (TheMessageColorIsAutoUnlessAnOptionSetsIt)
+        {
+            using Color = CommandLineOptions::MessageColor;
+
+            for (const char * command : { "ca65", "ld65", "cl65" })
+            {
+                std::string  input = std::string (command) == "ld65" ? "a.o" : "a.s";
+
+                Assert::IsTrue (Parse (command, { input, "-t", "none" }).messageColor                                    == Color::Auto);
+                Assert::IsTrue (Parse (command, { input, "-t", "none", "--color", "on" }).messageColor                   == Color::On);
+                Assert::IsTrue (Parse (command, { input, "-t", "none", "--color", "true" }).messageColor                 == Color::On);
+                Assert::IsTrue (Parse (command, { input, "-t", "none", "--color", "off" }).messageColor                  == Color::Off);
+                Assert::IsTrue (Parse (command, { input, "-t", "none", "--color", "false" }).messageColor                == Color::Off);
+                Assert::IsTrue (Parse (command, { input, "-t", "none", "--color", "on", "--color", "auto" }).messageColor == Color::Auto);
+            }
+        }
+
+
+
         TEST_METHOD (RunBuildsCa65SourceAsCl65Does)
         {
             CommandLineOptions  plain  = Parse ("run", { "a.s", "--ca65", "--load", "$4000" });

@@ -123,7 +123,7 @@ HRESULT AssemblerMode::Run (const CommandLineOptions & options, int & exitCode,
 
     if (!hasInput)
     {
-        std::cerr << "Error: No input file specified\n";
+        CliOutput::PrintMessage ("Error: No input file specified\n");
     }
 
     CBREx (hasInput, E_INVALIDARG);
@@ -240,7 +240,7 @@ void AssemblerMode::ReportSinkDiagnostics (const ArtifactSink & sink)
 
     if (!said.empty())
     {
-        std::cerr << said;
+        CliOutput::PrintMessage (said);
     }
 
     return;
@@ -286,9 +286,8 @@ HRESULT AssemblerMode::RefuseUnusableOutputRequest (const CommandLineOptions & o
     //  the option's author could not have seen.
     if (several && namedOnce)
     {
-        CliOutput::PrintLine (stderr,
-                              "Error: this source produces {} outputs and a single name was given for them",
-                              result.savePoints.size());
+        CliOutput::PrintMessage (std::format ("Error: this source produces {} outputs and a single name was given for them\n",
+                                              result.savePoints.size()));
         usable = false;
     }
 
@@ -304,11 +303,9 @@ HRESULT AssemblerMode::RefuseUnusableOutputRequest (const CommandLineOptions & o
 
     if (typedHere && options.imagePath.empty())
     {
-        CliOutput::PrintLine (stderr,
-                              "Error: the source sets a filesystem file type, and no disk image was given");
-        CliOutput::PrintLine (stderr,
-                              "       add {}{}disk <image>, or remove the directive",
-                              options.flagPrefix, options.flagPrefix == '/' ? "" : "-");
+        CliOutput::PrintMessage ("Error: the source sets a filesystem file type, and no disk image was given\n");
+        CliOutput::PrintMessage (std::format ("       add {}{}disk <image>, or remove the directive\n",
+                                              options.flagPrefix, options.flagPrefix == '/' ? "" : "-"));
         usable = false;
     }
 

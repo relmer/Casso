@@ -1602,6 +1602,9 @@
     <ClCompile Include="Cli\HostFile.cpp" />
     <ClCompile Include="Cli\CliMain.cpp" />
     <ClCompile Include="Cli\CliOutput.cpp" />
+    <ClCompile Include="Cli\MessageColorizer.cpp" />
+    <ClCompile Include="Cli\MessageColorScope.cpp" />
+    <ClCompile Include="Cli\Win32ErrorConsole.cpp" />
     <ClCompile Include="Machines\Apple2\Common\BlockBootBuilder.cpp" />
     <ClCompile Include="Machines\Apple2\Common\DirectBootBuilder.cpp" />
     <ClCompile Include="Machines\Apple2\Common\Dos33Skeleton.cpp" />
@@ -3258,6 +3261,10 @@
     <ClInclude Include="Cli\HostFile.h" />
     <ClInclude Include="Cli\CliMain.h" />
     <ClInclude Include="Cli\CliOutput.h" />
+    <ClInclude Include="Cli\IErrorConsole.h" />
+    <ClInclude Include="Cli\MessageColorizer.h" />
+    <ClInclude Include="Cli\MessageColorScope.h" />
+    <ClInclude Include="Cli\Win32ErrorConsole.h" />
     <ClInclude Include="Machines\Apple2\Common\BlockBootBuilder.h" />
     <ClInclude Include="Machines\Apple2\Common\DirectBootBuilder.h" />
     <ClInclude Include="Machines\Apple2\Common\Dos33Skeleton.h" />

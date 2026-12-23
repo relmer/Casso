@@ -39,7 +39,7 @@ static constexpr CommandLineParser::Ld65Option  s_kLd65Options[] =
     { "",      "large-alignment", "",              CommandLineParser::FlagCategory::General,       "Do not warn about a segment with a large alignment" },
     { "",      "warn-align-waste", "",             CommandLineParser::FlagCategory::General,       "Warn about the bytes added to align a module's part of a segment" },
     { "",      "warnings-as-errors", "",           CommandLineParser::FlagCategory::General,       "Treat warnings as errors" },
-    { "",      "color",        "<mode>",           CommandLineParser::FlagCategory::General,       "Accepted, with no effect: on, off, or auto. Messages have no color" },
+    { "",      "color",        "<mode>",           CommandLineParser::FlagCategory::General,       "Color the messages: on, off, or auto (default: auto, which is on only in a terminal)" },
     { "",      "module-id",    "<number>",         CommandLineParser::FlagCategory::General,       "Accepted, with no effect: it is for o65 files" },
     { "",      "no-utf8",      "",                 CommandLineParser::FlagCategory::General,       "Accepted, with no effect: messages are plain text" },
     { "v",     "",             "",                 CommandLineParser::FlagCategory::General,       "Verbose: a link summary on stderr" },
@@ -307,7 +307,7 @@ void CommandLineParser::ApplyLd65Option (const std::string & name, const std::st
     }
     else if (name == "color")
     {
-        CheckColorMode (value, options);
+        ReadMessageColor (value, options);
     }
     else if (name == "module-id")
     {

@@ -58,6 +58,7 @@ struct CommandLineOptions
 {
     enum class Subcommand    { None, Run, Help, Version, As65, Merlin, Ca65, Ld65, Cl65, Ar65, Od65, Disk, Debug, Mcp, Basic, Disasm };
     enum class CpuTarget     { M6502, M65C02 };
+    enum class MessageColor  { Auto, On, Off };
 
     //  What the parser made of the command line itself, apart from anything
     //  the assembler, the emulator or a disk found afterwards.
@@ -283,6 +284,7 @@ struct CommandLineOptions
     bool          generateListing = false;
     bool          listingToStdout = false;
     WarningMode   warningMode     = WarningMode::Warn;
+    MessageColor  messageColor    = MessageColor::Auto;     // of ca65, ld65, and cl65
     bool          showVersion     = false;
     bool          showHelp        = false;
 

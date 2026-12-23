@@ -210,9 +210,13 @@ Different:
 - **A level that is not a number** is an error. ca65 reads it as 0.
 - **Accepted with no effect**: `-s` (65816 only), `--large-alignment` (the
   condition for ca65's warning is never true), `--no-utf8`
-  (Casso's messages are ASCII), `--color` with `on`, `true`, `off`, `false` or
-  `auto` (Casso's messages have no color), and `-d` (it prints ca65's internal
-  tables).
+  (Casso's messages are ASCII), and `-d` (it prints ca65's internal tables).
+- **`--color`**: ca65 and ld65 print the severity in bright red for an error,
+  yellow (`ESC[93m`) for a warning and cyan (`ESC[36m`) for a note, a name in
+  quotes in bright green, and the rest of the line in bright white, with a reset
+  at the end. cl65 passes the option to both. Errors in the command line, and
+  all messages of cl65, ar65 and od65, have no color. ar65 and od65 have no
+  `--color`. No environment variable, such as `NO_COLOR`, has an effect.
 - **cl65**: `--warn-align-waste` and `--warnings-as-errors` are for both steps.
 - **`--warnings-as-errors`**: each tool prints its warnings, and then an error.
   It doesn't write a file. The exit code is 3, as for other errors.
@@ -275,6 +279,10 @@ Found by comparing against the real assembler over the fixtures, cc65's
   largest unit of the a2d desktop needs 15 million tokens.
 - **An absolute path in `.include`** is opened as it is. ca65 puts the folder
   of the source before it.
+- **`--color auto`** depends on the error stream, where the messages are. ca65
+  and ld65 have no color when standard output is a file or a pipe, too.
+- **A name in a message**: only a name in quotes is green. Some of Casso's
+  messages have a name with no quotes, after a colon, and it is white.
 
 These were different and are now the same: a warning in a macro for each use,
 at the line of the use and with a note for each line of the macros, the lines

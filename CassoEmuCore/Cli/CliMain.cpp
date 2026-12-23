@@ -15,7 +15,9 @@
 #include "DiskCommand.h"
 #include "Cli/McpMode.h"
 #include "MerlinMode.h"
+#include "MessageColorScope.h"
 #include "RunMode.h"
+#include "Win32ErrorConsole.h"
 #include "CliMain.h"
 
 
@@ -55,9 +57,11 @@
 
 int CliMain (int argc, char * argv[])
 {
-    CommandLineOptions  options  = CommandLine::Parse (argc, argv);
-    HRESULT             hr       = S_OK;
-    int                 exitCode = 0;
+    CommandLineOptions                options  = CommandLine::Parse (argc, argv);
+    HRESULT                           hr       = S_OK;
+    int                               exitCode = 0;
+    Win32ErrorConsole                 errorConsole;
+    std::optional<MessageColorScope>  messageColor;
 
 
 
@@ -246,14 +250,20 @@ int CliMain (int argc, char * argv[])
     {
         Ca65Mode  mode;
 
+        messageColor.emplace (options.messageColor, errorConsole);
+
         hr = mode.Run (options, exitCode);
     }
     else if (options.subcommand == CommandLineOptions::Subcommand::Ld65)
     {
+        messageColor.emplace (options.messageColor, errorConsole);
+
         hr = Ld65Mode::Run (options, exitCode);
     }
     else if (options.subcommand == CommandLineOptions::Subcommand::Cl65)
     {
+        messageColor.emplace (options.messageColor, errorConsole);
+
         hr = Cl65Mode::Run (options, exitCode);
     }
     else if (options.subcommand == CommandLineOptions::Subcommand::Ar65)

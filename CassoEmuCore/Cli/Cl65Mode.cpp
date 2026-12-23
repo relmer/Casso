@@ -4,6 +4,7 @@
 #include "As65ExitStatus.h"
 #include "Ca65Mode.h"
 #include "Cc65EnvironmentReader.h"
+#include "CliOutput.h"
 #include "CommandLineParser.h"
 
 
@@ -31,7 +32,7 @@ HRESULT Cl65Mode::Run (const CommandLineOptions & options, int & exitCode)
 
     hr = Run (options, host, nullptr, exitCode, messages);
 
-    std::cerr << messages;
+    CliOutput::PrintMessage (messages);
 
     return hr;
 }

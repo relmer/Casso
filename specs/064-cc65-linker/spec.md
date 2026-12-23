@@ -406,9 +406,14 @@ output.
 #### Options of every command
 
 - **FR-038**: Every option of the real tools MUST be accepted, except those of
-  the C compiler, `--module`, and `@file`. An option for o65 files or for the
-  format of messages has no effect. `--color` takes ca65's values, and another
-  value is an error.
+  the C compiler, `--module`, and `@file`. An option for o65 files, and
+  `--no-utf8`, have no effect.
+- **FR-039**: `--color` MUST color the messages of `ca65`, `ld65` and `cl65`
+  with the colors of the real tools: always for `on` and `true`, never for
+  `off` and `false`, and for `auto`, the default, only when the error stream is
+  a terminal. Another value is an error. The messages of `ar65`, `od65` and the
+  other commands have no color. A file that a command writes has no escape
+  sequences.
 
 #### General
 

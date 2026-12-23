@@ -632,8 +632,17 @@ namespace CommandLineTests
 
         TEST_METHOD (EveryCl65Option_IsOnItsPageOrAnError)
         {
-            std::string  page  = DialectHelp::ComposeCl65OptionLines ('-');
-            int          count = 0;
+            const std::vector<std::string>  expected =
+            {
+                "-O", "--static-locals", "-E", "-S", "--add-source", "-W", "--cc-args", "--signed-chars", "--register-vars", "--all-cdecl",
+                "--bss-name", "--check-stack", "--code-name", "--codesize", "--data-name", "--register-space", "--rodata-name", "--standard",
+                "--zeropage-name", "--module",
+            };
+
+            std::string               page = DialectHelp::ComposeCl65OptionLines ('-');
+            std::vector<std::string>  errors;
+
+
 
             for (const CommandLineParser::Cl65Option & each : CommandLineParser::GetCl65Options())
             {
@@ -644,7 +653,7 @@ namespace CommandLineTests
                 if (isError)
                 {
                     Assert::IsTrue (opts.refusalMessage.starts_with ("Error: " + word + " is not supported\n"), Widen (word).c_str());
-                    count++;
+                    errors.push_back (word);
                 }
                 else
                 {
@@ -653,7 +662,7 @@ namespace CommandLineTests
                 }
             }
 
-            Assert::IsTrue (count > 0, L"The table has the options that are errors");
+            Assert::IsTrue (errors == expected, L"The options that are errors");
         }
 
         TEST_METHOD (EveryLd65Option_IsDescribedOnItsPage)

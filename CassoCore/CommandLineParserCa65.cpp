@@ -15,7 +15,7 @@ static constexpr CommandLineParser::Ca65LongOption  s_kCa65LongOptions[] =
 {
     { "auto-import",        "U",     "",          "" },
     { "bin-include-dir",    nullptr, "<folder>",  "Add a folder to search for .incbin files" },
-    { "color",              nullptr, "<mode>",    "Accepted, with no effect: on, off, or auto. Messages have no color" },
+    { "color",              nullptr, "<mode>",    "Color the messages: on, off, or auto (default: auto, which is on only in a terminal)" },
     { "cpu",                nullptr, "<cpu>",     "Set the processor: 6502, 6502X, 65SC02 or 65C02" },
     { "create-dep",         nullptr, "<file>",    "Write the object file's source files to <file>, for make" },
     { "create-full-dep",    nullptr, "<file>",    "Same as --create-dep" },
@@ -43,8 +43,7 @@ static constexpr CommandLineParser::Ca65LongOption  s_kCa65LongOptions[] =
     { "warnings-as-errors", nullptr, "",          "Treat warnings as errors" },
 };
 
-static constexpr std::string_view  s_kCa65Targets[]    = { "none", "apple2", "apple2enh" };
-static constexpr std::string_view  s_kCa65ColorModes[] = { "on", "true", "off", "false", "auto" };
+static constexpr std::string_view  s_kCa65Targets[] = { "none", "apple2", "apple2enh" };
 
 
 
@@ -329,7 +328,7 @@ void CommandLineParser::ApplyCa65Option (const std::string & name, const std::st
     }
     else if (name == "color")
     {
-        CheckColorMode (value, options);
+        ReadMessageColor (value, options);
     }
     else if (name == "create-dep")
     {
@@ -400,15 +399,27 @@ void CommandLineParser::ApplyCa65Option (const std::string & name, const std::st
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  CommandLineParser::CheckColorMode
+//  CommandLineParser::ReadMessageColor
 //
 //  ca65, ld65, and cl65 have the same values.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void CommandLineParser::CheckColorMode (const std::string & value, CommandLineOptions & options)
+void CommandLineParser::ReadMessageColor (const std::string & value, CommandLineOptions & options)
 {
-    if (std::ranges::find (s_kCa65ColorModes, std::string_view (value)) == std::end (s_kCa65ColorModes))
+    if (value == "on" || value == "true")
+    {
+        options.messageColor = CommandLineOptions::MessageColor::On;
+    }
+    else if (value == "off" || value == "false")
+    {
+        options.messageColor = CommandLineOptions::MessageColor::Off;
+    }
+    else if (value == "auto")
+    {
+        options.messageColor = CommandLineOptions::MessageColor::Auto;
+    }
+    else
     {
         RefuseCa65Value ("--color", value, "use on, off, or auto", options);
     }

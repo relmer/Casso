@@ -55,7 +55,7 @@ static constexpr CommandLineParser::Cl65Option  s_kCl65Options[] =
     { { "",    "warnings-as-errors",  "",                 Category::General,       "Treat warnings as errors" }, Cl65Use::Both, "warnings-as-errors" },
     { { "",    "list-targets",        "",                 Category::General,       "Print the targets" }, Cl65Use::Cl65, "list-targets" },
     { { "",    "print-target-path",   "",                 Category::General,       "Print the target folder of the cc65 installation" }, Cl65Use::Cl65, "print-target-path" },
-    { { "",    "color",               "<mode>",           Category::General,       "Accepted, with no effect: on, off, or auto. Messages have no color" }, Cl65Use::Assembler, "color" },
+    { { "",    "color",               "<mode>",           Category::General,       "Color the messages: on, off, or auto (default: auto, which is on only in a terminal)" }, Cl65Use::Assembler, "color" },
     { { "",    "no-utf8",             "",                 Category::General,       "Accepted, with no effect: messages are plain text" }, Cl65Use::Nothing, "" },
     { { "d",   "debug",               "",                 Category::General,       "Accepted, with no effect: cl65 prints the commands it runs" }, Cl65Use::Nothing, "" },
     { { "",    "module-id",           "<number>",         Category::General,       "Accepted, with no effect: it is for o65 files" }, Cl65Use::Linker, "module-id" },

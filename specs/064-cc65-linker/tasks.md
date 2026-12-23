@@ -136,6 +136,10 @@
 - [x] T073 Add an entry to the file table for each time a file is included, and match ca65's paths and search order, in `CassoCore/Ca65Files.cpp` and `CassoCore/Ca65ObjectBuilder.cpp` (FR-033)
 - [x] T074 Compare with the real tools over a2d, msbasic, fs2, dos33fsprogs and ADTPro, with their options
 
+## Phase 15: Color in the messages
+
+- [x] T075 Color the messages of `ca65`, `ld65` and `cl65` with `CassoEmuCore/Cli/MessageColorizer.cpp` and `CassoEmuCore/Cli/MessageColorScope.cpp`, and add `UnitTest/MessageColorTests.cpp` (FR-039)
+
 ## Dependencies
 
 - Phase 2 blocks everything.

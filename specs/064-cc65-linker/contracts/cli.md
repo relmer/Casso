@@ -19,7 +19,8 @@ As in 023's options commit, with these changes:
 | `-S`, `--pagelength`, `--warn-align-waste` | As in ca65 |
 | `--cpu 6502X` | Undocumented NMOS opcodes |
 | `--create-dep <file>`, `--create-full-dep <file>` | A file for `make` |
-| `--color <mode>`, `-d`, `--debug` | Accepted, with no effect |
+| `--color <mode>` | Color the messages: `on`, `off`, or `auto` |
+| `-d`, `--debug` | Accepted, with no effect |
 | `--start-addr`, `--dos-bin`, `--flat`, `--disk` and the disk options | Removed. They are on `ld65` and `cl65` |
 
 ## `CassoCli ld65 [options] <objects and libraries>`
@@ -42,7 +43,8 @@ As in 023's options commit, with these changes:
 | `--start-group`, `--end-group` | Library group |
 | `--allow-multiple-definition` | Use the first definition of a symbol |
 | `--large-alignment`, `--warn-align-waste`, `--warnings-as-errors` | Warnings, as in ld65 |
-| `--color <mode>`, `--module-id <number>`, `--no-utf8` | Accepted, with no effect |
+| `--color <mode>` | Color the messages: `on`, `off`, or `auto` |
+| `--module-id <number>`, `--no-utf8` | Accepted, with no effect |
 | `-v`, `-vm`, `-h`, `--help`, `-V`, `--version` | As in ld65 |
 | `--dos-bin`, `--flat`, `--disk`, `--as`, `--type`, `--startup`, `--on-change` | Casso's output options |
 
@@ -61,7 +63,8 @@ With no `-C` and no `-t`: an error.
 | `--create-dep`, `--create-full-dep` | Passed to the assembler |
 | `--warn-align-waste`, `--warnings-as-errors` | Passed to the assembler and the linker |
 | `--list-targets`, `--print-target-path` | Print the targets, or the target folder |
-| `--color`, `--no-utf8`, `-d`, `--module-id`, `--o65-model`, `--bss-label`, `--code-label`, `--data-label`, `--zeropage-label` | Accepted, with no effect |
+| `--color <mode>` | Color the messages of both steps: `on`, `off`, or `auto` |
+| `--no-utf8`, `-d`, `--module-id`, `--o65-model`, `--bss-label`, `--code-label`, `--data-label`, `--zeropage-label` | Accepted, with no effect |
 | Casso's output options | As on `ld65` |
 
 With no `-t` and no `-C`: `-t apple2 -C apple2-asm.cfg`. A `.c` source or an

@@ -223,7 +223,7 @@ HRESULT ArtifactSink::WriteText (const std::string & path, const std::string & t
     file.close();
 
     isOk = !file.fail();
-    CBRFEx (isOk, HRESULT_FROM_WIN32 (ERROR_WRITE_FAULT), std::cerr << "Error: Cannot write file: " << path << "\n");
+    CBRFEx (isOk, HRESULT_FROM_WIN32 (ERROR_WRITE_FAULT), CliOutput::PrintMessage ("Error: Cannot write file: " + path + "\n"));
 
 Error:
     return hr;
@@ -440,10 +440,9 @@ HRESULT ArtifactWriter::WriteBinary (const AssemblyResult & result,
 
         if (!fitsDos)
         {
-            CliOutput::PrintLine (stderr,
-                                  "Error: {} bytes is too large for a DOS 3.3 binary (limit {})",
-                                  spanBytes,
-                                  OutputFormats::kMaxDosBinaryLength);
+            CliOutput::PrintMessage (std::format ("Error: {} bytes is too large for a DOS 3.3 binary (limit {})\n",
+                                                  spanBytes,
+                                                  OutputFormats::kMaxDosBinaryLength));
             reported = true;
         }
     }
@@ -479,7 +478,7 @@ Error:
     // twice.
     if (FAILED (hr) && !reported)
     {
-        std::cerr << "Error: Cannot write output file: " << options.outputFile << "\n";
+        CliOutput::PrintMessage ("Error: Cannot write output file: " + options.outputFile + "\n");
     }
 
     return hr;
@@ -538,7 +537,7 @@ HRESULT ArtifactWriter::WriteListing (const AssemblyResult & result,
 
         if (!isOpen)
         {
-            std::cerr << "Error: Cannot write listing file: " << path << "\n";
+            CliOutput::PrintMessage ("Error: Cannot write listing file: " + path + "\n");
         }
 
         CBR (isOpen);
@@ -649,7 +648,7 @@ HRESULT ArtifactWriter::WriteDebugInfo (const AssemblyResult & result,
     isOpen = dbgFile.is_open();
     if (!isOpen)
     {
-        std::cerr << "Error: Cannot write debug file: " << debugFile << "\n";
+        CliOutput::PrintMessage ("Error: Cannot write debug file: " + debugFile + "\n");
     }
 
     CBR (isOpen);

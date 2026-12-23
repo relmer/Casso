@@ -160,7 +160,7 @@ SourceAssembler::Result SourceAssembler::Assemble (const std::string & inputFile
 
     if (!gotIt)
     {
-        std::cerr << "Error: cannot read input file: " << inputFile << "\n";
+        CliOutput::PrintMessage ("Error: cannot read input file: " + inputFile + "\n");
         ar.ok = false;
     }
     else
@@ -198,12 +198,12 @@ void SourceAssembler::ReportDiagnostics (const SourceAssembler::Result & ar)
     // file stops being attributed to the top-level source.
     for (const auto & w : ar.result.warnings)
     {
-        CliOutput::PrintLine (stderr, "{}", DiagnosticFormatter::Format (w, ar.inputFile, DiagnosticSeverity::Warning));
+        CliOutput::PrintMessage (DiagnosticFormatter::Format (w, ar.inputFile, DiagnosticSeverity::Warning) + "\n");
     }
 
     for (const auto & e : ar.result.errors)
     {
-        CliOutput::PrintLine (stderr, "{}", DiagnosticFormatter::Format (e, ar.inputFile, DiagnosticSeverity::Error));
+        CliOutput::PrintMessage (DiagnosticFormatter::Format (e, ar.inputFile, DiagnosticSeverity::Error) + "\n");
     }
 
     //  A COUNT ONLY WHEN THERE IS SOMETHING TO COUNT. `CassoCli as65 joij`
