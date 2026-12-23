@@ -2,9 +2,9 @@
 
 #include "EhmTestHelper.h"
 #include "FixtureProvider.h"
+#include "GuestRun.h"
 #include "GuestSession.h"
-#include "KeystrokeInjector.h"
-#include "MachineIdle.h"
+#include "SharedBoot.h"
 #include "TestMachine.h"
 #include "Core/TextEncoding.h"
 #include "Devices/Disk/DiskImageStore.h"
@@ -30,7 +30,9 @@ namespace fs = std::filesystem;
 //  CiderPress II's DOS 3.2 disks, read by Casso and compared with the files
 //  CiderPress II extracts from them. The disks come from
 //  scripts/FetchCiderPressTestFiles.ps1, and its -Extract switch writes
-//  CiderPress II's extraction; each test is skipped when either is absent.
+//  CiderPress II's extraction; a test fails when what it reads is absent.
+//
+//  The tests that boot DOS 3.2.1 on a ][ plus use one guest.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -111,26 +113,30 @@ public:
         return true;
     }
 
-    static bool OpenImage (const std::string & image, std::vector<Byte> & outSectors)
+    static std::vector<Byte> RequireFile (const std::string & image)
     {
-        FixtureProvider     fixtures;
-        std::vector<Byte>   bytes;
+        FixtureProvider    fixtures;
+        std::vector<Byte>  bytes;
+        HRESULT            hrOpen = fixtures.OpenFixture (std::string (kRoot) + "/" + image, bytes);
+
+
+
+        Assert::IsTrue (SUCCEEDED (hrOpen), std::format (L"{} is not on this machine; run scripts/FetchCiderPressTestFiles.ps1", TextEncoding::Utf8ToWide (image)).c_str());
+
+        return bytes;
+    }
+
+
+    static std::vector<Byte> RequireSectors (const std::string & image)
+    {
+        std::vector<Byte>   sectors;
         SectorDecodeReport  report;
         std::string         damaged;
-        HRESULT             hrOpen = S_OK;
-        int                 track  = 0;
+        int                 track   = 0;
 
 
 
-        hrOpen = fixtures.OpenFixture (std::string (kRoot) + "/" + image, bytes);
-
-        if (FAILED (hrOpen))
-        {
-            Logger::WriteMessage (std::format ("SKIPPED: {} is not on this machine; run scripts/FetchCiderPressTestFiles.ps1\n", image).c_str());
-            return false;
-        }
-
-        AssertSucceeded (VolumeImage::Load (bytes, image, outSectors, report));
+        AssertSucceeded (VolumeImage::Load (RequireFile (image), image, sectors, report));
 
         for (track = 0; track < report.GetTrackCount(); track++)
         {
@@ -142,13 +148,14 @@ public:
 
         Assert::IsTrue (damaged.empty(), TextEncoding::Utf8ToWide (damaged).c_str());
 
-        return true;
+        return sectors;
     }
+
 
     static void CompareWithExtraction (const std::string & image)
     {
         FixtureProvider           fixtures;
-        std::vector<Byte>         sectors;
+        std::vector<Byte>         sectors   = RequireSectors (image);
         std::unique_ptr<IVolume>  volume;
         Dos33Geometry             geometry;
         VolumeListing             listing;
@@ -158,16 +165,7 @@ public:
 
 
 
-        if (!OpenImage (image, sectors))
-        {
-            return;
-        }
-
-        if (!fs::exists (extracted))
-        {
-            Logger::WriteMessage ("SKIPPED: CiderPress II's extraction is absent; run scripts/FetchCiderPressTestFiles.ps1 -Extract\n");
-            return;
-        }
+        Assert::IsTrue (fs::exists (extracted), L"CiderPress II's extraction is absent; run scripts/FetchCiderPressTestFiles.ps1 -Extract");
 
         Assert::AreEqual (ThirteenSectorCodec::kImageByteSize, sectors.size());
         Assert::IsTrue (Dos33Geometry::TryDetect (sectors, geometry));
@@ -230,17 +228,12 @@ public:
 
     static void ExpectInitializedVolume (const std::string & image, size_t entries, uint32_t freeSectors)
     {
-        std::vector<Byte>         sectors;
+        std::vector<Byte>         sectors = RequireSectors (image);
         std::unique_ptr<IVolume>  volume;
         VolumeListing             listing;
         VolumeIntegrityReport     report;
 
 
-
-        if (!OpenImage (image, sectors))
-        {
-            return;
-        }
 
         Assert::IsTrue (VolumeImage::DetectFilesystem (sectors) == VolumeKind::Dos33);
 
@@ -291,11 +284,7 @@ public:
     //  extracts is the one written.
     TEST_METHOD (Dos32BlankD13_ChangedByCasso_PassesCiderPressTest)
     {
-        static constexpr const char *  kImage = "dos32/3.2-blank.d13";
-
-
-
-        std::vector<Byte>         sectors;
+        std::vector<Byte>         sectors = RequireSectors ("dos32/3.2-blank.d13");
         std::vector<Byte>         first;
         std::vector<Byte>         second;
         std::vector<Byte>         written;
@@ -311,11 +300,6 @@ public:
         DWORD                     exit    = 0;
 
 
-
-        if (!OpenImage (kImage, sectors))
-        {
-            return;
-        }
 
         payload.type           = Dos33Volume::kTypeBinary;
         payload.loadAddress    = 0x2000;
@@ -351,8 +335,7 @@ public:
 
         if (!RunCp2 (L"test \"" + file.wstring() + L"\"", exit))
         {
-            Logger::WriteMessage ("SKIPPED: CiderPress II's cp2.exe isn't installed\n");
-            return;
+            Assert::Fail (L"CiderPress II's cp2.exe isn't installed");
         }
 
         Assert::AreEqual ((DWORD) 0, exit, L"cp2.exe found damage in the changed DOS 3.2 disk");
@@ -377,48 +360,22 @@ public:
     //  disk.
     TEST_METHOD (Dos321MasterNib_BootsOnIIc)
     {
-        static constexpr const char *  kImage   = "nib/dos321-master.nib";
-        static constexpr uint64_t      kBootCap = 30'000'000ULL;
-        static constexpr Byte          kJmp     = 0x4C;
+        static constexpr uint64_t  kBootCap = 30'000'000ULL;
+        static constexpr Byte      kJmp     = 0x4C;
 
 
-
-        FixtureProvider     fixtures;
-        std::vector<Byte>   bytes;
-        HRESULT             hrOpen = fixtures.OpenFixture (std::string (kRoot) + "/" + kImage, bytes);
-
-
-
-        if (FAILED (hrOpen))
-        {
-            Logger::WriteMessage (std::format ("SKIPPED: {} is not on this machine; run scripts/FetchCiderPressTestFiles.ps1\n", kImage).c_str());
-            return;
-        }
 
         TestMachine  machine ("Apple2c");
 
-        AssertSucceeded (machine.GetDiskStore().MountFromBytes (6, 0, "C:/disks/master.nib", DiskFormat::Nib, bytes));
+
+
+        AssertSucceeded (machine.GetDiskStore().MountFromBytes (6, 0, "C:/disks/master.nib", DiskFormat::Nib, RequireFile ("nib/dos321-master.nib")));
         machine.PowerCycle();
-        machine.RunCycles (kBootCap);
 
-        Assert::AreEqual (kJmp, machine.GetMemoryBus().ReadByte (0x03D0), L"DOS's warm start vector");
-        Assert::AreEqual (kJmp, machine.GetMemoryBus().ReadByte (0x03D3), L"DOS's cold start vector");
-    }
-
-
-    static bool ReadD13 (const char * image, std::vector<Byte> & outBytes)
-    {
-        FixtureProvider  fixtures;
-        HRESULT          hrOpen = fixtures.OpenFixture (std::string (kRoot) + "/" + image, outBytes);
-
-
-
-        if (FAILED (hrOpen))
+        GuestRun::RunUntil (machine, [&machine] ()
         {
-            Logger::WriteMessage (std::format ("SKIPPED: {} is not on this machine; run scripts/FetchCiderPressTestFiles.ps1\n", image).c_str());
-        }
-
-        return SUCCEEDED (hrOpen);
+            return machine.GetMemoryBus().ReadByte (0x03D0) == kJmp && machine.GetMemoryBus().ReadByte (0x03D3) == kJmp;
+        }, kBootCap, L"DOS's warm and cold start vectors", GuestRun::kTextSliceCycles);
     }
 
 
@@ -433,19 +390,6 @@ public:
         });
 
         AssertSucceeded (machine.GetDiskStore().MountFromBytes (6, 0, kD13Path, DiskFormat::D13, file));
-    }
-
-
-    static void BootToPrompt (TestMachine & machine, const std::wstring & label)
-    {
-        std::vector<std::string>  rows;
-
-
-
-        GuestSession::StartFromPowerOn (machine);
-        MachineIdle::RunUntilIdle (machine, GuestSession::kBootCycles);
-
-        Assert::IsTrue (GuestSession::TryPageToPrompt (machine, rows), (label + L" boots DOS 3.2 to its prompt").c_str());
     }
 
 
@@ -468,49 +412,115 @@ public:
     }
 
 
+    //  DOS 3.2.1 at its prompt, booted from `file`, which the machine saves to
+    //  until the disk is ejected.
+    static std::unique_ptr<TestMachine> BootD13 (const char * id, std::vector<Byte> & file)
+    {
+        std::unique_ptr<TestMachine>  machine = std::make_unique<TestMachine> (id);
+
+
+
+        machine->PowerCycle();
+        MountD13 (*machine, file);
+        SharedBoot::Boot (*machine, TextEncoding::Utf8ToWide (id) + L" boots DOS 3.2");
+
+        return machine;
+    }
+
+
+    //  A ][ plus at the prompt, booted from the master, with no disk in the
+    //  drive and no program in memory.
+    static SharedBoot & GetPlusBoot()
+    {
+        static SharedBoot  s_boot ([] ()
+        {
+            std::vector<Byte>             master  = RequireFile ("dos32/3.2.1-master.d13");
+            std::unique_ptr<TestMachine>  machine = BootD13 ("Apple2Plus", master);
+
+
+
+            machine->GetDiskStore().Eject (6, 0);
+
+            return machine;
+        });
+
+        return s_boot;
+    }
+
+
+    TEST_CLASS_CLEANUP (ReleaseTheGuest)
+    {
+        GetPlusBoot().Release();
+    }
+
+
+    //  Saves a program to `file` from the machine's prompt, then loads it from
+    //  the saved file and lists it. CALL -936 clears the screen in Integer
+    //  BASIC and in Applesoft.
+    static void SaveAndLoad (TestMachine & machine, std::vector<Byte> & file, const std::wstring & label)
+    {
+        std::vector<std::string>  rows;
+
+
+
+        SharedBoot::Type (machine, "NEW");
+        SharedBoot::Type (machine, "10 PRINT 32");
+        SharedBoot::Type (machine, "SAVE CASSO");
+
+        machine.GetDiskStore().Eject (6, 0);
+
+        Assert::AreEqual (ThirteenSectorCodec::kImageByteSize, file.size(), label.c_str());
+        Assert::IsTrue   (HasFile (file, "CASSO"), label.c_str());
+
+        MountD13 (machine, file);
+        SharedBoot::Type (machine, "NEW");
+        SharedBoot::Type (machine, "LOAD CASSO");
+        SharedBoot::Type (machine, "CALL -936");
+        rows = SharedBoot::Type (machine, "LIST");
+        Assert::IsTrue (GuestSession::AnyRowContains (rows, "PRINT 32"), (label + L" loads the program again").c_str());
+
+        machine.GetDiskStore().Eject (6, 0);
+    }
+
+
     //  DOS 3.2.1 boots from a .d13 file on each machine and saves a program to
-    //  it. The saved file lists the program, and boots again and lists it.
+    //  it. The saved file lists the program, and the machine loads the program
+    //  from it. On the ][ plus, the saved file boots too.
     TEST_METHOD (Dos321MasterD13_BootsAndSavesAProgram_OnEachMachine)
     {
-        std::vector<Byte>  master;
+        std::vector<Byte>             master = RequireFile ("dos32/3.2.1-master.d13");
+        std::vector<Byte>             file   = master;
+        std::unique_ptr<TestMachine>  second;
 
 
 
-        if (!ReadD13 ("dos32/3.2.1-master.d13", master))
+        Assert::IsFalse (HasFile (master, "CASSO"));
+
+        for (const char * id : { "Apple2", "Apple2e", "Apple2eEnhanced", "Apple2c" })
         {
-            return;
+            std::unique_ptr<TestMachine>  machine;
+
+
+
+            file    = master;
+            machine = BootD13 (id, file);
+            SaveAndLoad (*machine, file, TextEncoding::Utf8ToWide (id));
         }
 
-        for (const char * id : { "Apple2", "Apple2Plus", "Apple2e", "Apple2eEnhanced", "Apple2c" })
+        file = master;
+
         {
-            std::wstring              label = TextEncoding::Utf8ToWide (id);
-            std::vector<Byte>         file  = master;
-            std::vector<std::string>  rows;
-            TestMachine               machine (id);
-            TestMachine               second (id);
+            TestMachine  & plus = GetPlusBoot().Take();
 
-            machine.PowerCycle();
-            MountD13 (machine, file);
-            BootToPrompt (machine, label);
 
-            GuestSession::TypeAndCollect (machine, "NEW");
-            GuestSession::TypeAndCollect (machine, "10 PRINT 32");
-            GuestSession::TypeAndCollect (machine, "SAVE CASSO");
 
-            AssertSucceeded (machine.GetDiskStore().GetFlusher().Flush (6, 0));
-
-            Assert::AreEqual (ThirteenSectorCodec::kImageByteSize, file.size(), label.c_str());
-            Assert::IsFalse  (HasFile (master, "CASSO"), label.c_str());
-            Assert::IsTrue   (HasFile (file, "CASSO"), label.c_str());
-
-            second.PowerCycle();
-            MountD13 (second, file);
-            BootToPrompt (second, label);
-
-            GuestSession::TypeAndCollect (second, "LOAD CASSO");
-            rows = GuestSession::TypeAndCollect (second, "LIST");
-            Assert::IsTrue (GuestSession::AnyRowContains (rows, "PRINT 32"), (label + L" loads the program again").c_str());
+            MountD13 (plus, file);
+            SaveAndLoad (plus, file, L"Apple2Plus");
+            GetPlusBoot().Return();
         }
+
+        second = BootD13 ("Apple2Plus", file);
+        second->GetDiskStore().Eject (6, 0);
     }
 
 
@@ -519,44 +529,26 @@ public:
     TEST_METHOD (BlankD13_InitializedByDos321_SavesAndBoots)
     {
         static constexpr uint64_t  kInitCap = 200'000'000ULL;
-        static constexpr uint64_t  kSlice   = 1'000'000ULL;
 
 
 
-        std::vector<Byte>  master;
-        std::vector<Byte>  file (ThirteenSectorCodec::kImageByteSize, 0);
-        TestMachine        machine ("Apple2Plus");
-        TestMachine        second ("Apple2Plus");
-        uint64_t           spent = 0;
+        std::vector<Byte>             file (ThirteenSectorCodec::kImageByteSize, 0);
+        TestMachine                 & machine = GetPlusBoot().Take();
+        std::unique_ptr<TestMachine>  second;
 
 
 
-        if (!ReadD13 ("dos32/3.2.1-master.d13", master))
-        {
-            return;
-        }
-
-        machine.PowerCycle();
-        MountD13 (machine, master);
-        BootToPrompt (machine, L"The ][ plus");
-
-        machine.GetDiskStore().Eject (6, 0);
         MountD13 (machine, file);
 
-        GuestSession::TypeAndCollect (machine, "NEW");
-        GuestSession::TypeAndCollect (machine, "10 PRINT 32");
-        KeystrokeInjector::InjectLine (machine, "INIT HELLO", GuestSession::kLineCycles);
+        SharedBoot::Type (machine, "NEW");
+        SharedBoot::Type (machine, "10 PRINT 32");
+        SharedBoot::Type (machine, "INIT HELLO", {}, kInitCap);
 
-        while (!GuestSession::IsAtBarePrompt (machine) && spent < kInitCap)
-        {
-            spent += machine.RunCycles (kSlice);
-        }
-
-        AssertSucceeded (machine.GetDiskStore().GetFlusher().Flush (6, 0));
+        machine.GetDiskStore().Eject (6, 0);
         Assert::IsTrue (HasFile (file, "HELLO"), L"INIT saved its greeting program");
+        GetPlusBoot().Return();
 
-        second.PowerCycle();
-        MountD13 (second, file);
-        BootToPrompt (second, L"The new disk");
+        second = BootD13 ("Apple2Plus", file);
+        second->GetDiskStore().Eject (6, 0);
     }
 };

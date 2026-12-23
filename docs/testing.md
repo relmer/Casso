@@ -263,10 +263,9 @@ seconds in Release.
 The Uthernet II cases (`UthernetSoftwareTests.cpp`) boot third-party network
 software, IP65's disk and Contiki's third disk, which
 `scripts/FetchNetworkDisks.ps1` fetches from the projects' GitHub releases into
-`Disks/Network/` on the same terms. They run the guest at 1.023 MHz of wall
-
-
-internet access once the disks are present, and they add about a minute.
+`Disks/Network/` on the same terms. A fake host network in the test is the
+other end of each connection, so the cases use no socket and no internet access
+once the disks are present, and their waits are on the machine's clock.
 
 Six of these cases spent a long time in the unit suite instead, logging
 SKIPPED and returning when the master was absent -- which the runner reports
@@ -313,7 +312,7 @@ any `ERROR: AddressSanitizer` line in the output even when vstest exits 0.
 **What changes in these builds.** `/RTC` is off in Debug, because it is
 incompatible with AddressSanitizer.
 
-**Fixtures.** `RunTests.ps1` runs `scripts/EnsureTestFixtures.ps1` first, which downloads any ROM, disk image or test file the run needs and the checkout lacks. A scenario run needs more than a unit run, and a filtered one fetches the CiderPress, Asimov and network files only when the filter matches a class listed for them in `scripts/TestFixtures.json`. The merge gate runs it once before its test steps. For a scenario run, it also extracts the CiderPress test files with `cp2.exe`, and copies the Sider drive images from `Downloads\Casso\TestDisks\Sider`. Without `cp2.exe`, `ArchiveTests` fails and the other tests that read the extracted files are skipped. Without those images, the tests that read them are skipped. The three tests that run the Sider installer take minutes each, so they run only when `CASSO_SIDER_INSTALL` is set, in a run on this machine.
+**Fixtures.** `RunTests.ps1` runs `scripts/EnsureTestFixtures.ps1` first, which downloads any ROM, disk image or test file the run needs and the checkout lacks. A scenario run needs more than a unit run, and a filtered one fetches the CiderPress, Asimov and network files only when the filter matches a class listed for them in `scripts/TestFixtures.json`. The merge gate runs it once before its test steps. For a scenario run, it also extracts the CiderPress test files with `cp2.exe`, and copies the Sider drive images from `Downloads\Casso\TestDisks\Sider`. Without `cp2.exe`, the tests that read the extracted files fail. Without those images, some of the tests that read them are skipped. The three tests that run the Sider installer take minutes each, so they run only when `CASSO_SIDER_INSTALL` is set, in a run on this machine.
 
 **Shard balance.** `RunTestShards.ps1` deals classes to shards longest first by the per-test seconds of the last passing run, saved in `%TEMP%\CassoTestTimes\<Dll>-<Config>.csv`. Without a record it balances by test count. A filtered run does not replace the record.
 

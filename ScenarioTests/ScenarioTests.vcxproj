@@ -270,6 +270,7 @@
     <ClInclude Include="MachineTime.h" />
     <ClInclude Include="GuestWait.h" />
     <ClInclude Include="ParallelRun.h" />
+    <ClInclude Include="SharedBoot.h" />
     <ClInclude Include="Pch.h" />
   </ItemGroup>
   <ItemGroup>

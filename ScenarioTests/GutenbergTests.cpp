@@ -3,6 +3,7 @@
 #include "EhmTestHelper.h"
 #include "GuestSession.h"
 #include "GuestWait.h"
+#include "SharedBoot.h"
 #include "TestMachine.h"
 #include "CassoExplorer/Model/CrossVolumeCopy.h"
 #include "Devices/Disk/FilePath.h"
@@ -38,7 +39,8 @@ public:
     static constexpr int       kSlot6      = 6;
     static constexpr int       kDrive2     = 1;
     static constexpr uint64_t  kStepCap    = 200'000'000ULL;
-    static constexpr uint64_t  kKeyCycles  = 300'000ULL;
+    static constexpr uint64_t  kKeyCycles  = 30'000ULL;
+    static constexpr uint64_t  kDoneCycles = 1'000'000ULL;
     static constexpr Byte      kReturn     = 0x0D;
     static constexpr Byte      kEscape     = 0x1B;
     static constexpr Byte      kCtrlQ      = 0x11;
@@ -49,13 +51,13 @@ public:
     //  Gutenberg is at its next prompt once it has finished with the drives.
     static void Finish (TestMachine & machine, const wchar_t * what)
     {
-        GuestWait::RunUntilDriveQuiet (machine, kStepCap, what);
+        GuestWait::RunUntilScreenStill (machine, kStepCap, what, kDoneCycles);
     }
 
 
     static void Press (TestMachine & machine, Byte key)
     {
-        machine.GetRefs().iieKeyboard->PressKey (key);
+        SharedBoot::Press (machine, key);
         machine.RunCycles (kKeyCycles);
     }
 
@@ -92,6 +94,7 @@ public:
     //  at READY:.
     static void BootToReady (TestMachine & machine, const std::vector<Byte> & data)
     {
+        SharedBoot::DisableTrace (machine);
         GuestSession::Mount (machine, GuestSession::RequireGutenbergJrDisk());
         MountDrive2 (machine, data);
 
