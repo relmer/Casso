@@ -26,7 +26,7 @@ DriveTestZone DriveTestWalk::Move (DriveTestZone from, const DxuiKeyEvent & ev, 
     for (int step = 0; !isDone && step < kZoneCount; step++)
     {
         zone   = GetNext (zone, ev.shift, parts);
-        isDone = zone != DriveTestZone::Page || TryEnter (*parts.page, !ev.shift);
+        isDone = zone != DriveTestZone::Page || (parts.page != nullptr && TryEnter (*parts.page, !ev.shift));
     }
 
     return zone;

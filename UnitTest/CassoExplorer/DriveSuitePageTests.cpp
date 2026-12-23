@@ -73,37 +73,37 @@ public:
 
     TEST_METHOD (SuitePage_LayoutBeforeCreate_AndAfterCreate_DoesNotFail)
     {
-        ExplorerWindowPartsRig  rig;
-        FakeDriveTestHost       host;
-        DriveSuitePage          page (rig.parts->context, host);
+        ExplorerWindowPartsRig           rig;
+        FakeDriveTestHost                host;
+        std::unique_ptr<DriveSuitePage>  page = std::make_unique<DriveSuitePage> (rig.parts->context, host);
 
 
 
-        page.Layout (kContent);
-        page.Create();
-        page.Layout (kContent);
+        page->Layout (kContent);
+        page->Create();
+        page->Layout (kContent);
 
-        Assert::IsFalse (page.IsShowing());
+        Assert::IsFalse (page->IsShowing());
     }
 
 
 
     TEST_METHOD (SuitePage_Open_ShowsTheOptionsAndRunFullSuite)
     {
-        ExplorerWindowPartsRig  rig;
-        FakeDriveTestHost       host;
-        DriveSuitePage          page (rig.parts->context, host);
+        ExplorerWindowPartsRig           rig;
+        FakeDriveTestHost                host;
+        std::unique_ptr<DriveSuitePage>  page = std::make_unique<DriveSuitePage> (rig.parts->context, host);
 
 
 
-        page.Create();
-        page.Open (MakeLinkId(), L"Doug");
-        page.Layout (kContent);
+        page->Create();
+        page->Open (MakeLinkId(), L"Doug");
+        page->Layout (kContent);
 
-        Assert::IsTrue (page.IsShowing());
-        Assert::IsTrue (page.GetRun().GetState() == DriveSuiteRun::State::Setup);
-        Assert::IsFalse (page.IsRunning());
-        Assert::AreEqual (std::string ("Home"), page.GetLink());
+        Assert::IsTrue (page->IsShowing());
+        Assert::IsTrue (page->GetRun().GetState() == DriveSuiteRun::State::Setup);
+        Assert::IsFalse (page->IsRunning());
+        Assert::AreEqual (std::string ("Home"), page->GetLink());
     }
 
 
@@ -112,20 +112,20 @@ public:
     {
         for (VerifyLeaveFormat format : { VerifyLeaveFormat::None, VerifyLeaveFormat::ProDos, VerifyLeaveFormat::Dos33 })
         {
-            ExplorerWindowPartsRig  rig;
-            FakeDriveTestHost       host;
-            DriveSuitePage          page (rig.parts->context, host);
-            std::wstring            state = std::format (L"Suite options, leave format {}", (int) format);
+            ExplorerWindowPartsRig           rig;
+            FakeDriveTestHost                host;
+            std::unique_ptr<DriveSuitePage>  page  = std::make_unique<DriveSuitePage> (rig.parts->context, host);
+            std::wstring                     state = std::format (L"Suite options, leave format {}", (int) format);
 
 
 
-            page.Create();
-            page.GetRun().GetOptions().SelectLeaveFormat (DriveTestKind::Verify, (int) format);
-            page.Open (MakeLinkId(), L"Doug");
-            page.Layout (kContent);
+            page->Create();
+            page->GetRun().GetOptions().SelectLeaveFormat (DriveTestKind::Verify, (int) format);
+            page->Open (MakeLinkId(), L"Doug");
+            page->Layout (kContent);
 
-            DriveTestWalkAsserts::AssertPageWalk (page, state.c_str());
-            DriveTestWalkAsserts::AssertWindowWalk (page, true, false, state.c_str());
+            DriveTestWalkAsserts::AssertPageWalk (*page, state.c_str());
+            DriveTestWalkAsserts::AssertWindowWalk (*page, true, false, state.c_str());
         }
     }
 
@@ -133,85 +133,85 @@ public:
 
     TEST_METHOD (Walk_SuitePage_Running_HasTheStopButton)
     {
-        ExplorerWindowPartsRig  rig;
-        FakeDriveTestHost       host;
-        DriveSuitePage          page (rig.parts->context, host);
+        ExplorerWindowPartsRig           rig;
+        FakeDriveTestHost                host;
+        std::unique_ptr<DriveSuitePage>  page = std::make_unique<DriveSuitePage> (rig.parts->context, host);
 
 
 
-        page.Create();
-        page.Open (MakeLinkId(), L"Doug");
-        page.GetRun().Start();
-        page.Refresh();
-        page.ApplyPending();
-        page.Layout (kContent);
+        page->Create();
+        page->Open (MakeLinkId(), L"Doug");
+        page->GetRun().Start();
+        page->Refresh();
+        page->ApplyPending();
+        page->Layout (kContent);
 
-        Assert::IsTrue (page.IsRunning());
+        Assert::IsTrue (page->IsRunning());
 
-        DriveTestWalkAsserts::AssertPageWalk (page, L"Suite running");
-        DriveTestWalkAsserts::AssertWindowWalk (page, true, false, L"Suite running");
+        DriveTestWalkAsserts::AssertPageWalk (*page, L"Suite running");
+        DriveTestWalkAsserts::AssertWindowWalk (*page, true, false, L"Suite running");
     }
 
 
 
     TEST_METHOD (Walk_SuitePage_Ended_HasRunAgain_AndItReturnsToTheOptions)
     {
-        ExplorerWindowPartsRig  rig;
-        FakeDriveTestHost       host;
-        DriveSuitePage          page (rig.parts->context, host);
-        EndingSteps             steps (page.GetRun());
-        DxuiKeyEvent            enter;
-        int                     ended = 0;
+        ExplorerWindowPartsRig           rig;
+        FakeDriveTestHost                host;
+        std::unique_ptr<DriveSuitePage>  page  = std::make_unique<DriveSuitePage> (rig.parts->context, host);
+        EndingSteps                      steps (page->GetRun());
+        DxuiKeyEvent                     enter;
+        int                              ended = 0;
 
 
 
         enter.kind = DxuiKeyEventKind::Down;
         enter.vk   = VK_RETURN;
 
-        page.SetOnRunEnded ([&ended] (const std::string &, DriveSuiteRun &) { ended++; });
-        page.Create();
-        page.Open (MakeLinkId(), L"Doug");
-        page.GetRun().Start();
+        page->SetOnRunEnded ([&ended] (const std::string &, DriveSuiteRun &) { ended++; });
+        page->Create();
+        page->Open (MakeLinkId(), L"Doug");
+        page->GetRun().Start();
 
-        AssertSucceeded (page.GetRun().RunSteps (steps, nullptr));
+        AssertSucceeded (page->GetRun().RunSteps (steps, nullptr));
 
-        page.Refresh();
-        page.ApplyPending();
-        page.Layout (kContent);
+        page->Refresh();
+        page->ApplyPending();
+        page->Layout (kContent);
 
         Assert::AreEqual (1, ended, L"The end is passed to the window once");
-        Assert::IsTrue (page.GetRun().GetState() == DriveSuiteRun::State::Ended);
+        Assert::IsTrue (page->GetRun().GetState() == DriveSuiteRun::State::Ended);
 
-        page.Refresh();
+        page->Refresh();
 
         Assert::AreEqual (1, ended, L"A second Refresh doesn't pass it again");
 
-        DriveTestWalkAsserts::AssertPageWalk (page, L"Suite ended");
-        DriveTestWalkAsserts::AssertWindowWalk (page, true, false, L"Suite ended");
+        DriveTestWalkAsserts::AssertPageWalk (*page, L"Suite ended");
+        DriveTestWalkAsserts::AssertWindowWalk (*page, true, false, L"Suite ended");
 
-        page.HandleFocusEntered (true);
-        page.HandleKey (enter);
-        page.ApplyPending();
+        page->HandleFocusEntered (true);
+        page->HandleKey (enter);
+        page->ApplyPending();
 
-        Assert::IsTrue (page.GetRun().GetState() == DriveSuiteRun::State::Setup, L"Run again returns to the options");
+        Assert::IsTrue (page->GetRun().GetState() == DriveSuiteRun::State::Setup, L"Run again returns to the options");
     }
 
 
 
     TEST_METHOD (Open_WhileTheSuiteRuns_KeepsTheRunningSuite)
     {
-        ExplorerWindowPartsRig  rig;
-        FakeDriveTestHost       host;
-        DriveSuitePage          page (rig.parts->context, host);
+        ExplorerWindowPartsRig           rig;
+        FakeDriveTestHost                host;
+        std::unique_ptr<DriveSuitePage>  page = std::make_unique<DriveSuitePage> (rig.parts->context, host);
 
 
 
-        page.Create();
-        page.Open (MakeLinkId(), L"Doug");
-        page.GetRun().Start();
-        page.Open (MakeLinkId(), L"Doug");
+        page->Create();
+        page->Open (MakeLinkId(), L"Doug");
+        page->GetRun().Start();
+        page->Open (MakeLinkId(), L"Doug");
 
-        Assert::IsTrue (page.IsRunning());
+        Assert::IsTrue (page->IsRunning());
     }
 
 
