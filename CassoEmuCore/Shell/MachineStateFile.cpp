@@ -63,9 +63,10 @@ Error:
 //  Each 5.25-inch disk is written whole from memory, so writes the guest made
 //  that are not yet saved to the image file are in the state, and its image
 //  file is not read. The hard disks' and 3.5-inch disks' images are packed
-//  once, and again only after they change. No image file is written. The current time and thumbnailPng, which may be
-//  empty, are written after the machine's state, and the payload is stored
-//  compressed.
+//  once, and again only after they change, and progress, when there is one,
+//  counts them. No image file is written. The current time and thumbnailPng,
+//  which may be empty, are written after the machine's state, and the payload
+//  is stored compressed.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -73,7 +74,8 @@ HRESULT MachineStateFile::Build (
     MachineHost              & machine,
     const std::vector<Byte>  & thumbnailPng,
     std::vector<Byte>        & outBytes,
-    MachineStateError        & outError)
+    MachineStateError        & outError,
+    StateSaveProgress        * progress)
 {
     HRESULT                hr       = S_OK;
     DiskImageStore       & store    = machine.GetDiskStore();
@@ -131,7 +133,7 @@ HRESULT MachineStateFile::Build (
     contents.thumbnailPng = thumbnailPng;
     contents.hasImages    = true;
 
-    hr = SavedImageLoader::Collect (machine.GetStorage(), contents.images);
+    hr = SavedImageLoader::Collect (machine.GetStorage(), contents.images, progress);
     CHRF (hr, outError = MakeError ("disk not saved", "A disk's image could not be saved, so the state was not saved."));
 
     hr = Write (contents, outBytes, outError);

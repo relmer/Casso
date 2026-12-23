@@ -164,6 +164,7 @@ public:
 
     //  ISavedImageDrive
     bool     HasImage          () const override { return HasDisk(); }
+    bool     IsInMemory        () const override { return HasDisk() && m_disk->IsInMemory(); }
     HRESULT  SaveImage         (SavedImage & outImage) override;
     void     BeginRestore      () override;
     void     UndoRestore       () override;

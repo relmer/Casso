@@ -52,6 +52,7 @@ class ShellDisks;
 class ShellDrivePickers;
 class ShellPrinter;
 class ShellSettings;
+class ShellStateSave;
 class ShellSerialCard;
 class ShellNetworkCard;
 class ShellTapeDeck;
@@ -881,6 +882,7 @@ private:
     friend class ShellDrivePickers;
     friend class ShellPrinter;
     friend class ShellSettings;
+    friend class ShellStateSave;
     friend class ShellStatusBar;
     friend class ShellSerialCard;
     friend class ShellNetworkCard;
@@ -1099,6 +1101,7 @@ private:
 
     std::unique_ptr<ClipboardManager>         m_clipboardManager;
     std::unique_ptr<ShellDisks>               m_disks;
+    std::unique_ptr<ShellStateSave>           m_stateSave;
     std::unique_ptr<ShellTapeDeck>            m_tapeDeck;
     std::unique_ptr<ShellDrivePickers>        m_drivePickers;
     std::unique_ptr<ShellSerialCard>          m_serialCard;

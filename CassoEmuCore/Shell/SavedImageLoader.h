@@ -7,6 +7,7 @@
 
 class ISavedImageDrive;
 class MachineStorage;
+class StateSaveProgress;
 
 
 
@@ -67,7 +68,7 @@ class SavedImageLoader
 public:
     SavedImageLoader (MachineStorage & storage, const std::vector<SavedImage> & images);
 
-    static HRESULT  Collect (MachineStorage & storage, std::vector<SavedImage> & outImages);
+    static HRESULT  Collect (MachineStorage & storage, std::vector<SavedImage> & outImages, StateSaveProgress * progress);
 
     //  Unpacks each image, and fails when the machine doesn't have a drive for
     //  one. Doesn't change the machine.

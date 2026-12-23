@@ -217,6 +217,7 @@
     <ClCompile Include="AddressingModeTests.cpp" />
     <ClCompile Include="OpcodeTableTests.cpp" />
     <ClCompile Include="EmuTests\AutoStateShellTests.cpp" />
+    <ClCompile Include="EmuTests\StateSaveProgressTests.cpp" />
     <ClCompile Include="CycleReferenceTests.cpp" />
     <ClCompile Include="UtilsTests.cpp" />
     <ClCompile Include="ParserTests.cpp" />

@@ -178,6 +178,7 @@ public:
     //  ISavedImageDrive
     bool                 HasImage          () const override { return IsAttached(); }
     const std::string  & GetImagePath      () const override { return m_path; }
+    bool                 IsInMemory        () const override { return m_isInMemoryCopy; }
     HRESULT              SaveImage         (SavedImage & outImage) override;
     void                 BeginRestore      () override;
     void                 UndoRestore       () override;

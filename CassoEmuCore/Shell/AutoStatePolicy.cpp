@@ -308,3 +308,25 @@ std::wstring AutoStatePolicy::FormatFreshStart (
 
 
 
+////////////////////////////////////////////////////////////////////////////////
+//
+//  AutoStatePolicy::FormatDiskChanged
+//
+//  The notice for a machine that started fresh because another program
+//  changed a hard disk's file after its automatic state was saved.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring AutoStatePolicy::FormatDiskChanged (
+    const std::wstring  & machineDisplayName,
+    const std::wstring  & fileName)
+{
+    return std::format (L"The {} started fresh because \"{}\" changed after the machine's state was saved.",
+                        machineDisplayName,
+                        fileName);
+}
+
+
+
+
+

@@ -1,6 +1,7 @@
 #include "Pch.h"
 
 #include "Shell/SavedImageLoader.h"
+#include "Shell/StateSaveProgress.h"
 
 #include "Devices/Disk/IDiskFileIo.h"
 #include "Devices/Disk/ISavedImageDrive.h"
@@ -33,15 +34,23 @@ SavedImageLoader::SavedImageLoader (MachineStorage & storage, const std::vector<
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-HRESULT SavedImageLoader::Collect (MachineStorage & storage, std::vector<SavedImage> & outImages)
+HRESULT SavedImageLoader::Collect (MachineStorage & storage, std::vector<SavedImage> & outImages, StateSaveProgress * progress)
 {
-    HRESULT  hr = S_OK;
+    HRESULT  hr    = S_OK;
+    int      count = 0;
 
 
 
     outImages.clear();
 
-    storage.VisitImageDrives ([&hr, &outImages] (ISavedImageDrive & drive, bool, int slot, int index)
+    storage.VisitImageDrives ([&count] (ISavedImageDrive & drive, bool, int, int) { count += drive.HasImage() ? 1 : 0; });
+
+    if (progress != nullptr)
+    {
+        progress->SetImages (count);
+    }
+
+    storage.VisitImageDrives ([&hr, &outImages, progress] (ISavedImageDrive & drive, bool, int slot, int index)
     {
         SavedImage  image;
 
@@ -57,6 +66,11 @@ HRESULT SavedImageLoader::Collect (MachineStorage & storage, std::vector<SavedIm
         hr          = drive.SaveImage (image);
 
         outImages.push_back (std::move (image));
+
+        if (progress != nullptr)
+        {
+            progress->AddImage();
+        }
     });
 
     CHR (hr);

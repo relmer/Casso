@@ -145,7 +145,7 @@ public:
     static constexpr uint16_t         kPayloadVersion      = 4;
 
     static HRESULT  Build (MachineHost & machine, std::vector<Byte> & outBytes, MachineStateError & outError);
-    static HRESULT  Build (MachineHost & machine, const std::vector<Byte> & thumbnailPng, std::vector<Byte> & outBytes, MachineStateError & outError);
+    static HRESULT  Build (MachineHost & machine, const std::vector<Byte> & thumbnailPng, std::vector<Byte> & outBytes, MachineStateError & outError, class StateSaveProgress * progress = nullptr);
 
     //  A file's bytes from what is in it. A state or an image too large to
     //  load fails here.

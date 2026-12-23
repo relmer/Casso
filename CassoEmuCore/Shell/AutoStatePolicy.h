@@ -76,4 +76,5 @@ public:
     static std::wstring           FormatResumeFailure   (const std::wstring & machineDisplayName, const std::string & errorLabel);
     static ResumeCards            ChooseResumeCards     (const std::string & savedCards, const std::string & settingsCards, bool canBuildSaved);
     static std::wstring           FormatFreshStart      (const std::wstring & machineDisplayName, const std::string & problem);
+    static std::wstring           FormatDiskChanged     (const std::wstring & machineDisplayName, const std::wstring & fileName);
 };

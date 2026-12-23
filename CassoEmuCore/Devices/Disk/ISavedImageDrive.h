@@ -31,6 +31,9 @@ public:
     virtual bool                 HasImage     () const = 0;
     virtual const std::string  & GetImagePath () const = 0;
 
+    //  The disk is in memory, and its writes don't go to a file.
+    virtual bool                 IsInMemory   () const = 0;
+
     //  Writes pending changes to the disk's file.
     virtual HRESULT  Flush         () = 0;
 
