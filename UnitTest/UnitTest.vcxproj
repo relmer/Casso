@@ -852,6 +852,8 @@
     <ClCompile Include="CassoExplorer\RefreshAnchorTests.cpp" />
     <ClInclude Include="CassoExplorer\FakeExplorerWindow.h" />
     <ClInclude Include="CassoLink\DatagramRecordingStream.h" />
+    <ClInclude Include="Floppy35Tests\BootPayloadRig.h" />
+    <ClInclude Include="Floppy35Tests\BootProgram.h" />
     <ClInclude Include="Floppy35Tests\FakeFloppyDrive.h" />
     <ClInclude Include="CassoLink\InvalidAfterCloseByteStream.h" />
     <ClInclude Include="CassoExplorer\BrowserPartsFixture.h" />
@@ -1273,6 +1275,7 @@
     <ClCompile Include="BlockDeviceTests\XebecS1410Tests.cpp" />
     <ClCompile Include="BlockDeviceTests\HardDiskAttachTests.cpp" />
     <ClCompile Include="Floppy35Tests\Floppy35AttachTests.cpp" />
+    <ClCompile Include="Floppy35Tests\Floppy35BootTests.cpp" />
     <ClCompile Include="Floppy35Tests\DiskPortRoutingTests.cpp" />
     <ClCompile Include="Floppy35Tests\Gcr35TrackTests.cpp" />
     <ClCompile Include="Floppy35Tests\Disk35ZonesTests.cpp" />
