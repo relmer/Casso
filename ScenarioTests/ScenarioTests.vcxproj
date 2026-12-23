@@ -188,6 +188,7 @@
     <ClCompile Include="DisassemblerCorpusTests.cpp" />
     <ClCompile Include="InspectorPerformanceTests.cpp" />
     <ClCompile Include="EmulationPerformanceTests.cpp" />
+    <ClCompile Include="HardDiskStateTimingTests.cpp" />
     <ClCompile Include="IdleDevicePerformanceTests.cpp" />
     <ClCompile Include="..\UnitTest\Dxui\MockDxuiPainter.cpp" />
     <ClCompile Include="GutenbergTests.cpp" />
