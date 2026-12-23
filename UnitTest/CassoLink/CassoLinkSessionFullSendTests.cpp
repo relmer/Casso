@@ -17,9 +17,10 @@ using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 //
 //  A Full Send of the disk in each drive of an emulated Apple II, on one
 //  virtual clock (VirtualTimeRig), with the keys pressed on the PC. Each
-//  5.25-inch disk with files is sent whole. The disks in each arrangement of
-//  3.5-inch drives are blank, which a Full Send finds from a few blocks and
-//  ejects. A disk put in an empty drive is read with no key. An empty 5.25-inch
+//  5.25-inch disk with files is sent whole. A 3.5-inch disk with files has only
+//  its blocks in use sent. The disks in each arrangement of 3.5-inch drives are
+//  blank, which a Full Send finds from a few blocks and ejects. A disk put in
+//  an empty drive is read with no key. An empty 5.25-inch
 //  drive takes longer to check than a blank disk, so on an enhanced //e each one
 //  has a disk.
 //
@@ -297,6 +298,56 @@ public:
 
         End (rig, send, {});
     }
+
+
+
+    //  An 800K ProDOS disk with a few small files.
+    static std::vector<Byte>  MakeSmallVolume()
+    {
+        std::vector<Byte>  volume = MakeBlank ("SMALLFILES");
+        std::vector<Byte>  written;
+        FilePayload        payload;
+
+
+
+        payload.type           = ProDosVolume::kTypeBinary;
+        payload.loadAddress    = 0x2000;
+        payload.hasLoadAddress = true;
+
+        for (const char * name : { "FIRST", "SECOND", "THIRD" })
+        {
+            payload.bytes.resize (payload.bytes.size() + 700, (Byte) name[0]);
+
+            AssertSucceeded (ProDosVolume (volume).Write (FilePath::Parse (name), payload, written));
+            volume = written;
+        }
+
+        return volume;
+    }
+
+    //  The disk in the drive has a deleted file's data in its last blocks,
+    //  which are free, so they are zeros in the image.
+    static void  RunSmallVolume (Options options)
+    {
+        static constexpr size_t  kDeletedBytes = 16 * 512;
+
+        std::vector<Byte>               sent = MakeSmallVolume();
+        std::vector<Byte>               disk = sent;
+        std::shared_ptr<LinkOperation>  send;
+
+
+
+        std::fill (disk.end() - kDeletedBytes, disk.end(), (Byte) 0xEE);
+        options.volumes = { disk };
+
+        VirtualTimeRig  rig (std::move (options));
+
+        send = Begin (rig);
+        AwaitSent (rig, send, 1);
+        End (rig, send, { sent });
+    }
+
+    TEST_METHOD (AFullSend_SendsTheUsedBlocksOfA35InchDisk_FromAnApple35Card_OnAnApple2eEnhanced) { RunSmallVolume (MakeOptions ("Apple2eEnhanced", MakeBlank ("FLOPPY", kFloppyBlocks), MakeBlank ("FLOPPY", kFloppyBlocks), {}, kpszApple35DriveDevice)); }
 
 
 
