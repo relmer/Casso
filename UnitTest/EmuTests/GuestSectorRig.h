@@ -540,6 +540,13 @@ private:
                     lda DRV1,x
                     lda MOTON,x
 
+                    ; the boot ROM ends with phase 0 on, and a step is the pull
+                    ; of one phase alone
+                    lda PHOFF,x
+                    lda PHOFF+2,x
+                    lda PHOFF+4,x
+                    lda PHOFF+6,x
+
         next:
                     ldy CMDX
                     lda CMDS,y
