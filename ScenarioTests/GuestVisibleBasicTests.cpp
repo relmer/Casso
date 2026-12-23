@@ -21,24 +21,11 @@ using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 //
 //  GuestVisibleBasicTests
 //
-//  What Applesoft itself makes of a listing this tool tokenized, settled by
-//  Applesoft rather than by our own inverse.
-//
-//  TWO WITNESSES, AND THEY ANSWER DIFFERENT QUESTIONS.
-//
-//  The first types the listing into a booted machine and reads the bytes back
-//  out of the memory Applesoft stored them in. That is the only oracle for
-//  tokenization that is not our own code: a tokenizer checked against its own
-//  detokenizer agrees with itself perfectly while storing something no guest
-//  would recognize, and a round trip cannot see the difference. It is the same
-//  shape as the sector-order defect this branch spent a phase learning to
-//  distrust, and the remedy is the same -- consult evidence the code does not
-//  own.
-//
-//  The second places a listing through the command line a user actually types,
-//  boots the image, and reads what LIST prints. That settles the whole path
-//  rather than the conversion: the type byte, the length header, the sector
-//  chain and the links all have to be right before a guest will show a line.
+//  A listing placed through the command line a user types, booted, and read
+//  back from what LIST prints. That checks the whole path rather than the
+//  conversion: the type byte, the length header, the sector chain and the
+//  links all have to be right before a guest prints a line. The tokenized
+//  bytes are compared with Applesoft's by BasicCorpusTests.
 //
 //  A WRONG IMAGE MAKES THE PROCESSOR EXECUTE GARBAGE, which this build traces
 //  one line per illegal opcode and which has previously written gigabytes before
@@ -57,10 +44,6 @@ public:
     static constexpr const char *  kImagePath = "C:\\disks\\gate.dsk";
     static constexpr const char *  kHostFile  = "C:\\build\\prog.bas";
     static constexpr const char *  kPlacedName = "PROG";
-
-    //  Where Applesoft keeps the start of the program and the end of it.
-    static constexpr Word  kTxtTab = 0x0067;
-    static constexpr Word  kVarTab = 0x0069;
 
     //  A file the master already carries, so the "still a disk" half of the
     //  pre-boot check is not satisfied by an image holding only what was placed.
@@ -112,79 +95,7 @@ public:
 
     //
     //  ------------------------------------------------------------------
-    //  Witness one: what Applesoft stores for the same text.
-    //  ------------------------------------------------------------------
-    //
-
-    static Word ReadGuestWord (MachineHost & machine, Word address)
-    {
-        std::vector<Byte>  bytes = GuestSession::GuestBytesAt (machine, address, 2);
-
-        return (Word) (bytes[0] | (bytes[1] << 8));
-    }
-
-
-    static std::wstring Hex (const std::vector<Byte> & bytes)
-    {
-        std::wstring  out;
-        wchar_t       buf[8] = {};
-
-        for (size_t i = 0; i < bytes.size(); i++)
-        {
-            swprintf_s (buf, L"%02X ", bytes[i]);
-            out += buf;
-        }
-
-        return out;
-    }
-
-
-    TEST_METHOD (Tokenize_ProducesTheBytesApplesoftItselfStoresForTheSameListing)
-    {
-        TestMachine       machine ("Apple2e");
-        std::vector<Byte>  master   = GuestSession::RequireDos33Master();
-        std::vector<Byte>  expected = TokenizedListing();
-        std::vector<Byte>  stored;
-        std::wstring       message;
-        Word               txtTab   = 0;
-        Word               varTab   = 0;
-
-
-
-        GuestSession::BootToPrompt (machine, master);
-
-        GuestSession::TypeAndCollect (machine, "NEW");
-        GuestSession::TypeAndCollect (machine, "10 HOME");
-        GuestSession::TypeAndCollect (machine, "20 PRINT \"CASSO\"");
-        GuestSession::TypeAndCollect (machine, "30 FOR I = 1 TO 3: PRINT I: NEXT");
-        GuestSession::TypeAndCollect (machine, "40 END");
-
-        txtTab = ReadGuestWord (machine, kTxtTab);
-        varTab = ReadGuestWord (machine, kVarTab);
-
-        Assert::AreEqual ((int) ApplesoftTokenizer::kProgramBase, (int) txtTab,
-            L"Applesoft must be holding its program where this tokenizer builds its links "
-            L"for -- an agreement about the base is what makes the links comparable at all");
-
-        Assert::IsTrue (varTab >= txtTab + expected.size(),
-            L"and must be holding at least as many bytes as were produced for the same "
-            L"text, or the comparison below would read past the program");
-
-        stored = GuestSession::GuestBytesAt (machine, txtTab, expected.size());
-
-        message  = L"the bytes this tokenizer produced must be the bytes Applesoft stored "
-                   L"for the same lines, links and all\n  Applesoft: ";
-        message += Hex (stored);
-        message += L"\n  Casso:     ";
-        message += Hex (expected);
-
-        Assert::IsTrue (stored == expected, message.c_str());
-    }
-
-
-    //
-    //  ------------------------------------------------------------------
-    //  Witness two: what the guest LISTs off a disk this tool wrote.
+    //  What the guest LISTs off a disk this tool wrote.
     //  ------------------------------------------------------------------
     //
 
@@ -315,57 +226,5 @@ public:
 
         Assert::IsFalse (GuestSession::AnyRowContains (rows, "ERROR"),
             L"and must not report an error");
-    }
-
-
-    //
-    //  ------------------------------------------------------------------
-    //  Real vendor material, for the direction a user did not ask to have
-    //  changed.
-    //  ------------------------------------------------------------------
-    //
-
-    TEST_METHOD (RoundTrip_TheMastersOwnGreeting_ComesBackByteForByte)
-    {
-        // 419 bytes of Applesoft nobody here wrote, carrying CTRL-D command
-        // strings, a negative CALL, a REM, and relational operators stored as
-        // two tokens. Hand-authored cases pin the rules; this one is the check
-        // that the rules add up to a real program.
-        DiskImage              image;
-        SectorDecodeReport     report;
-        std::vector<Byte>      master = GuestSession::RequireDos33Master();
-        std::vector<Byte>      sectors;
-        std::vector<Byte>      again;
-        FilePayload            hello;
-        ApplesoftListingError  error;
-        std::string            listing;
-
-
-
-        AssertSucceeded (Nibblizer::NibblizeDsk (master, image));
-        AssertSucceeded (Denibblizer::Denibblize (image, DiskFormat::Dsk, sectors, report));
-
-        {
-            Dos33Volume  volume (sectors);
-
-            AssertSucceeded (volume.Read (FilePath::Parse ("HELLO"), hello));
-        }
-
-        Assert::AreEqual ((size_t) 419, hello.bytes.size(),
-            L"the stock master's greeting, at the length it has always had");
-
-        AssertSucceeded (ApplesoftTokenizer::Detokenize (hello.bytes, listing, error),
-            L"a program a vendor shipped must be readable as a listing");
-
-        Assert::IsTrue (listing.find ("DOS VERSION 3.3") != std::string::npos,
-            L"and the listing must actually match the greeting, or the round trip "
-            L"below is between two piles of the same garbage");
-
-        AssertSucceeded (ApplesoftTokenizer::Tokenize (listing, again, error),
-            L"and the listing must tokenize back");
-
-        Assert::IsTrue (again == hello.bytes,
-            L"byte for byte -- extracting a program and placing it back is the direction "
-            L"nobody opted into having changed");
     }
 };

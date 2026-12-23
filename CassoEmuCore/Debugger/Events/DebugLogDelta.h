@@ -84,16 +84,15 @@ inline bool TryGetDebugLogKind (std::string_view name, DebugLogKind & outKind)
 //
 //  DebugLogRowKind
 //
-//  What one row of an event log is: an event; a gap where history
-//  recording paused; the start of a stretch whose events cannot be rebuilt;
-//  or a reset or power cycle, from the input journal.
+//  What one row of an event log is: an event; the start of a stretch whose
+//  events cannot be rebuilt; or a reset or power cycle, from the input
+//  journal.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 enum class DebugLogRowKind : uint8_t
 {
     Event,
-    Gap,
     Unavailable,
     Reset,
     PowerCycle,

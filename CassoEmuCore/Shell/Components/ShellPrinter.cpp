@@ -543,7 +543,8 @@ HRESULT ShellPrinter::RenderPanelFrame()
 //  Joins the printer drain thread before the CPU whose cycle counter paces it
 //  is freed, and before the next build clears its ring, then persists the
 //  pending strip for the outgoing machine. An empty strip clears any
-//  stale sidecar.
+//  stale sidecar. The folder is the saved machine's, so a temporary machine
+//  doesn't write it.
 //  The machine host still holds the outgoing machine's name here.
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -552,7 +553,7 @@ void ShellPrinter::StopAndSavePendingStrip()
 {
     m_printerWorker.Stop();
 
-    if (!m_shell.m_machine.GetCurrentMachineName().empty())
+    if (!m_shell.m_machine.GetCurrentMachineName().empty() && !m_shell.m_machine.GetConfig().isTemporary)
     {
         PrinterJob *   printJob = m_printerWorker.GetJob();
 
@@ -1582,7 +1583,12 @@ void ShellPrinter::OnPrinterDiscard (PrinterJob * job)
         // any) went with it, so a latched delivery error clears too.
         m_shell.m_audio->GetPrinterAudio().PlayTearOff();
         GetWorker().Start (m_shell.m_machine.GetPrinterRing());
-        PrintJobStore::Clear (m_shell.GetPendingPrintDir());
+
+        if (!m_shell.m_machine.GetConfig().isTemporary)
+        {
+            PrintJobStore::Clear (m_shell.GetPendingPrintDir());
+        }
+
         NotePrinterDeliveryResult (false);
     }
 }

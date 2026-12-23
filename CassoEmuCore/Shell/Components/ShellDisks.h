@@ -107,6 +107,15 @@ public:
     // CPU thread.
     void     OnHardDiskReturned      (int slot, int drive, const std::string & path, HRESULT hr);
     void     OnFloppy35Lost          (const std::string & path);
+    void     OnFloppy35Moved         (const std::string & path, const std::string & newPath);
+
+    // The hard disks and 3.5-inch disks after a state is loaded, on the thread
+    // that loaded it. A disk whose file changed is posted to the UI thread for
+    // its prompt, and the answer comes back as IDM_DISK_RESOLVE_SAVED. One in
+    // memory or in a new file is reported in an infobar.
+    void     ReportRestoredImages    (const std::vector<struct RestoredImage> & images);
+    void     AskAboutSavedChange     (const struct RestoredImage & image);
+    HRESULT  ResolveSavedChange      (bool isHardDisk, int slot, int drive, int action, const std::string & path) override;
 
     // A hard disk's new image, posted from the CPU thread to the UI thread
     // as AppMessage::ShellHardDiskImage, which saves it with the machine.
@@ -315,6 +324,14 @@ private:
     // machine, as AppMessage::ShellHardDiskImage. CPU thread.
     void  PostHardDiskImage  (int slot, int drive, const std::string & path);
     void  PostHardDiskChange (AppMessage message, int slot, int drive, const std::string & path);
+
+    // Reports a disk that is in memory, whose file is the one at `path`.
+    void  ReportImageInMemory (bool isHardDisk, int slot, int drive, const std::string & path);
+
+    // The drive's title for a prompt, from its address in the storage cards.
+    std::wstring  GetImageDriveTitle (int slot, int drive) const;
+
+    static std::wstring  GetUtf8FileName (const std::string & path);
 
     // Opens the save dialog for a hard disk image whose file didn't reopen,
     // and posts IDM_HARDDISK_SAVE_AS with the file picked. UI thread.

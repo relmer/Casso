@@ -150,9 +150,7 @@ public:
 //
 //  DebugEventBounds
 //
-//  Where one stretch of history begins and ends, by position. A stretch
-//  before a gap in recording ends where recording paused, with hasGapAfter
-//  set.
+//  Where one stretch of history begins and ends, by position.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -160,7 +158,6 @@ struct DebugEventBounds
 {
     uint64_t  startPosition = 0;
     uint64_t  endPosition   = 0;
-    bool      hasGapAfter   = false;
 
     bool  operator== (const DebugEventBounds & other) const = default;
 };

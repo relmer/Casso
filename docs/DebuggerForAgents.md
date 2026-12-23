@@ -173,7 +173,7 @@ the only one running.
 | Tool | What it does |
 |---|---|
 | `list_instances`, `attach` | lists the instances with a channel open; `attach` selects one by process id |
-| `launch`, `close` | starts the `Casso.exe` beside `CassoCli.exe` with its debugger open, optionally with a machine, disks and a title; `close` closes only an instance the server launched |
+| `launch`, `close` | starts the `Casso.exe` beside `CassoCli.exe` with its debugger open, optionally with a machine, disks and a title, or as a temporary machine; `close` closes only an instance the server launched |
 | `command` | any debugger line, in a command mode, and its reply |
 | `run`, `resume`, `pause`, `step` | `run` runs to a stop, the address given, its cycle budget or its timeout, and pauses a run past the timeout; `resume` lets a paused machine run on and returns at once |
 | `registers`, `set_registers`, `read_memory`, `write_memory`, `disassemble` | the CPU and memory; `set_registers` sets any of `a`, `x`, `y`, `s`, `p` and `pc` |
@@ -197,6 +197,19 @@ that prompt. To debug or test something, pass `"saved_state": "keep"` to
 `launch`, which passes `--saved-state keep`. `replace` replaces the state with
 no prompt, and `ask`, the default, prompts. A `saved_state` passed to `close`
 applies to that close only.
+
+By default `launch` starts the saved machine. A drive with no image given has
+the disk the machine last had in it, and the disks in the drives are saved for
+its next launch. For a launch that should not change the saved machine, such as
+a test or one of several Cassos running at a time, pass `"temporary": true`.
+Casso then boots `disk1` in a temporary copy of the saved machine, with the
+cards and drives the image requires added, and with `disk2` in drive 2 when it
+is given. The copy's disks, settings and state aren't saved, `saved_state` is
+ignored, and `close` doesn't wait on a prompt. `insert_disk` and `eject_disk`
+work as usual. The guest's writes go to the disk image files, as on the saved
+machine. `launch` fails with the reason, without starting Casso, when the
+machine is unknown, an image doesn't exist or can't go in the machine, or a ROM
+is missing.
 
 `type_text` returns once the guest has read all of the text, or fails after
 `timeout_seconds` (30 by default) with the characters left to type. Pass

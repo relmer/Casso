@@ -10,21 +10,19 @@
 //
 //  DebugEventEntry
 //
-//  One row of an event log: an event of type T; a gap where history
-//  recording paused; or the start of a stretch of history whose events
-//  cannot be rebuilt, its keyframe having been taken with other disks in the
-//  bays. Each is stamped with the machine's position (instructions retired)
-//  and CPU cycle at the time. An event's position is the index of the
-//  instruction running at the time, so the events before position P are
-//  those of the instructions before P. An event may come with bytes of its
-//  own, as a sector's decoded bytes, shared rather than copied.
+//  One row of an event log: an event of type T; or the start of a stretch of
+//  history whose events cannot be rebuilt, its keyframe having been taken with
+//  other disks in the bays. Each is stamped with the machine's position
+//  (instructions retired) and CPU cycle at the time. An event's position is the
+//  index of the instruction running at the time, so the events before position
+//  P are those of the instructions before P. An event can include bytes, such
+//  as a sector's decoded bytes, shared rather than copied.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 enum class DebugEventEntryKind
 {
     Event,
-    Gap,
     Unavailable,
 };
 
@@ -90,12 +88,6 @@ public:
     void  Append (uint64_t position, uint64_t cycle, const T & event, std::shared_ptr<const std::vector<Byte>> data = nullptr)
     {
         Push (DebugEventEntryKind::Event, position, cycle, event, std::move (data));
-    }
-
-    //  History recording paused before position, which it resumed at.
-    void  MarkGap (uint64_t position, uint64_t cycle)
-    {
-        Push (DebugEventEntryKind::Gap, position, cycle, T {}, nullptr);
     }
 
     //  Drops every entry at or after position, newest first. After a cut to

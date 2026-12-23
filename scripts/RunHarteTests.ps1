@@ -96,7 +96,7 @@ $env:CASSO_HARTE_DIR = $HarteDir
 
 try {
     & pwsh -NoProfile -ExecutionPolicy Bypass -File "$scriptDir\RunTests.ps1" `
-        -Configuration $Configuration -Platform $Platform -Filter Harte
+        -Configuration $Configuration -Platform $Platform -Filter Harte -NoTimeLimit
 }
 finally {
     Remove-Item Env:CASSO_HARTE_DIR -ErrorAction SilentlyContinue

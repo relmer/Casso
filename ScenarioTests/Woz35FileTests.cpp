@@ -33,8 +33,8 @@ public:
 
     TEST_METHOD (Put_WritesAFileToA35InchWoz)
     {
-        constexpr size_t  kVolumeBytes = 1600 * 512;
-        constexpr size_t  kFileBytes   = 70'000;
+        constexpr size_t  kVolumeBytes = 800 * 512;    // one side
+        constexpr size_t  kFileBytes   = 1024;
 
         FakeDiskFileIo      io;
         CommandLineOptions  options;

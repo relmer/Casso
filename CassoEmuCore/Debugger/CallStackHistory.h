@@ -41,9 +41,9 @@ class ICallStackRebuilder;
 //  starts at the newest copy at or before where the machine stands, with
 //  the record the copy holds, and replays at most from that keyframe on;
 //  without one, at the newest point the record would start again from: the
-//  oldest keyframe, the newest keyframe after a gap, or the keyframe before
-//  the last power cycle. A copy goes when history drops its keyframe, and
-//  the oldest go when the copies outgrow an eighth of history's budget.
+//  oldest keyframe, or the keyframe before the last power cycle. A copy goes
+//  when history drops its keyframe, and the oldest go when the copies outgrow
+//  an eighth of history's budget.
 //
 //  The machine may have run on by the time the rebuild comes in. The
 //  second machine then goes on, from where it stopped to where the
@@ -55,20 +55,19 @@ class ICallStackRebuilder;
 //
 //  History that does not reach power-on gives a record that begins where
 //  history does, which the call stack shows. A record that would begin later
-//  than the live one -- history cut by a gap since the live one began -- is
-//  of no use, and the live one stays. So does it when the rebuild fails, or
-//  the machine it finished on does not match the running one in its cycle
-//  count and every register. A record begun again after a move that no
-//  rebuild replaces -- history was turned off, or one of these -- then marks
-//  only that the calls before it are not available.
+//  than the live one is of no use, and the live one stays. So does it when the
+//  rebuild fails, or the machine it finished on does not match the running
+//  one in its cycle count and every register. A record begun again after a
+//  move that no rebuild replaces -- history was turned off, or one of these --
+//  then marks only that the calls before it are not available.
 //
 //  A new start of the record (a reset, a move, the debugger closing and
 //  opening again) drops any rebuild under way; a reverse command that left
 //  the machine where it was, and replayed nothing on it, is not a move. Nor
 //  is a keyframe loaded under the machine as it runs on from the past --
-//  past a gap, for one -- but the record was fed across it, so it starts
-//  again there too. During a drag of the history timeline the rebuild waits
-//  for the drag to end.
+//  after a replay diverged, for one -- but the record was fed across it, so it
+//  starts again there too. During a drag of the history timeline the rebuild
+//  waits for the drag to end.
 //
 //  Everything here runs on the thread that runs the machine.
 //
@@ -124,8 +123,7 @@ public:
     //  The job that rebuilds the record up to target: from the newest copy
     //  of the record, or the newest point the record would start again
     //  from, or, continuing, from where the last job stopped. False in
-    //  outHasJob when history holds nothing to replay up to target, or a gap
-    //  lies after where a continuing job starts.
+    //  outHasJob when there is nothing in history to replay up to target.
     HRESULT   MakeJob      (bool isContinued, uint64_t from, size_t journalCursor, uint64_t target, CallStackRebuildJob & outJob, bool & outHasJob);
 
 private:

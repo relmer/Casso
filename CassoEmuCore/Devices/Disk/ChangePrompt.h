@@ -222,6 +222,14 @@ struct ChangePrompt
                                              HRESULT             reason,
                                              SaveFailureCause    cause);
 
+    //  The question about a hard disk or 3.5-inch disk whose file changed
+    //  after the machine state just loaded was saved. The drive has the
+    //  state's disk. `copyFile` is the new file it was saved to, or empty when
+    //  the second button saves it. `file` and `copyFile` have no folder, and
+    //  `drive` is the drive's title. Using a hard disk's changed file restarts the machine.
+    static ChangePrompt  ComposeSavedChange (const std::wstring & file, const std::wstring & drive,
+                                             bool isHardDisk, const std::wstring & copyFile);
+
     //  What is shown when the file behind a mounted disk has gone or can no
     //  longer be read, with the offer to write out what is still in memory.
     //

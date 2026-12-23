@@ -407,6 +407,11 @@ struct CommandLineOptions
         //  a developer switch ends up in the interface.
         bool         noImageWatch = false;             // --no-image-watch
 
+        //  Start with --launch without the download dialogs. UNDOCUMENTED AND
+        //  NOT IN THE HELP: the MCP server passes it, after checking that the
+        //  machine has its ROMs.
+        bool         noDownloads  = false;             // --no-downloads
+
         //  Open the debug channel as the machine starts. The machine is NOT
         //  paused: a debugger attaching to a program that is already running
         //  is the case this exists for, and stopping it at start would change

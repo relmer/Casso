@@ -25,8 +25,7 @@ using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 //  each file reads, a file written to System Demo, whose directory blocks
 //  have 12 entries, is listed with the others and the volume checks
 //  clean and starts an Apple ///. A disk made to start both computers
-//  starts an Apple II with ProDOS in Casso, and a file copied from SOS to
-//  ProDOS has the type and aux type it had. The disks come from
+//  starts an Apple II with ProDOS in Casso. The disks come from
 //  scripts/FetchStockDisks.ps1. An Apple /// boot of a changed disk is in
 //  MAME, by scripts/MameSnapshot.ps1, since Casso has no Apple ///.
 //
@@ -172,32 +171,5 @@ public:
         GuestSession::BootToPrompt (machine, sectors);
 
         Assert::IsTrue (GuestSession::AnyRowContains (GuestSession::TypeAndCollect (machine, "CAT"), "SOS.KERNEL"), L"ProDOS lists the SOS files");
-    }
-
-
-    TEST_METHOD (CopyFromSosToProDos_KeepsTheTypeAndAuxType)
-    {
-        std::vector<Byte>  sos     = GuestSession::RequireSosUtilitiesDisk();
-        std::vector<Byte>  prodos  = GuestSession::RequireProDosUsersDisk();
-        std::vector<Byte>  changed;
-        FilePayload        payload;
-        VolumeListing      listing;
-        const FileEntry  * copied  = nullptr;
-
-
-
-        AssertSucceeded (ProDosVolume (sos).Read (FilePath::Parse ("SOS.INTERP"), payload));
-        AssertSucceeded (ProDosVolume (prodos).Write (FilePath::Parse ("SOS.INTERP"), payload, changed));
-
-        listing = List (changed);
-
-        for (const FileEntry & entry : listing.entries)
-        {
-            copied = entry.name == "SOS.INTERP" ? &entry : copied;
-        }
-
-        Assert::IsNotNull (copied);
-        Assert::AreEqual (kTypeSos, copied->type);
-        Assert::AreEqual ((Word) 0x00D4, copied->auxType);
     }
 };

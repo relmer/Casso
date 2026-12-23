@@ -33,8 +33,8 @@ class MachineHost;
 //  On the running machine the events go to the event caches, but only while
 //  the recording test returns true, which the debugger makes true while the
 //  machine is live and recording history: what the machine does in a replay
-//  of its own history, or in a gap in recording, is not cached. On a machine
-//  replaying history the events go to the entries of the stretch.
+//  of history is not cached. On a machine replaying history the events go to
+//  the entries of the stretch.
 //
 //  Each Disk II card has a DiskCardEvents, which adds the card's slot and
 //  active drive to its events. The History slot reports the guest's reads

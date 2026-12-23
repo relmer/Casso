@@ -179,6 +179,7 @@ private:
 
     static bool  TryGetSlotDisk             (const EmulatorCommand & cmd, const MachineStorage * storage, InputRecord & input);
     static void  DispatchResolveChange      (const std::string & payload, ICpuDiskCommands & disks);
+    static void  DispatchResolveSaved       (const std::string & payload, const CpuCommandTargets & targets);
     static void  DispatchFloppy35           (const EmulatorCommand & cmd, ICpuDiskCommands & disks);
     static void  DispatchRealSpeed          (const std::string & payload, ICpuDiskCommands & disks);
     static void  DispatchHardDiskAttach     (const EmulatorCommand & cmd, const CpuCommandTargets & targets);

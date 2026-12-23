@@ -1137,7 +1137,7 @@ begun when the debugger opened. Until then the call stack displays "Rebuilding
 earlier calls from history" and how far along it is. This first rebuild takes
 roughly half a second to two seconds for each minute of machine time it
 replays, depending on what the program was doing, and it replays nothing
-before the last gap, change of disk or power cycle in history, since the
+before the last change of disk or power cycle in history, since the
 record starts again there anyway.
 
 Every move through history rebuilds the record for wherever the machine

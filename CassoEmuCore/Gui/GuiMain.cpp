@@ -630,9 +630,11 @@ Error:
 //
 //  --launch: a temporary copy of the user's saved machine, from --machine,
 //  else the last one selected, with the image placed on a drive the copy has
-//  or gains. Nothing here writes UserPrefs.json: the download dialog's
-//  choices aren't saved, and there is no startup form. A machine that can't
-//  take the image stops startup with the reason.
+//  or gains, and --disk2's image in drive 2. Nothing here writes
+//  UserPrefs.json: the download dialog's choices aren't saved, and there is no
+//  startup form. A machine that can't take an image stops startup with the
+//  reason. With --no-downloads there are no download dialogs, and a missing
+//  ROM the machine requires stops startup.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -641,12 +643,14 @@ static HRESULT LoadLaunchConfig (
     const CommandLineOptions::EmulatorOptions  & parsed,
     wstring                                    & outMachineName,
     wstring                                    & outDisk1Path,
+    wstring                                    & outDisk2Path,
     bool                                       & outUserExited,
     MachineConfig                              & outConfig)
 {
     HRESULT               hr        = S_OK;
     const StockMachine  * machine   = nullptr;
     wstring               image     = TextEncoding::Utf8ToWide (parsed.launch);
+    wstring               image2    = TextEncoding::Utf8ToWide (parsed.disk2);
     fs::path              configPath;
     vector<fs::path>      romSearchPaths;
     MachineConfig         saved;
@@ -679,17 +683,23 @@ static HRESULT LoadLaunchConfig (
     hasImage = fs::exists (fs::path (image));
     CBRN (hasImage, format (L"Disk image not found:\n{}", image).c_str());
 
+    hasImage = image2.empty() || fs::exists (fs::path (image2));
+    CBRN (hasImage, format (L"Disk image not found:\n{}", image2).c_str());
+
     hr = FindRomSearchPaths (outMachineName, configPath, romSearchPaths);
     CHR (hr);
 
     hrHasDisk = AssetBootstrap::HasDiskController (hInstance, outMachineName, hasDisk, error);
     IGNORE_RETURN_VALUE (hrHasDisk, S_OK);
 
-    hr = AssetBootstrap::RunStartupDownloader (hInstance, outMachineName, nullptr, romSearchPaths,
-                                               AssetBootstrap::GetAssetBaseDirectory(), hasDisk,
-                                               prefs, outUserExited, error);
-    CHRN (hr, format (L"Asset download failed:\n{}", TextEncoding::NarrowToWide (error)).c_str());
-    BAIL_OUT_IF (outUserExited, S_OK);
+    if (!parsed.noDownloads)
+    {
+        hr = AssetBootstrap::RunStartupDownloader (hInstance, outMachineName, nullptr, romSearchPaths,
+                                                   AssetBootstrap::GetAssetBaseDirectory(), hasDisk,
+                                                   prefs, outUserExited, error);
+        CHRN (hr, format (L"Asset download failed:\n{}", TextEncoding::NarrowToWide (error)).c_str());
+        BAIL_OUT_IF (outUserExited, S_OK);
+    }
 
     hr = StockMachines::LoadSavedConfig (hInstance, outMachineName, configPath, AssetBootstrap::GetAssetBaseDirectory().wstring(),
                                          romSearchPaths, saved, defaultJson, error);
@@ -697,19 +707,29 @@ static HRESULT LoadLaunchConfig (
 
     facts = DiskImageFacts::Read (fileIo, parsed.launch);
     plan  = LaunchPlacement::Place (facts, parsed.launch, *machine, saved);
+
+    if (!plan.IsRefused() && !parsed.disk2.empty())
+    {
+        LaunchPlacement::PlaceSecond (plan, DiskImageFacts::Read (fileIo, parsed.disk2), parsed.disk2, *machine);
+    }
+
     canOpen = !plan.IsRefused();
     CBRN (canOpen, plan.refusal.c_str());
 
     //  The cards and drives added to the copy may require ROMs too.
-    hr = AssetBootstrap::DownloadCardRoms (hInstance, plan.config, romSearchPaths, prefs.activeTheme, outUserExited, error);
-    CHRN (hr, format (L"Asset download failed:\n{}", TextEncoding::NarrowToWide (error)).c_str());
-    BAIL_OUT_IF (outUserExited, S_OK);
+    if (!parsed.noDownloads)
+    {
+        hr = AssetBootstrap::DownloadCardRoms (hInstance, plan.config, romSearchPaths, prefs.activeTheme, outUserExited, error);
+        CHRN (hr, format (L"Asset download failed:\n{}", TextEncoding::NarrowToWide (error)).c_str());
+        BAIL_OUT_IF (outUserExited, S_OK);
+    }
 
     hr = LaunchPlacement::ResolveFirmware (plan, machine->id, romSearchPaths, PathResolver::FindFile, error);
     CHRN (hr, format (L"Failed to load machine config:\n{}", TextEncoding::NarrowToWide (error)).c_str());
 
     outConfig    = std::move (plan.config);
     outDisk1Path = TextEncoding::Utf8ToWide (plan.disk1Path);
+    outDisk2Path = TextEncoding::Utf8ToWide (plan.disk2Path);
 
 Error:
     return hr;
@@ -1534,7 +1554,7 @@ extern "C" int WINAPI wCassoMain (
     // saved machine boots.
     if (!parsed.launch.empty())
     {
-        hr = LoadLaunchConfig (hInstance, parsed, machineName, disk1Path, userExited, config);
+        hr = LoadLaunchConfig (hInstance, parsed, machineName, disk1Path, disk2Path, userExited, config);
     }
     else if (!parsed.open.empty() || !parsed.choose.empty())
     {

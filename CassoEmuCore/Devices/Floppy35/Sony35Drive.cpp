@@ -112,10 +112,12 @@ HRESULT Sony35Drive::Insert (IDiskFileIo & fileIo, const std::string & path, con
         m_disk = std::move (blocks);
     }
 
-    m_sides      = m_disk->GetSides();
-    m_mediaId    = m_nextMediaId++;
-    m_insertedAt = GetHistoryPosition().value_or (0);
-    m_ejectedAt  = Sony35DiskHistory::kLatest;
+    m_sides       = m_disk->GetSides();
+    m_mediaId     = m_nextMediaId++;
+    m_insertedAt  = GetHistoryPosition().value_or (0);
+    m_ejectedAt   = Sony35DiskHistory::kLatest;
+    m_fileIo      = &fileIo;
+    m_fileVersion = m_fileVersions->Open (fileIo, path);
 
     m_tracks.clear();
     m_dirty.clear();
@@ -156,6 +158,8 @@ HRESULT Sony35Drive::Eject()
     std::optional<uint64_t>   position   = GetHistoryPosition();
     bool                      isInMemory = hasDisk && m_disk->IsInMemory();
     bool                      isRetained = position.has_value() || m_isReplayCopy;
+    bool                      hasChanged = false;
+    std::string               path;
     ReplayBlockMedia          copy;
     Sony35DiskHistory::Entry  entry;
 
@@ -165,6 +169,9 @@ HRESULT Sony35Drive::Eject()
 
     hr = Flush();
     CHR (hr);
+
+    path       = GetImagePath();
+    hasChanged = !isInMemory && m_disk->HasChangedOnHost();
 
     if (isRetained && !isInMemory)
     {
@@ -187,11 +194,17 @@ HRESULT Sony35Drive::Eject()
 
     m_disk.reset();
 
+    if (!isInMemory && m_fileIo != nullptr)
+    {
+        m_fileVersions->Close (*m_fileIo, path, hasChanged);
+    }
+
     if (isRetained)
     {
-        entry.mediaId    = m_mediaId;
-        entry.insertedAt = m_insertedAt;
-        entry.ejectedAt  = position.value_or (Sony35DiskHistory::kLatest);
+        entry.mediaId     = m_mediaId;
+        entry.insertedAt  = m_insertedAt;
+        entry.ejectedAt   = position.value_or (Sony35DiskHistory::kLatest);
+        entry.fileVersion = m_fileVersion;
 
         m_history.Add (std::move (entry));
     }
@@ -260,18 +273,20 @@ HRESULT Sony35Drive::SeatDisk (uint64_t mediaId)
 
     if (HasDisk())
     {
-        outgoing.disk       = std::move (m_disk);
-        outgoing.mediaId    = m_mediaId;
-        outgoing.insertedAt = m_insertedAt;
-        outgoing.ejectedAt  = m_ejectedAt;
+        outgoing.disk        = std::move (m_disk);
+        outgoing.mediaId     = m_mediaId;
+        outgoing.insertedAt  = m_insertedAt;
+        outgoing.ejectedAt   = m_ejectedAt;
+        outgoing.fileVersion = m_fileVersion;
 
         m_history.Add (std::move (outgoing));
     }
 
-    m_mediaId    = mediaId;
-    m_disk       = std::move (seat.disk);
-    m_insertedAt = seat.insertedAt;
-    m_ejectedAt  = seat.ejectedAt;
+    m_mediaId     = mediaId;
+    m_disk        = std::move (seat.disk);
+    m_insertedAt  = seat.insertedAt;
+    m_ejectedAt   = seat.ejectedAt;
+    m_fileVersion = seat.fileVersion;
 
     if (isTaken)
     {
@@ -295,23 +310,62 @@ Error:
 //
 //  The disk is in the drive at the end of history from here on.
 //
+//  A 5.25-inch disk's flush does the same with a file another program changed:
+//  the file has that program's version, and the guest's goes to a new file
+//  that the drive then has.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
-HRESULT Sony35Drive::ReturnToFile (IDiskFileIo & fileIo)
+HRESULT Sony35Drive::ReturnToFile (IDiskFileIo & fileIo, std::string & outNewPath)
 {
-    HRESULT  hr = S_OK;
+    HRESULT  hr        = S_OK;
+    bool     isCurrent = false;
 
 
 
+    outNewPath.clear();
     m_ejectedAt = Sony35DiskHistory::kLatest;
 
     BAIL_OUT_IF (!HasDisk() || !m_disk->IsInMemory(), S_OK);
 
-    hr = m_disk->ReturnToFile (fileIo);
+    isCurrent = m_fileVersions->IsCurrent (fileIo, GetImagePath(), m_fileVersion);
+    hr        = m_disk->ReturnToFile (fileIo, !isCurrent);
+
+    if (hr == STG_E_NOTCURRENT)
+    {
+        hr = SaveBesideFile (fileIo, outNewPath);
+    }
+
     CHR (hr);
+
+    BAIL_OUT_IF (!outNewPath.empty(), S_OK);
+
+    m_fileIo      = &fileIo;
+    m_fileVersion = m_fileVersions->Open (fileIo, GetImagePath());
 
 Error:
     return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ReleaseReplacedFiles
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void Sony35Drive::ReleaseReplacedFiles()
+{
+    m_history.ReleaseFiles ([this] (const std::string & path, bool hasChanged)
+    {
+        if (m_fileIo != nullptr)
+        {
+            m_fileVersions->Close (*m_fileIo, path, hasChanged);
+        }
+    });
 }
 
 
@@ -326,7 +380,32 @@ Error:
 
 HRESULT Sony35Drive::Flush()
 {
-    return (m_disk != nullptr) ? m_disk->Flush (m_tracks, m_dirty) : S_OK;
+    HRESULT      hr         = S_OK;
+    std::string  path       = GetImagePath();
+    std::string  newPath;
+    bool         isConflict = false;
+
+
+
+    BAIL_OUT_IF (!HasDisk(), S_OK);
+
+    hr         = m_disk->Flush (m_tracks, m_dirty);
+    isConflict = hr == HRESULT_FROM_WIN32 (ERROR_FILE_INVALID) && !m_disk->IsInMemory() && m_fileIo != nullptr;
+
+    if (isConflict)
+    {
+        hr = SaveBesideFile (*m_fileIo, newPath);
+    }
+
+    CHR (hr);
+
+    if (isConflict && m_onMove)
+    {
+        m_onMove (path, newPath);
+    }
+
+Error:
+    return hr;
 }
 
 

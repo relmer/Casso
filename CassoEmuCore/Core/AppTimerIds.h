@@ -37,4 +37,5 @@ enum class AppTimerId : UINT_PTR
     ShellPrefsSave       = 0xCA55,
     ShellSharedCheck     = 0xCA56,
     ShellClickRelease    = 0xCA57,
+    ShellStateSave       = 0xCA58,
 };

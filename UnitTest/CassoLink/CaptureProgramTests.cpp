@@ -35,7 +35,8 @@ using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 //
 //  The capture's encoding and the analysis of its reads, on reads built in
 //  memory. The capture module on an emulated //c is tested in
-//  CaptureProgramScenarioTests.
+//  CaptureModuleTests, and in CaptureProgramScenarioTests where a test takes
+//  more than one track's reads.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -1659,6 +1660,81 @@ public:
     }
 
 
+    //  A track whose address fields end in AF, a byte that differs between
+    //  passes, and an 80 that doesn't, as a written copy of Ultima IV reads.
+    //  A drive reads the zero bits of an 80 as random bits, so no ones are
+    //  written in place of them: a protection there fails when its byte is
+    //  the same on every pass.
+    TEST_METHOD (AProtectedEndingsSteady80_BesideAWeakByte_IsWeak)
+    {
+        static constexpr Byte  kEnding[] = { 0xAF, 0x88, 0x80 };
+        static constexpr Byte  kPasses[kLoneReads][kLoneTurns] =
+        {
+            { 0x80, 0x88 }, { 0xB5, 0xBC }, { 0xB5, 0x8A },
+            { 0xA4, 0x80 }, { 0xB5, 0xBC }, { 0xA2, 0xBA }, { 0x80, 0xAC },
+            { 0x8C, 0xB5 }, { 0xBC, 0xB5 }, { 0xA4, 0x8C }, { 0xA0, 0xBA },
+        };
+
+        CassoLinkCapture::Result  result;
+        std::vector<Byte>         framed;
+        size_t                    checked = 0;
+
+
+
+        AssertSucceeded (CassoLinkCapture::BuildWoz ({ MakeLoneBytePosition (kEnding, 1, kPasses) }, 0, "2026-12-22T00:00:00Z", 1, result));
+
+        framed = FrameTrackZero (result.woz);
+
+        for (size_t each = 0; each + 13 < framed.size(); each++)
+        {
+            if (framed[each] == 0xD5 && framed[each + 1] == 0xAA && framed[each + 2] == 0x96 && framed[each + 11] == 0xAF)
+            {
+                Assert::AreEqual ((int) 0x80, (int) framed[each + 12], L"The weak bits start with a one");
+                Assert::AreEqual ((int) 0xFF, (int) framed[each + 13], L"And are zeros up to the sync bytes");
+                checked++;
+            }
+        }
+
+        Assert::IsTrue (checked > 0, L"The track has address fields");
+    }
+
+
+    //  A track whose address fields end in AF and a C0 that every pass reads,
+    //  as one read at a write splice: it isn't weak, and a one is written
+    //  after its three zeros in a row.
+    TEST_METHOD (AnEndingsC0_WithNoWeakByteBeside_IsNotWeak)
+    {
+        static constexpr Byte  kEnding[]                       = { 0xAF, 0xC0 };
+        static constexpr Byte  kPasses[kLoneReads][kLoneTurns] =
+        {
+            { 0xC0, 0xC0 }, { 0xC0, 0xC0 }, { 0xC0, 0xC0 },
+            { 0xC0, 0xC0 }, { 0xC0, 0xC0 }, { 0xC0, 0xC0 }, { 0xC0, 0xC0 },
+            { 0xC0, 0xC0 }, { 0xC0, 0xC0 }, { 0xC0, 0xC0 }, { 0xC0, 0xC0 },
+        };
+
+        CassoLinkCapture::Result  result;
+        std::vector<Byte>         framed;
+        size_t                    checked = 0;
+
+
+
+        AssertSucceeded (CassoLinkCapture::BuildWoz ({ MakeLoneBytePosition (kEnding, 1, kPasses) }, 0, "2026-12-22T00:00:00Z", 1, result));
+
+        framed = FrameTrackZero (result.woz);
+
+        for (size_t each = 0; each + 13 < framed.size(); each++)
+        {
+            if (framed[each] == 0xD5 && framed[each + 1] == 0xAA && framed[each + 2] == 0x96 && framed[each + 11] == 0xAF)
+            {
+                Assert::AreEqual ((int) 0xC4, (int) framed[each + 12], L"The C0 has a one after three zeros");
+                checked++;
+            }
+        }
+
+        Assert::IsTrue (checked > 0, L"The track has address fields");
+    }
+
+
     //  A track whose data fields, with the D5 AA BC prolog Infocom's disks
     //  have, end in FF FF before the epilog, read with its sync bytes marked:
     //  the data's FFs are written with no zero bits, so a read of the field
@@ -2679,6 +2755,191 @@ public:
     }
 
 
+    //  A position's reads of a revolution whose data fields DOS 3.3 doesn't
+    //  read. Its address fields have a track number of `track`, not the
+    //  position's, as some protected disks' do. One nibble in `every` of each
+    //  data field, from `from` on, is wrong; 0 for none.
+    static CassoLinkCapture::Position  MakeProtectedPosition (int position, int track, size_t every = 0, size_t from = 0, uint32_t seed = 0)
+    {
+        static constexpr int  kSectors = 16;
+
+        std::vector<Byte>           revolution = MakeStandardRevolution (track, 8, seed);
+        CassoLinkCapture::Position  made;
+
+
+
+        for (int sector = 0; sector < kSectors && every > 0; sector++)
+        {
+            for (size_t at = from; at < NibbleFormat::kDataNibbleCount; at += every)
+            {
+                Byte  & nibble = revolution[GetDataAt (sector) + at];
+
+                nibble = nibble == 0xAB ? (Byte) 0xAD : (Byte) 0xAB;
+            }
+        }
+
+        made          = MakeReadsOf (0, { revolution }, 22);
+        made.position = position;
+
+        HideDataFields (made);
+
+        return made;
+    }
+
+
+    static constexpr int     kProtectedLower = 20;     // the track numbers in the address fields of MakeProtectedPosition's tracks
+    static constexpr int     kProtectedUpper = 21;
+    static constexpr size_t  kErrorEvery     = 22;     // more wrong nibbles than two reads with the same stream have
+
+
+    //  A half track and a quarter track read as noisy copies of the track
+    //  beside each are that track's stream. The quarter track's weak bits
+    //  aren't noted, since the image doesn't have its stream.
+    TEST_METHOD (NoisyReadsBetweenTracks_AreTheTracksBesideThem)
+    {
+        static constexpr int     kNoiseSector = 6;
+        static constexpr size_t  kNoiseBytes  = 40;
+        static constexpr size_t  kNoiseAfter  = 80;     // from the address field
+        static constexpr size_t  kAddressAt   = 8;      // the first address field, after the sync bytes
+        static constexpr size_t  kFieldBytes  = 11;     // its prolog and values
+
+        std::vector<CassoLinkCapture::Position>  positions  { MakeProtectedPosition (0, kProtectedLower), MakeProtectedPosition (4, kProtectedUpper), MakeProtectedPosition (2, kProtectedLower, kErrorEvery), MakeProtectedPosition (3, kProtectedUpper, kErrorEvery) };
+        std::vector<Byte>                        revolution = MakeStandardRevolution (kProtectedUpper);
+        auto                                     field      = revolution.begin() + (ptrdiff_t) (GetDataAt (kNoiseSector) - GetDataAt (0) + kAddressAt);
+        uint32_t                                 seed       = 97;
+        CassoLinkCapture::Result                 result;
+        DiskImage                                woz;
+
+
+
+        //  Other bytes on each pass over part of a data field.
+        for (std::vector<Byte> & read : positions[3].reads)
+        {
+            for (size_t at = 0; at + kNoiseAfter + kNoiseBytes <= read.size(); at++)
+            {
+                if (!std::equal (field, field + (ptrdiff_t) kFieldBytes, read.begin() + (ptrdiff_t) at))
+                {
+                    continue;
+                }
+
+                for (size_t each = 0; each < kNoiseBytes; each++)
+                {
+                    seed                          = seed * 1103515245u + 12345u;
+                    read[at + kNoiseAfter + each] = (Byte) (0x80 | (seed >> 16));
+                }
+            }
+        }
+
+        AssertSucceeded (CassoLinkCapture::BuildWoz (positions, 4, "2026-12-22T00:00:00Z", 1, result));
+        AssertSucceeded (WozLoader::Load (result.woz, woz));
+
+        Assert::AreEqual ((size_t) 2, result.streams.size(), L"The two whole tracks");
+        Assert::AreEqual (woz.ResolveQuarterTrack (0), woz.ResolveQuarterTrack (2), L"The half track is the lower track's");
+        Assert::AreEqual (woz.ResolveQuarterTrack (4), woz.ResolveQuarterTrack (3), L"The quarter track is the upper track's");
+        Assert::IsTrue   (result.weak.empty(), L"No weak bits noted");
+    }
+
+
+    //  A half track that is a noisy read of both tracks beside it, as on a
+    //  disk with one ring of data on both, is the stream of the one with more
+    //  of its bits.
+    TEST_METHOD (ANoisyReadOfBothTracks_IsTheNearerOne)
+    {
+        static constexpr size_t  kFrom = 11;
+
+        for (bool isLower : { true, false })
+        {
+            std::vector<CassoLinkCapture::Position>  positions { MakeProtectedPosition (0, kProtectedLower, isLower ? 0 : kErrorEvery, kFrom), MakeProtectedPosition (4, kProtectedLower, isLower ? kErrorEvery : 0, kFrom), MakeProtectedPosition (2, kProtectedLower, kErrorEvery) };
+            CassoLinkCapture::Result                 result;
+            DiskImage                                woz;
+
+
+
+            AssertSucceeded (CassoLinkCapture::BuildWoz (positions, 4, "2026-12-22T00:00:00Z", 1, result));
+            AssertSucceeded (WozLoader::Load (result.woz, woz));
+
+            Assert::AreNotEqual (woz.ResolveQuarterTrack (0), woz.ResolveQuarterTrack (4));
+            Assert::AreEqual    (woz.ResolveQuarterTrack (isLower ? 0 : 4), woz.ResolveQuarterTrack (2), isLower ? L"The lower track" : L"The upper track");
+        }
+    }
+
+
+    //  A quarter track with another track's sectors, and a half track with a
+    //  track's address fields and other data, have separate streams.
+    TEST_METHOD (OtherDataBetweenTracks_HasASeparateStream)
+    {
+        static constexpr int       kOther = 33;
+        static constexpr uint32_t  kSeed  = 5;
+
+        std::vector<CassoLinkCapture::Position>  positions { MakeProtectedPosition (0, kProtectedLower), MakeProtectedPosition (4, kProtectedUpper), MakeProtectedPosition (2, kProtectedLower, 0, 0, kSeed), MakeProtectedPosition (3, kOther) };
+        CassoLinkCapture::Result                 result;
+        DiskImage                                woz;
+
+
+
+        AssertSucceeded (CassoLinkCapture::BuildWoz (positions, 4, "2026-12-22T00:00:00Z", 1, result));
+        AssertSucceeded (WozLoader::Load (result.woz, woz));
+
+        Assert::IsTrue (result.streams == std::vector<int> { 0, 2, 3, 4 }, L"Each position has a stream");
+        Assert::AreEqual (positions.size(), (std::set<int> { woz.ResolveQuarterTrack (0), woz.ResolveQuarterTrack (2), woz.ResolveQuarterTrack (3), woz.ResolveQuarterTrack (4) }).size(), L"None is another's");
+    }
+
+
+    //  A stream with no address fields, like neither track beside it, is
+    //  separate.
+    TEST_METHOD (AStreamWithNoAddressFields_IsSeparate)
+    {
+        static constexpr size_t  kBytes = 6300;
+
+        std::vector<CassoLinkCapture::Position>  positions  { MakeProtectedPosition (0, kProtectedLower), MakeProtectedPosition (4, kProtectedUpper) };
+        std::vector<Byte>                        revolution;
+        uint32_t                                 seed       = 4321;
+        CassoLinkCapture::Result                 result;
+        DiskImage                                woz;
+
+
+
+        while (revolution.size() < kBytes)
+        {
+            seed = seed * 1103515245u + 12345u;
+            revolution.push_back ((Byte) (0xB6 | ((seed >> 16) & 0x49)));
+        }
+
+        positions.push_back (MakeReadsOf (0, { revolution }, 22));
+        positions.back().position = 2;
+
+        AssertSucceeded (CassoLinkCapture::BuildWoz (positions, 4, "2026-12-22T00:00:00Z", 1, result));
+        AssertSucceeded (WozLoader::Load (result.woz, woz));
+
+        Assert::IsTrue (result.streams == std::vector<int> { 0, 2, 4 }, L"Each position has a stream");
+        Assert::AreEqual (kBytes * CHAR_BIT, woz.GetTrackBitCount (woz.ResolveQuarterTrack (2)), L"The half track's length");
+    }
+
+
+    //  A noisy read of a track whose reads don't align is separate: the
+    //  track's stream is a single read's.
+    TEST_METHOD (ANoisyReadOfAnUnstableTrack_IsSeparate)
+    {
+        std::vector<CassoLinkCapture::Position>  positions { MakeProtectedPosition (0, kProtectedLower), MakeProtectedPosition (4, kProtectedUpper), MakeProtectedPosition (3, kProtectedUpper, kErrorEvery) };
+        CassoLinkCapture::Result                 result;
+        DiskImage                                woz;
+        int                                      other     = 40;
+
+
+
+        for (size_t read = 1; read < positions[1].reads.size(); read++)
+        {
+            positions[1].reads[read] = MakeProtectedPosition (4, other++).reads[read];
+        }
+
+        AssertSucceeded (CassoLinkCapture::BuildWoz (positions, 4, "2026-12-22T00:00:00Z", 1, result));
+        AssertSucceeded (WozLoader::Load (result.woz, woz));
+
+        Assert::IsTrue (result.unstable == std::vector<int> { 4 }, L"The upper track is unstable");
+        Assert::IsTrue (result.streams == std::vector<int> { 0, 3, 4 }, L"The quarter track has a stream");
+    }
+
+
     //  A read at kZeroBitDelay that doesn't align, as some of a //c's do on a
     //  copy-protected disk, is left out: the track has the bits of the
     //  reads that align and nothing weak or unstable. Here the read is of
@@ -3179,6 +3440,8 @@ public:
         Hits  first  = start;
         Hits  end    = { { kLap + 500, 500 }, { kLap + 501, 501 }, { kLap + 700 + kFalse, 700 } };
         Hits  last   = end;
+        Hits  twice  = { { kLap + 100, 100 }, { kLap + 300 + kFalse, 300 }, { kLap + 500, 500 }, { kLap + 501, 501 }, { kLap + 700 + kFalse, 700 }, { kLap + 900, 900 } };
+        Hits  among  = { { kLap + 100, 100 }, { kLap + 500, 500 }, { kLap + 501, 501 }, { kLap + 900, 900 } };
 
 
 
@@ -3186,11 +3449,406 @@ public:
         CassoLinkCapture::DropLoneHits (kLength, after);
         CassoLinkCapture::DropLoneHits (kLength, first);
         CassoLinkCapture::DropLoneHits (kLength, last);
+        CassoLinkCapture::DropLoneHits (kLength, twice);
 
         Assert::IsTrue (lone  == left,  L"The run at the second place is removed");
         Assert::IsTrue (after == drift, L"Windows after a drift are left in");
         Assert::IsTrue (first == start, L"A read's first window is left in");
         Assert::IsTrue (last  == end,   L"A read's last window is left in");
+        Assert::IsTrue (twice == among, L"The windows between two runs at second places are left in");
+    }
+
+
+    //  A window at a second place in a read, nearer than a quarter of a
+    //  revolution, is out of order among the windows around it, or has a gap
+    //  beside it with far fewer bytes in the read than in the revolution, and
+    //  is removed. Windows on the two sides of a stretch with no flux,
+    //  which each pass reads in more or fewer bytes, are left in.
+    TEST_METHOD (WindowsThatCannotBeAtTheirPlace_AreDropped)
+    {
+        using Hits = std::vector<std::pair<size_t, size_t>>;
+
+        Hits  early  = { { 100, 100 }, { 101, 101 }, { 300, 900 }, { 500, 500 }, { 501, 501 }, { 700, 700 } };
+        Hits  late   = { { 100, 100 }, { 101, 101 }, { 500, 500 }, { 501, 501 }, { 600, 200 }, { 601, 201 }, { 700, 700 } };
+        Hits  sector = { { 100, 100 }, { 101, 101 }, { 102, 492 }, { 500, 500 }, { 501, 501 }, { 700, 700 } };
+        Hits  left   = { { 100, 100 }, { 101, 101 }, { 500, 500 }, { 501, 501 }, { 700, 700 } };
+        Hits  drift  = { { 100, 100 }, { 1100, 1000 }, { 1101, 1001 }, { 1500, 1300 }, { 1800, 1700 } };
+        Hits  noise  = drift;
+        Hits  none;
+
+
+
+        CassoLinkCapture::DropMisplacedHits (early);
+        CassoLinkCapture::DropMisplacedHits (late);
+        CassoLinkCapture::DropMisplacedHits (sector);
+        CassoLinkCapture::DropMisplacedHits (noise);
+        CassoLinkCapture::DropMisplacedHits (none);
+
+        Assert::IsTrue (early  == left,  L"A window too far into the revolution is removed");
+        Assert::IsTrue (late   == left,  L"Windows too near its start are removed");
+        Assert::IsTrue (sector == left,  L"A window a sector on, right after the last, is removed");
+        Assert::IsTrue (noise  == drift, L"Windows around a stretch with no flux are left in");
+        Assert::IsTrue (none.empty(),    L"No windows are none");
+    }
+
+
+    //  The bytes a drive's latch frames from a track's bits, each from the
+    //  first one bit after the byte before.
+    static std::vector<Byte>  LatchBits (const std::vector<uint8_t> & bits)
+    {
+        std::vector<Byte>  framed;
+        Byte               value = 0;
+
+
+
+        for (uint8_t bit : bits)
+        {
+            value = (Byte) ((value << 1) | bit);
+
+            if ((value & 0x80) != 0)
+            {
+                framed.push_back (value);
+                value = 0;
+            }
+        }
+
+        return framed;
+    }
+
+
+    //  The bits at each place where the passes of MakeNoisyPosition differ:
+    //  those of the first read's first pass, and those of every other pass.
+    //  With isSwapped, each has the other's at the second place.
+    struct NoisyMarks
+    {
+        std::vector<uint8_t>  first;
+        std::vector<uint8_t>  others;
+        bool                  isSwapped = false;
+    };
+
+
+    static constexpr size_t  kNoisyBlock    = 2600;    // the bytes of data on each side of the noise
+    static constexpr size_t  kNoisyApart    = 40;      // the bytes between two places the passes differ
+    static constexpr size_t  kNoisyDiffers  = 1500;    // the first of those places in the second block
+    static constexpr size_t  kNoisySyncs    = 12;      // the sync bytes before each block
+    static constexpr int     kNoisyPasses   = 3;       // the revolutions of each read
+    static constexpr size_t  kNoisyReadSize = 13312;
+
+
+    //  A block of a noisy track's data, no two parts of it alike, or of one
+    //  value from kNoisyDiffers on.
+    static std::vector<Byte>  MakeNoisyBlock (uint32_t seed, Byte filler)
+    {
+        std::vector<Byte>  block;
+
+
+
+        for (size_t at = 0; at < kNoisyBlock; at++)
+        {
+            bool  isFiller = filler != 0 && at >= kNoisyDiffers && at < kNoisyDiffers + 4 * kNoisyApart;
+
+            seed = seed * 1103515245u + 12345u;
+            block.push_back (isFiller ? filler : s_kDiskBytes[(seed >> 16) % (std::size (s_kDiskBytes) - 1)]);
+        }
+
+        return block;
+    }
+
+
+    //  Three reads of a track of two blocks of data with a stretch with no
+    //  flux between them, read as other bits on each pass and as more or
+    //  fewer bytes. In the second block each pass has the bits of `marks` at
+    //  kNoisyDiffers and again `apart` bytes later.
+    static CassoLinkCapture::Position  MakeNoisyPosition (const std::vector<Byte> & before, const std::vector<Byte> & after, const NoisyMarks & marks, size_t apart)
+    {
+        static constexpr size_t  kNoiseBits = 2400;
+        static constexpr size_t  kNoiseMore = 330;      // the bits each pass reads more of the noise than the one before
+
+        CassoLinkCapture::Position  position;
+        uint32_t                    seed     = 777;
+        int                         pass     = 0;
+
+
+
+        for (size_t read = 0; read < CassoLinkCapture::kWholeReads; read++)
+        {
+            std::vector<uint8_t>  bits;
+            std::vector<Byte>     bytes;
+            auto                  add = [&bits] (Byte value, int zeros)
+            {
+                for (int bit = 7; bit >= -zeros; bit--)
+                {
+                    bits.push_back (bit >= 0 ? (uint8_t) ((value >> bit) & 1) : (uint8_t) 0);
+                }
+            };
+
+            for (int turn = 0; turn < kNoisyPasses; turn++, pass++)
+            {
+                const std::vector<uint8_t>  & here  = pass == 0 ? marks.first : marks.others;
+                const std::vector<uint8_t>  & again = (pass == 0) != marks.isSwapped ? marks.first : marks.others;
+
+                for (size_t sync = 0; sync < kNoisySyncs; sync++)
+                {
+                    add (0xFF, 2);
+                }
+
+                for (Byte value : before)
+                {
+                    add (value, 0);
+                }
+
+                for (size_t bit = 0; bit < kNoiseBits + kNoiseMore * (size_t) (pass % 4); bit++)
+                {
+                    seed = seed * 1103515245u + 12345u;
+                    bits.push_back ((uint8_t) ((seed >> 16) % 10 < 4 ? 1 : 0));
+                }
+
+                for (size_t sync = 0; sync < kNoisySyncs; sync++)
+                {
+                    add (0xFF, 2);
+                }
+
+                for (size_t at = 0; at < after.size(); at++)
+                {
+                    if (at == kNoisyDiffers || at == kNoisyDiffers + apart)
+                    {
+                        const std::vector<uint8_t>  & mark = at == kNoisyDiffers ? here : again;
+
+                        bits.insert (bits.end(), mark.begin(), mark.end());
+                    }
+
+                    add (after[at], 0);
+                }
+            }
+
+            bytes = LatchBits (bits);
+            bytes.resize (std::min (bytes.size(), kNoisyReadSize));
+
+            position.reads.push_back (std::move (bytes));
+            position.delays.push_back (CassoLinkCapture::kWholeDelays[read]);
+        }
+
+        return position;
+    }
+
+
+    //  Whether a WOZ's track 0 has a run of bytes, and that it has a stretch
+    //  of zero bits, which MakeNoisyPosition's noise is written as.
+    static bool  HasNoisyTrackBytes (const std::vector<Byte> & woz, std::span<const Byte> run)
+    {
+        static constexpr size_t  kLeastZeros = 1600;
+
+        std::vector<std::pair<Byte, size_t>>  framed = FrameTrack (woz);
+        std::vector<Byte>                     bytes;
+        size_t                                most   = 0;
+
+
+
+        for (const auto & [value, zeros] : framed)
+        {
+            bytes.push_back (value);
+            most = std::max (most, zeros);
+        }
+
+        Assert::IsTrue (most >= kLeastZeros, L"The noise is written as zero bits");
+
+        bytes.insert (bytes.end(), bytes.begin(), bytes.begin() + (ptrdiff_t) std::min (bytes.size(), run.size()));
+
+        return std::search (bytes.begin(), bytes.end(), run.begin(), run.end()) != bytes.end();
+    }
+
+
+    //  On a track with a stretch with no flux, two bytes read otherwise on
+    //  each pass with less than a window of good bytes between them, as on
+    //  Ultima III's track 4: the good bytes are written, not zero bits.
+    TEST_METHOD (BytesBetweenTwoThatDiffer_OnANoisyTrack_AreWritten)
+    {
+        static const NoisyMarks  kByte   = { { 1, 0, 1, 0, 1, 0, 1, 1 }, { 1, 1, 0, 1, 0, 1, 1, 0 } };
+        std::vector<Byte>        before  = MakeNoisyBlock (11, 0);
+        std::vector<Byte>        after   = MakeNoisyBlock (12, 0);
+        std::span<const Byte>    between = std::span<const Byte> (after).subspan (kNoisyDiffers, kNoisyApart);
+        CassoLinkCapture::Result result;
+
+
+
+        AssertSucceeded (CassoLinkCapture::BuildWoz ({ MakeNoisyPosition (before, after, kByte, kNoisyApart) }, 0, "2026-12-22T00:00:00Z", 1, result));
+
+        Assert::IsTrue (HasNoisyTrackBytes (result.woz, between));
+    }
+
+
+    //  The same with a byte more on every pass but the first at each place,
+    //  so the read has more bytes there than the revolution.
+    TEST_METHOD (BytesBetweenTwoPlacesOfAnotherLength_OnANoisyTrack_AreWritten)
+    {
+        static const NoisyMarks  kLonger = { { 1, 0, 1, 0, 1, 0, 1, 1 }, { 1, 1, 0, 1, 0, 1, 1, 0, 1, 1, 0, 1, 0, 1, 1, 0 } };
+        std::vector<Byte>        before  = MakeNoisyBlock (11, 0);
+        std::vector<Byte>        after   = MakeNoisyBlock (12, 0);
+        std::span<const Byte>    between = std::span<const Byte> (after).subspan (kNoisyDiffers, kNoisyApart);
+        CassoLinkCapture::Result result;
+
+
+
+        AssertSucceeded (CassoLinkCapture::BuildWoz ({ MakeNoisyPosition (before, after, kLonger, kNoisyApart) }, 0, "2026-12-22T00:00:00Z", 1, result));
+
+        Assert::IsTrue (HasNoisyTrackBytes (result.woz, between));
+    }
+
+
+    //  A run of sectors alike, with a byte the first pass reads one way in the
+    //  second sector and every other pass reads that way in the third. The
+    //  windows with that byte are in the read a sector from their place in the
+    //  revolution, and the bytes between the two are written.
+    TEST_METHOD (BytesBetweenTwoSectorsAlike_OnANoisyTrack_AreWritten)
+    {
+        static constexpr size_t  kSector  = 200;
+        static constexpr size_t  kSectors = 4;
+        static constexpr size_t  kStart   = kNoisyDiffers - kSector * 3 / 2;
+
+        static const NoisyMarks  kSwapped = { { 1, 0, 1, 0, 1, 0, 1, 1 }, { 1, 1, 0, 1, 0, 1, 1, 0 }, true };
+        std::vector<Byte>        before   = MakeNoisyBlock (11, 0);
+        std::vector<Byte>        after    = MakeNoisyBlock (12, 0);
+        std::vector<Byte>        between  = { 0xAB };
+        CassoLinkCapture::Result result;
+
+
+
+        for (size_t at = kSector; at < kSectors * kSector; at++)
+        {
+            after[kStart + at] = after[kStart + at - kSector];
+        }
+
+        between.insert (between.end(), after.begin() + (ptrdiff_t) kNoisyDiffers, after.begin() + (ptrdiff_t) (kNoisyDiffers + kSector));
+        between.push_back (0xD6);
+
+        AssertSucceeded (CassoLinkCapture::BuildWoz ({ MakeNoisyPosition (before, after, kSwapped, kSector) }, 0, "2026-12-22T00:00:00Z", 1, result));
+
+        Assert::IsTrue (HasNoisyTrackBytes (result.woz, between));
+    }
+
+
+    //  A run of 96 between two places where every pass but the first reads
+    //  another count of bits, as on Ultima IV's quarter track 2.75: those
+    //  passes frame it as another value, and the bits are the same. It is
+    //  written as the first read has it.
+    TEST_METHOD (BytesFramedOtherwise_OnANoisyTrack_AreWritten)
+    {
+        static const NoisyMarks  kSlip  = { { 1, 0, 1, 0, 1, 0, 1, 1 }, { 1, 1, 0, 1, 1, 1, 0, 1, 1, 1, 0 } };
+        std::vector<Byte>        before = MakeNoisyBlock (11, 0);
+        std::vector<Byte>        after  = MakeNoisyBlock (12, 0x96);
+        std::vector<Byte>        filler (3 * kNoisyApart, 0x96);
+        CassoLinkCapture::Result result;
+
+
+
+        AssertSucceeded (CassoLinkCapture::BuildWoz ({ MakeNoisyPosition (before, after, kSlip, 3 * kNoisyApart) }, 0, "2026-12-22T00:00:00Z", 1, result));
+
+        Assert::IsTrue (HasNoisyTrackBytes (result.woz, filler));
+    }
+
+
+    //  A stretch of the revolution with the bits of a shorter one in the read
+    //  and more zero bits than it, and then bytes like those at the read's
+    //  start. No pass but the first has those bytes at that place, so they are
+    //  not written there.
+    TEST_METHOD (BytesLikeTheReadsStart_WhereMostPassesHaveNone_OnANoisyTrack_AreNotWritten)
+    {
+        static constexpr size_t  kReadBytes  = 240;     // the bytes most passes have there
+        static constexpr size_t  kFirstPairs = 130;     // the pairs of bytes the first pass has there, with a zero bit in each pair
+        static constexpr size_t  kCopied     = 48;      // fewer than a window, so the revolution's windows are each in it once
+        static constexpr size_t  kCopiedFrom = 100;
+        static constexpr size_t  kNext       = 8;
+
+        std::vector<Byte>        before = MakeNoisyBlock (11, 0);
+        std::vector<Byte>        after  = MakeNoisyBlock (12, 0);
+        std::vector<Byte>        copied (before.begin() + (ptrdiff_t) kCopiedFrom, before.begin() + (ptrdiff_t) (kCopiedFrom + kCopied));
+        NoisyMarks               marks;
+        CassoLinkCapture::Result result;
+
+
+
+        for (size_t pair = 0; pair < kFirstPairs; pair++)
+        {
+            for (Byte value : { (Byte) 0xFE, (Byte) 0xFF })
+            {
+                for (int bit = 7; bit >= 0; bit--)
+                {
+                    marks.first.push_back ((uint8_t) ((value >> bit) & 1));
+                }
+            }
+        }
+
+        for (Byte value : copied)
+        {
+            for (int bit = 7; bit >= 0; bit--)
+            {
+                marks.first.push_back ((uint8_t) ((value >> bit) & 1));
+            }
+        }
+
+        marks.others.assign (kReadBytes * 8, 1);
+
+        AssertSucceeded (CassoLinkCapture::BuildWoz ({ MakeNoisyPosition (before, after, marks, kNoisyBlock) }, 0, "2026-12-22T00:00:00Z", 1, result));
+
+        copied.insert (copied.end(), after.begin() + (ptrdiff_t) kNoisyDiffers, after.begin() + (ptrdiff_t) (kNoisyDiffers + kNext));
+
+        Assert::IsTrue  (HasNoisyTrackBytes (result.woz, std::span<const Byte> (after).subspan (kNoisyDiffers + CassoLinkCapture::kAlignBytes, kNoisyApart)), L"The bytes after the stretch are written");
+        Assert::IsFalse (HasNoisyTrackBytes (result.woz, copied), L"The first pass's bytes are not");
+    }
+
+
+    //  A stretch the first pass reads with the same bits at both ends and
+    //  other bytes between them, where every other pass has those bits once.
+    //  The bytes between them are not written, and the other passes' bytes
+    //  count for the later end, not for both.
+    TEST_METHOD (BitsMostPassesHaveOnce_OnANoisyTrack_AreNotWrittenTwice)
+    {
+        static constexpr size_t  kReadBytes = 240;     // the bytes most passes have there
+        static constexpr size_t  kEndPairs  = 100;     // the pairs of bytes at each end, with a zero bit in each pair
+        static constexpr size_t  kMiddle    = 60;
+        static constexpr size_t  kNext      = 8;
+
+        std::vector<Byte>        before = MakeNoisyBlock (11, 0);
+        std::vector<Byte>        after  = MakeNoisyBlock (12, 0);
+        std::vector<Byte>        other  = MakeNoisyBlock (13, 0);
+        std::vector<Byte>        first;
+        std::vector<Byte>        end;
+        std::vector<Byte>        start (after.begin() + (ptrdiff_t) (kNoisyDiffers - kNext), after.begin() + (ptrdiff_t) kNoisyDiffers);
+        NoisyMarks               marks;
+        CassoLinkCapture::Result result;
+
+
+
+        for (size_t pair = 0; pair < 2 * kEndPairs; pair++)
+        {
+            if (pair == kEndPairs)
+            {
+                first.insert (first.end(), other.begin(), other.begin() + (ptrdiff_t) kMiddle);
+            }
+
+            first.push_back (0xFE);
+            first.push_back (0xFF);
+        }
+
+        for (Byte value : first)
+        {
+            for (int bit = 7; bit >= 0; bit--)
+            {
+                marks.first.push_back ((uint8_t) ((value >> bit) & 1));
+            }
+        }
+
+        marks.others.assign (kReadBytes * 8, 1);
+
+        AssertSucceeded (CassoLinkCapture::BuildWoz ({ MakeNoisyPosition (before, after, marks, kNoisyBlock) }, 0, "2026-12-22T00:00:00Z", 1, result));
+
+        start.insert (start.end(), first.begin(), first.begin() + (ptrdiff_t) (2 * kEndPairs));
+        end.assign   (first.end() - (ptrdiff_t) (2 * kEndPairs - kNext), first.end());
+        end.insert   (end.end(), after.begin() + (ptrdiff_t) kNoisyDiffers, after.begin() + (ptrdiff_t) (kNoisyDiffers + kNext));
+
+        Assert::IsFalse (HasNoisyTrackBytes (result.woz, std::span<const Byte> (other).first (kNoisyApart)), L"The bytes between the two ends are not written");
+        Assert::IsTrue  (HasNoisyTrackBytes (result.woz, end), L"The later end's bytes are written");
+        Assert::IsFalse (HasNoisyTrackBytes (result.woz, start), L"The earlier end's bytes are not");
     }
 
 

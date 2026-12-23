@@ -68,7 +68,9 @@ public:
         std::vector<std::string>          sent;   // the host's packets, as text
 
         //  The card enabled in slot 3, `boot` in drive 1 and the DOS 3.3
-        //  fixture in drive 2, with `salt` at $5000, booted.
+        //  fixture in drive 2, with `salt` at $5000, booted. Slot 2's serial
+        //  card is taken out, as the universal disk lists it above the
+        //  network when SSC.rom is in UnitTest\Fixtures.
         Rig (const std::vector<Byte> & boot, Byte salt = 0)
             : machine ("Apple2eEnhanced", TestMachine::Slots::AsShipped,
                        [this] (MachineConfig & config, MachineBuildServices & services)
@@ -81,6 +83,7 @@ public:
                                }
                            }
 
+                           std::erase_if (config.slots, [] (const SlotConfig & slot) { return slot.device == kpszSuperSerialCardDevice; });
                            services.hostNetwork = &network;
                        })
         {

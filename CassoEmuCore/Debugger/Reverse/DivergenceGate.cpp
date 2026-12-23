@@ -37,6 +37,7 @@ bool DivergenceGate::IsStateChangingCommand (WORD id)
     switch (id)
     {
         case IDM_DISK_RESOLVE_CHANGE:
+        case IDM_DISK_RESOLVE_SAVED:
         case IDM_FLOPPY35_INSERT:
         case IDM_FLOPPY35_EJECT:
         case IDM_FILE_OPEN:

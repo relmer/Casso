@@ -515,6 +515,26 @@ std::string TestMachine::GetShippedId (const std::string & machineId)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  TestMachine::ResolveCard
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void TestMachine::ResolveCard (const std::string & machineId, SlotConfig & slot)
+{
+    FixtureProvider  fixtures;
+    fs::path         root = fs::path (fixtures.GetRoot());
+
+
+
+    MachineConfigLoader::ResolveBlockCard (machineId, { root }, MakeFixtureResolver(), slot);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  TestMachine::MakeFixtureResolver
 //
 //  Resolves a ROM by its file name in UnitTest/Fixtures, which keeps the

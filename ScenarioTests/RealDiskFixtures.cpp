@@ -41,86 +41,6 @@ void RealDiskFixtures::SeedRealDisk (
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  RealDiskFixtures::SeedProDosDisk
-//
-//  A ProDOS image with room to make directories on.
-//
-////////////////////////////////////////////////////////////////////////////////
-
-void RealDiskFixtures::SeedProDosDisk (
-    FakeDiskFileIo  & io)
-{
-    SeedRealDisk (io, "Disks/Merlin-proProdos2.33-a.dsk");
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  RealDiskFixtures::ExpectedMakeDumpPayload
-//
-//  The independently extracted copy, minus the four-byte DOS 3.3 header the
-//  reader consumes. Comparing against these bytes is strictly stronger than
-//  comparing a length: a length check passes under any corruption that
-//  happens to preserve size, and the oracle is already sitting there.
-//
-////////////////////////////////////////////////////////////////////////////////
-
-vector<Byte> RealDiskFixtures::ExpectedMakeDumpPayload()
-{
-    FixtureProvider  fixtures;
-    vector<Byte>     stored;
-
-
-
-    AssertSucceeded (fixtures.OpenFixture ("Merlin/MAKE DUMP", stored));
-    Assert::AreEqual (size_t (593), stored.size(), L"the stored file carries its header");
-
-    return vector<Byte> (stored.begin() + 4, stored.end());
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  RealDiskFixtures::AssertIsMakeDumpPayload
-//
-////////////////////////////////////////////////////////////////////////////////
-
-void RealDiskFixtures::AssertIsMakeDumpPayload (
-    const vector<Byte>  & actual)
-{
-    vector<Byte>  expected = ExpectedMakeDumpPayload();
-    size_t        i        = 0;
-
-
-
-    // 589 is the length the header declares. Naming it here makes the
-    // failure legible: 618 would mean 29 line-feed bytes were expanded on
-    // the way out, which is the text-mode corruption this file's payload is
-    // uniquely suited to expose.
-    Assert::AreEqual (size_t (589), expected.size());
-    Assert::AreEqual (expected.size(), actual.size());
-
-    for (i = 0; i < expected.size(); i++)
-    {
-        if (actual[i] != expected[i])
-        {
-            Assert::Fail (L"payload differs from the independently extracted copy");
-        }
-    }
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
 //  RealDiskFixtures::OriginalImageBytes
 //
 //  The image exactly as it was seeded, kept for comparison. Read from the
@@ -141,8 +61,3 @@ vector<Byte> RealDiskFixtures::OriginalImageBytes()
 
     return bytes;
 }
-
-
-
-
-
