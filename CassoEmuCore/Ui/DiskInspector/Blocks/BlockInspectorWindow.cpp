@@ -656,7 +656,20 @@ bool BlockInspectorWindow::OnKey (const DxuiKeyEvent & ev)
         return focused != nullptr && focused->OnKey (ev);
     }
 
-    return SendKeyToFocused (focused, ev);
+    if (SendKeyToFocused (focused, ev))
+    {
+        return true;
+    }
+
+    //  Tab and Shift+Tab move the focus from control to control, in the order
+    //  the controls are laid out now.
+    if (ev.vk == VK_TAB && !ev.ctrl && !ev.alt)
+    {
+        RefreshFocusOrder (nullptr);
+        return GetFocusManager().HandleKey (ev.shift ? DxuiFocusKey::ShiftTab : DxuiFocusKey::Tab);
+    }
+
+    return false;
 }
 
 

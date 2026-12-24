@@ -46,6 +46,51 @@ std::string EmbeddedMachineJson::Load (int resourceId)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  EmbeddedMachineJson::LoadFromCassoExe
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::string EmbeddedMachineJson::LoadFromCassoExe (int resourceId)
+{
+    constexpr DWORD  kFlags  = LOAD_LIBRARY_AS_IMAGE_RESOURCE | LOAD_LIBRARY_AS_DATAFILE_EXCLUSIVE;
+    fs::path         exePath = LocateCassoExe();
+    HMODULE          module  = nullptr;
+    HRSRC            found   = nullptr;
+    HGLOBAL          loaded  = nullptr;
+    const void     * data    = nullptr;
+    DWORD            size    = 0;
+    std::string      bytes;
+
+
+
+    Assert::IsFalse (exePath.empty(), L"Casso.exe isn't beside the test assembly");
+
+    module = LoadLibraryExW (exePath.c_str(), nullptr, kFlags);
+    Assert::IsNotNull (module, L"Casso.exe can't be loaded");
+
+    found  = FindResourceW (module, MAKEINTRESOURCEW (resourceId), RT_RCDATA);
+    size   = (found  != nullptr) ? SizeofResource (module, found) : 0;
+    loaded = (found  != nullptr) ? LoadResource   (module, found) : nullptr;
+    data   = (loaded != nullptr) ? LockResource   (loaded)        : nullptr;
+
+    if (data != nullptr)
+    {
+        bytes.assign (static_cast<const char *> (data), size);
+    }
+
+    FreeLibrary (module);
+
+    Assert::IsFalse (bytes.empty(), L"the resource is missing from Casso.exe or is empty");
+
+    return bytes;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  EmbeddedMachineJson::LocateCassoExe
 //
 ////////////////////////////////////////////////////////////////////////////////

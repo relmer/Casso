@@ -146,7 +146,7 @@ public:
     //  user may put away. A click on it calls SetOnDismiss's function, and the
     //  caller hides the banner, since hiding a banner in a band changes the
     //  band's layout. Off by default.
-    void  SetDismissible   (bool dismissible) { m_dismissible = dismissible; }
+    void  SetDismissible   (bool dismissible);
     bool  IsDismissible    () const           { return m_dismissible; }
     void  SetOnDismiss     (DismissFn dismiss) { m_onDismiss = std::move (dismiss); }
     RECT  GetDismissBounds () const           { return m_dismissRect; }
@@ -214,10 +214,31 @@ public:
     void  Paint   (IDxuiPainter & painter, IDxuiTextRenderer & text, const IDxuiTheme & theme) override;
     void  Tick    (int64_t nowMs) override;
 
+    //  A bar with an action or a close box is one control in the tab order,
+    //  with a stop on each action and then on the close box. Tab moves through
+    //  the stops and then out of the bar, Left and Right move between them,
+    //  Enter and Space press the focused one, and Esc closes a bar that has a
+    //  close box. A host with a focus walk that isn't DxuiFocusManager's calls
+    //  OnFocusChanged and OnFocusEntered, and passes keys to OnKey.
+    bool  OnKey          (const DxuiKeyEvent & ev) override;
+    void  OnFocusChanged (bool focused) override;
+    void  OnFocusEntered (bool forward) override;
+
+    //  The focused stop, counting the actions and then the close box, or -1.
+    int   GetFocusStop   () const { return m_focusStop; }
+
     std::wstring        GetAccessibleName () const override { return m_text; }
     DxuiAccessibleRole  GetAccessibleRole () const override { return DxuiAccessibleRole::Label; }
 
+protected:
+    void  OnVisibilityChanged () override;
+
 private:
+    int   GetStopCount        () const { return (int) m_actions.size() + (m_dismissible ? 1 : 0); }
+    void  SetFocusStop        (int stop);
+    void  PressFocusStop      ();
+    void  UpdateFocusable     ();
+
     Severity  m_severity      = Severity::Info;
     bool      m_isOverContent = false;
 
@@ -340,6 +361,7 @@ private:
     RECT                                      m_iconRect       = {};
     bool                                      m_dismissHover   = false;
     bool                                      m_dismissPressed = false;
+    int                                       m_focusStop      = -1;
 
     //  What ResolveCenteredBoxPx last worked out, and the three inputs it
     //  depends on. Mutable because the height queries are const and are the

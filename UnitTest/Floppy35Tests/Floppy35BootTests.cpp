@@ -1,6 +1,7 @@
 #include "Pch.h"
 
 #include "../EhmTestHelper.h"
+#include "../EmuTests/GuestProgramRig.h"
 #include "../EmuTests/GuestRun.h"
 #include "../EmuTests/GuestSession.h"
 #include "../EmuTests/TestMachine.h"
@@ -34,7 +35,7 @@ using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 //  Apple's firmware on the 3.5-inch controllers: the UniDisk 3.5 card, the
 //  3.5 controller card, and the disk ports of the //c and the //c Plus. Each
 //  disk has only a small program on it, which the firmware boots and which
-//  reads, writes or ejects through that firmware.
+//  reads, writes or ejects through that firmware. One test boots DOS 3.3.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -474,6 +475,37 @@ public:
         rig.MountFloppy   (BootPayloadRig::MakeMarkerDisk (BootPayloadRig::kBytes140K));
         rig.PowerOn();
         rig.RunUntilDone  (L"the external 5.25-inch drive boots");
+    }
+
+
+    //  DOS 3.3 SAVES A PROGRAM to the //c Plus's external 5.25-inch drive and
+    //  catalogs it: the accelerator runs the machine at 1 MHz around the
+    //  slot 6 accesses, so the write's timing is the //c's.
+    TEST_METHOD (Apple2cPlus_SavesToTheExternalFloppy)
+    {
+        constexpr const char *  kSaved = "CPLUS";
+
+        BootPayloadRig           rig;
+        std::vector<Byte>        disk    = GuestProgramRig::MakeDos33Disk();
+        std::vector<Byte>        after;
+        FilePayload              saved;
+        SectorDecodeReport       report;
+        TestMachine            & machine = rig.BuildWithDiskPort ("Apple2cPlus", {}, { BootPayloadRig::MakeDrive (kpszDiskIicDevice) });
+        const std::string        listing = std::format ("10 PRINT CHR$(4)\"SAVE {}\"\n"
+                                                        "20 PRINT CHR$(4)\"CATALOG\"\n"
+                                                        "30 {}\n", kSaved, GuestProgramRig::kSign);
+
+
+
+        GuestProgramRig::WriteDos33Basic (disk, "HELLO", listing);
+        rig.MountFloppy (disk);
+        rig.PowerOn();
+        GuestProgramRig::RunUntilSigned (machine, L"DOS runs the greeting, which saves itself and catalogs the disk");
+        Assert::IsTrue (GuestRun::IsOnScreen (machine, std::string (" ") + kSaved), L"the catalog lists the program DOS saved");
+
+        after = GuestSession::DecodeThroughTheDrive (*machine.GetDiskStore().GetImage (kFloppySlot, 0), report);
+        AssertSucceeded (Dos33Volume (after).Read (FilePath::Parse (kSaved), saved));
+        Assert::IsTrue  (saved.bytes == GuestProgramRig::Tokenize (listing), L"the file on the disk is the program");
     }
 
 

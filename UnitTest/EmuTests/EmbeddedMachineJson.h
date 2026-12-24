@@ -27,10 +27,14 @@ public:
     //  RCDATA `resourceId` from the test assembly, as text. Every failure
     //  asserts rather than returning empty, so a caller doesn't check the
     //  result.
-    static std::string  Load (int resourceId);
+    static std::string  Load             (int resourceId);
+
+    //  RCDATA `resourceId` from Casso.exe beside the test assembly, for the
+    //  baked models, which the Casso project's build makes. Every failure
+    //  asserts, as in Load.
+    static std::string  LoadFromCassoExe (int resourceId);
 
     //  Casso.exe beside the test assembly, or an empty path when it is not
-    //  there, for a scenario test of the built executables. vstest drops
-    //  both binaries in one output folder.
+    //  there. vstest drops both binaries in one output folder.
     static std::filesystem::path  LocateCassoExe ();
 };

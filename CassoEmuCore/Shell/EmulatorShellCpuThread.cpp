@@ -263,7 +263,11 @@ void EmulatorShell::DispatchCpuCommand (const EmulatorCommand & cmd)
         m_debugger->GetHistory().StopRecording();
     }
 
+    m_isUnattended = cmd.isUnattended;
+
     CpuCommandDispatcher::Dispatch (cmd, { *this, *m_disks, *m_audio, *m_tapeDeck, *m_debugger });
+
+    m_isUnattended = false;
 
     // After the power cycle warning, the machine starts fresh: recording
     // begins again at the new power-on, which drops the keyframes, the input

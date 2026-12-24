@@ -1314,23 +1314,37 @@ DxuiMessageResult EmulatorShell::OnCommand (WORD commandId)
 
 DxuiMessageResult EmulatorShell::OnClose()
 {
-    std::optional<SavedStateChoice>  exitChoice = m_exitChoice.Take();
-    bool                             isGoingOn  = ConfirmInspectorDiscard ([this, exitChoice] ()
+    ExitRequest  request   = m_exitChoice.Take();
+    bool         isClient  = request.unsavedDisks.has_value();
+    bool         isGoingOn = true;
+
+
+
+    //  With no confirmation for a debugger client, Casso stays open when an
+    //  inspector has unsaved edits.
+    if (isClient)
     {
-        m_exitChoice.Set (exitChoice);
-        PostMessageW (m_hwnd, WM_CLOSE, 0, 0);
-    });
-
-
+        isGoingOn = !HasInspectorEdits();
+    }
+    else
+    {
+        isGoingOn = ConfirmInspectorDiscard ([this, request] ()
+        {
+            m_exitChoice.Set (request);
+            PostMessageW (m_hwnd, WM_CLOSE, 0, 0);
+        });
+    }
 
     if (!isGoingOn)
     {
         return DxuiMessageResult::Handled;
     }
 
-    if (exitChoice.has_value())
+    m_clientClose = request.unsavedDisks;
+
+    if (request.savedState.has_value())
     {
-        SetSavedStateChoice (*exitChoice);
+        SetSavedStateChoice (*request.savedState);
     }
 
     SaveInspectorPrefs (nullptr);
@@ -1876,6 +1890,12 @@ DxuiMessageResult EmulatorShell::OnAppMessage (UINT msg, WPARAM wParam, LPARAM l
             delete change;
         }
 
+        return DxuiMessageResult::Handled;
+    }
+
+    if (msg == (UINT) AppMessage::ShellHasInspectorEdits)
+    {
+        ReplyMessage (HasInspectorEdits());
         return DxuiMessageResult::Handled;
     }
 

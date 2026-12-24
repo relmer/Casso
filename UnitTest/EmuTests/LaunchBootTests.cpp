@@ -28,8 +28,9 @@ using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 //  the machine boots it. A 140K disk, an 800K disk, a 3.5-inch WOZ and a
 //  32 MB hard disk, on every model, as File Explorer's Open in Casso on menu
 //  opens them. A model with nowhere to put the image gets a refusal instead.
-//  Each image has only a boot program. The //c's 3.5-inch boots take longer
-//  than a unit test may, so they are in the scenario suite.
+//  Each image has only a boot program. The //c's ROM waits for a disk in the
+//  internal drive before it starts the UniDisk on the disk port, so the //c's
+//  3.5-inch boots take the longest.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -47,11 +48,13 @@ public:
     TEST_METHOD (An800KDisk_BootsOnTheIIPlus)    { LaunchBootRig::Boot800K ("Apple2Plus");      }
     TEST_METHOD (An800KDisk_BootsOnTheIIe)       { LaunchBootRig::Boot800K ("Apple2e");         }
     TEST_METHOD (An800KDisk_BootsOnTheEnhanced)  { LaunchBootRig::Boot800K ("Apple2eEnhanced"); }
+    TEST_METHOD (An800KDisk_BootsOnTheIIc)       { LaunchBootRig::Boot800K ("Apple2c");         }
     TEST_METHOD (An800KDisk_BootsOnTheIIcPlus)   { LaunchBootRig::Boot800K ("Apple2cPlus");     }
 
     TEST_METHOD (A35InchWoz_BootsOnTheIIPlus)    { LaunchBootRig::BootWoz ("Apple2Plus");       }
     TEST_METHOD (A35InchWoz_BootsOnTheIIe)       { LaunchBootRig::BootWoz ("Apple2e");          }
     TEST_METHOD (A35InchWoz_BootsOnTheEnhanced)  { LaunchBootRig::BootWoz ("Apple2eEnhanced");  }
+    TEST_METHOD (A35InchWoz_BootsOnTheIIc)       { LaunchBootRig::BootWoz ("Apple2c");          }
     TEST_METHOD (A35InchWoz_BootsOnTheIIcPlus)   { LaunchBootRig::BootWoz ("Apple2cPlus");      }
 
     TEST_METHOD (A32MBHardDisk_BootsOnTheII)       { LaunchBootRig::Boot32MB ("Apple2");          }

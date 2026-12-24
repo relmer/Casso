@@ -17,6 +17,7 @@
 #include "Ui/ThemeManager.h"
 #include "Shell/Components/ShellSettings.h"
 #include "Shell/WindowManager.h"
+#include "Devices/Disk/UnsavedDiskReport.h"
 #include "Shell/DiskManager.h"
 #include "Shell/EmulatorShellInternal.h"
 #include "Shell/Components/ShellAudio.h"
@@ -251,7 +252,8 @@ EmulatorShell::EmulatorShell() :
 
 EmulatorShell::~EmulatorShell()
 {
-    HRESULT  hrFlush = S_OK;
+    HRESULT                         hrFlush = S_OK;
+    std::vector<UnsavedDiskReport>  unsaved;
 
 
 
@@ -294,8 +296,16 @@ EmulatorShell::~EmulatorShell()
     // be delivered and its answer would never be acted on. It runs on this
     // thread with OLE still initialized -- OleUninitialize is below -- so the
     // store asks through a blocking file dialog instead.
-    hrFlush = m_machine.GetDiskStore().GetFlusher().FlushAllForShutdown();
-    IGNORE_RETURN_VALUE (hrFlush, S_OK);
+    if (m_clientClose.has_value())
+    {
+        SetNotifyFunction ([] (const wchar_t *) {});
+        m_machine.GetDiskStore().GetFlusher().FlushAllForClose (*m_clientClose == UnsavedDisksChoice::Copy, unsaved);
+    }
+    else
+    {
+        hrFlush = m_machine.GetDiskStore().GetFlusher().FlushAllForShutdown();
+        IGNORE_RETURN_VALUE (hrFlush, S_OK);
+    }
 
     // Same idea for a preference change still inside its debounce window:
     // quitting right after a volume nudge would otherwise lose it.

@@ -38,7 +38,7 @@ const McpTools::Tool McpTools::s_kTools[] =
       R"({"type":"object","properties":{"pid":{"type":"integer"}},"required":["pid"]})", &McpTools::Attach },
 
     { "close", "Close a Casso this server launched. Pass saved_state \"keep\" unless the launch did, or close waits on a \"Replace the saved machine state?\" prompt.",
-      R"({"type":"object","properties":{"saved_state":{"type":"string","enum":["keep","replace","ask"],"description":"Whether to replace the machine state saved by an earlier session, for this close: keep, replace, or ask in a prompt. The default is the launch's choice."}}})", &McpTools::Close },
+      R"({"type":"object","properties":{"saved_state":{"type":"string","enum":["keep","replace","ask"],"description":"Whether to replace the machine state saved by an earlier session, for this close: keep, replace, or ask in a prompt. The default is the launch's choice."},"unsaved_disks":{"type":"string","enum":["copy","discard","fail"],"description":"For a disk whose changes can't be saved to its file: copy saves the disk to a new file and lists it, discard closes and lists each disk that lost changes, and fail returns an error, makes no copy and leaves Casso open. When the copy fails too, close returns an error and Casso stays open. The default is copy."}}})", &McpTools::Close },
 
     { "command", "Run one debugger command line, as typed in the debugger's console, and return its reply. A command that writes a host file fails when the file exists, unless overwrite is true.",
       R"({"type":"object","properties":{"line":{"type":"string"},"overwrite":{"type":"boolean","description":"Let a write replace a file that exists; false by default"},"mode":{"type":"string","enum":["applewin","monitor","gssquared","windbg","casso"],"description":"Command mode; applewin by default"}},"required":["line"]})", &McpTools::Command },
@@ -822,7 +822,7 @@ void McpTools::Attach (const JsonValue & arguments, McpToolResult & result)
 //
 //  McpTools::Close
 //
-//  EXIT with the saved state choice, then the process waited for. A Casso
+//  EXIT with the two choices, then the process waited for. A Casso
 //  the user started stays open.
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -833,7 +833,9 @@ void McpTools::Close (const JsonValue & arguments, McpToolResult & result)
     McpChannelResult   channel;
     ULONGLONG          waited     = 0;
     std::string        savedState;
+    std::string        disks      = GetString (arguments, "unsaved_disks", "copy");
     std::string        error;
+    std::string        text;
 
 
 
@@ -849,9 +851,24 @@ void McpTools::Close (const JsonValue & arguments, McpToolResult & result)
         return;
     }
 
-    std::ranges::transform (savedState, savedState.begin(), [] (char c) { return (char) std::toupper ((unsigned char) c); });
+    if (disks != "copy" && disks != "discard" && disks != "fail")
+    {
+        result.Fail (std::format ("unsaved_disks is copy, discard or fail, not \"{}\".", disks));
+        return;
+    }
 
-    m_channel->Execute ("EXIT " + savedState, "applewin", kDefaultBudget, false, kCommandTimeoutMs, channel);
+    text = std::format ("EXIT {} {}", savedState, disks);
+    std::ranges::transform (text, text.begin(), [] (char c) { return (char) std::toupper ((unsigned char) c); });
+
+    m_channel->Execute (text, "applewin", kDefaultBudget, false, kCommandTimeoutMs, channel);
+
+    //  Casso is open and attached after a disk that couldn't be saved.
+    if (channel.status == "error")
+    {
+        ToResult (channel, result);
+        return;
+    }
+
     m_channel.reset();
 
     for (waited = 0; waited < kCloseTimeoutMs && m_launcher.IsRunning (processId); waited += kPollMs)
@@ -867,7 +884,17 @@ void McpTools::Close (const JsonValue & arguments, McpToolResult & result)
 
     m_launched.erase (processId);
     m_processId = 0;
-    result.AddText (std::format ("Casso {} closed.", processId));
+
+    //  The reply's first line is about the close, and the rest are the disks
+    //  that weren't saved to their files.
+    text = std::format ("Casso {} closed.", processId);
+
+    for (size_t i = 1; i < channel.text.size(); i++)
+    {
+        text += "\n" + channel.text[i];
+    }
+
+    result.AddText (text);
 }
 
 

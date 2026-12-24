@@ -290,6 +290,8 @@ ChangePrompt ChangePrompt::Compose (const std::string & imagePath, int drive,
         break;
     }
 
+    prompt.found = found;
+
     return prompt;
 }
 

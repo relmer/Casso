@@ -169,4 +169,20 @@ public:
     {
         Assert::IsTrue (Decode (Bytes ("")).empty());
     }
+
+
+    //  No file has this path. A .zip file has no reader and no text, whatever
+    //  filter is registered for it, because a search walks its items instead.
+    TEST_METHOD (Zip_HasNoReaderAndNoText)
+    {
+        constexpr const wchar_t *  kZip = L"C:\\Search\\packed.zip";
+
+        Win32FileContents  contents;
+        std::wstring       text = L"earlier text";
+
+
+        Assert::IsTrue   (Win32FileContents::GetReader (kZip) == Win32FileContents::Reader::None);
+        Assert::AreEqual (S_FALSE, contents.Load (kZip, text));
+        Assert::IsTrue   (text.empty());
+    }
 };

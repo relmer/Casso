@@ -9,6 +9,7 @@
 #include "Devices/Disk/Store/DiskStoreHooks.h"
 #include "Devices/Disk/Store/DiskStoreInterfaces.h"
 #include "Devices/Disk/Store/DiskStoreMessages.h"
+#include "Devices/Disk/UnsavedDiskReport.h"
 #include "Devices/Disk/WozRealSpeedTag.h"
 #include "Machines/Apple2/Common/WozLoader.h"
 
@@ -51,6 +52,11 @@ void DiskFlusher::ReportPreserveFailure (DiskBay & entry, FlushMoment moment,
                                   : SaveFailureCause::ExternalChange;
 
 
+
+    if (IsForClient (moment))
+    {
+        return;
+    }
 
     if (moment == FlushMoment::ShuttingDown)
     {
@@ -97,6 +103,10 @@ void DiskFlusher::ReportPreserveFailure (DiskBay & entry, FlushMoment moment,
     if (moment == FlushMoment::Ejecting && entry.sharedState.IsAskOutstanding())
     {
         entry.sharedState.SetEjectWhenAnswered (true);
+    }
+    else if (!entry.sharedState.IsAskOutstanding() && moment != FlushMoment::Ejecting)
+    {
+        EhmNotifyUser (DiskStoreMessages::FormatExternalChangeMessage (original).c_str());
     }
 
     return;
@@ -209,6 +219,63 @@ bool DiskFlusher::AskAboutConflict (DiskBay & entry, const string & copyPath)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  DiskFlusher::Report
+//
+//  Nothing for a close, whose caller has the results.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DiskFlusher::Report (const DiskBay & entry, FlushMoment moment, const ChangePrompt & notice)
+{
+    if (m_hooks.reportSink && !IsClosing (moment))
+    {
+        m_hooks.reportSink (entry.slot, entry.drive, notice);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DiskFlusher::SaveToNewFile
+//
+//  The write to the disk's file failed as Casso closes for a debugger client
+//  that allows a new file. The disk is saved to one beside it.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT DiskFlusher::SaveToNewFile (DiskBay & entry)
+{
+    HRESULT  hr       = S_OK;
+    bool     havePath = !entry.path.empty();
+    string   path;
+
+
+
+    CBR (havePath);
+
+    hr = m_files.SaveLoadedImage (entry, path);
+    CHR (hr);
+
+    entry.image->SetSourceCrcMismatch (false);
+    entry.image->ClearDirty();
+    entry.image->NoteSaved();
+
+    hr = m_repoint.RepointBayToFile (entry.slot, entry.drive, path);
+    CHRA (hr);
+
+Error:
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  DiskFlusher::SaveBesideReadOnly
 //
 //  The guest's writes are in the image and its file became read-only since, such
@@ -217,7 +284,7 @@ bool DiskFlusher::AskAboutConflict (DiskBay & entry, const string & copyPath)
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-HRESULT DiskFlusher::SaveBesideReadOnly (DiskBay & entry)
+HRESULT DiskFlusher::SaveBesideReadOnly (DiskBay & entry, FlushMoment moment)
 {
     HRESULT           hr         = S_OK;
     WriteProtectInfo  info       = entry.image->GetWriteProtectInfo();
@@ -228,8 +295,10 @@ HRESULT DiskFlusher::SaveBesideReadOnly (DiskBay & entry)
 
 
     BAIL_OUT_IF (!isReadOnly, S_OK);
+    CBREx (moment != FlushMoment::ClosingInPlace, E_ACCESSDENIED);
 
     hr = m_files.SaveLoadedImage (entry, path);
+    BAIL_OUT_IF (FAILED (hr) && IsForClient (moment), hr);
     CHRN (hr, DiskStoreMessages::FormatFlushLossMessage (original, hr, string()).c_str());
 
     hr = m_repoint.RepointBayToFile (entry.slot, entry.drive, path);
@@ -237,10 +306,7 @@ HRESULT DiskFlusher::SaveBesideReadOnly (DiskBay & entry)
 
     entry.image->SetFileWriteProtect (false, false);
 
-    if (m_hooks.reportSink)
-    {
-        m_hooks.reportSink (entry.slot, entry.drive, ChangePrompt::ComposeReadOnlyReport (original, entry.drive, path));
-    }
+    Report (entry, moment, ChangePrompt::ComposeReadOnlyReport (original, entry.drive, path));
 
 Error:
     return hr;
@@ -295,7 +361,7 @@ HRESULT DiskFlusher::FlushEntry (DiskBay & entry, FlushMoment moment)
 
     if (entry.image->IsWriteProtected())
     {
-        hr = SaveBesideReadOnly (entry);
+        hr = SaveBesideReadOnly (entry, moment);
         CHR (hr);
 
         entry.image->ClearDirty();
@@ -350,6 +416,8 @@ HRESULT DiskFlusher::FlushEntry (DiskBay & entry, FlushMoment moment)
             bool     asked    = entry.sharedState.IsAskOutstanding();
             HRESULT  hrKeep   = S_OK;
 
+            CBREx (moment != FlushMoment::ClosingInPlace, STG_E_NOTCURRENT);
+
             //  Under the name the question already showed, when there is a
             //  question. Reserving happens once, wherever it happens first.
             preservedPath = entry.sharedState.GetPreservedPath();
@@ -384,7 +452,7 @@ HRESULT DiskFlusher::FlushEntry (DiskBay & entry, FlushMoment moment)
             //  left the user being asked about a file the bay no longer had.
             //  The copy is on disk under the name that dialog is showing, so
             //  either answer still does what it says.
-            if (asked)
+            if (asked && !IsClosing (moment))
             {
                 BAIL_OUT_IF (true, S_OK);
             }
@@ -401,12 +469,7 @@ HRESULT DiskFlusher::FlushEntry (DiskBay & entry, FlushMoment moment)
 
             //  Composed from the path the bay HAD, since that is the file the
             //  message is about and the repoint above has already moved it.
-            if (m_hooks.reportSink)
-            {
-                m_hooks.reportSink (entry.slot, entry.drive,
-                              ChangePrompt::ComposeConflictReport (original, entry.drive,
-                                                                  preservedPath));
-            }
+            Report (entry, moment, ChangePrompt::ComposeConflictReport (original, entry.drive, preservedPath));
 
             //  Nothing is written over the original. It is not this bay's file
             //  any more.
@@ -416,18 +479,22 @@ HRESULT DiskFlusher::FlushEntry (DiskBay & entry, FlushMoment moment)
 
     hr = entry.image->Serialize (bytes);
 
-    if (FAILED (hr))
+    //  The eject that follows writes the recovery copy and reports it.
+    BAIL_OUT_IF (FAILED (hr) && moment == FlushMoment::EjectingForClient, S_OK);
+
+    if (FAILED (hr) && moment != FlushMoment::ClosingInPlace)
     {
-        hrRecovery            = m_files.TryWriteRecoveryImage (entry, recoveryPath);
-        entry.hasRecoveryCopy = SUCCEEDED (hrRecovery);
+        hrRecovery             = m_files.TryWriteRecoveryImage (entry, recoveryPath);
+        entry.hasRecoveryCopy  = SUCCEEDED (hrRecovery);
+        entry.recoveryCopyPath = recoveryPath;
     }
 
+    BAIL_OUT_IF (FAILED (hr) && IsClosing (moment), hr);
     CHRN (hr, DiskStoreMessages::FormatFlushLossMessage (entry.path, hr, recoveryPath).c_str());
 
     if (m_hooks.flushSink)
     {
         hr = m_hooks.flushSink (entry.path, bytes);
-        CHRN (hr, DiskStoreMessages::FormatFlushLossMessage (entry.path, hr, recoveryPath).c_str());
     }
     else if (!entry.path.empty())
     {
@@ -440,8 +507,16 @@ HRESULT DiskFlusher::FlushEntry (DiskBay & entry, FlushMoment moment)
         // a flush that cannot land is exactly when the session's only
         // lossless copy of the disk is the one sitting beside the original.
         hr = DiskFileCommit::WriteFileAtomically (entry.path, bytes);
-        CHRN (hr, DiskStoreMessages::FormatFlushLossMessage (entry.path, hr, recoveryPath).c_str());
     }
+
+    if (FAILED (hr) && moment == FlushMoment::ClosingWithCopies)
+    {
+        hr = SaveToNewFile (entry);
+        BAIL_OUT_IF (true, hr);
+    }
+
+    BAIL_OUT_IF (FAILED (hr) && IsForClient (moment), hr);
+    CHRN (hr, DiskStoreMessages::FormatFlushLossMessage (entry.path, hr, recoveryPath).c_str());
 
     // The file now carries a freshly computed CRC that matches it, so the
     // mismatch is no longer true of what is on disk -- and the warning above
@@ -758,6 +833,77 @@ HRESULT DiskFlusher::FlushAllForShutdown()
 
 
     return FlushEveryBay (FlushMoment::ShuttingDown, unsaved);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  FlushForClientEject
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT DiskFlusher::FlushForClientEject (int slot, int drive)
+{
+    HRESULT  hr      = S_OK;
+    bool     isValid = DiskBayTable::IsValidBay (slot, drive);
+
+
+
+    CBRAEx (isValid, E_INVALIDARG);
+
+    hr = FlushEntry (m_bays.GetBay (slot, drive), FlushMoment::EjectingForClient);
+
+Error:
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  FlushAllForClose
+//
+//  A disk's new file is the bay's path after the flush, or the recovery copy of
+//  a disk its format can't store.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DiskFlusher::FlushAllForClose (bool isCopyAllowed, std::vector<UnsavedDiskReport> & outDisks)
+{
+    FlushMoment  moment = isCopyAllowed ? FlushMoment::ClosingWithCopies : FlushMoment::ClosingInPlace;
+
+
+
+    for (int slot = 0; slot < DiskBayTable::kSlotCount; slot++)
+    {
+        for (int drive = 0; drive < DiskBayTable::kDriveCount; drive++)
+        {
+            DiskBay          & entry  = m_bays.GetBay (slot, drive);
+            UnsavedDiskReport  report { entry.path, std::string() };
+            HRESULT            hr     = FlushEntry (entry, moment);
+
+
+
+            if (SUCCEEDED (hr) && entry.path != report.path)
+            {
+                report.copyPath = entry.path;
+            }
+            else if (FAILED (hr) && entry.hasRecoveryCopy)
+            {
+                report.copyPath = entry.recoveryCopyPath;
+            }
+
+            if (FAILED (hr) || report.IsSaved())
+            {
+                outDisks.push_back (report);
+            }
+        }
+    }
 }
 
 
