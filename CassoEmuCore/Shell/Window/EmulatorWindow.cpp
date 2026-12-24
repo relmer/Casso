@@ -1032,8 +1032,8 @@ int EmulatorShell::RunMessageLoop()
 
     // The disk store's token moves off the CPU thread while an update
     // installer's hold lasts, so the window thread can save the disks, and
-    // moves back after.
-    m_cpuManager.SetDeployHoldHooks ([this] { m_machine.ReleaseDiskOwnership(); },
+    // moves back after. A write the guest is partway through ends first.
+    m_cpuManager.SetDeployHoldHooks ([this] { (void) m_machine.FinishDiskWrites(); m_machine.ReleaseDiskOwnership(); },
                                      [this] { m_machine.ClaimDiskOwnership(); });
 
     // Cold-boot mount window is closed once the UI message loop is

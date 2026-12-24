@@ -181,6 +181,45 @@ Error:
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  SaveAtLive
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT DeploySave::SaveAtLive (
+    CpuManager         & cpu,
+    DiskImageStore     & store,
+    DWORD                timeoutMs,
+    DeployFlushResult  & result)
+{
+    HRESULT            hr      = S_OK;
+    HRESULT            hrSave  = S_OK;
+    LiveReturnOutcome  outcome = RequestLiveReturn (cpu, timeoutMs);
+    bool               isLive  = outcome != LiveReturnOutcome::NotReached && outcome != LiveReturnOutcome::TimedOut;
+    bool               isHeld  = false;
+
+
+
+    result = DeployFlushResult();
+
+    CBREx (isLive, HRESULT_FROM_WIN32 (ERROR_BUSY));
+
+    hrSave = Flush (cpu, store, timeoutMs, result);
+    isHeld = cpu.IsHeldForDeploy();
+    CBREx (isHeld, hrSave);
+
+    //  A command that ran after the return can move the machine back.
+    CBREx (!result.wasBehindLive, HRESULT_FROM_WIN32 (ERROR_BUSY));
+
+Error:
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  Resume
 //
 //  Window thread, for a deploy that did not go ahead: when the calling thread

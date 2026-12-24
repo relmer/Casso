@@ -251,6 +251,31 @@ void ShellDisks::FlushImagesAtExit (ImageFlush flush, std::vector<MachineStorage
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  ShellDisks::SaveImagesForDeploy
+//
+//  The hard disks and 3.5-inch disks, as at exit. Casso goes on running when the
+//  deploy fails, so its listener is set again.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void ShellDisks::SaveImagesForDeploy()
+{
+    std::vector<MachineStorage::UnsavedImage>  unsaved;
+
+
+
+    FlushImagesAtExit       (ImageFlush::Whole, unsaved);
+    SaveUnsavedImagesAtExit (unsaved);
+
+    m_shell.m_machine.GetStorage().SetImageListener ([this] (const RestoredImage & image) { ReportImage (image); });
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  ShellDisks::ReportUnsavedAtExit
 //
 ////////////////////////////////////////////////////////////////////////////////

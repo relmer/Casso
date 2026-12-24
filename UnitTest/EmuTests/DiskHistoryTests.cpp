@@ -1216,6 +1216,49 @@ public:
     }
 
 
+    //  The disk in the drive is older than its file, so no save is made and
+    //  the update isn't installed.
+    TEST_METHOD (AnUpdateThatCannotGoLiveSavesNothing)
+    {
+        TestMachine        machine    ("Apple2e");
+        ReverseController  controller (machine);
+        FlushLog           log;
+        CpuManager         cpu;
+        DeploySave         deploy;
+        DeployFlushResult  result;
+        std::atomic<int>   goLives    = 0;
+        std::vector<Byte>  atLive;
+        size_t             saves      = 0;
+        HRESULT            hr         = S_OK;
+        HRESULT            hrSave     = S_OK;
+
+
+
+        PrepareRigLoop (machine, log);
+
+        hr = controller.Start (MakeSettings());
+        AssertSucceeded (hr, L"Start");
+
+        StepFromThePastAfterTheLiveEnd (machine, controller, atLive);
+
+        cpu.SetCommandGate ([] (WORD id, const std::string &) { return id != IDM_DEPLOY_GO_LIVE; });
+
+        hr = StartDeployCpu (cpu, machine, controller, deploy, goLives, nullptr);
+        AssertSucceeded (hr, L"the CPU thread starts");
+
+        saves  = log.count;
+        hrSave = deploy.SaveAtLive (cpu, machine.GetDiskStore(), s_kShortDeployWaitMs, result);
+        DeploySave::Resume (cpu, machine.GetDiskStore(), result);
+
+        cpu.Stop();
+        machine.ClaimDiskOwnership();
+
+        Assert::IsTrue (FAILED (hrSave));
+        Assert::IsTrue (saves == log.count);
+        Assert::IsTrue (controller.GetSpan().IsInHistory(), L"the machine is where it was");
+    }
+
+
     //  The zip update installed now, and an update left until Casso closes,
     //  return to the live end and then save through quit: the CPU thread
     //  stops, recording stops, and the exit flush writes the live end's disk.
