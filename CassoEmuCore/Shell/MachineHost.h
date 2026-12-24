@@ -279,15 +279,18 @@ private:
     void  PressEscapeForReset   ();
     int   GetStartupDiskSlot    () const;
 
+    // Before the devices, so it is freed after them: a disk controller freed
+    // during a write ends the write in the store's image. On the heap: with
+    // m_config it is most of the host's size, and a test that builds two
+    // machines on the stack must stay under the analyzer's frame budget.
+    std::unique_ptr<DiskImageStore>    m_diskStore;
+
     MachineParts                       m_parts;
     std::string                        m_characterRomOverride;
     SoftSwitchMirror                   m_softSwitches;
     std::shared_mutex                  m_lifetimeLock;
 
-    // On the heap: together they are most of the host's size, and a test
-    // that builds two machines on the stack must stay under the analyzer's
-    // frame budget.
-    std::unique_ptr<DiskImageStore>    m_diskStore;
+    // On the heap, see m_diskStore.
     std::unique_ptr<MachineConfig>     m_config;
     bool                               m_isEscapeHeld = false;
 

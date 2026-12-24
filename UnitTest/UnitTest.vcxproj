@@ -1388,6 +1388,7 @@
     <ClCompile Include="EmuTests\InlineWorkQueue.cpp" />
     <ClCompile Include="EmuTests\ThreadAllocationCounter.cpp" />
     <ClCompile Include="EmuTests\MachineHostObserverTests.cpp" />
+    <ClCompile Include="EmuTests\MachineHostTeardownTests.cpp" />
     <ClCompile Include="EmuTests\AppleKeyMappingTests.cpp" />
     <ClCompile Include="EmuTests\ShellKeyRoutingTests.cpp" />
     <ClCompile Include="EmuTests\ShellKeyWiringTests.cpp" />
