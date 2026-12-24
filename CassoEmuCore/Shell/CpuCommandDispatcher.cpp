@@ -336,6 +336,11 @@ bool CpuCommandDispatcher::TryGetJournalInput (
                 input.detail |= kResetHoldsClosedApple;
             }
 
+            if (cmd.payload.find ("escape") != std::string::npos)
+            {
+                input.detail |= kResetHoldsEscape;
+            }
+
             break;
 
         case IDM_MACHINE_RESET_KEY:
@@ -348,7 +353,8 @@ bool CpuCommandDispatcher::TryGetJournalInput (
             break;
 
         case IDM_MACHINE_POWERCYCLE:
-            input.kind = InputKind::PowerCycle;
+            input.kind   = InputKind::PowerCycle;
+            input.detail = (cmd.payload.find ("escape") != std::string::npos) ? kResetHoldsEscape : 0;
             break;
 
         case IDM_DISK_INSERT1:

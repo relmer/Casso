@@ -2,6 +2,7 @@
 
 #include "Debugger/Reverse/InputJournal.h"
 #include "Debugger/Reverse/ReverseCommand.h"
+#include "Debugger/Reverse/ReverseHost.h"
 #include "EmuTests/FixtureRomSource.h"
 #include "EmuTests/GuestRun.h"
 #include "EmuTests/GuestSession.h"
@@ -207,6 +208,39 @@ public:
     }
 
 
+    TEST_METHOD (AResetWithClosedAppleReplays)     { CheckReplay (IDM_MACHINE_RESET,      "closed",      false, true,  false); }
+    TEST_METHOD (AResetWithBothAppleKeysReplays)   { CheckReplay (IDM_MACHINE_RESET,      "open closed", true,  true,  false); }
+    TEST_METHOD (AResetWithEscapeReplays)          { CheckReplay (IDM_MACHINE_RESET,      "escape",      false, false, true);  }
+    TEST_METHOD (APowerCycleWithEscapeReplays)     { CheckReplay (IDM_MACHINE_POWERCYCLE, "escape",      false, false, true);  }
+    TEST_METHOD (ARebootReplays)                   { CheckReplay (IDM_MACHINE_REBOOT,     "",            true,  false, false); }
+
+
+    //  The key comes up at the end of the reset's time, also when the machine
+    //  goes on from a point in history before that.
+    TEST_METHOD (EscapeComesUpAfterGoingOnDuringAReset)
+    {
+        Rig       rig    ("Apple2eEnhanced");
+        uint64_t  during = 0;
+
+
+
+        rig.StartHistory();
+        rig.Run          (kFrames);
+        rig.Dispatch     (IDM_MACHINE_RESET, "escape");
+        rig.Run          (kFrames);
+        during = rig.GetPosition();
+        rig.Run          (kHoldFrames);
+        Assert::IsFalse  (rig.IsKeyDown());
+
+        rig.GetHistory().RunCommand (ReverseCommand::Seek, during);
+        Assert::IsTrue   (rig.IsKeyDown());
+
+        rig.shell->GetDebugger().DivergeHistory();
+        rig.Run          (kHoldFrames + 1);
+        Assert::IsFalse  (rig.IsKeyDown());
+    }
+
+
 private:
 
     static constexpr int       kFrames       = 12;
@@ -221,6 +255,14 @@ private:
     static constexpr Word      kProgramEndLo = 0x00AF;
     static constexpr Byte      kFakeEnd      = 0x20;
     static constexpr Byte      kEmptyEnd     = 0x08;
+
+
+    struct NeverStops : public IReverseStopTest
+    {
+        bool          ShouldStopBefore (MachineHost &, Word) override { return false; }
+        bool          TakePendingStop  () override                    { return false; }
+        IWatchSink *  GetWatchSink     () override                    { return nullptr; }
+    };
 
 
     struct RigShell : public EmulatorShell
@@ -262,6 +304,17 @@ private:
         Byte                  Peek (Word address)   { return shell->GetMachine().GetMemoryBus().ReadByte (address); }
 
 
+        bool IsKeyDown()
+        {
+            Byte  value = 0;
+
+
+
+            Assert::IsTrue (GetKeyboard().TryPeekIo (0xC010, value));
+            return (value & 0x80) != 0;
+        }
+
+
         Byte ReadButton (Word address)
         {
             return static_cast<Byte> (Peek (address) & 0x80);
@@ -280,19 +333,9 @@ private:
         }
 
 
-        //  As the CPU thread's frame does: a slice, then the reset's time.
         void RunCycles (uint64_t cycles)
         {
-            Apple2eKeyboard  * keyboard = shell->GetMachine().GetRefs().iieKeyboard;
-
-
-
             shell->GetMachine().GetRunner().RunCycles (cycles);
-
-            if (keyboard != nullptr)
-            {
-                keyboard->TickResetHold (static_cast<uint32_t> (cycles));
-            }
         }
 
 
@@ -348,6 +391,58 @@ private:
     {
         Assert::IsTrue             (record.kind == InputKind::Reset);
         Assert::AreEqual<uint16_t> (0, record.detail);
+    }
+
+
+    //  Searches the whole history, and then runs from before a reset up to live
+    //  again. Each goes through the keyframes taken while the reset's keys are
+    //  down and the ones after, and each keyframe has to match.
+    static void CheckReplay (WORD id, const std::string & payload, bool isOpenDown, bool isClosedDown, bool isEscapeDown)
+    {
+        Rig            rig    ("Apple2eEnhanced");
+        NeverStops     search;
+        ReverseResult  result;
+        HRESULT        hr     = S_OK;
+        uint64_t       before = 0;
+        uint64_t       during = 0;
+        uint64_t       live   = 0;
+
+
+
+        rig.StartHistory();
+        rig.Run (kFrames);
+        before = rig.GetPosition();
+        rig.Dispatch (id, payload);
+        rig.Run (kFrames);
+        during = rig.GetPosition();
+        rig.Run (kHoldFrames + kFrames);
+        live = rig.GetPosition();
+
+        //  The shell's history has no access that isn't const.
+        hr = const_cast<ReverseHost *> (rig.GetHistory().GetReverseHost())->Execute (ReverseCommand::ReverseContinue, 0, &search, result);
+        AssertSucceeded (hr, L"ReverseContinue");
+        Assert::IsTrue  (result.outcome == ReverseOutcome::AtHistoryStart, L"no cut in the search");
+
+        rig.GetHistory().RunCommand (ReverseCommand::Seek, before - 1);
+
+        while (rig.GetHistory().IsBehindLive() && rig.GetPosition() < during)
+        {
+            rig.Run (1);
+        }
+
+        Assert::IsTrue   (rig.GetPosition() >= during, L"no cut while the keys are down");
+        Assert::AreEqual (isOpenDown,   rig.GetKeyboard().IsOpenAppleDown());
+        Assert::AreEqual (isClosedDown, rig.GetKeyboard().IsClosedAppleDown());
+        Assert::AreEqual (isEscapeDown, rig.IsKeyDown());
+
+        while (rig.GetHistory().IsBehindLive() && rig.GetPosition() < live)
+        {
+            rig.Run (1);
+        }
+
+        Assert::IsTrue  (rig.GetPosition() >= live, L"no cut up to live");
+        Assert::IsFalse (rig.GetHistory().IsBehindLive());
+        Assert::IsFalse (rig.GetKeyboard().IsOpenAppleDown() || rig.GetKeyboard().IsClosedAppleDown() || rig.IsKeyDown());
     }
 
 

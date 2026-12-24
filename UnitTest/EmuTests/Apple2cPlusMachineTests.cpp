@@ -163,8 +163,6 @@ public:
 
         GuestRun::RunUntil (machine, [this, &machine] ()
         {
-            machine.GetRefs().iieKeyboard->TickResetHold (kTick);
-
             return IsAcceleratorOff (machine);
         }, kStartCap, L"off after the reset", kTick);
     }
@@ -178,11 +176,9 @@ private:
     static void RunOneTick (TestMachine & machine)
     {
         machine.GetRunner().RunCycles (kTick);
-        machine.GetRefs().iieKeyboard->TickResetHold (kTick);
     }
 
 
-    //  Counts down the time a key is down after a reset, as the shell does.
     static void RunToTheBanner (TestMachine & machine)
     {
         constexpr int  kTicksPerLook = 50;

@@ -4688,6 +4688,11 @@ either again.
   file has, as when the file couldn't be written. A disk whose contents are
   the same as at live MUST NOT be in a notice, and nothing is reported while
   the machine is live or when it goes live.
+- **FR-478**: A replay MUST reset the machine with the same Apple keys and
+  Escape down as the reset had live, and MUST count the time they are down in
+  machine cycles, so they come up at the same instruction as they did live. The
+  same applies to Escape in a power cycle. Going on from the past while the
+  keys are down MUST let them come up.
 
 ### Key Entities
 

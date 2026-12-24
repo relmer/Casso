@@ -1112,13 +1112,6 @@ void EmulatorShell::ExecuteCpuSlices()
             break;
         }
 
-        // The Apple keys held through a reset are held for a count of
-        // emulated cycles, the firmware's own timeline.
-        if (m_machine.GetRefs().iieKeyboard != nullptr)
-        {
-            m_machine.GetRefs().iieKeyboard->TickResetHold (sliceActual);
-        }
-
         // The recorder stops itself at the end of the tape and refreshes what
         // the deck shows, on emulated time like everything else here.
         m_machine.GetTape().GetDeck().Update (*m_machine.GetCpu()->GetBusCyclePtr());
