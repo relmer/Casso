@@ -189,7 +189,7 @@ are the new spec's. T053 and T054 run after Phase 20.
 - [X] T092 [US3] Add `DriveSuite`: disk check, format track 0, a 10-second speed measurement, stop on a red speed, the stepper test, and format and verify with every pattern, in `CassoEmuCore/CassoLink/Diagnostics/DriveSuite.h` and `.cpp` (FR-041, FR-042)
 - [X] T093 [US3] Add the suite's progress and full results page, the passes setting, and "Test all drives" (FR-043)
 - [X] T094 [P] [US3] Unit tests for the suite's sequence and stops in `UnitTest/CassoLink/Diagnostics/DriveSuiteTests.cpp`
-- [ ] T095 [US3] Scenario tests: a clean drive, and one injected fault each for speed, a step, and a bad sector; the suite finishes in under 20 minutes of emulated time (SC-004). The four tests are in `ScenarioTests/DriveSuiteScenarioTests.cpp` and `UnitTest/CassoLink/Diagnostics/DriveSuiteMachineTests.cpp`, with a full run at the default settings added. SC-004 fails: that run takes 30.0 minutes of emulated time, and its stepper test reports 6 problems on a clean drive
+- [ ] T095 [US3] Scenario tests: a clean drive, and one injected fault each for speed, a step, and a bad sector; the suite finishes in under 20 minutes of emulated time (SC-004). The four tests are in `ScenarioTests/DriveSuiteScenarioTests.cpp` and `UnitTest/CassoLink/Diagnostics/DriveSuiteMachineTests.cpp`, with a full run at the default settings added. SC-004 fails: that run takes 30.0 minutes of emulated time, 9.1 of them in the stepper test and about 4 in each of the five patterns. Every step but the speed passes on a clean drive, whose sector image turns at 302.3 RPM
 
 ## Phase 16: US7 and US8, alignment and cross-check (P3, P4)
 
@@ -204,14 +204,14 @@ are the new spec's. T053 and T054 run after Phase 20.
 ## Phase 17: US9, disk or drive diagnosis (P3)
 
 - [X] T103 [P] [US9] Add `FailureDiagnosis`: classify a run's failures as a bad spot, the drive, an off-center disk, or undetermined, from the two halves and the passes, in `CassoEmuCore/CassoLink/Diagnostics/FailureDiagnosis.h` and `.cpp` (FR-049)
-- [ ] T104 [US9] Add the diagnosis line and the second-disk request to the results pages, a label for a disk, and the reference disk mark (FR-048)
-- [ ] T105 [P] [US9] Add the comparison across disks to `HealthReport` (FR-050)
-- [ ] T106 [P] [US9] Unit tests for each diagnosis and the comparison
-- [ ] T107 [US9] Scenario tests: a bad spot by angle and an intermittent drive fault (SC-010)
-- [ ] T124 [US9] Save the disk's ID with each run, write the same ID again when the disk is formatted, and add the "Same disk" or "Different disk" prompt for a disk whose ID can't be read (FR-050d)
-- [ ] T125 [US9] Add the rerun of format and verify alone to the results pages, with the request to clean the head and the request for the confirming run (FR-050a, FR-050b)
-- [ ] T126 [US9] Add the likely and confirmed verdicts, and separate verdicts for the drive and each disk, to `HealthReport` and the drive's health (FR-050b, FR-050c, FR-050e)
-- [ ] T127 [P] [US9] Unit tests for each row of the spec's verdict table, the confirming runs, and a disk with no readable ID
+- [X] T104 [US9] Add the diagnosis line and the second-disk request to the results pages, a label for a disk, and the reference disk mark (FR-048)
+- [X] T105 [P] [US9] Add the comparison across disks to `HealthReport` (FR-050)
+- [X] T106 [P] [US9] Unit tests for each diagnosis and the comparison
+- [X] T107 [US9] Scenario tests: a bad spot by angle and an intermittent drive fault (SC-010)
+- [X] T124 [US9] Save the disk's ID with each run, write the same ID again when the disk is formatted, and add the "Same disk" or "Different disk" prompt for a disk whose ID can't be read (FR-050d)
+- [X] T125 [US9] Add the rerun of format and verify alone to the results pages, with the request to clean the head and the request for the confirming run (FR-050a, FR-050b)
+- [X] T126 [US9] Add the likely and confirmed verdicts, and separate verdicts for the drive and each disk, to `HealthReport` and the drive's health (FR-050b, FR-050c, FR-050e)
+- [X] T127 [P] [US9] Unit tests for each row of the spec's verdict table, the confirming runs, and a disk with no readable ID
 
 ## Phase 18: US10, surface test (P3)
 

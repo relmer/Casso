@@ -56,6 +56,9 @@ HRESULT DriveRunRecorder::Record (const std::string & link, DriveTestKind kind, 
     run.computerId = computerId;
     run.driveId    = drive->id;
 
+    hr = AddDisk (run);
+    CHR (hr);
+
     hr = m_store.SaveRun (run);
     CHR (hr);
 
@@ -102,6 +105,9 @@ HRESULT DriveRunRecorder::RecordRun (const std::string & link, int driveNumber, 
     run.computerId = computerId;
     run.driveId    = drive->id;
 
+    hr = AddDisk (run);
+    CHR (hr);
+
     hr = m_store.SaveRun (run);
     CHR (hr);
 
@@ -112,6 +118,90 @@ HRESULT DriveRunRecorder::RecordRun (const std::string & link, int driveNumber, 
 
 Error:
     return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveRunRecorder::AddDisk
+//
+//  The label is "Scratch disk" and the first number no disk has. The user
+//  can rename the disk.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT DriveRunRecorder::AddDisk (const DiagnosticRun & run)
+{
+    HRESULT      hr      = S_OK;
+    std::string  label;
+    int          number  = 0;
+    bool         isNew   = !run.diskId.empty() && m_store.FindDisk (run.diskId) == nullptr;
+    bool         isTaken = true;
+
+
+
+    BAIL_OUT_IF (!isNew, S_OK);
+
+    while (isTaken)
+    {
+        number++;
+        label   = std::format ("Scratch disk {}", number);
+        isTaken = std::any_of (m_store.GetCatalog().disks.begin(), m_store.GetCatalog().disks.end(), [&label] (const TestDisk & disk) { return disk.label == label; });
+    }
+
+    hr = m_store.AddDisk (run.diskId, label, false);
+    CHR (hr);
+
+Error:
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveRunRecorder::FindLastDisk
+//
+//  The disk that a diagnosis requests again in the drive comes before the
+//  newest run's, since it is the one the user was requested to insert.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+KnownDisk DriveRunRecorder::FindLastDisk (const std::string & link, int driveNumber, const DriveRunsByDrive & runs)
+{
+    std::string        computerId = m_connections.FindComputerOfLink (link);
+    const Drive      * drive      = computerId.empty() ? nullptr : FindDrive (computerId, driveNumber);
+    auto               found      = (drive != nullptr) ? runs.find (drive->id) : runs.end();
+    std::string        newest;
+    const TestDisk   * disk       = nullptr;
+    const TestDisk   * known      = nullptr;
+    std::string        requested  = (drive != nullptr) ? DiskDiagnosis::Build (runs).GetRequestedDisk (drive->id) : std::string();
+
+
+
+    if (found != runs.end())
+    {
+        for (const DiagnosticRun & run : found->second)
+        {
+            known = m_store.FindDisk (run.diskId);
+
+            if (known != nullptr && run.timestamp >= newest)
+            {
+                newest = run.timestamp;
+                disk   = known;
+            }
+        }
+    }
+
+    known = m_store.FindDisk (requested);
+    disk  = (known != nullptr) ? known : disk;
+
+    return (disk != nullptr) ? KnownDisk { disk->id, disk->label } : KnownDisk();
 }
 
 

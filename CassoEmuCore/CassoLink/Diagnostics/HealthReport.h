@@ -5,6 +5,7 @@
 #include "CassoExplorer/Model/DriveTestTreeModel.h"
 #include "CassoLink/Diagnostics/AlignmentTest.h"
 #include "CassoLink/Diagnostics/DiagnosticCatalogModel.h"
+#include "CassoLink/Diagnostics/DiskDiagnosis.h"
 #include "CassoLink/Diagnostics/DriveSpeedTest.h"
 #include "CassoLink/Diagnostics/TrackVerifyTest.h"
 
@@ -40,13 +41,17 @@ public:
 
     //  The report as UTF-8. `unreadableRuns` is the number of saved runs of
     //  the drive that could not be read, and is stated when it is not zero.
-    //  `madeAt` is an ISO 8601 UTC timestamp.
+    //  `madeAt` is an ISO 8601 UTC timestamp. `diagnosis` is from the runs of
+    //  every drive, since a disk may have failed in another one. A failure of
+    //  a disk that is likely bad or bad is under the disk, and in its test's
+    //  section only when the test has no other run.
     static std::string  Build (const DiagnosticCatalogData  & catalog,
                                const Drive                  & drive,
                                const std::vector<DiagnosticRun> & runs,
                                size_t                         unreadableRuns,
                                const std::string            & madeAt,
-                               const std::string            & version);
+                               const std::string            & version,
+                               const DiskDiagnosis          & diagnosis = DiskDiagnosis());
 
     //  "<label> health report.html", with each character a file name
     //  cannot have replaced by an underscore.
@@ -96,9 +101,10 @@ private:
     {
         const DiagnosticRun     * run    = nullptr;
         const DiagnosticReport  * report = nullptr;
+        bool                      isDisk = false;    // the failures are the disk's
     };
 
-    static Latest  FindLatest   (Byte testId, const std::vector<DiagnosticRun> & runs);
+    static Latest  FindLatest   (Byte testId, const std::vector<DiagnosticRun> & runs, const DiskDiagnosis & diagnosis);
     static bool    IsConclusive (const DiagnosticReport & report);
 
     static void  AppendHead         (std::string & out, const Drive & drive);
@@ -109,7 +115,11 @@ private:
     static void  AppendStepper      (std::string & out, const Latest & latest);
     static void  AppendAlignment    (std::string & out, const Latest & latest);
     static void  AppendCrossCheck   (std::string & out, const Latest & latest);
-    static void  AppendVerification (std::string & out, const std::vector<DiagnosticRun> & runs);
+    static void  AppendVerification (std::string & out, const std::vector<DiagnosticRun> & runs, const DiskDiagnosis & diagnosis);
+
+    static void  AppendDisks    (std::string & out, const DiagnosticCatalogData & catalog, const Drive & drive, const std::vector<DiagnosticRun> & runs, const DiskDiagnosis & diagnosis);
+    static void  AppendVerdict  (std::string & out, const DiagnosticCatalogData & catalog, const DiagnosisVerdict & verdict, const std::string & text);
+    static void  AppendResults  (std::string & out, const DiagnosticCatalogData & catalog, const char * heading, const std::vector<std::string> & runIds, const DiskDiagnosis & diagnosis);
 
     static void  AppendStepperMap     (std::string & out, const StepperRun & run);
     static void  AppendAlignmentChart (std::string & out, const AlignmentRun & run);

@@ -50,6 +50,10 @@ public:
     HRESULT      RenameDisk     (const std::string & id, const std::string & label);
     HRESULT      DeleteDisk     (const std::string & id);
 
+    //  The disk marked as the reference disk, or not. Only one disk has the
+    //  mark, so marking one removes it from any other.
+    HRESULT      SetReferenceDisk (const std::string & id, bool isReference);
+
     HRESULT      SaveRun        (DiagnosticRun & run);
     HRESULT      ListRuns       (const std::string & driveId, std::vector<DiagnosticRun> & outRuns, size_t & outUnreadable);
     HRESULT      DeleteRun      (const std::string & driveId, const std::string & runId);

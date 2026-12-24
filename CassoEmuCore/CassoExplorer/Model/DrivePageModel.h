@@ -128,7 +128,8 @@ public:
                const Computer                 * computer,
                bool                             isComputerConnected,
                const std::vector<DiagnosticRun> & runs,
-               DriveRunState                    runState = DriveRunState::Idle);
+               DriveRunState                    runState  = DriveRunState::Idle,
+               const DiskDiagnosis            & diagnosis = DiskDiagnosis());
 
     //  The health of a check, which every check lacks until a test reports it.
     void  SetCheckHealth (DriveCheck check, DriveHealth health);

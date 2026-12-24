@@ -5,6 +5,7 @@
 #include "CassoExplorer/Model/DriveTestPageModel.h"
 #include "CassoLink/CassoLinkHost.h"
 #include "CassoLink/Diagnostics/DiskCheckGate.h"
+#include "CassoLink/Diagnostics/TestDiskId.h"
 #include "CassoLink/Diagnostics/TrackVerifyTest.h"
 
 class DriveSpeedFeed;
@@ -41,16 +42,15 @@ public:
     //  A single test's operation on the Apple's screen.
     static constexpr const char *  kAppleLabel = "Drive test";
 
-    //  The passes of one pattern: the drive, the tracks, and the disk ID the
-    //  first pass writes. A pass after the first goes straight to the Apple,
-    //  and so does the first when isFirstPassDirect is set, for a disk an
-    //  earlier run of the suite wrote with the same disk ID.
+    //  The passes of one pattern: the drive and the tracks. A pass after the
+    //  first goes straight to the Apple, and so does the first when
+    //  isFirstPassDirect is set, for a disk an earlier run of the suite wrote
+    //  with the same disk ID.
     struct VerifySpec
     {
         int       drive             = 1;
         int       passes            = 1;
         Byte      pattern           = TrackVerifyTest::kPatternIdentity;
-        DiskId    diskId            = {};
         int       firstTrack        = DriveTestPageModel::kFirstTrack;
         int       lastTrack         = DriveTestPageModel::kLastTrack;
         bool      isFirstPassDirect = false;
@@ -94,36 +94,38 @@ public:
     //  each pass, each track's results added to the feed, until the last
     //  pass, a check that stops the run, a Status with an error, or Cancel;
     //  then the pass that leaves the disk formatted as leave.leaveFormat
-    //  specifies.
-    static HRESULT  RunVerifyTest (CassoLinkHost & host, int drive, int passes, Byte pattern, const VerifyFindings & leave, DriveTestPrompt & prompt, DriveSpeedFeed & feed,
-                                   const ReportFn & report, const CanceledFn & isCanceled);
+    //  specifies. lastDisk is the disk TestDiskId's prompt is about.
+    static HRESULT  RunVerifyTest (CassoLinkHost & host, int drive, int passes, Byte pattern, const VerifyFindings & leave, const KnownDisk & lastDisk, DriveTestPrompt & prompt,
+                                   DriveSpeedFeed & feed, const ReportFn & report, const CanceledFn & isCanceled);
 
     //  The passes of one pattern, with no end to the feed and no results
-    //  read.
-    static HRESULT  RunVerifyPasses (CassoLinkHost & host, const VerifySpec & spec, DriveTestPrompt & prompt, DriveSpeedFeed & feed,
+    //  read. The first pass writes the disk ID.
+    static HRESULT  RunVerifyPasses (CassoLinkHost & host, const VerifySpec & spec, TestDiskId & disk, DriveTestPrompt & prompt, DriveSpeedFeed & feed,
                                      const ReportFn & report, const CanceledFn & isCanceled, Ending & outEnding);
 
     //  Track 0 formatted with the disk ID, through the disk check. This is
-    //  the first write of a suite.
-    static HRESULT  RunFormatTrack0 (CassoLinkHost & host, int drive, const DiskId & diskId, DriveTestPrompt & prompt, DriveSpeedFeed & feed,
+    //  the first write of a suite, and with isConfirmedRun the last of a
+    //  stepper test, which erases the ID.
+    static HRESULT  RunFormatTrack0 (CassoLinkHost & host, int drive, bool isConfirmedRun, TestDiskId & disk, DriveTestPrompt & prompt, DriveSpeedFeed & feed,
                                      const ReportFn & report, Ending & outEnding);
 
     //  The pass that leaves the disk formatted: leave's empty volume, written
     //  as a pass whose data comes from the PC. isFormatFirst formats the disk
-    //  with diskId first.
-    static HRESULT  RunLeavePass (CassoLinkHost & host, int drive, int pass, bool isFormatFirst, const DiskId & diskId, const VerifyFindings & leave,
+    //  with the disk ID first.
+    static HRESULT  RunLeavePass (CassoLinkHost & host, int drive, int pass, bool isFormatFirst, TestDiskId & disk, const VerifyFindings & leave,
                                   DriveTestPrompt & prompt, DriveSpeedFeed & feed, const ReportFn & report, CassoLinkStatus & outStatus, DiskCheckOutcome & outOutcome);
 
     //  The stepper test's work: a disk check and a CMDSTSTEP of every whole
     //  track, then another of every quarter track, each reply added to the
     //  feed, until the last, a check that stops the run, a Status with an
-    //  error, or Cancel.
-    static HRESULT  RunStepperTest (CassoLinkHost & host, int drive, const VerifyFindings & leave, DriveTestPrompt & prompt, DriveSpeedFeed & feed,
+    //  error, or Cancel. The disk is formatted last, or only track 0 with
+    //  VerifyLeaveFormat::None, so it has its ID.
+    static HRESULT  RunStepperTest (CassoLinkHost & host, int drive, const VerifyFindings & leave, const KnownDisk & lastDisk, DriveTestPrompt & prompt, DriveSpeedFeed & feed,
                                     const ReportFn & report, const CanceledFn & isCanceled);
 
     //  The stepper test's two stages, with no end to the feed and no results
     //  read.
-    static HRESULT  RunStepperStages (CassoLinkHost & host, const StepperSpec & spec, DriveTestPrompt & prompt, DriveSpeedFeed & feed,
+    static HRESULT  RunStepperStages (CassoLinkHost & host, const StepperSpec & spec, TestDiskId & disk, DriveTestPrompt & prompt, DriveSpeedFeed & feed,
                                       const ReportFn & report, const CanceledFn & isCanceled, Ending & outEnding);
 
     //  The alignment test's work: a CMDSTALIGN, with each reading's payload put
@@ -151,11 +153,18 @@ public:
     //  ignored, as the test's own request fails on the same link.
     static void  ShowOnApple (CassoLinkHost & host, int drive, const std::string & operation, const std::string & test);
 
-    static bool    IsRunDone  (HRESULT hr, const CassoLinkStatus & status, DiskCheckOutcome outcome, const CanceledFn & isCanceled);
-    static DiskId  MakeDiskId ();
+    static bool  IsRunDone (HRESULT hr, const CassoLinkStatus & status, DiskCheckOutcome outcome, const CanceledFn & isCanceled);
+
+    //  The ID of the disk in the drive, read from its ID sector and put in the
+    //  feed, for a test that writes nothing. The feed's ID is empty for a
+    //  disk with no ID or a sector that doesn't read, and that isn't a
+    //  failure of the test.
+    static void  ReadDiskId (CassoLinkHost & host, HRESULT hrRun, int drive, DriveSpeedFeed & feed);
 
 private:
+    static HRESULT  RunChecked     (CassoLinkHost & host, int drive, Byte command, std::span<const Byte> request, bool isConfirmedRun, TestDiskId & disk, DriveTestPrompt & prompt,
+                                    const std::function<void (const CassoLinkPacket &)> & onReply, CassoLinkStatus & outStatus, DiskCheckOutcome & outOutcome);
     static void     AddVerifyReply (const CassoLinkPacket & packet, int pass, DriveSpeedFeed & feed);
-    static HRESULT  RunVerifyPass  (CassoLinkHost & host, int drive, std::span<const Byte> request, bool isDirect, DriveTestPrompt & prompt,
+    static HRESULT  RunVerifyPass  (CassoLinkHost & host, int drive, std::span<const Byte> request, bool isDirect, bool isConfirmedRun, TestDiskId & disk, DriveTestPrompt & prompt,
                                     const std::function<void (const CassoLinkPacket &)> & onReply, CassoLinkStatus & outStatus, DiskCheckOutcome & outOutcome);
 };

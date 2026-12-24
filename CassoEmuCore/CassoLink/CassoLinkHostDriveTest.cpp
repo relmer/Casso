@@ -81,7 +81,7 @@ HRESULT CassoLinkHost::RunCheckedDriveTest (
 {
     HRESULT            hr          = S_OK;
     std::vector<Byte>  module;
-    DiskCheckGate      gate (*this, prompt, &DiskCheck::Classify);
+    DiskCheckGate      gate (*this, prompt, &DiskCheck::Classify, m_diskReady);
     bool               isWriting   = command == CassoLinkCodec::kDriveTestVerify || command == CassoLinkCodec::kStepTestStep;
     uint32_t           cancelCount = m_cancelCount;
 

@@ -340,6 +340,72 @@ public:
 
 
 
+    TEST_METHOD (SetReferenceDisk_MarksOneDisk_AndIsSaved)
+    {
+        InMemoryFileSystem  fs;
+        DiagnosticStore     store  (fs, kRoot);
+        DiagnosticStore     loaded (fs, kRoot);
+
+
+
+        Assert::AreEqual (S_OK, store.AddDisk (kDiskIdA, "A", false));
+        Assert::AreEqual (S_OK, store.AddDisk (kDiskIdB, "B", false));
+
+        Assert::AreEqual (S_OK, store.SetReferenceDisk (kDiskIdA, true));
+        Assert::AreEqual (S_OK, store.SetReferenceDisk (kDiskIdB, true));
+        Assert::IsFalse  (store.FindDisk (kDiskIdA)->isReference, L"the earlier reference disk");
+        Assert::IsTrue   (store.FindDisk (kDiskIdB)->isReference, L"the reference disk");
+
+        Assert::AreEqual (S_OK, store.SetReferenceDisk (kDiskIdA, false));
+        Assert::IsTrue   (store.FindDisk (kDiskIdB)->isReference, L"after the mark is removed from another disk");
+
+        Assert::AreEqual (S_OK, store.Save());
+        Assert::AreEqual (S_OK, loaded.Load());
+        Assert::IsTrue   (loaded.FindDisk (kDiskIdB)->isReference, L"after loading");
+
+        Assert::AreEqual (HRESULT_FROM_WIN32 (ERROR_NOT_FOUND), store.SetReferenceDisk ("nope", true));
+    }
+
+
+
+    //  Files from before a run had its disk ID: the catalog's list of disks is
+    //  empty, and a run has an empty disk ID or none. Both load, and a run
+    //  saved after them has its disk.
+    TEST_METHOD (Load_FilesSavedBeforeRunsHadADisk_StillWork)
+    {
+        InMemoryFileSystem          fs;
+        DiagnosticStore             store (fs, kRoot);
+        std::vector<DiagnosticRun>  runs;
+        DiagnosticRun               added      = MakeRun ("d2", "2026-12-20T09:30:15Z");
+        size_t                      unreadable = 0;
+
+
+
+        Assert::AreEqual (S_OK, fs.WriteAllText (kCatalog,
+            R"({"version":1,"nextId":5,"computers":[{"id":"c1","label":"Den","model":"Apple //e","lastConnection":"Home","lastSeen":"2026-12-10T10:00:00Z"}],)"
+            R"("drives":[{"id":"d2","label":"Left","kind":"diskII","builtIn":false,"computerId":"c1","position":{"kind":"slot","slot":6,"drive":1,"controller":"diskII"}}],"disks":[]})"));
+
+        Assert::AreEqual (S_OK, fs.WriteAllText (GetRunFolder ("d2") + L"/r3.cassodiag",
+            R"({"version":1,"id":"r3","kind":"test","timestamp":"2026-12-10T10:00:00Z","computerId":"c1","driveId":"d2","diskId":"","status":1,"reports":[]})"));
+
+        Assert::AreEqual (S_OK, fs.WriteAllText (GetRunFolder ("d2") + L"/r4.cassodiag",
+            R"({"version":1,"id":"r4","kind":"test","timestamp":"2026-12-11T10:00:00Z","computerId":"c1","driveId":"d2","status":1,"reports":[]})"));
+
+        Assert::AreEqual (S_OK, store.Load());
+        Assert::IsNotNull (store.FindDrive ("d2"), L"the drive");
+        Assert::AreEqual (S_OK, store.ListRuns ("d2", runs, unreadable));
+        Assert::AreEqual<size_t> (2, runs.size(), L"both runs");
+        Assert::AreEqual<size_t> (0, unreadable);
+        Assert::IsTrue (runs[0].diskId.empty() && runs[1].diskId.empty(), L"with no disk");
+
+        Assert::AreEqual (S_OK, store.AddDisk (kDiskIdA, "Blank", false));
+        Assert::AreEqual (S_OK, store.SaveRun (added));
+        Assert::AreEqual (S_OK, store.ListRuns ("d2", runs, unreadable));
+        Assert::AreEqual<size_t> (3, runs.size(), L"with the new run");
+    }
+
+
+
     TEST_METHOD (AddDisk_RejectsABadIdAndADuplicate)
     {
         InMemoryFileSystem  fs;

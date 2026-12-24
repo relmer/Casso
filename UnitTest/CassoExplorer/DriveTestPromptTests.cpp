@@ -99,6 +99,46 @@ public:
     }
 
 
+    TEST_METHOD (SameDisk_ReturnsTheAnswer_AndStopIsCanceled)
+    {
+        for (SameDiskAnswer expected : { SameDiskAnswer::Same, SameDiskAnswer::Different, SameDiskAnswer::Canceled })
+        {
+            DriveTestPrompt           prompt (kLongLimitMs);
+            DriveTestPrompt::Request  request;
+            std::atomic<bool>         isQueued { false };
+            SameDiskAnswer            result   = SameDiskAnswer::Canceled;
+            std::thread               asker;
+
+
+
+            prompt.SetOnRequest ([&isQueued] () { isQueued = true; });
+
+            asker = std::thread ([&prompt, &result] () { result = prompt.AskSameDisk ("Same?", nullptr); });
+
+            while (!isQueued)
+            {
+                std::this_thread::yield();
+            }
+
+            Assert::IsTrue (prompt.TryTakeRequest (request), L"the request is queued");
+            Assert::IsTrue (request.kind == DriveTestPrompt::Kind::SameDisk, L"its kind");
+
+            if (expected == SameDiskAnswer::Canceled)
+            {
+                prompt.Answer (false);
+            }
+            else
+            {
+                prompt.AnswerSameDisk (expected);
+            }
+
+            asker.join();
+
+            Assert::IsTrue (expected == result, L"the answer");
+        }
+    }
+
+
     TEST_METHOD (Move_WithNoAnswerInTime_AndAfterAbandon_IsCancel)
     {
         DriveTestPrompt  slow (kShortLimitMs);

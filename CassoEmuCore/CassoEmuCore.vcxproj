@@ -318,7 +318,10 @@
     <ClCompile Include="CassoLink\Diagnostics\DiskRecoveryScan.cpp" />
     <ClCompile Include="CassoLink\Diagnostics\SectorRecovery.cpp" />
     <ClCompile Include="CassoLink\Diagnostics\DriveSpeedTest.cpp" />
+    <ClCompile Include="CassoLink\Diagnostics\DiskDiagnosis.cpp" />
+    <ClCompile Include="CassoLink\Diagnostics\DiskDiagnosisText.cpp" />
     <ClCompile Include="CassoLink\Diagnostics\FailureDiagnosis.cpp" />
+    <ClCompile Include="CassoLink\Diagnostics\TestDiskId.cpp" />
     <ClCompile Include="CassoLink\Diagnostics\TrackVerifyTest.cpp" />
     <ClCompile Include="CassoLink\Diagnostics\TrackCaptureTest.cpp" />
     <ClCompile Include="CassoLink\Diagnostics\QuarterTrackScan.cpp" />
@@ -639,6 +642,7 @@
     <ClCompile Include="CassoExplorer\Window\DriveTestBadge.cpp" />
     <ClCompile Include="CassoExplorer\Window\DriveTestTile.cpp" />
     <ClCompile Include="CassoExplorer\Model\DriveHeaderModel.cpp" />
+    <ClCompile Include="CassoExplorer\Model\RunDiskModel.cpp" />
     <ClCompile Include="CassoExplorer\Window\RunPage.cpp" />
     <ClCompile Include="CassoExplorer\Model\RunPageModel.cpp" />
     <ClCompile Include="CassoExplorer\Model\DriveRunBuilder.cpp" />
@@ -2145,6 +2149,7 @@
     <ClInclude Include="CassoExplorer\Window\DriveTestTile.h" />
     <ClInclude Include="CassoExplorer\Model\DriveHeaderModel.h" />
     <ClInclude Include="CassoExplorer\Window\RunPage.h" />
+    <ClInclude Include="CassoExplorer\Model\RunDiskModel.h" />
     <ClInclude Include="CassoExplorer\Model\RunPageModel.h" />
     <ClInclude Include="CassoExplorer\Model\DriveRunBuilder.h" />
     <ClInclude Include="CassoExplorer\Model\DriveReportExport.h" />
@@ -2612,7 +2617,10 @@
     <ClInclude Include="CassoLink\Diagnostics\SectorRecovery.h" />
     <ClInclude Include="CassoLink\Diagnostics\IDiskCheckPrompt.h" />
     <ClInclude Include="CassoLink\Diagnostics\DriveSpeedTest.h" />
+    <ClInclude Include="CassoLink\Diagnostics\DiskDiagnosis.h" />
+    <ClInclude Include="CassoLink\Diagnostics\DiskDiagnosisText.h" />
     <ClInclude Include="CassoLink\Diagnostics\FailureDiagnosis.h" />
+    <ClInclude Include="CassoLink\Diagnostics\TestDiskId.h" />
     <ClInclude Include="CassoLink\Diagnostics\TrackVerifyTest.h" />
     <ClInclude Include="CassoLink\Diagnostics\TrackCaptureTest.h" />
     <ClInclude Include="CassoLink\Diagnostics\QuarterTrackScan.h" />

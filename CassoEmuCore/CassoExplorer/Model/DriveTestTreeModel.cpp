@@ -46,6 +46,7 @@ std::vector<DxuiTreeNode> DriveTestTreeModel::Build (
     std::vector<DxuiTreeNode>   roots;
     DxuiTreeNode                notAttached;
     std::vector<const Drive *>  unattached = GetDrivesOf (catalog, std::string());
+    const DiskDiagnosis         diagnosis  = DiskDiagnosis::Build (runs);
 
 
 
@@ -55,7 +56,7 @@ std::vector<DxuiTreeNode> DriveTestTreeModel::Build (
 
 
 
-        roots.push_back (BuildComputerNode (catalog, computer, (found != links.end()) ? found->second : std::string(), runs));
+        roots.push_back (BuildComputerNode (catalog, computer, (found != links.end()) ? found->second : std::string(), runs, diagnosis));
     }
 
     if (!unattached.empty())
@@ -66,7 +67,7 @@ std::vector<DxuiTreeNode> DriveTestTreeModel::Build (
 
         for (const Drive * drive : unattached)
         {
-            notAttached.children.push_back (BuildDriveNode (*drive, runs));
+            notAttached.children.push_back (BuildDriveNode (*drive, runs, diagnosis));
         }
 
         roots.push_back (std::move (notAttached));
@@ -92,7 +93,8 @@ DxuiTreeNode DriveTestTreeModel::BuildComputerNode (
     const DiagnosticCatalogData & catalog,
     const Computer              & computer,
     const std::string           & link,
-    const DriveRunsByDrive      & runs)
+    const DriveRunsByDrive      & runs,
+    const DiskDiagnosis         & diagnosis)
 {
     DxuiTreeNode              node;
     std::vector<DriveHealth>  healths;
@@ -111,8 +113,8 @@ DxuiTreeNode DriveTestTreeModel::BuildComputerNode (
 
 
 
-        node.children.push_back (BuildDriveNode (*drive, runs));
-        healths.push_back (GetDriveHealth (*drive, (found != runs.end()) ? found->second : std::vector<DiagnosticRun>()));
+        node.children.push_back (BuildDriveNode (*drive, runs, diagnosis));
+        healths.push_back (GetDriveHealth (*drive, (found != runs.end()) ? found->second : std::vector<DiagnosticRun>(), diagnosis));
     }
 
     worst           = GetWorstHealth (healths);
@@ -134,7 +136,7 @@ DxuiTreeNode DriveTestTreeModel::BuildComputerNode (
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-DxuiTreeNode DriveTestTreeModel::BuildDriveNode (const Drive & drive, const DriveRunsByDrive & runs)
+DxuiTreeNode DriveTestTreeModel::BuildDriveNode (const Drive & drive, const DriveRunsByDrive & runs, const DiskDiagnosis & diagnosis)
 {
     DxuiTreeNode                              node;
     auto                                      found     = runs.find (drive.id);
@@ -146,7 +148,7 @@ DxuiTreeNode DriveTestTreeModel::BuildDriveNode (const Drive & drive, const Driv
     node.id         = MakeDriveNodeId (drive.id);
     node.label      = GetDriveText (drive);
 
-    if (driveRuns != nullptr && DriveVerification::IsVerified (*driveRuns))
+    if (driveRuns != nullptr && DriveVerification::IsVerified (*driveRuns, diagnosis))
     {
         node.label += DriveVerification::kTreeMarkText;
     }
@@ -154,7 +156,7 @@ DxuiTreeNode DriveTestTreeModel::BuildDriveNode (const Drive & drive, const Driv
     node.dimmed     = !drive.isDetected;
     node.expanded   = false;
     node.iconGlyph  = s_kpszMdl2Save;
-    node.statusDot  = GetStatusDot (GetDriveHealth (drive, driveRuns != nullptr ? *driveRuns : std::vector<DiagnosticRun>()));
+    node.statusDot  = GetStatusDot (GetDriveHealth (drive, driveRuns != nullptr ? *driveRuns : std::vector<DiagnosticRun>(), diagnosis));
 
     if (driveRuns != nullptr)
     {
@@ -800,7 +802,7 @@ DriveHealth DriveTestTreeModel::GetRunHealth (const DiagnosticRun & run)
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-DriveHealth DriveTestTreeModel::GetLatestTestHealth (Byte testId, const std::vector<DiagnosticRun> & runs)
+DriveHealth DriveTestTreeModel::GetLatestTestHealth (Byte testId, const std::vector<DiagnosticRun> & runs, const DiskDiagnosis & diagnosis)
 {
     DriveHealth   latest    = DriveHealth::Untested;
     std::string   newest;
@@ -815,7 +817,11 @@ DriveHealth DriveTestTreeModel::GetLatestTestHealth (Byte testId, const std::vec
 
         for (const DiagnosticReport & report : run.reports)
         {
-            health = (report.testId == testId) ? GetReportHealth (report) : DriveHealth::Untested;
+            bool  isCounted = report.testId == testId && !IsDiskFailure (run, report, diagnosis);
+
+
+
+            health = isCounted ? GetReportHealth (report) : DriveHealth::Untested;
             worst  = GetWorstHealth ({ worst, health });
         }
 
@@ -842,12 +848,72 @@ DriveHealth DriveTestTreeModel::GetLatestTestHealth (Byte testId, const std::vec
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-DriveHealth DriveTestTreeModel::GetDriveHealth (const Drive &, const std::vector<DiagnosticRun> & runs)
+DriveHealth DriveTestTreeModel::GetDriveHealth (const Drive & drive, const std::vector<DiagnosticRun> & runs, const DiskDiagnosis & diagnosis)
 {
-    return GetWorstHealth ({ GetLatestTestHealth (DriveSpeedTest::kTestId,  runs),
-                             GetLatestTestHealth (TrackVerifyTest::kTestId, runs),
-                             GetLatestTestHealth (StepperTest::kTestId,     runs),
-                             GetLatestTestHealth (AlignmentTest::kTestId,   runs) });
+    DriveHealth  settled = DriveHealth::Untested;
+
+
+
+    switch (diagnosis.GetDriveVerdict (drive.id).verdict)
+    {
+        case DiskVerdict::Bad:          settled = DriveHealth::Bad;     break;
+        case DiskVerdict::LikelyBad:    settled = DriveHealth::Warning; break;
+        case DiskVerdict::Undetermined: settled = DriveHealth::Warning; break;
+        case DiskVerdict::None:                                         break;
+    }
+
+    return GetWorstHealth ({ settled,
+                             GetLatestTestHealth (DriveSpeedTest::kTestId,  runs, diagnosis),
+                             GetLatestTestHealth (TrackVerifyTest::kTestId, runs, diagnosis),
+                             GetLatestTestHealth (StepperTest::kTestId,     runs, diagnosis),
+                             GetLatestTestHealth (AlignmentTest::kTestId,   runs, diagnosis) });
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveTestTreeModel::IsDiskFailure
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DriveTestTreeModel::IsDiskFailure (const DiagnosticRun & run, const DiagnosticReport & report, const DiskDiagnosis & diagnosis)
+{
+    HRESULT                   hr        = S_OK;
+    StepperRun                stepper;
+    std::vector<StepFinding>  findings;
+    DriveHealth               health    = DriveHealth::Untested;
+    bool                      isBlamed  = diagnosis.IsDiskBlamed (run.diskId);
+    bool                      isFailure = false;
+
+
+
+    BAIL_OUT_IF (!isBlamed, S_OK);
+
+    health    = GetReportHealth (report);
+    isFailure = health == DriveHealth::Warning || health == DriveHealth::Bad;
+
+    if (report.testId == StepperTest::kTestId && isFailure)
+    {
+        hr = StepperTest::DecodeResults (report.results, stepper);
+        CHR (hr);
+
+        StepperTest::FindFindings (stepper, findings);
+
+        for (const StepFinding & finding : findings)
+        {
+            isFailure = isFailure && finding.kind == StepFindingKind::Unreadable;
+        }
+    }
+    else
+    {
+        isFailure = isFailure && report.testId == TrackVerifyTest::kTestId;
+    }
+
+Error:
+    return isFailure && SUCCEEDED (hr);
 }
 
 

@@ -2,6 +2,7 @@
 
 #include "Pch.h"
 
+#include "CassoExplorer/Model/DriveSpeedFeed.h"
 #include "CassoExplorer/Model/DriveSuiteRun.h"
 #include "CassoExplorer/Model/DriveTestPrompt.h"
 #include "CassoExplorer/Model/DriveTestRuns.h"
@@ -52,6 +53,10 @@ public:
     //  The two drives, which change only in Setup.
     void   SetDrives  (const Drive & driveA, const Drive & driveB, Byte slot, DriveController controller);
 
+    //  The last disk of drive A, for the prompt of a disk whose ID can't be
+    //  read.
+    void   SetLastDisk (const KnownDisk & disk) { m_lastDisk = disk; }
+
     State  GetState   () const { return m_state; }
     bool   CanStart   () const;
     bool   CanStop    () const;
@@ -101,10 +106,12 @@ private:
         CrossCheck         check;
         DriveTestPrompt    prompt;
         std::atomic<bool>  isCanceled { false };
+        DriveSpeedFeed     disk;   // the ID of the cross-check's disk
     };
 
     Drive                      m_driveA;
     Drive                      m_driveB;
+    KnownDisk                  m_lastDisk;
     std::shared_ptr<Shared>    m_shared;
     State                      m_state      = State::Setup;
     DriveSuiteEnd              m_end        = DriveSuiteEnd::Running;

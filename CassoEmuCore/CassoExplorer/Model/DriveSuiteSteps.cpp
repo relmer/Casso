@@ -26,7 +26,8 @@ DriveSuiteSteps::DriveSuiteSteps (
     DriveTestPrompt            & prompt,
     FeedList                     feeds,
     DriveTestRuns::ReportFn      report,
-    DriveTestRuns::CanceledFn    isCanceled)
+    DriveTestRuns::CanceledFn    isCanceled,
+    const KnownDisk            & lastDisk)
     : m_host       (host),
       m_drive      (drive),
       m_settings   (settings),
@@ -34,7 +35,7 @@ DriveSuiteSteps::DriveSuiteSteps (
       m_feeds      (std::move (feeds)),
       m_report     (std::move (report)),
       m_isCanceled (std::move (isCanceled)),
-      m_diskId     (DriveTestRuns::MakeDiskId())
+      m_disk       (lastDisk)
 {
 }
 
@@ -166,7 +167,7 @@ HRESULT DriveSuiteSteps::RunCheckAndFormat (DriveSpeedFeed & feed, DriveSuiteSte
 
 
 
-    hr = DriveTestRuns::RunFormatTrack0 (m_host, m_drive, m_diskId, m_prompt, feed, m_report, ending);
+    hr = DriveTestRuns::RunFormatTrack0 (m_host, m_drive, false, m_disk, m_prompt, feed, m_report, ending);
 
     feed.Finish (hr, ending.status);
     m_report (0);
@@ -231,7 +232,7 @@ HRESULT DriveSuiteSteps::RunStepper (DriveSpeedFeed & feed, DriveSuiteStepResult
     spec.lastTrack   = m_settings.lastTrack;
     spec.isConfirmed = true;
 
-    hr = DriveTestRuns::RunStepperStages (m_host, spec, m_prompt, feed, m_report, m_isCanceled, ending);
+    hr = DriveTestRuns::RunStepperStages (m_host, spec, m_disk, m_prompt, feed, m_report, m_isCanceled, ending);
 
     DriveTestRuns::ReadResults (m_host, hr, feed, &area);
     feed.Finish (hr, ending.status);
@@ -269,12 +270,11 @@ HRESULT DriveSuiteSteps::RunVerify (const DriveSuiteStep & step, DriveSpeedFeed 
     spec.drive             = m_drive;
     spec.passes            = m_settings.passes;
     spec.pattern           = (Byte) (step.pattern | (m_settings.isNeighborCheck ? TrackVerifyTest::kNeighborCheckBit : 0));
-    spec.diskId            = m_diskId;
     spec.firstTrack        = m_settings.firstTrack;
     spec.lastTrack         = m_settings.lastTrack;
     spec.isFirstPassDirect = true;
 
-    hr = DriveTestRuns::RunVerifyPasses (m_host, spec, m_prompt, feed, m_report, m_isCanceled, ending);
+    hr = DriveTestRuns::RunVerifyPasses (m_host, spec, m_disk, m_prompt, feed, m_report, m_isCanceled, ending);
 
     DriveTestRuns::ReadResults (m_host, hr, feed, &area);
     feed.Finish (hr, ending.status);
@@ -307,7 +307,7 @@ HRESULT DriveSuiteSteps::RunLeave (DriveSpeedFeed & feed, DriveSuiteStepResult &
 
 
 
-    hr = DriveTestRuns::RunLeavePass (m_host, m_drive, (std::max) (m_settings.passes + 1, DriveTestRuns::kFirstLaterPass), false, m_diskId, m_settings.leave,
+    hr = DriveTestRuns::RunLeavePass (m_host, m_drive, (std::max) (m_settings.passes + 1, DriveTestRuns::kFirstLaterPass), false, m_disk, m_settings.leave,
                                       m_prompt, feed, m_report, ending.status, ending.outcome);
 
     ending.isDone = DriveTestRuns::IsRunDone (hr, ending.status, ending.outcome, m_isCanceled);

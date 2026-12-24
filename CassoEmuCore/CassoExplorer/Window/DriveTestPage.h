@@ -8,6 +8,7 @@
 #include "CassoExplorer/Window/DriveTestPromptPresenter.h"
 #include "CassoExplorer/Window/IDriveTestHost.h"
 #include "CassoExplorer/Window/IDriveTestPane.h"
+#include "CassoLink/Diagnostics/TestDiskId.h"
 
 class CassoLinkHost;
 class DriveSpeedFeed;
@@ -123,12 +124,20 @@ public:
     //  not shown or visited, so the drive is whichever SelectDrive set.
     void  SetPickerShown (bool isShown);
 
+    //  The diagnosis of the verify that ended on the link, displayed after
+    //  its findings until the next test starts.
+    void  SetDiagnosisText (const std::string & link, const std::wstring & text);
+
     //  A run that ended, failed, or was canceled is passed to this function
     //  once, with the link it ran on and the model that has its results. The
     //  window saves it.
     using RunEndedFn = std::function<void (const std::string & link, DriveTestKind kind, const DriveTestPageModel & model)>;
 
     void  SetOnRunEnded (RunEndedFn fn) { m_onRunEnded = std::move (fn); }
+
+    //  The function that finds the last disk of a drive on a link, for the
+    //  prompt of a disk whose ID can't be read.
+    void  SetGetLastDisk (LastDiskFn fn) { m_getLastDisk = std::move (fn); }
 
     //  The lines of a label's text; 0 for no text.
     static int  GetLineCount (const DxuiLabel & label);
@@ -229,6 +238,7 @@ private:
     DriveTestPromptPresenter          m_presenter;
     DriveHealth                       m_stepHealth    = DriveHealth::Untested;
     RunEndedFn                        m_onRunEnded;
+    LastDiskFn                        m_getLastDisk;
     AlignHealth                       m_alignHealth   = {};
     int                               m_alignShown    = 0;
 

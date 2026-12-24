@@ -23,8 +23,8 @@
 //  its header, counts, and WOZ file. A failed run has the failure's text as
 //  its summary, and the data the run produced before it failed.
 //
-//  The run has no id, computer, drive, or disk ID. The caller sets the
-//  computer and drive, and SaveRun assigns the run its id.
+//  The run has the model's disk ID, and no id, computer, or drive. The
+//  caller sets the computer and drive, and SaveRun assigns the run its id.
 //
 ////////////////////////////////////////////////////////////////////////////////
 

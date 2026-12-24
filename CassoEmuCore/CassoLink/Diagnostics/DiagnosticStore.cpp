@@ -1410,6 +1410,37 @@ Error:
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  DiagnosticStore::SetReferenceDisk
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT DiagnosticStore::SetReferenceDisk (const std::string & id, bool isReference)
+{
+    HRESULT     hr      = S_OK;
+    TestDisk  * disk    = FindDisk (id);
+    bool        isFound = disk != nullptr;
+
+
+
+    CBREx (isFound, kNotFound);
+
+    for (TestDisk & each : m_catalog.disks)
+    {
+        each.isReference = each.isReference && !isReference;
+    }
+
+    disk->isReference = isReference;
+
+Error:
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  DiagnosticStore::DeleteDisk
 //
 //  The disk is removed from the catalog. Saved runs are not changed.

@@ -33,9 +33,13 @@ class CrossCheckSteps : public ICrossCheckSteps
 {
 public:
     CrossCheckSteps (CassoLinkHost & host, int driveA, int driveB, const std::wstring & labelA, const std::wstring & labelB,
-                     DriveTestPrompt & prompt, DriveTestRuns::ReportFn report, DriveTestRuns::CanceledFn isCanceled);
+                     DriveTestPrompt & prompt, DriveTestRuns::ReportFn report, DriveTestRuns::CanceledFn isCanceled, const KnownDisk & lastDisk = {});
 
     HRESULT  RunStep (size_t index, const CrossCheckStep & step, CrossCheckStepResult & outResult) override;
+
+    //  The ID of the disk both drives format, or empty before the first
+    //  format's disk check sets it.
+    std::string  GetDiskId () const { return m_disk.GetText(); }
 
 private:
     HRESULT  RunFormat (int drive, CrossCheckStepResult & outResult);
@@ -55,4 +59,5 @@ private:
     DriveTestPrompt           & m_prompt;
     DriveTestRuns::ReportFn     m_report;
     DriveTestRuns::CanceledFn   m_isCanceled;
+    TestDiskId                  m_disk;
 };

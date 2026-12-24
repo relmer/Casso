@@ -70,7 +70,8 @@ public:
     //  it ran on. The window saves it.
     using RunEndedFn = std::function<void (const std::string & link, DriveSuiteRun & run)>;
 
-    void  SetOnRunEnded (RunEndedFn fn) { m_onRunEnded = std::move (fn); }
+    void  SetOnRunEnded  (RunEndedFn fn) { m_onRunEnded  = std::move (fn); }
+    void  SetGetLastDisk (LastDiskFn fn) { m_getLastDisk = std::move (fn); }
 
     //  The page for the drive on the link whose root id is `linkId`. A suite
     //  that has ended is cleared, and one that runs is shown as it is.
@@ -127,6 +128,7 @@ private:
     LinkCompletionGuard          m_guard;
     DriveTestPromptPresenter     m_presenter;
     RunEndedFn                   m_onRunEnded;
+    LastDiskFn                   m_getLastDisk;
     std::string                  m_link;
     std::wstring                 m_driveLabel;
     std::wstring                 m_failure;

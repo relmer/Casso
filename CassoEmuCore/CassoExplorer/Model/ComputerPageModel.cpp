@@ -82,6 +82,7 @@ void ComputerPageModel::AddRows (
     const std::vector<DetectedPosition> & detected,
     const DriveRunsByDrive              & runs)
 {
+    const DiskDiagnosis         diagnosis = DiskDiagnosis::Build (runs);
     std::vector<DrivePosition>  places;
 
 
@@ -136,7 +137,7 @@ void ComputerPageModel::AddRows (
 
             row.driveId      = current->id;
             row.lastTestText = (found != runs.end()) ? DriveTestTreeModel::GetLastTestText (found->second) : std::wstring();
-            row.health       = DriveTestTreeModel::GetDriveHealth (*current, (found != runs.end()) ? found->second : std::vector<DiagnosticRun>());
+            row.health       = DriveTestTreeModel::GetDriveHealth (*current, (found != runs.end()) ? found->second : std::vector<DiagnosticRun>(), diagnosis);
         }
 
         row.healthText   = DriveTestTreeModel::GetHealthText (row.health);

@@ -123,6 +123,7 @@ bool DriveSuitePage::Start()
         return false;
     }
 
+    m_suite.SetLastDisk (m_getLastDisk ? m_getLastDisk (m_link, drive) : KnownDisk());
     m_suite.Start();
     BAIL_OUT_IF (!IsRunning(), S_OK);
 

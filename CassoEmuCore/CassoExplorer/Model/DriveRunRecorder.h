@@ -3,6 +3,8 @@
 #include "Pch.h"
 
 #include "CassoExplorer/Model/DriveTestPageModel.h"
+#include "CassoExplorer/Model/DriveTestTreeModel.h"
+#include "CassoLink/Diagnostics/TestDiskId.h"
 
 class DiagnosticStore;
 struct DiagnosticRun;
@@ -40,8 +42,16 @@ public:
     //  ERROR_NOT_FOUND as Record has it.
     HRESULT  RecordRun (const std::string & link, int driveNumber, DiagnosticRun & run, std::string & outDriveId);
 
+    //  The disk that a diagnosis requests again in the drive, or the disk of
+    //  the drive's newest run that has one, from every drive's runs in
+    //  `runs`, or no disk.
+    KnownDisk  FindLastDisk (const std::string & link, int driveNumber, const DriveRunsByDrive & runs);
+
 private:
     const Drive  * FindDrive (const std::string & computerId, int driveNumber) const;
+
+    //  Adds the run's disk to the catalog, with a label, when it isn't there.
+    HRESULT        AddDisk   (const DiagnosticRun & run);
 
     DiagnosticStore       & m_store;
     DriveTestConnections  & m_connections;

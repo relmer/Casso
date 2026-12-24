@@ -17,7 +17,7 @@
 //
 //  An Apple's disk check and the user's answer, for DiskCheckGate's tests.
 //  Each call is appended to one shared log, so a test can check the order:
-//  "check", "go", "end", "blocked", "protected" and "confirm".
+//  "check", "go", "end", "blocked", "protected", "confirm", and "same disk".
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -101,8 +101,22 @@ public:
         return answer;
     }
 
-    bool          answer = false;
-    std::string   lastText;
+    SameDiskAnswer  AskSameDisk (const std::string & text, const KeepWaitingFn & keepWaiting) override
+    {
+        m_log.push_back ("same disk");
+        lastText = text;
+
+        if (keepWaiting)
+        {
+            keepWaiting();
+        }
+
+        return sameDisk;
+    }
+
+    bool            answer   = false;
+    SameDiskAnswer  sameDisk = SameDiskAnswer::Canceled;
+    std::string     lastText;
 
 private:
     std::vector<std::string>  & m_log;

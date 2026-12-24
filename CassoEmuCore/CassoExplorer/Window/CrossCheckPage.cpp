@@ -107,6 +107,7 @@ bool CrossCheckPage::Start()
         return false;
     }
 
+    m_run.SetLastDisk (m_getLastDisk ? m_getLastDisk (m_link, drive) : KnownDisk());
     m_run.Start();
     BAIL_OUT_IF (!IsRunning(), S_OK);
 

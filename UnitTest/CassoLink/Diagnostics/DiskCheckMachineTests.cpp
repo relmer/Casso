@@ -17,9 +17,9 @@ using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 //  DiskCheckMachineTests
 //
 //  The disk check before a format and verify, run in an emulated //c over the
-//  link through the real host, on built disks. Every disk with data is declined,
-//  so the disk must have no writes; a write-protected disk ends before any
-//  confirmation, and a blank disk goes ahead without one.
+//  link through the real host, on built disks. Every disk with data and an
+//  unformatted disk are declined, so the disk must have no writes; a
+//  write-protected disk ends before any confirmation.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -99,7 +99,19 @@ public:
     }
 
 
-    TEST_METHOD (BlankDisk_GoesAheadWithoutAConfirmation)
+    TEST_METHOD (UnformattedDisk_IsConfirmed_AndDeclinedWritesNothing)
+    {
+        ProgramRig  rig (MakeBlankImage());
+
+
+
+        EraseTracks (rig, -1);
+
+        AssertDeclined (rig, "Casso can't read this disk. It may be unformatted or copy-protected. Erase the disk and continue?");
+    }
+
+
+    TEST_METHOD (UnformattedDisk_Confirmed_GoesAhead)
     {
         ProgramRig  rig (MakeBlankImage());
         CheckRun    run;
@@ -111,7 +123,7 @@ public:
         RunCheck (rig, true, run);
 
         Assert::IsTrue (run.outcome == DiskCheckOutcome::Go, L"the outcome");
-        Assert::IsTrue (run.log.empty(), L"no prompt");
+        Assert::IsTrue (run.log == std::vector<std::string> { "confirm" }, L"one prompt");
         Assert::AreEqual<int> (0, run.status.error, L"the verify's Status");
         Assert::AreEqual<size_t> (1, run.tracks, L"the track is tested");
     }

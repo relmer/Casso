@@ -56,6 +56,7 @@ HRESULT DriveRunBuilder::Build (const DriveTestPageModel & model, DriveTestKind 
 
     outRun.kind      = DiagnosticRunKind::Test;
     outRun.timestamp = timestamp;
+    outRun.diskId    = model.GetDiskId();
     outRun.status    = report.status;
     outRun.reports.push_back (std::move (report));
 

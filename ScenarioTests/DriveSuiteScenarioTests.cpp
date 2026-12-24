@@ -78,6 +78,7 @@ public:
         RunSuite (rig, scope, outcome);
 
         Assert::IsTrue (outcome.run.GetEnd() == DriveSuiteEnd::Complete, L"the suite finishes");
+        Assert::IsTrue (GetState (outcome, kStepper) == DriveSuiteStepState::Passed, L"the stepper test finds nothing wrong with a clean drive");
         Assert::IsTrue (GetMinutes (outcome.totalCycles) < kSuiteLimitMinutes, std::format (L"the suite took {:.1f} minutes", GetMinutes (outcome.totalCycles)).c_str());
     }
 

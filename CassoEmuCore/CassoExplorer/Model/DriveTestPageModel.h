@@ -206,6 +206,14 @@ public:
     DiagnosticStatus      GetEndStatus   () const { return m_endStatus; }
     const std::wstring  & GetFailureText () const { return m_failure; }
 
+    //  The ID of the last run's disk, set when the run ends, or empty.
+    void                  SetDiskId      (const std::string & diskId) { m_diskId = diskId; }
+    const std::string   & GetDiskId      () const { return m_diskId; }
+
+    //  The disk's label and the diagnosis of a verify, as lines after its
+    //  findings, set once the run is saved and removed when a test starts.
+    void                  SetDiagnosisText (const std::wstring & text) { m_diagnosisText = text; }
+
     //  The failure of a test that found no disk.
     static std::wstring  GetNoDiskText (DriveTestKind kind);
 
@@ -230,6 +238,8 @@ public:
     VerifyFindings             GetVerifyFindings (DriveTestKind kind) const;
 
     static std::wstring  FormatVerifyFindings (const VerifyFindings & findings);
+    static constexpr const wchar_t  * kUndeterminedText = L"Cause not determined.";
+
     static std::wstring  FormatFailureCause   (const VerifyFindings & findings);
     static std::wstring  FormatHalvesSummary  (const std::vector<VerifySector> & firstHalf, const std::vector<VerifySector> & secondHalf);
     static std::wstring  JoinLines            (const std::wstring & first, const std::wstring & second);
@@ -451,6 +461,8 @@ private:
     AlignmentRun                     m_alignment;
     TrackCaptureResult               m_capture;
     std::wstring                     m_failure;
+    std::string                      m_diskId;
+    std::wstring                     m_diagnosisText;
     DriveTestState                   m_state            = DriveTestState::Idle;
     std::function<int64_t()>         m_now;
     int64_t                          m_startMs          = -1;

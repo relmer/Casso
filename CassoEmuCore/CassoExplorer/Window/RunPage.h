@@ -2,6 +2,7 @@
 
 #include "Pch.h"
 
+#include "CassoExplorer/Model/RunDiskModel.h"
 #include "CassoExplorer/Model/RunPageModel.h"
 #include "CassoExplorer/Window/DriveTestFormPane.h"
 #include "CassoExplorer/Window/DriveTestServices.h"
@@ -22,7 +23,10 @@ class DriveSpeedChart;
 //
 //  The page of one saved run. Its header has the test and date as the title
 //  and one line of the drive, the computer, and the result, with a link to
-//  the drive. Under it is a read-only section for each test in the run, with
+//  the drive. Under it is the disk the run is on, with a field for its label,
+//  a check box that marks it as the reference disk, the diagnosis, and a
+//  button for the format and verify that the diagnosis requests. Then there
+//  is a read-only section for each test in the run, with
 //  the controls of the live test page filled from the saved results: the
 //  speed's average, gauge, and chart of readings with the lowest, highest,
 //  and mean; the verify's grid of sectors with the sectors passed and the
@@ -31,7 +35,8 @@ class DriveSpeedChart;
 //  findings. A section has a dot in the health's
 //  color. A run that is no longer saved has a note in place of the sections.
 //
-//  The link and each map and chart are Tab stops. In a map or a chart, the
+//  The link, the disk's controls, and each map and chart are Tab stops. Enter
+//  in the label's field saves it. In a map or a chart, the
 //  arrow keys, Home, and End move between its cells. Otherwise Up and Down
 //  scroll the page a line, Page Up and Page Down a page, and Home and End to
 //  its top and bottom.
@@ -43,12 +48,22 @@ class RunPage : public DriveTestFormPane
 public:
     RunPage (IDriveTestHost & host, DriveTestServices & services);
 
-    static constexpr int  kDotGapDip = 8;
+    static constexpr int    kDotGapDip         = 8;
+    static constexpr int    kLabelCaptionDip   = 48;
+    static constexpr int    kLabelFieldDip     = 240;
+    static constexpr int    kReferenceWidthDip = 240;
+    static constexpr int    kMaxLabelLength    = 64;
+    static constexpr float  kFieldFontDip      = 12.0f;
 
     //  The page of the run, built from the saved runs and made visible.
     void  Open (const std::string & driveId, const std::string & runId);
 
-    const RunPageModel  & GetModel () const { return m_model; }
+    //  The button of the format and verify set from the drive's state, after
+    //  a connection or a running test changed.
+    void  UpdateState();
+
+    const RunPageModel  & GetModel     () const { return m_model; }
+    const RunDiskModel  & GetDiskModel () const { return m_disk; }
 
     bool  HandleKey    (const DxuiKeyEvent & ev) override;
     bool  BeginRename  () override { return false; }
@@ -84,6 +99,25 @@ private:
         AlignLabels             lineTexts = {};
     };
 
+    struct DiskView
+    {
+        DxuiLabel      * heading   = nullptr;
+        DxuiLabel      * caption   = nullptr;
+        DxuiTextInput  * field     = nullptr;
+        DxuiButton     * save      = nullptr;
+        DxuiCheckbox   * reference = nullptr;
+        DxuiLabel      * verdict   = nullptr;
+        DxuiLabel      * request   = nullptr;
+        DxuiButton     * rerun     = nullptr;
+    };
+
+    void  CreateDisk       ();
+    int   PlaceDisk        (int left, int right, int top);
+    void  SaveLabel        ();
+    void  SetReference     (bool isReference);
+    void  UpdateDisk       ();
+    bool  CanRerun         () const;
+
     void  CreateSection    (const RunSection & section);
     void  CreateSpeed      (const RunSection & section, SectionView & view);
     void  CreateVerify     (const RunSection & section, SectionView & view);
@@ -97,6 +131,8 @@ private:
 
     DriveTestServices        & m_services;
     RunPageModel               m_model;
+    RunDiskModel               m_disk;
+    DiskView                   m_diskView;
     std::string                m_driveId;
     std::string                m_runId;
     std::vector<SectionView>   m_sections;

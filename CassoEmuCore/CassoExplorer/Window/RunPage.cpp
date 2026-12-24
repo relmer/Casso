@@ -1,6 +1,7 @@
 #include "Pch.h"
 
 #include "CassoExplorer/Window/RunPage.h"
+#include "CassoExplorer/Model/DriveTestConnections.h"
 #include "CassoExplorer/Window/DriveAlignmentChart.h"
 #include "CassoExplorer/Window/DriveSpeedGauge.h"
 #include "CassoExplorer/Window/DriveTestPage.h"
@@ -8,6 +9,7 @@
 #include "CassoExplorer/Window/DriveTipCharts.h"
 #include "CassoExplorer/Window/DriveVerifyGrid.h"
 #include "CassoLink/Diagnostics/DiagnosticStore.h"
+#include "Core/TextEncoding.h"
 
 
 
@@ -69,7 +71,9 @@ void RunPage::CreateControls()
 
     m_sections.clear();
 
-    m_missing = nullptr;
+    m_missing  = nullptr;
+    m_diskView = DiskView();
+    m_disk     = RunDiskModel();
 
     if (found != runs.end())
     {
@@ -96,10 +100,245 @@ void RunPage::CreateControls()
     m_header->GetPencil()->SetVisible (false);
     m_header->GetPencil()->SetEnabled (false);
 
+    m_disk.Set (m_services.store->GetCatalog(), *run, DiskDiagnosis::Build (runs));
+
+    if (!m_disk.IsEmpty())
+    {
+        CreateDisk();
+    }
+
     for (const RunSection & section : m_model.GetSections())
     {
         CreateSection (section);
     }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  RunPage::CreateDisk
+//
+//  The label's field, its Save button, and the check box are made for a disk
+//  in the catalog, and the diagnosis and its button only when there is one.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void RunPage::CreateDisk()
+{
+    m_diskView.heading = CreateHeading (RunDiskModel::kHeadingText);
+
+    if (m_disk.HasDisk())
+    {
+        m_diskView.caption = CreateLabel (RunDiskModel::kLabelText);
+
+        m_diskView.field = m_panel->CreateChild<DxuiTextInput>();
+        m_diskView.field->SetTheme        (m_host.GetTheme());
+        m_diskView.field->SetHwnd         (m_host.GetHwnd());
+        m_diskView.field->SetTextRenderer (m_host.GetTextRenderer());
+        m_diskView.field->SetFont         (DxuiTheme::GetUiFace(), kFieldFontDip);
+        m_diskView.field->SetMaxLength    (kMaxLabelLength);
+        m_diskView.field->SetText         (m_disk.GetLabel());
+        m_diskView.field->SetOnChange     ([this] (const std::wstring & text)
+        {
+            m_diskView.save->SetEnabled (m_disk.CanSaveLabel (text));
+            m_host.Invalidate();
+        });
+
+        m_diskView.save = m_panel->CreateChild<DxuiButton> (RunDiskModel::kSaveText);
+        m_diskView.save->SetEnabled (false);
+        m_diskView.save->SetOnClick ([this]() { SaveLabel(); });
+
+        m_diskView.reference = m_panel->CreateChild<DxuiCheckbox> (RunDiskModel::kReferenceText);
+        m_diskView.reference->SetChecked  (m_disk.IsReference());
+        m_diskView.reference->SetOnChange ([this] (bool isChecked) { SetReference (isChecked); });
+
+        AddStop (*m_diskView.field);
+        AddStop (*m_diskView.save);
+        AddStop (*m_diskView.reference);
+    }
+
+    if (!m_disk.GetVerdictText().empty())
+    {
+        m_diskView.verdict = CreateLabel (m_disk.GetVerdictText());
+    }
+
+    if (!m_disk.GetRequestText().empty())
+    {
+        m_diskView.request = CreateLabel (m_disk.GetRequestText());
+    }
+
+    if (m_disk.HasRerun())
+    {
+        m_diskView.rerun = m_panel->CreateChild<DxuiButton> (RunDiskModel::kRerunText);
+        m_diskView.rerun->SetEnabled (CanRerun());
+        m_diskView.rerun->SetOnClick ([this]()
+        {
+            if (m_services.openVerify)
+            {
+                m_services.openVerify (m_driveId);
+            }
+        });
+
+        AddStop (*m_diskView.rerun);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  RunPage::CanRerun
+//
+//  The drive is detected on a connected computer, and no test uses it.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool RunPage::CanRerun() const
+{
+    const Drive  * drive       = m_services.store->FindDrive (m_driveId);
+    bool           isConnected = drive != nullptr && drive->isDetected && m_services.connections->GetConnectedComputerIds().contains (drive->computerId);
+    DriveRunState  state       = m_services.getRunState (m_driveId);
+
+
+
+    return isConnected && (state == DriveRunState::Idle || state == DriveRunState::TestHere);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  RunPage::UpdateState
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void RunPage::UpdateState()
+{
+    if (IsShowing() && m_diskView.rerun != nullptr)
+    {
+        m_diskView.rerun->SetEnabled (CanRerun());
+        m_host.Invalidate();
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  RunPage::SaveLabel
+//
+//  The disk's new label, saved in the catalog. The page has the same
+//  controls after it, so the focus stays in the field.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void RunPage::SaveLabel()
+{
+    HRESULT       hr      = S_OK;
+    std::wstring  text    = m_diskView.field->GetText();
+    bool          canSave = m_disk.CanSaveLabel (text);
+
+
+
+    BAIL_OUT_IF (!canSave, S_OK);
+
+    hr = m_services.store->RenameDisk (m_disk.GetDiskId(), TextEncoding::WideToUtf8 (text));
+    CHR (hr);
+
+    hr = m_services.store->Save();
+    CHR (hr);
+
+    UpdateDisk();
+
+Error:
+    return;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  RunPage::SetReference
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void RunPage::SetReference (bool isReference)
+{
+    HRESULT  hr = S_OK;
+
+
+
+    hr = m_services.store->SetReferenceDisk (m_disk.GetDiskId(), isReference);
+    CHR (hr);
+
+    hr = m_services.store->Save();
+    CHR (hr);
+
+    UpdateDisk();
+
+Error:
+    return;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  RunPage::UpdateDisk
+//
+//  The disk's controls set from the catalog again. The verdicts have the
+//  disk's label in them.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void RunPage::UpdateDisk()
+{
+    const DriveRunsByDrive  & runs  = m_services.getRuns();
+    auto                      found = runs.find (m_driveId);
+
+
+
+    if (found == runs.end())
+    {
+        return;
+    }
+
+    for (const DiagnosticRun & run : found->second)
+    {
+        if (run.id == m_runId)
+        {
+            m_disk.Set (m_services.store->GetCatalog(), run, DiskDiagnosis::Build (runs));
+        }
+    }
+
+    m_diskView.save->SetEnabled      (m_disk.CanSaveLabel (m_diskView.field->GetText()));
+    m_diskView.reference->SetChecked (m_disk.IsReference());
+
+    if (m_diskView.verdict != nullptr)
+    {
+        m_diskView.verdict->SetText (m_disk.GetVerdictText());
+    }
+
+    if (m_diskView.request != nullptr)
+    {
+        m_diskView.request->SetText (m_disk.GetRequestText());
+    }
+
+    Layout (m_content);
+    m_host.Invalidate();
 }
 
 
@@ -382,10 +621,76 @@ void RunPage::PlaceControls (int left, int right, int top)
 
     top = PlaceHeader (left, right, top) + gap;
 
+    if (m_diskView.heading != nullptr)
+    {
+        top = PlaceDisk (left, right, top) + gap;
+    }
+
     for (const SectionView & view : m_sections)
     {
         top = PlaceSection (view, left, right, top) + gap;
     }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  RunPage::PlaceDisk
+//
+//  The label's field and its button on one row, the check box, the verdicts,
+//  the request, and its button. Returns the bottom of the section.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+int RunPage::PlaceDisk (int left, int right, int top)
+{
+    int  gap     = ToPx (DriveTestPage::kRowGapDip);
+    int  rowH    = ToPx (kRowHeightDip);
+    int  fieldL  = left + ToPx (kLabelCaptionDip);
+    int  buttonW = 0;
+    int  buttonL = 0;
+    int  textH   = 0;
+
+
+
+    m_panel->PlaceChild (*m_diskView.heading, RECT { left, top, right, top + ToPx (kHeadingHeightDip) });
+    top += ToPx (kHeadingHeightDip) + gap;
+
+    if (m_diskView.field != nullptr)
+    {
+        buttonW = GetButtonWidthPx (RunDiskModel::kSaveText);
+        buttonL = (std::max) (fieldL, (std::min) (right - buttonW, fieldL + ToPx (kLabelFieldDip) + gap));
+
+        m_panel->PlaceChild (*m_diskView.caption, RECT { left, top, fieldL, top + rowH });
+        m_panel->PlaceChild (*m_diskView.field,   RECT { fieldL, top, (std::max) (fieldL, buttonL - gap), top + rowH });
+        m_panel->PlaceChild (*m_diskView.save,    RECT { buttonL, top, buttonL + buttonW, top + rowH });
+        top += rowH + gap;
+
+        m_panel->PlaceChild (*m_diskView.reference, RECT { left, top, (std::min) (right, left + ToPx (kReferenceWidthDip)), top + rowH });
+        top += rowH + gap;
+    }
+
+    for (DxuiLabel * label : { m_diskView.verdict, m_diskView.request })
+    {
+        if (label != nullptr)
+        {
+            textH = GetTextHeightPx (*label, right - left);
+
+            m_panel->PlaceChild (*label, RECT { left, top, right, top + textH });
+            top += textH + gap;
+        }
+    }
+
+    if (m_diskView.rerun != nullptr)
+    {
+        m_panel->PlaceChild (*m_diskView.rerun, RECT { left, top, left + GetButtonWidthPx (RunDiskModel::kRerunText), top + rowH });
+        top += rowH + gap;
+    }
+
+    return top - gap;
 }
 
 
@@ -551,8 +856,9 @@ int RunPage::GetTextHeightPx (const DxuiLabel & label, int widthPx) const
 //  RunPage::HandleKey
 //
 //  A map or a chart with the focus takes the arrow keys, Home, and End for
-//  its cells. Otherwise the scrolling keys move the page, and the link that
-//  has focus doesn't take them.
+//  its cells. The label's field takes every key, and Enter in it saves the
+//  label. Otherwise the scrolling keys move the page, and the link that has
+//  focus doesn't take them.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -563,8 +869,20 @@ bool RunPage::HandleKey (const DxuiKeyEvent & ev)
     bool  isDown    = ev.kind == DxuiKeyEventKind::Down && !ev.ctrl && !ev.alt;
     bool  isHandled = isDown && m_isVisible && m_panel != nullptr;
     bool  isCells   = dynamic_cast<IDriveTipCells *> (GetFocusedControl()) != nullptr;
+    bool  isField   = m_diskView.field != nullptr && GetFocusedControl() == m_diskView.field;
 
 
+
+    if (isField && isHandled && ev.vk == VK_RETURN)
+    {
+        SaveLabel();
+        return true;
+    }
+
+    if (isField)
+    {
+        return DriveTestFormPane::HandleKey (ev);
+    }
 
     if (isCells && DriveTestFormPane::HandleKey (ev))
     {

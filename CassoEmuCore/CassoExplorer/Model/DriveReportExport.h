@@ -61,4 +61,7 @@ public:
                                        const std::string   & madeAt,
                                        const std::string   & version,
                                        std::wstring        & outPath);
+
+private:
+    static DiskDiagnosis  MakeDiagnosis (DiagnosticStore & store);
 };

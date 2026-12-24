@@ -3,6 +3,7 @@
 #include "Pch.h"
 
 #include "CassoLink/Diagnostics/DiagnosticCatalogModel.h"
+#include "CassoLink/Diagnostics/DiskDiagnosis.h"
 
 struct StepResult;
 struct AlignmentRun;
@@ -178,11 +179,19 @@ public:
     //  A run is as healthy as its worst report. The latest health of a test
     //  is of the newest run that has a report of it with a result, and a
     //  drive is as healthy as the worst of the speed test's, the verify's,
-    //  and the stepper test's.
+    //  the stepper test's, and the alignment test's. The failures of a disk
+    //  that is likely bad or bad don't count against the drive. A drive that
+    //  is bad has that health whatever its latest results are, and one that
+    //  is likely bad or undetermined is a warning at best.
     static DriveHealth  GetRunHealth        (const DiagnosticRun & run);
-    static DriveHealth  GetLatestTestHealth (Byte testId, const std::vector<DiagnosticRun> & runs);
-    static DriveHealth  GetDriveHealth      (const Drive & drive, const std::vector<DiagnosticRun> & runs);
+    static DriveHealth  GetLatestTestHealth (Byte testId, const std::vector<DiagnosticRun> & runs, const DiskDiagnosis & diagnosis = DiskDiagnosis());
+    static DriveHealth  GetDriveHealth      (const Drive & drive, const std::vector<DiagnosticRun> & runs, const DiskDiagnosis & diagnosis = DiskDiagnosis());
     static DriveHealth  GetWorstHealth      (const std::vector<DriveHealth> & healths);
+
+    //  True for a report whose failures are the disk's: a format and verify,
+    //  or a stepper test that only had positions it couldn't read, on a disk
+    //  that is likely bad or bad.
+    static bool  IsDiskFailure (const DiagnosticRun & run, const DiagnosticReport & report, const DiskDiagnosis & diagnosis);
 
     static bool  IsPositionBefore (const DrivePosition & a, const DrivePosition & b);
 
@@ -223,8 +232,8 @@ private:
     static constexpr uint32_t  kWriteArgb = 0xFF3E7EBF;
     static constexpr uint32_t  kReadArgb  = 0xFF2EA043;
 
-    static DxuiTreeNode  BuildDriveNode    (const Drive & drive, const DriveRunsByDrive & runs);
-    static DxuiTreeNode  BuildComputerNode (const DiagnosticCatalogData & catalog, const Computer & computer, const std::string & link, const DriveRunsByDrive & runs);
+    static DxuiTreeNode  BuildDriveNode    (const Drive & drive, const DriveRunsByDrive & runs, const DiskDiagnosis & diagnosis);
+    static DxuiTreeNode  BuildComputerNode (const DiagnosticCatalogData & catalog, const Computer & computer, const std::string & link, const DriveRunsByDrive & runs, const DiskDiagnosis & diagnosis);
 
     static std::wstring  GetTestName (Byte testId);
 

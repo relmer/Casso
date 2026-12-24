@@ -53,6 +53,11 @@ public:
     void  AddStep    (const std::vector<Byte> & payload);
     void  SetCapture (const TrackCaptureResult & capture);
     void  SetResults (const std::vector<Byte> & area);
+
+    //  The ID of the run's disk, as 32 hex digits, or empty for none.
+    void         SetDiskId (const std::string & diskId);
+    std::string  GetDiskId () const;
+
     void  Finish     (HRESULT hr, const CassoLinkStatus & status);
 
     //  The capture's image, and the results area read after the run, moved
@@ -80,6 +85,7 @@ private:
     std::vector<std::vector<Byte>>   m_steps;
     TrackCaptureResult               m_capture;
     std::vector<Byte>                m_results;
+    std::string                      m_diskId;
     CassoLinkStatus                  m_status;
     HRESULT                          m_hr         = S_OK;
     bool                             m_isFinished = false;

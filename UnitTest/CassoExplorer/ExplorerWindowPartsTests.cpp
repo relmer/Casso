@@ -127,12 +127,11 @@ public:
     }
 
 
-    //  The drive test page idle, then while and after the speed test, the
-    //  verify, the stepper test, and a capture run: in each, Tab moves the focus to every
-    //  control that is visible and enabled (FR-015), and the window's walk
-    //  visits the tree, Back, Export report, and the page. The quarter-track
-    //  scan has no section in the page.
-    TEST_METHOD (DriveTestPage_TabReachesEveryControl_InEachState)
+    //  In each state of the drive test page, Tab moves the focus to every control
+    //  that is visible and enabled (FR-015), and the window's walk visits the
+    //  tree, Back, Export report, and the page. The quarter-track scan has no
+    //  section in the page.
+    TEST_METHOD (DriveTestPage_TabReachesEveryControl_WithNoTestRunning)
     {
         Rig                rig;
         FakeDriveTestHost  host;
@@ -142,19 +141,27 @@ public:
 
         OpenDriveTest (rig, page);
 
-
-
         AssertTabWalk (page, L"Idle");
 
         //  Each format shows its field, so the walk has it.
         page.SelectLeaveFormat (DriveTestKind::Verify,  VerifyLeaveFormat::ProDos);
         page.SelectLeaveFormat (DriveTestKind::Stepper, VerifyLeaveFormat::Dos33);
         AssertTabWalk (page, L"Idle, leaving the disk formatted");
-        page.SelectLeaveFormat (DriveTestKind::Verify,  VerifyLeaveFormat::None);
-        page.SelectLeaveFormat (DriveTestKind::Stepper, VerifyLeaveFormat::None);
+    }
 
-        //  The page takes a run's end at its next refresh, so each walk
-        //  straight after a button press is of the page with its test running.
+
+    //  The page takes a run's end at its next refresh, so each walk straight
+    //  after a button press is of the page with its test running.
+    TEST_METHOD (DriveTestPage_TabReachesEveryControl_InASpeedTestAndAVerify)
+    {
+        Rig                rig;
+        FakeDriveTestHost  host;
+        DriveTestPage      page (rig.parts->context, host);
+
+
+
+        OpenDriveTest (rig, page);
+
         ClickButton (page, L"Start");
         AssertTabWalk (page, L"The speed test running");
         ClickButton (page, L"Stop");
@@ -162,7 +169,7 @@ public:
         AssertTabWalk (page, L"The speed test stopped");
 
         //  The verify's confirmation opens only after the disk check on the
-        //  Apple finds data, so no box opens when Verify is pressed.
+        //  Apple, so no box opens when Verify is pressed.
         rig.boxes->answer = IDOK;
         ClickButton (page, L"Verify");
         Assert::AreEqual (size_t (0), rig.boxes->captions.size(), L"No box opens before the disk check");
@@ -170,6 +177,20 @@ public:
         ClickButton (page, L"Stop");
         AwaitEnd (rig, page);
         AssertTabWalk (page, L"The verify stopped");
+    }
+
+
+    TEST_METHOD (DriveTestPage_TabReachesEveryControl_InAStepperTestAndACapture)
+    {
+        Rig                rig;
+        FakeDriveTestHost  host;
+        DriveTestPage      page (rig.parts->context, host);
+
+
+
+        OpenDriveTest (rig, page);
+
+        rig.boxes->answer = IDOK;
 
         //  The stepper section's Start has the same label as the speed
         //  test's, so the section is focused and its Start pressed directly.

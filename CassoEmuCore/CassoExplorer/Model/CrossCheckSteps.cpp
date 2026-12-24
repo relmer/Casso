@@ -23,7 +23,8 @@ CrossCheckSteps::CrossCheckSteps (
     const std::wstring         & labelB,
     DriveTestPrompt            & prompt,
     DriveTestRuns::ReportFn      report,
-    DriveTestRuns::CanceledFn    isCanceled)
+    DriveTestRuns::CanceledFn    isCanceled,
+    const KnownDisk            & lastDisk)
     : m_host       (host),
       m_driveA     (driveA),
       m_driveB     (driveB),
@@ -31,7 +32,8 @@ CrossCheckSteps::CrossCheckSteps (
       m_labelB     (labelB),
       m_prompt     (prompt),
       m_report     (std::move (report)),
-      m_isCanceled (std::move (isCanceled))
+      m_isCanceled (std::move (isCanceled)),
+      m_disk       (lastDisk)
 {
 }
 
@@ -94,9 +96,8 @@ HRESULT CrossCheckSteps::RunFormat (int drive, CrossCheckStepResult & outResult)
 
     spec.drive  = drive;
     spec.passes = 1;
-    spec.diskId = DriveTestRuns::MakeDiskId();
 
-    hr = DriveTestRuns::RunVerifyPasses (m_host, spec, m_prompt, feed, m_report, m_isCanceled, ending);
+    hr = DriveTestRuns::RunVerifyPasses (m_host, spec, m_disk, m_prompt, feed, m_report, m_isCanceled, ending);
 
     feed.Finish (hr, ending.status);
 

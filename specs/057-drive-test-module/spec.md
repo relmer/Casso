@@ -72,7 +72,9 @@ After the first walk through the drive test on the emulator and the owner's
 - Q: How does a writing test protect a disk left in the drive by accident? → A:
   It reads every track first. The CassoLink disk, the DOS 3.3 System Master,
   and the ProDOS User's Disk are blocked. Any other disk with readable data
-  needs confirmation. A disk with no readable data is written without one.
+  needs confirmation. So does a disk with no readable data, since a
+  copy-protected disk can read the same as an unformatted one (changed on
+  2026-12-23; the first answer was that it is written without one).
 - Q: Does "a disk with data" depend on finding files? → A: No. Pascal, CP/M,
   and copy-protected disks store their directories in other places or not at
   all, so the rule is any readable address field on any track.
@@ -204,8 +206,8 @@ check each fault lands in the right section.
 
 **Acceptance Scenarios**:
 
-1. **Given** a blank disk, **When** the suite starts, **Then** it formats track
-   0 and measures the speed for 10 seconds before any other test.
+1. **Given** a blank disk that the user confirmed, **When** the suite starts,
+   **Then** it formats track 0 and measures the speed for 10 seconds before any other test.
 2. **Given** the speed is in the red band, **Then** the suite stops and reports
    that the speed must be set first.
 3. **Given** the default settings, **Then** format and verify runs 2 passes of
@@ -228,7 +230,8 @@ DOS 3.3 System Master, or the ProDOS User's Disk, the test stops with a message
 and can't be continued. For any other disk with readable data, a
 confirmation states what the disk is, for example "This is a Pascal disk, volume
 APPLE1:", and its default button cancels. For a disk with no readable data, the
-test starts.
+confirmation is "Casso can't read this disk. It may be unformatted or
+copy-protected. Erase the disk and continue?"
 
 **Why this priority**: The writing tests erase a disk in seconds, and a disk
 left in the drive is the likely mistake.
@@ -252,6 +255,12 @@ track only, and of a blank disk.
    states that the disk has data in a format Casso doesn't recognize.
 6. **Given** the check passes, **Then** the first write follows without the
    motor turning off in between.
+7. **Given** a disk with no readable address field, which is unformatted or
+   copy-protected, **Then** a confirmation appears before anything is written,
+   and with Cancel nothing is written.
+8. **Given** a run or a full suite that the user confirmed, **When** a later pass
+   or step reads a disk with no address field, **Then** no second confirmation
+   appears.
 
 ---
 
@@ -657,7 +666,12 @@ the image's nibbles for that track.
 - **FR-032**: For any other disk with a readable address field on any track, in
   the 16-sector or 13-sector format, a writing test MUST require confirmation,
   with Cancel as the default. The confirmation MUST state the format and the
-  volume name for DOS 3.3, DOS 3.2, ProDOS, Pascal, and CP/M disks.
+  volume name for DOS 3.3, DOS 3.2, ProDOS, Pascal, and CP/M disks. A disk with
+  no readable address field MUST have a confirmation too, with Cancel as the
+  default and this text: "Casso can't read this disk. It may be unformatted or
+  copy-protected. Erase the disk and continue?" A run, including a full suite,
+  MUST have at most one confirmation of its disk, except when a later pass finds
+  a disk with a recognized format.
 - **FR-033**: The disk check and the first write MUST share one motor-on
   session.
 
@@ -762,6 +776,8 @@ the image's nibbles for that track.
 - **FR-050d**: Each run MUST be saved with the ID of the disk in the drive.
   Formatting a disk that has an ID MUST write the same ID again. When the ID
   can't be read, a prompt MUST let the user choose "Same disk" or "Different disk".
+  The prompt is about the disk the diagnosis requests again, or else the last
+  disk in that drive. Cancel ends the run before anything is written.
 - **FR-050e**: The comparison MUST use writing tests only. A speed result and
   an alignment result MUST NOT change the verdict on a disk.
 - **FR-051**: The surface test MUST run every pattern over several passes with

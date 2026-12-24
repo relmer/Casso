@@ -24,7 +24,8 @@ void DrivePageModel::Set (
     const Computer                   * computer,
     bool                               isComputerConnected,
     const std::vector<DiagnosticRun> & runs,
-    DriveRunState                      runState)
+    DriveRunState                      runState,
+    const DiskDiagnosis              & diagnosis)
 {
     std::wstring  lastTest   = DriveTestTreeModel::GetLastTestText (runs);
     bool          isAttached = computer != nullptr && !drive.computerId.empty();
@@ -49,13 +50,13 @@ void DrivePageModel::Set (
         m_whereText = L"Not attached";
     }
 
-    m_health[(size_t) DriveCheck::Speed]           = DriveTestTreeModel::GetLatestTestHealth (DriveSpeedTest::kTestId,  runs);
-    m_health[(size_t) DriveCheck::FormatAndVerify] = DriveTestTreeModel::GetLatestTestHealth (TrackVerifyTest::kTestId, runs);
-    m_health[(size_t) DriveCheck::Stepper]         = DriveTestTreeModel::GetLatestTestHealth (StepperTest::kTestId,     runs);
-    m_health[(size_t) DriveCheck::Alignment]       = DriveTestTreeModel::GetLatestTestHealth (AlignmentTest::kTestId,   runs);
+    m_health[(size_t) DriveCheck::Speed]           = DriveTestTreeModel::GetLatestTestHealth (DriveSpeedTest::kTestId,  runs, diagnosis);
+    m_health[(size_t) DriveCheck::FormatAndVerify] = DriveTestTreeModel::GetLatestTestHealth (TrackVerifyTest::kTestId, runs, diagnosis);
+    m_health[(size_t) DriveCheck::Stepper]         = DriveTestTreeModel::GetLatestTestHealth (StepperTest::kTestId,     runs, diagnosis);
+    m_health[(size_t) DriveCheck::Alignment]       = DriveTestTreeModel::GetLatestTestHealth (AlignmentTest::kTestId,   runs, diagnosis);
 
-    m_isVerified  = DriveVerification::IsVerified (runs);
-    m_missingText = DriveVerification::GetMissingText (DriveVerification::Evaluate (runs));
+    m_isVerified  = DriveVerification::IsVerified (runs, diagnosis);
+    m_missingText = DriveVerification::GetMissingText (DriveVerification::Evaluate (runs, diagnosis));
 
     BuildHeader();
     BuildTiles();
