@@ -1,0 +1,850 @@
+#include "Pch.h"
+
+#include "DiskLossBench.h"
+
+#include "../EhmTestHelper.h"
+#include "Devices/Disk/Store/DiskFlusher.h"
+#include "Devices/Disk/Store/ExternalChangeActions.h"
+#include "Devices/Disk/Store/ExternalChangeMonitor.h"
+#include "GuestWriteFixtures.h"
+#include "Machines/Apple2/Common/NibbleFormat.h"
+#include "Machines/Apple2/Common/NibbleImageCodec.h"
+#include "Machines/Apple2/Common/Nibblizer.h"
+
+using namespace Microsoft::VisualStudio::CppUnitTestFramework;
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DiskLossBench::DiskLossBench
+//
+//  The notices a failed save raises go to a function that does nothing. The
+//  questions are in the rig.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+DiskLossBench::DiskLossBench (BenchDisk disk) :
+    m_disk (disk)
+{
+    HRESULT  hr = S_OK;
+
+
+
+    SetNotifyFunction ([] (const wchar_t *) {});
+
+    rig.imagePath = (disk == BenchDisk::Dsk) ? "C:\\work\\Loader.dsk"
+                  : (disk == BenchDisk::Nib) ? "C:\\work\\Loader.nib"
+                                             : "C:\\work\\Loader.woz";
+
+    rig.files[rig.imagePath] = MakeDisk (disk, kGuestFill);
+    rig.files[kOtherPath]    = MakeDisk (BenchDisk::Dsk, kOtherFill);
+    rig.rescueChoice         = GetSavePath();
+    rig.Stamp (rig.imagePath);
+    rig.Stamp (kOtherPath);
+
+    rig.store.SetBayChangeSink ([this] (int slot, int bayDrive, BayChange change)
+    {
+        UNREFERENCED_PARAMETER (slot);
+        UNREFERENCED_PARAMETER (bayDrive);
+
+        m_isWriteOpen = false;
+        rig.bayChanges.push_back (change);
+        ConnectDrive();
+    });
+
+    hr = rig.store.Mount (SharedImageRig::kSlot, SharedImageRig::kDrive, rig.imagePath);
+    AssertSucceeded (hr);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DiskLossBench::~DiskLossBench
+//
+////////////////////////////////////////////////////////////////////////////////
+
+DiskLossBench::~DiskLossBench()
+{
+    drive.SetDiskImage (nullptr);
+    SetNotifyFunction  (nullptr);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DiskLossBench::RunRows
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DiskLossBench::RunRows (const vector<DiskLossRow> & rows)
+{
+    std::wstring  failures;
+
+
+
+    for (const DiskLossRow & row : rows)
+    {
+        failures += RunRow (row);
+    }
+
+    Assert::IsTrue (failures.empty(), failures.c_str());
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DiskLossBench::RunRow
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring DiskLossBench::RunRow (const DiskLossRow & row)
+{
+    DiskLossBench  bench (row.disk);
+    std::wstring   problem;
+    size_t         i     = 0;
+
+
+
+    for (i = 0; i < row.steps.size() && problem.empty(); i++)
+    {
+        bench.Do (row.steps[i]);
+
+        if (bench.m_isAnswerMissing)
+        {
+            Logger::WriteMessage (std::format (L"ROW|not portable|{}|the question has no such answer, step {}\n", row.label, i + 1).c_str());
+            return std::wstring();
+        }
+
+        problem = bench.FindLoss();
+
+        if (!problem.empty())
+        {
+            problem = std::format (L"{} after step {}", problem, i + 1);
+        }
+    }
+
+    if (problem.empty())
+    {
+        problem = bench.FindDriveMismatch (row.drive);
+    }
+
+    if (problem.empty() && bench.rig.questions.size() != row.questions)
+    {
+        problem = std::format (L"{} questions, not {}", bench.rig.questions.size(), row.questions);
+    }
+
+    Logger::WriteMessage (std::format (L"ROW|{}|{}|{}\n", problem.empty() ? L"pass" : L"fail", row.label, problem).c_str());
+
+    return problem.empty() ? problem : std::format (L"\n  {}: {}", row.label, problem);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DiskLossBench::Do
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DiskLossBench::Do (BenchStep step)
+{
+    if (step == BenchStep::EndWrite)
+    {
+        EndWrite();
+    }
+    else if (step <= BenchStep::OpenPartialWrite)
+    {
+        DoGuestStep (step);
+    }
+    else if (step <= BenchStep::SomebodyIsThere)
+    {
+        DoOutsideStep (step);
+    }
+    else if (step <= BenchStep::ShutDown)
+    {
+        DoMachineStep (step);
+    }
+    else
+    {
+        DoAnswer (step);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DiskLossBench::DoGuestStep
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DiskLossBench::DoGuestStep (BenchStep step)
+{
+    bool  isPartial = step == BenchStep::OpenPartialWrite;
+    bool  isOpen    = step == BenchStep::OpenWrite || step == BenchStep::OpenHalfTrackWrite || step == BenchStep::OpenFluxWrite || isPartial;
+    bool  isHalf    = step == BenchStep::HalfTrackWrite || step == BenchStep::OpenHalfTrackWrite;
+
+
+
+    if (m_disk == BenchDisk::Woz)
+    {
+        WriteWozCells (isHalf ? GuestWriteFixtures::kWozHalfQt : GuestWriteFixtures::kWozFluxQt, isOpen);
+    }
+    else
+    {
+        WriteSector (isHalf, isOpen, isPartial ? kPartialNibbles : SIZE_MAX);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DiskLossBench::EndWrite
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DiskLossBench::EndWrite()
+{
+    if (!m_partial.empty())
+    {
+        GuestWriteFixtures::LatchRestOfSector (drive, GuestWriteFixtures::kDos33Write, m_partial, kPartialNibbles);
+        m_partial.clear();
+    }
+
+    drive.SetWriteMode (false);
+    m_isWriteOpen = false;
+
+    Do (BenchStep::Tick);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DiskLossBench::DoOutsideStep
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DiskLossBench::DoOutsideStep (BenchStep step)
+{
+    switch (step)
+    {
+        case BenchStep::ChangeFile:
+            m_outside                = MakeDisk (m_disk, kOutsideFill);
+            rig.files[rig.imagePath] = m_outside;
+            rig.Stamp (rig.imagePath);
+            break;
+
+        case BenchStep::DeleteFile:
+            rig.files.erase (rig.imagePath);
+            rig.Stamp       (rig.imagePath);
+            break;
+
+        case BenchStep::StateReload:
+            rig.store.GetChangeMonitor().NoteExternalChange (rig.imagePath, ExternalChangeIntent::ReloadInPlace);
+            break;
+
+        case BenchStep::StateRestart:
+            rig.store.GetChangeMonitor().NoteExternalChange (rig.imagePath, ExternalChangeIntent::Restart);
+            break;
+
+        case BenchStep::Tick:
+            rig.nowMs += MountedImageState::kQuietPeriodMs;
+            rig.store.GetChangeMonitor().ApplyPendingReload();
+            rig.store.DrainIo();
+            break;
+
+        case BenchStep::Settle:          rig.FireAndSettle (rig.imagePath); break;
+        case BenchStep::SavesFail:       rig.refuseOriginal  = true;        break;
+        case BenchStep::SavesWork:       rig.refuseOriginal  = false;       break;
+        case BenchStep::CopiesFail:      rig.refusePreserve  = true;        break;
+        case BenchStep::CopiesWork:      rig.refusePreserve  = false;       break;
+        case BenchStep::NobodyIsThere:   rig.askSinkDelivers = false;       break;
+        case BenchStep::SomebodyIsThere: rig.askSinkDelivers = true;        break;
+        default:                                                            break;
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DiskLossBench::Remount
+//
+//  Puts the disk in the drive back from its file, as DiskManager::RemountDisks
+//  does for a reset and a power cycle. A drive with a question open is skipped.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DiskLossBench::Remount()
+{
+    HRESULT              hr      = S_OK;
+    std::string          path    = rig.store.GetSourcePath  (SharedImageRig::kSlot, SharedImageRig::kDrive);
+    MountedImageState  * state   = rig.store.GetSharedState (SharedImageRig::kSlot, SharedImageRig::kDrive);
+    CopyReportDeferral   reports (rig.store.GetFlusher());
+
+
+
+    if (!path.empty() && !state->IsAskOutstanding())
+    {
+        hr = rig.store.Mount (SharedImageRig::kSlot, SharedImageRig::kDrive, path);
+        IGNORE_RETURN_VALUE (hr, S_OK);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DiskLossBench::ConnectDrive
+//
+//  As MachineStorage::ConnectDiskToController does. The drive has no disk while
+//  an eject's save or the copy for a conflict runs.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DiskLossBench::ConnectDrive()
+{
+    drive.SetDiskImage (rig.store.GetImageInDrive (SharedImageRig::kSlot, SharedImageRig::kDrive));
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DiskLossBench::DoMachineStep
+//
+//  Each step makes the store calls the shell makes for it, in the same order.
+//  The store's file work runs on its inline queue, so it is over when a call
+//  returns.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DiskLossBench::DoMachineStep (BenchStep step)
+{
+    HRESULT  hr = S_OK;
+
+
+
+    switch (step)
+    {
+        case BenchStep::MotorStop:
+            drive.SetMotorOn (false);
+            m_isWriteOpen = false;
+            rig.store.GetFlusher().SaveAllUnlessHeld();
+            rig.store.GetChangeMonitor().ApplyPendingReload();
+            rig.store.DrainIo();
+            break;
+
+        case BenchStep::Eject:
+            rig.store.Eject (SharedImageRig::kSlot, SharedImageRig::kDrive);
+            break;
+
+        case BenchStep::InsertOther:
+            hr = rig.store.Mount (SharedImageRig::kSlot, SharedImageRig::kDrive, kOtherPath);
+            break;
+
+        case BenchStep::InsertSame:
+            hr = rig.store.Mount (SharedImageRig::kSlot, SharedImageRig::kDrive, rig.imagePath);
+            break;
+
+        case BenchStep::Reset:
+            Remount();
+            rig.store.SoftReset();
+            drive.Reset();
+            m_isWriteOpen = false;
+            break;
+
+        case BenchStep::PowerCycle:
+            rig.store.GetFlusher().SaveAllUnlessHeld();
+            drive.Reset();
+            ConnectDrive();
+            m_isWriteOpen = false;
+            Remount();
+            break;
+
+        case BenchStep::ProtectImage:
+            hr = rig.store.GetFlusher().SetImageWriteProtect (SharedImageRig::kSlot, SharedImageRig::kDrive, true);
+            break;
+
+        case BenchStep::ProtectDrive:
+            hr = rig.store.SetUserWriteProtect (SharedImageRig::kSlot, SharedImageRig::kDrive, true);
+            break;
+
+        case BenchStep::ShutDown:
+            hr = rig.store.GetFlusher().FlushAllForShutdown();
+            break;
+
+        default:
+            break;
+    }
+
+    IGNORE_RETURN_VALUE (hr, S_OK);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DiskLossBench::DoAnswer
+//
+//  With no question there is nothing to answer, and the row fails on its
+//  number of questions. An answer goes to the store with its question's file,
+//  as the shell sends it. The dialog has only the answers in the question.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DiskLossBench::DoAnswer (BenchStep step)
+{
+    bool          isLate = step == BenchStep::LateInsert || step == BenchStep::LateDiscard;
+    ChangeAction  action = (step == BenchStep::Insert  || step == BenchStep::LateInsert)  ? ChangeAction::ReloadInPlace
+                         : (step == BenchStep::Discard || step == BenchStep::LateDiscard) ? ChangeAction::Discard
+                         : (step == BenchStep::Keep)                                      ? ChangeAction::KeepHeld
+                         : (step == BenchStep::SaveAs)                                    ? ChangeAction::PreserveCopy
+                                                                                          : ChangeAction::Ignore;
+    std::string   path   = (step == BenchStep::SaveAs) ? GetSavePath() : std::string();
+    ChangePrompt  question;
+
+
+
+    if (rig.questions.empty())
+    {
+        return;
+    }
+
+    question          = isLate ? rig.questions.front() : rig.questions.back();
+    m_isAnswerMissing = std::ranges::none_of (question.answers, [action] (const PromptAnswer & answer) { return answer.action == action; });
+
+    if (m_isAnswerMissing)
+    {
+        return;
+    }
+
+    if (step == BenchStep::Discard)
+    {
+        m_writes.clear();
+    }
+
+    rig.store.GetChangeActions().ResolvePendingChange (SharedImageRig::kSlot, SharedImageRig::kDrive, action, path, question.imagePath);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DiskLossBench::WriteSector
+//
+//  Each write goes to a different track. A .nib save copies the tracks with
+//  no changes from the bytes of the last save, so writes to one track would
+//  pass with stale bytes too.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DiskLossBench::WriteSector (bool isHalfTrack, bool isLeftOpen, size_t nibbleCount)
+{
+    constexpr int           kSpacing = 2;
+    DiskImage             * image    = rig.store.GetImage (SharedImageRig::kSlot, SharedImageRig::kDrive);
+    int                     track    = GuestWriteFixtures::kDriveTrack + m_writeCount * kSpacing;
+    int                     slot     = 0;
+    size_t                  start    = 0;
+    GuestWrite              write;
+    vector<LocatedField>    fields;
+    vector<Byte>            sector;
+
+
+
+    Assert::IsNotNull (image, L"the guest needs a disk to write to");
+
+    write.quarterTrack = track * DiskImage::kQuarterTracksPerWholeTrack + (isHalfTrack ? DiskImage::kQuarterTracksPerWholeTrack / 2 : 0);
+    write.sector       = (Byte) m_writeCount;
+    write.fill         = (Byte) (kWriteFill + m_writeCount);
+    sector.assign (NibbleFormat::kSectorByteSize, write.fill);
+    m_writeCount++;
+
+    slot   = image->ResolveWholeTrack (track);
+    fields = GuestWriteFixtures::LocateFields (*image, slot);
+    start  = GuestWriteFixtures::GetWriteStart (*image, slot, fields, GuestWriteFixtures::kDos33Write.kind, write.sector);
+
+    drive.SetMotorOn      (true);
+    drive.SetWriteMode    (false);
+    drive.SetCurrentTrack (write.quarterTrack);
+
+    GuestWriteFixtures::LatchGuestSector (drive, start, GuestWriteFixtures::kDos33Write, sector, nibbleCount);
+
+    drive.SetWriteMode (isLeftOpen);
+    m_isWriteOpen = isLeftOpen;
+    m_writes.push_back (std::move (write));
+
+    if (nibbleCount != SIZE_MAX)
+    {
+        m_partial = std::move (sector);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DiskLossBench::WriteWozCells
+//
+//  The cells to look for afterward are those the same write makes on a copy
+//  of the disk.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DiskLossBench::WriteWozCells (int quarterTrack, bool isLeftOpen)
+{
+    DiskImage          * image = rig.store.GetImage (SharedImageRig::kSlot, SharedImageRig::kDrive);
+    DiskImage            twin;
+    Disk2NibbleEngine    twinDrive;
+    GuestWrite           write;
+
+
+
+    Assert::IsNotNull (image, L"the guest needs a disk to write to");
+
+    twin.LoadFromBytes             (DiskFormat::Woz, image->GetSourceBytes(), "twin.woz");
+    GuestWriteFixtures::StartWrite (twinDrive, twin, quarterTrack);
+    twinDrive.SetWriteMode         (false);
+
+    write.quarterTrack = quarterTrack;
+    write.cells        = GetTrackData (twin, quarterTrack);
+    twinDrive.SetDiskImage (nullptr);
+
+    GuestWriteFixtures::StartWrite (drive, *image, quarterTrack);
+
+    drive.SetWriteMode (isLeftOpen);
+    m_isWriteOpen = isLeftOpen;
+    m_writes.push_back (std::move (write));
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DiskLossBench::FindLoss
+//
+//  An open write is in the drive, and is not ended here: it is open for the
+//  next step too.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring DiskLossBench::FindLoss()
+{
+    const DiskImage  * image = rig.store.GetImage (SharedImageRig::kSlot, SharedImageRig::kDrive);
+    auto               found = rig.files.find (rig.imagePath);
+    std::wstring       problem;
+
+
+
+    for (const GuestWrite & write : m_writes)
+    {
+        bool  isSafe = image != nullptr && (m_isWriteOpen || HasWrite (*image, write));
+
+
+
+        for (const auto & [path, bytes] : rig.files)
+        {
+            isSafe = isSafe || (path != kOtherPath && HasWrite (GetDecoded (path, bytes), write));
+        }
+
+        if (!isSafe && problem.empty())
+        {
+            problem = std::format (L"a guest write (fill {:02X}) is in no file and not in the drive", write.fill);
+        }
+    }
+
+    if (problem.empty() && !m_outside.empty() && found != rig.files.end() && found->second != m_outside)
+    {
+        problem = L"the other program's version was written over";
+    }
+
+    return problem;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DiskLossBench::FindDriveMismatch
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring DiskLossBench::FindDriveMismatch (BenchDrive expected)
+{
+    DiskImage   * image = rig.store.GetImage (SharedImageRig::kSlot, SharedImageRig::kDrive);
+    std::string   path  = rig.store.GetSourcePath (SharedImageRig::kSlot, SharedImageRig::kDrive);
+    bool          isOk  = image != nullptr;
+    std::wstring  problem;
+
+
+
+    if (image != nullptr)
+    {
+        image->CommitPendingWrite();
+    }
+
+    switch (expected)
+    {
+        case BenchDrive::GuestDisk:
+            isOk = isOk && path != kOtherPath;
+
+            for (const GuestWrite & write : m_writes)
+            {
+                isOk = isOk && HasWrite (*image, write);
+            }
+
+            break;
+
+        case BenchDrive::OutsideDisk:  isOk = isOk && image->GetSourceBytes() == m_outside && !image->IsDirty(); break;
+        case BenchDrive::OtherDisk:    isOk = isOk && path == kOtherPath;                                        break;
+        case BenchDrive::Empty:        isOk = image == nullptr;                                                  break;
+    }
+
+    if (!isOk)
+    {
+        problem = (expected == BenchDrive::GuestDisk)   ? L"the drive must have the guest's disk with every write"
+                : (expected == BenchDrive::OutsideDisk) ? L"the drive must have the other program's version"
+                : (expected == BenchDrive::OtherDisk)   ? L"the drive must have the other disk"
+                                                        : L"the drive must be empty";
+    }
+
+    return problem;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DiskLossBench::CountCopies
+//
+//  How many times a file with `text` in its path was written.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+size_t DiskLossBench::CountCopies (const std::string & text) const
+{
+    size_t  count = 0;
+
+
+
+    for (const std::string & path : rig.preserved)
+    {
+        count += (path.find (text) != std::string::npos) ? 1 : 0;
+    }
+
+    return count;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DiskLossBench::GetSavePath
+//
+//  The file the user picks for Save as.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::string DiskLossBench::GetSavePath() const
+{
+    return "C:\\elsewhere\\Saved" + fs::path (rig.imagePath).extension().string();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DiskLossBench::MakeDisk
+//
+////////////////////////////////////////////////////////////////////////////////
+
+vector<Byte> DiskLossBench::MakeDisk (BenchDisk disk, Byte fill)
+{
+    DiskImage     built;
+    vector<Byte>  bytes (NibbleFormat::kImageByteSize, fill);
+    HRESULT       hr    = S_OK;
+
+
+
+    if (disk == BenchDisk::Woz)
+    {
+        bytes = GuestWriteFixtures::MakeFluxAndHalfTrackWoz (fill);
+    }
+    else if (disk == BenchDisk::Nib)
+    {
+        hr = Nibblizer::NibblizeDsk (bytes, built);
+        AssertSucceeded (hr);
+
+        hr = NibbleImageCodec::Serialize (built, vector<Byte>(), bytes);
+        AssertSucceeded (hr);
+    }
+
+    return bytes;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DiskLossBench::GetFormat
+//
+////////////////////////////////////////////////////////////////////////////////
+
+DiskFormat DiskLossBench::GetFormat (const std::string & path)
+{
+    return path.ends_with (".woz") ? DiskFormat::Woz
+         : path.ends_with (".nib") ? DiskFormat::Nib
+                                   : DiskFormat::Dsk;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DiskLossBench::GetDecoded
+//
+//  Decoding is slow in a Debug build, so a file is decoded again only when
+//  its bytes change.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+const DiskImage & DiskLossBench::GetDecoded (const std::string & path, const vector<Byte> & bytes)
+{
+    DecodedFile &  decoded = m_decoded[path];
+
+
+
+    if (decoded.image == nullptr || decoded.bytes != bytes)
+    {
+        decoded.bytes = bytes;
+        decoded.image = make_unique<DiskImage>();
+        decoded.image->LoadFromBytes (GetFormat (path), bytes, path);
+    }
+
+    return *decoded.image;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DiskLossBench::GetTrackData
+//
+//  The transitions of a flux track, or the cells of any other, one to a byte.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+vector<Byte> DiskLossBench::GetTrackData (const DiskImage & image, int quarterTrack)
+{
+    int           slot = image.ResolveQuarterTrack (quarterTrack);
+    size_t        i    = 0;
+    vector<Byte>  data;
+
+
+
+    if (slot < 0)
+    {
+        return data;
+    }
+
+    if (image.GetTrackKind (slot) == TrackKind::Flux)
+    {
+        return image.GetFluxTrack (slot).GetBytes();
+    }
+
+    data.resize (image.GetTrackBitCount (slot), 0);
+
+    for (i = 0; i < data.size(); i++)
+    {
+        data[i] = image.ReadBit (slot, i);
+    }
+
+    return data;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DiskLossBench::HasWrite
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DiskLossBench::HasWrite (const DiskImage & image, const GuestWrite & write)
+{
+    int                           slot = image.ResolveQuarterTrack (write.quarterTrack);
+    std::map<Byte, vector<Byte>>  sectors;
+
+
+
+    if (slot < 0)
+    {
+        return false;
+    }
+
+    if (!write.cells.empty())
+    {
+        return GetTrackData (image, write.quarterTrack) == write.cells;
+    }
+
+    sectors = GuestWriteFixtures::ReadTrackSectors (image, slot);
+
+    return sectors.contains (write.sector) && sectors[write.sector] == vector<Byte> (NibbleFormat::kSectorByteSize, write.fill);
+}
+
+
+
+
+

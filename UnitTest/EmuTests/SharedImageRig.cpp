@@ -3,6 +3,7 @@
 #include "../EhmTestHelper.h"
 #include "Devices/Disk/DiskImage.h"
 #include "Devices/Disk/MountedImageState.h"
+#include "Devices/Disk/Store/ExternalChangeActions.h"
 #include "Devices/Disk/Store/ExternalChangeMonitor.h"
 #include "Machines/Apple2/Common/NibbleFormat.h"
 #include "SharedImageRig.h"
@@ -41,7 +42,7 @@ SharedImageRig::SharedImageRig()
 
     store.SetFlushSink ([this] (const string & path, const vector<Byte> & bytes) -> HRESULT
     {
-        bool  isPreserved = (path != kImagePath);
+        bool  isPreserved = (path != imagePath);
 
         if (isPreserved)
         {
@@ -198,6 +199,25 @@ void SharedImageRig::FireAndSettle (
 
     nowMs += MountedImageState::kQuietPeriodMs;
     store.GetChangeMonitor().ApplyPendingReload();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SharedImageRig::Answer
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void SharedImageRig::Answer (
+    ChangeAction         action,
+    const std::string  & savePath)
+{
+    Assert::IsFalse (questions.empty(), L"there is a question to answer");
+
+    store.GetChangeActions().ResolvePendingChange (kSlot, kDrive, action, savePath, questions.back().imagePath);
 }
 
 

@@ -662,6 +662,11 @@
     <ClCompile Include="EmuTests\SharedImageQuestionTests.cpp" />
     <ClCompile Include="EmuTests\SharedImageReloadTests.cpp" />
     <ClCompile Include="EmuTests\SharedImageRig.cpp" />
+    <ClCompile Include="EmuTests\DiskLossBench.cpp" />
+    <ClCompile Include="EmuTests\GuestWriteFixtures.cpp" />
+    <ClCompile Include="EmuTests\SavedDiskPathsTests.cpp" />
+    <ClCompile Include="EmuTests\SharedImageTableTests.cpp" />
+    <ClCompile Include="EmuTests\SharedImageAnswerGridTests.cpp" />
     <ClCompile Include="EmuTests\DiskIoQueueStoreTests.cpp" />
     <ClCompile Include="EmuTests\DiskIoQueueTests.cpp" />
     <ClCompile Include="EmuTests\DiskStoreMountTests.cpp" />
@@ -914,6 +919,8 @@
     <ClCompile Include="CassoExplorer\DragPayloadTests.cpp" />
     <ClInclude Include="EmuTests\OwnerThreadStandIn.h" />
     <ClInclude Include="EmuTests\DeferredDiskIoQueue.h" />
+    <ClInclude Include="EmuTests\DiskLossBench.h" />
+    <ClInclude Include="EmuTests\GuestWriteFixtures.h" />
     <ClInclude Include="EmuTests\DiskStoreTestSupport.h" />
     <ClInclude Include="EmuTests\WozLoaderTestSupport.h" />
     <ClInclude Include="EmuTests\DiskManagerRig.h" />
