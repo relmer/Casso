@@ -77,8 +77,8 @@
 
 **Purpose**: The parts that every game uses. No game has a confirmed field at the end of this phase.
 
-- [ ] T033 [P] Write tests in `UnitTest/FileTypes/UltimaFieldsTests.cpp` for `UltimaFields::Read` and `Write` in each encoding of data-model.md: "Byte 0 to 255", "Word, low byte first, 0 to 65,535", "Bcd1 0 to 99", "Bcd2, high byte first, 0 to 9,999", "Float, whole numbers up to 4,294,967,295 exactly", Letter, Bit, and Index. Test that `Write` changes only the field's bytes, and that a field with `isConfirmed` false isn't written (FR-013, FR-047)
-- [ ] T034 Implement `UltimaFields` in `CassoEmuCore/Machines/Apple2/Common/UltimaFields.cpp`
+- [x] T033 [P] Write tests in `UnitTest/FileTypes/UltimaFieldsTests.cpp` for `UltimaFields::Read` and `Write` in each encoding of data-model.md: "Byte 0 to 255", "Word, low byte first, 0 to 65,535", "Bcd1 0 to 99", "Bcd2, high byte first, 0 to 9,999", "Float, whole numbers up to 4,294,967,295 exactly", Letter, Bit, and Index. Test that `Write` changes only the field's bytes, and that a field with `isConfirmed` false isn't written (FR-013, FR-047)
+- [x] T034 Implement `UltimaFields` in `CassoEmuCore/Machines/Apple2/Common/UltimaFields.cpp`
 - [x] T035 [P] Write tests in `UnitTest/FileTypes/Ultima1981SaveTests.cpp` for `Ultima1981Save::WriteFloat` against `ReadFloat`: 0, 1, 99,999, and 4,294,967,295, and the bytes of known Applesoft numbers (R-003)
 - [x] T036 Implement `WriteFloat` in `CassoEmuCore/Machines/Apple2/Common/Ultima1981Save.cpp`
 - [ ] T037 Write tests in `UnitTest/FileTypes/UltimaSavedGameTests.cpp`: a disk of each game built in memory is recognized, with its characters, their places in the buffer, and the members in order; an empty slot isn't listed; and a disk with no Ultima save fails. In Ultima III a member is listed once, with the party's values

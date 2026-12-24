@@ -1,0 +1,114 @@
+#pragma once
+
+#include "Pch.h"
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  UltimaField
+//
+//  One value of a character or a party: its place in the saved game, how it
+//  is stored, and the range the game accepts.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+struct UltimaField
+{
+    enum class Id
+    {
+        HitPointsLeft,
+        HitPointsMost,
+        Attribute,
+        Experience,
+        Food,
+        Gold,
+        MagicPoints,
+        Status,
+        Gem,
+        Key,
+        Powder,
+        Torch,
+        Tool,
+        Sextant,
+        Weapon,
+        Armor,
+        Spell,
+        Item,
+        Reagent,
+        Mixture,
+        EquippedWeapon,
+        EquippedArmor,
+        ReadiedSpell,
+        Mark,
+        Card,
+        Virtue,
+        Stone,
+        Rune,
+    };
+
+    enum class Scope
+    {
+        Character,
+        Party,
+    };
+
+    enum class Encoding
+    {
+        Byte,      // 0 to 255
+        Word,      // two bytes, the low byte first
+        Bcd1,      // one byte of binary-coded decimal
+        Bcd2,      // two bytes of binary-coded decimal, the high byte first
+        Float,     // an Applesoft number, as a whole number
+        Letter,    // ASCII with the high bit set
+        Bit,       // one bit of a byte
+        Index,     // one byte, the number of an entry in a list
+    };
+
+    Id               id          = Id::HitPointsLeft;
+    int              index       = 0;                   // which one, for a field in a list
+    const wchar_t  * label       = L"";
+    Scope            scope       = Scope::Character;
+    size_t           offset      = 0;                   // from the start of the character's record or the party's data
+    Encoding         encoding    = Encoding::Byte;
+    int              bit         = 0;                   // for Encoding::Bit, 0 for the low bit
+    int64_t          least       = 0;
+    int64_t          most        = 0;
+    bool             isConfirmed = false;               // false until its place is confirmed in the game
+};
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  UltimaFields
+//
+//  Reads and writes one field in a character's record or a party's data.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+class UltimaFields
+{
+public:
+    static HRESULT  Read  (std::span<const Byte> buffer, const UltimaField & field, int64_t & outValue);
+    static HRESULT  Write (std::span<Byte>       buffer, const UltimaField & field, int64_t   value);
+
+private:
+    static constexpr int   kByteBits = 8;
+    static constexpr int   kNibble   = 4;
+    static constexpr int   kTen      = 10;
+    static constexpr int   kHundred  = 100;
+    static constexpr Byte  kLowMask  = 0x0F;
+    static constexpr Byte  kHighBit  = 0x80;
+
+    static size_t   GetByteCount (UltimaField::Encoding encoding);
+    static int64_t  GetMost      (UltimaField::Encoding encoding);
+    static bool     IsInBuffer   (size_t bufferBytes, const UltimaField & field);
+    static HRESULT  ReadBcd      (std::span<const Byte> bytes, int64_t & outValue);
+    static HRESULT  ReadFloat    (std::span<const Byte> bytes, int64_t & outValue);
+    static void     WriteBcd     (std::span<Byte> bytes, int64_t value);
+};
