@@ -218,7 +218,7 @@ const wchar_t * DiskLossBench::GetMarkText (RowMark mark)
 {
     static constexpr const wchar_t *  kTexts[] =
     {
-        L"-", L"A", L"B", L"C", L"D", L"E", L"G", L"half track", L"protect clean", L"owner",
+        L"-", L"owner",
     };
 
 

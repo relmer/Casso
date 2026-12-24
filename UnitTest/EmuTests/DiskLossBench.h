@@ -101,34 +101,7 @@ enum class RowMark
 {
     None,
 
-    //  The disk is taken out of the drive in the middle of a guest write.
-    DefectA,
-
-    //  A save in the middle of a sector has half of it.
-    DefectB,
-
-    //  Write protection is turned on in the middle of a guest write.
-    DefectC,
-
-    //  A half track write is dropped.
-    DefectD,
-
-    //  Save as writes over the file of the disk in the other drive.
-    DefectE,
-
-    //  The path saved for the next launch is out of date.
-    DefectG,
-
-    //  An answer saves a half track to a .dsk, which has no place for it.
-    HalfTrack,
-
-    //  Write protecting a disk with no writes doesn't find that its file
-    //  changed.
-    ProtectClean,
-
-    //  Waiting for the owner: whether an insert, a reset or a power cycle
-    //  over a disk that can't be saved is a question or a decline. A lost
-    //  write fails the row.
+    //  Waiting for the owner to pick what happens. A lost write fails the row.
     Owner,
 };
 
