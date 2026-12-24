@@ -54,9 +54,8 @@ public:
 
     // Runs the asset bootstrap flow then posts IDM_FILE_OPEN with the
     // selected machine name. If the user cancels the bootstrap dialog
-    // nothing is posted and the active machine is left alone. isConfirmed is
-    // true after a warning that the history is discarded.
-    void  DoMachineSelect             (const std::string & machineName, bool isConfirmed = false);
+    // nothing is posted and the active machine is left alone.
+    void  DoMachineSelect             (const std::string & machineName);
 
 
 private:

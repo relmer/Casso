@@ -42,7 +42,6 @@ class MachineBuilder;
 class MachineManager;
 class WindowCommandManager;
 struct DialogDefinition;
-class IDialogBodyExtra;
 struct DxuiPopupMenuItem;
 struct MachineConfig;
 class SettingsSheet;
@@ -305,65 +304,31 @@ public:
     static constexpr int  kHardDiskChangeReboot = 1;
 
     static DialogDefinition  MakeHardDiskChangeDialog (const std::wstring & driveTitle, const std::wstring & fileName);
-    static const wchar_t   * GetPortDriveText         (const std::string & device);
 
-    // Why the saved history is about to be discarded, which sets the
-    // warning's title and button: a power cycle, or a switch to another
-    // machine type.
-    enum class HistoryWarning
-    {
-        PowerCycle,
-        SwitchMachine,
-        LoadState,
-    };
-
-    // The Casso Wayback Machine warning before history is discarded: line
-    // has the action, and the button for the reason goes ahead and returns
-    // kProceed; Cancel returns 0. The history timeline goes below the text
-    // when there is history, and is null without history.
-    static constexpr int  kProceed = 1;
-
-    // The power cycle's payload after the power cycle warning, which
-    // discards the saved history: the machine's history begins again at the
-    // new power-on.
+    // The payload of the power cycle command, which discards the saved
+    // history: the machine's history begins again at the new power-on.
     static constexpr const char  * kDiscardHistoryPayload = DivergenceGate::kDiscardHistoryPayload;
 
     //  The longest wait for the disk saves of a debugger client's command.
     static constexpr DWORD  kUnattendedIoTimeoutMs = 30000;
 
-    static DialogDefinition  MakeHistoryWarningDialog (HistoryWarning reason, const std::wstring & line, std::shared_ptr<IDialogBodyExtra> timeline = nullptr);
+    // UI thread. Each posts its command with no question about the history it
+    // discards, at live and behind live. RequestPowerCycle deletes the automatic
+    // state and starts the machine fresh with the cards in settings.
+    // RequestSwitchMachine, for the running machine, rebuilds it.
+    void  RequestPowerCycle    ();
+    void  RequestSwitchMachine (const std::string & machineName);
+    void  RequestLoadState     (const std::filesystem::path & path);
 
-    // The warning's line for each action, with each machine's display name, such
-    // as "Power cycling the Apple //e discards its history."
-    static std::wstring  GetPowerCycleLine      (const std::wstring & machine);
-    static std::wstring  GetSwitchMachineLine   (const std::wstring & newMachine, const std::wstring & machine);
-    static std::wstring  GetLoadStateLine       (const std::wstring & machine);
-    static std::wstring  GetFirmwareRestartLine (const std::wstring & machine);
-    static std::wstring  GetPortDriveLine       (PortDriveChange change, const std::string & device, const std::wstring & machine);
+    // Deletes the running machine's automatic state, unless the machine is
+    // temporary.
+    void  DeleteAutoState      ();
 
-    // UI thread. ConfirmPowerCycle opens the power cycle warning, and on
-    // Power cycle the automatic state is deleted. TryPowerCycle then starts
-    // the machine fresh with the cards in settings. ConfirmSwitchMachine
-    // opens the switch machine warning when there is saved history, and
-    // otherwise returns true. Each returns whether the user went ahead.
-    bool  ConfirmPowerCycle    ();
-    bool  ConfirmSwitchMachine (const std::wstring & newMachine);
-    bool  TryPowerCycle        ();
+    // Plugs a drive of `device` into the disk port's chain, unplugs the
+    // `nth` one or swaps it for the other size, and rebuilds the machine with
+    // the new chain.
+    void  ChangePortDrive      (PortDriveChange change, const std::string & device, size_t nth);
 
-    // UI thread. The history warning for the reason and line, with the
-    // timeline when there is history. True when the user went ahead.
-    virtual bool  ShowHistoryWarning (HistoryWarning reason, const std::wstring & line);
-
-    // The running machine's display name, for the warning's line.
-    std::wstring  GetMachineDisplayName () const;
-
-    // UI thread. Before a state file loads: the load warning, when there is
-    // saved history. True to load it.
-    bool  ConfirmLoadState     ();
-
-    // UI thread. Loads the state file after ConfirmLoadState. Returns whether
-    // the user went ahead.
-    bool  TryLoadState         (const std::filesystem::path & path);
 private:
 
     //  The shell the EHM notification sink forwards to. One per process; set
@@ -570,7 +535,7 @@ public:
     // UI thread. Each slot or port whose running card differs from the one
     // in settings, the running card as saved and the one in settings as
     // current. Empty when the machine runs on the cards in settings.
-    std::vector<struct MachineCardChange>  GetRunningCardChanges();
+    virtual std::vector<struct MachineCardChange>  GetRunningCardChanges();
 
     // At exit, on the window thread: stop the CPU thread, claim the disk
     // store's token, which OnCpuThreadStop released, and save the automatic
@@ -651,7 +616,7 @@ private:
     void    SaveStorageDevices        ();
     HRESULT EditSavedMachine          (const std::function<HRESULT (class SettingsPanelState & state)> & edit);
     void    SaveHardDiskImage         (int slot, int drive, const std::string & path);
-    void    SaveMachineSettings       (const std::function<void (SettingsPanelState &)> & edit);
+    virtual void  SaveMachineSettings (const std::function<void (SettingsPanelState &)> & edit);
 
     //  Inserts an image in a drive: mounted in a floppy drive, loaded in
     //  the recorder, or, for a hard disk, attached after a confirmed restart.
@@ -671,13 +636,10 @@ private:
     void    ChangeHardDiskImage       (int slot, int drive, const std::wstring & driveTitle, const std::wstring & path);
     void    BrowseHardDisk            (const DeskDrive & drive);
 
-    // Plugs a drive of `device` into the disk port's chain, unplugs the
-    // `nth` one or swaps it for the other size, once the user picks Restart
-    // in the prompt: the machine is rebuilt with the new chain. The rows add
-    // to a drive's menu, for a drive on the chain (`nth` not negative), the
-    // commands that unplug and swap it, then the Disk menu's plug-in commands,
-    // which are hidden while the port has no room for their kind.
-    void    ChangePortDrive           (PortDriveChange change, const std::string & device, size_t nth);
+    // The rows add to a drive's menu, for a drive on the chain (`nth` not
+    // negative), the commands that unplug and swap it, then the Disk menu's
+    // plug-in commands, which are hidden while the port has no room for their
+    // kind.
     void    AddPortDriveRows          (const std::string & device, int nth, std::vector<DxuiPopupMenuItem> & items);
 
     // A copy of a Disk menu command with the label a drive's menu uses,
@@ -757,9 +719,9 @@ public:
 public:
     void PostCommand (WORD id, const string & payload = "");
 
-    // For a command posted after ShowHistoryWarning, so no second question
-    // about the history opens.
-    void PostConfirmedCommand (WORD id, const string & payload = "");
+    // Posts a command past the queue's gate, so no question about the history
+    // opens behind live.
+    void PostUngatedCommand (WORD id, const string & payload = "");
 
     //  Whether the CPU thread is doing work for a debugger client, whose
     //  reports go to an infobar: a client's command, or the end of a disk save
@@ -941,7 +903,7 @@ private:
     // Shows the supplied dialog modally as a MessageDialog (a DxuiWindow
     // shown via ShowModalDialog). Returns the resultCode of the chosen button,
     // or -1 on close-gesture.
-    int     ShowModalDialog      (const DialogDefinition & def);
+    virtual int  ShowModalDialog (const DialogDefinition & def);
 
     // Shows one notification, marshaling as needed. Callable from any
     // thread: a flush that fails on the CPU thread reports through here.

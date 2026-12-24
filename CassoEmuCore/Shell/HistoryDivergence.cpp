@@ -71,8 +71,9 @@ bool HistoryDivergence::IsBehindLiveForUi()
 //  changes the machine, posted from the UI thread while the machine is behind
 //  live, is put to the user first. A yes queues the cut ahead of it, unless
 //  the command ends the history itself, and a no drops it. Commands posted
-//  from the CPU thread, and the rest, go ahead. A command posted after a
-//  history warning skips this gate (CpuManager::PostConfirmedCommand).
+//  from the CPU thread, and the rest, go ahead. A machine switch, a power
+//  cycle and a state load from the menus skip this gate
+//  (CpuManager::PostUngatedCommand).
 //
 ////////////////////////////////////////////////////////////////////////////////
 

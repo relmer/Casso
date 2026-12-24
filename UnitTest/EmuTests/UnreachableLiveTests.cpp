@@ -110,8 +110,7 @@ public:
     }
 
 
-    //  The commands the menus post, after a yes to the question about the
-    //  history, where it can all be replayed.
+    //  The commands the menus post, where the history can all be replayed.
     TEST_METHOD (TheMenusStateLoadBehindLiveKeepsTheNewestWrite)     { CheckMenuCommand (IDM_FILE_LOAD_STATE,    "C:\\States\\Saved.cassostate"); }
     TEST_METHOD (TheMenusMachineSwitchBehindLiveKeepsTheNewestWrite) { CheckMenuCommand (IDM_FILE_OPEN,          "Apple2c");                        }
     TEST_METHOD (TheMenusPowerCycleBehindLiveKeepsTheNewestWrite)    { CheckMenuCommand (IDM_MACHINE_POWERCYCLE, RigShell::kDiscardHistoryPayload); }

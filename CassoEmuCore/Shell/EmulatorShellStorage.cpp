@@ -615,68 +615,6 @@ void EmulatorShell::ChangeHardDiskImage (int slot, int drive, const std::wstring
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  EmulatorShell::GetPortDriveLine
-//
-////////////////////////////////////////////////////////////////////////////////
-
-std::wstring EmulatorShell::GetPortDriveLine (PortDriveChange change, const std::string & device, const std::wstring & machine)
-{
-    std::wstring  action;
-
-
-
-    switch (change)
-    {
-        case PortDriveChange::PlugIn:
-            action = std::format (L"Attaching {}", GetPortDriveText (device));
-            break;
-
-        case PortDriveChange::Unplug:
-            action = std::format (L"Detaching {}", GetPortDriveText (device));
-            break;
-
-        case PortDriveChange::Swap:
-            action = std::format (L"Swapping {} for {}", GetPortDriveText (device), GetPortDriveText (DiskPortChainRule::GetSwapDevice (device)));
-            break;
-    }
-
-    return std::format (L"{} power cycles the {} and discards its history.", action, machine);
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  EmulatorShell::GetPortDriveText
-//
-////////////////////////////////////////////////////////////////////////////////
-
-const wchar_t * EmulatorShell::GetPortDriveText (const std::string & device)
-{
-    const wchar_t  * text = L"a UniDisk 3.5";
-
-
-
-    if (device == kpszApple35DriveDevice)
-    {
-        text = L"a 3.5-inch drive";
-    }
-    else if (device == kpszDiskIicDevice)
-    {
-        text = L"a 5.25-inch drive";
-    }
-
-    return text;
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
 //  EmulatorShell::ChangePortDrive
 //
 //  The chain is saved with the machine, and the machine is rebuilt from it
@@ -690,29 +628,24 @@ void EmulatorShell::ChangePortDrive (PortDriveChange change, const std::string &
 {
     m_chrome->HideTooltips();
 
-    // The power cycle warning is the only confirmation, so it appears with
-    // or without saved history.
-    if (ShowHistoryWarning (HistoryWarning::PowerCycle, GetPortDriveLine (change, device, GetMachineDisplayName())))
+    SaveMachineSettings ([&device, change, nth] (SettingsPanelState & state)
     {
-        SaveMachineSettings ([&device, change, nth] (SettingsPanelState & state)
+        if (change != PortDriveChange::PlugIn)
         {
-            if (change != PortDriveChange::PlugIn)
-            {
-                state.RemoveDiskPortDrive (device, nth);
-            }
+            state.RemoveDiskPortDrive (device, nth);
+        }
 
-            if (change == PortDriveChange::PlugIn)
-            {
-                state.AddDiskPortDrive (device);
-            }
-            else if (change == PortDriveChange::Swap)
-            {
-                state.AddDiskPortDrive (DiskPortChainRule::GetSwapDevice (device));
-            }
-        });
+        if (change == PortDriveChange::PlugIn)
+        {
+            state.AddDiskPortDrive (device);
+        }
+        else if (change == PortDriveChange::Swap)
+        {
+            state.AddDiskPortDrive (DiskPortChainRule::GetSwapDevice (device));
+        }
+    });
 
-        PostConfirmedCommand (IDM_FILE_OPEN, GetCurrentMachineNameNarrow());
-    }
+    RequestSwitchMachine (GetCurrentMachineNameNarrow());
 }
 
 

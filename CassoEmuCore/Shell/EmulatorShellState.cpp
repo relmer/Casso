@@ -27,7 +27,6 @@
 #include "Shell/AutoStatePolicy.h"
 #include "Shell/Components/ShellSettings.h"
 #include "Ui/Dialogs/DialogDefinition.h"
-#include "Ui/Dialogs/HistoryTimelineView.h"
 #include "Machines/Apple2/Common/AppleSpeaker.h"
 #include "resource.h"
 #include "Devices/Disk/Store/DiskFileCommit.h"
@@ -109,7 +108,7 @@ void EmulatorShell::ShowLoadStateDialog()
 
     BAIL_OUT_IF (!picked, S_OK);
 
-    (void) TryLoadState (chosen);
+    RequestLoadState (chosen);
 
 Error:
     if (FAILED (hr))
@@ -1121,175 +1120,23 @@ std::vector<MachineCardChange> EmulatorShell::GetRunningCardChanges()
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  MakeHistoryWarningDialog
+//  DeleteAutoState
+//
+//  Before a power cycle, so the next power-on and the next launch start
+//  fresh. Quitting Casso doesn't come through here and saves the state.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-DialogDefinition EmulatorShell::MakeHistoryWarningDialog (
-    HistoryWarning                       reason,
-    const std::wstring                 & line,
-    std::shared_ptr<IDialogBodyExtra>    timeline)
-{
-    DialogDefinition  def;
-    const wchar_t   * proceed = L"Power cycle";
-
-
-
-    if (reason == HistoryWarning::SwitchMachine)
-    {
-        proceed = L"Switch machine";
-    }
-    else if (reason == HistoryWarning::LoadState)
-    {
-        proceed = L"Load state";
-    }
-
-    def.title     = L"Casso Wayback Machine";
-    def.icon      = DialogIcon::Warning;
-    def.bodyExtra = std::move (timeline);
-    def.body.push_back (DialogTextRun { line, false, std::wstring() });
-    def.buttons.push_back (DialogButton { proceed,   kProceed, true,  false, false });
-    def.buttons.push_back (DialogButton { L"Cancel", 0,        false, true,  false });
-
-    return def;
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  GetPowerCycleLine
-//
-////////////////////////////////////////////////////////////////////////////////
-
-std::wstring EmulatorShell::GetPowerCycleLine (const std::wstring & machine)
-{
-    return std::format (L"Power cycling the {} discards its history.", machine);
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  GetSwitchMachineLine
-//
-////////////////////////////////////////////////////////////////////////////////
-
-std::wstring EmulatorShell::GetSwitchMachineLine (const std::wstring & newMachine, const std::wstring & machine)
-{
-    return std::format (L"Switching to the {} discards the {}'s history.", newMachine, machine);
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  GetLoadStateLine
-//
-////////////////////////////////////////////////////////////////////////////////
-
-std::wstring EmulatorShell::GetLoadStateLine (const std::wstring & machine)
-{
-    return std::format (L"Loading a state discards the {}'s history.", machine);
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  GetFirmwareRestartLine
-//
-////////////////////////////////////////////////////////////////////////////////
-
-std::wstring EmulatorShell::GetFirmwareRestartLine (const std::wstring & machine)
-{
-    return std::format (L"Restarting the {} to load the card's firmware discards its history.", machine);
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  GetMachineDisplayName
-//
-////////////////////////////////////////////////////////////////////////////////
-
-std::wstring EmulatorShell::GetMachineDisplayName() const
-{
-    return TextEncoding::NarrowToWide (m_machine.GetConfig().name);
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  ShowHistoryWarning
-//
-//
-//  With history, the history timeline is below the warning's text, view
-//  only.
-//
-////////////////////////////////////////////////////////////////////////////////
-
-bool EmulatorShell::ShowHistoryWarning (
-    HistoryWarning         reason,
-    const std::wstring   & line)
-{
-    std::shared_ptr<HistoryTimelineView>  timeline;
-    ShellHistory                        * history = (m_debugger != nullptr) ? &m_debugger->GetHistory() : nullptr;
-
-
-
-    if (history != nullptr && history->HasHistory())
-    {
-        timeline = std::make_shared<HistoryTimelineView> (history->GetThumbnails());
-    }
-
-    return ShowModalDialog (MakeHistoryWarningDialog (reason, line, timeline)) == kProceed;
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  ConfirmPowerCycle
-//
-//  The automatic state is deleted here, so the next power-on and the next
-//  launch start fresh. Quitting Casso doesn't come through here and saves
-//  the state. The warning is about the history, so it is shown only when
-//  there is history.
-//
-////////////////////////////////////////////////////////////////////////////////
-
-bool EmulatorShell::ConfirmPowerCycle()
+void EmulatorShell::DeleteAutoState()
 {
     std::error_code  ec;
-    ShellHistory   * history   = (m_debugger != nullptr) ? &m_debugger->GetHistory() : nullptr;
-    bool             isProceed = history == nullptr || !history->HasHistory() ||
-                                 ShowHistoryWarning (HistoryWarning::PowerCycle, GetPowerCycleLine (GetMachineDisplayName()));
 
 
 
-    if (isProceed && !m_machine.GetConfig().isTemporary)
+    if (!m_machine.GetConfig().isTemporary)
     {
         std::filesystem::remove (GetAutoStatePath(), ec);
     }
-
-    return isProceed;
 }
 
 
@@ -1298,25 +1145,13 @@ bool EmulatorShell::ConfirmPowerCycle()
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  ConfirmSwitchMachine
-//
-//  A switch saves the running machine's automatic state, so only the saved
-//  history is lost, and without history there is no warning.
+//  RequestLoadState
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-bool EmulatorShell::ConfirmSwitchMachine (const std::wstring & newMachine)
+void EmulatorShell::RequestLoadState (const std::filesystem::path & path)
 {
-    ShellHistory  * history = (m_debugger != nullptr) ? &m_debugger->GetHistory() : nullptr;
-
-
-
-    if (history == nullptr || !history->HasHistory())
-    {
-        return true;
-    }
-
-    return ShowHistoryWarning (HistoryWarning::SwitchMachine, GetSwitchMachineLine (newMachine, GetMachineDisplayName()));
+    PostUngatedCommand (IDM_FILE_LOAD_STATE, CpuCommandDispatcher::PathToPayload (path));
 }
 
 
@@ -1325,25 +1160,13 @@ bool EmulatorShell::ConfirmSwitchMachine (const std::wstring & newMachine)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  ConfirmLoadState
-//
-//  Every load starts history again at the loaded point, whatever machine
-//  type saved the state.
+//  RequestSwitchMachine
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-bool EmulatorShell::ConfirmLoadState()
+void EmulatorShell::RequestSwitchMachine (const std::string & machineName)
 {
-    ShellHistory  * history = (m_debugger != nullptr) ? &m_debugger->GetHistory() : nullptr;
-
-
-
-    if (history == nullptr || !history->HasHistory())
-    {
-        return true;
-    }
-
-    return ShowHistoryWarning (HistoryWarning::LoadState, GetLoadStateLine (GetMachineDisplayName()));
+    PostUngatedCommand (IDM_FILE_OPEN, machineName);
 }
 
 
@@ -1352,31 +1175,7 @@ bool EmulatorShell::ConfirmLoadState()
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  TryLoadState
-//
-////////////////////////////////////////////////////////////////////////////////
-
-bool EmulatorShell::TryLoadState (const std::filesystem::path & path)
-{
-    bool  isProceed = ConfirmLoadState();
-
-
-
-    if (isProceed)
-    {
-        PostConfirmedCommand (IDM_FILE_LOAD_STATE, CpuCommandDispatcher::PathToPayload (path));
-    }
-
-    return isProceed;
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  TryPowerCycle
+//  RequestPowerCycle
 //
 //  A machine running on saved cards that differ from settings is rebuilt
 //  with the cards in settings, which power-cycles it and begins a new
@@ -1385,34 +1184,32 @@ bool EmulatorShell::TryLoadState (const std::filesystem::path & path)
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-bool EmulatorShell::TryPowerCycle()
+void EmulatorShell::RequestPowerCycle()
 {
     DWORD        processId = 0;
     bool         isEscape  = false;
-    bool         isProceed = false;
     std::string  payload   = kDiscardHistoryPayload;
 
 
 
     GetWindowThreadProcessId (GetForegroundWindow(), &processId);
-    isEscape  = processId == GetCurrentProcessId() && DxuiInputState::IsKeyDown (VK_ESCAPE);
-    isProceed = ConfirmPowerCycle();
+    isEscape = processId == GetCurrentProcessId() && DxuiInputState::IsKeyDown (VK_ESCAPE);
+
+    DeleteAutoState();
 
     if (isEscape)
     {
         payload += " escape";
     }
 
-    if (isProceed && GetRunningCardChanges().empty())
+    if (GetRunningCardChanges().empty())
     {
-        PostConfirmedCommand (IDM_MACHINE_POWERCYCLE, payload);
+        PostUngatedCommand (IDM_MACHINE_POWERCYCLE, payload);
     }
-    else if (isProceed)
+    else
     {
-        PostConfirmedCommand (IDM_FILE_OPEN, TextEncoding::WideToNarrow (m_machine.GetCurrentMachineName()));
+        RequestSwitchMachine (GetCurrentMachineNameNarrow());
     }
-
-    return isProceed;
 }
 
 

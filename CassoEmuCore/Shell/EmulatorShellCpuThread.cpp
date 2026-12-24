@@ -278,8 +278,7 @@ void EmulatorShell::DispatchCpuCommand (const EmulatorCommand & cmd)
     }
 
     // A load behind live drops the history after this point. The File menu's
-    // load opens a question before this command is posted. A load from the
-    // debugger doesn't.
+    // load goes ahead, and a load from the debugger is declined.
     if (isStateLoad && cmd.isFromDebugger && m_debugger->GetHistory().IsBehindLive())
     {
         m_chrome->PostNotice (TextEncoding::NarrowToWide (DivergenceGate::kpszLoadDeclined));
@@ -342,7 +341,7 @@ void EmulatorShell::DispatchCpuCommand (const EmulatorCommand & cmd)
 
     m_isUnattended = false;
 
-    // After the power cycle warning, the machine starts fresh: recording
+    // The machine starts fresh after a power cycle that discards history: recording
     // begins again at the new power-on, which drops the keyframes, the input
     // journal and the timeline's pictures of the history before it.
     if (isDiscard)

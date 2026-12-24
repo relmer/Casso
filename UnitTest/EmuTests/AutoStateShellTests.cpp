@@ -20,7 +20,6 @@
 #include "Shell/ShellDebugger.h"
 #include "Config/UserConfigStore.h"
 #include "UiTests/InMemoryFileSystem.h"
-#include "Ui/Dialogs/DialogDefinition.h"
 #include "resource.h"
 #include "HResultAssert.h"
 
@@ -119,64 +118,6 @@ public:
     }
 
 
-    //  Every warning before history is discarded is a Casso Wayback Machine
-    //  dialog: its one line has the action, its button goes ahead, Cancel is
-    //  the window's close, and there is no choice to hide it next time.
-    TEST_METHOD (ThePowerCycleWarningSaysHistoryIsDiscarded)
-    {
-        DialogDefinition  def = EmulatorShell::MakeHistoryWarningDialog (EmulatorShell::HistoryWarning::PowerCycle, EmulatorShell::GetPowerCycleLine (L"Apple //e"));
-
-
-
-        AssertWarning (def, L"Power cycling the Apple //e discards its history.", L"Power cycle");
-    }
-
-
-    TEST_METHOD (TheSwitchMachineWarningSaysHistoryIsDiscarded)
-    {
-        DialogDefinition  def = EmulatorShell::MakeHistoryWarningDialog (EmulatorShell::HistoryWarning::SwitchMachine, EmulatorShell::GetSwitchMachineLine (L"Apple //c", L"Apple //e"));
-
-
-
-        AssertWarning (def, L"Switching to the Apple //c discards the Apple //e's history.", L"Switch machine");
-    }
-
-
-    TEST_METHOD (TheLoadStateWarningSaysHistoryIsDiscarded)
-    {
-        DialogDefinition  def = EmulatorShell::MakeHistoryWarningDialog (EmulatorShell::HistoryWarning::LoadState, EmulatorShell::GetLoadStateLine (L"Apple //e"));
-
-
-
-        AssertWarning (def, L"Loading a state discards the Apple //e's history.", L"Load state");
-    }
-
-
-    TEST_METHOD (TheFirmwareRestartWarningSaysHistoryIsDiscarded)
-    {
-        DialogDefinition  def = EmulatorShell::MakeHistoryWarningDialog (EmulatorShell::HistoryWarning::PowerCycle, EmulatorShell::GetFirmwareRestartLine (L"Apple //e"));
-
-
-
-        AssertWarning (def, L"Restarting the Apple //e to load the card's firmware discards its history.", L"Power cycle");
-    }
-
-
-    TEST_METHOD (ThePortDriveWarningSaysHistoryIsDiscarded)
-    {
-        DialogDefinition  def = EmulatorShell::MakeHistoryWarningDialog (EmulatorShell::HistoryWarning::PowerCycle, EmulatorShell::GetPortDriveLine (PortDriveChange::PlugIn, kpszApple35DriveDevice, L"Apple //c"));
-
-
-
-        AssertWarning (def, L"Attaching a 3.5-inch drive power cycles the Apple //c and discards its history.", L"Power cycle");
-
-        Assert::AreEqual (std::wstring (L"Detaching a 5.25-inch drive power cycles the Apple //c and discards its history."),
-                          EmulatorShell::GetPortDriveLine (PortDriveChange::Unplug, kpszDiskIicDevice, L"Apple //c"));
-        Assert::AreEqual (std::wstring (L"Swapping a 3.5-inch drive for a 5.25-inch drive power cycles the Apple //c and discards its history."),
-                          EmulatorShell::GetPortDriveLine (PortDriveChange::Swap, kpszApple35DriveDevice, L"Apple //c"));
-    }
-
-
     //  A failed insert with no path, as for a drive that isn't attached, adds
     //  nothing to the recent disks. A success with no path adds nothing.
     TEST_METHOD (AnInsertWithNoPathIsNotARecentDisk)
@@ -200,24 +141,6 @@ public:
         Assert::IsTrue (shell->GetSettings().GetPrefs().recentDisks == recent, L"the list has the one disk it had");
         Assert::IsTrue (shell->GetSettings().GetPrefs().recentDiskLoadedAt == std::vector<std::int64_t> { 7 });
     }
-
-
-private:
-
-    static void AssertWarning (const DialogDefinition & def, const wchar_t * line, const wchar_t * proceed)
-    {
-        Assert::AreEqual (std::wstring (L"Casso Wayback Machine"), def.title);
-        Assert::AreEqual ((size_t) 1, def.body.size(), L"one line");
-        Assert::AreEqual (std::wstring (line), def.body[0].text);
-
-        Assert::AreEqual ((size_t) 2, def.buttons.size());
-        Assert::AreEqual (std::wstring (proceed), def.buttons[0].label);
-        Assert::AreEqual (EmulatorShell::kProceed, def.buttons[0].resultCode);
-        Assert::IsTrue   (def.buttons[0].isDefault);
-        Assert::AreEqual (std::wstring (L"Cancel"), def.buttons[1].label);
-        Assert::IsTrue   (def.buttons[1].isCancel);
-        Assert::IsFalse  (def.closeBoxResult.has_value(), L"closing is the same as Cancel");
-    }
 };
 
 
@@ -228,9 +151,9 @@ private:
 //
 //  PowerCycleHistoryTests
 //
-//  A //e shell running a loop with history on. Power cycle in the power
-//  cycle warning power-cycles the machine with kDiscardHistoryPayload, which
-//  discards the saved history; a plain power cycle is part of history.
+//  A //e shell running a loop with history on. The power cycle
+//  command has kDiscardHistoryPayload, which discards the saved history; a
+//  power cycle without it is part of history.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -597,7 +520,7 @@ public:
     }
 
 
-    TEST_METHOD (TheWarnedPowerCycleDiscardsTheSavedHistory)
+    TEST_METHOD (ThePowerCycleCommandDiscardsTheSavedHistory)
     {
         std::unique_ptr<EmulatorShell>  shell  = MakeShell();
         size_t                          before = 0;

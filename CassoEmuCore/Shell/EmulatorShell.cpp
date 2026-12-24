@@ -1788,13 +1788,13 @@ void EmulatorShell::PostCommand (WORD id, const string & payload)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  PostConfirmedCommand
+//  PostUngatedCommand
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void EmulatorShell::PostConfirmedCommand (WORD id, const string & payload)
+void EmulatorShell::PostUngatedCommand (WORD id, const string & payload)
 {
-    m_cpuManager.PostConfirmedCommand (id, payload);
+    m_cpuManager.PostUngatedCommand (id, payload);
 }
 
 

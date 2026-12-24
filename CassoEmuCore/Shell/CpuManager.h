@@ -88,9 +88,9 @@ public:
     void    PostCommand    (WORD id, const std::string & payload = {}, bool isUnattended = false, bool isFromDebugger = false);
     void    PostCommand    (WORD id, DebugCall call, bool isUnattended = false);
 
-    //  For a command posted after a warning that the history is discarded. The
-    //  gate isn't called, so no second question opens.
-    void    PostConfirmedCommand (WORD id, const std::string & payload = {});
+    //  For a command that discards the history with no question: a machine
+    //  switch, a power cycle or a state load. The gate isn't called.
+    void    PostUngatedCommand (WORD id, const std::string & payload = {});
 
     //  Called for every command posted with PostCommand before it is queued, on
     //  the posting thread; false drops it. Set before Start.

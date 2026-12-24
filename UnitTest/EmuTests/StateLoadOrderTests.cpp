@@ -28,6 +28,7 @@
 #include "Machines/Apple2/Common/NibbleImageCodec.h"
 #include "Machines/Apple2/Common/Nibblizer.h"
 #include "Shell/Components/ShellDisks.h"
+#include "Shell/Components/ShellSerialCard.h"
 #include "Shell/CpuCommandDispatcher.h"
 #include "Shell/EmulatorShell.h"
 #include "Shell/MachineBuilder.h"
@@ -282,8 +283,6 @@ public:
     }
 
 
-    //  From the menus, a yes to the question about the history comes before the
-    //  command.
     TEST_METHOD (AYesBehindLiveSavesTheLiveDisksInALoadASwitchAndAPowerCycle)
     {
         for (WORD id : { IDM_FILE_LOAD_STATE, IDM_FILE_OPEN, IDM_MACHINE_POWERCYCLE })
@@ -314,39 +313,45 @@ public:
     }
 
 
-    //  The commands the menus post, after the one warning about the history. A
-    //  5.25-inch disk, a hard disk and a 3.5-inch disk each have a write from
-    //  after the machine's point in history.
-    TEST_METHOD (TheMenusStateLoadBehindLiveHasOneQuestionAndLeavesTheNewestWriteInEveryFile)     { CheckMenuCommandBehindLive (IDM_FILE_LOAD_STATE);    }
-    TEST_METHOD (TheMenusMachineSwitchBehindLiveHasOneQuestionAndLeavesTheNewestWriteInEveryFile) { CheckMenuCommandBehindLive (IDM_FILE_OPEN);          }
-    TEST_METHOD (TheMenusPowerCycleBehindLiveHasOneQuestionAndLeavesTheNewestWriteInEveryFile)    { CheckMenuCommandBehindLive (IDM_MACHINE_POWERCYCLE); }
+    //  The commands the menus, Settings and the infobar post, at live and
+    //  behind live, each with no question. A 5.25-inch disk, a hard disk and a
+    //  3.5-inch disk each have a write from after the machine's point in
+    //  history.
+    TEST_METHOD (TheMenusStateLoadBehindLiveHasNoQuestionAndTheNewestWriteIsInEveryFile)       { CheckMenuCommandBehindLive (MenuAction::LoadState, IDM_FILE_LOAD_STATE); }
+    TEST_METHOD (TheMenusMachineSwitchBehindLiveHasNoQuestionAndTheNewestWriteIsInEveryFile)   { CheckMenuCommandBehindLive (MenuAction::SwitchMachine, IDM_FILE_OPEN); }
+    TEST_METHOD (TheMenusPowerCycleBehindLiveHasNoQuestionAndTheNewestWriteIsInEveryFile)      { CheckMenuCommandBehindLive (MenuAction::PowerCycle, IDM_MACHINE_POWERCYCLE); }
+    TEST_METHOD (TheMenusStateLoadAtLiveHasNoQuestionAndTheNewestWriteIsInEveryFile)           { CheckMenuCommandAtLive (MenuAction::LoadState, IDM_FILE_LOAD_STATE); }
+    TEST_METHOD (TheMenusMachineSwitchAtLiveHasNoQuestionAndTheNewestWriteIsInEveryFile)       { CheckMenuCommandAtLive (MenuAction::SwitchMachine, IDM_FILE_OPEN); }
+    TEST_METHOD (TheMenusPowerCycleAtLiveHasNoQuestionAndTheNewestWriteIsInEveryFile)          { CheckMenuCommandAtLive (MenuAction::PowerCycle, IDM_MACHINE_POWERCYCLE); }
+    TEST_METHOD (APowerCycleWithNewCardsBehindLiveHasNoQuestionAndTheNewestWriteIsInEveryFile) { CheckMenuCommand (MenuAction::NewCards, IDM_FILE_OPEN, false, false); }
+    TEST_METHOD (APowerCycleWithNewCardsAtLiveHasNoQuestionAndTheNewestWriteIsInEveryFile)     { CheckMenuCommand (MenuAction::NewCards, IDM_FILE_OPEN, true, false); }
+    TEST_METHOD (APluggedInDriveBehindLiveHasNoQuestionAndTheNewestWriteIsInEveryFile)         { CheckMenuCommand (MenuAction::PlugInDrive, IDM_FILE_OPEN, false, false); }
+    TEST_METHOD (APluggedInDriveAtLiveHasNoQuestionAndTheNewestWriteIsInEveryFile)             { CheckMenuCommand (MenuAction::PlugInDrive, IDM_FILE_OPEN, true, false); }
+    TEST_METHOD (AnUnpluggedDriveBehindLiveHasNoQuestionAndTheNewestWriteIsInEveryFile)        { CheckMenuCommand (MenuAction::UnplugDrive, IDM_FILE_OPEN, false, false); }
+    TEST_METHOD (AnUnpluggedDriveAtLiveHasNoQuestionAndTheNewestWriteIsInEveryFile)            { CheckMenuCommand (MenuAction::UnplugDrive, IDM_FILE_OPEN, true, false); }
+    TEST_METHOD (ASwappedDriveBehindLiveHasNoQuestionAndTheNewestWriteIsInEveryFile)           { CheckMenuCommand (MenuAction::SwapDrive, IDM_FILE_OPEN, false, false); }
+    TEST_METHOD (ASwappedDriveAtLiveHasNoQuestionAndTheNewestWriteIsInEveryFile)               { CheckMenuCommand (MenuAction::SwapDrive, IDM_FILE_OPEN, true, false); }
+    TEST_METHOD (TheFirmwareRestartBehindLiveHasNoQuestionAndTheNewestWriteIsInEveryFile)      { CheckMenuCommand (MenuAction::FirmwareRestart, IDM_FILE_OPEN, false, false); }
+    TEST_METHOD (TheFirmwareRestartAtLiveHasNoQuestionAndTheNewestWriteIsInEveryFile)          { CheckMenuCommand (MenuAction::FirmwareRestart, IDM_FILE_OPEN, true, false); }
 
 
-    TEST_METHOD (ACanceledWarningBehindLiveChangesNothing)
+    TEST_METHOD (AnotherCommandBehindLiveHasOneQuestion)
     {
-        for (WORD id : { IDM_FILE_LOAD_STATE, IDM_FILE_OPEN, IDM_MACHINE_POWERCYCLE })
-        {
-            int                           questions = 0;
-            std::unique_ptr<MenuShell>    menuShell = std::make_unique<MenuShell>();
-            MenuShell                   & shell     = *menuShell;
-            Rig                           rig       ({}, {}, std::move (menuShell));
-            uint64_t                      position  = 0;
+        int                          questions = 0;
+        std::unique_ptr<MenuShell>   menuShell = std::make_unique<MenuShell>();
+        MenuShell                  & shell     = *menuShell;
+        Rig                          rig       ({}, {}, std::move (menuShell));
 
 
 
-            rig.StepBehindASavedWrite();
-            position            = shell.GetMachine().GetRunner().GetPosition();
-            shell.isGoingAhead  = false;
-            CountQuestions (shell, questions);
+        rig.StepBehindASavedWrite();
+        CountQuestions (shell, questions);
 
-            Assert::IsFalse  (PostFromMenu (shell, id));
-            Assert::AreEqual (1, shell.warnings);
-            Assert::AreEqual (0, questions);
-            Assert::IsFalse  (shell.GetCpuManager().HasPendingCommands(), L"no command is queued");
-            Assert::AreEqual (position, shell.GetMachine().GetRunner().GetPosition());
+        shell.PostCommand (IDM_DISK_EJECT1);
+        Assert::AreEqual (1, questions, L"an eject");
 
-            AssertNothingChanged (rig);
-        }
+        shell.PostCommand (IDM_MACHINE_RESET);
+        Assert::AreEqual (2, questions, L"a reset");
     }
 
 
@@ -377,7 +382,7 @@ public:
 
         Assert::IsTrue   (reply.status == CommandStatus::Error);
         Assert::AreEqual (std::string (DivergenceGate::kpszLoadDeclined), reply.error.detail);
-        Assert::AreEqual (0, shell.warnings);
+        Assert::AreEqual (0, shell.dialogs);
         Assert::AreEqual (0, questions);
         Assert::IsFalse  (shell.GetCpuManager().HasPendingCommands(), L"no command is queued");
 
@@ -744,18 +749,31 @@ private:
     {
         //  A state for the load command, in place of a state file.
         std::vector<Byte>  state;
-        HRESULT            hrCommand    = E_PENDING;
+        HRESULT            hrCommand     = E_PENDING;
 
-        //  The history warnings, and the answer to each.
-        int                warnings     = 0;
-        bool               isGoingAhead = true;
+        int                dialogs       = 0;
+        int                settingsSaves = 0;
+        bool               hasNewCards   = false;
 
 
 
-        bool ShowHistoryWarning (HistoryWarning, const std::wstring &) override
+        int ShowModalDialog (const DialogDefinition &) override
         {
-            warnings++;
-            return isGoingAhead;
+            dialogs++;
+            return -1;
+        }
+
+
+        void SaveMachineSettings (const std::function<void (SettingsPanelState &)> &) override
+        {
+            settingsSaves++;
+        }
+
+
+        //  Cards in settings that differ from the running ones.
+        std::vector<MachineCardChange> GetRunningCardChanges() override
+        {
+            return hasNewCards ? std::vector<MachineCardChange> (1) : std::vector<MachineCardChange>();
         }
 
 
@@ -777,6 +795,40 @@ private:
             hrCommand = SaveBeforeSwitch (true);
             return hrCommand;
         }
+    };
+
+
+    struct RestartCard : public ShellSerialCard
+    {
+        using ShellSerialCard::ShellSerialCard;
+
+
+
+        void PickRestart()
+        {
+            SerialCardNotice  notice;
+
+
+
+            notice.kind    = SerialCardNoticeKind::FirmwareInstalled;
+            notice.actions = { SerialCardNotice::kpszRestart, SerialCardNotice::kpszDismiss };
+
+            Show     (notice);
+            OnAction (0);
+        }
+    };
+
+
+    enum class MenuAction
+    {
+        LoadState,
+        SwitchMachine,
+        PowerCycle,
+        NewCards,
+        PlugInDrive,
+        UnplugDrive,
+        SwapDrive,
+        FirmwareRestart,
     };
 
 
@@ -1203,13 +1255,9 @@ private:
 
 
     //  The questions HistoryDivergence::AllowCommand would open on the UI
-    //  thread. Each has a yes. The history has a beginning, as the CPU thread's
-    //  frame sets it, so a command that discards it has a warning.
+    //  thread. Each has a yes.
     static void CountQuestions (EmulatorShell & shell, int & questions)
     {
-        shell.GetDebugger().GetHistory().GetThumbnails().GetPlayhead().SetBegin (0, 0);
-        Assert::IsTrue (shell.GetDebugger().GetHistory().HasHistory());
-
         shell.GetCpuManager().SetCommandGate ([&shell, &questions] (WORD id, const std::string &)
         {
             bool  isBehindLive = shell.GetDebugger().GetDivergence().IsBehindLiveForUi();
@@ -1226,37 +1274,52 @@ private:
     }
 
 
-    //  The command as its menu or Settings posts it, after its warning.
-    static bool PostFromMenu (MenuShell & shell, WORD id)
+    static bool IsPortDriveAction (MenuAction action)
     {
-        bool  isProceed = false;
+        return action == MenuAction::PlugInDrive || action == MenuAction::UnplugDrive || action == MenuAction::SwapDrive;
+    }
 
 
+    static void PostFromMenu (MenuShell & shell, MenuAction action)
+    {
+        //  With no automatic state to delete.
+        shell.GetMachine().GetConfig().isTemporary = true;
 
-        switch (id)
+        switch (action)
         {
-            case IDM_FILE_LOAD_STATE:
-                isProceed = shell.TryLoadState ("C:\\States\\Saved.cassostate");
+            case MenuAction::LoadState:
+                shell.RequestLoadState ("C:\\States\\Saved.cassostate");
                 break;
 
-            case IDM_MACHINE_POWERCYCLE:
-                //  With no automatic state to delete.
-                shell.GetMachine().GetConfig().isTemporary = true;
-                isProceed = shell.TryPowerCycle();
+            case MenuAction::SwitchMachine:
+                shell.RequestSwitchMachine ("Apple2c");
                 break;
 
-            default:
-                isProceed = shell.ConfirmSwitchMachine (L"Apple //c");
+            case MenuAction::PowerCycle:
+                shell.RequestPowerCycle();
+                break;
 
-                if (isProceed)
-                {
-                    shell.PostConfirmedCommand (IDM_FILE_OPEN, "Apple2c");
-                }
+            case MenuAction::NewCards:
+                shell.hasNewCards = true;
+                shell.RequestPowerCycle();
+                break;
 
+            case MenuAction::PlugInDrive:
+                shell.ChangePortDrive (PortDriveChange::PlugIn, kpszApple35DriveDevice, 0);
+                break;
+
+            case MenuAction::UnplugDrive:
+                shell.ChangePortDrive (PortDriveChange::Unplug, kpszApple35DriveDevice, 0);
+                break;
+
+            case MenuAction::SwapDrive:
+                shell.ChangePortDrive (PortDriveChange::Swap, kpszApple35DriveDevice, 0);
+                break;
+
+            case MenuAction::FirmwareRestart:
+                RestartCard (shell).PickRestart();
                 break;
         }
-
-        return isProceed;
     }
 
 
@@ -1286,68 +1349,85 @@ private:
 
     //  The hard disk's and 3.5-inch disk's writes are flushed before the step
     //  back, or are in no file until the command.
-    static void CheckMenuCommandBehindLive (WORD id)
+    static void CheckMenuCommandBehindLive (MenuAction action, WORD id)
     {
-        for (bool isFlushed : { true, false })
+        CheckMenuCommand (action, id, false, true);
+        CheckMenuCommand (action, id, false, false);
+    }
+
+
+    static void CheckMenuCommandAtLive (MenuAction action, WORD id)
+    {
+        CheckMenuCommand (action, id, true, false);
+    }
+
+
+    static void CheckMenuCommand (MenuAction action, WORD id, bool isLive, bool isFlushed)
+    {
+        int                           questions = 0;
+        std::unique_ptr<MenuShell>    menuShell = std::make_unique<MenuShell>();
+        MenuShell                   & shell     = *menuShell;
+        Rig                           rig       ({ MakeCard (kExtraSlot, kpszApple35CardDevice, kpszApple35DriveDevice, kExtraPath) },
+                                                 std::vector<Byte> (Sony35TestDrive::kDiskBytes, Sony35TestDrive::kOldMark),
+                                                 std::move (menuShell));
+        BlockDeviceMedia            * hard      = dynamic_cast<BlockDeviceMedia *> (&rig.GetHardDisk());
+        Sony35Drive                 * floppy    = rig.shell->GetMachine().GetStorage().FindFloppy35 (kExtraSlot, 0);
+        std::vector<EmulatorCommand>  commands;
+
+
+
+        Assert::IsNotNull (hard);
+        Assert::IsNotNull (floppy);
+
+        shell.state = rig.BuildState();
+
+        rig.onWrite = [&]
         {
-            int                           questions = 0;
-            std::unique_ptr<MenuShell>    menuShell = std::make_unique<MenuShell>();
-            MenuShell                   & shell     = *menuShell;
-            Rig                           rig       ({ MakeCard (kExtraSlot, kpszApple35CardDevice, kpszApple35DriveDevice, kExtraPath) },
-                                                     std::vector<Byte> (Sony35TestDrive::kDiskBytes, Sony35TestDrive::kOldMark),
-                                                     std::move (menuShell));
-            BlockDeviceMedia            * hard      = dynamic_cast<BlockDeviceMedia *> (&rig.GetHardDisk());
-            Sony35Drive                 * floppy    = rig.shell->GetMachine().GetStorage().FindFloppy35 (kExtraSlot, 0);
-            std::vector<EmulatorCommand>  commands;
+            AssertSucceeded (hard->WriteBlock (0, std::vector<Byte> (BlockDeviceMedia::kBlockBytes, kLaterMark)), L"WriteBlock");
+            Sony35TestDrive::WriteTrack (*floppy, kLaterMark, false);
 
-
-
-            Assert::IsNotNull (hard);
-            Assert::IsNotNull (floppy);
-
-            shell.state = rig.BuildState();
-
-            rig.onWrite = [&]
+            if (isFlushed)
             {
-                AssertSucceeded (hard->WriteBlock (0, std::vector<Byte> (BlockDeviceMedia::kBlockBytes, kLaterMark)), L"WriteBlock");
-                Sony35TestDrive::WriteTrack (*floppy, kLaterMark, false);
-
-                if (isFlushed)
-                {
-                    AssertSucceeded (hard->Flush(),   L"Flush");
-                    AssertSucceeded (floppy->Flush(), L"Flush");
-                    AssertLaterWritesInFiles (rig);
-                }
-            };
-
-            rig.StepBehindASavedWrite();
-
-            CountQuestions (shell, questions);
-
-            Assert::IsTrue   (PostFromMenu (shell, id));
-            Assert::AreEqual (1, shell.warnings, L"the history warning");
-            Assert::AreEqual (0, questions, L"a second question about the history");
-
-            commands = TakeQueue (shell.GetCpuManager());
-            Assert::AreEqual ((size_t) 1, commands.size());
-            Assert::AreEqual (id, commands.front().id);
-            shell.DispatchCpuCommand (commands.front());
-
-            Assert::IsFalse (rig.IsBehindLive());
-            Assert::IsTrue  (rig.file == rig.written, L"the 5.25-inch disk's file has the later write");
-
-            if (id != IDM_MACHINE_POWERCYCLE)
-            {
-                AssertSucceeded (shell.hrCommand, L"the command");
+                AssertSucceeded (hard->Flush(),   L"Flush");
+                AssertSucceeded (floppy->Flush(), L"Flush");
                 AssertLaterWritesInFiles (rig);
             }
+        };
 
-            AssertSucceeded (rig.GetStore().GetFlusher().FlushAll(), L"FlushAll after the command");
-            AssertSucceeded (hard->Flush(),   L"Flush after the command");
-            AssertSucceeded (floppy->Flush(), L"Flush after the command");
-            Assert::IsTrue  (rig.file == rig.written, L"the 5.25-inch disk's file after a flush");
+        rig.StepBehindASavedWrite();
+
+        if (isLive)
+        {
+            rig.GetHistory().RunCommand (ReverseCommand::GoLive, 0);
+        }
+
+        Assert::AreEqual (!isLive, rig.IsBehindLive());
+        CountQuestions (shell, questions);
+
+        PostFromMenu (shell, action);
+        Assert::AreEqual (0, shell.dialogs, L"no dialog");
+        Assert::AreEqual (0, questions, L"no question about the history");
+        Assert::AreEqual (IsPortDriveAction (action) ? 1 : 0, shell.settingsSaves, L"a port drive change is saved");
+
+        commands = TakeQueue (shell.GetCpuManager());
+        Assert::AreEqual ((size_t) 1, commands.size());
+        Assert::AreEqual (id, commands.front().id);
+        shell.DispatchCpuCommand (commands.front());
+
+        Assert::IsFalse (rig.IsBehindLive());
+        Assert::IsTrue  (rig.file == rig.written, L"the 5.25-inch disk's file has the later write");
+
+        if (id != IDM_MACHINE_POWERCYCLE)
+        {
+            AssertSucceeded (shell.hrCommand, L"the command");
             AssertLaterWritesInFiles (rig);
         }
+
+        AssertSucceeded (rig.GetStore().GetFlusher().FlushAll(), L"FlushAll after the command");
+        AssertSucceeded (hard->Flush(),   L"Flush after the command");
+        AssertSucceeded (floppy->Flush(), L"Flush after the command");
+        Assert::IsTrue  (rig.file == rig.written, L"the 5.25-inch disk's file after a flush");
+        AssertLaterWritesInFiles (rig);
     }
 
 

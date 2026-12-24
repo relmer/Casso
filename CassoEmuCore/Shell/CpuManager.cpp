@@ -177,13 +177,11 @@ void CpuManager::PostCommand (WORD id, DebugCall call, bool isUnattended)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  PostConfirmedCommand
-//
-//  The warning before the command had the question the gate would open.
+//  PostUngatedCommand
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void CpuManager::PostConfirmedCommand (WORD id, const std::string & payload)
+void CpuManager::PostUngatedCommand (WORD id, const std::string & payload)
 {
     AddToQueue ({ id, payload, m_now(), nullptr, false, false });
 }

@@ -353,7 +353,7 @@ void SettingsMachineCatalog::PopulateThemeList()
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void SettingsMachineCatalog::DoMachineSelect (const std::string & machineName, bool isConfirmed)
+void SettingsMachineCatalog::DoMachineSelect (const std::string & machineName)
 {
     HRESULT                hr             = S_OK;
     std::vector<fs::path>  searchPaths;
@@ -433,14 +433,6 @@ void SettingsMachineCatalog::DoMachineSelect (const std::string & machineName, b
         // re-open.
         m_emuShell->ReconcileCards (TextEncoding::NarrowToWide (std::string (machineName)));
         m_emuShell->PromptToReplaceAutoState();
-
-        if (isConfirmed)
-        {
-            m_emuShell->PostConfirmedCommand (IDM_FILE_OPEN, machineName);
-        }
-        else
-        {
-            m_emuShell->PostCommand (IDM_FILE_OPEN, machineName);
-        }
+        m_emuShell->RequestSwitchMachine (machineName);
     }
 }

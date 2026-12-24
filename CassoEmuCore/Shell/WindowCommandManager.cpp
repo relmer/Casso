@@ -568,8 +568,7 @@ bool WindowCommandManager::OnEditCommand (int id)
 //  GetMachineRestart
 //
 //  The toolbar's Reboot, Ctrl+Alt+R and the debugger's Reboot all send
-//  IDM_MACHINE_REBOOT here. Memory, cards and disks survive a reboot, so no
-//  power cycle warning appears for it.
+//  IDM_MACHINE_REBOOT here. Memory, cards and disks survive a reboot.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -631,9 +630,9 @@ bool WindowCommandManager::OnMachineCommand (int id)
             {
                 m_shell.PostCommand (static_cast<WORD> (id));
             }
-            else if (!m_shell.TryPowerCycle())
+            else
             {
-                break;
+                m_shell.RequestPowerCycle();
             }
 
             //  A restart runs the machine: a paused CPU thread drains its

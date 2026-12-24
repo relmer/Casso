@@ -322,14 +322,14 @@ bool SettingsApplyController::IsResetRequired() const
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  ShouldWarnBeforeOk
+//  WillPowerCycle
 //
 //  A switch to another machine saves the running machine's automatic state,
-//  so it has no warning.
+//  so it is not a power cycle.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-bool SettingsApplyController::ShouldWarnBeforeOk() const
+bool SettingsApplyController::WillPowerCycle() const
 {
     return !WillMachineChange() && IsResetRequired();
 }
@@ -670,16 +670,16 @@ void SettingsApplyController::CommitApply()
     // posts the SwitchMachine command to the CPU thread. Either an
     // explicit machine change OR a hardware-reset-requiring edit
     // drives a full switch; pendingMachine wins because it's the
-    // user's explicit choice. OK opened the history warning for either one.
+    // user's explicit choice.
     if (m_catalog != nullptr)
     {
         if (!pendingMachine.empty() && pendingMachine != currentMachineNarrow)
         {
-            m_catalog->DoMachineSelect (pendingMachine, true);
+            m_catalog->DoMachineSelect (pendingMachine);
         }
         else if (adapter.IsResetQueued() && !currentMachineNarrow.empty())
         {
-            m_catalog->DoMachineSelect (currentMachineNarrow, true);
+            m_catalog->DoMachineSelect (currentMachineNarrow);
         }
     }
 }

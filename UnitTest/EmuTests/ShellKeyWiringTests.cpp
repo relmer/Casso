@@ -1,8 +1,12 @@
 #include "Pch.h"
+#include "Shell/Components/ShellChrome.h"
 #include "Shell/Components/ShellNetworkCard.h"
 #include "Shell/EmulatorShell.h"
 #include "Shell/ShellDebugger.h"
 #include "Machines/Apple2/Common/AppleKeyboard.h"
+#include "Ui/Chrome/EmulatorCommands.h"
+#include "Ui/Chrome/PrinterStatusLed.h"
+#include "resource.h"
 
 using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 
@@ -255,6 +259,57 @@ public:
 
         (void) host->OnKeyDown ('A', 0);
         Assert::AreEqual (1, viewport.keys, L"the keyboard is the guest's again");
+
+        DxuiInputState::SetKeyReader (nullptr);
+    }
+
+
+    //  Tab from the menu stops on the toolbar's power button. Pressing Ctrl
+    //  doesn't move the focus, and the button's command runs only with it down.
+    TEST_METHOD (TheFocusedPowerButtonNeedsCtrl)
+    {
+        constexpr int                kMaxTabs   = 40;
+        bool                         isCtrlDown = false;
+        int                          commands   = 0;
+        PrinterStatusLed             led;
+        std::unique_ptr<TestShell>   shell      = std::make_unique<TestShell>();
+        IDxuiHostClient            * host       = shell.get();
+        StubViewport                 viewport;
+        AppleKeyboard                keyboard;
+        DxuiToolbar                & toolbar    = shell->GetChrome().GetToolbar();
+        EmulatorCommands           & chrome     = shell->GetChrome().GetMainMenu().GetCommands();
+
+
+
+        DxuiInputState::SetKeyReader ([&isCtrlDown] (int vk) { return (SHORT) (vk == VK_CONTROL && isCtrlDown ? 0x8000 : 0); });
+
+        shell->SetViewport (&viewport);
+        shell->GetMachine().GetRefs().keyboard = &keyboard;
+
+        chrome.BuildToolbar (toolbar, led);
+        chrome.SetDispatch  ([&commands] (WORD id) { commands += (id == IDM_MACHINE_POWERCYCLE) ? 1 : 0; });
+
+        (void) host->OnKeyDown (VK_F10, 0);
+
+        for (int i = 0; i < kMaxTabs && toolbar.GetFocusIndex() < 0; i++)
+        {
+            (void) host->OnKeyDown (VK_TAB, 0);
+        }
+
+        Assert::AreEqual ((int) IDM_MACHINE_POWERCYCLE, toolbar.GetEntryCommandId (toolbar.GetFocusIndex()));
+
+        (void) host->OnKeyDown (VK_RETURN, 0);
+        (void) host->OnKeyDown (VK_SPACE, 0);
+        Assert::AreEqual (0, commands);
+
+        isCtrlDown = true;
+        (void) host->OnKeyDown (VK_CONTROL, 0);
+        (void) host->OnKeyDown (VK_RETURN, 0);
+        Assert::AreEqual (1, commands, L"Ctrl+Enter");
+
+        (void) host->OnKeyDown (VK_SPACE, 0);
+        Assert::AreEqual (2, commands, L"Ctrl+Space");
+        Assert::AreEqual (0, viewport.keys, L"the guest has had no key");
 
         DxuiInputState::SetKeyReader (nullptr);
     }

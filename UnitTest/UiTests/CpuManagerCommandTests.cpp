@@ -58,9 +58,7 @@ public:
     }
 
 
-    //  A warning about the history came before the command, so the gate isn't
-    //  called for it.
-    TEST_METHOD (AConfirmedCommandSkipsTheGate)
+    TEST_METHOD (AnUngatedCommandSkipsTheGate)
     {
         int         calls = 0;
         CpuManager  cpu;
@@ -73,7 +71,7 @@ public:
         Assert::AreEqual (1, calls);
         Assert::IsFalse  (cpu.HasPendingCommands(), L"dropped by the gate");
 
-        cpu.PostConfirmedCommand (IDM_FILE_OPEN, "Apple2e");
+        cpu.PostUngatedCommand (IDM_FILE_OPEN, "Apple2e");
         Assert::AreEqual (1, calls);
         Assert::IsTrue   (cpu.HasPendingCommands(), L"queued");
     }
