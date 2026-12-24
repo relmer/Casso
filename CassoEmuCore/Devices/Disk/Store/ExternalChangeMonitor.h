@@ -12,8 +12,12 @@ class  BayQuestionPoster;
 class  DiskBayTable;
 class  DiskFlusher;
 class  IDiskFileIo;
+struct BaySituation;
 struct DiskBay;
 struct DiskStoreHooks;
+
+enum class BayFile;
+enum class BayStep;
 
 
 
@@ -87,9 +91,8 @@ private:
         string                 stamp;
         string                 freeName;
 
-        //  Whether the bytes can be this disk, and whether an earlier copy is at
-        //  the conflict copy's path, set on the store's thread.
-        bool                   isUsable          = false;
+        //  Whether an earlier copy is at the conflict copy's path, set on the
+        //  store's thread.
         bool                   hasEarlierCopy    = false;
     };
 
@@ -117,12 +120,13 @@ private:
     void         PreserveGuestCopyForConflict (DiskBay & entry, const shared_ptr<ReloadJob> & job);
     void         FinishConflictCopy           (ReloadJob & job, HRESULT hr, const string & savePath);
     void         ReportFailedConflictCopy     (DiskBay & entry, HRESULT hr, const string & savePath);
-    void         FinishChangedFile            (DiskBay & entry, const ReloadJob & job, ChangeAction action, bool isPreserved, const string & savePath);
+    void         FinishChangedFile            (DiskBay & entry, const ReloadJob & job, BayStep step, bool isPreserved, const string & savePath);
     void         AskAboutChange               (DiskBay & entry, ChangeAction action, const string & freeName);
 
-    //  The policy's action for the file read, with or without unsaved guest
-    //  writes.
-    static ChangeAction  DecideAction         (const ReloadJob & job, bool isGuestDirty);
+    //  BayPolicy's situation for a change to the bay's file, and what the job
+    //  found at `path`.
+    BaySituation    MakeSituation  (const DiskBay & entry) const;
+    static BayFile  GetFile        (const ReloadJob & job, const string & path);
 
     int64_t      GetNowMs                     () const;
 
