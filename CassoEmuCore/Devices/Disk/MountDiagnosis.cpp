@@ -194,7 +194,7 @@ string MountDiagnosis::Describe() const
 
 bool MountDiagnosis::ShouldReport() const
 {
-    return !(failure == MountFailure::UnsavedWrites && isSameFile && wasReported);
+    return !(failure == MountFailure::UnsavedWrites && (isInInfobar || (isSameFile && wasReported)));
 }
 
 

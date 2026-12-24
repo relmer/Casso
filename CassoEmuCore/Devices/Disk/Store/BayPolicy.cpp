@@ -423,18 +423,39 @@ BayStep BayPolicy::DecideOnFailedCopy (const BaySituation & situation)
 //  a later eject saved the disk with that question open, there is nothing left
 //  to answer.
 //
+//  A disk that can't be saved is not replaced. An insert of another disk
+//  offers to discard its changes, and only that answer does. A reset reads the
+//  bay's file again, and the user is notified of a failed save once.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 BayStep BayPolicy::DecideOnRelease (const BaySituation & situation)
 {
-    bool     isSaved   = situation.hasCopy || (!situation.isDirty && !situation.isOnlyInMemory);
+    bool     isSaved   = situation.hasCopy || situation.isDiscarded || (!situation.isDirty && !situation.isOnlyInMemory);
     bool     isWaiting = situation.event == BayEvent::Eject && situation.isEjecting && !(isSaved && situation.isQuestionOpen);
+    bool     isOffered = situation.event == BayEvent::Insert && situation.save == SaveResult::Failed && situation.canAsk && !situation.isQuestionOpen;
+    BayStep  step      = BayStep::Fail;
 
 
 
-    return isWaiting ? BayStep::EjectWhenAnswered
-         : isSaved   ? BayStep::Release
-                     : BayStep::Fail;
+    if (isWaiting)
+    {
+        step = BayStep::EjectWhenAnswered;
+    }
+    else if (isSaved)
+    {
+        step = BayStep::Release;
+    }
+    else if (isOffered && !situation.isSameFile)
+    {
+        step = BayStep::OfferSaveOrDiscard;
+    }
+    else if (isOffered && situation.isNews)
+    {
+        step = BayStep::OfferSave;
+    }
+
+    return step;
 }
 
 
@@ -475,6 +496,10 @@ BayStep BayPolicy::DecideOnAnswer (const BaySituation & situation)
     else if (situation.answer == ChangeAction::Discard && (isLost || situation.isEjecting))
     {
         step = BayStep::DiscardAndEject;
+    }
+    else if (situation.answer == ChangeAction::Discard && situation.isInserting)
+    {
+        step = BayStep::DiscardAndInsert;
     }
     else if (situation.answer == ChangeAction::PreserveCopy)
     {

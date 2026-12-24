@@ -251,6 +251,7 @@ void MountedImageState::ClearRecovery()
     m_recoveryImageId        = 0;
     m_recoveryGenerations.clear();
     m_reportedRecoveryPath.clear();
+    m_discardedFor.clear();
     m_isPlainFailureReported = false;
 
     return;

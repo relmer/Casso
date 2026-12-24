@@ -1293,6 +1293,11 @@ void ShellDisks::InstallChangeReporting()
         return true;
     });
 
+    m_shell.m_machine.GetDiskStore().SetQuestionOverSink ([this] (int slot, int drive)
+    {
+        PostHardDiskChange (AppMessage::ShellHardDiskLost, HardDiskImageChange { slot, drive, std::string(), false, false, true });
+    });
+
     //  THE LAST-CHANCE ROUTE, and the only one the store has once the message
     //  loop has gone. It runs on this thread, inside the apartment OleInitialize
     //  set up, so the picker works exactly as it does from a question -- and
@@ -1315,24 +1320,21 @@ void ShellDisks::InstallChangeReporting()
     m_changeBanner.SetSeverity (DxuiInfoBar::Severity::Info);
     m_changeBanner.SetVisible  (false);
 
-    //  EVERY BUTTON ON THE STRIP DISMISSES IT. A floppy's questions go to a
-    //  dialog, so a floppy notice's buttons do nothing more. A hard disk's
-    //  lost-file notice has one button, Save as, which runs
-    //  m_changeBannerAction after the strip closes. Dismissing it and its
+    //  EVERY BUTTON ON THE STRIP DISMISSES IT. A notice's buttons do nothing
+    //  more. The buttons for a disk that is only in memory, such as Save as,
+    //  run m_changeBannerAction after the strip closes. Dismissing it and its
     //  countdown running out are the same thing. Another disk's notice is next.
     m_changeBanner.SetOnAction ([this] (size_t index)
     {
-        std::function<void()>  action = m_changeBannerAction;
+        std::function<void(size_t)>  action = m_changeBannerAction;
 
 
-
-        UNREFERENCED_PARAMETER (index);
 
         HideChangeBanner();
 
         if (action)
         {
-            action();
+            action (index);
         }
 
         ShowLostImage();
@@ -1347,7 +1349,12 @@ void ShellDisks::InstallChangeReporting()
         if (m_isLostImageShown)
         {
             lost = m_lostImages.GetFirst();
-            m_lostImages.Remove (lost.isHardDisk, lost.slot, lost.drive);
+            m_lostImages.Remove (lost.isHardDisk, lost.slot, lost.drive, lost.isDiskIi);
+
+            if (lost.isDiskIi)
+            {
+                PostChangeAnswer (ChangeNotice { lost.slot, lost.drive, lost.prompt }, ChangeAction::Ignore, std::string());
+            }
         }
 
         HideChangeBanner();
@@ -1505,9 +1512,8 @@ void ShellDisks::LayoutChangeBanner (const RECT & bandBounds)
 //  and nothing else -- it does not decide which answers exist, what they say,
 //  or what any of them means.
 //
-//  THE ANSWER GOES BACK BY COMMAND. Acting on it swaps an image, which belongs
-//  to the thread that owns disk writes, so it travels the same route every
-//  other mount-path action does rather than being carried out here.
+//  A question for the infobar goes in its queue. A dialog about the same drive
+//  takes the infobar's place.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -1525,6 +1531,15 @@ void ShellDisks::AskAboutChange (const ChangeNotice & notice)
     {
         return;
     }
+
+    if (notice.prompt.isInfobar)
+    {
+        m_lostImages.Add ({ false, notice.slot, notice.drive, notice.prompt.imagePath, false, true, notice.prompt });
+        ShowLostImage();
+        return;
+    }
+
+    RemoveLostImage (false, notice.slot, notice.drive, true);
 
     def.title = notice.prompt.title;
     def.icon  = DialogIcon::Warning;
@@ -1578,13 +1593,32 @@ void ShellDisks::AskAboutChange (const ChangeNotice & notice)
         }
     }
 
-    //  The path can contain spaces, so it goes last. With the question's id,
-    //  the answer is dropped when that question is over by then.
+    PostChangeAnswer (notice, chosen, saveTarget);
+
+    return;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ShellDisks::PostChangeAnswer
+//
+//  THE ANSWER GOES BACK BY COMMAND. It can swap an image, which happens on the
+//  thread that owns disk writes, as every other mount does.
+//
+//  The path can contain spaces, so it goes last. With the question's id, the
+//  answer is dropped when that question is over by then.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void ShellDisks::PostChangeAnswer (const ChangeNotice & notice, ChangeAction chosen, const std::string & saveTarget)
+{
     m_shell.PostCommand (IDM_DISK_RESOLVE_CHANGE,
                          std::format ("{} {} {} {} {}", notice.slot, notice.drive,
                                       (int) chosen, notice.prompt.questionId, saveTarget));
-
-    return;
 }
 
 
@@ -2858,7 +2892,7 @@ void ShellDisks::OnLostImage (const HardDiskImageChange & lost)
     }
     else if (lost.path.empty())
     {
-        RemoveLostImage (lost.isHardDisk, lost.slot, lost.drive);
+        RemoveLostImage (lost.isHardDisk, lost.slot, lost.drive, lost.isDiskIi);
     }
     else
     {
@@ -2877,9 +2911,9 @@ void ShellDisks::OnLostImage (const HardDiskImageChange & lost)
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void ShellDisks::RemoveLostImage (bool isHardDisk, int slot, int drive)
+void ShellDisks::RemoveLostImage (bool isHardDisk, int slot, int drive, bool isDiskIi)
 {
-    bool  isRemoved = m_lostImages.Remove (isHardDisk, slot, drive);
+    bool  isRemoved = m_lostImages.Remove (isHardDisk, slot, drive, isDiskIi);
 
 
 
@@ -2898,15 +2932,16 @@ void ShellDisks::RemoveLostImage (bool isHardDisk, int slot, int drive)
 //
 //  ShellDisks::ShowLostImage
 //
-//  The band is about the first disk in the queue until it is dismissed or its
-//  button is pressed.
+//  The band is about the first disk in the queue until it is dismissed or one
+//  of its buttons is pressed.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void ShellDisks::ShowLostImage()
 {
-    LostImageQueue::Image  lost;
-    std::wstring           text;
+    LostImageQueue::Image      lost;
+    std::wstring               text;
+    std::vector<std::wstring>  labels = { L"Save as..." };
 
 
 
@@ -2920,13 +2955,34 @@ void ShellDisks::ShowLostImage()
     text = lost.isFileNewer ? std::format (L"Part of the history couldn't be replayed, and \"{}\" has later changes than the disk in the drive. The disk in the drive is in memory only. Save the disk to a new file to keep it.", GetUtf8FileName (lost.path))
                             : std::format (L"\"{}\" couldn't be reopened, so changes to it are in memory only. Save it to a new file to keep them.", GetUtf8FileName (lost.path));
 
+    if (lost.isDiskIi)
+    {
+        text = lost.prompt.message;
+        labels.clear();
+
+        for (const PromptAnswer & answer : lost.prompt.answers)
+        {
+            if (answer.action != ChangeAction::Ignore)
+            {
+                labels.push_back (answer.label);
+            }
+        }
+    }
+
     m_changeBanner.SetText        (text);
-    m_changeBanner.SetActions     ({ std::wstring (L"Save as...") });
+    m_changeBanner.SetActions     (labels);
     m_changeBanner.SetDismissible (true);
 
-    m_changeBannerAction = [this, lost] ()
+    m_changeBannerAction = [this, lost] (size_t index)
     {
-        SaveLostImage (lost);
+        if (lost.isDiskIi)
+        {
+            AnswerLostDisk (lost, index);
+        }
+        else
+        {
+            SaveLostImage (lost);
+        }
     };
 
     m_changeBannerHideAtMs = 0;
@@ -2935,6 +2991,35 @@ void ShellDisks::ShowLostImage()
 
     m_changeBanner.SetVisible (true);
     m_shell.m_chrome->ReflowChromeForChangeBand();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ShellDisks::AnswerLostDisk
+//
+//  The infobar's buttons are the prompt's answers in order, up to its close
+//  box. When the picker is canceled the question is open, and the disk isn't
+//  removed from the queue.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void ShellDisks::AnswerLostDisk (const LostImageQueue::Image & lost, size_t index)
+{
+    ChangeAction  chosen  = index < lost.prompt.answers.size() ? lost.prompt.answers[index].action : ChangeAction::Ignore;
+    bool          isSave  = chosen == ChangeAction::PreserveCopy;
+    std::wstring  path;
+
+
+
+    if (!isSave || AskWhereToSaveLostDisk (lost.path, lost.prompt.suggestedSavePath, path))
+    {
+        m_lostImages.Remove (false, lost.slot, lost.drive, true);
+        PostChangeAnswer    (ChangeNotice { lost.slot, lost.drive, lost.prompt }, chosen, fs::path (path).string());
+    }
 }
 
 

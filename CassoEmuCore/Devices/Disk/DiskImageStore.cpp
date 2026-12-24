@@ -232,7 +232,7 @@ void DiskImageStore::FinishEject (int slot, int drive, uint64_t imageId, HRESULT
         situation.event          = BayEvent::Eject;
         situation.isDirty        = !m_flusher.AreWritesSaved (entry);
         situation.isEjecting     = entry.sharedState.GetQuestion().isEjecting;
-        situation.isQuestionOpen = entry.sharedState.GetQuestion().IsOpen();
+        situation.isQuestionOpen = entry.sharedState.GetQuestion().IsBlocking();
         step                     = BayPolicy::Decide (situation);
     }
 
@@ -1057,6 +1057,8 @@ HRESULT DiskImageStore::RepointBayToFile (int slot, int drive, const string & ne
             entry.format = DiskFormat::Woz;
         }
 
+        m_questions.CloseOffer (entry);
+
         //  A fresh identity for the new file, and nothing pending against the
         //  old one. Mount is what records both.
         entry.sharedState.Mount (identity);
@@ -1072,6 +1074,34 @@ HRESULT DiskImageStore::RepointBayToFile (int slot, int drive, const string & ne
 
 Error:
     return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DiskImageStore::InsertAfterDiscard
+//
+//  Marks the disk's changes as discarded for this file and mounts it. The disk
+//  and its changes are in the drive until the new image is read, so a file
+//  that can't be read discards nothing.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DiskImageStore::InsertAfterDiscard (int slot, int drive, const string & path)
+{
+    m_bays.GetBay (slot, drive).sharedState.SetDiscardedFor (path);
+
+    if (m_hooks.insertSink)
+    {
+        m_hooks.insertSink (slot, drive, path);
+    }
+    else
+    {
+        Mount (slot, drive, path, nullptr);
+    }
 }
 
 
@@ -1963,6 +1993,40 @@ void DiskImageStore::SetBayMovedSink (DiskStoreHooks::BayMovedSink sink)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  DiskImageStore::SetQuestionOverSink
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DiskImageStore::SetQuestionOverSink (DiskStoreHooks::QuestionOver sink)
+{
+    ASSERT_THREAD_OWNERSHIP (m_bays.GetOwnership());
+
+    m_hooks.questionOverSink = std::move (sink);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DiskImageStore::SetInsertSink
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DiskImageStore::SetInsertSink (DiskStoreHooks::InsertSink sink)
+{
+    ASSERT_THREAD_OWNERSHIP (m_bays.GetOwnership());
+
+    m_hooks.insertSink = std::move (sink);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  DiskImageStore::SetDriveWriting
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -2042,6 +2106,7 @@ void DiskImageStore::SetTimestampSource (std::function<time_t()> source)
 //
 //  The bay's viewer medium moves on with every change but the disk leaving
 //  the drive for an eject's save and coming back: the disk is the same one.
+//  With another disk in the drive, or none, an infobar about it is over.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -2054,6 +2119,11 @@ void DiskImageStore::EmitBayChange (int slot, int drive, BayChange change)
     if (DiskBayTable::IsValidBay (slot, drive) && !isSameDisk)
     {
         m_bays.GetBay (slot, drive).mediaId = m_bays.TakeNextMediaId();
+    }
+
+    if (!isSameDisk && change != BayChange::Restored && m_hooks.questionOverSink)
+    {
+        m_hooks.questionOverSink (slot, drive);
     }
 
     if (m_hooks.bayChangeSink)

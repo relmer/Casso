@@ -17,7 +17,7 @@
 
 bool BayQuestionPoster::CanAsk (const DiskBay & bay) const
 {
-    return m_hooks.askSink && !bay.sharedState.GetQuestion().IsOpen();
+    return m_hooks.askSink && !bay.sharedState.GetQuestion().IsBlocking();
 }
 
 
@@ -56,6 +56,74 @@ bool BayQuestionPoster::TryPost (DiskBay & bay, BayQuestion question, ChangeProm
     }
 
     return isUp;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BayQuestionPoster::TryOfferSave
+//
+//  A disk whose format can't store its writes is saved as WOZ, so the file
+//  picker opens on a .woz name.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool BayQuestionPoster::TryOfferSave (DiskBay & bay, SaveFailureCause cause, HRESULT reason, const string & insertPath) const
+{
+    const BayQuestion  & open     = bay.sharedState.GetQuestion();
+    bool                 isUp     = open.IsOpen() && open.isInfobar && (insertPath.empty() || insertPath == open.insertPath);
+    BayQuestion          question;
+    ChangePrompt         prompt;
+
+
+
+    if (!isUp && CanAsk (bay))
+    {
+        question.kind       = QuestionKind::SaveFailure;
+        question.cause      = cause;
+        question.isInfobar  = true;
+        question.insertPath = insertPath;
+        prompt              = ChangePrompt::ComposeUnsaved (bay.path, reason, insertPath);
+
+        if (cause == SaveFailureCause::Unserializable)
+        {
+            prompt.suggestedSavePath = BayFileAccess::MakeRecoveryPath (bay.path, 0);
+        }
+
+        isUp = TryPost (bay, question, prompt, Unput::Nothing);
+    }
+
+    return isUp;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BayQuestionPoster::CloseOffer
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void BayQuestionPoster::CloseOffer (DiskBay & bay) const
+{
+    BayQuestion  & question = bay.sharedState.GetQuestion();
+
+
+
+    if (question.IsOpen() && question.isInfobar)
+    {
+        question = BayQuestion();
+
+        if (m_hooks.questionOverSink)
+        {
+            m_hooks.questionOverSink (bay.slot, bay.drive);
+        }
+    }
 }
 
 

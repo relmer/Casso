@@ -338,7 +338,7 @@ BaySituation ExternalChangeMonitor::MakeSituation (const DiskBay & entry) const
 
 
     situation.event          = BayEvent::ChangeFound;
-    situation.isQuestionOpen = entry.sharedState.GetQuestion().IsOpen();
+    situation.isQuestionOpen = entry.sharedState.GetQuestion().IsBlocking();
     situation.question       = entry.sharedState.GetQuestion().kind;
     situation.isDirty        = entry.image != nullptr && entry.image->IsDirty();
     situation.isEjectStarted = entry.isEjecting;

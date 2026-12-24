@@ -58,6 +58,16 @@ struct BayQuestion
     //  requested while the answer is applied waits for it too.
     bool              isEjecting = false;
 
-    bool  IsOpen () const { return id != 0; }
-    void  Close  ()       { id = 0; kind = QuestionKind::None; }
+    //  The question is in an infobar, which blocks nothing: the disk's saves
+    //  and its file's changes are handled as with no question open, and a
+    //  dialog about the same disk replaces it.
+    bool              isInfobar  = false;
+
+    //  For an infobar, the file whose insert was declined. "Discard changes"
+    //  inserts it.
+    string            insertPath;
+
+    bool  IsOpen     () const { return id != 0; }
+    bool  IsBlocking () const { return IsOpen() && !isInfobar; }
+    void  Close      ()       { id = 0; kind = QuestionKind::None; }
 };

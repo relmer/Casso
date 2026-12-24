@@ -1681,6 +1681,15 @@ void DiskManager::InstallSharedImageSupport (bool watchDisabled)
         OnBayChange (slot, drive, change);
     });
 
+    //  "Discard changes" in the infobar about a declined insert inserts the
+    //  disk as a command does.
+    m_diskStore.SetInsertSink ([this] (int slot, int drive, const std::string & path)
+    {
+        HRESULT  hr = StartFloppyMount (slot, drive, path);
+
+        IGNORE_RETURN_VALUE (hr, S_OK);
+    });
+
     m_diskStore.SetBayMovedSink ([this] (int slot, int drive, const std::string & path)
     {
         OnBayMoved (slot, drive, path);

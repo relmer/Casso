@@ -184,6 +184,10 @@ struct ChangePrompt
     //  For a question: its BayQuestion's id, which its answer is returned with.
     uint64_t                   questionId = 0;
 
+    //  Whether the question goes in an infobar, with its Ignore answer as the
+    //  close box, and not in a dialog.
+    bool                       isInfobar  = false;
+
     //  Whether there is anything to show at all. An action that needs no answer
     //  composes an empty prompt rather than a blank dialog.
     bool  IsAsked () const { return !answers.empty(); }
@@ -310,6 +314,12 @@ struct ChangePrompt
                                                   const std::string & attemptedPath,
                                                   HRESULT             reason,
                                                   SaveFailureCause    cause);
+
+    //  The infobar for a disk that is in the drive with changes that couldn't
+    //  be saved. `insertPath` is the file whose insert was declined for it, or
+    //  empty.
+    static ChangePrompt  ComposeUnsaved          (const std::string & imagePath, HRESULT reason,
+                                                  const std::string & insertPath);
 
     //  What is shown when the file behind a mounted disk has gone or can no
     //  longer be read, with the offer to write out what is still in memory.

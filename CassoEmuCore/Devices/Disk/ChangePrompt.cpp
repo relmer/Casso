@@ -755,6 +755,51 @@ ChangePrompt ChangePrompt::ComposeEjectSaveFailure (const std::string & imagePat
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  ChangePrompt::ComposeUnsaved
+//
+//  The infobar's close box is the safe answer. The disk stays in the drive
+//  with its changes.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+ChangePrompt ChangePrompt::ComposeUnsaved (const std::string & imagePath, HRESULT reason, const std::string & insertPath)
+{
+    ChangePrompt  prompt;
+    std::wstring  file     = GetFileName (imagePath);
+    std::wstring  inserted = GetFileName (insertPath);
+    std::wstring  error    = DescribeErrorAsSentence (reason);
+
+
+
+    prompt.title     = L"Disk not saved";
+    prompt.isInfobar = true;
+    prompt.imagePath = imagePath;
+
+    prompt.answers.push_back (PromptAnswer { L"Save as...", ChangeAction::PreserveCopy });
+
+    if (insertPath.empty())
+    {
+        prompt.message = std::format (L"Changes to \"{}\" couldn't be saved: {} They are in memory only. Save the disk to a new file to keep them.", file, error);
+    }
+    else
+    {
+        prompt.message = std::format (L"\"{}\" wasn't inserted, since changes to \"{}\" couldn't be saved: {} Save that disk to a new file, or discard its changes to insert \"{}\".", inserted, file, error, inserted);
+
+        prompt.answers.push_back (PromptAnswer { L"Discard changes", ChangeAction::Discard });
+    }
+
+    prompt.safeAnswer = prompt.answers.size();
+    prompt.answers.push_back (PromptAnswer { L"Dismiss", ChangeAction::Ignore });
+
+    return prompt;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  ChangePrompt::ComposeLostFile
 //
 //  The file behind a mounted disk has gone, or stopped being readable.

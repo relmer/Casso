@@ -144,6 +144,7 @@ BaySituation ExternalChangeActions::MakeAnswer (const Entry & entry, const BayQu
     situation.file           = BayFile::Changed;
     situation.question       = question.kind;
     situation.isEjecting     = question.isEjecting;
+    situation.isInserting    = !question.insertPath.empty();
     situation.isEjectStarted = entry.isEjecting;
     situation.answer         = chosen;
     situation.isDirty        = entry.image != nullptr && entry.image->IsDirty();
@@ -485,6 +486,9 @@ void ExternalChangeActions::SaveForAnswer (Entry & entry, const BayQuestion & qu
 //  With any other answer the disk stays in the drive. The reserved path was for
 //  the question, so it is released.
 //
+//  Closing an infobar is no answer about the disk's file, so a change to it stays
+//  pending.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 void ExternalChangeActions::FinishSaveAnswer (Entry & entry, const BayQuestion & question, BayStep step, HRESULT hr, const string & written)
@@ -502,7 +506,15 @@ void ExternalChangeActions::FinishSaveAnswer (Entry & entry, const BayQuestion &
         state.GetQuestion() = BayQuestion();
     }
 
-    if (step == BayStep::AskWhereToSave)
+    if (step == BayStep::AskWhereToSave && question.isInfobar)
+    {
+        (void) m_questions.TryOfferSave (entry, question.cause, hr, question.insertPath);
+    }
+    else if (step == BayStep::DiscardAndInsert)
+    {
+        m_lifecycle.InsertAfterDiscard (slot, drive, question.insertPath);
+    }
+    else if (step == BayStep::AskWhereToSave)
     {
         state.GetQuestion() = BayQuestion();
         (void) m_questions.TryAskWhereToSave (entry, written, hr, question.cause, question.isEjecting);
@@ -523,7 +535,7 @@ void ExternalChangeActions::FinishSaveAnswer (Entry & entry, const BayQuestion &
             state.SetOnlyInMemory (false);
         }
 
-        if (!isLost)
+        if (!isLost && !(question.isInfobar && step == BayStep::Done))
         {
             state.ClearPending();
         }

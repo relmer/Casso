@@ -45,6 +45,7 @@ public:
     struct FakeStore : public IBayRepoint, public IBayLifecycle, public IDriveBlock
     {
         vector<string>  repointed;
+        vector<string>  inserted;
         int             ejects       = 0;
         int             lostEjects   = 0;
         int             reloads      = 0;
@@ -69,6 +70,11 @@ public:
         void EjectLostImage (int, int) override
         {
             lostEjects++;
+        }
+
+        void InsertAfterDiscard (int, int, const string & path) override
+        {
+            inserted.push_back (path);
         }
 
         HRESULT MountExternallyModifiedDisk (int, int, const vector<Byte> &, const ImageIdentity &) override

@@ -55,6 +55,23 @@ public:
     }
 
 
+    TEST_METHOD (A525DiskIsApartFromA35DiskWithItsSlotAndDrive)
+    {
+        LostImageQueue  queue;
+
+
+
+        queue.Add ({ false, 5, 0, "small.po" });
+        queue.Add ({ false, 5, 0, "large.dsk", false, true });
+
+        Assert::IsTrue   (queue.Remove (false, 5, 0));
+        Assert::AreEqual (std::string ("large.dsk"), queue.GetFirst().path);
+        Assert::IsFalse  (queue.Remove (false, 5, 0));
+        Assert::IsTrue   (queue.Remove (false, 5, 0, true));
+        Assert::IsTrue   (queue.IsEmpty());
+    }
+
+
     TEST_METHOD (ClearEmptiesTheQueue)
     {
         LostImageQueue  queue;

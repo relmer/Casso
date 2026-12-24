@@ -6,6 +6,7 @@
 #include "Devices/Disk/ImageClassifier.h"
 #include "Devices/Disk/Store/BayFileAccess.h"
 #include "Devices/Disk/Store/BayPolicy.h"
+#include "Devices/Disk/Store/BayQuestionPoster.h"
 #include "Devices/Disk/Store/BayWatchRegistry.h"
 #include "Devices/Disk/Store/DiskBayTable.h"
 #include "Devices/Disk/Store/DiskFileOps.h"
@@ -272,7 +273,8 @@ void DiskMounter::NoteKeptDisk (MountJob & job, HRESULT hr)
 //  The save before a mount over the bay. After it, the mount goes ahead when
 //  every guest write is in a file, and otherwise declines with UnsavedWrites,
 //  with the save's error when the save failed. An answer about the disk that
-//  is waiting for the end of a guest write is applied before the save.
+//  is waiting for the end of a guest write is applied before the save. A disk
+//  whose changes the user discarded for this file isn't saved.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -286,6 +288,10 @@ void DiskMounter::SaveBeforeReplace (const shared_ptr<MountJob> & job, std::func
     if (!entry.mounted || entry.image == nullptr)
     {
         done (S_OK);
+    }
+    else if (IsDiscardedFor (entry, job->path))
+    {
+        done (DecideReplace (*job));
     }
     else
     {
@@ -305,6 +311,25 @@ void DiskMounter::SaveBeforeReplace (const shared_ptr<MountJob> & job, std::func
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  DiskMounter::IsDiscardedFor
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DiskMounter::IsDiscardedFor (const Entry & entry, const string & path)
+{
+    const string  & discardedFor = entry.sharedState.GetDiscardedFor();
+
+
+
+    return !discardedFor.empty() && DiskFileOps::IsSameFile (discardedFor, path);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  DecideReplace
 //
 //  Whether the disk in the bay can be replaced after its save: it is clean and
@@ -312,15 +337,19 @@ void DiskMounter::SaveBeforeReplace (const shared_ptr<MountJob> & job, std::func
 //  A remount of the same file does not count a recovery copy, because
 //  re-reading the file would replace the session with the file's older content.
 //
+//  With no infobar, the caller reports the decline.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 HRESULT DiskMounter::DecideReplace (MountJob & job)
 {
-    HRESULT         hr         = S_OK;
-    Entry         & entry      = m_bays.GetBay (job.slot, job.drive);
-    bool            isSameFile = false;
-    bool            canReplace = true;
-    BaySituation    situation;
+    HRESULT           hr         = S_OK;
+    Entry           & entry      = m_bays.GetBay (job.slot, job.drive);
+    bool              isSameFile = false;
+    bool              isOffered  = false;
+    BayStep           step       = BayStep::Release;
+    SaveFailureCause  cause      = job.outcome.isUnserializable ? SaveFailureCause::Unserializable : SaveFailureCause::Unwritable;
+    BaySituation      situation;
 
 
 
@@ -332,11 +361,27 @@ HRESULT DiskMounter::DecideReplace (MountJob & job)
         situation.isDirty        = entry.image->IsDirty();
         situation.isOnlyInMemory = entry.sharedState.IsOnlyInMemory();
         situation.hasCopy        = !isSameFile && m_flusher.IsRecoveryCurrent (entry);
+        situation.save           = FAILED (job.outcome.saveError) ? SaveResult::Failed : SaveResult::NotTried;
+        situation.isQuestionOpen = entry.sharedState.GetQuestion().IsBlocking();
+        situation.isNews         = !entry.sharedState.IsSaveFailureReported();
+        situation.isSameFile     = isSameFile;
+        situation.isDiscarded    = IsDiscardedFor (entry, job.path);
 
-        canReplace = BayPolicy::Decide (situation) == BayStep::Release;
+        step = BayPolicy::Decide (situation);
     }
 
-    if (!canReplace)
+    if (step == BayStep::OfferSave || step == BayStep::OfferSaveOrDiscard)
+    {
+        isOffered        = m_questions.TryOfferSave (entry, cause, job.outcome.saveError, step == BayStep::OfferSave ? string() : job.path);
+        situation.canAsk = false;
+        step             = BayPolicy::Decide (situation);
+    }
+
+    if (step == BayStep::Release && situation.isDiscarded)
+    {
+        entry.image->ClearDirty();
+    }
+    else if (step != BayStep::Release)
     {
         job.diagnosis.failure       = MountFailure::UnsavedWrites;
         job.diagnosis.saveError     = job.outcome.saveError;
@@ -345,11 +390,12 @@ HRESULT DiskMounter::DecideReplace (MountJob & job)
         job.diagnosis.occupiedDrive = entry.drive;
         job.diagnosis.keptMemory    = m_flusher.GetMemoryOnly (entry);
         job.diagnosis.wasReported   = entry.sharedState.IsSaveFailureReported();
+        job.diagnosis.isInInfobar   = isOffered;
 
         entry.sharedState.MarkSaveFailureReported (string());
     }
 
-    CBREx (canReplace, FAILED (job.outcome.saveError) ? job.outcome.saveError : E_PENDING);
+    CBREx (step == BayStep::Release, FAILED (job.outcome.saveError) ? job.outcome.saveError : E_PENDING);
 
 Error:
     return hr;
@@ -674,7 +720,8 @@ void DiskMounter::FinishMountFromFile (const shared_ptr<MountJob> & job, HRESULT
 //  FinishMount
 //
 //  A file mount is over: a guest copy the save moved is reported, and done
-//  runs with the result.
+//  runs with the result. After a failed one the disk is in the drive with its
+//  changes, and a later mount saves them.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -682,6 +729,8 @@ void DiskMounter::FinishMount (const shared_ptr<MountJob> & job, HRESULT hr)
 {
     if (DiskBayTable::IsValidBay (job->slot, job->drive))
     {
+        m_bays.GetBay (job->slot, job->drive).sharedState.SetDiscardedFor (string());
+
         NoteKeptDisk (*job, hr);
         ReportReplaceOutcome (job->slot, job->drive, job->path, hr, job->outcome);
     }
@@ -971,6 +1020,7 @@ HRESULT DiskMounter::MountRestored (
         CopyReportDeferral  reports (m_flusher);
 
         situation.event   = BayEvent::Insert;
+        situation.canAsk  = false;
         situation.isDirty = !m_flusher.AreWritesSaved (entry);
 
         isSafeToSwap = BayPolicy::Decide (situation) == BayStep::Release;

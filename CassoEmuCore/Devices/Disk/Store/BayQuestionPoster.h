@@ -63,6 +63,18 @@ public:
                                bool               isEjecting,
                                Unput              unput = Unput::Nothing) const;
 
+    //  The infobar about a disk that couldn't be saved and stays in the drive.
+    //  `insertPath` is the file whose insert was declined for it, or empty. It
+    //  is up already when the bay has one with the same answers.
+    bool  TryOfferSave        (DiskBay         &  bay,
+                               SaveFailureCause   cause,
+                               HRESULT            reason,
+                               const string    &  insertPath) const;
+
+    //  Closes the bay's infobar, if it has one, once its disk is saved or out
+    //  of the drive.
+    void  CloseOffer          (DiskBay & bay) const;
+
     bool  CanAsk              (const DiskBay & bay) const;
 
 private:

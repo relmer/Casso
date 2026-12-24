@@ -187,6 +187,11 @@ public:
     bool  IsPlainFailureReported  () const { return m_isPlainFailureReported; }
     bool  IsSaveFailureReported   () const;
 
+    //  The file the user discards this disk's changes for. A mount of it goes
+    //  ahead with no save.
+    const std::string &  GetDiscardedFor () const                   { return m_discardedFor; }
+    void                 SetDiscardedFor (const std::string & path) { m_discardedFor = path; }
+
     //  The session was saved, or replaced: the copy and both reports are
     //  forgotten.
     void  ClearRecovery ();
@@ -234,5 +239,6 @@ private:
     uint64_t               m_recoveryImageId        = 0;
     std::vector<uint64_t>  m_recoveryGenerations;
     std::string            m_reportedRecoveryPath;
+    std::string            m_discardedFor;
     bool                   m_isPlainFailureReported = false;
 };

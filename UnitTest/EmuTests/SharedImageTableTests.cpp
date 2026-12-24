@@ -119,11 +119,109 @@ public:
     {
         DiskLossBench::RunRows (
         {
-            { L"insert",                          kDsk, { SavesFail, Write, InsertOther },                         kGuest, 1, RowMark::Owner },
-            { L"insert, save as, insert",         kDsk, { SavesFail, Write, InsertOther, SaveAs, InsertOther },    kOther, 1, RowMark::Owner },
-            { L"insert, dismiss, insert",         kDsk, { SavesFail, Write, InsertOther, Dismiss, InsertOther },   kGuest, 2, RowMark::Owner },
-            { L"insert once saving works",        kDsk, { SavesFail, Write, InsertOther, SavesWork, InsertOther }, kOther, 1, RowMark::Owner },
+            { L"insert",                          kDsk, { SavesFail, Write, InsertOther },                         kGuest, 1 },
+            { L"insert, save as, insert",         kDsk, { SavesFail, Write, InsertOther, SaveAs, InsertOther },    kOther, 1 },
+            { L"insert, dismiss, insert",         kDsk, { SavesFail, Write, InsertOther, Dismiss, InsertOther },   kGuest, 2 },
+            { L"insert, discard",                 kDsk, { SavesFail, Write, InsertOther, Discard },                kOther, 1 },
+            { L"insert, discard during a write",  kDsk, { SavesFail, Write, InsertOther, OpenWrite, Discard, EndWrite }, kOther, 1 },
+            { L"insert twice",                    kDsk, { SavesFail, Write, InsertOther, InsertOther },            kGuest, 1 },
+            { L"insert once saving works",        kDsk, { SavesFail, Write, InsertOther, SavesWork, InsertOther }, kOther, 1 },
         });
+    }
+
+
+
+    TEST_METHOD (ADeclinedInsert_IsAnInfobarWithTwoButtons)
+    {
+        DiskLossBench              bench (kDsk);
+        MountDiagnosis             diagnosis;
+        const MountedImageState  * state     = nullptr;
+        HRESULT                    hr        = S_OK;
+
+
+
+        bench.Do (SavesFail);
+        bench.Do (Write);
+
+        hr    = bench.rig.store.Mount (SharedImageRig::kSlot, SharedImageRig::kDrive, DiskLossBench::kOtherPath, diagnosis);
+        state = bench.rig.store.GetSharedState (SharedImageRig::kSlot, SharedImageRig::kDrive);
+
+        Assert::IsTrue   (FAILED (hr));
+        Assert::IsTrue   (diagnosis.failure == MountFailure::UnsavedWrites);
+        Assert::IsFalse  (diagnosis.ShouldReport(), L"the infobar is the report");
+        Assert::IsTrue   (state->GetQuestion().IsOpen());
+        Assert::IsFalse  (state->GetQuestion().IsBlocking());
+
+        Assert::AreEqual ((size_t) 1, bench.rig.questions.size());
+
+        const ChangePrompt  & prompt = bench.rig.questions.front();
+
+        Assert::IsTrue   (prompt.isInfobar);
+        Assert::AreEqual ((size_t) 3, prompt.answers.size());
+        Assert::AreEqual (std::wstring (L"Save as..."),      prompt.answers[0].label);
+        Assert::AreEqual (std::wstring (L"Discard changes"), prompt.answers[1].label);
+        Assert::IsTrue   (prompt.answers[prompt.safeAnswer].action == ChangeAction::Ignore);
+        Assert::IsTrue   (prompt.message.starts_with (L"\"Other.dsk\" wasn't inserted, since changes to \"Loader.dsk\" couldn't be saved: "), prompt.message.c_str());
+        Assert::IsTrue   (prompt.message.ends_with (L" Save that disk to a new file, or discard its changes to insert \"Other.dsk\"."), prompt.message.c_str());
+    }
+
+
+
+    //  The other disk's file is read before the changes are dropped.
+    TEST_METHOD (ADiscardForAFileThatIsGone_DropsNothing)
+    {
+        DiskLossBench  bench (kDsk);
+
+
+
+        for (BenchStep step : { SavesFail, Write, InsertOther })
+        {
+            bench.Do (step);
+        }
+
+        bench.rig.files.erase (DiskLossBench::kOtherPath);
+        bench.Do (Discard);
+
+        Assert::AreEqual (bench.rig.imagePath, bench.rig.store.GetSourcePath (SharedImageRig::kSlot, SharedImageRig::kDrive));
+        Assert::IsTrue   (bench.rig.store.GetImage (SharedImageRig::kSlot, SharedImageRig::kDrive)->IsDirty());
+    }
+
+
+
+    TEST_METHOD (AnInfobar_ClosesOnceItsDiskIsSavedOrGone)
+    {
+        const std::vector<std::vector<BenchStep>>  kEnds = { { SavesWork, MotorStop }, { SavesWork, Eject }, { SavesWork, InsertOther } };
+
+
+
+        for (const std::vector<BenchStep> & end : kEnds)
+        {
+            DiskLossBench              bench (kDsk);
+            const MountedImageState  * state  = bench.rig.store.GetSharedState (SharedImageRig::kSlot, SharedImageRig::kDrive);
+            int                        closed = 0;
+
+
+
+            bench.rig.store.SetQuestionOverSink ([&closed] (int, int) { closed++; });
+
+            for (BenchStep step : { SavesFail, Write, InsertOther })
+            {
+                bench.Do (step);
+            }
+
+            Assert::IsTrue   (state->GetQuestion().IsOpen());
+            Assert::AreEqual (0, closed);
+
+            for (BenchStep step : end)
+            {
+                bench.Do (step);
+            }
+
+            Assert::IsFalse (state->GetQuestion().IsOpen());
+            Assert::IsTrue  (closed > 0);
+
+            bench.rig.store.SetQuestionOverSink (nullptr);
+        }
     }
 
 
@@ -132,9 +230,11 @@ public:
     {
         DiskLossBench::RunRows (
         {
-            { L"reset",                           kDsk, { SavesFail, Write, Reset },                               kGuest, 1, RowMark::Owner },
-            { L"reset during a flux write",       kWoz, { SavesFail, OpenFluxWrite, Reset },                       kGuest, 1, RowMark::Owner },
+            { L"reset",                           kDsk, { SavesFail, Write, Reset },                               kGuest, 1 },
+            { L"reset during a flux write",       kWoz, { SavesFail, OpenFluxWrite, Reset },                       kGuest, 1 },
             { L"power cycle",                     kDsk, { SavesFail, Write, PowerCycle },                          kGuest, 1, RowMark::Owner },
+            { L"reset twice",                     kDsk, { SavesFail, Write, Reset, Reset },                        kGuest, 1 },
+            { L"reset, dismiss, reset",           kDsk, { SavesFail, Write, Reset, Dismiss, Reset },               kGuest, 1 },
             { L"power cycle, save as, eject",     kDsk, { SavesFail, Write, PowerCycle, SaveAs, Eject },           kEmpty, 1, RowMark::Owner },
             { L"shut down",                       kDsk, { SavesFail, Write, ShutDown, Eject },                     kEmpty, 0 },
         });
@@ -464,7 +564,7 @@ public:
               kDsk, { DeleteFile, Settle, OpenWrite, SaveAs, ShutDown, Eject },                                             kEmpty,   1 },
             { L"eject, save as, eject",      kDsk, { SavesFail, Write, Eject, OpenWrite, SaveAs, Eject },                   kEmpty,   1 },
             { L"insert another, dismiss, insert another",
-              kDsk, { SavesFail, Write, InsertOther, OpenWrite, Dismiss, InsertOther },                                     kGuest,   2, RowMark::Owner },
+              kDsk, { SavesFail, Write, InsertOther, OpenWrite, Dismiss, InsertOther },                                     kGuest,   2 },
         });
     }
 

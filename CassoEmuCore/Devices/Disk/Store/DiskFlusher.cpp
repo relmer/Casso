@@ -205,7 +205,7 @@ void DiskFlusher::ReportPreserveFailure (Entry & entry, BaySituation situation,
 
 
 
-    situation.isQuestionOpen = state.GetQuestion().IsOpen();
+    situation.isQuestionOpen = state.GetQuestion().IsBlocking();
     situation.isNews         = state.ShouldReportSaveFailure (string());
     step                     = BayPolicy::Decide (situation);
 
@@ -1067,7 +1067,7 @@ void DiskFlusher::NoteAnswers (BaySituation & situation, const MountedImageState
 
 
 
-    situation.isQuestionOpen   = state.GetQuestion().IsOpen();
+    situation.isQuestionOpen   = state.GetQuestion().IsBlocking();
     situation.question         = state.GetQuestion().kind;
     situation.isEjecting       = state.GetQuestion().isEjecting;
     situation.intent           = pending.seen ? pending.intent : ExternalChangeIntent::Unstated;
@@ -1459,6 +1459,11 @@ void DiskFlusher::RecordSave (Entry & entry, const SaveJob & job)
     entry.sharedState.SetOnlyInMemory (false);
     m_bays.MarkStatusChanged();
 
+    if (!entry.image->IsDirty())
+    {
+        m_questions.CloseOffer (entry);
+    }
+
     if (job.recorded.recorded)
     {
         entry.sharedState.SetIdentity (job.after);
@@ -1495,7 +1500,7 @@ void DiskFlusher::RecordSave (Entry & entry, const SaveJob & job)
 void DiskFlusher::PreserveAfterChange (Entry & entry, const shared_ptr<SaveJob> & job)
 {
     string    original      = entry.path;
-    bool      isAsked       = entry.sharedState.GetQuestion().IsOpen();
+    bool      isAsked       = entry.sharedState.GetQuestion().IsBlocking();
     string    preservedPath = entry.sharedState.GetPreservedPath();
     bool      isCaptured    = IsCaptureUsed (*job) && SUCCEEDED (job->hrSerialize) && !job->generations.empty();
     CopyDone  finish;
@@ -3176,7 +3181,7 @@ void DiskFlusher::FlushAllForClose (bool isCopyAllowed, std::vector<UnsavedDiskR
             const MountedImageState  & state   = entry.sharedState;
             UnsavedDiskReport          report  { entry.path, std::string() };
             HRESULT                    hr      = FlushEntry (entry, moment);
-            bool                       hasCopy = state.IsCopyUnreported() || (state.GetQuestion().IsOpen() && state.IsPreservedWritten());
+            bool                       hasCopy = state.IsCopyUnreported() || (state.GetQuestion().IsBlocking() && state.IsPreservedWritten());
 
 
 

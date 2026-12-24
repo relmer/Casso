@@ -144,6 +144,14 @@ struct BaySituation
     //  The answer to the question finishes an eject.
     bool                  isEjecting       = false;
 
+    //  The question is about an insert that was declined.
+    bool                  isInserting      = false;
+
+    //  For Insert, whether the image is the bay's file again, and whether the
+    //  user discarded the disk's changes for it.
+    bool                  isSameFile       = false;
+    bool                  isDiscarded      = false;
+
     //  An eject of the disk is in progress.
     bool                  isEjectStarted   = false;
 
@@ -220,6 +228,9 @@ enum class BayStep
     //  Drop the disk's changes and empty the drive.
     DiscardAndEject,
 
+    //  Insert the disk whose insert was declined, with no save of this one.
+    DiscardAndInsert,
+
     //  Eject once the open question has an answer.
     EjectWhenAnswered,
 
@@ -227,6 +238,11 @@ enum class BayStep
     AskVersion,
     AskLostFile,
     AskWhereToSave,
+
+    //  Put up the infobar about a disk that stays in the drive with its
+    //  changes. The second one can discard them for the declined insert.
+    OfferSave,
+    OfferSaveOrDiscard,
 
     //  Put up the file dialog that blocks.
     Rescue,

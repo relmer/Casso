@@ -97,7 +97,7 @@ public:
         {
             case Question::Version:      return { { Insert, L"insert" },   { Keep,    L"keep"    }, { Dismiss, L"dismiss" } };
             case Question::LostFile:     return { { SaveAs, L"save as" },  { Discard, L"discard" } };
-            case Question::InsertFailed: return { { SaveAs, L"save as" },  { Dismiss, L"dismiss" } };
+            case Question::InsertFailed: return { { SaveAs, L"save as" },  { Discard, L"discard" }, { Dismiss, L"dismiss" } };
             default:                     return { { SaveAs, L"save as" },  { Discard, L"discard" }, { Dismiss, L"dismiss" } };
         }
     }
@@ -106,7 +106,7 @@ public:
 
     //  What the drive has at the end. The disk can go from the drive with the
     //  question open when its writes can be saved. The answer then has no
-    //  question.
+    //  question. Discarding the changes for an insert inserts the other disk.
     static BenchDrive GetDrive (Question question, BenchStep event, BenchStep answer)
     {
         bool        isSaveFailure = question == Question::InsertFailed || question == Question::EjectFailed;
@@ -123,6 +123,10 @@ public:
         {
             drive = kOutside;
         }
+        else if (answer == Discard && !isEjecting && isSaveFailure)
+        {
+            drive = kOther;
+        }
         else if (answer == Discard || (answer == SaveAs && isEjecting))
         {
             drive = kEmpty;
@@ -130,23 +134,6 @@ public:
 
         return drive;
     }
-
-
-
-    static RowMark GetMark (Question question, BenchStep event)
-    {
-        RowMark  mark = RowMark::None;
-
-
-
-        if (question == Question::InsertFailed && event != Eject)
-        {
-            mark = RowMark::Owner;
-        }
-
-        return mark;
-    }
-
 
 
 
@@ -185,9 +172,9 @@ public:
                 row.disk      = state.disk;
                 row.steps     = GetSteps (question, state);
                 row.drive     = GetDrive (question, event, answer);
-                row.questions = 1;
 
-                row.mark      = GetMark (question, event);
+                //  An eject's dialog replaces the infobar about the insert.
+                row.questions = (question == Question::InsertFailed && event == Eject) ? 2 : 1;
                 row.steps.push_back (event == Write ? state.later : event);
                 row.steps.push_back (answer);
                 row.steps.push_back (EndWrite);

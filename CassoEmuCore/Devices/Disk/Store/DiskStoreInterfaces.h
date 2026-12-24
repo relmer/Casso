@@ -36,7 +36,8 @@ public:
 
 //  Takes a disk out of a bay, or swaps the image in it for one loaded from
 //  new bytes. Eject's done function runs once the bay is empty or the eject
-//  is declined, and may be null. MountExternallyModifiedDisk records
+//  is declined, and may be null. InsertAfterDiscard inserts the file that the
+//  user discarded the disk's changes for. MountExternallyModifiedDisk sets
 //  `identity` as the file's, so the swap does not read as another change.
 class IBayLifecycle
 {
@@ -47,6 +48,7 @@ public:
 
     virtual void     Eject                       (int slot, int drive, EjectDone done) = 0;
     virtual void     EjectLostImage              (int slot, int drive)                 = 0;
+    virtual void     InsertAfterDiscard          (int slot, int drive, const string & path) = 0;
     virtual HRESULT  MountExternallyModifiedDisk (int slot, int drive, const vector<Byte> & bytes,
                                                   const ImageIdentity & identity)      = 0;
 };

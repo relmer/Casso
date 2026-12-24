@@ -35,6 +35,8 @@ struct DiskStoreHooks
     using RescueSink     = std::function<bool (const string & imagePath, string & outPath)>;
     using BayChangeSink  = std::function<void (int slot, int drive, BayChange change)>;
     using BayMovedSink   = std::function<void (int slot, int drive, const string & path)>;
+    using QuestionOver   = std::function<void (int slot, int drive)>;
+    using InsertSink     = std::function<void (int slot, int drive, const string & path)>;
     using DriveWriting   = std::function<bool (int slot, int drive)>;
     using DecisionSink   = std::function<void (const string & path, ChangeAction action,
                                                bool guestCopyPreserved, const string & preservedPath)>;
@@ -119,6 +121,15 @@ struct DiskStoreHooks
     //  Null means nothing can answer, and a change that needs an answer stays
     //  pending rather than resolving itself by default.
     AskSink                    askSink;
+
+    //  An infobar about the drive is over with no answer to it: the disk was
+    //  saved or is out of the drive.
+    QuestionOver               questionOverSink;
+
+    //  Inserts a disk after the user discarded the changes that its insert was
+    //  declined for, with the reports of any insert. The store mounts it when
+    //  this is null.
+    InsertSink                 insertSink;
 
     //  Asking where to put a disk, and not returning until it is answered.
     //

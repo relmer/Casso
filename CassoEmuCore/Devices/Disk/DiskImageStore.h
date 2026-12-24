@@ -263,6 +263,8 @@ public:
     void                        SetRescueSink             (DiskStoreHooks::RescueSink sink);
     void                        SetBayChangeSink          (DiskStoreHooks::BayChangeSink sink);
     void                        SetBayMovedSink           (DiskStoreHooks::BayMovedSink sink);
+    void                        SetQuestionOverSink       (DiskStoreHooks::QuestionOver sink);
+    void                        SetInsertSink             (DiskStoreHooks::InsertSink sink);
     void                        SetDriveWriting           (DiskStoreHooks::DriveWriting isDriveWriting);
     void                        SetDecisionSink           (DiskStoreHooks::DecisionSink sink);
     void                        SetClock                  (std::function<int64_t ()> clock);
@@ -277,6 +279,7 @@ private:
     HRESULT                     RepointBayToFile            (int slot, int drive, const string & newPath,
                                                              const ImageIdentity & identity) override;
     void                        EjectLostImage              (int slot, int drive) override;
+    void                        InsertAfterDiscard          (int slot, int drive, const string & path) override;
     HRESULT                     MountExternallyModifiedDisk (int slot, int drive, const vector<Byte> & bytes);
     HRESULT                     MountExternallyModifiedDisk (int slot, int drive, const vector<Byte> & bytes,
                                                              const ImageIdentity & identity) override;
@@ -308,6 +311,6 @@ private:
     ExternalChangeMonitor       m_changeMonitor  { m_bays, m_hooks, m_files, m_flusher, m_changeInbox, m_questions, m_changeActions, *this, m_writeEnds };
     BayWatchRegistry            m_watches        { m_bays, m_hooks, m_changeMonitor };
     RetainedMedia               m_media          { m_bays, m_watches, *this };
-    DiskMounter                 m_mounter        { m_bays, m_hooks, m_files, m_flusher, m_salvager, m_watches, m_media, m_changeMonitor, *this, *this, m_writeEnds };
+    DiskMounter                 m_mounter        { m_bays, m_hooks, m_files, m_flusher, m_salvager, m_watches, m_media, m_changeMonitor, *this, *this, m_writeEnds, m_questions };
     string                      m_emptyPath;
 };

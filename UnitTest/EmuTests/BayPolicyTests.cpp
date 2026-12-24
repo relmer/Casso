@@ -465,6 +465,50 @@ public:
 
 
 
+    //  Only an insert of another disk can discard the changes, and only when a
+    //  save was tried.
+    TEST_METHOD (AnInsertOverADiskThatCannotBeSaved)
+    {
+        BaySituation  situation;
+
+
+
+        situation.event   = BayEvent::Insert;
+        situation.save    = kFailed;
+        situation.isDirty = true;
+
+        Check (L"another disk", situation, BayStep::OfferSaveOrDiscard);
+
+        situation.isNews = false;
+        Check (L"another disk, failure reported", situation, BayStep::OfferSaveOrDiscard);
+
+        situation.isSameFile = true;
+        Check (L"the same file, failure reported", situation, Fail);
+
+        situation.isNews = true;
+        Check (L"the same file", situation, BayStep::OfferSave);
+
+        situation.canAsk = false;
+        Check (L"nothing can ask", situation, Fail);
+
+        situation.isDiscarded = true;
+        Check (L"changes discarded", situation, Release);
+
+        situation             = BaySituation();
+        situation.event       = BayEvent::Answer;
+        situation.question    = kFailure;
+        situation.answer      = kDiscard;
+        situation.isInserting = true;
+        situation.isDirty     = true;
+        Check (L"discard for the insert", situation, BayStep::DiscardAndInsert);
+
+        situation.answer = kDismiss;
+        Check (L"dismiss", situation, Done);
+    }
+
+
+
+
     TEST_METHOD (AnAnswer)
     {
         struct Row
