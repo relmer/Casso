@@ -4600,6 +4600,8 @@ either again.
 - **FR-464**: A state saved in the middle of a disk transfer MUST load: a SCSI
   command of up to 65,535 blocks, a ProFile transfer or reset at any point, and
   a Disk II write to a flux track that has run for any number of turns.
+- **FR-465**: A machine built to draw or replay history MUST NOT attach a disk
+  image file, so the running machine can attach it.
 
 ### Key Entities
 

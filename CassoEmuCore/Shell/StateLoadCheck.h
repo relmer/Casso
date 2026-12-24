@@ -30,8 +30,6 @@ public:
     static HRESULT  Run (const MachineConfig & config, const MachineStateContents & contents, const MachineHost * running, MachineStateError & outError);
 
 private:
-    static MachineConfig         RemoveImages  (const MachineConfig & config);
-    static void                  RemoveImages  (std::vector<struct PortConfig> & ports);
     static MachineStateContents  RemoveFiles   (const MachineStateContents & contents);
     static HRESULT               Load          (MachineHost & machine, const MachineStateContents & contents, MachineStateError & outError);
 };

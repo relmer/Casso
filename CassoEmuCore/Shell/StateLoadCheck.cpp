@@ -33,7 +33,7 @@ HRESULT StateLoadCheck::Run (
     MachineStateError           & outError)
 {
     HRESULT                          hr       = S_OK;
-    MachineConfig                    built    = RemoveImages (config);
+    MachineConfig                    built    = config;
     MemoryImageFileIo                noFiles  { std::string(), {} };
     std::unique_ptr<MachineHost>     machine  = std::make_unique<MachineHost>();
     MachineBuildServices             services;
@@ -48,6 +48,9 @@ HRESULT StateLoadCheck::Run (
         hr = MachineStateFile::Check (*running, contents, outError);
         CHR (hr);
     }
+
+    //  Only one drive in the process can have an image file attached.
+    built.RemoveDiskImages();
 
     machine->SetPrng               (std::make_unique<Prng> (HeadlessMachineFactory::kDefaultSeed));
     machine->SetVideoTiming        (std::make_unique<VideoTiming>());
@@ -113,53 +116,6 @@ HRESULT StateLoadCheck::Load (
 
 Error:
     return hr;
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  StateLoadCheck::RemoveImages
-//
-//  The config with an empty drive in place of each disk image.
-//
-////////////////////////////////////////////////////////////////////////////////
-
-MachineConfig StateLoadCheck::RemoveImages (const MachineConfig & config)
-{
-    MachineConfig  result = config;
-
-
-
-    RemoveImages (result.ports);
-
-    for (SlotConfig & slot : result.slots)
-    {
-        RemoveImages (slot.ports);
-    }
-
-    return result;
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  StateLoadCheck::RemoveImages
-//
-////////////////////////////////////////////////////////////////////////////////
-
-void StateLoadCheck::RemoveImages (std::vector<PortConfig> & ports)
-{
-    for (PortConfig & port : ports)
-    {
-        port.image.clear();
-        RemoveImages (port.chain);
-    }
 }
 
 

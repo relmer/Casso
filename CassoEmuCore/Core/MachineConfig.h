@@ -488,6 +488,12 @@ struct MachineConfig
     }
 
 
+    // Empties every hard disk and 3.5-inch drive the config lists. A second
+    // machine built from the running machine's config calls this, because only
+    // one drive in the process can have an image attached.
+    void  RemoveDiskImages ();
+
+
     // How many drive units are attached to the machine's main Disk ][ card
     // (GetDiskIiSlot), and 0 when no enabled slot has one.
     //

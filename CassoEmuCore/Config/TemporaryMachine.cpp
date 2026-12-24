@@ -29,12 +29,7 @@ MachineConfig TemporaryMachine::MakeCopy (const MachineConfig & saved)
     copy.isTemporary = true;
     copy.savedCards  = MachineCards::Write (saved);
 
-    RemoveImages (copy.ports);
-
-    for (SlotConfig & slot : copy.slots)
-    {
-        RemoveImages (slot.ports);
-    }
+    copy.RemoveDiskImages();
 
     return copy;
 }
@@ -119,25 +114,6 @@ void TemporaryMachine::CompleteRebuild (
                 slot = entry;
             }
         }
-    }
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  TemporaryMachine::RemoveImages
-//
-////////////////////////////////////////////////////////////////////////////////
-
-void TemporaryMachine::RemoveImages (std::vector<PortConfig> & ports)
-{
-    for (PortConfig & port : ports)
-    {
-        port.image.clear();
-        RemoveImages (port.chain);
     }
 }
 

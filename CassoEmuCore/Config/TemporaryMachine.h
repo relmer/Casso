@@ -35,7 +35,6 @@ public:
     static void           CompleteRebuild  (const MachineConfig & running, const std::string & settingsCards, MachineConfig & ioConfig);
 
 private:
-    static void         RemoveImages  (std::vector<PortConfig> & ports);
     static void         RemoveImages  (const std::string & savedCards, const std::string & runningCards, std::vector<PortConfig> & ports);
     static std::string  WriteSlot     (const struct SlotConfig & slot);
 };
