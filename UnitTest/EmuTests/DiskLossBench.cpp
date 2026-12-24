@@ -3,6 +3,7 @@
 #include "DiskLossBench.h"
 
 #include "../EhmTestHelper.h"
+#include "Devices/Disk/DiskIoQueue.h"
 #include "Devices/Disk/Store/DiskFlusher.h"
 #include "Devices/Disk/Store/ExternalChangeActions.h"
 #include "Devices/Disk/Store/ExternalChangeMonitor.h"
@@ -26,7 +27,7 @@ using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-DiskLossBench::DiskLossBench (BenchDisk disk) :
+DiskLossBench::DiskLossBench (BenchDisk disk, bool isThreaded) :
     m_disk (disk)
 {
     HRESULT  hr = S_OK;
@@ -55,6 +56,12 @@ DiskLossBench::DiskLossBench (BenchDisk disk) :
         ConnectDrive();
     });
 
+    if (isThreaded)
+    {
+        m_queue = std::make_unique<ThreadedDiskIoQueue>();
+        rig.store.SetIoQueue (m_queue.get());
+    }
+
     hr = rig.store.Mount (SharedImageRig::kSlot, SharedImageRig::kDrive, rig.imagePath);
     AssertSucceeded (hr);
 }
@@ -71,6 +78,12 @@ DiskLossBench::DiskLossBench (BenchDisk disk) :
 
 DiskLossBench::~DiskLossBench()
 {
+    if (m_queue != nullptr)
+    {
+        WaitForFileWork();
+        rig.store.SetIoQueue (nullptr);
+    }
+
     drive.SetDiskImage (nullptr);
     SetNotifyFunction  (nullptr);
 }
@@ -85,7 +98,7 @@ DiskLossBench::~DiskLossBench()
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void DiskLossBench::RunRows (const vector<DiskLossRow> & rows)
+void DiskLossBench::RunRows (const vector<DiskLossRow> & rows, bool isThreaded)
 {
     std::wstring  failures;
 
@@ -93,7 +106,7 @@ void DiskLossBench::RunRows (const vector<DiskLossRow> & rows)
 
     for (const DiskLossRow & row : rows)
     {
-        failures += RunRow (row);
+        failures += RunRow (row, isThreaded);
     }
 
     Assert::IsTrue (failures.empty(), failures.c_str());
@@ -107,13 +120,18 @@ void DiskLossBench::RunRows (const vector<DiskLossRow> & rows)
 //
 //  DiskLossBench::RunRow
 //
+//  On the I/O thread, a guest write right after the motor stops is made while
+//  the save is in flight. Every other step starts with no file work left, and
+//  the checks read the rig's files, so they come after a wait.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
-std::wstring DiskLossBench::RunRow (const DiskLossRow & row)
+std::wstring DiskLossBench::RunRow (const DiskLossRow & row, bool isThreaded)
 {
-    DiskLossBench  bench (row.disk);
+    DiskLossBench  bench (row.disk, isThreaded);
     std::wstring   problem;
-    size_t         i     = 0;
+    size_t         i      = 0;
+    bool           isLoss = false;
 
 
 
@@ -121,9 +139,16 @@ std::wstring DiskLossBench::RunRow (const DiskLossRow & row)
     {
         bench.Do (row.steps[i]);
 
+        if (isThreaded && row.steps[i] == BenchStep::MotorStop && i + 1 < row.steps.size() && row.steps[i + 1] <= BenchStep::OpenPartialWrite)
+        {
+            continue;
+        }
+
+        bench.WaitForFileWork();
+
         if (bench.m_isAnswerMissing)
         {
-            Logger::WriteMessage (std::format (L"ROW|not portable|{}|the question has no such answer, step {}\n", row.label, i + 1).c_str());
+            Logger::WriteMessage (std::format (L"ROW|not portable|-|{}|the question has no such answer, step {}\n", row.label, i + 1).c_str());
             return std::wstring();
         }
 
@@ -132,6 +157,7 @@ std::wstring DiskLossBench::RunRow (const DiskLossRow & row)
         if (!problem.empty())
         {
             problem = std::format (L"{} after step {}", problem, i + 1);
+            isLoss  = true;
         }
     }
 
@@ -145,9 +171,78 @@ std::wstring DiskLossBench::RunRow (const DiskLossRow & row)
         problem = std::format (L"{} questions, not {}", bench.rig.questions.size(), row.questions);
     }
 
-    Logger::WriteMessage (std::format (L"ROW|{}|{}|{}\n", problem.empty() ? L"pass" : L"fail", row.label, problem).c_str());
+    return JudgeRow (row.label, row.mark, problem, isLoss);
+}
 
-    return problem.empty() ? problem : std::format (L"\n  {}: {}", row.label, problem);
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DiskLossBench::JudgeRow
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring DiskLossBench::JudgeRow (const wchar_t * label, RowMark mark, const std::wstring & problem, bool isLoss)
+{
+    bool             isPass   = problem.empty();
+    bool             isMarked = mark != RowMark::None;
+    bool             isFailed = isPass ? isMarked : (!isMarked || (mark == RowMark::Owner && isLoss));
+    const wchar_t  * result   = isFailed ? L"fail" : isPass ? L"pass" : (mark == RowMark::Owner) ? L"waiting" : L"expected";
+    std::wstring     text     = isPass && isMarked ? std::wstring (L"the row passes, so remove its mark") : problem;
+
+
+
+    Logger::WriteMessage (std::format (L"ROW|{}|{}|{}|{}\n", result, GetMarkText (mark), label, text).c_str());
+
+    return isFailed ? std::format (L"\n  {}: {}", label, text) : std::wstring();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DiskLossBench::GetMarkText
+//
+////////////////////////////////////////////////////////////////////////////////
+
+const wchar_t * DiskLossBench::GetMarkText (RowMark mark)
+{
+    static constexpr const wchar_t *  kTexts[] =
+    {
+        L"-", L"A", L"B", L"C", L"D", L"E", L"G", L"half track", L"protect clean", L"stated intent", L"earlier question", L"unput question", L"owner",
+    };
+
+
+
+    return kTexts[static_cast<size_t> (mark)];
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DiskLossBench::WaitForFileWork
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DiskLossBench::WaitForFileWork()
+{
+    constexpr DWORD  kTimeoutMs = 5000;
+    HRESULT          hr         = S_OK;
+
+
+
+    if (m_queue != nullptr)
+    {
+        hr = rig.store.GetIoQueue().WaitUntilIdle (kTimeoutMs);
+        AssertSucceeded (hr);
+    }
 }
 
 

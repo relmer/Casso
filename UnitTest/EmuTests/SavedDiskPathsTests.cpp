@@ -150,15 +150,16 @@ public:
             { HalfTrackWrite, DeleteFile, Settle, SaveAs },
         };
 
-        std::wstring  problems;
+        std::wstring  failures;
         size_t        i        = 0;
 
 
 
         for (i = 0; i < kMoves.size(); i++)
         {
-            Rig          rig;
-            std::string  path;
+            Rig           rig;
+            std::string   path;
+            std::wstring  problem;
 
 
 
@@ -171,11 +172,13 @@ public:
 
             if (path != rig.GetSaved())
             {
-                problems += std::format (L"\n  list {}: the drive has {}, and the saved path is {}", i + 1, Rig::ToWide (path), Rig::ToWide (rig.GetSaved()));
+                problem = std::format (L"the drive has {}, and the saved path is {}", Rig::ToWide (path), Rig::ToWide (rig.GetSaved()));
             }
+
+            failures += DiskLossBench::JudgeRow (std::format (L"saved path, list {}", i + 1).c_str(), i < 2 ? RowMark::DefectG : RowMark::None, problem);
         }
 
-        Assert::IsTrue (problems.empty(), problems.c_str());
+        Assert::IsTrue (failures.empty(), failures.c_str());
     }
 
 

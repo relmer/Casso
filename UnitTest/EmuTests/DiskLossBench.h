@@ -3,6 +3,7 @@
 #include "Pch.h"
 
 #include "Devices/Disk/DiskImage.h"
+#include "Devices/Disk/IDiskIoQueue.h"
 #include "Machines/Apple2/Common/Disk2NibbleEngine.h"
 #include "SharedImageRig.h"
 
@@ -94,6 +95,56 @@ enum class BenchDrive
 
 
 
+//  A row that is expected to fail, and why. The bench reports a marked row
+//  that passes, so its mark is removed with the fix.
+enum class RowMark
+{
+    None,
+
+    //  The disk is taken out of the drive in the middle of a guest write.
+    DefectA,
+
+    //  A save in the middle of a sector has half of it.
+    DefectB,
+
+    //  Write protection is turned on in the middle of a guest write.
+    DefectC,
+
+    //  A half track write is dropped.
+    DefectD,
+
+    //  Save as writes over the file of the disk in the other drive.
+    DefectE,
+
+    //  The path saved for the next launch is out of date.
+    DefectG,
+
+    //  An answer saves a half track to a .dsk, which has no place for it.
+    HalfTrack,
+
+    //  Write protecting a disk with no writes doesn't find that its file
+    //  changed.
+    ProtectClean,
+
+    //  A save finds the change before the stated reload or restart.
+    StatedIntent,
+
+    //  An answer to an earlier question is applied to a later one.
+    EarlierQuestion,
+
+    //  A question that nobody got is not put again.
+    UnputQuestion,
+
+    //  Waiting for the owner: whether an insert, a reset or a power cycle
+    //  over a disk that can't be saved is a question or a decline. A lost
+    //  write fails the row.
+    Owner,
+};
+
+
+
+
+
 struct DiskLossRow
 {
     const wchar_t      *  label     = L"";
@@ -101,6 +152,7 @@ struct DiskLossRow
     vector<BenchStep>     steps;
     BenchDrive            drive     = BenchDrive::GuestDisk;
     size_t                questions = 0;
+    RowMark               mark      = RowMark::None;
 };
 
 
@@ -122,16 +174,24 @@ class DiskLossBench
 public:
     static constexpr const char *  kOtherPath = "C:\\work\\Other.dsk";
 
-    explicit DiskLossBench (BenchDisk disk);
+    //  With `isThreaded`, the store's file work runs on its I/O thread.
+    explicit DiskLossBench (BenchDisk disk, bool isThreaded = false);
     ~DiskLossBench         ();
 
-    //  Fails with every row that does not end as it should. The result of each
-    //  row goes to the test log. A row with an answer that the open question
-    //  does not have is not portable to this store, and does not fail.
-    static void          RunRows              (const vector<DiskLossRow> & rows);
-    static std::wstring  RunRow               (const DiskLossRow & row);
+    //  Fails with every row that does not end as it should, and with every
+    //  marked row that does. The result of each row goes to the test log. A
+    //  row with an answer that the open question does not have is not portable
+    //  to this store, and does not fail.
+    static void          RunRows              (const vector<DiskLossRow> & rows, bool isThreaded = false);
+    static std::wstring  RunRow               (const DiskLossRow & row, bool isThreaded = false);
+
+    //  The failure text for a row's problem, or an empty string.
+    static std::wstring  JudgeRow             (const wchar_t * label, RowMark mark, const std::wstring & problem, bool isLoss = false);
 
     void                 Do                   (BenchStep step);
+
+    //  Runs the completions of the store's file work until none is left.
+    void                 WaitForFileWork      ();
 
     //  What is wrong, or an empty string.
     std::wstring         FindLoss             ();
@@ -167,6 +227,8 @@ private:
         unique_ptr<DiskImage>  image;
     };
 
+    static const wchar_t * GetMarkText (RowMark mark);
+
     static vector<Byte>  MakeDisk        (BenchDisk disk, Byte fill);
     static DiskFormat    GetFormat       (const std::string & path);
     static vector<Byte>  GetTrackData    (const DiskImage & image, int quarterTrack);
@@ -183,6 +245,7 @@ private:
     void                 ConnectDrive    ();
     const DiskImage    & GetDecoded      (const std::string & path, const vector<Byte> & bytes);
 
+    std::unique_ptr<IDiskIoQueue>                 m_queue;
     BenchDisk                                     m_disk;
     vector<GuestWrite>                            m_writes;
     int                                           m_writeCount  = 0;

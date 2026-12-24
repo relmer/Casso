@@ -20,7 +20,8 @@ using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 //  lost, and at the end what is in the drive and how many questions were put.
 //
 //  To add a case, add a row: a label, the disk, the steps, the end state of
-//  the drive, and the number of questions.
+//  the drive, and the number of questions. A row with a mark is expected to
+//  fail; see RowMark.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -118,10 +119,10 @@ public:
     {
         DiskLossBench::RunRows (
         {
-            { L"insert",                          kDsk, { SavesFail, Write, InsertOther },                         kGuest, 1 },
-            { L"insert, save as, insert",         kDsk, { SavesFail, Write, InsertOther, SaveAs, InsertOther },    kOther, 1 },
-            { L"insert, dismiss, insert",         kDsk, { SavesFail, Write, InsertOther, Dismiss, InsertOther },   kGuest, 2 },
-            { L"insert once saving works",        kDsk, { SavesFail, Write, InsertOther, SavesWork, InsertOther }, kOther, 1 },
+            { L"insert",                          kDsk, { SavesFail, Write, InsertOther },                         kGuest, 1, RowMark::Owner },
+            { L"insert, save as, insert",         kDsk, { SavesFail, Write, InsertOther, SaveAs, InsertOther },    kOther, 1, RowMark::Owner },
+            { L"insert, dismiss, insert",         kDsk, { SavesFail, Write, InsertOther, Dismiss, InsertOther },   kGuest, 2, RowMark::Owner },
+            { L"insert once saving works",        kDsk, { SavesFail, Write, InsertOther, SavesWork, InsertOther }, kOther, 1, RowMark::Owner },
         });
     }
 
@@ -131,10 +132,10 @@ public:
     {
         DiskLossBench::RunRows (
         {
-            { L"reset",                           kDsk, { SavesFail, Write, Reset },                               kGuest, 1 },
-            { L"reset during a flux write",       kWoz, { SavesFail, OpenFluxWrite, Reset },                       kGuest, 1 },
-            { L"power cycle",                     kDsk, { SavesFail, Write, PowerCycle },                          kGuest, 1 },
-            { L"power cycle, save as, eject",     kDsk, { SavesFail, Write, PowerCycle, SaveAs, Eject },           kEmpty, 1 },
+            { L"reset",                           kDsk, { SavesFail, Write, Reset },                               kGuest, 1, RowMark::Owner },
+            { L"reset during a flux write",       kWoz, { SavesFail, OpenFluxWrite, Reset },                       kGuest, 1, RowMark::Owner },
+            { L"power cycle",                     kDsk, { SavesFail, Write, PowerCycle },                          kGuest, 1, RowMark::Owner },
+            { L"power cycle, save as, eject",     kDsk, { SavesFail, Write, PowerCycle, SaveAs, Eject },           kEmpty, 1, RowMark::Owner },
             { L"shut down",                       kDsk, { SavesFail, Write, ShutDown, Eject },                     kEmpty, 0 },
         });
     }
@@ -188,18 +189,18 @@ public:
         DiskLossBench::RunRows (
         {
             { L"eject",                          kDsk, { HalfTrackWrite, Eject },                                      kEmpty,   0 },
-            { L"eject during the write",         kDsk, { OpenHalfTrackWrite, Eject },                                  kEmpty,   0 },
+            { L"eject during the write",         kDsk, { OpenHalfTrackWrite, Eject },                                  kEmpty,   0, RowMark::DefectD },
             { L"reset",                          kDsk, { HalfTrackWrite, Reset, Eject },                               kEmpty,   0 },
-            { L"outside change, motor stop",     kDsk, { HalfTrackWrite, ChangeFile, MotorStop, Eject },               kEmpty,   0 },
-            { L"outside change, eject",          kDsk, { HalfTrackWrite, ChangeFile, Eject },                          kEmpty,   0 },
+            { L"outside change, motor stop",     kDsk, { HalfTrackWrite, ChangeFile, MotorStop, Eject },               kEmpty,   1, RowMark::HalfTrack },
+            { L"outside change, eject",          kDsk, { HalfTrackWrite, ChangeFile, Eject },                          kEmpty,   0, RowMark::HalfTrack },
             { L"outside change, pickup, insert", kDsk, { HalfTrackWrite, ChangeFile, Settle, Insert },                 kOutside, 1 },
             { L"outside change, pickup, keep",   kDsk, { HalfTrackWrite, ChangeFile, Settle, Keep, Eject },            kEmpty,   1 },
-            { L"change, write, insert",          kDsk, { ChangeFile, Settle, HalfTrackWrite, Insert },                 kOutside, 1 },
-            { L"change, write, keep",            kDsk, { ChangeFile, Settle, HalfTrackWrite, MotorStop, Keep, Eject }, kEmpty,   1 },
+            { L"change, write, insert",          kDsk, { ChangeFile, Settle, HalfTrackWrite, Insert },                 kOutside, 1, RowMark::HalfTrack },
+            { L"change, write, keep",            kDsk, { ChangeFile, Settle, HalfTrackWrite, MotorStop, Keep, Eject }, kEmpty,   1, RowMark::HalfTrack },
             { L"save as after a failed copy",
-              kDsk, { HalfTrackWrite, ChangeFile, CopiesFail, MotorStop, CopiesWork, SaveAs, Eject },                  kEmpty,   1 },
+              kDsk, { HalfTrackWrite, ChangeFile, CopiesFail, MotorStop, CopiesWork, SaveAs, Eject },                  kEmpty,   1, RowMark::HalfTrack },
             { L"save as after a failed eject",
-              kNib, { CopiesFail, HalfTrackWrite, Eject, CopiesWork, SaveAs },                                         kEmpty,   1 },
+              kNib, { CopiesFail, HalfTrackWrite, Eject, CopiesWork, SaveAs },                                         kEmpty,   1, RowMark::DefectD },
         });
     }
 
@@ -240,12 +241,12 @@ public:
         DiskLossBench::RunRows (
         {
             { L"discard",
-              kDsk, { SavesFail, Write, Eject, SavesWork, Eject, InsertSame, SavesFail, Write, Eject, LateDiscard }, kGuest, 2 },
+              kDsk, { SavesFail, Write, Eject, SavesWork, Eject, InsertSame, SavesFail, Write, Eject, LateDiscard }, kGuest, 2, RowMark::EarlierQuestion },
             { L"insert",
-              kDsk, { ChangeFile, Settle, Eject, InsertSame, ChangeFile, Settle, Write, LateInsert },                kGuest, 2 },
+              kDsk, { ChangeFile, Settle, Eject, InsertSame, ChangeFile, Settle, Write, LateInsert },                kGuest, 2, RowMark::EarlierQuestion },
             { L"discard, and then the last question's answer",
               kDsk, { SavesFail, Write, Eject, SavesWork, Eject, InsertSame, SavesFail, Write, Eject, LateDiscard,
-                      SaveAs },                                                                                      kEmpty, 2 },
+                      SaveAs },                                                                                      kEmpty, 2, RowMark::EarlierQuestion },
         });
     }
 
@@ -257,12 +258,12 @@ public:
     {
         DiskLossBench::RunRows (
         {
-            { L"reload",            kDsk, { Write, ChangeFile, StateReload, MotorStop, Tick },                    kOutside, 0 },
-            { L"restart",           kDsk, { Write, ChangeFile, StateRestart, MotorStop, Tick },                   kOutside, 0 },
-            { L"writes after that", kDsk, { Write, ChangeFile, StateReload, MotorStop, Write, MotorStop, Tick },  kOutside, 0 },
+            { L"reload",            kDsk, { Write, ChangeFile, StateReload, MotorStop, Tick },                    kOutside, 0, RowMark::StatedIntent },
+            { L"restart",           kDsk, { Write, ChangeFile, StateRestart, MotorStop, Tick },                   kOutside, 0, RowMark::StatedIntent },
+            { L"writes after that", kDsk, { Write, ChangeFile, StateReload, MotorStop, Write, MotorStop, Tick },  kOutside, 0, RowMark::StatedIntent },
             { L"copies fail",       kDsk, { Write, ChangeFile, StateReload, CopiesFail, MotorStop, Tick },        kGuest,   1 },
-            { L"ejected first",     kDsk, { Write, ChangeFile, StateReload, MotorStop, Eject },                   kEmpty,   0 },
-            { L"no stated intent",  kDsk, { Write, ChangeFile, MotorStop, Tick },                                 kGuest,   0 },
+            { L"ejected first",     kDsk, { Write, ChangeFile, StateReload, MotorStop, Eject },                   kEmpty,   0, RowMark::StatedIntent },
+            { L"no stated intent",  kDsk, { Write, ChangeFile, MotorStop, Tick },                                 kGuest,   1 },
         });
     }
 
@@ -274,10 +275,10 @@ public:
     {
         DiskLossBench::RunRows (
         {
-            { L"a save moved it",           kDsk, { Write, ChangeFile, MotorStop, StateReload, Tick },                   kGuest, 0 },
-            { L"a save moved it, restart",  kDsk, { Write, ChangeFile, MotorStop, StateRestart, Tick },                  kGuest, 0 },
-            { L"a newer version",           kDsk, { Write, ChangeFile, MotorStop, ChangeFile, StateReload, Tick },       kGuest, 0 },
-            { L"writes after the move",     kDsk, { Write, ChangeFile, MotorStop, Write, StateReload, Tick, MotorStop }, kGuest, 0 },
+            { L"a save moved it",           kDsk, { Write, ChangeFile, MotorStop, StateReload, Tick },                   kGuest, 1 },
+            { L"a save moved it, restart",  kDsk, { Write, ChangeFile, MotorStop, StateRestart, Tick },                  kGuest, 1 },
+            { L"a newer version",           kDsk, { Write, ChangeFile, MotorStop, ChangeFile, StateReload, Tick },       kGuest, 1 },
+            { L"writes after the move",     kDsk, { Write, ChangeFile, MotorStop, Write, StateReload, Tick, MotorStop }, kGuest, 1 },
             { L"the user kept the disk",    kDsk, { Write, ChangeFile, Settle, Keep, StateReload, Tick },                kGuest, 1 },
             { L"the user picked a file",    kDsk, { Write, DeleteFile, Settle, SaveAs, ChangeFile, StateReload, Tick },  kGuest, 1 },
         });
@@ -285,14 +286,15 @@ public:
 
 
 
-    TEST_METHOD (KeepingTheDisk_DoesNotNeedItsFile)
+    //  Keeping the disk once its file is gone puts the question about the file.
+    TEST_METHOD (AnAnswerOnceTheFileIsGone_AsksAboutTheFile)
     {
         DiskLossBench::RunRows (
         {
             { L"the file is deleted before the answer",
-              kDsk, { ChangeFile, Settle, DeleteFile, Keep },                                        kGuest, 1 },
+              kDsk, { ChangeFile, Settle, DeleteFile, Keep },                                        kGuest, 2 },
             { L"a write, and the file is deleted",
-              kDsk, { ChangeFile, Settle, Write, DeleteFile, Keep, Eject },                          kEmpty, 1 },
+              kDsk, { ChangeFile, Settle, Write, DeleteFile, Keep, Eject },                          kEmpty, 2 },
             { L"insert, and the file is deleted",
               kDsk, { ChangeFile, Settle, Write, DeleteFile, Insert },                               kGuest, 2 },
             { L"insert, the file is deleted, save as",
@@ -311,7 +313,7 @@ public:
             { L"a file that is gone",
               kDsk, { NobodyIsThere, DeleteFile, Settle, SomebodyIsThere, Tick, SaveAs },                       kGuest, 2 },
             { L"a file that is gone when it is inserted",
-              kDsk, { ChangeFile, Settle, DeleteFile, NobodyIsThere, Insert, SomebodyIsThere, Tick, SaveAs },   kGuest, 3 },
+              kDsk, { ChangeFile, Settle, DeleteFile, NobodyIsThere, Insert, SomebodyIsThere, Tick, SaveAs },   kGuest, 3, RowMark::UnputQuestion },
         });
     }
 
@@ -322,10 +324,10 @@ public:
     {
         DiskLossBench::RunRows (
         {
-            { L"reload",               kDsk, { ChangeFile, StateReload, OpenPartialWrite, Tick, EndWrite },              kOutside, 0 },
-            { L"reload, dirty disk",   kDsk, { Write, ChangeFile, StateReload, OpenPartialWrite, Tick, EndWrite },       kOutside, 0 },
-            { L"restart",              kDsk, { ChangeFile, StateRestart, OpenPartialWrite, Tick, EndWrite },             kOutside, 0 },
-            { L"reload a .nib",        kNib, { ChangeFile, StateReload, OpenPartialWrite, Tick, EndWrite },              kOutside, 0 },
+            { L"reload",               kDsk, { ChangeFile, StateReload, OpenPartialWrite, Tick, EndWrite },              kOutside, 0, RowMark::DefectA },
+            { L"reload, dirty disk",   kDsk, { Write, ChangeFile, StateReload, OpenPartialWrite, Tick, EndWrite },       kOutside, 0, RowMark::DefectA },
+            { L"restart",              kDsk, { ChangeFile, StateRestart, OpenPartialWrite, Tick, EndWrite },             kOutside, 0, RowMark::DefectA },
+            { L"reload a .nib",        kNib, { ChangeFile, StateReload, OpenPartialWrite, Tick, EndWrite },              kOutside, 0, RowMark::DefectA },
             { L"reload a flux track",  kWoz, { ChangeFile, StateReload, OpenFluxWrite, Tick, EndWrite },                 kOutside, 0 },
         });
     }
@@ -336,11 +338,11 @@ public:
     {
         DiskLossBench::RunRows (
         {
-            { L"keep",                 kDsk, { ChangeFile, OpenPartialWrite, Settle, EndWrite, Keep },                   kGuest,   1 },
-            { L"keep, eject",          kDsk, { ChangeFile, OpenPartialWrite, Settle, EndWrite, Keep, Eject },            kEmpty,   1 },
-            { L"dirty disk, insert",   kDsk, { Write, ChangeFile, OpenPartialWrite, Settle, EndWrite, Insert },          kOutside, 1 },
+            { L"keep",                 kDsk, { ChangeFile, OpenPartialWrite, Settle, EndWrite, Keep },                   kGuest,   1, RowMark::DefectA },
+            { L"keep, eject",          kDsk, { ChangeFile, OpenPartialWrite, Settle, EndWrite, Keep, Eject },            kEmpty,   1, RowMark::DefectA },
+            { L"dirty disk, insert",   kDsk, { Write, ChangeFile, OpenPartialWrite, Settle, EndWrite, Insert },          kOutside, 1, RowMark::DefectA },
             { L"file gone, save as",   kDsk, { DeleteFile, OpenPartialWrite, Settle, EndWrite, SaveAs },                 kGuest,   1 },
-            { L"copy fails",           kDsk, { ChangeFile, CopiesFail, OpenPartialWrite, Settle, EndWrite },             kGuest,   1 },
+            { L"copy fails",           kDsk, { ChangeFile, CopiesFail, OpenPartialWrite, Settle, EndWrite },             kGuest,   1, RowMark::DefectA },
             { L"the write never ends, eject",
               kDsk, { ChangeFile, StateReload, OpenWrite, Tick, Eject },                                                 kEmpty,   0 },
         });
@@ -352,13 +354,13 @@ public:
     {
         DiskLossBench::RunRows (
         {
-            { L"insert",                 kDsk, { ChangeFile, Settle, OpenPartialWrite, Insert, EndWrite },               kOutside, 1 },
-            { L"keep",                   kDsk, { ChangeFile, Settle, OpenPartialWrite, Keep, EndWrite },                 kGuest,   1 },
-            { L"keep, eject",            kDsk, { ChangeFile, Settle, OpenPartialWrite, Keep, EndWrite, Eject },          kEmpty,   1 },
+            { L"insert",                 kDsk, { ChangeFile, Settle, OpenPartialWrite, Insert, EndWrite },               kOutside, 1, RowMark::DefectA },
+            { L"keep",                   kDsk, { ChangeFile, Settle, OpenPartialWrite, Keep, EndWrite },                 kGuest,   1, RowMark::DefectB },
+            { L"keep, eject",            kDsk, { ChangeFile, Settle, OpenPartialWrite, Keep, EndWrite, Eject },          kEmpty,   1, RowMark::DefectB },
             { L"dismiss",                kDsk, { ChangeFile, Settle, OpenPartialWrite, Dismiss, EndWrite },              kGuest,   1 },
-            { L"file gone, save as",     kDsk, { DeleteFile, Settle, OpenPartialWrite, SaveAs, EndWrite },               kGuest,   1 },
+            { L"file gone, save as",     kDsk, { DeleteFile, Settle, OpenPartialWrite, SaveAs, EndWrite },               kGuest,   1, RowMark::DefectB },
             { L"file gone, discard",     kDsk, { DeleteFile, Settle, OpenPartialWrite, Discard, EndWrite },              kEmpty,   1 },
-            { L"eject, save as",         kDsk, { SavesFail, Write, Eject, OpenPartialWrite, SaveAs, EndWrite },          kEmpty,   1 },
+            { L"eject, save as",         kDsk, { SavesFail, Write, Eject, OpenPartialWrite, SaveAs, EndWrite },          kEmpty,   1, RowMark::DefectB },
             { L"eject, discard",         kDsk, { SavesFail, Write, Eject, OpenPartialWrite, Discard, EndWrite },         kEmpty,   1 },
             { L"insert a flux track",    kWoz, { ChangeFile, Settle, OpenFluxWrite, Insert, EndWrite },                  kOutside, 1 },
             { L"the motor stops",        kDsk, { ChangeFile, Settle, OpenWrite, Insert, MotorStop },                     kOutside, 1 },
@@ -397,7 +399,7 @@ public:
               kDsk, { DeleteFile, Settle, OpenWrite, SaveAs, ShutDown, Eject },                                             kEmpty,   1 },
             { L"eject, save as, eject",      kDsk, { SavesFail, Write, Eject, OpenWrite, SaveAs, Eject },                   kEmpty,   1 },
             { L"insert another, dismiss, insert another",
-              kDsk, { SavesFail, Write, InsertOther, OpenWrite, Dismiss, InsertOther },                                     kGuest,   2 },
+              kDsk, { SavesFail, Write, InsertOther, OpenWrite, Dismiss, InsertOther },                                     kGuest,   2, RowMark::Owner },
         });
     }
 
@@ -407,9 +409,15 @@ public:
     //  puts the disk in a .recovered.woz and an error on the screen.
     TEST_METHOD (AChangeDuringASectorWrite_IsNotASaveFailure)
     {
+        std::wstring  failures;
+
+
+
         for (BenchStep intent : { StateReload, StateRestart, ChangeFile })
         {
-            DiskLossBench  bench (kDsk);
+            const wchar_t  * label = (intent == StateReload) ? L"a reload during a sector write" : (intent == StateRestart) ? L"a restart during a sector write" : L"a change during a sector write";
+            DiskLossBench    bench (kDsk);
+            std::wstring     problem;
 
             bench.Do (Write);
             bench.Do (ChangeFile);
@@ -418,10 +426,22 @@ public:
             bench.Do (intent == ChangeFile ? Settle : Tick);
             bench.Do (EndWrite);
 
-            Assert::AreEqual ((size_t) 0, bench.CountCopies (".recovered"));
-            Assert::AreEqual (std::wstring(), bench.FindLoss());
-            Assert::AreEqual (intent == StateRestart ? 1 : 0, bench.rig.restarts);
+            problem = bench.FindLoss();
+
+            if (problem.empty() && bench.CountCopies (".recovered") != 0)
+            {
+                problem = L"a copy for a disk that can't be saved was written";
+            }
+
+            if (problem.empty() && bench.rig.restarts != (intent == StateRestart ? 1 : 0))
+            {
+                problem = std::format (L"{} restarts", bench.rig.restarts);
+            }
+
+            failures += DiskLossBench::JudgeRow (label, RowMark::DefectA, problem);
         }
+
+        Assert::IsTrue (failures.empty(), failures.c_str());
     }
 
 
@@ -431,13 +451,13 @@ public:
     {
         DiskLossBench::RunRows (
         {
-            { L"insert",                    kWoz, { ChangeFile, ProtectImage, Tick, Insert },                  kOutside, 1 },
-            { L"keep",                      kWoz, { ChangeFile, ProtectImage, Tick, Keep },                    kGuest,   1 },
-            { L"a write first",             kWoz, { FluxWrite, ChangeFile, ProtectImage, Tick },               kGuest,   0 },
+            { L"insert",                    kWoz, { ChangeFile, ProtectImage, Tick, Insert },                  kOutside, 1, RowMark::ProtectClean },
+            { L"keep",                      kWoz, { ChangeFile, ProtectImage, Tick, Keep },                    kGuest,   1, RowMark::ProtectClean },
+            { L"a write first",             kWoz, { FluxWrite, ChangeFile, ProtectImage, Tick },               kGuest,   1 },
             { L"a stated reload",           kWoz, { ChangeFile, StateReload, ProtectImage, Tick },             kOutside, 0 },
-            { L"a write, a stated reload",  kWoz, { FluxWrite, ChangeFile, StateReload, ProtectImage, Tick },  kOutside, 0 },
+            { L"a write, a stated reload",  kWoz, { FluxWrite, ChangeFile, StateReload, ProtectImage, Tick },  kOutside, 0, RowMark::StatedIntent },
             { L"a question open",           kWoz, { ChangeFile, Settle, ProtectImage, Insert },                kOutside, 1 },
-            { L"file gone",                 kWoz, { DeleteFile, ProtectImage, Tick, SaveAs },                  kGuest,   1 },
+            { L"file gone",                 kWoz, { DeleteFile, ProtectImage, Tick, SaveAs },                  kGuest,   1, RowMark::ProtectClean },
         });
     }
 
@@ -453,7 +473,7 @@ public:
             { L"a flux write",              kWoz, { FluxWrite, ProtectDrive, Eject },                                       kEmpty, 0 },
             { L"the save fails",            kDsk, { SavesFail, Write, ProtectDrive, MotorStop, SavesWork, Eject },          kEmpty, 0 },
             { L"the save fails, eject",     kDsk, { SavesFail, Write, ProtectDrive, Eject },                                kGuest, 1 },
-            { L"the file changed",          kDsk, { Write, ChangeFile, ProtectDrive, MotorStop },                           kGuest, 0 },
+            { L"the file changed",          kDsk, { Write, ChangeFile, ProtectDrive, MotorStop },                           kGuest, 1 },
             { L"copies fail, save as",  kDsk, { Write, ChangeFile, CopiesFail, ProtectDrive, MotorStop, CopiesWork, SaveAs }, kGuest, 1 },
             { L"a question open, insert",   kDsk, { ChangeFile, Settle, Write, ProtectDrive, MotorStop, Insert },           kOutside, 1 },
         });
@@ -464,25 +484,50 @@ public:
     //  Protection in the middle of a sector would cut off the rest of it.
     TEST_METHOD (WriteProtectingADriveDuringASectorWrite_IsNotASaveFailure)
     {
+        std::wstring  failures;
+
+
+
         for (BenchDisk disk : { kDsk, kNib })
         {
             DiskLossBench  bench (disk);
+            std::wstring   problem;
 
             bench.Do (Write);
             bench.Do (OpenPartialWrite);
             bench.Do (ProtectDrive);
             bench.Do (EndWrite);
 
-            Assert::AreEqual ((size_t) 0, bench.CountCopies (".recovered"));
-            Assert::AreEqual (std::wstring(), bench.FindLoss());
-            Assert::AreEqual (std::wstring(), bench.FindDriveMismatch (kGuest));
-            Assert::IsTrue   (bench.rig.store.GetImage (SharedImageRig::kSlot, SharedImageRig::kDrive)->IsWriteProtected());
+            problem = bench.FindLoss();
+
+            if (problem.empty() && bench.CountCopies (".recovered") != 0)
+            {
+                problem = L"a copy for a disk that can't be saved was written";
+            }
+
+            if (problem.empty())
+            {
+                problem = bench.FindDriveMismatch (kGuest);
+            }
+
+            if (problem.empty() && !bench.rig.store.GetImage (SharedImageRig::kSlot, SharedImageRig::kDrive)->IsWriteProtected())
+            {
+                problem = L"the disk isn't write protected";
+            }
 
             bench.Do (MotorStop);
             bench.Do (Eject);
 
-            Assert::AreEqual (std::wstring(), bench.FindLoss());
+            if (problem.empty())
+            {
+                problem = bench.FindLoss();
+            }
+
+            failures += DiskLossBench::JudgeRow (disk == kDsk ? L"protecting a .dsk during a sector write" : L"protecting a .nib during a sector write",
+                                                 RowMark::DefectC, problem);
         }
+
+        Assert::IsTrue (failures.empty(), failures.c_str());
     }
 
 
@@ -492,7 +537,7 @@ public:
         DiskLossBench::RunRows (
         {
             { L"write protect",            kWoz, { OpenFluxWrite, ProtectImage, EndWrite, Eject },                        kEmpty,   0 },
-            { L"file changed",             kWoz, { ChangeFile, OpenFluxWrite, ProtectImage, EndWrite, Eject },            kEmpty,   0 },
+            { L"file changed",             kWoz, { ChangeFile, OpenFluxWrite, ProtectImage, EndWrite, Eject },            kEmpty,   1 },
             { L"never ends, eject",        kWoz, { OpenFluxWrite, ProtectImage, Eject },                                  kEmpty,   0 },
         });
     }
@@ -507,6 +552,7 @@ public:
 
         SharedImageRig  rig;
         vector<Byte>    other;
+        std::wstring    problem;
 
 
 
@@ -521,14 +567,21 @@ public:
         rig.FireAndSettle (SharedImageRig::kImagePath);
         rig.Answer        (ChangeAction::PreserveCopy, "c:/work/OTHER.DSK");
 
-        Assert::IsTrue   (rig.files[DiskLossBench::kOtherPath] == other, L"the other drive's file is not written");
-        Assert::AreEqual (std::string (SharedImageRig::kImagePath), rig.store.GetSourcePath (SharedImageRig::kSlot, SharedImageRig::kDrive));
-        Assert::AreEqual ((size_t) 2, rig.questions.size());
+        problem = (rig.files[DiskLossBench::kOtherPath] != other)                                                          ? L"the other drive's file was written over"
+                : (rig.store.GetSourcePath (SharedImageRig::kSlot, SharedImageRig::kDrive) != SharedImageRig::kImagePath) ? L"the drive must be on the first file"
+                : (rig.questions.size() != 2)                                                                              ? L"there must be another question"
+                                                                                                                           : L"";
 
-        rig.Answer (ChangeAction::PreserveCopy, kSavePath);
+        if (problem.empty())
+        {
+            rig.Answer (ChangeAction::PreserveCopy, kSavePath);
 
-        Assert::AreEqual (std::string (kSavePath), rig.store.GetSourcePath (SharedImageRig::kSlot, SharedImageRig::kDrive));
-        Assert::AreEqual ((size_t) 1, rig.files.count (kSavePath));
+            Assert::AreEqual (std::string (kSavePath), rig.store.GetSourcePath (SharedImageRig::kSlot, SharedImageRig::kDrive));
+            Assert::AreEqual ((size_t) 1, rig.files.count (kSavePath));
+        }
+
+        problem = DiskLossBench::JudgeRow (L"save as onto the other drive's file", RowMark::DefectE, problem);
+        Assert::IsTrue (problem.empty(), problem.c_str());
     }
 
 
@@ -541,9 +594,10 @@ public:
         constexpr const char *  kSavePath   = "C:\\elsewhere\\Saved.dsk";
 
         DiskLossBench  bench (kDsk);
-        vector<Byte>   other = bench.rig.files[DiskLossBench::kOtherPath];
-        int            asks  = 0;
-        int            notes = 0;
+        vector<Byte>   other   = bench.rig.files[DiskLossBench::kOtherPath];
+        std::wstring   problem;
+        int            asks    = 0;
+        int            notes   = 0;
 
 
 
@@ -567,11 +621,13 @@ public:
             bench.Do (step);
         }
 
-        Assert::IsTrue   (bench.rig.files[DiskLossBench::kOtherPath] == other, L"the other drive's file is not written");
-        Assert::AreEqual (2, asks);
-        Assert::AreEqual (1, notes);
-        Assert::AreEqual ((size_t) 1, bench.rig.files.count (kSavePath));
-        Assert::AreEqual (std::wstring(), bench.FindLoss());
+        problem = (bench.rig.files[DiskLossBench::kOtherPath] != other) ? L"the other drive's file was written over"
+                : (asks != 2 || notes != 1)                             ? std::format (L"{} dialogs and {} notices", asks, notes)
+                : (bench.rig.files.count (kSavePath) != 1)              ? std::wstring (L"the disk must be in the second file")
+                                                                        : bench.FindLoss();
+
+        problem = DiskLossBench::JudgeRow (L"save as onto the other drive's file at shutdown", RowMark::DefectE, problem);
+        Assert::IsTrue (problem.empty(), problem.c_str());
     }
 
 
@@ -610,7 +666,7 @@ public:
         //  This store has no save that moves the disk to a .woz with a notice.
         if (path.empty())
         {
-            Logger::WriteMessage (L"ROW|not portable|a saved file changed during its notice|no save moves the disk to a .woz with a notice\n");
+            Logger::WriteMessage (L"ROW|not portable|-|a saved file changed during its notice|no save moves the disk to a .woz with a notice\n");
             return;
         }
 

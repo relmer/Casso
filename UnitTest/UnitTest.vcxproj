@@ -666,6 +666,7 @@
     <ClCompile Include="EmuTests\GuestWriteFixtures.cpp" />
     <ClCompile Include="EmuTests\SavedDiskPathsTests.cpp" />
     <ClCompile Include="EmuTests\SharedImageTableTests.cpp" />
+    <ClCompile Include="EmuTests\SharedImageThreadTests.cpp" />
     <ClCompile Include="EmuTests\SharedImageAnswerGridTests.cpp" />
     <ClCompile Include="EmuTests\DiskIoQueueStoreTests.cpp" />
     <ClCompile Include="EmuTests\DiskIoQueueTests.cpp" />
