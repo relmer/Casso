@@ -537,25 +537,62 @@ public:
 
     //  With the stream rules, the end of the user's operation is one Idle
     //  without a payload, and no Ready gets an Idle.
+    //  An idle link gets a resync after a while of its virtual time, which goes
+    //  by at once. So both operations are queued before the session starts, and
+    //  the resyncs are counted on its thread as the second one ends.
     TEST_METHOD (AnOperationWithTheStreamRules_EndsWithOneIdle)
     {
-        Rig  rig;
+        struct CountingSink : Sink
+        {
+            const FakeApple  * apple   = nullptr;
+            std::atomic<int>   resyncs = -1;
+
+            void  OnStateChanged (LinkState state) override
+            {
+                size_t  finished = 0;
 
 
+
+                {
+                    std::lock_guard<std::mutex>  guard (lock);
+
+                    finished = done.size();
+                }
+
+                if (state == LinkState::Ready && finished == 2 && resyncs == -1)
+                {
+                    resyncs = apple->resyncs.load();
+                }
+
+                Sink::OnStateChanged (state);
+            }
+        };
+
+        CountingSink  sink;
+        Rig           rig;
+
+
+
+        sink.apple  = &rig.apple;
+        rig.session = std::make_unique<CassoLinkSession> (rig.factory, rig.folder, rig.fileIo, sink);
 
         rig.UseStreamRules();
         rig.apple.startAsShim = true;
-        rig.Start();
-        Assert::IsTrue (rig.sink.WaitForState (LinkState::Ready));
 
-        AssertSucceeded (rig.Finish (rig.session->Enumerate (1, FilePath()))->result);
-        AssertSucceeded (rig.Finish (rig.session->Enumerate (2, FilePath()))->result);
+        auto  first  = rig.session->Enumerate (1, FilePath());
+        auto  second = rig.session->Enumerate (2, FilePath());
+
+        rig.Start();
+        Assert::IsTrue (sink.WaitForDone (first) && sink.WaitForDone (second), L"both operations finish");
+        AssertSucceeded (first->result);
+        AssertSucceeded (second->result);
+        Assert::IsTrue (sink.WaitForState (LinkState::Ready));
         rig.session->Stop();
 
         std::lock_guard<std::mutex>  guard (rig.apple.lock);
 
         Assert::AreEqual ((size_t) 2, (size_t) std::count_if (rig.apple.idles.begin(), rig.apple.idles.end(), [] (const std::vector<Byte> & payload) { return payload.empty(); }));
-        Assert::AreEqual (0, rig.apple.resyncs.load(), L"no reply was late");
+        Assert::AreEqual (0, sink.resyncs.load(), L"no reply was late");
     }
 
 
