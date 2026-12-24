@@ -5,6 +5,7 @@
 #include "Devices/Disk/MountedImageState.h"
 #include "Devices/Disk/Store/BayFileAccess.h"
 #include "Devices/Disk/Store/BayQuestionPoster.h"
+#include "Devices/Disk/Store/ChangeInbox.h"
 #include "Devices/Disk/Store/DiskBayTable.h"
 #include "Devices/Disk/Store/DiskFlusher.h"
 #include "Devices/Disk/Store/DiskStoreHooks.h"
@@ -77,11 +78,12 @@ public:
         DiskBayTable           bays;
         BayFileAccess          files     { hooks };
         NoRepoint              repoint;
+        ChangeInbox            inbox;
         BayQuestionPoster      poster    { bays, hooks };
-        DiskFlusher            flusher   { bays, hooks, files, poster, repoint };
+        DiskFlusher            flusher   { bays, hooks, files, inbox, poster, repoint };
         FakeActions            actions;
         FakeDrive              drive;
-        ExternalChangeMonitor  monitor   { bays, hooks, files, flusher, poster, actions, drive };
+        ExternalChangeMonitor  monitor   { bays, hooks, files, flusher, inbox, poster, actions, drive };
         FakeDiskFileIo         fileIo;
         InlineDiskIoQueue      ioQueue;
         int64_t                nowMs     = 1000;

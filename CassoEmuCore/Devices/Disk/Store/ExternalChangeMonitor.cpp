@@ -8,6 +8,7 @@
 #include "Devices/Disk/Store/BayFileAccess.h"
 #include "Devices/Disk/Store/BayPolicy.h"
 #include "Devices/Disk/Store/BayQuestionPoster.h"
+#include "Devices/Disk/Store/ChangeInbox.h"
 #include "Devices/Disk/Store/DiskBayTable.h"
 #include "Devices/Disk/Store/DiskFlusher.h"
 #include "Devices/Disk/Store/DiskSourceFormat.h"
@@ -60,27 +61,13 @@ int64_t ExternalChangeMonitor::GetNowMs() const
 //  IT RECORDS AND RETURNS. The watcher calls this from its own thread and the
 //  message channel from the UI thread, and only the thread that has the
 //  store's token may read an image or swap it under a running guest. So the
-//  change goes into an inbox, and ApplyPendingReload matches it to the bays.
-//
-//  A PATH NO BAY HOLDS IS NOT AN ERROR. A directory watch reports every file
-//  under it, and an intent may be stated for an image nothing has mounted; both
-//  are ordinary and both end here, silently.
+//  change goes into the inbox, and ApplyPendingReload matches it to the bays.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void ExternalChangeMonitor::NoteExternalChange (const string & path, ExternalChangeIntent intent, bool fromCassoExplorer)
 {
-    int64_t  now = GetNowMs();
-
-
-
-    {
-        std::lock_guard<std::mutex>  lock (m_pendingMutex);
-
-
-
-        m_changeInbox[path] = NotedChange { now, intent, fromCassoExplorer };
-    }
+    m_inbox.Note (path, GetNowMs(), intent, fromCassoExplorer);
 }
 
 
@@ -120,7 +107,7 @@ void ExternalChangeMonitor::ApplyPendingReload()
         return;
     }
 
-    DrainChangeInbox();
+    m_inbox.Drain (m_bays);
 
     //  ONE CLOCK READING FOR THE WHOLE WALK, not one per bay. This runs sixty
     //  times a second forever, and the walk is a handful of comparisons; the
@@ -148,55 +135,6 @@ void ExternalChangeMonitor::ApplyPendingReload()
     }
 
     return;
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  ExternalChangeMonitor::DrainChangeInbox
-//
-//  Moves the changes noted since the last drain into the bays that have each
-//  path, on the thread that has the store's token. Only mounted bays match; a
-//  retained disk is not in a bay, so no bay's record changes for it. The lock is
-//  taken only to swap the inbox, so a watcher thread never waits on a bay.
-//
-////////////////////////////////////////////////////////////////////////////////
-
-void ExternalChangeMonitor::DrainChangeInbox()
-{
-    int  slot  = 0;
-    int  drive = 0;
-
-
-
-    {
-        std::lock_guard<std::mutex>  lock (m_pendingMutex);
-
-
-
-        m_drainedChanges.swap (m_changeInbox);
-    }
-
-    for (const auto & [path, change] : m_drainedChanges)
-    {
-        for (slot = 0; slot < DiskBayTable::kSlotCount; slot++)
-        {
-            for (drive = 0; drive < DiskBayTable::kDriveCount; drive++)
-            {
-                DiskBay &  entry = m_bays.GetBay (slot, drive);
-
-                if (entry.mounted && MountedImageState::IsSamePath (entry.path, path))
-                {
-                    entry.sharedState.NoteChange (change.atMs, change.intent, change.fromCassoExplorer);
-                }
-            }
-        }
-    }
-
-    m_drainedChanges.clear();
 }
 
 
@@ -352,8 +290,6 @@ void ExternalChangeMonitor::ApplyChangedFile (const shared_ptr<ReloadJob> & job)
 
     if (step == BayStep::Done)
     {
-        std::lock_guard<std::mutex>  guard (m_pendingMutex);
-
         entry->sharedState.ClearPending();
     }
     else if (step != BayStep::Wait)
@@ -536,15 +472,11 @@ bool ExternalChangeMonitor::IsReloadDue (DiskBay & entry, ExternalChangeIntent &
 
 
 
-    {
-        std::lock_guard<std::mutex>  guard (m_pendingMutex);
-
-        settled         = entry.mounted
-                       && entry.image != nullptr
-                       && entry.sharedState.IsSettled (GetNowMs());
-        outIntent       = entry.sharedState.GetPending().intent;
-        outFromExplorer = entry.sharedState.GetPending().fromCassoExplorer;
-    }
+    settled         = entry.mounted
+                   && entry.image != nullptr
+                   && entry.sharedState.IsSettled (GetNowMs());
+    outIntent       = entry.sharedState.GetPending().intent;
+    outFromExplorer = entry.sharedState.GetPending().fromCassoExplorer;
 
     if (settled)
     {
@@ -727,11 +659,7 @@ void ExternalChangeMonitor::FinishConflictCopy (ReloadJob & job, HRESULT hr, con
 
 void ExternalChangeMonitor::ReportFailedConflictCopy (DiskBay & entry, HRESULT hr, const string & savePath)
 {
-    {
-        std::lock_guard<std::mutex>  guard (m_pendingMutex);
-
-        entry.sharedState.ClearPending();
-    }
+    entry.sharedState.ClearPending();
 
     if (m_hooks.decisionSink)
     {

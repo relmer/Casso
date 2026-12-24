@@ -9,6 +9,7 @@
 
 class  BayFileAccess;
 class  BayQuestionPoster;
+class  ChangeInbox;
 class  DiskBayTable;
 class  DiskFlusher;
 class  IDiskFileIo;
@@ -41,6 +42,7 @@ public:
                            const DiskStoreHooks  & hooks,
                            const BayFileAccess   & files,
                            DiskFlusher           & flusher,
+                           ChangeInbox           & inbox,
                            BayQuestionPoster     & questions,
                            IChangeActions        & actions,
                            IDriveBlock           & driveBlock) :
@@ -48,6 +50,7 @@ public:
         m_hooks      (hooks),
         m_files      (files),
         m_flusher    (flusher),
+        m_inbox      (inbox),
         m_questions  (questions),
         m_actions    (actions),
         m_driveBlock (driveBlock)
@@ -96,18 +99,6 @@ private:
         bool                   hasEarlierCopy    = false;
     };
 
-    //  A change noted from any thread, until the drain moves it into the bays.
-    struct NotedChange
-    {
-        int64_t               atMs              = 0;
-        ExternalChangeIntent  intent            = ExternalChangeIntent::Unstated;
-        bool                  fromCassoExplorer = false;
-    };
-
-    //  Moves the inbox NoteExternalChange fills into the bays, on the owning
-    //  thread.
-    void         DrainChangeInbox             ();
-
     //  One bay's settled change, and its steps: whether the change is due, the
     //  file work, the decision after it, moving the guest's version to a
     //  separate file in a conflict, applying the decision, and putting the
@@ -134,20 +125,11 @@ private:
     const DiskStoreHooks                 & m_hooks;
     const BayFileAccess                  & m_files;
     DiskFlusher                          & m_flusher;
+    ChangeInbox                          & m_inbox;
     BayQuestionPoster                    & m_questions;
     IChangeActions                       & m_actions;
     IDriveBlock                          & m_driveBlock;
 
     //  Whether a bay's reload job is in flight.
     bool                                   m_isJobPosted[8][2] = {};
-
-    //  Changes noted from any thread, keyed by path, with only the latest per
-    //  path, so the inbox is bounded by the distinct paths noted. The mutex
-    //  guards the inbox alone: NoteExternalChange reads no bay.
-    mutable std::mutex                     m_pendingMutex;
-    std::map<std::string, NotedChange>     m_changeInbox;
-
-    //  The owning thread's side of the swap: the inbox is swapped into it,
-    //  and it is cleared after the drain, so an idle drain allocates nothing.
-    std::map<std::string, NotedChange>     m_drainedChanges;
 };

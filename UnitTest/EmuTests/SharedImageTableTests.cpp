@@ -258,11 +258,11 @@ public:
     {
         DiskLossBench::RunRows (
         {
-            { L"reload",            kDsk, { Write, ChangeFile, StateReload, MotorStop, Tick },                    kOutside, 0, RowMark::StatedIntent },
-            { L"restart",           kDsk, { Write, ChangeFile, StateRestart, MotorStop, Tick },                   kOutside, 0, RowMark::StatedIntent },
-            { L"writes after that", kDsk, { Write, ChangeFile, StateReload, MotorStop, Write, MotorStop, Tick },  kOutside, 0, RowMark::StatedIntent },
+            { L"reload",            kDsk, { Write, ChangeFile, StateReload, MotorStop, Tick },                    kOutside, 0 },
+            { L"restart",           kDsk, { Write, ChangeFile, StateRestart, MotorStop, Tick },                   kOutside, 0 },
+            { L"writes after that", kDsk, { Write, ChangeFile, StateReload, MotorStop, Write, MotorStop, Tick },  kOutside, 0 },
             { L"copies fail",       kDsk, { Write, ChangeFile, StateReload, CopiesFail, MotorStop, Tick },        kGuest,   1 },
-            { L"ejected first",     kDsk, { Write, ChangeFile, StateReload, MotorStop, Eject },                   kEmpty,   0, RowMark::StatedIntent },
+            { L"ejected first",     kDsk, { Write, ChangeFile, StateReload, MotorStop, Eject },                   kEmpty,   0 },
             { L"no stated intent",  kDsk, { Write, ChangeFile, MotorStop, Tick },                                 kGuest,   1 },
         });
     }
@@ -455,7 +455,7 @@ public:
             { L"keep",                      kWoz, { ChangeFile, ProtectImage, Tick, Keep },                    kGuest,   1, RowMark::ProtectClean },
             { L"a write first",             kWoz, { FluxWrite, ChangeFile, ProtectImage, Tick },               kGuest,   1 },
             { L"a stated reload",           kWoz, { ChangeFile, StateReload, ProtectImage, Tick },             kOutside, 0 },
-            { L"a write, a stated reload",  kWoz, { FluxWrite, ChangeFile, StateReload, ProtectImage, Tick },  kOutside, 0, RowMark::StatedIntent },
+            { L"a write, a stated reload",  kWoz, { FluxWrite, ChangeFile, StateReload, ProtectImage, Tick },  kOutside, 0 },
             { L"a question open",           kWoz, { ChangeFile, Settle, ProtectImage, Insert },                kOutside, 1 },
             { L"file gone",                 kWoz, { DeleteFile, ProtectImage, Tick, SaveAs },                  kGuest,   1, RowMark::ProtectClean },
         });

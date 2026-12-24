@@ -11,6 +11,7 @@
 
 class  BayFileAccess;
 class  BayQuestionPoster;
+class  ChangeInbox;
 class  DiskBayTable;
 class  IBayRepoint;
 struct DiskStoreHooks;
@@ -64,11 +65,13 @@ public:
     DiskFlusher (DiskBayTable         & bays,
                  const DiskStoreHooks & hooks,
                  const BayFileAccess  & files,
+                 ChangeInbox          & inbox,
                  BayQuestionPoster    & questions,
                  IBayRepoint          & repoint) :
         m_bays      (bays),
         m_hooks     (hooks),
         m_files     (files),
+        m_inbox     (inbox),
         m_questions (questions),
         m_repoint   (repoint)
     {
@@ -473,6 +476,7 @@ private:
     DiskBayTable                                  & m_bays;
     const DiskStoreHooks                          & m_hooks;
     const BayFileAccess                           & m_files;
+    ChangeInbox                                   & m_inbox;
     BayQuestionPoster                             & m_questions;
     IBayRepoint                                   & m_repoint;
 

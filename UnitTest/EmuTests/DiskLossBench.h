@@ -126,9 +126,6 @@ enum class RowMark
     //  changed.
     ProtectClean,
 
-    //  A save finds the change before the stated reload or restart.
-    StatedIntent,
-
     //  Waiting for the owner: whether an insert, a reset or a power cycle
     //  over a disk that can't be saved is a question or a decline. A lost
     //  write fails the row.

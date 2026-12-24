@@ -10,6 +10,7 @@
 #include "Devices/Disk/Store/BayFileAccess.h"
 #include "Devices/Disk/Store/BayPolicy.h"
 #include "Devices/Disk/Store/BayQuestionPoster.h"
+#include "Devices/Disk/Store/ChangeInbox.h"
 #include "Devices/Disk/Store/DiskBayTable.h"
 #include "Devices/Disk/Store/DiskStoreHooks.h"
 #include "Devices/Disk/Store/DiskStoreInterfaces.h"
@@ -1530,6 +1531,13 @@ void DiskFlusher::FinishPreserve (const shared_ptr<SaveJob> & job, const string 
         entry->sharedState.SetPreservedWritten (true);
         entry->image->SetSourceCrcMismatch (false);
         m_bays.MarkStatusChanged();
+
+        //  The intent stated with the change can be in the inbox, when this
+        //  save is ahead of the change monitor. A replay takes up no change.
+        if (!m_bays.IsReplaying())
+        {
+            m_inbox.Drain (m_bays);
+        }
 
         //  With a question up when the copy started, its answer settles what
         //  the bay does, although it can be over by now.

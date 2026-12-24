@@ -4,6 +4,7 @@
 #include "Devices/Disk/DiskIoQueue.h"
 #include "Devices/Disk/Store/BayFileAccess.h"
 #include "Devices/Disk/Store/BayQuestionPoster.h"
+#include "Devices/Disk/Store/ChangeInbox.h"
 #include "Devices/Disk/Store/DiskBayTable.h"
 #include "Devices/Disk/Store/DiskFlusher.h"
 #include "Devices/Disk/Store/DiskStoreHooks.h"
@@ -55,8 +56,9 @@ public:
         DiskBayTable                      bays;
         BayFileAccess                     files   { hooks };
         FakeRepoint                       repoint;
+        ChangeInbox                       inbox;
         BayQuestionPoster                 poster    { bays, hooks };
-        DiskFlusher                       flusher { bays, hooks, files, poster, repoint };
+        DiskFlusher                       flusher { bays, hooks, files, inbox, poster, repoint };
         FakeDiskFileIo                    fileIo;
         InlineDiskIoQueue                 ioQueue;
         std::map<string, vector<Byte>>    written;

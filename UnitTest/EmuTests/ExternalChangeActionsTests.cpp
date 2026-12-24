@@ -4,6 +4,7 @@
 #include "Devices/Disk/DiskIoQueue.h"
 #include "Devices/Disk/Store/BayFileAccess.h"
 #include "Devices/Disk/Store/BayQuestionPoster.h"
+#include "Devices/Disk/Store/ChangeInbox.h"
 #include "Devices/Disk/Store/DiskBayTable.h"
 #include "Devices/Disk/Store/DiskFlusher.h"
 #include "Devices/Disk/Store/DiskStoreHooks.h"
@@ -86,8 +87,9 @@ public:
         DiskBayTable                      bays;
         BayFileAccess                     files   { hooks };
         FakeStore                         store;
+        ChangeInbox                       inbox;
         BayQuestionPoster                 poster    { bays, hooks };
-        DiskFlusher                       flusher { bays, hooks, files, poster, store };
+        DiskFlusher                       flusher { bays, hooks, files, inbox, poster, store };
         ExternalChangeActions             actions { bays, hooks, files, flusher, poster, store, store, store };
         FakeDiskFileIo                    fileIo;
         InlineDiskIoQueue                 ioQueue;
