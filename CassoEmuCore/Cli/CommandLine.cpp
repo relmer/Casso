@@ -29,7 +29,7 @@
 //  its own function and a declaration block cannot hold both.
 static const char *  s_kRunOptionLines[] =
 {
-    "  {0}load <addr>{1}          Load address (default: $8000)",
+    "  {0}load <addr>{1}          Load address (default: $8000, or the configuration's for ca65 source)",
     "  {0}exec <addr>{1}          Where execution starts. Defaults to the load address",
     "  {0}reset-vector{1}         Use reset vector at $FFFC/$FFFD",
     "  {0}stop <addr>{1}          Stop when PC reaches address",
@@ -609,6 +609,195 @@ void CommandLine::PrintMerlinPage (char prefix)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  CommandLine::PrintCa65Page
+//
+//  The options match ca65's.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void CommandLine::PrintCa65Page (char prefix)
+{
+    PrintPageBanner (CommandLineOptions::Subcommand::Ca65);
+    CliOutput::PrintLine (s_pUsageStream);
+    PrintUsageLine ("  <source>   A ca65 assembly source file. Given no extension, .a65, .asm and .s are tried in that order.");
+
+    PrintSectionHeading ("ca65 directives");
+    PrintUsageLine ("  The source sets the processor and the origin:");
+    CliOutput::PrintLine (s_pUsageStream);
+    PrintUsageLine ("    .setcpu  Select \"6502\", \"6502X\", \"65SC02\" or \"65C02\". .p02, .p02x, .psc02 and .pc02 do the same.");
+    PrintUsageLine ("    .org     Set an absolute origin. Without it, the linker sets the addresses.");
+    CliOutput::PrintLine (s_pUsageStream);
+    PrintUsageLine ("  For more details, see docs\\Assembler.md and the ca65 documentation.");
+
+    PrintSectionHeading ("Object files");
+    PrintUsageLine ("  The output is an object file in cc65's format. Link it with CassoCli ld65, or use CassoCli cl65 to assemble and link in one step.");
+
+    PrintSectionHeading ("ca65 options");
+    PrintDialectFlags (DialectId::Ca65, prefix);
+    PrintUsageBlock   (DialectHelp::ComposeCa65LongOptionLines (prefix));
+
+    PrintSectionHeading ("Search folders");
+    PrintUsageLine ("  An included file is searched for beside the source, then in the folders of the options above, then in these environment variables:");
+    CliOutput::PrintLine (s_pUsageStream);
+    PrintUsageLine ("    CA65_INC   The folder of included files");
+    PrintUsageLine ("    CC65_HOME  The folder of a cc65 installation, with its asminc folder");
+
+    PrintExitCodes (CommandLineParser::BuildAssembleExitCodes (GetInstalledGigabytes(), false));
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CommandLine::PrintLd65Page
+//
+//  The options match ld65's.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void CommandLine::PrintLd65Page (char prefix)
+{
+    PrintPageBanner (CommandLineOptions::Subcommand::Ld65);
+    CliOutput::PrintLine (s_pUsageStream);
+    PrintUsageLine ("  <files>  Object files from ca65, and cc65 libraries, in the order they are linked.");
+
+    PrintSectionHeading ("Libraries");
+    PrintUsageLine (std::format ("  A module of a library is linked only when a file before the library uses one of its symbols, so libraries are last. Put {0}( and {0}) around libraries that use each other's symbols.", prefix));
+    CliOutput::PrintLine (s_pUsageStream);
+    PrintUsageLine ("  Casso does not include cc65's libraries. They are in the lib folder of a cc65 installation.");
+
+    PrintSectionHeading ("Linker configurations");
+    PrintUsageLine (std::format ("  A configuration sets the memory areas and the segments in them. {0}t uses the target's configuration. {0}C uses a file, which can be one of cc65's.", prefix));
+    CliOutput::PrintLine (s_pUsageStream);
+    PrintUsageLine (std::format ("  These are built in, for {}C:", prefix));
+    CliOutput::PrintLine (s_pUsageStream);
+    PrintUsageLine ("    none.cfg            No target machine");
+    PrintUsageLine ("    apple2.cfg          A program with cc65's startup code");
+    PrintUsageLine ("    apple2-asm.cfg      An assembly program, with no startup code");
+    PrintUsageLine ("    apple2-hgr.cfg      A program around the first hi-res page");
+    PrintUsageLine ("    apple2-overlay.cfg  A program with up to nine overlays, each in a file");
+    PrintUsageLine ("    apple2-system.cfg   A ProDOS system program");
+    CliOutput::PrintLine (s_pUsageStream);
+    PrintUsageLine ("  Each apple2 file has an apple2enh one too, such as apple2enh-asm.cfg.");
+
+    PrintSectionHeading ("ld65 options");
+    PrintUsageBlock     (DialectHelp::ComposeLd65OptionLines (prefix));
+
+    PrintSectionHeading ("Search folders");
+    PrintUsageLine ("  A file is searched for in the current folder, then in the folders of the options above, then in these environment variables:");
+    CliOutput::PrintLine (s_pUsageStream);
+    PrintUsageLine ("    LD65_CFG   The folder of linker configurations");
+    PrintUsageLine ("    LD65_LIB   The folder of libraries");
+    PrintUsageLine ("    LD65_OBJ   The folder of object files");
+    PrintUsageLine ("    CC65_HOME  The folder of a cc65 installation, with its cfg and lib folders");
+
+    PrintExitCodes (std::string (CommandLineParser::kLinkExitStatusHelpText));
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CommandLine::PrintCl65Page
+//
+//  The options match cl65's.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void CommandLine::PrintCl65Page (char prefix)
+{
+    PrintPageBanner (CommandLineOptions::Subcommand::Cl65);
+    CliOutput::PrintLine (s_pUsageStream);
+    PrintUsageLine ("  <files>  ca65 sources (.s, .asm or .a65), object files (.o or .obj), and cc65 libraries (.a or .lib), in the order they are linked.");
+    CliOutput::PrintLine (s_pUsageStream);
+    PrintUsageLine ("  A C source (.c) is an error, because Casso has no C compiler.");
+
+    PrintSectionHeading ("Target and configuration");
+    PrintUsageLine (std::format ("  The default is an assembly program for the Apple II at $0803, as with {0}t apple2 {0}C apple2-asm.cfg.", prefix));
+    CliOutput::PrintLine (s_pUsageStream);
+    PrintUsageLine (std::format ("  {0}t alone uses the target's configuration, for a program with cc65's startup code. {0}C uses a file or a built-in configuration. The ld65 page lists the built-in ones.", prefix));
+    CliOutput::PrintLine (s_pUsageStream);
+    PrintUsageLine ("  The target's library, such as apple2.lib, is linked last. Casso does not include cc65's libraries, and a program that does not use one links without it.");
+
+    PrintSectionHeading ("cl65 options");
+    PrintUsageBlock     (DialectHelp::ComposeCl65OptionLines (prefix));
+
+    PrintSectionHeading ("Search folders");
+    PrintUsageLine ("  A file is searched for in the current folder, then in the folders of the options above, then in these environment variables:");
+    CliOutput::PrintLine (s_pUsageStream);
+    PrintUsageLine ("    CA65_INC   The folder of included files");
+    PrintUsageLine ("    LD65_CFG   The folder of linker configurations");
+    PrintUsageLine ("    LD65_LIB   The folder of libraries");
+    PrintUsageLine ("    LD65_OBJ   The folder of object files");
+    PrintUsageLine ("    CC65_HOME  The folder of a cc65 installation, with its asminc, cfg and lib folders");
+
+    PrintExitCodes (std::string (CommandLineParser::kBuildExitStatusHelpText));
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CommandLine::PrintAr65Page
+//
+//  The operations match ar65's.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void CommandLine::PrintAr65Page (char prefix)
+{
+    PrintPageBanner (CommandLineOptions::Subcommand::Ar65);
+    CliOutput::PrintLine (s_pUsageStream);
+    PrintUsageLine ("  <library>  A cc65 library, such as game.lib. CassoCli ld65 links the modules in it, which are object files from ca65.");
+
+    PrintSectionHeading ("ar65 operations");
+    PrintUsageBlock     (DialectHelp::ComposeAr65OperationLines());
+
+    PrintSectionHeading ("ar65 options");
+    PrintUsageLine (std::format ("    {:<24}Show this help",    CommandLineParser::FormatLongOption ("--help", prefix)));
+    PrintUsageLine (std::format ("    {:<24}Print the version", CommandLineParser::FormatLongOption ("--version", prefix)));
+
+    PrintExitCodes (std::string (CommandLineParser::kLibraryExitStatusHelpText));
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CommandLine::PrintOd65Page
+//
+//  The options match od65's.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void CommandLine::PrintOd65Page (char prefix)
+{
+    PrintPageBanner (CommandLineOptions::Subcommand::Od65);
+    CliOutput::PrintLine (s_pUsageStream);
+    PrintUsageLine ("  <files>  Object files from ca65. Put the options before the files.");
+
+    PrintSectionHeading ("od65 options");
+    PrintUsageBlock     (DialectHelp::ComposeOd65OptionLines (prefix));
+    PrintUsageLine (std::format ("    {:<24}Show this help",    std::format ("{}h  {}", prefix, CommandLineParser::FormatLongOption ("--help", prefix))));
+    PrintUsageLine (std::format ("    {:<24}Print the version", std::format ("{}V  {}", prefix, CommandLineParser::FormatLongOption ("--version", prefix))));
+
+    PrintExitCodes (std::string (CommandLineParser::kDumpExitStatusHelpText));
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  CommandLine::PrintUsage
 //
 //  The page the request asked for, and only that page.
@@ -643,6 +832,26 @@ void CommandLine::PrintUsage (const CommandLineOptions & options)
 
     case CommandLineOptions::HelpPage::Merlin:
         PrintMerlinPage (prefix);
+        break;
+
+    case CommandLineOptions::HelpPage::Ca65:
+        PrintCa65Page (prefix);
+        break;
+
+    case CommandLineOptions::HelpPage::Ld65:
+        PrintLd65Page (prefix);
+        break;
+
+    case CommandLineOptions::HelpPage::Cl65:
+        PrintCl65Page (prefix);
+        break;
+
+    case CommandLineOptions::HelpPage::Ar65:
+        PrintAr65Page (prefix);
+        break;
+
+    case CommandLineOptions::HelpPage::Od65:
+        PrintOd65Page (prefix);
         break;
 
     case CommandLineOptions::HelpPage::Run:
@@ -696,6 +905,26 @@ void CommandLine::PrintPageFor (CommandLineOptions::Subcommand mode, char prefix
 
     case CommandLineOptions::Subcommand::Merlin:
         PrintMerlinPage (prefix);
+        break;
+
+    case CommandLineOptions::Subcommand::Ca65:
+        PrintCa65Page (prefix);
+        break;
+
+    case CommandLineOptions::Subcommand::Ld65:
+        PrintLd65Page (prefix);
+        break;
+
+    case CommandLineOptions::Subcommand::Cl65:
+        PrintCl65Page (prefix);
+        break;
+
+    case CommandLineOptions::Subcommand::Ar65:
+        PrintAr65Page (prefix);
+        break;
+
+    case CommandLineOptions::Subcommand::Od65:
+        PrintOd65Page (prefix);
         break;
 
     case CommandLineOptions::Subcommand::Run:
@@ -762,10 +991,11 @@ void CommandLine::PrintRunPage (char prefix)
     PrintPageBanner (CommandLineOptions::Subcommand::Run);
     CliOutput::PrintLine (s_pUsageStream);
     PrintUsageLine ("  <binary>   An assembled image to load and execute.");
-    PrintUsageLine ("  <source>   An assembly source file to assemble and then execute. Specify the assembler,");
-    PrintUsageLine (std::format ("             {} or {}.",
+    PrintUsageLine ("  <source>   An assembly source file to assemble and then execute.");
+    PrintUsageLine (std::format ("             Specify the assembler: {}, {} or {}.",
                                  CommandLineParser::FormatLongOption ("--as65", prefix),
-                                 CommandLineParser::FormatLongOption ("--merlin", prefix)));
+                                 CommandLineParser::FormatLongOption ("--merlin", prefix),
+                                 CommandLineParser::FormatLongOption ("--ca65", prefix)));
 
     PrintSectionHeading ("Run options");
 
@@ -788,6 +1018,8 @@ void CommandLine::PrintRunPage (char prefix)
                                  CommandLineParser::FormatLongOption ("--as65", prefix), sp, sp));
     PrintUsageLine (std::format ("  {:<22} Assemble the source as Merlin. Allows {}d; the CPU comes from the source's XC directive.",
                                  CommandLineParser::FormatLongOption ("--merlin", prefix), sp));
+    PrintUsageLine (std::format ("  {:<22} Assemble the source as ca65 and link it, as cl65 does. Allows {}d, {}t <target> and {}C <file>; the CPU comes from the source's .setcpu directive.",
+                                 CommandLineParser::FormatLongOption ("--ca65", prefix), sp, sp, sp));
 
     PrintSectionHeading ("Examples");
     PrintUsageLine (std::format ("  CassoCli run prog.a65 {0}as65 {0}stop $6010 {0}max-cycles 10000", lp));

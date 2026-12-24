@@ -451,6 +451,10 @@ public:
     // the list with another bar; the bar's strip stays reserved, so the
     // host's bar has the room. Off by default.
     void  SetVerticalScrollbarHidden   (bool hidden)           { m_vertBarHidden = hidden; }
+
+    // The vertical bar at its full width while the content is longer than the
+    // list, without the pointer near it. Off by default.
+    void  SetVerticalScrollbarWide     (bool wide)             { m_scrollbars.m_vertScroll.SetAlwaysWide (wide); }
     bool  IsHorizontalScrollEnabled    () const                { return m_hScrollEnabled; }
     int   GetContentWidthPx            () const { return m_columnSizing.GetContentWidthPx(); }
     int   GetMaxLeftPx                 () const { return m_scrollbars.GetMaxLeftPx(); }
@@ -621,6 +625,12 @@ public:
     // keyboard focus (its focus cue). File-picker-style consumers keep the
     // selection visible regardless, like a real list view.
     void  SetAlwaysShowSelection   (bool enabled)                { m_alwaysShowSelection = enabled; }
+    void  SetRowBackground         (uint32_t argb)               { m_rowBackground = argb; }
+
+    // In Details, outlines the keyboard's row in the theme's focus color
+    // while the list has focus, when the theme has no outline for a selected
+    // row. Off by default.
+    void  SetOutlineFocusedRow     (bool enabled)                { m_outlineFocusedRow = enabled; }
 
     // A host that marks the selected row itself, as the Slots page's outline
     // does, turns off the row's selection fill and focus cue. The hover
@@ -640,8 +650,9 @@ public:
     // a disassembly is an editor's text in Visual Studio.
     void  SetTextViewSurface       (bool enabled)                { m_textViewSurface = enabled; }
 
-    // The theme's fill the rows lie on, under any hover or selection.
-    uint32_t  GetRowBackground     (const IDxuiTheme & theme) const { return m_textViewSurface ? theme.TextViewBackground() : theme.ContentBackground(); }
+    // The fill the rows lie on, under any hover or selection: the one set by
+    // SetRowBackground, or the theme's.
+    uint32_t  GetRowBackground     (const IDxuiTheme & theme) const { return (m_rowBackground != 0) ? m_rowBackground : m_textViewSurface ? theme.TextViewBackground() : theme.ContentBackground(); }
 
     // Column 0 as an editor's glyph margin: its icon centered this far in
     // from the list's left edge, as Visual Studio centers a breakpoint, in
@@ -970,6 +981,8 @@ private:
     int                        m_hovered             = -1;
     int                        m_dropRow             = -1;
     bool                       m_alwaysShowSelection = false;
+    bool                       m_outlineFocusedRow   = false;
+    uint32_t                   m_rowBackground       = 0;       // 0: the theme's color
     bool                       m_selectionPainted    = true;
     float                      m_rowCornerDip        = 0.0f;
     bool                       m_textSelectionColors = false;

@@ -1754,6 +1754,51 @@ public:
     }
 
 
+    //  The user changes both machines' settings in a temporary Apple2e's
+    //  session, then opens the Apple2c. The Apple2c has the change, and the
+    //  Apple2e doesn't.
+    TEST_METHOD (SavedMachine_AfterTemporary_DropsChangesToTheOthers)
+    {
+        InMemoryFileSystem  fs;
+        HRESULT             hr          = S_OK;
+        std::string         text;
+        UserConfigStore     store (L"C:\\Casso");
+        MachineConfig       running;
+        JsonValue           merged;
+        JsonValue           defaultJson = ParseOrFail ("{\"$cassoMachineVersion\":1,\"speedMode\":\"Authentic\"}");
+        JsonValue           savedJson   = ParseOrFail ("{\"$cassoMachineVersion\":1,\"speedMode\":\"Double\"}");
+        JsonValue           changedJson = ParseOrFail ("{\"$cassoMachineVersion\":1,\"speedMode\":\"Maximum\"}");
+        JsonValue           openedJson  = ParseOrFail ("{\"$cassoMachineVersion\":1,\"speedMode\":\"Triple\"}");
+
+
+
+        hr = store.SaveDelta ("Apple2e", savedJson, defaultJson, fs);
+        AssertSucceeded (hr);
+
+        running.isTemporary = true;
+        running.machineId   = "Apple2e";
+        store.SetRunningMachine (running);
+
+        hr = store.SaveDelta ("Apple2e", changedJson, defaultJson, fs);
+        AssertSucceeded (hr);
+        hr = store.SaveDelta ("Apple2c", openedJson, defaultJson, fs);
+        AssertSucceeded (hr);
+
+        running.isTemporary = false;
+        running.machineId   = "Apple2c";
+        store.SetRunningMachine (running);
+
+        hr = store.SaveDelta ("Apple2c", openedJson, defaultJson, fs);
+        AssertSucceeded (hr);
+        hr = fs.ReadAllText (store.GetUserPrefsFilePath(), text);
+        AssertSucceeded (hr);
+
+        Assert::IsTrue (text.find ("Double")  != std::string::npos, L"the Apple2e's saved speed");
+        Assert::IsTrue (text.find ("Maximum") == std::string::npos, L"the change to the Apple2e");
+        Assert::IsTrue (text.find ("Triple")  != std::string::npos, L"the change to the Apple2c");
+    }
+
+
     TEST_METHOD (SaveDelta_WithoutLoadAll_PreservesGlobalSection)
     {
         InMemoryFileSystem  fs;

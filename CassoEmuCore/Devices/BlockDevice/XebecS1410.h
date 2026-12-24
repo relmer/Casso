@@ -129,7 +129,7 @@ private:
     void      FinishDataOut     ();
     void      Complete          (Byte sense, uint32_t sector, bool isAddressValid);
     void      StartDataIn       ();
-    void      StartDataOut      (size_t length);
+    void      StartDataOut      ();
     Byte      CheckRange        (uint32_t sector, uint32_t count) const;
     Byte      ReadSectors       (uint32_t sector, uint32_t count, size_t trailing);
     Byte      WriteSectors      (uint32_t sector, uint32_t count, size_t stride);
@@ -143,6 +143,7 @@ private:
     void      Delay             (uint64_t cycles);
     void      ApplyMechanics    ();
     uint32_t  GetCommandSector  () const;
+    size_t    GetDataOutLength  () const;
     uint32_t  GetImageSectors   () const { return m_media.GetBlockCount() * 2; }
     uint64_t  GetNow            () const { return m_clock != nullptr ? *m_clock : 0; }
 

@@ -171,14 +171,16 @@ void ScsiHardDisk::BeginCommand (std::span<const Byte> cdb, uint64_t now, ScsiCo
 //  FinishDataOut
 //
 //  The data of a WRITE: each block goes to the image. MODE SELECT's
-//  parameters are accepted and have no effect.
+//  parameters are accepted and have no effect. Data shorter than the WRITE,
+//  which only a damaged saved state has, is a medium error.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 ScsiStatus ScsiHardDisk::FinishDataOut (std::span<const Byte> data, uint64_t now, uint64_t & outDelayCycles)
 {
-    HRESULT  hr     = S_OK;
-    Byte     result = 0;
+    HRESULT  hr      = S_OK;
+    Byte     result  = 0;
+    bool     isWhole = data.size() >= (size_t) m_writeCount * kBlock;
 
 
 
@@ -189,7 +191,12 @@ ScsiStatus ScsiHardDisk::FinishDataOut (std::span<const Byte> data, uint64_t now
         return ScsiStatus::Good;
     }
 
-    for (uint32_t i = 0; i < m_writeCount; i++)
+    if (!isWhole)
+    {
+        hr = HRESULT_FROM_WIN32 (ERROR_INVALID_DATA);
+    }
+
+    for (uint32_t i = 0; isWhole && i < m_writeCount; i++)
     {
         hr = m_media.WriteBlock (m_writeLba + i, data.subspan ((size_t) i * kBlock, kBlock));
 

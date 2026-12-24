@@ -45,6 +45,9 @@ ScratchMachineRenderer::~ScratchMachineRenderer()
 //
 //  ScratchMachineRenderer::SetMachine
 //
+//  Without the disk images. A picture doesn't use a disk, and the machine built
+//  here would reserve each file, so the running machine couldn't attach it.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 void ScratchMachineRenderer::SetMachine (
@@ -56,6 +59,7 @@ void ScratchMachineRenderer::SetMachine (
 
 
     m_config = config;
+    m_config.RemoveDiskImages();
     m_name   = name;
     m_generation++;
 }

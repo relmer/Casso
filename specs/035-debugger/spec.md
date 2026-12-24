@@ -4570,11 +4570,46 @@ either again.
   of the debug channel MUST open no dialog. Its errors MUST be infobars. A
   5.25-inch disk that can't be saved MUST stay in its drive after an eject, and
   a disk whose file changed since the state was saved MUST get the answer that
-  doesn't write to that file.
+  doesn't write to that file. When that answer fails, an infobar MUST have the
+  error, and the disk MUST stay in its drive.
 - **FR-449**: A disk image file that is missing, locked or write-protected MUST
   NOT fail the load of a state. A disk image in the state file that is damaged,
   or doesn't fit its drive, MUST be reported as a damaged state file, with
   nothing loaded.
+- **FR-459**: Loading a state while the machine is behind live MUST drop the
+  later history only after the state's checks pass. A state file that can't be
+  read or loaded MUST NOT change the history or the position in it.
+- **FR-460**: A state load MUST be checked before the history is dropped, a disk
+  is saved or another machine is opened. The checks MUST include the ROM images,
+  each disk image and each device's state, for the running machine and for
+  another one. Then every disk in the drives MUST be saved, and the load MUST be
+  declined when one can't be, with the history and the machine as they were.
+- **FR-461**: A temporary machine MUST NOT attach a hard disk, SmartPort or
+  3.5-inch image from the saved machine it is a copy of. The only one it
+  attaches at launch is the image given to the launch.
+- **FR-462**: A rebuild of a temporary machine MUST build the temporary machine
+  again, with each card the user changed in settings, and MUST NOT open the
+  saved machine or write its settings. When another machine is opened after it,
+  the settings of every machine but that one MUST be what they were before the
+  temporary machine started. A power cycle of a temporary machine MUST NOT
+  rebuild it because its cards differ from settings.
+- **FR-463**: A save of the disks behind live MUST NOT put a disk's earlier
+  content over a later write. A state load, a debugger client's close, closing
+  Casso, a switch to another machine and a power cycle that discards history
+  MUST save the disks as they are at the live end of history. Closing Casso and
+  switching machines MUST save the machine's automatic state from there too.
+- **FR-464**: A state saved in the middle of a disk transfer MUST load: a SCSI
+  command of up to 65,535 blocks, a ProFile transfer or reset at any point, and
+  a Disk II write to a flux track that has run for any number of turns.
+- **FR-465**: A machine built to draw or replay history MUST NOT attach a disk
+  image file, so the running machine can attach it.
+- **FR-466**: Going back to before an image was attached to an empty hard disk
+  drive MUST empty the drive, and going forward again MUST put the image back
+  with its writes. A machine that runs on from before the attach MUST release
+  the image file.
+- **FR-467**: A state MUST be reported as damaged when a hard disk transfer in
+  it isn't the length its command moves, or a written 3.5-inch track in it is
+  empty.
 
 ### Key Entities
 

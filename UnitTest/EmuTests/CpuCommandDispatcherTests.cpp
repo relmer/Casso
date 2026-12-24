@@ -291,6 +291,19 @@ public:
     }
 
 
+    //  A client's answer has no path to save to.
+    TEST_METHOD (AChangeResolutionWithNoPathIsDispatched)
+    {
+        Notebook  target;
+
+
+
+        Dispatch (IDM_DISK_RESOLVE_CHANGE, "6 1 2 ", target);
+
+        Assert::AreEqual (std::string ("ResolvePendingChange 6 1 2 "), target.calls[0]);
+    }
+
+
     //  A 3.5-inch drive's insert has its slot, drive and a path with
     //  spaces; an eject has the slot and drive.
     TEST_METHOD (Floppy35InsertAndEjectReachTheDisks)

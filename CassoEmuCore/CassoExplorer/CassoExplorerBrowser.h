@@ -209,6 +209,7 @@ public:
     //  the commands that would write to it ask on every repaint, which is too
     //  often to hit the file system.
     bool                   IsWriteProtected () const { return m_list.writeProtected; }
+    IFileSystem          & GetFileSystem    () const { return m_fs; }
     const VolumeListing  & GetListing       () const override { return m_list.listing; }
 
     //  The files the selected rows are when they are a search's matches inside

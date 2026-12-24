@@ -1,6 +1,8 @@
 #include "Pch.h"
 
 #include "Core/MemoryBus.h"
+#include "Core/StateReader.h"
+#include "Core/StateWriter.h"
 #include "Devices/BlockDevice/ProFileCard.h"
 #include "Devices/BlockDevice/ProFileDrive.h"
 #include "../EmuTests/FakeDiskFileIo.h"
@@ -76,6 +78,40 @@ public:
         {
             drive.WriteData (value);
         }
+    }
+
+
+    static void ReadWholeBlock (ProFileDrive & drive, uint32_t block)
+    {
+        Handshake (drive);
+        SendCommand (drive, 0, block);
+        Handshake (drive);
+
+        for (size_t i = 0; i < ProFileDrive::kStatusBytes + kBlock; i++)
+        {
+            drive.ReadData();
+        }
+    }
+
+
+    //  Saves the drive's state and loads it into another drive with the same
+    //  image.
+    static HRESULT Reload (ProFileDrive & drive, ProFileDrive & target)
+    {
+        HRESULT         hr = S_OK;
+        FakeDiskFileIo  io;
+        StateWriter     writer;
+
+
+
+        Attach (io, target);
+
+        hr = drive.SaveState (writer);
+        Assert::AreEqual (S_OK, hr, L"the state is saved");
+
+        StateReader  reader (writer.GetBytes());
+
+        return target.LoadState (reader);
     }
 
 
@@ -322,6 +358,164 @@ public:
         Assert::AreEqual ((Byte) 7, peeked, L"the page is the ROM's last");
         Assert::AreEqual ((Byte) 0, card.GetLines(), L"no handshake line was set");
         Assert::IsFalse  (card.IsExpansionRomSelected());
+    }
+
+
+    //  The card's ROM ends each transfer with the reset command, whose six
+    //  bytes replace the block. A state saved then loads, and the next read
+    //  returns its block.
+    TEST_METHOD (StateSavedAfterATransferLoads)
+    {
+        FakeDiskFileIo  io;
+        ProFileDrive    drive  (5, 9728);
+        ProFileDrive    target (5, 9728);
+
+
+
+        Attach (io, drive);
+        ReadWholeBlock (drive, 7);
+        Handshake (drive);
+        SendCommand (drive, 0xFF, 0);
+
+        Assert::AreEqual (S_OK, Reload (drive, target));
+
+        Handshake (target);
+        SendCommand (target, 0, 9);
+        Assert::AreEqual (ProFileDrive::kStateRead, Handshake (target));
+
+        for (size_t i = 0; i < ProFileDrive::kStatusBytes; i++)
+        {
+            Assert::AreEqual ((Byte) 0, target.ReadData());
+        }
+
+        Assert::AreEqual ((Byte) 9, target.ReadData());
+    }
+
+
+    //  A reset after a transfer empties the buffer, and a state saved then
+    //  loads.
+    TEST_METHOD (StateSavedAfterAResetLoads)
+    {
+        FakeDiskFileIo  io;
+        ProFileDrive    drive  (5, 9728);
+        ProFileDrive    target (5, 9728);
+
+
+
+        Attach (io, drive);
+        ReadWholeBlock (drive, 7);
+        drive.Reset();
+
+        Assert::AreEqual (S_OK, Reload (drive, target));
+        Assert::AreEqual (ProFileDrive::kStateCommand, Handshake (target));
+    }
+
+
+    //  A state saved partway through a block loads with the rest of the block
+    //  to send.
+    TEST_METHOD (StateSavedInABlockSendsTheRest)
+    {
+        constexpr size_t  kSent = 100;
+
+        FakeDiskFileIo    io;
+        ProFileDrive      drive  (5, 9728);
+        ProFileDrive      target (5, 9728);
+        size_t            left   = 0;
+
+
+
+        Attach (io, drive);
+        Handshake (drive);
+        SendCommand (drive, 0, 7);
+        Handshake (drive);
+
+        for (size_t i = 0; i < ProFileDrive::kStatusBytes + kSent; i++)
+        {
+            drive.ReadData();
+        }
+
+        Assert::AreEqual (S_OK, Reload (drive, target));
+
+        while (left < kBlock && target.PeekData() == 7)
+        {
+            target.ReadData();
+            left++;
+        }
+
+        Assert::AreEqual (kBlock - kSent, left);
+    }
+
+
+    //  Earlier versions saved a place past the end of the buffer after a
+    //  transfer. The place matters only during a send, so such a state loads.
+    //  During a send it is bad data.
+    TEST_METHOD (StateWithAPlacePastTheBuffer)
+    {
+        constexpr Byte      kIdle     = 0;
+        constexpr Byte      kSending  = 2;
+        constexpr uint32_t  kSaved    = 6;
+        constexpr uint64_t  kPastEnd  = 516;
+
+
+
+        for (Byte phase : { kIdle, kSending })
+        {
+            HRESULT         hr     = S_OK;
+            HRESULT         expect = (phase == kSending) ? HRESULT_FROM_WIN32 (ERROR_INVALID_DATA) : S_OK;
+            FakeDiskFileIo  io;
+            FakeDiskFileIo  targetIo;
+            ProFileDrive    source (5, 9728);
+            ProFileDrive    target (5, 9728);
+            StateWriter     writer;
+
+
+
+            Attach (io, source);
+            Attach (targetIo, target);
+
+            writer.WriteByte   (phase);
+            writer.WriteByte   (ProFileDrive::kStateCommand);
+            writer.WriteBool   (false);
+            writer.WriteBool   (false);
+            writer.WriteByte   (ProFileDrive::kAck);
+            writer.WriteUInt32 (0);
+            writer.WriteUInt32 (kSaved);
+
+            for (uint32_t i = 0; i < kSaved; i++)
+            {
+                writer.WriteByte (0xFF);
+            }
+
+            writer.WriteUInt64 (kPastEnd);
+            writer.WriteUInt64 (0);
+            source.GetMedia().SaveState (writer);
+
+            StateReader  reader (writer.GetBytes());
+
+            hr = target.LoadState (reader);
+            Assert::AreEqual (expect, hr, std::format (L"phase {}", phase).c_str());
+        }
+    }
+
+
+    //  A finished write without its block is bad data.
+    TEST_METHOD (StateWithAWriteAndNoBlockFails)
+    {
+        FakeDiskFileIo     io;
+        ProFileDrive       drive (5, 9728);
+        StateWriter        writer;
+        std::vector<Byte>  saved;
+
+
+
+        Attach (io, drive);
+        Assert::AreEqual (S_OK, drive.SaveState (writer));
+        saved    = writer.GetBytes();
+        saved[1] = ProFileDrive::kStateWritten;
+
+        StateReader  reader (saved);
+
+        Assert::AreEqual (HRESULT_FROM_WIN32 (ERROR_INVALID_DATA), drive.LoadState (reader));
     }
 
 };

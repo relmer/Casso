@@ -45,6 +45,10 @@ public:
         //  others, and the stretch field's text starts past it.
         bool          flow     = false;
 
+        //  The field's room is for a control the host draws over it, so no
+        //  text is drawn there. A flowing field's text is cut short before it.
+        bool          isReserved = false;
+
         //  A meter along the field's right end, meterWidthDip wide, filled
         //  to meter (0 to 1) in meterArgb; the text takes the rest. A
         //  negative meter draws none.
@@ -135,6 +139,10 @@ public:
 private:
     void   PaintMeter         (IDxuiPainter & painter, const Field & field, const RECT & fieldRect, const IDxuiTheme & theme) const;
     void   PaintBar           (IDxuiPainter & painter, const Field & field, const RECT & fieldRect) const;
+
+    //  Where flowing text has to end: the left edge of the first reserved
+    //  field that has any width, or the band's right edge.
+    float  GetFlowLimitPx     (float padPx) const;
 
     //  The room the non-empty flowing fields after `index` take, each one's
     //  text and divider.

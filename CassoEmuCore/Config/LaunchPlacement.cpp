@@ -1,6 +1,7 @@
 #include "Pch.h"
 
 #include "Config/LaunchPlacement.h"
+#include "Config/TemporaryMachine.h"
 #include "Core/TextEncoding.h"
 #include "Devices/BlockDevice/BlockDeviceAttachments.h"
 #include "Devices/BlockDevice/BlockDeviceCatalog.h"
@@ -119,8 +120,9 @@ DiskImageFacts DiskImageFacts::FromClass (const ImageClass & imageClass)
 //
 //  LaunchPlacement::Place
 //
-//  A plan with a refusal has no config. A copy with less than 64K gets a language
-//  card, since ProDOS requires 64K.
+//  A plan with a refusal has no config. The only disk image in the copy is the
+//  one being opened. A copy with less than 64K gets a language card, since
+//  ProDOS requires 64K.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -136,8 +138,7 @@ LaunchPlan LaunchPlacement::Place (
 
 
 
-    plan.config             = savedConfig;
-    plan.config.isTemporary = true;
+    plan.config = TemporaryMachine::MakeCopy (savedConfig);
 
     if (facts.kind == LaunchImageKind::Unsupported)
     {

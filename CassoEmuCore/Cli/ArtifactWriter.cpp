@@ -207,6 +207,34 @@ Error:
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  ArtifactSink::WriteText
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT ArtifactSink::WriteText (const std::string & path, const std::string & text)
+{
+    HRESULT        hr   = S_OK;
+    bool           isOk = false;
+    std::ofstream  file (path);
+
+
+
+    file << text;
+    file.close();
+
+    isOk = !file.fail();
+    CBRFEx (isOk, HRESULT_FROM_WIN32 (ERROR_WRITE_FAULT), CliOutput::PrintMessage ("Error: Cannot write file: " + path + "\n"));
+
+Error:
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  ArtifactSink::GetDiagnostics
 //
 //  Nothing, for a sink that says its own piece as it goes. The one that writes
@@ -412,10 +440,9 @@ HRESULT ArtifactWriter::WriteBinary (const AssemblyResult & result,
 
         if (!fitsDos)
         {
-            CliOutput::PrintLine (stderr,
-                                  "Error: {} bytes is too large for a DOS 3.3 binary (limit {})",
-                                  spanBytes,
-                                  OutputFormats::kMaxDosBinaryLength);
+            CliOutput::PrintMessage (std::format ("Error: {} bytes is too large for a DOS 3.3 binary (limit {})\n",
+                                                  spanBytes,
+                                                  OutputFormats::kMaxDosBinaryLength));
             reported = true;
         }
     }
@@ -451,7 +478,7 @@ Error:
     // twice.
     if (FAILED (hr) && !reported)
     {
-        std::cerr << "Error: Cannot write output file: " << options.outputFile << "\n";
+        CliOutput::PrintMessage ("Error: Cannot write output file: " + options.outputFile + "\n");
     }
 
     return hr;
@@ -510,13 +537,20 @@ HRESULT ArtifactWriter::WriteListing (const AssemblyResult & result,
 
         if (!isOpen)
         {
-            std::cerr << "Error: Cannot write listing file: " << path << "\n";
+            CliOutput::PrintMessage ("Error: Cannot write listing file: " + path + "\n");
         }
 
         CBR (isOpen);
 
         listOut = &listFile;
     }
+
+    for (const std::string & row : result.listingRows)
+    {
+        *listOut << row << "\n";
+    }
+
+    BAIL_OUT_IF (!result.listingRows.empty(), S_OK);
 
     // The dialect and CPU in effect belong INSIDE the listing rather than on a
     // line beside it, so a reader of the listing finds them where a header
@@ -614,7 +648,7 @@ HRESULT ArtifactWriter::WriteDebugInfo (const AssemblyResult & result,
     isOpen = dbgFile.is_open();
     if (!isOpen)
     {
-        std::cerr << "Error: Cannot write debug file: " << debugFile << "\n";
+        CliOutput::PrintMessage ("Error: Cannot write debug file: " + debugFile + "\n");
     }
 
     CBR (isOpen);

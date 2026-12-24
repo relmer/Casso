@@ -448,11 +448,13 @@ HRESULT BlankDiskSpecResolver::ResolveBoot (const CommandLineOptions & options,
     bool                   isFlat   = inOutSpec.contents == BlankDiskContents::Pascal || inOutSpec.contents == BlankDiskContents::Cpm;
     StockBootDisks::Which  which    = isProDos ? StockBootDisks::Which::ProDosUsersDisk
                                                : StockBootDisks::Which::Dos33Master;
-    std::string   master        = options.disk.bootableFrom;
-    bool          stock         = false;
-    bool          bothWaysAsked = false;
-    bool          cached        = false;
-    vector<Byte>  osBytes;
+    std::string         master        = options.disk.bootableFrom;
+    bool                stock         = false;
+    bool                bothWaysAsked = false;
+    bool                cached        = false;
+    vector<Byte>        osBytes;
+    vector<Byte>        osSectors;
+    SectorDecodeReport  report;
 
 
 
@@ -532,15 +534,18 @@ HRESULT BlankDiskSpecResolver::ResolveBoot (const CommandLineOptions & options,
     hr = m_context.GetFileIo().ReadAllBytes (master, osBytes);
     CHRF (hr, result.Fail (master, "", "cannot be read, so there is no operating system to copy"));
 
+    hr = VolumeImage::Load (osBytes, master, osSectors, report);
+    CHRF (hr, result.Fail (master, "", "is not a disk image this tool can read"));
+
     //  Which slot it fills follows the format being written, because that is
     //  the one the builder will reach for.
     if (isProDos)
     {
-        outPayload.proDosUsersDisk = osBytes;
+        outPayload.proDosUsersDisk = osSectors;
     }
     else
     {
-        outPayload.dosMasterSectors = osBytes;
+        outPayload.dosMasterSectors = osSectors;
     }
 
     inOutSpec.bootable = true;

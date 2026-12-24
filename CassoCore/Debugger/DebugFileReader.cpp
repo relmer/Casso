@@ -270,7 +270,8 @@ std::string_view DebugFileReader::GetNextLine (std::string_view text, size_t & a
 //
 //  key=value pairs separated by commas. A quoted value may hold commas and a
 //  backslash-escaped quote, so the split walks the text rather than cutting
-//  at every comma. A quoted value is kept without its quotes.
+//  at every comma. A quoted value is kept without its quotes. cc65 does not
+//  escape the backslashes of a path.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -298,7 +299,7 @@ void DebugFileReader::SplitFields (std::string_view pairs, Fields & out)
         {
             for (at++; at < pairs.size() && pairs[at] != '"'; at++)
             {
-                if (pairs[at] == '\\' && at + 1 < pairs.size())
+                if (pairs[at] == '\\' && at + 1 < pairs.size() && (pairs[at + 1] == '"' || pairs[at + 1] == '\\'))
                 {
                     at++;
                 }

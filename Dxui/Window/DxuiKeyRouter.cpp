@@ -159,6 +159,7 @@ DxuiMessageResult DxuiKeyRouter::DispatchDialogKey (WPARAM vk)
 {
     bool  shift = DxuiInputState::IsKeyDown (VK_SHIFT);
     bool  ctrl  = DxuiInputState::IsKeyDown (VK_CONTROL);
+    bool  alt   = DxuiInputState::IsKeyDown (VK_MENU);
 
 
 
@@ -167,7 +168,7 @@ DxuiMessageResult DxuiKeyRouter::DispatchDialogKey (WPARAM vk)
         return DxuiMessageResult::Handled;
     }
 
-    return m_dialog.HandleKey (vk, shift, ctrl) ? DxuiMessageResult::Handled : DxuiMessageResult::NotHandled;
+    return m_dialog.HandleKey (vk, shift, ctrl, alt) ? DxuiMessageResult::Handled : DxuiMessageResult::NotHandled;
 }
 
 

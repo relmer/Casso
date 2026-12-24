@@ -23,8 +23,10 @@ class AppleFilePropertiesPanel : public DxuiPanel
 public:
     struct Field
     {
-        IDxuiControl  * control  = nullptr;
-        int             widthDip = 0;   // 0 takes the rest of the row
+        IDxuiControl  * control   = nullptr;
+        int             widthDip  = 0;       // 0 takes the rest of the row
+        bool            atRight   = false;   // at the row's right edge, after the others
+        int             heightDip = 0;       // 0 fills the row; otherwise centered in it
     };
 
     struct Row
@@ -39,6 +41,9 @@ public:
     void  Init                 (std::vector<Row> rows);
     void  SetRows              (std::vector<Row> rows);
     void  SetOnChildPressed    (std::function<void (IDxuiControl *)> fn) { m_onPressed = std::move (fn); }
+    void  SetLabelWidthDip     (int widthDip) { m_labelWidthDip = widthDip; }
+    void  SetRowGapDip         (int gapDip)   { m_rowGapDip = gapDip; }
+    void  SetRowHeightDip      (size_t row, int heightDip) { m_rows[row].heightDip = heightDip; }
     int   GetRequiredHeightDip () const;
 
     void  Layout  (const RECT & boundsDip, const DxuiDpiScaler & scaler) override;
@@ -53,8 +58,10 @@ public:
 private:
     bool  IsRowShown (const Row & row) const;
 
-    std::vector<Row>                      m_rows;
-    std::function<void (IDxuiControl *)>  m_onPressed;
+    std::vector<Row>                        m_rows;
+    std::function<void (IDxuiControl *)>    m_onPressed;
+    int                                     m_labelWidthDip = kLabelWidthDip;
+    int                                     m_rowGapDip     = kRowGapDip;
 };
 
 

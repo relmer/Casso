@@ -433,20 +433,20 @@ const FileEntry * DiskImagePreviewer::FindSavedGame (const VolumeListing & listi
 //
 //  DiskImagePreviewer::PreviewSavedGame
 //
-//  A Wizardry disk previews as the saved game in its SCENARIO.DATA or
-//  PLAYER.DATA: the roster, and the map of the level the party is on. False,
-//  with the preview cleared, for any other disk or a file that doesn't decode.
+//  A Wizardry disk previews as the saved game in its SCENARIO.DATA,
+//  PLAYER.DATA or WERDNA.DATA: the roster or the save slots, and the maps of the maze levels. False, with the
+//  preview cleared, for any other disk or a file that doesn't decode.
+//
+//  The disk is decoded on another thread. Until it is, the listing is pending
+//  and the preview is made again when it arrives. The maps are drawn after
+//  the text, by PreviewMaps.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 bool DiskImagePreviewer::PreviewSavedGame (const std::wstring & imagePath, const VolumeListing & listing, VolumeKind kind)
 {
-    const FileEntry                 * scenario = FindSavedGame (listing, kind);
-    std::vector<Byte>                 bytes;
-    std::vector<Byte>                 sectors;
-    std::vector<std::vector<Byte>>    sides;
-    SectorDecodeReport                report;
-    std::string                       narrow   = TextEncoding::WideToNarrow (imagePath);
+    const FileEntry  * scenario = FindSavedGame (listing, kind);
+    SavedGameDisks     disks;
 
 
 
@@ -455,24 +455,20 @@ bool DiskImagePreviewer::PreviewSavedGame (const std::wstring & imagePath, const
         return false;
     }
 
-    //  Wizardry V's roster has item numbers, and the text for them is
-    //  elsewhere on the disk. Its maze is on the other disks.
-    if (_stricmp (scenario->name.c_str(), "PLAYER.DATA") == 0)
-    {
-        HRESULT  read = m_parts.operations.GetFileIo().ReadAllBytes (narrow, bytes);
+    m_isListingPending = !IsDecodeReady (imagePath);
 
-        IGNORE_RETURN_VALUE (read, S_OK);
-        WizardryMaze::FindSides (m_parts.operations.GetFileIo(), narrow, sides);
+    if (m_isListingPending)
+    {
+        return true;
     }
 
-    if (!bytes.empty())
+    if (_stricmp (scenario->name.c_str(), "SCENARIO.DATA") != 0)
     {
-        HRESULT  loaded = VolumeImage::Load (bytes, narrow, sectors, report);
-
-        IGNORE_RETURN_VALUE (loaded, S_OK);
+        ReadDisk  (imagePath, disks);
+        ReadSides (imagePath, disks);
     }
 
-    PreviewEntry (imagePath, scenario->name, *scenario, kind, sectors, sides);
+    RenderEntry (imagePath, scenario->name, *scenario, kind, disks, true);
 
     if (m_previewParts.preview.kind != PreviewContent::Kind::Document)
     {
@@ -480,7 +476,78 @@ bool DiskImagePreviewer::PreviewSavedGame (const std::wstring & imagePath, const
         return false;
     }
 
+    m_previewParts.preview.viewChoices.clear();
+
+    m_previewParts.preview.rosterImage        = imagePath;
+    m_previewParts.preview.rosterFile         = scenario->name;
+    m_previewParts.preview.rosterCatalogIndex = scenario->catalogIndex;
+    m_previewParts.preview.rosterVolume       = listing.volumeName;
+    m_previewParts.preview.rosterReadOnly     = listing.isReadOnly;
+
     return true;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DiskImagePreviewer::ReadDisk
+//
+//  The saved games of Wizardry IV and V have item numbers, and the text for
+//  them is elsewhere on the disk.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DiskImagePreviewer::ReadDisk (const std::wstring & imagePath, SavedGameDisks & outDisks)
+{
+    IDiskFileIo         & fileIo = m_parts.operations.GetFileIo();
+    std::string           narrow = TextEncoding::WideToNarrow (imagePath);
+    std::vector<Byte>     bytes;
+    SectorDecodeReport    report;
+    HRESULT               hr     = S_OK;
+
+
+
+    hr = fileIo.ReadAllBytes (narrow, bytes);
+
+    if (SUCCEEDED (hr))
+    {
+        hr = VolumeImage::Load (bytes, narrow, outDisks.sectors, report);
+    }
+
+    //  Without the disk, the items aren't listed.
+    IGNORE_RETURN_VALUE (hr, S_OK);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DiskImagePreviewer::ReadSides
+//
+//  The mazes of Wizardry IV and V are on the other disks. Sides that aren't cached are
+//  decoded by PreviewMaps on its thread, or here without a window to post to.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DiskImagePreviewer::ReadSides (const std::wstring & imagePath, SavedGameDisks & outDisks)
+{
+    IDiskFileIo  & fileIo = m_parts.operations.GetFileIo();
+    std::string    narrow = TextEncoding::WideToNarrow (imagePath);
+
+
+
+    outDisks.hasSides        = true;
+    outDisks.areSidesPending = m_maps.HasTarget() && !WizardryMaze::AreSidesCached (fileIo, narrow);
+
+    if (!outDisks.areSidesPending)
+    {
+        WizardryMaze::FindSides (fileIo, narrow, outDisks.sides);
+    }
 }
 
 
@@ -590,17 +657,51 @@ Error:
 //
 //  DiskImagePreviewer::PreviewEntry
 //
+////////////////////////////////////////////////////////////////////////////////
+
+void DiskImagePreviewer::PreviewEntry (const std::wstring & imagePath, const std::string & entryPath, const FileEntry & entry, VolumeKind kind)
+{
+    SavedGameDisks  disks;
+    bool            isRoster = _stricmp (entry.name.c_str(), "WERDNA.DATA") == 0 || _stricmp (entry.name.c_str(), "PLAYER.DATA") == 0;
+
+
+
+    //  The item names are in another file of the disk, and the maze is on the
+    //  other sides.
+    if (kind == VolumeKind::Pascal && isRoster)
+    {
+        ReadDisk  (imagePath, disks);
+        ReadSides (imagePath, disks);
+    }
+
+    RenderEntry (imagePath, entryPath, entry, kind, disks, false);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DiskImagePreviewer::RenderEntry
+//
 //  One file in an image, read and rendered: its contents, the details of a
-//  file that cannot be read, or why not.
+//  file that cannot be read, or why not. With a window to post to, a saved
+//  game's maps are only their sizes here, and PreviewMaps draws them.
+//
+//  A disk previewed as its saved game is in the default view, with no others
+//  to choose: hex or text of the file isn't a saved game.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void DiskImagePreviewer::PreviewEntry (const std::wstring & imagePath, const std::string & entryPath, const FileEntry & entry, VolumeKind kind, std::span<const Byte> diskSectors, std::span<const std::vector<Byte>> otherDisks)
+void DiskImagePreviewer::RenderEntry (const std::wstring & imagePath, const std::string & entryPath, const FileEntry & entry, VolumeKind kind, const SavedGameDisks & disks, bool isDisk)
 {
     DiskOperations::Result  result;
     FilePayload             payload;
     HRESULT                 hr          = S_OK;
     PreviewDecoder::HexForm hexForm     = PreviewDecoder::HexForm::Auto;
+    ViewChoice              view        = ViewChoice::Default;
+    std::wstring            fileKey     = isDisk ? imagePath : imagePath + L"|" + TextEncoding::NarrowToWide (entryPath);
     DecodeOptions           options     = m_previewParts.viewState.GetDecodeOptions (imagePath, entryPath);
 
 
@@ -620,16 +721,31 @@ void DiskImagePreviewer::PreviewEntry (const std::wstring & imagePath, const std
         return;
     }
 
-    hexForm = m_previewParts.viewState.GetHexForm (imagePath + L"|" + TextEncoding::NarrowToWide (entryPath));
-    options.diskSectors = diskSectors;
-    options.otherDisks  = otherDisks;
-    hr                  = PreviewViewChoices::Render (m_previewParts.viewState.GetViewAs(), entry, kind, payload, hexForm, m_previewParts.bus, m_previewParts.preview, m_previewParts.monitor.GetPreviewMonitor(), m_previewParts.monitor.GetCustomArgb(), options);
+    hexForm = m_previewParts.viewState.GetHexForm (fileKey);
+    view    = m_previewParts.viewState.GetViewAs();
+
+    if (isDisk)
+    {
+        hexForm = PreviewDecoder::HexForm::Auto;
+        view    = ViewChoice::Default;
+    }
+
+    options.diskSectors     = disks.sectors;
+    options.otherDisks      = disks.sides;
+    options.drawMaps        = !m_maps.HasTarget();
+    options.areSidesPending = disks.areSidesPending;
+    hr                      = PreviewViewChoices::Render (view, entry, kind, payload, hexForm, m_previewParts.bus, m_previewParts.preview, m_previewParts.monitor.GetPreviewMonitor(), m_previewParts.monitor.GetCustomArgb(), options);
 
     //  A double hi-res picture's monitor follows its form, which is known once
     //  it is decoded.
     if (SUCCEEDED (hr))
     {
         hr = m_previewParts.monitor.RedrawForForm();
+    }
+
+    if (SUCCEEDED (hr) && m_previewParts.preview.kind == PreviewContent::Kind::Document)
+    {
+        m_maps.Start (PreviewMaps::Source { imagePath, entry, kind, std::move (payload), disks.sectors, disks.hasSides, disks.areSidesPending }, m_previewParts.preview);
     }
 
     if (FAILED (hr) && m_previewParts.preview.message.empty())

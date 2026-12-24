@@ -33,6 +33,7 @@
 #include <cstdint>
 #include <cstdio>
 #include <deque>
+#include <filesystem>
 #include <format>
 #include <functional>
 #include <fstream>
@@ -40,6 +41,7 @@
 #include <map>
 #include <print>
 #include <memory>
+#include <numeric>
 #include <optional>
 #include <regex>
 #include <set>

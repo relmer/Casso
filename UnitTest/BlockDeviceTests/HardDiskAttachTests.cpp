@@ -370,6 +370,160 @@ public:
     }
 
 
+    //  An image attached to an empty drive: history from before the attach has
+    //  the empty drive, and history after it has the image with its writes.
+    TEST_METHOD (History_SeekingAcrossAnAttachToAnEmptyDrive)
+    {
+        FakeDiskFileIo     io;
+        std::wstring       error;
+        ReverseSettings    settings;
+        ReverseResult      result;
+        HRESULT            hr      = S_OK;
+        uint64_t           before  = 0;
+        uint64_t           liveEnd = 0;
+        std::vector<Byte>  block (512, kLaterMark);
+
+
+
+        AddFile (io, kNewPath, kHardDiskBlocks);
+
+        TestMachine        machine    ("Apple2eEnhanced", TestMachine::Slots::Empty, { ScsiCard (std::string()) }, io);
+        ReverseController  controller (machine);
+
+        settings.keyframes.budgetBytes = kHistoryBudgetBytes;
+
+        hr = controller.Start (settings);
+        AssertSucceeded (hr, L"Start");
+
+        machine.GetRunner().RunCycles (kRunCycles);
+
+        before = machine.GetRunner().GetPosition();
+
+        machine.GetRunner().StepOne();
+
+        hr = machine.GetStorage().AttachHardDisk (kScsiSlot, 0, kNewPath, error);
+        AssertSucceeded (hr, L"AttachHardDisk");
+
+        machine.Reboot();
+        AssertSucceeded (Target (machine).GetMedia().WriteBlock (kLaterBlock, block));
+        hr = controller.GetSeeker().OnMachineChanged();
+        AssertSucceeded (hr, L"OnMachineChanged");
+        machine.GetRunner().RunCycles (kRunCycles);
+
+        liveEnd = machine.GetRunner().GetPosition();
+
+        hr = controller.GetSeeker().SeekToPosition (before, result);
+        AssertSucceeded (hr, L"SeekToPosition before the attach");
+        Assert::IsFalse  (Target (machine).GetMedia().IsAttached(), L"the drive is empty again");
+        Assert::AreEqual (std::string(), FindPort (machine, kScsiSlot, 0).image, L"and in the configuration");
+
+        hr = controller.GetSeeker().SeekToPosition (liveEnd, result);
+        AssertSucceeded (hr, L"SeekToPosition across the attach");
+
+        Assert::IsTrue   (result.outcome == ReverseOutcome::Moved, L"the replay matched every keyframe");
+        Assert::AreEqual (std::string (kNewPath), Target (machine).GetMedia().GetPath(), L"the image is in the drive again");
+        block.assign (512, 0);
+        AssertSucceeded (Target (machine).GetMedia().ReadBlock (kLaterBlock, block));
+        Assert::AreEqual (kLaterMark, block[0], L"with the write made after the attach");
+    }
+
+
+    //  A machine that runs on from before the attach has no history with the
+    //  image, so its file is released and another drive can have it.
+    TEST_METHOD (History_RunningOnFromBeforeAnAttachReleasesTheImage)
+    {
+        FakeDiskFileIo     io;
+        std::wstring       error;
+        ReverseSettings    settings;
+        ReverseResult      result;
+        HRESULT            hr     = S_OK;
+        uint64_t           before = 0;
+        BlockDeviceMedia   other;
+
+
+
+        AddFile (io, kNewPath, kHardDiskBlocks);
+
+        TestMachine        machine    ("Apple2eEnhanced", TestMachine::Slots::Empty, { ScsiCard (std::string()) }, io);
+        ReverseController  controller (machine);
+
+        settings.keyframes.budgetBytes = kHistoryBudgetBytes;
+
+        hr = controller.Start (settings);
+        AssertSucceeded (hr, L"Start");
+
+        machine.GetRunner().RunCycles (kRunCycles);
+        before = machine.GetRunner().GetPosition();
+        machine.GetRunner().StepOne();
+
+        hr = machine.GetStorage().AttachHardDisk (kScsiSlot, 0, kNewPath, error);
+        AssertSucceeded (hr, L"AttachHardDisk");
+        machine.Reboot();
+        machine.GetRunner().RunCycles (kRunCycles);
+
+        hr = controller.GetSeeker().SeekToPosition (before, result);
+        AssertSucceeded (hr, L"SeekToPosition before the attach");
+
+        controller.GetSeeker().BecomeLive();
+        hr = controller.GetSeeker().OnMachineChanged();
+        AssertSucceeded (hr, L"OnMachineChanged");
+
+        Assert::AreEqual<size_t> (0, Target (machine).GetMedia().GetRetainedCount(), L"no history has the image");
+
+        hr = other.Attach (io, kNewPath, kHardDiskBlocks, {}, error);
+        AssertSucceeded (hr, L"another drive takes the image");
+    }
+
+
+    //  A replay machine loads a state from before the attach to an empty
+    //  drive.
+    TEST_METHOD (History_AReplayMachineLoadsAnEmptyDriveFromBeforeAnAttach)
+    {
+        FakeDiskFileIo                 io;
+        std::wstring                   error;
+        ReverseSettings                settings;
+        StateWriter                    before;
+        HRESULT                        hr = S_OK;
+        std::vector<ReplayBlockMedia>  copies;
+        std::vector<ReplayBlockMedia>  mounted;
+
+
+
+        AddFile (io, kNewPath, kHardDiskBlocks);
+
+        TestMachine        machine    ("Apple2eEnhanced", TestMachine::Slots::Empty, { ScsiCard (std::string()) }, io);
+        TestMachine        replay     ("Apple2eEnhanced", TestMachine::Slots::Empty, { ScsiCard (std::string()) }, io);
+        ReverseController  controller (machine);
+
+        settings.keyframes.budgetBytes = kHistoryBudgetBytes;
+
+        hr = controller.Start (settings);
+        AssertSucceeded (hr, L"Start");
+
+        Target (machine).GetMedia().SaveState (before);
+
+        hr = machine.GetStorage().AttachHardDisk (kScsiSlot, 0, kNewPath, error);
+        AssertSucceeded (hr, L"AttachHardDisk");
+
+        hr = machine.GetStorage().CopyReplayMedia (copies);
+        AssertSucceeded (hr, L"CopyReplayMedia");
+
+        hr = replay.GetStorage().MountReplayMedia (copies, mounted);
+        AssertSucceeded (hr, L"MountReplayMedia");
+        Assert::IsTrue  (Target (replay).GetMedia().IsAttached());
+
+        StateReader  reader (before.GetBytes());
+
+        hr = Target (replay).GetMedia().LoadState (reader);
+        AssertSucceeded (hr, L"the replay machine loads the state from before the attach");
+        Assert::IsFalse (Target (replay).GetMedia().IsAttached(), L"with the drive empty");
+
+        hr = replay.GetStorage().CopyReplayMedia (copies);
+        AssertSucceeded (hr, L"CopyReplayMedia from the empty drive");
+        Assert::AreEqual<size_t> (1, copies[0].retained.size(), L"an empty drive's copy has the image attached later");
+    }
+
+
     //  THE IMAGE A CHANGE REPLACED IS IN MEMORY, as a retired floppy is:
     //  after its file is deleted, seeking back before the change reads its
     //  blocks.

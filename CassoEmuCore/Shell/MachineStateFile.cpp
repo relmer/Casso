@@ -493,6 +493,47 @@ Error:
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  MachineStateFile::SaveDisksFirst
+//
+//  Every disk in the drives is saved ahead of anything that changes the
+//  machine, since a load replaces them all. A machine run on from a point
+//  behind live is marked as replaying, which skips saves, so the mark is off
+//  while the disks are saved.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT MachineStateFile::SaveDisksFirst (
+    MachineHost        & machine,
+    MachineStateError  & outError)
+{
+    HRESULT                                    hr           = S_OK;
+    DiskImageStore                           & store        = machine.GetDiskStore();
+    bool                                       wasReplaying = store.IsReplaying();
+    std::vector<MachineStorage::UnsavedImage>  unsavedImages;
+    std::string                                unsaved;
+
+
+
+    store.SetReplaying (false);
+
+    hr = machine.GetStorage().FlushImages (ImageFlush::Whole, unsavedImages);
+    CHRF (hr, outError = MakeUnsavedError (unsavedImages.empty() ? std::string() : unsavedImages.front().path));
+
+    hr = store.GetFlusher().FlushAllForReplace (unsaved);
+    CHRF (hr, outError = MakeUnsavedError (unsaved));
+
+Error:
+    store.SetReplaying (wasReplaying);
+
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  MachineStateFile::MakeError
 //
 ////////////////////////////////////////////////////////////////////////////////

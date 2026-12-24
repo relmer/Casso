@@ -31,6 +31,7 @@ static constexpr LPCWSTR s_kpszMdl2Cancel       = L"\xE711";    // U+E711 Segoe 
 static constexpr LPCWSTR s_kpszMdl2CheckMark    = L"\xE73E";    // U+E73E Segoe MDL2 CheckMark (a check box's check)
 static constexpr LPCWSTR s_kpszMdl2Accept       = L"\xE73E";    // U+E73E Segoe MDL2 Accept (check mark)
 static constexpr LPCWSTR s_kpszMdl2ChevronDown  = L"\xE70D";    // U+E70D Segoe MDL2 ChevronDown
+static constexpr LPCWSTR s_kpszMdl2ChevronUp    = L"\xE70E";    // U+E70E Segoe MDL2 ChevronUp
 static constexpr LPCWSTR s_kpszMdl2ChevronLeft  = L"\xE76B";    // U+E76B Segoe MDL2 ChevronLeft
 static constexpr LPCWSTR s_kpszMdl2ChevronRight = L"\xE76C";    // U+E76C Segoe MDL2 ChevronRight
 static constexpr LPCWSTR s_kpszMdl2Calendar     = L"\xE787";    // U+E787 Segoe MDL2 Calendar
