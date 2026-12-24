@@ -419,8 +419,8 @@ private:
     bool     TryLocateBit     (int track, size_t bitIndex, size_t & byteIdx, int & shift) const;
 
     // Returns the quarter track a write to `slot` was centered on, or with no
-    // such write, the whole track that maps to it, else the middle of the
-    // quarter tracks that map to it. -1 for none.
+    // such write, the whole track that maps to it, else the half track, else
+    // the middle of the quarter tracks that map to it. -1 for none.
     int      GetSlotCenter    (int slot) const;
 
     // Whether every quarter track that maps to `slot` is within one of

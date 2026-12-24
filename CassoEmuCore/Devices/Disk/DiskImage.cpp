@@ -523,13 +523,18 @@ bool DiskImage::HasWriteBetweenTracks (int trackCount, int quarterTracksPerTrack
 //
 //  GetSlotCenter
 //
+//  A half track of an 80-track .app maps from two quarter tracks, the half
+//  track and the quarter track after it, and its center is the first of them.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 int DiskImage::GetSlotCenter (int slot) const
 {
-    vector<int>  players;
-    int          center = -1;
-    int          qt     = 0;
+    constexpr int  kQuarterTracksPerHalfTrack = kQuarterTracksPerWholeTrack / 2;
+    vector<int>    players;
+    int            center                     = -1;
+    int            half                       = -1;
+    int            qt                         = 0;
 
 
 
@@ -555,7 +560,17 @@ int DiskImage::GetSlotCenter (int slot) const
             center = qt;
         }
 
+        if (half < 0 && qt % kQuarterTracksPerHalfTrack == 0)
+        {
+            half = qt;
+        }
+
         players.push_back (qt);
+    }
+
+    if (center < 0)
+    {
+        center = half;
     }
 
     if (center < 0 && !players.empty())
