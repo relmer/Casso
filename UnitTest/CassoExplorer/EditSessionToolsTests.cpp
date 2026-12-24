@@ -120,4 +120,19 @@ public:
         Assert::AreEqual (std::wstring (L"The disk has no saved games."),                    EditSessionTools::GetEditBlockReason (true,  false, false, 0, true));
         Assert::IsTrue   (EditSessionTools::GetEditBlockReason (true, false, false, 3).empty());
     }
+
+
+    TEST_METHOD (TheDiscardQuestionHasTheCountAndTheNoun)
+    {
+        Assert::AreEqual (std::wstring (L"Discard changes to 1 character?"),   EditSessionTools::GetDiscardQuestion (1, L"character"));
+        Assert::AreEqual (std::wstring (L"Discard changes to 3 characters?"),  EditSessionTools::GetDiscardQuestion (3, L"character"));
+        Assert::AreEqual (std::wstring (L"Discard changes to 1 saved game?"),  EditSessionTools::GetDiscardQuestion (1, L"saved game"));
+        Assert::AreEqual (std::wstring (L"Discard changes to 3 saved games?"), EditSessionTools::GetDiscardQuestion (3, L"saved game"));
+    }
+
+
+    TEST_METHOD (NoChangeHasNoDiscardQuestion)
+    {
+        Assert::IsTrue (EditSessionTools::GetDiscardQuestion (0, L"character").empty());
+    }
 };

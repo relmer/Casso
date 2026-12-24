@@ -1693,16 +1693,7 @@ int RosterEditSession::CountChanged() const
 
 std::wstring RosterEditSession::GetDiscardQuestion() const
 {
-    int  changed = CountChanged();
-
-
-
-    if (changed == 0)
-    {
-        return std::wstring();
-    }
-
-    return std::format (L"Discard changes to {} {}?", changed, (changed == 1) ? L"character" : L"characters");
+    return EditSessionTools::GetDiscardQuestion (CountChanged(), L"character");
 }
 
 

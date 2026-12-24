@@ -121,3 +121,25 @@ std::wstring EditSessionTools::GetEditBlockReason (bool isImage, bool isWritePro
 
 
 
+////////////////////////////////////////////////////////////////////////////////
+//
+//  EditSessionTools::GetDiscardQuestion
+//
+//  The plural is the noun with an s.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring EditSessionTools::GetDiscardQuestion (int changed, const std::wstring & noun)
+{
+    if (changed == 0)
+    {
+        return std::wstring();
+    }
+
+    return std::format (L"Discard changes to {} {}{}?", changed, noun, (changed == 1) ? L"" : L"s");
+}
+
+
+
+
+

@@ -866,16 +866,7 @@ int WizardrySlotSession::CountChanged() const
 
 std::wstring WizardrySlotSession::GetDiscardQuestion() const
 {
-    int  changed = CountChanged();
-
-
-
-    if (changed == 0)
-    {
-        return std::wstring();
-    }
-
-    return std::format (L"Discard changes to {} {}?", changed, (changed == 1) ? L"saved game" : L"saved games");
+    return EditSessionTools::GetDiscardQuestion (CountChanged(), L"saved game");
 }
 
 

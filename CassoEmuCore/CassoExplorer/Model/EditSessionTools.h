@@ -31,4 +31,8 @@ public:
     //  Why the editor can't open on the file, or empty when it can. The count
     //  is of saved games when `isSlots` is set.
     static std::wstring                 GetEditBlockReason (bool isImage, bool isWriteProtected, bool isLink, int characterCount, bool isSlots = false);
+
+    //  The message box text before changes are discarded, empty when nothing
+    //  changed. `noun` is the singular of what was changed.
+    static std::wstring                 GetDiscardQuestion (int changed, const std::wstring & noun);
 };
