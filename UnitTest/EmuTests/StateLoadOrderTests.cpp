@@ -188,7 +188,7 @@ public:
                 }
                 else
                 {
-                    Assert::AreEqual (std::format ("\"{}\" has changes that couldn't be saved. \"{}\" has changes that couldn't be saved. Casso is open.", kFloppyPath, kHardPath), outcome.problem);
+                    Assert::AreEqual (std::format ("\"{}\" has changes that couldn't be saved. \"{}\" has changes that couldn't be saved. Casso is still open.", kFloppyPath, kHardPath), outcome.problem);
                 }
 
                 Assert::IsTrue (rig.fileDialogs.empty(), isWindowClosed ? L"no file dialog after the window's close" : L"no file dialog with no window's close");

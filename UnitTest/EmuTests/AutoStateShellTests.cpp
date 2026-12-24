@@ -524,7 +524,7 @@ public:
             }
             else
             {
-                Assert::AreEqual (std::format ("\"{}\" has changes that couldn't be saved. Casso is open.", kDiskPath), outcome.problem);
+                Assert::AreEqual (std::format ("\"{}\" has changes that couldn't be saved. Casso is still open.", kDiskPath), outcome.problem);
             }
 
             Assert::AreEqual (0, asked);

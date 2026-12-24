@@ -1875,7 +1875,7 @@ public:
             }
             else
             {
-                Assert::AreEqual (std::format ("\"{}\" has changes that couldn't be saved. Casso is open.", kShellDiskPath), outcome.problem);
+                Assert::AreEqual (std::format ("\"{}\" has changes that couldn't be saved. Casso is still open.", kShellDiskPath), outcome.problem);
                 Assert::IsTrue   (rig.GetImage()->IsDirty(), L"with its changes in the drive");
             }
 
@@ -1934,8 +1934,8 @@ public:
                 }
                 else
                 {
-                    Assert::AreEqual (isWritten ? std::format ("\"{}\" has changes that couldn't be saved. Casso is open.", kShellDiskPath)
-                                                : std::format ("\"{}\" is only in memory and couldn't be saved. Casso is open.", kShellDiskPath), outcome.problem);
+                    Assert::AreEqual (isWritten ? std::format ("\"{}\" has changes that couldn't be saved. Casso is still open.", kShellDiskPath)
+                                                : std::format ("\"{}\" is only in memory and couldn't be saved. Casso is still open.", kShellDiskPath), outcome.problem);
                 }
 
                 Assert::AreEqual (1, asked);

@@ -911,7 +911,7 @@ ExitOutcome EmulatorShell::SaveBeforeClientClose (UnsavedDisksChoice choice)
         problem += line + " ";
     }
 
-    outcome.problem = problem + "Casso is open.";
+    outcome.problem = problem + "Casso is still open.";
 
     if (FAILED (hrLive))
     {

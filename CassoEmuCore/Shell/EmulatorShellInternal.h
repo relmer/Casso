@@ -222,8 +222,8 @@ static constexpr uint32_t s_kMonoSourceTextBgra       = 0xFF00FF00;   // green
 static constexpr uint32_t s_kBeamOverlayArgb          = 0xFFFF2050;
 
 // Why a debugger client's EXIT left Casso open.
-static constexpr const char  * s_kpszInspectorEdits = "A disk inspector has edits that aren't saved. Casso is open.";
-static constexpr const char  * s_kpszDisksNotSaved  = "Part of the history couldn't be replayed, so the machine couldn't return to live and its disks weren't saved. Casso is open.";
+static constexpr const char  * s_kpszInspectorEdits = "A disk inspector has edits that aren't saved. Casso is still open.";
+static constexpr const char  * s_kpszDisksNotSaved  = "Part of the history couldn't be replayed, so the machine couldn't return to live and its disks weren't saved. Casso is still open.";
 static constexpr const char  * s_kpszLiveNotReached = "Part of the history couldn't be replayed, so the machine couldn't return to live to save its disks. The state wasn't loaded. In the debugger, choose Debug > Go live, then load the state again.";
 
 // Chrome keyboard-focus ring indices (see EmulatorShell::m_chromeFocusIndex).
