@@ -1,5 +1,6 @@
 #include "Pch.h"
 
+#include "DeferredDiskIoQueue.h"
 #include "DiskLossBench.h"
 
 #include "../EhmTestHelper.h"
@@ -230,6 +231,32 @@ public:
 
         Assert::AreEqual (bench.rig.imagePath, bench.rig.store.GetSourcePath (SharedImageRig::kSlot, SharedImageRig::kDrive));
         Assert::IsTrue   (bench.rig.store.GetImage (SharedImageRig::kSlot, SharedImageRig::kDrive)->IsDirty());
+    }
+
+
+
+    //  The motor stops during the read of the other disk's file.
+    TEST_METHOD (DiscardedChanges_AreNotSavedDuringTheInsert)
+    {
+        DiskLossBench        bench (kDsk);
+        DeferredDiskIoQueue  queue;
+        std::vector<Byte>    before = bench.rig.files[bench.rig.imagePath];
+
+
+
+        for (BenchStep step : { SavesFail, Write, InsertOther, SavesWork })
+        {
+            bench.Do (step);
+        }
+
+        bench.rig.store.SetIoQueue (&queue);
+        bench.Do (Discard);
+        bench.Do (MotorStop);
+        queue.RunAll();
+        bench.rig.store.SetIoQueue (nullptr);
+
+        Assert::AreEqual (std::string (DiskLossBench::kOtherPath), bench.rig.store.GetSourcePath (SharedImageRig::kSlot, SharedImageRig::kDrive));
+        Assert::IsTrue   (before == bench.rig.files[bench.rig.imagePath], L"the discarded changes aren't in the file");
     }
 
 

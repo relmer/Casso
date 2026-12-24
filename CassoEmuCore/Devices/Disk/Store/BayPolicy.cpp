@@ -211,6 +211,10 @@ BayStep BayPolicy::DecideOnSave (const BaySituation & situation)
 //
 //  A client's close in place can't write a copy.
 //
+//  Changes the user discarded for an insert aren't saved while the new image is
+//  read. When it can't be read, the disk stays in the drive and a later save
+//  writes them.
+//
 //  An explicit save waits for the end of a guest write, with nothing to save
 //  yet too: write protection follows it, and would cut the write off.
 //
@@ -224,6 +228,7 @@ BayStep BayPolicy::DecideBeforeSave (const BaySituation & situation)
     bool     isHeld     = situation.isAutomatic && (situation.isFlushHeld || situation.isBehindLive);
     bool     isOlder    = situation.isBehindLive && (isInState || situation.moment == FlushMoment::ReplacingAll);
     bool     isNewer    = situation.isFileNewer || situation.isBehindLive;
+    bool     isUnwanted = situation.isDiscarded && !isExplicit && !IsLeaving (situation.moment);
     bool     isMemory   = situation.isOnlyInMemory && IsLeaving (situation.moment);
     bool     needsCopy  = situation.file != BayFile::Same || situation.isFileReadOnly || isNewer;
     bool     isDropped  = situation.isProtected && !isMemory && !situation.isFileReadOnly && !isNewer;
@@ -231,7 +236,7 @@ BayStep BayPolicy::DecideBeforeSave (const BaySituation & situation)
 
 
 
-    if (situation.isReplaying || isHeld || isOlder)
+    if (situation.isReplaying || isHeld || isOlder || isUnwanted)
     {
         step = BayStep::Done;
     }

@@ -1037,6 +1037,7 @@ BaySituation DiskFlusher::MakeSave (const Entry & entry, FlushMoment moment) con
     situation.isProtected      = entry.image->IsWriteProtected();
     situation.isScratch        = !m_hooks.isFileBacked;
     situation.isEjectStarted   = entry.isEjecting;
+    situation.isDiscarded      = !state.GetDiscardedFor().empty();
     situation.isBehindLive     = m_isBehindLive;
     situation.isFlushHeld      = m_bays.IsFlushHeld();
     situation.isReplaying      = m_bays.IsReplaying();

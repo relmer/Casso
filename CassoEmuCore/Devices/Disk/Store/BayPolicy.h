@@ -144,9 +144,10 @@ struct BaySituation
     //  The question is about an insert that was declined.
     bool                  isInserting      = false;
 
-    //  For Insert, whether the image is the bay's file again, and whether the
-    //  user discarded the disk's changes for it.
+    //  For Insert, whether the image is the bay's file again.
     bool                  isSameFile       = false;
+
+    //  The user discarded the disk's changes for the image being inserted.
     bool                  isDiscarded      = false;
 
     //  An eject of the disk is in progress.

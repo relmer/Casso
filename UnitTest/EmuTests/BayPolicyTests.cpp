@@ -207,6 +207,7 @@ public:
         const auto  behind    = [] (BaySituation & s) { s.isDirty = true; s.isBehindLive = true; };
         const auto  lateIdle  = [] (BaySituation & s) { s.isDirty = true; s.isBehindLive = true; s.isAutomatic = true; };
         const auto  held      = [] (BaySituation & s) { s.isDirty = true; s.isFlushHeld = true; };
+        const auto  discarded = [] (BaySituation & s) { s.isDirty = true; s.isDiscarded = true; };
         const auto  writing   = [] (BaySituation & s) { s.isWriting = true; };
         const auto  midSector = [] (BaySituation & s) { s.isDirty = true; s.isWriting = true; };
         const auto  heldIdle  = [] (BaySituation & s) { s.isDirty = true; s.isFlushHeld = true; s.isAutomatic = true; };
@@ -243,6 +244,9 @@ public:
             { L"only in memory, eject",               kEject,   memory,                 BayStep::Save },
             { L"only in memory, machine switch",      kAll,     memory,                 BayStep::Save },
             { L"only in memory, in a saved state",    kInState, memory,                 Done         },
+            { L"discarded for an insert",             kIdle,    discarded,              Done         },
+            { L"discarded for an insert, exit",       kExit,    discarded,              BayStep::Save },
+            { L"discarded for an insert, explicit",   kRunning, discarded,              BayStep::Save },
             { L"write protected",                     kIdle,    isLocked,               DropWrites   },
             { L"replay",                              kEject,   replay,                 Done         },
             { L"replay, explicit",                    kRunning, replay,                 Done         },
