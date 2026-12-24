@@ -998,6 +998,76 @@ Error:
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  ProDosVolume::GetFileByteOffsets
+//
+//  Read returns zeros for a sparse block and for an end of file past the last
+//  block. Those bytes have no place on the disk, and a write to them would
+//  need a block allocated, so each is kNoOffset. A directory and an extended
+//  file fail with E_UNEXPECTED.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT ProDosVolume::GetFileByteOffsets (const FilePath & path, vector<size_t> & outOffsets) const
+{
+    HRESULT              hr          = S_OK;
+    bool                 sizeOk      = ProDosSkeleton::IsValidVolumeSize (m_sectors.size());
+    bool                 hasLeaf     = !path.IsEmpty();
+    int                  dirKeyBlock = ProDosSkeleton::kDirKeyBlock;
+    bool                 parsed      = true;
+    bool                 found       = false;
+    bool                 hasKey      = false;
+    uint16_t             owner       = 0;
+    vector<RawEntry>     entries;
+    vector<std::string>  damage;
+    vector<Word>         blocks;
+    size_t               i           = 0;
+
+
+
+    outOffsets.clear();
+
+    CBREx (sizeOk, E_INVALIDARG);
+    CBREx (hasLeaf, E_INVALIDARG);
+
+    hr = ResolveDirectory (GetParentPath (path), dirKeyBlock);
+    CHR (hr);
+
+    CollectEntries (dirKeyBlock, entries, damage, parsed);
+
+    found = TryFindEntry (entries, path.GetLeaf(), owner);
+    CBREx (found, HRESULT_FROM_WIN32 (ERROR_FILE_NOT_FOUND));
+
+    //  Block 0 is the boot block, and an index read from it would be made of
+    //  boot code.
+    hasKey = entries[owner].keyPointer != 0;
+    CBREx (hasKey, HRESULT_FROM_WIN32 (ERROR_HANDLE_EOF));
+
+    hr = ProDosReader::CollectForkBlocks (m_sectors, entries[owner].storage, entries[owner].keyPointer, m_readObserver, blocks);
+    CHR (hr);
+
+    outOffsets.assign ((size_t) entries[owner].eof, kNoOffset);
+
+    for (i = 0; i < outOffsets.size(); i++)
+    {
+        size_t  index = i / (size_t) ProDosSkeleton::kBlockByteSize;
+        Word    block = index < blocks.size() ? blocks[index] : (Word) 0;
+
+        if (block != 0)
+        {
+            outOffsets[i] = ProDosSkeleton::GetBlockByteOffset (m_sectors.size(), block, i % (size_t) ProDosSkeleton::kBlockByteSize);
+        }
+    }
+
+Error:
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  ProDosVolume::CollectDirectoryBlocks
 //
 ////////////////////////////////////////////////////////////////////////////////

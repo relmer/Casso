@@ -63,6 +63,11 @@ public:
     HRESULT  EnumerateDirectory (const FilePath & directory, VolumeListing & outListing) const override;
     HRESULT  Read               (const FilePath & path, FilePayload & outPayload) const override;
 
+    //  The place in the buffer of each byte of the file up to its end of file,
+    //  for a change made to the bytes in place. A byte with no place on the
+    //  disk, as in a sparse block, is kNoOffset.
+    HRESULT  GetFileByteOffsets (const FilePath & path, vector<size_t> & outOffsets) const;
+
     //  Placement goes to the writer and removal to the remover.
     HRESULT  CreateDirectory   (const FilePath & path, vector<Byte> & outBuffer) const override;
     HRESULT  Write             (const FilePath & path, const FilePayload & payload, vector<Byte> & outBuffer) const override;
@@ -118,6 +123,9 @@ public:
     static HRESULT  HandBackVerifiedResult (const VolumeIntegrityReport  & before,
                                             const BlockBuffer            & result,
                                             BlockBuffer                  & outBuffer);
+
+    //  Past the end of every buffer.
+    static constexpr size_t  kNoOffset = SIZE_MAX;
 
     //  The ProDOS file types this feature names on the command line. The full
     //  set is 256 values; these are the ones a developer places or extracts.

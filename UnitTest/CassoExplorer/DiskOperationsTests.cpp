@@ -3,14 +3,19 @@
 #include "../EmuTests/FixtureProvider.h"
 #include "../EmuTests/FakeDiskFileIo.h"
 #include "../EmuTests/FakeIntentChannel.h"
+#include "../EmuTests/StampDiskFixtures.h"
 #include "CassoExplorer/Model/DiskOperations.h"
 #include "Core/TextEncoding.h"
 #include "Devices/Disk/DiskCommandRunner.h"
+#include "Devices/Disk/DiskImage.h"
 #include "Machines/Apple2/Common/HfsWriter.h"
+#include "Machines/Apple2/Common/NibbleFormat.h"
 #include "Machines/Apple2/Common/PascalVolume.h"
 #include "Machines/Apple2/Common/VolumeImage.h"
 #include "Machines/Apple2/Common/ProDosSkeleton.h"
 #include "Machines/Apple2/Common/ProDosVolume.h"
+#include "Machines/Apple2/Common/ThirteenSectorCodec.h"
+#include "Machines/Apple2/Common/WozLoader.h"
 
 using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 
@@ -518,6 +523,280 @@ public:
         Assert::IsTrue  (sectors == io.files[kPascalImage]);
         Assert::IsFalse (ops.ReadSectors ("C:\\disks\\missing.dsk", sectors).Succeeded());
         Assert::IsTrue  (sectors.empty());
+    }
+
+
+
+    static constexpr const char *  kRawImage         = "C:\\disks\\raw.dsk";
+    static constexpr const char *  kRawThirteenImage = "C:\\disks\\raw.d13";
+    static constexpr const char *  kRawWozImage      = "C:\\disks\\raw.woz";
+
+    static constexpr int           kEditedTrack      = 3;
+    static constexpr int           kOtherTrack       = 4;
+    static constexpr int           kEditedSector     = 5;
+    static constexpr size_t        kSectorBytes      = 256;
+
+
+
+    static void SeedBytes (FakeDiskFileIo & io, const char * path, const vector<Byte> & bytes)
+    {
+        io.files[path]  = bytes;
+        io.stamps[path] = FileStamp { bytes.size(), 100 };
+    }
+
+
+
+    static void SeedWoz (FakeDiskFileIo & io, const DiskImage & image)
+    {
+        vector<Byte>  woz;
+
+        AssertSucceeded (WozLoader::Serialize (image, woz));
+        SeedBytes (io, kRawWozImage, woz);
+    }
+
+
+
+    //  Overwrites the data prolog of one sector on a track, so that sector
+    //  can't be read.
+    static void DamageSector (DiskImage & image, int track)
+    {
+        const Byte  prolog[] = { 0xD5, 0xAA, 0xAD };
+        const Byte  sync[]   = { 0xFF, 0xFF, 0xFF };
+
+        Assert::AreEqual (1, StampDiskFixtures::ReplaceProlog (image, track, prolog, sync, 1));
+    }
+
+
+
+    //  Bytes with no structure of any file system in them.
+    static vector<Byte> MakeRawSectors (size_t size)
+    {
+        vector<Byte>  sectors (size);
+        size_t        i = 0;
+
+        for (i = 0; i < size; i++)
+        {
+            sectors[i] = (Byte) ((i / kSectorBytes) * 3 + i);
+        }
+
+        return sectors;
+    }
+
+
+
+    //  Complements each byte of one sector.
+    static void EditSector (vector<Byte> & sectors, int track, int sector, int sectorsPerTrack)
+    {
+        size_t  at = ((size_t) track * (size_t) sectorsPerTrack + (size_t) sector) * kSectorBytes;
+        size_t  i  = 0;
+
+        for (i = 0; i < kSectorBytes; i++)
+        {
+            sectors[at + i] = (Byte) ~sectors[at + i];
+        }
+    }
+
+
+
+    //  Reads the disk, writes it with one sector changed, and reads it again.
+    static void AssertEditIsWritten (FakeDiskFileIo & io, const char * path, int sectorsPerTrack)
+    {
+        DiskOperations  ops (io);
+        vector<Byte>    before;
+        vector<Byte>    edited;
+        vector<Byte>    after;
+        size_t          fileBytes = io.files[path].size();
+
+        AssertCleanFacade (ops.ReadRawSectors (path, before));
+        Assert::AreEqual ((size_t) StampDiskFixtures::kTracks * (size_t) sectorsPerTrack * kSectorBytes, before.size());
+
+        edited = before;
+        EditSector (edited, kEditedTrack, kEditedSector, sectorsPerTrack);
+
+        AssertCleanFacade (ops.WriteSectors (path, edited));
+        AssertCleanFacade (ops.ReadRawSectors (path, after));
+
+        Assert::IsTrue   (after == edited, L"the edited sector is on the disk, and every other sector is as it was");
+        Assert::AreEqual (fileBytes, io.files[path].size());
+        Assert::AreEqual (1, io.replaceCount);
+        Assert::IsTrue   (io.HasNoTemporaryFiles());
+    }
+
+
+
+    TEST_METHOD (ReadRawSectors_AnyDisk_ReturnsItsSectors)
+    {
+        FakeDiskFileIo  io;
+        DiskOperations  ops (io);
+        vector<Byte>    raw = MakeRawSectors (NibbleFormat::kImageByteSize);
+        vector<Byte>    sectors;
+        vector<Byte>    expected;
+
+        SeedBoth (io);
+        SeedBytes (io, kRawImage, raw);
+
+        Assert::IsTrue  (ops.IsUnrecognized (kRawImage));
+        Assert::IsFalse (ops.ReadSectors (kRawImage, sectors).Succeeded());
+
+        AssertCleanFacade (ops.ReadRawSectors (kRawImage, sectors));
+        Assert::IsTrue (sectors == raw);
+
+        AssertCleanFacade (ops.ReadSectors (kFacadeProDos, expected));
+        AssertCleanFacade (ops.ReadRawSectors (kFacadeProDos, sectors));
+        Assert::IsTrue (sectors == expected);
+
+        Assert::IsFalse (ops.ReadRawSectors ("C:\\disks\\missing.dsk", sectors).Succeeded());
+        Assert::IsTrue  (sectors.empty());
+    }
+
+
+
+    TEST_METHOD (WriteSectors_NoFileSystem_ChangesOnlyTheEditedSectors)
+    {
+        FakeDiskFileIo  io;
+        DiskOperations  ops (io);
+        vector<Byte>    edited = MakeRawSectors (NibbleFormat::kImageByteSize);
+
+        SeedBytes (io, kRawImage, edited);
+
+        EditSector (edited, kEditedTrack, kEditedSector, NibbleFormat::kSectorsPerTrack);
+        EditSector (edited, kOtherTrack,  0,             NibbleFormat::kSectorsPerTrack);
+
+        AssertCleanFacade (ops.WriteSectors (kRawImage, edited));
+
+        Assert::IsTrue (io.files[kRawImage] == edited);
+        Assert::IsTrue (io.HasNoTemporaryFiles());
+    }
+
+
+
+    TEST_METHOD (WriteSectors_ProDosOrder_ReadsBackAsEdited)
+    {
+        FakeDiskFileIo  io;
+
+        SeedBoth (io);
+        AssertEditIsWritten (io, kFacadeProDos, NibbleFormat::kSectorsPerTrack);
+    }
+
+
+
+    TEST_METHOD (WriteSectors_AnotherSize_FailsWithNoWrite)
+    {
+        const size_t    sizes[] = { 0, NibbleFormat::kImageByteSize - 1, NibbleFormat::kImageByteSize + kSectorBytes, ThirteenSectorCodec::kImageByteSize };
+        FakeDiskFileIo  io;
+        DiskOperations  ops (io);
+        vector<Byte>    before  = MakeRawSectors (NibbleFormat::kImageByteSize);
+
+        SeedBytes (io, kRawImage, before);
+
+        for (size_t size : sizes)
+        {
+            DiskOperations::Result  result = ops.WriteSectors (kRawImage, vector<Byte> (size, 0));
+
+            Assert::AreEqual (HRESULT_FROM_WIN32 (ERROR_BAD_LENGTH), result.hr);
+            Assert::IsFalse  (result.message.empty());
+            Assert::AreEqual (0, io.writeCount);
+            Assert::IsTrue   (io.files[kRawImage] == before);
+        }
+    }
+
+
+
+    TEST_METHOD (WriteSectors_AFailedCommit_LeavesTheImageAndReportsTheReason)
+    {
+        FakeDiskFileIo          io;
+        DiskOperations          ops (io);
+        vector<Byte>            before = MakeRawSectors (NibbleFormat::kImageByteSize);
+        vector<Byte>            edited = before;
+        DiskOperations::Result  result;
+
+        SeedBytes (io, kRawImage, before);
+        EditSector (edited, kEditedTrack, kEditedSector, NibbleFormat::kSectorsPerTrack);
+
+        io.failNextReplace  = true;
+        io.nextReplaceError = HRESULT_FROM_WIN32 (ERROR_ACCESS_DENIED);
+
+        result = ops.WriteSectors (kRawImage, edited);
+
+        Assert::AreEqual (HRESULT_FROM_WIN32 (ERROR_ACCESS_DENIED), result.hr);
+        Assert::IsTrue   (result.message.find ("is write-protected") != std::string::npos);
+        Assert::IsTrue   (io.files[kRawImage] == before);
+        Assert::IsTrue   (io.HasNoTemporaryFiles());
+    }
+
+
+
+    TEST_METHOD (WriteSectors_AD13File_ReadsBackAsEdited)
+    {
+        FakeDiskFileIo  io;
+
+        SeedBytes (io, kRawThirteenImage, MakeRawSectors (ThirteenSectorCodec::kImageByteSize));
+        AssertEditIsWritten (io, kRawThirteenImage, ThirteenSectorCodec::kSectorsPerTrack);
+    }
+
+
+
+    TEST_METHOD (WriteSectors_AThirteenSectorWoz_ReadsBackAsEdited)
+    {
+        FakeDiskFileIo  io;
+        DiskImage       image;
+
+        StampDiskFixtures::MakeThirteenSector (image);
+        SeedWoz (io, image);
+        AssertEditIsWritten (io, kRawWozImage, ThirteenSectorCodec::kSectorsPerTrack);
+    }
+
+
+
+    TEST_METHOD (WriteSectors_ASixteenSectorWoz_ReadsBackAsEdited)
+    {
+        FakeDiskFileIo  io;
+        DiskImage       image;
+
+        StampDiskFixtures::MakeSixteenSector (image);
+        SeedWoz (io, image);
+        AssertEditIsWritten (io, kRawWozImage, NibbleFormat::kSectorsPerTrack);
+    }
+
+
+
+    TEST_METHOD (WriteSectors_AnUnreadableSectorOnAnotherTrack_DoesNotStopTheWrite)
+    {
+        FakeDiskFileIo  io;
+        DiskImage       image;
+
+        StampDiskFixtures::MakeSixteenSector (image);
+        DamageSector (image, kOtherTrack);
+        SeedWoz (io, image);
+        AssertEditIsWritten (io, kRawWozImage, NibbleFormat::kSectorsPerTrack);
+    }
+
+
+
+    TEST_METHOD (WriteSectors_AnUnreadableSectorOnTheChangedTrack_FailsWithNoWrite)
+    {
+        FakeDiskFileIo          io;
+        DiskOperations          ops (io);
+        DiskImage               image;
+        vector<Byte>            before;
+        vector<Byte>            edited;
+        DiskOperations::Result  result;
+
+        StampDiskFixtures::MakeSixteenSector (image);
+        DamageSector (image, kEditedTrack);
+        SeedWoz (io, image);
+        before = io.files[kRawWozImage];
+
+        AssertCleanFacade (ops.ReadRawSectors (kRawWozImage, edited));
+        Assert::AreEqual ((size_t) NibbleFormat::kImageByteSize, edited.size());
+        EditSector (edited, kEditedTrack, kEditedSector, NibbleFormat::kSectorsPerTrack);
+
+        result = ops.WriteSectors (kRawWozImage, edited);
+
+        Assert::AreEqual (HRESULT_FROM_WIN32 (ERROR_ACCESS_DENIED), result.hr);
+        Assert::IsTrue   (result.message.find ("track 3 does not decode") != std::string::npos);
+        Assert::AreEqual (0, io.writeCount);
+        Assert::IsTrue   (io.files[kRawWozImage] == before);
     }
 
 

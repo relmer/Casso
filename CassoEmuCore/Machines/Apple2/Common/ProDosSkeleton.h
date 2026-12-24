@@ -250,6 +250,15 @@ public:
                               ISectorReadObserver  * observer,
                               vector<Byte>         & outBytes);
 
+    //  The numbers of one fork's data blocks, in order, with 0 for a sparse
+    //  block. An index has all its entries here, so there can be more blocks
+    //  than the fork's length has.
+    static HRESULT  CollectForkBlocks (const BlockImage     & volume,
+                                       Byte                   storage,
+                                       Word                   keyPointer,
+                                       ISectorReadObserver  * observer,
+                                       vector<Word>         & outBlocks);
+
     //  One fork's entry in an extended key block.
     static void  ReadMiniEntry (const BlockImage   & volume, Word keyBlock, size_t at, Byte & outStorage, Word & outKey, uint32_t & outEof);
 

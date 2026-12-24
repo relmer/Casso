@@ -103,6 +103,159 @@ public:
     }
 
 
+    TEST_METHOD (GetFileByteOffsets_Seedling_IsItsKeyBlockUpToTheEndOfFile)
+    {
+        constexpr size_t  kFileBytes = 300;
+
+        vector<Byte>    vol = ProDosVolumeFixtures::MakeVolume();
+        vector<size_t>  offsets;
+        Word            key = 0;
+        size_t          i   = 0;
+
+        AssertSucceeded (ProDosFileWriter::WriteFile (vol, "SAVE", 0x06, 0x2000, vector<Byte> (kFileBytes, 0x11)));
+        key = ProDosVolumeFixtures::KeyPointerOf (vol, ProDosVolumeFixtures::kDirKeyBlock, 1);
+
+        AssertSucceeded (ProDosVolume (vol).GetFileByteOffsets (FilePath::Parse ("SAVE"), offsets));
+
+        Assert::AreEqual (kFileBytes, offsets.size());
+
+        for (i = 0; i < kFileBytes; i++)
+        {
+            Assert::AreEqual (ProDosSkeleton::GetBlockByteOffset (vol.size(), key, i), offsets[i]);
+        }
+    }
+
+
+    TEST_METHOD (GetFileByteOffsets_Sapling_IsItsIndexedBlocksInOrder)
+    {
+        constexpr size_t  kFileBytes = 1300;
+
+        vector<Byte>    vol   = ProDosVolumeFixtures::MakeVolume();
+        vector<size_t>  offsets;
+        Word            index = 0;
+        Word            block = 0;
+        size_t          i     = 0;
+
+        AssertSucceeded (ProDosFileWriter::WriteFile (vol, "SAVE", 0x06, 0x2000, vector<Byte> (kFileBytes, 0x11)));
+        index = ProDosVolumeFixtures::KeyPointerOf (vol, ProDosVolumeFixtures::kDirKeyBlock, 1);
+
+        // The first two data blocks trade places, so the blocks aren't in
+        // ascending order.
+        std::swap (vol[ProDosSkeleton::GetBlockByteOffset (vol.size(), index, 0)],
+                   vol[ProDosSkeleton::GetBlockByteOffset (vol.size(), index, 1)]);
+
+        Assert::IsTrue (ProDosVolumeFixtures::IndexPointerAt (vol, index, 0) > ProDosVolumeFixtures::IndexPointerAt (vol, index, 1));
+
+        AssertSucceeded (ProDosVolume (vol).GetFileByteOffsets (FilePath::Parse ("SAVE"), offsets));
+
+        Assert::AreEqual (kFileBytes, offsets.size());
+
+        for (i = 0; i < kFileBytes; i++)
+        {
+            block = ProDosVolumeFixtures::IndexPointerAt (vol, index, i / ProDosVolumeFixtures::kBlockBytes);
+
+            Assert::AreEqual (ProDosSkeleton::GetBlockByteOffset (vol.size(), block, i % ProDosVolumeFixtures::kBlockBytes), offsets[i]);
+        }
+    }
+
+
+    TEST_METHOD (GetFileByteOffsets_SparseBlock_HasNoOffsets)
+    {
+        constexpr size_t  kSparseBlock = 1;
+
+        vector<Byte>    vol   = ProDosVolumeFixtures::MakeVolume();
+        vector<size_t>  offsets;
+        Word            index = 0;
+        Word            block = 0;
+        size_t          i     = 0;
+
+        ProDosVolumeFixtures::WriteSparseFile (vol, "SPARSE");
+        index = ProDosVolumeFixtures::KeyPointerOf (vol, ProDosVolumeFixtures::kDirKeyBlock, 1);
+
+        AssertSucceeded (ProDosVolume (vol).GetFileByteOffsets (FilePath::Parse ("SPARSE"), offsets));
+
+        Assert::AreEqual (ProDosVolumeFixtures::kSparseFileBytes, offsets.size());
+
+        for (i = 0; i < offsets.size(); i++)
+        {
+            size_t  fileBlock = i / ProDosVolumeFixtures::kBlockBytes;
+            size_t  expected  = ProDosVolume::kNoOffset;
+
+            if (fileBlock != kSparseBlock)
+            {
+                block    = ProDosVolumeFixtures::IndexPointerAt (vol, index, fileBlock);
+                expected = ProDosSkeleton::GetBlockByteOffset (vol.size(), block, i % ProDosVolumeFixtures::kBlockBytes);
+            }
+
+            Assert::AreEqual (expected, offsets[i]);
+        }
+    }
+
+
+    TEST_METHOD (GetFileByteOffsets_EndOfFilePastTheLastBlock_HasNoOffsetsThere)
+    {
+        constexpr size_t  kEndOfFile = 0x0300;
+
+        vector<Byte>    vol   = ProDosVolumeFixtures::MakeVolume();
+        vector<size_t>  offsets;
+        size_t          eofAt = 0;
+        size_t          i     = 0;
+
+        AssertSucceeded (ProDosFileWriter::WriteFile (vol, "SAVE", 0x06, 0x2000, vector<Byte> (ProDosVolumeFixtures::kBlockBytes, 0x11)));
+
+        // A seedling has one block, so the last 256 bytes have none.
+        eofAt = ProDosSkeleton::GetBlockByteOffset (vol.size(), ProDosVolumeFixtures::kDirKeyBlock,
+                                                    ProDosVolumeFixtures::EntryOffset (1) + ProDosVolumeFixtures::kEntOffEof);
+        vol[eofAt]     = (Byte) (kEndOfFile & 0xFF);
+        vol[eofAt + 1] = (Byte) (kEndOfFile >> 8);
+
+        AssertSucceeded (ProDosVolume (vol).GetFileByteOffsets (FilePath::Parse ("SAVE"), offsets));
+
+        Assert::AreEqual (kEndOfFile, offsets.size());
+        Assert::IsTrue   (offsets[ProDosVolumeFixtures::kBlockBytes - 1] < vol.size());
+
+        for (i = ProDosVolumeFixtures::kBlockBytes; i < offsets.size(); i++)
+        {
+            Assert::AreEqual (ProDosVolume::kNoOffset, offsets[i]);
+        }
+    }
+
+
+    TEST_METHOD (GetFileByteOffsets_MissingFile_IsNotFound)
+    {
+        vector<Byte>    vol     = ProDosVolumeFixtures::MakeVolume();
+        vector<size_t>  offsets (1, 0);
+        HRESULT         hr      = ProDosVolume (vol).GetFileByteOffsets (FilePath::Parse ("NOPE"), offsets);
+
+        Assert::AreEqual (HRESULT_FROM_WIN32 (ERROR_FILE_NOT_FOUND), hr);
+        Assert::IsTrue   (offsets.empty());
+    }
+
+
+    TEST_METHOD (GetFileByteOffsets_BlockNumberOutOfRange_FailsWithNoOffsets)
+    {
+        constexpr size_t  kFileBytes = 1300;
+
+        vector<Byte>    vol     = ProDosVolumeFixtures::MakeVolume();
+        vector<size_t>  offsets (1, 0);
+        Word            index   = 0;
+        HRESULT         hr      = S_OK;
+
+        AssertSucceeded (ProDosFileWriter::WriteFile (vol, "SAVE", 0x06, 0x2000, vector<Byte> (kFileBytes, 0x11)));
+        index = ProDosVolumeFixtures::KeyPointerOf (vol, ProDosVolumeFixtures::kDirKeyBlock, 1);
+
+        // The second data block's number, set to the volume's block count,
+        // which is one past its last block.
+        vol[ProDosSkeleton::GetBlockByteOffset (vol.size(), index, 1)]                                           = (Byte) (ProDosSkeleton::kTotalBlocks & 0xFF);
+        vol[ProDosSkeleton::GetBlockByteOffset (vol.size(), index, ProDosVolumeFixtures::kPointersPerIndex + 1)] = (Byte) (ProDosSkeleton::kTotalBlocks >> 8);
+
+        hr = ProDosVolume (vol).GetFileByteOffsets (FilePath::Parse ("SAVE"), offsets);
+
+        Assert::AreEqual (HRESULT_FROM_WIN32 (ERROR_HANDLE_EOF), hr);
+        Assert::IsTrue   (offsets.empty());
+    }
+
+
     TEST_METHOD (Volume_IntegrityReport_CleanVolumeAgreesWithItsBitmap)
     {
         // The volume's own structures -- boot blocks, directory, bitmap -- are

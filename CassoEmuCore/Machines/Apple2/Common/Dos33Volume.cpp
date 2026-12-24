@@ -102,7 +102,7 @@ Error:
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  Dos33Volume::Read
+//  Dos33Volume::CollectFileSectors
 //
 //  DOS 3.3 has no subdirectories, so a path with more than one component names
 //  something this filesystem cannot express. Refusing it is the honest answer;
@@ -111,7 +111,10 @@ Error:
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-HRESULT Dos33Volume::Read (const FilePath & path, FilePayload & outPayload) const
+HRESULT Dos33Volume::CollectFileSectors (
+    const FilePath     & path,
+    Dos33CatalogEntry  & outEntry,
+    vector<uint32_t>   & outUnits) const
 {
     HRESULT                    hr          = S_OK;
     size_t                     bufferBytes = m_access.GetBuffer().size();
@@ -121,8 +124,9 @@ HRESULT Dos33Volume::Read (const FilePath & path, FilePayload & outPayload) cons
     bool                       fullyParsed = true;
     uint16_t                   owner       = 0;
     vector<Dos33CatalogEntry>  entries;
-    vector<uint32_t>           units;
+    vector<uint32_t>           listUnits;
     vector<std::string>        damage;
+    ChainWalkGuard             guard (m_access.GetGeometry().GetUnitCount());
 
 
 
@@ -134,19 +138,40 @@ HRESULT Dos33Volume::Read (const FilePath & path, FilePayload & outPayload) cons
     hr = Dos33Catalog::FindEntry (entries, path, owner);
     CHR (hr);
 
-    {
-        ChainWalkGuard    guard (m_access.GetGeometry().GetUnitCount());
-        vector<uint32_t>  listUnits;
-
-        walked = m_chain.CollectDataSectors (entries[owner], units, listUnits, guard);
-    }
-
+    walked = m_chain.CollectDataSectors (entries[owner], outUnits, listUnits, guard);
     CBREx (walked, HRESULT_FROM_WIN32 (ERROR_HANDLE_EOF));
 
+    outEntry = entries[owner];
+
+Error:
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Dos33Volume::Read
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT Dos33Volume::Read (const FilePath & path, FilePayload & outPayload) const
+{
+    HRESULT            hr = S_OK;
+    Dos33CatalogEntry  entry;
+    vector<uint32_t>   units;
+
+
+
+    hr = CollectFileSectors (path, entry, units);
+    CHR (hr);
+
     outPayload           = FilePayload();
-    outPayload.type      = (Byte) (entries[owner].typeByte & ~kLockedBit);
+    outPayload.type      = (Byte) (entry.typeByte & ~kLockedBit);
     outPayload.encoding  = PayloadEncoding::Verbatim;
-    outPayload.access    = (entries[owner].typeByte & kLockedBit) != 0 ? FilePayload::kAccessLocked : FilePayload::kAccessUnlocked;
+    outPayload.access    = (entry.typeByte & kLockedBit) != 0 ? FilePayload::kAccessLocked : FilePayload::kAccessUnlocked;
     outPayload.hasAccess = true;
 
     for (uint32_t unit : units)
@@ -161,7 +186,50 @@ HRESULT Dos33Volume::Read (const FilePath & path, FilePayload & outPayload) cons
         }
     }
 
-    Dos33PayloadCodec::ApplyTypeHeader (entries[owner].typeByte, outPayload.bytes, outPayload);
+    Dos33PayloadCodec::ApplyTypeHeader (entry.typeByte, outPayload.bytes, outPayload);
+
+Error:
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Dos33Volume::GetFileByteOffsets
+//
+//  The bytes are the ones Read takes from the disk, before it removes the
+//  type header: whole sectors, so there can be more of them than the file's
+//  length. A sparse hole has no sector, so it has no offsets in the list. Read
+//  skips it too, and the two have the same byte at the same index.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT Dos33Volume::GetFileByteOffsets (const FilePath & path, vector<size_t> & outOffsets) const
+{
+    HRESULT            hr = S_OK;
+    Dos33CatalogEntry  entry;
+    vector<uint32_t>   units;
+
+
+
+    outOffsets.clear();
+
+    hr = CollectFileSectors (path, entry, units);
+    CHR (hr);
+
+    for (uint32_t unit : units)
+    {
+        size_t  at = m_access.GetGeometry().GetSectorOffset (m_access.GetTrack (unit), m_access.GetSector (unit));
+        size_t  i  = 0;
+
+        for (i = 0; i < (size_t) NibbleFormat::kSectorByteSize; i++)
+        {
+            outOffsets.push_back (at + i);
+        }
+    }
 
 Error:
     return hr;

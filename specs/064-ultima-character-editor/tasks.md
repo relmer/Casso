@@ -59,17 +59,17 @@
 
 **Purpose**: Write the changed sectors of any Ultima disk in one operation, behind an interface that a test can replace (R-001, R-002).
 
-- [ ] T024 [P] Write tests in `UnitTest/EmuTests/Dos33VolumeTests.cpp` for the buffer offset of each byte of a DOS 3.3 file: a file in several sectors out of order, a second track and sector list, a missing file, and a sector number out of range
-- [ ] T025 Add the function to `CassoEmuCore/Machines/Apple2/Common/Dos33Volume.cpp`
-- [ ] T026 [P] Write tests in `UnitTest/EmuTests/ProDosVolumeTests.cpp` for the buffer offset of each byte of a ProDOS file: a seedling, a sapling, a sparse block, a missing file, and a block number out of range
-- [ ] T027 Add the function to `CassoEmuCore/Machines/Apple2/Common/ProDosVolume.cpp`
-- [ ] T028 [P] Write tests in `UnitTest/CassoExplorer/DiskOperationsTests.cpp`, with the mocked file I/O of its other tests, for `ReadRawSectors` and `WriteSectors`:
+- [x] T024 [P] Write tests in `UnitTest/EmuTests/Dos33VolumeTests.cpp` for the buffer offset of each byte of a DOS 3.3 file: a file in several sectors out of order, a second track and sector list, a missing file, and a sector number out of range
+- [x] T025 Add the function to `CassoEmuCore/Machines/Apple2/Common/Dos33Volume.cpp`
+- [x] T026 [P] Write tests in `UnitTest/EmuTests/ProDosVolumeTests.cpp` for the buffer offset of each byte of a ProDOS file: a seedling, a sapling, a sparse block, a missing file, and a block number out of range
+- [x] T027 Add the function to `CassoEmuCore/Machines/Apple2/Common/ProDosVolume.cpp`
+- [x] T028 [P] Write tests in `UnitTest/CassoExplorer/DiskOperationsTests.cpp`, with the mocked file I/O of its other tests, for `ReadRawSectors` and `WriteSectors`:
   - A disk with no file system is read and written.
   - Only the changed sectors differ, and the image is the same size.
   - A copy whose size differs from the buffer's fails with no write.
   - After a failed commit, the image is as it was, and the message has the reason.
   - A 13-sector `.d13`, a 13-sector WOZ, and a 16-sector WOZ are written. A WOZ with an unreadable sector on another track is written, and one with it on the changed track isn't (FR-004, FR-033)
-- [ ] T029 Add `ReadRawSectors` and `WriteSectors` to `CassoEmuCore/CassoExplorer/Model/DiskOperations.cpp`, through `DiskImageSession::OpenImage` with `requireFilesystem` false, and `CommitEdit`
+- [x] T029 Add `ReadRawSectors` and `WriteSectors` to `CassoEmuCore/CassoExplorer/Model/DiskOperations.cpp`, through `DiskImageSession::OpenImage` with `requireFilesystem` false, and `CommitEdit`
 - [ ] T030 [P] Write tests in `UnitTest/CassoExplorer/ImageSectorsTargetTests.cpp`: a changed sector anywhere on the disk makes `IsSameFile` false, the backup copy is saved once for each dialog session and before the first write, and nothing is written after a failed backup (FR-031, FR-032, SC-006)
 - [ ] T031 Implement `ImageSectorsTarget` in `CassoEmuCore/CassoExplorer/Model/ImageSectorsTarget.cpp` over `DiskOperations::WriteSectors` and `DiskImageBackup`
 - [ ] T032 Add an on-demand test to a new `ScenarioTests/UltimaWriteTests.cpp`, registered in `ScenarioTests/ScenarioTests.vcxproj`, that writes a byte at a given offset through `ImageSectorsTarget` on a temporary copy of a test disk, and confirms the rest of the image is identical. The C-1 checks use the disks it writes
