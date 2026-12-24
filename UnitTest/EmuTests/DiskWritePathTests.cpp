@@ -1007,7 +1007,8 @@ public:
 
 
     //  A shell, with a disk in slot 6 drive 1. Every save is added to
-    //  `writes`, and lands in `file` when `writeResult` is a success.
+    //  `writes`, and lands in `file` when `writeResult` is a success. A file
+    //  dialog at exit is canceled, and no box opens.
     struct TestShell : public EmulatorShell
     {
         using EmulatorShell::RequestExitForTest;
@@ -1069,8 +1070,28 @@ public:
                 return writeResult;
             });
 
+            SetRescueSink();
+            shell->SetExitPicker ([] (const std::string &, std::wstring &) { return false; });
+            shell->SetExitReport ([] (const std::wstring &) {});
+
             hr = GetStore().MountFromBytes (6, 0, kShellDiskPath, DiskFormat::Nib, file);
             AssertSucceeded (hr, L"MountFromBytes");
+        }
+
+
+
+        void  SetRescueSink()
+        {
+            GetStore().SetRescueSink ([] (const std::string &, std::string &) { return false; });
+        }
+
+
+
+        //  The shell's rescue sink opens a file dialog, so the rig's replaces it.
+        void  InstallChangeReporting()
+        {
+            shell->GetDisks().InstallChangeReporting();
+            SetRescueSink();
         }
 
 
@@ -2052,7 +2073,7 @@ public:
         identity.recorded        = true;
         identity.stamp.sizeBytes = 1;
 
-        rig.shell->GetDisks().InstallChangeReporting();
+        rig.InstallChangeReporting();
         rig.shell->GetDisks().SetIsClientLoad (true);
         rig.shell->GetCpuManager().SetCommandGate ([&payloads] (WORD id, const std::string & payload)
         {

@@ -328,6 +328,14 @@ EmulatorShell::~EmulatorShell()
     // thread, which claimed the disks after the stop, with OLE still
     // initialized -- OleUninitialize is below -- so the store asks through a
     // blocking file dialog instead.
+    //
+    // After a debugger client's EXIT, no dialog opens, also when OnClose
+    // didn't run.
+    if (!m_clientClose.has_value())
+    {
+        m_clientClose = m_exitChoice.Take().unsavedDisks;
+    }
+
     if (m_clientClose.has_value())
     {
         SetNotifyFunction ([] (const wchar_t *) {});

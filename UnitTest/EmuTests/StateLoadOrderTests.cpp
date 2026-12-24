@@ -16,6 +16,7 @@
 #include "Devices/Disk/Store/DiskFlusher.h"
 #include "EmuTests/FakeDiskFileIo.h"
 #include "EmuTests/TestMachine.h"
+#include "Floppy35Tests/Sony35TestDrive.h"
 #include "Machines/Apple2/Common/NibbleFormat.h"
 #include "Machines/Apple2/Common/NibbleImageCodec.h"
 #include "Machines/Apple2/Common/Nibblizer.h"
@@ -129,9 +130,8 @@ public:
 
             NoticeCapture::s_shell = rig.shell.get();
 
-            rig.shell->GetDisks().InstallChangeReporting();
-            rig.GetStore().SetRescueSink ([] (const std::string &, std::string &) { return false; });
-            rig.GetStore().SetFlushSink  ([] (const std::string &, const std::vector<Byte> &) { return HRESULT_FROM_WIN32 (ERROR_DISK_FULL); });
+            rig.InstallChangeReporting();
+            rig.GetStore().SetFlushSink ([] (const std::string &, const std::vector<Byte> &) { return HRESULT_FROM_WIN32 (ERROR_DISK_FULL); });
 
             state->SetAskedAction    (ChangeAction::Ask);
             state->SetAskOutstanding (true);
@@ -149,6 +149,96 @@ public:
             //  The shell saves the disk as it is destroyed.
             rig.GetStore().SetFlushSink ([] (const std::string &, const std::vector<Byte> &) { return S_OK; });
         }
+    }
+
+
+    //  A client's close with room for no file, for a 5.25-inch disk and a hard
+    //  disk with unsaved writes. The reply lists both. When the close goes
+    //  ahead, the shell is destroyed after the window's close and with no close.
+    TEST_METHOD (AClientsCloseThatCannotSaveADiskOpensNoFileDialog)
+    {
+        for (UnsavedDisksChoice choice : { UnsavedDisksChoice::Copy, UnsavedDisksChoice::Discard, UnsavedDisksChoice::Fail })
+        {
+            for (bool isWindowClosed : { true, false })
+            {
+                NoticeCapture  notices;
+                Rig            rig;
+                ExitOutcome    outcome;
+                bool           isDiscard = choice == UnsavedDisksChoice::Discard;
+
+
+
+                rig.WriteToFullDrives();
+
+                outcome = rig.shell->RequestExitForTest ({ SavedStateChoice::Keep, choice });
+                DrainPostedCloses();
+
+                Assert::AreEqual (isDiscard, outcome.IsClosing());
+
+                if (isDiscard)
+                {
+                    Assert::AreEqual ((size_t) 2, outcome.lines.size());
+                    Assert::AreEqual (std::format ("The changes to \"{}\" weren't saved.", kFloppyPath), outcome.lines[0]);
+                    Assert::AreEqual (std::format ("The changes to \"{}\" weren't saved.", kHardPath),   outcome.lines[1]);
+
+                    rig.Close (isWindowClosed);
+                }
+                else
+                {
+                    Assert::AreEqual (std::format ("\"{}\" has changes that couldn't be saved. \"{}\" has changes that couldn't be saved. Casso is open.", kFloppyPath, kHardPath), outcome.problem);
+                }
+
+                Assert::IsTrue (rig.fileDialogs.empty(), isWindowClosed ? L"no file dialog after the window's close" : L"no file dialog with no window's close");
+                Assert::IsTrue (rig.reports.empty(), L"no box");
+                Assert::IsTrue (NoticeCapture::s_isInfobar.empty(), L"no notice");
+            }
+        }
+    }
+
+
+    //  The guest writes after the reply, and then no file can be written.
+    TEST_METHOD (AWriteAfterTheReplyToAClientsCloseOpensNoFileDialog)
+    {
+        for (UnsavedDisksChoice choice : { UnsavedDisksChoice::Copy, UnsavedDisksChoice::Discard, UnsavedDisksChoice::Fail })
+        {
+            for (bool isWindowClosed : { true, false })
+            {
+                Rig          rig;
+                ExitOutcome  outcome = rig.shell->RequestExitForTest ({ SavedStateChoice::Keep, choice });
+
+
+
+                DrainPostedCloses();
+                Assert::IsTrue (outcome.IsClosing());
+
+                rig.WriteToFullDrives();
+                rig.Close (isWindowClosed);
+
+                Assert::IsTrue (rig.fileDialogs.empty(), isWindowClosed ? L"no file dialog after the window's close" : L"no file dialog with no window's close");
+                Assert::IsTrue (rig.reports.empty(), L"no box");
+            }
+        }
+    }
+
+
+    //  The user closes Casso after a client's close was declined, so each disk
+    //  has a file dialog.
+    TEST_METHOD (AUsersCloseAfterAClientsDeclinedCloseOpensAFileDialog)
+    {
+        Rig          rig;
+        ExitOutcome  outcome;
+
+
+
+        rig.WriteToFullDrives();
+
+        outcome = rig.shell->RequestExitForTest ({ SavedStateChoice::Keep, UnsavedDisksChoice::Fail });
+        Assert::IsFalse (outcome.IsClosing());
+        Assert::IsTrue  (rig.fileDialogs.empty());
+
+        rig.Close (true);
+
+        Assert::IsTrue (rig.fileDialogs == std::vector<std::string> { kHardPath, kFloppyPath });
     }
 
 
@@ -215,6 +305,53 @@ public:
         AssertSucceeded (rig.Load (state, error), L"the state loads");
         Assert::IsFalse (rig.IsBehindLive());
         Assert::IsTrue  (rig.file == rig.written, L"the file has the guest's write");
+    }
+
+
+    //  A hard disk and a 3.5-inch disk with later writes in their files than at
+    //  this point in history. The disks are flushed at this point first, or not.
+    TEST_METHOD (AStateThatLoadsBehindLiveLeavesTheLaterWritesInTheFiles)
+    {
+        for (bool isFlushedBehindLive : { true, false })
+        {
+            Rig                  rig     (true);
+            std::vector<Byte>    state   = rig.BuildState();
+            BlockDeviceMedia   * hard    = dynamic_cast<BlockDeviceMedia *> (&rig.GetHardDisk());
+            Sony35Drive        * floppy  = rig.shell->GetMachine().GetStorage().FindFloppy35 (kDrive35Slot, 0);
+            uint64_t             before  = 0;
+            MachineStateError    error;
+
+
+
+            Assert::IsNotNull (hard);
+            Assert::IsNotNull (floppy);
+
+            rig.StepBehindASavedWrite();
+            before = rig.shell->GetMachine().GetRunner().GetPosition();
+            rig.GetHistory().RunCommand (ReverseCommand::GoLive, 0);
+
+            AssertSucceeded (hard->WriteBlock (0, std::vector<Byte> (BlockDeviceMedia::kBlockBytes, kLaterMark)), L"WriteBlock");
+            AssertSucceeded (hard->Flush(), L"Flush");
+            Sony35TestDrive::WriteTrack (*floppy, kLaterMark);
+            AssertLaterWritesInFiles (rig);
+
+            rig.RunFrames();
+            rig.GetHistory().RunCommand (ReverseCommand::Seek, before);
+            Assert::IsTrue (rig.IsBehindLive(), L"the machine is behind live");
+
+            if (isFlushedBehindLive)
+            {
+                AssertSucceeded (hard->Flush(),   L"Flush behind live");
+                AssertSucceeded (floppy->Flush(), L"Flush behind live");
+            }
+
+            AssertSucceeded (rig.Load (state, error), L"the state loads");
+            AssertLaterWritesInFiles (rig);
+
+            AssertSucceeded (hard->Flush(),   L"Flush after the load");
+            AssertSucceeded (floppy->Flush(), L"Flush after the load");
+            AssertLaterWritesInFiles (rig);
+        }
     }
 
 
@@ -404,10 +541,13 @@ private:
     static constexpr int           kBudgetMb    = 16;
     static constexpr int           kFloppySlot  = 6;
     static constexpr int           kCardSlot    = 7;
+    static constexpr int           kDrive35Slot = 5;
+    static constexpr Byte          kLaterMark   = 0x5A;
     static constexpr size_t        kDiskBytes   = 4096 * BlockDeviceMedia::kBlockBytes;
     static constexpr const char  * kFloppyPath  = "C:\\Disks\\Floppy.nib";
     static constexpr const char  * kFloppy2Path = "C:\\Disks\\Floppy 2.nib";
     static constexpr const char  * kHardPath    = "C:\\Disks\\Hard Disk.hdv";
+    static constexpr const char  * kDrive35Path = "C:\\Disks\\Floppy 35.po";
 
 
     //  Every whole-file write fails while isFull, as with a full drive.
@@ -447,10 +587,14 @@ private:
 
 
     //  A shell with an Enhanced //e, two 5.25-inch disks mounted from bytes in
-    //  slot 6 and a hard disk in slot 7. A save of the disk in drive 1 goes to
-    //  `file`, and a save to fullPath fails.
+    //  slot 6 and a hard disk in slot 7, and on request a 3.5-inch disk in slot
+    //  5. A save of the disk in drive 1 goes to `file`, and a save to fullPath
+    //  fails. A file dialog at exit is canceled, and its disk's path is in
+    //  `fileDialogs`. The text of each box is in `reports`.
     struct Rig
     {
+        std::vector<std::string>        fileDialogs;
+        std::vector<std::wstring>       reports;
         FullDiskFileIo                  io;
         std::vector<Byte>               file     = BuildNibbleImage();
         std::vector<Byte>               written;
@@ -461,7 +605,7 @@ private:
 
 
 
-        Rig()
+        explicit Rig (bool hasFloppy35 = false)
         {
             MachineHost    & machine = shell->GetMachine();
             MachineConfig    config;
@@ -473,6 +617,12 @@ private:
             io.stamps[kHardPath] = FileStamp { kDiskBytes, 1 };
 
             LoadConfig (config, kHardPath);
+
+            if (hasFloppy35)
+            {
+                Sony35TestDrive::AddFile (io, kDrive35Path, Sony35TestDrive::kOldMark);
+                config.slots.push_back (MakeCard (kDrive35Slot, kpszApple35CardDevice, kpszApple35DriveDevice, kDrive35Path));
+            }
 
             machine.GetStorage().SetBlockMediaFileIo (&io);
             machine.SetPrng               (std::make_unique<Prng> (TestMachine::kSeed));
@@ -501,6 +651,11 @@ private:
                 return isFull ? HRESULT_FROM_WIN32 (ERROR_DISK_FULL) : S_OK;
             });
 
+            SetRescueSink();
+            shell->SetExitPicker  ([this] (const std::string & path, std::wstring &) { fileDialogs.push_back (path); return false; });
+            shell->SetExitReport  ([this] (const std::wstring & text) { reports.push_back (text); });
+            shell->SetStateFolder (GetUnreadablePath());
+
             hr = GetStore().MountFromBytes (kFloppySlot, 0, kFloppyPath, DiskFormat::Nib, file);
             AssertSucceeded (hr, L"MountFromBytes");
 
@@ -512,6 +667,49 @@ private:
         DiskImageStore  & GetStore()     { return shell->GetMachine().GetDiskStore(); }
         ShellHistory    & GetHistory()   { return shell->GetDebugger().GetHistory(); }
         bool              IsBehindLive() { return GetHistory().IsBehindLive(); }
+
+
+        void SetRescueSink()
+        {
+            GetStore().SetRescueSink ([this] (const std::string & path, std::string &) { fileDialogs.push_back (path); return false; });
+        }
+
+
+        //  The shell's rescue sink opens a file dialog, so the rig's replaces it.
+        void InstallChangeReporting()
+        {
+            shell->GetDisks().InstallChangeReporting();
+            SetRescueSink();
+        }
+
+
+        //  Unsaved writes to the disk in drive 1 and the hard disk, and room
+        //  for no file.
+        void WriteToFullDrives()
+        {
+            DiskImage  * image = GetStore().GetImage (kFloppySlot, 0);
+
+
+
+            image->WriteBit (0, 0, (uint8_t) (image->ReadBit (0, 0) ^ 1));
+            AssertSucceeded (GetHardDisk().MoveToMemory (io), L"MoveToMemory");
+
+            io.isFull = true;
+            GetStore().SetFlushSink ([] (const std::string &, const std::vector<Byte> &) { return HRESULT_FROM_WIN32 (ERROR_DISK_FULL); });
+        }
+
+
+        //  Destroys the shell, after the window's close or with none.
+        void Close (bool isWindowClosed)
+        {
+            if (isWindowClosed)
+            {
+                static_cast<IDxuiHostClient &> (*shell).OnClose();
+                shell->StopCpuThreadAndSaveState();
+            }
+
+            shell.reset();
+        }
 
 
         ISavedImageDrive & GetHardDisk()
@@ -645,6 +843,19 @@ private:
     };
 
 
+    //  The WM_CLOSE an exit posts to the absent window.
+    static void DrainPostedCloses()
+    {
+        MSG  msg = {};
+
+
+
+        while (PeekMessageW (&msg, nullptr, WM_CLOSE, WM_CLOSE, PM_REMOVE))
+        {
+        }
+    }
+
+
     static SlotConfig MakeCard (int slotNumber, const char * device, const char * drive, const std::string & image)
     {
         const BlockCardSpec  * spec = BlockDeviceCatalog::FindCard (device);
@@ -738,6 +949,13 @@ private:
         Assert::AreEqual (std::string (label), error.label);
 
         AssertNothingChanged (rig);
+    }
+
+
+    static void AssertLaterWritesInFiles (const Rig & rig)
+    {
+        Assert::AreEqual (kLaterMark, rig.io.files.at (kHardPath)[0],    L"the hard disk's file has the later write");
+        Assert::AreEqual (kLaterMark, rig.io.files.at (kDrive35Path)[0], L"the 3.5-inch disk's file has the later write");
     }
 
 

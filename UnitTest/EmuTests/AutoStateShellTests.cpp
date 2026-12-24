@@ -328,6 +328,7 @@ public:
 
         shell->SetStateFolder (std::filesystem::path (module) / L"States");
         shell->SetExitReport  ([&reports] (const std::wstring & text) { reports.push_back (text); });
+        shell->SetExitPicker  ([] (const std::string &, std::wstring &) { return false; });
 
         io.files[kDiskPath][0]            = 0xCC;
         io.stamps[kDiskPath].modifiedUnix = 50;
