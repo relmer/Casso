@@ -97,6 +97,7 @@ public:
         { L"IDM_EDIT_COPY_TEXT",            IDM_EDIT_COPY_TEXT            },
         { L"IDM_EDIT_COPY_SCREENSHOT",      IDM_EDIT_COPY_SCREENSHOT      },
         { L"IDM_EDIT_PASTE",                IDM_EDIT_PASTE                },
+        { L"IDM_MACHINE_RESET_KEY",         IDM_MACHINE_RESET_KEY         },
         { L"IDM_MACHINE_RESET",             IDM_MACHINE_RESET             },
         { L"IDM_MACHINE_POWERCYCLE",        IDM_MACHINE_POWERCYCLE        },
         { L"IDM_MACHINE_REBOOT",            IDM_MACHINE_REBOOT            },
@@ -318,6 +319,36 @@ public:
     TEST_METHOD (Check_For_Updates_Routes_To_The_Help_Handler)
     {
         Assert::IsTrue (WindowCommandManager::GetCommandRoute (IDM_HELP_CHECK_UPDATES) == WindowCommandRoute::Help);
+    }
+
+
+    TEST_METHOD (Reset_Key_Routes_To_The_Machine_Handler)
+    {
+        Assert::IsTrue (WindowCommandManager::GetCommandRoute (IDM_MACHINE_RESET_KEY) == WindowCommandRoute::Machine);
+    }
+
+
+    TEST_METHOD (Reset_And_Power_Cycle_Rows_Have_Their_Keys)
+    {
+        int  checked = 0;
+
+
+
+        for (const EmulatorMenuEntry & e : EmulatorCommands::GetMenuEntries())
+        {
+            if (e.commandId == IDM_MACHINE_RESET)
+            {
+                Assert::AreEqual (L"Ctrl+F12", e.accelerator);
+                checked++;
+            }
+            else if (e.commandId == IDM_MACHINE_POWERCYCLE)
+            {
+                Assert::AreEqual (L"Ctrl+Alt+P", e.accelerator);
+                checked++;
+            }
+        }
+
+        Assert::AreEqual (2, checked, L"Both rows are in the menu");
     }
 
 

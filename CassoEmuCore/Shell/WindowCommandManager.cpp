@@ -199,6 +199,7 @@ WindowCommandRoute WindowCommandManager::GetCommandRoute (int id)
     else if (id >= IDM_FILE_OPEN      && id <= IDM_FILE_EXIT)               { route = WindowCommandRoute::File; }
     else if (id == IDM_FILE_SAVE_STATE || id == IDM_FILE_LOAD_STATE)        { route = WindowCommandRoute::File; }
     else if (id >= IDM_MACHINE_REBOOT && id <= IDM_MACHINE_ARROWS_PADDLE)   { route = WindowCommandRoute::Machine; }
+    else if (id == IDM_MACHINE_RESET_KEY)                                   { route = WindowCommandRoute::Machine; }
     else if (id >= IDM_DISK_INSERT1   && id <= IDM_DISK_WP2)                { route = WindowCommandRoute::Disk; }
     else if (id == IDM_DISK_SALVAGE1  || id == IDM_DISK_SALVAGE2)           { route = WindowCommandRoute::Disk; }
     else if (id == IDM_DISK_OPEN_CASSO_EXPLORER)                            { route = WindowCommandRoute::Disk; }
@@ -619,6 +620,32 @@ bool WindowCommandManager::OnMachineCommand (int id)
 
             //  A restart runs the machine: a paused CPU thread drains its
             //  queue, so the restart is done before the machine resumes.
+            if (m_shell.m_cpuManager.IsPaused())
+            {
+                OnMachineCommand (IDM_MACHINE_PAUSE);
+            }
+
+            break;
+        }
+
+        //  F12 alone resets a ][ or ][ plus, and does nothing on a machine
+        //  whose Reset key takes Control. During a machine switch the key
+        //  is dropped, since the switch replaces the keyboard.
+        COMMAND_CASE (IDM_MACHINE_RESET_KEY)
+        {
+            std::shared_lock<std::shared_mutex>  lifetime (m_shell.m_machine.GetLifetimeLock(), std::try_to_lock);
+            bool                                 isReset  = lifetime.owns_lock() && !m_shell.m_machine.DoesResetNeedControl();
+
+
+
+            if (!isReset)
+            {
+                break;
+            }
+
+            lifetime.unlock();
+            m_shell.PostCommand (static_cast<WORD> (id));
+
             if (m_shell.m_cpuManager.IsPaused())
             {
                 OnMachineCommand (IDM_MACHINE_PAUSE);

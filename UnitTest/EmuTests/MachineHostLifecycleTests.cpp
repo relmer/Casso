@@ -88,6 +88,35 @@ public:
     }
 
 
+    //  Reset alone resets a ][ and ][ plus. The later machines need Control.
+    TEST_METHOD (ResetKeyAlone_ResetsATwoPlusButNotATwoe)
+    {
+        static constexpr Word  kElsewhere = 0x0300;
+
+
+
+        for (const char * id : { "Apple2", "Apple2Plus" })
+        {
+            TestMachine  machine (id, TestMachine::Slots::Empty);
+
+            machine.GetCpu()->SetPC (kElsewhere);
+            machine.PressResetKey();
+
+            Assert::AreNotEqual<Word> (kElsewhere, machine.GetCpu()->GetPC(), L"the CPU is at the reset vector");
+        }
+
+        for (const char * id : { "Apple2e", "Apple2eEnhanced", "Apple2c", "Apple2cPlus" })
+        {
+            TestMachine  machine (id, TestMachine::Slots::Empty);
+
+            machine.GetCpu()->SetPC (kElsewhere);
+            machine.PressResetKey();
+
+            Assert::AreEqual<Word> (kElsewhere, machine.GetCpu()->GetPC(), L"Reset does nothing without Control");
+        }
+    }
+
+
     TEST_METHOD (APowerCycleReseedsRamAndASoftResetDoesNot)
     {
         MachineHost  host;

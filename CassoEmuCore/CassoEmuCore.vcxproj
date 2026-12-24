@@ -723,6 +723,8 @@
     <ClCompile Include="CassoLink\Session\RawWriteArcs.cpp" />
     <ClCompile Include="CassoLink\Session\FatTrackWrite.cpp" />
     <ClCompile Include="CassoLink\Session\RawWritePass.cpp" />
+    <ClCompile Include="CassoLink\Session\RawWriteBitMatch.cpp" />
+    <ClCompile Include="CassoLink\Session\RawWriteSpacing.cpp" />
     <ClCompile Include="CassoLink\Session\RawWriteStream.cpp" />
     <ClCompile Include="DiskCheck\BlockMapStore.cpp" />
     <ClCompile Include="DiskCheck\ImageRecordStore.cpp" />
@@ -3474,6 +3476,8 @@
     <ClInclude Include="CassoLink\Session\RawWriteArcs.h" />
     <ClInclude Include="CassoLink\Session\FatTrackWrite.h" />
     <ClInclude Include="CassoLink\Session\RawWritePass.h" />
+    <ClInclude Include="CassoLink\Session\RawWriteBitMatch.h" />
+    <ClInclude Include="CassoLink\Session\RawWriteSpacing.h" />
     <ClInclude Include="CassoLink\Session\RawWriteStream.h" />
     <ClInclude Include="CassoLink\Session\CassoLinkFullSend.h" />
     <ClInclude Include="DiskCheck\BlockMapStore.h" />

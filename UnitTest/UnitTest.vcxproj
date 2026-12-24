@@ -706,6 +706,7 @@
     <ClCompile Include="CassoLink\RawWriteArcsTests.cpp" />
     <ClCompile Include="CassoLink\RawWritePassTests.cpp" />
     <ClCompile Include="CassoLink\FatTrackWriteTests.cpp" />
+    <ClCompile Include="CassoLink\RawWriteSpacingTests.cpp" />
     <ClCompile Include="CassoLink\RawWriteStreamTests.cpp" />
     <ClCompile Include="CassoLink\FullSendStatusTests.cpp" />
     <ClCompile Include="CassoLink\TrackCrosstalkTests.cpp" />
@@ -1461,6 +1462,7 @@
     <ClInclude Include="EmuTests\InlineWorkQueue.h" />
     <ClInclude Include="EmuTests\TestMachine.h" />
     <ClInclude Include="EmuTests\FixtureProvider.h" />
+    <ClInclude Include="EmuTests\FakeCardHost.h" />
     <ClInclude Include="EmuTests\PartitionCard.h" />
     <ClInclude Include="EmuTests\BlockCountRig.h" />
     <ClInclude Include="EmuTests\CatalogDiskBuilder.h" />

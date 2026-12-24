@@ -159,6 +159,19 @@ public:
     }
 
 
+    //  Posted only for a machine that resets without Control, so in history it
+    //  is a reset with no Apple key down.
+    TEST_METHOD (TheResetKeyAloneIsAResetInput)
+    {
+        EmulatorCommand  cmd   = { IDM_MACHINE_RESET_KEY, "" };
+        InputRecord      input;
+
+        Assert::IsTrue (CpuCommandDispatcher::TryGetJournalInput (cmd, input));
+        Assert::IsTrue (input.kind == InputKind::Reset);
+        Assert::AreEqual<uint16_t> (0, input.detail);
+    }
+
+
     TEST_METHOD (ARebootIsAResetInputThatReboots)
     {
         EmulatorCommand  cmd   = { IDM_MACHINE_REBOOT, "" };
