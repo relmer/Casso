@@ -144,6 +144,34 @@ public:
         "    4  Out of memory, according to AS65\n"
         "    5  Assembled with warnings";
 
+    static constexpr const char *  kLibraryExitStatusHelpText =
+        "    0  Finished successfully\n"
+        "    1  Bad command line\n"
+        "    2  Error opening an input file or writing an output file\n"
+        "    3  Error in a library, or in an object file or module\n"
+        "    5  Finished with warnings";
+
+    static constexpr const char *  kDumpExitStatusHelpText =
+        "    0  Finished successfully\n"
+        "    1  Bad command line\n"
+        "    2  Error opening an input file\n"
+        "    3  Error in an object file";
+
+    static constexpr const char *  kLinkExitStatusHelpText =
+        "    0  Linked successfully\n"
+        "    1  Bad command line\n"
+        "    2  Error opening an input file or writing an output file\n"
+        "    3  Error linking\n"
+        "    5  Linked with warnings";
+
+    //  `cl65`, which can fail in either step.
+    static constexpr const char *  kBuildExitStatusHelpText =
+        "    0  Built successfully\n"
+        "    1  Bad command line\n"
+        "    2  Error opening an input file or writing an output file\n"
+        "    3  Error assembling or linking\n"
+        "    5  Built with warnings";
+
     //  The same table with 4 told properly, which needs a number this library
     //  will not go and get for itself: the console executable asks the OS and
     //  passes the answer in. Zero means it could not find out, and the line
@@ -178,7 +206,7 @@ public:
 
     static constexpr const char *  kRunExitStatusHelpText =
         "    0  Success: execution reached the stop address or cycle limit\n"
-        "    1  Error assembling source\n"
+        "    1  Error assembling or linking source\n"
         "    2  Error: bad command line or error opening file\n"
         "    3  Error: execution encountered an illegal instruction";
 
@@ -456,6 +484,79 @@ public:
     //  one; a hand-written list of the same names cannot.
     static std::span<const char * const>    GetAs65LongOptions();
 
+    //  One long option of the ca65 grammar. `flag` is the short flag that
+    //  does the same, or null.
+    struct Ca65LongOption
+    {
+        const char  * name;          // without the dashes
+        const char  * flag;
+        const char  * valueName;     // empty when the option has no value
+        const char  * description;   // empty when `flag` has it
+    };
+
+    static std::span<const Ca65LongOption>  GetCa65LongOptions();
+
+    //  The values of -t.
+    static std::span<const std::string_view>  GetCa65Targets();
+
+    //  One option of the `ld65` grammar, without its dashes.
+    struct Ld65Option
+    {
+        const char    * flag;          // empty when it has a long form only
+        const char    * name;          // empty when it has a short form only
+        const char    * valueName;     // empty when the option has no value
+        FlagCategory    category;
+        const char    * description;
+    };
+
+    static std::span<const Ld65Option>  GetLd65Options();
+
+    //  Which part of `cl65` uses an option. The last two are options of cc65's
+    //  cl65 that Casso does not have.
+    enum class Cl65Use
+    {
+        Cl65,
+        Assembler,
+        Linker,
+        Both,
+        Nothing,
+        Compiler,
+        Missing,
+    };
+
+    //  One option of the `cl65` grammar. `key` is what ApplyCa65Option,
+    //  ApplyLd65Option, or ApplyCl65Option reads.
+    struct Cl65Option
+    {
+        Ld65Option    option;
+        Cl65Use       use;
+        const char  * key;
+    };
+
+    static std::span<const Cl65Option>  GetCl65Options();
+
+    //  One operation of the `ar65` grammar. It is a letter without a dash.
+    struct Ar65Operation
+    {
+        char                                         letter;
+        const char                                 * operands;     // empty when it has none
+        CommandLineOptions::Ar65Options::Operation   operation;    // None for v and V
+        const char                                 * description;
+    };
+
+    static std::span<const Ar65Operation>  GetAr65Operations();
+
+    //  One option of the `od65` grammar.
+    struct Od65Option
+    {
+        const char  * flag;            // empty when it has a long form only
+        const char  * name;            // with its two dashes
+        uint32_t      tables;          // of Cc65ObjectDumper
+        const char  * description;
+    };
+
+    static std::span<const Od65Option>  GetOd65Options();
+
     // One option that sends the object onto a disk, as data. The parser walks
     // these and the help is composed from them, so the tool cannot document an
     // option it does not take or take one it does not document.
@@ -687,9 +788,49 @@ private:
     static void         ApplyAs65Defaults    (CommandLineOptions & options, const FileExistsFn & fileExists);
     static void         ParseMerlinFlags     (int argc, char * argv[], int startIndex, CommandLineOptions & options);
     static void         ApplyMerlinDefaults  (CommandLineOptions & options, const FileExistsFn & fileExists);
+    static void         ParseCa65Flags       (int argc, char * argv[], int startIndex, CommandLineOptions & options);
+    static bool         TryReadCa65Option    (const std::string & arg, std::string & name, std::string & attached, bool & hasValue);
+    static void         ApplyCa65Option      (const std::string & name, const std::string & value, CommandLineOptions & options);
+    static bool         TryReadCa65Number    (const std::string & text, int low, int high, int & number);
+    static void         ReadMessageColor     (const std::string & value, CommandLineOptions & options);
+    static void         RefuseCa65Value      (const std::string & name, const std::string & value, const char * advice, CommandLineOptions & options);
+    static void         ParseLd65Options     (int argc, char * argv[], int startIndex, CommandLineOptions & options);
+    static void         ParseCl65Options     (int argc, char * argv[], int startIndex, CommandLineOptions & options);
+    static void         ParseAr65Options     (int argc, char * argv[], int startIndex, CommandLineOptions & options);
+    static void         ParseOd65Options     (int argc, char * argv[], int startIndex, CommandLineOptions & options);
     static void         ParseRunOptions      (int argc, char * argv[], int argIndex, CommandLineOptions & options);
     static void         ParseDebugOptions    (int argc, char * argv[], int argIndex, CommandLineOptions & options);
     static void         ParseMcpOptions      (int argc, char * argv[], int argIndex, CommandLineOptions & options);
+
+    static const Ld65Option *  MatchLd65Option        (const std::string & arg, std::string & attached);
+    static bool                IsLd65Symbol           (const std::string & text);
+    static bool                TryParseLd65Number     (const std::string & text, int32_t & value);
+    static void                ApplyLd65Option        (const std::string & name, const std::string & value, CommandLineOptions & options);
+    static void                CheckLd65Groups        (CommandLineOptions & options);
+    static void                ApplyLd65Config        (bool isTarget, const std::string & value, CommandLineOptions & options);
+    static void                ApplyLd65StartAddress  (const std::string & value, CommandLineOptions & options);
+    static void                ApplyLd65Define        (const std::string & text, CommandLineOptions & options);
+    static void                ApplyLd65ForcedImport  (const std::string & text, CommandLineOptions & options);
+    static void                CheckLd65ModuleId      (const std::string & value, CommandLineOptions & options);
+    static void                RefuseLd65             (const std::string & problem, const std::string & advice, CommandLineOptions & options);
+
+    static const Cl65Option *  MatchCl65Option        (const std::string & arg, std::string & attached);
+    static void                ApplyCl65Option        (const Cl65Option & option, const std::string & arg, const std::string & value, CommandLineOptions & options);
+    static void                ApplyCl65AssemblerArgs (const std::string & args, CommandLineOptions & options);
+    static void                ApplyCl65LinkerArgs    (const std::string & args, CommandLineOptions & options);
+    static void                AddCl65File            (const std::string & path, CommandLineOptions & options);
+    static void                ApplyCl65Defaults      (CommandLineOptions & options);
+    static void                CheckCl65ObjectOnly    (CommandLineOptions & options);
+
+    static const Ar65Operation *  FindAr65Operation  (const std::string & arg);
+    static void                   ApplyAr65Operation (const std::string & arg, CommandLineOptions & options);
+    static void                   CheckAr65Operands  (CommandLineOptions & options);
+    static void                   ApplyOd65Option    (const std::string & arg, uint32_t & tables, CommandLineOptions & options);
+
+    static std::vector<std::string>  SplitAtCommas (const std::string & text);
+
+    static bool                TryReadRunLinkOption   (int argc, char * argv[], int & argIndex, bool & hasLinkOption, CommandLineOptions & options);
+    static void                FinishRunLink          (bool hasLinkOption, CommandLineOptions & options);
 
     static bool  RefuseCpuFlagWhereSelectedInSource (CommandLineOptions & options);
     static bool  RefuseSourceWithoutDialect         (CommandLineOptions & options);

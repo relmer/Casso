@@ -396,6 +396,8 @@ bool ExplorerWindowParts::HandleAppMessage (UINT msg, WPARAM wParam, LPARAM lPar
             preview.FillPreview();
         }
 
+        preview.TakeMaps();
+
         return true;
     }
 

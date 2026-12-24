@@ -431,6 +431,53 @@ public:
         Assert::AreEqual (kLaterMark, block[0], L"with the write made after the attach");
     }
 
+    //  A machine that runs on from before the attach has no history with the
+    //  image, so its file is released and another drive can have it.
+    TEST_METHOD (History_RunningOnFromBeforeAnAttachReleasesTheImage)
+    {
+        FakeDiskFileIo     io;
+        std::wstring       error;
+        ReverseSettings    settings;
+        ReverseResult      result;
+        HRESULT            hr     = S_OK;
+        uint64_t           before = 0;
+        BlockDeviceMedia   other;
+
+
+
+        AddFile (io, kNewPath, kHardDiskBlocks);
+
+        TestMachine        machine    ("Apple2eEnhanced", TestMachine::Slots::Empty, { ScsiCard (std::string()) }, io);
+        ReverseController  controller (machine);
+
+        settings.keyframes.budgetBytes = kHistoryBudgetBytes;
+
+        hr = controller.Start (settings);
+        AssertSucceeded (hr, L"Start");
+
+        machine.GetRunner().RunCycles (kRunCycles);
+        before = machine.GetRunner().GetPosition();
+        machine.GetRunner().StepOne();
+
+        hr = machine.GetStorage().AttachHardDisk (kScsiSlot, 0, kNewPath, error);
+        AssertSucceeded (hr, L"AttachHardDisk");
+        machine.Reboot();
+        machine.GetRunner().RunCycles (kRunCycles);
+
+        hr = controller.GetSeeker().SeekToPosition (before, result);
+        AssertSucceeded (hr, L"SeekToPosition before the attach");
+
+        controller.GetSeeker().BecomeLive();
+        hr = controller.GetSeeker().OnMachineChanged();
+        AssertSucceeded (hr, L"OnMachineChanged");
+
+        Assert::AreEqual<size_t> (0, Target (machine).GetMedia().GetRetainedCount(), L"no history has the image");
+
+        hr = other.Attach (io, kNewPath, kHardDiskBlocks, {}, error);
+        AssertSucceeded (hr, L"another drive takes the image");
+    }
+
+
     //  A replay machine loads a state from before the attach to an empty
     //  drive.
     TEST_METHOD (History_AReplayMachineLoadsAnEmptyDriveFromBeforeAnAttach)

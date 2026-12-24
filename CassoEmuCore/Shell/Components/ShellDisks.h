@@ -367,7 +367,8 @@ private:
     // with isPosted false, here. A 3.5-inch disk's is saved only when the
     // machine's settings have the file the disk was on.
     void  SaveNewImagePath      (bool isHardDisk, int slot, int drive, const std::string & oldPath, const std::string & newPath, bool isPosted);
-    void  PostSavedChangeAnswer (const struct RestoredImage & image, ChangeAction action);
+    void  PostSavedChangeAnswer (const struct RestoredImage & image, ChangeAction action, bool isUnattended = false);
+    void  AnswerForClient       (int slot, int drive, const ChangePrompt & prompt);
     void  PostHardDiskChange    (AppMessage message, const HardDiskImageChange & posted);
 
     // Reports a disk that is in memory, whose file is the one at `path`.
@@ -467,6 +468,9 @@ private:
     //  CPU thread: a debugger client loaded the machine's state, so a disk
     //  whose file changed since the save stays, with no question.
     bool                               m_isClientLoad = false;
+
+    //  CPU thread: an answer posted for that client is running.
+    bool                               m_isClientAnswer = false;
 
     DxuiInfoBar                        m_changeBanner;
 

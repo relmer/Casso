@@ -127,7 +127,9 @@ public:
     std::wstring GetUserFilePath      (const std::string & machineName) const;
 
     // While the running machine's config has isTemporary, every write of
-    // UserPrefs.json returns S_OK without writing.
+    // UserPrefs.json returns S_OK without writing. When a saved machine
+    // replaces a temporary one, the settings of every other machine go back to
+    // what they were before it.
     void         SetRunningMachine    (const MachineConfig & config);
     std::wstring GetUserPrefsFilePath () const;
 
@@ -338,6 +340,8 @@ private:
     HRESULT      LoadCombinedJson    (const JsonValue & root,
                                       GlobalUserPrefs & prefs) const;
 
+    void         KeepBeforeTemporary (const std::string & machineName) const;
+
     std::wstring                                m_userDir;
     mutable std::map<std::string, JsonValue>    m_machinePrefs;
     mutable std::map<std::string, std::vector<MachineCardConflict>>  m_cardConflicts;
@@ -361,6 +365,10 @@ private:
 
     // The running machine's MachineConfig::isTemporary.
     bool                                        m_isTemporary    = false;
+
+    // Each machine's settings from before a change made while the running
+    // machine is temporary; nullopt for a machine with none in memory.
+    mutable std::map<std::string, std::optional<JsonValue>>  m_beforeTemporary;
 
     std::function<time_t ()>                    m_timestamp;
 };

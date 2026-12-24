@@ -559,8 +559,8 @@ public:
         FakeDiskFileIo      io;
         ScsiBus             bus;
         ScsiBus             target;
-        Ncr5380             chip { bus };
-        ScsiHardDisk        disk { kTargetId, 7 };
+        Ncr5380             chip        { bus };
+        ScsiHardDisk        disk        { kTargetId, 7 };
         std::wstring        error;
         StateWriter         writer;
 

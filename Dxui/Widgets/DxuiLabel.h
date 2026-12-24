@@ -70,6 +70,10 @@ public:
     //  wrapped onto lines below; None, the default, wraps.
     void  SetElide       (DxuiElide elide) { m_elide = elide; }
 
+    //  Wraps, and cuts text taller than the label with an ellipsis rather than
+    //  drawing over what is below. Off by default.
+    void  SetElideHeight (bool elide) { m_elideHeight = elide; }
+
     //
     //  Legacy explicit-color setter. Pins a resolved ARGB and opts the
     //  label OUT of theme-role resolution. Retained for consumers not yet
@@ -84,6 +88,11 @@ public:
 
     //  The height of the text wrapped at a width, as Paint lays it out.
     HRESULT  MeasureWrappedDip (float widthDip, float & outHeightDip) const;
+
+    //  The height of the text wrapped at the label's width as laid out, 0 for
+    //  no text, and whether that is taller than the label.
+    float    GetWrappedHeightDip () const;
+    bool     IsHeightCutOff      () const;
 
     // Legacy theme-less paint; draws with the color pinned by SetColor.
     void  Paint (IDxuiTextRenderer & text) const;
@@ -125,6 +134,7 @@ private:
     DxuiTextVAlign  m_vAlign       = DxuiTextVAlign::Center;
     DxuiFontWeight  m_weight       = DxuiFontWeight::Normal;
     DxuiElide       m_elide        = DxuiElide::None;
+    bool            m_elideHeight  = false;
     DxuiTextRole    m_role         = DxuiTextRole::Body;
     bool            m_isRequired   = false;
     mutable RECT    m_markRect     = {};

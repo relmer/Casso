@@ -92,7 +92,7 @@ void ShellDisks::ReportImage (const RestoredImage & image)
     //  file, with no question.
     if (image.file == RestoredImageFile::Changed && m_shell.m_isUnattended)
     {
-        PostSavedChangeAnswer (image, ChangeAction::KeepHeld);
+        PostSavedChangeAnswer (image, ChangeAction::KeepHeld, true);
     }
     else if (image.file == RestoredImageFile::Changed && m_shell.m_hwnd != nullptr)
     {
@@ -466,10 +466,11 @@ void ShellDisks::AskAboutSavedChange (const RestoredImage & image)
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void ShellDisks::PostSavedChangeAnswer (const RestoredImage & image, ChangeAction action)
+void ShellDisks::PostSavedChangeAnswer (const RestoredImage & image, ChangeAction action, bool isUnattended)
 {
-    m_shell.PostCommand (IDM_DISK_RESOLVE_SAVED,
-                         std::format ("{} {} {} {} {}", image.isHardDisk ? 1 : 0, image.slot, image.drive, (int) action, image.path));
+    m_shell.m_cpuManager.PostCommand (IDM_DISK_RESOLVE_SAVED,
+                                      std::format ("{} {} {} {} {}", image.isHardDisk ? 1 : 0, image.slot, image.drive, (int) action, image.path),
+                                      isUnattended);
 }
 
 

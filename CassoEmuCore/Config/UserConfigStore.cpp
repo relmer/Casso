@@ -2019,6 +2019,8 @@ HRESULT UserConfigStore::SaveDelta (
         saved = found->second;
     }
 
+    KeepBeforeTemporary (machineName);
+
     delta = AddStockCards (DiffJson (currentJson, defaultJson), defaultJson);
     m_machinePrefs[machineName] = delta;
 
@@ -2263,6 +2265,8 @@ HRESULT UserConfigStore::Reset (
     bool         hasFile  = false;
 
 
+
+    KeepBeforeTemporary (machineName);
 
     hasEntry = (found != m_machinePrefs.end());
 
@@ -2550,6 +2554,50 @@ Error:
 void UserConfigStore::SetRunningMachine (const MachineConfig & config)
 {
     m_isTemporary = config.isTemporary;
+
+    if (m_isTemporary)
+    {
+        return;
+    }
+
+    for (const auto & [name, settings] : m_beforeTemporary)
+    {
+        if (name != config.machineId && settings.has_value())
+        {
+            m_machinePrefs[name] = *settings;
+        }
+        else if (name != config.machineId)
+        {
+            m_machinePrefs.erase (name);
+        }
+    }
+
+    m_beforeTemporary.clear();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  UserConfigStore::KeepBeforeTemporary
+//
+//  Copies a machine's settings ahead of the first change made while the
+//  running machine is temporary.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void UserConfigStore::KeepBeforeTemporary (const std::string & machineName) const
+{
+    auto  found = m_machinePrefs.find (machineName);
+
+
+
+    if (m_isTemporary)
+    {
+        m_beforeTemporary.try_emplace (machineName, found != m_machinePrefs.end() ? std::optional<JsonValue> (found->second) : std::nullopt);
+    }
 }
 
 

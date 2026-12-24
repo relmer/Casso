@@ -439,6 +439,10 @@ struct MachineConfig
     // boots only a Disk II card; 0 for none. JSON never sets it.
     int                         bootSlot          = 0;
 
+    // The cards of the machine a temporary one is a copy of, as
+    // MachineCards::Write has them. JSON never sets it.
+    string                      savedCards;
+
     // The clock the CPU runs at, which an accelerator raises above the
     // machine's.
     uint32_t  GetCpuClockHz () const { return (cpuClockSpeed != 0) ? cpuClockSpeed : clockSpeed; }

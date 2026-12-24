@@ -103,19 +103,11 @@ Error:
 
 uint64_t ShellHistory::GoLiveForFlush()
 {
-    HRESULT        hr       = S_OK;
-    uint64_t       position = m_machine.GetRunner().GetPosition();
-    ReverseResult  result;
+    uint64_t  position = m_machine.GetRunner().GetPosition();
 
 
 
-    BAIL_OUT_IF (!IsBehindLive(), S_OK);
-
-    hr = m_reverseHost->Execute (ReverseCommand::GoLive, 0, nullptr, result);
-    CHR (hr);
-
-Error:
-    return position;
+    return MoveToLive().value_or (position);
 }
 
 

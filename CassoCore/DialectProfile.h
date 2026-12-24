@@ -1,10 +1,17 @@
 #pragma once
 
+#include "AssemblerTypes.h"
 #include "Dialect.h"
 #include "Parser.h"
 
 struct SubsetBoundaryRow;
 class SubsetBoundary;
+
+
+
+
+
+class InstructionSetProvider;
 
 
 
@@ -265,6 +272,12 @@ public:
     // One source line into its parts. Purely syntactic: nothing is evaluated,
     // no symbol is looked up, no address assigned.
     virtual ParsedLine          ParseLine (const std::string & line, int lineNumber) const = 0;
+
+    // Assembles the whole source, for a dialect with a separate engine. Empty
+    // for the dialects that AssemblySession assembles.
+    virtual std::optional<AssemblyResult>  TryAssemble (const std::string            & /*source*/,
+                                                        const InstructionSetProvider & /*instructionSets*/,
+                                                        const AssemblerOptions       & /*options*/) const { return std::nullopt; }
 
     // Where assembly starts when the source names no origin. A real difference
     // between dialects rather than a convenience: as65 begins at 0 and Merlin at

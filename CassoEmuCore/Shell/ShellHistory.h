@@ -70,6 +70,16 @@ public:
     void  StopRecording  ();
     void  ApplyOptions   (bool isRecording, int budgetMb);
 
+    //  Ahead of a flush at the end of history: behind live, a disk is as it
+    //  was at that point, and its file can have later writes.
+    void  StopRecordingAtLive ();
+
+    //  Moves a machine behind live to the live end with no stop reported, and
+    //  returns where it was, or nullopt when it was live. ReturnFromLive moves
+    //  it back there.
+    std::optional<uint64_t>  MoveToLive     ();
+    void                     ReturnFromLive (std::optional<uint64_t> position);
+
     //  Saved history, on the thread that owns the machine. A save's history
     //  section is empty with history off, and while a disk that left a bay is
     //  retained for history's keyframes; behind live, the machine first goes to

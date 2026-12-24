@@ -12,6 +12,7 @@
 #include "Shell/EmulatorShellInternal.h"
 #include "Shell/CpuCommandDispatcher.h"
 #include "Shell/MachineStateFile.h"
+#include "Shell/StateLoadCheck.h"
 #include "Shell/MachineStateStream.h"
 #include "Shell/MachineManager.h"
 #include "Core/MachineCards.h"
@@ -224,18 +225,18 @@ Error:
 //
 //  LoadMachineStateBytes
 //
-//  CPU thread. Parses the state and checks its disk images and cards before
-//  anything changes; a state another machine kind saved opens that machine
-//  first, as opening a machine does, and the rest is checked on it. A state
-//  saved with other cards rebuilds the machine with them first, and
-//  settings don't change. A state with the running machine's cards builds
-//  nothing, so it loads without the machine's config. A state with history
-//  replaces the history recording
-//  with the state's history when this build can load it, and history starts
-//  again at the loaded point when it cannot. A state with no history is a
-//  marked point in the history recording, which forks there behind live. The
-//  debugger is notified of a state loaded: its breakpoints and watchpoints
-//  stay, since the machine is the kind that saved the state.
+//  CPU thread. Parses the state, checks its disk images and cards, loads it
+//  into a machine built for the check, and saves the disks in the drives,
+//  before anything changes. A state another machine kind saved then opens
+//  that machine, as opening a machine does. A state saved with other cards
+//  rebuilds the machine with them, and settings don't change. A state with
+//  the running machine's cards loads without the machine's config file. A
+//  state with history replaces the history recording with the state's history
+//  when this build can load it, and history starts again at the loaded point
+//  when it cannot. A state with no history is a marked point in the history
+//  recording, which forks there behind live. The debugger is notified of a
+//  state loaded: its breakpoints and watchpoints stay, since the machine is
+//  the kind that saved the state.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -244,15 +245,18 @@ HRESULT EmulatorShell::LoadMachineStateBytes (
     MachineStateError               & outError,
     std::vector<MachineCardChange>  & outChanges)
 {
-    HRESULT                hr             = S_OK;
-    MachineStateContents   contents;
-    bool                   isOtherMachine = false;
-    bool                   isOtherCards   = false;
-    bool                   isSwitched     = false;
-    std::string            savedCards;
-    std::string            currentCards;
-    std::string            settingsCards;
-    std::string            problem;
+    HRESULT                  hr             = S_OK;
+    MachineStateContents     contents;
+    bool                     isOtherMachine = false;
+    bool                     isOtherCards   = false;
+    bool                     isSwitched     = false;
+    bool                     isForked       = false;
+    MachineConfig            config;
+    std::optional<uint64_t>  position;
+    std::string              savedCards;
+    std::string              currentCards;
+    std::string              settingsCards;
+    std::string              problem;
 
 
 
@@ -284,8 +288,16 @@ HRESULT EmulatorShell::LoadMachineStateBytes (
     // These are the loads that build a machine.
     if (isOtherMachine || isOtherCards)
     {
-        hr = m_machineManager->CheckCards (contents.machineName, savedCards, settingsCards, problem);
+        hr = m_machineManager->CheckCards (contents.machineName, savedCards, settingsCards, problem, &config);
         CHRF (hr, outError = MachineStateFile::MakeError ("cards not available", std::format ("The state was saved with cards that can't be built here. {}", problem).c_str()));
+
+        hr = StateLoadCheck::Run (config, contents, nullptr, outError);
+        CHR (hr);
+    }
+    else
+    {
+        hr = StateLoadCheck::Run (m_attachedConfig != nullptr ? *m_attachedConfig : m_machine.GetConfig(), contents, &m_machine, outError);
+        CHR (hr);
     }
 
     if (isOtherMachine)
@@ -298,6 +310,43 @@ HRESULT EmulatorShell::LoadMachineStateBytes (
     {
         hr = MachineCards::Compare (savedCards, currentCards, outChanges);
         CHRF (hr, outError = MachineStateFile::MakeError ("damaged state file", "The file is not a complete Casso machine state."));
+    }
+
+    // With no machine to build, every check runs here.
+    if (!isOtherMachine && !isOtherCards)
+    {
+        hr = MachineStateFile::Check (m_machine, contents, outError);
+        CHR (hr);
+    }
+
+    //  After the checks, and with the disks as they are at live, since a
+    //  disk's file can have a later write than this point in history. Ahead of
+    //  the switch to another machine and of the history's stop, so a load
+    //  declined for a disk that could not be saved changes neither.
+    position = m_history->MoveToLive();
+
+    hr = MachineStateFile::SaveDisksFirst (m_machine, outError);
+
+    //  The save changed the drives' state, so history takes a boundary
+    //  keyframe.
+    m_machine.GetStorage().NotifyImageChanged();
+
+    //  A state with no history forks this machine's history at the point the
+    //  load was made. A switch to another machine saves this machine's history
+    //  with that point, and goes to live itself.
+    if (FAILED (hr) || isOtherMachine || (contents.historySection.empty() && !isOtherCards))
+    {
+        m_history->ReturnFromLive (position);
+    }
+
+    CHR (hr);
+
+    //  The load goes ahead, so the history after this point is a branch.
+    isForked = !isOtherMachine && m_history->IsBehindLive();
+
+    if (isForked)
+    {
+        m_debugger->DivergeHistory();
     }
 
     // The switch saves the outgoing machine's automatic state as any switch
@@ -314,7 +363,7 @@ HRESULT EmulatorShell::LoadMachineStateBytes (
         isSwitched = true;
     }
 
-    hr = ApplyMachineState (contents, outError);
+    hr = ApplyMachineState (contents, outError, isForked);
     CHR (hr);
 
 Error:
@@ -340,13 +389,16 @@ Error:
 //  ApplyMachineState
 //
 //  CPU thread. The machine that saved the state is open, with the state's
-//  cards.
+//  cards. With areDisksSaved, the disks' files have their newest contents
+//  and the disks in the drives are from earlier in history, so they aren't
+//  written.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 HRESULT EmulatorShell::ApplyMachineState (
     MachineStateContents  & contents,
-    MachineStateError     & outError)
+    MachineStateError     & outError,
+    bool                    areDisksSaved)
 {
     HRESULT                     hr         = S_OK;
     AppleSpeaker              * speaker    = nullptr;
@@ -362,8 +414,7 @@ HRESULT EmulatorShell::ApplyMachineState (
     {
         m_history->StopRecording();
 
-        hr = MachineStateFile::Apply (m_machine, contents, images, outError);
-
+        hr = MachineStateFile::Apply (m_machine, contents, images, outError, areDisksSaved);
 
         if (SUCCEEDED (hr))
         {
@@ -376,7 +427,7 @@ HRESULT EmulatorShell::ApplyMachineState (
     {
         m_history->PrepareStateLoad();
 
-        hr = MachineStateFile::Apply (m_machine, contents, images, outError);
+        hr = MachineStateFile::Apply (m_machine, contents, images, outError, areDisksSaved);
 
         m_history->FinishStateLoad (SUCCEEDED (hr));
     }
@@ -584,11 +635,13 @@ bool EmulatorShell::SaveAutoState (bool isExiting)
     }
 
     // On a switch the machine is left at history's live end, as it is about
-    // to go.
+    // to go. That is also where a state with no history is saved.
     if (!isExiting)
     {
         hr = m_history->BuildSavedHistory (history, resumeAt);
         IGNORE_RETURN_VALUE (hr, S_OK);
+
+        (void) m_history->MoveToLive();
     }
 
     hr = isExiting ? m_stateSave->WriteAtExit (path, thumbnail, history, error) : m_stateSave->Write (path, thumbnail, history, error);
@@ -665,7 +718,9 @@ void EmulatorShell::SaveAtExit()
 //  SaveBeforeSwitch
 //
 //  The history of the machine being replaced ends here, which also lets the
-//  flush write. With a state saved, no write is lost when a disk can't be
+//  flush write. Behind live, the state and the disks are saved as they are at
+//  live, since a disk's file can have a later write than this point in
+//  history. With a state saved, no write is lost when a disk can't be
 //  flushed, so the switch goes ahead. A disk with a recovery copy counts as
 //  saved.
 //
@@ -683,7 +738,7 @@ HRESULT EmulatorShell::SaveBeforeSwitch (bool isRebuild)
     m_unsavedAtSwitch.clear();
     m_isAutoStateReplaceApproved = false;
 
-    m_debugger->GetHistory().StopRecording();
+    m_history->StopRecordingAtLive();
 
     hr       = m_machine.GetDiskStore().GetFlusher().FlushAllForReplace (m_unsavedAtSwitch);
     hrImages = m_disks->FlushImages (isStateSaved, unsaved);

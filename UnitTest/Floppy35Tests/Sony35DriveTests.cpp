@@ -781,6 +781,44 @@ public:
     }
 
 
+    //  A written track always has cells, and the head's place is found by
+    //  dividing by how many. The state here is in the format without a
+    //  section, for an empty drive.
+    TEST_METHOD (StateWithAnEmptyTrackFails)
+    {
+        constexpr int  kFlags = 9;
+        constexpr int  kTimes = 5;
+        Sony35Drive    drive (0);
+        StateWriter    writer;
+
+
+
+        for (int i = 0; i < kFlags; i++)
+        {
+            writer.WriteBool (false);
+        }
+
+        writer.WriteUInt32 (0);
+        writer.WriteUInt32 (1);
+
+        for (int i = 0; i < kTimes; i++)
+        {
+            writer.WriteUInt64 (0);
+        }
+
+        // One written track, the first, with no cells.
+        writer.WriteUInt32 (1);
+        writer.WriteUInt32 (0);
+        writer.WriteUInt32 (0);
+        writer.WriteBool   (false);
+        BlockDeviceMedia::SaveEmptyState (writer);
+
+        StateReader  reader (writer.GetBytes());
+
+        Assert::AreEqual (HRESULT_FROM_WIN32 (ERROR_INVALID_DATA), drive.LoadState (reader));
+    }
+
+
     static void CheckAReload (Sony35Drive & drive, const std::wstring & label)
     {
         FakeDiskFileIo  io;

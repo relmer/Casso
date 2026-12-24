@@ -442,6 +442,8 @@ HRESULT MachineStateFile::Apply (
 //  has their images: each drive's disk is set aside, and the state's goes in
 //  its place in memory. An earlier state loads over the disks in the drives.
 //  The state's disks go back on their files last, when nothing else can fail.
+//  With areDisksSaved, the disks in the drives are replaced without a write
+//  to their files, which have newer contents.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -449,12 +451,14 @@ HRESULT MachineStateFile::Apply (
     MachineHost                 & machine,
     const MachineStateContents  & contents,
     std::vector<RestoredImage>  & outImages,
-    MachineStateError           & outError)
+    MachineStateError           & outError,
+    bool                          areDisksSaved)
 {
     HRESULT              hr           = S_OK;
     HRESULT              hrRollBack   = S_OK;
     DiskImageStore     & store        = machine.GetDiskStore();
     bool                 wasRetaining = store.IsRetainingMedia();
+    bool                 wasReplaying = store.IsReplaying();
     bool                 isStaged     = false;
     bool                 isNewer      = false;
     StateReader          reader (contents.machineState);
@@ -474,11 +478,13 @@ HRESULT MachineStateFile::Apply (
     CHRF (hr, outError = MakeDiskError (hr));
 
     // The writes made to the disks in the bays go to their files, as on a
-    // machine switch.
+    // machine switch. The replaying mark skips them.
+    store.SetReplaying (wasReplaying || areDisksSaved);
+
     hr = store.GetFlusher().FlushAllForReplace (unsaved);
     CHRF (hr, outError = MakeUnsavedError (unsaved));
 
-    if (contents.hasImages)
+    if (contents.hasImages && !areDisksSaved)
     {
         hr = images.Flush (unsaved);
         CHRF (hr, outError = MakeUnsavedError (unsaved));
@@ -531,10 +537,53 @@ Error:
         store.SetMediaRetention (false);
     }
 
+    store.SetReplaying (wasReplaying);
+
     if (SUCCEEDED (hr) && contents.hasImages)
     {
         images.Finish (outImages);
     }
+
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  MachineStateFile::SaveDisksFirst
+//
+//  Every disk in the drives is saved ahead of anything that changes the
+//  machine, since a load replaces them all. A machine run on from a point
+//  behind live is marked as replaying, which skips saves, so the mark is off
+//  while the disks are saved.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT MachineStateFile::SaveDisksFirst (
+    MachineHost        & machine,
+    MachineStateError  & outError)
+{
+    HRESULT                                    hr           = S_OK;
+    DiskImageStore                           & store        = machine.GetDiskStore();
+    bool                                       wasReplaying = store.IsReplaying();
+    std::vector<MachineStorage::UnsavedImage>  unsavedImages;
+    std::string                                unsaved;
+
+
+
+    store.SetReplaying (false);
+
+    hr = machine.GetStorage().FlushImages (ImageFlush::Whole, unsavedImages);
+    CHRF (hr, outError = MakeUnsavedError (unsavedImages.empty() ? std::string() : unsavedImages.front().path));
+
+    hr = store.GetFlusher().FlushAllForReplace (unsaved);
+    CHRF (hr, outError = MakeUnsavedError (unsaved));
+
+Error:
+    store.SetReplaying (wasReplaying);
 
     return hr;
 }

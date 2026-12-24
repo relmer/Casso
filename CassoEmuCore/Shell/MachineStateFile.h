@@ -163,11 +163,15 @@ public:
 
     //  `outImages` gets each hard disk and 3.5-inch disk the state has the
     //  image of, and what became of its file.
-    static HRESULT  Apply (MachineHost & machine, const MachineStateContents & contents, std::vector<RestoredImage> & outImages, MachineStateError & outError);
+    static HRESULT  Apply (MachineHost & machine, const MachineStateContents & contents, std::vector<RestoredImage> & outImages, MachineStateError & outError, bool areDisksSaved = false);
 
     //  The file's disk images, checked with no machine, so a load fails on a
     //  bad one before it opens the machine that saved the state.
     static HRESULT  CheckDisks (const MachineStateContents & contents, MachineStateError & outError);
+
+    //  Saves every disk in the drives, and fails when a guest write is in no
+    //  file, so a load declined for it changes nothing.
+    static HRESULT  SaveDisksFirst (MachineHost & machine, MachineStateError & outError);
 
     //  An error from its label and detail.
     static MachineStateError  MakeError        (const char * label, const char * detail);

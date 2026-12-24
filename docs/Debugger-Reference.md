@@ -1264,9 +1264,11 @@ by name in expressions throughout, and equates are never checked.
 ### Debug files
 
 A debug file maps addresses to source lines. Casso reads cc65's debug format
-(`ca65 -g`, `ld65 --dbgfile`), writes it from its assembler
-(`CassoCli as65 -g`; see [Assembler.md](Assembler.md#debug-files)), and reads a
-Merlin 8/16 listing, which becomes a source view.
+(`ca65 -g`, `ld65 --dbgfile`), from cc65's tools or from Casso's. `CassoCli`
+writes it with `as65 -g` and `merlin -g`. For ca65 source assembled with
+`ca65 -g`, `ld65 --dbgfile` or `cl65 --dbgfile` writes it. See
+[Assembler.md](Assembler.md#debug-files). Casso also reads a Merlin 8/16
+listing, which becomes a source view.
 
 - `SYM LOAD file.dbg` loads the symbols and the line table. The window opens a
   source pane beside the disassembly and follows the PC. With source displayed

@@ -5,7 +5,7 @@
 #include "CommandLineOptions.h"
 
 
-class OpcodeTable;
+class Microcode;
 struct SourceDisassembly;
 
 
@@ -61,7 +61,7 @@ private:
     static std::optional<Word>  ReadHeaderAddress (std::span<const Byte> input);
 
     //  Why a label can't be used, or an empty string.
-    static std::string          CheckLabels       (const CommandLineOptions::DisasmOptions & options, const OpcodeTable & opcodes);
+    static std::string          CheckLabels       (const CommandLineOptions::DisasmOptions & options, const Microcode * instructionSet);
     static std::string          BuildReport       (const CommandLineOptions::DisasmOptions & options, const SourceDisassembly & disassembly, size_t size);
     static DisasmCommandResult  Fail              (const std::string & message);
 

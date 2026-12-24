@@ -312,4 +312,94 @@ public:
         Assert::IsTrue  (layout.DoColumnsFit (1984.0f), L"Wide enough");
         Assert::IsFalse (layout.DoColumnsFit (48.0f),   L"Too narrow: the last cell would wrap");
     }
+
+
+    TEST_METHOD (DoColumnsFit_IgnoresARowThatCanWrap)
+    {
+        DxuiTextLayout        layout;
+        MockDxuiTextRenderer  text;
+        MockDxuiTheme         theme;
+        DxuiTextRow           list   = MakeRow ({ L"Items", L"A list of items much longer than the text is wide" });
+
+
+
+        layout.SetProportional (true);
+        layout.SetCellSize (8, 8.0f, 16);
+        layout.SetRows ({ MakeRow ({ L"Name", L"Weapon" }), list });
+        layout.Measure (text, theme.BodyFont());
+
+        Assert::IsFalse (layout.DoColumnsFit (200.0f));
+
+        list.canWrap = true;
+        layout.SetRows ({ MakeRow ({ L"Name", L"Weapon" }), list });
+        layout.Measure (text, theme.BodyFont());
+
+        Assert::IsTrue  (layout.DoColumnsFit (200.0f), L"The list wraps in its column");
+    }
+
+
+    TEST_METHOD (Proportional_WrappedLinesStartWithAWordAtTheIndent)
+    {
+        DxuiTextLayout        layout;
+        MockDxuiTextRenderer  text;
+        MockDxuiTheme         theme;
+        DxuiTextRow           row   = MakeRow ({ L"   aaaa   bbbb   cccc   dddd   eeee   ffff" });
+        std::wstring          cell  = row.cells[0];
+        int                   lines = 0;
+
+
+
+        row.wrapIndent = 3;
+
+        layout.SetProportional (true);
+        layout.SetCellSize (8, 8.0f, 16);
+        layout.SetRows ({ row });
+        layout.Measure (text, theme.BodyFont());
+
+        for (int columns = 12; columns < 40; columns++)
+        {
+            layout.Wrap ((float) columns * 8.0f, columns, 1.0f);
+
+            for (int i = 1; i < (int) layout.GetLines().size(); i++)
+            {
+                const DxuiTextLine &  line = layout.GetLines()[(size_t) i];
+
+
+
+                Assert::AreNotEqual (L' ', cell[(size_t) line.start]);
+                Assert::AreEqual    (layout.GetCharsPx (0, 0, 0, 3), layout.GetPartPx (0, 0, line.start, 0));
+                Assert::IsTrue      (layout.GetPartPx (0, 0, line.start, 0) + layout.GetCharsPx (0, 0, line.start, line.start + (int) cell.find_last_not_of (L' ', (size_t) (line.start + line.length - 1)) + 1 - line.start) <= (float) columns * 8.0f);
+                lines++;
+            }
+        }
+
+        Assert::IsTrue (lines > 0);
+    }
+
+
+    TEST_METHOD (DoLongRowsFit_ChecksOnlyRowsWithAShorterForm)
+    {
+        DxuiTextLayout        layout;
+        MockDxuiTextRenderer  text;
+        MockDxuiTheme         theme;
+        DxuiTextRow           list   = MakeRow ({ L"Items", L"A list of items much longer than the text is wide" });
+
+
+
+        list.canWrap = true;
+
+        layout.SetProportional (true);
+        layout.SetCellSize (8, 8.0f, 16);
+        layout.SetRows ({ list });
+        layout.Measure (text, theme.BodyFont());
+
+        Assert::IsTrue  (layout.DoLongRowsFit (200.0f), L"The row has no shorter form");
+
+        list.hasShort = true;
+        layout.SetRows ({ list });
+        layout.Measure (text, theme.BodyFont());
+
+        Assert::IsFalse (layout.DoLongRowsFit (200.0f));
+        Assert::IsTrue  (layout.DoLongRowsFit (1984.0f));
+    }
 };
