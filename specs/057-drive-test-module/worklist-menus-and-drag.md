@@ -58,7 +58,9 @@ Status: 2,349 related unit tests pass. Checked with real input: the explorer's
 View drop-down, its connection menu, and the drive's "Move to..." submenu.
 
 To do:
-- [ ] Review the diff.
+- [x] Review the diff. Fixed: the timer runs a copy of the tick callback, since
+      the callback can close the popup, and a second right-click at the same
+      point opens the menu again.
 - [ ] Check with real input: emulator menu bar, toolbar drop-downs, and drive
       right-click menu; Disk Inspector and block view menu bars and context
       menus; a menu in a dialog; the explorer's View > Show submenu.
@@ -83,7 +85,7 @@ through `IDxuiControl::ShowScrollbarMenu`. Follow that pattern.
       request. The request has the point and whether it came from the
       keyboard. The control returns the rows and, for the keyboard, an anchor
       rectangle. No rows means no menu.
-- [ ] Right-click: the router finds the control, selects the row under the
+- [x] Right-click: the router finds the control, selects the row under the
       pointer, and opens the menu on release, as Windows does. Right-clicking
       another item while a menu is open opens that item's menu
       (`RepostPressBelow` in `DxuiPopupHost.cpp`).
@@ -92,11 +94,11 @@ through `IDxuiControl::ShowScrollbarMenu`. Follow that pattern.
 - [x] Focus: the explorer (`GetFocusPane`) and the Drive test window (`Zone`)
       track focus themselves. Give `DxuiWindow` one overridable "control with
       the keyboard" query, or move them to Dxui focus. Prefer the query here.
-- [ ] `DxuiTreeView` and `DxuiListView`: implement it once. The client sets a
+- [x] `DxuiTreeView` and `DxuiListView`: implement it once. The client sets a
       function that returns rows for a node or row. The keyboard menu opens at
       the bottom of the selected row's label, scrolled into view.
-- [ ] Move `DxuiTextInput`, `DxuiTextView`, and `DxuiHexView` to it.
-- [ ] Unit tests for both routes: right-click on release, Menu key, Shift+F10,
+- [x] Move `DxuiTextInput`, `DxuiTextView`, and `DxuiHexView` to it.
+- [x] Unit tests for both routes: right-click on release, Menu key, Shift+F10,
       plain F10, no rows, and a disabled control.
 
 ### A3. Remove the hand-written versions
@@ -114,12 +116,17 @@ One window at a time, with a build and a real-input check after each.
 - [x] Explorer tabs, address bar, toolbars, and preview panes. The tab strip,
       address bar, preview message, picture, and disk screen open their menus
       on release. The Menu key and Shift+F10 open them too, with the archive's
-      and VAR file's lists under the selected name. The toolbars have no
-      context menus. The hex and text previews wait for the A2 item on
-      `DxuiTextView` and `DxuiHexView`. Not checked with real input yet.
-- [ ] Full Send dialog, Disk Inspector, and block view.
-- [ ] Emulator window drives and toolbar. The emulator routes keys separately,
-      and keys meant for the Apple must go to it.
+      and VAR file's lists under the selected name. The Back and Forward
+      buttons' history lists open on release too. The hex and text previews
+      have the menus of `DxuiTextView` and `DxuiHexView`. Not checked with real
+      input yet.
+- [x] Full Send dialog, Disk Inspector, and block view. Not checked with real
+      input yet.
+- [x] Emulator window drives and toolbar. The emulator routes keys separately,
+      and keys meant for the Apple must go to it: the Menu key goes to the
+      Apple, and F10 and Shift+F10 focus the menu bar. The Menu key and
+      Shift+F10 open a drive's menu when Tab has focused the drive. The toolbar
+      has no context menu. Not checked with real input yet.
 
 Custom actions that aren't menus stay as they are, such as tilting the platter
 with the right button.
@@ -158,7 +165,7 @@ Not confirmed yet. No run has been deleted in any test so far.
 - [x] A picture of the row, icon and label, follows the pointer. It is
       slightly transparent and drawn above everything in the window.
 - [x] The original row and its runs are dimmed during the drag.
-- [ ] The target is highlighted strongly enough to see beside the selected row,
+- [x] The target is highlighted strongly enough to see beside the selected row,
       in every theme.
 - [x] Near the top or bottom edge, a tree with a scrollbar scrolls.
 
