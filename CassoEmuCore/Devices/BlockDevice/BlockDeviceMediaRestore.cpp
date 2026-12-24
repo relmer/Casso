@@ -284,6 +284,27 @@ Error:
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  BlockDeviceMedia::KeepInMemory
+//
+//  The path isn't reserved, since the file isn't used.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void BlockDeviceMedia::KeepInMemory (IDiskFileIo & fileIo)
+{
+    (void) fileIo;
+
+    m_isUnsaved    = true;
+    m_hasNewWrites = false;
+    m_reason       = ImageMoveReason::TemporaryMachine;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  BlockDeviceMedia::PutOnFile
 //
 //  Only the blocks that differ are written, each one once. After an
@@ -426,6 +447,26 @@ Error:
     }
 
     return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BlockDeviceMedia::IsFlushedToNewFile
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool BlockDeviceMedia::IsFlushedToNewFile (ImageFlush flush) const
+{
+    bool  isWhole = flush == ImageFlush::Whole && !IsKeptInMemory();
+    bool  hasNew  = (flush == ImageFlush::Whole || flush == ImageFlush::Writes) && m_hasNewWrites;
+
+
+
+    return m_isUnsaved && (isWhole || hasNew);
 }
 
 

@@ -23,8 +23,9 @@ class StateSaveProgress;
 //  drive has the state's disk or the guest's. Unavailable is a file that didn't
 //  open or can't be written. NotWritten is a file that is the same but
 //  couldn't get the guest's writes, and SavedBeside is one whose disk was then
-//  saved to a new file. NotEjected is a disk that stays in its drive since its
-//  writes couldn't be saved anywhere.
+//  saved to a new file. OnlyInMemory is one that a temporary machine didn't
+//  open, whose disk was saved to a new file. NotEjected is a disk that stays in
+//  its drive since its writes couldn't be saved anywhere.
 //
 //  `newPath` is the file beside it that the disk was saved to, when it had
 //  writes the first file didn't, and is empty otherwise. `isInDrive` is false
@@ -41,6 +42,7 @@ enum class RestoredImageFile
     Unavailable,
     NotWritten,
     SavedBeside,
+    OnlyInMemory,
     NotEjected,
 };
 
@@ -99,7 +101,9 @@ public:
     void     Undo    ();
 
     //  Releases the disks from before, then puts each of the state's disks
-    //  back on its file.
+    //  back on its file. On a temporary machine, a disk goes back on its file
+    //  only if a drive was on that file before the load, and stays in memory
+    //  otherwise.
     void     Finish  (std::vector<RestoredImage> & outRestored);
 
     //  Puts a disk in memory back on the file at restored.path, or saves it to
@@ -112,8 +116,11 @@ public:
     static void  SaveBeside   (MachineStorage & storage, ISavedImageDrive & drive, bool hasUnflushedWrites, RestoredImage & restored);
 
 private:
+    bool  IsKeptInMemory (const std::string & path) const;
+
     MachineStorage                                         & m_storage;
     const std::vector<SavedImage>                          & m_images;
     std::vector<ISavedImageDrive *>                          m_drives;       // m_images' drives, in the same order
     std::vector<std::shared_ptr<const std::vector<Byte>>>    m_contents;
+    std::vector<std::string>                                 m_filesBefore;  // the files the drives were on before the load
 };

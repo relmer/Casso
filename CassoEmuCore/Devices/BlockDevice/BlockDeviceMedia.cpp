@@ -467,7 +467,7 @@ void BlockDeviceMedia::MoveToRetained (uint64_t retiredAt)
 //
 //  Media that was only in memory was replaced by the user's choice. If the
 //  machine goes on from before the attach, ReturnToFile runs for it, and a
-//  failure is reported again.
+//  failure is reported again. Media from KeepInMemory stays in memory then.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -494,7 +494,7 @@ HRESULT BlockDeviceMedia::CommitRetain()
 
     m_retained.back().source     = std::make_unique<MemoryBlockSource> (std::move (blocks));
     m_retained.back().isInMemory = true;
-    m_retained.back().isUnsaved  = false;
+    m_retained.back().isUnsaved  = m_retained.back().isUnsaved && m_retained.back().reason == ImageMoveReason::TemporaryMachine;
     m_retained.back().written.clear();
 
 Error:

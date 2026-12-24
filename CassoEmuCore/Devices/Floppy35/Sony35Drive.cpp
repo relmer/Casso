@@ -356,7 +356,7 @@ Error:
 //  that the drive then has.
 //
 //  A disk that is in memory since its file changed or didn't open stays there:
-//  the user picks where it goes.
+//  the user picks where it goes. One from KeepInMemory stays there too.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -371,6 +371,13 @@ HRESULT Sony35Drive::ReturnToFile (IDiskFileIo & fileIo, std::string & outNewPat
     m_ejectedAt = Sony35DiskHistory::kLatest;
 
     BAIL_OUT_IF (!HasDisk() || !m_disk->IsInMemory(), S_OK);
+
+    if (m_keptIds.contains (m_mediaId))
+    {
+        SetUnsaved (m_mediaId != m_unsavedId || m_hasNewWrites, ImageMoveReason::TemporaryMachine);
+        BAIL_OUT_IF (true, S_OK);
+    }
+
     BAIL_OUT_IF (m_mediaId == m_offFileId, S_OK);
 
     isCurrent = m_fileVersions->IsCurrent (fileIo, GetImagePath(), m_fileVersion);
@@ -500,10 +507,12 @@ HRESULT Sony35Drive::PutTracks()
 bool Sony35Drive::IsFlushedToNewFile (ImageFlush flush) const
 {
     bool  isUnsaved = HasDisk() && m_disk->IsInMemory() && m_mediaId == m_unsavedId;
+    bool  isWhole   = flush == ImageFlush::Whole && !m_keptIds.contains (m_mediaId);
+    bool  hasNew    = (flush == ImageFlush::Whole || flush == ImageFlush::Writes) && m_hasNewWrites;
 
 
 
-    return isUnsaved && (flush == ImageFlush::Whole || (flush == ImageFlush::Writes && m_hasNewWrites));
+    return isUnsaved && (isWhole || hasNew);
 }
 
 

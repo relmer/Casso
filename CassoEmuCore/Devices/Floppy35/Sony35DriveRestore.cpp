@@ -232,6 +232,39 @@ Error:
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  Sony35Drive::KeepInMemory
+//
+//  The tracks that weren't flushed at the save go to the disk in memory first,
+//  so only a later write by the guest is a new one. A track that fails is
+//  put on the disk by the next flush.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void Sony35Drive::KeepInMemory (IDiskFileIo & fileIo)
+{
+    HRESULT  hr = S_OK;
+
+
+
+    if (HasDisk())
+    {
+        hr = PutTracks();
+        IGNORE_RETURN_VALUE (hr, S_OK);
+
+        m_fileIo    = &fileIo;
+        m_offFileId = m_mediaId;
+
+        m_keptIds.insert (m_mediaId);
+        SetUnsaved (false, ImageMoveReason::TemporaryMachine);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  Sony35Drive::SaveBesideFile
 //
 //  A block image is saved in ProDOS order.
@@ -310,6 +343,7 @@ HRESULT Sony35Drive::SaveToFile (IDiskFileIo & fileIo, const std::string & path,
     }
 
     ClearUnsaved();
+    m_keptIds.erase (m_mediaId);
 
     m_offFileId   = kNoMediaId;
     m_fileIo      = &fileIo;

@@ -866,13 +866,19 @@ std::vector<std::wstring> MachineStorage::GetImageProblems()
 //
 //  MachineStorage::MatchImage
 //
-//  An image that didn't open has no media, and its path stays in the port.
+//  An image that didn't open has no media, and its path stays in the port. One
+//  that a temporary machine has only in memory isn't in the port, since a
+//  rebuild of the machine attaches the files in its ports.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void MachineStorage::MatchImage (const BlockDeviceMedia & media, PortConfig & ioPort)
 {
-    if (media.IsAttached() || media.IsEmptyInHistory())
+    if (media.IsKeptInMemory())
+    {
+        ioPort.image.clear();
+    }
+    else if (media.IsAttached() || media.IsEmptyInHistory())
     {
         ioPort.image = media.GetPath();
     }
@@ -916,6 +922,21 @@ void MachineStorage::MatchHardDiskImages()
             }
         }
     }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  MachineStorage::IsTemporary
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool MachineStorage::IsTemporary() const
+{
+    return m_config.isTemporary;
 }
 
 
@@ -1136,9 +1157,10 @@ void MachineStorage::ReportMovedImage (
     moved.drive      = drive;
     moved.path       = path;
     moved.newPath    = newPath;
-    moved.file       = isChanged                              ? RestoredImageFile::Changed
-                     : reason == ImageMoveReason::NotWritten ? RestoredImageFile::SavedBeside
-                                                             : RestoredImageFile::Unavailable;
+    moved.file       = isChanged                                   ? RestoredImageFile::Changed
+                     : reason == ImageMoveReason::NotWritten       ? RestoredImageFile::SavedBeside
+                     : reason == ImageMoveReason::TemporaryMachine ? RestoredImageFile::OnlyInMemory
+                                                                   : RestoredImageFile::Unavailable;
     moved.found      = ChangeFound::WhileRunning;
     moved.isInDrive  = isInDrive;
 

@@ -31,8 +31,9 @@ public:
     static HRESULT        ChooseCards      (const MachineConfig & running, const std::string & settingsCards, std::string & outCards);
 
     //  Marks a config loaded with those cards as temporary, as the running copy
-    //  is. A disk image is removed when only the saved machine has it.
-    static void           CompleteRebuild  (const MachineConfig & running, const std::string & settingsCards, MachineConfig & ioConfig);
+    //  is. A disk image is removed when only the saved machine has it, and for
+    //  a state load, when the running copy doesn't have it.
+    static void           CompleteRebuild  (const MachineConfig & running, const std::string & settingsCards, bool isStateLoad, MachineConfig & ioConfig);
 
 private:
     static void         RemoveImages  (const std::string & savedCards, const std::string & runningCards, std::vector<PortConfig> & ports);

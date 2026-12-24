@@ -138,6 +138,9 @@ public:
     void                VisitImageDrives (const ImageDriveVisitor & visit);
     ISavedImageDrive  * FindImageDrive   (bool isHardDisk, int slot, int drive);
 
+    //  The machine's MachineConfig::isTemporary.
+    bool                IsTemporary      () const;
+
     //  Each hard disk port's image in the configuration, set to the image in
     //  its drive, after a state from before an image change is loaded.
     void     MatchHardDiskImages ();

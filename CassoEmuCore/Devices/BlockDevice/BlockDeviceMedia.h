@@ -115,6 +115,9 @@ public:
     //  didn't open. That was reported, and the user picks where it goes.
     bool     IsUnsaved       () const { return m_isUnsaved; }
 
+    //  Whether KeepInMemory was called for the media in the drive.
+    bool     IsKeptInMemory  () const { return m_isUnsaved && m_reason == ImageMoveReason::TemporaryMachine; }
+
     //  The same for media that MountReplayCopy made, whose path isn't
     //  reserved. When it fails, the path isn't either.
     HRESULT  ReturnCopyToFile (IDiskFileIo & fileIo);
@@ -195,6 +198,7 @@ public:
     void                 CommitRestore     () override;
     HRESULT              MountSaved        (const SavedImage & saved, std::shared_ptr<const std::vector<Byte>> content) override;
     HRESULT              ReturnSavedToFile (IDiskFileIo & fileIo, const WriteProtectInfo & hostProtect, bool hasUnflushedWrites) override;
+    void                 KeepInMemory      (IDiskFileIo & fileIo) override;
     HRESULT              SaveBesideFile    (IDiskFileIo & fileIo, std::string & outNewPath) override;
     HRESULT              FlushOrSaveBeside (IDiskFileIo & fileIo, ImageFlush flush, std::string & outNewPath, ImageMoveReason & outReason) override;
     HRESULT              MoveToMemory      (IDiskFileIo & fileIo) override;
@@ -274,7 +278,7 @@ private:
 
     //  Whether the media is in memory with contents that `flush` saves to a
     //  new file.
-    bool     IsFlushedToNewFile (ImageFlush flush) const { return m_isUnsaved && (flush == ImageFlush::Whole || (flush == ImageFlush::Writes && m_hasNewWrites)); }
+    bool     IsFlushedToNewFile (ImageFlush flush) const;
 
     //  Trades media with another drive's.
     void     Swap      (BlockDeviceMedia & other);

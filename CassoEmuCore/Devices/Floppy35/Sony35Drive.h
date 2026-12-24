@@ -180,6 +180,7 @@ public:
     void     CommitRestore     () override;
     HRESULT  MountSaved        (const SavedImage & saved, std::shared_ptr<const std::vector<Byte>> content) override;
     HRESULT  ReturnSavedToFile (IDiskFileIo & fileIo, const WriteProtectInfo & hostProtect, bool hasUnflushedWrites) override;
+    void     KeepInMemory      (IDiskFileIo & fileIo) override;
     HRESULT  SaveBesideFile    (IDiskFileIo & fileIo, std::string & outNewPath) override;
     HRESULT  SaveToFile        (IDiskFileIo & fileIo, const std::string & path, std::wstring & outError) override;
     bool     HasChangedOnHost  () override       { return HasDisk() && !m_disk->IsInMemory() && m_disk->HasChangedOnHost(); }
@@ -281,6 +282,7 @@ private:
     uint64_t                                    m_mediaId      = kEmptyMediaId;
     uint64_t                                    m_nextMediaId  = kEmptyMediaId + 1;
     uint64_t                                    m_offFileId    = kNoMediaId;   // the disk in memory whose file changed or didn't open
+    std::set<uint64_t>                          m_keptIds;                     // the disks KeepInMemory was called for, in the drive and in the history
     uint64_t                                    m_unsavedId    = kNoMediaId;   // the disk in memory whose contents can be in no file
     bool                                        m_hasNewWrites = false;        // whether the guest wrote to that disk since it was on a file
     ImageMoveReason                             m_reason       = ImageMoveReason::FileChanged;   // why that disk is in memory

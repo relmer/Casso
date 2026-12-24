@@ -20,7 +20,9 @@ struct SavedImage;
 //  copy from the machine's history isn't one of these, and is never saved.
 //
 //  File doesn't include a disk in memory. Writes includes one that the guest
-//  wrote to since it was last on a file. Whole includes every one.
+//  wrote to since it was last on a file. Whole includes every one, but for a
+//  disk that KeepInMemory was called for and that the guest hasn't written to,
+//  since the state file has its contents.
 //
 //  InPlace never writes a new file, and fails for a disk that would need one.
 //
@@ -45,6 +47,8 @@ enum class ImageFlush
 //  Why a disk went from its file to a new one or to memory. FileChanged is a
 //  file that another program changed or removed. FileNotOpened is one that
 //  didn't open. NotWritten is one that hadn't changed and couldn't be written.
+//  TemporaryMachine is one that a state loaded on a temporary machine doesn't
+//  open.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -53,6 +57,7 @@ enum class ImageMoveReason
     FileChanged,
     FileNotOpened,
     NotWritten,
+    TemporaryMachine,
 };
 
 
@@ -130,6 +135,11 @@ public:
     //  this fails with STG_E_NOTCURRENT. After any failure the disk is in
     //  memory.
     virtual HRESULT  ReturnSavedToFile (IDiskFileIo & fileIo, const WriteProtectInfo & hostProtect, bool hasUnflushedWrites) = 0;
+
+    //  In place of ReturnSavedToFile, for a temporary machine: the state's disk
+    //  stays in memory, and its file is never opened, not by going back in
+    //  history either.
+    virtual void     KeepInMemory      (IDiskFileIo & fileIo) = 0;
 
     //  A disk in memory saved to a new file beside its file, which its writes
     //  go to from then on.

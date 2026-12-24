@@ -4614,6 +4614,14 @@ either again.
   cause. It MUST be about another program only when the disk's file changed.
   When the file hadn't changed and couldn't be written, the notice MUST have that
   cause, the new file's name, and that it is in the same folder.
+- **FR-469**: A state loaded on a temporary machine MUST have its hard disk,
+  SmartPort and 3.5-inch disks in the drives, only in memory. Their files MUST
+  NOT be opened, reserved or written, unless a drive was on the file before the
+  load, as with the image given to the launch. The machine MUST be temporary
+  after the load, for a state of another machine too. A disk the guest wrote to
+  after the load MUST be saved to a new file on eject, on replacement and at
+  exit, as in FR-450, and `unsaved_disks` applies to it. A disk with no such
+  write MUST NOT be saved, since the state file has its contents.
 
 ### Key Entities
 
