@@ -189,7 +189,7 @@ are the new spec's. T053 and T054 run after Phase 20.
 - [X] T092 [US3] Add `DriveSuite`: disk check, format track 0, a 10-second speed measurement, stop on a red speed, the stepper test, and format and verify with every pattern, in `CassoEmuCore/CassoLink/Diagnostics/DriveSuite.h` and `.cpp` (FR-041, FR-042)
 - [X] T093 [US3] Add the suite's progress and full results page, the passes setting, and "Test all drives" (FR-043)
 - [X] T094 [P] [US3] Unit tests for the suite's sequence and stops in `UnitTest/CassoLink/Diagnostics/DriveSuiteTests.cpp`
-- [ ] T095 [US3] Scenario tests: a clean drive, and one injected fault each for speed, a step, and a bad sector; the suite finishes in under 20 minutes of emulated time (SC-004). The four tests are in `ScenarioTests/DriveSuiteScenarioTests.cpp` and `UnitTest/CassoLink/Diagnostics/DriveSuiteMachineTests.cpp`, with a full run at the default settings added. SC-004 fails: that run takes 30.0 minutes of emulated time, 9.1 of them in the stepper test and about 4 in each of the five patterns. Every step but the speed passes on a clean drive, whose sector image turns at 302.3 RPM
+- [ ] T095 [US3] Scenario tests: a clean drive, and one injected fault each for speed, a step, and a bad sector; the suite finishes in under 20 minutes of emulated time (SC-004). The four tests are in `ScenarioTests/DriveSuiteScenarioTests.cpp` and `UnitTest/CassoLink/Diagnostics/DriveSuiteMachineTests.cpp`, over one or two tracks. No test runs the suite at its default settings. One such run on a clean emulated drive took 30.0 minutes of emulated time, 9.1 of them in the stepper test and about 4 in each of the five patterns, so SC-004 isn't met
 
 ## Phase 16: US7 and US8, alignment and cross-check (P3, P4)
 

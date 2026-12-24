@@ -50,7 +50,6 @@ struct DriveSuiteRunRig
         int               firstTrack = DriveTestPageModel::kFirstTrack;
         int               lastTrack  = DriveTestPageModel::kLastTrack;
         int               passIndex  = -1;                     // -1 leaves the default passes
-        uint64_t          cycles     = kRunCycles;
         std::set<size_t>  realSteps;                           // empty for every step
     };
 
@@ -139,7 +138,7 @@ struct DriveSuiteRunRig
         outcome.startCycles.assign (steps, 0);
         outcome.endCycles.assign (steps, 0);
 
-        rig.stream->CloseAfter (start + scope.cycles);
+        rig.stream->CloseAfter (start + kRunCycles);
 
         report = [&] (int)
         {

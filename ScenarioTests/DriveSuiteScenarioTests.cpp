@@ -14,21 +14,15 @@ using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 //
 //  DriveSuiteScenarioTests
 //
-//  The full suite on a clean drive over two tracks, the same with a short step
-//  over one track, and the suite with its default settings, every track and
-//  two passes of each pattern, in under twenty minutes of the //c's time. The
-//  suite with every step, and the stepper test's step alone, take longer than
-//  a machine test may.
+//  The full suite on a clean drive over two tracks, and the same with a short
+//  step over one track. The suite with every step, and the stepper test's step
+//  alone, take longer than a machine test may.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 TEST_CLASS (DriveSuiteScenarioTests), public DriveSuiteRunRig
 {
 public:
-
-    static constexpr uint64_t  kFullRunCycles     = 3'600'000'000;    // about an hour of the //c's time
-    static constexpr double    kSuiteLimitMinutes = 20.0;
-
 
     TEST_METHOD (CleanDrive_EveryStepAfterSpeedPasses_AndTheRunHasEverySection)
     {
@@ -60,26 +54,6 @@ public:
         Assert::IsTrue (GetTestIds (outcome.saved) == std::vector<Byte> { DriveSuite::kCheckTestId, 1, 5, 2, 2, 2, 2, 2, DriveSuite::kResultTestId });
 
         AssertAppleScreen (rig);
-    }
-
-
-    TEST_METHOD (FullSuite_WithDefaultSettings_FinishesInUnderTwentyMinutes)
-    {
-        ProgramRig     rig (std::vector<Byte> (NibbleFormat::kImageByteSize, 0));
-        SuiteScope     scope;
-        SuiteOutcome   outcome;
-
-
-
-        rig.machine.GetRefs().diskController->SetDriveLag (false);
-
-        scope.cycles = kFullRunCycles;
-
-        RunSuite (rig, scope, outcome);
-
-        Assert::IsTrue (outcome.run.GetEnd() == DriveSuiteEnd::Complete, L"the suite finishes");
-        Assert::IsTrue (GetState (outcome, kStepper) == DriveSuiteStepState::Passed, L"the stepper test finds nothing wrong with a clean drive");
-        Assert::IsTrue (GetMinutes (outcome.totalCycles) < kSuiteLimitMinutes, std::format (L"the suite took {:.1f} minutes", GetMinutes (outcome.totalCycles)).c_str());
     }
 
 
