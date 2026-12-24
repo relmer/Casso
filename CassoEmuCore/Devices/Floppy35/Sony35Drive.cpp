@@ -1251,7 +1251,7 @@ HRESULT Sony35Drive::LoadState (StateReader & reader)
     {
         reader.ReadUInt32 (key);
         reader.ReadUInt32 (bitCount);
-        CBREx (bitCount <= kMostTrackBits && key < (uint32_t) (Gcr35Track::kTracks * kSides), HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));
+        CBREx (bitCount > 0 && bitCount <= kMostTrackBits && key < (uint32_t) (Gcr35Track::kTracks * kSides), HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));
 
         bits.assign (bitCount, 0);
         reader.ReadBytes (bits.data(), bits.size());
