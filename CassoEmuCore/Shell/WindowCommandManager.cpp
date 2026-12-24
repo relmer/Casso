@@ -549,7 +549,7 @@ bool WindowCommandManager::OnEditCommand (int id)
 //
 //  GetMachineRestart
 //
-//  The toolbar's Reboot, Ctrl+Shift+B and the debugger's Reboot all send
+//  The toolbar's Reboot, Ctrl+Alt+R and the debugger's Reboot all send
 //  IDM_MACHINE_REBOOT here. Memory, cards and disks survive a reboot, so no
 //  power cycle warning appears for it.
 //

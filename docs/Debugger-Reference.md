@@ -88,15 +88,13 @@ appears in the other. The channel is documented in
 
 ### Opening the window
 
-**Debug > Debugger...** in the emulator window opens the debugger beside the
-emulator, as do F12, F7 (AppleWin's key) and Ctrl+F12. Ctrl+F12 is for running
-Casso under a debugger that takes F12 as its break key. `--debugger` on Casso's
-command line opens the window at start without moving the foreground or the
-keyboard focus off the emulator window; the focus moves to the debugger when
-you click in it. When the window opens, the keyboard focus goes to the pane
-that had it when the window last closed, including a pane that opens a moment
-later, such as a second disassembly view or a device panel, unless you have
-clicked or typed in the window by then.
+**Debug > Debugger...** (F7) in the emulator window opens the debugger beside
+the emulator. `--debugger` on Casso's command line opens the window at start
+without moving the foreground or the keyboard focus off the emulator window; the
+focus moves to the debugger when you click in it. When the window opens, the
+keyboard focus goes to the pane that had it when the window last closed,
+including a pane that opens a moment later, such as a second disassembly view or
+a device panel, unless you have clicked or typed in the window by then.
 
 **Debug > Restart under debugger** in the emulator window power-cycles the
 machine with the debugger open, so [the call stack](#the-call-stack) has every
@@ -1642,7 +1640,7 @@ zoom applies to every range, and the zoom's **Reset** fits the set again.
 Hovering, the tip, the pick of a busy cell nearby and a click to display the
 address in memory all work in every range as on the whole map.
 
-**Edit ranges...** on the bar, or **View > Heat map ranges** (Ctrl+Alt+R),
+**Edit ranges...** on the bar, or **View > Heat map ranges** (Ctrl+Alt+Shift+H),
 opens the pane that edits the sets; it stays closed until first opened. Its bar
 has the set being edited as a drop-down, **New set**, **Rename set** and
 **Delete set**, then **Edit**, **Remove**, **Move up** and **Move down** for
@@ -2950,8 +2948,11 @@ and in the command bar's tips.
 In every scheme a reverse command's key is its forward command's key with Alt
 added. In the AppleWin and GSSquared schemes the debugger window takes
 Alt+Space and Alt+Enter, so they do not open the window menu. In every scheme,
-Ctrl+Shift+R resets the machine, Ctrl+Shift+P power-cycles it, Ctrl+Shift+B
-reboots it, and Pause runs or pauses it, as in the emulator window.
+these keys work as in the emulator window: Ctrl+F12 resets the machine, F12
+presses the Reset key without Control, which resets only a ][ or ][ plus,
+Ctrl+Alt+R or Ctrl+Alt+Break reboots the machine, and Pause runs or pauses it.
+Power cycle has no key in the debugger window, where Ctrl+Alt+P starts the BASIC
+program pane's chord. Choose **Machine > Power cycle** instead.
 
 Every scheme has the same keys to open a pane, or bring it forward, and focus
 it, and the View menu has each pane's key beside it. They are Visual Studio's
@@ -2970,7 +2971,7 @@ second key may be pressed with the first key's Ctrl and Alt down.
 | Stack | Ctrl+Alt+K |
 | Trace | Ctrl+Alt+T |
 | Heat map | Ctrl+Alt+H |
-| Heat map ranges | Ctrl+Alt+R |
+| Heat map ranges | Ctrl+Alt+Shift+H |
 | Disk II log, Input log | Ctrl+Alt+L, D and Ctrl+Alt+L, I |
 | BASIC program | Ctrl+Alt+P, P |
 

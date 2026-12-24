@@ -309,9 +309,7 @@ void DebuggerWindow::SetWindowMenus()
     row->accelerator = DebuggerKeySchemes::GetMap (m_keyScheme).GetChordText ((int) DebuggerKeySchemes::Action::Reset);
     add (machine, row);
 
-    row              = emulator (L"Power cycle", IDM_MACHINE_POWERCYCLE);
-    row->accelerator = DebuggerKeySchemes::GetMap (m_keyScheme).GetChordText ((int) DebuggerKeySchemes::Action::PowerCycle);
-    add (machine, row);
+    add (machine, emulator (L"Power cycle", IDM_MACHINE_POWERCYCLE));
 
     row              = emulator (L"Reboot", IDM_MACHINE_REBOOT);
     row->accelerator = DebuggerKeySchemes::GetMap (m_keyScheme).GetChordText ((int) DebuggerKeySchemes::Action::Reboot);

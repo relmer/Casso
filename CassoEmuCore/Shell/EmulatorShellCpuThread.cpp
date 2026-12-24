@@ -632,7 +632,7 @@ void EmulatorShell::SetSerialCardSwitches (const std::string & sw1, const std::s
 //
 //  UI thread. The keys are read here because GetKeyState answers for the
 //  calling thread's queue, and the CPU thread has no queue. They are read
-//  with any of the app's windows in front, so Ctrl+Shift+Alt+R in the
+//  with any of the app's windows in front, so Ctrl+Alt+F12 in the
 //  debugger reboots as it does in the emulator window.
 //
 ////////////////////////////////////////////////////////////////////////////////

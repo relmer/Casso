@@ -76,11 +76,13 @@ public:
         NextBookmark,
         PreviousBookmark,
 
-        //  The emulator window's Reset, Power cycle and Reboot. Alt with Reset
-        //  is the Open Apple key down through the reset, a reboot. Each runs a
-        //  paused machine.
+        //  The emulator window's Reset, Reset key without Control, and Reboot.
+        //  Alt with Reset is the Open Apple key down through the reset, a
+        //  reboot. Each runs a paused machine. Power cycle is on the Machine
+        //  menu only, since its key in the emulator window is the first key of
+        //  the BASIC pane's chord here.
         Reset,
-        PowerCycle,
+        ResetKey,
         Reboot,
 
         //  Each opens its pane, or brings it forward, and focuses it.

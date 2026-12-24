@@ -305,7 +305,7 @@ public:
     }
 
 
-    //  The toolbar button, Ctrl+Shift+B and the debugger's Reboot all send
+    //  The toolbar button, Ctrl+Alt+R and the debugger's Reboot all send
     //  IDM_MACHINE_REBOOT. Memory, cards and disks survive a reboot, so it is
     //  posted as it is, with no warning; only a power cycle warns.
     TEST_METHOD (Reboot_Is_Posted_Without_The_Power_Cycle_Warning)
@@ -328,7 +328,7 @@ public:
     }
 
 
-    TEST_METHOD (Reset_And_Power_Cycle_Rows_Have_Their_Keys)
+    TEST_METHOD (Restart_Rows_Have_Their_Keys)
     {
         int  checked = 0;
 
@@ -346,9 +346,14 @@ public:
                 Assert::AreEqual (L"Ctrl+Alt+P", e.accelerator);
                 checked++;
             }
+            else if (e.commandId == IDM_MACHINE_REBOOT)
+            {
+                Assert::AreEqual (L"Ctrl+Alt+R", e.accelerator);
+                checked++;
+            }
         }
 
-        Assert::AreEqual (2, checked, L"Both rows are in the menu");
+        Assert::AreEqual (3, checked, L"Every restart row is in the menu");
     }
 
 

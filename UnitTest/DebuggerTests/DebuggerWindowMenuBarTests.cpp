@@ -107,6 +107,7 @@ namespace DebuggerMenuBarTests
         using DebuggerWindow::GetConsolePane;
         using DebuggerWindow::GetPaneOfControl;
         using DebuggerWindow::GetViewMenuPanes;
+        using DebuggerWindow::OnMappedCommand;
         using DebuggerWindow::SetSnapshotForTest;
         using DebuggerWindow::kDialectEntry;
 
@@ -325,6 +326,56 @@ namespace DebuggerMenuBarTests
             Assert::AreEqual ((int) IDM_MACHINE_RESET,      host.emulatorCommands[0]);
             Assert::AreEqual ((int) IDM_MACHINE_POWERCYCLE, host.emulatorCommands[1]);
             Assert::AreEqual ((int) IDM_MACHINE_REBOOT,     host.emulatorCommands[2]);
+        }
+
+
+        TEST_METHOD (MachineRestartKeysReachTheEmulator)
+        {
+            using Action = DebuggerKeySchemes::Action;
+
+            CassoTheme     theme  = CassoTheme::MakeSkeuomorphic();
+            MenuBarHost    host;
+            MenuBarWindow  window (theme, host);
+
+
+
+            window.OnCreate();
+
+            for (Action action : { Action::Reset, Action::ResetKey, Action::Reboot })
+            {
+                Assert::IsTrue (window.OnMappedCommand ((int) action));
+            }
+
+            Assert::AreEqual (3, (int) host.emulatorCommands.size());
+            Assert::AreEqual ((int) IDM_MACHINE_RESET,     host.emulatorCommands[0]);
+            Assert::AreEqual ((int) IDM_MACHINE_RESET_KEY, host.emulatorCommands[1]);
+            Assert::AreEqual ((int) IDM_MACHINE_REBOOT,    host.emulatorCommands[2]);
+        }
+
+
+        TEST_METHOD (MachineRestartRowsShowTheirKeys)
+        {
+            CassoTheme                 theme  = CassoTheme::MakeSkeuomorphic();
+            MenuBarHost                host;
+            MenuBarWindow              window (theme, host);
+            const DxuiPopupMenuItem  * reset  = nullptr;
+            const DxuiPopupMenuItem  * power  = nullptr;
+            const DxuiPopupMenuItem  * reboot = nullptr;
+
+
+
+            window.OnCreate();
+
+            reset  = MenuRows::GetRow (window.GetMenuBarItems(), L"&Machine", L"Reset");
+            power  = MenuRows::GetRow (window.GetMenuBarItems(), L"&Machine", L"Power cycle");
+            reboot = MenuRows::GetRow (window.GetMenuBarItems(), L"&Machine", L"Reboot");
+
+            Assert::IsNotNull (reset);
+            Assert::IsNotNull (power);
+            Assert::IsNotNull (reboot);
+            Assert::AreEqual  (std::wstring (L"Ctrl+F12 or Ctrl+Alt+F12"),     reset->command->accelerator);
+            Assert::AreEqual  (std::wstring(),                                 power->command->accelerator);
+            Assert::AreEqual  (std::wstring (L"Ctrl+Alt+R or Ctrl+Alt+Break"), reboot->command->accelerator);
         }
 
 

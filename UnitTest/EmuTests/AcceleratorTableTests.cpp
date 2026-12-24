@@ -67,17 +67,26 @@ public:
     }
 
 
-    //  Ctrl+Shift+B reboots the machine. Open Apple doesn't change a reboot,
-    //  so with Alt down the keystroke goes to the machine, as Power cycle's
-    //  does.
-    TEST_METHOD (Reboot_TakesCtrlShiftBWithoutAlt)
+    TEST_METHOD (Reboot_IsCtrlAltRAndCtrlAltBreak)
     {
         std::vector<std::string>  entries = ReadEntries ("IDM_MACHINE_REBOOT");
 
 
 
+        Assert::AreEqual ((size_t) 2, entries.size());
+        Assert::IsTrue   (HasEntry (entries, "\"R\"",    true, true), L"Ctrl+Alt+R reboots");
+        Assert::IsTrue   (HasEntry (entries, "VK_CANCEL", true, true), L"Ctrl+Alt+Break reboots");
+    }
+
+
+    TEST_METHOD (Debugger_IsF7Alone)
+    {
+        std::vector<std::string>  entries = ReadEntries ("IDM_VIEW_DEBUGGER");
+
+
+
         Assert::AreEqual ((size_t) 1, entries.size());
-        Assert::IsTrue   (HasEntry (entries, "\"B\"", true, false, true), L"Ctrl+Shift+B reboots");
+        Assert::IsTrue   (HasEntry (entries, "VK_F7", false, false), L"F7 opens the debugger");
     }
 
 
@@ -127,8 +136,8 @@ private:
     }
 
 
-    //  Whether an entry has the key with exactly these modifiers.
-    static bool HasEntry (const std::vector<std::string> & entries, const std::string & key, bool ctrl, bool alt, bool shift = false)
+    //  Whether an entry has the key with exactly these modifiers, without Shift.
+    static bool HasEntry (const std::vector<std::string> & entries, const std::string & key, bool ctrl, bool alt)
     {
         bool  found = false;
 
@@ -141,7 +150,7 @@ private:
             bool  isShift = entry.find ("SHIFT")   != std::string::npos;
             bool  isAlt   = entry.find ("ALT")     != std::string::npos;
 
-            found = found || (isKey && isCtrl == ctrl && isShift == shift && isAlt == alt);
+            found = found || (isKey && isCtrl == ctrl && !isShift && isAlt == alt);
         }
 
         return found;
