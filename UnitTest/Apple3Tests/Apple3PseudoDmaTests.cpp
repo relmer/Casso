@@ -57,12 +57,14 @@ public:
     //  switched bank whose byte at each offset is the offset.
     struct Rig
     {
-        MemoryBus         bus;
-        Apple3Mmu         mmu;
-        Apple3SystemVias  vias;
-        Apple3Slots       slots;
-        Apple3PseudoDma   dma;
-        FakeDmaCard       card;
+        std::unique_ptr<MemoryBus>    busOwner = std::make_unique<MemoryBus>();   // heap: the page tables overflow a test's frame (C6262)
+        std::unique_ptr<Apple3Mmu>    mmuOwner = std::make_unique<Apple3Mmu>();
+        MemoryBus                   & bus      = *busOwner;
+        Apple3Mmu                   & mmu      = *mmuOwner;
+        Apple3SystemVias              vias;
+        Apple3Slots                   slots;
+        Apple3PseudoDma               dma;
+        FakeDmaCard                   card;
 
         Rig()
             : vias  (mmu),

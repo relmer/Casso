@@ -134,7 +134,7 @@ bool GoToAddressText::TryParseSpaceGoTo (
 
     isOk = isOk && TryParseGoTo (TextEncoding::NarrowToWide (rest), snapshot, outAddress);
 
-    if (isOk && !outSpace.empty())
+    if (isOk && snapshot != nullptr && !outSpace.empty())
     {
         isOk = MemoryGoTo::IsInSpace (snapshot->spaces, outSpace, outAddress, error);
     }

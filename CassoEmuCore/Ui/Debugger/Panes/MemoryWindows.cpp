@@ -1832,7 +1832,7 @@ void MemoryWindowGroup::FillSelection (MemoryWindowPane * window)
 
 
 
-    if (!range.has_value())
+    if (window == nullptr || !range.has_value())
     {
         return;
     }
@@ -1869,7 +1869,7 @@ void MemoryWindowGroup::CopySelection (MemoryWindowPane * window)
 
 
 
-    if (!range.has_value())
+    if (window == nullptr || !range.has_value())
     {
         return;
     }

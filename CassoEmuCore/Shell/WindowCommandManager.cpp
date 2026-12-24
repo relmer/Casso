@@ -1446,7 +1446,7 @@ bool WindowCommandManager::OnDiskCommand (int id)
     {
         case IDM_DISK_INSERT1:
         case IDM_DISK_INSERT2:
-        COMMAND_CASE (IDM_DISK_INSERT3)
+        case IDM_DISK_INSERT3:
         COMMAND_CASE (IDM_DISK_INSERT4)
         {
             if (target.isBuiltIn35 && m_shell.m_scene)
@@ -1463,7 +1463,7 @@ bool WindowCommandManager::OnDiskCommand (int id)
 
         case IDM_DISK_EJECT1:
         case IDM_DISK_EJECT2:
-        COMMAND_CASE (IDM_DISK_EJECT3)
+        case IDM_DISK_EJECT3:
         COMMAND_CASE (IDM_DISK_EJECT4)
         {
             if (target.isBuiltIn35)
@@ -1480,7 +1480,7 @@ bool WindowCommandManager::OnDiskCommand (int id)
 
         case IDM_DISK_WP1:
         case IDM_DISK_WP2:
-        COMMAND_CASE (IDM_DISK_WP3)
+        case IDM_DISK_WP3:
         COMMAND_CASE (IDM_DISK_WP4)
         {
             // The toggle runs on the CPU thread (like mount / eject) so its
@@ -1495,7 +1495,7 @@ bool WindowCommandManager::OnDiskCommand (int id)
 
         case IDM_DISK_SALVAGE1:
         case IDM_DISK_SALVAGE2:
-        COMMAND_CASE (IDM_DISK_SALVAGE3)
+        case IDM_DISK_SALVAGE3:
         COMMAND_CASE (IDM_DISK_SALVAGE4)
         {
             // Stays on the UI thread: the flow opens Dxui modals.
@@ -1524,7 +1524,7 @@ bool WindowCommandManager::OnDiskCommand (int id)
 
         case IDM_DISK_INSPECT1:
         case IDM_DISK_INSPECT2:
-        COMMAND_CASE (IDM_DISK_INSPECT3)
+        case IDM_DISK_INSPECT3:
         COMMAND_CASE (IDM_DISK_INSPECT4)
         {
             if (target.IsDiskIi())
@@ -1537,7 +1537,7 @@ bool WindowCommandManager::OnDiskCommand (int id)
 
         case IDM_DISK_THUMBNAIL1:
         case IDM_DISK_THUMBNAIL2:
-        COMMAND_CASE (IDM_DISK_THUMBNAIL3)
+        case IDM_DISK_THUMBNAIL3:
         COMMAND_CASE (IDM_DISK_THUMBNAIL4)
         {
             if (target.IsDiskIi())

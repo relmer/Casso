@@ -47,10 +47,10 @@ public:
 
     TEST_METHOD (EachPanelId_HasAProviderWithGroups)
     {
-        MemoryBus                                  bus;
-        Apple3System                               system (bus);
+        auto                                       bus       = std::make_unique<MemoryBus>();   // heap: the page tables overflow the frame (C6262)
+        auto                                       system    = std::make_unique<Apple3System> (*bus);
         std::vector<const IDiagnosticsProvider *>  providers;
-        const std::vector<std::string>             panelIds =
+        const std::vector<std::string>             panelIds  =
         {
             "apple3.memory", "apple3.via.d", "apple3.via.e", "apple3.video", "apple3.charset", "apple3.keyboard",
             "apple3.disk",   "apple3.sound", "apple3.clock", "apple3.serial", "apple3.joystick", "apple3.slots",
@@ -58,7 +58,7 @@ public:
 
 
 
-        system.GetDiagnosticsProviders (providers);
+        system->GetDiagnosticsProviders (providers);
 
         for (const std::string & id : panelIds)
         {
@@ -153,9 +153,9 @@ public:
 
     TEST_METHOD (DiskPanel_PublishesFourDriveHeads)
     {
-        MemoryBus                bus;
-        Apple3System             system (bus);
-        DiagnosticsSnapshot          snapshot = Snapshot (system.GetDiskController());
+        auto                         bus      = std::make_unique<MemoryBus>();   // heap: the page tables overflow the frame (C6262)
+        auto                         system   = std::make_unique<Apple3System> (*bus);
+        DiagnosticsSnapshot          snapshot = Snapshot (system->GetDiskController());
         const DiagnosticsDiskHead  * head     = std::get_if<DiagnosticsDiskHead> (&snapshot.visual);
 
 

@@ -195,8 +195,8 @@ public:
 
     TEST_METHOD (InterlaceSwitch_MakesA384LinePicture)
     {
-        auto               rig    = std::make_unique<VideoRig>();
-        Apple3VideoOutput  output (rig->video);
+        auto  rig    = std::make_unique<VideoRig>();
+        auto  output = std::make_unique<Apple3VideoOutput> (rig->video);   // heap: the screen overflows the frame (C6262)
 
 
 
@@ -204,10 +204,10 @@ public:
 
         Assert::IsTrue   (rig->video.IsInterlaced());
         Assert::AreEqual (Apple3Video::kInterlacedLines, rig->video.GetPictureLines());
-        Assert::AreEqual ((uint32_t) 384,                output.GetPictureLines());
+        Assert::AreEqual ((uint32_t) 384,                output->GetPictureLines());
 
         rig->video.SetInterlace (false);
-        Assert::AreEqual ((uint32_t) 192,                output.GetPictureLines());
+        Assert::AreEqual ((uint32_t) 192,                output->GetPictureLines());
     }
 
 
@@ -218,7 +218,7 @@ public:
         constexpr int          kWidth  = 560;
         constexpr int          kHeight = (int) Apple3Video::kInterlacedLines;
         auto                   rig     = std::make_unique<VideoRig>();
-        Apple3VideoOutput      output  (rig->video);
+        auto                   output  = std::make_unique<Apple3VideoOutput> (rig->video);   // heap: the screen overflows the frame (C6262)
         std::vector<uint32_t>  frame   ((size_t) kWidth * kHeight, 0);
         bool                   isLit   = false;
         bool                   isSame  = true;
@@ -226,7 +226,7 @@ public:
 
 
         rig->video.SetInterlace (true);
-        output.Render (nullptr, frame.data(), kWidth, kHeight);
+        output->Render (nullptr, frame.data(), kWidth, kHeight);
 
         for (int line = 0; line < kHeight; line += 2)
         {

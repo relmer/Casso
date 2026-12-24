@@ -509,14 +509,14 @@ public:
 
     TEST_METHOD (System_ListsThePanelsInOrder)
     {
-        MemoryBus                                  bus;
-        Apple3System                               system (bus);
+        auto                                       bus       = std::make_unique<MemoryBus>();   // heap: the page tables overflow the frame (C6262)
+        auto                                       system    = std::make_unique<Apple3System> (*bus);
         std::vector<const IDiagnosticsProvider *>  providers;
         std::vector<std::string>                   ids;
 
 
 
-        system.GetDiagnosticsProviders (providers);
+        system->GetDiagnosticsProviders (providers);
 
         for (const IDiagnosticsProvider * provider : providers)
         {

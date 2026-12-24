@@ -346,9 +346,10 @@ public:
 
     TEST_METHOD (RestoreDefaultsSkipsHiddenTapeSettings)
     {
-        DiskPage                page (L"Storage");
-        SettingsPanelState      state;
-        const SettingsUiPrefs   defaults;
+        std::unique_ptr<DiskPage>    pageOwner = std::make_unique<DiskPage> (L"Storage");   // heap: the page overflows the frame (C6262)
+        DiskPage                   & page      = *pageOwner;
+        SettingsPanelState           state;
+        const SettingsUiPrefs        defaults;
 
 
 
@@ -367,9 +368,10 @@ public:
 
     TEST_METHOD (RestoreDefaultsSkipsHiddenDiskSettings)
     {
-        DiskPage                page (L"Storage");
-        SettingsPanelState      state;
-        const SettingsUiPrefs   defaults;
+        std::unique_ptr<DiskPage>    pageOwner = std::make_unique<DiskPage> (L"Storage");   // heap: the page overflows the frame (C6262)
+        DiskPage                   & page      = *pageOwner;
+        SettingsPanelState           state;
+        const SettingsUiPrefs        defaults;
 
 
 

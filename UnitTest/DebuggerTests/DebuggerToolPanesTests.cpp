@@ -1710,14 +1710,14 @@ namespace DebuggerToolPanesTests
         //  machine's position, not at the newest row the log has.
         TEST_METHOD (BehindLiveTheGraphEndsAtThePosition)
         {
-            CassoTheme            theme    = CassoTheme::MakeSkeuomorphic();
-            QuietDebuggerHost     host;
-            ToolWindow            window   (theme, host);
-            CommLogController     serial   (window.GetPanePartsForTest(), DebugLogKind::Serial);
-            DebugLogDeltas        deltas;
-            IoLogDelta            delta;
-            DebuggerViewSnapshot  snapshot;
-            auto                  row      = [] (uint64_t position, uint64_t cycle, Byte value)
+            CassoTheme         theme    = CassoTheme::MakeSkeuomorphic();
+            QuietDebuggerHost  host;
+            ToolWindow         window   (theme, host);
+            CommLogController  serial   (window.GetPanePartsForTest(), DebugLogKind::Serial);
+            DebugLogDeltas     deltas;
+            IoLogDelta         delta;
+            auto               snapshot = std::make_unique<DebuggerViewSnapshot>();   // heap: the snapshot overflows the frame (C6262)
+            auto               row      = [] (uint64_t position, uint64_t cycle, Byte value)
             {
                 IoLogRow  each;
 
@@ -1743,9 +1743,9 @@ namespace DebuggerToolPanesTests
 
             Assert::IsTrue (serial.GetGraph().GetLast() > 90'000, L"live, the graph ends just after the newest row");
 
-            snapshot.history.isBehindLive = true;
-            snapshot.history.position     = 600;
-            serial.Apply (snapshot);
+            snapshot->history.isBehindLive = true;
+            snapshot->history.position     = 600;
+            serial.Apply (*snapshot);
             serial.ApplyLogDeltas ({}, false);
 
             Assert::IsTrue (serial.GetGraph().GetLast() > 50'000,  L"just after the last row before the position");

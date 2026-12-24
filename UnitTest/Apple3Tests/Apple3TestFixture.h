@@ -59,11 +59,13 @@ struct Apple3TestFixture
 {
     static constexpr Byte  kRomFill = 0xA5;
 
-    MemoryBus        bus;
-    Apple3Mmu        mmu;
-    Cpu6502Apple3    cpu;
-    RecordingDevice  io;
-    RecordingDevice  vias;
+    std::unique_ptr<MemoryBus>    busOwner = std::make_unique<MemoryBus>();   // heap: the page tables overflow a test's frame (C6262)
+    std::unique_ptr<Apple3Mmu>    mmuOwner = std::make_unique<Apple3Mmu>();
+    MemoryBus                   & bus      = *busOwner;
+    Apple3Mmu                   & mmu      = *mmuOwner;
+    Cpu6502Apple3                 cpu;
+    RecordingDevice               io;
+    RecordingDevice               vias;
 
     explicit Apple3TestFixture (size_t ramBytes = Apple3Mmu::kRam128K)
         : cpu (bus, mmu)

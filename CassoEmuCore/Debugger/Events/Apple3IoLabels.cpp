@@ -69,6 +69,16 @@ static constexpr const char * s_kViaRegisters[] =
     "PCR",             "IFR",              "IER",             "ORA/IRA, no handshake",
 };
 
+//  The first address of each of those blocks, and its labels.
+static constexpr std::pair<Word, std::span<const char * const>>  s_kBlocks[] =
+{
+    { 0xC050, s_kDisplayLabels },
+    { 0xC060, s_kSwitchLabels  },
+    { 0xC0D0, s_kControlLabels },
+    { 0xC0E0, s_kDiskLabels    },
+    { 0xC0F0, s_kAciaLabels    },
+};
+
 
 
 
@@ -86,16 +96,10 @@ static constexpr const char * s_kViaRegisters[] =
 
 std::string Apple3IoLabels::GetLabel (Word address)
 {
-    constexpr Word  kDisplayFirst = 0xC050;
-    constexpr Word  kSwitchFirst  = 0xC060;
-    constexpr Word  kControlFirst = 0xC0D0;
-    constexpr Word  kDiskFirst    = 0xC0E0;
-    constexpr Word  kAciaFirst    = 0xC0F0;
-    constexpr Word  kSlotFirst    = 0xC090;
-    constexpr Word  kSlotLast     = 0xC0CF;
-    constexpr Word  kSlotBase     = 0xC080;
-    constexpr int   kSlotShift    = 4;
-    std::string     label;
+    constexpr Word  kSlotFirst = 0xC090;
+    constexpr Word  kSlotLast  = 0xC0CF;
+    constexpr Word  kSlotBase  = 0xC080;
+    constexpr int   kSlotShift = 4;
 
 
 
@@ -106,7 +110,7 @@ std::string Apple3IoLabels::GetLabel (Word address)
 
     if (address < kFirstIo || address > kLastIo)
     {
-        return label;
+        return {};
     }
 
     for (const auto & [first, last, text] : s_kRanges)
@@ -122,28 +126,15 @@ std::string Apple3IoLabels::GetLabel (Word address)
         return std::format ("Slot {} device I/O", (address - kSlotBase) >> kSlotShift);
     }
 
-    if (address >= kDisplayFirst && address < kDisplayFirst + std::size (s_kDisplayLabels))
+    for (const auto & [first, labels] : s_kBlocks)
     {
-        label = s_kDisplayLabels[address - kDisplayFirst];
-    }
-    else if (address >= kSwitchFirst && address < kSwitchFirst + std::size (s_kSwitchLabels))
-    {
-        label = s_kSwitchLabels[address - kSwitchFirst];
-    }
-    else if (address >= kControlFirst && address < kControlFirst + std::size (s_kControlLabels))
-    {
-        label = s_kControlLabels[address - kControlFirst];
-    }
-    else if (address >= kDiskFirst && address < kDiskFirst + std::size (s_kDiskLabels))
-    {
-        label = s_kDiskLabels[address - kDiskFirst];
-    }
-    else if (address >= kAciaFirst && address < kAciaFirst + std::size (s_kAciaLabels))
-    {
-        label = s_kAciaLabels[address - kAciaFirst];
+        if (address >= first && address < first + labels.size())
+        {
+            return labels[address - first];
+        }
     }
 
-    return label;
+    return {};
 }
 
 
