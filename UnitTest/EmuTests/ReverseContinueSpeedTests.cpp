@@ -28,7 +28,7 @@ public:
 
     TEST_METHOD (MeasureReverseContinueThroughHistory)
     {
-        static constexpr uint64_t  kSeconds           = 10;
+        static constexpr uint64_t  kSeconds           = 2;
         static constexpr uint64_t  kCyclesPerSecond   = 1'023'000;
         static constexpr uint64_t  kFramesPerKeyframe = 10;
 

@@ -987,6 +987,10 @@ private:
     HINSTANCE  m_hInstance             = nullptr;
     HWND       m_hwnd                  = nullptr;
 
+    // Whether OnModalLoopTick can draw: from the end of InitializeUiShell until
+    // the window is destroyed. A dialog can open before and after that.
+    bool       m_canDrawFrames         = false;
+
     // Authoritative per-window DPI scaler. Mirrors the one inside
     // DxuiHwndSource; updated from OnDpiChanged and seeded after
     // m_host->Create() returns. The chrome-band dock scales its band
@@ -1009,6 +1013,10 @@ private:
     std::vector<std::wstring>                                          m_pendingNotices;
     std::vector<CommandLineOptions::EmulatorOptions::BlockAttachment>  m_runHdAttachments;
     std::vector<CommandLineOptions::EmulatorOptions::BlockAttachment>  m_runSmartPortAttachments;
+
+    //  The running machine's config with the --hd and --smartport images, when
+    //  it was built with any.
+    std::unique_ptr<MachineConfig>                                     m_attachedConfig;
 
     //  The emulated machine: bus, CPU, devices, video modes, and the
     //  configuration and identity that say which machine this is. Everything

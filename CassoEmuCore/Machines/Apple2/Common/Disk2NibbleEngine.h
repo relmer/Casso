@@ -291,6 +291,7 @@ private:
     void     PrepareWrite       ();
     void     NoteWrittenCell    ();
     void     TrimNeighbors      ();
+    void     SpliceWrite        ();
     void     SettleSlot         ();
 
     // The flux playback and held-write fields of a saved state, read and
@@ -312,7 +313,8 @@ private:
 
     void            WriteFluxState (StateWriter & writer) const;
     static HRESULT  ReadFluxState  (StateReader & reader, SavedFlux & outFlux);
-    HRESULT         CheckFluxState (const SavedFlux & flux, int slot) const;
+    HRESULT         CheckFluxState (const SavedFlux & flux) const;
+    bool            IsOnFluxTrack  (const SavedFlux & flux, int slot) const;
     void            ApplyFluxState (SavedFlux & flux, bool isSlotBeside);
 protected:
     DiskImage *  m_disk          = nullptr;

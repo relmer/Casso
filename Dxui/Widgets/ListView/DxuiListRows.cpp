@@ -980,7 +980,8 @@ void DxuiListRows::Paint (
         //  the tip's fill, from its highlight column on, so the row and the
         //  tip read as one block.
         bool                                          isLit      = r == m_list.m_highlightRow;
-        DxuiRowLook                                   look       = DxuiRowLook::Resolve (*m_list.m_theme, isSel, m_list.m_selectionPainted && r == m_list.m_selectedRow && m_list.m_focusGroup < 0, isHov && !isLit, m_list.m_listFocused);
+        bool                                          isKey      = m_list.m_selectionPainted && r == m_list.m_selectedRow && m_list.m_focusGroup < 0;
+        DxuiRowLook                                   look       = DxuiRowLook::Resolve (*m_list.m_theme, isSel, isKey, isHov && !isLit, m_list.m_listFocused);
         size_t                                        lastColumn = 0;
         float                                         rowInsetY  = boxInsetY;
         CellSpot                                      place;
@@ -991,6 +992,11 @@ void DxuiListRows::Paint (
         if (isSel && m_list.m_listFocused && m_list.m_multiSelect && m_list.m_selectedRows.size() > 1)
         {
             look.edge = (r == m_list.m_selectedRow) ? m_list.m_theme->ContentSelectionMultiEdge() : m_list.m_theme->ContentSelectionEdge();
+        }
+
+        if (m_list.m_outlineFocusedRow && look.edge == 0 && isKey && m_list.m_listFocused)
+        {
+            look.edge = m_list.m_theme->FocusRing();
         }
 
         //  A text-like list (a hex dump) selects as text does: the text
@@ -1288,9 +1294,30 @@ void DxuiListRows::PaintCell (
     }
 
     // Muted ranges, colored ranges and matches: the text is drawn a run at a
-    // time, each run placed by measuring the text before it.
+    // time, each run placed by measuring the text before it. Text with muted
+    // ranges that is wider than its column ends in an ellipsis and is noted for
+    // a tip, as below, except in a fixed-width list.
     if ((!cell.dimRanges.empty() || !cell.colorRanges.empty() || !cell.backgroundRanges.empty() || !bands.empty()) && isLeft)
     {
+        if (!cell.dimRanges.empty() && !m_list.m_monospace)
+        {
+            std::wstring  shown = DxuiTextElide::ToWidth (text, cell.text, fontPx, face, textW, DxuiElide::Tail);
+
+
+
+            if (shown != cell.text)
+            {
+                DxuiListViewTypes::Cell  shortened = cell;
+
+
+
+                m_clipped.push_back ({ row, c });
+                shortened.text = std::move (shown);
+                PaintTextRuns (text, pal, shortened, face, argb, under, bands, textX, textW, place.top, place.height);
+                return;
+            }
+        }
+
         PaintTextRuns (text, pal, cell, face, argb, under, bands, textX, textW, place.top, place.height);
         return;
     }

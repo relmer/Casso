@@ -864,6 +864,34 @@ void ExternalChangeActions::FinishKeep (int slot, int drive, uint64_t imageId, A
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  ExternalChangeActions::PutQuestion
+//
+//  The question about an action that failed. When it can't be put, as for a
+//  debugger client's answer, its text is in a notice, and the disk is in the
+//  drive.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void ExternalChangeActions::PutQuestion (Entry & entry, const ChangePrompt & prompt)
+{
+    bool  isAsked = m_hooks.askSink (entry.slot, entry.drive, prompt);
+
+
+
+    entry.sharedState.SetAskOutstanding (isAsked);
+
+    if (!isAsked)
+    {
+        EhmNotifyUser (prompt.message.c_str());
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  ExternalChangeActions::FinishAction
 //
 //  The bay's record of the change, the restart, and the question or the report.
@@ -933,9 +961,7 @@ void ExternalChangeActions::FinishAction (int slot, int drive, Entry & entry, Ac
             entry.sharedState.SetAskedAction (ChangeAction::Conflict);
             entry.sharedState.SetAskedCause  (cause);
 
-            entry.sharedState.SetAskOutstanding (
-                m_hooks.askSink (slot, drive,
-                           ChangePrompt::ComposeSaveFailure (result.original, drive, result.preservedPath, result.hrPreserve, cause)));
+            PutQuestion (entry, ChangePrompt::ComposeSaveFailure (result.original, drive, result.preservedPath, result.hrPreserve, cause));
         }
 
         return;
@@ -956,9 +982,8 @@ void ExternalChangeActions::FinishAction (int slot, int drive, Entry & entry, Ac
         entry.sharedState.SetFileLost     (true);
         entry.sharedState.SetAskedAction (result.action);
 
-        entry.sharedState.SetAskOutstanding (
-            m_hooks.askSink (slot, drive, ChangePrompt::Compose (result.original, drive, result.action,
-                                                                 entry.sharedState.GetPreservedPath(), isCopyCurrent)));
+        PutQuestion (entry, ChangePrompt::Compose (result.original, drive, result.action,
+                                                   entry.sharedState.GetPreservedPath(), isCopyCurrent));
 
         if (isCopyCurrent && entry.sharedState.IsAskOutstanding())
         {

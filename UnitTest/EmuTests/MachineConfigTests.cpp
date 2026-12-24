@@ -31,6 +31,37 @@ TEST_CLASS (MachineConfigTests)
 {
 public:
 
+    //  Each drive is empty, on a slot's card, on a built-in port and in a
+    //  //c disk port's chain, and its device stays.
+    TEST_METHOD (RemoveDiskImages_EmptiesEveryDrive)
+    {
+        MachineConfig  config;
+        SlotConfig     slot;
+        PortConfig     drive;
+        PortConfig     port;
+
+
+
+        drive.device = "a-drive";
+        drive.image  = "a.po";
+
+        port       = drive;
+        port.chain = { drive, drive };
+        slot.ports = { drive, drive };
+
+        config.slots = { slot };
+        config.ports = { port };
+
+        config.RemoveDiskImages();
+
+        for (const PortConfig & entry : { config.slots[0].ports[0], config.slots[0].ports[1], config.ports[0], config.ports[0].chain[0], config.ports[0].chain[1] })
+        {
+            Assert::AreEqual (std::string(),           entry.image);
+            Assert::AreEqual (std::string ("a-drive"), entry.device);
+        }
+    }
+
+
     TEST_METHOD (Load_MissingRom_ReturnsClearError)
     {
         std::string   json = MinimalJson();

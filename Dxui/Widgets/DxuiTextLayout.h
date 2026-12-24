@@ -37,6 +37,7 @@ public:
 
     //  Setting the rows clears their measured places.
     void                        SetRows     (std::vector<Row> rows) { m_rows = std::move (rows); m_charX.clear(); }
+    void                        SetPicture  (int row, std::shared_ptr<const DxuiTextPicture> picture) { m_rows[(size_t) row].picture = std::move (picture); }
     const std::vector<Row>    & GetRows     () const                { return m_rows; }
     std::vector<std::wstring>   GetRowTexts () const;
 
@@ -81,7 +82,9 @@ public:
     float  GetCharsPx          (int row, int cell, int from, int to) const;
     int    GetNearestChar      (int row, int cell, int from, int to, float x) const;
     float  GetPartPx           (int row, int cell, int cellFrom, int index) const;
+    float  GetWrapIndentPx     (int row) const;
     bool   DoColumnsFit        (float widthPx) const;
+    bool   DoLongRowsFit       (float widthPx) const;
 
     //  The lines: laid out at a width, found by row and position, and
     //  measured from a top line.
@@ -100,6 +103,7 @@ public:
 
 private:
     void  BuildColumns           ();
+    bool  DoesRowFit             (size_t index, float widthPx) const;
 
     //  A row's column group's widths: made when absent, or null when absent.
     template <typename T>

@@ -2,6 +2,8 @@
 
 #include "Assembler.h"
 #include "AssemblySession.h"
+#include "DialectProfile.h"
+#include "DialectRegistry.h"
 #include "Parser.h"
 
 
@@ -30,6 +32,7 @@ FileReadResult DefaultFileReader::ReadFile (const std::string & filename, const 
         ss << file.rdbuf();
         result.success  = true;
         result.contents = ss.str();
+        ReadFileFacts (fullPath, result.size, result.modified);
     }
     else
     {
@@ -38,6 +41,70 @@ FileReadResult DefaultFileReader::ReadFile (const std::string & filename, const 
     }
 
     return result;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DefaultFileReader::ReadBinaryFile
+//
+////////////////////////////////////////////////////////////////////////////////
+
+FileReadResult DefaultFileReader::ReadBinaryFile (const std::string & filename, const std::string & baseDir)
+{
+    FileReadResult      result   = {};
+    std::ostringstream  contents;
+    std::string         fullPath = baseDir.empty() ? filename : baseDir + "/" + filename;
+    std::ifstream       file (fullPath, std::ios::binary);
+
+
+
+    result.success = file.is_open();
+
+    if (result.success)
+    {
+        contents << file.rdbuf();
+        result.contents = contents.str();
+        ReadFileFacts (fullPath, result.size, result.modified);
+    }
+    else
+    {
+        result.error = "Cannot open file: " + fullPath;
+    }
+
+    return result;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DefaultFileReader::ReadFileFacts
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DefaultFileReader::ReadFileFacts (const std::string & path, uint32_t & size, uint32_t & modified)
+{
+    using namespace std::chrono;
+
+    std::error_code                  error;
+    std::filesystem::file_time_type  written = std::filesystem::last_write_time (path, error);
+
+
+
+    size     = 0;
+    modified = 0;
+
+    if (!error)
+    {
+        modified = (uint32_t) duration_cast<seconds> (clock_cast<system_clock> (written).time_since_epoch()).count();
+        size     = (uint32_t) std::filesystem::file_size (path, error);
+    }
 }
 
 
@@ -156,11 +223,13 @@ void Assembler::RecordWarning (AssemblyResult & result, int lineNumber, const st
 
 AssemblyResult Assembler::Assemble (const std::string & sourceText)
 {
-    AssemblySession  session (m_instructionSets, m_options);
+    const DialectProfile           & profile = m_options.dialectProfile != nullptr ? *m_options.dialectProfile
+                                                                                   : DialectRegistry::Get (m_options.dialect);
+    std::optional<AssemblyResult>    result  = profile.TryAssemble (sourceText, m_instructionSets, m_options);
 
 
 
-    return session.Run (sourceText);
+    return result.has_value() ? *result : AssemblySession (m_instructionSets, m_options).Run (sourceText);
 }
 
 

@@ -135,7 +135,9 @@ public:
     std::wstring GetUserFilePath      (const std::string & machineName) const;
 
     // While the running machine's config has isTemporary, every write of
-    // UserPrefs.json returns S_OK without writing.
+    // UserPrefs.json returns S_OK without writing. When a saved machine
+    // replaces a temporary one, the settings of every other machine go back to
+    // what they were before it.
     void         SetRunningMachine    (const MachineConfig & config);
     std::wstring GetUserPrefsFilePath () const;
 
@@ -367,6 +369,8 @@ private:
     // the file has it, and never reads a struct that thread may be changing.
     const GlobalUserPrefs *  GetPrefsForCaller () const;
 
+    void         KeepBeforeTemporary (const std::string & machineName) const;
+
     // One caller at a time, from any thread: each cache change, the read-back
     // of the file and its write are one unit. Take it before calling the
     // private helpers above.
@@ -396,6 +400,10 @@ private:
 
     // The running machine's MachineConfig::isTemporary.
     bool                                        m_isTemporary    = false;
+
+    // Each machine's settings from before a change made while the running
+    // machine is temporary; nullopt for a machine with none in memory.
+    mutable std::map<std::string, std::optional<JsonValue>>  m_beforeTemporary;
 
     std::function<time_t ()>                    m_timestamp;
 };

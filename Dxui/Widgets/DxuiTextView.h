@@ -99,6 +99,10 @@ public:
     //  oldest do, with others perhaps at the end: the selection, the find
     //  highlights and the find scope move up with the text.
     void                      SetRowsDroppingFront (std::vector<Row> rows, int dropped);
+
+    //  Replaces a row's picture. With one of the same size, the lines, the
+    //  selection and the scroll position stay as they are.
+    void                      SetPicture           (int row, std::shared_ptr<const Picture> picture);
     const std::vector<Row>  & GetRows              () const { return m_layout.GetRows(); }
 
     //  One character cell, in the same coordinates as the bounds.
@@ -376,8 +380,16 @@ public:
 
     //  Whether every row of more than one cell fits the text's width with each
     //  cell at its natural width, so no cell wraps: false for a table that
-    //  doesn't fit. True before the text is measured.
+    //  doesn't fit. A row with canWrap isn't checked. True before the text is
+    //  measured.
     bool  DoColumnsFit       () const { return m_layout.DoColumnsFit (GetTextWidthPx (IsScrollbarVisible())); }
+
+    //  Whether every row with a shorter form fits the view on one line.
+    bool  DoLongRowsFit      () const { return m_layout.DoLongRowsFit (GetTextWidthPx (IsScrollbarVisible())); }
+
+    //  The tip of the span drawn at a point, and where the span is on that
+    //  line. Empty when no span with a tip is there.
+    std::wstring  GetTipAt   (POINT point, RECT & outSpan) const;
 
     //  Whether a point is on the scrollbar, and the hover that widens it.
     bool  IsOverScrollbar   (POINT pt) const override { return (IsScrollbarVisible() && !m_vertBarHidden && m_vertScroll.HitTest (pt.x, pt.y)) || (IsHorzScrollbarVisible() && m_horzScroll.HitTest (pt.x, pt.y)); }

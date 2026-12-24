@@ -12,6 +12,7 @@
 #include "Shell/EmulatorShellInternal.h"
 #include "Shell/CpuCommandDispatcher.h"
 #include "Shell/MachineStateFile.h"
+#include "Shell/StateLoadCheck.h"
 #include "Shell/MachineStateStream.h"
 #include "Shell/MachineManager.h"
 #include "Core/MachineCards.h"
@@ -215,15 +216,15 @@ Error:
 //
 //  LoadMachineStateBytes
 //
-//  CPU thread. Parses the state and checks its disk images and cards before
-//  anything changes; a state another machine kind saved opens that machine
-//  first, as opening a machine does, and the rest is checked on it. A state
-//  saved with other cards rebuilds the machine with them first, and
-//  settings don't change. A state with the running machine's cards builds
-//  nothing, so it loads without the machine's config. History is dropped
-//  and starts again at the loaded point, and the debugger is notified of a
-//  state loaded: its breakpoints and watchpoints stay, since the machine is
-//  the kind that saved the state.
+//  CPU thread. Parses the state, checks its disk images and cards, loads it
+//  into a machine built for the check, and saves the disks in the drives,
+//  before anything changes. A state another machine kind saved then opens
+//  that machine, as opening a machine does. A state saved with other cards
+//  rebuilds the machine with them, and settings don't change. A state with
+//  the running machine's cards loads without the machine's config file.
+//  History is dropped and starts again at the loaded point, and the debugger
+//  is notified of a state loaded: its breakpoints and watchpoints stay, since
+//  the machine is the kind that saved the state.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -238,6 +239,8 @@ HRESULT EmulatorShell::LoadMachineStateBytes (
     bool                          isOtherMachine = false;
     bool                          isOtherCards   = false;
     bool                          isSwitched     = false;
+    MachineConfig                 config;
+    std::optional<uint64_t>       position;
     std::string                   savedCards;
     std::string                   currentCards;
     std::string                   settingsCards;
@@ -275,8 +278,16 @@ HRESULT EmulatorShell::LoadMachineStateBytes (
     // These are the loads that build a machine.
     if (isOtherMachine || isOtherCards)
     {
-        hr = m_machineManager->CheckCards (contents.machineName, savedCards, settingsCards, problem);
+        hr = m_machineManager->CheckCards (contents.machineName, savedCards, settingsCards, problem, &config);
         CHRF (hr, outError = MachineStateFile::MakeError ("cards not available", std::format ("The state was saved with cards that can't be built here. {}", problem).c_str()));
+
+        hr = StateLoadCheck::Run (config, contents, nullptr, outError);
+        CHR (hr);
+    }
+    else
+    {
+        hr = StateLoadCheck::Run (m_attachedConfig != nullptr ? *m_attachedConfig : m_machine.GetConfig(), contents, &m_machine, outError);
+        CHR (hr);
     }
 
     if (isOtherMachine)
@@ -298,15 +309,29 @@ HRESULT EmulatorShell::LoadMachineStateBytes (
         CHR (hr);
     }
 
-    //  Behind live this writes nothing: the disks' files have the guest's
-    //  newest writes, or the load is declined. Ahead of the switch to another
-    //  machine and of the history's stop, so a load declined for a disk that
-    //  could not be saved changes neither.
+    //  The 5.25-inch disks. Behind live this writes nothing: the disks' files
+    //  have the guest's newest writes, or the load is declined. Ahead of the
+    //  switch to another machine and of the history's stop, so a load declined
+    //  for a disk that could not be saved changes neither.
     hr = MachineStateFile::SaveDisksFirst (m_machine, outError);
     CHR (hr);
 
-    //  The load goes ahead, so the history after this point is dropped. It
-    //  replaces the disks, so their files get no older version from here.
+    //  The hard disks and 3.5-inch disks are saved as they are at live, since a
+    //  file can have a later write than this point in history.
+    position = m_debugger->GetHistory().MoveToLive();
+
+    hr = MachineStateFile::SaveImagesFirst (m_machine, outError);
+
+    if (FAILED (hr))
+    {
+        m_debugger->GetHistory().ReturnFromLive (position);
+    }
+
+    CHR (hr);
+
+    //  For a machine that could not be moved to live. The load goes ahead, so
+    //  the history after this point is dropped. It replaces the disks, so their
+    //  files get no older version from here.
     if (m_debugger->GetHistory().IsBehindLive())
     {
         m_debugger->DivergeHistory();
@@ -623,13 +648,20 @@ void EmulatorShell::SaveAtExit()
 //
 //  SaveBeforeSwitch
 //
+//  Behind live, the state and the disks are saved as they are at live, since a
+//  disk's file can have a later write than this point in history.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 HRESULT EmulatorShell::SaveBeforeSwitch (bool isRebuild)
 {
-    bool  isStateSaved = !isRebuild && SaveAutoState();
+    bool  isStateSaved = false;
 
 
+
+    (void) m_debugger->GetHistory().MoveToLive();
+
+    isStateSaved = !isRebuild && SaveAutoState();
 
     return SaveDisksBeforeSwitch (isStateSaved);
 }
@@ -762,7 +794,9 @@ void EmulatorShell::ReportAtExit (const std::wstring & text)
 //
 //  CPU thread, before the reply to EXIT, so the reply has the new files or the
 //  reason Casso is open. A disk saved to a new file is on that file from then
-//  on, also when Casso is left open for another disk.
+//  on, also when Casso is left open for another disk. Behind live, the disks are
+//  saved as they are at live, and the machine moves back after it, unless a
+//  disk is on a new file.
 //
 //  The flag is set for a save that was in flight before the command: this
 //  waits for it, and its failure goes to an infobar.
@@ -775,6 +809,7 @@ ExitOutcome EmulatorShell::SaveBeforeClientClose (UnsavedDisksChoice choice)
     std::vector<UnsavedDiskReport>  disks;
     std::string                     problem;
     bool                            wasUnattended = m_isUnattended;
+    std::optional<uint64_t>         position;
 
 
 
@@ -785,7 +820,17 @@ ExitOutcome EmulatorShell::SaveBeforeClientClose (UnsavedDisksChoice choice)
     }
 
     m_isUnattended = true;
+
+    position = m_debugger->GetHistory().MoveToLive();
     m_disks->SaveForClientClose (choice, disks);
+
+    // Going back in history would put a disk saved to a new file on its old
+    // one again.
+    if (std::ranges::none_of (disks, &UnsavedDiskReport::IsSaved))
+    {
+        m_debugger->GetHistory().ReturnFromLive (position);
+    }
+
     m_isUnattended = wasUnattended;
 
     for (const UnsavedDiskReport & disk : disks)

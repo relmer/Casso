@@ -497,10 +497,10 @@ Error:
 //
 //  MachineStateFile::SaveDisksFirst
 //
-//  The disks leaving the bays keep the writes made to them, as on a machine
-//  switch. A load replaces the disks in the bays, so a disk whose writes
-//  could not be saved, to its file or to a current recovery copy, declines
-//  it, ahead of anything that changes the machine.
+//  The 5.25-inch disks leaving the bays keep the writes made to them, as on a
+//  machine switch. A load replaces the disks in the bays, so a disk whose
+//  writes could not be saved, to its file or to a current recovery copy,
+//  declines it, ahead of anything that changes the machine.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -516,6 +516,34 @@ HRESULT MachineStateFile::SaveDisksFirst (
 
     hr = store.GetFlusher().FlushAllForReplace (unsaved);
     CHRF (hr, outError = MakeUnsavedError (unsaved, store.GetFlusher().GetMemoryOnly (unsaved)));
+
+Error:
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  MachineStateFile::SaveImagesFirst
+//
+//  The hard disks and 3.5-inch disks, as SaveDisksFirst.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT MachineStateFile::SaveImagesFirst (
+    MachineHost        & machine,
+    MachineStateError  & outError)
+{
+    HRESULT                                    hr = S_OK;
+    std::vector<MachineStorage::UnsavedImage>  unsaved;
+
+
+
+    hr = machine.GetStorage().FlushImages (ImageFlush::Whole, unsaved);
+    CHRF (hr, outError = MakeUnsavedError (unsaved.empty() ? std::string() : unsaved.front().path));
 
 Error:
     return hr;

@@ -125,11 +125,14 @@ void ScsiBus::SetInitiatorLines (const ScsiInitiatorLines & lines)
 //
 //  GetData
 //
+//  With I/O on, the target drives the data lines, and the 5380 turns its
+//  outputs off even when ASSERT DATA BUS is set.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 Byte ScsiBus::GetData() const
 {
-    Byte  initiator = m_initiator.driveData ? m_initiator.data : (Byte) 0;
+    Byte  initiator = (m_initiator.driveData && !m_io) ? m_initiator.data : (Byte) 0;
 
 
 
@@ -569,16 +572,20 @@ HRESULT ScsiBus::SaveState (StateWriter & writer) const
 //  ScsiBus::LoadState
 //
 //  A selected target that isn't on the bus, or a phase or place in the
-//  transfer the bus doesn't have, is bad data.
+//  transfer the bus doesn't have, is bad data. So is a command whose length
+//  isn't the one for its first byte.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 HRESULT ScsiBus::LoadState (StateReader & reader)
 {
-    constexpr uint32_t  kMostBytes   = 0x1000000;
+    //  A 10-byte command moves up to 65,535 blocks of 512 bytes.
+    constexpr uint32_t  kMostBytes   = 0xFFFF * 512;
     HRESULT             hr           = S_OK;
     bool                isInTransfer = false;
     bool                isOnBus      = false;
+    bool                isSelected   = false;
+    bool                isCommandOk  = false;
     uint32_t            selected     = 0;
     Byte                phase        = 0;
     uint32_t            bufferBytes  = 0;
@@ -625,6 +632,14 @@ HRESULT ScsiBus::LoadState (StateReader & reader)
     CBREx (isOnBus, HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));
     isInTransfer = phase <= static_cast<Byte> (ScsiPhase::MessageIn) && index <= m_buffer.size() && expected <= kMostBytes;
     CBREx (isInTransfer, HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));
+
+    //  A target is selected in every phase but bus free.
+    isSelected = (selected != UINT32_MAX) == (phase != static_cast<Byte> (ScsiPhase::BusFree));
+    CBREx (isSelected, HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));
+
+    //  The first byte of a command sets its length.
+    isCommandOk = phase != static_cast<Byte> (ScsiPhase::Command) || m_buffer.size() <= 1 || expected == GetCommandLength (m_buffer[0]);
+    CBREx (isCommandOk, HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));
 
     m_selected = (selected == UINT32_MAX) ? nullptr : m_targets[selected];
     m_phase    = static_cast<ScsiPhase> (phase);

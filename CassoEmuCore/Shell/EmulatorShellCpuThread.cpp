@@ -214,7 +214,7 @@ void EmulatorShell::OnCpuThreadStart()
 void EmulatorShell::OnCpuThreadStop()
 {
     // First, so the disks' held writes reach their files at shutdown.
-    m_debugger->GetHistory().StopRecording();
+    m_debugger->GetHistory().StopRecordingAtLive();
 
     m_debugger->CloseDebugger();
     m_audio->Stop();
@@ -268,6 +268,13 @@ void EmulatorShell::DispatchCpuCommand (const EmulatorCommand & cmd)
     if (!isDiscard && !isStateLoad && DivergenceGate::IsStateChangingCommand (cmd.id) && m_debugger->GetHistory().IsBehindLive())
     {
         m_debugger->DivergeHistory();
+    }
+
+    // The disks' files get the writes at live, since the history with the
+    // disks at this point ends.
+    if (isDiscard)
+    {
+        (void) m_debugger->GetHistory().MoveToLive();
     }
 
     // Journaled before it is applied, so the stamp is the boundary the

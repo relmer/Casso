@@ -403,7 +403,7 @@ private:
     // Posts a hard disk's image to the UI thread, which saves it with the
     // machine, as AppMessage::ShellHardDiskImage. CPU thread.
     void  PostHardDiskImage     (int slot, int drive, const std::string & path);
-    void  PostSavedChangeAnswer (const struct RestoredImage & image, ChangeAction action);
+    void  PostSavedChangeAnswer (const struct RestoredImage & image, ChangeAction action, bool isUnattended = false);
     void  PostHardDiskChange    (AppMessage message, const HardDiskImageChange & posted);
 
     // Reports a disk that is in memory, whose file is the one at `path`.

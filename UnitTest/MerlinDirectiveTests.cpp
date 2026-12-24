@@ -1635,6 +1635,51 @@ namespace MerlinDirectiveTests
 
 
 
+        //  Merlin accepts EOM and `<<<` for the same operation, so a source may
+        //  mix the two.
+        TEST_METHOD (EomClosesAMacroTheWayAngleBracketsDo)
+        {
+            AssemblyResult     result   = MerlinAssemblyFixture::AssembleMerlin (
+                                              " ORG $8000\n"
+                                              "SETONE MAC\n"
+                                              " LDA #$01\n"
+                                              " EOM\n"
+                                              "SETTWO MAC\n"
+                                              " LDX #]1\n"
+                                              " <<<\n"
+                                              " SETONE\n"
+                                              " SETTWO $02\n"
+                                              " RTS\n");
+            std::vector<Byte>  expected = { 0xA9, 0x01, 0xA2, 0x02, 0x60 };
+
+            Assert::IsTrue (result.errors.empty(), MerlinAssemblyFixture::FirstDiagnostic (result).c_str());
+            Assert::IsTrue (result.bytes == expected,
+                            L"EOM must close the body, and the lines after it must assemble");
+        }
+
+
+
+        //  The label field of an EOM line is part of the body, as it is on a
+        //  `<<<` line.
+        TEST_METHOD (ALabelOnTheEomLineIsPartOfTheMacroBody)
+        {
+            AssemblyResult     result   = MerlinAssemblyFixture::AssembleMerlin (
+                                              " ORG $8000\n"
+                                              "SKIP MAC\n"
+                                              " BNE DONE\n"
+                                              " INX\n"
+                                              "DONE EOM\n"
+                                              " SKIP\n"
+                                              " SKIP\n"
+                                              " RTS\n");
+            std::vector<Byte>  expected = { 0xD0, 0x01, 0xE8, 0xD0, 0x01, 0xE8, 0x60 };
+
+            Assert::IsTrue (result.errors.empty(), MerlinAssemblyFixture::FirstDiagnostic (result).c_str());
+            Assert::IsTrue (result.bytes == expected, L"every BNE must branch to the DONE in the same expansion");
+        }
+
+
+
         //  The definition emits nothing where it stands. A body assembled in
         //  place would put its bytes at the definition's address as well as at
         //  every call site.

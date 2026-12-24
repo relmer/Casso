@@ -43,6 +43,9 @@ public:
                           int                      & outWidth,
                           int                      & outHeight) override;
 
+    //  Null until the first picture.
+    MachineHost * GetMachine () const { return m_machine.get(); }
+
 private:
     HRESULT   Build      (const MachineConfig & config, const std::wstring & name);
 

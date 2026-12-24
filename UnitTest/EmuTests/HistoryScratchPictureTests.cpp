@@ -4,7 +4,12 @@
 #include "HResultAssert.h"
 #include "EmuTests/ReverseSessionRig.h"
 #include "Core/StateWriter.h"
+#include "Devices/BlockDevice/AppleScsiCard.h"
+#include "Devices/BlockDevice/BlockDeviceCatalog.h"
+#include "Devices/BlockDevice/ScsiHardDisk.h"
+#include "EmuTests/FakeDiskFileIo.h"
 #include "Shell/ScratchMachineRenderer.h"
+#include "Shell/ScratchReplayMachine.h"
 #include "Video/MachineFrameRenderer.h"
 
 using namespace Microsoft::VisualStudio::CppUnitTestFramework;
@@ -122,6 +127,58 @@ public:
     }
 
 
+    //  Only one drive in the process can have an image attached, so a scratch
+    //  machine with the running machine's image would prevent a reload of it.
+    TEST_METHOD (TheScratchMachinesLeaveTheHardDisksImageAlone)
+    {
+        constexpr const char *  kImage      = "C:\\disks\\hd.po";
+        constexpr size_t        kImageBytes = 4096 * 512;
+
+        FakeDiskFileIo          io;
+        TestMachine::BlockCard  card;
+        ScratchMachineRenderer  scratch;
+        ScratchReplayMachine    replay;
+        StateWriter             writer;
+        std::vector<Byte>       state;
+        std::vector<uint32_t>   actual;
+        int                     width  = 0;
+        int                     height = 0;
+        HRESULT                 hr     = S_OK;
+
+
+
+        io.files[kImage]  = std::vector<Byte> (kImageBytes, 0);
+        io.stamps[kImage] = FileStamp { kImageBytes, 1 };
+
+        card.slot   = 7;
+        card.device = kpszAppleScsiCardDevice;
+        card.ports.resize (AppleScsiCard::kTargets);
+        card.ports[0].device = kpszHd20scDevice;
+        card.ports[0].image  = kImage;
+
+        TestMachine  machine ("Apple2e", TestMachine::Slots::Empty, { card }, io);
+
+        Assert::AreEqual (std::string (kImage), FindImage (machine), L"the running machine's config has the image");
+
+        machine.PowerCycle();
+        hr = machine.GetStateStream().SaveState (writer);
+        AssertSucceeded (hr, L"SaveState");
+        state = writer.GetBytes();
+
+        scratch.SetMachine (machine.GetConfig(), machine.GetCurrentMachineName());
+        replay.SetMachine  (machine.GetConfig(), machine.GetCurrentMachineName());
+
+        hr = scratch.Render (state, actual, width, height);
+        AssertSucceeded (hr, L"the picture draws without the image");
+
+        hr = replay.Build();
+        AssertSucceeded (hr, L"the replay machine builds without the image");
+
+        Assert::AreEqual (std::string(), FindImage (*scratch.GetMachine()), L"the picture's machine has no image");
+        Assert::AreEqual (std::string(), FindImage (*replay.GetMachine()),  L"the replay's machine has no image");
+    }
+
+
     //  Not a pass or fail: what one picture costs, and so what a strip of
     //  them costs, written to the test log.
     TEST_METHOD (OnePictureCostIsMeasured)
@@ -170,6 +227,22 @@ public:
     }
 
 private:
+
+    //  The image on the SCSI card's first drive.
+    static std::string FindImage (MachineHost & machine)
+    {
+        for (const SlotConfig & slot : machine.GetConfig().slots)
+        {
+            if (slot.device == kpszAppleScsiCardDevice)
+            {
+                return slot.ports[0].image;
+            }
+        }
+
+        Assert::Fail (L"the machine has no SCSI card");
+        return {};
+    }
+
 
     //  The rig's machine, run a while, with text on its 40-column screen.
     static void Snapshot (TestMachine & machine, std::vector<Byte> & outState)

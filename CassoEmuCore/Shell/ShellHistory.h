@@ -59,8 +59,18 @@ public:
     void            LoadSettings       ();
     void            StartRecording     ();
     void            StopRecording      ();
-    void            ApplyOptions       (bool isRecording, int budgetMb);
-    void            RecordFrame        ();
+
+    //  Ahead of a flush at the end of history: behind live, a disk is as it
+    //  was at that point, and its file can have later writes.
+    void            StopRecordingAtLive ();
+
+    //  Moves a machine behind live to the live end with no stop reported, and
+    //  returns where it was, or nullopt when it was live. ReturnFromLive moves
+    //  it back there.
+    std::optional<uint64_t>  MoveToLive     ();
+    void                     ReturnFromLive (std::optional<uint64_t> position);
+    void                     ApplyOptions   (bool isRecording, int budgetMb);
+    void                     RecordFrame    ();
 
     bool                  HasReverseHost   () const { return m_reverseHost != nullptr; }
     bool                  IsRecording      () const;
