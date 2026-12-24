@@ -50,6 +50,26 @@ Entries before versioning was introduced use dates only.
   CP/M disks and on the PC, and 8080 and Z80 assembly (`.ASM`, `.MAC`, `.Z80`)
   on CP/M disks.
 - Show the name of the disk being booted for its thumbnail in the status bar.
+- Add a character editor for Wizardry I, II, III, and V. Edit stats, passwords,
+  levels, and spells, bring back lost characters, and return characters from
+  the maze or add them to a party there.
+- Add a saved game editor for Wizardry IV. Edit Werdna and the summoned
+  groups, and copy or free save slots.
+- Add a map of every maze level to the preview of a Wizardry disk, not only the
+  party's level. Every party in the maze is marked, with its members in the
+  tooltip. Wizardry IV's maps have the number of each saved game's slot.
+  Wizardry V's maps include stairs, darkness, and special squares.
+- Add each character's age and awards to the preview of a Wizardry I, II, or III
+  disk.
+- Add each character's Strength, I.Q., and other attributes to the preview of
+  a Wizardry disk.
+- Add each character's marks and deaths to the preview of a Wizardry V disk.
+  The tooltips are "Monsters killed" and "Deaths".
+- Show who is out in the maze in the preview of a Wizardry V disk. The maps
+  and each character's equipped and carried items are also in the preview of
+  `PLAYER.DATA` inside the disk image.
+- Add the summoned groups, position, items, and free slots to the preview of a
+  Wizardry IV disk.
 
 #### CassoCli
 
@@ -104,6 +124,9 @@ Entries before versioning was introduced use dates only.
   another folder.
 - Hide the Full Send folder's manifest file when it is created.
 - Name a raw capture's reads file `foo.reads` instead of `foo.woz.reads`.
+- List items in mixed case in the preview of a Wizardry disk, as "Long Sword".
+- Start each character in a narrow Wizardry preview with a line such as "ALPHA
+  Good Human Fighter, level 1".
 
 ### Fixed
 
@@ -142,6 +165,8 @@ Entries before versioning was introduced use dates only.
   support. They used to run as instructions.
 - Fix lost network settings and switches on a card put in an empty slot.
 - Fix a heap corruption crash when two machines start at the same time.
+- Fix I/O errors when saving to a SCSI hard disk.
+- Draw the screen behind a prompt that opens while Casso starts.
 
 #### Casso Explorer
 
@@ -229,6 +254,16 @@ Entries before versioning was introduced use dates only.
 - Fix scrolling to the end of a folder grouped by date.
 - Fix high CPU use and jerky window drags with a large file in the preview.
 - Stop the status bar shimmer while a transfer window is open.
+- Fix long status bar text that overlapped the zoom slider.
+- Stop reporting the files on a Wizardry V disk's other sides as damaged
+  directory entries, and report a Pascal disk's damaged entries once with
+  their count.
+- Fix Tab stopping twice on a list that has no column headers.
+- Highlight selected text in a text field only while the field has the focus.
+- Hide View as when a preview has no other views, to make room on its toolbar
+  for buttons such as Edit characters.
+- Fix a saved game preview that switched to the disk, with no way back, after a
+  choice in View as.
 - Rename another disk's leftover `.reads` file to `name (2).reads` when a raw
   capture is renamed to its name, so a capture isn't paired with another
   disk's reads.
@@ -242,6 +277,8 @@ Entries before versioning was introduced use dates only.
 #### CassoCli
 
 - Don't change a 2IMG image marked as locked with a `disk` command.
+- Make a bootable ProDOS disk from a `.po` boot disk with
+  `disk create --bootable`.
 
 ## [1.34.2] - 2026-12-18
 

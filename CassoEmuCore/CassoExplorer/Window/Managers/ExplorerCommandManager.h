@@ -39,6 +39,7 @@ public:
     int           GetSortColumnCount         () const;
     bool          IsToolbarEntryAvailable    (int index) const;
     bool          IsCommandBarEntryAvailable (int index) const;
+    std::wstring  GetEditCharactersBlock     () const;
     void          ShowOptions                ();
 
 private:

@@ -289,6 +289,34 @@ public:
     }
 
 
+    //  THE STATUS BYTE AFTER A WRITE is the target's, with ASSERT DATA BUS left
+    //  on and the block's last byte in the output data register.
+    TEST_METHOD (StatusAfterAWriteIsTheTargets)
+    {
+        Rig  rig;
+
+
+
+        Assert::IsTrue (Select (rig.chip, kTargetId));
+        SendCommand (rig.chip, { 0x0A, 0, 0, 9, 1, 0 });
+
+        rig.chip.WriteRegister (kRegTcr,  kPhaseDataOut);
+        rig.chip.WriteRegister (kRegIcr,  Ncr5380::kIcrAssertData);
+        rig.chip.WriteRegister (kRegMode, Ncr5380::kModeDma);
+        rig.chip.WriteRegister (kRegBsr,  0);
+
+        while (rig.chip.IsDrq())
+        {
+            rig.chip.WriteDma (0xFF);
+        }
+
+        rig.chip.WriteRegister (kRegMode, 0);
+
+        Assert::AreEqual ((Byte) 0, ReceiveByte (rig.chip, kPhaseStatus));
+        Assert::AreEqual ((Byte) 0, ReceiveByte (rig.chip, kPhaseMsgIn));
+    }
+
+
     //  RST FREES THE BUS mid-command, and the chip's reset clears its
     //  registers.
     TEST_METHOD (ResetLineAndChipReset)

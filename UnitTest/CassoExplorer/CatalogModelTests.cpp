@@ -556,4 +556,19 @@ public:
         Assert::AreEqual (std::wstring (L"MERLIN.X"), CatalogModel::GetDisplayName (L"MERLIN.X", ranges));
         Assert::IsTrue   (ranges.empty());
     }
+
+
+
+    TEST_METHOD (DescribeDamage_StartsEachNoteWithACapital)
+    {
+        VolumeListing  listing;
+
+
+
+        Assert::IsTrue (CatalogModel::DescribeDamage (listing).empty());
+
+        listing.damage = { "the first note", "2 directory entries aren't valid file entries", "the last note" };
+
+        Assert::AreEqual (std::wstring (L"The first note. 2 directory entries aren't valid file entries. The last note"), CatalogModel::DescribeDamage (listing));
+    }
 };

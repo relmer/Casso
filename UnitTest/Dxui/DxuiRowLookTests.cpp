@@ -90,6 +90,63 @@ public:
     }
 
 
+    //  A theme without an outline for a selected row, as Casso's themes are.
+    struct NoEdgeTheme : public MockDxuiTheme
+    {
+        uint32_t  ContentSelectionEdge() const override { return 0; }
+    };
+
+
+    //  The outline's color on the row the keyboard is on, or zero for none, in
+    //  a theme without an outline for a selected row.
+    static uint32_t  GetKeyboardRowOutline (bool isEnabled, bool isFocused, int row)
+    {
+        constexpr float                                kRowHeight = 30.0f;
+        DxuiListView                                   list;
+        MockDxuiPainter                                painter;
+        MockDxuiTextRenderer                           text;
+        NoEdgeTheme                                    theme;
+        DxuiDpiScaler                                  scaler;
+        std::vector<std::vector<DxuiListView::Cell>>   rows (3, std::vector<DxuiListView::Cell> { { L"a", false } });
+        uint32_t                                       argb  = 0;
+
+        scaler.SetDpi (96);
+        list.SetColumns             ({ DxuiListView::Column { L"A", 100 } });
+        list.SetShowHeader          (false);
+        list.SetAlwaysShowSelection (true);
+        list.SetOutlineFocusedRow   (isEnabled);
+        list.Layout                 (RECT { 0, 0, 400, 300 }, scaler);
+        list.SetRows                (std::move (rows));
+        list.SetListFocused         (isFocused);
+        list.SetSelectedRow         (row);
+
+        static_cast<IDxuiControl &> (list).Paint (painter, text, theme);
+
+        for (const RecordedPaintCall & call : painter.Calls())
+        {
+            if (call.kind == RecordedPaintKind::OutlineRect)
+            {
+                Assert::AreEqual (0u, argb, L"one row is outlined");
+                Assert::AreEqual (row, (int) (call.y / kRowHeight));
+                argb = call.argb;
+            }
+        }
+
+        return argb;
+    }
+
+
+    TEST_METHOD (OutlineFocusedRow_ThemeWithoutAnOutline_TakesTheFocusColor)
+    {
+        uint32_t  ring = MockDxuiTheme::s_kFocusRing;
+
+        Assert::AreEqual (ring, GetKeyboardRowOutline (true,  true,  0));
+        Assert::AreEqual (ring, GetKeyboardRowOutline (true,  true,  2), L"on the row the keyboard moved to");
+        Assert::AreEqual (0u,   GetKeyboardRowOutline (true,  false, 0), L"the list has no focus");
+        Assert::AreEqual (0u,   GetKeyboardRowOutline (false, true,  0), L"off by default");
+    }
+
+
     TEST_METHOD (SelectedKeyboardRow_FocusedPane_SelectionAndOutline)
     {
         Theme        t;

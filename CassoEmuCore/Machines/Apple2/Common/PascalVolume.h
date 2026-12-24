@@ -82,6 +82,9 @@ public:
                         const FilePayload  & payload,
                         vector<Byte>       & outBuffer) const override;
 
+    //  New bytes for a file, in the blocks it has now; the size must match.
+    HRESULT  RewriteInPlace (const FilePath & path, std::span<const Byte> bytes, vector<Byte> & outBuffer) const;
+
     HRESULT  Delete    (const FilePath & path, vector<Byte> & outBuffer) const override;
 
     HRESULT  Delete    (const FilePath  & path,
@@ -170,6 +173,7 @@ private:
         Word                  lastBytes = 0;
         Word                  date      = 0;
         bool                  isValid   = false;
+        bool                  isOffDisk = false;    // a valid run on the volume that this disk doesn't have all of
         std::string           name;
     };
 
@@ -177,6 +181,9 @@ private:
     void  ReadDirectory (vector<Byte> & outDirectory) const;
     void  ReadBlock     (int block, std::span<Byte> outBytes) const;
     void  ReadEntries   (const vector<Byte> & directory, vector<RawEntry> & outEntries, vector<std::string> & outDamage) const;
+
+    //  Whether every entry is valid and has all its blocks on this disk.
+    static bool  IsWhole (const vector<RawEntry> & entries, const vector<std::string> & damage);
 
     //  Only the slots up to `previousCount` are cleared past the last entry.
     static void  WriteDirectory (vector<Byte> & buffer, vector<Byte> & directory, const vector<RawEntry> & entries, int previousCount);

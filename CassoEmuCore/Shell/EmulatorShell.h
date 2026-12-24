@@ -942,6 +942,10 @@ private:
     HINSTANCE  m_hInstance             = nullptr;
     HWND       m_hwnd                  = nullptr;
 
+    // Whether OnModalLoopTick can draw: from the end of InitializeUiShell until
+    // the window is destroyed. A dialog can open before and after that.
+    bool       m_canDrawFrames         = false;
+
     // Authoritative per-window DPI scaler. Mirrors the one inside
     // DxuiHwndSource; updated from OnDpiChanged and seeded after
     // m_host->Create() returns. The chrome-band dock scales its band

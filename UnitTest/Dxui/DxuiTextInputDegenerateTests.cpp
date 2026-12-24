@@ -155,4 +155,31 @@ public:
         Assert::IsTrue (sawPlaceholder);
         Assert::IsTrue (sawClip);
     }
+
+
+    TEST_METHOD (Selection_IsDrawnOnlyWithTheFocus)
+    {
+        DxuiTextInput          input;
+        MockDxuiPainter        painter;
+        MockDxuiTextRenderer   focused;
+        MockDxuiTextRenderer   unfocused;
+
+        auto  countFills = [] (const MockDxuiTextRenderer & text)
+        {
+            return std::count_if (text.Calls().begin(), text.Calls().end(),
+                                  [] (const RecordedTextCall & call) { return call.kind == RecordedTextKind::FillRect; });
+        };
+
+        input.SetRect       (MakeRect (0, 0, 200, 38));
+        input.SetText       (L"18");
+        input.SetFocused    (true);
+        input.InvokeCommand (DxuiStandardCommand::SelectAll);
+        input.Paint         (painter, focused);
+
+        input.SetFocused    (false);
+        input.Paint         (painter, unfocused);
+
+        Assert::IsTrue (countFills (focused) > countFills (unfocused));
+        Assert::IsTrue (countFills (unfocused) == 0);
+    }
 };
