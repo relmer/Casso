@@ -5,6 +5,7 @@
 #include "Devices/Disk/ExternalChangePolicy.h"
 #include "Devices/Disk/IDiskIoQueue.h"
 #include "Devices/Disk/Store/BayFileAccess.h"
+#include "Devices/Disk/Store/BayPolicy.h"
 #include "Devices/Disk/Store/BayQuestionPoster.h"
 #include "Devices/Disk/Store/DiskBayTable.h"
 #include "Devices/Disk/Store/DiskFileOps.h"
@@ -37,15 +38,20 @@ void ExternalChangeActions::ResolvePendingChange (int slot, int drive, uint64_t 
 {
     ASSERT_THREAD_OWNERSHIP (m_bays.GetOwnership());
 
+
+
     if (!DiskBayTable::IsValidBay (slot, drive))
     {
         return;
     }
 
     {
-        Entry        & entry    = m_bays.GetBay (slot, drive);
-        uint64_t       imageId  = (entry.image != nullptr) ? entry.image->GetImageId() : 0;
-        BayQuestion    question = entry.sharedState.GetQuestion();
+        Entry         & entry     = m_bays.GetBay (slot, drive);
+        uint64_t        imageId   = (entry.image != nullptr) ? entry.image->GetImageId() : 0;
+        BayQuestion     question  = entry.sharedState.GetQuestion();
+        bool            hasNoPath = chosen == ChangeAction::PreserveCopy && savePath.empty();
+        BaySituation    situation = MakeAnswer (entry, question, hasNoPath ? ChangeAction::Ignore : chosen);
+        BayStep         step      = BayStep::Done;
 
 
 
@@ -59,13 +65,15 @@ void ExternalChangeActions::ResolvePendingChange (int slot, int drive, uint64_t 
             return;
         }
 
-        if (IsInsert (chosen) && m_flusher.IsSaving (imageId))
+        situation.isBusy = m_flusher.IsSaving (imageId);
+        step             = BayPolicy::Decide (situation);
+
+        if (step == BayStep::Wait)
         {
             m_flusher.RunAfterSaves (imageId, [this, slot, drive, questionId, chosen, savePath]
             {
                 ResolvePendingChange (slot, drive, questionId, chosen, savePath);
             });
-
             return;
         }
 
@@ -76,27 +84,58 @@ void ExternalChangeActions::ResolvePendingChange (int slot, int drive, uint64_t 
             return;
         }
 
-        if (question.kind == QuestionKind::SaveFailure)
+        if (question.kind == QuestionKind::Version)
         {
-            ResolveConflictAnswer (slot, drive, entry, question, chosen, savePath);
-            return;
-        }
+            if (IsInsert (chosen))
+            {
+                m_flusher.DeferSaves (imageId);
+            }
 
-        if (question.kind == QuestionKind::LostFile)
+            ReadForAnswer (entry, chosen);
+        }
+        else if (step == BayStep::SaveCopy)
         {
-            ResolveLostFileAnswer (slot, drive, entry, question, chosen, savePath);
-            return;
+            SaveForAnswer (entry, question, savePath);
         }
-
-        if (IsInsert (chosen))
+        else
         {
-            m_flusher.DeferSaves (imageId);
+            FinishSaveAnswer (entry, question, step, S_OK, string());
         }
-
-        ReadForAnswer (entry, chosen);
     }
 
     return;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ExternalChangeActions::MakeAnswer
+//
+//  The bay's side of BayPolicy's situation for an answer. The file's side is
+//  known only after a read of it.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+BaySituation ExternalChangeActions::MakeAnswer (const Entry & entry, const BayQuestion & question, ChangeAction chosen)
+{
+    BaySituation  situation;
+
+
+
+    situation.event          = BayEvent::Answer;
+    situation.file           = BayFile::Changed;
+    situation.question       = question.kind;
+    situation.isEjecting     = question.isEjecting;
+    situation.isEjectStarted = entry.isEjecting;
+    situation.answer         = chosen;
+    situation.isDirty        = entry.image != nullptr && entry.image->IsDirty();
+    situation.hasCopy        = entry.sharedState.IsPreservedWritten();
+    situation.isOnlyInMemory = DiskFlusher::GetMemoryOnly (entry) != MemoryOnly::No;
+
+    return situation;
 }
 
 
@@ -170,34 +209,42 @@ void ExternalChangeActions::ReadForAnswer (Entry & entry, ChangeAction chosen)
 
 void ExternalChangeActions::ApplyAnswer (const AnswerJob & job)
 {
-    Entry         * entry     = m_bays.FindBay (job.slot, job.drive, job.imageId);
-    ChangeAction    action    = job.chosen;
-    bool            isUnsaved = false;
+    Entry  * entry = m_bays.FindBay (job.slot, job.drive, job.imageId);
+    BayStep  step  = BayStep::Done;
 
 
 
-    //  Answering "take it up" about a file that has since gone is not the
-    //  same question any more.
-    if (FAILED (job.hrRead) && action != ChangeAction::Ignore)
+    if (entry != nullptr)
     {
-        action = ChangeAction::Deleted;
+        BayQuestion   question;
+        BaySituation  situation;
+
+
+
+        if (IsInsert (job.chosen) && SUCCEEDED (job.hrRead))
+        {
+            entry->image->CommitPendingWrite();
+        }
+
+        question.kind  = QuestionKind::Version;
+        situation      = MakeAnswer (*entry, question, job.chosen);
+        situation.file = FAILED (job.hrRead) ? BayFile::Gone : BayFile::Changed;
+        step           = BayPolicy::Decide (situation);
     }
 
-    if (entry != nullptr && IsInsert (action))
-    {
-        entry->image->CommitPendingWrite();
-        isUnsaved = entry->image->IsDirty();
-    }
-
-    if (isUnsaved && !entry->isEjecting)
+    if (IsInsert (job.chosen) && step == BayStep::SaveCopy)
     {
         CopyBeforeInsert (*entry, job.chosen);
     }
     else
     {
-        if (entry != nullptr && !isUnsaved)
+        if (step != BayStep::Done)
         {
-            CarryOutAnswer (job, action);
+            CarryOutAnswer (job, (step == BayStep::AskLostFile) ? ChangeAction::Deleted : job.chosen);
+        }
+        else if (entry != nullptr && !IsInsert (job.chosen))
+        {
+            CarryOutAnswer (job, ChangeAction::Ignore);
         }
 
         if (IsInsert (job.chosen))
@@ -311,33 +358,43 @@ void ExternalChangeActions::FinishInsertCopy (int slot, int drive, uint64_t imag
     Entry  * entry     = m_bays.FindBay (slot, drive, imageId);
     bool     isCopied  = SUCCEEDED (result.hrPreserve);
     bool     isReading = false;
+    BayStep  step      = BayStep::Done;
 
 
 
     if (entry != nullptr)
     {
+        BayQuestion   question;
+        BaySituation  situation;
+
+
+
         entry->sharedState.SetPreservedPath (result.preservedPath);
-    }
 
-    if (entry != nullptr && isCopied)
-    {
-        entry->sharedState.SetPreservedWritten (true);
-        entry->sharedState.SetCopyUnreported   (true);
-
-        isReading = !entry->isEjecting;
-    }
-    else if (entry != nullptr)
-    {
-        m_driveBlock.PutBackInDrive (slot, drive);
-
-        if (!entry->isEjecting)
+        if (isCopied)
         {
-            FinishAction (slot, drive, *entry, result);
+            entry->sharedState.SetPreservedWritten (true);
+            entry->sharedState.SetCopyUnreported   (true);
         }
+        else
+        {
+            m_driveBlock.PutBackInDrive (slot, drive);
+        }
+
+        question.kind  = QuestionKind::Version;
+        situation      = MakeAnswer (*entry, question, result.action);
+        situation.save = isCopied ? SaveResult::Saved : SaveResult::Failed;
+        step           = BayPolicy::Decide (situation);
+        isReading      = isCopied && step != BayStep::Done;
     }
     else if (isCopied && !hasEarlierCopy)
     {
         m_flusher.ReportMovedCopy (slot, drive, result.original, result.preservedPath, imageId);
+    }
+
+    if (step == BayStep::AskWhereToSave)
+    {
+        FinishAction (slot, drive, *entry, result);
     }
 
     if (isReading)
@@ -356,40 +413,37 @@ void ExternalChangeActions::FinishInsertCopy (int slot, int drive, uint64_t imag
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  ExternalChangeActions::ResolveConflictAnswer
+//  ExternalChangeActions::SaveForAnswer
 //
-//  "Save as..." after a copy could not be written where this store
-//  chose. The disk stays in the drive and the bay moves onto the file
-//  the user picked, which is the same outcome as keeping it -- only the
-//  folder is theirs rather than ours. Finishing an eject, a disk whose
-//  format cannot store its writes is saved as WOZ instead.
+//  "Save as..." for a save that failed or for a file that is gone: the image
+//  is serialized here and committed on the I/O queue. An answer that finishes
+//  an eject saves a disk whose format can't store its writes as WOZ.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void ExternalChangeActions::ResolveConflictAnswer (int slot, int drive, Entry & entry, const BayQuestion & question, ChangeAction chosen, const string & savePath)
+void ExternalChangeActions::SaveForAnswer (Entry & entry, const BayQuestion & question, const string & savePath)
 {
+    int       slot    = entry.slot;
+    int       drive   = entry.drive;
     uint64_t  imageId = entry.image->GetImageId();
 
 
 
-    if (chosen == ChangeAction::PreserveCopy && !savePath.empty())
+    m_flusher.SaveAnswerCopy (entry, savePath, question.isEjecting, [this, slot, drive, imageId, question] (HRESULT hr, const string & written)
     {
-        m_flusher.SaveAnswerCopy (entry, savePath, question.isEjecting, [this, slot, drive, imageId, question] (HRESULT hr, const string & written)
+        Entry         * bay = m_bays.FindBay (slot, drive, imageId);
+        BaySituation    situation;
+
+
+
+        if (bay != nullptr)
         {
-            Entry  * bay = m_bays.FindBay (slot, drive, imageId);
+            situation      = MakeAnswer (*bay, question, ChangeAction::PreserveCopy);
+            situation.save = FAILED (hr) ? SaveResult::Failed : SaveResult::Saved;
 
-
-
-            if (bay != nullptr)
-            {
-                FinishConflictAnswer (slot, drive, *bay, question, hr, written);
-            }
-        });
-
-        return;
-    }
-
-    FinishConflictAnswer (slot, drive, entry, question, S_OK, string());
+            FinishSaveAnswer (*bay, question, BayPolicy::Decide (situation), hr, written);
+        }
+    });
 }
 
 
@@ -398,188 +452,71 @@ void ExternalChangeActions::ResolveConflictAnswer (int slot, int drive, Entry & 
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  ExternalChangeActions::FinishConflictAnswer
+//  ExternalChangeActions::FinishSaveAnswer
 //
-//  After the answer's copy, or at once when there was nothing to write:
-//  after a failed copy the question is put again, and otherwise the pending
-//  change is dropped and an eject that raised the question finishes.
+//  The end of an answer about where to save a disk, after its copy or at once
+//  when there is none. The bay is on the copy already.
+//
+//  After a failed copy the disk is in the drive with its writes, and the
+//  question is put again in the terms of the first. Its answer is then read as
+//  an answer to the same question.
+//
+//  A discard drops the writes ahead of the eject, whose save would otherwise
+//  raise the same question.
+//
+//  With any other answer the disk stays in the drive. The reserved path was for
+//  the question, so it is released.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void ExternalChangeActions::FinishConflictAnswer (int slot, int drive, Entry & entry, const BayQuestion & question, HRESULT hr, const string & written)
+void ExternalChangeActions::FinishSaveAnswer (Entry & entry, const BayQuestion & question, BayStep step, HRESULT hr, const string & written)
 {
-    if (FAILED (hr))
-    {
-        //  There is nowhere to put it. The disk is untouched, and the
-        //  question is put again rather than dropped, in the terms of the
-        //  first.
-        entry.sharedState.GetQuestion() = BayQuestion();
+    MountedImageState  & state   = entry.sharedState;
+    int                  slot    = entry.slot;
+    int                  drive   = entry.drive;
+    bool                 isLost  = question.kind == QuestionKind::LostFile;
 
-        (void) m_questions.TryAskWhereToSave (entry, written, hr, question.cause, question.isEjecting);
-        return;
-    }
 
-    if (written.empty() && question.isEjecting)
-    {
-        //  THE USER CHOSE TO LET IT GO, so the dirty bit goes with it.
-        //  Left standing, the eject below would find the same collision
-        //  and put the same question up again, and the disk they just
-        //  discarded would be undiscardable.
-        entry.image->ClearDirty();
-        entry.sharedState.SetOnlyInMemory (false);
-    }
 
-    entry.sharedState.ClearPending();
-
-    //  Dismissed rather than answered, so the name this store had
-    //  picked goes back with the question that offered it.
-    entry.sharedState.ReleaseUnwrittenReservation();
-
-    //  The eject that raised this question, now that it has an answer.
-    //  Either answer leaves nothing for the flush inside it to do: the
-    //  copy landed and cleared the dirty bit, or the discard did.
+    //  Another question can be up by the end of the copy.
     if (question.isEjecting)
     {
-        entry.sharedState.GetQuestion() = BayQuestion();
-
-        m_lifecycle.Eject (slot, drive, nullptr);
+        state.GetQuestion() = BayQuestion();
     }
 
-    return;
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  ExternalChangeActions::ResolveLostFileAnswer
-//
-//  An answer about a file that has gone is being given to a question
-//  that no longer applies. Saving what is held and emptying the drive
-//  is the only thing still on offer.
-//
-//  THE SAVE HAPPENS BEFORE THE EJECT, always. The eject is what
-//  discards the in-memory disk, so a failure between the two must
-//  leave the disk in the drive rather than gone from both places.
-//
-//  After a failed save the question has a "Dismiss" answer. The disk is then
-//  in its drive, only in memory, and an eject, an insert, a machine switch, a
-//  state load or a quit saves it first.
-//
-////////////////////////////////////////////////////////////////////////////////
-
-void ExternalChangeActions::ResolveLostFileAnswer (int slot, int drive, Entry & entry, const BayQuestion & question, ChangeAction chosen, const string & savePath)
-{
-    if (chosen == ChangeAction::PreserveCopy && !savePath.empty())
+    if (step == BayStep::AskWhereToSave)
     {
-        SaveLostFileCopy (slot, drive, entry, question.loss, savePath);
-        return;
+        state.GetQuestion() = BayQuestion();
+        (void) m_questions.TryAskWhereToSave (entry, written, hr, question.cause, question.isEjecting);
     }
-
-    if (chosen == ChangeAction::Ignore)
+    else if (step == BayStep::AskLostFile)
     {
-        entry.sharedState.ReleaseUnwrittenReservation();
-        return;
+        (void) m_questions.TryAskLostFileAgain (entry, question.loss, written, hr);
     }
-
-    //  Nothing was saved, so there is nothing to point at.
-    //
-    //  THE SHELL CAN ONLY SEND BACK AN ANSWER THE PROMPT OFFERED, so any
-    //  other value is a coding error rather than a user choice -- and
-    //  one that would empty the drive of a disk existing nowhere else.
-    //  The disk stays put rather than paying for the mistake.
-    ASSERT (chosen == ChangeAction::Discard);
-
-    if (chosen != ChangeAction::Discard)
+    else if (step == BayStep::DiscardAndEject && isLost)
     {
-        return;
+        m_lifecycle.EjectLostImage (slot, drive);
     }
-
-    m_lifecycle.EjectLostImage (slot, drive);
-
-    return;
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  ExternalChangeActions::SaveLostFileCopy
-//
-//  The Save as answer about a lost file: the image is serialized here and
-//  committed on the I/O queue. In the completion, a save the user asked for
-//  and did not get is not followed by throwing the only copy away -- the
-//  lost-file question is put again, so its answer is read as one.
-//
-//  THE DISK STAYS IN THE DRIVE, ON THE FILE THE USER PICKED. Serialize writes
-//  a whole image, not a fragment, so the drive now has somewhere to live --
-//  and emptying it would mean handing back a complete disk and then making
-//  the user go and find it. Keeping a version during a conflict works this
-//  way too, and one act should not have two outcomes.
-//
-////////////////////////////////////////////////////////////////////////////////
-
-void ExternalChangeActions::SaveLostFileCopy (int slot, int drive, Entry & entry, ChangeAction loss, const string & savePath)
-{
-    struct CopyJob
+    else
     {
-        vector<Byte>       bytes;
-        vector<uint64_t>   generations;
-        HRESULT            hr = S_OK;
-        ImageIdentity      after;
-    };
-
-    shared_ptr<CopyJob>  job     = std::make_shared<CopyJob>();
-    DiskFileOps          ops     = m_files.GetFileOps();
-    uint64_t             imageId = entry.image->GetImageId();
-
-
-
-    job->hr          = entry.image->Serialize (job->bytes);
-    job->generations = entry.image->GetTrackGenerations();
-
-    m_hooks.ioQueue->Post ([job, ops, savePath]
-    {
-        if (SUCCEEDED (job->hr))
+        if (step == BayStep::DiscardAndEject)
         {
-            job->hr = ops.Commit (savePath, job->bytes, CommitMode::Replace);
+            entry.image->ClearDirty();
+            state.SetOnlyInMemory (false);
         }
 
-        if (SUCCEEDED (job->hr))
+        if (!isLost)
         {
-            job->after = ops.ReadIdentity (savePath);
-        }
-    },
-    [this, job, slot, drive, imageId, loss, savePath]
-    {
-        Entry    & bay       = m_bays.GetBay (slot, drive);
-        HRESULT    hrRepoint = S_OK;
-
-
-
-        if (!bay.mounted || bay.image == nullptr || bay.image->GetImageId() != imageId)
-        {
-            return;
+            state.ClearPending();
         }
 
-        if (FAILED (job->hr))
-        {
-            (void) m_questions.TryAskLostFileAgain (bay, loss, savePath, job->hr);
-            return;
-        }
+        state.ReleaseUnwrittenReservation();
 
-        if (bay.image->GetTrackGenerations() == job->generations)
+        if (step == BayStep::DiscardAndEject || step == BayStep::MoveToCopyAndEject)
         {
-            bay.image->MarkSaved (job->bytes);
+            m_lifecycle.Eject (slot, drive, nullptr);
         }
-
-        hrRepoint = m_repoint.RepointBayToFile (slot, drive, savePath, job->after);
-        IGNORE_RETURN_VALUE (hrRepoint, S_OK);
-    });
+    }
 }
 
 
@@ -689,6 +626,7 @@ void ExternalChangeActions::StartKeep (int slot, int drive, uint64_t imageId, co
     DiskFileOps                  ops       = m_files.GetFileOps();
     shared_ptr<ImageIdentity>    identity  = std::make_shared<ImageIdentity>();
     shared_ptr<bool>             isThere   = std::make_shared<bool> (false);
+    BayQuestion                  question;
     string                       path;
     bool                         isWritten = false;
 
@@ -701,8 +639,9 @@ void ExternalChangeActions::StartKeep (int slot, int drive, uint64_t imageId, co
 
     entry->image->CommitPendingWrite();
 
-    path      = entry->sharedState.GetPreservedPath();
-    isWritten = entry->sharedState.IsPreservedWritten() && !entry->image->IsDirty();
+    question.kind = QuestionKind::Version;
+    path          = entry->sharedState.GetPreservedPath();
+    isWritten     = BayPolicy::Decide (MakeAnswer (*entry, question, result.action)) == BayStep::MoveToCopy;
 
     m_flusher.DeferSaves (imageId);
 
@@ -854,6 +793,35 @@ void ExternalChangeActions::AskAboutLostFile (Entry & entry, ChangeAction loss, 
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  ExternalChangeActions::DecideAfterAction
+//
+//  Whether an action that is over leads to a question: about a copy that
+//  could not be written, or about a file that is gone or can't be loaded.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+BayStep ExternalChangeActions::DecideAfterAction (const ActionResult & result)
+{
+    BaySituation  situation;
+
+
+
+    situation.event = BayEvent::ChangeFound;
+    situation.save  = FAILED (result.hrPreserve)                ? SaveResult::Failed : SaveResult::NotTried;
+    situation.file  = result.action == ChangeAction::Deleted    ? BayFile::Gone
+                    : result.action == ChangeAction::Unusable   ? BayFile::Unusable
+                    : FAILED (result.hrPreserve)                ? BayFile::Changed
+                                                                : BayFile::Same;
+
+    return BayPolicy::Decide (situation);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  ExternalChangeActions::FinishAction
 //
 //  The bay's record of the change, the restart, and the question or the report.
@@ -869,8 +837,9 @@ void ExternalChangeActions::AskAboutLostFile (Entry & entry, ChangeAction loss, 
 
 void ExternalChangeActions::FinishAction (int slot, int drive, Entry & entry, ActionResult result)
 {
-    bool              isPreserveFailed = FAILED (result.hrPreserve);
-    bool              isLost           = ExternalChangePolicy::IsFileLost (result.action) && m_hooks.askSink;
+    BayStep           step             = DecideAfterAction (result);
+    bool              isPreserveFailed = step == BayStep::AskWhereToSave;
+    bool              isLost           = step == BayStep::AskLostFile && m_hooks.askSink;
     bool              isReloadReported = result.isTakenUp && !entry.isEjecting;
     SaveFailureCause  cause            = SaveFailureCause::ExternalChange;
     bool              isCopyCurrent    = entry.sharedState.IsPreservedWritten() && entry.image != nullptr && !entry.image->IsDirty();

@@ -10,8 +10,11 @@ class  BayFileAccess;
 class  BayQuestionPoster;
 class  DiskBayTable;
 class  DiskFlusher;
+struct BaySituation;
 struct DiskBay;
 struct DiskStoreHooks;
+
+enum class BayStep;
 
 
 
@@ -21,9 +24,8 @@ struct DiskStoreHooks;
 //
 //  ExternalChangeActions
 //
-//  Applies a ChangeAction to a bay whose file changed outside Casso. The
-//  action comes from ExternalChangePolicy or from the user's answer to a
-//  prompt.
+//  Applies a ChangeAction to a bay whose file changed outside Casso. BayPolicy
+//  picks the action, or the user does in answer to a prompt.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -95,15 +97,17 @@ private:
         ImageIdentity  current;
     };
 
-    //  ResolvePendingChange's answers: to a conflict whose copy could not be
-    //  written, and to a question about a file that is gone; and their steps
-    //  after the file work: the read an answer is about, the conflict answer
-    //  after its copy, and the lost file's copy.
-    void  ResolveConflictAnswer (int slot, int drive, Entry & entry, const BayQuestion & question, ChangeAction chosen, const string & savePath);
-    void  ResolveLostFileAnswer (int slot, int drive, Entry & entry, const BayQuestion & question, ChangeAction chosen, const string & savePath);
+    //  BayPolicy's situation for an answer to `question` about the bay.
+    static BaySituation  MakeAnswer (const Entry & entry, const BayQuestion & question, ChangeAction chosen);
+
+    //  An answer about where to save a disk: its copy, and the end of the
+    //  answer.
+    void  SaveForAnswer         (Entry & entry, const BayQuestion & question, const string & savePath);
+    void  FinishSaveAnswer      (Entry & entry, const BayQuestion & question, BayStep step, HRESULT hr, const string & written);
+
+    //  An answer about which version to use: a read of the file, and its
+    //  completion below.
     void  ReadForAnswer         (Entry & entry, ChangeAction chosen);
-    void  FinishConflictAnswer  (int slot, int drive, Entry & entry, const BayQuestion & question, HRESULT hr, const string & written);
-    void  SaveLostFileCopy      (int slot, int drive, Entry & entry, ChangeAction loss, const string & savePath);
 
     //  Whether an answer replaces the disk in the drive with the changed file.
     static bool  IsInsert       (ChangeAction chosen);
@@ -123,6 +127,9 @@ private:
                                  const string & path, const ImageIdentity & identity);
     void  AskAboutLostFile      (Entry & entry, ChangeAction loss, bool isCopyCurrent);
     void  FinishAction          (int slot, int drive, Entry & entry, ActionResult result);
+
+    //  The question an action that is over leads to, if any.
+    static BayStep  DecideAfterAction (const ActionResult & result);
 
     DiskBayTable          & m_bays;
     const DiskStoreHooks  & m_hooks;
