@@ -436,10 +436,11 @@ Error:
 //
 //  Writes the copy for a Save as answer. A native copy moves the bay
 //  onto the new file, the same outcome as keeping the disk in any other
-//  question. Finishing an eject, an image that does not serialize natively is
-//  written as WOZ, with the bay on its file, and becomes the recovery copy,
-//  marked as reported. The commit runs on the I/O queue, and done receives
-//  the file written or attempted.
+//  question. An image that does not serialize natively is written as WOZ. Then
+//  the disk is a WOZ and the bay moves onto the file too, except that finishing
+//  an eject the bay stays on its file, and the WOZ becomes the recovery copy,
+//  marked as reported. The commit runs on the I/O queue, and done receives the
+//  file written or attempted.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -469,7 +470,7 @@ void DiskFlusher::SaveAnswerCopy (Entry & entry, const string & savePath, bool i
     job->generations = entry.image->GetTrackGenerations();
     job->outPath     = savePath;
     job->hr          = entry.image->Serialize (job->bytes);
-    job->isWoz       = FAILED (job->hr) && isEjecting;
+    job->isWoz       = FAILED (job->hr);
 
     if (job->isWoz)
     {
@@ -493,20 +494,25 @@ void DiskFlusher::SaveAnswerCopy (Entry & entry, const string & savePath, bool i
                 job->after = ops.ReadIdentity (job->outPath);
             }
         },
-        [this, job, done]
+        [this, job, isEjecting, done]
         {
             Entry    * bay       = m_bays.FindBay (job->slot, job->drive, job->imageId);
             HRESULT    hrRepoint = S_OK;
 
 
 
-            if (bay != nullptr && SUCCEEDED (job->hr) && job->isWoz)
+            if (bay != nullptr && SUCCEEDED (job->hr) && job->isWoz && isEjecting)
             {
                 bay->sharedState.SetRecovery (job->outPath, job->imageId, job->generations, job->after);
                 bay->sharedState.MarkSaveFailureReported (job->outPath);
             }
             else if (bay != nullptr && SUCCEEDED (job->hr))
             {
+                if (job->isWoz)
+                {
+                    bay->image->ConvertToWoz();
+                }
+
                 ApplyWritten (*bay->image, job->bytes, job->generations);
                 NoteWritten  (job->imageId, job->generations);
 
@@ -1218,12 +1224,16 @@ bool DiskFlusher::IsFileReadOnly (const Entry & entry)
 //  A disk whose file is read-only, or has writes from later in the machine's
 //  history, goes to a new file instead, and the bay moves there with it.
 //
+//  A disk that became a WOZ in a copy is not written to a file of its former
+//  format, which the bay can be on until a question about the file is answered.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 void DiskFlusher::StartSave (Entry & entry, FlushMoment moment, SaveDone done)
 {
-    shared_ptr<SaveJob>  job = std::make_shared<SaveJob>();
-    DiskFileOps          ops = m_files.GetFileOps();
+    shared_ptr<SaveJob>  job         = std::make_shared<SaveJob>();
+    DiskFileOps          ops         = m_files.GetFileOps();
+    bool                 isConverted = entry.image->GetSourceFormat() == DiskFormat::Woz && entry.format != DiskFormat::Woz;
 
 
 
@@ -1249,7 +1259,7 @@ void DiskFlusher::StartSave (Entry & entry, FlushMoment moment, SaveDone done)
     else
     {
         job->hasTarget   = m_hooks.flushSink || !entry.path.empty();
-        job->hrSerialize = entry.image->Serialize (job->bytes);
+        job->hrSerialize = isConverted ? E_FAIL : entry.image->Serialize (job->bytes);
         job->generations = entry.image->GetTrackGenerations();
 
         if (FAILED (job->hrSerialize))
@@ -1488,6 +1498,10 @@ void DiskFlusher::PreserveAfterChange (Entry & entry, const shared_ptr<SaveJob> 
     if (isCaptured)
     {
         WriteDiskCopy (entry, preservedPath, job->bytes, job->generations, finish);
+    }
+    else if (IsCaptureUsed (*job) && SUCCEEDED (job->hrWoz) && !job->generations.empty())
+    {
+        WriteWozVersion (entry, job->hrWoz, job->wozBytes, job->generations, finish);
     }
     else
     {
@@ -2299,7 +2313,12 @@ void DiskFlusher::SaveLoadedImage (Entry & entry, const string & path, CopyDone 
 
 
 
-    if (FAILED (hr))
+    if (FAILED (hr) && entry.image != nullptr)
+    {
+        hr = WozLoader::Serialize (*entry.image, bytes);
+        WriteWozVersion (entry, hr, bytes, entry.image->GetTrackGenerations(), std::move (done));
+    }
+    else if (FAILED (hr))
     {
         if (done)
         {
@@ -2373,6 +2392,50 @@ void DiskFlusher::WriteDiskCopy (Entry & entry, const string & path, const vecto
         if (done)
         {
             done (*hrWrite, *target, *identity);
+        }
+    });
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DiskFlusher::WriteWozVersion
+//
+//  The copy of a disk its format can't store, in the recovery copy beside its
+//  file. The bay moves onto the copy or its disk is replaced, so the disk
+//  becomes a WOZ. The next save would fail in the format it had.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DiskFlusher::WriteWozVersion (Entry & entry, HRESULT hrWoz, const vector<Byte> & wozBytes, const vector<uint64_t> & generations, CopyDone done)
+{
+    shared_ptr<vector<Byte>>  bytes   = std::make_shared<vector<Byte>> (wozBytes);
+    int                       slot    = entry.slot;
+    int                       drive   = entry.drive;
+    uint64_t                  imageId = entry.image->GetImageId();
+
+
+
+    WriteRecovery (entry, hrWoz, wozBytes, generations, [this, bytes, slot, drive, imageId, generations, done] (HRESULT hr, const string & path)
+    {
+        Entry          * bay = m_bays.FindBay (slot, drive, imageId);
+        ImageIdentity    identity;
+
+
+
+        if (bay != nullptr && SUCCEEDED (hr))
+        {
+            identity = bay->sharedState.GetRecoveryIdentity();
+            bay->image->ConvertToWoz();
+            ApplyWritten (*bay->image, *bytes, generations);
+        }
+
+        if (done)
+        {
+            done (hr, path, identity);
         }
     });
 }

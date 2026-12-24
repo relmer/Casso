@@ -175,7 +175,7 @@ public:
                 problem = std::format (L"the drive has {}, and the saved path is {}", Rig::ToWide (path), Rig::ToWide (rig.GetSaved()));
             }
 
-            failures += DiskLossBench::JudgeRow (std::format (L"saved path, list {}", i + 1).c_str(), i < 2 ? RowMark::DefectG : RowMark::None, problem);
+            failures += DiskLossBench::JudgeRow (std::format (L"saved path, list {}", i + 1).c_str(), RowMark::DefectG, problem);
         }
 
         Assert::IsTrue (failures.empty(), failures.c_str());

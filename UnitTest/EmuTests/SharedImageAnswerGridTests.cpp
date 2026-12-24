@@ -133,21 +133,15 @@ public:
 
 
 
-    static RowMark GetMark (Question question, const State & state, BenchStep event, BenchStep answer)
+    static RowMark GetMark (Question question, BenchStep event)
     {
-        bool     isHalfTrack = state.disk == BenchDisk::Dsk && state.write == HalfTrackWrite;
-        bool     isSaveAs    = question == Question::LostFile && (answer == SaveAs || event == InsertOther);
-        RowMark  mark        = RowMark::None;
+        RowMark  mark = RowMark::None;
 
 
 
         if (question == Question::InsertFailed && event != Eject)
         {
             mark = RowMark::Owner;
-        }
-        else if (isHalfTrack && (question == Question::Version || isSaveAs))
-        {
-            mark = RowMark::HalfTrack;
         }
 
         return mark;
@@ -193,7 +187,7 @@ public:
                 row.drive     = GetDrive (question, event, answer);
                 row.questions = 1;
 
-                row.mark      = GetMark (question, state, event, answer);
+                row.mark      = GetMark (question, event);
                 row.steps.push_back (event == Write ? state.later : event);
                 row.steps.push_back (answer);
                 row.steps.push_back (EndWrite);

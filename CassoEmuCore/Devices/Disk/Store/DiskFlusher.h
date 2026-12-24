@@ -254,9 +254,8 @@ public:
     HRESULT  WriteWozCopy         (Entry & entry, const string & path, string & outPath);
 
     //  A Save as answer: a native copy at `savePath`, with the bay moved onto
-    //  it, or, finishing an eject, a WOZ copy when the image does not
-    //  serialize natively. The path passed to done is the file written or
-    //  attempted.
+    //  it, or a WOZ copy when the image does not serialize natively. The path
+    //  passed to done is the file written or attempted.
     void     SaveAnswerCopy       (Entry & entry, const string & savePath, bool isEjecting, PathDone done);
 
     //  Preserves an image that could not be serialized to its file's format,
@@ -274,6 +273,8 @@ public:
     //
     //  SERIALIZED FROM THE MOUNTED IMAGE rather than copied from the file: the
     //  point of preserving it is that the file no longer contains this version.
+    //  A disk its format can't store goes to a .recovered.woz instead of
+    //  `path`, and the disk is a WOZ from then on.
     void     SaveLoadedImage      (Entry & entry, const string & path, CopyDone done);
 
     //  A preserved-copy path nothing is at yet.
@@ -440,6 +441,8 @@ private:
                                         const vector<uint64_t> & generations, CopyDone done);
     void           WriteRecovery       (Entry & entry, HRESULT hrWoz, const vector<Byte> & wozBytes,
                                         const vector<uint64_t> & generations, PathDone done);
+    void           WriteWozVersion     (Entry & entry, HRESULT hrWoz, const vector<Byte> & wozBytes,
+                                        const vector<uint64_t> & generations, CopyDone done);
 
     //  The notice after a failed save of a disk that is only in memory.
     static wstring FormatOnlyInMemory  (const string & path, MemoryOnly memory, FlushMoment moment);

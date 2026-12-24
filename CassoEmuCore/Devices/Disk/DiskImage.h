@@ -202,6 +202,10 @@ public:
     //  tracks from the file as it was at mount.
     void             MarkSaved           (const vector<Byte> & savedBytes);
 
+    //  Makes this a WOZ disk, for one whose format can't store its tracks. The
+    //  tracks are as they were.
+    void             ConvertToWoz        ();
+
     //  A save wrote an earlier or later version of the disk than the image has,
     //  so GetSourceBytes isn't the file until the next MarkSaved.
     void             SetSourceOutdated   () { m_isSourceCurrent = false; }

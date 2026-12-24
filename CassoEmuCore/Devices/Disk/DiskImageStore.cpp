@@ -1051,6 +1051,12 @@ HRESULT DiskImageStore::RepointBayToFile (int slot, int drive, const string & ne
 
         entry.path = m_files.GetFileOps().GetFullPath (newPath);
 
+        //  A disk its last file's format couldn't store is a WOZ in a .woz.
+        if (entry.image->GetSourceFormat() == DiskFormat::Woz)
+        {
+            entry.format = DiskFormat::Woz;
+        }
+
         //  A fresh identity for the new file, and nothing pending against the
         //  old one. Mount is what records both.
         entry.sharedState.Mount (identity);

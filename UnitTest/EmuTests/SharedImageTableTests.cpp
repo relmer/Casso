@@ -209,12 +209,12 @@ public:
     {
         DiskLossBench::RunRows (
         {
-            { L"outside change, motor stop",     kDsk, { HalfTrackWrite, ChangeFile, MotorStop, Eject },               kEmpty,   1, RowMark::HalfTrack },
-            { L"outside change, eject",          kDsk, { HalfTrackWrite, ChangeFile, Eject },                          kEmpty,   0, RowMark::HalfTrack },
+            { L"outside change, motor stop",     kDsk, { HalfTrackWrite, ChangeFile, MotorStop, Eject },               kEmpty,   1 },
+            { L"outside change, eject",          kDsk, { HalfTrackWrite, ChangeFile, Eject },                          kEmpty,   0 },
             { L"outside change, pickup, insert", kDsk, { HalfTrackWrite, ChangeFile, Settle, Insert },                 kOutside, 1 },
             { L"outside change, pickup, keep",   kDsk, { HalfTrackWrite, ChangeFile, Settle, Keep, Eject },            kEmpty,   1 },
-            { L"change, write, insert",          kDsk, { ChangeFile, Settle, HalfTrackWrite, Insert },                 kOutside, 1, RowMark::HalfTrack },
-            { L"change, write, keep",            kDsk, { ChangeFile, Settle, HalfTrackWrite, MotorStop, Keep, Eject }, kEmpty,   1, RowMark::HalfTrack },
+            { L"change, write, insert",          kDsk, { ChangeFile, Settle, HalfTrackWrite, Insert },                 kOutside, 1 },
+            { L"change, write, keep",            kDsk, { ChangeFile, Settle, HalfTrackWrite, MotorStop, Keep, Eject }, kEmpty,   1 },
         });
     }
 
@@ -225,10 +225,48 @@ public:
         DiskLossBench::RunRows (
         {
             { L"save as after a failed copy",
-              kDsk, { HalfTrackWrite, ChangeFile, CopiesFail, MotorStop, CopiesWork, SaveAs, Eject },                  kEmpty,   1, RowMark::HalfTrack },
+              kDsk, { HalfTrackWrite, ChangeFile, CopiesFail, MotorStop, CopiesWork, SaveAs, Eject },                  kEmpty,   1 },
             { L"save as after a failed eject",
               kNib, { CopiesFail, HalfTrackWrite, Eject, CopiesWork, SaveAs },                                         kEmpty,   1 },
         });
+    }
+
+
+
+    //  The disk is a WOZ once it is in a .woz.
+    TEST_METHOD (ADiskItsFormatCannotStore_IsSavedToItsWozFromThenOn)
+    {
+        DiskLossBench::RunRows (
+        {
+            { L"keep, write",                kDsk, { ChangeFile, Settle, HalfTrackWrite, Keep, HalfTrackWrite, MotorStop, Eject },    kEmpty, 1 },
+            { L"file gone, save as, write",  kDsk, { DeleteFile, Settle, HalfTrackWrite, SaveAs, HalfTrackWrite, MotorStop, Eject },  kEmpty, 1 },
+        });
+    }
+
+
+
+    //  The deleted file comes back with the question about it open. The disk is
+    //  in a .woz by then, and no WOZ is written to the .dsk.
+    TEST_METHOD (ADiskItsFormatCannotStore_IsNotSavedToItsRestoredFile)
+    {
+        DiskLossBench  bench (kDsk);
+        vector<Byte>   file     = bench.rig.files[bench.rig.imagePath];
+        ImageIdentity  identity = bench.rig.identities[bench.rig.imagePath];
+
+
+
+        for (BenchStep step : { DeleteFile, Settle, HalfTrackWrite, MotorStop, Write })
+        {
+            bench.Do (step);
+        }
+
+        bench.rig.files[bench.rig.imagePath]      = file;
+        bench.rig.identities[bench.rig.imagePath] = identity;
+
+        bench.Do (MotorStop);
+
+        Assert::IsTrue   (bench.rig.files[bench.rig.imagePath] == file, L"the restored file is as it was");
+        Assert::AreEqual (std::wstring(), bench.FindLoss());
     }
 
 
