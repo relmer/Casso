@@ -2,6 +2,7 @@
 
 #include "../UiTests/InMemoryFileSystem.h"
 #include "CassoExplorer/Model/DriveTestConnections.h"
+#include "CassoExplorer/Model/DriveTestTreeModel.h"
 #include "CassoLink/Diagnostics/DiagnosticStore.h"
 
 using namespace Microsoft::VisualStudio::CppUnitTestFramework;
@@ -213,6 +214,72 @@ public:
         Assert::AreEqual<size_t> (2, store.GetCatalog().computers.size());
         Assert::AreEqual<size_t> (2, connections.GetConnectedComputerIds().size());
         Assert::AreNotEqual (connections.FindComputerOfLink ("Home"), connections.FindComputerOfLink ("Lab"));
+    }
+
+
+
+    //  Drive 1 is moved to Not attached and back, to a position the Apple
+    //  reported and no drive has. Its row isn't dimmed once it is there.
+    TEST_METHOD (UpdateDetected_DriveMovedToAReportedPosition_IsDetectedThere)
+    {
+        InMemoryFileSystem    fs;
+        DiagnosticStore       store (fs, kRoot);
+        DriveTestConnections  connections (store);
+        bool                  isChanged = false;
+        std::string           computerId;
+        std::string           driveId;
+        DrivePosition         position;
+
+
+
+        Assert::AreEqual (S_OK, connections.Sync ({ MakeLink ("COM3", "Apple //e", 0x03) }, kNow1, isChanged));
+
+        computerId = connections.FindComputerOfLink ("COM3");
+        driveId    = store.GetCatalog().drives.front().id;
+        position   = store.GetCatalog().drives.front().position;
+
+        Assert::AreEqual (S_OK, DriveAssignment::MoveToNotAttached (store, driveId));
+        connections.UpdateDetected();
+        Assert::IsFalse  (store.FindDrive (driveId)->isDetected, L"not attached");
+
+        Assert::AreEqual (S_OK, DriveAssignment::MoveDrive (store, driveId, computerId, position));
+        connections.UpdateDetected();
+
+        Assert::IsTrue   (store.FindDrive (driveId)->isDetected);
+
+        for (const DxuiTreeNode & computer : DriveTestTreeModel::Build (store.GetCatalog(), connections.GetLinkTextsByComputer(), {}))
+        {
+            for (const DxuiTreeNode & drive : computer.children)
+            {
+                Assert::IsFalse (drive.dimmed);
+            }
+        }
+    }
+
+
+
+    //  A position the Apple didn't report has no detected drive.
+    TEST_METHOD (UpdateDetected_DriveMovedToAnotherPosition_IsNotDetected)
+    {
+        InMemoryFileSystem    fs;
+        DiagnosticStore       store (fs, kRoot);
+        DriveTestConnections  connections (store);
+        bool                  isChanged = false;
+        std::string           driveId;
+        DrivePosition         position;
+
+
+
+        Assert::AreEqual (S_OK, connections.Sync ({ MakeLink ("COM3", "Apple //e", 0x01) }, kNow1, isChanged));
+
+        driveId              = store.GetCatalog().drives.front().id;
+        position             = store.GetCatalog().drives.front().position;
+        position.driveNumber = 2;
+
+        Assert::AreEqual (S_OK, DriveAssignment::MoveDrive (store, driveId, connections.FindComputerOfLink ("COM3"), position));
+        connections.UpdateDetected();
+
+        Assert::IsFalse  (store.FindDrive (driveId)->isDetected);
     }
 
 

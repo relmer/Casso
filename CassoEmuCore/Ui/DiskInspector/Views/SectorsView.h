@@ -51,9 +51,9 @@ public:
     //  Bytes across a row of the hex views, as laid out.
     int  GetBytesPerRow () const { return m_hexA.GetBytesPerRow(); }
 
-    //  The hex view's menu, with where B's view goes, for a right-click on
-    //  either view. False for a point on neither.
-    bool  TryShowHexMenu (POINT pointPx, DxuiHwndSource & host);
+    //  On the bytes, the hex view's menu, with where B's view goes; elsewhere
+    //  the tab's.
+    bool  TryGetContextMenu (const DxuiContextMenuRequest & request, std::vector<DxuiPopupMenuItem> & outItems, POINT & outAt) override;
 
     void  Layout     (const RECT & boundsDip, const DxuiDpiScaler & scaler) override;
     void  Paint      (IDxuiPainter & painter, IDxuiTextRenderer & text, const IDxuiTheme & theme) override;

@@ -5,6 +5,7 @@
 #include "Core/DxuiIconImage.h"
 #include "Theme/DxuiColor.h"
 #include "Theme/DxuiVisualStyleCheckBox.h"
+#include "Widgets/DxuiPopupMenu.h"
 
 
 
@@ -1381,7 +1382,8 @@ bool DxuiListView::TryGetHoverState (uint64_t & outState) const
 //  Self-contained mouse handling. ev.positionDip is in the parent's
 //  coordinates, as for every control; the list subtracts its bounds to get
 //  the 0-based point its hit-test accessors take. Dispatches by event kind
-//  and returns true when the list consumed it.
+//  and returns true when the list consumed it. The release of the right
+//  button is left to the window, which opens the menu.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -1402,7 +1404,7 @@ bool DxuiListView::OnMouse (const DxuiMouseEvent & ev)
         case DxuiMouseEventKind::Move:  handled = (ev.button != DxuiMouseButton::Left && IsInteracting())
                                                   ? OnRelease (lx, ly, inside)
                                                   : OnDrag    (lx, ly, inside);     break;
-        case DxuiMouseEventKind::Up:    handled = OnRelease (lx, ly, inside);      break;
+        case DxuiMouseEventKind::Up:    handled = ev.button != DxuiMouseButton::Right && OnRelease (lx, ly, inside); break;
         case DxuiMouseEventKind::Wheel: handled = m_scrollbars.OnWheel (ev, inside);          break;
         case DxuiMouseEventKind::Leave: m_homeHoverAction = -1; SetHoveredRow (-1); m_grouping.ClearHover(); m_header.OnHover (-1, -1, false); break;
         default:                                                                            break;
@@ -1424,8 +1426,8 @@ bool DxuiListView::OnMouse (const DxuiMouseEvent & ev)
 //  starts a rubber band, as in Explorer: between items, below the last row,
 //  or past the last column. Without multiple selection, a plain click on the
 //  empty space below the rows selects nothing. A left-press anywhere inside
-//  the list is consumed so the host can claim focus. (Right-click stays with
-//  the host: its menu content is host-specific.)
+//  the list is consumed so the host can focus the list. A right-press selects
+//  only when the list has a context menu.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -1434,6 +1436,11 @@ bool DxuiListView::OnPress (const DxuiMouseEvent & ev, int lx, int ly, bool insi
     int  row = -1;
 
 
+
+    if (ev.button == DxuiMouseButton::Right && inside && m_contextMenu && m_enabled)
+    {
+        return OnContextPress (lx, ly);
+    }
 
     if (ev.button != DxuiMouseButton::Left || !inside)
     {
@@ -1483,6 +1490,82 @@ bool DxuiListView::OnPress (const DxuiMouseEvent & ev, int lx, int ly, bool insi
     }
 
     return true;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  OnContextPress
+//
+//  A right-press on a selected row doesn't change the selection, so the menu acts on
+//  every selected row. One on another row selects it, and one on the empty
+//  space selects nothing. The header has no menu here.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DxuiListView::OnContextPress (int lx, int ly)
+{
+    int  row = HitTestRow (lx, ly);
+
+
+
+    if (ly < GetHeaderHeightPx())
+    {
+        return false;
+    }
+
+    if (row < 0)
+    {
+        ClearSelection();
+    }
+    else if (!IsRowSelected (row))
+    {
+        ClickRow (row, false, false);
+    }
+
+    return true;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  TryGetContextMenu  (IDxuiControl override)
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DxuiListView::TryGetContextMenu (const DxuiContextMenuRequest & request, std::vector<DxuiPopupMenuItem> & outItems, POINT & outAt)
+{
+    int  lx  = request.pointPx.x - m_boundsDip.left;
+    int  ly  = request.pointPx.y - m_boundsDip.top;
+    int  row = m_selectedRow;
+
+
+
+    if (!m_contextMenu || !m_enabled || (!request.isKeyboard && (!PtInRect (&m_boundsDip, request.pointPx) || ly < GetHeaderHeightPx())))
+    {
+        return false;
+    }
+
+    if (request.isKeyboard)
+    {
+        row   = (row < GetRowCount()) ? row : -1;
+        outAt = GetKeyboardMenuPoint();
+    }
+    else
+    {
+        row   = HitTestRow (lx, ly);
+        outAt = request.pointPx;
+    }
+
+    outItems = m_contextMenu (row);
+
+    return !outItems.empty();
 }
 
 

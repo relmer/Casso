@@ -63,11 +63,13 @@ public:
     //  window are taken.
     bool  ProcessDialogMessage (const MSG & msg);
 
+    //  Whether a key, with the modifiers pressed now, is the Menu key or
+    //  Shift+F10. A window that routes its keys without this class calls it.
+    static bool  IsContextMenuKey (WPARAM vk);
+
 private:
     DxuiMessageResult  DispatchKey       (DxuiKeyEventKind kind, WPARAM code);
     DxuiMessageResult  DispatchDialogKey (WPARAM vk);
-
-    static bool  IsContextMenuKey (WPARAM vk);
 
     IDxuiKeyRouterHost    & m_host;
     DxuiDialogController  & m_dialog;

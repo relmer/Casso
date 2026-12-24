@@ -294,10 +294,10 @@ protected:
 
     //
     //  The control the keyboard acts on, whose menu the Menu key and
-    //  Shift+F10 open: the focused control. A window that tracks its focus
-    //  without the focus manager returns its own.
+    //  Shift+F10 open: the text box with the caret, or the focused control. A
+    //  window that tracks its focus without the focus manager overrides this.
     //
-    virtual IDxuiControl *  GetKeyboardControl () const { return m_focus.GetFocusedControl(); }
+    virtual IDxuiControl *  GetKeyboardControl () const;
 
     //
     //  Subclass hooks. OnCreate fires once the backend + HWND exist

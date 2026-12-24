@@ -63,6 +63,11 @@ public:
     HRESULT  UseComputer    (const std::string & link, const std::string & computerId, const std::string & now);
     HRESULT  CreateComputer (const std::string & link, const std::string & now, std::string & outComputerId);
 
+    //  Marks each connected computer's drives detected at the positions its
+    //  Apple reported, and not at any other. Call it after a drive is moved:
+    //  the Apple reports positions only when it connects.
+    void     UpdateDetected ();
+
     std::set<std::string>          GetConnectedComputerIds () const;
 
     //  The connection of each connected computer, by the computer's id.

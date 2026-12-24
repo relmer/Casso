@@ -774,7 +774,9 @@ bool DriveTestTreeEditor::HandleMouse (const DxuiMouseEvent & ev)
         m_box->OnMouse (ev);
         m_window.Invalidate();
 
-        return isOver;
+        //  The right button's release is left to the window, which opens the
+        //  box's menu.
+        return isOver && !ev.IsRightRelease();
     }
 
     return false;

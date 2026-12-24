@@ -580,6 +580,19 @@ bool ExplorerInput::HandleMouse (const DxuiMouseEvent & ev)
         }
     }
 
+    //  The release of a right-click is offered only to the control with the
+    //  press. When that control has no use for it, the window opens the menu
+    //  of the control under the pointer.
+    if (ev.IsRightRelease() && m_pressed != nullptr)
+    {
+        IDxuiControl  * pressed = m_pressed;
+
+        m_pressed = nullptr;
+        m_context.window.Invalidate();
+
+        return m_context.window.OfferMouse (*pressed, ev);
+    }
+
     if (RouteToPressed (ev) || RouteToCapture (ev))
     {
         return true;
@@ -944,7 +957,8 @@ bool ExplorerInput::HandleKey (const DxuiKeyEvent & ev)
     }
 
     //  The Menu key and Shift+F10 open the tab strip's, the address bar's and
-    //  the preview's menus. The list's and the tree's are below.
+    //  the preview's menus. The list's and the tree's are below. A text box, a
+    //  hex preview and a text preview have theirs from Dxui, before this.
     if (ev.kind == DxuiKeyEventKind::Down && (ev.vk == VK_APPS || (ev.vk == VK_F10 && ev.shift && !ev.ctrl && !ev.alt))
         && ((m_focus == ExplorerPane::Tabs    && m_context.tabManager.ShowKeyboardMenu())
          || (m_focus == ExplorerPane::Address && m_context.addressBar.ShowKeyboardMenu())
@@ -1072,4 +1086,22 @@ IDxuiControl * ExplorerInput::GetFocusedControl() const
         case ExplorerPane::Preview: return m_context.preview.GetFocusedControl();
         default:            return nullptr;
     }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ExplorerInput::GetKeyboardControl
+//
+//  The control whose menu the Menu key and Shift+F10 open: the focused
+//  pane's, or the address bar while its path is being edited.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+IDxuiControl * ExplorerInput::GetKeyboardControl() const
+{
+    return (m_focus == ExplorerPane::Address) ? m_context.addressBar.GetControl() : GetFocusedControl();
 }

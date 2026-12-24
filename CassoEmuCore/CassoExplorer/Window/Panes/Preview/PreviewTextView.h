@@ -61,7 +61,8 @@ public:
     static constexpr int  s_kWideTableDip = 640;
 
 private:
-    void  ShowContextMenu  (int x, int y);
+    std::vector<DxuiPopupMenuItem>  GetMenuRows () const;
+
     bool  HandleTextMouse  (const DxuiMouseEvent & ev);
     bool  IsWide           () const;
     void  FillRows         (const PreviewContent & preview, bool keepPlace = false);

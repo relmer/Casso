@@ -565,6 +565,24 @@ bool BlockInspectorWindow::OnMouse (const DxuiMouseEvent & ev)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  BlockInspectorWindow::GetKeyboardControl
+//
+//  None while the toolbar's Go to box has the keys. The focused control is
+//  then the last one used in the panel.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+IDxuiControl * BlockInspectorWindow::GetKeyboardControl() const
+{
+    return m_panel->GetToolbarRow().IsGoToFocused() ? nullptr : DxuiWindow::GetKeyboardControl();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  BlockInspectorWindow::OnKey
 //
 //  The menus first, then the Go to box, then the window's keys, then text

@@ -1473,6 +1473,35 @@ DxuiMessageResult CassoExplorerWindow::OnRButtonUp (WPARAM wParam, LPARAM lParam
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  CassoExplorerWindow::GetKeyboardControl
+//
+//  The text box being typed in, or the focused pane's control. None under a
+//  walkthrough or while a menu bar or toolbar menu is open, which has the
+//  keys.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+IDxuiControl * CassoExplorerWindow::GetKeyboardControl() const
+{
+    IDxuiControl  * control = nullptr;
+
+
+
+    if (!m_parts->walkthroughs.IsOpen() && !m_parts->toolbars.IsMenuOpen())
+    {
+        control = DxuiWindow::GetKeyboardControl();
+        control = (control != nullptr) ? control : m_parts->input.GetKeyboardControl();
+    }
+
+    return control;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  CassoExplorerWindow::OnCaptureChanged
 //
 ////////////////////////////////////////////////////////////////////////////////

@@ -902,6 +902,28 @@ public:
     }
 
 
+    //  A right-click on the place the menu is open at closes it and opens it
+    //  again. A button's second click is what the guard is for.
+    TEST_METHOD (ReopenGuard_MenuAtAPoint_OpensAgainAtTheSamePoint)
+    {
+        Fixture               f;
+        DxuiPopupMenu         menu;
+        MockDxuiTextRenderer  text;
+        uint64_t              now = 10000;
+
+
+        menu.SetClock ([&] () { return now; });
+
+        menu.ShowAt (40, 40, f.FlatList(), text, MakeHost (800, 600));
+        menu.Hide();
+
+        now += 100;
+        menu.ShowAt (40, 40, f.FlatList(), text, MakeHost (800, 600));
+
+        Assert::IsTrue (menu.IsVisible());
+    }
+
+
     TEST_METHOD (Paint_ReadsCheckedAndLabelFromCommandAtPaintTime)
     {
         Fixture               f;

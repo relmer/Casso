@@ -410,7 +410,8 @@ void DriveTestWindow::LoadRuns()
 //  DriveTestWindow::RefreshTree
 //
 //  The tree's rows are merged with the catalog's, so what is open and the
-//  highlight stay.
+//  highlight stay. A drive moved to a position its Apple reported is
+//  detected there, so its row isn't dimmed.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -420,6 +421,8 @@ void DriveTestWindow::RefreshTree (bool reloadRuns)
     {
         LoadRuns();
     }
+
+    m_connections.UpdateDetected();
 
     m_tree->ReplaceRoots (DriveTestTreeModel::Build (m_store.GetCatalog(), m_connections.GetLinkTextsByComputer(), m_runs));
 
@@ -1697,12 +1700,21 @@ bool DriveTestWindow::OnMouse (const DxuiMouseEvent & ev)
 //  DriveTestWindow::GetKeyboardControl
 //
 //  The tree while it has the keyboard, for its menu on the Menu key and
-//  Shift+F10.
+//  Shift+F10. A text box being typed in, such as a rename's, is first.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 IDxuiControl * DriveTestWindow::GetKeyboardControl() const
 {
+    IDxuiControl  * textBox = DxuiTextInput::FindFocusedIn (*this);
+
+
+
+    if (textBox != nullptr)
+    {
+        return textBox;
+    }
+
     return (m_zone == Zone::Tree && m_tree != nullptr) ? m_tree : DxuiWindow::GetKeyboardControl();
 }
 

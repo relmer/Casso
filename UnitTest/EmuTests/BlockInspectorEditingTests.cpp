@@ -640,8 +640,8 @@ public:
 
 
 
-        rig.panel.BuildHexMenu (false, itemsA);
-        rig.panel.BuildHexMenu (true,  itemsB);
+        rig.panel.GetHexPane().GetHexView().BuildContextMenu  (itemsA);
+        rig.panel.GetHexPane().GetHexViewB().BuildContextMenu (itemsB);
 
         copyA = FindCopyItem (itemsA);
         copyB = FindCopyItem (itemsB);

@@ -61,7 +61,7 @@ void PreviewTextView::Configure()
     m_text->SetIconFace      (DxuiTextRenderer::IsFontFamilyInstalled (DxuiToolbar::kFluentIconFace)
                               ? DxuiToolbar::kFluentIconFace
                               : DxuiToolbar::kMdl2IconFace);
-    m_text->SetOnContextMenu ([this] (POINT at) { ShowContextMenu (at.x, at.y); });
+    m_text->SetOnContextMenu ([this]() { return GetMenuRows(); });
     ExplorerTextStyles::Apply (*m_text, ExplorerTextStyles::kPreviewText);
     m_text->SetZoom          ((float) m_context.prefs.previewZoom / 100.0f);
 }
@@ -507,7 +507,7 @@ bool PreviewTextView::HandleTextMouse (const DxuiMouseEvent & ev)
         m_context.statusBar.Fill();
     }
 
-    return handled || ev.kind != DxuiMouseEventKind::Move;
+    return handled || (ev.kind != DxuiMouseEventKind::Move && !ev.IsRightRelease());
 }
 
 
@@ -711,13 +711,13 @@ void PreviewTextView::ToggleCrossReference()
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  PreviewTextView::ShowContextMenu
+//  PreviewTextView::GetMenuRows
 //
 //  Copy and Select all, which reach the text view as the focused control.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void PreviewTextView::ShowContextMenu (int x, int y)
+std::vector<DxuiPopupMenuItem> PreviewTextView::GetMenuRows() const
 {
     std::vector<DxuiPopupMenuItem>  items;
 
@@ -733,5 +733,5 @@ void PreviewTextView::ShowContextMenu (int x, int y)
         }
     }
 
-    DxuiContextMenu::Show (*m_context.window.GetPopupHost(), x, y, std::move (items));
+    return items;
 }

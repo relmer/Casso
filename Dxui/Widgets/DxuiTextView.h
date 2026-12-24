@@ -59,8 +59,8 @@ public:
     using Row      = DxuiTextLayout::Row;
     using Position = DxuiTextLayout::Position;
 
-    //  Called for a context menu at a point in the same coordinates as the bounds.
-    using ContextMenuFn = std::function<void (POINT atPoint)>;
+    //  Returns the rows of the context menu.
+    using ContextMenuFn = std::function<std::vector<DxuiPopupMenuItem> ()>;
 
     //  Called for a click on a link row, by its index.
     using RowClickFn    = std::function<void (int row)>;
@@ -82,8 +82,11 @@ public:
     void  SetNoWrap        (bool noWrap);
     void  SetIconFace      (const wchar_t * face) { m_iconFace = face; }
     void  SetOwnerWindow   (HWND hwnd)            { m_hwnd = hwnd; }
-    void  SetOnContextMenu (ContextMenuFn fn)     { m_onContextMenu = std::move (fn); }
     void  SetOnRowClick    (RowClickFn fn)        { m_onRowClick = std::move (fn); }
+
+    //  With it set, a right-click on the text opens the menu at the pointer,
+    //  and the Menu key and Shift+F10 open it at the text's top left.
+    void  SetOnContextMenu (ContextMenuFn fn)     { m_contextMenu = std::move (fn); }
 
     //  The face's size as a multiple of the theme's, and how far the text
     //  color goes from the background toward the theme's foreground (1 is
@@ -115,6 +118,7 @@ public:
     void                Layout            (const RECT & boundsDip, const DxuiDpiScaler & scaler) override;
     void                Paint             (IDxuiPainter & painter, IDxuiTextRenderer & text, const IDxuiTheme & theme) override;
     bool                OnMouse           (const DxuiMouseEvent & ev) override;
+    bool                TryGetContextMenu (const DxuiContextMenuRequest & request, std::vector<DxuiPopupMenuItem> & outItems, POINT & outAt) override;
     LPCWSTR             GetCursorForPoint (POINT clientPx) const override;
     bool                ShowScrollbarMenu (HWND hwnd, POINT pt) override { return DxuiScrollbar::ShowMenu (hwnd, pt, m_scroll.GetScrollbarMenu (pt)); }
     bool                OnKey             (const DxuiKeyEvent & ev) override { return m_scroll.OnKey (ev); }
@@ -149,7 +153,7 @@ private:
     float              m_textStrength  = 1.0f;
     HWND               m_hwnd          = nullptr;
     const wchar_t    * m_iconFace      = L"Segoe MDL2 Assets";
-    ContextMenuFn      m_onContextMenu;
+    ContextMenuFn      m_contextMenu;
     RowClickFn         m_onRowClick;
     int                m_pressedLink   = -1;     // the link row a press began on, or -1
     DxuiDpiScaler      m_scaler;

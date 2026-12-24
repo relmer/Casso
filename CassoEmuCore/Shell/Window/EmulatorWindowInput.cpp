@@ -141,7 +141,8 @@ void EmulatorShell::UpdateChromeFocusVisuals()
 //  Own every keydown while the chrome keyboard-focus ring is active. Tab /
 //  Shift+Tab traverse the whole ring (menu titles -> drives, wrapping);
 //  Left/Right move among the menu titles; Enter/Space/Down open a dropdown
-//  or activate the focused drive; Esc/F10 leave the ring. When
+//  or activate the focused drive; the Menu key and Shift+F10 open the
+//  focused drive's menu; Esc/F10 turn the ring off. When
 //  a dropdown is open, keys delegate to MainMenu and the index is reconciled
 //  with whatever the menu did. Always consumes the key.
 //
@@ -201,6 +202,13 @@ bool EmulatorShell::HandleChromeFocusKey (WPARAM vk)
             // hand focus back to the guest.
             SetChromeFocusIndex (s_kChromeFocusNone);
         }
+    }
+
+    // The Menu key and Shift+F10 open the focused drive's menu. Without one,
+    // Shift+F10 is F10.
+    else if (DxuiKeyRouter::IsContextMenuKey (vk) && ShowContextMenu (DxuiContextMenuRequest { {}, true }, false))
+    {
+        // The menu has the keys until it closes.
     }
     else if (exitVk)
     {
@@ -2088,33 +2096,13 @@ DxuiMessageResult EmulatorShell::OnRButtonUp (WPARAM wParam, LPARAM lParam)
         m_scene->m_sceneOrbiting = false;
         ReleaseCapture();
 
-        // A motionless right-click on a drive or the recorder opens its
-        // menu; a drag that began there still turned the scene.
-        if (still && StorageDeviceAt (x, y) >= 0)
-        {
-            m_chrome->MarkDriveBarRecent (POINT { x, y });
-            ShowStorageContextMenu (StorageDeviceAt (x, y), x, y);
-            return DxuiMessageResult::Handled;
-        }
-
-        if (still && IsOnDriveBar (x, y))
-        {
-            m_chrome->MarkDriveBarRecent (POINT { x, y });
-            ShowDriveBarContextMenu (x, y);
-            return DxuiMessageResult::Handled;
-        }
-
-        if (still && IsOnSwitchBar (x, y))
-        {
-            ShowSwitchBarContextMenu (x, y);
-            return DxuiMessageResult::Handled;
-        }
-
-        // A motionless right-click anywhere else on the scene opens the view
-        // menu, whose Reset view replaces the double right-click reset.
+        // A motionless right-click opens the menu of what is under it. A
+        // drag turned the scene, wherever it began. Away from the devices
+        // that is the view menu, whose Reset view replaces the double
+        // right-click reset.
         if (still)
         {
-            ShowViewContextMenu (x, y);
+            (void) ShowContextMenu (DxuiContextMenuRequest { POINT { x, y }, false }, true);
         }
 
         return DxuiMessageResult::Handled;
@@ -2129,31 +2117,10 @@ DxuiMessageResult EmulatorShell::OnRButtonUp (WPARAM wParam, LPARAM lParam)
     {
         // The drive band and the fullscreen strip have no orbit to share the
         // button with: a right-click there is the device's menu.
-        int  x      = (int) (short) LOWORD (lParam);
-        int  y      = (int) (short) HIWORD (lParam);
-        int  device = StorageDeviceAt (x, y);
+        DxuiContextMenuRequest  request = { { (int) (short) LOWORD (lParam), (int) (short) HIWORD (lParam) }, false };
 
-        if (device >= 0)
+        if (ShowContextMenu (request, false))
         {
-            m_chrome->MarkDriveBarRecent (POINT { x, y });
-            ShowStorageContextMenu (device, x, y);
-            result = DxuiMessageResult::Handled;
-        }
-        else if (IsOnDriveBar (x, y))
-        {
-            m_chrome->MarkDriveBarRecent (POINT { x, y });
-            ShowDriveBarContextMenu (x, y);
-            result = DxuiMessageResult::Handled;
-        }
-        else if (IsOnSwitchBar (x, y))
-        {
-            ShowSwitchBarContextMenu (x, y);
-            result = DxuiMessageResult::Handled;
-        }
-        else if (x >= m_viewportBoundsPx.left && x < m_viewportBoundsPx.right &&
-                 y >= m_viewportBoundsPx.top  && y < m_viewportBoundsPx.bottom)
-        {
-            ShowViewContextMenu (x, y);
             result = DxuiMessageResult::Handled;
         }
     }

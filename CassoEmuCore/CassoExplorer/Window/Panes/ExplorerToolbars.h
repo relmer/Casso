@@ -67,6 +67,7 @@ public:
 
 private:
     DxuiToolbar * CreateBar ();
+    static int    GetHistoryButtonAt (const DxuiToolbar & toolbar, POINT point, RECT & outAnchor);
 
     ExplorerContext  & m_context;
     DxuiToolbar      * m_toolbar    = nullptr;
@@ -77,6 +78,10 @@ private:
     //  is drawn over the menu it opened, as in Explorer's command bar.
     bool                   m_tipMuted    = false;
     RECT                   m_tipMuteRect = {};
+
+    //  The Back or Forward button a right press is on, whose list opens on
+    //  the release, or 0.
+    int                    m_historyPress = 0;
 
     void                                    SetCommandBarEntries ();
     std::vector<DxuiToolbar::Entry>         GetCommandBarEntries (CassoExplorerCommands::CommandBarExtra extra) const;

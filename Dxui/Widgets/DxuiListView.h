@@ -486,6 +486,15 @@ public:
     //  changes the cell's check and the list redraws it.
     void  SetOnCheckToggled     (std::function<void (int)>  cb)  { m_onCheckToggled = std::move (cb); }
 
+    //  The rows of the context menu for a row of the list, or for its empty
+    //  space with -1. With it set, a right-press selects the row under it
+    //  unless it is already selected, or nothing on the empty space, and the
+    //  window opens the menu on the release, and for the Menu key and
+    //  Shift+F10 at the selected row's name.
+    using ContextMenuFn = std::function<std::vector<DxuiPopupMenuItem> (int row)>;
+
+    void  SetOnContextMenu      (ContextMenuFn fn)               { m_contextMenu = std::move (fn); }
+
     // Mouse activation policy. By default a click release over a row raises
     // onActivateRow; with double-click required, the release only activates
     // on the second click on the same row inside the system double-click
@@ -604,6 +613,8 @@ public:
 private:
     void     ApplyScaler       (const DxuiDpiScaler & scaler);
     bool     OnMouse           (const DxuiMouseEvent & ev) override;
+    bool     TryGetContextMenu (const DxuiContextMenuRequest & request, std::vector<DxuiPopupMenuItem> & outItems, POINT & outAt) override;
+    bool     OnContextPress    (int lx, int ly);
     LPCWSTR  GetCursorForPoint (POINT clientPx) const      override;
     bool     TryGetHoverState  (uint64_t & outState) const override;
 
@@ -772,6 +783,7 @@ private:
     std::function<void (int)>         m_onCtrlActivateRow;
     std::function<void (int, int)>    m_onColumnResized;
     std::function<void (int)>         m_onCheckToggled;
+    ContextMenuFn                     m_contextMenu;
 
     int64_t  GetClockMs        () const;
 

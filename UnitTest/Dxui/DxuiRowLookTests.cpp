@@ -3,6 +3,7 @@
 #include "MockDxuiPainter.h"
 #include "MockDxuiTextRenderer.h"
 #include "MockDxuiTheme.h"
+#include "Ui/Chrome/CassoTheme.h"
 
 using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 
@@ -147,5 +148,43 @@ public:
 
         Assert::AreEqual (0xFF4D4D4Du, look.fill);
         Assert::AreEqual (0u,          look.edge);
+    }
+
+
+    //  In every theme the drop target's outline is visible on the pane and
+    //  beside the selected row, its fill is not the selected row's, and its
+    //  label is readable.
+    TEST_METHOD (DropTarget_StandsOutBesideTheSelectedRow_InEveryTheme)
+    {
+        const std::pair<const wchar_t *, CassoTheme>  themes[] =
+        {
+            { L"Skeuomorphic",   CassoTheme::MakeSkeuomorphic()  },
+            { L"Dark modern",    CassoTheme::MakeDarkModern()    },
+            { L"Retro terminal", CassoTheme::MakeRetroTerminal() },
+            { L"Phosphor",       CassoTheme::MakePhosphor()      },
+        };
+
+        for (const auto & [name, theme] : themes)
+        {
+            AssertDropTargetStandsOut (theme, name);
+        }
+
+        AssertDropTargetStandsOut (DxuiTheme::Dark(),  L"Windows dark");
+        AssertDropTargetStandsOut (DxuiTheme::Light(), L"Windows light");
+    }
+
+
+    static void  AssertDropTargetStandsOut (const IDxuiTheme & theme, const wchar_t * name)
+    {
+        constexpr float  kReadable = 4.5f;
+        uint32_t         pane      = theme.ContentBackground() | 0xFF000000u;
+        uint32_t         selected  = DxuiColor::Composite (theme.ContentSelection(), pane);
+        DxuiRowLook      drop      = DxuiRowLook::ResolveDropTarget (theme);
+
+
+        Assert::IsTrue (DxuiColor::ComputeContrastRatio (drop.edge, pane)     >= DxuiRowLook::kDropEdgeContrast, name);
+        Assert::IsTrue (DxuiColor::ComputeContrastRatio (drop.edge, selected) >= DxuiRowLook::kDropEdgeContrast, name);
+        Assert::IsTrue (DxuiColor::ComputeContrastRatio (theme.Foreground(), drop.fill) >= kReadable, name);
+        Assert::AreNotEqual (selected, drop.fill, name);
     }
 };

@@ -37,6 +37,7 @@ public:
     bool                      RouteToolbarKey    (bool preview, const DxuiKeyEvent & ev);
     void                      StepToolbarFocus   (bool preview, bool forward);
     IDxuiControl            * GetFocusedControl  () const;
+    IDxuiControl            * GetKeyboardControl () const;
     bool                      RouteCommandBarKey (const DxuiKeyEvent & ev);
     static bool               IsToolbarPane      (ExplorerPane pane);
 
