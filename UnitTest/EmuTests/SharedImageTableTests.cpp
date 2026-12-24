@@ -235,6 +235,47 @@ public:
 
 
 
+    //  A disk its format can't store is copied to a WOZ file. After a write that
+    //  follows the question, the copy is in a report.
+    TEST_METHOD (TheCopyOfAHalfTrackDisk_IsInTheQuestionOrAReport)
+    {
+        const std::vector<std::vector<BenchStep>>  kRows = { { HalfTrackWrite, ChangeFile, Settle, Insert }, { Write, ChangeFile, Settle, HalfTrackWrite, Insert } };
+
+
+
+        for (const std::vector<BenchStep> & steps : kRows)
+        {
+            DiskLossBench         bench (kDsk);
+            std::wstring          text;
+            std::wstring          name;
+
+
+
+            for (BenchStep step : steps)
+            {
+                bench.Do (step);
+            }
+
+            for (const std::vector<ChangePrompt> * prompts : { &bench.rig.questions, &bench.rig.reports })
+            {
+                for (const ChangePrompt & prompt : *prompts)
+                {
+                    text += prompt.message + L"\n";
+                }
+            }
+
+            for (const auto & [path, bytes] : bench.rig.files)
+            {
+                name = path.ends_with (".woz") ? fs::path (path).filename().wstring() : name;
+            }
+
+            Assert::IsFalse (name.empty(), L"the copy is a WOZ file");
+            Assert::IsTrue  (text.contains (name), (name + L" isn't in: " + text).c_str());
+        }
+    }
+
+
+
     //  The motor stops during the read of the other disk's file.
     TEST_METHOD (DiscardedChanges_AreNotSavedDuringTheInsert)
     {
