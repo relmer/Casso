@@ -377,10 +377,6 @@ private:
     bool               HasInspectorEdits       () const;
     bool               QueryInspectorEdits     () const;
 
-    // The disk saves before a debugger client closes Casso, and whether the
-    // close goes ahead.
-    ExitOutcome        SaveBeforeClientClose   (UnsavedDisksChoice choice);
-
     //  Open the disk inspector on a drive's disk, in the foreground only
     //  when `activate`; save the windows' state for the next launch; at
     //  launch, reopen a window for each drive that had one open at exit
@@ -472,6 +468,8 @@ private:
     void     ConfigureNetworkCard      (const NetworkCardSettings & settings) override;
     void     HoldAppleKeysThroughReset (bool openApple, bool closedApple) override;
     void     HoldEscapeThroughReset    () override;
+    void     PressResetKey             () override;
+    bool     DoesResetNeedControl      () override;
     HRESULT  ConnectSerialPort         (int port, const std::string & device, const std::string & path) override;
     HRESULT  ConnectParallelPrinter    (int slot, bool attached) override;
     void     SetSerialCardSwitches     (const std::string & sw1, const std::string & sw2) override;
@@ -531,12 +529,20 @@ public:
     // beside its old one.
     void                   SaveAtExit               ();
 
+    // CPU thread, as it stops: history ends with the machine at live, so
+    // SaveAtExit has the newest disks to save.
+    void                   StopHistoryAtExit        ();
+
     // Saves the automatic state, unless the switch is a rebuild, and writes
     // the disks to their files before the machine is replaced. After a
     // failure the machine runs on, and the first unsaved disk's path is in
     // GetUnsavedAtSwitch.
     HRESULT                SaveBeforeSwitch         (bool isRebuild);
     const std::string    & GetUnsavedAtSwitch       () const { return m_unsavedAtSwitch; }
+
+    // The disk saves before a debugger client closes Casso, and whether the
+    // close goes ahead.
+    ExitOutcome            SaveBeforeClientClose    (UnsavedDisksChoice choice);
     void                   ReportAtExit             (const std::wstring & text);
     void                   ResumeAutoState          (bool isStartup);
     void                   PromptToReplaceAutoState ();
@@ -1158,6 +1164,10 @@ private:
     ExitReport                     m_exitReport;
     ExitPicker                     m_exitPicker;
     std::string                    m_unsavedAtSwitch;
+
+    //  The machine was behind live when the CPU thread stopped, and couldn't
+    //  be moved to live. Set on that thread, and read once it has stopped.
+    bool                           m_isLiveLostAtExit = false;
 
 
     // Keyboard focus ring across the painted chrome ("Z" Tab order, left

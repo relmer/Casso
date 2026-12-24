@@ -22,6 +22,8 @@
 #define IDM_EDIT_COPY_SCREENSHOT    40006
 #define IDM_EDIT_PASTE              40007
 
+#define IDM_MACHINE_RESET_KEY       40008  // the Reset key without Control
+
 //  Cold-starts the software without a power cycle: memory, the cards and the
 //  inserted disks stay. MachineHost::Reboot contains the steps for each model.
 #define IDM_MACHINE_REBOOT          40009

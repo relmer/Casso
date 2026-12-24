@@ -223,7 +223,7 @@ Byte Apple2eKeyboard::PeekButton (Word address) const
     }
     else if (address == 0xC062)
     {
-        isDown = m_closedApple.load (memory_order_acquire) || m_holdClosedApple.load (memory_order_acquire);
+        isDown = IsClosedAppleDown();
     }
     else if (m_mouse != nullptr)
     {
@@ -250,7 +250,8 @@ Byte Apple2eKeyboard::PeekButton (Word address) const
 //  (detached, or in its window after a reset) the lines are the keys:
 //
 //    $C061  Open Apple (bit 7), or the key held through a reset
-//    $C062  Closed Apple (bit 7), or the key held through a reset
+//    $C062  Closed Apple (bit 7), or the key held through a reset; up through
+//           a reset with Open Apple alone, whatever the host's key does
 //    $C063  Shift (bit 7) on the //e; the mouse button on the //c (ACTIVE
 //           LOW; the //c wires the button where the //e had its shift-key
 //           mod)
@@ -302,8 +303,8 @@ Byte Apple2eKeyboard::ReadButton (Word address)
             ObserveLine (InputLine::ClosedApple, isHost);
         }
 
-        isHeld = m_holdClosedApple.load (memory_order_acquire);
-        isDown = isHost || isHeld;
+        isHeld = m_holdOpenApple.load (memory_order_acquire) || m_holdClosedApple.load (memory_order_acquire);
+        isDown = IsClosedAppleDown();
         value  = isDown ? 0x80 : 0x00;
 
         if (m_heldInputWatch != nullptr && !isHeld)

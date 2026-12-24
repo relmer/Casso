@@ -240,6 +240,13 @@ struct ChangePrompt
     static ChangePrompt  ComposeReadOnlyReport (const std::string & imagePath, int drive,
                                                 const std::string & copyPath);
 
+    //  The notice for a disk that moved to a new file, since its file has
+    //  writes from later in the machine's history, and its text without the
+    //  drive.
+    static ChangePrompt  ComposeNewerFileReport (const std::string & imagePath, int drive,
+                                                 const std::string & copyPath);
+    static std::wstring  FormatNewerFile        (const std::string & path, const std::string & copyPath);
+
     //  The failure shown when a copy could not be written.
     //
     //  IT CARRIES THE PATH IT TRIED AND WHAT THE SYSTEM SAID, and offers

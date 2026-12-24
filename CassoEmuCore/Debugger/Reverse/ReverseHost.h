@@ -46,6 +46,10 @@ public:
     HRESULT  Execute                 (ReverseCommand command, uint64_t argument, IReverseStopTest * stopTest, ReverseResult & result);
     HRESULT  Fork                    ();
 
+    //  ReverseSeeker::MoveToLive, for a save of the disks and not for a
+    //  command of the user's.
+    HRESULT  MoveToLive     ();
+
     void     SetLiveCallback (std::function<void()> onLive) { m_onLive = std::move (onLive); }
 
     bool     IsRecording    () const { return m_controller.GetSpan().IsRecording(); }

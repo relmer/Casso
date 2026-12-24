@@ -111,6 +111,14 @@ void ShellDisks::ReportImage (const RestoredImage & image)
     {
         m_shell.m_chrome->PostNotice (FormatMoved (image));
     }
+    else if (image.file == RestoredImageFile::FileNewer)
+    {
+        ReportImageInMemory (image.isHardDisk, image.slot, image.drive, image.path, true);
+    }
+    else if (image.file == RestoredImageFile::LostInHistory)
+    {
+        m_shell.m_chrome->PostNotice (std::format (L"Part of the history couldn't be replayed. Later changes to \"{}\" weren't in a file, so any made after this point are lost.", GetUtf8FileName (image.path)));
+    }
     else if (image.file == RestoredImageFile::NotWritten)
     {
         m_shell.m_chrome->PostNotice (ChangePrompt::FormatUnsaved (image.path));
@@ -157,6 +165,11 @@ std::wstring ShellDisks::FormatMoved (const RestoredImage & image)
     if (image.file == RestoredImageFile::OnlyInMemory)
     {
         return std::format (L"Changes to \"{}\" were only in memory. The disk in the drive was saved as \"{}\" in the same folder, and no changes were made to \"{}\".", file, copy, file);
+    }
+
+    if (image.file == RestoredImageFile::FileNewer)
+    {
+        return ChangePrompt::FormatNewerFile (image.path, image.newPath);
     }
 
     return std::format (L"Another program modified \"{}\". The disk in the drive was saved as \"{}\", and no changes were made to \"{}\".", file, copy, file);
@@ -383,9 +396,9 @@ void ShellDisks::ForgetLostImages()
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void ShellDisks::ReportImageInMemory (bool isHardDisk, int slot, int drive, const std::string & path)
+void ShellDisks::ReportImageInMemory (bool isHardDisk, int slot, int drive, const std::string & path, bool isFileNewer)
 {
-    PostHardDiskChange (AppMessage::ShellHardDiskLost, HardDiskImageChange { slot, drive, path, isHardDisk });
+    PostHardDiskChange (AppMessage::ShellHardDiskLost, HardDiskImageChange { slot, drive, path, isHardDisk, isFileNewer });
 }
 
 

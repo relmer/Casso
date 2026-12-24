@@ -1049,7 +1049,7 @@ public:
         console = AppleWinFormatter::FormatStop (s.sink.last);
         Assert::AreEqual (at, s.GetPc(), L"a condition that can't be evaluated stops");
         Assert::AreEqual (std::string (CTypeFormatter::kpszOptimizedOut), s.sink.last.conditionError);
-        Assert::IsTrue   (console.find ("IF b->y == 23 && b->dy > 0 can't be evaluated: <optimized out>") != std::string::npos, TextEncoding::NarrowToWide (console).c_str());
+        Assert::IsTrue   (console.find ("if b->y == 23 && b->dy > 0, which can't be evaluated: <optimized out>") != std::string::npos, TextEncoding::NarrowToWide (console).c_str());
     }
 
 

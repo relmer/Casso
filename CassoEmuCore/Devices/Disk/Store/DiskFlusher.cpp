@@ -321,6 +321,126 @@ Error:
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  DiskFlusher::SaveBesideNewer
+//
+//  The file has writes from later in the machine's history than the disk. The
+//  disk moves to a new file. After a failure it is in memory for the next flush.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT DiskFlusher::SaveBesideNewer (DiskBay & entry, FlushMoment moment)
+{
+    HRESULT  hr       = S_OK;
+    string   original = entry.path;
+
+
+
+    CBREx (moment != FlushMoment::ClosingInPlace, STG_E_NOTCURRENT);
+
+    hr = SaveToNewFile (entry);
+    BAIL_OUT_IF (FAILED (hr) && IsForClient (moment), hr);
+
+    if (FAILED (hr) && moment == FlushMoment::ShuttingDown)
+    {
+        ReportPreserveFailure (entry, moment, string(), hr, original);
+        BAIL_OUT_IF (true, hr);
+    }
+
+    CHRN (hr, DiskStoreMessages::FormatFlushLossMessage (original, hr, string()).c_str());
+
+    Report (entry, moment, ChangePrompt::ComposeNewerFileReport (original, entry.drive, entry.path));
+
+Error:
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DiskFlusher::IsSameAsFile
+//
+//  A WOZ file from another program can have the disk's tracks in other bytes than
+//  Casso writes.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DiskFlusher::IsSameAsFile (const DiskBay & entry) const
+{
+    HRESULT       hr     = S_OK;
+    bool          isSame = false;
+    vector<Byte>  disk;
+    vector<Byte>  file;
+    DiskImage     onFile;
+
+
+
+    hr = m_files.ReadImageFile (entry.path, file);
+    CHR (hr);
+
+    hr     = entry.image->Serialize (disk);
+    isSame = SUCCEEDED (hr) && disk == file;
+
+    BAIL_OUT_IF (isSame || entry.format != DiskFormat::Woz, S_OK);
+
+    onFile.LoadFromBytes (entry.format, file, entry.path);
+
+    isSame = onFile.IsLoaded() && onFile.GetTrackCount() == entry.image->GetTrackCount();
+
+    for (int track = 0; isSame && track < onFile.GetTrackCount(); track++)
+    {
+        isSame = onFile.GetTrackBitCount (track) == entry.image->GetTrackBitCount (track) && onFile.GetTrackBits (track) == entry.image->GetTrackBits (track);
+    }
+
+Error:
+    return isSame;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DiskFlusher::LeaveNewerFiles
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DiskFlusher::LeaveNewerFiles()
+{
+    bool  isAny = false;
+
+
+
+    for (int slot = 0; slot < DiskBayTable::kSlotCount; slot++)
+    {
+        for (int drive = 0; drive < DiskBayTable::kDriveCount; drive++)
+        {
+            DiskBay &  entry = m_bays.GetBay (slot, drive);
+
+
+
+            if (entry.mounted && entry.image != nullptr && !entry.path.empty() && !IsSameAsFile (entry))
+            {
+                entry.sharedState.SetFileNewer (true);
+                entry.image->MarkDirty();
+
+                isAny = true;
+            }
+        }
+    }
+
+    return isAny;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  FlushEntry
 //
 //  Centralized flush helper. Dispatches through SetFlushSink when the test
@@ -361,6 +481,12 @@ HRESULT DiskFlusher::FlushEntry (DiskBay & entry, FlushMoment moment)
     entry.hasRecoveryCopy = false;
 
     BAIL_OUT_IF (!entry.image->IsDirty(), S_OK);
+
+    if (entry.sharedState.IsFileNewer())
+    {
+        hr = SaveBesideNewer (entry, moment);
+        BAIL_OUT_IF (true, hr);
+    }
 
     if (entry.image->IsWriteProtected())
     {

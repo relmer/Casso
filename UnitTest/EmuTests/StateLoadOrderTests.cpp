@@ -83,7 +83,7 @@ public:
 
 
         rig.StepBehindAWrite (false);
-        Assert::IsFalse (rig.file == rig.written, L"the write is not in the file");
+        Assert::IsTrue (rig.file == rig.written, L"the write is in the file before the machine goes back");
 
         outcome = rig.shell->RequestExitForTest ({ SavedStateChoice::Keep, UnsavedDisksChoice::Copy });
 

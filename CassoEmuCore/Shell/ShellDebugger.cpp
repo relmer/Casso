@@ -1459,8 +1459,6 @@ HRESULT ShellDebugger::OpenDebugger()
         },
         processId);
 
-    controller->SetConsoleSink ([this] (const std::vector<std::string> & lines) { AddConsoleLines (lines); });
-
     hr = controller->Open();
     CHR (hr);
 
@@ -1661,6 +1659,7 @@ void ShellDebugger::AttachDebugger (std::unique_ptr<DebuggerController> controll
 
 
     m_debugController = std::move (controller);
+    m_debugController->SetConsoleSink ([this] (const std::vector<std::string> & lines) { AddConsoleLines (lines); });
 
     //  The calls from before the debugger opened, and their copies at
     //  keyframes, become the debugger's, so its call stack starts with them.

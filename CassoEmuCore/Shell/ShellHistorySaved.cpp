@@ -21,8 +21,8 @@
 //
 //  The state saved is the active path's live end, so behind live the
 //  machine goes there first; the position it was at is where a load
-//  resumes. A history that cannot be saved is left out of the file, which
-//  then loads with history starting afresh.
+//  resumes. A history that cannot be saved, or replayed up to live, is left
+//  out of the file, which then loads with history starting afresh.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -36,7 +36,6 @@ HRESULT ShellHistory::BuildSavedHistory (
     bool                  isBehind = false;
     uint64_t              mediaId  = 0;
     SavedHistoryContents  contents;
-    ReverseResult         result;
 
 
 
@@ -56,7 +55,7 @@ HRESULT ShellHistory::BuildSavedHistory (
 
     if (isBehind)
     {
-        hr = m_reverseHost->Execute (ReverseCommand::GoLive, 0, nullptr, result);
+        hr = m_reverseHost->MoveToLive();
         CHR (hr);
     }
 
@@ -89,25 +88,6 @@ Error:
     }
 
     return hr;
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  GoLiveForFlush
-//
-////////////////////////////////////////////////////////////////////////////////
-
-uint64_t ShellHistory::GoLiveForFlush()
-{
-    uint64_t  position = m_machine.GetRunner().GetPosition();
-
-
-
-    return MoveToLive().value_or (position);
 }
 
 

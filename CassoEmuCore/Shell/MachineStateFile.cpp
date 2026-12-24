@@ -159,6 +159,13 @@ HRESULT MachineStateFile::Build (
             disk.identity           = store.GetSharedState (slot, drive)->GetIdentity();
             disk.hasUnflushedWrites = image->IsDirty();
 
+            //  No file matches this identity, so a load doesn't write the disk
+            //  to its newer file.
+            if (store.GetSharedState (slot, drive)->IsFileNewer())
+            {
+                disk.identity = ImageIdentity { FileStamp(), true };
+            }
+
             contents.disks.push_back (std::move (disk));
         }
     }

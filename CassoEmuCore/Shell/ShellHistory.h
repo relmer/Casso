@@ -72,27 +72,29 @@ public:
 
     //  Ahead of a flush at the end of history: behind live, a disk is as it
     //  was at that point, and its file can have later writes.
-    void  StopRecordingAtLive ();
+    //  Fails when the machine can't be moved to live. The disks that differ
+    //  from their files are then in memory, or go to a new file at the next
+    //  flush.
+    HRESULT  StopRecordingAtLive ();
 
-    //  Moves a machine behind live to the live end with no stop reported, and
-    //  returns where it was, or nullopt when it was live. ReturnFromLive moves
-    //  it back there.
-    std::optional<uint64_t>  MoveToLive     ();
+    //  Moves a machine behind live to the live end with no stop reported.
+    //  `outPosition` is where it was, or nullopt when it was live.
+    //  ReturnFromLive moves it back there. When the history can't be replayed
+    //  up to live, this fails, and neither it nor the machine's position in it
+    //  changes.
+    HRESULT                  MoveToLive     (std::optional<uint64_t> & outPosition);
     void                     ReturnFromLive (std::optional<uint64_t> position);
 
     //  Saved history, on the thread that owns the machine. A save's history
     //  section is empty with history off, and while a disk that left a bay is
     //  retained for history's keyframes; behind live, the machine first goes to
-    //  the live end, and ReturnFromSave brings it back. GoLiveForFlush does
-    //  that move alone, for a flush of the disks that writes the live ones, and
-    //  returns the position it was at. A loaded state's
+    //  the live end, and ReturnFromSave brings it back. A loaded state's
     //  section waits for the next StartRecording, which starts from it when
     //  this build can load it. A state loaded with no history is marked in
     //  the history recording: PrepareStateLoad forks it behind live, and
     //  FinishStateLoad marks the load, its history cycles going on from those
     //  before it.
     HRESULT  BuildSavedHistory (std::vector<Byte> & outSection, uint64_t & outResumePosition);
-    uint64_t GoLiveForFlush    ();
     void     ReturnFromSave    (uint64_t resumePosition);
     void     SetPendingHistory (std::vector<Byte> section) { m_pendingHistory = std::move (section); }
     void     PrepareStateLoad  ();

@@ -484,16 +484,6 @@ HRESULT MachineManager::SwitchMachine (const std::wstring & machineName, const s
 
     m_shell.m_window->UpdateWindowTitle();
 
-    // Record the new active machine in GlobalUserPrefs so the next
-    // launch boots it by default. SaveGlobalPrefs flushes the change
-    // to UserPrefs.json on disk. A temporary machine's name was never
-    // written there, so the machine after it is always saved.
-    if (wasTemporary || m_shell.m_settings->GetPrefs().lastSelectedMachine != machineNameNarrow)
-    {
-        m_shell.m_settings->GetPrefs().lastSelectedMachine = machineNameNarrow;
-        m_shell.m_settings->SaveGlobalPrefs();
-    }
-
     // Same cold-power-on sequence as Initialize() -- seed DRAM and
     // run the 6502 /RESET sequence. Without this the newly-built
     // machine starts with a random PC into uninitialized RAM. Mounts

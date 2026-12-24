@@ -1159,6 +1159,13 @@ HRESULT EmulatorShell::BuildMachineDevices (const MachineConfig & config)
     if (m_settings != nullptr && m_settings->GetConfigStore() != nullptr)
     {
         m_settings->GetConfigStore()->SetRunningMachine (config);
+
+        // On the CPU thread, the preferences can't be read. A posted message
+        // is handled ahead of the user's later input.
+        if (m_hwnd != nullptr && GetWindowThreadProcessId (m_hwnd, nullptr) != GetCurrentThreadId())
+        {
+            PostMessageW (m_hwnd, (UINT) AppMessage::ShellTemporaryPrefs, 0, 0);
+        }
     }
 
     m_attachedConfig.reset();

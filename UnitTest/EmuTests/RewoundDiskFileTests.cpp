@@ -96,8 +96,9 @@ namespace RewoundDiskFileTests
 
 
                 WriteTwice (rig, isSaved, session);
+                Rewind     (rig, session);
                 before = rig.io.files[rig.GetPath()];
-                Rewind (rig, session);
+                Assert::AreEqual (kSecondWrite, rig.ReadFile (rig.GetPath()), L"the write is in the file before the machine goes back");
 
                 rig.shell->GetMachine().GetRunner().StepOne();
                 Assert::IsTrue (rig.shell->GetHistory().IsBehindLive());
@@ -206,11 +207,11 @@ namespace RewoundDiskFileTests
         }
 
 
-        static void AssertSavesWriteTheLiveDisk (Drive kind)
+        static void AssertSavesWriteTheLiveDisk (Drive kind, std::initializer_list<bool> isSavedBefore = { true, false })
         {
             for (Save save : { Save::Close, Save::Switch, Save::PowerCycle, Save::ClientsExit })
             {
-                for (bool isSaved : { true, false })
+                for (bool isSaved : isSavedBefore)
                 {
                     Rig           rig     (kind, kOldMark);
                     Session       session;
@@ -317,6 +318,190 @@ namespace RewoundDiskFileTests
             Assert::AreEqual (cuts + 1, rig.GetCutCount(), L"a keyframe didn't match");
         }
 
+
+        //  The disk is older than its file where history ends, so it is off the
+        //  file from then on.
+        static void AssertABadReplayLeavesTheFileAlone (Drive kind)
+        {
+            Rig                                        rig     (kind, kOldMark);
+            Session                                    session;
+            std::vector<MachineStorage::UnsavedImage>  unsaved;
+
+
+
+            WriteTwice       (rig, true, session);
+            Rewind           (rig, session);
+            RunABadReplay    (rig);
+            Assert::AreEqual (kFirstWrite, rig.ReadDisk());
+
+            AssertSucceeded  (rig.shell->GetMachine().GetStorage().FlushImages (ImageFlush::File, unsaved), L"FlushImages");
+            AssertSucceeded  (rig.GetStore().GetFlusher().FlushAll(), L"FlushAll");
+            Assert::AreEqual (kSecondWrite, rig.ReadFile (rig.GetPath()), L"after a flush");
+
+            rig.Run          (1);
+            rig.Write        (kLaterWrite, true);
+            Assert::AreEqual (kLaterWrite,  rig.ReadDisk());
+            Assert::AreEqual (kSecondWrite, rig.ReadFile (rig.GetPath()), L"after the guest's next write");
+        }
+
+
+        //  The live end's keyframe can't be loaded, so the machine can't move
+        //  back to live.
+        static void BreakTheLiveEnd (Rig & rig)
+        {
+            KeyframeStore      & store   = rig.GetController().GetKeyframes();
+            EmuCpu             * cpu     = rig.shell->GetMachine().GetCpu();
+            size_t               journal = rig.shell->GetMachine().GetHostInput().GetJournal().GetEndIndex();
+            StateWriter          writer;
+            std::vector<Byte>    state;
+
+
+
+            rig.shell->GetMachine().GetRunner().StepOne();
+            writer.SetKeyframe (true);
+
+            AssertSucceeded (rig.shell->GetMachine().GetStateStream().SaveState (writer), L"SaveState");
+            state = writer.TakeBytes();
+            std::fill_n (state.begin(), 16, (Byte) 0xFF);
+
+            AssertSucceeded (store.Add (rig.GetPosition(), cpu->GetHistoryCycles(), journal, state), L"Add");
+        }
+
+
+        //  The machine can't move to live, and a command that replaces it, or
+        //  the close, comes after. The disk's earlier contents don't go over the
+        //  later ones in its file.
+        static void AssertAFailedMoveToLiveLeavesTheFileAlone (Drive kind)
+        {
+            constexpr WORD  kClientsExit = 0;
+
+
+
+            for (WORD id : std::initializer_list<WORD> { IDM_FILE_LOAD_STATE, IDM_FILE_OPEN, IDM_MACHINE_POWERCYCLE, IDM_FILE_EXIT, kClientsExit })
+            {
+                Rig                                        rig     (kind, kOldMark);
+                Session                                    session;
+                std::vector<Byte>                          state;
+                std::vector<MachineStorage::UnsavedImage>  unsaved;
+                std::wstring                               message = std::format (L"command {}", id);
+                MachineStateError                          error;
+                std::vector<MachineCardChange>             changes;
+                HRESULT                                    hr      = S_OK;
+
+
+
+                rig.Run (1);
+                state = BuildState (rig, false);
+
+                WriteTwice      (rig, true, session);
+                BreakTheLiveEnd (rig);
+                Rewind          (rig, session);
+
+                switch (id)
+                {
+                    case IDM_FILE_LOAD_STATE:
+                        hr = rig.shell->LoadMachineStateBytes (state, error, changes);
+                        Assert::IsTrue   (FAILED (hr), L"nothing is loaded");
+                        Assert::AreEqual (session.early, rig.GetPosition(), L"the machine is where it was");
+                        break;
+
+                    case IDM_FILE_OPEN:
+                        AssertSucceeded (rig.shell->SaveBeforeSwitch (true), L"SaveBeforeSwitch");
+                        break;
+
+                    case IDM_MACHINE_POWERCYCLE:
+                        rig.Dispatch (id, EmulatorShell::kDiscardHistoryPayload);
+                        break;
+
+                    case IDM_FILE_EXIT:
+                        hr = rig.shell->GetHistory().StopRecordingAtLive();
+                        Assert::IsTrue (FAILED (hr), L"the machine isn't at live");
+                        rig.shell->GetDisks().FlushImagesAtExit (ImageFlush::File, unsaved);
+                        break;
+
+                    default:
+                        Assert::IsTrue (rig.shell->RequestExitForTest ({ SavedStateChoice::Keep, UnsavedDisksChoice::Copy }).IsClosing());
+                        break;
+                }
+
+                Assert::AreEqual (kSecondWrite, rig.ReadFile (rig.GetPath()), message.c_str());
+
+                AssertSucceeded  (rig.shell->GetMachine().GetStorage().FlushImages (ImageFlush::File, unsaved), L"FlushImages");
+
+                if (!rig.shell->GetHistory().IsBehindLive())
+                {
+                    AssertSucceeded (rig.GetStore().GetFlusher().FlushAll(), L"FlushAll");
+                }
+
+                Assert::AreEqual (kSecondWrite, rig.ReadFile (rig.GetPath()), (message + L", after a flush").c_str());
+            }
+        }
+
+
+        //  A disk inserted and then written, with the write not flushed. The
+        //  machine goes on from before the insert, and never goes back to the
+        //  branch with the disk.
+        static void AssertGoingOnBeforeAnInsertKeepsAnUnflushedWrite (Drive kind)
+        {
+            Rig          rig    (kind, kOldMark);
+            std::string  other  = GetOtherPath (kind);
+            uint64_t     before = 0;
+
+
+
+            rig.SetFile (other, kNewMark);
+            rig.Run     (kFrames);
+            before = rig.GetPosition();
+
+            rig.Run    (kFrames);
+            rig.Insert (other);
+            rig.Run    (kFrames);
+            rig.Write  (kSecondWrite, false);
+            rig.Run    (1);
+            Assert::AreEqual (kNewMark, rig.ReadFile (other), L"not flushed yet");
+
+            rig.Seek         (before);
+            Assert::AreEqual (kOldMark, rig.ReadDisk());
+
+            AssertSucceeded  (rig.GetController().GetSeeker().OnMachineChanged(), L"OnMachineChanged");
+            rig.Run          (kFrames);
+            Assert::AreEqual (kSecondWrite, rig.ReadFile (other));
+            Assert::AreEqual (kOldMark,     rig.ReadFile (rig.GetPath()), L"the disk in the drive");
+        }
+
+
+        //  The write is flushed when the machine goes back from live, and the
+        //  history has no input for that. A replay up to live matches every
+        //  keyframe there.
+        static void AssertAnUnflushedWriteReplaysToLive (Drive kind)
+        {
+            for (int framesAfter : { 0, 1, kFrames })
+            {
+                Rig           rig     (kind, kOldMark);
+                uint64_t      before  = 0;
+                size_t        cuts    = 0;
+                std::wstring  message = std::format (L"{} frames after the write", framesAfter);
+
+
+
+                rig.Run (kFrames);
+                before = rig.GetPosition();
+                rig.Run (kFrames);
+
+                rig.Write (kSecondWrite, false);
+                rig.Run   (framesAfter);
+                cuts = rig.GetCutCount();
+
+                rig.Seek         (before);
+                rig.ReplayToLive();
+                Assert::AreEqual (kSecondWrite, rig.ReadDisk(), message.c_str());
+
+                rig.Seek         (before);
+                rig.Reverse      (ReverseCommand::GoLive);
+                Assert::AreEqual (kSecondWrite, rig.ReadDisk(), message.c_str());
+                Assert::AreEqual (cuts, rig.GetCutCount(), message.c_str());
+            }
+        }
 
         //  The disk has its file's contents where history ends, so the guest's
         //  next write goes to the file.
@@ -664,7 +849,61 @@ namespace RewoundDiskFileTests
 
         TEST_METHOD (EachSaveBehindLiveWritesTheLiveWozDisk)
         {
-            AssertSavesWriteTheLiveDisk (Drive::Woz35);
+            AssertSavesWriteTheLiveDisk (Drive::Woz35, { true });
+        }
+
+
+        TEST_METHOD (EachSaveBehindLiveHasAnUnflushedWriteToTheWozDisk)
+        {
+            AssertSavesWriteTheLiveDisk (Drive::Woz35, { false });
+        }
+
+
+        TEST_METHOD (AFailedMoveToLiveLeavesAHardDisksFileAlone)
+        {
+            AssertAFailedMoveToLiveLeavesTheFileAlone (Drive::HardDisk);
+        }
+
+
+        TEST_METHOD (AFailedMoveToLiveLeavesA35InchDisksFileAlone)
+        {
+            AssertAFailedMoveToLiveLeavesTheFileAlone (Drive::Floppy35);
+        }
+
+
+        TEST_METHOD (AFailedMoveToLiveLeavesAWozDisksFileAlone)
+        {
+            AssertAFailedMoveToLiveLeavesTheFileAlone (Drive::Woz35);
+        }
+
+
+        TEST_METHOD (AFailedMoveToLiveLeavesA525InchDisksFileAlone)
+        {
+            AssertAFailedMoveToLiveLeavesTheFileAlone (Drive::Floppy525);
+        }
+
+
+        TEST_METHOD (ABadReplayLeavesAHardDisksFileAlone)
+        {
+            AssertABadReplayLeavesTheFileAlone (Drive::HardDisk);
+        }
+
+
+        TEST_METHOD (ABadReplayLeavesA35InchDisksFileAlone)
+        {
+            AssertABadReplayLeavesTheFileAlone (Drive::Floppy35);
+        }
+
+
+        TEST_METHOD (ABadReplayLeavesAWozDisksFileAlone)
+        {
+            AssertABadReplayLeavesTheFileAlone (Drive::Woz35);
+        }
+
+
+        TEST_METHOD (ABadReplayLeavesA525InchDisksFileAlone)
+        {
+            AssertABadReplayLeavesTheFileAlone (Drive::Floppy525);
         }
 
 
@@ -833,6 +1072,54 @@ namespace RewoundDiskFileTests
         TEST_METHOD (GoingOnBeforeAnInsertLeavesA525InchDisksFileAlone)
         {
             AssertGoingOnBeforeAnInsertLeavesTheFileAlone (Drive::Floppy525);
+        }
+
+
+        TEST_METHOD (GoingOnBeforeAnInsertKeepsAnUnflushedWriteToAHardDisk)
+        {
+            AssertGoingOnBeforeAnInsertKeepsAnUnflushedWrite (Drive::HardDisk);
+        }
+
+
+        TEST_METHOD (GoingOnBeforeAnInsertKeepsAnUnflushedWriteToA35InchDisk)
+        {
+            AssertGoingOnBeforeAnInsertKeepsAnUnflushedWrite (Drive::Floppy35);
+        }
+
+
+        TEST_METHOD (GoingOnBeforeAnInsertKeepsAnUnflushedWriteToAWozDisk)
+        {
+            AssertGoingOnBeforeAnInsertKeepsAnUnflushedWrite (Drive::Woz35);
+        }
+
+
+        TEST_METHOD (GoingOnBeforeAnInsertKeepsAnUnflushedWriteToA525InchDisk)
+        {
+            AssertGoingOnBeforeAnInsertKeepsAnUnflushedWrite (Drive::Floppy525);
+        }
+
+
+        TEST_METHOD (AnUnflushedWriteToAHardDiskReplaysToLive)
+        {
+            AssertAnUnflushedWriteReplaysToLive (Drive::HardDisk);
+        }
+
+
+        TEST_METHOD (AnUnflushedWriteToA35InchDiskReplaysToLive)
+        {
+            AssertAnUnflushedWriteReplaysToLive (Drive::Floppy35);
+        }
+
+
+        TEST_METHOD (AnUnflushedWriteToAWozDiskReplaysToLive)
+        {
+            AssertAnUnflushedWriteReplaysToLive (Drive::Woz35);
+        }
+
+
+        TEST_METHOD (AnUnflushedWriteToA525InchDiskReplaysToLive)
+        {
+            AssertAnUnflushedWriteReplaysToLive (Drive::Floppy525);
         }
 
 

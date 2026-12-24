@@ -102,11 +102,42 @@ namespace DebuggerTests
                 const DxuiKeyMap &  map = DebuggerKeySchemes::GetMap (scheme);
                 int                 id  = 0;
 
-                Assert::IsTrue (Translate (scheme, 'R', true, true) == Action::Reset,      L"Ctrl+Shift+R resets");
-                Assert::IsTrue (Translate (scheme, 'P', true, true) == Action::PowerCycle, L"Ctrl+Shift+P power cycles");
-                Assert::IsTrue (Translate (scheme, 'B', true, true) == Action::Reboot,     L"Ctrl+Shift+B reboots");
-                Assert::IsTrue (map.TryTranslate ('R', true, true, true, id) && (Action) id == Action::Reset, L"Ctrl+Shift+Alt+R resets with the Open Apple key down");
+                Assert::IsTrue (Translate (scheme, VK_F12, true) == Action::Reset,    L"Ctrl+F12 resets");
+                Assert::IsTrue (Translate (scheme, VK_F12)       == Action::ResetKey, L"F12 presses Reset");
+                Assert::IsTrue (map.TryTranslate (VK_F12,    true, true, false, id) && (Action) id == Action::Reset,  L"Ctrl+Alt+F12 resets with the Open Apple key down");
+                Assert::IsTrue (map.TryTranslate ('R',       true, true, false, id) && (Action) id == Action::Reboot, L"Ctrl+Alt+R reboots");
+                Assert::IsTrue (map.TryTranslate (VK_CANCEL, true, true, false, id) && (Action) id == Action::Reboot, L"Ctrl+Alt+Break reboots");
             }
+        }
+
+
+        //  Ctrl+Alt+P power-cycles in the emulator window. Here it is the first
+        //  key of the BASIC program pane's chord.
+        TEST_METHOD (NoSchemePowerCyclesWithCtrlAltP)
+        {
+            for (DebuggerKeyScheme scheme : { DebuggerKeyScheme::VisualStudio, DebuggerKeyScheme::AppleWin, DebuggerKeyScheme::GSSquared })
+            {
+                const DxuiKeyMap  & map    = DebuggerKeySchemes::GetMap (scheme);
+                DxuiKeyStroke       prefix = { 'P', true, true, false };
+                int                 id     = 0;
+
+                Assert::IsTrue (map.Match (prefix, std::nullopt, id) == DxuiKeyMatch::Prefix, map.GetName().c_str());
+                Assert::IsTrue (map.Match ({ 'P', false, false, false }, prefix, id) == DxuiKeyMatch::Command && id == (int) Action::ShowBasicProgram, map.GetName().c_str());
+            }
+        }
+
+
+        TEST_METHOD (VisualStudio_CtrlBreakPausesAndWithAltReboots)
+        {
+            const DxuiKeyMap  & map = DebuggerKeySchemes::GetMap (DebuggerKeyScheme::VisualStudio);
+            int                 id  = 0;
+
+
+
+            Assert::IsTrue   (map.Match ({ VK_CANCEL, true, false, false }, std::nullopt, id) == DxuiKeyMatch::Command);
+            Assert::AreEqual ((int) Action::Pause, id, L"Ctrl+Break");
+            Assert::IsTrue   (map.Match ({ VK_CANCEL, true, true, false }, std::nullopt, id) == DxuiKeyMatch::Command);
+            Assert::AreEqual ((int) Action::Reboot, id, L"Ctrl+Alt+Break");
         }
 
 
@@ -140,6 +171,34 @@ namespace DebuggerTests
                     }
                 }
             }
+        }
+
+
+        //  A key that runs a command is found before a chord's first key, so
+        //  the chord could never start.
+        TEST_METHOD (NoKeyIsAlsoAChordsFirstKey)
+        {
+            int  checked = 0;
+
+
+
+            for (DebuggerKeyScheme scheme : { DebuggerKeyScheme::VisualStudio, DebuggerKeyScheme::AppleWin, DebuggerKeyScheme::GSSquared })
+            {
+                const DxuiKeyMap &  map = DebuggerKeySchemes::GetMap (scheme);
+
+                for (const DxuiKeyChord & chord : map.GetChords())
+                {
+                    int  id = 0;
+
+                    if (chord.prefix.vk != 0)
+                    {
+                        Assert::IsTrue (map.Match (chord.prefix, std::nullopt, id) == DxuiKeyMatch::Prefix, map.GetChordText (chord.id).c_str());
+                        checked++;
+                    }
+                }
+            }
+
+            Assert::IsTrue (checked > 0, L"the schemes have chords");
         }
 
 
@@ -218,6 +277,8 @@ namespace DebuggerTests
                 Assert::IsTrue (map.Match ({ 'B', true, true, false }, std::nullopt, id) == DxuiKeyMatch::Command && id == (int) Action::ShowBreakpoints);
                 Assert::IsTrue (map.Match ({ 'C', true, true, false }, std::nullopt, id) == DxuiKeyMatch::Command && id == (int) Action::ShowCallStack);
                 Assert::IsTrue (map.Match ({ 'G', true, true, false }, std::nullopt, id) == DxuiKeyMatch::Command && id == (int) Action::ShowRegisters);
+                Assert::IsTrue (map.Match ({ 'H', true, true, false }, std::nullopt, id) == DxuiKeyMatch::Command && id == (int) Action::ShowHeatMap);
+                Assert::IsTrue (map.Match ({ 'H', true, true, true  }, std::nullopt, id) == DxuiKeyMatch::Command && id == (int) Action::ShowHeatRanges);
                 Assert::IsTrue (map.Match ({ VK_OEM_3, true, false, false }, std::nullopt, id) == DxuiKeyMatch::Command && id == (int) Action::ShowConsole);
                 Assert::IsTrue (map.Match ({ 'M', true, true, false }, std::nullopt, id) == DxuiKeyMatch::Prefix);
                 Assert::IsTrue (map.Match ({ '3', false, false, false }, DxuiKeyStroke { 'M', true, true, false }, id) == DxuiKeyMatch::Command && id == (int) Action::ShowMemory3);

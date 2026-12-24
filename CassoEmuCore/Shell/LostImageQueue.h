@@ -22,10 +22,11 @@ class LostImageQueue
 public:
     struct Image
     {
-        bool         isHardDisk = true;
-        int          slot       = 0;
-        int          drive      = 0;
+        bool         isHardDisk  = true;
+        int          slot        = 0;
+        int          drive       = 0;
         std::string  path;
+        bool         isFileNewer = false;       // the file has writes from later in the machine's history
     };
 
     //  In place of the drive's earlier entry, or else last.

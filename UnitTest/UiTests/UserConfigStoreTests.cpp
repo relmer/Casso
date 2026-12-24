@@ -1880,6 +1880,52 @@ public:
     }
 
 
+    //  A machine switch runs on the CPU thread, and only the thread that loaded
+    //  the prefs can read them. It then calls SyncTemporaryPrefs. The user
+    //  changes a preference before any save.
+    TEST_METHOD (GlobalPrefs_ChangedAfterASwitchOnAnotherThread_AreWritten)
+    {
+        GlobalUserPrefs  saved;
+        GlobalUserPrefs  written;
+        JsonValue        defaultJson = ParseOrFail ("{\"$cassoMachineVersion\":1,\"speedMode\":\"Authentic\"}");
+        JsonValue        currentJson = ParseOrFail ("{\"$cassoMachineVersion\":1,\"speedMode\":\"Double\"}");
+        HRESULT          hrThread    = E_PENDING;
+
+
+
+        saved.activeTheme         = "Skeuomorphic";
+        saved.lastSelectedMachine = "Apple2c";
+
+        TemporarySession  session (saved);
+
+        session.prefs.activeTheme         = "Green";
+        session.prefs.lastSelectedMachine = "Apple2e";
+        Assert::IsFalse (session.store.TakeTemporaryEnd());
+
+        std::thread  cpu ([&]
+        {
+            session.OpenSaved();
+            hrThread = session.store.SaveDelta ("Apple2e", currentJson, defaultJson, session.fs);
+        });
+
+        cpu.join();
+        AssertSucceeded  (hrThread);
+        Assert::AreEqual (saved.activeTheme,         session.Read().activeTheme,         L"the switch's save");
+        Assert::AreEqual (saved.lastSelectedMachine, session.Read().lastSelectedMachine, L"the other thread doesn't read the prefs");
+
+        session.store.SyncTemporaryPrefs();
+        session.prefs.showStatusBar = !saved.showStatusBar;
+
+        Assert::IsTrue   (session.store.TakeTemporaryEnd(), L"the new machine's name is due a save");
+        Assert::IsFalse  (session.store.TakeTemporaryEnd());
+
+        written = session.Save();
+        Assert::AreEqual (saved.activeTheme,       written.activeTheme);
+        Assert::AreEqual (std::string ("Apple2e"), written.lastSelectedMachine);
+        Assert::AreEqual (!saved.showStatusBar,    written.showStatusBar, L"changed after the switch, before any save");
+    }
+
+
     TEST_METHOD (GlobalPrefs_ChangedInASecondTemporaryMachine_AreNotWritten)
     {
         GlobalUserPrefs  saved;

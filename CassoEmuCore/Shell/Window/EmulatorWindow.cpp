@@ -32,6 +32,7 @@
 #include "Config/MonitorCatalog.h"
 #include "Config/MachineInputPrefs.h"
 #include "Config/CrtPresets.h"
+#include "Config/UserConfigStore.h"
 #include "Config/CrtResolver.h"
 #include "Print/PrintJobStore.h"
 #include "Machines/Apple2/Common/PrinterCard.h"
@@ -2112,8 +2113,19 @@ DxuiMessageResult EmulatorShell::OnAppMessage (UINT msg, WPARAM wParam, LPARAM l
         return DxuiMessageResult::Handled;
     }
 
+    // The CPU thread switched machines and can't read the preferences.
+    if (msg == (UINT) AppMessage::ShellTemporaryPrefs)
+    {
+        m_settings->GetConfigStore()->SyncTemporaryPrefs();
+
+        return DxuiMessageResult::Handled;
+    }
+
     if (msg == (UINT) AppMessage::ShellUpdateTitle)
     {
+        // The next launch opens the machine switched to.
+        m_settings->RecordActiveMachineSelection();
+
         // The switched machine's drives are not the ones the open pickers
         // were opened for.
         m_drivePickers->CloseAll();

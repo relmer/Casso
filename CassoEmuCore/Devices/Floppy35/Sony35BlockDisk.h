@@ -57,6 +57,7 @@ public:
     const std::vector<std::string>  & GetFormerPaths   () const override { return m_media.GetFormerPaths(); }
     void                              SetFormerPaths   (const std::vector<std::string> & paths) override { m_media.SetFormerPaths (paths); }
     HRESULT                           MoveToMemory     (IDiskFileIo & fileIo) override;
+    void                              ForgetFile       () override { m_media.ForgetFile(); }
     bool                              HasPendingWrites () const override { return m_media.HasPendingWrites(); }
     bool                              HasChangedOnHost () override { return m_media.HasChangedOnHost(); }
 

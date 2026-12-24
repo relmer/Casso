@@ -279,6 +279,8 @@ HRESULT ReverseSeeker::Seek (
     hr = m_replayer.RunTo (target, stretch.end, stopTest, report);
     CHR (hr);
 
+    CBREx (!report.isDiverged || m_isCutAllowed, HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));
+
     if (report.isDiverged)
     {
         hr = HandleDivergence (report, result);
@@ -299,6 +301,113 @@ HRESULT ReverseSeeker::Seek (
     }
 
     FillResult (m_machine, result);
+
+Error:
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ReverseSeeker::GoLive
+//
+//  A keyframe that doesn't load fails the seek every time, so the history is
+//  cut at the last one that does.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT ReverseSeeker::GoLive (ReverseResult & result)
+{
+    HRESULT  hr    = S_OK;
+    size_t   count = 0;
+
+
+
+    hr = SeekToPosition (GetLiveEndPosition(), result);
+
+    count = m_span.IsInHistory() ? m_keyframes.GetArena().GetCount() : 0;
+
+    while (FAILED (hr) && count > 0)
+    {
+        count--;
+        hr = CutAfter (count, std::string(), result);
+    }
+
+    CHR (hr);
+
+Error:
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ReverseSeeker::MoveToLive
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT ReverseSeeker::MoveToLive()
+{
+    HRESULT        hr     = S_OK;
+    HRESULT        hrBack = S_OK;
+    uint64_t       from   = m_machine.GetRunner().GetPosition();
+    ReverseResult  result;
+
+
+
+    m_isCutAllowed = false;
+
+    hr = SeekToPosition (GetLiveEndPosition(), result);
+
+    m_isCutAllowed = true;
+
+    if (FAILED (hr))
+    {
+        hrBack = ReplayTo (from);
+        IGNORE_RETURN_VALUE (hrBack, S_OK);
+    }
+
+    CHR (hr);
+
+Error:
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ReverseSeeker::ReplayTo
+//
+//  From the keyframe at or before the position, wherever the machine is. After
+//  a replay that failed, the machine's state can be a mix of two points.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT ReverseSeeker::ReplayTo (uint64_t position)
+{
+    HRESULT       hr      = S_OK;
+    Stretch       stretch;
+    ReplayTarget  target;
+    ReplayReport  report;
+
+
+
+    target.position = position;
+
+    hr = RestoreAtOrBefore (position, 0, false, stretch);
+    CHR (hr);
+
+    hr = m_replayer.RunTo (target, stretch.end, nullptr, report);
+    CHR (hr);
 
 Error:
     return hr;
@@ -366,10 +475,11 @@ Error:
 //  A replay reached a keyframe and the machine did not hash to it, so the
 //  history from the keyframe before it on cannot be trusted. The machine goes
 //  back to that last good keyframe, and every keyframe and input after it is
-//  dropped, with every branch forked after it; the machine is live there.
-//  The host's connections stay open, so
-//  the bytes they sent after the keyframe are queued for the guest again
-//  before the journal is truncated, as a resume from the past does.
+//  dropped, with every branch forked after it; the machine is live there. The
+//  disks there can be older than their files, which aren't written. The host's
+//  connections stay open, so the bytes they sent after the keyframe are queued
+//  for the guest again before the journal is truncated, as a resume from the
+//  past does.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -377,23 +487,50 @@ HRESULT ReverseSeeker::HandleDivergence (
     const ReplayReport  & report,
     ReverseResult       & result)
 {
-    HRESULT       hr      = S_OK;
-    bool          hasGood = report.divergedKeyframe > 0;
-    size_t        good    = 0;
-    KeyframeInfo  info;
+    HRESULT  hr      = S_OK;
+    bool     hasGood = report.divergedKeyframe > 0;
 
 
 
     CBRAEx (hasGood, E_UNEXPECTED);
 
-    m_lastDivergence = report.divergence;
-    m_cutCount++;
+    hr = CutAfter (report.divergedKeyframe - 1, report.divergence, result);
+    CHR (hr);
 
-    good = report.divergedKeyframe - 1;
-    info = m_keyframes.GetArena().GetInfo (good);
+Error:
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ReverseSeeker::CutAfter
+//
+//  Restores a keyframe and drops the history after it, with every branch forked
+//  after it. The machine is live there.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT ReverseSeeker::CutAfter (
+    size_t               good,
+    const std::string  & divergence,
+    ReverseResult      & result)
+{
+    HRESULT       hr         = S_OK;
+    HRESULT       hrFlush    = S_OK;
+    bool          isAnyMoved = false;
+    KeyframeInfo  info       = m_keyframes.GetArena().GetInfo (good);
+
+
 
     hr = m_replayer.RestoreKeyframe (good);
     CHR (hr);
+
+    m_lastDivergence = divergence;
+    m_cutCount++;
 
     m_keyframes.DropBranchesForkedAfter (info.position);
 
@@ -403,7 +540,22 @@ HRESULT ReverseSeeker::HandleDivergence (
     m_machine.GetHostInput().ResyncConnections (info.journalIndex);
     m_machine.GetHostInput().GetJournal().Truncate (info.journalIndex);
 
+    m_machine.GetDiskStore().SetFlushHold (false);
+    isAnyMoved = m_machine.GetStorage().LeaveNewerFiles();
+
     BecomeLive();
+
+    //  The notice for each 5.25-inch disk that goes to a new file is up now,
+    //  and not after the guest's next write.
+    hrFlush = m_machine.GetDiskStore().GetFlusher().FlushAllUnlessHeld();
+    IGNORE_RETURN_VALUE (hrFlush, S_OK);
+
+    //  The drives changed outside the inputs, so history takes a boundary
+    //  keyframe.
+    if (isAnyMoved)
+    {
+        m_machine.GetDiskStore().NotifyMediaChanged();
+    }
 
     FillResult (m_machine, result);
     result.outcome = ReverseOutcome::HistoryCut;
@@ -570,10 +722,11 @@ Error:
 //
 //  Notes where history ends before the machine moves into it, and stores the
 //  live end as a keyframe, so a switch back to this branch from another
-//  loads it exactly. A debugger edit made live is stored first, so going
-//  back and then forward again comes back to the edited machine. From here
-//  the history recorder is called at every instruction start, which is how a
-//  machine run from the past without a seek is noticed.
+//  loads it exactly. The disks are flushed ahead of that keyframe, so it has
+//  their state after the flush. A debugger edit made live is stored first, so
+//  going back and then forward again comes back to the edited machine. From
+//  here the history recorder is called at every instruction start, which is
+//  how a machine run from the past without a seek is noticed.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -593,6 +746,8 @@ HRESULT ReverseSeeker::LeaveLive()
 
     if (m_span.IsLive())
     {
+        m_machine.GetStorage().FlushBeforeHistory();
+
         hr = CaptureLiveEnd();
         CHR (hr);
     }
@@ -723,10 +878,11 @@ Error:
 //
 //  The machine is at the end of history: the journal is on again, the
 //  automatic disk flushes resume, the watch on input behind live comes off
-//  the devices, and the step table goes. An image from after this point is
-//  released, or is in memory when a branch has it. Then a hard disk image or
-//  3.5-inch disk that a change after this point replaced goes back to its
-//  file. The live callback is called last.
+//  the devices, and the step table goes. Each hard disk image and 3.5-inch disk
+//  that isn't in a drive moves to memory, and one that a change after this
+//  point replaced goes back to its file. Then the images that no keyframe has,
+//  on the active path or a branch, are released. The live callback is called
+//  last.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -738,8 +894,8 @@ void ReverseSeeker::BecomeLive()
     m_machine.GetDiskStore().SetReplaying (false);
     m_machine.GetOutputMute().SetMuted (false);
 
-    m_capturer.PruneRetainedMedia();
     m_machine.GetStorage().ReturnImagesToFiles();
+    m_capturer.PruneRetainedMedia();
 
     m_machine.SetHeldInputWatch (nullptr);
 

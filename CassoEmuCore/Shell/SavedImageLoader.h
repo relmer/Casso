@@ -44,6 +44,8 @@ enum class RestoredImageFile
     SavedBeside,
     OnlyInMemory,
     NotEjected,
+    FileNewer,
+    LostInHistory,
 };
 
 

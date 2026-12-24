@@ -68,6 +68,8 @@ public:
     // so the window is the firmware's whatever the host's speed setting.
     static constexpr uint32_t kResetHoldCycles = 2'500'000;
 
+    // With Open Apple alone, Closed Apple reads as up for the same time, so
+    // a reboot by Ctrl+Alt+R with the right Alt key down isn't a self-test.
     void HoldAppleKeysThroughReset (bool openApple, bool closedApple);
     void TickResetHold             (uint32_t cycles);
 
@@ -160,6 +162,7 @@ public:
     // HoldAppleKeysThroughReset set it for a reset.
     bool IsOpenAppleDown      () const { return m_openApple.load (memory_order_acquire) || m_holdOpenApple.load (memory_order_acquire); }
     bool IsClosedApplePressed () const { return m_closedApple.load (memory_order_acquire); }
+    bool IsClosedAppleDown    () const { return m_holdClosedApple.load (memory_order_acquire) || (m_closedApple.load (memory_order_acquire) && !m_holdOpenApple.load (memory_order_acquire)); }
     bool IsShiftPressed       () const { return m_shift.load       (memory_order_acquire); }
 
     static unique_ptr<MemoryDevice> Create (const DeviceConfig & config, MemoryBus & bus);

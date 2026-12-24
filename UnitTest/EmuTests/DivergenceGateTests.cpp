@@ -39,7 +39,7 @@ public:
 
     TEST_METHOD (ResetsPowerCyclesDiskAndMachineChangesChangeTheMachine)
     {
-        for (WORD id : { IDM_MACHINE_RESET, IDM_MACHINE_POWERCYCLE, IDM_DISK_INSERT1, IDM_DISK_INSERT2, IDM_DISK_EJECT1, IDM_DISK_EJECT2,
+        for (WORD id : { IDM_MACHINE_RESET, IDM_MACHINE_RESET_KEY, IDM_MACHINE_POWERCYCLE, IDM_DISK_INSERT1, IDM_DISK_INSERT2, IDM_DISK_EJECT1, IDM_DISK_EJECT2,
                          IDM_DISK_WRITEPROTECT1, IDM_DISK_WRITEPROTECT2, IDM_DISK_WP1, IDM_DISK_WP2, IDM_DISK_RESOLVE_CHANGE, IDM_DISK_RESOLVE_SAVED,
                          IDM_FLOPPY35_INSERT, IDM_FLOPPY35_EJECT,
                          IDM_FILE_LOAD_STATE, IDM_DEBUG_RESTART })
@@ -60,6 +60,7 @@ public:
 
         Assert::IsTrue  (DivergenceGate::IsCutFirst (IDM_MACHINE_POWERCYCLE, ""));
         Assert::IsTrue  (DivergenceGate::IsCutFirst (IDM_MACHINE_RESET,      ""));
+        Assert::IsTrue  (DivergenceGate::IsCutFirst (IDM_MACHINE_RESET_KEY,  ""));
         Assert::IsTrue  (DivergenceGate::IsCutFirst (IDM_DISK_EJECT1,        ""));
         Assert::IsTrue  (DivergenceGate::IsCutFirst (IDM_FLOPPY35_EJECT,     ""));
         Assert::IsFalse (DivergenceGate::IsCutFirst (IDM_DEBUG_VIEW,         ""));

@@ -1454,7 +1454,10 @@ HRESULT UserConfigStore::LoadAll (
 
 
 
-    m_prefs = &prefs;
+    //  Only this thread reads the prefs. A save from another thread writes
+    //  the global section on disk back verbatim (GetPrefsForCaller).
+    m_prefs      = &prefs;
+    m_prefsOwner = std::this_thread::get_id();
     m_machinePrefs.clear();
     m_hasReadFile = false;
     outReport = LoadReport {};
@@ -1667,7 +1670,7 @@ HRESULT UserConfigStore::SaveAll (
     IFileSystem           & fs) const
 {
     GlobalUserPrefs  stored;
-    GlobalUserPrefs  merged = m_temporaryPrefs.Remove (prefs);
+    GlobalUserPrefs  merged = RemoveTemporaryPrefs (prefs);
     HRESULT          hrRead = ReadGlobalPrefs (fs, stored);
 
 
@@ -1719,7 +1722,7 @@ HRESULT UserConfigStore::SaveUpdateFields (
 
     CHR (hr);
 
-    stored.CopyUpdateFieldsFrom (m_temporaryPrefs.Remove (prefs));
+    stored.CopyUpdateFieldsFrom (RemoveTemporaryPrefs (prefs));
 
     hr = SaveCombinedJson (&stored, fs, nullptr);
     CHR (hr);
@@ -2558,16 +2561,10 @@ Error:
 
 void UserConfigStore::SetRunningMachine (const MachineConfig & config)
 {
-    m_isTemporary = config.isTemporary;
+    m_hasTemporaryEnded = (m_isTemporary || m_hasTemporaryEnded) && !config.isTemporary;
+    m_isTemporary       = config.isTemporary;
 
-    if (m_isTemporary && m_prefs != nullptr && !m_temporaryPrefs.IsStarted())
-    {
-        m_temporaryPrefs.Start (*m_prefs);
-    }
-    else if (!m_isTemporary && m_prefs != nullptr && m_temporaryPrefs.IsStarted())
-    {
-        m_temporaryPrefs.Stop (*m_prefs);
-    }
+    SyncTemporaryPrefs();
 
     if (m_isTemporary)
     {
@@ -2587,6 +2584,93 @@ void UserConfigStore::SetRunningMachine (const MachineConfig & config)
     }
 
     m_beforeTemporary.clear();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  UserConfigStore::GetPrefsForCaller
+//
+//  Returns the prefs LoadAll bound when the caller is the thread that ran
+//  LoadAll, and null otherwise. With null prefs, BuildCombinedJson writes
+//  the global section on disk back verbatim, so a save from another thread
+//  writes its machine delta without reading prefs that the LoadAll thread
+//  may be changing.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+const GlobalUserPrefs * UserConfigStore::GetPrefsForCaller() const
+{
+    return (std::this_thread::get_id() == m_prefsOwner) ? m_prefs : nullptr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  UserConfigStore::SyncTemporaryPrefs
+//
+//  Starts or stops m_temporaryPrefs to match the running machine. A machine
+//  switch calls SetRunningMachine on the CPU thread, where the prefs can't be
+//  read. The shell then posts a message, and the thread that called LoadAll
+//  calls this before it handles any later input.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void UserConfigStore::SyncTemporaryPrefs() const
+{
+    const GlobalUserPrefs  * prefs = GetPrefsForCaller();
+
+
+
+    if (prefs != nullptr && m_isTemporary && !m_temporaryPrefs.IsStarted())
+    {
+        m_temporaryPrefs.Start (*prefs);
+    }
+    else if (prefs != nullptr && !m_isTemporary && m_temporaryPrefs.IsStarted())
+    {
+        m_temporaryPrefs.Stop (*prefs);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  UserConfigStore::RemoveTemporaryPrefs
+//
+//  The preferences to write for `prefs`, without the ones changed only while a
+//  temporary machine ran.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+GlobalUserPrefs UserConfigStore::RemoveTemporaryPrefs (const GlobalUserPrefs & prefs) const
+{
+    SyncTemporaryPrefs();
+
+    return m_temporaryPrefs.Remove (prefs);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  UserConfigStore::TakeTemporaryEnd
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool UserConfigStore::TakeTemporaryEnd()
+{
+    return m_hasTemporaryEnded.exchange (false);
 }
 
 
@@ -2623,22 +2707,23 @@ void UserConfigStore::KeepBeforeTemporary (const std::string & machineName) cons
 //  UserConfigStore::SaveWithGlobalPrefs
 //
 //  Saves with the preferences LoadAll loaded, or with the file's global
-//  section when it wasn't called.
+//  section when it wasn't called or ran on another thread.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 HRESULT UserConfigStore::SaveWithGlobalPrefs (IFileSystem & fs, const std::string * omitMachine) const
 {
-    std::optional<GlobalUserPrefs>  prefs;
+    const GlobalUserPrefs           * loaded = GetPrefsForCaller();
+    std::optional<GlobalUserPrefs>    prefs;
 
 
 
-    if (m_prefs != nullptr && !m_isTemporary)
+    if (loaded != nullptr && !m_isTemporary)
     {
-        prefs = m_temporaryPrefs.Remove (*m_prefs);
+        prefs = RemoveTemporaryPrefs (*loaded);
 
         prefs->NoteDebuggerChange();
-        m_prefs->isDebuggerChanged = prefs->isDebuggerChanged;
+        loaded->isDebuggerChanged = prefs->isDebuggerChanged;
     }
 
     return SaveCombinedJson (prefs.has_value() ? &*prefs : nullptr, fs, omitMachine);

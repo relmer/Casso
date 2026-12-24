@@ -271,7 +271,7 @@ namespace DebuggerTests
             Assert::AreEqual ((Byte) 0x85, stop.basic->errorCode.value_or (0));
             Assert::AreEqual (std::string ("DIVISION BY ZERO"), stop.basic->error);
             Assert::IsTrue   (stop.basic->isHandled, L"ONERR is on");
-            Assert::AreEqual (std::string ("BASIC error: ?DIVISION BY ZERO ERROR IN 20 (code $85, ONERR on)"), AppleWinFormatter::FormatStop (stop));
+            Assert::AreEqual (std::string ("Breakpoint #0 on BASIC error: ?DIVISION BY ZERO ERROR IN 20 (code $85, ONERR on)"), AppleWinFormatter::FormatStop (stop));
 
             stop = basic.Go ("G");
             Assert::IsTrue   (stop.reason == StopReason::BasicError);
@@ -327,10 +327,10 @@ namespace DebuggerTests
             json = ReplyJson::WriteStopped (basic.Run(), std::nullopt);
             Assert::IsTrue (json.find ("\"reason\":\"breakpoint\"") != std::string::npos, TextEncoding::NarrowToWide (json).c_str());
             Assert::IsTrue (json.find ("\"variable\":\"A\"") != std::string::npos && json.find ("\"changeLine\":10") != std::string::npos, TextEncoding::NarrowToWide (json).c_str());
-            Assert::AreEqual (std::string ("Breakpoint #1: A changed from 0 to 1 in line 10, stopped at line 20"), AppleWinFormatter::FormatStop (basic.rig.LastStop()));
+            Assert::AreEqual (std::string ("Breakpoint #1 on BASIC variable A changing: changed from 0 to 1 in line 10, stopped at line 20"), AppleWinFormatter::FormatStop (basic.rig.LastStop()));
 
             AssertBasicStop (basic.Go ("G"), StopReason::Breakpoint, 100, L"in the subroutine");
-            Assert::AreEqual (std::string ("Breakpoint #0 at BASIC line 100"), AppleWinFormatter::FormatStop (basic.rig.LastStop()));
+            Assert::AreEqual (std::string ("Breakpoint #0 on BASIC line 100"), AppleWinFormatter::FormatStop (basic.rig.LastStop()));
 
             reply = basic.rig.RunOk ("BASICVARS");
             Assert::AreEqual (std::string ("A = 1"), reply.text[0]);

@@ -37,7 +37,7 @@ A filtered run is not the suite; the gate before the master merge is the full De
 3. Release F2: the machine pauses on the frame on screen within one frame (SC-003).
 4. Press Pause to run: the plotting replays from that frame, and "Replaying" and a time pulse over the top of the screen. When the machine is at the live end, the indicator goes and the program runs on.
 5. Move the pointer to the bottom 8 DIPs of the screen: the rewind bar opens within 150 ms (SC-008), with thumbnails and the playhead. Drag along it: the screen follows the pointer silently. Move off: the bar closes.
-6. Press Ctrl+Shift+R to reset the machine: a reset mark appears on the bar at that moment.
+6. Press Ctrl+F12 to reset the machine: a reset mark appears on the bar at that moment.
 7. Open the History menu: Rewind, Step back, Go live and History on are listed with their keys.
 
 ## Story 2: Fork history instead of discarding it

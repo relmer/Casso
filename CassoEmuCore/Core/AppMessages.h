@@ -40,6 +40,7 @@ enum class AppMessage : UINT
     ShellStateSaveStarted    = WM_APP + 0x58,   // a save of the machine's state began, for its progress dialog on the UI thread
     ShellHasInspectorEdits   = WM_APP + 0x59,   // sent from the CPU thread: the result is nonzero when a disk inspector has unsaved edits
     ShellFloppyImage         = WM_APP + 0x5A,   // a new file for a 3.5-inch disk, from the CPU thread to the UI thread to be saved
+    ShellTemporaryPrefs      = WM_APP + 0x5D,   // a machine switch on the CPU thread, for the preferences changed in a temporary machine
 
     ExplorerReply            = WM_APP + 0x31,
     ExplorerFolderChanged    = WM_APP + 0x32,

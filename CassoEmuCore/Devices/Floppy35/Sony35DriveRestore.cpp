@@ -303,6 +303,46 @@ void Sony35Drive::KeepInMemory (IDiskFileIo & fileIo)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  Sony35Drive::LeaveNewerFile
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT Sony35Drive::LeaveNewerFile (IDiskFileIo & fileIo, const WriteProtectInfo & hostProtect, bool & outIsMoved)
+{
+    HRESULT  hr        = S_OK;
+    bool     isUnsaved = HasDisk() && m_disk->IsInMemory() && (m_mediaId == m_offFileId || m_keptIds.contains (m_mediaId));
+
+
+
+    outIsMoved = false;
+
+    BAIL_OUT_IF (!HasDisk() || isUnsaved, S_OK);
+
+    hr = MoveToMemory (fileIo);
+    CHR (hr);
+
+    m_disk->ForgetFile();
+
+    hr         = ReturnSavedToFile (fileIo, hostProtect, true);
+    outIsMoved = FAILED (hr);
+
+    if (hr == STG_E_NOTCURRENT)
+    {
+        m_reason = ImageMoveReason::FileNewer;
+    }
+
+    CHR (hr);
+
+Error:
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  Sony35Drive::SaveBesideFile
 //
 //  A block image is saved in ProDOS order.

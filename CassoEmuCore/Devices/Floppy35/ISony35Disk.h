@@ -75,6 +75,10 @@ public:
     //  Takes the disk off its file, with the writes the file doesn't have.
     virtual HRESULT  MoveToMemory  (IDiskFileIo & fileIo) = 0;
 
+    //  For a disk in memory: ReturnSavedToFile compares the file with the disk
+    //  and doesn't write it.
+    virtual void     ForgetFile    () = 0;
+
     //  Whether the disk has writes that its file doesn't.
     virtual bool     HasPendingWrites () const = 0;
 
