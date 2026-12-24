@@ -84,7 +84,6 @@ HRESULT CassoLinkFullSend::Run (LinkOperation & operation)
 
 
 
-    m_canceled  = false;
     m_operation = &operation;
     m_verifying = operation.verifyReads;
 
@@ -138,13 +137,15 @@ HRESULT CassoLinkFullSend::Run (LinkOperation & operation)
 
 HRESULT CassoLinkFullSend::CheckStop()
 {
-    HRESULT  hr      = S_OK;
-    bool     quit    = m_session.m_host->TakeQuit();
+    HRESULT  hr   = S_OK;
+    bool     quit = m_session.m_host->TakeQuit();
 
 
 
-    CBREx (!quit,       kQuit);
-    CBREx (!m_canceled, HRESULT_FROM_WIN32 (ERROR_CANCELLED));
+    CBREx (!quit, kQuit);
+
+    hr = m_session.CheckCanceled();
+    CHR (hr);
 
     //  V takes effect at the next track, and the screen says so at once.
     if (m_session.m_host->TakeVerifyToggle())
@@ -629,7 +630,7 @@ HRESULT CassoLinkFullSend::ReadThirteenDisk (int drive, std::vector<Byte> & outS
     {
         quit = quit || m_session.m_host->TakeQuit();
 
-        return quit || m_canceled.load();
+        return quit || m_session.m_canceled.load();
     }, outSectors, report, status, true, &outBlanks);
 
     CBREx (!quit, kQuit);
@@ -1038,7 +1039,7 @@ HRESULT CassoLinkFullSend::CaptureRaw (int drive, bool withEarlier, std::vector<
 
     hr = CassoLinkCapture::Capture (*m_session.m_host, (Byte) drive, module, date,
                                     [this, drive] (const CassoLinkCapture::Progress & where) { NoteCapture (drive, where); }, result,
-                                    CassoLinkCapture::kTracks - 1, [this] () { return m_canceled.load(); });
+                                    CassoLinkCapture::kTracks - 1, [this] () { return m_session.m_canceled.load(); });
     CHR (hr);
 
     //  A disk captured again has the reads of both captures for each

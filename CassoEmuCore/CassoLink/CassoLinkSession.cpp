@@ -149,9 +149,33 @@ void CassoLinkSession::Cancel()
     if (m_running && m_host)
     {
         m_canceled = true;
-        m_fullSend.RequestCancel();
         m_host->Cancel();
     }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CassoLinkSession::CheckCanceled
+//
+//  Called between an operation's requests. The host ends a request on a Cancel
+//  sent while it runs, and drops one from before the request.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT CassoLinkSession::CheckCanceled() const
+{
+    HRESULT  hr = S_OK;
+
+
+
+    CBREx (!m_canceled, HRESULT_FROM_WIN32 (ERROR_CANCELLED));
+
+Error:
+    return hr;
 }
 
 
@@ -697,6 +721,9 @@ HRESULT CassoLinkSessionTypes::DriveSource::ReadSectors (std::span<const size_t>
             continue;
         }
 
+        hr = m_session.CheckCanceled();
+        CHR (hr);
+
         hr = m_session.m_host->ReadSectors ((Byte) m_drive, (Byte) track, physicals, data, status);
         CHR (hr);
 
@@ -753,6 +780,9 @@ HRESULT CassoLinkSessionTypes::DriveSource::WriteSectors (std::span<const size_t
         {
             continue;
         }
+
+        hr = m_session.CheckCanceled();
+        CHR (hr);
 
         hr = m_session.m_host->WriteSectors ((Byte) m_drive, (Byte) track, physicals, trackData, status);
         CHR (hr);
@@ -1827,6 +1857,9 @@ HRESULT CassoLinkSession::RunKrunch (LinkOperation & operation)
     operation.krunchPlanned = true;
 
     BAIL_OUT_IF (moves.empty(), S_OK);
+
+    hr = CheckCanceled();
+    CHR (hr);
 
     crc = CassoLinkCodec::ComputeCrc (directory);
     hr  = m_host->Krunch ((Byte) operation.drive, crc, [&] (Byte percent, Byte filesMoved)

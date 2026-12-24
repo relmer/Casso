@@ -27,23 +27,18 @@ public:
     static constexpr const char *  kRead         = "C:\\Box\\read.woz";
     static constexpr const char *  kWritten      = "C:\\Box\\written.dsk";
     static constexpr const char *  kTimed        = "* D1 turns at ";
-    static constexpr const char *  kReadRequest  = "> Read sectors";
-    static constexpr const char *  kWriteRequest = "> Write";
     static constexpr uint64_t      kLimitMs      = 2 * 60 * 1000;
 
 
 
-    //  Runs the operation until its first track is done, and cancels it during
-    //  its next `request`, as the session ends an operation only on a cancel
-    //  sent while sectors are read or written.
-    static void  RunOneTrack (VirtualTimeRig & rig, const std::shared_ptr<LinkOperation> & operation, const char * request)
+    //  Runs the operation until its first track is done, and cancels it.
+    static void  RunOneTrack (VirtualTimeRig & rig, const std::shared_ptr<LinkOperation> & operation)
     {
         bool  isPast = rig.WaitFor ([&operation] () { return operation->progress.load() > 0; }, kLimitMs);
 
 
 
-        isPast = isPast && rig.WaitForLine (rig.sink.lines.size(), request, kLimitMs);
-        Assert::IsTrue (isPast, TextEncoding::NarrowToWide (std::format ("a track is done, then {}: {:08X} {}{}", request, (uint32_t) operation->result, operation->message, rig.Describe (0))).c_str());
+        Assert::IsTrue (isPast, TextEncoding::NarrowToWide (std::format ("a track is done: {:08X} {}{}", (uint32_t) operation->result, operation->message, rig.Describe (0))).c_str());
 
         rig.session->Cancel();
         rig.Await (operation);
@@ -70,13 +65,13 @@ public:
         rig.fileIo.files[kWritten]  = rig.options.disk;
         rig.fileIo.stamps[kWritten] = FileStamp { rig.options.disk.size(), 1 };
 
-        RunOneTrack (rig, rig.session->ReadDisk (1, kRead, false), kReadRequest);
+        RunOneTrack (rig, rig.session->ReadDisk (1, kRead, false));
         Assert::AreEqual<size_t> (1, rig.sink.CountLines (0, kTimed), L"the read times the drive");
 
-        RunOneTrack (rig, rig.session->WriteDisk (1, kWritten), kWriteRequest);
+        RunOneTrack (rig, rig.session->WriteDisk (1, kWritten));
         Assert::AreEqual<size_t> (2, rig.sink.CountLines (0, kTimed), L"the write times the drive again");
 
-        RunOneTrack (rig, rig.session->WriteDisk (1, kWritten), kWriteRequest);
+        RunOneTrack (rig, rig.session->WriteDisk (1, kWritten));
         Assert::AreEqual<size_t> (2, rig.sink.CountLines (0, kTimed), L"the second write reuses the timing");
     }
 };
