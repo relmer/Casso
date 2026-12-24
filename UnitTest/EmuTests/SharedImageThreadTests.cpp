@@ -54,9 +54,9 @@ public:
     {
         DiskLossBench::RunRows (
         {
-            { L"motor stop",                   kDsk, { SavesFail, Write, MotorStop, Write, MotorStop },          kGuest, 0 },
-            { L"eject, save as",               kDsk, { SavesFail, Write, MotorStop, Write, Eject, SaveAs },      kEmpty, 1 },
-            { L"shut down",                    kDsk, { SavesFail, Write, MotorStop, Write, ShutDown, Eject },    kEmpty, 0 },
+            { L"motor stop",                   kDsk, { SavesFail, Write, MotorStop, Write, MotorStop },          kGuest, 1 },
+            { L"eject, save as",               kDsk, { SavesFail, Write, MotorStop, Write, Eject, SaveAs },      kEmpty, 2 },
+            { L"shut down",                    kDsk, { SavesFail, Write, MotorStop, Write, ShutDown, Eject },    kEmpty, 1 },
         }, true);
     }
 

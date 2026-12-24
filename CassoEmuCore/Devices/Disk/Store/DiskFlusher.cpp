@@ -2186,6 +2186,9 @@ Error:
 //  same notice. A new recovery copy is news, and so is the first failure with
 //  no copy. Every failure of a save the user asked for is reported.
 //
+//  WITH NO COPY, THE REPORT IS AN INFOBAR with a button that saves the disk to
+//  another file. The notice is for a store with nowhere to put one.
+//
 //  A save for a debugger client reports nothing here. Its caller has the
 //  result.
 //
@@ -2197,6 +2200,7 @@ void DiskFlusher::ReportSaveFailure (Entry & entry, BaySituation situation, cons
     FlushMoment          moment   = situation.moment;
     string               copyPath = SUCCEEDED (outcome.recoveryError) ? outcome.recoveryPath : string();
     MemoryOnly           memory   = MemoryOnly::No;
+    SaveFailureCause     cause    = outcome.isUnserializable ? SaveFailureCause::Unserializable : SaveFailureCause::Unwritable;
     BayStep              step     = BayStep::Done;
     wstring              notice;
 
@@ -2214,6 +2218,18 @@ void DiskFlusher::ReportSaveFailure (Entry & entry, BaySituation situation, cons
     {
         situation.canAsk = false;
         step             = BayPolicy::Decide (situation);
+    }
+    else if (step == BayStep::OfferSave)
+    {
+        if (m_questions.TryOfferSave (entry, cause, outcome.isUnserializable ? outcome.recoveryError : outcome.saveError, string()))
+        {
+            state.MarkSaveFailureReported (string());
+        }
+        else
+        {
+            situation.canAsk = false;
+            step             = BayPolicy::Decide (situation);
+        }
     }
 
     if (step == BayStep::Notify)

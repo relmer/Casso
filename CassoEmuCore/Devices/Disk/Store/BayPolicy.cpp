@@ -320,8 +320,9 @@ BayStep BayPolicy::DecideOnSavedCopy (const BaySituation & situation)
 //
 //  The disk's file could not be written, or can't have the disk's writes.
 //
-//  A failed automatic save is reported once for a mount. So is a recovery
-//  copy, which has the writes, unless the save was explicit.
+//  A failed automatic save is reported once for a mount, in an infobar when
+//  there is somewhere to put one. So is a recovery copy, which has the writes,
+//  unless the save was explicit.
 //  With no copy, an eject puts the question of where to save the disk, and an
 //  exit puts up the file dialog. A mount over the disk reports the failure
 //  itself. At a client's close with copies, a copy follows.
@@ -333,6 +334,7 @@ BayStep BayPolicy::DecideOnFailedSave (const BaySituation & situation)
     bool         hasCopy     = situation.target == SaveTarget::Recovery && situation.save == SaveResult::Saved;
     bool         isExplicit  = situation.moment == FlushMoment::Running;
     FlushMoment  moment      = situation.moment;
+    bool         isOffered   = (isExplicit || moment == FlushMoment::Background) && situation.canAsk && !situation.isQuestionOpen;
     BayStep      step        = BayStep::Notify;
 
 
@@ -361,9 +363,13 @@ BayStep BayPolicy::DecideOnFailedSave (const BaySituation & situation)
     {
         step = BayStep::Rescue;
     }
-    else if (!isExplicit)
+    else if (!isExplicit && !situation.isNews)
     {
-        step = situation.isNews ? BayStep::Notify : BayStep::Done;
+        step = BayStep::Done;
+    }
+    else if (isOffered)
+    {
+        step = BayStep::OfferSave;
     }
 
     return step;

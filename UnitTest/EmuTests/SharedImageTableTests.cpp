@@ -79,7 +79,7 @@ public:
             { L"eject during a write",            kDsk, { SavesFail, OpenWrite, Eject },                           kGuest, 1 },
             { L"eject during a flux write",       kWoz, { SavesFail, OpenFluxWrite, Eject },                       kGuest, 1 },
             { L"eject during a half track write", kWoz, { SavesFail, OpenHalfTrackWrite, Eject },                  kGuest, 1 },
-            { L"eject after the motor stops",     kDsk, { SavesFail, Write, MotorStop, Eject },                    kGuest, 1 },
+            { L"eject after the motor stops",     kDsk, { SavesFail, Write, MotorStop, Eject },                    kGuest, 2 },
             { L"eject with nobody to ask",        kDsk, { NobodyIsThere, SavesFail, Write, Eject },                kGuest, 1 },
             { L"eject twice",                     kDsk, { SavesFail, Write, Eject, Eject },                        kGuest, 1 },
         });
@@ -127,6 +127,52 @@ public:
             { L"insert twice",                    kDsk, { SavesFail, Write, InsertOther, InsertOther },            kGuest, 1 },
             { L"insert once saving works",        kDsk, { SavesFail, Write, InsertOther, SavesWork, InsertOther }, kOther, 1 },
         });
+    }
+
+
+
+    //  The infobar is up once for the disk, and a later dialog or a declined
+    //  insert replaces it.
+    TEST_METHOD (AFailedSave_IsReportedOnce)
+    {
+        DiskLossBench::RunRows (
+        {
+            { L"motor stop twice",         kDsk, { SavesFail, Write, MotorStop, Write, MotorStop },                kGuest, 1 },
+            { L"motor stop, save as",      kDsk, { SavesFail, Write, MotorStop, SaveAs, Write, MotorStop },        kGuest, 1 },
+            { L"dismiss, motor stop",      kDsk, { SavesFail, Write, MotorStop, Dismiss, Write, MotorStop },       kGuest, 1 },
+            { L"dismiss, reset",           kDsk, { SavesFail, Write, MotorStop, Dismiss, Reset },                  kGuest, 1 },
+            { L"motor stop, reset",        kDsk, { SavesFail, Write, MotorStop, Reset },                           kGuest, 1 },
+            { L"insert, discard",          kDsk, { SavesFail, Write, MotorStop, InsertOther, Discard },            kOther, 2 },
+            { L"save as fails, save as",   kDsk, { SavesFail, Write, MotorStop, CopiesFail, SaveAs,
+                                                   CopiesWork, SaveAs },                                           kGuest, 2 },
+            { L"a .woz",                   kWoz, { SavesFail, FluxWrite, MotorStop, SaveAs },                      kGuest, 1 },
+            { L"the file changes",         kDsk, { SavesFail, Write, MotorStop, ChangeFile, Settle, Keep },        kGuest, 2 },
+        });
+    }
+
+
+
+    TEST_METHOD (AFailedSave_IsAnInfobarWithOneButton)
+    {
+        DiskLossBench  bench (kDsk);
+
+
+
+        for (BenchStep step : { SavesFail, Write, MotorStop })
+        {
+            bench.Do (step);
+        }
+
+        Assert::AreEqual ((size_t) 1, bench.rig.questions.size());
+
+        const ChangePrompt  & prompt = bench.rig.questions.front();
+
+        Assert::IsTrue   (prompt.isInfobar);
+        Assert::AreEqual ((size_t) 2, prompt.answers.size());
+        Assert::AreEqual (std::wstring (L"Save as..."), prompt.answers[0].label);
+        Assert::IsTrue   (prompt.answers[prompt.safeAnswer].action == ChangeAction::Ignore);
+        Assert::IsTrue   (prompt.message.starts_with (L"Changes to \"Loader.dsk\" couldn't be saved: "), prompt.message.c_str());
+        Assert::IsTrue   (prompt.message.ends_with (L" They are in memory only. Save the disk to a new file to keep them."), prompt.message.c_str());
     }
 
 
@@ -232,10 +278,10 @@ public:
         {
             { L"reset",                           kDsk, { SavesFail, Write, Reset },                               kGuest, 1 },
             { L"reset during a flux write",       kWoz, { SavesFail, OpenFluxWrite, Reset },                       kGuest, 1 },
-            { L"power cycle",                     kDsk, { SavesFail, Write, PowerCycle },                          kGuest, 1, RowMark::Owner },
+            { L"power cycle",                     kDsk, { SavesFail, Write, PowerCycle },                          kGuest, 1 },
             { L"reset twice",                     kDsk, { SavesFail, Write, Reset, Reset },                        kGuest, 1 },
             { L"reset, dismiss, reset",           kDsk, { SavesFail, Write, Reset, Dismiss, Reset },               kGuest, 1 },
-            { L"power cycle, save as, eject",     kDsk, { SavesFail, Write, PowerCycle, SaveAs, Eject },           kEmpty, 1, RowMark::Owner },
+            { L"power cycle, save as, eject",     kDsk, { SavesFail, Write, PowerCycle, SaveAs, Eject },           kEmpty, 1 },
             { L"shut down",                       kDsk, { SavesFail, Write, ShutDown, Eject },                     kEmpty, 0 },
         });
     }
@@ -636,8 +682,8 @@ public:
             { L"the motor stops",           kDsk, { Write, ProtectDrive, MotorStop, Eject },                                kEmpty, 0 },
             { L"eject",                     kDsk, { Write, ProtectDrive, Eject },                                           kEmpty, 0 },
             { L"a flux write",              kWoz, { FluxWrite, ProtectDrive, Eject },                                       kEmpty, 0 },
-            { L"the save fails",            kDsk, { SavesFail, Write, ProtectDrive, MotorStop, SavesWork, Eject },          kEmpty, 0 },
-            { L"the save fails, eject",     kDsk, { SavesFail, Write, ProtectDrive, Eject },                                kGuest, 1 },
+            { L"the save fails",            kDsk, { SavesFail, Write, ProtectDrive, MotorStop, SavesWork, Eject },          kEmpty, 1 },
+            { L"the save fails, eject",     kDsk, { SavesFail, Write, ProtectDrive, Eject },                                kGuest, 2 },
             { L"the file changed",          kDsk, { Write, ChangeFile, ProtectDrive, MotorStop },                           kGuest, 1 },
             { L"copies fail, save as",  kDsk, { Write, ChangeFile, CopiesFail, ProtectDrive, MotorStop, CopiesWork, SaveAs }, kGuest, 1 },
             { L"a question open, insert",   kDsk, { ChangeFile, Settle, Write, ProtectDrive, MotorStop, Insert },           kOutside, 1 },
