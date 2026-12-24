@@ -1,6 +1,7 @@
 #include "Pch.h"
 
 #include "CassoExplorer/Model/RosterEditSession.h"
+#include "CassoExplorer/Model/EditSessionTools.h"
 #include "CassoExplorer/Model/WizardryLevelPlanner.h"
 #include "FileTypes/WizardrySpells.h"
 #include "Core/NumberFormat.h"
@@ -502,55 +503,6 @@ void RosterEditSession::SetAlignment (size_t edit, int alignment)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  RosterEditSession::TryParseNumber
-//
-//  Digits, with the thousands separators the user's locale writes.
-//
-////////////////////////////////////////////////////////////////////////////////
-
-bool RosterEditSession::TryParseNumber (const std::wstring & text, uint64_t & outValue)
-{
-    constexpr uint64_t  kBase  = 10;
-    std::wstring        digits = NumberFormat::RemoveThousandsSeparators (text);
-    uint64_t            value  = 0;
-
-
-
-    while (!digits.empty() && iswspace (digits.back()))
-    {
-        digits.pop_back();
-    }
-
-    while (!digits.empty() && iswspace (digits.front()))
-    {
-        digits.erase (digits.begin());
-    }
-
-    if (digits.empty() || digits.size() > std::numeric_limits<uint64_t>::digits10)
-    {
-        return false;
-    }
-
-    for (wchar_t ch : digits)
-    {
-        if (ch < L'0' || ch > L'9')
-        {
-            return false;
-        }
-
-        value = value * kBase + (uint64_t) (ch - L'0');
-    }
-
-    outValue = value;
-    return true;
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
 //  RosterEditSession::SetNumber
 //
 //  The hit points left of a character that is Dead or Ashes don't change.
@@ -572,7 +524,7 @@ void RosterEditSession::SetNumber (size_t edit, RosterField field, int attribute
         return;
     }
 
-    if (!TryParseNumber (text, value))
+    if (!EditSessionTools::TryParseNumber (text, value))
     {
         target.unreadable.insert (key);
         return;
@@ -1870,72 +1822,7 @@ IRosterWriteTarget::Outcome RosterEditSession::Commit (IRosterWriteTarget & targ
         return outcome;
     }
 
-    return WriteFile (target, m_fileBytes, BuildBytes(), m_fileName);
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  RosterEditSession::WriteFile
-//
-//  Nothing is written when the file on the disk isn't the file read when
-//  the editor opened.
-//
-////////////////////////////////////////////////////////////////////////////////
-
-IRosterWriteTarget::Outcome RosterEditSession::WriteFile (IRosterWriteTarget & target, std::span<const Byte> before, std::span<const Byte> after, const std::wstring & fileName)
-{
-    IRosterWriteTarget::Outcome  outcome;
-
-
-
-    if (!target.IsSameFile (before))
-    {
-        outcome.message = std::format (L"{} changed on the disk since the editor opened. Nothing was written.", fileName);
-        return outcome;
-    }
-
-    outcome = target.Write (after);
-
-    if (!outcome.succeeded)
-    {
-        outcome.message = (outcome.message.empty() ? std::wstring() : outcome.message + L"\n\n") + L"The disk wasn't changed.";
-    }
-
-    return outcome;
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  RosterEditSession::GetEditBlockReason
-//
-////////////////////////////////////////////////////////////////////////////////
-
-std::wstring RosterEditSession::GetEditBlockReason (bool isImage, bool isWriteProtected, bool isLink, int characterCount, bool isSlots)
-{
-    if (!isImage || isLink)
-    {
-        return L"Characters can be edited only on a disk image.";
-    }
-
-    if (isWriteProtected)
-    {
-        return L"The disk is write-protected.";
-    }
-
-    if (characterCount <= 0)
-    {
-        return isSlots ? L"The disk has no saved games." : L"The disk has no characters.";
-    }
-
-    return std::wstring();
+    return EditSessionTools::WriteFile (target, m_fileBytes, BuildBytes(), m_fileName);
 }
 
 

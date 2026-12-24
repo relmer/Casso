@@ -1,7 +1,7 @@
 #include "Pch.h"
 
 #include "CassoExplorer/Model/WizardrySlotSession.h"
-#include "CassoExplorer/Model/RosterEditSession.h"
+#include "CassoExplorer/Model/EditSessionTools.h"
 #include "CassoExplorer/Model/WizardryCharacterText.h"
 #include "Core/NumberFormat.h"
 #include "Core/UnicodeSymbols.h"
@@ -295,7 +295,7 @@ void WizardrySlotSession::SetNumber (int slot, SlotField field, int index, const
         return;
     }
 
-    if (!RosterEditSession::TryParseNumber (text, value))
+    if (!EditSessionTools::TryParseNumber (text, value))
     {
         target.unreadable.insert (key);
         return;
@@ -952,5 +952,5 @@ IRosterWriteTarget::Outcome WizardrySlotSession::Commit (IRosterWriteTarget & ta
         return outcome;
     }
 
-    return RosterEditSession::WriteFile (target, m_fileBytes, BuildBytes(), m_fileName);
+    return EditSessionTools::WriteFile (target, m_fileBytes, BuildBytes(), m_fileName);
 }

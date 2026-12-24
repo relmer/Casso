@@ -212,17 +212,6 @@ public:
     std::vector<Byte>            BuildBytes         () const;
     IRosterWriteTarget::Outcome  Commit             (IRosterWriteTarget & target) const;
 
-    //  Digits, with the thousands separators of the user's locale.
-    static bool  TryParseNumber (const std::wstring & text, uint64_t & outValue);
-
-    //  Writes `after` over `before`, the file as read. Nothing is written when
-    //  the file on the disk isn't `before`.
-    static IRosterWriteTarget::Outcome  WriteFile (IRosterWriteTarget & target, std::span<const Byte> before, std::span<const Byte> after, const std::wstring & fileName);
-
-    //  Why the editor can't open on the file, or empty when it can. The count
-    //  is Wizardry IV's saved games when `isSlots` is set.
-    static std::wstring  GetEditBlockReason (bool isImage, bool isWriteProtected, bool isLink, int characterCount, bool isSlots = false);
-
 private:
     bool                     IsOnSquare            (const WizardryCharacter & character, const WizardryCharacter & member) const;
     int                      CountOnSquare         (size_t member) const;

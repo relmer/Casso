@@ -1,6 +1,7 @@
 #include "Pch.h"
 
 #include "CassoExplorer/WizardryLevelDialog.h"
+#include "CassoExplorer/Model/EditSessionTools.h"
 #include "CassoExplorer/Model/PreviewText.h"
 #include "CassoExplorer/Model/RosterEditSession.h"
 #include "CassoExplorer/Model/WizardryCharacterText.h"
@@ -209,7 +210,7 @@ void WizardryLevelDialog::CreateFields()
 
     m_exp.SetOnChange ([this] (const std::wstring & text) { OnExperienceText (text); });
     m_hp.SetSpinRange (W::kHpMostMin, W::kHpMax);
-    m_hp.SetOnChange  ([this] (const std::wstring & text) { uint64_t value = 0; if (!m_loading && RosterEditSession::TryParseNumber (text, value)) { m_planner.SetHpMost ((int) (std::min) (value, (uint64_t) W::kHpMax)); LoadPlan (&m_hp); } });
+    m_hp.SetOnChange  ([this] (const std::wstring & text) { uint64_t value = 0; if (!m_loading && EditSessionTools::TryParseNumber (text, value)) { m_planner.SetHpMost ((int) (std::min) (value, (uint64_t) W::kHpMax)); LoadPlan (&m_hp); } });
 
     for (int i = 0; i < W::kAttributeCount; i++)
     {
@@ -222,7 +223,7 @@ void WizardryLevelDialog::CreateFields()
         {
             uint64_t  value = 0;
 
-            if (!m_loading && RosterEditSession::TryParseNumber (text, value))
+            if (!m_loading && EditSessionTools::TryParseNumber (text, value))
             {
                 m_planner.SetAttribute (attribute, (int) (std::min) (value, (uint64_t) W::kAttributeMax));
                 LoadPlan (&m_attrs[attribute]);
@@ -311,7 +312,7 @@ void WizardryLevelDialog::OnExperienceText (const std::wstring & text)
 
 
 
-    if (m_loading || !RosterEditSession::TryParseNumber (text, value))
+    if (m_loading || !EditSessionTools::TryParseNumber (text, value))
     {
         return;
     }

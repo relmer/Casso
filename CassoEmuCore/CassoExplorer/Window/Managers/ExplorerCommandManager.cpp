@@ -17,7 +17,7 @@
 #include "CassoExplorer/CassoExplorerShell.h"
 #include "CassoExplorer/Model/LaunchCommand.h"
 #include "CassoExplorer/Model/SearchQuery.h"
-#include "CassoExplorer/Model/RosterEditSession.h"
+#include "CassoExplorer/Model/EditSessionTools.h"
 #include "CassoExplorer/Window/Panes/ExplorerPickerSearch.h"
 #include "Config/FileAssociations.h"
 #include "Config/ShellExtensionRegistration.h"
@@ -155,10 +155,10 @@ std::wstring ExplorerCommandManager::GetEditCharactersBlock() const
         hr = browser.GetFileSystem().GetReadOnlyAttribute (preview.rosterImage, locked);
         IGNORE_RETURN_VALUE (hr, S_OK);
 
-        return RosterEditSession::GetEditBlockReason (true, preview.rosterReadOnly || locked, false, count, preview.rosterIsSlots);
+        return EditSessionTools::GetEditBlockReason (true, preview.rosterReadOnly || locked, false, count, preview.rosterIsSlots);
     }
 
-    return RosterEditSession::GetEditBlockReason (browser.IsImageLocation(), browser.IsImageLocation() && browser.IsWriteProtected(), browser.IsAppleDriveLocation(), count, preview.rosterIsSlots);
+    return EditSessionTools::GetEditBlockReason (browser.IsImageLocation(), browser.IsImageLocation() && browser.IsWriteProtected(), browser.IsAppleDriveLocation(), count, preview.rosterIsSlots);
 }
 
 
