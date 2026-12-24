@@ -412,6 +412,9 @@ private:
     HRESULT  SerializeTwoImg   (const vector<Byte> & source, vector<Byte> & outBytes) const;
     void     InitWholeTrackMap ();
 
+    // Back to 35 empty tracks, with no guest writes and no unsaved changes.
+    void     ClearTracks       ();
+
     // Splits a bit index into the byte offset and shift that address it
     // within `track`'s stream, wrapping around the track length because the
     // head runs in a circle. False when the track holds no data at all, in

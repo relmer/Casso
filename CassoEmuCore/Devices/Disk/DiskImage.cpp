@@ -58,16 +58,7 @@ std::string DiskImage::FormatQuarterTrack (int quarterTrack)
 
 DiskImage::DiskImage()
 {
-    m_trackBits.resize            (kDefaultTrackCount);
-    m_trackBitCounts.resize       (kDefaultTrackCount, 0);
-    m_trackDirty.resize           (kDefaultTrackCount, false);
-    m_trackChangedByWriter.resize (kDefaultTrackCount, false);
-    m_trackGuestWritten.resize    (kDefaultTrackCount, false);
-    m_isWrittenByDrive.resize     (kDefaultTrackCount, false);
-    m_guestWriteCounts.resize     (kDefaultTrackCount, 0);
-    m_slotKind.resize             (kDefaultTrackCount, TrackKind::Bits);
-    m_fluxTracks.resize           (kDefaultTrackCount);
-    InitWholeTrackMap();
+    ClearTracks();
     RenewIdentity();
 }
 
@@ -101,6 +92,34 @@ void DiskImage::InitWholeTrackMap()
     {
         m_quarterTrackMap[qt] = qt / kQuarterTracksPerWholeTrack;
     }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ClearTracks
+//
+//  A write between two whole tracks adds a slot after the last one, and the
+//  whole-track map has an entry for the same index. So the slots of one disk
+//  must be removed before the next one is loaded.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DiskImage::ClearTracks()
+{
+    m_trackBits.assign            (kDefaultTrackCount, vector<Byte> ());
+    m_trackBitCounts.assign       (kDefaultTrackCount, 0);
+    m_trackDirty.assign           (kDefaultTrackCount, false);
+    m_trackChangedByWriter.assign (kDefaultTrackCount, false);
+    m_trackGuestWritten.assign    (kDefaultTrackCount, false);
+    m_isWrittenByDrive.assign     (kDefaultTrackCount, false);
+    m_guestWriteCounts.assign     (kDefaultTrackCount, 0);
+    m_slotKind.assign             (kDefaultTrackCount, TrackKind::Bits);
+    m_fluxTracks.assign           (kDefaultTrackCount, FluxTrack());
+    InitWholeTrackMap();
 }
 
 
@@ -1615,12 +1634,9 @@ void DiskImage::LoadFromBytes (DiskFormat fmt, const vector<Byte> & raw, const s
     m_wozMetadata.Clear();
     m_damagedTracks.clear();
     m_damagedQuarterTracks.clear();
-    m_slotKind.assign   (m_slotKind.size(), TrackKind::Bits);
-    m_fluxTracks.assign (m_fluxTracks.size(), FluxTrack());
-    m_guestWriteCounts.assign (m_guestWriteCounts.size(), 0);
     m_saveCount       = 0;
     m_isSourceCurrent = true;
-    InitWholeTrackMap();
+    ClearTracks();
     RenewIdentity();
 
     if (m_isTwoImg)
@@ -1709,6 +1725,8 @@ HRESULT DiskImage::Load (const string & filePath)
         CBR (bytesRead == kDos33ImageSize);
     }
 
+    ClearTracks();
+
     hr = LoadDsk (raw);
     CHR (hr);
 
@@ -1720,7 +1738,6 @@ HRESULT DiskImage::Load (const string & filePath)
     m_isTwoImg       = false;
     m_insertedBytes.reset();
     m_wozMetadata.Clear();
-    InitWholeTrackMap();
 
 Error:
     return hr;
@@ -1771,16 +1788,7 @@ void DiskImage::Eject()
     m_rawSourceBytes.clear();
     m_insertedBytes.reset();
     m_wozMetadata.Clear();
-    m_trackBits.assign            (kDefaultTrackCount, vector<Byte> ());
-    m_trackBitCounts.assign       (kDefaultTrackCount, 0);
-    m_trackDirty.assign           (kDefaultTrackCount, false);
-    m_trackChangedByWriter.assign (kDefaultTrackCount, false);
-    m_trackGuestWritten.assign    (kDefaultTrackCount, false);
-    m_isWrittenByDrive.assign     (kDefaultTrackCount, false);
-    m_guestWriteCounts.assign     (kDefaultTrackCount, 0);
-    m_slotKind.assign             (kDefaultTrackCount, TrackKind::Bits);
-    m_fluxTracks.assign           (kDefaultTrackCount, FluxTrack());
-    InitWholeTrackMap();
+    ClearTracks();
     RenewIdentity();
     m_saveCount           = 0;
     m_isSourceCurrent     = true;
