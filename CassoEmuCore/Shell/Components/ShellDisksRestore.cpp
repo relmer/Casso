@@ -107,7 +107,7 @@ void ShellDisks::ReportImage (const RestoredImage & image)
     {
         ReportImageInMemory (image.isHardDisk, image.slot, image.drive, image.path);
     }
-    else if (image.file == RestoredImageFile::Unavailable)
+    else if (image.file == RestoredImageFile::Unavailable || image.file == RestoredImageFile::SavedBeside)
     {
         m_shell.m_chrome->PostNotice (FormatMoved (image));
     }
@@ -147,6 +147,11 @@ std::wstring ShellDisks::FormatMoved (const RestoredImage & image)
     if (image.file == RestoredImageFile::Unavailable)
     {
         return std::format (L"\"{}\" couldn't be opened. The disk in the drive was saved as \"{}\".", file, copy);
+    }
+
+    if (image.file == RestoredImageFile::SavedBeside)
+    {
+        return std::format (L"\"{}\" couldn't be written. The disk in the drive was saved as \"{}\" in the same folder.", file, copy);
     }
 
     return std::format (L"Another program modified \"{}\". The disk in the drive was saved as \"{}\", and no changes were made to \"{}\".", file, copy, file);

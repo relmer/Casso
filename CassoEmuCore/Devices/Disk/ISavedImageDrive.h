@@ -40,6 +40,27 @@ enum class ImageFlush
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  ImageMoveReason
+//
+//  Why a disk went from its file to a new one or to memory. FileChanged is a
+//  file that another program changed or removed. FileNotOpened is one that
+//  didn't open. NotWritten is one that hadn't changed and couldn't be written.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+enum class ImageMoveReason
+{
+    FileChanged,
+    FileNotOpened,
+    NotWritten,
+};
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  ISavedImageDrive
 //
 //  A hard disk or 3.5-inch drive whose whole image is saved in a machine
@@ -80,8 +101,9 @@ public:
     //  The same, before the disk is taken out of the drive. When the file changed or
     //  can't be written, or the disk is one in memory that `flush` includes, the
     //  disk is saved to a new file beside it, at `outNewPath`, which is empty
-    //  otherwise.
-    virtual HRESULT  FlushOrSaveBeside (IDiskFileIo & fileIo, ImageFlush flush, std::string & outNewPath) = 0;
+    //  otherwise. `outReason` is why, and for a disk in memory it is why the
+    //  disk was there.
+    virtual HRESULT  FlushOrSaveBeside (IDiskFileIo & fileIo, ImageFlush flush, std::string & outNewPath, ImageMoveReason & outReason) = 0;
 
     //  Takes the disk off its file, with its pending writes, so it is as
     //  MountSaved makes it. ReturnSavedToFile puts it back.
@@ -115,4 +137,14 @@ public:
 
     //  The same, to the new file at `path`.
     virtual HRESULT  SaveToFile        (IDiskFileIo & fileIo, const std::string & path, std::wstring & outError) = 0;
+
+protected:
+    //  Why a disk stays in memory after `hr`, a failure to put it back on its
+    //  file.
+    static ImageMoveReason  GetReasonInMemory (HRESULT hr)
+    {
+        return hr == STG_E_NOTCURRENT                       ? ImageMoveReason::FileChanged
+             : hr == HRESULT_FROM_WIN32 (ERROR_WRITE_PROTECT) ? ImageMoveReason::NotWritten
+                                                              : ImageMoveReason::FileNotOpened;
+    }
 };

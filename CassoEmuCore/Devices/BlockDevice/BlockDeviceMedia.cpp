@@ -431,6 +431,7 @@ void BlockDeviceMedia::MoveToRetained (uint64_t retiredAt)
     kept.packed       = std::move (m_packed);
     kept.isUnsaved    = m_isUnsaved;
     kept.hasNewWrites = m_hasNewWrites;
+    kept.reason       = m_reason;
 
     m_retained.push_back (std::move (kept));
 
@@ -558,6 +559,7 @@ HRESULT BlockDeviceMedia::SeatRetained (const std::string & path)
         outgoing.packed       = std::move (m_packed);
         outgoing.isUnsaved    = m_isUnsaved;
         outgoing.hasNewWrites = m_hasNewWrites;
+        outgoing.reason       = m_reason;
 
         m_retained.push_back (std::move (outgoing));
     }
@@ -571,6 +573,7 @@ HRESULT BlockDeviceMedia::SeatRetained (const std::string & path)
     m_isInMemoryCopy = seat.isInMemory;
     m_isUnsaved      = seat.isUnsaved;
     m_hasNewWrites   = seat.hasNewWrites;
+    m_reason         = seat.reason;
     m_attachedAt     = seat.attachedAt;
     m_retiredAt      = seat.retiredAt;
     m_history        = std::move (seat.history);
@@ -944,6 +947,7 @@ Error:
     {
         m_isUnsaved    = true;
         m_hasNewWrites = true;
+        m_reason       = GetReasonInMemory (hr);
     }
 
     return hr;

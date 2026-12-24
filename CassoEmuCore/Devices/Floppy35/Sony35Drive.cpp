@@ -152,9 +152,10 @@ Error:
 
 HRESULT Sony35Drive::Eject()
 {
-    HRESULT      hr   = S_OK;
-    std::string  path = GetImagePath();
-    std::string  newPath;
+    HRESULT          hr     = S_OK;
+    std::string      path   = GetImagePath();
+    std::string      newPath;
+    ImageMoveReason  reason = ImageMoveReason::FileChanged;
 
 
 
@@ -162,7 +163,7 @@ HRESULT Sony35Drive::Eject()
 
     if (m_fileIo != nullptr)
     {
-        hr = FlushOrSaveBeside (*m_fileIo, ImageFlush::Whole, newPath);
+        hr = FlushOrSaveBeside (*m_fileIo, ImageFlush::Whole, newPath, reason);
         CHR (hr);
     }
 
@@ -171,7 +172,7 @@ HRESULT Sony35Drive::Eject()
 
     if (!newPath.empty() && m_onMove)
     {
-        m_onMove (path, newPath, false);
+        m_onMove (path, newPath, reason, false);
     }
 
 Error:
@@ -382,7 +383,7 @@ HRESULT Sony35Drive::ReturnToFile (IDiskFileIo & fileIo, std::string & outNewPat
 
     if (FAILED (hr))
     {
-        SetUnsaved (true);
+        SetUnsaved (true, GetReasonInMemory (hr));
     }
 
     CHR (hr);
@@ -455,7 +456,7 @@ HRESULT Sony35Drive::Flush()
 
     if (!newPath.empty() && m_onMove)
     {
-        m_onMove (path, newPath, true);
+        m_onMove (path, newPath, ImageMoveReason::FileChanged, true);
     }
 
 Error:
@@ -515,10 +516,11 @@ bool Sony35Drive::IsFlushedToNewFile (ImageFlush flush) const
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void Sony35Drive::SetUnsaved (bool hasNewWrites)
+void Sony35Drive::SetUnsaved (bool hasNewWrites, ImageMoveReason reason)
 {
     m_unsavedId    = m_mediaId;
     m_hasNewWrites = hasNewWrites;
+    m_reason       = reason;
 }
 
 

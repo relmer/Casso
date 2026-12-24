@@ -22,8 +22,9 @@ class StateSaveProgress;
 //  a disk back on its file. Changed is a file with other contents, and the
 //  drive has the state's disk or the guest's. Unavailable is a file that didn't
 //  open or can't be written. NotWritten is a file that is the same but
-//  couldn't get the guest's writes, and NotEjected is a disk that stays in its
-//  drive since they couldn't be saved anywhere.
+//  couldn't get the guest's writes, and SavedBeside is one whose disk was then
+//  saved to a new file. NotEjected is a disk that stays in its drive since its
+//  writes couldn't be saved anywhere.
 //
 //  `newPath` is the file beside it that the disk was saved to, when it had
 //  writes the first file didn't, and is empty otherwise. `isInDrive` is false
@@ -39,6 +40,7 @@ enum class RestoredImageFile
     Changed,
     Unavailable,
     NotWritten,
+    SavedBeside,
     NotEjected,
 };
 

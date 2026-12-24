@@ -4610,6 +4610,10 @@ either again.
 - **FR-467**: A state MUST be reported as damaged when a hard disk transfer in
   it isn't the length its command moves, or a written 3.5-inch track in it is
   empty.
+- **FR-468**: A notice about a disk that was saved to a new file MUST have the
+  cause. It MUST be about another program only when the disk's file changed.
+  When the file hadn't changed and couldn't be written, the notice MUST have that
+  cause, the new file's name, and that it is in the same folder.
 
 ### Key Entities
 

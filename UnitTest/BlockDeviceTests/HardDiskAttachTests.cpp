@@ -660,6 +660,7 @@ public:
         uint64_t         before  = 0;
         size_t           files   = 0;
         std::string      newPath;
+        ImageMoveReason  reason  = ImageMoveReason::FileChanged;
 
 
 
@@ -693,7 +694,7 @@ public:
         Assert::AreEqual (0, reports);
         Assert::IsTrue   (Target (machine).GetMedia().IsInMemoryCopy());
 
-        AssertSucceeded (Target (machine).GetMedia().FlushOrSaveBeside (io, ImageFlush::Writes, newPath), L"FlushOrSaveBeside");
+        AssertSucceeded (Target (machine).GetMedia().FlushOrSaveBeside (io, ImageFlush::Writes, newPath, reason), L"FlushOrSaveBeside");
         Assert::IsTrue   (newPath.empty(), L"no new writes, so no copy");
         Assert::AreEqual (files, io.files.size());
     }

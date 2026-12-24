@@ -196,7 +196,7 @@ public:
     HRESULT              MountSaved        (const SavedImage & saved, std::shared_ptr<const std::vector<Byte>> content) override;
     HRESULT              ReturnSavedToFile (IDiskFileIo & fileIo, const WriteProtectInfo & hostProtect, bool hasUnflushedWrites) override;
     HRESULT              SaveBesideFile    (IDiskFileIo & fileIo, std::string & outNewPath) override;
-    HRESULT              FlushOrSaveBeside (IDiskFileIo & fileIo, ImageFlush flush, std::string & outNewPath) override;
+    HRESULT              FlushOrSaveBeside (IDiskFileIo & fileIo, ImageFlush flush, std::string & outNewPath, ImageMoveReason & outReason) override;
     HRESULT              MoveToMemory      (IDiskFileIo & fileIo) override;
 
     static bool  IsPathAttached (const IDiskFileIo & fileIo, const std::string & path);
@@ -321,6 +321,7 @@ private:
         bool                                isInMemory   = false;
         bool                                isUnsaved    = false;
         bool                                hasNewWrites = false;
+        ImageMoveReason                     reason       = ImageMoveReason::FileChanged;
         IBlockSource::WrittenBlocks         written;   // until CommitRetain, for UndoRetain
         uint64_t                            attachedAt   = 0;
         uint64_t                            retiredAt    = kLatest;
@@ -344,6 +345,9 @@ private:
     //  was on a file.
     bool                              m_isUnsaved      = false;
     bool                              m_hasNewWrites   = false;
+
+    //  While m_isUnsaved, why the media is in memory.
+    ImageMoveReason                   m_reason         = ImageMoveReason::FileChanged;
 
     bool                              m_hasFlushFailed = false;
 

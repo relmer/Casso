@@ -289,7 +289,7 @@ private:
     void  ReturnFloppies35ToFiles ();
     //  Reports a disk that was saved to a new file.
     void  ReportFailedEject       (int slot, int drive, const std::string & path, bool isInMemory);
-    void  ReportMovedImage        (bool isHardDisk, int slot, int drive, const std::string & path, const std::string & newPath, bool isInDrive);
+    void  ReportMovedImage        (bool isHardDisk, int slot, int drive, const std::string & path, const std::string & newPath, ImageMoveReason reason, bool isInDrive);
 
     static void  MatchImage (const BlockDeviceMedia & media, PortConfig & ioPort);
 
