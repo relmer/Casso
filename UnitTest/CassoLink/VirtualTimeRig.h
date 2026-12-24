@@ -7,6 +7,8 @@
 #include "../EmuTests/FixtureProvider.h"
 #include "../EmuTests/SscFirmware.h"
 #include "../EmuTests/TextScreenScraper.h"
+#include "../NetworkTests/FakeHostNetwork.h"
+#include "CassoLink/Audio/DualCassetteByteStream.h"
 #include "CassoLink/CassoLinkSession.h"
 #include "CassoLink/FullSend/FullSendProtection.h"
 #include "CassoLink/Session/CassoLinkResume.h"
@@ -23,8 +25,11 @@
 #include "Machines/Apple2/Common/SectorInterleave.h"
 #include "Machines/Apple2/Common/SuperSerialCard.h"
 #include "Seams/IByteStreamFactory.h"
+#include "EmulatedCassetteAudio.h"
+#include "HayesModem.h"
 #include "InMemoryCassoLinkFolder.h"
 #include "VirtualTimeLine.h"
+#include "VirtualTimeUdpStream.h"
 
 
 
@@ -54,6 +59,13 @@
 //  RunFor, so the test reads the sink, the disks, and the machine between them,
 //  and can press a key or insert a disk there.
 //
+//  With Start::Powered, the machine is only built and turned on, for a test that
+//  types on it or boots a disk itself and then calls StartSession. The rig's
+//  line is then a serial cable to `port`, a modem on that port, the cassette
+//  ports, or an Uthernet II on a fake network, each on the one clock. Only a
+//  session's thread runs the machine for RunUntil, RunFor and WaitFor, so a
+//  call to one of them before StartSession never returns.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 struct VirtualTimeRig
@@ -75,8 +87,13 @@ struct VirtualTimeRig
     static constexpr uint64_t  kPromptLimit = 20'000'000;
     static constexpr uint64_t  kKeyLimit    = 2'000'000;
     static constexpr uint64_t  kKeyPoll     = 1'000;
-    static constexpr uint64_t  kKeyCycles   = 100'000;
+    static constexpr uint64_t  kKeyCycles   = 20'000;
     static constexpr Word      kBasicCold   = 0xE000;
+
+    static constexpr uint64_t  kModemMs     = 30 * 1000;
+    static constexpr uint64_t  kListenMs    = 60 * 1000;
+    static constexpr uint64_t  kUsPerMs     = VirtualTimeLine::kUsPerMs;
+    static constexpr uint16_t  kPeerPort    = 50000;
 
     //  An area of memory only a krunch writes to (MemoryMap.md).
     static constexpr Word  kOverlayFirst = 0x4400;
@@ -84,6 +101,8 @@ struct VirtualTimeRig
 
     //  One page to load, and JMP kBootAddress.
     static constexpr Byte  kBootSector[] = { 0x01, 0x4C, 0x01, 0x08 };
+
+    static constexpr const char *  kUthernetDevice = "uthernet2";
 
     static constexpr const char *  kFolder     = "C:\\Box";
     static constexpr const char *  kDiskImage  = "C:\\Box\\disk.dsk";
@@ -94,18 +113,38 @@ struct VirtualTimeRig
         InMemory,   // put in memory by the rig, with the shim
         Load,       // sent by the session to the shim, which the rig puts in memory
         Typed,      // sent by the session's bootstrap, typed at BASIC's prompt
+        Loaded,     // put in memory as with InMemory, and the session is up to the test
+        Powered,    // turned on, and the rest is up to the test
+    };
+
+    //  What the session's stream is connected to.
+    enum class Medium
+    {
+        Serial,     // a cable to `port`
+        Modem,      // a Hayes modem on `port`, which the session listens for
+        Cassette,   // the cassette ports, at 1 MHz only
+        Network,    // an Uthernet II in `uthernetSlot`
     };
 
     struct Options
     {
-        std::string                     machineId;
-        std::vector<Byte>               disk;                              // drive 1's
-        std::vector<Byte>               disk2;                             // drive 2's, which is empty without one
-        std::vector<std::vector<Byte>>  volumes;                           // with one, the machine is reset, and a //c Plus's first disk gets kBootSector
-        std::string                     device35   = kpszUniDisk35Device;  // the 3.5-inch drives, but for a //c Plus's internal one
-        double                          loadSpeed  = 1.0;                  // the Apple's speed until the link is ready
-        bool                            skipsPolls = true;                 // VirtualTimeLine::SetSkipsPolls
-        Start                           start      = Start::InMemory;
+        std::string                       machineId;
+        std::vector<Byte>                 disk;   // drive 1's
+        std::vector<Byte>                 disk2;   // drive 2's, which is empty without one
+        std::vector<std::vector<Byte>>    volumes;   // with one, the machine is reset, and a //c Plus's first disk gets kBootSector, but not with Start::Powered
+        bool                              hasDiskCard  = true;   // a Disk II's card in slot 6, on a machine with slots
+        bool                              hasOtherCard = true;   // the second Super Serial Card, with Start::Typed or Powered
+        std::string                       device35     = kpszUniDisk35Device;   // the 3.5-inch drives, but for a //c Plus's internal one
+        double                            loadSpeed    = 1.0;   // the Apple's speed until the link is ready
+        bool                              skipsPolls   = true;   // VirtualTimeLine::SetSkipsPolls
+        Start                             start        = Start::InMemory;
+        Medium                            medium       = Medium::Serial;
+        int                               port         = VirtualTimeLine::kPort;   // the Super Serial Card's slot, or a //c's port
+        int                               uthernetSlot = 3;
+        bool                              isDsrOff     = false;   // the port's DSR input reads not ready
+        std::optional<CassoLinkSettings>  settings;   // the session's, in place of a serial connection on COM9
+        std::vector<Byte>                 program;   // with Start::InMemory or Loaded, in place of the current program
+        bool                              atPrompt     = false;   // BASIC is started before the shim, so the program's end returns to it
     };
 
     //  Lines the session opens on the rig's line. Closing one leaves the line
@@ -127,28 +166,191 @@ struct VirtualTimeRig
             void      Pause            (uint64_t us) override                                                        { line->Pause (us); }
         };
 
-        VirtualTimeLine  * line = nullptr;
+        //  The PC's end of a TCP connection the Uthernet II accepted.
+        struct Socket : IByteStream
+        {
+            VirtualTimeLine                   * line = nullptr;
+            std::shared_ptr<FakeSocketState>    state;
 
-        HRESULT   ListComPorts (std::vector<std::wstring> & outPorts) override                            { outPorts = { L"COM9" }; return S_OK; }
-        HRESULT   ListenTcp    (uint16_t, LinkTransport, std::unique_ptr<IByteStream> &) override         { return E_NOTIMPL; }
-        HRESULT   ConnectTcp   (const std::string &, uint16_t, std::unique_ptr<IByteStream> &) override   { return E_NOTIMPL; }
-        uint64_t  GetTickMs    () override                                                                { return line->GetTickMs(); }
+            HRESULT  Write (const Byte * data, size_t count) override
+            {
+                state->inbound.insert (state->inbound.end(), data, data + count);
+                return S_OK;
+            }
+
+            //  A read with no timeout moves the clock one step, as the
+            //  serial line's does.
+            HRESULT  Read (Byte * buffer, size_t capacity, DWORD timeoutMs, size_t & outRead) override
+            {
+                HRESULT   hr       = S_OK;
+                uint64_t  deadline = line->GetTickUs() + (std::max) ((uint64_t) timeoutMs * kUsPerMs, VirtualTimeLine::kStepUs);
+                bool      isLost   = false;
+
+
+
+                while (state->sent.empty() && !IsClosed() && line->GetTickUs() < deadline)
+                {
+                    line->WaitIdle ((std::min) (deadline - line->GetTickUs(), kUsPerMs));
+                }
+
+                outRead = (std::min) (capacity, state->sent.size());
+                std::copy_n (state->sent.begin(), outRead, buffer);
+                state->sent.erase (state->sent.begin(), state->sent.begin() + (ptrdiff_t) outRead);
+
+                isLost = outRead == 0 && IsClosed();
+                CBREx (!isLost, HRESULT_FROM_WIN32 (ERROR_BROKEN_PIPE));
+
+            Error:
+                return hr;
+            }
+
+            size_t    GetReadableCount () override        { return state->sent.size(); }
+            bool      IsClosed         () const override  { return line->IsClosed() || state->destroyed || state->shutdownSent; }
+            void      Close            () override        { state->inboundEof = true; }
+            uint64_t  GetTickMs        () override        { return line->GetTickMs(); }
+            uint64_t  GetTickUs        () override        { return line->GetTickUs(); }
+            bool      IsClockedByReads () const override  { return true; }
+            void      Pause            (uint64_t us) override { line->Pause (us); }
+        };
+
+        VirtualTimeLine  * line       = nullptr;
+        TestMachine      * machine    = nullptr;
+        HayesModem       * modem      = nullptr;   // with Medium::Modem
+        FakeHostNetwork  * network    = nullptr;   // with Medium::Network
+        Medium             medium     = Medium::Serial;
+        std::string        connectedTo;
+        uint16_t           listenPort = 0;
+
+        HRESULT   ListComPorts (std::vector<std::wstring> & outPorts) override  { outPorts = { L"COM9" }; return S_OK; }
+        uint64_t  GetTickMs    () override                                      { return line->GetTickMs(); }
 
         HRESULT  OpenComPort (const std::wstring &, const ComSettings &, std::unique_ptr<IByteStream> & outStream) override
         {
-            auto  shared = std::make_unique<Shared>();
+            HRESULT  hr      = S_OK;
+            auto     shared  = std::make_unique<Shared>();
+            bool     isCable = medium == Medium::Serial;
 
 
+
+            CBREx (isCable, HRESULT_FROM_WIN32 (ERROR_FILE_NOT_FOUND));
 
             shared->line = line;
             outStream    = std::move (shared);
-            return S_OK;
+
+        Error:
+            return hr;
+        }
+
+        //  The connection from the modem, once it connects, as a listening
+        //  socket returns one.
+        HRESULT  ListenTcp (uint16_t port, LinkTransport, std::unique_ptr<IByteStream> & outStream) override
+        {
+            HRESULT  hr     = S_OK;
+            auto     shared = std::make_unique<Shared>();
+
+
+
+            listenPort = port;
+            CBREx (modem != nullptr, E_NOTIMPL);
+
+            modem->RunUntilConnected ([this] () { line->WaitIdle (kUsPerMs); }, kModemMs);
+            CBREx (modem->isConnected, HRESULT_FROM_WIN32 (ERROR_TIMEOUT));
+
+            shared->line = line;
+            outStream    = std::move (shared);
+
+        Error:
+            return hr;
+        }
+
+        //  A connection to the Uthernet II, once it listens on the port.
+        HRESULT  ConnectTcp (const std::string & host, uint16_t port, std::unique_ptr<IByteStream> & outStream) override
+        {
+            HRESULT                           hr       = S_OK;
+            auto                              socket   = std::make_unique<Socket>();
+            std::shared_ptr<FakeSocketState>  listener;
+
+
+
+            connectedTo = std::format ("{}:{}", host, port);
+            CBREx (network != nullptr, E_NOTIMPL);
+
+            listener = FindListener (port);
+
+            for (uint64_t spent = 0; listener == nullptr && spent < kListenMs && !line->IsClosed(); spent++)
+            {
+                line->WaitIdle (kUsPerMs);
+                listener = FindListener (port);
+            }
+
+            CBREx (listener != nullptr, HRESULT_FROM_WIN32 (ERROR_CONNECTION_REFUSED));
+
+            socket->line  = line;
+            socket->state = network->OfferConnection (listener, HostEndpoint { FakeHostNetwork::kLoopback, kPeerPort });
+            outStream     = std::move (socket);
+
+        Error:
+            return hr;
+        }
+
+        //  The PC's UDP server, which the Uthernet II's datagrams arrive at.
+        HRESULT  OpenUdpServer (uint16_t port, std::unique_ptr<IByteStream> & outStream) override
+        {
+            HRESULT                                hr     = S_OK;
+            std::unique_ptr<VirtualTimeUdpStream>  server;
+
+
+
+            CBREx (network != nullptr, E_NOTIMPL);
+
+            server = std::make_unique<VirtualTimeUdpStream> (*line, *network, port);
+            hr     = UdpServerByteStream::Open (*network, nullptr, port, server->listener);
+            CHR (hr);
+
+            outStream = std::move (server);
+
+        Error:
+            return hr;
+        }
+
+        std::shared_ptr<FakeSocketState>  FindListener (uint16_t port) const
+        {
+            std::shared_ptr<FakeSocketState>  found = network->FindBound (HostSocketKind::Tcp, port);
+
+
+
+            return found != nullptr && found->listening && !found->destroyed ? found : nullptr;
+        }
+
+        HRESULT  OpenCassette (const std::wstring &, const std::wstring &, std::unique_ptr<IByteStream> & outStream) override
+        {
+            HRESULT                                 hr      = S_OK;
+            std::shared_ptr<EmulatedCassetteAudio>  audio;
+            bool                                    isAudio = medium == Medium::Cassette;
+
+
+
+            CBREx (isAudio, E_NOTIMPL);
+
+            audio = std::make_shared<EmulatedCassetteAudio> (*machine);
+            audio->SetWait ([this] (uint64_t us) { line->WaitIdle (us); });
+            outStream = std::make_unique<DualCassetteByteStream> (audio);
+
+        Error:
+            return hr;
         }
 
         //  The line's clock moved forward, with the lock free for the test's
-        //  thread to queue an operation.
-        void  WaitIdle (std::condition_variable_any &, std::unique_lock<std::mutex> & lock, std::stop_token, DWORD ms, const std::function<bool ()> & isReady) override
+        //  thread to queue an operation. With the line cut, no time passes, and
+        //  the wait ends only on a request or a stop.
+        void  WaitIdle (std::condition_variable_any & condition, std::unique_lock<std::mutex> & lock, std::stop_token stop, DWORD ms, const std::function<bool ()> & isReady) override
         {
+            if (line->IsClosed())
+            {
+                condition.wait_for (lock, stop, std::chrono::milliseconds (ms), isReady);
+                return;
+            }
+
             for (DWORD spent = 0; spent < ms && !isReady(); spent++)
             {
                 lock.unlock();
@@ -196,13 +398,26 @@ struct VirtualTimeRig
         }
     };
 
+    //  Ends the line at the end of a scope. A session's thread that is parked
+    //  at the line never ends, so a test with a session in an object declared
+    //  after the rig, such as a CassoLinkConnections, declares one of these
+    //  after that object.
+    struct LineRelease
+    {
+        VirtualTimeLine  & line;
+
+        ~LineRelease() { line.Release(); }
+    };
+
     Options                              options;
+    FakeHostNetwork                      network;             // ahead of the machine, whose card closes its sockets
     std::vector<std::string>             volumePaths;
     FakeDiskFileIo                       machineIo;
     std::unique_ptr<TestMachine>         owned;
     TestMachine                        & machine;
     VirtualTimeLine                      line;
     Streams                              streams;
+    HayesModem                           modem;
     InMemoryCassoLinkFolder              folder;
     FakeDiskFileIo                       fileIo;
     Sink                                 sink;
@@ -210,17 +425,16 @@ struct VirtualTimeRig
     std::shared_ptr<LinkOperation>       bootstrap;           // with Start::Typed
     bool                                 isReady = false;     // the program loaded, and the session connected to it
 
-    explicit VirtualTimeRig (Options withOptions) : options (std::move (withOptions)), owned (MakeMachine()), machine (*owned), line (*owned)
+    explicit VirtualTimeRig (Options withOptions) : options (std::move (withOptions)), owned (MakeMachine()), machine (*owned), line (*owned, GetLinePort())
     {
-        CassoLinkSettings  settings;
-
-
+        Assert::IsTrue (options.medium != Medium::Cassette || options.loadSpeed == 1.0, L"cassette audio has the Apple's speed");
 
         machine.SetVideoTiming (std::make_unique<VideoTiming>());
         machine.GetCpu()->SetVideoTiming (machine.GetVideoTiming());
-        machine.PowerCycle();
+        ConnectStreams();
+        PowerOn();
 
-        if (!options.volumes.empty() && options.start != Start::Typed)
+        if (!options.volumes.empty() && options.start != Start::Typed && options.start != Start::Powered)
         {
             BootOnce();
         }
@@ -231,27 +445,42 @@ struct VirtualTimeRig
         {
             TypeInputSlot();
         }
-        else
+        else if (options.start != Start::Powered)
         {
+            if (options.atPrompt)
+            {
+                ReachPrompt();
+            }
+
             StartShim();
         }
 
-        if (options.start == Start::InMemory)
+        if (options.start == Start::InMemory || options.start == Start::Loaded)
         {
             PutProgramInMemory();
         }
 
-        streams.line = &line;
-        sink.line    = &line;
         line.SetSpeed (options.loadSpeed);
         line.SetSkipsPolls (options.skipsPolls && !IsIIcPlus());   // a poll takes less time at the //c Plus's fast speed
 
-        settings.name      = "Rig";
-        settings.transport = LinkTransport::Serial;
-        settings.port      = "COM9";
-        session            = std::make_unique<CassoLinkSession> (streams, folder, fileIo, sink);
+        if (options.start != Start::Powered && options.start != Start::Loaded)
+        {
+            StartSession (options.start == Start::Typed);
+        }
+    }
 
-        if (options.start == Start::Typed)
+    //  Starts the session, with its bootstrap when `withBootstrap` is set, and
+    //  runs until the link is ready and the bootstrap has ended, which sets
+    //  isReady. A bootstrap that failed ends the wait.
+    void  StartSession (bool withBootstrap, uint64_t limitMs = kConnectMs)
+    {
+        CassoLinkSettings  settings = GetSettings();
+
+
+
+        session = std::make_unique<CassoLinkSession> (streams, folder, fileIo, sink);
+
+        if (withBootstrap)
         {
             AssertSucceeded (session->StartWithBootstrap (settings, bootstrap));
         }
@@ -260,7 +489,106 @@ struct VirtualTimeRig
             AssertSucceeded (session->Start (settings), L"the session starts");
         }
 
-        isReady = line.RunUntil ([this] () { return session->GetState() == LinkState::Ready && (bootstrap == nullptr || IsDone (bootstrap)); }, kConnectMs);
+        line.RunUntil ([this] () { return HasFailed() || IsLinkReady(); }, limitMs);
+        isReady = IsLinkReady();
+    }
+
+    //  The PC gone from this moment, as when Casso Explorer's process ends: no
+    //  byte is sent, and the session is stopped. The line's Advance then runs
+    //  the machine.
+    void  CutPc()
+    {
+        line.Cut();
+        session->Stop();
+    }
+
+    //  The session of CutPc started again, and run until the link is ready,
+    //  which sets isReady.
+    void  ConnectAgain (uint64_t limitMs = kConnectMs)
+    {
+        line.Connect();
+        AssertSucceeded (session->Start (GetSettings()), L"the session starts again");
+        line.RunUntil ([this] () { return IsLinkReady(); }, limitMs);
+        isReady = IsLinkReady();
+    }
+
+    //  Turns the machine on, or off and on.
+    void  PowerOn()
+    {
+        machine.PowerCycle();
+
+        if (options.isDsrOff)
+        {
+            line.GetChip()->SetModemInputs (true, false, true);
+        }
+    }
+
+    //  Turns the machine on with this 5.25-inch disk in drive 1. The disk boots
+    //  as the line's clock moves.
+    void  BootDisk (const std::vector<Byte> & disk, DiskFormat format = DiskFormat::Dsk)
+    {
+        AssertSucceeded (machine.GetDiskStore().MountFromBytes (kDiskSlot, 0, "", format, disk), L"drive 1's disk");
+        PowerOn();
+    }
+
+    //  BASIC's prompt on a machine just turned on with no disk. The original
+    //  ][, whose ROM stops at the monitor, gets BASIC's cold start, and the
+    //  others Control-Reset while the drive is on.
+    void  ReachPrompt()
+    {
+        machine.RunCycles (machine.GetConfig().clockSpeed);
+
+        if (options.machineId == "Apple2")
+        {
+            machine.GetCpu()->SetPC (kBasicCold);
+        }
+        else
+        {
+            machine.SoftReset();
+        }
+
+        RunMachineUntil ([this] () { return IsAtPrompt(); }, kPromptLimit, "BASIC's prompt");
+        machine.RunCycles (kKeyCycles);
+    }
+
+    //  Whether the last row with text on it is BASIC's prompt.
+    bool  IsAtPrompt()
+    {
+        char         prompt = options.machineId == "Apple2" ? '>' : ']';
+        std::string  last;
+
+
+
+        for (const std::string & row : GetRows())
+        {
+            last = row.find_first_not_of (' ') == std::string::npos ? last : row;
+        }
+
+        return !last.empty() && last[0] == prompt;
+    }
+
+    //  Types keys, each read by the Apple before the next. What the Apple sent
+    //  a modem is read after each.
+    void  Type (const std::string & text)
+    {
+        for (char key : text)
+        {
+            Press ((Byte) key);
+            RunMachineUntil ([this] () { return machine.GetRefs().keyboard->IsStrobeClear(); }, kKeyLimit, "the key is read");
+            machine.RunCycles (kKeyCycles);
+
+            if (options.medium == Medium::Modem)
+            {
+                modem.Pump();
+            }
+        }
+    }
+
+    //  Runs the machine until the modem the Apple dialed on connects.
+    void  AwaitDial()
+    {
+        modem.RunUntilConnected ([this] () { machine.RunCycles (kKeyPoll); }, kPromptLimit / kKeyPoll);
+        Assert::IsTrue (modem.isConnected, TextEncoding::NarrowToWide (options.machineId + ": the modem connects" + GetScreen()).c_str());
     }
 
     //  The line closes first, so an operation under way ends.
@@ -581,6 +909,20 @@ struct VirtualTimeRig
     }
 
 private:
+    //  The session's settings: the options', or a serial connection on COM9.
+    CassoLinkSettings  GetSettings() const
+    {
+        CassoLinkSettings  settings;
+
+
+
+        settings.name      = "Rig";
+        settings.transport = LinkTransport::Serial;
+        settings.port      = "COM9";
+
+        return options.settings.value_or (settings);
+    }
+
     //  A path for the volume that no other rig has, as an image can be in the
     //  drive of only one machine at a time.
     static std::string  MakeVolumePath()
@@ -652,29 +994,35 @@ private:
         machine.GetCpu()->SetPC (LinkProgram::kShimAddress);
     }
 
-    //  BASIC's prompt with no disk booted, and IN#2 typed there, with Ctrl-A
-    //  14B after it on a //c's port. The original ][, whose ROM stops at the
-    //  monitor, gets BASIC's cold start, and the others Control-Reset while
-    //  the drive is on.
+    //  The factory's line, and what is at the other end of it.
+    void  ConnectStreams()
+    {
+        streams.line    = &line;
+        streams.machine = &machine;
+        streams.medium  = options.medium;
+        streams.modem   = options.medium == Medium::Modem   ? &modem   : nullptr;
+        streams.network = options.medium == Medium::Network ? &network : nullptr;
+        modem.line      = line.GetEnd();
+        sink.line       = &line;
+    }
+
+    int  GetLinePort() const
+    {
+        bool  isSerial = options.medium == Medium::Serial || options.medium == Medium::Modem;
+
+
+
+        return isSerial ? options.port : VirtualTimeLine::kNoPort;
+    }
+
+    bool  IsLinkReady () const { return session->GetState() == LinkState::Ready && (bootstrap == nullptr || IsDone (bootstrap)); }
+    bool  HasFailed   () const { return bootstrap != nullptr && IsDone (bootstrap) && FAILED (bootstrap->result); }
+
+    //  IN#2 typed at BASIC's prompt with no disk booted, with Ctrl-A 14B after
+    //  it on a //c's port.
     void  TypeInputSlot()
     {
-        char  prompt = options.machineId == "Apple2" ? '>' : ']';
-
-
-
-        machine.RunCycles (machine.GetConfig().clockSpeed);
-
-        if (options.machineId == "Apple2")
-        {
-            machine.GetCpu()->SetPC (kBasicCold);
-        }
-        else
-        {
-            machine.SoftReset();
-        }
-
-        RunMachineUntil ([this, prompt] () { return IsAtPrompt (prompt); }, kPromptLimit, "BASIC's prompt");
-        machine.RunCycles (kKeyCycles);
+        ReachPrompt();
         Type (IsDiskPortOnly() ? "IN#2\r\x01" "14B" : "IN#2\r");
     }
 
@@ -691,31 +1039,6 @@ private:
         }
 
         Assert::IsTrue (isDone, TextEncoding::NarrowToWide (options.machineId + ": " + what + GetScreen()).c_str());
-    }
-
-    //  Whether the last row with text on it is BASIC's prompt.
-    bool  IsAtPrompt (char prompt)
-    {
-        std::string  last;
-
-
-
-        for (const std::string & row : GetRows())
-        {
-            last = row.find_first_not_of (' ') == std::string::npos ? last : row;
-        }
-
-        return !last.empty() && last[0] == prompt;
-    }
-
-    void  Type (const std::string & text)
-    {
-        for (char key : text)
-        {
-            Press ((Byte) key);
-            RunMachineUntil ([this] () { return machine.GetRefs().keyboard->IsStrobeClear(); }, kKeyLimit, "the key is read");
-            machine.RunCycles (kKeyCycles);
-        }
     }
 
     //  The shim run until its Ready is sent, and then the program at its
@@ -743,6 +1066,11 @@ private:
 
         AssertSucceeded (LinkProgram::AssembleProgram (program, errors));
 
+        if (!options.program.empty())
+        {
+            program = options.program;
+        }
+
         for (Byte b : program)
         {
             machine.GetCpu()->WriteByte (at++, b);
@@ -767,21 +1095,59 @@ private:
         Assert::AreEqual ((int) kBootAddress, (int) machine.GetCpu()->GetPC(), L"the disk in drive 1 boots");
     }
 
-    //  The Super Serial Card in slot 2, and no hard disk or sound card. The
+    //  The machine's cards for the medium, and no hard disk or sound card. The
     //  program doesn't use a sound card, and its timers are slow to emulate.
-    static void  ConfigureSerialCard (MachineConfig & config, bool hasFirmware)
+    void  ConfigureCards (MachineConfig & config, MachineBuildServices & services)
+    {
+        std::erase_if (config.slots, [this] (const SlotConfig & slot) { return slot.slot == kHardSlot || slot.slot == kSoundSlot || (slot.slot == kDiskSlot && !options.hasDiskCard); });
+
+        switch (options.medium)
+        {
+            case Medium::Serial:
+            case Medium::Modem:
+                ConfigureSerialCard (config, options.port, options.start == Start::Typed || options.start == Start::Powered, options.hasOtherCard);
+                break;
+
+            case Medium::Cassette:
+                std::erase_if (config.slots, [] (const SlotConfig & slot) { return slot.slot != kDiskSlot; });
+                break;
+
+            case Medium::Network:
+                ConfigureUthernet (config, options.uthernetSlot);
+                services.hostNetwork = &network;
+                break;
+        }
+    }
+
+    static void  ConfigureUthernet (MachineConfig & config, int inSlot)
+    {
+        std::erase_if (config.slots, [inSlot] (const SlotConfig & slot) { return slot.slot == inSlot && slot.device != kUthernetDevice; });
+
+        for (SlotConfig & slot : config.slots)
+        {
+            if (slot.device == kUthernetDevice)
+            {
+                slot.slot    = inSlot;
+                slot.enabled = true;
+            }
+        }
+    }
+
+    //  The Super Serial Card in `inSlot`, and with the firmware and `hasOther`, a
+    //  second one in slot 7.
+    static void  ConfigureSerialCard (MachineConfig & config, int inSlot, bool hasFirmware, bool hasOther)
     {
         SlotConfig  other;
 
 
 
-        std::erase_if (config.slots, [] (const SlotConfig & slot) { return slot.slot == kHardSlot || slot.slot == kSoundSlot; });
+        std::erase_if (config.slots, [inSlot] (const SlotConfig & slot) { return slot.slot == inSlot && slot.device != kpszSuperSerialCardDevice; });
 
         for (SlotConfig & slot : config.slots)
         {
             if (slot.device == kpszSuperSerialCardDevice)
             {
-                slot.slot    = VirtualTimeLine::kPort;
+                slot.slot    = inSlot;
                 slot.enabled = true;
                 slot.ports.clear();
 
@@ -792,12 +1158,11 @@ private:
                     slot.firmwarePath   = SscFirmware::RequirePath();
                     slot.firmwareStatus = SlotFirmwareStatus::Present;
                     other               = slot;
-                    other.slot          = kOtherSlot;
+                    other.slot          = hasOther ? kOtherSlot : 0;
                 }
             }
         }
 
-        //  Ahead of the line's card, whose 6551 the line takes as the last one.
         if (other.slot != 0)
         {
             config.slots.insert (config.slots.begin(), other);
@@ -811,13 +1176,12 @@ private:
         std::vector<PortConfig>       drives;
         std::vector<PortConfig>       ports;
         std::unique_ptr<TestMachine>  made;
-        bool                          isTyped   = options.start == Start::Typed;
-        auto                          configure = [isTyped] (MachineConfig & config, MachineBuildServices &) { ConfigureSerialCard (config, isTyped); };
+        auto                          configure = [this] (MachineConfig & config, MachineBuildServices & services) { ConfigureCards (config, services); };
 
 
 
         //  A //c Plus boots its internal drive.
-        if (IsIIcPlus() && !options.volumes.empty())
+        if (IsIIcPlus() && !options.volumes.empty() && options.start != Start::Powered)
         {
             std::ranges::copy (kBootSector, options.volumes.front().begin());
         }

@@ -1260,6 +1260,9 @@
     <ClInclude Include="EmuTests\SparseBlockStore.h" />
     <ClInclude Include="EmuTests\SparseHfsDisk.h" />
     <ClInclude Include="CassoLink\CassoLinkCaptures.h" />
+    <ClInclude Include="CassoLink\AdtProClient.h" />
+    <ClInclude Include="CassoLink\CassoLinkWizardRig.h" />
+    <ClInclude Include="CassoLink\HayesModem.h" />
     <ClInclude Include="CassoLink\InMemoryCassoLinkFolder.h" />
     <ClInclude Include="CassoLink\ScriptedCassetteAudio.h" />
     <ClInclude Include="CassoExplorer\AppleDriveRig.h" />
@@ -1281,6 +1284,7 @@
     <ClInclude Include="CassoLink\SteppedByteStream.h" />
     <ClInclude Include="CassoLink\VirtualTimeLine.h" />
     <ClInclude Include="CassoLink\VirtualTimeRig.h" />
+    <ClInclude Include="CassoLink\VirtualTimeUdpStream.h" />
     <ClInclude Include="CassoLink\SscLinkRig.h" />
     <ClInclude Include="CassoLink\SccLinkRig.h" />
     <ClInclude Include="CassoLink\CaptureMarkers.h" />

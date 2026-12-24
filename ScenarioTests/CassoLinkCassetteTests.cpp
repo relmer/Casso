@@ -199,12 +199,12 @@ public:
 
     //  The monitor reads the program from tape at its prompt, and the link
     //  then runs over the same cassette ports.
-    TEST_METHOD (TheProgram_LoadsFromTape_AndReadsASector)
+    TEST_METHOD (OnDemand_TheProgram_LoadsFromTape_AndReadsASector)
     {
         LoadsFromTapeAndReadsASector ("Apple2e");
     }
 
-    TEST_METHOD (TheProgram_LoadsFromTape_AndReadsASector_OnAnApple2Plus)
+    TEST_METHOD (OnDemand_TheProgram_LoadsFromTape_AndReadsASector_OnAnApple2Plus)
     {
         LoadsFromTapeAndReadsASector ("Apple2Plus");
     }
@@ -228,7 +228,7 @@ public:
     //  Read disk to image writes the drive's disk over the cassette ports.
     //  The disk's data is on a full track and a partly blank one. A blank
     //  sector is sent as a short packet, so the other tracks take little time.
-    TEST_METHOD (ACassetteSession_ReadsTheDiskToAnImage)
+    TEST_METHOD (OnDemand_ACassetteSession_ReadsTheDiskToAnImage)
     {
         static constexpr DWORD   kWaitMs         = 10 * 60 * 1000;
         static constexpr size_t  kFirstDataTrack = 24;
@@ -262,7 +262,7 @@ public:
     //  Bootstrap on a cassette connection sends the program's tape through
     //  the output, the monitor's read command typed first, and the link
     //  connects on the same cables.
-    TEST_METHOD (ACassetteSession_SendsTheTape_AndConnects)
+    TEST_METHOD (OnDemand_ACassetteSession_SendsTheTape_AndConnects)
     {
         static constexpr DWORD  kWaitMs = 5 * 60 * 1000;
 
@@ -297,7 +297,7 @@ public:
     //  //e, then the write canceled: the track's stream is longer than a
     //  burst, so it arrives in two, the second after the Apple stores the
     //  first. The tracks after it have the 16-sector disk's data.
-    TEST_METHOD (AThirteenSectorTrack_IsWrittenOverTheCassettePorts)
+    TEST_METHOD (OnDemand_AThirteenSectorTrack_IsWrittenOverTheCassettePorts)
     {
         static constexpr int     kTracks       = 1;
         static constexpr size_t  kWrittenBytes = kTracks * ThirteenSectorCodec::kSectorsPerTrack * ThirteenSectorCodec::kSectorByteSize;
@@ -340,7 +340,7 @@ public:
     //  drive 1. It stops when the arm is on the second track, before that
     //  track's stream, so only the first is written. The program and that
     //  track are well within the part of the recording played.
-    TEST_METHOD (ADiskRecording_WritesItsFirstTrack_WithNoPcAnswering)
+    TEST_METHOD (OnDemand_ADiskRecording_WritesItsFirstTrack_WithNoPcAnswering)
     {
         static constexpr uint32_t  kRate       = 44100;
         static constexpr int       kTracks     = 1;
@@ -390,7 +390,7 @@ public:
     //  set: they open, a burst is sent, and the input is captured. With
     //  CASSO_CASSETTE_LOOPBACK set too, and the output cabled to the input,
     //  the burst decodes.
-    TEST_METHOD (TheSoundDevices_SendABurst)
+    TEST_METHOD (OnDemand_TheSoundDevices_SendABurst)
     {
         static constexpr DWORD  kListenMs = 3000;
 

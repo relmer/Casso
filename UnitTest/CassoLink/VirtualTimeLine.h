@@ -7,6 +7,8 @@
 #include "CassoLink/CassoLinkCodec.h"
 #include "CassoLink/CassoLinkHost.h"
 #include "CassoLink/LinkProgram.h"
+#include "Core/MachineConfig.h"
+#include "Devices/Acia6551.h"
 #include "Seams/FaultInjectingByteStream.h"
 #include "Seams/IByteStreamFactory.h"
 #include "Seams/InProcessByteStream.h"
@@ -39,15 +41,20 @@
 //  each one with a key pressed. The machine's cycle counter doesn't count the
 //  polls passed over, and the drive doesn't turn during them.
 //
+//  The line is to one serial port, on a card or built in. With kNoPort the
+//  line is only the clock, for a cassette or a network link, whose streams
+//  call WaitIdle. The machine then runs every poll.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 class VirtualTimeLine : public IByteStream
 {
 public:
     static constexpr int       kPort        = 2;
+    static constexpr int       kNoPort      = 0;
     static constexpr uint64_t  kUsPerMs     = 1000;
     static constexpr uint64_t  kStepUs      = 250;
-    static constexpr uint64_t  kFastStepUs  = 1000;    // a step at a multiple of 1 MHz, which has more cycles in it
+    static constexpr uint64_t  kFastStepUs  = 1000;    // a step at a multiple of 1 MHz, which has more cycles in it, or with no serial port
     static constexpr uint64_t  kPollCycles  = 16;      // gbwait's loop on the 6551
     static constexpr Byte      kLastPoll    = 0xFF;    // tmo before the poll that ends a round
     static constexpr uint64_t  kRoundCycles = 256 * kPollCycles + 84;   // a round's polls, and gbround's count of it
@@ -62,14 +69,19 @@ public:
         uint64_t           ms    = 0;
     };
 
-    //  A line to the machine's serial port 2.
-    explicit VirtualTimeLine (TestMachine & machine) : m_machine (machine)
+    //  A line to the machine's serial port `port`: a Super Serial Card's slot,
+    //  or a //c's port 1 or 2.
+    explicit VirtualTimeLine (TestMachine & machine, int port = kPort) : m_machine (machine)
     {
         InProcessByteStream::CreatePair (m_machineEnd, m_end);
-        AssertSucceeded (m_machine.AttachSerialStream (kPort, m_machineEnd));
         AssertSucceeded (LinkProgram::GetProgramSymbols (LinkChip::Acia, m_symbols));
 
-        m_port          = m_machine.GetRefs().serialChips.back();
+        if (port != kNoPort)
+        {
+            AssertSucceeded (m_machine.AttachSerialStream (port, m_machineEnd));
+            m_port = FindChip (m_machine, port);
+        }
+
         m_waitAddress   = m_symbols.at ("gbwait");
         m_pollAddress   = m_symbols.at ("tmo");
         m_waitedAddress = m_symbols.at ("waited");
@@ -127,10 +139,19 @@ public:
         }
     }
 
+    //  Where each byte the PC writes from here on is added, or nullptr.
+    void  RecordTo (std::vector<Byte> * written) { m_written = written; }
+
     int                             GetFaultsApplied () const { return m_applied; }
     const std::vector<LineWrite> &  GetWrites        () const { return m_writes; }
     uint64_t                        GetNowUs         () const { return m_nowUs; }
     double                          GetGuestCycles   () const { return m_guestCycles; }
+
+    //  The PC's end of the serial line with no clock, for a modem between the
+    //  Apple and the session, and the 6551 at the Apple's end, or nullptr with
+    //  kNoPort.
+    std::shared_ptr<InProcessByteStream>  GetEnd  () const { return m_end; }
+    Acia6551                            * GetChip () const { return m_port; }
 
     //  Whether the program has the PC as there: a byte has arrived, and it is
     //  not silent.
@@ -177,6 +198,31 @@ public:
         m_changed.notify_all();
     }
 
+    //  The PC gone, as when its program ends: the session's reads and writes
+    //  fail, its waits take no time, and its thread is not parked, so the
+    //  session can be stopped. Only Advance runs the machine, until Connect.
+    void  Cut()
+    {
+        std::lock_guard<std::mutex>  guard (m_lock);
+
+
+
+        m_isCut     = true;
+        m_isRunning = true;
+        m_changed.notify_all();
+    }
+
+    //  The PC there again after Cut, once the session is stopped.
+    void  Connect()
+    {
+        std::lock_guard<std::mutex>  guard (m_lock);
+
+
+
+        m_isCut     = false;
+        m_isRunning = false;
+    }
+
     //  Moves the clock with no reader, as the PC's work between a read and a
     //  write does.
     void  Advance (uint64_t us)
@@ -192,10 +238,11 @@ public:
         }
     }
 
-    //  A wait of the session's with no line open.
+    //  A wait of the session's with no line open, or on another line whose
+    //  stream takes its time from this clock.
     void  WaitIdle (uint64_t us)
     {
-        for (uint64_t left = us; left != 0;)
+        for (uint64_t left = us; left != 0 && !m_isCut;)
         {
             uint64_t  step = (std::min) (left, GetStepUs());
 
@@ -217,6 +264,8 @@ public:
 
 
 
+        CBREx (!m_isCut, HRESULT_FROM_WIN32 (ERROR_BROKEN_PIPE));
+
         if (m_wasRead)
         {
             Advance (m_replyMs * kUsPerMs);
@@ -224,6 +273,11 @@ public:
 
         m_wasRead = false;
         m_writes.push_back (LineWrite { count, std::vector<Byte> (data, data + (std::min) (count, kHeadBytes)), GetTickMs() });
+
+        if (m_written != nullptr)
+        {
+            m_written->insert (m_written->end(), data, data + count);
+        }
 
         isFaulty = (m_fault || m_lateMs != 0) && count > kCommandAt && data[0] == CassoLinkCodec::kStart && data[kCommandAt] == m_faultCommand;
         isLate   = isFaulty && m_lateMs != 0;
@@ -282,6 +336,7 @@ public:
             ParkWhenDone();
         }
 
+        CBREx (!m_isCut, HRESULT_FROM_WIN32 (ERROR_BROKEN_PIPE));
         BAIL_OUT_IF (m_nowUs < m_readsAtUs, S_OK);
 
         hr = m_end->Read (buffer, capacity, 0, outRead);
@@ -294,16 +349,37 @@ public:
     }
 
     size_t    GetReadableCount () override            { return m_nowUs < m_readsAtUs ? 0 : m_end->GetReadableCount(); }
-    bool      IsClosed         () const override      { return m_end->IsClosed(); }
+    bool      IsClosed         () const override      { return m_isCut || m_end->IsClosed(); }
     void      Close            () override            { }
     uint64_t  GetTickMs        () override            { return m_nowUs / kUsPerMs; }
     uint64_t  GetTickUs        () override            { return m_nowUs; }
     bool      IsClockedByReads () const override      { return true; }
-    void      Pause            (uint64_t us) override { Advance (us); }
+    void      Pause            (uint64_t us) override { Advance (m_isCut ? 0 : us); }
 
 private:
     static constexpr size_t  kHeadBytes = 8;
     static constexpr size_t  kCommandAt = 3;
+
+    //  The 6551 of the card in slot `port`, or of a //c's port. The machine's
+    //  chips are in the order of its cards.
+    static Acia6551 *  FindChip (TestMachine & machine, int port)
+    {
+        const std::vector<Acia6551 *>  & chips = machine.GetRefs().serialChips;
+        size_t                           at    = 0;
+        bool                             found = false;
+
+
+
+        for (const SlotConfig & slot : machine.GetConfig().slots)
+        {
+            bool  isCard = slot.device == kpszSuperSerialCardDevice && slot.enabled;
+
+            found = found || (isCard && slot.slot == port);
+            at   += (isCard && !found) ? 1 : 0;
+        }
+
+        return chips.at (found ? at : (size_t) port - 1);
+    }
 
     //  Parks the session's thread once RunUntil's condition is true or its
     //  time is over, until the next RunUntil.
@@ -313,7 +389,7 @@ private:
 
 
 
-        if (m_isReleased)
+        if (m_isReleased || m_isCut)
         {
             return;
         }
@@ -331,7 +407,7 @@ private:
         }
     }
 
-    uint64_t  GetStepUs() const { return m_multiple > 1.0 ? kFastStepUs : kStepUs; }
+    uint64_t  GetStepUs() const { return m_multiple > 1.0 || m_port == nullptr ? kFastStepUs : kStepUs; }
 
     void  RunStep (uint64_t us)
     {
@@ -342,7 +418,7 @@ private:
 
         m_nowUs += us;
 
-        if (!IsClosed())
+        if (!m_end->IsClosed())
         {
             m_owed        += cycles;
             m_guestCycles += cycles;
@@ -375,14 +451,14 @@ private:
     //  them, and the next step is shorter by that.
     void  RunOwed()
     {
-        while (m_owed > 0.0)
+        while (m_owed > 0.0 && m_port != nullptr)
         {
             m_owed -= (double) PassPolls();
             m_owed -= (double) m_machine.StepOne();
         }
 
         //  Cards with a processor run up to the Apple's time.
-        m_owed -= (double) m_machine.RunCycles (1);
+        m_owed -= (double) m_machine.RunCycles ((uint64_t) (std::max) (m_owed, 1.0));
     }
 
     //  The polls left in the wait's round added to its counter, up to the
@@ -396,7 +472,7 @@ private:
 
 
 
-        if (!m_skipsPolls || m_machine.GetCpu()->GetPC() != m_waitAddress || !IsLineQuiet())
+        if (!m_skipsPolls || m_port == nullptr || m_machine.GetCpu()->GetPC() != m_waitAddress || !IsLineQuiet())
         {
             return 0;
         }
@@ -483,6 +559,7 @@ private:
     uint64_t                                m_limitUs       = 0;
     std::optional<LinkFault>                m_fault;
     std::vector<LineWrite>                  m_writes;
+    std::vector<Byte>                     * m_written       = nullptr;
     FloppyTurboGovernor                     m_governor;
     std::mutex                              m_lock;
     std::condition_variable                 m_changed;
@@ -490,4 +567,5 @@ private:
     bool                                    m_isRunning     = false;
     bool                                    m_isMet         = false;
     bool                                    m_isReleased    = false;
+    std::atomic<bool>                       m_isCut         = false;
 };

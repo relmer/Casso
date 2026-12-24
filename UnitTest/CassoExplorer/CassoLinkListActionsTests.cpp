@@ -160,6 +160,38 @@ public:
 
 
 
+    //  A serial link whose Apple booted the CassoLink virtual drives disk. The
+    //  session replies to its request, and the list then has a label and an
+    //  image link for each drive.
+    TEST_METHOD (FillListAction_LinkUsingItsVirtualDrives_ShowsEachDrivesImage)
+    {
+        Rig                rig;
+        CassoLinkSettings  serial;
+
+
+
+        serial.name                 = "Serial";
+        serial.transport            = LinkTransport::Serial;
+        serial.port                 = "COM2";
+        serial.virtualDrives.drive1 = L"C:\\Link\\One.dsk";
+        serial.virtualDrives.drive2 = L"C:\\Link\\Two.dsk";
+
+        rig.factory.comPorts = { { L"COM2", FakeAppleFactory::Port::Booted } };
+        rig.prefs.links      = { serial };
+        rig.links->SetLinks (rig.prefs.links);
+
+        AssertSucceeded (rig.links->Start ("Serial"));
+        Assert::IsTrue (rig.factory.WaitForVirtualReply(), L"the session replies to the virtual drive request");
+
+        ShowLink (rig, L"Serial");
+
+        Assert::IsTrue (GetShownDriveLabels (rig) == std::vector<std::wstring> { L"Drive 1:", L"Drive 2:" }, L"a label for each drive");
+        Assert::IsTrue (GetShownImages (rig)      == std::vector<std::wstring> { L"One.dsk", L"Two.dsk" },   L"a link to each drive's image");
+        Assert::IsTrue (rig.parts->linkListActions.IsMessageAboveActions());
+    }
+
+
+
     TEST_METHOD (GetDriveLinkRect_PutsTheSecondDriveBelowTheFirst)
     {
         Rig   rig;
@@ -300,6 +332,32 @@ private:
         }
 
         return std::wstring();
+    }
+
+
+
+    //  The accessible names of the visible buttons that are links to a .dsk
+    //  image.
+    static std::vector<std::wstring>  GetShownImages (Rig & rig)
+    {
+        DxuiPanel                & panel   = rig.window.GetChildPanel();
+        std::vector<std::wstring>  visible;
+
+
+
+        for (size_t i = 0; i < panel.GetChildCount(); i++)
+        {
+            DxuiButton  * button = dynamic_cast<DxuiButton *> (panel.GetChild (i));
+
+
+
+            if (button != nullptr && button->IsVisible() && button->GetAccessibleName().ends_with (L".dsk"))
+            {
+                visible.push_back (button->GetAccessibleName());
+            }
+        }
+
+        return visible;
     }
 
 

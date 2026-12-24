@@ -13,7 +13,6 @@
 #include "CassoLink/CassoLinkSession.h"
 #include "CassoLink/InMemoryCassoLinkFolder.h"
 #include "CassoLink/FullSend/FullSendStatus.h"
-#include "CassoLink/LinkProgram.h"
 #include "CassoLink/SteppedByteStream.h"
 #include "Core/MachineConfig.h"
 #include "Devices/BlockDevice/BlockDeviceCatalog.h"
@@ -74,7 +73,6 @@ public:
 
     static constexpr const char *  kComPort    = "COM9";
     static constexpr const char *  kFolder     = "C:\\Box";
-    static constexpr const char *  kD2Image    = "C:\\Box\\d2.dsk";
     static constexpr const char *  kD2Written  = "C:\\Box\\written.dsk";
     static constexpr const char *  kD2Again    = "C:\\Box\\again.dsk";
     static constexpr const char *  kD1Path     = "C:\\Disks\\drive1.po";
@@ -142,24 +140,18 @@ public:
     {
         std::shared_ptr<IByteStream>  stream;
         TestMachine                 * machine = nullptr;
-        std::vector<Byte>             written;    // the bytes the session wrote, to be read once it is stopped
-        std::atomic<bool>             isCut   = false;    // the PC is gone: each read and write fails, and no byte is sent
 
         struct Shared : IByteStream
         {
             std::shared_ptr<IByteStream>  inner;
             TestMachine                 * machine = nullptr;
-            std::vector<Byte>           * writes  = nullptr;
-            std::atomic<bool>           * isCut   = nullptr;
-
-            static constexpr HRESULT  kCut = HRESULT_FROM_WIN32 (ERROR_BROKEN_PIPE);
 
             void      Pause (uint64_t microseconds) override                                            { machine->RunCycles (microseconds * machine->GetConfig().clockSpeed / 1'000'000); }
 
-            HRESULT   Write (const Byte * data, size_t count) override                                  { if (*isCut) { return kCut; } writes->insert (writes->end(), data, data + count); return inner->Write (data, count); }
-            HRESULT   Read (Byte * buffer, size_t capacity, DWORD timeoutMs, size_t & outRead) override { if (*isCut) { outRead = 0; return kCut; } return inner->Read (buffer, capacity, timeoutMs, outRead); }
+            HRESULT   Write (const Byte * data, size_t count) override                                  { return inner->Write (data, count); }
+            HRESULT   Read (Byte * buffer, size_t capacity, DWORD timeoutMs, size_t & outRead) override { return inner->Read (buffer, capacity, timeoutMs, outRead); }
             size_t    GetReadableCount() override                                                       { return inner->GetReadableCount(); }
-            bool      IsClosed() const override                                                         { return *isCut || inner->IsClosed(); }
+            bool      IsClosed() const override                                                         { return inner->IsClosed(); }
             void      Close() override                                                                  { }
             uint64_t  GetTickMs() override                                                              { return inner->GetTickMs(); }
         };
@@ -174,8 +166,6 @@ public:
 
             shared->inner   = stream;
             shared->machine = machine;
-            shared->writes  = &written;
-            shared->isCut   = &isCut;
             outStream       = std::move (shared);
             return S_OK;
         }
@@ -755,310 +745,6 @@ public:
         Assert::IsFalse (refill->HasDisk(), rig.Widen ("the inserted disk is ejected once it is sent").c_str());
         Assert::IsTrue (rig.fileIo.files.contains (std::string (kFolder) + "\\manifest.fullsend"), rig.Widen ("the manifest").c_str());
         rig.AssertOverlayUntouched();
-    }
-
-
-
-    //  The next packet from the Apple within `timeoutMs` of its time, with the
-    //  bytes ahead of it that are no packet, as the shim's ACKs are, in outBare.
-    static bool  ReadPacket (Rig & rig, std::vector<Byte> & received, DWORD timeoutMs, CassoLinkPacket & outPacket, std::vector<Byte> & outBare)
-    {
-        static constexpr DWORD  kStepMs  = 20;
-
-        uint64_t  until    = rig.stepped->GetTickMs() + timeoutMs;
-        size_t    consumed = 0;
-        size_t    count    = 0;
-        bool      complete = false;
-        Byte      got[256] = {};
-
-
-
-        while (!complete && rig.stepped->GetTickMs() < until)
-        {
-            AssertSucceeded (rig.stepped->Read (got, sizeof (got), kStepMs, count));
-            received.insert (received.end(), got, got + count);
-
-            while (!received.empty() && received[0] != CassoLinkCodec::kStart)
-            {
-                outBare.push_back (received[0]);
-                received.erase (received.begin());
-            }
-
-            if (!received.empty())
-            {
-                AssertSucceeded (CassoLinkCodec::Decode (received, consumed, outPacket, complete));
-                received.erase (received.begin(), received.begin() + (ptrdiff_t) consumed);
-            }
-
-            if (!complete && outBare.size() != 0)
-            {
-                break;
-            }
-        }
-
-        return complete;
-    }
-
-    //  Loads program-126.bin, the program of Casso v1.34.2 built from its
-    //  sources, as that version's host does: Load program returns the current
-    //  program to the shim, and the shim takes each page.
-    static void  LoadProgram126 (Rig & rig)
-    {
-        static constexpr DWORD   kReadyMs   = 10 * 1000;
-        static constexpr size_t  kPageBytes = 256;
-        static constexpr Byte    kVersion   = 126;
-
-        FixtureProvider       fixtures;
-        std::vector<uint8_t>  program;
-        std::vector<Byte>     wire;
-        std::vector<Byte>     received;
-        std::vector<Byte>     bare;
-        CassoLinkPacket       packet;
-        Byte                  pages    = 0;
-
-
-
-        AssertSucceeded (fixtures.OpenFixture ("CassoLink/program-126.bin", program));
-        pages = (Byte) ((program.size() + kPageBytes - 1) / kPageBytes);
-        program.resize (pages * kPageBytes);
-
-        AssertSucceeded (CassoLinkCodec::Encode (CassoLinkCodec::kLoadProgram, std::vector<Byte> { pages }, wire));
-        AssertSucceeded (rig.stepped->Write (wire.data(), wire.size()));
-
-        do
-        {
-            bare.clear();
-            Assert::IsTrue (ReadPacket (rig, received, kReadyMs, packet, bare), rig.Widen ("the shim's Ready").c_str());
-        }
-        while (packet.command != CassoLinkCodec::kReady || packet.payload[0] != 0);
-
-        AssertSucceeded (rig.stepped->Write (wire.data(), wire.size()));
-
-        for (Byte page = 0; page < pages; page++)
-        {
-            wire.clear();
-            bare.clear();
-            AssertSucceeded (CassoLinkCodec::EncodeSectorData (page, page, std::span<const Byte> (program).subspan (page * kPageBytes, kPageBytes), wire));
-            AssertSucceeded (rig.stepped->Write (wire.data(), wire.size()));
-
-            while (bare.empty())
-            {
-                Assert::IsFalse (ReadPacket (rig, received, kReadyMs, packet, bare), rig.Widen (std::format ("page {}: a packet", page)).c_str());
-            }
-
-            Assert::AreEqual<int> (CassoLinkCodec::kAck, bare[0], rig.Widen (std::format ("page {}", page)).c_str());
-        }
-
-        //  Its Ready is on a timer, so it comes again with nothing sent.
-        for (int ready = 0; ready < 2; ready++)
-        {
-            bare.clear();
-            Assert::IsTrue (ReadPacket (rig, received, kReadyMs, packet, bare), rig.Widen ("the older program's Ready").c_str());
-            Assert::AreEqual<int> (CassoLinkCodec::kReady, packet.command);
-            Assert::AreEqual<int> (kVersion, packet.payload[0], rig.Widen ("its version").c_str());
-        }
-    }
-
-    //  An older program left running on the Apple is replaced when the session
-    //  connects, and until then the PC sends it plain packets (FR-013).
-    static void  RunOlderProgram (const char * machineId)
-    {
-        Rig                             rig  (machineId);
-        std::vector<Byte>               load;
-        std::vector<Byte>::iterator     first;
-        std::shared_ptr<LinkOperation>  read;
-
-
-
-        rig.session->Stop();
-        LoadProgram126 (rig);
-
-        rig.streams.written.clear();
-        AssertSucceeded (rig.session->Start (rig.settings));
-        Assert::IsTrue (rig.sink.WaitForState (LinkState::Ready, kBootstrapMs), rig.WidenWithScreen ("the link is ready").c_str());
-
-        read = EmulatorLink::Finish (rig.sink, rig.session->ReadDisk (rig.drive2, kD2Image, false), kWholeDiskMs);
-        Assert::IsTrue (rig.fileIo.files[kD2Image] == rig.disk, rig.Widen ("the disk read").c_str());
-        rig.session->Stop();
-
-        //  The first bytes are a Hello and Load program, with nothing else
-        //  between packets until the shim's pages.
-        AssertSucceeded (LinkProgram::AssembleProgram (load, read->message));
-        first = std::search (rig.streams.written.begin(), rig.streams.written.end(), load.begin(), load.begin() + 64);
-        Assert::IsTrue (first != rig.streams.written.end(), rig.Widen ("the current program is sent").c_str());
-        Assert::IsTrue (std::none_of (rig.streams.written.begin(), first, [] (Byte b) { return b >= CassoLinkCodec::kStreamEscape && b <= CassoLinkCodec::kStreamCancel; }), rig.Widen ("no reserved byte before it").c_str());
-    }
-
-    TEST_METHOD (AnOlderProgramRunning_IsReplaced_OnAnApple2eEnhanced) { RunOlderProgram ("Apple2eEnhanced"); }
-    TEST_METHOD (AnOlderProgramRunning_IsReplaced_OnAnApple2c)         { RunOlderProgram ("Apple2c"); }
-
-    //  The link idle until the program has measured the time between two
-    //  heartbeats, as it has by the time a user starts an operation.
-    static void  AwaitMeasure (Rig & rig)
-    {
-        std::unordered_map<std::string, Word>  symbols;
-        ULONGLONG                              until = GetTickCount64() + kFullSendMs;
-        Byte                                   high  = 0;
-
-
-
-        AssertSucceeded (LinkProgram::GetProgramSymbols (LinkChip::Acia, symbols));
-
-        do
-        {
-            std::this_thread::sleep_for (std::chrono::milliseconds (kPollMs / 10));
-            high = rig.machine.GetMemoryBus().ReadByte ((Word) (symbols.at ("gap") + 1));
-        }
-        while (high != 0 && GetTickCount64() < until);
-
-        Assert::AreEqual<int> (0, high, rig.Widen ("the heartbeats are measured").c_str());
-    }
-
-    //  The PC gone partway through `pending`, as when CE's process ends: from
-    //  the moment the Apple starts a request with `op`, past `percent` of the
-    //  operation, no byte is sent to it. Then the status row, within two
-    //  seconds of the Apple's time.
-    static void  CutDuring (Rig & rig, const std::shared_ptr<LinkOperation> & pending, Byte op, int percent)
-    {
-        static constexpr int  kTenths = 20;
-
-        std::unordered_map<std::string, Word>  symbols;
-        Word                                   opAt    = 0;
-        Byte                                   last    = op;
-        ULONGLONG                              until   = GetTickCount64() + kFullSendMs;
-        bool                                   isQuiet = false;
-
-
-
-        AssertSucceeded (LinkProgram::GetProgramSymbols (LinkChip::Acia, symbols));
-        opAt = symbols.at ("op");
-
-        //  The hook runs on the session's thread, between the machine's steps.
-        rig.stepped->SetStepHook ([&rig, &pending, &last, op, opAt, percent] ()
-        {
-            Byte  now = rig.machine.GetMemoryBus().ReadByte (opAt);
-
-
-
-            if (now == op && last != op && pending->progress.load() >= percent)
-            {
-                rig.streams.isCut = true;
-            }
-
-            last = now;
-        });
-
-        while (!rig.streams.isCut && GetTickCount64() < until)
-        {
-            std::this_thread::sleep_for (std::chrono::milliseconds (kPollMs / 10));
-        }
-
-        Assert::IsTrue (rig.streams.isCut, rig.Widen ("the operation gets partway").c_str());
-        rig.session->Stop();
-        rig.stepped->SetStepHook ({});
-
-        for (int tenth = 0; tenth < kTenths && !isQuiet; tenth++)
-        {
-            rig.machine.RunCycles (rig.machine.GetConfig().clockSpeed / 10);
-            isQuiet = TextScreenScraper::Scrape (rig.machine)[0].starts_with ("CassoLink: No reply");
-        }
-
-        Assert::IsTrue (isQuiet, rig.WidenWithScreen ("the status row within two seconds").c_str());
-    }
-
-    static void  PressEscape (Rig & rig)
-    {
-        AssertSucceeded (KeystrokeInjector::InjectKey (rig.machine, 0x1B));
-        rig.machine.RunCycles (rig.machine.GetConfig().clockSpeed);
-    }
-
-    //  The session started again with the program running, and drive 2 read.
-    static void  ConnectAgain (Rig & rig)
-    {
-        rig.streams.isCut = false;
-        AssertSucceeded (rig.session->Start (rig.settings));
-        Assert::IsTrue (rig.sink.WaitForState (LinkState::Ready, kBootstrapMs), rig.WidenWithScreen ("the link is ready again").c_str());
-
-        EmulatorLink::Finish (rig.sink, rig.session->ReadDisk (rig.drive2, kD2Again, false), kWholeDiskMs);
-        Assert::IsTrue (rig.fileIo.files[kD2Again] == rig.disk, rig.Widen ("the disk read after it").c_str());
-        Assert::IsTrue (TextScreenScraper::Scrape (rig.machine)[0].starts_with ("CassoLink: Connected"), rig.WidenWithScreen ("the status row after it").c_str());
-        rig.session->Stop();
-    }
-
-    //  A read's requests are over when the row changes, so the Apple is
-    //  between operations, and Escape there ends CassoLink.
-    TEST_METHOD (ThePCGoneDuringARead_IsOnTheApplesScreen_AndConnectsAgain)
-    {
-        Rig  rig ("Apple2eEnhanced");
-
-
-
-        AwaitMeasure (rig);
-        CutDuring (rig, rig.session->ReadDisk (rig.drive2, kD2Image, false), 1, 10);
-        ConnectAgain (rig);
-
-        rig.streams.isCut = true;
-        rig.machine.RunCycles (2 * rig.machine.GetConfig().clockSpeed);
-        PressEscape (rig);
-        Assert::IsTrue (rig.RunUntilScreenShows ("]"), rig.WidenWithScreen ("Escape ends CassoLink").c_str());
-    }
-
-    //  Escape ends the write, which waits for a sector, and the program runs on.
-    TEST_METHOD (ThePCGoneDuringAWrite_IsOnTheApplesScreen_AndEscapeEndsIt)
-    {
-        Rig                       rig ("Apple2eEnhanced");
-        std::vector<std::string>  rows;
-
-
-
-        rig.fileIo.files[kD2Written]  = rig.disk;
-        rig.fileIo.stamps[kD2Written] = FileStamp { rig.disk.size(), 1 };
-
-        AwaitMeasure (rig);
-        CutDuring (rig, rig.session->WriteDisk (rig.drive2, kD2Written), 2, 10);
-        rows = TextScreenScraper::Scrape (rig.machine);
-        Assert::IsTrue (rows[10].find ("Idle") == std::string::npos, rig.WidenWithScreen ("the write waits").c_str());
-
-        PressEscape (rig);
-        rows = TextScreenScraper::Scrape (rig.machine);
-        Assert::IsTrue (rows[10].find ("Idle") != std::string::npos, rig.WidenWithScreen ("Escape ends the write").c_str());
-        Assert::IsTrue (rows[0].starts_with ("CassoLink: No reply"), rig.WidenWithScreen ("the row after Escape").c_str());
-
-        //  The write is whole once it is done again.
-        rig.streams.isCut = false;
-        AssertSucceeded (rig.session->Start (rig.settings));
-        Assert::IsTrue (rig.sink.WaitForState (LinkState::Ready, kBootstrapMs), rig.WidenWithScreen ("the link is ready again").c_str());
-        EmulatorLink::Finish (rig.sink, rig.session->WriteDisk (rig.drive2, kD2Written), kWholeDiskMs);
-        rig.session->Stop();
-        ConnectAgain (rig);
-    }
-
-    //  The Full Send's screen has its end about five seconds after the PC's
-    //  last byte, and Escape returns to the standard screen.
-    TEST_METHOD (ThePCGoneDuringAFullSend_IsOnTheApplesScreen_AndEscapeEndsIt)
-    {
-        Rig                             rig ("Apple2eEnhanced");
-        std::shared_ptr<LinkOperation>  send;
-        std::vector<std::string>        rows;
-
-
-
-        AwaitMeasure (rig);
-        send = rig.session->FullSend (kFolder, "", "");
-        rig.session->PressFullSendKey (CassoLinkCodec::kKeySpace);
-        CutDuring (rig, send, 1, 0);
-
-        rig.machine.RunCycles (6 * rig.machine.GetConfig().clockSpeed);
-        rows = TextScreenScraper::Scrape (rig.machine);
-        Assert::IsTrue (rows[15].starts_with ("Send ended incomplete"), rig.WidenWithScreen ("the Full Send's end").c_str());
-
-        PressEscape (rig);
-        rows = TextScreenScraper::Scrape (rig.machine);
-        Assert::IsTrue (rows[14].starts_with ("History:"), rig.WidenWithScreen ("the standard screen").c_str());
-        Assert::IsTrue (rows[15].starts_with ("--:-- Link lost: no reply from the PC"), rig.WidenWithScreen ("the history").c_str());
-        Assert::IsTrue (rows[23].find ("F: Full Send") != std::string::npos, rig.WidenWithScreen ("the keys").c_str());
-
-        ConnectAgain (rig);
     }
 
     //  Runs a machine from power on with its disk in drive 1, and returns the
