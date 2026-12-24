@@ -1,0 +1,456 @@
+#include "Pch.h"
+
+#include "DriveTestRunRig.h"
+
+using namespace Microsoft::VisualStudio::CppUnitTestFramework;
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  TrackVerifyMachineTests
+//
+//  Format and verify in an emulated //c over the link: faults, write
+//  protection, each pattern, the later passes, the final format pass, and a
+//  dropped line.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+TEST_CLASS (TrackVerifyMachineTests), public DriveTestRunRig
+{
+public:
+
+    //  The last tracks of the disk. A pass over all 35 tracks, and its time,
+    //  are in ScenarioTests.
+    TEST_METHOD (Verify_CleanDisk_PassesEachTrack_AndStopsTheMotor)
+    {
+        static constexpr int  kFirst = 32;
+
+        ProgramRig  rig (std::vector<Byte> {});
+        VerifyRun   run;
+
+
+
+        MountFixture (rig, kNormalFixture);
+        RunVerify (rig, kFirst, kLastTrack, kPatternIdentity, run);
+
+        AssertEveryTrackPasses (run, kFirst, kLastTrack);
+
+        rig.machine.RunCycles (kSpinDownCycles);
+        Assert::IsFalse (rig.machine.GetRefs().diskController->IsMotorOn(), L"the motor is off at the end");
+    }
+
+
+    //  Read only, so the fixture's faults are read as they are, not
+    //  overwritten by the format.
+    TEST_METHOD (Verify_ReadOnly_OnTheFaultFixture_ReportsExactlyItsFaults)
+    {
+        ProgramRig         rig (std::vector<Byte> {});
+        VerifyRun          run;
+        std::vector<Byte>  before;
+        std::vector<Byte>  after;
+        int                failures = 0;
+
+
+
+        MountFixture (rig, kFaultFixture);
+        AssertSucceeded (WozLoader::Serialize (*rig.machine.GetDiskStore().GetImage (ProgramRig::kSlot, 0), before));
+
+        RunVerify (rig, 0, kLastTrack, kReadOnly, run);
+
+        Assert::AreEqual<size_t> ((size_t) kLastTrack + 1, run.tracks.size(), L"every track is reported");
+
+        for (const auto & [track, results] : run.tracks)
+        {
+            for (int sector = 0; sector < TrackVerifyTest::kSectorsPerTrack; sector++)
+            {
+                VerifyResult  fault = VerifyResult::Pass;
+
+
+
+                if (track == 5 && sector == 3)
+                {
+                    fault = VerifyResult::Missing;
+                }
+                else if (track == 12 && sector == 7)
+                {
+                    fault = VerifyResult::BadAddressChecksum;
+                }
+                else if (track == 20 && sector == 11)
+                {
+                    fault = VerifyResult::BadDataChecksum;
+                }
+
+                failures += (results[(size_t) sector] != VerifyResult::Pass) ? 1 : 0;
+
+                Assert::AreEqual<int> ((int) fault, (int) results[(size_t) sector], std::format (L"track {} sector {}", track, sector).c_str());
+            }
+        }
+
+        Assert::AreEqual (3, failures, L"exactly the fixture's three faults");
+
+        AssertSucceeded (WozLoader::Serialize (*rig.machine.GetDiskStore().GetImage (ProgramRig::kSlot, 0), after));
+        Assert::IsTrue (before == after, L"a read-only run writes nothing");
+    }
+
+
+    TEST_METHOD (Verify_WriteProtectedDisk_EndsBeforeWriting)
+    {
+        ProgramRig         rig (std::vector<Byte> {});
+        VerifyRun          run;
+        std::vector<Byte>  before;
+        std::vector<Byte>  after;
+        DiskImage        * image = nullptr;
+
+
+
+        MountFixture (rig, kNormalFixture);
+        image = rig.machine.GetDiskStore().GetImage (ProgramRig::kSlot, 0);
+        image->SetWriteProtected (true);
+        AssertSucceeded (WozLoader::Serialize (*image, before));
+
+        RunVerify (rig, 0, kLastTrack, kPatternIdentity, run);
+
+        Assert::AreEqual<int> (CassoLinkHost::kErrorWriteProtected, run.status.error, L"the Status is write-protected");
+        Assert::IsTrue (run.tracks.empty(), L"no track is tested");
+
+        AssertSucceeded (WozLoader::Serialize (*image, after));
+        Assert::IsTrue (before == after, L"nothing is written to the disk");
+    }
+
+
+    //  Each pattern writes kPatternTrack with the disk bytes of research
+    //  R3a, and reads back: dense is $FF, sparse is $96, $9A, $B2 and $A6,
+    //  random has most of the 64 disk bytes, and track identity begins
+    //  with the track and the sector.
+    static void  AssertPatternBytes (Byte pattern)
+    {
+        ProgramRig                      rig (std::vector<Byte> {});
+        std::vector<std::vector<Byte>>  fields;
+        const std::set<Byte>            sparse = { 0x96, 0x9A, 0xB2, 0xA6 };
+        VerifyRun                       run;
+
+
+
+        MountFixture (rig, kNormalFixture);
+        RunVerify (rig, kPatternTrack, kPatternTrack, pattern, run);
+        AssertEveryTrackPasses (run, kPatternTrack, kPatternTrack);
+
+        ReadDataFields (rig, fields);
+
+        for (int sector = 0; sector < TrackVerifyTest::kSectorsPerTrack; sector++)
+        {
+            const std::vector<Byte> &  field    = fields[(size_t) sector];
+            std::set<Byte>             distinct (field.begin(), field.end());
+
+
+
+            Assert::AreEqual<size_t> ((size_t) DiskFieldFormat::kBodyLength62, field.size(), std::format (L"pattern {} sector {}: its data field", pattern, sector).c_str());
+
+            switch (pattern)
+            {
+            case kPatternDense:
+                Assert::IsTrue (std::all_of (field.begin(), field.end(), [] (Byte b) { return b == 0xFF; }), std::format (L"dense sector {}", sector).c_str());
+                break;
+
+            case kPatternSparse:
+                Assert::IsTrue (std::all_of (field.begin(), field.end(), [&sparse] (Byte b) { return sparse.contains (b); }), std::format (L"sparse sector {}", sector).c_str());
+                break;
+
+            case kPatternRandom:
+                Assert::IsTrue (distinct.size() >= 48, std::format (L"random sector {}: {} distinct bytes", sector, distinct.size()).c_str());
+                break;
+
+            default:
+                Assert::AreEqual<int> (DiskFieldFormat::TranslateValue (DiskFieldKind::Sixteen, (Byte) kPatternTrack), field[0], std::format (L"identity sector {}: the track", sector).c_str());
+                Assert::AreEqual<int> (DiskFieldFormat::TranslateValue (DiskFieldKind::Sixteen, (Byte) sector),        field[1], std::format (L"identity sector {}: the sector", sector).c_str());
+                break;
+            }
+        }
+    }
+
+
+    TEST_METHOD (Verify_TrackIdentityPattern_WritesItsDiskBytes_AndReadsBack)
+    {
+        AssertPatternBytes (kPatternIdentity);
+    }
+
+
+    TEST_METHOD (Verify_DensePattern_WritesItsDiskBytes_AndReadsBack)
+    {
+        AssertPatternBytes (kPatternDense);
+    }
+
+
+    TEST_METHOD (Verify_SparsePattern_WritesItsDiskBytes_AndReadsBack)
+    {
+        AssertPatternBytes (kPatternSparse);
+    }
+
+
+    TEST_METHOD (Verify_RandomPattern_WritesItsDiskBytes_AndReadsBack)
+    {
+        AssertPatternBytes (kPatternRandom);
+    }
+
+
+    TEST_METHOD (Verify_NeighborCheck_PassesOnACleanDisk)
+    {
+        ProgramRig  rig (std::vector<Byte> {});
+        VerifyRun   run;
+
+
+
+        MountFixture (rig, kNormalFixture);
+        RunVerify (rig, 0, 4, kPatternRandom | kNeighborCheck, run);
+
+        AssertEveryTrackPasses (run, 0, 4);
+    }
+
+
+    //  Passes after the first rewrite each data field in place, so every
+    //  address field stays at its bit offset and every data field within a
+    //  few bits of it.
+    TEST_METHOD (Verify_InPlacePasses_KeepEachSectorsBitOffset)
+    {
+        ProgramRig  rig (std::vector<Byte> {});
+        DiskId      id    = MakeTestId (1);
+        FieldCells  address1;
+        FieldCells  data1;
+        FieldCells  address;
+        FieldCells  data;
+        int64_t     cells = 0;
+
+
+
+        MountFixture (rig, kNormalFixture);
+        cells = (int64_t) rig.machine.GetDiskStore().GetImage (ProgramRig::kSlot, 0)->GetTrackBitCount (kIdTrack);
+
+        for (int pass = 1; pass <= 3; pass++)
+        {
+            VerifyRun  run;
+
+
+
+            RunVerifyRequest (rig, MakeIdRequest (pass, pass == 1 ? 0 : TrackVerifyTest::kFlagInPlace, id), pass > 1, run);
+            AssertEveryTrackPasses (run, kIdTrack, kIdTrack);
+
+            ReadFieldCells (rig, kIdTrack, address, data);
+
+            if (pass == 1)
+            {
+                address1 = address;
+                data1    = data;
+                continue;
+            }
+
+            for (int sector = 0; sector < TrackVerifyTest::kSectorsPerTrack; sector++)
+            {
+                Assert::IsTrue (address1[sector] >= 0 && data[sector] >= 0, std::format (L"pass {} sector {} is found", pass, sector).c_str());
+                Assert::AreEqual (address1[sector], address[sector], std::format (L"pass {} sector {}: the address field", pass, sector).c_str());
+                Assert::IsTrue (GetCellDistance (data1[sector], data[sector], cells) <= kInPlaceSlack,
+                                std::format (L"pass {} sector {}: the data field moved {} cells", pass, sector, GetCellDistance (data1[sector], data[sector], cells)).c_str());
+            }
+        }
+    }
+
+
+    //  The midpoint pass formats the track again half a sector later, so
+    //  every sector starts half a sector after the first pass's.
+    TEST_METHOD (Verify_MidpointPass_MovesEachSectorHalfASector)
+    {
+        ProgramRig  rig (std::vector<Byte> {});
+        DiskId      id    = MakeTestId (2);
+        VerifyRun   first;
+        VerifyRun   second;
+        FieldCells  address1;
+        FieldCells  address2;
+        FieldCells  data;
+        int64_t     cells = 0;
+        int64_t     moved = 0;
+
+
+
+        MountFixture (rig, kNormalFixture);
+        cells = (int64_t) rig.machine.GetDiskStore().GetImage (ProgramRig::kSlot, 0)->GetTrackBitCount (kIdTrack);
+
+        RunVerifyRequest (rig, MakeIdRequest (1, 0, id), false, first);
+        AssertEveryTrackPasses (first, kIdTrack, kIdTrack);
+        ReadFieldCells (rig, kIdTrack, address1, data);
+
+        RunVerifyRequest (rig, MakeIdRequest (2, TrackVerifyTest::kFlagMidpoint, id), true, second);
+        AssertEveryTrackPasses (second, kIdTrack, kIdTrack);
+        ReadFieldCells (rig, kIdTrack, address2, data);
+
+        for (int sector = 0; sector < TrackVerifyTest::kSectorsPerTrack; sector++)
+        {
+            Assert::IsTrue (address1[sector] >= 0 && address2[sector] >= 0, std::format (L"sector {} is found", sector).c_str());
+
+            moved = GetCellsAfter (address1[sector], address2[sector], cells);
+
+            Assert::IsTrue (std::abs (moved - kHalfSectorCells) <= kHalfSectorSlack, std::format (L"sector {} moved {} cells", sector, moved).c_str());
+        }
+    }
+
+
+    //  A later pass with a disk ID other than the one on the disk, or none,
+    //  ends not checked with the Status write-protected and nothing written.
+    //  The disk check that the page runs next lets the pass run.
+    TEST_METHOD (Verify_LaterPass_WithAnotherOrNoDiskId_WritesNothing_UntilChecked)
+    {
+        ProgramRig         rig (std::vector<Byte> {});
+        VerifyRun          first;
+        VerifyRun          checked;
+        std::vector<Byte>  before;
+        std::vector<Byte>  after;
+        std::vector<Byte>  noId  = MakeIdRequest (2, TrackVerifyTest::kFlagInPlace, MakeTestId (3));
+        DiskImage        * image = nullptr;
+
+
+
+        noId.resize (TrackVerifyTest::kRequestFlags);
+
+        MountFixture (rig, kNormalFixture);
+        image = rig.machine.GetDiskStore().GetImage (ProgramRig::kSlot, 0);
+
+        RunVerifyRequest (rig, MakeIdRequest (1, 0, MakeTestId (3)), false, first);
+        AssertEveryTrackPasses (first, kIdTrack, kIdTrack);
+
+        AssertSucceeded (WozLoader::Serialize (*image, before));
+
+        for (const std::vector<Byte> & request : { MakeIdRequest (2, TrackVerifyTest::kFlagInPlace, MakeTestId (4)), noId })
+        {
+            VerifyRun  refused;
+
+
+
+            RunVerifyRequest (rig, request, true, refused);
+
+            Assert::AreEqual<int> (CassoLinkHost::kErrorWriteProtected, refused.status.error, L"the Status is write-protected");
+            Assert::IsTrue (refused.tracks.empty(), L"no track is tested");
+
+            AssertSucceeded (WozLoader::Serialize (*image, after));
+            Assert::IsTrue (before == after, L"nothing is written to the disk");
+        }
+
+        RunVerifyRequest (rig, MakeIdRequest (2, TrackVerifyTest::kFlagInPlace, MakeTestId (4)), false, checked);
+        AssertEveryTrackPasses (checked, kIdTrack, kIdTrack);
+    }
+
+
+    //  A later pass with the disk ID the first pass wrote runs straight
+    //  away, with no disk check.
+    TEST_METHOD (Verify_LaterPass_WithTheDisksId_RunsWithoutACheck)
+    {
+        ProgramRig  rig (std::vector<Byte> {});
+        DiskId      id = MakeTestId (5);
+        VerifyRun   first;
+        VerifyRun   second;
+
+
+
+        MountFixture (rig, kNormalFixture);
+
+        RunVerifyRequest (rig, MakeIdRequest (1, 0, id), false, first);
+        AssertEveryTrackPasses (first, kIdTrack, kIdTrack);
+
+        RunVerifyRequest (rig, MakeIdRequest (2, TrackVerifyTest::kFlagInPlace, id), true, second);
+        AssertEveryTrackPasses (second, kIdTrack, kIdTrack);
+    }
+
+
+    //  As the two passes over the whole disk in ScenarioTests, on track 0,
+    //  which has the ProDOS volume's directory and bit map and the disk ID.
+    TEST_METHOD (Verify_TwoPassesAndLeaveProDosOnTrackZero_OpensAsAnEmptyVolume)
+    {
+        ProgramRig         rig (std::vector<Byte> {});
+        DiskId             id      = MakeTestId (6);
+        DiskId             read;
+        VerifyRun          first;
+        VerifyRun          second;
+        VerifyRun          leave;
+        std::vector<Byte>  request;
+        std::vector<Byte>  image;
+        std::vector<Byte>  sectors;
+        VolumeListing      listing;
+
+
+
+        MountFixture (rig, kNormalFixture);
+
+        TrackVerifyTest::BuildRequest (1, kIdTrack, kIdTrack, 1, kPatternRandom | kNeighborCheck, TrackVerifyTest::GetPassFlags (1, 2), id, request);
+        RunVerifyRequest (rig, request, false, first);
+        AssertEveryTrackPasses (first, kIdTrack, kIdTrack);
+
+        TrackVerifyTest::BuildRequest (1, kIdTrack, kIdTrack, 2, kPatternRandom | kNeighborCheck, TrackVerifyTest::GetPassFlags (2, 2), id, request);
+        RunVerifyRequest (rig, request, true, second);
+        AssertEveryTrackPasses (second, kIdTrack, kIdTrack);
+
+        AssertSucceeded (TrackVerifyTest::BuildEmptyVolume (VerifyLeaveFormat::ProDos, "SCRATCH", 0, id, image));
+        RunLeavePass (rig, 3, id, image, leave, kIdTrack, kIdTrack);
+        AssertEveryTrackPasses (leave, kIdTrack, kIdTrack);
+
+        ReadVolume (rig, sectors, read);
+        Assert::IsTrue (read == id, L"the run's ID");
+
+        AssertSucceeded (ProDosVolume (sectors).Enumerate (listing));
+        Assert::AreEqual (std::string ("SCRATCH"), listing.volumeName);
+        Assert::IsTrue (listing.entries.empty(), L"no files");
+        Assert::IsTrue (listing.damage.empty(), L"a clean read");
+    }
+
+
+    //  A format pass, then a final pass that writes an empty DOS 3.3 data
+    //  disk, on track 0 and the catalog's track, which Dos33Volume opens
+    //  with the volume number and an empty catalog.
+    static constexpr int  kCatalogTrack = 17;
+
+
+    TEST_METHOD (Verify_LeaveDos33_OpensAsAnEmptyVolume)
+    {
+        ProgramRig         rig (std::vector<Byte> {});
+        DiskId             id = MakeTestId (7);
+        DiskId             read;
+        VerifyRun          first;
+        VerifyRun          leave;
+        VerifyRun          catalog;
+        std::vector<Byte>  request;
+        std::vector<Byte>  image;
+        std::vector<Byte>  sectors;
+        VolumeListing      listing;
+
+
+
+        MountFixture (rig, kNormalFixture);
+
+        TrackVerifyTest::BuildRequest (1, kIdTrack, kIdTrack, 1, kPatternIdentity, 0, id, request);
+        RunVerifyRequest (rig, request, false, first);
+        AssertEveryTrackPasses (first, kIdTrack, kIdTrack);
+
+        AssertSucceeded (TrackVerifyTest::BuildEmptyVolume (VerifyLeaveFormat::Dos33, "", kDos33Volume, id, image));
+        RunLeavePass (rig, 2, id, image, leave, kIdTrack, kIdTrack);
+        AssertEveryTrackPasses (leave, kIdTrack, kIdTrack);
+        RunLeavePass (rig, 2, id, image, catalog, kCatalogTrack, kCatalogTrack);
+        AssertEveryTrackPasses (catalog, kCatalogTrack, kCatalogTrack);
+
+        ReadVolume (rig, sectors, read);
+        Assert::IsTrue (read == id, L"the run's ID");
+
+        AssertSucceeded (Dos33Volume (sectors).Enumerate (listing));
+        Assert::AreEqual<int> (kDos33Volume, listing.volumeNumber);
+        Assert::IsTrue (listing.entries.empty(), L"no files");
+        Assert::IsTrue (listing.damage.empty(), L"a clean read");
+    }
+
+
+    TEST_METHOD (Verify_LineDrops_AppleFinishes_ResultsMatchOnReconnect)
+    {
+        const Byte  request[] = { 1, 0, (Byte) kDropLastTrack, 1, kPatternIdentity };
+
+
+
+        AssertDroppedRunMatches (CassoLinkCodec::kDriveTestVerify, request, kDropAfterTracks);
+    }
+};

@@ -684,6 +684,7 @@
     <ClCompile Include="CassoLink\Diagnostics\DiagnosticStoreTests.cpp" />
     <ClCompile Include="CassoLink\Diagnostics\DriveAssignmentTests.cpp" />
     <ClCompile Include="CassoLink\Diagnostics\DiskCheckTests.cpp" />
+    <ClCompile Include="..\UnitTest\CassoLink\Diagnostics\DriveTestFixtureTests.cpp" />
     <ClCompile Include="CassoLink\Diagnostics\HealthReportTests.cpp" />
     <ClCompile Include="CassoLink\Diagnostics\DriveSuiteTests.cpp" />
     <ClCompile Include="CassoLink\Diagnostics\DiskCheckGateTests.cpp" />

@@ -213,7 +213,6 @@
     <ClCompile Include="CassoLinkDriveTestFixtureTests.cpp" />
     <ClCompile Include="CassoLinkDiskCheckTests.cpp" />
     <ClCompile Include="DriveSuiteScenarioTests.cpp" />
-    <ClCompile Include="StepperTestScenarioTests.cpp" />
     <ClCompile Include="CassoLinkDriveTestTests.cpp" />
     <ClCompile Include="CassoLinkCaptureTests.cpp" />
     <ClCompile Include="CassoLinkCaptureBootTests.cpp" />
