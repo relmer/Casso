@@ -512,6 +512,163 @@ public:
     }
 
 
+
+    //  The old image can be saved after the drive has another disk. That must
+    //  not end a write to the new one.
+    TEST_METHOD (ASaveOfTheOldImage_AfterADiskChangeDuringAWrite_LeavesTheNewWriteOpen)
+    {
+        DiskImage          img;
+        DiskImage          next;
+        Disk2NibbleEngine  eng;
+
+        WriteBetweenTracks (img,  eng);
+        WriteBetweenTracks (next, eng);
+
+        img.CommitPendingWrite();
+        Assert::AreEqual (64, CountOnes (next, 2), L"track 2 of the new image before the write ends");
+
+        eng.SetWriteMode (false);
+        Assert::AreEqual (32, CountOnes (next, 2), L"track 2 of the new image after it");
+        Assert::AreEqual (64, CountOnes (img, 2), L"track 2 of the old image");
+    }
+
+
+    //  Write mode is on when the motor stops, as when a program turns the
+    //  motor off in the middle of a write.
+    TEST_METHOD (AHalfTrackWrite_TrimsTheTracksBeside_WhenTheMotorStops)
+    {
+        DiskImage          img;
+        Disk2NibbleEngine  eng;
+
+        WriteBetweenTracks (img, eng);
+
+        eng.SetMotorOn (false);
+
+        Assert::AreEqual (32, CountOnes (img, 2), L"track 2 when the motor stops");
+        Assert::AreEqual (32, CountOnes (img, 3), L"track 3 when the motor stops");
+
+        eng.SetWriteMode (false);
+
+        Assert::AreEqual (32, CountOnes (img, 2), L"track 2 when write mode goes off later");
+        Assert::AreEqual (32, CountOnes (img, 3), L"track 3 when write mode goes off later");
+    }
+
+
+    //  The //c's IWM steps cells and never sets write mode, so a write ends at
+    //  the first cell that is read. Two writes of 8 cells, 16 cells apart.
+    static void WriteTwiceBetweenTracks (DiskImage & img, Disk2NibbleEngine & eng)
+    {
+        for (int track = 2; track <= 3; track++)
+        {
+            img.ResizeTrack (track, 64);
+
+            for (size_t at = 0; at < 64; at++)
+            {
+                img.WriteBit (track, at, 1);
+            }
+        }
+
+        img.SetLoadedForTest (true, false);
+
+        eng.SetDiskImage    (&img);
+        eng.SetMotorOn      (true);
+        eng.SetCurrentTrack (10);
+
+        for (int cell = 0; cell <= 32; cell++)
+        {
+            eng.StepCell (cell < 8 || (cell >= 24 && cell < 32), 1);
+        }
+    }
+
+
+    static std::string ReadCells (const DiskImage & img, int track)
+    {
+        std::string  cells;
+
+        for (size_t at = 0; at < 64; at++)
+        {
+            cells.push_back (img.ReadBit (track, at) != 0 ? '1' : '0');
+        }
+
+        return cells;
+    }
+
+
+    TEST_METHOD (TwoWritesAtAHalfTrack_EachTrimWhatTheyOverlap)
+    {
+        const std::string  kTrimmed = std::string (8, '0') + std::string (16, '1') + std::string (8, '0') + std::string (32, '1');
+        DiskImage          img;
+        Disk2NibbleEngine  eng;
+
+        WriteTwiceBetweenTracks (img, eng);
+        eng.SetMotorOn (false);
+
+        Assert::AreEqual (kTrimmed, ReadCells (img, 2), L"track 2");
+        Assert::AreEqual (kTrimmed, ReadCells (img, 3), L"track 3");
+    }
+
+
+    //  The half track has flux, and the tracks beside it have cells. A flux
+    //  turn isn't a whole number of cells, so only cells well inside each
+    //  stretch are checked.
+    TEST_METHOD (TwoWritesAtAHalfTrackWithFlux_EachTrimWhatTheyOverlap)
+    {
+        static constexpr int   kFluxSlot = DiskImage::kDefaultTrackCount;
+        static constexpr Byte  kTicks    = 63;
+        DiskImage              img;
+        Disk2NibbleEngine      eng;
+
+        img.EnsureTrackSlots    (kFluxSlot + 1);
+        img.SetFluxTrack        (kFluxSlot, vector<Byte> (32, kTicks));
+        img.SetQuarterTrackSlot (10, kFluxSlot);
+
+        WriteTwiceBetweenTracks (img, eng);
+        eng.SetMotorOn (false);
+
+        Assert::IsTrue (eng.IsOnFluxTrack(), L"the half track must have flux");
+
+        for (int track = 2; track <= 3; track++)
+        {
+            Assert::AreEqual ((uint8_t) 0, img.ReadBit (track, 4),  L"a cell beside the first write");
+            Assert::AreEqual ((uint8_t) 1, img.ReadBit (track, 12), L"a cell just after the first write");
+            Assert::AreEqual ((uint8_t) 1, img.ReadBit (track, 20), L"a cell just before the second write");
+            Assert::AreEqual ((uint8_t) 0, img.ReadBit (track, 28), L"a cell beside the second write");
+            Assert::AreEqual ((uint8_t) 1, img.ReadBit (track, 40), L"a cell after the second write");
+        }
+    }
+
+
+    TEST_METHOD (ADiskChange_AfterTheMotorStops_LeavesTheNextImageAlone)
+    {
+        DiskImage          img;
+        DiskImage          next;
+        Disk2NibbleEngine  eng;
+
+        WriteBetweenTracks (img, eng);
+        eng.SetMotorOn (false);
+
+        //  Every cell of the next disk's tracks is a 1.
+        for (int track = 2; track <= 3; track++)
+        {
+            next.ResizeTrack (track, 64);
+
+            for (size_t at = 0; at < 64; at++)
+            {
+                next.WriteBit (track, at, 1);
+            }
+        }
+
+        eng.SetDiskImage    (&next);
+        eng.SetWriteMode    (false);
+        eng.SetMotorOn      (true);
+        eng.SetCurrentTrack (0);
+
+        Assert::AreEqual (32, CountOnes (img,  2), L"track 2 of the disk that was written");
+        Assert::AreEqual (32, CountOnes (img,  3), L"track 3 of the disk that was written");
+        Assert::AreEqual (64, CountOnes (next, 2), L"track 2 of the next disk");
+        Assert::AreEqual (64, CountOnes (next, 3), L"track 3 of the next disk");
+    }
+
     ////////////////////////////////////////////////////////////////////////////
     //
     //  ConsumeFreshNibble helpers

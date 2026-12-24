@@ -234,6 +234,52 @@ public:
             L"$C0E8 must disable the motor after the spindown timer expires");
     }
 
+    //  The disks are saved as the motor stops. A write at track 2.5 that ends
+    //  there has erased the tracks beside it by then.
+    TEST_METHOD (MotorStopDuringAHalfTrackWriteErasesTheTracksBesideBeforeTheSave)
+    {
+        constexpr int      kHalfSteps   = 5;
+        constexpr int      kTracks[]    = { 2, 3 };
+        constexpr uint32_t kWriteCycles = 256;
+        constexpr uint32_t kPastSpin    = 2'000'000;
+
+        unique_ptr<Disk2Controller>  disk  = make_unique<Disk2Controller> (6);
+        DiskImage                  * image = disk->GetDrive (0).GetDisk();
+        int                          saves = 0;
+        int                          ones  = 0;
+
+        for (int track : kTracks)
+        {
+            image->ResizeTrack (track, s_kSyntheticTrackBytes * s_kBitsPerNibble);
+            std::ranges::fill  (image->GetTrackBitsForWrite (track), static_cast<Byte> (0xFF));
+        }
+
+        image->SetLoadedForTest (true, false);
+
+        disk->GetSignals().SetMotorOffFlushCallback ([&]
+        {
+            saves++;
+
+            for (int track : kTracks)
+            {
+                for (Byte value : image->GetTrackBits (track))
+                {
+                    ones += std::popcount (value);
+                }
+            }
+        });
+
+        disk->Read (s_kMotorOn);
+        StepOutward (*disk, kHalfSteps);
+        disk->Read (s_kQ7On);
+        disk->Tick (kWriteCycles);
+        disk->Read (s_kMotorOff);
+        disk->Tick (kPastSpin);
+
+        Assert::AreEqual (1, saves, L"the disks are saved once");
+        Assert::AreEqual (2 * (512 - 64), ones, L"the 1 cells on tracks 2 and 3 at the save, less the 64 cells written");
+    }
+
     //  The IWM status register's enable bit is set through the spin-down
     //  after $C0E8, and a mode written in it goes to the write buffer: the
     //  mode register takes a write only with the drive not enabled. The //c
