@@ -158,6 +158,18 @@ Entries before versioning was introduced use dates only.
   changes to them.
 - Save every change to a `.nib` or `.app` image when it is saved more than
   once.
+- Save half-track writes to a `.dsk`, `.do`, `.po`, or `.d13` disk in a
+  `.recovered.woz` file beside it. They used to be lost.
+- Save a disk with half-track writes as a `.woz` when its file is changed or
+  deleted.
+- Swap in a changed disk image only after a program finishes writing a sector.
+- Turn on write protection only after a program finishes writing a sector.
+- Notice a changed or deleted disk image when write protecting its disk.
+- Ask again when "Save as..." picks the file of the disk in the other drive.
+- Open the new file at the next launch after a disk is saved to one.
+- Offer "Save as..." and "Discard changes" when a disk that can't be saved
+  blocks an insert.
+- Offer "Save as..." when changes to a 5.25-inch disk can't be saved.
 - Boot a 3.5-inch WOZ image opened from File Explorer.
 - Accept SmartPort INIT and CONTROL calls to unit 0, the card, in Casso's
   hard disk firmware.
