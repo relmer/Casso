@@ -86,7 +86,8 @@ public:
     using CopyDone = std::function<void (HRESULT hr, const string & path, const ImageIdentity & identity)>;
 
     //  A disk whose newest writes were in no file when the machine went behind
-    //  live, with its tracks' generations then.
+    //  live, with its tracks' generations and its bytes then. The bytes are a
+    //  WOZ when the disk doesn't serialize to its file's format.
     struct UnsavedDisk
     {
         uint64_t          imageId = 0;
@@ -94,6 +95,8 @@ public:
         vector<uint64_t>  generations;
         int               slot    = 0;
         int               drive   = 0;
+        vector<Byte>      bytes;
+        bool              isWoz   = false;
     };
 
     //  One bay's save, and every bay's. The overloads with a done function
@@ -123,7 +126,8 @@ public:
     //  s_kLeaveLiveTimeoutMs. With no unsaved disk it does no file work and has
     //  no wait. NoteBehindLive comes after it, once the machine has left live,
     //  and lists the disks whose newest writes are in no file. ReturnToLive is
-    //  for a machine that is live again, or has no history.
+    //  for a machine that is live again, or has no history. A disk in that list
+    //  that isn't back in its bay goes to a new file.
     void     SaveBeforeHistory    ();
     void     NoteBehindLive       ();
     void     ReturnToLive         ();
@@ -156,8 +160,8 @@ public:
     //  from its last save.
     bool     LeaveNewerFiles      ();
 
-    //  The disks CountUnsavedAtLeave counts, which it no longer counts after
-    //  this.
+    //  Saves the disks CountUnsavedAtLeave counts to new files, and returns the
+    //  ones that couldn't be saved. None is counted after this.
     std::vector<UnsavedDisk>  TakeUnsavedAtLeave ();
 
     //  Patches the flag byte and header CRC rather than re-serializing the
@@ -422,6 +426,12 @@ private:
 
     //  Whether the disk's file has later writes than the disk.
     static bool    IsNewer             (const BaySituation & situation) { return situation.isFileNewer || situation.isBehindLive; }
+
+    //  TakeUnsavedAtLeave's steps: a disk's bytes for the list, whether the disk
+    //  is in its bay with those bytes, and the new file for one that isn't.
+    static HRESULT SerializeUnsaved    (const DiskImage & image, UnsavedDisk & outDisk);
+    bool           IsBackInBay         (const UnsavedDisk & disk);
+    HRESULT        SaveUnsavedDisk     (const UnsavedDisk & disk);
 
     //  Whether the disk is as it was when Casso last read or saved its file.
     static bool    IsSameAsFile        (const Entry & entry);

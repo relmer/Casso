@@ -3401,7 +3401,13 @@ void DiskFlusher::NoteBehindLive()
 
             if (!AreWritesSaved (entry))
             {
-                m_unsavedAtLeave.push_back (UnsavedDisk { entry.image->GetImageId(), entry.path, entry.image->GetTrackGenerations(), slot, drive });
+                UnsavedDisk  disk { entry.image->GetImageId(), entry.path, entry.image->GetTrackGenerations(), slot, drive };
+                HRESULT      hr   = SerializeUnsaved (*entry.image, disk);
+
+
+
+                IGNORE_RETURN_VALUE (hr, S_OK);
+                m_unsavedAtLeave.push_back (std::move (disk));
             }
         }
     }
@@ -3422,12 +3428,15 @@ void DiskFlusher::NoteBehindLive()
 //  One left at an earlier point, where the user discarded the history after it,
 //  is dirty, and the next save writes it.
 //
+//  The user is notified of a disk whose writes from live are in no file.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 void DiskFlusher::ReturnToLive()
 {
-    int  slot  = 0;
-    int  drive = 0;
+    int                       slot  = 0;
+    int                       drive = 0;
+    std::vector<UnsavedDisk>  lost;
 
 
 
@@ -3436,8 +3445,15 @@ void DiskFlusher::ReturnToLive()
     if (m_isBehindLive || !m_pastVersions.empty())
     {
         m_isBehindLive = false;
-        m_unsavedAtLeave.clear();
         m_pastVersions.clear();
+
+        std::erase_if (m_unsavedAtLeave, [this] (const UnsavedDisk & disk) { return IsBackInBay (disk); });
+        lost = TakeUnsavedAtLeave();
+
+        for (const UnsavedDisk & disk : lost)
+        {
+            EhmNotifyUser (DiskStoreMessages::FormatLaterChangesLostMessage (disk.path).c_str());
+        }
 
         for (slot = 0; slot < DiskBayTable::kSlotCount; slot++)
         {
@@ -3556,15 +3572,148 @@ bool DiskFlusher::LeaveNewerFiles()
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  DiskFlusher::SerializeUnsaved
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT DiskFlusher::SerializeUnsaved (const DiskImage & image, UnsavedDisk & outDisk)
+{
+    HRESULT  hr = image.Serialize (outDisk.bytes);
+
+
+
+    outDisk.isWoz = FAILED (hr);
+
+    if (outDisk.isWoz)
+    {
+        hr = WozLoader::Serialize (image, outDisk.bytes);
+    }
+
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DiskFlusher::IsBackInBay
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DiskFlusher::IsBackInBay (const UnsavedDisk & disk)
+{
+    const Entry  * entry = m_bays.FindImage (disk.imageId);
+    HRESULT        hr    = S_OK;
+    UnsavedDisk    now;
+
+
+
+    BAIL_OUT_IF (entry == nullptr, S_OK);
+
+    hr = SerializeUnsaved (*entry->image, now);
+    IGNORE_RETURN_VALUE (hr, S_OK);
+
+Error:
+    return entry != nullptr && !now.bytes.empty() && now.isWoz == disk.isWoz && now.bytes == disk.bytes;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DiskFlusher::SaveUnsavedDisk
+//
+//  A save of the disk that is in flight has the same bytes, so it goes first.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT DiskFlusher::SaveUnsavedDisk (const UnsavedDisk & disk)
+{
+    HRESULT             hr          = S_OK;
+    shared_ptr<IoWait>  wait        = std::make_shared<IoWait>();
+    shared_ptr<string>  target      = std::make_shared<string>();
+    DiskFileOps         ops         = m_files.GetFileOps();
+    string              stamp       = PreservedCopy::MakeStamp (m_hooks.timestamp ? m_hooks.timestamp() : time (nullptr));
+    bool                isNameFixed = m_hooks.flushSink && m_hooks.fileIo == nullptr;
+    bool                isDue       = !disk.bytes.empty();
+
+
+
+    CBREx (isDue, STG_E_CANTSAVE);
+
+    if (IsSaving (disk.imageId))
+    {
+        hr = m_hooks.ioQueue->WaitUntil ([this, &disk] { return !IsSaving (disk.imageId); }, s_kSyncIoTimeoutMs);
+        IGNORE_RETURN_VALUE (hr, S_OK);
+
+        isDue = std::ranges::any_of (m_unsavedAtLeave, [&disk] (const UnsavedDisk & unsaved) { return unsaved.imageId == disk.imageId; });
+        BAIL_OUT_IF (!isDue, S_OK);
+    }
+
+    m_hooks.ioQueue->Post ([wait, target, ops, stamp, disk, isNameFixed]
+    {
+        if (disk.isWoz)
+        {
+            wait->hr = ops.WriteNewRecoveryImage (disk.path, disk.bytes, isNameFixed, *target);
+        }
+        else
+        {
+            wait->hr = ops.FindFreePreservedPath (disk.path, stamp, *target);
+        }
+
+        if (!disk.isWoz && SUCCEEDED (wait->hr))
+        {
+            wait->hr = ops.Commit (*target, disk.bytes, CommitMode::Replace);
+        }
+    },
+    [wait] { wait->isDone = true; });
+
+    hr = WaitForIo (*wait);
+    CHR (hr);
+
+    AddMovedCopy (MovedCopy { disk.slot, disk.drive, disk.path, *target, 0, false, MemoryOnly::No, true });
+
+Error:
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  DiskFlusher::TakeUnsavedAtLeave
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 std::vector<DiskFlusher::UnsavedDisk> DiskFlusher::TakeUnsavedAtLeave()
 {
+    HRESULT                         hr      = S_OK;
+    const std::vector<UnsavedDisk>  unsaved = m_unsavedAtLeave;
+    std::vector<UnsavedDisk>        lost;
+
+
+
     ASSERT_THREAD_OWNERSHIP (m_bays.GetOwnership());
 
-    return std::exchange (m_unsavedAtLeave, {});
+    for (const UnsavedDisk & disk : unsaved)
+    {
+        hr = SaveUnsavedDisk (disk);
+
+        if (FAILED (hr))
+        {
+            lost.push_back (disk);
+        }
+    }
+
+    m_unsavedAtLeave.clear();
+
+    return lost;
 }
 
 

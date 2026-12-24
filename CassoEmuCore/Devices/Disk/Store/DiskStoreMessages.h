@@ -89,4 +89,7 @@ public:
     //  The dialog after a save wrote the guest's version beside a file that
     //  is gone, while the question about that file was open.
     static wstring FormatCopySavedMessage (int drive, const string & copyPath);
+
+    //  For a disk that reverse execution took back from its newest writes.
+    static wstring FormatLaterChangesLostMessage (const string & path);
 };

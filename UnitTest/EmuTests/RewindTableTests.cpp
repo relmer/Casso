@@ -3,6 +3,7 @@
 #include "DiskLossBench.h"
 
 #include "../EhmTestHelper.h"
+#include "Devices/Disk/Store/DiskStoreMessages.h"
 
 using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 
@@ -33,6 +34,8 @@ public:
     static constexpr BenchDrive  kOutside = BenchDrive::OutsideDisk;
     static constexpr BenchDrive  kOther   = BenchDrive::OtherDisk;
     static constexpr BenchDrive  kEmpty   = BenchDrive::Empty;
+
+    static inline std::wstring  s_notice;
 
 
 
@@ -96,5 +99,48 @@ public:
             { L"cut, eject", kDsk, { Write, SetPoint, Write, MotorStop, GoBack, CutHistory, Eject },            kEmpty, 0 },
             { L"stop, exit", kDsk, { Write, SetPoint, Write, MotorStop, GoBack, StopHistory, ShutDown },        kGuest, 0 },
         });
+    }
+
+
+
+
+
+    //  The guest's later writes are in no file when the machine goes back, and
+    //  the history that has them ends.
+    TEST_METHOD (AnUnsavedDisk_IsInAFileWhenItsHistoryEnds)
+    {
+        DiskLossBench::RunRows (
+        {
+            { L"unsaved, go on",           kDsk, { SetPoint, SavesFail, Write, MotorStop, GoBack, GoOn },                                              kGuest, 1 },
+            { L"unsaved, live again",      kDsk, { SetPoint, SavesFail, Write, MotorStop, GoBack, GoLive, SavesWork, MotorStop },                      kGuest, 1 },
+            { L"unsaved, cut",             kDsk, { SetPoint, SavesFail, Write, MotorStop, GoBack, CutHistory },                                        kGuest, 1 },
+            { L"unsaved, stop",            kDsk, { SetPoint, SavesFail, Write, MotorStop, GoBack, StopHistory },                                       kGuest, 1 },
+            { L"unsaved, replaced, go on", kDsk, { SetPoint, InsertOther, InsertSame, SavesFail, Write, MotorStop, GoBack, GoOn, PruneHistory },       kGuest, 1 },
+            { L"unsaved, replaced, stop",  kDsk, { SetPoint, InsertOther, InsertSame, SavesFail, Write, MotorStop, GoBack, StopHistory },              kGuest, 1 },
+            { L"unsaved, replaced, cut",   kDsk, { SetPoint, InsertOther, InsertSame, SavesFail, Write, MotorStop, GoBack, PruneHistory, CutHistory }, kGuest, 1 },
+        });
+    }
+
+
+
+
+
+    TEST_METHOD (AnUnsavedDiskWithNoCopy_IsReportedAsLost)
+    {
+        DiskLossBench  bench (kDsk);
+
+
+
+        for (BenchStep step : { SetPoint, SavesFail, CopiesFail, Write, MotorStop, GoBack })
+        {
+            bench.Do (step);
+        }
+
+        s_notice.clear();
+        SetNotifyFunction ([] (const wchar_t * text) { s_notice += text; });
+        bench.Do          (GoOn);
+        SetNotifyFunction ([] (const wchar_t *) {});
+
+        Assert::AreEqual (DiskStoreMessages::FormatLaterChangesLostMessage (bench.rig.imagePath), s_notice);
     }
 };
