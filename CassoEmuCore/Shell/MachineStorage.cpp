@@ -914,6 +914,10 @@ void MachineStorage::MatchHardDiskImages()
 //
 //  MachineStorage::ReturnImagesToFiles
 //
+//  Not a hard disk that is in memory since its file changed or didn't open.
+//  As for a 3.5-inch disk, the user picks where it goes, and history that
+//  starts with a loaded state doesn't report the file a second time.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 void MachineStorage::ReturnImagesToFiles()
@@ -924,7 +928,7 @@ void MachineStorage::ReturnImagesToFiles()
 
 
 
-        if (media.IsInMemoryCopy())
+        if (media.IsInMemoryCopy() && !media.IsUnsaved())
         {
             hr = media.ReturnToFile (GetBlockMediaFileIo());
 
@@ -1165,6 +1169,38 @@ HRESULT MachineStorage::FlushImages (ImageFlush flush, std::vector<UnsavedImage>
     MatchHardDiskImages();
 
     return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  MachineStorage::FlushImagesForClose
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void MachineStorage::FlushImagesForClose (bool isCopyAllowed, std::vector<ClosingImage> & outDisks)
+{
+    ImageFlush  flush = isCopyAllowed ? ImageFlush::Whole : ImageFlush::InPlace;
+
+
+
+    VisitImageDrives ([this, flush, &outDisks] (ISavedImageDrive & drive, bool isHardDisk, int slot, int index)
+    {
+        ClosingImage  disk = { isHardDisk, slot, index, drive.GetImagePath(), std::string() };
+        HRESULT       hr   = drive.FlushOrSaveBeside (GetBlockMediaFileIo(), flush, disk.newPath);
+
+
+
+        if (FAILED (hr) || !disk.newPath.empty())
+        {
+            outDisks.push_back (disk);
+        }
+    });
+
+    MatchHardDiskImages();
 }
 
 

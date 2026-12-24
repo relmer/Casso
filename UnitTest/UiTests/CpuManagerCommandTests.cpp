@@ -53,6 +53,37 @@ public:
     }
 
 
+    //  A command posted for a debugger client is marked when it is dispatched,
+    //  and the next one from the user isn't.
+    TEST_METHOD (ACommandForAClientIsMarkedUnattended)
+    {
+        CpuManager         cpu;
+        std::atomic<int>   commands { 0 };
+        std::vector<bool>  marks;
+        HRESULT            hr       = S_OK;
+
+
+
+        hr = cpu.Start (nullptr,
+                        [&] (const EmulatorCommand & cmd)
+                        {
+                            marks.push_back (cmd.isUnattended);
+                            commands++;
+                        },
+                        nullptr,
+                        nullptr);
+
+        AssertSucceeded (hr);
+
+        cpu.PostCommand (IDM_DISK_EJECT1, "", true);
+        cpu.PostCommand (IDM_DISK_EJECT1);
+        WaitFor ([&] { return commands.load() == 2; });
+        cpu.Stop();
+
+        Assert::IsTrue (marks == std::vector<bool> { true, false });
+    }
+
+
     //  Stop calls the hook first: a search through history is one command,
     //  and the thread is joined only once it returns.
     TEST_METHOD (StopCallsTheStoppingHookFirst)

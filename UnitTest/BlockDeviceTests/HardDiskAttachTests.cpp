@@ -493,6 +493,58 @@ public:
     }
 
 
+    //  A disk that is in memory since its file changed was reported then. Going
+    //  on from the past doesn't report it again, or count it as written to,
+    //  which would save a copy when the user picks the changed file.
+    TEST_METHOD (History_GoingOnWithAnUnsavedDiskDoesNotReportItAgain)
+    {
+        FakeDiskFileIo   io;
+        ReverseSettings  settings;
+        ReverseResult    result;
+        HRESULT          hr      = S_OK;
+        int              reports = 0;
+        uint64_t         before  = 0;
+        size_t           files   = 0;
+        std::string      newPath;
+
+
+
+        AddFile (io, kOldPath, kHardDiskBlocks);
+
+        TestMachine        machine    ("Apple2eEnhanced", TestMachine::Slots::Empty, { ScsiCard (kOldPath) }, io);
+        ReverseController  controller (machine);
+
+        machine.GetStorage().SetHardDiskReturnListener ([&reports] (int, int, const std::string &, HRESULT) { reports++; });
+
+        settings.keyframes.budgetBytes = kHistoryBudgetBytes;
+
+        hr = controller.Start (settings);
+        AssertSucceeded (hr, L"Start");
+
+        machine.GetRunner().RunCycles (kRunCycles);
+        before = machine.GetRunner().GetPosition();
+        machine.GetRunner().RunCycles (kRunCycles);
+
+        io.files[kOldPath][0]             = kLaterMark;
+        io.stamps[kOldPath].modifiedUnix += 50;
+        files                             = io.files.size();
+        AssertSucceeded (Target (machine).GetMedia().MoveToMemory (io), L"MoveToMemory");
+
+        hr = controller.GetSeeker().SeekToPosition (before, result);
+        AssertSucceeded (hr, L"SeekToPosition");
+
+        hr = controller.GetSeeker().OnMachineChanged();
+        AssertSucceeded (hr, L"OnMachineChanged");
+
+        Assert::AreEqual (0, reports);
+        Assert::IsTrue   (Target (machine).GetMedia().IsInMemoryCopy());
+
+        AssertSucceeded (Target (machine).GetMedia().FlushOrSaveBeside (io, ImageFlush::Writes, newPath), L"FlushOrSaveBeside");
+        Assert::IsTrue   (newPath.empty(), L"no new writes, so no copy");
+        Assert::AreEqual (files, io.files.size());
+    }
+
+
     //  WITH THE OLD FILE GONE, THE IMAGE STAYS IN MEMORY AFTER GOING ON FROM
     //  BEFORE A CHANGE, and the failure is reported, for a notice.
     TEST_METHOD (History_GoingOnWithTheOldFileGoneKeepsTheImageInMemory)

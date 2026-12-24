@@ -6,6 +6,9 @@
 #include "Debugger/Handlers/MachineHandlers.h"
 #include "Debugger/IMachineControl.h"
 #include "Debugger/ReplyJson.h"
+#include "Debugger/Channel/HostAccessGuard.h"
+#include "Debugger/Channel/HostAccessPolicy.h"
+#include "FakeHostPathResolver.h"
 #include "HandlerTestRig.h"
 
 #include "CppUnitTest.h"
@@ -40,7 +43,7 @@ namespace DebuggerTests
         void     InsertDisk     (int drive, const std::wstring & path) override      { inserts.emplace_back (drive, path); }
         void     EjectDisk      (int drive) override                                 { ejects.push_back (drive); }
         void     PasteText      (const std::wstring & text) override                 { pasted += text; }
-        void     Exit           (std::optional<SavedStateChoice> choice) override    { ++exits; exitChoice = choice; }
+        ExitOutcome  Exit       (const ExitRequest & request) override                { ++exits; exitRequest = request; return exitOutcome; }
 
         size_t   GetPasteRemaining() override { return remaining; }
 
@@ -64,7 +67,8 @@ namespace DebuggerTests
         std::vector<int>                           ejects;
         std::wstring                               pasted;
         int                                        exits         = 0;
-        std::optional<SavedStateChoice>            exitChoice;
+        ExitRequest                                exitRequest;
+        ExitOutcome                                exitOutcome;
         bool                                       hasScreen     = true;
         int                                        screenColumns = 40;
         std::vector<std::string>                   screenRows    = { "]10 GR", "]RUN" };
@@ -270,7 +274,8 @@ namespace DebuggerTests
 
             Assert::AreEqual ((int) CommandStatus::Ok, (int) reply.status);
             Assert::AreEqual (1, rig.control.exits);
-            Assert::IsFalse  (rig.control.exitChoice.has_value(), L"the launch's choice");
+            Assert::IsFalse  (rig.control.exitRequest.savedState.has_value(), L"the launch's choice");
+            Assert::IsFalse  (rig.control.exitRequest.unsavedDisks.has_value(), L"typed in the console, so the user is asked");
         }
 
 
@@ -284,19 +289,93 @@ namespace DebuggerTests
 
             reply = rig.session.ExecuteLine ("EXIT keep", CommandMode::AppleWin);
             Assert::AreEqual ((int) CommandStatus::Ok, (int) reply.status);
-            Assert::IsTrue   (rig.control.exitChoice == SavedStateChoice::Keep);
+            Assert::IsTrue   (rig.control.exitRequest.savedState == SavedStateChoice::Keep);
 
             reply = rig.session.ExecuteLine ("EXIT REPLACE", CommandMode::AppleWin);
             Assert::AreEqual ((int) CommandStatus::Ok, (int) reply.status);
-            Assert::IsTrue   (rig.control.exitChoice == SavedStateChoice::Replace);
+            Assert::IsTrue   (rig.control.exitRequest.savedState == SavedStateChoice::Replace);
 
             reply = rig.session.ExecuteLine ("EXIT ask", CommandMode::AppleWin);
             Assert::AreEqual ((int) CommandStatus::Ok, (int) reply.status);
-            Assert::IsTrue   (rig.control.exitChoice == SavedStateChoice::Ask);
+            Assert::IsTrue   (rig.control.exitRequest.savedState == SavedStateChoice::Ask);
 
             reply = rig.session.ExecuteLine ("EXIT MAYBE", CommandMode::AppleWin);
             Assert::AreEqual ((int) CommandStatus::Error, (int) reply.status);
             Assert::AreEqual (3, rig.control.exits, L"no exit on a bad argument");
+        }
+
+
+
+        TEST_METHOD (ExitTakesAChoiceForUnsavedDisks)
+        {
+            Rig     rig;
+            Reply   reply;
+
+
+
+            reply = rig.session.ExecuteLine ("EXIT KEEP copy", CommandMode::AppleWin);
+            Assert::AreEqual ((int) CommandStatus::Ok, (int) reply.status);
+            Assert::IsTrue   (rig.control.exitRequest.savedState   == SavedStateChoice::Keep);
+            Assert::IsTrue   (rig.control.exitRequest.unsavedDisks == UnsavedDisksChoice::Copy);
+
+            reply = rig.session.ExecuteLine ("EXIT DISCARD", CommandMode::AppleWin);
+            Assert::AreEqual ((int) CommandStatus::Ok, (int) reply.status);
+            Assert::IsFalse  (rig.control.exitRequest.savedState.has_value());
+            Assert::IsTrue   (rig.control.exitRequest.unsavedDisks == UnsavedDisksChoice::Discard);
+
+            reply = rig.session.ExecuteLine ("EXIT FAIL ASK", CommandMode::AppleWin);
+            Assert::AreEqual ((int) CommandStatus::Ok, (int) reply.status);
+            Assert::IsTrue   (rig.control.exitRequest.savedState   == SavedStateChoice::Ask);
+            Assert::IsTrue   (rig.control.exitRequest.unsavedDisks == UnsavedDisksChoice::Fail);
+
+            for (const char * line : { "EXIT KEEP REPLACE", "EXIT COPY FAIL", "EXIT KEEP COPY COPY" })
+            {
+                reply = rig.session.ExecuteLine (line, CommandMode::AppleWin);
+                Assert::AreEqual ((int) CommandStatus::Error, (int) reply.status, TextEncoding::NarrowToWide (line).c_str());
+            }
+
+            Assert::AreEqual (3, rig.control.exits);
+        }
+
+
+
+        //  A client of the debug channel, with no choice in its line.
+        TEST_METHOD (ExitFromAChannelClientOpensNoDialogAboutADisk)
+        {
+            Rig                   rig;
+            Reply                 reply;
+            FakeHostPathResolver  resolver;
+            HostAccessPolicy      policy (resolver, {});
+            HostAccessGuard       guard  (policy, "client", false);
+
+
+
+            rig.session.GetHostFiles().SetHostAccessGuard (&guard);
+
+            reply = rig.session.ExecuteLine ("EXIT KEEP", CommandMode::AppleWin);
+            Assert::AreEqual ((int) CommandStatus::Ok, (int) reply.status);
+            Assert::IsTrue   (rig.control.exitRequest.unsavedDisks == UnsavedDisksChoice::Copy);
+
+            rig.session.GetHostFiles().SetHostAccessGuard (nullptr);
+        }
+
+
+
+        TEST_METHOD (ExitRepliesWithTheDisksOrTheReasonCassoIsOpen)
+        {
+            Rig     rig;
+            Reply   reply;
+
+
+
+            rig.control.exitOutcome.lines = { "a line about a disk" };
+            reply = rig.session.ExecuteLine ("EXIT KEEP COPY", CommandMode::AppleWin);
+            Assert::AreEqual ((int) CommandStatus::Ok, (int) reply.status);
+            Assert::IsTrue   (std::get<MessageData> (reply.data).lines == std::vector<std::string> { "Closing Casso.", "a line about a disk" });
+
+            rig.control.exitOutcome = { "the reason", {} };
+            reply = rig.session.ExecuteLine ("EXIT KEEP FAIL", CommandMode::AppleWin);
+            Assert::AreEqual ((int) CommandStatus::Error, (int) reply.status);
         }
 
 

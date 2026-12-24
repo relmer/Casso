@@ -41,6 +41,8 @@ Entries before versioning was introduced use dates only.
   Persia: six sectors of three pages each, checked by checksum.
 - Check a captured RW18 track by its sector checksums, so a good track is
   not read again or reported as unstable.
+- List a damaged track that is missing from a raw capture in the image's notes,
+  the capture's results, and the Full Send window and manifest.
 - Block the characters Windows doesn't allow in a file name when renaming a
   file in a folder, and list them in a tip, like File Explorer.
 - Add an icon for Full Send reads files.
@@ -122,6 +124,8 @@ Entries before versioning was introduced use dates only.
   and stop a SmartPort write when the program runs out of bytes.
 - Erase the written stretch from the data a half track to either side of a
   disk write, as a real drive's head does.
+- Boot a copy of a disk with an extra-wide track, such as Archon, that was
+  written over a link to an emulated drive.
 - Mount 5.25-inch 2IMG images (`.2mg` and `.2img`) in the Disk II drives.
 - Mount DOS 3.2 13-sector images (`.d13`) in the Disk II drives, and save
   changes to them.
@@ -155,6 +159,9 @@ Entries before versioning was introduced use dates only.
   on every turn.
 - Fix Read again with Automatic protection on, so that it saves a sector image
   with the unreadable sectors as zeros. It captured the disk raw instead.
+- Fix raw writes of disks with an extra-wide track, such as Archon, by writing
+  it as one track. If a track can't be written as one, the write's result lists
+  it.
 - Fix raw writes of Ultima IV that could start inside a sector on a drive that
   turns fast.
 - Switch to the tab already open on a folder or disk image when a command
@@ -215,6 +222,8 @@ Entries before versioning was introduced use dates only.
   the boot check, instead of showing the old result.
 - Return the Apple to its CassoLink screen when Casso Explorer reconnects after
   a Full Send.
+- Fix an Apple's disk listings that were out of date after its CassoLink
+  connection dropped for a moment.
 - Preserve a disk image's modified time when saving its thumbnail, and stop
   two copies of Casso Explorer from rewriting each other's thumbnails.
 - Fix scrolling to the end of a folder grouped by date.

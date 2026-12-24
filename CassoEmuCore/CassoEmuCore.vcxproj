@@ -655,6 +655,7 @@
     <ClCompile Include="Seams\InProcessByteStream.cpp" />
     <ClCompile Include="Seams\ByteStreamSettings.cpp" />
     <ClCompile Include="Seams\Win32TcpStream.cpp" />
+    <ClCompile Include="Seams\Win32ThumbnailFiles.cpp" />
     <ClCompile Include="Seams\UdpServerByteStream.cpp" />
     <ClCompile Include="Seams\Win32UdpStream.cpp" />
     <ClCompile Include="Seams\RawDevice\RawDeviceClient.cpp" />
@@ -2651,6 +2652,7 @@
     <ClInclude Include="Shell\IRomSource.h" />
     <ClInclude Include="Debugger\Reply.h" />
     <ClInclude Include="Debugger\IDebugTarget.h" />
+    <ClInclude Include="Debugger\ExitRequest.h" />
     <ClInclude Include="Debugger\IMachineControl.h" />
     <ClInclude Include="Debugger\ITapeControl.h" />
     <ClInclude Include="Debugger\IRunObserver.h" />
@@ -3281,6 +3283,7 @@
     <ClInclude Include="Devices\Disk\Store\DiskStoreHooks.h" />
     <ClInclude Include="Devices\Disk\Store\DiskBayTable.h" />
     <ClInclude Include="Devices\Disk\Store\DiskBay.h" />
+    <ClInclude Include="Devices\Disk\UnsavedDiskReport.h" />
     <ClInclude Include="Devices\Disk\Store\DiskFileCommit.h" />
     <ClInclude Include="Devices\Disk\Store\DiskStoreMessages.h" />
     <ClInclude Include="Devices\Disk\Store\DiskSourceFormat.h" />
@@ -3350,6 +3353,8 @@
     <ClInclude Include="Seams\InProcessByteStream.h" />
     <ClInclude Include="Seams\ByteStreamSettings.h" />
     <ClInclude Include="Seams\Win32TcpStream.h" />
+    <ClInclude Include="Seams\IThumbnailFiles.h" />
+    <ClInclude Include="Seams\Win32ThumbnailFiles.h" />
     <ClInclude Include="Seams\UdpServerByteStream.h" />
     <ClInclude Include="Seams\Win32UdpStream.h" />
     <ClInclude Include="Seams\ILinkAnnouncements.h" />

@@ -5,8 +5,10 @@
 class  BayFileAccess;
 class  DiskBayTable;
 class  IBayRepoint;
+struct ChangePrompt;
 struct DiskBay;
 struct DiskStoreHooks;
+struct UnsavedDiskReport;
 
 
 
@@ -44,6 +46,17 @@ enum class FlushMoment
     //  file dialog still works. That is the one route left, and asking
     //  through it is synchronous.
     ShuttingDown,
+
+    //  Before an eject for a debugger client. There is no question, and the
+    //  caller reports a failure, with the disk in its drive.
+    EjectingForClient,
+
+    //  Casso is closing for a debugger client, so there is no question and no
+    //  notice: the caller has the results. The first saves a disk whose
+    //  file can't be written to a new file. The second writes only to the
+    //  disk's file.
+    ClosingWithCopies,
+    ClosingInPlace,
 };
 
 
@@ -88,6 +101,15 @@ public:
     //  The last flush of the process, where a blocking dialog is the only
     //  way to put a question to the user.
     HRESULT  FlushAllForShutdown  ();
+
+    //  The flush before a debugger client's eject. When it fails, the disk
+    //  must stay in the drive.
+    HRESULT  FlushForClientEject  (int slot, int drive);
+
+    //  The flush before a debugger client closes Casso, with no question or
+    //  notice. Each disk that couldn't be saved to its file is added to
+    //  outDisks. Without `isCopyAllowed`, no new file is written.
+    void     FlushAllForClose     (bool isCopyAllowed, std::vector<UnsavedDiskReport> & outDisks);
     HRESULT  FlushEntry           (DiskBay & entry, FlushMoment moment);
 
     //  Succeeds when the guest's writes are in a file, which can be the
@@ -104,7 +126,13 @@ public:
 
 private:
     HRESULT  FlushEveryBay         (FlushMoment moment, std::string & outUnsavedPath);
-    HRESULT  SaveBesideReadOnly    (DiskBay & entry);
+    HRESULT  SaveBesideReadOnly    (DiskBay & entry, FlushMoment moment);
+    HRESULT  SaveToNewFile         (DiskBay & entry);
+    void     Report                (const DiskBay & entry, FlushMoment moment, const ChangePrompt & notice);
+
+    static bool  IsClosing         (FlushMoment moment) { return moment == FlushMoment::ClosingWithCopies || moment == FlushMoment::ClosingInPlace; }
+    static bool  IsForClient       (FlushMoment moment) { return moment == FlushMoment::EjectingForClient || IsClosing (moment); }
+
     void     ReportPreserveFailure (DiskBay & entry, FlushMoment moment,
                                     const string & attemptedPath, HRESULT hrKeep,
                                     const string & original);

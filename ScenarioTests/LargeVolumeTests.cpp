@@ -1,7 +1,7 @@
 #include "Pch.h"
 
+#include "CiderPressFixture.h"
 #include "EhmTestHelper.h"
-#include "FixtureProvider.h"
 #include "Core/TextEncoding.h"
 #include "Devices/Disk/FilePath.h"
 #include "Machines/Apple2/Common/HfsBTree.h"
@@ -26,9 +26,9 @@ namespace fs = std::filesystem;
 //  CiderPress II's 800K, 2IMG and Disk Copy 4.2 images, and a 32 MB volume
 //  Casso makes, read and written by Casso and compared with what CiderPress
 //  II extracts. The images come from scripts/FetchCiderPressTestFiles.ps1,
-//  and its -Extract switch writes CiderPress II's extraction; each test is
-//  skipped when either is absent. The 32 MB comparison runs CiderPress II's
-//  cp2.exe, and is skipped when it isn't installed.
+//  and its -Extract switch writes CiderPress II's extraction. The tests of
+//  volumes Casso writes run CiderPress II's cp2.exe. A missing image,
+//  extraction or cp2.exe is a failure.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -36,9 +36,8 @@ TEST_CLASS (LargeVolumeTests)
 {
 public:
 
-    static constexpr const char *  kRoot          = "CiderPress";
-    static constexpr size_t        k32MbBlocks    = 65535;
-    static constexpr DWORD         kCp2TimeoutMs  = 60000;
+    static constexpr size_t  k32MbBlocks   = 65535;
+    static constexpr DWORD   kCp2TimeoutMs = 60000;
 
     //  A NAPS name, `NAME#TTAAAA` or `NAME#TTAAAAr` for a resource fork, with
     //  `%xx` for a character a PC name can't have.
@@ -72,33 +71,29 @@ public:
         return true;
     }
 
-    static bool OpenImage (const std::string & image, std::vector<Byte> & outSectors)
+    static std::vector<Byte> LoadSectors (const std::string & image)
     {
-        FixtureProvider     fixtures;
-        std::vector<Byte>   bytes;
+        std::vector<Byte>   sectors;
         SectorDecodeReport  report;
-        HRESULT             hrOpen = fixtures.OpenFixture (std::string (kRoot) + "/" + image, bytes);
 
 
 
-        if (FAILED (hrOpen))
-        {
-            Logger::WriteMessage (std::format ("SKIPPED: {} is not on this machine; run scripts/FetchCiderPressTestFiles.ps1\n", image).c_str());
-            return false;
-        }
+        AssertSucceeded (VolumeImage::Load (CiderPressFixture::RequireFile (image), image, sectors, report));
 
-        AssertSucceeded (VolumeImage::Load (bytes, image, outSectors, report));
-
-        return true;
+        return sectors;
     }
 
     static std::vector<Byte> ReadHostFile (const fs::path & path)
     {
-        std::ifstream  in (path, std::ios::binary);
+        std::ifstream      in (path, std::ios::binary);
+        std::vector<Byte>  bytes ((size_t) fs::file_size (path));
 
 
 
-        return std::vector<Byte> (std::istreambuf_iterator<char> (in), std::istreambuf_iterator<char>());
+        in.read ((char *) bytes.data(), (std::streamsize) bytes.size());
+        Assert::IsTrue (in.good(), path.wstring().c_str());
+
+        return bytes;
     }
 
     //  Every file under `extracted`, each fork read through `volume` and
@@ -159,23 +154,11 @@ public:
 
     static void CompareWithExtraction (const std::string & image, VolumeKind kind = VolumeKind::ProDos)
     {
-        FixtureProvider           fixtures;
-        std::vector<Byte>         sectors;
+        std::vector<Byte>         sectors   = LoadSectors (image);
+        fs::path                  extracted = CiderPressFixture::RequireExtraction (image);
         std::unique_ptr<IVolume>  volume;
-        fs::path                  extracted = fs::path (fixtures.GetRoot()) / kRoot / "extracted" / fs::path (image).stem();
 
 
-
-        if (!OpenImage (image, sectors))
-        {
-            return;
-        }
-
-        if (!fs::exists (extracted))
-        {
-            Logger::WriteMessage ("SKIPPED: CiderPress II's extraction is absent; run scripts/FetchCiderPressTestFiles.ps1 -Extract\n");
-            return;
-        }
 
         Assert::IsTrue (VolumeImage::DetectFilesystem (sectors) == kind);
 
@@ -220,8 +203,8 @@ public:
         ioSectors = withFile;
     }
 
-    //  cp2.exe run to completion. False when it isn't installed.
-    static bool RunCp2 (const std::wstring & arguments, DWORD & outExitCode)
+    //  cp2.exe run to completion, or stopped when it runs past the limit.
+    static DWORD RunCp2 (const std::wstring & arguments)
     {
         wchar_t              local[MAX_PATH] = {};
         std::wstring         cp2;
@@ -229,29 +212,35 @@ public:
         STARTUPINFOW         startup         = { sizeof (startup) };
         PROCESS_INFORMATION  process         = {};
         BOOL                 started         = FALSE;
+        DWORD                wait            = 0;
+        DWORD                exitCode        = 0;
 
 
-
-        outExitCode = 0;
 
         GetEnvironmentVariableW (L"LOCALAPPDATA", local, MAX_PATH);
         cp2 = std::wstring (local) + L"\\Programs\\CiderPress2\\cp2.exe";
 
-        if (!fs::exists (cp2))
-        {
-            return false;
-        }
+        Assert::IsTrue (fs::exists (cp2), (cp2 + L" is missing. Install CiderPress II there.").c_str());
 
         command = L"\"" + cp2 + L"\" " + arguments;
         started = CreateProcessW (nullptr, command.data(), nullptr, nullptr, FALSE, CREATE_NO_WINDOW, nullptr, nullptr, &startup, &process);
         Assert::IsTrue (started != FALSE, L"cp2.exe did not start");
 
-        WaitForSingleObject (process.hProcess, kCp2TimeoutMs);
-        GetExitCodeProcess (process.hProcess, &outExitCode);
+        wait = WaitForSingleObject (process.hProcess, kCp2TimeoutMs);
+
+        if (wait != WAIT_OBJECT_0)
+        {
+            TerminateProcess (process.hProcess, 1);
+            WaitForSingleObject (process.hProcess, INFINITE);
+        }
+
+        GetExitCodeProcess (process.hProcess, &exitCode);
         CloseHandle (process.hThread);
         CloseHandle (process.hProcess);
 
-        return true;
+        Assert::AreEqual ((DWORD) WAIT_OBJECT_0, wait, (L"cp2.exe ran past its limit: " + arguments).c_str());
+
+        return exitCode;
     }
 
     TEST_METHOD (SimpleSparse800K_EachFileMatchesCiderPress)
@@ -287,7 +276,6 @@ public:
         fs::path           folder = fs::temp_directory_path() / L"CassoLargeVolumeTests";
         fs::path           image  = folder / L"big.po";
         fs::path           out    = folder / L"extracted";
-        DWORD              exit   = 0;
 
 
 
@@ -303,13 +291,7 @@ public:
             file.write ((const char *) sectors.data(), (std::streamsize) sectors.size());
         }
 
-        if (!RunCp2 (L"extract --preserve=naps \"--exdir=" + out.wstring() + L"\" \"" + image.wstring() + L"\"", exit))
-        {
-            Logger::WriteMessage ("SKIPPED: CiderPress II's cp2.exe isn't installed\n");
-            return;
-        }
-
-        Assert::AreEqual ((DWORD) 0, exit, L"cp2.exe could not extract Casso's 32 MB volume");
+        Assert::AreEqual ((DWORD) 0, RunCp2 (L"extract --preserve=naps \"--exdir=" + out.wstring() + L"\" \"" + image.wstring() + L"\""), L"cp2.exe could not extract Casso's 32 MB volume");
         CompareTree (ProDosVolume (sectors), out, "a 32 MB volume");
 
         fs::remove_all (folder);
@@ -374,7 +356,6 @@ public:
         fs::path  folder = fs::temp_directory_path() / L"CassoHfsTests";
         fs::path  file   = folder / (name + L".po");
         fs::path  out    = folder / (name + L"-extracted");
-        DWORD     exit   = 0;
 
 
 
@@ -386,16 +367,8 @@ public:
             stream.write ((const char *) image.data(), (std::streamsize) image.size());
         }
 
-        if (!RunCp2 (L"test \"" + file.wstring() + L"\"", exit))
-        {
-            Logger::WriteMessage ("SKIPPED: CiderPress II's cp2.exe isn't installed\n");
-            return;
-        }
-
-        Assert::AreEqual ((DWORD) 0, exit, (L"cp2.exe found damage in " + name).c_str());
-
-        RunCp2 (L"extract --preserve=naps \"--exdir=" + out.wstring() + L"\" \"" + file.wstring() + L"\"", exit);
-        Assert::AreEqual ((DWORD) 0, exit, (L"cp2.exe could not extract " + name).c_str());
+        Assert::AreEqual ((DWORD) 0, RunCp2 (L"test \"" + file.wstring() + L"\""), (L"cp2.exe found damage in " + name).c_str());
+        Assert::AreEqual ((DWORD) 0, RunCp2 (L"extract --preserve=naps \"--exdir=" + out.wstring() + L"\" \"" + file.wstring() + L"\""), (L"cp2.exe could not extract " + name).c_str());
 
         CompareTree (HfsVolume (image), out, TextEncoding::WideToUtf8 (name));
 
@@ -420,14 +393,9 @@ public:
     //  II.
     TEST_METHOD (GsOsHfs800K_WrittenByCassoReadsInCiderPress)
     {
-        std::vector<Byte>  image;
+        std::vector<Byte>  image = LoadSectors ("hfs/simple-gsos.po");
 
 
-
-        if (!OpenImage ("hfs/simple-gsos.po", image))
-        {
-            return;
-        }
 
         FillHfs (image);
         CheckHfsInCiderPress (image, L"gsos");
@@ -439,13 +407,8 @@ public:
     {
         for (const char * name : { "hfs/simple-gsos.po", "diskcopy/Installer Disk 1.image" })
         {
-            std::vector<Byte>              image;
+            std::vector<Byte>              image = LoadSectors (name);
             std::vector<HfsBTree::Record>  records;
-
-            if (!OpenImage (name, image))
-            {
-                return;
-            }
 
             AssertSucceeded (HfsWriter::ReadCatalogRecords (image, records));
             Assert::IsTrue (records.size() > 10);

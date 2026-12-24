@@ -2,7 +2,7 @@
 
 #include "Pch.h"
 
-#include "SavedStateChoice.h"
+#include "Debugger/ExitRequest.h"
 
 
 
@@ -46,6 +46,8 @@ public:
     virtual HRESULT  SaveScreenshot (const std::wstring & path, int & width, int & height) = 0;
 
     //  Closes Casso as File > Exit does, after the current reply is sent.
-    //  A choice replaces the --saved-state choice for this close.
-    virtual void     Exit           (std::optional<SavedStateChoice> choice) = 0;
+    //  A saved-state choice replaces the --saved-state choice for this close.
+    //  With an unsaved-disks choice the disks are saved first, and Casso
+    //  stays open when the choice doesn't allow the result.
+    virtual ExitOutcome  Exit       (const ExitRequest & request) = 0;
 };

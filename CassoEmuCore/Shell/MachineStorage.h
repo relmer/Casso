@@ -174,6 +174,20 @@ public:
     //  every such disk in `outUnsaved`.
     HRESULT  FlushImages               (ImageFlush flush, std::vector<UnsavedImage> & outUnsaved);
 
+    //  The same as Casso closes for a debugger client, with no report to the
+    //  image listener. Each disk that couldn't be saved to its file is in
+    //  outDisks, with the new file it was saved to.
+    struct ClosingImage
+    {
+        bool         isHardDisk = true;
+        int          slot       = 0;
+        int          drive      = 0;
+        std::string  path;
+        std::string  newPath;
+    };
+
+    void     FlushImagesForClose       (bool isCopyAllowed, std::vector<ClosingImage> & outDisks);
+
     //  Releases each hard disk image an image change replaced, and each
     //  3.5-inch disk that left its drive, that history from `oldest` to
     //  `newest` no longer has.

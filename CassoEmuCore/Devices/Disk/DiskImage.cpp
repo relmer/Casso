@@ -61,6 +61,7 @@ DiskImage::DiskImage()
     m_trackDirty.resize           (kDefaultTrackCount, false);
     m_trackChangedByWriter.resize (kDefaultTrackCount, false);
     m_trackGuestWritten.resize    (kDefaultTrackCount, false);
+    m_isWrittenByDrive.resize     (kDefaultTrackCount, false);
     m_guestWriteCounts.resize     (kDefaultTrackCount, 0);
     m_slotKind.resize             (kDefaultTrackCount, TrackKind::Bits);
     m_fluxTracks.resize           (kDefaultTrackCount);
@@ -89,8 +90,9 @@ void DiskImage::InitWholeTrackMap()
 
 
 
-    m_quarterTrackMap.assign (kQuarterTrackCount, -1);
-    m_isWriteCenter.assign   (kQuarterTrackCount, false);
+    m_quarterTrackMap.assign  (kQuarterTrackCount, -1);
+    m_isWriteCenter.assign    (kQuarterTrackCount, false);
+    m_isWrittenByDrive.assign (m_isWrittenByDrive.size(), false);
     m_layoutGeneration++;
 
     for (qt = 0; qt < kQuarterTrackCount; qt++)
@@ -154,6 +156,118 @@ int DiskImage::ResolveQuarterTrack (int quarterTrack) const
     }
 
     return slot;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DiskImage::ResolveHeadSlot
+//
+//  On two real drives, a track written at 5.5 with 4.5 to 6.5 erased first read
+//  in full at 5 arriving from above, and at 6 arriving from below. From the
+//  other side, 5 and 6 read nothing, as 4.75 and 6.25 did from both sides.
+//
+//  Only a slot with no flux at all goes by the step. A position with a track of
+//  its data reads that track from both sides, as a real one does.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+int DiskImage::ResolveHeadSlot (int quarterTrack, int step) const
+{
+    int  slot   = ResolveQuarterTrack (quarterTrack);
+    int  beside = -1;
+
+
+
+    if (step != 0 && IsErasedByWrite (slot))
+    {
+        beside = ResolveQuarterTrack (quarterTrack - step);
+        slot   = HasFlux (beside) ? beside : slot;
+    }
+
+    return slot;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DiskImage::ResolveSavedSlot
+//
+////////////////////////////////////////////////////////////////////////////////
+
+int DiskImage::ResolveSavedSlot (int quarterTrack) const
+{
+    int   slot      = ResolveQuarterTrack (quarterTrack);
+    int   fromBelow = ResolveHeadSlot (quarterTrack, 1);
+    int   fromAbove = ResolveHeadSlot (quarterTrack, -1);
+    bool  isWhole   = quarterTrack % kQuarterTracksPerWholeTrack == 0;
+
+
+
+    if (isWhole && fromBelow != slot && (fromAbove == slot || fromAbove == fromBelow))
+    {
+        slot = fromBelow;
+    }
+    else if (isWhole && fromAbove != slot && fromBelow == slot)
+    {
+        slot = fromAbove;
+    }
+
+    return slot;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DiskImage::HasFlux
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DiskImage::HasFlux (int slot) const
+{
+    bool  hasFlux = false;
+
+
+
+    if (slot < 0)
+    {
+        return false;
+    }
+
+    if (GetTrackKind (slot) == TrackKind::Flux)
+    {
+        hasFlux = m_fluxTracks[slot].HasTransitions();
+    }
+    else
+    {
+        hasFlux = std::ranges::any_of (m_trackBits[slot], [] (Byte bits) { return bits != 0; });
+    }
+
+    return hasFlux;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DiskImage::IsErasedByWrite
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DiskImage::IsErasedByWrite (int slot) const
+{
+    return slot >= 0 && m_isWrittenByDrive[slot] && !HasFlux (slot);
 }
 
 
@@ -252,6 +366,7 @@ int DiskImage::PrepareQuarterTrackWrite (int quarterTrack, size_t blankBitCount)
     }
 
     m_isWriteCenter[quarterTrack] = true;
+    m_isWrittenByDrive[slot]      = true;
 
     for (neighbor = quarterTrack - 1; neighbor <= quarterTrack + 1; neighbor += 2)
     {
@@ -307,6 +422,7 @@ void DiskImage::TrimNeighborBands (int quarterTrack, double start, double share)
     size_t           i          = 0;
     size_t           at         = 0;
     uint64_t         turn       = 0;
+    bool             hadFlux    = false;
     vector<uint8_t>  blank;
 
 
@@ -324,6 +440,9 @@ void DiskImage::TrimNeighborBands (int quarterTrack, double start, double share)
         {
             continue;
         }
+
+        hadFlux                  = HasFlux (slot);
+        m_isWrittenByDrive[slot] = m_isWrittenByDrive[slot] || hadFlux;
 
         if (GetTrackKind (slot) == TrackKind::Flux)
         {
@@ -652,8 +771,9 @@ void DiskImage::CommitPendingWrite()
 
 void DiskImage::ClearQuarterTrackMap()
 {
-    m_quarterTrackMap.assign (kQuarterTrackCount, -1);
-    m_isWriteCenter.assign   (kQuarterTrackCount, false);
+    m_quarterTrackMap.assign  (kQuarterTrackCount, -1);
+    m_isWriteCenter.assign    (kQuarterTrackCount, false);
+    m_isWrittenByDrive.assign (m_isWrittenByDrive.size(), false);
     m_layoutGeneration++;
 }
 
@@ -690,6 +810,7 @@ void DiskImage::EnsureTrackSlots (int slotCount)
         m_trackChangedByWriter.resize (slotCount, false);
         m_trackGuestWritten.resize    (slotCount, false);
         m_trackGeneration.resize      (slotCount, 0);
+        m_isWrittenByDrive.resize     (slotCount, false);
         m_guestWriteCounts.resize     (slotCount, 0);
         m_slotKind.resize             (slotCount, TrackKind::Bits);
         m_fluxTracks.resize           (slotCount);
@@ -718,6 +839,7 @@ void DiskImage::SetTrackSlotCount (int slotCount)
     m_trackChangedByWriter.resize (slotCount, false);
     m_trackGuestWritten.resize    (slotCount, false);
     m_trackGeneration.resize      (slotCount, 0);
+    m_isWrittenByDrive.resize     (slotCount, false);
     m_guestWriteCounts.resize     (slotCount, 0);
     m_slotKind.resize             (slotCount, TrackKind::Bits);
     m_fluxTracks.resize           (slotCount);
@@ -1509,6 +1631,7 @@ void DiskImage::Eject()
     m_trackDirty.assign           (kDefaultTrackCount, false);
     m_trackChangedByWriter.assign (kDefaultTrackCount, false);
     m_trackGuestWritten.assign    (kDefaultTrackCount, false);
+    m_isWrittenByDrive.assign     (kDefaultTrackCount, false);
     m_guestWriteCounts.assign     (kDefaultTrackCount, 0);
     m_slotKind.assign             (kDefaultTrackCount, TrackKind::Bits);
     m_fluxTracks.assign           (kDefaultTrackCount, FluxTrack());
@@ -1658,7 +1781,8 @@ uint64_t DiskImage::GetTrackGeneration (int track) const
 //  is, its flux bytes. A sharing writer gets each track as buffers kept until
 //  the track's next write, so saves in between share them rather than copy
 //  them, and the blob is the same either way. Then the quarter-track map
-//  and the write centers, which a write between whole tracks changes.
+//  and the write centers, which a write between whole tracks changes, and
+//  the slots written since the load, which change what an erased one reads.
 //
 //  The dirty flags are not here. They say what the host file lacks, which a
 //  flush changes without the machine changing, so a snapshot that held them
@@ -1737,6 +1861,11 @@ HRESULT DiskImage::SaveState (StateWriter & writer) const
 
     writer.WriteBool (m_fileReadOnly);
     writer.WriteBool (m_fileNoPermission);
+
+    for (track = 0; track < m_isWrittenByDrive.size(); track++)
+    {
+        writer.WriteBool (m_isWrittenByDrive[track]);
+    }
 
     return writer.EndSection();
 }
@@ -1826,7 +1955,8 @@ const DiskImage::SharedTrack & DiskImage::GetSharedTrack (size_t track) const
 //  slots and the map are as saved, which can add or remove the slots that
 //  writes between whole tracks made. From version 5 the host file's
 //  protection is as saved too; after an older state's load it is the file's
-//  present protection. Each track's byte size is capped before
+//  present protection. A state before version 6 loads with no slot written
+//  since the load. Each track's byte size is capped before
 //  it is allocated, its bit count must fit in its bytes, and a flux track's
 //  bytes must be a whole stream, so a corrupt blob cannot size a buffer or
 //  send a reader past one. The tracks are read into a staging copy and
@@ -1864,6 +1994,8 @@ HRESULT DiskImage::LoadState (StateReader & reader)
     bool                  hasMap              = false;
     vector<int>           quarterTrackMap;
     vector<bool>          isWriteCenter;
+    vector<bool>          isWrittenByDrive;
+    bool                  isWritten           = false;
 
 
 
@@ -1923,6 +2055,17 @@ HRESULT DiskImage::LoadState (StateReader & reader)
         reader.ReadBool (fileNoPermission);
     }
 
+    isWrittenByDrive.resize (trackCount, false);
+
+    if (version >= 6)
+    {
+        for (track = 0; track < trackCount; track++)
+        {
+            reader.ReadBool (isWritten);
+            isWrittenByDrive[track] = isWritten;
+        }
+    }
+
     hr = reader.EndSection();
     CHR (hr);
 
@@ -1939,8 +2082,9 @@ HRESULT DiskImage::LoadState (StateReader & reader)
         CommitStateTrack (static_cast<int> (track), trackBits[track], trackBitCounts[track], slotKinds[track], fluxBytes[track]);
     }
 
-    m_trackBits.swap      (trackBits);
-    m_trackBitCounts.swap (trackBitCounts);
+    m_trackBits.swap        (trackBits);
+    m_trackBitCounts.swap   (trackBitCounts);
+    m_isWrittenByDrive.swap (isWrittenByDrive);
 
     m_imageWriteProtected = imageWriteProtected;
     m_userWriteProtected  = userWriteProtected;

@@ -161,6 +161,7 @@ public:
 
 
         result.weak         = { 108 };
+        result.leftOut      = { 52, 88 };
         result.reads        = 105;
         result.diskMs       = 74000.0;
         result.lineMs       = 180000.0;
@@ -172,9 +173,10 @@ public:
 
         Assert::AreEqual (std::string ("27"),          rows[0].second, L"Weak tracks");
         Assert::AreEqual (std::string ("None"),        rows[1].second, L"No unstable tracks");
-        Assert::AreEqual (std::string ("105"),         rows[2].second);
-        Assert::AreEqual (std::string ("1 min 14 s"),  rows[3].second);
-        Assert::AreEqual (std::string ("3 min 0 s, 1443 KB compressed to 791 KB, at 4.4 KB/s"), rows[4].second);
-        Assert::AreEqual (std::string ("0 of 102"),    rows[5].second);
+        Assert::AreEqual (std::string ("13, 22"),      rows[2].second, L"Tracks left out");
+        Assert::AreEqual (std::string ("105"),         rows[3].second);
+        Assert::AreEqual (std::string ("1 min 14 s"),  rows[4].second);
+        Assert::AreEqual (std::string ("3 min 0 s, 1443 KB compressed to 791 KB, at 4.4 KB/s"), rows[5].second);
+        Assert::AreEqual (std::string ("0 of 102"),    rows[6].second);
     }
 };

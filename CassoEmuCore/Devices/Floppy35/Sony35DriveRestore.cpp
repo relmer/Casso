@@ -341,7 +341,11 @@ HRESULT Sony35Drive::FlushOrSaveBeside (IDiskFileIo & fileIo, ImageFlush flush, 
     hr        = PutTracks();
     isNewFile = (FAILED (hr) && !m_disk->IsInMemory()) || IsFlushedToNewFile (flush);
 
-    if (isNewFile)
+    if (flush == ImageFlush::InPlace)
+    {
+        hr = (SUCCEEDED (hr) && IsFlushedToNewFile (ImageFlush::Whole)) ? STG_E_NOTCURRENT : hr;
+    }
+    else if (isNewFile)
     {
         hr = SaveBesideFile (fileIo, outNewPath);
     }
