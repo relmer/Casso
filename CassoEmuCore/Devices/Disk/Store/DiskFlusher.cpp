@@ -3388,6 +3388,8 @@ void DiskFlusher::SaveBeforeHistory()
 
     ASSERT_THREAD_OWNERSHIP (m_bays.GetOwnership());
 
+    m_livePosition = (m_hooks.position != nullptr) ? *m_hooks.position : 0;
+
     for (slot = 0; slot < DiskBayTable::kSlotCount; slot++)
     {
         for (drive = 0; drive < DiskBayTable::kDriveCount; drive++)
@@ -3424,6 +3426,7 @@ void DiskFlusher::NoteBehindLive()
 
     m_isBehindLive = false;
     m_unsavedAtLeave.clear();
+    m_liveDisks.clear();
     m_pastVersions.clear();
 
     for (slot = 0; slot < DiskBayTable::kSlotCount; slot++)
@@ -3431,6 +3434,16 @@ void DiskFlusher::NoteBehindLive()
         for (drive = 0; drive < DiskBayTable::kDriveCount; drive++)
         {
             Entry  & entry = m_bays.GetBay (slot, drive);
+
+            if (entry.mounted && entry.image != nullptr)
+            {
+                LiveDisk &  live = m_liveDisks.emplace_back();
+
+
+
+                live.imageId = entry.image->GetImageId();
+                live.tracks.Capture (*entry.image, nullptr);
+            }
 
             if (!AreWritesSaved (entry))
             {
@@ -3499,6 +3512,12 @@ void DiskFlusher::ReturnToLive()
                 {
                     entry.image->ClearDirtyIfSaved();
 
+                    if (IsOlderThanLive (entry))
+                    {
+                        entry.sharedState.SetFileNewer  (true);
+                        entry.sharedState.SetHistoryCut (true);
+                    }
+
                     //  Its file was written since from a later insert of it, so
                     //  the disk is in no file.
                     if (entry.sharedState.IsFileNewer())
@@ -3515,8 +3534,45 @@ void DiskFlusher::ReturnToLive()
             }
         }
 
+        m_liveDisks.clear();
         m_writeEnds.SetBehindLive (false);
     }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DiskFlusher::IsOlderThanLive
+//
+//  A machine short of that position is live there because the later history was
+//  dropped, and its disk is the one to save. A write open on a flux track was
+//  committed by the save at live, so it is committed ahead of the comparison.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DiskFlusher::IsOlderThanLive (Entry & entry) const
+{
+    bool               isAtEnd = m_hooks.position != nullptr && *m_hooks.position >= m_livePosition;
+    bool               isOlder = false;
+    DiskTrackSnapshot  now;
+
+
+
+    if (isAtEnd && entry.image->IsDirty())
+    {
+        entry.image->CommitPendingWrite();
+        now.Capture (*entry.image, nullptr);
+
+        for (const LiveDisk & live : m_liveDisks)
+        {
+            isOlder = isOlder || (live.imageId == entry.image->GetImageId() && !live.tracks.HasSameTracks (now));
+        }
+    }
+
+    return isOlder;
 }
 
 

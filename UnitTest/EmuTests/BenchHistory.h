@@ -30,6 +30,10 @@ public:
     void      GoBack          ();
     void      GoLive          ();
 
+    //  The machine is at live again, with the disk of the earlier point, as
+    //  after a keyframe that wasn't stored.
+    void      GoLiveOlder     ();
+
     //  The machine is live where it is, with the history after that dropped: the
     //  user agreed to it, or a disk went in or out.
     void      GoOn            ();
@@ -51,7 +55,8 @@ public:
 private:
     struct Point
     {
-        uint64_t      mediaId = 0;
+        uint64_t      position = 0;
+        uint64_t      mediaId  = 0;
         vector<Byte>  state;
     };
 

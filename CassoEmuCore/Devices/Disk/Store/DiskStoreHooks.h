@@ -183,6 +183,9 @@ struct DiskStoreHooks
     //  swept in a test without waiting for one.
     std::function<int64_t ()>  clock;
 
+    //  The machine's instruction count, or null with no machine.
+    const uint64_t           * position = nullptr;
+
     //  Where the wall-clock time in a preserved copy's NAME comes from.
     //
     //  A SECOND SEAM RATHER THAN A CONVERSION OF THE FIRST. The quiet period

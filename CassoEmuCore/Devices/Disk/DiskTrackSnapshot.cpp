@@ -158,3 +158,34 @@ bool DiskTrackSnapshot::IsTrackSharedWith (int track, const DiskTrackSnapshot & 
 
 
 
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DiskTrackSnapshot::HasSameTracks
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DiskTrackSnapshot::HasSameTracks (const DiskTrackSnapshot & other) const
+{
+    bool    isSame = m_tracks.size() == other.m_tracks.size() && m_quarterTrackMap == other.m_quarterTrackMap;
+    size_t  track  = 0;
+
+
+
+    for (track = 0; track < m_tracks.size() && isSame; track++)
+    {
+        const Track  & left  = m_tracks[track];
+        const Track  & right = other.m_tracks[track];
+
+
+
+        isSame = left.kind == right.kind
+              && left.bitCount == right.bitCount
+              && *left.bits == *right.bits
+              && (left.flux == nullptr) == (right.flux == nullptr)
+              && (left.flux == nullptr || left.flux->GetBytes() == right.flux->GetBytes());
+    }
+
+    return isSame;
+}

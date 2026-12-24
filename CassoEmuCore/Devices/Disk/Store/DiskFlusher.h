@@ -2,6 +2,7 @@
 
 #include "Pch.h"
 
+#include "Devices/Disk/DiskTrackSnapshot.h"
 #include "Devices/Disk/DurableCommit.h"
 #include "Devices/Disk/ImageIdentity.h"
 #include "Devices/Disk/OnlyInMemoryText.h"
@@ -100,6 +101,13 @@ public:
         int               drive   = 0;
         vector<Byte>      bytes;
         bool              isWoz   = false;
+    };
+
+    //  A disk as it was at live, when the machine went behind live.
+    struct LiveDisk
+    {
+        uint64_t           imageId = 0;
+        DiskTrackSnapshot  tracks;
     };
 
     //  One bay's save, and every bay's. The overloads with a done function
@@ -444,6 +452,10 @@ private:
     //  now older than that copy, so its next copy goes to another file.
     void           ReleaseLiveCopy     (MountedImageState & state, int slot, int drive, const string & original);
 
+    //  Whether the machine is at the end of its history with another version of
+    //  the disk than it had there, as after a keyframe that wasn't stored.
+    bool           IsOlderThanLive     (Entry & entry) const;
+
     //  Whether the disk is as it was when Casso last read or saved its file.
     static bool    IsSameAsFile        (const Entry & entry);
 
@@ -528,6 +540,10 @@ private:
     //  between.
     bool                                            m_isBehindLive        = false;
     std::vector<UnsavedDisk>                        m_unsavedAtLeave;
+
+    //  The disks at live, and the machine's position there.
+    std::vector<LiveDisk>                           m_liveDisks;
+    uint64_t                                        m_livePosition = 0;
 
     //  The disks NotePastVersions found, with their tracks' generations.
     std::map<uint64_t, vector<uint64_t>>            m_pastVersions;

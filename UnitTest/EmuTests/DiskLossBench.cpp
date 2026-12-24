@@ -582,10 +582,11 @@ void DiskLossBench::DoHistoryStep (BenchStep step)
             m_history.GoOn();
             break;
 
-        case BenchStep::CutHistory:    m_history.Cut();    break;
-        case BenchStep::StopHistory:   m_history.Stop();   break;
-        case BenchStep::PruneHistory:  m_history.Prune();  break;
-        default:                                           break;
+        case BenchStep::GoLiveOlder:   m_history.GoLiveOlder();  break;
+        case BenchStep::CutHistory:    m_history.Cut();          break;
+        case BenchStep::StopHistory:   m_history.Stop();         break;
+        case BenchStep::PruneHistory:  m_history.Prune();        break;
+        default:                                                 break;
     }
 
     ConnectDrive();

@@ -75,11 +75,13 @@ enum class BenchStep
 
     //  The machine's history. GoBack goes to the point of the last SetPoint.
     //  GoOn is a yes to dropping the later history, with the machine live where
-    //  it is. CutHistory and StopHistory end the history at a machine that
+    //  it is. GoLiveOlder arrives at live with the disk of the last SetPoint, as
+    //  after a keyframe that wasn't stored. CutHistory and StopHistory end the history at a machine that
     //  can't be replayed up to live.
     SetPoint,
     GoBack,
     GoLive,
+    GoLiveOlder,
     GoOn,
     CutHistory,
     StopHistory,

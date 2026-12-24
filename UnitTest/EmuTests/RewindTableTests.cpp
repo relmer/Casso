@@ -124,6 +124,36 @@ public:
 
 
 
+    //  A keyframe with a change to the disk wasn't stored, so the machine is at
+    //  live again with the disk from before the change.
+    TEST_METHOD (AnOlderDiskAtLive_IsNotWrittenOverTheNewerFile)
+    {
+        DiskLossBench::RunRows (
+        {
+            { L"older at live, motor stop",  kDsk, { Write, SetPoint, Write, MotorStop, GoBack, GoLiveOlder, MotorStop },        kGuest, 0 },
+            { L"older at live, write",       kDsk, { Write, SetPoint, Write, MotorStop, GoBack, GoLiveOlder, Write, MotorStop }, kGuest, 0 },
+            { L"older at live, write, .nib", kNib, { Write, SetPoint, Write, MotorStop, GoBack, GoLiveOlder, Write, MotorStop }, kGuest, 0 },
+        });
+    }
+
+
+
+
+
+    TEST_METHOD (AnOlderDiskTakenOutAtLive_IsNotWrittenOverTheNewerFile)
+    {
+        DiskLossBench::RunRows (
+        {
+            { L"older at live, eject",   kDsk, { Write, SetPoint, Write, MotorStop, GoBack, GoLiveOlder, Eject },                                      kEmpty, 0 },
+            { L"older at live, exit",    kDsk, { Write, SetPoint, Write, MotorStop, GoBack, GoLiveOlder, ShutDown },                                   kGuest, 0 },
+            { L"older at live, unsaved", kDsk, { Write, MotorStop, SetPoint, SavesFail, Write, MotorStop, GoBack, GoLiveOlder, SavesWork, MotorStop }, kGuest, 1 },
+        });
+    }
+
+
+
+
+
     //  The guest's later writes are in no file when the machine goes back, and
     //  the history that has them ends.
     TEST_METHOD (AnUnsavedDisk_IsInAFileWhenItsHistoryEnds)

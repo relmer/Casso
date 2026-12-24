@@ -1416,6 +1416,7 @@ void DiskImageStore::SetPositionSource (const uint64_t * source)
     ASSERT_THREAD_OWNERSHIP (m_bays.GetOwnership());
 
     m_media.SetPositionSource (source);
+    m_hooks.position = source;
 }
 
 

@@ -104,6 +104,22 @@ void BenchHistory::GoLive()
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  BenchHistory::GoLiveOlder
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void BenchHistory::GoLiveOlder()
+{
+    m_position = m_live.position;
+    BecomeLive();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  BenchHistory::GoOn
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -175,7 +191,7 @@ void BenchHistory::Stop()
 
 void BenchHistory::Prune()
 {
-    m_store.PruneRetainedMedia (m_position + 1);
+    m_store.PruneRetainedMedia (m_live.position + 1);
 }
 
 
@@ -211,7 +227,8 @@ BenchHistory::Point BenchHistory::Capture() const
 
 
 
-    point.mediaId = m_store.GetMediaId (m_slot, m_drive);
+    point.position = m_position;
+    point.mediaId  = m_store.GetMediaId (m_slot, m_drive);
 
     if (image != nullptr)
     {
@@ -244,7 +261,8 @@ void BenchHistory::Load (const Point & point)
 
     AssertSucceeded (m_store.SeatMedia (m_slot, m_drive, point.mediaId, isChanged), L"SeatMedia");
 
-    image = m_store.GetImage (m_slot, m_drive);
+    image      = m_store.GetImage (m_slot, m_drive);
+    m_position = point.position;
 
     if (image != nullptr)
     {
