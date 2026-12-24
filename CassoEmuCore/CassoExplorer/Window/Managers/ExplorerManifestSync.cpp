@@ -2,6 +2,7 @@
 
 #include "CassoExplorer/Window/Managers/ExplorerManifestSync.h"
 #include "CassoExplorer/Window/ExplorerContext.h"
+#include "CassoExplorer/Window/IExplorerWindow.h"
 #include "CassoExplorer/CassoExplorerBrowser.h"
 #include "CassoExplorer/Model/CassoLinkConnections.h"
 #include "CassoLink/CassoLinkSession.h"
@@ -105,13 +106,15 @@ void ExplorerManifestSync::RenameInFullSend (const std::string & oldName, const 
 //  ExplorerManifestSync::NoteDeletes
 //
 //  A path whose file exists was not deleted, as when the user canceled
-//  Windows' confirmation.
+//  Windows' confirmation. After an undo, a manifest with no rows is left in
+//  the folder, since the folder may have had one before the operation.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void ExplorerManifestSync::NoteDeletes (const std::vector<std::wstring> & paths)
+void ExplorerManifestSync::NoteDeletes (const std::vector<std::wstring> & paths, bool isUndo)
 {
-    IDiskFileIo  & io = m_context.browser.GetOperations().GetFileIo();
+    IDiskFileIo                & io      = m_context.browser.GetOperations().GetFileIo();
+    std::vector<std::wstring>    reduced;
 
 
 
@@ -136,8 +139,14 @@ void ExplorerManifestSync::NoteDeletes (const std::vector<std::wstring> & paths)
 
         if (!removed.removal.IsEmpty())
         {
+            reduced.push_back (GetManifestPath (removed.folder));
             m_removedRows[key] = std::move (removed);
         }
+    }
+
+    if (!isUndo)
+    {
+        RecycleEmpty (reduced);
     }
 }
 
@@ -186,13 +195,41 @@ void ExplorerManifestSync::NoteRestores (const std::vector<std::wstring> & paths
 //
 //  ExplorerManifestSync::NoteTransfers
 //
+//  After an undo, a manifest with no rows is left in the folder, as in
+//  NoteDeletes.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::vector<std::wstring> ExplorerManifestSync::NoteTransfers (IShellItemVerbs::PasteResult & ioPasted, bool isUndo)
+{
+    std::vector<std::wstring>  reduced;
+    std::vector<std::wstring>  created = UpdateManifests (ioPasted, reduced);
+
+
+
+    if (!isUndo)
+    {
+        RecycleEmpty (reduced);
+    }
+
+    return created;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ExplorerManifestSync::UpdateManifests
+//
 //  Only a file that is at its new path, and after a move no longer at its old
 //  one, has been transferred. A folder's contents aren't in the result, so its
 //  manifest moves with it as any other file does.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-std::vector<std::wstring> ExplorerManifestSync::NoteTransfers (IShellItemVerbs::PasteResult & ioPasted)
+std::vector<std::wstring> ExplorerManifestSync::UpdateManifests (IShellItemVerbs::PasteResult & ioPasted, std::vector<std::wstring> & ioReduced)
 {
     IDiskFileIo                                                                 & io      = m_context.browser.GetOperations().GetFileIo();
     size_t                                                                        count   = (std::min) (ioPasted.sources.size(), ioPasted.created.size());
@@ -222,13 +259,19 @@ std::vector<std::wstring> ExplorerManifestSync::NoteTransfers (IShellItemVerbs::
     for (const auto & [folder, names] : folders)
     {
         bool     isCreated = false;
-        HRESULT  hr        = FullSendManifestFile::NoteTransfer (io, folder.first, folder.second, names, ioPasted.moved, &isCreated);
+        bool     isReduced = false;
+        HRESULT  hr        = FullSendManifestFile::NoteTransfer (io, folder.first, folder.second, names, ioPasted.moved, &isCreated, &isReduced);
 
         IGNORE_RETURN_VALUE (hr, S_OK);
 
         if (isCreated)
         {
-            created.push_back (TextEncoding::NarrowToWide (folder.second + "\\" + FullSendManifest::kFileName));
+            created.push_back (GetManifestPath (folder.second));
+        }
+
+        if (isReduced)
+        {
+            ioReduced.push_back (GetManifestPath (folder.first));
         }
     }
 
@@ -241,12 +284,15 @@ std::vector<std::wstring> ExplorerManifestSync::NoteTransfers (IShellItemVerbs::
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  ExplorerManifestSync::FindEmptyManifests
+//  ExplorerManifestSync::RecycleEmpty
+//
+//  A failure is ignored, since the files are moved or deleted already.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-std::vector<std::wstring> ExplorerManifestSync::FindEmptyManifests (const std::vector<std::wstring> & manifests)
+void ExplorerManifestSync::RecycleEmpty (const std::vector<std::wstring> & manifests)
 {
+    HRESULT                      hr    = S_OK;
     IDiskFileIo                & io    = m_context.browser.GetOperations().GetFileIo();
     std::vector<std::wstring>    empty;
 
@@ -254,13 +300,19 @@ std::vector<std::wstring> ExplorerManifestSync::FindEmptyManifests (const std::v
 
     for (const std::wstring & path : manifests)
     {
-        if (FullSendManifestFile::HasEmptyManifest (io, GetFolder (TextEncoding::WideToNarrow (path))))
+        bool  isListed = std::find (empty.begin(), empty.end(), path) != empty.end();
+
+        if (!isListed && FullSendManifestFile::HasEmptyManifest (io, GetFolder (TextEncoding::WideToNarrow (path))))
         {
             empty.push_back (path);
         }
     }
 
-    return empty;
+    if (!empty.empty())
+    {
+        hr = m_context.shellVerbs.RecycleCopies (m_context.window.GetHwnd(), empty);
+        IGNORE_RETURN_VALUE (hr, S_OK);
+    }
 }
 
 
@@ -406,19 +458,28 @@ void ExplorerManifestSync::ExpectTransfers (const std::vector<std::wstring> & so
 //
 //  ExplorerManifestSync::ResolveTransfers
 //
+//  The recycling is last, since Windows can run this window's timers during
+//  it, and this is called from one.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 void ExplorerManifestSync::ResolveTransfers (uint64_t nowMs)
 {
+    std::vector<std::wstring>  reduced;
+
+
+
     for (ExpectedTransfer & expected : m_expected)
     {
-        if (ResolveTransfer (expected))
+        if (ResolveTransfer (expected, reduced))
         {
             expected.untilMs = 0;
         }
     }
 
     std::erase_if (m_expected, [nowMs] (const ExpectedTransfer & expected) { return nowMs >= expected.untilMs; });
+
+    RecycleEmpty (reduced);
 }
 
 
@@ -436,13 +497,14 @@ void ExplorerManifestSync::ResolveTransfers (uint64_t nowMs)
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-bool ExplorerManifestSync::ResolveTransfer (ExpectedTransfer & expected)
+bool ExplorerManifestSync::ResolveTransfer (ExpectedTransfer & expected, std::vector<std::wstring> & ioReduced)
 {
     HRESULT                       hr        = S_OK;
     IDiskFileIo                 & io        = m_context.browser.GetOperations().GetFileIo();
     IShellItemVerbs::PasteResult  pasted;
     bool                          isMoved   = !io.Exists (expected.source);
     bool                          wasCopied = !expected.arrived.empty();
+    bool                          isReduced = false;
 
 
 
@@ -469,8 +531,13 @@ bool ExplorerManifestSync::ResolveTransfer (ExpectedTransfer & expected)
     //  Windows moves or copies a reads file that was dropped too.
     if (expected.hasReads)
     {
-        hr = FullSendManifestFile::NoteTransfer (io, GetFolder (expected.source), expected.folder, { { GetName (expected.source), GetName (expected.arrived) } }, isMoved);
+        hr = FullSendManifestFile::NoteTransfer (io, GetFolder (expected.source), expected.folder, { { GetName (expected.source), GetName (expected.arrived) } }, isMoved, nullptr, &isReduced);
         IGNORE_RETURN_VALUE (hr, S_OK);
+
+        if (isReduced)
+        {
+            ioReduced.push_back (GetManifestPath (GetFolder (expected.source)));
+        }
 
         return isMoved;
     }
@@ -479,7 +546,7 @@ bool ExplorerManifestSync::ResolveTransfer (ExpectedTransfer & expected)
     pasted.sources = { TextEncoding::NarrowToWide (expected.source) };
     pasted.created = { TextEncoding::NarrowToWide (expected.arrived) };
 
-    NoteTransfers (pasted);
+    UpdateManifests (pasted, ioReduced);
 
     return isMoved;
 }
@@ -599,4 +666,19 @@ std::string ExplorerManifestSync::MakeLowercase (std::string text)
     std::transform (text.begin(), text.end(), text.begin(), [] (unsigned char ch) { return (char) tolower (ch); });
 
     return text;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ExplorerManifestSync::GetManifestPath
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring ExplorerManifestSync::GetManifestPath (const std::string & folder)
+{
+    return TextEncoding::NarrowToWide (folder + "\\" + FullSendManifest::kFileName);
 }

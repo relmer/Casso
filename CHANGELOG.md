@@ -95,6 +95,8 @@ Entries before versioning was introduced use dates only.
 - Move or copy a disk image's Full Send manifest rows and reads file with it to
   another folder.
 - Hide the Full Send folder's manifest file when it is created.
+- Move the manifest to the Recycle Bin when the last image it lists is moved or
+  deleted.
 - Name a raw capture's reads file `foo.reads` instead of `foo.woz.reads`.
 
 ### Fixed

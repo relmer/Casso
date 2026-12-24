@@ -308,11 +308,12 @@ Error:
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-HRESULT FullSendManifestFile::NoteTransfer (IDiskFileIo & fileIo, const std::string & fromFolder, const std::string & toFolder, const Names & names, bool isMove, bool * outIsCreated)
+HRESULT FullSendManifestFile::NoteTransfer (IDiskFileIo & fileIo, const std::string & fromFolder, const std::string & toFolder, const Names & names, bool isMove, bool * outIsCreated, bool * outIsReduced)
 {
     HRESULT                   hr           = S_OK;
     bool                      isSameFolder = _stricmp (fromFolder.c_str(), toFolder.c_str()) == 0;
     bool                      isCreated    = false;
+    bool                      isReduced    = false;
     std::vector<Transferred>  images;
 
 
@@ -327,13 +328,18 @@ HRESULT FullSendManifestFile::NoteTransfer (IDiskFileIo & fileIo, const std::str
     CHR (hr);
     BAIL_OUT_IF (!isMove, S_OK);
 
-    hr = RemoveTransferred (fileIo, fromFolder, images);
+    hr = RemoveTransferred (fileIo, fromFolder, images, isReduced);
     CHR (hr);
 
 Error:
     if (outIsCreated != nullptr)
     {
         *outIsCreated = isCreated;
+    }
+
+    if (outIsReduced != nullptr)
+    {
+        *outIsReduced = isReduced;
     }
 
     return hr;
@@ -474,7 +480,7 @@ Error:
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-HRESULT FullSendManifestFile::RemoveTransferred (IDiskFileIo & fileIo, const std::string & folder, const std::vector<Transferred> & images)
+HRESULT FullSendManifestFile::RemoveTransferred (IDiskFileIo & fileIo, const std::string & folder, const std::vector<Transferred> & images, bool & outIsReduced)
 {
     HRESULT           hr      = S_OK;
     std::string       path    = folder + "\\" + FullSendManifest::kFileName;
@@ -484,6 +490,8 @@ HRESULT FullSendManifestFile::RemoveTransferred (IDiskFileIo & fileIo, const std
     std::lock_guard   lock (FullSendFolder::GetLock (folder));
 
 
+
+    outIsReduced = false;
 
     hr = Read (fileIo, path, manifest, exists);
     CHR (hr);
@@ -502,6 +510,8 @@ HRESULT FullSendManifestFile::RemoveTransferred (IDiskFileIo & fileIo, const std
 
     hr = Write (fileIo, path, manifest);
     CHR (hr);
+
+    outIsReduced = true;
 
 Error:
     return hr;
