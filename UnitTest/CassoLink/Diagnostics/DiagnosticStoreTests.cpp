@@ -385,12 +385,10 @@ public:
             R"({"version":1,"nextId":5,"computers":[{"id":"c1","label":"Den","model":"Apple //e","lastConnection":"Home","lastSeen":"2026-12-10T10:00:00Z"}],)"
             R"("drives":[{"id":"d2","label":"Left","kind":"diskII","builtIn":false,"computerId":"c1","position":{"kind":"slot","slot":6,"drive":1,"controller":"diskII"}}],"disks":[]})"));
 
-        Assert::AreEqual (S_OK, fs.MakeDirectory (GetRunFolder ("d2")));
-
-        Assert::AreEqual (S_OK, fs.WriteAllText (GetRunFolder ("d2") + L"/r3.json",
+        Assert::AreEqual (S_OK, fs.WriteAllText (GetRunFolder ("d2") + L"/r3.cassodiag",
             R"({"version":1,"id":"r3","kind":"test","timestamp":"2026-12-10T10:00:00Z","computerId":"c1","driveId":"d2","diskId":"","status":1,"reports":[]})"));
 
-        Assert::AreEqual (S_OK, fs.WriteAllText (GetRunFolder ("d2") + L"/r4.json",
+        Assert::AreEqual (S_OK, fs.WriteAllText (GetRunFolder ("d2") + L"/r4.cassodiag",
             R"({"version":1,"id":"r4","kind":"test","timestamp":"2026-12-11T10:00:00Z","computerId":"c1","driveId":"d2","status":1,"reports":[]})"));
 
         Assert::AreEqual (S_OK, store.Load());
