@@ -607,7 +607,8 @@ HRESULT MachineStorage::ChangeHardDisk (int slot, int drive, const std::string &
         media->ReleaseRetained();
     }
 
-    if (isRetained)
+    //  For an empty drive, this notes when the image went in.
+    if (isRetained || m_diskStore.IsRetainingMedia())
     {
         hr = media->Retain (m_diskStore.GetPosition());
         CHR (hr);
@@ -862,6 +863,26 @@ std::vector<std::wstring> MachineStorage::GetImageProblems()
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  MachineStorage::MatchImage
+//
+//  An image that didn't open has no media, and its path stays in the port.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void MachineStorage::MatchImage (const BlockDeviceMedia & media, PortConfig & ioPort)
+{
+    if (media.IsAttached() || media.IsEmptyInHistory())
+    {
+        ioPort.image = media.GetPath();
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  MachineStorage::MatchHardDiskImages
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -874,20 +895,15 @@ void MachineStorage::MatchHardDiskImages()
         {
             for (size_t i = 0; card->GetSlot() == entry.slot && i < entry.ports.size() && i < (size_t) AppleScsiCard::kTargets; i++)
             {
-                const BlockDeviceMedia &  media = card->GetTarget ((int) i).GetMedia();
-
-                if (media.IsAttached())
-                {
-                    entry.ports[i].image = media.GetPath();
-                }
+                MatchImage (card->GetTarget ((int) i).GetMedia(), entry.ports[i]);
             }
         }
 
         for (ProFileCard * card : m_parts.refs.proFileCards)
         {
-            if (card->GetDrive().GetSlot() == entry.slot && !entry.ports.empty() && card->GetDrive().GetMedia().IsAttached())
+            if (card->GetDrive().GetSlot() == entry.slot && !entry.ports.empty())
             {
-                entry.ports[0].image = card->GetDrive().GetMedia().GetPath();
+                MatchImage (card->GetDrive().GetMedia(), entry.ports[0]);
             }
         }
 
@@ -895,12 +911,7 @@ void MachineStorage::MatchHardDiskImages()
         {
             for (size_t i = 0; card->GetSlot() == entry.slot && i < entry.ports.size() && card->HasDrive (i); i++)
             {
-                const BlockDeviceMedia &  media = card->GetDrive (i).GetMedia();
-
-                if (media.IsAttached())
-                {
-                    entry.ports[i].image = media.GetPath();
-                }
+                MatchImage (card->GetDrive (i).GetMedia(), entry.ports[i]);
             }
         }
     }

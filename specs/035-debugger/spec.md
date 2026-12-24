@@ -4602,6 +4602,10 @@ either again.
   a Disk II write to a flux track that has run for any number of turns.
 - **FR-465**: A machine built to draw or replay history MUST NOT attach a disk
   image file, so the running machine can attach it.
+- **FR-466**: Going back to before an image was attached to an empty hard disk
+  drive MUST empty the drive, and going forward again MUST put the image back
+  with its writes. A machine that runs on from before the attach MUST release
+  the image file.
 
 ### Key Entities
 
