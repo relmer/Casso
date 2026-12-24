@@ -493,11 +493,11 @@ void DiskLossBench::DoMachineStep (BenchStep step)
             break;
 
         case BenchStep::ProtectImage:
-            hr = rig.store.GetFlusher().SetImageWriteProtect (SharedImageRig::kSlot, SharedImageRig::kDrive, true);
+            rig.store.GetFlusher().SetImageWriteProtect (SharedImageRig::kSlot, SharedImageRig::kDrive, true, [] (HRESULT) {});
             break;
 
         case BenchStep::ProtectDrive:
-            hr = rig.store.SetUserWriteProtect (SharedImageRig::kSlot, SharedImageRig::kDrive, true);
+            rig.store.SetUserWriteProtect (SharedImageRig::kSlot, SharedImageRig::kDrive, true, [] (HRESULT) {});
             break;
 
         case BenchStep::ShutDown:

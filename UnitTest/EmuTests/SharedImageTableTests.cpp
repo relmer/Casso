@@ -551,7 +551,7 @@ public:
             }
 
             failures += DiskLossBench::JudgeRow (disk == kDsk ? L"protecting a .dsk during a sector write" : L"protecting a .nib during a sector write",
-                                                 RowMark::DefectC, problem);
+                                                 RowMark::None, problem);
         }
 
         Assert::IsTrue (failures.empty(), failures.c_str());

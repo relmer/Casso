@@ -868,6 +868,9 @@ void DiskFlusher::MergeOutcome (const FlushOutcome & from, FlushOutcome & into)
 //  A request with nothing to save is queued the same way, because its caller
 //  acts on the file in done and the save in flight has yet to complete.
 //
+//  A SAVE FOR THE USER STARTS AT THE END OF A GUEST WRITE. Half a sector can't be
+//  saved to a sector format.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 void DiskFlusher::Save (Entry & entry, FlushMoment moment, SaveDone done)
@@ -889,6 +892,19 @@ void DiskFlusher::Save (Entry & entry, FlushMoment moment, SaveDone done)
     if (isWaiting)
     {
         m_waiting[imageId].push_back (SaveRequest { moment, std::move (done), nullptr, IsUnattended() });
+    }
+    else if (step == BayStep::Wait)
+    {
+        SaveRequest  request { moment, std::move (done), nullptr, IsUnattended() };
+
+        m_writeEnds.Run (entry.slot, entry.drive, [this, imageId, request]
+        {
+            std::vector<SaveRequest>  waiting { request };
+
+
+
+            StartWaitingSaves (imageId, waiting);
+        });
     }
     else if (step == BayStep::Save || step == BayStep::SaveCopy || (step == BayStep::Fail && BayPolicy::IsClosing (moment)))
     {
@@ -1051,7 +1067,8 @@ void DiskFlusher::NoteAnswers (BaySituation & situation, const MountedImageState
 //
 //  A write open on a flux track is not in the image until it is committed, and
 //  the image is not dirty before that. A disk that isn't to be saved even when
-//  dirty, such as in a replay, has no commit here.
+//  dirty, such as in a replay, has no commit here. Nor does one whose save
+//  waits for the end of the write.
 //
 //  There is deliberately no warning here about overwriting an image whose
 //  stored checksum did not validate at load. A checksum mismatch
@@ -1072,10 +1089,11 @@ BayStep DiskFlusher::DecideSave (Entry & entry, FlushMoment moment)
         situation                = MakeSave (entry, moment);
         situation.isDirty        = true;
         situation.isOnlyInMemory = false;
+        situation.isWriting      = m_writeEnds.IsWriting (entry.slot, entry.drive);
         step                     = BayPolicy::Decide (situation);
     }
 
-    if (step != BayStep::Done)
+    if (step != BayStep::Done && step != BayStep::Wait)
     {
         entry.image->CommitPendingWrite();
 
@@ -1088,6 +1106,73 @@ BayStep DiskFlusher::DecideSave (Entry & entry, FlushMoment moment)
     }
 
     return step;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DiskFlusher::IsSaveDue
+//
+//  Whether the guest wrote to the disk after its tracks were at `generations`,
+//  or is partway through a write. A disk that is write protected is never saved,
+//  so protection waits until this is false.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DiskFlusher::IsSaveDue (const Entry & entry, const vector<uint64_t> & generations) const
+{
+    BaySituation  situation = MakeSave (entry, FlushMoment::Running);
+    BayStep       step      = BayStep::Done;
+
+
+
+    situation.isDirty   = situation.isDirty && entry.image->GetTrackGenerations() != generations;
+    situation.isWriting = m_writeEnds.IsWriting (entry.slot, entry.drive);
+    step                = BayPolicy::Decide (situation);
+
+    return step == BayStep::Wait || step == BayStep::Save || step == BayStep::SaveCopy;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DiskFlusher::SaveBeforeProtect
+//
+//  The guest can write to the disk while its save is in flight. The disk is
+//  then saved again.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DiskFlusher::SaveBeforeProtect (Entry & entry, std::function<void (HRESULT)> done)
+{
+    uint64_t          imageId     = entry.image->GetImageId();
+    vector<uint64_t>  generations = entry.image->GetTrackGenerations();
+
+
+
+    Save (entry, FlushMoment::Running, [this, imageId, generations, done] (HRESULT hr, const FlushOutcome & outcome)
+    {
+        Entry  * saved = m_bays.FindImage (imageId);
+
+
+
+        UNREFERENCED_PARAMETER (outcome);
+
+        if (SUCCEEDED (hr) && saved != nullptr && IsSaveDue (*saved, generations))
+        {
+            SaveBeforeProtect (*saved, done);
+        }
+        else
+        {
+            done (hr);
+        }
+    });
 }
 
 
@@ -2410,10 +2495,13 @@ void DiskFlusher::Flush (int slot, int drive, std::function<void (HRESULT)> done
 
 HRESULT DiskFlusher::SetImageWriteProtect (int slot, int drive, bool writeProtected)
 {
-    HRESULT             hr   = S_OK;
-    shared_ptr<IoWait>  wait = std::make_shared<IoWait>();
+    HRESULT             hr        = S_OK;
+    shared_ptr<IoWait>  wait      = std::make_shared<IoWait>();
+    bool                isWriting = m_writeEnds.IsWriting (slot, drive);
 
 
+
+    CBREx (!isWriting, HRESULT_FROM_WIN32 (ERROR_BUSY));
 
     SetImageWriteProtect (slot, drive, writeProtected, [wait] (HRESULT hrSet)
     {
@@ -2449,7 +2537,8 @@ Error:
 //  Guest writes go out FIRST, while the image accepts a save. Patching the
 //  flag byte afterwards edits a file that already has them; doing it the
 //  other way round would strand them behind the gate this call is about to
-//  close.
+//  close. This all happens after the end of a guest write, since protection
+//  would cut the write off.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -2486,10 +2575,8 @@ void DiskFlusher::SetImageWriteProtect (int slot, int drive, bool writeProtected
         imageId = entry.image->GetImageId();
         path    = entry.path;
 
-        Save (entry, FlushMoment::Running, [this, slot, drive, imageId, path, isTwoImg, writeProtected, done] (HRESULT hrSave, const FlushOutcome & outcome)
+        SaveBeforeProtect (entry, [this, slot, drive, imageId, path, isTwoImg, writeProtected, done] (HRESULT hrSave)
         {
-            UNREFERENCED_PARAMETER (outcome);
-
             if (FAILED (hrSave))
             {
                 done (hrSave);
@@ -2530,6 +2617,9 @@ Error:
 //  over the change with the flag set, and moving the identity to the patched
 //  file would hide the change from the reload, which picks it up instead.
 //
+//  A guest write during the job is not in the file, and a protected disk is
+//  never saved. The change starts over, with a save.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 void DiskFlusher::PatchWriteProtectFlag (int slot, int drive, uint64_t imageId, const string & path,
@@ -2537,20 +2627,23 @@ void DiskFlusher::PatchWriteProtectFlag (int slot, int drive, uint64_t imageId, 
 {
     struct PatchJob
     {
-        HRESULT        hr        = S_OK;
-        bool           isChanged = false;
-        ImageIdentity  recorded;
-        ImageIdentity  after;
+        HRESULT           hr        = S_OK;
+        bool              isChanged = false;
+        ImageIdentity     recorded;
+        ImageIdentity     after;
+        vector<uint64_t>  generations;
     };
 
-    shared_ptr<PatchJob>  job = std::make_shared<PatchJob>();
-    DiskFileOps           ops = m_files.GetFileOps();
+    shared_ptr<PatchJob>  job  = std::make_shared<PatchJob>();
+    DiskFileOps           ops  = m_files.GetFileOps();
+    Entry               * disk = m_bays.FindBay (slot, drive, imageId);
 
 
 
-    if (m_bays.GetBay (slot, drive).mounted && m_bays.GetBay (slot, drive).image != nullptr && m_bays.GetBay (slot, drive).image->GetImageId() == imageId)
+    if (disk != nullptr)
     {
-        job->recorded = m_bays.GetBay (slot, drive).sharedState.GetIdentity();
+        job->recorded    = disk->sharedState.GetIdentity();
+        job->generations = disk->image->GetTrackGenerations();
     }
 
     m_hooks.ioQueue->Post ([job, ops, path, isTwoImg, writeProtected]
@@ -2584,8 +2677,8 @@ void DiskFlusher::PatchWriteProtectFlag (int slot, int drive, uint64_t imageId, 
     },
     [this, job, slot, drive, imageId, path, writeProtected, done]
     {
-        Entry  & entry  = m_bays.GetBay (slot, drive);
-        bool     isSame = entry.mounted && entry.image != nullptr && entry.image->GetImageId() == imageId;
+        Entry  * entry   = m_bays.FindBay (slot, drive, imageId);
+        bool     isAgain = false;
 
 
 
@@ -2593,21 +2686,33 @@ void DiskFlusher::PatchWriteProtectFlag (int slot, int drive, uint64_t imageId, 
         {
             EhmNotifyUser (DiskStoreMessages::FormatFlushLossMessage (path, job->hr).c_str());
         }
-        else if (SUCCEEDED (job->hr) && isSame)
+        else if (SUCCEEDED (job->hr) && entry != nullptr)
         {
-            entry.image->SetImageWriteProtected (writeProtected);
-            m_bays.MarkStatusChanged();
+            isAgain = writeProtected && IsSaveDue (*entry, job->generations);
 
-            if (entry.sharedState.GetIdentity().recorded)
+            if (entry->sharedState.GetIdentity().recorded)
             {
-                entry.sharedState.SetIdentity (job->after);
+                entry->sharedState.SetIdentity (job->after);
             }
+        }
 
+        if (SUCCEEDED (job->hr) && entry != nullptr && !isAgain)
+        {
+            entry->image->SetImageWriteProtected (writeProtected);
+            m_bays.MarkStatusChanged();
             m_bays.NotifyMediaChanged();
         }
 
-        ResumeSaves  (imageId);
-        done (job->hr);
+        ResumeSaves (imageId);
+
+        if (isAgain)
+        {
+            SetImageWriteProtect (slot, drive, writeProtected, done);
+        }
+        else
+        {
+            done (job->hr);
+        }
     });
 }
 

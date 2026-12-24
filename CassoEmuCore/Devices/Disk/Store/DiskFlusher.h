@@ -178,6 +178,11 @@ public:
     //  save, so its done runs after the save in flight.
     void     Save                 (Entry & entry, FlushMoment moment, SaveDone done);
 
+    //  Saves the bay's disk for the user before write protection, until the file
+    //  has every guest write and the guest is not partway through one. The bay
+    //  must have a disk.
+    void     SaveBeforeProtect    (Entry & entry, std::function<void (HRESULT)> done);
+
     //  Saves of a disk are deferred from DeferSaves to ResumeSaves, while other
     //  file work commits the disk's file. Called from a save's done, or with no
     //  save of the disk in flight. A save started before the work's
@@ -410,6 +415,7 @@ private:
     BaySituation   MakeSave            (const Entry & entry, FlushMoment moment) const;
     void           NoteAnswers         (BaySituation & situation, const MountedImageState & state) const;
     BayStep        DecideSave          (Entry & entry, FlushMoment moment);
+    bool           IsSaveDue           (const Entry & entry, const vector<uint64_t> & generations) const;
     bool           IsAutomaticSaveDue  () const;
     static bool    IsFileReadOnly      (const Entry & entry);
 

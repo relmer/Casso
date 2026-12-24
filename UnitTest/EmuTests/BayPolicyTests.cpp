@@ -208,6 +208,8 @@ public:
         const auto  behind    = [] (BaySituation & s) { s.isDirty = true; s.isBehindLive = true; };
         const auto  lateIdle  = [] (BaySituation & s) { s.isDirty = true; s.isBehindLive = true; s.isAutomatic = true; };
         const auto  held      = [] (BaySituation & s) { s.isDirty = true; s.isFlushHeld = true; };
+        const auto  writing   = [] (BaySituation & s) { s.isWriting = true; };
+        const auto  midSector = [] (BaySituation & s) { s.isDirty = true; s.isWriting = true; };
         const auto  heldIdle  = [] (BaySituation & s) { s.isDirty = true; s.isFlushHeld = true; s.isAutomatic = true; };
 
         struct Row
@@ -258,6 +260,9 @@ public:
             { L"flushes on hold, all held writes",    kIdle,    held,                   BayStep::Save },
             { L"flushes on hold, explicit",           kRunning, held,                   BayStep::Save },
             { L"flushes on hold, eject",              kEject,   held,                   BayStep::Save },
+            { L"in a guest write, explicit",          kRunning, midSector,              Wait         },
+            { L"in the first guest write, explicit",  kRunning, writing,                Wait         },
+            { L"in a guest write, eject",             kEject,   midSector,              BayStep::Save },
         };
 
 

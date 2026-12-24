@@ -211,6 +211,9 @@ BayStep BayPolicy::DecideOnSave (const BaySituation & situation)
 //
 //  A client's close in place can't write a copy.
 //
+//  An explicit save waits for the end of a guest write, with nothing to save
+//  yet too: write protection follows it, and would cut the write off.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 BayStep BayPolicy::DecideBeforeSave (const BaySituation & situation)
@@ -231,6 +234,10 @@ BayStep BayPolicy::DecideBeforeSave (const BaySituation & situation)
     if (situation.isReplaying || isPast || isHeld || isOlder)
     {
         step = BayStep::Done;
+    }
+    else if (isExplicit && situation.isWriting)
+    {
+        step = BayStep::Wait;
     }
     else if (situation.isScratch)
     {

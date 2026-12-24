@@ -730,6 +730,9 @@ BayStatus DiskImageStore::GetBayStatus (int slot, int drive) const
 //  never saved, so protecting saves the disk first, at Running, as an
 //  explicit save, which writes under the flush hold too.
 //
+//  This fails partway through a guest write, since the write can't end before
+//  the call returns.
+//
 //  AFTER A FAILED SAVE THE DISK IS WRITABLE, with its writes. The media change
 //  it reports makes the boundary keyframe at this position record the drive
 //  unprotected, so a replay of the journaled protect ends as the live machine
@@ -739,11 +742,14 @@ BayStatus DiskImageStore::GetBayStatus (int slot, int drive) const
 
 HRESULT DiskImageStore::SetUserWriteProtect (int slot, int drive, bool isProtected)
 {
-    HRESULT              hr     = S_OK;
-    shared_ptr<bool>     isDone = std::make_shared<bool> (false);
-    shared_ptr<HRESULT>  result = std::make_shared<HRESULT> (S_OK);
+    HRESULT              hr        = S_OK;
+    shared_ptr<bool>     isDone    = std::make_shared<bool> (false);
+    shared_ptr<HRESULT>  result    = std::make_shared<HRESULT> (S_OK);
+    bool                 isWriting = isProtected && m_writeEnds.IsWriting (slot, drive);
 
 
+
+    CBREx (!isWriting, HRESULT_FROM_WIN32 (ERROR_BUSY));
 
     SetUserWriteProtect (slot, drive, isProtected, [isDone, result] (HRESULT hrSet)
     {
@@ -769,8 +775,8 @@ Error:
 //
 //  SetUserWriteProtect, through the I/O queue
 //
-//  The protect's save runs on the I/O queue, and the flag is set in its
-//  completion, when the save succeeded.
+//  The protect's save runs on the I/O queue, after the end of a guest write,
+//  and the flag is set in its completion, when the save succeeded.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -791,10 +797,8 @@ void DiskImageStore::SetUserWriteProtect (int slot, int drive, bool isProtected,
 
     if (isProtected)
     {
-        m_flusher.Save (m_bays.GetBay (slot, drive), FlushMoment::Running, [this, slot, drive, done] (HRESULT hrSave, const FlushOutcome & outcome)
+        m_flusher.SaveBeforeProtect (m_bays.GetBay (slot, drive), [this, slot, drive, done] (HRESULT hrSave)
         {
-            UNREFERENCED_PARAMETER (outcome);
-
             if (FAILED (hrSave))
             {
                 m_bays.NotifyMediaChanged();

@@ -162,8 +162,8 @@ struct BaySituation
     //  An automatic save: the motor stopped, or a reset.
     bool                  isAutomatic      = false;
 
-    //  The guest is partway through a write to the disk. A change to its file
-    //  and an answer wait for the end of it.
+    //  The guest is partway through a write to the disk. A change to its file,
+    //  an answer and an explicit save wait for the end of it.
     bool                  isWriting        = false;
 
     //  The file can change under this event: a save of the disk is in flight,
@@ -189,7 +189,8 @@ enum class BayStep
     //  Nothing. The disk stays in the drive.
     Done,
 
-    //  Nothing yet. The change stays pending, and an answer runs later.
+    //  Nothing yet. The change stays pending, and an answer or a save runs
+    //  later.
     Wait,
 
     //  Save the disk to its file.
