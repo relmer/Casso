@@ -286,7 +286,7 @@ HRESULT FullSendDiskSend::ReadBlockDisk (Sending & disk)
     if (skipped != 0)
     {
         m_context.status.SkipBlocks (disk.drive, skipped);
-        m_context.Report (std::format ("Reading only the blocks in use on the disk in drive {}: {} of {}.", disk.drive, device->blocks - (uint32_t) skipped, device->blocks), disk.drive);
+        m_context.Report (std::format ("Reading in-use blocks on the disk in drive {}: {} of {}.", disk.drive, device->blocks - (uint32_t) skipped, device->blocks), disk.drive);
     }
 
     hr = ReadBlockRuns (disk, used, 0, hasDisk);

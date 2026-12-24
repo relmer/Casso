@@ -215,7 +215,7 @@ public:
         Assert::IsTrue (used.size() > FullSendDrive::kBootBlocks && used.size() < kBlocks / 10, L"a mostly empty disk");
         Assert::IsTrue (rig.link.blocksRead == used, L"the blocks in use are read, and no other");
         Assert::IsTrue (GetSaved (rig) == ZeroFree (disk, used), L"the image has each block in use, and zeros for the rest");
-        Assert::IsTrue (HasReport (rig, std::format ("Reading only the blocks in use on the disk in drive 3: {} of 1600.", used.size())));
+        Assert::IsTrue (HasReport (rig, std::format ("Reading in-use blocks on the disk in drive 3: {} of 1600.", used.size())));
         Assert::IsFalse (HasReport (rig, "Reading the rest"));
 
         AssertProgressIsOverTheReads (rig, (uint32_t) used.size());
@@ -383,7 +383,7 @@ public:
         Assert::AreEqual ((size_t) kBlocks - 1, rig.link.blocksRead.size());
         Assert::IsTrue (GetSaved (rig) == expected);
         Assert::AreEqual (std::to_string (bad), session->GetManifest().GetRows()[0].badBlocks);
-        Assert::AreEqual (bad != kBitmap, HasReport (rig, "Reading only"), L"without the bitmap, no block is known to be free");
+        Assert::AreEqual (bad != kBitmap, HasReport (rig, "Reading in-use blocks"), L"without the bitmap, no block is known to be free");
     }
 
     //  The disk stays in its drive after an image that didn't boot, and Space
