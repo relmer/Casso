@@ -330,6 +330,52 @@ namespace RewoundDiskFileTests
         }
 
 
+        //  A replay doesn't match a keyframe, so history ends at the one before
+        //  it and the machine is live there.
+        static void RunABadReplay (Rig & rig)
+        {
+            constexpr Word  kPoked = 0x0900;
+            size_t          cuts   = rig.GetCutCount();
+
+
+
+            rig.shell->GetMachine().GetRunner().StepOne();
+            rig.shell->GetMachine().GetMemoryBus().WriteByte (kPoked, 0x5A);
+
+            while (rig.shell->GetHistory().IsBehindLive())
+            {
+                rig.shell->GetMachine().GetRunner().StepOne();
+            }
+
+            Assert::AreEqual (cuts + 1, rig.GetCutCount(), L"a keyframe didn't match");
+        }
+
+
+        //  The disk has its file's contents where history ends, so the guest's
+        //  next write goes to the file.
+        static void AssertABadReplayWritesADiskThatMatches (Drive kind)
+        {
+            Rig       rig   (kind, kOldMark);
+            uint64_t  early = 0;
+
+
+
+            rig.Run   (1);
+            rig.Write (kFirstWrite, true);
+            rig.Run   (kFrames);
+            early = rig.GetPosition();
+            rig.Run   (kFrames);
+
+            rig.Seek      (early);
+            RunABadReplay (rig);
+            Assert::AreEqual (kFirstWrite, rig.ReadDisk());
+
+            rig.Run   (1);
+            rig.Write (kLaterWrite, true);
+            Assert::AreEqual (kLaterWrite, rig.ReadFile (rig.GetPath()));
+        }
+
+
         //  The state is of the live end, and the disk goes on its file.
         static void AssertALoadOfTheLiveStateHasTheWrite (Drive kind)
         {
@@ -561,6 +607,30 @@ namespace RewoundDiskFileTests
         TEST_METHOD (EachSaveBehindLiveWritesTheLiveWozDisk)
         {
             AssertSavesWriteTheLiveDisk (Drive::Woz35);
+        }
+
+
+        TEST_METHOD (ABadReplayLeavesAMatchingHardDiskOnItsFile)
+        {
+            AssertABadReplayWritesADiskThatMatches (Drive::HardDisk);
+        }
+
+
+        TEST_METHOD (ABadReplayLeavesAMatching35InchDiskOnItsFile)
+        {
+            AssertABadReplayWritesADiskThatMatches (Drive::Floppy35);
+        }
+
+
+        TEST_METHOD (ABadReplayLeavesAMatchingWozDiskOnItsFile)
+        {
+            AssertABadReplayWritesADiskThatMatches (Drive::Woz35);
+        }
+
+
+        TEST_METHOD (ABadReplayLeavesAMatching525InchDiskOnItsFile)
+        {
+            AssertABadReplayWritesADiskThatMatches (Drive::Floppy525);
         }
 
 
