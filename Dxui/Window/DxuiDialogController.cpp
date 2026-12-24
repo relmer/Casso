@@ -5,6 +5,7 @@
 #include "Core/DxuiEvents.h"
 #include "Core/DxuiPanel.h"
 #include "Widgets/DxuiButton.h"
+#include "Widgets/DxuiCheckbox.h"
 #include "Widgets/DxuiInfoTip.h"
 #include "Window/IDxuiDialogHost.h"
 
@@ -143,12 +144,13 @@ void DxuiDialogController::Deactivate()
 //  Dialog key routing (modal or modeless): Tab / Shift+Tab move focus;
 //  Escape fires the IDCANCEL button (or resolves IDCANCEL directly);
 //  Enter lets the focused control claim it first, else fires the default
-//  button; any other key routes to the focused control. Returns true when
-//  the key was consumed.
+//  button; Alt and an access key presses its control; any other key routes
+//  to the focused control. AltGr is Ctrl and Alt, and types a character, so
+//  it is never an access key. Returns true when the key was consumed.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-bool DxuiDialogController::HandleKey (WPARAM vk, bool shift, bool ctrl)
+bool DxuiDialogController::HandleKey (WPARAM vk, bool shift, bool ctrl, bool alt)
 {
     bool  isHandled = false;
 
@@ -204,7 +206,7 @@ bool DxuiDialogController::HandleKey (WPARAM vk, bool shift, bool ctrl)
                 m_focus.GetFocusedControl()->SetFocusCueVisible (true);
             }
 
-            isHandled = RouteKeyToFocused (vk, shift);
+            isHandled = (alt && !ctrl && PressAccessKey (vk)) || RouteKeyToFocused (vk, shift);
             break;
     }
 
@@ -217,6 +219,52 @@ bool DxuiDialogController::HandleKey (WPARAM vk, bool shift, bool ctrl)
     }
 
     return isHandled;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DxuiDialogController::PressAccessKey
+//
+//  The tab order is rebuilt first, since the control can have been enabled
+//  after the last rebuild. A button and a check box act on Space, as they do
+//  with the focus.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DxuiDialogController::PressAccessKey (WPARAM vk)
+{
+    IDxuiControl  * target = nullptr;
+    DxuiKeyEvent    press;
+
+
+
+    for (const auto & [key, control] : m_accessKeys)
+    {
+        if (target == nullptr && key == vk && control != nullptr && control->IsVisible() && control->IsEnabled())
+        {
+            target = control;
+        }
+    }
+
+    if (target != nullptr)
+    {
+        m_focus.Rebuild();
+        m_focus.SetFocused (target);
+
+        if (dynamic_cast<DxuiButton *> (target) != nullptr || dynamic_cast<DxuiCheckbox *> (target) != nullptr)
+        {
+            press.kind = DxuiKeyEventKind::Down;
+            press.vk   = VK_SPACE;
+
+            target->OnKey (press);
+        }
+    }
+
+    return target != nullptr;
 }
 
 

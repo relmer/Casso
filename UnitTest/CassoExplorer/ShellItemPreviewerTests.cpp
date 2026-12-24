@@ -37,7 +37,7 @@ public:
             catalogs.push_back (imagePath);
         }
 
-        void  PreviewEntry (const std::wstring &, const std::string &, const FileEntry &, VolumeKind, std::span<const Byte> = {}, std::span<const std::vector<Byte>> = {}) override
+        void  PreviewEntry (const std::wstring &, const std::string &, const FileEntry &, VolumeKind) override
         {
             entries++;
         }

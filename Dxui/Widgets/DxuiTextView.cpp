@@ -30,6 +30,40 @@ void DxuiTextView::SetRows (std::vector<Row> rows)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  DxuiTextView::SetPicture
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DxuiTextView::SetPicture (int row, std::shared_ptr<const Picture> picture)
+{
+    std::shared_ptr<const Picture>  before;
+    bool                            isRow      = row >= 0 && row < (int) m_layout.GetRows().size();
+    bool                            isSameSize = false;
+
+
+
+    if (!isRow)
+    {
+        return;
+    }
+
+    before     = m_layout.GetRows()[(size_t) row].picture;
+    isSameSize = before != nullptr && picture != nullptr && before->width == picture->width && before->height == picture->height;
+
+    m_layout.SetPicture (row, std::move (picture));
+
+    if (!isSameSize)
+    {
+        Rebuild();
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  DxuiTextView::SetProportional
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -393,6 +427,21 @@ bool DxuiTextView::DoColumnsFit() const
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  DxuiTextView::DoLongRowsFit
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DxuiTextView::DoLongRowsFit() const
+{
+    return m_layout.DoLongRowsFit ((float) GetTextColumns (m_scroll.IsScrollbarVisible()) * m_layout.GetCellAdvance());
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  DxuiTextView::OnMouse
 //
 //  The wheel and a press on a scrollbar scroll, the wheel and a drag on a
@@ -538,6 +587,66 @@ int DxuiTextView::GetLinkRowAt (POINT point) const
     pos = m_selection.HitTest (point);
 
     return (pos.row >= 0 && pos.row < (int) m_layout.GetRows().size() && m_layout.GetRows()[(size_t) pos.row].link) ? pos.row : -1;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DxuiTextView::GetTipAt
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring DxuiTextView::GetTipAt (POINT point, RECT & outSpan) const
+{
+    POINT         origin = GetTextOrigin();
+    int           lineH  = m_layout.GetCellHeightPx();
+    int           index  = (lineH > 0 && point.y >= origin.y) ? m_scroll.GetTopLine() + (point.y - origin.y) / lineH : -1;
+    std::wstring  tip;
+
+
+
+    if (!PtInRect (&m_boundsDip, point) || index < 0 || index >= m_layout.GetLineCount())
+    {
+        return tip;
+    }
+
+    const DxuiTextLayout::Line &  line = m_layout.GetLines()[(size_t) index];
+    const Row &                   row  = m_layout.GetRows()[(size_t) line.row];
+    float                         left = (float) origin.x - (float) m_scroll.GetLeftColumn() * m_layout.GetCellAdvance()
+                                       + m_layout.GetLineShift (index, GetTextColumns (m_scroll.IsScrollbarVisible()));
+
+    for (const DxuiTextLayout::Span & span : row.spans)
+    {
+        bool   isLast = span.cell == (int) row.cells.size() - 1;
+        int    first  = isLast ? line.start : 0;
+        int    end    = isLast ? line.start + line.length : span.start + span.length;
+        int    from   = (std::max) (first, span.start);
+        int    to     = (std::min) (end, span.start + span.length);
+        float  x      = left + m_layout.GetCellX (row, span.cell);
+        RECT   drawn  = {};
+
+        if (span.tip.empty() || from >= to || (!isLast && !line.first))
+        {
+            continue;
+        }
+
+        drawn.left   = (LONG) (x + m_layout.GetCharsPx (line.row, span.cell, first, from));
+        drawn.right  = (LONG) (x + m_layout.GetCharsPx (line.row, span.cell, first, to));
+        drawn.top    = origin.y + (index - m_scroll.GetTopLine()) * lineH;
+        drawn.bottom = drawn.top + lineH;
+
+        if (PtInRect (&drawn, point))
+        {
+            tip     = span.tip;
+            outSpan = drawn;
+            break;
+        }
+    }
+
+    return tip;
 }
 
 

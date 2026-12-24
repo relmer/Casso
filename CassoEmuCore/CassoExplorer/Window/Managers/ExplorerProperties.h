@@ -30,6 +30,7 @@ public:
     void         ShowHostAppleProperties (const std::wstring & path);
     void         ShowWozProperties       (const std::wstring & path, int tab);
     void         ShowTrackstarProperties (const std::wstring & path);
+    void         ShowWizardryCharacters  ();
     void         ShowLocationProperties  (const Location & location);
     void         ShowHostProperties      (const std::wstring & path);
     void         ShowHostProperties      (const std::vector<std::wstring> & paths);

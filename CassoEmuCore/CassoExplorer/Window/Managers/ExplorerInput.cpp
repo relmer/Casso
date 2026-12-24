@@ -238,7 +238,7 @@ std::vector<FocusStop> ExplorerInput::BuildFocusStops() const
         enabled.push_back (m_context.commandManager.IsToolbarEntryAvailable (i));
     }
 
-    for (int id : CassoExplorerCommands::GetPreviewToolbarCommandIds (m_context.preview.GetBarMode(), m_context.preview.IsExpanded()))
+    for (int id : m_context.preview.GetBarCommandIds())
     {
         previewEnabled.push_back (m_context.commandManager.IsEnabled (id));
     }
@@ -341,7 +341,7 @@ void ExplorerInput::StepToolbarFocus (bool preview, bool forward)
 
     if (preview)
     {
-        ids = CassoExplorerCommands::GetPreviewToolbarCommandIds (m_context.preview.GetBarMode(), m_context.preview.IsExpanded());
+        ids = m_context.preview.GetBarCommandIds();
     }
     else
     {
@@ -533,7 +533,7 @@ bool ExplorerInput::HandleMouse (const DxuiMouseEvent & ev)
 
     m_context.treePane.UpdateLabelTip (ev);
     m_context.preview.GetListing().UpdateValueTipAt (ev);
-    m_context.preview.GetText().UpdatePictureTipAt (ev);
+    m_context.preview.GetText().UpdateTipAt (ev);
 
     //  A five-button mouse's back and forward buttons move through the tab's
     //  history wherever the pointer is, as in Explorer.

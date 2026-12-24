@@ -78,6 +78,25 @@ public:
     }
 
 
+    //  The party's line and the levels' headings after the roster aren't rows.
+    TEST_METHOD (Find_AWizardryPartyInTheMaze_ListsOnlyCharacters)
+    {
+        std::vector<Byte>         scenario = WizardryScenarioBuilder::MakeScenario();
+        size_t                    record   = WizardryScenarioBuilder::kCharacterBlock * WizardryScenario::kBlockBytes;
+        std::vector<std::string>  rows;
+
+
+
+        WizardryScenarioBuilder::PutWord (scenario, record + 32,  1);
+        WizardryScenarioBuilder::PutWord (scenario, record + 200, 1);
+        WizardryScenarioBuilder::PutWord (scenario, record + 204, 1);
+
+        Assert::IsTrue   (SaveSummary::Find (MakeDisk (scenario), rows));
+        Assert::AreEqual ((size_t) 3, rows.size());
+        Assert::AreEqual (std::string ("GANDALF     L13 Elf Mage, Evil"), rows[2]);
+    }
+
+
     //  A Wizardry scenario disk whose roster is empty is the row "No
     //  characters.", in place of the screen the disk stops at when booted.
     TEST_METHOD (Find_AnEmptyWizardryRoster_SaysItHasNoCharacters)

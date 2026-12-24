@@ -4255,6 +4255,8 @@ it was.
   to the file: its default view first, marked "(default)", then the other
   conversions the file's type and contents allow, text and hex, and its
   resource fork when it has one. Each file MUST open in its default view.
+  A preview with no other views, such as a disk's saved game, MUST NOT have
+  View as on its toolbar.
 
 **A2Pico cards**
 

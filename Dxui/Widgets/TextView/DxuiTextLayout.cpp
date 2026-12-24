@@ -361,7 +361,8 @@ void DxuiTextLayout::BuildLines (int columns, float pxPerDip)
 //  DxuiTextLayout::BuildProportionalLines
 //
 //  As BuildLines, by the measured width of the characters rather than their
-//  count.
+//  count. The spaces at a break all end the line, so the next line starts
+//  with a word.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -375,6 +376,7 @@ void DxuiTextLayout::BuildProportionalLines (float widthPx, float pxPerDip)
         int                   cell   = (int) row.cells.size() - 1;
         std::wstring          last   = row.cells.empty() ? std::wstring() : row.cells.back();
         float                 avail  = (std::max) (m_cellAdvance, widthPx - GetCellX (row, cell));
+        float                 indent = GetCharsPx (r, cell, 0, row.wrapIndent);
         int                   length = (int) last.size();
         int                   pos    = 0;
         bool                  first  = true;
@@ -392,9 +394,10 @@ void DxuiTextLayout::BuildProportionalLines (float widthPx, float pxPerDip)
         do
         {
             int     take  = 1;
+            float   room  = first ? avail : (std::max) (m_cellAdvance, avail - indent);
             size_t  space = std::wstring::npos;
 
-            while (pos + take < length && GetCharsPx (r, cell, pos, pos + take + 1) <= avail)
+            while (pos + take < length && GetCharsPx (r, cell, pos, pos + take + 1) <= room)
             {
                 take++;
             }
@@ -405,6 +408,11 @@ void DxuiTextLayout::BuildProportionalLines (float widthPx, float pxPerDip)
             {
                 space = last.rfind (L' ', (size_t) (pos + take - 1));
                 take  = (space != std::wstring::npos && (int) space >= pos) ? (int) space + 1 - pos : take;
+
+                while (space != std::wstring::npos && pos + take < length && last[(size_t) (pos + take)] == L' ')
+                {
+                    take++;
+                }
             }
 
             m_lines.push_back (Line { r, pos, (std::max) (take, 0), first });
@@ -611,8 +619,8 @@ int DxuiTextLayout::GetContentColumns() const
 //
 //  Whether every row of more than one cell fits a width with each cell at
 //  its natural width. A row's last cell starts past the columns before it,
-//  and its natural width is its last character's place. True before the
-//  text is measured.
+//  and its natural width is its last character's place. A row with canWrap
+//  isn't checked. True before the text is measured.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -622,15 +630,65 @@ bool DxuiTextLayout::DoColumnsFit (float widthPx) const
 
 
 
-    for (size_t r = 0; fits && r < m_rows.size() && r < m_charX.size(); r++)
+    for (size_t r = 0; fits && r < m_rows.size(); r++)
     {
-        const Row &  row  = m_rows[r];
-        int          last = (int) row.cells.size() - 1;
+        fits = m_rows[r].canWrap || m_rows[r].cells.size() < 2 || DoesRowFit (r, widthPx);
+    }
 
-        if (last > 0 && (size_t) last < m_charX[r].size() && !m_charX[r][(size_t) last].empty())
-        {
-            fits = GetCellX (row, last) + m_charX[r][(size_t) last].back() <= widthPx;
-        }
+    return fits;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DxuiTextLayout::DoLongRowsFit
+//
+//  Whether every row with a shorter form fits a width on one line. True
+//  before the text is measured.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DxuiTextLayout::DoLongRowsFit (float widthPx) const
+{
+    bool  fits = true;
+
+
+
+    for (size_t r = 0; fits && r < m_rows.size(); r++)
+    {
+        fits = !m_rows[r].hasShort || DoesRowFit (r, widthPx);
+    }
+
+    return fits;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DxuiTextLayout::DoesRowFit
+//
+//  Whether a row fits a width with each cell at its natural width. True
+//  before the text is measured.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DxuiTextLayout::DoesRowFit (size_t index, float widthPx) const
+{
+    const Row &  row  = m_rows[index];
+    int          last = (int) row.cells.size() - 1;
+    bool         fits = true;
+
+
+
+    if (last >= 0 && index < m_charX.size() && (size_t) last < m_charX[index].size() && !m_charX[index][(size_t) last].empty())
+    {
+        fits = GetCellX (row, last) + m_charX[index][(size_t) last].back() <= widthPx;
     }
 
     return fits;
@@ -664,7 +722,12 @@ float DxuiTextLayout::GetLineShift (int lineIndex, int textColumns) const
     const Line &  line = m_lines[(size_t) lineIndex];
     const Row &   row  = m_rows[(size_t) line.row];
 
-    if (!line.first && !m_proportional && row.wrapIndent > 0)
+    if (!line.first && m_proportional && row.wrapIndent > 0)
+    {
+        return GetCharsPx (line.row, (int) row.cells.size() - 1, 0, row.wrapIndent);
+    }
+
+    if (!line.first && row.wrapIndent > 0)
     {
         int  avail = textColumns - GetCellStart (row, (int) row.cells.size() - 1);
 

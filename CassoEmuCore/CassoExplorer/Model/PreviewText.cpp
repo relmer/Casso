@@ -165,14 +165,14 @@ void PreviewText::AddLegendRows (const std::vector<Run> & entries, const SourceS
 //  PreviewText::BuildDocumentRows
 //
 //  A row for each paragraph, aligned as it is, a span for each styled or
-//  colored run, and a paragraph with a picture a row of the picture. A tab
-//  in a run starts the row's next cell, so the cells line up in columns,
+//  colored run, and a paragraph with a picture, or the space for one, a row of
+//  the picture. A tab in a run starts the row's next cell, so the cells line up in columns,
 //  and a paragraph with a rule has a line under its row.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 std::vector<DxuiTextView::Row> PreviewText::BuildDocumentRows (const std::vector<Paragraph> & paragraphs, const SourceSyntax::Colors & colors,
-                                                               TableForm form, std::vector<int> * outRowParagraph, int legendColumns)
+                                                               TableForm form, std::vector<int> * outRowParagraph, int legendColumns, bool isShort)
 {
     std::vector<DxuiTextView::Row>  rows;
     size_t                          lastMap = paragraphs.size();
@@ -181,7 +181,7 @@ std::vector<DxuiTextView::Row> PreviewText::BuildDocumentRows (const std::vector
 
     for (size_t index = 0; index < paragraphs.size(); index++)
     {
-        lastMap = (paragraphs[index].canZoom && !paragraphs[index].picture.empty()) ? index : lastMap;
+        lastMap = (paragraphs[index].canZoom && HasPictureRow (paragraphs[index])) ? index : lastMap;
     }
 
     for (size_t index = 0; index < paragraphs.size(); index++)
@@ -203,7 +203,7 @@ std::vector<DxuiTextView::Row> PreviewText::BuildDocumentRows (const std::vector
 
         if (paragraph.table != nullptr)
         {
-            AddTableRows (*paragraph.table, colors, form, rows);
+            AddTableRows (*paragraph.table, colors, form, isShort, rows);
 
             if (outRowParagraph != nullptr)
             {
@@ -217,21 +217,10 @@ std::vector<DxuiTextView::Row> PreviewText::BuildDocumentRows (const std::vector
                       : (paragraph.alignment == Alignment::Right)  ? DxuiTextHAlign::Right
                                                                    : DxuiTextHAlign::Left;
         row.rule      = paragraph.hasRule;
+        row.picture   = MakePicture (paragraph);
+        row.hasShort  = !paragraph.shortRuns.empty();
 
-        if (!paragraph.picture.empty())
-        {
-            auto  picture = std::make_shared<DxuiTextView::Picture>();
-
-            picture->bgra   = paragraph.picture;
-            picture->width  = paragraph.width;
-            picture->height = paragraph.height;
-            picture->pingX  = paragraph.pingX;
-            picture->pingY  = paragraph.pingY;
-            picture->zoom   = paragraph.canZoom;
-            row.picture     = picture;
-        }
-
-        for (const Run & run : paragraph.runs)
+        for (const Run & run : (isShort && row.hasShort) ? paragraph.shortRuns : paragraph.runs)
         {
             uint32_t      argb = GetRunColor (run.color, colors);
             std::wstring  text = run.text;
@@ -276,6 +265,37 @@ std::vector<DxuiTextView::Row> PreviewText::BuildDocumentRows (const std::vector
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  PreviewText::MakePicture
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::shared_ptr<const DxuiTextView::Picture> PreviewText::MakePicture (const Paragraph & paragraph)
+{
+    std::shared_ptr<DxuiTextView::Picture>  picture;
+
+
+
+    if (HasPictureRow (paragraph))
+    {
+        picture = std::make_shared<DxuiTextView::Picture>();
+
+        picture->bgra   = paragraph.picture;
+        picture->width  = paragraph.width;
+        picture->height = paragraph.height;
+        picture->pingX  = paragraph.pingX;
+        picture->pingY  = paragraph.pingY;
+        picture->zoom   = paragraph.canZoom;
+    }
+
+    return picture;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  PreviewText::AddTableRows
 //
 //  The title in bold first. As a table, a heading row in bold and a row a
@@ -286,7 +306,7 @@ std::vector<DxuiTextView::Row> PreviewText::BuildDocumentRows (const std::vector
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void PreviewText::AddTableRows (const RecordTable & table, const SourceSyntax::Colors & colors, TableForm form, std::vector<DxuiTextView::Row> & ioRows)
+void PreviewText::AddTableRows (const RecordTable & table, const SourceSyntax::Colors & colors, TableForm form, bool isShort, std::vector<DxuiTextView::Row> & ioRows)
 {
     auto  untitled = std::make_shared<RecordTable> (table);
     bool  wide     = form == TableForm::Table;
@@ -309,14 +329,31 @@ void PreviewText::AddTableRows (const RecordTable & table, const SourceSyntax::C
 
     if (form == TableForm::TwoFields || form == TableForm::ThreeFields || form == TableForm::FourFields)
     {
-        AddFieldRows (table, colors, (int) form - (int) TableForm::TwoFields + 2, ioRows);
+        AddFieldRows (table, colors, (int) form - (int) TableForm::TwoFields + 2, isShort, ioRows);
         return;
     }
 
     if (!wide)
     {
         std::vector<Paragraph>          cards = FlattenRecordTables ({ Paragraph { .table = untitled } });
-        std::vector<DxuiTextView::Row>  rows  = BuildDocumentRows (cards, colors);
+        std::vector<DxuiTextView::Row>  rows;
+
+        //  A no-break space after each label, so a line never ends between a
+        //  label and its value.
+        for (Paragraph & card : cards)
+        {
+            for (size_t r = 0; r + 1 < card.runs.size(); r++)
+            {
+                Run &  label = card.runs[r];
+
+                if (label.color == RunColor::Muted && !label.italic && label.text.ends_with (L' '))
+                {
+                    label.text.back() = s_kchNoBreakSpace;
+                }
+            }
+        }
+
+        rows = BuildDocumentRows (cards, colors, TableForm::Cards, nullptr, 0, isShort);
 
         ioRows.insert (ioRows.end(), rows.begin(), rows.end());
         return;
@@ -344,9 +381,18 @@ void PreviewText::AddTableRows (const RecordTable & table, const SourceSyntax::C
 
     for (size_t i = 0; i < table.records.size(); i++)
     {
-        const RecordTable::Record &     record  = table.records[i];
+        RecordTable::Record             record  = table.records[i];
         DxuiTextView::Row               row;
-        std::vector<DxuiTextView::Row>  details = BuildDocumentRows (record.details, colors);
+        std::vector<DxuiTextView::Row>  details;
+
+        for (Paragraph & detail : record.details)
+        {
+            detail.runs.erase (detail.runs.begin(), detail.runs.begin() + (std::min) ((size_t) detail.cellRuns, detail.runs.size()));
+        }
+
+        std::erase_if (record.details, [] (const Paragraph & detail) { return detail.cellRuns > 0 && detail.runs.empty(); });
+
+        details = BuildRecordDetailRows (record, colors, L"", isShort);
 
         if (i > 0 && hasDetails)
         {
@@ -370,17 +416,57 @@ void PreviewText::AddTableRows (const RecordTable & table, const SourceSyntax::C
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  PreviewText::AddFieldRows
+//  PreviewText::BuildRecordDetailRows
 //
-//  Each record's first cell on a line, then its other cells as fields, a
-//  heading in the muted color and the cell after it, perLine to a line in
-//  columns, then its details. A blank line between records.
+//  A detail's label has the indent before it and after it, as a field in
+//  AddFieldRows has. A long value wraps under its first character, so it
+//  doesn't make the table too wide for the view.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void PreviewText::AddFieldRows (const RecordTable & table, const SourceSyntax::Colors & colors, int perLine, std::vector<DxuiTextView::Row> & ioRows)
+std::vector<DxuiTextView::Row> PreviewText::BuildRecordDetailRows (const RecordTable::Record & record, const SourceSyntax::Colors & colors, const std::wstring & indent, bool isShort)
 {
-    uint32_t  muted = GetRunColor (RunColor::Muted, colors);
+    std::vector<DxuiTextView::Row>  rows = BuildDocumentRows (record.details, colors, TableForm::Cards, nullptr, 0, isShort);
+
+
+
+    for (DxuiTextView::Row & row : rows)
+    {
+        row.canWrap = true;
+
+        for (DxuiTextView::Span & span : row.spans)
+        {
+            span.start += (span.cell == 0) ? (int) indent.size() : 0;
+        }
+
+        row.wrapIndent = (row.cells.size() == 1) ? (int) indent.size() : row.wrapIndent;
+        row.cells[0]   = indent + row.cells[0] + ((row.cells.size() > 1) ? indent : std::wstring());
+    }
+
+    return rows;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  PreviewText::AddFieldRows
+//
+//  Each record's heading, or without one its first cell, on a line. Then its
+//  other cells that aren't in notInFields as fields, a heading in the muted
+//  color and the cell after it, perLine to a line in columns, then its
+//  details, with a blank line before the next record. The spaces between two
+//  fields end the first, so the second starts its column and a detail's value
+//  lines up with it.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void PreviewText::AddFieldRows (const RecordTable & table, const SourceSyntax::Colors & colors, int perLine, bool isShort, std::vector<DxuiTextView::Row> & ioRows)
+{
+    static constexpr const wchar_t  * kpszIndent = L"   ";
+    uint32_t                          muted      = GetRunColor (RunColor::Muted, colors);
 
 
 
@@ -389,7 +475,8 @@ void PreviewText::AddFieldRows (const RecordTable & table, const SourceSyntax::C
         const RecordTable::Record &     record  = table.records[i];
         DxuiTextView::Row               first   { { std::wstring() } };
         DxuiTextView::Row               fields;
-        std::vector<DxuiTextView::Row>  details = BuildDocumentRows (record.details, colors);
+        std::vector<DxuiTextView::Row>  details = BuildRecordDetailRows (record, colors, kpszIndent, isShort);
+        std::vector<size_t>             columns;
 
         if (record.cells.empty())
         {
@@ -401,22 +488,46 @@ void PreviewText::AddFieldRows (const RecordTable & table, const SourceSyntax::C
             ioRows.push_back (DxuiTextView::Row { { std::wstring() } });
         }
 
-        AddRunText (first, record.cells[0], GetRunColor (record.cells[0].color, colors), record.cells[0].text);
+        for (const Run & run : record.heading.empty() ? std::vector<Run> { record.cells[0] } : record.heading)
+        {
+            AddRunText (first, run, GetRunColor (run.color, colors), run.text);
+        }
+
         ioRows.push_back (std::move (first));
 
         for (size_t c = 1; c < record.cells.size(); c++)
         {
-            const Run &   cell  = record.cells[c];
-            std::wstring  label = L"   " + ((c < table.headings.size()) ? table.headings[c] : std::wstring()) + L" ";
+            if (record.heading.empty() || !table.notInFields.contains (c))
+            {
+                columns.push_back (c);
+            }
+        }
+
+        for (size_t c : columns)
+        {
+            Run           cell  = record.cells[c];
+            std::wstring  label = (fields.cells.empty() ? kpszIndent : L"") + ((c < table.headings.size()) ? table.headings[c] : std::wstring()) + L" ";
 
             fields.cells.push_back (std::wstring());
+
+            //  Under a heading, a plain value has the style of the details' values.
+            if (!record.heading.empty() && !cell.bold && !cell.italic && cell.color == RunColor::Text)
+            {
+                cell.bold  = true;
+                cell.color = RunColor::Keyword;
+            }
+
             AddRunText (fields, Run { label, false, false, false, RunColor::Muted }, muted, label);
             AddRunText (fields, cell, GetRunColor (cell.color, colors), cell.text);
 
-            if ((int) fields.cells.size() == perLine || c + 1 == record.cells.size())
+            if ((int) fields.cells.size() == perLine || c == columns.back())
             {
                 ioRows.push_back (std::move (fields));
                 fields = DxuiTextView::Row();
+            }
+            else
+            {
+                fields.cells.back() += kpszIndent;
             }
         }
 
@@ -433,7 +544,7 @@ void PreviewText::AddFieldRows (const RecordTable & table, const SourceSyntax::C
 //  PreviewText::AddRunText
 //
 //  Text of a run at the end of the row's last cell, with a span when the
-//  run is styled or colored.
+//  run is styled or colored, or has a tip.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -452,7 +563,7 @@ void PreviewText::AddRunText (DxuiTextView::Row & ioRow, const Run & run, uint32
         ioRow.cells.back() += std::wstring ((run.swatch == kHatchedSwatch) ? s_kpszHatchedSquare : s_kpszSwatchSquare) + L" ";
     }
 
-    if (!text.empty() && (run.bold || run.italic || run.underline || argb != 0))
+    if (!text.empty() && (run.bold || run.italic || run.underline || argb != 0 || !run.tip.empty()))
     {
         DxuiTextView::Span  span;
 
@@ -463,6 +574,7 @@ void PreviewText::AddRunText (DxuiTextView::Row & ioRow, const Run & run, uint32
         span.bold      = run.bold;
         span.italic    = run.italic;
         span.underline = run.underline;
+        span.tip       = run.tip;
         ioRow.spans.push_back (span);
     }
 
@@ -533,7 +645,7 @@ std::vector<DxuiTextView::Row> PreviewText::BuildCrossReferenceRows (const Previ
 ////////////////////////////////////////////////////////////////////////////////
 
 std::vector<DxuiTextView::Row> PreviewText::BuildTextRows (const PreviewContent & preview, bool lineAddresses, const SourceSyntax::Colors & colors,
-                                                           TableForm form, std::vector<int> * outRowParagraph, int legendColumns)
+                                                           TableForm form, std::vector<int> * outRowParagraph, int legendColumns, bool isShort)
 {
     std::vector<DxuiTextView::Row>  rows;
     std::vector<DxuiTextView::Row>  warnings;
@@ -566,7 +678,7 @@ std::vector<DxuiTextView::Row> PreviewText::BuildTextRows (const PreviewContent 
     }
     else if (preview.kind == PreviewContent::Kind::Document)
     {
-        rows = BuildDocumentRows (preview.paragraphs, colors, form, outRowParagraph, legendColumns);
+        rows = BuildDocumentRows (preview.paragraphs, colors, form, outRowParagraph, legendColumns, isShort);
     }
     else if (preview.kind == PreviewContent::Kind::Details)
     {

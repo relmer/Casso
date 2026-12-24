@@ -180,6 +180,37 @@ Error:
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  Denibblizer::DenibblizeTracks
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT Denibblizer::DenibblizeTracks (
+    const DiskImage       & img,
+    DiskFormat              fmt,
+    std::span<const int>    tracks,
+    vector<Byte>          & out)
+{
+    HRESULT           hr        = S_OK;
+    bool              hasTracks = !tracks.empty();
+    DenibblizeReport  sectors;
+
+
+
+    CBRAEx (hasTracks, E_INVALIDARG);
+
+    hr = DecodeTracks (img, fmt, false, out, sectors, nullptr, tracks);
+    CHR (hr);
+
+Error:
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  Denibblizer::TrackScan
 //
 //  The result of one scan of a track, by the sector number in its address
@@ -216,6 +247,8 @@ struct Denibblizer::TrackScan
 //  not verify, so a stale or wrong stamp cannot change a sector the first
 //  scan read.
 //
+//  With a list of tracks, only those are decoded.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 HRESULT Denibblizer::DecodeTracks (
@@ -224,7 +257,8 @@ HRESULT Denibblizer::DecodeTracks (
     bool                   keepRecovered,
     vector<Byte>        &  out,
     DenibblizeReport    &  report,
-    SectorDecodeReport  *  outCoverage)
+    SectorDecodeReport  *  outCoverage,
+    std::span<const int>   tracks)
 {
     HRESULT                      hr         = S_OK;
     const int                  * interleave = nullptr;
@@ -267,6 +301,11 @@ HRESULT Denibblizer::DecodeTracks (
         TrackScan   scan;
         TrackMarks  marks;
         bool        hasMarks = hasStamp && StampedTrackMarks::TryGetTrackMarks (stamp, track, marks);
+
+        if (!tracks.empty() && std::find (tracks.begin(), tracks.end(), track) == tracks.end())
+        {
+            continue;
+        }
 
         src = TrackBitReader::GetTrackBits (img, img.ResolveWholeTrack (track), fluxView);
 

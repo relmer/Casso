@@ -92,7 +92,23 @@ public:
                                                    bool                 ellipsis  = true,
                                                    bool                 gdiWidths = false);
 
+    //  Text wrapped at the width by the renderer, cut with an ellipsis so that
+    //  it is no taller than `maxHeightDip`. Text that fits is returned whole.
+    static std::wstring  ToHeight (IDxuiTextRenderer  & text,
+                                   const std::wstring & value,
+                                   float                fontDip,
+                                   const wchar_t      * fontFamily,
+                                   float                maxWidthDip,
+                                   float                maxHeightDip);
+
 private:
+    static bool  FitsHeight (IDxuiTextRenderer  & text,
+                             const std::wstring & candidate,
+                             float                fontDip,
+                             const wchar_t      * fontFamily,
+                             float                maxWidthDip,
+                             float                maxHeightDip);
+
     static std::wstring  ElideTail     (IDxuiTextRenderer  & text,
                                         const std::wstring & value,
                                         float                fontDip,
