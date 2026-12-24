@@ -572,6 +572,8 @@ int DiskImage::CreateWriteSlot (int fromSlot, size_t blankBitCount)
         ResizeTrack (slot, blankBitCount);
     }
 
+    m_trackChangedByWriter[slot] = false;
+
     MarkTrackDirty (slot);
 
     return slot;
@@ -585,8 +587,9 @@ int DiskImage::CreateWriteSlot (int fromSlot, size_t blankBitCount)
 //
 //  FindUnmappedSlot
 //
-//  The last slot past the whole tracks that no quarter track maps to, other
-//  than `exceptSlot`, or -1 for none.
+//  The last slot that no quarter track maps to, other than `exceptSlot`, or -1
+//  for none. A whole track's first slot counts too, once writes near it have
+//  replaced it: writes at every quarter track use all the others.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -597,7 +600,7 @@ int DiskImage::FindUnmappedSlot (int exceptSlot) const
 
 
 
-    for (slot = GetTrackCount() - 1; slot >= kDefaultTrackCount; slot--)
+    for (slot = GetTrackCount() - 1; slot >= 0; slot--)
     {
         isMapped = slot == exceptSlot || std::find (m_quarterTrackMap.begin(), m_quarterTrackMap.end(), slot) != m_quarterTrackMap.end();
 

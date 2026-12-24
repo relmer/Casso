@@ -467,6 +467,9 @@ Error:
 //  copied, so the padding reads back as ordinary gap rather than as a stretch
 //  the drive can never assemble a nibble from.
 //
+//  A track is read from the slot a head at that track reads. A write a quarter
+//  track away can move a track to a new slot, and that counts as a change.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 HRESULT NibbleImageCodec::Render (
@@ -480,6 +483,7 @@ HRESULT NibbleImageCodec::Render (
     size_t        offset      = 0;
     size_t        needed      = trackSize * kTrackCount;
     int           track       = 0;
+    int           slot        = 0;
     bool          hasSource   = sourceBytes.size() == needed;
     bool          fitsInBlock = false;
     vector<Byte>  nibbles;
@@ -490,9 +494,11 @@ HRESULT NibbleImageCodec::Render (
 
     for (track = 0; track < kTrackCount; track++)
     {
-        bool  isDirty = img.IsTrackDirty (track);
+        bool  isDirty = false;
 
-        offset = static_cast<size_t> (track) * trackSize;
+        slot    = img.ResolveWholeTrack (track);
+        isDirty = slot != track || img.IsTrackDirty (slot);
+        offset  = static_cast<size_t> (track) * trackSize;
 
         if (hasSource && !isDirty)
         {
@@ -503,13 +509,13 @@ HRESULT NibbleImageCodec::Render (
         //  Only the shared sector writer changed this track, and it changes
         //  whole nibbles in place, so the track's bits ARE its block: every
         //  other nibble stays where it was rather than being derived again.
-        if (hasSource && img.IsTrackChangedOnlyByWriter (track) && img.GetTrackBitCount (track) == trackSize * kBitsPerNibble)
+        if (hasSource && img.IsTrackChangedOnlyByWriter (slot) && img.GetTrackBitCount (slot) == trackSize * kBitsPerNibble)
         {
-            memcpy (&out[offset], img.GetTrackBits (track).data(), trackSize);
+            memcpy (&out[offset], img.GetTrackBits (slot).data(), trackSize);
             continue;
         }
 
-        hr = DeriveTrack (img, track, nibbles);
+        hr = DeriveTrack (img, slot, nibbles);
         CHR (hr);
 
         //  More derived bytes than the block holds is arithmetically
