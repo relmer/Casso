@@ -152,4 +152,5 @@ private:
     static std::wstring      GetNodeIdAfterLeaving (const DiagnosticCatalogData & catalog, const std::string & computerId);
     static size_t            CountDrives           (const DiagnosticCatalogData & catalog, const std::string & computerId, bool isBuiltIn);
     static std::wstring      Quote                 (const std::string & label);
+    static std::wstring      QuoteOnOneLine        (const std::string & label);
 };

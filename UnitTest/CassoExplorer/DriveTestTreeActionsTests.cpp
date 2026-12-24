@@ -1107,7 +1107,7 @@ public:
 
         DriveRunsByDrive  runs = MakeRunsOf (store, world.denExternal);
 
-        Assert::AreEqual (L"Delete the run from " + DriveTestTreeModel::FormatTimestamp (DriveTestTreeModel::GetLocalTimestamp ("2026-12-11T09:30:15Z")) + L" on \"Den external\"? This can't be undone.",
+        Assert::AreEqual (L"Delete the run from " + DriveTestTreeModel::FormatTimestamp (DriveTestTreeModel::GetLocalTimestamp ("2026-12-11T09:30:15Z")) + L" on \"Den\u00A0external\"? This can't be undone.",
                           DriveTestTreeActions::GetDeleteText (store.GetCatalog(), runs, RunNode (world.denExternal, run.id)));
     }
 
@@ -1123,18 +1123,37 @@ public:
 
 
 
-        Assert::AreEqual (std::wstring (L"Delete the drive \"Den external\"? This can't be undone."),
+        Assert::AreEqual (std::wstring (L"Delete the drive \"Den\u00A0external\"? This can't be undone."),
                           DriveTestTreeActions::GetDeleteText (store.GetCatalog(), {}, DriveNode (world.denExternal)));
 
         Assert::AreEqual (S_OK, store.SaveRun (first));
 
-        Assert::AreEqual (std::wstring (L"Delete the drive \"Den external\" and its saved run? This can't be undone."),
+        Assert::AreEqual (std::wstring (L"Delete the drive \"Den\u00A0external\" and its saved run? This can't be undone."),
                           DriveTestTreeActions::GetDeleteText (store.GetCatalog(), MakeRunsOf (store, world.denExternal), DriveNode (world.denExternal)));
 
         Assert::AreEqual (S_OK, store.SaveRun (other));
 
-        Assert::AreEqual (std::wstring (L"Delete the drive \"Den external\" and its 2 saved runs? This can't be undone."),
+        Assert::AreEqual (std::wstring (L"Delete the drive \"Den\u00A0external\" and its 2 saved runs? This can't be undone."),
                           DriveTestTreeActions::GetDeleteText (store.GetCatalog(), MakeRunsOf (store, world.denExternal), DriveNode (world.denExternal)));
+    }
+
+
+
+    //  A message box breaks a line at a space and between "]" and "[", so the
+    //  label has neither place: a no-break space, and a word joiner between
+    //  the brackets.
+    TEST_METHOD (GetDeleteText_LabelWithBrackets_StaysOnOneLine)
+    {
+        InMemoryFileSystem  fs;
+        DiagnosticStore     store (fs, kRoot);
+        World               world = Build (store);
+
+
+
+        store.FindDrive (world.denExternal)->label = "Disk ][";
+
+        Assert::AreEqual (std::wstring (L"Delete the drive \"Disk\u00A0]\u2060[\"? This can't be undone."),
+                          DriveTestTreeActions::GetDeleteText (store.GetCatalog(), {}, DriveNode (world.denExternal)));
     }
 
 

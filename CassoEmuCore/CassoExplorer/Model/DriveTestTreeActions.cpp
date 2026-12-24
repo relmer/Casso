@@ -4,6 +4,7 @@
 #include "CassoLink/Diagnostics/DiagnosticStore.h"
 #include "CassoLink/Diagnostics/DriveAssignment.h"
 #include "Core/TextEncoding.h"
+#include "Core/UnicodeSymbols.h"
 
 
 
@@ -817,6 +818,38 @@ size_t DriveTestTreeActions::CountDrives (const DiagnosticCatalogData & catalog,
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  DriveTestTreeActions::QuoteOnOneLine
+//
+//  A quoted label that a message box doesn't wrap in the middle. A line can
+//  break at a space, and between the two brackets of "Disk ][".
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring DriveTestTreeActions::QuoteOnOneLine (const std::string & label)
+{
+    std::wstring  joined;
+
+
+
+    for (wchar_t ch : Quote (label))
+    {
+        if (ch == L'[' && joined.ends_with (L']'))
+        {
+            joined += s_kchWordJoiner;
+        }
+
+        joined += (ch == L' ') ? s_kchNoBreakSpace : ch;
+    }
+
+    return joined;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  DriveTestTreeActions::GetDeleteText
 //
 //  The question for a run, a drive, or a computer, and what is deleted with
@@ -838,7 +871,7 @@ std::wstring DriveTestTreeActions::GetDeleteText (const DiagnosticCatalogData & 
 
     if (selection.kind == DriveTestNodeKind::Run && drive != nullptr)
     {
-        text = L"Delete this run from " + Quote (drive->label) + L"?";
+        text = L"Delete this run from " + QuoteOnOneLine (drive->label) + L"?";
 
         for (size_t index = 0; index < runCount; index++)
         {
@@ -848,13 +881,13 @@ std::wstring DriveTestTreeActions::GetDeleteText (const DiagnosticCatalogData & 
 
             if (run.id == selection.runId)
             {
-                text = L"Delete the run from " + DriveTestTreeModel::FormatTimestamp (DriveTestTreeModel::GetLocalTimestamp (run.timestamp)) + L" on " + Quote (drive->label) + L"?";
+                text = L"Delete the run from " + DriveTestTreeModel::FormatTimestamp (DriveTestTreeModel::GetLocalTimestamp (run.timestamp)) + L" on " + QuoteOnOneLine (drive->label) + L"?";
             }
         }
     }
     else if (selection.kind == DriveTestNodeKind::Drive && drive != nullptr)
     {
-        text = L"Delete the drive " + Quote (drive->label);
+        text = L"Delete the drive " + QuoteOnOneLine (drive->label);
 
         if (runCount == 1)
         {
@@ -871,7 +904,7 @@ std::wstring DriveTestTreeActions::GetDeleteText (const DiagnosticCatalogData & 
     {
         builtIn  = CountDrives (catalog, computer->id, true);
         external = CountDrives (catalog, computer->id, false);
-        text     = L"Delete the computer " + Quote (computer->label) + L"?";
+        text     = L"Delete the computer " + QuoteOnOneLine (computer->label) + L"?";
 
         if (builtIn > 0)
         {
