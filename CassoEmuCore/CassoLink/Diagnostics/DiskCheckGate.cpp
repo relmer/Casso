@@ -107,24 +107,26 @@ Error:
 //
 //  DiskCheckGate::ShouldConfirm
 //
-//  Any disk with data, except a disk the test wrote: on a confirmed run's
-//  later pass, a disk of an unknown format, since a recognized format there
-//  is another disk; and a disk with the ID a format and verify writes, whose
-//  data is a test pattern or an empty DOS 3.3 or ProDOS volume. A disk with
-//  the ID and files is confirmed, since it may have been used since.
+//  Any disk that isn't blocked, except a disk the test wrote: on a confirmed
+//  run's later pass, a disk of an unknown format or with no address fields,
+//  since a recognized format there is another disk; and a disk with the ID a
+//  format and verify writes, whose data is a test pattern or an empty DOS
+//  3.3 or ProDOS volume. A disk with the ID and files is confirmed, since it
+//  may have been used since. A disk with no address fields is confirmed
+//  because a copy-protected disk can read the same as an unformatted one.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 bool DiskCheckGate::ShouldConfirm (const DiskCheckResult & result, bool isConfirmedRun)
 {
-    bool  isPattern    = result.format == DiskCheckFormat::Unknown;
+    bool  isPattern    = result.HasData() && result.format == DiskCheckFormat::Unknown;
     bool  isEmptyVol   = (result.format == DiskCheckFormat::Dos33 || result.format == DiskCheckFormat::ProDos) && !result.hasFiles;
-    bool  isOwnPattern = isConfirmedRun && isPattern;
+    bool  isLaterPass  = isConfirmedRun && (isPattern || result.IsBlank());
     bool  isTestDisk   = result.hasDiskId && (isPattern || isEmptyVol);
 
 
 
-    return result.HasData() && !isOwnPattern && !isTestDisk;
+    return !result.IsBlocked() && !isLaterPass && !isTestDisk;
 }
 
 

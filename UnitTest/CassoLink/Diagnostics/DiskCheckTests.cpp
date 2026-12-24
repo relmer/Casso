@@ -534,15 +534,21 @@ public:
 
 
 
-    TEST_METHOD (ABlankOrBlockedDiskHasNoConfirmation)
+    TEST_METHOD (ABlockedDiskHasNoConfirmation)
     {
-        DiskCheckResult  blank;
         DiskCheckResult  blocked;
 
         blocked.diskClass = DiskCheckClass::Blocked;
 
-        Assert::IsTrue (DiskCheck::GetConfirmationText (blank).empty());
         Assert::IsTrue (DiskCheck::GetConfirmationText (blocked).empty());
+    }
+
+
+
+    TEST_METHOD (AnUnreadableDisksConfirmationHasBothPossibilities)
+    {
+        Assert::AreEqual (std::string ("Casso can't read this disk. It may be unformatted or copy-protected. Erase the disk and continue?"),
+                          DiskCheck::GetConfirmationText (DiskCheck::Classify (DiskCheckReply())));
     }
 
 

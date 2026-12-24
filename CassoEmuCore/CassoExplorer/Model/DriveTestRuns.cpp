@@ -248,7 +248,7 @@ HRESULT DriveTestRuns::RunVerifyPasses (
         };
 
         isDirect = pass > 1 || spec.isFirstPassDirect;
-        hr       = RunVerifyPass (host, spec.drive, request, isDirect, prompt, onReply, outEnding.status, outEnding.outcome);
+        hr       = RunVerifyPass (host, spec.drive, request, isDirect, isDirect, prompt, onReply, outEnding.status, outEnding.outcome);
 
         outEnding.isDone = IsRunDone (hr, outEnding.status, outEnding.outcome, isCanceled);
     }
@@ -288,7 +288,7 @@ HRESULT DriveTestRuns::RunFormatTrack0 (
 
     TrackVerifyTest::BuildRequest ((Byte) drive, DriveTestPageModel::kFirstTrack, DriveTestPageModel::kFirstTrack, 1, TrackVerifyTest::kPatternIdentity, 0, diskId, request);
 
-    hr = RunVerifyPass (host, drive, request, false, prompt, [&feed, &report] (const CassoLinkPacket & packet)
+    hr = RunVerifyPass (host, drive, request, false, false, prompt, [&feed, &report] (const CassoLinkPacket & packet)
     {
         AddVerifyReply (packet, 1, feed);
         report (0);
@@ -354,9 +354,10 @@ void DriveTestRuns::AddVerifyReply (const CassoLinkPacket & packet, int pass, Dr
 //  runs it only when the disk's ID sector matches the request's disk ID,
 //  and otherwise ends with a write-protect error and writes nothing. That
 //  error, or a pass that isn't direct, runs the pass through the disk check
-//  (CassoLinkHost::RunCheckedDriveTest); the check tells a write-protected
-//  disk from another disk, and for a direct pass the confirmation opens
-//  again only for a disk that isn't the run's pattern.
+//  (CassoLinkHost::RunCheckedDriveTest); the check distinguishes a
+//  write-protected disk from another disk. isConfirmedRun is
+//  DiskCheckGate::Open's: with it, the confirmation opens again only for a
+//  disk with a recognized format.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -365,6 +366,7 @@ HRESULT DriveTestRuns::RunVerifyPass (
     int                                                    drive,
     std::span<const Byte>                                  request,
     bool                                                   isDirect,
+    bool                                                   isConfirmedRun,
     DriveTestPrompt                                      & prompt,
     const std::function<void (const CassoLinkPacket &)>  & onReply,
     CassoLinkStatus                                      & outStatus,
@@ -383,7 +385,7 @@ HRESULT DriveTestRuns::RunVerifyPass (
         BAIL_OUT_IF (outStatus.error != CassoLinkHost::kErrorWriteProtected, S_OK);
     }
 
-    hr = host.RunCheckedDriveTest ((Byte) drive, CassoLinkCodec::kDriveTestVerify, request, prompt, isDirect, onReply, outStatus, outOutcome);
+    hr = host.RunCheckedDriveTest ((Byte) drive, CassoLinkCodec::kDriveTestVerify, request, prompt, isConfirmedRun, onReply, outStatus, outOutcome);
     CHR (hr);
 
     if (outOutcome == DiskCheckOutcome::WriteProtected)
@@ -456,9 +458,9 @@ DiskId DriveTestRuns::MakeDiskId()
 //  data comes from the PC: the Apple asks for each sector's data with a
 //  CMDDTPHASE, rewrites the sector in place, and reads it back. The pass
 //  needs every sector formatted, so isFormatFirst formats the disk with the
-//  run's disk ID first, through the disk check. The data pass is pass
-//  `pass`, at least 2, so the Apple keeps the results of the passes before
-//  it. Each track it reports is added to the feed as pass kLeavePass.
+//  run's disk ID first, through the disk check, as a later pass of the run
+//  that wrote the disk. The data pass is pass `pass`, at least 2, so the
+//  Apple adds to the results of the passes before it. Each track it reports is added to the feed as pass kLeavePass.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -488,7 +490,7 @@ HRESULT DriveTestRuns::RunLeavePass (
     {
         TrackVerifyTest::BuildRequest ((Byte) drive, DriveTestPageModel::kFirstTrack, DriveTestPageModel::kLastTrack, 1, TrackVerifyTest::kPatternIdentity, 0, diskId, request);
 
-        hr = RunVerifyPass (host, drive, request, false, prompt, [&report] (const CassoLinkPacket &) { report (0); }, outStatus, outOutcome);
+        hr = RunVerifyPass (host, drive, request, false, true, prompt, [&report] (const CassoLinkPacket &) { report (0); }, outStatus, outOutcome);
         CHR (hr);
         BAIL_OUT_IF (IsRunDone (hr, outStatus, outOutcome, nullptr), S_OK);
     }
@@ -502,7 +504,7 @@ HRESULT DriveTestRuns::RunLeavePass (
     TrackVerifyTest::BuildRequest ((Byte) drive, DriveTestPageModel::kFirstTrack, DriveTestPageModel::kLastTrack, pass, TrackVerifyTest::kPatternIdentity,
                                    TrackVerifyTest::kFlagDataFromPc | TrackVerifyTest::kFlagInPlace, diskId, request);
 
-    hr = RunVerifyPass (host, drive, request, true, prompt, [&feed, &report] (const CassoLinkPacket & packet)
+    hr = RunVerifyPass (host, drive, request, true, true, prompt, [&feed, &report] (const CassoLinkPacket & packet)
     {
         AddVerifyReply (packet, kLeavePass, feed);
         report (0);

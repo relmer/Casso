@@ -619,8 +619,9 @@ std::string DiskCheck::GetBlockedMessage (DiskCheckBlocked blocked)
 //
 //  DiskCheck::GetConfirmationText
 //
-//  The text includes the format and the volume name. A blank disk and a
-//  blocked disk have no confirmation.
+//  For a disk with data, the text includes the format and the volume name.
+//  A disk with no readable address field may be copy-protected, so its text
+//  indicates both possibilities. A blocked disk has no confirmation.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -634,6 +635,10 @@ std::string DiskCheck::GetConfirmationText (const DiskCheckResult & result)
     {
         text = "This disk has data: " + GetDescription (result) + ". A test that writes will erase it. "
                "Erase the disk and continue?";
+    }
+    else if (result.IsBlank())
+    {
+        text = "Casso can't read this disk. It may be unformatted or copy-protected. Erase the disk and continue?";
     }
 
     return text;

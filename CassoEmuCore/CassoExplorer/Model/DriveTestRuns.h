@@ -156,6 +156,6 @@ public:
 
 private:
     static void     AddVerifyReply (const CassoLinkPacket & packet, int pass, DriveSpeedFeed & feed);
-    static HRESULT  RunVerifyPass  (CassoLinkHost & host, int drive, std::span<const Byte> request, bool isDirect, DriveTestPrompt & prompt,
+    static HRESULT  RunVerifyPass  (CassoLinkHost & host, int drive, std::span<const Byte> request, bool isDirect, bool isConfirmedRun, DriveTestPrompt & prompt,
                                     const std::function<void (const CassoLinkPacket &)> & onReply, CassoLinkStatus & outStatus, DiskCheckOutcome & outOutcome);
 };

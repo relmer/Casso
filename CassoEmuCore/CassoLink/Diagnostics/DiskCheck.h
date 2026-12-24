@@ -158,7 +158,8 @@ struct DiskCheckResult
 //  Blocked: the CassoLink disk, the DOS 3.3 System Master, and the ProDOS
 //  User's Disk. Data: any address field on any of the 35 tracks of a disk
 //  that is not blocked, whether or not the disk has files or a recognized
-//  format. Blank: no address field on any track.
+//  format. Blank: no address field on any track, which is an unformatted
+//  disk, a copy-protected disk, or an empty drive.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -182,8 +183,8 @@ public:
     //  The message of a blocked disk, or empty for DiskCheckBlocked::None.
     static std::string  GetBlockedMessage    (DiskCheckBlocked blocked);
 
-    //  The confirmation text for a disk with data, or empty for any other
-    //  result.
+    //  The confirmation text for a disk with data or a disk with no readable
+    //  address field, or empty for a blocked disk.
     static std::string  GetConfirmationText  (const DiskCheckResult & result);
 
     //  The message for a write-protected disk.

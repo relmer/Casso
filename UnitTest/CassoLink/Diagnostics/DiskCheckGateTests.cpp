@@ -16,8 +16,8 @@ using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 //  DiskCheckGateTests
 //
 //  The decision at a writing test's start, with the link, the user and the
-//  classifier faked: the go-ahead is sent only for a blank disk, or for a
-//  disk with data that the user confirmed, and never before the answer.
+//  classifier faked: the go-ahead is sent only for a disk the user confirmed
+//  or a disk the test wrote, and never before the answer.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -173,7 +173,7 @@ public:
     }
 
 
-    TEST_METHOD (Blank_SendsGoWithoutAPrompt)
+    TEST_METHOD (Unreadable_Declined_NeverSendsGo)
     {
         Rig  rig;
 
@@ -181,9 +181,37 @@ public:
 
         AssertSucceeded (rig.Open());
 
-        Assert::IsTrue (rig.outcome == DiskCheckOutcome::Go, L"the outcome");
-        Assert::IsTrue (rig.log == std::vector<std::string> { "check", "go" }, L"no prompt");
+        Assert::IsTrue (rig.outcome == DiskCheckOutcome::Declined, L"the outcome");
+        Assert::IsTrue (rig.log == std::vector<std::string> { "check", "confirm", "keep", "end" }, L"the confirmation, then Cancel");
+        Assert::AreEqual (std::string ("Casso can't read this disk. It may be unformatted or copy-protected. Erase the disk and continue?"), rig.prompt.lastText);
         Assert::AreEqual<int> (kDrive, rig.link.checkedDrive, L"the drive checked");
+    }
+
+
+    TEST_METHOD (Unreadable_Confirmed_SendsGoAfterTheAnswer)
+    {
+        Rig  rig;
+
+
+
+        rig.prompt.answer = true;
+
+        AssertSucceeded (rig.Open());
+
+        Assert::IsTrue (rig.outcome == DiskCheckOutcome::Go, L"the outcome");
+        Assert::IsTrue (rig.log == std::vector<std::string> { "check", "confirm", "keep", "go" }, L"the go-ahead only after the confirmation");
+    }
+
+
+    TEST_METHOD (LaterPass_OfAnUnreadableDisk_SendsGoWithoutAPrompt)
+    {
+        Rig  rig;
+
+
+
+        AssertSucceeded (rig.Open (true));
+
+        Assert::IsTrue (rig.log == std::vector<std::string> { "check", "go" }, L"no second prompt in one run");
     }
 
 
