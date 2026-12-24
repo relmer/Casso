@@ -692,19 +692,35 @@ void Sony35Drive::RunCommand (int command)
 
 std::vector<Byte> & Sony35Drive::GetTrackBits()
 {
-    int                  key   = m_track * kSides + GetSide();
-    auto                 found = m_tracks.find (key);
+    int   key   = m_track * kSides + GetSide();
+    auto  found = m_tracks.find (key);
+
+
+
+    return (found != m_tracks.end()) ? found->second : BuildTrackBits (key);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BuildTrackBits
+//
+//  Apart from GetTrackBits, which is called for each bit cell, so the track's
+//  buffer is allocated once.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::vector<Byte> & Sony35Drive::BuildTrackBits (int key)
+{
     int                  count = Gcr35Track::GetSectorsPerTrack (m_track);
     uint32_t             first = Gcr35Track::GetFirstBlock (m_track, GetSide(), m_sides);
     std::vector<Byte>    data ((size_t) count * Gcr35Track::kDataBytes, 0);
     std::vector<Byte>  & bits  = m_tracks[key];
 
 
-
-    if (found != m_tracks.end())
-    {
-        return bits;
-    }
 
     if (m_woz != nullptr)
     {

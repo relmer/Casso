@@ -110,18 +110,19 @@ private:
     static constexpr uint64_t  kEjectNs    = 100'000'000;
     static constexpr uint64_t  kMotorOffNs = 1'000'000'000;
 
-    int                  GetRegister  () const;
-    void                 RunCommand   (int command);
-    std::vector<Byte>  & GetTrackBits ();
-    void                 Emit         (Floppy35Op op, Byte sector = 0);
-    void                 WatchMarks   (Byte bit);
-    void                 TurnUnread   ();
-    size_t               GetTurnBits  ();
-    bool                 IsTurning    () const { return m_motorOn && HasDisk(); }   // whichever side is selected
-    HRESULT              InsertWoz    (IDiskFileIo & fileIo, const std::string & path, const std::vector<Byte> & bytes, const WriteProtectInfo & hostProtect, std::wstring & outError);
-    HRESULT              FlushBlocks  ();
-    HRESULT              FlushWoz     ();
-    void                 NoteAccess   () const;
+    int                  GetRegister    () const;
+    void                 RunCommand     (int command);
+    std::vector<Byte>  & GetTrackBits   ();
+    std::vector<Byte>  & BuildTrackBits (int key);
+    void                 Emit           (Floppy35Op op, Byte sector = 0);
+    void                 WatchMarks     (Byte bit);
+    void                 TurnUnread     ();
+    size_t               GetTurnBits    ();
+    bool                 IsTurning      () const { return m_motorOn && HasDisk(); }   // whichever side is selected
+    HRESULT              InsertWoz      (IDiskFileIo & fileIo, const std::string & path, const std::vector<Byte> & bytes, const WriteProtectInfo & hostProtect, std::wstring & outError);
+    HRESULT              FlushBlocks    ();
+    HRESULT              FlushWoz       ();
+    void                 NoteAccess     () const;
 
     int                                         m_driveIndex = 0;
     BlockDeviceMedia                            m_media;
