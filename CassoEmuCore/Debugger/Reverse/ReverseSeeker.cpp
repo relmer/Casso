@@ -812,12 +812,13 @@ Error:
 //  ReverseSeeker::SwitchBranch
 //
 //  The branch of history becomes the active path, and the machine loads its
-//  live end, exactly as it was there, and is live. Live, the live end is
-//  captured first as in LeaveLive, with a pending edit and a pause gap, so a
-//  switch back loads it too. The host connections are brought in step with
-//  the loaded live end, since they are those of the path left. A switch to a
-//  branch dropped since its row was drawn, or dropped to make room for the
-//  live end's keyframe, does nothing.
+//  live end, exactly as it was there, and is live. Live, the disks are
+//  flushed and the live end is captured first as in LeaveLive, with a pending
+//  edit and a pause gap, so a switch back loads it too. The flush writes a
+//  disk that the branch switched to doesn't have. The host connections are
+//  brought in step with the loaded live end, since they are those of the path
+//  left. A switch to a branch dropped since its row was drawn, or dropped to
+//  make room for the live end's keyframe, does nothing.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -845,6 +846,8 @@ HRESULT ReverseSeeker::SwitchBranch (
 
     if (m_span.IsLive())
     {
+        m_machine.GetStorage().FlushBeforeHistory();
+
         hr = CaptureLiveEnd();
         CHR (hr);
     }

@@ -799,6 +799,164 @@ namespace RewoundDiskFileTests
         }
 
 
+        //  History has one branch other than the active path.
+        static void SwitchBranch (Rig & rig)
+        {
+            std::vector<KeyframeBranch>  branches;
+
+
+
+            rig.GetArena().GetBranches (branches);
+            Assert::AreEqual ((size_t) 1, branches.size());
+
+            rig.Reverse     (ReverseCommand::SwitchBranch, branches[0].id);
+            Assert::IsFalse (rig.shell->GetHistory().IsBehindLive());
+        }
+
+
+        //  The machine goes on from a point in history, so there are two
+        //  branches, and the active one starts here.
+        static uint64_t ForkHistory (Rig & rig)
+        {
+            uint64_t  fork = 0;
+
+
+
+            rig.Run (kFrames);
+            fork = rig.GetPosition();
+            rig.Run (kFrames);
+
+            rig.Seek (fork);
+            AssertSucceeded (rig.GetController().GetSeeker().OnMachineChanged(), L"OnMachineChanged");
+            rig.Run (kFrames);
+
+            return fork;
+        }
+
+
+        static void FlushEveryDisk (Rig & rig)
+        {
+            std::vector<MachineStorage::UnsavedImage>  unsaved;
+
+
+
+            AssertSucceeded (rig.shell->GetMachine().GetStorage().FlushImages (ImageFlush::File, unsaved), L"FlushImages");
+            AssertSucceeded (rig.GetStore().GetFlusher().FlushAll(), L"FlushAll");
+        }
+
+
+        //  A disk inserted and then written in one branch, with the write not
+        //  flushed. The other branch doesn't have the disk.
+        static void AssertASwitchKeepsAnUnflushedWrite (Drive kind)
+        {
+            for (int framesAfter : { 0, kFrames })
+            {
+                Rig           rig     (kind, kOldMark);
+                std::string   other   = GetOtherPath (kind);
+                size_t        cuts    = 0;
+                uint64_t      fork    = 0;
+                std::wstring  message = std::format (L"{} frames after the write", framesAfter);
+
+
+
+                rig.SetFile (other, kNewMark);
+                fork = ForkHistory (rig);
+
+                rig.Insert (other);
+                rig.Run    (kFrames);
+                rig.Write  (kSecondWrite, false);
+                rig.Run    (framesAfter);
+                cuts = rig.GetCutCount();
+                Assert::AreEqual (kNewMark, rig.ReadFile (other), L"not flushed yet");
+
+                SwitchBranch     (rig);
+                Assert::AreEqual (kOldMark,     rig.ReadDisk());
+                Assert::AreEqual (kSecondWrite, rig.ReadFile (other), message.c_str());
+
+                rig.Run          (kFrames);
+                FlushEveryDisk   (rig);
+                Assert::AreEqual (kSecondWrite, rig.ReadFile (other),         L"after a flush");
+                Assert::AreEqual (kOldMark,     rig.ReadFile (rig.GetPath()), L"the disk in the drive");
+
+                SwitchBranch     (rig);
+                Assert::AreEqual (kSecondWrite, rig.ReadDisk(), L"back in the branch with the write");
+
+                rig.Seek         (fork);
+                rig.ReplayToLive();
+                Assert::AreEqual (kSecondWrite, rig.ReadDisk(),    message.c_str());
+                Assert::AreEqual (cuts,         rig.GetCutCount(), message.c_str());
+            }
+        }
+
+
+        //  Both branches have the disk, and one has a write to it that isn't
+        //  flushed. The write is in the file after a switch back.
+        static void AssertASwitchBackHasAnUnflushedWrite (Drive kind)
+        {
+            Rig       rig  (kind, kOldMark);
+            uint64_t  fork = ForkHistory (rig);
+            size_t    cuts = 0;
+
+
+
+            rig.Write (kSecondWrite, false);
+            rig.Run   (1);
+            cuts = rig.GetCutCount();
+
+            SwitchBranch     (rig);
+            Assert::AreEqual (kOldMark, rig.ReadDisk());
+            rig.Run          (kFrames);
+
+            SwitchBranch     (rig);
+            Assert::AreEqual (kSecondWrite, rig.ReadDisk());
+            FlushEveryDisk   (rig);
+            Assert::AreEqual (kSecondWrite, rig.ReadFile (rig.GetPath()));
+
+            rig.Seek         (fork);
+            rig.ReplayToLive();
+            Assert::AreEqual (kSecondWrite, rig.ReadDisk());
+            Assert::AreEqual (cuts,         rig.GetCutCount());
+        }
+
+
+        //  A disk inserted and then written in one branch. The machine is
+        //  between the two when it switches to the branch without the disk.
+        static void AssertASwitchBehindLiveLeavesTheFileAlone (Drive kind)
+        {
+            for (bool isSaved : { true, false })
+            {
+                Rig           rig     (kind, kOldMark);
+                std::string   other   = GetOtherPath (kind);
+                uint64_t      between = 0;
+                std::wstring  message = isSaved ? L"in the file before" : L"not in the file before";
+
+
+
+                rig.SetFile (other, kNewMark);
+                (void) ForkHistory (rig);
+
+                rig.Insert (other);
+                rig.Run    (kFrames);
+                between = rig.GetPosition();
+                rig.Run    (kFrames);
+                rig.Write  (kSecondWrite, isSaved);
+                rig.Run    (1);
+
+                rig.Seek         (between);
+                Assert::AreEqual (kNewMark, rig.ReadDisk());
+
+                SwitchBranch     (rig);
+                Assert::AreEqual (kOldMark,     rig.ReadDisk());
+                Assert::AreEqual (kSecondWrite, rig.ReadFile (other), message.c_str());
+
+                rig.Run          (kFrames);
+                FlushEveryDisk   (rig);
+                Assert::AreEqual (kSecondWrite, rig.ReadFile (other),         message.c_str());
+                Assert::AreEqual (kOldMark,     rig.ReadFile (rig.GetPath()), L"the disk in the drive");
+            }
+        }
+
+
         TEST_METHOD (AFlushOfAHardDiskInAReplayWritesNoFile)
         {
             AssertAReplayedFlushLeavesTheFileAlone (Drive::HardDisk);
@@ -1180,6 +1338,78 @@ namespace RewoundDiskFileTests
         TEST_METHOD (AClientsExitSavesAWozDiskToANewFile)
         {
             AssertAClientsExitLeavesTheDiskOnItsNewFile (Drive::Woz35, false);
+        }
+
+
+        TEST_METHOD (ASwitchKeepsAnUnflushedWriteToAHardDisk)
+        {
+            AssertASwitchKeepsAnUnflushedWrite (Drive::HardDisk);
+        }
+
+
+        TEST_METHOD (ASwitchKeepsAnUnflushedWriteToA35InchDisk)
+        {
+            AssertASwitchKeepsAnUnflushedWrite (Drive::Floppy35);
+        }
+
+
+        TEST_METHOD (ASwitchKeepsAnUnflushedWriteToAWozDisk)
+        {
+            AssertASwitchKeepsAnUnflushedWrite (Drive::Woz35);
+        }
+
+
+        TEST_METHOD (ASwitchKeepsAnUnflushedWriteToA525InchDisk)
+        {
+            AssertASwitchKeepsAnUnflushedWrite (Drive::Floppy525);
+        }
+
+
+        TEST_METHOD (ASwitchBackHasAnUnflushedWriteToAHardDisk)
+        {
+            AssertASwitchBackHasAnUnflushedWrite (Drive::HardDisk);
+        }
+
+
+        TEST_METHOD (ASwitchBackHasAnUnflushedWriteToA35InchDisk)
+        {
+            AssertASwitchBackHasAnUnflushedWrite (Drive::Floppy35);
+        }
+
+
+        TEST_METHOD (ASwitchBackHasAnUnflushedWriteToAWozDisk)
+        {
+            AssertASwitchBackHasAnUnflushedWrite (Drive::Woz35);
+        }
+
+
+        TEST_METHOD (ASwitchBackHasAnUnflushedWriteToA525InchDisk)
+        {
+            AssertASwitchBackHasAnUnflushedWrite (Drive::Floppy525);
+        }
+
+
+        TEST_METHOD (ASwitchBehindLiveLeavesAHardDisksFileAlone)
+        {
+            AssertASwitchBehindLiveLeavesTheFileAlone (Drive::HardDisk);
+        }
+
+
+        TEST_METHOD (ASwitchBehindLiveLeavesA35InchDisksFileAlone)
+        {
+            AssertASwitchBehindLiveLeavesTheFileAlone (Drive::Floppy35);
+        }
+
+
+        TEST_METHOD (ASwitchBehindLiveLeavesAWozDisksFileAlone)
+        {
+            AssertASwitchBehindLiveLeavesTheFileAlone (Drive::Woz35);
+        }
+
+
+        TEST_METHOD (ASwitchBehindLiveLeavesA525InchDisksFileAlone)
+        {
+            AssertASwitchBehindLiveLeavesTheFileAlone (Drive::Floppy525);
         }
     };
 }
