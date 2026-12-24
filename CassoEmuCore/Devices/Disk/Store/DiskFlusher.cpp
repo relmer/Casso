@@ -2955,6 +2955,10 @@ void DiskFlusher::SetImageRealSpeed (int slot, int drive, bool isRealSpeed, std:
         {
             Save (entry, FlushMoment::Running, [this, slot, drive, imageId, path, isRealSpeed, done] (HRESULT hrSave, const FlushOutcome & outcome)
             {
+                const Entry  * saved = m_bays.FindBay (slot, drive, imageId);
+
+
+
                 UNREFERENCED_PARAMETER (outcome);
 
                 if (FAILED (hrSave))
@@ -2963,8 +2967,9 @@ void DiskFlusher::SetImageRealSpeed (int slot, int drive, bool isRealSpeed, std:
                 }
                 else
                 {
+                    //  The save can move the bay onto a copy.
                     DeferSaves (imageId);
-                    PatchRealSpeedKey (slot, drive, imageId, path, isRealSpeed, done);
+                    PatchRealSpeedKey (slot, drive, imageId, (saved != nullptr) ? saved->path : path, isRealSpeed, done);
                 }
             });
         }

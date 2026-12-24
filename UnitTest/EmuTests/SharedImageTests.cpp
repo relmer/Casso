@@ -179,6 +179,48 @@ public:
 
 
 
+    //  The save in flight finds another program's version of the file, and the
+    //  disk moves to a copy. The key is written to the copy.
+    TEST_METHOD (SettingRealSpeedDuringASaveThatMovesTheDiskGoesToTheCopy)
+    {
+        SharedImageRig       rig;
+        DeferredDiskIoQueue  queue;
+        std::string          wozPath = "C:\\work\\Loader.woz";
+        std::string          copy;
+        std::vector<Byte>    theirs;
+        HRESULT              hrSet   = E_PENDING;
+        bool                 isOn    = false;
+
+
+
+        rig.files[wozPath] = MakeWoz();
+        rig.Stamp (wozPath);
+
+        AssertSucceeded (rig.store.Mount (kSlot, kDrive, wozPath));
+
+        rig.store.SetIoQueue (&queue);
+        rig.store.SetAskSink (nullptr);
+        rig.store.GetImage (kSlot, kDrive)->WriteBit (0, 0, 1);
+
+        rig.Stamp (wozPath);
+        theirs = rig.files[wozPath];
+
+        rig.store.GetFlusher().Flush             (kSlot, kDrive, [] (HRESULT) {});
+        rig.store.GetFlusher().SetImageRealSpeed (kSlot, kDrive, true, [&hrSet] (HRESULT hr) { hrSet = hr; });
+        queue.RunAll();
+
+        copy = rig.store.GetSourcePath (kSlot, kDrive);
+
+        Assert::AreNotEqual (wozPath, copy, L"the disk moved to a copy");
+        AssertSucceeded     (hrSet);
+        Assert::IsTrue      (WozRealSpeedTag::TryRead (rig.files[copy], isOn) && isOn, L"the key is in the copy");
+        Assert::IsTrue      (theirs == rig.files[wozPath], L"the other program's file is as it was");
+
+        rig.store.SetIoQueue (nullptr);
+    }
+
+
+
     TEST_METHOD (EjectDropsTheWatchAndTheIdentity)
     {
         SharedImageRig  rig;
