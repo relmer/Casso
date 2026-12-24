@@ -105,7 +105,7 @@ public:
         Gcr35Track::BuildTrack (0, 1, Gcr35Track::kFormatTwoSides, std::vector<Byte> (data.size(), 0xAA), tracks[1]);
         dirty.insert (1);
 
-        Assert::AreEqual (S_OK, disk.Flush (tracks, dirty));
+        Assert::AreEqual (S_OK, disk.Flush (tracks, dirty, true));
         Assert::IsTrue   (dirty.empty());
         Assert::AreEqual ((Byte) 0xAA, io.files[kPath][(size_t) Gcr35Track::GetFirstBlock (0, 1, 2) * Gcr35Track::kDataBytes]);
     }
@@ -160,7 +160,7 @@ public:
         Assert::IsTrue   (*copy.content == woz);
 
         disk.ReadTrack (0, 0, tracks[0]);
-        Assert::AreEqual (S_OK, disk.Flush (tracks, dirty));
+        Assert::AreEqual (S_OK, disk.Flush (tracks, dirty, true));
         Assert::IsTrue   (dirty.empty());
     }
 };

@@ -607,13 +607,14 @@ Error:
 
 HRESULT Sony35Drive::PutTracks()
 {
-    HRESULT  hr = S_OK;
+    HRESULT  hr       = S_OK;
+    bool     canFlush = !m_canFlush || m_canFlush();
 
 
 
     m_hasNewWrites = m_hasNewWrites || (!m_dirty.empty() && m_mediaId == m_unsavedId);
 
-    hr          = m_disk->Flush (m_tracks, m_dirty);
+    hr          = m_disk->Flush (m_tracks, m_dirty, canFlush);
     m_hasFailed = FAILED (hr) && hr != HRESULT_FROM_WIN32 (ERROR_FILE_INVALID);
 
     return hr;

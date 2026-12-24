@@ -81,6 +81,10 @@ public:
     //  its file.
     void                        SetFlushHold              (bool isHeld)      { m_bays.SetFlushHold (isHeld); }
     bool                        IsFlushHeld               () const           { return m_bays.IsFlushHeld(); }
+
+    //  Whether a disk in a drive may be written to its file. Behind live, the
+    //  file has the disk as it is at live.
+    bool                        CanWriteFiles             () const           { return !m_bays.IsFlushHeld() && !m_bays.IsReplaying(); }
     bool                        HasUnsavedWrites          () const;
     int                         CountUnsavedDisks         () const;
     HRESULT                     CommitHeldWrites          ();

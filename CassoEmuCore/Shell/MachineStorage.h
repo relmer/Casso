@@ -313,6 +313,11 @@ private:
     HRESULT  ChangeHardDisk (int slot, int drive, const std::string & path, bool isReload, std::wstring & outError);
 
     void  ReturnFloppies35ToFiles ();
+
+    //  Each hard disk and 3.5-inch drive calls canFlush before a flush writes
+    //  the disk's file.
+    void  SetFlushChecks          (const std::function<bool ()> & canFlush);
+
     //  Reports a disk that was saved to a new file.
     void  ReportFailedEject       (int slot, int drive, const std::string & path, bool isInMemory);
     void  ReportMovedImage        (bool isHardDisk, int slot, int drive, const std::string & path, const std::string & newPath, bool isInDrive);

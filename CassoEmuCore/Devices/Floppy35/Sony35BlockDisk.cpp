@@ -206,7 +206,7 @@ void Sony35BlockDisk::ReadTrack (int track, int side, std::vector<Byte> & outBit
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-HRESULT Sony35BlockDisk::Flush (const Tracks & tracks, std::set<int> & dirty)
+HRESULT Sony35BlockDisk::Flush (const Tracks & tracks, std::set<int> & dirty, bool isFileWritten)
 {
     HRESULT            hr = S_OK;
     std::vector<Byte>  data;
@@ -235,6 +235,8 @@ HRESULT Sony35BlockDisk::Flush (const Tracks & tracks, std::set<int> & dirty)
     }
 
     dirty.clear();
+
+    BAIL_OUT_IF (!isFileWritten, S_OK);
 
     hr = m_media.Flush();
     CHR (hr);

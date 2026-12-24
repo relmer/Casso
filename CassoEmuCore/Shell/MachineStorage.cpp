@@ -69,12 +69,20 @@ MachineStorage::MachineStorage (MachineParts & parts, MachineConfig & config, Di
 //
 //  MachineStorage::~MachineStorage
 //
+//  The drives are destroyed after this and the disk store, and each flushes
+//  its disk.
+//
 //  Out of line, where IDiskFileIo is complete.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 MachineStorage::~MachineStorage()
 {
+    bool  canFlush = m_diskStore.CanWriteFiles();
+
+
+
+    SetFlushChecks ([canFlush] { return canFlush; });
 }
 
 
@@ -321,15 +329,34 @@ Error:
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  MachineStorage::SetFlushChecks
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void MachineStorage::SetFlushChecks (const std::function<bool()> & canFlush)
+{
+    VisitHardDisks  ([&canFlush] (BlockDeviceMedia & media, int, int) { media.SetFlushCheck (canFlush); });
+    VisitFloppies35 ([&canFlush] (Sony35Drive & drive, int, int)      { drive.SetFlushCheck (canFlush); });
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  MachineStorage::InsertStartupFloppies
 //
 //  After every drive is registered, so each address resolves and each drive
-//  gets its history position from the disk store.
+//  gets its history position from the disk store. No drive writes its file
+//  behind live.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void MachineStorage::InsertStartupFloppies()
 {
+    SetFlushChecks ([this] { return m_diskStore.CanWriteFiles(); });
+
     VisitFloppies35 ([this] (Sony35Drive & drive, int slot, int index)
     {
         drive.SetPositionSource ([this] { return m_diskStore.IsRetainingMedia() ? std::optional<uint64_t> (m_diskStore.GetPosition()) : std::nullopt; });

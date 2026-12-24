@@ -154,7 +154,7 @@ void Sony35WozDisk::ReadTrack (int track, int side, std::vector<Byte> & outBits)
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-HRESULT Sony35WozDisk::Flush (const Tracks & tracks, std::set<int> & dirty)
+HRESULT Sony35WozDisk::Flush (const Tracks & tracks, std::set<int> & dirty, bool isFileWritten)
 {
     HRESULT               hr       = S_OK;
     bool                  hasDirty = !dirty.empty() || m_hasUnwrittenTracks;
@@ -192,6 +192,8 @@ HRESULT Sony35WozDisk::Flush (const Tracks & tracks, std::set<int> & dirty)
     BAIL_OUT_IF (m_fileIo == nullptr, S_OK);
 
     m_hasUnwrittenTracks = true;
+
+    BAIL_OUT_IF (!isFileWritten, S_OK);
 
     isFileOk = !HasChangedOnHost();
     CBREx (isFileOk, HRESULT_FROM_WIN32 (ERROR_FILE_INVALID));

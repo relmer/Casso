@@ -170,7 +170,13 @@ public:
 
     //  Writes the changed blocks to the file. Fails, writing nothing, when
     //  the file changed on the host since it was attached or last flushed.
+    //  Behind live, the blocks are from earlier in history than the file's,
+    //  and are pending until the machine is live.
     HRESULT  Flush   () override;
+
+    //  Whether Flush may write the file. The drive has it, whichever media it
+    //  has.
+    void     SetFlushCheck (std::function<bool ()> canFlush) { m_canFlush = std::move (canFlush); }
 
     bool                       IsAttached        () const { return m_source != nullptr; }
 
@@ -415,6 +421,7 @@ private:
     bool                              m_hasNewWrites   = false;
 
     bool                              m_hasFlushFailed = false;
+    std::function<bool ()>            m_canFlush;
 
     WriteHistory                      m_history;
     bool                              m_isWholeInKeyframes = false;

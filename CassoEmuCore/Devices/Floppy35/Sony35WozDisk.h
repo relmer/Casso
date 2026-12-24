@@ -41,7 +41,7 @@ public:
     DiskImage          * GetWozImage      () override       { return &m_image; }
 
     void     ReadTrack     (int track, int side, std::vector<Byte> & outBits) override;
-    HRESULT  Flush         (const Tracks & tracks, std::set<int> & dirty) override;
+    HRESULT  Flush         (const Tracks & tracks, std::set<int> & dirty, bool isFileWritten) override;
     HRESULT  Detach        () override { return S_OK; }
     void     Release       () override {}
     HRESULT  SaveState     (StateWriter & writer) const override;

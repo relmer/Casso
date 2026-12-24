@@ -100,6 +100,11 @@ public:
 
     void     SetPositionSource (PositionSource source) { m_getPosition = std::move (source); }
 
+    //  Whether a flush may write the disk's file. Behind live, the disk is
+    //  from earlier in history than the file, and a flush only puts the
+    //  written tracks on the disk.
+    void     SetFlushCheck     (std::function<bool ()> canFlush) { m_canFlush = std::move (canFlush); }
+
     //  The versions of the files, shared by the machine's drives.
     void     SetFileVersions   (std::shared_ptr<HostFileVersions> versions) { m_fileVersions = std::move (versions); }
 
@@ -229,7 +234,7 @@ private:
     void                 NoteAccess   () const;
 
     //  Puts the tracks written since the last flush on the disk, and writes
-    //  the disk to its file.
+    //  the disk to its file when m_canFlush allows it.
     HRESULT              PutTracks    ();
 
     //  Takes the disk out of the drive after FlushOrSaveBeside.
@@ -287,6 +292,7 @@ private:
     std::map<int, std::vector<Byte>>            m_tracks;
     std::set<int>                               m_dirty;
     PositionSource                              m_getPosition;
+    std::function<bool ()>                      m_canFlush;
     Sony35DiskHistory                           m_history;
     bool                                        m_hasFailed    = false;    // the last flush, with the file the same
     bool                                        m_isReplayCopy = false;    // the drive of a replay on a second machine

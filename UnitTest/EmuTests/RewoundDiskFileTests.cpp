@@ -110,6 +110,85 @@ namespace RewoundDiskFileTests
         }
 
 
+        //  The guest flushes the disk where the machine is in history, and in a
+        //  replay of its first write.
+        static void AssertAReplayedFlushLeavesTheFileAlone (Drive kind)
+        {
+            for (bool isSaved : { true, false })
+            {
+                Rig                rig    (kind, kOldMark);
+                Session            session;
+                std::vector<Byte>  before;
+
+
+
+                WriteTwice (rig, isSaved, session);
+                before = rig.io.files[rig.GetPath()];
+                Rewind (rig, session);
+
+                rig.shell->GetMachine().GetRunner().StepOne();
+                Assert::IsTrue (rig.shell->GetHistory().IsBehindLive());
+
+                FlushAsTheGuest (rig);
+                Assert::IsTrue (rig.io.files[rig.GetPath()] == before, L"after a flush");
+
+                ReplayTheFirstWrite (rig, session);
+                Assert::IsTrue (rig.io.files[rig.GetPath()] == before, L"after a write and a flush");
+
+                rig.Seek    (session.early);
+                rig.Reverse (ReverseCommand::GoLive);
+                Assert::IsFalse  (rig.shell->GetHistory().IsBehindLive());
+                Assert::AreEqual (kSecondWrite, rig.ReadDisk(), L"the disk at live");
+
+                FlushAsTheGuest (rig);
+                Assert::AreEqual (kSecondWrite, rig.ReadFile (rig.GetPath()), L"a flush at live writes the disk");
+            }
+        }
+
+
+        //  The guest makes its first write again in a replay, and flushes it.
+        //  History isn't notified of a replayed write.
+        static void ReplayTheFirstWrite (Rig & rig, const Session & session)
+        {
+            std::vector<Byte>  block (BlockDeviceMedia::kBlockBytes, kFirstWrite);
+
+
+
+            rig.Seek (session.start);
+            rig.shell->GetMachine().GetRunner().StepOne();
+
+            if (rig.kind == Drive::HardDisk)
+            {
+                AssertSucceeded (rig.GetMedia().WriteBlock (kBlock, block), L"WriteBlock");
+            }
+            else
+            {
+                WriteTrack (rig.GetSony(), kFirstWrite, false);
+            }
+
+            FlushAsTheGuest (rig);
+        }
+
+
+        //  What a flush in a replay skipped is written once the machine goes
+        //  on from there.
+        static void AssertGoingOnWritesTheDisk (Drive kind)
+        {
+            Rig      rig     (kind, kOldMark);
+            Session  session;
+
+
+
+            WriteTwice          (rig, true, session);
+            ReplayTheFirstWrite (rig, session);
+            Assert::AreEqual (kSecondWrite, rig.ReadFile (rig.GetPath()), L"behind live");
+
+            AssertSucceeded (rig.GetController().GetSeeker().OnMachineChanged(), L"OnMachineChanged");
+            FlushAsTheGuest (rig);
+            Assert::AreEqual (kFirstWrite, rig.ReadFile (rig.GetPath()), L"live");
+        }
+
+
         //  The saves of a machine that is closed, switched or power cycled.
         enum class Save
         {
@@ -361,6 +440,42 @@ namespace RewoundDiskFileTests
             SaveTheDisks (rig, Save::Close);
             Assert::AreEqual (isAnswered ? kLaterWrite : kSecondWrite, rig.ReadFile (path), L"after the last save");
             Assert::IsTrue   (rig.io.files[rig.GetPath()] == changed, L"the changed file isn't written at the last save");
+        }
+
+
+        TEST_METHOD (AFlushOfAHardDiskInAReplayWritesNoFile)
+        {
+            AssertAReplayedFlushLeavesTheFileAlone (Drive::HardDisk);
+        }
+
+
+        TEST_METHOD (AFlushOfA35InchDiskInAReplayWritesNoFile)
+        {
+            AssertAReplayedFlushLeavesTheFileAlone (Drive::Floppy35);
+        }
+
+
+        TEST_METHOD (AFlushOfAWozDiskInAReplayWritesNoFile)
+        {
+            AssertAReplayedFlushLeavesTheFileAlone (Drive::Woz35);
+        }
+
+
+        TEST_METHOD (GoingOnFromThePastWritesAHardDisk)
+        {
+            AssertGoingOnWritesTheDisk (Drive::HardDisk);
+        }
+
+
+        TEST_METHOD (GoingOnFromThePastWritesA35InchDisk)
+        {
+            AssertGoingOnWritesTheDisk (Drive::Floppy35);
+        }
+
+
+        TEST_METHOD (GoingOnFromThePastWritesAWozDisk)
+        {
+            AssertGoingOnWritesTheDisk (Drive::Woz35);
         }
 
 

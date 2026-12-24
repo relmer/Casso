@@ -1833,10 +1833,16 @@ Error:
 
 HRESULT BlockDeviceMedia::Flush()
 {
-    HRESULT  hr      = (m_source != nullptr) ? m_source->Flush() : S_OK;
-    HRESULT  hrAgain = S_OK;
+    HRESULT  hr         = S_OK;
+    HRESULT  hrAgain    = S_OK;
+    bool     isAttached = IsAttached();
+    bool     canFlush   = !m_canFlush || m_canFlush();
 
 
+
+    BAIL_OUT_IF (!isAttached || !canFlush, S_OK);
+
+    hr = m_source->Flush();
 
     m_hasFlushFailed = FAILED (hr) && hr != HRESULT_FROM_WIN32 (ERROR_FILE_INVALID);
 
@@ -1846,6 +1852,9 @@ HRESULT BlockDeviceMedia::Flush()
         IGNORE_RETURN_VALUE (hrAgain, S_OK);
     }
 
+    CHR (hr);
+
+Error:
     return hr;
 }
 
