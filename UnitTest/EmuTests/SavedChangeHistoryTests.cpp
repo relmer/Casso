@@ -402,12 +402,6 @@ namespace SavedChangeHistoryTests
         }
 
 
-        static std::string GetOtherPath (Drive kind)
-        {
-            return (kind == Drive::HardDisk) ? "C:\\Disks\\Other.hdv" : (kind == Drive::Woz35) ? "C:\\Disks\\Other.woz" : "C:\\Disks\\Other.po";
-        }
-
-
         //  The machine's settings have the disk's new file after either answer.
         //  A machine started with them has that file, and a state saved after
         //  the answer loads into it with its history.

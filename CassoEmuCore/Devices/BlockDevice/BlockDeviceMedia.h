@@ -130,9 +130,10 @@ public:
     //  of this media, and each retained media that is in one of them. And the
     //  same put back for the media a state file loaded, whose keyframes then
     //  have ids from `firstId` on. The retained media is in memory, and goes
-    //  back to its file only as it would have before the save.
+    //  back to its file only as it would have before the save, or never when
+    //  `isKeptInMemory` returns true for its path.
     HRESULT  SaveHistory      (std::span<const uint64_t> ids, SavedImageHistory::HardDisk & outSaved);
-    HRESULT  RestoreHistory   (uint64_t firstId, const SavedImageHistory::HardDisk & saved);
+    HRESULT  RestoreHistory   (uint64_t firstId, const SavedImageHistory::HardDisk & saved, const SavedImageHistory::PathTest & isKeptInMemory);
 
     //  The bytes of the writes in the logs after their oldest version, of the
     //  media in the drive and the retained media: what dropping the oldest

@@ -321,6 +321,7 @@
     <ClCompile Include="..\UnitTest\EmuTests\SavedHistoryTests.cpp" />
     <ClCompile Include="..\UnitTest\EmuTests\ShellHistoryTests.cpp" />
     <ClCompile Include="..\UnitTest\EmuTests\StateLoadHistoryTests.cpp" />
+    <ClCompile Include="..\UnitTest\EmuTests\TemporaryMachineHistoryTests.cpp" />
     <ClCompile Include="..\UnitTest\EmuTests\ReverseSerialTests.cpp" />
     <ClCompile Include="..\UnitTest\EmuTests\ReverseSessionStopTestTests.cpp" />
     <ClCompile Include="..\UnitTest\EmuTests\ReverseStepOutSeekTests.cpp" />

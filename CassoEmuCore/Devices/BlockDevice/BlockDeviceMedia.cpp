@@ -1163,7 +1163,7 @@ Error:
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-HRESULT BlockDeviceMedia::RestoreHistory (uint64_t firstId, const SavedImageHistory::HardDisk & saved)
+HRESULT BlockDeviceMedia::RestoreHistory (uint64_t firstId, const SavedImageHistory::HardDisk & saved, const SavedImageHistory::PathTest & isKeptInMemory)
 {
     HRESULT                     hr       = S_OK;
     bool                        hasMedia = saved.writes.version != 0;
@@ -1185,6 +1185,13 @@ HRESULT BlockDeviceMedia::RestoreHistory (uint64_t firstId, const SavedImageHist
     {
         hr = RestoreRetained (firstId, disk, retained.emplace_back());
         CHR (hr);
+
+        //  As KeepInMemory sets the media in the drive.
+        if (isKeptInMemory (retained.back().path))
+        {
+            retained.back().isUnsaved = true;
+            retained.back().reason    = ImageMoveReason::TemporaryMachine;
+        }
     }
 
     ReleaseUnused ({});

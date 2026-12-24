@@ -31,7 +31,8 @@ struct PackedImage;
 
 struct SavedImageHistory
 {
-    using Paths = std::vector<std::string>;
+    using Paths    = std::vector<std::string>;
+    using PathTest = std::function<bool (const std::string & path)>;
 
     //  The write log of a hard disk.
     struct WriteLog

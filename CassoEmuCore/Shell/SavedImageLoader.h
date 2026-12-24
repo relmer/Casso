@@ -116,11 +116,8 @@ public:
     static void  SaveBeside   (MachineStorage & storage, ISavedImageDrive & drive, bool hasUnflushedWrites, RestoredImage & restored);
 
 private:
-    bool  IsKeptInMemory (const std::string & path) const;
-
     MachineStorage                                         & m_storage;
     const std::vector<SavedImage>                          & m_images;
     std::vector<ISavedImageDrive *>                          m_drives;       // m_images' drives, in the same order
     std::vector<std::shared_ptr<const std::vector<Byte>>>    m_contents;
-    std::vector<std::string>                                 m_filesBefore;  // the files the drives were on before the load
 };

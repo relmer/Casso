@@ -143,6 +143,13 @@ public:
     //  The machine's MachineConfig::isTemporary.
     bool                IsTemporary      () const;
 
+    //  Whether a state's disk with this path is only in memory. A temporary
+    //  machine doesn't open a file that only the state has, so it can't write
+    //  to a disk that another Casso has in a drive. SetFilesBeforeLoad saves
+    //  the files the drives are on, before a load replaces the disks.
+    bool                IsKeptInMemory     (const std::string & path) const;
+    void                SetFilesBeforeLoad ();
+
     //  Each hard disk port's image in the configuration, set to the image in
     //  its drive, after a state from before an image change is loaded.
     void     MatchHardDiskImages ();
@@ -343,4 +350,5 @@ private:
 
     //  Set while a state load replaces the disks in the drives.
     bool                                m_isReplacingImages = false;
+    std::vector<std::string>            m_filesBeforeLoad;
 };

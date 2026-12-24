@@ -83,40 +83,6 @@ namespace RewoundDiskFileTests
         }
 
 
-        static std::string GetOtherPath (Drive kind)
-        {
-            switch (kind)
-            {
-                case Drive::HardDisk:   return "C:\\Disks\\Other.hdv";
-                case Drive::Woz35:      return "C:\\Disks\\Other.woz";
-                case Drive::Floppy525:  return "C:\\Disks\\Other.dsk";
-                default:                return "C:\\Disks\\Other.po";
-            }
-        }
-
-
-        //  A command that isn't a write, and a bus reset, each flush a hard
-        //  disk. Stopping the motor flushes a 3.5-inch disk.
-        static void FlushAsTheGuest (Rig & rig)
-        {
-            static constexpr Byte  kTestUnitReady[] = { 0, 0, 0, 0, 0, 0 };
-            ScsiCommandResult      result;
-
-
-
-            if (rig.kind == Drive::HardDisk)
-            {
-                rig.shell->GetMachine().GetRefs().scsiCards[0]->GetTarget (0).BeginCommand (kTestUnitReady, 0, result);
-                rig.shell->GetMachine().GetRefs().scsiCards[0]->GetTarget (0).ResetTarget();
-                return;
-            }
-
-            rig.GetSony().SetEnabled (true);
-            Command (rig.GetSony(), kCmdMotorOn);
-            Command (rig.GetSony(), kCmdMotorOff);
-        }
-
-
         //  The guest flushes the disk where the machine is in history, and in a
         //  replay of its first write.
         static void AssertAReplayedFlushLeavesTheFileAlone (Drive kind)

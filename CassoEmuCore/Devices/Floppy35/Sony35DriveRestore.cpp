@@ -292,7 +292,7 @@ void Sony35Drive::KeepInMemory (IDiskFileIo & fileIo)
         m_fileIo    = &fileIo;
         m_offFileId = m_mediaId;
 
-        m_keptIds.insert (m_mediaId);
+        m_keptIds[m_mediaId] = false;
         SetUnsaved (false, ImageMoveReason::TemporaryMachine);
     }
 }

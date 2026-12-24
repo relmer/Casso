@@ -371,7 +371,7 @@ HRESULT Sony35Drive::ReturnToFile (IDiskFileIo & fileIo, std::string & outNewPat
 
     if (m_keptIds.contains (m_mediaId))
     {
-        SetUnsaved (m_mediaId != m_unsavedId || m_hasNewWrites, ImageMoveReason::TemporaryMachine);
+        SetUnsaved (m_keptIds[m_mediaId], ImageMoveReason::TemporaryMachine);
         BAIL_OUT_IF (true, S_OK);
     }
 
@@ -492,7 +492,7 @@ Error:
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-HRESULT Sony35Drive::RestoreHistory (uint64_t firstId, const SavedImageHistory::Floppy35 & saved)
+HRESULT Sony35Drive::RestoreHistory (uint64_t firstId, const SavedImageHistory::Floppy35 & saved, const SavedImageHistory::PathTest & isKeptInMemory)
 {
     HRESULT                                hr         = S_OK;
     bool                                   isSameDisk = saved.mediaId != kNoMediaId && HasDisk() == (saved.mediaId != kEmptyMediaId) && HasDisk() == !saved.paths.empty();
@@ -500,6 +500,7 @@ HRESULT Sony35Drive::RestoreHistory (uint64_t firstId, const SavedImageHistory::
     bool                                   hasEach    = false;
     uint64_t                               last       = saved.mediaId;
     std::set<uint64_t>                     known      = { kEmptyMediaId, saved.mediaId };
+    std::map<uint64_t, bool>               kept;
     std::vector<Sony35DiskHistory::Entry>  entries;
 
 
@@ -515,10 +516,20 @@ HRESULT Sony35Drive::RestoreHistory (uint64_t firstId, const SavedImageHistory::
         CHR (hr);
 
         last = std::max (last, disk.mediaId);
+
+        if (isKeptInMemory (disk.paths.back()))
+        {
+            kept[disk.mediaId] = false;
+        }
     }
 
     hasEach = std::all_of (saved.keyframeIds.begin(), saved.keyframeIds.end(), [&known] (uint64_t each) { return known.contains (each); });
     CBREx (hasEach, HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));
+
+    if (m_keptIds.contains (m_mediaId))
+    {
+        kept[saved.mediaId] = m_keptIds[m_mediaId];
+    }
 
     m_history.Prune ({});
 
@@ -529,7 +540,7 @@ HRESULT Sony35Drive::RestoreHistory (uint64_t firstId, const SavedImageHistory::
 
     m_offFileId   = (m_offFileId == m_mediaId) ? saved.mediaId : kNoMediaId;
     m_unsavedId   = (m_unsavedId == m_mediaId) ? saved.mediaId : kNoMediaId;
-    m_keptIds     = m_keptIds.contains (m_mediaId) ? std::set<uint64_t> { saved.mediaId } : std::set<uint64_t>();
+    m_keptIds     = std::move (kept);
     m_mediaId     = saved.mediaId;
     m_nextMediaId = std::max (m_nextMediaId, last + 1);
 
@@ -627,6 +638,11 @@ HRESULT Sony35Drive::PutTracks()
 
 
     m_hasNewWrites = m_hasNewWrites || (!m_dirty.empty() && m_mediaId == m_unsavedId);
+
+    if (!m_dirty.empty() && m_keptIds.contains (m_mediaId))
+    {
+        m_keptIds[m_mediaId] = true;
+    }
 
     hr = m_disk->Flush (m_tracks, m_dirty, isHeld);
 

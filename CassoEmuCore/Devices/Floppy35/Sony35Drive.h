@@ -127,9 +127,10 @@ public:
     //  the number of the disk in it at each keyframe in `ids`, and each disk
     //  that left the drive and is in one of them. And the same put back after
     //  a state file is loaded, whose keyframes then have ids from `firstId`
-    //  on.
+    //  on. A disk whose path `isKeptInMemory` returns true for never goes back
+    //  to its file.
     HRESULT  SaveHistory          (std::span<const uint64_t> ids, SavedImageHistory::Floppy35 & outSaved);
-    HRESULT  RestoreHistory       (uint64_t firstId, const SavedImageHistory::Floppy35 & saved);
+    HRESULT  RestoreHistory       (uint64_t firstId, const SavedImageHistory::Floppy35 & saved, const SavedImageHistory::PathTest & isKeptInMemory);
 
     bool  HasDisk          () const { return m_disk != nullptr; }
     bool  IsWriteProtected () const { return m_disk != nullptr && m_disk->IsWriteProtected(); }
@@ -299,7 +300,7 @@ private:
     uint64_t                                    m_nextMediaId  = kEmptyMediaId + 1;
     std::vector<uint64_t>                       m_keyframes;               // the ids of the keyframes the disk in the drive is in, in ascending order
     uint64_t                                    m_offFileId    = kNoMediaId;   // the disk in memory whose file changed or didn't open
-    std::set<uint64_t>                          m_keptIds;                     // the disks KeepInMemory was called for, in the drive and in the history
+    std::map<uint64_t, bool>                    m_keptIds;                     // the disks a temporary machine has only in memory, and whether the guest wrote to each
     uint64_t                                    m_unsavedId    = kNoMediaId;   // the disk in memory whose contents can be in no file
     bool                                        m_hasNewWrites = false;        // whether the guest wrote to that disk since it was on a file
     ImageMoveReason                             m_reason       = ImageMoveReason::FileChanged;   // why that disk is in memory

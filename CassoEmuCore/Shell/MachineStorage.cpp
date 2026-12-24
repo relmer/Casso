@@ -1004,6 +1004,51 @@ bool MachineStorage::IsTemporary() const
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  MachineStorage::IsKeptInMemory
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool MachineStorage::IsKeptInMemory (const std::string & path) const
+{
+    bool  wasInDrive = std::any_of (m_filesBeforeLoad.begin(), m_filesBeforeLoad.end(), [&path] (const std::string & before)
+    {
+        return MountedImageState::IsSamePath (before, path);
+    });
+
+
+
+    return IsTemporary() && !wasInDrive;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  MachineStorage::SetFilesBeforeLoad
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void MachineStorage::SetFilesBeforeLoad()
+{
+    m_filesBeforeLoad.clear();
+
+    VisitImageDrives ([this] (ISavedImageDrive & drive, bool, int, int)
+    {
+        if (drive.HasImage() && !drive.IsInMemory())
+        {
+            m_filesBeforeLoad.push_back (drive.GetImagePath());
+        }
+    });
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  MachineStorage::ReturnImagesToFiles
 //
 //  Not a hard disk that is in memory since its file changed or didn't open.
@@ -1434,11 +1479,12 @@ Error:
 
 HRESULT MachineStorage::RestoreImageHistory (uint64_t firstId, size_t count, const SavedImageHistory & images)
 {
-    HRESULT                          hr        = S_OK;
-    bool                             hasDrives = false;
-    bool                             hasCount  = false;
+    HRESULT                          hr             = S_OK;
+    bool                             hasDrives      = false;
+    bool                             hasCount       = false;
     std::vector<BlockDeviceMedia *>  hardDisks;
     std::vector<Sony35Drive *>       floppies;
+    SavedImageHistory::PathTest      isKeptInMemory = [this] (const std::string & path) { return IsKeptInMemory (path); };
 
 
 
@@ -1458,7 +1504,7 @@ HRESULT MachineStorage::RestoreImageHistory (uint64_t firstId, size_t count, con
                    std::all_of (saved.retained.begin(), saved.retained.end(), [count] (const SavedImageHistory::RetainedDisk & disk) { return disk.writes.keyframeVersions.size() == count; });
         CBREx (hasCount, HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));
 
-        hr = hardDisks[i]->RestoreHistory (firstId, saved);
+        hr = hardDisks[i]->RestoreHistory (firstId, saved, isKeptInMemory);
         CHR (hr);
     }
 
@@ -1467,7 +1513,7 @@ HRESULT MachineStorage::RestoreImageHistory (uint64_t firstId, size_t count, con
         hasCount = images.floppies35[i].keyframeIds.size() == count;
         CBREx (hasCount, HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));
 
-        hr = floppies[i]->RestoreHistory (firstId, images.floppies35[i]);
+        hr = floppies[i]->RestoreHistory (firstId, images.floppies35[i], isKeptInMemory);
         CHR (hr);
     }
 
