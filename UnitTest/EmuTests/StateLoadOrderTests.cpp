@@ -8,6 +8,7 @@
 #include "Debugger/Reverse/ReverseHost.h"
 #include "Devices/BlockDevice/BlockDeviceCatalog.h"
 #include "Devices/BlockDevice/BlockDeviceMedia.h"
+#include "Devices/Disk/ChangePrompt.h"
 #include "Devices/Disk/DiskImage.h"
 #include "Devices/Disk/DiskImageStore.h"
 #include "Devices/Disk/ISavedImageDrive.h"
@@ -18,6 +19,7 @@
 #include "Machines/Apple2/Common/NibbleFormat.h"
 #include "Machines/Apple2/Common/NibbleImageCodec.h"
 #include "Machines/Apple2/Common/Nibblizer.h"
+#include "Shell/Components/ShellDisks.h"
 #include "Shell/CpuCommandDispatcher.h"
 #include "Shell/EmulatorShell.h"
 #include "Shell/MachineBuilder.h"
@@ -107,6 +109,42 @@ public:
         Assert::IsFalse (outcome.IsClosing());
         Assert::IsTrue  (rig.IsBehindLive(), L"the machine is where it was in history");
         AssertLiveHasTheWrite (rig);
+    }
+
+
+    //  After a client's load of a state whose disk's file changed, the disk
+    //  can't be saved to a new file. That is reported, and the question about
+    //  it is dismissed with no dialog. For the user, a dialog is posted to the
+    //  window, and there is no window here.
+    TEST_METHOD (AClientsAnswerThatFailsOpensNoDialog)
+    {
+        for (bool isUnattended : { false, true })
+        {
+            Rig                  rig;
+            EmulatorCommand      command;
+            MountedImageState  * state   = rig.GetStore().GetSharedState (kFloppySlot, 0);
+
+
+
+            rig.shell->GetDisks().InstallChangeReporting();
+            rig.GetStore().SetFlushSink ([] (const std::string &, const std::vector<Byte> &) { return HRESULT_FROM_WIN32 (ERROR_DISK_FULL); });
+
+            state->SetAskedAction    (ChangeAction::Ask);
+            state->SetAskOutstanding (true);
+
+            command.id           = IDM_DISK_RESOLVE_CHANGE;
+            command.payload      = std::format ("{} 0 {} ", kFloppySlot, (int) ChangeAction::KeepHeld);
+            command.isUnattended = isUnattended;
+            rig.shell->DispatchCpuCommand (command);
+
+            Assert::AreEqual (isUnattended, rig.shell->HasPendingCommandsForTest(), L"only a client's question is answered here");
+
+            command.payload = std::format ("{} 0 {} ", kFloppySlot, (int) ChangeAction::Ignore);
+            rig.shell->DispatchCpuCommand (command);
+
+            Assert::IsFalse  (state->IsAskOutstanding());
+            Assert::AreEqual (std::string (kFloppyPath), rig.GetStore().GetSourcePath (kFloppySlot, 0), L"the disk is in the drive");
+        }
     }
 
 
@@ -378,6 +416,7 @@ private:
 
     struct ExitShell : public EmulatorShell
     {
+        using EmulatorShell::HasPendingCommandsForTest;
         using EmulatorShell::RequestExitForTest;
     };
 

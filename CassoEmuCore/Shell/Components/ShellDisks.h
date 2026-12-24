@@ -354,7 +354,8 @@ private:
     // Posts a hard disk's image to the UI thread, which saves it with the
     // machine, as AppMessage::ShellHardDiskImage. CPU thread.
     void  PostHardDiskImage     (int slot, int drive, const std::string & path);
-    void  PostSavedChangeAnswer (const struct RestoredImage & image, ChangeAction action);
+    void  PostSavedChangeAnswer (const struct RestoredImage & image, ChangeAction action, bool isUnattended = false);
+    void  AnswerForClient       (int slot, int drive, const ChangePrompt & prompt);
     void  PostHardDiskChange    (AppMessage message, const HardDiskImageChange & posted);
 
     // Reports a disk that is in memory, whose file is the one at `path`.
@@ -454,6 +455,9 @@ private:
     //  CPU thread: a debugger client loaded the machine's state, so a disk
     //  whose file changed since the save stays, with no question.
     bool                               m_isClientLoad = false;
+
+    //  CPU thread: an answer posted for that client is running.
+    bool                               m_isClientAnswer = false;
 
     DxuiInfoBar                        m_changeBanner;
 

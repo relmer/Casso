@@ -4570,7 +4570,8 @@ either again.
   of the debug channel MUST open no dialog. Its errors MUST be infobars. A
   5.25-inch disk that can't be saved MUST stay in its drive after an eject, and
   a disk whose file changed since the state was saved MUST get the answer that
-  doesn't write to that file.
+  doesn't write to that file. When that answer fails, an infobar MUST have the
+  error, and the disk MUST stay in its drive.
 - **FR-449**: A disk image file that is missing, locked or write-protected MUST
   NOT fail the load of a state. A disk image in the state file that is damaged,
   or doesn't fit its drive, MUST be reported as a damaged state file, with
