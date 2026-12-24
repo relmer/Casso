@@ -14,6 +14,7 @@
 #include "CassoExplorer/WizardrySlotDialog.h"
 #include "CassoExplorer/Model/IRosterWriteTarget.h"
 #include "CassoExplorer/Model/WizardrySlotSession.h"
+#include "CassoExplorer/Model/DiskImageBackup.h"
 #include "CassoExplorer/Model/DiskOperations.h"
 #include "CassoExplorer/Model/HostAppleFile.h"
 #include "CassoExplorer/Model/WozProperties.h"
@@ -208,7 +209,7 @@ public:
 
         if (!m_backedUp)
         {
-            hr = BackUp();
+            hr = DiskImageBackup::Save (m_operations.GetFileIo(), m_image, std::chrono::current_zone()->to_local (std::chrono::floor<std::chrono::seconds> (std::chrono::system_clock::now())));
 
             if (FAILED (hr))
             {
@@ -227,32 +228,10 @@ public:
     }
 
 private:
-    //  "<name> backup <date> <time><extension>" in the image's folder.
-    HRESULT  BackUp()
-    {
-        IDiskFileIo           & io    = m_operations.GetFileIo();
-        std::filesystem::path   image = TextEncoding::NarrowToWide (m_image);
-        std::vector<Byte>       bytes;
-        HRESULT                 hr    = io.ReadAllBytes (m_image, bytes);
-        auto                    now   = std::chrono::zoned_time { std::chrono::current_zone(), std::chrono::floor<std::chrono::seconds> (std::chrono::system_clock::now()) };
-
-
-
-        if (FAILED (hr))
-        {
-            return hr;
-        }
-
-        m_backup = TextEncoding::WideToNarrow ((image.parent_path() / (image.stem().wstring() + std::format (L" backup {:%Y-%m-%d %H%M%S}", now) + image.extension().wstring())).wstring());
-
-        return io.WriteAllBytes (m_backup, bytes);
-    }
-
     DiskOperations  & m_operations;
     std::string       m_image;
     std::string       m_name;
     size_t            m_catalogIndex = 0;
-    std::string       m_backup;
     bool              m_backedUp     = false;
 };
 

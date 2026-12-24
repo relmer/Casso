@@ -800,6 +800,7 @@
     <ClCompile Include="CassoExplorer\Win32ShellMenuHandlersTests.cpp" />
     <ClCompile Include="CassoExplorer\Win32WindowsCommandsTests.cpp" />
     <ClCompile Include="CassoExplorer\AppleFilePropertiesTests.cpp" />
+    <ClCompile Include="CassoExplorer\DiskImageBackupTests.cpp" />
     <ClCompile Include="CassoExplorer\EditSessionToolsTests.cpp" />
     <ClCompile Include="CassoExplorer\RosterEditSessionTests.cpp" />
     <ClCompile Include="CassoExplorer\WizardryCharacterTextTests.cpp" />

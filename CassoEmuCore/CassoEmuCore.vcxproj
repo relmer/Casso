@@ -676,6 +676,7 @@
     <ClCompile Include="CassoExplorer\Picker\PickerScope.cpp" />
     <ClCompile Include="CassoExplorer\Picker\StartupDiskPicker.cpp" />
     <ClCompile Include="CassoExplorer\Model\AppleFileProperties.cpp" />
+    <ClCompile Include="CassoExplorer\Model\DiskImageBackup.cpp" />
     <ClCompile Include="CassoExplorer\Model\EditSessionTools.cpp" />
     <ClCompile Include="CassoExplorer\Model\RosterEditSession.cpp" />
     <ClCompile Include="CassoExplorer\Model\WizardryCharacterText.cpp" />
@@ -2170,6 +2171,7 @@
     <ClInclude Include="CassoExplorer\Picker\PickerScope.h" />
     <ClInclude Include="CassoExplorer\Picker\StartupDiskPicker.h" />
     <ClInclude Include="CassoExplorer\Model\AppleFileProperties.h" />
+    <ClInclude Include="CassoExplorer\Model\DiskImageBackup.h" />
     <ClInclude Include="CassoExplorer\Model\EditSessionTools.h" />
     <ClInclude Include="CassoExplorer\Model\RosterEditSession.h" />
     <ClInclude Include="CassoExplorer\Model\WizardryCharacterText.h" />
