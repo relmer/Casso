@@ -51,13 +51,14 @@ class FocusRing
 {
 public:
     //  The stops in Tab order, leaving out a toolbar button that cannot be
-    //  used right now and the preview while it is hidden. The preview's own
-    //  toolbar buttons come just before the preview.
+    //  used right now, and the tree and the preview while hidden. The
+    //  preview's own toolbar buttons come just before the preview.
     //  The command bar's buttons come after the address bar, as its row does.
     static std::vector<FocusStop>  BuildStops (const std::vector<bool> & toolbarEnabled,
                                                bool                      previewVisible,
                                                const std::vector<bool> & previewToolbarEnabled = {},
-                                               const std::vector<bool> & commandBarEnabled     = {});
+                                               const std::vector<bool> & commandBarEnabled     = {},
+                                               bool                      treeVisible           = true);
 
     //  The stops of a tab whose preview fills it: the tab strip, the preview's
     //  toolbar buttons and the preview.

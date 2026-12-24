@@ -125,6 +125,10 @@ history picture: first 7.57 ms (builds the scratch machine), then 0.328 ms each;
 | `scripts/RunHarteTests.ps1` | Download and generate the full Harte vector set, build, and run the Harte tests. `-Opcode A9` for one opcode, `-MaxVectors <n>` for a short run, `-Cpu`, `-SkipGenerate`. See "Getting the full set". |
 | `scripts/RunDormannTest.ps1` | Download Klaus Dormann's 6502 functional test and assemble it with `CassoCli.exe` in AS65 mode. |
 | `scripts/RunMerlinOracles.ps1` | Assemble each shipped Merlin Pro object from its vendor source through `CassoCli.exe` and compare. |
+| `scripts/RunCa65Oracles.ps1` | Assemble ca65 sources with cc65's tools and with `CassoCli.exe` and compare the programs. It needs an installed cc65. |
+| `scripts/RunCc65Oracles.ps1` | Build ca65 programs of one or more files with each mix of cc65's `ca65` and `ld65` and `CassoCli.exe`'s, and compare. It needs an installed cc65. |
+| `scripts/BuildCc65TestLibrary.ps1` | Build `apple2.lib` and `apple2enh.lib` from a cc65 source tree, for the `-Library` parameter of `RunCc65Oracles.ps1`. |
+| `scripts/BuildCa65Samples.ps1` | Build bootable disks from public ca65 projects. `-Clone` gets the projects, and `-Cc65Root` compares each program with the one cc65 builds. See [ca65-samples.md](ca65-samples.md). |
 | `scripts/RunMutation.ps1` | One mutation test: replace `-Anchor` with `-Mutation` in `-File`, run the suite, and restore the file. The run passes when a test fails. |
 | `scripts/RunBuildLoopGate.ps1` | Run the assemble, place, list, boot and launch loop and check it against its time budget. `-SkipLaunch` on a machine with no desktop. |
 | `scripts/CheckDemoDisks.ps1` | Rebuild each demo disk from its sources and compare with the committed disk. |
@@ -458,7 +462,7 @@ any `ERROR: AddressSanitizer` line in the output even when vstest exits 0.
 **What changes in these builds.** `/RTC` is off in Debug, because it is
 incompatible with AddressSanitizer.
 
-**Fixtures.** `RunTests.ps1` runs `scripts/EnsureTestFixtures.ps1` first, which downloads any ROM, disk image or test file the run needs and the checkout lacks. A scenario run needs more than a unit run, and a filtered one fetches the CiderPress, Asimov and network files only when the filter matches a class listed for them in `scripts/TestFixtures.json`. The merge gate runs it once before its test steps. For a scenario run, it also extracts the CiderPress test files with `cp2.exe`, and copies the Sider drive images from `Downloads\Casso\TestDisks\Sider`. Without `cp2.exe`, the tests that read the extracted files fail. Without those images, some of the tests that read them are skipped. The three tests that run the Sider installer take minutes each, so they run only when `CASSO_SIDER_INSTALL` is set, in a run on this machine.
+**Fixtures.** `RunTests.ps1` runs `scripts/EnsureTestFixtures.ps1` first, which downloads any ROM, disk image or test file the run needs and the checkout lacks. A scenario run needs more than a unit run, and a filtered one fetches the CiderPress, Asimov and network files only when the filter matches a class listed for them in `scripts/TestFixtures.json`. The merge gate runs it once before its test steps. For a scenario run, it also extracts the CiderPress test files with `cp2.exe`, and copies the Sider drive images from `Downloads\Casso\TestDisks\Sider`. Without `cp2.exe`, the tests that read the extracted files fail. Without those images, the Sider install tests fail. The three tests that run the Sider installer take minutes each, so each has `OnDemand_` in its title and runs only when the filter contains `OnDemand`.
 
 **Shard balance.** `RunTestShards.ps1` deals classes to shards longest first by the per-test seconds of the last passing run, saved in `%TEMP%\CassoTestTimes\<Dll>-<Config>.csv`. Without a record it balances by test count. A filtered run does not replace the record.
 

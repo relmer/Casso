@@ -1,6 +1,8 @@
 #include "Pch.h"
 
 #include "Core/MemoryBus.h"
+#include "Core/StateReader.h"
+#include "Core/StateWriter.h"
 #include "Devices/BlockDevice/BlockDeviceCatalog.h"
 #include "Devices/BlockDevice/SiderCard.h"
 #include "Devices/BlockDevice/XebecS1410.h"
@@ -583,5 +585,113 @@ public:
         Assert::IsTrue  (drive.IsRequesting(), L"the drive is ready a second later");
         ReadData (drive);
         Finish (drive);
+    }
+
+
+    //  Saves the drive and loads it into another one on the same image. The
+    //  next save of each must match.
+    static void CheckAReload (const XebecS1410 & drive, const std::wstring & label)
+    {
+        FakeDiskFileIo  io;
+        XebecS1410      target (kSlot, kCylinders, kHeads);
+        StateWriter     saved;
+        StateWriter     again;
+
+
+
+        Attach (io, target);
+
+        Assert::AreEqual (S_OK, drive.SaveState (saved), label.c_str());
+
+        StateReader  reader (saved.GetBytes());
+
+        Assert::AreEqual (S_OK, target.LoadState (reader), label.c_str());
+        Assert::AreEqual (S_OK, target.SaveState (again),  label.c_str());
+        Assert::IsTrue   (saved.GetBytes() == again.GetBytes(), label.c_str());
+    }
+
+
+    //  A state saved at any point of a read, a write, or a command that fails
+    //  loads, and so does one saved after a reset in the middle of a transfer.
+    TEST_METHOD (StateSavedAtEachPhaseLoads)
+    {
+        constexpr size_t    kStride  = 50;
+        constexpr Byte      kCodes[] = { XebecS1410::kCmdRead, XebecS1410::kCmdWrite, XebecS1410::kCmdRead };
+        constexpr uint32_t  kFirst[] = { 5, 9, kSectors };
+
+
+
+        for (size_t i = 0; i < std::size (kCodes); i++)
+        {
+            FakeDiskFileIo  io;
+            XebecS1410      drive (kSlot, kCylinders, kHeads);
+            size_t          moved = 0;
+            Byte            cdb[] = { kCodes[i], 0, 0, (Byte) kFirst[i], 1, 0 };
+
+
+
+            Attach (io, drive);
+            drive.Select (XebecS1410::kIdBit);
+
+            while (drive.GetPhase() != SasiPhase::Idle)
+            {
+                if (drive.GetPhase() == SasiPhase::Command || drive.GetPhase() == SasiPhase::Status || moved % kStride == 0)
+                {
+                    CheckAReload (drive, std::format (L"command {}, byte {}", i, moved));
+                }
+
+                switch (drive.GetPhase())
+                {
+                    case SasiPhase::Command:
+                        drive.WriteByte (cdb[moved]);
+                        break;
+
+                    case SasiPhase::DataOut:
+                        drive.WriteByte ((Byte) moved);
+                        break;
+
+                    default:
+                        drive.ReadByte();
+                        break;
+                }
+
+                moved++;
+            }
+
+            CheckAReload (drive, std::format (L"command {}, done", i));
+        }
+
+        FakeDiskFileIo  io;
+        XebecS1410      drive (kSlot, kCylinders, kHeads);
+
+        Attach (io, drive);
+        SendCommand (drive, XebecS1410::kCmdRead, 5, 1);
+        drive.ReadByte();
+        drive.ResetController();
+        CheckAReload (drive, L"after a reset");
+    }
+
+
+    //  A transfer without a whole command is bad data.
+    TEST_METHOD (StateWithATransferAndNoCommandFails)
+    {
+        for (SasiPhase phase : { SasiPhase::DataIn, SasiPhase::DataOut })
+        {
+            FakeDiskFileIo     io;
+            XebecS1410         drive (kSlot, kCylinders, kHeads);
+            StateWriter        writer;
+            std::vector<Byte>  saved;
+
+
+
+            Attach (io, drive);
+            Assert::AreEqual (S_OK, drive.SaveState (writer));
+            saved    = writer.GetBytes();
+            saved[0] = (Byte) phase;
+
+            StateReader  reader (saved);
+
+            Assert::AreEqual (HRESULT_FROM_WIN32 (ERROR_INVALID_DATA), drive.LoadState (reader));
+        }
     }
 };

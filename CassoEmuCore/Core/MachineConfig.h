@@ -452,6 +452,10 @@ struct MachineConfig
     // boots only a Disk II card; 0 for none. JSON never sets it.
     int                         bootSlot          = 0;
 
+    // The cards of the machine a temporary one is a copy of, as
+    // MachineCards::Write has them. JSON never sets it.
+    string                      savedCards;
+
     // The clock the CPU runs at, which an accelerator raises above the
     // machine's.
     uint32_t  GetCpuClockHz () const { return (cpuClockSpeed != 0) ? cpuClockSpeed : clockSpeed; }
@@ -501,6 +505,12 @@ struct MachineConfig
 
         return nullptr;
     }
+
+
+    // Empties every hard disk and 3.5-inch drive the config lists. A second
+    // machine built from the running machine's config calls this, because only
+    // one drive in the process can have an image attached.
+    void  RemoveDiskImages ();
 
 
     // How many drive units are attached to the machine's main Disk ][ card

@@ -4,6 +4,7 @@
 
 #include "Config/IFileSystem.h"
 #include "Config/GlobalUserPrefs.h"
+#include "Config/TemporaryPrefs.h"
 
 #include "Core/JsonValue.h"
 #include "Core/MachineCards.h"
@@ -127,8 +128,19 @@ public:
     std::wstring GetUserFilePath      (const std::string & machineName) const;
 
     // While the running machine's config has isTemporary, every write of
-    // UserPrefs.json returns S_OK without writing.
+    // UserPrefs.json returns S_OK without writing. When a saved machine
+    // replaces a temporary one, the settings of every other machine go back to
+    // what they were before it, and later writes don't include a global
+    // preference changed only while the temporary one ran.
     void         SetRunningMachine    (const MachineConfig & config);
+
+    // After a SetRunningMachine on another thread, on the thread that called
+    // LoadAll. A preference changed later is written.
+    void         SyncTemporaryPrefs   () const;
+
+    // Whether a saved machine has replaced a temporary one since the last call.
+    // The name of a temporary machine is never written to UserPrefs.json.
+    bool         TakeTemporaryEnd     ();
     std::wstring GetUserPrefsFilePath () const;
 
     // The clock the preserved copy's filename is stamped from. Tests install a
@@ -324,6 +336,8 @@ private:
     HRESULT      SaveCombinedJson    (const GlobalUserPrefs * prefs,
                                       IFileSystem           & fs,
                                       const std::string     * omitMachine) const;
+    HRESULT      SaveWithGlobalPrefs (IFileSystem           & fs,
+                                      const std::string     * omitMachine) const;
     HRESULT      BuildCombinedJson   (const GlobalUserPrefs * prefs,
                                       IFileSystem           & fs,
                                       const std::string     * omitMachine,
@@ -337,6 +351,14 @@ private:
                                          std::wstring      & outPreservedPath) const;
     HRESULT      LoadCombinedJson    (const JsonValue & root,
                                       GlobalUserPrefs & prefs) const;
+
+    // The prefs LoadAll was given, on the thread that called it, and null on
+    // any other: a save from another thread writes the global section back as
+    // the file has it, and never reads a struct that thread may be changing.
+    const GlobalUserPrefs *  GetPrefsForCaller () const;
+
+    void             KeepBeforeTemporary  (const std::string & machineName) const;
+    GlobalUserPrefs  RemoveTemporaryPrefs (const GlobalUserPrefs & prefs) const;
 
     std::wstring                                m_userDir;
     mutable std::map<std::string, JsonValue>    m_machinePrefs;
@@ -358,9 +380,18 @@ private:
     bool                                        m_loadUnresolved = false;
 
     GlobalUserPrefs                           * m_prefs          = nullptr;
+    std::thread::id                             m_prefsOwner;
 
-    // The running machine's MachineConfig::isTemporary.
-    bool                                        m_isTemporary    = false;
+    // The running machine's MachineConfig::isTemporary. A machine switch sets
+    // it on the CPU thread.
+    std::atomic<bool>                           m_isTemporary       = false;
+    std::atomic<bool>                           m_hasTemporaryEnded = false;
+
+    // Each machine's settings from before a change made while the running
+    // machine is temporary; nullopt for a machine with none in memory.
+    mutable std::map<std::string, std::optional<JsonValue>>  m_beforeTemporary;
+
+    mutable TemporaryPrefs                      m_temporaryPrefs;
 
     std::function<time_t ()>                    m_timestamp;
 };

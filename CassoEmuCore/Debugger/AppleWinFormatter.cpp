@@ -73,7 +73,8 @@ std::string AppleWinFormatter::FormatStop (const StopEvent & stop)
 //  before-mode stop has no value yet. A read before written says so, with
 //  the value read. A disk stop is its report, and any other stop with a disk
 //  report has the report's lines after it. An unstable opcode's stop has the
-//  mnemonic. Any other stop is its reason and PC.
+//  mnemonic. Any other stop is its reason and PC. A stop with its breakpoint
+//  or its place in the video frame has that in the text.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -84,6 +85,16 @@ std::string AppleWinFormatter::DescribeStop (const StopEvent & stop)
     std::string                   text;
 
 
+
+    if (stop.beam.has_value())
+    {
+        return DescribeBeamStop (stop) + JoinDiskReport (stop);
+    }
+
+    if (stop.breakpoint.has_value())
+    {
+        return DescribeBreakpointStop (stop);
+    }
 
     if (stop.reason == StopReason::Watchpoint && stop.watch.has_value())
     {
@@ -187,8 +198,6 @@ std::string AppleWinFormatter::DescribeBasicStop (const StopEvent & stop)
 {
     const BasicStopReport  & report  = *stop.basic;
     std::string              at      = report.line.has_value() ? std::format ("line {}", *report.line) : std::string ("direct mode");
-    bool                     isText  = report.variable.ends_with ('$');
-    std::string              quote   = isText ? "\"" : "";
 
 
 
@@ -199,20 +208,12 @@ std::string AppleWinFormatter::DescribeBasicStop (const StopEvent & stop)
 
     if (stop.reason == StopReason::BasicError)
     {
-        return std::format ("BASIC error: ?{} ERROR{} (code ${:02X}{})",
-                            report.error,
-                            report.line.has_value() ? std::format (" IN {}", *report.line) : std::string(),
-                            report.errorCode.value_or (0),
-                            report.isHandled ? ", ONERR on" : "");
+        return "BASIC error: " + FormatBasicError (report);
     }
 
     if (!report.variable.empty())
     {
-        return std::format ("Breakpoint #{}: {} changed from {}{}{} to {}{}{}{}, stopped at {}",
-                            stop.breakpointId.value_or (0), report.variable,
-                            quote, report.previous, quote, quote, report.value, quote,
-                            report.changeLine.has_value() ? std::format (" in line {}", *report.changeLine) : std::string(),
-                            at);
+        return std::format ("Breakpoint #{}: {} {}", stop.breakpointId.value_or (0), report.variable, FormatBasicChange (report));
     }
 
     return std::format ("Breakpoint #{} at BASIC {}", stop.breakpointId.value_or (0), at);

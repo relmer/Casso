@@ -446,6 +446,76 @@ public:
     }
 
 
+    //  The file couldn't be written, and no program changed it.
+    TEST_METHOD (AHardDiskMovedAfterAFailedWriteIsNotReportedAsChanged)
+    {
+        const std::string  other = "C:\\Disks\\Other.hdv";
+        Rig                rig   (kpszAppleScsiCardDevice, kpszHd20scDevice, kPath);
+        std::wstring       error;
+
+
+
+        rig.io.files[other]  = std::vector<Byte> (kBlocks * kBlock, 0);
+        rig.io.stamps[other] = FileStamp { kBlocks * kBlock, 1 };
+
+        rig.Write (kGuest);
+        rig.io.failNextWrite = true;
+        AssertSucceeded  (rig.machine->GetStorage().AttachHardDisk (kSlot, 0, other, error), L"AttachHardDisk");
+        CheckSavedBeside (rig, kPath);
+        Assert::AreEqual<int> (kGuest, GetLastCopy (rig)[kMarkBlock * kBlock]);
+    }
+
+
+    TEST_METHOD (AFloppyMovedAfterAFailedWriteIsNotReportedAsChanged)
+    {
+        for (const char * path : { kOldPath, kWozPath })
+        {
+            Rig  rig (kpszLironCardDevice, kpszUniDisk35Device, path);
+
+
+
+            WriteTrack (rig.GetFloppy(), kWriteMark, false);
+            rig.io.failNextWrite = true;
+            AssertSucceeded  (rig.machine->GetStorage().EjectFloppy35 (kSlot, 0), L"EjectFloppy35");
+            CheckSavedBeside (rig, path);
+            CheckFloppyCopy  (rig, 1);
+        }
+    }
+
+
+    static void CheckSavedBeside (Rig & rig, const char * path)
+    {
+        Assert::AreEqual ((size_t) 1, rig.reports.size());
+        Assert::IsTrue   (rig.reports[0].file == RestoredImageFile::SavedBeside);
+        Assert::IsFalse  (rig.reports[0].isInDrive);
+        Assert::AreEqual (std::string (path), rig.reports[0].path);
+        Assert::IsTrue   (rig.io.files.contains (rig.reports[0].newPath));
+    }
+
+
+    //  The file was gone, so the disk is in memory. The file is there again,
+    //  with other contents, when the disk is ejected.
+    TEST_METHOD (ADiskWhoseFileDidNotOpenIsNotReportedAsChangedLater)
+    {
+        Rig               rig     (kpszLironCardDevice, kpszUniDisk35Device, kOldPath);
+        WriteProtectInfo  protect;
+        HRESULT           hr      = S_OK;
+
+
+
+        AssertSucceeded (rig.GetFloppy().MoveToMemory (rig.io), L"MoveToMemory");
+
+        rig.io.files.erase (kOldPath);
+        hr = rig.GetFloppy().ReturnSavedToFile (rig.io, protect, true);
+        Assert::IsTrue (FAILED (hr));
+
+        rig.io.files[kOldPath] = std::vector<Byte> (kDiskBytes, kNewMark);
+        AssertSucceeded  (rig.machine->GetStorage().EjectFloppy35 (kSlot, 0), L"EjectFloppy35");
+        Assert::AreEqual ((size_t) 1, rig.reports.size());
+        Assert::IsTrue   (rig.reports[0].file == RestoredImageFile::Unavailable);
+    }
+
+
     TEST_METHOD (AFailedWriteToAHardDiskIsReportedOnce)
     {
         CheckFailedFlush (kpszAppleScsiCardDevice, kpszHd20scDevice, kPath);

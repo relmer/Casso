@@ -5,10 +5,16 @@
 #include "CassoExplorer/Window/IExplorerWindow.h"
 #include "CassoExplorer/CassoExplorerBrowser.h"
 #include "CassoExplorer/Window/Managers/ExplorerPreviewManager.h"
+#include "CassoExplorer/Window/Managers/ExplorerCommandManager.h"
 #include "CassoExplorer/AppleFilePropertiesDialog.h"
 #include "CassoExplorer/CassoExplorerPromptDialog.h"
 #include "CassoExplorer/CassoExplorerProperties.h"
 #include "CassoExplorer/WozPropertiesDialog.h"
+#include "CassoExplorer/WizardryCharacterDialog.h"
+#include "CassoExplorer/WizardrySlotDialog.h"
+#include "CassoExplorer/Model/IRosterWriteTarget.h"
+#include "CassoExplorer/Model/WizardrySlotSession.h"
+#include "CassoExplorer/Model/DiskOperations.h"
 #include "CassoExplorer/Model/HostAppleFile.h"
 #include "CassoExplorer/Model/WozProperties.h"
 #include "Core/TextEncoding.h"
@@ -17,6 +23,7 @@
 #include "CassoExplorer/Window/Managers/ExplorerFolderSync.h"
 #include "CassoExplorer/Window/Panes/ExplorerListPane.h"
 #include "CassoExplorer/Browser/BrowserRowPaths.h"
+#include "FileTypes/WizardryMaze.h"
 
 
 
@@ -154,6 +161,216 @@ void ExplorerProperties::ShowAppleProperties()
 
         return outcome.Succeeded() ? std::wstring() : (outcome.message.empty() ? std::wstring (L"The changes weren't written.") : outcome.message);
     });
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ImageRosterTarget
+//
+//  A roster file on the disk image the browser has open: compared against a
+//  fresh read before the write, and written into its blocks in place.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+class ImageRosterTarget : public IRosterWriteTarget
+{
+public:
+    ImageRosterTarget (DiskOperations & operations, std::string image, std::string name, size_t catalogIndex) :
+        m_operations   (operations),
+        m_image        (std::move (image)),
+        m_name         (std::move (name)),
+        m_catalogIndex (catalogIndex)
+    {
+    }
+
+    bool  IsSameFile (std::span<const Byte> bytes) override
+    {
+        FilePayload             payload;
+        DiskOperations::Result  result = m_operations.Read (m_image, m_name, payload, m_catalogIndex);
+
+        return SUCCEEDED (result.hr)
+            && std::equal (payload.bytes.begin(), payload.bytes.end(), bytes.begin(), bytes.end());
+    }
+
+    //  The image is copied beside itself before its first write, so the
+    //  edits can be undone by hand.
+    Outcome  Write (std::span<const Byte> bytes) override
+    {
+        DiskOperations::Result  result;
+        Outcome                 outcome;
+        HRESULT                 hr      = S_OK;
+
+
+
+        if (!m_backedUp)
+        {
+            hr = BackUp();
+
+            if (FAILED (hr))
+            {
+                outcome.message = std::format (L"The disk wasn't changed: a backup copy of it couldn't be saved ({:#010x}).", (unsigned) hr);
+                return outcome;
+            }
+
+            m_backedUp = true;
+        }
+
+        result            = m_operations.RewriteFile (m_image, m_name, bytes);
+        outcome.succeeded = SUCCEEDED (result.hr);
+        outcome.message   = TextEncoding::NarrowToWide (result.message);
+
+        return outcome;
+    }
+
+private:
+    //  "<name> backup <date> <time><extension>" in the image's folder.
+    HRESULT  BackUp()
+    {
+        IDiskFileIo           & io    = m_operations.GetFileIo();
+        std::filesystem::path   image = TextEncoding::NarrowToWide (m_image);
+        std::vector<Byte>       bytes;
+        HRESULT                 hr    = io.ReadAllBytes (m_image, bytes);
+        auto                    now   = std::chrono::zoned_time { std::chrono::current_zone(), std::chrono::floor<std::chrono::seconds> (std::chrono::system_clock::now()) };
+
+
+
+        if (FAILED (hr))
+        {
+            return hr;
+        }
+
+        m_backup = TextEncoding::WideToNarrow ((image.parent_path() / (image.stem().wstring() + std::format (L" backup {:%Y-%m-%d %H%M%S}", now) + image.extension().wstring())).wstring());
+
+        return io.WriteAllBytes (m_backup, bytes);
+    }
+
+    DiskOperations  & m_operations;
+    std::string       m_image;
+    std::string       m_name;
+    size_t            m_catalogIndex = 0;
+    std::string       m_backup;
+    bool              m_backedUp     = false;
+};
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ExplorerProperties::ShowWizardryCharacters
+//
+//  The character editor for the selected roster, or the saved game editor for
+//  Wizardry IV's save slots. Each opens only when the disk can be written.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void ExplorerProperties::ShowWizardryCharacters()
+{
+    CassoExplorerBrowser            & browser    = m_context.browser;
+    std::vector<FileEntry>            entries;
+    const PreviewContent            & preview    = browser.GetPreviewer().GetPreview();
+    std::string                       image      = TextEncoding::WideToNarrow (browser.GetLocation().path);
+    std::string                       volume     = browser.GetListing().volumeName;
+    std::string                       entryPath;
+    std::wstring                      fileName;
+    std::wstring                      reason;
+    FilePayload                       payload;
+    RosterEditSession                 session;
+    WizardrySlotSession               slots;
+    WizardryMessages                  messages;
+    DiskOperations::Result            result;
+    DiskOperations::Result            disk;
+    std::vector<Byte>                 sectors;
+    std::vector<std::vector<Byte>>    mazeSides;
+    bool                              isSlots    = false;
+    bool                              isWritten  = false;
+    HRESULT                           hr         = S_OK;
+
+
+
+    reason = m_context.commandManager.GetEditCharactersBlock();
+
+    //  A disk image previewed from its folder has its roster file in the
+    //  preview; a file in the list is the selected one.
+    if (!preview.rosterImage.empty())
+    {
+        image  = TextEncoding::WideToNarrow (preview.rosterImage);
+        volume = preview.rosterVolume;
+        entries.emplace_back();
+        entries[0].name         = preview.rosterFile;
+        entries[0].catalogIndex = preview.rosterCatalogIndex;
+    }
+    else
+    {
+        browser.GetSelection().GetSelectedEntries (entries);
+    }
+
+    if (entries.size() != 1 || !reason.empty())
+    {
+        return;
+    }
+
+    entryPath = preview.rosterImage.empty() ? BrowserRowPaths::GetEntryPath (browser.GetLocation(), entries[0]) : entries[0].name;
+    fileName  = TextEncoding::NarrowToWide (entries[0].name);
+    result    = browser.GetOperations().Read (image, entryPath, payload, entries[0].catalogIndex);
+
+    isSlots = _wcsicmp (fileName.c_str(), L"WERDNA.DATA") == 0;
+
+    //  Wizardry V's experience table is in another file of the disk. Without
+    //  it the editor opens with the Level dialog disabled. Wizardry IV's
+    //  monster and item names are too, and without them the items are listed
+    //  by number.
+    if (SUCCEEDED (result.hr) && (isSlots || _wcsicmp (fileName.c_str(), L"PLAYER.DATA") == 0))
+    {
+        disk = browser.GetOperations().ReadSectors (image, sectors);
+        IGNORE_RETURN_VALUE (disk.hr, S_OK);
+    }
+
+    if (isSlots)
+    {
+        hr = messages.OpenDisk (sectors);
+        IGNORE_RETURN_VALUE (hr, S_OK);
+    }
+
+    hr = result.hr;
+
+    if (SUCCEEDED (hr))
+    {
+        hr = isSlots ? slots.Open (payload.bytes, fileName, messages) : session.Open (payload.bytes, fileName, sectors);
+    }
+
+    if (FAILED (hr))
+    {
+        DxuiMessageBox (m_context.window.GetHwnd(), m_context.theme, std::format (L"{} can't be read as a Wizardry roster.", fileName).c_str(), isSlots ? L"Edit saved games" : L"Edit characters", MB_OK | MB_ICONWARNING);
+        return;
+    }
+
+    //  Wizardry V's maps are on the other disk sides, which are read only for
+    //  a roster with a party in the maze.
+    if (!isSlots && session.GetGame() == WizardryCharacter::Game::Wizardry5 && !session.GetOutMembers().empty())
+    {
+        WizardryMaze::FindSides (browser.GetOperations().GetFileIo(), image, mazeSides);
+        session.SetMazeSides (mazeSides);
+    }
+
+    {
+        ImageRosterTarget  target (browser.GetOperations(), image, entryPath, entries[0].catalogIndex);
+        std::wstring       title = std::format (L"{} on {}:{}", isSlots ? L"Saved games" : L"Characters", TextEncoding::NarrowToWide (volume), fileName);
+
+        isWritten = isSlots ? WizardrySlotDialog::Show (m_context.window.GetHwnd(), m_context.theme, title, slots, target)
+                            : WizardryCharacterDialog::Show (m_context.window.GetHwnd(), m_context.theme, title, session, target);
+
+        if (isWritten)
+        {
+            browser.RefreshKeepingSelection();
+            m_context.listPane.FillList();
+        }
+    }
 }
 
 

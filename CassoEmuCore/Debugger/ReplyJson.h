@@ -64,6 +64,7 @@ private:
     static JsonValue    MakeRegionSpans     (const std::vector<RegionSpan> & spans);
     static JsonValue    MakeDisassembly     (const DisassemblyData & data);
     static JsonValue    MakeBreakpoint      (const BreakpointInfo & breakpoint);
+    static JsonValue    MakeBeamStop        (const BeamStop & beam);
     static JsonValue    MakeWatchList       (const WatchListData & data);
     static JsonValue    MakeStack           (const StackData & data);
     static JsonValue    MakeSoftSwitches    (const SoftSwitchData & data);

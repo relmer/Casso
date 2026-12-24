@@ -282,7 +282,7 @@ namespace CommandLineTests
         //  table the parser walks, so adding a row cannot leave the help behind.
         TEST_METHOD (EveryFlagInATablesDialect_IsDescribedOnThatDialectsPage)
         {
-            for (DialectId dialect : { DialectId::As65, DialectId::Merlin })
+            for (DialectId dialect : { DialectId::As65, DialectId::Merlin, DialectId::Ca65 })
             {
                 std::string  page = DialectHelp::ComposeFlagLines (dialect, '-');
 
@@ -302,7 +302,7 @@ namespace CommandLineTests
         //  rather than in a section of its own.
         TEST_METHOD (EveryOutputFormat_IsDescribedOnItsDialectsPage)
         {
-            for (DialectId dialect : { DialectId::As65, DialectId::Merlin })
+            for (DialectId dialect : { DialectId::As65, DialectId::Merlin, DialectId::Ca65 })
             {
                 std::string  page = DialectHelp::ComposeFlagLines (dialect, '-');
 
@@ -364,7 +364,7 @@ namespace CommandLineTests
         {
             std::string  page = CommandLineHelp::BuildGeneralHelp ("banner\n", '-');
 
-            for (const char * mode : { "as65", "merlin", "run", "disk", "debug", "mcp", "basic", "disasm" })
+            for (const char * mode : { "as65", "merlin", "ca65", "ld65", "cl65", "ar65", "od65", "run", "disk", "debug", "mcp", "basic", "disasm" })
             {
                 Assert::IsTrue (page.find (std::string ("CassoCli ") + mode) != std::string::npos,
                                 Widen (std::string ("mode missing from the general page: ") + mode).c_str());
@@ -372,6 +372,11 @@ namespace CommandLineTests
 
             Assert::IsTrue (page.find ("as65 --help")   != std::string::npos, L"route to the assembler's page");
             Assert::IsTrue (page.find ("merlin --help") != std::string::npos, L"route to Merlin's page");
+            Assert::IsTrue (page.find ("ca65 --help")   != std::string::npos, L"route to ca65's page");
+            Assert::IsTrue (page.find ("ld65 --help")   != std::string::npos, L"route to ld65's page");
+            Assert::IsTrue (page.find ("cl65 --help")   != std::string::npos, L"route to cl65's page");
+            Assert::IsTrue (page.find ("ar65 --help")   != std::string::npos, L"route to ar65's page");
+            Assert::IsTrue (page.find ("od65 --help")   != std::string::npos, L"route to od65's page");
             Assert::IsTrue (page.find ("run --help")    != std::string::npos, L"route to the run page");
             Assert::IsTrue (page.find ("disk --help")   != std::string::npos, L"route to the disk page");
             Assert::IsTrue (page.find ("debug --help")  != std::string::npos, L"route to the debug page");
@@ -562,6 +567,112 @@ namespace CommandLineTests
                 Assert::IsTrue (opts.showHelp, Widen (form).c_str());
                 Assert::IsTrue (opts.helpPage == CommandLineOptions::HelpPage::Merlin,
                                 Widen (form + " must open Merlin's page").c_str());
+            }
+        }
+
+        TEST_METHOD (Ca65HelpRequest_OpensTheCa65Page)
+        {
+            for (const std::string & form : DialectForms())
+            {
+                CommandLineOptions  opts = ParseTyped ({ "CassoCli", "ca65", form.c_str() });
+
+                Assert::IsTrue (opts.showHelp, Widen (form).c_str());
+                Assert::IsTrue (opts.helpPage == CommandLineOptions::HelpPage::Ca65,
+                                Widen (form + " must open ca65's page").c_str());
+            }
+        }
+
+        TEST_METHOD (Ld65HelpRequest_OpensTheLd65Page)
+        {
+            for (const std::string & form : DialectForms())
+            {
+                CommandLineOptions  opts = ParseTyped ({ "CassoCli", "ld65", form.c_str() });
+
+                Assert::IsTrue (opts.showHelp, Widen (form).c_str());
+                Assert::IsTrue (opts.helpPage == CommandLineOptions::HelpPage::Ld65,
+                                Widen (form + " must open ld65's page").c_str());
+            }
+        }
+
+        TEST_METHOD (Cl65HelpRequest_OpensTheCl65Page)
+        {
+            for (const std::string & form : DialectForms())
+            {
+                CommandLineOptions  opts = ParseTyped ({ "CassoCli", "cl65", form.c_str() });
+
+                Assert::IsTrue (opts.showHelp, Widen (form).c_str());
+                Assert::IsTrue (opts.helpPage == CommandLineOptions::HelpPage::Cl65,
+                                Widen (form + " must open cl65's page").c_str());
+            }
+        }
+
+        TEST_METHOD (Ar65HelpRequest_OpensTheAr65Page)
+        {
+            for (const std::string & form : DialectForms())
+            {
+                CommandLineOptions  opts = ParseTyped ({ "CassoCli", "ar65", form.c_str() });
+
+                Assert::IsTrue (opts.showHelp, Widen (form).c_str());
+                Assert::IsTrue (opts.helpPage == CommandLineOptions::HelpPage::Ar65,
+                                Widen (form + " must open ar65's page").c_str());
+            }
+        }
+
+        TEST_METHOD (Od65HelpRequest_OpensTheOd65Page)
+        {
+            for (const std::string & form : DialectForms())
+            {
+                CommandLineOptions  opts = ParseTyped ({ "CassoCli", "od65", form.c_str() });
+
+                Assert::IsTrue (opts.showHelp, Widen (form).c_str());
+                Assert::IsTrue (opts.helpPage == CommandLineOptions::HelpPage::Od65,
+                                Widen (form + " must open od65's page").c_str());
+            }
+        }
+
+        TEST_METHOD (EveryCl65Option_IsOnItsPageOrAnError)
+        {
+            const std::vector<std::string>  expected =
+            {
+                "-O", "--static-locals", "-E", "-S", "--add-source", "-W", "--cc-args", "--signed-chars", "--register-vars", "--all-cdecl",
+                "--bss-name", "--check-stack", "--code-name", "--codesize", "--data-name", "--register-space", "--rodata-name", "--standard",
+                "--zeropage-name", "--module",
+            };
+
+            std::string               page = DialectHelp::ComposeCl65OptionLines ('-');
+            std::vector<std::string>  errors;
+
+
+
+            for (const CommandLineParser::Cl65Option & each : CommandLineParser::GetCl65Options())
+            {
+                bool                isError = each.use == CommandLineParser::Cl65Use::Compiler || each.use == CommandLineParser::Cl65Use::Missing;
+                std::string         word    = each.option.name[0] != '\0' ? std::string ("--") + each.option.name : std::string ("-") + each.option.flag;
+                CommandLineOptions  opts    = ParseTyped ({ "CassoCli", "cl65", "p.s", word.c_str(), "1" });
+
+                if (isError)
+                {
+                    Assert::IsTrue (opts.refusalMessage.starts_with ("Error: " + word + " is not supported\n"), Widen (word).c_str());
+                    errors.push_back (word);
+                }
+                else
+                {
+                    Assert::IsTrue (page.find (each.option.description) != std::string::npos, Widen (word).c_str());
+                    Assert::IsTrue (page.find (word) != std::string::npos,                    Widen (word).c_str());
+                }
+            }
+
+            Assert::IsTrue (errors == expected, L"The options that are errors");
+        }
+
+        TEST_METHOD (EveryLd65Option_IsDescribedOnItsPage)
+        {
+            std::string  page = DialectHelp::ComposeLd65OptionLines ('-');
+
+            for (const CommandLineParser::Ld65Option & option : CommandLineParser::GetLd65Options())
+            {
+                Assert::IsTrue (page.find (option.description) != std::string::npos, Widen (option.description).c_str());
+                Assert::IsTrue (page.find (option.name) != std::string::npos,        Widen (option.name).c_str());
             }
         }
 
@@ -773,7 +884,7 @@ namespace CommandLineTests
         {
             const char    kBanner[]   = "CassoCli - 6502 Assembler and Emulator  v0.0.0\n"
                                         "Copyright (c) 2025-2026 by Robert Elmer\n";
-            const size_t  kMaxLines   = 32;
+            const size_t  kMaxLines   = 42;
             const char    kPrefixes[] = { '-', '/' };
 
             for (char prefix : kPrefixes)
@@ -1569,8 +1680,8 @@ namespace CommandLineTests
         TEST_METHOD (TheReason_QuotesTheArgumentItIsAbout)
         {
             Assert::IsTrue (Parse ({ "CassoCli", "as65", "prog.a65", "extra.a65" })
-                                .refusalMessage.find ("extra.a65") != std::string::npos,
-                            L"the surplus argument is quoted");
+                                .refusalMessage.find ("unexpected argument: extra.a65") != std::string::npos,
+                            L"the unexpected argument is quoted");
             Assert::IsTrue (Parse ({ "CassoCli", "disk", "list", "img.dsk", "--bogus" })
                                 .refusalMessage.find ("--bogus") != std::string::npos,
                             L"and so is the option nobody has");
@@ -1813,7 +1924,7 @@ namespace CommandLineTests
         //  name and a parameter name may not contain a `.`, so it cuts
         //  `-oprog.bin` into `-oprog` and `.bin` before this program starts.
         //  Both halves reach the parser, the second has nowhere to go, and
-        //  "surplus argument: .bin" describes nothing the reader typed.
+        //  ".bin" is not something the reader typed.
         //
         //  EVERY CASE BELOW WAS MEASURED by handing the argument to a native
         //  executable that prints its argv, under PowerShell 7.6.5 and Windows

@@ -48,6 +48,7 @@ public:
 
     //  Induced failures. Each is off by default so a test opts into exactly the
     //  one it means to exercise.
+    bool         failNextRead        = false;
     bool         failNextWrite       = false;
     bool         failNextReplace     = false;
     bool         failNextMetadata    = false;
@@ -93,6 +94,12 @@ public:
         auto  found = files.find (path);
 
         wholeReads++;
+
+        if (failNextRead)
+        {
+            failNextRead = false;
+            return HRESULT_FROM_WIN32 (ERROR_SHARING_VIOLATION);
+        }
 
         if (found == files.end())
         {
@@ -323,10 +330,12 @@ public:
     HRESULT  SetHidden (const std::string & path, bool hidden) override
     {
         hiddenFiles[path] = hidden;
+        setHiddenPaths.push_back (path);
         return S_OK;
     }
 
     std::map<std::string, bool>  hiddenFiles;     // each file's hidden attribute, by path
+    std::vector<std::string>     setHiddenPaths;  // the path of each SetHidden call, in order
 
     HRESULT  CopyFileMetadata (const std::string & fromPath, const std::string & toPath) override
     {

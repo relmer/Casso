@@ -261,7 +261,8 @@ HRESULT ExplorerUndo::UndoHostCreate (const ExplorerUndoStep & step)
 
 
 
-    m_context.manifestSync.NoteDeletes (step.paths);
+    m_context.manifestSync.NoteDeletes  (step.paths, true);
+    m_context.manifestSync.RecycleEmpty (step.manifests);
 
     return hr;
 }
@@ -288,7 +289,8 @@ HRESULT ExplorerUndo::UndoHostMove (const ExplorerUndoStep & step)
         m_context.actions.GetA2retroNet().NoteMove (step.paths[i], step.sources[i]);
     }
 
-    m_context.manifestSync.NoteTransfers (moved);
+    m_context.manifestSync.NoteTransfers (moved, true);
+    m_context.manifestSync.RecycleEmpty  (step.manifests);
 
     return hr;
 }

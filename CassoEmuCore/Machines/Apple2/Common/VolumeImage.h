@@ -123,6 +123,15 @@ public:
                           SectorDecodeReport   & outReport,
                           MountDiagnosis       & outDiagnosis);
 
+    //  The same sector buffer with only the listed tracks decoded and zeros
+    //  on every other track, for a caller that reads a few blocks of a
+    //  16-sector disk. Decoding a bit-stream image takes most of the time of
+    //  a load. An image with no bit stream is loaded whole.
+    static HRESULT  LoadTracks (const vector<Byte>   & fileBytes,
+                                const std::string    & path,
+                                std::span<const int>   tracks,
+                                vector<Byte>         & outSectors);
+
     //  An edited sector buffer rendered back into the container it came from.
     //  A bit-stream image keeps every track the edit did not touch VERBATIM,
     //  so timing, sync patterns and weak bits survive a write elsewhere.

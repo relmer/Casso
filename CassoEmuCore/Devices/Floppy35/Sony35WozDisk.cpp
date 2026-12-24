@@ -154,7 +154,7 @@ void Sony35WozDisk::ReadTrack (int track, int side, std::vector<Byte> & outBits)
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-HRESULT Sony35WozDisk::Flush (const Tracks & tracks, std::set<int> & dirty)
+HRESULT Sony35WozDisk::Flush (const Tracks & tracks, std::set<int> & dirty, bool isHeld)
 {
     HRESULT               hr       = S_OK;
     bool                  hasDirty = !dirty.empty() || m_hasUnwrittenTracks;
@@ -192,6 +192,8 @@ HRESULT Sony35WozDisk::Flush (const Tracks & tracks, std::set<int> & dirty)
     BAIL_OUT_IF (m_fileIo == nullptr, S_OK);
 
     m_hasUnwrittenTracks = true;
+
+    BAIL_OUT_IF (isHeld, S_OK);
 
     isFileOk = !HasChangedOnHost();
     CBREx (isFileOk, HRESULT_FROM_WIN32 (ERROR_FILE_INVALID));
@@ -239,7 +241,8 @@ HRESULT Sony35WozDisk::SaveState (StateWriter & writer) const
 //
 //  Sony35WozDisk::LoadState
 //
-//  A state saved with another image is bad data.
+//  A state saved with another image is bad data. The file of a disk that is on
+//  one can have other tracks after it, so the next flush writes them.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -263,6 +266,8 @@ HRESULT Sony35WozDisk::LoadState (StateReader & reader)
 
     hr = m_image.LoadState (reader);
     CHR (hr);
+
+    m_hasUnwrittenTracks = m_fileIo != nullptr;
 
 Error:
     return hr;

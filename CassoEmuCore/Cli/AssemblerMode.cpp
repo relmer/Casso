@@ -4,6 +4,7 @@
 #include "CliOutput.h"
 #include "ArtifactWriter.h"
 #include "As65Mode.h"
+#include "Ca65Mode.h"
 #include "Assembler.h"
 #include "As65ExitStatus.h"
 #include "DialectReporting.h"
@@ -34,6 +35,10 @@ std::unique_ptr<AssemblerMode> AssemblerMode::CreateFor (DialectId dialect)
     if (dialect == DialectId::Merlin)
     {
         mode = std::make_unique<MerlinMode>();
+    }
+    else if (dialect == DialectId::Ca65)
+    {
+        mode = std::make_unique<Ca65Mode>();
     }
     else
     {
@@ -118,13 +123,15 @@ HRESULT AssemblerMode::Run (const CommandLineOptions & options, int & exitCode,
 
     if (!hasInput)
     {
-        std::cerr << "Error: No input file specified\n";
+        CliOutput::PrintMessage ("Error: No input file specified\n");
     }
 
     CBREx (hasInput, E_INVALIDARG);
 
     asmOptions            = SourceAssembler::BuildOptions (options);
     asmOptions.fileReader = sourceReader ? sourceReader : &fileReader;
+
+    AddSearchFolders (asmOptions);
 
     lastSep = options.inputFile.find_last_of ("/\\");
 
@@ -186,6 +193,9 @@ HRESULT AssemblerMode::Run (const CommandLineOptions & options, int & exitCode,
     hr = WriteExtraArtifacts (options, ar.result);
     CHRF (hr, exitCode = kNoOutput);
 
+    hr = WriteDependencies (options, ar.result, *out);
+    CHRF (hr, exitCode = kNoOutput);
+
     if (options.verbose)
     {
         std::cerr << "Assembly successful\n";
@@ -230,7 +240,7 @@ void AssemblerMode::ReportSinkDiagnostics (const ArtifactSink & sink)
 
     if (!said.empty())
     {
-        std::cerr << said;
+        CliOutput::PrintMessage (said);
     }
 
     return;
@@ -276,9 +286,8 @@ HRESULT AssemblerMode::RefuseUnusableOutputRequest (const CommandLineOptions & o
     //  the option's author could not have seen.
     if (several && namedOnce)
     {
-        CliOutput::PrintLine (stderr,
-                              "Error: this source produces {} outputs and a single name was given for them",
-                              result.savePoints.size());
+        CliOutput::PrintMessage (std::format ("Error: this source produces {} outputs and a single name was given for them\n",
+                                              result.savePoints.size()));
         usable = false;
     }
 
@@ -294,11 +303,9 @@ HRESULT AssemblerMode::RefuseUnusableOutputRequest (const CommandLineOptions & o
 
     if (typedHere && options.imagePath.empty())
     {
-        CliOutput::PrintLine (stderr,
-                              "Error: the source sets a filesystem file type, and no disk image was given");
-        CliOutput::PrintLine (stderr,
-                              "       add {}{}disk <image>, or remove the directive",
-                              options.flagPrefix, options.flagPrefix == '/' ? "" : "-");
+        CliOutput::PrintMessage ("Error: the source sets a filesystem file type, and no disk image was given\n");
+        CliOutput::PrintMessage (std::format ("       add {}{}disk <image>, or remove the directive\n",
+                                              options.flagPrefix, options.flagPrefix == '/' ? "" : "-"));
         usable = false;
     }
 
@@ -309,6 +316,21 @@ HRESULT AssemblerMode::RefuseUnusableOutputRequest (const CommandLineOptions & o
 
 Error:
     return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  AssemblerMode::AddSearchFolders
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void AssemblerMode::AddSearchFolders (AssemblerOptions & asmOptions) const
+{
+    (void) asmOptions;
 }
 
 
@@ -392,6 +414,25 @@ HRESULT AssemblerMode::WriteExtraArtifacts (const CommandLineOptions & options, 
 {
     (void) options;
     (void) result;
+
+    return S_OK;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  AssemblerMode::WriteDependencies
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT AssemblerMode::WriteDependencies (const CommandLineOptions & options, const AssemblyResult & result, ArtifactSink & sink) const
+{
+    (void) options;
+    (void) result;
+    (void) sink;
 
     return S_OK;
 }

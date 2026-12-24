@@ -188,6 +188,36 @@ Error:
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  ReverseHost::MoveToLive
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT ReverseHost::MoveToLive()
+{
+    HRESULT  hr          = S_OK;
+    bool     isRecording = m_controller.GetSpan().IsRecording();
+
+
+
+    CBREx (isRecording, HRESULT_FROM_WIN32 (ERROR_INVALID_STATE));
+
+    m_machine.GetHostInput().GetGate().Hold();
+
+    hr = m_controller.GetSeeker().MoveToLive();
+    CHR (hr);
+
+Error:
+    SyncInputGate();
+
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  Diverge
 //
 //  The user agreed to discard the recorded history after where the machine
@@ -266,7 +296,7 @@ HRESULT ReverseHost::Move (
             break;
 
         case ReverseCommand::GoLive:
-            hr = m_controller.GetSeeker().SeekToPosition (m_controller.GetSeeker().GetLiveEndPosition(), result);
+            hr = m_controller.GetSeeker().GoLive (result);
             break;
 
         case ReverseCommand::SeekBack:

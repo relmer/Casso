@@ -32,6 +32,7 @@
 #include "Config/MonitorCatalog.h"
 #include "Config/MachineInputPrefs.h"
 #include "Config/CrtPresets.h"
+#include "Config/UserConfigStore.h"
 #include "Config/CrtResolver.h"
 #include "Print/PrintJobStore.h"
 #include "Machines/Apple2/Common/PrinterCard.h"
@@ -1206,7 +1207,10 @@ Error:
 
 void EmulatorShell::OnModalLoopTick()
 {
-    m_renderer->TryPresentUiFrame();
+    if (m_canDrawFrames)
+    {
+        m_renderer->TryPresentUiFrame();
+    }
 }
 
 
@@ -1413,6 +1417,8 @@ void EmulatorShell::OnDestroy()
     // window happened to be doing when it closed would overwrite what they
     // last put it at deliberately. The two paths above have already stored
     // every change that was theirs.
+
+    m_canDrawFrames = false;
 
     // P6 -- revoke the IDropTarget before the HWND is destroyed.
     // RevokeDragDrop requires a valid window handle.
@@ -2111,8 +2117,19 @@ DxuiMessageResult EmulatorShell::OnAppMessage (UINT msg, WPARAM wParam, LPARAM l
         return DxuiMessageResult::Handled;
     }
 
+    // The CPU thread switched machines and can't read the preferences.
+    if (msg == (UINT) AppMessage::ShellTemporaryPrefs)
+    {
+        m_settings->GetConfigStore()->SyncTemporaryPrefs();
+
+        return DxuiMessageResult::Handled;
+    }
+
     if (msg == (UINT) AppMessage::ShellUpdateTitle)
     {
+        // The next launch opens the machine switched to.
+        m_settings->RecordActiveMachineSelection();
+
         // The switched machine's drives are not the ones the open pickers
         // were opened for.
         m_drivePickers->CloseAll();

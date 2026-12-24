@@ -14,8 +14,8 @@ using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 //
 //  DebuggerOpenKeyTests
 //
-//  The Debug menu's Debugger... row shows F12, the key the emulator window's
-//  accelerator table binds to it alongside F7 and Ctrl+F12.
+//  The Debug menu's Debugger... row has F7 beside it, the key in the emulator
+//  window's accelerator table.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -23,7 +23,7 @@ TEST_CLASS (DebuggerOpenKeyTests)
 {
 public:
 
-    TEST_METHOD (DebuggerRowShowsF12)
+    TEST_METHOD (DebuggerRowShowsF7)
     {
         EmulatorCommands                    commands;
         std::shared_ptr<const DxuiCommand>  cmd = commands.Find (IDM_VIEW_DEBUGGER);
@@ -31,6 +31,6 @@ public:
 
 
         Assert::IsNotNull (cmd.get());
-        Assert::AreEqual (std::wstring (L"F12"), cmd->accelerator);
+        Assert::AreEqual (std::wstring (L"F7"), cmd->accelerator);
     }
 };

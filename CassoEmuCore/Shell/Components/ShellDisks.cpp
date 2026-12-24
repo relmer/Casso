@@ -1182,21 +1182,10 @@ void ShellDisks::InstallChangeReporting()
     m_shell.m_machine.GetDiskStore().SetAskSink ([this] (int slot, int drive, const ChangePrompt & prompt) -> bool
     {
         ChangeNotice *  carried = nullptr;
-        ChangeAction    safe    = prompt.answers.empty() ? ChangeAction::Ignore : prompt.answers[prompt.safeAnswer].action;
 
-        //  The machine has the state's disk, and no dialog opens after a
-        //  debugger client's load. A disk whose file is gone has no answer
-        //  without a file picker. It is in memory until it is ejected or
-        //  Casso closes, and either one saves it to a new file.
-        if (m_isClientLoad && prompt.found == ChangeFound::OnStateLoad && safe == ChangeAction::PreserveCopy)
+        if (m_isClientAnswer || (m_isClientLoad && prompt.found == ChangeFound::OnStateLoad))
         {
-            m_shell.m_chrome->PostNotice (prompt.message);
-            return true;
-        }
-
-        if (m_isClientLoad && prompt.found == ChangeFound::OnStateLoad)
-        {
-            m_shell.PostCommand (IDM_DISK_RESOLVE_CHANGE, std::format ("{} {} {} ", slot, drive, (int) safe));
+            AnswerForClient (slot, drive, prompt);
             return true;
         }
 
@@ -2532,7 +2521,48 @@ void ShellDisks::ReportFloppy35Mount (const FloppyMountReport & report)
 
 void ShellDisks::ResolvePendingChange (int slot, int drive, int action, const std::string & savePath)
 {
+    m_isClientAnswer = m_shell.m_isUnattended;
+
     m_shell.m_machine.GetDiskStore().GetChangeActions().ResolvePendingChange (slot, drive, (ChangeAction) action, savePath);
+
+    m_isClientAnswer = false;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ShellDisks::AnswerForClient
+//
+//  CPU thread. The machine has the state's disk, and no dialog opens after a
+//  debugger client's load, so the answer that loses nothing is posted. When
+//  that answer fails, an infobar has the error, and the question that follows
+//  is dismissed.
+//
+//  A disk whose file is gone has no answer without a file picker. It is in
+//  memory until it is ejected or Casso closes, and either one saves it to a
+//  new file.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void ShellDisks::AnswerForClient (int slot, int drive, const ChangePrompt & prompt)
+{
+    ChangeAction  safe     = prompt.answers.empty() ? ChangeAction::Ignore : prompt.answers[prompt.safeAnswer].action;
+    bool          isPicker = safe == ChangeAction::PreserveCopy;
+
+
+
+    if (m_isClientAnswer || isPicker)
+    {
+        m_shell.m_chrome->PostNotice (prompt.message);
+    }
+
+    if (!isPicker)
+    {
+        m_shell.m_cpuManager.PostCommand (IDM_DISK_RESOLVE_CHANGE, std::format ("{} {} {} ", slot, drive, (int) safe), true);
+    }
 }
 
 
@@ -2810,7 +2840,7 @@ void ShellDisks::OnLostImage (const HardDiskImageChange & lost)
     }
     else
     {
-        m_lostImages.Add ({ lost.isHardDisk, lost.slot, lost.drive, lost.path });
+        m_lostImages.Add ({ lost.isHardDisk, lost.slot, lost.drive, lost.path, lost.isFileNewer });
         ShowLostImage();
     }
 }
@@ -2854,6 +2884,7 @@ void ShellDisks::RemoveLostImage (bool isHardDisk, int slot, int drive)
 void ShellDisks::ShowLostImage()
 {
     LostImageQueue::Image  lost;
+    std::wstring           text;
 
 
 
@@ -2864,7 +2895,10 @@ void ShellDisks::ShowLostImage()
 
     lost = m_lostImages.GetFirst();
 
-    m_changeBanner.SetText        (std::format (L"\"{}\" couldn't be reopened, so changes to it are in memory only. Save it to a new file to keep them.", GetUtf8FileName (lost.path)));
+    text = lost.isFileNewer ? std::format (L"Part of the history couldn't be replayed, and \"{}\" has later changes than the disk in the drive. The disk in the drive is in memory only. Save the disk to a new file to keep it.", GetUtf8FileName (lost.path))
+                            : std::format (L"\"{}\" couldn't be reopened, so changes to it are in memory only. Save it to a new file to keep them.", GetUtf8FileName (lost.path));
+
+    m_changeBanner.SetText        (text);
     m_changeBanner.SetActions     ({ std::wstring (L"Save as...") });
     m_changeBanner.SetDismissible (true);
 

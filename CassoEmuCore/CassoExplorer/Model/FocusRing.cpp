@@ -15,7 +15,8 @@
 std::vector<FocusStop> FocusRing::BuildStops (const std::vector<bool> & toolbarEnabled,
                                               bool                      previewVisible,
                                               const std::vector<bool> & previewToolbarEnabled,
-                                              const std::vector<bool> & commandBarEnabled)
+                                              const std::vector<bool> & commandBarEnabled,
+                                              bool                      treeVisible)
 {
     std::vector<FocusStop>  stops;
 
@@ -40,7 +41,12 @@ std::vector<FocusStop> FocusRing::BuildStops (const std::vector<bool> & toolbarE
     }
 
     stops.push_back (FocusStop { FocusStop::Kind::Tabs });
-    stops.push_back (FocusStop { FocusStop::Kind::Tree });
+
+    if (treeVisible)
+    {
+        stops.push_back (FocusStop { FocusStop::Kind::Tree });
+    }
+
     stops.push_back (FocusStop { FocusStop::Kind::List });
 
     if (previewVisible)

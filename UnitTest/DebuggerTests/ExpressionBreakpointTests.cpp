@@ -150,7 +150,7 @@ namespace DebuggerTests
             Assert::AreEqual (1u, GetHits (rig, 0));
             Assert::AreEqual (std::string ("A == 41"), rig.sink.stops.at (0).condition);
             Assert::IsTrue   (rig.sink.stops[0].conditionValue == std::optional<int32_t> (1));
-            Assert::AreEqual (std::string ("Breakpoint #0 at $0300, IF A == 41 is $1"), AppleWinFormatter::FormatStop (rig.sink.stops[0]));
+            Assert::AreEqual (std::string ("Breakpoint #0 at $0300 if A == 41"), AppleWinFormatter::FormatStop (rig.sink.stops[0]));
         }
 
 
@@ -311,7 +311,7 @@ namespace DebuggerTests
 
             rig.target.Stop (MakeStop (StopReason::Watchpoint, 0x0313));
             Assert::AreEqual (std::string ("VALUE = 7"), rig.sink.stops.at (0).condition);
-            Assert::AreEqual (std::string ("Data breakpoint #0: Write $07 to $0400 by $0310 (was $06), IF VALUE = 7 is $1"),
+            Assert::AreEqual (std::string ("Data breakpoint #0 on write of $0400 if VALUE = 7: wrote $07 (was $06), by $0310"),
                               AppleWinFormatter::FormatStop (rig.sink.stops[0]));
         }
 

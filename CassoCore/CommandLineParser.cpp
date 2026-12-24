@@ -20,6 +20,11 @@ static constexpr CommandLineParser::SubcommandName  s_kSubcommands[] =
 {
     { "as65",   CommandLineOptions::Subcommand::As65   },
     { "merlin", CommandLineOptions::Subcommand::Merlin },
+    { "ca65",   CommandLineOptions::Subcommand::Ca65 },
+    { "ld65",   CommandLineOptions::Subcommand::Ld65 },
+    { "cl65",   CommandLineOptions::Subcommand::Cl65 },
+    { "ar65",   CommandLineOptions::Subcommand::Ar65 },
+    { "od65",   CommandLineOptions::Subcommand::Od65 },
     { "run",    CommandLineOptions::Subcommand::Run    },
     { "disk",   CommandLineOptions::Subcommand::Disk   },
     { "debug",  CommandLineOptions::Subcommand::Debug  },
@@ -132,6 +137,85 @@ static constexpr CommandLineParser::DialectFlag  s_kMerlinFlags[] =
            nullptr,
            CommandLineParser::FlagCategory::General, "<name>[=<value>]",
            "Define symbol <name> as <value> (defaults to 1 if not specified)" },
+};
+
+
+
+
+//
+//  The ca65 grammar's short flags, with the letters ca65 uses. ParseCa65Flags
+//  reads them, and it reads the long options in CommandLineParserCa65.cpp.
+//
+static constexpr CommandLineParser::DialectFlag  s_kCa65Flags[] =
+{
+    { "o",  CommandLineParser::ValueKind::Filename,         CommandLineParser::Attachment::AttachedOrSeparate,
+           nullptr,
+           CommandLineParser::FlagCategory::AssembledCode, "<file>",
+           "Set the output file (default: <source>.o)" },
+    { "D",  CommandLineParser::ValueKind::SymbolDefinition, CommandLineParser::Attachment::AttachedOrSeparate,
+           nullptr,
+           CommandLineParser::FlagCategory::AssembledCode, "<name>[=<value>]",
+           "Define a symbol (the value defaults to 1)" },
+    { "I",  CommandLineParser::ValueKind::Filename,         CommandLineParser::Attachment::AttachedOrSeparate,
+           nullptr,
+           CommandLineParser::FlagCategory::AssembledCode, "<folder>",
+           "Add a folder to search for included files" },
+    { "t",  CommandLineParser::ValueKind::Filename,         CommandLineParser::Attachment::AttachedOrSeparate,
+           nullptr,
+           CommandLineParser::FlagCategory::AssembledCode, "<target>",
+           "Set the target system: none, apple2 or apple2enh" },
+    { "i",  CommandLineParser::ValueKind::None,             CommandLineParser::Attachment::AttachedOnly,
+           nullptr,
+           CommandLineParser::FlagCategory::AssembledCode, "",
+           "Ignore the case of symbols" },
+    { "U",  CommandLineParser::ValueKind::None,             CommandLineParser::Attachment::AttachedOnly,
+           nullptr,
+           CommandLineParser::FlagCategory::AssembledCode, "",
+           "Mark unresolved symbols as imports" },
+    { "l",  CommandLineParser::ValueKind::Filename,         CommandLineParser::Attachment::AttachedOrSeparate,
+           nullptr,
+           CommandLineParser::FlagCategory::Listing, "<file>",
+           "Write a listing to <file>" },
+    { "x",  CommandLineParser::ValueKind::None,             CommandLineParser::Attachment::AttachedOnly,
+           nullptr,
+           CommandLineParser::FlagCategory::Listing, "",
+           "List the macro lines that produce bytes. Use it twice to list every line" },
+    { "S",  CommandLineParser::ValueKind::None,             CommandLineParser::Attachment::AttachedOnly,
+           nullptr,
+           CommandLineParser::FlagCategory::Listing, "",
+           "Add segments and offsets to the listing" },
+    { "g",  CommandLineParser::ValueKind::None,             CommandLineParser::Attachment::AttachedOnly,
+           nullptr,
+           CommandLineParser::FlagCategory::Debug, "",
+           "Add debug info to the object file" },
+    { "h",  CommandLineParser::ValueKind::None,             CommandLineParser::Attachment::AttachedOnly,
+           nullptr,
+           CommandLineParser::FlagCategory::General, "",
+           "Show this help" },
+    { "v",  CommandLineParser::ValueKind::None,             CommandLineParser::Attachment::AttachedOnly,
+           nullptr,
+           CommandLineParser::FlagCategory::General, "",
+           "Verbose: an assembly summary on stderr" },
+    { "V",  CommandLineParser::ValueKind::None,             CommandLineParser::Attachment::AttachedOnly,
+           nullptr,
+           CommandLineParser::FlagCategory::General, "",
+           "Print the version" },
+    { "W",  CommandLineParser::ValueKind::Number,           CommandLineParser::Attachment::AttachedOrSeparate,
+           nullptr,
+           CommandLineParser::FlagCategory::General, "<level>",
+           "Set the warning level: 0 for the important ones only, 1 (the default), or 2 for all" },
+    { "mm", CommandLineParser::ValueKind::Filename,         CommandLineParser::Attachment::AttachedOrSeparate,
+           nullptr,
+           CommandLineParser::FlagCategory::General, "<model>",
+           "Set the memory model. Only near is supported" },
+    { "s",  CommandLineParser::ValueKind::None,             CommandLineParser::Attachment::AttachedOnly,
+           nullptr,
+           CommandLineParser::FlagCategory::General, "",
+           "Accepted, with no effect: smart mode is for the 65816" },
+    { "d",  CommandLineParser::ValueKind::None,             CommandLineParser::Attachment::AttachedOnly,
+           nullptr,
+           CommandLineParser::FlagCategory::General, "",
+           "Accepted, with no effect: ca65 prints its internal tables" },
 };
 
 
@@ -540,6 +624,7 @@ static constexpr CommandLineParser::DialectFlagTable  s_kDialectFlags[] =
 {
     { DialectId::As65,   s_kAs65Flags,   std::size (s_kAs65Flags)   },
     { DialectId::Merlin, s_kMerlinFlags, std::size (s_kMerlinFlags) },
+    { DialectId::Ca65,   s_kCa65Flags,   std::size (s_kCa65Flags)   },
 };
 
 
@@ -1846,7 +1931,7 @@ void CommandLineParser::ParseDiskOptions (
         //  three would answer a question nobody asked.
         if (limit > 0 && positional >= limit)
         {
-            Refusal (options) << "Error: surplus argument: " << arg << "\n"
+            Refusal (options) << "Error: unexpected argument: " << arg << "\n"
                               << "       `disk " << GetDiskCommandWord (options.disk.command) << "` takes "
                               << (limit == 1 ? "the image and nothing else\n"
                                      : "the image and one file\n");
@@ -3093,7 +3178,7 @@ void CommandLineParser::ParseAs65Flags (int argc, char * argv[], int startIndex,
                 continue;
             }
 
-            Refusal (options) << "Error: surplus argument: " << arg << "\n";
+            Refusal (options) << "Error: unexpected argument: " << arg << "\n";
             Refusal (options) << "       Only one source file can be assembled, and "
                               << options.inputFile << " was already given.\n";
 
@@ -3926,7 +4011,7 @@ void CommandLineParser::ParseMerlinFlags (int argc, char * argv[], int startInde
             //  named two files got one assembled, exit 0, and no word about
             //  the other. Merlin was still silently discarding it after as65
             //  stopped, so the two grammars disagreed about the same mistake.
-            Refusal (options) << "Error: surplus argument: " << arg << "\n";
+            Refusal (options) << "Error: unexpected argument: " << arg << "\n";
             Refusal (options) << "       Only one source file can be assembled, and "
                               << options.inputFile << " was already given.\n";
 
@@ -4053,9 +4138,10 @@ void CommandLineParser::ApplyMerlinDefaults (CommandLineOptions & options, const
 
 void CommandLineParser::ParseRunOptions (int argc, char * argv[], int argIndex, CommandLineOptions & options)
 {
-    HRESULT  hr        = S_OK;
-    bool     wantsHelp = false;
-    bool     refused   = false;
+    HRESULT  hr            = S_OK;
+    bool     wantsHelp     = false;
+    bool     refused       = false;
+    bool     hasLinkOption = false;
 
 
 
@@ -4125,6 +4211,14 @@ void CommandLineParser::ParseRunOptions (int argc, char * argv[], int argIndex, 
             continue;
         }
 
+        if (IsLongOption (arg, "--ca65", options))
+        {
+            options.dialect          = DialectId::Ca65;
+            options.dialectSelection = DialectSelection::Stated;
+            argIndex++;
+            continue;
+        }
+
         // The CPU a SOURCE assembles for, in both spellings the assembler
         // subcommands take. Without these, `run` could assemble nothing that
         // used a 65C02 instruction -- it refused the flag and then reported
@@ -4141,7 +4235,7 @@ void CommandLineParser::ParseRunOptions (int argc, char * argv[], int argIndex, 
 
         // A symbol the source expects, the other assembler flag that changes
         // what gets assembled. The rest describe a file `run` never writes.
-        if ((arg.rfind ("-d", 0) == 0 || arg.rfind ("/d", 0) == 0) && arg.size() > 2)
+        if ((arg.rfind ("-d", 0) == 0 || arg.rfind ("/d", 0) == 0 || arg.rfind ("-D", 0) == 0) && arg.size() > 2)
         {
             NoteFlagPrefix (arg[0] == '/' ? '/' : '-', options);
             AddSymbolDefinition (arg.substr (2), options, refused);
@@ -4149,7 +4243,7 @@ void CommandLineParser::ParseRunOptions (int argc, char * argv[], int argIndex, 
             continue;
         }
 
-        if ((arg == "-d" || arg == "/d") && argIndex + 1 < argc)
+        if ((arg == "-d" || arg == "/d" || arg == "-D") && argIndex + 1 < argc)
         {
             NoteFlagPrefix (arg[0] == '/' ? '/' : '-', options);
             AddSymbolDefinition (argv[++argIndex], options, refused);
@@ -4157,6 +4251,10 @@ void CommandLineParser::ParseRunOptions (int argc, char * argv[], int argIndex, 
             continue;
         }
 
+        if (TryReadRunLinkOption (argc, argv, argIndex, hasLinkOption, options))
+        {
+            continue;
+        }
 
         // Normalize / prefix to - on Windows
         if (arg.size() > 1 && arg[0] == '/')
@@ -4246,7 +4344,7 @@ void CommandLineParser::ParseRunOptions (int argc, char * argv[], int argIndex, 
             //  which is the right verdict, but under the words "Unknown
             //  option" -- and a filename is not an option, so the reader was
             //  sent looking for a flag they had not typed.
-            Refusal (options) << "Error: surplus argument: " << arg << "\n"
+            Refusal (options) << "Error: unexpected argument: " << arg << "\n"
                               << "       `run` takes one input file, and " << options.inputFile
                               << " was already given.\n";
 
@@ -4295,6 +4393,98 @@ void CommandLineParser::ParseRunOptions (int argc, char * argv[], int argIndex, 
     if (RefuseSourceWithoutDialect (options))
     {
         options.parseVerdict = CommandLineOptions::ParseVerdict::Refused;
+    }
+
+    FinishRunLink (hasLinkOption, options);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CommandLineParser::TryReadRunLinkOption
+//
+//  -t and -C, which `run` has for a ca65 source. `argIndex` moves past the
+//  option and its value.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool CommandLineParser::TryReadRunLinkOption (int argc, char * argv[], int & argIndex, bool & hasLinkOption, CommandLineOptions & options)
+{
+    constexpr size_t  kFlagLength = 2;
+    std::string       arg         = argv[argIndex];
+    std::string       flag        = arg.substr (0, kFlagLength);
+    std::string       value       = arg.size() > kFlagLength ? arg.substr (kFlagLength) : std::string();
+    bool              isTarget    = flag == "-t" || flag == "/t";
+    bool              isConfig    = flag == "-C" || flag == "/C";
+
+
+
+    if (!isTarget && !isConfig)
+    {
+        return false;
+    }
+
+    NoteFlagPrefix (arg[0], options);
+    argIndex++;
+
+    if (value.empty() && argIndex < argc)
+    {
+        value = argv[argIndex++];
+    }
+
+    if (value.empty())
+    {
+        Refusal (options) << "Error: " << arg << " needs a value after it\n";
+        options.parseVerdict = CommandLineOptions::ParseVerdict::Refused;
+    }
+    else if (isTarget)
+    {
+        ApplyCa65Option ("t", value, options);
+    }
+    else
+    {
+        ApplyLd65Option ("config", value, options);
+    }
+
+    hasLinkOption = true;
+
+    return true;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CommandLineParser::FinishRunLink
+//
+//  A ca65 source is linked before it runs, and --load is the linker's start
+//  address.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void CommandLineParser::FinishRunLink (bool hasLinkOption, CommandLineOptions & options)
+{
+    bool  isRefused = options.parseVerdict == CommandLineOptions::ParseVerdict::Refused;
+    bool  isLinked  = options.dialect == DialectId::Ca65 && !options.inputFile.empty() && IsAssemblySource (options.inputFile);
+
+
+
+    if (!isRefused && isLinked)
+    {
+        options.ld65.inputs.push_back ({ CommandLineOptions::Ld65Input::Kind::Source, options.inputFile });
+        options.ld65.hasStartAddress = options.hasLoadAddress;
+        options.ld65.startAddress    = options.loadAddress;
+
+        ApplyCl65Defaults (options);
+    }
+    else if (!isRefused && hasLinkOption)
+    {
+        RefuseLd65 (std::format ("{0}t and {0}C can be used only with {1}", options.flagPrefix, FormatLongOption ("--ca65", options.flagPrefix)), "", options);
     }
 }
 
@@ -4491,7 +4681,7 @@ void CommandLineParser::ParseDebugOptions (int argc, char * argv[], int argIndex
         }
         else
         {
-            Refusal (options) << "Error: surplus argument: " << arg << "\n"
+            Refusal (options) << "Error: unexpected argument: " << arg << "\n"
                               << "       `debug` takes no operand. Use "
                               << FormatLongOption ("--machine", options.flagPrefix) << " to give a machine and "
                               << FormatLongOption ("--script", options.flagPrefix) << " to give a script.\n";
@@ -4625,7 +4815,7 @@ void CommandLineParser::ParseMcpOptions (int argc, char * argv[], int argIndex, 
         }
         else
         {
-            Refusal (options) << "Error: surplus argument: " << arg << "\n"
+            Refusal (options) << "Error: unexpected argument: " << arg << "\n"
                               << "       `mcp` doesn't take an operand. Its client writes to its standard input.\n";
             options.parseVerdict = CommandLineOptions::ParseVerdict::Refused;
         }
@@ -4645,8 +4835,8 @@ void CommandLineParser::ParseMcpOptions (int argc, char * argv[], int argIndex, 
 //  Refuses a `run` command line that hands over source without saying which
 //  assembler reads it, and words the refusal.
 //
-//  The refusal names both flags, because there are exactly two answers and the
-//  reader is one word away from the command they meant.
+//  The refusal lists every flag, because the reader is one word away from the
+//  command they meant.
 //
 //  Driven by the same predicate the runner uses to decide whether to assemble
 //  at all, so the two cannot disagree about what a source file is: anything
@@ -4664,8 +4854,9 @@ bool CommandLineParser::RefuseSourceWithoutDialect (CommandLineOptions & options
     if (needsDialect)
     {
         Refusal (options) << "Error: required parameter "
-                          << FormatLongOption ("--as65", options.flagPrefix) << " or "
-                          << FormatLongOption ("--merlin", options.flagPrefix) << " missing.\n";
+                          << FormatLongOption ("--as65",   options.flagPrefix) << ", "
+                          << FormatLongOption ("--merlin", options.flagPrefix) << ", or "
+                          << FormatLongOption ("--ca65",   options.flagPrefix) << " missing.\n";
     }
 
     return needsDialect;
@@ -4718,6 +4909,7 @@ CommandLineOptions CommandLineParser::Parse (int argc, char * argv[], const File
     std::vector<std::string>        typed    = RejoinShellSplitArguments (argc, argv);
     std::vector<char *>             args;
     bool                            isMerlin = false;
+    bool                            isCa65   = false;
 
 
 
@@ -4831,6 +5023,7 @@ CommandLineOptions CommandLineParser::Parse (int argc, char * argv[], const File
     named    = LookUpSubcommand (first);
     isAs65   = named == CommandLineOptions::Subcommand::As65;
     isMerlin = named == CommandLineOptions::Subcommand::Merlin;
+    isCa65   = named == CommandLineOptions::Subcommand::Ca65;
 
     // An unrecognized first word is now an error rather than an assumed source
     // filename. The word is carried out so the caller can name the replacement
@@ -4856,13 +5049,35 @@ CommandLineOptions CommandLineParser::Parse (int argc, char * argv[], const File
         ApplyMerlinDefaults (options, fileExists);
     }
 
+    if (isCa65)
+    {
+        ParseCa65Flags      (argc, argv, 2, options);
+        ApplyMerlinDefaults (options, fileExists);
+    }
+
     // An assembler grammar consumed the rest of the command line above; only
     // another named subcommand continues into its own option parser.
-    BAIL_OUT_IF (isAs65 || isMerlin, S_OK);
+    BAIL_OUT_IF (isAs65 || isMerlin || isCa65, S_OK);
 
     options.subcommand = named;
 
-    if (named == CommandLineOptions::Subcommand::Run)
+    if (named == CommandLineOptions::Subcommand::Ld65)
+    {
+        ParseLd65Options (argc, argv, 2, options);
+    }
+    else if (named == CommandLineOptions::Subcommand::Cl65)
+    {
+        ParseCl65Options (argc, argv, 2, options);
+    }
+    else if (named == CommandLineOptions::Subcommand::Ar65)
+    {
+        ParseAr65Options (argc, argv, 2, options);
+    }
+    else if (named == CommandLineOptions::Subcommand::Od65)
+    {
+        ParseOd65Options (argc, argv, 2, options);
+    }
+    else if (named == CommandLineOptions::Subcommand::Run)
     {
         ParseRunOptions (argc, argv, 2, options);
     }

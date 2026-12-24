@@ -389,6 +389,40 @@ public:
         Assert::IsTrue (plan.config.isTemporary);
     }
 
+    //  Two Cassos must not write to one hard disk file, so the copy has no
+    //  image but the one being opened.
+    TEST_METHOD (Place_SavedMachinesDisks_AreNotInTheCopy)
+    {
+        MachineConfig       saved = MakeIIe();
+        LaunchPlan          plan;
+        const SlotConfig  * scsi  = nullptr;
+
+
+
+        saved.slots[2].ports.resize (1);
+        saved.slots[2].ports[0].device = kpszUniDisk35Device;
+        saved.slots[2].ports[0].image  = "C:\\work.po";
+        saved.slots[4].ports[0].device = kpszHd20scDevice;
+        saved.slots[4].ports[0].image  = "C:\\work.hdv";
+
+        plan = LaunchPlacement::Place (MakeFacts (LaunchImageKind::Floppy525), "C:\\a.dsk", StockMachines::GetDefault(), saved);
+
+        for (const SlotConfig & slot : plan.config.slots)
+        {
+            for (const PortConfig & port : slot.ports)
+            {
+                Assert::AreEqual (std::string(), port.image);
+            }
+        }
+
+        plan = LaunchPlacement::Place (MakeFacts (LaunchImageKind::HardDisk, 65535), "C:\\big.hdv", StockMachines::GetDefault(), saved);
+        scsi = FindSlot (plan.config, 7);
+
+        Assert::AreEqual (std::string(), FindSlot (plan.config, 5)->ports[0].image);
+        Assert::AreEqual ((ptrdiff_t) 1, std::ranges::count_if (scsi->ports, [] (const PortConfig & port) { return !port.image.empty(); }));
+        Assert::AreEqual ((ptrdiff_t) 1, std::ranges::count (scsi->ports, std::string ("C:\\big.hdv"), &PortConfig::image));
+    }
+
     TEST_METHOD (Place_HardDiskOnII_AddsScsiCardAndLanguageCard)
     {
         LaunchPlan          plan = LaunchPlacement::Place (MakeFacts (LaunchImageKind::HardDisk, 65535), "C:\\big.hdv",

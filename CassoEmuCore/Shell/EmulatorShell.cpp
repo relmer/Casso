@@ -1160,7 +1160,16 @@ HRESULT EmulatorShell::BuildMachineDevices (const MachineConfig & config)
     if (m_settings != nullptr && m_settings->GetConfigStore() != nullptr)
     {
         m_settings->GetConfigStore()->SetRunningMachine (config);
+
+        // On the CPU thread, the preferences can't be read. A posted message
+        // is handled ahead of the user's later input.
+        if (m_hwnd != nullptr && GetWindowThreadProcessId (m_hwnd, nullptr) != GetCurrentThreadId())
+        {
+            PostMessageW (m_hwnd, (UINT) AppMessage::ShellTemporaryPrefs, 0, 0);
+        }
     }
+
+    m_attachedConfig.reset();
 
     // --hd and --smartport apply to the first machine only, and are never
     // saved: the copy built from has them, the config does not.
@@ -1177,6 +1186,8 @@ HRESULT EmulatorShell::BuildMachineDevices (const MachineConfig & config)
 
         m_runHdAttachments.clear();
         m_runSmartPortAttachments.clear();
+
+        m_attachedConfig = std::make_unique<MachineConfig> (built);
     }
 
     hr = m_machineBuilder->Build (built);
@@ -1374,6 +1385,7 @@ HRESULT EmulatorShell::InitializeUiShell()
     }
 
     m_pendingNotices.clear();
+    m_canDrawFrames = true;
 
 Error:
     return hr;

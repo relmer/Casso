@@ -50,12 +50,40 @@ Entries before versioning was introduced use dates only.
   CP/M disks and on the PC, and 8080 and Z80 assembly (`.ASM`, `.MAC`, `.Z80`)
   on CP/M disks.
 - Show the name of the disk being booted for its thumbnail in the status bar.
+- Add a character editor for Wizardry I, II, III, and V. Edit stats, passwords,
+  levels, and spells, bring back lost characters, and return characters from
+  the maze or add them to a party there.
+- Add a saved game editor for Wizardry IV. Edit Werdna and the summoned
+  groups, and copy or free save slots.
+- Add a map of every maze level to the preview of a Wizardry disk, not only the
+  party's level. Every party in the maze is marked, with its members in the
+  tooltip. Wizardry IV's maps have the number of each saved game's slot.
+  Wizardry V's maps include stairs, darkness, and special squares.
+- Add each character's age and awards to the preview of a Wizardry I, II, or III
+  disk.
+- Add each character's Strength, I.Q., and other attributes to the preview of
+  a Wizardry disk.
+- Add each character's marks and deaths to the preview of a Wizardry V disk.
+  The tooltips are "Monsters killed" and "Deaths".
+- Show who is out in the maze in the preview of a Wizardry V disk. The maps
+  and each character's equipped and carried items are also in the preview of
+  `PLAYER.DATA` inside the disk image.
+- Add the summoned groups, position, items, and free slots to the preview of a
+  Wizardry IV disk.
 
 #### CassoCli
 
 - Add a `disasm` command that turns a 6502 or 65C02 binary into source that
-  assembles to the same bytes, for `as65` or, with `--merlin`, for `merlin`. It
-  lists the jumps it can't follow, and `--trace` adds the code that ran in Casso.
+  assembles to the same bytes, for `as65` or, with `--merlin` or `--ca65`, for
+  `merlin` or `cl65`. It lists the jumps it can't follow, and `--trace` adds the
+  code that ran in Casso.
+- Add ca65 support: `CassoCli ca65` writes cc65 object files, `ld65` links them
+  with cc65 libraries and linker configurations, `cl65` does both in one step,
+  `ar65` creates libraries, `od65` prints the contents of object files, and
+  `run --ca65` builds and runs the source. See
+  [docs/Assembler.md](docs/Assembler.md#ca65).
+- Accept `EOM` as the end of a Merlin macro.
+- Find included files beside the source under `run`.
 
 ### Changed
 
@@ -95,7 +123,14 @@ Entries before versioning was introduced use dates only.
 - Move or copy a disk image's Full Send manifest rows and reads file with it to
   another folder.
 - Hide the Full Send folder's manifest file when it is created.
+- Offer another capture in Full Send when a raw capture that didn't boot is
+  missing a damaged track.
+- Move the manifest to the Recycle Bin when the last image it lists is moved or
+  deleted.
 - Name a raw capture's reads file `foo.reads` instead of `foo.woz.reads`.
+- List items in mixed case in the preview of a Wizardry disk, as "Long Sword".
+- Start each character in a narrow Wizardry preview with a line such as "ALPHA
+  Good Human Fighter, level 1".
 
 ### Fixed
 
@@ -134,6 +169,8 @@ Entries before versioning was introduced use dates only.
   support. They used to run as instructions.
 - Fix lost network settings and switches on a card put in an empty slot.
 - Fix a heap corruption crash when two machines start at the same time.
+- Fix I/O errors when saving to a SCSI hard disk.
+- Draw the screen behind a prompt that opens while Casso starts.
 
 #### Casso Explorer
 
@@ -152,10 +189,18 @@ Entries before versioning was introduced use dates only.
 - Fix Read again with Automatic protection on, so that it saves a sector image
   with the unreadable sectors as zeros. It captured the disk raw instead.
 - Fix raw writes of disks with an extra-wide track, such as Archon, by writing
-  it as one track. If a track can't be written as one, the write's result lists
-  it.
+  it as one track. A track too wide to write as one is listed in the write's
+  result.
+- Fix raw writes of captures of those disks, which wrote the extra-wide track as
+  two tracks.
 - Fix raw writes of Ultima IV that could start inside a sector on a drive that
   turns fast.
+- Fix raw writes that skipped a quarter or half track with different data from
+  the tracks beside it.
+- Fix raw writes that wrote one half track three times, which could damage it
+  and the half track beside it.
+- Warn after a raw write when tracks are a quarter or a half track apart, which
+  is too close for a normal drive to write.
 - Switch to the tab already open on a folder or disk image when a command
   line, a copied folder, or a shell folder name opens it, instead of adding
   another tab.
@@ -221,6 +266,17 @@ Entries before versioning was introduced use dates only.
 - Fix scrolling to the end of a folder grouped by date.
 - Fix high CPU use and jerky window drags with a large file in the preview.
 - Stop the status bar shimmer while a transfer window is open.
+- Fix long status bar text that overlapped the zoom slider.
+- Stop reporting the files on a Wizardry V disk's other sides as damaged
+  directory entries, and report a Pascal disk's damaged entries once with
+  their count.
+- Fix Tab stopping twice on a list that has no column headers.
+- Fix Tab stopping on the navigation pane when the pane is hidden.
+- Highlight selected text in a text field only while the field has the focus.
+- Hide View as when a preview has no other views, to make room on its toolbar
+  for buttons such as Edit characters.
+- Fix a saved game preview that switched to the disk, with no way back, after a
+  choice in View as.
 - Rename another disk's leftover `.reads` file to `name (2).reads` when a raw
   capture is renamed to its name, so a capture isn't paired with another
   disk's reads.
@@ -234,6 +290,8 @@ Entries before versioning was introduced use dates only.
 #### CassoCli
 
 - Don't change a 2IMG image marked as locked with a `disk` command.
+- Make a bootable ProDOS disk from a `.po` boot disk with
+  `disk create --bootable`.
 
 ## [1.34.2] - 2026-12-18
 

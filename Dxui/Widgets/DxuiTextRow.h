@@ -37,6 +37,8 @@ struct DxuiTextSpan
     bool      italic     = false;
     bool      underline  = false;
     bool      inverse    = false;
+
+    std::wstring  tip;              // hover text, or empty for none
 };
 
 
@@ -107,7 +109,9 @@ struct DxuiTextRow
     DxuiTextHAlign                          alignment   = DxuiTextHAlign::Left;
     std::shared_ptr<const DxuiTextPicture>  picture;
     bool                                    rule        = false;   // a line across the text under the row, in the divider color
-    int                                     columnGroup = 0;   // rows of one group line their cells up in columns; groups are apart
+    int                                     columnGroup = 0;       // rows of one group line their cells up in columns; groups are apart
+    bool                                    canWrap     = false;   // the last cell can wrap in columns that fit
+    bool                                    hasShort    = false;   // the row's source has a shorter form
 
     bool  HasMark () const { return warning || info; }
 };

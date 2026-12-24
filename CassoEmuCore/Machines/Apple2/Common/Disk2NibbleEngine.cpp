@@ -34,7 +34,7 @@ Disk2NibbleEngine::Disk2NibbleEngine()
 
 Disk2NibbleEngine::~Disk2NibbleEngine()
 {
-    CommitPendingWrite();
+    SpliceWrite();
 }
 
 
@@ -251,7 +251,7 @@ void Disk2NibbleEngine::PeekNibbles (int count, std::vector<Byte> & outNibbles, 
 
 void Disk2NibbleEngine::SetDiskImage (DiskImage * disk)
 {
-    CommitPendingWrite();
+    SpliceWrite();
 
     //  The store frees the old image before this call, so no trim is made to it.
     m_trimCells        = 0;
@@ -284,7 +284,7 @@ void Disk2NibbleEngine::SetMotorOn (bool on)
 {
     if (!on && (m_burstActive || m_trimCells > 0))
     {
-        CommitPendingWrite();
+        SpliceWrite();
         TrimNeighbors();
         SettleSlot();
     }
@@ -308,11 +308,12 @@ void Disk2NibbleEngine::SetWriteMode (bool q7)
 {
     if (!q7)
     {
-        CommitPendingWrite();
+        SpliceWrite();
         TrimNeighbors();
-        SettleSlot();
 
         m_isWritePrepared = false;
+
+        SettleSlot();
     }
 
     m_writeMode = q7;
@@ -377,7 +378,7 @@ void Disk2NibbleEngine::SetCurrentTrack (int track)
         // next address-field sync gap before any sector could be
         // located -- which on a tight RWTS read loop frequently times
         // out and reports a checksum error.
-        CommitPendingWrite();
+        SpliceWrite();
         TrimNeighbors();
 
         angle             = GetAngle();
@@ -406,11 +407,29 @@ void Disk2NibbleEngine::SetCurrentTrack (int track)
 
 void Disk2NibbleEngine::ResolveSlot()
 {
+    FindSlot (!m_isWritePrepared);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  FindSlot
+//
+//  `canReadBeside` specifies whether the head can read the quarter track
+//  before an erased one (DiskImage::ResolveHeadSlot).
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void Disk2NibbleEngine::FindSlot (bool canReadBeside)
+{
     int  mapped = (m_disk != nullptr) ? m_disk->ResolveQuarterTrack (m_currentTrack) : -1;
 
 
 
-    m_slot             = (m_disk != nullptr && !m_isWritePrepared) ? m_disk->ResolveHeadSlot (m_currentTrack, m_lastStep) : mapped;
+    m_slot             = (m_disk != nullptr && canReadBeside) ? m_disk->ResolveHeadSlot (m_currentTrack, m_lastStep) : mapped;
     m_isSlotBeside     = (m_slot != mapped);
     m_isFluxSlot       = (m_slot >= 0) && (m_disk->GetTrackKind (m_slot) == TrackKind::Flux);
     m_layoutGeneration = (m_disk != nullptr) ? m_disk->GetLayoutGeneration() : 0;
@@ -630,7 +649,8 @@ uint8_t Disk2NibbleEngine::StepFluxPulse()
 //
 //  One written cell on a flux track. The cells are held as bits and spliced
 //  into the flux in one pass when the write ends, rather than re-encoding the
-//  track a bit at a time.
+//  track a bit at a time. A write that runs past a whole turn goes over its
+//  start again, so each turn is spliced in as it ends.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -647,6 +667,11 @@ void Disk2NibbleEngine::RecordFluxWriteBit (uint8_t bit)
 
     m_burstBits.push_back (bit);
     NoteWrittenCell();
+
+    if (m_burstBits.size() >= m_fluxRevUnits / kFluxUnitsPerCell)
+    {
+        CommitPendingWrite();
+    }
 }
 
 
@@ -755,9 +780,35 @@ void Disk2NibbleEngine::TrimNeighbors()
 //
 //  CommitPendingWrite
 //
+//  The disk calls this too, as its file is saved in the middle of a write.
+//  The splice moves the track's transitions, so the head's place among them
+//  is looked up again.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 void Disk2NibbleEngine::CommitPendingWrite()
+{
+    if (m_burstActive)
+    {
+        SpliceWrite();
+        SettleSlot();
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SpliceWrite
+//
+//  The slot under the head isn't looked up again. As a write ends, that is
+//  done after the trim, since the trim can change which track the head reads.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void Disk2NibbleEngine::SpliceWrite()
 {
     if (!m_burstActive)
     {
@@ -844,7 +895,7 @@ void Disk2NibbleEngine::Reset()
 
 
 
-    CommitPendingWrite();
+    SpliceWrite();
     TrimNeighbors();
 
     m_motorOn         = false;
@@ -1335,7 +1386,8 @@ HRESULT Disk2NibbleEngine::SaveState (StateWriter & writer) const
     writer.WriteUInt32 (static_cast<uint32_t> (m_lagCellCount));
     writer.WriteUInt64 (m_trimCells);
     writer.WriteUInt64 (std::bit_cast<uint64_t> (m_trimStart));
-    writer.WriteByte   (static_cast<Byte> (m_lastStep + 1));
+    writer.WriteUInt32 (static_cast<uint32_t> (m_lastStep));
+    writer.WriteBool   (m_isSlotBeside);
 
     WriteFluxState (writer);
 
@@ -1365,7 +1417,6 @@ HRESULT Disk2NibbleEngine::LoadState (StateReader & reader)
 {
     constexpr uint8_t  kLssStateCount = 16;
     constexpr Byte     kLssClockCount = kLssLagClock + 1;
-    constexpr Byte     kStepCodeCount = 3;
 
 
 
@@ -1390,10 +1441,12 @@ HRESULT Disk2NibbleEngine::LoadState (StateReader & reader)
     uint64_t  trimCells     = 0;
     uint64_t  trimStartBits = 0;
     double    trimStart     = 0;
-    Byte      stepCode      = 1;
+    uint32_t  stepBits      = 0;
     int       lastStep      = 0;
+    bool      isSlotBeside  = false;
     int       slot          = -1;
     size_t    trackBits     = 0;
+    bool      isOnTrack     = false;
     SavedFlux flux;
 
 
@@ -1440,10 +1493,12 @@ HRESULT Disk2NibbleEngine::LoadState (StateReader & reader)
         trimStart = std::bit_cast<double> (trimStartBits);
     }
 
-    // Versions before 6 load as a head that has not stepped.
+    // Versions before 6 load as a head that hasn't moved.
     if (version >= kStepStateVersion)
     {
-        reader.ReadByte (stepCode);
+        reader.ReadUInt32 (stepBits);
+        reader.ReadBool   (isSlotBeside);
+        lastStep = static_cast<int> (stepBits);
     }
 
     hr = ReadFluxState (reader, flux);
@@ -1459,20 +1514,21 @@ HRESULT Disk2NibbleEngine::LoadState (StateReader & reader)
 
     // A part of a turn; a NaN fails too.
     CBREx (trimStart >= 0 && trimStart < 1, HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));
-    CBREx (stepCode < kStepCodeCount,       HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));
 
-    lastStep = static_cast<int> (stepCode) - 1;
+    CBREx (lastStep >= -1 && lastStep <= 1, HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));
 
     if (m_disk != nullptr)
     {
-        slot      = isPrepared ? m_disk->ResolveQuarterTrack (currentTrack) : m_disk->ResolveHeadSlot (currentTrack, lastStep);
+        slot      = isSlotBeside ? m_disk->ResolveHeadSlot (currentTrack, lastStep) : m_disk->ResolveQuarterTrack (currentTrack);
         trackBits = (slot < 0) ? kUnformattedTrackBits : m_disk->GetTrackBitCount (slot);
     }
 
     CBREx (trackBits == 0 || bitPos < trackBits, HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));
 
-    hr = CheckFluxState (flux, slot);
+    hr = CheckFluxState (flux);
     CHR (hr);
+
+    isOnTrack = IsOnFluxTrack (flux, slot);
 
     m_currentTrack    = currentTrack;
     m_motorOn         = motorOn;
@@ -1494,7 +1550,15 @@ HRESULT Disk2NibbleEngine::LoadState (StateReader & reader)
     m_trimStart       = trimStart;
     m_lastStep        = lastStep;
 
-    ApplyFluxState (flux);
+    ApplyFluxState (flux, isSlotBeside);
+
+    //  An earlier version could save a place on the track from before a write
+    //  went into it. The slot is the saved one, and only the place is found
+    //  again.
+    if (!isOnTrack)
+    {
+        PlaceHead (GetAngle());
+    }
 
 Error:
     return hr;
@@ -1547,10 +1611,12 @@ void Disk2NibbleEngine::WriteFluxState (StateWriter & writer) const
 
 HRESULT Disk2NibbleEngine::ReadFluxState (StateReader & reader, SavedFlux & outFlux)
 {
-    HRESULT   hr        = S_OK;
-    uint64_t  nextIndex = 0;
-    uint32_t  burstSlot = 0;
-    uint32_t  bitCount  = 0;
+    constexpr uint32_t  kMostSavedCells = 0x10000000;
+    HRESULT             hr              = S_OK;
+    uint64_t            nextIndex       = 0;
+    uint32_t            burstSlot       = 0;
+    uint32_t            bitCount        = 0;
+    bool                isAllowed       = false;
 
 
 
@@ -1567,7 +1633,9 @@ HRESULT Disk2NibbleEngine::ReadFluxState (StateReader & reader, SavedFlux & outF
     reader.ReadUInt64 (outFlux.burstStartTick);
     reader.ReadUInt32 (bitCount);
 
-    CBREx (bitCount <= DiskImage::kMaxStateTrackSize, HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));
+    //  A state from an earlier version can have a write of many turns.
+    isAllowed = bitCount <= kMostSavedCells;
+    CBREx (isAllowed, HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));
 
     outFlux.cursor.nextIndex = static_cast<size_t> (nextIndex);
     outFlux.burstSlot        = static_cast<int> (burstSlot);
@@ -1587,30 +1655,16 @@ Error:
 //
 //  CheckFluxState
 //
-//  Over a flux track, the saved revolution must be that track's and the
-//  cursor must lie within its bytes. A held write must be for a flux track on
-//  the disk now attached.
+//  An unfinished write must be for a flux track on the disk now attached.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-HRESULT Disk2NibbleEngine::CheckFluxState (const SavedFlux & flux, int slot) const
+HRESULT Disk2NibbleEngine::CheckFluxState (const SavedFlux & flux) const
 {
     HRESULT   hr          = S_OK;
-    bool      isFluxSlot  = (m_disk != nullptr) && (slot >= 0) && (m_disk->GetTrackKind (slot) == TrackKind::Flux);
     bool      isBurstFlux = false;
-    uint64_t  revUnits    = 0;
-    size_t    fluxBytes   = 0;
 
 
-
-    if (isFluxSlot)
-    {
-        revUnits  = m_disk->GetFluxTrack (slot).GetRevolutionTicks() * kFluxUnitsPerTick;
-        fluxBytes = m_disk->GetFluxTrack (slot).GetBytes().size();
-
-        CBREx (flux.revUnits         == revUnits,  HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));
-        CBREx (flux.cursor.nextIndex <= fluxBytes, HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));
-    }
 
     BAIL_OUT_IF (!flux.burstActive, S_OK);
 
@@ -1629,6 +1683,38 @@ Error:
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  IsOnFluxTrack
+//
+//  Over a flux track, whether the saved revolution is that track's and the
+//  cursor is within its bytes.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool Disk2NibbleEngine::IsOnFluxTrack (const SavedFlux & flux, int slot) const
+{
+    bool      isFluxSlot = (m_disk != nullptr) && (slot >= 0) && (m_disk->GetTrackKind (slot) == TrackKind::Flux);
+    bool      isOnTrack  = true;
+    uint64_t  revUnits   = 0;
+    size_t    fluxBytes  = 0;
+
+
+
+    if (isFluxSlot)
+    {
+        revUnits  = m_disk->GetFluxTrack (slot).GetRevolutionTicks() * kFluxUnitsPerTick;
+        fluxBytes = m_disk->GetFluxTrack (slot).GetBytes().size();
+        isOnTrack = flux.revUnits == revUnits && flux.cursor.nextIndex <= fluxBytes;
+    }
+
+    return isOnTrack;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  ApplyFluxState
 //
 //  Commits checked flux fields. The slot under the head is looked up again
@@ -1637,7 +1723,7 @@ Error:
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void Disk2NibbleEngine::ApplyFluxState (SavedFlux & flux)
+void Disk2NibbleEngine::ApplyFluxState (SavedFlux & flux, bool isSlotBeside)
 {
     m_fluxNow        = flux.now;
     m_fluxDue        = flux.due;
@@ -1652,7 +1738,7 @@ void Disk2NibbleEngine::ApplyFluxState (SavedFlux & flux)
 
     m_burstBits.swap (flux.burstBits);
 
-    ResolveSlot();
+    FindSlot (isSlotBeside);
 
     if (m_disk != nullptr)
     {

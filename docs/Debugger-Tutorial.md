@@ -46,7 +46,7 @@ watching a variable, and setting a breakpoint.
 
 1. Boot the disk with `Casso.exe --disk1 Apple2\Demos\symbols-demo.dsk`. The
    title appears and the bar starts to fill.
-2. Open the debugger with **Debug > Debugger...** (F12), then choose
+2. Open the debugger with **Debug > Debugger...** (F7), then choose
    **Debug > Break** (Shift+F5). The machine stops; most of the time the PC is
    in the delay loop of `wait`, around $60B6.
 3. Choose **File > Open symbol or debug file...** and pick
@@ -197,7 +197,7 @@ is its listing.
 1. Boot the disk with `Casso.exe --machine Apple2e --disk1 Apple2\Demos\Joyport.do`.
    DOS 3.3 boots and the Joyport test's menu appears, ending in
    `CHOOSE A TEST:`. Line 220 of the program, `GET A$`, reads the key.
-2. Open the debugger (F12), choose **Debug > Break**, and open the program
+2. Open the debugger (F7), choose **Debug > Break**, and open the program
    with **View > Source files > BASIC program** (Ctrl+Alt+P, P).
 3. Type `BPBASICVAR A$` in the console and press F5. Click in the emulator
    window and press B, the menu's beep toggle.
@@ -286,7 +286,7 @@ of speech and song through the SSI-263.
 1. Boot the music disk with
    `Casso.exe --machine Apple2e --disk1 Apple2\Demos\mockingboard-music-demo.dsk`.
    The tune starts.
-2. Open the debugger (F12) and choose **View > Device panels > Mockingboard**,
+2. Open the debugger (F7) and choose **View > Device panels > Mockingboard**,
    or type `PANEL mockingboard`. Each AY-3-8910 has a card with a row per
    channel: the note and frequency, tone and noise indicators, a level meter
    and a scope. In this tune, the first chip has the melody, a chord and the
@@ -326,7 +326,7 @@ way.
 
 1. Boot the game with `Casso.exe --machine Apple2e --disk1 Apple2\Demos\LodeRunner.woz`
    and run a game, or let its attract mode run, for a minute.
-2. Open the debugger (F12), choose **Debug > Break**, and open **View >
+2. Open the debugger (F7), choose **Debug > Break**, and open **View >
    Profiler**.
 3. Choose **Last 60 s** from the bar's **Show** drop-down. "Loading
    profile... (n%)" is over the list while the profile builds from history.
@@ -421,7 +421,7 @@ needed. To build them yourself, install the
 
 **Steps**
 
-1. Start `Casso.exe`, open the debugger with **Debug > Debugger...** (F12), and
+1. Start `Casso.exe`, open the debugger with **Debug > Debugger...** (F7), and
    choose **Debug > Break** (Shift+F5).
 2. Type `BLOAD "UnitTest\Fixtures\Debugger\LlvmMos\bounce.sys.elf"` in the
    console. The ELF's code and data are in memory, the PC is at the program's
@@ -432,7 +432,7 @@ needed. To build them yourself, install the
 3. Type `BP bounce.c:101 IF bounces > 2` and press F5. Line 101 is the call to
    `showCount` in the main loop, and `bounces` counts the walls the ball has
    hit. The program stops on the third wall, and the console's stop line has
-   the condition and its value. Change the condition's `2` to `0x2` to see
+   the condition. Change the condition's `2` to `0x2` to see
    that hex is written as in C. The Breakpoints pane's **New** drop-down opens
    the breakpoint dialog, which takes the same text in its Condition field; OK
    checks it before the dialog closes.

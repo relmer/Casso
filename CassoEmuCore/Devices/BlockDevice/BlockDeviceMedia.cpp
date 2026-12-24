@@ -363,6 +363,7 @@ void BlockDeviceMedia::Release()
     m_isInMemoryCopy = false;
     m_isUnsaved      = false;
     m_hasNewWrites   = false;
+    m_isEarlier      = false;
     m_history        = {};
     m_fileIdentity   = {};
 }
@@ -379,15 +380,41 @@ void BlockDeviceMedia::Release()
 
 HRESULT BlockDeviceMedia::Retain (uint64_t position)
 {
-    HRESULT        hr = S_OK;
+    HRESULT  hr = S_OK;
+
+
+
+    if (IsAttached())
+    {
+        hr = Flush();
+        CHR (hr);
+
+        MoveToRetained (position);
+    }
+
+    m_attachedAt = position;
+
+Error:
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  MoveToRetained
+//
+//  The drive is empty after it. Nothing is flushed.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void BlockDeviceMedia::MoveToRetained (uint64_t retiredAt)
+{
     RetainedMedia  kept;
 
 
-
-    BAIL_OUT_IF (!IsAttached(), S_OK);
-
-    hr = Flush();
-    CHR (hr);
 
     kept.source      = std::move (m_source);
     kept.written     = std::move (m_written);
@@ -398,18 +425,19 @@ HRESULT BlockDeviceMedia::Retain (uint64_t position)
     kept.protect     = m_protect;
     kept.isInMemory  = m_isInMemoryCopy;
     kept.attachedAt  = m_attachedAt;
-    kept.retiredAt   = position;
+    kept.retiredAt   = retiredAt;
     kept.history     = std::move (m_history);
 
     kept.fileIdentity = m_fileIdentity;
     kept.packed       = std::move (m_packed);
     kept.isUnsaved    = m_isUnsaved;
     kept.hasNewWrites = m_hasNewWrites;
+    kept.isEarlier    = m_isEarlier;
+    kept.reason       = m_reason;
 
     m_retained.push_back (std::move (kept));
 
-    m_attachedAt = position;
-    m_retiredAt  = kLatest;
+    m_retiredAt = kLatest;
 
     m_path.clear();
     m_formerPaths.clear();
@@ -420,14 +448,12 @@ HRESULT BlockDeviceMedia::Retain (uint64_t position)
     m_isInMemoryCopy = false;
     m_isUnsaved      = false;
     m_hasNewWrites   = false;
+    m_isEarlier      = false;
     m_history        = {};
     m_fileIdentity   = {};
     m_packed.reset();
     m_written.clear();
     m_changes++;
-
-Error:
-    return hr;
 }
 
 
@@ -444,7 +470,7 @@ Error:
 //
 //  Media that was only in memory was replaced by the user's choice. If the
 //  machine goes on from before the attach, ReturnToFile runs for it, and a
-//  failure is reported again.
+//  failure is reported again. Media from KeepInMemory stays in memory then.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -471,7 +497,7 @@ HRESULT BlockDeviceMedia::CommitRetain()
 
     m_retained.back().source     = std::make_unique<MemoryBlockSource> (std::move (blocks));
     m_retained.back().isInMemory = true;
-    m_retained.back().isUnsaved  = false;
+    m_retained.back().isUnsaved  = m_retained.back().isUnsaved && m_retained.back().reason == ImageMoveReason::TemporaryMachine;
     m_retained.back().written.clear();
 
 Error:
@@ -489,6 +515,9 @@ Error:
 //  Nothing is flushed: a state is being loaded, and the outgoing media goes
 //  to m_retained with its pending writes.
 //
+//  An empty path is an empty drive, from before an attach. The media in the
+//  drive is then retained, which only history does.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 HRESULT BlockDeviceMedia::SeatRetained (const std::string & path)
@@ -496,12 +525,21 @@ HRESULT BlockDeviceMedia::SeatRetained (const std::string & path)
     HRESULT        hr      = S_OK;
     auto           found   = std::find_if (m_retained.begin(), m_retained.end(), [&path] (const RetainedMedia & entry) { return IsPathOf (path, entry.path, entry.formerPaths); });
     bool           isFound = found != m_retained.end();
+    bool           isKept  = !m_history.keyframes.empty() || (m_history.log != nullptr && m_history.writer == nullptr);   // a replay copy's log has no writer
     RetainedMedia  seat;
     RetainedMedia  outgoing;
 
 
 
     BAIL_OUT_IF (IsPathOf (path, m_path, m_formerPaths), S_OK);
+
+    if (path.empty() && isKept)
+    {
+        MoveToRetained (m_retiredAt);
+        m_retained.back().written.clear();
+        BAIL_OUT_IF (true, S_OK);
+    }
+
     CBREx (isFound, HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));
 
     seat = std::move (*found);
@@ -524,6 +562,8 @@ HRESULT BlockDeviceMedia::SeatRetained (const std::string & path)
         outgoing.packed       = std::move (m_packed);
         outgoing.isUnsaved    = m_isUnsaved;
         outgoing.hasNewWrites = m_hasNewWrites;
+        outgoing.isEarlier    = m_isEarlier;
+        outgoing.reason       = m_reason;
 
         m_retained.push_back (std::move (outgoing));
     }
@@ -537,6 +577,8 @@ HRESULT BlockDeviceMedia::SeatRetained (const std::string & path)
     m_isInMemoryCopy = seat.isInMemory;
     m_isUnsaved      = seat.isUnsaved;
     m_hasNewWrites   = seat.hasNewWrites;
+    m_isEarlier      = seat.isEarlier;
+    m_reason         = seat.reason;
     m_attachedAt     = seat.attachedAt;
     m_retiredAt      = seat.retiredAt;
     m_history        = std::move (seat.history);
@@ -596,7 +638,8 @@ Error:
 //  PruneRetained
 //
 //  Media on its file has any pending blocks written before its file is
-//  released.
+//  released, unless a keyframe loaded them: its file has newer ones. The
+//  machine is live, so the media in the drive is newest.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -616,7 +659,7 @@ void BlockDeviceMedia::PruneRetained (uint64_t oldest, uint64_t newest)
         }
         else
         {
-            hr = kept->source->Flush();
+            hr = kept->isEarlier ? S_OK : kept->source->Flush();
             IGNORE_RETURN_VALUE (hr, S_OK);
 
             released = ChangeClaim (kept->pathKey, false);
@@ -625,6 +668,8 @@ void BlockDeviceMedia::PruneRetained (uint64_t oldest, uint64_t newest)
             kept = m_retained.erase (kept);
         }
     }
+
+    m_isEarlier = false;
 
     NoteKeyframe (m_history, m_written, newest);
     PruneHistory (m_history, oldest, newest);
@@ -910,6 +955,7 @@ Error:
     {
         m_isUnsaved    = true;
         m_hasNewWrites = true;
+        m_reason       = GetReasonInMemory (hr);
     }
 
     return hr;
@@ -1214,11 +1260,14 @@ Error:
 
 HRESULT BlockDeviceMedia::Flush()
 {
-    HRESULT  hr      = (m_source != nullptr) ? m_source->Flush() : S_OK;
+    HRESULT  hr      = S_OK;
     HRESULT  hrAgain = S_OK;
 
 
 
+    BAIL_OUT_IF (IsFlushHeld() || m_source == nullptr, S_OK);
+
+    hr               = m_source->Flush();
     m_hasFlushFailed = FAILED (hr) && hr != HRESULT_FROM_WIN32 (ERROR_FILE_INVALID);
 
     if (m_hasFlushFailed)
@@ -1227,6 +1276,7 @@ HRESULT BlockDeviceMedia::Flush()
         IGNORE_RETURN_VALUE (hrAgain, S_OK);
     }
 
+Error:
     return hr;
 }
 
@@ -1664,7 +1714,8 @@ HRESULT BlockDeviceMedia::LoadState (StateReader & reader)
         CHR (hr);
     }
 
-    m_written = std::move (written);
+    m_written   = std::move (written);
+    m_isEarlier = isVersion;
     m_changes++;
 
     if (isVersion)
@@ -1690,7 +1741,8 @@ Error:
 //
 //  The blocks as they were when the media was attached, and the write log as
 //  it is now, since the replay runs on another thread while this machine
-//  writes, drops and cuts history. An empty drive's copy has no content.
+//  writes, drops and cuts history. An empty drive's copy has no content, and
+//  can have the images history retained.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -1702,15 +1754,16 @@ HRESULT BlockDeviceMedia::CopyForReplay (ReplayBlockMedia & outCopy)
 
     outCopy = {};
 
-    BAIL_OUT_IF (!IsAttached(), S_OK);
+    if (IsAttached())
+    {
+        hr = m_source->GetAttachedBlocks (outCopy.content);
+        CHR (hr);
 
-    hr = m_source->GetAttachedBlocks (outCopy.content);
-    CHR (hr);
-
-    outCopy.path        = m_path;
-    outCopy.formerPaths = m_formerPaths;
-    outCopy.protect     = m_protect;
-    outCopy.log         = CopyLog (m_history);
+        outCopy.path        = m_path;
+        outCopy.formerPaths = m_formerPaths;
+        outCopy.protect     = m_protect;
+        outCopy.log         = CopyLog (m_history);
+    }
 
     for (RetainedMedia & kept : m_retained)
     {
@@ -1759,20 +1812,21 @@ HRESULT BlockDeviceMedia::MountReplayCopy (const ReplayBlockMedia & copy)
     hr = Detach();
     CHR (hr);
 
-    BAIL_OUT_IF (copy.content == nullptr, S_OK);
+    if (copy.content != nullptr)
+    {
+        size    = copy.content->size();
+        isWhole = size > 0 && size % kBlockBytes == 0;
+        CBRAEx (isWhole, E_INVALIDARG);
 
-    size    = copy.content->size();
-    isWhole = size > 0 && size % kBlockBytes == 0;
-    CBRAEx (isWhole, E_INVALIDARG);
+        m_source      = std::make_unique<MemoryBlockSource> (copy.content);
+        m_path        = copy.path;
+        m_formerPaths = copy.formerPaths;
+        m_blockCount  = (uint32_t) (size / kBlockBytes);
+        m_protect     = copy.protect;
 
-    m_source     = std::make_unique<MemoryBlockSource> (copy.content);
-    m_path        = copy.path;
-    m_formerPaths = copy.formerPaths;
-    m_blockCount  = (uint32_t) (size / kBlockBytes);
-    m_protect     = copy.protect;
-
-    m_history     = {};
-    m_history.log = copy.log;
+        m_history     = {};
+        m_history.log = copy.log;
+    }
 
     ReleaseRetained();
 

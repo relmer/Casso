@@ -43,40 +43,13 @@ public:
 
 
 
-    //  The build bakes each mesh into Casso.exe only, so it is read from
-    //  there. A failed read frees the module before the assert throws.
     static std::vector<uint8_t> ReadMesh (const Model & model)
     {
-        std::wstring           path   = EmbeddedMachineJson::LocateCassoExe().wstring();
-        HMODULE                module = nullptr;
-        HRSRC                  found  = nullptr;
-        HGLOBAL                loaded = nullptr;
-        const uint8_t        * data   = nullptr;
-        DWORD                  size   = 0;
-        std::vector<uint8_t>   bytes;
+        std::string  bytes = EmbeddedMachineJson::LoadFromCassoExe (model.resourceId);
 
 
 
-        Assert::IsFalse (path.empty(), L"Casso.exe is beside the test assembly");
-
-        module = LoadLibraryExW (path.c_str(), nullptr, LOAD_LIBRARY_AS_IMAGE_RESOURCE | LOAD_LIBRARY_AS_DATAFILE_EXCLUSIVE);
-        Assert::IsNotNull (module, L"Casso.exe loads as data");
-
-        found  = FindResourceW (module, MAKEINTRESOURCEW (model.resourceId), RT_RCDATA);
-        size   = (found  != nullptr) ? SizeofResource (module, found) : 0;
-        loaded = (found  != nullptr) ? LoadResource (module, found) : nullptr;
-        data   = (loaded != nullptr) ? static_cast<const uint8_t *> (LockResource (loaded)) : nullptr;
-
-        if (data != nullptr)
-        {
-            bytes.assign (data, data + size);
-        }
-
-        FreeLibrary (module);
-
-        Assert::IsFalse (bytes.empty(), model.name);
-
-        return bytes;
+        return std::vector<uint8_t> (bytes.begin(), bytes.end());
     }
 
 

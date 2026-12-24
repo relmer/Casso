@@ -85,6 +85,7 @@ public:
         UINT     lastSizeWidth         = 0;
         UINT     lastSizeHeight        = 0;
 
+        int      onModalLoopTickCount  = 0;
         int      onTimerCount          = 0;
         UINT_PTR lastTimerId           = 0;
 
@@ -123,6 +124,7 @@ public:
         DxuiMessageResult  OnClose          ()                                  override { ++onCloseCount;         return claim; }
         DxuiMessageResult  OnSetFocus       ()                                  override { ++onSetFocusCount;      return claim; }
         DxuiMessageResult  OnKillFocus      ()                                  override { ++onKillFocusCount;     return claim; }
+        void               OnModalLoopTick  ()                                  override { ++onModalLoopTickCount; }
         void               OnDestroy        ()                                  override { ++onDestroyCount; }
         DxuiMessageResult  OnNcMouseMove    (LRESULT ht, int, int)              override { ++onNcMouseMoveCount; lastNcHitTest = ht;                                   return claim; }
         DxuiMessageResult  OnNcMouseLeave()                                     override { ++onNcMouseLeaveCount; return claim; }
@@ -184,6 +186,36 @@ public:
         std::unique_ptr<DxuiHwndSource>  host = BuildSyntheticHost();
 
         (void) host->WndProc (WM_TIMER, 0, 0);
+    }
+
+
+
+    //
+    //  A window dragged, or a dialog opened and closed, over another modal
+    //  dialog doesn't stop the frames behind the dialog.
+    //
+    TEST_METHOD (ModalKeepAlive_RunsUntilTheOutermostEnd)
+    {
+        std::unique_ptr<DxuiHwndSource>  host = BuildSyntheticHost();
+        RecordingClient                  client;
+
+
+
+        host->SetClient (&client);
+
+        host->BeginModalKeepAlive();
+        Assert::AreEqual (1, client.onModalLoopTickCount, L"one frame at once");
+
+        host->BeginModalKeepAlive();
+        host->EndModalKeepAlive();
+        Assert::IsTrue (host->IsModalKeepAliveArmed(), L"after a nested dialog");
+
+        host->ArmMoveKeepAlive();
+        host->DisarmMoveKeepAlive();
+        Assert::IsTrue (host->IsModalKeepAliveArmed(), L"after a move");
+
+        host->EndModalKeepAlive();
+        Assert::IsFalse (host->IsModalKeepAliveArmed(), L"after the dialog");
     }
 
 

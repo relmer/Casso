@@ -9,6 +9,7 @@
 #include "Shell/EmulatorShell.h"
 #include "Shell/ShellDebugger.h"
 #include "Shell/Components/ShellWindow.h"
+#include "Config/TemporaryMachine.h"
 #include "Config/UserConfigStore.h"
 #include "Shell/Components/ShellSettings.h"
 #include "Shell/Components/ShellTapeDeck.h"
@@ -204,26 +205,32 @@ void MachineManager::ShowMachinePicker()
 
 HRESULT MachineManager::SwitchMachine (const std::wstring & machineName, const std::string & cards)
 {
-    HRESULT                    hr                = S_OK;
-    std::vector<fs::path>      searchPaths;
-    fs::path                   configRelPath;
-    fs::path                   configPath;
-    std::string                jsonText;
-    std::vector<fs::path>      romSearchPaths;
-    std::string                error;
-    MachineConfig              newConfig;
-    std::string                machineNameNarrow = fs::path (machineName).string();
-    JsonValue                  defaultJson;
-    JsonValue                  mergedJson;
-    JsonValue                  splicedJson;
-    JsonParseError             parseErr;
-    WORD                       speedCmd          = 0;
-    bool                       foundConfig       = false;
-    HRESULT                    hrParse           = S_OK;
-    HRESULT                    hrMerge           = S_OK;
-    DiskManager::DrivePaths    carryDisks;
-    PeripheralSettings         incoming;
-    bool                       isRebuild         = AutoStatePolicy::IsRebuild (m_shell.m_machine.GetCurrentMachineName(), machineName);
+    HRESULT                  hr                = S_OK;
+    std::vector<fs::path>    searchPaths;
+    fs::path                 configRelPath;
+    fs::path                 configPath;
+    std::string              jsonText;
+    std::vector<fs::path>    romSearchPaths;
+    std::string              error;
+    MachineConfig            newConfig;
+    std::string              machineNameNarrow = fs::path (machineName).string();
+    JsonValue                defaultJson;
+    JsonValue                mergedJson;
+    JsonValue                splicedJson;
+    JsonParseError           parseErr;
+    WORD                     speedCmd          = 0;
+    bool                     foundConfig       = false;
+    HRESULT                  hrParse           = S_OK;
+    HRESULT                  hrMerge           = S_OK;
+    DiskManager::DrivePaths  carryDisks;
+    PeripheralSettings       incoming;
+    bool                     isRebuild         = AutoStatePolicy::IsRebuild (m_shell.m_machine.GetCurrentMachineName(), machineName);
+    bool                     wasTemporary      = m_shell.m_machine.GetConfig().isTemporary;
+    bool                     isStateLoad       = m_shell.m_isLoadingStateSwitch;
+    bool                     isTemporary       = wasTemporary && (isRebuild || isStateLoad);
+    MachineConfig            settingsConfig;
+    std::string              settingsCards;
+    std::string              builtCards        = cards;
 
 
 
@@ -270,6 +277,28 @@ HRESULT MachineManager::SwitchMachine (const std::wstring & machineName, const s
 
     romSearchPaths = GetRomSearchPaths (configPath, searchPaths);
 
+    // A temporary machine is made again from the running copy, with the cards
+    // the user changed in settings. The saved machine isn't opened in its
+    // place. A state of another machine opens a temporary copy of that one.
+    if (isTemporary)
+    {
+        hr = MachineConfigLoader::Load (mergedJson.GetType() == JsonType::Object ? JsonWriter::Write (mergedJson) : jsonText,
+                                        machineNameNarrow,
+                                        romSearchPaths,
+                                        settingsConfig,
+                                        error);
+        CHRN (hr, std::format (L"Failed to load machine config:\n{}",
+                               TextEncoding::NarrowToWide (error)).c_str());
+
+        settingsCards = MachineCards::Write (settingsConfig);
+    }
+
+    if (isTemporary && isRebuild && cards.empty())
+    {
+        hr = TemporaryMachine::ChooseCards (m_shell.m_machine.GetConfig(), settingsCards, builtCards);
+        CHR (hr);
+    }
+
     // Build the machine from the user-delta-merged config, not the base config
     // text, so machine-level edits -- e.g. a slot the user disabled in
     // Settings > Hardware (slots[].enabled=false) -- actually take effect on a
@@ -280,11 +309,11 @@ HRESULT MachineManager::SwitchMachine (const std::wstring & machineName, const s
     // Saved cards go into a copy: the input block above points into
     // mergedJson. A card that can't be built fails the load below, before
     // anything changes.
-    if (!cards.empty())
+    if (!builtCards.empty())
     {
         splicedJson = (mergedJson.GetType() == JsonType::Object) ? mergedJson : defaultJson;
 
-        hr = MachineCards::Splice (cards, splicedJson);
+        hr = MachineCards::Splice (builtCards, splicedJson);
         CHR (hr);
 
         jsonText = JsonWriter::Write (splicedJson);
@@ -301,6 +330,16 @@ HRESULT MachineManager::SwitchMachine (const std::wstring & machineName, const s
                                     error);
     CHRN (hr, std::format (L"Failed to load machine config:\n{}",
                            TextEncoding::NarrowToWide (error)).c_str());
+
+    if (isTemporary && isRebuild)
+    {
+        TemporaryMachine::CompleteRebuild (m_shell.m_machine.GetConfig(), settingsCards, isStateLoad, newConfig);
+    }
+    else if (isTemporary)
+    {
+        newConfig            = TemporaryMachine::MakeCopy (newConfig);
+        newConfig.savedCards = settingsCards;
+    }
 
     // The machine being left saves its automatic state here, where only a disk
     // that can't be saved stops the switch and the machine is intact, unless
@@ -446,15 +485,6 @@ HRESULT MachineManager::SwitchMachine (const std::wstring & machineName, const s
     m_shell.m_debugger->NotifyDebugMachineChanged (machineNameNarrow);
 
     m_shell.m_window->UpdateWindowTitle();
-
-    // Record the new active machine in GlobalUserPrefs so the next
-    // launch boots it by default. SaveGlobalPrefs flushes the change
-    // to UserPrefs.json on disk.
-    if (m_shell.m_settings->GetPrefs().lastSelectedMachine != machineNameNarrow)
-    {
-        m_shell.m_settings->GetPrefs().lastSelectedMachine = machineNameNarrow;
-        m_shell.m_settings->SaveGlobalPrefs();
-    }
 
     // Same cold-power-on sequence as Initialize() -- seed DRAM and
     // run the 6502 /RESET sequence. Without this the newly-built
@@ -643,7 +673,7 @@ void MachineManager::ApplyPeripheralSettings (const PeripheralSettings & setting
 //  CheckCards
 //
 //  The config SwitchMachine would load, without cards and then with them,
-//  loaded the same way and discarded.
+//  loaded the same way.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -651,7 +681,8 @@ HRESULT MachineManager::CheckCards (
     const std::wstring  & machineName,
     const std::string   & cards,
     std::string         & outCurrentCards,
-    std::string         & outError)
+    std::string         & outError,
+    MachineConfig       * outConfig)
 {
     HRESULT                hr                = S_OK;
     std::vector<fs::path>  searchPaths       = PathResolver::BuildSearchPaths (PathResolver::GetExecutableDirectory(), PathResolver::GetWorkingDirectory());
@@ -711,6 +742,11 @@ HRESULT MachineManager::CheckCards (
                                     config,
                                     outError);
     CHR (hr);
+
+    if (outConfig != nullptr)
+    {
+        *outConfig = config;
+    }
 
 Error:
     return hr;
@@ -775,17 +811,19 @@ Error:
 //  GetRunningCardChanges
 //
 //  UI thread. The running cards are read under the machine's lifetime lock,
-//  since a rebuild on the CPU thread replaces them.
+//  since a rebuild on the CPU thread replaces them. A temporary machine's
+//  cards differ from settings by design, so it has no changes.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 HRESULT MachineManager::GetRunningCardChanges (std::vector<MachineCardChange> & outChanges)
 {
-    HRESULT       hr       = S_OK;
+    HRESULT       hr          = S_OK;
     std::wstring  machineName;
     std::string   running;
     std::string   settings;
     std::string   error;
+    bool          isTemporary = false;
 
 
 
@@ -796,7 +834,10 @@ HRESULT MachineManager::GetRunningCardChanges (std::vector<MachineCardChange> & 
 
         machineName = m_shell.m_machine.GetCurrentMachineName();
         running     = MachineCards::Write (m_shell.m_machine.GetConfig());
+        isTemporary = m_shell.m_machine.GetConfig().isTemporary;
     }
+
+    BAIL_OUT_IF (isTemporary, S_OK);
 
     hr = CheckCards (machineName, running, settings, error);
     CHR (hr);

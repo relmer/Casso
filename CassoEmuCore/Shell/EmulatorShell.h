@@ -22,6 +22,7 @@
 #include "Shell/MachineHost.h"
 #include "Shell/PendingExitChoice.h"
 #include "CommandLineOptions.h"
+#include "Debugger/Reverse/DivergenceGate.h"
 #include "Ui/UiShell.h"
 #include "Ui/UiCommandTypes.h"
 
@@ -315,7 +316,7 @@ public:
     // The power cycle's payload after the power cycle warning, which
     // discards the saved history: the machine's history begins again at the
     // new power-on.
-    static constexpr const char  * kDiscardHistoryPayload = "discardhistory";
+    static constexpr const char  * kDiscardHistoryPayload = DivergenceGate::kDiscardHistoryPayload;
 
     static DialogDefinition  MakeHistoryWarningDialog (HistoryWarning reason, const std::wstring & line, std::shared_ptr<IDialogBodyExtra> timeline = nullptr);
 
@@ -374,10 +375,6 @@ private:
     // the UI thread; the second is for any other thread.
     bool               HasInspectorEdits       () const;
     bool               QueryInspectorEdits     () const;
-
-    // The disk saves before a debugger client closes Casso, and whether the
-    // close goes ahead.
-    ExitOutcome        SaveBeforeClientClose   (UnsavedDisksChoice choice);
 
     //  Open the disk inspector on a drive's disk, in the foreground only
     //  when `activate`; save the windows' state for the next launch; at
@@ -470,6 +467,8 @@ private:
     void     ConfigureNetworkCard      (const NetworkCardSettings & settings) override;
     void     HoldAppleKeysThroughReset (bool openApple, bool closedApple) override;
     void     HoldEscapeThroughReset    () override;
+    void     PressResetKey             () override;
+    bool     DoesResetNeedControl      () override;
     HRESULT  ConnectSerialPort         (int port, const std::string & device, const std::string & path) override;
     HRESULT  ConnectParallelPrinter    (int slot, bool attached) override;
     void     SetSerialCardSwitches     (const std::string & sw1, const std::string & sw2) override;
@@ -526,12 +525,20 @@ public:
     // beside its old one.
     void                   SaveAtExit               ();
 
+    // CPU thread, as it stops: history ends with the machine at live, so
+    // SaveAtExit has the newest disks to save.
+    void                   StopHistoryAtExit        ();
+
     // Saves the automatic state, unless the switch is a rebuild, and writes
     // the disks to their files before the machine is replaced. After a
     // failure the machine runs on, and the first unsaved disk's path is in
     // GetUnsavedAtSwitch.
     HRESULT                SaveBeforeSwitch         (bool isRebuild);
     const std::string    & GetUnsavedAtSwitch       () const { return m_unsavedAtSwitch; }
+
+    // The disk saves before a debugger client closes Casso, and whether the
+    // close goes ahead.
+    ExitOutcome            SaveBeforeClientClose    (UnsavedDisksChoice choice);
     void                   ReportAtExit             (const std::wstring & text);
     void                   ResumeAutoState          (bool isStartup);
     void                   PromptToReplaceAutoState ();
@@ -948,6 +955,10 @@ private:
     HINSTANCE  m_hInstance             = nullptr;
     HWND       m_hwnd                  = nullptr;
 
+    // Whether OnModalLoopTick can draw: from the end of InitializeUiShell until
+    // the window is destroyed. A dialog can open before and after that.
+    bool       m_canDrawFrames         = false;
+
     // Authoritative per-window DPI scaler. Mirrors the one inside
     // DxuiHwndSource; updated from OnDpiChanged and seeded after
     // m_host->Create() returns. The chrome-band dock scales its band
@@ -970,6 +981,10 @@ private:
     std::vector<std::wstring>                                          m_pendingNotices;
     std::vector<CommandLineOptions::EmulatorOptions::BlockAttachment>  m_runHdAttachments;
     std::vector<CommandLineOptions::EmulatorOptions::BlockAttachment>  m_runSmartPortAttachments;
+
+    //  The running machine's config with the --hd and --smartport images, when
+    //  it was built with any.
+    std::unique_ptr<MachineConfig>                                     m_attachedConfig;
 
     //  The emulated machine: bus, CPU, devices, video modes, and the
     //  configuration and identity that say which machine this is. Everything
@@ -1142,6 +1157,10 @@ private:
     ExitReport                     m_exitReport;
     ExitPicker                     m_exitPicker;
     std::string                    m_unsavedAtSwitch;
+
+    //  The machine was behind live when the CPU thread stopped, and couldn't
+    //  be moved to live. Set on that thread, and read once it has stopped.
+    bool                           m_isLiveLostAtExit = false;
 
 
     // Keyboard focus ring across the painted chrome ("Z" Tab order, left

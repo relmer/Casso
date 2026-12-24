@@ -15,8 +15,9 @@ Casso.exe --launch <image> [--disk2 <image>] [--machine <id>] [--title <text>]
   the machine can't take the image as it is, the machine picker opens.
 - `--prompt-for-machine` opens the machine picker.
 - `--launch` boots a temporary copy of the saved machine, with the cards and
-  drives the image requires added. The copy saves nothing, and the title has
-  "(temporary)".
+  drives the image requires added. The saved machine's hard disks, SmartPort
+  disks and 3.5-inch disks aren't attached. The copy saves nothing, and the
+  title has "(temporary)".
 - Casso accepts one of `--open`, `--prompt-for-machine` and `--launch`, and none of them
   with `--disk1`, `--disk2`, `--hd` or `--smartport`: the placement chooses
   the drive. The exception is `--launch` with `--disk2`, for a 5.25-inch image

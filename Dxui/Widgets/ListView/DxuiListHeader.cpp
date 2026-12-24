@@ -1458,4 +1458,4 @@ bool DxuiListHeader::IsSortAboveTitle() const
     }
 
     return (headerPx - lineH) / 2.0f >= m_list.m_scaler.ToPxf (s_kSortAboveDip);
-}
+}

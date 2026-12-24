@@ -1,8 +1,11 @@
 #include "Pch.h"
 
 #include "EhmTestHelper.h"
+#include "MockFileReader.h"
+#include "Cli/Cl65Mode.h"
 #include "Cli/DisasmCommandRunner.h"
 #include "Cli/SourceAssembler.h"
+#include "CommandLineParser.h"
 #include "Core/TextEncoding.h"
 #include "Cpu.h"
 #include "Core/Cpu65C02Table.h"
@@ -83,6 +86,62 @@ public:
 
 
 
+    //  A ca65 source built with the command in its second line.
+    static AssemblyResult BuildCa65 (const std::string & source)
+    {
+        constexpr std::string_view  kCommand = "; Assemble with: ";
+        constexpr std::string_view  kSource  = "<source>";
+        HRESULT                     hr       = S_OK;
+        AssemblyResult              result;
+        std::string                 command  = source.substr (source.find (kCommand) + kCommand.size());
+        std::istringstream          text;
+        std::string                 word;
+        std::vector<std::string>    words;
+        std::vector<char *>         argv;
+        CommandLineOptions          options;
+        MockFileReader              reader;
+        std::string                 messages;
+        Ld65LinkOutput              output;
+        int                         exitCode = 0;
+
+
+
+        command.resize (command.find ('\n'));
+        std::erase (command, '"');
+        command.replace (command.find (kSource), kSource.size(), "prog.s");
+        text.str (command);
+
+        while (text >> word)
+        {
+            words.push_back (word);
+        }
+
+        for (std::string & each : words)
+        {
+            argv.push_back (each.data());
+        }
+
+        options                = CommandLineParser::Parse ((int) argv.size(), argv.data(), [] (const std::string &) { return false; });
+        reader.files["prog.s"] = source;
+
+        {
+            Ld65Mode::FileHost  host (options);
+
+            host.environment = {};
+            hr               = Cl65Mode::Build (options, host, &reader, exitCode, messages, output);
+            result.success   = SUCCEEDED (hr) && !output.files.empty();
+        }
+
+        Assert::IsTrue (result.success, TextEncoding::NarrowToWide (command + "\n" + messages).c_str());
+
+        result.bytes        = output.files[0].bytes;
+        result.startAddress = (Word) output.files[0].address;
+
+        return result;
+    }
+
+
+
     //  The source is assembled here and not only by the runner, so the test
     //  doesn't depend on the comparison in the runner.
     static void AssertRoundTrip (const fs::path & path, DialectId dialect)
@@ -119,7 +178,8 @@ public:
         //  as65 has its processor from the command line, and Merlin from XC.
         assembly.dialect          = dialect;
         assembly.dialectSelection = DialectSelection::Stated;
-        second                    = Assembler ((isCmos && dialect == DialectId::As65) ? GetCpu65C02InstructionSet() : cpu.GetInstructionSet(),
+        second                    = (dialect == DialectId::Ca65) ? BuildCa65 (disassembly.source) :
+                                    Assembler ((isCmos && dialect == DialectId::As65) ? GetCpu65C02InstructionSet() : cpu.GetInstructionSet(),
                                                GetCpu65C02InstructionSet(), assembly).Assemble (disassembly.source);
 
         Assert::IsTrue   (second.success, name.c_str());
@@ -143,6 +203,7 @@ public:
             {
                 AssertRoundTrip (source, DialectId::As65);
                 AssertRoundTrip (source, DialectId::Merlin);
+                AssertRoundTrip (source, DialectId::Ca65);
             }
         }
     }

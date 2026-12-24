@@ -1619,6 +1619,55 @@ public:
     }
 
 
+    //  With the navigation pane hidden, Tab goes from the tab strip to the
+    //  list and back.
+    TEST_METHOD (HandleKey_TabPassesOverAHiddenNavigationPane)
+    {
+        Rig           rig;
+        DxuiKeyEvent  tab;
+
+
+
+        rig.prefs.navigationPane = false;
+        rig.Open();
+        rig.parts->input.SetFocusPane (ExplorerPane::Tabs);
+
+        tab.kind = DxuiKeyEventKind::Down;
+        tab.vk   = VK_TAB;
+        Assert::IsTrue (rig.parts->input.HandleKey (tab));
+        Assert::IsTrue (rig.parts->input.GetFocusPane() == ExplorerPane::List);
+
+        tab.shift = true;
+        Assert::IsTrue (rig.parts->input.HandleKey (tab));
+        Assert::IsTrue (rig.parts->input.GetFocusPane() == ExplorerPane::Tabs);
+    }
+
+
+    //  Hiding the navigation pane moves focus from the tree to the list, and
+    //  the tree can't take focus until the pane is visible.
+    TEST_METHOD (NavigationPane_HiddenWithTheFocus_MovesItToTheList)
+    {
+        Rig  rig;
+
+
+
+        rig.Open();
+        rig.parts->input.SetFocusPane (ExplorerPane::Tree);
+
+        rig.prefs.navigationPane = false;
+        rig.parts->layout.RecomputeLayout();
+        Assert::IsTrue (rig.parts->input.GetFocusPane() == ExplorerPane::List);
+
+        rig.parts->input.SetFocusPane (ExplorerPane::Tree);
+        Assert::IsTrue (rig.parts->input.GetFocusPane() == ExplorerPane::List);
+
+        rig.prefs.navigationPane = true;
+        rig.parts->layout.RecomputeLayout();
+        rig.parts->input.SetFocusPane (ExplorerPane::Tree);
+        Assert::IsTrue (rig.parts->input.GetFocusPane() == ExplorerPane::Tree);
+    }
+
+
     //  A press in the list or the tree moves focus to it, through the
     //  window's input with no routing in the pane.
     TEST_METHOD (HandleMouse_PressInTheListOrTreeMovesFocusToIt)

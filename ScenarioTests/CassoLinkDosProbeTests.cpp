@@ -62,6 +62,7 @@ public:
         //  typed.
         Rig()
         {
+            machine.EnsureVideoTiming();
             machine.PowerCycle();
 
             AssertSucceeded (machine.GetDiskStore().MountFromBytes (6, 0, "master.dsk", DiskFormat::Dsk, GuestSession::RequireDos33Master()));

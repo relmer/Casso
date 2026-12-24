@@ -33,6 +33,10 @@ ScratchReplayMachine::~ScratchReplayMachine()
 //
 //  ScratchReplayMachine::SetMachine
 //
+//  Without the disk images. MountDisks puts copies of the running machine's
+//  disks in the drives, and attaching the files here could reserve one that
+//  the running machine is about to attach.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 void ScratchReplayMachine::SetMachine (
@@ -44,6 +48,7 @@ void ScratchReplayMachine::SetMachine (
 
 
     m_config = config;
+    m_config.RemoveDiskImages();
     m_name   = name;
     m_configGeneration++;
 }

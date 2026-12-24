@@ -753,7 +753,7 @@ void DxuiScrollbar::Paint (IDxuiPainter & painter, uint32_t foregroundArgb) cons
     bool                isMarked          = !m_marks.empty();
     HRESULT             hr                = S_OK;
     Metrics             m                 = GetMetrics();
-    float               amount            = (m_dragging || isMarked) ? 1.0f : m_hoverAmount;
+    float               amount            = (m_dragging || m_alwaysWide || isMarked) ? 1.0f : m_hoverAmount;
     float               restA             = (float) (s_kRestThumbAlpha >> 24);
     float               wideA             = (float) (s_kThumbAlpha >> 24);
     uint32_t            thumbArgb         = (foregroundArgb & s_kRgbMask) | ((uint32_t) (restA + (wideA - restA) * amount) << 24);

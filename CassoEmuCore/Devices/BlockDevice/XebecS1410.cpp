@@ -310,6 +310,46 @@ uint32_t XebecS1410::GetCommandSector() const
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  GetDataOutLength
+//
+//  The bytes the host sends for the command, or 0.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+size_t XebecS1410::GetDataOutLength() const
+{
+    size_t  count = (m_command[4] == 0) ? s_kCountOf0 : m_command[4];
+
+
+
+    switch (m_command[0])
+    {
+        case kCmdWrite:
+            return count * kSectorBytes;
+
+        case kCmdWriteLong:
+            return kSectorBytes + kEccBytes;
+
+        case kCmdInitializeDrive:
+            return kParameterBytes;
+
+        case kCmdFormatAlternate:
+            return kAlternateBytes;
+
+        case kCmdWriteBuffer:
+            return kSectorBytes;
+
+        default:
+            return 0;
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  RunCommand
 //
 //  A command that needs the drive fails as not ready on a unit other than
@@ -396,7 +436,7 @@ void XebecS1410::RunCommand()
             break;
 
         case kCmdInitializeDrive:
-            StartDataOut (kParameterBytes);
+            StartDataOut();
             break;
 
         case kCmdReadEccBurst:
@@ -405,11 +445,11 @@ void XebecS1410::RunCommand()
             break;
 
         case kCmdFormatAlternate:
-            StartDataOut (kAlternateBytes);
+            StartDataOut();
             break;
 
         case kCmdWriteBuffer:
-            StartDataOut (kSectorBytes);
+            StartDataOut();
             break;
 
         case kCmdReadBuffer:
@@ -454,7 +494,7 @@ void XebecS1410::RunTransfer (Byte code, uint32_t sector, uint32_t count)
 
     if (!isRead)
     {
-        StartDataOut ((size_t) count * stride);
+        StartDataOut();
         return;
     }
 
@@ -618,9 +658,9 @@ void XebecS1410::StartDataIn()
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void XebecS1410::StartDataOut (size_t length)
+void XebecS1410::StartDataOut()
 {
-    m_buffer.assign (length, 0);
+    m_buffer.assign (GetDataOutLength(), 0);
     m_position = 0;
     m_phase    = SasiPhase::DataOut;
 }
@@ -917,7 +957,8 @@ HRESULT XebecS1410::SaveState (StateWriter & writer) const
 //  LoadState
 //
 //  A phase the controller doesn't have, or a place past the end of the
-//  transfer, is bad data.
+//  transfer, is bad data. So is a transfer from the host of another length
+//  than its command's.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -930,6 +971,8 @@ HRESULT XebecS1410::LoadState (StateReader & reader)
     uint64_t            position  = 0;
     uint32_t            cylinder  = 0;
     bool                isInRange = false;
+    bool                isMoving  = false;
+    bool                isWhole   = false;
 
 
 
@@ -966,6 +1009,13 @@ HRESULT XebecS1410::LoadState (StateReader & reader)
     CHR (hr);
     isInRange = position <= m_buffer.size() && length <= kMaxBytes;
     CBREx (isInRange, HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));
+
+    isMoving  = m_phase == SasiPhase::DataIn || m_phase == SasiPhase::DataOut;
+    isInRange = !isMoving || position < m_buffer.size();
+    CBREx (isInRange, HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));
+
+    isWhole = m_phase != SasiPhase::DataOut || (m_command.size() == kCommandBytes && m_buffer.size() == GetDataOutLength());
+    CBREx (isWhole, HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));
 
     m_position = static_cast<size_t> (position);
     m_sectorBuffer.assign (length, 0);

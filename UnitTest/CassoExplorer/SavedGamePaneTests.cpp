@@ -69,12 +69,17 @@ public:
 
 
     //  Moves the pointer down the text, a few pixels a step, until the tip of a
-    //  map square with something on it is requested; false when it never is.
+    //  map square with something on it is requested, and scrolls a notch of the
+    //  wheel at a time to the maps, which are below the roster. False when no
+    //  tip is requested by the end of the text.
     static bool HoverOverTheMap (Rig & rig, POINT & outPoint)
     {
         RECT            bounds = rig.parts->preview.GetText().GetControl()->GetBounds();
         DxuiMouseEvent  move;
+        DxuiMouseEvent  wheel;
         bool            shown  = false;
+        bool            moved  = true;
+        int             top    = 0;
         DxuiTextView  * view   = dynamic_cast<DxuiTextView *> (rig.parts->preview.GetText().GetControl());
         MockDxuiTheme   theme;
 
@@ -83,14 +88,27 @@ public:
         //  The rig has no theme, so the text is measured here, as a paint
         //  measures it.
         view->Measure (*rig.window.GetTextRenderer(), theme);
-        move.kind = DxuiMouseEventKind::Move;
+        move.kind         = DxuiMouseEventKind::Move;
+        wheel.kind        = DxuiMouseEventKind::Wheel;
+        wheel.wheelDelta  = -1.0f;
+        wheel.positionDip = POINT { bounds.left + 40, (bounds.top + bounds.bottom) / 2 };
 
-        for (LONG y = bounds.top; !shown && y < bounds.bottom; y += 4)
+        while (!shown && moved)
         {
-            move.positionDip = POINT { bounds.left + 40, y };
-            rig.parts->input.HandleMouse (move);
-            shown    = rig.parts->tips.GetOwner() == ExplorerTips::TipOwner::Preview && !rig.parts->tips.GetTooltip().GetSwatches().empty();
-            outPoint = move.positionDip;
+            for (LONG y = bounds.top; !shown && y < bounds.bottom; y += 4)
+            {
+                move.positionDip = POINT { bounds.left + 40, y };
+                rig.parts->input.HandleMouse (move);
+                shown    = rig.parts->tips.GetOwner() == ExplorerTips::TipOwner::Preview && !rig.parts->tips.GetTooltip().GetSwatches().empty();
+                outPoint = move.positionDip;
+            }
+
+            if (!shown)
+            {
+                top = view->GetTopLine();
+                rig.parts->input.HandleMouse (wheel);
+                moved = view->GetTopLine() != top;
+            }
         }
 
         return shown;
@@ -125,6 +143,18 @@ public:
         Assert::IsFalse  (rig.parts->preview.GetThumbnail().IsShown(), L"with no thumbnail");
         Assert::IsTrue   (rig.parts->preview.GetContentRect().top >= rig.parts->preview.GetSections().GetBounds().bottom, L"and the game below the switch");
         Assert::IsTrue   (rig.browser.GetPreviewer().GetPreview().kind == PreviewContent::Kind::Document);
+
+        //  The disk has no other views, so Edit characters is first on the
+        //  toolbar, with no View as.
+        Assert::IsTrue   (rig.parts->preview.GetBarCommandIds() == std::vector<int> { CassoExplorerCommands::kEditCharacters, CassoExplorerCommands::kCopyPreview, CassoExplorerCommands::kSavePreviewAs, CassoExplorerCommands::kExpandPreview });
+        Assert::AreEqual ((int) CassoExplorerCommands::kEditCharacters, rig.parts->preview.GetToolbar().GetEntryCommandId (0));
+
+        //  It is on the bar at the pane's minimum width, where the others don't
+        //  all fit.
+        (void) rig.parts->preview.GetToolbar().PlanForWidth (ExplorerLayout::kMinPreviewWidthDip, DxuiDpiScaler());
+        Assert::IsFalse  (rig.parts->preview.GetToolbar().IsInSeeMore (CassoExplorerCommands::kEditCharacters), L"Edit characters is on the bar");
+        Assert::IsFalse  (rig.parts->preview.GetToolbar().IsInSeeMore (CassoExplorerCommands::kExpandPreview),  L"with Expand");
+        rig.parts->layout.RecomputeLayout();
 
         //  The map: a tip for the square under the pointer, and
         //  the four-way arrow over it, as a drag pans it.

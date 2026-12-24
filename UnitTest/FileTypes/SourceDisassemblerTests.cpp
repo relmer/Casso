@@ -1,7 +1,9 @@
 #include "Pch.h"
 
+#include "Ca65Processor.h"
 #include "Core/Cpu65C02Table.h"
 #include "Core/TextEncoding.h"
+#include "FileTypes/DisassemblySyntax.h"
 #include "FileTypes/ExecutionTrace.h"
 #include "FileTypes/SourceDisassembler.h"
 #include "Microcode.h"
@@ -26,7 +28,10 @@ TEST_CLASS (SourceDisassemblerTests)
 {
 public:
 
-    static constexpr DialectId  kDialects[] = { DialectId::As65, DialectId::Merlin };
+    static constexpr DialectId  kDialects[] = { DialectId::As65, DialectId::Merlin, DialectId::Ca65 };
+
+    //  For a ca65 source that does not fit cl65's default configuration.
+    static constexpr const char  * kLargeCommand = "cl65 <source> -t none --start-addr 0 -Wl \"-D,__STACKSTART__=0x10800\"";
 
 
     static const Microcode * GetTable (bool isCmos)
@@ -127,6 +132,7 @@ public:
 
                 AssertHas (GetSource (MakeRequest (bytes, 0x6000, isCmos)),                    std::string ("\n        ")  + microcode.instructionName);
                 AssertHas (GetSource (MakeRequest (bytes, 0x6000, isCmos, DialectId::Merlin)), std::string ("\n         ") + microcode.instructionName);
+                AssertHas (GetSource (MakeRequest (bytes, 0x6000, isCmos, DialectId::Ca65)),   std::string ("\n        ")  + microcode.instructionName);
                 checked++;
             }
         }
@@ -167,6 +173,132 @@ public:
         }
 
         Assert::AreEqual ((size_t) 105, checked);
+    }
+
+
+    //  Each undocumented opcode is an instruction with ca65's mnemonic, or the
+    //  bytes when ca65 has the instruction with another opcode.
+    TEST_METHOD (Ca65_EveryUndocumentedNmosOpcode_IsAnInstructionWhereCa65HasIt)
+    {
+        const Microcode  * table        = GetTable (false);
+        size_t             instructions = 0;
+        size_t             asBytes      = 0;
+
+
+
+        for (int opcode = 0; opcode < 0x100; opcode++)
+        {
+            const Ca65Processor::UndocumentedInstruction  * undocumented = Ca65Processor::FindUndocumented ((Byte) opcode);
+            std::vector<Byte>                               bytes        = { (Byte) opcode, 0x34, 0x12, 0xEA, 0x60 };
+            std::string                                     source;
+
+            if (table[opcode].isLegal && !table[opcode].assemblerHidden)
+            {
+                continue;
+            }
+
+            source = GetSource (MakeRequest (bytes, 0x6000, false, DialectId::Ca65));
+
+            if (undocumented != nullptr)
+            {
+                AssertHas (source, ".setcpu \"6502X\"\n");
+                AssertHas (source, std::string ("\n        ") + undocumented->mnemonic);
+                instructions++;
+            }
+            else
+            {
+                AssertHas (source, ".setcpu \"6502\"\n");
+                AssertHas (source, std::format ("\n        .byte ${:02X}", opcode));
+                AssertHas (source, "(undocumented)");
+                asBytes++;
+            }
+        }
+
+        Assert::AreEqual ((size_t) 70, instructions);
+        Assert::AreEqual ((size_t) 35, asBytes);
+    }
+
+
+    TEST_METHOD (Ca65_AbsoluteOperandInZeroPage_HasAPrefix)
+    {
+        std::vector<Byte>         bytes   = { 0xAD, 0x12, 0x00, 0xB9, 0x12, 0x00, 0xBD, 0x06, 0x00, 0x0F, 0x12, 0x00, 0x4C, 0x12, 0x00 };
+        SourceDisassemblyRequest  request = MakeRequest (bytes, 0x6000, false, DialectId::Ca65);
+        std::string               source;
+
+
+
+        request.labels = { { 0x0006, "PTR" } };
+        source         = GetSource (request);
+
+        AssertHas (source, "LDA   a:$0012\n");
+        AssertHas (source, "LDA   $0012,Y\n");
+        AssertHas (source, "LDA   a:PTR,X\n");
+        AssertHas (source, "SLO   a:$0012\n");
+        AssertHas (source, "JMP   $0012\n");
+    }
+
+
+    TEST_METHOD (Ca65_WritesCa65Syntax)
+    {
+        std::vector<Byte>         bytes   = { 0x20, 0xED, 0xFD, 0x0A, 0xCB, 0x05, 0x4C, 0x00, 0x60, 0x6C, 0x00, 0x60, 0x01 };
+        SourceDisassemblyRequest  request = MakeRequest (bytes, 0x6000, false, DialectId::Ca65);
+
+
+
+        request.title       = "PROG";
+        request.labels      = { { 0x6000, "START" }, { 0xFDED, "COUT" } };
+        request.entryPoints = { 0x6009 };
+
+        Assert::AreEqual (std::string ("; PROG, $6000-$600C\n"
+                                       "; Assemble with: CassoCli cl65 <source>\n"
+                                       ";\n"
+                                       "; Jumps not followed:\n"
+                                       ";   $6009  JMP (START)\n"
+                                       "\n"
+                                       "        .setcpu \"6502X\"\n"
+                                       "COUT    =     $FDED\n"
+                                       "\n"
+                                       "        .org  $6000\n"
+                                       "\n"
+                                       "START:\n"
+                                       "        JSR   COUT\n"
+                                       "        ASL   A\n"
+                                       "        AXS   #$05\n"
+                                       "        JMP   START\n"
+                                       "\n"
+                                       "L6009:\n"
+                                       "        JMP   (START)                           ; not followed\n"
+                                       "\n"
+                                       "        .byte $01\n"), GetSource (request));
+    }
+
+
+    TEST_METHOD (Ca65_SelectsThe65C02InTheSource)
+    {
+        std::string  source = GetSource (MakeRequest ({ 0x80, 0x00, 0x1A, 0x9C, 0x06, 0x00, 0x4C, 0x00, 0x60 }, 0x6000, true, DialectId::Ca65));
+
+
+
+        AssertHas (source, "\n        .setcpu \"65C02\"\n");
+        AssertHas (source, "L6002:\n        INC   A\n        STZ   a:$0006\n");
+    }
+
+
+    //  The configuration cl65 uses by default has room for $B7FD bytes.
+    //  AllOfMemory_AssemblesToTheSameBytes checks the source of a program larger
+    //  than that.
+    TEST_METHOD (Ca65_CommandForAProgramTooLargeForTheDefaultConfiguration)
+    {
+        constexpr size_t           kLargest = 0xB7FD;
+        const std::string          usual    = "cl65 <source>";
+        const DisassemblySyntax  & syntax   = DisassemblySyntax::Get (DialectId::Ca65);
+
+
+
+        Assert::AreEqual (usual, std::string (syntax.GetAssembleCommand (kLargest,     false)));
+        Assert::AreEqual (std::string (kLargeCommand), std::string (syntax.GetAssembleCommand (kLargest + 1, false)));
+
+        AssertHas (GetSource (MakeRequest ({ 0x60 }, 0x0803, false, DialectId::Ca65)), "; Assemble with: CassoCli " + usual + "\n");
     }
 
 
@@ -424,6 +556,7 @@ public:
 
         GetSource (MakeRequest (bytes, 0xF800));
         GetSource (MakeRequest (bytes, 0xF800, false, DialectId::Merlin));
+        GetSource (MakeRequest (bytes, 0xF800, false, DialectId::Ca65));
     }
 
 
@@ -437,6 +570,8 @@ public:
 
         GetSource (MakeRequest (bytes, 0x0000));
         GetSource (MakeRequest (bytes, 0x0000, false, DialectId::Merlin));
+
+        AssertHas (GetSource (MakeRequest (bytes, 0x0000, false, DialectId::Ca65)), std::string ("; Assemble with: CassoCli ") + kLargeCommand + "\n");
     }
 
 

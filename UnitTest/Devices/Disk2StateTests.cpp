@@ -161,6 +161,19 @@ namespace Disk2State
             // A write under way, for the trim as it ends.
             m_trimCells = kBitBase + seed + 14;
             m_trimStart = 1.0 / (seed + 1);
+
+            m_lastStep = (seed & 0x01) != 0 ? 1 : -1;
+        }
+
+        void SetFluxIndex (size_t index)
+        {
+            m_fluxCursor.nextIndex = index;
+        }
+
+        // Replaces an unfinished flux write's cells with count ones.
+        void SetHeldCells (size_t count)
+        {
+            m_burstBits.assign (count, 1);
         }
 
         void SetBitPosition (size_t bitPos)
@@ -197,6 +210,7 @@ namespace Disk2State
             Assert::IsTrue   (m_burstBits ==          other.m_burstBits,            L"held write cells");
             Assert::AreEqual (m_trimCells,            other.m_trimCells,            L"cells written since the write began");
             Assert::AreEqual (m_trimStart,            other.m_trimStart,            L"angle the write began at");
+            Assert::AreEqual (m_lastStep,             other.m_lastStep,             L"direction of the last step");
         }
     };
 
@@ -437,8 +451,8 @@ namespace Disk2State
     }
 
 
-    // Writes `count` cells of ones at the head.
-    static void WriteCells (Disk2NibbleEngine & engine, int count)
+    // Runs `count` cells at the head, writing `bit` to each with isWriting.
+    static void StepCells (Disk2NibbleEngine & engine, int count, bool isWriting, uint8_t bit)
     {
         int  i = 0;
 
@@ -446,8 +460,37 @@ namespace Disk2State
 
         for (i = 0; i < count; i++)
         {
-            engine.StepCell (true, 1);
+            engine.StepCell (isWriting, bit);
         }
+    }
+
+
+    // Writes `count` cells of ones at the head.
+    static void WriteCells (Disk2NibbleEngine & engine, int count)
+    {
+        StepCells (engine, count, true, 1);
+    }
+
+
+    // Writes a whole turn of one bit at a quarter track.
+    static void WriteTurn (Disk2NibbleEngine & engine, int position, uint8_t bit)
+    {
+        size_t  cells = 0;
+        size_t  i     = 0;
+
+
+
+        engine.SetCurrentTrack (position);
+        engine.SetWriteMode    (true);
+
+        cells = engine.GetCurrentTrackBits();
+
+        for (i = 0; i < cells; i++)
+        {
+            engine.StepCell (true, bit);
+        }
+
+        engine.SetWriteMode (false);
     }
 
 
@@ -765,9 +808,8 @@ namespace Disk2State
         }
 
 
-        //  A version 4 state ends before the host file's protection and the
-        //  tracks written by a drive, so after its load the disk has the
-        //  file's present protection.
+        //  A version 4 state has no host file protection, so after its load
+        //  the disk has the file's present protection.
         TEST_METHOD (AfterAnOlderDiskStateTheFilesPresentProtectionApplies)
         {
             constexpr size_t    kVersionOffset = 4;
@@ -936,72 +978,61 @@ namespace Disk2State
         }
 
 
-        //  At 5, between an erased track and one written at 5.5, the head reads
-        //  the track at 5.5 only when it came from above. A loaded drive reads
-        //  the same track, and so does one that steps there after the load.
-        TEST_METHOD (HeadSlotBesideAnErasedTrackIsTheSameAfterLoad)
+        //  A head that came down to an erased track reads the one it stopped
+        //  short on, and so does a drive loaded from a state saved there.
+        TEST_METHOD (AnErasedTrackReadsTheSameAfterLoad)
         {
-            constexpr int       kTurn       = 64;
-            constexpr int       kFarBelow   = 16;
+            constexpr int       kFrom       = 28;
+            constexpr int       kWide       = 22;
             constexpr int       kErased     = 20;
-            constexpr int       kWritten    = 22;
-            constexpr int       kFarAbove   = 28;
+            constexpr int       kReadCells  = 2000;
             auto                disk        = std::make_unique<DiskImage>();
-            auto                target      = std::make_unique<DiskImage>();
+            auto                loadedDisk  = std::make_unique<DiskImage>();
             Disk2NibbleEngine   engine;
             Disk2NibbleEngine   loaded;
-            int                 track       = 0;
-            int                 besideSlot  = -1;
             HRESULT             hr          = S_OK;
+            int                 cell        = 0;
 
 
 
             LoadTestDisk (*disk);
-            LoadTestDisk (*target);
-
-            for (track = 0; track < DiskImage::kDefaultTrackCount; track++)
-            {
-                disk->ResizeTrack   (track, kTurn);
-                target->ResizeTrack (track, kTurn);
-            }
+            LoadTestDisk (*loadedDisk);
 
             engine.SetDiskImage (disk.get());
             engine.SetMotorOn   (true);
 
-            engine.SetCurrentTrack (kErased);
-            engine.SetWriteMode    (true);
-
-            for (track = 0; track < kTurn; track++)
+            for (int position : { 18, 20, 22, 24, 26 })
             {
-                engine.StepCell (true, 0);
+                WriteTurn (engine, position, 0);
             }
 
-            engine.SetWriteMode    (false);
-            engine.SetCurrentTrack (kWritten);
-            engine.SetWriteMode    (true);
-            WriteCells             (engine, kTurn);
-            engine.SetWriteMode    (false);
+            WriteTurn (engine, kWide, 1);
 
-            besideSlot = engine.GetSlot();
-
-            engine.SetCurrentTrack (kFarAbove);
+            engine.SetCurrentTrack (kFrom);
             engine.SetCurrentTrack (kErased);
-            Assert::AreEqual (besideSlot, engine.GetSlot(), L"5 from above");
 
-            CopyMedia (*disk, *target);
-            loaded.SetDiskImage (target.get());
+            Assert::AreEqual    (disk->ResolveQuarterTrack (kWide),   engine.GetSlot(), L"the head reads the wide track");
+            Assert::AreNotEqual (disk->ResolveQuarterTrack (kErased), engine.GetSlot());
+
+            loaded.SetDiskImage (loadedDisk.get());
+
+            hr = LoadFrom (*loadedDisk, SavePart (*disk));
+            Assert::AreEqual (S_OK, hr);
 
             hr = LoadFrom (loaded, SavePart (engine));
             Assert::AreEqual (S_OK, hr);
-            Assert::AreEqual (besideSlot, loaded.GetSlot(), L"5 after the load");
 
-            loaded.SetCurrentTrack (kFarBelow);
-            loaded.SetCurrentTrack (kErased);
-            Assert::AreNotEqual (besideSlot, loaded.GetSlot(), L"5 from below");
+            Assert::AreEqual (engine.GetSlot(), loaded.GetSlot());
 
-            loaded.SetCurrentTrack (kFarAbove);
+            for (cell = 0; cell < kReadCells; cell++)
+            {
+                Assert::AreEqual (engine.StepCell (false, 0), loaded.StepCell (false, 0));
+            }
+
+            // Up and back down, which finds the slot again from the disk.
+            loaded.SetCurrentTrack (kFrom);
             loaded.SetCurrentTrack (kErased);
-            Assert::AreEqual (besideSlot, loaded.GetSlot(), L"5 from above, after the load");
+            Assert::AreEqual (engine.GetSlot(), loaded.GetSlot(), L"after a step on the loaded disk");
         }
 
 
@@ -1046,6 +1077,154 @@ namespace Disk2State
             Assert::IsTrue (firstRun == SavePart (*controller), L"the drive's state after the same run");
         }
 
+
+        //  A program that stops with write mode on writes turn after turn. A
+        //  state saved then has at most a turn of cells for the track, loads,
+        //  and the write ends the same after the load.
+        TEST_METHOD (FluxDriveLoadsAfterAWriteOfManyTurns)
+        {
+            constexpr int       kTurnsOfCells   = 160000;
+            constexpr int       kCellsAfterSave = 1000;
+            constexpr size_t    kMostStateBytes = 60000;
+            auto                disk            = std::make_unique<DiskImage>();
+            Disk2NibbleEngine   engine;
+            std::vector<Byte>   savedDisk;
+            std::vector<Byte>   savedEngine;
+            std::vector<Byte>   firstMedia;
+            HRESULT             hr              = S_OK;
+
+
+
+            LoadTestDisk (*disk);
+            MakeFluxTrack (*disk, 0);
+
+            engine.SetDiskImage (disk.get());
+            engine.SetMotorOn   (true);
+
+            WriteCells (engine, kTurnsOfCells);
+
+            savedDisk   = SavePart (*disk);
+            savedEngine = SavePart (engine);
+            Assert::IsTrue (savedEngine.size() < kMostStateBytes, L"at most one turn of cells");
+
+            WriteCells (engine, kCellsAfterSave);
+            engine.SetWriteMode (false);
+            firstMedia = SavePart (*disk);
+
+            hr = LoadFrom (*disk, savedDisk);
+            Assert::AreEqual (S_OK, hr);
+
+            hr = LoadFrom (engine, savedEngine);
+            Assert::AreEqual (S_OK, hr);
+
+            WriteCells (engine, kCellsAfterSave);
+            engine.SetWriteMode (false);
+
+            Assert::IsTrue (firstMedia == SavePart (*disk), L"disk flux after load");
+        }
+
+
+        //  Earlier versions saved every cell of such a write, more than a
+        //  second of them. That state loads.
+        TEST_METHOD (FluxDriveLoadsAnEarlierVersionsWriteOfManyTurns)
+        {
+            constexpr size_t    kSavedCells = 0x100000 + 1000;
+            auto                disk        = std::make_unique<DiskImage>();
+            StateProbeEngine    source;
+            StateProbeEngine    target;
+            HRESULT             hr          = S_OK;
+
+
+
+            LoadTestDisk (*disk);
+            MakeFluxTrack (*disk, 0);
+
+            source.SetDiskImage (disk.get());
+            source.SetMotorOn   (true);
+            WriteCells (source, 1);
+            source.SetHeldCells (kSavedCells);
+
+            target.SetDiskImage (disk.get());
+            hr = LoadFrom (target, SavePart (source));
+            Assert::AreEqual (S_OK, hr);
+        }
+
+
+        //  A flush in the middle of a write to a flux track, as when the disk's
+        //  file is saved, puts the write in the track. The track then has fewer
+        //  transitions than the head had passed. A state saved then loads, and
+        //  the drive runs the same.
+        TEST_METHOD (FluxDriveRunsTheSameAfterLoadPastAFlushMidWrite)
+        {
+            constexpr int       kCellsBeforeFlush = 40000;
+            constexpr int       kCellsAfterSave   = 60000;
+            auto                disk              = std::make_unique<DiskImage>();
+            Disk2NibbleEngine   engine;
+            std::vector<Byte>   savedDisk;
+            std::vector<Byte>   savedEngine;
+            std::vector<Byte>   firstRun;
+            HRESULT             hr                = S_OK;
+
+
+
+            LoadTestDisk (*disk);
+            MakeFluxTrack (*disk, 0);
+
+            engine.SetDiskImage (disk.get());
+            engine.SetMotorOn   (true);
+
+            StepCells (engine, kCellsBeforeFlush, true, 0);
+            disk->CommitPendingWrite();
+
+            savedDisk   = SavePart (*disk);
+            savedEngine = SavePart (engine);
+
+            StepCells (engine, kCellsAfterSave, false, 0);
+            firstRun = SavePart (engine);
+
+            hr = LoadFrom (*disk, savedDisk);
+            Assert::AreEqual (S_OK, hr);
+
+            hr = LoadFrom (engine, savedEngine);
+            Assert::AreEqual (S_OK, hr);
+
+            StepCells (engine, kCellsAfterSave, false, 0);
+
+            Assert::IsTrue (firstRun == SavePart (engine), L"the drive's state after the same run");
+        }
+
+        //  An earlier version could save a place past the end of the track. That
+        //  state loads with the head at the same angle of the track.
+        TEST_METHOD (FluxDriveLoadsAPlacePastTheEndOfItsTrack)
+        {
+            constexpr int       kCells  = 5000;
+            auto                disk    = std::make_unique<DiskImage>();
+            StateProbeEngine    source;
+            StateProbeEngine    target;
+            std::vector<Byte>   settled;
+            size_t              pastEnd = 0;
+            HRESULT             hr      = S_OK;
+
+
+
+            LoadTestDisk (*disk);
+            MakeFluxTrack (*disk, 0);
+            pastEnd = disk->GetFluxTrack (0).GetBytes().size() + 1;
+
+            source.SetDiskImage (disk.get());
+            source.SetMotorOn   (true);
+            StepCells (source, kCells, false, 0);
+            source.SetFluxIndex (pastEnd);
+
+            target.SetDiskImage (disk.get());
+            hr = LoadFrom (target, SavePart (source));
+            Assert::AreEqual (S_OK, hr);
+
+            settled = SavePart (target);
+            hr = LoadFrom (source, settled);
+            Assert::AreEqual (S_OK, hr);
+            Assert::IsTrue   (settled == SavePart (source), L"the head is at a place on the track");
+        }
 
         //  An IWM's write ends at the first cell after Q7 goes low. A state
         //  saved before that cell has a trim due, and the tracks beside the

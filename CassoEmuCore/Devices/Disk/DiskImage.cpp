@@ -312,14 +312,13 @@ int DiskImage::GetMappedSlot (int quarterTrack) const
 //
 //  PrepareQuarterTrackWrite
 //
-//  A Disk II head writes a band a little narrower than the spacing of whole
-//  tracks, so a write at track 2.5 overwrites the edges of tracks 2 and 3,
-//  not their centers. On a sector image every quarter track of a whole track
-//  maps to one slot, and a write at 2.5 into it would replace track 2. Here a
-//  write gets a new slot when its slot is also mapped from two or more
-//  quarter tracks away. A head on either side of a write reads mostly what
-//  was written, so those quarter tracks map to its slot, except one a write
-//  was centered on: a head there reads that band.
+//  In this model, a write at track 2.5 erases only the stretch it passes of
+//  tracks 2 and 3 (TrimNeighborBands). On a sector image every quarter track
+//  of a whole track maps to one slot, and a write at 2.5 into it would replace
+//  track 2. Here a write gets a new slot when its slot is also mapped from two
+//  or more quarter tracks away. The quarter tracks on either side of a write
+//  map to its slot, except one a write was centered on, which reads that
+//  write. On real drives, the later write destroys that one.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -401,12 +400,12 @@ int DiskImage::PrepareQuarterTrackWrite (int quarterTrack, size_t blankBitCount)
 //
 //  TrimNeighborBands
 //
-//  A write's band overlaps the edge of data centered two quarter tracks to
-//  either side, and a head there no longer reads that stretch. Here that
-//  stretch of the neighbor's turn is erased: `start` and `share` are the
-//  write's first cell and length as parts of a turn. A position that maps to
-//  the written slot, or to a slot centered elsewhere, is skipped, so a write
-//  to a whole track of a sector image trims nothing.
+//  In this model, a write erases the stretch it passes of the data centered
+//  two quarter tracks to either side: `start` and `share` are the write's
+//  first cell and length as parts of a turn. On real drives, a whole track
+//  above a write at a half track can survive in part or in full. A position
+//  that maps to the written slot, or to a slot centered elsewhere, is
+//  skipped, so a write to a whole track of a sector image trims nothing.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -1781,9 +1780,8 @@ uint64_t DiskImage::GetTrackGeneration (int track) const
 //  is, its flux bytes. A sharing writer gets each track as buffers kept until
 //  the track's next write, so saves in between share them rather than copy
 //  them, and the blob is the same either way. Then the quarter-track map
-//  and the write centers, which a write between whole tracks changes. Last,
-//  the tracks written by a drive, since the slot under the head can depend on
-//  them.
+//  and the write centers, which a write between whole tracks changes, and
+//  the slots written since the load, which change what an erased one reads.
 //
 //  The dirty flags are not here. They say what the host file lacks, which a
 //  flush changes without the machine changing, so a snapshot that held them
@@ -1863,7 +1861,7 @@ HRESULT DiskImage::SaveState (StateWriter & writer) const
     writer.WriteBool (m_fileReadOnly);
     writer.WriteBool (m_fileNoPermission);
 
-    for (track = 0; track < m_trackBits.size(); track++)
+    for (track = 0; track < m_isWrittenByDrive.size(); track++)
     {
         writer.WriteBool (m_isWrittenByDrive[track]);
     }
@@ -1956,12 +1954,12 @@ const DiskImage::SharedTrack & DiskImage::GetSharedTrack (size_t track) const
 //  slots and the map are as saved, which can add or remove the slots that
 //  writes between whole tracks made. From version 5 the host file's
 //  protection is as saved too; after an older state's load it is the file's
-//  present protection. Before version 6 no track counts as written by a
-//  drive. Each track's byte size is capped before it is allocated, its bit
-//  count must fit in its bytes, and a flux track's bytes must be a whole
-//  stream, so a corrupt blob cannot size a buffer or send a reader past one.
-//  The tracks are read into a staging copy and committed only after the
-//  section closes cleanly.
+//  present protection. A state before version 6 loads with no slot written
+//  since the load. Each track's byte size is capped before
+//  it is allocated, its bit count must fit in its bytes, and a flux track's
+//  bytes must be a whole stream, so a corrupt blob cannot size a buffer or
+//  send a reader past one. The tracks are read into a staging copy and
+//  committed only after the section closes cleanly.
 //
 //  A track whose bits or flux the load changes is marked dirty, and the dirty
 //  flags of the rest are kept: the host file holds what the disk held before
@@ -2058,10 +2056,13 @@ HRESULT DiskImage::LoadState (StateReader & reader)
 
     isWrittenByDrive.resize (trackCount, false);
 
-    for (track = 0; version >= 6 && track < trackCount; track++)
+    if (version >= 6)
     {
-        reader.ReadBool (isWritten);
-        isWrittenByDrive[track] = isWritten;
+        for (track = 0; track < trackCount; track++)
+        {
+            reader.ReadBool (isWritten);
+            isWrittenByDrive[track] = isWritten;
+        }
     }
 
     hr = reader.EndSection();

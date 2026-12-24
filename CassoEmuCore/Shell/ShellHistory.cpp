@@ -370,6 +370,86 @@ void ShellHistory::StopRecording()
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  ShellHistory::StopRecordingAtLive
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT ShellHistory::StopRecordingAtLive()
+{
+    std::optional<uint64_t>  position;
+    HRESULT                  hr       = MoveToLive (position);
+
+
+
+    StopRecording();
+
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ShellHistory::MoveToLive
+//
+//  CPU thread. No command of the user's, so no stop is reported and the
+//  screen isn't drawn.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT ShellHistory::MoveToLive (std::optional<uint64_t> & outPosition)
+{
+    HRESULT  hr = S_OK;
+
+
+
+    outPosition.reset();
+
+    BAIL_OUT_IF (!IsBehindLive(), S_OK);
+
+    outPosition = m_machine.GetRunner().GetPosition();
+
+    hr = m_reverseHost->MoveToLive();
+    CHR (hr);
+
+Error:
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ShellHistory::ReturnFromLive
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void ShellHistory::ReturnFromLive (std::optional<uint64_t> position)
+{
+    HRESULT        hr     = S_OK;
+    ReverseResult  result;
+
+
+
+    BAIL_OUT_IF (!position.has_value(), S_OK);
+
+    hr = m_reverseHost->Execute (ReverseCommand::Seek, *position, nullptr, result);
+    CHR (hr);
+
+Error:
+    return;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  ShellHistory::ApplyOptions
 //
 //  CPU thread: Tools > Options' settings, taken at once. Turning recording

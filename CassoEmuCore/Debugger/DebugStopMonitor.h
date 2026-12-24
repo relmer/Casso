@@ -103,6 +103,7 @@ private:
     void                     AttachDiskCallReport     (StopEvent & event);
     void                     AttachBasicReport        (StopEvent & event);
     void                     AttachCondition          (StopEvent & event) const;
+    void                     AttachBreakpoint         (StopEvent & event) const;
 
     IDebugTarget                & m_target;
     IDebugExpressionContext     & m_context;

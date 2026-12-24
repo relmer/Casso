@@ -2354,7 +2354,8 @@ void DxuiHwndSource::BeginModalKeepAlive()
 {
     DXUI_ASSERT_UI_THREAD();
 
-    ArmModalKeepAlive();
+    m_modalKeepAliveDepth++;
+    UpdateKeepAliveTimer();
 
     if (m_client != nullptr)
     {
@@ -2368,20 +2369,38 @@ void DxuiHwndSource::BeginModalKeepAlive()
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  ArmModalKeepAlive
+//  ArmMoveKeepAlive
 //
 //  Arms the timer alone, its first tick a timer period away.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void DxuiHwndSource::ArmModalKeepAlive()
+void DxuiHwndSource::ArmMoveKeepAlive()
 {
     DXUI_ASSERT_UI_THREAD();
 
-    if (m_hwnd != nullptr)
-    {
-        ::SetTimer (m_hwnd, s_kModalLoopTimerId, USER_TIMER_MINIMUM, nullptr);
-    }
+    m_isMoveKeepAliveArmed = true;
+    UpdateKeepAliveTimer();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DisarmMoveKeepAlive
+//
+//  A modal dialog's keep-alive isn't disarmed by the end of a move.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DxuiHwndSource::DisarmMoveKeepAlive()
+{
+    DXUI_ASSERT_UI_THREAD();
+
+    m_isMoveKeepAliveArmed = false;
+    UpdateKeepAliveTimer();
 }
 
 
@@ -2394,6 +2413,7 @@ void DxuiHwndSource::ArmModalKeepAlive()
 //
 //  Disarms the keep-alive tick armed by BeginModalKeepAlive once the
 //  modal dialog loop has returned; RunMessageLoop resumes driving frames.
+//  Inside another Begin and End, the tick goes on.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -2401,7 +2421,34 @@ void DxuiHwndSource::EndModalKeepAlive()
 {
     DXUI_ASSERT_UI_THREAD();
 
-    if (m_hwnd != nullptr)
+    m_modalKeepAliveDepth = std::max (m_modalKeepAliveDepth - 1, 0);
+    UpdateKeepAliveTimer();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  UpdateKeepAliveTimer
+//
+//  The timer runs while a modal dialog or a move needs it.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DxuiHwndSource::UpdateKeepAliveTimer()
+{
+    if (m_hwnd == nullptr)
+    {
+        return;
+    }
+
+    if (IsModalKeepAliveArmed())
+    {
+        ::SetTimer (m_hwnd, s_kModalLoopTimerId, USER_TIMER_MINIMUM, nullptr);
+    }
+    else
     {
         ::KillTimer (m_hwnd, s_kModalLoopTimerId);
     }
@@ -3626,14 +3673,14 @@ bool DxuiHwndSource::DispatchHostMessage (UINT msg, WPARAM wp, LPARAM lp, LRESUL
             //  the press returns.
             if (wp == HTCAPTION)
             {
-                ArmModalKeepAlive();
+                ArmMoveKeepAlive();
             }
 
             result = HandleNcMouse (msg, wp, lp);
 
             if (wp == HTCAPTION)
             {
-                EndModalKeepAlive();
+                DisarmMoveKeepAlive();
             }
 
             break;
@@ -3709,9 +3756,9 @@ bool DxuiHwndSource::DispatchHostMessage (UINT msg, WPARAM wp, LPARAM lp, LRESUL
             if ((wp & 0xFFF0) == SC_MOVE)
             {
                 WindowTrace::Log ("move.command", "window", "");
-                ArmModalKeepAlive();
+                ArmMoveKeepAlive();
                 result = DefWindowProcW (m_hwnd, msg, wp, lp);
-                EndModalKeepAlive();
+                DisarmMoveKeepAlive();
                 break;
             }
 
@@ -3740,7 +3787,7 @@ bool DxuiHwndSource::DispatchHostMessage (UINT msg, WPARAM wp, LPARAM lp, LRESUL
             //  Only the timer: a tick run here, before the loop, delayed the
             //  start of a drag by a whole frame, 430 ms in Debug.
             WindowTrace::Log ("move.enter", "window", "");
-            ArmModalKeepAlive();
+            ArmMoveKeepAlive();
 
             if (m_client != nullptr) { m_client->OnEnterSizeMove(); }
 
@@ -3748,7 +3795,7 @@ bool DxuiHwndSource::DispatchHostMessage (UINT msg, WPARAM wp, LPARAM lp, LRESUL
             break;
 
         case WM_EXITSIZEMOVE:
-            EndModalKeepAlive();
+            DisarmMoveKeepAlive();
 
             if (m_client != nullptr) { m_client->OnExitSizeMove(); }
 

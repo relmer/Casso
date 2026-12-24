@@ -9,6 +9,7 @@
 #include "Shell/MachineRomIdentity.h"
 
 class BlockDeviceMedia;
+struct PortConfig;
 class Disk2Controller;
 class DiskImage;
 class DiskImageStore;
@@ -137,6 +138,9 @@ public:
     void                VisitImageDrives (const ImageDriveVisitor & visit);
     ISavedImageDrive  * FindImageDrive   (bool isHardDisk, int slot, int drive);
 
+    //  The machine's MachineConfig::isTemporary.
+    bool                IsTemporary      () const;
+
     //  Each hard disk port's image in the configuration, set to the image in
     //  its drive, after a state from before an image change is loaded.
     void     MatchHardDiskImages ();
@@ -196,6 +200,17 @@ public:
     //  Empties each hard disk's write log and releases each 3.5-inch disk
     //  that left its drive, when recording stops.
     void     StopImageHistory          ();
+
+    //  Before the machine goes back in history: writes each disk's pending
+    //  changes to its file, since a replay that fails can't make them again.
+    void     FlushBeforeHistory        ();
+
+    //  For a machine that isn't at live and can't be moved there: no disk's
+    //  file is written with contents from before the file's. A hard disk or
+    //  3.5-inch disk that differs from its file goes to memory, and a 5.25-inch
+    //  disk's next flush goes to a new file. True when a disk differs from its
+    //  file.
+    bool     LeaveNewerFiles           ();
 
     //  The bytes the hard disks' write logs and the 3.5-inch disks that left
     //  their drives add to the history's budget.
@@ -288,7 +303,10 @@ private:
     void  ReturnFloppies35ToFiles ();
     //  Reports a disk that was saved to a new file.
     void  ReportFailedEject       (int slot, int drive, const std::string & path, bool isInMemory);
-    void  ReportMovedImage        (bool isHardDisk, int slot, int drive, const std::string & path, const std::string & newPath, bool isInDrive);
+    void  ReportLostWrites        ();
+    void  ReportMovedImage        (bool isHardDisk, int slot, int drive, const std::string & path, const std::string & newPath, ImageMoveReason reason, bool isInDrive);
+
+    static void  MatchImage (const BlockDeviceMedia & media, PortConfig & ioPort);
 
     MachineParts                      & m_parts;
     MachineConfig                     & m_config;
@@ -300,6 +318,9 @@ private:
     std::string                         m_stockImageFolder;
     HardDiskReturnListener              m_hardDiskReturnListener;
     ImageListener                       m_imageListener;
+
+    //  The disks with changes in no file when the machine last left live.
+    std::vector<UnsavedImage>           m_unsavedAtLive;
     std::shared_ptr<HostFileVersions>   m_floppy35Versions;
     std::vector<Disk2Roms>              m_disk2Roms;
     std::vector<DiskBootRoms>           m_bootRoms;

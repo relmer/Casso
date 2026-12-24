@@ -127,6 +127,7 @@ public:
         bytes.assign (std::istreambuf_iterator<char> (file), std::istreambuf_iterator<char>());
         StockDisk800K::ToDosOrder (bytes, dosOrder);
 
+        machine.EnsureVideoTiming();
         machine.PowerCycle();
         AssertSucceeded (machine.GetDiskStore().MountFromBytes (6, 0, "prodos.dsk", DiskFormat::Dsk, dosOrder));
         GuestSession::StartFromPowerOn (machine);

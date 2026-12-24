@@ -9,6 +9,7 @@
 #include "Debugger/DiskBreakpointMonitor.h"
 #include "Debugger/DiskCallVector.h"
 #include "Debugger/EffectiveAddress.h"
+#include "Debugger/Handlers/BreakpointHandlers.h"
 #include "Debugger/IDebugExpressionContext.h"
 #include "Debugger/IDebugTarget.h"
 #include "Debugger/InstructionSemantics.h"
@@ -588,6 +589,41 @@ void DebugStopMonitor::ReportStop (StopEvent & event)
     AttachDiskCallReport (event);
     AttachDiskReport     (event);
     AttachCondition      (event);
+    AttachBreakpoint     (event);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DebugStopMonitor::AttachBreakpoint
+//
+//  The entry that stopped the machine, or the place in the video frame.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DebugStopMonitor::AttachBreakpoint (StopEvent & event) const
+{
+    Breakpoint          breakpoint;
+    Watchpoint          watchpoint;
+    std::optional<int>  id          = event.watch.has_value() ? std::optional<int> (event.watch->id) : event.breakpointId;
+
+
+
+    if (event.watch.has_value() && m_watchpoints.TryFind (*id, watchpoint))
+    {
+        event.breakpoint = BreakpointHandlers::MakeInfo (watchpoint);
+    }
+    else if (id.has_value() && m_breakpoints.TryFind (*id, breakpoint))
+    {
+        event.breakpoint = BreakpointHandlers::MakeInfo (breakpoint);
+    }
+    else if (event.reason == StopReason::Breakpoint)
+    {
+        event.beam = m_beamBreaks.GetHit();
+    }
 }
 
 

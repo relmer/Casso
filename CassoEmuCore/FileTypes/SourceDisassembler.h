@@ -77,7 +77,8 @@ struct SourceDisassembly
 //  An instruction the assembler can't produce is data too, with the
 //  instruction in a comment: an undocumented opcode, whose mnemonic isn't in
 //  the assembler's table, or an absolute operand in zero page, which the
-//  assembler writes in the shorter form.
+//  assembler writes in the shorter form. ca65 has mnemonics for most
+//  undocumented opcodes, and a prefix for the absolute form.
 //
 //  The source is assembled before it is returned, and its bytes are compared
 //  with the program's.
@@ -110,12 +111,16 @@ private:
     void         Verify             ();
 
     bool         DoesAssemble       (const DisassembledInstruction & line) const;
+    bool         HasShortForm       (const DisassembledInstruction & line) const;
+    bool         HasUndocumented    () const;
+    std::string  GetMnemonic        (const DisassembledInstruction & line) const;
     std::string  FormatOperand      (const DisassembledInstruction & line) const;
     std::string  DescribeUnfollowed (const UnfollowedJump & jump) const;
     std::string  DescribeAddress    (Word address) const;
     uint32_t     GetDataLimit       (uint32_t address) const;
     uint32_t     GetEnd             () const { return m_request.origin + (uint32_t) m_request.bytes.size(); }
 
+    static OpcodeTable  MakeOpcodes     (const SourceDisassemblyRequest & request);
     static std::string  FormatStatement (const std::string & operation, const std::string & operand);
     static std::string  FormatBytes     (std::span<const Byte> bytes);
     static std::string  FormatText      (std::span<const Byte> bytes);

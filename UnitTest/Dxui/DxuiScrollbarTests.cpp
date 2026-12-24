@@ -379,6 +379,26 @@ public:
     }
 
 
+    TEST_METHOD (Paint_AlwaysWideIsWideWithoutThePointer)
+    {
+        DxuiScrollbar    bar    = MakeVertical();
+        MockDxuiPainter  painter;
+        float            widest = 0.0f;
+
+
+        bar.SetAlwaysWide (true);
+        bar.Paint (painter, 0xFFFFFFFFu);
+
+        for (const RecordedPaintCall & call : painter.Calls())
+        {
+            widest = (call.kind == RecordedPaintKind::FillRoundedRect) ? (std::max) (widest, call.width) : widest;
+        }
+
+        Assert::IsFalse  (bar.IsExpanded());
+        Assert::AreEqual (5.0f, widest);
+    }
+
+
     //  The arrows sit on the strip's center line with the puck, on whole
     //  pixels, whether the strip is an even or an odd number of pixels wide.
     TEST_METHOD (Paint_ArrowsAreCenteredOnWholePixels)
