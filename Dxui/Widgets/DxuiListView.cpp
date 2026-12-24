@@ -869,7 +869,7 @@ DxuiListView::Palette DxuiListView::MakePalette() const
     pal.fg       = m_theme->Foreground();
     pal.fgDim    = (pal.fg & 0x00FFFFFFu) | 0xA0000000u;
     pal.hdrFg    = m_theme->HeadingForeground();
-    pal.bgRow    = m_theme->ContentBackground();
+    pal.bgRow    = (m_rowBackground != 0) ? m_rowBackground : m_theme->ContentBackground();
     pal.bgHover  = m_theme->ContentHover();
     pal.bgSel    = m_textSelectionColors ? m_theme->SelectionBackground() : m_theme->ContentSelection();
     pal.edgeSel  = m_textSelectionColors ? 0u : m_theme->ContentSelectionEdge();

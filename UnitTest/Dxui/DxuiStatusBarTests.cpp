@@ -185,6 +185,38 @@ public:
     }
 
 
+    //  The zoom slider is drawn over the last field, so a long free space
+    //  text is cut short with an ellipsis before it.
+    TEST_METHOD (Paint_LongFlowingText_EndsBeforeAReservedField)
+    {
+        DxuiStatusBar         bar;
+        MockDxuiPainter       painter;
+        MockDxuiTextRenderer  text;
+        MockDxuiTheme         theme;
+        std::wstring          space   = L"117 KB free of 140 KB. 20 directory entries aren't valid file entries. A long note follows them";
+        std::wstring          shown;
+        float                 textEnd = 0.0f;
+
+        bar.SetFields ({ { L"4 items", 0, false, -1, true }, { space, 0, false, -1, true }, { L"", 0, true }, { L"", 120, false, -1, false, true } });
+        LayOut (bar);
+
+        bar.Paint (painter, text, theme);
+
+        for (const RecordedTextCall & call : text.Calls())
+        {
+            if (call.kind == RecordedTextKind::DrawString)
+            {
+                shown   = call.text;
+                textEnd = call.x + call.width;
+            }
+        }
+
+        Assert::IsTrue (shown != space && shown.starts_with (L"117 KB free"));
+        Assert::AreEqual (L'\x2026', shown.back());
+        Assert::IsTrue (textEnd <= (float) (600 - 120));
+    }
+
+
     //  A flowing field listed after the stretch field is drawn with the
     //  flowing fields before it, so the stretch field's text starts past both.
     TEST_METHOD (Paint_AFlowingFieldAfterTheStretchField_DoesNotOverlapIt)

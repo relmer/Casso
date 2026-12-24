@@ -63,7 +63,7 @@ public:
     //  Selects [start, end), with the caret at the end, as a rename selects a
     //  file's name without its extension.
     void  SetSelection  (size_t start, size_t end)    { m_anchor = (std::min) (start, m_text.size()); m_caret = (std::min) (end, m_text.size()); }
-    void  SetFocused    (bool focused)                { m_focused = focused; if (!focused) { m_dragging = false; } ResetBlink(); }
+    void  SetFocused    (bool focused)                { m_focused = focused; if (!focused) { m_dragging = false; m_spinPressed = 0; } ResetBlink(); }
     void  SetEnabled    (bool enabled)                { IDxuiControl::SetEnabled (enabled); m_enabled = enabled; if (!enabled) { m_focused = false; m_hover = false; m_dragging = false; m_anchor = m_caret; } }
     void  SetTheme      (const IDxuiTheme * theme)    { m_theme = theme; }
     void  SetOnChange   (ChangeFn fn)                 { m_change = std::move (fn); }
@@ -124,6 +124,10 @@ public:
     //  An edit whose text `isValid` rejects is undone, so the field never
     //  shows text it rejects, such as a port number past 65535.
     void  SetValidator (std::function<bool (const std::wstring &)> isValid) { m_validator = std::move (isValid); }
+
+    //  Up and down arrows at the field's right end, which step a whole number
+    //  in [minValue, maxValue] by one, as do the Up and Down keys.
+    void  SetSpinRange (int minValue, int maxValue)   { m_spin = true; m_spinMin = minValue; m_spinMax = maxValue; }
 
     // Double-click seam. The clock supplies milliseconds for click timing
     // (GetTickCount64 when unset); the metrics override the system
@@ -292,6 +296,23 @@ private:
     size_t                    m_groupMax          = 0;
     std::function<bool (wchar_t)> m_groupAllowed;
     std::function<bool (const std::wstring &)> m_validator;
+    bool                      m_spin              = false;
+    int                       m_spinMin           = 0;
+    int                       m_spinMax           = 0;
+    int                       m_spinHover         = 0;    // +1 over the up arrow, -1 over the down arrow
+    int                       m_spinPressed       = 0;    // the arrow held down by the mouse or its key
+
+    static constexpr float  s_kSpinDip      = 16.0f;
+    static constexpr float  s_kSpinGlyphDip = 8.0f;
+
+    RECT  GetSpinRect () const;
+    bool  IsOverSpin  (POINT pointDip) const { RECT spin = GetSpinRect(); return m_spin && PtInRect (&spin, pointDip) != FALSE; }
+    void  Step        (int delta);
+    int   GetSpinPart (POINT pointDip) const;
+
+    //  The release of the mouse button or the arrow key isn't always delivered
+    //  to the field, so the pressed look follows the button's or key's state.
+    bool  IsSpinHeld  () const { return m_spinPressed != 0 && ((s_pfnGetKeyState (VK_LBUTTON) & 0x8000) != 0 || (s_pfnGetKeyState (m_spinPressed > 0 ? VK_UP : VK_DOWN) & 0x8000) != 0); }
     std::wstring              m_acceptedText;
     size_t                    m_acceptedCaret     = 0;
     DxuiDpiScaler             m_scaler;

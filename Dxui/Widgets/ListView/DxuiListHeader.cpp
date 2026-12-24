@@ -1227,8 +1227,9 @@ bool DxuiListHeader::OnKeyColumnResizeNav (const DxuiKeyEvent & ev)
 //  Default model (File-Explorer details view). Two sub-stops: body then
 //  header. Tab: body -> header -> release; Shift+Tab reverses. Body: arrows /
 //  Home / End / Page move the selection, Space/Enter activate the selected row.
-//  Header: Left/Right cycle the focused column, Space/Enter sort it. No
-//  column-resize sub-stops (see OnKeyColumnResizeNav).
+//  Header: Left/Right cycle the focused column, Space/Enter sort it. A list
+//  with its header hidden has the body stop alone. No column-resize sub-stops
+//  (see OnKeyColumnResizeNav).
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -1236,7 +1237,6 @@ bool DxuiListHeader::OnKeyBodyHeaderNav (const DxuiKeyEvent & ev)
 {
     static constexpr int  kBody   = 0;
     static constexpr int  kHeader = 1;
-    static constexpr int  kStops  = 2;
 
 
 
@@ -1244,14 +1244,15 @@ bool DxuiListHeader::OnKeyBodyHeaderNav (const DxuiKeyEvent & ev)
     //  Enter opens.
     bool  isActivate = (ev.vk == VK_RETURN || (ev.vk == VK_SPACE && !m_list.m_multiSelect));
     bool  handled    = false;
+    int   stops      = m_list.m_showHeader ? 2 : 1;
 
     if (ev.vk == VK_TAB)
     {
-        m_kbColFocus = ev.shift ? ((m_kbColFocus < 0) ? (kStops - 1) : (m_kbColFocus - 1))
+        m_kbColFocus = ev.shift ? ((m_kbColFocus < 0) ? (stops - 1)  : (m_kbColFocus - 1))
                                 : ((m_kbColFocus < 0) ? kBody        : (m_kbColFocus + 1));
 
         // Off either end: release and let the host focus manager take over.
-        if (m_kbColFocus < 0 || m_kbColFocus >= kStops)
+        if (m_kbColFocus < 0 || m_kbColFocus >= stops)
         {
             ReleaseKeyboardColumnFocus();
         }

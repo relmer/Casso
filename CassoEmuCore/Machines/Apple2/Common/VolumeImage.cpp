@@ -518,6 +518,62 @@ bool VolumeImage::IsBitStreamFormat (DiskFormat format)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  VolumeImage::LoadTracks
+//
+//  A decode of the whole image in the cache is used, but the tracks decoded
+//  here are not stored in it, since they are not the whole disk.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT VolumeImage::LoadTracks (
+    const vector<Byte>   & fileBytes,
+    const std::string    & path,
+    std::span<const int>   tracks,
+    vector<Byte>         & outSectors)
+{
+    HRESULT             hr       = S_OK;
+    HRESULT             hrCached = S_OK;
+    DiskFormat          format   = DiskFormat::Dsk;
+    HRESULT             hrFormat = DiskSourceFormat::GetSourceFormatByExtension (path, format);
+    bool                isPlain  = ImageContainer::GetKind (path, fileBytes.size()) == ImageContainerKind::None && !IsThirteenSectorFile (path);
+    bool                hasBits  = isPlain && SUCCEEDED (hrFormat) && IsBitStreamFormat (format) && !Woz35Codec::IsWoz35 (fileBytes);
+    SectorDecodeReport  report;
+    DiskImage           image;
+
+
+
+    if (!hasBits)
+    {
+        hr = Load (fileBytes, path, outSectors, report);
+        CHR (hr);
+
+        BAIL_OUT_IF (true, S_OK);
+    }
+
+    if (SectorDecodeCache::Find (fileBytes, hrCached, outSectors, report))
+    {
+        hr = hrCached;
+        CHR (hr);
+
+        BAIL_OUT_IF (true, S_OK);
+    }
+
+    hr = LoadBitStream (format, fileBytes, image);
+    CHR (hr);
+
+    hr = Denibblizer::DenibblizeTracks (image, DiskFormat::Dsk, tracks, outSectors);
+    CHR (hr);
+
+Error:
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  VolumeImage::LoadBitStream
 //
 //  One bit-stream container's file into a DiskImage.

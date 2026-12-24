@@ -371,6 +371,24 @@ public:
     }
 
 
+    //  A caller that reads a few 5.25-inch tracks gets a 3.5-inch image whole.
+    //  The blocks are unlike any other test's, so they aren't in the cache.
+    TEST_METHOD (LoadTracks_ReadsA35InchWozWhole)
+    {
+        constexpr int  kTracks[] = { 0, 1 };
+
+        std::vector<Byte>  blocks (1600 * 512, (Byte) 0x5C);
+        std::vector<Byte>  woz = Woz35Builder::Build (blocks);
+        std::vector<Byte>  sectors;
+
+
+
+        AssertSucceeded (VolumeImage::LoadTracks (woz, "disk.woz", kTracks, sectors));
+        Assert::IsTrue (sectors == blocks);
+    }
+
+
+
     //  A changed block goes into the image, and the tracks without one stay
     //  as they were captured.
     TEST_METHOD (Save_A35InchWoz_ChangesOnlyTheBlocksTrack)

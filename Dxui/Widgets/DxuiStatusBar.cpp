@@ -162,6 +162,7 @@ void DxuiStatusBar::Paint (IDxuiPainter & painter, IDxuiTextRenderer & text, con
     float    flowX   = (float) m_boundsDip.left + m_scaler.ToPxf (m_leadDip);
     float    gapPx   = m_scaler.ToPxf (kFlowGapDip);
     float    ruleH   = m_scaler.ToPxf (kFlowRuleDip);
+    float    limitX  = GetFlowLimitPx (padPx);
     float    textW   = 0.0f;
     float    textH   = 0.0f;
     size_t   i       = 0;
@@ -207,25 +208,40 @@ void DxuiStatusBar::Paint (IDxuiPainter & painter, IDxuiTextRenderer & text, con
             continue;
         }
 
-        //  A flowing field follows the one before it, as wide as its text.
+        //  A flowing field follows the one before it, as wide as its text,
+        //  or as wide as the room left before a reserved field.
         if (m_fields[i].flow)
         {
-            hr = text.MeasureString (m_fields[i].text.c_str(), fontPx, DxuiTheme::GetUiFace(), textW, textH);
+            if (flowX >= limitX)
+            {
+                m_elided[i] = true;
+                continue;
+            }
+
+            shown       = DxuiTextElide::ToWidth (text, m_fields[i].text, fontPx, DxuiTheme::GetUiFace(), limitX - flowX, DxuiElide::Tail);
+            m_elided[i] = shown != m_fields[i].text;
+
+            hr = text.MeasureString (shown.c_str(), fontPx, DxuiTheme::GetUiFace(), textW, textH);
 
             if (FAILED (hr))
             {
                 continue;
             }
 
-            hr = text.DrawString (m_fields[i].text.c_str(), flowX, (float) r.top, textW + 1.0f,
+            hr = text.DrawString (shown.c_str(), flowX, (float) r.top, textW + 1.0f,
                                   (float) (r.bottom - r.top), theme.ForegroundMuted(), fontPx,
                                   DxuiTheme::GetUiFace(), DxuiTextHAlign::Left, DxuiTextVAlign::CenterOnCapHeight,
                                   DxuiFontWeight::Normal, false);
             IGNORE_RETURN_VALUE (hr, S_OK);
 
             flowX += std::ceil (textW) + gapPx;
-            painter.FillRect (std::floor (flowX), (float) r.top + ((float) (r.bottom - r.top) - ruleH) * 0.5f,
-                              lineW, ruleH, theme.ForegroundMuted());
+
+            if (!m_elided[i])
+            {
+                painter.FillRect (std::floor (flowX), (float) r.top + ((float) (r.bottom - r.top) - ruleH) * 0.5f,
+                                  lineW, ruleH, theme.ForegroundMuted());
+            }
+
             flowX += lineW + gapPx;
             continue;
         }
@@ -249,6 +265,29 @@ void DxuiStatusBar::Paint (IDxuiPainter & painter, IDxuiTextRenderer & text, con
             m_fields[i].overlay (painter, r);
         }
     }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DxuiStatusBar::GetFlowLimitPx
+//
+////////////////////////////////////////////////////////////////////////////////
+
+float DxuiStatusBar::GetFlowLimitPx (float padPx) const
+{
+    for (size_t i = 0; i < m_fields.size() && i < m_fieldRects.size(); i++)
+    {
+        if (m_fields[i].isReserved && m_fieldRects[i].right > m_fieldRects[i].left)
+        {
+            return (float) m_fieldRects[i].left - padPx;
+        }
+    }
+
+    return (float) m_boundsDip.right - padPx;
 }
 
 

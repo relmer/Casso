@@ -180,6 +180,31 @@ public:
 
 
 
+    //  Track 7 has a damaged sector and isn't listed.
+    TEST_METHOD (OnlyTheListedTracksAreDecoded)
+    {
+        constexpr int     kListed[]   = { 0, 16, 17 };
+        constexpr size_t  kTrackBytes = kSectors * kSectorBytes;
+        vector<Byte>      sectors     = MakeSectors();
+        vector<Byte>      expected (NibbleFormat::kImageByteSize, 0);
+        vector<Byte>      out;
+        DiskImage         image;
+
+
+
+        for (int track : kListed)
+        {
+            std::copy_n (sectors.begin() + track * kTrackBytes, kTrackBytes, expected.begin() + track * kTrackBytes);
+        }
+
+        BuildImage (sectors, Damage::Missing, image);
+
+        Assert::AreEqual (S_OK, Denibblizer::DenibblizeTracks (image, DiskFormat::Dsk, kListed, out));
+        Assert::IsTrue   (out == expected);
+    }
+
+
+
     TEST_METHOD (AMissingSectorFailsTheStrictDecodeAndNotTheSalvage)
     {
         vector<Byte>      sectors = MakeSectors();

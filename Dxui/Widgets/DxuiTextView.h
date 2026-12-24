@@ -70,6 +70,10 @@ public:
 
     //  Replaces the text, clearing the selection and scrolling to the top.
     void                       SetRows      (std::vector<Row> rows);
+
+    //  Replaces a row's picture. With one of the same size, the lines, the
+    //  selection and the scroll position stay as they are.
+    void                       SetPicture   (int row, std::shared_ptr<const Picture> picture);
     const DxuiTextLayout     & GetLayout    () const { return m_layout; }
     DxuiTextScroll           & GetScroll    ()       { return m_scroll; }
     const DxuiTextScroll     & GetScroll    () const { return m_scroll; }
@@ -106,8 +110,16 @@ public:
 
     //  Whether every row of more than one cell fits the text's width with each
     //  cell at its natural width, so no cell wraps: false for a table that
-    //  doesn't fit. True before the text is measured.
+    //  doesn't fit. A row with canWrap isn't checked. True before the text is
+    //  measured.
     bool  DoColumnsFit () const;
+
+    //  Whether every row with a shorter form fits the view on one line.
+    bool  DoLongRowsFit () const;
+
+    //  The tip of the span drawn at a point, and where the span is on that
+    //  line. Empty when no span with a tip is there.
+    std::wstring  GetTipAt (POINT point, RECT & outSpan) const;
 
     bool  IsInteracting   () const { return m_selection.IsDragging() || m_scroll.IsDragging(); }
     bool  IsOverScrollbar (POINT pt) const override { return m_scroll.IsOverScrollbar (pt); }
