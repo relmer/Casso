@@ -308,12 +308,13 @@ private:
     //  since it was on a file.
     HRESULT  ChangeHardDisk (int slot, int drive, const std::string & path, bool isReload, std::wstring & outError);
 
-    void  ReturnFloppies35ToFiles ();
+    void      ReturnFloppies35ToFiles ();
+    void      ReportLostWrites        ();
+    uint64_t  ComputeContentsId       (const UnsavedImage & disk);
+
     //  Reports a disk that was saved to a new file.
-    void  ReportFailedEject       (int slot, int drive, const std::string & path, bool isInMemory);
-    void      ReportLostWrites    ();
-    uint64_t  ComputeContentsId   (const UnsavedImage & disk);
-    void  ReportMovedImage        (bool isHardDisk, int slot, int drive, const std::string & path, const std::string & newPath, ImageMoveReason reason, bool isInDrive);
+    void  ReportFailedEject (int slot, int drive, const std::string & path, bool isInMemory);
+    void  ReportMovedImage  (bool isHardDisk, int slot, int drive, const std::string & path, const std::string & newPath, ImageMoveReason reason, bool isInDrive);
 
     static void  MatchImage (const BlockDeviceMedia & media, PortConfig & ioPort);
 
