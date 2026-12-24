@@ -4606,6 +4606,9 @@ either again.
   drive MUST empty the drive, and going forward again MUST put the image back
   with its writes. A machine that runs on from before the attach MUST release
   the image file.
+- **FR-467**: A state MUST be reported as damaged when a hard disk transfer in
+  it isn't the length its command moves, or a written 3.5-inch track in it is
+  empty.
 
 ### Key Entities
 
