@@ -1,5 +1,7 @@
 #include "Pch.h"
 
+#include "Core/StateReader.h"
+#include "Core/StateWriter.h"
 #include "Machines/Apple2/Common/ScanlineSwitchTable.h"
 
 using namespace Microsoft::VisualStudio::CppUnitTestFramework;
@@ -208,6 +210,68 @@ public:
     }
 
 
+    TEST_METHOD (ALoadedTable_HasTheSavedLinesAndFillsFromTheSavedPosition)
+    {
+        constexpr uint32_t   kSaved = 120 * kLineCycles;
+        constexpr uint32_t   kLater = 150 * kLineCycles;
+        ScanlineSwitchTable  source = MakeAtFrameTop();
+        ScanlineSwitchTable  target;
+        HRESULT              hr     = S_OK;
+
+
+
+        source.SetState (kNew, 100 * kLineCycles, 100 * kLineCycles);
+        source.Advance  (kSaved, kSaved);
+        target.Reset    (kNew);
+
+        hr = Load (target, Save (source));
+
+        Assert::AreEqual (S_OK, hr);
+        Assert::AreEqual (kNew, target.GetCurrentState());
+        CheckLines (target, 0,   100,    kOld);
+        CheckLines (target, 100, 120,    kNew);
+        CheckLines (target, 120, kLines, kOld);
+
+        target.Advance (kLater, kLater);
+
+        CheckLines (target, 0,   100,    kOld);
+        CheckLines (target, 100, 150,    kNew);
+        CheckLines (target, 150, kLines, kOld);
+    }
+
+
+    TEST_METHOD (ADamagedTable_FailsToLoadAndChangesNothing)
+    {
+        constexpr size_t     kCurrentOffset = kLines;
+        constexpr size_t     kCycleOffset   = kCurrentOffset + 2;      // after the current state and the has-time flag
+        ScanlineSwitchTable  source         = MakeAtFrameTop();
+        std::vector<Byte>    good;
+        std::vector<Byte>    bytes;
+
+
+
+        MakeSplit (source, 100);
+        good = Save (source);
+
+        bytes     = good;
+        bytes[50] = 0x80;
+        CheckRejected (bytes, L"a line");
+
+        bytes                 = good;
+        bytes[kCurrentOffset] = 0x80;
+        CheckRejected (bytes, L"the current state");
+
+        bytes                   = good;
+        bytes[kCycleOffset]     = static_cast<Byte> (kFrameCycles & 0xFF);
+        bytes[kCycleOffset + 1] = static_cast<Byte> (kFrameCycles >> 8);
+        CheckRejected (bytes, L"the cycle in the frame");
+
+        bytes = good;
+        bytes.pop_back();
+        CheckRejected (bytes, L"a missing byte");
+    }
+
+
 private:
 
     static constexpr Byte      kOld         = ScanlineSwitchTable::kAltCharSet;
@@ -235,6 +299,46 @@ private:
     {
         table.SetState (kNew, line * kLineCycles, line * kLineCycles);
         table.Advance  (kDisplayEnd, kDisplayEnd);
+    }
+
+
+    static std::vector<Byte> Save (const ScanlineSwitchTable & table)
+    {
+        StateWriter  writer;
+
+
+
+        table.SaveState (writer);
+
+        return writer.GetBytes();
+    }
+
+
+    static HRESULT Load (ScanlineSwitchTable & table, const std::vector<Byte> & bytes)
+    {
+        StateReader  reader (bytes);
+
+
+
+        return table.LoadState (reader);
+    }
+
+
+    static void CheckRejected (const std::vector<Byte> & bytes, const wchar_t * damage)
+    {
+        ScanlineSwitchTable  table  = MakeAtFrameTop();
+        std::vector<Byte>    before;
+        HRESULT              hr     = S_OK;
+
+
+
+        MakeSplit (table, 30);
+        before = Save (table);
+
+        hr = Load (table, bytes);
+
+        Assert::AreEqual (HRESULT_FROM_WIN32 (ERROR_INVALID_DATA), hr, damage);
+        Assert::IsTrue   (before == Save (table), damage);
     }
 
 

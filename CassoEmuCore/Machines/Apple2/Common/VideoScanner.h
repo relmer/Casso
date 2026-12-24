@@ -103,6 +103,11 @@ public:
 
     uint32_t       GetAccessCycleInFrame () const;
     uint64_t       GetAccessCycle        () const;
+
+    //  The start of the next instruction, for use between instructions.
+    uint32_t       GetInstructionCycleInFrame () const;
+    uint64_t       GetInstructionCycle        () const;
+
     VideoScanMode  GetMode               () const;
     Byte           GetFloatingBusByte    () override;
 

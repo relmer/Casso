@@ -72,12 +72,15 @@ public:
     // The display switches, as ScanlineSwitchTable packs them.
     virtual Byte GetDisplayState () const;
 
-    // IMachineState: the four display switches and the annunciators.
+    // IMachineState: the four display switches, the annunciators, and the
+    // attached scanline table.
     HRESULT SaveState (StateWriter & writer) const override;
     HRESULT LoadState (StateReader & reader) override;
 
-    static constexpr uint32_t  kStateTag     = IMachineState::MakeTag ('S', 'S', 'W', ' ');
-    static constexpr uint16_t  kStateVersion = 1;
+    //  Version 2 adds the scanline table.
+    static constexpr uint32_t  kStateTag             = IMachineState::MakeTag ('S', 'S', 'W', ' ');
+    static constexpr uint16_t  kStateVersion         = 2;
+    static constexpr uint16_t  kScanlineTableVersion = 2;
 
     static unique_ptr<MemoryDevice> Create (const DeviceConfig & config, MemoryBus & bus);
 
@@ -93,9 +96,14 @@ protected:
     bool          m_mixedMode     = false;
     bool          m_page2         = false;
     bool          m_hiresMode     = false;
+    bool          m_isTableLoaded = false;   // the last LoadState restored the scanline table
     atomic<Byte>  m_annunciators  { 0 };
 
     IFloatingBusSource *   m_floatingBusSource = nullptr;
     ScanlineSwitchTable *  m_scanlineTable     = nullptr;
     const VideoScanner *   m_scanner           = nullptr;
+
+private:
+    void    SaveScanlineTable (StateWriter & writer) const;
+    HRESULT LoadScanlineTable (StateReader & reader, uint16_t version);
 };

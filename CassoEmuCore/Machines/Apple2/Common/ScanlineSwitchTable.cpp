@@ -1,6 +1,8 @@
 #include "Pch.h"
 
 #include "Machines/Apple2/Common/ScanlineSwitchTable.h"
+#include "Core/StateReader.h"
+#include "Core/StateWriter.h"
 
 
 
@@ -217,4 +219,66 @@ uint32_t ScanlineSwitchTable::GetSignature() const
     }
 
     return hash;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ScanlineSwitchTable::SaveState
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void ScanlineSwitchTable::SaveState (StateWriter & writer) const
+{
+    writer.WriteBytes  (m_lines.data(), m_lines.size());
+    writer.WriteByte   (m_current);
+    writer.WriteBool   (m_hasTime);
+    writer.WriteUInt32 (m_lastCycleInFrame);
+    writer.WriteUInt64 (m_lastAbsoluteCycle);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ScanlineSwitchTable::LoadState
+//
+//  Fails with ERROR_INVALID_DATA when a state has a bit that is not a display
+//  switch, or the cycle is past the end of the frame. A failure does not
+//  change the table.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT ScanlineSwitchTable::LoadState (StateReader & reader)
+{
+    HRESULT              hr            = S_OK;
+    ScanlineSwitchTable  loaded;
+    bool                 areLinesValid = false;
+
+
+
+    reader.ReadBytes  (loaded.m_lines.data(), loaded.m_lines.size());
+    reader.ReadByte   (loaded.m_current);
+    reader.ReadBool   (loaded.m_hasTime);
+    reader.ReadUInt32 (loaded.m_lastCycleInFrame);
+    reader.ReadUInt64 (loaded.m_lastAbsoluteCycle);
+
+    hr = reader.GetResult();
+    CHR (hr);
+
+    areLinesValid = std::ranges::none_of (loaded.m_lines, [] (Byte state) { return (state & kUnusedBits) != 0; });
+
+    CBREx (areLinesValid,                                            HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));
+    CBREx ((loaded.m_current & kUnusedBits) == 0,                    HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));
+    CBREx (loaded.m_lastCycleInFrame < VideoTiming::kCyclesPerFrame, HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));
+
+    *this = loaded;
+
+Error:
+    return hr;
 }

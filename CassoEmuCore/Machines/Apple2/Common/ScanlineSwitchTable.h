@@ -3,6 +3,9 @@
 #include "Pch.h"
 #include "Machines/Apple2/Common/VideoTiming.h"
 
+class StateReader;
+class StateWriter;
+
 
 
 
@@ -48,7 +51,12 @@ public:
     bool      IsUniform       () const;
     uint32_t  GetSignature    () const;
 
+    //  The fields, inside the section the caller has open.
+    void      SaveState       (StateWriter & writer) const;
+    HRESULT   LoadState       (StateReader & reader);
+
 private:
+    static constexpr Byte      kUnusedBits            = 0x80;
     static constexpr uint32_t  kBlankingCyclesPerLine = 25;
 
     //  An instruction on the //c Plus can take fewer of the machine's cycles

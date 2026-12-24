@@ -1163,7 +1163,11 @@ HRESULT Apple2eSoftSwitchBank::LoadState (StateReader & reader)
         m_mmu->OnSoftSwitchChanged();
     }
 
-    ResetScanlineTable();
+    //  The base bank's reset ran before the switches above were loaded.
+    if (!m_isTableLoaded)
+    {
+        ResetScanlineTable();
+    }
 
 Error:
     return hr;

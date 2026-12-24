@@ -192,6 +192,39 @@ uint64_t VideoScanner::GetAccessCycle() const
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  GetInstructionCycleInFrame
+//
+////////////////////////////////////////////////////////////////////////////////
+
+uint32_t VideoScanner::GetInstructionCycleInFrame() const
+{
+    return (m_timing != nullptr) ? m_timing->GetCycleInFrame() : 0;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  GetInstructionCycle
+//
+//  The total alone. The bus-cycle estimate depends on which reads took the
+//  CPU's slow path, so a saved state must not depend on it.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+uint64_t VideoScanner::GetInstructionCycle() const
+{
+    return (m_totalCycles != nullptr) ? *m_totalCycles : 0;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  GetMode
 //
 //  The display switches as the scanner sees them. With 80STORE on, PAGE2

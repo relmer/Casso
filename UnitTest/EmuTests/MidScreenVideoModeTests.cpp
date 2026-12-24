@@ -2,6 +2,9 @@
 
 #include "TestMachine.h"
 #include "Core/MemoryBus.h"
+#include "Core/StateReader.h"
+#include "Core/StateWriter.h"
+#include "HResultAssert.h"
 #include "Machines/Apple2/Common/ScanlineSwitchTable.h"
 #include "Video/VideoFrameComposer.h"
 
@@ -30,51 +33,11 @@ public:
     //  end of vertical blanking.
     TEST_METHOD (EightModesDownTheScreen_IIe)
     {
-        static constexpr int  kBandCount = 8;
-        static constexpr Byte kStates[kBandCount] =
-        {
-            Table::k80Col,
-            0,
-            Table::kGraphics,
-            Table::kGraphics | Table::k80Col | Table::kDoubleHires,
-            Table::kGraphics,
-            Table::kGraphics | Table::kHires,
-            Table::kGraphics | Table::kHires,
-            Table::kGraphics | Table::kHires | Table::k80Col | Table::kDoubleHires,
-        };
-
-        constexpr int       kFrames     = 4;
-        constexpr int       kBandLines  = 24;
-        constexpr uint32_t  kBandCycles = kBandLines * kCyclesPerLine;
-        constexpr uint32_t  kFirstDelay = 1530;     // the first change starts on line 23, after its first displayed cycle
-
         TestMachine  machine ("Apple2e", TestMachine::Slots::Empty);
-        Program      program;
-        Word         blankLoop   = 0;
-        Word         displayLoop = 0;
 
 
 
-        //  $C019 bit 7 is 1 while the beam is in the display.
-        blankLoop = program.GetAddress();
-        program.Emit   ({ 0x2C, 0x19, 0xC0 });      // BIT $C019
-        program.Branch (0x30, blankLoop);           // BMI
-
-        EmitSwitches (program, kStates[0]);
-
-        displayLoop = program.GetAddress();
-        program.Emit   ({ 0x2C, 0x19, 0xC0 });      // BIT $C019
-        program.Branch (0x10, displayLoop);         // BPL
-
-        program.Delay (kFirstDelay);
-
-        for (int band = 1; band < kBandCount; band++)
-        {
-            program.Delay (EmitSwitches (program, kStates[band], kBandCycles));
-        }
-
-        program.Jump (blankLoop);
-        program.Load (machine);
+        LoadBands (machine);
 
         machine.GetRunner().RunCycles (static_cast<uint64_t> (kFrames) * VideoTiming::kCyclesPerFrame);
         VideoFrameComposer::AdvanceToBeam (machine);
@@ -83,6 +46,41 @@ public:
         {
             Assert::AreEqual (kStates[line / kBandLines], machine.GetScanlineSwitches().GetLineState (line), std::format (L"line {}", line).c_str());
         }
+    }
+
+
+    TEST_METHOD (AStateSavedMidFrame_LoadsEveryLinesMode)
+    {
+        constexpr uint64_t  kMidFrame  = VideoTiming::kCyclesPerFrame / 2;
+        constexpr uint64_t  kRunCycles = static_cast<uint64_t> (kFrames) * VideoTiming::kCyclesPerFrame + kMidFrame;
+        constexpr uint64_t  kMoreLines = 40 * kCyclesPerLine;
+
+        auto               source = std::make_unique<TestMachine> ("Apple2e", TestMachine::Slots::Empty);     // heap: two machines overflow the frame (C6262)
+        auto               target = std::make_unique<TestMachine> ("Apple2e", TestMachine::Slots::Empty);
+        std::vector<Byte>  state;
+
+
+
+        LoadBands (*source);
+        source->GetRunner().RunCycles (kRunCycles);
+
+        state = Save (*source);
+        VideoFrameComposer::AdvanceToBeam (*source);
+
+        Assert::IsFalse (source->GetScanlineSwitches().IsUniform(), L"the screen has more than one mode");
+        Assert::IsTrue  (state == Save (*source), L"drawing a frame doesn't change the saved bytes");
+
+        Load (*target, state);
+        CheckSameLines (*source, *target);
+
+        VideoFrameComposer::AdvanceToBeam (*target);
+        CheckSameLines (*source, *target);
+
+        source->GetRunner().RunCycles (kMoreLines);
+        target->GetRunner().RunCycles (kMoreLines);
+        VideoFrameComposer::AdvanceToBeam (*source);
+        VideoFrameComposer::AdvanceToBeam (*target);
+        CheckSameLines (*source, *target);
     }
 
 
@@ -101,6 +99,21 @@ public:
 private:
 
     static constexpr uint32_t  kCyclesPerLine = 65;
+    static constexpr int       kFrames        = 4;
+    static constexpr int       kBandLines     = 24;
+    static constexpr int       kBandCount     = 8;
+
+    static constexpr Byte  kStates[kBandCount] =
+    {
+        Table::k80Col,
+        0,
+        Table::kGraphics,
+        Table::kGraphics | Table::k80Col | Table::kDoubleHires,
+        Table::kGraphics,
+        Table::kGraphics | Table::kHires,
+        Table::kGraphics | Table::kHires,
+        Table::kGraphics | Table::kHires | Table::k80Col | Table::kDoubleHires,
+    };
 
 
     //  Machine code at $6000, clear of every display page.
@@ -224,6 +237,77 @@ private:
         }
 
         return cycles - std::min (cycles, kStoreCycles * static_cast<uint32_t> (std::size (addresses)));
+    }
+
+
+    //  Puts the program that sets each band's state in memory, and the PC at
+    //  its start.
+    static void LoadBands (TestMachine & machine)
+    {
+        constexpr uint32_t  kBandCycles = kBandLines * kCyclesPerLine;
+        constexpr uint32_t  kFirstDelay = 1530;     // the first change starts on line 23, after its first displayed cycle
+
+        Program  program;
+        Word     blankLoop   = 0;
+        Word     displayLoop = 0;
+
+
+
+        //  $C019 bit 7 is 1 while the beam is in the display.
+        blankLoop = program.GetAddress();
+        program.Emit   ({ 0x2C, 0x19, 0xC0 });      // BIT $C019
+        program.Branch (0x30, blankLoop);           // BMI
+
+        EmitSwitches (program, kStates[0]);
+
+        displayLoop = program.GetAddress();
+        program.Emit   ({ 0x2C, 0x19, 0xC0 });      // BIT $C019
+        program.Branch (0x10, displayLoop);         // BPL
+
+        program.Delay (kFirstDelay);
+
+        for (int band = 1; band < kBandCount; band++)
+        {
+            program.Delay (EmitSwitches (program, kStates[band], kBandCycles));
+        }
+
+        program.Jump (blankLoop);
+        program.Load (machine);
+    }
+
+
+    static std::vector<Byte> Save (TestMachine & machine)
+    {
+        StateWriter  writer;
+        HRESULT      hr = S_OK;
+
+
+
+        hr = machine.GetStateStream().SaveState (writer);
+        AssertSucceeded (hr, L"SaveState");
+
+        return writer.GetBytes();
+    }
+
+
+    static void Load (TestMachine & machine, const std::vector<Byte> & state)
+    {
+        StateReader  reader (state);
+        HRESULT      hr     = S_OK;
+
+
+
+        hr = machine.GetStateStream().LoadState (reader);
+        AssertSucceeded (hr, L"LoadState");
+    }
+
+
+    static void CheckSameLines (TestMachine & expected, TestMachine & actual)
+    {
+        for (int line = 0; line < Table::kLineCount; line++)
+        {
+            Assert::AreEqual (expected.GetScanlineSwitches().GetLineState (line), actual.GetScanlineSwitches().GetLineState (line), std::format (L"line {}", line).c_str());
+        }
     }
 
 

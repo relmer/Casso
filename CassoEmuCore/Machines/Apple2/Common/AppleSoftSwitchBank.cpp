@@ -415,7 +415,52 @@ HRESULT AppleSoftSwitchBank::SaveState (StateWriter & writer) const
     writer.WriteBool (m_hiresMode);
     writer.WriteByte (m_annunciators.load (memory_order_acquire));
 
+    SaveScanlineTable (writer);
+
     return writer.EndSection();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SaveScanlineTable
+//
+//  Whether a table is attached, then the table, brought up to the beam in a
+//  copy. The live table is brought up only when a switch changes or a frame is
+//  drawn, so without this the saved bytes would depend on when that was.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void AppleSoftSwitchBank::SaveScanlineTable (StateWriter & writer) const
+{
+    ScanlineSwitchTable  table;
+    uint32_t             cycleInFrame  = 0;
+    uint64_t             absoluteCycle = 0;
+
+
+
+    writer.WriteBool (m_scanlineTable != nullptr);
+
+    if (m_scanlineTable == nullptr)
+    {
+        return;
+    }
+
+    table = *m_scanlineTable;
+
+    if (m_scanner != nullptr)
+    {
+        cycleInFrame  = m_scanner->GetInstructionCycleInFrame();
+        absoluteCycle = m_scanner->GetInstructionCycle();
+
+        table.SetState (GetDisplayState(), cycleInFrame, absoluteCycle);
+        table.Advance  (cycleInFrame, absoluteCycle);
+    }
+
+    table.SaveState (writer);
 }
 
 
@@ -449,13 +494,65 @@ HRESULT AppleSoftSwitchBank::LoadState (StateReader & reader)
     reader.ReadBool (m_hiresMode);
     reader.ReadByte (annunciators);
 
+    hr = LoadScanlineTable (reader, version);
+    CHR (hr);
+
     hr = reader.EndSection();
     CHR (hr);
 
     CBREx ((annunciators & ~kValidAnnunciators) == 0, HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));
 
     m_annunciators.store (annunciators, memory_order_release);
-    ResetScanlineTable();
+
+    if (!m_isTableLoaded)
+    {
+        ResetScanlineTable();
+    }
+
+Error:
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  LoadScanlineTable
+//
+//  Sets m_isTableLoaded when the attached table is restored. A saved table is
+//  read and dropped when none is attached.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT AppleSoftSwitchBank::LoadScanlineTable (StateReader & reader, uint16_t version)
+{
+    HRESULT              hr        = S_OK;
+    bool                 hasTable  = false;
+    ScanlineSwitchTable  discarded;
+
+
+
+    m_isTableLoaded = false;
+
+    if (version >= kScanlineTableVersion)
+    {
+        reader.ReadBool (hasTable);
+    }
+
+    if (hasTable && m_scanlineTable != nullptr)
+    {
+        hr = m_scanlineTable->LoadState (reader);
+        CHR (hr);
+
+        m_isTableLoaded = true;
+    }
+    else if (hasTable)
+    {
+        hr = discarded.LoadState (reader);
+        CHR (hr);
+    }
 
 Error:
     return hr;
