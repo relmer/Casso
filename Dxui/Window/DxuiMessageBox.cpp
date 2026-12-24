@@ -34,6 +34,8 @@ static constexpr wchar_t   s_kIconFont   []    = L"Segoe Fluent Icons";
 enum class DxuiMessageSeverity { None, Info, Warning, Error };
 
 static constexpr int  s_kWidthDip        = 400;
+static constexpr int  s_kMaxWidthDip     = 640;   // for a line with a file path
+static constexpr int  s_kFrameWidthDip   =  16;   // room for the frame, so the line fits the client area
 static constexpr int  s_kIconColDip      =  40;   // glyph column width
 static constexpr int  s_kIconTextGapDip  =  10;
 static constexpr int  s_kGlyphSizeDip    =  28;
@@ -579,6 +581,78 @@ static int GetMaxHeightDip (HWND owner)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  DxuiFitMessageBoxWidth
+//
+////////////////////////////////////////////////////////////////////////////////
+
+int DxuiFitMessageBoxWidth (const std::wstring      & text,
+                            int                       leastDip,
+                            int                       mostDip,
+                            int                       marginDip,
+                            const DxuiMeasureLineFn & measure)
+{
+    int  widthDip = leastDip;
+
+
+
+    for (size_t at = 0; at < text.size(); )
+    {
+        size_t        end  = (std::min) (text.find (L'\n', at), text.size());
+        std::wstring  line = text.substr (at, end - at);
+
+        at = end + 1;
+
+        if (line.find (L":\\") != std::wstring::npos || line.find (L"\\\\") != std::wstring::npos)
+        {
+            widthDip = (std::max) (widthDip, marginDip + (int) std::ceil (measure (line)));
+        }
+    }
+
+    return (std::min) (widthDip, mostDip);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  GetBoxWidthDip
+//
+////////////////////////////////////////////////////////////////////////////////
+
+static int GetBoxWidthDip (const std::wstring & body, DxuiMessageSeverity severity, const IDxuiTheme * theme)
+{
+    bool  hasGlyph  = severity != DxuiMessageSeverity::None;
+    int   marginDip = 2 * DxuiButtonRow::kEdgePadDip + s_kFrameWidthDip + (hasGlyph ? s_kIconColDip + s_kIconTextGapDip : 0);
+    int   widthDip  = s_kWidthDip;
+
+
+
+    if (theme != nullptr)
+    {
+        DxuiFontHandle  font = theme->BodyFont();
+
+        widthDip = DxuiFitMessageBoxWidth (body, s_kWidthDip, s_kMaxWidthDip, marginDip, [&font] (const std::wstring & line)
+        {
+            float    lineDip = 0.0f;
+            HRESULT  hr      = DxuiTextRenderer::MeasureLineDip (line.c_str(), font.sizeDip, font.face, font.weight, lineDip);
+
+            IGNORE_RETURN_VALUE (hr, S_OK);
+
+            return lineDip;
+        });
+    }
+
+    return widthDip;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  GetTextHeightDip
 //
 //  The text's real wrap at the content width of a client area that wide,
@@ -787,6 +861,7 @@ static int ShowMessageBox (HWND owner, const IDxuiTheme * theme, const wchar_t *
     DxuiMessageSeverity       severity   = DxuiMessageSeverity::None;
     int                       defIndex   = 0;
     int                       defaultCmd = 0;
+    int                       widthDip   = 0;
     int                       heightDip  = 0;
     int                       textDip    = 0;
     HRESULT                   hr         = S_OK;
@@ -845,7 +920,8 @@ static int ShowMessageBox (HWND owner, const IDxuiTheme * theme, const wchar_t *
     default:                 break;
     }
 
-    textDip   = GetTextHeightDip (plain, severity, theme, s_kWidthDip);
+    widthDip  = GetBoxWidthDip (plain, severity, theme);
+    textDip   = GetTextHeightDip (plain, severity, theme, widthDip);
     heightDip = GetBoxHeightDip (owner, severity, textDip);
 
     hInst = (owner != nullptr)
@@ -862,7 +938,7 @@ static int ShowMessageBox (HWND owner, const IDxuiTheme * theme, const wchar_t *
     params.title                    = (caption != nullptr) ? caption : L"";
     params.hInstance                = hInst;
     params.ownerHwnd                = owner;
-    params.initialSizeDip           = { s_kWidthDip, heightDip };
+    params.initialSizeDip           = { widthDip, heightDip };
     params.resizable                = false;
     params.insetContentBelowCaption = true;
     params.captionStyle             = DxuiCaptionStyle::CloseOnly;

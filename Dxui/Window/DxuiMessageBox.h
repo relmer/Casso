@@ -141,3 +141,26 @@ int  DxuiLayOutTextRuns (const std::vector<std::vector<DxuiTextRun>> & lines,
                          float                                         widthPx,
                          const DxuiMeasureTextRunFn                  & measure,
                          std::vector<DxuiPlacedTextRun>              & outRuns);
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DxuiFitMessageBoxWidth
+//
+//  The width of a message box: `leastDip`, or for a line with a file path,
+//  as wide as that line up to `mostDip`, since a path wraps at each backslash
+//  and is hard to read in pieces. `marginDip` is the width beside the text.
+//  `measure` returns a line's width.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+using DxuiMeasureLineFn = std::function<float (const std::wstring & line)>;
+
+int  DxuiFitMessageBoxWidth (const std::wstring      & text,
+                             int                       leastDip,
+                             int                       mostDip,
+                             int                       marginDip,
+                             const DxuiMeasureLineFn & measure);

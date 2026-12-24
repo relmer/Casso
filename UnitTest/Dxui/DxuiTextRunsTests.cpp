@@ -13,7 +13,8 @@ using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 //
 //  A message box's text split into lines and its `**` runs: the marks are
 //  dropped, a run never crosses a line, and a line with no marks is a single
-//  regular run. Then the runs wrapped a word at a time.
+//  regular run. Then the runs wrapped a word at a time, and the box widened
+//  for a file path.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -121,7 +122,24 @@ public:
     }
 
 
+    TEST_METHOD (BoxWidth_FitsALineWithAPath_UpToTheMost)
+    {
+        Assert::AreEqual (400, FitWidth (L"A long line with no path stays at the least width and wraps."));
+        Assert::AreEqual (400, FitWidth (L"C:\\a.txt"), L"a short path");
+        Assert::AreEqual (500, FitWidth (L"Not found.\n\nC:\\Users\\someone\\Documents\\Disk Images\\a"), L"the path's line and the margin");
+        Assert::AreEqual (500, FitWidth (L"\\\\server\\share\\Documents\\Disk Images\\abc"), L"a network path");
+        Assert::AreEqual (640, FitWidth (L"C:\\" + std::wstring (200, L'a')), L"the most");
+    }
+
+
 private:
+    //  The width at 10 DIPs a character, with 100 beside the text.
+    static int  FitWidth (const std::wstring & text)
+    {
+        return DxuiFitMessageBoxWidth (text, 400, 640, 100, [] (const std::wstring & line) { return 10.0f * (float) line.size(); });
+    }
+
+
     //  The text parsed and laid out, with each character 10 pixels wide.
     static int  LayOut (const wchar_t * text, float widthPx, std::vector<DxuiPlacedTextRun> & outPlaced)
     {
