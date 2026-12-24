@@ -566,6 +566,7 @@ HRESULT ProFileDrive::SaveState (StateWriter & writer) const
 //  A phase or a place in the transfer the drive doesn't have is bad data.
 //  The place matters only during a send. In any other phase, a state from an
 //  earlier version can have one past the end of the buffer, which loads as 0.
+//  A finished write without its whole block is bad data too.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -573,6 +574,7 @@ HRESULT ProFileDrive::LoadState (StateReader & reader)
 {
     HRESULT   hr          = S_OK;
     bool      isInBuffer  = false;
+    bool      isWhole     = false;
     Byte      phase       = 0;
     uint32_t  bufferBytes = 0;
     uint64_t  index       = 0;
@@ -604,6 +606,9 @@ HRESULT ProFileDrive::LoadState (StateReader & reader)
     isInBuffer = index <= m_buffer.size();
     CBREx (isInBuffer || m_phase != Phase::Sending, HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));
     m_index = isInBuffer ? static_cast<size_t> (index) : 0;
+
+    isWhole = m_phase != Phase::Idle || m_state != kStateWritten || m_buffer.size() >= kBlockBytes;
+    CBREx (isWhole, HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));
 
     hr = m_media.LoadState (reader);
 
