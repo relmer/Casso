@@ -3,7 +3,9 @@
 #include "Pch.h"
 
 #include "Core/MachineCards.h"
+#include "Debugger/Reverse/KeyframeStore.h"
 #include "Debugger/Reverse/ReverseCommand.h"
+#include "Debugger/Reverse/ReverseController.h"
 #include "Debugger/Reverse/ReverseHost.h"
 #include "Devices/BlockDevice/BlockDeviceCatalog.h"
 #include "Devices/BlockDevice/BlockDeviceMedia.h"
@@ -227,6 +229,52 @@ namespace RewoundShellRig
         uint64_t          GetPosition ()        { return shell->GetMachine().GetRunner().GetPosition(); }
 
 
+        //  The shell's history has no access that isn't const, and a damaged
+        //  keyframe can't be made without it.
+        KeyframeStore & GetKeyframes()
+        {
+            return const_cast<ReverseHost *> (GetHistory().GetReverseHost())->GetController().GetKeyframes();
+        }
+
+
+        //  Changes the first keyframe after `position` and drops the ones after
+        //  it. One that is cut short doesn't load. Any other one loads, and a
+        //  replay that gets to it doesn't match it.
+        void DamageKeyframeAfter (uint64_t position, bool isCutShort)
+        {
+            KeyframeStore      & store = GetKeyframes();
+            KeyframeInfo         info;
+            std::vector<Byte>    state;
+            size_t               index = 0;
+
+
+
+            AssertSucceeded (store.WaitForPending(), L"WaitForPending");
+
+            while (index < store.GetArena().GetCount() && store.GetArena().GetInfo (index).position <= position)
+            {
+                index++;
+            }
+
+            Assert::IsTrue (index > 0 && index < store.GetArena().GetCount(), L"a keyframe after the position, and one before it");
+
+            info = store.GetArena().GetInfo (index);
+            AssertSucceeded (store.Restore (index, state), L"Restore");
+
+            if (isCutShort)
+            {
+                state.resize (state.size() / 2);
+            }
+            else
+            {
+                state[state.size() / 4] ^= 0x5A;
+            }
+
+            AssertSucceeded (store.DropAfterPosition (info.position - 1), L"DropAfterPosition");
+            AssertSucceeded (store.Add (info.position, info.cycle, info.journalIndex, state), L"Add");
+        }
+
+
         std::string GetPath (int index) const
         {
             static constexpr const char  * s_kExtensions[] = { ".dsk", ".hdv", ".po", ".woz" };
@@ -406,6 +454,19 @@ namespace RewoundShellRig
 
             AssertSucceeded  (hr, error.c_str());
             Assert::AreEqual (path, GetDrivePath());
+        }
+
+
+        void Eject()
+        {
+            if (kind == Drive::Floppy525)
+            {
+                GetStore().Eject (kFloppy525Bay, 0);
+            }
+            else
+            {
+                AssertSucceeded (GetStorage().EjectFloppy35 (kFloppy35Slot, 0), L"EjectFloppy35");
+            }
         }
 
 

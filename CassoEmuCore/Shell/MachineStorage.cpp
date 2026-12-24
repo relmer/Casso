@@ -1162,6 +1162,7 @@ void MachineStorage::ReportMovedImage (
     moved.file       = isChanged                                   ? RestoredImageFile::Changed
                      : reason == ImageMoveReason::NotWritten       ? RestoredImageFile::SavedBeside
                      : reason == ImageMoveReason::TemporaryMachine ? RestoredImageFile::OnlyInMemory
+                     : reason == ImageMoveReason::FileNewer        ? RestoredImageFile::FileNewer
                                                                    : RestoredImageFile::Unavailable;
     moved.found      = ChangeFound::WhileRunning;
     moved.isInDrive  = isInDrive;
@@ -1283,6 +1284,143 @@ void MachineStorage::StopImageHistory()
     ReturnFloppies35ToFiles();
 
     VisitFloppies35 ([] (Sony35Drive & drive, int, int) { drive.ClearHistory(); });
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  MachineStorage::FlushBeforeHistory
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void MachineStorage::FlushBeforeHistory()
+{
+    HRESULT  hr = m_diskStore.GetFlusher().FlushAllUnlessHeld();
+
+
+
+    IGNORE_RETURN_VALUE (hr, S_OK);
+
+    m_unsavedAtLive.clear();
+
+    VisitImageDrives ([this] (ISavedImageDrive & drive, bool isHardDisk, int slot, int index)
+    {
+        HRESULT  hrDisk = drive.HasImage() ? drive.Flush() : S_OK;
+
+
+
+        IGNORE_RETURN_VALUE (hrDisk, S_OK);
+
+        if (drive.HasImage() && (drive.IsInMemory() || drive.HasPendingWrites()))
+        {
+            m_unsavedAtLive.push_back ({ isHardDisk, slot, index, drive.GetImagePath(), drive.IsInMemory() });
+        }
+    });
+
+    for (int slot = 0; slot < DiskBayTable::kSlotCount; slot++)
+    {
+        for (int drive = 0; drive < DiskBayTable::kDriveCount; drive++)
+        {
+            DiskImage  * disk = m_diskStore.IsMounted (slot, drive) ? m_diskStore.GetImage (slot, drive) : nullptr;
+
+
+
+            if (disk != nullptr && disk->IsDirty())
+            {
+                m_unsavedAtLive.push_back ({ false, slot, drive, m_diskStore.GetSourcePath (slot, drive), true });
+            }
+        }
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  MachineStorage::LeaveNewerFiles
+//
+//  The disks' contents from live aren't in the machine, so the ones that no file
+//  had are lost.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool MachineStorage::LeaveNewerFiles()
+{
+    bool  isAny = m_diskStore.GetFlusher().LeaveNewerFiles();
+
+
+
+    VisitImageDrives ([this, &isAny] (ISavedImageDrive & drive, bool isHardDisk, int slot, int index)
+    {
+        HRESULT        hr      = S_OK;
+        bool           isMoved = false;
+        RestoredImage  image;
+
+
+
+        if (drive.HasImage())
+        {
+            image.isHardDisk = isHardDisk;
+            image.slot       = slot;
+            image.drive      = index;
+            image.path       = drive.GetImagePath();
+            image.found      = ChangeFound::WhileRunning;
+
+            hr = drive.LeaveNewerFile (GetBlockMediaFileIo(), ProbeBlockMedia (image.path), isMoved);
+
+            image.file       = (hr == STG_E_NOTCURRENT) ? RestoredImageFile::FileNewer : RestoredImageFile::Unavailable;
+            image.isInMemory = drive.IsInMemory();
+        }
+
+        if (isMoved)
+        {
+            isAny = true;
+            ReportImage (image);
+        }
+    });
+
+    ReportLostWrites();
+
+    return isAny;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  MachineStorage::ReportLostWrites
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void MachineStorage::ReportLostWrites()
+{
+    std::vector<UnsavedImage>  lost = std::move (m_unsavedAtLive);
+
+
+
+    m_unsavedAtLive.clear();
+
+    for (const UnsavedImage & unsaved : lost)
+    {
+        RestoredImage  image;
+
+
+
+        image.isHardDisk = unsaved.isHardDisk;
+        image.slot       = unsaved.slot;
+        image.drive      = unsaved.drive;
+        image.path       = unsaved.path;
+        image.file       = RestoredImageFile::LostInHistory;
+
+        ReportImage (image);
+    }
 }
 
 

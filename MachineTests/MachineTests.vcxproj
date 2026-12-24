@@ -280,6 +280,7 @@
     <ClCompile Include="..\UnitTest\EmuTests\AutoStateShellTests.cpp" />
     <ClCompile Include="..\UnitTest\EmuTests\StateLoadOrderTests.cpp" />
     <ClCompile Include="..\UnitTest\EmuTests\RewoundSwapTests.cpp" />
+    <ClCompile Include="..\UnitTest\EmuTests\UnreachableLiveTests.cpp" />
     <ClCompile Include="..\UnitTest\EmuTests\DebugEventLogsTests.cpp" />
     <ClCompile Include="..\UnitTest\EmuTests\DebugEventRebuildTests.cpp" />
     <ClCompile Include="..\UnitTest\EmuTests\DiskHistoryTests.cpp" />

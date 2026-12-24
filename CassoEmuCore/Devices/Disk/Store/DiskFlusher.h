@@ -112,6 +112,11 @@ public:
     void     FlushAllForClose     (bool isCopyAllowed, std::vector<UnsavedDiskReport> & outDisks);
     HRESULT  FlushEntry           (DiskBay & entry, FlushMoment moment);
 
+    //  For a machine that isn't at live and can't be moved there: each disk
+    //  that differs from its file goes to a new one at its next flush. True when one
+    //  does.
+    bool     LeaveNewerFiles      ();
+
     //  Succeeds when the guest's writes are in a file, which can be the
     //  recovery copy of a disk its format can't store.
     HRESULT  FlushBeforeReplace   (DiskBay & entry);
@@ -128,6 +133,8 @@ private:
     HRESULT  FlushEveryBay         (FlushMoment moment, std::string & outUnsavedPath);
     HRESULT  SaveBesideReadOnly    (DiskBay & entry, FlushMoment moment);
     HRESULT  SaveToNewFile         (DiskBay & entry);
+    HRESULT  SaveBesideNewer       (DiskBay & entry, FlushMoment moment);
+    bool     IsSameAsFile          (const DiskBay & entry) const;
     void     Report                (const DiskBay & entry, FlushMoment moment, const ChangePrompt & notice);
 
     static bool  IsClosing         (FlushMoment moment) { return moment == FlushMoment::ClosingWithCopies || moment == FlushMoment::ClosingInPlace; }

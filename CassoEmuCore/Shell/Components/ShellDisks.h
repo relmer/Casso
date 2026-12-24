@@ -148,10 +148,11 @@ public:
     // as AppMessage::ShellHardDiskImage, which saves it with the machine.
     struct HardDiskImageChange
     {
-        int          slot       = 0;
-        int          drive      = 0;
+        int          slot        = 0;
+        int          drive       = 0;
         std::string  path;
-        bool         isHardDisk = true;
+        bool         isHardDisk  = true;
+        bool         isFileNewer = false;
     };
 
     // IDriveCommandSink
@@ -359,7 +360,7 @@ private:
     void  PostHardDiskChange    (AppMessage message, const HardDiskImageChange & posted);
 
     // Reports a disk that is in memory, whose file is the one at `path`.
-    void  ReportImageInMemory (bool isHardDisk, int slot, int drive, const std::string & path);
+    void  ReportImageInMemory (bool isHardDisk, int slot, int drive, const std::string & path, bool isFileNewer = false);
 
     // Closes the infobar about a disk that was saved or is out of its drive.
     void  ReportImageSaved    (bool isHardDisk, int slot, int drive);

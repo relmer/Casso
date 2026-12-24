@@ -4604,7 +4604,8 @@ either again.
   in history, the next flush MUST write the disks as they were there, and MUST
   NOT write the file of a disk that wasn't in a drive there. Closing
   Casso and switching machines MUST save the machine's automatic state from
-  there too.
+  there too. Before the machine goes back in history, each disk's unsaved
+  writes MUST go to its file.
 - **FR-464**: A state saved in the middle of a disk transfer MUST load: a SCSI
   command of up to 65,535 blocks, a ProFile transfer or reset at any point, and
   a Disk II write to a flux track that has run for any number of turns.
@@ -4634,6 +4635,21 @@ either again.
   machine either. One changed after the switch MUST be written, with the last
   selected machine. A recent disk or a window position from the temporary part
   MUST NOT be written with a later one.
+- **FR-471**: When the history can't be replayed up to live, no disk's file MUST
+  be written with older contents than it has, for every kind of disk. A state
+  load MUST be declined, with the machine where it was and its history all
+  there. A machine switch, a power cycle that discards history, closing Casso
+  and `EXIT` MUST go ahead, and `EXIT` with the choice fail MUST return an error
+  with Casso open. A disk that differs from its file MUST be saved to a new file
+  beside it before the switch or the close, with a notice about both files, and
+  `EXIT` with the choice discard MUST list it as not saved.
+- **FR-472**: When a replay doesn't match its history and the machine becomes
+  live at the last point that did, a hard disk or 3.5-inch disk that differs
+  from its file MUST stay in memory with an infobar, as in FR-454, and be saved
+  as in FR-450. A 5.25-inch disk that differs MUST go to a new file beside it,
+  with an infobar. The earlier file MUST NOT be written. A disk that has its
+  file's contents MUST stay on the file. A disk with later writes that were in
+  no file MUST be reported in a notice.
 
 ### Key Entities
 

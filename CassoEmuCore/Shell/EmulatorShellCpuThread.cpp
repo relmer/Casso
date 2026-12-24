@@ -209,10 +209,29 @@ void EmulatorShell::OnCpuThreadStart()
 void EmulatorShell::OnCpuThreadStop()
 {
     // First, so the disks' held writes reach their files at shutdown.
-    m_debugger->GetHistory().StopRecordingAtLive();
+    StopHistoryAtExit();
 
     m_debugger->CloseDebugger();
     m_audio->Stop();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  EmulatorShell::StopHistoryAtExit
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void EmulatorShell::StopHistoryAtExit()
+{
+    HRESULT  hr = m_debugger->GetHistory().StopRecordingAtLive();
+
+
+
+    m_isLiveLostAtExit = FAILED (hr);
 }
 
 
@@ -236,6 +255,7 @@ void EmulatorShell::DispatchCpuCommand (const EmulatorCommand & cmd)
     InputRecord  input;
     bool         isDiscard   = cmd.id == IDM_MACHINE_POWERCYCLE && cmd.payload.starts_with (kDiscardHistoryPayload);
     bool         isSaved     = cmd.id == IDM_DISK_RESOLVE_SAVED;
+    HRESULT      hrLive      = S_OK;
 
 
 
@@ -254,7 +274,14 @@ void EmulatorShell::DispatchCpuCommand (const EmulatorCommand & cmd)
     // disks at this point ends.
     if (isDiscard)
     {
-        (void) m_debugger->GetHistory().MoveToLive();
+        std::optional<uint64_t>  position;
+
+        hrLive = m_debugger->GetHistory().MoveToLive (position);
+    }
+
+    if (FAILED (hrLive))
+    {
+        (void) m_machine.GetStorage().LeaveNewerFiles();
     }
 
     // Journaled before it is applied, so the stamp is the boundary the

@@ -201,9 +201,14 @@ public:
     HRESULT              MountSaved        (const SavedImage & saved, std::shared_ptr<const std::vector<Byte>> content) override;
     HRESULT              ReturnSavedToFile (IDiskFileIo & fileIo, const WriteProtectInfo & hostProtect, bool hasUnflushedWrites) override;
     void                 KeepInMemory      (IDiskFileIo & fileIo) override;
+    HRESULT              LeaveNewerFile    (IDiskFileIo & fileIo, const WriteProtectInfo & hostProtect, bool & outIsMoved) override;
     HRESULT              SaveBesideFile    (IDiskFileIo & fileIo, std::string & outNewPath) override;
     HRESULT              FlushOrSaveBeside (IDiskFileIo & fileIo, ImageFlush flush, std::string & outNewPath, ImageMoveReason & outReason) override;
     HRESULT              MoveToMemory      (IDiskFileIo & fileIo) override;
+
+    //  For media in memory: ReturnSavedToFile compares the file with the media
+    //  and doesn't write it.
+    void  ForgetFile () { m_fileIdentity = {}; }
 
     static bool  IsPathAttached (const IDiskFileIo & fileIo, const std::string & path);
 
