@@ -14,7 +14,7 @@
 {"type":"reply","status":"ok","command":"s","data":{"kind":"message"},"text":[]}
 {"type":"stopped","reason":"step","pc":784,"cycles":6,"registers":{"a":0,"x":0,"y":0,"p":36,"s":251,"pc":784}}
 {"type":"reply","status":"ok","command":"o","data":{"kind":"message"},"text":[]}
-{"type":"stopped","reason":"watchpoint","pc":787,"watch":{"id":1,"address":49177,"value":128,"access":"read","accessPc":784,"mode":"after"},"cycles":4,"registers":{"a":128,"x":0,"y":0,"p":164,"s":251,"pc":787}}
+{"type":"stopped","reason":"watchpoint","pc":787,"breakpoint":{"id":1,"kind":"memory","address":49177,"last":49177,"access":"read","mode":"after","enabled":true,"temporary":false,"stops":true,"hits":1},"watch":{"id":1,"address":49177,"value":128,"access":"read","accessPc":784,"mode":"after"},"cycles":4,"registers":{"a":128,"x":0,"y":0,"p":164,"s":251,"pc":787}}
 {"type":"reply","status":"ok","command":"r","data":{"kind":"message"},"text":[]}
 {"type":"stopped","reason":"step","pc":771,"cycles":6,"registers":{"a":128,"x":0,"y":0,"p":164,"s":253,"pc":771}}
 {"type":"reply","status":"ok","command":"mode monitor","data":{"kind":"mode","mode":"monitor"},"text":["Mode: MONITOR"]}
