@@ -67,10 +67,11 @@ bool HistoryDivergence::IsBehindLiveForUi()
 //
 //  HistoryDivergence::AllowCommand
 //
-//  The command queue's gate, asked on the posting thread. A command that
+//  The command queue's gate, called on the posting thread. A command that
 //  changes the machine, posted from the UI thread while the machine is behind
-//  live, asks first; a yes queues the cut ahead of it, a no drops it. The CPU
-//  thread's own commands, and the rest, go ahead.
+//  live, is put to the user first. A yes queues the cut ahead of it, unless
+//  the command ends the history itself, and a no drops it. Commands posted
+//  from the CPU thread, and the rest, go ahead.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -84,8 +85,6 @@ bool HistoryDivergence::AllowCommand (
 
 
 
-    UNREFERENCED_PARAMETER (payload);
-
     if (!isUiThread || id == IDM_DEBUG_DIVERGE)
     {
         return true;
@@ -97,7 +96,7 @@ bool HistoryDivergence::AllowCommand (
     {
         isAllowed = AskToDiverge();
 
-        if (isAllowed)
+        if (isAllowed && DivergenceGate::IsCutFirst (id, payload))
         {
             m_cpuManager.PostCommand (IDM_DEBUG_DIVERGE);
         }

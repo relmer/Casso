@@ -262,7 +262,13 @@ public:
 
 
 
-            drive.SetMoveListener ([&] (const std::string & oldPath, const std::string & newPath, bool isInDrive) { from = oldPath; to = newPath; Assert::IsTrue (isInDrive); });
+            drive.SetMoveListener ([&] (const std::string & oldPath, const std::string & newPath, ImageMoveReason reason, bool isInDrive)
+            {
+                from = oldPath;
+                to   = newPath;
+                Assert::IsTrue (isInDrive);
+                Assert::IsTrue (reason == ImageMoveReason::FileChanged);
+            });
 
             Insert (io, drive, path);
             ChangeOutside (io, path);

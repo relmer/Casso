@@ -388,6 +388,7 @@ private:
             { L"GetSharedState const",      [&view]  { (void) view.GetSharedState (s_kOwnedSlot, s_kOwnedDrive); } },
             { L"GetMediaId",                [&store] { (void) store.GetMediaId (s_kOwnedSlot, s_kOwnedDrive); } },
             { L"IsFlushHeld",               [&store] { (void) store.IsFlushHeld(); } },
+            { L"GetFlushHold",              [&store] { (void) store.GetFlushHold(); } },
             { L"SetFlushHold",              [&store] { store.SetFlushHold (false); } },
             { L"HasUnsavedWrites",          [&store] { (void) store.HasUnsavedWrites(); } },
             { L"CountUnsavedDisks",         [&store] { (void) store.CountUnsavedDisks(); } },

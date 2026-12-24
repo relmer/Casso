@@ -125,6 +125,7 @@ void BlockDeviceMedia::Swap (BlockDeviceMedia & other)
     std::swap (m_isInMemoryCopy, other.m_isInMemoryCopy);
     std::swap (m_isUnsaved,      other.m_isUnsaved);
     std::swap (m_hasNewWrites,   other.m_hasNewWrites);
+    std::swap (m_reason,         other.m_reason);
     std::swap (m_attachedAt,     other.m_attachedAt);
     std::swap (m_retiredAt,      other.m_retiredAt);
     std::swap (m_history,        other.m_history);
@@ -272,7 +273,30 @@ HRESULT BlockDeviceMedia::ReturnSavedToFile (IDiskFileIo & fileIo, const WritePr
     m_protect = protect;
 
 Error:
+    m_reason = FAILED (hr) ? GetReasonInMemory (hr) : m_reason;
+
     return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BlockDeviceMedia::KeepInMemory
+//
+//  The path isn't reserved, since the file isn't used.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void BlockDeviceMedia::KeepInMemory (IDiskFileIo & fileIo)
+{
+    (void) fileIo;
+
+    m_isUnsaved    = true;
+    m_hasNewWrites = false;
+    m_reason       = ImageMoveReason::TemporaryMachine;
 }
 
 
@@ -431,17 +455,43 @@ Error:
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  BlockDeviceMedia::IsFlushedToNewFile
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool BlockDeviceMedia::IsFlushedToNewFile (ImageFlush flush) const
+{
+    bool  isWhole = flush == ImageFlush::Whole && !IsKeptInMemory();
+    bool  hasNew  = (flush == ImageFlush::Whole || flush == ImageFlush::Writes) && m_hasNewWrites;
+
+
+
+    return m_isUnsaved && (isWhole || hasNew);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  BlockDeviceMedia::FlushOrSaveBeside
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-HRESULT BlockDeviceMedia::FlushOrSaveBeside (IDiskFileIo & fileIo, ImageFlush flush, std::string & outNewPath)
+HRESULT BlockDeviceMedia::FlushOrSaveBeside (IDiskFileIo & fileIo, ImageFlush flush, std::string & outNewPath, ImageMoveReason & outReason)
 {
     HRESULT  hr = Flush();
 
 
 
     outNewPath.clear();
+
+    outReason = m_isUnsaved      ? m_reason
+              : m_hasFlushFailed ? ImageMoveReason::NotWritten
+                                 : ImageMoveReason::FileChanged;
+
+    BAIL_OUT_IF (IsFlushHeld(), S_OK);
 
     if (flush == ImageFlush::InPlace)
     {
@@ -452,6 +502,7 @@ HRESULT BlockDeviceMedia::FlushOrSaveBeside (IDiskFileIo & fileIo, ImageFlush fl
         hr = SaveBesideFile (fileIo, outNewPath);
     }
 
+Error:
     return hr;
 }
 
@@ -498,6 +549,7 @@ HRESULT BlockDeviceMedia::MoveToMemory (IDiskFileIo & fileIo)
     m_isInMemoryCopy = true;
     m_isUnsaved      = true;
     m_hasNewWrites   = hasWrites;
+    m_reason         = ImageMoveReason::FileChanged;
 
     released = ChangeClaim (m_pathKey, false);
     IGNORE_RETURN_VALUE (released, false);

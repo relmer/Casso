@@ -4,6 +4,7 @@
 
 #include "Config/IFileSystem.h"
 #include "Config/GlobalUserPrefs.h"
+#include "Config/TemporaryPrefs.h"
 
 #include "Core/JsonValue.h"
 #include "Core/MachineCards.h"
@@ -137,8 +138,13 @@ public:
     // While the running machine's config has isTemporary, every write of
     // UserPrefs.json returns S_OK without writing. When a saved machine
     // replaces a temporary one, the settings of every other machine go back to
-    // what they were before it.
+    // what they were before it, and later writes don't include a global
+    // preference changed only while the temporary one ran.
     void         SetRunningMachine    (const MachineConfig & config);
+
+    // Whether a saved machine has replaced a temporary one since the last call.
+    // The name of a temporary machine is never written to UserPrefs.json.
+    bool         TakeTemporaryEnd     ();
     std::wstring GetUserPrefsFilePath () const;
 
     // The clock the preserved copy's filename is stamped from. Tests install a
@@ -334,6 +340,8 @@ private:
     HRESULT      SaveCombinedJson    (const GlobalUserPrefs * prefs,
                                       IFileSystem           & fs,
                                       const std::string     * omitMachine) const;
+    HRESULT      SaveWithGlobalPrefs (IFileSystem           & fs,
+                                      const std::string     * omitMachine) const;
     HRESULT      BuildCombinedJson   (const GlobalUserPrefs * prefs,
                                       IFileSystem           & fs,
                                       const std::string     * omitMachine,
@@ -369,7 +377,9 @@ private:
     // the file has it, and never reads a struct that thread may be changing.
     const GlobalUserPrefs *  GetPrefsForCaller () const;
 
-    void         KeepBeforeTemporary (const std::string & machineName) const;
+    void             KeepBeforeTemporary  (const std::string & machineName) const;
+    void             SyncTemporaryPrefs   () const;
+    GlobalUserPrefs  RemoveTemporaryPrefs (const GlobalUserPrefs & prefs) const;
 
     // One caller at a time, from any thread: each cache change, the read-back
     // of the file and its write are one unit. Take it before calling the
@@ -399,11 +409,14 @@ private:
     std::thread::id                             m_prefsOwner;
 
     // The running machine's MachineConfig::isTemporary.
-    bool                                        m_isTemporary    = false;
+    bool                                        m_isTemporary       = false;
+    bool                                        m_hasTemporaryEnded = false;
 
     // Each machine's settings from before a change made while the running
     // machine is temporary; nullopt for a machine with none in memory.
     mutable std::map<std::string, std::optional<JsonValue>>  m_beforeTemporary;
+
+    mutable TemporaryPrefs                      m_temporaryPrefs;
 
     std::function<time_t ()>                    m_timestamp;
 };

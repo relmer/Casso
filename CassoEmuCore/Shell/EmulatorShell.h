@@ -24,6 +24,7 @@
 #include "Shell/MachineChromeFacts.h"
 #include "Shell/PendingExitChoice.h"
 #include "CommandLineOptions.h"
+#include "Debugger/Reverse/DivergenceGate.h"
 #include "Ui/UiShell.h"
 #include "Ui/UiCommandTypes.h"
 
@@ -325,7 +326,7 @@ public:
     // The power cycle's payload after the power cycle warning, which
     // discards the saved history: the machine's history begins again at the
     // new power-on.
-    static constexpr const char  * kDiscardHistoryPayload = "discardhistory";
+    static constexpr const char  * kDiscardHistoryPayload = DivergenceGate::kDiscardHistoryPayload;
 
     //  The longest wait for the disk saves of a debugger client's command.
     static constexpr DWORD  kUnattendedIoTimeoutMs = 30000;

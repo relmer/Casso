@@ -660,6 +660,7 @@ public:
         uint64_t         before  = 0;
         size_t           files   = 0;
         std::string      newPath;
+        ImageMoveReason  reason  = ImageMoveReason::FileChanged;
 
 
 
@@ -693,7 +694,7 @@ public:
         Assert::AreEqual (0, reports);
         Assert::IsTrue   (Target (machine).GetMedia().IsInMemoryCopy());
 
-        AssertSucceeded (Target (machine).GetMedia().FlushOrSaveBeside (io, ImageFlush::Writes, newPath), L"FlushOrSaveBeside");
+        AssertSucceeded (Target (machine).GetMedia().FlushOrSaveBeside (io, ImageFlush::Writes, newPath, reason), L"FlushOrSaveBeside");
         Assert::IsTrue   (newPath.empty(), L"no new writes, so no copy");
         Assert::AreEqual (files, io.files.size());
     }
@@ -1017,6 +1018,61 @@ public:
     }
 
 
+    //  A REWIND RUNS THE GUEST'S CODE AGAIN, with the status calls that save its
+    //  writes. The file has the later blocks after it.
+    TEST_METHOD (History_AGuestsSavesInAReplayDoNotWriteTheFile)
+    {
+        FakeDiskFileIo     io;
+        BlocksByPosition   blocksAt;
+        ReverseResult      result;
+        HRESULT            hr      = S_OK;
+        uint64_t           middle  = 0;
+        uint64_t           liveEnd = 0;
+        std::vector<Byte>  middleBlocks;
+        std::vector<Byte>  liveBlocks;
+        std::vector<Byte>  file;
+
+
+
+        AddFile (io, kOldPath, kHardDiskBlocks);
+
+        TestMachine        machine    ("Apple2eEnhanced", TestMachine::Slots::Empty, { ScsiCard (kOldPath) }, io);
+        ReverseController  controller (machine);
+
+        StartGuest    (machine, controller, blocksAt);
+        AddStatusCall (machine);
+        controller.OnMachineEdited (machine);
+
+        RunGuest (machine, kRunCycles);
+        middle       = machine.GetRunner().GetPosition();
+        middleBlocks = ReadGuestBlocks (machine);
+
+        RunGuest (machine, kRunCycles);
+        liveEnd    = machine.GetRunner().GetPosition();
+        liveBlocks = ReadGuestBlocks (machine);
+        file       = io.files[kOldPath];
+
+        Assert::IsTrue (liveBlocks != middleBlocks);
+        Assert::IsTrue (std::equal (liveBlocks.begin(), liveBlocks.end(), file.begin() + kGuestFirstBlock * 512), L"the status call saved the writes");
+
+        hr = controller.GetSeeker().SeekToPosition (middle, result);
+        AssertSucceeded (hr, L"SeekToPosition to the middle");
+
+        Assert::IsTrue (ReadGuestBlocks (machine) == middleBlocks);
+        Assert::IsTrue (io.files[kOldPath] == file, L"the file after the rewind");
+
+        hr = controller.GetStepper().StepBack (result);
+        AssertSucceeded (hr, L"StepBack");
+        Assert::IsTrue  (io.files[kOldPath] == file, L"the file after a step back");
+
+        hr = controller.GetSeeker().SeekToPosition (liveEnd, result);
+        AssertSucceeded (hr, L"SeekToPosition to live");
+
+        Assert::IsTrue   (ReadGuestBlocks (machine) == liveBlocks);
+        CheckFileMatches (machine, io);
+    }
+
+
     //  A RUN THAT GOES ANOTHER WAY FROM THE PAST WRITES OTHER BLOCKS: the
     //  image and its file have them, keyframes from before the change load the
     //  blocks they had, and those after it load the new run's.
@@ -1080,7 +1136,7 @@ public:
 
 
     //  STEPPING BACK OVER THE INSTRUCTION THAT WROTE A BLOCK puts the block
-    //  back, and stepping forward again writes it.
+    //  back, with the later one in the file, and stepping forward again writes it.
     TEST_METHOD (History_SteppingAcrossAGuestsWrite)
     {
         FakeDiskFileIo     io;
@@ -1090,6 +1146,7 @@ public:
         uint64_t           written = 0;
         std::vector<Byte>  before;
         std::vector<Byte>  after;
+        std::vector<Byte>  file;
 
 
 
@@ -1113,13 +1170,18 @@ public:
         Assert::IsTrue (after != before, L"the guest wrote a block");
 
         written = machine.GetRunner().GetPosition();
+        CheckFileMatches (machine, io);
+        file = io.files[kOldPath];
 
         hr = controller.GetStepper().StepBack (result);
         AssertSucceeded (hr, L"StepBack");
 
         Assert::AreEqual (written - 1, machine.GetRunner().GetPosition());
         Assert::IsTrue   (ReadGuestBlocks (machine) == before, L"the block from before the write");
-        CheckFileMatches (machine, io);
+
+        hr = Target (machine).GetMedia().Flush();
+        AssertSucceeded (hr, L"Flush behind live");
+        Assert::IsTrue  (io.files[kOldPath] == file, L"the file has the block written");
 
         hr = controller.GetSeeker().StepForward (result);
         AssertSucceeded (hr, L"StepForward");
@@ -1666,6 +1728,28 @@ private:
 
         hr = controller.Start (settings);
         AssertSucceeded (hr, L"Start");
+    }
+
+
+    //  A status call at the end of the guest's loop.
+    static void AddStatusCall (TestMachine & machine)
+    {
+        constexpr Word  kLoopEnd   = 0x0831;
+        constexpr Word  kEntryAt   = 0x082B;
+        const Byte      kStatus[]  =
+        {
+            0xA9, 0x00,                                                 // 0831  LDA #$00
+            0x85, 0x42,                                                 // 0833  STA $42      status
+            0x20, machine.GetMemoryBus().ReadByte (kEntryAt), 0xC7,     // 0835  JSR the entry
+            0x4C, 0x00, 0x08,                                           // 0838  JMP $0800
+        };
+
+
+
+        for (size_t i = 0; i < sizeof (kStatus); i++)
+        {
+            machine.GetMemoryBus().WriteByte ((Word) (kLoopEnd + i), kStatus[i]);
+        }
     }
 
 

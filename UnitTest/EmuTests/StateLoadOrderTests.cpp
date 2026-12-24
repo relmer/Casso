@@ -4,6 +4,7 @@
 #include "Core/StateHash.h"
 #include "Core/TextEncoding.h"
 #include "Debugger/ExitRequest.h"
+#include "Debugger/Reverse/DivergenceGate.h"
 #include "Debugger/Reverse/ReverseCommand.h"
 #include "Debugger/Reverse/ReverseHost.h"
 #include "Devices/BlockDevice/BlockDeviceCatalog.h"
@@ -14,8 +15,10 @@
 #include "Devices/Disk/ISavedImageDrive.h"
 #include "Devices/Disk/PackedImage.h"
 #include "Devices/Disk/Store/DiskFlusher.h"
+#include "Devices/Floppy35/Sony35Drive.h"
 #include "EmuTests/FakeDiskFileIo.h"
 #include "EmuTests/TestMachine.h"
+#include "EmuTests/Woz35Builder.h"
 #include "Floppy35Tests/Sony35TestDrive.h"
 #include "Machines/Apple2/Common/NibbleFormat.h"
 #include "Machines/Apple2/Common/NibbleImageCodec.h"
@@ -274,6 +277,46 @@ public:
     }
 
 
+    //  From the menus, a yes to the question about the history comes before the
+    //  command.
+    TEST_METHOD (AYesBehindLiveSavesTheLiveDisksInALoadASwitchAndAPowerCycle)
+    {
+        for (WORD id : { IDM_FILE_LOAD_STATE, IDM_FILE_OPEN, IDM_MACHINE_POWERCYCLE })
+        {
+            Rig                rig;
+            std::vector<Byte>  state = rig.BuildState();
+            MachineStateError  error;
+            EmulatorCommand    command;
+
+
+
+            rig.StepBehindASavedWrite();
+
+            command.id      = id;
+            command.payload = (id == IDM_MACHINE_POWERCYCLE) ? EmulatorShell::kDiscardHistoryPayload : "";
+            rig.AnswerYes (command);
+
+            switch (id)
+            {
+                case IDM_FILE_LOAD_STATE:  AssertSucceeded (rig.Load (state, error), L"the state loads");                       break;
+                case IDM_FILE_OPEN:        AssertSucceeded (rig.shell->SaveBeforeSwitch (true), L"SaveBeforeSwitch");           break;
+                default:                   rig.shell->DispatchCpuCommand (command);                                             break;
+            }
+
+            AssertSucceeded (rig.GetStore().GetFlusher().FlushAll(), L"FlushAll");
+            Assert::IsTrue  (rig.file == rig.written, std::format (L"the file has the guest's write after command {}", id).c_str());
+        }
+    }
+
+
+    //  The commands the menus post, after a yes to the question about the
+    //  history. A 5.25-inch disk, a hard disk and a 3.5-inch disk each have a
+    //  write from after the machine's point in history.
+    TEST_METHOD (TheMenusStateLoadBehindLiveLeavesTheNewestWriteInEveryFile)     { CheckMenuCommandBehindLive (IDM_FILE_LOAD_STATE,   "C:\\States\\Saved.cassostate");       }
+    TEST_METHOD (TheMenusMachineSwitchBehindLiveLeavesTheNewestWriteInEveryFile) { CheckMenuCommandBehindLive (IDM_FILE_OPEN,         "Apple2c");                               }
+    TEST_METHOD (TheMenusPowerCycleBehindLiveLeavesTheNewestWriteInEveryFile)    { CheckMenuCommandBehindLive (IDM_MACHINE_POWERCYCLE, EmulatorShell::kDiscardHistoryPayload); }
+
+
     TEST_METHOD (APowerCycleThatDropsHistoryBehindLiveSavesTheLiveDisks)
     {
         Rig              rig;
@@ -314,10 +357,10 @@ public:
     {
         for (bool isFlushedBehindLive : { true, false })
         {
-            Rig                  rig     (true);
+            Rig                  rig     ({ MakeCard (kExtraSlot, kpszApple35CardDevice, kpszApple35DriveDevice, kExtraPath) }, std::vector<Byte> (Sony35TestDrive::kDiskBytes, Sony35TestDrive::kOldMark));
             std::vector<Byte>    state   = rig.BuildState();
             BlockDeviceMedia   * hard    = dynamic_cast<BlockDeviceMedia *> (&rig.GetHardDisk());
-            Sony35Drive        * floppy  = rig.shell->GetMachine().GetStorage().FindFloppy35 (kDrive35Slot, 0);
+            Sony35Drive        * floppy  = rig.shell->GetMachine().GetStorage().FindFloppy35 (kExtraSlot, 0);
             uint64_t             before  = 0;
             MachineStateError    error;
 
@@ -343,6 +386,7 @@ public:
             {
                 AssertSucceeded (hard->Flush(),   L"Flush behind live");
                 AssertSucceeded (floppy->Flush(), L"Flush behind live");
+                AssertLaterWritesInFiles (rig);
             }
 
             AssertSucceeded (rig.Load (state, error), L"the state loads");
@@ -352,6 +396,26 @@ public:
             AssertSucceeded (floppy->Flush(), L"Flush after the load");
             AssertLaterWritesInFiles (rig);
         }
+    }
+
+
+    //  Each disk has a write in its file from after the machine's point in
+    //  history.
+    TEST_METHOD (AStateThatLoadsBehindLiveLeavesTheLaterWriteInAProFileFile)
+    {
+        CheckLoadBehindLive ({ MakeCard (kExtraSlot, kpszProFileCardDevice, kpszProFile5Device, kExtraPath) }, std::vector<Byte> (kDiskBytes, 0x11));
+    }
+
+
+    TEST_METHOD (AStateThatLoadsBehindLiveLeavesTheLaterWriteInAUniDiskFile)
+    {
+        CheckLoadBehindLive ({ MakeCard (kExtraSlot, kpszLironCardDevice, kpszUniDisk35Device, kExtraPath) }, std::vector<Byte> (Sony35TestDrive::kDiskBytes, 0x11));
+    }
+
+
+    TEST_METHOD (AStateThatLoadsBehindLiveLeavesTheLaterWriteInAWozFile)
+    {
+        CheckLoadBehindLive ({ MakeCard (kExtraSlot, kpszApple35CardDevice, kpszApple35DriveDevice, kExtraPath) }, Woz35Builder::Build (std::vector<Byte> (Sony35TestDrive::kDiskBytes / 2, 0x11)));
     }
 
 
@@ -541,26 +605,46 @@ private:
     static constexpr int           kBudgetMb    = 16;
     static constexpr int           kFloppySlot  = 6;
     static constexpr int           kCardSlot    = 7;
-    static constexpr int           kDrive35Slot = 5;
+    static constexpr int           kExtraSlot   = 5;
     static constexpr Byte          kLaterMark   = 0x5A;
     static constexpr size_t        kDiskBytes   = 4096 * BlockDeviceMedia::kBlockBytes;
     static constexpr const char  * kFloppyPath  = "C:\\Disks\\Floppy.nib";
     static constexpr const char  * kFloppy2Path = "C:\\Disks\\Floppy 2.nib";
     static constexpr const char  * kHardPath    = "C:\\Disks\\Hard Disk.hdv";
-    static constexpr const char  * kDrive35Path = "C:\\Disks\\Floppy 35.po";
+    static constexpr const char  * kExtraPath   = "C:\\Disks\\Extra.img";
 
 
     //  Every whole-file write fails while isFull, as with a full drive.
+    //  A file's time is later after each write.
     struct FullDiskFileIo : public FakeDiskFileIo
     {
-        bool  isFull = false;
+        bool     isFull = false;
+        int64_t  time   = 1;
 
 
 
         HRESULT WriteAllBytes (const std::string & path, const std::vector<Byte> & bytes) override
         {
+            HRESULT  hr = S_OK;
+
+
+
             failNextWrite = isFull;
-            return FakeDiskFileIo::WriteAllBytes (path, bytes);
+            hr            = FakeDiskFileIo::WriteAllBytes (path, bytes);
+
+            stamps[path].modifiedUnix = ++time;
+            return hr;
+        }
+
+
+        HRESULT WriteAt (const std::string & path, uint64_t offset, std::span<const Byte> bytes) override
+        {
+            HRESULT  hr = FakeDiskFileIo::WriteAt (path, offset, bytes);
+
+
+
+            stamps[path].modifiedUnix = ++time;
+            return hr;
         }
     };
 
@@ -586,11 +670,41 @@ private:
     };
 
 
+    //  A shell whose menu commands use no file but the disks'.
+    struct MenuShell : public ExitShell
+    {
+        //  A state for the load command, in place of a state file.
+        std::vector<Byte>  state;
+        HRESULT            hrCommand = E_PENDING;
+
+
+
+        void LoadMachineState (const std::filesystem::path &) override
+        {
+            MachineStateError               error;
+            std::vector<MachineCardChange>  changes;
+
+
+
+            hrCommand = LoadMachineStateBytes (state, error, changes);
+        }
+
+
+        //  The saves a switch makes before it replaces the machine. The rest
+        //  reads the machine's config from a file.
+        HRESULT SwitchMachine (const std::wstring &) override
+        {
+            hrCommand = SaveBeforeSwitch (true);
+            return hrCommand;
+        }
+    };
+
+
     //  A shell with an Enhanced //e, two 5.25-inch disks mounted from bytes in
-    //  slot 6 and a hard disk in slot 7, and on request a 3.5-inch disk in slot
-    //  5. A save of the disk in drive 1 goes to `file`, and a save to fullPath
-    //  fails. A file dialog at exit is canceled, and its disk's path is in
-    //  `fileDialogs`. The text of each box is in `reports`.
+    //  slot 6 and a hard disk in slot 7, and any extra cards, whose disk is
+    //  extraFile. A save of the disk in drive 1 goes to `file`, and a save to
+    //  fullPath fails. A file dialog at exit is canceled, and its disk's path is
+    //  in `fileDialogs`. The text of each box is in `reports`.
     struct Rig
     {
         std::vector<std::string>        fileDialogs;
@@ -599,13 +713,17 @@ private:
         std::vector<Byte>               file     = BuildNibbleImage();
         std::vector<Byte>               written;
         std::string                     fullPath;
-        std::unique_ptr<ExitShell>      shell    = std::make_unique<ExitShell>();
+        std::function<void()>           onWrite;    // with the writes to the 5.25-inch disks
+        std::unique_ptr<ExitShell>      shell;
         MachineBuildServices            services;
         MachineBuilder                  builder  { shell->GetMachine(), services };
 
 
 
-        explicit Rig (bool hasFloppy35 = false)
+        explicit Rig (const std::vector<SlotConfig>  & extraCards = {},
+                      const std::vector<Byte>        & extraFile  = {},
+                      std::unique_ptr<ExitShell>       rigShell   = std::make_unique<ExitShell>()) :
+            shell (std::move (rigShell))
         {
             MachineHost    & machine = shell->GetMachine();
             MachineConfig    config;
@@ -616,13 +734,11 @@ private:
             io.files[kHardPath]  = std::vector<Byte> (kDiskBytes, 0x11);
             io.stamps[kHardPath] = FileStamp { kDiskBytes, 1 };
 
-            LoadConfig (config, kHardPath);
+            io.files[kExtraPath]  = extraFile;
+            io.stamps[kExtraPath] = FileStamp { extraFile.size(), 1 };
 
-            if (hasFloppy35)
-            {
-                Sony35TestDrive::AddFile (io, kDrive35Path, Sony35TestDrive::kOldMark);
-                config.slots.push_back (MakeCard (kDrive35Slot, kpszApple35CardDevice, kpszApple35DriveDevice, kDrive35Path));
-            }
+            LoadConfig (config, kHardPath);
+            config.slots.insert (config.slots.end(), extraCards.begin(), extraCards.end());
 
             machine.GetStorage().SetBlockMediaFileIo (&io);
             machine.SetPrng               (std::make_unique<Prng> (TestMachine::kSeed));
@@ -774,6 +890,22 @@ private:
         void StepBehindASavedWrite() { StepBehindAWrite (true); }
 
 
+        //  What the queue has ahead of the command after a yes.
+        void AnswerYes (const EmulatorCommand & command)
+        {
+            EmulatorCommand  cut;
+
+
+
+            cut.id = IDM_DEBUG_DIVERGE;
+
+            if (DivergenceGate::IsCutFirst (command.id, command.payload))
+            {
+                shell->DispatchCpuCommand (cut);
+            }
+        }
+
+
         //  The end of the CPU thread, then the last save of the disks.
         void EndHistory()
         {
@@ -818,6 +950,11 @@ private:
                 DiskImage  * image = GetStore().GetImage (kFloppySlot, drive);
 
                 image->WriteBit (0, 0, (uint8_t) (image->ReadBit (0, 0) ^ 1));
+            }
+
+            if (onWrite)
+            {
+                onWrite();
             }
 
             AssertSucceeded (GetStore().GetImage (kFloppySlot, 0)->Serialize (written), L"Serialize");
@@ -931,6 +1068,120 @@ private:
     }
 
 
+    //  A flush behind live, as when a drive's motor stops, and then the load.
+    static void CheckLoadBehindLive (const std::vector<SlotConfig> & cards, const std::vector<Byte> & extraFile)
+    {
+        Rig                                        rig     (cards, extraFile);
+        std::vector<Byte>                          state   = rig.BuildState();
+        MachineStorage                           & storage = rig.shell->GetMachine().GetStorage();
+        std::vector<MachineStorage::UnsavedImage>  unsaved;
+        std::vector<Byte>                          hard;
+        std::vector<Byte>                          extra;
+        MachineStateError                          error;
+
+
+
+        rig.onWrite = [&]
+        {
+            storage.VisitImageDrives ([] (ISavedImageDrive & drive, bool isHardDisk, int slot, int index)
+            {
+                std::vector<Byte>  block (BlockDeviceMedia::kBlockBytes, 0x22);
+
+
+
+                (void) index;
+
+                if (isHardDisk && drive.HasImage())
+                {
+                    AssertSucceeded (dynamic_cast<BlockDeviceMedia &> (drive).WriteBlock (0, block), L"WriteBlock");
+                }
+                else if (drive.HasImage())
+                {
+                    Assert::AreEqual (kExtraSlot, slot);
+                    Sony35TestDrive::WriteTrack (dynamic_cast<Sony35Drive &> (drive), 0x22);
+                }
+            });
+
+            AssertSucceeded (storage.FlushImages (ImageFlush::Whole, unsaved), L"FlushImages");
+
+            hard  = rig.io.files.at (kHardPath);
+            extra = rig.io.files.at (kExtraPath);
+            Assert::IsFalse (extra == extraFile, L"the write is in the file");
+        };
+
+        rig.StepBehindASavedWrite();
+
+        AssertSucceeded (storage.FlushImages (ImageFlush::Whole, unsaved), L"FlushImages behind live");
+        Assert::IsTrue  (rig.io.files.at (kHardPath)  == hard,  L"the hard disk's file after the flush");
+        Assert::IsTrue  (rig.io.files.at (kExtraPath) == extra, L"the other disk's file after the flush");
+
+        AssertSucceeded (rig.Load (state, error), L"the state loads");
+        Assert::IsFalse (rig.IsBehindLive());
+        Assert::IsTrue  (rig.io.files.at (kHardPath)  == hard,  L"the hard disk's file after the load");
+        Assert::IsTrue  (rig.io.files.at (kExtraPath) == extra, L"the other disk's file after the load");
+    }
+
+
+    //  The hard disk's and 3.5-inch disk's writes are flushed before the step
+    //  back, or are in no file until the command.
+    static void CheckMenuCommandBehindLive (WORD id, const std::string & payload)
+    {
+        for (bool isFlushed : { true, false })
+        {
+            std::unique_ptr<MenuShell>    menuShell = std::make_unique<MenuShell>();
+            MenuShell                   & shell     = *menuShell;
+            Rig                           rig       ({ MakeCard (kExtraSlot, kpszApple35CardDevice, kpszApple35DriveDevice, kExtraPath) },
+                                                     std::vector<Byte> (Sony35TestDrive::kDiskBytes, Sony35TestDrive::kOldMark),
+                                                     std::move (menuShell));
+            BlockDeviceMedia            * hard      = dynamic_cast<BlockDeviceMedia *> (&rig.GetHardDisk());
+            Sony35Drive                 * floppy    = rig.shell->GetMachine().GetStorage().FindFloppy35 (kExtraSlot, 0);
+            EmulatorCommand               command;
+
+
+
+            Assert::IsNotNull (hard);
+            Assert::IsNotNull (floppy);
+
+            shell.state = rig.BuildState();
+
+            rig.onWrite = [&]
+            {
+                AssertSucceeded (hard->WriteBlock (0, std::vector<Byte> (BlockDeviceMedia::kBlockBytes, kLaterMark)), L"WriteBlock");
+                Sony35TestDrive::WriteTrack (*floppy, kLaterMark, false);
+
+                if (isFlushed)
+                {
+                    AssertSucceeded (hard->Flush(),   L"Flush");
+                    AssertSucceeded (floppy->Flush(), L"Flush");
+                    AssertLaterWritesInFiles (rig);
+                }
+            };
+
+            rig.StepBehindASavedWrite();
+
+            command.id      = id;
+            command.payload = payload;
+            rig.AnswerYes (command);
+            shell.DispatchCpuCommand (command);
+
+            Assert::IsFalse (rig.IsBehindLive());
+            Assert::IsTrue  (rig.file == rig.written, L"the 5.25-inch disk's file has the later write");
+
+            if (id != IDM_MACHINE_POWERCYCLE)
+            {
+                AssertSucceeded (shell.hrCommand, L"the command");
+                AssertLaterWritesInFiles (rig);
+            }
+
+            AssertSucceeded (rig.GetStore().GetFlusher().FlushAll(), L"FlushAll after the command");
+            AssertSucceeded (hard->Flush(),   L"Flush after the command");
+            AssertSucceeded (floppy->Flush(), L"Flush after the command");
+            Assert::IsTrue  (rig.file == rig.written, L"the 5.25-inch disk's file after a flush");
+            AssertLaterWritesInFiles (rig);
+        }
+    }
+
+
     static void AssertDeclined (Rig & rig, const MachineStateContents & contents, const char * label)
     {
         rig.StepBehindASavedWrite();
@@ -955,7 +1206,7 @@ private:
     static void AssertLaterWritesInFiles (const Rig & rig)
     {
         Assert::AreEqual (kLaterMark, rig.io.files.at (kHardPath)[0],    L"the hard disk's file has the later write");
-        Assert::AreEqual (kLaterMark, rig.io.files.at (kDrive35Path)[0], L"the 3.5-inch disk's file has the later write");
+        Assert::AreEqual (kLaterMark, rig.io.files.at (kExtraPath)[0], L"the 3.5-inch disk's file has the later write");
     }
 
 

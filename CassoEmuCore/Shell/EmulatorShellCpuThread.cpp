@@ -264,8 +264,8 @@ void EmulatorShell::DispatchCpuCommand (const EmulatorCommand & cmd)
     // question never put. The history after this point is dropped first, as
     // a yes to the question drops it, so the journal matches the machine. A
     // state load drops it only after the state's checks pass, so a declined
-    // load changes nothing.
-    if (!isDiscard && !isStateLoad && DivergenceGate::IsStateChangingCommand (cmd.id) && m_debugger->GetHistory().IsBehindLive())
+    // load changes nothing, and a machine switch only after its disks are saved.
+    if (DivergenceGate::IsCutFirst (cmd.id, cmd.payload) && m_debugger->GetHistory().IsBehindLive())
     {
         m_debugger->DivergeHistory();
     }

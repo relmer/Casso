@@ -49,6 +49,20 @@ public:
     }
 
 
+    TEST_METHOD (ACommandThatSavesTheLiveDisksHasNoCutFirst)
+    {
+        Assert::IsFalse (DivergenceGate::IsCutFirst (IDM_FILE_LOAD_STATE,    "C:\\States\\Saved.cassostate"));
+        Assert::IsFalse (DivergenceGate::IsCutFirst (IDM_FILE_OPEN,          "Apple2e"));
+        Assert::IsFalse (DivergenceGate::IsCutFirst (IDM_MACHINE_POWERCYCLE, "discardhistory escape"));
+
+        Assert::IsTrue  (DivergenceGate::IsCutFirst (IDM_MACHINE_POWERCYCLE, ""));
+        Assert::IsTrue  (DivergenceGate::IsCutFirst (IDM_MACHINE_RESET,      ""));
+        Assert::IsTrue  (DivergenceGate::IsCutFirst (IDM_DISK_EJECT1,        ""));
+        Assert::IsTrue  (DivergenceGate::IsCutFirst (IDM_FLOPPY35_EJECT,     ""));
+        Assert::IsFalse (DivergenceGate::IsCutFirst (IDM_DEBUG_VIEW,         ""));
+    }
+
+
     //  A paste types into the emulated machine as keys do, so behind live it
     //  is held as keys are, rather than asked about as a command.
     TEST_METHOD (APasteIsHeldAsKeysAre)

@@ -432,6 +432,7 @@ void BlockDeviceMedia::MoveToRetained (uint64_t retiredAt)
     kept.packed       = std::move (m_packed);
     kept.isUnsaved    = m_isUnsaved;
     kept.hasNewWrites = m_hasNewWrites;
+    kept.reason       = m_reason;
 
     m_retained.push_back (std::move (kept));
 
@@ -467,7 +468,7 @@ void BlockDeviceMedia::MoveToRetained (uint64_t retiredAt)
 //
 //  Media that was only in memory was replaced by the user's choice. If the
 //  machine goes on from before the attach, ReturnToFile runs for it, and a
-//  failure is reported again.
+//  failure is reported again. Media from KeepInMemory stays in memory then.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -494,7 +495,7 @@ HRESULT BlockDeviceMedia::CommitRetain()
 
     m_retained.back().source     = std::make_unique<MemoryBlockSource> (std::move (blocks));
     m_retained.back().isInMemory = true;
-    m_retained.back().isUnsaved  = false;
+    m_retained.back().isUnsaved  = m_retained.back().isUnsaved && m_retained.back().reason == ImageMoveReason::TemporaryMachine;
     m_retained.back().written.clear();
 
 Error:
@@ -559,6 +560,7 @@ HRESULT BlockDeviceMedia::SeatRetained (const std::string & path)
         outgoing.packed       = std::move (m_packed);
         outgoing.isUnsaved    = m_isUnsaved;
         outgoing.hasNewWrites = m_hasNewWrites;
+        outgoing.reason       = m_reason;
 
         m_retained.push_back (std::move (outgoing));
     }
@@ -572,6 +574,7 @@ HRESULT BlockDeviceMedia::SeatRetained (const std::string & path)
     m_isInMemoryCopy = seat.isInMemory;
     m_isUnsaved      = seat.isUnsaved;
     m_hasNewWrites   = seat.hasNewWrites;
+    m_reason         = seat.reason;
     m_attachedAt     = seat.attachedAt;
     m_retiredAt      = seat.retiredAt;
     m_history        = std::move (seat.history);
@@ -945,6 +948,7 @@ Error:
     {
         m_isUnsaved    = true;
         m_hasNewWrites = true;
+        m_reason       = GetReasonInMemory (hr);
     }
 
     return hr;
@@ -1249,11 +1253,14 @@ Error:
 
 HRESULT BlockDeviceMedia::Flush()
 {
-    HRESULT  hr      = (m_source != nullptr) ? m_source->Flush() : S_OK;
+    HRESULT  hr      = S_OK;
     HRESULT  hrAgain = S_OK;
 
 
 
+    BAIL_OUT_IF (IsFlushHeld() || m_source == nullptr, S_OK);
+
+    hr               = m_source->Flush();
     m_hasFlushFailed = FAILED (hr) && hr != HRESULT_FROM_WIN32 (ERROR_FILE_INVALID);
 
     if (m_hasFlushFailed)
@@ -1262,6 +1269,7 @@ HRESULT BlockDeviceMedia::Flush()
         IGNORE_RETURN_VALUE (hrAgain, S_OK);
     }
 
+Error:
     return hr;
 }
 

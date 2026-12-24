@@ -61,10 +61,14 @@ public:
     //  Reverse execution keeps guest writes in memory while it records, and a
     //  replay re-runs a past the host already saw. The store's components
     //  check these before writing a file or taking up a changed one.
-    void                      SetFlushHold            (bool isHeld)      { m_isFlushHeld = isHeld; }
-    bool                      IsFlushHeld             () const           { return m_isFlushHeld; }
+    void                      SetFlushHold            (bool isHeld)      { *m_isFlushHeld = isHeld; }
+    bool                      IsFlushHeld             () const           { return *m_isFlushHeld; }
     void                      SetReplaying            (bool isReplaying) { m_isReplaying = isReplaying; }
     bool                      IsReplaying             () const           { return m_isReplaying; }
+
+    //  The same flag, for the hard disk and 3.5-inch drives, which can be
+    //  destroyed after the store.
+    std::shared_ptr<const bool>  GetFlushHold         () const           { return m_isFlushHeld; }
 
     //  Called after a disk is mounted, ejected, swapped for a changed file, or
     //  has its write protection changed in its file, except during a replay.
@@ -88,7 +92,7 @@ private:
     uint64_t                 m_lastMediaId      = 0;
     uint64_t                 m_statusGeneration = 1;
     std::function<void ()>   m_mediaChangeListener;
-    bool                     m_isFlushHeld      = false;
+    std::shared_ptr<bool>    m_isFlushHeld      = std::make_shared<bool> (false);
     bool                     m_isReplaying      = false;
     ThreadOwnership          m_ownership;
 

@@ -1357,6 +1357,7 @@
     <ClCompile Include="EmuTests\DiskFlushHoldTests.cpp" />
     <ClCompile Include="EmuTests\DiskResetRemountHoldTests.cpp" />
     <ClCompile Include="EmuTests\MachineStateImageTests.cpp" />
+    <ClCompile Include="EmuTests\RewoundDiskTests.cpp" />
     <ClCompile Include="EmuTests\ImageChangeMonitorTests.cpp" />
     <ClCompile Include="EmuTests\LostImageQueueTests.cpp" />
     <ClCompile Include="EmuTests\PeripheralSettingsTests.cpp" />

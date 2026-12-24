@@ -84,16 +84,19 @@ Error:
 //
 //  A slot with the running copy's card takes its whole entry, since a card
 //  added for the image can be one the model's catalog doesn't list, whose
-//  firmware the config loader doesn't find.
+//  firmware the config loader doesn't find. A state has whole disk images, so
+//  the files of its disks aren't attached.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void TemporaryMachine::CompleteRebuild (
     const MachineConfig  & running,
     const std::string    & settingsCards,
+    bool                   isStateLoad,
     MachineConfig        & ioConfig)
 {
     std::string  runningCards = MachineCards::Write (running);
+    std::string  removedCards = isStateLoad ? MachineCards::Write (ioConfig) : settingsCards;
 
 
 
@@ -101,11 +104,11 @@ void TemporaryMachine::CompleteRebuild (
     ioConfig.bootSlot    = running.bootSlot;
     ioConfig.savedCards  = settingsCards;
 
-    RemoveImages (settingsCards, runningCards, ioConfig.ports);
+    RemoveImages (removedCards, runningCards, ioConfig.ports);
 
     for (SlotConfig & slot : ioConfig.slots)
     {
-        RemoveImages (settingsCards, runningCards, slot.ports);
+        RemoveImages (removedCards, runningCards, slot.ports);
 
         for (const SlotConfig & entry : running.slots)
         {

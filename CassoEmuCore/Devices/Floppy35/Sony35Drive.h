@@ -81,9 +81,11 @@ public:
     //  called.
     HRESULT  Flush  () override;
 
-    //  Called with the disk's path, its new file, and whether the disk stays
-    //  in the drive.
-    using MoveListener = std::function<void (const std::string & path, const std::string & newPath, bool isInDrive)>;
+    void     SetFlushHold (std::shared_ptr<const bool> isHeld) override { m_isFlushHeld = std::move (isHeld); }
+
+    //  Called with the disk's path, its new file, why it was moved, and
+    //  whether the disk stays in the drive.
+    using MoveListener = std::function<void (const std::string & path, const std::string & newPath, ImageMoveReason reason, bool isInDrive)>;
 
     void     SetMoveListener (MoveListener listener) { m_onMove = std::move (listener); }
 
@@ -180,13 +182,14 @@ public:
     void     CommitRestore     () override;
     HRESULT  MountSaved        (const SavedImage & saved, std::shared_ptr<const std::vector<Byte>> content) override;
     HRESULT  ReturnSavedToFile (IDiskFileIo & fileIo, const WriteProtectInfo & hostProtect, bool hasUnflushedWrites) override;
+    void     KeepInMemory      (IDiskFileIo & fileIo) override;
     HRESULT  SaveBesideFile    (IDiskFileIo & fileIo, std::string & outNewPath) override;
     HRESULT  SaveToFile        (IDiskFileIo & fileIo, const std::string & path, std::wstring & outError) override;
     bool     HasChangedOnHost  () override       { return HasDisk() && !m_disk->IsInMemory() && m_disk->HasChangedOnHost(); }
     bool     IsWhole           () const override { return true; }
     bool     HasPendingWrites  () const override { return HasDisk() && !m_disk->IsInMemory() && (!m_dirty.empty() || m_disk->HasPendingWrites()); }
     bool     HasFlushFailed    () const override { return m_hasFailed && HasPendingWrites(); }
-    HRESULT  FlushOrSaveBeside (IDiskFileIo & fileIo, ImageFlush flush, std::string & outNewPath) override;
+    HRESULT  FlushOrSaveBeside (IDiskFileIo & fileIo, ImageFlush flush, std::string & outNewPath, ImageMoveReason & outReason) override;
     HRESULT  MoveToMemory      (IDiskFileIo & fileIo) override;
 
 private:
@@ -218,6 +221,7 @@ private:
     //  Puts the tracks written since the last flush on the disk, and writes
     //  the disk to its file.
     HRESULT              PutTracks    ();
+    bool                 IsFlushHeld  () const { return m_isFlushHeld != nullptr && *m_isFlushHeld; }
 
     //  Takes the disk out of the drive after FlushOrSaveBeside.
     HRESULT              RemoveDisk   ();
@@ -225,7 +229,7 @@ private:
     //  Whether the disk is in memory with contents that `flush` saves to a new
     //  file.
     bool                 IsFlushedToNewFile (ImageFlush flush) const;
-    void                 SetUnsaved         (bool hasNewWrites);
+    void                 SetUnsaved         (bool hasNewWrites, ImageMoveReason reason);
     void                 ClearUnsaved       ();
 
     std::optional<uint64_t>  GetHistoryPosition () const;
@@ -275,14 +279,17 @@ private:
     std::map<int, std::vector<Byte>>            m_tracks;
     std::set<int>                               m_dirty;
     PositionSource                              m_getPosition;
+    std::shared_ptr<const bool>                 m_isFlushHeld;
     Sony35DiskHistory                           m_history;
     bool                                        m_hasFailed    = false;    // the last flush, with the file the same
     bool                                        m_isReplayCopy = false;    // the drive of a replay on a second machine
     uint64_t                                    m_mediaId      = kEmptyMediaId;
     uint64_t                                    m_nextMediaId  = kEmptyMediaId + 1;
     uint64_t                                    m_offFileId    = kNoMediaId;   // the disk in memory whose file changed or didn't open
+    std::set<uint64_t>                          m_keptIds;                     // the disks KeepInMemory was called for, in the drive and in the history
     uint64_t                                    m_unsavedId    = kNoMediaId;   // the disk in memory whose contents can be in no file
     bool                                        m_hasNewWrites = false;        // whether the guest wrote to that disk since it was on a file
+    ImageMoveReason                             m_reason       = ImageMoveReason::FileChanged;   // why that disk is in memory
     uint64_t                                    m_insertedAt   = 0;
     uint64_t                                    m_ejectedAt    = Sony35DiskHistory::kLatest;
     std::shared_ptr<HostFileVersions>           m_fileVersions = std::make_shared<HostFileVersions>();

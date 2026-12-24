@@ -59,7 +59,7 @@ public:
         rebuilt.bootSlot              = 0;
         rebuilt.slots[1].firmwarePath = std::string();
 
-        TemporaryMachine::CompleteRebuild (running, MachineCards::Write (saved), rebuilt);
+        TemporaryMachine::CompleteRebuild (running, MachineCards::Write (saved), false, rebuilt);
 
         Assert::IsTrue   (rebuilt.isTemporary);
         Assert::AreEqual (kImageSlot, rebuilt.bootSlot);
@@ -110,11 +110,34 @@ public:
         rebuilt      = settings;
         rebuilt.slots[1].ports.push_back (added);
 
-        TemporaryMachine::CompleteRebuild (running, MachineCards::Write (settings), rebuilt);
+        TemporaryMachine::CompleteRebuild (running, MachineCards::Write (settings), false, rebuilt);
 
         Assert::AreEqual (std::string(), rebuilt.slots[1].ports[0].image);
         Assert::AreEqual (added.image,   rebuilt.slots[1].ports[1].image);
         Assert::AreEqual (std::string(), rebuilt.ports[0].chain[0].image);
+    }
+
+
+    //  A state with a disk that neither the saved machine nor the running copy
+    //  has. The copy's image from its launch is attached.
+    TEST_METHOD (ARebuildForAStateAttachesOnlyTheRunningImages)
+    {
+        MachineConfig  saved   = MakeSaved();
+        MachineConfig  running = MakeRunning (saved);
+        MachineConfig  rebuilt = running;
+        PortConfig     added;
+
+
+
+        added.device = kpszHd20scDevice;
+        added.image  = "C:\\Disks\\State.hdv";
+        rebuilt.slots[2].ports.push_back (added);
+
+        TemporaryMachine::CompleteRebuild (running, MachineCards::Write (saved), true, rebuilt);
+
+        Assert::IsTrue   (rebuilt.isTemporary);
+        Assert::AreEqual (std::string (kLaunched), rebuilt.slots[1].ports[0].image);
+        Assert::AreEqual (std::string(), rebuilt.slots[2].ports[1].image);
     }
 
 

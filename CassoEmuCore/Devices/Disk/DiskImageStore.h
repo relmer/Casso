@@ -112,6 +112,7 @@ public:
     //  its file.
     void                        SetFlushHold              (bool isHeld);
     bool                        IsFlushHeld               () const;
+    std::shared_ptr<const bool> GetFlushHold              () const;
     bool                        HasUnsavedWrites          () const;
     int                         CountUnsavedDisks         () const;
     HRESULT                     CommitHeldWrites          ();
