@@ -424,6 +424,8 @@ bool InspectorRequestQueue::TryApply (uint64_t id, const InspectorRequest & requ
 
                 outReply.applyOutcome = save.isPreservedCopy ? ApplyOutcome::AppliedToPreservedCopy : ApplyOutcome::Applied;
                 outReply.savedPath    = save.path;
+
+                source.OnDiskEdited();
             }
         }
 
@@ -567,6 +569,8 @@ void InspectorRequestQueue::AnswerStamp (const InspectorRequest & request, IInsp
 
     inOutReply.reason.clear();
     inOutReply.savedPath = save.path;
+
+    source.OnDiskEdited();
 
 Error:
     return;

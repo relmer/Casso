@@ -188,8 +188,6 @@ const DiskImage * ShellInspectorHost::GetImage (int drive, InspectorDiskIdentity
 {
     DiskImageStore &  store      = m_machine.GetDiskStore();
     const DiskImage * image      = nullptr;
-    std::error_code   error;
-    DWORD             attributes = INVALID_FILE_ATTRIBUTES;
     uint64_t          mediaId    = 0;
     int               slot       = GetBaySlot  (drive);
     int               port       = GetBayDrive (drive);
@@ -205,18 +203,39 @@ const DiskImage * ShellInspectorHost::GetImage (int drive, InspectorDiskIdentity
 
         if (identity.mediaId != mediaId)
         {
-            identity.mediaId    = mediaId;
-            identity.fileName   = store.GetSourcePath (slot, port);
-            identity.fileSize   = std::filesystem::file_size (std::filesystem::path (identity.fileName), error);
-            identity.fileSize   = error ? 0 : identity.fileSize;
-            attributes          = GetFileAttributesW (std::filesystem::path (identity.fileName).c_str());
-            identity.isReadOnly = attributes != INVALID_FILE_ATTRIBUTES && (attributes & FILE_ATTRIBUTE_READONLY) != 0;
+            identity.mediaId  = mediaId;
+            identity.fileName = store.GetSourcePath (slot, port);
+
+            ReadFileFacts (identity);
         }
 
         outIdentity = identity;
     }
 
     return image;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ShellInspectorHost::ReadFileFacts
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void ShellInspectorHost::ReadFileFacts (InspectorDiskIdentity & inOutIdentity) const
+{
+    std::filesystem::path  path       = inOutIdentity.fileName;
+    std::error_code        error;
+    uint64_t               size       = std::filesystem::file_size (path, error);
+    DWORD                  attributes = GetFileAttributesW (path.c_str());
+
+
+
+    inOutIdentity.fileSize   = error ? 0 : size;
+    inOutIdentity.isReadOnly = attributes != INVALID_FILE_ATTRIBUTES && (attributes & FILE_ATTRIBUTE_READONLY) != 0;
 }
 
 
@@ -352,6 +371,24 @@ InspectorSaveResult ShellInspectorHost::SaveDrive (int drive)
 void ShellInspectorHost::SetMachinePaused (bool isPaused)
 {
     m_cpuManager.SetPaused (isPaused);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ShellInspectorHost::OnDiskEdited
+//
+//  The change isn't made by the guest, so a replay has it only from a
+//  keyframe taken now.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void ShellInspectorHost::OnDiskEdited()
+{
+    m_machine.GetDiskStore().NotifyMediaChanged();
 }
 
 

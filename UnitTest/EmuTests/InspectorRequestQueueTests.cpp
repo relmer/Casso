@@ -2,6 +2,7 @@
 
 #include "../EhmTestHelper.h"
 #include "Devices/Disk/DiskImage.h"
+#include "Devices/Disk/Stamp/FormatStamp.h"
 #include "Machines/Apple2/Common/NibbleFormat.h"
 #include "Machines/Apple2/Common/Nibblizer.h"
 #include "Shell/InspectorRequestQueue.h"
@@ -165,6 +166,7 @@ public:
         InspectorDriveMotion              motion;
         InspectorSaveResult               saveResult   { S_OK, "fake.dsk", false, L"" };
         int                               saves        = 0;
+        int                               edits        = 0;
         vector<bool>                      pauses;
         size_t                            pausesAtSave = 0;
         std::shared_ptr<const TrackCopy>  atSave;
@@ -172,6 +174,7 @@ public:
         DiskImage *           GetImageForEdit  (int drive) override         { return (hasDisk && drive == 0) ? &image : nullptr; }
         InspectorDriveMotion  GetMotion        (int drive) override         { (void) drive; return motion; }
         void                  SetMachinePaused (bool isPaused) override     { pauses.push_back (isPaused); }
+        void                  OnDiskEdited     () override                  { edits++; }
 
         //  The record as the save finds it, and how many times the machine was
         //  run or paused before it.
@@ -264,6 +267,36 @@ public:
         Assert::IsTrue (reply.applyOutcome == ApplyOutcome::Applied, reply.reason.c_str());
         Assert::IsTrue (TrackCopy::MakeFromImage (source.image, slot)->bits == reply.after[0]->bits);
         Assert::AreEqual (2, source.saves);
+        Assert::AreEqual (2, source.edits, L"the edit and the undo are both in the history");
+    }
+
+
+
+    TEST_METHOD (AStampIsAnEditOfTheDisk)
+    {
+        EditSource             source;
+        InspectorRequestQueue  queue;
+        InspectorRequest       request;
+        InspectorReply         reply;
+
+
+
+        MakeSource (source);
+
+        request.kind    = InspectorRequestKind::Stamp;
+        request.mediaId = 42;
+        request.stamp   = std::make_shared<FormatStamp>();
+
+        queue.Post (request);
+        reply = DrainOne (queue, source);
+        Assert::IsTrue   (reply.reason.empty(), reply.reason.c_str());
+        Assert::AreEqual (1, source.edits);
+
+        source.saveResult = { E_ACCESSDENIED, "fake.dsk", false, L"Access is denied." };
+        queue.Post (request);
+        reply = DrainOne (queue, source);
+        Assert::IsFalse  (reply.reason.empty());
+        Assert::AreEqual (1, source.edits, L"the stamp that wasn't saved is not one");
     }
 
 
@@ -287,6 +320,7 @@ public:
         Assert::IsTrue (reply.applyOutcome == ApplyOutcome::NotApplied);
         Assert::IsTrue (reply.reason.starts_with (L"Not saved: the file could not be written"), reply.reason.c_str());
         Assert::IsTrue (TrackCopy::MakeFromImage (source.image, before->slot)->bits == before->bits, L"the drive has the record as it was");
+        Assert::AreEqual (0, source.edits);
     }
 
 

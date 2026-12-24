@@ -4679,6 +4679,10 @@ either again.
   checked against it. When they differ, the history MUST be cut at the last
   keyframe that matched, under the rules of FR-472, and no disk's newer file
   MUST be written.
+- **FR-476**: An edit, an undo, a redo or a format stamp that the disk
+  inspector saves while the machine is live MUST be a change to the drives in
+  the history, as an insert is. Going back past it and then forward again, or
+  going live, MUST have the edit in the drive and in the file.
 
 ### Key Entities
 
