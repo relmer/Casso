@@ -244,7 +244,7 @@ bool DxuiDialogController::PressAccessKey (WPARAM vk)
 
     for (const auto & [key, control] : m_accessKeys)
     {
-        if (target == nullptr && key == vk && control->IsVisible() && control->IsEnabled())
+        if (target == nullptr && key == vk && control != nullptr && control->IsVisible() && control->IsEnabled())
         {
             target = control;
         }
