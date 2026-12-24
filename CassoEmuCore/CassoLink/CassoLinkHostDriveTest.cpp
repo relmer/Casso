@@ -284,7 +284,8 @@ HRESULT CassoLinkHost::ReadDriveTestReplies (const DriveTestReplyFn & reply, Cas
                || packet.command == CassoLinkCodec::kDriveTestScanReading
                || packet.command == CassoLinkCodec::kStepTestStepReading
                || packet.command == CassoLinkCodec::kStepTestAlignReading
-               || packet.command == CassoLinkCodec::kDiskScanTrack;
+               || packet.command == CassoLinkCodec::kDiskScanTrack
+               || packet.command == CassoLinkCodec::kDriveTestPage;
         CBREx (isReply, HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));
 
         isSpeed = packet.command == CassoLinkCodec::kDriveTestSpeedReading;

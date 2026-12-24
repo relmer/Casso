@@ -223,7 +223,7 @@ are the new spec's. T053 and T054 run after Phase 20.
 
 ## Phase 19: US11, read-only scan and recovery (P4)
 
-- [ ] T113 [US11] In `DiskScan.s`, add `CMDDSREAD`: read every sector once, then retry the failed ones, with no write (FR-053)
+- [X] T113 [US11] In `DiskScan.s`, add `CMDDSREAD`: read every sector once, then retry the failed ones, with no write (FR-053)
 - [ ] T114 [P] [US11] Add `SectorRecovery` per R20 in `CassoEmuCore/CassoLink/Diagnostics/SectorRecovery.h` and `.cpp` (FR-054)
 - [ ] T115 [US11] Add `DiskRecoveryScan`, which runs the sector reads, then captures failed tracks at three offsets through the capture module, and saves a `.dsk` or `.po` (FR-055)
 - [ ] T116 [US11] Add the scan page: the sector map with four classes, Stop, and Save image
