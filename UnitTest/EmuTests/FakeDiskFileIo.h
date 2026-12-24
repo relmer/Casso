@@ -74,6 +74,9 @@ public:
     //  second process.
     bool         mutateStampOnNextStat = false;
 
+    //  Each WriteAt changes the file's time, as on a real file system.
+    bool         isTimeChangedByWrites = false;
+
     int          writeCount    = 0;
     int          replaceCount  = 0;
     int          removeCount   = 0;
@@ -163,6 +166,12 @@ public:
         }
 
         std::copy (bytes.begin(), bytes.end(), found->second.begin() + (ptrdiff_t) offset);
+
+        if (isTimeChangedByWrites)
+        {
+            stamps[path].modifiedUnix++;
+        }
+
         return S_OK;
     }
 

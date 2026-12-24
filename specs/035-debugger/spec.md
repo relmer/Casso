@@ -4698,6 +4698,12 @@ either again.
   disks, their files and the recorded input MUST be the same as before the
   command, and the machine MUST be behind live. A debugger edit is dropped the
   same way.
+- **FR-480**: While history is on, a hard disk image that another image replaced
+  MUST attach to the drive again. Each point in history MUST have the blocks
+  from the time the image was in the drive then. When the machine goes on from
+  an earlier one of those times, the file MUST get its content at that point if
+  only Casso has written to it since. If another program changed it, the file
+  isn't written and the image is in memory, with a notice.
 
 ### Key Entities
 

@@ -47,7 +47,7 @@ void BlockWriteLog::Append (uint64_t version, uint32_t block, const Content & co
 HRESULT BlockWriteLog::Resolve (uint64_t version, WrittenBlocks & outWritten) const
 {
     HRESULT        hr      = S_OK;
-    bool           hasIt   = version >= m_baseVersion && version <= GetLastVersion();
+    bool           hasIt   = HasVersion (version);
     WrittenBlocks  written;
 
 
