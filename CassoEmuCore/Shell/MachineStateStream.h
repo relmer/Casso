@@ -143,10 +143,12 @@ private:
 
     const std::string &  GetCards () const;
 
-    //  The cards with the path each hard disk was attached with, so they are
-    //  the same in the keyframes before and after a disk is saved to a new
-    //  file.
+    //  The cards with the path each hard disk was attached with and without
+    //  the 3.5-inch disks' paths, so they are the same in the keyframes before
+    //  and after a disk is saved to a new file.
     const std::string &  GetKeyframeCards () const;
+
+    static void  RemoveFloppyImages (std::vector<PortConfig> & ioPorts);
 
     void            WriteStateHeader  (StateWriter & writer, size_t partCount) const;
     HRESULT         LoadStateSeating  (StateReader & reader, bool isOverMounted);

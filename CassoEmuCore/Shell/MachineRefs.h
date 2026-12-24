@@ -11,7 +11,9 @@
 //  StartupFloppy
 //
 //  A 3.5-inch disk from the machine config, by its drive's address, and the
-//  drive's description for a startup problem.
+//  drive's description for a startup problem. The machine config has the disk
+//  on `port` of the card in `slot`. For slot 0, it is on the machine's
+//  `portName` port, and `port` is the drive's place in the port's chain.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -21,6 +23,30 @@ struct StartupFloppy
     int           drive = 0;
     std::string   path;
     std::wstring  where;
+    size_t        port  = 0;
+    std::string   portName;
+};
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  FloppyImageChange
+//
+//  A new file for a 3.5-inch disk from the machine config, with its place in
+//  the config as StartupFloppy has it, and the file the disk was on.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+struct FloppyImageChange
+{
+    int          slot = 0;
+    size_t       port = 0;
+    std::string  portName;
+    std::string  oldPath;
+    std::string  newPath;
 };
 
 

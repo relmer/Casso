@@ -542,6 +542,29 @@ void EmulatorShell::SaveHardDiskImage (int slot, int drive, const std::string & 
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  EmulatorShell::SaveFloppyImage
+//
+//  Writes a 3.5-inch disk's new file into the machine's saved settings, when
+//  they have the file the disk was on. A disk the user inserted since the
+//  machine started isn't in the settings.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void EmulatorShell::SaveFloppyImage (const FloppyImageChange & change)
+{
+    HRESULT  hr = EditSavedMachine ([&change] (SettingsPanelState & state) { return state.ReplaceFloppyImage (change); });
+
+
+
+    IGNORE_RETURN_VALUE (hr, S_OK);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  EmulatorShell::MakeHardDiskChangeDialog
 //
 ////////////////////////////////////////////////////////////////////////////////

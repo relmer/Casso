@@ -5,6 +5,7 @@
 #include "Core/TextEncoding.h"
 #include "Devices/BlockDevice/BlockDeviceCatalog.h"
 #include "Shell/BootDriveRule.h"
+#include "Shell/MachineRefs.h"
 #include "Ui/Settings/SettingsPanelState.h"
 
 using namespace Microsoft::VisualStudio::CppUnitTestFramework;
@@ -293,6 +294,58 @@ namespace BootDriveRuleTests
             saved = JsonWriter::Write (state.BuildCurrentJson());
             Assert::AreNotEqual (std::string::npos, saved.find ("\"image\""), TextEncoding::Utf8ToWide (saved).c_str());
             Assert::AreNotEqual (std::string::npos, saved.find ("system.po"));
+        }
+
+
+        //  A 3.5-inch disk's new file is written over the file it was on, on a
+        //  machine port, in the disk port's chain and on a card, and nowhere
+        //  that has another file.
+        TEST_METHOD (ReplaceFloppyImage_IsWrittenOverTheDisksOldFile)
+        {
+            static constexpr const char *  s_kpszMachine = R"JSON({
+                "name": "Apple //c Plus",
+                "ports": [
+                    { "name": "internal", "device": "apple35-drive", "image": "C:/a.po" },
+                    { "name": "disk",     "device": "", "chain": [ { "device": "apple35-drive", "image": "C:/b.po" },
+                                                                   { "device": "unidisk35",     "image": "C:/c.po" } ] }
+                ],
+                "slots": [ { "slot": 5, "device": "liron-card", "ports": [ "", { "device": "unidisk35", "image": "C:/d.po" } ] } ]
+            })JSON";
+
+            JsonValue            machine;
+            JsonParseError       error;
+            JsonWriter::Options  opts;
+            SettingsPanelState   state;
+            std::string          saved;
+            const HRESULT        hrNotFound = HRESULT_FROM_WIN32 (ERROR_NOT_FOUND);
+
+
+
+            AssertSucceeded (JsonParser::Parse (s_kpszMachine, machine, error));
+            AssertSucceeded (state.LoadFromMachine ("Apple2cPlus", machine, machine));
+
+            AssertSucceeded (state.ReplaceFloppyImage ({ 0, 0, "internal", "C:\\A.po", "C:/a2.po" }));
+            AssertSucceeded (state.ReplaceFloppyImage ({ 0, 1, "disk",     "C:/c.po",  "C:/c2.po" }));
+            AssertSucceeded (state.ReplaceFloppyImage ({ 5, 1, "",         "C:/d.po",  "C:/d2.po" }));
+
+            Assert::AreEqual (hrNotFound, state.ReplaceFloppyImage ({ 0, 0, "internal", "C:/other.po", "C:/x.po" }));
+            Assert::AreEqual (hrNotFound, state.ReplaceFloppyImage ({ 0, 0, "disk",     "C:/other.po", "C:/x.po" }));
+            Assert::AreEqual (hrNotFound, state.ReplaceFloppyImage ({ 0, 2, "disk",     "C:/b.po",     "C:/x.po" }));
+            Assert::AreEqual (hrNotFound, state.ReplaceFloppyImage ({ 5, 1, "",         "C:/other.po", "C:/x.po" }));
+            Assert::AreEqual (hrNotFound, state.ReplaceFloppyImage ({ 4, 0, "",         "C:/d.po",     "C:/x.po" }));
+
+            opts.fPretty = false;
+            AssertSucceeded (JsonWriter::Write (state.BuildCurrentJson(), opts, saved));
+
+            for (const char * present : { "\"image\":\"C:/a2.po\"", "\"image\":\"C:/b.po\"", "\"image\":\"C:/c2.po\"", "\"image\":\"C:/d2.po\"" })
+            {
+                Assert::AreNotEqual (std::string::npos, saved.find (present), TextEncoding::Utf8ToWide (saved).c_str());
+            }
+
+            for (const char * absent : { "C:/a.po", "C:/c.po", "C:/d.po", "C:/x.po" })
+            {
+                Assert::AreEqual (std::string::npos, saved.find (absent), TextEncoding::Utf8ToWide (saved).c_str());
+            }
         }
     };
 }

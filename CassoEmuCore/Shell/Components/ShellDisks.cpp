@@ -2636,6 +2636,59 @@ void ShellDisks::PostHardDiskImage (int slot, int drive, const std::string & pat
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  SaveNewImagePath
+//
+//  Without a window there is no message, and the settings are written here.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void ShellDisks::SaveNewImagePath (
+    bool                 isHardDisk,
+    int                  slot,
+    int                  drive,
+    const std::string  & oldPath,
+    const std::string  & newPath,
+    bool                 isPosted)
+{
+    std::unique_ptr<FloppyImageChange>  change;
+
+
+
+    if (isHardDisk && isPosted)
+    {
+        PostHardDiskImage (slot, drive, newPath);
+    }
+    else if (isHardDisk)
+    {
+        m_shell.SaveHardDiskImage (slot, drive, newPath);
+    }
+
+    for (const StartupFloppy & floppy : m_shell.m_machine.GetRefs().startupFloppies)
+    {
+        if (isHardDisk || floppy.slot != slot || floppy.drive != drive || MountedImageState::IsSamePath (oldPath, newPath))
+        {
+            continue;
+        }
+
+        change = std::make_unique<FloppyImageChange> (FloppyImageChange { floppy.slot, floppy.port, floppy.portName, oldPath, newPath });
+
+        if (!isPosted || m_shell.m_hwnd == nullptr)
+        {
+            m_shell.SaveFloppyImage (*change);
+        }
+        else if (PostMessageW (m_shell.m_hwnd, (UINT) AppMessage::ShellFloppyImage, 0, reinterpret_cast<LPARAM> (change.get())))
+        {
+            (void) change.release();
+        }
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  PostHardDiskChange
 //
 //  CPU thread. The message handler deletes the change, so the change is
@@ -2710,8 +2763,8 @@ HRESULT ShellDisks::AttachHardDisk (int slot, int drive, const std::string & pat
 //  SaveImageAs
 //
 //  CPU thread. An image that isn't saved is reported in a notice, and the
-//  infobar about it is up again. A saved hard disk is posted to the UI thread
-//  to be saved with the machine.
+//  infobar about it is up again. A saved disk's file is posted to the UI
+//  thread to be saved with the machine.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -2719,6 +2772,7 @@ HRESULT ShellDisks::SaveImageAs (bool isHardDisk, int slot, int drive, const std
 {
     MachineStorage    & storage = m_shell.m_machine.GetStorage();
     ISavedImageDrive  * lost    = storage.FindImageDrive (isHardDisk, slot, drive);
+    std::string         oldPath = (lost != nullptr) ? lost->GetImagePath() : std::string();
     std::wstring        error;
     HRESULT             hr      = storage.SaveImageAs (isHardDisk, slot, drive, path, error);
 
@@ -2736,11 +2790,7 @@ HRESULT ShellDisks::SaveImageAs (bool isHardDisk, int slot, int drive, const std
     else
     {
         RecordKnownFolder (path);
-
-        if (isHardDisk)
-        {
-            PostHardDiskImage (slot, drive, path);
-        }
+        SaveNewImagePath  (isHardDisk, slot, drive, oldPath, path, true);
     }
 
     return hr;

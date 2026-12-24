@@ -508,6 +508,10 @@ public:
     // such port.
     HRESULT  SetMachinePortImage (const std::string & name, const std::string & path);
 
+    // A new file for a 3.5-inch disk. Not found, with no edit, when the
+    // drive's image isn't the file the disk was on.
+    HRESULT  ReplaceFloppyImage  (const struct FloppyImageChange & change);
+
     // The Uthernet II. The machine's slot list places it and the Machine tab
     // turns it on; turned on with no MAC address, it gets a random locally
     // administered one.

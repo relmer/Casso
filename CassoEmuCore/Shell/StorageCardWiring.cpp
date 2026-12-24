@@ -606,7 +606,7 @@ void StorageCardWiring::WireApple35Card (const SlotConfig & slot, Apple35Control
             continue;
         }
 
-        m_host.GetRefs().startupFloppies.push_back ({ slot.slot, (int) port, entry.image, std::format (L"Slot {}, drive {}", slot.slot, port + 1) });
+        m_host.GetRefs().startupFloppies.push_back ({ slot.slot, (int) port, entry.image, std::format (L"Slot {}, drive {}", slot.slot, port + 1), port });
     }
 
     m_host.GetRefs().apple35Cards.push_back (&card);
@@ -683,7 +683,7 @@ void StorageCardWiring::WireLironCard (const SlotConfig & slot, LironCard & card
 
         if (!entry.image.empty())
         {
-            m_host.GetRefs().startupFloppies.push_back ({ slot.slot, (int) card.GetDriveCount(), entry.image, std::format (L"Slot {}, drive {}", slot.slot, port + 1) });
+            m_host.GetRefs().startupFloppies.push_back ({ slot.slot, (int) card.GetDriveCount(), entry.image, std::format (L"Slot {}, drive {}", slot.slot, port + 1), port });
         }
 
         m_host.GetRefs().floppy35Drives.push_back (&drive->GetMechanism());
@@ -792,7 +792,7 @@ void StorageCardWiring::AddChainDrives (const PortConfig & port, SmartPortHost &
 
         if (!entry.image.empty())
         {
-            m_host.GetRefs().startupFloppies.push_back ({ 0, firstDrive + (int) host.GetDriveCount(), entry.image, std::format (L"Disk port, drive {}", index + 1) });
+            m_host.GetRefs().startupFloppies.push_back ({ 0, firstDrive + (int) host.GetDriveCount(), entry.image, std::format (L"Disk port, drive {}", index + 1), index, port.name });
         }
 
         m_host.GetRefs().floppy35Drives.push_back (&drive->GetMechanism());
@@ -822,7 +822,7 @@ void StorageCardWiring::WireApple2cPlusDrives (Apple2cPlusDiskPort & port)
     {
         if (entry.name == "internal" && !entry.image.empty())
         {
-            m_host.GetRefs().startupFloppies.push_back ({ 0, 0, entry.image, L"Internal drive" });
+            m_host.GetRefs().startupFloppies.push_back ({ 0, 0, entry.image, L"Internal drive", 0, entry.name });
         }
 
         for (size_t i = 0; i < entry.chain.size() && entry.chain[i].device == kpszApple35DriveDevice; i++)
@@ -835,7 +835,7 @@ void StorageCardWiring::WireApple2cPlusDrives (Apple2cPlusDiskPort & port)
 
             if (!external.image.empty())
             {
-                m_host.GetRefs().startupFloppies.push_back ({ 0, (int) i + 1, external.image, std::format (L"Disk port, drive {}", i + 1) });
+                m_host.GetRefs().startupFloppies.push_back ({ 0, (int) i + 1, external.image, std::format (L"Disk port, drive {}", i + 1), i, entry.name });
             }
         }
 

@@ -362,6 +362,11 @@ private:
     // Posts a hard disk's image to the UI thread, which saves it with the
     // machine, as AppMessage::ShellHardDiskImage. CPU thread.
     void  PostHardDiskImage     (int slot, int drive, const std::string & path);
+
+    // Saves a disk's new file with the machine: posted to the UI thread, or
+    // with isPosted false, here. A 3.5-inch disk's is saved only when the
+    // machine's settings have the file the disk was on.
+    void  SaveNewImagePath      (bool isHardDisk, int slot, int drive, const std::string & oldPath, const std::string & newPath, bool isPosted);
     void  PostSavedChangeAnswer (const struct RestoredImage & image, ChangeAction action);
     void  PostHardDiskChange    (AppMessage message, const HardDiskImageChange & posted);
 

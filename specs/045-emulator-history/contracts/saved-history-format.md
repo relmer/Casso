@@ -25,7 +25,7 @@ All values are little-endian. A reader checks the header, the payload size and t
 
 ```text
 tag               4 bytes   'HIST'
-section version   2 bytes   4
+section version   2 bytes   5
 reserved          2 bytes   zero
 body size         8 bytes
 body hash         8 bytes   StateHash over the body
@@ -51,7 +51,7 @@ The disks in the bays and drives at the save are the payload's and the disk imag
 
 ### Hard disks and 3.5-inch drives
 
-**Update (2026-12-23)**: section version 4 has every path a disk had, and each hard disk and 3.5-inch disk that left its drive and is in a keyframe. Version 3 had only the write log of each hard disk in a drive and the number of each 3.5-inch disk in one, so history was not saved after a disk was changed, ejected or saved to a new file. A section in version 3 is ignored, and its state loads.
+**Update (2026-12-23)**: section version 4 has every path a disk had, and each hard disk and 3.5-inch disk that left its drive and is in a keyframe. Version 3 had only the write log of each hard disk in a drive and the number of each 3.5-inch disk in one, so history was not saved after a disk was changed, ejected or saved to a new file. A section in version 3 is ignored, and its state loads. In version 5, the cards in a keyframe's header don't have the 3.5-inch disks' paths, which are in the drives' state. A disk's new file is saved in the machine's settings, so the next machine to load the section can have another path in its cards. A section in version 4 is ignored too.
 
 `HIMG` is a hard disk drive count, that many hard disk drives, a 3.5-inch drive count and that many 3.5-inch drives. Counts and byte lengths are 32-bit, except where noted.
 

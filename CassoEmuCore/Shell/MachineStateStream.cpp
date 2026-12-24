@@ -6,6 +6,7 @@
 #include "Core/Prng.h"
 #include "Core/StateReader.h"
 #include "Core/StateWriter.h"
+#include "Devices/BlockDevice/BlockDeviceCatalog.h"
 #include "Devices/BlockDevice/IReplayMedia.h"
 #include "Devices/Disk/DiskImageStore.h"
 #include "Machines/Apple2/Common/CassettePort.h"
@@ -642,6 +643,8 @@ const std::string & MachineStateStream::GetCards() const
 //
 //  MachineStateStream::GetKeyframeCards
 //
+//  A 3.5-inch disk's path is in its drive's state.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 const std::string & MachineStateStream::GetKeyframeCards() const
@@ -651,11 +654,6 @@ const std::string & MachineStateStream::GetKeyframeCards() const
     MachineConfig                config;
 
 
-
-    if (paths.empty())
-    {
-        return cards;
-    }
 
     if (paths != m_keyframeCardsPaths || cards != m_keyframeCardsFrom)
     {
@@ -674,12 +672,42 @@ const std::string & MachineStateStream::GetKeyframeCards() const
             }
         }
 
+        for (SlotConfig & entry : config.slots)
+        {
+            RemoveFloppyImages (entry.ports);
+        }
+
+        RemoveFloppyImages (config.ports);
+
         m_keyframeCards      = MachineCards::Write (config);
         m_keyframeCardsFrom  = cards;
         m_keyframeCardsPaths = std::move (paths);
     }
 
     return m_keyframeCards;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  MachineStateStream::RemoveFloppyImages
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void MachineStateStream::RemoveFloppyImages (std::vector<PortConfig> & ioPorts)
+{
+    for (PortConfig & port : ioPorts)
+    {
+        if (port.device == kpszUniDisk35Device || port.device == kpszApple35DriveDevice)
+        {
+            port.image.clear();
+        }
+
+        RemoveFloppyImages (port.chain);
+    }
 }
 
 

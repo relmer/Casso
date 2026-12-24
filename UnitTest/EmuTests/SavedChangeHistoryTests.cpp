@@ -21,6 +21,10 @@
 #include "Shell/SavedHistory.h"
 #include "Shell/SavedImageLoader.h"
 #include "Config/UserConfigStore.h"
+#include "Core/JsonParser.h"
+#include "Devices/Disk/UnsavedDiskReport.h"
+#include "Ui/Settings/SettingsPanelState.h"
+#include "Ui/Settings/SlotCards.h"
 #include "UiTests/InMemoryFileSystem.h"
 
 using namespace Microsoft::VisualStudio::CppUnitTestFramework;
@@ -64,9 +68,63 @@ namespace SavedChangeHistoryTests
 
 
 
+    //  The machine's saved settings are in memory.
     struct ClientShell : public EmulatorShell
     {
         using EmulatorShell::RequestExitForTest;
+
+        SettingsPanelState  settings;
+
+
+
+        HRESULT EditSavedMachine (const std::function<HRESULT (SettingsPanelState & state)> & edit) override
+        {
+            return edit (settings);
+        }
+
+
+
+        void LoadSettings (const std::string & hardDisk, const std::string & floppy)
+        {
+            JsonValue       machine;
+            JsonParseError  parseError;
+            std::string     text       = std::format (R"JSON({{
+                "$cassoMachineVersion": 1,
+                "name": "TestMachine",
+                "internalDevices": [ {{ "type": "keyboard" }} ],
+                "slots": [ {{ "slot": {}, "device": "{}", "ports": [ {{ "device": "{}", "image": "{}" }} ] }},
+                           {{ "slot": {}, "device": "{}", "ports": [ {{ "device": "{}", "image": "{}" }} ] }} ]
+            }})JSON", kHardDiskSlot, kpszAppleScsiCardDevice, kpszHd20scDevice,    Escape (hardDisk),
+                      kDiskSlot,     kpszLironCardDevice,     kpszUniDisk35Device, Escape (floppy));
+
+
+
+            AssertSucceeded (JsonParser::Parse (text, machine, parseError), L"Parse");
+            AssertSucceeded (settings.LoadFromMachine ("TestMachine", machine, machine), L"LoadFromMachine");
+        }
+
+
+
+        std::string GetSavedImage (int slot) const
+        {
+            return settings.GetHardware()[(size_t) SlotCards::FindSlot (settings.GetHardware(), slot)].portImages[0];
+        }
+
+    private:
+
+        static std::string Escape (const std::string & path)
+        {
+            std::string  escaped;
+
+
+
+            for (char ch : path)
+            {
+                escaped.append ((ch == '\\') ? 2 : 1, ch);
+            }
+
+            return escaped;
+        }
     };
 
 
@@ -95,17 +153,26 @@ namespace SavedChangeHistoryTests
 
 
 
-        Rig (Drive drive, Byte mark, bool isStock = false) : kind (drive)
+        //  With a configured image, `files` has the files in the folder.
+        Rig (Drive drive, Byte mark, const std::string & configured = std::string(), const FakeDiskFileIo * files = nullptr) : kind (drive)
         {
             static constexpr Byte  kLoop[] = { 0xE8, 0x4C, 0x00, 0x08 };   // INX; JMP $0800
             MachineHost          & machine = shell->GetMachine();
             MachineConfig          config;
-            std::string            image   = isStock ? kpszStockImage : GetPath();
+            std::string            image   = configured.empty() ? GetPath() : configured;
             HRESULT                hr      = S_OK;
 
 
 
             SetFile (mark);
+
+            if (files != nullptr)
+            {
+                io.files  = files->files;
+                io.stamps = files->stamps;
+            }
+
+            shell->LoadSettings (kind == Drive::HardDisk ? image : std::string(), kind != Drive::HardDisk ? image : std::string());
 
             TestMachine::LoadConfig ("Apple2eEnhanced", config);
 
@@ -759,6 +826,41 @@ namespace SavedChangeHistoryTests
         }
 
 
+        //  The machine's settings have the disk's new file after either answer.
+        //  A machine started with them has that file, and a state saved after
+        //  the answer loads into it with its history.
+        static void AssertTheNextStartHasTheDisk (Drive kind, ChangeAction action)
+        {
+            Rig                rig     (kind, kNewMark);
+            Session            session;
+            std::vector<Byte>  state;
+            std::string        path;
+            Byte               endMark = (action == ChangeAction::KeepHeld) ? GetSavedMark (kind) : kNewMark;
+
+
+
+            LoadState (rig, true, session);
+            Assert::AreEqual (rig.GetPath(), rig.shell->GetSavedImage (kDiskSlot));
+
+            AnswerAndRun (rig, action, session);
+            path  = rig.GetDrive().GetImagePath();
+            state = rig.Save();
+            Assert::AreEqual (path, rig.shell->GetSavedImage (kDiskSlot), L"the settings have the disk's file");
+
+            Rig  target (kind, kOtherMark, path, &rig.io);
+
+            Assert::AreEqual (path,    target.GetDrive().GetImagePath());
+            Assert::AreEqual (endMark, target.ReadDisk(), L"a start without the state has the disk");
+
+            target.Load (state);
+            Assert::AreEqual (rig.GetOldest(), target.GetOldest(), L"all of history is loaded");
+            Assert::AreEqual (session.endSum,  target.GetChecksum());
+            Assert::AreEqual (path,            target.GetDrive().GetImagePath());
+
+            CheckTravel (target, session, endMark);
+        }
+
+
         //  A disk swapped for another from the menu, and the state saved with
         //  history and loaded into another machine. With isChanged, another
         //  program changed the first disk's file before the load, and it is
@@ -824,6 +926,116 @@ namespace SavedChangeHistoryTests
             }
 
             Assert::IsTrue (target.io.files[other] == rig.io.files[other], L"the other disk isn't written");
+        }
+
+
+        TEST_METHOD (TheNextStartHasAKept35InchDisk)
+        {
+            AssertTheNextStartHasTheDisk (Drive::Floppy35, ChangeAction::KeepHeld);
+        }
+
+
+        TEST_METHOD (TheNextStartHasAKeptWozDisk)
+        {
+            AssertTheNextStartHasTheDisk (Drive::Woz35, ChangeAction::KeepHeld);
+        }
+
+
+        TEST_METHOD (TheNextStartHasAChanged35InchDiskFile)
+        {
+            AssertTheNextStartHasTheDisk (Drive::Floppy35, ChangeAction::ReloadInPlace);
+        }
+
+
+        //  A disk with writes the changed file doesn't have is on a new file
+        //  before the prompt, and the settings have the changed file after the
+        //  user picks it.
+        TEST_METHOD (TheSettingsHaveTheChangedFileAfterADiskIsSavedBesideIt)
+        {
+            Rig            rig   (Drive::Floppy35, kNewMark);
+            RestoredImage  image;
+
+
+
+            rig.SetFile (GetOtherPath (rig.kind), kOldMark);
+
+            image.isHardDisk = false;
+            image.slot       = kDiskSlot;
+            image.path       = rig.GetPath();
+            image.newPath    = GetOtherPath (rig.kind);
+            image.file       = RestoredImageFile::Changed;
+
+            rig.shell->GetDisks().ReportRestoredImages ({ image });
+            Assert::AreEqual (image.newPath, rig.shell->GetSavedImage (kDiskSlot));
+
+            rig.Insert (image.newPath);
+            rig.Answer (ChangeAction::ReloadInPlace);
+            Assert::AreEqual (rig.GetPath(), rig.shell->GetSavedImage (kDiskSlot));
+        }
+
+
+        //  The user inserted another disk from the menu, which the settings
+        //  don't have. That disk's new file isn't saved in them either.
+        TEST_METHOD (AnInsertedDisksNewFileIsNotSavedInTheSettings)
+        {
+            Rig          rig  (Drive::Floppy35, kOldMark);
+            std::string  copy = "C:\\Disks\\Copy.po";
+
+
+
+            rig.SetFile  (GetOtherPath (rig.kind), kNewMark);
+            rig.Insert   (GetOtherPath (rig.kind));
+            rig.Dispatch (IDM_HARDDISK_SAVE_AS, std::format ("0 {} 0 {}", kDiskSlot, copy));
+
+            Assert::AreEqual (copy,          rig.GetDrive().GetImagePath());
+            Assert::AreEqual (rig.GetPath(), rig.shell->GetSavedImage (kDiskSlot));
+        }
+
+
+        TEST_METHOD (A35InchDiskSavedAsAFileIsSavedInTheSettings)
+        {
+            Rig          rig  (Drive::Floppy35, kOldMark);
+            std::string  copy = "C:\\Disks\\Copy.po";
+
+
+
+            rig.Dispatch (IDM_HARDDISK_SAVE_AS, std::format ("0 {} 0 {}", kDiskSlot, copy));
+            Assert::AreEqual (copy, rig.shell->GetSavedImage (kDiskSlot));
+        }
+
+
+        //  At exit, a disk whose file changed is saved to a new file, by a
+        //  debugger client's exit too.
+        TEST_METHOD (A35InchDiskSavedAtExitIsSavedInTheSettings)
+        {
+            for (bool isClient : { false, true })
+            {
+                Rig                                        rig     (Drive::Floppy35, kOldMark);
+                std::vector<MachineStorage::UnsavedImage>  unsaved;
+                std::vector<UnsavedDiskReport>             reports;
+                size_t                                     notices = 0;
+
+
+
+                rig.shell->SetExitReport ([&notices] (const std::wstring &) { notices++; });
+
+                WriteTrack  (rig.GetSony(), kWriteMark, false);
+                rig.SetFile (kNewMark);
+
+                if (isClient)
+                {
+                    rig.shell->GetDisks().SaveForClientClose (UnsavedDisksChoice::Copy, reports);
+                }
+                else
+                {
+                    rig.shell->GetDisks().FlushImagesAtExit (ImageFlush::Writes, unsaved);
+                }
+
+                Assert::IsTrue      (unsaved.empty());
+                Assert::AreEqual    (isClient ? (size_t) 0 : (size_t) 1, notices);
+                Assert::AreNotEqual (rig.GetPath(), rig.GetDrive().GetImagePath());
+                Assert::AreEqual    (rig.GetDrive().GetImagePath(), rig.shell->GetSavedImage (kDiskSlot));
+            }
         }
 
 
@@ -1347,7 +1559,7 @@ namespace SavedChangeHistoryTests
         //  a file's path after the disk is saved to a new one.
         TEST_METHOD (SavingTheStockHardDiskToANewFileKeepsHistory)
         {
-            Rig           rig   (Drive::HardDisk, kOldMark, true);
+            Rig           rig   (Drive::HardDisk, kOldMark, kpszStockImage);
             std::wstring  error;
             uint64_t      early = 0;
 

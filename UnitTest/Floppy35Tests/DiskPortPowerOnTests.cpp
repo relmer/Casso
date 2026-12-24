@@ -119,6 +119,46 @@ public:
     }
 
 
+    //  EACH 3.5-INCH DISK HAS ITS PLACE in the machine's configuration, where
+    //  the settings have its file.
+    TEST_METHOD (Apple2cPlus_StartupDisksHaveTheirPlacesInTheConfiguration)
+    {
+        FakeDiskFileIo           io;
+        std::vector<PortConfig>  ports (2);
+        PortConfig               external;
+        PortConfig               uniDisk;
+
+
+
+        for (const char * path : { "C:\\disks\\a.po", "C:\\disks\\b.po" })
+        {
+            io.files[path]  = std::vector<Byte> (kBlocks800K * BlockDeviceMedia::kBlockBytes, 0);
+            io.stamps[path] = FileStamp { io.files[path].size(), 1 };
+        }
+
+        external.device = kpszApple35DriveDevice;
+        uniDisk.device  = kpszUniDisk35Device;
+        uniDisk.image   = "C:\\disks\\b.po";
+        ports[0].name   = "internal";
+        ports[0].device = kpszApple35DriveDevice;
+        ports[0].image  = "C:\\disks\\a.po";
+        ports[1].name   = "disk";
+        ports[1].chain  = { external, uniDisk };
+
+        TestMachine                         machine  ("Apple2cPlus", ports, io);
+        const std::vector<StartupFloppy>  & floppies = machine.GetRefs().startupFloppies;
+
+        Assert::AreEqual<size_t> (2, floppies.size());
+
+        Assert::AreEqual         (0, floppies[0].drive);
+        Assert::AreEqual         (std::string ("internal"), floppies[0].portName);
+
+        Assert::AreEqual         (2, floppies[1].drive);
+        Assert::AreEqual<size_t> (1, floppies[1].port);
+        Assert::AreEqual         (std::string ("disk"), floppies[1].portName);
+    }
+
+
     //  A //C PLUS'S INTERNAL DRIVE STOPS after ROM 05 reads a disk that isn't
     //  bootable: ROM 05 disables the drive, and a disabled drive's motor
     //  stops. ROM 05 sends the motor-off command only before an eject.

@@ -1902,6 +1902,19 @@ DxuiMessageResult EmulatorShell::OnAppMessage (UINT msg, WPARAM wParam, LPARAM l
         return DxuiMessageResult::Handled;
     }
 
+    // A new file for a 3.5-inch disk, saved with the machine here.
+    if (msg == (UINT) AppMessage::ShellFloppyImage)
+    {
+        std::unique_ptr<FloppyImageChange>  change (reinterpret_cast<FloppyImageChange *> (lParam));
+
+        if (change != nullptr)
+        {
+            SaveFloppyImage (*change);
+        }
+
+        return DxuiMessageResult::Handled;
+    }
+
     if (msg == (UINT) AppMessage::ShellHasInspectorEdits)
     {
         ReplyMessage (HasInspectorEdits());

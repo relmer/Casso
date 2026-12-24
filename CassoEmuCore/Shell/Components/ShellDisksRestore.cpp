@@ -61,8 +61,8 @@ void ShellDisks::ReportRestoredImages (const std::vector<RestoredImage> & images
 //
 //  ShellDisks::ReportImage
 //
-//  A hard disk's new file is saved in the machine's settings. A disk that
-//  another one replaces isn't in the drive for a prompt to be about.
+//  A disk's new file is saved in the machine's settings. A disk that another
+//  one replaces isn't in the drive for a prompt to be about.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -83,9 +83,9 @@ void ShellDisks::ReportImage (const RestoredImage & image)
         return;
     }
 
-    if (image.isHardDisk && !image.newPath.empty())
+    if (!image.newPath.empty())
     {
-        PostHardDiskImage (image.slot, image.drive, image.newPath);
+        SaveNewImagePath (image.isHardDisk, image.slot, image.drive, image.path, image.newPath, true);
     }
 
     //  For a debugger client the drive has the disk Casso had, saved to a new
@@ -194,7 +194,7 @@ HRESULT ShellDisks::FlushImages (bool isStateSaved, std::string & outUnsavedPath
 //
 //  ShellDisks::FlushImagesAtExit
 //
-//  A hard disk's new file is saved in the machine's settings here, since no
+//  A disk's new file is saved in the machine's settings here, since no
 //  message is handled after this.
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -208,11 +208,7 @@ void ShellDisks::FlushImagesAtExit (ImageFlush flush, std::vector<MachineStorage
 
     storage.SetImageListener ([this] (const RestoredImage & image)
     {
-        if (image.isHardDisk)
-        {
-            m_shell.SaveHardDiskImage (image.slot, image.drive, image.newPath);
-        }
-
+        SaveNewImagePath (image.isHardDisk, image.slot, image.drive, image.path, image.newPath, false);
         m_shell.ReportAtExit (FormatMoved (image));
     });
 
@@ -287,9 +283,9 @@ void ShellDisks::SaveUnsavedImagesAtExit (const std::vector<MachineStorage::Unsa
             {
                 m_shell.ReportAtExit (error.empty() ? std::format (L"\"{}\" couldn't be saved.", GetUtf8FileName (path)) : error);
             }
-            else if (image.isHardDisk)
+            else
             {
-                m_shell.SaveHardDiskImage (image.slot, image.drive, path);
+                SaveNewImagePath (image.isHardDisk, image.slot, image.drive, image.path, path, false);
             }
         }
 
@@ -308,8 +304,8 @@ void ShellDisks::SaveUnsavedImagesAtExit (const std::vector<MachineStorage::Unsa
 //
 //  ShellDisks::SaveForClientClose
 //
-//  The CPU thread, or the UI thread once the CPU thread has stopped. A hard
-//  disk's new file is saved in the machine's settings.
+//  The CPU thread, or the UI thread once the CPU thread has stopped. A disk's
+//  new file is saved in the machine's settings.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -332,20 +328,7 @@ void ShellDisks::SaveForClientClose (UnsavedDisksChoice choice, std::vector<Unsa
         if (!image.newPath.empty())
         {
             ReportImageSaved (image.isHardDisk, image.slot, image.drive);
-        }
-
-        if (image.newPath.empty() || !image.isHardDisk)
-        {
-            continue;
-        }
-
-        if (m_shell.m_cpuManager.IsRunning())
-        {
-            PostHardDiskImage (image.slot, image.drive, image.newPath);
-        }
-        else
-        {
-            m_shell.SaveHardDiskImage (image.slot, image.drive, image.newPath);
+            SaveNewImagePath (image.isHardDisk, image.slot, image.drive, image.path, image.newPath, m_shell.m_cpuManager.IsRunning());
         }
     }
 }
@@ -513,6 +496,7 @@ HRESULT ShellDisks::ResolveSavedChange (bool isHardDisk, int slot, int drive, in
     ISavedImageDrive  * target   = storage.FindImageDrive (isHardDisk, slot, drive);
     bool                hasDisk  = target != nullptr && target->HasImage();
     bool                isReload = action == (int) ChangeAction::ReloadInPlace;
+    std::string         oldPath  = hasDisk ? target->GetImagePath() : std::string();
     std::string         saved;
     std::wstring        error;
 
@@ -553,11 +537,12 @@ HRESULT ShellDisks::ResolveSavedChange (bool isHardDisk, int slot, int drive, in
 
     CHR (hr);
 
-    if (isHardDisk && !saved.empty())
+    if (!saved.empty())
     {
-        PostHardDiskImage (slot, drive, saved);
+        SaveNewImagePath (isHardDisk, slot, drive, oldPath, saved, true);
     }
-    else if (!isHardDisk)
+
+    if (!isHardDisk)
     {
         ApplyRealSpeed (FloppyMedium::ThreePointFiveInch, slot, drive);
     }

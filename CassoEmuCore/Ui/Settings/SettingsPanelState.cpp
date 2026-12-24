@@ -1,6 +1,7 @@
 #include "Pch.h"
 
 #include "Devices/BlockDevice/BlockDeviceCatalog.h"
+#include "Devices/Disk/MountedImageState.h"
 #include "SettingsPanelState.h"
 #include "Ui/Settings/SettingsJson.h"
 
@@ -14,6 +15,7 @@
 #include "Machines/MachineDefinitions.h"
 #include "Machines/MachineDefinition.h"
 #include "Machines/MachineDeviceTypes.h"
+#include "Shell/MachineRefs.h"
 
 
 
@@ -1555,6 +1557,84 @@ HRESULT SettingsPanelState::SetMachinePortImage (const std::string & name, const
         hr = S_OK;
     }
 
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ReplaceFloppyImage
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT SettingsPanelState::ReplaceFloppyImage (const FloppyImageChange & change)
+{
+    HRESULT  hr      = S_OK;
+    bool     isFound = false;
+    int      index   = 0;
+    auto     replace = [&change, &isFound] (std::vector<std::pair<std::string, JsonValue>> & entries)
+    {
+        for (auto & [key, value] : entries)
+        {
+            if (key == kpszPortImageKey && value.GetType() == JsonType::String && MountedImageState::IsSamePath (value.GetString(), change.oldPath))
+            {
+                value   = JsonValue (change.newPath);
+                isFound = true;
+            }
+        }
+    };
+
+
+
+    if (change.portName.empty())
+    {
+        index = SlotCards::FindSlot (m_current.hardware, change.slot);
+        CBREx (index >= 0, HRESULT_FROM_WIN32 (ERROR_NOT_FOUND));
+
+        isFound = change.port < m_current.hardware[index].portImages.size() &&
+                  MountedImageState::IsSamePath (m_current.hardware[index].portImages[change.port], change.oldPath);
+        CBREx (isFound, HRESULT_FROM_WIN32 (ERROR_NOT_FOUND));
+
+        hr = SetPortImage ((size_t) index, change.port, change.newPath);
+        CHR (hr);
+    }
+    else if (change.portName == kpszDiskPortName)
+    {
+        EditDiskPortChain ([&change, &replace] (std::vector<JsonValue> & chain)
+        {
+            std::vector<std::pair<std::string, JsonValue>>  entries;
+
+
+
+            if (change.port < chain.size() && chain[change.port].GetType() == JsonType::Object)
+            {
+                for (const auto & [key, value] : chain[change.port].GetObjectEntries())
+                {
+                    entries.emplace_back (key, SettingsJson::CloneJson (value));
+                }
+
+                replace (entries);
+                chain[change.port] = JsonValue (std::move (entries));
+            }
+        });
+    }
+    else
+    {
+        for (SettingsMachinePort & port : m_current.machinePorts)
+        {
+            if (port.name == change.portName)
+            {
+                replace (port.otherKeys);
+            }
+        }
+    }
+
+    CBREx (isFound, HRESULT_FROM_WIN32 (ERROR_NOT_FOUND));
+
+Error:
     return hr;
 }
 

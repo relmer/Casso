@@ -618,8 +618,9 @@ private:
     void    SetSecondDriveConnected   (bool connected);
     void    SetTapeRecorderConnected  (bool connected);
     void    SaveStorageDevices        ();
-    HRESULT EditSavedMachine          (const std::function<HRESULT (class SettingsPanelState & state)> & edit);
+    virtual HRESULT EditSavedMachine  (const std::function<HRESULT (class SettingsPanelState & state)> & edit);
     void    SaveHardDiskImage         (int slot, int drive, const std::string & path);
+    void    SaveFloppyImage           (const struct FloppyImageChange & change);
     void    SaveMachineSettings       (const std::function<void (SettingsPanelState &)> & edit);
 
     //  Inserts an image in a drive: mounted in a floppy drive, loaded in
