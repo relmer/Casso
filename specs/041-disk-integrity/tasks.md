@@ -657,6 +657,10 @@ A review of 041's diff against `035-debugger` found these, each confirmed by rea
   - Saved before an insert, file gone: `"<file>" was only in memory. Casso saved it to <copy path> and then inserted <new path>`
   - Saved before an insert, file has another program's version, no guest writes: `Another program changed "<file>" while it was in drive N. Casso saved your version to <copy path> and then inserted <new path> The original file has the other program's version.`
 - [ ] T192 From reading only: a state load behind live that is declined late, because a hard disk or 3.5-inch disk can't be saved or because another machine's ROM check fails after the switch, has by then dropped the later history and saved the 5.25-inch disks as they were at that point. The fix changes the order in 035's `MachineStateFile::Apply`. Test first. **Update (2026-12-23)**: 035 fixes this on its branch and it arrives by merge; do not fix it on 041.
+- [ ] T193 From reading only: the lost-file prompt offers "Dismiss", and `ResolveLostFileAnswer` asserts on that answer. Test first, then accept the answer with the disk left in the drive.
+- [ ] T194 Owner approval needed for new text. When the copy for a "Keep your current version" answer can't be written, or "Save as..." on a lost file fails, the prompt mentions the user's changes for a disk with no guest writes, and the text for an unreadable file has it as gone. The MCP client replies for a disk that is only in memory and has no guest writes have the same inaccuracy.
+- [ ] T195 A machine switch that goes ahead because the automatic state was saved: an "only in memory" notice or question can appear for a disk the state has. Test first, then skip the notice in that case.
+- [ ] T196 From reading only, after merge of 035 at `96e1705d1`: a client's command waits up to 30 seconds for the disk I/O queue, and a save that fails after that wait can open a dialog on an MCP path. 035's hard disk answer after a client's state load is posted as attended, so a failure there may open a dialog too (035's code; report to 035).
 
 ---
 ## Phase 10: After 035 reaches `master`
