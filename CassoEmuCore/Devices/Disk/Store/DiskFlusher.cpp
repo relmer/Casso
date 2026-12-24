@@ -1416,7 +1416,7 @@ void DiskFlusher::CompleteSave (const shared_ptr<SaveJob> & job)
     {
         FailInPlaceSave (*entry, job, job->isChanged ? STG_E_NOTCURRENT : job->hrSerialize);
     }
-    else if (situation.save == SaveResult::Failed)
+    else if (entry != nullptr && situation.save == SaveResult::Failed)
     {
         outcome.saveError = job->hrCommit;
 
