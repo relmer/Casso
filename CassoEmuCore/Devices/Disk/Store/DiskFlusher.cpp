@@ -163,6 +163,9 @@ bool DiskFlusher::RescueOnTheWayOut (DiskBay & entry, const string & original)
     entry.image->SetSavedBytes (held);
     entry.image->NoteSaved();
 
+    hr = m_repoint.RepointBayToFile (entry.slot, entry.drive, chosen);
+    IGNORE_RETURN_VALUE (hr, S_OK);
+
     return true;
 }
 

@@ -6,9 +6,12 @@
 #include "Devices/BlockDevice/BlockDeviceCatalog.h"
 #include "Devices/BlockDevice/BlockDeviceMedia.h"
 #include "Devices/BlockDevice/ScsiHardDisk.h"
+#include "Devices/Disk/DiskImage.h"
+#include "Devices/Disk/DiskImageStore.h"
 #include "Devices/Disk/ISavedImageDrive.h"
 #include "Devices/Disk/MountedImageState.h"
 #include "Devices/Disk/PackedImage.h"
+#include "Devices/Disk/Store/DiskFlusher.h"
 #include "Devices/Floppy35/Sony35Drive.h"
 #include "EmuTests/FakeDiskFileIo.h"
 #include "EmuTests/ShellHistoryRig.h"
@@ -529,6 +532,45 @@ namespace SavedChangeHistoryTests
         static constexpr int  kEjectFrames  = 60;
 
 
+        //  5.25-inch image files in memory, for more than one machine.
+        struct Files525
+        {
+            std::map<std::string, std::vector<Byte>>  bytes;
+            std::map<std::string, int64_t>            stamps;
+
+
+
+            void Install (DiskImageStore & store)
+            {
+                store.SetImageReader ([this] (const std::string & path, std::vector<Byte> & outBytes)
+                {
+                    outBytes = bytes[path];
+                    return outBytes.empty() ? E_FAIL : S_OK;
+                });
+
+                store.SetFlushSink ([this] (const std::string & path, const std::vector<Byte> & written)
+                {
+                    bytes[path] = written;
+                    stamps[path]++;
+                    return S_OK;
+                });
+
+                store.SetIdentityReader ([this] (const std::string & path)
+                {
+                    ImageIdentity  identity;
+
+
+
+                    identity.recorded           = true;
+                    identity.stamp.sizeBytes    = bytes[path].size();
+                    identity.stamp.modifiedUnix = stamps[path];
+
+                    return identity;
+                });
+            }
+        };
+
+
         //  The points in a session that has a state load, the user's answer to
         //  the prompt, and a run after it.
         struct Session
@@ -971,6 +1013,71 @@ namespace SavedChangeHistoryTests
             rig.Insert (image.newPath);
             rig.Answer (ChangeAction::ReloadInPlace);
             Assert::AreEqual (rig.GetPath(), rig.shell->GetSavedImage (kDiskSlot));
+        }
+
+
+        //  A 5.25-inch disk whose file changed is saved to a new file. A replay
+        //  across that matches, and so does one in a machine that starts with
+        //  the new file and loads the state.
+        TEST_METHOD (HistoryIsSavedAfterA525InchDiskMovesToANewFile)
+        {
+            constexpr int       kFloppySlot = 6;
+            const std::string   kPath       = "C:\\Disks\\Floppy.dsk";
+            Files525            files;
+            Rig                 rig         (Drive::HardDisk, kOldMark);
+            Rig                 target      (Drive::HardDisk, kOldMark);
+            DiskImageStore    & store       = rig.shell->GetMachine().GetDiskStore();
+            DiskImageStore    & other       = target.shell->GetMachine().GetDiskStore();
+            DiskImage         * disk        = nullptr;
+            uint64_t            early       = 0;
+            uint64_t            earlySum    = 0;
+            uint64_t            endSum      = 0;
+            std::string         path;
+            std::vector<Byte>   state;
+
+
+
+            files.bytes[kPath] = std::vector<Byte> (DiskImage::kDos33ImageSize, kOldMark);
+            files.Install (store);
+            files.Install (other);
+
+            AssertSucceeded (store.Mount (kFloppySlot, 0, kPath), L"Mount");
+            rig.Run (kFramesBefore);
+            early    = rig.GetPosition();
+            earlySum = rig.GetChecksum();
+
+            rig.shell->GetMachine().GetRunner().StepOne();
+            disk = store.GetImage (kFloppySlot, 0);
+            disk->WriteBit (0, 0, disk->ReadBit (0, 0) ^ 1);
+            store.NotifyMediaChanged();
+            rig.Run (1);
+
+            files.bytes[kPath] = std::vector<Byte> (DiskImage::kDos33ImageSize, kNewMark);
+            files.stamps[kPath]++;
+            AssertSucceeded (store.GetFlusher().Flush (kFloppySlot, 0), L"Flush");
+
+            path = store.GetSourcePath (kFloppySlot, 0);
+            Assert::AreNotEqual (kPath, path, L"the disk is on a new file");
+
+            rig.Run (kFramesAfter);
+            endSum = rig.GetChecksum();
+
+            rig.Seek (early);
+            Assert::AreEqual (earlySum, rig.GetChecksum());
+            rig.ReplayToLive();
+            Assert::AreEqual (endSum, rig.GetChecksum());
+
+            state = rig.Save();
+            AssertSucceeded (other.Mount (kFloppySlot, 0, path), L"Mount");
+            target.Load (state);
+
+            Assert::AreEqual (path,            other.GetSourcePath (kFloppySlot, 0));
+            Assert::AreEqual (rig.GetOldest(), target.GetOldest(), L"all of history is loaded");
+
+            target.Seek (early);
+            Assert::AreEqual (earlySum, target.GetChecksum());
+            target.ReplayToLive();
+            Assert::AreEqual (endSum, target.GetChecksum());
         }
 
 

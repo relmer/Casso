@@ -122,6 +122,17 @@ public:
     //  the one signal the shell reacts to fires on each path.
     std::vector<BayChange>         bayChanges;
 
+    //  Every disk that moved to a new file, in order.
+    struct Move
+    {
+        int          slot  = 0;
+        int          drive = 0;
+        std::string  oldPath;
+        std::string  newPath;
+    };
+
+    std::vector<Move>  moves;
+
     std::vector<std::string>  preserved;
 
 private:

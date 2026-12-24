@@ -113,6 +113,11 @@ SharedImageRig::SharedImageRig()
         return true;
     });
 
+    store.SetRepointSink ([this] (int slot, int drive, const std::string & oldPath, const std::string & newPath)
+    {
+        moves.push_back ({ slot, drive, oldPath, newPath });
+    });
+
     store.SetMachineRestartCallback ([this] () { restarts++; });
 
     store.SetBayChangeSink ([this] (int, int, BayChange change)

@@ -900,6 +900,7 @@ HRESULT DiskImageStore::RepointBayToFile (int slot, int drive, const string & ne
 {
     HRESULT  hr     = S_OK;
     bool     usable = DiskBayTable::IsValidBay (slot, drive) && !newPath.empty();
+    string   oldPath;
 
 
 
@@ -914,6 +915,7 @@ HRESULT DiskImageStore::RepointBayToFile (int slot, int drive, const string & ne
         //  directory this bay was using.
         m_watches.EndWatching (slot, drive);
 
+        oldPath    = entry.path;
         entry.path = newPath;
 
         //  A fresh identity for the new file, and nothing pending against the
@@ -921,6 +923,11 @@ HRESULT DiskImageStore::RepointBayToFile (int slot, int drive, const string & ne
         entry.sharedState.Mount (m_files.ReadIdentity (newPath));
 
         m_watches.BeginWatching (slot, drive);
+    }
+
+    if (m_hooks.repointSink)
+    {
+        m_hooks.repointSink (slot, drive, oldPath, newPath);
     }
 
 Error:

@@ -181,6 +181,7 @@ public:
     void                        SetAskSink                (DiskStoreHooks::AskSink sink)            { m_hooks.askSink         = std::move (sink);   }
     void                        SetRescueSink             (DiskStoreHooks::RescueSink sink)         { m_hooks.rescueSink      = std::move (sink);   }
     void                        SetBayChangeSink          (DiskStoreHooks::BayChangeSink sink)      { m_hooks.bayChangeSink   = std::move (sink);   }
+    void                        SetRepointSink            (DiskStoreHooks::RepointSink sink)        { m_hooks.repointSink     = std::move (sink);   }
     void                        SetDecisionSink           (DiskStoreHooks::DecisionSink sink)       { m_hooks.decisionSink    = std::move (sink);   }
     void                        SetClock                  (std::function<int64_t ()> clock)         { m_hooks.clock           = std::move (clock);  }
     void                        SetTimestampSource        (std::function<time_t ()> source)         { m_hooks.timestamp       = std::move (source); }

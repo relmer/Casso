@@ -621,6 +621,40 @@ void DiskManager::EjectDisk (int slot, int drive)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  SaveNewDiskPath
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DiskManager::SaveNewDiskPath (int slot, int drive, const std::string & oldPath, const std::string & newPath)
+{
+    HRESULT       hr      = S_OK;
+    bool          hasName = !m_currentMachineName.empty();
+    bool          isSaved = false;
+    std::wstring  saved;
+
+
+
+    BAIL_OUT_IF (!hasName, S_OK);
+
+    hr = DiskSettings::ReadSavedDiskPath (m_userConfigStore, m_fileSystem, slot, drive, m_currentMachineName, saved);
+    CHR (hr);
+
+    isSaved = MountedImageState::IsSamePath (fs::path (saved).string(), oldPath);
+    BAIL_OUT_IF (!isSaved, S_OK);
+
+    hr = DiskSettings::WriteSavedDiskPath (m_userConfigStore, m_fileSystem, slot, drive, m_currentMachineName, fs::path (newPath).wstring());
+    IGNORE_RETURN_VALUE (hr, S_OK);
+
+Error:
+    return;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  OnBayChange
 //
 //  The store's bay-change sink. One reaction to a disk changing in a bay,
@@ -1262,5 +1296,10 @@ void DiskManager::InstallSharedImageSupport (bool watchDisabled)
     m_diskStore.SetBayChangeSink ([this] (int slot, int drive, BayChange change)
     {
         OnBayChange (slot, drive, change);
+    });
+
+    m_diskStore.SetRepointSink ([this] (int slot, int drive, const std::string & oldPath, const std::string & newPath)
+    {
+        SaveNewDiskPath (slot, drive, oldPath, newPath);
     });
 }

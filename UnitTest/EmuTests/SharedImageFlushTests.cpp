@@ -552,6 +552,10 @@ public:
                         L"the disk is on disk where the user said");
         Assert::IsFalse (rig.store.GetImage (kSlot, kDrive)->IsDirty(),
                          L"and nothing is left waiting to be written");
+
+        Assert::AreEqual<size_t> (1, rig.moves.size());
+        Assert::AreEqual (std::string (kImagePath), rig.moves[0].oldPath);
+        Assert::AreEqual (rig.rescueChoice,         rig.moves[0].newPath);
     }
 
 

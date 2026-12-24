@@ -122,6 +122,10 @@ public:
     //  three cases.
     void     OnBayChange            (int slot, int drive, BayChange change);
 
+    //  Saves a disk's new file as the drive's, when the machine's saved path
+    //  for the drive is the file the disk was on.
+    void     SaveNewDiskPath        (int slot, int drive, const std::string & oldPath, const std::string & newPath);
+
     void     RemountDisks           ();
     void     MountCommandLineDisks  (const std::string & disk1Path,
                                      const std::string & disk2Path);

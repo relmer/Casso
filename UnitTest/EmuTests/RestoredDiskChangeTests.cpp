@@ -38,6 +38,19 @@ public:
     static constexpr Byte          kGuestByte  = 0x7F;
 
 
+    //  The one disk that moved is on its new file, and the move has both
+    //  paths.
+    static void CheckMove (const SharedImageRig & rig)
+    {
+        Assert::AreEqual<size_t> (1, rig.moves.size());
+        Assert::AreEqual (kSlot,  rig.moves[0].slot);
+        Assert::AreEqual (kDrive, rig.moves[0].drive);
+        Assert::AreEqual (std::string (kImagePath), rig.moves[0].oldPath);
+        Assert::AreEqual (rig.store.GetSourcePath (kSlot, kDrive), rig.moves[0].newPath);
+        Assert::AreNotEqual (rig.moves[0].oldPath, rig.moves[0].newPath);
+    }
+
+
     //  One disk of a state: its bytes and its file's identity at the save.
     struct Saved
     {
@@ -244,6 +257,44 @@ public:
 
         Assert::AreEqual (rig.PreservedPaths()[0], rig.store.GetSourcePath (kSlot, kDrive), L"the disk is on the new file");
         Assert::IsTrue   (changed == rig.files[kImagePath]);
+        CheckMove (rig);
+    }
+
+
+    //  The machine's settings have the changed file, so nothing moved.
+    TEST_METHOD (UsingTheChangedFileDoesNotMoveTheDisk)
+    {
+        SharedImageRig  rig;
+        Saved           saved = Save (rig, kImagePath);
+
+
+
+        rig.WriteImage (kImagePath, kNewFill);
+        Restore (rig, kSlot, kImagePath, saved, false);
+        Settle  (rig);
+
+        rig.store.GetChangeActions().ResolvePendingChange (kSlot, kDrive, ChangeAction::ReloadInPlace, "");
+
+        Assert::AreEqual<size_t> (0, rig.moves.size());
+        Assert::AreEqual         (std::string (kImagePath), rig.store.GetSourcePath (kSlot, kDrive));
+    }
+
+
+    //  The disk had no writes, and the user picks it over the changed file.
+    TEST_METHOD (ADiskPickedOverTheChangedFileMovesToANewFile)
+    {
+        SharedImageRig  rig;
+        Saved           saved = Save (rig, kImagePath);
+
+
+
+        rig.WriteImage (kImagePath, kNewFill);
+        Restore (rig, kSlot, kImagePath, saved, false);
+        Settle  (rig);
+
+        rig.store.GetChangeActions().ResolvePendingChange (kSlot, kDrive, ChangeAction::KeepHeld, "");
+
+        CheckMove (rig);
     }
 
 
