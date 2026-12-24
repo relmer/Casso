@@ -339,6 +339,30 @@ void Disk2NibbleEngine::SetWriteMode (bool q7)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  IsWriting
+//
+//  Whether the disk is partway through a write: from the switch to write mode
+//  until the switch back or until the motor is off. Never for a disk that
+//  can't be written.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool Disk2NibbleEngine::IsWriting() const
+{
+    bool  isOpen     = m_burstActive || m_trimCells > 0;
+    bool  isWritable = m_disk != nullptr && m_disk->IsLoaded() && !m_disk->IsWriteProtected();
+
+
+
+    return isOpen || (m_motorOn && m_writeMode && isWritable);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  SetShiftLoadMode
 //
 ////////////////////////////////////////////////////////////////////////////////

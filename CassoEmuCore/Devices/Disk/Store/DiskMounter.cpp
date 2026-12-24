@@ -14,6 +14,7 @@
 #include "Devices/Disk/Store/DiskSourceFormat.h"
 #include "Devices/Disk/Store/DiskStoreHooks.h"
 #include "Devices/Disk/Store/RetainedMedia.h"
+#include "Devices/Disk/Store/WriteEndQueue.h"
 #include "Machines/Apple2/Common/WozLoader.h"
 
 
@@ -270,13 +271,15 @@ void DiskMounter::NoteKeptDisk (MountJob & job, HRESULT hr)
 //
 //  The save before a mount over the bay. After it, the mount goes ahead when
 //  every guest write is in a file, and otherwise declines with UnsavedWrites,
-//  with the save's error when the save failed.
+//  with the save's error when the save failed. An answer about the disk that
+//  is waiting for the end of a guest write is applied before the save.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void DiskMounter::SaveBeforeReplace (const shared_ptr<MountJob> & job, std::function<void (HRESULT)> done)
 {
-    Entry  & entry = m_bays.GetBay (job->slot, job->drive);
+    Entry           & entry = m_bays.GetBay (job->slot, job->drive);
+    WriteEndBypass    bypass (m_writeEnds, job->slot, job->drive);
 
 
 

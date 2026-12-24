@@ -107,10 +107,6 @@ BayStep BayPolicy::DecideOnChange (const BaySituation & situation)
     {
         step = BayStep::Wait;
     }
-    else if (situation.hasAnswer)
-    {
-        step = BayStep::ApplyAnswer;
-    }
     else if (situation.isQuestionOpen || situation.isReplaying || situation.isBusy)
     {
         step = BayStep::Wait;

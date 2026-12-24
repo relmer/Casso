@@ -2,6 +2,7 @@
 #include "../EhmTestHelper.h"
 #include "Core/MemoryBus.h"
 #include "Machines/Apple2/Common/Disk2Controller.h"
+#include "Machines/Apple2/Common/NibbleFormat.h"
 #include "HResultAssert.h"
 
 // Disk2Controller carries two DiskImage instances; per-test heap allocation
@@ -334,6 +335,50 @@ public:
         }
 
         Assert::IsTrue (cleared > 0, L"the zeros written reached the disk");
+    }
+
+
+    //  Between the switch to write mode and the switch back, on a Disk II card
+    //  and on an IWM, and only for the selected drive.
+    TEST_METHOD (IsWritingFollowsTheWriteModeOfTheSelectedDrive)
+    {
+        for (bool isIwm : { false, true })
+        {
+            unique_ptr<Disk2Controller>  disk = make_unique<Disk2Controller> (6);
+
+
+
+            disk->SetIwmMode (isIwm);
+
+            for (int drive = 0; drive < Disk2Controller::kDriveCount; drive++)
+            {
+                disk->GetDrive (drive).GetDisk()->LoadFromBytes (DiskFormat::Dsk, vector<Byte> (NibbleFormat::kImageByteSize, 0), "a.dsk");
+            }
+
+            disk->Read (s_kDrive2);
+            disk->Read (s_kMotorOn);
+            disk->Tick (Disk2CardSequencer::kMotorSpinupCycles);
+
+            Assert::IsFalse (disk->IsWriting (1), L"a read");
+
+            disk->Read  (s_kQ6On);
+            disk->Write (s_kQ7On, 0xFF);
+
+            Assert::IsTrue  (disk->IsWriting (1), L"before the first cell");
+            Assert::IsFalse (disk->IsWriting (0), L"the other drive");
+
+            disk->Tick (Disk2NibbleEngine::kCyclesPerBit * s_kBitsPerNibble);
+            Assert::IsTrue (disk->IsWriting (1), L"in the cells");
+
+            disk->Read (s_kQ7Off);
+            disk->Tick (Disk2NibbleEngine::kCyclesPerBit * s_kBitsPerNibble);
+            Assert::IsFalse (disk->IsWriting (1), L"after the write");
+
+            disk->GetDrive (1).GetDisk()->SetUserWriteProtected (true);
+            disk->Write (s_kQ7On, 0xFF);
+
+            Assert::IsFalse (disk->IsWriting (1), L"a write-protected disk");
+        }
     }
 
 

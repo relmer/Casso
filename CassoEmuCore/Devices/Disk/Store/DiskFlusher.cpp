@@ -15,6 +15,7 @@
 #include "Devices/Disk/Store/DiskStoreHooks.h"
 #include "Devices/Disk/Store/DiskStoreInterfaces.h"
 #include "Devices/Disk/Store/DiskStoreMessages.h"
+#include "Devices/Disk/Store/WriteEndQueue.h"
 #include "Devices/Disk/UnsavedDiskReport.h"
 #include "Devices/Disk/WozRealSpeedTag.h"
 #include "Machines/Apple2/Common/WozLoader.h"
@@ -777,6 +778,10 @@ Error:
 //  the inline queue the save is over when Save returns; with a threaded one
 //  this waits for its completion.
 //
+//  The caller can be on the thread the guest runs on, so a guest write can't
+//  end during the wait. An answer that is waiting for the end of one is
+//  applied first.
+//
 //  ONLY WHAT THIS SAVE PRODUCED IS WRITTEN TO outOutcome. A remount of the same
 //  file saves twice into one outcome, and the second save, with nothing left
 //  to write, must not erase the copy the first one moved the guest's version
@@ -788,6 +793,7 @@ HRESULT DiskFlusher::FlushEntry (Entry & entry, FlushMoment moment, FlushOutcome
 {
     HRESULT             hr   = S_OK;
     shared_ptr<IoWait>  wait = std::make_shared<IoWait>();
+    WriteEndBypass      bypass (m_writeEnds, entry.slot, entry.drive);
 
 
 

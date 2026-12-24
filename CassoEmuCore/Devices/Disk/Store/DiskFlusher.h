@@ -14,6 +14,7 @@ class  BayQuestionPoster;
 class  ChangeInbox;
 class  DiskBayTable;
 class  IBayRepoint;
+class  WriteEndQueue;
 struct DiskStoreHooks;
 struct UnsavedDiskReport;
 
@@ -67,13 +68,15 @@ public:
                  const BayFileAccess  & files,
                  ChangeInbox          & inbox,
                  BayQuestionPoster    & questions,
-                 IBayRepoint          & repoint) :
+                 IBayRepoint          & repoint,
+                 WriteEndQueue        & writeEnds) :
         m_bays      (bays),
         m_hooks     (hooks),
         m_files     (files),
         m_inbox     (inbox),
         m_questions (questions),
-        m_repoint   (repoint)
+        m_repoint   (repoint),
+        m_writeEnds (writeEnds)
     {
     }
 
@@ -479,6 +482,7 @@ private:
     ChangeInbox                                   & m_inbox;
     BayQuestionPoster                             & m_questions;
     IBayRepoint                                   & m_repoint;
+    WriteEndQueue                                 & m_writeEnds;
 
     //  For each disk with a save in flight, the saves requested meanwhile.
     std::map<uint64_t, std::vector<SaveRequest>>    m_waiting;

@@ -13,6 +13,7 @@ class  ChangeInbox;
 class  DiskBayTable;
 class  DiskFlusher;
 class  IDiskFileIo;
+class  WriteEndQueue;
 struct BaySituation;
 struct DiskBay;
 struct DiskStoreHooks;
@@ -45,7 +46,8 @@ public:
                            ChangeInbox           & inbox,
                            BayQuestionPoster     & questions,
                            IChangeActions        & actions,
-                           IDriveBlock           & driveBlock) :
+                           IDriveBlock           & driveBlock,
+                           const WriteEndQueue   & writeEnds) :
         m_bays       (bays),
         m_hooks      (hooks),
         m_files      (files),
@@ -53,7 +55,8 @@ public:
         m_inbox      (inbox),
         m_questions  (questions),
         m_actions    (actions),
-        m_driveBlock (driveBlock)
+        m_driveBlock (driveBlock),
+        m_writeEnds  (writeEnds)
     {
     }
 
@@ -129,6 +132,7 @@ private:
     BayQuestionPoster                    & m_questions;
     IChangeActions                       & m_actions;
     IDriveBlock                          & m_driveBlock;
+    const WriteEndQueue                  & m_writeEnds;
 
     //  Whether a bay's reload job is in flight.
     bool                                   m_isJobPosted[8][2] = {};

@@ -149,10 +149,6 @@ struct BaySituation
 
     ChangeAction          answer           = ChangeAction::Ignore;
 
-    //  For every event but Answer: the open question has an answer that is not
-    //  applied yet.
-    bool                  hasAnswer        = false;
-
     //  A question can be put. False after AskSink didn't put one.
     bool                  canAsk           = true;
 
@@ -166,8 +162,8 @@ struct BaySituation
     //  An automatic save: the motor stopped, or a reset.
     bool                  isAutomatic      = false;
 
-    //  The guest is partway through a write to the disk. For ChangeFound and
-    //  Answer, which can wait for the end of it.
+    //  The guest is partway through a write to the disk. A change to its file
+    //  and an answer wait for the end of it.
     bool                  isWriting        = false;
 
     //  The file can change under this event: a save of the disk is in flight,
@@ -193,7 +189,7 @@ enum class BayStep
     //  Nothing. The disk stays in the drive.
     Done,
 
-    //  Nothing yet. The change stays pending.
+    //  Nothing yet. The change stays pending, and an answer runs later.
     Wait,
 
     //  Save the disk to its file.
@@ -225,9 +221,6 @@ enum class BayStep
 
     //  Eject once the open question has an answer.
     EjectWhenAnswered,
-
-    //  Apply the answer to the open question, and then update the situation.
-    ApplyAnswer,
 
     //  Put a question.
     AskVersion,

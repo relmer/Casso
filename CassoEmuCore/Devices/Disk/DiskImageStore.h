@@ -23,6 +23,7 @@
 #include "Devices/Disk/Store/ExternalChangeActions.h"
 #include "Devices/Disk/Store/ExternalChangeMonitor.h"
 #include "Devices/Disk/Store/RetainedMedia.h"
+#include "Devices/Disk/Store/WriteEndQueue.h"
 
 class IDiskFileIo;
 class IImageWatcher;
@@ -169,6 +170,7 @@ public:
     DiskSalvager              & GetSalvager               ();
     ExternalChangeActions     & GetChangeActions          ();
     ExternalChangeMonitor     & GetChangeMonitor          ();
+    WriteEndQueue             & GetWriteEndQueue          ();
 
     DiskImage                 * GetImage                  (int slot, int drive);
 
@@ -260,6 +262,7 @@ public:
     void                        SetAskSink                (DiskStoreHooks::AskSink sink);
     void                        SetRescueSink             (DiskStoreHooks::RescueSink sink);
     void                        SetBayChangeSink          (DiskStoreHooks::BayChangeSink sink);
+    void                        SetDriveWriting           (DiskStoreHooks::DriveWriting isDriveWriting);
     void                        SetDecisionSink           (DiskStoreHooks::DecisionSink sink);
     void                        SetClock                  (std::function<int64_t ()> clock);
     void                        SetTimestampSource        (std::function<time_t ()> source);
@@ -298,11 +301,12 @@ private:
     DiskSalvager                m_salvager       { m_bays, m_hooks, m_files };
     ChangeInbox                 m_changeInbox;
     BayQuestionPoster           m_questions      { m_bays, m_hooks };
-    DiskFlusher                 m_flusher        { m_bays, m_hooks, m_files, m_changeInbox, m_questions, *this };
-    ExternalChangeActions       m_changeActions  { m_bays, m_hooks, m_files, m_flusher, m_questions, *this, *this, *this };
-    ExternalChangeMonitor       m_changeMonitor  { m_bays, m_hooks, m_files, m_flusher, m_changeInbox, m_questions, m_changeActions, *this };
+    WriteEndQueue               m_writeEnds      { m_bays, m_hooks };
+    DiskFlusher                 m_flusher        { m_bays, m_hooks, m_files, m_changeInbox, m_questions, *this, m_writeEnds };
+    ExternalChangeActions       m_changeActions  { m_bays, m_hooks, m_files, m_flusher, m_questions, *this, *this, *this, m_writeEnds };
+    ExternalChangeMonitor       m_changeMonitor  { m_bays, m_hooks, m_files, m_flusher, m_changeInbox, m_questions, m_changeActions, *this, m_writeEnds };
     BayWatchRegistry            m_watches        { m_bays, m_hooks, m_changeMonitor };
     RetainedMedia               m_media          { m_bays, m_watches, *this };
-    DiskMounter                 m_mounter        { m_bays, m_hooks, m_files, m_flusher, m_salvager, m_watches, m_media, m_changeMonitor, *this, *this };
+    DiskMounter                 m_mounter        { m_bays, m_hooks, m_files, m_flusher, m_salvager, m_watches, m_media, m_changeMonitor, *this, *this, m_writeEnds };
     string                      m_emptyPath;
 };

@@ -147,12 +147,16 @@ HRESULT DiskImageStore::MountRestored (
 //  The save runs on the I/O queue, and done runs when the eject is over, with
 //  whether the bay is empty.
 //
+//  AN EJECT DOESN'T WAIT FOR THE END OF A GUEST WRITE. An answer that is waiting
+//  for one is applied first, and it can empty the bay.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 void DiskImageStore::Eject (int slot, int drive, EjectDone done)
 {
-    bool      isMounted = false;
-    uint64_t  imageId   = 0;
+    bool            isMounted = false;
+    uint64_t        imageId   = 0;
+    WriteEndBypass  bypass (m_writeEnds, slot, drive);
 
 
 
@@ -1426,6 +1430,23 @@ void DiskImageStore::NotifyMediaChanged() const
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  DiskImageStore::GetWriteEndQueue
+//
+////////////////////////////////////////////////////////////////////////////////
+
+WriteEndQueue & DiskImageStore::GetWriteEndQueue()
+{
+    ASSERT_THREAD_OWNERSHIP (m_bays.GetOwnership());
+
+    return m_writeEnds;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  DiskImageStore::GetFlusher / GetSalvager / GetChangeActions /
 //  GetChangeMonitor
 //
@@ -1902,6 +1923,23 @@ void DiskImageStore::SetBayChangeSink (DiskStoreHooks::BayChangeSink sink)
     ASSERT_THREAD_OWNERSHIP (m_bays.GetOwnership());
 
     m_hooks.bayChangeSink = std::move (sink);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DiskImageStore::SetDriveWriting
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DiskImageStore::SetDriveWriting (DiskStoreHooks::DriveWriting isDriveWriting)
+{
+    ASSERT_THREAD_OWNERSHIP (m_bays.GetOwnership());
+
+    m_hooks.isDriveWriting = std::move (isDriveWriting);
 }
 
 

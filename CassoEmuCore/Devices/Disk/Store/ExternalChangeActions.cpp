@@ -11,6 +11,7 @@
 #include "Devices/Disk/Store/DiskFileOps.h"
 #include "Devices/Disk/Store/DiskFlusher.h"
 #include "Devices/Disk/Store/DiskStoreHooks.h"
+#include "Devices/Disk/Store/WriteEndQueue.h"
 
 
 
@@ -31,6 +32,10 @@
 //  then, so the save writes the copy with the bay on its file, and the reload
 //  reports it. An eject or a mount that ends first clears the question, and the
 //  answer is dropped. Saves are then deferred until the insert is over.
+//
+//  AN ANSWER DURING A GUEST WRITE RUNS AT THE END OF IT, with the question
+//  outstanding until then. A save in the middle of a sector fails, and an
+//  insert would put the rest of the write on another disk. The motor can be on.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -65,8 +70,18 @@ void ExternalChangeActions::ResolvePendingChange (int slot, int drive, uint64_t 
             return;
         }
 
-        situation.isBusy = m_flusher.IsSaving (imageId);
-        step             = BayPolicy::Decide (situation);
+        situation.isBusy    = m_flusher.IsSaving (imageId);
+        situation.isWriting = m_writeEnds.IsWriting (slot, drive);
+        step                = BayPolicy::Decide (situation);
+
+        if (step == BayStep::Wait && situation.isWriting)
+        {
+            m_writeEnds.Run (slot, drive, [this, slot, drive, questionId, chosen, savePath]
+            {
+                ResolvePendingChange (slot, drive, questionId, chosen, savePath);
+            });
+            return;
+        }
 
         if (step == BayStep::Wait)
         {
@@ -163,7 +178,7 @@ bool ExternalChangeActions::IsInsert (ChangeAction chosen)
 //
 //  The file the answer is about, read on the I/O queue with its
 //  writability, and the answer carried out in the completion while the same
-//  disk is in the bay.
+//  disk is in the bay. The guest can start a write during the read.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -186,7 +201,10 @@ void ExternalChangeActions::ReadForAnswer (Entry & entry, ChangeAction chosen)
         job->current = ops.ReadIdentity (job->path);
         DiskFileOps::ProbeWritability (job->path, job->isReadOnly, job->isDenied);
     },
-    [this, job] { ApplyAnswer (*job); });
+    [this, job]
+    {
+        m_writeEnds.Run (job->slot, job->drive, [this, job] { ApplyAnswer (*job); });
+    });
 }
 
 
@@ -556,9 +574,7 @@ void ExternalChangeActions::CarryOutChangeAction (int slot, int drive, ChangeAct
 
     if (action == ChangeAction::KeepHeld)
     {
-        //  A save in flight can move the bay onto its preserved copy, so
-        //  StartKeep runs after it.
-        m_flusher.RunAfterSaves (imageId, [this, slot, drive, imageId, result] { StartKeep (slot, drive, imageId, result); });
+        KeepWhenIdle (slot, drive, imageId, result);
         return;
     }
 
@@ -587,6 +603,35 @@ void ExternalChangeActions::CarryOutChangeAction (int slot, int drive, ChangeAct
     }
 
     FinishAction (slot, drive, entry, result);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ExternalChangeActions::KeepWhenIdle
+//
+//  A save in flight can move the bay onto its preserved copy, so StartKeep runs
+//  after it. The guest can start a write during that save, and the copy would
+//  have half a sector.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void ExternalChangeActions::KeepWhenIdle (int slot, int drive, uint64_t imageId, const ActionResult & result)
+{
+    m_flusher.RunAfterSaves (imageId, [this, slot, drive, imageId, result]
+    {
+        if (m_writeEnds.IsWriting (slot, drive))
+        {
+            m_writeEnds.Run (slot, drive, [this, slot, drive, imageId, result] { KeepWhenIdle (slot, drive, imageId, result); });
+        }
+        else
+        {
+            StartKeep (slot, drive, imageId, result);
+        }
+    });
 }
 
 
@@ -660,7 +705,7 @@ void ExternalChangeActions::StartKeep (int slot, int drive, uint64_t imageId, co
 
             if (bay != nullptr && !*isThere)
             {
-                WriteKeptCopy (slot, drive, *bay, path, result);
+                m_writeEnds.Run (slot, drive, [this, slot, drive, imageId, path, result] { WriteKeptCopy (slot, drive, imageId, path, result); });
             }
             else
             {
@@ -670,7 +715,7 @@ void ExternalChangeActions::StartKeep (int slot, int drive, uint64_t imageId, co
     }
     else
     {
-        WriteKeptCopy (slot, drive, *entry, path, result);
+        WriteKeptCopy (slot, drive, imageId, path, result);
     }
 }
 
@@ -686,16 +731,23 @@ void ExternalChangeActions::StartKeep (int slot, int drive, uint64_t imageId, co
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void ExternalChangeActions::WriteKeptCopy (int slot, int drive, Entry & entry, const string & path, const ActionResult & result)
+void ExternalChangeActions::WriteKeptCopy (int slot, int drive, uint64_t imageId, const string & path, const ActionResult & result)
 {
-    uint64_t  imageId = entry.image->GetImageId();
+    Entry  * entry = m_bays.FindBay (slot, drive, imageId);
 
 
 
-    m_flusher.SaveLoadedImage (entry, path, [this, slot, drive, imageId, result] (HRESULT hr, const string & written, const ImageIdentity & after)
+    if (entry == nullptr)
     {
-        FinishKeep (slot, drive, imageId, result, hr, written, after);
-    });
+        m_flusher.ResumeSaves (imageId);
+    }
+    else
+    {
+        m_flusher.SaveLoadedImage (*entry, path, [this, slot, drive, imageId, result] (HRESULT hr, const string & written, const ImageIdentity & after)
+        {
+            FinishKeep (slot, drive, imageId, result, hr, written, after);
+        });
+    }
 }
 
 

@@ -10,6 +10,7 @@ class  BayFileAccess;
 class  BayQuestionPoster;
 class  DiskBayTable;
 class  DiskFlusher;
+class  WriteEndQueue;
 struct BaySituation;
 struct DiskBay;
 struct DiskStoreHooks;
@@ -39,7 +40,8 @@ public:
                            BayQuestionPoster    & questions,
                            IBayRepoint          & repoint,
                            IBayLifecycle        & lifecycle,
-                           IDriveBlock          & driveBlock) :
+                           IDriveBlock          & driveBlock,
+                           WriteEndQueue        & writeEnds) :
         m_bays       (bays),
         m_hooks      (hooks),
         m_files      (files),
@@ -47,7 +49,8 @@ public:
         m_questions  (questions),
         m_repoint    (repoint),
         m_lifecycle  (lifecycle),
-        m_driveBlock (driveBlock)
+        m_driveBlock (driveBlock),
+        m_writeEnds  (writeEnds)
     {
     }
 
@@ -121,8 +124,9 @@ private:
 
     //  CarryOutChangeAction's steps: for KeepHeld, writing the copy and moving
     //  the bay onto it in the completion, and the reports after any action.
+    void  KeepWhenIdle          (int slot, int drive, uint64_t imageId, const ActionResult & result);
     void  StartKeep             (int slot, int drive, uint64_t imageId, const ActionResult & result);
-    void  WriteKeptCopy         (int slot, int drive, Entry & entry, const string & path, const ActionResult & result);
+    void  WriteKeptCopy         (int slot, int drive, uint64_t imageId, const string & path, const ActionResult & result);
     void  FinishKeep            (int slot, int drive, uint64_t imageId, ActionResult result, HRESULT hr,
                                  const string & path, const ImageIdentity & identity);
     void  AskAboutLostFile      (Entry & entry, ChangeAction loss, bool isCopyCurrent);
@@ -139,4 +143,5 @@ private:
     IBayRepoint           & m_repoint;
     IBayLifecycle         & m_lifecycle;
     IDriveBlock           & m_driveBlock;
+    WriteEndQueue         & m_writeEnds;
 };

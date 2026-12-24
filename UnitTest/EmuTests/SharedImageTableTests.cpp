@@ -351,10 +351,10 @@ public:
     {
         DiskLossBench::RunRows (
         {
-            { L"reload",               kDsk, { ChangeFile, StateReload, OpenPartialWrite, Tick, EndWrite },              kOutside, 0, RowMark::DefectA },
-            { L"reload, dirty disk",   kDsk, { Write, ChangeFile, StateReload, OpenPartialWrite, Tick, EndWrite },       kOutside, 0, RowMark::DefectA },
-            { L"restart",              kDsk, { ChangeFile, StateRestart, OpenPartialWrite, Tick, EndWrite },             kOutside, 0, RowMark::DefectA },
-            { L"reload a .nib",        kNib, { ChangeFile, StateReload, OpenPartialWrite, Tick, EndWrite },              kOutside, 0, RowMark::DefectA },
+            { L"reload",               kDsk, { ChangeFile, StateReload, OpenPartialWrite, Tick, EndWrite },              kOutside, 0 },
+            { L"reload, dirty disk",   kDsk, { Write, ChangeFile, StateReload, OpenPartialWrite, Tick, EndWrite },       kOutside, 0 },
+            { L"restart",              kDsk, { ChangeFile, StateRestart, OpenPartialWrite, Tick, EndWrite },             kOutside, 0 },
+            { L"reload a .nib",        kNib, { ChangeFile, StateReload, OpenPartialWrite, Tick, EndWrite },              kOutside, 0 },
             { L"reload a flux track",  kWoz, { ChangeFile, StateReload, OpenFluxWrite, Tick, EndWrite },                 kOutside, 0 },
         });
     }
@@ -365,11 +365,11 @@ public:
     {
         DiskLossBench::RunRows (
         {
-            { L"keep",                 kDsk, { ChangeFile, OpenPartialWrite, Settle, EndWrite, Keep },                   kGuest,   1, RowMark::DefectA },
-            { L"keep, eject",          kDsk, { ChangeFile, OpenPartialWrite, Settle, EndWrite, Keep, Eject },            kEmpty,   1, RowMark::DefectA },
-            { L"dirty disk, insert",   kDsk, { Write, ChangeFile, OpenPartialWrite, Settle, EndWrite, Insert },          kOutside, 1, RowMark::DefectA },
+            { L"keep",                 kDsk, { ChangeFile, OpenPartialWrite, Settle, EndWrite, Keep },                   kGuest,   1 },
+            { L"keep, eject",          kDsk, { ChangeFile, OpenPartialWrite, Settle, EndWrite, Keep, Eject },            kEmpty,   1 },
+            { L"dirty disk, insert",   kDsk, { Write, ChangeFile, OpenPartialWrite, Settle, EndWrite, Insert },          kOutside, 1 },
             { L"file gone, save as",   kDsk, { DeleteFile, OpenPartialWrite, Settle, EndWrite, SaveAs },                 kGuest,   1 },
-            { L"copy fails",           kDsk, { ChangeFile, CopiesFail, OpenPartialWrite, Settle, EndWrite },             kGuest,   1, RowMark::DefectA },
+            { L"copy fails",           kDsk, { ChangeFile, CopiesFail, OpenPartialWrite, Settle, EndWrite },             kGuest,   1 },
             { L"the write never ends, eject",
               kDsk, { ChangeFile, StateReload, OpenWrite, Tick, Eject },                                                 kEmpty,   0 },
         });
@@ -381,13 +381,13 @@ public:
     {
         DiskLossBench::RunRows (
         {
-            { L"insert",                 kDsk, { ChangeFile, Settle, OpenPartialWrite, Insert, EndWrite },               kOutside, 1, RowMark::DefectA },
-            { L"keep",                   kDsk, { ChangeFile, Settle, OpenPartialWrite, Keep, EndWrite },                 kGuest,   1, RowMark::DefectB },
-            { L"keep, eject",            kDsk, { ChangeFile, Settle, OpenPartialWrite, Keep, EndWrite, Eject },          kEmpty,   1, RowMark::DefectB },
+            { L"insert",                 kDsk, { ChangeFile, Settle, OpenPartialWrite, Insert, EndWrite },               kOutside, 1 },
+            { L"keep",                   kDsk, { ChangeFile, Settle, OpenPartialWrite, Keep, EndWrite },                 kGuest,   1 },
+            { L"keep, eject",            kDsk, { ChangeFile, Settle, OpenPartialWrite, Keep, EndWrite, Eject },          kEmpty,   1 },
             { L"dismiss",                kDsk, { ChangeFile, Settle, OpenPartialWrite, Dismiss, EndWrite },              kGuest,   1 },
-            { L"file gone, save as",     kDsk, { DeleteFile, Settle, OpenPartialWrite, SaveAs, EndWrite },               kGuest,   1, RowMark::DefectB },
+            { L"file gone, save as",     kDsk, { DeleteFile, Settle, OpenPartialWrite, SaveAs, EndWrite },               kGuest,   1 },
             { L"file gone, discard",     kDsk, { DeleteFile, Settle, OpenPartialWrite, Discard, EndWrite },              kEmpty,   1 },
-            { L"eject, save as",         kDsk, { SavesFail, Write, Eject, OpenPartialWrite, SaveAs, EndWrite },          kEmpty,   1, RowMark::DefectB },
+            { L"eject, save as",         kDsk, { SavesFail, Write, Eject, OpenPartialWrite, SaveAs, EndWrite },          kEmpty,   1 },
             { L"eject, discard",         kDsk, { SavesFail, Write, Eject, OpenPartialWrite, Discard, EndWrite },         kEmpty,   1 },
             { L"insert a flux track",    kWoz, { ChangeFile, Settle, OpenFluxWrite, Insert, EndWrite },                  kOutside, 1 },
             { L"the motor stops",        kDsk, { ChangeFile, Settle, OpenWrite, Insert, MotorStop },                     kOutside, 1 },
@@ -465,7 +465,7 @@ public:
                 problem = std::format (L"{} restarts", bench.rig.restarts);
             }
 
-            failures += DiskLossBench::JudgeRow (label, RowMark::DefectA, problem);
+            failures += DiskLossBench::JudgeRow (label, RowMark::None, problem);
         }
 
         Assert::IsTrue (failures.empty(), failures.c_str());

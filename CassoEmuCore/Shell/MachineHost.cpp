@@ -12,6 +12,7 @@
 #include "Machines/Apple2/Apple2e/Apple2eMmu.h"
 #include "Machines/Apple2/Common/AppleMouse.h"
 #include "Machines/Apple2/Common/CharacterRomData.h"
+#include "Machines/Apple2/Common/Disk2Controller.h"
 #include "Machines/Apple2/Common/SiriusJoyport.h"
 
 
@@ -53,6 +54,15 @@ MachineHost::MachineHost() :
         {
             m_storage.ConnectDiskToController (slot, drive);
         }
+    });
+
+    m_diskStore->SetDriveWriting ([this] (int slot, int drive)
+    {
+        const Disk2Controller  * controller = m_storage.FindDiskController (slot);
+
+
+
+        return controller != nullptr && controller->IsWriting (drive);
     });
 }
 

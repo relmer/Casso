@@ -9,6 +9,7 @@
 #include "Devices/Disk/Store/DiskFlusher.h"
 #include "Devices/Disk/Store/DiskStoreHooks.h"
 #include "Devices/Disk/Store/DiskStoreInterfaces.h"
+#include "Devices/Disk/Store/WriteEndQueue.h"
 #include "Machines/Apple2/Common/NibbleFormat.h"
 #include "Machines/Apple2/Common/Nibblizer.h"
 #include "FakeDiskFileIo.h"
@@ -58,7 +59,8 @@ public:
         FakeRepoint                       repoint;
         ChangeInbox                       inbox;
         BayQuestionPoster                 poster    { bays, hooks };
-        DiskFlusher                       flusher { bays, hooks, files, inbox, poster, repoint };
+        WriteEndQueue                     writeEnds { bays, hooks };
+        DiskFlusher                       flusher { bays, hooks, files, inbox, poster, repoint, writeEnds };
         FakeDiskFileIo                    fileIo;
         InlineDiskIoQueue                 ioQueue;
         std::map<string, vector<Byte>>    written;

@@ -13,6 +13,7 @@
 #include "Devices/Disk/Store/DiskFlusher.h"
 #include "Devices/Disk/Store/DiskSourceFormat.h"
 #include "Devices/Disk/Store/DiskStoreHooks.h"
+#include "Devices/Disk/Store/WriteEndQueue.h"
 
 
 
@@ -325,7 +326,8 @@ void ExternalChangeMonitor::ApplyChangedFile (const shared_ptr<ReloadJob> & job)
 //
 //  The bay's side of BayPolicy's situation for a change to its file. A save of
 //  the disk in flight moves the bay's identity in its completion, so the
-//  change waits for it.
+//  change waits for it. It waits for the end of a guest write too, since a
+//  reload puts another disk under the head, and a copy takes the disk out.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -342,6 +344,7 @@ BaySituation ExternalChangeMonitor::MakeSituation (const DiskBay & entry) const
     situation.isEjectStarted = entry.isEjecting;
     situation.isBusy         = entry.image != nullptr && m_flusher.IsSaving (entry.image->GetImageId());
     situation.isReplaying    = m_bays.IsReplaying();
+    situation.isWriting      = m_writeEnds.IsWriting (entry.slot, entry.drive);
 
     return situation;
 }

@@ -13,6 +13,7 @@ class  BayWatchRegistry;
 class  DiskBayTable;
 class  DiskSalvager;
 class  RetainedMedia;
+class  WriteEndQueue;
 struct DiskStoreHooks;
 
 
@@ -45,7 +46,8 @@ public:
                  RetainedMedia        & media,
                  IImageChangeNotes    & notes,
                  IBayLifecycle        & lifecycle,
-                 IBayChangeEvents     & events) :
+                 IBayChangeEvents     & events,
+                 WriteEndQueue        & writeEnds) :
         m_bays      (bays),
         m_hooks     (hooks),
         m_files     (files),
@@ -55,7 +57,8 @@ public:
         m_media     (media),
         m_notes     (notes),
         m_lifecycle (lifecycle),
-        m_events    (events)
+        m_events    (events),
+        m_writeEnds (writeEnds)
     {
     }
 
@@ -146,5 +149,6 @@ private:
     RetainedMedia         & m_media;
     IImageChangeNotes     & m_notes;
     IBayLifecycle         & m_lifecycle;
+    WriteEndQueue         & m_writeEnds;
     IBayChangeEvents      & m_events;
 };

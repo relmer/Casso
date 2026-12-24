@@ -11,6 +11,7 @@
 #include "Devices/Disk/Store/DiskStoreHooks.h"
 #include "Devices/Disk/Store/DiskStoreInterfaces.h"
 #include "Devices/Disk/Store/ExternalChangeMonitor.h"
+#include "Devices/Disk/Store/WriteEndQueue.h"
 #include "Machines/Apple2/Common/NibbleFormat.h"
 #include "Machines/Apple2/Common/Nibblizer.h"
 #include "FakeDiskFileIo.h"
@@ -80,10 +81,11 @@ public:
         NoRepoint              repoint;
         ChangeInbox            inbox;
         BayQuestionPoster      poster    { bays, hooks };
-        DiskFlusher            flusher   { bays, hooks, files, inbox, poster, repoint };
+        WriteEndQueue          writeEnds { bays, hooks };
+        DiskFlusher            flusher   { bays, hooks, files, inbox, poster, repoint, writeEnds };
         FakeActions            actions;
         FakeDrive              drive;
-        ExternalChangeMonitor  monitor   { bays, hooks, files, flusher, inbox, poster, actions, drive };
+        ExternalChangeMonitor  monitor   { bays, hooks, files, flusher, inbox, poster, actions, drive, writeEnds };
         FakeDiskFileIo         fileIo;
         InlineDiskIoQueue      ioQueue;
         int64_t                nowMs     = 1000;

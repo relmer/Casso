@@ -10,6 +10,7 @@
 #include "Devices/Disk/Store/DiskStoreHooks.h"
 #include "Devices/Disk/Store/DiskStoreInterfaces.h"
 #include "Devices/Disk/Store/ExternalChangeActions.h"
+#include "Devices/Disk/Store/WriteEndQueue.h"
 #include "Machines/Apple2/Common/NibbleFormat.h"
 #include "Machines/Apple2/Common/Nibblizer.h"
 #include "FakeDiskFileIo.h"
@@ -89,8 +90,9 @@ public:
         FakeStore                         store;
         ChangeInbox                       inbox;
         BayQuestionPoster                 poster    { bays, hooks };
-        DiskFlusher                       flusher { bays, hooks, files, inbox, poster, store };
-        ExternalChangeActions             actions { bays, hooks, files, flusher, poster, store, store, store };
+        WriteEndQueue                     writeEnds { bays, hooks };
+        DiskFlusher                       flusher { bays, hooks, files, inbox, poster, store, writeEnds };
+        ExternalChangeActions             actions { bays, hooks, files, flusher, poster, store, store, store, writeEnds };
         FakeDiskFileIo                    fileIo;
         InlineDiskIoQueue                 ioQueue;
         std::map<string, vector<Byte>>    written;

@@ -97,6 +97,7 @@ public:
 
     bool    IsMotorOn       () const { return m_motorOn; }
     bool    IsWriteMode     () const { return m_writeMode; }
+    bool    IsWriting       () const;
     int     GetCurrentTrack () const { return m_currentTrack; }
     size_t  GetBitPosition  () const { return m_bitPos; }
     int     GetReadLagCells () const { return m_readLagCells; }

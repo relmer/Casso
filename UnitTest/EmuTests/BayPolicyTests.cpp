@@ -108,11 +108,8 @@ public:
 
             Check (row.label, situation, Wait);
 
-            situation.hasAnswer = true;
-
-            Check (row.label, situation, ApplyAnswer);
-
-            situation.isWriting = true;
+            situation.isQuestionOpen = false;
+            situation.isWriting      = true;
 
             Check (row.label, situation, Wait);
         }

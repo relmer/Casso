@@ -56,6 +56,11 @@ DiskLossBench::DiskLossBench (BenchDisk disk, bool isThreaded) :
         ConnectDrive();
     });
 
+    rig.store.SetDriveWriting ([this] (int slot, int bayDrive)
+    {
+        return slot == SharedImageRig::kSlot && bayDrive == SharedImageRig::kDrive && drive.IsWriting();
+    });
+
     if (isThreaded)
     {
         m_queue = std::make_unique<ThreadedDiskIoQueue>();
@@ -366,6 +371,7 @@ void DiskLossBench::DoOutsideStep (BenchStep step)
 
         case BenchStep::Tick:
             rig.nowMs += MountedImageState::kQuietPeriodMs;
+            rig.store.GetWriteEndQueue().RunReady();
             rig.store.GetChangeMonitor().ApplyPendingReload();
             rig.store.DrainIo();
             break;
@@ -454,6 +460,7 @@ void DiskLossBench::DoMachineStep (BenchStep step)
             drive.SetMotorOn (false);
             m_isWriteOpen = false;
             rig.store.GetFlusher().SaveAllUnlessHeld();
+            rig.store.GetWriteEndQueue().RunReady();
             rig.store.GetChangeMonitor().ApplyPendingReload();
             rig.store.DrainIo();
             break;

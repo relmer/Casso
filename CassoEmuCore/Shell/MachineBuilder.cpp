@@ -2030,6 +2030,8 @@ HRESULT MachineBuilder::CreateCpu (const MachineConfig & config)
 
             m_host.GetDiskStore().GetFlusher().SaveAllUnlessHeld();
 
+            m_host.GetDiskStore().GetWriteEndQueue().RunReady();
+
             // The disk has just stopped, so this is the quietest moment there
             // is to swap what is under it. One line and no decisions: which
             // bay, whether anything settled and what to do about it are all
@@ -2042,24 +2044,23 @@ HRESULT MachineBuilder::CreateCpu (const MachineConfig & config)
         // ordinary case rather than an edge: it fires only on a motor-on to
         // motor-off transition, so a guest sitting at a BASIC prompt -- which
         // is exactly where a build loop leaves it -- would never learn that its
-        // disk changed. This fires while nothing is in flight, which is nearly
-        // always, rate-limited to once an emulated frame.
-        //  Left uninstalled under --no-image-watch, which is the measurement
-        //  seam: with neither the watcher nor this, nothing learns of a change
-        //  until the emulator is about to write, and the re-check made there
-        //  is what has to carry the guarantee on its own.
-        if (!m_services.IsImageWatchDisabled())
+        // disk changed. It is rate-limited to once an emulated frame.
+        //  A motor can be on, on this card or another. The store skips a drive
+        //  partway through a write.
+        //  Under --no-image-watch, the measurement seam, this is only for the
+        //  end of a write. A change is found by the check before a save, which
+        //  has to be enough without the watcher.
+        controller->GetSignals().SetIdleCallback ([this] ()
         {
-            controller->GetSignals().SetIdleCallback ([this, controller] ()
-            {
-                if (!IsOtherDiskMotorOn (controller))
-                {
-                    m_host.GetDiskStore().GetChangeMonitor().ApplyPendingReload();
-                }
+            m_host.GetDiskStore().GetWriteEndQueue().RunReady();
 
-                m_host.GetDiskStore().DrainIo();
-            });
-        }
+            if (!m_services.IsImageWatchDisabled())
+            {
+                m_host.GetDiskStore().GetChangeMonitor().ApplyPendingReload();
+            }
+
+            m_host.GetDiskStore().DrainIo();
+        });
 
         // Restarting after a pick-up. The decision is the store's and the
         // action is the shell's -- a device-layer image store reaching machine

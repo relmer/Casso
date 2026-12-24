@@ -34,6 +34,7 @@ struct DiskStoreHooks
     using AskSink        = std::function<bool (int slot, int drive, const ChangePrompt &)>;
     using RescueSink     = std::function<bool (const string & imagePath, string & outPath)>;
     using BayChangeSink  = std::function<void (int slot, int drive, BayChange change)>;
+    using DriveWriting   = std::function<bool (int slot, int drive)>;
     using DecisionSink   = std::function<void (const string & path, ChangeAction action,
                                                bool guestCopyPreserved, const string & preservedPath)>;
 
@@ -144,6 +145,12 @@ struct DiskStoreHooks
     //  change a bay already runs. The handler does its controller and audio
     //  work there, exactly as the mount path did before this was central.
     BayChangeSink              bayChangeSink;
+
+    //  Whether the guest is partway through a write to the drive's disk, on the
+    //  thread with the store's token. Null means that it never is.
+    DriveWriting               isDriveWriting;
+
+    bool  IsDriveWriting (int slot, int drive) const { return isDriveWriting && isDriveWriting (slot, drive); }
 
     //  What a settled change to a mounted image was decided to be, reported
     //  once per decision so a tool that stated the intent can be told.
