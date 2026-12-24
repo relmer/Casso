@@ -1831,7 +1831,8 @@ public:
 
 
     //  STEPPING BACK OVER THE INSTRUCTION THAT WROTE A BLOCK puts the block
-    //  back, and stepping forward again writes it.
+    //  back, and stepping forward again writes it. The file is written only at
+    //  live.
     TEST_METHOD (History_SteppingAcrossAGuestsWrite)
     {
         FakeDiskFileIo     io;
@@ -1841,6 +1842,7 @@ public:
         uint64_t           written = 0;
         std::vector<Byte>  before;
         std::vector<Byte>  after;
+        std::vector<Byte>  file;
 
 
 
@@ -1864,13 +1866,18 @@ public:
         Assert::IsTrue (after != before, L"the guest wrote a block");
 
         written = machine.GetRunner().GetPosition();
+        CheckFileMatches (machine, io);
+        file = io.files[kOldPath];
 
         hr = controller.GetStepper().StepBack (result);
         AssertSucceeded (hr, L"StepBack");
 
         Assert::AreEqual (written - 1, machine.GetRunner().GetPosition());
         Assert::IsTrue   (ReadGuestBlocks (machine) == before, L"the block from before the write");
-        CheckFileMatches (machine, io);
+
+        hr = Target (machine).GetMedia().Flush();
+        AssertSucceeded (hr, L"Flush");
+        Assert::IsTrue  (io.files[kOldPath] == file, L"the file has the block written");
 
         hr = controller.GetSeeker().StepForward (result);
         AssertSucceeded (hr, L"StepForward");
