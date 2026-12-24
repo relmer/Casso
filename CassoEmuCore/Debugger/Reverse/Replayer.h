@@ -124,6 +124,11 @@ public:
     void      SetResetCallback       (std::function<void (bool)> callback)     { m_onReset       = std::move (callback); }
 
     HRESULT   RestoreKeyframe   (size_t index);
+
+    //  For a machine that is at the end of history without a keyframe load:
+    //  every record is applied, and no keyframe is left to check.
+    void      StartAtLive       ();
+
     HRESULT   RunTo             (const ReplayTarget & target, uint64_t endPosition, IReverseStopTest * stopTest, ReplayReport & report, std::vector<ReplayStep> * steps = nullptr, std::vector<Byte> * stackPointers = nullptr);
     HRESULT   PrepareStepHere   (ReplayReport & report, bool includeObserved);
 

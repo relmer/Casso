@@ -1829,7 +1829,7 @@ private:
     {
         const KeyframeArena  & arena  = controller.GetKeyframes().GetArena();
         size_t                 cuts   = controller.GetSeeker().GetCutCount();
-        size_t                 count  = arena.GetCount();
+        size_t                 count  = 0;
         uint64_t               at     = 0;
         size_t                 index  = 0;
         HRESULT                hr     = S_OK;
@@ -1837,6 +1837,11 @@ private:
 
 
 
+        //  Leaving live takes a keyframe, so the count is from after that.
+        hr = controller.GetSeeker().LeaveLive();
+        AssertSucceeded (hr, L"LeaveLive");
+
+        count = arena.GetCount();
         Assert::IsTrue (count > kManyKeyframes);
 
         for (size_t i = 0; i < 2 * count; i++)

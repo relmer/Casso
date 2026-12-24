@@ -4673,6 +4673,12 @@ either again.
   has other contents MUST be handled as one whose file changed after the state
   was saved. A disk whose file has the same contents MUST be on its file after
   the load.
+- **FR-475**: A keyframe MUST be taken where the machine leaves live, unless the
+  newest one is already there. Go live MUST load it, so the machine is exactly
+  as it was. A machine that runs forward from the past up to live MUST be
+  checked against it. When they differ, the history MUST be cut at the last
+  keyframe that matched, under the rules of FR-472, and no disk's newer file
+  MUST be written.
 
 ### Key Entities
 

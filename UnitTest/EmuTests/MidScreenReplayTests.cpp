@@ -148,7 +148,7 @@ private:
         AssertSucceeded (hr, L"SeekToCycle live");
 
         Assert::IsTrue   (result.outcome == ReverseOutcome::Moved, L"no keyframe diverged");
-        Assert::AreEqual (keyframes, controller.GetKeyframes().GetArena().GetCount(), L"no keyframe was dropped");
+        Assert::AreEqual (keyframes + 1, controller.GetKeyframes().GetArena().GetCount(), L"no keyframe was dropped, and there is one at live");
 
         for (const Sample & sample : samples)
         {

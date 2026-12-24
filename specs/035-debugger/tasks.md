@@ -2581,3 +2581,4 @@ The 033 copy-protection session used the casso MCP server to debug the //c's ser
 ## Phase 81: Disks and input behind live, 2026-12-24 (FR-474 on)
 
 - [X] T1617 Tests first for FR-474: for every kind of disk, save a state behind live and load it at live, behind live, and in another Casso with the same files. The last one wrote the older disk over the file. Then set the identity of each disk in a state saved behind live to one that no file matches (`MachineStateFile::Build`).
+- [X] T1618 Tests first for FR-475: write each kind of disk after the last keyframe with nothing in the history for it, go back, and then run up to live or go live. Then take a keyframe in `ReverseSeeker::LeaveLive` and handle a mismatch in `ReplayHere` before the machine becomes live. In a Release build the keyframe takes 20 to 40 microseconds, and up to 150 more to pack on another thread.

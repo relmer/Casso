@@ -636,6 +636,13 @@ HRESULT ReverseSeeker::ReplayHere (bool isStarting)
         hr = m_replayer.PrepareStepHere (report, false);
         CHR (hr);
 
+        if (report.isDiverged)
+        {
+            hr = HandleDivergence (report, cut);
+            CHR (hr);
+            BAIL_OUT_IF (true, S_OK);
+        }
+
         BecomeLive();
         BAIL_OUT_IF (true, S_OK);
     }
@@ -683,7 +690,9 @@ Error:
 //
 //  Notes where history ends before the machine moves into it. A debugger
 //  edit made live is stored first, so going back and then forward again
-//  comes back to the edited machine. From here the history recorder is
+//  comes back to the edited machine. A keyframe is taken at the end, unless
+//  the newest one is there: Go live loads it, and a replay up to live is
+//  checked against it. From here the history recorder is
 //  called at every instruction start, which is how a machine run from the
 //  past without a seek is noticed.
 //
@@ -693,6 +702,7 @@ HRESULT ReverseSeeker::LeaveLive()
 {
     HRESULT   hr       = S_OK;
     uint64_t  position = m_machine.GetRunner().GetPosition();
+    size_t    count    = 0;
     bool      isLeft   = false;
 
 
@@ -706,12 +716,20 @@ HRESULT ReverseSeeker::LeaveLive()
     if (m_span.IsLive())
     {
         m_machine.GetStorage().FlushBeforeHistory();
+        count = m_keyframes.GetArena().GetCount();
+    }
+
+    if (count > 0 && m_keyframes.GetArena().GetInfo (count - 1).cycle < m_machine.GetCpu()->GetHistoryCycles())
+    {
+        hr = m_capturer.CaptureNow();
+        CHR (hr);
     }
 
     isLeft = m_span.Leave (position, m_machine.GetCpu()->GetHistoryCycles());
 
     if (isLeft)
     {
+        m_replayer.StartAtLive();
         m_machine.GetDiskStore().SetFlushHold (true);
     }
 

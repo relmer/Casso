@@ -401,6 +401,15 @@ namespace RewoundShellRig
         //  which history has in a boundary keyframe.
         void Write (Byte mark, bool isSaved = true)
         {
+            WriteUnrecorded (mark, isSaved);
+            GetStore().NotifyMediaChanged();
+        }
+
+
+        //  A write with nothing in the history for it, so a replay doesn't have
+        //  it.
+        void WriteUnrecorded (Byte mark, bool isSaved = true)
+        {
             std::vector<Byte>  block (BlockDeviceMedia::kBlockBytes, mark);
 
 
@@ -422,8 +431,6 @@ namespace RewoundShellRig
             {
                 Flush();
             }
-
-            GetStore().NotifyMediaChanged();
         }
 
 

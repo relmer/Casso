@@ -266,6 +266,10 @@ public:
         liveCount = log.count;
         isSaved   = !machine.GetDiskStore().GetImage (6, 0)->IsDirty();
 
+        //  Live is an instruction later, so the seek below replays rather than
+        //  loading the keyframe at live.
+        machine.GetRunner().StepOne();
+
         hr = controller.GetSeeker().SeekToPosition (controller.GetSeeker().GetOldestPosition(), result);
         AssertSucceeded (hr, L"SeekToPosition back to the start");
 
@@ -274,13 +278,13 @@ public:
 
         isFound = controller.GetKeyframes().GetArena().TryFindByPosition (liveEnd, keyframe);
 
-        Assert::IsTrue             (isFound && controller.GetKeyframes().GetArena().GetInfo (keyframe).position < resetAt, L"the replay to the live end starts before the reset");
+        Assert::IsTrue             (isFound && controller.GetKeyframes().GetArena().GetInfo (keyframe).position < resetAt, L"the replay starts before the reset");
         Assert::AreEqual<size_t>   (1, liveCount, L"the live reset wrote once, through the store");
         Assert::IsTrue             (isSaved, L"and the live disk has nothing left unsaved");
         Assert::AreEqual<size_t>   (liveCount, log.count, L"the replayed reset wrote nothing through the store");
         Assert::IsTrue             (machine.GetDiskStore().GetImage (6, 0)->IsDirty(), L"nor around it: the replayed writes are still unsaved");
         Assert::IsTrue             (result.outcome == ReverseOutcome::Moved, L"the replay matched every keyframe");
-        Assert::AreEqual<uint64_t> (liveEnd, machine.GetRunner().GetPosition(), L"back at the live end");
+        Assert::AreEqual<uint64_t> (liveEnd, machine.GetRunner().GetPosition(), L"past the reset");
         Assert::AreEqual<uint64_t> (checksum, ReverseSessionRig::Checksum (machine), L"with the whole machine as it was there");
     }
 
