@@ -4282,7 +4282,7 @@ either again.
   machine display names, a button for the action (the default) and Cancel,
   and the history timeline when there is history, with hover previews
   (T1564). The warnings MUST NOT have a choice to stop showing them.
-  Before a power cycle (the Power button or Ctrl+Shift+P), the line MUST be
+  Before a power cycle (the Power button or Ctrl+Alt+P), the line MUST be
   "Power cycling the Apple //e discards its history." with Power cycle. A
   power cycle MUST delete the automatic state, discard the history, and
   start fresh with the cards in settings. Before a switch to another machine
@@ -4291,9 +4291,13 @@ either again.
   power-cycle the machine, and saves its state.
 - **FR-425**: The toolbar MUST have a Reboot button that cold-starts the
   software on every model without a power cycle: memory, the running cards
-  and the inserted disks are kept. A //e or //c MUST do what Ctrl+Open
-  Apple+Reset does. A ][+ MUST make the power-up byte at $03F4 fail the
-  Autostart ROM's warm-start check and then reset, so the ROM boots. A ][
+  and the inserted disks are kept. Ctrl+Alt+R and Ctrl+Alt+Break MUST do the
+  same. A //e or //c MUST do what Ctrl+Open Apple+Reset does, whichever Alt keys
+  are down: the right Alt key is Closed Apple, which would start the self-test
+  instead. Ctrl+Alt+F12 MUST reset with the Apple keys that are down, so
+  Ctrl+right Alt+F12 starts the //e's self-test. A ][+ MUST make the power-up
+  byte at $03F4 fail the Autostart ROM's warm-start check and then reset, so
+  the ROM boots. A ][
   MUST reset and then start the startup disk controller's ROM at $Cn00. It
   MUST NOT apply the cards in settings, MUST NOT show a warning, and MUST be
   journaled as a reset, so a replay of history reboots the same way.

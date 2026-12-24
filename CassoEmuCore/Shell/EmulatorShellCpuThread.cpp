@@ -259,6 +259,13 @@ void EmulatorShell::DispatchCpuCommand (const EmulatorCommand & cmd)
 
 
 
+    // Posted for a machine that resets without Control. A machine switch ahead
+    // of it in the queue can put in one that doesn't, with nothing to journal.
+    if (cmd.id == IDM_MACHINE_RESET_KEY && m_machine.DoesResetNeedControl())
+    {
+        return;
+    }
+
     // A change posted while the machine was live can arrive behind a reverse
     // command queued ahead of it, with the machine then behind live and the
     // question never put. The history after this point is dropped first, as
