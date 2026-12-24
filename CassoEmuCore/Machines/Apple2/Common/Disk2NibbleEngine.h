@@ -184,10 +184,11 @@ public:
     static constexpr uint16_t  kTrimStateVersion   = 5;   // the first with the stretch a write covered
     static constexpr uint16_t  kStepStateVersion   = 6;   // the first with the direction of the last step
     static constexpr uint16_t  kOldestStateVersion = 2;   // version 1 was never released
-    // Puts any write the drive is in the middle of on a flux track into the
-    // track now. A write to a flux track is held until it ends -- write mode
-    // off, a step, motor off, a disk change -- and a flush has to end it
-    // first or it would save the track without it.
+
+    // Ends the open write, if there is one: the cells written to a flux track
+    // are spliced into it, and the tracks beside the write are trimmed.
+    // DiskImage calls this before a save, an eject, or a reload, which would
+    // otherwise omit those changes.
     void       CommitPendingWrite() override;
 
     // Diagnostic / test peek at the flux timeline, in 1/45-tick units.
@@ -293,6 +294,7 @@ private:
     void     NoteWrittenCell    ();
     void     TrimNeighbors      ();
     void     SpliceWrite        ();
+    bool     IsWriteOpen        () const { return m_burstActive || m_trimCells > 0; }
     void     SettleSlot         ();
 
     // The flux playback and held-write fields of a saved state, read and

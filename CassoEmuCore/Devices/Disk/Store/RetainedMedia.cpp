@@ -262,6 +262,13 @@ void RetainedMedia::RetireBay (Entry & entry)
 
 
 
+    //  A drive partway through a write has a pointer to the image, and would
+    //  finish the write after the image is freed.
+    if (entry.image != nullptr)
+    {
+        entry.image->CommitPendingWrite();
+    }
+
     if (m_isRetaining && entry.image != nullptr)
     {
         kept.image          = std::move (entry.image);

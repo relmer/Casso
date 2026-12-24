@@ -41,14 +41,14 @@ Disk2NibbleEngine::Disk2NibbleEngine()
 //
 //  ~Disk2NibbleEngine
 //
-//  A write still open when the drive goes away belongs in the image, and the
-//  image must not keep a pointer to a drive that no longer exists.
+//  A write open here is ended in the image, which then has no pointer to the
+//  freed drive.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 Disk2NibbleEngine::~Disk2NibbleEngine()
 {
-    SpliceWrite();
+    CommitPendingWrite();
 }
 
 
@@ -92,6 +92,7 @@ Disk2NibbleEngine Disk2NibbleEngine::MakePeekCopy() const
 
 
     copy.m_burstActive = false;
+    copy.m_trimCells   = 0;
     copy.m_burstBits.clear();
 
     return copy;
@@ -114,6 +115,7 @@ void Disk2NibbleEngine::AdvancePeekCopy (uint32_t cpuCycles)
     Tick (cpuCycles);
 
     m_burstActive = false;
+    m_trimCells   = 0;
     m_burstBits.clear();
 }
 
@@ -234,6 +236,7 @@ void Disk2NibbleEngine::PeekNibbles (int count, std::vector<Byte> & outNibbles, 
 
 
     copy.m_burstActive = false;
+    copy.m_trimCells   = 0;
     copy.m_burstBits.clear();
     outNibbles.clear();
 
@@ -261,13 +264,20 @@ void Disk2NibbleEngine::PeekNibbles (int count, std::vector<Byte> & outNibbles, 
 //  Called by Disk2Controller on Mount / Eject / DriveSelect transitions.
 //  Resets the bit cursor so the new image starts streaming from offset 0.
 //
+//  The disk store ends an open write before it frees or replaces an image, so
+//  a write open here means that the old image is alive. Its cells go into the
+//  image, with no trim.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 void Disk2NibbleEngine::SetDiskImage (DiskImage * disk)
 {
-    SpliceWrite();
+    if (IsWriteOpen())
+    {
+        SpliceWrite();
+        m_disk->SetPendingWriteOwner (nullptr);
+    }
 
-    //  The store frees the old image before this call, so no trim is made to it.
     m_trimCells        = 0;
     m_disk             = disk;
     m_bitPos           = 0;
@@ -296,11 +306,9 @@ void Disk2NibbleEngine::SetDiskImage (DiskImage * disk)
 
 void Disk2NibbleEngine::SetMotorOn (bool on)
 {
-    if (!on && (m_burstActive || m_trimCells > 0))
+    if (!on)
     {
-        SpliceWrite();
-        TrimNeighbors();
-        SettleSlot();
+        CommitPendingWrite();
     }
 
     m_motorOn = on;
@@ -349,12 +357,11 @@ void Disk2NibbleEngine::SetWriteMode (bool q7)
 
 bool Disk2NibbleEngine::IsWriting() const
 {
-    bool  isOpen     = m_burstActive || m_trimCells > 0;
     bool  isWritable = m_disk != nullptr && m_disk->IsLoaded() && !m_disk->IsWriteProtected();
 
 
 
-    return isOpen || (m_motorOn && m_writeMode && isWritable);
+    return IsWriteOpen() || (m_motorOn && m_writeMode && isWritable);
 }
 
 
@@ -703,7 +710,6 @@ void Disk2NibbleEngine::RecordFluxWriteBit (uint8_t bit)
         m_burstSlot      = m_slot;
         m_burstStartTick = (m_fluxNow % m_fluxRevUnits) / kFluxUnitsPerTick;
         m_burstBits.clear();
-        m_disk->SetPendingWriteOwner (this);
     }
 
     m_burstBits.push_back (bit);
@@ -711,7 +717,8 @@ void Disk2NibbleEngine::RecordFluxWriteBit (uint8_t bit)
 
     if (m_burstBits.size() >= m_fluxRevUnits / kFluxUnitsPerCell)
     {
-        CommitPendingWrite();
+        SpliceWrite();
+        SettleSlot();
     }
 }
 
@@ -767,7 +774,8 @@ void Disk2NibbleEngine::PrepareWrite()
 //
 //  NoteWrittenCell
 //
-//  A write is counted cell by cell from the angle of its first.
+//  A write is counted cell by cell from the angle of its first. From that
+//  cell on, a save or an eject of the image ends the write first.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -776,6 +784,7 @@ void Disk2NibbleEngine::NoteWrittenCell()
     if (m_trimCells == 0)
     {
         m_trimStart = GetAngle();
+        m_disk->SetPendingWriteOwner (this);
     }
 
     m_trimCells++;
@@ -802,6 +811,7 @@ void Disk2NibbleEngine::TrimNeighbors()
 
     if (m_trimCells > 0 && m_disk != nullptr)
     {
+        m_disk->SetPendingWriteOwner (nullptr);
         turn = m_isFluxSlot ? static_cast<size_t> (m_fluxRevUnits / kFluxUnitsPerCell) : GetCurrentTrackBits();
     }
 
@@ -821,17 +831,19 @@ void Disk2NibbleEngine::TrimNeighbors()
 //
 //  CommitPendingWrite
 //
-//  The disk calls this too, as its file is saved in the middle of a write.
-//  The splice moves the track's transitions, so the head's place among them
-//  is looked up again.
+//  Ends the open write, if there is one. The disk calls this too, as its file
+//  is saved in the middle of a write. A guest that goes on writing starts
+//  another at the next cell. A splice moves the track's transitions, so the
+//  head's place among them is looked up again.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void Disk2NibbleEngine::CommitPendingWrite()
 {
-    if (m_burstActive)
+    if (IsWriteOpen())
     {
         SpliceWrite();
+        TrimNeighbors();
         SettleSlot();
     }
 }
@@ -860,7 +872,6 @@ void Disk2NibbleEngine::SpliceWrite()
 
     if (m_disk != nullptr)
     {
-        m_disk->SetPendingWriteOwner (nullptr);
         m_disk->SpliceFluxWrite (m_burstSlot, m_burstStartTick, m_burstBits);
     }
 
@@ -1842,7 +1853,7 @@ void Disk2NibbleEngine::ApplyFluxState (SavedFlux & flux, bool isSlotBeside)
 
     if (m_disk != nullptr)
     {
-        m_disk->SetPendingWriteOwner (m_burstActive ? this : nullptr);
+        m_disk->SetPendingWriteOwner (IsWriteOpen() ? this : nullptr);
     }
 }
 

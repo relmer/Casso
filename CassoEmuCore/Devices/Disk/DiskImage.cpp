@@ -419,6 +419,31 @@ int DiskImage::PrepareQuarterTrackWrite (int quarterTrack, size_t blankBitCount)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  GetNearestPoint
+//
+//  The end of one write and the start of the next are the same point, but the
+//  two are added up differently and can be apart by the last digit of a
+//  double. The nudge puts a point halfway between two cells on the same one
+//  for both.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+uint64_t DiskImage::GetNearestPoint (double turns, uint64_t length)
+{
+    constexpr double  kHalf  = 0.5;
+    constexpr double  kNudge = 1e-6;
+
+
+
+    return static_cast<uint64_t> (turns * static_cast<double> (length) + kHalf + kNudge);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  TrimNeighborBands
 //
 //  In this model, a write erases the stretch it passes of the data centered
@@ -427,6 +452,10 @@ int DiskImage::PrepareQuarterTrackWrite (int quarterTrack, size_t blankBitCount)
 //  above a write at a half track can survive in part or in full. A position
 //  that maps to the written slot, or to a slot centered elsewhere, is
 //  skipped, so a write to a whole track of a sector image trims nothing.
+//
+//  The two ends of the stretch are rounded, not its length, so a write that is
+//  ended and started again at the next cell trims one stretch with no cells
+//  between its parts.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -474,8 +503,8 @@ void DiskImage::TrimNeighborBands (int quarterTrack, double start, double share)
         }
 
         bits  = m_trackBitCounts[slot];
-        first = static_cast<size_t> (start * static_cast<double> (bits));
-        count = std::min (bits, static_cast<size_t> (std::ceil (share * static_cast<double> (bits))));
+        first = static_cast<size_t> (GetNearestPoint (start, bits));
+        count = std::min (bits, static_cast<size_t> (GetNearestPoint (start + share, bits)) - first);
 
         for (i = 0; i < count; i++)
         {

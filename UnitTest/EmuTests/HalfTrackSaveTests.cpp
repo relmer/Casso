@@ -472,6 +472,20 @@ public:
 
 
 
+    TEST_METHOD (AnEjectDuringAHalfTrackWrite_SavesTheTracksBesideItErased)
+    {
+        CheckEjectDuringAWrite ("half.woz", DiskFormat::Woz, MakeWoz(), Fixtures::kHalfTrack);
+    }
+
+
+
+    TEST_METHOD (AnEjectDuringAHalfTrackWriteToAnApp_SavesTheTracksBesideItErased)
+    {
+        CheckEjectDuringAWrite ("half.app", DiskFormat::App, MakeEightyTrackApp(), Fixtures::kHalfTrack);
+    }
+
+
+
     //  The image is saved every kSaveCells cells of a write and after its last
     //  cell, with the drive in write mode throughout. The written track and
     //  those beside it must have the same cells as when write mode goes off and
@@ -541,6 +555,20 @@ public:
             Assert::AreEqual ((size_t) 0, different, std::format (L"{} cells differ at quarter track {}", different, at).c_str());
             Assert::IsTrue (ReadAt (image, at) == ReadAt (whole, at), std::format (L"the sectors at quarter track {}", at).c_str());
         }
+    }
+
+
+
+    TEST_METHOD (AWozSavedDuringAHalfTrackWrite_MatchesOneSavedAfterIt)
+    {
+        CheckSavesDuringAWrite (DiskFormat::Woz, MakeWoz(), Fixtures::kHalfTrack);
+    }
+
+
+
+    TEST_METHOD (AnAppSavedDuringAHalfTrackWrite_MatchesOneSavedAfterIt)
+    {
+        CheckSavesDuringAWrite (DiskFormat::App, MakeEightyTrackApp(), Fixtures::kHalfTrack);
     }
 
 
