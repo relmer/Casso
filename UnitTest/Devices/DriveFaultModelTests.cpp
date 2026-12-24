@@ -281,7 +281,7 @@ namespace DriveFaultModelTests
             Assert::AreEqual (kShortQt + 1, model.GetEffectiveQuarterTrack (kShortQt, state), L"arriving inward");
         }
 
-        TEST_METHOD (BacklashLagsAfterAReversalUntilTheNextStep)
+        TEST_METHOD (BacklashLagsAfterAReversalUntilTheNextReversal)
         {
             DriveFaultModel  model;
             DriveFaultModel  noBacklash;
@@ -297,10 +297,19 @@ namespace DriveFaultModelTests
             Assert::AreEqual (4, model.GetEffectiveQuarterTrack (4, state), L"no lag without a reversal");
 
             state = model.AdvanceHead (state, 4, 2);
-            Assert::AreEqual (3, model.GetEffectiveQuarterTrack (2, state), L"lags after the reversal");
+            Assert::AreEqual (4, model.GetEffectiveQuarterTrack (2, state), L"the first half track down doesn't move the head");
 
             state = model.AdvanceHead (state, 2, 0);
-            Assert::AreEqual (0, model.GetEffectiveQuarterTrack (0, state), L"caught up on the next step");
+            Assert::AreEqual (2, model.GetEffectiveQuarterTrack (0, state), L"lags on every step down");
+
+            state = model.AdvanceHead (state, 0, 1);
+            Assert::AreEqual (2, model.GetEffectiveQuarterTrack (1, state), L"the first quarter step up doesn't move the head");
+
+            state = model.AdvanceHead (state, 1, 2);
+            Assert::AreEqual (2, model.GetEffectiveQuarterTrack (2, state), L"nor does the second");
+
+            state = model.AdvanceHead (state, 2, 3);
+            Assert::AreEqual (3, model.GetEffectiveQuarterTrack (3, state), L"no lag going up");
 
             plain = noBacklash.AdvanceHead (plain, 0, 4);
             plain = noBacklash.AdvanceHead (plain, 4, 2);
@@ -435,7 +444,7 @@ namespace DriveFaultModelTests
             constexpr int                 kOutQt     = 8;
             constexpr int                 kHalfSteps = kOutQt / 2;
             unique_ptr<Disk2Controller>   ctrl       = make_unique<Disk2Controller> (kSlot);
-            unique_ptr<DiskImage>         image      = MakeImage (kOutQt - 1);
+            unique_ptr<DiskImage>         image      = MakeImage (kOutQt - 2);
             DriveFaultModel               faults;
 
 
@@ -450,11 +459,11 @@ namespace DriveFaultModelTests
 
             StepHalfTracks (*ctrl, -1);
             Assert::AreEqual (kOutQt - 2, ctrl->GetQuarterTrack());
-            Assert::AreEqual (kMarkedNibble, ReadNibble (*ctrl), L"after the reversal the head is on quarter track 7");
+            Assert::AreEqual (kPlainNibble, ReadNibble (*ctrl), L"after the reversal the head is on quarter track 8");
 
             StepHalfTracks (*ctrl, -1);
-            Assert::AreEqual (kOutQt - 4, ctrl->GetEngine (0).GetCurrentTrack(), L"the next inward step catches up");
-            Assert::AreEqual (kPlainNibble, ReadNibble (*ctrl));
+            Assert::AreEqual (kOutQt - 2, ctrl->GetEngine (0).GetCurrentTrack(), L"the next inward step is half a track behind");
+            Assert::AreEqual (kMarkedNibble, ReadNibble (*ctrl));
         }
 
         TEST_METHOD (ControllerBadSpotReadsNoiseOnDiskII)

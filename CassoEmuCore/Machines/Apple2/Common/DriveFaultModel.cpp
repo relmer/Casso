@@ -116,10 +116,12 @@ uint32_t DriveFaultModel::GetCellNs (uint32_t nominalCellNs) const
 //  AdvanceHead
 //
 //  The step history after the stepper moves from one quarter track to
-//  another. After a change of direction with backlash on, the head lags one
-//  quarter step behind the stepper until the next step in the new
-//  direction. Arriving at the short-step position, the head stops one
-//  quarter step short of it.
+//  another. Backlash is kBacklashSteps quarter steps of slack: after a change
+//  of direction the stepper's first half track doesn't move the head, and
+//  every later position in that direction is half a track behind. So a
+//  position reached going down is always half a track above the same position
+//  reached going up. Arriving at the short-step position, the head
+//  stops one quarter step short of it.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -140,17 +142,12 @@ FaultHeadState DriveFaultModel::AdvanceHead (
 
     direction = (toQuarterTrack > fromQuarterTrack) ? 1 : -1;
 
-    if (m_isBacklashOn && state.lastDirection != 0 && direction != state.lastDirection)
+    if (m_isBacklashOn)
     {
-        next.backlashOffset = -direction;
-    }
-    else
-    {
-        next.backlashOffset = 0;
+        next.backlashOffset = std::clamp (state.backlashOffset - (toQuarterTrack - fromQuarterTrack), 0, kBacklashSteps);
     }
 
     next.shortStepOffset = (m_shortStepQt >= 0 && toQuarterTrack == m_shortStepQt) ? -direction : 0;
-    next.lastDirection   = direction;
 
     return next;
 }

@@ -417,20 +417,46 @@ void StepperTest::FindAtResult (const StepResult & result, std::vector<StepFindi
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  StepperTest::IsReadOneWay
+//
+//  Whether the read at the center fails in just one direction. The head reads
+//  a track half a track away when it arrives from that track's side, so an arm
+//  that stops a quarter step short from each direction reads its center in one
+//  direction only.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool StepperTest::IsReadOneWay (const StepResult & result)
+{
+    const StepRead  & above = result.fromAbove[StepResult::kAt];
+    const StepRead  & below = result.fromBelow[StepResult::kAt];
+
+
+
+    return above.isMade && below.isMade && IsGoodRead (above, result.position) != IsGoodRead (below, result.position);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  StepperTest::FindFindings
 //
 //  Each tested track and position, then the direction-dependent positions:
 //  one backlash finding when they are kBacklashShare or more of the
-//  positions tested, or a finding for each. Then track 0, when both its
+//  positions tested, or a finding for each: a short step when its center reads
+//  in one direction only (IsReadOneWay). Then track 0, when both its
 //  reads were made: a fault when either failed.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void StepperTest::FindFindings (const StepperRun & run, std::vector<StepFinding> & outFindings)
 {
-    std::vector<int>  directional;
-    int               tested        = 0;
-    bool              isDirectional = false;
+    std::vector<StepFinding>  directional;
+    int                       tested        = 0;
+    bool                      isDirectional = false;
 
 
 
@@ -457,7 +483,7 @@ void StepperTest::FindFindings (const StepperRun & run, std::vector<StepFinding>
 
         if (isDirectional)
         {
-            directional.push_back (position.position);
+            directional.push_back ({ IsReadOneWay (position) ? StepFindingKind::ShortStep : StepFindingKind::DirectionDependent, position.position, StepRead::kNoPosition });
         }
     }
 
@@ -467,10 +493,7 @@ void StepperTest::FindFindings (const StepperRun & run, std::vector<StepFinding>
     }
     else
     {
-        for (int position : directional)
-        {
-            outFindings.push_back ({ StepFindingKind::DirectionDependent, position, StepRead::kNoPosition });
-        }
+        outFindings.insert (outFindings.end(), directional.begin(), directional.end());
     }
 
     if (run.track0First.isMade && run.track0Last.isMade && (!IsGoodRead (run.track0First, 0) || !IsGoodRead (run.track0Last, 0)))

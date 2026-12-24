@@ -293,8 +293,15 @@ and no read had fewer than 17 good address fields. A read is a little longer
 than one turn of 16 sectors, so 17 is a full read. The limit of 12 good fields
 (`StepperTest::kMinGoodFields`) is well below that and stays.
 
-The emulator's drive reads one position at a time, so the scenario tests check
-the logic with injected faults (R21).
+**Backlash of a quarter step isn't found**: the head reads a strip from a
+quarter step away on either side, and from half a track away on the side it
+arrived from. A quarter step of slack is within that, and it has no effect on
+whole tracks, so the test has no finding for it. Half a track of slack fails
+every position from one direction. A step that lands a quarter step short from
+each direction fails at its center from one direction, which is reported as a
+short step.
+
+The machine tests check the logic with injected faults (R21).
 
 ## R15. Sector places across passes
 
@@ -398,7 +405,7 @@ captures can't be compared byte by byte after it.
 
 **Decision**: Add `DriveFaultModel` to the emulator's floppy drive, set only by
 tests: a speed offset, a head offset in quarter steps, a step that lands one
-quarter step short at a chosen position, backlash of one quarter step, an
+quarter step short at a chosen position, backlash of half a track, an
 intermittent read fault, and bad spots as bit ranges of a track by angle.
 
 ## R22. Window and storage

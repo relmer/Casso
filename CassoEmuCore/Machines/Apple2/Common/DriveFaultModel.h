@@ -17,7 +17,6 @@
 
 struct FaultHeadState
 {
-    int  lastDirection   = 0;
     int  backlashOffset  = 0;
     int  shortStepOffset = 0;
 };
@@ -60,6 +59,7 @@ class DriveFaultModel
 public:
     static constexpr double    kNominalRpm       = 300.0;
     static constexpr int       kLastQuarterTrack = 159;
+    static constexpr int       kBacklashSteps    = 2;
     static constexpr uint32_t  kDefaultSeed      = 0x6D2B79F5u;
 
     void  SetSpeedRpm   (double rpm)                                   { m_speedRpm = rpm; }

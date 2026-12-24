@@ -88,7 +88,7 @@ struct StepperRun
 //  StepFindingKind, StepFinding
 //
 //  A short step is a position whose reads on one side fail whichever way the
-//  arm came. Direction-dependent is a position whose reads fail one way and
+//  arm came, or whose center reads one way only. Direction-dependent is a position whose reads fail one way and
 //  not the other; backlash is enough of them across the run. A missed step is
 //  a read at a position that finds another position's fields. Unreadable is
 //  a position that fails at its center both ways. A track 0 fault is track 0
@@ -181,6 +181,7 @@ public:
     static void     FindFindings  (const StepperRun & run, std::vector<StepFinding> & outFindings);
     static void     FindAtResult  (const StepResult & result, std::vector<StepFinding> & outFindings, bool & outIsDirectional);
     static bool     IsGoodRead    (const StepRead & read, int position);
+    static bool     IsReadOneWay  (const StepResult & result);
     static bool     HasTested     (const StepperRun & run);
     static int      CountTested   (const std::vector<StepResult> & results);
 

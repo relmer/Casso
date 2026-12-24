@@ -185,6 +185,50 @@ public:
     }
 
 
+    //  The arm stopped a quarter step short from each direction: from below,
+    //  the center and the side below it find nothing.
+    TEST_METHOD (CenterFailingOneWay_IsAShortStep)
+    {
+        std::vector<Byte>          area     = MakeArea();
+        std::vector<StepFinding>   findings;
+
+
+
+        SetHealthyPositions (area, 60, 72);
+        SetFailed (area, 66, 3);
+        SetFailed (area, 66, 4);
+
+        findings = FindIn (area);
+
+        Assert::AreEqual<size_t> (1, findings.size());
+        Assert::IsTrue (HasFinding (findings, StepFindingKind::ShortStep, 66));
+    }
+
+
+    //  With half a track of slack the centers fail one way too, at
+    //  every position.
+    TEST_METHOD (EveryCenterFailingOneWay_IsBacklash)
+    {
+        std::vector<Byte>          area     = MakeArea();
+        std::vector<StepFinding>   findings;
+
+
+
+        SetHealthyPositions (area, 10, 20);
+
+        for (int position = 10; position <= 20; position++)
+        {
+            SetFailed (area, position, 3);
+            SetFailed (area, position, 4);
+        }
+
+        findings = FindIn (area);
+
+        Assert::AreEqual<size_t> (1, findings.size());
+        Assert::IsTrue (findings[0].kind == StepFindingKind::Backlash);
+    }
+
+
     //  Fewer direction-dependent positions than the backlash share are a
     //  finding each.
     TEST_METHOD (FewDirectionDependent_AreEachAFinding)
