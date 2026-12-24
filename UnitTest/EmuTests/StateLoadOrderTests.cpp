@@ -4,6 +4,7 @@
 #include "Core/StateHash.h"
 #include "Core/TextEncoding.h"
 #include "Debugger/ExitRequest.h"
+#include "Debugger/Reverse/DivergenceGate.h"
 #include "Debugger/Reverse/ReverseCommand.h"
 #include "Debugger/Reverse/ReverseHost.h"
 #include "Devices/BlockDevice/BlockDeviceCatalog.h"
@@ -179,6 +180,38 @@ public:
             AssertSucceeded (rig.shell->SaveBeforeSwitch (true), L"SaveBeforeSwitch");
 
             Assert::IsTrue (rig.file == rig.written, isSaved ? L"the file has the write saved before" : L"the file gets the write not saved yet");
+        }
+    }
+
+
+    //  From the menus, a yes to the question about the history comes before the
+    //  command.
+    TEST_METHOD (AYesBehindLiveSavesTheLiveDisksInALoadASwitchAndAPowerCycle)
+    {
+        for (WORD id : { IDM_FILE_LOAD_STATE, IDM_FILE_OPEN, IDM_MACHINE_POWERCYCLE })
+        {
+            Rig                rig;
+            std::vector<Byte>  state = rig.BuildState();
+            MachineStateError  error;
+            EmulatorCommand    command;
+
+
+
+            rig.StepBehindASavedWrite();
+
+            command.id      = id;
+            command.payload = (id == IDM_MACHINE_POWERCYCLE) ? EmulatorShell::kDiscardHistoryPayload : "";
+            rig.AnswerYes (command);
+
+            switch (id)
+            {
+                case IDM_FILE_LOAD_STATE:  AssertSucceeded (rig.Load (state, error), L"the state loads");                       break;
+                case IDM_FILE_OPEN:        AssertSucceeded (rig.shell->SaveBeforeSwitch (true), L"SaveBeforeSwitch");           break;
+                default:                   rig.shell->DispatchCpuCommand (command);                                             break;
+            }
+
+            AssertSucceeded (rig.GetStore().GetFlusher().FlushAll(), L"FlushAll");
+            Assert::IsTrue  (rig.file == rig.written, std::format (L"the file has the guest's write after command {}", id).c_str());
         }
     }
 
@@ -599,6 +632,22 @@ private:
 
 
         void StepBehindASavedWrite() { StepBehindAWrite (true); }
+
+
+        //  What the queue has ahead of the command after a yes.
+        void AnswerYes (const EmulatorCommand & command)
+        {
+            EmulatorCommand  cut;
+
+
+
+            cut.id = IDM_DEBUG_DIVERGE;
+
+            if (DivergenceGate::IsCutFirst (command.id, command.payload))
+            {
+                shell->DispatchCpuCommand (cut);
+            }
+        }
 
 
         //  The end of the CPU thread, then the last save of the disks.

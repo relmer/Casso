@@ -4596,7 +4596,8 @@ either again.
 - **FR-463**: A save of the disks behind live MUST NOT put a disk's earlier
   content over a later write. A state load, a debugger client's close, closing
   Casso, a switch to another machine and a power cycle that discards history
-  MUST save the disks as they are at the live end of history. No other flush
+  MUST save the disks as they are at the live end of history, also after a yes
+  to the question about discarding the later history. No other flush
   behind live, as when a drive's motor stops or a hard disk command ends, MUST
   write a disk's file or a new file. This is for hard disk, SmartPort and
   3.5-inch disks as for 5.25-inch ones. When the machine runs on from a point
