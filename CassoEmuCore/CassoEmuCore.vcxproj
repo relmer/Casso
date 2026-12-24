@@ -1650,6 +1650,7 @@
     <ClCompile Include="Devices\Disk\Store\DiskFlusher.cpp" />
     <ClCompile Include="Devices\Disk\Store\DiskSalvager.cpp" />
     <ClCompile Include="Devices\Disk\Store\BayFileAccess.cpp" />
+    <ClCompile Include="Devices\Disk\Store\BayPolicy.cpp" />
     <ClCompile Include="Devices\Disk\Store\BayQuestionPoster.cpp" />
     <ClCompile Include="Devices\Disk\Store\DiskBayTable.cpp" />
     <ClCompile Include="Devices\Disk\Store\DiskFileCommit.cpp" />
@@ -3357,7 +3358,9 @@
     <ClInclude Include="Devices\Disk\Store\DiskStoreInterfaces.h" />
     <ClInclude Include="Devices\Disk\Store\DiskSalvager.h" />
     <ClInclude Include="Devices\Disk\Store\BayFileAccess.h" />
+    <ClInclude Include="Devices\Disk\Store\BayPolicy.h" />
     <ClInclude Include="Devices\Disk\Store\BayQuestionPoster.h" />
+    <ClInclude Include="Devices\Disk\Store\FlushMoment.h" />
     <ClInclude Include="Devices\Disk\Store\DiskStoreHooks.h" />
     <ClInclude Include="Devices\Disk\Store\DiskBayTable.h" />
     <ClInclude Include="Devices\Disk\Store\DiskBay.h" />
