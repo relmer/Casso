@@ -622,6 +622,25 @@ void EmulatorShell::SaveAtExit()
 //
 //  SaveBeforeSwitch
 //
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT EmulatorShell::SaveBeforeSwitch (bool isRebuild)
+{
+    bool  isStateSaved = !isRebuild && SaveAutoState();
+
+
+
+    return SaveDisksBeforeSwitch (isStateSaved);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SaveDisksBeforeSwitch
+//
 //  The history of the machine being replaced ends here, which also lets the
 //  flush write. With a state saved, no write is lost when a disk can't be
 //  flushed, so the switch goes ahead. A disk with a recovery copy counts as
@@ -629,11 +648,10 @@ void EmulatorShell::SaveAtExit()
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-HRESULT EmulatorShell::SaveBeforeSwitch (bool isRebuild)
+HRESULT EmulatorShell::SaveDisksBeforeSwitch (bool isStateSaved)
 {
-    HRESULT      hr           = S_OK;
-    HRESULT      hrImages     = S_OK;
-    bool         isStateSaved = !isRebuild && SaveAutoState();
+    HRESULT      hr       = S_OK;
+    HRESULT      hrImages = S_OK;
     std::string  unsaved;
 
 
@@ -643,7 +661,7 @@ HRESULT EmulatorShell::SaveBeforeSwitch (bool isRebuild)
 
     m_debugger->GetHistory().StopRecording();
 
-    hr       = m_machine.GetDiskStore().GetFlusher().FlushAllForReplace (m_unsavedAtSwitch);
+    hr       = m_machine.GetDiskStore().GetFlusher().FlushAllForReplace (m_unsavedAtSwitch, isStateSaved);
     hrImages = m_disks->FlushImages (isStateSaved, unsaved);
 
     if (SUCCEEDED (hr))
@@ -775,9 +793,17 @@ ExitOutcome EmulatorShell::SaveBeforeClientClose (UnsavedDisksChoice choice)
         {
             outcome.lines.push_back (std::format ("\"{}\" was saved as \"{}\".", disk.path, disk.copyPath));
         }
+        else if (choice == UnsavedDisksChoice::Discard && disk.memory != MemoryOnly::No)
+        {
+            outcome.lines.push_back (OnlyInMemoryText::FormatDiscardedForClient (disk.path, disk.memory));
+        }
         else if (choice == UnsavedDisksChoice::Discard)
         {
             outcome.lines.push_back (std::format ("The changes to \"{}\" weren't saved.", disk.path));
+        }
+        else if (disk.memory != MemoryOnly::No)
+        {
+            problem += OnlyInMemoryText::FormatNotSavedForClient (disk.path, disk.memory) + " ";
         }
         else
         {
@@ -799,8 +825,18 @@ ExitOutcome EmulatorShell::SaveBeforeClientClose (UnsavedDisksChoice choice)
 
     for (const UnsavedDiskReport & disk : disks)
     {
-        m_chrome->PostNotice (disk.IsSaved() ? TextEncoding::Utf8ToWide (std::format ("\"{}\" was saved as \"{}\".", disk.path, disk.copyPath))
-                                         : ChangePrompt::FormatUnsaved (disk.path));
+        if (disk.IsSaved())
+        {
+            m_chrome->PostNotice (TextEncoding::Utf8ToWide (std::format ("\"{}\" was saved as \"{}\".", disk.path, disk.copyPath)));
+        }
+        else if (disk.memory != MemoryOnly::No)
+        {
+            m_chrome->PostNotice (OnlyInMemoryText::FormatNotSaved (disk.path, disk.memory));
+        }
+        else
+        {
+            m_chrome->PostNotice (ChangePrompt::FormatUnsaved (disk.path));
+        }
     }
 
     return outcome;

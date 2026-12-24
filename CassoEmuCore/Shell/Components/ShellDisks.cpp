@@ -386,6 +386,7 @@ void ShellDisks::OnMountCompleted (const FloppyMountReport & report)
 
 
     static_cast<FloppyMountReport &> (fallback) = report;
+    fallback.isUnattended                       = m_shell.IsUnattended();
 
     if (report.medium == FloppyMedium::FiveQuarterInch)
     {
@@ -1274,7 +1275,7 @@ void ShellDisks::InstallChangeReporting()
             return true;
         }
 
-        if (m_shell.m_isUnattended)
+        if (m_shell.IsUnattended())
         {
             return false;
         }

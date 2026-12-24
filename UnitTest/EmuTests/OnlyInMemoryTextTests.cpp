@@ -127,6 +127,13 @@ public:
     }
 
 
+    static void AssertOnlyInMemoryQuestion (const std::wstring & message)
+    {
+        Assert::IsTrue (message.starts_with (L"The disk in drive 1, \"Loader.dsk\", is only in memory and could not be saved to\n\n"), message.c_str());
+        Assert::IsTrue (message.ends_with   (L"Save it to another file, or dismiss this message and leave the disk in the drive."), message.c_str());
+    }
+
+
     static void AssertOneNotice (const std::wstring & expected)
     {
         Assert::AreEqual ((size_t) 1, NoticeCapture::s_notices.size(), L"one notice");
@@ -426,6 +433,171 @@ public:
             Assert::IsTrue  (rig.store.GetFlusher().GetMemoryOnly (unsaved) == MemoryOnly::FileLost);
             Assert::IsTrue  (rig.store.GetFlusher().GetMemoryOnly (std::string (kOtherPath)) == MemoryOnly::No);
         }
+    }
+
+
+    //  The automatic state has the disk, so the switch loses nothing. A lost
+    //  file, a lost file with guest writes, a file found missing at the save,
+    //  and another program's version in the file.
+    TEST_METHOD (Switch_WithTheDiskInASavedState_ReportsNothing)
+    {
+        for (int which = 0; which < 4; which++)
+        {
+            for (bool hasRoom : { false, true })
+            {
+                NoticeCapture   notices;
+                SharedImageRig  rig;
+                std::string     unsaved;
+                std::wstring    label   = std::format (L"case {}, room {}", which, hasRoom);
+                HRESULT         hr      = S_OK;
+
+
+
+                if (which < 2)
+                {
+                    LoseTheFile (rig, which == 1);
+                }
+                else if (which == 2)
+                {
+                    rig.WriteImage (kImagePath, 0x11);
+                    AssertSucceeded (rig.store.Mount (kSlot, kDrive, kImagePath));
+                    WriteAsGuest (rig);
+                    DeleteFile (rig);
+                }
+                else
+                {
+                    KeepWithNoCopy (rig, true);
+                }
+
+                NoticeCapture::s_notices.clear();
+                rig.questions.clear();
+                rig.reports.clear();
+                rig.refusePreserve = !hasRoom;
+
+                hr = rig.store.GetFlusher().FlushAllForReplace (unsaved, true);
+                IGNORE_RETURN_VALUE (hr, S_OK);
+
+                Assert::AreEqual ((size_t) 0, NoticeCapture::s_notices.size(), label.c_str());
+                Assert::AreEqual ((size_t) 0, rig.questions.size(), label.c_str());
+                Assert::AreEqual ((size_t) 0, rig.reports.size(), label.c_str());
+                Assert::AreEqual ((size_t) 0, rig.PreservedPaths().size(), label.c_str());
+            }
+        }
+    }
+
+
+    //  Guest writes over another program's version, with no room for a copy.
+    //  The machine is replaced before an answer, so there is a notice and no
+    //  question.
+    TEST_METHOD (Switch_WithTheDiskInASavedState_AFailedCopyIsANotice)
+    {
+        NoticeCapture   notices;
+        SharedImageRig  rig;
+        std::string     unsaved;
+
+
+
+        rig.WriteImage (kImagePath, 0x11);
+        AssertSucceeded (rig.store.Mount (kSlot, kDrive, kImagePath));
+        WriteAsGuest (rig);
+        rig.WriteImage (kImagePath, 0x22);
+        rig.refusePreserve = true;
+
+        AssertFailed     (rig.store.GetFlusher().FlushAllForReplace (unsaved, true));
+        Assert::AreEqual ((size_t) 0, rig.questions.size());
+        AssertOneNotice  (DiskStoreMessages::FormatExternalChangeMessage (kImagePath));
+    }
+
+
+    ////////////////////////////////////////////////////////////////////////////
+    //
+    //  The questions after an answer whose save failed
+    //
+    ////////////////////////////////////////////////////////////////////////////
+
+    //  "Keep your current version" of a disk with no guest writes.
+    TEST_METHOD (Keep_NotSaved_NoGuestWrites)
+    {
+        SharedImageRig  rig;
+
+
+
+        rig.WriteImage (kImagePath, 0x11);
+        AssertSucceeded (rig.store.Mount (kSlot, kDrive, kImagePath));
+        rig.WriteImage (kImagePath, 0x22);
+        rig.FireAndSettle (kImagePath);
+
+        rig.refusePreserve = true;
+        rig.store.GetChangeActions().ResolvePendingChange (kSlot, kDrive, ChangeAction::KeepHeld);
+        Assert::AreEqual ((size_t) 2, rig.questions.size());
+        AssertOnlyInMemoryQuestion (rig.questions[1].message);
+
+        rig.store.GetChangeActions().ResolvePendingChange (kSlot, kDrive, ChangeAction::PreserveCopy, "C:\\full\\Saved.dsk");
+        Assert::AreEqual ((size_t) 3, rig.questions.size(), L"and again after a file that can't be written");
+        AssertOnlyInMemoryQuestion (rig.questions[2].message);
+    }
+
+
+    //  "Save as..." for a lost file. The text about a file that is gone and the
+    //  user's changes is true only of a deleted file and a written disk.
+    TEST_METHOD (LostFile_SaveAs_NotSaved)
+    {
+        for (bool isWritten : { false, true })
+        {
+            for (bool isDeleted : { false, true })
+            {
+                SharedImageRig  rig;
+
+
+
+                if (isDeleted)
+                {
+                    LoseTheFile (rig, isWritten);
+                }
+                else
+                {
+                    rig.WriteImage (kImagePath, 0x11);
+                    AssertSucceeded (rig.store.Mount (kSlot, kDrive, kImagePath));
+
+                    if (isWritten)
+                    {
+                        WriteAsGuest (rig);
+                    }
+
+                    rig.WriteImage (kImagePath, 0x22);
+                    rig.files[kImagePath].resize (16);
+                    rig.FireAndSettle (kImagePath);
+                    Assert::AreEqual ((size_t) 1, rig.questions.size(), L"the question about an unusable file is on screen");
+                }
+
+                rig.refusePreserve = true;
+                rig.store.GetChangeActions().ResolvePendingChange (kSlot, kDrive, ChangeAction::PreserveCopy, "C:\\full\\Saved.dsk");
+                Assert::AreEqual ((size_t) 2, rig.questions.size());
+
+                if (isWritten && isDeleted)
+                {
+                    Assert::IsTrue (rig.questions[1].message.starts_with (L"Loader.dsk is gone. Your changes could not be saved to"));
+                }
+                else
+                {
+                    AssertOnlyInMemoryQuestion (rig.questions[1].message);
+                }
+            }
+        }
+    }
+
+
+    //  A client's reply as Casso closes, with the disk's full path.
+    TEST_METHOD (Close_ForAClient)
+    {
+        Assert::AreEqual (std::string ("\"C:\\work\\Loader.dsk\" was only in memory and wasn't saved."),
+                          OnlyInMemoryText::FormatDiscardedForClient (kImagePath, MemoryOnly::FileLost));
+        Assert::AreEqual (std::string ("Your version of \"C:\\work\\Loader.dsk\" was only in memory and wasn't saved."),
+                          OnlyInMemoryText::FormatDiscardedForClient (kImagePath, MemoryOnly::KeptVersion));
+        Assert::AreEqual (std::string ("\"C:\\work\\Loader.dsk\" is only in memory and couldn't be saved."),
+                          OnlyInMemoryText::FormatNotSavedForClient (kImagePath, MemoryOnly::FileLost));
+        Assert::AreEqual (std::string ("Your version of \"C:\\work\\Loader.dsk\" is only in memory and couldn't be saved."),
+                          OnlyInMemoryText::FormatNotSavedForClient (kImagePath, MemoryOnly::KeptVersion));
     }
 
 

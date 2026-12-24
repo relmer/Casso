@@ -328,6 +328,53 @@ public:
     }
 
 
+    //  "Save as..." on a lost file fails, and the second question is
+    //  dismissed. The disk is in its drive, and an eject, an insert, a switch
+    //  and a quit each save it to a new file.
+    TEST_METHOD (DismissingAFailedSaveOfALostFileLeavesTheDiskInTheDrive)
+    {
+        static constexpr const char  * kOtherPath = "C:\\work\\Other.dsk";
+        static constexpr int           kPaths     = 4;
+
+        for (int path = 0; path < kPaths; path++)
+        {
+            ScopedNoticeCapture  notices;
+            SharedImageRig       rig;
+            std::string          unsaved;
+            HRESULT              hr      = S_OK;
+
+
+
+            LoseTheFile (rig);
+            rig.WriteImage (kOtherPath, 0x22);
+
+            rig.refusePreserve = true;
+            rig.store.GetChangeActions().ResolvePendingChange (kSlot, kDrive, ChangeAction::PreserveCopy, "C:\\full\\Saved.dsk");
+            rig.refusePreserve = false;
+
+            Assert::AreEqual ((size_t) 2, rig.questions.size(), L"the failed save is a question");
+            Assert::IsTrue   (rig.questions[1].answers[rig.questions[1].safeAnswer].action == ChangeAction::Ignore, L"with Dismiss as its safe answer");
+
+            rig.store.GetChangeActions().ResolvePendingChange (kSlot, kDrive, ChangeAction::Ignore);
+
+            Assert::IsTrue   (rig.store.IsMounted (kSlot, kDrive), L"the disk is in the drive");
+            Assert::AreEqual ((size_t) 0, rig.PreservedPaths().size(), L"in memory only");
+            Assert::AreEqual ((size_t) 2, rig.questions.size(), L"with no other question");
+
+            switch (path)
+            {
+                case 0:   rig.store.Eject (kSlot, kDrive);                          break;
+                case 1:   hr = rig.store.Mount (kSlot, kDrive, kOtherPath);         break;
+                case 2:   hr = rig.store.GetFlusher().FlushAllForReplace (unsaved); break;
+                default:  hr = rig.store.GetFlusher().FlushAllForShutdown();        break;
+            }
+
+            AssertSucceeded (hr);
+            AssertOneWholeCopy (rig);
+        }
+    }
+
+
     //  AND A RESERVATION DOES NOT OUTLIVE THE DISK IT WAS MADE FOR. Neither
     //  eject clears one, which costs nothing while the bay stands empty --
     //  nothing reads a reservation on an empty bay. The disk mounted next is

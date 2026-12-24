@@ -156,6 +156,8 @@ EmulatorShell::EmulatorShell() :
 
     SetPrngSeed (seed);
 
+    m_machine.GetDiskStore().GetClientWork().SetCommandTest ([this] { return m_isUnattended.load(); });
+
     m_settings      = std::make_unique<ShellSettings> (*this);
     m_window        = std::make_unique<ShellWindow> (*this);
     m_updaterHost   = std::make_unique<EmulatorUpdaterHost> (*this);
@@ -1724,6 +1726,21 @@ const Byte * EmulatorShell::GetMainRamBuffer() const
 HRESULT EmulatorShell::SwitchMachine(const wstring & machineName)
 {
     return m_machineManager->SwitchMachine(machineName);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  IsUnattended
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool EmulatorShell::IsUnattended() const
+{
+    return m_machine.GetDiskStore().GetClientWork().IsUnattended();
 }
 
 

@@ -51,6 +51,11 @@ public:
     static std::wstring  FormatNotLoaded         (const std::string & path, MemoryOnly memory);
     static std::wstring  FormatLost              (const std::string & path, MemoryOnly memory);
 
+    //  The same for a debugger client's reply as Casso closes, with the disk's
+    //  full path. The first is for a client that chose not to save the disk.
+    static std::string   FormatDiscardedForClient (const std::string & path, MemoryOnly memory);
+    static std::string   FormatNotSavedForClient  (const std::string & path, MemoryOnly memory);
+
     //  The message of the question with "Save as..." after a save that failed.
     static std::wstring  FormatQuestion          (const std::string & path, int drive, const std::string & attemptedPath,
                                                   HRESULT reason, bool isEjecting);
@@ -68,5 +73,6 @@ public:
 
 private:
     static std::wstring  FormatSubject           (const std::string & path, MemoryOnly memory);
+    static std::string   FormatClientSubject     (const std::string & path, MemoryOnly memory);
     static std::wstring  FormatError             (HRESULT reason);
 };

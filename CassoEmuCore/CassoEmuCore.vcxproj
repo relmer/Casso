@@ -1618,6 +1618,7 @@
     <ClCompile Include="Devices\Disk\Store\DiskMounter.cpp" />
     <ClCompile Include="Devices\Disk\Store\RetainedMedia.cpp" />
     <ClCompile Include="Devices\Disk\DiskIoQueue.cpp" />
+    <ClCompile Include="Devices\Disk\ClientWorkQueue.cpp" />
     <ClCompile Include="Devices\Disk\DriveStatus.cpp" />
     <ClCompile Include="Devices\Disk\ImageIdentity.cpp" />
     <ClCompile Include="Devices\Disk\ChangePrompt.cpp" />
@@ -3285,6 +3286,7 @@
     <ClInclude Include="Devices\Disk\BayStatus.h" />
     <ClInclude Include="Devices\Disk\IDiskIoQueue.h" />
     <ClInclude Include="Devices\Disk\DiskIoQueue.h" />
+    <ClInclude Include="Devices\Disk\ClientWorkQueue.h" />
     <ClInclude Include="Devices\Disk\DriveStatus.h" />
     <ClInclude Include="Devices\Disk\ImageIdentity.h" />
     <ClInclude Include="Devices\Disk\ChangePrompt.h" />

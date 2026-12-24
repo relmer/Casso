@@ -5,6 +5,7 @@
 #include "Core/ThreadOwnership.h"
 #include "Devices/Disk/BayChange.h"
 #include "Devices/Disk/BayStatus.h"
+#include "Devices/Disk/ClientWorkQueue.h"
 #include "Devices/Disk/DiskImage.h"
 #include "Devices/Disk/DiskIoQueue.h"
 #include "Devices/Disk/MountDiagnosis.h"
@@ -237,6 +238,10 @@ public:
     //  goes with a disk operation and is to run in order with it.
     IDiskIoQueue              & GetIoQueue                ();
 
+    //  Whether the store's work in progress is for a debugger client.
+    ClientWorkQueue           & GetClientWork             ()       { return m_clientWork; }
+    const ClientWorkQueue     & GetClientWork             () const { return m_clientWork; }
+
     //  The fields of DiskStoreHooks, one setter each. SetFileBacked (false) is
     //  for a store whose disks have no file to save to, such as a scratch
     //  machine's: its saves write nothing and clear the dirty bits.
@@ -285,6 +290,7 @@ private:
     DiskStoreHooks              m_hooks;
     DiskBayTable                m_bays;
     InlineDiskIoQueue           m_inlineQueue;
+    ClientWorkQueue             m_clientWork     { m_inlineQueue };
     BayFileAccess               m_files          { m_hooks };
     DiskSalvager                m_salvager       { m_bays, m_hooks, m_files };
     DiskFlusher                 m_flusher        { m_bays, m_hooks, m_files, *this };

@@ -122,6 +122,54 @@ std::wstring OnlyInMemoryText::FormatLost (const std::string & path, MemoryOnly 
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  OnlyInMemoryText::FormatClientSubject
+//
+//  FormatSubject with the disk's full path, for a debugger client.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::string OnlyInMemoryText::FormatClientSubject (const std::string & path, MemoryOnly memory)
+{
+    return (memory == MemoryOnly::KeptVersion) ? std::format ("Your version of \"{}\"", path)
+                                               : std::format ("\"{}\"", path);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  OnlyInMemoryText::FormatDiscardedForClient
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::string OnlyInMemoryText::FormatDiscardedForClient (const std::string & path, MemoryOnly memory)
+{
+    return FormatClientSubject (path, memory) + " was only in memory and wasn't saved.";
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  OnlyInMemoryText::FormatNotSavedForClient
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::string OnlyInMemoryText::FormatNotSavedForClient (const std::string & path, MemoryOnly memory)
+{
+    return FormatClientSubject (path, memory) + " is only in memory and couldn't be saved.";
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  OnlyInMemoryText::FormatQuestion
 //
 ////////////////////////////////////////////////////////////////////////////////

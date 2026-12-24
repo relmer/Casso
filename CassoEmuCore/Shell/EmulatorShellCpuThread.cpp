@@ -250,6 +250,15 @@ void EmulatorShell::DispatchCpuCommand (const EmulatorCommand & cmd)
 
 
 
+    // Behind live the disks are as they were at that point in history, and the
+    // guest's newest writes can be in no file. The File menu's load opens a
+    // question before this command is posted. A load from the debugger doesn't.
+    if (isStateLoad && cmd.isFromDebugger && m_debugger->GetHistory().IsBehindLive())
+    {
+        m_chrome->PostNotice (TextEncoding::NarrowToWide (DivergenceGate::kpszLoadDeclined));
+        return;
+    }
+
     // A change posted while the machine was live can arrive behind a reverse
     // command queued ahead of it, with the machine then behind live and the
     // question never put. The history after this point is dropped first, as
@@ -280,9 +289,10 @@ void EmulatorShell::DispatchCpuCommand (const EmulatorCommand & cmd)
 
     CpuCommandDispatcher::Dispatch (cmd, { *this, *m_disks, *m_audio, *m_tapeDeck, *m_debugger });
 
-    // An insert, an eject and a reset save disks on the store's I/O queue, and
-    // report a failure from the completion. The completions run here, while the
-    // command is unattended, so a report goes to an infobar.
+    // An insert, an eject and a reset save disks on the store's I/O queue. The
+    // completions run here, so the client's next command runs after this one's
+    // disk is in the drive or out of it. A completion after a wait that ran out
+    // reports a failure in an infobar too (ClientWorkQueue).
     if (cmd.isUnattended)
     {
         hr = m_machine.GetDiskStore().GetIoQueue().WaitUntilIdle (kUnattendedIoTimeoutMs);

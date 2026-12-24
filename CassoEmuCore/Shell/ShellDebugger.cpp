@@ -1663,8 +1663,16 @@ void ShellDebugger::AttachDebugger (std::unique_ptr<DebuggerController> controll
         return m_divergence.GuardEdit (command);
     });
 
-    m_debugController->GetSession().SetStateFileRequester ([this] (StateFileRequest request, const std::wstring & path)
+    m_debugController->GetSession().SetStateFileRequester ([this] (StateFileRequest request, const std::wstring & path, std::string & outReason)
     {
+        //  After a return to live that is on the CPU thread's queue, the
+        //  machine is live when the load runs, and DispatchCpuCommand checks.
+        if (request == StateFileRequest::Load && m_history.IsBehindLive() && !m_debugController->GetSession().IsReversePending())
+        {
+            outReason = DivergenceGate::kpszLoadDeclined;
+            return false;
+        }
+
         m_host.PostCommand ((request == StateFileRequest::Load) ? IDM_FILE_LOAD_STATE : IDM_FILE_SAVE_STATE, CpuCommandDispatcher::PathToPayload (path));
 
         //  A script's lines after a load wait for it: the call below runs

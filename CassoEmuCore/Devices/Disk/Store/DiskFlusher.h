@@ -42,6 +42,12 @@ enum class FlushMoment
     //  replaces the disks. A disk that is only in memory is saved here too.
     ReplacingAll,
 
+    //  As ReplacingAll, with the disks in a state that is already saved. A
+    //  disk that is only in memory has no copy written, no question and no
+    //  notice. Any other disk's failure is a notice, since the machine that a
+    //  question is about is replaced before the answer.
+    ReplacingInState,
+
     //  The save before a mount over the bay. Only a first recovery copy is
     //  reported; a save after which writes are in no file declines the
     //  mount, and the mount's text reports it.
@@ -139,7 +145,9 @@ public:
     //  Succeeds when every disk's writes are in a file, which can be the
     //  recovery copy of a disk its format can't store. The first disk that
     //  couldn't be saved is in outUnsavedPath.
-    HRESULT  FlushAllForReplace   (std::string & outUnsavedPath);
+    //  isStateSaved is for a machine switch whose automatic state has the
+    //  disks.
+    HRESULT  FlushAllForReplace   (std::string & outUnsavedPath, bool isStateSaved = false);
 
     //  The flushes nobody asked for: the motor spinning down, a reset and a
     //  power cycle. They do nothing while the flush hold is on or a replay is
@@ -380,9 +388,10 @@ private:
     //  `next` is set, a RunAfterSaves call and no save.
     struct SaveRequest
     {
-        FlushMoment             moment = FlushMoment::Background;
+        FlushMoment             moment       = FlushMoment::Background;
         SaveDone                done;
         std::function<void ()>  next;
+        bool                    isUnattended = false;
     };
 
     //  A guest copy to report once no report is deferred.
@@ -433,6 +442,10 @@ private:
     //  Calls the save's done function, then starts the saves requested meanwhile.
     void           FinishSave          (uint64_t imageId, HRESULT hr, const FlushOutcome & outcome, SaveDone & done);
     void           StartWaitingSaves   (uint64_t imageId, std::vector<SaveRequest> & waiting);
+    void           StartWaitingSave    (uint64_t imageId, SaveRequest & request);
+
+    //  Whether the work in progress is for a debugger client.
+    bool           IsUnattended        () const;
 
     //  The write-protect change's file work and completion.
     void           PatchWriteProtectFlag (int slot, int drive, uint64_t imageId, const string & path,

@@ -28,11 +28,12 @@ using DebugCall = std::function<void (IDebugCommandTarget &)>;
 
 struct EmulatorCommand
 {
-    WORD                                   id           = 0;
+    WORD                                   id             = 0;
     std::string                            payload;
-    std::chrono::steady_clock::time_point  postedAt     = {};    // when the UI asked, for a pause's landing point
+    std::chrono::steady_clock::time_point  postedAt       = {};    // when the UI asked, for a pause's landing point
     DebugCall                              call;
-    bool                                   isUnattended = false;    // for a debug channel client, so no dialog opens
+    bool                                   isUnattended   = false;    // for a debug channel client, so no dialog opens
+    bool                                   isFromDebugger = false;    // from a line in the debugger's console or a client's line
 };
 
 
@@ -84,7 +85,7 @@ public:
     //  exits: a search through history.
     void    SetStoppingHook (std::function<void()> hook) { m_onStopping = std::move (hook); }
 
-    void    PostCommand    (WORD id, const std::string & payload = {}, bool isUnattended = false);
+    void    PostCommand    (WORD id, const std::string & payload = {}, bool isUnattended = false, bool isFromDebugger = false);
     void    PostCommand    (WORD id, DebugCall call);
 
     //  Asked about every command before it is queued, on the posting thread;

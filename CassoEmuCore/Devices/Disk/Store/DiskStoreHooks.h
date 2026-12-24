@@ -7,6 +7,7 @@
 #include "Devices/Disk/ExternalChangePolicy.h"
 #include "Devices/Disk/ImageIdentity.h"
 
+class ClientWorkQueue;
 class IDiskFileIo;
 class IDiskIoQueue;
 class IImageWatcher;
@@ -67,6 +68,10 @@ struct DiskStoreHooks
     //  queue until a host sets another, which must outlive the store's use
     //  of it.
     IDiskIoQueue             * ioQueue = nullptr;
+
+    //  The same queue, with whether the work in progress is for a debugger
+    //  client. Null when no work is.
+    ClientWorkQueue          * clientWork = nullptr;
 
     //  False for a store whose disks have no file to save to, such as a
     //  scratch machine's: its saves write nothing and clear the dirty bits.

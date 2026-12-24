@@ -195,7 +195,7 @@ void EmulatorShell::DebuggerHost::EndModalKeepAlive()
 
 void EmulatorShell::DebuggerHost::PostCommand (WORD id, const std::string & payload)
 {
-    m_shell.m_cpuManager.PostCommand (id, payload, m_shell.m_debugger->IsRunningClientLine());
+    m_shell.m_cpuManager.PostCommand (id, payload, m_shell.m_debugger->IsRunningClientLine(), true);
 }
 
 

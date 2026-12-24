@@ -548,6 +548,7 @@ public:
     // failure the machine runs on, and the first unsaved disk's path is in
     // GetUnsavedAtSwitch.
     HRESULT                SaveBeforeSwitch         (bool isRebuild);
+    HRESULT                SaveDisksBeforeSwitch    (bool isStateSaved);
     const std::string    & GetUnsavedAtSwitch       () const { return m_unsavedAtSwitch; }
     std::wstring           FormatUnsavedAtSwitch    ();
     void                   ReportAtExit             (const std::wstring & text);
@@ -744,6 +745,11 @@ public:
     // wrapper over the CpuManager queue.
 public:
     void PostCommand (WORD id, const string & payload = "");
+
+    //  Whether the CPU thread is doing work for a debugger client, whose
+    //  reports go to an infobar: a client's command, or the end of a disk save
+    //  or an insert that a client's command started.
+    bool IsUnattended () const;
 
 
     // The failure-path counterpart of FlushPendingNotifications. Only

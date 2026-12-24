@@ -497,6 +497,10 @@ void ExternalChangeActions::FinishConflictAnswer (int slot, int drive, Entry & e
 //  discards the in-memory disk, so a failure between the two must
 //  leave the disk in the drive rather than gone from both places.
 //
+//  After a failed save the question has a "Dismiss" answer. The disk is then
+//  in its drive, only in memory, and an eject, an insert, a machine switch, a
+//  state load or a quit saves it first.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 void ExternalChangeActions::ResolveLostFileAnswer (int slot, int drive, Entry & entry, ChangeAction chosen, const string & savePath)
@@ -513,10 +517,16 @@ void ExternalChangeActions::ResolveLostFileAnswer (int slot, int drive, Entry & 
         return;
     }
 
+    if (chosen == ChangeAction::Ignore)
+    {
+        entry.sharedState.ReleaseUnwrittenReservation();
+        return;
+    }
+
     //  Nothing was saved, so there is nothing to point at.
     //
-    //  THE SHELL CAN ONLY SEND BACK AN ANSWER THE PROMPT OFFERED, so a
-    //  third value is a coding error rather than a user choice -- and
+    //  THE SHELL CAN ONLY SEND BACK AN ANSWER THE PROMPT OFFERED, so any
+    //  other value is a coding error rather than a user choice -- and
     //  one that would empty the drive of a disk existing nowhere else.
     //  The disk stays put rather than paying for the mistake.
     ASSERT (chosen == ChangeAction::Discard);
@@ -587,6 +597,7 @@ void ExternalChangeActions::SaveLostFileCopy (int slot, int drive, Entry & entry
     {
         Entry    & bay       = m_bays.GetBay (slot, drive);
         HRESULT    hrRepoint = S_OK;
+        bool       isGone    = false;
 
 
 
@@ -597,13 +608,17 @@ void ExternalChangeActions::SaveLostFileCopy (int slot, int drive, Entry & entry
 
         if (FAILED (job->hr))
         {
+            //  A file that can't be read as a disk isn't gone, and a disk with
+            //  no guest writes has no changes.
+            isGone = asked == ChangeAction::Deleted && bay.image->IsDirty();
+
             if (m_hooks.askSink)
             {
                 bay.sharedState.SetAskedAction (asked);
                 bay.sharedState.SetAskOutstanding (
                     m_hooks.askSink (slot, drive,
                                ChangePrompt::ComposeSaveFailure (bay.path, drive, savePath, job->hr,
-                                                                 SaveFailureCause::FileLost)));
+                                                                 isGone ? SaveFailureCause::FileLost : SaveFailureCause::OnlyInMemory)));
             }
 
             return;
@@ -864,9 +879,10 @@ void ExternalChangeActions::FinishKeep (int slot, int drive, uint64_t imageId, A
 
 void ExternalChangeActions::FinishAction (int slot, int drive, Entry & entry, ActionResult result)
 {
-    bool  isPreserveFailed = FAILED (result.hrPreserve);
-    bool  isReloadReported = result.isTakenUp && !entry.isEjecting;
-    bool  isCopyCurrent    = entry.sharedState.IsPreservedWritten() && entry.image != nullptr && !entry.image->IsDirty();
+    bool              isPreserveFailed = FAILED (result.hrPreserve);
+    bool              isReloadReported = result.isTakenUp && !entry.isEjecting;
+    SaveFailureCause  cause            = SaveFailureCause::ExternalChange;
+    bool              isCopyCurrent    = entry.sharedState.IsPreservedWritten() && entry.image != nullptr && !entry.image->IsDirty();
 
 
 
@@ -905,16 +921,21 @@ void ExternalChangeActions::FinishAction (int slot, int drive, Entry & entry, Ac
         if (result.action == ChangeAction::KeepHeld)
         {
             entry.sharedState.SetOnlyInMemory (true);
+
+            if (DiskFlusher::GetMemoryOnly (entry) != MemoryOnly::No)
+            {
+                cause = SaveFailureCause::OnlyInMemory;
+            }
         }
 
         if (m_hooks.askSink && !entry.sharedState.IsAskOutstanding())
         {
             entry.sharedState.SetAskedAction (ChangeAction::Conflict);
+            entry.sharedState.SetAskedCause  (cause);
 
             entry.sharedState.SetAskOutstanding (
                 m_hooks.askSink (slot, drive,
-                           ChangePrompt::ComposeSaveFailure (result.original, drive, result.preservedPath, result.hrPreserve,
-                                                             SaveFailureCause::ExternalChange)));
+                           ChangePrompt::ComposeSaveFailure (result.original, drive, result.preservedPath, result.hrPreserve, cause)));
         }
 
         return;

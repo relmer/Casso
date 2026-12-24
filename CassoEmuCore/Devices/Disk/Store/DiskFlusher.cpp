@@ -2,6 +2,7 @@
 
 #include "Devices/Disk/Store/DiskFlusher.h"
 #include "Devices/Disk/ChangePrompt.h"
+#include "Devices/Disk/ClientWorkQueue.h"
 #include "Devices/Disk/Containers/TwoImgContainer.h"
 #include "Devices/Disk/ExternalChangePolicy.h"
 #include "Devices/Disk/IDiskIoQueue.h"
@@ -208,7 +209,7 @@ void DiskFlusher::ReportPreserveFailure (Entry & entry, FlushMoment moment,
                                       ? SaveFailureCause::Ejecting
                                       : SaveFailureCause::ExternalChange;
     MemoryOnly        memory    = IsLeaving (moment) ? GetMemoryOnly (entry) : MemoryOnly::No;
-    bool              isAskable = m_hooks.askSink && !entry.sharedState.IsAskOutstanding();
+    bool              isAskable = m_hooks.askSink && !entry.sharedState.IsAskOutstanding() && moment != FlushMoment::ReplacingInState;
     bool              isAsked   = false;
     wstring           notice;
 
@@ -897,7 +898,7 @@ void DiskFlusher::Save (Entry & entry, FlushMoment moment, SaveDone done)
 
     if (isWaiting)
     {
-        m_waiting[imageId].push_back (SaveRequest { moment, std::move (done), nullptr });
+        m_waiting[imageId].push_back (SaveRequest { moment, std::move (done), nullptr, IsUnattended() });
     }
     else if (!isNeeded)
     {
@@ -972,7 +973,7 @@ void DiskFlusher::RunAfterSaves (uint64_t imageId, std::function<void()> next)
 
     if (m_waiting.contains (imageId))
     {
-        m_waiting[imageId].push_back (SaveRequest { FlushMoment::Background, nullptr, std::move (next) });
+        m_waiting[imageId].push_back (SaveRequest { FlushMoment::Background, nullptr, std::move (next), IsUnattended() });
     }
     else
     {
@@ -999,7 +1000,8 @@ void DiskFlusher::RunAfterSaves (uint64_t imageId, std::function<void()> next)
 //
 //  A disk that is only in memory is saved before an eject, a replacement or a
 //  quit, even with no guest writes or with the disk write-protected. At any
-//  other moment the question on screen is about where to save it.
+//  other moment the question on screen is about where to save it. Before a
+//  machine switch, a disk that is in the saved state isn't saved here.
 //
 //  There is deliberately no warning here about overwriting an image whose
 //  stored checksum did not validate at load. A checksum mismatch
@@ -1013,6 +1015,7 @@ bool DiskFlusher::IsSaveNeeded (Entry & entry, FlushMoment moment)
 {
     bool  isNeeded       = !m_bays.IsReplaying() && entry.mounted && entry.image != nullptr;
     bool  isOnlyInMemory = IsLeaving (moment) && entry.sharedState.IsOnlyInMemory();
+    bool  isInState      = moment == FlushMoment::ReplacingInState && isOnlyInMemory;
 
 
 
@@ -1029,7 +1032,7 @@ bool DiskFlusher::IsSaveNeeded (Entry & entry, FlushMoment moment)
         isNeeded = false;
     }
 
-    isNeeded = isNeeded && (entry.image->IsDirty() || isOnlyInMemory);
+    isNeeded = isNeeded && !isInState && (entry.image->IsDirty() || isOnlyInMemory);
 
     if (isNeeded && !isOnlyInMemory && entry.image->IsWriteProtected() && !IsFileReadOnly (entry))
     {
@@ -1300,7 +1303,8 @@ void DiskFlusher::RecordSave (Entry & entry, const SaveJob & job)
 //
 //  A disk whose file is read-only gets its copy here too.
 //
-//  A client's close in place can't write a copy, so the save fails.
+//  A client's close in place can't write a copy, so the save fails. So does
+//  the save of a disk whose file is gone, when a saved state has the disk.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -1309,10 +1313,11 @@ void DiskFlusher::PreserveAfterChange (Entry & entry, const shared_ptr<SaveJob> 
     string  original      = entry.path;
     bool    isAsked       = entry.sharedState.IsAskOutstanding();
     string  preservedPath = entry.sharedState.GetPreservedPath();
+    bool    isInState     = job->moment == FlushMoment::ReplacingInState && job->isChanged && !job->isFileThere;
 
 
 
-    if (job->moment == FlushMoment::ClosingInPlace)
+    if (job->moment == FlushMoment::ClosingInPlace || isInState)
     {
         FailInPlaceSave (entry, job, job->isReadOnly ? E_ACCESSDENIED : STG_E_NOTCURRENT);
         return;
@@ -1335,8 +1340,9 @@ void DiskFlusher::PreserveAfterChange (Entry & entry, const shared_ptr<SaveJob> 
 //
 //  DiskFlusher::FailInPlaceSave
 //
-//  The end of a client's close in place that can't write the disk's file. No
-//  other file is written, and the writes are in memory if Casso stays open.
+//  The end of a save that can't write the disk's file and doesn't write
+//  another. The writes are in memory if Casso stays open after a client's
+//  close, and in the saved state after a machine switch.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -1847,33 +1853,70 @@ void DiskFlusher::FinishSave (uint64_t imageId, HRESULT hr, const FlushOutcome &
 //  DiskFlusher::StartWaitingSaves
 //
 //  The saves requested while a save was in flight or saves were deferred, in
-//  the order of the requests.
+//  the order of the requests. This can run in the completion of a debugger
+//  client's save, so a request for the user, and the other way around, is
+//  started as it was made.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void DiskFlusher::StartWaitingSaves (uint64_t imageId, std::vector<SaveRequest> & waiting)
 {
-    Entry  * entry = nullptr;
-
-
-
     for (SaveRequest & request : waiting)
     {
-        entry = m_bays.FindImage (imageId);
-
-        if (request.next)
+        if (m_hooks.clientWork != nullptr)
         {
-            RunAfterSaves (imageId, std::move (request.next));
+            m_hooks.clientWork->Run (request.isUnattended, [&] { StartWaitingSave (imageId, request); });
         }
-        else if (entry != nullptr)
+        else
         {
-            Save (*entry, request.moment, std::move (request.done));
-        }
-        else if (request.done)
-        {
-            request.done (S_OK, FlushOutcome());
+            StartWaitingSave (imageId, request);
         }
     }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DiskFlusher::StartWaitingSave
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DiskFlusher::StartWaitingSave (uint64_t imageId, SaveRequest & request)
+{
+    Entry  * entry = m_bays.FindImage (imageId);
+
+
+
+    if (request.next)
+    {
+        RunAfterSaves (imageId, std::move (request.next));
+    }
+    else if (entry != nullptr)
+    {
+        Save (*entry, request.moment, std::move (request.done));
+    }
+    else if (request.done)
+    {
+        request.done (S_OK, FlushOutcome());
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DiskFlusher::IsUnattended
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DiskFlusher::IsUnattended() const
+{
+    return m_hooks.clientWork != nullptr && m_hooks.clientWork->IsUnattended();
 }
 
 
@@ -1959,7 +2002,7 @@ void DiskFlusher::ReportSaveFailure (Entry & entry, FlushMoment moment, const Fl
     {
         isShown = hasCopy && isNews;
     }
-    else if (moment == FlushMoment::Background || moment == FlushMoment::ReplacingAll || (hasCopy && moment != FlushMoment::Running))
+    else if (moment == FlushMoment::Background || moment == FlushMoment::ReplacingAll || moment == FlushMoment::ReplacingInState || (hasCopy && moment != FlushMoment::Running))
     {
         isShown = isNews;
     }
@@ -2671,7 +2714,7 @@ HRESULT DiskFlusher::FlushAll()
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-HRESULT DiskFlusher::FlushAllForReplace (std::string & outUnsavedPath)
+HRESULT DiskFlusher::FlushAllForReplace (std::string & outUnsavedPath, bool isStateSaved)
 {
     CopyReportDeferral  reports   (*this);
     HRESULT             hr        = S_OK;
@@ -2682,7 +2725,7 @@ HRESULT DiskFlusher::FlushAllForReplace (std::string & outUnsavedPath)
 
     outUnsavedPath.clear();
 
-    hrFlush = FlushEveryBay (FlushMoment::ReplacingAll);
+    hrFlush = FlushEveryBay (isStateSaved ? FlushMoment::ReplacingInState : FlushMoment::ReplacingAll);
 
     for (int slot = 0; slot < DiskBayTable::kSlotCount && !isUnsaved; slot++)
     {
@@ -2790,6 +2833,10 @@ void DiskFlusher::FlushAllForClose (bool isCopyAllowed, std::vector<UnsavedDiskR
             else if (FAILED (hr) && IsRecoveryCurrent (entry))
             {
                 report.copyPath = state.GetRecoveryPath();
+            }
+            else if (FAILED (hr) && entry.image != nullptr && !entry.image->IsDirty())
+            {
+                report.memory = GetMemoryOnly (entry);
             }
 
             if (FAILED (hr) || report.IsSaved())

@@ -393,13 +393,13 @@ public:
     // not be pressed.
     bool  OfferMouseToChangeBanner (DxuiMouseEventKind kind, int x, int y);
 
-private:
     // The DiskManager mount-completion hook. Runs on whichever thread ran the
     // mount -- the CPU thread for anything the user started, the UI thread for
     // the command-line disks -- and does nothing but get the outcome onto the
     // UI thread, where the MRU and the dialogs live.
     void  OnMountCompleted (const FloppyMountReport & report);
 
+private:
     // Posts a hard disk's image to the UI thread, which saves it with the
     // machine, as AppMessage::ShellHardDiskImage. CPU thread.
     void  PostHardDiskImage     (int slot, int drive, const std::string & path);

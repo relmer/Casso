@@ -20,7 +20,8 @@
 
 DiskImageStore::DiskImageStore()
 {
-    m_hooks.ioQueue = &m_inlineQueue;
+    m_hooks.ioQueue    = &m_clientWork;
+    m_hooks.clientWork = &m_clientWork;
 }
 
 
@@ -1628,7 +1629,7 @@ void DiskImageStore::SetIoQueue (IDiskIoQueue * queue)
 {
     ASSERT_THREAD_OWNERSHIP (m_bays.GetOwnership());
 
-    m_hooks.ioQueue = (queue != nullptr) ? queue : &m_inlineQueue;
+    m_clientWork.SetTarget ((queue != nullptr) ? *queue : m_inlineQueue);
 }
 
 
