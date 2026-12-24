@@ -2,6 +2,7 @@
 
 #include "Devices/Disk/DiskImageStore.h"
 #include "Devices/Disk/Store/DiskSourceFormat.h"
+#include "Devices/Disk/Store/BayPolicy.h"
 #include "Devices/Disk/Store/DiskStoreMessages.h"
 #include "Machines/Apple2/Common/WozCompatibility.h"
 
@@ -215,33 +216,34 @@ void DiskImageStore::Eject (int slot, int drive, EjectDone done)
 
 void DiskImageStore::FinishEject (int slot, int drive, uint64_t imageId, HRESULT hr)
 {
-    Entry  & entry     = m_bays.GetBay (slot, drive);
-    bool     isSame    = entry.mounted && (entry.image == nullptr || entry.image->GetImageId() == imageId || entry.isEjecting);
-    bool     isWaiting = false;
-    bool     isSaved   = false;
-    bool     isEmptied = false;
+    Entry         & entry  = m_bays.GetBay (slot, drive);
+    bool            isSame = entry.mounted && (entry.image == nullptr || entry.image->GetImageId() == imageId || entry.isEjecting);
+    BaySituation    situation;
+    BayStep         step   = BayStep::Done;
 
 
 
     if (isSame)
     {
-        isSaved   = m_flusher.AreWritesSaved (entry);
-        isWaiting = entry.sharedState.GetQuestion().isEjecting && !(isSaved && entry.sharedState.GetQuestion().IsOpen());
-        isEmptied = !isWaiting && isSaved;
+        situation.event          = BayEvent::Eject;
+        situation.isDirty        = !m_flusher.AreWritesSaved (entry);
+        situation.isEjecting     = entry.sharedState.GetQuestion().isEjecting;
+        situation.isQuestionOpen = entry.sharedState.GetQuestion().IsOpen();
+        step                     = BayPolicy::Decide (situation);
     }
 
-    if (isSame && !isEmptied)
+    if (isSame && step != BayStep::Release)
     {
         entry.isEjecting = false;
         PutBackInDrive (slot, drive);
     }
 
-    if (isSame && !isWaiting && !isSaved && SUCCEEDED (hr))
+    if (step == BayStep::Fail && SUCCEEDED (hr))
     {
         EhmNotifyUser (DiskStoreMessages::FormatBehindLiveEjectMessage (drive).c_str());
     }
 
-    if (isEmptied)
+    if (step == BayStep::Release)
     {
         //  Before the path goes: the watch is keyed by the directory the
         //  image sits in, and there is no finding that from a cleared path.

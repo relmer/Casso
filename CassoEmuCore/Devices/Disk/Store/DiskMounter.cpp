@@ -5,6 +5,7 @@
 #include "Devices/Disk/IDiskIoQueue.h"
 #include "Devices/Disk/ImageClassifier.h"
 #include "Devices/Disk/Store/BayFileAccess.h"
+#include "Devices/Disk/Store/BayPolicy.h"
 #include "Devices/Disk/Store/BayWatchRegistry.h"
 #include "Devices/Disk/Store/DiskBayTable.h"
 #include "Devices/Disk/Store/DiskFileOps.h"
@@ -312,18 +313,24 @@ void DiskMounter::SaveBeforeReplace (const shared_ptr<MountJob> & job, std::func
 
 HRESULT DiskMounter::DecideReplace (MountJob & job)
 {
-    HRESULT   hr         = S_OK;
-    Entry   & entry      = m_bays.GetBay (job.slot, job.drive);
-    bool      isSameFile = false;
-    bool      canReplace = true;
+    HRESULT         hr         = S_OK;
+    Entry         & entry      = m_bays.GetBay (job.slot, job.drive);
+    bool            isSameFile = false;
+    bool            canReplace = true;
+    BaySituation    situation;
 
 
 
     if (entry.mounted && entry.image != nullptr)
     {
         isSameFile = DiskFileOps::IsSameFile (entry.path, job.path);
-        canReplace = (!entry.image->IsDirty() && !entry.sharedState.IsOnlyInMemory())
-                  || (!isSameFile && m_flusher.IsRecoveryCurrent (entry));
+
+        situation.event          = BayEvent::Insert;
+        situation.isDirty        = entry.image->IsDirty();
+        situation.isOnlyInMemory = entry.sharedState.IsOnlyInMemory();
+        situation.hasCopy        = !isSameFile && m_flusher.IsRecoveryCurrent (entry);
+
+        canReplace = BayPolicy::Decide (situation) == BayStep::Release;
     }
 
     if (!canReplace)
@@ -942,6 +949,7 @@ HRESULT DiskMounter::MountRestored (
     unique_ptr<DiskImage>  loaded;
     MountDiagnosis         diagnosis;
     ImageIdentity          identity;
+    BaySituation           situation;
 
 
 
@@ -959,7 +967,10 @@ HRESULT DiskMounter::MountRestored (
         Entry &             entry   = m_bays.GetBay (slot, drive);
         CopyReportDeferral  reports (m_flusher);
 
-        isSafeToSwap = m_flusher.AreWritesSaved (entry);
+        situation.event   = BayEvent::Insert;
+        situation.isDirty = !m_flusher.AreWritesSaved (entry);
+
+        isSafeToSwap = BayPolicy::Decide (situation) == BayStep::Release;
         CBREx (isSafeToSwap, E_UNEXPECTED);
 
         if (entry.mounted && entry.sharedState.IsCopyUnreported())
