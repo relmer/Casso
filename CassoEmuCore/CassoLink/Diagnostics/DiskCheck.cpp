@@ -639,7 +639,7 @@ std::string DiskCheck::GetConfirmationText (const DiskCheckResult & result)
     }
     else if (result.IsBlank())
     {
-        text = "Casso can't read this disk. It may be unformatted or copy-protected. Erase the disk and continue?";
+        text = "Casso Explorer can't read this disk. It may be unformatted or copy-protected. Erase the disk and continue?";
     }
 
     return text;
@@ -718,7 +718,7 @@ std::string DiskCheck::GetDescription (const DiskCheckResult & result)
 
         case DiskCheckFormat::Unknown:
         case DiskCheckFormat::None:
-            description = "a disk in a format Casso doesn't recognize";
+            description = "a disk in a format Casso Explorer doesn't recognize";
             break;
     }
 

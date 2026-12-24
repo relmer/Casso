@@ -212,5 +212,5 @@ bool TestDiskId::TryParse (const std::string & text, DiskId & outId)
 
 std::string TestDiskId::GetPromptText (const std::string & label)
 {
-    return std::format ("Casso can't read the ID on this disk. Is it the same disk as \"{}\"?", label);
+    return std::format ("Casso Explorer can't read the ID on this disk. Is it the same disk as \"{}\"?", label);
 }

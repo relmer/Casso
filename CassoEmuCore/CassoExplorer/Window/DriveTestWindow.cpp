@@ -104,7 +104,7 @@ std::unique_ptr<DriveTestWindow> DriveTestWindow::Open (ExplorerContext & contex
 
     if (FAILED (hr))
     {
-        context.messageBoxes.Show (owner, context.theme, std::format (L"Casso can't read its saved drive tests.\n\n\"{}\" is damaged or can't be opened.", std::filesystem::path (window->m_store.GetCatalogPath()).make_preferred().wstring()), L"Drive test", MB_OK | MB_ICONERROR, {}, -1);
+        context.messageBoxes.Show (owner, context.theme, std::format (L"Casso Explorer can't read its saved drive tests.\n\n\"{}\" is damaged or can't be opened.", std::filesystem::path (window->m_store.GetCatalogPath()).make_preferred().wstring()), L"Drive test", MB_OK | MB_ICONERROR, {}, -1);
     }
 
     CHR (hr);

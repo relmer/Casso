@@ -330,7 +330,7 @@ public:
 
 
 
-        AssertHas (html, "Report made 2026-12-14 09:30 UTC by Casso 9.8.7.");
+        AssertHas (html, "Report made 2026-12-14 09:30 UTC by Casso Explorer 9.8.7.");
     }
 
 
@@ -640,7 +640,7 @@ public:
 
 
         AssertHas (html, "&lt;x&gt;");
-        AssertHas (html, "Casso 1.0&lt;y&gt;.");
+        AssertHas (html, "Casso Explorer 1.0&lt;y&gt;.");
         AssertHasNot (html, "<y>");
     }
 

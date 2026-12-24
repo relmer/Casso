@@ -230,7 +230,7 @@ DOS 3.3 System Master, or the ProDOS User's Disk, the test stops with a message
 and can't be continued. For any other disk with readable data, a
 confirmation states what the disk is, for example "This is a Pascal disk, volume
 APPLE1:", and its default button cancels. For a disk with no readable data, the
-confirmation is "Casso can't read this disk. It may be unformatted or
+confirmation is "Casso Explorer can't read this disk. It may be unformatted or
 copy-protected. Erase the disk and continue?"
 
 **Why this priority**: The writing tests erase a disk in seconds, and a disk
@@ -252,7 +252,7 @@ track only, and of a blank disk.
 4. **Given** a DOS 3.3, DOS 3.2, ProDOS, Pascal, or CP/M disk, **Then** the
    confirmation states the format and the volume name when the format has one.
 5. **Given** readable data in no recognized format, **Then** the confirmation
-   states that the disk has data in a format Casso doesn't recognize.
+   states that the disk has data in a format Casso Explorer doesn't recognize.
 6. **Given** the check passes, **Then** the first write follows without the
    motor turning off in between.
 7. **Given** a disk with no readable address field, which is unformatted or
@@ -668,8 +668,8 @@ the image's nibbles for that track.
   with Cancel as the default. The confirmation MUST state the format and the
   volume name for DOS 3.3, DOS 3.2, ProDOS, Pascal, and CP/M disks. A disk with
   no readable address field MUST have a confirmation too, with Cancel as the
-  default and this text: "Casso can't read this disk. It may be unformatted or
-  copy-protected. Erase the disk and continue?" A run, including a full suite,
+  default and this text: "Casso Explorer can't read this disk. It may be
+  unformatted or copy-protected. Erase the disk and continue?" A run, including a full suite,
   MUST have at most one confirmation of its disk, except when a later pass finds
   a disk with a recognized format.
 - **FR-033**: The disk check and the first write MUST share one motor-on

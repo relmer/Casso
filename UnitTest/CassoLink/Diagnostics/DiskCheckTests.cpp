@@ -513,7 +513,7 @@ public:
 
         Assert::AreEqual (std::string ("This disk has data: a 13-sector DOS 3.2 disk. A test that writes will erase it. Erase the disk and continue?"),
                           DiskCheck::GetConfirmationText (DiskCheck::Classify (thirteen)));
-        Assert::AreEqual (std::string ("This disk has data: a disk in a format Casso doesn't recognize. A test that writes will erase it. Erase the disk and continue?"),
+        Assert::AreEqual (std::string ("This disk has data: a disk in a format Casso Explorer doesn't recognize. A test that writes will erase it. Erase the disk and continue?"),
                           DiskCheck::GetConfirmationText (DiskCheck::Classify (unknown)));
     }
 
@@ -547,7 +547,7 @@ public:
 
     TEST_METHOD (AnUnreadableDisksConfirmationHasBothPossibilities)
     {
-        Assert::AreEqual (std::string ("Casso can't read this disk. It may be unformatted or copy-protected. Erase the disk and continue?"),
+        Assert::AreEqual (std::string ("Casso Explorer can't read this disk. It may be unformatted or copy-protected. Erase the disk and continue?"),
                           DiskCheck::GetConfirmationText (DiskCheck::Classify (DiskCheckReply())));
     }
 

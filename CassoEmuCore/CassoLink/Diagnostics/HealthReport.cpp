@@ -1295,7 +1295,7 @@ void HealthReport::AppendFooter (std::string & out, size_t unreadableRuns, const
                             unreadableRuns, unreadableRuns == 1 ? "run" : "runs", unreadableRuns == 1 ? "is" : "are");
     }
 
-    out += "<p>Report made " + MakeDateText (madeAt) + " by Casso " + EscapeHtml (version) + ".</p>\n";
+    out += "<p>Report made " + MakeDateText (madeAt) + " by Casso Explorer " + EscapeHtml (version) + ".</p>\n";
     out += "</footer>\n</main>\n</body>\n</html>\n";
 }
 

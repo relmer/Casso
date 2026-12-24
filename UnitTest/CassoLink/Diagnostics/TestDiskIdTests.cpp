@@ -107,7 +107,7 @@ public:
 
         Assert::IsTrue (disk.Choose (blank, kVerify, rig.request, rig.prompt, nullptr), L"the run goes ahead");
         Assert::AreEqual (std::string (kLastId), rig.GetRequestId(), L"the request's ID");
-        Assert::AreEqual (std::string ("Casso can't read the ID on this disk. Is it the same disk as \"Scratch disk 1\"?"), rig.prompt.lastText);
+        Assert::AreEqual (std::string ("Casso Explorer can't read the ID on this disk. Is it the same disk as \"Scratch disk 1\"?"), rig.prompt.lastText);
     }
 
 

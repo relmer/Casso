@@ -183,7 +183,7 @@ public:
 
         Assert::IsTrue (rig.outcome == DiskCheckOutcome::Declined, L"the outcome");
         Assert::IsTrue (rig.log == std::vector<std::string> { "check", "confirm", "keep", "end" }, L"the confirmation, then Cancel");
-        Assert::AreEqual (std::string ("Casso can't read this disk. It may be unformatted or copy-protected. Erase the disk and continue?"), rig.prompt.lastText);
+        Assert::AreEqual (std::string ("Casso Explorer can't read this disk. It may be unformatted or copy-protected. Erase the disk and continue?"), rig.prompt.lastText);
         Assert::AreEqual<int> (kDrive, rig.link.checkedDrive, L"the drive checked");
     }
 

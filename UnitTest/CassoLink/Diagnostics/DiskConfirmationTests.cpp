@@ -29,7 +29,7 @@ TEST_CLASS (DiskConfirmationTests)
 {
 public:
 
-    static constexpr const char  * kUnreadableText = "Casso can't read this disk. It may be unformatted or copy-protected. Erase the disk and continue?";
+    static constexpr const char  * kUnreadableText = "Casso Explorer can't read this disk. It may be unformatted or copy-protected. Erase the disk and continue?";
 
 
     //  A machine with drive 1's disk unformatted, or with no disk, and a
