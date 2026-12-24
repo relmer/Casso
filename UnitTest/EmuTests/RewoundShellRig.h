@@ -1,0 +1,496 @@
+#pragma once
+
+#include "Pch.h"
+
+#include "Core/MachineCards.h"
+#include "Debugger/Reverse/ReverseCommand.h"
+#include "Debugger/Reverse/ReverseHost.h"
+#include "Devices/BlockDevice/BlockDeviceCatalog.h"
+#include "Devices/BlockDevice/BlockDeviceMedia.h"
+#include "Devices/Disk/DiskImage.h"
+#include "Devices/Disk/DiskImageStore.h"
+#include "Devices/Disk/ISavedImageDrive.h"
+#include "Devices/Disk/MountDiagnosis.h"
+#include "Devices/Disk/Store/DiskFlusher.h"
+#include "Devices/Floppy35/Sony35Drive.h"
+#include "EmuTests/FakeDiskFileIo.h"
+#include "EmuTests/TestMachine.h"
+#include "EmuTests/Woz35Builder.h"
+#include "Floppy35Tests/Sony35TestDrive.h"
+#include "Machines/Apple2/Common/NibbleFormat.h"
+#include "Machines/Apple2/Common/Nibblizer.h"
+#include "Shell/EmulatorShell.h"
+#include "Shell/FloppyMedium.h"
+#include "Shell/MachineBuilder.h"
+#include "Shell/MachineStateFile.h"
+#include "Shell/MachineStorage.h"
+#include "Shell/ShellDebugger.h"
+#include "HResultAssert.h"
+#include "resource.h"
+
+
+
+
+
+namespace RewoundShellRig
+{
+    using Microsoft::VisualStudio::CppUnitTestFramework::Assert;
+
+
+    constexpr Byte      kFirstMark   = 0x21;
+    constexpr Byte      kSecondMark  = 0x42;
+    constexpr Byte      kWrittenMark = 0x63;
+    constexpr Byte      kLaterMark   = 0x74;
+    constexpr int       kFrames      = 12;
+
+
+    enum class Drive
+    {
+        Floppy525,
+        HardDisk,
+        Floppy35,
+        Woz35,
+    };
+
+
+
+
+
+    //  A file's time is later after each write, as on a real drive.
+    struct TimedDiskFileIo : public FakeDiskFileIo
+    {
+        int64_t  now    = 1000;
+        bool     isFull = false;    // every write fails, as with a full drive
+
+
+
+        HRESULT Touch (const std::string & path, HRESULT hr)
+        {
+            if (SUCCEEDED (hr))
+            {
+                stamps[path].modifiedUnix = ++now;
+            }
+
+            return hr;
+        }
+
+
+        HRESULT WriteAllBytes (const std::string & path, const std::vector<Byte> & bytes) override
+        {
+            failNextWrite = isFull;
+            return Touch (path, FakeDiskFileIo::WriteAllBytes (path, bytes));
+        }
+
+
+        HRESULT WriteAt (const std::string & path, uint64_t offset, std::span<const Byte> bytes) override
+        {
+            failNextWrite = isFull;
+            return Touch (path, FakeDiskFileIo::WriteAt (path, offset, bytes));
+        }
+
+
+        HRESULT ReplaceAtomically (const std::string & tempPath, const std::string & targetPath) override
+        {
+            return Touch (targetPath, FakeDiskFileIo::ReplaceAtomically (tempPath, targetPath));
+        }
+    };
+
+
+    struct RigShell : public EmulatorShell
+    {
+        using EmulatorShell::HasPendingCommandsForTest;
+        using EmulatorShell::RequestExitForTest;
+    };
+
+
+
+
+
+    ////////////////////////////////////////////////////////////////////////////////
+    //
+    //  Rig
+    //
+    //  A shell over an Enhanced //e that runs a loop with history on. It has a
+    //  disk of `kind` in a drive, on a file in memory, and a second file. Every
+    //  byte of a file made here is its mark.
+    //
+    ////////////////////////////////////////////////////////////////////////////////
+
+    struct Rig
+    {
+        static constexpr Word      kStart        = 0x0800;
+        static constexpr uint64_t  kFrameCycles  = 17'030;
+        static constexpr int       kBudgetMb     = 16;
+        static constexpr int       kFloppy525Bay = 6;
+        static constexpr int       kFloppy35Slot = 5;
+        static constexpr int       kHardDiskSlot = 7;
+        static constexpr size_t    kHardDisk     = 4096 * BlockDeviceMedia::kBlockBytes;
+
+        Drive                       kind;
+        TimedDiskFileIo             io;
+        std::unique_ptr<RigShell>   shell    = std::make_unique<RigShell>();
+        MachineBuildServices        services;
+        MachineBuilder              builder  { shell->GetMachine(), services };
+
+
+
+        explicit Rig (Drive theKind) : kind (theKind)
+        {
+            MachineHost    & machine = shell->GetMachine();
+            MachineConfig    config;
+
+
+
+            SetFile (GetPath (0), kFirstMark);
+            SetFile (GetPath (1), kSecondMark);
+
+            LoadConfig (config);
+
+            machine.GetStorage().SetBlockMediaFileIo (&io);
+            machine.SetPrng               (std::make_unique<Prng> (TestMachine::kSeed));
+            machine.SetVideoTiming        (std::make_unique<VideoTiming>());
+            machine.SetCurrentMachineName (L"Apple2eEnhanced");
+            machine.GetConfig() = config;
+
+            AssertSucceeded (builder.Build (config), L"the shell's machine builds");
+
+            machine.PowerCycle();
+            shell->GetDebugger().PrepareFramebuffers();
+
+            PutStoreOnFiles();
+
+            if (kind == Drive::Floppy525)
+            {
+                AssertSucceeded (GetStore().Mount (kFloppy525Bay, 0, GetPath (0)), L"Mount");
+            }
+
+            StartHistory();
+        }
+
+
+        void LoadConfig (MachineConfig & outConfig)
+        {
+            TestMachine::LoadConfig ("Apple2eEnhanced", outConfig);
+
+            std::erase_if (outConfig.slots, [] (const SlotConfig & entry) { return entry.slot != kFloppy525Bay; });
+
+            outConfig.slots.push_back (MakeCard (kHardDiskSlot, kpszAppleScsiCardDevice, kpszHd20scDevice,    kind == Drive::HardDisk ? GetPath (0) : std::string()));
+            outConfig.slots.push_back (MakeCard (kFloppy35Slot, kpszLironCardDevice,     kpszUniDisk35Device, IsFloppy35()            ? GetPath (0) : std::string()));
+        }
+
+
+        void PutStoreOnFiles()
+        {
+            GetStore().SetImageReader ([this] (const std::string & path, std::vector<Byte> & bytes) { return io.ReadAllBytes (path, bytes); });
+            GetStore().SetFlushSink   ([this] (const std::string & path, const std::vector<Byte> & bytes) { return io.WriteAllBytes (path, bytes); });
+
+            GetStore().SetIdentityReader ([this] (const std::string & path)
+            {
+                ImageIdentity  identity;
+                HRESULT        hr       = io.Stat (path, identity.stamp);
+
+
+
+                identity.recorded = SUCCEEDED (hr);
+                return identity;
+            });
+        }
+
+
+        //  A loop with no soft switch in it, and history on.
+        void StartHistory()
+        {
+            static constexpr Byte  kLoop[] = { 0x4C, 0x00, 0x08 };   // JMP $0800
+
+            MachineHost          & machine = shell->GetMachine();
+            EmulatorCommand        options;
+
+
+
+            for (size_t i = 0; i < sizeof (kLoop); i++)
+            {
+                machine.GetMemoryBus().WriteByte (static_cast<Word> (kStart + i), kLoop[i]);
+            }
+
+            machine.GetCpu()->SetPC (kStart);
+
+            options.id   = IDM_DEBUG_REVERSE_OPTIONS;
+            options.call = [] (IDebugCommandTarget & debug) { debug.ApplyReverseOptions (true, kBudgetMb); };
+            shell->DispatchCpuCommand (options);
+        }
+
+
+        bool              IsFloppy35  () const  { return kind == Drive::Floppy35 || kind == Drive::Woz35; }
+        DiskImageStore  & GetStore    ()        { return shell->GetMachine().GetDiskStore(); }
+        MachineStorage  & GetStorage  ()        { return shell->GetMachine().GetStorage(); }
+        ShellHistory    & GetHistory  ()        { return shell->GetDebugger().GetHistory(); }
+        uint64_t          GetPosition ()        { return shell->GetMachine().GetRunner().GetPosition(); }
+
+
+        std::string GetPath (int index) const
+        {
+            static constexpr const char  * s_kExtensions[] = { ".dsk", ".hdv", ".po", ".woz" };
+
+
+
+            return std::format ("C:\\Disks\\Disk {}{}", index + 1, s_kExtensions[(size_t) kind]);
+        }
+
+
+        void SetFile (const std::string & path, Byte mark)
+        {
+            size_t             size  = (kind == Drive::HardDisk)  ? kHardDisk
+                                     : (kind == Drive::Floppy525) ? (size_t) NibbleFormat::kImageByteSize
+                                                                  : Sony35TestDrive::kDiskBytes;
+            std::vector<Byte>  bytes (size, mark);
+
+
+
+            if (kind == Drive::Woz35)
+            {
+                bytes = Woz35Builder::Build (bytes);
+            }
+
+            io.stamps[path] = FileStamp { bytes.size(), mark };
+            io.files[path]  = std::move (bytes);
+        }
+
+
+        ISavedImageDrive & GetImageDrive()
+        {
+            ISavedImageDrive  * drive = GetStorage().FindImageDrive (kind == Drive::HardDisk, kind == Drive::HardDisk ? kHardDiskSlot : kFloppy35Slot, 0);
+
+
+
+            Assert::IsNotNull (drive);
+            return *drive;
+        }
+
+
+        BlockDeviceMedia  & GetMedia () { return dynamic_cast<BlockDeviceMedia &> (GetImageDrive()); }
+        Sony35Drive       & GetSony  () { return dynamic_cast<Sony35Drive &> (GetImageDrive()); }
+
+
+        std::string GetDrivePath()
+        {
+            return (kind == Drive::Floppy525) ? GetStore().GetSourcePath (kFloppy525Bay, 0) : GetImageDrive().GetImagePath();
+        }
+
+
+        //  The first byte of the disk in the drive.
+        Byte ReadDisk()
+        {
+            std::vector<Byte>  bytes (BlockDeviceMedia::kBlockBytes, 0);
+
+
+
+            if (IsFloppy35())
+            {
+                return Sony35TestDrive::ReadMark (GetSony());
+            }
+
+            if (kind == Drive::Floppy525)
+            {
+                AssertSucceeded (GetStore().GetImage (kFloppy525Bay, 0)->Serialize (bytes), L"Serialize");
+            }
+            else
+            {
+                AssertSucceeded (GetMedia().ReadBlock (0, bytes), L"ReadBlock");
+            }
+
+            return bytes.at (0);
+        }
+
+
+        //  The byte ReadDisk returns, of the disk in a file.
+        Byte ReadFile (const std::string & path)
+        {
+            Sony35Drive     drive (0);
+            FakeDiskFileIo  copy;
+            std::wstring    error;
+
+
+
+            if (!IsFloppy35())
+            {
+                return io.files.at (path).at (0);
+            }
+
+            copy.files[path]  = io.files.at (path);
+            copy.stamps[path] = io.stamps.at (path);
+
+            AssertSucceeded (drive.Insert (copy, path, {}, error), L"Insert");
+            return Sony35TestDrive::ReadMark (drive);
+        }
+
+
+        //  The guest's write to the disk in the drive, between two instructions,
+        //  which history has in a boundary keyframe.
+        void Write (Byte mark, bool isSaved = true)
+        {
+            std::vector<Byte>  block (BlockDeviceMedia::kBlockBytes, mark);
+
+
+
+            if (IsFloppy35())
+            {
+                Sony35TestDrive::WriteTrack (GetSony(), mark, isSaved);
+            }
+            else if (kind == Drive::HardDisk)
+            {
+                AssertSucceeded (GetMedia().WriteBlock (0, block), L"WriteBlock");
+            }
+            else
+            {
+                WriteTrack525 (mark);
+            }
+
+            if (isSaved)
+            {
+                Flush();
+            }
+
+            GetStore().NotifyMediaChanged();
+        }
+
+
+        void WriteTrack525 (Byte mark)
+        {
+            DiskImage    written;
+            DiskImage  * image   = GetStore().GetImage (kFloppy525Bay, 0);
+
+
+
+            AssertSucceeded (Nibblizer::NibblizeDsk (std::vector<Byte> (NibbleFormat::kImageByteSize, mark), written), L"NibblizeDsk");
+            Assert::AreEqual (written.GetTrackBitCount (0), image->GetTrackBitCount (0));
+
+            for (size_t bit = 0; bit < written.GetTrackBitCount (0); bit++)
+            {
+                image->WriteBit (0, bit, written.ReadBit (0, bit));
+            }
+        }
+
+
+        //  The flush when a drive's motor stops or a command ends.
+        void Flush()
+        {
+            HRESULT  hr = (kind == Drive::Floppy525) ? GetStore().GetFlusher().FlushAllUnlessHeld() : GetImageDrive().Flush();
+
+
+
+            AssertSucceeded (hr, L"Flush");
+        }
+
+
+        //  Another file put in the drive.
+        void Insert (const std::string & path)
+        {
+            HRESULT         hr = S_OK;
+            MountDiagnosis  diagnosis;
+            std::wstring    error;
+
+
+
+            if (kind == Drive::HardDisk)
+            {
+                hr = GetStorage().AttachHardDisk (kHardDiskSlot, 0, path, error);
+            }
+            else if (IsFloppy35())
+            {
+                hr = GetStorage().InsertFloppy (FloppyMedium::ThreePointFiveInch, kFloppy35Slot, 0, path, diagnosis, error);
+            }
+            else
+            {
+                hr = GetStorage().InsertFloppy (FloppyMedium::FiveQuarterInch, kFloppy525Bay, 0, path, diagnosis, error);
+            }
+
+            AssertSucceeded  (hr, error.c_str());
+            Assert::AreEqual (path, GetDrivePath());
+        }
+
+
+        void Run (int frames = kFrames)
+        {
+            for (int i = 0; i < frames; i++)
+            {
+                GetHistory().RecordFrame();
+                shell->GetMachine().GetRunner().RunCycles (kFrameCycles);
+            }
+        }
+
+
+        void Seek (uint64_t position)
+        {
+            GetHistory().RunCommand (ReverseCommand::Seek, position);
+            Assert::AreEqual (position, GetPosition(), L"the seek went there");
+        }
+
+
+        //  The machine goes on from its point in history, as after a yes to the
+        //  question about the history after it.
+        void GoOn()
+        {
+            Assert::IsTrue  (GetHistory().IsBehindLive());
+            shell->GetDebugger().DivergeHistory();
+            Assert::IsFalse (GetHistory().IsBehindLive());
+        }
+
+
+        void Dispatch (WORD id, const std::string & payload = std::string())
+        {
+            EmulatorCommand  command;
+
+
+
+            command.id      = id;
+            command.payload = payload;
+            shell->DispatchCpuCommand (command);
+        }
+
+
+        std::vector<Byte> BuildState()
+        {
+            std::vector<Byte>  bytes;
+            MachineStateError  error;
+
+
+
+            AssertSucceeded (MachineStateFile::Build (shell->GetMachine(), bytes, error), L"Build");
+            return bytes;
+        }
+
+
+        HRESULT Load (const std::vector<Byte> & state, MachineStateError & outError)
+        {
+            std::vector<MachineCardChange>  changes;
+
+
+
+            return shell->LoadMachineStateBytes (state, outError, changes);
+        }
+
+
+    private:
+
+        static SlotConfig MakeCard (int slotNumber, const char * device, const char * drive, const std::string & image)
+        {
+            const BlockCardSpec  * spec = BlockDeviceCatalog::FindCard (device);
+            SlotConfig             slot;
+            PortConfig             port;
+
+
+
+            Assert::IsNotNull (spec);
+
+            port.device   = drive;
+            port.image    = image;
+            slot.slot     = slotNumber;
+            slot.device   = device;
+            slot.ports    = { port };
+            slot.firmware = spec->defaultFirmware;
+
+            TestMachine::ResolveCard ("Apple2eEnhanced", slot);
+            return slot;
+        }
+    };
+}

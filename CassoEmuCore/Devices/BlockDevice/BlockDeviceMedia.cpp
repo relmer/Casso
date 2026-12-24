@@ -364,6 +364,7 @@ void BlockDeviceMedia::Release()
     m_isInMemoryCopy = false;
     m_isUnsaved      = false;
     m_hasNewWrites   = false;
+    m_isEarlier      = false;
     m_history        = {};
     m_fileIdentity   = {};
 }
@@ -432,6 +433,7 @@ void BlockDeviceMedia::MoveToRetained (uint64_t retiredAt)
     kept.packed       = std::move (m_packed);
     kept.isUnsaved    = m_isUnsaved;
     kept.hasNewWrites = m_hasNewWrites;
+    kept.isEarlier    = m_isEarlier;
     kept.reason       = m_reason;
 
     m_retained.push_back (std::move (kept));
@@ -447,6 +449,7 @@ void BlockDeviceMedia::MoveToRetained (uint64_t retiredAt)
     m_isInMemoryCopy = false;
     m_isUnsaved      = false;
     m_hasNewWrites   = false;
+    m_isEarlier      = false;
     m_history        = {};
     m_fileIdentity   = {};
     m_packed.reset();
@@ -560,6 +563,7 @@ HRESULT BlockDeviceMedia::SeatRetained (const std::string & path)
         outgoing.packed       = std::move (m_packed);
         outgoing.isUnsaved    = m_isUnsaved;
         outgoing.hasNewWrites = m_hasNewWrites;
+        outgoing.isEarlier    = m_isEarlier;
         outgoing.reason       = m_reason;
 
         m_retained.push_back (std::move (outgoing));
@@ -574,6 +578,7 @@ HRESULT BlockDeviceMedia::SeatRetained (const std::string & path)
     m_isInMemoryCopy = seat.isInMemory;
     m_isUnsaved      = seat.isUnsaved;
     m_hasNewWrites   = seat.hasNewWrites;
+    m_isEarlier      = seat.isEarlier;
     m_reason         = seat.reason;
     m_attachedAt     = seat.attachedAt;
     m_retiredAt      = seat.retiredAt;
@@ -634,7 +639,8 @@ Error:
 //  PruneRetained
 //
 //  Media on its file has any pending blocks written before its file is
-//  released.
+//  released, unless a keyframe loaded them: its file has newer ones. The
+//  machine is live, so the media in the drive is newest.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -654,7 +660,7 @@ void BlockDeviceMedia::PruneRetained (uint64_t oldest, uint64_t newest)
         }
         else
         {
-            hr = kept->source->Flush();
+            hr = kept->isEarlier ? S_OK : kept->source->Flush();
             IGNORE_RETURN_VALUE (hr, S_OK);
 
             released = ChangeClaim (kept->pathKey, false);
@@ -663,6 +669,8 @@ void BlockDeviceMedia::PruneRetained (uint64_t oldest, uint64_t newest)
             kept = m_retained.erase (kept);
         }
     }
+
+    m_isEarlier = false;
 
     NoteKeyframe (m_history, m_written, newest);
     PruneHistory (m_history, oldest, newest);
@@ -1709,7 +1717,8 @@ HRESULT BlockDeviceMedia::LoadState (StateReader & reader)
         CHR (hr);
     }
 
-    m_written = std::move (written);
+    m_written   = std::move (written);
+    m_isEarlier = isVersion;
     m_changes++;
 
     if (isVersion)

@@ -4601,7 +4601,8 @@ either again.
   behind live, as when a drive's motor stops or a hard disk command ends, MUST
   write a disk's file or a new file. This is for hard disk, SmartPort and
   3.5-inch disks as for 5.25-inch ones. When the machine runs on from a point
-  in history, the next flush MUST write the disks as they were there. Closing
+  in history, the next flush MUST write the disks as they were there, and MUST
+  NOT write the file of a disk that wasn't in a drive there. Closing
   Casso and switching machines MUST save the machine's automatic state from
   there too.
 - **FR-464**: A state saved in the middle of a disk transfer MUST load: a SCSI
