@@ -168,8 +168,9 @@ public:
     // IMachineState: head position, motor and Q6/Q7 as last pushed in, the bit
     // cursor, the sequencer registers, the head window, the weak-bit generator,
     // the nibble counters, the flux timeline, any write held for a flux
-    // track, the cells read since the last read lag clock, and the stretch a
-    // write has covered so far, for the trim as it ends. The read lag itself
+    // track, the cells read since the last read lag clock, the stretch a
+    // write has covered so far, for the trim as it ends, and the direction of
+    // the last step, for what an erased track reads. The read lag itself
     // is wiring. The disk pointer is wiring and is not saved, so the media must
     // be loaded before this, which checks the bit cursor against the track
     // under the head.
@@ -177,9 +178,10 @@ public:
     HRESULT    LoadState (StateReader & reader) override;
 
     static constexpr uint32_t  kStateTag           = IMachineState::MakeTag ('D', '2', 'E', 'N');
-    static constexpr uint16_t  kStateVersion       = 5;
+    static constexpr uint16_t  kStateVersion       = 6;
     static constexpr uint16_t  kLagStateVersion    = 4;   // the first with the read lag's cell count
     static constexpr uint16_t  kTrimStateVersion   = 5;   // the first with the stretch a write covered
+    static constexpr uint16_t  kStepStateVersion   = 6;   // the first with the direction of the last step
     static constexpr uint16_t  kOldestStateVersion = 2;   // version 1 was never released
     // Puts any write the drive is in the middle of on a flux track into the
     // track now. A write to a flux track is held until it ends -- write mode
@@ -280,6 +282,7 @@ private:
     uint8_t  ApplyHeadWindow    (uint8_t inBit);
     uint8_t  NextFakeBit        ();
     void     ResolveSlot        ();
+    void     FindSlot           (bool canReadBeside);
     void     RefreshSlot        ();
     void     PlaceHead          (double angle);
     void     SeekFlux           (double angle);
@@ -310,10 +313,11 @@ private:
     void            WriteFluxState (StateWriter & writer) const;
     static HRESULT  ReadFluxState  (StateReader & reader, SavedFlux & outFlux);
     HRESULT         CheckFluxState (const SavedFlux & flux, int slot) const;
-    void            ApplyFluxState (SavedFlux & flux);
+    void            ApplyFluxState (SavedFlux & flux, bool isSlotBeside);
 protected:
     DiskImage *  m_disk          = nullptr;
     int          m_currentTrack  = 0;
+    int          m_lastStep      = 0;        // 1 after a step up, -1 after a step down
     bool         m_motorOn       = false;
     bool         m_writeMode     = false;
     bool         m_shiftLoadMode = false;
@@ -361,6 +365,7 @@ protected:
     // The slot under the head, resolved when the head, the disk or the
     // disk's layout changes rather than on every sequencer clock.
     int          m_slot             = -1;
+    bool         m_isSlotBeside     = false;    // m_slot is the next quarter track's (DiskImage::ResolveHeadSlot)
     bool         m_isFluxSlot       = false;
     uint64_t     m_layoutGeneration = UINT64_MAX;
 

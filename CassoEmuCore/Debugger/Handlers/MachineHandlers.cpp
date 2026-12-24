@@ -311,30 +311,24 @@ std::string MachineHandlers::GetDefaultScreenshotName (const SYSTEMTIME & when)
 
 void MachineHandlers::Exit (DebugSession & session, const DebugCommand & command, Reply & reply)
 {
-    std::string                      kind    = command.text;
-    std::optional<SavedStateChoice>  choice;
-    IMachineControl                * control = nullptr;
+    ExitRequest       request;
+    ExitOutcome       outcome;
+    MessageData       message { { "Closing Casso." } };
+    IMachineControl * control = nullptr;
 
 
 
-    std::ranges::transform (kind, kind.begin(), [] (char c) { return (char) std::toupper ((unsigned char) c); });
-
-    if (kind == "KEEP")
+    if (!TryParseExit (command.text, request))
     {
-        choice = SavedStateChoice::Keep;
-    }
-    else if (kind == "REPLACE")
-    {
-        choice = SavedStateChoice::Replace;
-    }
-    else if (kind == "ASK")
-    {
-        choice = SavedStateChoice::Ask;
-    }
-    else if (!kind.empty())
-    {
-        reply.SetError (CommandStatus::Error, "invalid arguments", "EXIT takes KEEP, REPLACE or ASK.");
+        reply.SetError (CommandStatus::Error, "invalid arguments", "EXIT takes KEEP, REPLACE or ASK, and COPY, DISCARD or FAIL.");
         return;
+    }
+
+    //  Nobody may be at the window for a client of the debug channel, so a
+    //  dialog about a disk that can't be saved must not open.
+    if (!request.unsavedDisks.has_value() && session.GetHostFiles().GetHostAccessGuard() != nullptr)
+    {
+        request.unsavedDisks = UnsavedDisksChoice::Copy;
     }
 
     control = GetControl (session, command, reply);
@@ -344,6 +338,60 @@ void MachineHandlers::Exit (DebugSession & session, const DebugCommand & command
         return;
     }
 
-    control->Exit (choice);
-    reply.data = MessageData { { "Closing Casso." } };
+    outcome = control->Exit (request);
+
+    if (!outcome.IsClosing())
+    {
+        reply.SetError (CommandStatus::Error, "not closed", outcome.problem);
+        return;
+    }
+
+    message.lines.insert (message.lines.end(), outcome.lines.begin(), outcome.lines.end());
+    reply.data = message;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  MachineHandlers::TryParseExit
+//
+//  The two choices are in either order, in any case, and each can be omitted.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool MachineHandlers::TryParseExit (const std::string & text, ExitRequest & request)
+{
+    static constexpr std::pair<const char *, SavedStateChoice>    kStates[] = { { "KEEP", SavedStateChoice::Keep },   { "REPLACE", SavedStateChoice::Replace },     { "ASK",  SavedStateChoice::Ask    } };
+    static constexpr std::pair<const char *, UnsavedDisksChoice>  kDisks[]  = { { "COPY", UnsavedDisksChoice::Copy }, { "DISCARD", UnsavedDisksChoice::Discard }, { "FAIL", UnsavedDisksChoice::Fail } };
+    std::istringstream                                            words (text);
+    std::string                                                   word;
+    bool                                                          isValid = true;
+
+
+
+    while (isValid && words >> word)
+    {
+        std::ranges::transform (word, word.begin(), [] (char c) { return (char) std::toupper ((unsigned char) c); });
+
+        auto  state = std::ranges::find_if (kStates, [&word] (const auto & entry) { return word == entry.first; });
+        auto  disks = std::ranges::find_if (kDisks,  [&word] (const auto & entry) { return word == entry.first; });
+
+        if (state != std::end (kStates) && !request.savedState.has_value())
+        {
+            request.savedState = state->second;
+        }
+        else if (disks != std::end (kDisks) && !request.unsavedDisks.has_value())
+        {
+            request.unsavedDisks = disks->second;
+        }
+        else
+        {
+            isValid = false;
+        }
+    }
+
+    return isValid;
 }

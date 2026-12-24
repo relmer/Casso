@@ -1805,7 +1805,7 @@ Error:
 //  track data, so it sees no valid id and stops -- which silently hides any
 //  chunk written after TRKS.
 //
-//  The TMAP is rebuilt from the image's quarter-track map (ResolveQuarterTrack),
+//  The TMAP is rebuilt from the image's quarter-track map (ResolveSavedSlot),
 //  and each slot's TRK record points at its block-aligned bit stream. The
 //  write-protect flag is carried through from INFO. Emitting v2 for any source
 //  variant is fine -- the loader reads v2 and Casso only models 5.25" disks.
@@ -2012,7 +2012,7 @@ HRESULT WozLoader::Serialize (const DiskImage & img, vector<Byte> & outBytes)
         // a FLUX entry overrides, or an empty record, stays as the file had it.
         for (qt = 0; qt < static_cast<int> (kTmapChunkSize); qt++)
         {
-            int    resolved = img.ResolveQuarterTrack (qt);
+            int    resolved = img.ResolveSavedSlot (qt);
             bool   inRange  = (resolved >= 0 && resolved < slotCount);
             bool   isFlux   = inRange && geom[resolved].isFlux;
             Byte   stored   = meta.layout.hasMaps ? meta.layout.tmap[qt] : kTmapEmptyTrack;

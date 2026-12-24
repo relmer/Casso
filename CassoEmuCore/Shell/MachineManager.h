@@ -62,7 +62,22 @@ public:
     void     PowerCycle           ();
     void     Reboot               ();
 
+    //  What a machine's saved config has connected to it. `uiPrefs` points into
+    //  the config it was read from.
+    struct PeripheralSettings
+    {
+        bool               isRead           = false;
+        bool               hasExternalDrive = false;
+        bool               hasMouse         = true;
+        bool               hasRecorder      = false;
+        WORD               colorCommand     = 0;
+        const JsonValue  * uiPrefs          = nullptr;
+    };
+
+    static PeripheralSettings  ReadPeripheralSettings (const JsonValue & mergedJson);
+
 private:
+    void                          ApplyPeripheralSettings    (const PeripheralSettings & settings);
     static WORD                   ResolveMachineSpeedCommand (const JsonValue & mergedJson);
     static std::vector<fs::path>  GetRomSearchPaths          (const fs::path & configPath, const std::vector<fs::path> & searchPaths);
 

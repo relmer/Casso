@@ -20,6 +20,11 @@
 #include "HResultAssert.h"
 #include "Machines/Apple2/Common/SectorDecodeReport.h"
 #include "EmuTests/FixtureRomSource.h"
+#include "DeferredDiskIoQueue.h"
+#include "Core/TextEncoding.h"
+#include "Devices/Disk/ChangePrompt.h"
+#include "Devices/Disk/UnsavedDiskReport.h"
+#include "Shell/Components/ShellDisks.h"
 #include "Shell/CpuManager.h"
 #include "Shell/EmulatorShell.h"
 #include "Shell/HeadlessMachineFactory.h"
@@ -1003,14 +1008,20 @@ public:
 
     //  A shell, with a disk in slot 6 drive 1. Every save is added to
     //  `writes`, and lands in `file` when `writeResult` is a success.
+    struct TestShell : public EmulatorShell
+    {
+        using EmulatorShell::RequestExitForTest;
+    };
+
+
     struct ShellRig
     {
-        std::unique_ptr<EmulatorShell>  shell       = std::make_unique<EmulatorShell>();
-        MachineBuildServices            services;
-        MachineBuilder                  builder     { shell->GetMachine(), services };
-        std::vector<Byte>               file        = WriteProtectToggleTests::BuildNibbleImage();
-        std::vector<std::string>        writes;
-        HRESULT                         writeResult = S_OK;
+        std::unique_ptr<TestShell>  shell       = std::make_unique<TestShell>();
+        MachineBuildServices        services;
+        MachineBuilder              builder     { shell->GetMachine(), services };
+        std::vector<Byte>           file        = WriteProtectToggleTests::BuildNibbleImage();
+        std::vector<std::string>    writes;
+        HRESULT                     writeResult = S_OK;
 
 
 
@@ -1059,14 +1070,15 @@ public:
 
 
         //  A command, dispatched as the CPU thread dispatches it.
-        void  Dispatch (WORD id, const std::string & payload)
+        void  Dispatch (WORD id, const std::string & payload, bool isUnattended = false)
         {
             EmulatorCommand  command;
 
 
 
-            command.id      = id;
-            command.payload = payload;
+            command.id           = id;
+            command.payload      = payload;
+            command.isUnattended = isUnattended;
 
             shell->DispatchCpuCommand (command);
         }
@@ -1245,6 +1257,213 @@ public:
     }
 
 
+    //  After a debugger client's close that another disk stops, the machine is
+    //  behind live, with the file as the disk is there. At live the later write
+    //  is unsaved, and the next save writes it.
+    TEST_METHOD (BehindLive_AClientsCloseThatStopsLosesNoLaterWrite)
+    {
+        ShellRig                        rig;
+        std::vector<Byte>               written;
+        std::vector<UnsavedDiskReport>  disks;
+
+
+
+        StepBehindASavedWrite (rig);
+        written = rig.file;
+
+        rig.GetStore().GetFlusher().FlushAllForClose (false, disks);
+        Assert::IsTrue  (disks.empty());
+
+        rig.shell->GetDebugger().GetHistory().RunCommand (ReverseCommand::GoLive, 0);
+        AssertSucceeded (rig.GetStore().GetFlusher().FlushAll(), L"FlushAll at live");
+        Assert::IsTrue  (rig.file == written, L"the file has the later write");
+    }
+
+
+    //  Each choice of a debugger client's EXIT for a 5.25-inch disk whose file
+    //  can't be written, through the whole exit, with room for a new file and
+    //  then with none. No question, notice, box or file dialog opens.
+    TEST_METHOD (AClientsExitTreatsAnUnsaved525InchDiskAsItsChoiceSpecifies)
+    {
+        static constexpr struct
+        {
+            UnsavedDisksChoice  choice;
+            bool                canWrite;
+            bool                hasRoom;
+            bool                isClosing;
+            size_t              lines;
+        } kCases[] =
+        {
+            { UnsavedDisksChoice::Copy,    false, true,  true,  1 },
+            { UnsavedDisksChoice::Copy,    false, false, false, 0 },
+            { UnsavedDisksChoice::Copy,    true,  true,  true,  0 },
+            { UnsavedDisksChoice::Discard, false, true,  true,  1 },
+            { UnsavedDisksChoice::Discard, true,  true,  true,  0 },
+            { UnsavedDisksChoice::Fail,    false, true,  false, 0 },
+            { UnsavedDisksChoice::Fail,    true,  true,  true,  0 },
+        };
+
+
+
+        for (const auto & test : kCases)
+        {
+            ScopedNoticeCapture                       notices;
+            ShellRig                                  rig;
+            std::map<std::string, std::vector<Byte>>  saved;
+            int                                       asked   = 0;
+            ExitOutcome                               outcome;
+            std::string                               path;
+            bool                                      isCopy  = test.choice == UnsavedDisksChoice::Copy && !test.canWrite && test.hasRoom;
+
+
+
+            rig.GetStore().SetAskSink          ([&asked] (int, int, const ChangePrompt &)      { asked++; return true; });
+            rig.GetStore().SetChangeReportSink ([&asked] (int, int, const ChangePrompt &)      { asked++; });
+            rig.GetStore().SetRescueSink       ([&asked] (const std::string &, std::string &) { asked++; return false; });
+            rig.GetStore().SetFlushSink        ([&saved, &test] (const std::string & file, const std::vector<Byte> & bytes)
+            {
+                bool  isWritable = (file == kShellDiskPath) ? test.canWrite : test.hasRoom;
+
+
+
+                if (isWritable)
+                {
+                    saved[file] = bytes;
+                }
+
+                return isWritable ? S_OK : HRESULT_FROM_WIN32 (ERROR_DISK_FULL);
+            });
+
+            rig.shell->SetStateFolder (GetUnreadablePath());
+            rig.shell->SetExitReport  ([&asked] (const std::wstring &) { asked++; });
+            rig.WriteOneBit();
+
+            outcome = rig.shell->RequestExitForTest ({ SavedStateChoice::Keep, test.choice });
+            path    = rig.GetStore().GetSourcePath (6, 0);
+
+            Assert::AreEqual (test.isClosing, outcome.IsClosing(), TextEncoding::Utf8ToWide (outcome.problem).c_str());
+            Assert::AreEqual (test.lines, outcome.lines.size());
+            Assert::AreEqual (isCopy, path != kShellDiskPath, L"the drive is on the new file");
+            Assert::AreEqual ((size_t) (test.canWrite || isCopy ? 1 : 0), saved.size());
+
+            if (isCopy)
+            {
+                Assert::AreEqual (std::format ("\"{}\" was saved as \"{}\".", kShellDiskPath, path), outcome.lines[0]);
+                Assert::AreEqual ((size_t) 1, saved.count (path));
+            }
+            else if (test.lines != 0)
+            {
+                Assert::AreEqual (std::format ("The changes to \"{}\" weren't saved.", kShellDiskPath), outcome.lines[0]);
+            }
+
+            if (test.isClosing)
+            {
+                static_cast<IDxuiHostClient &> (*rig.shell).OnClose();
+                rig.shell->StopCpuThreadAndSaveState();
+                rig.shell.reset();
+            }
+            else
+            {
+                Assert::AreEqual (std::format ("\"{}\" has changes that couldn't be saved. Casso is open.", kShellDiskPath), outcome.problem);
+                Assert::IsTrue   (rig.GetImage()->IsDirty(), L"with its changes in the drive");
+            }
+
+            DrainPostedCloses();
+
+            Assert::AreEqual (0, asked);
+            Assert::AreEqual (0, ScopedNoticeCapture::s_count);
+        }
+    }
+
+
+    //  A client's command returns after the saves it started, so a failure is
+    //  reported while the command is unattended. Another command's saves are
+    //  in flight when it returns.
+    TEST_METHOD (AClientsCommandWaitsForItsDiskSaves)
+    {
+        for (bool isUnattended : { false, true })
+        {
+            DeferredDiskIoQueue  queue;
+            ShellRig             rig;
+            EmulatorCommand      command;
+
+
+
+            rig.GetStore().SetIoQueue (&queue);
+            rig.WriteOneBit();
+
+            command.id           = IDM_DEBUG_VIEW;
+            command.isUnattended = isUnattended;
+            command.call         = [&rig] (IDebugCommandTarget &) { rig.GetStore().GetFlusher().SaveAllUnlessHeld(); };
+
+            rig.shell->DispatchCpuCommand (command);
+
+            Assert::AreEqual (!isUnattended, queue.IsBusy());
+            Assert::AreEqual (isUnattended ? (size_t) 1 : (size_t) 0, rig.writes.size());
+
+            queue.RunAll();
+            rig.GetStore().SetIoQueue (nullptr);
+        }
+    }
+
+
+    //  After a client's state load, a posted command has the answer for a file
+    //  another program changed, and the disk in the drive is the state's.
+    TEST_METHOD (AClientsLoadAnswersTheQuestionAboutAChangedFile)
+    {
+        ShellRig                  rig;
+        ImageIdentity             identity;
+        std::vector<std::string>  payloads;
+        std::vector<Byte>         saved    = rig.file;
+        int64_t                   nowMs    = 0;
+
+
+
+        //  Two sync bytes of the file differ from the state's.
+        rig.file[0] = 0x96;
+        rig.file[1] = 0x97;
+
+        identity.recorded        = true;
+        identity.stamp.sizeBytes = 1;
+
+        rig.shell->GetDisks().InstallChangeReporting();
+        rig.shell->GetDisks().SetIsClientLoad (true);
+        rig.shell->GetCpuManager().SetCommandGate ([&payloads] (WORD id, const std::string & payload)
+        {
+            if (id == IDM_DISK_RESOLVE_CHANGE)
+            {
+                payloads.push_back (payload);
+            }
+
+            return true;
+        });
+
+        rig.GetStore().SetClock          ([&nowMs] { return nowMs; });
+        rig.GetStore().SetIdentityReader ([] (const std::string &)
+        {
+            ImageIdentity  changed;
+
+
+
+            changed.recorded        = true;
+            changed.stamp.sizeBytes = 2;
+            return changed;
+        });
+
+        AssertSucceeded (rig.GetStore().MountRestored (6, 0, kShellDiskPath, DiskFormat::Nib, saved, identity, false), L"MountRestored");
+
+        nowMs += MountedImageState::kQuietPeriodMs;
+        rig.GetStore().GetChangeMonitor().ApplyPendingReload();
+        Assert::AreEqual ((size_t) 1, payloads.size());
+
+        rig.Dispatch (IDM_DISK_RESOLVE_CHANGE, payloads[0], true);
+
+        Assert::AreNotEqual (std::string (kShellDiskPath), rig.GetStore().GetSourcePath (6, 0), L"the disk is on its new file");
+        Assert::AreEqual    ((size_t) 1, rig.writes.size());
+        Assert::AreEqual    (rig.GetStore().GetSourcePath (6, 0), rig.writes[0]);
+    }
+
+
     //  The drive's write-protect switch saves the guest's writes before it
     //  protects the drive, because a protected disk is never saved.
     TEST_METHOD (DriveWriteProtectSwitch_PersistsPendingGuestWritesFirst)
@@ -1349,6 +1568,19 @@ private:
         ScopedNoticeCapture()  { s_count = 0; s_last.clear(); SetNotifyFunction (Capture); }
         ~ScopedNoticeCapture() { SetNotifyFunction (nullptr); }
     };
+
+
+    //  The WM_CLOSE an exit posts to the absent window.
+    static void DrainPostedCloses()
+    {
+        MSG  msg = {};
+
+
+
+        while (PeekMessageW (&msg, nullptr, WM_CLOSE, WM_CLOSE, PM_REMOVE))
+        {
+        }
+    }
 
 
     static constexpr uint64_t  kFrameCycles = 17'030;

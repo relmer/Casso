@@ -1690,6 +1690,26 @@ void ShellDebugger::AttachDebugger (std::unique_ptr<DebuggerController> controll
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  IsRunningClientLine
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool ShellDebugger::IsRunningClientLine() const
+{
+    HWND  window     = m_host.GetMainWindow();
+    bool  isUiThread = window != nullptr && GetWindowThreadProcessId (window, nullptr) == GetCurrentThreadId();
+
+
+
+    return !isUiThread && m_debugController != nullptr && m_debugController->GetSession().GetHostFiles().GetHostAccessGuard() != nullptr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  StepSession
 //
 //  CPU thread. One instruction stepped through the attached session, so the

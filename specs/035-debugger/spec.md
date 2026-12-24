@@ -4550,6 +4550,27 @@ either again.
   have an infobar with "Save as...". The next disk's infobar MUST appear after
   the user saves the first disk or closes its infobar. When the file dialog is
   canceled or the save fails, the disk's infobar MUST appear again.
+- **FR-455**: A machine switch or a rebuild that stops before the running
+  machine is gone MUST NOT change a setting. The color mode, the external
+  drive, the mouse and the cassette recorder change after the last check that
+  can stop it.
+- **FR-456**: The buttons and the close box of every infobar MUST work from the
+  keyboard: Tab and Shift+Tab stop on each one, Left and Right move between them,
+  Enter and Space press the focused one, and Esc closes an infobar that has a
+  close box. The focused one MUST have a focus ring in every theme. An infobar
+  MUST NOT close by itself while one of its buttons has the focus.
+- **FR-457**: `EXIT` and the MCP `close` tool MUST take a choice for a disk whose
+  changes can't be saved to its file: copy (the default for a client of the debug
+  channel) saves it to a new file that the reply lists, discard closes and lists
+  each disk that lost changes, and fail returns an error with Casso open and no
+  new file. Copy MUST return the same error when the new file can't be written.
+  No dialog about a disk may open for any of them, and an inspector with unsaved
+  edits MUST return an error with Casso open.
+- **FR-458**: A disk inserted, ejected, reset or loaded with a state for a client
+  of the debug channel MUST open no dialog. Its errors MUST be infobars. A
+  5.25-inch disk that can't be saved MUST stay in its drive after an eject, and
+  a disk whose file changed since the state was saved MUST get the answer that
+  doesn't write to that file.
 - **FR-449**: A disk image file that is missing, locked or write-protected MUST
   NOT fail the load of a state. A disk image in the state file that is damaged,
   or doesn't fit its drive, MUST be reported as a damaged state file, with

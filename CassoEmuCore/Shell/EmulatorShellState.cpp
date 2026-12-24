@@ -18,7 +18,9 @@
 #include "Core/TextEncoding.h"
 #include "AssetBootstrap.h"
 #include "Devices/Disk/DiskImageStore.h"
+#include "Devices/Disk/ChangePrompt.h"
 #include "Devices/Disk/OnlyInMemoryText.h"
+#include "Devices/Disk/UnsavedDiskReport.h"
 #include "Devices/Printer/PngCodec.h"
 #include "Devices/Printer/RgbaImage.h"
 #include "Shell/AutoStatePolicy.h"
@@ -244,6 +246,8 @@ HRESULT EmulatorShell::LoadMachineStateBytes (
     CopyReportDeferral            reports        (m_machine.GetDiskStore().GetFlusher());
 
 
+
+    m_disks->SetIsClientLoad (m_isUnattended);
 
     hr = MachineStateFile::Parse (bytes, contents, outError);
     CHR (hr);
@@ -580,8 +584,20 @@ void EmulatorShell::SaveAtExit()
 {
     std::vector<MachineStorage::UnsavedImage>  unsaved;
     bool                                       isSaved = false;
+    std::vector<UnsavedDiskReport>             disks;
 
 
+
+    //  The disks were saved for the debugger client's reply. This has what
+    //  the guest wrote since. A save in flight completes on this thread, and
+    //  its failure must not open a dialog.
+    if (m_clientClose.has_value())
+    {
+        SetNotifyFunction ([] (const wchar_t *) {});
+        m_disks->SaveForClientClose (*m_clientClose, disks);
+        (void) SaveAutoState (true);
+        return;
+    }
 
     m_disks->FlushImagesAtExit (ImageFlush::File, unsaved);
 
@@ -702,6 +718,11 @@ std::wstring EmulatorShell::FormatUnsavedAtSwitch()
 
 void EmulatorShell::ReportAtExit (const std::wstring & text)
 {
+    if (m_clientClose.has_value())
+    {
+        return;
+    }
+
     if (m_exitReport != nullptr)
     {
         m_exitReport (text);
@@ -710,6 +731,79 @@ void EmulatorShell::ReportAtExit (const std::wstring & text)
     {
         MessageBoxW (nullptr, text.c_str(), L"Casso", MB_OK | MB_ICONWARNING | MB_TASKMODAL);
     }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  EmulatorShell::SaveBeforeClientClose
+//
+//  CPU thread, before the reply to EXIT, so the reply has the new files or the
+//  reason Casso is open. A disk saved to a new file is on that file from then
+//  on, also when Casso is left open for another disk.
+//
+//  The flag is set for a save that was in flight before the command: this
+//  waits for it, and its failure goes to an infobar.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+ExitOutcome EmulatorShell::SaveBeforeClientClose (UnsavedDisksChoice choice)
+{
+    ExitOutcome                     outcome;
+    std::vector<UnsavedDiskReport>  disks;
+    std::string                     problem;
+    bool                            wasUnattended = m_isUnattended;
+
+
+
+    if (QueryInspectorEdits())
+    {
+        outcome.problem = s_kpszInspectorEdits;
+        return outcome;
+    }
+
+    m_isUnattended = true;
+    m_disks->SaveForClientClose (choice, disks);
+    m_isUnattended = wasUnattended;
+
+    for (const UnsavedDiskReport & disk : disks)
+    {
+        if (disk.IsSaved())
+        {
+            outcome.lines.push_back (std::format ("\"{}\" was saved as \"{}\".", disk.path, disk.copyPath));
+        }
+        else if (choice == UnsavedDisksChoice::Discard)
+        {
+            outcome.lines.push_back (std::format ("The changes to \"{}\" weren't saved.", disk.path));
+        }
+        else
+        {
+            problem += std::format ("\"{}\" has changes that couldn't be saved. ", disk.path);
+        }
+    }
+
+    if (problem.empty())
+    {
+        return outcome;
+    }
+
+    for (const std::string & line : outcome.lines)
+    {
+        problem += line + " ";
+    }
+
+    outcome.problem = problem + "Casso is open.";
+
+    for (const UnsavedDiskReport & disk : disks)
+    {
+        m_chrome->PostNotice (disk.IsSaved() ? TextEncoding::Utf8ToWide (std::format ("\"{}\" was saved as \"{}\".", disk.path, disk.copyPath))
+                                         : ChangePrompt::FormatUnsaved (disk.path));
+    }
+
+    return outcome;
 }
 
 

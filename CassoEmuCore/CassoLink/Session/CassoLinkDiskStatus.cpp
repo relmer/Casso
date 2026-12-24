@@ -96,5 +96,10 @@ void CassoLinkDiskStatus::NoteCaptureResult (FullSendStatus & status, int drive,
         status.MarkPosition (drive, position, FullSendPositionMark::Unstable);
     }
 
+    for (int position : result.leftOut)
+    {
+        status.AddLine (std::format ("Track {} could not be read consistently and was not added to the image", CassoLinkDiskTransfer::FormatPosition (position)), drive);
+    }
+
     status.SetCaptureTime (drive, result.diskMs / 1000.0, result.lineMs / 1000.0);
 }

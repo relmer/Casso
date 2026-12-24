@@ -62,7 +62,8 @@ public:
     bool  HasHadInput () const { return m_hasInput; }
 
 private:
-    void  NoteInput ();
+    void  NoteInput     ();
+    bool  TryListBarKey (const DxuiKeyEvent & ev);
 
     ExplorerContext  & m_context;
     bool               m_hasInput         = false;
@@ -73,6 +74,7 @@ private:
     int                m_toolbarFocus     = 0;
     int                m_commandBarFocus  = 0;
     int                m_pickerButton     = 0;         // the picker bar's focused button, left to right
+    int                m_listBar          = 0;         // the focused infobar above the list, top to bottom
     float              m_iconWheelNotches = 0.0f;   // a touchpad's part notches of Ctrl with the wheel, until they make one
     float              m_zoomWheelNotches = 0.0f;   // the same over the preview, which zooms it
 };

@@ -40,6 +40,7 @@ enum class AppMessage : UINT
     ShellRealSpeedChanged    = WM_APP + 0x59,   // the real speed disk list changed on the CPU thread, posted to the UI thread to save the prefs
     ShellSavedDiskAsk        = WM_APP + 0x5A,   // a disk whose file changed after a state was saved, for its prompt on the UI thread
     ShellStateSaveStarted    = WM_APP + 0x5B,   // a save of the machine's state began, for its progress dialog on the UI thread
+    ShellHasInspectorEdits   = WM_APP + 0x5C,   // sent from the CPU thread: the result is nonzero when a disk inspector has unsaved edits
 
     ExplorerReply            = WM_APP + 0x31,
     ExplorerFolderChanged    = WM_APP + 0x32,

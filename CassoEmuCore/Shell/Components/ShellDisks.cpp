@@ -71,12 +71,14 @@
 #include "Ui/Settings/SettingsPanelState.h"
 #include "Ui/Settings/SettingsSheet.h"   // TEMP (T162 3a dev trigger)
 #include "Seams/Win32IntentChannel.h"
+#include "Devices/Disk/OnlyInMemoryText.h"
 #include "Devices/Disk/PreservedCopy.h"
 #include "CassoExplorer/Model/KnownFolderStore.h"
 #include "Config/Win32FileSystem.h"
 #include "Core/TextEncoding.h"
 #include "Devices/Disk/DamagedMountReport.h"
 #include "Devices/Disk/Store/DiskStoreMessages.h"
+#include "Devices/Disk/Store/DiskFlusher.h"
 #include "Devices/Disk/Store/DiskSalvager.h"
 #include "Devices/Disk/Store/ExternalChangeActions.h"
 #include "Machines/MachineDefinition.h"
@@ -479,7 +481,7 @@ void ShellDisks::HandleMountCompletion (const MountCompletion & completion)
             SendIntentReply (replyTo, IntentReplyTracker::MakeInsertReply (completion.result, std::string()));
         }
 
-        ReportDamagedMount (completion.slot, completion.drive, completion.bay);
+        ReportDamagedMount (completion.slot, completion.drive, completion.bay, completion.isUnattended);
         return;
     }
 
@@ -495,8 +497,12 @@ void ShellDisks::HandleMountCompletion (const MountCompletion & completion)
     }
 
     //  A same-file remount whose save failure was already reported for this
-    //  mount raises no second dialog.
-    if (completion.diagnosis.ShouldReport())
+    //  mount isn't reported a second time.
+    if (completion.diagnosis.ShouldReport() && completion.isUnattended)
+    {
+        m_shell.m_chrome->PostNotice (message);
+    }
+    else if (completion.diagnosis.ShouldReport())
     {
         EhmNotifyUser (message.c_str());
     }
@@ -1091,7 +1097,7 @@ Error:
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void ShellDisks::ReportDamagedMount (int slot, int drive, const BayStatus & bay)
+void ShellDisks::ReportDamagedMount (int slot, int drive, const BayStatus & bay, bool isUnattended)
 {
     DialogDefinition  def;
     int               choice = 0;
@@ -1100,6 +1106,12 @@ void ShellDisks::ReportDamagedMount (int slot, int drive, const BayStatus & bay)
 
     if (!bay.isMounted || !bay.writeProtect.IsDamaged())
     {
+        return;
+    }
+
+    if (isUnattended)
+    {
+        m_shell.m_chrome->PostNotice (DamagedMountReport::FormatBody (bay.writeProtect, fs::path (bay.path).filename().wstring()));
         return;
     }
 
@@ -1243,7 +1255,31 @@ void ShellDisks::InstallChangeReporting()
     //  that nobody ever saw is a bay nothing acts on again until it is ejected.
     m_shell.m_machine.GetDiskStore().SetAskSink ([this] (int slot, int drive, const ChangePrompt & prompt) -> bool
     {
-        ChangeNotice *  carried = new ChangeNotice { slot, drive, prompt };
+        ChangeNotice *  carried = nullptr;
+        ChangeAction    safe    = prompt.answers.empty() ? ChangeAction::Ignore : prompt.answers[prompt.safeAnswer].action;
+
+        //  The machine has the state's disk, and no dialog opens after a
+        //  debugger client's load. A disk whose file is gone has no answer
+        //  without a file picker. It is in memory until it is ejected or
+        //  Casso closes, and either one saves it to a new file.
+        if (m_isClientLoad && prompt.found == ChangeFound::OnStateLoad && safe == ChangeAction::PreserveCopy)
+        {
+            m_shell.m_chrome->PostNotice (prompt.message);
+            return true;
+        }
+
+        if (m_isClientLoad && prompt.found == ChangeFound::OnStateLoad)
+        {
+            m_shell.m_cpuManager.PostCommand (IDM_DISK_RESOLVE_CHANGE, std::format ("{} {} {} {}|", slot, drive, (int) safe, prompt.imagePath), true);
+            return true;
+        }
+
+        if (m_shell.m_isUnattended)
+        {
+            return false;
+        }
+
+        carried = new ChangeNotice { slot, drive, prompt };
 
         if (m_shell.m_hwnd == nullptr ||
             !PostMessageW (m_shell.m_hwnd, (UINT) AppMessage::ShellChangeAsk, 0, (LPARAM) carried))
@@ -1683,6 +1719,8 @@ void ShellDisks::HideChangeBanner()
 //
 //  Closes the band once its time is up.
 //
+//  KEYBOARD FOCUS SUSPENDS THE COUNTDOWN as the pointer does.
+//
 //  HOVERING SUSPENDS THE COUNTDOWN RATHER THAN RESTARTING IT. Brushing across
 //  the strip on the way to something else should not buy it another thirty
 //  seconds, and reading it should not be interrupted. Moving the deadline
@@ -1718,7 +1756,7 @@ void ShellDisks::ExpireChangeBannerIfDue()
                 && cursor.y >= bounds.top  && cursor.y < bounds.bottom);
     }
 
-    if (hovered)
+    if (hovered || m_changeBanner.GetFocusStop() >= 0)
     {
         m_changeBannerHideAtMs += elapsed;
         return;
@@ -1988,11 +2026,42 @@ HRESULT ShellDisks::MountDisk (int drive, const std::string & path)
 //
 //  EjectDisk
 //
+//  For a debugger client the disk is saved before the eject, and one that
+//  can't be saved stays in the drive with a notice and no question. A copy
+//  written by that save is reported once the drive is empty.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 void ShellDisks::EjectDisk (int drive)
 {
-    m_diskManager->EjectDisk (6, drive);
+    constexpr int       kSlot   = 6;
+    DiskImageStore    & store   = m_shell.m_machine.GetDiskStore();
+    CopyReportDeferral  reports   (store.GetFlusher());
+    bool                isLive  = !store.IsFlushHeld() && !store.IsReplaying();
+    HRESULT             hrFlush = S_OK;
+    MemoryOnly          memory  = MemoryOnly::No;
+    std::string         path;
+
+
+
+    if (m_shell.m_isUnattended && isLive && store.IsMounted (kSlot, drive))
+    {
+        path    = store.GetSourcePath (kSlot, drive);
+        hrFlush = store.GetFlusher().FlushForClientEject (kSlot, drive);
+    }
+
+    if (FAILED (hrFlush))
+    {
+        memory = store.GetFlusher().GetMemoryOnly (path);
+
+        m_shell.m_chrome->PostNotice (memory != MemoryOnly::No ? OnlyInMemoryText::FormatNotEjected (path, memory)
+                                                               : ChangePrompt::FormatNotEjected (path));
+
+        m_diskManager->RestoreDoor (kSlot, drive);
+        return;
+    }
+
+    m_diskManager->EjectDisk (kSlot, drive);
 }
 
 

@@ -47,4 +47,7 @@ struct FloppyMountReport
     HRESULT         result    = S_OK;
     MountDiagnosis  diagnosis;
     std::wstring    error;
+
+    //  A debugger client inserted it, so a failure is an infobar and no dialog.
+    bool            isUnattended = false;
 };

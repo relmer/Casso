@@ -232,7 +232,7 @@ static constexpr CassoCommandReference::Entry  s_kEntries[] =
     { "CALC",        H::SessionAndSettings, "CALC expr",                                      "Evaluate an expression"                                                                  },
     { "CD",          H::SessionAndSettings, "CD dir",                                         "Change the current directory"                                                            },
     { "ECHO",        H::SessionAndSettings, "ECHO text",                                      "Print text"                                                                              },
-    { "EXIT",        H::SessionAndSettings, "EXIT [KEEP|REPLACE|ASK]",                        "Close Casso, as File > Exit does. KEEP or REPLACE skips the saved state prompt"          },
+    { "EXIT",        H::SessionAndSettings, "EXIT [KEEP|REPLACE|ASK] [COPY|DISCARD|FAIL]",    "Close Casso, as File > Exit does. KEEP or REPLACE skips the saved state prompt. COPY, DISCARD or FAIL is for a disk that can't be saved to its file" },
     { "HELP",        H::SessionAndSettings, "HELP [all|section|command|text]",                 "List the help sections, one section, every command, one command or the matches for text"},
     { "LOAD",        H::SessionAndSettings, "LOAD file",                                      "Run a script of commands, such as one SAVE wrote"                                        },
     { "LOADSTATE",   H::SessionAndSettings, "LOADSTATE file",                                 "Replace the whole machine, disks included, with one a state file holds"                  },

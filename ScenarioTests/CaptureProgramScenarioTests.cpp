@@ -5,6 +5,7 @@
 #include "CassoLink/CassoLinkHost.h"
 #include "CassoLink/LinkProgram.h"
 #include "CassoLink/Session/CassoLinkCapture.h"
+#include "CassoLink/Session/FatTrackWrite.h"
 #include "CassoLink/Session/RawWriteArcs.h"
 #include "CassoLink/Session/RawWritePass.h"
 #include "CassoLink/Session/RawWriteStream.h"
@@ -177,6 +178,8 @@ public:
         //  The lines the activity log has ahead of the tracks.
         Logger::WriteMessage ((RawWriteStream::DescribeSkipped (skipped) + "\n").c_str());
         Logger::WriteMessage ((RawWriteStream::DescribeVariedBitRate (tracks) + "\n").c_str());
+        Logger::WriteMessage ((FatTrackWrite::DescribeRings (tracks) + "\n").c_str());
+        Logger::WriteMessage ((FatTrackWrite::DescribeLeftOut (tracks) + "\n").c_str());
 
         //  CASSO_RAW_WRITE_TURN sets every track to that many bits of sync
         //  bytes, for a drive slower than the emulated disk's tracks allow.
@@ -254,10 +257,11 @@ public:
                 continue;
             }
 
-            fits.push_back (track.stream.FitToTurn (turn, fit));
+            fits.push_back (FatTrackWrite::FitTrack (track, turn, fit));
 
             //  Lined up with the track before, as a write from Casso Explorer is.
             aligned = track.position % RawWritePass::kEvenPositions == 0
+                      && !FatTrackWrite::IsBandStep (track)
                       && beforeAt >= 0
                       && std::abs (track.position - beforeAt) <= RawWritePass::kMarkerReach
                       && alignedPass.TryBuildAligned (before, fitBefore, beforeAt, track.stream, fit, track.position, turn);
@@ -280,7 +284,7 @@ public:
 
             Assert::AreEqual ((Byte) 0, status.error);
 
-            if (track.position % RawWritePass::kEvenPositions == 0)
+            if (track.position % RawWritePass::kEvenPositions == 0 && !FatTrackWrite::IsBandStep (track))
             {
                 before    = track.stream;
                 fitBefore = fit;
@@ -311,7 +315,8 @@ public:
             bool                  same   = IsWithin (written[i], onDisk);
 
             //  An erase before a plan's arcs has those arcs written over it.
-            if (tracks[i].isErase && arcsOver.contains (tracks[i].position))
+            //  A fat track's erases have its ring and the tracks beside it.
+            if (tracks[i].fatPart == FatTrackPart::Erase || (tracks[i].isErase && arcsOver.contains (tracks[i].position)))
             {
                 continue;
             }

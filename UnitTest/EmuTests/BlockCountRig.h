@@ -3,6 +3,7 @@
 #include "Pch.h"
 
 #include "../EhmTestHelper.h"
+#include "Devices/Disk/BlockBuffer.h"
 #include "Devices/Disk/BlockImage.h"
 #include "Devices/Disk/CachingBlockStore.h"
 #include "Devices/Disk/FilePath.h"
@@ -42,33 +43,34 @@ public:
     static constexpr size_t  kFileBytes  = 10 * 1024;
     static constexpr size_t  kBlockLimit = 64;
 
-    //  A memory store with the blocks read from it and written to it.
+    //  A store with counts of the blocks read from it and written to it.
     class CountingBlockStore : public IBlockStore
     {
     public:
-        explicit CountingBlockStore (std::vector<Byte> bytes) : m_store (std::move (bytes)) {}
+        explicit CountingBlockStore (std::vector<Byte> bytes)            : m_store (std::make_unique<MemoryBlockStore> (std::move (bytes))) {}
+        explicit CountingBlockStore (std::unique_ptr<IBlockStore> store) : m_store (std::move (store)) {}
 
-        uint32_t  GetBlockCount() const override { return m_store.GetBlockCount(); }
+        uint32_t  GetBlockCount() const override { return m_store->GetBlockCount(); }
 
         HRESULT  ReadBlocks (uint32_t first, uint32_t count, std::span<Byte> outBytes) override
         {
             blocksRead += count;
-            return m_store.ReadBlocks (first, count, outBytes);
+            return m_store->ReadBlocks (first, count, outBytes);
         }
 
         HRESULT  WriteBlocks (uint32_t first, std::span<const Byte> bytes) override
         {
             blocksWritten += bytes.size() / kBlockBytes;
-            return m_store.WriteBlocks (first, bytes);
+            return m_store->WriteBlocks (first, bytes);
         }
 
-        HRESULT  Commit() override { return m_store.Commit(); }
+        HRESULT  Commit() override { return m_store->Commit(); }
 
         size_t  blocksRead    = 0;
         size_t  blocksWritten = 0;
 
     private:
-        MemoryBlockStore  m_store;
+        std::unique_ptr<IBlockStore>  m_store;
     };
 
     //  A store with a count of the blocks a volume reads from the cache over
@@ -118,34 +120,73 @@ public:
 
     //  The root listing and a 10 KB copy on the card's volume, with the
     //  blocks each reads and writes. `open` makes the volume over an image.
+    //  The copy's whole image is written to the cache.
     template <typename Open>
     static void CountOnCard (std::vector<Byte> image, const char * label, const char * newFile, Open open)
     {
-        CountingBlockStore  card  (std::move (image));
-        CachingBlockStore   cache (card);
-        VolumeReads         reads (cache);
-        VolumeListing       listing;
-        std::vector<Byte>   written;
-        size_t              listed  = 0;
-        size_t              cardIn  = 0;
+        CountingBlockStore  card (std::move (image));
 
 
 
+        CountOnCard (card, label, newFile, open, [] (const IVolume & volume, const FilePath & path, const FilePayload & file, IBlockStore & cache)
         {
-            BlockImage  blocks (reads);
-            auto        volume = open (blocks);
+            std::vector<Byte>  written;
 
-            AssertSucceeded (volume->Enumerate (listing));
 
-            listed = reads.blocksRead;
-            cardIn = card.blocksRead;
 
-            Assert::IsFalse (listing.entries.empty(), L"the root has files");
+            AssertSucceeded (volume.Write (path, file, written));
+            AssertSucceeded (cache.WriteBlocks (0, written));
+        });
+    }
 
-            AssertSucceeded (volume->Write (FilePath::Parse (newFile), MakeFile (kFileBytes, 7), written));
-        }
 
-        AssertSucceeded (cache.WriteBlocks (0, written));
+    //  The same for a volume too large to build whole. The blocks the copy
+    //  touched are written to the cache.
+    template <typename Open>
+    static void CountOnCard (std::unique_ptr<IBlockStore> store, const char * label, const char * newFile, Open open)
+    {
+        CountingBlockStore  card (std::move (store));
+
+
+
+        CountOnCard (card, label, newFile, open, [] (const IVolume & volume, const FilePath & path, const FilePayload & file, IBlockStore & cache)
+        {
+            BlockBuffer  written;
+
+
+
+            AssertSucceeded (volume.Write (path, file, written));
+
+            for (const auto & [block, bytes] : written.GetTouchedBlocks())
+            {
+                AssertSucceeded (cache.WriteBlocks (block, bytes));
+            }
+        });
+    }
+
+
+    template <typename Open, typename Copy>
+    static void CountOnCard (CountingBlockStore & card, const char * label, const char * newFile, Open open, Copy copy)
+    {
+        CachingBlockStore  cache  (card);
+        VolumeReads        reads  (cache);
+        BlockImage         blocks (reads);
+        auto               volume = open (blocks);
+        VolumeListing      listing;
+        size_t             listed = 0;
+        size_t             cardIn = 0;
+
+
+
+        AssertSucceeded (volume->Enumerate (listing));
+
+        listed = reads.blocksRead;
+        cardIn = card.blocksRead;
+
+        Assert::IsFalse (listing.entries.empty(), L"the root has files");
+
+        copy (*volume, FilePath::Parse (newFile), MakeFile (kFileBytes, 7), cache);
+
         AssertSucceeded (cache.Commit());
 
         Logger::WriteMessage (std::format ("{}: the root listing read {} blocks from the cache and {} from the card; the copy wrote {} blocks to the card\n",
@@ -155,7 +196,6 @@ public:
         Assert::IsTrue (card.blocksWritten < kBlockLimit, L"copying a 10 KB file writes fewer than 64 blocks");
         Assert::IsTrue (card.blocksWritten > 0,           L"the copy is on the card");
     }
-
 
     //  A card in a reader, its blocks counted as the card is read and
     //  written: drive 2, removable.

@@ -187,6 +187,12 @@ void EmulatorShell::ShowNotification (const std::wstring & message)
 
     isOffThread = (GetWindowThreadProcessId (m_hwnd, nullptr) != GetCurrentThreadId());
 
+    if (isOffThread && m_isUnattended)
+    {
+        m_chrome->PostNotice (message);
+        return;
+    }
+
     if (isOffThread)
     {
         wstring *  carried = new (std::nothrow) wstring (message);

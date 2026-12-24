@@ -178,6 +178,9 @@ struct ChangePrompt
     //  its question offers a .woz name.
     std::string                suggestedSavePath;
 
+    //  For a question about a changed or lost file: when the change was found.
+    ChangeFound                found = ChangeFound::WhileRunning;
+
     //  Whether there is anything to show at all. An action that needs no answer
     //  composes an empty prompt rather than a blank dialog.
     bool  IsAsked () const { return !answers.empty(); }

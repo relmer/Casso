@@ -12,6 +12,7 @@ class  BayFileAccess;
 class  DiskBayTable;
 class  IBayRepoint;
 struct DiskStoreHooks;
+struct UnsavedDiskReport;
 
 
 
@@ -58,6 +59,17 @@ enum class FlushMoment
     //  file dialog still works. That is the one route left, and asking
     //  through it is synchronous.
     ShuttingDown,
+
+    //  Before an eject for a debugger client. There is no question, and the
+    //  caller reports a failure, with the disk in its drive.
+    EjectingForClient,
+
+    //  Casso is closing for a debugger client, so there is no question and no
+    //  notice: the caller has the results. The first saves a disk whose
+    //  file can't be written to a new file. The second writes only to the
+    //  disk's file.
+    ClosingWithCopies,
+    ClosingInPlace,
 };
 
 //  What a save that failed to write the bay's file produced.
@@ -140,6 +152,15 @@ public:
     //  The last flush of the process, where a blocking dialog is the only
     //  way to put a question to the user.
     HRESULT  FlushAllForShutdown  ();
+
+    //  The flush before a debugger client's eject. When it fails, the disk
+    //  must stay in the drive.
+    HRESULT  FlushForClientEject  (int slot, int drive);
+
+    //  The flush before a debugger client closes Casso, with no question or
+    //  notice. Each disk that couldn't be saved to its file is added to
+    //  outDisks. Without `isCopyAllowed`, no new file is written.
+    void     FlushAllForClose     (bool isCopyAllowed, std::vector<UnsavedDiskReport> & outDisks);
 
     //  Patches the flag byte and header CRC rather than re-serializing the
     //  image. Flushes pending guest writes first.
@@ -387,6 +408,11 @@ private:
     //  drive or the process ends.
     static bool    IsLeaving           (FlushMoment moment);
 
+    //  Whether Casso is closing for a debugger client, and whether the save is
+    //  for one at all. Its caller has the result, so no dialog opens.
+    static bool    IsClosing           (FlushMoment moment) { return moment == FlushMoment::ClosingWithCopies || moment == FlushMoment::ClosingInPlace; }
+    static bool    IsForClient         (FlushMoment moment) { return moment == FlushMoment::EjectingForClient || IsClosing (moment); }
+
     //  The notice after a failed save of a disk that is only in memory.
     static wstring FormatOnlyInMemory  (const string & path, MemoryOnly memory, FlushMoment moment);
     void           StartSave           (Entry & entry, FlushMoment moment, SaveDone done);
@@ -400,6 +426,7 @@ private:
     void           ReportPreservedCopy (const SaveJob & job, const string & original, const string & copy, MemoryOnly memory, FlushOutcome & outcome);
     void           AddMovedCopy        (const MovedCopy & added);
     void           SaveUnserializable  (Entry & entry, const shared_ptr<SaveJob> & job);
+    void           FailInPlaceSave     (Entry & entry, const shared_ptr<SaveJob> & job, HRESULT hrFail);
     static void    RunRecoveryWork     (RecoveryJob & job, const DiskFileOps & ops);
     void           CompleteRecovery    (const shared_ptr<RecoveryJob> & job);
 

@@ -65,6 +65,10 @@ public:
     //  Called on the thread that queued an image, and on the worker's after
     //  each image, when the count GetPending returns changes.
     void    SetOnCount    (CountFn onCount);
+
+    //  Reads the images, and updates each one's row in its folder's Full Send
+    //  manifest. With none set, the images are read from the host's drives and
+    //  no manifest is updated.
     void    SetManifestIo (IDiskFileIo * fileIo);
     void    SetLimits     (const BootProbe::Limits & limits);
 

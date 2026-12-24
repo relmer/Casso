@@ -12,13 +12,13 @@
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void PendingExitChoice::Set (std::optional<SavedStateChoice> choice)
+void PendingExitChoice::Set (const ExitRequest & request)
 {
     std::lock_guard<std::mutex>  lock (m_mutex);
 
 
 
-    m_choice = choice;
+    m_request = request;
 }
 
 
@@ -29,17 +29,17 @@ void PendingExitChoice::Set (std::optional<SavedStateChoice> choice)
 //
 //  PendingExitChoice::Take
 //
-//  Returns the choice and clears it.
+//  Returns the choices and clears them.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-std::optional<SavedStateChoice> PendingExitChoice::Take()
+ExitRequest PendingExitChoice::Take()
 {
     std::lock_guard<std::mutex>  lock (m_mutex);
 
 
 
-    return std::exchange (m_choice, std::nullopt);
+    return std::exchange (m_request, ExitRequest());
 }
 
 

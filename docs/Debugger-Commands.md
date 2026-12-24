@@ -298,7 +298,8 @@ Casso commands:
     VIDEOLOG [CLEAR|LIST [n]|SAVE [file]]
                               List video mode changes with the frame and beam position
   Session and settings
-    EXIT [KEEP|REPLACE|ASK]   Close Casso, as File > Exit does. KEEP or REPLACE skips the saved state prompt
+    EXIT [KEEP|REPLACE|ASK] [COPY|DISCARD|FAIL]
+                              Close Casso, as File > Exit does. KEEP or REPLACE skips the saved state prompt. COPY, DISCARD or FAIL is for a disk that can't be saved to its file
     LOADSTATE file            Replace the whole machine, disks included, with one a state file holds
     MODE [mode]               Show or set the command mode, which sets the output too
     OUTPUT [format]           Show or set the format replies are written in
@@ -593,7 +594,8 @@ Casso commands:
     /CALC expr                Evaluate an expression
     /CD dir                   Change the current directory
     /ECHO text                Print text
-    /EXIT [KEEP|REPLACE|ASK]  Close Casso, as File > Exit does. KEEP or REPLACE skips the saved state prompt
+    /EXIT [KEEP|REPLACE|ASK] [COPY|DISCARD|FAIL]
+                              Close Casso, as File > Exit does. KEEP or REPLACE skips the saved state prompt. COPY, DISCARD or FAIL is for a disk that can't be saved to its file
     /HELP [all|section|command|text]
                               List the help sections, one section, every command, one command or the matches for text
     /LOAD file                Run a script of commands, such as one SAVE wrote
@@ -842,7 +844,8 @@ Casso commands:
   Session and settings
     CALC expr                 Evaluate an expression
     ECHO text                 Print text
-    EXIT [KEEP|REPLACE|ASK]   Close Casso, as File > Exit does. KEEP or REPLACE skips the saved state prompt
+    EXIT [KEEP|REPLACE|ASK] [COPY|DISCARD|FAIL]
+                              Close Casso, as File > Exit does. KEEP or REPLACE skips the saved state prompt. COPY, DISCARD or FAIL is for a disk that can't be saved to its file
     LOADSTATE file            Replace the whole machine, disks included, with one a state file holds
     LOG [level]               Show or set which notifications print
     MODE [mode]               Show or set the command mode, which sets the output too
@@ -1108,7 +1111,8 @@ Casso commands:
   Session and settings
     !CD dir                   Change the current directory
     !ECHO text                Print text
-    !EXIT [KEEP|REPLACE|ASK]  Close Casso, as File > Exit does. KEEP or REPLACE skips the saved state prompt
+    !EXIT [KEEP|REPLACE|ASK] [COPY|DISCARD|FAIL]
+                              Close Casso, as File > Exit does. KEEP or REPLACE skips the saved state prompt. COPY, DISCARD or FAIL is for a disk that can't be saved to its file
     !LOAD file                Run a script of commands, such as one SAVE wrote
     !LOADSTATE file           Replace the whole machine, disks included, with one a state file holds
     !LOG [level]              Show or set which notifications print
@@ -1401,7 +1405,8 @@ Casso commands:
     CALC expr                 Evaluate an expression
     CD dir                    Change the current directory
     ECHO text                 Print text
-    EXIT [KEEP|REPLACE|ASK]   Close Casso, as File > Exit does. KEEP or REPLACE skips the saved state prompt
+    EXIT [KEEP|REPLACE|ASK] [COPY|DISCARD|FAIL]
+                              Close Casso, as File > Exit does. KEEP or REPLACE skips the saved state prompt. COPY, DISCARD or FAIL is for a disk that can't be saved to its file
     HELP [all|section|command|text]
                               List the help sections, one section, every command, one command or the matches for text
     LOAD file                 Run a script of commands, such as one SAVE wrote

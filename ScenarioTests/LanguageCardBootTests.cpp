@@ -2,9 +2,9 @@
 
 #include "AssetBootstrap.h"
 #include "EhmTestHelper.h"
+#include "GuestRun.h"
 #include "GuestSession.h"
-#include "KeystrokeInjector.h"
-#include "MachineIdle.h"
+#include "SharedBoot.h"
 #include "TestMachine.h"
 #include "Core/MachineConfig.h"
 #include "Machines/Apple2/Common/LanguageCard.h"
@@ -32,8 +32,7 @@ TEST_CLASS (LanguageCardBootTests)
 {
 public:
 
-    static constexpr uint64_t  kKeyCycles = 2'000'000ULL;
-    static constexpr Byte      kReturn    = 0x0D;
+    static constexpr Byte  kReturn = 0x0D;
 
 
     //  The ][+ with slot 0 empty.
@@ -73,22 +72,10 @@ public:
     }
 
 
-    static void PressKey (MachineHost & machine, Byte key)
+    static void BootToText (MachineHost & machine, const std::vector<Byte> & disk, const std::string & text, const std::wstring & what)
     {
-        AssertSucceeded (KeystrokeInjector::InjectKey (machine, key, kKeyCycles));
-        MachineIdle::RunUntilIdle (machine, GuestSession::kBootCycles);
-    }
-
-
-    static bool IsOnScreen (MachineHost & machine, const std::string & text)
-    {
-        std::vector<std::string>  rows;
-
-
-
-        GuestSession::CollectRows (machine, rows);
-
-        return GuestSession::AnyRowContains (rows, text);
+        GuestSession::Mount (machine, disk);
+        GuestRun::RunUntilText (machine, text, GuestSession::kBootCycles, what);
     }
 
 
@@ -99,12 +86,12 @@ public:
 
 
 
-        Assert::IsTrue (GuestSession::IsAtBarePrompt (machine), L"BASIC's prompt");
+        SharedBoot::RunToPrompt (machine, GuestSession::kBootCycles, SharedBoot::kBootQuietCycles, L"BASIC.SYSTEM");
 
-        rows = GuestSession::TypeAndCollect (machine, "PREFIX");
+        rows = SharedBoot::Type (machine, "PREFIX");
         Assert::IsTrue (GuestSession::AnyRowIs (rows, volume + "/"), L"PREFIX prints the volume");
 
-        rows = GuestSession::TypeAndCollect (machine, "CAT");
+        rows = SharedBoot::Type (machine, "CAT");
         Assert::IsTrue (GuestSession::AnyRowContains (rows, "BASIC.SYSTEM"), L"CAT lists the disk");
     }
 
@@ -115,12 +102,11 @@ public:
 
 
 
-        GuestSession::MountAndBoot (machine, RequireProDos243Disk());
-        Assert::IsTrue (IsOnScreen (machine, "/PRODOS.2.4.3"), L"Bitsy Bye lists the disk");
+        BootToText (machine, RequireProDos243Disk(), "/PRODOS.2.4.3", L"Bitsy Bye lists the disk");
 
         //  Bitsy Bye's B key moves to BASIC.SYSTEM, and Return starts it.
-        PressKey (machine, 'B');
-        PressKey (machine, kReturn);
+        SharedBoot::Press (machine, 'B');
+        SharedBoot::Press (machine, kReturn);
         AssertAtBasicSystem (machine, "/PRODOS.2.4.3");
     }
 
@@ -135,11 +121,8 @@ public:
 
         Assert::IsNull (usersDisk.GetRefs().languageCard);
 
-        GuestSession::MountAndBoot (usersDisk, GuestSession::RequireProDosUsersDisk());
-        Assert::IsTrue (IsOnScreen (usersDisk, "UNABLE TO EXECUTE BASIC SYSTEM"));
-
-        GuestSession::MountAndBoot (proDos243, RequireProDos243Disk());
-        Assert::IsTrue (IsOnScreen (proDos243, "REQUIRES 64K"));
+        BootToText (usersDisk, GuestSession::RequireProDosUsersDisk(), "UNABLE TO EXECUTE BASIC SYSTEM", L"the User's Disk");
+        BootToText (proDos243, RequireProDos243Disk(),                 "REQUIRES 64K",                   L"ProDOS 2.4.3");
     }
 
 
@@ -155,18 +138,19 @@ public:
 
         Assert::IsNotNull (card);
 
-        GuestSession::BootToPrompt (machine, GuestSession::RequireDos33Master());
+        GuestSession::Mount (machine, GuestSession::RequireDos33Master());
+        SharedBoot::Boot (machine, L"DOS 3.3's master");
 
-        rows = GuestSession::TypeAndCollect (machine, "FP");
+        SharedBoot::Type (machine, "FP");
         Assert::IsTrue (card->IsReadRam(), L"FP reads the card");
 
-        rows = GuestSession::TypeAndCollect (machine, "PRINT 7/2");
+        rows = SharedBoot::Type (machine, "PRINT 7/2");
         Assert::IsTrue (GuestSession::AnyRowIs (rows, "3.5"), L"Applesoft");
 
-        rows = GuestSession::TypeAndCollect (machine, "INT");
+        SharedBoot::Type (machine, "INT");
         Assert::IsFalse (card->IsReadRam(), L"INT reads the ROM");
 
-        rows = GuestSession::TypeAndCollect (machine, "PRINT 7/2");
+        rows = SharedBoot::Type (machine, "PRINT 7/2");
         Assert::IsTrue (GuestSession::AnyRowIs (rows, "3"), L"Integer BASIC");
     }
 };

@@ -242,6 +242,7 @@ void EmulatorShell::OnCpuThreadStop()
 
 void EmulatorShell::DispatchCpuCommand (const EmulatorCommand & cmd)
 {
+    HRESULT      hr          = S_OK;
     InputRecord  input;
     bool         isDiscard   = cmd.id == IDM_MACHINE_POWERCYCLE && cmd.payload.starts_with (kDiscardHistoryPayload);
     bool         isSaved     = cmd.id == IDM_DISK_RESOLVE_SAVED;
@@ -275,7 +276,20 @@ void EmulatorShell::DispatchCpuCommand (const EmulatorCommand & cmd)
         m_debugger->GetHistory().StopRecording();
     }
 
+    m_isUnattended = cmd.isUnattended;
+
     CpuCommandDispatcher::Dispatch (cmd, { *this, *m_disks, *m_audio, *m_tapeDeck, *m_debugger });
+
+    // An insert, an eject and a reset save disks on the store's I/O queue, and
+    // report a failure from the completion. The completions run here, while the
+    // command is unattended, so a report goes to an infobar.
+    if (cmd.isUnattended)
+    {
+        hr = m_machine.GetDiskStore().GetIoQueue().WaitUntilIdle (kUnattendedIoTimeoutMs);
+        IGNORE_RETURN_VALUE (hr, S_OK);
+    }
+
+    m_isUnattended = false;
 
     // After the power cycle warning, the machine starts fresh: recording
     // begins again at the new power-on, which drops the keyframes, the input

@@ -4,6 +4,8 @@
 
 #include "CassoLink/Session/RawWriteStream.h"
 
+class DiskImage;
+
 
 
 
@@ -32,11 +34,14 @@ struct FatTrackStep
 //
 //  FatTrackWrite
 //
-//  An experiment for a disk whose tracks 5 and 6 are one ring of data, as
-//  Archon's and Arcticfox's are: their loaders read the ring at 5, 5.5 and 6.
-//  The steps erase 4.75 to 6.25 with no flux, write the ring at each listed
-//  position, in order, then write the image's other tracks, so that no write
-//  passes over the ring after it.
+//  A fat track is one stream at every quarter-track position across two or
+//  more whole tracks, as tracks 5 and 6 of Archon are: its loader reads the
+//  ring at 5, 5.5 and 6. Two writes a half track apart or less can't both be
+//  read, and with two a full track apart nothing between them reads, so the
+//  band is erased with no flux and the ring is written once, at its middle.
+//
+//  PlanImage does so for a raw image's write. BuildSteps is an experiment
+//  with the ring and the erases at any positions, for tracks 5 and 6 only.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -59,6 +64,32 @@ public:
     //  to kLastErase.
     static HRESULT  BuildSteps (std::span<const Byte> fileBytes, std::span<const int> rings, size_t turn, std::vector<FatTrackStep> & outSteps, std::span<const int> erases = {});
 
+    //  Replaces the tracks of each fat track that one ring can cover with
+    //  the erases of its band and the ring, ahead of every other track: the
+    //  outer erases are a half track from the whole tracks beside the band,
+    //  which are written after them.
+    //
+    //  One ring reads from about a half track below it to a half track above,
+    //  so it covers two whole tracks. A fat track of three or more is written
+    //  as separate tracks and marked LeftOut. A fat track of two with another
+    //  stream inside its band is written the same way, but isn't marked. A
+    //  stream that covers one whole track, as an ordinary track's does, isn't
+    //  a fat track.
+    static void     PlanImage (const DiskImage & image, std::vector<RawWriteTrack> & ioTracks);
+
+    //  Whether a track is one of a fat track's erases or its ring. No other
+    //  track is lined up with one.
+    static bool     IsBandStep (const RawWriteTrack & track);
+
+    //  RawWriteStream::FitToTurn for a track to write. An erase with no flux
+    //  is made again for the turn, and fits.
+    static bool     FitTrack  (RawWriteTrack & ioTrack, size_t turn, RawWriteFit & outFit);
+
+    //  One sentence for each fat track written as a ring, and the warning for
+    //  those LeftOut. Each is empty when there are none.
+    static std::string  DescribeRings   (const std::vector<RawWriteTrack> & tracks);
+    static std::string  DescribeLeftOut (const std::vector<RawWriteTrack> & tracks);
+
     //  Quarter-track positions from a comma-separated list, as 19,22.
     //  False for an empty list or one with an entry that isn't a number.
     static bool     TryParsePositions (const std::string & text, std::vector<int> & outPositions);
@@ -71,4 +102,29 @@ public:
 
     //  A step for the log: its kind, position and cells.
     static std::string  DescribeStep (const FatTrackStep & step);
+
+private:
+    static constexpr int   kFullTrack       = 4;        // quarter tracks
+    static constexpr int   kHalfTrack       = 2;
+    static constexpr int   kRingTracks      = 2;        // the whole tracks one ring covers
+    static constexpr Byte  kThirteenProlog2 = 0xB5;     // the third byte of a 13-sector address field's prolog
+
+    //  A fat track of an image, by the first and last whole track it covers.
+    struct Band
+    {
+        int  first = 0;
+        int  last  = 0;
+    };
+
+    static void  FindBands         (const DiskImage & image, std::vector<Band> & outBands);
+    static bool  HasAddressField   (const RawWriteStream & stream);
+
+    //  Whether the image's tracks inside a band are only its whole tracks.
+    static bool  CanWriteAsRing    (const Band & band, const std::vector<RawWriteTrack> & tracks);
+
+    //  The lowest and highest position a track's write covers.
+    static void  GetReach          (const RawWriteTrack & track, int & outFirst, int & outLast);
+
+    //  The erases, in order, and then the ring at each position of `rings`.
+    static void  AddBandSteps      (const RawWriteTrack & ring, std::span<const int> erases, std::span<const int> rings, std::vector<RawWriteTrack> & ioSteps);
 };

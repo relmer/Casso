@@ -419,6 +419,57 @@ bool EmulatorShell::ConfirmInspectorDiscard (std::function<void()> afterSave)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  EmulatorShell::HasInspectorEdits
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool EmulatorShell::HasInspectorEdits() const
+{
+    if (m_inspectorEditsFn)
+    {
+        return m_inspectorEditsFn();
+    }
+
+    return std::ranges::any_of (m_diskInspectors, [] (const std::unique_ptr<DiskInspectorEntry> & entry)
+    {
+        return !entry->isClosed && entry->window->GetHwnd() != nullptr && entry->window->HasUnsavedEdits();
+    });
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  EmulatorShell::QueryInspectorEdits
+//
+//  The wait is limited because the UI thread can be waiting for the CPU thread.
+//  OnClose tests again, so no edit is lost when the reply is late.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool EmulatorShell::QueryInspectorEdits() const
+{
+    constexpr UINT  kTimeoutMs = 2000;
+    DWORD_PTR       hasEdits   = 0;
+
+
+
+    if (m_hwnd == nullptr || GetWindowThreadProcessId (m_hwnd, nullptr) == GetCurrentThreadId())
+    {
+        return HasInspectorEdits();
+    }
+
+    return SendMessageTimeoutW (m_hwnd, (UINT) AppMessage::ShellHasInspectorEdits, 0, 0, SMTO_ABORTIFHUNG, kTimeoutMs, &hasEdits) != 0 && hasEdits != 0;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  EmulatorShell::GetInspectorDrivePath
 //
 //  The main Disk II drives' paths are their widgets'. A second card's drives

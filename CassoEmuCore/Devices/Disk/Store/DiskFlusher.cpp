@@ -11,6 +11,7 @@
 #include "Devices/Disk/Store/DiskStoreHooks.h"
 #include "Devices/Disk/Store/DiskStoreInterfaces.h"
 #include "Devices/Disk/Store/DiskStoreMessages.h"
+#include "Devices/Disk/UnsavedDiskReport.h"
 #include "Devices/Disk/WozRealSpeedTag.h"
 #include "Machines/Apple2/Common/WozLoader.h"
 
@@ -194,6 +195,9 @@ wstring DiskFlusher::FormatOnlyInMemory (const string & path, MemoryOnly memory,
 //  there is no drive for the disk, and the notice states that the changes are
 //  lost.
 //
+//  A save for a debugger client reports nothing here. Its caller has the
+//  result.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 void DiskFlusher::ReportPreserveFailure (Entry & entry, FlushMoment moment,
@@ -209,6 +213,11 @@ void DiskFlusher::ReportPreserveFailure (Entry & entry, FlushMoment moment,
     wstring           notice;
 
 
+
+    if (IsForClient (moment))
+    {
+        return;
+    }
 
     if (memory != MemoryOnly::No)
     {
@@ -1174,7 +1183,8 @@ void DiskFlusher::RunSaveWork (SaveJob & job, const DiskFileOps & ops)
 //  What the work found, applied to the bay while the disk is in it: a
 //  preserved copy when another program changed the file, a recovery copy
 //  when the image did not serialize, the report of a failed commit, or the
-//  record of a save that landed.
+//  record of a save that landed. At a client's close with copies, a failed
+//  commit is followed by a preserved copy.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -1202,6 +1212,10 @@ void DiskFlusher::CompleteSave (const shared_ptr<SaveJob> & job)
     else if (FAILED (job->hrSerialize))
     {
         SaveUnserializable (*entry, job);
+    }
+    else if (FAILED (job->hrCommit) && job->moment == FlushMoment::ClosingWithCopies)
+    {
+        PreserveAfterChange (*entry, job);
     }
     else if (FAILED (job->hrCommit))
     {
@@ -1286,6 +1300,8 @@ void DiskFlusher::RecordSave (Entry & entry, const SaveJob & job)
 //
 //  A disk whose file is read-only gets its copy here too.
 //
+//  A client's close in place can't write a copy, so the save fails.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 void DiskFlusher::PreserveAfterChange (Entry & entry, const shared_ptr<SaveJob> & job)
@@ -1296,6 +1312,12 @@ void DiskFlusher::PreserveAfterChange (Entry & entry, const shared_ptr<SaveJob> 
 
 
 
+    if (job->moment == FlushMoment::ClosingInPlace)
+    {
+        FailInPlaceSave (entry, job, job->isReadOnly ? E_ACCESSDENIED : STG_E_NOTCURRENT);
+        return;
+    }
+
     job->hasEarlierCopy = entry.sharedState.IsPreservedWritten();
     job->isFileLost     = isAsked && ExternalChangePolicy::IsFileLost (entry.sharedState.GetAskedAction());
 
@@ -1303,6 +1325,35 @@ void DiskFlusher::PreserveAfterChange (Entry & entry, const shared_ptr<SaveJob> 
     {
         FinishPreserve (job, original, isAsked, hrKeep, triedPath, identity);
     });
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DiskFlusher::FailInPlaceSave
+//
+//  The end of a client's close in place that can't write the disk's file. No
+//  other file is written, and the writes are in memory if Casso stays open.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DiskFlusher::FailInPlaceSave (Entry & entry, const shared_ptr<SaveJob> & job, HRESULT hrFail)
+{
+    FlushOutcome  outcome;
+
+
+
+    outcome.saveError = hrFail;
+
+    if (job->isChanged && !job->isFileThere)
+    {
+        entry.sharedState.SetFileLost (true);
+    }
+
+    FinishSave (job->imageId, hrFail, outcome, job->done);
 }
 
 
@@ -1338,16 +1389,21 @@ void DiskFlusher::PreserveAfterChange (Entry & entry, const shared_ptr<SaveJob> 
 //  can run during the copy. The copy is reported here then, unless an earlier
 //  copy is at its path. That one was reported by the question or the step.
 //
+//  AT A CLIENT'S CLOSE NO ANSWER IS COMING. The bay moves to the copy with a
+//  question on screen too, and the caller reports the copy.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 void DiskFlusher::FinishPreserve (const shared_ptr<SaveJob> & job, const string & original, bool isAsked,
                                     HRESULT hrKeep, const string & triedPath, const ImageIdentity & identity)
 {
-    Entry       * entry  = m_bays.FindBay (job->slot, job->drive, job->imageId);
+    Entry       * entry     = m_bays.FindBay (job->slot, job->drive, job->imageId);
     FlushOutcome  outcome;
-    HRESULT       hr     = S_OK;
-    HRESULT       hrMove = S_OK;
-    MemoryOnly    memory = job->isOnlyInMemory ? MemoryOnly::KeptVersion : MemoryOnly::No;
+    HRESULT       hr        = S_OK;
+    HRESULT       hrMove    = S_OK;
+    MemoryOnly    memory    = job->isOnlyInMemory ? MemoryOnly::KeptVersion : MemoryOnly::No;
+    bool          isClosing = IsClosing (job->moment);
+    bool          isWaiting = isAsked && !isClosing;
     wstring       saved;
 
 
@@ -1392,11 +1448,11 @@ void DiskFlusher::FinishPreserve (const shared_ptr<SaveJob> & job, const string 
 
         //  The question on screen about a file that is gone reads as though the
         //  disk exists in memory only; a second dialog states the copy.
-        if (isAsked && ExternalChangePolicy::IsFileLost (entry->sharedState.GetAskedAction()))
+        if (isWaiting && ExternalChangePolicy::IsFileLost (entry->sharedState.GetAskedAction()))
         {
             EhmNotifyUser (saved.c_str());
         }
-        else if (isAsked)
+        else if (isWaiting)
         {
             //  The answer to any other question reports the copy. An eject or
             //  a mount before the answer reports it instead.
@@ -1404,7 +1460,7 @@ void DiskFlusher::FinishPreserve (const shared_ptr<SaveJob> & job, const string 
         }
     }
 
-    if (entry != nullptr && SUCCEEDED (hrKeep) && !isAsked && !AskAboutConflict (*entry, *job, triedPath))
+    if (entry != nullptr && SUCCEEDED (hrKeep) && !isWaiting && !AskAboutConflict (*entry, *job, triedPath))
     {
         hrMove = m_repoint.RepointBayToFile (entry->slot, entry->drive, triedPath, identity);
         IGNORE_RETURN_VALUE (hrMove, S_OK);
@@ -1417,9 +1473,12 @@ void DiskFlusher::FinishPreserve (const shared_ptr<SaveJob> & job, const string 
 
         //  Composed from the path the bay HAD, since that is the file the
         //  message is about and the repoint above has already moved it.
-        ReportPreservedCopy (*job, original, triedPath, memory, outcome);
+        if (!isClosing)
+        {
+            ReportPreservedCopy (*job, original, triedPath, memory, outcome);
+        }
     }
-    else if (entry == nullptr && SUCCEEDED (hrKeep) && !job->hasEarlierCopy)
+    else if (entry == nullptr && SUCCEEDED (hrKeep) && !job->hasEarlierCopy && !isClosing)
     {
         if (job->isFileLost)
         {
@@ -1709,13 +1768,23 @@ void DiskFlusher::SendCopyReports()
 //  exactly when the session's only lossless copy of the disk is the one
 //  beside the original.
 //
+//  Before a client's eject, a written copy counts as saved, and the eject that
+//  follows reports it. A client's close in place can't write a copy.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 void DiskFlusher::SaveUnserializable (Entry & entry, const shared_ptr<SaveJob> & job)
 {
+    if (job->moment == FlushMoment::ClosingInPlace)
+    {
+        FailInPlaceSave (entry, job, job->hrSerialize);
+        return;
+    }
+
     TryWriteRecoveryImage (entry, [this, job] (HRESULT hrCopy, const string & copyPath)
     {
-        Entry       * bay = m_bays.FindBay (job->slot, job->drive, job->imageId);
+        Entry       * bay     = m_bays.FindBay (job->slot, job->drive, job->imageId);
+        bool          isSaved = job->moment == FlushMoment::EjectingForClient && SUCCEEDED (hrCopy);
         FlushOutcome  outcome;
 
 
@@ -1730,7 +1799,7 @@ void DiskFlusher::SaveUnserializable (Entry & entry, const shared_ptr<SaveJob> &
             ReportSaveFailure (*bay, job->moment, outcome);
         }
 
-        FinishSave (job->imageId, job->hrSerialize, outcome, job->done);
+        FinishSave (job->imageId, isSaved ? S_OK : job->hrSerialize, outcome, job->done);
     });
 }
 
@@ -1858,6 +1927,9 @@ Error:
 //  same notice. A new recovery copy is news, and so is the first failure with
 //  no copy. Every failure of a save the user asked for is reported.
 //
+//  A save for a debugger client reports nothing here. Its caller has the
+//  result.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 void DiskFlusher::ReportSaveFailure (Entry & entry, FlushMoment moment, const FlushOutcome & outcome)
@@ -1871,6 +1943,11 @@ void DiskFlusher::ReportSaveFailure (Entry & entry, FlushMoment moment, const Fl
     wstring              notice;
 
 
+
+    if (IsForClient (moment))
+    {
+        return;
+    }
 
     //  Before a mount, only a first recovery copy is news: a failure with
     //  writes in no file declines the mount, and the decline is the report.
@@ -2642,6 +2719,85 @@ Error:
 HRESULT DiskFlusher::FlushAllForShutdown()
 {
     return FlushEveryBay (FlushMoment::ShuttingDown);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  FlushForClientEject
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT DiskFlusher::FlushForClientEject (int slot, int drive)
+{
+    HRESULT  hr      = S_OK;
+    bool     isValid = DiskBayTable::IsValidBay (slot, drive);
+
+
+
+    CBRAEx (isValid, E_INVALIDARG);
+
+    hr = FlushEntry (m_bays.GetBay (slot, drive), FlushMoment::EjectingForClient);
+    CHR (hr);
+
+Error:
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  FlushAllForClose
+//
+//  A disk's new file is the bay's path after the flush, or the recovery copy of
+//  a disk its format can't store. It can also be a copy written before the
+//  close, with the question about the changed file on screen or yet to open.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DiskFlusher::FlushAllForClose (bool isCopyAllowed, std::vector<UnsavedDiskReport> & outDisks)
+{
+    FlushMoment  moment = isCopyAllowed ? FlushMoment::ClosingWithCopies : FlushMoment::ClosingInPlace;
+
+
+
+    for (int slot = 0; slot < DiskBayTable::kSlotCount; slot++)
+    {
+        for (int drive = 0; drive < DiskBayTable::kDriveCount; drive++)
+        {
+            Entry                    & entry   = m_bays.GetBay (slot, drive);
+            const MountedImageState  & state   = entry.sharedState;
+            UnsavedDiskReport          report  { entry.path, std::string() };
+            HRESULT                    hr      = FlushEntry (entry, moment);
+            bool                       hasCopy = state.IsCopyUnreported() || (state.IsAskOutstanding() && state.IsPreservedWritten());
+
+
+
+            if (SUCCEEDED (hr) && entry.path != report.path)
+            {
+                report.copyPath = entry.path;
+            }
+            else if (SUCCEEDED (hr) && hasCopy)
+            {
+                report.copyPath = state.GetPreservedPath();
+            }
+            else if (FAILED (hr) && IsRecoveryCurrent (entry))
+            {
+                report.copyPath = state.GetRecoveryPath();
+            }
+
+            if (FAILED (hr) || report.IsSaved())
+            {
+                outDisks.push_back (report);
+            }
+        }
+    }
 }
 
 

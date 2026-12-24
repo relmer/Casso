@@ -25,8 +25,8 @@ using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 //  RealPascalCpmDiskTests
 //
 //  Disk images from the owner's collection, which aren't in the repository
-//  because their software isn't ours to distribute. Each test skips, with a message, on a
-//  machine without the file. They read the images and never write them.
+//  because their software isn't ours to distribute. A missing image is a
+//  failure. The tests read the images and never write them.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -34,26 +34,25 @@ TEST_CLASS (RealPascalCpmDiskTests)
 {
 public:
 
-    static bool  TryLoad (const char * name, std::vector<Byte> & outSectors)
+    static std::vector<Byte>  RequireDisk (const char * name)
     {
-        char                      profile[MAX_PATH] = {};
-        DWORD                     length            = GetEnvironmentVariableA ("USERPROFILE", profile, MAX_PATH);
-        std::filesystem::path     path              = std::filesystem::path (std::string (profile, length)) / "Downloads" / "Casso Full Send" / name;
-        std::ifstream             file (path, std::ios::binary);
-        std::vector<Byte>         bytes;
-        SectorDecodeReport        report;
+        char                   profile[MAX_PATH] = {};
+        DWORD                  length            = GetEnvironmentVariableA ("USERPROFILE", profile, MAX_PATH);
+        std::filesystem::path  path              = std::filesystem::path (std::string (profile, length)) / "Downloads" / "Casso Full Send" / name;
+        std::ifstream          file (path, std::ios::binary);
+        std::vector<Byte>      bytes;
+        std::vector<Byte>      sectors;
+        SectorDecodeReport     report;
 
-        if (!file.is_open())
-        {
-            Logger::WriteMessage (std::format ("SKIPPED: {} is not on this machine\n", name).c_str());
-            return false;
-        }
+
+
+        Assert::IsTrue (file.is_open(), (path.wstring() + L" is missing. This test needs the owner's copy of the disk.").c_str());
 
         bytes.assign (std::istreambuf_iterator<char> (file), std::istreambuf_iterator<char>());
 
-        AssertSucceeded (VolumeImage::Load (bytes, name, outSectors, report));
+        AssertSucceeded (VolumeImage::Load (bytes, name, sectors, report));
 
-        return true;
+        return sectors;
     }
 
 
@@ -68,10 +67,7 @@ public:
         std::string        text;
         size_t             allBlocks = 0;
 
-        if (!TryLoad ("0006 APPLE0.dsk", sectors))
-        {
-            return;
-        }
+        sectors = RequireDisk ("0006 APPLE0.dsk");
 
         Assert::IsTrue (VolumeImage::DetectFilesystem (sectors) == VolumeKind::Pascal);
 
@@ -130,10 +126,7 @@ public:
         std::vector<std::string>  rows;
         TestMachine               machine ("Apple2e");
 
-        if (!TryLoad ("0006 APPLE0.dsk", sectors))
-        {
-            return;
-        }
+        sectors = RequireDisk ("0006 APPLE0.dsk");
 
         GuestSession::Mount (machine, sectors);
         GuestWait::RunUntilText (machine, "FILE SYSTEM.APPLE", GuestSession::kBootCycles, L"the loader's message");
@@ -172,10 +165,7 @@ public:
         SectorDecodeReport        report;
         TestMachine               machine ("Apple2e");
 
-        if (!TryLoad ("0006 APPLE0.dsk", real))
-        {
-            return;
-        }
+        real = RequireDisk ("0006 APPLE0.dsk");
 
         PascalVolume::WriteBlank ("SOURCE", 0, source);
 
@@ -318,10 +308,7 @@ public:
         FilePayload        test;
         FilePayload        data;
 
-        if (!TryLoad ("0005.dsk", sectors))
-        {
-            return;
-        }
+        sectors = RequireDisk ("0005.dsk");
 
         Assert::IsTrue (VolumeImage::DetectFilesystem (sectors) == VolumeKind::Cpm);
 
@@ -364,10 +351,7 @@ public:
         FilePayload        system;
         std::string        text;
 
-        if (!TryLoad ("0007.dsk", sectors))
-        {
-            return;
-        }
+        sectors = RequireDisk ("0007.dsk");
 
         Assert::IsTrue (VolumeImage::DetectFilesystem (sectors) == VolumeKind::Cpm);
 

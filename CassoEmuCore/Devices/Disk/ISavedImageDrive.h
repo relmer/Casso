@@ -22,6 +22,8 @@ struct SavedImage;
 //  File doesn't include a disk in memory. Writes includes one that the guest
 //  wrote to since it was last on a file. Whole includes every one.
 //
+//  InPlace never writes a new file, and fails for a disk that would need one.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 enum class ImageFlush
@@ -29,6 +31,7 @@ enum class ImageFlush
     File,
     Writes,
     Whole,
+    InPlace,
 };
 
 

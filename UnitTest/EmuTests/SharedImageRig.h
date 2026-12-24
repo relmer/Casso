@@ -96,6 +96,9 @@ public:
     //  want of somewhere to put the other one.
     bool                                           refusePreserve = false;
 
+    //  Makes every write to the mounted file fail, as a full disk does.
+    bool                                           refuseOriginal = false;
+
     //  Makes the ask sink report that the question never reached anywhere
     //  it could be answered -- what the shell returns when it has no
     //  window yet, or when the post fails.

@@ -36,6 +36,7 @@ enum class ReceivingDriveKind;
 struct ImageClass;
 struct ReceivingDrive;
 class DxuiHwndSource;
+class DxuiInfoBar;
 class MachineBuilder;
 class MachineManager;
 class WindowCommandManager;
@@ -326,6 +327,9 @@ public:
     // new power-on.
     static constexpr const char  * kDiscardHistoryPayload = "discardhistory";
 
+    //  The longest wait for the disk saves of a debugger client's command.
+    static constexpr DWORD  kUnattendedIoTimeoutMs = 30000;
+
     static DialogDefinition  MakeHistoryWarningDialog (HistoryWarning reason, const std::wstring & line, std::shared_ptr<IDialogBodyExtra> timeline = nullptr);
 
     // The warning's line for each action, with each machine's display name, such
@@ -378,6 +382,15 @@ private:
     //  True when no disk inspector window has unsaved changes, or the user
     //  confirms quitting for each one that has them.
     bool               ConfirmInspectorDiscard (std::function<void()> afterSave);
+
+    // Whether a disk inspector has edits that aren't saved. The first is for
+    // the UI thread; the second is for any other thread.
+    bool               HasInspectorEdits       () const;
+    bool               QueryInspectorEdits     () const;
+
+    // The disk saves before a debugger client closes Casso, and whether the
+    // close goes ahead.
+    ExitOutcome        SaveBeforeClientClose   (UnsavedDisksChoice choice);
 
     //  Open the disk inspector on a drive's disk, in the foreground only
     //  when `activate`; save the windows' state for the next launch; at
@@ -842,6 +855,13 @@ private:
     void  UpdateChromeFocusVisuals ();
     bool  HandleChromeFocusKey     (WPARAM vk);
 
+    // The infobar at a ring index, or null for an index of anything else. Tab
+    // passes over one that is hidden or has no button.
+    DxuiInfoBar *  GetInfobarAtFocusIndex (int index) const;
+    void           StepChromeFocus        (int dir);
+    bool           TryInfobarFocusKey     (WPARAM vk);
+    void           DropHiddenInfobarFocus ();
+
     // The chrome state a keydown's owner is decided over, and the hand-off to
     // whichever part of the chrome that owner names. Keeping the decision in
     // ShellKeyRouting is what lets OnChar suppress exactly what OnKeyDown
@@ -1070,9 +1090,15 @@ protected:
     // replaces the disk inspector's unsaved-changes confirmation. The function
     // returns whether the close goes ahead, and may call afterSave first, as
     // a Save in the confirmation does.
-    void  RequestExitForTest (std::optional<SavedStateChoice> choice);
+    ExitOutcome  RequestExitForTest (const ExitRequest & request);
 
     std::function<bool (std::function<void()> afterSave)>  m_inspectorDiscardFn;
+
+    // Whether a command for the CPU thread is queued.
+    bool         HasPendingCommandsForTest () { return m_cpuManager.HasPendingCommands(); }
+
+    // Replaces the test for unsaved edits in a disk inspector.
+    std::function<bool ()>                                 m_inspectorEditsFn;
 
 private:
 
@@ -1144,6 +1170,14 @@ private:
     std::atomic<bool>              m_isAutoStateReplaceApproved { false };
     std::atomic<SavedStateChoice>  m_savedStateChoice           { SavedStateChoice::Ask };
     PendingExitChoice              m_exitChoice;
+
+    // The choice of the debugger client that is closing Casso. While it is
+    // set, no dialog or box about a disk opens.
+    std::optional<UnsavedDisksChoice>  m_clientClose;
+
+    // CPU thread: the command running came from a debugger client, so what it
+    // reports goes to an infobar.
+    std::atomic<bool>              m_isUnattended               { false };
     bool                           m_isLoadingStateSwitch       = false;
     std::filesystem::path          m_stateFolder;
     ExitReport                     m_exitReport;
