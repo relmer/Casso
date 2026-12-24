@@ -62,6 +62,9 @@ public:
         std::vector<std::string>                      images;
         std::vector<std::thread>                      boots;
 
+        //  Called on the session's thread, set before the operation is queued.
+        std::function<void (const LinkOperation &)>   onProgress;
+
         ~Sink()
         {
             for (std::thread & boot : boots)
@@ -120,8 +123,12 @@ public:
             changed.notify_all();
         }
 
-        void  OnProgress (const std::shared_ptr<LinkOperation> &) override
+        void  OnProgress (const std::shared_ptr<LinkOperation> & operation) override
         {
+            if (onProgress)
+            {
+                onProgress (*operation);
+            }
         }
 
         void  OnDone (const std::shared_ptr<LinkOperation> & operation) override
@@ -205,6 +212,20 @@ public:
         {
             Assert::IsTrue (sink.WaitForDone (operation), L"the operation finishes");
             return operation;
+        }
+
+        //  Cancels the next operation once, on the session's thread between two
+        //  requests, at its first progress report past `percent`.
+        void  CancelPast (int percent)
+        {
+            sink.onProgress = [this, percent, isCanceled = false] (const LinkOperation & operation) mutable
+            {
+                if (!isCanceled && operation.progress > percent)
+                {
+                    isCanceled = true;
+                    session->Cancel();
+                }
+            };
         }
 
         std::vector<Byte>  Drive (int drive)
@@ -2547,6 +2568,117 @@ public:
 
         Assert::IsTrue (read->state == LinkOperationState::Canceled);
         Assert::IsTrue (rig.fileIo.files.find ("canceled.dsk") == rig.fileIo.files.end());
+    }
+
+
+
+
+    //  No request is in progress at the Cancel, so no reply from the Apple ends
+    //  the read.
+    TEST_METHOD (ReadDisk_CanceledBetweenTracks_WritesNoFile_AndTheNextReadRuns)
+    {
+        for (bool hasStreamRules : { false, true })
+        {
+            Rig  rig;
+
+            if (hasStreamRules)
+            {
+                rig.UseStreamRules();
+            }
+
+            rig.Start();
+            Assert::IsTrue (rig.sink.WaitForState (LinkState::Ready));
+            rig.CancelPast (0);
+
+            auto  read = rig.Finish (rig.session->ReadDisk (1, "canceled.dsk", false));
+            auto  next = rig.Finish (rig.session->ReadDisk (1, "whole.dsk", false));
+
+            Assert::IsTrue (read->state == LinkOperationState::Canceled, L"the read is canceled");
+            Assert::IsTrue (rig.fileIo.files.find ("canceled.dsk") == rig.fileIo.files.end());
+            Assert::IsTrue (next->state == LinkOperationState::Done, L"the next read is not");
+        }
+    }
+
+
+
+
+    TEST_METHOD (WriteDisk_CanceledBetweenTracks_WritesNoMoreTracks)
+    {
+        for (bool hasStreamRules : { false, true })
+        {
+            Rig                rig;
+            std::vector<Byte>  image = BuildProDos();
+            std::vector<Byte>  drive;
+
+            if (hasStreamRules)
+            {
+                rig.UseStreamRules();
+            }
+
+            std::fill (image.begin(), image.end(), (Byte) 0x5A);
+            rig.fileIo.files["new.dsk"] = image;
+            rig.Start();
+            Assert::IsTrue (rig.sink.WaitForState (LinkState::Ready));
+            rig.CancelPast (0);
+
+            auto  write = rig.Finish (rig.session->WriteDisk (1, "new.dsk"));
+
+            drive = rig.Drive (1);
+            Assert::IsTrue (write->state == LinkOperationState::Canceled, L"the write is canceled");
+            Assert::IsTrue (drive.front() == 0x5A, L"the first track is written");
+            Assert::IsTrue (drive.back() != 0x5A, L"the last track is not");
+        }
+    }
+
+
+
+
+    //  Canceled as it starts, before its first request.
+    TEST_METHOD (AFileOperation_CanceledBeforeItsFirstRequest_EndsCanceled)
+    {
+        Rig                rig;
+        std::vector<Byte>  before;
+
+        rig.Start();
+        Assert::IsTrue (rig.sink.WaitForState (LinkState::Ready));
+        before = rig.Drive (1);
+
+        rig.CancelPast (-1);
+        Assert::IsTrue (rig.Finish (rig.session->ReadFile (1, FilePath::Parse ("HELLO")))->state == LinkOperationState::Canceled, L"the read");
+
+        rig.CancelPast (-1);
+        Assert::IsTrue (rig.Finish (rig.session->WriteFile (1, FilePath::Parse ("NEW"), Binary (Dos33Volume::kTypeBinary, 600, 9)))->state == LinkOperationState::Canceled, L"the write");
+        Assert::IsTrue (rig.Drive (1) == before, L"nothing is written");
+    }
+
+
+
+
+    TEST_METHOD (FullSend_CanceledBeforeItsFirstRequest_EndsTheSession)
+    {
+        Rig  rig;
+
+        rig.Start();
+        Assert::IsTrue (rig.sink.WaitForState (LinkState::Ready));
+        rig.CancelPast (-1);
+
+        auto  send = rig.Finish (rig.session->FullSend ("C:\\Box", "", ""));
+
+        Assert::IsTrue (send->state == LinkOperationState::Canceled);
+    }
+
+
+
+
+    TEST_METHOD (Cancel_WithNoOperation_LeavesTheNextOneAlone)
+    {
+        Rig  rig;
+
+        rig.Start();
+        Assert::IsTrue (rig.sink.WaitForState (LinkState::Ready));
+        rig.session->Cancel();
+
+        Assert::IsTrue (rig.Finish (rig.session->ReadFile (1, FilePath::Parse ("HELLO")))->state == LinkOperationState::Done);
     }
 
 

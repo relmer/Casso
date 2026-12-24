@@ -260,6 +260,7 @@ private:
     void  SetState               (LinkState state);
 
     HRESULT  Execute       (LinkOperation & operation);
+    HRESULT  CheckCanceled () const;
     void     ArmNextFault  ();
     HRESULT  Revalidate    (int drive);
     HRESULT  CheckCatalog  (int drive);

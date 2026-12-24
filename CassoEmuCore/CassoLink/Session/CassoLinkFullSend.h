@@ -21,8 +21,7 @@ class CassoLinkSession;
 //  CassoLinkFullSend
 //
 //  A Full Send as one operation on the session's thread: FullSendSession over
-//  the link. A flag here has Cancel between requests, as the host clears its
-//  flag when its next request starts.
+//  the link.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -31,8 +30,7 @@ class CassoLinkFullSend : public IFullSendLink
 public:
     explicit CassoLinkFullSend (CassoLinkSession & session);
 
-    HRESULT  Run           (LinkOperation & operation);
-    void     RequestCancel () { m_canceled = true; }
+    HRESULT  Run (LinkOperation & operation);
 
     bool                        HasDrive         (int drive) override;
     std::vector<FullSendDrive>  GetBlockDrives   () override;
@@ -99,7 +97,6 @@ private:
 
     CassoLinkSession   & m_session;
     LinkOperation      * m_operation = nullptr;
-    std::atomic<bool>    m_canceled  { false };
     bool                 m_verifying = false;
     bool                 m_measuring = false;
     bool                 m_barFull   = false;   // the next request draws the drive's bar full

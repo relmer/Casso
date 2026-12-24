@@ -47,6 +47,7 @@ public:
     using Wizard  = CassoLinkWizardRig;
 
     static constexpr uint64_t         kReadyMs     = 4 * 60 * 1000;
+    static constexpr uint64_t         kModemMs     = 35 * 1000;   // the link is Ready at about 25 s, or 57 s after a wait of 30 s for a missed load's reply
     static constexpr uint64_t         kWriteMs     = 10 * 60 * 1000;
     static constexpr uint64_t         kAnnounceMs  = 60 * 1000;
     static constexpr int              kOtherPort   = 1;
@@ -81,9 +82,9 @@ public:
 
     //  The session started with the checklist's settings on a machine turned
     //  on with the disk in, and the link at Ready.
-    static void  AssertDiskEndsReady (VirtualTimeRig & rig)
+    static void  AssertDiskEndsReady (VirtualTimeRig & rig, uint64_t limitMs = kReadyMs)
     {
-        rig.StartSession (false, kReadyMs);
+        rig.StartSession (false, limitMs);
         Wizard::AssertThat (rig, rig.isReady, "the disk's link is Ready");
     }
 
@@ -176,7 +177,9 @@ public:
     //  The saved disk of a Wi-Fi modem: its program dials the PC once booted,
     //  and the session listening for the modem is Ready. The program dials on
     //  the card in the highest slot, so a //e has only one. A //c's port 1 has a
-    //  line too, and nothing goes out on it.
+    //  line too, and nothing goes out on it. The first load can be missed, as
+    //  the shim sends a second Ready, and is started again in time for
+    //  kModemMs.
     static void  RunModemDisk (AppleModel model, const char * machineId)
     {
         LinkWizardChecklist                   checklist = Wizard::MakeModemChecklist (model);
@@ -201,7 +204,7 @@ public:
 
         Assert::IsTrue (settings.transport == LinkTransport::WifiModem, L"MakeSettings returns a Wi-Fi modem connection");
         rig.BootDisk (MakeSavedDisk (checklist, settings, LinkDiskChoices::Size::Disk525));
-        AssertDiskEndsReady (rig);
+        AssertDiskEndsReady (rig, kModemMs);
 
         Assert::AreEqual (std::string (kDial), rig.modem.dialed, L"the disk's program dials the PC");
         Assert::AreEqual<uint16_t> (CassoLinkSettings::kModemPort, rig.streams.listenPort, L"the session listens on the port the disk's program dials");

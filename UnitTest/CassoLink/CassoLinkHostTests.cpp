@@ -1791,6 +1791,87 @@ public:
 
 
 
+    //  The shim on a ScriptedApple with a second Ready, in reply to a Hello that
+    //  crossed its first one. With isLoadMissed, the Load program and page
+    //  sent as that Ready goes out are lost, as on a 6551, whose buffer is one
+    //  byte. Without it they are taken, as from a network card's buffer.
+    struct ShimWithASecondReady
+    {
+        static constexpr uint64_t  kSecondReadyMs = 20;
+        static constexpr uint64_t  kPageMs        = 2500;   // a page at 1,200 baud, and its CRC
+
+        ScriptedApple      & apple;
+        bool                 isLoadMissed = false;
+        bool                 isLoading    = false;
+        size_t               pages        = 0;
+        std::vector<Byte>    loaded;
+
+        ShimWithASecondReady (ScriptedApple & onApple, bool withLoadMissed)
+            : apple        (onApple),
+              isLoadMissed (withLoadMissed)
+        {
+            apple.isPlain  = true;
+            apple.onPacket = [this] (const CassoLinkPacket & packet) { Take (packet); };
+            apple.SendReadyFrom (0);
+            apple.SendReadyFrom (0, kSecondReadyMs);
+        }
+
+        void  Take (const CassoLinkPacket & packet)
+        {
+            if (packet.command == CassoLinkCodec::kLoadProgram)
+            {
+                isLoading    = !isLoadMissed;
+                isLoadMissed = false;
+                pages        = packet.payload[0];
+            }
+            else if (packet.command == CassoLinkCodec::kSectorData && isLoading)
+            {
+                apple.SendByte (CassoLinkCodec::kAck, loaded.empty() ? kPageMs : 1);
+                loaded.insert (loaded.end(), packet.payload.begin() + 2, packet.payload.begin() + 2 + 256);
+
+                if (loaded.size() == pages * 256)
+                {
+                    apple.isPlain = false;
+                    apple.SendReady (loaded.size() == 256 ? kPageMs + 1 : 2);
+                }
+            }
+        }
+    };
+
+    //  The program's load through a ShimWithASecondReady, and how many times
+    //  it is started.
+    static void  RunLoadWithASecondReady (bool isLoadMissed, size_t loads)
+    {
+        static constexpr uint64_t  kLimitMs = 10 * 1000;
+
+        ScriptedLine          line;
+        ShimWithASecondReady  shim    (*line.apple, isLoadMissed);
+        std::vector<Byte>     program;
+        std::string           errors;
+
+
+
+        AssertSucceeded (LinkProgram::AssembleProgram (program, errors));
+        AssertSucceeded (line.host->ServeOne (1000));
+
+        shim.loaded.resize (program.size());
+        Assert::IsTrue (shim.loaded == program, L"the program is loaded");
+        Assert::AreEqual (loads, line.apple->GetPackets (CassoLinkCodec::kLoadProgram).size(), L"the loads started");
+        Assert::IsTrue (line.apple->GetTickMs() - ScriptedApple::kStartMs < kLimitMs, L"the load takes less than ten seconds");
+    }
+
+    TEST_METHOD (ALoadMissedDuringTheShimsSecondReady_IsStartedAgain)
+    {
+        RunLoadWithASecondReady (true, 2);
+    }
+
+    TEST_METHOD (ALoadTakenAfterTheShimsSecondReady_IsNotStartedAgain)
+    {
+        RunLoadWithASecondReady (false, 1);
+    }
+
+
+
     //  A program from before the stream rules, whose Ready is on a timer, is
     //  replaced. No heartbeat, resync, or escaped packet is sent before the
     //  new program's Ready, and the request after it is sent once.

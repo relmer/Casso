@@ -230,6 +230,9 @@ Entries before versioning was introduced use dates only.
   in the Full Send window's activity.
 - Fix boot results that were set on a renamed image when a new image was saved
   with its old name.
+- Fix a pause of about 30 seconds when a link through a Wi-Fi modem first
+  loads its program.
+- Fix Cancel sometimes being ignored while CassoLink reads or writes a disk.
 
 #### CassoCli
 

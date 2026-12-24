@@ -8,23 +8,19 @@
 #include "MachineTime.h"
 #include "TestMachine.h"
 #include "TextScreenScraper.h"
-#include "CassoExplorer/Actions/ActionsLinkDisk.h"
 #include "CassoExplorer/Model/CassoLinkShimBuilder.h"
 #include "CassoExplorer/Model/LinkBootstrapChoices.h"
 #include "CassoExplorer/Model/LinkWizardChecklist.h"
 #include "CassoExplorer/Model/LinkWizardRoutes.h"
 #include "CassoLink/CassoLinkSession.h"
 #include "CassoLink/EmulatedCassetteAudio.h"
-#include "CassoLink/HayesModem.h"
 #include "CassoLink/InMemoryCassoLinkFolder.h"
 #include "CassoLink/LinkAudioBootstrap.h"
-#include "CassoLink/LinkProgram.h"
 #include "CassoLink/SteppedByteStream.h"
 #include "CassoLink/Audio/DualCassetteByteStream.h"
 #include "Core/MachineConfig.h"
 #include "Core/PathResolver.h"
 #include "Core/TextEncoding.h"
-#include "Devices/Disk/DiskImageStore.h"
 #include "Machines/Apple2/Common/SuperSerialCard.h"
 #include "Seams/IByteStreamFactory.h"
 #include "Seams/InProcessByteStream.h"
@@ -40,8 +36,8 @@ using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 //  CassoLinkWizardSetupTests
 //
 //  The CassoLink wizard's one-time setup under Apple's DOS 3.3 and over an
-//  audio cable, and its Wi-Fi modem disks, against emulated Apples, from a
-//  checklist checked as a user checks it. The other setups and disks are in
+//  audio cable, against emulated Apples, from a checklist checked as a user
+//  checks it. The other setups, and the disks, are in
 //  CassoLinkWizardSetupMachineTests and CassoLinkWizardDiskMachineTests.
 //
 //  The PC's settings come from LinkWizardRoutes::MakeSettings, the bootstrap
@@ -51,14 +47,8 @@ using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 //  is typed into the guest as the step's text instructs, and the step with
 //  no command and the text Choose Bootstrap starts the bootstrap.
 //
-//  A saved disk is built as the Save page's SaveLinkDiskImage builds it,
-//  booted in the closest emulated hardware, and the session started with
-//  the checklist's settings.
-//
 //  The machine runs on the session's thread, through the stream the
-//  session reads, so nothing depends on the PC's clock. A Wi-Fi modem is
-//  emulated by the test on the Apple's serial line: each command byte is
-//  echoed, CONNECT is sent after ATDT, and then bytes pass through.
+//  session reads, so nothing depends on the PC's clock.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -70,15 +60,10 @@ public:
     static constexpr uint64_t         kKeyCycles       = 100'000;
     static constexpr uint64_t         kStrobeCycles    = 2'000'000;
     static constexpr uint64_t         kResetCycles     = 3 * kClockHz;
-    static constexpr uint64_t         kConnectSteps    = 30 * kClockHz / SteppedByteStream::kStepCycles;
     static constexpr DWORD            kBootstrapMs     = 10 * 60 * 1000;
     static constexpr DWORD            kReadyMs         = 4 * 60 * 1000;
-    static constexpr int              kDiskSlot        = 6;
-    static constexpr int              kModemIicPort    = 2;
-    static constexpr int              kOtherIicPort    = 1;
     static constexpr size_t           kLatest          = 32;
     static constexpr const char *     kComPort         = "COM9";
-    static constexpr const wchar_t *  kFile140         = L"casso-link.dsk";
     static constexpr Byte             kCtrlA           = 0x01;
     static constexpr Byte             kReturn          = 0x0D;
 
@@ -187,15 +172,13 @@ public:
     };
 
 
-    //  The PC's COM port, sound devices, and TCP listener: the machine's serial
-    //  line, its cassette ports, and the modem's line once it connects. Its
-    //  time is the machine's.
+    //  The PC's COM port and sound devices: the machine's serial line and its
+    //  cassette ports. Its time is the machine's.
     struct Factory : IByteStreamFactory
     {
         TestMachine                         * machine    = nullptr;
         LineLog                               log;
         std::shared_ptr<SteppedByteStream>    serial;
-        HayesModem                          * modem      = nullptr;
 
 
         std::unique_ptr<IByteStream>  Wrap (std::shared_ptr<IByteStream> inner)
@@ -243,26 +226,7 @@ public:
             MachineTime::RunIdle (*machine, lock, stop, ms, isReady);
         }
 
-        //  The connection from the modem once it connects, as a listening
-        //  socket returns one.
-        HRESULT  ListenTcp (uint16_t, LinkTransport, std::unique_ptr<IByteStream> & outStream) override
-        {
-            if (modem == nullptr)
-            {
-                return E_NOTIMPL;
-            }
-
-            modem->RunUntilConnected ([this] () { machine->RunCycles (SteppedByteStream::kStepCycles); }, kConnectSteps);
-
-            if (!modem->isConnected)
-            {
-                return HRESULT_FROM_WIN32 (ERROR_TIMEOUT);
-            }
-
-            outStream = Wrap (std::make_shared<SteppedByteStream> (*machine, modem->line));
-            return S_OK;
-        }
-
+        HRESULT  ListenTcp  (uint16_t, LinkTransport, std::unique_ptr<IByteStream> &) override              { return E_NOTIMPL; }
         HRESULT  ConnectTcp (const std::string &, uint16_t, std::unique_ptr<IByteStream> &) override { return E_NOTIMPL; }
     };
 
@@ -303,24 +267,13 @@ public:
     }
 
 
-    //  The model's machine with its video timed: an enhanced //e with the card
-    //  in slot 2, or a //c as it ships.
-    static std::unique_ptr<TestMachine>  MakeMachine (AppleModel model)
+    //  An enhanced //e with the card in slot 2 and its video timed.
+    static std::unique_ptr<TestMachine>  MakeMachine()
     {
-        std::unique_ptr<TestMachine>  machine;
-        std::filesystem::path         firmware;
+        std::filesystem::path  firmware = RequireSscFirmware();
+        auto                   machine  = std::make_unique<TestMachine> ("Apple2eEnhanced", [firmware] (MachineConfig & config) { PlaceCard (config, LinkWizardChecklist::kDefaultSscSlot, firmware); });
 
 
-
-        if (model == AppleModel::AppleIIc)
-        {
-            machine = std::make_unique<TestMachine> ("Apple2c");
-        }
-        else
-        {
-            firmware = RequireSscFirmware();
-            machine  = std::make_unique<TestMachine> ("Apple2eEnhanced", [firmware] (MachineConfig & config) { PlaceCard (config, LinkWizardChecklist::kDefaultSscSlot, firmware); });
-        }
 
         machine->SetVideoTiming (std::make_unique<VideoTiming>());
         machine->GetCpu()->SetVideoTiming (machine->GetVideoTiming());
@@ -379,23 +332,6 @@ public:
         checklist.model              = AppleModel::AppleIIe;
         checklist.hasSuperSerialCard = true;
         checklist.hasNullModemCable  = true;
-        checklist.hasBlank525        = true;
-
-        LinkWizardRoutes::ApplyModel (checklist);
-        return checklist;
-    }
-
-
-    //  The checklist of a Wi-Fi modem on a //e's card in slot 2 or a //c.
-    static LinkWizardChecklist  MakeModemChecklist (AppleModel model)
-    {
-        LinkWizardChecklist  checklist;
-
-
-
-        checklist.model              = model;
-        checklist.hasSuperSerialCard = model != AppleModel::AppleIIc;
-        checklist.hasWifiModem       = true;
         checklist.hasBlank525        = true;
 
         LinkWizardRoutes::ApplyModel (checklist);
@@ -589,28 +525,6 @@ public:
     }
 
 
-    //  The session started with `settings` on a booted saved disk, and the
-    //  link at Ready.
-    static void  AssertStartReachesReady (TestMachine & machine, Factory & factory, const CassoLinkSettings & settings)
-    {
-        InMemoryCassoLinkFolder            folder;
-        FakeDiskFileIo                     fileIo;
-        EmulatorLink::Sink                 sink;
-        std::unique_ptr<CassoLinkSession>  session;
-        bool                               isReady = false;
-
-
-
-        session = std::make_unique<CassoLinkSession> (factory, folder, fileIo, sink);
-        AssertSucceeded (session->Start (settings));
-
-        isReady = sink.WaitForState (LinkState::Ready, kReadyMs);
-        session.reset();
-
-        Assert::IsTrue (isReady, Widen (std::format ("the saved disk's link is Ready: {} {}", GetScreen (machine), factory.log.Format())).c_str());
-    }
-
-
     //  The one-time setup over a serial cable, with IN#2 typed at the prompt of
     //  Apple's DOS 3.3, booted from its master, then the bootstrap, to Ready.
     //  CassoLinkWizardSetupMachineTests has the other models, slots, and ports,
@@ -621,7 +535,7 @@ public:
         LinkWizardConnectionFields             fields    = MakeFields();
         CassoLinkSettings                      settings  = LinkWizardRoutes::MakeSettings (checklist, fields);
         std::vector<LinkBootstrapSteps::Step>  steps     = GetWizardSteps (checklist, fields);
-        std::unique_ptr<TestMachine>           machine   = MakeMachine (AppleModel::AppleIIe);
+        std::unique_ptr<TestMachine>           machine   = MakeMachine();
         std::shared_ptr<InProcessByteStream>   machineEnd;
         std::shared_ptr<InProcessByteStream>   pcEnd;
         Factory                                factory;
@@ -691,90 +605,5 @@ public:
     TEST_METHOD (OnDemand_TheAudioSetup_EndsReady_OnAnApple2Plus)
     {
         RunAudioSetup (AppleModel::AppleII);
-    }
-
-
-    //  The disk the Save page saves for the checklist, as
-    //  ActionsLinkDisk::SaveLinkDiskImage builds it from MakeSettings, in
-    //  the file type of a .dsk file name.
-    static std::vector<Byte>  MakeSavedDisk (const LinkWizardChecklist & checklist, const LinkWizardConnectionFields & fields)
-    {
-        LinkDiskChoices::Kind         kind    = LinkWizardRoutes::GetDiskKind (checklist);
-        LinkShimOptions               options = CassoLinkShimBuilder::MakeShimOptions (CassoLinkShimBuilder::GetPcName(), LinkWizardRoutes::MakeSettings (checklist, fields));
-        std::vector<Byte>             disk;
-        std::vector<Byte>             file;
-        std::vector<LinkWizardRoute>  routes  = LinkWizardRoutes::GetRoutes (checklist);
-
-
-
-        Assert::IsTrue (std::find (routes.begin(), routes.end(), LinkWizardRoute::SaveToDevice) != routes.end(), L"the checklist allows the saved disk's route");
-        Assert::IsTrue (LinkWizardRoutes::GetDiskSize (checklist, LinkWizardRoute::SaveToDevice) == LinkDiskChoices::Size::Disk525, L"a 140K disk");
-        Assert::IsTrue (kind == LinkDiskChoices::Kind::AppleIIBoot, L"the Apple II boot disk");
-
-        AssertSucceeded (LinkProgram::BuildUniversalBootDisk (options, disk));
-        AssertSucceeded (ActionsLinkDisk::WrapLinkDisk (disk, kFile140, file));
-        return file;
-    }
-
-
-    //  The saved disk of a Wi-Fi modem: booted, it dials by itself, the test
-    //  acts as the modem on the dial port, and the session listening for
-    //  the modem is Ready. On a //c, port 1 has a line too, and
-    //  nothing goes out on it.
-    static void  RunModemDisk (AppleModel model)
-    {
-        LinkWizardChecklist                   checklist = MakeModemChecklist (model);
-        LinkWizardConnectionFields            fields    = MakeFields();
-        CassoLinkSettings                     settings;
-        std::vector<Byte>                     disk;
-        std::unique_ptr<TestMachine>          machine   = MakeMachine (model);
-        std::shared_ptr<InProcessByteStream>  machineEnd;
-        std::shared_ptr<InProcessByteStream>  port1End;
-        std::shared_ptr<InProcessByteStream>  port1Line;
-        HayesModem                            modem;
-        Factory                               factory;
-        bool                                  isIIc     = model == AppleModel::AppleIIc;
-
-
-
-        checklist.hasFloppyEmulator = true;
-        settings = LinkWizardRoutes::MakeSettings (checklist, fields);
-        disk     = MakeSavedDisk (checklist, fields);
-
-        InProcessByteStream::CreatePair (machineEnd, modem.line);
-        AssertSucceeded (machine->AttachSerialStream (isIIc ? kModemIicPort : LinkWizardChecklist::kDefaultSscSlot, machineEnd));
-
-        if (isIIc)
-        {
-            InProcessByteStream::CreatePair (port1End, port1Line);
-            AssertSucceeded (machine->AttachSerialStream (kOtherIicPort, port1End));
-        }
-
-        AssertSucceeded (machine->GetDiskStore().MountFromBytes (kDiskSlot, 0, "", DiskFormat::Dsk, disk));
-        machine->PowerCycle();
-
-        factory.machine = machine.get();
-        factory.modem   = &modem;
-        AssertStartReachesReady (*machine, factory, settings);
-
-        Logger::WriteMessage (("bytes the modem received: " + modem.received + "\n").c_str());
-        Assert::AreEqual (CassoLinkShimBuilder::MakeDialCommand (CassoLinkShimBuilder::GetPcName(), settings), modem.dialed, L"the disk's program dials the PC");
-
-        if (isIIc)
-        {
-            Assert::AreEqual<size_t> (0, port1Line->GetReadableCount(), L"nothing goes out on port 1");
-        }
-    }
-
-
-    TEST_METHOD (TheModemDisk_DialsAndEndsReady_OnAnApple2eWithACard)
-    {
-        RunModemDisk (AppleModel::AppleIIe);
-    }
-
-
-    TEST_METHOD (TheModemDisk_DialsOnPort2AndEndsReady_OnAnApple2c)
-    {
-        RunModemDisk (AppleModel::AppleIIc);
     }
 };

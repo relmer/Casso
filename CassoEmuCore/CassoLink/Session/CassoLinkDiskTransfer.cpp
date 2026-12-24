@@ -406,6 +406,9 @@ HRESULT CassoLinkDiskTransfer::ReadWholeDisk (LinkOperation & operation)
         m_session.Report (operation, track * 100 / NibbleFormat::kTrackCount);
         m_session.m_host->SetProgress ((Byte) (track * 100 / NibbleFormat::kTrackCount), (Byte) ((track + 1) * 100 / NibbleFormat::kTrackCount));
 
+        hr = m_session.CheckCanceled();
+        CHR (hr);
+
         if (IsMeasured (format))
         {
             hr = MeasureTrack (operation.drive, track, measures);
@@ -425,6 +428,9 @@ HRESULT CassoLinkDiskTransfer::ReadWholeDisk (LinkOperation & operation)
 
         NoteTrack (operation, track, operation.unreadable.size() - before, operation.marks.size() - marked);
     }
+
+    hr = m_session.CheckCanceled();
+    CHR (hr);
 
     if (operation.status != nullptr)
     {
@@ -1730,6 +1736,9 @@ HRESULT CassoLinkDiskTransfer::WriteWholeDisk (LinkOperation & operation)
         //  A verified write rewrites a track that doesn't read back, up to twice.
         for (int attempt = 0; attempt <= (operation.verifyWrites ? kWriteRetries : 0); attempt++)
         {
+            hr = m_session.CheckCanceled();
+            CHR (hr);
+
             hr = m_session.m_host->WriteTrack ((Byte) operation.drive, (Byte) track, volume, data, status, gap);
             CHR (hr);
 
@@ -1902,6 +1911,9 @@ HRESULT CassoLinkDiskTransfer::CompareWrittenDisk (LinkOperation & operation, co
 
         m_session.Report (operation, track * 100 / NibbleFormat::kTrackCount);
         m_session.m_host->SetProgress ((Byte) (track * 100 / NibbleFormat::kTrackCount), (Byte) ((track + 1) * 100 / NibbleFormat::kTrackCount));
+
+        hr = m_session.CheckCanceled();
+        CHR (hr);
 
         hr = m_session.m_host->ReadCrcs ((Byte) operation.drive, (Byte) track, physicals, crcs, read, status);
         CHR (hr);
@@ -2096,6 +2108,9 @@ HRESULT CassoLinkDiskTransfer::MeasureTrack (int drive, int track, std::vector<C
     CassoLinkStatus              status;
 
 
+
+    hr = m_session.CheckCanceled();
+    CHR (hr);
 
     hr = m_session.m_host->MeasureTrack ((Byte) drive, (Byte) track, measure, status);
     CHR (hr);

@@ -188,8 +188,9 @@ Error:
 //
 //  CassoLinkHost::LoadImage
 //
-//  The image loaded, and loaded again while the shim restarts in the first
-//  page with `restartOnReady`.
+//  The image loaded, and loaded again while LoadImageOnce sets `restart`.
+//  With `restartOnReady`, more Readies can be on their way, so the next load
+//  waits for the last. Without it, the line has been silent already.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -202,7 +203,7 @@ HRESULT CassoLinkHost::LoadImage (const std::vector<Byte> & image, bool restartO
 
     for (int start = 0; start == 0 || (restart && start <= kMaxResends); start++)
     {
-        if (restart)
+        if (restart && restartOnReady)
         {
             hr = AwaitQuietReady();
             CHR (hr);
@@ -287,11 +288,22 @@ Error:
 //  version 12 draws its screen again and sends Ready again, and doesn't read
 //  a Load program sent while it draws.
 //
+//  Without it, a Ready alone doesn't mean a missed load. The shim sends a
+//  second Ready for a Hello that crossed its first. A 6551 misses a load sent
+//  while the shim draws and sends that Ready, and a network card buffers it,
+//  so its ACK follows the Ready. Only a Ready with no ACK for kSilentMs after
+//  it sets `outRestart`. kSilentMs is longer than a page takes at 1,200 baud,
+//  the slowest speed.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 HRESULT CassoLinkHost::LoadImageOnce (const std::vector<Byte> & image, bool restartOnReady, bool & outRestart)
 {
-    HRESULT            hr      = S_OK;
+    static constexpr DWORD  kSilentMs = 3000;
+
+
+
+    HRESULT            hr       = S_OK;
     std::vector<Byte>  page (kSectorSize, 0);
     std::vector<Byte>  encoded;
     Byte               count[1] = {};
@@ -301,6 +313,7 @@ HRESULT CassoLinkHost::LoadImageOnce (const std::vector<Byte> & image, bool rest
     bool               filled   = false;
     bool               acked    = false;
     bool               running  = false;
+    bool               hasReady = false;
     CassoLinkPacket    stray;
 
 
@@ -330,7 +343,8 @@ HRESULT CassoLinkHost::LoadImageOnce (const std::vector<Byte> & image, bool rest
         hr = CassoLinkCodec::EncodeSectorData ((Byte) i, (Byte) i, page, encoded);
         CHR (hr);
 
-        acked = false;
+        acked    = false;
+        hasReady = false;
 
         for (int attempt = 0; attempt <= kMaxResends && !acked && !outRestart; attempt++)
         {
@@ -339,8 +353,16 @@ HRESULT CassoLinkHost::LoadImageOnce (const std::vector<Byte> & image, bool rest
 
             do
             {
-                hr = Fill (1, m_adtProServer.m_operationTimeoutMs, filled);
+                hr = Fill (1, hasReady ? std::min (kSilentMs, m_adtProServer.m_operationTimeoutMs) : m_adtProServer.m_operationTimeoutMs, filled);
                 CHR (hr);
+
+                outRestart = !filled && hasReady;
+
+                if (outRestart)
+                {
+                    continue;
+                }
+
                 CBREx (filled, HRESULT_FROM_WIN32 (ERROR_TIMEOUT));
 
                 reply = m_adtProServer.m_buffer[0];
@@ -359,6 +381,7 @@ HRESULT CassoLinkHost::LoadImageOnce (const std::vector<Byte> & image, bool rest
                     CHR (hr);
 
                     reply      = 0;
+                    hasReady   = hasReady || stray.command == CassoLinkCodec::kReady;
                     outRestart = restartOnReady && i == 0 && stray.command == CassoLinkCodec::kReady;
                 }
                 else if (!running)
