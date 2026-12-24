@@ -1,10 +1,10 @@
 #include "Pch.h"
 
 #include "CassoExplorer/WizardrySlotDialog.h"
+#include "CassoExplorer/CharacterPanel.h"
 #include "CassoExplorer/Model/IRosterWriteTarget.h"
 #include "CassoExplorer/Model/WizardryListKeys.h"
 #include "CassoExplorer/Window/ExplorerTextStyles.h"
-#include "CassoExplorer/WizardryCharacterDialog.h"
 #include "CassoExplorer/WizardrySlotCopyDialog.h"
 #include "CassoExplorer/WizardrySpellBookDialog.h"
 #include "FileTypes/WizardryRoster.h"
@@ -75,8 +75,8 @@ void WizardrySlotDialog::OnCreate()
     CreateControls();
     CreateRows();
 
-    m_body = CreateDialogContent<WizardryCharacterPanel>();
-    m_body->Init ({ &m_list, &m_header, &m_attributes, &m_condition, &m_pointsPart, &m_groupsPart, &m_actionsPart, nullptr });
+    m_body = CreateDialogContent<CharacterPanel>();
+    m_body->Init ({ &m_list, &m_header, &m_attributes, &m_condition, { &m_pointsPart, &m_groupsPart, &m_actionsPart } });
     m_body->SetOnChildPressed ([this] (IDxuiControl * child) { FocusControl (child); });
     m_body->SetIsItemRow      ([this] (int row) { return IsItemRow (row); });
     m_body->SetOnListKey      ([this] (WPARAM vk) { return OnListKey (vk); });
@@ -349,7 +349,7 @@ void WizardrySlotDialog::CreateControls()
     m_list.SetShowHeader          (false);
     m_list.SetAlwaysShowSelection (true);
     m_list.SetOutlineFocusedRow   (true);
-    m_list.SetRowBackground       (WizardryCharacterPanel::GetInsetColor (*m_theme));
+    m_list.SetRowBackground       (CharacterPanel::GetInsetColor (*m_theme));
     m_list.SetOnSelectionChanged  ([this] (int row) { OnListSelection (row); });
 }
 
@@ -377,7 +377,7 @@ void WizardrySlotDialog::CreateRows()
     std::vector<Field>  levels;
     std::vector<Field>  mage;
     std::vector<Field>  priest;
-    int                 buttonDip  = WizardryCharacterPanel::GetButtonWidthDip ({ &m_spellBook, &m_allItems, &m_heal, &m_copy, &m_free });
+    int                 buttonDip  = CharacterPanel::GetButtonWidthDip ({ &m_spellBook, &m_allItems, &m_heal, &m_copy, &m_free });
 
 
 
@@ -850,9 +850,9 @@ void WizardrySlotDialog::Relayout()
 
 bool WizardrySlotDialog::FitRows()
 {
-    WizardrySheetLayout::Heights  rows = WizardrySheetLayout::Fit ({ .equipped = WizardryCharacterPanel::GetTextHeightDip (m_equipped),
-                                                                     .carried  = WizardryCharacterPanel::GetTextHeightDip (m_carried),
-                                                                     .note     = WizardryCharacterPanel::GetTextHeightDip (m_note) }, m_limits);
+    WizardrySheetLayout::Heights  rows = WizardrySheetLayout::Fit ({ .equipped = CharacterPanel::GetTextHeightDip (m_equipped),
+                                                                     .carried  = CharacterPanel::GetTextHeightDip (m_carried),
+                                                                     .note     = CharacterPanel::GetTextHeightDip (m_note) }, m_limits);
 
 
 

@@ -6,9 +6,9 @@
 #include "CassoExplorer/Model/WizardrySheetLayout.h"
 #include "CassoExplorer/Model/WizardrySlotSession.h"
 
+class CharacterPanel;
 class IDxuiTheme;
 class IRosterWriteTarget;
-class WizardryCharacterPanel;
 
 
 
@@ -163,7 +163,7 @@ private:
     AppleFilePropertiesPanel  m_pointsPart;
     AppleFilePropertiesPanel  m_groupsPart;
     AppleFilePropertiesPanel  m_actionsPart;
-    WizardryCharacterPanel  * m_body          = nullptr;
+    CharacterPanel          * m_body          = nullptr;
     DxuiButton              * m_ok            = nullptr;
     DxuiButton              * m_undo          = nullptr;
 };

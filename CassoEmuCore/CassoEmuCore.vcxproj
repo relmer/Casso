@@ -692,6 +692,7 @@
     <ClCompile Include="CassoExplorer\CassoExplorerCopyOptionsDialog.cpp" />
     <ClCompile Include="CassoExplorer\Model\HostAppleFile.cpp" />
     <ClCompile Include="CassoExplorer\AppleFilePropertiesDialog.cpp" />
+    <ClCompile Include="CassoExplorer\CharacterPanel.cpp" />
     <ClCompile Include="CassoExplorer\WizardryCharacterDialog.cpp" />
     <ClCompile Include="CassoExplorer\WizardryJoinDialog.cpp" />
     <ClCompile Include="CassoExplorer\WizardryLevelDialog.cpp" />
@@ -2189,6 +2190,7 @@
     <ClInclude Include="CassoExplorer\CassoExplorerCopyOptionsDialog.h" />
     <ClInclude Include="CassoExplorer\Model\HostAppleFile.h" />
     <ClInclude Include="CassoExplorer\AppleFilePropertiesDialog.h" />
+    <ClInclude Include="CassoExplorer\CharacterPanel.h" />
     <ClInclude Include="CassoExplorer\WizardryCharacterDialog.h" />
     <ClInclude Include="CassoExplorer\WizardryJoinDialog.h" />
     <ClInclude Include="CassoExplorer\WizardryLevelDialog.h" />

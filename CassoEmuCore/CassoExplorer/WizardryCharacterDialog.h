@@ -3,6 +3,7 @@
 #include "Pch.h"
 
 #include "CassoExplorer/AppleFilePropertiesDialog.h"
+#include "CassoExplorer/CharacterPanel.h"
 #include "CassoExplorer/Model/RosterEditSession.h"
 #include "CassoExplorer/Model/WizardryRandom.h"
 #include "CassoExplorer/Model/WizardrySheetLayout.h"
@@ -19,84 +20,20 @@ class IRosterWriteTarget;
 //
 //  WizardryCharacterPanel
 //
-//  The dialog's content: the character list at the left, and beside it the
-//  selected character's header, the attributes and condition columns, and
-//  the spells, abilities and location below them. Alt with a field's
-//  access key focuses the field.
+//  A CharacterPanel whose sections include the spell grid.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-class WizardryCharacterPanel : public DxuiPanel, public IDxuiMeasuredContent
+class WizardryCharacterPanel : public CharacterPanel
 {
 public:
-    struct Parts
-    {
-        DxuiListView              * list       = nullptr;
-        AppleFilePropertiesPanel  * header     = nullptr;
-        AppleFilePropertiesPanel  * attributes = nullptr;
-        AppleFilePropertiesPanel  * condition  = nullptr;
-        AppleFilePropertiesPanel  * spells     = nullptr;
-        AppleFilePropertiesPanel  * abilities  = nullptr;
-        AppleFilePropertiesPanel  * location   = nullptr;
-        IDxuiControl              * grid       = nullptr;   // the spell grid, or none
-    };
+    void  SetGrid (IDxuiControl * grid) { m_grid = grid; }
 
-    void     Init               (const Parts & parts);
-    void     SetOnChildPressed  (std::function<void (IDxuiControl *)> fn) { m_onPressed = std::move (fn); }
-    void     SetOnMouse         (std::function<void (const DxuiMouseEvent &)> fn) { m_onMouse = std::move (fn); }
-    void     SetIsItemRow       (std::function<bool (int)> fn) { m_isItemRow = std::move (fn); }
-    void     SetOnListKey       (std::function<bool (WPARAM)> fn) { m_onListKey = std::move (fn); }
-    void     SetTextRenderer    (IDxuiTextRenderer * text) { m_text = text; }
-
-    //  Called once the controls have their widths. It sets the heights of the
-    //  rows of wrapped text, and returns whether one changed.
-    void     SetOnFitRows       (std::function<bool()> fn) { m_onFitRows = std::move (fn); }
-    void     Layout             (const RECT & boundsPx, const DxuiDpiScaler & scaler) override;
-    bool     OnMouse            (const DxuiMouseEvent & ev) override;
-    bool     OnDescendantKey    (const DxuiKeyEvent & ev) override;
-    LPCWSTR  GetCursorForPoint  (POINT clientPx) const override;
-    void     Paint              (IDxuiPainter & painter, IDxuiTextRenderer & text, const IDxuiTheme & theme) override;
-    bool     TryMeasureHeightPx (IDxuiTextRenderer & text, const IDxuiTheme & theme, int widthPx, int & heightPx) override;
-
-    static constexpr int    kListMinWidthDip    = 160;
-    static constexpr int    kListMaxWidthDip    = 240;
-    static constexpr int    kAttributesWidthDip = 128;
-    static constexpr int    kGapDip             = 16;
-    static constexpr int    kSectionGapDip      = 5;
-    static constexpr int    kRosterPadDip       = 12;
-    static constexpr int    kSheetPadDip        = 16;
-    static constexpr float  kCardRadiusDip      = 8.0f;
-    static constexpr float  kInsetShadeDark     = 0.25f;
-    static constexpr float  kInsetShadeLight    = 0.06f;
-
-    //  The card's fill, a darker shade of the dialog's background.
-    static uint32_t  GetInsetColor (const IDxuiTheme & theme);
-
-    //  One width for all the buttons in a dialog's body: the widest label's.
-    static int  GetButtonWidthDip (std::initializer_list<const DxuiButton *> buttons);
-
-    //  The whole height a label's text takes, wrapped at the label's width.
-    static int  GetTextHeightDip (const DxuiLabel & label);
-
-    //  True when a press over the list lands on a heading, which can't be
-    //  selected; false for an item, empty space or the scrollbar.
-    static bool  IsHeadingPress (const DxuiListView & list, const DxuiMouseEvent & ev, const std::function<bool (int)> & isItemRow);
+protected:
+    void  OnEveryMouse (const DxuiMouseEvent & ev) override;
 
 private:
-    void  LayoutParts       (const RECT & boundsPx, const DxuiDpiScaler & scaler);
-    int   GetRightHeightDip () const;
-    int   GetListWidthPx    (const RECT & boundsPx, const DxuiDpiScaler & scaler) const;
-
-    Parts                m_parts;
-    IDxuiTextRenderer  * m_text    = nullptr;
-    std::vector<RECT>    m_rules;
-    RECT                 m_divider = {};
-    DxuiDpiScaler        m_scaler;
-    std::function<void (IDxuiControl *)>            m_onPressed;
-    std::function<void (const DxuiMouseEvent &)>    m_onMouse;
-    std::function<bool (int)>                       m_isItemRow;
-    std::function<bool (WPARAM)>                    m_onListKey;
-    std::function<bool()>                           m_onFitRows;
+    IDxuiControl  * m_grid = nullptr;
 };
 
 

@@ -1,7 +1,7 @@
 #include "Pch.h"
 
 #include "CassoExplorer/WizardrySpellBookDialog.h"
-#include "CassoExplorer/WizardryCharacterDialog.h"
+#include "CassoExplorer/CharacterPanel.h"
 #include "CassoExplorer/Model/WizardryCharacterText.h"
 #include "CassoExplorer/Model/WizardryListKeys.h"
 #include "CassoExplorer/Window/ExplorerTextStyles.h"
@@ -130,7 +130,7 @@ void WizardrySpellBookPanel::Paint (IDxuiPainter & painter, IDxuiTextRenderer & 
 
 
 
-    painter.FillRoundedRect    (x, y, width, height, radius, WizardryCharacterPanel::GetInsetColor (theme));
+    painter.FillRoundedRect    (x, y, width, height, radius, CharacterPanel::GetInsetColor (theme));
     painter.OutlineRoundedRect (x, y, width, height, radius, (std::max) (1.0f, m_scaler.ToPxf (1.0f)), theme.Border());
     painter.FillRect ((float) m_divider.left, (float) m_divider.top, (float) (m_divider.right - m_divider.left), (float) (m_divider.bottom - m_divider.top), theme.Border());
 
@@ -219,7 +219,7 @@ bool WizardrySpellBookPanel::OnMouse (const DxuiMouseEvent & ev)
             continue;
         }
 
-        taken = WizardryCharacterPanel::IsHeadingPress (*list, ev, isItem) || list->AsControl().OnMouse (ev);
+        taken = CharacterPanel::IsHeadingPress (*list, ev, isItem) || list->AsControl().OnMouse (ev);
 
         if (list->GetHoveredRow() >= 0 && !isItem (list->GetHoveredRow()))
         {
@@ -438,7 +438,7 @@ void WizardrySpellBookDialog::SetUpList (DxuiListView & list, int page)
     list.SetColumns             ({ DxuiListView::Column { L"Spell", 0, true, DxuiTextHAlign::Left, true, false, false, DxuiElide::Tail } });
     list.SetAlwaysShowSelection (true);
     list.SetOutlineFocusedRow   (true);
-    list.SetRowBackground       (WizardryCharacterPanel::GetInsetColor (*m_theme));
+    list.SetRowBackground       (CharacterPanel::GetInsetColor (*m_theme));
     list.SetOnSelectionChanged  ([this, page] (int row) { OnSelection (page, row); });
     list.SetOnCheckToggled      ([this, page] (int row) { OnToggle (page, row); });
 }

@@ -1,12 +1,12 @@
 #include "Pch.h"
 
 #include "CassoExplorer/WizardryLevelDialog.h"
+#include "CassoExplorer/CharacterPanel.h"
 #include "CassoExplorer/Model/EditSessionTools.h"
 #include "CassoExplorer/Model/PreviewText.h"
 #include "CassoExplorer/Model/RosterEditSession.h"
 #include "CassoExplorer/Model/WizardryCharacterText.h"
 #include "CassoExplorer/Window/ExplorerTextStyles.h"
-#include "CassoExplorer/WizardryCharacterDialog.h"
 #include "Core/NumberFormat.h"
 #include "FileTypes/WizardryLevelRules.h"
 #include "FileTypes/WizardrySpells.h"
@@ -243,7 +243,7 @@ void WizardryLevelDialog::CreateFields()
 
     //  The editor's inset, and the scroll bar at its full width, so that a
     //  list with more rows than fit is easy to notice.
-    m_spells.SetRowBackground         (WizardryCharacterPanel::GetInsetColor (*m_theme));
+    m_spells.SetRowBackground         (CharacterPanel::GetInsetColor (*m_theme));
     m_spells.SetVerticalScrollbarWide (true);
 
     m_spellsLabel.SetVisible (m_hasSpells);
