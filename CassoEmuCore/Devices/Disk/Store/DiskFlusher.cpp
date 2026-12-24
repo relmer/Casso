@@ -1483,6 +1483,25 @@ void DiskFlusher::RecordSave (Entry & entry, const SaveJob & job)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  DiskFlusher::ReleaseLiveCopy
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DiskFlusher::ReleaseLiveCopy (MountedImageState & state, int slot, int drive, const string & original)
+{
+    if (state.IsPreservedWritten())
+    {
+        AddMovedCopy (MovedCopy { slot, drive, original, state.GetPreservedPath(), 0, false, MemoryOnly::No, true });
+        state.ClearPreserved();
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  DiskFlusher::PreserveAfterChange
 //
 //  THE SAME CONFLICT THE WATCHER FINDS, discovered at the other end.
@@ -1513,6 +1532,12 @@ void DiskFlusher::PreserveAfterChange (Entry & entry, const shared_ptr<SaveJob> 
     CopyDone  finish;
 
 
+
+    if (m_isBehindLive)
+    {
+        ReleaseLiveCopy (entry.sharedState, entry.slot, entry.drive, original);
+        preservedPath = entry.sharedState.GetPreservedPath();
+    }
 
     job->situation.target = SaveTarget::Copy;
     job->hasEarlierCopy   = entry.sharedState.IsPreservedWritten();
@@ -3413,6 +3438,7 @@ void DiskFlusher::NoteBehindLive()
     }
 
     m_isBehindLive = true;
+    m_writeEnds.SetBehindLive (true);
 }
 
 
@@ -3464,9 +3490,16 @@ void DiskFlusher::ReturnToLive()
                 if (entry.mounted && entry.image != nullptr)
                 {
                     entry.image->ClearDirtyIfSaved();
+
+                    if (entry.image->IsDirty())
+                    {
+                        ReleaseLiveCopy (entry.sharedState, slot, drive, entry.path);
+                    }
                 }
             }
         }
+
+        m_writeEnds.SetBehindLive (false);
     }
 }
 

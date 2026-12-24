@@ -604,14 +604,16 @@ void DiskLossBench::DoHistoryStep (BenchStep step)
 void DiskLossBench::NoteWentBack()
 {
     auto    found = rig.files.find (rig.imagePath);
+    auto    inBay = rig.files.find (rig.store.GetSourcePath (SharedImageRig::kSlot, SharedImageRig::kDrive));
     size_t  i     = 0;
 
 
 
     for (i = 0; i < m_writes.size(); i++)
     {
-        m_writes[i].isLater  = i >= m_pointWrites;
-        m_writes[i].isInFile = found != rig.files.end() && HasWrite (GetDecoded (found->first, found->second), m_writes[i]);
+        m_writes[i].isLater     = i >= m_pointWrites;
+        m_writes[i].isInFile    = found != rig.files.end() && HasWrite (GetDecoded (found->first, found->second), m_writes[i]);
+        m_writes[i].isInBayFile = inBay != rig.files.end() && HasWrite (GetDecoded (inBay->first, inBay->second), m_writes[i]);
     }
 }
 
@@ -633,7 +635,7 @@ void DiskLossBench::NoteWentOn()
 {
     if (m_history.IsSameMount())
     {
-        std::erase_if (m_writes, [] (const GuestWrite & write) { return write.isLater && write.isInFile; });
+        std::erase_if (m_writes, [] (const GuestWrite & write) { return write.isLater && write.isInBayFile; });
     }
 }
 

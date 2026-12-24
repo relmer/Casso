@@ -201,10 +201,11 @@ private:
         Byte          fill         = 0;
         vector<Byte>  cells;
 
-        //  After GoBack: made later than the machine's point in history, and in
-        //  the disk's file at that time.
+        //  After GoBack: made later than the machine's point in history, in the
+        //  original file at that time, and in the file the bay was on.
         bool          isLater      = false;
         bool          isInFile     = false;
+        bool          isInBayFile  = false;
     };
 
     struct DecodedFile

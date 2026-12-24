@@ -111,13 +111,70 @@ public:
     {
         DiskLossBench::RunRows (
         {
-            { L"unsaved, go on",           kDsk, { SetPoint, SavesFail, Write, MotorStop, GoBack, GoOn },                                              kGuest, 1 },
-            { L"unsaved, live again",      kDsk, { SetPoint, SavesFail, Write, MotorStop, GoBack, GoLive, SavesWork, MotorStop },                      kGuest, 1 },
-            { L"unsaved, cut",             kDsk, { SetPoint, SavesFail, Write, MotorStop, GoBack, CutHistory },                                        kGuest, 1 },
-            { L"unsaved, stop",            kDsk, { SetPoint, SavesFail, Write, MotorStop, GoBack, StopHistory },                                       kGuest, 1 },
+            { L"unsaved, go on",      kDsk, { SetPoint, SavesFail, Write, MotorStop, GoBack, GoOn },                         kGuest, 1 },
+            { L"unsaved, live again", kDsk, { SetPoint, SavesFail, Write, MotorStop, GoBack, GoLive, SavesWork, MotorStop }, kGuest, 1 },
+            { L"unsaved, cut",        kDsk, { SetPoint, SavesFail, Write, MotorStop, GoBack, CutHistory },                   kGuest, 1 },
+            { L"unsaved, stop",       kDsk, { SetPoint, SavesFail, Write, MotorStop, GoBack, StopHistory },                  kGuest, 1 },
+        });
+    }
+
+
+
+
+
+    TEST_METHOD (AnUnsavedDiskInsertedAgain_IsInAFileWhenItsHistoryEnds)
+    {
+        DiskLossBench::RunRows (
+        {
             { L"unsaved, replaced, go on", kDsk, { SetPoint, InsertOther, InsertSame, SavesFail, Write, MotorStop, GoBack, GoOn, PruneHistory },       kGuest, 1 },
             { L"unsaved, replaced, stop",  kDsk, { SetPoint, InsertOther, InsertSame, SavesFail, Write, MotorStop, GoBack, StopHistory },              kGuest, 1 },
             { L"unsaved, replaced, cut",   kDsk, { SetPoint, InsertOther, InsertSame, SavesFail, Write, MotorStop, GoBack, PruneHistory, CutHistory }, kGuest, 1 },
+        });
+    }
+
+
+
+
+
+    //  Another program changes the file ahead of the step back.
+    TEST_METHOD (AChangeBeforeGoingBack_LosesNeitherVersion)
+    {
+        DiskLossBench::RunRows (
+        {
+            { L"change, back, live",           kDsk, { SetPoint, Write, ChangeFile, GoBack, GoLive, MotorStop },                              kGuest,   0 },
+            { L"change, back, go on",          kDsk, { SetPoint, Write, ChangeFile, GoBack, GoOn, Write, MotorStop },                         kGuest,   0 },
+            { L"question, back, live, insert", kDsk, { Write, MotorStop, SetPoint, Write, ChangeFile, Settle, GoBack, GoLive, Insert },       kOutside, 1 },
+            { L"question, back, live, keep",   kDsk, { Write, MotorStop, SetPoint, Write, ChangeFile, Settle, GoBack, GoLive, Keep },         kGuest,   1 },
+            { L"question, back, insert, live", kDsk, { Write, MotorStop, SetPoint, Write, ChangeFile, Settle, GoBack, Insert, GoLive, Tick }, kOutside, 1 },
+            { L"question, back, keep, live",   kDsk, { Write, MotorStop, SetPoint, Write, ChangeFile, Settle, GoBack, Keep, GoLive, Tick },   kGuest,   1 },
+        });
+    }
+
+
+
+
+
+    TEST_METHOD (AnAnswerAfterGoingBack_LosesNeitherVersion)
+    {
+        DiskLossBench::RunRows (
+        {
+            { L"question, back, go on, insert", kDsk, { Write, MotorStop, SetPoint, Write, ChangeFile, Settle, GoBack, GoOn, Insert },          kOutside, 1 },
+            { L"question, back, go on, keep",   kDsk, { Write, MotorStop, SetPoint, Write, ChangeFile, Settle, GoBack, GoOn, Keep, MotorStop }, kGuest,   1 },
+            { L"question, back, eject",         kDsk, { Write, MotorStop, SetPoint, Write, ChangeFile, Settle, GoBack, Eject },                 kEmpty,   1 },
+            { L"question, back, cut, keep",     kDsk, { Write, MotorStop, SetPoint, Write, ChangeFile, Settle, GoBack, CutHistory, Keep },      kGuest,   1 },
+        });
+    }
+
+
+
+
+
+    TEST_METHOD (ASaveAsBehindLive_HasTheLiveDisk)
+    {
+        DiskLossBench::RunRows (
+        {
+            { L"save as behind live",        kDsk, { SetPoint, SavesFail, Write, MotorStop, GoBack, SaveAs, GoLive, Tick, Write, MotorStop }, kGuest, 1 },
+            { L"save as behind live, go on", kDsk, { SetPoint, SavesFail, Write, MotorStop, GoBack, SaveAs, GoOn, Tick },                     kGuest, 1 },
         });
     }
 

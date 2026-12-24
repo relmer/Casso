@@ -433,6 +433,10 @@ private:
     bool           IsBackInBay         (const UnsavedDisk & disk);
     HRESULT        SaveUnsavedDisk     (const UnsavedDisk & disk);
 
+    //  Reports the copy written at live while a question was open. The disk is
+    //  now older than that copy, so its next copy goes to another file.
+    void           ReleaseLiveCopy     (MountedImageState & state, int slot, int drive, const string & original);
+
     //  Whether the disk is as it was when Casso last read or saved its file.
     static bool    IsSameAsFile        (const Entry & entry);
 

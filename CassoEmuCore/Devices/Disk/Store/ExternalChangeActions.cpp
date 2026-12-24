@@ -70,11 +70,12 @@ void ExternalChangeActions::ResolvePendingChange (int slot, int drive, uint64_t 
             return;
         }
 
-        situation.isBusy    = m_flusher.IsSaving (imageId);
-        situation.isWriting = m_writeEnds.IsWriting (slot, drive);
-        step                = BayPolicy::Decide (situation);
+        situation.isBusy       = m_flusher.IsSaving (imageId);
+        situation.isWriting    = m_writeEnds.IsWriting (slot, drive);
+        situation.isBehindLive = m_writeEnds.IsBehindLive();
+        step                   = BayPolicy::Decide (situation);
 
-        if (step == BayStep::Wait && situation.isWriting)
+        if (step == BayStep::Wait && (situation.isWriting || situation.isBehindLive))
         {
             m_writeEnds.Run (slot, drive, [this, slot, drive, questionId, chosen, savePath]
             {

@@ -58,7 +58,7 @@ void WriteEndQueue::RunReady()
 
 
 
-    if (!m_bays.IsReplaying())
+    if (!m_bays.IsReplaying() && !m_isBehindLive)
     {
         waiting.swap (m_waiting);
     }
@@ -74,6 +74,22 @@ void WriteEndQueue::RunReady()
             next.action();
         }
     }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  WriteEndQueue::SetBehindLive
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void WriteEndQueue::SetBehindLive (bool isBehindLive)
+{
+    m_isBehindLive = isBehindLive;
+    RunReady();
 }
 
 

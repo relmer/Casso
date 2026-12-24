@@ -584,6 +584,11 @@ public:
             situation.isWriting = true;
 
             Check (row.label, situation, Wait);
+
+            situation.isWriting    = false;
+            situation.isBehindLive = true;
+
+            Check (row.label, situation, Wait);
         }
     }
 

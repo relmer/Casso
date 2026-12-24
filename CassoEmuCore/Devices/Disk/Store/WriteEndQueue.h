@@ -18,6 +18,9 @@ struct DiskStoreHooks;
 //  can't store half of one. Write protection, or a disk out of the drive,
 //  would cut the write off.
 //
+//  Nor does a change run while the machine is behind live, where the drive has
+//  an older version of the disk than the one the user made the change to.
+//
 //  The motor doesn't matter, since a program can have it on forever. For the
 //  thread with the store's token only.
 //
@@ -45,6 +48,10 @@ public:
     //  Called often. The actions for one drive run in order.
     void  RunReady    ();
 
+    //  Back at live, the actions that were waiting run.
+    void  SetBehindLive (bool isBehindLive);
+    bool  IsBehindLive  () const { return m_isBehindLive; }
+
     //  WriteEndBypass's calls. They nest.
     void  BeginBypass (int slot, int drive);
     void  EndBypass   ();
@@ -61,6 +68,7 @@ private:
     const DiskStoreHooks         & m_hooks;
     vector<Waiting>                m_waiting;
     vector<std::pair<int, int>>    m_bypassed;
+    bool                           m_isBehindLive = false;
 };
 
 

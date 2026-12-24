@@ -479,6 +479,9 @@ BayStep BayPolicy::DecideOnRelease (const BaySituation & situation)
 //  An answer the question didn't offer does nothing. The disk may be in no
 //  file.
 //
+//  Behind live the drive has an older version than the one the question is
+//  about, so an answer waits for live.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 BayStep BayPolicy::DecideOnAnswer (const BaySituation & situation)
@@ -488,7 +491,7 @@ BayStep BayPolicy::DecideOnAnswer (const BaySituation & situation)
 
 
 
-    if (situation.isWriting)
+    if (situation.isWriting || situation.isBehindLive)
     {
         step = BayStep::Wait;
     }
