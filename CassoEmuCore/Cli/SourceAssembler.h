@@ -63,6 +63,9 @@ public:
     //  the caller merely inherited does.
     static AssemblerOptions   BuildOptions          (const CommandLineOptions & options);
 
+    //  What an object file has about its source and about when it was made.
+    static void               AddObjectFileFacts    (const std::string & inputFile, Ca65Settings & settings);
+
     //  Assemble one file against the instruction sets the caller chose.
     //
     //  `sourceReader` SUPPLIES THE TOP-LEVEL SOURCE, and null (every

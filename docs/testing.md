@@ -125,6 +125,9 @@ history picture: first 7.57 ms (builds the scratch machine), then 0.328 ms each;
 | `scripts/RunHarteTests.ps1` | Download and generate the full Harte vector set, build, and run the Harte tests. `-Opcode A9` for one opcode, `-MaxVectors <n>` for a short run, `-Cpu`, `-SkipGenerate`. See "Getting the full set". |
 | `scripts/RunDormannTest.ps1` | Download Klaus Dormann's 6502 functional test and assemble it with `CassoCli.exe` in AS65 mode. |
 | `scripts/RunMerlinOracles.ps1` | Assemble each shipped Merlin Pro object from its vendor source through `CassoCli.exe` and compare. |
+| `scripts/RunCa65Oracles.ps1` | Assemble ca65 sources with cc65's tools and with `CassoCli.exe` and compare the programs. It needs an installed cc65. |
+| `scripts/RunCc65Oracles.ps1` | Build ca65 programs of one or more files with each mix of cc65's `ca65` and `ld65` and `CassoCli.exe`'s, and compare. It needs an installed cc65. |
+| `scripts/BuildCc65TestLibrary.ps1` | Build `apple2.lib` and `apple2enh.lib` from a cc65 source tree, for the `-Library` parameter of `RunCc65Oracles.ps1`. |
 | `scripts/RunMutation.ps1` | One mutation test: replace `-Anchor` with `-Mutation` in `-File`, run the suite, and restore the file. The run passes when a test fails. |
 | `scripts/RunBuildLoopGate.ps1` | Run the assemble, place, list, boot and launch loop and check it against its time budget. `-SkipLaunch` on a machine with no desktop. |
 | `scripts/CheckDemoDisks.ps1` | Rebuild each demo disk from its sources and compare with the committed disk. |

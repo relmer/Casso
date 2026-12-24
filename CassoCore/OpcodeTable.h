@@ -37,6 +37,9 @@ public:
     //  sources and occasionally deliberate, so IsMnemonic stays exact-case and
     //  Parser::ValidateLabel goes on admitting it with a warning. Making that
     //  one case-insensitive would turn a legal label into a hard error.
+    //  Adds an instruction that the instruction set does not have a mnemonic for.
+    void Add                   (const std::string & upperMnemonic, GlobalAddressingMode::AddressingMode mode, Byte opcode);
+
     bool TryLookup             (const std::string & mnemonic, GlobalAddressingMode::AddressingMode mode, OpcodeEntry & result) const;
     bool HasMode               (const std::string & mnemonic, GlobalAddressingMode::AddressingMode mode) const;
     bool NamesAnInstruction    (const std::string & mnemonic) const;

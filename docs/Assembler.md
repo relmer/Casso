@@ -21,6 +21,13 @@ the modern conveniences are opt-in.
 - [Dialects](#dialects)
   - [Merlin](#merlin)
   - [Where Merlin support ends](#where-merlin-support-ends)
+  - [ca65](#ca65)
+  - [Where ca65 support ends](#where-ca65-support-ends)
+- [Linking cc65 object files](#linking-cc65-object-files)
+  - [ld65](#ld65)
+  - [cl65](#cl65)
+  - [ar65](#ar65)
+  - [od65](#od65)
 
 ---
 
@@ -29,10 +36,16 @@ the modern conveniences are opt-in.
 ```
 CassoCli as65 <source> [flags]         assemble as65 syntax
 CassoCli merlin <source> [flags]       assemble Merlin syntax
+CassoCli ca65 <source> [flags]         assemble ca65 syntax to an object file
+CassoCli ld65 <files> [flags]          link cc65 object files and libraries
+CassoCli cl65 <files> [flags]          assemble ca65 syntax and link it
+CassoCli ar65 <operation> <library> [...]
+                                       create and edit cc65 libraries
+CassoCli od65 <options> <files>        print the contents of cc65 object files
 CassoCli run <binary> [opts]           run a binary
-CassoCli run <source> --as65|--merlin [opts]
+CassoCli run <source> --as65|--merlin|--ca65 [opts]
                                        assemble under the named dialect, then run
-CassoCli disasm <binary> [opts]        disassemble a binary to as65 or Merlin source
+CassoCli disasm <binary> [opts]        disassemble a binary to as65, Merlin or ca65 source
 CassoCli --help | -?
 CassoCli --version
 ```
@@ -44,7 +57,7 @@ assumed to be an AS65 source file, and a dialect the tool infers is a dialect
 nobody stated.
 
 The source file may be given without an extension, in which case `.a65`, `.asm`
-and `.s` are tried in that order. Both dialects use that same list, so a Merlin
+and `.s` are tried in that order. Every dialect uses that same list, so a Merlin
 source saved as `PROG.S` is found by `merlin PROG`.
 
 Flags accept either prefix: `-o` and `/o` are the same flag, and `--dos-bin` and
@@ -240,7 +253,10 @@ the one that does not.
 ## Debug files
 
 `-g` writes cc65's debug-info format, version 2: the format cc65's linker
-writes, so a tool that reads one reads the other. Both dialects write it.
+writes, so a tool that reads one reads the other. `as65` and `merlin` write it with
+`-g`. For ca65 source, `-g` adds the same information to the object file, and
+`ld65` and `cl65` write the debug file with `--dbgfile`. The rest of this section
+is about the files `as65` and `merlin` write.
 
 - **Files.** One `file` record per source file assembled, top-level input
   first. `name` is the path from the debug file's folder, with `/` separators.
@@ -270,10 +286,10 @@ The debugger's `SYM LOAD` still reads the earlier `NAME=$ADDR` symbol files.
 `run` takes either a binary or a source file. Given source, it assembles first
 and runs the result, no intermediate file.
 
-**`run` names its assembler, and a source must name one.** `--as65` or
-`--merlin` decides which dialect reads a source. There is no default: which
+**`run` names its assembler, and a source must name one.** `--as65`, `--merlin`,
+or `--ca65` decides which dialect reads a source. There is no default: which
 assembler reads a file decides what the file means, so a source given with
-neither flag is refused rather than assembled under a guess, exactly as the
+none of them is refused rather than assembled under a guess, exactly as the
 bare `CassoCli input.a65` form was. A binary is unaffected — it needs no
 assembler, so there is nothing to name.
 
@@ -284,10 +300,11 @@ change what is assembled. The rest describe a file `run` never writes.
 |---|---|
 | `--as65` | Assemble the source as AS65. Takes `-x` and `-d` as well. |
 | `--merlin` | Assemble the source as Merlin. Takes `-d` as well. Merlin selects its CPU in the source, with `XC`. |
+| `--ca65` | Assemble the source as ca65 and link it, as [`cl65`](#cl65) does. Takes `-d`, `-t <target>`, and `-C <file>` as well, and `--load` sets the start address. ca65 selects its CPU in the source, with `.setcpu`. |
 | `-x` | The 65C02, as in AS65 mode. `--as65` only. |
 | `-d <name>[=<value>]` | Define a symbol, as in the assembler's own mode. |
-| `--load <addr>` | Load address. Default `$8000`. |
-| `--entry <addr>` | Entry point. Defaults to the load address. |
+| `--load <addr>` | Load address. Default `$8000`, or the linker configuration's address for ca65 source: `$0803` with the default one. |
+| `--exec <addr>` | Where execution starts. Defaults to the load address. |
 | `--reset-vector` | Take the entry point from the reset vector at `$FFFC`/`$FFFD`. |
 | `--stop <addr>` | Stop when the program counter reaches this address. |
 | `--max-cycles <n>` | Stop after this many cycles. |
@@ -299,8 +316,8 @@ Addresses accept `$8000` or `0x8000`.
 
 ## Disassembling
 
-`disasm` turns a 6502 binary into source that `as65` or `merlin` assembles to
-the same bytes:
+`disasm` turns a 6502 binary into source that `as65`, `merlin` or `cl65` builds
+to the same bytes:
 
 ```
 CassoCli disk get mydisk.dsk PROG --out prog.bin
@@ -310,7 +327,7 @@ CassoCli as65 prog.a65 -o prog2.bin
 
 Code is followed from the first byte through branches, jumps and calls. Every
 byte that isn't code is a `.byte`, or a `DFB` in Merlin source. Before writing
-the source, `disasm` assembles it and compares the result to the input, and writes nothing if they
+the source, `disasm` builds it and compares the result to the input, and writes nothing if they
 differ.
 
 | Option | Meaning |
@@ -319,7 +336,8 @@ differ.
 | `--out <file>` | Write the source to a file instead of standard output. |
 | `--as65` | Write as65 source. This is the default. |
 | `--merlin` | Write Merlin source. |
-| `-x` | Disassemble 65C02 code. Assemble as65 source with `as65 -x`. Merlin source selects the 65C02 with `XC`. |
+| `--ca65` | Write ca65 source. |
+| `-x` | Disassemble 65C02 code. Assemble as65 source with `as65 -x`. Merlin source selects the 65C02 with `XC`, and ca65 source with `.setcpu`. |
 | `--entry <addr>` | Another address where code starts. Can be repeated. |
 | `--data <first>-<last>` | Addresses that are data, both ends included. Can be repeated. |
 | `--label <name>=<addr>` | The label for an address. It is an equate for an address outside the program. Can be repeated. |
@@ -342,8 +360,8 @@ Add the destinations with `--entry`, or get them from a trace: start Casso with
 it writes to the desktop with `--trace`. The list then includes the addresses
 each jump went to.
 
-**Undocumented opcodes are data with the instruction in a comment**, since
-neither assembler has mnemonics for them:
+**In as65 and Merlin source, undocumented opcodes are data with the instruction
+in a comment**, since neither assembler has mnemonics for them:
 
 ```
         .byte $A7,$12                         ; LAX $12 (undocumented)
@@ -365,14 +383,35 @@ START    LDA   #$C1
          RTS
 ```
 
+With `--ca65`, the source builds with `cl65`, or with `ca65` and `ld65`, here or
+in cc65. Undocumented opcodes are instructions with ca65's mnemonics, and
+`.setcpu` selects the processor that has them. An opcode that ca65 has no
+instruction for, such as `$EB`, is a `.byte`. An absolute operand in zero page
+has the `a:` prefix, so it stays two bytes:
+
+```
+        .setcpu "6502X"
+
+        .org  $6000
+
+        LAX   $12
+        LDA   a:$0012
+        RTS
+```
+
+The second line of the source has the command that builds it. The `.org` sets
+the addresses, so a start address isn't needed. A program larger than cl65's
+default configuration has room for needs the longer command that is given there.
+
 The exit code is 0 when the source was written and 2 when it wasn't.
 
 ---
 
 ## One source, one image
 
-**Casso assembles a single source file into a single absolutely located image.
-There is no linker, and no way to assemble several sources into one program.**
+**An AS65 or Merlin source assembles into a single absolutely located image.
+Casso has a linker for ca65 source only. See
+[Linking cc65 object files](#linking-cc65-object-files).**
 
 A source may pull in others (`include` under AS65, `PUT`/`USE` under Merlin)
 but that is textual inclusion: the result is still one assembly producing one
@@ -388,7 +427,7 @@ another.
 
 If your project needs either, please open an issue at
 [github.com/relmer/Casso/issues](https://github.com/relmer/Casso/issues);
-the linker is tracked as [#112](https://github.com/relmer/Casso/issues/112) and
+a linker for Merlin is tracked as [#112](https://github.com/relmer/Casso/issues/112) and
 would benefit from a concrete case to be designed against.
 
 ---
@@ -516,11 +555,9 @@ CassoCli run rom.bin --reset-vector
 
 ## Dialects
 
-The assembler reads **two** source dialects, and the invocation names which:
-`as65` or `merlin`. Everything above describes the as65 grammar; this section
-is Merlin's.
-
-`ca65` is planned next (spec 023) and depends on the same mechanism.
+The assembler reads **three** source dialects: `as65`, `merlin`, and `ca65`. The
+first word of the command selects one. Everything above is about as65, and this
+section is about the other two.
 
 ### Merlin
 
@@ -587,7 +624,7 @@ passes three.
 | `END` | End of assembly |
 | `PUT` `USE` | Include another file. The operand is a short name; Merlin prepends `T.` to reach the file on disk. |
 | `DO` `ELSE` `FIN` | Conditional assembly |
-| `MAC` `<<<` | Macro definition and its terminator |
+| `MAC` `<<<` `EOM` | Macro definition and its terminators |
 | `LUP` `--^` | Repeat block and its terminator |
 | `DUM` `DEND` | Dummy section: assigns addresses, emits nothing |
 | `ERR` | Assembly-time assertion. `ERR expr` fails when the expression is non-zero; `ERR \expr` fails when the assembly has grown past `expr`. |
@@ -794,3 +831,294 @@ behavior.
 Correctness is measured against Glen Bredon's own assembler: six objects shipped
 on the Merlin Pro 2.23 disk in 1984, reproduced byte for byte from their vendor
 sources. `scripts/RunMerlinOracles.ps1` runs that check through the executable.
+
+### ca65
+
+```
+CassoCli ca65 <source> [flags]
+```
+
+ca65 is the assembler of the [cc65](https://cc65.github.io/) tools. Casso
+assembles one ca65 source file, with its includes, to an object file in cc65's
+format. [`ld65`](#ld65) links object files into a program, and [`cl65`](#cl65)
+assembles and links in one step. Casso's commands and cc65's can be mixed in one
+build, because their object files and libraries have the same format.
+
+The options match `ca65`: the same letters and the same long options. Each
+argument is one option. A value follows its flag, attached or in the next
+argument: `-DDEBUG=1` and `-D DEBUG=1` are the same.
+
+| Flag | Long option | Meaning |
+|---|---|---|
+| `-o <file>` | | Output file. Default: `<source>.o`. |
+| `-D <name>[=<value>]` | | Define a symbol. Without a value it is `1`. |
+| `-I <folder>` | `--include-dir` | Add a folder to search for included files. Repeat it for more folders. |
+| | `--bin-include-dir <folder>` | Add a folder to search for `.incbin` files. |
+| `-l <file>` | `--listing` | Write a listing to the file. |
+| `-g` | `--debug-info` | Add debug info to the object file. |
+| `-t <target>` | `--target` | Set the target system: `none`, `apple2`, or `apple2enh`. `apple2enh` selects the 65C02. |
+| | `--cpu <cpu>` | Set the processor: `6502`, `6502X`, `65SC02`, or `65C02`. `6502X` adds the undocumented opcodes of the NMOS 6502. `.setcpu` in the source does the same. |
+| | `--feature <name>` | Turn on a feature, as `.feature` does. |
+| `-i` | `--ignore-case` | Ignore the case of symbols. |
+| `-U` | `--auto-import` | Mark unresolved symbols as imports. |
+| | `--merge-scopes` | Allow a `.scope` to be opened again. |
+| | `--warnings-as-errors` | Treat warnings as errors. |
+| | `--create-dep <file>`, `--create-full-dep <file>` | Write the object file's source files to a file, for `make`. |
+| `-v` | `--verbose` | Verbose: an assembly summary on stderr. |
+| `-h` | `--help` | Show the help. |
+| `-V` | `--version` | Print the version. |
+
+These options change the listing, the warnings and the checks, as in `ca65`:
+
+| Option | Long form | Meaning |
+|---|---|---|
+| `-S` | `--segment-list` | Add segments and offsets to the listing. |
+| `-x` | `--expand-macros` | List the macro lines that produce bytes. Use it twice to list every line. |
+| | `--list-bytes <count>` | List at most this many bytes for a line: 4 to 255, or 0 for all. Default: 12. |
+| | `--pagelength <lines>` | Start a new page in the listing after this many lines: 32 to 127, or -1 for one page. |
+| `-W <level>` | | Set the warning level: 0 for the important ones only, 1 (the default), or 2 for all. |
+| | `--warn-align-waste` | Warn about the bytes `.align` adds. |
+| | `--relax-checks` | Allow an address that may not fit its operand, a branch to another file or segment, and a `JMP` pointer that crosses a page. |
+| | `--color <mode>` | Color the messages: `on`, `off`, or `auto`. The default is `auto`, which is on only in a terminal. |
+
+A warning in a macro is reported for each use of the macro, at the line of the
+use. A `note:` line after it has the line in the macro.
+
+These `ca65` options are accepted and have no effect, so a build script that
+has them works: `-s` (`--smart`), `-mm near` (`--memory-model`),
+`--large-alignment`, `--no-utf8`, and `-d` (`--debug`). A target other than the
+three in the table is an error.
+
+An `.include` file is searched for in the folder of the file that includes it,
+then in the folders of the files that include that one, and then in the folders
+of `-I`. An `.incbin` file is searched for in the current folder first.
+
+#### What assembles
+
+- Labels, cheap locals (`@name`), unnamed labels (`:`, `:+`, `:-`), and
+  constants with `=`, `:=`, and `.set`.
+- `.proc`, `.scope`, `.struct`, `.union`, `.enum`, and `::` paths.
+- `.macro`, `.define`, `.repeat`, `.local`, `.exitmacro`, and the token
+  functions such as `.match` and `.sprintf`.
+- Every `.if` form, `.assert`, `.error`, `.warning`, and `.out`.
+- `.byte`, `.word`, `.addr`, `.dbyt`, `.dword`, `.faraddr`, `.asciiz`, `.res`,
+  `.align`, `.incbin`, and `.charmap`.
+- `.feature`, and the `generic`, `longbranch`, `apple2`, `module`, and `cpu`
+  packages of `.macpack`.
+- `.import`, `.export`, `.global`, `.forceimport`, and their zeropage forms.
+- `.segment`, with any segment title.
+- `.constructor`, `.destructor`, `.interruptor`, and `.condes`.
+
+#### Segments
+
+The linker configuration sets the order and the addresses of the segments. In
+the object file, every segment starts at `$0000`.
+
+`.org` changes the addresses of the code after it. It doesn't add padding or
+move the code in the program, the same as in `ca65`.
+
+### Where ca65 support ends
+
+Each of these gets an error, and one run reports all of them.
+
+| Construct | What it is | What to do |
+|---|---|---|
+| `.setcpu "65816"` | A processor other than the 6502, 6502X, 65SC02, and 65C02 | |
+| `.a8`, `.a16`, `.i8`, `.i16` | A 65816 register width | |
+| `.macpack cbm` | A macro package other than `generic`, `longbranch`, `apple2`, `module`, and `cpu` | Include a file that defines the macros |
+
+The errors come from the table in `CassoCore/Ca65SubsetBoundary.cpp`. A row
+added there needs a row here.
+
+### How the ca65 subset is verified
+
+The unit tests compare with bytes from real `ca65` and `ld65`. Two scripts build
+with both sets of tools and compare the programs. They need an installed cc65.
+
+- `scripts/RunCa65Oracles.ps1` builds a folder of sources, each one a program.
+- `scripts/RunCc65Oracles.ps1` builds programs of several files and libraries,
+  with each mix of cc65's `ca65` and `ld65` and Casso's.
+
+---
+
+## Linking cc65 object files
+
+[cc65](https://github.com/cc65/cc65) is the reference for the object file,
+library, linker configuration, and debug file formats.
+
+### ld65
+
+```
+CassoCli ld65 <files> [flags]
+```
+
+The files are object files and cc65 libraries, in the order they are linked. A
+module of a library is linked only when a file before the library uses one of
+its symbols, so libraries are last. Put `-(` and `-)` around libraries that use
+each other's symbols.
+
+| Flag | Long option | Meaning |
+|---|---|---|
+| `-o <file>` | | Output file. Default: `a.out`. |
+| `-t <target>` | `--target` | Use the target's configuration: `none`, `apple2`, or `apple2enh`. |
+| `-C <file>` | `--config` | Use this linker configuration. |
+| `-S <address>` | `--start-addr` | Set the start address, in place of the configuration's default. |
+| `-D <symbol>=<value>` | `--define` | Define a symbol. |
+| `-u <symbol>` | `--force-import` | Import a symbol, so it must be defined. |
+| `-m <file>` | `--mapfile` | Write a map of the modules, segments, and symbols. |
+| `-vm` | | Include empty segments and unused symbols in the map. |
+| `-Ln <file>` | | Write a label file for the VICE emulator. |
+| | `--dbgfile <file>` | Write a debug file. Assemble with `-g` to include source lines and symbols. See [Debug files](#debug-files). |
+| `-L <folder>` | `--lib-path` | Add a folder to search for libraries. |
+| | `--obj-path <folder>` | Add a folder to search for object files. |
+| | `--cfg-path <folder>` | Add a folder to search for linker configurations. |
+| | `--lib <file>`, `--obj <file>` | Link this library or object file. |
+| `-(`, `-)` | `--start-group`, `--end-group` | Start and end a group of libraries that use each other's symbols. |
+| | `--allow-multiple-definition` | Use the first definition of a symbol that is defined more than once. |
+| | `--large-alignment` | Do not warn about a segment with a large alignment. |
+| | `--warn-align-waste` | Warn about the bytes added to align a module's part of a segment. |
+| | `--warnings-as-errors` | Treat warnings as errors. No file is written when there is a warning. |
+| | `--color <mode>` | Color the messages: `on`, `off`, or `auto`. The default is `auto`, which is on only in a terminal. |
+| `-v` | | Verbose: a link summary on stderr. |
+| `-h` | `--help` | Print the help. |
+| `-V` | `--version` | Print the version. |
+
+These `ld65` options are accepted and have no effect: `--module-id` and
+`--no-utf8`.
+
+These options are Casso's:
+
+| Option | Meaning |
+|---|---|
+| `--dos-bin` | Write the bytes behind a 4-byte DOS 3.3 header (load address + length), ready to `BLOAD`. |
+| `--flat` | Write a full 64KB image with the program at its load address, padded with `$FF`. |
+| `--disk`, `--as`, `--type`, `--startup`, `--on-change` | Write the program into a disk image, as for the assemblers. |
+
+#### Configurations
+
+A linker configuration sets the memory areas and the segments in them. `-C`
+takes a file, which can be one of cc65's, or one of these built-in ones:
+
+| Configuration | For |
+|---|---|
+| `none.cfg` | No target machine |
+| `apple2.cfg` | A program with cc65's startup code |
+| `apple2-asm.cfg` | An assembly program, with no startup code |
+| `apple2-hgr.cfg` | A program around the first hi-res page |
+| `apple2-overlay.cfg` | A program with up to nine overlays, each in a file |
+| `apple2-system.cfg` | A ProDOS system program |
+
+Each `apple2` configuration has an `apple2enh` one too, such as
+`apple2enh-asm.cfg`.
+
+A configuration that writes the `o65` or `atari` format is an error. Casso
+writes only the `bin` format.
+
+#### Search folders
+
+A file is searched for in the current folder, then in the folders of the
+options, then in the folders of these environment variables:
+
+| Variable | Folder |
+|---|---|
+| `CA65_INC` | Included files, for `ca65` and `cl65` |
+| `LD65_CFG` | Linker configurations |
+| `LD65_LIB` | Libraries |
+| `LD65_OBJ` | Object files |
+| `CC65_HOME` | A cc65 installation, with its `asminc`, `cfg`, and `lib` folders |
+
+Casso does not include cc65's libraries. They are in the `lib` folder of a cc65
+installation.
+
+### cl65
+
+```
+CassoCli cl65 <files> [flags]
+```
+
+The files are ca65 sources (`.s`, `.asm`, or `.a65`), object files (`.o` or
+`.obj`), and libraries (`.a` or `.lib`), in the order they are linked. A C
+source is an error, because Casso has no C compiler.
+
+The default is an assembly program for the Apple II at `$0803`, as with
+`-t apple2 -C apple2-asm.cfg`. `-t` alone uses the target's configuration, for a
+program with cc65's startup code. The target's library, such as `apple2.lib`, is
+linked last. A program that doesn't use one links without it.
+
+`cl65` takes most of the options of `ca65` and `ld65`. These are different:
+
+| Flag | Long option | Meaning |
+|---|---|---|
+| `-o <file>` | | Output file. Default: the first file, with no extension. |
+| `-c` | | Assemble only, to `<source>.o`. |
+| | `--start-addr <address>` | Set the start address. `-S` is for the C compiler in cc65. |
+| `-D <name>[=<value>]` | `--asm-define` | Define a symbol for the assembler. |
+| `-I <folder>` | `--asm-include-dir`, `--include-dir` | Add a folder to search for included files. |
+| | `--no-target-lib` | Do not link the target's library. |
+| | `--warn-align-waste`, `--warnings-as-errors`, `--color` | These are for both steps. |
+| | `--list-targets` | Print the targets. |
+| | `--print-target-path` | Print the target folder of the cc65 installation in `CC65_HOME`. |
+| `-Wa <options>` | `--asm-args` | Options for the assembler, with commas between them. |
+| `-Wl <options>` | `--ld-args` | Options for the linker, with commas between them. |
+
+These `cl65` options are accepted and have no effect: `--no-utf8`, `-d`
+(`--debug`), and the options for o65 files: `--module-id`, `--o65-model`,
+`--bss-label`, `--code-label`, `--data-label`, and `--zeropage-label`.
+
+The options of cc65's C compiler are errors. So is `--module`, which makes an
+o65 file.
+
+### ar65
+
+```
+CassoCli ar65 <operation> <library> [...]
+```
+
+`ar65` creates, edits, and lists the libraries that `ld65` links. The operations
+are the letters of cc65's `ar65`, with no dash:
+
+| Operation | Meaning |
+|---|---|
+| `a <library> <files>` | Add object files. A file replaces the module with the same name. A new library is created if needed. |
+| `r <library> <files>` | Same as `a`. |
+| `d <library> <modules>` | Delete modules. |
+| `x <library> <modules>` | Extract modules to object files. A module can have a folder before it, for the output file. |
+| `t <library>` | List the modules. `tv` adds their sizes. |
+| `l <library>` | Same as `t`. |
+| `v` | Verbose. Put it before the other operation. Use it twice to list the exports of each module in a changed library. |
+| `V` | Print the version. |
+
+```
+CassoCli ca65 print.s
+CassoCli ca65 sound.s
+CassoCli ar65 a game.lib print.o sound.o
+CassoCli ld65 main.o game.lib -C apple2-asm.cfg -o game.bin
+```
+
+The library has the same bytes as one that cc65's `ar65` writes.
+
+### od65
+
+```
+CassoCli od65 <options> <files>
+```
+
+`od65` prints the tables of an object file, in the format of cc65's `od65`. An
+option is for the files after it.
+
+| Option | Meaning |
+|---|---|
+| `-H`, `--dump-header` | Print the header |
+| `-S`, `--dump-segsize` | Print the size of each segment |
+| `--dump-all` | Print everything |
+| `--dump-dbgsyms` | Print the debug symbols |
+| `--dump-exports` | Print the exported symbols |
+| `--dump-files` | Print the source files |
+| `--dump-imports` | Print the imported symbols |
+| `--dump-lineinfo` | Print the source lines |
+| `--dump-options` | Print the object file options |
+| `--dump-scopes` | Print the scopes |
+| `--dump-segments` | Print the segments |
+
+The debug symbols, source lines, and scopes are in an object file from
+`ca65 -g`.

@@ -56,8 +56,9 @@
 
 struct CommandLineOptions
 {
-    enum class Subcommand    { None, Run, Help, Version, As65, Merlin, Disk, Debug, Mcp, Basic, Disasm };
+    enum class Subcommand    { None, Run, Help, Version, As65, Merlin, Ca65, Ld65, Cl65, Ar65, Od65, Disk, Debug, Mcp, Basic, Disasm };
     enum class CpuTarget     { M6502, M65C02 };
+    enum class MessageColor  { Auto, On, Off };
 
     //  What the parser made of the command line itself, apart from anything
     //  the assembler, the emulator or a disk found afterwards.
@@ -101,7 +102,7 @@ struct CommandLineOptions
     //  ONE ARM PER GRAMMAR, Merlin included. Its flags, its examples and where
     //  its supported subset ends are all its own, and the dialect that answers
     //  `merlin --help` is not the one that answers `as65 --help`.
-    enum class HelpPage      { General, Assemble, Merlin, Run, Debug, Mcp };
+    enum class HelpPage      { General, Assemble, Merlin, Ca65, Ld65, Cl65, Ar65, Od65, Run, Debug, Mcp };
 
     //
     //  Everything the `disk` subcommand expresses. Nested rather than
@@ -283,6 +284,7 @@ struct CommandLineOptions
     bool          generateListing = false;
     bool          listingToStdout = false;
     WarningMode   warningMode     = WarningMode::Warn;
+    MessageColor  messageColor    = MessageColor::Auto;     // of ca65, ld65, and cl65
     bool          showVersion     = false;
     bool          showHelp        = false;
 
@@ -637,4 +639,90 @@ struct CommandLineOptions
     bool                                      disableOpt        = false;   // -n
     bool                                      fillZero          = false;   // -z
     std::unordered_map<std::string, int32_t>  predefinedSymbols;   // -d
+    std::vector<std::string>                  includeFolders;      // -I
+    Ca65Settings                              ca65;
+
+    //  A file of the ld65 command line, or a mark around a group of libraries.
+    //  File is one whose extension selects the folders it is searched in.
+    //  Source is a ca65 source, which cl65 assembles.
+    struct Ld65Input
+    {
+        enum class Kind { File, Object, Library, StartGroup, EndGroup, Source };
+
+        Kind         kind = Kind::File;
+        std::string  path;
+
+        bool operator== (const Ld65Input &) const = default;
+    };
+
+    //  For ld65, cl65, and run with a ca65 source.
+    struct Ld65Options
+    {
+        std::vector<Ld65Input>                        inputs;            // in order
+        std::string                                   configFile;        // -C
+        std::string                                   target;            // -t
+        std::vector<std::string>                      configFolders;     // --cfg-path
+        std::vector<std::string>                      objectFolders;     // --obj-path
+        std::vector<std::string>                      libraryFolders;    // -L
+        std::string                                   mapFile;           // -m
+        std::string                                   labelFile;         // -Ln
+        std::string                                   debugFile;         // --dbgfile
+        bool                                          isVerboseMap         = false;     // -vm
+        bool                                          allowsDuplicates     = false;     // --allow-multiple-definition
+        bool                                          allowsLargeAlignment = false;     // --large-alignment
+        bool                                          warnsAlignWaste      = false;     // --warn-align-waste
+        bool                                          warningsAsErrors     = false;     // --warnings-as-errors
+        std::vector<std::pair<std::string, int32_t>>  definitions;       // -D
+        std::vector<std::pair<std::string, Byte>>     forcedImports;     // -u, with an address size
+        bool                                          hasStartAddress      = false;
+        uint32_t                                      startAddress         = 0;
+        std::string                                   targetLibrary;                  // linked last when it is found
+    };
+
+    Ld65Options                               ld65;
+
+    //  Live only when subcommand == Cl65.
+    struct Cl65Options
+    {
+        //  Something to print, in place of a build.
+        enum class Query
+        {
+            None,
+            Targets,        // --list-targets
+            TargetFolder,   // --print-target-path
+        };
+
+        bool   isObjectOnly     = false;     // -c
+        bool   hasTargetLibrary = true;      // false with --no-target-lib
+        Query  query            = Query::None;
+    };
+
+    Cl65Options                               cl65;
+
+    //  Live only when subcommand == Ar65.
+    struct Ar65Options
+    {
+        enum class Operation { None, Add, Delete, List, Extract };
+
+        Operation                 operation = Operation::None;
+        std::string               library;
+        std::vector<std::string>  files;             // object files or modules, in order
+        int                       verbosity = 0;     // the number of v operations
+    };
+
+    Ar65Options                               ar65;
+
+    //  Live only when subcommand == Od65.
+    struct Od65Options
+    {
+        struct Input
+        {
+            std::string  path;
+            uint32_t     tables = 0;     // of Cc65ObjectDumper; the options before the file
+        };
+
+        std::vector<Input>  inputs;
+    };
+
+    Od65Options                               od65;
 };

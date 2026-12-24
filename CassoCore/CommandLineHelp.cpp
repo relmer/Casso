@@ -172,11 +172,16 @@ std::span<const CommandLineHelp::UsageRow> CommandLineHelp::GetUsageRows()
     {
         { CommandLineOptions::Subcommand::As65,   "CassoCli as65 <source> [options]",          "Assemble AS65 source"                                        },
         { CommandLineOptions::Subcommand::Merlin, "CassoCli merlin <source> [options]",        "Assemble Merlin source"                                      },
+        { CommandLineOptions::Subcommand::Ca65,   "CassoCli ca65 <source> [options]",         "Assemble ca65 source to an object file"                      },
+        { CommandLineOptions::Subcommand::Ld65,   "CassoCli ld65 <files> [options]",          "Link cc65 object files and libraries"                        },
+        { CommandLineOptions::Subcommand::Cl65,   "CassoCli cl65 <files> [options]",          "Assemble ca65 source and link it"                            },
+        { CommandLineOptions::Subcommand::Ar65,   "CassoCli ar65 <operation> <library> [...]", "Create and edit cc65 libraries"                              },
+        { CommandLineOptions::Subcommand::Od65,   "CassoCli od65 <options> <files>",          "Print the contents of cc65 object files"                     },
         { CommandLineOptions::Subcommand::Run,    "CassoCli run <binary | source> [options]",  "Load or assemble, then execute"                              },
         { CommandLineOptions::Subcommand::Disk,   "CassoCli disk <command> <image> [...]",     "Read and write disk images"                                  },
         { CommandLineOptions::Subcommand::Debug,  "CassoCli debug --machine <name> [options]", "Run debugger commands on a headless machine"                 },
         { CommandLineOptions::Subcommand::Mcp,    "CassoCli mcp [options]",                    "Serve Casso's debugger to an MCP client on stdin and stdout" },
-        { CommandLineOptions::Subcommand::Basic,  "CassoCli basic <command> <file> [...]",     "Tokenize, list and renumber BASIC programs"                  },
+        { CommandLineOptions::Subcommand::Basic,  "CassoCli basic <command> <file> [...]",     "Tokenize, list, renumber BASIC"                              },
         { CommandLineOptions::Subcommand::Disasm, "CassoCli disasm <binary> [options]",        "Disassemble a program to source"                             },
     };
 
@@ -269,9 +274,14 @@ std::string CommandLineHelp::BuildGeneralHelp (const std::string & banner, char 
 
     const std::string  routes[][2]        =
     {
-        { "as65 "   + lp + "help", "AS65 options, output formats and listings" },
-        { "merlin " + lp + "help", "Merlin options, and where the supported subset ends" },
-        { "run "    + lp + "help", "Run options: load address, where execution starts, limits" },
+        { "as65 "   + lp + "help", "AS65 options and listings" },
+        { "merlin " + lp + "help", "Merlin options and listings" },
+        { "ca65 "   + lp + "help", "ca65 options and listings" },
+        { "ld65 "   + lp + "help", "ld65 options and linker configurations" },
+        { "cl65 "   + lp + "help", "cl65 options" },
+        { "ar65 "   + lp + "help", "ar65 operations" },
+        { "od65 "   + lp + "help", "od65 options" },
+        { "run "    + lp + "help", "Run options: load address, entry point, limits" },
         { "disk "   + lp + "help", "Disk commands, their options, and a worked example" },
         { "debug "  + lp + "help", "Debug options: the machine, its disks, the script, the budget" },
         { "mcp "    + lp + "help", "MCP options: the folders a client can use" },

@@ -3,6 +3,7 @@
 #include "DialectRegistry.h"
 
 #include "As65Dialect.h"
+#include "Ca65Dialect.h"
 #include "MerlinDialect.h"
 
 
@@ -13,6 +14,7 @@
 // holds grammar and nothing about the assembly in progress.
 static const As65Dialect    s_kAs65Dialect;
 static const MerlinDialect  s_kMerlinDialect;
+static const Ca65Dialect    s_kCa65Dialect;
 
 
 
@@ -22,6 +24,7 @@ static constexpr DialectRegistry::Entry  s_kDialects[] =
 {
     { "as65",   DialectId::As65,   &s_kAs65Dialect   },
     { "merlin", DialectId::Merlin, &s_kMerlinDialect },
+    { "ca65",   DialectId::Ca65,   &s_kCa65Dialect   },
 };
 
 

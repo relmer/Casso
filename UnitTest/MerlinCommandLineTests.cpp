@@ -880,6 +880,13 @@ namespace MerlinCommandLineTests
                                                      CpuSelectionSource::InSource;
                 bool                wasRefused = !opts.cpuFlagRefusal.empty();
 
+                //  ca65's -x expands macros in the listing. Its CPU flag is --cpu.
+                if (entry.id == DialectId::Ca65)
+                {
+                    Assert::IsFalse (wasRefused, L"ca65 has another meaning for -x");
+                    continue;
+                }
+
                 Assert::AreEqual (isInSource, wasRefused,
                                   Fixture::Widen (std::string (entry.name) +
                                                   " did not answer the CPU flag the way its profile does").c_str());
