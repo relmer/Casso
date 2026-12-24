@@ -317,7 +317,7 @@ namespace BootDriveRuleTests
             JsonWriter::Options  opts;
             SettingsPanelState   state;
             std::string          saved;
-            const HRESULT        hrNotFound = HRESULT_FROM_WIN32 (ERROR_NOT_FOUND);
+            constexpr HRESULT    hrNotFound = HRESULT_FROM_WIN32 (ERROR_NOT_FOUND);
 
 
 
