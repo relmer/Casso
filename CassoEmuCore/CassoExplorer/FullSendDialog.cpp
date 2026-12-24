@@ -358,6 +358,11 @@ bool FullSendPanel::OnMouse (const DxuiMouseEvent & ev)
         return true;
     }
 
+    if (ev.IsRightRelease())
+    {
+        return false;
+    }
+
     if (drive >= 0)
     {
         MakeMapItems (m_maps[(size_t) drive], items);
@@ -493,8 +498,9 @@ void FullSendPanel::LayMap (int drive, float pointer, float strength, MapSpans &
 //
 //  FullSendPanel::HandleClick
 //
-//  A second press on a disk's row within the double-click time opens it; a
-//  right press on a row or on the activity list opens its menu.
+//  A second press on a disk's row within the double-click time opens it. The
+//  window opens a row's or the activity list's menu on the release of a
+//  right-click.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -525,13 +531,47 @@ bool FullSendPanel::HandleClick (const DxuiMouseEvent & ev)
             m_onOpen (file);
         }
     }
-    else if (ev.button == DxuiMouseButton::Right && (onRow || IsOverActivity (pt)) && m_onMenu)
-    {
-        m_onMenu (onRow ? file : std::string(), pt);
-        handled = true;
-    }
 
     return handled;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  FullSendPanel::TryGetContextMenu
+//
+//  The menu of the disk's row or of the activity list under the pointer. For
+//  the keyboard, the activity list's, at its top left.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool FullSendPanel::TryGetContextMenu (const DxuiContextMenuRequest & request, std::vector<DxuiPopupMenuItem> & outItems, POINT & outAt)
+{
+    std::string  file;
+    bool         found = m_menu != nullptr;
+
+
+
+    if (request.isKeyboard)
+    {
+        found = found && !IsRectEmpty (&m_activity);
+        outAt = { m_activity.left, m_activity.top };
+    }
+    else
+    {
+        found = found && (TryGetDiskAt (request.pointPx, file) || IsOverActivity (request.pointPx));
+        outAt = request.pointPx;
+    }
+
+    if (found)
+    {
+        outItems = m_menu (file);
+    }
+
+    return found;
 }
 
 
@@ -2046,10 +2086,7 @@ void FullSendDialog::OnCreate()
             m_diskAction (file, DiskAction::Select);
         }
     });
-    m_panel->SetOnMenu ([this] (const std::string & file, POINT pointPx)
-    {
-        DxuiContextMenu::Show (*GetPopupHost(), pointPx.x, pointPx.y, MakeMenu (file));
-    });
+    m_panel->SetMenu ([this] (const std::string & file) { return MakeMenu (file); });
     m_legendButton = CreateChild<DxuiIconButton>();
     m_legendButton->SetGlyph          (s_kpszMdl2Palette);
     m_legendButton->SetRound          (true);

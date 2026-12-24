@@ -143,14 +143,14 @@ public:
     //  The tip a map cell under the pointer has.
     void  SetTooltip (DxuiTooltip * tooltip) { m_tooltip = tooltip; }
 
-    //  A double-click on a disk's row, by its file; and a right-click on a
-    //  disk's row or on the activity list, by the row's file or an empty one
-    //  for the list, at the point clicked.
+    //  A double-click on a disk's row, by its file; and the context menu's
+    //  rows for a disk's row, by its file, or for the activity list, by an
+    //  empty one. The Menu key and Shift+F10 open the activity list's menu.
     using DiskFn = std::function<void (const std::string & file)>;
-    using MenuFn = std::function<void (const std::string & file, POINT pointPx)>;
+    using MenuFn = std::function<std::vector<DxuiPopupMenuItem> (const std::string & file)>;
 
     void  SetOnOpenDisk (DiskFn open) { m_onOpen = std::move (open); }
-    void  SetOnMenu     (MenuFn menu) { m_onMenu = std::move (menu); }
+    void  SetMenu       (MenuFn menu) { m_menu   = std::move (menu); }
 
     //  The file of the disk's row under a point, as last painted; false for
     //  none, or for a duplicate's row, which has no image.
@@ -170,7 +170,8 @@ public:
     float  PaintLegend        (IDxuiPainter & painter, IDxuiTextRenderer & text, const IDxuiTheme & theme, float left, float top) const;
     int    GetLegendHeightDip (const IDxuiTheme & theme) const { return (int) (GetLegendEntries (theme).size() * kLineDip) + kLegendPadDip * 2; }
 
-    bool  OnMouse (const DxuiMouseEvent & ev) override;
+    bool  OnMouse           (const DxuiMouseEvent & ev) override;
+    bool  TryGetContextMenu (const DxuiContextMenuRequest & request, std::vector<DxuiPopupMenuItem> & outItems, POINT & outAt) override;
 
     void  Layout  (const RECT & boundsPx, const DxuiDpiScaler & scaler) override;
     void  Paint   (IDxuiPainter & painter, IDxuiTextRenderer & text, const IDxuiTheme & theme) override;
@@ -266,7 +267,7 @@ private:
     int                        m_hotDrive    = -1;          // the drive whose map is magnified, from 0
     float                      m_pointerX    = 0.0f;
     DiskFn                     m_onOpen;
-    MenuFn                     m_onMenu;
+    MenuFn                     m_menu;
     std::string                m_lastClicked;
     int64_t                    m_lastClickMs = 0;
 };
@@ -351,6 +352,10 @@ public:
 protected:
     void  OnCreate     () override;
     void  OnDialogTick () override;
+
+    //  The panel, whose menu the Menu key and Shift+F10 open; the buttons
+    //  have none.
+    IDxuiControl *  GetKeyboardControl () const override { return m_panel; }
 
 public:
     void  Layout       (const RECT & boundsPx, const DxuiDpiScaler & scaler) override;

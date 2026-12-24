@@ -588,19 +588,23 @@ public:
         Assert::AreEqual (color, swatches[2].argb);
     }
 
-    //  A double-click on a disk's row opens it, and one click doesn't; a
-    //  right press on a row or on the activity list opens its menu.
+    //  A double-click on a disk's row opens it, and one click doesn't. A
+    //  right-click on a row or on the activity list has its menu, and the
+    //  keyboard has the activity list's.
     TEST_METHOD (ADisksRow_TakesADoubleClickAndARightClick)
     {
-        FullSendPanel             panel;
-        MockDxuiPainter           painter;
-        MockDxuiTextRenderer      text;
-        MockDxuiTheme             theme;
-        DxuiDpiScaler             scaler;
-        DxuiMouseEvent            mouse;
-        std::vector<std::string>  opened;
-        std::vector<std::string>  menus;
-        float                     lineH = scaler.ToPxf (FullSendPanel::kLineDip);
+        FullSendPanel                   panel;
+        MockDxuiPainter                 painter;
+        MockDxuiTextRenderer            text;
+        MockDxuiTheme                   theme;
+        DxuiDpiScaler                   scaler;
+        DxuiMouseEvent                  mouse;
+        std::vector<std::string>        opened;
+        std::vector<std::string>        menus;
+        std::vector<DxuiPopupMenuItem>  items;
+        DxuiContextMenuRequest          request;
+        POINT                           at      = {};
+        float                           lineH   = scaler.ToPxf (FullSendPanel::kLineDip);
 
 
 
@@ -608,7 +612,11 @@ public:
         panel.SetView (MakeView());
         panel.Paint   (painter, text, theme);
         panel.SetOnOpenDisk ([&opened] (const std::string & file) { opened.push_back (file); });
-        panel.SetOnMenu     ([&menus] (const std::string & file, POINT) { menus.push_back (file); });
+        panel.SetMenu ([&menus] (const std::string & file)
+        {
+            menus.push_back (file);
+            return std::vector<DxuiPopupMenuItem> { DxuiPopupMenuItem::ForSeparator() };
+        });
 
         mouse.kind        = DxuiMouseEventKind::Down;
         mouse.button      = DxuiMouseButton::Left;
@@ -621,15 +629,24 @@ public:
         Assert::AreEqual ((size_t) 1, opened.size());
         Assert::AreEqual (std::string ("0001.dsk"), opened[0]);
 
-        mouse.button = DxuiMouseButton::Right;
-        Assert::IsTrue (panel.OnMouse (mouse));
+        mouse.kind      = DxuiMouseEventKind::Up;
+        mouse.button    = DxuiMouseButton::Right;
+        request.pointPx = mouse.positionDip;
+        Assert::IsFalse (panel.OnMouse (mouse), L"The release is for the window, which opens the menu");
+        Assert::IsTrue  (panel.TryGetContextMenu (request, items, at));
 
-        mouse.positionDip = { 10, (LONG) (FindTextTop (text, L"10:02:15") + lineH / 2.0f) };
-        Assert::IsTrue (panel.OnMouse (mouse));
+        request.pointPx = { 10, (LONG) (FindTextTop (text, L"10:02:15") + lineH / 2.0f) };
+        Assert::IsTrue  (panel.TryGetContextMenu (request, items, at));
 
         Assert::AreEqual ((size_t) 2, menus.size());
         Assert::AreEqual (std::string ("0001.dsk"), menus[0]);
         Assert::IsTrue   (menus[1].empty(), L"The activity list's menu");
+
+        request.isKeyboard = true;
+        Assert::IsTrue   (panel.TryGetContextMenu (request, items, at));
+        Assert::AreEqual ((size_t) 3, menus.size());
+        Assert::IsTrue   (menus[2].empty());
+        Assert::IsTrue   (panel.IsOverActivity (at), L"At the activity list");
     }
 
     //  A disk's menu has Open and Inspect disk image, and Disk properties for
