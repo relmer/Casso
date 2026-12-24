@@ -71,6 +71,10 @@ Error:
 //  which may be empty, are written after the machine's state, and the payload
 //  is stored compressed.
 //
+//  Behind live a disk's file may be newer than the disk, with nothing in the
+//  state to indicate it. A disk with a newer file gets an identity that no
+//  file matches, so a load compares the two rather than writing over the file.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 HRESULT MachineStateFile::Build (
@@ -82,6 +86,8 @@ HRESULT MachineStateFile::Build (
 {
     HRESULT                hr       = S_OK;
     DiskImageStore       & store    = machine.GetDiskStore();
+    const bool             isBehind = store.IsFlushHeld();
+    const ImageIdentity    noFile   = { FileStamp(), true };
     StateWriter            state;
     MachineStateContents   contents;
     SavedDisk              disk;
@@ -126,11 +132,9 @@ HRESULT MachineStateFile::Build (
             disk.identity           = store.GetSharedState (slot, drive)->GetIdentity();
             disk.hasUnflushedWrites = image->IsDirty();
 
-            //  No file matches this identity, so a load doesn't write the disk
-            //  to its newer file.
-            if (store.GetSharedState (slot, drive)->IsFileNewer())
+            if (isBehind || store.GetSharedState (slot, drive)->IsFileNewer())
             {
-                disk.identity = ImageIdentity { FileStamp(), true };
+                disk.identity = noFile;
             }
 
             contents.disks.push_back (std::move (disk));
@@ -146,6 +150,14 @@ HRESULT MachineStateFile::Build (
 
     hr = SavedImageLoader::Collect (machine.GetStorage(), contents.images, unread, progress);
     CHRF (hr, outError = MakeError ("disk not saved", std::format ("\"{}\" couldn't be read, so the state was not saved.", unread.substr (unread.find_last_of ("\\/") + 1)).c_str()));
+
+    for (SavedImage & saved : contents.images)
+    {
+        if (isBehind)
+        {
+            saved.identity = noFile;
+        }
+    }
 
     hr = Write (contents, outBytes, outError);
     CHR (hr);

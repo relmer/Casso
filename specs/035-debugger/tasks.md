@@ -2577,3 +2577,7 @@ The 033 copy-protection session used the casso MCP server to debug the //c's ser
 ## Phase 80: A stop on unstable opcodes, 2026-12-21 (FR-444)
 
 - [X] T1616 Tests first for FR-444: a stop option, off by default, that stops before an NMOS 6502 runs `ANE` ($8B), `LXA` ($AB), `SHA` ($93, $9F), `SHX` ($9E), `SHY` ($9C) or `TAS` ($9B), with the mnemonic and address in the stop's reason, unavailable on a 65C02, saved with the debug project. Then build it on the opcode stop `BRKOP` uses (CassoEmuCore/Debugger/Handlers/BreakpointHandlers.cpp), add its command to each mode's parser and its item to the debugger's options, add the stop reason to contracts/debug-channel-protocol.md, and document it in docs/Debugger-Reference.md. The owner approves the command and menu text first, and decides whether this is built before or after 035 ships.
+
+## Phase 81: Disks and input behind live, 2026-12-24 (FR-474 on)
+
+- [X] T1617 Tests first for FR-474: for every kind of disk, save a state behind live and load it at live, behind live, and in another Casso with the same files. The last one wrote the older disk over the file. Then set the identity of each disk in a state saved behind live to one that no file matches (`MachineStateFile::Build`).

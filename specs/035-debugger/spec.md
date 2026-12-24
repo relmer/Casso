@@ -4667,6 +4667,12 @@ either again.
   One removed by its stop MUST have "Breakpoint removed." A disk report's other
   lines MUST follow. A channel client MUST get its stop event and no second
   report. Its JSON MUST have the breakpoint, or the place in the frame.
+- **FR-474**: A machine state saved while the machine is behind live MUST NOT
+  put a disk's older contents over its newer file when the state is loaded, in
+  the same Casso or in another one, for every kind of disk. A disk whose file
+  has other contents MUST be handled as one whose file changed after the state
+  was saved. A disk whose file has the same contents MUST be on its file after
+  the load.
 
 ### Key Entities
 
