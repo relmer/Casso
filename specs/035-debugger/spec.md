@@ -4583,8 +4583,6 @@ either again.
   each disk image and each device's state, for the running machine and for
   another one. Then every disk in the drives MUST be saved, and the load MUST be
   declined when one can't be, with the history and the machine as they were.
-  A disk saved before another one fails has its content at that point in history
-  until the machine is live and the disk is saved again.
 - **FR-461**: A temporary machine MUST NOT attach a hard disk, SmartPort or
   3.5-inch image from the saved machine it is a copy of. The only one it
   attaches at launch is the image given to the launch.
@@ -4594,6 +4592,11 @@ either again.
   the settings of every machine but that one MUST be what they were before the
   temporary machine started. A power cycle of a temporary machine MUST NOT
   rebuild it because its cards differ from settings.
+- **FR-463**: A save of the disks behind live MUST NOT put a disk's earlier
+  content over a later write. A state load, a debugger client's close, closing
+  Casso, a switch to another machine and a power cycle that discards history
+  MUST save the disks as they are at the live end of history. Closing Casso and
+  switching machines MUST save the machine's automatic state from there too.
 
 ### Key Entities
 

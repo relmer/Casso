@@ -3,6 +3,7 @@
 #include "Core/MachineCards.h"
 #include "Core/StateHash.h"
 #include "Core/TextEncoding.h"
+#include "Debugger/ExitRequest.h"
 #include "Debugger/Reverse/ReverseCommand.h"
 #include "Debugger/Reverse/ReverseHost.h"
 #include "Devices/BlockDevice/BlockDeviceCatalog.h"
@@ -66,6 +67,99 @@ public:
     }
 
 
+    //  An MCP close, then the end of the CPU thread. The guest's last writes
+    //  are not in the files yet.
+    TEST_METHOD (AClientsCloseBehindLiveSavesTheLiveDisks)
+    {
+        Rig          rig;
+        ExitOutcome  outcome;
+
+
+
+        rig.StepBehindAWrite (false);
+        Assert::IsFalse (rig.file == rig.written, L"the write is not in the file");
+
+        outcome = rig.shell->RequestExitForTest ({ SavedStateChoice::Keep, UnsavedDisksChoice::Copy });
+
+        Assert::IsTrue (outcome.IsClosing());
+        Assert::IsTrue (rig.file == rig.written, L"the file has the guest's write");
+        Assert::IsTrue (rig.IsBehindLive(), L"the machine is where it was in history");
+
+        rig.EndHistory();
+        Assert::IsTrue (rig.file == rig.written, L"the last save has the write too");
+    }
+
+
+    //  The reply lists a disk whose live writes can't be saved, and the
+    //  machine is where it was, since Casso stays open.
+    TEST_METHOD (AClientsCloseBehindLiveListsADiskThatCannotBeSaved)
+    {
+        Rig          rig;
+        ExitOutcome  outcome;
+
+
+
+        rig.StepBehindAWrite (false);
+        rig.fullPath = kFloppyPath;
+
+        outcome = rig.shell->RequestExitForTest ({ SavedStateChoice::Keep, UnsavedDisksChoice::Fail });
+
+        Assert::IsFalse (outcome.IsClosing());
+        Assert::IsTrue  (rig.IsBehindLive(), L"the machine is where it was in history");
+        AssertLiveHasTheWrite (rig);
+    }
+
+
+    TEST_METHOD (ClosingTheWindowBehindLiveSavesTheLiveDisks)
+    {
+        for (bool isSaved : { true, false })
+        {
+            Rig  rig;
+
+
+
+            rig.StepBehindAWrite (isSaved);
+            rig.EndHistory();
+
+            Assert::IsTrue (rig.file == rig.written, isSaved ? L"the file has the write saved before" : L"the file gets the write not saved yet");
+        }
+    }
+
+
+    TEST_METHOD (AMachineSwitchBehindLiveSavesTheLiveDisks)
+    {
+        for (bool isSaved : { true, false })
+        {
+            Rig  rig;
+
+
+
+            rig.StepBehindAWrite (isSaved);
+            AssertSucceeded (rig.shell->SaveBeforeSwitch (true), L"SaveBeforeSwitch");
+
+            Assert::IsTrue (rig.file == rig.written, isSaved ? L"the file has the write saved before" : L"the file gets the write not saved yet");
+        }
+    }
+
+
+    TEST_METHOD (APowerCycleThatDropsHistoryBehindLiveSavesTheLiveDisks)
+    {
+        Rig              rig;
+        EmulatorCommand  command;
+
+
+
+        rig.StepBehindASavedWrite();
+
+        command.id      = IDM_MACHINE_POWERCYCLE;
+        command.payload = EmulatorShell::kDiscardHistoryPayload;
+        rig.shell->DispatchCpuCommand (command);
+
+        AssertSucceeded (rig.GetStore().GetFlusher().FlushAll(), L"FlushAll after the power cycle");
+        Assert::IsTrue  (rig.file == rig.written, L"the file has the guest's write");
+    }
+
+
     TEST_METHOD (AStateThatLoadsDropsTheLaterHistory)
     {
         Rig                   rig;
@@ -78,7 +172,7 @@ public:
 
         AssertSucceeded (rig.Load (state, error), L"the state loads");
         Assert::IsFalse (rig.IsBehindLive());
-        Assert::IsFalse (rig.file == rig.written, L"the disk was saved as it was at this point in history");
+        Assert::IsTrue  (rig.file == rig.written, L"the file has the guest's write");
     }
 
 
@@ -152,9 +246,8 @@ public:
     }
 
 
-    //  Drive 1 is saved as it is at this point in history before drive 2
-    //  fails. At live, its file gets the later write again.
-    TEST_METHOD (AFloppySavedBeforeAnotherFailsGetsTheLaterWriteAtLive)
+    //  Drive 1 is saved as it is at live before drive 2 fails.
+    TEST_METHOD (AFloppySavedBeforeAnotherFailsHasTheLaterWrite)
     {
         Rig                   rig;
         MachineStateContents  contents = rig.BuildContents();
@@ -168,9 +261,7 @@ public:
 
         hr = rig.Load (MakeFile (contents), error);
         Assert::IsTrue (FAILED (hr), L"the load is declined");
-        Assert::IsTrue (rig.IsBehindLive(), L"the history after this point is there");
-
-        AssertLiveHasTheWrite (rig);
+        AssertNothingChanged (rig);
     }
 
 
@@ -285,6 +376,12 @@ private:
     };
 
 
+    struct ExitShell : public EmulatorShell
+    {
+        using EmulatorShell::RequestExitForTest;
+    };
+
+
     //  A shell with an Enhanced //e, two 5.25-inch disks mounted from bytes in
     //  slot 6 and a hard disk in slot 7. A save of the disk in drive 1 goes to
     //  `file`, and a save to fullPath fails.
@@ -294,7 +391,7 @@ private:
         std::vector<Byte>               file     = BuildNibbleImage();
         std::vector<Byte>               written;
         std::string                     fullPath;
-        std::unique_ptr<EmulatorShell>  shell    = std::make_unique<EmulatorShell>();
+        std::unique_ptr<ExitShell>      shell    = std::make_unique<ExitShell>();
         MachineBuildServices            services;
         MachineBuilder                  builder  { shell->GetMachine(), services };
 
@@ -412,9 +509,21 @@ private:
         }
 
 
+        void StepBehindASavedWrite() { StepBehindAWrite (true); }
+
+
+        //  The end of the CPU thread, then the last save of the disks.
+        void EndHistory()
+        {
+            GetHistory().StopRecordingAtLive();
+            AssertSucceeded (GetStore().GetFlusher().FlushAllForShutdown(), L"FlushAllForShutdown");
+        }
+
+
         //  Starts history over a loop with no soft switch in it, writes to both
-        //  5.25-inch disks, saves them, and moves back to before the writes.
-        void StepBehindASavedWrite()
+        //  5.25-inch disks, saves them if isSaved, and moves back to before the
+        //  writes.
+        void StepBehindAWrite (bool isSaved)
         {
             static constexpr Byte  kLoop[] = { 0x4C, 0x00, 0x08 };   // JMP $0800
 
@@ -448,8 +557,14 @@ private:
                 image->WriteBit (0, 0, (uint8_t) (image->ReadBit (0, 0) ^ 1));
             }
 
-            AssertSucceeded (GetStore().GetFlusher().FlushAll(), L"FlushAll after the write");
-            written = file;
+            AssertSucceeded (GetStore().GetImage (kFloppySlot, 0)->Serialize (written), L"Serialize");
+
+            if (isSaved)
+            {
+                AssertSucceeded (GetStore().GetFlusher().FlushAll(), L"FlushAll after the write");
+                Assert::IsTrue  (file == written, L"the write is in the file");
+            }
+
             RunFrames();
 
             GetHistory().RunCommand (ReverseCommand::Seek, before);

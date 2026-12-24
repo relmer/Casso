@@ -238,6 +238,7 @@ HRESULT EmulatorShell::LoadMachineStateBytes (
     bool                          isOtherCards   = false;
     bool                          isSwitched     = false;
     MachineConfig                 config;
+    std::optional<uint64_t>       position;
     std::string                   savedCards;
     std::string                   currentCards;
     std::string                   settingsCards;
@@ -305,12 +306,19 @@ HRESULT EmulatorShell::LoadMachineStateBytes (
         CHR (hr);
     }
 
-    //  After the checks: behind live the save writes the disks as they were
-    //  at this point in history, and a declined load must not put that over a
-    //  later write in a disk's file. Ahead of the switch to another machine
-    //  and of the history's stop, so a load declined for a disk that could
-    //  not be saved changes neither.
+    //  After the checks, and with the disks as they are at live, since a
+    //  disk's file can have a later write than this point in history. Ahead of
+    //  the switch to another machine and of the history's stop, so a load
+    //  declined for a disk that could not be saved changes neither.
+    position = m_debugger->GetHistory().MoveToLive();
+
     hr = MachineStateFile::SaveDisksFirst (m_machine, outError);
+
+    if (FAILED (hr))
+    {
+        m_debugger->GetHistory().ReturnFromLive (position);
+    }
+
     CHR (hr);
 
     //  The load goes ahead, so the history after this point is dropped.
@@ -602,7 +610,9 @@ void EmulatorShell::SaveAtExit()
 //  SaveBeforeSwitch
 //
 //  The history of the machine being replaced ends here, which also lets the
-//  flush write. With a state saved, no write is lost when a disk can't be
+//  flush write. Behind live, the state and the disks are saved as they are at
+//  live, since a disk's file can have a later write than this point in
+//  history. With a state saved, no write is lost when a disk can't be
 //  flushed, so the switch goes ahead. A disk with a recovery copy counts as
 //  saved.
 //
@@ -612,10 +622,14 @@ HRESULT EmulatorShell::SaveBeforeSwitch (bool isRebuild)
 {
     HRESULT      hr           = S_OK;
     HRESULT      hrImages     = S_OK;
-    bool         isStateSaved = !isRebuild && SaveAutoState();
+    bool         isStateSaved = false;
     std::string  unsaved;
 
 
+
+    (void) m_debugger->GetHistory().MoveToLive();
+
+    isStateSaved = !isRebuild && SaveAutoState();
 
     m_unsavedAtSwitch.clear();
     m_isAutoStateReplaceApproved = false;
@@ -690,7 +704,9 @@ void EmulatorShell::ReportAtExit (const std::wstring & text)
 //
 //  CPU thread, before the reply to EXIT, so the reply has the new files or the
 //  reason Casso is open. A disk saved to a new file is on that file from then
-//  on, also when Casso is left open for another disk.
+//  on, also when Casso is left open for another disk. Behind live, the disks are
+//  saved as they are at live, and the machine moves back after it, unless a
+//  disk is on a new file.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -699,6 +715,7 @@ ExitOutcome EmulatorShell::SaveBeforeClientClose (UnsavedDisksChoice choice)
     ExitOutcome                     outcome;
     std::vector<UnsavedDiskReport>  disks;
     std::string                     problem;
+    std::optional<uint64_t>         position;
 
 
 
@@ -708,7 +725,15 @@ ExitOutcome EmulatorShell::SaveBeforeClientClose (UnsavedDisksChoice choice)
         return outcome;
     }
 
+    position = m_debugger->GetHistory().MoveToLive();
     m_disks->SaveForClientClose (choice, disks);
+
+    // Going back in history would put a disk saved to a new file on its old
+    // one again.
+    if (std::ranges::none_of (disks, &UnsavedDiskReport::IsSaved))
+    {
+        m_debugger->GetHistory().ReturnFromLive (position);
+    }
 
     for (const UnsavedDiskReport & disk : disks)
     {
