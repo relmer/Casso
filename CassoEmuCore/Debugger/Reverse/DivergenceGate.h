@@ -96,7 +96,7 @@ public:
     //  The error for a state load from the debugger's console or a client while
     //  the machine is behind live. The guest's newest disk writes can be in no
     //  file then, and the load would drop them.
-    static constexpr const char     * kpszLoadDeclined = "The machine is stepped back in history. Go to the live point before loading a state.";
+    static constexpr const char     * kpszLoadDeclined = "The Casso Wayback Machine has rewound history. Go live before loading saved state.";
 
     static constexpr const wchar_t  * kpszTitle    = L"Casso Wayback Machine";
     static constexpr const wchar_t  * kpszQuestion = L"The machine is replaying recorded history. Making this change discards the history recorded after this point.\n\nDiscard it and make the change?";
