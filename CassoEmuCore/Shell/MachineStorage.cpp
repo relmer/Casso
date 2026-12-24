@@ -2,6 +2,7 @@
 
 #include "Shell/MachineStorage.h"
 #include "Core/MachineConfig.h"
+#include "Core/StateWriter.h"
 #include "Core/TextEncoding.h"
 #include "Devices/BlockDevice/AppleScsiCard.h"
 #include "Devices/BlockDevice/BlockDeviceCatalog.h"
@@ -1316,7 +1317,7 @@ void MachineStorage::FlushBeforeHistory()
 
         if (drive.HasImage() && (drive.IsInMemory() || drive.HasPendingWrites()))
         {
-            m_unsavedAtLive.push_back ({ isHardDisk, slot, index, drive.GetImagePath(), drive.IsInMemory() });
+            m_unsavedAtLive.push_back ({ isHardDisk, slot, index, drive.GetImagePath(), drive.IsInMemory(), false, drive.ComputeContentsId() });
         }
     });
 
@@ -1330,7 +1331,8 @@ void MachineStorage::FlushBeforeHistory()
 
             if (disk != nullptr && disk->IsDirty())
             {
-                m_unsavedAtLive.push_back ({ false, slot, drive, m_diskStore.GetSourcePath (slot, drive), true });
+                m_unsavedAtLive.push_back ({ false, slot, drive, m_diskStore.GetSourcePath (slot, drive), true, true });
+                m_unsavedAtLive.back().contentsId = ComputeContentsId (m_unsavedAtLive.back());
             }
         }
     }
@@ -1387,6 +1389,63 @@ bool MachineStorage::LeaveNewerFiles()
     ReportLostWrites();
 
     return isAny;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  MachineStorage::ReportWritesCut
+//
+//  A disk with the same contents as at live has every write.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void MachineStorage::ReportWritesCut()
+{
+    std::erase_if (m_unsavedAtLive, [this] (const UnsavedImage & disk) { return ComputeContentsId (disk) == disk.contentsId; });
+
+    ReportLostWrites();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  MachineStorage::ComputeContentsId
+//
+//  0 when another disk, or no disk, is in the drive.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+uint64_t MachineStorage::ComputeContentsId (const UnsavedImage & disk)
+{
+    HRESULT             hr       = S_OK;
+    ISavedImageDrive  * drive    = disk.isInStore ? nullptr : FindImageDrive (disk.isHardDisk, disk.slot, disk.drive);
+    uint64_t            contents = 0;
+    StateWriter         writer;
+
+
+
+    if (drive != nullptr && drive->HasImage() && drive->GetImagePath() == disk.path)
+    {
+        contents = drive->ComputeContentsId();
+    }
+
+    if (disk.isInStore && m_diskStore.IsMounted (disk.slot, disk.drive) && m_diskStore.GetSourcePath (disk.slot, disk.drive) == disk.path)
+    {
+        hr = m_diskStore.GetImage (disk.slot, disk.drive)->SaveState (writer);
+        CHR (hr);
+
+        contents = writer.ComputeHash();
+    }
+
+Error:
+    return contents;
 }
 
 

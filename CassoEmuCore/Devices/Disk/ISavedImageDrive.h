@@ -98,6 +98,11 @@ public:
     //  file that hadn't changed.
     virtual bool     HasFlushFailed   () const = 0;
 
+    //  A number that differs after a write to the disk, and is the same when
+    //  the machine's history has gone back to these contents. The disk's file
+    //  isn't written.
+    virtual uint64_t ComputeContentsId () = 0;
+
     //  Whether the drive had all of the disk in memory before the file
     //  changed. When it didn't, the rest is read from the changed file.
     virtual bool     IsWhole          () const = 0;

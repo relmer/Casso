@@ -4683,6 +4683,11 @@ either again.
   inspector saves while the machine is live MUST be a change to the drives in
   the history, as an insert is. Going back past it and then forward again, or
   going live, MUST have the edit in the drive and in the file.
+- **FR-477**: When the machine goes on from a point in the past, the user MUST
+  get the notice of FR-472 for each disk with writes after that point that no
+  file has, as when the file couldn't be written. A disk whose contents are
+  the same as at live MUST NOT be in a notice, and nothing is reported while
+  the machine is live or when it goes live.
 
 ### Key Entities
 

@@ -151,6 +151,7 @@ public:
     const WriteProtectInfo   & GetWriteProtect   () const { return m_protect; }
     bool                       HasPendingWrites  () const override;
     bool                       HasFlushFailed    () const override { return m_hasFlushFailed && HasPendingWrites(); }
+    uint64_t                   ComputeContentsId () override       { return m_history.version; }
     const std::string        & GetPath           () const { return m_path; }
     ImageIdentity              GetFileIdentity   () const;
     bool                       HasChangedOnHost  () override;

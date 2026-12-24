@@ -1,0 +1,113 @@
+#include "Pch.h"
+
+#include "EmuTests/RewoundShellRig.h"
+#include "Shell/SavedImageLoader.h"
+
+using namespace Microsoft::VisualStudio::CppUnitTestFramework;
+using namespace RewoundShellRig;
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  RewoundLostWriteTests
+//
+//  A write that no file could take, as on a full drive, is only in the disk in
+//  memory. When the machine goes back before it and on from there, the write is
+//  lost, and the user is told.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+TEST_CLASS (RewoundLostWriteTests)
+{
+public:
+
+    TEST_METHOD (GoingOnReportsA525InchDisksLostWrite)     { CheckGoingOn (Drive::Floppy525, true); }
+    TEST_METHOD (GoingOnReportsAHardDisksLostWrite)        { CheckGoingOn (Drive::HardDisk,  true); }
+    TEST_METHOD (GoingOnReportsA35InchDisksLostWrite)      { CheckGoingOn (Drive::Floppy35,  true); }
+    TEST_METHOD (GoingOnReportsAWozDisksLostWrite)         { CheckGoingOn (Drive::Woz35,     true); }
+
+    TEST_METHOD (A525InchDisksWriteFromBeforeIsNotLost)    { CheckGoingOn (Drive::Floppy525, false); }
+    TEST_METHOD (AHardDisksWriteFromBeforeIsNotLost)       { CheckGoingOn (Drive::HardDisk,  false); }
+    TEST_METHOD (A35InchDisksWriteFromBeforeIsNotLost)     { CheckGoingOn (Drive::Floppy35,  false); }
+    TEST_METHOD (AWozDisksWriteFromBeforeIsNotLost)        { CheckGoingOn (Drive::Woz35,     false); }
+
+
+    //  The write is in the drive again, and a later change at live isn't a cut.
+    TEST_METHOD (GoingLiveReportsNothing)
+    {
+        Rig       rig    (Drive::HardDisk);
+        int       lost   = 0;
+        uint64_t  before = 0;
+
+
+
+        CountLost (rig, lost);
+        rig.Run();
+        before = rig.GetPosition();
+        rig.Run();
+        WriteWithNoRoom (rig);
+
+        rig.Seek (before);
+        rig.GetHistory().RunCommand (ReverseCommand::GoLive, 0);
+        Assert::AreEqual (kLaterMark, rig.ReadDisk());
+
+        rig.Write (kWrittenMark, false);
+        rig.Run();
+        Assert::AreEqual (0, lost);
+    }
+
+
+private:
+
+    static void CountLost (Rig & rig, int & lost)
+    {
+        rig.GetStorage().SetImageListener ([&rig, &lost] (const RestoredImage & image)
+        {
+            lost += (image.file == RestoredImageFile::LostInHistory && image.path == rig.GetPath (0)) ? 1 : 0;
+        });
+    }
+
+
+    static void WriteWithNoRoom (Rig & rig)
+    {
+        rig.io.isFull = true;
+        rig.Write (kLaterMark, false);
+        rig.Run();
+    }
+
+
+    static void CheckGoingOn (Drive kind, bool isBeforeTheWrite)
+    {
+        Rig       rig   (kind);
+        int       lost  = 0;
+        uint64_t  point = 0;
+
+
+
+        CountLost (rig, lost);
+        rig.Run();
+        point = rig.GetPosition();
+        rig.Run();
+        WriteWithNoRoom (rig);
+
+        if (!isBeforeTheWrite)
+        {
+            point = rig.GetPosition();
+            rig.Run();
+        }
+
+        rig.Seek (point);
+        Assert::AreEqual (0, lost, L"nothing is lost until the machine goes on");
+
+        rig.GoOn();
+        Assert::AreEqual (isBeforeTheWrite ? 1 : 0, lost);
+        Assert::AreEqual (isBeforeTheWrite ? kFirstMark : kLaterMark, rig.ReadDisk());
+
+        rig.GetStore().NotifyMediaChanged();
+        rig.Run();
+        Assert::AreEqual (isBeforeTheWrite ? 1 : 0, lost, L"reported once");
+    }
+};

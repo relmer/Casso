@@ -190,6 +190,7 @@ public:
     bool     IsWhole           () const override { return true; }
     bool     HasPendingWrites  () const override { return HasDisk() && !m_disk->IsInMemory() && (!m_dirty.empty() || m_disk->HasPendingWrites()); }
     bool     HasFlushFailed    () const override { return m_hasFailed && HasPendingWrites(); }
+    uint64_t ComputeContentsId () override;
     HRESULT  FlushOrSaveBeside (IDiskFileIo & fileIo, ImageFlush flush, std::string & outNewPath, ImageMoveReason & outReason) override;
     HRESULT  MoveToMemory      (IDiskFileIo & fileIo) override;
 
@@ -221,7 +222,7 @@ private:
 
     //  Puts the tracks written since the last flush on the disk, and writes
     //  the disk to its file.
-    HRESULT              PutTracks    ();
+    HRESULT              PutTracks    (bool isHeld);
     bool                 IsFlushHeld  () const { return m_isFlushHeld != nullptr && *m_isFlushHeld; }
 
     //  Takes the disk out of the drive after FlushOrSaveBeside.

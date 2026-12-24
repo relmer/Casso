@@ -568,6 +568,7 @@ HRESULT ReverseSeeker::OnMachineChanged()
     HRESULT   hr       = S_OK;
     EmuCpu  * cpu      = m_machine.GetCpu();
     uint64_t  position = m_machine.GetRunner().GetPosition();
+    bool      isCut    = m_span.IsRecording() && !m_span.IsLive();
 
 
 
@@ -591,6 +592,11 @@ HRESULT ReverseSeeker::OnMachineChanged()
     }
 
     BecomeLive();
+
+    if (isCut)
+    {
+        m_machine.GetStorage().ReportWritesCut();
+    }
 
     hr = m_capturer.CaptureBoundary();
     CHR (hr);
