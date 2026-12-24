@@ -64,11 +64,11 @@ public:
     //  Sets the monitor type Cancel restores, after a switch of the running
     //  machine while the window is open.
     void  SetBaselineColorMode (int colorMode) { m_baselineColorMode = colorMode; }
-    void  ClearPending        ();
-    void  StagePendingTheme   (const std::string & name);
-    void  StageCrtMonitor     (bool enabled) { m_pendingCrtMonitor     = enabled; }
-    void  StageAutoHideDrives (bool enabled) { m_pendingAutoHideDrives = enabled; }
-    void  StageSwitchBar      (bool shown)   { m_pendingSwitchBar      = shown; }
+    void  ClearPending         ();
+    void  StagePendingTheme    (const std::string & name);
+    void  StageCrtMonitor      (bool enabled) { m_pendingCrtMonitor     = enabled; }
+    void  StageAutoHideDrives  (bool enabled) { m_pendingAutoHideDrives = enabled; }
+    void  StageSwitchBar       (bool shown)   { m_pendingSwitchBar      = shown; }
 
     // FR-132: apply the given theme LIVE to the real chrome now, without
     // closing the panel and without persisting. Keeps the pick staged so

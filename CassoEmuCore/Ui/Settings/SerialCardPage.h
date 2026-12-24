@@ -82,12 +82,12 @@ public:
     DxuiComboBox         & GetAttachDropdown ()        { return m_attachment.GetAttachDropdown(); }
     SerialAttachmentView & GetAttachment     ()        { return m_attachment; }
 
-    const SerialAttachmentView & GetAttachment () const { return m_attachment; }
-    SscSwitchesView      & GetSwitchesView   ()        { return m_switchesView; }
-    const std::wstring   & GetRowNote        (int row) const { return m_rowNoteText[row]; }
-    const std::wstring   & GetAttachNote     () const  { return m_attachment.GetNoteText(); }
-    DxuiInfoTip          & GetRowInfoTip     (int row) { return m_rowTips[row]; }
-    DxuiButton           & GetRestoreButton  ()        { return m_restore; }
+    const SerialAttachmentView  & GetAttachment    () const { return m_attachment; }
+    SscSwitchesView             & GetSwitchesView  ()        { return m_switchesView; }
+    const std::wstring          & GetRowNote       (int row) const { return m_rowNoteText[row]; }
+    const std::wstring          & GetAttachNote    () const  { return m_attachment.GetNoteText(); }
+    DxuiInfoTip                 & GetRowInfoTip    (int row) { return m_rowTips[row]; }
+    DxuiButton                  & GetRestoreButton ()        { return m_restore; }
 
     // The label column and drop-down width, measured over every setting in
     // every mode. A host that lines other controls up with these sets them
