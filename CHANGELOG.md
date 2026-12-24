@@ -235,6 +235,8 @@ Entries before versioning was introduced use dates only.
 #### CassoCli
 
 - Don't change a 2IMG image marked as locked with a `disk` command.
+- Make a bootable ProDOS disk from a `.po` boot disk with
+  `disk create --bootable`.
 
 ## [1.34.2] - 2026-12-18
 
