@@ -4,6 +4,7 @@
 #include "DiskManagerRig.h"
 #include "GuestRun.h"
 #include "GuestSectorRig.h"
+#include "OpenQuestionAnswer.h"
 #include "SharedImageRig.h"
 #include "TestMachine.h"
 #include "Devices/Disk/MountedImageState.h"
@@ -123,6 +124,60 @@ public:
             AssertSucceeded      (manager.MountDiskForCommand (GuestSectorRig::kSlot, GuestSectorRig::kDrive, kOtherPath));
             Assert::AreEqual     (std::string (kOtherPath), store.GetSourcePath (GuestSectorRig::kSlot, GuestSectorRig::kDrive));
         });
+    }
+
+
+
+    //  An insert is declined because the disk in the drive can't be saved. The
+    //  user discards that disk in the middle of a write. The rest of the
+    //  sector must not go on the new disk.
+    TEST_METHOD (AnInsertAfterADiscardWaitsForTheEndOfAWrite)
+    {
+        constexpr const char *  kOtherPath = "C:\\disks\\other.dsk";
+        constexpr const char *  kName      = "PROG";
+        constexpr Byte          kSeed      = 0x93;
+        constexpr int           kMostSteps = 200'000;
+
+        TestMachine                      machine    ("Apple2e");
+        DiskImageStore                 & store      = machine.GetDiskStore();
+        Disk2Controller                * controller = machine.GetRefs().diskController;
+        std::unique_ptr<GuestSectorRig>  guest;
+        std::vector<Byte>                empty      = GuestSectorRig::MakeEmptyDisk();
+        std::vector<Byte>                changed    = GuestSectorRig::AddBinary (empty, kName, GuestSectorRig::MakePattern (kSeed));
+        GuestSectorRig::Address          sector     = GuestSectorRig::FindChanges (empty, changed)[0];
+        HRESULT                          hr         = S_OK;
+        int                              steps      = 0;
+
+
+
+        machine.PowerCycle();
+        AssertSucceeded (store.MountFromBytes (GuestSectorRig::kSlot, GuestSectorRig::kDrive, SharedImageRig::kImagePath, DiskFormat::Dsk, empty));
+        guest = std::make_unique<GuestSectorRig> (machine);
+        store.SetTimestampSource ([] () { return (time_t) 1700000000; });
+        store.SetImageReader     ([&empty] (const std::string &, std::vector<Byte> & bytes) { bytes = empty; return S_OK; });
+        store.SetFlushSink       ([] (const std::string &, const std::vector<Byte> &) { return HRESULT_FROM_WIN32 (ERROR_ACCESS_DENIED); });
+        store.SetAskSink         ([] (int, int, const ChangePrompt &) { return true; });
+
+        guest->StartWriteLoop (sector, GuestSectorRig::GetSector (changed, sector));
+        GuestRun::RunUntil    (machine, [&] () { return controller->IsWriting (GuestSectorRig::kDrive); }, kWriteCap, L"the guest starts a write", kStepCycles);
+        Assert::IsTrue        (machine.FinishDiskWrites());
+
+        hr = store.Mount (GuestSectorRig::kSlot, GuestSectorRig::kDrive, kOtherPath);
+        Assert::IsTrue   (FAILED (hr), L"the disk in the drive has changes that can't be saved");
+        Assert::AreEqual (std::string (SharedImageRig::kImagePath), store.GetSourcePath (GuestSectorRig::kSlot, GuestSectorRig::kDrive));
+
+        GuestRun::RunUntil (machine, [&] () { return controller->IsWriting (GuestSectorRig::kDrive); }, kWriteCap, L"the guest starts another write", kStepCycles);
+
+        OpenQuestionAnswer::Give (store, GuestSectorRig::kSlot, GuestSectorRig::kDrive, ChangeAction::Discard);
+        Assert::AreEqual (std::string (SharedImageRig::kImagePath), store.GetSourcePath (GuestSectorRig::kSlot, GuestSectorRig::kDrive), L"the discarded disk is in the drive during the write");
+
+        for (steps = 0; steps < kMostSteps && store.GetSourcePath (GuestSectorRig::kSlot, GuestSectorRig::kDrive) != kOtherPath; steps++)
+        {
+            machine.GetRunner().StepOne();
+        }
+
+        Assert::AreEqual (std::string (kOtherPath), store.GetSourcePath (GuestSectorRig::kSlot, GuestSectorRig::kDrive), L"the new disk is in the drive after the write");
+        Assert::IsFalse  (controller->IsWriting (GuestSectorRig::kDrive), L"and it is put in between two writes");
     }
 
 
