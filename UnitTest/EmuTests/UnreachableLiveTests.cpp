@@ -1,6 +1,7 @@
 #include "Pch.h"
 
 #include "Core/TextEncoding.h"
+#include "Debugger/Reverse/ReverseSeeker.h"
 #include "Devices/Disk/ChangePrompt.h"
 #include "EmuTests/RewoundShellRig.h"
 #include "Shell/SavedImageLoader.h"
@@ -62,6 +63,11 @@ public:
     TEST_METHOD (A35InchDiskThatMatchesStaysOnItsFile)    { CheckMatchingDisk (Drive::Floppy35);  }
     TEST_METHOD (AWozDiskThatMatchesStaysOnItsFile)       { CheckMatchingDisk (Drive::Woz35);     }
 
+    TEST_METHOD (ASkipToLiveMatchesGoLiveWithA525InchDisk) { CheckSkipToLive (Drive::Floppy525); }
+    TEST_METHOD (ASkipToLiveMatchesGoLiveWithAHardDisk)    { CheckSkipToLive (Drive::HardDisk);  }
+    TEST_METHOD (ASkipToLiveMatchesGoLiveWithA35InchDisk)  { CheckSkipToLive (Drive::Floppy35);  }
+    TEST_METHOD (ASkipToLiveMatchesGoLiveWithAWozDisk)     { CheckSkipToLive (Drive::Woz35);     }
+
 
     TEST_METHOD (AStateLoadsAfterAReturnToLiveCutsTheHistory)
     {
@@ -114,50 +120,54 @@ public:
     //  cut isn't.
     TEST_METHOD (ACutDropsTheBranchesForkedAfterIt)
     {
-        for (bool isLoadBroken : { false, true })
-        {
-            Rig                          rig      (Drive::HardDisk);
-            const KeyframeArena        & arena    = rig.GetKeyframes().GetArena();
-            uint64_t                     early    = 0;
-            uint64_t                     late     = 0;
-            std::vector<KeyframeBranch>  branches;
+        CheckBranchesAfterACut (false, ReverseCommand::GoLive);
+        CheckBranchesAfterACut (true,  ReverseCommand::GoLive);
+    }
+
+
+    TEST_METHOD (ASkipToLiveDropsTheBranchesForkedAfterItsCut)
+    {
+        CheckBranchesAfterACut (true, ReverseCommand::SkipForward);
+    }
+
+
+    //  The live end is more than ten seconds ahead. The skip moves ten seconds
+    //  forward, and fails without a cut when the keyframe there doesn't load.
+    TEST_METHOD (ASkipShortOfLiveDoesntCutTheHistory)
+    {
+        constexpr int          kFramesToSkip  = (int) (ReverseController::kSkipCycles / Rig::kFrameCycles);
+        Rig                    rig            (Drive::HardDisk);
+        const ReverseSeeker  & seeker         = rig.GetHistory().GetReverseHost()->GetController().GetSeeker();
+        const KeyframeArena  & arena          = rig.GetKeyframes().GetArena();
+        uint64_t               before         = 0;
+        uint64_t               nearTarget     = 0;
+        uint64_t               cycle          = 0;
+        size_t                 count          = 0;
 
 
 
-            rig.Run();
-            early = rig.GetPosition();
-            rig.Run();
+        rig.Run();
+        before = rig.GetPosition();
+        rig.Run (kFramesToSkip - kFrames);
+        rig.Write (kLaterMark);
+        nearTarget = rig.GetPosition();
+        rig.Run (3 * kFrames);
 
-            rig.Seek        (early);
-            AssertSucceeded (rig.GetHistory().GetReverseHost()->Fork(), L"Fork at the earlier point");
-            rig.Run         (3 * kFrames);
-            late = rig.GetPosition();
-            rig.Run();
+        rig.Seek (before);
+        cycle = rig.shell->GetMachine().GetCpu()->GetHistoryCycles();
+        rig.GetHistory().RunCommand (ReverseCommand::SkipForward, 0);
+        Assert::IsTrue (rig.GetHistory().IsBehindLive());
+        Assert::IsTrue (rig.shell->GetMachine().GetCpu()->GetHistoryCycles() - cycle - ReverseController::kSkipCycles < Rig::kFrameCycles, L"ten seconds ahead");
 
-            rig.Seek        (late);
-            AssertSucceeded (rig.GetHistory().GetReverseHost()->Fork(), L"Fork at the later point");
-            rig.Run();
+        rig.Seek (before);
+        rig.DamageKeyframeAfter (nearTarget, true);
+        count = arena.GetCount();
 
-            arena.GetBranches (branches);
-            Assert::AreEqual  ((size_t) 2, branches.size());
-
-            rig.Seek                (early);
-            rig.DamageKeyframeAfter (early + (late - early) / 2, isLoadBroken);
-
-            if (isLoadBroken)
-            {
-                rig.GetHistory().RunCommand (ReverseCommand::GoLive, 0);
-            }
-            else
-            {
-                rig.Run (4 * kFrames);
-            }
-
-            Assert::IsFalse   (rig.GetHistory().IsBehindLive());
-            arena.GetBranches (branches);
-            Assert::AreEqual  ((size_t) 1, branches.size());
-            Assert::AreEqual  (early, branches[0].forkPosition);
-        }
+        rig.GetHistory().RunCommand (ReverseCommand::SkipForward, 0);
+        Assert::IsTrue   (rig.GetHistory().IsBehindLive());
+        Assert::AreEqual ((size_t) 0, seeker.GetCutCount());
+        Assert::AreEqual (count,      arena.GetCount());
+        Assert::AreEqual (kLaterMark, rig.ReadFile (rig.GetPath (0)));
     }
 
 
@@ -242,10 +252,134 @@ public:
 
 private:
 
+    static void CheckBranchesAfterACut (bool isLoadBroken, ReverseCommand command)
+    {
+        Rig                          rig      (Drive::HardDisk);
+        const KeyframeArena        & arena    = rig.GetKeyframes().GetArena();
+        uint64_t                     early    = 0;
+        uint64_t                     late     = 0;
+        std::vector<KeyframeBranch>  branches;
+
+
+
+        rig.Run();
+        early = rig.GetPosition();
+        rig.Run();
+
+        rig.Seek        (early);
+        AssertSucceeded (rig.GetHistory().GetReverseHost()->Fork(), L"Fork at the earlier point");
+        rig.Run         (3 * kFrames);
+        late = rig.GetPosition();
+        rig.Run();
+
+        rig.Seek        (late);
+        AssertSucceeded (rig.GetHistory().GetReverseHost()->Fork(), L"Fork at the later point");
+        rig.Run();
+
+        arena.GetBranches (branches);
+        Assert::AreEqual  ((size_t) 2, branches.size());
+
+        rig.Seek                (early);
+        rig.DamageKeyframeAfter (early + (late - early) / 2, isLoadBroken);
+
+        if (isLoadBroken)
+        {
+            rig.GetHistory().RunCommand (command, 0);
+        }
+        else
+        {
+            rig.Run (4 * kFrames);
+        }
+
+        Assert::IsFalse   (rig.GetHistory().IsBehindLive(), L"live, where the history is cut");
+        arena.GetBranches (branches);
+        Assert::AreEqual  ((size_t) 1, branches.size());
+        Assert::AreEqual  (early, branches[0].forkPosition);
+    }
+
+
+    //  The machine, its files, and its notices after a command that moves to
+    //  live. A new file has the time of day in its name, so only its contents
+    //  are compared.
+    struct LiveResult
+    {
+        uint64_t                    position  = 0;
+        size_t                      keyframes = 0;
+        size_t                      cuts      = 0;
+        size_t                      notices   = 0;
+        Byte                        disk      = 0;
+        bool                        isMoved   = false;
+        std::vector<RestoredImage>  images;
+        std::vector<Byte>           newFiles;
+    };
+
+
+    static void MoveToABadLiveEnd (Drive kind, ReverseCommand command, LiveResult & outResult)
+    {
+        Rig  rig (kind);
+
+
+
+        rig.GetStorage().SetImageListener  ([&outResult] (const RestoredImage & image) { outResult.images.push_back (image); });
+        rig.GetStore().SetChangeReportSink ([&outResult] (int, int, const ChangePrompt &) { outResult.notices++; });
+
+        (void) WriteTwiceAndGoBack (rig, true, true);
+
+        rig.GetHistory().RunCommand (command, 0);
+        Assert::IsFalse  (rig.GetHistory().IsBehindLive(), L"live, at the last keyframe that loads");
+        Assert::AreEqual (kLaterMark, rig.ReadFile (rig.GetPath (0)), L"the file has the later write");
+
+        rig.Run (1);
+        rig.Flush();
+        Assert::AreEqual (kLaterMark, rig.ReadFile (rig.GetPath (0)), L"the file after a flush");
+
+        outResult.position  = rig.GetPosition();
+        outResult.keyframes = rig.GetKeyframes().GetArena().GetCount();
+        outResult.cuts      = rig.GetHistory().GetReverseHost()->GetController().GetSeeker().GetCutCount();
+        outResult.disk      = rig.ReadDisk();
+        outResult.isMoved   = rig.GetDrivePath() != rig.GetPath (0);
+
+        for (const std::string & path : GetNewFiles (rig))
+        {
+            outResult.newFiles.push_back (rig.ReadFile (path));
+        }
+    }
+
+
+    static void CheckSkipToLive (Drive kind)
+    {
+        LiveResult  live;
+        LiveResult  skip;
+
+
+
+        MoveToABadLiveEnd (kind, ReverseCommand::GoLive,      live);
+        MoveToABadLiveEnd (kind, ReverseCommand::SkipForward, skip);
+
+        Assert::IsTrue   (live.cuts > 0, L"the history is cut");
+        Assert::AreEqual ((size_t) 1, live.notices + live.images.size(), L"one notice");
+        Assert::AreEqual (kWrittenMark, live.disk, L"the disk is older than its file");
+
+        Assert::AreEqual (live.cuts,      skip.cuts);
+        Assert::AreEqual (live.position,  skip.position);
+        Assert::AreEqual (live.keyframes, skip.keyframes);
+        Assert::AreEqual (live.disk,      skip.disk);
+        Assert::AreEqual (live.notices,   skip.notices);
+        Assert::AreEqual (live.isMoved,   skip.isMoved, L"the disk is on a new file");
+        Assert::IsTrue   (live.newFiles == skip.newFiles, L"the same new files");
+
+        Assert::IsTrue (std::ranges::equal (live.images, skip.images, [] (const RestoredImage & a, const RestoredImage & b)
+        {
+            return a.file == b.file && a.path == b.path && a.isInMemory == b.isInMemory;
+        }), L"the same infobars");
+    }
+
+
     //  The disk is written twice, and its file has both writes. The machine
     //  goes back to before the first one. A keyframe between the writes, or
-    //  the one after them, is damaged.
-    static uint64_t WriteTwiceAndGoBack (Rig & rig, bool isLoadBroken)
+    //  the one after them, is damaged. One that doesn't load is after them
+    //  unless isBetweenWrites.
+    static uint64_t WriteTwiceAndGoBack (Rig & rig, bool isLoadBroken, bool isBetweenWrites = false)
     {
         uint64_t  before  = 0;
         uint64_t  between = 0;
@@ -272,7 +406,7 @@ private:
         rig.Seek (before);
         Assert::AreEqual (kFirstMark, rig.ReadDisk());
 
-        rig.DamageKeyframeAfter (isLoadBroken ? after : between, isLoadBroken);
+        rig.DamageKeyframeAfter (isLoadBroken && !isBetweenWrites ? after : between, isLoadBroken);
         return before;
     }
 

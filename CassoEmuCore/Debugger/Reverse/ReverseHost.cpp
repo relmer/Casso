@@ -379,8 +379,9 @@ Error:
 //
 //  SkipForward
 //
-//  Ten seconds toward the live end along the active path, or to the live end
-//  when it is nearer.
+//  Ten seconds toward the live end along the active path. When the live end is
+//  nearer, this is the same as Go live, with the same cut when a keyframe
+//  doesn't load.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -398,7 +399,7 @@ HRESULT ReverseHost::SkipForward (ReverseResult & result)
 
     if (target >= m_controller.GetSeeker().GetLiveEndCycle())
     {
-        hr = m_controller.GetSeeker().SeekToPosition (m_controller.GetSeeker().GetLiveEndPosition(), result);
+        hr = m_controller.GetSeeker().GoLive (result);
     }
     else
     {
