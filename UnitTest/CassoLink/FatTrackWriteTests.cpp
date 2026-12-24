@@ -49,6 +49,10 @@ public:
     static constexpr int     kTrackSix    = 24;
     static constexpr int     kOtherTrack  = 9;
 
+    static constexpr size_t  kLaterStart  = 12345;
+    static constexpr size_t  kDataStep    = 7;
+    static constexpr size_t  kOtherStep   = 13;
+
     //  The erases of tracks 5 and 6: from 4.5 to 6.5, a half track apart.
     inline static const std::vector<int>  kBandErases = { kHalfBelow, FatTrackWrite::kRingTrack, kHalfAbove, kTrackSix, 26 };
 
@@ -92,7 +96,7 @@ public:
     }
 
 
-    static void AppendDataField (Byte seed, bool isSpoiled, std::vector<Byte> & ioNibbles)
+    static void AppendDataField (Byte seed, size_t step, bool isSpoiled, std::vector<Byte> & ioNibbles)
     {
         std::vector<Byte>  sector (NibbleFormat::kSectorByteSize, 0);
         std::vector<Byte>  body;
@@ -102,7 +106,7 @@ public:
 
         for (size_t i = 0; i < sector.size(); i++)
         {
-            sector[i] = (Byte) (seed + i * 7);
+            sector[i] = (Byte) (seed + i * step);
         }
 
         DiskFieldFormat::EncodeData (DiskFieldKind::Sixteen, sector, body, checksum);
@@ -122,7 +126,8 @@ public:
 
     //  A 16-sector track. As on the ring's track 6, every address field has
     //  track 5. The data field of `badSector` has a bad checksum.
-    static std::vector<Byte> MakeNibbleTrack (int badSector, int repeats, int track = kRingTrack)
+    //  Each byte of a sector's data is `step` more than the one before it.
+    static std::vector<Byte> MakeNibbleTrack (int badSector, int repeats, int track = kRingTrack, size_t step = kDataStep)
     {
         std::vector<Byte>  nibbles;
 
@@ -133,7 +138,7 @@ public:
             for (int sector = 0; sector < NibbleFormat::kSectorsPerTrack; sector++)
             {
                 AppendAddressField ((Byte) track, (Byte) sector, nibbles);
-                AppendDataField    ((Byte) sector, sector == badSector, nibbles);
+                AppendDataField    ((Byte) sector, step, sector == badSector, nibbles);
             }
         }
 
@@ -277,6 +282,25 @@ public:
         {
             AppendByte (nibble, nibble == kSync ? RawWriteStream::kSyncZeros : 0, bits);
         }
+
+        return CaptureTestTracks::MakeTrack (bits, GetRange (first, last));
+    }
+
+
+    //  A stream of nibbles that starts `start` bits into the track, as another
+    //  read of it does, at every quarter track of a range.
+    static WozSyntheticTrack MakeRead (const std::vector<Byte> & nibbles, size_t start, int first, int last)
+    {
+        Bits  bits;
+
+
+
+        for (Byte nibble : nibbles)
+        {
+            AppendByte (nibble, nibble == kSync ? RawWriteStream::kSyncZeros : 0, bits);
+        }
+
+        std::rotate (bits.begin(), bits.begin() + (ptrdiff_t) start, bits.end());
 
         return CaptureTestTracks::MakeTrack (bits, GetRange (first, last));
     }
@@ -540,6 +564,97 @@ public:
 
         Assert::IsTrue (GetPositions (tracks) == std::vector<int> ({ 18, 20, 22, 24, 26, 22, FatTrackWrite::kBelow, FatTrackWrite::kAbove }));
         Assert::AreEqual (std::string(), FatTrackWrite::DescribeLeftOut (tracks));
+    }
+
+
+    //  A capture of Arcticfox: the head read the ring twice, from different
+    //  places on it, and a sector of the second read is damaged.
+    TEST_METHOD (GetImageTracks_OfAFatTrackReadTwice_HasOneRing)
+    {
+        std::vector<Byte>           file     = MakeWoz ({ MakeWozTrack (1, FatTrackWrite::kBelow), MakeRead (MakeNibbleTrack (-1, 1), 0, 19, 23), MakeRead (MakeNibbleTrack (kBadSector, 1), kLaterStart, 24, 26), MakeWozTrack (3, FatTrackWrite::kAbove) });
+        std::vector<RawWriteTrack>  separate;
+        std::vector<RawWriteTrack>  tracks   = GetTracks (file, separate);
+        const size_t                ring     = 5;
+
+
+
+        Assert::IsTrue (GetPositions (separate) == std::vector<int> ({ FatTrackWrite::kBelow, FatTrackWrite::kRingTrack, kTrackSix, FatTrackWrite::kAbove }));
+        Assert::IsTrue (GetPositions (tracks)   == std::vector<int> ({ 18, 20, 22, 24, 26, 22, FatTrackWrite::kBelow, FatTrackWrite::kAbove }));
+        Assert::IsTrue (tracks[ring].stream.values == separate[1].stream.values, L"the ring is the image's track 5");
+
+        Assert::AreEqual (std::string ("Tracks 5 and 6 are one extra-wide track. They will be written as one track at 5.5."), FatTrackWrite::DescribeRings (tracks));
+        Assert::AreEqual (std::string(), FatTrackWrite::DescribeLeftOut (tracks));
+    }
+
+
+    TEST_METHOD (GetImageTracks_OfAFatTrackReadTwice_WritesTheReadWithMoreGoodSectors)
+    {
+        std::vector<Byte>           file     = MakeWoz ({ MakeRead (MakeNibbleTrack (kBadSector, 1), 0, 19, 23), MakeRead (MakeNibbleTrack (-1, 1), kLaterStart, 24, 26) });
+        std::vector<RawWriteTrack>  separate;
+        std::vector<RawWriteTrack>  tracks   = GetTracks (file, separate);
+        const size_t                ring     = 5;
+
+
+
+        Assert::AreEqual (ring + 1, tracks.size());
+        Assert::IsTrue   (tracks[ring].fatPart == FatTrackPart::Ring);
+        Assert::IsTrue   (tracks[ring].stream.values == separate[1].stream.values, L"the ring is the image's track 6");
+    }
+
+
+    //  A capture that reads each half track has a third read, at 5.5.
+    TEST_METHOD (GetImageTracks_OfAFatTrackReadAtTheHalfTrackToo_HasOneRing)
+    {
+        std::vector<Byte>           nibbles  = MakeNibbleTrack (-1, 1);
+        std::vector<Byte>           file     = MakeWoz ({ MakeWozTrack (1, FatTrackWrite::kBelow), MakeRead (nibbles, 0, 19, 21), MakeRead (nibbles, kLaterStart, kHalfAbove, kHalfAbove), MakeRead (nibbles, 2 * kLaterStart, 23, 26), MakeWozTrack (3, FatTrackWrite::kAbove) });
+        std::vector<RawWriteTrack>  separate;
+        std::vector<RawWriteTrack>  tracks   = GetTracks (file, separate);
+
+
+
+        Assert::IsTrue (GetPositions (tracks) == std::vector<int> ({ 18, 20, 22, 24, 26, 22, FatTrackWrite::kBelow, FatTrackWrite::kAbove }));
+    }
+
+
+    TEST_METHOD (GetImageTracks_OfAFatTrackOfThreeTracksReadThreeTimes_HasAWarning)
+    {
+        std::vector<Byte>           nibbles  = MakeNibbleTrack (-1, 1);
+        std::vector<Byte>           file     = MakeWoz ({ MakeRead (nibbles, 0, 19, 22), MakeRead (nibbles, kLaterStart, 23, 26), MakeRead (nibbles, 2 * kLaterStart, 27, 30) });
+        std::vector<RawWriteTrack>  separate;
+        std::vector<RawWriteTrack>  tracks   = GetTracks (file, separate);
+
+
+
+        AssertSamePlan (separate, tracks);
+        Assert::AreEqual (std::string ("Tracks 5 to 7 are one extra-wide track, which can't be accurately written by a normal drive. This copy may not pass its copy protection check."), FatTrackWrite::DescribeLeftOut (tracks));
+    }
+
+
+    //  Two tracks with nothing readable between them, two with the same data
+    //  but different track numbers, as a disk with empty sectors has, and two
+    //  with the same track number but different data.
+    TEST_METHOD (GetImageTracks_OfTwoTracksThatArentOneFatTrack_HasOnlyThoseTracks)
+    {
+        const std::vector<Byte>  nibbles   = MakeNibbleTrack (-1, 1);
+        const WozSyntheticTrack  seconds[] =
+        {
+            MakeRead (nibbles,                                         kLaterStart, 23, 26),
+            MakeRead (MakeNibbleTrack (-1, 1, kRingTrack + 1),         kLaterStart, 22, 26),
+            MakeRead (MakeNibbleTrack (-1, 1, kRingTrack, kOtherStep), kLaterStart, 22, 26),
+        };
+
+
+
+        for (const WozSyntheticTrack & second : seconds)
+        {
+            std::vector<RawWriteTrack>  separate;
+            std::vector<RawWriteTrack>  tracks = GetTracks (MakeWoz ({ MakeRead (nibbles, 0, 19, 21), second }), separate);
+
+            Assert::IsTrue (GetPositions (tracks) == std::vector<int> ({ FatTrackWrite::kRingTrack, kTrackSix }));
+            AssertSamePlan (separate, tracks);
+            Assert::AreEqual (std::string(), FatTrackWrite::DescribeRings   (tracks));
+            Assert::AreEqual (std::string(), FatTrackWrite::DescribeLeftOut (tracks));
+        }
     }
 
 

@@ -183,6 +183,8 @@ Entries before versioning was introduced use dates only.
 - Fix raw writes of disks with an extra-wide track, such as Archon, by writing
   it as one track. A track too wide to write as one is listed in the write's
   result.
+- Fix raw writes of captures of those disks, which wrote the extra-wide track as
+  two tracks.
 - Fix raw writes of Ultima IV that could start inside a sector on a drive that
   turns fast.
 - Fix raw writes that skipped a quarter or half track with different data from
