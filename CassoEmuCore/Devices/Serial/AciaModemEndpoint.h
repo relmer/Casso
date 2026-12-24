@@ -30,7 +30,8 @@ class SerialLinkReports;
 //  which times the escape. The chip's DTR is passed to the modem on each
 //  poll.
 //
-//  DSR and CTS are on while the modem is attached; DCD follows the call
+//  DSR is on while the modem is attached, and so is CTS, except in data mode
+//  while the data waiting to be sent is backlogged. DCD follows the call
 //  unless &C0.
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -65,6 +66,7 @@ private:
 
     void  StartListening   ();
     void  CarryOutRequests ();
+    bool  PassToGuest      (const std::vector<Byte> & bytes);
     void  OnLinkEvents     (const TcpSerialLink::PollResult & result, uint64_t cycles);
     void  Report           (const std::string & text);
 

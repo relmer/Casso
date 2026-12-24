@@ -783,7 +783,7 @@ HRESULT SettingsSheet::OpenModeless (
     // live-preview edits, plus the drive-audio baseline so OnCancel can undo a
     // play-button audition that pushed dialed values live to the engine.
     m_apply.SnapshotBaselines();
-    m_audition.SnapshotBaseline();
+    m_audition.SnapshotBaseline (m_state.GetPrefs());
 
     // Modeless: show + return immediately. The emulator keeps running behind
     // the sheet; the host loop pumps ProcessDialogMessage and destroys us via
@@ -994,18 +994,27 @@ void SettingsSheet::ActivateControllersPage()
 //  controller's full commit pipeline then closes (return S_OK). A switch to
 //  another machine type has the switch machine warning first, and a card or
 //  slot change the power cycle warning; with both, the switch
-//  warning appears.
+//  warning appears. With an error in a serial connector's options, nothing is
+//  applied and the sheet stays open at the error.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 HRESULT SettingsSheet::OnOk()
 {
     HRESULT  hr        = S_OK;
-    bool     isSwitch  = m_apply.WillMachineChange() && m_emuShell != nullptr;
-    bool     isCycle   = !isSwitch && m_apply.ShouldWarnBeforeOk() && m_emuShell != nullptr;
+    bool     hasError  = TryFocusSerialError();
+    bool     isSwitch  = false;
+    bool     isCycle   = false;
     bool     isProceed = true;
 
 
+
+    BAIL_OUT_IF (hasError, HRESULT_FROM_WIN32 (ERROR_CANCELLED));
+
+    SyncRunningMachine();
+
+    isSwitch = m_apply.WillMachineChange() && m_emuShell != nullptr;
+    isCycle  = !isSwitch && m_apply.ShouldWarnBeforeOk() && m_emuShell != nullptr;
 
     if (isSwitch)
     {
@@ -1171,6 +1180,7 @@ Error:
 
 void SettingsSheet::OnDialogTick()
 {
+    SyncRunningMachine();
     RefreshOkLabel();
     RefreshTitle();
     UpdateRestartNotice();
@@ -1564,7 +1574,9 @@ void SettingsSheet::RebuildMachinePages()
 //  A pick in the Machine tab's dropdown puts that machine's stage in the
 //  state, then the tab strip and every machine page follow it. Focus stays on
 //  the dropdown. A machine that can't be loaded is reported, and the
-//  dropdown goes back to the machine picked before it.
+//  dropdown goes back to the machine picked before it. It also goes back
+//  when a serial connector has an error, since the text to correct would be
+//  lost and OK would save the port staged before it.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -1574,9 +1586,17 @@ void SettingsSheet::OnMachinePicked (const std::string & machineId)
     std::string   previous = m_stages.GetPickedMachine();
     std::wstring  name     = m_hardwarePage->GetSelectedMachineDisplayName();
     std::wstring  message;
+    bool          hasError = machineId != previous && TryFocusSerialError();
     bool          isLoaded = false;
 
 
+
+    if (hasError)
+    {
+        m_hardwarePage->SelectMachine (previous);
+    }
+
+    BAIL_OUT_IF (hasError, S_OK);
 
     hr       = m_stages.Pick (machineId);
     isLoaded = SUCCEEDED (hr);
@@ -1606,8 +1626,103 @@ void SettingsSheet::OnMachinePicked (const std::string & machineId)
     ShowPickedMachine();
 
 Error:
-    FocusControl (&m_hardwarePage->GetMachineDropdown());
+    if (!hasError)
+    {
+        FocusControl (&m_hardwarePage->GetMachineDropdown());
+    }
+
     return;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SyncRunningMachine
+//
+//  The id and name are read with the machine's lifetime locked, since the CPU thread
+//  switches machines. While a switch is in progress the lock is not
+//  available, and the next tick reads them.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void SettingsSheet::SyncRunningMachine()
+{
+    HRESULT                         hr        = S_OK;
+    std::string                     runningId;
+    std::wstring                    runningName;
+    std::vector<MachineCardChange>  changes;
+    bool                            isChanged = false;
+
+
+
+    if (m_emuShell == nullptr)
+    {
+        return;
+    }
+
+    {
+        std::shared_lock<std::shared_mutex>  lifetime (m_emuShell->GetMachine().GetLifetimeLock(), std::try_to_lock);
+
+        if (lifetime.owns_lock())
+        {
+            runningId   = TextEncoding::WideToNarrow (m_emuShell->GetCurrentMachineName());
+            runningName = TextEncoding::NarrowToWide (m_emuShell->GetMachine().GetConfig().name);
+            isChanged   = runningId != m_stages.GetRunningMachine();
+        }
+    }
+
+    if (!isChanged)
+    {
+        return;
+    }
+
+    hr = m_stages.SetRunningMachine (runningId);
+    IGNORE_RETURN_VALUE (hr, S_OK);
+
+    // Cancel restores the new machine's monitor type and drive sounds.
+    m_apply.SetBaselineColorMode ((int) m_stages.GetRunningSavedPrefs().colorMode);
+    m_audition.SnapshotBaseline  (m_stages.GetRunningSavedPrefs());
+
+    changes = m_emuShell->GetRunningCardChanges();
+    m_hardwarePage->SetRunningCardChanges (runningId, runningName, changes);
+    m_slotsPage->SetRunningCardChanges    (runningId, runningName, changes);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  TryFocusSerialError
+//
+//  The page is opened before the focus moves, since opening a page moves the
+//  focus to its first control.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool SettingsSheet::TryFocusSerialError()
+{
+    bool  isPort = m_portsPageIndex >= 0 && m_state.HasBuiltInSerialPorts() && m_portsPage->HasError();
+    bool  isCard = !isPort && m_slotsPageIndex >= 0 && m_slotsPage->HasSerialError();
+
+
+
+    if (isPort)
+    {
+        SetActivePage (m_portsPageIndex);
+        m_portsPage->FocusError();
+    }
+    else if (isCard)
+    {
+        SetActivePage (m_slotsPageIndex);
+        m_slotsPage->FocusSerialError();
+    }
+
+    return isPort || isCard;
 }
 
 

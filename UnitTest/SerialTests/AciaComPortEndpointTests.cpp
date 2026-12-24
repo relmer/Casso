@@ -289,6 +289,107 @@ namespace AciaComPortEndpointTestNs
         }
 
 
+        TEST_METHOD (ANewFormatWaitsForTheBytesSentBeforeIt)
+        {
+            constexpr Byte  kCtrl19200 = 0x1F;
+            ComRig          rig;
+
+
+
+            rig.port->writeLimit = 0;
+            rig.endpoint.OnByteTransmitted ('a');
+            rig.acia.Write (kAddrCtrl, kCtrl19200);
+            rig.endpoint.OnByteTransmitted ('b');
+            rig.Run (Acia6551::kIdlePollCycles * 2);
+            Assert::AreEqual (9600.0, rig.port->formats.back().baud, L"a byte is waiting to be written");
+
+            rig.port->writeLimit = SIZE_MAX;
+            rig.port->isSendDone = false;
+            rig.Run (Acia6551::kIdlePollCycles * 2);
+            Assert::AreEqual (9600.0, rig.port->formats.back().baud, L"the byte is being sent");
+            Assert::IsTrue (std::vector<Byte> { 'a' } == rig.port->written);
+
+            rig.port->isSendDone = true;
+            rig.Run (Acia6551::kIdlePollCycles * 2);
+            Assert::AreEqual (19200.0, rig.port->formats.back().baud);
+            Assert::IsTrue (std::vector<Byte> { 'a', 'b' } == rig.port->written);
+        }
+
+
+        TEST_METHOD (BreakDtrAndRtsWaitForTheBytesSentBeforeThem)
+        {
+            ComRig  rig;
+
+
+
+            rig.port->isSendDone = false;
+            rig.endpoint.OnByteTransmitted ('a');
+            rig.acia.Write (kAddrCmd, Acia6551::kCommandTicBreak);
+            rig.Run (Acia6551::kIdlePollCycles * 2);
+            Assert::IsFalse (rig.port->isBreak);
+            Assert::IsTrue  (rig.port->dtr);
+
+            rig.port->isSendDone = true;
+            rig.Run (Acia6551::kIdlePollCycles * 2);
+            Assert::IsTrue  (rig.port->isBreak);
+            Assert::IsFalse (rig.port->dtr);
+        }
+
+
+        //  A break that ends in the chip while the bytes before it are being
+        //  sent lasts as long on the port.
+        TEST_METHOD (ADelayedBreakIsNotCutShort)
+        {
+            constexpr uint64_t  kBreakCycles = Acia6551::kIdlePollCycles * 8;
+            ComRig              rig;
+
+
+
+            rig.port->isSendDone = false;
+            rig.endpoint.OnByteTransmitted ('a');
+            rig.acia.Write (kAddrCmd, Acia6551::kCommandDtr | Acia6551::kCommandTicBreak);
+            rig.Run (kBreakCycles);
+            rig.acia.Write (kAddrCmd, kCmdPolled);
+            rig.Run (Acia6551::kIdlePollCycles);
+            Assert::IsFalse (rig.port->isBreak);
+
+            rig.port->isSendDone = true;
+            rig.Run (kBreakCycles / 2);
+            Assert::IsTrue (rig.port->isBreak);
+
+            rig.Run (kBreakCycles);
+            Assert::IsFalse (rig.port->isBreak);
+        }
+
+
+        TEST_METHOD (APortThatIsSlowToOpenIsUsedOnceItOpens)
+        {
+            Acia6551                              acia (kBase);
+            FakeHostSerialPorts                   ports;
+            std::shared_ptr<FakeSerialPortState>  port     = ports.AddPort ("COM3");
+            SerialLinkReports                     reports;
+            AciaComPortEndpoint                   endpoint (acia, &ports, reports, kTitle, "COM3");
+
+
+
+            ports.SetOpensPending (true);
+            acia.SetEndpoint (&endpoint);
+            acia.Tick (Acia6551::kIdlePollCycles);
+            Assert::IsFalse (port->isOpen);
+            Assert::IsTrue  (reports.GetReports().empty());
+            Assert::IsTrue  ((acia.GetStatus() & Acia6551::kStatusDcd) != 0, L"DCD is off until the port opens");
+
+            ports.SetOpensPending (false);
+            acia.Tick (Acia6551::kIdlePollCycles);
+            acia.Tick (Acia6551::kIdlePollCycles);
+            Assert::IsTrue   (port->isOpen);
+            Assert::AreEqual (1, port->opens);
+            Assert::IsTrue   ((acia.GetStatus() & Acia6551::kStatusDcd) == 0);
+
+            acia.SetEndpoint (nullptr);
+        }
+
+
         //  Halfway between two rates the port runs at the faster, so the
         //  guest's output does not back up.
         TEST_METHOD (ARateHalfwayBetweenTwoUsesTheFaster)

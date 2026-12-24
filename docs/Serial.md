@@ -46,6 +46,8 @@ errors, and a break, are reflected in the 6551's status register.
 
 Choose **Connect to a host**, with the host and port, or **Listen for a
 connection**, with the port. DCD and DSR are on while a connection is open.
+CTS turns off while the other end isn't reading, so the Apple pauses. It does the
+same during a modem call.
 After an outbound connection fails, or the other end closes it, Casso tries to reconnect
 every five seconds.
 

@@ -277,10 +277,17 @@ bool ShellSerialCard::OfferMouseToBanner (DxuiMouseEventKind kind, int x, int y)
 
 void ShellSerialCard::Show (const SerialCardNotice & notice)
 {
-    bool  isGood = notice.kind == SerialCardNoticeKind::FirmwareInstalled ||
-                   notice.kind == SerialCardNoticeKind::Downloading;
+    bool  isGood       = notice.kind == SerialCardNoticeKind::FirmwareInstalled ||
+                         notice.kind == SerialCardNoticeKind::Downloading;
+    bool  isLinkNotice = notice.kind == SerialCardNoticeKind::LinkProblem || notice.kind == SerialCardNoticeKind::None;
 
 
+
+    // A card's notice that replaces a report is followed by the report again.
+    if (m_notice.kind == SerialCardNoticeKind::LinkProblem && !isLinkNotice)
+    {
+        m_appliedLinkGeneration = 0;
+    }
 
     m_notice = notice;
 
@@ -315,8 +322,8 @@ void ShellSerialCard::Show (const SerialCardNotice & notice)
 //
 //  ShowLinkReports
 //
-//  The serial attachments' newest report, unless the card's own notice is
-//  up; the card's firmware matters first.
+//  The serial attachments' newest report. While the card's notice is up, the
+//  report is not applied, so Tick displays it once the notice is dismissed.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -327,10 +334,9 @@ void ShellSerialCard::ShowLinkReports()
 
 
 
-    m_appliedLinkGeneration = reports.GetGeneration();
-
     if (isLinkUp)
     {
+        m_appliedLinkGeneration = reports.GetGeneration();
         Show (SerialCardNotice::MakeForLinks (reports.GetReports()));
     }
 }

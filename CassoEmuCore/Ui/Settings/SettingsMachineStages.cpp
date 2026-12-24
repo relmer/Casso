@@ -114,6 +114,41 @@ Error:
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  SetRunningMachine
+//
+//  The new machine is loaded if it has not been visited, so its preferences
+//  are available to a cancel. The id is set first, so it is correct even when
+//  the settings can't be read.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT SettingsMachineStages::SetRunningMachine (const std::string & machineId)
+{
+    HRESULT      hr        = S_OK;
+    StoredStage  loaded;
+    bool         isVisited = machineId == m_pickedMachine || m_stored.contains (machineId);
+
+
+
+    m_runningMachine = machineId;
+
+    BAIL_OUT_IF (isVisited, S_OK);
+
+    hr = LoadStage (machineId, loaded.stage);
+    CHR (hr);
+
+    m_stored[machineId] = std::move (loaded);
+
+Error:
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  LoadStage
 //
 //  Read a machine from the source and build its stage on a scratch state, so
@@ -209,6 +244,35 @@ SettingsUiPrefs SettingsMachineStages::GetRunningPrefs() const
     else if (found != m_stored.end())
     {
         prefs = found->second.stage.current.prefs;
+    }
+
+    return prefs;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  GetRunningSavedPrefs
+//
+////////////////////////////////////////////////////////////////////////////////
+
+SettingsUiPrefs SettingsMachineStages::GetRunningSavedPrefs() const
+{
+    SettingsUiPrefs  prefs;
+    auto             found = m_stored.find (m_runningMachine);
+
+
+
+    if (IsRunningPicked() && m_state != nullptr)
+    {
+        prefs = m_state->ExportStage().original.prefs;
+    }
+    else if (found != m_stored.end())
+    {
+        prefs = found->second.stage.original.prefs;
     }
 
     return prefs;

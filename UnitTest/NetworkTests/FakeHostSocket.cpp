@@ -254,6 +254,11 @@ HRESULT FakeHostSocket::Receive (
     outReceived = count;
     outEof      = (count == 0 && m_state->inboundEof);
 
+    if (m_state->resetAfterRead && m_state->inbound.empty())
+    {
+        m_state->resetByPeer = true;
+    }
+
 Error:
     return hr;
 }

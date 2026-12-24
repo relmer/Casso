@@ -59,7 +59,9 @@ public:
 
     const std::wstring &  GetFolder () const { return m_folder; }
 
-    HRESULT  Publish   (DWORD pid, int serialPort, const std::string & machine, uint16_t tcpPort, bool onCard = false);
+    //  `listenAddress` is the one address the port listens on, or 0 for all
+    //  of the PC's, which is published as 127.0.0.1.
+    HRESULT  Publish   (DWORD pid, int serialPort, const std::string & machine, uint16_t tcpPort, bool onCard = false, uint32_t listenAddress = 0);
     void     Withdraw  (DWORD pid, int serialPort);
 
     //  The running Cassos, by process id and then port.

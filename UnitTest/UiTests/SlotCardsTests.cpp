@@ -557,6 +557,49 @@ public:
     }
 
 
+    //  An error in the serial card's options is found while another slot is
+    //  selected, and moving to it selects the card's slot. It has no effect
+    //  once the card is out of its slot.
+    TEST_METHOD (Page_FindsAnErrorInTheSerialCardsOptions)
+    {
+        constexpr int          kSerialSlot    = 2;
+        SettingsPanelState     st;
+        SlotsPage              page;
+        JsonValue              machine        = Parse (R"JSON({
+            "$cassoMachineVersion": 1,
+            "name": "Apple //e",
+            "internalDevices": [ { "type": "keyboard" } ],
+            "slots": [ { "slot": 2, "device": "super-serial-card", "firmware": "SSC.rom" } ]
+        })JSON");
+        SerialAttachmentView  & view           = page.GetSerialPage().GetAttachment();
+        IDxuiControl          * focused        = nullptr;
+
+
+
+        AssertSucceeded (st.LoadFromMachine ("Apple2e", machine, machine));
+        AssertSucceeded (st.SetSerialAttachment (SerialPortId::Card, { "tcp:1977", "" }, kSerialSlot));
+        page.SetState (&st);
+        page.SetOnFocusRequest ([&focused] (IDxuiControl * control) { focused = control; });
+        page.SelectSlot (kSerialSlot);
+        Assert::IsFalse (page.HasSerialError());
+
+        view.GetPortInput().SetFocused (true);
+        view.GetPortInput().OnChar     (L'x');
+        Assert::IsTrue (page.HasSerialError());
+
+        page.SelectSlot (kSerialSlot + 1);
+        Assert::IsTrue (page.HasSerialError());
+
+        page.FocusSerialError();
+        Assert::AreEqual (kSerialSlot, page.GetSelectedSlot());
+        Assert::IsTrue   (page.HasSerialError(), L"the text to correct is there");
+        Assert::IsTrue   (focused == &view.GetPortInput());
+
+        page.ChooseCard (0);
+        Assert::IsFalse  (page.HasSerialError(), L"the slot is empty");
+    }
+
+
     //  A slot whose running card differs from settings lists the running
     //  card until a card is picked for it; then it lists the card picked.
     TEST_METHOD (Page_ListsTheCardPickedForASlotWithARunningCard)

@@ -38,6 +38,7 @@ struct FakeSerialPortState
     bool                           isBreak     = false;
     std::vector<Byte>              written;
     size_t                         writeLimit  = SIZE_MAX; // the bytes each Write takes, as a port slower than the guest
+    bool                           isSendDone  = true;     // everything written has gone out on the line
 
     std::deque<Byte>               inbound;
     SerialPortErrors               errors;                // returned by the next Read, then cleared
@@ -68,6 +69,7 @@ public:
     HRESULT  Write        (std::span<const Byte> bytes, size_t & outWritten)                       override;
     HRESULT  Read         (std::span<Byte> buffer, size_t & outRead, SerialPortErrors & outErrors) override;
     HRESULT  GetLines     (SerialPortLines & outLines)                                             override;
+    HRESULT  IsSendDone   (bool & outIsDone)                                                       override;
 
 private:
 

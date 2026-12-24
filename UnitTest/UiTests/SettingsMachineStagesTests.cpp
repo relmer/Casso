@@ -300,6 +300,58 @@ public:
     }
 
 
+    //  A state saved on another machine switches machines with the window
+    //  open. The picked machine stays, and OK switches back to it.
+    TEST_METHOD (SetRunningMachine_MarksTheMachineSwitchedTo)
+    {
+        Fixture  f;
+
+
+
+        AssertSucceeded (f.stages.SetRunningMachine ("Apple2c"));
+
+        Assert::AreEqual (std::string ("Apple2c"), f.stages.GetRunningMachine());
+        Assert::AreEqual (std::string ("Apple2e"), f.stages.GetPickedMachine());
+        Assert::IsFalse  (f.stages.IsRunningPicked());
+        Assert::IsTrue   (f.stages.GetEditedMachines().empty(), L"a machine that was only loaded has no edits");
+
+        AssertSucceeded  (f.stages.Pick ("Apple2c"));
+        Assert::IsTrue   (f.stages.IsRunningPicked());
+        Assert::AreEqual (1, f.source.loads["Apple2c"]);
+    }
+
+
+    TEST_METHOD (SetRunningMachine_AFailedLoadStillMarksTheMachine)
+    {
+        Fixture  f;
+        HRESULT  hr = S_OK;
+
+
+
+        hr = f.stages.SetRunningMachine ("Apple3");
+
+        Assert::IsTrue   (FAILED (hr));
+        Assert::AreEqual (std::string ("Apple3"), f.stages.GetRunningMachine());
+        Assert::IsFalse  (f.stages.IsRunningPicked());
+    }
+
+
+    //  Cancel restores the saved preferences, so an edit to the machine isn't
+    //  among them.
+    TEST_METHOD (RunningSavedPrefs_LeaveOutTheEdits)
+    {
+        Fixture  f;
+
+
+
+        f.state->SetSpeedMode (SettingsSpeedMode::Maximum);
+        Assert::IsTrue (f.stages.GetRunningSavedPrefs().speedMode != SettingsSpeedMode::Maximum, L"while it is picked");
+
+        AssertSucceeded (f.stages.Pick ("Apple2c"));
+        Assert::IsTrue (f.stages.GetRunningSavedPrefs().speedMode != SettingsSpeedMode::Maximum, L"while it is stored");
+    }
+
+
     TEST_METHOD (Clear_DropsTheStoredStages)
     {
         Fixture  f;

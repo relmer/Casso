@@ -64,6 +64,24 @@ namespace PortsPageTestNs
         }
 
 
+        static void Pick (DxuiComboBox & combo, int index)
+        {
+            combo.Open();
+
+            while (combo.GetHighlightIndex() < index)
+            {
+                combo.HandleKey (VK_DOWN);
+            }
+
+            while (combo.GetHighlightIndex() > index)
+            {
+                combo.HandleKey (VK_UP);
+            }
+
+            combo.HandleKey (VK_RETURN);
+        }
+
+
         TEST_METHOD (EachPortShowsItsStagedAttachment)
         {
             SettingsPanelState                  state;
@@ -493,6 +511,48 @@ namespace PortsPageTestNs
             Assert::IsTrue (focus.GetFocusedControl() == combo);
             Assert::IsTrue (focus.HandleKey (DxuiFocusKey::Tab));
             Assert::IsTrue (focus.GetFocusedControl() != &page.GetRowValue (PortsPage::kPort2Row), L"Tab goes to the TCP options first");
+        }
+
+        //  "Connect to a host" with no host stages nothing, and the page is
+        //  laid out with the Host box. Moving to the error selects the port's
+        //  row and focuses the box.
+        TEST_METHOD (AnErrorIsLaidOutAndFocused)
+        {
+            constexpr int                       kWidth         = 900;
+            constexpr int                       kHeight        = 700;
+            constexpr int                       kConnectChoice = 0;
+            SettingsPanelState                  state;
+            std::unique_ptr<PortsPage>          pageOwner      = std::make_unique<PortsPage>();   // heap: the page overflows the frame (C6262)
+            PortsPage                         & page           = *pageOwner;
+            SerialAttachmentView              & view           = page.GetPort (SerialPortId::Port1);
+            IDxuiControl                      * focused        = nullptr;
+            DxuiDpiScaler                       scaler;
+            RECT                                rect           = { 0, 0, kWidth, kHeight };
+            int                                 layouts        = 0;
+
+
+
+            Load (state);
+            page.SetState (&state);
+            page.Layout (rect, scaler);
+            page.SetOnFocusRequest ([&focused] (IDxuiControl * control) { focused = control; });
+
+            Pick (view.GetAttachDropdown(), kTcpChoice);
+            Assert::IsFalse (page.HasError());
+
+            page.SetOnLayoutChanged ([&layouts] () { layouts++; });
+            Pick (view.GetConnectDropdown(), kConnectChoice);
+
+            Assert::IsTrue (page.HasError());
+            Assert::IsTrue (layouts > 0, L"the tab order is rebuilt");
+            Assert::IsTrue (view.GetHostInput().IsVisible());
+            Assert::AreEqual (std::string ("tcp:1977"), state.GetSerialAttachment (SerialPortId::Port1).device);
+
+            page.SelectRow (PortsPage::kDiskRow);
+            page.FocusError();
+
+            Assert::AreEqual (PortsPage::kPort1Row, page.GetSelectedRow());
+            Assert::IsTrue (focused == &view.GetHostInput());
         }
 
         //  The disk port's row is the drives on the port in chain order, or

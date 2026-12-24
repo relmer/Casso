@@ -2135,7 +2135,7 @@ Error:
 //  Connects each port to the device on it through
 //  MachineConnectors::ConnectSerialPort. A device that cannot be attached,
 //  a file that cannot be opened or a printer on another connector, leaves
-//  the port empty, and the problem is posted to the serial link reports.
+//  the port empty, and ConnectSerialPort reports the problem.
 //  TCP, the modem and a COM port report their own problems as they occur.
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -2158,11 +2158,7 @@ void MachineBuilder::AttachSerialDevices (const MachineConfig & config)
         }
 
         hr = m_host.GetConnectors().ConnectSerialPort (number, port.device, port.path);
-
-        if (FAILED (hr))
-        {
-            m_host.GetSerialLinkReports().Post (std::format ("Serial port {}", number), MachineConnectors::DescribeAttachmentFailure (port.device, port.path));
-        }
+        IGNORE_RETURN_VALUE (hr, S_OK);
     }
 }
 

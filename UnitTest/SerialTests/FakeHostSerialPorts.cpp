@@ -55,29 +55,16 @@ HRESULT FakeHostSerialPorts::EnumeratePorts (std::vector<std::string> & outNames
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  FakeHostSerialPorts::Open
-//
-//  A port open already, here or in another program, is in use, as Windows
-//  opens a COM port for one handle at a time.
+//  FakeHostSerialPorts::StartOpen
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-HRESULT FakeHostSerialPorts::Open (
-    const std::string                 & name,
-    std::unique_ptr<IHostSerialPort>  & outPort)
+std::unique_ptr<IHostSerialPortOpening> FakeHostSerialPorts::StartOpen (const std::string & name)
 {
-    HRESULT  hr      = S_OK;
-    auto     found   = std::find_if (m_ports.begin(), m_ports.end(), [&name] (const auto & state) { return state->name == name; });
-    bool     isHere  = found != m_ports.end() && (*found)->isPresent && !(*found)->isUnplugged;
-    bool     isTaken = isHere && ((*found)->isInUse || (*found)->isOpen);
+    auto                                  found = std::find_if (m_ports.begin(), m_ports.end(), [&name] (const auto & state) { return state->name == name; });
+    std::shared_ptr<FakeSerialPortState>  state = (found != m_ports.end()) ? *found : nullptr;
 
 
 
-    CBREx (isHere,   HRESULT_FROM_WIN32 (ERROR_FILE_NOT_FOUND));
-    CBREx (!isTaken, HRESULT_FROM_WIN32 (ERROR_ACCESS_DENIED));
-
-    outPort = std::make_unique<FakeHostSerialPort> (*found);
-
-Error:
-    return hr;
+    return std::make_unique<FakeHostSerialPortOpening> (state, m_isPending);
 }

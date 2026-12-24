@@ -96,7 +96,7 @@ void HayesModem::ReceiveFromGuest (
         break;
 
     case Mode::Dialing:
-        if (value != m_registers[kRegLineFeed])
+        if ((value & kCharacterBits) != m_registers[kRegLineFeed])
         {
             HangUp();
             m_mode = Mode::Command;
@@ -123,7 +123,7 @@ void HayesModem::ReceiveFromGuest (
 //  Counts toward the escape: the first escape character after at least the
 //  guard time of silence, then two more each within the guard time of the
 //  one before. Any other byte, or one too late, starts the count again. The
-//  byte goes to the remote end either way.
+//  byte goes to the remote end either way, with bit 7 as sent.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -133,7 +133,7 @@ void HayesModem::ReceiveDataByte (
 {
     constexpr int  kEscapeLength = 3;
     uint64_t       silence       = cycle - m_lastDataCycle;
-    bool           isEscapeChar  = IsEscapeEnabled() && value == m_registers[kRegEscape];
+    bool           isEscapeChar  = IsEscapeEnabled() && (value & kCharacterBits) == m_registers[kRegEscape];
 
 
 
@@ -168,9 +168,8 @@ void HayesModem::ReceiveDataByte (
 //
 //  A command line starts with AT, in either case, and ends with S3; A/
 //  repeats the last line at once. Characters outside a line are echoed and
-//  ignored. A line longer than the buffer is an error when it ends. Bit 7
-//  is a parity bit to a Hayes, so it is cleared before the byte is read;
-//  the echo is the byte as sent.
+//  ignored. A line longer than the buffer is an error when it ends. The
+//  echo is the byte as sent, bit 7 included.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -178,9 +177,8 @@ void HayesModem::ReceiveCommandByte (
     Byte      sent,
     uint64_t  cycle)
 {
-    constexpr Byte  kCharacterBits = 0x7F;
-    Byte            value          = sent & kCharacterBits;
-    char            upper          = (char) toupper (value);
+    Byte  value = sent & kCharacterBits;
+    char  upper = (char) toupper (value);
 
 
 

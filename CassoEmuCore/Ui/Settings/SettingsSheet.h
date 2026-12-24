@@ -165,6 +165,14 @@ private:
     //  report that it can't be loaded and select the machine picked before.
     void  OnMachinePicked     (const std::string & machineId);
 
+    //  Follow a switch of the running machine made while the sheet is open,
+    //  such as loading a state saved on another machine.
+    void  SyncRunningMachine  ();
+
+    //  With an error in a serial connector's options, open its page, move the
+    //  focus to the control to correct, and return true.
+    bool  TryFocusSerialError ();
+
     //  Update the tab strip, every machine page, the OK button, and the title
     //  for the picked machine, in one paint.
     void  ShowPickedMachine   ();

@@ -320,6 +320,7 @@
     <ClCompile Include="..\UnitTest\SerialTests\SerialGuestTests.cpp" />
     <ClCompile Include="..\UnitTest\SerialTests\FakeHostSerialPort.cpp" />
     <ClCompile Include="..\UnitTest\SerialTests\FakeHostSerialPorts.cpp" />
+    <ClCompile Include="..\UnitTest\SerialTests\FakeHostSerialPortOpening.cpp" />
     <ClCompile Include="..\UnitTest\EmuTests\ReverseSessionStopTestTests.cpp" />
     <ClCompile Include="..\UnitTest\EmuTests\ReverseStepOutSeekTests.cpp" />
     <ClCompile Include="..\UnitTest\EmuTests\ReverseThunderClockTests.cpp" />

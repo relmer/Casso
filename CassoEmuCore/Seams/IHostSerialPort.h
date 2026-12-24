@@ -41,7 +41,7 @@ struct SerialPortLines
 //  IHostSerialPort
 //
 //  One open serial port on the PC. No call waits: Read returns what has
-//  arrived, and Write puts its bytes in the driver's buffer. A call that
+//  arrived, and Write takes what it can and sends it afterward. A call that
 //  fails after the port opened means the device is gone, as a USB adapter
 //  unplugged, except for a format Configure does not accept. Destroying the
 //  object closes the port.
@@ -66,6 +66,37 @@ public:
     virtual HRESULT  Write        (std::span<const Byte> bytes, size_t & outWritten)                 = 0;
     virtual HRESULT  Read         (std::span<Byte> buffer, size_t & outRead, SerialPortErrors & outErrors) = 0;
     virtual HRESULT  GetLines     (SerialPortLines & outLines)                                       = 0;
+
+    //  Whether everything written has gone out on the line, so a change of
+    //  format or controls doesn't affect it.
+    virtual HRESULT  IsSendDone   (bool & outIsDone)                                                 = 0;
+};
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  IHostSerialPortOpening
+//
+//  A port being opened, which can take seconds. TryGetResult returns false
+//  until the port has opened or failed, and then moves the open port into
+//  outPort. Destroying the object before then abandons the open.
+//
+//  HRESULT_FROM_WIN32 (ERROR_FILE_NOT_FOUND) is the result for a port that is
+//  not present, and HRESULT_FROM_WIN32 (ERROR_ACCESS_DENIED) for one another
+//  program has open.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+class IHostSerialPortOpening
+{
+public:
+
+    virtual ~IHostSerialPortOpening () = default;
+
+    virtual bool  TryGetResult (HRESULT & outHr, std::unique_ptr<IHostSerialPort> & outPort) = 0;
 };
 
 
@@ -88,10 +119,6 @@ public:
     virtual ~IHostSerialPorts () = default;
 
     //  The ports present now, as "COM1", "COM3".
-    virtual HRESULT  EnumeratePorts (std::vector<std::string> & outNames)                                 = 0;
-
-    //  HRESULT_FROM_WIN32 (ERROR_FILE_NOT_FOUND) for a port that is not
-    //  present, and HRESULT_FROM_WIN32 (ERROR_ACCESS_DENIED) for one another
-    //  program has open.
-    virtual HRESULT  Open           (const std::string & name, std::unique_ptr<IHostSerialPort> & outPort) = 0;
+    virtual HRESULT                                  EnumeratePorts (std::vector<std::string> & outNames) = 0;
+    virtual std::unique_ptr<IHostSerialPortOpening>  StartOpen      (const std::string & name)            = 0;
 };

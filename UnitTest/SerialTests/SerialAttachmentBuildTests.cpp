@@ -177,6 +177,34 @@ namespace SerialAttachmentBuildTestNs
         }
 
 
+        TEST_METHOD (ABuiltInPortsFailureIsReportedWhileTheMachineRuns)
+        {
+            TestMachine                             machine ("Apple2c");
+            MachineConnectors                     & links   = machine.GetConnectors();
+            std::vector<SerialLinkReports::Report>  reports;
+            HRESULT                                 hr      = S_OK;
+
+
+
+            hr      = links.ConnectSerialPort (2, "serial-unknown-device");
+            reports = machine.GetSerialLinkReports().GetReports();
+
+            Assert::IsTrue (FAILED (hr));
+            Assert::AreEqual<size_t> (1, reports.size());
+            Assert::AreEqual (std::string ("Serial port 2"), reports[0].portTitle);
+            Assert::AreEqual (std::string ("Unknown serial attachment \"serial-unknown-device\"."), reports[0].text);
+
+            AssertSucceeded (links.ConnectSerialPort (2, ""));
+            Assert::AreEqual<size_t> (0, machine.GetSerialLinkReports().GetReports().size());
+        }
+
+
+        TEST_METHOD (AFileAttachmentWithNoFileIsReportedAsSuch)
+        {
+            Assert::AreEqual (std::string ("No file is selected for the serial connector."), MachineConnectors::DescribeAttachmentFailure (kpszSerialFileOut, ""));
+        }
+
+
         TEST_METHOD (TheCardsConnectorTakesTheSlotsFirstPort)
         {
             TestMachine  machine ("Apple2e", [] (MachineConfig & config)

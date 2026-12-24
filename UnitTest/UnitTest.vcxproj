@@ -156,6 +156,7 @@
     <ClCompile Include="UiTests\SerialAttachmentViewTests.cpp" />
     <ClCompile Include="SerialTests\SerialIdleCostTests.cpp" />
     <ClCompile Include="SerialTests\FakeHostSerialPorts.cpp" />
+    <ClCompile Include="SerialTests\FakeHostSerialPortOpening.cpp" />
     <ClCompile Include="SerialTests\FakeHostSerialPort.cpp" />
     <ClCompile Include="SerialTests\AciaComPortEndpointTests.cpp" />
     <ClCompile Include="SerialTests\AciaModemEndpointTests.cpp" />
@@ -166,6 +167,7 @@
     <ClCompile Include="NetworkTests\FakeHostNameLookup.cpp" />
     <ClCompile Include="SerialTests\SerialAttachmentBuildTests.cpp" />
     <ClCompile Include="SerialTests\SerialLinkReportsTests.cpp" />
+    <ClCompile Include="SerialTests\ShellSerialCardTests.cpp" />
     <ClCompile Include="EmuTests\AciaHostLinkTests.cpp" />
     <ClCompile Include="SerialTests\SerialLineFormatTests.cpp" />
     <ClCompile Include="CassoExplorer\DiskImageCatalogTests.cpp" />
@@ -877,6 +879,7 @@
     <ClCompile Include="CassoExplorer\CassoTargetingTests.cpp" />
     <ClCompile Include="CassoExplorer\DragPayloadTests.cpp" />
     <ClInclude Include="SerialTests\FakeHostSerialPorts.h" />
+    <ClInclude Include="SerialTests\FakeHostSerialPortOpening.h" />
     <ClInclude Include="SerialTests\FakeHostSerialPort.h" />
     <ClInclude Include="NetworkTests\FakeHostNameLookup.h" />
     <ClCompile Include="UiTests\IntentReplyTests.cpp" />

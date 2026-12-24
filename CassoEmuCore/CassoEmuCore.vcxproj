@@ -131,6 +131,7 @@
     <ClCompile Include="Ui\Settings\SerialAttachmentView.cpp" />
     <ClCompile Include="Seams\Win32HostSerialPorts.cpp" />
     <ClCompile Include="Seams\Win32HostSerialPort.cpp" />
+    <ClCompile Include="Seams\Win32HostSerialPortOpening.cpp" />
     <ClCompile Include="Devices\Serial\AciaComPortEndpoint.cpp" />
     <ClCompile Include="Devices\Serial\AciaModemEndpoint.cpp" />
     <ClCompile Include="Devices\Serial\HayesModem.cpp" />
@@ -2170,6 +2171,7 @@
     <ClInclude Include="Ui\Settings\SerialAttachmentView.h" />
     <ClInclude Include="Seams\Win32HostSerialPorts.h" />
     <ClInclude Include="Seams\Win32HostSerialPort.h" />
+    <ClInclude Include="Seams\Win32HostSerialPortOpening.h" />
     <ClInclude Include="Seams\IHostSerialPort.h" />
     <ClInclude Include="Devices\Serial\AciaComPortEndpoint.h" />
     <ClInclude Include="Devices\Serial\AciaModemEndpoint.h" />

@@ -65,16 +65,13 @@ void SettingsDriveAudition::Audition (int drive, int kind, bool centered)
 //
 //  SettingsDriveAudition::SnapshotBaseline
 //
-//  The as-opened values, taken when the sheet opens.
+//  The running machine's values, taken when the sheet opens and again after
+//  a switch to another machine.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void SettingsDriveAudition::SnapshotBaseline()
+void SettingsDriveAudition::SnapshotBaseline (const SettingsUiPrefs & prefs)
 {
-    const SettingsUiPrefs &  prefs = m_sheet.m_state.GetPrefs();
-
-
-
     m_baselineMotorVol  = prefs.driveMotorVolume;
     m_baselineHeadVol   = prefs.driveHeadVolume;
     m_baselineDoorVol   = prefs.driveDoorVolume;

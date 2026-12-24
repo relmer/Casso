@@ -65,6 +65,11 @@ public:
     void  FocusRow       (int row);
     int   GetSelectedRow () const { return m_selectedRow; }
 
+    // Whether a port's options have an error, so they aren't staged, and a
+    // move of the focus to the control to correct.
+    bool  HasError       () const { return m_port1.IsErrorShown() || m_port2.IsErrorShown(); }
+    void  FocusError     ();
+
     SerialAttachmentView  & GetPort      (SerialPortId port) { return GetView (GetPortRow (port)); }
     DiskPortPage          & GetDiskPort  ()                  { return m_diskPort; }
     SettingsTextRow       & GetRowValue  (int row)           { return m_rowValues[(size_t) row]; }
@@ -81,6 +86,7 @@ private:
     SerialAttachmentView  & GetView (int row) { return (row == kPort2Row) ? m_port2 : m_port1; }
 
     void  OnChanged              (int row, const SerialAttachmentChoice & choice);
+    void  OnViewLayoutChanged    ();
     void  OnDiskPortChanged      ();
     void  Relayout               ();
     void  MeasureColumns         ();

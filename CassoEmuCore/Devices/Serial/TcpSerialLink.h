@@ -16,8 +16,11 @@
 //  One TCP connection for a serial attachment, over IHostNetwork's
 //  non-blocking sockets, advanced only by Poll: a connect out, which looks
 //  up the host first, or a listening port that takes one connection at a
-//  time and closes any other at once. Data to send is queued and sent as the
-//  socket takes it. Data received is read into a buffer of up to
+//  time and closes any other at once, except that one arriving as the open
+//  connection ends waits for it to end. Data to send is queued, up to
+//  kOutgoingLimit bytes, and sent as the socket takes it. IsBacklogged is on
+//  from kBacklogOn bytes until the queue is down to kBacklogOff, for the
+//  caller to turn CTS off. Data received is read into a buffer of up to
 //  kInboundLimit bytes, so a close is seen while the caller takes nothing,
 //  and is passed on up to the caller's limit; beyond the buffer, the rest
 //  waits in the PC's socket buffer. With Telnet on, both directions go
@@ -54,7 +57,10 @@ public:
         HRESULT  failure         = S_OK;
     };
 
-    static constexpr size_t  kInboundLimit = 4096;
+    static constexpr size_t  kInboundLimit  = 4096;
+    static constexpr size_t  kOutgoingLimit = 4096;
+    static constexpr size_t  kBacklogOn     = 3072;
+    static constexpr size_t  kBacklogOff    = 1024;
 
     explicit TcpSerialLink (IHostNetwork * network) : m_network (network) {}
 
@@ -71,6 +77,7 @@ public:
     bool                 IsConnected     () const { return m_state == State::Connected; }
     bool                 IsListening     () const { return m_listener != nullptr; }
     bool                 HasRemoteClosed () const { return m_hasRemoteClosed; }
+    bool                 IsBacklogged    () const { return m_isBacklogged; }
     const std::string  & GetPeer         () const { return m_peer; }
 
 private:
@@ -84,6 +91,8 @@ private:
     void  PollReceive    (size_t receiveLimit, std::vector<Byte> & outData, PollResult & outResult);
     void  ReadInbound    (PollResult & outResult);
     void  PollSend       (PollResult & outResult);
+    void  UpdateBacklog  ();
+    bool  IsEnding       (const PollResult & result) const;
     void  OpenConnection (std::unique_ptr<IHostSocket> socket, const std::string & peer);
     void  Fail           (HRESULT hr, bool isLookup, PollResult & outResult);
     void  EndConnection  (PollResult & outResult);
@@ -101,4 +110,6 @@ private:
     std::vector<Byte>                   m_outgoing;
     std::vector<Byte>                   m_inbound;
     bool                                m_hasRemoteClosed = false;
+    bool                                m_isReadPending   = false;  // the last read may have left data, or a close, in the socket
+    bool                                m_isBacklogged    = false;
 };

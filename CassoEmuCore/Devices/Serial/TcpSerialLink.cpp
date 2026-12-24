@@ -114,6 +114,8 @@ void TcpSerialLink::Close()
     m_telnet.Reset();
     m_state           = State::Idle;
     m_hasRemoteClosed = false;
+    m_isReadPending   = false;
+    m_isBacklogged    = false;
 }
 
 
@@ -124,16 +126,24 @@ void TcpSerialLink::Close()
 //
 //  TcpSerialLink::Send
 //
-//  Queued for the next poll; dropped when no connection is open.
+//  Queued for the next poll; dropped when no connection is open, and when the
+//  queue is full, which happens only when the caller sends while
+//  IsBacklogged.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void TcpSerialLink::Send (std::span<const Byte> data)
 {
+    size_t  room = (m_outgoing.size() < kOutgoingLimit) ? kOutgoingLimit - m_outgoing.size() : 0;
+
+
+
     if (m_state != State::Connected)
     {
         return;
     }
+
+    data = data.first (std::min (data.size(), room));
 
     if (m_isTelnet)
     {
@@ -143,6 +153,27 @@ void TcpSerialLink::Send (std::span<const Byte> data)
     {
         m_outgoing.insert (m_outgoing.end(), data.begin(), data.end());
     }
+
+    UpdateBacklog();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  TcpSerialLink::UpdateBacklog
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void TcpSerialLink::UpdateBacklog()
+{
+    size_t  limit = m_isBacklogged ? kBacklogOff + 1 : kBacklogOn;
+
+
+
+    m_isBacklogged = m_outgoing.size() >= limit;
 }
 
 
@@ -277,7 +308,11 @@ Error:
 //  TcpSerialLink::PollListener
 //
 //  A connection arriving while none is open is taken; any other is closed at
-//  once, including one arriving while this end is connecting out.
+//  once, including one arriving while this end is connecting out. While the
+//  open connection may be ending, an arriving one is not accepted yet, so a
+//  program that disconnects and connects again is taken once the old
+//  connection has ended. For the same reason, any after the one taken wait
+//  for the next poll, when that one's socket has been read.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -287,10 +322,12 @@ void TcpSerialLink::PollListener (PollResult & outResult)
     std::unique_ptr<IHostSocket>  accepted;
     HostEndpoint                  peer;
     bool                          wouldBlock = false;
+    bool                          isEnding   = IsEnding (outResult);
 
 
 
     BAIL_OUT_IF (m_listener == nullptr, S_OK);
+    BAIL_OUT_IF (isEnding,              S_OK);
 
     for (;;)
     {
@@ -304,15 +341,34 @@ void TcpSerialLink::PollListener (PollResult & outResult)
             break;
         }
 
-        if (m_state == State::Idle && !outResult.isClosed)
+        if (m_state == State::Idle)
         {
             OpenConnection (std::move (accepted), FormatEndpoint (peer));
             outResult.isAccepted = true;
+            break;
         }
     }
 
 Error:
     return;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  TcpSerialLink::IsEnding
+//
+//  The connection closed in this poll or closes once its data is taken, or
+//  its socket may have a close that is not read yet.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool TcpSerialLink::IsEnding (const PollResult & result) const
+{
+    return result.isClosed || m_hasRemoteClosed || m_isReadPending;
 }
 
 
@@ -363,7 +419,8 @@ void TcpSerialLink::PollReceive (
 //  TcpSerialLink::ReadInbound
 //
 //  Reads what fits in the inbound buffer. With Telnet on, the data is
-//  decoded as it is read, and the replies are queued to send.
+//  decoded as it is read, and the replies are queued to send; nothing is read
+//  while there is no room to queue them.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -379,6 +436,13 @@ void TcpSerialLink::ReadInbound (PollResult & outResult)
 
 
 
+    if (m_isTelnet && m_outgoing.size() >= kOutgoingLimit)
+    {
+        wanted = 0;
+    }
+
+    m_isReadPending = wanted == 0;
+
     BAIL_OUT_IF (m_hasRemoteClosed || wanted == 0, S_OK);
 
     hr = m_socket->Receive (std::span<Byte> (buffer.data(), wanted), received, isEof);
@@ -387,12 +451,14 @@ void TcpSerialLink::ReadInbound (PollResult & outResult)
 
     BAIL_OUT_IF (received == 0, S_OK);
 
+    m_isReadPending  = true;
     outResult.isBusy = true;
 
     if (m_isTelnet)
     {
         m_telnet.Decode (std::span<const Byte> (buffer.data(), received), m_inbound, replies);
         m_outgoing.insert (m_outgoing.end(), replies.begin(), replies.end());
+        UpdateBacklog();
     }
     else
     {
@@ -411,6 +477,9 @@ Error:
 //
 //  TcpSerialLink::PollSend
 //
+//  A failed send means the remote end is gone. Data received before then is
+//  passed on first, as when the remote end closes.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 void TcpSerialLink::PollSend (PollResult & outResult)
@@ -424,12 +493,25 @@ void TcpSerialLink::PollSend (PollResult & outResult)
     BAIL_OUT_IF (!isWaiting, S_OK);
 
     hr = m_socket->Send (m_outgoing, sent);
-    CHRF (hr, EndConnection (outResult));
+    CHR (hr);
 
     m_outgoing.erase (m_outgoing.begin(), m_outgoing.begin() + sent);
+    UpdateBacklog();
     outResult.isBusy = outResult.isBusy || sent != 0;
 
 Error:
+    if (FAILED (hr))
+    {
+        m_outgoing.clear();
+        UpdateBacklog();
+        m_hasRemoteClosed = true;
+
+        if (m_inbound.empty())
+        {
+            EndConnection (outResult);
+        }
+    }
+
     return;
 }
 
@@ -451,6 +533,8 @@ void TcpSerialLink::OpenConnection (
     m_peer            = peer;
     m_state           = State::Connected;
     m_hasRemoteClosed = false;
+    m_isReadPending   = false;
+    m_isBacklogged    = false;
     m_outgoing.clear();
     m_inbound.clear();
     m_telnet.Reset();

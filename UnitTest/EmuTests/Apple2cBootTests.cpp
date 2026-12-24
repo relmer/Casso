@@ -548,6 +548,68 @@ public:
         machine.GetConnectors().SetRunningRegistry (nullptr);
     }
 
+    TEST_METHOD (APortListeningAtOneAddress_IsRecordedAtThatAddress)
+    {
+        struct Probe : IProcessProbe
+        {
+            bool  TryGetStartTime (DWORD, uint64_t & outStarted) override { outStarted = 77; return true; }
+        };
+
+        FakeHostNetwork            network;
+        TestMachine                machine  ("Apple2c", TestMachine::Slots::AsShipped, [&network] (MachineConfig &, MachineBuildServices & services)
+        {
+            services.hostNetwork = &network;
+        });
+        InMemoryFileSystem         fs;
+        Probe                      probe;
+        RunningCassoRegistry       registry (fs, probe, L"C:\\Links");
+        std::vector<RunningCasso>  running;
+
+
+
+        machine.GetConnectors().SetRunningRegistry (&registry);
+
+        Assert::AreEqual (S_OK, machine.GetConnectors().ConnectSerialPort (2, "tcp:listen:192.168.1.20:6502"));
+        AssertSucceeded (registry.Enumerate (running));
+        Assert::AreEqual ((size_t) 1, running.size());
+        Assert::AreEqual (std::string ("192.168.1.20:6502"), running[0].address);
+
+        machine.GetConnectors().SetRunningRegistry (nullptr);
+    }
+
+    // The TCP port in use may be another Casso's, so listing it would connect
+    // Casso Explorer to the wrong machine.
+    TEST_METHOD (APortThatCannotListen_IsNotRecorded)
+    {
+        struct Probe : IProcessProbe
+        {
+            bool  TryGetStartTime (DWORD, uint64_t & outStarted) override { outStarted = 77; return true; }
+        };
+
+        FakeHostNetwork            network;
+        TestMachine                machine  ("Apple2c", TestMachine::Slots::AsShipped, [&network] (MachineConfig &, MachineBuildServices & services)
+        {
+            services.hostNetwork = &network;
+        });
+        InMemoryFileSystem         fs;
+        Probe                      probe;
+        RunningCassoRegistry       registry (fs, probe, L"C:\\Links");
+        std::vector<RunningCasso>  running;
+
+
+
+        network.OccupyPort (HostSocketKind::Tcp, 6502);
+        machine.GetConnectors().SetRunningRegistry (&registry);
+
+        Assert::AreEqual (S_OK, machine.GetConnectors().ConnectSerialPort (2, "tcp:6502"));
+        AssertSucceeded (registry.Enumerate (running));
+        Assert::IsTrue   (running.empty());
+        Assert::AreEqual (0, machine.GetConnectors().GetSerialPortOnTcp (6502));
+        Assert::AreEqual ((size_t) 1, machine.GetSerialLinkReports().GetReports().size(), L"and the problem is reported");
+
+        machine.GetConnectors().SetRunningRegistry (nullptr);
+    }
+
     // The //c 80/40 case switch is a SOFTWARE-read switch: it only sets bit 7
     // of $C060 (RD80SW); a booting disk (PR#3) or an app reads it to pick the
     // width. The bare no-disk ROM screen never consults it, so "Check Disk

@@ -60,6 +60,10 @@ public:
     void  SetOnRestoreRunningSounds (std::function<void (const SettingsUiPrefs &)> fn) { m_onRestoreRunningSounds = std::move (fn); }
 
     void  SnapshotBaselines   ();
+
+    //  Sets the monitor type Cancel restores, after a switch of the running
+    //  machine while the window is open.
+    void  SetBaselineColorMode (int colorMode) { m_baselineColorMode = colorMode; }
     void  ClearPending        ();
     void  StagePendingTheme   (const std::string & name);
     void  StageCrtMonitor     (bool enabled) { m_pendingCrtMonitor     = enabled; }

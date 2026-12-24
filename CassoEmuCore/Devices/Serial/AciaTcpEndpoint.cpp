@@ -131,7 +131,8 @@ void AciaTcpEndpoint::OnByteTransmitted (Byte value)
 //
 //  Reads what fits in the chip's receive queue, passes each byte to the
 //  chip, reports the connection opening or closing, and sets DCD and DSR to
-//  match it. A connect out due again is started.
+//  match it, with CTS off while the link is backlogged. A connect out due
+//  again is started.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -156,7 +157,7 @@ bool AciaTcpEndpoint::Poll (uint64_t cycles)
     OnLinkEvents (result, cycles);
 
     isConnected = m_link.IsConnected();
-    m_acia.SetHostLines (true, isConnected, isConnected);
+    m_acia.SetHostLines (!m_link.IsBacklogged(), isConnected, isConnected);
 
     isRetryDue = m_retryAt != 0 && cycles >= m_retryAt && m_link.GetState() == TcpSerialLink::State::Idle;
 

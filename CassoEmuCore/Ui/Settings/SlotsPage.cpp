@@ -1465,6 +1465,53 @@ void SlotsPage::FocusRow (int slot)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  SlotsPage::HasSerialError
+//
+//  An error on a card that is no longer in its slot has no effect.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool SlotsPage::HasSerialError() const
+{
+    int   slot      = m_serial.GetSlot();
+    bool  isPresent = m_state != nullptr && m_state->FindSerialCard (slot) >= 0;
+
+
+
+    return isPresent && m_serial.GetAttachment().IsErrorShown();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SlotsPage::FocusSerialError
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void SlotsPage::FocusSerialError()
+{
+    if (!HasSerialError())
+    {
+        return;
+    }
+
+    FocusRow (m_serial.GetSlot());
+
+    if (m_onFocusRequest)
+    {
+        m_onFocusRequest (m_serial.GetAttachment().GetErrorControl());
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  SlotsPage::GetSelectedEntry
 //
 //  The hardware entry of the card in the selected slot, or -1.

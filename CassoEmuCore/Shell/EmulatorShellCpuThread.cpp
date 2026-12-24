@@ -511,7 +511,8 @@ void EmulatorShell::HoldEscapeThroughReset()
 //
 //  A machine without the port returns an error the dispatcher ignores. A
 //  Super Serial Card's connector reports a device that cannot be attached,
-//  as it does when the machine is built.
+//  as it does when the machine is built. MachineConnectors reports one that
+//  cannot be attached to a built-in port.
 //
 ////////////////////////////////////////////////////////////////////////////////
 

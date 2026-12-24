@@ -231,6 +231,36 @@ public:
     }
 
 
+    //  A sync after a switch is flipped doesn't discard a connection with no
+    //  host yet. Restore defaults discards it.
+    TEST_METHOD (AnErrorIsKeptUntilTheDefaultsAreRestored)
+    {
+        constexpr int                      kTcpChoice     = 7;   // after None, the printer, Loopback, the files, the COM port, and the CassoLink port
+        constexpr int                      kConnectChoice = 0;
+        SettingsPanelState                 state;
+        std::unique_ptr<SerialCardPage>    pPage          = std::make_unique<SerialCardPage>();
+        SerialCardPage                   & page           = *pPage;
+        JsonValue                          shipped        = ParseOrFail (kShipped);
+
+
+
+        AssertSucceeded (state.LoadFromMachine ("X", shipped, shipped));
+        page.SetState (&state);
+
+        Pick (page.GetAttachDropdown(), kTcpChoice);
+        Pick (page.GetAttachment().GetConnectDropdown(), kConnectChoice);
+        Assert::IsTrue (page.GetAttachment().IsErrorShown());
+
+        page.Rebuild();
+        Assert::IsTrue   (page.GetAttachment().IsErrorShown(), L"after a sync");
+        Assert::AreEqual (kConnectChoice, page.GetAttachment().GetConnectDropdown().GetSelectedIndex());
+
+        page.GetRestoreButton().Click();
+        Assert::IsFalse  (page.GetAttachment().IsErrorShown());
+        Assert::AreEqual (0, page.GetAttachDropdown().GetSelectedIndex());
+    }
+
+
     //  With two cards, the page edits the one in its slot.
     TEST_METHOD (ThePageEditsTheCardInItsSlot)
     {

@@ -68,6 +68,11 @@ public:
     // Selects a slot and moves the focus to its card dropdown.
     void  FocusRow (int slot);
 
+    // Whether the Super Serial Card's connector has an error, so its options
+    // aren't staged, and a move of the focus to the control to correct.
+    bool  HasSerialError   () const;
+    void  FocusSerialError ();
+
     // The edits, exposed for unit tests.
     void                  SelectSlot       (int slot);
     void                  ChooseCard       (int choice);

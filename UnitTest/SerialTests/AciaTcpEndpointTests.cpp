@@ -206,6 +206,30 @@ namespace AciaTcpEndpointTestNs
         }
 
 
+        TEST_METHOD (CtsIsOffWhileTheClientIsNotReading)
+        {
+            TcpRig                            rig (MakeListening());
+            std::shared_ptr<FakeSocketState>  client = rig.Accept();
+            size_t                            i      = 0;
+
+
+
+            client->sendLimit = 0;
+
+            for (i = 0; i < TcpSerialLink::kBacklogOn; i++)
+            {
+                rig.endpoint.OnByteTransmitted ('x');
+            }
+
+            rig.Run (Acia6551::kIdlePollCycles);
+            Assert::IsFalse (rig.acia.IsCtsTrue());
+
+            client->sendLimit = SIZE_MAX;
+            rig.Run (Acia6551::kIdlePollCycles * 2);
+            Assert::IsTrue (rig.acia.IsCtsTrue());
+        }
+
+
         TEST_METHOD (AClientDisconnectingTurnsTheLinesOff)
         {
             TcpRig                            rig (MakeListening());

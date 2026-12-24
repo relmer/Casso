@@ -184,6 +184,31 @@ void SerialAttachmentView::SetChoice (const SerialAttachmentChoice & choice)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  SerialAttachmentView::SyncChoice
+//
+//  A page syncs its controls after an edit to another setting, such as a
+//  switch on the card, which would otherwise discard the text being corrected.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void SerialAttachmentView::SyncChoice (const SerialAttachmentChoice & choice)
+{
+    bool  isKept = IsErrorShown() && choice == m_choice;
+
+
+
+    if (!isKept)
+    {
+        SetChoice (choice);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  SerialAttachmentView::SetCassoLinkPort
 //
 //  The TCP port on this PC offered for CassoLink, or 0 for none.
@@ -1137,29 +1162,115 @@ bool SerialAttachmentView::TryParsePort (
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  SerialAttachmentView::FindError
+//
+//  The first error in the options of the item selected. The text of every
+//  visible box is checked, so an edit to one option doesn't clear an error in
+//  another.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+SerialAttachmentView::Error SerialAttachmentView::FindError() const
+{
+    Error  error    = Error::None;
+    bool   isTcp    = IsSelectedKind (SerialPortDevice::Kind::Tcp);
+    bool   isModem  = IsSelectedKind (SerialPortDevice::Kind::Modem);
+    bool   isCom    = IsSelectedKind (SerialPortDevice::Kind::Com);
+    int    port     = 0;
+    bool   isPort   = TryParsePort (m_port.GetText(), false, port);
+    bool   isAnswer = TryParsePort (m_listenPort.GetText(), false, port);
+
+
+
+    if (isTcp && m_isTcpConnect && m_tcpHost.empty())
+    {
+        error = Error::Host;
+    }
+    else if (isTcp && !isPort)
+    {
+        error = Error::Port;
+    }
+    else if (isModem && m_isAnswering && !isAnswer)
+    {
+        error = Error::AnswerPort;
+    }
+    else if (isCom && m_com.comPort.empty())
+    {
+        error = Error::NoComPort;
+    }
+
+    return error;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SerialAttachmentView::GetErrorControl
+//
+////////////////////////////////////////////////////////////////////////////////
+
+IDxuiControl * SerialAttachmentView::GetErrorControl()
+{
+    IDxuiControl  * control = nullptr;
+
+
+
+    switch (FindError())
+    {
+        case Error::Host:
+            control = &m_host;
+            break;
+
+        case Error::Port:
+            control = &m_port;
+            break;
+
+        case Error::AnswerPort:
+            control = &m_listenPort;
+            break;
+
+        case Error::NoComPort:
+            control = &m_attach;
+            break;
+
+        default:
+            break;
+    }
+
+    return control;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  SerialAttachmentView::Stage
 //
-//  Stages the item selected with its options. A TCP connection with no
-//  host, or a COM port when none is present, is not staged, and the error is
-//  displayed until it is.
+//  Stages the item selected with its options. Options with an error are not
+//  staged, and the error is displayed until it is corrected.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void SerialAttachmentView::Stage()
 {
-    bool  isTcpConnect = IsSelectedKind (SerialPortDevice::Kind::Tcp) && m_isTcpConnect;
+    Error  error = FindError();
 
 
 
-    if (isTcpConnect && m_tcpHost.empty())
+    ShowError (error);
+
+    if (error != Error::None)
     {
-        ShowError (Error::Host);
-        return;
-    }
+        if (m_onLayoutChanged)
+        {
+            m_onLayoutChanged();
+        }
 
-    if (IsSelectedKind (SerialPortDevice::Kind::Com) && m_com.comPort.empty())
-    {
-        ShowError (Error::NoComPort);
         return;
     }
 
@@ -1170,7 +1281,6 @@ void SerialAttachmentView::Stage()
         m_choice.path.clear();
     }
 
-    ShowError (Error::None);
     Report();
 }
 
@@ -1207,6 +1317,7 @@ void SerialAttachmentView::ShowError (Error error)
     switch (error)
     {
         case Error::Port:
+        case Error::AnswerPort:
             m_error.SetText (L"Invalid port number\nA port number is from 1 to 65535.");
             break;
 
@@ -1345,8 +1456,7 @@ void SerialAttachmentView::OnHostChanged (const std::wstring & text)
 //
 //  SerialAttachmentView::OnPortChanged
 //
-//  A port that does not parse is not staged, and the error is displayed
-//  until one does.
+//  A port that does not parse is not staged. Stage displays the error.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -1357,13 +1467,11 @@ void SerialAttachmentView::OnPortChanged (const std::wstring & text)
 
 
 
-    if (!isParsed)
+    if (isParsed)
     {
-        ShowError (Error::Port);
-        return;
+        m_tcp.tcpPort = (uint16_t) port;
     }
 
-    m_tcp.tcpPort = (uint16_t) port;
     Stage();
 }
 
@@ -1410,8 +1518,7 @@ void SerialAttachmentView::OnAddressPicked (int choice)
 //
 //  SerialAttachmentView::OnListenChanged
 //
-//  A port that does not parse is not staged, and the error is displayed
-//  until one does.
+//  A port that does not parse is not staged. Stage displays the error.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -1422,13 +1529,11 @@ void SerialAttachmentView::OnListenChanged (const std::wstring & text)
 
 
 
-    if (!isParsed)
+    if (isParsed)
     {
-        ShowError (Error::Port);
-        return;
+        m_answerPort = (uint16_t) port;
     }
 
-    m_answerPort = (uint16_t) port;
     Stage();
 }
 

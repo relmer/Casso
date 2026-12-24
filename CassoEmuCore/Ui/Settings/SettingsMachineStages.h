@@ -47,14 +47,21 @@ public:
     HRESULT  Open              (const std::string & runningMachineId);
     HRESULT  Pick              (const std::string & machineId);
 
+    // The machine now running, after another part of Casso switched machines
+    // while the window was open. The picked machine doesn't change.
+    HRESULT  SetRunningMachine (const std::string & machineId);
+
     const std::string &    GetPickedMachine  () const { return m_pickedMachine; }
     const std::string &    GetRunningMachine () const { return m_runningMachine; }
     bool                   IsRunningPicked   () const { return m_pickedMachine == m_runningMachine; }
     std::set<std::string>  GetEditedMachines () const;
     SettingsUiPrefs        GetRunningPrefs   () const;
 
+    // The running machine's preferences as loaded, without staged edits.
+    SettingsUiPrefs        GetRunningSavedPrefs () const;
+
     // The document to save for every stored machine with unsaved edits,
-    // built over its saved settings as efresh reads them now. A machine
+    // built over its saved settings as `refresh` reads them now. A machine
     // whose refresh fails is built over the settings read when it was
     // loaded. The picked machine is not listed.
     void     BuildSaves        (const RefreshFn & refresh, std::vector<MachineSave> & outSaves) const;

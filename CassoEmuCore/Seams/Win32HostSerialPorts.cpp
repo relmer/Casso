@@ -1,7 +1,7 @@
 #include "Pch.h"
 
 #include "Seams/Win32HostSerialPorts.h"
-#include "Seams/Win32HostSerialPort.h"
+#include "Seams/Win32HostSerialPortOpening.h"
 #include "Core/TextEncoding.h"
 
 
@@ -73,39 +73,13 @@ Error:
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  Win32HostSerialPorts::Open
-//
-//  Windows opens a COM port for one handle at a time, so a port another
-//  program has open fails with ERROR_ACCESS_DENIED.
+//  Win32HostSerialPorts::StartOpen
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-HRESULT Win32HostSerialPorts::Open (
-    const std::string                 & name,
-    std::unique_ptr<IHostSerialPort>  & outPort)
+std::unique_ptr<IHostSerialPortOpening> Win32HostSerialPorts::StartOpen (const std::string & name)
 {
-    HRESULT       hr     = S_OK;
-    std::wstring  path   = L"\\\\.\\" + TextEncoding::NarrowToWide (name);
-    HANDLE        handle = INVALID_HANDLE_VALUE;
-
-
-
-    handle = CreateFileW (path.c_str(), GENERIC_READ | GENERIC_WRITE, 0, nullptr, OPEN_EXISTING, 0, nullptr);
-    CWR (handle != INVALID_HANDLE_VALUE);
-
-    hr = Win32HostSerialPort::Prepare (handle);
-    CHR (hr);
-
-    outPort = std::make_unique<Win32HostSerialPort> (handle);
-    handle  = INVALID_HANDLE_VALUE;
-
-Error:
-    if (handle != INVALID_HANDLE_VALUE)
-    {
-        CloseHandle (handle);
-    }
-
-    return hr;
+    return std::make_unique<Win32HostSerialPortOpening> (name);
 }
 
 

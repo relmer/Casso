@@ -304,6 +304,118 @@ namespace TcpSerialLinkTestNs
         }
 
 
+        TEST_METHOD (AReconnectWhileTheOldConnectionEndsIsTaken)
+        {
+            FakeHostNetwork                   network;
+            TcpSerialLink                     link (&network);
+            std::shared_ptr<FakeSocketState>  listener;
+            std::shared_ptr<FakeSocketState>  first;
+            std::shared_ptr<FakeSocketState>  second;
+            TcpSerialLink::PollResult         result;
+
+
+
+            link.Listen (0, kListenPort);
+            listener = network.FindBound (HostSocketKind::Tcp, kListenPort);
+            first    = network.OfferConnection (listener, { 0x7F000001, 50000 });
+            Poll (link);
+
+            first->inbound    = { 'b', 'y', 'e' };
+            first->inboundEof = true;
+            second            = network.OfferConnection (listener, { 0x7F000001, 50001 });
+
+            Poll (link, nullptr, 1);
+            Poll (link, nullptr, 1);
+            Assert::IsFalse (second->destroyed, L"it waits while the old connection's data is taken");
+
+            result = Poll (link, nullptr, 1);
+            Assert::IsTrue  (result.isClosed);
+            Assert::IsFalse (result.isAccepted);
+
+            result = Poll (link);
+            Assert::IsTrue  (result.isAccepted);
+            Assert::IsFalse (second->destroyed);
+            Assert::AreEqual (std::string ("127.0.0.1:50001"), link.GetPeer());
+        }
+
+
+        TEST_METHOD (AConnectionThatClosedBeforeItWasTakenDoesNotBlockTheNext)
+        {
+            FakeHostNetwork                   network;
+            TcpSerialLink                     link (&network);
+            std::shared_ptr<FakeSocketState>  listener;
+            std::shared_ptr<FakeSocketState>  first;
+            std::shared_ptr<FakeSocketState>  second;
+
+
+
+            link.Listen (0, kListenPort);
+            listener = network.FindBound (HostSocketKind::Tcp, kListenPort);
+            first    = network.OfferConnection (listener, { 0x7F000001, 50000 });
+            second   = network.OfferConnection (listener, { 0x7F000001, 50001 });
+
+            first->inboundEof = true;
+
+            Assert::IsTrue  (Poll (link).isAccepted);
+            Assert::IsTrue  (Poll (link).isClosed);
+            Assert::IsTrue  (Poll (link).isAccepted);
+            Assert::IsFalse (second->destroyed);
+        }
+
+
+        TEST_METHOD (AFailedSendPassesOnTheDataReceivedFirst)
+        {
+            FakeHostNetwork                   network;
+            TcpSerialLink                     link (&network);
+            std::shared_ptr<FakeSocketState>  socket = ConnectToBbs (network, link);
+            TcpSerialLink::PollResult         result;
+            std::vector<Byte>                 data;
+            Byte                              key    = 'k';
+
+
+
+            socket->inbound        = { 'b', 'y', 'e' };
+            socket->resetAfterRead = true;
+            link.Send ({ &key, 1 });
+
+            result = Poll (link, &data, 1);
+            Assert::IsFalse (result.isClosed);
+            Assert::IsTrue (std::vector<Byte> { 'b' } == data);
+
+            result = Poll (link, &data);
+            Assert::IsTrue (std::vector<Byte> { 'y', 'e' } == data);
+            Assert::IsTrue (result.isClosed);
+        }
+
+
+        TEST_METHOD (TheSendQueueIsLimited)
+        {
+            FakeHostNetwork                   network;
+            TcpSerialLink                     link (&network);
+            std::shared_ptr<FakeSocketState>  socket = ConnectToBbs (network, link);
+            std::vector<Byte>                 block  (TcpSerialLink::kBacklogOn, 'x');
+
+
+
+            socket->sendLimit = 0;
+
+            link.Send (block);
+            Assert::IsTrue (link.IsBacklogged());
+
+            link.Send (block);
+            Poll (link);
+
+            socket->sendLimit = TcpSerialLink::kOutgoingLimit - TcpSerialLink::kBacklogOff - 1;
+            Poll (link);
+            Assert::IsTrue (link.IsBacklogged(), L"on until the queue is down to kBacklogOff");
+
+            socket->sendLimit = SIZE_MAX;
+            Poll (link);
+            Assert::IsFalse (link.IsBacklogged());
+            Assert::AreEqual (TcpSerialLink::kOutgoingLimit, socket->sent.size());
+        }
+
+
         TEST_METHOD (AListenPortInUseFails)
         {
             FakeHostNetwork  network;

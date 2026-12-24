@@ -15,7 +15,7 @@ struct SettingsUiPrefs;
 //
 //  The drive-sound audition behind the Machine page's (>) buttons: the
 //  staged volumes, pan and mechanism are pushed to the engine and a one-shot
-//  test of the sound is posted. The values the dialog opened with are saved
+//  test of the sound is posted. The running machine's values are saved
 //  first, so a cancel puts the mixer back after an audition that was never
 //  committed. OK persists the staged values through the normal apply path.
 //
@@ -27,7 +27,7 @@ public:
     explicit SettingsDriveAudition (SettingsSheet & sheet) : m_sheet (sheet) {}
 
     void  Audition         (int drive, int kind, bool centered);
-    void  SnapshotBaseline ();
+    void  SnapshotBaseline (const SettingsUiPrefs & prefs);
     void  RevertIfDirty    ();
 
     //  Pushes the given drive sound levels, pans and mechanism to the engine

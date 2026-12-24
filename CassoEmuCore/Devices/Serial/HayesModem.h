@@ -111,6 +111,10 @@ public:
     Byte  GetRegister          (size_t index) const { return m_registers[index]; }
 
 private:
+    //  Bit 7 is a parity bit to a Hayes, so it is cleared before a byte from
+    //  the guest is compared with a character.
+    static constexpr Byte  kCharacterBits = 0x7F;
+
     enum class Prefix
     {
         None,

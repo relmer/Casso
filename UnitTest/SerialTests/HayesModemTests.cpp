@@ -226,6 +226,35 @@ namespace HayesModemTestNs
         }
 
 
+        TEST_METHOD (AHighBitLineFeedDoesNotAbandonTheCall)
+        {
+            ModemDriver  driver;
+
+
+
+            driver.Type ("ATD host\x8D\x8A");
+
+            Assert::IsTrue (driver.modem.GetMode() == HayesModem::Mode::Dialing);
+            Assert::AreEqual<size_t> (1, driver.modem.TakeLinkRequests().size(), L"the dial, and no hang-up");
+        }
+
+
+        TEST_METHOD (HighBitPlusesAreTheEscape)
+        {
+            ModemDriver  driver;
+
+
+
+            driver.Connect();
+            driver.Wait (kSecond + kCharGap);
+            driver.Type ("\xAB\xAB\xAB");
+            driver.Wait (kSecond + kCharGap);
+
+            Assert::IsTrue (driver.modem.GetMode() == HayesModem::Mode::OnlineCommand);
+            Assert::AreEqual (std::string ("\xAB\xAB\xAB"), driver.Remote(), L"sent with bit 7 on");
+        }
+
+
         TEST_METHOD (DataGoesToTheRemoteEndPlusesIncluded)
         {
             ModemDriver  driver;

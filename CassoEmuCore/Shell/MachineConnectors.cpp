@@ -90,7 +90,8 @@ void MachineConnectors::SetSerialPort (int port, Acia6551 * acia, bool onCard)
 //
 //  The port's old device is taken off before the new one is attached, so
 //  after a device that fails, the port has nothing plugged in. An empty
-//  device is nothing.
+//  device is nothing. A built-in port's failure is posted to the machine's
+//  SerialLinkReports; a card's is reported by the caller through the card.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -149,6 +150,11 @@ HRESULT MachineConnectors::ConnectSerialPort (int port, const std::string & devi
     }
 
 Error:
+    if (FAILED (hr) && acia != nullptr && !m_serialOnCard[(size_t) port])
+    {
+        m_reports.Post (GetPortTitle (port), DescribeAttachmentFailure (device, path));
+    }
+
     return hr;
 }
 
@@ -218,10 +224,15 @@ Error:
 std::string MachineConnectors::DescribeAttachmentFailure (const std::string & device, const std::string & path)
 {
     std::string  text;
+    bool         isFile = device == kpszSerialFileIn || device == kpszSerialFileOut;
 
 
 
-    if (device == kpszSerialFileIn)
+    if (isFile && path.empty())
+    {
+        text = "No file is selected for the serial connector.";
+    }
+    else if (device == kpszSerialFileIn)
     {
         text = "Cannot read " + path + " for the serial connector.";
     }
@@ -429,7 +440,8 @@ void MachineConnectors::UpdatePrinterRing()
 //  TCP, the modem or a COM port. Each opens its connection when the chip
 //  attaches it and reports a problem in it to the machine's
 //  SerialLinkReports, so the port has its attachment whether or not the
-//  connection opens.
+//  connection opens. A TCP attachment is published only while it is
+//  listening, since the TCP port of one that is not may be another Casso's.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -438,6 +450,7 @@ void MachineConnectors::AttachHostLink (int port, const SerialPortDevice & devic
     Acia6551                        & acia          = *m_serialPorts[(size_t) port];
     std::string                       title         = GetPortTitle (port);
     std::unique_ptr<IAciaEndpoint>    endpoint;
+    const TcpSerialLink             * link          = nullptr;
     uint32_t                          listenAddress = 0;
 
 
@@ -446,15 +459,18 @@ void MachineConnectors::AttachHostLink (int port, const SerialPortDevice & devic
 
     if (device.kind == SerialPortDevice::Kind::Tcp)
     {
-        endpoint = std::make_unique<AciaTcpEndpoint> (acia,
-                                                      m_services.network,
-                                                      m_reports,
-                                                      title,
-                                                      AciaTcpEndpoint::Settings { device.host,
-                                                                                  device.tcpPort,
-                                                                                  device.IsListening(),
-                                                                                  device.isTelnet,
-                                                                                  listenAddress });
+        std::unique_ptr<AciaTcpEndpoint>  tcp = std::make_unique<AciaTcpEndpoint> (acia,
+                                                                                   m_services.network,
+                                                                                   m_reports,
+                                                                                   title,
+                                                                                   AciaTcpEndpoint::Settings { device.host,
+                                                                                                               device.tcpPort,
+                                                                                                               device.IsListening(),
+                                                                                                               device.isTelnet,
+                                                                                                               listenAddress });
+
+        link     = &tcp->GetLink();
+        endpoint = std::move (tcp);
     }
     else if (device.kind == SerialPortDevice::Kind::Modem)
     {
@@ -476,16 +492,18 @@ void MachineConnectors::AttachHostLink (int port, const SerialPortDevice & devic
 
     InstallSerialEndpoint (port, std::move (endpoint), nullptr);
 
-    if (device.IsListening())
+    if (link == nullptr || !link->IsListening())
     {
-        m_serialTcpPorts[(size_t) port] = device.tcpPort;
+        return;
     }
+
+    m_serialTcpPorts[(size_t) port] = device.tcpPort;
 
     //  Casso Explorer finds the port by its file; one that cannot be written
     //  does not stop the port; the port is only unlisted.
-    if (m_runningRegistry != nullptr && device.IsListening())
+    if (m_runningRegistry != nullptr)
     {
-        HRESULT  published = m_runningRegistry->Publish (GetCurrentProcessId(), port, m_config.name, device.tcpPort, m_serialOnCard[(size_t) port]);
+        HRESULT  published = m_runningRegistry->Publish (GetCurrentProcessId(), port, m_config.name, device.tcpPort, m_serialOnCard[(size_t) port], listenAddress);
 
         IGNORE_RETURN_VALUE (published, S_OK);
     }

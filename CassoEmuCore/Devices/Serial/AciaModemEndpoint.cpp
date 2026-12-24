@@ -122,23 +122,25 @@ void AciaModemEndpoint::OnByteTransmitted (Byte value)
 //
 //  AciaModemEndpoint::Poll
 //
-//  The modem's timers and DTR, its requests to the link, the link's events
-//  to the modem, then what is waiting for each side: the remote end's data,
-//  read only in data mode and only as fast as the chip takes it, the
-//  modem's output to the guest, and the guest's data to the remote end.
-//  Once the remote end closes outside data mode, the data it sent is
+//  The modem's timers and DTR, its requests to the link, then what is waiting
+//  for each side: the modem's output to the guest, the remote end's data,
+//  read only in data mode and only as fast as the chip takes it, and the
+//  guest's data to the remote end. The link's events go to the modem after
+//  the remote end's data goes to the guest, so NO CARRIER follows the last of
+//  it. Once the remote end closes outside data mode, the data it sent is
 //  dropped, so the call ends at once.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 bool AciaModemEndpoint::Poll (uint64_t cycles)
 {
-    size_t                     queued  = m_acia.GetQueuedReceiveCount();
-    size_t                     room    = (queued < kReceiveQueueLimit) ? kReceiveQueueLimit - queued : 0;
+    size_t                     queued       = m_acia.GetQueuedReceiveCount();
+    size_t                     room         = (queued < kReceiveQueueLimit) ? kReceiveQueueLimit - queued : 0;
     TcpSerialLink::PollResult  result;
-    std::vector<Byte>          toGuest;
     std::vector<Byte>          toRemote;
-    bool                       dtr     = m_acia.IsDtrOn();
+    bool                       dtr          = m_acia.IsDtrOn();
+    bool                       isBusy       = false;
+    bool                       isBacklogged = false;
 
 
 
@@ -160,26 +162,44 @@ bool AciaModemEndpoint::Poll (uint64_t cycles)
 
     m_received.clear();
     m_link.Poll (m_modem.IsDataMode() ? room : 0, m_received, result);
+
+    isBusy  = PassToGuest (m_modem.TakeToGuest());
+    isBusy |= PassToGuest (m_received);
+
     OnLinkEvents (result, cycles);
     CarryOutRequests();
 
-    toGuest  = m_modem.TakeToGuest();
+    isBusy  |= PassToGuest (m_modem.TakeToGuest());
     toRemote = m_modem.TakeToRemote();
 
-    for (Byte value : toGuest)
-    {
-        m_acia.ReceiveFromHost (value, 0);
-    }
-
-    for (Byte value : m_received)
-    {
-        m_acia.ReceiveFromHost (value, 0);
-    }
-
     m_link.Send (toRemote);
-    m_acia.SetHostLines (true, true, m_modem.GetDcd());
 
-    return result.isBusy || !toGuest.empty() || !toRemote.empty() || !m_received.empty() || m_modem.GetMode() == HayesModem::Mode::Dialing;
+    isBacklogged = m_modem.IsDataMode() && m_link.IsBacklogged();
+    m_acia.SetHostLines (!isBacklogged, true, m_modem.GetDcd());
+
+    return isBusy || result.isBusy || !toRemote.empty() || m_modem.GetMode() == HayesModem::Mode::Dialing;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  AciaModemEndpoint::PassToGuest
+//
+//  True when there were any bytes.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool AciaModemEndpoint::PassToGuest (const std::vector<Byte> & bytes)
+{
+    for (Byte value : bytes)
+    {
+        m_acia.ReceiveFromHost (value, 0);
+    }
+
+    return !bytes.empty();
 }
 
 

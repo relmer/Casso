@@ -31,7 +31,8 @@ namespace SerialAttachmentViewTestNs
     //
     //  ViewRig
     //
-    //  A view on a panel, laid out, and a list of every change it reports.
+    //  A view on a panel, laid out as a page lays it out, only when the view
+    //  reports a change, and a list of every change it reports.
     //
     ////////////////////////////////////////////////////////////////////////////
 
@@ -43,7 +44,8 @@ namespace SerialAttachmentViewTestNs
         {
             view.AdoptInto (panel);
             view.SetSerialPorts (&ports);
-            view.SetOnChange ([this] (const SerialAttachmentChoice & choice) { reported.push_back (choice); });
+            view.SetOnChange        ([this] (const SerialAttachmentChoice & choice) { reported.push_back (choice); Lay(); });
+            view.SetOnLayoutChanged ([this] () { Lay(); });
             Lay();
         }
 
@@ -196,11 +198,12 @@ namespace SerialAttachmentViewTestNs
 
             ViewRig::Pick (rig.view.GetAttachDropdown(), kTcpChoice);
             ViewRig::Pick (rig.view.GetConnectDropdown(), kConnectChoice);
-            rig.Lay();
 
             Assert::AreEqual<size_t> (1, rig.reported.size(), L"no host, not staged");
-            Assert::IsTrue (rig.view.GetHostInput().IsVisible());
+            Assert::IsTrue (rig.view.GetHostInput().IsVisible(), L"the Host box appears with the pick");
             Assert::IsTrue (rig.view.IsErrorShown());
+            Assert::IsTrue (rig.view.GetErrorBounds().bottom > rig.view.GetErrorBounds().top, L"the error is laid out");
+            Assert::IsTrue (rig.view.GetErrorControl() == &rig.view.GetHostInput());
 
             ViewRig::Type (rig.view.GetHostInput(), L"peer.example.org");
             Assert::AreEqual (std::string ("tcp:peer.example.org:1977"), rig.reported.back().device);
@@ -227,6 +230,55 @@ namespace SerialAttachmentViewTestNs
             ViewRig::Type (rig.view.GetPortInput(), L"23");
             Assert::AreEqual (std::string ("tcp:23"), rig.reported.back().device);
             Assert::IsFalse (rig.view.IsErrorShown());
+        }
+
+
+        //  An edit to another option stages nothing while the port is invalid,
+        //  and both are staged once it is corrected.
+        TEST_METHOD (AnErrorStaysUntilItsTextIsCorrected)
+        {
+            ViewRig  rig;
+            size_t   staged = 0;
+
+
+
+            ViewRig::Pick (rig.view.GetAttachDropdown(), kTcpChoice);
+            ViewRig::Type (rig.view.GetPortInput(), L"99999");
+            staged = rig.reported.size();
+
+            rig.view.GetTelnetCheckbox().SetFocused (true);
+            rig.view.GetTelnetCheckbox().OnKey      ((WPARAM) VK_SPACE);
+
+            Assert::IsTrue (rig.view.GetTelnetCheckbox().IsChecked());
+            Assert::IsTrue (rig.view.IsErrorShown(), L"the port is not corrected");
+            Assert::AreEqual (staged, rig.reported.size(), L"nothing is staged");
+            Assert::IsTrue (rig.view.GetErrorControl() == &rig.view.GetPortInput());
+
+            ViewRig::Type (rig.view.GetPortInput(), L"2323");
+            Assert::IsFalse (rig.view.IsErrorShown());
+            Assert::IsNull  (rig.view.GetErrorControl());
+            Assert::AreEqual (std::string ("tcp:2323?telnet"), rig.reported.back().device);
+        }
+
+
+        //  A sync to the choice already staged doesn't change the text being
+        //  corrected, and a sync to another choice replaces it.
+        TEST_METHOD (ASyncKeepsTheTextBeingCorrected)
+        {
+            ViewRig  rig;
+
+
+
+            ViewRig::Pick (rig.view.GetAttachDropdown(), kTcpChoice);
+            ViewRig::Type (rig.view.GetPortInput(), L"99999");
+
+            rig.view.SyncChoice (rig.view.GetChoice());
+            Assert::IsTrue   (rig.view.IsErrorShown());
+            Assert::AreEqual (std::wstring (L"99999"), rig.view.GetPortInput().GetText());
+
+            rig.view.SyncChoice ({ "tcp:23", "" });
+            Assert::IsFalse  (rig.view.IsErrorShown());
+            Assert::AreEqual (std::wstring (L"23"), rig.view.GetPortInput().GetText());
         }
 
 

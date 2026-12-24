@@ -259,6 +259,48 @@ namespace AciaModemEndpointTestNs
         }
 
 
+        TEST_METHOD (NoCarrierFollowsTheLastTextReceived)
+        {
+            ModemRig                          rig;
+            std::shared_ptr<FakeSocketState>  server = rig.DialBbs();
+            std::string                       text   = std::string (256, '.') + "Goodbye!";   // longer than the chip's receive queue
+
+
+
+            rig.TakeOutput();
+            server->inbound.assign (text.begin(), text.end());
+            server->resetAfterRead = true;
+            rig.Run (Acia6551::kIdlePollCycles * 2 + ModemRig::kCharacter * (text.size() + 32));
+
+            Assert::AreEqual (text + "\r\nNO CARRIER\r\n", rig.TakeOutput());
+        }
+
+
+        TEST_METHOD (CtsIsOffWhileTheBbsIsNotReading)
+        {
+            ModemRig                          rig;
+            std::shared_ptr<FakeSocketState>  server = rig.DialBbs();
+            size_t                            i      = 0;
+
+
+
+            server->sendLimit = 0;
+
+            for (i = 0; i < TcpSerialLink::kBacklogOn; i++)
+            {
+                rig.endpoint.OnByteTransmitted ('x');
+            }
+
+            rig.Run (Acia6551::kIdlePollCycles * 2);
+            Assert::IsFalse (rig.acia.IsCtsTrue());
+
+            server->sendLimit = SIZE_MAX;
+            rig.Run (Acia6551::kIdlePollCycles * 2);
+            Assert::IsTrue (rig.acia.IsCtsTrue());
+            Assert::AreEqual (TcpSerialLink::kBacklogOn, server->sent.size());
+        }
+
+
         TEST_METHOD (AnOfflineOrUnknownHostReturnsNoCarrier)
         {
             ModemRig  refused;

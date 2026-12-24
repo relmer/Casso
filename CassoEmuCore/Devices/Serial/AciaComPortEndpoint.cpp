@@ -49,8 +49,9 @@ void AciaComPortEndpoint::OnAttached()
 
 
 
+    m_opening.reset();
     m_port.reset();
-    m_outgoing.clear();
+    DiscardOutput();
     m_isSet         = false;
     m_reopenAt      = 0;
     m_pendingErrors = 0;
@@ -74,21 +75,22 @@ Error:
 //
 //  AciaComPortEndpoint::OnByteTransmitted
 //
-//  Written on the next poll; dropped while the port is closed or does not
-//  support the guest's format, and once kOutgoingLimit bytes are waiting,
-//  which happens only when the guest sends faster than the port, as at more
-//  than normal speed.
+//  Written on the next poll; dropped while the port is closed, and once
+//  kOutgoingLimit bytes are waiting, which happens only when the guest sends
+//  faster than the port, as at more than normal speed.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void AciaComPortEndpoint::OnByteTransmitted (Byte value)
 {
-    if (m_port == nullptr || m_isFormatRejected)
+    if (m_port == nullptr)
     {
         return;
     }
 
-    if (m_outgoing.size() >= kOutgoingLimit)
+    QueueLine (m_acia.GetElapsedCycles());
+
+    if (m_outgoingBytes >= kOutgoingLimit)
     {
         if (!m_isOverflowReported)
         {
@@ -99,7 +101,13 @@ void AciaComPortEndpoint::OnByteTransmitted (Byte value)
         return;
     }
 
-    m_outgoing.push_back (value);
+    if (m_outgoing.empty())
+    {
+        m_outgoing.push_back ({ m_line, m_lineCycle, {} });
+    }
+
+    m_outgoing.back().bytes.push_back (value);
+    m_outgoingBytes++;
 }
 
 
@@ -116,7 +124,7 @@ bool AciaComPortEndpoint::Poll (uint64_t cycles)
 {
     HRESULT  hr       = S_OK;
     bool     isBusy   = false;
-    bool     isReopen = m_port == nullptr && m_reopenAt != 0 && cycles >= m_reopenAt;
+    bool     isReopen = m_port == nullptr && m_opening == nullptr && m_reopenAt != 0 && cycles >= m_reopenAt;
 
 
 
@@ -125,10 +133,16 @@ bool AciaComPortEndpoint::Poll (uint64_t cycles)
         m_reopenAt = 0;
         Open();
     }
+    else if (m_opening != nullptr)
+    {
+        CollectOpen();
+    }
 
     BAIL_OUT_IF (m_port == nullptr, S_OK);
 
-    hr = ApplyControls();
+    QueueLine (cycles);
+
+    hr = WriteOutgoing (cycles, isBusy);
     CHRF (hr, Close (std::format ("{} was disconnected.", m_portName)));
 
     hr = Transfer (isBusy);
@@ -146,21 +160,47 @@ Error:
 //
 //  AciaComPortEndpoint::Open
 //
-//  A port that cannot be opened is opened again kReopenSeconds later, so one
-//  plugged in, or closed by another program, is used once it is free.
+//  Starts opening the port. One that opened or failed at once is collected
+//  now, and any other on a later poll.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void AciaComPortEndpoint::Open()
 {
+    m_opening = m_ports->StartOpen (m_portName);
+
+    CollectOpen();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  AciaComPortEndpoint::CollectOpen
+//
+//  A port that cannot be opened is opened again kReopenSeconds later, so one
+//  plugged in, or closed by another program, is used once it is free.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void AciaComPortEndpoint::CollectOpen()
+{
     HRESULT                           hr     = S_OK;
+    HRESULT                           result = S_OK;
     std::unique_ptr<IHostSerialPort>  port;
     bool                              isGone = false;
     bool                              isBusy = false;
+    bool                              isDone = m_opening->TryGetResult (result, port);
 
 
 
-    hr     = m_ports->Open (m_portName, port);
+    BAIL_OUT_IF (!isDone, S_OK);
+
+    m_opening.reset();
+
+    hr     = result;
     isGone = hr == HRESULT_FROM_WIN32 (ERROR_FILE_NOT_FOUND);
     isBusy = hr == HRESULT_FROM_WIN32 (ERROR_ACCESS_DENIED);
 
@@ -202,7 +242,7 @@ Error:
 void AciaComPortEndpoint::Close (const std::string & problem)
 {
     m_port.reset();
-    m_outgoing.clear();
+    DiscardOutput();
     m_isSet    = false;
     m_reopenAt = m_acia.GetElapsedCycles() + (uint64_t) kReopenSeconds * m_acia.GetCpuClockHz();
 
@@ -216,46 +256,218 @@ void AciaComPortEndpoint::Close (const std::string & problem)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  AciaComPortEndpoint::ApplyControls
-//
-//  The chip's format, DTR, RTS and break, each set on the port when it
-//  differs from what the port was last given.
+//  AciaComPortEndpoint::GetChipLine
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-HRESULT AciaComPortEndpoint::ApplyControls()
+AciaComPortEndpoint::LineSettings AciaComPortEndpoint::GetChipLine() const
 {
-    HRESULT           hr      = S_OK;
-    SerialLineFormat  format  = m_acia.GetLineFormat();
-    bool              dtr     = m_acia.IsDtrOn();
-    bool              rts     = m_acia.IsRtsOn();
-    bool              isBreak = (m_acia.GetCommand() & Acia6551::kCommandTicMask) == Acia6551::kCommandTicBreak;
+    LineSettings  line;
 
 
 
-    if (!m_isSet || !(format == m_format))
+    line.format  = m_acia.GetLineFormat();
+    line.dtr     = m_acia.IsDtrOn();
+    line.rts     = m_acia.IsRtsOn();
+    line.isBreak = (m_acia.GetCommand() & Acia6551::kCommandTicMask) == Acia6551::kCommandTicBreak;
+
+    return line;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  AciaComPortEndpoint::QueueLine
+//
+//  Starts a run when the chip's settings differ from the last run's, or from
+//  the port's when nothing is queued. The settings are read from the chip
+//  each time, so the port matches it after a seek through history as well as
+//  after a register write.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void AciaComPortEndpoint::QueueLine (uint64_t cycles)
+{
+    LineSettings  line      = GetChipLine();
+    bool          isChanged = m_outgoing.empty() ? (!m_isSet || !(line == m_line)) : !(line == m_outgoing.back().line);
+
+
+
+    if (isChanged)
     {
-        m_format = format;
-        hr       = ApplyFormat();
+        m_outgoing.push_back ({ line, cycles, {} });
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  AciaComPortEndpoint::DiscardOutput
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void AciaComPortEndpoint::DiscardOutput()
+{
+    m_outgoing.clear();
+    m_outgoingBytes = 0;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  AciaComPortEndpoint::WriteOutgoing
+//
+//  Each run in turn: its settings, then its bytes, for as long as the port
+//  takes them. Bytes sent in a format the port does not support are dropped.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT AciaComPortEndpoint::WriteOutgoing (
+    uint64_t    cycles,
+    bool      & outIsBusy)
+{
+    HRESULT  hr       = S_OK;
+    size_t   written  = 0;
+    bool     canApply = false;
+
+
+
+    while (!m_outgoing.empty())
+    {
+        OutgoingRun  & run = m_outgoing.front();
+
+        if (!m_isSet || !(run.line == m_line))
+        {
+            outIsBusy = true;
+
+            hr = CanApply (run, cycles, canApply);
+            CHR (hr);
+            BAIL_OUT_IF (!canApply, S_OK);
+
+            hr = ApplyLine (run, cycles);
+            CHR (hr);
+        }
+
+        written = run.bytes.size();
+
+        if (!m_isFormatRejected && written != 0)
+        {
+            hr = m_port->Write (run.bytes, written);
+            CHR (hr);
+
+            outIsBusy = true;
+        }
+
+        m_outgoingBytes -= written;
+        run.bytes.erase (run.bytes.begin(), run.bytes.begin() + written);
+
+        if (!run.bytes.empty())
+        {
+            break;
+        }
+
+        m_outgoing.pop_front();
+    }
+
+Error:
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  AciaComPortEndpoint::CanApply
+//
+//  Once the port has sent everything it was given, and once its settings
+//  have been in effect as long as they were in the chip, up to
+//  kLongestCatchUpSeconds, so a delayed break is not cut short. The port
+//  sends nothing during a break, so IsSendDone is not checked at the end of
+//  one. A difference of one poll is ignored.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT AciaComPortEndpoint::CanApply (
+    const OutgoingRun  & run,
+    uint64_t             cycles,
+    bool               & outCanApply)
+{
+    HRESULT   hr           = S_OK;
+    uint64_t  longest      = (uint64_t) kLongestCatchUpSeconds * m_acia.GetCpuClockHz();
+    uint64_t  inChip       = std::min (run.cycle - m_lineCycle, longest);
+    uint64_t  inPort       = cycles - m_lineAppliedAt;
+    bool      isSendDone   = true;
+    bool      isLongEnough = !m_isSet || inPort + Acia6551::kIdlePollCycles >= inChip;
+
+
+
+    if (m_isSet && !m_line.isBreak)
+    {
+        hr = m_port->IsSendDone (isSendDone);
         CHR (hr);
     }
 
-    if (!m_isSet || dtr != m_dtr || rts != m_rts)
+    outCanApply = isSendDone && isLongEnough;
+
+Error:
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  AciaComPortEndpoint::ApplyLine
+//
+//  A run's format, DTR, RTS and break, each set on the port when it differs
+//  from what the port has.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT AciaComPortEndpoint::ApplyLine (
+    const OutgoingRun  & run,
+    uint64_t             cycles)
+{
+    HRESULT               hr   = S_OK;
+    const LineSettings  & line = run.line;
+
+
+
+    if (!m_isSet || !(line.format == m_line.format))
     {
-        m_dtr = dtr;
-        m_rts = rts;
-        hr    = m_port->SetControl (dtr, rts);
+        hr = ApplyFormat (line.format);
         CHR (hr);
     }
 
-    if (!m_isSet || isBreak != m_isBreak)
+    if (!m_isSet || line.dtr != m_line.dtr || line.rts != m_line.rts)
     {
-        m_isBreak = isBreak;
-        hr        = m_port->SetBreak (isBreak);
+        hr = m_port->SetControl (line.dtr, line.rts);
         CHR (hr);
     }
 
-    m_isSet = true;
+    if (!m_isSet || line.isBreak != m_line.isBreak)
+    {
+        hr = m_port->SetBreak (line.isBreak);
+        CHR (hr);
+    }
+
+    m_line          = line;
+    m_lineCycle     = run.cycle;
+    m_lineAppliedAt = cycles;
+    m_isSet         = true;
 
 Error:
     return hr;
@@ -277,16 +489,16 @@ Error:
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-HRESULT AciaComPortEndpoint::ApplyFormat()
+HRESULT AciaComPortEndpoint::ApplyFormat (const SerialLineFormat & format)
 {
     constexpr double  kHundredths = 100.0;
     HRESULT           hr          = S_OK;
-    SerialLineFormat  applied     = m_format;
+    SerialLineFormat  applied     = format;
     bool              isFixed     = m_fixedBaud != 0;
-    double            nominal     = GetNominalBaud (m_format.baud);
+    double            nominal     = GetNominalBaud (format.baud);
     uint32_t          rate        = isFixed ? m_fixedBaud : ChooseRate (nominal, m_rates, m_isAnyRate);
     uint32_t          key         = (uint32_t) llround (nominal * kHundredths);
-    bool              isOff       = !isFixed && std::abs (rate - m_format.baud) > m_format.baud * kRateTolerance;
+    bool              isOff       = !isFixed && std::abs (rate - format.baud) > format.baud * kRateTolerance;
     bool              isRejected  = false;
 
 
@@ -299,7 +511,6 @@ HRESULT AciaComPortEndpoint::ApplyFormat()
     if (isRejected)
     {
         m_isFormatRejected = true;
-        m_outgoing.clear();
         Report (std::format ("{} does not support the Apple's serial settings: {}.", m_portName, applied.GetDescription()));
     }
 
@@ -330,9 +541,9 @@ Error:
 //
 //  AciaComPortEndpoint::Transfer
 //
-//  Writes what the guest sent, reads what fits in the chip's receive queue,
-//  and passes the port's status lines to the chip. While the port does not
-//  support the guest's format, what arrives is read and dropped.
+//  Reads what fits in the chip's receive queue, and passes the port's status
+//  lines to the chip. While the port does not support the guest's format,
+//  what arrives is read and dropped.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -342,20 +553,11 @@ HRESULT AciaComPortEndpoint::Transfer (bool & outIsBusy)
     std::array<Byte, kReceiveQueueLimit>    buffer  = {};
     size_t                                  queued  = m_acia.GetQueuedReceiveCount();
     size_t                                  room    = (queued < kReceiveQueueLimit) ? kReceiveQueueLimit - queued : 0;
-    size_t                                  written = 0;
     size_t                                  read    = 0;
     SerialPortErrors                        errors;
     SerialPortLines                         lines;
 
 
-
-    if (!m_outgoing.empty())
-    {
-        hr = m_port->Write (m_outgoing, written);
-        CHR (hr);
-
-        m_outgoing.erase (m_outgoing.begin(), m_outgoing.begin() + written);
-    }
 
     hr = m_port->Read (std::span<Byte> (buffer.data(), room), read, errors);
     CHR (hr);
@@ -370,7 +572,7 @@ HRESULT AciaComPortEndpoint::Transfer (bool & outIsBusy)
 
     m_acia.SetHostLines (lines.cts, lines.dsr, lines.dcd);
 
-    outIsBusy = written != 0 || read != 0;
+    outIsBusy = outIsBusy || read != 0;
 
 Error:
     return hr;

@@ -229,3 +229,20 @@ HRESULT FakeHostSerialPort::GetLines (SerialPortLines & outLines)
 
     return CheckPlugged();
 }
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  FakeHostSerialPort::IsSendDone
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT FakeHostSerialPort::IsSendDone (bool & outIsDone)
+{
+    outIsDone = m_state->isSendDone;
+
+    return CheckPlugged();
+}

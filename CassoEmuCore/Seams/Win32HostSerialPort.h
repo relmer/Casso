@@ -17,9 +17,12 @@
 //  ClearCommError measures, along with the errors latched since the last
 //  call. Hardware and software flow control in the driver are off; DTR and
 //  RTS are set through EscapeCommFunction and set again in SetCommState.
-//  A write takes only what fits in the driver's output buffer, as the last
-//  ClearCommError measured it, so a port slower than the guest does not
-//  stall the emulation thread.
+//
+//  The handle is open for overlapped I/O. A write copies its bytes and
+//  returns before it is complete, since some drivers complete one only once
+//  it is sent; until then, Write takes nothing more. A driver's queue can be
+//  empty while the last bytes are in the device, so IsSendDone also waits the
+//  time they take at the baud rate.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -27,7 +30,7 @@ class Win32HostSerialPort : public IHostSerialPort
 {
 public:
 
-    explicit Win32HostSerialPort (HANDLE handle) : m_handle (handle) {}
+    explicit Win32HostSerialPort (HANDLE handle);
     ~Win32HostSerialPort () override;
 
     Win32HostSerialPort (const Win32HostSerialPort &)             = delete;
@@ -43,12 +46,23 @@ public:
     HRESULT  Write        (std::span<const Byte> bytes, size_t & outWritten)                       override;
     HRESULT  Read         (std::span<Byte> buffer, size_t & outRead, SerialPortErrors & outErrors) override;
     HRESULT  GetLines     (SerialPortLines & outLines)                                             override;
+    HRESULT  IsSendDone   (bool & outIsDone)                                                       override;
 
 private:
+    using Clock = std::chrono::steady_clock;
+
     static constexpr DWORD  kBufferBytes = 4096;
 
-    HANDLE  m_handle   = INVALID_HANDLE_VALUE;
-    bool    m_dtr      = false;
-    bool    m_rts      = false;
-    DWORD   m_outQueue = 0;
+    HRESULT  FinishWrite ();
+
+    HANDLE             m_handle           = INVALID_HANDLE_VALUE;
+    bool               m_dtr              = false;
+    bool               m_rts              = false;
+    OVERLAPPED         m_readOverlapped   = {};
+    OVERLAPPED         m_writeOverlapped  = {};
+    std::vector<Byte>  m_writeBuffer;                 // the write under way
+    bool               m_isWriting        = false;
+    DWORD              m_latchedErrors    = 0;        // cleared in the driver but not yet returned by Read
+    double             m_characterSeconds = 0.0;
+    Clock::time_point  m_sentBy           = {};       // the estimated end of the last write's transmission
 };

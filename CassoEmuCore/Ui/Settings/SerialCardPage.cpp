@@ -107,8 +107,9 @@ SerialCardPage::SerialCardPage (std::wstring title)
     m_attachment.AdoptInto (*this);
     Adopt (m_restore);
 
-    m_attachment.SetOnChange ([this] (const SerialAttachmentChoice & choice) { OnAttachmentChanged (choice); });
-    m_restore.SetOnClick     ([this] () { OnRestoreDefaults(); });
+    m_attachment.SetOnChange        ([this] (const SerialAttachmentChoice & choice) { OnAttachmentChanged (choice); });
+    m_attachment.SetOnLayoutChanged ([this] () { Relayout(); });
+    m_restore.SetOnClick            ([this] () { OnRestoreDefaults(); });
     m_download.SetOnClick ([this] ()
     {
         if (m_onDownload)
@@ -722,7 +723,7 @@ void SerialCardPage::Rebuild()
 
     m_attachment.SetMachineName   (SerialAttachmentView::GetMachineTitle (m_state));
     m_attachment.SetCassoLinkPort ((uint16_t) (SerialAttachmentView::kCassoLinkBasePort + m_slot));
-    m_attachment.SetChoice        ((m_state != nullptr) ? m_state->GetSerialAttachment (SerialPortId::Card, m_slot) : SerialAttachmentChoice {});
+    m_attachment.SyncChoice       ((m_state != nullptr) ? m_state->GetSerialAttachment (SerialPortId::Card, m_slot) : SerialAttachmentChoice {});
 }
 
 
@@ -733,7 +734,8 @@ void SerialCardPage::Rebuild()
 //
 //  SerialCardPage::SetSlot
 //
-//  Another slot's card has no note about this one's connector.
+//  The note about one slot's connector, and an edit to it that has an error,
+//  don't apply to another slot's card.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -742,6 +744,7 @@ void SerialCardPage::SetSlot (int slot)
     if (slot != m_slot)
     {
         m_attachment.SetEmptyNote ({});
+        m_attachment.SetChoice    ({});
     }
 
     m_slot = slot;
@@ -877,6 +880,7 @@ void SerialCardPage::OnRestoreDefaults()
     }
 
     m_attachment.SetEmptyNote ({});
+    m_attachment.SetChoice    ({});
 
     Rebuild();
     Relayout();

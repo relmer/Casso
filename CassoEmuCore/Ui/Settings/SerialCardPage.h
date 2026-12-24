@@ -56,6 +56,7 @@ public:
     // The slot of the card the page edits, also used for the PR# and IN#
     // commands in the mode's note.
     void  SetSlot           (int slot);
+    int   GetSlot           () const { return m_slot; }
 
     // Called after the rows change, which changes what Tab reaches.
     void  SetOnLayoutChanged (std::function<void()> fn) { m_onLayoutChanged = std::move (fn); }
@@ -80,6 +81,8 @@ public:
     DxuiToggle           & GetRowToggle      (int row) { return m_rowToggles[row]; }
     DxuiComboBox         & GetAttachDropdown ()        { return m_attachment.GetAttachDropdown(); }
     SerialAttachmentView & GetAttachment     ()        { return m_attachment; }
+
+    const SerialAttachmentView & GetAttachment () const { return m_attachment; }
     SscSwitchesView      & GetSwitchesView   ()        { return m_switchesView; }
     const std::wstring   & GetRowNote        (int row) const { return m_rowNoteText[row]; }
     const std::wstring   & GetAttachNote     () const  { return m_attachment.GetNoteText(); }

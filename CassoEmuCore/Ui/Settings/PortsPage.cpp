@@ -58,8 +58,9 @@ PortsPage::PortsPage (std::wstring title)
 
     for (int row = 0; row < kSerialRowCount; row++)
     {
-        GetView (row).AdoptInto   (m_portPanels[(size_t) row]);
-        GetView (row).SetOnChange ([this, row] (const SerialAttachmentChoice & choice) { OnChanged (row, choice); });
+        GetView (row).AdoptInto          (m_portPanels[(size_t) row]);
+        GetView (row).SetOnChange        ([this, row] (const SerialAttachmentChoice & choice) { OnChanged (row, choice); });
+        GetView (row).SetOnLayoutChanged ([this] () { OnViewLayoutChanged(); });
 
         m_portPanels[(size_t) row].SetVisible (row == m_selectedRow);
         m_detailGroup.Adopt (m_portPanels[(size_t) row]);
@@ -185,7 +186,7 @@ void PortsPage::Rebuild()
 
         view.SetMachineName   (SerialAttachmentView::GetMachineTitle (m_state));
         view.SetCassoLinkPort ((uint16_t) (SerialAttachmentView::kCassoLinkBasePort + 1 + row));
-        view.SetChoice        ((m_state != nullptr) ? m_state->GetSerialAttachment (GetRowPort (row)) : none);
+        view.SyncChoice       ((m_state != nullptr) ? m_state->GetSerialAttachment (GetRowPort (row)) : none);
 
         m_rowValues[(size_t) row].SetText (view.GetSummary());
     }
@@ -525,6 +526,38 @@ void PortsPage::FocusRow (int row)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  PortsPage::FocusError
+//
+//  Selects the first row with an error and moves the focus to the control to
+//  correct.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void PortsPage::FocusError()
+{
+    int  row = m_port1.IsErrorShown() ? kPort1Row : kPort2Row;
+
+
+
+    if (!HasError())
+    {
+        return;
+    }
+
+    FocusRow (row);
+
+    if (m_onFocusRequest)
+    {
+        m_onFocusRequest (GetView (row).GetErrorControl());
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  PortsPage::OnChanged
 //
 //  Stages a row's device, and sets the row's text to it.
@@ -547,6 +580,28 @@ void PortsPage::OnChanged (int row, const SerialAttachmentChoice & choice)
 
     Relayout();
     MarkDirty();
+
+    if (m_onLayoutChanged)
+    {
+        m_onLayoutChanged();
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  PortsPage::OnViewLayoutChanged
+//
+//  A row or an error came or went without a change to the staged device.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void PortsPage::OnViewLayoutChanged()
+{
+    Relayout();
 
     if (m_onLayoutChanged)
     {

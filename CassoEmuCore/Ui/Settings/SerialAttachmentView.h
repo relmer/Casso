@@ -35,8 +35,9 @@ class SettingsPanelState;
 //  places them from a given point and returns the bottom. Each edit is
 //  reported through the change callback, after which the page stages it and
 //  lays out again. A port that does not parse, a connection with no host, or
-//  a COM port on a PC with no COM ports is not reported, and an error
-//  under the controls states the rule.
+//  a COM port on a PC with no COM ports is an error under the controls. An
+//  edit with an error is not staged, so the layout callback is called in
+//  place of the change callback.
 //
 //  The list is the same for a Super Serial Card and a //c port; the kind
 //  selects the wording of the notes.
@@ -75,7 +76,15 @@ public:
     void  SetTextRenderer  (IDxuiTextRenderer * renderer);
     void  SetOnBrowse      (BrowseFn fn)              { m_onBrowse = std::move (fn); }
     void  SetOnChange      (ChangeFn fn)              { m_onChange = std::move (fn); }
+
+    // Called when an edit that is not staged changes the visible controls.
+    void  SetOnLayoutChanged (std::function<void()> fn) { m_onLayoutChanged = std::move (fn); }
+
     void  SetChoice        (const SerialAttachmentChoice & choice);
+
+    // SetChoice, except that an edit with an error isn't discarded while the
+    // staged choice is the one it was made over.
+    void  SyncChoice       (const SerialAttachmentChoice & choice);
 
     // A note under None while it is selected, such as why the connector
     // was emptied; empty for no note.
@@ -88,6 +97,10 @@ public:
     int   Layout           (int x, int y, int labelWidth, int controlsWidth, const Metrics & metrics, const DxuiDpiScaler & scaler);
 
     const SerialAttachmentChoice &  GetChoice () const { return m_choice; }
+
+    // The control to correct while there is an error, or nullptr.
+    IDxuiControl *  GetErrorControl ();
+    bool            IsErrorShown    () const { return m_error.IsVisible(); }
 
     // The device each drop-down item stages, in order, and the note for the
     // item selected.
@@ -122,7 +135,7 @@ public:
     DxuiButton          & GetBrowseButton     () { return m_browse; }
     const std::wstring  & GetNoteText         () const { return m_noteText; }
     const std::wstring  & GetErrorText        () const { return m_error.GetText(); }
-    bool                  IsErrorShown        () const { return m_error.IsVisible(); }
+    RECT                  GetErrorBounds      () const { return m_error.GetBounds(); }
 
     // A port number from 1 to 65535, or, when isZeroAllowed, an empty text
     // for 0.
@@ -149,6 +162,7 @@ private:
     {
         None,
         Port,
+        AnswerPort,
         Host,
         NoComPort,
     };
@@ -167,6 +181,7 @@ private:
     void          RefreshComPorts  ();
     void          RefreshAddresses ();
     std::string & GetShownAddress  ();
+    Error         FindError        () const;
     void          Stage            ();
     void          Report           ();
     int           MeasureTelnetPx  (const DxuiDpiScaler & scaler) const;
@@ -209,6 +224,7 @@ private:
     IHostSerialPorts          * m_ports         = nullptr;
     BrowseFn                    m_onBrowse;
     ChangeFn                    m_onChange;
+    std::function<void()>       m_onLayoutChanged;
     std::wstring                m_noteText;
     std::wstring                m_emptyNote;
     std::wstring                m_printerNote;
