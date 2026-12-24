@@ -158,8 +158,23 @@ Entries before versioning was introduced use dates only.
   changes to them.
 - Save every change to a `.nib` or `.app` image when it is saved more than
   once.
-- Save half-track writes to a `.dsk`, `.do`, `.po`, or `.d13` disk in a
-  `.recovered.woz` file beside it. They used to be lost.
+- Fix sectors going missing from a `.nib` file after DOS writes to the disk.
+- Fix the I/O ERROR when DOS 3.2 saves to a `.nib` disk.
+- Fix a `.nib` file being damaged by a Disk Inspector edit made after the
+  guest wrote to the same track.
+- Fix sectors going missing from a Trackstar `.app` disk after DOS writes to it.
+- Fix a copy-protected track in an `.app` file getting shorter each time it is
+  written and saved.
+- Fix the track length stored in a Trackstar `.app` file for an erased track.
+- Save writes between a disk's tracks, or past track 35, in a `.recovered.woz`
+  file beside a `.dsk`, `.do`, `.po`, `.d13`, or `.nib`, or a 40-track `.app`.
+  They used to be lost.
+- Fix the rest of a write to a flux track shifting when the disk is saved during
+  the write.
+- Fix a format of a flux track mixing the end of the write with its start.
+- Fix a crash when a disk whose file was deleted is discarded during a write to
+  the disk.
+- Fix the save question coming up twice for a disk discarded during a write.
 - Save a disk with half-track writes as a `.woz` when its file is changed or
   deleted.
 - Swap in a changed disk image only after a program finishes writing a sector.
