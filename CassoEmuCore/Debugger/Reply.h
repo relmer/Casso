@@ -1013,6 +1013,23 @@ struct StopFrame
     bool         isInlined = false;
 };
 
+//  A stop at a place in the video frame: BPV's scanlines, BPBEAM's scanline
+//  and cycle, or the end of FRAME's run.
+enum class BeamStopKind
+{
+    Scanline,
+    Position,
+    Frame,
+};
+
+struct BeamStop
+{
+    BeamStopKind  kind      = BeamStopKind::Position;
+    uint32_t      scanline  = 0;
+    uint32_t      last      = 0;     // kind Scanline: the range's last line
+    uint32_t      cycle     = 0;     // kind Position: the cycle in the line
+};
+
 struct StopEvent
 {
     StopReason               reason    = StopReason::Pause;
@@ -1021,6 +1038,12 @@ struct StopEvent
     std::optional<WatchHit>  watch;
     uint64_t                 cycles    = 0;
     Cpu6502Registers         registers = {};
+
+    //  The breakpoint or watchpoint that stopped the machine, as it was at the
+    //  stop, since a temporary one is then removed. Its symbol is the one at
+    //  its address, if any.
+    std::optional<BreakpointInfo>  breakpoint;
+    std::optional<BeamStop>        beam;
 
     //  The instruction at pc, with the reason UnstableOpcode; empty otherwise.
     std::string              mnemonic;

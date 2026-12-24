@@ -259,6 +259,7 @@
     <ClCompile Include="Debugger\IDiagnosticsProvider.cpp" />
     <ClCompile Include="Debugger\CpuManagerRunDriver.cpp" />
     <ClCompile Include="Debugger\DebuggerController.cpp" />
+    <ClCompile Include="Debugger\DebugStopConsole.cpp" />
     <ClCompile Include="Ui\Debugger\BreakpointColumns.cpp" />
     <ClCompile Include="Ui\Debugger\BreakpointDefinitionCheck.cpp" />
     <ClCompile Include="Ui\Debugger\DebugViewBuilder.cpp" />
@@ -482,6 +483,7 @@
     <ClCompile Include="Debugger\Project\ProjectSwitchGuard.cpp" />
     <ClCompile Include="Debugger\AppleWinFormatter.cpp" />
     <ClCompile Include="Debugger\AppleWinFormatterDisk.cpp" />
+    <ClCompile Include="Debugger\AppleWinFormatterStop.cpp" />
     <ClCompile Include="Debugger\ReplyJson.cpp" />
     <ClCompile Include="Debugger\ReplyJsonBasic.cpp" />
     <ClCompile Include="Debugger\ReplyJsonDisk.cpp" />
@@ -737,6 +739,8 @@
     <ClCompile Include="CassoLink\Session\RawWriteArcs.cpp" />
     <ClCompile Include="CassoLink\Session\FatTrackWrite.cpp" />
     <ClCompile Include="CassoLink\Session\RawWritePass.cpp" />
+    <ClCompile Include="CassoLink\Session\RawWriteBitMatch.cpp" />
+    <ClCompile Include="CassoLink\Session\RawWriteSpacing.cpp" />
     <ClCompile Include="CassoLink\Session\RawWriteStream.cpp" />
     <ClCompile Include="DiskCheck\BlockMapStore.cpp" />
     <ClCompile Include="DiskCheck\ImageRecordStore.cpp" />
@@ -2109,6 +2113,7 @@
     <ClCompile Include="Devices\Network\W5100.cpp" />
     <ClCompile Include="Config\LaunchPlacement.cpp" />
     <ClCompile Include="Config\TemporaryMachine.cpp" />
+    <ClCompile Include="Config\TemporaryPrefs.cpp" />
     <ClCompile Include="Config\TemporaryLaunchCheck.cpp" />
     <ClCompile Include="Config\MachinePickerModel.cpp" />
     <ClCompile Include="Config\MacAddress.cpp" />
@@ -2551,6 +2556,7 @@
     <ClInclude Include="Debugger\DebugHostFiles.h" />
     <ClInclude Include="Debugger\DebugLineInterpreter.h" />
     <ClInclude Include="Debugger\DebugProgramFiles.h" />
+    <ClInclude Include="Debugger\DebugStopConsole.h" />
     <ClInclude Include="Debugger\DebugStopMonitor.h" />
     <ClInclude Include="Debugger\DiskBreakpointMonitor.h" />
     <ClInclude Include="Debugger\DiskCardContext.h" />
@@ -3508,6 +3514,8 @@
     <ClInclude Include="CassoLink\Session\RawWriteArcs.h" />
     <ClInclude Include="CassoLink\Session\FatTrackWrite.h" />
     <ClInclude Include="CassoLink\Session\RawWritePass.h" />
+    <ClInclude Include="CassoLink\Session\RawWriteBitMatch.h" />
+    <ClInclude Include="CassoLink\Session\RawWriteSpacing.h" />
     <ClInclude Include="CassoLink\Session\RawWriteStream.h" />
     <ClInclude Include="CassoLink\Session\CassoLinkFullSend.h" />
     <ClInclude Include="DiskCheck\BlockMapStore.h" />
@@ -4051,6 +4059,7 @@
     <ClInclude Include="Devices\Network\IW5100Backend.h" />
     <ClInclude Include="Config\LaunchPlacement.h" />
     <ClInclude Include="Config\TemporaryMachine.h" />
+    <ClInclude Include="Config\TemporaryPrefs.h" />
     <ClInclude Include="Config\TemporaryLaunchCheck.h" />
     <ClInclude Include="Config\MachinePickerModel.h" />
     <ClInclude Include="Config\MacAddress.h" />

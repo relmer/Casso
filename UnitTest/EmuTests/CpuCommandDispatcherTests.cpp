@@ -137,6 +137,35 @@ public:
     }
 
 
+    //  Where the Reset key alone resets, the disks are read back first and an
+    //  install is canceled, as for Control-Reset.
+    TEST_METHOD (ResetKeyThatResets_RemountsThenPressesTheKey)
+    {
+        Notebook  target;
+
+        target.resetNeedsControl = false;
+        Dispatch (IDM_MACHINE_RESET_KEY, "", target);
+
+        Assert::AreEqual ((size_t) 2,                    target.calls.size());
+        Assert::AreEqual (std::string ("RemountDisks"),  target.calls[0]);
+        Assert::AreEqual (std::string ("PressResetKey"), target.calls[1]);
+        Assert::AreEqual (1,                             target.installCancels);
+    }
+
+
+    TEST_METHOD (ResetKeyThatNeedsControl_LeavesDisksAndInstallAlone)
+    {
+        Notebook  target;
+
+        target.resetNeedsControl = true;
+        Dispatch (IDM_MACHINE_RESET_KEY, "", target);
+
+        Assert::AreEqual ((size_t) 1,                    target.calls.size());
+        Assert::AreEqual (std::string ("PressResetKey"), target.calls[0]);
+        Assert::AreEqual (0,                             target.installCancels);
+    }
+
+
     TEST_METHOD (AResetPowerCycleOrMachineSwitchCancelsAnInstall)
     {
         Notebook  target;
@@ -600,7 +629,8 @@ private:
     public:
 
         std::vector<std::string>  calls;
-        int                       installCancels = 0;
+        int                       installCancels    = 0;
+        bool                      resetNeedsControl = false;
 
         HRESULT  SwitchMachine (const std::wstring & name) override
         {
@@ -609,6 +639,9 @@ private:
         }
 
         void     SoftReset() override       { calls.push_back ("SoftReset"); }
+        void     PressResetKey() override   { calls.push_back ("PressResetKey"); }
+
+        bool     DoesResetNeedControl() override { return resetNeedsControl; }
 
         void     HoldAppleKeysThroughReset (bool openApple, bool closedApple) override
         {

@@ -155,6 +155,11 @@ public:
     bool  IsEjectWhenAnswered  () const        { return m_ejectWhenAnswered; }
     void  SetEjectWhenAnswered (bool ejecting)  { m_ejectWhenAnswered = ejecting; }
 
+    //  Whether the file has writes from later in the machine's history than
+    //  the disk, so the disk's flush goes to a new file.
+    bool  IsFileNewer  () const       { return m_isFileNewer; }
+    void  SetFileNewer (bool isNewer) { m_isFileNewer = isNewer; }
+
     //  A copy under this name is no longer this bay's concern.
     void  ClearPreserved ();
 
@@ -191,5 +196,6 @@ private:
     std::string    m_preservedPath;
     bool           m_preservedWritten  = false;
     bool           m_ejectWhenAnswered = false;
+    bool           m_isFileNewer       = false;
     ChangeFound    m_changeFound       = ChangeFound::WhileRunning;
 };

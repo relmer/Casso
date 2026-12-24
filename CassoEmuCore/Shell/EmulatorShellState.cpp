@@ -310,7 +310,8 @@ HRESULT EmulatorShell::LoadMachineStateBytes (
     //  disk's file can have a later write than this point in history. Ahead of
     //  the switch to another machine and of the history's stop, so a load
     //  declined for a disk that could not be saved changes neither.
-    position = m_debugger->GetHistory().MoveToLive();
+    hr = m_debugger->GetHistory().MoveToLive (position);
+    CHRF (hr, outError = MachineStateFile::MakeError ("history not replayed", s_kpszLiveNotReached));
 
     hr = MachineStateFile::SaveDisksFirst (m_machine, outError);
 
@@ -320,12 +321,6 @@ HRESULT EmulatorShell::LoadMachineStateBytes (
     }
 
     CHR (hr);
-
-    //  The load goes ahead, so the history after this point is dropped.
-    if (m_debugger->GetHistory().IsBehindLive())
-    {
-        m_debugger->DivergeHistory();
-    }
 
     // The switch saves the outgoing machine's automatic state as any switch
     // does, but the state being loaded replaces the incoming machine's, so
@@ -574,6 +569,7 @@ void EmulatorShell::SaveAtExit()
     std::vector<MachineStorage::UnsavedImage>  unsaved;
     bool                                       isSaved = false;
     std::vector<UnsavedDiskReport>             disks;
+    std::vector<UnsavedDiskReport>             copies;
 
 
 
@@ -586,7 +582,22 @@ void EmulatorShell::SaveAtExit()
         return;
     }
 
-    m_disks->FlushImagesAtExit (ImageFlush::File, unsaved);
+    //  The disks that are older than their files go to new files before the
+    //  state is saved, so it has the new files.
+    if (m_isLiveLostAtExit)
+    {
+        m_machine.GetDiskStore().GetFlusher().FlushAllForClose (true, copies);
+    }
+
+    for (const UnsavedDiskReport & copy : copies)
+    {
+        if (copy.IsSaved())
+        {
+            ReportAtExit (ChangePrompt::FormatNewerFile (copy.path, copy.copyPath));
+        }
+    }
+
+    m_disks->FlushImagesAtExit (m_isLiveLostAtExit ? ImageFlush::Whole : ImageFlush::File, unsaved);
 
     isSaved = SaveAutoState (true);
 
@@ -612,7 +623,9 @@ void EmulatorShell::SaveAtExit()
 //  The history of the machine being replaced ends here, which also lets the
 //  flush write. Behind live, the state and the disks are saved as they are at
 //  live, since a disk's file can have a later write than this point in
-//  history. With a state saved, no write is lost when a disk can't be
+//  history. When the history can't be replayed up to live, the disks that
+//  are older than their files go to new files, ahead of the state, so it has
+//  the new files. With a state saved, no write is lost when a disk can't be
 //  flushed, so the switch goes ahead. A disk with a recovery copy counts as
 //  saved.
 //
@@ -620,14 +633,27 @@ void EmulatorShell::SaveAtExit()
 
 HRESULT EmulatorShell::SaveBeforeSwitch (bool isRebuild)
 {
-    HRESULT      hr           = S_OK;
-    HRESULT      hrImages     = S_OK;
-    bool         isStateSaved = false;
-    std::string  unsaved;
+    HRESULT                  hr           = S_OK;
+    HRESULT                  hrImages     = S_OK;
+    HRESULT                  hrLive       = S_OK;
+    bool                     isStateSaved = false;
+    std::string              unsaved;
+    std::optional<uint64_t>  position;
 
 
 
-    (void) m_debugger->GetHistory().MoveToLive();
+    hrLive = m_debugger->GetHistory().MoveToLive (position);
+
+    if (FAILED (hrLive))
+    {
+        m_debugger->GetHistory().StopRecording();
+
+        //  A disk that isn't saved here is reported by the flushes below.
+        hr       = m_machine.GetDiskStore().GetFlusher().FlushAllForReplace (unsaved);
+        hrImages = m_disks->FlushImages (false, unsaved);
+        IGNORE_RETURN_VALUE (hr, S_OK);
+        IGNORE_RETURN_VALUE (hrImages, S_OK);
+    }
 
     isStateSaved = !isRebuild && SaveAutoState();
 
@@ -706,7 +732,9 @@ void EmulatorShell::ReportAtExit (const std::wstring & text)
 //  reason Casso is open. A disk saved to a new file is on that file from then
 //  on, also when Casso is left open for another disk. Behind live, the disks are
 //  saved as they are at live, and the machine moves back after it, unless a
-//  disk is on a new file.
+//  disk is on a new file. When the history can't be replayed up to live, no
+//  disk's file is written, and `choice` is for the disks that are older than
+//  their files.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -716,6 +744,7 @@ ExitOutcome EmulatorShell::SaveBeforeClientClose (UnsavedDisksChoice choice)
     std::vector<UnsavedDiskReport>  disks;
     std::string                     problem;
     std::optional<uint64_t>         position;
+    HRESULT                         hrLive   = S_OK;
 
 
 
@@ -725,7 +754,20 @@ ExitOutcome EmulatorShell::SaveBeforeClientClose (UnsavedDisksChoice choice)
         return outcome;
     }
 
-    position = m_debugger->GetHistory().MoveToLive();
+    hrLive = m_debugger->GetHistory().MoveToLive (position);
+
+    if (FAILED (hrLive) && choice == UnsavedDisksChoice::Fail)
+    {
+        outcome.problem = s_kpszDisksNotSaved;
+        return outcome;
+    }
+
+    if (FAILED (hrLive))
+    {
+        m_debugger->GetHistory().StopRecording();
+        position.reset();
+    }
+
     m_disks->SaveForClientClose (choice, disks);
 
     // Going back in history would put a disk saved to a new file on its old
@@ -762,6 +804,11 @@ ExitOutcome EmulatorShell::SaveBeforeClientClose (UnsavedDisksChoice choice)
     }
 
     outcome.problem = problem + "Casso is open.";
+
+    if (FAILED (hrLive))
+    {
+        m_debugger->GetHistory().StartRecording();
+    }
 
     for (const UnsavedDiskReport & disk : disks)
     {

@@ -87,12 +87,13 @@ public:
 
         machine.GetRunner().RunCycles (s_kDiskWarmupCycles);
 
-        liveCount = log.count;
-
         hr = controller.GetSeeker().SeekToPosition (controller.GetSeeker().GetOldestPosition(), result);
         AssertSucceeded (hr, L"SeekToPosition back to the start");
 
         Assert::IsTrue (controller.GetSpan().IsInHistory(), L"the machine is behind live");
+
+        liveCount = log.count;
+        Assert::AreEqual<size_t> (1, liveCount, L"the live disk was written before the machine went back");
 
         hr = machine.GetDiskStore().GetFlusher().FlushAllUnlessHeld();
         AssertSucceeded (hr, L"FlushAllUnlessHeld behind live");
@@ -141,7 +142,7 @@ public:
         hr = machine.GetDiskStore().GetFlusher().FlushAllUnlessHeld();
         AssertSucceeded (hr, L"FlushAllUnlessHeld at live");
 
-        Assert::AreEqual<size_t> (1, log.count, L"the flush at live wrote the file");
+        Assert::AreEqual<size_t> (2, log.count, L"one write before the machine went back, and one at live");
         Assert::IsTrue (atLive == log.last, L"with the disk as it stood at the live position");
     }
 
@@ -467,10 +468,10 @@ public:
 
         liveEnd   = machine.GetRunner().GetPosition();
         checksum  = ReverseSessionRig::Checksum (machine);
-        liveCount = log.count;
-
         hr = controller.GetSeeker().SeekToPosition (empty, result);
         AssertSucceeded (hr, L"SeekToPosition to the empty drive");
+
+        liveCount = log.count;
 
         Assert::IsFalse (machine.GetDiskStore().IsMounted (6, 0), L"the drive is empty there");
 
@@ -496,6 +497,7 @@ public:
         FlushLog           log;
         HRESULT            hr         = S_OK;
         std::vector<Byte>  held;
+        size_t             count      = 0;
 
 
 
@@ -511,10 +513,12 @@ public:
 
         controller.Stop();
 
+        count = log.count;
+
         hr = machine.GetDiskStore().GetFlusher().FlushAllForShutdown();
         AssertSucceeded (hr, L"FlushAllForShutdown");
 
-        Assert::AreEqual<size_t> (1, log.count, L"the last flush wrote the disk");
+        Assert::AreEqual<size_t> (count + 1, log.count, L"the last flush wrote the disk");
         Assert::IsTrue (held == log.last, L"as it stood where recording stopped");
     }
 
@@ -530,6 +534,7 @@ public:
         HRESULT            hr         = S_OK;
         std::vector<Byte>  held;
         std::vector<Byte>  remounted;
+        size_t             count      = 0;
 
 
 
@@ -560,10 +565,12 @@ public:
 
         controller.Stop();
 
+        count = log.count;
+
         hr = machine.GetDiskStore().GetFlusher().FlushAll();
         AssertSucceeded (hr, L"FlushAll, as the switch saves the disks");
 
-        Assert::AreEqual<size_t> (1, log.count, L"the switch wrote the disk");
+        Assert::AreEqual<size_t> (count + 1, log.count, L"the switch wrote the disk");
         Assert::IsTrue (held == log.last, L"as it stood where recording stopped");
 
         hr = machine.GetDiskStore().Mount (ReverseSessionRig::kDiskSlot, ReverseSessionRig::kDiskDrive, "history.nib");
@@ -584,7 +591,7 @@ public:
         hr = machine.GetDiskStore().GetFlusher().FlushAllUnlessHeld();
         AssertSucceeded (hr, L"FlushAllUnlessHeld on the new machine");
 
-        Assert::AreEqual<size_t> (2, log.count, L"the automatic flush wrote the disk");
+        Assert::AreEqual<size_t> (count + 2, log.count, L"the automatic flush wrote the disk");
     }
 
 

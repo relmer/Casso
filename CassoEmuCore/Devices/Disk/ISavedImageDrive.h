@@ -20,7 +20,9 @@ struct SavedImage;
 //  copy from the machine's history isn't one of these, and is never saved.
 //
 //  File doesn't include a disk in memory. Writes includes one that the guest
-//  wrote to since it was last on a file. Whole includes every one.
+//  wrote to since it was last on a file. Whole includes every one, but for a
+//  disk that KeepInMemory was called for and that the guest hasn't written to,
+//  since the state file has its contents.
 //
 //  InPlace never writes a new file, and fails for a disk that would need one.
 //
@@ -32,6 +34,32 @@ enum class ImageFlush
     Writes,
     Whole,
     InPlace,
+};
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ImageMoveReason
+//
+//  Why a disk went from its file to a new one or to memory. FileChanged is a
+//  file that another program changed or removed. FileNotOpened is one that
+//  didn't open. NotWritten is one that hadn't changed and couldn't be written.
+//  TemporaryMachine is one that a state loaded on a temporary machine doesn't
+//  open. FileNewer is one with writes from later in the machine's history than
+//  the disk, when the history can't be replayed up to them.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+enum class ImageMoveReason
+{
+    FileChanged,
+    FileNotOpened,
+    NotWritten,
+    TemporaryMachine,
+    FileNewer,
 };
 
 
@@ -74,14 +102,20 @@ public:
     //  changed. When it didn't, the rest is read from the changed file.
     virtual bool     IsWhole          () const = 0;
 
+    //  While `*isHeld` is true, the machine is behind live and the disk can be
+    //  older than its file, so no flush writes the file or a new one. The
+    //  changes are pending until a flush after it.
+    virtual void     SetFlushHold  (std::shared_ptr<const bool> isHeld) = 0;
+
     //  Writes pending changes to the disk's file.
     virtual HRESULT  Flush         () = 0;
 
     //  The same, before the disk is taken out of the drive. When the file changed or
     //  can't be written, or the disk is one in memory that `flush` includes, the
     //  disk is saved to a new file beside it, at `outNewPath`, which is empty
-    //  otherwise.
-    virtual HRESULT  FlushOrSaveBeside (IDiskFileIo & fileIo, ImageFlush flush, std::string & outNewPath) = 0;
+    //  otherwise. `outReason` is why, and for a disk in memory it is why the
+    //  disk was there.
+    virtual HRESULT  FlushOrSaveBeside (IDiskFileIo & fileIo, ImageFlush flush, std::string & outNewPath, ImageMoveReason & outReason) = 0;
 
     //  Takes the disk off its file, with its pending writes, so it is as
     //  MountSaved makes it. ReturnSavedToFile puts it back.
@@ -109,10 +143,32 @@ public:
     //  memory.
     virtual HRESULT  ReturnSavedToFile (IDiskFileIo & fileIo, const WriteProtectInfo & hostProtect, bool hasUnflushedWrites) = 0;
 
+    //  In place of ReturnSavedToFile, for a temporary machine: the state's disk
+    //  stays in memory, and its file is never opened, not by going back in
+    //  history either.
+    virtual void     KeepInMemory      (IDiskFileIo & fileIo) = 0;
+
+    //  For a machine that isn't at live and can't be moved there: the disk goes
+    //  to memory when its file has other contents, and the file isn't written.
+    //  `outIsMoved` is then true, and the result is STG_E_NOTCURRENT, or
+    //  another failure when the file didn't open. A disk already in memory for
+    //  another reason stays there.
+    virtual HRESULT  LeaveNewerFile    (IDiskFileIo & fileIo, const WriteProtectInfo & hostProtect, bool & outIsMoved) = 0;
+
     //  A disk in memory saved to a new file beside its file, which its writes
     //  go to from then on.
     virtual HRESULT  SaveBesideFile    (IDiskFileIo & fileIo, std::string & outNewPath) = 0;
 
     //  The same, to the new file at `path`.
     virtual HRESULT  SaveToFile        (IDiskFileIo & fileIo, const std::string & path, std::wstring & outError) = 0;
+
+protected:
+    //  Why a disk stays in memory after `hr`, a failure to put it back on its
+    //  file.
+    static ImageMoveReason  GetReasonInMemory (HRESULT hr)
+    {
+        return hr == STG_E_NOTCURRENT                       ? ImageMoveReason::FileChanged
+             : hr == HRESULT_FROM_WIN32 (ERROR_WRITE_PROTECT) ? ImageMoveReason::NotWritten
+                                                              : ImageMoveReason::FileNotOpened;
+    }
 };

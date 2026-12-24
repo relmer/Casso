@@ -88,15 +88,13 @@ appears in the other. The channel is documented in
 
 ### Opening the window
 
-**Debug > Debugger...** in the emulator window opens the debugger beside the
-emulator, as do F12, F7 (AppleWin's key) and Ctrl+F12. Ctrl+F12 is for running
-Casso under a debugger that takes F12 as its break key. `--debugger` on Casso's
-command line opens the window at start without moving the foreground or the
-keyboard focus off the emulator window; the focus moves to the debugger when
-you click in it. When the window opens, the keyboard focus goes to the pane
-that had it when the window last closed, including a pane that opens a moment
-later, such as a second disassembly view or a device panel, unless you have
-clicked or typed in the window by then.
+**Debug > Debugger...** (F7) in the emulator window opens the debugger beside
+the emulator. `--debugger` on Casso's command line opens the window at start
+without moving the foreground or the keyboard focus off the emulator window; the
+focus moves to the debugger when you click in it. When the window opens, the
+keyboard focus goes to the pane that had it when the window last closed,
+including a pane that opens a moment later, such as a second disassembly view or
+a device panel, unless you have clicked or typed in the window by then.
 
 **Debug > Restart under debugger** in the emulator window power-cycles the
 machine with the debugger open, so [the call stack](#the-call-stack) has every
@@ -970,9 +968,26 @@ groups.
 | `RTS [n]` | steps out of `n` subroutines |
 | `FRAME [n]` | runs `n` video frames (default 1), 17,030 cycles each |
 
-A stop is reported with its reason and address, for example
-`Breakpoint #0 at $FDED` or `Step at $0302`. In the Monitor output format a
-stop prints the register line instead. The whole list, with `PAUSE` and
+The debugger window's console prints a line for each stop, whether the
+breakpoint was set in the console, in the window or by a debug channel client.
+The status bar has the same line. A step, a run to an address and a run that
+used up its budget print no line. A stop has the breakpoint, its name and what
+it was set on, then what happened:
+
+```text
+Stopped: Breakpoint #3 "draw loop" at $1205 (DRAWSPR)
+Stopped: Breakpoint #4 at $1205, game.c line 42
+Stopped: Breakpoint #5 at $1205 (DRAWSPR) if X > 5
+Stopped: Breakpoint #6 on opcode $6C, at $1205
+Stopped: Data breakpoint #2 "score" on write of $0400-$04FF: wrote $05 to $0412, by $1203
+Stopped: Beam position, scanline $54, cycle $30, at $1205. Breakpoint removed.
+Stopped: Scanline $54, at $1205. Breakpoint removed.
+Stopped: Pause at $1205
+```
+
+`CassoCli debug` prints the line without `Stopped:`, and prints one for a step
+too, such as `Step at $0302`. In the Monitor output format a
+stop prints the register line first. The whole list, with `PAUSE` and
 `BUDGET`, is in [Debugger-Commands.md](Debugger-Commands.md); the window's
 buttons and keys run the same commands (see [key schemes](#key-schemes)).
 
@@ -1642,7 +1657,7 @@ zoom applies to every range, and the zoom's **Reset** fits the set again.
 Hovering, the tip, the pick of a busy cell nearby and a click to display the
 address in memory all work in every range as on the whole map.
 
-**Edit ranges...** on the bar, or **View > Heat map ranges** (Ctrl+Alt+R),
+**Edit ranges...** on the bar, or **View > Heat map ranges** (Ctrl+Alt+Shift+H),
 opens the pane that edits the sets; it stays closed until first opened. Its bar
 has the set being edited as a drop-down, **New set**, **Rename set** and
 **Delete set**, then **Edit**, **Remove**, **Move up** and **Move down** for
@@ -2028,10 +2043,10 @@ Joyport test program.
 | `BASICSTACK` | lists the active `GOSUB` returns and `FOR` loops, newest first |
 
 ```text
-Breakpoint #0 at BASIC line 100
-Breakpoint #1: A changed from 0 to 1 in line 10, stopped at line 20
+Breakpoint #0 on BASIC line 100
+Breakpoint #1 on BASIC variable A changing: changed from 0 to 1 in line 10, stopped at line 20
 BASIC step to line 30
-BASIC error: ?DIVISION BY ZERO ERROR IN 20 (code $85, ONERR on)
+Breakpoint #2 on BASIC error: ?DIVISION BY ZERO ERROR IN 20 (code $85, ONERR on)
 ```
 
 - A variable is matched as Applesoft matches it, by the first two characters
@@ -2273,8 +2288,8 @@ neither stops the machine nor counts a hit. Nor does one with a variable that
 isn't in scope there, and the console has one message for the breakpoint:
 `Breakpoint #3 didn't stop: IF count > 5 can't be evaluated: 'count' isn't in scope here.`
 One that can't be evaluated for another reason, such as a division by zero,
-stops the program, and the stop line ends with
-`IF <condition> can't be evaluated: <reason>`.
+stops the program, and the stop line has
+`if <condition>, which can't be evaluated: <reason>`.
 
 ### Stepping and the call stack in C
 
@@ -2961,8 +2976,11 @@ and in the command bar's tips.
 In every scheme a reverse command's key is its forward command's key with Alt
 added. In the AppleWin and GSSquared schemes the debugger window takes
 Alt+Space and Alt+Enter, so they do not open the window menu. In every scheme,
-Ctrl+Shift+R resets the machine, Ctrl+Shift+P power-cycles it, Ctrl+Shift+B
-reboots it, and Pause runs or pauses it, as in the emulator window.
+these keys work as in the emulator window: Ctrl+F12 resets the machine, F12
+presses the Reset key without Control, which resets only a ][ or ][ plus,
+Ctrl+Alt+R or Ctrl+Alt+Break reboots the machine, and Pause runs or pauses it.
+Power cycle has no key in the debugger window, where Ctrl+Alt+P starts the BASIC
+program pane's chord. Choose **Machine > Power cycle** instead.
 
 Every scheme has the same keys to open a pane, or bring it forward, and focus
 it, and the View menu has each pane's key beside it. They are Visual Studio's
@@ -2981,7 +2999,7 @@ second key may be pressed with the first key's Ctrl and Alt down.
 | Stack | Ctrl+Alt+K |
 | Trace | Ctrl+Alt+T |
 | Heat map | Ctrl+Alt+H |
-| Heat map ranges | Ctrl+Alt+R |
+| Heat map ranges | Ctrl+Alt+Shift+H |
 | Disk II log, Input log | Ctrl+Alt+L, D and Ctrl+Alt+L, I |
 | BASIC program | Ctrl+Alt+P, P |
 

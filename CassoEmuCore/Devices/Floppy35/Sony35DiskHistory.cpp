@@ -85,6 +85,9 @@ void Sony35DiskHistory::Prune (uint64_t oldest, uint64_t newest)
 //
 //  Sony35DiskHistory::ReleaseFiles
 //
+//  Nothing is written: each disk is as it was at a point in history, and its
+//  file can have later writes.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 void Sony35DiskHistory::ReleaseFiles (const ReleaseListener & onRelease)
@@ -94,14 +97,12 @@ void Sony35DiskHistory::ReleaseFiles (const ReleaseListener & onRelease)
         bool         isOnFile   = !entry.disk->IsInMemory();
         bool         hasChanged = isOnFile && entry.disk->HasChangedOnHost();
         std::string  path       = entry.disk->GetPath();
-        HRESULT      hr         = isOnFile ? entry.disk->Detach() : S_OK;
 
 
-
-        IGNORE_RETURN_VALUE (hr, S_OK);
 
         if (isOnFile)
         {
+            entry.disk->Release();
             onRelease (path, hasChanged);
         }
 

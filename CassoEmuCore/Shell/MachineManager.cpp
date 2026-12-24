@@ -225,7 +225,9 @@ HRESULT MachineManager::SwitchMachine (const std::wstring & machineName, const s
     std::string            carryDisk2;
     PeripheralSettings     incoming;
     bool                   isRebuild         = AutoStatePolicy::IsRebuild (m_shell.m_machine.GetCurrentMachineName(), machineName);
-    bool                   isTemporary       = isRebuild && m_shell.m_machine.GetConfig().isTemporary;
+    bool                   wasTemporary      = m_shell.m_machine.GetConfig().isTemporary;
+    bool                   isStateLoad       = m_shell.m_isLoadingStateSwitch;
+    bool                   isTemporary       = wasTemporary && (isRebuild || isStateLoad);
     MachineConfig          settingsConfig;
     std::string            settingsCards;
     std::string            builtCards        = cards;
@@ -277,7 +279,7 @@ HRESULT MachineManager::SwitchMachine (const std::wstring & machineName, const s
 
     // A temporary machine is made again from the running copy, with the cards
     // the user changed in settings. The saved machine isn't opened in its
-    // place.
+    // place. A state of another machine opens a temporary copy of that one.
     if (isTemporary)
     {
         hr = MachineConfigLoader::Load (mergedJson.GetType() == JsonType::Object ? JsonWriter::Write (mergedJson) : jsonText,
@@ -291,7 +293,7 @@ HRESULT MachineManager::SwitchMachine (const std::wstring & machineName, const s
         settingsCards = MachineCards::Write (settingsConfig);
     }
 
-    if (isTemporary && cards.empty())
+    if (isTemporary && isRebuild && cards.empty())
     {
         hr = TemporaryMachine::ChooseCards (m_shell.m_machine.GetConfig(), settingsCards, builtCards);
         CHR (hr);
@@ -329,9 +331,14 @@ HRESULT MachineManager::SwitchMachine (const std::wstring & machineName, const s
     CHRN (hr, std::format (L"Failed to load machine config:\n{}",
                            TextEncoding::NarrowToWide (error)).c_str());
 
-    if (isTemporary)
+    if (isTemporary && isRebuild)
     {
-        TemporaryMachine::CompleteRebuild (m_shell.m_machine.GetConfig(), settingsCards, newConfig);
+        TemporaryMachine::CompleteRebuild (m_shell.m_machine.GetConfig(), settingsCards, isStateLoad, newConfig);
+    }
+    else if (isTemporary)
+    {
+        newConfig            = TemporaryMachine::MakeCopy (newConfig);
+        newConfig.savedCards = settingsCards;
     }
 
     // The machine being left saves its automatic state here, where only a disk
@@ -475,15 +482,6 @@ HRESULT MachineManager::SwitchMachine (const std::wstring & machineName, const s
     m_shell.m_debugger->NotifyDebugMachineChanged (machineNameNarrow);
 
     m_shell.m_window->UpdateWindowTitle();
-
-    // Record the new active machine in GlobalUserPrefs so the next
-    // launch boots it by default. SaveGlobalPrefs flushes the change
-    // to UserPrefs.json on disk.
-    if (m_shell.m_settings->GetPrefs().lastSelectedMachine != machineNameNarrow)
-    {
-        m_shell.m_settings->GetPrefs().lastSelectedMachine = machineNameNarrow;
-        m_shell.m_settings->SaveGlobalPrefs();
-    }
 
     // Same cold-power-on sequence as Initialize() -- seed DRAM and
     // run the 6502 /RESET sequence. Without this the newly-built

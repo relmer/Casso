@@ -43,7 +43,7 @@ public:
     DiskImage          * GetWozImage      () override       { return nullptr; }
 
     void     ReadTrack     (int track, int side, std::vector<Byte> & outBits) override;
-    HRESULT  Flush         (const Tracks & tracks, std::set<int> & dirty) override;
+    HRESULT  Flush         (const Tracks & tracks, std::set<int> & dirty, bool isHeld = false) override;
     HRESULT  Detach        () override { return m_media.Detach(); }
     void     Release       () override { m_media.Release(); }
     HRESULT  SaveState     (StateWriter & writer) const override;
@@ -55,6 +55,7 @@ public:
     //  A ProDOS-order file, whatever the first one's format was.
     HRESULT  SaveToNewFile    (IDiskFileIo & fileIo, const std::string & path) override;
     HRESULT  MoveToMemory     (IDiskFileIo & fileIo) override;
+    void     ForgetFile       () override { m_media.ForgetFile(); }
     bool     HasPendingWrites () const override { return m_media.HasPendingWrites(); }
     bool     HasChangedOnHost () override { return m_media.HasChangedOnHost(); }
 

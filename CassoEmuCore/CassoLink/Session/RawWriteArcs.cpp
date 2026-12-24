@@ -830,11 +830,12 @@ bool RawWriteArcs::Plan (const RawWriteArcGroup & group, double lean, RawWriteAr
 //  RawWriteArcs::FindOverwritten
 //
 //  Of two arcs at one angle and less than a full track apart, the one found
-//  at fewer positions, or the shorter, is dropped. One much shorter than the
-//  other is a part of an arc, and is dropped wherever it is found: a read
-//  between two arcs
-//  mixes them into bytes that match neither. When the one dropped was found
-//  at kRealPositions or more it is data on the disk, and the pair is listed.
+//  at fewer positions, or the shorter, is dropped: arcs are written at half
+//  and whole tracks, and a write can destroy one a half track away. One much
+//  shorter than the other is a part of an arc, and is dropped wherever it is
+//  found: a read between two arcs mixes them into bytes that match neither.
+//  When the one dropped was found at kRealPositions or more it is data on the
+//  disk, and the pair is listed.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -1245,8 +1246,8 @@ bool RawWriteArcs::TryPlanRing (const Ring & ring, const std::map<Byte, int> & s
         needs.push_back (each.need);
     }
 
-    //  Arcs that overlap in angle write over each other from a half track
-    //  away, so the ring isn't planned.
+    //  The later of two arcs that overlap in angle can destroy the other from
+    //  a half track away, so the ring isn't planned.
     if (!KeepHandoffs (needs, outPlan))
     {
         return false;
@@ -1280,9 +1281,9 @@ bool RawWriteArcs::TryPlanRing (const Ring & ring, const std::map<Byte, int> & s
 //  RawWriteArcs::KeepHandoffs
 //
 //  Each arc is cut to end kHandoffCells before the next arc in angle starts,
-//  at either position, since a write a half track away trims what it passes.
-//  An arc isn't cut short of `needs`, its sectors' good bytes: one that
-//  can't end in time is added to the plan's crowded, with the next arc's
+//  at either position, since a write a half track away can destroy what it
+//  passes. An arc isn't cut short of `needs`, its sectors' good bytes: one
+//  that can't end in time is added to the plan's crowded, with the next arc's
 //  position. False when an arc can't end before the next starts.
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -2104,7 +2105,7 @@ void RawWriteArcs::FindSpiralRuns (const std::vector<SpiralArc> & arcs, std::vec
 //  its track to a half track above it, and each arc after it a
 //  half track above the one before. The run is written in pieces of as many
 //  arcs as one pass can write, and its half and whole tracks are erased
-//  before the first piece, since an erase between pieces would trim an arc
+//  before the first piece, since an erase between pieces could destroy an arc
 //  written before it.
 //
 ////////////////////////////////////////////////////////////////////////////////

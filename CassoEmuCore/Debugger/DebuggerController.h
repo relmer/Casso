@@ -7,6 +7,7 @@
 #include "Debugger/CpuManagerRunDriver.h"
 #include "Debugger/DebugHandlerSet.h"
 #include "Debugger/DebugSession.h"
+#include "Debugger/DebugStopConsole.h"
 #include "Debugger/MachineDebugTarget.h"
 #include "Debugger/Reverse/ReverseStopTest.h"
 #include "Debugger/TraceFinder.h"
@@ -98,11 +99,11 @@ public:
     //  script waiting is not a channel client's.
     bool          TryRunPendingClientScript ();
 
-    //  Where the console lines for a channel client's host file access go:
-    //  the debugger window's console. None by default.
+    //  Where the console lines for a stop and for a channel client's host file
+    //  access go: the debugger window's console. None by default.
     using ConsoleSink = std::function<void (const std::vector<std::string> & lines)>;
 
-    void          SetConsoleSink      (ConsoleSink sink)               { m_consoleSink = std::move (sink); }
+    void          SetConsoleSink      (ConsoleSink sink)               { m_consoleSink = std::move (sink); m_stopConsole.SetWriter (m_consoleSink); }
 
     //  The host file system the access policy resolves paths on; a test
     //  supplies a fake one.
@@ -150,10 +151,12 @@ private:
     uint64_t                         m_nextScriptOwner = 1;
 
     //  Declared in construction order: the session attaches itself to the
-    //  target, and the server is the session's notification sink.
+    //  target, and the server gets the session's notifications through
+    //  m_stopConsole.
     MachineDebugTarget     m_target;
     CpuManagerRunDriver    m_driver;
     DebugChannelServer     m_server;
+    DebugStopConsole       m_stopConsole { m_server };
     DebugSession           m_session;
     DebugHandlerSet        m_handlers;
 
