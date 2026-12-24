@@ -498,7 +498,7 @@ void DiskImage::TrimNeighborBands (int quarterTrack, double start, double share)
             turn = m_fluxTracks[slot].GetRevolutionTicks();
 
             blank.assign (static_cast<size_t> (share * static_cast<double> (turn * FluxTrack::kCellDenominator / FluxTrack::kCellNumerator)), 0);
-            SpliceFluxBulk (slot, static_cast<uint64_t> (start * static_cast<double> (turn)), blank);
+            SpliceFluxBulk (slot, static_cast<uint64_t> (start * static_cast<double> (turn)) * FluxTrack::kCellDenominator, blank);
             continue;
         }
 
@@ -795,14 +795,14 @@ bool DiskImage::HasFluxTracks() const
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void DiskImage::SpliceFluxWrite (int slot, uint64_t startTick, const vector<uint8_t> & bits)
+void DiskImage::SpliceFluxWrite (int slot, uint64_t startUnits, const vector<uint8_t> & bits)
 {
     if (IsWriteProtected())
     {
         return;
     }
 
-    SpliceFluxBulk (slot, startTick, bits);
+    SpliceFluxBulk (slot, startUnits, bits);
 
     if (!bits.empty() && GetTrackKind (slot) == TrackKind::Flux)
     {
@@ -820,7 +820,7 @@ void DiskImage::SpliceFluxWrite (int slot, uint64_t startTick, const vector<uint
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void DiskImage::SpliceFluxBulk (int slot, uint64_t startTick, const vector<uint8_t> & bits)
+void DiskImage::SpliceFluxBulk (int slot, uint64_t startUnits, const vector<uint8_t> & bits)
 {
     bool  isFluxSlot = (GetTrackKind (slot) == TrackKind::Flux);
 
@@ -831,7 +831,7 @@ void DiskImage::SpliceFluxBulk (int slot, uint64_t startTick, const vector<uint8
         return;
     }
 
-    m_fluxTracks[slot].SpliceWrite (startTick, bits);
+    m_fluxTracks[slot].SpliceWrite (startUnits, bits);
     MarkTrackDirty (slot);
     m_layoutGeneration++;
 }
@@ -2032,6 +2032,8 @@ HRESULT DiskImage::SaveState (StateWriter & writer) const
         {
             writer.WriteBytes (flux.data(), flux.size());
         }
+
+        writer.WriteUInt64 (m_fluxTracks[track].GetIndexTick());
     }
 
     writer.WriteBool (m_imageWriteProtected);
@@ -2170,7 +2172,7 @@ HRESULT DiskImage::LoadState (StateReader & reader)
     vector<vector<Byte>>  trackBits;
     vector<size_t>        trackBitCounts;
     vector<TrackKind>     slotKinds;
-    vector<vector<Byte>>  fluxBytes;
+    vector<FluxTrack>     fluxTracks;
     uint32_t              diskTracks          = static_cast<uint32_t> (m_trackBits.size());
     uint32_t              mapCount            = 0;
     uint32_t              diskMapCount        = static_cast<uint32_t> (m_quarterTrackMap.size());
@@ -2203,11 +2205,11 @@ HRESULT DiskImage::LoadState (StateReader & reader)
     trackBits.resize      (trackCount);
     trackBitCounts.resize (trackCount, 0);
     slotKinds.resize      (trackCount, TrackKind::Bits);
-    fluxBytes.resize      (trackCount);
+    fluxTracks.resize     (trackCount);
 
     for (track = 0; track < trackCount; track++)
     {
-        hr = ReadStateTrack (reader, trackBits[track], trackBitCounts[track], slotKinds[track], fluxBytes[track]);
+        hr = ReadStateTrack (reader, version, trackBits[track], trackBitCounts[track], slotKinds[track], fluxTracks[track]);
         CHR (hr);
     }
 
@@ -2272,7 +2274,7 @@ HRESULT DiskImage::LoadState (StateReader & reader)
 
     for (track = 0; track < trackCount; track++)
     {
-        CommitStateTrack (static_cast<int> (track), trackBits[track], trackBitCounts[track], slotKinds[track], fluxBytes[track]);
+        CommitStateTrack (static_cast<int> (track), trackBits[track], trackBitCounts[track], slotKinds[track], fluxTracks[track]);
     }
 
     m_trackBits.swap        (trackBits);
@@ -2309,17 +2311,21 @@ Error:
 
 HRESULT DiskImage::ReadStateTrack (
     StateReader   & reader,
+    uint16_t        version,
     vector<Byte>  & outBits,
     size_t        & outBitCount,
     TrackKind     & outKind,
-    vector<Byte>  & outFlux)
+    FluxTrack     & outFlux)
 {
-    HRESULT   hr        = S_OK;
-    uint32_t  byteCount = 0;
-    uint64_t  bitCount  = 0;
-    uint64_t  maxBits   = 0;
-    bool      isFlux    = false;
-    bool      isWhole   = false;
+    HRESULT       hr         = S_OK;
+    uint32_t      byteCount  = 0;
+    uint64_t      bitCount   = 0;
+    uint64_t      maxBits    = 0;
+    uint64_t      indexTick  = 0;
+    bool          isFlux     = false;
+    bool          isWhole    = false;
+    bool          isInTrack  = false;
+    vector<Byte>  fluxBytes;
 
 
 
@@ -2345,11 +2351,22 @@ HRESULT DiskImage::ReadStateTrack (
     reader.ReadUInt32 (byteCount);
     CBREx (byteCount <= kMaxStateTrackSize, HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));
 
-    outFlux.resize (byteCount);
-    reader.ReadBytes (outFlux.data(), byteCount);
+    fluxBytes.resize (byteCount);
+    reader.ReadBytes (fluxBytes.data(), byteCount);
 
-    isWhole = FluxTrack::IsValidStream (outFlux);
+    isWhole = FluxTrack::IsValidStream (fluxBytes);
     CBREx (isWhole, HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));
+
+    // Versions before 7 load as a track whose bytes start at the index.
+    if (version >= kIndexStateVersion)
+    {
+        reader.ReadUInt64 (indexTick);
+    }
+
+    outFlux.Assign (fluxBytes);
+
+    isInTrack = outFlux.TrySetIndexTick (indexTick);
+    CBREx (isInTrack, HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));
 
 Error:
     return hr;
@@ -2374,10 +2391,10 @@ void DiskImage::CommitStateTrack (
     const vector<Byte>  & bits,
     size_t                bitCount,
     TrackKind             kind,
-    const vector<Byte>  & flux)
+    const FluxTrack     & flux)
 {
     bool  isFlux        = (kind == TrackKind::Flux);
-    bool  isFluxChanged = (kind != m_slotKind[track]) || (isFlux && flux != m_fluxTracks[track].GetBytes());
+    bool  isFluxChanged = (kind != m_slotKind[track]) || (isFlux && flux.GetBytes() != m_fluxTracks[track].GetBytes());
     bool  isChanged     = isFluxChanged || bitCount != m_trackBitCounts[track] || bits != m_trackBits[track];
 
 
@@ -2388,20 +2405,9 @@ void DiskImage::CommitStateTrack (
         m_dirty             = true;
     }
 
-    if (!isFluxChanged)
-    {
-        return;
-    }
-
-    m_slotKind[track] = kind;
-
-    if (isFlux)
-    {
-        m_fluxTracks[track].Assign (flux);
-    }
-    else
-    {
-        m_fluxTracks[track] = FluxTrack();
-    }
+    //  The index tick can be the only difference. It is not in the file, so the
+    //  track isn't marked dirty for it.
+    m_slotKind[track]   = kind;
+    m_fluxTracks[track] = flux;
 }
 

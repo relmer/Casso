@@ -316,12 +316,13 @@ public:
     bool                HasFluxTracks        () const;
 
     // Puts a write into a flux track at the controller's cell timing and
-    // marks the track dirty. Does nothing on a write-protected image.
-    void                SpliceFluxWrite      (int slot, uint64_t startTick, const vector<uint8_t> & bits);
+    // marks the track dirty. Does nothing on a write-protected image. The
+    // start is where FluxTrack::SpliceWrite takes it.
+    void                SpliceFluxWrite      (int slot, uint64_t startUnits, const vector<uint8_t> & bits);
 
     // The bulk-writer counterpart, for sector edits made to an image in
     // memory. Like GetTrackBitsForWrite, it bypasses write-protect.
-    void                SpliceFluxBulk       (int slot, uint64_t startTick, const vector<uint8_t> & bits);
+    void                SpliceFluxBulk       (int slot, uint64_t startUnits, const vector<uint8_t> & bits);
 
     // Changes whenever what a quarter track resolves to, or a flux track's
     // bytes, may have changed. A reader that caches a resolved slot or a
@@ -373,7 +374,8 @@ public:
     HRESULT          LoadState           (StateReader & reader) override;
 
     static constexpr uint32_t  kStateTag           = IMachineState::MakeTag ('D', 'I', 'S', 'K');
-    static constexpr uint16_t  kStateVersion       = 6;
+    static constexpr uint16_t  kStateVersion       = 7;
+    static constexpr uint16_t  kIndexStateVersion  = 7;   // the first with each flux track's index tick
     static constexpr uint16_t  kOldestStateVersion = 3;   // versions 1 and 2 were never released
     static constexpr uint32_t  kMaxStateTrackSize  = 0x100000;
 
@@ -394,15 +396,16 @@ private:
     static void  MakeTrackHeader (uint64_t bitCount, uint32_t byteCount, Byte * outHeader);
 
     static HRESULT  ReadStateTrack   (StateReader   & reader,
+                                      uint16_t        version,
                                       vector<Byte>  & outBits,
                                       size_t        & outBitCount,
                                       TrackKind     & outKind,
-                                      vector<Byte>  & outFlux);
+                                      FluxTrack     & outFlux);
     void            CommitStateTrack (int                   track,
                                       const vector<Byte>  & bits,
                                       size_t                bitCount,
                                       TrackKind             kind,
-                                      const vector<Byte>  & flux);
+                                      const FluxTrack     & flux);
 
     void     TouchTrack        (int track);
     void     RenewIdentity     ();

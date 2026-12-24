@@ -330,7 +330,7 @@ public:
         Assert::IsTrue (SUCCEEDED (hr));
 
         LoadImage (image, disk);
-        disk.SpliceFluxWrite (1, 5000, bits);
+        disk.SpliceFluxWrite (1, 5000 * FluxTrack::kCellDenominator, bits);
         Assert::IsTrue (disk.IsTrackDirty (1));
 
         RoundTrip (disk, saved, reloaded);
@@ -364,7 +364,7 @@ public:
         Assert::IsTrue (SUCCEEDED (hr));
 
         LoadImage (image, disk);
-        disk.SpliceFluxWrite (0, 1000, bits);
+        disk.SpliceFluxWrite (0, 1000 * FluxTrack::kCellDenominator, bits);
 
         RoundTrip (disk, saved, reloaded);
 

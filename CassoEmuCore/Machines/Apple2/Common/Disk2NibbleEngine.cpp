@@ -272,7 +272,7 @@ void Disk2NibbleEngine::PeekNibbles (int count, std::vector<Byte> & outNibbles, 
 
 void Disk2NibbleEngine::SetDiskImage (DiskImage * disk)
 {
-    if (IsWriteOpen())
+    if (IsWriteOpen() && m_disk != nullptr)
     {
         SpliceWrite();
         m_disk->SetPendingWriteOwner (nullptr);
@@ -611,25 +611,30 @@ void Disk2NibbleEngine::PlaceHead (double angle)
 //  of the first revolution, and the cursor at the first transition at or
 //  after it.
 //
+//  The angle is rounded to a unit, not to a tick, so on a track of the same
+//  length the clock goes back to exactly where it was. A write saved many
+//  times seeks after each save, and a fraction of a tick lost each time would
+//  add up.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 void Disk2NibbleEngine::SeekFlux (double angle)
 {
-    const FluxTrack  &  track     = m_disk->GetFluxTrack (m_slot);
-    uint64_t            revTicks  = track.GetRevolutionTicks();
-    uint64_t            tickInRev = static_cast<uint64_t> (angle * static_cast<double> (revTicks));
+    const FluxTrack  &  track    = m_disk->GetFluxTrack (m_slot);
+    uint64_t            revUnits = track.GetRevolutionTicks() * kFluxUnitsPerTick;
+    uint64_t            units    = static_cast<uint64_t> (llround (angle * static_cast<double> (revUnits)));
 
 
 
-    if (tickInRev >= revTicks)
+    if (units >= revUnits)
     {
-        tickInRev = 0;
+        units = 0;
     }
 
-    m_fluxRevUnits  = revTicks * kFluxUnitsPerTick;
-    m_fluxNow       = tickInRev * kFluxUnitsPerTick;
+    m_fluxRevUnits  = revUnits;
+    m_fluxNow       = units;
     m_fluxLastPulse = m_fluxNow;
-    m_fluxCursor    = track.FindTransitionAtOrAfter (tickInRev);
+    m_fluxCursor    = track.FindTransitionAtOrAfter ((units + kFluxUnitsPerTick - 1) / kFluxUnitsPerTick);
     m_fluxDue       = track.HasTransitions() ? m_fluxCursor.tick * kFluxUnitsPerTick : UINT64_MAX;
 }
 
@@ -706,9 +711,9 @@ void Disk2NibbleEngine::RecordFluxWriteBit (uint8_t bit)
 {
     if (!m_burstActive)
     {
-        m_burstActive    = true;
-        m_burstSlot      = m_slot;
-        m_burstStartTick = (m_fluxNow % m_fluxRevUnits) / kFluxUnitsPerTick;
+        m_burstActive = true;
+        m_burstSlot   = m_slot;
+        m_burstStart  = m_fluxNow % m_fluxRevUnits;
         m_burstBits.clear();
     }
 
@@ -872,7 +877,7 @@ void Disk2NibbleEngine::SpliceWrite()
 
     if (m_disk != nullptr)
     {
-        m_disk->SpliceFluxWrite (m_burstSlot, m_burstStartTick, m_burstBits);
+        m_disk->SpliceFluxWrite (m_burstSlot, m_burstStart, m_burstBits);
     }
 
     m_burstBits.clear();
@@ -1615,6 +1620,12 @@ HRESULT Disk2NibbleEngine::LoadState (StateReader & reader)
     hr = ReadFluxState (reader, flux);
     CHR (hr);
 
+    // Versions before 7 have the start of a write in ticks.
+    if (version < kUnitStateVersion)
+    {
+        flux.burstStart *= kFluxUnitsPerTick;
+    }
+
     hr = reader.EndSection();
     CHR (hr);
 
@@ -1702,7 +1713,7 @@ void Disk2NibbleEngine::WriteFluxState (StateWriter & writer) const
     writer.WriteUInt64 (m_fluxPulseCount);
     writer.WriteBool   (m_burstActive);
     writer.WriteUInt32 (static_cast<uint32_t> (m_burstSlot));
-    writer.WriteUInt64 (m_burstStartTick);
+    writer.WriteUInt64 (m_burstStart);
     writer.WriteUInt32 (static_cast<uint32_t> (m_burstBits.size()));
     writer.WriteBytes  (m_burstBits.data(), m_burstBits.size());
 }
@@ -1741,7 +1752,7 @@ HRESULT Disk2NibbleEngine::ReadFluxState (StateReader & reader, SavedFlux & outF
     reader.ReadUInt64 (outFlux.pulseCount);
     reader.ReadBool   (outFlux.burstActive);
     reader.ReadUInt32 (burstSlot);
-    reader.ReadUInt64 (outFlux.burstStartTick);
+    reader.ReadUInt64 (outFlux.burstStart);
     reader.ReadUInt32 (bitCount);
 
     //  A state from an earlier version can have a write of many turns.
@@ -1845,7 +1856,7 @@ void Disk2NibbleEngine::ApplyFluxState (SavedFlux & flux, bool isSlotBeside)
     m_fluxPulseCount = flux.pulseCount;
     m_burstActive    = flux.burstActive;
     m_burstSlot      = flux.burstSlot;
-    m_burstStartTick = flux.burstStartTick;
+    m_burstStart     = flux.burstStart;
 
     m_burstBits.swap (flux.burstBits);
 

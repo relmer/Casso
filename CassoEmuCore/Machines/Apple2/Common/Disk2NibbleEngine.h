@@ -179,10 +179,11 @@ public:
     HRESULT    LoadState (StateReader & reader) override;
 
     static constexpr uint32_t  kStateTag           = IMachineState::MakeTag ('D', '2', 'E', 'N');
-    static constexpr uint16_t  kStateVersion       = 6;
+    static constexpr uint16_t  kStateVersion       = 7;
     static constexpr uint16_t  kLagStateVersion    = 4;   // the first with the read lag's cell count
     static constexpr uint16_t  kTrimStateVersion   = 5;   // the first with the stretch a write covered
     static constexpr uint16_t  kStepStateVersion   = 6;   // the first with the direction of the last step
+    static constexpr uint16_t  kUnitStateVersion   = 7;   // the first with a flux write's start in 1/45-tick units
     static constexpr uint16_t  kOldestStateVersion = 2;   // version 1 was never released
 
     // Ends the open write, if there is one: the cells written to a flux track
@@ -310,7 +311,7 @@ private:
         uint64_t           pulseCount     = 0;
         bool               burstActive    = false;
         int                burstSlot      = -1;
-        uint64_t           burstStartTick = 0;
+        uint64_t           burstStart     = 0;
         vector<uint8_t>    burstBits;
     };
 
@@ -388,9 +389,10 @@ protected:
     uint64_t           m_fluxPulseClock = 0;
     uint64_t           m_fluxPulseCount = 0;
 
-    // A write to a flux track, held until it ends.
+    // A write to a flux track. It is spliced into the track when it ends. The
+    // start is in 1/45-tick units.
     bool               m_burstActive    = false;
     int                m_burstSlot      = -1;
-    uint64_t           m_burstStartTick = 0;
+    uint64_t           m_burstStart     = 0;
     vector<uint8_t>    m_burstBits;
 };

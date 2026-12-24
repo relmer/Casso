@@ -56,8 +56,40 @@ uint64_t FluxTrack::GetCellStartTick (uint64_t cellIndex)
 
 void FluxTrack::Assign (const vector<Byte> & bytes)
 {
-    m_bytes = bytes;
+    m_bytes     = bytes;
+    m_indexTick = 0;
     Recount();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  FluxTrack::TrySetIndexTick
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool FluxTrack::TrySetIndexTick (uint64_t indexTick)
+{
+    uint64_t  gap       = 0;
+    bool      isAllowed = indexTick == 0;
+
+
+
+    if (!isAllowed && HasTransitions())
+    {
+        (void) DecodeGap (0, gap);
+        isAllowed = indexTick < gap;
+    }
+
+    if (isAllowed)
+    {
+        m_indexTick = indexTick;
+    }
+
+    return isAllowed;
 }
 
 
@@ -69,9 +101,9 @@ void FluxTrack::Assign (const vector<Byte> & bytes)
 //  FluxTrack::AssignBits
 //
 //  A whole track from cells, one transition per 1 bit in the middle of its
-//  cell at the controller's timing, the way SpliceWrite places them. A track
-//  of only 0 bits gets a single transition at the end of the revolution,
-//  because the format cannot hold a revolution with none.
+//  cell at the controller's timing. A track of only 0 bits gets a single
+//  transition at the end of the revolution, because the format has no way to
+//  record a revolution with none.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -224,7 +256,8 @@ void FluxTrack::AdvanceCursor (Cursor & cursor) const
 //  FluxTrack::FindTransitionAtOrAfter
 //
 //  The first transition at or after a point in the first revolution. Used
-//  when the head lands on the track, so a linear walk is fine.
+//  when the head lands on the track, so a linear walk is fine. The sum starts
+//  m_indexTick below zero and wraps past zero in the first gap.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -241,6 +274,8 @@ FluxTrack::Cursor FluxTrack::FindTransitionAtOrAfter (uint64_t tickInRevolution)
         cursor.tick = UINT64_MAX;
         return cursor;
     }
+
+    cursor.tick = 0 - m_indexTick;
 
     while (!found && cursor.nextIndex < m_bytes.size())
     {
@@ -315,8 +350,10 @@ void FluxTrack::AssignTransitionTicks (const vector<uint64_t> & ticks, uint64_t 
 //  Rebuilds the bytes from transition ticks in (0, revolution]. The format has
 //  no way to record time after the last transition, so when the last one falls
 //  short of the end the leftover is added to the first gap instead. That
-//  rotates the track by the leftover, keeps the revolution its full length,
-//  and only happens when a write covered the end of the revolution.
+//  rotates the bytes by the leftover without a change to the length of the
+//  revolution, and only happens when a write covered the end of it. The
+//  leftover is stored in m_indexTick, so the track under the head doesn't
+//  move.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -330,6 +367,7 @@ void FluxTrack::Encode (const vector<uint64_t> & ticks, uint64_t revolution)
 
 
     m_bytes.clear();
+    m_indexTick = 0;
 
     for (i = 0; i < ticks.size(); i++)
     {
@@ -339,7 +377,8 @@ void FluxTrack::Encode (const vector<uint64_t> & ticks, uint64_t revolution)
 
     if (!gaps.empty() && prev < revolution)
     {
-        gaps[0] += revolution - prev;
+        m_indexTick  = revolution - prev;
+        gaps[0]     += m_indexTick;
     }
 
     for (i = 0; i < gaps.size(); i++)
@@ -372,18 +411,24 @@ void FluxTrack::Encode (const vector<uint64_t> & ticks, uint64_t revolution)
 //  timing, and the revolution keeps its length, so a write never moves the
 //  rest of the track.
 //
+//  Each new transition is rounded to a tick from its exact time in units of
+//  1/45 tick, so where it lands doesn't depend on how many bursts a write was
+//  split into.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
-void FluxTrack::SpliceWrite (uint64_t startTick, const vector<uint8_t> & bits)
+void FluxTrack::SpliceWrite (uint64_t startUnits, const vector<uint8_t> & bits)
 {
-    vector<uint64_t>  original;
-    vector<uint64_t>  merged;
-    uint64_t          revolution = GetRevolutionTicks();
-    uint64_t          start      = startTick % revolution;
-    uint64_t          length     = GetCellStartTick (bits.size());
-    uint64_t          offset     = 0;
-    uint64_t          tick       = 0;
-    size_t            i          = 0;
+    constexpr uint64_t  kHalfCell  = kCellNumerator / 2;
+    vector<uint64_t>    original;
+    vector<uint64_t>    merged;
+    uint64_t            revolution = GetRevolutionTicks();
+    uint64_t            turn       = revolution * kCellDenominator;
+    uint64_t            start      = startUnits % turn;
+    uint64_t            length     = min (turn, bits.size() * kCellNumerator);
+    uint64_t            offset     = 0;
+    uint64_t            tick       = 0;
+    size_t              i          = 0;
 
 
 
@@ -392,20 +437,16 @@ void FluxTrack::SpliceWrite (uint64_t startTick, const vector<uint8_t> & bits)
         return;
     }
 
-    if (length > revolution)
-    {
-        length = revolution;
-    }
-
     GetTransitionTicks (original);
 
     for (i = 0; i < original.size(); i++)
     {
-        offset = (original[i] % revolution + revolution - start) % revolution;
+        tick   = original[i] - m_indexTick;
+        offset = (tick * kCellDenominator + turn - start) % turn;
 
         if (offset >= length)
         {
-            merged.push_back (original[i]);
+            merged.push_back (tick);
         }
     }
 
@@ -416,8 +457,7 @@ void FluxTrack::SpliceWrite (uint64_t startTick, const vector<uint8_t> & bits)
             continue;
         }
 
-        tick = start + (GetCellStartTick (i) + GetCellStartTick (i + 1)) / 2;
-        tick = tick % revolution;
+        tick = ((start + i * kCellNumerator + kHalfCell) % turn) / kCellDenominator;
 
         // Time zero and the end of the revolution are the same point; the
         // format records it as the end.
