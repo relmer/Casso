@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Pch.h"
+#include "Theme/DxuiColor.h"
 #include "Theme/IDxuiTheme.h"
 
 
@@ -30,6 +31,13 @@
 
 struct DxuiRowLook
 {
+    //  A drop target's outline is thicker than a selected row's, and its
+    //  contrast with the pane and with a selected row is at least WCAG's
+    //  minimum for a control's edge.
+    static constexpr float     kDropOutlineDip   = 2.0f;
+    static constexpr float     kDropEdgeContrast = 3.0f;
+    static constexpr uint32_t  kDropFillAlpha    = 0x50000000u;
+
     uint32_t  fill = 0;
     uint32_t  edge = 0;
 
@@ -59,6 +67,24 @@ struct DxuiRowLook
             look.fill = hovered ? theme.ContentHover() : 0u;
             look.edge = (keyboardRow && paneFocused) ? theme.ContentSelectionEdge() : 0u;
         }
+
+        return look;
+    }
+
+    //  The row a dragged item would be dropped on: tinted and outlined in the
+    //  accent, so it is easy to see beside the selected row.
+    static DxuiRowLook  ResolveDropTarget (const IDxuiTheme & theme)
+    {
+        uint32_t     pane      = theme.ContentBackground() | 0xFF000000u;
+        uint32_t     selection = DxuiColor::Composite (theme.ContentSelection(), pane);
+        uint32_t     accent    = theme.Accent() | 0xFF000000u;
+        DxuiRowLook  look;
+
+
+
+        look.fill = DxuiColor::Composite ((accent & 0x00FFFFFFu) | kDropFillAlpha, pane);
+        look.edge = DxuiColor::ComputeInkForContrast (accent,    pane,      kDropEdgeContrast);
+        look.edge = DxuiColor::ComputeInkForContrast (look.edge, selection, kDropEdgeContrast);
 
         return look;
     }
