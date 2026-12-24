@@ -170,6 +170,9 @@ namespace Disk2State
             m_fluxCursor.nextIndex = index;
         }
 
+        size_t  GetFluxIndex() const { return m_fluxCursor.nextIndex; }
+        int     GetLastStep()  const { return m_lastStep;             }
+
         // Replaces an unfinished flux write's cells with count ones.
         void SetHeldCells (size_t count)
         {
@@ -1036,6 +1039,72 @@ namespace Disk2State
         }
 
 
+        //  A write erases a flux track, and as it ends the head reads the track
+        //  a quarter track away, which it came from. A drive loaded from a state
+        //  saved there reads the same.
+        TEST_METHOD (AnErasedFluxTrackReadsTheTrackBesideItAfterAWriteEnds)
+        {
+            constexpr int       kFrom       = 28;
+            constexpr int       kBeside     = 21;
+            constexpr int       kErased     = 20;
+            constexpr int       kLastTrack  = 34;
+            constexpr int       kWriteCells = 52000;    // over a turn
+            constexpr int       kReadCells  = 2000;
+            auto                disk        = std::make_unique<DiskImage>();
+            auto                loadedDisk  = std::make_unique<DiskImage>();
+            Disk2NibbleEngine   engine;
+            Disk2NibbleEngine   loaded;
+            HRESULT             hr          = S_OK;
+            int                 besideSlot  = 0;
+            int                 quarter     = 0;
+            int                 cell        = 0;
+
+
+
+            LoadTestDisk (*disk);
+            LoadTestDisk (*loadedDisk);
+
+            // The last track's data is a quarter track from the erased one.
+            besideSlot = disk->ResolveWholeTrack (kLastTrack);
+
+            for (quarter = kFrom; quarter < DiskImage::kQuarterTrackCount; quarter++)
+            {
+                if (disk->ResolveQuarterTrack (quarter) == besideSlot)
+                {
+                    disk->SetQuarterTrackSlot (quarter, -1);
+                }
+            }
+
+            disk->SetQuarterTrackSlot (kBeside, besideSlot);
+            MakeFluxTrack             (*disk, disk->ResolveQuarterTrack (kErased));
+
+            engine.SetDiskImage    (disk.get());
+            engine.SetMotorOn      (true);
+            engine.SetCurrentTrack (kFrom);
+            engine.SetCurrentTrack (kErased);
+            Assert::AreEqual       (disk->ResolveQuarterTrack (kErased), engine.GetSlot());
+
+            engine.SetWriteMode    (true);
+            StepCells              (engine, kWriteCells, true, 0);
+            engine.SetWriteMode    (false);
+            Assert::AreEqual       (besideSlot, engine.GetSlot(), L"the head reads the track beside it");
+
+            loaded.SetDiskImage (loadedDisk.get());
+
+            hr = LoadFrom (*loadedDisk, SavePart (*disk));
+            Assert::AreEqual (S_OK, hr);
+
+            hr = LoadFrom (loaded, SavePart (engine));
+            Assert::AreEqual (S_OK, hr);
+
+            Assert::AreEqual (engine.GetSlot(), loaded.GetSlot());
+
+            for (cell = 0; cell < kReadCells; cell++)
+            {
+                Assert::AreEqual (engine.StepCell (false, 0), loaded.StepCell (false, 0));
+            }
+        }
+
         //  The end of a write splices a flux track, which moves flux time to a
         //  whole tick. A state saved right after it already has that time.
         TEST_METHOD (FluxDriveRunsTheSameAfterLoadAsAWriteEnds)
@@ -1224,6 +1293,53 @@ namespace Disk2State
             hr = LoadFrom (source, settled);
             Assert::AreEqual (S_OK, hr);
             Assert::IsTrue   (settled == SavePart (source), L"the head is at a place on the track");
+        }
+
+        //  The same, for a head on an erased track that reads the flux track
+        //  beside it. It reads that track after the load too, and the direction
+        //  of the last step is the saved one.
+        TEST_METHOD (AHeadBesideAFluxTrackLoadsAPlacePastItsEnd)
+        {
+            constexpr int       kFrom       = 28;
+            constexpr int       kWide       = 22;
+            constexpr int       kErased     = 20;
+            auto                disk        = std::make_unique<DiskImage>();
+            StateProbeEngine    source;
+            StateProbeEngine    target;
+            size_t              pastEnd     = 0;
+            int                 wideSlot    = 0;
+            HRESULT             hr          = S_OK;
+
+
+
+            LoadTestDisk (*disk);
+
+            source.SetDiskImage (disk.get());
+            source.SetMotorOn   (true);
+
+            for (int position : { 18, 20, 22, 24, 26 })
+            {
+                WriteTurn (source, position, 0);
+            }
+
+            WriteTurn (source, kWide, 1);
+            source.SetCurrentTrack (kFrom);
+
+            wideSlot = disk->ResolveQuarterTrack (kWide);
+            MakeFluxTrack (*disk, wideSlot);
+            pastEnd  = disk->GetFluxTrack (wideSlot).GetBytes().size() + 1;
+
+            source.SetCurrentTrack (kErased);
+            Assert::AreEqual (wideSlot, source.GetSlot(), L"the head reads the wide track");
+            source.SetFluxIndex (pastEnd);
+
+            target.SetDiskImage (disk.get());
+            hr = LoadFrom (target, SavePart (source));
+            Assert::AreEqual (S_OK, hr);
+
+            Assert::AreEqual (wideSlot,             target.GetSlot());
+            Assert::AreEqual (source.GetLastStep(), target.GetLastStep());
+            Assert::IsTrue   (target.GetFluxIndex() < pastEnd, L"the head is at a place on the track");
         }
 
         //  An IWM's write ends at the first cell after Q7 goes low. A state
