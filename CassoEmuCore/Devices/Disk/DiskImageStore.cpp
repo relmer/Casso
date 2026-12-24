@@ -1083,6 +1083,13 @@ void DiskImageStore::EjectLostImage (int slot, int drive)
 
         m_watches.EndWatching (slot, drive);
 
+        //  RetireBay frees the disk, and the drive ends an open flux write on
+        //  it once the bay change below arrives.
+        if (entry.image != nullptr)
+        {
+            entry.image->CommitPendingWrite();
+        }
+
         m_media.RetireBay (entry);
     }
 
