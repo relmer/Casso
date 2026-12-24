@@ -13,6 +13,7 @@
 #include "Machines/Apple2/Common/NibbleFormat.h"
 #include "Machines/Apple2/Common/Nibblizer.h"
 #include "FakeDiskFileIo.h"
+#include "NoFileWriteNotes.h"
 
 using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 
@@ -60,7 +61,8 @@ public:
         ChangeInbox                       inbox;
         BayQuestionPoster                 poster    { bays, hooks };
         WriteEndQueue                     writeEnds { bays, hooks };
-        DiskFlusher                       flusher { bays, hooks, files, inbox, poster, repoint, writeEnds };
+        NoFileWriteNotes                  writeNotes;
+        DiskFlusher                       flusher { bays, hooks, files, inbox, poster, repoint, writeEnds, writeNotes };
         FakeDiskFileIo                    fileIo;
         InlineDiskIoQueue                 ioQueue;
         std::map<string, vector<Byte>>    written;

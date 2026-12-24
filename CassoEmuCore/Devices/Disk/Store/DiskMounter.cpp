@@ -608,6 +608,7 @@ void DiskMounter::CheckSameFile (const shared_ptr<MountJob> & job, HRESULT hr)
             bool     isUnchanged = entry.mounted && entry.image != nullptr
                                 && DiskFileOps::IsSameFile (entry.path, job->path)
                                 && !entry.image->IsDirty()
+                                && !entry.sharedState.IsFileNewer()
                                 && entry.sharedState.GetIdentity().recorded
                                 && entry.sharedState.GetIdentity().Matches (job->identity);
 

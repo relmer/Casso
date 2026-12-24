@@ -306,7 +306,7 @@ private:
     ChangeInbox                 m_changeInbox;
     BayQuestionPoster           m_questions      { m_bays, m_hooks };
     WriteEndQueue               m_writeEnds      { m_bays, m_hooks };
-    DiskFlusher                 m_flusher        { m_bays, m_hooks, m_files, m_changeInbox, m_questions, *this, m_writeEnds };
+    DiskFlusher                 m_flusher        { m_bays, m_hooks, m_files, m_changeInbox, m_questions, *this, m_writeEnds, m_media };
     ExternalChangeActions       m_changeActions  { m_bays, m_hooks, m_files, m_flusher, m_questions, *this, *this, *this, m_writeEnds };
     ExternalChangeMonitor       m_changeMonitor  { m_bays, m_hooks, m_files, m_flusher, m_changeInbox, m_questions, m_changeActions, *this, m_writeEnds };
     BayWatchRegistry            m_watches        { m_bays, m_hooks, m_changeMonitor };

@@ -21,7 +21,7 @@ class DiskBayTable;
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-class RetainedMedia
+class RetainedMedia : public IFileWriteNotes
 {
 public:
     using Entry = DiskBay;
@@ -56,6 +56,10 @@ public:
     //  disk emits nothing.
     void           ReportSeatedMedia  (int slot, int drive, uint64_t previousMediaId);
 
+    //  Casso wrote the file at `path` from the disk mediaId. Any other version of
+    //  that disk, in a bay or out of it, is older than the file from then on.
+    void           NoteFileWritten    (const string & path, uint64_t mediaId, const ImageIdentity & identity) override;
+
     //  Drops kept disks that left their bay before oldestPosition, which no
     //  snapshot in history can contain.
     void           PruneRetainedMedia (uint64_t oldestPosition);
@@ -65,6 +69,8 @@ public:
     void           RetireBay          (Entry & entry);
 
 private:
+    static void    NoteNewerFile      (Entry & entry, const string & path, uint64_t mediaId, const ImageIdentity & identity);
+
     DiskBayTable        & m_bays;
     BayWatchRegistry    & m_watches;
     IBayChangeEvents    & m_events;

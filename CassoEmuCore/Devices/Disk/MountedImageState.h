@@ -161,6 +161,11 @@ public:
     bool  IsFileNewer  () const       { return m_isFileNewer; }
     void  SetFileNewer (bool isNewer) { m_isFileNewer = isNewer; }
 
+    //  Whether the disk is the older one because its history couldn't be
+    //  replayed. It selects the text of a report.
+    bool  IsHistoryCut  () const     { return m_isHistoryCut; }
+    void  SetHistoryCut (bool isCut) { m_isHistoryCut = isCut; }
+
     //  A copy under this name is no longer this bay's concern.
     void  ClearPreserved ();
 
@@ -231,6 +236,7 @@ private:
     bool              m_isOnlyInMemory    = false;
     bool              m_isFileLost        = false;
     bool              m_isFileNewer       = false;
+    bool              m_isHistoryCut      = false;
     MemoryOnly        m_copyMemory        = MemoryOnly::No;
     ChangeFound       m_changeFound       = ChangeFound::WhileRunning;
 

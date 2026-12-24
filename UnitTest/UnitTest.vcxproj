@@ -926,6 +926,7 @@
     <ClInclude Include="EmuTests\DeferredDiskIoQueue.h" />
     <ClInclude Include="EmuTests\BenchHistory.h" />
     <ClInclude Include="EmuTests\DiskLossBench.h" />
+    <ClInclude Include="EmuTests\NoFileWriteNotes.h" />
     <ClInclude Include="EmuTests\OpenQuestionAnswer.h" />
     <ClInclude Include="EmuTests\GuestWriteFixtures.h" />
     <ClInclude Include="EmuTests\DiskStoreTestSupport.h" />

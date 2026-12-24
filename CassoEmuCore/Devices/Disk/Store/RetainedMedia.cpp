@@ -167,6 +167,62 @@ void RetainedMedia::ReportSeatedMedia (
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  NoteFileWritten
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void RetainedMedia::NoteFileWritten (const string & path, uint64_t mediaId, const ImageIdentity & identity)
+{
+    int  slot  = 0;
+    int  drive = 0;
+
+
+
+    ASSERT_THREAD_OWNERSHIP (m_bays.GetOwnership());
+
+    for (slot = 0; slot < DiskBayTable::kSlotCount; slot++)
+    {
+        for (drive = 0; drive < DiskBayTable::kDriveCount; drive++)
+        {
+            NoteNewerFile (m_bays.GetBay (slot, drive), path, mediaId, identity);
+        }
+    }
+
+    for (Entry & kept : m_retained)
+    {
+        NoteNewerFile (kept, path, mediaId, identity);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  NoteNewerFile
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void RetainedMedia::NoteNewerFile (Entry & entry, const string & path, uint64_t mediaId, const ImageIdentity & identity)
+{
+    if (entry.mounted && entry.image != nullptr && MountedImageState::IsSamePath (entry.path, path))
+    {
+        entry.sharedState.SetIdentity (identity);
+
+        if (entry.image->GetImageId() != mediaId)
+        {
+            entry.sharedState.SetFileNewer (true);
+        }
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  PruneRetainedMedia
 //
 //  A disk that left its bay before the oldest snapshot is in none of them,

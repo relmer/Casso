@@ -22,6 +22,7 @@ void MountedImageState::Mount (const ImageIdentity & identity)
     m_isOnlyInMemory    = false;
     m_isFileLost        = false;
     m_isFileNewer       = false;
+    m_isHistoryCut      = false;
     m_changeFound       = ChangeFound::WhileRunning;
 
     ClearPreserved();
@@ -74,6 +75,7 @@ void MountedImageState::Eject()
     m_isOnlyInMemory    = false;
     m_isFileLost        = false;
     m_isFileNewer       = false;
+    m_isHistoryCut      = false;
     m_changeFound       = ChangeFound::WhileRunning;
 
     ClearPreserved();

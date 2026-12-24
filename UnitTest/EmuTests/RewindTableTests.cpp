@@ -105,6 +105,25 @@ public:
 
 
 
+    //  The disk was in the drive, then another one, and then the first again,
+    //  with a write in its file. The machine goes back to the first time.
+    TEST_METHOD (ADiskInsertedAgainLater_HasItsLaterWriteInItsFile)
+    {
+        DiskLossBench::RunRows (
+        {
+            { L"inserted again, write",       kDsk, { Write, MotorStop, SetPoint, InsertOther, InsertSame, Write, MotorStop, GoBack, GoOn, Write, MotorStop },             kGuest, 0 },
+            { L"inserted again, save",        kDsk, { Write, MotorStop, SetPoint, InsertOther, InsertSame, Write, MotorStop, GoBack, GoOn, Write, SaveNow },               kGuest, 0 },
+            { L"inserted again, eject",       kDsk, { Write, MotorStop, SetPoint, InsertOther, InsertSame, Write, MotorStop, GoBack, GoOn, Write, Eject },                 kEmpty, 0 },
+            { L"inserted again, back, eject", kDsk, { Write, MotorStop, SetPoint, InsertOther, InsertSame, Write, MotorStop, GoBack, Eject },                              kEmpty, 0 },
+            { L"inserted again, live again",  kDsk, { Write, MotorStop, SetPoint, InsertOther, InsertSame, Write, MotorStop, GoBack, GoLive, Write, MotorStop },           kGuest, 0 },
+            { L"inserted again, power cycle", kDsk, { Write, MotorStop, SetPoint, InsertOther, InsertSame, Write, MotorStop, GoBack, GoOn, Write, PowerCycle, MotorStop }, kGuest, 0 },
+        });
+    }
+
+
+
+
+
     //  The guest's later writes are in no file when the machine goes back, and
     //  the history that has them ends.
     TEST_METHOD (AnUnsavedDisk_IsInAFileWhenItsHistoryEnds)

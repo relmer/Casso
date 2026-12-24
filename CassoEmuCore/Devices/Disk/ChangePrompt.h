@@ -293,8 +293,8 @@ struct ChangePrompt
     //  writes from later in the machine's history, and its text without the
     //  drive.
     static ChangePrompt  ComposeNewerFileReport (const std::string & imagePath, int drive,
-                                                 const std::string & copyPath);
-    static std::wstring  FormatNewerFile        (const std::string & path, const std::string & copyPath);
+                                                 const std::string & copyPath, bool isHistoryCut = true);
+    static std::wstring  FormatNewerFile        (const std::string & path, const std::string & copyPath, bool isHistoryCut = true);
 
     //  The failure shown when a copy could not be written.
     //

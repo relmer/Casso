@@ -1268,6 +1268,7 @@ void DiskFlusher::StartSave (Entry & entry, FlushMoment moment, SaveDone done)
     job->path        = entry.path;
     job->recorded    = entry.sharedState.GetIdentity();
     job->situation   = MakeSave (entry, moment);
+    job->isHistoryCut = entry.sharedState.IsHistoryCut();
 
     job->isOnlyInMemory = !job->situation.isDirty && job->situation.isOnlyInMemory;
 
@@ -1383,6 +1384,11 @@ void DiskFlusher::CompleteSave (const shared_ptr<SaveJob> & job)
     if (!job->isChanged && SUCCEEDED (job->hrSerialize) && SUCCEEDED (job->hrCommit))
     {
         NoteWritten (job->imageId, job->generations);
+
+        if (job->recorded.recorded && !(job->isOnlyInMemory && job->isFileThere))
+        {
+            m_writeNotes.NoteFileWritten (job->path, job->imageId, job->after);
+        }
     }
 
     if (entry != nullptr)
@@ -1783,7 +1789,7 @@ void DiskFlusher::ReportPreservedCopy (const SaveJob & job, const string & origi
 {
     if (IsNewer (job.situation) && memory != MemoryOnly::FileLost)
     {
-        AddMovedCopy (MovedCopy { job.slot, job.drive, original, copy, job.imageId, false, MemoryOnly::No, true });
+        AddMovedCopy (MovedCopy { job.slot, job.drive, original, copy, job.imageId, false, MemoryOnly::No, true, job.isHistoryCut });
     }
     else if (job.situation.isFileReadOnly && memory != MemoryOnly::FileLost)
     {
@@ -1966,7 +1972,7 @@ void DiskFlusher::SendCopyReports()
 
         if (moved.isFileNewer)
         {
-            prompt = ChangePrompt::ComposeNewerFileReport (moved.original, moved.drive, moved.copy);
+            prompt = ChangePrompt::ComposeNewerFileReport (moved.original, moved.drive, moved.copy, moved.isCut);
         }
         else if (moved.isReadOnly)
         {
@@ -2844,6 +2850,7 @@ void DiskFlusher::PatchWriteProtectFlag (int slot, int drive, uint64_t imageId, 
             if (entry->sharedState.GetIdentity().recorded)
             {
                 entry->sharedState.SetIdentity (job->after);
+                m_writeNotes.NoteFileWritten (path, imageId, job->after);
             }
         }
 
@@ -3042,7 +3049,7 @@ void DiskFlusher::PatchRealSpeedKey (int slot, int drive, uint64_t imageId, cons
             job->after = ops.ReadIdentity (path);
         }
     },
-    [this, job, slot, drive, imageId, done]
+    [this, job, slot, drive, imageId, path, done]
     {
         Entry        * bay = m_bays.FindBay (slot, drive, imageId);
         WozMetadata    meta;
@@ -3054,6 +3061,7 @@ void DiskFlusher::PatchRealSpeedKey (int slot, int drive, uint64_t imageId, cons
             if (bay->sharedState.GetIdentity().recorded)
             {
                 bay->sharedState.SetIdentity (job->after);
+                m_writeNotes.NoteFileWritten (path, imageId, job->after);
             }
 
             //  The next save re-serializes the image, so the image needs the
@@ -3491,6 +3499,14 @@ void DiskFlusher::ReturnToLive()
                 {
                     entry.image->ClearDirtyIfSaved();
 
+                    //  Its file was written since from a later insert of it, so
+                    //  the disk is in no file.
+                    if (entry.sharedState.IsFileNewer())
+                    {
+                        entry.image->SetSourceOutdated();
+                        entry.image->MarkDirty();
+                    }
+
                     if (entry.image->IsDirty())
                     {
                         ReleaseLiveCopy (entry.sharedState, slot, drive, entry.path);
@@ -3589,6 +3605,7 @@ bool DiskFlusher::LeaveNewerFiles()
             if (hasBay && (isSaving || !IsSameAsFile (entry)))
             {
                 entry.sharedState.SetFileNewer (true);
+                entry.sharedState.SetHistoryCut (true);
                 entry.image->MarkDirty();
 
                 isAny = true;

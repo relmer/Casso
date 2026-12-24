@@ -572,14 +572,14 @@ ChangePrompt ChangePrompt::ComposeReadOnlyReport (const std::string & imagePath,
 ////////////////////////////////////////////////////////////////////////////////
 
 ChangePrompt ChangePrompt::ComposeNewerFileReport (const std::string & imagePath, int drive,
-                                                   const std::string & copyPath)
+                                                   const std::string & copyPath, bool isHistoryCut)
 {
     ChangePrompt  prompt;
 
 
 
     prompt.title   = L"Disk saved to a new file";
-    prompt.message = FormatNewerFile (imagePath, copyPath) + L" The new file is in " + DriveLabel (drive) + L".";
+    prompt.message = FormatNewerFile (imagePath, copyPath, isHistoryCut) + L" The new file is in " + DriveLabel (drive) + L".";
 
     prompt.answers.push_back (PromptAnswer { L"Dismiss", ChangeAction::Ignore });
 
@@ -596,13 +596,14 @@ ChangePrompt ChangePrompt::ComposeNewerFileReport (const std::string & imagePath
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-std::wstring ChangePrompt::FormatNewerFile (const std::string & path, const std::string & copyPath)
+std::wstring ChangePrompt::FormatNewerFile (const std::string & path, const std::string & copyPath, bool isHistoryCut)
 {
-    std::wstring  file = GetFileName (path);
+    std::wstring  file  = GetFileName (path);
+    std::wstring  cause = isHistoryCut ? L"Part of the history couldn't be replayed, and " : L"";
 
 
 
-    return std::format (L"Part of the history couldn't be replayed, and \"{}\" has later changes than the disk in the drive. The disk in the drive was saved as \"{}\" in the same folder, and no changes were made to \"{}\".", file, GetFileName (copyPath), file);
+    return cause + std::format (L"\"{}\" has later changes than the disk in the drive. The disk in the drive was saved as \"{}\" in the same folder, and no changes were made to \"{}\".", file, GetFileName (copyPath), file);
 }
 
 

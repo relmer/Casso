@@ -14,6 +14,7 @@ class  BayQuestionPoster;
 class  ChangeInbox;
 class  DiskBayTable;
 class  IBayRepoint;
+class  IFileWriteNotes;
 class  WriteEndQueue;
 struct DiskStoreHooks;
 struct UnsavedDiskReport;
@@ -69,14 +70,16 @@ public:
                  ChangeInbox          & inbox,
                  BayQuestionPoster    & questions,
                  IBayRepoint          & repoint,
-                 WriteEndQueue        & writeEnds) :
-        m_bays      (bays),
-        m_hooks     (hooks),
-        m_files     (files),
-        m_inbox     (inbox),
-        m_questions (questions),
-        m_repoint   (repoint),
-        m_writeEnds (writeEnds)
+                 WriteEndQueue        & writeEnds,
+                 IFileWriteNotes      & writeNotes) :
+        m_bays       (bays),
+        m_hooks      (hooks),
+        m_files      (files),
+        m_inbox      (inbox),
+        m_questions  (questions),
+        m_repoint    (repoint),
+        m_writeEnds  (writeEnds),
+        m_writeNotes (writeNotes)
     {
     }
 
@@ -365,6 +368,9 @@ private:
         //  file is outstanding.
         bool               hasEarlierCopy = false;
         bool               isFileLost     = false;
+
+        //  For the report of a copy: MountedImageState::IsHistoryCut.
+        bool               isHistoryCut   = false;
     };
 
     //  A recovery copy's state, in the same halves.
@@ -411,6 +417,7 @@ private:
         bool        isReadOnly  = false;
         MemoryOnly  memory      = MemoryOnly::No;
         bool        isFileNewer = false;
+        bool        isCut       = false;
     };
 
     //  Save's steps: whether the bay has anything to save, posting the work,
@@ -509,6 +516,7 @@ private:
     BayQuestionPoster                             & m_questions;
     IBayRepoint                                   & m_repoint;
     WriteEndQueue                                 & m_writeEnds;
+    IFileWriteNotes                               & m_writeNotes;
 
     //  For each disk with a save in flight, the saves requested meanwhile.
     std::map<uint64_t, std::vector<SaveRequest>>    m_waiting;
