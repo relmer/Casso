@@ -88,7 +88,13 @@ class IPendingWriteOwner
 {
 public:
     virtual       ~IPendingWriteOwner () = default;
+
+    //  Puts the changes so far in the image, for a save. The write goes on, and
+    //  its end makes the same image as with no save.
     virtual void  CommitPendingWrite  () = 0;
+
+    //  Ends the write, before the image is freed or its contents are replaced.
+    virtual void  EndPendingWrite     () = 0;
 };
 
 
@@ -333,6 +339,7 @@ public:
     // ends. Flush and Eject end it first.
     void  SetPendingWriteOwner (IPendingWriteOwner * owner) { m_pendingWriteOwner = owner; }
     void  CommitPendingWrite   ();
+    void  EndPendingWrite      ();
     void  ClearQuarterTrackMap ();
     void  SetQuarterTrackSlot  (int quarterTrack, int slot);
     void  EnsureTrackSlots     (int slotCount);

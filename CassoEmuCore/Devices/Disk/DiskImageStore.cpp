@@ -518,7 +518,7 @@ HRESULT DiskImageStore::DiscardHeldWrites()
             }
 
             //  An open flux write is part of what is discarded.
-            entry.image->CommitPendingWrite();
+            entry.image->EndPendingWrite();
 
             if (!entry.image->IsDirty())
             {
@@ -957,7 +957,7 @@ HRESULT DiskImageStore::MountExternallyModifiedDisk (int slot, int drive, const 
     //  The drive's open write is a write to the outgoing contents. It is
     //  committed here, so it goes into the disk that is leaving, or into the
     //  copy for history, instead of into the one arriving.
-    entry.image->CommitPendingWrite();
+    entry.image->EndPendingWrite();
 
     if (m_media.IsRetaining())
     {
@@ -1141,7 +1141,7 @@ void DiskImageStore::EjectLostImage (int slot, int drive)
         //  it once the bay change below arrives.
         if (entry.image != nullptr)
         {
-            entry.image->CommitPendingWrite();
+            entry.image->EndPendingWrite();
         }
 
         m_media.RetireBay (entry);

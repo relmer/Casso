@@ -186,11 +186,12 @@ public:
     static constexpr uint16_t  kUnitStateVersion   = 7;   // the first with a flux write's start in 1/45-tick units
     static constexpr uint16_t  kOldestStateVersion = 2;   // version 1 was never released
 
-    // Ends the open write, if there is one: the cells written to a flux track
-    // are spliced into it, and the tracks beside the write are trimmed.
-    // DiskImage calls this before a save, an eject, or a reload, which would
-    // otherwise omit those changes.
+    // Puts the changes of the open write in the image, if there is one: the
+    // cells written to a flux track are spliced into it, and the tracks beside
+    // the write are trimmed. DiskImage calls the first before a save, and the
+    // second, which also ends the write, before an eject or a reload.
     void       CommitPendingWrite() override;
+    void       EndPendingWrite   () override;
 
     // Diagnostic / test peek at the flux timeline, in 1/45-tick units.
     uint64_t  GetFluxTime           () const { return m_fluxNow; }
@@ -294,6 +295,7 @@ private:
     void     PrepareWrite       ();
     void     NoteWrittenCell    ();
     void     TrimNeighbors      ();
+    void     EndTrim            ();
     void     SpliceWrite        ();
     bool     IsWriteOpen        () const { return m_burstActive || m_trimCells > 0; }
     void     SettleSlot         ();

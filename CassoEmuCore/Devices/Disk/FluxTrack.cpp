@@ -478,12 +478,19 @@ void FluxTrack::SpliceWrite (uint64_t startUnits, const vector<uint8_t> & bits)
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void FluxTrack::EraseStretch (uint64_t startUnits, uint64_t lengthUnits)
+bool FluxTrack::EraseStretch (uint64_t startUnits, uint64_t lengthUnits)
 {
-    if (lengthUnits > 0)
+    vector<uint64_t>  outside  = GetTicksOutside (startUnits, lengthUnits);
+    bool              isErased = outside.size() < m_transitionCount;
+
+
+
+    if (isErased)
     {
-        Encode (GetTicksOutside (startUnits, lengthUnits), GetRevolutionTicks());
+        Encode (outside, GetRevolutionTicks());
     }
+
+    return isErased;
 }
 
 

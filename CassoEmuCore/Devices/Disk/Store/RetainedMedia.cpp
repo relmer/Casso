@@ -266,7 +266,7 @@ void RetainedMedia::RetireBay (Entry & entry)
     //  finish the write after the image is freed.
     if (entry.image != nullptr)
     {
-        entry.image->CommitPendingWrite();
+        entry.image->EndPendingWrite();
     }
 
     if (m_isRetaining && entry.image != nullptr)

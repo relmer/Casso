@@ -103,7 +103,7 @@ void ExternalChangeActions::ResolvePendingChange (int slot, int drive, uint64_t 
         //  As Casso closes, an answer is applied without waiting for the end of
         //  a write, so end it here. The copy then has all of it, and it can't
         //  make a discarded disk dirty again.
-        entry.image->CommitPendingWrite();
+        entry.image->EndPendingWrite();
 
         if (question.kind == QuestionKind::Version)
         {

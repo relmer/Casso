@@ -48,7 +48,7 @@ Disk2NibbleEngine::Disk2NibbleEngine()
 
 Disk2NibbleEngine::~Disk2NibbleEngine()
 {
-    CommitPendingWrite();
+    EndPendingWrite();
 }
 
 
@@ -308,7 +308,7 @@ void Disk2NibbleEngine::SetMotorOn (bool on)
 {
     if (!on)
     {
-        CommitPendingWrite();
+        EndPendingWrite();
     }
 
     m_motorOn = on;
@@ -331,7 +331,7 @@ void Disk2NibbleEngine::SetWriteMode (bool q7)
     if (!q7)
     {
         SpliceWrite();
-        TrimNeighbors();
+        EndTrim();
 
         m_isWritePrepared = false;
 
@@ -424,7 +424,7 @@ void Disk2NibbleEngine::SetCurrentTrack (int track)
         // located -- which on a tight RWTS read loop frequently times
         // out and reports a checksum error.
         SpliceWrite();
-        TrimNeighbors();
+        EndTrim();
 
         angle             = GetAngle();
         m_lastStep        = (clamped > m_currentTrack) ? 1 : -1;
@@ -803,8 +803,8 @@ void Disk2NibbleEngine::NoteWrittenCell()
 //
 //  TrimNeighbors
 //
-//  Called as a write ends: DiskImage::TrimNeighborBands erases the written
-//  stretch from the data a half track to either side.
+//  DiskImage::TrimNeighborBands erases the stretch written since the write
+//  began from the data a half track to either side.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -817,13 +817,34 @@ void Disk2NibbleEngine::TrimNeighbors()
 
     if (m_trimCells > 0 && m_disk != nullptr)
     {
-        m_disk->SetPendingWriteOwner (nullptr);
         turn = m_isFluxSlot ? m_fluxRevUnits : GetCurrentTrackBits();
     }
 
     if (turn > 0)
     {
         m_disk->TrimNeighborBands (m_currentTrack, m_trimStart, std::min (1.0, static_cast<double> (m_trimCells * cell) / static_cast<double> (turn)));
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  EndTrim
+//
+//  Called as a write ends.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void Disk2NibbleEngine::EndTrim()
+{
+    TrimNeighbors();
+
+    if (m_trimCells > 0 && m_disk != nullptr)
+    {
+        m_disk->SetPendingWriteOwner (nullptr);
     }
 
     m_trimCells = 0;
@@ -837,10 +858,10 @@ void Disk2NibbleEngine::TrimNeighbors()
 //
 //  CommitPendingWrite
 //
-//  Ends the open write, if there is one. The disk calls this too, as its file
-//  is saved in the middle of a write. A guest that goes on writing starts
-//  another at the next cell. A splice moves the track's transitions, so the
-//  head's place among them is looked up again.
+//  The disk calls this as its file is saved in the middle of a write. The
+//  count of written cells isn't reset, so a machine that saved has the same
+//  state as its replay, which doesn't save. A splice moves the track's
+//  transitions, so the head's place among them is looked up again.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -850,6 +871,29 @@ void Disk2NibbleEngine::CommitPendingWrite()
     {
         SpliceWrite();
         TrimNeighbors();
+        SettleSlot();
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  EndPendingWrite
+//
+//  Ends the open write, if there is one. A guest that goes on writing starts
+//  another at the next cell.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void Disk2NibbleEngine::EndPendingWrite()
+{
+    if (IsWriteOpen())
+    {
+        SpliceWrite();
+        EndTrim();
         SettleSlot();
     }
 }
@@ -954,7 +998,7 @@ void Disk2NibbleEngine::Reset()
 
 
     SpliceWrite();
-    TrimNeighbors();
+    EndTrim();
 
     m_motorOn         = false;
     m_writeMode       = false;
@@ -1074,7 +1118,7 @@ uint8_t Disk2NibbleEngine::StepCell (bool isWriting, uint8_t bit)
         }
         else if (m_burstActive)
         {
-            CommitPendingWrite();
+            EndPendingWrite();
         }
     }
     else if (hasTrack)
@@ -1316,7 +1360,7 @@ void Disk2NibbleEngine::StepBitCell (bool hasTrack)
         }
         else if (m_burstActive)
         {
-            CommitPendingWrite();
+            EndPendingWrite();
         }
     }
     else if (hasTrack)

@@ -593,7 +593,9 @@ public:
 
         explicit OpenWrite (DiskImage * target) : image (target) { image->SetPendingWriteOwner (this); }
 
-        void  CommitPendingWrite() override
+        void  CommitPendingWrite() override {}
+
+        void  EndPendingWrite() override
         {
             image->SetPendingWriteOwner (nullptr);
             image->WriteBit (0, 0, (Byte) (image->ReadBit (0, 0) ^ 1));

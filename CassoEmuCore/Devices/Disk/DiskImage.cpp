@@ -457,6 +457,9 @@ uint64_t DiskImage::GetNearestPoint (double turns, uint64_t length)
 //  ended and started again at the next cell trims one stretch with no cells
 //  between its parts.
 //
+//  A save during a write trims the stretch so far, and the end of the write
+//  trims all of it. A track with nothing left to erase isn't marked dirty.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 void DiskImage::TrimNeighborBands (int quarterTrack, double start, double share)
@@ -473,6 +476,8 @@ void DiskImage::TrimNeighborBands (int quarterTrack, double start, double share)
     uint64_t       turn       = 0;
     uint64_t       startUnits = 0;
     bool           hadFlux    = false;
+    bool           isErased   = false;
+    Byte           mask       = 0;
 
 
 
@@ -498,9 +503,14 @@ void DiskImage::TrimNeighborBands (int quarterTrack, double start, double share)
             turn       = m_fluxTracks[slot].GetRevolutionTicks() * FluxTrack::kCellDenominator;
             startUnits = GetNearestPoint (start, turn);
 
-            m_fluxTracks[slot].EraseStretch (startUnits, GetNearestPoint (start + share, turn) - startUnits);
-            MarkTrackDirty (slot);
-            m_layoutGeneration++;
+            isErased   = m_fluxTracks[slot].EraseStretch (startUnits, GetNearestPoint (start + share, turn) - startUnits);
+
+            if (isErased)
+            {
+                MarkTrackDirty (slot);
+                m_layoutGeneration++;
+            }
+
             continue;
         }
 
@@ -508,14 +518,18 @@ void DiskImage::TrimNeighborBands (int quarterTrack, double start, double share)
         first = static_cast<size_t> (GetNearestPoint (start, bits));
         count = std::min (bits, static_cast<size_t> (GetNearestPoint (start + share, bits)) - first);
 
+        isErased = false;
+
         for (i = 0; i < count; i++)
         {
-            at = (first + i) % bits;
+            at       = (first + i) % bits;
+            mask     = static_cast<Byte> (0x80 >> (at & 7));
+            isErased = isErased || (m_trackBits[slot][at >> 3] & mask) != 0;
 
-            m_trackBits[slot][at >> 3] = static_cast<Byte> (m_trackBits[slot][at >> 3] & ~(0x80 >> (at & 7)));
+            m_trackBits[slot][at >> 3] = static_cast<Byte> (m_trackBits[slot][at >> 3] & ~mask);
         }
 
-        if (count > 0)
+        if (isErased)
         {
             m_trackDirty[slot]        = true;
             m_trackGuestWritten[slot] = true;
@@ -846,9 +860,6 @@ void DiskImage::SpliceFluxBulk (int slot, uint64_t startUnits, const vector<uint
 //
 //  CommitPendingWrite
 //
-//  Asks whoever holds an unfinished write to put it in now. The owner clears
-//  itself as part of committing, so this is safe to call at any time.
-//
 ////////////////////////////////////////////////////////////////////////////////
 
 void DiskImage::CommitPendingWrite()
@@ -856,6 +867,24 @@ void DiskImage::CommitPendingWrite()
     if (m_pendingWriteOwner != nullptr)
     {
         m_pendingWriteOwner->CommitPendingWrite();
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  EndPendingWrite
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DiskImage::EndPendingWrite()
+{
+    if (m_pendingWriteOwner != nullptr)
+    {
+        m_pendingWriteOwner->EndPendingWrite();
     }
 }
 
