@@ -18,6 +18,19 @@
 
 "Ultima I" below means both releases unless one is specified. The file formats, the fields already decoded, and the open research items are in [survey.md](survey.md).
 
+## Clarifications
+
+### Session 2026-12-23
+
+- Q: Should the editor have an action that moves a stranded party to a safe place? → A: Yes. "Seems like a good idea...? There must be other ultima (and wizardry) character/save editors to draw from." The action is in each game where research and a check in the game find a safe location. Published save editors and format notes are an allowed source.
+- Q: Should Ultima V's characters outside the party be editable? → A: "editable". They are in a second group of the list.
+- Q: Should the editor add characters to the party and remove them? → A: "Yes, do the research." It is in scope for the games with a party. A game in which the other changes on the disk can't be established and confirmed is read-only, with the reason recorded.
+- Q: How do level and experience relate in the editor? → A: "Yes, presumably this is a lot like wiz". An edit of the experience sets the level by the game's rule. A Level dialog is only for a game whose level gain changes other values, such as hit points, attributes, or magic points.
+- Q: What are the upper limits? → A: "Yes" to the game's cap for each field. A value already on the disk is always valid.
+- Q: Can a character equip something the class can't use? → A: "Yes, but we'll need to test some of that in-game". It is allowed with a warning, and a check in each game finds what the game does with it.
+- Q: Can any of Ultima IV's quest progress be edited? → A: "Yes". Any virtue, stone, rune, or item, with a warning for a combination the game can't produce.
+- Q: Where do the party's stores go in the dialog? → A: "Party entry in list". A "Party" entry is at the top of the character list, and selecting it displays the stores at the right in place of a character's details. Ultima I and II have no party, so their gold and food are on the character's page.
+
 ## User Scenarios & Testing *(mandatory)*
 
 Every story ships in this feature. The priorities set the order of the work, not what is optional.
@@ -54,8 +67,10 @@ A player raises an attribute, adds experience, and equips a better weapon, in an
 2. **Given** a game with one character, **When** the editor opens, **Then** the dialog has no list of characters.
 3. **Given** a game with several characters, **When** the user selects another one, **Then** the details change, and the size of the dialog doesn't.
 4. **Given** a game in which the level follows from another value, **When** that value changes, **Then** the displayed level is the one the game would have.
-5. **Given** a character of any game, **When** the race, class, or sex is displayed, **Then** it is read-only.
-6. **Given** a value outside its range, **When** it is typed, **Then** the field is marked as invalid with a message, and OK is disabled.
+5. **Given** a game whose level gain changes other values, **When** the user raises the experience in the Level dialog, **Then** the level and the other values are ones the game can produce.
+6. **Given** a weapon the class can't use, **When** the user equips it, **Then** the dialog has a warning, and OK is enabled.
+7. **Given** a character of any game, **When** the race, class, or sex is displayed, **Then** it is read-only.
+8. **Given** a value outside its range, **When** it is typed, **Then** the field is marked as invalid with a message, and OK is disabled.
 
 ---
 
@@ -69,10 +84,10 @@ A player who ran out of food, gold, keys, or reagents deep in a dungeon adds mor
 
 **Acceptance Scenarios**:
 
-1. **Given** a game that stores food and gold for the whole party, **When** the editor opens, **Then** they are in a section for the party, apart from the characters.
+1. **Given** a game that stores food and gold for the whole party, **When** the user selects "Party" at the top of the list, **Then** they are at the right, in place of a character's details.
 2. **Given** a game in which each character has food and gold, **When** a character is selected, **Then** they are with the character's other fields.
 3. **Given** a count of 0 for a weapon, **When** the user sets it to 1, **Then** the game lists the weapon.
-4. **Given** a character with an equipped weapon, **When** the user lowers its count to 0, **Then** the dialog has a message that the weapon is equipped, and OK is disabled.
+4. **Given** a game whose count includes the equipped weapon, and a character with that weapon equipped, **When** the user lowers its count to 0, **Then** the dialog has a message that the weapon is equipped, and OK is disabled.
 
 ---
 
@@ -103,7 +118,7 @@ A player repairs a virtue lost to one mistake, or adds a stone, a rune, or an it
 
 **Acceptance Scenarios**:
 
-1. **Given** an Ultima IV saved game, **When** the party section is displayed, **Then** it has the eight virtues with their values, and the stones, runes, and items the party has.
+1. **Given** an Ultima IV saved game, **When** "Party" is selected, **Then** the details have the eight virtues with their values, and the stones, runes, and items the party has.
 2. **Given** a stone the party doesn't have, **When** the user checks it and chooses OK, **Then** the game lists it.
 3. **Given** a virtue in which the party is an Avatar, **When** the editor opens, **Then** the virtue is displayed as completed, not as a number the game doesn't display.
 
@@ -142,7 +157,25 @@ A player changes several characters, restores one of them to the values on the d
 
 ---
 
-### User Story 8 - Know when editing is not possible (Priority: P3)
+### User Story 8 - Move a stranded party and change its members (Priority: P3)
+
+A player's party is on an island with no ship, and one member is a character they no longer want. They move the party to a safe place, remove the member, and add another from the roster.
+
+**Why this priority**: A stranded party can't be continued, but it is rarer than a dead one. Both actions need a check in each game before they can be offered.
+
+**Independent Test**: On a copy of a disk with a stranded party, choose the action, change the members, and choose OK. Confirm that the game resumes at the safe place with the new party, and that it can be saved again.
+
+**Acceptance Scenarios**:
+
+1. **Given** a game with a confirmed safe location, **When** the user chooses "Move to a safe place" and OK, **Then** the game resumes with the party there, on foot.
+2. **Given** a game without one, **When** the location is displayed, **Then** the action isn't in the dialog.
+3. **Given** a full party, **When** a character outside it is selected, **Then** "Add to party" is disabled, with a tooltip stating that the party is full.
+4. **Given** a party with one member, **When** that member is selected, **Then** "Remove from party" is disabled, with a tooltip stating the reason.
+5. **Given** a game whose party can't be edited, **When** the editor opens, **Then** the members are read-only.
+
+---
+
+### User Story 9 - Know when editing is not possible (Priority: P3)
 
 A user previews an Ultima disk that is write-protected, or one in a CassoLink drive. The button is disabled, and its tooltip states why.
 
@@ -188,8 +221,8 @@ A user previews an Ultima disk that is write-protected, or one in a CassoLink dr
 #### Dialog
 
 - **FR-005**: The dialog MUST follow the Wizardry character dialog's layout: a list of characters at the left, when the game has more than one, and the selected character's details at the right, on darker inset areas, with body buttons of one size.
-- **FR-006**: The size of the dialog MUST be the same for every character of a game.
-- **FR-007**: For Ultima III and V, the list MUST have the party's members, in party order, in one group and the other characters in another. For Ultima IV, it MUST have the members in party order.
+- **FR-006**: The size of the dialog MUST be the same for every entry of the list in a game.
+- **FR-007**: For Ultima III, IV, and V, the list MUST have a "Party" entry at the top. For Ultima III and V, under it MUST be the party's members, in party order, in one group and the other characters in another. For Ultima IV, the members MUST be in party order, and the companions who haven't joined in a second group.
 - **FR-008**: The header MUST have the character's name, race, class, sex, and level, where the game has them. Race, class, and sex are read-only.
 - **FR-009**: The name MUST be editable in a game where the check in the game confirms that nothing else on the disk depends on it, and read-only in any other. An edited name MUST have only characters the game accepts, at most as many as its field has.
 - **FR-010**: Small numbers, the attributes and the counts of items, MUST have up and down buttons. Large numbers, the gold, experience, food, and hit points, MUST NOT.
@@ -199,25 +232,25 @@ A user previews an Ultima disk that is write-protected, or one in a CassoLink dr
 #### Character fields
 
 - **FR-013**: The dialog MUST edit each of these fields that the game stores: attributes, hit points left and most, magic points, experience, level, status, food, gold, equipped weapon, equipped armor, and the count of each weapon and armor.
-- **FR-014**: Each field's range MUST be the game's range for it, confirmed in the plan phase. A field whose range isn't confirmed MUST be limited to what the disk's format can store.
-- **FR-015**: A field MUST be validated only when its value differs from the value on the disk.
+- **FR-014**: The upper limit of each field MUST be the game's cap for it, confirmed in the game. Until a cap is confirmed, the limit MUST be what the disk's format can store.
+- **FR-015**: A value that is the same as on the disk MUST be valid, whatever its range. A field MUST be validated only when its value differs from the value on the disk.
 - **FR-016**: Hit points left MUST be from 1 to the most for a living character, in the games that store a most.
 - **FR-017**: In the games with a status, setting it to Dead, or to Ashes in Ultima III, MUST set the hit points left to 0 and make that field read-only. A change from either to a living status MUST set the hit points left to 1 when they are 0, and make the field editable.
 - **FR-018**: The choices of status MUST be the game's: Good, Poisoned, Dead, and Ashes in Ultima III, and Good, Poisoned, Asleep, and Dead in Ultima IV and V.
-- **FR-019**: Level and experience MUST follow the game's relation between them. Where the level isn't stored, the dialog MUST display the level that follows from the stored values, read-only. An edit MUST NOT produce a pair that the game can't.
-- **FR-020**: The equipped weapon and armor MUST be chosen from the game's list. A choice that the class can't use MUST have a warning that doesn't block OK.
+- **FR-019**: Level and experience MUST follow the game's relation between them. An edit of the experience MUST set the level by the game's rule, and the level MUST NOT be a separate field. In a game whose level gain changes other values, such as hit points, attributes, or magic points, the experience MUST be edited in a Level dialog like Wizardry's, which changes those values by the game's rule. An edit MUST NOT produce a pair that the game can't.
+- **FR-020**: The equipped weapon and armor MUST be chosen from the game's list. A choice that the class can't use MUST have a warning that doesn't block OK. The plan MUST include a check in each game of what happens with such equipment.
 - **FR-021**: Magic points MUST be limited to the most the game allows for the class and attributes, once that rule is confirmed.
 
 #### Party fields
 
-- **FR-022**: The dialog MUST edit the party's stores that the game saves for the whole party: food, gold, keys, gems, torches, reagents, and the game's equivalents, such as Ultima II's tools and Ultima V's special items. They MUST be in a section that doesn't change with the selected character.
-- **FR-023**: Where the game counts weapons and armor for the party, the counts MUST be in the party's section. A weapon or armor that a character has equipped MUST be treated as the game does, in the count or outside it.
+- **FR-022**: The dialog MUST edit the party's stores that the game saves for the whole party: food, gold, keys, gems, torches, reagents, and the game's equivalents, such as Ultima V's special items. They MUST be displayed at the right when "Party" is selected in the list, in place of a character's details. Ultima I and II have no party, so their gold, food, and other stores MUST be on the character's page. In Ultima III each character has these stores, and they MUST be with that character's fields.
+- **FR-023**: Where the game counts weapons and armor for the party, the counts MUST be in the "Party" entry's details. A weapon or armor that a character has equipped MUST be treated as the game does, in the count or outside it.
 - **FR-024**: The dialog MUST edit the counts of mixed spells in Ultima IV and V, and the counts of purchased spells in Ultima I and II, where the disk has them.
-- **FR-025**: For Ultima IV, the dialog MUST edit the eight virtues, the stones, the runes, and the quest items.
+- **FR-025**: For Ultima IV, the dialog MUST edit the eight virtues, the stones, the runes, and the quest items, each to any value the game has for it. A combination the game can't produce MUST have a warning that doesn't block OK.
 - **FR-026**: For Ultima I and II, the dialog MUST edit the counts of the other items in the inventory. The vehicles in Ultima I's inventory MUST be displayed read-only, as transport is in FR-027.
-- **FR-027**: The location and the transport MUST be displayed read-only. [NEEDS CLARIFICATION: Should the editor also have an action that moves a stranded party to a safe place, such as Lord British's castle?]
-- **FR-028**: The dialog MUST edit the characters in the party. For Ultima III, it MUST also edit the other characters on the roster. [NEEDS CLARIFICATION: Should Ultima V's characters who aren't in the party be editable, read-only, or not listed?]
-- **FR-029**: Who is in the party, and the order of the members, MUST be displayed read-only. [NEEDS CLARIFICATION: Should the editor also add characters to the party and remove them?]
+- **FR-027**: The location and the transport MUST be displayed, and MUST be changed only by an action that moves a stranded party to a safe place. The action MUST be in each game where a safe location is found by research and confirmed in the game, and MUST NOT be in any other. After it, the game MUST resume with the party on foot at that place.
+- **FR-028**: The dialog MUST edit the characters in the party, and the characters outside it in Ultima III and V. In Ultima IV, a companion who hasn't joined MUST be read-only until added to the party.
+- **FR-029**: In Ultima III, IV, and V, the dialog MUST add characters to the party and remove them, up to the game's largest party and down to one member. Everything else that the game changes on the disk with the membership MUST be changed too. In a game where that can't be established and confirmed in the game, the membership MUST be read-only, and research.md MUST have the reason.
 
 #### Saving
 
@@ -227,7 +260,7 @@ A user previews an Ultima disk that is write-protected, or one in a CassoLink dr
 - **FR-033**: After a failed write, the image MUST be as it was before OK, and a message MUST state the reason.
 - **FR-034**: After a successful write, the preview MUST be decoded again and have the new values.
 - **FR-035**: Cancel, Esc, and the close box MUST NOT write. With unsaved changes, a message box MUST appear first, with the choices Discard and Keep editing, the default. Selecting another character MUST NOT discard or write the changes to the first.
-- **FR-036**: Undo changes MUST return the selected character to the values on the disk, and MUST be disabled when that character has no changes. The party's section MUST have the same action for its fields.
+- **FR-036**: Undo changes MUST return the selected entry, a character or "Party", to the values on the disk, and MUST be disabled when that entry has no changes. An added or removed member is a change to "Party".
 - **FR-037**: In Ultima III, an edit of a party member MUST be the value the game uses when it resumes, and MUST remain after the party is dispersed to the roster in the game.
 - **FR-038**: The edits MUST be made on copies, in a model that can be tested without a window or a disk. The write MUST go through an interface that a test can replace. Unit tests MUST build each game's saved game in memory, and MUST NOT access files.
 
@@ -245,14 +278,14 @@ A user previews an Ultima disk that is write-protected, or one in a CassoLink dr
 
 - **FR-046**: Every rule and range in the editor MUST match its game. For each game in scope, the plan phase MUST check it in the game: start a game and note the values, confirm them in the preview, edit every field, confirm the values in the game, continue the game until it saves again, and confirm the preview once more.
 - **FR-047**: A field whose place on the disk or whose rule isn't confirmed by such a check MUST NOT be written.
-- **FR-048**: The facts of each game MUST come from this repository, from the owner's disks, and from observation of the game. Material that a game uses as copy protection or as a lookup MUST be used only when the owner supplies it.
+- **FR-048**: The facts of each game MUST come from this repository, from the owner's disks, from observation of the game, or from published save editors and format notes. A published fact MUST have its source recorded, and is subject to FR-047 until it is confirmed on an Apple II disk. No code or long text may be copied from a source. Material that a game uses as copy protection or as a lookup MUST be used only when the owner supplies it.
 
 ### Key Entities
 
 - **Saved game**: one game's characters, party, and stores on one disk image, and which game it is.
 - **Character**: a name, race, class, sex, and status, the attributes, hit points, magic points, experience, and level, and the equipped weapon and armor. A game has only some of these.
 - **Roster**: in Ultima III and V, the characters on the disk, in the party or not.
-- **Party**: the members in order, their location, and their transport.
+- **Party**: the members in order, their location, their transport, and the stores they have in common. It is the first entry of the list in Ultima III, IV, and V.
 - **Stores**: what the party has in common: food, gold, and counts of items, weapons, armor, reagents, and mixed spells.
 - **Quest progress**: in Ultima IV, the virtues, stones, runes, and items.
 - **Edit session**: the saved game as read when the dialog opened, the edits, which fields are invalid, and what differs from the disk.
@@ -280,6 +313,7 @@ A user previews an Ultima disk that is write-protected, or one in a CassoLink dr
 - Ultima V's status choices are the ones the preview decodes today. The plan phase checks whether the game has others.
 - A disk side with only the program or the maps has no editor.
 - CassoLink drives are excluded, under the same rule as the Wizardry editor.
+- In Ultima III the "Party" entry has the members, the location, and the transport, since the game has no stores for the whole party.
 - The Wizardry editor's dialog layout, unsaved-changes question, backup copy, and write interface are the model. A part that both use is shared, not copied.
 - The Wizardry previews and editor don't change, apart from code that moves so both editors can use it.
 - The owner's Ultima III and IV disks are available for the checks. Saved games of Ultima I, II, and V are made in Casso.

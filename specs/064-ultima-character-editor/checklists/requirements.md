@@ -13,7 +13,7 @@
 
 ## Requirement Completeness
 
-- [ ] No [NEEDS CLARIFICATION] markers remain
+- [x] No [NEEDS CLARIFICATION] markers remain
 - [x] Requirements are testable and unambiguous
 - [x] Success criteria are measurable
 - [x] Success criteria are technology-agnostic (no implementation details)
@@ -31,6 +31,6 @@
 
 ## Notes
 
-- FR-027, FR-028, and FR-029 each have a [NEEDS CLARIFICATION] marker for the owner. The item is open until the owner resolves them.
+- The owner answered the open questions on 2026-12-23. The answers are under Clarifications in spec.md.
 - FR-038 requires a model that is testable without a window, a replaceable write interface, and unit tests without file access. They are constraints the owner set, so they stay in the spec.
-- FR-014, FR-019, FR-021, and FR-023 refer to rules of the games that aren't in the repository. Each is an open research item in survey.md, and FR-047 is the test for one that can't be confirmed.
+- FR-014, FR-019, FR-021, FR-023, FR-027, and FR-029 refer to rules of the games. research.md has what is established for each, and FR-047 is the test for one that can't be confirmed.

@@ -1,0 +1,182 @@
+# UI Contract: Ultima Character Editor
+
+N, X, Y, NAME, ITEM, and FILE in a string below are values filled in at run time. A string that is in [the Wizardry contract](../../061-wizardry-character-editor/contracts/character-editor-ui.md) has the same words here. A field is in the dialog only once it is confirmed in the game ([research.md](../research.md)).
+
+The owner approves these strings before release (FR-012).
+
+## Preview button
+
+- Text: "Edit characters...", on the toolbar of the preview. The menu has the same command with the access key E.
+- Displayed for every Ultima saved game, and not for a disk with only maps or a program.
+- Tooltip: "Edit the characters on the disk"
+- Disabled tooltips:
+  - "Characters can be edited only on a disk image."
+  - "The disk is write-protected."
+  - "The disk has no characters."
+- When the saved game can't be opened in the editor, a message box, "Edit characters": "FILE can't be read as an Ultima saved game."
+
+## Preview text
+
+- The title, the position line, the map, and the legend are out of scope (FR-044).
+- Each character has a line with the name in bold, then the race, class, sex, and level in italics, as "GOLF   Elf wizard, female, level 5". Ultima IV and V have no race. A game whose level isn't known omits it.
+- Attributes: the first line under each character, with no label, as "Strength 20   Dexterity 15   Intelligence 5   Wisdom 10". The values are bold and in the highlight color. When a character's line doesn't fit, every line has three-letter labels: "Str", "Dex", "Int", and "Wis", and in Ultima I and II "Str", "Agi", "Sta", "Cha", "Wis", and "Int".
+- Lines under a character: a label with no colon, and its value in bold in the next column. A list has commas between its items and wraps under the first item.
+- Labels: "Status", "Hit points", "Magic points", "Experience", "Food", "Gold" ("Coin" in Ultima I, 1986), "Equipped", "Weapons", "Armor", "Spells", "Items", "Gems", "Keys", "Powders", "Torches", "Tools", "Transport", "Marks", and "Cards". An empty list is "None". In a list, an item with a count over 1 is "Dagger (3)".
+- The word before a dead character's other details is red, as in the Wizardry previews.
+- Heading before the party's stores in Ultima IV and V: "Party". Its labels are the ones above, with "Reagents", "Mixtures", "Virtues", "Stones", "Runes", and "Quest items".
+- Virtues: each with its value beside it in bold, as "Honesty 55   Compassion 60", and "Avatar" for a completed one.
+- Characters outside the party: the heading "Not in the party".
+- An Ultima III disk with a roster and no party: "No party is formed.", then the roster.
+
+## Dialog
+
+Title: "Characters on <volume>:<file name>" for a saved game in a file, and "Characters on <image name>" for a disk with no file system.
+
+The layout, the inset areas, and the sizes are the Wizardry character dialog's. The size is the same for every entry of the list.
+
+### List
+
+- Ultima III, IV, and V: "Party" at the top, then the group "In the party", then the group "Not in the party". A group with no characters isn't displayed.
+- Each row of a character has the name, class, and level. "Party" has the number of members, as "4 members", or "1 member".
+- Ultima I and II have no list. The character's page has every field, the gold and food included.
+- The dialog opens with the first member selected.
+
+### Character
+
+| Label         | Control                                                      |
+|---------------|--------------------------------------------------------------|
+| (header)      | Read-only text: the name, "Level N", "Experience N", and a line with the race, class, and sex. Button "Level up..." in Ultima III, IV, and V |
+| Name          | Edit, in a game where it can be changed                      |
+| Attributes    | A number edit with up and down buttons for each attribute, with its full name |
+| Condition     | The heading of the rows from Status to Gold                  |
+| Status        | Drop-down of the game's statuses. Not in Ultima I and II     |
+| Hit points    | Two number edits, left and most, with "of" between them. One number edit in Ultima I and II. The most is read-only in the games with "Level up...". Left is read-only while the status is Dead or Ashes |
+| Magic points  | Number edit, then "of N". Read-only for a class with no magic |
+| Experience    | Number edit in Ultima I and II, then "Level N" where the level is known |
+| Food          | Number edit, in Ultima I, II, and III                        |
+| Gold          | Number edit, in Ultima I, II, and III. "Coin" in Ultima I, 1986 |
+| Weapon        | Drop-down of the game's weapons, with "Hands" first          |
+| Armor         | Drop-down of the game's armor, with "Skin" first             |
+| Readied spell | Drop-down, in Ultima I, 1986, and Ultima II                  |
+| Inventory     | A list with the columns Item and Count, and a number edit with up and down buttons for the selected item, labeled "Count" |
+| Marks, Cards  | A check box for each, in Ultima III                          |
+| Location      | Read-only, in Ultima I and II, as "Column 40, row 40, on foot", and the button "Move to a safe place" |
+| (membership)  | Button "Add to party" or "Remove from party", in Ultima III, IV, and V |
+| (note)        | Warnings and validation messages                             |
+
+The equipment of Ultima V, once it is found: drop-downs "Helmet", "Armor", "Left hand", "Right hand", "Ring", and "Amulet", each with "None" first.
+
+An Ultima IV companion who hasn't joined has every field disabled, and the note is "This companion hasn't joined the party. Add the companion to the party to make changes."
+
+### Party
+
+Displayed at the right when "Party" is selected.
+
+| Label       | Control                                                        |
+|-------------|----------------------------------------------------------------|
+| (header)    | "Party", and the name of each member on one line, in party order           |
+| Location    | Read-only, as "Column 86, row 108", or "Britannia, column 86, row 108" where the map is known, and the button "Move to a safe place" |
+| Transport   | Read-only: "On foot", "Horse", "Ship", "Balloon", or "Transport N" for another value |
+| Supplies    | Number edits: Food, Gold, Torches, Gems, Keys, Sextants. Ultima IV and V |
+| Inventory   | A list with a group for each kind, "Weapons", "Armor", "Reagents", and "Mixtures", the columns Item and Count, and a number edit labeled "Count" for the selected item. Ultima IV and V |
+| Virtues     | For each of the eight, a number edit and a check box "Avatar". The number is disabled while it is checked. Ultima IV |
+| Stones      | Eight check boxes: Blue, Yellow, Red, Green, Orange, Purple, White, Black. Ultima IV |
+| Runes       | Eight check boxes, by virtue. Ultima IV                        |
+| Quest items | Drop-downs "Bell", "Book", "Candle", and "Skull" with "None", "In the party", and "Used"; check boxes "Horn", "Wheel", "Key of Courage", "Key of Love", and "Key of Truth". Ultima IV |
+
+- Ultima III has only the header, Location, and Transport, and the muted text "Each character has separate food, gold, and items."
+- The virtues, stones, runes, and quest items are on a second page of the Party details, so the size doesn't change. The pages are "Supplies" and "Quest".
+- Special items of Ultima V, once they are found, are in the inventory's list in the group "Special items".
+
+### Buttons
+
+"Undo changes", OK (Enter), and Cancel (Esc). Undo changes applies to the selected entry, and is disabled when the entry has no unsaved changes. OK is disabled while any field is invalid or nothing changed.
+
+Disabled tooltips:
+
+- Add to party: "The party is full.", or "No party is formed on this disk."
+- Remove from party: "The party needs at least one member.", or "The first character can't leave the party." in Ultima IV
+- Level up...: "The character isn't in the party." for an Ultima IV companion who hasn't joined
+
+In a game with no confirmed safe place, "Move to a safe place" isn't displayed. In a game whose membership can't be edited, the buttons for it aren't displayed.
+
+### Actions
+
+- Move to a safe place: the location changes to the safe place and the transport to "On foot". The note is "The party will be outside Lord British's castle, on foot." in Ultima III, IV, and V, or "The character will be at the starting place of a new game, on foot." in Ultima I. With a vehicle in use, a second sentence is "The ship is left behind.", with the vehicle's name.
+- Add to party: the character moves to the end of "In the party". Remove from party: the character moves to "Not in the party". The selection stays on the character.
+
+### Validation messages
+
+A value that is the same as on the disk is valid, and has no message.
+
+- "Enter a whole number."
+- "Enter the hit points left from 1 to N."
+- "Enter hit points from 0 to N." in Ultima I and II
+- "Enter the maximum hit points from 1 to N."
+- "Enter the magic points from 0 to N."
+- "Enter the experience from 0 to N."
+- "Enter food from 0 to N."
+- "Enter gold from 0 to N.", or "Enter coin from 0 to N." in Ultima I, 1986
+- "Enter each attribute from 0 to N."
+- "Enter a count from 0 to N."
+- "Enter each virtue from 1 to 99, or check Avatar."
+- "Use 1 to N letters, digits, or spaces."
+- "ITEM is equipped, so its count must be at least 1." in a game whose count includes the equipped item
+
+### Warnings
+
+A warning doesn't disable OK.
+
+- For equipment the class can't use: "The character's class can't use ITEM in the game."
+- In Ultima II, if the check in the game confirms it: "The character needs a higher agility to use ITEM in the game.", with "strength" for armor
+- In Ultima IV, for each combination the game can't produce:
+  - "The party is an Avatar in VIRTUE without its rune. The game can't produce this."
+  - "The bell, book, and candle are used in that order in the game."
+  - "In the game, a party can't have more members than the first character's level."
+
+The texts about equipment are final only after C-7, which finds what the game does with it.
+
+## Level dialog
+
+For Ultima III, IV, and V. Title: "NAME: Level up"
+
+- Instructions at the top, muted: "Drag the slider to set the experience. The level, hit points, and attributes follow the game's rules for each level gained."
+
+| Label             | Control                                                      |
+|-------------------|--------------------------------------------------------------|
+| "Experience:"     | Slider with a step for each level, and a number edit         |
+| "Level:"          | Read-only: the level before and after, as "1 → 2", or just the level when it doesn't change |
+| "Max hit points:" | Read-only, or a number edit and "from N to N" in a game with more than one value for a level |
+| "Attributes:"     | Read-only: each attribute with its change, as "Strength 24 (+3)". Ultima IV and V |
+
+- Button "Reroll" in Ultima IV and V, and beside it, muted: "The game rolls dice at each level for attribute changes. Reroll rolls them again."
+- Buttons: OK (Enter) and Cancel (Esc).
+
+## Unsaved changes
+
+Cancel, Esc, and the close box with unsaved changes open a message box, "Edit characters":
+
+- Text: "Discard changes to 1 character?", or "Discard changes to 3 characters?" with the count. With changes to the party only: "Discard changes to the party?" With both: "Discard changes to the party and 1 character?", or "and 3 characters?"
+- Buttons: "Discard" and "Keep editing". Keep editing is the default, and Esc and the close box of the message box do the same.
+
+## Keyboard
+
+- Tab and Shift+Tab move through the list and every field: the list, "Level up...", the name, the attributes from top to bottom, the fields from Status to Readied spell, the inventory's list and its count, the marks and cards, the location's button, the membership's button, and the dialog's buttons. In the Party details: the list, the pages, the location's button, the supplies, the inventory, then the dialog's buttons; on the Quest page, the virtues, the stones, the runes, and the quest items.
+- A disabled control is skipped.
+- Up and Down move in the list, and the right side follows the selection. Left and Right change the page while the pages have the focus. Space changes a check box.
+- Alt with an access key focuses a field or presses a button. Tab moves to the fields with no key.
+- Enter is OK, and Esc is Cancel.
+
+| Dialog    | Access keys |
+|-----------|-------------|
+| Character | N list, L Level up, A Name, T the first attribute, S Status, H Hit points, M Magic points, E Experience, F Food, G Gold or Coin, W Weapon, R Armor, D Readied spell, I inventory, C Count, K the first mark, V Move to a safe place, P Add to party or Remove from party, U Undo changes |
+| Party     | N list, V Move to a safe place, F Food, I inventory, C Count, T the first virtue, B the first stone, R the first rune, Q the first quest item, U Undo changes |
+| Level     | E slider, X experience, H Max hit points, R Reroll |
+
+## Messages
+
+In a message box, "Edit characters". FILE is the image's file name for a disk with no file system.
+
+- Disk changed: "FILE changed on the disk since the editor opened. Nothing was written."
+- Backup failed: "The disk wasn't changed: a backup copy of it couldn't be saved (0x80070005).", with the error code.
+- Write failed: the reason from the write, then "The disk wasn't changed."
