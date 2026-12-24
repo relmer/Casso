@@ -611,12 +611,12 @@ private:
     // Connecting and disconnecting storage devices, from the Storage menu and
     // the devices' right-click menus. Both are live, and saved with the
     // machine as Settings saves them.
-    void    SetSecondDriveConnected   (bool connected);
-    void    SetTapeRecorderConnected  (bool connected);
-    void    SaveStorageDevices        ();
-    HRESULT EditSavedMachine          (const std::function<HRESULT (class SettingsPanelState & state)> & edit);
-    void    SaveHardDiskImage         (int slot, int drive, const std::string & path);
-    virtual void  SaveMachineSettings (const std::function<void (SettingsPanelState &)> & edit);
+    void          SetSecondDriveConnected  (bool connected);
+    void          SetTapeRecorderConnected (bool connected);
+    void          SaveStorageDevices       ();
+    HRESULT       EditSavedMachine         (const std::function<HRESULT (class SettingsPanelState & state)> & edit);
+    void          SaveHardDiskImage        (int slot, int drive, const std::string & path);
+    virtual void  SaveMachineSettings      (const std::function<void (SettingsPanelState &)> & edit);
 
     //  Inserts an image in a drive: mounted in a floppy drive, loaded in
     //  the recorder, or, for a hard disk, attached after a confirmed restart.
