@@ -250,9 +250,9 @@ void EmulatorShell::DispatchCpuCommand (const EmulatorCommand & cmd)
 
 
 
-    // Behind live the disks are as they were at that point in history, and the
-    // guest's newest writes can be in no file. The File menu's load opens a
-    // question before this command is posted. A load from the debugger doesn't.
+    // A load behind live drops the history after this point. The File menu's
+    // load opens a question before this command is posted. A load from the
+    // debugger doesn't.
     if (isStateLoad && cmd.isFromDebugger && m_debugger->GetHistory().IsBehindLive())
     {
         m_chrome->PostNotice (TextEncoding::NarrowToWide (DivergenceGate::kpszLoadDeclined));

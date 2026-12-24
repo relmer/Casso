@@ -94,8 +94,8 @@ class DivergenceGate
 {
 public:
     //  The error for a state load from the debugger's console or a client while
-    //  the machine is behind live. The guest's newest disk writes can be in no
-    //  file then, and the load would drop them.
+    //  the machine is behind live. The load would drop the history after this
+    //  point with no question.
     static constexpr const char     * kpszLoadDeclined = "The Casso Wayback Machine has rewound history. Go live before loading saved state.";
 
     static constexpr const wchar_t  * kpszTitle    = L"Casso Wayback Machine";

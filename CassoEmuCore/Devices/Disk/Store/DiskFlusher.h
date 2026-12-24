@@ -38,6 +38,12 @@ enum class FlushMoment
     //  as at Running.
     Background,
 
+    //  As Background, for every bay before reverse execution takes the machine
+    //  behind live. There is no question, because an answer behind live would
+    //  discard the newest writes. A failure is a notice, once per mount, and
+    //  the disk's next save at live puts the question.
+    GoingBehindLive,
+
     //  As Background, for every bay before a machine switch or a state load
     //  replaces the disks. A disk that is only in memory is saved here too.
     ReplacingAll,
@@ -156,6 +162,25 @@ public:
     //  file work and returns at once.
     HRESULT  FlushAllUnlessHeld   ();
     void     SaveAllUnlessHeld    ();
+
+    //  Reverse execution's calls. SaveBeforeHistory saves every unsaved disk
+    //  while the machine is live, and waits for those saves for at most
+    //  s_kLeaveLiveTimeoutMs. With no unsaved disk it does no file work and has
+    //  no wait. NoteBehindLive comes after it, once the machine has left live,
+    //  and lists the disks whose newest writes are in no file. ReturnToLive is
+    //  for a machine that is live again, or has no history.
+    void     SaveBeforeHistory    ();
+    void     NoteBehindLive       ();
+    void     ReturnToLive         ();
+
+    //  A state load behind live, once it has dropped the history after this
+    //  point: the disks in the bays are older than their files, and the load
+    //  replaces them. Until ReturnToLive a disk is saved only once it is
+    //  written.
+    void     NotePastVersions     ();
+
+    //  Behind live, the disks whose newest writes are in no file.
+    int      CountUnsavedAtLeave  () const { return static_cast<int> (m_unsavedAtLeave.size()); }
 
     //  The last flush of the process, where a blocking dialog is the only
     //  way to put a question to the user.
@@ -313,8 +338,10 @@ public:
     bool     AreAllWritesSaved    ();
 
 private:
-    //  How long a caller that uses a result waits for it.
-    static constexpr DWORD  s_kSyncIoTimeoutMs = 30000;
+    //  How long a caller that uses a result waits for it, and how long a step
+    //  back waits for the saves before it.
+    static constexpr DWORD  s_kSyncIoTimeoutMs    = 30000;
+    static constexpr DWORD  s_kLeaveLiveTimeoutMs = 2000;
 
     //  A result a waiting caller reads once the completion has run.
     struct IoWait
@@ -340,6 +367,10 @@ private:
         HRESULT            hrSerialize = S_OK;
         vector<Byte>       bytes;
         vector<uint64_t>   generations;
+
+        //  The disk as WOZ, when it does not serialize to the file's format.
+        HRESULT            hrWoz       = S_OK;
+        vector<Byte>       wozBytes;
 
         bool               isChanged   = false;
         bool               isFileThere = false;
@@ -394,6 +425,15 @@ private:
         bool                    isUnattended = false;
     };
 
+    //  A disk whose newest writes were in no file when the machine went behind
+    //  live, with its tracks' generations then.
+    struct UnsavedDisk
+    {
+        uint64_t          imageId = 0;
+        string            path;
+        vector<uint64_t>  generations;
+    };
+
     //  A guest copy to report once no report is deferred.
     struct MovedCopy
     {
@@ -412,6 +452,25 @@ private:
     //  serialize, and otherwise applies the save to the bay.
     bool           IsSaveNeeded        (Entry & entry, FlushMoment moment);
     static bool    IsFileReadOnly      (const Entry & entry);
+
+    //  Whether NotePastVersions found the bay's disk, with no write since.
+    bool           IsPastVersion       (const Entry & entry) const;
+
+    //  Whether a save's completion uses the bytes from its start, because the
+    //  image can be at another point in history by then.
+    bool           IsCaptureUsed       (const SaveJob & job) const { return m_isBehindLive || job.moment == FlushMoment::GoingBehindLive; }
+
+    //  After a write of the disk as it was at `generations`: the image is clean
+    //  when it has not changed since, and the disk is no longer unsaved.
+    void           NoteWritten         (uint64_t imageId, const vector<uint64_t> & generations);
+    static void    ApplyWritten        (DiskImage & image, const vector<Byte> & bytes, const vector<uint64_t> & generations);
+
+    //  SaveLoadedImage's and TryWriteRecoveryImage's file work, for bytes that
+    //  are already serialized.
+    void           WriteDiskCopy       (Entry & entry, const string & path, const vector<Byte> & bytes,
+                                        const vector<uint64_t> & generations, CopyDone done);
+    void           WriteRecovery       (Entry & entry, HRESULT hrWoz, const vector<Byte> & wozBytes,
+                                        const vector<uint64_t> & generations, PathDone done);
 
     //  Whether the save is the last one before the disk is taken out of the
     //  drive or the process ends.
@@ -474,6 +533,14 @@ private:
 
     std::vector<MovedCopy>                          m_movedCopies;
     int                                             m_copyReportDeferrals = 0;
+
+    //  Set from NoteBehindLive to ReturnToLive, and the disks unsaved in
+    //  between.
+    bool                                            m_isBehindLive        = false;
+    std::vector<UnsavedDisk>                        m_unsavedAtLeave;
+
+    //  The disks NotePastVersions found, with their tracks' generations.
+    std::map<uint64_t, vector<uint64_t>>            m_pastVersions;
 };
 
 

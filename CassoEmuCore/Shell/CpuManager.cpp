@@ -166,9 +166,9 @@ void CpuManager::PostCommand (WORD id, const std::string & payload, bool isUnatt
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void CpuManager::PostCommand (WORD id, DebugCall call)
+void CpuManager::PostCommand (WORD id, DebugCall call, bool isUnattended)
 {
-    Enqueue ({ id, std::string(), m_now(), std::move (call), false, false });
+    Enqueue ({ id, std::string(), m_now(), std::move (call), isUnattended, false });
 }
 
 

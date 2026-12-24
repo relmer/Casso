@@ -10,6 +10,8 @@
 #include "Debugger/Reverse/ReplayControl.h"
 #include "Debugger/Reverse/Replayer.h"
 #include "Debugger/Reverse/ReplayStepTable.h"
+#include "Devices/Disk/DiskImageStore.h"
+#include "Devices/Disk/Store/DiskFlusher.h"
 #include "Shell/MachineHost.h"
 
 
@@ -529,7 +531,11 @@ Error:
 //
 //  ReverseSeeker::LeaveLive
 //
-//  Notes where history ends before the machine moves into it. A debugger
+//  Notes where history ends before the machine moves into it. The disks are
+//  saved first, once, so their files have the guest's newest writes while the
+//  machine is behind live. A media change in those saves is an edit, which is
+//  why they come ahead of it, and a copy they write of a disk is reported once
+//  the machine is live. A debugger
 //  edit made live is stored first, so going back and then forward again
 //  comes back to the edited machine. From here the history recorder is
 //  called at every instruction start, which is how a machine run from the
@@ -539,11 +545,18 @@ Error:
 
 HRESULT ReverseSeeker::LeaveLive()
 {
-    HRESULT   hr       = S_OK;
-    uint64_t  position = m_machine.GetRunner().GetPosition();
-    bool      isLeft   = false;
+    HRESULT             hr       = S_OK;
+    uint64_t            position = m_machine.GetRunner().GetPosition();
+    bool                isLeft   = false;
+    DiskFlusher       & flusher  = m_machine.GetDiskStore().GetFlusher();
+    CopyReportDeferral  reports  (flusher);
 
 
+
+    if (m_span.IsLive())
+    {
+        flusher.SaveBeforeHistory();
+    }
 
     if (m_span.IsLive() && m_span.TakeEdit())
     {
@@ -556,6 +569,7 @@ HRESULT ReverseSeeker::LeaveLive()
     if (isLeft)
     {
         m_machine.GetDiskStore().SetFlushHold (true);
+        flusher.NoteBehindLive();
     }
 
     if (m_onLiveChanged)
@@ -590,6 +604,7 @@ void ReverseSeeker::BecomeLive()
 
     m_machine.GetDiskStore().SetFlushHold (false);
     m_machine.GetDiskStore().SetReplaying (false);
+    m_machine.GetDiskStore().GetFlusher().ReturnToLive();
     m_machine.GetOutputMute().SetMuted (false);
 
     m_machine.GetStorage().ReturnImagesToFiles();

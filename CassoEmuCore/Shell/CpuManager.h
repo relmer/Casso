@@ -86,7 +86,7 @@ public:
     void    SetStoppingHook (std::function<void()> hook) { m_onStopping = std::move (hook); }
 
     void    PostCommand    (WORD id, const std::string & payload = {}, bool isUnattended = false, bool isFromDebugger = false);
-    void    PostCommand    (WORD id, DebugCall call);
+    void    PostCommand    (WORD id, DebugCall call, bool isUnattended = false);
 
     //  Asked about every command before it is queued, on the posting thread;
     //  false drops it. Set before Start.

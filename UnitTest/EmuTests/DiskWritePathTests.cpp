@@ -1265,10 +1265,11 @@ public:
     }
 
 
-    //  The ways back into history from live, after a guest write that isn't in
-    //  the disk's file yet. The machine is behind live with the write in no
-    //  file, and at live the write is on the disk and a save writes it.
-    TEST_METHOD (BehindLive_TheNewestWriteCanBeInNoFile)
+    //  The ways back into history from live that replay nothing from before the last frame, after a guest write that isn't in
+    //  the disk's file yet. Each one saves the write first. A second step back,
+    //  and going back again with no new write, write nothing. At live the disk
+    //  has nothing unsaved, and a later write is saved as usual.
+    TEST_METHOD (BehindLive_EveryWayThereSavesTheNewestWrite)
     {
         static constexpr struct
         {
@@ -1276,39 +1277,51 @@ public:
             uint64_t        argument;
         } kWays[] =
         {
-            { ReverseCommand::StepBack,     0   },
-            { ReverseCommand::StepBackOver, 0   },
-            { ReverseCommand::Seek,         0   },
-            { ReverseCommand::SeekCycle,    0   },
-            { ReverseCommand::ScrubCycle,   0   },
-            { ReverseCommand::SeekBack,     100 },
+            { ReverseCommand::StepBack,        0   },
+            { ReverseCommand::StepBackOver,    0   },
+            { ReverseCommand::Seek,            0   },
+            { ReverseCommand::SeekCycle,       0   },
+            { ReverseCommand::ScrubCycle,      0   },
+            { ReverseCommand::SeekBack,        100 },
         };
-
-
 
         for (const auto & way : kWays)
         {
-            ShellRig           rig;
-            std::vector<Byte>  before   = rig.file;
-            std::wstring       label    = std::format (L"command {}", (int) way.command);
-            uint64_t           start    = StartHistory (rig);
-            ShellHistory     & history  = rig.shell->GetDebugger().GetHistory();
-            uint64_t           argument = (way.argument != 0) ? way.argument : start;
+            ScopedNoticeCapture  notices;
+            ShellRig             rig;
+            std::vector<Byte>    before   = rig.file;
+            std::vector<Byte>    newest;
+            std::wstring         label    = std::format (L"command {}: ", (int) way.command);
+            uint64_t             start    = StartHistory (rig);
+            ShellHistory       & history  = rig.shell->GetDebugger().GetHistory();
+            uint64_t             argument = (way.argument != 0) ? way.argument : start;
 
 
 
             rig.WriteOneBit();
             RunFrames (rig);
+            AssertSucceeded  (rig.GetImage()->Serialize (newest), (label + L"the disk serializes").c_str());
 
             history.RunCommand (way.command, argument);
-            Assert::IsTrue   (history.IsBehindLive(), label.c_str());
-            Assert::IsTrue   (rig.writes.empty(), label.c_str());
-            Assert::IsTrue   (rig.file == before, label.c_str());
+            Assert::IsTrue   (history.IsBehindLive(), (label + L"the machine is behind live").c_str());
+            Assert::AreEqual ((size_t) 1, rig.writes.size(), (label + L"one save").c_str());
+            Assert::IsTrue   (rig.file == newest, (label + L"with the newest write").c_str());
+            Assert::IsFalse  (rig.file == before, (label + L"which is new").c_str());
 
+            history.RunCommand (ReverseCommand::StepBack, 0);
             history.RunCommand (ReverseCommand::GoLive, 0);
-            Assert::IsTrue   (rig.GetImage()->IsDirty(), label.c_str());
-            AssertSucceeded  (rig.GetStore().GetFlusher().FlushAll(), label.c_str());
-            Assert::IsFalse  (rig.file == before, label.c_str());
+            Assert::IsFalse  (history.IsBehindLive(), (label + L"live again").c_str());
+            Assert::IsFalse  (rig.GetImage()->IsDirty(), (label + L"nothing is unsaved at live").c_str());
+
+            history.RunCommand (way.command, argument);
+            history.RunCommand (ReverseCommand::GoLive, 0);
+            AssertSucceeded  (rig.GetStore().GetFlusher().FlushAll(), (label + L"a save with no new write").c_str());
+            Assert::AreEqual ((size_t) 1, rig.writes.size(), (label + L"writes nothing").c_str());
+
+            rig.WriteOneBit();
+            AssertSucceeded  (rig.GetStore().GetFlusher().FlushAll(), (label + L"a save after a later write").c_str());
+            Assert::AreEqual ((size_t) 2, rig.writes.size(), (label + L"writes once").c_str());
+            Assert::IsTrue   (rig.file == before, (label + L"the later write").c_str());
         }
     }
 
@@ -1350,7 +1363,7 @@ public:
             rig.shell->DispatchCpuCommand (command);
 
             Assert::AreEqual (isLoaded ? 1 : 0, rig.shell->loads);
-            Assert::AreEqual (!isLoaded, rig.file == written, L"a declined load doesn't write the disk's file");
+            Assert::IsTrue   (rig.file == written, L"the disk's file has the newest write");
             Assert::AreEqual (!isLoaded, rig.shell->GetDebugger().GetHistory().IsBehindLive());
             Assert::AreEqual (0, ScopedNoticeCapture::s_count, L"no dialog");
 
@@ -1391,29 +1404,346 @@ public:
 
 
     //  A state load that succeeds behind live drops the history after this
-    //  point, so the disk is saved as it is here, as at any state load.
-    TEST_METHOD (BehindLive_ALoadedStateSavesTheDiskAsItIsThere)
+    //  point and replaces the disk. The disk's file has the newest write,
+    //  whether the write was saved before the machine went back or as it did.
+    TEST_METHOD (BehindLive_ALoadedStateLeavesTheNewestWriteInTheFile)
     {
+        for (bool isSavedFirst : { true, false })
+        {
+            ScopedNoticeCapture             notices;
+            ShellRig                        rig;
+            std::vector<Byte>               original = rig.file;
+            std::vector<Byte>               newest;
+            std::vector<Byte>               state;
+            MachineStateError               error;
+            std::vector<MachineCardChange>  changes;
+            uint64_t                        before   = 0;
+
+
+
+            AssertSucceeded  (MachineStateFile::Build (rig.shell->GetMachine(), state, error), L"Build");
+
+            before = StartHistory (rig);
+            rig.WriteOneBit();
+            AssertSucceeded  (rig.GetImage()->Serialize (newest), L"Serialize");
+
+            if (isSavedFirst)
+            {
+                AssertSucceeded (rig.GetStore().GetFlusher().FlushAll(), L"FlushAll");
+            }
+
+            RunFrames (rig);
+            rig.shell->GetDebugger().GetHistory().RunCommand (ReverseCommand::Seek, before);
+            Assert::IsTrue   (rig.shell->GetDebugger().GetHistory().IsBehindLive());
+
+            AssertSucceeded  (rig.shell->LoadMachineStateBytes (state, error, changes), L"LoadMachineStateBytes");
+
+            Assert::IsTrue   (rig.file == newest, L"the file has the newest write");
+            Assert::IsFalse  (rig.file == original);
+            Assert::AreEqual ((size_t) 1, rig.writes.size(), L"the load wrote nothing");
+            Assert::IsFalse  (rig.shell->GetDebugger().GetHistory().IsBehindLive(), L"and the machine is live");
+        }
+    }
+
+
+    //  The same load once the machine has run on from the past, which marks the
+    //  store as replaying, writes nothing.
+    TEST_METHOD (BehindLive_AStateLoadsAfterAStepFromThePast)
+    {
+        ScopedNoticeCapture             notices;
         ShellRig                        rig;
-        std::vector<Byte>               original = rig.file;
+        std::vector<Byte>               newest;
         std::vector<Byte>               state;
         MachineStateError               error;
         std::vector<MachineCardChange>  changes;
-        HRESULT                         hr       = S_OK;
 
 
 
-        hr = MachineStateFile::Build (rig.shell->GetMachine(), state, error);
-        AssertSucceeded (hr, L"Build");
+        AssertSucceeded (MachineStateFile::Build (rig.shell->GetMachine(), state, error), L"Build");
 
         StepBehindASavedWrite (rig);
-        Assert::IsFalse (rig.file == original, L"the file has the guest's write");
+        newest = rig.file;
 
-        hr = rig.shell->LoadMachineStateBytes (state, error, changes);
+        rig.shell->GetMachine().GetRunner().StepOne();
+        Assert::IsTrue  (rig.GetStore().IsReplaying());
 
-        AssertSucceeded (hr, L"the state loads");
-        Assert::IsTrue  (rig.file == original, L"the file has the disk from before the write");
-        Assert::IsFalse (rig.shell->GetDebugger().GetHistory().IsBehindLive(), L"and the machine is live");
+        AssertSucceeded (rig.shell->LoadMachineStateBytes (state, error, changes), L"LoadMachineStateBytes");
+        Assert::IsTrue  (rig.file == newest, L"the file has the newest write");
+    }
+
+
+    //  The ways the save before a step back can fail to write the disk's file.
+    //  Each is reported once, with no question, and the step back goes ahead. At
+    //  live the newest version is in the file, in a new file, or on the disk.
+    TEST_METHOD (GoingBehindLive_AFailedSaveIsReportedOnce)
+    {
+        struct
+        {
+            const wchar_t  * label;
+            bool             isFull;
+            bool             isChanged;
+            bool             isLost;
+            bool             isReadOnly;
+            int              notices;
+            int              reports;
+        } kCases[] =
+        {
+            { L"disk full",                   true,  false, false, false, 1, 0 },
+            { L"changed file",                false, true,  false, false, 0, 1 },
+            { L"changed file with no copy",   true,  true,  false, false, 1, 0 },
+            { L"lost file",                   false, false, true,  false, 0, 1 },
+            { L"read-only file",              false, false, false, true,  0, 1 },
+            { L"read-only file with no copy", true,  false, false, true,  1, 0 },
+        };
+
+        for (const auto & test : kCases)
+        {
+            ScopedNoticeCapture  notices;
+            IdentityRig          rig;
+            std::vector<Byte>    newest;
+            uint64_t             start   = StartHistory (rig);
+            ShellHistory       & history = rig.shell->GetDebugger().GetHistory();
+            bool                 isKept  = test.isFull;
+
+
+
+            rig.WriteOneBit();
+            AssertSucceeded  (rig.GetImage()->Serialize (newest), test.label);
+            RunFrames (rig);
+
+            rig.isFull               = test.isFull;
+            rig.identity.recorded    = !test.isLost;
+            rig.identity.stamp.sizeBytes = test.isChanged ? 2 : 1;
+
+            if (test.isReadOnly)
+            {
+                rig.GetStore().SetFileWriteProtect (6, 0, true, false);
+            }
+
+            history.RunCommand (ReverseCommand::Seek, start);
+            Assert::IsTrue   (history.IsBehindLive(), test.label);
+            Assert::AreEqual (test.notices, ScopedNoticeCapture::s_count, test.label);
+            Assert::AreEqual (0, rig.reports, test.label);
+            Assert::AreEqual (isKept ? 1 : 0, rig.GetStore().GetFlusher().CountUnsavedAtLeave(), test.label);
+
+            history.RunCommand (ReverseCommand::GoLive, 0);
+            history.RunCommand (ReverseCommand::StepBack, 0);
+            history.RunCommand (ReverseCommand::GoLive, 0);
+            Assert::IsFalse  (history.IsBehindLive(), test.label);
+            Assert::AreEqual (test.notices, ScopedNoticeCapture::s_count, test.label);
+            Assert::AreEqual (test.reports, rig.reports, test.label);
+            Assert::AreEqual (0, rig.asked, test.label);
+            Assert::AreEqual (isKept, rig.GetImage()->IsDirty(), test.label);
+
+            rig.isFull = false;
+            AssertSucceeded  (rig.GetStore().GetFlusher().FlushAll(), test.label);
+            Assert::IsFalse  (rig.GetImage()->IsDirty(), test.label);
+            Assert::AreEqual ((size_t) 1, rig.saved.size(), test.label);
+            Assert::IsTrue   (rig.saved.begin()->second == newest, test.label);
+            Assert::AreEqual (test.isChanged || test.isLost || test.isReadOnly, rig.saved.begin()->first != kShellDiskPath, test.label);
+        }
+    }
+
+
+    //  With the newest write in no file, a state load behind live is declined
+    //  and changes nothing. At live, once the disk can be saved, it is.
+    TEST_METHOD (BehindLive_AFailedSaveDeclinesAStateLoad)
+    {
+        ScopedNoticeCapture             notices;
+        ShellRig                        rig;
+        std::vector<Byte>               original = rig.file;
+        std::vector<Byte>               newest;
+        std::vector<Byte>               state;
+        MachineStateError               error;
+        std::vector<MachineCardChange>  changes;
+        uint64_t                        start    = 0;
+        ShellHistory                  & history  = rig.shell->GetDebugger().GetHistory();
+
+
+
+        AssertSucceeded (MachineStateFile::Build (rig.shell->GetMachine(), state, error), L"Build");
+
+        start = StartHistory (rig);
+        rig.WriteOneBit();
+        AssertSucceeded (rig.GetImage()->Serialize (newest), L"Serialize");
+        RunFrames (rig);
+
+        rig.writeResult = HRESULT_FROM_WIN32 (ERROR_DISK_FULL);
+        history.RunCommand (ReverseCommand::Seek, start);
+        rig.writeResult = S_OK;
+
+        AssertFailed     (rig.shell->LoadMachineStateBytes (state, error, changes), L"the load is declined");
+        Assert::AreEqual (std::string ("\"shell.nib\" has changes that couldn't be saved, so nothing was loaded."), error.detail);
+        Assert::IsTrue   (history.IsBehindLive());
+        Assert::IsTrue   (rig.file == original, L"and writes nothing");
+
+        history.RunCommand (ReverseCommand::GoLive, 0);
+        AssertSucceeded  (rig.shell->LoadMachineStateBytes (state, error, changes), L"the load at live");
+        Assert::IsTrue   (rig.file == newest, L"saves the disk first");
+        Assert::AreEqual (1, ScopedNoticeCapture::s_count);
+    }
+
+
+    //  The wait for the save runs out, and the machine moves before the file
+    //  work runs. The file, or the new file when another program changed it,
+    //  gets the bytes from live, and the report comes at live.
+    TEST_METHOD (GoingBehindLive_ASaveInFlightWritesTheLiveVersion)
+    {
+        for (bool isChanged : { false, true })
+        {
+            ScopedNoticeCapture  notices;
+            StuckQueue           queue;
+            IdentityRig          rig;
+            std::vector<Byte>    newest;
+            uint64_t             start   = StartHistory (rig);
+            ShellHistory       & history = rig.shell->GetDebugger().GetHistory();
+
+
+
+            rig.GetStore().SetIoQueue (&queue);
+            rig.WriteOneBit();
+            AssertSucceeded  (rig.GetImage()->Serialize (newest));
+            RunFrames (rig);
+            rig.identity.stamp.sizeBytes = isChanged ? 2 : 1;
+
+            queue.isStuck = true;
+            history.RunCommand (ReverseCommand::Seek, start);
+            Assert::IsTrue   (history.IsBehindLive());
+            Assert::IsTrue   (rig.saved.empty(), L"the save is in flight");
+            Assert::AreEqual (1, rig.GetStore().GetFlusher().CountUnsavedAtLeave());
+
+            queue.isStuck = false;
+            queue.RunAll();
+            Assert::AreEqual ((size_t) 1, rig.saved.size());
+            Assert::IsTrue   (rig.saved.begin()->second == newest, L"with the live version");
+            Assert::AreEqual (0, rig.GetStore().GetFlusher().CountUnsavedAtLeave());
+            Assert::AreEqual (0, rig.reports);
+
+            history.RunCommand (ReverseCommand::GoLive, 0);
+            AssertSucceeded  (rig.GetStore().GetFlusher().FlushAll());
+            Assert::AreEqual ((size_t) 1, rig.saved.size());
+            Assert::IsTrue   (rig.saved.begin()->second == newest);
+            Assert::AreEqual (isChanged ? 1 : 0, rig.reports);
+            Assert::AreEqual (0, rig.asked);
+
+            rig.GetStore().SetIoQueue (nullptr);
+        }
+    }
+
+
+    //  A second write while the spindown's save is in flight. The save queued
+    //  for it does not write the disk from behind live, a state load is
+    //  declined, and the write is saved at live.
+    TEST_METHOD (GoingBehindLive_ASaveQueuedBehindAnotherWritesNothing)
+    {
+        ScopedNoticeCapture             notices;
+        StuckQueue                      queue;
+        ShellRig                        rig;
+        std::vector<Byte>               first;
+        std::vector<Byte>               newest;
+        std::vector<Byte>               state;
+        MachineStateError               error;
+        std::vector<MachineCardChange>  changes;
+        uint64_t                        start   = 0;
+        ShellHistory                  & history = rig.shell->GetDebugger().GetHistory();
+
+
+
+        AssertSucceeded  (MachineStateFile::Build (rig.shell->GetMachine(), state, error), L"Build");
+        rig.GetStore().SetIoQueue (&queue);
+
+        start = StartHistory (rig);
+        rig.WriteOneBit();
+        AssertSucceeded  (rig.GetImage()->Serialize (first), L"the first write");
+        rig.GetStore().GetFlusher().SaveAllUnlessHeld();
+
+        rig.GetImage()->WriteBit (0, 8, (uint8_t) (rig.GetImage()->ReadBit (0, 8) ^ 1));
+        AssertSucceeded  (rig.GetImage()->Serialize (newest), L"the second write");
+        RunFrames (rig);
+
+        queue.isStuck = true;
+        history.RunCommand (ReverseCommand::Seek, start);
+        queue.isStuck = false;
+        queue.RunAll();
+
+        Assert::AreEqual ((size_t) 1, rig.writes.size());
+        Assert::IsTrue   (rig.file == first);
+        AssertFailed     (rig.shell->LoadMachineStateBytes (state, error, changes), L"the load is declined");
+
+        history.RunCommand (ReverseCommand::GoLive, 0);
+        Assert::IsTrue   (rig.GetImage()->IsDirty());
+        AssertSucceeded  (rig.GetStore().GetFlusher().FlushAll(), L"FlushAll at live");
+        Assert::IsTrue   (rig.file == newest);
+
+        rig.GetStore().SetIoQueue (nullptr);
+    }
+
+
+    //  A reverse command posted for a debugger client is marked as one, and the
+    //  user's isn't.
+    TEST_METHOD (GoingBehindLive_AClientsCommandIsMarked)
+    {
+        std::mutex         lock;
+        std::vector<bool>  marks;
+        ShellRig           rig;
+        CpuManager       & cpu     = rig.shell->GetCpuManager();
+        ShellHistory     & history = rig.shell->GetDebugger().GetHistory();
+        auto               count   = [&]
+        {
+            std::lock_guard<std::mutex>  guard (lock);
+
+            return marks.size();
+        };
+
+
+
+        AssertSucceeded (cpu.Start (nullptr, [&] (const EmulatorCommand & cmd)
+        {
+            std::lock_guard<std::mutex>  guard (lock);
+
+            marks.push_back (cmd.isUnattended);
+        }, nullptr, nullptr), L"Start");
+
+        history.PostCommand (ReverseCommand::StepBack, 0, true);
+        history.PostCommand (ReverseCommand::StepBack);
+
+        while (count() < 2)
+        {
+            std::this_thread::yield();
+        }
+
+        cpu.Stop();
+        Assert::IsTrue (marks == std::vector<bool> { true, false });
+    }
+
+
+    //  A debugger client's step back whose save fails puts its notice in an
+    //  infobar, and the user's step back opens a dialog.
+    TEST_METHOD (GoingBehindLive_AClientsStepBackOpensNoDialog)
+    {
+        for (bool isUnattended : { true, false })
+        {
+            ScopedRouteCapture  routes;
+            ShellRig            rig;
+            EmulatorCommand     command;
+
+
+
+            ScopedRouteCapture::s_shell = rig.shell.get();
+            StartHistory (rig);
+            rig.writeResult = HRESULT_FROM_WIN32 (ERROR_DISK_FULL);
+            rig.WriteOneBit();
+
+            command.id           = IDM_DEBUG_REVERSE;
+            command.isUnattended = isUnattended;
+            command.call         = [] (IDebugCommandTarget & debug) { debug.RunReverseCommand (ReverseCommand::StepBack, 0); };
+            rig.shell->DispatchCpuCommand (command);
+
+            Assert::IsTrue (rig.shell->GetDebugger().GetHistory().IsBehindLive());
+            Assert::IsTrue (ScopedRouteCapture::s_isInfobar == std::vector<bool> { isUnattended });
+
+            rig.writeResult = S_OK;
+        }
     }
 
 
@@ -1899,6 +2229,66 @@ private:
 
         rig.shell->DispatchCpuCommand (command);
     }
+
+
+    //  A queue whose work does not run in a wait while it is stuck.
+    struct StuckQueue : public DeferredDiskIoQueue
+    {
+        bool     isStuck = false;
+
+        HRESULT  WaitUntil (const std::function<bool()> & isDone, DWORD timeoutMs) override
+        {
+            return isStuck ? HRESULT_FROM_WIN32 (ERROR_TIMEOUT) : DeferredDiskIoQueue::WaitUntil (isDone, timeoutMs);
+        }
+    };
+
+
+    //  A rig whose disk's file has an identity. Every file written is in
+    //  `saved`, and each question and report is counted.
+    struct IdentitySink
+    {
+        std::map<std::string, std::vector<Byte>>  saved;
+        ImageIdentity                             identity;
+        bool                                      isFull  = false;
+        int                                       asked   = 0;
+        int                                       reports = 0;
+    };
+
+
+    struct IdentityRig : public IdentitySink, public ShellRig
+    {
+        IdentityRig()
+        {
+            identity.recorded        = true;
+            identity.stamp.sizeBytes = 1;
+
+            GetStore().SetRescueSink       ([] (const std::string &, std::string &) { return false; });
+            GetStore().SetAskSink          ([this] (int, int, const ChangePrompt &) { asked++; return true; });
+            GetStore().SetChangeReportSink ([this] (int, int, const ChangePrompt &) { reports++; });
+            GetStore().SetIdentityReader   ([this] (const std::string & path)
+            {
+                ImageIdentity  copied;
+
+
+
+                copied.recorded        = saved.contains (path);
+                copied.stamp.sizeBytes = 3;
+
+                return (path == kShellDiskPath) ? identity : copied;
+            });
+            GetStore().SetFlushSink ([this] (const std::string & path, const std::vector<Byte> & bytes)
+            {
+                if (!isFull)
+                {
+                    saved[path] = bytes;
+                }
+
+                return isFull ? HRESULT_FROM_WIN32 (ERROR_DISK_FULL) : S_OK;
+            });
+
+            AssertSucceeded (GetStore().MountRestored (6, 0, kShellDiskPath, DiskFormat::Nib, file, identity, false), L"MountRestored");
+        }
+    };
 
 
     //  The WM_CLOSE an exit posts to the absent window.

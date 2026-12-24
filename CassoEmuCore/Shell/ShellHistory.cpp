@@ -177,7 +177,7 @@ Error:
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-bool ShellHistory::TryRequest (ReverseCommand command, uint64_t argument)
+bool ShellHistory::TryRequest (ReverseCommand command, uint64_t argument, bool isUnattended)
 {
     bool  isRecording = IsRecording();
 
@@ -187,7 +187,7 @@ bool ShellHistory::TryRequest (ReverseCommand command, uint64_t argument)
     {
         m_isLandingReplyDue.store (command == ReverseCommand::Seek || command == ReverseCommand::SeekCycle ||
                                    command == ReverseCommand::SeekBack || command == ReverseCommand::GoLive, std::memory_order_release);
-        PostCommand (command, argument);
+        PostCommand (command, argument, isUnattended);
     }
 
     return isRecording;
@@ -478,7 +478,8 @@ void ShellHistory::GoLiveForDeploy (uint64_t serial)
 
 void ShellHistory::PostCommand (
     ReverseCommand  command,
-    uint64_t        argument)
+    uint64_t        argument,
+    bool            isUnattended)
 {
     if (m_commandsPosted.fetch_add (1, memory_order_acq_rel) == 0 && !m_isExiting.load (memory_order_acquire))
     {
@@ -495,7 +496,7 @@ void ShellHistory::PostCommand (
         }
 
         m_commandsPosted.fetch_sub (1, memory_order_acq_rel);
-    });
+    }, isUnattended);
 }
 
 

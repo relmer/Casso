@@ -298,18 +298,19 @@ HRESULT EmulatorShell::LoadMachineStateBytes (
         CHR (hr);
     }
 
-    //  After the checks: behind live the save writes the disks as they were
-    //  at this point in history, and a declined load must not put that over a
-    //  later write in a disk's file. Ahead of the switch to another machine
-    //  and of the history's stop, so a load declined for a disk that could
-    //  not be saved changes neither.
+    //  Behind live this writes nothing: the disks' files have the guest's
+    //  newest writes, or the load is declined. Ahead of the switch to another
+    //  machine and of the history's stop, so a load declined for a disk that
+    //  could not be saved changes neither.
     hr = MachineStateFile::SaveDisksFirst (m_machine, outError);
     CHR (hr);
 
-    //  The load goes ahead, so the history after this point is dropped.
+    //  The load goes ahead, so the history after this point is dropped. It
+    //  replaces the disks, so their files get no older version from here.
     if (m_debugger->GetHistory().IsBehindLive())
     {
         m_debugger->DivergeHistory();
+        m_machine.GetDiskStore().GetFlusher().NotePastVersions();
     }
 
     // The switch saves the outgoing machine's automatic state as any switch

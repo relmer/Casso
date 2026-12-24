@@ -74,6 +74,51 @@ public:
     }
 
 
+    //  A step back out and a reverse continue search history for where they
+    //  stop. The guest's writes are saved before the machine goes behind live.
+    TEST_METHOD (ASearchBackThroughHistorySavesTheDiskFirst)
+    {
+        struct NeverStops : public IReverseStopTest
+        {
+            bool  ShouldStopBefore (MachineHost &, Word) override { return false; }
+            bool  TakePendingStop  () override                    { return false; }
+        };
+
+        for (bool isStepOut : { true, false })
+        {
+            TestMachine        machine    ("Apple2e");
+            ReverseController  controller (machine);
+            FlushLog           log;
+            NeverStops         stopTest;
+            ReverseResult      result;
+            HRESULT            hr         = S_OK;
+            std::vector<Byte>  newest;
+
+
+
+            PrepareRigLoop (machine, log);
+
+            hr = controller.Start (MakeSettings());
+            AssertSucceeded (hr, L"Start");
+
+            machine.GetRunner().RunCycles (s_kDiskAfterCycles);
+
+            hr = machine.GetDiskStore().GetImage (6, 0)->Serialize (newest);
+            AssertSucceeded (hr, L"Serialize at the live position");
+
+            Assert::IsTrue (machine.GetDiskStore().GetImage (6, 0)->IsDirty(), L"the guest wrote to the disk");
+            Assert::AreEqual<size_t> (0, log.count, L"and nothing was saved");
+
+            hr = isStepOut ? controller.GetStepper().StepBackOut (result) : controller.GetSeeker().ReverseContinue (stopTest, result);
+            AssertSucceeded (hr, L"the search");
+
+            Assert::IsTrue (controller.GetSpan().IsInHistory(), L"the machine is behind live");
+            Assert::AreEqual<size_t> (1, log.count, L"one save");
+            Assert::IsTrue (newest == log.last, L"of the disk as it was at live");
+        }
+    }
+
+
     //  Behind live, the guest's writes are machine state a step forward can
     //  change again, so an automatic flush leaves the file alone.
     TEST_METHOD (FlushingBehindLiveLeavesTheFileAlone)
@@ -94,10 +139,10 @@ public:
 
         machine.GetRunner().RunCycles (s_kDiskWarmupCycles);
 
-        liveCount = log.count;
-
         hr = controller.GetSeeker().SeekToPosition (controller.GetSeeker().GetOldestPosition(), result);
         AssertSucceeded (hr, L"SeekToPosition back to the start");
+
+        liveCount = log.count;
 
         Assert::IsTrue (controller.GetSpan().IsInHistory(), L"the machine is behind live");
 
@@ -247,6 +292,7 @@ public:
         size_t             liveCount  = 0;
         size_t             keyframe   = 0;
         bool               isSaved    = false;
+        bool               isUnsaved  = false;
         bool               isFound    = false;
 
 
@@ -275,8 +321,13 @@ public:
         hr = controller.GetSeeker().SeekToPosition (controller.GetSeeker().GetOldestPosition(), result);
         AssertSucceeded (hr, L"SeekToPosition back to the start");
 
-        hr = controller.GetSeeker().SeekToPosition (liveEnd, result);
+        hr = controller.GetSeeker().SeekToPosition (liveEnd - 1, result);
         AssertSucceeded (hr, L"SeekToPosition forward past the reset");
+
+        isUnsaved = machine.GetDiskStore().GetImage (6, 0)->IsDirty();
+
+        hr = controller.GetSeeker().SeekToPosition (liveEnd, result);
+        AssertSucceeded (hr, L"SeekToPosition to the live end");
 
         isFound = controller.GetKeyframes().GetArena().TryFindByPosition (liveEnd, keyframe);
 
@@ -284,7 +335,7 @@ public:
         Assert::AreEqual<size_t>   (1, liveCount, L"the live reset wrote once, through the store");
         Assert::IsTrue             (isSaved, L"and the live disk has nothing left unsaved");
         Assert::AreEqual<size_t>   (liveCount, log.count, L"the replayed reset wrote nothing through the store");
-        Assert::IsTrue             (machine.GetDiskStore().GetImage (6, 0)->IsDirty(), L"nor around it: the replayed writes are still unsaved");
+        Assert::IsTrue             (isUnsaved, L"nor around it: the replayed writes are unsaved behind live");
         Assert::IsTrue             (result.outcome == ReverseOutcome::Moved, L"the replay matched every keyframe");
         Assert::AreEqual<uint64_t> (liveEnd, machine.GetRunner().GetPosition(), L"back at the live end");
         Assert::AreEqual<uint64_t> (checksum, ReverseSessionRig::Checksum (machine), L"with the whole machine as it was there");
@@ -669,10 +720,11 @@ public:
 
         liveEnd   = machine.GetRunner().GetPosition();
         checksum  = ReverseSessionRig::Checksum (machine);
-        liveCount = log.count;
 
         hr = controller.GetSeeker().SeekToPosition (empty, result);
         AssertSucceeded (hr, L"SeekToPosition to the empty drive");
+
+        liveCount = log.count;
 
         Assert::IsFalse (machine.GetDiskStore().IsMounted (6, 0), L"the drive is empty there");
 
@@ -690,7 +742,8 @@ public:
 
     //  A step from the past marks the disk store as replaying until the
     //  machine is live again. Quitting there stops recording first, and the
-    //  last flush on the way out must still write the disk.
+    //  last flush on the way out writes the disk as it is there, after the
+    //  save on the way into history.
     TEST_METHOD (QuittingAfterAStepFromThePastWritesTheDisk)
     {
         TestMachine        machine    ("Apple2e");
@@ -716,7 +769,7 @@ public:
         hr = machine.GetDiskStore().GetFlusher().FlushAllForShutdown();
         AssertSucceeded (hr, L"FlushAllForShutdown");
 
-        Assert::AreEqual<size_t> (1, log.count, L"the last flush wrote the disk");
+        Assert::AreEqual<size_t> (2, log.count, L"the last flush wrote the disk");
         Assert::IsTrue (held == log.last, L"as it stood where recording stopped");
     }
 
@@ -765,7 +818,7 @@ public:
         hr = machine.GetDiskStore().GetFlusher().FlushAll();
         AssertSucceeded (hr, L"FlushAll, as the switch saves the disks");
 
-        Assert::AreEqual<size_t> (1, log.count, L"the switch wrote the disk");
+        Assert::AreEqual<size_t> (2, log.count, L"the seek and then the switch wrote the disk");
         Assert::IsTrue (held == log.last, L"as it stood where recording stopped");
 
         hr = machine.GetDiskStore().Mount (ReverseSessionRig::kDiskSlot, ReverseSessionRig::kDiskDrive, "C:\\work\\history.nib");
@@ -786,7 +839,7 @@ public:
         hr = machine.GetDiskStore().GetFlusher().FlushAllUnlessHeld();
         AssertSucceeded (hr, L"FlushAllUnlessHeld on the new machine");
 
-        Assert::AreEqual<size_t> (2, log.count, L"the automatic flush wrote the disk");
+        Assert::AreEqual<size_t> (3, log.count, L"the automatic flush wrote the disk");
     }
 
 
@@ -1137,7 +1190,7 @@ public:
         Assert::IsTrue  (isBlocking.load(),                     L"the slow command ran");
         Assert::IsTrue  (outcome == LiveReturnOutcome::TimedOut, L"the return to live missed its deadline");
         AssertSucceeded (hr, L"DeploySave::Flush");
-        Assert::AreEqual<size_t> (1, log.count,                  L"the flush wrote the disk once");
+        Assert::AreEqual<size_t> (2, log.count,                  L"the seek and then the flush wrote the disk");
         Assert::IsTrue  (afterStep == log.last,                  L"as it was after the step from the past");
         Assert::IsTrue  (result.wasBehindLive,                   L"behind live when held");
         Assert::IsTrue  (result.wasReplaying,                    L"with the replay flag set");

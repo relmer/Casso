@@ -3,6 +3,8 @@
 #include "Debugger/Reverse/ReverseController.h"
 #include "Debugger/Reverse/IHistoryObserver.h"
 #include "Debugger/Reverse/InputJournal.h"
+#include "Devices/Disk/DiskImageStore.h"
+#include "Devices/Disk/Store/DiskFlusher.h"
 #include "Shell/MachineHost.h"
 
 
@@ -101,6 +103,7 @@ HRESULT ReverseController::Start (const ReverseSettings & settings)
 
     m_machine.GetDiskStore().SetFlushHold      (false);
     m_machine.GetDiskStore().SetMediaRetention (true);
+    m_machine.GetDiskStore().GetFlusher().ReturnToLive();
 
     m_span.Start();
 
@@ -185,6 +188,12 @@ void ReverseController::Stop()
 
         m_machine.GetDiskStore().SetFlushHold      (false);
         m_machine.GetDiskStore().SetReplaying      (false);
+
+        if (m_span.IsInHistory())
+        {
+            m_machine.GetDiskStore().GetFlusher().ReturnToLive();
+        }
+
         m_machine.GetDiskStore().SetMediaRetention (false);
 
         m_machine.GetStorage().StopImageHistory();

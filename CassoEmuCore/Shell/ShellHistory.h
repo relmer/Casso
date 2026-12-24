@@ -74,9 +74,11 @@ public:
     //  or requested by the session, which returns false while recording is
     //  off. A SEEK or LIVE typed at the console has its landing reported
     //  there. The update installer's return to live runs on the CPU thread.
-    void            PostCommand        (ReverseCommand command, uint64_t argument = 0);
+    //  An unattended command is a debugger client's, whose failed disk save opens
+    //  no dialog.
+    void            PostCommand        (ReverseCommand command, uint64_t argument = 0, bool isUnattended = false);
     void            RunCommand         (ReverseCommand command, uint64_t argument);
-    bool            TryRequest         (ReverseCommand command, uint64_t argument);
+    bool            TryRequest         (ReverseCommand command, uint64_t argument, bool isUnattended = false);
     void            GoLiveForDeploy    (uint64_t serial);
     void            SetStopTest        (IReverseStopTest * stopTest) { m_reverseStopTest = stopTest; }
 

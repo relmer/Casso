@@ -65,10 +65,10 @@ struct ReverseSettings
 //  OnMachineEdited: in the past at once, and while live once, before the next
 //  instruction or reverse command, however many edits came first.
 //
-//  While the machine is behind live, the disk store holds the automatic
-//  flushes (the motor stopping, a reset, a power cycle), so the image files
-//  are written only on an eject, a machine switch, exit or a commit, each
-//  with the disks as they stand at the current position. Live, the
+//  The disks are saved just before the machine goes behind live. There, the
+//  automatic flushes (the motor stopping, a reset, a power cycle) are off, so
+//  the image files are written only on an eject, a machine switch, exit or a
+//  commit, each with the disks as they are at the current position. Live, the
 //  automatic flushes write as they do without history.
 //
 //  The step commands work on positions; the scanline and frame steps and the

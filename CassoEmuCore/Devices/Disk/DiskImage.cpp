@@ -1247,9 +1247,41 @@ void DiskImage::MarkSaved (const vector<Byte> & savedBytes)
         m_insertedBytes = move (m_rawSourceBytes);
     }
 
-    m_rawSourceBytes = savedBytes;
+    m_rawSourceBytes  = savedBytes;
+    m_isSourceCurrent = true;
 
     ClearDirty();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ClearDirtyIfSaved
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DiskImage::ClearDirtyIfSaved()
+{
+    HRESULT       hr = S_OK;
+    vector<Byte>  bytes;
+
+
+
+    BAIL_OUT_IF (!m_dirty || !m_isSourceCurrent, S_OK);
+
+    hr = Serialize (bytes);
+    BAIL_OUT_IF (FAILED (hr), S_OK);
+
+    if (bytes == m_rawSourceBytes)
+    {
+        ClearDirty();
+    }
+
+Error:
+    return;
 }
 
 
@@ -1494,7 +1526,8 @@ void DiskImage::LoadFromBytes (DiskFormat fmt, const vector<Byte> & raw, const s
     m_slotKind.assign   (m_slotKind.size(), TrackKind::Bits);
     m_fluxTracks.assign (m_fluxTracks.size(), FluxTrack());
     m_guestWriteCounts.assign (m_guestWriteCounts.size(), 0);
-    m_saveCount = 0;
+    m_saveCount       = 0;
+    m_isSourceCurrent = true;
     InitWholeTrackMap();
     RenewIdentity();
 
@@ -1658,6 +1691,7 @@ void DiskImage::Eject()
     InitWholeTrackMap();
     RenewIdentity();
     m_saveCount           = 0;
+    m_isSourceCurrent     = true;
     m_isTwoImg            = false;
     m_loaded              = false;
     m_dirty               = false;

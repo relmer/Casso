@@ -1653,7 +1653,7 @@ void ShellDebugger::AttachDebugger (std::unique_ptr<DebuggerController> controll
 
     m_debugController->GetSession().SetReverseRequester ([this] (ReverseCommand command, uint64_t argument)
     {
-        return m_history.TryRequest (command, argument);
+        return m_history.TryRequest (command, argument, IsRunningClientLine());
     });
 
     //  Loading replaces the machine, so both go to the CPU thread as the

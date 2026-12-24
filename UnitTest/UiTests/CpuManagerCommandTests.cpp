@@ -82,10 +82,12 @@ public:
 
         cpu.PostCommand (IDM_DISK_EJECT1, "", true);
         cpu.PostCommand (IDM_DISK_EJECT1);
-        WaitFor ([&] { return commands.load() == 2; });
+        cpu.PostCommand (IDM_DEBUG_REVERSE, [] (IDebugCommandTarget &) {}, true);
+        cpu.PostCommand (IDM_DEBUG_REVERSE, [] (IDebugCommandTarget &) {});
+        WaitFor ([&] { return commands.load() == 4; });
         cpu.Stop();
 
-        Assert::IsTrue (marks == std::vector<bool> { true, false });
+        Assert::IsTrue (marks == std::vector<bool> { true, false, true, false });
     }
 
 

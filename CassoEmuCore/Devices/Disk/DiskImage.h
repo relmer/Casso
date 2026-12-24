@@ -202,6 +202,14 @@ public:
     //  tracks from the file as it was at mount.
     void             MarkSaved           (const vector<Byte> & savedBytes);
 
+    //  A save wrote an earlier or later version of the disk than the image has,
+    //  so GetSourceBytes isn't the file until the next MarkSaved.
+    void             SetSourceOutdated   () { m_isSourceCurrent = false; }
+
+    //  Makes a dirty image clean when it serializes to the file's bytes, as
+    //  after reverse execution went back past a saved write and returned.
+    void             ClearDirtyIfSaved   ();
+
     //  Nibbles the guest loaded into the write latch over each record since
     //  the disk was inserted or reloaded; a save leaves them.
     void             CountGuestWrite     (int slot);
@@ -444,6 +452,7 @@ private:
     bool                           m_sourceCrcMismatch    = false;
     bool                           m_isTwoImg             = false;
     vector<Byte>                   m_rawSourceBytes;
+    bool                           m_isSourceCurrent      = true;
 
     //  Set by the first save after the disk is inserted or reloaded. Without
     //  a value, m_rawSourceBytes has the bytes as inserted.

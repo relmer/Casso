@@ -508,19 +508,14 @@ HRESULT MachineStateFile::SaveDisksFirst (
     MachineHost        & machine,
     MachineStateError  & outError)
 {
-    HRESULT           hr          = S_OK;
-    HRESULT           hrSave      = S_OK;
-    DiskImageStore  & store       = machine.GetDiskStore();
-    bool              areAllSaved = false;
+    HRESULT           hr    = S_OK;
+    DiskImageStore  & store = machine.GetDiskStore();
     std::string       unsaved;
 
 
 
-    hrSave = store.GetFlusher().FlushAllForReplace (unsaved);
-    IGNORE_RETURN_VALUE (hrSave, S_OK);
-
-    areAllSaved = store.GetFlusher().AreAllWritesSaved();
-    CBRFEx (areAllSaved, STG_E_CANTSAVE, outError = MakeUnsavedError (unsaved, store.GetFlusher().GetMemoryOnly (unsaved)));
+    hr = store.GetFlusher().FlushAllForReplace (unsaved);
+    CHRF (hr, outError = MakeUnsavedError (unsaved, store.GetFlusher().GetMemoryOnly (unsaved)));
 
 Error:
     return hr;
