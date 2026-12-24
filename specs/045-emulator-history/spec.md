@@ -59,6 +59,10 @@ This feature adds history to the emulator window, makes it non-destructive (a ch
 
 - Q: Which of 035's warnings that history is discarded appear in 045? -> A: Before a machine switch, the warning appears only when the automatic state isn't saved, since a switch otherwise saves history with it. The rule is the same for a switch from Settings and from the status bar. Picking the running machine in the status bar does nothing. Before a state file loads, the warning always appears when there is history, as in 035: most state files have history, which replaces the current history.
 
+### Session 2026-12-23
+
+- Q: After "Keep your current version" for a hard disk, 3.5-inch disk or 5.25-inch disk, which file does the machine have at its next start without the saved state? -> A: "Save the new file for keep your current version." The machine's settings get the new file the disk was saved to, in place of the changed one. A disk that isn't in the settings, such as a 3.5-inch disk inserted from the menu, doesn't change them.
+
 ## User Scenarios & Testing *(mandatory)*
 
 All stories ship together in one merge. Priorities order the work; they do not mark a releasable subset.
@@ -169,7 +173,7 @@ A developer rewinds in the emulator window, opens the debugger and finds the sam
 - The rewind key pressed while a modal dialog is open: ignored, as other emulator keys are.
 - A disk image file changed outside Casso while history has versions of it: the existing "Disk modified outside Casso" prompt runs at once while the machine is live, and is deferred until the machine is live while it is behind live (FR-021a), so inserting the changed disk always happens live and forks nothing.
 - History saved in an earlier session whose disks no longer match the files at launch: the stretch captured with other disks is drawn past a gap mark and can be viewed and replayed. A change made in that stretch is ignored with a notice instead of forking, so no fork can write a disk version from before the file changed outside Casso.
-- A resume when another program changed the file of a hard disk or 3.5-inch disk in the state: the prompt has two choices, to go on with the state's disk or to use the changed file, and history goes on after either one. From before the choice, history has the state's disk. **Update 2026-12-23**: 035 starts history again after either one (R-010). A state saved after the choice has the history from before it too, with the disk that is no longer in the drive.
+- A resume when another program changed the file of a hard disk or 3.5-inch disk in the state: the prompt has two choices, to go on with the state's disk or to use the changed file, and history goes on after either one. From before the choice, history has the state's disk. **Update 2026-12-23**: 035 starts history again after either one (R-010). A state saved after the choice has the history from before it too, with the disk that is no longer in the drive. After "Keep your current version", the machine's settings have the disk's new file, and a saved history loads into a machine started with it.
 - Exit while behind live: the disks are written at the live end of the active branch, and the next launch returns to the position on screen, paused.
 - The Uthernet II in use (a socket or connection open): history is on. What the network sends the card is stored in history and replayed, and a replay sends nothing to the network. A change behind live forks there, and the host connections are brought back in step: each one that matches a socket open at that point stays open, and what the host sent after the point goes to the guest again.
 - A machine switch: the outgoing machine's history is saved with its automatic state; the incoming machine's saved history is loaded. When the automatic state isn't saved because its setting is off or because of `--saved-state`, history is lost, and the switch machine warning appears first.
