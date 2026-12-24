@@ -516,13 +516,13 @@ public:
     {
         DiskLossBench::RunRows (
         {
-            { L"insert",                    kWoz, { ChangeFile, ProtectImage, Tick, Insert },                  kOutside, 1, RowMark::ProtectClean },
-            { L"keep",                      kWoz, { ChangeFile, ProtectImage, Tick, Keep },                    kGuest,   1, RowMark::ProtectClean },
+            { L"insert",                    kWoz, { ChangeFile, ProtectImage, Tick, Insert },                  kOutside, 1 },
+            { L"keep",                      kWoz, { ChangeFile, ProtectImage, Tick, Keep },                    kGuest,   1 },
             { L"a write first",             kWoz, { FluxWrite, ChangeFile, ProtectImage, Tick },               kGuest,   1 },
             { L"a stated reload",           kWoz, { ChangeFile, StateReload, ProtectImage, Tick },             kOutside, 0 },
             { L"a write, a stated reload",  kWoz, { FluxWrite, ChangeFile, StateReload, ProtectImage, Tick },  kOutside, 0 },
             { L"a question open",           kWoz, { ChangeFile, Settle, ProtectImage, Insert },                kOutside, 1 },
-            { L"file gone",                 kWoz, { DeleteFile, ProtectImage, Tick, SaveAs },                  kGuest,   1, RowMark::ProtectClean },
+            { L"file gone",                 kWoz, { DeleteFile, ProtectImage, Tick, SaveAs },                  kGuest,   1 },
         });
     }
 

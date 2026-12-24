@@ -2656,14 +2656,22 @@ void DiskFlusher::SetImageWriteProtect (int slot, int drive, bool writeProtected
 
         SaveBeforeProtect (entry, [this, slot, drive, imageId, path, isTwoImg, writeProtected, done] (HRESULT hrSave)
         {
+            const Entry  * saved = m_bays.FindBay (slot, drive, imageId);
+
+
+
             if (FAILED (hrSave))
             {
                 done (hrSave);
             }
             else
             {
+                //  The save can move the bay onto a copy.
                 DeferSaves (imageId);
-                PatchWriteProtectFlag (slot, drive, imageId, path, isTwoImg, writeProtected, done);
+                PatchWriteProtectFlag (slot, drive, imageId,
+                                       (saved != nullptr) ? saved->path : path,
+                                       (saved != nullptr) ? saved->image->IsTwoImg() : isTwoImg,
+                                       writeProtected, done);
             }
         });
     }
@@ -2694,7 +2702,8 @@ Error:
 //  A FILE ANOTHER PROGRAM CHANGED IS NOT PATCHED. The job compares the file
 //  with the bay's identity first, as a save does; patching it would write
 //  over the change with the flag set, and moving the identity to the patched
-//  file would hide the change from the reload, which picks it up instead.
+//  file would hide the change from the reload, which picks it up instead. The
+//  change is noted here, since the watcher can have missed it.
 //
 //  A guest write during the job is not in the file, and a protected disk is
 //  never saved. The change starts over, with a save.
@@ -2764,6 +2773,16 @@ void DiskFlusher::PatchWriteProtectFlag (int slot, int drive, uint64_t imageId, 
         if (FAILED (job->hr) && !job->isChanged)
         {
             EhmNotifyUser (DiskStoreMessages::FormatFlushLossMessage (path, job->hr).c_str());
+        }
+        else if (job->isChanged && entry != nullptr)
+        {
+            //  A stated intent can be in the inbox.
+            m_inbox.Drain (m_bays);
+
+            if (!entry->sharedState.GetPending().seen)
+            {
+                entry->sharedState.NoteChange (0, ExternalChangeIntent::Unstated);
+            }
         }
         else if (SUCCEEDED (job->hr) && entry != nullptr)
         {
