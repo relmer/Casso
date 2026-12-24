@@ -15,6 +15,7 @@
 #include "Devices/Disk/MountDiagnosis.h"
 #include "Devices/Disk/MountedImageState.h"
 #include "Devices/Disk/Store/DiskFileOps.h"
+#include "Devices/Disk/Store/DiskStoreMessages.h"
 #include "Devices/Floppy35/Apple2cPlusDiskPort.h"
 #include "Devices/Floppy35/Apple2cSmartPort.h"
 #include "Devices/Floppy35/Apple35ControllerCard.h"
@@ -1068,12 +1069,48 @@ void MachineStorage::ReturnFloppies35ToFiles()
 
 HRESULT MachineStorage::SaveImageAs (bool isHardDisk, int slot, int drive, const std::string & path, std::wstring & outError)
 {
-    HRESULT             hr    = S_OK;
-    ISavedImageDrive  * found = FindImageDrive (isHardDisk, slot, drive);
+    HRESULT  hr           = S_OK;
+    bool     isBehindLive = m_diskStore.GetFlusher().IsBehindLive();
+
+
+
+    if (isBehindLive)
+    {
+        outError = DiskStoreMessages::FormatBehindLiveSaveMessage();
+    }
+
+    CBREx (!isBehindLive, HRESULT_FROM_WIN32 (ERROR_BUSY));
+
+    hr = SaveImageAtExit (isHardDisk, slot, drive, path, outError);
+    CHR (hr);
+
+Error:
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  MachineStorage::SaveImageAtExit
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT MachineStorage::SaveImageAtExit (bool isHardDisk, int slot, int drive, const std::string & path, std::wstring & outError)
+{
+    HRESULT             hr       = S_OK;
+    ISavedImageDrive  * found    = FindImageDrive (isHardDisk, slot, drive);
+    bool                isBehind = m_diskStore.GetFlusher().IsBehindLive();
+    bool                isOlder  = false;
 
 
 
     CBREx (found != nullptr, HRESULT_FROM_WIN32 (ERROR_NOT_FOUND));
+
+    isOlder = isBehind && MountedImageState::IsSamePath (found->GetImagePath(), path);
+    CBREx (!isOlder, HRESULT_FROM_WIN32 (ERROR_BUSY));
 
     hr = found->SaveToFile (GetBlockMediaFileIo(), path, outError);
     CHR (hr);

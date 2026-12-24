@@ -303,7 +303,7 @@ void ShellDisks::SaveUnsavedImagesAtExit (const std::vector<MachineStorage::Unsa
             }
 
             path    = TextEncoding::WideToUtf8 (chosen);
-            hr      = m_shell.m_machine.GetStorage().SaveImageAs (image.isHardDisk, image.slot, image.drive, path, error);
+            hr      = m_shell.m_machine.GetStorage().SaveImageAtExit (image.isHardDisk, image.slot, image.drive, path, error);
             isSaved = SUCCEEDED (hr);
 
             if (!isSaved)
