@@ -39,8 +39,68 @@ public:
     TEST_METHOD (GoingOnAfterAnInsertWritesThe35InchDisk)           { CheckGoingOnAfterAnInsert (Drive::Floppy35);  }
     TEST_METHOD (GoingOnAfterAnInsertWritesTheWozDisk)              { CheckGoingOnAfterAnInsert (Drive::Woz35);     }
 
+    TEST_METHOD (A525InchDiskEjectedInThePastIsSavedAsItIsThere)    { CheckEject (Drive::Floppy525); }
+    TEST_METHOD (A35InchDiskEjectedInThePastIsSavedAsItIsThere)     { CheckEject (Drive::Floppy35);  }
+    TEST_METHOD (AWozDiskEjectedInThePastIsSavedAsItIsThere)        { CheckEject (Drive::Woz35);     }
+
+    TEST_METHOD (A525InchDiskEjectedBetweenWritesHasTheFirstOne)    { CheckEjectBetweenWrites (Drive::Floppy525); }
+    TEST_METHOD (A35InchDiskEjectedBetweenWritesHasTheFirstOne)     { CheckEjectBetweenWrites (Drive::Floppy35);  }
+    TEST_METHOD (AWozDiskEjectedBetweenWritesHasTheFirstOne)        { CheckEjectBetweenWrites (Drive::Woz35);     }
+
 
 private:
+
+    //  The machine goes on from before a write that the file has.
+    static void CheckEject (Drive kind)
+    {
+        Rig       rig      (kind);
+        uint64_t  position = 0;
+
+
+
+        rig.Run();
+        position = rig.GetPosition();
+        rig.Run();
+
+        rig.Write (kWrittenMark);
+        rig.Run();
+        Assert::AreEqual (kWrittenMark, rig.ReadFile (rig.GetPath (0)), L"the write is in the file");
+
+        rig.Seek (position);
+        rig.GoOn();
+        rig.Eject();
+
+        Assert::AreEqual (kFirstMark, rig.ReadFile (rig.GetPath (0)));
+    }
+
+
+    //  The file has both writes. The machine goes on from between them.
+    static void CheckEjectBetweenWrites (Drive kind)
+    {
+        Rig       rig      (kind);
+        uint64_t  position = 0;
+
+
+
+        rig.Run();
+        rig.Write (kWrittenMark);
+        rig.Run();
+        position = rig.GetPosition();
+        rig.Run();
+
+        rig.Write (kSecondMark);
+        rig.Run();
+        Assert::AreEqual (kSecondMark, rig.ReadFile (rig.GetPath (0)), L"the second write is in the file");
+
+        rig.Seek (position);
+        Assert::AreEqual (kWrittenMark, rig.ReadDisk(), L"the disk has the first write");
+
+        rig.GoOn();
+        rig.Eject();
+
+        Assert::AreEqual (kWrittenMark, rig.ReadFile (rig.GetPath (0)));
+    }
+
 
     //  The first disk is written, and its file has the write. The second disk
     //  is in the drive at live. The state is loaded where the first one is in
