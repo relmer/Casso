@@ -150,9 +150,10 @@ Error:
 
 HRESULT Sony35Drive::Eject()
 {
-    HRESULT      hr   = S_OK;
-    std::string  path = GetImagePath();
-    std::string  newPath;
+    HRESULT          hr     = S_OK;
+    std::string      path   = GetImagePath();
+    std::string      newPath;
+    ImageMoveReason  reason = ImageMoveReason::FileChanged;
 
 
 
@@ -160,7 +161,7 @@ HRESULT Sony35Drive::Eject()
 
     if (m_fileIo != nullptr)
     {
-        hr = FlushOrSaveBeside (*m_fileIo, ImageFlush::Whole, newPath);
+        hr = FlushOrSaveBeside (*m_fileIo, ImageFlush::Whole, newPath, reason);
         CHR (hr);
     }
 
@@ -169,7 +170,7 @@ HRESULT Sony35Drive::Eject()
 
     if (!newPath.empty() && m_onMove)
     {
-        m_onMove (path, newPath, false);
+        m_onMove (path, newPath, reason, false);
     }
 
 Error:
@@ -223,6 +224,10 @@ HRESULT Sony35Drive::RemoveDisk()
     if (isRetained && isInMemory)
     {
         entry.disk = std::move (m_disk);
+    }
+    else if (IsFlushHeld())
+    {
+        m_disk->Release();
     }
     else
     {
@@ -349,7 +354,7 @@ Error:
 //  that the drive then has.
 //
 //  A disk that is in memory since its file changed or didn't open stays there:
-//  the user picks where it goes.
+//  the user picks where it goes. One from KeepInMemory stays there too.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -363,6 +368,13 @@ HRESULT Sony35Drive::ReturnToFile (IDiskFileIo & fileIo, std::string & outNewPat
     outNewPath.clear();
 
     BAIL_OUT_IF (!HasDisk() || !m_disk->IsInMemory(), S_OK);
+
+    if (m_keptIds.contains (m_mediaId))
+    {
+        SetUnsaved (m_mediaId != m_unsavedId || m_hasNewWrites, ImageMoveReason::TemporaryMachine);
+        BAIL_OUT_IF (true, S_OK);
+    }
+
     BAIL_OUT_IF (m_mediaId == m_offFileId, S_OK);
 
     isCurrent = m_fileVersions->IsCurrent (fileIo, GetImagePath(), m_fileVersion);
@@ -375,7 +387,7 @@ HRESULT Sony35Drive::ReturnToFile (IDiskFileIo & fileIo, std::string & outNewPat
 
     if (FAILED (hr))
     {
-        SetUnsaved (true);
+        SetUnsaved (true, GetReasonInMemory (hr));
     }
 
     CHR (hr);
@@ -474,8 +486,9 @@ Error:
 //  A drive that had a disk has one, and one that was empty is empty. A disk
 //  whose file changed has the saved number in m_offFileId too, so it stays in
 //  memory until the user answers the prompt, and in m_unsavedId, so it is
-//  saved before it is ejected. Each saved disk is read before anything is
-//  replaced, and nothing changes on a failure.
+//  saved before it is ejected. So does a disk from KeepInMemory, in m_keptIds.
+//  Each saved disk is read before anything is replaced, and nothing changes on
+//  a failure.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -516,6 +529,7 @@ HRESULT Sony35Drive::RestoreHistory (uint64_t firstId, const SavedImageHistory::
 
     m_offFileId   = (m_offFileId == m_mediaId) ? saved.mediaId : kNoMediaId;
     m_unsavedId   = (m_unsavedId == m_mediaId) ? saved.mediaId : kNoMediaId;
+    m_keptIds     = m_keptIds.contains (m_mediaId) ? std::set<uint64_t> { saved.mediaId } : std::set<uint64_t>();
     m_mediaId     = saved.mediaId;
     m_nextMediaId = std::max (m_nextMediaId, last + 1);
 
@@ -588,7 +602,7 @@ HRESULT Sony35Drive::Flush()
 
     if (!newPath.empty() && m_onMove)
     {
-        m_onMove (path, newPath, true);
+        m_onMove (path, newPath, ImageMoveReason::FileChanged, true);
     }
 
 Error:
@@ -607,15 +621,19 @@ Error:
 
 HRESULT Sony35Drive::PutTracks()
 {
-    HRESULT  hr       = S_OK;
-    bool     canFlush = !m_canFlush || m_canFlush();
+    HRESULT  hr     = S_OK;
+    bool     isHeld = IsFlushHeld();
 
 
 
     m_hasNewWrites = m_hasNewWrites || (!m_dirty.empty() && m_mediaId == m_unsavedId);
 
-    hr          = m_disk->Flush (m_tracks, m_dirty, canFlush);
-    m_hasFailed = FAILED (hr) && hr != HRESULT_FROM_WIN32 (ERROR_FILE_INVALID);
+    hr = m_disk->Flush (m_tracks, m_dirty, isHeld);
+
+    if (!isHeld)
+    {
+        m_hasFailed = FAILED (hr) && hr != HRESULT_FROM_WIN32 (ERROR_FILE_INVALID);
+    }
 
     return hr;
 }
@@ -633,10 +651,12 @@ HRESULT Sony35Drive::PutTracks()
 bool Sony35Drive::IsFlushedToNewFile (ImageFlush flush) const
 {
     bool  isUnsaved = HasDisk() && m_disk->IsInMemory() && m_mediaId == m_unsavedId;
+    bool  isWhole   = flush == ImageFlush::Whole && !m_keptIds.contains (m_mediaId);
+    bool  hasNew    = (flush == ImageFlush::Whole || flush == ImageFlush::Writes) && m_hasNewWrites;
 
 
 
-    return isUnsaved && (flush == ImageFlush::Whole || (flush == ImageFlush::Writes && m_hasNewWrites));
+    return isUnsaved && (isWhole || hasNew);
 }
 
 
@@ -649,10 +669,11 @@ bool Sony35Drive::IsFlushedToNewFile (ImageFlush flush) const
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void Sony35Drive::SetUnsaved (bool hasNewWrites)
+void Sony35Drive::SetUnsaved (bool hasNewWrites, ImageMoveReason reason)
 {
     m_unsavedId    = m_mediaId;
     m_hasNewWrites = hasNewWrites;
+    m_reason       = reason;
 }
 
 

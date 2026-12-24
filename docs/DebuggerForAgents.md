@@ -225,7 +225,10 @@ ignored, and `close` doesn't wait on a prompt. `insert_disk` and `eject_disk`
 work as usual. The guest's writes go to the disk image files, as on the saved
 machine. The saved machine's hard disks and 3.5-inch disks aren't in the copy,
 so two Cassos don't write to one hard disk file: their drives are empty unless
-`disk1` is an image for one of them. A settings change that rebuilds the machine
+`disk1` is an image for one of them. A state loaded in the copy has its hard
+disks and 3.5-inch disks only in memory, and their files aren't opened. One that
+the guest writes to is saved to a new file when it is ejected, and
+`unsaved_disks` applies to it when Casso closes. A settings change that rebuilds the machine
 builds the copy again, not the saved machine. `launch` fails with the reason,
 without starting Casso, when the machine is unknown, an image doesn't exist or
 can't go in the machine, or a ROM is missing.

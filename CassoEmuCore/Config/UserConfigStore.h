@@ -4,6 +4,7 @@
 
 #include "Config/IFileSystem.h"
 #include "Config/GlobalUserPrefs.h"
+#include "Config/TemporaryPrefs.h"
 
 #include "Core/JsonValue.h"
 #include "Core/MachineCards.h"
@@ -129,7 +130,8 @@ public:
     // While the running machine's config has isTemporary, every write of
     // UserPrefs.json returns S_OK without writing. When a saved machine
     // replaces a temporary one, the settings of every other machine go back to
-    // what they were before it.
+    // what they were before it, and later writes don't include a global
+    // preference changed only while the temporary one ran.
     void         SetRunningMachine    (const MachineConfig & config);
     std::wstring GetUserPrefsFilePath () const;
 
@@ -326,6 +328,8 @@ private:
     HRESULT      SaveCombinedJson    (const GlobalUserPrefs * prefs,
                                       IFileSystem           & fs,
                                       const std::string     * omitMachine) const;
+    HRESULT      SaveWithGlobalPrefs (IFileSystem           & fs,
+                                      const std::string     * omitMachine) const;
     HRESULT      BuildCombinedJson   (const GlobalUserPrefs * prefs,
                                       IFileSystem           & fs,
                                       const std::string     * omitMachine,
@@ -369,6 +373,8 @@ private:
     // Each machine's settings from before a change made while the running
     // machine is temporary; nullopt for a machine with none in memory.
     mutable std::map<std::string, std::optional<JsonValue>>  m_beforeTemporary;
+
+    mutable TemporaryPrefs                      m_temporaryPrefs;
 
     std::function<time_t ()>                    m_timestamp;
 };

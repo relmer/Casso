@@ -2,6 +2,7 @@
 
 #include "Core/TextEncoding.h"
 #include "Debugger/ExitRequest.h"
+#include "Debugger/Reverse/DivergenceGate.h"
 #include "Debugger/Reverse/ReverseHost.h"
 #include "Devices/BlockDevice/BlockDeviceMedia.h"
 #include "Devices/BlockDevice/ScsiHardDisk.h"
@@ -376,6 +377,58 @@ namespace RewoundDiskFileTests
         }
 
 
+        //  A command from the menus, with the fork that is queued ahead of it.
+        static void RunFromTheMenus (Rig & rig, WORD id, const std::vector<Byte> & state)
+        {
+            std::string                                payload = (id == IDM_MACHINE_POWERCYCLE) ? EmulatorShell::kDiscardHistoryPayload : "";
+            std::vector<MachineStorage::UnsavedImage>  unsaved;
+
+
+
+            if (DivergenceGate::IsCutFirst (id, payload))
+            {
+                rig.Dispatch (IDM_DEBUG_DIVERGE, std::string());
+            }
+
+            switch (id)
+            {
+                case IDM_FILE_LOAD_STATE:  LoadAsACommand  (rig, state);                                              break;
+                case IDM_FILE_OPEN:        AssertSucceeded (rig.shell->SaveBeforeSwitch (true), L"SaveBeforeSwitch"); break;
+                default:                   rig.Dispatch    (id, payload);                                             break;
+            }
+
+            AssertSucceeded (rig.shell->GetMachine().GetStorage().FlushImages (ImageFlush::File, unsaved), L"FlushImages");
+            AssertSucceeded (rig.GetStore().GetFlusher().FlushAll(), L"FlushAll");
+        }
+
+
+        //  A state load, a machine switch, and a power cycle that discards the
+        //  history.
+        static void AssertAMenuCommandSavesTheLiveDisk (Drive kind)
+        {
+            for (WORD id : { IDM_FILE_LOAD_STATE, IDM_FILE_OPEN, IDM_MACHINE_POWERCYCLE })
+            {
+                for (bool isSaved : { true, false })
+                {
+                    Rig                rig     (kind, kOldMark);
+                    Session            session;
+                    std::vector<Byte>  state;
+                    std::wstring       message = std::format (L"command {}, {}", id, isSaved ? L"in the file before" : L"not in the file before");
+
+
+
+                    rig.Run (1);
+                    state = BuildState (rig, false);
+
+                    WriteTwice      (rig, isSaved, session);
+                    Rewind          (rig, session);
+                    RunFromTheMenus (rig, id, state);
+
+                    Assert::AreEqual (kSecondWrite, rig.ReadFile (rig.GetPath()), message.c_str());
+                }
+            }
+        }
+
         //  The state is of the live end, and the disk goes on its file.
         static void AssertALoadOfTheLiveStateHasTheWrite (Drive kind)
         {
@@ -631,6 +684,30 @@ namespace RewoundDiskFileTests
         TEST_METHOD (ABadReplayLeavesAMatching525InchDiskOnItsFile)
         {
             AssertABadReplayWritesADiskThatMatches (Drive::Floppy525);
+        }
+
+
+        TEST_METHOD (AMenuCommandBehindLiveSavesTheLiveHardDisk)
+        {
+            AssertAMenuCommandSavesTheLiveDisk (Drive::HardDisk);
+        }
+
+
+        TEST_METHOD (AMenuCommandBehindLiveSavesTheLive35InchDisk)
+        {
+            AssertAMenuCommandSavesTheLiveDisk (Drive::Floppy35);
+        }
+
+
+        TEST_METHOD (AMenuCommandBehindLiveSavesTheLiveWozDisk)
+        {
+            AssertAMenuCommandSavesTheLiveDisk (Drive::Woz35);
+        }
+
+
+        TEST_METHOD (AMenuCommandBehindLiveSavesTheLive525InchDisk)
+        {
+            AssertAMenuCommandSavesTheLiveDisk (Drive::Floppy525);
         }
 
 

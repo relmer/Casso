@@ -41,7 +41,7 @@ public:
     DiskImage          * GetWozImage      () override       { return &m_image; }
 
     void     ReadTrack     (int track, int side, std::vector<Byte> & outBits) override;
-    HRESULT  Flush         (const Tracks & tracks, std::set<int> & dirty, bool isFileWritten) override;
+    HRESULT  Flush         (const Tracks & tracks, std::set<int> & dirty, bool isHeld = false) override;
     HRESULT  Detach        () override { return S_OK; }
     void     Release       () override {}
     HRESULT  SaveState     (StateWriter & writer) const override;
@@ -65,9 +65,6 @@ public:
 private:
     static bool  IsSameTracks (const DiskImage & a, const DiskImage & b);
 
-    //  Whether the disk's tracks are the file's, as last read or written.
-    bool         IsSameAsFile () const;
-
     //  The file's size and time, for HasChangedOnHost, after a read or write.
     void         NoteStamp    ();
 
@@ -83,7 +80,6 @@ private:
     FileStamp                                   m_stamp;
     ImageIdentity                               m_savedIdentity;   // the file's at the save, for a disk from a state
     bool                                        m_hasUnwrittenTracks = false;
-    bool                                        m_isFromState        = false;    // a state was loaded since the last flush to the file
     bool                                        m_isProtected        = false;
     int                                         m_sides              = 2;
 };

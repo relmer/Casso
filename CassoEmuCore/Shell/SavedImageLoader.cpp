@@ -5,6 +5,7 @@
 
 #include "Devices/Disk/IDiskFileIo.h"
 #include "Devices/Disk/ISavedImageDrive.h"
+#include "Devices/Disk/MountedImageState.h"
 #include "Devices/Disk/PackedImage.h"
 #include "Shell/MachineStorage.h"
 
@@ -169,7 +170,15 @@ HRESULT SavedImageLoader::Mount()
 
 
 
-    m_storage.VisitImageDrives ([] (ISavedImageDrive & drive, bool, int, int) { drive.BeginRestore(); });
+    m_storage.VisitImageDrives ([this] (ISavedImageDrive & drive, bool, int, int)
+    {
+        if (drive.HasImage() && !drive.IsInMemory())
+        {
+            m_filesBefore.push_back (drive.GetImagePath());
+        }
+
+        drive.BeginRestore();
+    });
 
     for (size_t i = 0; i < m_images.size(); i++)
     {
@@ -224,11 +233,45 @@ void SavedImageLoader::Finish (std::vector<RestoredImage> & outRestored)
         restored.drive      = m_images[i].drive;
         restored.path       = m_images[i].path;
 
-        ReturnToFile (m_storage, *m_drives[i], m_images[i].hasUnflushedWrites, restored);
+        if (IsKeptInMemory (restored.path))
+        {
+            m_drives[i]->KeepInMemory (m_storage.GetBlockMediaFileIo());
+            restored.isInMemory = true;
+        }
+        else
+        {
+            ReturnToFile (m_storage, *m_drives[i], m_images[i].hasUnflushedWrites, restored);
+        }
+
         outRestored.push_back (std::move (restored));
     }
 
     m_storage.MatchHardDiskImages();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SavedImageLoader::IsKeptInMemory
+//
+//  A temporary machine doesn't open a file that only the state has, so it
+//  can't write to a disk that another Casso has in a drive.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool SavedImageLoader::IsKeptInMemory (const std::string & path) const
+{
+    bool  wasInDrive = std::any_of (m_filesBefore.begin(), m_filesBefore.end(), [&path] (const std::string & before)
+    {
+        return MountedImageState::IsSamePath (before, path);
+    });
+
+
+
+    return m_storage.IsTemporary() && !wasInDrive;
 }
 
 

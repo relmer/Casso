@@ -152,6 +152,9 @@ public:
     //  didn't open. That was reported, and the user picks where it goes.
     bool     IsUnsaved       () const { return m_isUnsaved; }
 
+    //  Whether KeepInMemory was called for the media in the drive.
+    bool     IsKeptInMemory  () const { return m_isUnsaved && m_reason == ImageMoveReason::TemporaryMachine; }
+
     //  The same for media that MountReplayCopy made, whose path isn't
     //  reserved. When it fails, the path isn't either.
     HRESULT  ReturnCopyToFile (IDiskFileIo & fileIo);
@@ -170,13 +173,9 @@ public:
 
     //  Writes the changed blocks to the file. Fails, writing nothing, when
     //  the file changed on the host since it was attached or last flushed.
-    //  Behind live, the blocks are from earlier in history than the file's,
-    //  and are pending until the machine is live.
     HRESULT  Flush   () override;
 
-    //  Whether Flush may write the file. The drive has it, whichever media it
-    //  has.
-    void     SetFlushCheck (std::function<bool ()> canFlush) { m_canFlush = std::move (canFlush); }
+    void     SetFlushHold (std::shared_ptr<const bool> isHeld) override { m_isFlushHeld = std::move (isHeld); }
 
     bool                       IsAttached        () const { return m_source != nullptr; }
 
@@ -238,8 +237,9 @@ public:
     void                 CommitRestore     () override;
     HRESULT              MountSaved        (const SavedImage & saved, std::shared_ptr<const std::vector<Byte>> content) override;
     HRESULT              ReturnSavedToFile (IDiskFileIo & fileIo, const WriteProtectInfo & hostProtect, bool hasUnflushedWrites) override;
+    void                 KeepInMemory      (IDiskFileIo & fileIo) override;
     HRESULT              SaveBesideFile    (IDiskFileIo & fileIo, std::string & outNewPath) override;
-    HRESULT              FlushOrSaveBeside (IDiskFileIo & fileIo, ImageFlush flush, std::string & outNewPath) override;
+    HRESULT              FlushOrSaveBeside (IDiskFileIo & fileIo, ImageFlush flush, std::string & outNewPath, ImageMoveReason & outReason) override;
     HRESULT              MoveToMemory      (IDiskFileIo & fileIo) override;
 
     static bool  IsPathAttached (const IDiskFileIo & fileIo, const std::string & path);
@@ -334,7 +334,7 @@ private:
 
     //  Whether the media is in memory with contents that `flush` saves to a
     //  new file.
-    bool     IsFlushedToNewFile (ImageFlush flush) const { return m_isUnsaved && (flush == ImageFlush::Whole || (flush == ImageFlush::Writes && m_hasNewWrites)); }
+    bool     IsFlushedToNewFile (ImageFlush flush) const;
 
     //  Trades media with another drive's.
     void     Swap      (BlockDeviceMedia & other);
@@ -384,18 +384,19 @@ private:
         bool                                isUnsaved    = false;
         bool                                hasNewWrites = false;
         bool                                isEarlier    = false;
+        ImageMoveReason                     reason       = ImageMoveReason::FileChanged;
         IBlockSource::WrittenBlocks         written;   // until CommitRetain, for UndoRetain
         WriteHistory                        history;
         ImageIdentity                       fileIdentity;
         std::shared_ptr<const PackedImage>  packed;
     };
 
+    bool  IsFlushHeld () const { return m_isFlushHeld != nullptr && *m_isFlushHeld; }
+
     std::vector<RetainedMedia>        m_retained;
 
     static HRESULT  SaveRetained    (RetainedMedia & kept, std::span<const uint64_t> ids, SavedImageHistory::RetainedDisk & outSaved);
     static HRESULT  RestoreRetained (uint64_t firstId, const SavedImageHistory::RetainedDisk & saved, RetainedMedia & outKept);
-
-    static HRESULT  FlushRetained   (const RetainedMedia & kept);
 
     //  Releases the retained media in none of the keyframes with `ids`.
     void            ReleaseUnused   (std::span<const uint64_t> ids);
@@ -423,11 +424,15 @@ private:
     bool                              m_isUnsaved      = false;
     bool                              m_hasNewWrites   = false;
 
-    //  A keyframe loaded the media's blocks, and the machine hasn't been live since.
+    //  A keyframe loaded the media's blocks, and the machine hasn't been live
+    //  since. Its file can have newer ones.
     bool                              m_isEarlier      = false;
 
+    //  While m_isUnsaved, why the media is in memory.
+    ImageMoveReason                   m_reason         = ImageMoveReason::FileChanged;
+
     bool                              m_hasFlushFailed = false;
-    std::function<bool ()>            m_canFlush;
+    std::shared_ptr<const bool>       m_isFlushHeld;
 
     WriteHistory                      m_history;
     bool                              m_isWholeInKeyframes = false;

@@ -67,9 +67,10 @@ bool HistoryDivergence::IsBehindLiveForUi()
 //
 //  HistoryDivergence::AllowCommand
 //
-//  The command queue's gate, on the posting thread. A command that changes
-//  the machine, posted from the UI thread while the machine is behind live,
-//  has a fork queued ahead of it, with no question. Every command goes ahead.
+//  The command queue's gate, called on the posting thread. A command that
+//  changes the machine, posted from the UI thread while the machine is behind
+//  live, has a fork queued ahead of it, with no question, unless the command
+//  saves the disks as they are at live. Every command goes ahead.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -82,14 +83,12 @@ bool HistoryDivergence::AllowCommand (
 
 
 
-    UNREFERENCED_PARAMETER (payload);
-
     if (!isUiThread || id == IDM_DEBUG_DIVERGE)
     {
         return true;
     }
 
-    verdict = DivergenceGate::Judge (IsBehindLiveForUi(), DivergenceGate::IsStateChangingCommand (id));
+    verdict = DivergenceGate::Judge (IsBehindLiveForUi(), DivergenceGate::IsCutFirst (id, payload));
 
     // Queued ahead of the command, so history forks before it runs.
     if (verdict == DivergenceVerdict::Fork)

@@ -245,7 +245,7 @@ HRESULT Sony35Drive::ReturnSavedToFile (IDiskFileIo & fileIo, const WriteProtect
     m_offFileId = m_mediaId;
     m_fileIo    = &fileIo;
 
-    SetUnsaved (hasUnflushedWrites);
+    SetUnsaved (hasUnflushedWrites, ImageMoveReason::FileChanged);
 
     hr = PutTracks();
     CHR (hr);
@@ -259,7 +259,42 @@ HRESULT Sony35Drive::ReturnSavedToFile (IDiskFileIo & fileIo, const WriteProtect
     m_fileVersion = m_fileVersions->Open (fileIo, GetImagePath());
 
 Error:
+    m_reason = FAILED (hr) ? GetReasonInMemory (hr) : m_reason;
+
     return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Sony35Drive::KeepInMemory
+//
+//  The tracks that weren't flushed at the save go to the disk in memory first,
+//  so only a later write by the guest is a new one. A track that fails is
+//  put on the disk by the next flush.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void Sony35Drive::KeepInMemory (IDiskFileIo & fileIo)
+{
+    HRESULT  hr = S_OK;
+
+
+
+    if (HasDisk())
+    {
+        hr = PutTracks();
+        IGNORE_RETURN_VALUE (hr, S_OK);
+
+        m_fileIo    = &fileIo;
+        m_offFileId = m_mediaId;
+
+        m_keptIds.insert (m_mediaId);
+        SetUnsaved (false, ImageMoveReason::TemporaryMachine);
+    }
 }
 
 
@@ -379,6 +414,7 @@ HRESULT Sony35Drive::SaveToFile (IDiskFileIo & fileIo, const std::string & path,
     }
 
     ClearUnsaved();
+    m_keptIds.erase (m_mediaId);
 
     m_offFileId   = kNoMediaId;
     m_fileIo      = &fileIo;
@@ -398,7 +434,7 @@ Error:
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-HRESULT Sony35Drive::FlushOrSaveBeside (IDiskFileIo & fileIo, ImageFlush flush, std::string & outNewPath)
+HRESULT Sony35Drive::FlushOrSaveBeside (IDiskFileIo & fileIo, ImageFlush flush, std::string & outNewPath, ImageMoveReason & outReason)
 {
     HRESULT  hr        = S_OK;
     bool     isNewFile = false;
@@ -409,8 +445,13 @@ HRESULT Sony35Drive::FlushOrSaveBeside (IDiskFileIo & fileIo, ImageFlush flush, 
 
     BAIL_OUT_IF (!HasDisk(), S_OK);
 
-    hr        = PutTracks();
+    hr = PutTracks();
+    BAIL_OUT_IF (IsFlushHeld(), hr);
+
     isNewFile = (FAILED (hr) && !m_disk->IsInMemory()) || IsFlushedToNewFile (flush);
+    outReason = m_disk->IsInMemory() ? m_reason
+              : m_hasFailed          ? ImageMoveReason::NotWritten
+                                     : ImageMoveReason::FileChanged;
 
     if (flush == ImageFlush::InPlace)
     {
@@ -455,7 +496,7 @@ HRESULT Sony35Drive::MoveToMemory (IDiskFileIo & fileIo)
     m_fileVersions->Close (fileIo, path, true);
     m_offFileId = m_mediaId;
 
-    SetUnsaved (hasWrites);
+    SetUnsaved (hasWrites, ImageMoveReason::FileChanged);
 
     hr = PutTracks();
     CHR (hr);
@@ -482,17 +523,18 @@ Error:
 
 HRESULT Sony35Drive::ReplaceDisk (IDiskFileIo & fileIo, const std::string & path, const WriteProtectInfo & hostProtect, std::wstring & outError)
 {
-    HRESULT      hr         = S_OK;
-    HRESULT      hrSeat     = S_OK;
-    uint64_t     mediaId    = m_mediaId;
-    bool         hasHistory = GetHistoryPosition().has_value();
-    std::string  oldPath    = GetImagePath();
-    std::string  newPath;
-    std::string  movedPath;
+    HRESULT          hr         = S_OK;
+    HRESULT          hrSeat     = S_OK;
+    uint64_t         mediaId    = m_mediaId;
+    bool             hasHistory = GetHistoryPosition().has_value();
+    std::string      oldPath    = GetImagePath();
+    std::string      newPath;
+    std::string      movedPath;
+    ImageMoveReason  reason     = ImageMoveReason::FileChanged;
 
 
 
-    hr = FlushOrSaveBeside (fileIo, ImageFlush::Writes, newPath);
+    hr = FlushOrSaveBeside (fileIo, ImageFlush::Writes, newPath, reason);
     CHRF (hr, outError = ChangePrompt::FormatNotChanged (oldPath));
 
     if (hasHistory)
@@ -528,11 +570,16 @@ HRESULT Sony35Drive::ReplaceDisk (IDiskFileIo & fileIo, const std::string & path
         m_offFileId = kNoMediaId;
     }
 
-    newPath = movedPath.empty() ? newPath : movedPath;
+    //  ReturnToFile makes a new file only for a disk whose file changed.
+    if (!movedPath.empty())
+    {
+        newPath = movedPath;
+        reason  = ImageMoveReason::FileChanged;
+    }
 
     if (!newPath.empty() && m_onMove)
     {
-        m_onMove (oldPath, newPath, FAILED (hr));
+        m_onMove (oldPath, newPath, reason, FAILED (hr));
     }
 
     CHR (hr);

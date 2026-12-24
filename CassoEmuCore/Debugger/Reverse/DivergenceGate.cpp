@@ -56,6 +56,31 @@ bool DivergenceGate::IsStateChangingCommand (WORD id)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  DivergenceGate::IsCutFirst
+//
+//  Not for a state load, a machine switch or a power cycle that discards the
+//  history. Each saves the disks as they are at live, and after a fork the
+//  disks from this point would be the live ones. A state load forks once the
+//  disks are saved.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DivergenceGate::IsCutFirst (WORD id, const std::string & payload)
+{
+    bool  isDiscard = id == IDM_MACHINE_POWERCYCLE && payload.starts_with (kDiscardHistoryPayload);
+    bool  isReplace = id == IDM_FILE_LOAD_STATE || id == IDM_FILE_OPEN;
+
+
+
+    return IsStateChangingCommand (id) && !isDiscard && !isReplace;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  DivergenceGate::Judge
 //
 ////////////////////////////////////////////////////////////////////////////////

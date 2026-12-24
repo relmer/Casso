@@ -430,6 +430,7 @@ void BlockDeviceMedia::MoveToRetained()
     kept.isUnsaved    = m_isUnsaved;
     kept.hasNewWrites = m_hasNewWrites;
     kept.isEarlier    = m_isEarlier;
+    kept.reason       = m_reason;
 
     m_retained.push_back (std::move (kept));
 
@@ -465,7 +466,7 @@ void BlockDeviceMedia::MoveToRetained()
 //
 //  Media that was only in memory was replaced by the user's choice. If the
 //  machine goes on from before the attach, ReturnToFile runs for it, and a
-//  failure is reported again.
+//  failure is reported again. Media from KeepInMemory stays in memory then.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -495,7 +496,7 @@ HRESULT BlockDeviceMedia::CommitRetain()
 
     m_retained.back().source     = std::make_unique<MemoryBlockSource> (std::move (blocks));
     m_retained.back().isInMemory = true;
-    m_retained.back().isUnsaved  = false;
+    m_retained.back().isUnsaved  = m_retained.back().isUnsaved && m_retained.back().reason == ImageMoveReason::TemporaryMachine;
     m_retained.back().written.clear();
 
 Error:
@@ -579,6 +580,7 @@ void BlockDeviceMedia::SeatRetainedAt (size_t index)
         outgoing.isUnsaved    = m_isUnsaved;
         outgoing.hasNewWrites = m_hasNewWrites;
         outgoing.isEarlier    = m_isEarlier;
+        outgoing.reason       = m_reason;
 
         m_retained.push_back (std::move (outgoing));
     }
@@ -593,6 +595,7 @@ void BlockDeviceMedia::SeatRetainedAt (size_t index)
     m_isUnsaved      = seat.isUnsaved;
     m_hasNewWrites   = seat.hasNewWrites;
     m_isEarlier      = seat.isEarlier;
+    m_reason         = seat.reason;
     m_history        = std::move (seat.history);
     m_fileIdentity   = seat.fileIdentity;
     m_packed         = std::move (seat.packed);
@@ -644,12 +647,17 @@ Error:
 //
 //  PruneRetained
 //
+//  The machine is live, so the media in the drive is newest.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 void BlockDeviceMedia::PruneRetained (std::span<const uint64_t> ids)
 {
     ReleaseUnused (ids);
-    PruneHistory  (m_history, ids);
+
+    m_isEarlier = false;
+
+    PruneHistory (m_history, ids);
 }
 
 
@@ -661,7 +669,7 @@ void BlockDeviceMedia::PruneRetained (std::span<const uint64_t> ids)
 //  ReleaseUnused
 //
 //  Media on its file has any pending blocks written before its file is
-//  released.
+//  released, unless a keyframe loaded them: its file has newer ones.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -682,7 +690,7 @@ void BlockDeviceMedia::ReleaseUnused (std::span<const uint64_t> ids)
         }
         else
         {
-            hr = FlushRetained (*kept);
+            hr = kept->isEarlier ? S_OK : kept->source->Flush();
             IGNORE_RETURN_VALUE (hr, S_OK);
 
             released = ChangeClaim (kept->pathKey, false);
@@ -699,32 +707,12 @@ void BlockDeviceMedia::ReleaseUnused (std::span<const uint64_t> ids)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  FlushRetained
-//
-//  Media that left the drive as the machine moved back in history, after a
-//  move to before its newest write, has pending blocks from before that write.
-//  Its file has newer ones, so they aren't written.
-//
-////////////////////////////////////////////////////////////////////////////////
-
-HRESULT BlockDeviceMedia::FlushRetained (const RetainedMedia & kept)
-{
-    return kept.isEarlier ? S_OK : kept.source->Flush();
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
 //  ReleaseRetainedFiles
 //
 //  Media whose blocks can't be read into memory is left on its file. Each
 //  copy of the file's media in memory gets the file's identity as it is
 //  left, so a file this media wrote isn't taken for one another program
-//  changed when a copy returns to it. The machine is live, so the media in
-//  the drive is newest.
+//  changed when a copy returns to it.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -737,8 +725,6 @@ void BlockDeviceMedia::ReleaseRetainedFiles()
 
 
 
-    m_isEarlier = false;
-
     for (RetainedMedia & kept : m_retained)
     {
         if (kept.isInMemory)
@@ -746,7 +732,7 @@ void BlockDeviceMedia::ReleaseRetainedFiles()
             continue;
         }
 
-        hr = FlushRetained (kept);
+        hr = kept.isEarlier ? S_OK : kept.source->Flush();
         IGNORE_RETURN_VALUE (hr, S_OK);
 
         DropStalePacked (kept);
@@ -1556,6 +1542,7 @@ Error:
     {
         m_isUnsaved    = true;
         m_hasNewWrites = true;
+        m_reason       = GetReasonInMemory (hr);
     }
 
     return hr;
@@ -1860,17 +1847,14 @@ Error:
 
 HRESULT BlockDeviceMedia::Flush()
 {
-    HRESULT  hr         = S_OK;
-    HRESULT  hrAgain    = S_OK;
-    bool     isAttached = IsAttached();
-    bool     canFlush   = !m_canFlush || m_canFlush();
+    HRESULT  hr      = S_OK;
+    HRESULT  hrAgain = S_OK;
 
 
 
-    BAIL_OUT_IF (!isAttached || !canFlush, S_OK);
+    BAIL_OUT_IF (IsFlushHeld() || m_source == nullptr, S_OK);
 
-    hr = m_source->Flush();
-
+    hr               = m_source->Flush();
     m_hasFlushFailed = FAILED (hr) && hr != HRESULT_FROM_WIN32 (ERROR_FILE_INVALID);
 
     if (m_hasFlushFailed)
@@ -1878,8 +1862,6 @@ HRESULT BlockDeviceMedia::Flush()
         hrAgain = m_source->RestoreWritten (m_written);
         IGNORE_RETURN_VALUE (hrAgain, S_OK);
     }
-
-    CHR (hr);
 
 Error:
     return hr;
@@ -2329,11 +2311,9 @@ HRESULT BlockDeviceMedia::LoadState (StateReader & reader)
         CHR (hr);
     }
 
-    m_written = std::move (written);
-    m_changes++;
-
-    //  The media is newest again when the machine is live with it.
+    m_written   = std::move (written);
     m_isEarlier = isVersion;
+    m_changes++;
 
     if (isVersion)
     {

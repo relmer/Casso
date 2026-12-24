@@ -23,6 +23,7 @@
 #include "Shell/MachineHost.h"
 #include "Shell/PendingExitChoice.h"
 #include "CommandLineOptions.h"
+#include "Debugger/Reverse/DivergenceGate.h"
 #include "Ui/UiShell.h"
 #include "Ui/UiCommandTypes.h"
 
@@ -316,7 +317,7 @@ public:
     // The power cycle's payload after the power cycle warning, which
     // discards the saved history: the machine's history begins again at the
     // new power-on.
-    static constexpr const char  * kDiscardHistoryPayload = "discardhistory";
+    static constexpr const char  * kDiscardHistoryPayload = DivergenceGate::kDiscardHistoryPayload;
 
     static DialogDefinition  MakeHistoryWarningDialog (HistoryWarning reason, const std::wstring & line, std::shared_ptr<IDialogBodyExtra> timeline = nullptr);
 

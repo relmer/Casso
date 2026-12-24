@@ -69,20 +69,12 @@ MachineStorage::MachineStorage (MachineParts & parts, MachineConfig & config, Di
 //
 //  MachineStorage::~MachineStorage
 //
-//  The drives are destroyed after this and the disk store, and each flushes
-//  its disk.
-//
 //  Out of line, where IDiskFileIo is complete.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 MachineStorage::~MachineStorage()
 {
-    bool  canFlush = m_diskStore.CanWriteFiles();
-
-
-
-    SetFlushChecks ([canFlush] { return canFlush; });
 }
 
 
@@ -329,41 +321,24 @@ Error:
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  MachineStorage::SetFlushChecks
-//
-////////////////////////////////////////////////////////////////////////////////
-
-void MachineStorage::SetFlushChecks (const std::function<bool()> & canFlush)
-{
-    VisitHardDisks  ([&canFlush] (BlockDeviceMedia & media, int, int) { media.SetFlushCheck (canFlush); });
-    VisitFloppies35 ([&canFlush] (Sony35Drive & drive, int, int)      { drive.SetFlushCheck (canFlush); });
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
 //  MachineStorage::InsertStartupFloppies
 //
 //  After every drive is registered, so each address resolves and each drive
-//  gets its history position from the disk store. No drive writes its file
-//  behind live.
+//  gets its history position and its flush flag from the disk store.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void MachineStorage::InsertStartupFloppies()
 {
-    SetFlushChecks ([this] { return m_diskStore.CanWriteFiles(); });
+    VisitImageDrives ([this] (ISavedImageDrive & drive, bool, int, int) { drive.SetFlushHold (m_diskStore.GetFlushHold()); });
 
     VisitFloppies35 ([this] (Sony35Drive & drive, int slot, int index)
     {
         drive.SetPositionSource ([this] { return m_diskStore.IsRetainingMedia() ? std::optional<uint64_t> (m_diskStore.GetPosition()) : std::nullopt; });
         drive.SetFileVersions   (m_floppy35Versions);
-        drive.SetMoveListener   ([this, slot, index] (const std::string & path, const std::string & newPath, bool isInDrive)
+        drive.SetMoveListener   ([this, slot, index] (const std::string & path, const std::string & newPath, ImageMoveReason reason, bool isInDrive)
         {
-            ReportMovedImage (false, slot, index, path, newPath, isInDrive);
+            ReportMovedImage (false, slot, index, path, newPath, reason, isInDrive);
         });
 
         //  A replay of the eject could save the disk, so history takes a
@@ -554,6 +529,7 @@ HRESULT MachineStorage::ChangeHardDisk (int slot, int drive, const std::string &
     std::string              original;
     std::string              previous;
     std::string              newPath;
+    ImageMoveReason          reason      = ImageMoveReason::FileChanged;
     std::wstring             ignored;
 
 
@@ -641,7 +617,7 @@ HRESULT MachineStorage::ChangeHardDisk (int slot, int drive, const std::string &
     //  file first.
     original = media->GetPath();
 
-    hr = media->FlushOrSaveBeside (GetBlockMediaFileIo(), isReload ? ImageFlush::Writes : ImageFlush::Whole, newPath);
+    hr = media->FlushOrSaveBeside (GetBlockMediaFileIo(), isReload ? ImageFlush::Writes : ImageFlush::Whole, newPath, reason);
     CHRF (hr, outError = ChangePrompt::FormatNotChanged (original));
 
     previous = media->GetPath();
@@ -715,7 +691,7 @@ Error:
     if (!newPath.empty())
     {
         MatchHardDiskImages();
-        ReportMovedImage (true, slot, drive, original, newPath, FAILED (hr));
+        ReportMovedImage (true, slot, drive, original, newPath, reason, FAILED (hr));
     }
 
     return hr;
@@ -949,13 +925,19 @@ std::vector<HardDiskPath> MachineStorage::GetHardDiskPaths() const
 //
 //  MachineStorage::MatchImage
 //
-//  An image that didn't open has no media, and its path stays in the port.
+//  An image that didn't open has no media, and its path stays in the port. One
+//  that a temporary machine has only in memory isn't in the port, since a
+//  rebuild of the machine attaches the files in its ports.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void MachineStorage::MatchImage (const BlockDeviceMedia & media, PortConfig & ioPort)
 {
-    if (media.IsAttached() || media.IsEmptyInHistory())
+    if (media.IsKeptInMemory())
+    {
+        ioPort.image.clear();
+    }
+    else if (media.IsAttached() || media.IsEmptyInHistory())
     {
         ioPort.image = media.GetPath();
     }
@@ -999,6 +981,21 @@ void MachineStorage::MatchHardDiskImages()
             }
         }
     }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  MachineStorage::IsTemporary
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool MachineStorage::IsTemporary() const
+{
+    return m_config.isTemporary;
 }
 
 
@@ -1116,7 +1113,7 @@ void MachineStorage::ReturnFloppies35ToFiles()
 
         if (!newPath.empty())
         {
-            ReportMovedImage (false, slot, index, path, newPath, true);
+            ReportMovedImage (false, slot, index, path, newPath, ImageMoveReason::FileChanged, true);
         }
     });
 }
@@ -1217,7 +1214,8 @@ void MachineStorage::ReportFailedEject (int slot, int drive, const std::string &
 //
 //  MachineStorage::ReportMovedImage
 //
-//  A file that is gone is reported as one that didn't open.
+//  A file that is gone is reported as one that didn't open, and is never one
+//  that couldn't be written, since a removed file is a changed one.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -1227,9 +1225,11 @@ void MachineStorage::ReportMovedImage (
     int                  drive,
     const std::string  & path,
     const std::string  & newPath,
+    ImageMoveReason      reason,
     bool                 isInDrive)
 {
     RestoredImage  moved;
+    bool           isChanged = reason == ImageMoveReason::FileChanged && GetBlockMediaFileIo().Exists (path);
 
 
 
@@ -1238,7 +1238,10 @@ void MachineStorage::ReportMovedImage (
     moved.drive      = drive;
     moved.path       = path;
     moved.newPath    = newPath;
-    moved.file       = GetBlockMediaFileIo().Exists (path) ? RestoredImageFile::Changed : RestoredImageFile::Unavailable;
+    moved.file       = isChanged                                   ? RestoredImageFile::Changed
+                     : reason == ImageMoveReason::NotWritten       ? RestoredImageFile::SavedBeside
+                     : reason == ImageMoveReason::TemporaryMachine ? RestoredImageFile::OnlyInMemory
+                                                                   : RestoredImageFile::Unavailable;
     moved.found      = ChangeFound::WhileRunning;
     moved.isInDrive  = isInDrive;
 
@@ -1265,9 +1268,10 @@ HRESULT MachineStorage::FlushImages (ImageFlush flush, std::vector<UnsavedImage>
 
     VisitImageDrives ([this, flush, &hr, &outUnsaved] (ISavedImageDrive & drive, bool isHardDisk, int slot, int index)
     {
-        std::string  path   = drive.GetImagePath();
-        std::string  newPath;
-        HRESULT      hrDisk = drive.FlushOrSaveBeside (GetBlockMediaFileIo(), flush, newPath);
+        std::string      path   = drive.GetImagePath();
+        std::string      newPath;
+        ImageMoveReason  reason = ImageMoveReason::FileChanged;
+        HRESULT          hrDisk = drive.FlushOrSaveBeside (GetBlockMediaFileIo(), flush, newPath, reason);
 
 
 
@@ -1279,7 +1283,7 @@ HRESULT MachineStorage::FlushImages (ImageFlush flush, std::vector<UnsavedImage>
 
         if (!newPath.empty())
         {
-            ReportMovedImage (isHardDisk, slot, index, path, newPath, false);
+            ReportMovedImage (isHardDisk, slot, index, path, newPath, reason, false);
         }
     });
 
@@ -1322,8 +1326,9 @@ void MachineStorage::FlushImagesForClose (bool isCopyAllowed, std::vector<Closin
 
     VisitImageDrives ([this, flush, &outDisks] (ISavedImageDrive & drive, bool isHardDisk, int slot, int index)
     {
-        ClosingImage  disk = { isHardDisk, slot, index, drive.GetImagePath(), std::string() };
-        HRESULT       hr   = drive.FlushOrSaveBeside (GetBlockMediaFileIo(), flush, disk.newPath);
+        ClosingImage     disk   = { isHardDisk, slot, index, drive.GetImagePath(), std::string() };
+        ImageMoveReason  reason = ImageMoveReason::FileChanged;
+        HRESULT          hr     = drive.FlushOrSaveBeside (GetBlockMediaFileIo(), flush, disk.newPath, reason);
 
 
 

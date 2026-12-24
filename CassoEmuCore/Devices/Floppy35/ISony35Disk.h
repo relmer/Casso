@@ -43,9 +43,8 @@ public:
     virtual void     ReadTrack     (int track, int side, std::vector<Byte> & outBits) = 0;
 
     //  Puts the tracks in `dirty` back on the disk, empties `dirty`, and
-    //  writes the disk to its file. With isFileWritten false, the next flush
-    //  writes the file.
-    virtual HRESULT  Flush         (const Tracks & tracks, std::set<int> & dirty, bool isFileWritten) = 0;
+    //  writes the disk to its file, unless isHeld.
+    virtual HRESULT  Flush         (const Tracks & tracks, std::set<int> & dirty, bool isHeld = false) = 0;
 
     //  Releases the disk's file, after a flush. Release writes nothing.
     virtual HRESULT  Detach        () = 0;

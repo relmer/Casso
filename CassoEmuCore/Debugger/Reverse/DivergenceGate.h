@@ -94,8 +94,14 @@ public:
     //  How far, in paddle units, an axis may move before it counts as moved.
     static constexpr int              kAxisTolerance = 16;
 
+    //  The payload of a power cycle that discards the history.
+    static constexpr const char     * kDiscardHistoryPayload = "discardhistory";
+
     //  A command posted to the machine's thread that changes its state.
     static bool               IsStateChangingCommand (WORD id);
+
+    //  Whether history forks at the machine's point before the command runs.
+    static bool               IsCutFirst             (WORD id, const std::string & payload);
 
     //  A command, or a debugger edit: a fork first, behind live only.
     static DivergenceVerdict  Judge                  (bool isBehindLive, bool isStateChange);

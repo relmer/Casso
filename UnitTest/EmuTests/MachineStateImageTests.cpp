@@ -532,6 +532,155 @@ public:
     }
 
 
+    //  Another Casso can have the files in its drives. They aren't opened, and
+    //  a disk the guest writes to is saved to a new file on eject and at exit.
+    TEST_METHOD (ATemporaryMachineHasAStatesDisksOnlyInMemory)
+    {
+        FakeDiskFileIo                                      io;
+        std::unordered_map<std::string, std::vector<Byte>>  before;
+        std::vector<Byte>                                   bytes;
+        std::vector<RestoredImage>                          restored;
+        std::vector<RestoredImage>                          reports;
+        std::vector<MachineStorage::ClosingImage>           closing;
+        std::vector<MachineStorage::UnsavedImage>           unsaved;
+
+
+
+        AddHardDisk (io, kScsiPath,    kBlocks);
+        AddHardDisk (io, kProFilePath, kBlocks);
+        AddFile     (io, kOldPath, kOldMark);
+        AddWoz      (io, kWozPath, kNewMark);
+
+        {
+            TestMachine  source ("Apple2eEnhanced", TestMachine::Slots::Empty, MakeCardsButSider (true), io);
+
+            WriteMark (source, kScsiSlot, kScsiDrive, 0x11);
+            bytes = Build (source);
+        }
+
+        before = io.files;
+
+        TestMachine  target ("Apple2eEnhanced", TestMachine::Slots::Empty, MakeCardsButSider (false), io);
+
+        target.GetConfig().isTemporary = true;
+        target.GetStorage().SetImageListener ([&reports] (const RestoredImage & image) { reports.push_back (image); });
+
+        AssertSucceeded  (Load (target, bytes, restored), L"Load");
+        Assert::AreEqual ((size_t) 4, restored.size());
+
+        for (const RestoredImage & image : restored)
+        {
+            Assert::IsTrue  (image.file == RestoredImageFile::Same && image.isInMemory);
+            Assert::IsFalse (BlockDeviceMedia::IsPathAttached (io, image.path), L"another drive can have the file");
+        }
+
+        target.GetStorage().ReturnImagesToFiles();
+        target.GetStorage().VisitImageDrives ([] (ISavedImageDrive & drive, bool, int, int) { Assert::IsTrue (!drive.HasImage() || drive.IsInMemory()); });
+
+        Assert::AreEqual<int> (0x11, ReadMark (target, kScsiSlot, kScsiDrive));
+        Assert::AreEqual (kOldMark, Sony35TestDrive::ReadMark (*target.GetStorage().FindFloppy35 (kUniDiskSlot, 0)));
+        Assert::AreEqual (std::string(), FindPort (target, kScsiSlot, kScsiDrive).image, L"a rebuild doesn't attach the file");
+
+        //  The guest wrote nothing, so the state file has all of each disk.
+        target.GetStorage().FlushImagesForClose (false, closing);
+        Assert::IsTrue   (closing.empty());
+
+        WriteMark  (target, kScsiSlot, kScsiDrive, 0x22);
+        WriteTrack (*target.GetStorage().FindFloppy35 (kUniDiskSlot, 0), kWriteMark);
+        Assert::IsTrue   (io.files == before);
+
+        target.GetStorage().FlushImagesForClose (false, closing);
+        Assert::AreEqual ((size_t) 2, closing.size(), L"a close with no new files");
+        Assert::IsTrue   (io.files == before);
+
+        AssertSucceeded  (target.GetStorage().EjectFloppy35 (kUniDiskSlot, 0), L"EjectFloppy35");
+        AssertSucceeded  (target.GetStorage().FlushImages (ImageFlush::Whole, unsaved), L"FlushImages");
+        Assert::AreEqual ((size_t) 2, reports.size());
+
+        for (const RestoredImage & image : reports)
+        {
+            Assert::IsTrue (image.file == RestoredImageFile::OnlyInMemory);
+            Assert::IsTrue (io.files.contains (image.newPath));
+        }
+
+        Assert::AreEqual<int> (0x22, io.files.at (reports[1].newPath)[kMarkBlock * kBlock]);
+
+        for (const auto & [path, content] : before)
+        {
+            Assert::IsTrue (io.files.at (path) == content, L"the state's files");
+        }
+    }
+
+
+    //  The image given at launch is on its file, and a state's other disk is
+    //  only in memory.
+    TEST_METHOD (ATemporaryMachinesLaunchImageStaysOnItsFile)
+    {
+        FakeDiskFileIo              io;
+        std::vector<Byte>           bytes;
+        std::vector<RestoredImage>  restored;
+
+
+
+        AddHardDisk (io, kScsiPath, kBlocks);
+        AddFile     (io, kOldPath, kOldMark);
+
+        {
+            TestMachine  source ("Apple2eEnhanced", TestMachine::Slots::Empty, { MakeScsiCard (kScsiPath), MakeUniDiskCard (kOldPath) }, io);
+
+            bytes = Build (source);
+        }
+
+        TestMachine  target ("Apple2eEnhanced", TestMachine::Slots::Empty, { MakeScsiCard (""), MakeUniDiskCard (kOldPath) }, io);
+
+        target.GetConfig().isTemporary = true;
+
+        AssertSucceeded (Load (target, bytes, restored), L"Load");
+        Assert::IsFalse (target.GetStorage().FindFloppy35 (kUniDiskSlot, 0)->IsInMemory());
+        Assert::IsTrue  (GetDisk (target, kScsiSlot, kScsiDrive).IsInMemory());
+    }
+
+
+    //  Going back in history to before another disk went in the drive.
+    TEST_METHOD (ATemporaryMachinesDiskFromHistoryStaysInMemory)
+    {
+        const std::string           other = "C:\\Disks\\Other.hdv";
+        FakeDiskFileIo              io;
+        std::vector<Byte>           bytes;
+        std::vector<RestoredImage>  restored;
+        WriteProtectInfo            protect;
+        std::wstring                error;
+
+
+
+        AddHardDisk (io, kScsiPath, kBlocks);
+        AddHardDisk (io, other,     kBlocks);
+
+        {
+            TestMachine  source ("Apple2eEnhanced", TestMachine::Slots::Empty, { MakeScsiCard (kScsiPath) }, io);
+
+            bytes = Build (source);
+        }
+
+        TestMachine  target ("Apple2eEnhanced", TestMachine::Slots::Empty, { MakeScsiCard ("") }, io);
+
+        target.GetConfig().isTemporary = true;
+        AssertSucceeded (Load (target, bytes, restored), L"Load");
+
+        BlockDeviceMedia  & media = GetDisk (target, kScsiSlot, kScsiDrive);
+
+        AssertSucceeded  (media.Retain(), L"Retain");
+        AssertSucceeded  (media.Attach (io, other, kBlocks, protect, error), L"Attach");
+        AssertSucceeded  (media.CommitRetain(), L"CommitRetain");
+        AssertSucceeded  (media.SeatRetained (kScsiPath), L"SeatRetained");
+        target.GetStorage().ReturnImagesToFiles();
+
+        Assert::AreEqual (std::string (kScsiPath), media.GetPath());
+        Assert::IsTrue   (media.IsInMemory());
+        Assert::IsFalse  (BlockDeviceMedia::IsPathAttached (io, kScsiPath));
+    }
+
+
 private:
 
     static void AddHardDisk (FakeDiskFileIo & io, const std::string & path, uint32_t blocks)
@@ -604,6 +753,19 @@ private:
             MakeCard (kSiderSlot,   kpszSiderCardDevice,   { MakePort (kpszSider10Device,  hasDisks ? kSiderPath   : "") }),
             MakeCard (kApple35Slot, kpszApple35CardDevice, { MakePort (kpszApple35DriveDevice, ""), MakePort (kpszApple35DriveDevice, hasDisks ? kWozPath : "") }),
         };
+    }
+
+
+    //  The Sider's 10 MB disk takes most of a second in a debug build.
+    static std::vector<TestMachine::BlockCard> MakeCardsButSider (bool hasDisks)
+    {
+        std::vector<TestMachine::BlockCard>  cards = MakeCards (hasDisks);
+
+
+
+        std::erase_if (cards, [] (const TestMachine::BlockCard & card) { return card.slot == kSiderSlot; });
+
+        return cards;
     }
 
 

@@ -222,6 +222,46 @@ namespace SavedChangeHistoryTests
         }
 
 
+        //  On a temporary machine, the state's disk is in memory after its
+        //  history is loaded, and is saved to a new file only once the guest
+        //  writes to it.
+        static void AssertATemporaryMachinesDiskIsInMemory (Drive kind)
+        {
+            static constexpr const char               * kLaunchPath = "C:\\Disks\\Launch image";
+            Rig                                         source      (kind, kOldMark);
+            FakeDiskFileIo                              folder;
+            Session                                     session;
+            std::vector<Byte>                           state;
+            std::vector<MachineStorage::UnsavedImage>   unsaved;
+
+
+
+            RunToSave (source, true, session);
+            state = source.Save();
+
+            source.SetFile (kLaunchPath, kOtherMark);
+            folder.files  = source.io.files;
+            folder.stamps = source.io.stamps;
+
+            Rig  rig (kind, kOldMark, kLaunchPath, &folder);
+
+            rig.shell->GetMachine().GetConfig().isTemporary = true;
+            rig.Load (state);
+
+            Assert::IsTrue   (rig.GetOldest() < session.early, L"the state's history is loaded");
+            Assert::AreEqual (rig.GetPath(), rig.GetDrive().GetImagePath());
+            Assert::IsTrue   (rig.GetDrive().IsInMemory(), L"after the load");
+
+            AssertSucceeded  (rig.shell->GetMachine().GetStorage().FlushImages (ImageFlush::Whole, unsaved), L"FlushImages");
+            Assert::AreEqual (folder.files.size(), rig.io.files.size(), L"the guest wrote nothing, so there is no new file");
+
+            rig.Run          (1);
+            rig.Write        (kLaterWrite, false);
+            AssertSucceeded  (rig.shell->GetMachine().GetStorage().FlushImages (ImageFlush::Whole, unsaved), L"FlushImages after a write");
+            Assert::AreEqual (folder.files.size() + 1, rig.io.files.size(), L"the write is in a new file");
+            Assert::IsTrue   (rig.io.files[rig.GetPath()] == folder.files[rig.GetPath()], L"the state's file isn't written");
+        }
+
         static void AssertKeepingTheDisk (Drive kind)
         {
             Rig          rig     (kind, kNewMark);
@@ -468,6 +508,24 @@ namespace SavedChangeHistoryTests
             }
 
             Assert::IsTrue (target.io.files[other] == rig.io.files[other], L"the other disk isn't written");
+        }
+
+
+        TEST_METHOD (ATemporaryMachineHasAHardDiskWithHistoryOnlyInMemory)
+        {
+            AssertATemporaryMachinesDiskIsInMemory (Drive::HardDisk);
+        }
+
+
+        TEST_METHOD (ATemporaryMachineHasA35InchDiskWithHistoryOnlyInMemory)
+        {
+            AssertATemporaryMachinesDiskIsInMemory (Drive::Floppy35);
+        }
+
+
+        TEST_METHOD (ATemporaryMachineHasAWozDiskWithHistoryOnlyInMemory)
+        {
+            AssertATemporaryMachinesDiskIsInMemory (Drive::Woz35);
         }
 
 

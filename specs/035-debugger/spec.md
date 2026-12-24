@@ -4596,8 +4596,15 @@ either again.
 - **FR-463**: A save of the disks behind live MUST NOT put a disk's earlier
   content over a later write. A state load, a debugger client's close, closing
   Casso, a switch to another machine and a power cycle that discards history
-  MUST save the disks as they are at the live end of history. Closing Casso and
-  switching machines MUST save the machine's automatic state from there too.
+  MUST save the disks as they are at the live end of history, also after a yes
+  to the question about discarding the later history. No other flush
+  behind live, as when a drive's motor stops or a hard disk command ends, MUST
+  write a disk's file or a new file. This is for hard disk, SmartPort and
+  3.5-inch disks as for 5.25-inch ones. When the machine runs on from a point
+  in history, the next flush MUST write the disks as they were there, and MUST
+  NOT write the file of a disk that wasn't in a drive there. Closing
+  Casso and switching machines MUST save the machine's automatic state from
+  there too.
 - **FR-464**: A state saved in the middle of a disk transfer MUST load: a SCSI
   command of up to 65,535 blocks, a ProFile transfer or reset at any point, and
   a Disk II write to a flux track that has run for any number of turns.
@@ -4610,6 +4617,23 @@ either again.
 - **FR-467**: A state MUST be reported as damaged when a hard disk transfer in
   it isn't the length its command moves, or a written 3.5-inch track in it is
   empty.
+- **FR-468**: A notice about a disk that was saved to a new file MUST have the
+  cause. It MUST be about another program only when the disk's file changed.
+  When the file hadn't changed and couldn't be written, the notice MUST have that
+  cause, the new file's name, and that it is in the same folder.
+- **FR-469**: A state loaded on a temporary machine MUST have its hard disk,
+  SmartPort and 3.5-inch disks in the drives, only in memory. Their files MUST
+  NOT be opened, reserved or written, unless a drive was on the file before the
+  load, as with the image given to the launch. The machine MUST be temporary
+  after the load, for a state of another machine too. A disk the guest wrote to
+  after the load MUST be saved to a new file on eject, on replacement and at
+  exit, as in FR-450, and `unsaved_disks` applies to it. A disk with no such
+  write MUST NOT be saved, since the state file has its contents.
+- **FR-470**: A global preference changed only while a temporary machine ran MUST
+  NOT be written to the user's preferences file, not after a switch to a saved
+  machine either. One changed after the switch MUST be written, with the last
+  selected machine. A recent disk or a window position from the temporary part
+  MUST NOT be written with a later one.
 
 ### Key Entities
 

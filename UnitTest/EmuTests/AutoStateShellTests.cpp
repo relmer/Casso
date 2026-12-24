@@ -277,6 +277,50 @@ public:
     }
 
 
+    //  The text at exit is about another program only when one changed the
+    //  file.
+    TEST_METHOD (TheExitReportHasTheReasonADiskIsInANewFile)
+    {
+        for (bool isChanged : { false, true })
+        {
+            FullDiskFileIo                  io;
+            MachineBuildServices            services;
+            std::unique_ptr<EmulatorShell>  shell    = std::make_unique<EmulatorShell>();
+            MachineBuilder                  builder    (shell->GetMachine(), services);
+            BlockDeviceMedia              * media    = nullptr;
+            std::vector<std::wstring>       reports;
+            std::wstring                    copy;
+            std::wstring                    expected;
+
+
+
+            AddDiskFile (io);
+            BuildWithHardDisk (*shell, builder, io);
+            shell->GetMachine().GetConfig().isTemporary = true;
+            shell->SetExitReport ([&reports] (const std::wstring & text) { reports.push_back (text); });
+
+            media = dynamic_cast<BlockDeviceMedia *> (&GetHardDisk (*shell));
+            Assert::IsNotNull (media);
+            AssertSucceeded   (media->WriteBlock (1, std::vector<Byte> (BlockDeviceMedia::kBlockBytes, 0x22)), L"WriteBlock");
+
+            if (isChanged)
+            {
+                io.files[kDiskPath][0]            = 0xCC;
+                io.stamps[kDiskPath].modifiedUnix = 50;
+            }
+
+            shell->SaveAtExit();
+
+            copy     = std::filesystem::path (GetHardDisk (*shell).GetImagePath()).filename().wstring();
+            expected = isChanged ? std::format (L"Another program modified \"Hard Disk.hdv\". The disk in the drive was saved as \"{}\", and no changes were made to \"Hard Disk.hdv\".", copy)
+                                 : std::format (L"\"Hard Disk.hdv\" couldn't be written. The disk in the drive was saved as \"{}\" in the same folder.", copy);
+
+            Assert::AreEqual ((size_t) 1, reports.size());
+            Assert::AreEqual (expected, reports[0]);
+        }
+    }
+
+
     //  No file beside the old one can be written, so the user picks one. The
     //  first pick fails and the file dialog opens again.
     TEST_METHOD (ADiskThatCannotBeSavedAtExitGoesToThePickedFile)
@@ -657,6 +701,17 @@ private:
         {
             failNextWrite = isPicky && path != writable;
             return FakeDiskFileIo::WriteAllBytes (path, bytes);
+        }
+    };
+
+
+    //  Every write to the hard disk's file fails, as with a full drive.
+    struct FullDiskFileIo : public FakeDiskFileIo
+    {
+        HRESULT WriteAt (const std::string & path, uint64_t offset, std::span<const Byte> bytes) override
+        {
+            failNextWrite = path == kDiskPath;
+            return FakeDiskFileIo::WriteAt (path, offset, bytes);
         }
     };
 

@@ -106,7 +106,9 @@ void Sony35DiskHistory::PruneKeyframes (std::vector<uint64_t> & keyframes, std::
 //
 //  Sony35DiskHistory::ReleaseFiles
 //
-//  A disk that can't be copied to memory is released with its file.
+//  Nothing is written: each disk is as it was at a point in history, and its
+//  file can have later writes. A disk that can't be copied to memory is
+//  released with its file.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -123,6 +125,7 @@ void Sony35DiskHistory::ReleaseFiles (const ReleaseListener & onRelease)
 
         if (FAILED (hr))
         {
+            entry.disk->Release();
             entry.disk.reset();
         }
 
