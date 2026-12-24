@@ -41,7 +41,7 @@ static constexpr DxuiKeyChord  s_kPaneKeys[] =
     { 'K',      true,  true,  false, (int) Action::ShowStack          },
     { 'T',      true,  true,  false, (int) Action::ShowTrace          },
     { 'H',      true,  true,  false, (int) Action::ShowHeatMap        },
-    { 'R',      true,  true,  false, (int) Action::ShowHeatRanges     },
+    { 'H',      true,  true,  true,  (int) Action::ShowHeatRanges     },
     { 'D',      false, false, false, (int) Action::ShowDiskLog,        s_kLogPrefix    },
     { 'I',      false, false, false, (int) Action::ShowInputLog,       s_kLogPrefix    },
     { 'P',      false, false, false, (int) Action::ShowBasicProgram,   s_kBasicPrefix  },
@@ -54,10 +54,11 @@ static constexpr DxuiKeyChord  s_kPaneKeys[] =
 //  Studio's Alt+Num * for Show next statement, the same in every scheme.
 static constexpr DxuiKeyChord  s_kMachineKeys[] =
 {
-    { 'R',      true,  false, true,  (int) Action::Reset      },
-    { 'R',      true,  true,  true,  (int) Action::Reset      },
-    { 'P',      true,  false, true,  (int) Action::PowerCycle },
-    { 'B',      true,  false, true,  (int) Action::Reboot     },
+    { VK_F12,      true,  false, false, (int) Action::Reset             },
+    { VK_F12,      true,  true,  false, (int) Action::Reset             },
+    { VK_F12,      false, false, false, (int) Action::ResetKey          },
+    { 'R',         true,  true,  false, (int) Action::Reboot            },
+    { VK_CANCEL,   true,  true,  false, (int) Action::Reboot            },
     { VK_PAUSE,    false, false, false, (int) Action::RunOrPause        },
     { VK_MULTIPLY, false, true,  false, (int) Action::ShowNextStatement },
 };

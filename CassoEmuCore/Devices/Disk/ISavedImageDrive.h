@@ -48,7 +48,8 @@ enum class ImageFlush
 //  file that another program changed or removed. FileNotOpened is one that
 //  didn't open. NotWritten is one that hadn't changed and couldn't be written.
 //  TemporaryMachine is one that a state loaded on a temporary machine doesn't
-//  open.
+//  open. FileNewer is one with writes from later in the machine's history than
+//  the disk, when the history can't be replayed up to them.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -58,6 +59,7 @@ enum class ImageMoveReason
     FileNotOpened,
     NotWritten,
     TemporaryMachine,
+    FileNewer,
 };
 
 
@@ -145,6 +147,13 @@ public:
     //  stays in memory, and its file is never opened, not by going back in
     //  history either.
     virtual void     KeepInMemory      (IDiskFileIo & fileIo) = 0;
+
+    //  For a machine that isn't at live and can't be moved there: the disk goes
+    //  to memory when its file has other contents, and the file isn't written.
+    //  `outIsMoved` is then true, and the result is STG_E_NOTCURRENT, or
+    //  another failure when the file didn't open. A disk already in memory for
+    //  another reason stays there.
+    virtual HRESULT  LeaveNewerFile    (IDiskFileIo & fileIo, const WriteProtectInfo & hostProtect, bool & outIsMoved) = 0;
 
     //  A disk in memory saved to a new file beside its file, which its writes
     //  go to from then on.

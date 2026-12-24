@@ -306,6 +306,45 @@ void BlockDeviceMedia::KeepInMemory (IDiskFileIo & fileIo)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  BlockDeviceMedia::LeaveNewerFile
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT BlockDeviceMedia::LeaveNewerFile (IDiskFileIo & fileIo, const WriteProtectInfo & hostProtect, bool & outIsMoved)
+{
+    HRESULT  hr = S_OK;
+
+
+
+    outIsMoved = false;
+
+    BAIL_OUT_IF (!IsAttached() || m_isUnsaved, S_OK);
+
+    hr = MoveToMemory (fileIo);
+    CHR (hr);
+
+    ForgetFile();
+
+    hr         = ReturnSavedToFile (fileIo, hostProtect, true);
+    outIsMoved = FAILED (hr);
+
+    if (hr == STG_E_NOTCURRENT)
+    {
+        m_reason = ImageMoveReason::FileNewer;
+    }
+
+    CHR (hr);
+
+Error:
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  BlockDeviceMedia::PutOnFile
 //
 //  Only the blocks that differ are written, each one once. After an

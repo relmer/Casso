@@ -123,6 +123,10 @@ Entries before versioning was introduced use dates only.
 - Move or copy a disk image's Full Send manifest rows and reads file with it to
   another folder.
 - Hide the Full Send folder's manifest file when it is created.
+- Offer another capture in Full Send when a raw capture that didn't boot is
+  missing a damaged track.
+- Move the manifest to the Recycle Bin when the last image it lists is moved or
+  deleted.
 - Name a raw capture's reads file `foo.reads` instead of `foo.woz.reads`.
 - List items in mixed case in the preview of a Wizardry disk, as "Long Sword".
 - Start each character in a narrow Wizardry preview with a line such as "ALPHA
@@ -185,10 +189,18 @@ Entries before versioning was introduced use dates only.
 - Fix Read again with Automatic protection on, so that it saves a sector image
   with the unreadable sectors as zeros. It captured the disk raw instead.
 - Fix raw writes of disks with an extra-wide track, such as Archon, by writing
-  it as one track. If a track can't be written as one, the write's result lists
-  it.
+  it as one track. A track too wide to write as one is listed in the write's
+  result.
+- Fix raw writes of captures of those disks, which wrote the extra-wide track as
+  two tracks.
 - Fix raw writes of Ultima IV that could start inside a sector on a drive that
   turns fast.
+- Fix raw writes that skipped a quarter or half track with different data from
+  the tracks beside it.
+- Fix raw writes that wrote one half track three times, which could damage it
+  and the half track beside it.
+- Warn after a raw write when tracks are a quarter or a half track apart, which
+  is too close for a normal drive to write.
 - Switch to the tab already open on a folder or disk image when a command
   line, a copied folder, or a shell folder name opens it, instead of adding
   another tab.
@@ -259,6 +271,7 @@ Entries before versioning was introduced use dates only.
   directory entries, and report a Pascal disk's damaged entries once with
   their count.
 - Fix Tab stopping twice on a list that has no column headers.
+- Fix Tab stopping on the navigation pane when the pane is hidden.
 - Highlight selected text in a text field only while the field has the focus.
 - Hide View as when a preview has no other views, to make room on its toolbar
   for buttons such as Edit characters.

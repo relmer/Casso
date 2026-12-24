@@ -2864,7 +2864,7 @@ void ShellDisks::OnLostImage (const HardDiskImageChange & lost)
     }
     else
     {
-        m_lostImages.Add ({ lost.isHardDisk, lost.slot, lost.drive, lost.path });
+        m_lostImages.Add ({ lost.isHardDisk, lost.slot, lost.drive, lost.path, lost.isFileNewer });
         ShowLostImage();
     }
 }
@@ -2908,6 +2908,7 @@ void ShellDisks::RemoveLostImage (bool isHardDisk, int slot, int drive)
 void ShellDisks::ShowLostImage()
 {
     LostImageQueue::Image  lost;
+    std::wstring           text;
 
 
 
@@ -2918,7 +2919,10 @@ void ShellDisks::ShowLostImage()
 
     lost = m_lostImages.GetFirst();
 
-    m_changeBanner.SetText        (std::format (L"\"{}\" couldn't be reopened, so changes to it are in memory only. Save it to a new file to keep them.", GetUtf8FileName (lost.path)));
+    text = lost.isFileNewer ? std::format (L"Part of the history couldn't be replayed, and \"{}\" has later changes than the disk in the drive. The disk in the drive is in memory only. Save the disk to a new file to keep it.", GetUtf8FileName (lost.path))
+                            : std::format (L"\"{}\" couldn't be reopened, so changes to it are in memory only. Save it to a new file to keep them.", GetUtf8FileName (lost.path));
+
+    m_changeBanner.SetText        (text);
     m_changeBanner.SetActions     ({ std::wstring (L"Save as...") });
     m_changeBanner.SetDismissible (true);
 

@@ -567,6 +567,50 @@ ChangePrompt ChangePrompt::ComposeReadOnlyReport (const std::string & imagePath,
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  ChangePrompt::ComposeNewerFileReport
+//
+////////////////////////////////////////////////////////////////////////////////
+
+ChangePrompt ChangePrompt::ComposeNewerFileReport (const std::string & imagePath, int drive,
+                                                   const std::string & copyPath)
+{
+    ChangePrompt  prompt;
+
+
+
+    prompt.title   = L"Disk saved to a new file";
+    prompt.message = FormatNewerFile (imagePath, copyPath) + L" The new file is in " + DriveLabel (drive) + L".";
+
+    prompt.answers.push_back (PromptAnswer { L"Dismiss", ChangeAction::Ignore });
+
+    return prompt;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ChangePrompt::FormatNewerFile
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring ChangePrompt::FormatNewerFile (const std::string & path, const std::string & copyPath)
+{
+    std::wstring  file = GetFileName (path);
+
+
+
+    return std::format (L"Part of the history couldn't be replayed, and \"{}\" has later changes than the disk in the drive. The disk in the drive was saved as \"{}\" in the same folder, and no changes were made to \"{}\".", file, GetFileName (copyPath), file);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  ChangePrompt::ComposeSaveFailure
 //
 //  A copy that could not be written.

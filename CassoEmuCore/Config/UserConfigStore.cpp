@@ -2736,7 +2736,7 @@ void UserConfigStore::SetRunningMachine (const MachineConfig & config)
     m_hasTemporaryEnded = (m_isTemporary || m_hasTemporaryEnded) && !config.isTemporary;
     m_isTemporary       = config.isTemporary;
 
-    SyncTemporaryPrefs();
+    SyncTemporaryPrefsLocked();
 
     if (m_isTemporary)
     {
@@ -2768,12 +2768,33 @@ void UserConfigStore::SetRunningMachine (const MachineConfig & config)
 //
 //  Starts or stops m_temporaryPrefs to match the running machine. A machine
 //  switch calls SetRunningMachine on the CPU thread, where the prefs can't be
-//  read, so the stop is then made by the next save on the thread that called
-//  LoadAll. A temporary machine is only ever started from that thread.
+//  read. The shell then posts a message, and the thread that called LoadAll
+//  calls this before it handles any later input.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void UserConfigStore::SyncTemporaryPrefs() const
+{
+    std::lock_guard<std::mutex>  guard (m_lock);
+
+
+
+    SyncTemporaryPrefsLocked();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  UserConfigStore::SyncTemporaryPrefsLocked
+//
+//  SyncTemporaryPrefs's body, for a caller that has m_lock.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void UserConfigStore::SyncTemporaryPrefsLocked() const
 {
     const GlobalUserPrefs  * prefs = GetPrefsForCaller();
 
@@ -2804,7 +2825,7 @@ void UserConfigStore::SyncTemporaryPrefs() const
 
 GlobalUserPrefs UserConfigStore::RemoveTemporaryPrefs (const GlobalUserPrefs & prefs) const
 {
-    SyncTemporaryPrefs();
+    SyncTemporaryPrefsLocked();
 
     return m_temporaryPrefs.Remove (prefs);
 }

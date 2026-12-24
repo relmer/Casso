@@ -286,6 +286,7 @@
     <ClCompile Include="..\UnitTest\DebuggerTests\ReplyJsonTests.cpp" />
     <ClCompile Include="..\UnitTest\DebuggerTests\EffectiveAddressTests.cpp" />
     <ClCompile Include="..\UnitTest\DebuggerTests\ExpressionBreakpointTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\StopTextTests.cpp" />
     <ClCompile Include="..\UnitTest\DebuggerTests\RegisterHandlersTests.cpp" />
     <ClCompile Include="..\UnitTest\DebuggerTests\BreakpointHandlersTests.cpp" />
     <ClCompile Include="..\UnitTest\DebuggerTests\MemoryHandlersTests.cpp" />

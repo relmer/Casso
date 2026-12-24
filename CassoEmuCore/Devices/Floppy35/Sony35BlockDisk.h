@@ -55,6 +55,7 @@ public:
     //  A ProDOS-order file, whatever the first one's format was.
     HRESULT  SaveToNewFile    (IDiskFileIo & fileIo, const std::string & path) override;
     HRESULT  MoveToMemory     (IDiskFileIo & fileIo) override;
+    void     ForgetFile       () override { m_media.ForgetFile(); }
     bool     HasPendingWrites () const override { return m_media.HasPendingWrites(); }
     bool     HasChangedOnHost () override { return m_media.HasChangedOnHost(); }
 

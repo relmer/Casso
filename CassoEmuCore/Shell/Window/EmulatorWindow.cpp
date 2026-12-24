@@ -33,6 +33,7 @@
 #include "Config/MonitorCatalog.h"
 #include "Config/MachineInputPrefs.h"
 #include "Config/CrtPresets.h"
+#include "Config/UserConfigStore.h"
 #include "Config/CrtResolver.h"
 #include "Print/PrintJobStore.h"
 #include "Machines/Apple2/Common/PrinterCard.h"
@@ -1884,6 +1885,14 @@ DxuiMessageResult EmulatorShell::OnAppMessage (UINT msg, WPARAM wParam, LPARAM l
             m_updater->HandleUpdateResult (*carried);
             delete carried;
         }
+
+        return DxuiMessageResult::Handled;
+    }
+
+    // The CPU thread switched machines and can't read the preferences.
+    if (msg == (UINT) AppMessage::ShellTemporaryPrefs)
+    {
+        m_settings->GetConfigStore()->SyncTemporaryPrefs();
 
         return DxuiMessageResult::Handled;
     }

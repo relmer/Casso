@@ -183,6 +183,7 @@ public:
     HRESULT  MountSaved        (const SavedImage & saved, std::shared_ptr<const std::vector<Byte>> content) override;
     HRESULT  ReturnSavedToFile (IDiskFileIo & fileIo, const WriteProtectInfo & hostProtect, bool hasUnflushedWrites) override;
     void     KeepInMemory      (IDiskFileIo & fileIo) override;
+    HRESULT  LeaveNewerFile    (IDiskFileIo & fileIo, const WriteProtectInfo & hostProtect, bool & outIsMoved) override;
     HRESULT  SaveBesideFile    (IDiskFileIo & fileIo, std::string & outNewPath) override;
     HRESULT  SaveToFile        (IDiskFileIo & fileIo, const std::string & path, std::wstring & outError) override;
     bool     HasChangedOnHost  () override       { return HasDisk() && !m_disk->IsInMemory() && m_disk->HasChangedOnHost(); }

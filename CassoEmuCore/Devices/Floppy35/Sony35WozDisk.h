@@ -54,6 +54,7 @@ public:
 
     HRESULT  SaveToNewFile    (IDiskFileIo & fileIo, const std::string & path) override;
     HRESULT  MoveToMemory     (IDiskFileIo & fileIo) override;
+    void     ForgetFile       () override { m_savedIdentity = {}; }
     bool     HasPendingWrites () const override { return m_hasUnwrittenTracks; }
     bool     HasChangedOnHost () override;
 

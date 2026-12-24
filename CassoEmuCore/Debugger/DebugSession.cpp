@@ -699,7 +699,58 @@ void DebugSession::OnUserPaused()
 
     m_parts->files.TryGetSourceLine (stop.pc, stop.sourceFile, stop.sourceLine);
     stop.frames = CSessionWatches::GetStopFrames (*this);
+    NoteLastStop (stop);
     m_sink.OnStopped (stop);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DebugSession::NoteLastStop
+//
+//  The status bar has the first line of the stop's text.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DebugSession::NoteLastStop (const StopEvent & stop)
+{
+    m_lastStopReason     = stop.reason;
+    m_lastStopBreakpoint = stop.breakpointId;
+    m_lastStopText       = AppleWinFormatter::FormatStop (stop);
+    m_lastStopText       = m_lastStopText.substr (0, m_lastStopText.find ('\n'));
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DebugSession::AttachSymbol
+//
+//  The symbol where the machine stopped, for a breakpoint on an address or a
+//  range of them, or the symbol of the one address in memory a breakpoint is
+//  on.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DebugSession::AttachSymbol (StopEvent & stop) const
+{
+    bool           isCode   = stop.breakpoint.has_value() && stop.breakpoint->kind == BreakpointKind::Address;
+    bool           isMemory = stop.breakpoint.has_value() && stop.breakpoint->last <= stop.breakpoint->address &&
+                              (stop.breakpoint->kind == BreakpointKind::Memory || stop.breakpoint->kind == BreakpointKind::MemoryValue);
+    SymbolTableId  table    = SymbolTableId::Main;
+    std::string    name;
+
+
+
+    if ((isCode || isMemory) && m_parts->symbols.TryFindName (isCode ? stop.pc : stop.breakpoint->address, name, table))
+    {
+        stop.breakpoint->symbol = name;
+    }
 }
 
 
@@ -800,11 +851,8 @@ void DebugSession::OnStopped (const StopEvent & stop)
     m_parts->files.CheckProgram();
     event.notes = m_parts->files.TakeNotices();
     m_parts->files.TryGetSourceLine (event.pc, event.sourceFile, event.sourceLine);
-
-    m_lastStopReason     = event.reason;
-    m_lastStopBreakpoint = event.breakpointId;
-    m_lastStopText       = AppleWinFormatter::FormatStop (event);
-    m_lastStopText       = m_lastStopText.substr (0, m_lastStopText.find ('\n'));
+    AttachSymbol                    (event);
+    NoteLastStop                    (event);
     m_parts->callRecords.NoteStopPc (event.pc);
 
     m_parts->stops.OnStopped();

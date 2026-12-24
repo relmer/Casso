@@ -281,6 +281,12 @@ what `BPDISK` was given; a filter left out matches any and is omitted.
 | `addressMarks`, `dataMarks`, `format` | custom marks, each nibble a number or `null` for `??`, and 13 or 16 with custom address marks |
 | `unresolved` | `true` while an RWTS or driver breakpoint's vector has no target |
 
+A stop's `breakpoint` object is the breakpoint or data breakpoint that stopped
+the machine, with the fields in `breakpointSet`, as it was at the stop. A
+temporary one is then removed. A stop made by `BPV`, `BPBEAM` or `FRAME` has a
+`beam` object instead: `{kind, scanline, last, cycle}`, where `kind` is
+`scanline`, `position` or `frame`.
+
 A stop's `disk` object is the report. Fields that do not apply to the event
 are omitted, and drives are numbered from 1.
 

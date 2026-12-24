@@ -189,8 +189,10 @@ void ReverseController::Stop()
         m_machine.GetDiskStore().SetFlushHold      (false);
         m_machine.GetDiskStore().SetReplaying      (false);
 
+        //  The caller couldn't move the machine to live first.
         if (m_span.IsInHistory())
         {
+            (void) m_machine.GetStorage().LeaveNewerFiles();
             m_machine.GetDiskStore().GetFlusher().ReturnToLive();
         }
 

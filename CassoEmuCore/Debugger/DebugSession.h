@@ -468,6 +468,8 @@ private:
     void     FillRunRequest          (const DebugCommand & command, bool isStep, RunRequest & request, Reply & reply);
     void     ExecuteStepFilter       (const DebugCommand & command, Reply & reply);
     void     ExecuteBasicStep        (const DebugCommand & command, Reply & reply);
+    void     NoteLastStop            (const StopEvent & stop);
+    void     AttachSymbol            (StopEvent & stop) const;
     void     UpdateHookInstalled     ();
     void     RefreshHookFilter       ();
     bool     IsProfiling             () const;

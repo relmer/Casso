@@ -4282,7 +4282,7 @@ either again.
   machine display names, a button for the action (the default) and Cancel,
   and the history timeline when there is history, with hover previews
   (T1564). The warnings MUST NOT have a choice to stop showing them.
-  Before a power cycle (the Power button or Ctrl+Shift+P), the line MUST be
+  Before a power cycle (the Power button or Ctrl+Alt+P), the line MUST be
   "Power cycling the Apple //e discards its history." with Power cycle. A
   power cycle MUST delete the automatic state, discard the history, and
   start fresh with the cards in settings. Before a switch to another machine
@@ -4291,9 +4291,13 @@ either again.
   power-cycle the machine, and saves its state.
 - **FR-425**: The toolbar MUST have a Reboot button that cold-starts the
   software on every model without a power cycle: memory, the running cards
-  and the inserted disks are kept. A //e or //c MUST do what Ctrl+Open
-  Apple+Reset does. A ][+ MUST make the power-up byte at $03F4 fail the
-  Autostart ROM's warm-start check and then reset, so the ROM boots. A ][
+  and the inserted disks are kept. Ctrl+Alt+R and Ctrl+Alt+Break MUST do the
+  same. A //e or //c MUST do what Ctrl+Open Apple+Reset does, whichever Alt keys
+  are down: the right Alt key is Closed Apple, which would start the self-test
+  instead. Ctrl+Alt+F12 MUST reset with the Apple keys that are down, so
+  Ctrl+right Alt+F12 starts the //e's self-test. A ][+ MUST make the power-up
+  byte at $03F4 fail the Autostart ROM's warm-start check and then reset, so
+  the ROM boots. A ][
   MUST reset and then start the startup disk controller's ROM at $Cn00. It
   MUST NOT apply the cards in settings, MUST NOT show a warning, and MUST be
   journaled as a reset, so a replay of history reboots the same way.
@@ -4604,7 +4608,8 @@ either again.
   in history, the next flush MUST write the disks as they were there, and MUST
   NOT write the file of a disk that wasn't in a drive there. Closing
   Casso and switching machines MUST save the machine's automatic state from
-  there too.
+  there too. Before the machine goes back in history, each disk's unsaved
+  writes MUST go to its file.
 - **FR-464**: A state saved in the middle of a disk transfer MUST load: a SCSI
   command of up to 65,535 blocks, a ProFile transfer or reset at any point, and
   a Disk II write to a flux track that has run for any number of turns.
@@ -4634,6 +4639,34 @@ either again.
   machine either. One changed after the switch MUST be written, with the last
   selected machine. A recent disk or a window position from the temporary part
   MUST NOT be written with a later one.
+- **FR-471**: When the history can't be replayed up to live, no disk's file MUST
+  be written with older contents than it has, for every kind of disk. A state
+  load MUST be declined, with the machine where it was and its history all
+  there. A machine switch, a power cycle that discards history, closing Casso
+  and `EXIT` MUST go ahead, and `EXIT` with the choice fail MUST return an error
+  with Casso open. A disk that differs from its file MUST be saved to a new file
+  beside it before the switch or the close, with a notice about both files, and
+  `EXIT` with the choice discard MUST list it as not saved.
+- **FR-472**: When a replay doesn't match its history and the machine becomes
+  live at the last point that did, a hard disk or 3.5-inch disk that differs
+  from its file MUST stay in memory with an infobar, as in FR-454, and be saved
+  as in FR-450. A 5.25-inch disk that differs MUST go to a new file beside it,
+  with an infobar. The earlier file MUST NOT be written. A disk that has its
+  file's contents MUST stay on the file. A disk with later writes that were in
+  no file MUST be reported in a notice. Go live MUST work when a point in
+  history can't be loaded: the machine becomes live at the last point that can,
+  under the same rules.
+- **FR-473**: The debugger window's console MUST print one line for each stop
+  that isn't a step, a run to an address or a budget stop, whatever set the
+  breakpoint: a console command, the window or a debug channel client. The
+  status bar MUST have the same text. The line MUST have the breakpoint's
+  number, its name in quotes when it has one, and what it was set on: an
+  address with its symbol, a source line, a memory range and its access, an
+  opcode, a register condition, a disk event, a BASIC line or variable, and its
+  IF expression. A stop at a scanline or a beam position MUST have the place.
+  One removed by its stop MUST have "Breakpoint removed." A disk report's other
+  lines MUST follow. A channel client MUST get its stop event and no second
+  report. Its JSON MUST have the breakpoint, or the place in the frame.
 
 ### Key Entities
 

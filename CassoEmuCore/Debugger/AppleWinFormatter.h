@@ -63,7 +63,13 @@ public:
 private:
     using Lines = std::vector<std::string>;
 
-    static std::string  DescribeStop (const StopEvent & stop);
+    static std::string  DescribeStop           (const StopEvent & stop);
+    static std::string  DescribeBeamStop       (const StopEvent & stop);
+    static std::string  DescribeBreakpointStop (const StopEvent & stop);
+    static std::string  DescribeStopPlace      (const StopEvent & stop);
+    static std::string  DescribeWatchHit       (const StopEvent & stop);
+    static std::string  FormatBasicChange      (const BasicStopReport & report);
+    static std::string  FormatBasicError       (const BasicStopReport & report);
 
     static void  FormatError          (Reply & reply);
     static void  FormatData           (const ReplyData & data, Lines & lines);

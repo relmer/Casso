@@ -1,5 +1,7 @@
 #pragma once
 
+#include "Debugger/Reply.h"
+
 class IDebugTarget;
 
 
@@ -39,6 +41,9 @@ public:
 
     //  At an instruction boundary: true at one of the breaks.
     bool   Poll            ();
+
+    //  The break Poll returned true for, until OnStopped.
+    std::optional<BeamStop>  GetHit () const;
 
     //  A stop takes away the breaks that made it, and FRAME's whatever made it.
     void   OnStopped       ();

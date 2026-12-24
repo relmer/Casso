@@ -142,6 +142,10 @@ public:
     // preference changed only while the temporary one ran.
     void         SetRunningMachine    (const MachineConfig & config);
 
+    // After a SetRunningMachine on another thread, on the thread that called
+    // LoadAll. A preference changed later is written.
+    void         SyncTemporaryPrefs   () const;
+
     // Whether a saved machine has replaced a temporary one since the last call.
     // The name of a temporary machine is never written to UserPrefs.json.
     bool         TakeTemporaryEnd     ();
@@ -372,13 +376,15 @@ private:
                                        IFileSystem       & fs,
                                        JsonValue         & inOutUserJson) const;
 
+    // SyncTemporaryPrefs, for a caller that has m_lock.
+    void         SyncTemporaryPrefsLocked () const;
+
     // The prefs LoadAll was given, on the thread that called it, and null on
     // any other: a save from another thread writes the global section back as
     // the file has it, and never reads a struct that thread may be changing.
     const GlobalUserPrefs *  GetPrefsForCaller () const;
 
     void             KeepBeforeTemporary  (const std::string & machineName) const;
-    void             SyncTemporaryPrefs   () const;
     GlobalUserPrefs  RemoveTemporaryPrefs (const GlobalUserPrefs & prefs) const;
 
     // One caller at a time, from any thread: each cache change, the read-back

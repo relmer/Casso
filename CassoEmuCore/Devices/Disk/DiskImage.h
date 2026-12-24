@@ -205,6 +205,7 @@ public:
     //  A save wrote an earlier or later version of the disk than the image has,
     //  so GetSourceBytes isn't the file until the next MarkSaved.
     void             SetSourceOutdated   () { m_isSourceCurrent = false; }
+    bool             IsSourceCurrent     () const { return m_isSourceCurrent; }
 
     //  Makes a dirty image clean when it serializes to the file's bytes, as
     //  after reverse execution went back past a saved write and returned.

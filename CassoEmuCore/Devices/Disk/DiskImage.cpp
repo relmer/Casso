@@ -313,14 +313,13 @@ int DiskImage::GetMappedSlot (int quarterTrack) const
 //
 //  PrepareQuarterTrackWrite
 //
-//  A Disk II head writes a band a little narrower than the spacing of whole
-//  tracks, so a write at track 2.5 overwrites the edges of tracks 2 and 3,
-//  not their centers. On a sector image every quarter track of a whole track
-//  maps to one slot, and a write at 2.5 into it would replace track 2. Here a
-//  write gets a new slot when its slot is also mapped from two or more
-//  quarter tracks away. A head on either side of a write reads mostly what
-//  was written, so those quarter tracks map to its slot, except one a write
-//  was centered on: a head there reads that band.
+//  In this model, a write at track 2.5 erases only the stretch it passes of
+//  tracks 2 and 3 (TrimNeighborBands). On a sector image every quarter track
+//  of a whole track maps to one slot, and a write at 2.5 into it would replace
+//  track 2. Here a write gets a new slot when its slot is also mapped from two
+//  or more quarter tracks away. The quarter tracks on either side of a write
+//  map to its slot, except one a write was centered on, which reads that
+//  write. On real drives, the later write destroys that one.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -402,12 +401,12 @@ int DiskImage::PrepareQuarterTrackWrite (int quarterTrack, size_t blankBitCount)
 //
 //  TrimNeighborBands
 //
-//  A write's band overlaps the edge of data centered two quarter tracks to
-//  either side, and a head there no longer reads that stretch. Here that
-//  stretch of the neighbor's turn is erased: `start` and `share` are the
-//  write's first cell and length as parts of a turn. A position that maps to
-//  the written slot, or to a slot centered elsewhere, is skipped, so a write
-//  to a whole track of a sector image trims nothing.
+//  In this model, a write erases the stretch it passes of the data centered
+//  two quarter tracks to either side: `start` and `share` are the write's
+//  first cell and length as parts of a turn. On real drives, a whole track
+//  above a write at a half track can survive in part or in full. A position
+//  that maps to the written slot, or to a slot centered elsewhere, is
+//  skipped, so a write to a whole track of a sector image trims nothing.
 //
 ////////////////////////////////////////////////////////////////////////////////
 

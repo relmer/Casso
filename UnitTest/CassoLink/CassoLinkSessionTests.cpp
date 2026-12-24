@@ -1,6 +1,7 @@
 #include "Pch.h"
 
 #include "../EhmTestHelper.h"
+#include "CaptureTestTracks.h"
 #include "FakeApple.h"
 #include "InMemoryCassoLinkFolder.h"
 #include "../EmuTests/FakeDiskFileIo.h"
@@ -44,6 +45,21 @@ using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 TEST_CLASS (CassoLinkSessionTests)
 {
 public:
+
+    //  The assembler's cache has the program and the block device modules, so
+    //  no test's time has their assembly in it.
+    TEST_CLASS_INITIALIZE (AssembleTheProgramAndModules)
+    {
+        std::vector<Byte>  bytes;
+        std::string        errors;
+
+
+
+        AssertSucceeded (LinkProgram::AssembleProgram (bytes, errors));
+        AssertSucceeded (LinkProgram::BuildBlockModule (bytes));
+        AssertSucceeded (LinkProgram::BuildSiderModule (bytes));
+    }
+
 
     struct Sink : ICassoLinkSessionSink
     {
@@ -2046,6 +2062,88 @@ public:
         Assert::IsTrue   (rig.Drive (1) == image);
         Assert::IsTrue   (blanks > 0, L"the image has sectors of zeros");
         Assert::AreEqual (blanks, (int) rig.apple.blanksReceived);
+    }
+
+
+
+
+    //  A raw write of a WOZ with different sectors at each of these
+    //  quarter-track positions.
+    static std::shared_ptr<LinkOperation>  WriteWoz (Rig & rig, const std::vector<int> & positions)
+    {
+        static constexpr int     kSectors = 16;
+        static constexpr int     kSyncs   = 20;
+        static constexpr size_t  kBytes   = 340;
+
+        std::vector<WozSyntheticTrack>  tracks;
+        std::vector<Byte>               file;
+        uint32_t                        seed = 1;
+
+
+
+        for (int position : positions)
+        {
+            std::vector<uint8_t>  bits;
+
+            for (int sector = 0; sector < kSectors; sector++)
+            {
+                for (int sync = 0; sync < kSyncs; sync++)
+                {
+                    CaptureTestTracks::PutByte (bits, 0xFF, 2);
+                }
+
+                CaptureTestTracks::PutBytes (bits, kBytes, seed);
+            }
+
+            tracks.push_back (CaptureTestTracks::MakeTrack (bits, { position }));
+        }
+
+        AssertSucceeded (WozLoader::BuildSyntheticV21 (tracks, file));
+        rig.Start();
+
+        return rig.Finish (rig.session->WriteDisk (1, std::make_shared<MemoryImageSource> ("made.woz", file)));
+    }
+
+
+
+
+    //  The warning is in the write's result and in the activity log, and the
+    //  tracks are written.
+    TEST_METHOD (WriteDisk_OfTracksAHalfTrackApart_HasTheWarning)
+    {
+        const std::string  kWarning = "Tracks 3 and 3.5 have data closer together than a normal drive can write. This copy may not work.";
+
+        Rig   rig;
+        auto  write = WriteWoz (rig, { 0, 12, 14, 20 });
+
+
+
+        AssertSucceeded (write->result);
+        Assert::AreEqual (kWarning, write->message);
+
+        std::lock_guard<std::mutex>  sinkGuard  (rig.sink.lock);
+        std::lock_guard<std::mutex>  appleGuard (rig.apple.lock);
+
+        Assert::AreEqual ((ptrdiff_t) 1, std::ranges::count (rig.sink.activities, kWarning), L"one line in the activity log");
+        Assert::IsTrue   (rig.apple.rawWrites == std::vector<int> ({ 0, 12, 14, 20 }), L"every track is written");
+    }
+
+
+
+
+    TEST_METHOD (WriteDisk_OfTracksAWholeTrackApart_HasNoWarning)
+    {
+        Rig   rig;
+        auto  write = WriteWoz (rig, { 0, 12, 16, 20 });
+
+
+
+        AssertSucceeded (write->result);
+        Assert::AreEqual (std::string(), write->message);
+
+        std::lock_guard<std::mutex>  guard (rig.sink.lock);
+
+        Assert::IsTrue (std::ranges::none_of (rig.sink.activities, [] (const std::string & line) { return line.contains ("closer together"); }));
     }
 
 

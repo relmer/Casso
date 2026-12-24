@@ -62,12 +62,17 @@ public:
 
     //  Ahead of a flush at the end of history: behind live, a disk is as it
     //  was at that point, and its file can have later writes.
-    void            StopRecordingAtLive ();
+    //  Fails when the machine can't be moved to live. The disks that differ
+    //  from their files are then in memory, or go to a new file at the next
+    //  flush.
+    HRESULT         StopRecordingAtLive ();
 
-    //  Moves a machine behind live to the live end with no stop reported, and
-    //  returns where it was, or nullopt when it was live. ReturnFromLive moves
-    //  it back there.
-    std::optional<uint64_t>  MoveToLive     ();
+    //  Moves a machine behind live to the live end with no stop reported.
+    //  `outPosition` is where it was, or nullopt when it was live.
+    //  ReturnFromLive moves it back there. When the history can't be replayed
+    //  up to live, this fails, and neither it nor the machine's position in it
+    //  changes.
+    HRESULT                  MoveToLive     (std::optional<uint64_t> & outPosition);
     void                     ReturnFromLive (std::optional<uint64_t> position);
     void                     ApplyOptions   (bool isRecording, int budgetMb);
     void                     RecordFrame    ();

@@ -141,6 +141,17 @@ public:
     using PathDone = std::function<void (HRESULT hr, const string & path)>;
     using CopyDone = std::function<void (HRESULT hr, const string & path, const ImageIdentity & identity)>;
 
+    //  A disk whose newest writes were in no file when the machine went behind
+    //  live, with its tracks' generations then.
+    struct UnsavedDisk
+    {
+        uint64_t          imageId = 0;
+        string            path;
+        vector<uint64_t>  generations;
+        int               slot    = 0;
+        int               drive   = 0;
+    };
+
     //  One bay's save, and every bay's. The overloads with a done function
     //  return at once and call done on the store's thread when the save is
     //  over; the others return the result.
@@ -194,6 +205,16 @@ public:
     //  notice. Each disk that couldn't be saved to its file is added to
     //  outDisks. Without `isCopyAllowed`, no new file is written.
     void     FlushAllForClose     (bool isCopyAllowed, std::vector<UnsavedDiskReport> & outDisks);
+
+    //  For a machine that isn't at live and can't be moved there: each disk
+    //  that differs from its file goes to a new one at its next save. True
+    //  when one does. No file is read, since the image has the file's bytes
+    //  from its last save.
+    bool     LeaveNewerFiles      ();
+
+    //  The disks CountUnsavedAtLeave counts, which it no longer counts after
+    //  this.
+    std::vector<UnsavedDisk>  TakeUnsavedAtLeave ();
 
     //  Patches the flag byte and header CRC rather than re-serializing the
     //  image. Flushes pending guest writes first.
@@ -381,6 +402,10 @@ private:
         //  save the disk to the file.
         bool               isReadOnly  = false;
 
+        //  The file has writes from later in the machine's history, so the
+        //  copy is written with no attempt to save the disk to the file.
+        bool               isFileNewer = false;
+
         //  The guest wrote nothing and the disk is only in memory, so a file
         //  that is back with the bay's identity is not written.
         bool               isOnlyInMemory = false;
@@ -425,25 +450,17 @@ private:
         bool                    isUnattended = false;
     };
 
-    //  A disk whose newest writes were in no file when the machine went behind
-    //  live, with its tracks' generations then.
-    struct UnsavedDisk
-    {
-        uint64_t          imageId = 0;
-        string            path;
-        vector<uint64_t>  generations;
-    };
-
     //  A guest copy to report once no report is deferred.
     struct MovedCopy
     {
-        int         slot       = 0;
-        int         drive      = 0;
+        int         slot        = 0;
+        int         drive       = 0;
         string      original;
         string      copy;
-        uint64_t    imageId    = 0;
-        bool        isReadOnly = false;
-        MemoryOnly  memory     = MemoryOnly::No;
+        uint64_t    imageId     = 0;
+        bool        isReadOnly  = false;
+        MemoryOnly  memory      = MemoryOnly::No;
+        bool        isFileNewer = false;
     };
 
     //  Save's steps: whether the bay has anything to save, posting the work,
@@ -452,6 +469,9 @@ private:
     //  serialize, and otherwise applies the save to the bay.
     bool           IsSaveNeeded        (Entry & entry, FlushMoment moment);
     static bool    IsFileReadOnly      (const Entry & entry);
+
+    //  Whether the disk is as it was when Casso last read or saved its file.
+    static bool    IsSameAsFile        (const Entry & entry);
 
     //  Whether NotePastVersions found the bay's disk, with no write since.
     bool           IsPastVersion       (const Entry & entry) const;

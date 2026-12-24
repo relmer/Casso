@@ -48,7 +48,8 @@ ExplorerInput::ExplorerInput (ExplorerContext & context)
 //  ExplorerInput::SetFocusPane
 //
 //  Keyboard focus. The toolbar is one pane, with its focused button in
-//  m_toolbarFocus.
+//  m_toolbarFocus. A hidden preview's focus goes to the tree, and a hidden
+//  tree's to the list.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -61,6 +62,11 @@ void ExplorerInput::SetFocusPane (ExplorerPane pane)
                                          && m_context.preview.GetBarMode() != CassoExplorerCommands::kPreviewBarVariables))
     {
         pane = ExplorerPane::Tree;
+    }
+
+    if (pane == ExplorerPane::Tree && !m_context.prefs.navigationPane)
+    {
+        pane = ExplorerPane::List;
     }
 
     m_focus = pane;
@@ -261,7 +267,7 @@ std::vector<FocusStop> ExplorerInput::BuildFocusStops() const
         commandEnabled.push_back (m_context.commandManager.IsCommandBarEntryAvailable (i));
     }
 
-    stops = FocusRing::BuildStops (enabled, m_context.preview.IsShown(), previewEnabled, commandEnabled);
+    stops = FocusRing::BuildStops (enabled, m_context.preview.IsShown(), previewEnabled, commandEnabled, m_context.prefs.navigationPane);
 
     //  A picker's search box sits above the list, and its bar along the
     //  bottom of the window comes last.

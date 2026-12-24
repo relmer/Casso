@@ -375,10 +375,16 @@ void ShellHistory::StopRecording()
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void ShellHistory::StopRecordingAtLive()
+HRESULT ShellHistory::StopRecordingAtLive()
 {
-    (void) MoveToLive();
+    std::optional<uint64_t>  position;
+    HRESULT                  hr       = MoveToLive (position);
+
+
+
     StopRecording();
+
+    return hr;
 }
 
 
@@ -394,23 +400,23 @@ void ShellHistory::StopRecordingAtLive()
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-std::optional<uint64_t> ShellHistory::MoveToLive()
+HRESULT ShellHistory::MoveToLive (std::optional<uint64_t> & outPosition)
 {
-    HRESULT                  hr       = S_OK;
-    std::optional<uint64_t>  position;
-    ReverseResult            result;
+    HRESULT  hr = S_OK;
 
 
+
+    outPosition.reset();
 
     BAIL_OUT_IF (!IsBehindLive(), S_OK);
 
-    position = m_machine.GetRunner().GetPosition();
+    outPosition = m_machine.GetRunner().GetPosition();
 
-    hr = m_reverseHost->Execute (ReverseCommand::GoLive, 0, nullptr, result);
+    hr = m_reverseHost->MoveToLive();
     CHR (hr);
 
 Error:
-    return position;
+    return hr;
 }
 
 

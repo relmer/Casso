@@ -186,6 +186,11 @@ public:
     bool  IsFileLost  () const    { return m_isFileLost && !m_preservedWritten; }
     void  SetFileLost (bool lost) { m_isFileLost = lost; }
 
+    //  Whether the file has writes from later in the machine's history than
+    //  the disk, so the disk's flush goes to a new file.
+    bool  IsFileNewer  () const       { return m_isFileNewer; }
+    void  SetFileNewer (bool isNewer) { m_isFileNewer = isNewer; }
+
     //  A copy under this name is no longer this bay's concern.
     void  ClearPreserved ();
 
@@ -253,6 +258,7 @@ private:
     bool              m_ejectWhenAnswered = false;
     bool              m_isOnlyInMemory    = false;
     bool              m_isFileLost        = false;
+    bool              m_isFileNewer       = false;
     MemoryOnly        m_copyMemory        = MemoryOnly::No;
     ChangeFound       m_changeFound       = ChangeFound::WhileRunning;
 

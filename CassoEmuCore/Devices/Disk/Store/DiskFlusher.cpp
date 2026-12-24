@@ -1043,6 +1043,9 @@ void DiskFlusher::RunAfterSaves (uint64_t imageId, std::function<void()> next)
 //  A disk that NotePastVersions found is saved only once it is written, or by
 //  an explicit save of its bay.
 //
+//  A disk older than its file is saved to a new file even with the disk
+//  write-protected.
+//
 //  There is deliberately no warning here about overwriting an image whose
 //  stored checksum did not validate at load. A checksum mismatch
 //  write-protects the image, so the gate returns before a save and the file
@@ -1077,7 +1080,7 @@ bool DiskFlusher::IsSaveNeeded (Entry & entry, FlushMoment moment)
 
     isNeeded = isNeeded && !isInState && (entry.image->IsDirty() || isOnlyInMemory);
 
-    if (isNeeded && !isOnlyInMemory && entry.image->IsWriteProtected() && !IsFileReadOnly (entry))
+    if (isNeeded && !isOnlyInMemory && entry.image->IsWriteProtected() && !IsFileReadOnly (entry) && !entry.sharedState.IsFileNewer())
     {
         entry.image->ClearDirty();
         isNeeded = false;
@@ -1126,8 +1129,8 @@ bool DiskFlusher::IsFileReadOnly (const Entry & entry)
 //  track could not be read. The work then only checks the file, and the
 //  completion writes a recovery copy.
 //
-//  A disk whose file is read-only goes to a new file instead, and the bay
-//  moves there with it.
+//  A disk whose file is read-only, or has writes from later in the machine's
+//  history, goes to a new file instead, and the bay moves there with it.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -1138,18 +1141,19 @@ void DiskFlusher::StartSave (Entry & entry, FlushMoment moment, SaveDone done)
 
 
 
-    job->slot       = entry.slot;
-    job->drive      = entry.drive;
-    job->imageId    = entry.image->GetImageId();
-    job->moment     = moment;
-    job->done       = std::move (done);
-    job->path       = entry.path;
-    job->recorded   = entry.sharedState.GetIdentity();
-    job->isReadOnly = IsFileReadOnly (entry);
+    job->slot        = entry.slot;
+    job->drive       = entry.drive;
+    job->imageId     = entry.image->GetImageId();
+    job->moment      = moment;
+    job->done        = std::move (done);
+    job->path        = entry.path;
+    job->recorded    = entry.sharedState.GetIdentity();
+    job->isReadOnly  = IsFileReadOnly (entry);
+    job->isFileNewer = entry.sharedState.IsFileNewer();
 
     job->isOnlyInMemory = !entry.image->IsDirty() && entry.sharedState.IsOnlyInMemory();
 
-    if (job->isReadOnly)
+    if (job->isReadOnly || job->isFileNewer)
     {
         PreserveAfterChange (entry, job);
     }
@@ -1351,7 +1355,8 @@ void DiskFlusher::RecordSave (Entry & entry, const SaveJob & job)
 //  The copy is written under the name shown in a question on screen, when
 //  there is one. The name is reserved once, wherever that happens first.
 //
-//  A disk whose file is read-only gets its copy here too.
+//  A disk whose file is read-only gets its copy here too, and so does one
+//  whose file has writes from later in the machine's history.
 //
 //  A client's close in place can't write a copy, so the save fails. So does
 //  the save of a disk whose file is gone, when a saved state has the disk.
@@ -1371,7 +1376,7 @@ void DiskFlusher::PreserveAfterChange (Entry & entry, const shared_ptr<SaveJob> 
 
     if (job->moment == FlushMoment::ClosingInPlace || isInState)
     {
-        FailInPlaceSave (entry, job, job->isReadOnly ? E_ACCESSDENIED : STG_E_NOTCURRENT);
+        FailInPlaceSave (entry, job, (job->isReadOnly && !job->isFileNewer) ? E_ACCESSDENIED : STG_E_NOTCURRENT);
         return;
     }
 
@@ -1459,6 +1464,10 @@ void DiskFlusher::FailInPlaceSave (Entry & entry, const shared_ptr<SaveJob> & jo
 //  AT A CLIENT'S CLOSE NO ANSWER IS COMING. The bay moves to the copy with a
 //  question on screen too, and the caller reports the copy.
 //
+//  A save from live can end after LeaveNewerFiles, with the disk at an earlier
+//  point by then. The copy has the later writes, so the disk is older than
+//  that file too.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 void DiskFlusher::FinishPreserve (const shared_ptr<SaveJob> & job, const string & original, bool isAsked,
@@ -1471,6 +1480,7 @@ void DiskFlusher::FinishPreserve (const shared_ptr<SaveJob> & job, const string 
     MemoryOnly    memory    = job->isOnlyInMemory ? MemoryOnly::KeptVersion : MemoryOnly::No;
     bool          isClosing = IsClosing (job->moment);
     bool          isWaiting = isAsked && !isClosing;
+    bool          isOlder   = entry != nullptr && entry->sharedState.IsFileNewer() && !job->isFileNewer;
     wstring       saved;
 
 
@@ -1495,7 +1505,7 @@ void DiskFlusher::FinishPreserve (const shared_ptr<SaveJob> & job, const string 
     saved = (IsLeaving (job->moment) && !job->hasEarlierCopy) ? OnlyInMemoryText::FormatSaved (original, triedPath)
                                                               : DiskStoreMessages::FormatCopySavedMessage (job->drive, triedPath);
 
-    if (entry != nullptr && FAILED (hrKeep) && job->isReadOnly)
+    if (entry != nullptr && FAILED (hrKeep) && (job->isReadOnly || job->isFileNewer))
     {
         outcome.saveError = hrKeep;
         ReportSaveFailure (*entry, job->moment, outcome);
@@ -1531,6 +1541,11 @@ void DiskFlusher::FinishPreserve (const shared_ptr<SaveJob> & job, const string 
     {
         hrMove = m_repoint.RepointBayToFile (entry->slot, entry->drive, triedPath, identity);
         IGNORE_RETURN_VALUE (hrMove, S_OK);
+
+        if (isOlder)
+        {
+            entry->sharedState.SetFileNewer (true);
+        }
 
         //  The copy can be written, so the drive's disk can be too. Behind live
         //  a media change would drop the history after this point.
@@ -1616,14 +1631,19 @@ bool DiskFlusher::AskAboutConflict (Entry & entry, const SaveJob & job, const st
 //  DiskFlusher::ReportPreservedCopy
 //
 //  Before a mount, the mount reports the copy, in a text that depends on its
-//  end. That text is about a changed file, so a read-only file's copy has a
-//  separate report. A file that is gone is not read-only.
+//  end. That text is about a changed file, so the copy of a disk whose file is
+//  read-only, or newer than the disk, has a separate report. A file that is
+//  gone is neither.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void DiskFlusher::ReportPreservedCopy (const SaveJob & job, const string & original, const string & copy, MemoryOnly memory, FlushOutcome & outcome)
 {
-    if (job.isReadOnly && memory != MemoryOnly::FileLost)
+    if (job.isFileNewer && memory != MemoryOnly::FileLost)
+    {
+        AddMovedCopy (MovedCopy { job.slot, job.drive, original, copy, job.imageId, false, MemoryOnly::No, true });
+    }
+    else if (job.isReadOnly && memory != MemoryOnly::FileLost)
     {
         AddMovedCopy (MovedCopy { job.slot, job.drive, original, copy, job.imageId, true });
     }
@@ -1742,7 +1762,7 @@ bool DiskFlusher::TakeDeferredCopy (int slot, int drive, const string & path, st
 {
     auto  found   = std::find_if (m_movedCopies.begin(), m_movedCopies.end(), [&] (const MovedCopy & moved)
     {
-        return !moved.isReadOnly && moved.slot == slot && moved.drive == drive && DiskFileOps::IsSameFile (path, moved.copy);
+        return !moved.isReadOnly && !moved.isFileNewer && moved.slot == slot && moved.drive == drive && DiskFileOps::IsSameFile (path, moved.copy);
     });
     bool  isFound = found != m_movedCopies.end();
 
@@ -1771,8 +1791,8 @@ bool DiskFlusher::TakeDeferredCopy (int slot, int drive, const string & path, st
 //  another disk in it. A disk that reverse execution put back on its first file
 //  is the disk that was copied, so it is reported as saved, not as replaced.
 //
-//  A read-only file's report states that the copy is in the drive. When it
-//  isn't, the notice states the copy alone.
+//  The report for a read-only or newer file states that the copy is in the
+//  drive. When it isn't, the notice states the copy alone.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -1796,13 +1816,17 @@ void DiskFlusher::SendCopyReports()
 
 
 
-        if (moved.isReadOnly && !isOnCopy)
+        if ((moved.isReadOnly || moved.isFileNewer) && !isOnCopy)
         {
             EhmNotifyUser (DiskStoreMessages::FormatCopySavedMessage (moved.drive, moved.copy).c_str());
             continue;
         }
 
-        if (moved.isReadOnly)
+        if (moved.isFileNewer)
+        {
+            prompt = ChangePrompt::ComposeNewerFileReport (moved.original, moved.drive, moved.copy);
+        }
+        else if (moved.isReadOnly)
         {
             prompt = ChangePrompt::ComposeReadOnlyReport (moved.original, moved.drive, moved.copy);
         }
@@ -3141,7 +3165,7 @@ void DiskFlusher::NoteBehindLive()
 
             if (!AreWritesSaved (entry))
             {
-                m_unsavedAtLeave.push_back (UnsavedDisk { entry.image->GetImageId(), entry.path, entry.image->GetTrackGenerations() });
+                m_unsavedAtLeave.push_back (UnsavedDisk { entry.image->GetImageId(), entry.path, entry.image->GetTrackGenerations(), slot, drive });
             }
         }
     }
@@ -3192,6 +3216,119 @@ void DiskFlusher::ReturnToLive()
             }
         }
     }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DiskFlusher::IsSameAsFile
+//
+//  Compared with the file's bytes from its last read or save, so this does no
+//  file work. A WOZ file from another program can have the disk's tracks in
+//  other bytes than Casso writes. A file another program changed since is found
+//  by the next save.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DiskFlusher::IsSameAsFile (const Entry & entry)
+{
+    HRESULT       hr        = S_OK;
+    bool          isCurrent = entry.image->IsSourceCurrent();
+    bool          isSame    = false;
+    vector<Byte>  disk;
+    DiskImage     onFile;
+
+
+
+    BAIL_OUT_IF (!isCurrent, S_OK);
+
+    hr     = entry.image->Serialize (disk);
+    isSame = SUCCEEDED (hr) && disk == entry.image->GetSourceBytes();
+
+    BAIL_OUT_IF (isSame || entry.format != DiskFormat::Woz, S_OK);
+
+    onFile.LoadFromBytes (entry.format, entry.image->GetSourceBytes(), entry.path);
+
+    isSame = onFile.IsLoaded() && onFile.GetTrackCount() == entry.image->GetTrackCount();
+
+    for (int track = 0; isSame && track < onFile.GetTrackCount(); track++)
+    {
+        isSame = onFile.GetTrackBitCount (track) == entry.image->GetTrackBitCount (track) && onFile.GetTrackBits (track) == entry.image->GetTrackBits (track);
+    }
+
+Error:
+    return isSame;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DiskFlusher::LeaveNewerFiles
+//
+//  A save from live that is in flight here can put later writes in the file, so
+//  its disk counts as one that differs.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DiskFlusher::LeaveNewerFiles()
+{
+    bool  isAny = false;
+
+
+
+    ASSERT_THREAD_OWNERSHIP (m_bays.GetOwnership());
+
+    for (int slot = 0; slot < DiskBayTable::kSlotCount; slot++)
+    {
+        for (int drive = 0; drive < DiskBayTable::kDriveCount; drive++)
+        {
+            Entry  & entry    = m_bays.GetBay (slot, drive);
+            bool     hasBay   = entry.mounted && entry.image != nullptr && !entry.path.empty();
+            bool     isSaving = hasBay && IsSaving (entry.image->GetImageId());
+
+
+
+            //  ReturnToLive marks a disk clean that matches the bytes from
+            //  before the save.
+            if (isSaving)
+            {
+                entry.image->SetSourceOutdated();
+            }
+
+            if (hasBay && (isSaving || !IsSameAsFile (entry)))
+            {
+                entry.sharedState.SetFileNewer (true);
+                entry.image->MarkDirty();
+
+                isAny = true;
+            }
+        }
+    }
+
+    return isAny;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DiskFlusher::TakeUnsavedAtLeave
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::vector<DiskFlusher::UnsavedDisk> DiskFlusher::TakeUnsavedAtLeave()
+{
+    ASSERT_THREAD_OWNERSHIP (m_bays.GetOwnership());
+
+    return std::exchange (m_unsavedAtLeave, {});
 }
 
 

@@ -407,10 +407,12 @@ public:
     HRESULT  SetHidden (const std::string & path, bool hidden) override
     {
         hiddenFiles[path] = hidden;
+        setHiddenPaths.push_back (path);
         return S_OK;
     }
 
     std::map<std::string, bool>  hiddenFiles;     // each file's hidden attribute, by path
+    std::vector<std::string>     setHiddenPaths;  // the path of each SetHidden call, in order
 
     HRESULT  CopyFileMetadata (const std::string & fromPath, const std::string & toPath) override
     {
