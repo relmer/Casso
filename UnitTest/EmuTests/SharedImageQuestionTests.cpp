@@ -585,6 +585,98 @@ public:
 
 
 
+    //  A substitute for a drive partway through a write to a flux track. Such
+    //  a drive accesses its image again to finish the write.
+    struct OpenWrite : public IPendingWriteOwner
+    {
+        DiskImage *  image = nullptr;
+
+        explicit OpenWrite (DiskImage * target) : image (target) { image->SetPendingWriteOwner (this); }
+
+        void  CommitPendingWrite() override
+        {
+            image->SetPendingWriteOwner (nullptr);
+            image->WriteBit (0, 0, (Byte) (image->ReadBit (0, 0) ^ 1));
+            image = nullptr;
+        }
+    };
+
+
+
+    //  The old image is freed before the bay-change sink is called, and the
+    //  sink sets the drive's next image. A write open at that point would
+    //  access freed memory.
+    TEST_METHOD (DiscardingALostDisk_EndsAnOpenWriteBeforeTheImageIsFreed)
+    {
+        SharedImageRig              rig;
+        std::unique_ptr<OpenWrite>  write;
+        int                         ejects     = 0;
+        bool                        wasOpen    = false;
+        bool                        wasMounted = false;
+
+
+
+        rig.WriteImage (kImagePath, 0x11);
+        AssertSucceeded (rig.store.Mount (kSlot, kDrive, kImagePath));
+
+        rig.files.erase (kImagePath);
+        rig.Stamp (kImagePath);
+        rig.FireAndSettle (kImagePath);
+
+        write = std::make_unique<OpenWrite> (rig.store.GetImage (kSlot, kDrive));
+
+        rig.store.SetBayChangeSink ([&] (int slot, int drive, BayChange change)
+        {
+            ejects     += (change == BayChange::Ejected) ? 1 : 0;
+            wasOpen     = write->image != nullptr;
+            wasMounted  = rig.store.GetImage (slot, drive) != nullptr;
+        });
+
+        OpenQuestionAnswer::Give (rig.store, kSlot, kDrive, ChangeAction::Discard);
+
+        Assert::AreEqual (1, ejects, L"the drive is emptied once");
+        Assert::IsFalse  (wasMounted, L"the image is freed before the sink is called");
+        Assert::IsFalse  (wasOpen, L"no write is open against the freed image");
+        Assert::AreEqual ((size_t) 0, rig.PreservedPaths().size(), L"the discarded disk is not saved");
+        Assert::IsTrue   (rig.files.count (kImagePath) == 0, L"the lost file is not written again");
+    }
+
+
+
+    //  The drive is partway through a write when the user discards the disk.
+    //  The end of the write must not make the discarded disk dirty again, which
+    //  would fail to save again and put the same question up a second time.
+    TEST_METHOD (DiscardingAfterAFailedSave_DuringAWrite_IsOneQuestion)
+    {
+        SharedImageRig              rig;
+        DiskImage                *  image = nullptr;
+        std::unique_ptr<OpenWrite>  write;
+
+
+
+        rig.WriteImage (kImagePath, 0x11);
+        AssertSucceeded (rig.store.Mount (kSlot, kDrive, kImagePath));
+
+        image = rig.store.GetImage (kSlot, kDrive);
+        image->WriteBit (0, 0, (Byte) (image->ReadBit (0, 0) ^ 1));
+
+        rig.WriteImage (kImagePath, 0x22);
+        rig.refusePreserve = true;
+        rig.store.Eject (kSlot, kDrive);
+
+        Assert::AreEqual ((size_t) 1, rig.questions.size(), L"the failed save is a question");
+        Assert::IsTrue   (rig.store.IsMounted (kSlot, kDrive), L"the disk stays in the drive until the answer");
+
+        write = std::make_unique<OpenWrite> (image);
+        OpenQuestionAnswer::Give (rig.store, kSlot, kDrive, ChangeAction::Discard);
+
+        Assert::AreEqual ((size_t) 1, rig.questions.size(), L"the question is not put up again");
+        Assert::IsFalse  (rig.store.IsMounted (kSlot, kDrive), L"the drive is empty");
+        Assert::IsTrue   (write->image == nullptr, L"no write is open against the freed image");
+        Assert::AreEqual ((size_t) 0, rig.PreservedPaths().size(), L"the discarded disk is not saved");
+    }
+
+
     TEST_METHOD (ASaveThatFailsDoesNotThenThrowTheOnlyCopyAway)
     {
         SharedImageRig          rig;
