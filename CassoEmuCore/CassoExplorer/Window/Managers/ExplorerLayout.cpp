@@ -339,6 +339,13 @@ void ExplorerLayout::RecomputeLayout()
                                            (std::min) (kMinListWidthDip, panes.list) + (preview ? (std::min) (kMinPreviewWidthDip, panes.preview) + DxuiSplitter::kSashDip : 0));
     m_treeSplitter->SetPositionDip (panes.tree);
 
+    //  The tree has the focus when the window opens, and can have it when the
+    //  navigation pane is hidden.
+    if (!m_context.prefs.navigationPane && m_context.input.GetFocusPane() == ExplorerPane::Tree)
+    {
+        m_context.input.SetFocusPane (ExplorerPane::List);
+    }
+
     sashRect = m_context.prefs.navigationPane ? m_treeSplitter->GetSashRect() : RECT { body.left, body.top, body.left, body.bottom };
     m_context.treePane.Layout (RECT { body.left, body.top, sashRect.left, body.bottom });
     m_context.pickerBar.LayoutChips (m_context.toolbars.GetCommandBar().GetFreeRect(), sashRect.right);

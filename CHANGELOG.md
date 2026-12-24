@@ -261,6 +261,7 @@ Entries before versioning was introduced use dates only.
   directory entries, and report a Pascal disk's damaged entries once with
   their count.
 - Fix Tab stopping twice on a list that has no column headers.
+- Fix Tab stopping on the navigation pane when the pane is hidden.
 - Highlight selected text in a text field only while the field has the focus.
 - Hide View as when a preview has no other views, to make room on its toolbar
   for buttons such as Edit characters.
