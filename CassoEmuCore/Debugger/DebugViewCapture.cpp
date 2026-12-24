@@ -38,6 +38,7 @@ void DebugViewCapture::Take (
     out.instructionSet   = (out.instructionTable != nullptr) ? out.instructionTable->data() : nullptr;
     out.machineInfo    = target.GetMachineInfo();
     out.isKeyPending   = target.IsKeyPending();
+    out.unwrittenStatus = target.GetUnwrittenStatus();
 
     out.diskStates.clear();
 

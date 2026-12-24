@@ -162,6 +162,7 @@
     <ClCompile Include="..\UnitTest\EmuTests\TapeRomLoadTests.cpp" />
     <ClCompile Include="..\UnitTest\EmuTests\TapeTestEncoder.cpp" />
     <ClCompile Include="..\UnitTest\EmuTests\DemoAssets.cpp" />
+    <ClCompile Include="..\UnitTest\EmuTests\ConsoleBeamBreakTests.cpp" />
     <ClCompile Include="..\UnitTest\EhmTestHelper.cpp" />
     <ClCompile Include="..\UnitTest\ModuleSetup.cpp" />
     <ClCompile Include="..\UnitTest\EmuTests\JoyportMachineTests.cpp" />
@@ -327,6 +328,7 @@
     <ClCompile Include="..\UnitTest\EmuTests\SliceInputSampleTests.cpp" />
     <ClCompile Include="..\UnitTest\EmuTests\TraceHistoryTests.cpp" />
     <ClCompile Include="..\UnitTest\EmuTests\VideoScannerFloatingBusTests.cpp" />
+    <ClCompile Include="..\UnitTest\EmuTests\MidScreenVideoModeTests.cpp" />
     <ClCompile Include="..\UnitTest\EmuTests\WrittenPageTests.cpp" />
     <ClCompile Include="..\UnitTest\Floppy35Tests\Floppy35HistoryTests.cpp" />
     <ClCompile Include="..\UnitTest\UiTests\CpuManagerPauseTests.cpp" />

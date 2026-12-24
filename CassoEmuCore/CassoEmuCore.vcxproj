@@ -1708,6 +1708,8 @@
     <ClCompile Include="Machines\Apple2\Common\AppleHiResMode.cpp" />
     <ClCompile Include="Machines\Apple2\Common\Apple80ColTextMode.cpp" />
     <ClCompile Include="Machines\Apple2\Common\AppleDoubleHiResMode.cpp" />
+    <ClCompile Include="Machines\Apple2\Common\AppleDoubleLoResMode.cpp" />
+    <ClCompile Include="Machines\Apple2\Common\ScanlineSwitchTable.cpp" />
     <ClCompile Include="Machines\Apple2\Common\VideoScanner.cpp" />
     <ClCompile Include="Machines\Apple2\Common\VideoTiming.cpp" />
     <ClCompile Include="Video\BeamOverlay.cpp" />
@@ -1718,6 +1720,7 @@
     <ClCompile Include="Ui\Dialogs\CardChoicesDialog.cpp" />
     <ClCompile Include="Shell\StateThumbnail.cpp" />
     <ClCompile Include="Video\MachineFrameRenderer.cpp" />
+    <ClCompile Include="Video\VideoFrameComposer.cpp" />
     <ClCompile Include="Audio\AudioEndpointNotifier.cpp" />
     <ClCompile Include="Audio\AudioGenerator.cpp" />
     <ClCompile Include="Audio\SpeakerFilter.cpp" />
@@ -3580,6 +3583,8 @@
     <ClInclude Include="Machines\Apple2\Common\AppleHiResMode.h" />
     <ClInclude Include="Machines\Apple2\Common\Apple80ColTextMode.h" />
     <ClInclude Include="Machines\Apple2\Common\AppleDoubleHiResMode.h" />
+    <ClInclude Include="Machines\Apple2\Common\AppleDoubleLoResMode.h" />
+    <ClInclude Include="Machines\Apple2\Common\ScanlineSwitchTable.h" />
     <ClInclude Include="Machines\Apple2\Common\NtscColorTable.h" />
     <ClInclude Include="Video\PixelFormat.h" />
     <ClInclude Include="Video\BeamOverlay.h" />
@@ -3590,6 +3595,7 @@
     <ClInclude Include="Ui\Dialogs\CardChoicesDialog.h" />
     <ClInclude Include="Shell\StateThumbnail.h" />
     <ClInclude Include="Video\MachineFrameRenderer.h" />
+    <ClInclude Include="Video\VideoFrameComposer.h" />
     <ClInclude Include="Video\MonochromeTint.h" />
     <ClInclude Include="Machines\Apple2\Common\CharacterRom.h" />
     <ClInclude Include="Audio\AudioEndpointNotifier.h" />

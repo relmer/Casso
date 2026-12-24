@@ -134,6 +134,29 @@ void AppleHiResMode::Render (
     int          fbWidth,
     int          fbHeight)
 {
+    RenderScanlines (0, kScanlineCount, videoRam, framebuffer, fbWidth, fbHeight);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  RenderScanlines
+//
+//  Render's decode, over lines [firstLine, endLine).
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void AppleHiResMode::RenderScanlines (
+    int          firstLine,
+    int          endLine,
+    const Byte * videoRam,
+    uint32_t   * framebuffer,
+    int          fbWidth,
+    int          fbHeight)
+{
     static constexpr int kPixelsPerScanline   = 280;
     static constexpr int kHalfDotsPerScanline = 560;
 
@@ -153,7 +176,7 @@ void AppleHiResMode::Render (
 
 
 
-    for (int scanline = 0; scanline < 192; scanline++)
+    for (int scanline = firstLine; scanline < endLine; scanline++)
     {
         Word lineAddr = GetScanlineAddress (scanline, pageBase);
 

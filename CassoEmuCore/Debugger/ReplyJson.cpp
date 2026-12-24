@@ -691,11 +691,18 @@ JsonValue ReplyJson::MakeData (const ReplyData & data)
 
         members = { { "kind", MakeString ("breakpointList") }, { "breakpoints", JsonValue (std::move (list)) } };
 
-        //  The BPV break has no id, so it is beside the list, not in it.
+        //  The BPV and BPBEAM breaks have no id, so they are beside the list,
+        //  not in it.
         if (v->videoBreak.has_value())
         {
             members.emplace_back ("videoBreak", JsonValue (Members { { "first", MakeNumber ((int64_t) v->videoBreak->first) },
                                                                      { "last",  MakeNumber ((int64_t) v->videoBreak->second) } }));
+        }
+
+        if (v->beamBreak.has_value())
+        {
+            members.emplace_back ("beamBreak", JsonValue (Members { { "scanline", MakeNumber ((int64_t) v->beamBreak->first) },
+                                                                    { "cycle",    MakeNumber ((int64_t) v->beamBreak->second) } }));
         }
 
         return JsonValue (std::move (members));

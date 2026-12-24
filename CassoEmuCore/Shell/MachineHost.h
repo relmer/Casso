@@ -34,14 +34,12 @@ class SiriusJoyport;
 //
 //  SoftSwitchMirror
 //
-//  The video-relevant soft switches, latched once per frame.
+//  The video-relevant soft switches, latched once per frame by
+//  MachineBuilder::SelectVideoMode, between the CPU slice and the render.
 //
-//  The renderer reads these rather than the soft-switch bank itself so that
-//  one frame is drawn from one consistent set of switches: the guest is free
-//  to flip HIRES or PAGE2 partway through the frame the CPU thread is about
-//  to pass to the renderer, and a renderer that re-read the live bank per
-//  scanline would draw half of each. SelectVideoMode latches them between the CPU
-//  slice and the render, which is the only point at which they are written.
+//  For a frame drawn in one state they are the state it was drawn in, and
+//  for a frame whose switches changed partway down, the live switches. The
+//  state of each line is in ScanlineSwitchTable.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -130,6 +128,9 @@ public:
 
     VideoScanner        &  GetVideoScanner()       noexcept { return m_parts.videoScanner; }
     const VideoScanner  &  GetVideoScanner() const noexcept { return m_parts.videoScanner; }
+
+    ScanlineSwitchTable        &  GetScanlineSwitches()       noexcept { return m_parts.scanlineSwitches; }
+    const ScanlineSwitchTable  &  GetScanlineSwitches() const noexcept { return m_parts.scanlineSwitches; }
 
     //  Everything the machine owns and destroys as a unit.
     std::vector<std::unique_ptr<MemoryDevice>>         &  GetOwnedDevices       ()       noexcept { return m_parts.ownedDevices; }
