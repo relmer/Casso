@@ -170,6 +170,13 @@ Entries before versioning was introduced use dates only.
 - Offer "Save as..." and "Discard changes" when a disk that can't be saved
   blocks an insert.
 - Offer "Save as..." when changes to a 5.25-inch disk can't be saved.
+- Finish the sector a program is writing before an eject, an insert, or exit.
+- Save every disk before installing an update. When a disk can't be saved,
+  the update isn't installed.
+- Report why a disk was saved to a new file when Casso closes.
+- Block edits to the disk inspector's second image while it is in a drive.
+- Set "Load at real speed" when a change to the file moves the disk to a new
+  one.
 - Boot a 3.5-inch WOZ image opened from File Explorer.
 - Accept SmartPort INIT and CONTROL calls to unit 0, the card, in Casso's
   hard disk firmware.
