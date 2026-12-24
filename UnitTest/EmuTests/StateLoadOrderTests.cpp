@@ -14,8 +14,11 @@
 #include "Devices/Disk/ISavedImageDrive.h"
 #include "Devices/Disk/PackedImage.h"
 #include "Devices/Disk/Store/DiskFlusher.h"
+#include "Devices/Floppy35/Sony35Drive.h"
 #include "EmuTests/FakeDiskFileIo.h"
 #include "EmuTests/TestMachine.h"
+#include "EmuTests/Woz35Builder.h"
+#include "Floppy35Tests/Sony35TestDrive.h"
 #include "Machines/Apple2/Common/NibbleFormat.h"
 #include "Machines/Apple2/Common/NibbleImageCodec.h"
 #include "Machines/Apple2/Common/Nibblizer.h"
@@ -214,6 +217,26 @@ public:
     }
 
 
+    //  Each disk has a write in its file from after the machine's point in
+    //  history.
+    TEST_METHOD (AStateThatLoadsBehindLiveLeavesTheLaterWriteInAProFileFile)
+    {
+        CheckLoadBehindLive ({ MakeCard (kExtraSlot, kpszProFileCardDevice, kpszProFile5Device, kExtraPath) }, std::vector<Byte> (kDiskBytes, 0x11));
+    }
+
+
+    TEST_METHOD (AStateThatLoadsBehindLiveLeavesTheLaterWriteInAUniDiskFile)
+    {
+        CheckLoadBehindLive ({ MakeCard (kExtraSlot, kpszLironCardDevice, kpszUniDisk35Device, kExtraPath) }, std::vector<Byte> (Sony35TestDrive::kDiskBytes, 0x11));
+    }
+
+
+    TEST_METHOD (AStateThatLoadsBehindLiveLeavesTheLaterWriteInAWozFile)
+    {
+        CheckLoadBehindLive ({ MakeCard (kExtraSlot, kpszApple35CardDevice, kpszApple35DriveDevice, kExtraPath) }, Woz35Builder::Build (std::vector<Byte> (Sony35TestDrive::kDiskBytes / 2, 0x11)));
+    }
+
+
     //  The device sections are read last, over the state's disks.
     TEST_METHOD (AStateWithANewerDeviceSectionChangesNothing)
     {
@@ -393,23 +416,45 @@ private:
     static constexpr int           kBudgetMb    = 16;
     static constexpr int           kFloppySlot  = 6;
     static constexpr int           kCardSlot    = 7;
+    static constexpr int           kExtraSlot   = 5;
     static constexpr size_t        kDiskBytes   = 4096 * BlockDeviceMedia::kBlockBytes;
     static constexpr const char  * kFloppyPath  = "C:\\Disks\\Floppy.nib";
     static constexpr const char  * kFloppy2Path = "C:\\Disks\\Floppy 2.nib";
     static constexpr const char  * kHardPath    = "C:\\Disks\\Hard Disk.hdv";
+    static constexpr const char  * kExtraPath   = "C:\\Disks\\Extra.img";
 
 
     //  Every whole-file write fails while isFull, as with a full drive.
+    //  A file's time is later after each write.
     struct FullDiskFileIo : public FakeDiskFileIo
     {
-        bool  isFull = false;
+        bool     isFull = false;
+        int64_t  time   = 1;
 
 
 
         HRESULT WriteAllBytes (const std::string & path, const std::vector<Byte> & bytes) override
         {
+            HRESULT  hr = S_OK;
+
+
+
             failNextWrite = isFull;
-            return FakeDiskFileIo::WriteAllBytes (path, bytes);
+            hr            = FakeDiskFileIo::WriteAllBytes (path, bytes);
+
+            stamps[path].modifiedUnix = ++time;
+            return hr;
+        }
+
+
+        HRESULT WriteAt (const std::string & path, uint64_t offset, std::span<const Byte> bytes) override
+        {
+            HRESULT  hr = FakeDiskFileIo::WriteAt (path, offset, bytes);
+
+
+
+            stamps[path].modifiedUnix = ++time;
+            return hr;
         }
     };
 
@@ -430,13 +475,14 @@ private:
         std::vector<Byte>               file     = BuildNibbleImage();
         std::vector<Byte>               written;
         std::string                     fullPath;
+        std::function<void()>           onWrite;    // with the writes to the 5.25-inch disks
         std::unique_ptr<ExitShell>      shell    = std::make_unique<ExitShell>();
         MachineBuildServices            services;
         MachineBuilder                  builder  { shell->GetMachine(), services };
 
 
 
-        Rig()
+        explicit Rig (const std::vector<SlotConfig> & extraCards = {}, const std::vector<Byte> & extraFile = {})
         {
             MachineHost    & machine = shell->GetMachine();
             MachineConfig    config;
@@ -447,7 +493,11 @@ private:
             io.files[kHardPath]  = std::vector<Byte> (kDiskBytes, 0x11);
             io.stamps[kHardPath] = FileStamp { kDiskBytes, 1 };
 
+            io.files[kExtraPath]  = extraFile;
+            io.stamps[kExtraPath] = FileStamp { extraFile.size(), 1 };
+
             LoadConfig (config, kHardPath);
+            config.slots.insert (config.slots.end(), extraCards.begin(), extraCards.end());
 
             machine.GetStorage().SetBlockMediaFileIo (&io);
             machine.SetPrng               (std::make_unique<Prng> (TestMachine::kSeed));
@@ -596,6 +646,11 @@ private:
                 image->WriteBit (0, 0, (uint8_t) (image->ReadBit (0, 0) ^ 1));
             }
 
+            if (onWrite)
+            {
+                onWrite();
+            }
+
             AssertSucceeded (GetStore().GetImage (kFloppySlot, 0)->Serialize (written), L"Serialize");
 
             if (isSaved)
@@ -684,6 +739,60 @@ private:
 
         hr = StateLoadCheck::Run (machine.GetConfig(), contents, nullptr, error);
         AssertSucceeded (hr, std::format (L"{}: {}", machine.GetCurrentMachineName(), TextEncoding::NarrowToWide (error.label)).c_str());
+    }
+
+
+    //  A flush behind live, as when a drive's motor stops, and then the load.
+    static void CheckLoadBehindLive (const std::vector<SlotConfig> & cards, const std::vector<Byte> & extraFile)
+    {
+        Rig                                        rig     (cards, extraFile);
+        std::vector<Byte>                          state   = rig.BuildState();
+        MachineStorage                           & storage = rig.shell->GetMachine().GetStorage();
+        std::vector<MachineStorage::UnsavedImage>  unsaved;
+        std::vector<Byte>                          hard;
+        std::vector<Byte>                          extra;
+        MachineStateError                          error;
+
+
+
+        rig.onWrite = [&]
+        {
+            storage.VisitImageDrives ([] (ISavedImageDrive & drive, bool isHardDisk, int slot, int index)
+            {
+                std::vector<Byte>  block (BlockDeviceMedia::kBlockBytes, 0x22);
+
+
+
+                (void) index;
+
+                if (isHardDisk && drive.HasImage())
+                {
+                    AssertSucceeded (dynamic_cast<BlockDeviceMedia &> (drive).WriteBlock (0, block), L"WriteBlock");
+                }
+                else if (drive.HasImage())
+                {
+                    Assert::AreEqual (kExtraSlot, slot);
+                    Sony35TestDrive::WriteTrack (dynamic_cast<Sony35Drive &> (drive), 0x22);
+                }
+            });
+
+            AssertSucceeded (storage.FlushImages (ImageFlush::Whole, unsaved), L"FlushImages");
+
+            hard  = rig.io.files.at (kHardPath);
+            extra = rig.io.files.at (kExtraPath);
+            Assert::IsFalse (extra == extraFile, L"the write is in the file");
+        };
+
+        rig.StepBehindASavedWrite();
+
+        AssertSucceeded (storage.FlushImages (ImageFlush::Whole, unsaved), L"FlushImages behind live");
+        Assert::IsTrue  (rig.io.files.at (kHardPath)  == hard,  L"the hard disk's file after the flush");
+        Assert::IsTrue  (rig.io.files.at (kExtraPath) == extra, L"the other disk's file after the flush");
+
+        AssertSucceeded (rig.Load (state, error), L"the state loads");
+        Assert::IsFalse (rig.IsBehindLive());
+        Assert::IsTrue  (rig.io.files.at (kHardPath)  == hard,  L"the hard disk's file after the load");
+        Assert::IsTrue  (rig.io.files.at (kExtraPath) == extra, L"the other disk's file after the load");
     }
 
 

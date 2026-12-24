@@ -1252,11 +1252,14 @@ Error:
 
 HRESULT BlockDeviceMedia::Flush()
 {
-    HRESULT  hr      = (m_source != nullptr) ? m_source->Flush() : S_OK;
+    HRESULT  hr      = S_OK;
     HRESULT  hrAgain = S_OK;
 
 
 
+    BAIL_OUT_IF (IsFlushHeld() || m_source == nullptr, S_OK);
+
+    hr               = m_source->Flush();
     m_hasFlushFailed = FAILED (hr) && hr != HRESULT_FROM_WIN32 (ERROR_FILE_INVALID);
 
     if (m_hasFlushFailed)
@@ -1265,6 +1268,7 @@ HRESULT BlockDeviceMedia::Flush()
         IGNORE_RETURN_VALUE (hrAgain, S_OK);
     }
 
+Error:
     return hr;
 }
 

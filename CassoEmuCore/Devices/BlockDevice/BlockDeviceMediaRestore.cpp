@@ -491,6 +491,8 @@ HRESULT BlockDeviceMedia::FlushOrSaveBeside (IDiskFileIo & fileIo, ImageFlush fl
               : m_hasFlushFailed ? ImageMoveReason::NotWritten
                                  : ImageMoveReason::FileChanged;
 
+    BAIL_OUT_IF (IsFlushHeld(), S_OK);
+
     if (flush == ImageFlush::InPlace)
     {
         hr = (SUCCEEDED (hr) && IsFlushedToNewFile (ImageFlush::Whole)) ? STG_E_NOTCURRENT : hr;
@@ -500,6 +502,7 @@ HRESULT BlockDeviceMedia::FlushOrSaveBeside (IDiskFileIo & fileIo, ImageFlush fl
         hr = SaveBesideFile (fileIo, outNewPath);
     }
 
+Error:
     return hr;
 }
 

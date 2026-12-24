@@ -374,7 +374,9 @@ HRESULT Sony35Drive::FlushOrSaveBeside (IDiskFileIo & fileIo, ImageFlush flush, 
 
     BAIL_OUT_IF (!HasDisk(), S_OK);
 
-    hr        = PutTracks();
+    hr = PutTracks();
+    BAIL_OUT_IF (IsFlushHeld(), hr);
+
     isNewFile = (FAILED (hr) && !m_disk->IsInMemory()) || IsFlushedToNewFile (flush);
     outReason = m_disk->IsInMemory() ? m_reason
               : m_hasFailed          ? ImageMoveReason::NotWritten

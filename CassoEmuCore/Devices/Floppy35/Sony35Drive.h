@@ -81,6 +81,8 @@ public:
     //  called.
     HRESULT  Flush  () override;
 
+    void     SetFlushHold (std::shared_ptr<const bool> isHeld) override { m_isFlushHeld = std::move (isHeld); }
+
     //  Called with the disk's path, its new file, why it was moved, and
     //  whether the disk stays in the drive.
     using MoveListener = std::function<void (const std::string & path, const std::string & newPath, ImageMoveReason reason, bool isInDrive)>;
@@ -219,6 +221,7 @@ private:
     //  Puts the tracks written since the last flush on the disk, and writes
     //  the disk to its file.
     HRESULT              PutTracks    ();
+    bool                 IsFlushHeld  () const { return m_isFlushHeld != nullptr && *m_isFlushHeld; }
 
     //  Takes the disk out of the drive after FlushOrSaveBeside.
     HRESULT              RemoveDisk   ();
@@ -276,6 +279,7 @@ private:
     std::map<int, std::vector<Byte>>            m_tracks;
     std::set<int>                               m_dirty;
     PositionSource                              m_getPosition;
+    std::shared_ptr<const bool>                 m_isFlushHeld;
     Sony35DiskHistory                           m_history;
     bool                                        m_hasFailed    = false;    // the last flush, with the file the same
     bool                                        m_isReplayCopy = false;    // the drive of a replay on a second machine

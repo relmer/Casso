@@ -316,12 +316,14 @@ Error:
 //  MachineStorage::InsertStartupFloppies
 //
 //  After every drive is registered, so each address resolves and each drive
-//  gets its history position from the disk store.
+//  gets its history position and its flush flag from the disk store.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void MachineStorage::InsertStartupFloppies()
 {
+    VisitImageDrives ([this] (ISavedImageDrive & drive, bool, int, int) { drive.SetFlushHold (m_diskStore.GetFlushHold()); });
+
     VisitFloppies35 ([this] (Sony35Drive & drive, int slot, int index)
     {
         drive.SetPositionSource ([this] { return m_diskStore.IsRetainingMedia() ? std::optional<uint64_t> (m_diskStore.GetPosition()) : std::nullopt; });

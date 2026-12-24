@@ -79,12 +79,13 @@ public:
     //  a machine switch, exit or an explicit save. Commit writes every bay as
     //  it stands now; discard reloads every bay that has unsaved writes from
     //  its file.
-    void                        SetFlushHold              (bool isHeld)      { m_bays.SetFlushHold (isHeld); }
-    bool                        IsFlushHeld               () const           { return m_bays.IsFlushHeld(); }
-    bool                        HasUnsavedWrites          () const;
-    int                         CountUnsavedDisks         () const;
-    HRESULT                     CommitHeldWrites          ();
-    HRESULT                     DiscardHeldWrites         ();
+    void                         SetFlushHold      (bool isHeld)      { m_bays.SetFlushHold (isHeld); }
+    bool                         IsFlushHeld       () const           { return m_bays.IsFlushHeld(); }
+    std::shared_ptr<const bool>  GetFlushHold      () const           { return m_bays.GetFlushHold(); }
+    bool                         HasUnsavedWrites  () const;
+    int                          CountUnsavedDisks () const;
+    HRESULT                      CommitHeldWrites  ();
+    HRESULT                      DiscardHeldWrites ();
 
     //  Set while a replay re-runs history. No flush of any kind and no reload
     //  of a changed file happens then: the replay is recomputing a past the

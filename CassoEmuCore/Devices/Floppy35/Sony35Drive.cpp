@@ -227,6 +227,10 @@ HRESULT Sony35Drive::RemoveDisk()
     {
         entry.disk = std::move (m_disk);
     }
+    else if (IsFlushHeld())
+    {
+        m_disk->Release();
+    }
     else
     {
         hr = m_disk->Detach();
@@ -482,14 +486,19 @@ Error:
 
 HRESULT Sony35Drive::PutTracks()
 {
-    HRESULT  hr = S_OK;
+    HRESULT  hr     = S_OK;
+    bool     isHeld = IsFlushHeld();
 
 
 
     m_hasNewWrites = m_hasNewWrites || (!m_dirty.empty() && m_mediaId == m_unsavedId);
 
-    hr          = m_disk->Flush (m_tracks, m_dirty);
-    m_hasFailed = FAILED (hr) && hr != HRESULT_FROM_WIN32 (ERROR_FILE_INVALID);
+    hr = m_disk->Flush (m_tracks, m_dirty, isHeld);
+
+    if (!isHeld)
+    {
+        m_hasFailed = FAILED (hr) && hr != HRESULT_FROM_WIN32 (ERROR_FILE_INVALID);
+    }
 
     return hr;
 }

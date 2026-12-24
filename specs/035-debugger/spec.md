@@ -4596,8 +4596,13 @@ either again.
 - **FR-463**: A save of the disks behind live MUST NOT put a disk's earlier
   content over a later write. A state load, a debugger client's close, closing
   Casso, a switch to another machine and a power cycle that discards history
-  MUST save the disks as they are at the live end of history. Closing Casso and
-  switching machines MUST save the machine's automatic state from there too.
+  MUST save the disks as they are at the live end of history. No other flush
+  behind live, as when a drive's motor stops or a hard disk command ends, MUST
+  write a disk's file or a new file. This is for hard disk, SmartPort and
+  3.5-inch disks as for 5.25-inch ones. When the machine runs on from a point
+  in history, the next flush MUST write the disks as they were there. Closing
+  Casso and switching machines MUST save the machine's automatic state from
+  there too.
 - **FR-464**: A state saved in the middle of a disk transfer MUST load: a SCSI
   command of up to 65,535 blocks, a ProFile transfer or reset at any point, and
   a Disk II write to a flux track that has run for any number of turns.

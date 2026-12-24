@@ -138,6 +138,8 @@ public:
     //  the file changed on the host since it was attached or last flushed.
     HRESULT  Flush   () override;
 
+    void     SetFlushHold (std::shared_ptr<const bool> isHeld) override { m_isFlushHeld = std::move (isHeld); }
+
     bool                       IsAttached        () const { return m_source != nullptr; }
 
     //  History is at a point before the first image was attached.
@@ -335,6 +337,7 @@ private:
     };
 
     void  MoveToRetained (uint64_t retiredAt);
+    bool  IsFlushHeld    () const { return m_isFlushHeld != nullptr && *m_isFlushHeld; }
 
     std::vector<RetainedMedia>        m_retained;
 
@@ -354,6 +357,7 @@ private:
     ImageMoveReason                   m_reason         = ImageMoveReason::FileChanged;
 
     bool                              m_hasFlushFailed = false;
+    std::shared_ptr<const bool>       m_isFlushHeld;
 
     //  The history positions the media in the drive entered and left it at.
     uint64_t                          m_attachedAt     = 0;

@@ -100,6 +100,11 @@ public:
     //  changed. When it didn't, the rest is read from the changed file.
     virtual bool     IsWhole          () const = 0;
 
+    //  While `*isHeld` is true, the machine is behind live and the disk can be
+    //  older than its file, so no flush writes the file or a new one. The
+    //  changes are pending until a flush after it.
+    virtual void     SetFlushHold  (std::shared_ptr<const bool> isHeld) = 0;
+
     //  Writes pending changes to the disk's file.
     virtual HRESULT  Flush         () = 0;
 
