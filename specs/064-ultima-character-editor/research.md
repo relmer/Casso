@@ -183,17 +183,32 @@ No published notes on the Apple II saves of Ultima II or Ultima V were found. S-
 | $0E | Marks and cards, a bit each from bit 0: Love, Sol, Moons, Death, Force, Fire, Snake, Kings. The first four are cards, and the rest are marks | Bits |
 | $0F | Torches | BCD byte |
 | $10 | In the party: $FF, or 0 | Byte |
-| $20 | Food, hundredths | BCD byte |
-| $21 | Food | BCD, two bytes |
+| $20 | Food | BCD, two bytes. Confirmed in the game |
+| $22 | Food, fraction. Inferred from the bytes | BCD byte |
 | $25, $26, $27 | Gems, keys, powders | BCD byte each |
 | $29 to $2F | Counts of armor 1 to 7 | BCD byte each |
 | $31 to $3F | Counts of weapons 1 to 15 | BCD byte each |
 
-- **The food, C-12, not settled in the game**: `Ultima3Save` reads two bytes from $20. S-4 and S-5 have the food at $21 and $22, with the hundredths at $20. The check is open. Its disks were prepared on 2026-12-23, and it is waiting for the `casso` MCP server to allow their folder.
-  - **Prepared**: `ultima3-program.woz` and `ultima3-player.woz` in `C:\Users\relmer\Downloads\Casso\064-ultima\`. The first member, ROB, has $12, $34, and $56 at $20 to $22. Ztats displays 1234 if the tree is right, and 3456 if S-4 and S-5 are. ROB also has $13 at $0E, $21 at $0F, $43, $65, and $87 at $25 to $27, $10 at $29 and $31, and $0A at $32.
-  - **From the bytes on the owner's disks**: Characters with no experience and 100 gold, so probably unused, have $01, $00, $00 at $20 to $22. That is 100 food with the tree's offsets, and 0 food with those of S-4 and S-5. In every record read, the low digit of $22 is 0, which fits a fraction that decreases by tenths. LOKIL has $09, $54, $90 on one disk and $01, $06, $60 on another.
-  - **Conclusion**: The bytes support the tree, with the fraction at $22 and not at $20. This is an inference. The food isn't written until C-12 is run, and the preview isn't changed before then. The $20 and $21 rows of the table above are from S-4 and S-5.
-- **Counts**: From S-4's code and S-5, the counts are BCD. Only a table in S-4's notes has them as binary. From S-4's code, readying an item doesn't lower its count, so the count includes the equipped item. C-12 confirms the encoding, and C-7 the equipped item. The counts aren't written before C-12 (FR-047).
+- **The food, C-12, confirmed in the game on 2026-12-23**: The food is at $20 and $21, high byte first. `Ultima3Save` reads the right bytes, so the tree is right. No code change is needed for T015 and T016. S-4 and S-5 are wrong about the food.
+  - **Disks**: In `C:\Users\relmer\Downloads\Casso\064-ultima\`, `ultima3-program.woz` is the woz-a-day program side with its copy protection, and `ultima3-player-sideb.woz` is the player disk that was used. It is a copy of the woz-a-day side B, with track 3 sectors 5 to 11 of `ultima3-player.woz` written to sectors 6 to 12.
+  - **Two layouts**: `ultima3-player.woz` doesn't run with that program. After "Journey onward", the game crashed into a BRK loop, with roster sector 7 in memory at $4000. The two player disks have the same game data, but each sector is one place later on the woz-a-day disk. There, the party is on track 3 sector 6, the members are on sector 7, and the roster is on sectors 8 to 12. `Ultima3Save` reads only the layout with the party on sector 5. The editor has to detect the layout, or not offer to edit the other one.
+  - **Results**: ROB, the first member, in the party panel and in Ztats:
+
+| Offset | Bytes set | Displayed | Result |
+|--------|-----------|-----------|--------|
+| $20 to $22 | $12, $34, $56 | F:1234 | Confirmed: food at $20 and $21 |
+| $0E | $13 | Card of Sol, Card of Love, Mark of Force | Confirmed for bits 0, 1, and 4. The other bits are open |
+| $0F | $21 | TRCH..21 | Confirmed |
+| $23, $24 | $00, $55, from the original save | GOLD: 0055 | Confirmed |
+| $25, $26, $27 | $43, $65, $87 | GEMS..43, KEYS..65, POWD..87 | Confirmed |
+| $28 | $02, from the original save | ARMOUR:LEATHER | Confirmed |
+| $29, $2A | $10, $01 | 10-CLOTH-(B), 01-LEATHER-(C) | Confirmed, BCD |
+| $30 | $05, from the original save | WEAPON:BOW | Confirmed |
+| $31, $32, $35 | $10, $0A, $01 | 10-DAGGER-(B), 0:-MACE-(C), 01-BOW-(F) | Confirmed, BCD. $0A isn't a valid count |
+
+  - **Open**: The fraction at $22 isn't displayed. The counts of armor 3 to 7, and of weapons 3, 4, and 6 to 15, weren't set. The weapon list also has 02-HANDS-(A), and the source of that 02 isn't known.
+  - **From the bytes on the owner's disks**: Characters with no experience and 100 gold, so probably unused, have $01, $00, $00 at $20 to $22, which is 100 food. In every record read, the low digit of $22 is 0, which fits a fraction that decreases by tenths. LOKIL has $09, $54, $90 on one disk and $01, $06, $60 on another.
+- **Counts**: BCD, confirmed in the game by C-12: $10 is displayed as 10. From S-4's code, readying an item doesn't lower its count, so the count includes the equipped item. C-7 confirms the equipped item.
 - **Caps**: From S-4 and S-5, 9,999 for hit points, experience, food, and gold, and 99 for the rest. From S-6 and S-4, an attribute's cap depends on the race, in the order Strength, Dexterity, Intelligence, Wisdom: Human 75, 75, 75, 75; Elf 75, 99, 75, 50; Dwarf 99, 75, 50, 75; Bobbit 75, 50, 75, 99; Fuzzy 25, 99, 99, 75.
 - **Experience and level**: From S-4, S-6, and S-11, a level is 100 experience points, and the level displayed is one more than the hundreds. From S-4's code, Lord British adds 100 to the most hit points, once a visit, and only while their hundreds aren't above the hundreds of the experience. He requires the Mark of Kings once the hundreds are 5, and stops at 25. He doesn't change the tens and ones, so those are from the start of the character: one that starts with 150 has 100 times the level plus 50 after enough visits, up to 2,550, and one that starts with 100 has 100 times the level, up to 2,500. A character who hasn't visited him has less than the level allows.
 - **Starting values**: One thread on the AtariAge forum is about copies whose new characters start with 100 or with 150 hit points, food, and gold. It was seen only as an excerpt in a search result, since the page returned an error (403). The copy with 100 in the post was pirated, so this isn't evidence of two releases. T007 is to record the starting hit points on each program disk found, and C-4 covers each value.
@@ -218,7 +233,7 @@ No published notes on the Apple II saves of Ultima II or Ultima V were found. S-
   The game doesn't check the class for the exotic weapon and armor, so every class can use them. The limits in S-4's `constants.py` differ from the game's tables and aren't used. The warning isn't displayed for a class until C-7 confirms its limits.
 - **Status**: G, P, D, and A (Tree, S-4, and S-5).
 - **Stores**: Each character has the food, gold, gems, keys, powders, and torches. There are no stores for the whole party, so the "Party" entry has the members, the location, and the transport.
-- **Not yet confirmed in the game**: C-1, C-3 to C-5, C-7, C-12, C-13.
+- **Not yet confirmed in the game**: C-1, C-3 to C-5, C-7, C-13, and the open parts of C-12.
 
 ## R-011: Ultima III, the party, the roster, and the safe location
 
@@ -393,7 +408,7 @@ Each check is made on a copy of a disk, in Casso. For a field, the method is the
 - **C-9, Ultima I, 1986**: List the files the game writes on the volume `U1.PLAYER` when a character is made and when the game is saved, and confirm that the character is in `U1.VARS`.
 - **C-10, Ultima I, 1986**: Confirm the experience at $7A, the gems at $08, the readied spell at $0C, and the transport at $0F.
 - **C-11, Ultima II**: Confirm every count at the tree's offsets, and the candidates in R-009. Find whether the game saves the transport, and where.
-- **C-12, Ultima III**: Confirm every offset from $0E. Settle the food at $20 or $21, and confirm that the counts are BCD with a count of 10 or more. Open: the disks are prepared (R-010), and the check is waiting for the `casso` MCP server to allow `C:\Users\relmer\Downloads\Casso\064-ultima\`.
+- **C-12, Ultima III**: Run on 2026-12-23. The food is at $20 and $21, and the counts are BCD. R-010 has each value and the offsets that are open.
 - **C-13, Ultima III**: Edit a member in sector 6 only, resume, save, disperse the party, and read the roster. Then form a party and compare the disk before and after. Repeat with an added and a removed member.
 - **C-14, Ultima IV**: Confirm each field of R-013 on the status screens, the class's bit at $17, and Avatar at 0.
 - **C-15, Ultima IV**: Add a companion with the editor, and visit the companion's town. Remove one, and visit that town again. Record whether the companion is there and can join.

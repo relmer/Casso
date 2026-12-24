@@ -37,11 +37,10 @@
 
 **Purpose**: Settle a possible defect in the preview. It doesn't depend on any other code in this feature.
 
-- [ ] T014 Run check C-12 on the prepared disks: confirm every offset from $0E, the food at $20 or $21, and the counts as BCD with a count of 10 or more. Change the values in the game's memory or on a copy of the disk, and read the game's screen. S-4 and S-5 have the food at $21, and `Ultima3Save` reads $20 (R-010, From S-4 and S-5, not confirmed). Record the result in `specs/064-ultima-character-editor/research.md`. Agent
-  - State on 2026-12-23: open. The disks are in `C:\Users\relmer\Downloads\Casso\064-ultima\`: `ultima3-program.woz`, and `ultima3-player.woz` with test bytes in the first member. The check is waiting for the `casso` MCP server to allow that folder.
-  - The bytes on the roster, $01, $00, $00 at $20 to $22 for a new character with 100 gold, suggest that the offset in `Ultima3Save` is right. That is an inference, and not a result of the check.
-- [ ] T015 If C-12 finds the food at $21, add a test to `UnitTest/FileTypes/Ultima3SaveTests.cpp` of a record with different bytes at $20, $21, and $22, and confirm that it fails
-- [ ] T016 If C-12 finds the food at $21, correct `Ultima3Save::TryReadCharacter` in `CassoEmuCore/Machines/Apple2/Common/Ultima3Save.cpp`, and the food in the lines of `ScenarioTests/GameDataTests.cpp`
+- [x] T014 Run check C-12 on the prepared disks: confirm every offset from $0E, the food at $20 or $21, and the counts as BCD with a count of 10 or more. Change the values in the game's memory or on a copy of the disk, and read the game's screen. S-4 and S-5 have the food at $21, and `Ultima3Save` reads $20 (R-010, From S-4 and S-5, not confirmed). Record the result in `specs/064-ultima-character-editor/research.md`. Agent
+  - Result on 2026-12-23: the food is at $20, as `Ultima3Save` reads it, and the counts are BCD. No code change is needed for T015 and T016. R-010 has the values, the disks, and the offsets that are open.
+- [x] T015 Not needed: C-12 found the food at $20. If C-12 finds the food at $21, add a test to `UnitTest/FileTypes/Ultima3SaveTests.cpp` of a record with different bytes at $20, $21, and $22, and confirm that it fails
+- [x] T016 Not needed: C-12 found the food at $20. If C-12 finds the food at $21, correct `Ultima3Save::TryReadCharacter` in `CassoEmuCore/Machines/Apple2/Common/Ultima3Save.cpp`, and the food in the lines of `ScenarioTests/GameDataTests.cpp`
 
 ## Phase 3: Parts shared with the Wizardry editor
 
@@ -122,6 +121,7 @@
 - [ ] T052 [US2] Run check C-5 on the disk from T005: the cap of each field, the attribute caps for each race, the most magic points for each class, and the highest value on a real save of each field whose cap isn't confirmed (R-010, FR-014, FR-021). Record it in `specs/064-ultima-character-editor/research.md`. Agent
 - [ ] T053 [US2] Run check C-7 on the disk from T005: the weapons and armor each class can use, the exotic ones included, what the game does with others, and that a count includes the equipped item (R-010, FR-020, FR-023). Record it in `specs/064-ultima-character-editor/research.md`. Agent
 - [ ] T054 [US2] Run check C-8 on the disk from T005: the longest name, each kind of character, and another copy of the name (R-016). Record it in `specs/064-ultima-character-editor/research.md`. Agent
+- [ ] T176 [US1] Recognize the second Ultima III disk layout, with the party on track 3 sector 6, the members on sector 7, and the roster on sectors 8 to 12 (R-010, found in C-12 on the woz-a-day release). Write tests first in `UnitTest/FileTypes/Ultima3SaveTests.cpp` and `UnitTest/FileTypes/DiskSaveTableTests.cpp`, then read both layouts in `CassoEmuCore/Machines/Apple2/Common/Ultima3Save.cpp`
 - [ ] T055 [US2] Write tests in `UnitTest/FileTypes/Ultima3SaveTests.cpp` for decoding the marks, cards, torches, gems, keys, powders, and the counts of weapons and armor
 - [ ] T056 [US2] Decode those fields in `CassoEmuCore/Machines/Apple2/Common/Ultima3Save.cpp`
 - [ ] T057 [US1] Write tests in `UnitTest/FileTypes/UltimaGameTablesTests.cpp` and `UnitTest/FileTypes/UltimaRulesTests.cpp`: every field in the Ultima III table is written and read back with every other byte identical; the ranges in data-model.md, as "Strength, Dexterity, Intelligence, Wisdom: 0 to the cap for the race, 25 to 99"; the level, "Experience / 100 + 1"; the most magic points for each class; and the equipment for each class
