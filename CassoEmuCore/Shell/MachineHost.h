@@ -288,6 +288,10 @@ public:
     //  Ctrl+Reset. User RAM survives; every device takes its reset line.
     void  SoftReset();
 
+    //  The Reset key without Control.
+    void  PressResetKey        ();
+    bool  DoesResetNeedControl () const;
+
     //  Power off and on. Dirty disks are flushed first -- the mounts
     //  themselves persist -- and then every DRAM-owning device is refilled
     //  with the power-on pattern, so the machine comes up with what a real

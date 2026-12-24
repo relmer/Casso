@@ -63,6 +63,21 @@ public:
     }
 
 
+    // The right cell of the row whose left cell is `key`, or empty.
+    static std::wstring FindRightText (const std::vector<DialogTextRun> & body, const std::wstring & key)
+    {
+        for (const DialogTextRun & run : body)
+        {
+            if (run.text == key)
+            {
+                return run.rightText;
+            }
+        }
+
+        return L"";
+    }
+
+
     static size_t CountColumnRows (const std::vector<DialogTextRun> & body)
     {
         size_t  rows = 0;
@@ -105,6 +120,17 @@ public:
 
         Assert::IsTrue (Mentions (body, L"open Apple"),   L"//e has an open Apple key");
         Assert::IsTrue (Mentions (body, L"closed Apple"), L"//e has a closed Apple key");
+    }
+
+    TEST_METHOD (EveryMachine_ListsBothResetKeys)
+    {
+        for (const KeyboardMapText::Machine & m : { MakeTwoPlus(), MakeTwoe() })
+        {
+            std::vector<DialogTextRun>  body = KeyboardMapText::BuildBody (m);
+
+            Assert::AreEqual (std::wstring (L"Reset"),         FindRightText (body, L"F12"));
+            Assert::AreEqual (std::wstring (L"Control-Reset"), FindRightText (body, L"Ctrl+F12"));
+        }
     }
 
     //  The dialog sizes itself from the rows, so a machine with fewer keys
