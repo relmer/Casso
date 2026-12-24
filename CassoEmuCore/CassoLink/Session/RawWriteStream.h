@@ -140,7 +140,15 @@ public:
     //  neighbor can be null.
     static bool     IsOffCenterRead (const RawWriteStream & quarter, const RawWriteStream * below, const RawWriteStream * above);
 
-    //  Drops each quarter position that is IsOffCenterRead. A whole track
+    //  Whether a track has data that isn't in the tracks beside it: a sector,
+    //  or most of the track (IsOtherTrack).
+    static bool     HasOtherData    (const RawWriteStream & track, const RawWriteStream * below, const RawWriteStream * above);
+
+    //  Whether most of a track isn't in the tracks beside it.
+    static bool     IsOtherTrack    (const RawWriteStream & track, const RawWriteStream * below, const RawWriteStream * above);
+
+    //  Drops each quarter position that is IsOffCenterRead, and sets
+    //  isMostlyCopy for one that is written but isn't IsOtherTrack. A whole track
     //  beside a half track that is kept, with no sector of its own and at
     //  least s_kBleedShare of it in that half track, becomes an erase of sync
     //  bytes moved ahead of the half track. outSkipped has the positions
@@ -307,8 +315,17 @@ private:
     //  The part of a stream's chunks found in either neighbor, 0 to 1.
     static double  GetSharedPart      (const RawWriteStream & stream, const RawWriteStream * below, const RawWriteStream * above);
 
-    //  Whether a quarter position has data that isn't in the tracks beside it.
-    static bool  HasOtherData  (const RawWriteStream & quarter, const RawWriteStream * below, const RawWriteStream * above);
+    //  Whether each byte of a track is readable and in neither track beside it.
+    static void  FindOtherBytes  (const RawWriteStream & track, const RawWriteStream * below, const RawWriteStream * above, std::vector<bool> & outOther);
+
+    //  From those bytes, whether over s_kOtherShare of a sector, or of the
+    //  whole track, is different (HasOtherData, IsOtherTrack).
+    static bool  HasOtherSector  (const RawWriteStream & track, const std::vector<bool> & other);
+    static bool  IsMostlyOther   (const RawWriteStream & track, const std::vector<bool> & other);
+
+    //  Whether each D5 AA of a quarter position, with the bytes after it, is in
+    //  a track beside it (IsOffCenterRead).
+    static bool  HasSectorStarts (const RawWriteStream & quarter, const RawWriteStream * below, const RawWriteStream * above);
 
     //  The bytes of a sector's field from its D5 AA prolog.
     size_t  GetSectorLength  (size_t prolog) const;
@@ -387,4 +404,5 @@ struct RawWriteTrack
     FatTrackPart                            fatPart          = FatTrackPart::None;
     int                                     fatFirst         = 0;        // the whole tracks a Ring or LeftOut fat track covers
     int                                     fatLast          = 0;
+    bool                                    isMostlyCopy     = false;    // a quarter position with most of its data in the whole tracks beside it, written because some of it isn't
 };
