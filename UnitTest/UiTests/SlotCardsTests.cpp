@@ -600,6 +600,29 @@ public:
     }
 
 
+    //  The serial card's notes include the machine's title while another
+    //  slot is selected, since the panel is sized for them. Settings loads
+    //  the machine after the page has its state.
+    TEST_METHOD (Page_SerialNotesHaveTheMachinesTitleWithAnotherSlotSelected)
+    {
+        constexpr int         kOtherSlot = 6;
+        SettingsPanelState    st;
+        SlotsPage             page;
+        JsonValue             machine    = Parse (kMachineJson);
+        std::wstring          notes;
+
+
+
+        page.SetState   (&st);
+        AssertSucceeded (st.LoadFromMachine ("Apple2e", machine, machine));
+        page.SelectSlot (kOtherSlot);
+        page.Rebuild();
+
+        page.GetSerialPage().GetAttachment().GetLargestHeightPx ({}, [&notes] (const std::wstring & note) { notes += note; return 0; });
+
+        Assert::IsTrue (notes.find (L"Apple //e") != std::wstring::npos);
+    }
+
     //  A slot whose running card differs from settings lists the running
     //  card until a card is picked for it; then it lists the card picked.
     TEST_METHOD (Page_ListsTheCardPickedForASlotWithARunningCard)

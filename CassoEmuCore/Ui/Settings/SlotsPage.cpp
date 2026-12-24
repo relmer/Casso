@@ -910,6 +910,10 @@ void SlotsPage::RebuildDetail()
         }
     }
 
+    //  The panel is sized for the serial card's notes with any card selected,
+    //  and one of them includes the machine's title.
+    m_serial.GetAttachment().SetMachineName (SerialAttachmentView::GetMachineTitle (m_state));
+
     if (IsSerialSelected())
     {
         m_serial.SetSlot (m_selectedSlot);
@@ -980,6 +984,7 @@ void SlotsPage::Relayout()
     int                    controlsX    = x + labelW;
     int                    dropW        = right - controlsX;
     int                    colRight     = controlsX + dropW;
+    int                    panelMinW    = GetPanelMinWidthPx();   // GetLargestHeightPx uses the widths it measures
     int                    largest      = m_serial.GetLargestHeightPx (s, right - x + 2 * pad);
     int                    panelBottom  = 0;
     int                    entry        = GetSelectedEntry();
@@ -1161,7 +1166,7 @@ void SlotsPage::Relayout()
 
     //  The sheet's minimum width is the list and the widest card's options,
     //  so the sheet opens wide enough for every slot and card.
-    SetMinContentWidthPx (pad + listW + s.ToPx (SettingsRowPanel::kPanelGapDp) + GetPanelMinWidthPx() + pad);
+    SetMinContentWidthPx (pad + listW + s.ToPx (SettingsRowPanel::kPanelGapDp) + panelMinW + pad);
 }
 
 

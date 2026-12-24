@@ -261,6 +261,37 @@ public:
     }
 
 
+    //  The Slots page sets the selected card's columns on the page, and sizes
+    //  its panel for the page's tallest layout, which is one size.
+    TEST_METHOD (TheNoteWidthIsTheSameForAnyColumnsAndMode)
+    {
+        constexpr int                      kWidePx     = 2000;
+        constexpr int                      kLastMode   = 3;
+        SettingsPanelState                 state;
+        std::unique_ptr<SerialCardPage>    pPage       = std::make_unique<SerialCardPage>();
+        SerialCardPage                   & page        = *pPage;
+        JsonValue                          shipped     = ParseOrFail (kShipped);
+        DxuiDpiScaler                      scaler;
+        int                                widthPx     = 0;
+
+
+
+        AssertSucceeded (state.LoadFromMachine ("X", shipped, shipped));
+        page.SetState (&state);
+        page.GetLargestMinWidthPx (scaler);
+        widthPx = page.GetNoteWidthPx (scaler, kWidePx);
+        Assert::IsTrue (widthPx > 0 && widthPx < kWidePx);
+
+        page.SetColumnsPx (40, 90);
+        page.GetLargestMinWidthPx (scaler);
+        Assert::AreEqual (widthPx, page.GetNoteWidthPx (scaler, kWidePx), L"another card's columns");
+
+        Pick (page.GetRowDropdown (0), kLastMode);
+        page.GetLargestMinWidthPx (scaler);
+        Assert::AreEqual (widthPx, page.GetNoteWidthPx (scaler, kWidePx), L"another mode");
+    }
+
+
     //  With two cards, the page edits the one in its slot.
     TEST_METHOD (ThePageEditsTheCardInItsSlot)
     {

@@ -107,6 +107,9 @@ public:
     // wrapped to `widthPx`, so a host can size for it once.
     int   GetLargestHeightPx (const DxuiDpiScaler & scaler, int widthPx) const;
 
+    // The width GetLargestHeightPx wraps the notes to.
+    int   GetNoteWidthPx     (const DxuiDpiScaler & scaler, int widthPx) const;
+
 private:
     static RECT          MakeRect          (int l, int t, int w, int h);
 
@@ -145,6 +148,7 @@ private:
     SscSwitchStop            m_switchStops[kSwitchStopCount];
 
     SerialAttachmentView     m_attachment { SerialAttachmentView::Kind::Card, L"Serial connector:" };
+    int                      m_widestLabelPx    = 0;   // set by GetLargestMinWidthPx
     int                      m_widestDropdownPx = 0;   // set by GetLargestMinWidthPx
     DxuiLabel                m_switchesNote;
 
