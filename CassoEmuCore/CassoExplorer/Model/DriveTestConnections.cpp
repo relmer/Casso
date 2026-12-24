@@ -293,6 +293,31 @@ Error:
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  DriveTestConnections::UpdateDetected
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DriveTestConnections::UpdateDetected()
+{
+    for (const auto & [link, active] : m_active)
+    {
+        for (Drive & drive : m_store.GetCatalog().drives)
+        {
+            if (drive.computerId == active.computerId)
+            {
+                drive.isDetected = std::any_of (active.positions.begin(), active.positions.end(),
+                                                [&drive] (const DetectedPosition & each) { return DriveAssignment::IsSamePlace (each.position, drive.position); });
+            }
+        }
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  DriveTestConnections::FindFreeComputer
 //
 //  The id of the computer of the model that connected last, that no

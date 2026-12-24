@@ -410,7 +410,8 @@ void DriveTestWindow::LoadRuns()
 //  DriveTestWindow::RefreshTree
 //
 //  The tree's rows are merged with the catalog's, so what is open and the
-//  highlight stay.
+//  highlight stay. A drive moved to a position its Apple reported is
+//  detected there, so its row isn't dimmed.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -420,6 +421,8 @@ void DriveTestWindow::RefreshTree (bool reloadRuns)
     {
         LoadRuns();
     }
+
+    m_connections.UpdateDetected();
 
     m_tree->ReplaceRoots (DriveTestTreeModel::Build (m_store.GetCatalog(), m_connections.GetLinkTextsByComputer(), m_runs));
 
