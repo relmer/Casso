@@ -140,6 +140,7 @@ public:
     //  here as the one event the poll misses. Sound is driven here in all
     //  three cases.
     void     OnBayChange            (int slot, int drive, BayChange change);
+    void     OnBayMoved             (int slot, int drive, const std::string & path);
 
     void     RemountDisks           ();
     void     MountCommandLineDisks  (const std::string & disk1Path,

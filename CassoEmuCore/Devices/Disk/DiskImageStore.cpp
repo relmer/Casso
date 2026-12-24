@@ -1063,6 +1063,11 @@ HRESULT DiskImageStore::RepointBayToFile (int slot, int drive, const string & ne
 
         m_bays.MarkStatusChanged();
         m_watches.BeginWatching (slot, drive);
+
+        if (m_hooks.bayMovedSink)
+        {
+            m_hooks.bayMovedSink (slot, drive, entry.path);
+        }
     }
 
 Error:
@@ -1933,6 +1938,23 @@ void DiskImageStore::SetBayChangeSink (DiskStoreHooks::BayChangeSink sink)
     ASSERT_THREAD_OWNERSHIP (m_bays.GetOwnership());
 
     m_hooks.bayChangeSink = std::move (sink);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DiskImageStore::SetBayMovedSink
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DiskImageStore::SetBayMovedSink (DiskStoreHooks::BayMovedSink sink)
+{
+    ASSERT_THREAD_OWNERSHIP (m_bays.GetOwnership());
+
+    m_hooks.bayMovedSink = std::move (sink);
 }
 
 

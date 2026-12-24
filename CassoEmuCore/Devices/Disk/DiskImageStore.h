@@ -262,6 +262,7 @@ public:
     void                        SetAskSink                (DiskStoreHooks::AskSink sink);
     void                        SetRescueSink             (DiskStoreHooks::RescueSink sink);
     void                        SetBayChangeSink          (DiskStoreHooks::BayChangeSink sink);
+    void                        SetBayMovedSink           (DiskStoreHooks::BayMovedSink sink);
     void                        SetDriveWriting           (DiskStoreHooks::DriveWriting isDriveWriting);
     void                        SetDecisionSink           (DiskStoreHooks::DecisionSink sink);
     void                        SetClock                  (std::function<int64_t ()> clock);

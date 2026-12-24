@@ -60,12 +60,18 @@ public:
                 bench.drive.SetDiskImage (bench.rig.store.GetImageInDrive (slot, drive));
                 manager->OnBayChange     (slot, drive, change);
             });
+
+            bench.rig.store.SetBayMovedSink ([this] (int slot, int drive, const std::string & path)
+            {
+                manager->OnBayMoved (slot, drive, path);
+            });
         }
 
         //  The manager is destroyed before the store.
         ~Rig()
         {
             bench.rig.store.SetBayChangeSink (nullptr);
+            bench.rig.store.SetBayMovedSink  (nullptr);
         }
 
         void  Do (BenchStep step)
@@ -175,7 +181,7 @@ public:
                 problem = std::format (L"the drive has {}, and the saved path is {}", Rig::ToWide (path), Rig::ToWide (rig.GetSaved()));
             }
 
-            failures += DiskLossBench::JudgeRow (std::format (L"saved path, list {}", i + 1).c_str(), RowMark::DefectG, problem);
+            failures += DiskLossBench::JudgeRow (std::format (L"saved path, list {}", i + 1).c_str(), RowMark::None, problem);
         }
 
         Assert::IsTrue (failures.empty(), failures.c_str());

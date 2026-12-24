@@ -981,6 +981,32 @@ void DiskManager::OnBayChange (int slot, int drive, BayChange change)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  DiskManager::OnBayMoved
+//
+//  The store's bay-moved sink. The disk is in the drive with another file, and
+//  the next launch opens that file.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DiskManager::OnBayMoved (int slot, int drive, const std::string & path)
+{
+    HRESULT  hr = S_OK;
+
+
+
+    if (!m_isSwitchEject && !m_currentMachineName.empty())
+    {
+        hr = DiskSettings::WriteSavedDiskPath (m_userConfigStore, m_fileSystem, slot, drive, m_currentMachineName, fs::path (path).wstring());
+        IGNORE_RETURN_VALUE (hr, S_OK);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  DiskManager::PlayBayChangeEffects
 //
 //  The door and the sound of a bay change. The visual door for a plain insert
@@ -1653,5 +1679,10 @@ void DiskManager::InstallSharedImageSupport (bool watchDisabled)
     m_diskStore.SetBayChangeSink ([this] (int slot, int drive, BayChange change)
     {
         OnBayChange (slot, drive, change);
+    });
+
+    m_diskStore.SetBayMovedSink ([this] (int slot, int drive, const std::string & path)
+    {
+        OnBayMoved (slot, drive, path);
     });
 }
