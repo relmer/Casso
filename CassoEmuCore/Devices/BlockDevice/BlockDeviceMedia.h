@@ -327,6 +327,7 @@ private:
         bool                                isInMemory   = false;
         bool                                isUnsaved    = false;
         bool                                hasNewWrites = false;
+        bool                                isEarlier    = false;
         ImageMoveReason                     reason       = ImageMoveReason::FileChanged;
         IBlockSource::WrittenBlocks         written;   // until CommitRetain, for UndoRetain
         uint64_t                            attachedAt   = 0;
@@ -352,6 +353,10 @@ private:
     //  was on a file.
     bool                              m_isUnsaved      = false;
     bool                              m_hasNewWrites   = false;
+
+    //  A keyframe loaded the media's blocks, and the machine hasn't been live
+    //  since. Its file can have newer ones.
+    bool                              m_isEarlier      = false;
 
     //  While m_isUnsaved, why the media is in memory.
     ImageMoveReason                   m_reason         = ImageMoveReason::FileChanged;
