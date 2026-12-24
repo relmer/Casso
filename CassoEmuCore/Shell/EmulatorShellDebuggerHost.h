@@ -53,6 +53,7 @@ public:
     ITapeControl            & GetTapeControl          () override;
     IMachineControl         & GetMachineControl       () override;
 
+    bool                    IsBehindLive        () const override;
     void                    Reset               (bool isPowerCycle) override;
     void                    InsertDisk          (int drive, const std::wstring & path) override;
     void                    EjectDisk           (int drive) override;

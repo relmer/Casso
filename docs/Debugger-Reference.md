@@ -1010,6 +1010,10 @@ These do what the menu command of the same purpose does, so a reset or a disk
 change is in history as the menu's is. They act through the emulator, so a
 batch run replies that they are not available.
 
+In the past, a reset, an insert or an eject discards the history after that
+point with no question, and the reply has the line
+`History after this point was discarded.`
+
 | Command | Effect |
 |---|---|
 | `RESET`, `RESET POWER` | resets the machine as its reset key does, or power cycles it |

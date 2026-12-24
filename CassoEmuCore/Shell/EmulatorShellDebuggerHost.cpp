@@ -452,6 +452,21 @@ IMachineControl & EmulatorShell::DebuggerHost::GetMachineControl()
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  EmulatorShell::DebuggerHost::IsBehindLive
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool EmulatorShell::DebuggerHost::IsBehindLive() const
+{
+    return m_shell.m_debugger->GetHistory().IsBehindLive();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  EmulatorShell::DebuggerHost::Reset
 //
 //  Posted as the Machine menu's commands are, so the reset lands between

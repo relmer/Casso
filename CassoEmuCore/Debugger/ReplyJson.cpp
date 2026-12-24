@@ -854,7 +854,14 @@ JsonValue ReplyJson::MakeData (const ReplyData & data)
         return JsonValue (Members { { "kind", MakeString ("breakpointMessages") }, { "messages", JsonValue (std::move (messages)) } });
     }
 
-    return JsonValue (Members { { "kind", MakeString ("message") } });
+    members.emplace_back ("kind", MakeString ("message"));
+
+    if (auto * v = std::get_if<MessageData> (&data); v != nullptr && v->isHistoryDiscarded)
+    {
+        members.emplace_back ("historyDiscarded", JsonValue (true));
+    }
+
+    return JsonValue (std::move (members));
 }
 
 

@@ -33,6 +33,13 @@ public:
     //  date and time, in the session's directory.
     static std::string  GetDefaultScreenshotName (const SYSTEMTIME & when);
 
+    //  Added to the reply of a reset, an insert or an eject behind live.
+    static constexpr const char *  kpszHistoryDiscarded = "History after this point was discarded.";
+
+    //  The reply for a reset, an insert or an eject: `text`, and
+    //  kpszHistoryDiscarded behind live.
+    static MessageData  MakeChangeReply (const IMachineControl & control, const std::string & text);
+
 private:
     static bool               TryParseExit (const std::string & text, struct ExitRequest & request);
     static IMachineControl *  GetControl   (DebugSession & session, const DebugCommand & command, Reply & reply);

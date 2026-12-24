@@ -18,6 +18,7 @@
 #include "Debugger/ITapeControl.h"
 #include "Debugger/Handlers/BreakpointHandlers.h"
 #include "Debugger/Handlers/BrkHandlers.h"
+#include "Debugger/Handlers/MachineHandlers.h"
 #include "Debugger/Handlers/WatchHandlers.h"
 #include "Debugger/WinDbgParser.h"
 #include "Devices/Tape/ITapeAudioDecoder.h"
@@ -589,8 +590,8 @@ void ConfigHandlers::InsertOrEject (DebugSession & session, const DebugCommand &
 
     if (!isInsert)
     {
+        reply.data = MachineHandlers::MakeChangeReply (*control, std::format ("Ejecting the disk in drive {}.", index + 1));
         control->EjectDisk (index);
-        reply.data = MessageData { { std::format ("Ejecting the disk in drive {}.", index + 1) } };
         return;
     }
 
@@ -607,8 +608,8 @@ void ConfigHandlers::InsertOrEject (DebugSession & session, const DebugCommand &
         return;
     }
 
+    reply.data = MachineHandlers::MakeChangeReply (*control, std::format ("Inserting {} in drive {}.", TextEncoding::WideToNarrow (path), index + 1));
     control->InsertDisk (index, path);
-    reply.data = MessageData { { std::format ("Inserting {} in drive {}.", TextEncoding::WideToNarrow (path), index + 1) } };
 }
 
 

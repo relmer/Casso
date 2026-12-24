@@ -87,8 +87,36 @@ void MachineHandlers::Reset (DebugSession & session, const DebugCommand & comman
         return;
     }
 
+    reply.data = MakeChangeReply (*control, (kind == "POWER") ? "Power cycling the machine." : "Resetting the machine.");
     control->Reset (kind == "POWER");
-    reply.data = MessageData { { (kind == "POWER") ? "Power cycling the machine." : "Resetting the machine." } };
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  MachineHandlers::MakeChangeReply
+//
+//  Called before the change is made. The history is cut ahead of it, once the
+//  command is off the CPU thread's queue.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+MessageData MachineHandlers::MakeChangeReply (const IMachineControl & control, const std::string & text)
+{
+    MessageData  message { { text } };
+
+
+
+    if (control.IsBehindLive())
+    {
+        message.lines.push_back (kpszHistoryDiscarded);
+        message.isHistoryDiscarded = true;
+    }
+
+    return message;
 }
 
 

@@ -4707,6 +4707,11 @@ either again.
 - **FR-481**: When the user answers No to the question about discarding history
   for a reset, a reboot, a power cycle or the Reset key, a paused machine MUST
   stay paused. After a Yes it runs.
+- **FR-482**: In the past, a reset, an insert or an eject from the console or a
+  debug channel client discards the history after that point with no question,
+  and its reply MUST have the line `History after this point was discarded.` The
+  reply's JSON data MUST have `historyDiscarded` with the value `true`. Neither
+  is in the reply while the machine is live.
 
 ### Key Entities
 

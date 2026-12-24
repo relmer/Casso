@@ -214,7 +214,7 @@ already arrived.
 | `project` | `scope` (`debugFile`, `binary`, `machineBoot` or `machine`), `key`, `label`, `file` and `isAutomatic`, false for a project saved in a file of the user's choosing |
 | `textScreen` | `columns`, 40 or 80, and `rows`, the text screen's rows as displayed, trailing spaces trimmed |
 | `screenshot` | `path`, the PNG file the machine's picture was saved to, and its `width` and `height` |
-| `message` | nothing beyond `text` |
+| `message` | nothing beyond `text`, or `historyDiscarded`, `true` for a reset, an insert or an eject made in the past, which discards the history after that point. Absent otherwise |
 
 More kinds may be added. For a kind you do not recognize, show `text`.
 

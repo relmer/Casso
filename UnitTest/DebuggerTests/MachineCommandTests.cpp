@@ -39,6 +39,7 @@ namespace DebuggerTests
     class RecordingMachineControl : public IMachineControl
     {
     public:
+        bool     IsBehindLive   () const override                                    { return isBehindLive; }
         void     Reset          (bool isPowerCycle) override                         { resets.push_back (isPowerCycle); }
         void     InsertDisk     (int drive, const std::wstring & path) override      { inserts.emplace_back (drive, path); }
         void     EjectDisk      (int drive) override                                 { ejects.push_back (drive); }
@@ -62,6 +63,7 @@ namespace DebuggerTests
             return shotResult;
         }
 
+        bool                                       isBehindLive  = false;
         std::vector<bool>                          resets;
         std::vector<std::pair<int, std::wstring>>  inserts;
         std::vector<int>                           ejects;
@@ -219,6 +221,80 @@ namespace DebuggerTests
             reply = rig.session.ExecuteLine ("DISK INSERT D1 nowhere\\missing.dsk", CommandMode::AppleWin);
             Assert::AreEqual ((int) CommandStatus::Error, (int) reply.status, L"a missing file");
             Assert::AreEqual ((size_t) 2, rig.control.inserts.size());
+
+            DeleteFileW (file.c_str());
+        }
+
+
+
+        //  Behind live, the reply has one more line, in every dialect, and a
+        //  field for a client that reads the data.
+        TEST_METHOD (AChangeBehindLiveRepliesThatHistoryIsDiscarded)
+        {
+            static constexpr const char * kLine      = "History after this point was discarded.";
+            static constexpr const char * kCases[][2] =
+            {
+                { "APPLEWIN",  "RESET"         },
+                { "APPLEWIN",  "RESET POWER"   },
+                { "APPLEWIN",  "DISK EJECT D2" },
+                { "CASSO",     "RESET"         },
+                { "MONITOR",   "/RESET"        },
+                { "WINDBG",    "!reset"        },
+                { "GSSQUARED", "reset"         },
+            };
+
+
+
+            for (const auto & each : kCases)
+            {
+                for (bool isBehindLive : { true, false })
+                {
+                    Rig           rig;
+                    Reply         reply;
+                    std::string   json;
+                    std::wstring  about = TextEncoding::NarrowToWide (std::string (each[0]) + " " + each[1]);
+
+
+
+                    rig.control.isBehindLive = isBehindLive;
+                    rig.session.ExecuteLine (std::string ("MODE ") + each[0], CommandMode::AppleWin);
+                    reply = rig.session.ExecuteLine (each[1]);
+                    rig.session.FormatReply (reply);
+                    json  = ReplyJson::WriteReply (reply, 1);
+
+                    Assert::AreEqual ((int) CommandStatus::Ok, (int) reply.status, about.c_str());
+                    Assert::AreEqual<ptrdiff_t> (isBehindLive ? 1 : 0, std::ranges::count (reply.text, std::string (kLine)), about.c_str());
+                    Assert::AreEqual (isBehindLive, json.find ("\"historyDiscarded\":true") != std::string::npos, about.c_str());
+                }
+            }
+        }
+
+
+
+        TEST_METHOD (AnInsertBehindLiveRepliesThatHistoryIsDiscarded)
+        {
+            Rig            rig;
+            Reply          reply;
+            wchar_t        temp[MAX_PATH] = {};
+            std::wstring   file;
+
+
+
+            GetTempPathW (MAX_PATH, temp);
+            file = std::wstring (temp) + L"machine-command-behind-live-test.dsk";
+            CloseHandle (CreateFileW (file.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr));
+
+            rig.control.isBehindLive = true;
+
+            reply = rig.session.ExecuteLine ("DISK INSERT " + TextEncoding::WideToNarrow (file), CommandMode::AppleWin);
+            rig.session.FormatReply (reply);
+            Assert::AreEqual<ptrdiff_t> (1, std::ranges::count (reply.text, std::string (MachineHandlers::kpszHistoryDiscarded)));
+
+            //  Nothing is inserted, so nothing is discarded.
+            reply = rig.session.ExecuteLine ("DISK INSERT nowhere\\missing.dsk", CommandMode::AppleWin);
+            rig.session.FormatReply (reply);
+            Assert::AreEqual ((int) CommandStatus::Error, (int) reply.status);
+            Assert::AreEqual<ptrdiff_t> (0, std::ranges::count (reply.text, std::string (MachineHandlers::kpszHistoryDiscarded)));
 
             DeleteFileW (file.c_str());
         }
