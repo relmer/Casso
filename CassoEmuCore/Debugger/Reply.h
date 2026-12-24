@@ -221,6 +221,9 @@ struct BreakpointListData
     //  A BPV scanline break, first and last line. The session has it, not a
     //  table, so it has no id.
     std::optional<std::pair<uint32_t, uint32_t>>  videoBreak;
+
+    //  A BPBEAM break, its scanline and cycle in the line, with no id either.
+    std::optional<std::pair<uint32_t, uint32_t>>  beamBreak;
 };
 
 //  A BASIC watch has its variable's name, and its value as PRINT writes it,

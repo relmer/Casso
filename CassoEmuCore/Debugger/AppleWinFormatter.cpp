@@ -591,18 +591,23 @@ void AppleWinFormatter::FormatBreakpointSet (const BreakpointSetData & data, Lin
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  AppleWinFormatter::AppendVideoBreak
+//  AppleWinFormatter::AppendVideoBreaks
 //
-//  The BPV scanline break, after the list, in every mode's list layout: it
-//  has no id, so no layout has a column for it.
+//  The BPV scanline break and the BPBEAM break, after the list, in every
+//  mode's list layout: they have no id, so no layout has a column for them.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void AppleWinFormatter::AppendVideoBreak (const BreakpointListData & data, std::vector<std::string> & lines)
+void AppleWinFormatter::AppendVideoBreaks (const BreakpointListData & data, std::vector<std::string> & lines)
 {
     if (data.videoBreak.has_value())
     {
         lines.push_back (std::format ("Video break on scanlines ${:X}-${:X}, removed after its first stop.", data.videoBreak->first, data.videoBreak->second));
+    }
+
+    if (data.beamBreak.has_value())
+    {
+        lines.push_back (std::format ("Beam break at scanline ${:X}, cycle ${:X}, removed after its first stop.", data.beamBreak->first, data.beamBreak->second));
     }
 }
 
@@ -618,7 +623,7 @@ void AppleWinFormatter::AppendVideoBreak (const BreakpointListData & data, std::
 
 void AppleWinFormatter::FormatBreakpointList (const BreakpointListData & data, Lines & lines)
 {
-    if (data.breakpoints.empty() && !data.videoBreak.has_value())
+    if (data.breakpoints.empty() && !data.videoBreak.has_value() && !data.beamBreak.has_value())
     {
         lines.push_back ("No breakpoints.");
         return;
@@ -634,7 +639,7 @@ void AppleWinFormatter::FormatBreakpointList (const BreakpointListData & data, L
                                       breakpoint.hits));
     }
 
-    AppendVideoBreak (data, lines);
+    AppendVideoBreaks (data, lines);
 }
 
 

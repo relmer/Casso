@@ -46,8 +46,8 @@ public:
     // A breakpoint's kind and place in words, as BPL lists it.
     static std::string  DescribeBreakpoint (const BreakpointInfo & breakpoint);
 
-    // The BPV scanline break's line under a breakpoint list, in every mode.
-    static void         AppendVideoBreak (const BreakpointListData & data, std::vector<std::string> & lines);
+    // The BPV and BPBEAM breaks' lines under a breakpoint list, in every mode.
+    static void         AppendVideoBreaks (const BreakpointListData & data, std::vector<std::string> & lines);
 
     // A disk breakpoint's event and filters, then an RWTS or driver
     // breakpoint's routine or ", unresolved", as every listing has them.

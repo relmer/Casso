@@ -162,6 +162,7 @@
     <ClCompile Include="..\UnitTest\EmuTests\TapeRomLoadTests.cpp" />
     <ClCompile Include="..\UnitTest\EmuTests\TapeTestEncoder.cpp" />
     <ClCompile Include="..\UnitTest\EmuTests\DemoAssets.cpp" />
+    <ClCompile Include="..\UnitTest\EmuTests\ConsoleBeamBreakTests.cpp" />
     <ClCompile Include="..\UnitTest\EhmTestHelper.cpp" />
     <ClCompile Include="..\UnitTest\ModuleSetup.cpp" />
     <ClCompile Include="..\UnitTest\EmuTests\JoyportMachineTests.cpp" />
