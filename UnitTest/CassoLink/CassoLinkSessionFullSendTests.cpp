@@ -2,6 +2,8 @@
 
 #include "../EhmTestHelper.h"
 #include "CassoLink/CassoLinkCodec.h"
+#include "CassoLink/FullSend/FullSendDisk.h"
+#include "CassoLink/FullSend/FullSendManifest.h"
 #include "CassoLink/FullSend/FullSendStatus.h"
 #include "VirtualTimeRig.h"
 
@@ -20,9 +22,9 @@ using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 //  5.25-inch disk with files is sent whole. A 3.5-inch disk with files has only
 //  its blocks in use sent. The disks in each arrangement of 3.5-inch drives are
 //  blank, which a Full Send finds from a few blocks and ejects. A disk put in
-//  an empty drive is read with no key. An empty 5.25-inch
-//  drive takes longer to check than a blank disk, so on an enhanced //e each one
-//  has a disk.
+//  an empty drive is read with no key. A Full Send checks the 5.25-inch drives
+//  each time too. That is quickest with a disk whose image is in the folder,
+//  which is found from one track, so each one has that disk.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -35,6 +37,8 @@ public:
     static constexpr size_t    kFloppyBlocks = 280;
     static constexpr uint64_t  kSendMs       = 10 * 60 * 1000;
     static constexpr uint64_t  kPromptMs     = 60 * 1000;
+
+    static constexpr const char *  kSavedFloppy = "0001.dsk";
 
     using Options = VirtualTimeRig::Options;
 
@@ -146,9 +150,11 @@ public:
             AssertThat (rig, isSaved, std::format ("an image of disk {} is in:{}", i + 1, GetFiles (rig)));
         }
 
-        AssertThat (rig, rig.fileIo.files.contains (std::string (VirtualTimeRig::kFolder) + "\\manifest.fullsend") == !disks.empty(), "a manifest once a disk is sent");
+        AssertThat (rig, rig.fileIo.files.contains (GetPath (FullSendManifest::kFileName)) == (!disks.empty() || rig.fileIo.files.contains (GetPath (kSavedFloppy))), "a manifest once a disk is sent");
         AssertThat (rig, rig.IsOverlayFilled(), "nothing is written to the overlay area");
     }
+
+    static std::string  GetPath (const char * file) { return std::string (VirtualTimeRig::kFolder) + "\\" + file; }
 
     static std::string  GetFiles (const VirtualTimeRig & rig)
     {
@@ -256,6 +262,46 @@ public:
     //  disk.
     static std::vector<Byte>  MakeBlank (const char * name, size_t blocks = k800KBlocks) { return VirtualTimeRig::MakeVolume (name, blocks, true); }
 
+    static std::vector<Byte>  MakeFloppy() { return MakeBlank ("FLOPPY", kFloppyBlocks); }
+
+    //  The folder with MakeFloppy's image and its manifest row, as from an
+    //  earlier Full Send.
+    static void  SaveFloppy (VirtualTimeRig & rig)
+    {
+        std::vector<Byte>  floppy = MakeFloppy();
+        FullSendManifest   manifest;
+        FullSendRow        row;
+
+
+
+        row.sequence = manifest.GetNextSequence();
+        row.file     = kSavedFloppy;
+        row.status   = FullSendManifest::kStatusSent;
+
+        AssertSucceeded (FullSendDisk::ComputeFingerprint (floppy, row.fingerprint));
+        AssertSucceeded (FullSendDisk::ComputeHash (floppy, row.hash));
+        manifest.Add (row);
+
+        AddFile (rig, kSavedFloppy, floppy);
+        AddFile (rig, FullSendManifest::kFileName, manifest.Format());
+    }
+
+    static void  AddFile (VirtualTimeRig & rig, const char * file, const std::vector<Byte> & bytes)
+    {
+        rig.fileIo.files[GetPath (file)]  = bytes;
+        rig.fileIo.stamps[GetPath (file)] = FileStamp { bytes.size(), 1 };
+    }
+
+    //  The checks that found kSavedFloppy's disk in a drive.
+    static int  CountDuplicates (VirtualTimeRig & rig)
+    {
+        std::vector<FullSendLine>  lines = rig.session->GetFullSendStatus().GetSnapshot().lines;
+
+
+
+        return (int) std::ranges::count_if (lines, [] (const FullSendLine & line) { return line.text.find (std::string ("matches ") + kSavedFloppy) != std::string::npos; });
+    }
+
     static int  CountBlanks (VirtualTimeRig & rig) { return rig.session->GetFullSendStatus().GetSnapshot().totals.blanks; }
 
     //  Whether `blanks` disks are found blank, none is sent, and each 3.5-inch
@@ -274,19 +320,27 @@ public:
         return isEach;
     }
 
-    //  A blank disk in each drive, and then `later`, if any, put in the first
-    //  3.5-inch drive once every one is empty. Each 3.5-inch disk is ejected.
+    //  A blank disk in each 3.5-inch drive, and then `later`, if any, put in the
+    //  first one once every one is empty. Each 3.5-inch disk is ejected. A
+    //  5.25-inch drive's disk is MakeFloppy's, which is a duplicate.
     static void  RunVolumes (Options options, const std::vector<Byte> & later)
     {
-        VirtualTimeRig                  rig    (std::move (options));
-        int                             blanks = (int) rig.options.volumes.size() + (rig.options.disk.empty() ? 0 : 1) + (rig.options.disk2.empty() ? 0 : 1);
+        VirtualTimeRig                  rig      (std::move (options));
+        int                             blanks   = (int) rig.options.volumes.size();
+        int                             floppies = (rig.options.disk.empty() ? 0 : 1) + (rig.options.disk2.empty() ? 0 : 1);
         std::shared_ptr<LinkOperation>  send;
 
 
 
+        if (floppies != 0)
+        {
+            SaveFloppy (rig);
+        }
+
         send = Begin (rig);
         rig.WaitFor ([&] () { return IsEjected (rig, blanks) || rig.IsDone (send); }, kSendMs);
         AssertThat (rig, IsEjected (rig, blanks), std::format ("each disk is ejected: {} blank, {} sent;{}", CountBlanks (rig), CountSent (rig), GetActivity (rig)));
+        AssertThat (rig, CountDuplicates (rig) == floppies, std::format ("{} disks are duplicates, not {}", CountDuplicates (rig), floppies));
 
         if (!later.empty())
         {
@@ -347,7 +401,7 @@ public:
         End (rig, send, { sent });
     }
 
-    TEST_METHOD (AFullSend_SendsTheUsedBlocksOfA35InchDisk_FromAnApple35Card_OnAnApple2eEnhanced) { RunSmallVolume (MakeOptions ("Apple2eEnhanced", MakeBlank ("FLOPPY", kFloppyBlocks), MakeBlank ("FLOPPY", kFloppyBlocks), {}, kpszApple35DriveDevice)); }
+    TEST_METHOD (AFullSend_SendsTheUsedBlocksOfA35InchDisk_FromAnApple35Card_OnAnApple2eEnhanced) { RunSmallVolume (MakeOptions ("Apple2eEnhanced", MakeFloppy(), MakeFloppy(), {}, kpszApple35DriveDevice)); }
 
 
 
@@ -359,11 +413,11 @@ public:
     TEST_METHOD (AFullSend_SendsADisk_AndNotABlankOne_OnAnApple2c)    { RunFloppiesWithABlank ("Apple2c"); }
 
     TEST_METHOD (AFullSend_EjectsBlankDisks_OnAnApple2cPlus)                        { RunVolumes (MakeOptions ("Apple2cPlus", {}, {}, { MakeBlank ("DRIVEONE"), MakeBlank ("DRIVETWO") }, kpszApple35DriveDevice), MakeBlank ("LATER")); }
-    TEST_METHOD (AFullSend_EjectsABlankDisk_FromAUniDisk_OnAnApple2eEnhanced)       { RunVolumes (MakeOptions ("Apple2eEnhanced", MakeBlank ("FLOPPY", kFloppyBlocks), MakeBlank ("FLOPPY", kFloppyBlocks), { MakeBlank ("DRIVETHREE") }), MakeBlank ("LATER")); }
-    TEST_METHOD (AFullSend_EjectsBlankDisks_FromAnApple35Card_OnAnApple2eEnhanced)  { RunVolumes (MakeOptions ("Apple2eEnhanced", MakeBlank ("FLOPPY", kFloppyBlocks), MakeBlank ("FLOPPY", kFloppyBlocks), { MakeBlank ("CARDONE"), MakeBlank ("CARDTWO") }, kpszApple35DriveDevice), MakeBlank ("LATER", k400KBlocks)); }
-    TEST_METHOD (AFullSend_EjectsABlankDisk_FromAUniDisk_OnAnApple2c)               { RunVolumes (MakeOptions ("Apple2c", MakeBlank ("FLOPPY", kFloppyBlocks), {}, { MakeBlank ("UNIDISK") }), MakeBlank ("LATER")); }
-    TEST_METHOD (AFullSend_EjectsABlankDisk_BesideADiskIic_OnAnApple2cPlus)         { RunVolumes (MakeOptions ("Apple2cPlus", VirtualTimeRig::MakeBlankDos33(), {}, { MakeBlank ("DRIVEONE") }), MakeBlank ("LATER")); }
+    TEST_METHOD (AFullSend_EjectsABlankDisk_FromAUniDisk_OnAnApple2eEnhanced)       { RunVolumes (MakeOptions ("Apple2eEnhanced", MakeFloppy(), MakeFloppy(), { MakeBlank ("DRIVETHREE") }), MakeBlank ("LATER")); }
+    TEST_METHOD (AFullSend_EjectsBlankDisks_FromAnApple35Card_OnAnApple2eEnhanced)  { RunVolumes (MakeOptions ("Apple2eEnhanced", MakeFloppy(), MakeFloppy(), { MakeBlank ("CARDONE"), MakeBlank ("CARDTWO") }, kpszApple35DriveDevice), MakeBlank ("LATER", k400KBlocks)); }
+    TEST_METHOD (AFullSend_EjectsABlankDisk_FromAUniDisk_OnAnApple2c)               { RunVolumes (MakeOptions ("Apple2c", MakeFloppy(), {}, { MakeBlank ("UNIDISK") }), MakeBlank ("LATER")); }
+    TEST_METHOD (AFullSend_EjectsABlankDisk_BesideADiskIic_OnAnApple2cPlus)         { RunVolumes (MakeOptions ("Apple2cPlus", MakeFloppy(), {}, { MakeBlank ("DRIVEONE") }), MakeBlank ("LATER")); }
     TEST_METHOD (AFullSend_EjectsBlankDisks_FromA35AndAUniDisk_OnAnApple2cPlus)     { RunVolumes (MakeOptions ("Apple2cPlus", {}, {}, { MakeBlank ("DRIVEONE"), MakeBlank ("UNIDISK") }), MakeBlank ("LATER")); }
-    TEST_METHOD (AFullSend_EjectsABlankDisk_FromAUniDisk_OnAnApple2Plus)            { RunVolumes (MakeOptions ("Apple2Plus", VirtualTimeRig::MakeBlankDos33(), {}, { MakeBlank ("DRIVETHREE") }), {}); }
-    TEST_METHOD (AFullSend_EjectsABlankDisk_FromAUniDisk_OnAnApple2e)               { RunVolumes (MakeOptions ("Apple2e", VirtualTimeRig::MakeBlankDos33(), {}, { MakeBlank ("DRIVETHREE") }), {}); }
+    TEST_METHOD (AFullSend_EjectsABlankDisk_FromAUniDisk_OnAnApple2Plus)            { RunVolumes (MakeOptions ("Apple2Plus", MakeFloppy(), {}, { MakeBlank ("DRIVETHREE") }), {}); }
+    TEST_METHOD (AFullSend_EjectsABlankDisk_FromAUniDisk_OnAnApple2e)               { RunVolumes (MakeOptions ("Apple2e", MakeFloppy(), {}, { MakeBlank ("DRIVETHREE") }), {}); }
 };

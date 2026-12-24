@@ -594,6 +594,24 @@ public:
 
 
 
+    //  Runs an instruction at a time until `isMet`, so the program is at the same
+    //  point of its wait each time.
+    static void  RunUntil (ProgramLine & line, const std::function<bool()> & isMet)
+    {
+        uint64_t  spent = 0;
+
+
+
+        for (spent = 0; spent < ProgramLine::kBeatCycles && !isMet(); spent++)
+        {
+            line.Run (1);
+        }
+
+        Assert::IsTrue (spent < ProgramLine::kBeatCycles, L"the program's wait starts");
+    }
+
+
+
     //  A packet can arrive at any cycle of the wait's count: in its first
     //  round, in one that counts past 255, and in the one that ends a gap. At
     //  115,200 baud and 1 MHz its second byte replaces its first 88 cycles
@@ -601,15 +619,23 @@ public:
     TEST_METHOD (APacketDuringTheCount_IsReadWhole)
     {
         static constexpr Word      kGap     = 400;       // as measured on a fast Apple
-        static constexpr uint64_t  kFind    = 20;
-        static constexpr uint64_t  kFrom    = 3850;      // before the round's 256 polls end
-        static constexpr uint64_t  kTo      = 4200;
+        static constexpr uint64_t  kPolls   = 4000;      // most of a round's 256 polls
+        static constexpr uint64_t  kFrom    = 60;        // after those, and before the polls end
+        static constexpr uint64_t  kTo      = 260;       // and past the count that follows them
+        static constexpr uint64_t  kStep    = 500;
+        static constexpr uint64_t  kSettle  = 5000;      // more than a round
         static constexpr Word      kCases[] = { 0, 0, 255, kGap - 1 };
 
         ProgramLine  line;
-        bool         isSilent = true;      // for the first case alone
+        size_t       readyBytes = 0;
+        bool         isSilent   = true;      // for the first case alone
 
 
+
+        line.Send (kLabel, { 'A' });
+        line.Run (ProgramLine::kBeatCycles);
+        readyBytes = line.rig.pcEnd->GetReadableCount();
+        line.AssertReceived ({ kReady }, L"a Ready, for its length");
 
         line.PokeWord ("gap", kGap);
 
@@ -619,15 +645,12 @@ public:
             {
                 //  A byte that isn't a packet's starts the wait again.
                 line.SendRaw ({ 0 });
-                line.Run (kFind * 10);
-
-                while (count != 0 && line.Peek ("waited") == 0)
-                {
-                    line.Run (kFind);
-                }
+                RunUntil (line, [&line] () { return line.Peek ("waited") == 0 && line.Peek ("tmo") == 1; });
 
                 if (count != 0)
                 {
+                    line.Run (kPolls);
+                    RunUntil (line, [&line] () { return line.Peek ("waited") != 0; });
                     line.PokeWord ("el",     count);
                     line.PokeWord ("quietn", count);
                 }
@@ -637,9 +660,17 @@ public:
                     line.PokeByte ("pcflag", (Byte) line.symbols.at ("PCSILENT"));
                 }
 
-                line.Run (offset);
+                line.Run (kPolls + offset);
+                line.AssertReceived ({}, L"nothing more is sent for the packet before");
                 line.Send (kLabel, { 'A' });
-                line.Run (ProgramLine::kBeatCycles);
+
+                //  Up to the Ready, and then until the program is in its wait.
+                for (uint64_t spent = 0; spent < ProgramLine::kBeatCycles && line.rig.pcEnd->GetReadableCount() < readyBytes; spent += kStep)
+                {
+                    line.Run (kStep);
+                }
+
+                line.Run (kSettle);
                 line.AssertReceived ({ kReady }, std::format (L"count {}, {} cycles in, silent {}", count, offset, isSilent).c_str());
             }
 
