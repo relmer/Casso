@@ -51,6 +51,8 @@ public:
     void  SetInputFocused (bool isFocused);
     bool  IsInputFocused  () const;
 
+    IDxuiControl *  GetInput () const { return m_input; }
+
     //  Whether the bar has the focus: its pattern, one of its other controls
     //  or the bar itself.
     void  SetFocusedLook (bool isFocused) { m_hasFocusedLook = isFocused; }

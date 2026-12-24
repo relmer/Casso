@@ -484,6 +484,40 @@ bool InspectorTableView::OnMouse (const DxuiMouseEvent & ev)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  InspectorTableView::SetOnContextMenu
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void InspectorTableView::SetOnContextMenu (MenuFn fn)
+{
+    m_list.SetOnContextMenu ([fn] (int) { return fn(); });
+
+    InspectorView::SetOnContextMenu (std::move (fn));
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  InspectorTableView::TryGetContextMenu
+//
+//  The list's menu, or the view's over its caption and header.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool InspectorTableView::TryGetContextMenu (const DxuiContextMenuRequest & request, std::vector<DxuiPopupMenuItem> & outItems, POINT & outAt)
+{
+    return m_list.AsControl().TryGetContextMenu (request, outItems, outAt) || InspectorView::TryGetContextMenu (request, outItems, outAt);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  InspectorTableView::GetCursorForPoint
 //
 //  The list is a member, not a child, so the window's walk over its
