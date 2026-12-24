@@ -678,6 +678,12 @@ namespace RewoundDiskFileTests
         }
 
 
+        TEST_METHOD (AnEjectBehindLiveWritesTheWozDiskAsItIsThere)
+        {
+            AssertAnEjectWritesTheDiskAtTheFork (Drive::Woz35);
+        }
+
+
         TEST_METHOD (AnEjectBehindLiveWritesThe525InchDiskAsItIsThere)
         {
             AssertAnEjectWritesTheDiskAtTheFork (Drive::Floppy525);

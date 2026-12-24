@@ -151,6 +151,8 @@ void Sony35WozDisk::ReadTrack (int track, int side, std::vector<Byte> & outBits)
 //  file in one step: after an interruption the file is the old one or the
 //  new one. A file another program changed isn't written, and the flush fails
 //  with ERROR_FILE_INVALID. After a failure, the next flush writes the tracks.
+//  Tracks from a state can differ from the file's with none written since, as
+//  when history goes on from before the file's last write.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -163,6 +165,12 @@ HRESULT Sony35WozDisk::Flush (const Tracks & tracks, std::set<int> & dirty, bool
     CommitPlan::Progress  progress = {};
 
 
+
+    if (isFileWritten && m_isFromState)
+    {
+        hasDirty      = hasDirty || (m_fileIo != nullptr && !IsSameAsFile());
+        m_isFromState = false;
+    }
 
     BAIL_OUT_IF (!hasDirty, S_OK);
 
@@ -270,6 +278,8 @@ HRESULT Sony35WozDisk::LoadState (StateReader & reader)
 
     hr = m_image.LoadState (reader);
     CHR (hr);
+
+    m_isFromState = true;
 
 Error:
     return hr;
@@ -400,9 +410,8 @@ Error:
 
 HRESULT Sony35WozDisk::SaveImage (SavedImage & outImage)
 {
-    HRESULT    hr         = S_OK;
-    bool       isInMemory = IsInMemory();
-    DiskImage  onFile;
+    HRESULT  hr         = S_OK;
+    bool     isInMemory = IsInMemory();
 
 
 
@@ -412,12 +421,10 @@ HRESULT Sony35WozDisk::SaveImage (SavedImage & outImage)
         CHR (hr);
     }
 
-    onFile.LoadFromBytes (DiskFormat::Woz, *m_bytes, m_path);
-
     outImage.kind               = SavedImageKind::Floppy35Woz;
     outImage.path               = m_path;
     outImage.identity           = isInMemory ? m_savedIdentity : ImageIdentity { m_stamp, true };
-    outImage.hasUnflushedWrites = isInMemory || HasChangedOnHost() || !IsSameTracks (m_image, onFile);
+    outImage.hasUnflushedWrites = isInMemory || HasChangedOnHost() || !IsSameAsFile();
     outImage.image              = m_packed;
 
 Error:
@@ -526,6 +533,27 @@ void Sony35WozDisk::NoteStamp()
 
 
     IGNORE_RETURN_VALUE (hr, S_OK);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Sony35WozDisk::IsSameAsFile
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool Sony35WozDisk::IsSameAsFile() const
+{
+    DiskImage  onFile;
+
+
+
+    onFile.LoadFromBytes (DiskFormat::Woz, *m_bytes, m_path);
+
+    return IsSameTracks (m_image, onFile);
 }
 
 
