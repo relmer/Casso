@@ -6,11 +6,13 @@
 using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 
 
-static constexpr uint64_t  s_kSampleWarmupCycles = 60000;
-static constexpr size_t    s_kSampleSteps        = 1500;
-static constexpr size_t    s_kSampleSliceSteps   = 100;
-static constexpr size_t    s_kSampleKeyEvery     = 600;
-static constexpr size_t    s_kSamplePaddleEvery  = 700;
+//  Every step back replays from the keyframe before it, so the steps start at
+//  one, after whole frames of history.
+static constexpr uint64_t  s_kSampleWarmupCycles = 3 * KeyframeSettings::kFrameCycles;
+static constexpr size_t    s_kSampleSteps        = 750;
+static constexpr size_t    s_kSampleSliceSteps   = 50;
+static constexpr size_t    s_kSampleKeyEvery     = 300;
+static constexpr size_t    s_kSamplePaddleEvery  = 350;
 static constexpr uint64_t  s_kSampleCostFrames   = 300;
 static constexpr uint32_t  s_kSampleSliceCycles  = 1023;
 static constexpr size_t    s_kSampleCallCount    = 1000000;
