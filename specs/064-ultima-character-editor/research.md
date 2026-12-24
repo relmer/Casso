@@ -51,6 +51,7 @@ No published notes on the Apple II saves of Ultima II or Ultima V were found. S-
 - **Rationale**: `RewriteFile` is for Apple Pascal only. `Dos33Volume::Write` and the ProDOS write replace a file, which can move its sectors and change the catalog, so they don't satisfy FR-030. `SaveAndCommit` writes only the changed sectors of a WOZ, and a 13-sector buffer through `ThirteenSectorCodec`.
 - **Alternatives considered**: An in-place rewrite in each volume class. Not chosen: Ultima II and III have no volume, and two files would need two writes. `DiskOperations::SectorWrite`. Not chosen: it writes from a host file, one run of sectors at a time.
 - **Limits**: A WOZ write fails as a whole when a changed track can't be decoded in full. The image is then as it was, and the message has the reason (FR-033).
+- **Size of a WOZ file**: It can change, since every save writes Casso's `CASS` chunk again for the changed tracks. Measured on 2026-12-23 with a write to track 3 of `ultima3-player-owner.woz`: the file went from 266,572 to 266,435 bytes, all of it in the `CASS` chunk. The other sectors were identical.
 - **Not yet confirmed in the game**: C-1.
 
 ## R-002: The interface, the changed-file check, and the backup copy

@@ -71,7 +71,7 @@
 - [x] T029 Add `ReadRawSectors` and `WriteSectors` to `CassoEmuCore/CassoExplorer/Model/DiskOperations.cpp`, through `DiskImageSession::OpenImage` with `requireFilesystem` false, and `CommitEdit`
 - [x] T030 [P] Write tests in `UnitTest/CassoExplorer/ImageSectorsTargetTests.cpp`: a changed sector anywhere on the disk makes `IsSameFile` false, the backup copy is saved once for each dialog session and before the first write, and nothing is written after a failed backup (FR-031, FR-032, SC-006)
 - [x] T031 Implement `ImageSectorsTarget` in `CassoEmuCore/CassoExplorer/Model/ImageSectorsTarget.cpp` over `DiskOperations::WriteSectors` and `DiskImageBackup`
-- [ ] T032 Add an on-demand test to a new `ScenarioTests/UltimaWriteTests.cpp`, registered in `ScenarioTests/ScenarioTests.vcxproj`, that writes a byte at a given offset through `ImageSectorsTarget` on a temporary copy of a test disk, and confirms the rest of the image is identical. The C-1 checks use the disks it writes
+- [x] T032 Add an on-demand test to a new `ScenarioTests/UltimaWriteTests.cpp`, registered in `ScenarioTests/ScenarioTests.vcxproj`, that writes a byte at a given offset through `ImageSectorsTarget` on a temporary copy of a test disk, and confirms the rest of the disk's sectors are identical. The C-1 checks use the disks it writes
 
 ## Phase 5: The field codec, the session, and the dialog's frame
 

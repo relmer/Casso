@@ -259,7 +259,7 @@ A user previews an Ultima disk that is write-protected, or one in a CassoLink dr
 
 #### Saving
 
-- **FR-030**: OK MUST write every changed character and store in one operation. The image file MUST stay the same size, and every byte outside the edited fields MUST stay the same, except a value the game derives from an edited field.
+- **FR-030**: OK MUST write every changed character and store in one operation. The number of sectors on the disk MUST stay the same, and so MUST every byte of them outside the edited fields, except a value the game derives from an edited field. A sector-order image file MUST stay the same size. In a WOZ image, the bits of every sector without an edit MUST stay the same. Casso's `CASS` chunk is written again for the changed tracks, as after every Casso Explorer write, so the size of a WOZ file can change.
 - **FR-031**: Before the first write of a dialog session, a copy of the disk image MUST be saved beside it, with the name and date format of the Wizardry editor's backup. If the copy fails, the image MUST NOT be written.
 - **FR-032**: If the saved game on the disk changed after the dialog opened, OK MUST report it and not write.
 - **FR-033**: After a failed write, the image MUST be as it was before OK, and a message MUST state the reason.
@@ -302,7 +302,7 @@ A user previews an Ultima disk that is write-protected, or one in a CassoLink dr
 - **SC-001**: A user revives a dead party of four in under one minute from selecting the disk.
 - **SC-002**: For every game in scope, each edited value matches the game's status and inventory screens on the first load after the edit.
 - **SC-003**: For every game in scope, an edited saved game can be continued and saved again in the game, and the preview then differs only by what happened in the game.
-- **SC-004**: After any edit, every byte outside the edited fields, and the values the game derives from them, is identical to the original.
+- **SC-004**: After any edit, every byte of the disk's sectors outside the edited fields, and the values the game derives from them, is identical to the original.
 - **SC-005**: Every dialog action can be done without a mouse.
 - **SC-006**: No write occurs on Cancel, on invalid input, when the backup copy fails, or when the disk changed after the dialog opened.
 - **SC-007**: At every width of the preview pane, in every game in scope, no attribute label is apart from its value.

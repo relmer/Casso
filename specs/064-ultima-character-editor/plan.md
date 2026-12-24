@@ -26,7 +26,7 @@ The offsets come from this repository's decoders and from published notes. The p
 
 **Performance Goals**: The dialog opens and commits without a visible delay on a 140K image
 
-**Constraints**: The image stays the same size. Bytes outside the edited fields, and the values the game derives from them, stay the same. All or nothing on the image. A field whose place on the disk isn't confirmed in the game isn't written, and one whose cap isn't confirmed is limited to the highest value seen on a real save.
+**Constraints**: The number of sectors stays the same, and a sector-order image file stays the same size. A WOZ file's size can change, since its `CASS` chunk is written again (FR-030). Bytes of the sectors outside the edited fields, and the values the game derives from them, stay the same. All or nothing on the image. A field whose place on the disk isn't confirmed in the game isn't written, and one whose cap isn't confirmed is limited to the highest value seen on a real save.
 
 **Scale/Scope**: Six formats, and at most 20 characters on a disk
 
