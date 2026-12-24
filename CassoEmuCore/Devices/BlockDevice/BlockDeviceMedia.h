@@ -383,6 +383,7 @@ private:
         bool                                isInMemory   = false;
         bool                                isUnsaved    = false;
         bool                                hasNewWrites = false;
+        bool                                isEarlier    = false;
         IBlockSource::WrittenBlocks         written;   // until CommitRetain, for UndoRetain
         WriteHistory                        history;
         ImageIdentity                       fileIdentity;
@@ -393,6 +394,8 @@ private:
 
     static HRESULT  SaveRetained    (RetainedMedia & kept, std::span<const uint64_t> ids, SavedImageHistory::RetainedDisk & outSaved);
     static HRESULT  RestoreRetained (uint64_t firstId, const SavedImageHistory::RetainedDisk & saved, RetainedMedia & outKept);
+
+    static HRESULT  FlushRetained   (const RetainedMedia & kept);
 
     //  Releases the retained media in none of the keyframes with `ids`.
     void            ReleaseUnused   (std::span<const uint64_t> ids);
@@ -419,6 +422,9 @@ private:
     //  was on a file.
     bool                              m_isUnsaved      = false;
     bool                              m_hasNewWrites   = false;
+
+    //  A keyframe loaded the media's blocks, and the machine hasn't been live since.
+    bool                              m_isEarlier      = false;
 
     bool                              m_hasFlushFailed = false;
     std::function<bool ()>            m_canFlush;

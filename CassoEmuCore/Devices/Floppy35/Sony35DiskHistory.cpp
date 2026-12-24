@@ -159,9 +159,7 @@ HRESULT Sony35DiskHistory::MoveToMemory (std::unique_ptr<ISony35Disk> & disk)
     hr = MakeDisk (copy, inMemory);
     CHR (hr);
 
-    hr = disk->Detach();
-    CHR (hr);
-
+    disk->Release();
     disk = std::move (inMemory);
 
 Error:

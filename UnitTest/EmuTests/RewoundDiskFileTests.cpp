@@ -599,6 +599,18 @@ namespace RewoundDiskFileTests
         }
 
 
+        TEST_METHOD (GoingOnBeforeAnInsertLeavesAHardDisksFileAlone)
+        {
+            AssertGoingOnBeforeAnInsertLeavesTheFileAlone (Drive::HardDisk);
+        }
+
+
+        TEST_METHOD (GoingOnBeforeAnInsertLeavesA35InchDisksFileAlone)
+        {
+            AssertGoingOnBeforeAnInsertLeavesTheFileAlone (Drive::Floppy35);
+        }
+
+
         TEST_METHOD (GoingOnBeforeAnInsertLeavesAWozDisksFileAlone)
         {
             AssertGoingOnBeforeAnInsertLeavesTheFileAlone (Drive::Woz35);

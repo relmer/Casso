@@ -125,6 +125,7 @@ void BlockDeviceMedia::Swap (BlockDeviceMedia & other)
     std::swap (m_isInMemoryCopy, other.m_isInMemoryCopy);
     std::swap (m_isUnsaved,      other.m_isUnsaved);
     std::swap (m_hasNewWrites,   other.m_hasNewWrites);
+    std::swap (m_isEarlier,      other.m_isEarlier);
     std::swap (m_history,        other.m_history);
     std::swap (m_fileIdentity,   other.m_fileIdentity);
     std::swap (m_packed,         other.m_packed);

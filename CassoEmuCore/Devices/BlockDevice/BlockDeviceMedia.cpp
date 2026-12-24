@@ -367,6 +367,7 @@ void BlockDeviceMedia::Release()
     m_isInMemoryCopy = false;
     m_isUnsaved      = false;
     m_hasNewWrites   = false;
+    m_isEarlier      = false;
     m_history        = {};
     m_fileIdentity   = {};
 }
@@ -428,6 +429,7 @@ void BlockDeviceMedia::MoveToRetained()
     kept.packed       = std::move (m_packed);
     kept.isUnsaved    = m_isUnsaved;
     kept.hasNewWrites = m_hasNewWrites;
+    kept.isEarlier    = m_isEarlier;
 
     m_retained.push_back (std::move (kept));
 
@@ -441,6 +443,7 @@ void BlockDeviceMedia::MoveToRetained()
     m_isInMemoryCopy = false;
     m_isUnsaved      = false;
     m_hasNewWrites   = false;
+    m_isEarlier      = false;
     m_history        = {};
     m_fileIdentity   = {};
     m_packed.reset();
@@ -575,6 +578,7 @@ void BlockDeviceMedia::SeatRetainedAt (size_t index)
         outgoing.packed       = std::move (m_packed);
         outgoing.isUnsaved    = m_isUnsaved;
         outgoing.hasNewWrites = m_hasNewWrites;
+        outgoing.isEarlier    = m_isEarlier;
 
         m_retained.push_back (std::move (outgoing));
     }
@@ -588,6 +592,7 @@ void BlockDeviceMedia::SeatRetainedAt (size_t index)
     m_isInMemoryCopy = seat.isInMemory;
     m_isUnsaved      = seat.isUnsaved;
     m_hasNewWrites   = seat.hasNewWrites;
+    m_isEarlier      = seat.isEarlier;
     m_history        = std::move (seat.history);
     m_fileIdentity   = seat.fileIdentity;
     m_packed         = std::move (seat.packed);
@@ -677,7 +682,7 @@ void BlockDeviceMedia::ReleaseUnused (std::span<const uint64_t> ids)
         }
         else
         {
-            hr = kept->source->Flush();
+            hr = FlushRetained (*kept);
             IGNORE_RETURN_VALUE (hr, S_OK);
 
             released = ChangeClaim (kept->pathKey, false);
@@ -694,12 +699,32 @@ void BlockDeviceMedia::ReleaseUnused (std::span<const uint64_t> ids)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  FlushRetained
+//
+//  Media that left the drive as the machine moved back in history, after a
+//  move to before its newest write, has pending blocks from before that write.
+//  Its file has newer ones, so they aren't written.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT BlockDeviceMedia::FlushRetained (const RetainedMedia & kept)
+{
+    return kept.isEarlier ? S_OK : kept.source->Flush();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  ReleaseRetainedFiles
 //
 //  Media whose blocks can't be read into memory is left on its file. Each
 //  copy of the file's media in memory gets the file's identity as it is
 //  left, so a file this media wrote isn't taken for one another program
-//  changed when a copy returns to it.
+//  changed when a copy returns to it. The machine is live, so the media in
+//  the drive is newest.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -712,6 +737,8 @@ void BlockDeviceMedia::ReleaseRetainedFiles()
 
 
 
+    m_isEarlier = false;
+
     for (RetainedMedia & kept : m_retained)
     {
         if (kept.isInMemory)
@@ -719,7 +746,7 @@ void BlockDeviceMedia::ReleaseRetainedFiles()
             continue;
         }
 
-        hr = kept.source->Flush();
+        hr = FlushRetained (kept);
         IGNORE_RETURN_VALUE (hr, S_OK);
 
         DropStalePacked (kept);
@@ -2304,6 +2331,9 @@ HRESULT BlockDeviceMedia::LoadState (StateReader & reader)
 
     m_written = std::move (written);
     m_changes++;
+
+    //  The media is newest again when the machine is live with it.
+    m_isEarlier = isVersion;
 
     if (isVersion)
     {
