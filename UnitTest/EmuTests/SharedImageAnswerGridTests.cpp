@@ -243,9 +243,15 @@ public:
 
     //  A clean disk has nothing to save, and a half track on a .dsk is saved to
     //  a .woz, so neither one gets these questions.
-    TEST_METHOD (InsertFailed_Write)                 { RunGrid (Question::InsertFailed, kWritten);                      }
-    TEST_METHOD (InsertFailed_OpenWrite)             { RunGrid (Question::InsertFailed, kOpen);                         }
-    TEST_METHOD (InsertFailed_Nib)                   { RunGrid (Question::InsertFailed, kNib);                          }
+    TEST_METHOD (InsertFailed_Write)                 { RunGrid (Question::InsertFailed, kWritten, Events::Running);     }
+    TEST_METHOD (InsertFailed_Write_Reset)           { RunGrid (Question::InsertFailed, kWritten, Events::MachineReset); }
+    TEST_METHOD (InsertFailed_Write_DiskLeaves)      { RunGrid (Question::InsertFailed, kWritten, Events::DiskLeaves);  }
+    TEST_METHOD (InsertFailed_OpenWrite)             { RunGrid (Question::InsertFailed, kOpen, Events::Running);        }
+    TEST_METHOD (InsertFailed_OpenWrite_Reset)       { RunGrid (Question::InsertFailed, kOpen, Events::MachineReset);   }
+    TEST_METHOD (InsertFailed_OpenWrite_DiskLeaves)  { RunGrid (Question::InsertFailed, kOpen, Events::DiskLeaves);     }
+    TEST_METHOD (InsertFailed_Nib)                   { RunGrid (Question::InsertFailed, kNib, Events::Running);         }
+    TEST_METHOD (InsertFailed_Nib_Reset)             { RunGrid (Question::InsertFailed, kNib, Events::MachineReset);    }
+    TEST_METHOD (InsertFailed_Nib_DiskLeaves)        { RunGrid (Question::InsertFailed, kNib, Events::DiskLeaves);      }
     TEST_METHOD (InsertFailed_Flux)                  { RunGrid (Question::InsertFailed, kFlux);                         }
     TEST_METHOD (InsertFailed_FluxOpenWrite)         { RunGrid (Question::InsertFailed, kFluxOpen);                     }
     TEST_METHOD (InsertFailed_WozHalfTrack)          { RunGrid (Question::InsertFailed, kWozHalf);                      }

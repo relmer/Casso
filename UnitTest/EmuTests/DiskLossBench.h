@@ -225,6 +225,9 @@ private:
     static vector<Byte>  GetTrackData    (const DiskImage & image, int quarterTrack);
     static bool          HasWrite        (const DiskImage & image, const GuestWrite & write);
 
+    //  The sectors of a track, by number.
+    static const std::map<Byte, vector<Byte>> &  GetSectors (const DiskImage & image, int slot);
+
     void                 WriteSector     (bool isHalfTrack, bool isLeftOpen, size_t nibbleCount);
     void                 EndWrite        ();
     void                 WriteWozCells   (int quarterTrack, bool isLeftOpen);

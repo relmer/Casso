@@ -154,6 +154,15 @@ public:
               kDsk, { Write, ChangeFile, CopiesFail, MotorStop, CopiesWork, SaveAs, Write, MotorStop, Eject }, kEmpty, 1 },
             { L"a .dsk written again after its copy",
               kDsk, { ChangeFile, Settle, Write, MotorStop, Write, Keep, Eject },                              kEmpty, 1 },
+        });
+    }
+
+
+
+    TEST_METHOD (ADiskSavedToAnotherFileAfterAFailure_IsWholeInThatFile)
+    {
+        DiskLossBench::RunRows (
+        {
             { L"a second Save as after one that failed",
               kDsk, { Write, ChangeFile, CopiesFail, MotorStop, SaveAs, CopiesWork, SaveAs, Write, MotorStop, Eject }, kEmpty, 2 },
             { L"a second Save as for a file that is gone",
@@ -191,12 +200,30 @@ public:
             { L"eject",                          kDsk, { HalfTrackWrite, Eject },                                      kEmpty,   0 },
             { L"eject during the write",         kDsk, { OpenHalfTrackWrite, Eject },                                  kEmpty,   0, RowMark::DefectD },
             { L"reset",                          kDsk, { HalfTrackWrite, Reset, Eject },                               kEmpty,   0 },
+        });
+    }
+
+
+
+    TEST_METHOD (ADiskItsFormatCannotStore_AfterAnOutsideChange)
+    {
+        DiskLossBench::RunRows (
+        {
             { L"outside change, motor stop",     kDsk, { HalfTrackWrite, ChangeFile, MotorStop, Eject },               kEmpty,   1, RowMark::HalfTrack },
             { L"outside change, eject",          kDsk, { HalfTrackWrite, ChangeFile, Eject },                          kEmpty,   0, RowMark::HalfTrack },
             { L"outside change, pickup, insert", kDsk, { HalfTrackWrite, ChangeFile, Settle, Insert },                 kOutside, 1 },
             { L"outside change, pickup, keep",   kDsk, { HalfTrackWrite, ChangeFile, Settle, Keep, Eject },            kEmpty,   1 },
             { L"change, write, insert",          kDsk, { ChangeFile, Settle, HalfTrackWrite, Insert },                 kOutside, 1, RowMark::HalfTrack },
             { L"change, write, keep",            kDsk, { ChangeFile, Settle, HalfTrackWrite, MotorStop, Keep, Eject }, kEmpty,   1, RowMark::HalfTrack },
+        });
+    }
+
+
+
+    TEST_METHOD (ADiskItsFormatCannotStore_AfterAFailedSave)
+    {
+        DiskLossBench::RunRows (
+        {
             { L"save as after a failed copy",
               kDsk, { HalfTrackWrite, ChangeFile, CopiesFail, MotorStop, CopiesWork, SaveAs, Eject },                  kEmpty,   1, RowMark::HalfTrack },
             { L"save as after a failed eject",

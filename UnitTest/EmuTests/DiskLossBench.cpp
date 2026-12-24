@@ -795,15 +795,24 @@ std::string DiskLossBench::GetSavePath() const
 //
 //  DiskLossBench::MakeDisk
 //
+//  Each disk is made once, since most rows start with the same few.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 vector<Byte> DiskLossBench::MakeDisk (BenchDisk disk, Byte fill)
 {
+    static std::map<std::pair<BenchDisk, Byte>, vector<Byte>>  s_made;
     DiskImage     built;
     vector<Byte>  bytes (NibbleFormat::kImageByteSize, fill);
+    auto          found = s_made.find ({ disk, fill });
     HRESULT       hr    = S_OK;
 
 
+
+    if (found != s_made.end())
+    {
+        return found->second;
+    }
 
     if (disk == BenchDisk::Woz)
     {
@@ -817,6 +826,8 @@ vector<Byte> DiskLossBench::MakeDisk (BenchDisk disk, Byte fill)
         hr = NibbleImageCodec::Serialize (built, vector<Byte>(), bytes);
         AssertSucceeded (hr);
     }
+
+    s_made[{ disk, fill }] = bytes;
 
     return bytes;
 }
@@ -913,14 +924,43 @@ vector<Byte> DiskLossBench::GetTrackData (const DiskImage & image, int quarterTr
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  DiskLossBench::GetSectors
+//
+//  Reading a track's sectors is slow in a Debug build, and most checks are of a
+//  track that an earlier check read, so the sectors are found by the track's
+//  bits.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+const std::map<Byte, vector<Byte>> & DiskLossBench::GetSectors (const DiskImage & image, int slot)
+{
+    static std::map<std::pair<size_t, vector<Byte>>, std::map<Byte, vector<Byte>>>  s_read;
+    std::pair<size_t, vector<Byte>>  key   (image.GetTrackBitCount (slot), image.GetTrackBits (slot));
+    auto                             found = s_read.find (key);
+
+
+
+    if (found == s_read.end())
+    {
+        found = s_read.emplace (std::move (key), GuestWriteFixtures::ReadTrackSectors (image, slot)).first;
+    }
+
+    return found->second;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  DiskLossBench::HasWrite
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 bool DiskLossBench::HasWrite (const DiskImage & image, const GuestWrite & write)
 {
-    int                           slot = image.ResolveQuarterTrack (write.quarterTrack);
-    std::map<Byte, vector<Byte>>  sectors;
+    int  slot = image.ResolveQuarterTrack (write.quarterTrack);
 
 
 
@@ -934,9 +974,14 @@ bool DiskLossBench::HasWrite (const DiskImage & image, const GuestWrite & write)
         return GetTrackData (image, write.quarterTrack) == write.cells;
     }
 
-    sectors = GuestWriteFixtures::ReadTrackSectors (image, slot);
+    {
+        const std::map<Byte, vector<Byte>>  & sectors = GetSectors (image, slot);
+        auto                                  found   = sectors.find (write.sector);
 
-    return sectors.contains (write.sector) && sectors[write.sector] == vector<Byte> (NibbleFormat::kSectorByteSize, write.fill);
+
+
+        return found != sectors.end() && found->second == vector<Byte> (NibbleFormat::kSectorByteSize, write.fill);
+    }
 }
 
 
