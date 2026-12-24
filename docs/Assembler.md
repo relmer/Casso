@@ -939,6 +939,9 @@ with both sets of tools and compare the programs. They need an installed cc65.
 - `scripts/RunCc65Oracles.ps1` builds programs of several files and libraries,
   with each mix of cc65's `ca65` and `ld65` and Casso's.
 
+`scripts/BuildCa65Samples.ps1` builds larger programs from public ca65 projects and
+puts them on bootable disks. See [ca65-samples.md](ca65-samples.md).
+
 ---
 
 ## Linking cc65 object files

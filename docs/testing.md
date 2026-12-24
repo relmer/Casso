@@ -128,6 +128,7 @@ history picture: first 7.57 ms (builds the scratch machine), then 0.328 ms each;
 | `scripts/RunCa65Oracles.ps1` | Assemble ca65 sources with cc65's tools and with `CassoCli.exe` and compare the programs. It needs an installed cc65. |
 | `scripts/RunCc65Oracles.ps1` | Build ca65 programs of one or more files with each mix of cc65's `ca65` and `ld65` and `CassoCli.exe`'s, and compare. It needs an installed cc65. |
 | `scripts/BuildCc65TestLibrary.ps1` | Build `apple2.lib` and `apple2enh.lib` from a cc65 source tree, for the `-Library` parameter of `RunCc65Oracles.ps1`. |
+| `scripts/BuildCa65Samples.ps1` | Build bootable disks from public ca65 projects. `-Clone` gets the projects, and `-Cc65Root` compares each program with the one cc65 builds. See [ca65-samples.md](ca65-samples.md). |
 | `scripts/RunMutation.ps1` | One mutation test: replace `-Anchor` with `-Mutation` in `-File`, run the suite, and restore the file. The run passes when a test fails. |
 | `scripts/RunBuildLoopGate.ps1` | Run the assemble, place, list, boot and launch loop and check it against its time budget. `-SkipLaunch` on a machine with no desktop. |
 | `scripts/CheckDemoDisks.ps1` | Rebuild each demo disk from its sources and compare with the committed disk. |
