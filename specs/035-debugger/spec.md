@@ -4597,6 +4597,9 @@ either again.
   Casso, a switch to another machine and a power cycle that discards history
   MUST save the disks as they are at the live end of history. Closing Casso and
   switching machines MUST save the machine's automatic state from there too.
+- **FR-464**: A state saved in the middle of a disk transfer MUST load: a SCSI
+  command of up to 65,535 blocks, a ProFile transfer or reset at any point, and
+  a Disk II write to a flux track that has run for any number of turns.
 
 ### Key Entities
 
