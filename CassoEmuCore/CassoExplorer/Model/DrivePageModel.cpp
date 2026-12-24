@@ -3,6 +3,7 @@
 #include "CassoExplorer/Model/DrivePageModel.h"
 #include "CassoExplorer/Model/DriveVerification.h"
 #include "CassoLink/Diagnostics/AlignmentTest.h"
+#include "CassoLink/Diagnostics/DiskDiagnosisText.h"
 #include "CassoLink/Diagnostics/DriveAssignment.h"
 #include "CassoLink/Diagnostics/DriveSpeedTest.h"
 #include "CassoLink/Diagnostics/StepperTest.h"
@@ -61,6 +62,27 @@ void DrivePageModel::Set (
     BuildHeader();
     BuildTiles();
     BuildButtons();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DrivePageModel::SetDiagnosis
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DrivePageModel::SetDiagnosis (const DiagnosticCatalogData & catalog, const DiskDiagnosis & diagnosis)
+{
+    const DiagnosisVerdict  verdict = diagnosis.GetDriveVerdict (m_driveId);
+    std::string             text    = (verdict.verdict == DiskVerdict::Undetermined) ? DiskDiagnosisText::kUndeterminedText : DiskDiagnosisText::FormatDrive (verdict.verdict);
+    std::string             request = DiskDiagnosisText::FormatRequest (catalog, verdict);
+
+
+
+    m_diagnosisText = TextEncoding::Utf8ToWide (text.empty() || request.empty() ? text : text + "\n" + request);
 }
 
 

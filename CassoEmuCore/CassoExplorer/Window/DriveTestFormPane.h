@@ -100,6 +100,9 @@ protected:
     //  padding.
     int  GetButtonWidthPx (const std::wstring & label) const;
 
+    //  A label's height with its text wrapped to `widthPx`.
+    int  GetTextHeightPx (const DxuiLabel & label, int widthPx) const;
+
     int  ToPx (int dip) const;
 
     IDriveTestHost                    & m_host;

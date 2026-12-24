@@ -106,6 +106,7 @@ private:
         DxuiTextInput  * field     = nullptr;
         DxuiButton     * save      = nullptr;
         DxuiCheckbox   * reference = nullptr;
+        DxuiLabel      * diagnosis = nullptr;
         DxuiLabel      * verdict   = nullptr;
         DxuiLabel      * request   = nullptr;
         DxuiButton     * rerun     = nullptr;
@@ -113,6 +114,7 @@ private:
 
     void  CreateDisk       ();
     int   PlaceDisk        (int left, int right, int top);
+    int   PlaceDiagnosis   (int left, int right, int top);
     void  SaveLabel        ();
     void  SetReference     (bool isReference);
     void  UpdateDisk       ();
@@ -125,7 +127,6 @@ private:
     void  CreateAlignment  (const RunSection & section, SectionView & view);
     void  CreateCrossCheck (const RunSection & section, SectionView & view);
     int   PlaceSection     (const SectionView & view, int left, int right, int top);
-    int   GetTextHeightPx  (const DxuiLabel & label, int widthPx) const;
     void  ScrollBy         (int deltaPx);
     void  GoToDrive        ();
 

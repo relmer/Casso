@@ -233,6 +233,19 @@ public:
     }
 
 
+    TEST_METHOD (PassedRun_HasTheDisk_AndNoDiagnosis)
+    {
+        Runs  runs;
+
+
+
+        runs.Add (kV, kA);
+
+        Assert::IsTrue  (MakeModel (runs, kV, 0).HasDisk());
+        Assert::IsFalse (MakeModel (runs, kV, 0).HasDiagnosis());
+    }
+
+
     //  A run from before runs had a disk has the request, and no disk.
     TEST_METHOD (RunWithNoDisk_HasOnlyTheRequest)
     {
@@ -247,6 +260,7 @@ public:
         model = MakeModel (runs, kV, 0);
 
         Assert::IsFalse (model.HasDisk());
+        Assert::IsTrue  (model.HasDiagnosis(), L"the request");
         Assert::IsTrue  (model.HasRerun(), L"the request's button");
         Assert::IsTrue  (MakeModel (runs, kV, 1).IsEmpty(), L"a run that passed");
     }

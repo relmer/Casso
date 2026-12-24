@@ -131,6 +131,10 @@ public:
                DriveRunState                    runState  = DriveRunState::Idle,
                const DiskDiagnosis            & diagnosis = DiskDiagnosis());
 
+    //  The verdict on the drive from the runs on more than one disk, with the
+    //  run to do next on a second line.
+    void  SetDiagnosis (const DiagnosticCatalogData & catalog, const DiskDiagnosis & diagnosis);
+
     //  The health of a check, which every check lacks until a test reports it.
     void  SetCheckHealth (DriveCheck check, DriveHealth health);
     void  SetVerified    (bool isVerified);
@@ -154,6 +158,9 @@ public:
     //  missing result; empty for a verified drive.
     const std::wstring  & GetMissingText () const { return m_missingText; }
     std::wstring          GetNoTestsText () const { return kNoTestsText; }
+
+    //  Empty for a drive with no verdict.
+    const std::wstring  & GetDiagnosisText () const { return m_diagnosisText; }
 
     static std::wstring  GetSingleTestsHeadingText ();
     static std::wstring  GetTileDetailText         (DriveHealth health);
@@ -181,6 +188,7 @@ private:
     std::array<DriveHealth, 4>     m_health      = {};
     bool                           m_isVerified  = false;
     std::wstring                   m_missingText;
+    std::wstring                   m_diagnosisText;
     bool                           m_isValid     = false;
     bool                           m_hasTests    = false;
     bool                           m_canRun      = false;

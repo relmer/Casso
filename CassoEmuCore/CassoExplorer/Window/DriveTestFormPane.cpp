@@ -2,6 +2,7 @@
 
 #include "CassoExplorer/Window/DriveTestFormPane.h"
 #include "CassoExplorer/Model/DriveTestTreeModel.h"
+#include "CassoExplorer/Window/DriveTestPage.h"
 
 
 
@@ -766,6 +767,39 @@ DxuiLabel * DriveTestFormPane::CreateHeading (const std::wstring & text)
     label->SetFontWeight  (DxuiFontWeight::SemiBold);
 
     return label;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveTestFormPane::GetTextHeightPx
+//
+//  A label's height with its text wrapped to `widthPx`: at least a row for
+//  each of its lines, for a host that can't measure text.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+int DriveTestFormPane::GetTextHeightPx (const DxuiLabel & label, int widthPx) const
+{
+    const DxuiDpiScaler & scaler    = m_host.GetScaler();
+    int                   rows      = (std::max) (DriveTestPage::GetLineCount (label), 1);
+    float                 widthDip  = (float) widthPx * 96.0f / (float) scaler.GetDpi();
+    float                 heightDip = 0.0f;
+    HRESULT               hr        = S_OK;
+
+
+
+    //  A page not laid out yet has no width to wrap to.
+    if (widthDip > 0.0f)
+    {
+        hr = label.MeasureWrappedDip (widthDip, heightDip);
+        IGNORE_RETURN_VALUE (hr, S_OK);
+    }
+
+    return (std::max) (rows * ToPx (DriveTestPage::kLabelHeightDip), (int) std::ceil (scaler.ToPxf (heightDip)));
 }
 
 

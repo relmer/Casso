@@ -122,16 +122,16 @@ void RunPage::CreateControls()
 //  RunPage::CreateDisk
 //
 //  The label's field, its Save button, and the check box are made for a disk
-//  in the catalog, and the diagnosis and its button only when there is one.
+//  in the catalog. The diagnosis has a separate heading, since it can be
+//  about the drive or another disk, and is made only when there is one.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void RunPage::CreateDisk()
 {
-    m_diskView.heading = CreateHeading (RunDiskModel::kHeadingText);
-
     if (m_disk.HasDisk())
     {
+        m_diskView.heading = CreateHeading (RunDiskModel::kHeadingText);
         m_diskView.caption = CreateLabel (RunDiskModel::kLabelText);
 
         m_diskView.field = m_panel->CreateChild<DxuiTextInput>();
@@ -158,6 +158,11 @@ void RunPage::CreateDisk()
         AddStop (*m_diskView.field);
         AddStop (*m_diskView.save);
         AddStop (*m_diskView.reference);
+    }
+
+    if (m_disk.HasDiagnosis())
+    {
+        m_diskView.diagnosis = CreateHeading (RunDiskModel::kDiagnosisText);
     }
 
     if (!m_disk.GetVerdictText().empty())
@@ -626,6 +631,11 @@ void RunPage::PlaceControls (int left, int right, int top)
         top = PlaceDisk (left, right, top) + gap;
     }
 
+    if (m_diskView.diagnosis != nullptr)
+    {
+        top = PlaceDiagnosis (left, right, top) + gap;
+    }
+
     for (const SectionView & view : m_sections)
     {
         top = PlaceSection (view, left, right, top) + gap;
@@ -640,8 +650,8 @@ void RunPage::PlaceControls (int left, int right, int top)
 //
 //  RunPage::PlaceDisk
 //
-//  The label's field and its button on one row, the check box, the verdicts,
-//  the request, and its button. Returns the bottom of the section.
+//  The label's field and its button on one row, and the check box. Returns
+//  the bottom of the section.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -650,28 +660,47 @@ int RunPage::PlaceDisk (int left, int right, int top)
     int  gap     = ToPx (DriveTestPage::kRowGapDip);
     int  rowH    = ToPx (kRowHeightDip);
     int  fieldL  = left + ToPx (kLabelCaptionDip);
-    int  buttonW = 0;
-    int  buttonL = 0;
-    int  textH   = 0;
+    int  buttonW = GetButtonWidthPx (RunDiskModel::kSaveText);
+    int  buttonL = (std::max) (fieldL, (std::min) (right - buttonW, fieldL + ToPx (kLabelFieldDip) + gap));
 
 
 
     m_panel->PlaceChild (*m_diskView.heading, RECT { left, top, right, top + ToPx (kHeadingHeightDip) });
     top += ToPx (kHeadingHeightDip) + gap;
 
-    if (m_diskView.field != nullptr)
-    {
-        buttonW = GetButtonWidthPx (RunDiskModel::kSaveText);
-        buttonL = (std::max) (fieldL, (std::min) (right - buttonW, fieldL + ToPx (kLabelFieldDip) + gap));
+    m_panel->PlaceChild (*m_diskView.caption, RECT { left, top, fieldL, top + rowH });
+    m_panel->PlaceChild (*m_diskView.field,   RECT { fieldL, top, (std::max) (fieldL, buttonL - gap), top + rowH });
+    m_panel->PlaceChild (*m_diskView.save,    RECT { buttonL, top, buttonL + buttonW, top + rowH });
+    top += rowH + gap;
 
-        m_panel->PlaceChild (*m_diskView.caption, RECT { left, top, fieldL, top + rowH });
-        m_panel->PlaceChild (*m_diskView.field,   RECT { fieldL, top, (std::max) (fieldL, buttonL - gap), top + rowH });
-        m_panel->PlaceChild (*m_diskView.save,    RECT { buttonL, top, buttonL + buttonW, top + rowH });
-        top += rowH + gap;
+    m_panel->PlaceChild (*m_diskView.reference, RECT { left, top, (std::min) (right, left + ToPx (kReferenceWidthDip)), top + rowH });
 
-        m_panel->PlaceChild (*m_diskView.reference, RECT { left, top, (std::min) (right, left + ToPx (kReferenceWidthDip)), top + rowH });
-        top += rowH + gap;
-    }
+    return top + rowH;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  RunPage::PlaceDiagnosis
+//
+//  The verdicts, the request, and its button. Returns the bottom of the
+//  section.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+int RunPage::PlaceDiagnosis (int left, int right, int top)
+{
+    int  gap   = ToPx (DriveTestPage::kRowGapDip);
+    int  rowH  = ToPx (kRowHeightDip);
+    int  textH = 0;
+
+
+
+    m_panel->PlaceChild (*m_diskView.diagnosis, RECT { left, top, right, top + ToPx (kHeadingHeightDip) });
+    top += ToPx (kHeadingHeightDip) + gap;
 
     for (DxuiLabel * label : { m_diskView.verdict, m_diskView.request })
     {
@@ -812,39 +841,6 @@ int RunPage::PlaceSection (const SectionView & view, int left, int right, int to
     }
 
     return top;
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  RunPage::GetTextHeightPx
-//
-//  A label's height with its text wrapped to `widthPx`: at least a row for
-//  each of its lines, for a host that can't measure text.
-//
-////////////////////////////////////////////////////////////////////////////////
-
-int RunPage::GetTextHeightPx (const DxuiLabel & label, int widthPx) const
-{
-    const DxuiDpiScaler & scaler    = m_host.GetScaler();
-    int                   rows      = (std::max) (DriveTestPage::GetLineCount (label), 1);
-    float                 widthDip  = (float) widthPx * 96.0f / (float) scaler.GetDpi();
-    float                 heightDip = 0.0f;
-    HRESULT               hr        = S_OK;
-
-
-
-    //  A page not laid out yet has no width to wrap to.
-    if (widthDip > 0.0f)
-    {
-        hr = label.MeasureWrappedDip (widthDip, heightDip);
-        IGNORE_RETURN_VALUE (hr, S_OK);
-    }
-
-    return (std::max) (rows * ToPx (DriveTestPage::kLabelHeightDip), (int) std::ceil (scaler.ToPxf (heightDip)));
 }
 
 

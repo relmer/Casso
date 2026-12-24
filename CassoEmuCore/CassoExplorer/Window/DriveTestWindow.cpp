@@ -87,6 +87,9 @@ DriveTestWindow::~DriveTestWindow()
 //
 //  DriveTestWindow::Open
 //
+//  Null, after a message, when the saved computers and drives can't be read.
+//  A new catalog isn't started then, since saving it would replace the file.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 std::unique_ptr<DriveTestWindow> DriveTestWindow::Open (ExplorerContext & context, HWND owner, IFileSystem & fs, const std::wstring & root)
@@ -98,6 +101,12 @@ std::unique_ptr<DriveTestWindow> DriveTestWindow::Open (ExplorerContext & contex
 
 
     hr = window->m_store.Load();
+
+    if (FAILED (hr))
+    {
+        context.messageBoxes.Show (owner, context.theme, std::format (L"Casso can't read its saved drive tests.\n\n\"{}\" is damaged or can't be opened.", std::filesystem::path (window->m_store.GetCatalogPath()).make_preferred().wstring()), L"Drive test", MB_OK | MB_ICONERROR, {}, -1);
+    }
+
     CHR (hr);
 
     params.title                    = L"Drive test";

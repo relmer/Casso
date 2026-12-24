@@ -77,6 +77,7 @@ void DrivePage::CreateControls()
     bool                               isConnected = false;
     const DriveRunsByDrive           & runs        = m_services.getRuns();
     auto                               found       = runs.find (m_driveId);
+    DiskDiagnosis                      diagnosis;
 
 
 
@@ -88,16 +89,19 @@ void DrivePage::CreateControls()
     m_noTests         = nullptr;
     m_singleHeading   = nullptr;
     m_missing         = nullptr;
+    m_diagnosis       = nullptr;
 
     if (drive == nullptr)
     {
         return;
     }
 
+    diagnosis   = DiskDiagnosis::Build (runs);
     computer    = drive->computerId.empty() ? nullptr : store.FindComputer (drive->computerId);
     isConnected = m_services.connections->GetConnectedComputerIds().contains (drive->computerId);
 
-    m_model.Set (*drive, computer, isConnected, (found != runs.end()) ? found->second : std::vector<DiagnosticRun>(), m_services.getRunState (m_driveId), DiskDiagnosis::Build (runs));
+    m_model.Set (*drive, computer, isConnected, (found != runs.end()) ? found->second : std::vector<DiagnosticRun>(), m_services.getRunState (m_driveId), diagnosis);
+    m_model.SetDiagnosis (store.GetCatalog(), diagnosis);
 
     CreateHeader (m_model.GetHeader(), [this] (const std::wstring & label) { Rename (label); }, nullptr);
 
@@ -105,6 +109,11 @@ void DrivePage::CreateControls()
     {
         m_noTests = CreateLabel (m_model.GetNoTestsText(), DxuiTextRole::Muted);
         return;
+    }
+
+    if (!m_model.GetDiagnosisText().empty())
+    {
+        m_diagnosis = CreateLabel (m_model.GetDiagnosisText());
     }
 
     if (!m_model.GetMissingText().empty())
@@ -202,7 +211,7 @@ void DrivePage::PlaceControls (int left, int right, int top)
     int  tileW     = (std::max) (0, (right - left - tileGap) / kTileColumns);
     int  x         = left;
     int  buttonW   = 0;
-    int  lines     = 0;
+    int  textH     = 0;
 
 
 
@@ -219,12 +228,15 @@ void DrivePage::PlaceControls (int left, int right, int top)
         return;
     }
 
-    if (m_missing != nullptr)
+    for (DxuiLabel * label : { m_diagnosis, m_missing })
     {
-        lines = 1 + (int) std::count (m_model.GetMissingText().begin(), m_model.GetMissingText().end(), L'\n');
+        if (label != nullptr)
+        {
+            textH = GetTextHeightPx (*label, right - left);
 
-        m_panel->PlaceChild (*m_missing, RECT { left, top, right, top + lines * rowH });
-        top += lines * rowH + ToPx (kSectionGapDip);
+            m_panel->PlaceChild (*label, RECT { left, top, right, top + textH });
+            top += textH + ToPx (kSectionGapDip);
+        }
     }
 
     for (size_t index = 0; index < m_tiles.size(); index++)

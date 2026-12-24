@@ -23,6 +23,7 @@ class RunDiskModel
 {
 public:
     static constexpr const wchar_t  * kHeadingText   = L"Scratch disk";
+    static constexpr const wchar_t  * kDiagnosisText = L"Disk or drive";
     static constexpr const wchar_t  * kLabelText     = L"Label";
     static constexpr const wchar_t  * kSaveText      = L"Save label";
     static constexpr const wchar_t  * kReferenceText = L"Reference disk";
@@ -42,7 +43,8 @@ public:
     const std::wstring  & GetRequestText () const { return m_requestText; }
     bool                  HasRerun       () const { return m_hasRerun; }
 
-    bool  IsEmpty() const { return !HasDisk() && m_verdictText.empty() && m_requestText.empty(); }
+    bool  HasDiagnosis () const { return !m_verdictText.empty() || !m_requestText.empty(); }
+    bool  IsEmpty      () const { return !HasDisk() && !HasDiagnosis(); }
 
     //  The disk, the verdicts, and the request, as lines for the page of a
     //  test that just ended.

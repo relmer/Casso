@@ -34,8 +34,9 @@ public:
     static constexpr int  kScrollbarWidthDip = 10;
 
     // How far past its bounds a child in view may draw, for the focus
-    // rectangle a control draws outside itself.
-    static constexpr int  kFocusMarginDip    = 4;
+    // rectangle a control draws outside itself: DxuiFocusRing's padding and
+    // half its thickness.
+    static constexpr int  kFocusMarginDip    = 7;
 
     DxuiScrollPanel();
 

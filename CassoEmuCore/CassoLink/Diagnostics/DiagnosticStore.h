@@ -31,6 +31,8 @@ public:
     HRESULT  Load();
     HRESULT  Save();
 
+    std::wstring  GetCatalogPath() const;
+
     const DiagnosticCatalogData & GetCatalog() const { return m_catalog; }
     DiagnosticCatalogData       & GetCatalog()       { return m_catalog; }
 
@@ -89,7 +91,6 @@ private:
     static std::string  TakeId (DiagnosticCatalogData & catalog, const char * prefix);
 
     std::wstring  GetDiagnosticsPath () const;
-    std::wstring  GetCatalogPath     () const;
     std::wstring  GetRunsPath        () const;
     std::wstring  GetDriveRunsPath   (const std::string & driveId) const;
     std::wstring  GetRunFileName     (const DiagnosticRun & run) const;

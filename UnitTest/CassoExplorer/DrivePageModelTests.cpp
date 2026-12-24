@@ -1,5 +1,6 @@
 #include "Pch.h"
 
+#include "../CassoLink/Diagnostics/DiskRunFixtures.h"
 #include "CassoExplorer/Model/DrivePageModel.h"
 #include "CassoExplorer/Model/DriveTestTreeModel.h"
 
@@ -257,6 +258,50 @@ public:
 
         Assert::AreEqual (std::wstring (L"Not attached"), model.GetWhereText());
         Assert::AreEqual (std::wstring (L"Never tested"), model.GetLastTestedText());
+    }
+
+
+
+    //  One failure requests a second disk, the second disk's failure makes the
+    //  drive likely bad, and a drive whose disk is bad has no verdict.
+    TEST_METHOD (SetDiagnosis_HasTheDrivesVerdictAndTheNextRun)
+    {
+        using Runs = DiskRunFixtures;
+
+        DrivePageModel         model;
+        Runs                   runs;
+        Runs                   badDisk;
+        Drive                  drive    = MakeDrive (DriveKind::DiskII, true);
+        Computer               computer = MakeComputer();
+        DiagnosticCatalogData  catalog;
+
+
+
+        catalog.disks.push_back ({ Runs::kDiskA, "Scratch disk 1", false });
+        catalog.disks.push_back ({ Runs::kDiskB, "Scratch disk 2", false });
+
+        drive.id = Runs::kDriveV;
+        model.Set (drive, &computer, true, {});
+        model.SetDiagnosis (catalog, runs.Compare());
+
+        Assert::IsTrue (model.GetDiagnosisText().empty(), L"no runs");
+
+        runs.Add (Runs::kDriveV, Runs::kDiskA, { { 5, 1 } }, FailureCause::Drive);
+        model.SetDiagnosis (catalog, runs.Compare());
+
+        Assert::AreEqual (std::wstring (L"Cause not determined.\nClean the head, then run format and verify on a second scratch disk."), model.GetDiagnosisText());
+
+        runs.Add (Runs::kDriveV, Runs::kDiskB, { { 9, 2 } }, FailureCause::Drive);
+        model.SetDiagnosis (catalog, runs.Compare());
+
+        Assert::IsTrue (model.GetDiagnosisText().starts_with (L"This drive is likely bad.\nTo confirm, run format and verify on "));
+
+        badDisk.Add (Runs::kDriveV, Runs::kDiskA, { { 17, 4 } });
+        badDisk.Add (Runs::kDriveV, Runs::kDiskB);
+        badDisk.Add (Runs::kDriveV, Runs::kDiskA, { { 17, 4 } });
+        model.SetDiagnosis (catalog, badDisk.Compare());
+
+        Assert::IsTrue (model.GetDiagnosisText().empty(), L"the disk is bad, not the drive");
     }
 
 
