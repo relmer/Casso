@@ -1,0 +1,480 @@
+#include "Pch.h"
+
+#include "Core/TextEncoding.h"
+#include "Debugger/ExitRequest.h"
+#include "Debugger/Reverse/ReverseHost.h"
+#include "Devices/BlockDevice/BlockDeviceMedia.h"
+#include "Devices/BlockDevice/ScsiHardDisk.h"
+#include "Devices/Disk/ISavedImageDrive.h"
+#include "Devices/Floppy35/Sony35Drive.h"
+#include "EmuTests/SavedDiskRig.h"
+#include "Floppy35Tests/Sony35TestDrive.h"
+#include "Shell/ImageChangeMonitor.h"
+#include "Shell/MachineStateFile.h"
+#include "Shell/MachineStorage.h"
+#include "resource.h"
+
+using namespace Microsoft::VisualStudio::CppUnitTestFramework;
+
+
+
+
+
+namespace RewoundDiskFileTests
+{
+    using namespace SavedDiskRig;
+    using namespace Sony35TestDrive;
+
+
+
+
+
+    ////////////////////////////////////////////////////////////////////////////////
+    //
+    //  RewoundDiskFileTests
+    //
+    //  The machine is at a point in history from before a guest's write to a
+    //  hard disk or a 3.5-inch disk. The disk's file has the write, or gets it
+    //  when the disk is saved, and never the disk's earlier contents.
+    //
+    ////////////////////////////////////////////////////////////////////////////////
+
+    TEST_CLASS (RewoundDiskFileTests)
+    {
+    public:
+
+        static constexpr int  kFrames = 12;
+
+
+        //  The guest writes the disk twice, with `start` before the writes and
+        //  `early` between them. The second write is in the file if isSaved.
+        struct Session
+        {
+            uint64_t  start = 0;
+            uint64_t  early = 0;
+        };
+
+
+        static void WriteTwice (Rig & rig, bool isSaved, Session & session)
+        {
+            rig.Run   (kFrames);
+            session.start = rig.GetPosition();
+
+            rig.Run   (1);
+            rig.Write (kFirstWrite, true);
+            rig.Run   (kFrames);
+            session.early = rig.GetPosition();
+
+            rig.Run   (kFrames);
+            rig.Write (kSecondWrite, isSaved);
+            rig.Run   (1);
+
+            Assert::AreEqual (isSaved ? kSecondWrite : kFirstWrite, rig.ReadFile (rig.GetPath()), L"the file before the rewind");
+        }
+
+
+        static void Rewind (Rig & rig, const Session & session)
+        {
+            rig.Seek (session.early);
+
+            Assert::IsTrue   (rig.shell->GetHistory().IsBehindLive());
+            Assert::AreEqual (kFirstWrite, rig.ReadDisk(), L"the disk has its earlier contents");
+        }
+
+
+        static std::string GetOtherPath (Drive kind)
+        {
+            return (kind == Drive::HardDisk) ? "C:\\Disks\\Other.hdv" : (kind == Drive::Woz35) ? "C:\\Disks\\Other.woz" : "C:\\Disks\\Other.po";
+        }
+
+
+        //  A command that isn't a write, and a bus reset, each flush a hard
+        //  disk. Stopping the motor flushes a 3.5-inch disk.
+        static void FlushAsTheGuest (Rig & rig)
+        {
+            static constexpr Byte  kTestUnitReady[] = { 0, 0, 0, 0, 0, 0 };
+            ScsiCommandResult      result;
+
+
+
+            if (rig.kind == Drive::HardDisk)
+            {
+                rig.shell->GetMachine().GetRefs().scsiCards[0]->GetTarget (0).BeginCommand (kTestUnitReady, 0, result);
+                rig.shell->GetMachine().GetRefs().scsiCards[0]->GetTarget (0).ResetTarget();
+                return;
+            }
+
+            rig.GetSony().SetEnabled (true);
+            Command (rig.GetSony(), kCmdMotorOn);
+            Command (rig.GetSony(), kCmdMotorOff);
+        }
+
+
+        //  The saves of a machine that is closed, switched or power cycled.
+        enum class Save
+        {
+            Close,
+            Switch,
+            PowerCycle,
+            ClientsExit,
+        };
+
+
+        static void SaveTheDisks (Rig & rig, Save save)
+        {
+            std::vector<MachineStorage::UnsavedImage>  unsaved;
+            ExitOutcome                                outcome;
+
+
+
+            switch (save)
+            {
+                case Save::Close:
+                    rig.shell->GetHistory().StopRecordingAtLive();
+                    rig.shell->GetDisks().FlushImagesAtExit (ImageFlush::File, unsaved);
+                    break;
+
+                case Save::Switch:
+                    AssertSucceeded (rig.shell->SaveBeforeSwitch (true), L"SaveBeforeSwitch");
+                    break;
+
+                case Save::PowerCycle:
+                    rig.Dispatch (IDM_MACHINE_POWERCYCLE, EmulatorShell::kDiscardHistoryPayload);
+                    AssertSucceeded (rig.shell->GetMachine().GetStorage().FlushImages (ImageFlush::File, unsaved), L"FlushImages");
+                    break;
+
+                case Save::ClientsExit:
+                    outcome = rig.shell->RequestExitForTest ({ SavedStateChoice::Keep, UnsavedDisksChoice::Copy });
+                    Assert::IsTrue (outcome.IsClosing());
+                    Assert::IsTrue (rig.shell->GetHistory().IsBehindLive(), L"the machine is where it was in history");
+                    break;
+            }
+
+            Assert::IsTrue (unsaved.empty());
+        }
+
+
+        static void AssertSavesWriteTheLiveDisk (Drive kind)
+        {
+            for (Save save : { Save::Close, Save::Switch, Save::PowerCycle, Save::ClientsExit })
+            {
+                for (bool isSaved : { true, false })
+                {
+                    Rig           rig     (kind, kOldMark);
+                    Session       session;
+                    std::wstring  message = std::format (L"save {}, {}", (int) save, isSaved ? L"in the file before" : L"not in the file before");
+
+
+
+                    WriteTwice   (rig, isSaved, session);
+                    Rewind       (rig, session);
+                    SaveTheDisks (rig, save);
+
+                    Assert::AreEqual (kSecondWrite, rig.ReadFile (rig.GetPath()), message.c_str());
+                }
+            }
+        }
+
+
+        static std::vector<Byte> BuildState (Rig & rig, bool hasHistory)
+        {
+            std::vector<Byte>  bytes;
+            MachineStateError  error;
+
+
+
+            if (hasHistory)
+            {
+                return rig.Save();
+            }
+
+            AssertSucceeded (MachineStateFile::Build (rig.shell->GetMachine(), bytes, error), L"Build");
+            return bytes;
+        }
+
+
+        static void LoadAsACommand (Rig & rig, const std::vector<Byte> & state)
+        {
+            MachineStateError               error;
+            std::vector<MachineCardChange>  changes;
+            HRESULT                         hr       = rig.shell->LoadMachineStateBytes (state, error, changes);
+
+
+
+            AssertSucceeded (hr, TextEncoding::Utf8ToWide (error.detail).c_str());
+        }
+
+
+        //  The state is from before either write. Its disk has other contents
+        //  than the file, which another program could have written, so the disk
+        //  is in memory until the user answers the prompt.
+        static void AssertALoadLeavesTheFileAlone (Drive kind, bool isSaved)
+        {
+            for (bool hasHistory : { false, true })
+            {
+                for (bool isRunning : { false, true })
+                {
+                    Rig                rig     (kind, kOldMark);
+                    Session            session;
+                    std::vector<Byte>  state;
+                    std::wstring       message = std::format (L"{} history, {}", hasHistory ? L"with" : L"without", isRunning ? L"running" : L"paused");
+
+
+
+                    rig.Run (1);
+                    state = BuildState (rig, hasHistory);
+
+                    WriteTwice (rig, isSaved, session);
+                    Rewind     (rig, session);
+
+                    if (isRunning)
+                    {
+                        rig.shell->GetMachine().GetRunner().StepOne();
+                    }
+
+                    LoadAsACommand (rig, state);
+
+                    Assert::AreEqual (kOldMark,     rig.ReadDisk(),                 L"the state's disk is in the drive");
+                    Assert::AreEqual (kSecondWrite, rig.ReadFile (rig.GetPath()), message.c_str());
+
+                    FlushAsTheGuest (rig);
+                    rig.Run         (1);
+                    Assert::AreEqual (kSecondWrite, rig.ReadFile (rig.GetPath()), L"after a flush");
+                }
+            }
+        }
+
+
+        //  The state is of the live end, and the disk goes on its file.
+        static void AssertALoadOfTheLiveStateHasTheWrite (Drive kind)
+        {
+            Rig                rig     (kind, kOldMark);
+            Session            session;
+            std::vector<Byte>  state;
+
+
+
+            WriteTwice (rig, true, session);
+            state = BuildState (rig, false);
+            rig.Run    (kFrames);
+            Rewind     (rig, session);
+
+            LoadAsACommand (rig, state);
+
+            Assert::AreEqual (kSecondWrite, rig.ReadDisk());
+            Assert::IsFalse  (rig.GetDrive().IsInMemory());
+
+            FlushAsTheGuest (rig);
+            Assert::AreEqual (kSecondWrite, rig.ReadFile (rig.GetPath()));
+        }
+
+
+        //  A disk inserted and then written. The machine moves back to between
+        //  the two, then to before the insert, and goes on from there, so the
+        //  disk isn't in the drive.
+        static void AssertGoingOnBeforeAnInsertLeavesTheFileAlone (Drive kind)
+        {
+            Rig          rig     (kind, kOldMark);
+            std::string  other   = GetOtherPath (kind);
+            uint64_t     before  = 0;
+            uint64_t     between = 0;
+
+
+
+            rig.SetFile (other, kNewMark);
+            rig.Run     (kFrames);
+            before = rig.GetPosition();
+
+            rig.Run    (kFrames);
+            rig.Insert (other);
+            rig.Run    (kFrames);
+            between = rig.GetPosition();
+
+            rig.Run   (kFrames);
+            rig.Write (kSecondWrite, true);
+            rig.Run   (kFrames);
+            Assert::AreEqual (kSecondWrite, rig.ReadFile (other));
+
+            rig.Seek (between);
+            Assert::AreEqual (kNewMark, rig.ReadDisk());
+
+            rig.Seek (before);
+            Assert::AreEqual (kOldMark, rig.ReadDisk());
+
+            AssertSucceeded  (rig.GetController().GetSeeker().OnMachineChanged(), L"OnMachineChanged");
+            Assert::AreEqual (kSecondWrite, rig.ReadFile (other));
+        }
+
+
+        //  Another program changes the disk's file. If isAnswered, the user
+        //  picks "Keep your current version" at live, and otherwise the exit
+        //  saves the disk to its new file.
+        static void AssertAClientsExitLeavesTheDiskOnItsNewFile (Drive kind, bool isAnswered)
+        {
+            Rig                rig     (kind, kOldMark);
+            Session            session;
+            std::vector<Byte>  changed;
+            std::string        path;
+
+
+
+            WriteTwice (rig, isAnswered, session);
+
+            if (isAnswered)
+            {
+                ImageChangeMonitor  monitor (rig.shell->GetMachine().GetStorage());
+
+
+
+                rig.SetFile   (kNewMark);
+                monitor.Check (ImageChangeMonitor::kPollMs);
+                monitor.Check (ImageChangeMonitor::kPollMs * 2);
+                monitor.Check (ImageChangeMonitor::kPollMs * 3);
+                Assert::IsTrue (rig.GetDrive().IsInMemory(), L"the disk is off the changed file");
+
+                rig.Answer (ChangeAction::KeepHeld);
+                Assert::AreNotEqual (rig.GetPath(), rig.GetDrive().GetImagePath(), L"the disk is on a new file");
+
+                rig.Run   (kFrames);
+                rig.Write (kLaterWrite, false);
+                rig.Run   (kFrames);
+            }
+            else
+            {
+                rig.SetFile (kNewMark);
+            }
+
+            changed = rig.io.files[rig.GetPath()];
+            Rewind (rig, session);
+
+            SaveTheDisks (rig, Save::ClientsExit);
+            path = rig.GetDrive().GetImagePath();
+
+            Assert::AreNotEqual (rig.GetPath(), path, L"behind live");
+            Assert::AreEqual    (isAnswered ? kLaterWrite : kSecondWrite, rig.ReadFile (path), L"the new file has the live contents");
+            Assert::IsTrue      (rig.io.files[rig.GetPath()] == changed, L"the changed file isn't written");
+
+            rig.Reverse (ReverseCommand::GoLive);
+            Assert::AreEqual (path, rig.GetDrive().GetImagePath(), L"at live");
+            Assert::AreEqual (isAnswered ? kLaterWrite : kSecondWrite, rig.ReadDisk());
+
+            SaveTheDisks (rig, Save::Close);
+            Assert::AreEqual (isAnswered ? kLaterWrite : kSecondWrite, rig.ReadFile (path), L"after the last save");
+            Assert::IsTrue   (rig.io.files[rig.GetPath()] == changed, L"the changed file isn't written at the last save");
+        }
+
+
+        TEST_METHOD (EachSaveBehindLiveWritesTheLiveHardDisk)
+        {
+            AssertSavesWriteTheLiveDisk (Drive::HardDisk);
+        }
+
+
+        TEST_METHOD (EachSaveBehindLiveWritesTheLive35InchDisk)
+        {
+            AssertSavesWriteTheLiveDisk (Drive::Floppy35);
+        }
+
+
+        TEST_METHOD (EachSaveBehindLiveWritesTheLiveWozDisk)
+        {
+            AssertSavesWriteTheLiveDisk (Drive::Woz35);
+        }
+
+
+        TEST_METHOD (ALoadBehindLiveLeavesAHardDisksFileAlone)
+        {
+            AssertALoadLeavesTheFileAlone (Drive::HardDisk, true);
+        }
+
+
+        TEST_METHOD (ALoadBehindLiveLeavesA35InchDisksFileAlone)
+        {
+            AssertALoadLeavesTheFileAlone (Drive::Floppy35, true);
+        }
+
+
+        TEST_METHOD (ALoadBehindLiveLeavesAWozDisksFileAlone)
+        {
+            AssertALoadLeavesTheFileAlone (Drive::Woz35, true);
+        }
+
+
+        TEST_METHOD (ALoadBehindLiveSavesTheLiveHardDisk)
+        {
+            AssertALoadLeavesTheFileAlone (Drive::HardDisk, false);
+        }
+
+
+        TEST_METHOD (ALoadBehindLiveSavesTheLive35InchDisk)
+        {
+            AssertALoadLeavesTheFileAlone (Drive::Floppy35, false);
+        }
+
+
+        TEST_METHOD (ALoadBehindLiveSavesTheLiveWozDisk)
+        {
+            AssertALoadLeavesTheFileAlone (Drive::Woz35, false);
+        }
+
+
+        TEST_METHOD (ALoadOfTheLiveStateHasTheHardDisk)
+        {
+            AssertALoadOfTheLiveStateHasTheWrite (Drive::HardDisk);
+        }
+
+
+        TEST_METHOD (ALoadOfTheLiveStateHasThe35InchDisk)
+        {
+            AssertALoadOfTheLiveStateHasTheWrite (Drive::Floppy35);
+        }
+
+
+        TEST_METHOD (ALoadOfTheLiveStateHasTheWozDisk)
+        {
+            AssertALoadOfTheLiveStateHasTheWrite (Drive::Woz35);
+        }
+
+
+        TEST_METHOD (GoingOnBeforeAnInsertLeavesAWozDisksFileAlone)
+        {
+            AssertGoingOnBeforeAnInsertLeavesTheFileAlone (Drive::Woz35);
+        }
+
+
+        TEST_METHOD (AClientsExitLeavesAKeptHardDiskOnItsNewFile)
+        {
+            AssertAClientsExitLeavesTheDiskOnItsNewFile (Drive::HardDisk, true);
+        }
+
+
+        TEST_METHOD (AClientsExitLeavesAKept35InchDiskOnItsNewFile)
+        {
+            AssertAClientsExitLeavesTheDiskOnItsNewFile (Drive::Floppy35, true);
+        }
+
+
+        TEST_METHOD (AClientsExitLeavesAKeptWozDiskOnItsNewFile)
+        {
+            AssertAClientsExitLeavesTheDiskOnItsNewFile (Drive::Woz35, true);
+        }
+
+
+        TEST_METHOD (AClientsExitSavesAHardDiskToANewFile)
+        {
+            AssertAClientsExitLeavesTheDiskOnItsNewFile (Drive::HardDisk, false);
+        }
+
+
+        TEST_METHOD (AClientsExitSavesA35InchDiskToANewFile)
+        {
+            AssertAClientsExitLeavesTheDiskOnItsNewFile (Drive::Floppy35, false);
+        }
+
+
+        TEST_METHOD (AClientsExitSavesAWozDiskToANewFile)
+        {
+            AssertAClientsExitLeavesTheDiskOnItsNewFile (Drive::Woz35, false);
+        }
+    };
+}
