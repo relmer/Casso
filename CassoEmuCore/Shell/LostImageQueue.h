@@ -31,6 +31,7 @@ public:
         bool          isFileNewer = false;       // the file has writes from later in the machine's history
         bool          isDiskIi    = false;       // a 5.25-inch disk, with its question in `prompt`
         ChangePrompt  prompt;
+        uint64_t      id          = 0;           // set in Add
     };
 
     //  In place of the drive's earlier entry, or else last.
@@ -38,7 +39,10 @@ public:
 
     //  True when the drive had an entry.
     bool           Remove   (bool isHardDisk, int slot, int drive, bool isDiskIi = false);
-    void           Clear    ()       { m_images.clear(); }
+
+    //  Removes this entry, and not a later one for its drive.
+    void  RemoveExact (const Image & image);
+    void  Clear       ()       { m_images.clear(); }
 
     bool           IsEmpty  () const { return m_images.empty(); }
     const Image  & GetFirst () const { return m_images.front(); }
@@ -47,4 +51,5 @@ private:
     std::vector<Image>::iterator  Find (bool isHardDisk, int slot, int drive, bool isDiskIi);
 
     std::vector<Image>  m_images;
+    uint64_t            m_lastId = 0;
 };

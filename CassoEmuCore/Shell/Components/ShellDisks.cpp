@@ -3017,8 +3017,8 @@ void ShellDisks::AnswerLostDisk (const LostImageQueue::Image & lost, size_t inde
 
     if (!isSave || AskWhereToSaveLostDisk (lost.path, lost.prompt.suggestedSavePath, path))
     {
-        m_lostImages.Remove (false, lost.slot, lost.drive, true);
-        PostChangeAnswer    (ChangeNotice { lost.slot, lost.drive, lost.prompt }, chosen, fs::path (path).string());
+        m_lostImages.RemoveExact (lost);
+        PostChangeAnswer         (ChangeNotice { lost.slot, lost.drive, lost.prompt }, chosen, fs::path (path).string());
     }
 }
 
@@ -3086,7 +3086,7 @@ void ShellDisks::SaveLostImage (const LostImageQueue::Image & lost)
 
     if (AskWhereToSaveLostDisk (lost.path, std::string(), chosen, lost.isHardDisk ? LostDiskKind::HardDisk : LostDiskKind::Floppy35))
     {
-        m_lostImages.Remove (lost.isHardDisk, lost.slot, lost.drive);
+        m_lostImages.RemoveExact (lost);
 
         m_shell.PostCommand (IDM_HARDDISK_SAVE_AS,
                              std::format ("{} {} {} {}", lost.isHardDisk ? 1 : 0, lost.slot, lost.drive, TextEncoding::WideToUtf8 (chosen)));

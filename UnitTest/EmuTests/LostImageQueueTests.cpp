@@ -72,6 +72,27 @@ public:
     }
 
 
+    TEST_METHOD (AnAnswerDoesNotRemoveALaterEntryForTheDrive)
+    {
+        LostImageQueue         queue;
+        LostImageQueue::Image  first;
+
+
+
+        queue.Add ({ false, 6, 0, "first.dsk", false, true });
+        first = queue.GetFirst();
+        queue.Add ({ false, 6, 0, "second.dsk", false, true });
+
+        queue.RemoveExact (first);
+        Assert::IsFalse   (queue.IsEmpty(), L"the later entry is in the queue");
+        Assert::AreEqual  (std::string ("second.dsk"), queue.GetFirst().path);
+
+        first = queue.GetFirst();
+        queue.RemoveExact (first);
+        Assert::IsTrue    (queue.IsEmpty());
+    }
+
+
     TEST_METHOD (ClearEmptiesTheQueue)
     {
         LostImageQueue  queue;

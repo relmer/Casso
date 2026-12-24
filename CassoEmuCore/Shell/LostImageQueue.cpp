@@ -20,12 +20,14 @@ void LostImageQueue::Add (const Image & image)
 
     if (found == m_images.end())
     {
-        m_images.push_back (image);
+        found = m_images.insert (found, image);
     }
     else
     {
         *found = image;
     }
+
+    found->id = ++m_lastId;
 }
 
 
@@ -51,6 +53,24 @@ bool LostImageQueue::Remove (bool isHardDisk, int slot, int drive, bool isDiskIi
     }
 
     return isFound;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  LostImageQueue::RemoveExact
+//
+//  A file picker is open between the click and the answer, and the drive can
+//  have a later entry by the end of it.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void LostImageQueue::RemoveExact (const Image & image)
+{
+    std::erase_if (m_images, [&image] (const Image & entry) { return entry.id == image.id; });
 }
 
 
