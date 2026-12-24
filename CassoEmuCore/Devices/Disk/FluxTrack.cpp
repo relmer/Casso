@@ -415,19 +415,21 @@ void FluxTrack::Encode (const vector<uint64_t> & ticks, uint64_t revolution)
 //  1/45 tick, so where it lands doesn't depend on how many bursts a write was
 //  split into.
 //
+//  A write longer than a turn goes over its first cells again, so a cell with
+//  a later one on top of it is skipped.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 void FluxTrack::SpliceWrite (uint64_t startUnits, const vector<uint8_t> & bits)
 {
     constexpr uint64_t  kHalfCell  = kCellNumerator / 2;
-    vector<uint64_t>    original;
     vector<uint64_t>    merged;
     uint64_t            revolution = GetRevolutionTicks();
     uint64_t            turn       = revolution * kCellDenominator;
     uint64_t            start      = startUnits % turn;
-    uint64_t            length     = min (turn, bits.size() * kCellNumerator);
-    uint64_t            offset     = 0;
+    uint64_t            end        = start + bits.size() * kCellNumerator;
     uint64_t            tick       = 0;
+    uint64_t            ticksSoFar = 0;
     size_t              i          = 0;
 
 
@@ -437,18 +439,7 @@ void FluxTrack::SpliceWrite (uint64_t startUnits, const vector<uint8_t> & bits)
         return;
     }
 
-    GetTransitionTicks (original);
-
-    for (i = 0; i < original.size(); i++)
-    {
-        tick   = original[i] - m_indexTick;
-        offset = (tick * kCellDenominator + turn - start) % turn;
-
-        if (offset >= length)
-        {
-            merged.push_back (tick);
-        }
-    }
+    merged = GetTicksOutside (start, end - start);
 
     for (i = 0; i < bits.size(); i++)
     {
@@ -457,7 +448,14 @@ void FluxTrack::SpliceWrite (uint64_t startUnits, const vector<uint8_t> & bits)
             continue;
         }
 
-        tick = ((start + i * kCellNumerator + kHalfCell) % turn) / kCellDenominator;
+        ticksSoFar = (start + i * kCellNumerator + kHalfCell) / kCellDenominator;
+
+        if (ticksSoFar * kCellDenominator + turn < end)
+        {
+            continue;
+        }
+
+        tick = ticksSoFar % revolution;
 
         // Time zero and the end of the revolution are the same point; the
         // format records it as the end.
@@ -468,4 +466,63 @@ void FluxTrack::SpliceWrite (uint64_t startUnits, const vector<uint8_t> & bits)
     merged.erase (unique (merged.begin(), merged.end()), merged.end());
 
     Encode (merged, revolution);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  FluxTrack::EraseStretch
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void FluxTrack::EraseStretch (uint64_t startUnits, uint64_t lengthUnits)
+{
+    if (lengthUnits > 0)
+    {
+        Encode (GetTicksOutside (startUnits, lengthUnits), GetRevolutionTicks());
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  FluxTrack::GetTicksOutside
+//
+//  The stretch wraps at the end of the revolution, and one of a turn or more
+//  has every transition in it.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+vector<uint64_t> FluxTrack::GetTicksOutside (uint64_t startUnits, uint64_t lengthUnits) const
+{
+    vector<uint64_t>  original;
+    vector<uint64_t>  outside;
+    uint64_t          turn     = GetRevolutionTicks() * kCellDenominator;
+    uint64_t          start    = startUnits % turn;
+    uint64_t          offset   = 0;
+    uint64_t          tick     = 0;
+    size_t            i        = 0;
+
+
+
+    GetTransitionTicks (original);
+
+    for (i = 0; i < original.size(); i++)
+    {
+        tick   = original[i] - m_indexTick;
+        offset = (tick * kCellDenominator + turn - start) % turn;
+
+        if (offset >= lengthUnits)
+        {
+            outside.push_back (tick);
+        }
+    }
+
+    return outside;
 }

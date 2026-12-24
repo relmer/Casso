@@ -810,19 +810,20 @@ void Disk2NibbleEngine::NoteWrittenCell()
 
 void Disk2NibbleEngine::TrimNeighbors()
 {
-    size_t  turn = 0;
+    uint64_t  turn = 0;
+    uint64_t  cell = m_isFluxSlot ? kFluxUnitsPerCell : 1;
 
 
 
     if (m_trimCells > 0 && m_disk != nullptr)
     {
         m_disk->SetPendingWriteOwner (nullptr);
-        turn = m_isFluxSlot ? static_cast<size_t> (m_fluxRevUnits / kFluxUnitsPerCell) : GetCurrentTrackBits();
+        turn = m_isFluxSlot ? m_fluxRevUnits : GetCurrentTrackBits();
     }
 
     if (turn > 0)
     {
-        m_disk->TrimNeighborBands (m_currentTrack, m_trimStart, std::min (1.0, static_cast<double> (m_trimCells) / static_cast<double> (turn)));
+        m_disk->TrimNeighborBands (m_currentTrack, m_trimStart, std::min (1.0, static_cast<double> (m_trimCells * cell) / static_cast<double> (turn)));
     }
 
     m_trimCells = 0;

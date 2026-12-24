@@ -580,9 +580,9 @@ public:
     }
 
 
-    static void CheckSplitWrite (size_t lead, size_t count)
+    static void CheckSplitWrite (size_t lead, size_t count, const vector<size_t> & pieces = { 3, 8, 45, 333 })
     {
-        for (size_t piece : { 3, 8, 45, 333 })
+        for (size_t piece : pieces)
         {
             DiskImage  before;
             DiskImage  whole;
@@ -614,6 +614,71 @@ public:
     TEST_METHOD (AFluxWriteCommittedInPieces_AcrossTheEndOfTheTurn_HasTheTransitionsOfAWholeOne)
     {
         CheckSplitWrite (kSplitTrackCells - 200, 600);
+    }
+
+
+    //  The end of the write goes over its start, as at the end of a format.
+    TEST_METHOD (AFluxWriteLongerThanATurn_ReplacesItsFirstCellsWithItsLast)
+    {
+        CheckSplitWrite (100, kSplitTrackCells + 1000, { 45, 333 });
+    }
+
+
+    //  A write at quarter track 2, between the bit track in slot 0 and the
+    //  flux track in slot 1. Both lose the same stretch however many times the
+    //  image is committed during the write.
+    static void CheckSplitWriteBesideTracks (bool isFluxWritten)
+    {
+        constexpr int     kBetweenQt = 2;
+        constexpr size_t  kLead      = 700;
+        constexpr size_t  kCells     = 5000;
+
+        vector<Byte>  packed;
+        size_t        bitCount = 0;
+
+        MakeTrackBits (kCells, packed, bitCount);
+
+        for (size_t piece : { 8, 45, 333 })
+        {
+            DiskImage  before;
+            DiskImage  disks[2];
+            int        d = 0;
+
+            (void) MakeShortFluxDisk (before);
+
+            for (d = 0; d < 2; d++)
+            {
+                (void) MakeShortFluxDisk (disks[d]);
+                disks[d].SetLoadedForTest (true, false);
+
+                if (isFluxWritten)
+                {
+                    disks[d].EnsureTrackSlots    (3);
+                    disks[d].SetFluxTrack        (2, FluxTestImages::BitsToNominalFlux (packed, bitCount));
+                    disks[d].SetQuarterTrackSlot (kBetweenQt, 2);
+                }
+
+                WriteCells (disks[d], kBetweenQt, kLead, isFluxWritten ? kCells / 2 : kCells, d == 0 ? 0 : piece);
+            }
+
+            Assert::IsTrue (disks[0].GetFluxTrack (1).GetBytes() != before.GetFluxTrack (1).GetBytes(), L"the flux track beside the write must change");
+            Assert::IsTrue (disks[0].GetTrackBits (0) != before.GetTrackBits (0), L"the bit track beside the write must change");
+
+            CheckSameTransitions (disks[0], disks[1], std::format (L"the flux track beside a write committed every {}", piece));
+            Assert::IsTrue (disks[0].GetTrackBits (0) == disks[1].GetTrackBits (0), std::format (L"the bit track beside a write committed every {}", piece).c_str());
+        }
+    }
+
+
+    TEST_METHOD (AHalfTrackBitWriteCommittedInPieces_ErasesTheSameStretchBesideIt)
+    {
+        CheckSplitWriteBesideTracks (false);
+    }
+
+
+    TEST_METHOD (AHalfTrackFluxWriteCommittedInPieces_ErasesTheSameStretchBesideIt)
+    {
+        CheckSplitWriteBesideTracks (true);
     }
 
 

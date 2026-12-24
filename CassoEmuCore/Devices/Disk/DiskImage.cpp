@@ -461,18 +461,18 @@ uint64_t DiskImage::GetNearestPoint (double turns, uint64_t length)
 
 void DiskImage::TrimNeighborBands (int quarterTrack, double start, double share)
 {
-    constexpr int    kBandReach = 2;
-    int              written    = ResolveQuarterTrack (quarterTrack);
-    int              neighbor   = 0;
-    int              slot       = -1;
-    size_t           bits       = 0;
-    size_t           first      = 0;
-    size_t           count      = 0;
-    size_t           i          = 0;
-    size_t           at         = 0;
-    uint64_t         turn       = 0;
-    bool             hadFlux    = false;
-    vector<uint8_t>  blank;
+    constexpr int  kBandReach = 2;
+    int            written    = ResolveQuarterTrack (quarterTrack);
+    int            neighbor   = 0;
+    int            slot       = -1;
+    size_t         bits       = 0;
+    size_t         first      = 0;
+    size_t         count      = 0;
+    size_t         i          = 0;
+    size_t         at         = 0;
+    uint64_t       turn       = 0;
+    uint64_t       startUnits = 0;
+    bool           hadFlux    = false;
 
 
 
@@ -495,10 +495,12 @@ void DiskImage::TrimNeighborBands (int quarterTrack, double start, double share)
 
         if (GetTrackKind (slot) == TrackKind::Flux)
         {
-            turn = m_fluxTracks[slot].GetRevolutionTicks();
+            turn       = m_fluxTracks[slot].GetRevolutionTicks() * FluxTrack::kCellDenominator;
+            startUnits = GetNearestPoint (start, turn);
 
-            blank.assign (static_cast<size_t> (share * static_cast<double> (turn * FluxTrack::kCellDenominator / FluxTrack::kCellNumerator)), 0);
-            SpliceFluxBulk (slot, static_cast<uint64_t> (start * static_cast<double> (turn)) * FluxTrack::kCellDenominator, blank);
+            m_fluxTracks[slot].EraseStretch (startUnits, GetNearestPoint (start + share, turn) - startUnits);
+            MarkTrackDirty (slot);
+            m_layoutGeneration++;
             continue;
         }
 

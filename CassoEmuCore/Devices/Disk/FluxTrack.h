@@ -72,6 +72,10 @@ public:
     // per 1 bit, at the controller's cell.
     void                    SpliceWrite             (uint64_t startUnits, const vector<uint8_t> & bits);
 
+    // Removes the transitions in a stretch of the head's revolution, in the
+    // same units.
+    void                    EraseStretch            (uint64_t startUnits, uint64_t lengthUnits);
+
     // The tick of every transition in the bytes, in order.
     void                    GetTransitionTicks      (vector<uint64_t> & outTicks) const;
 
@@ -82,6 +86,9 @@ public:
 private:
     void                    Recount                 ();
     void                    Encode                  (const vector<uint64_t> & ticks, uint64_t revolution);
+
+    // The ticks in the head's revolution of the transitions outside a stretch.
+    vector<uint64_t>        GetTicksOutside         (uint64_t startUnits, uint64_t lengthUnits) const;
     size_t                  DecodeGap               (size_t index, uint64_t & outGap) const;
 
     vector<Byte>      m_bytes;
