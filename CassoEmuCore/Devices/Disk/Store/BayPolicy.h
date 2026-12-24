@@ -133,9 +133,6 @@ struct BaySituation
     //  The machine has no files, such as a scratch machine.
     bool                  isScratch        = false;
 
-    //  The disk is at an earlier point in history, about to be replaced.
-    bool                  isPastVersion    = false;
-
     //  A question about the bay is open, and which. For Answer, the question
     //  the answer is for.
     bool                  isQuestionOpen   = false;

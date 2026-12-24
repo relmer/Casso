@@ -221,7 +221,6 @@ BayStep BayPolicy::DecideBeforeSave (const BaySituation & situation)
     bool     isInPlace  = situation.moment == FlushMoment::ClosingInPlace;
     bool     isInState  = situation.moment == FlushMoment::ReplacingInState;
     bool     isExplicit = situation.moment == FlushMoment::Running;
-    bool     isPast     = situation.isPastVersion && !isExplicit;
     bool     isHeld     = situation.isAutomatic && (situation.isFlushHeld || situation.isBehindLive);
     bool     isOlder    = situation.isBehindLive && (isInState || situation.moment == FlushMoment::ReplacingAll);
     bool     isNewer    = situation.isFileNewer || situation.isBehindLive;
@@ -232,7 +231,7 @@ BayStep BayPolicy::DecideBeforeSave (const BaySituation & situation)
 
 
 
-    if (situation.isReplaying || isPast || isHeld || isOlder)
+    if (situation.isReplaying || isHeld || isOlder)
     {
         step = BayStep::Done;
     }

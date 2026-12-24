@@ -203,7 +203,6 @@ public:
         const auto  memory    = [] (BaySituation & s) { s.isOnlyInMemory = true; };
         const auto  isLocked  = [] (BaySituation & s) { s.isDirty = true; s.isProtected = true; };
         const auto  replay    = [] (BaySituation & s) { s.isDirty = true; s.isReplaying = true; };
-        const auto  past      = [] (BaySituation & s) { s.isDirty = true; s.isPastVersion = true; };
         const auto  scratch   = [] (BaySituation & s) { s.isDirty = true; s.isScratch = true; };
         const auto  behind    = [] (BaySituation & s) { s.isDirty = true; s.isBehindLive = true; };
         const auto  lateIdle  = [] (BaySituation & s) { s.isDirty = true; s.isBehindLive = true; s.isAutomatic = true; };
@@ -247,8 +246,6 @@ public:
             { L"write protected",                     kIdle,    isLocked,               DropWrites   },
             { L"replay",                              kEject,   replay,                 Done         },
             { L"replay, explicit",                    kRunning, replay,                 Done         },
-            { L"past version",                        kEject,   past,                   Done         },
-            { L"past version, explicit",              kRunning, past,                   BayStep::Save },
             { L"scratch machine",                     kEject,   scratch,                DropWrites   },
             { L"behind live, explicit",               kRunning, behind,                 Fail         },
             { L"behind live, every disk",             kIdle,    behind,                 Fail         },

@@ -138,12 +138,6 @@ public:
     void     ReturnToLive         ();
     bool     IsBehindLive         () const { return m_isBehindLive; }
 
-    //  A state load behind live, once it has dropped the history after this
-    //  point: the disks in the bays are older than their files, and the load
-    //  replaces them. Until ReturnToLive a disk is saved only once it is
-    //  written.
-    void     NotePastVersions     ();
-
     //  Behind live, the disks whose newest writes are in no file.
     int      CountUnsavedAtLeave  () const { return static_cast<int> (m_unsavedAtLeave.size()); }
 
@@ -465,9 +459,6 @@ private:
     //  Whether the disk is as it was when Casso last read or saved its file.
     static bool    IsSameAsFile        (const Entry & entry);
 
-    //  Whether NotePastVersions found the bay's disk, with no write since.
-    bool           IsPastVersion       (const Entry & entry) const;
-
     //  Whether a save's completion uses the bytes from its start, because the
     //  image can be at another point in history by then.
     bool           IsCaptureUsed       (const SaveJob & job) const { return m_isBehindLive || job.moment == FlushMoment::GoingBehindLive; }
@@ -550,9 +541,6 @@ private:
     //  The disks at live, and the machine's position there.
     std::vector<LiveDisk>                           m_liveDisks;
     uint64_t                                        m_livePosition = 0;
-
-    //  The disks NotePastVersions found, with their tracks' generations.
-    std::map<uint64_t, vector<uint64_t>>            m_pastVersions;
 };
 
 

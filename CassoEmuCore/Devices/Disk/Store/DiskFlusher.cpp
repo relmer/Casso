@@ -35,7 +35,6 @@ bool DiskFlusher::AreWritesSaved (Entry & entry)
     return !entry.mounted
         || entry.image == nullptr
         || (!entry.image->IsDirty() && !entry.sharedState.IsOnlyInMemory())
-        || IsPastVersion (entry)
         || IsRecoveryCurrent (entry);
 }
 
@@ -1037,7 +1036,6 @@ BaySituation DiskFlusher::MakeSave (const Entry & entry, FlushMoment moment) con
     situation.isFileNewer      = state.IsFileNewer();
     situation.isProtected      = entry.image->IsWriteProtected();
     situation.isScratch        = !m_hooks.isFileBacked;
-    situation.isPastVersion    = IsPastVersion (entry);
     situation.isEjectStarted   = entry.isEjecting;
     situation.isBehindLive     = m_isBehindLive;
     situation.isFlushHeld      = m_bays.IsFlushHeld();
@@ -3472,7 +3470,6 @@ void DiskFlusher::NoteBehindLive()
     m_isBehindLive = false;
     m_unsavedAtLeave.clear();
     m_liveDisks.clear();
-    m_pastVersions.clear();
 
     for (slot = 0; slot < DiskBayTable::kSlotCount; slot++)
     {
@@ -3534,10 +3531,9 @@ void DiskFlusher::ReturnToLive()
 
     ASSERT_THREAD_OWNERSHIP (m_bays.GetOwnership());
 
-    if (m_isBehindLive || !m_pastVersions.empty())
+    if (m_isBehindLive)
     {
         m_isBehindLive = false;
-        m_pastVersions.clear();
 
         std::erase_if (m_unsavedAtLeave, [this] (const UnsavedDisk & disk) { return IsBackInBay (disk); });
         lost = TakeUnsavedAtLeave();
@@ -3865,62 +3861,6 @@ std::vector<DiskFlusher::UnsavedDisk> DiskFlusher::TakeUnsavedAtLeave()
     m_unsavedAtLeave.clear();
 
     return lost;
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  NotePastVersions
-//
-////////////////////////////////////////////////////////////////////////////////
-
-void DiskFlusher::NotePastVersions()
-{
-    int  slot  = 0;
-    int  drive = 0;
-
-
-
-    ASSERT_THREAD_OWNERSHIP (m_bays.GetOwnership());
-
-    m_pastVersions.clear();
-
-    for (slot = 0; slot < DiskBayTable::kSlotCount; slot++)
-    {
-        for (drive = 0; drive < DiskBayTable::kDriveCount; drive++)
-        {
-            Entry  & entry = m_bays.GetBay (slot, drive);
-
-            if (entry.mounted && entry.image != nullptr)
-            {
-                entry.image->CommitPendingWrite();
-                m_pastVersions[entry.image->GetImageId()] = entry.image->GetTrackGenerations();
-            }
-        }
-    }
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  IsPastVersion
-//
-////////////////////////////////////////////////////////////////////////////////
-
-bool DiskFlusher::IsPastVersion (const Entry & entry) const
-{
-    uint64_t  imageId = (entry.image != nullptr) ? entry.image->GetImageId() : 0;
-    auto      past    = m_pastVersions.find (imageId);
-
-
-
-    return entry.image != nullptr && past != m_pastVersions.end() && past->second == entry.image->GetTrackGenerations();
 }
 
 
