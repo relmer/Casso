@@ -677,9 +677,9 @@ public:
     }
 
 
-    //  The rings of a fat-track write, at 5 and then 5.5. A write erases what
-    //  is a half track to either side of it, so only the last ring is on the
-    //  disk.
+    //  The rings of a fat-track write, at 5 and then 5.5. The emulated drive
+    //  erases what is a half track to either side of a write, so only the last
+    //  ring is on the disk. A real one erases 5 too, but 6 can survive.
     TEST_METHOD (AFatTracksLastRing_ErasesTheOneBesideIt)
     {
         static constexpr Byte  kElsewhere = 8;
@@ -702,8 +702,8 @@ public:
 
         const FatTrackStep  & last = WriteStep (rig, steps, FatTrackStep::Kind::Ring, kRingHigh);
 
-        //  The //c's drive erases what is beside a written track as the arm
-        //  moves off it, so a sector elsewhere is read.
+        //  The emulated drive erases what is beside a written track when the
+        //  write ends, as the arm moves off it, so a sector elsewhere is read.
         AssertSucceeded (rig.host->ReadSectors (1, kElsewhere, sector, data, status));
 
         Assert::AreEqual ((size_t) 0, CountFlux (rig, kRingLow), L"The ring at 5 has no flux after the write at 5.5");
