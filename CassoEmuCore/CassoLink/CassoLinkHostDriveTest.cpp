@@ -367,6 +367,73 @@ Error:
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  CassoLinkHost::ReadDiskSectors
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT CassoLinkHost::ReadDiskSectors (std::span<const Byte> request, const DiskReplyFn & reply, CassoLinkStatus & outStatus)
+{
+    return RunDriveTest (CassoLinkCodec::kDiskScanRead, request, reply, outStatus);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CassoLinkHost::CaptureDiskTrack
+//
+//  The capture module is loaded first when the program has another. With the
+//  build for a language card, the read isn't compared with a stored turn.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT CassoLinkHost::CaptureDiskTrack (Byte drive, Byte position, bool isRecalibrated, std::vector<Byte> & outBytes, CassoLinkStatus & outStatus)
+{
+    HRESULT            hr     = S_OK;
+    Byte               delay  = isRecalibrated ? kRecalibrate : (Byte) 0;
+    std::vector<Byte>  module;
+    CaptureTiming      timing;
+
+
+
+    for (int attempt = 0; attempt < kCaptureAttempts; attempt++)
+    {
+        if (attempt > 0)
+        {
+            hr = RecoverLine();
+            CHR (hr);
+        }
+
+        hr = BuildCaptureModule (module);
+        CHR (hr);
+
+        hr = EnsureModule (module);
+
+        if (SUCCEEDED (hr))
+        {
+            hr = CaptureQuarterTrack (drive, position, delay, kCaptureBarStart, kCaptureBarEnd, kNoSync, {}, outBytes, outStatus, timing);
+        }
+
+        if (SUCCEEDED (hr) || hr == HRESULT_FROM_WIN32 (ERROR_CANCELLED))
+        {
+            break;
+        }
+    }
+
+    CHR (hr);
+
+Error:
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  CassoLinkHost::ReadDriveTestResults
 //
 //  Each page arrives as the program's sendpage builds it: its number as the
