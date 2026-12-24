@@ -11,6 +11,7 @@
 #include "Devices/IInputEventSink.h"
 #include "Devices/IRomBankSwitch.h"
 #include "Machines/Apple2/Common/LanguageCard.h"
+#include "Machines/Apple2/Common/ScanlineSwitchTable.h"
 #include "Machines/Apple2/Common/IVideoTiming.h"
 #include "Core/StateReader.h"
 #include "Core/StateWriter.h"
@@ -52,6 +53,37 @@ Apple2eSoftSwitchBank::Apple2eSoftSwitchBank (MemoryBus * bus)
 bool Apple2eSoftSwitchBank::Is80Store() const
 {
     return m_mmu != nullptr && m_mmu->Get80Store();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Apple2eSoftSwitchBank::GetDisplayState
+//
+//  With 80STORE on, PAGE2 selects main or aux memory for the CPU, and the
+//  display stays on page 1.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+Byte Apple2eSoftSwitchBank::GetDisplayState() const
+{
+    int  state = AppleSoftSwitchBank::GetDisplayState();
+
+
+
+    state |= m_80colMode   ? ScanlineSwitchTable::k80Col       : 0;
+    state |= m_doubleHiRes ? ScanlineSwitchTable::kDoubleHires : 0;
+    state |= m_altCharSet  ? ScanlineSwitchTable::kAltCharSet  : 0;
+
+    if (Is80Store())
+    {
+        state &= ~ScanlineSwitchTable::kPage2;
+    }
+
+    return static_cast<Byte> (state);
 }
 
 
@@ -782,6 +814,8 @@ Byte Apple2eSoftSwitchBank::Read (Word address)
             {
                 m_bus->NotifyBankingChanged();
             }
+
+            ReportDisplayState();
         }
     }
 
@@ -877,8 +911,13 @@ void Apple2eSoftSwitchBank::Write (Word address, Byte value)
         handled = true;
     }
 
-    // Everything else goes through the read path.
-    if (!handled)
+    // Everything else goes through the read path, which reports the display
+    // state itself.
+    if (handled)
+    {
+        ReportDisplayState();
+    }
+    else
     {
         Read (address);
     }
@@ -959,6 +998,7 @@ void Apple2eSoftSwitchBank::Reset()
     }
 
     SyncObservedInputs();
+    ReportDisplayState();
 }
 
 
@@ -1122,6 +1162,8 @@ HRESULT Apple2eSoftSwitchBank::LoadState (StateReader & reader)
     {
         m_mmu->OnSoftSwitchChanged();
     }
+
+    ResetScanlineTable();
 
 Error:
     return hr;

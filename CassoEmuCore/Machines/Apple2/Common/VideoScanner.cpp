@@ -169,6 +169,29 @@ uint32_t VideoScanner::GetAccessCycleInFrame() const
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  GetAccessCycle
+//
+//  The current bus access as a CPU cycle count: the bus-cycle estimate when
+//  it is ahead of the total, and the total otherwise.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+uint64_t VideoScanner::GetAccessCycle() const
+{
+    uint64_t  total = (m_totalCycles != nullptr) ? *m_totalCycles : 0;
+    uint64_t  bus   = (m_busCycle    != nullptr) ? *m_busCycle    : 0;
+
+
+
+    return std::max (total, bus);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  GetMode
 //
 //  The display switches as the scanner sees them. With 80STORE on, PAGE2

@@ -102,6 +102,7 @@ public:
     void  SetApple2OrPlus  (bool isApple2OrPlus)                                     { m_isApple2OrPlus = isApple2OrPlus; }
 
     uint32_t       GetAccessCycleInFrame () const;
+    uint64_t       GetAccessCycle        () const;
     VideoScanMode  GetMode               () const;
     Byte           GetFloatingBusByte    () override;
 

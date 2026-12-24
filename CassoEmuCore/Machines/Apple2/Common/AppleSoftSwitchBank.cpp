@@ -1,6 +1,8 @@
 #include "Pch.h"
 
 #include "Machines/Apple2/Common/AppleSoftSwitchBank.h"
+#include "Machines/Apple2/Common/ScanlineSwitchTable.h"
+#include "Machines/Apple2/Common/VideoScanner.h"
 #include "Core/StateReader.h"
 #include "Core/StateWriter.h"
 #include "Debugger/DiagnosticsSnapshot.h"
@@ -87,7 +89,108 @@ Byte AppleSoftSwitchBank::Read (Word address)
             break;
     }
 
+    ReportDisplayState();
+
     return value;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  AttachScanlineTable
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void AppleSoftSwitchBank::AttachScanlineTable (ScanlineSwitchTable * table, const VideoScanner * scanner)
+{
+    m_scanlineTable = table;
+    m_scanner       = scanner;
+
+    ResetScanlineTable();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ResetScanlineTable
+//
+//  The whole table takes the display state, for a change with no place in the
+//  frame: attaching, power-on, and a loaded state.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void AppleSoftSwitchBank::ResetScanlineTable()
+{
+    if (m_scanlineTable != nullptr)
+    {
+        m_scanlineTable->Reset (GetDisplayState());
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ReportDisplayState
+//
+//  Called after every access that can change a display switch. One that
+//  changes nothing on the screen, such as PAGE2 under 80STORE, returns after
+//  the compare.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void AppleSoftSwitchBank::ReportDisplayState()
+{
+    Byte  state = 0;
+
+
+
+    if (m_scanlineTable == nullptr)
+    {
+        return;
+    }
+
+    state = GetDisplayState();
+
+    if (state == m_scanlineTable->GetCurrentState())
+    {
+        return;
+    }
+
+    if (m_scanner != nullptr)
+    {
+        m_scanlineTable->SetState (state, m_scanner->GetAccessCycleInFrame(), m_scanner->GetAccessCycle());
+    }
+    else
+    {
+        m_scanlineTable->Reset (state);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  GetDisplayState
+//
+////////////////////////////////////////////////////////////////////////////////
+
+Byte AppleSoftSwitchBank::GetDisplayState() const
+{
+    return static_cast<Byte> ((m_graphicsMode ? ScanlineSwitchTable::kGraphics : 0)
+                            | (m_mixedMode    ? ScanlineSwitchTable::kMixed    : 0)
+                            | (m_page2        ? ScanlineSwitchTable::kPage2    : 0)
+                            | (m_hiresMode    ? ScanlineSwitchTable::kHires    : 0));
 }
 
 
@@ -175,6 +278,8 @@ void AppleSoftSwitchBank::Reset()
     m_mixedMode    = false;
     m_page2        = false;
     m_hiresMode    = false;
+
+    ReportDisplayState();
 }
 
 
@@ -217,6 +322,7 @@ void AppleSoftSwitchBank::PowerCycle (Prng & prng)
     m_annunciators.store (0, memory_order_release);
 
     SoftReset();
+    ResetScanlineTable();
 }
 
 
@@ -349,6 +455,7 @@ HRESULT AppleSoftSwitchBank::LoadState (StateReader & reader)
     CBREx ((annunciators & ~kValidAnnunciators) == 0, HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));
 
     m_annunciators.store (annunciators, memory_order_release);
+    ResetScanlineTable();
 
 Error:
     return hr;

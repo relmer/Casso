@@ -375,11 +375,12 @@ public:
         using Type = BreakpointDefinition::Type;
 
         ControllerRig                    rig;
-        ControllerRig                    cmos ("Apple2eEnhanced");
-        CommandMode                      aw       = CommandMode::AppleWin;
+        std::unique_ptr<ControllerRig>   cmosOwner = std::make_unique<ControllerRig> ("Apple2eEnhanced");   // heap: two rigs overflow the frame (C6262)
+        ControllerRig                  & cmos      = *cmosOwner;
+        CommandMode                      aw        = CommandMode::AppleWin;
         DebuggerViewSnapshot             snapshot;
         BreakpointColumns::Cells         cells;
-        BreakpointDialog::VisibleFields  shown    = BreakpointDialog::GetVisibleFields (Type::UnstableOpcode);
+        BreakpointDialog::VisibleFields  shown     = BreakpointDialog::GetVisibleFields (Type::UnstableOpcode);
 
 
 

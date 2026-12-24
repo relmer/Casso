@@ -139,13 +139,14 @@ public:
         Assert::IsNotNull (machine.GetRefs().languageCard,    L"language card");
         Assert::IsNotNull (machine.GetRefs().diskController,  L"slot 6 Disk ][");
 
-        //  All five renderers exist on every machine, because the per-frame
+        //  All of the renderers exist on every machine, because the per-frame
         //  mode selection switches between them and cannot afford to build
         //  one mid-render.
         Assert::IsNotNull (machine.GetRefs().text40,      L"40-column text");
         Assert::IsNotNull (machine.GetRefs().text80,      L"80-column text");
         Assert::IsNotNull (machine.GetRefs().loRes,       L"lo-res");
         Assert::IsNotNull (machine.GetRefs().hiRes,       L"hi-res");
+        Assert::IsNotNull (machine.GetRefs().doubleLoRes, L"double lo-res");
         Assert::IsNotNull (machine.GetRefs().doubleHiRes, L"double hi-res");
     }
 

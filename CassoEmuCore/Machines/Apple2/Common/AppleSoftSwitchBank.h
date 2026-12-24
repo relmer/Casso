@@ -6,6 +6,8 @@
 #include "Core/MemoryBus.h"
 #include "Debugger/IDiagnosticsProvider.h"
 
+class ScanlineSwitchTable;
+class VideoScanner;
 struct DeviceConfig;
 struct MachineConfig;
 
@@ -60,6 +62,16 @@ public:
     void SetFloatingBusSource (IFloatingBusSource * source) { m_floatingBusSource = source; }
     Byte ReadFloatingBus      ()                            { return (m_floatingBusSource != nullptr) ? m_floatingBusSource->GetFloatingBusByte() : 0; }
 
+    // The table of each line's display state, and the scanner that times an
+    // access. With no scanner, a change applies to the whole table.
+    void AttachScanlineTable (ScanlineSwitchTable * table, const VideoScanner * scanner);
+
+    // Puts the display state in the table, as of the current bus access.
+    void ReportDisplayState  ();
+
+    // The display switches, as ScanlineSwitchTable packs them.
+    virtual Byte GetDisplayState () const;
+
     // IMachineState: the four display switches and the annunciators.
     HRESULT SaveState (StateWriter & writer) const override;
     HRESULT LoadState (StateReader & reader) override;
@@ -74,7 +86,8 @@ protected:
 
     static constexpr Word  kwFirstAnnunciatorAddress = 0xC058;
 
-    void AccessAnnunciator (Word address);
+    void AccessAnnunciator  (Word address);
+    void ResetScanlineTable ();
 
     bool          m_graphicsMode  = false;
     bool          m_mixedMode     = false;
@@ -82,5 +95,7 @@ protected:
     bool          m_hiresMode     = false;
     atomic<Byte>  m_annunciators  { 0 };
 
-    IFloatingBusSource *  m_floatingBusSource = nullptr;
+    IFloatingBusSource *   m_floatingBusSource = nullptr;
+    ScanlineSwitchTable *  m_scanlineTable     = nullptr;
+    const VideoScanner *   m_scanner           = nullptr;
 };
