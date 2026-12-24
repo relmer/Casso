@@ -245,6 +245,7 @@
     <ClCompile Include="Debugger\IDiagnosticsProvider.cpp" />
     <ClCompile Include="Debugger\CpuManagerRunDriver.cpp" />
     <ClCompile Include="Debugger\DebuggerController.cpp" />
+    <ClCompile Include="Debugger\DebugStopConsole.cpp" />
     <ClCompile Include="Ui\Debugger\BreakpointColumns.cpp" />
     <ClCompile Include="Ui\Debugger\BreakpointDefinitionCheck.cpp" />
     <ClCompile Include="Ui\Debugger\DebugViewBuilder.cpp" />
@@ -468,6 +469,7 @@
     <ClCompile Include="Debugger\Project\ProjectSwitchGuard.cpp" />
     <ClCompile Include="Debugger\AppleWinFormatter.cpp" />
     <ClCompile Include="Debugger\AppleWinFormatterDisk.cpp" />
+    <ClCompile Include="Debugger\AppleWinFormatterStop.cpp" />
     <ClCompile Include="Debugger\ReplyJson.cpp" />
     <ClCompile Include="Debugger\ReplyJsonBasic.cpp" />
     <ClCompile Include="Debugger\ReplyJsonDisk.cpp" />
@@ -2520,6 +2522,7 @@
     <ClInclude Include="Debugger\DebugHostFiles.h" />
     <ClInclude Include="Debugger\DebugLineInterpreter.h" />
     <ClInclude Include="Debugger\DebugProgramFiles.h" />
+    <ClInclude Include="Debugger\DebugStopConsole.h" />
     <ClInclude Include="Debugger\DebugStopMonitor.h" />
     <ClInclude Include="Debugger\DiskBreakpointMonitor.h" />
     <ClInclude Include="Debugger\DiskCardContext.h" />

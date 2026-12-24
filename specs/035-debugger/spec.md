@@ -4656,6 +4656,17 @@ either again.
   no file MUST be reported in a notice. Go live MUST work when a point in
   history can't be loaded: the machine becomes live at the last point that can,
   under the same rules.
+- **FR-473**: The debugger window's console MUST print one line for each stop
+  that isn't a step, a run to an address or a budget stop, whatever set the
+  breakpoint: a console command, the window or a debug channel client. The
+  status bar MUST have the same text. The line MUST have the breakpoint's
+  number, its name in quotes when it has one, and what it was set on: an
+  address with its symbol, a source line, a memory range and its access, an
+  opcode, a register condition, a disk event, a BASIC line or variable, and its
+  IF expression. A stop at a scanline or a beam position MUST have the place.
+  One removed by its stop MUST have "Breakpoint removed." A disk report's other
+  lines MUST follow. A channel client MUST get its stop event and no second
+  report. Its JSON MUST have the breakpoint, or the place in the frame.
 
 ### Key Entities
 

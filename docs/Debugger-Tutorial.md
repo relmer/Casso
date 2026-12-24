@@ -432,7 +432,7 @@ needed. To build them yourself, install the
 3. Type `BP bounce.c:101 IF bounces > 2` and press F5. Line 101 is the call to
    `showCount` in the main loop, and `bounces` counts the walls the ball has
    hit. The program stops on the third wall, and the console's stop line has
-   the condition and its value. Change the condition's `2` to `0x2` to see
+   the condition. Change the condition's `2` to `0x2` to see
    that hex is written as in C. The Breakpoints pane's **New** drop-down opens
    the breakpoint dialog, which takes the same text in its Condition field; OK
    checks it before the dialog closes.

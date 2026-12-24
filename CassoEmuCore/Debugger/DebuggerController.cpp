@@ -34,7 +34,7 @@ DebuggerController::DebuggerController (MachineHost & host, CpuManager & cpuMana
     m_target     (host),
     m_driver     (host, cpuManager, m_target.GetRunHook()),
     m_server     (transport, *this),
-    m_session    (m_target, m_server, cpuManager.IsPaused() ? RunState::Paused : RunState::FreeRunning)
+    m_session    (m_target, m_stopConsole, cpuManager.IsPaused() ? RunState::Paused : RunState::FreeRunning)
 {
     m_target.SetRunDriver (&m_driver);
     m_session.GetHostFiles().SetFileSystem (&files);

@@ -134,6 +134,38 @@ bool BeamBreakMonitor::Poll()
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  BeamBreakMonitor::GetHit
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::optional<BeamStop> BeamBreakMonitor::GetHit() const
+{
+    std::optional<BeamStop>  hit;
+
+
+
+    if (m_videoBreakHit && m_videoBreak.has_value())
+    {
+        hit = BeamStop { BeamStopKind::Scanline, m_videoBreak->first, m_videoBreak->last, 0 };
+    }
+    else if (m_beamBreakHit && m_beamBreak.has_value())
+    {
+        hit = BeamStop { BeamStopKind::Position, m_beamBreak->target / VideoTiming::kCyclesPerScanline, 0, m_beamBreak->target % VideoTiming::kCyclesPerScanline };
+    }
+    else if (m_frameBreakHit)
+    {
+        hit = BeamStop { BeamStopKind::Frame, 0, 0, 0 };
+    }
+
+    return hit;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  BeamBreakMonitor::OnStopped
 //
 ////////////////////////////////////////////////////////////////////////////////

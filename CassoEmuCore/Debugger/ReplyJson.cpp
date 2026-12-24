@@ -117,6 +117,16 @@ std::string ReplyJson::WriteStopped (const StopEvent & stop, std::optional<int64
         members.emplace_back ("breakpointId", MakeNumber (*stop.breakpointId));
     }
 
+    if (stop.breakpoint.has_value())
+    {
+        members.emplace_back ("breakpoint", MakeBreakpoint (*stop.breakpoint));
+    }
+
+    if (stop.beam.has_value())
+    {
+        members.emplace_back ("beam", MakeBeamStop (*stop.beam));
+    }
+
     if (!stop.mnemonic.empty())
     {
         members.emplace_back ("mnemonic", MakeString (stop.mnemonic));
@@ -1296,6 +1306,43 @@ JsonValue ReplyJson::MakeDisassembly (const DisassemblyData & data)
     }
 
     return JsonValue (Members { { "kind", MakeString ("disassembly") }, { "lines", JsonValue (std::move (lines)) } });
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ReplyJson::MakeBeamStop
+//
+////////////////////////////////////////////////////////////////////////////////
+
+JsonValue ReplyJson::MakeBeamStop (const BeamStop & beam)
+{
+    static constexpr const char  * kKinds[] = { "scanline", "position", "frame" };
+    Members                        members;
+
+
+
+    members.emplace_back ("kind", MakeString (kKinds[(int) beam.kind]));
+
+    if (beam.kind != BeamStopKind::Frame)
+    {
+        members.emplace_back ("scanline", MakeNumber ((int64_t) beam.scanline));
+    }
+
+    if (beam.kind == BeamStopKind::Scanline)
+    {
+        members.emplace_back ("last", MakeNumber ((int64_t) beam.last));
+    }
+
+    if (beam.kind == BeamStopKind::Position)
+    {
+        members.emplace_back ("cycle", MakeNumber ((int64_t) beam.cycle));
+    }
+
+    return JsonValue (std::move (members));
 }
 
 
