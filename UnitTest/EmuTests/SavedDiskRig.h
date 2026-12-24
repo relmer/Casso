@@ -10,6 +10,7 @@
 #include "Devices/BlockDevice/BlockDeviceCatalog.h"
 #include "Devices/BlockDevice/BlockDeviceMedia.h"
 #include "Devices/BlockDevice/ScsiHardDisk.h"
+#include "Devices/Disk/DiskImage.h"
 #include "Devices/Disk/DiskImageStore.h"
 #include "Devices/Disk/ISavedImageDrive.h"
 #include "Devices/Floppy35/Sony35Drive.h"
@@ -17,6 +18,8 @@
 #include "EmuTests/ShellHistoryRig.h"
 #include "EmuTests/Woz35Builder.h"
 #include "Floppy35Tests/Sony35TestDrive.h"
+#include "Machines/Apple2/Common/NibbleFormat.h"
+#include "Machines/Apple2/Common/Nibblizer.h"
 #include "Shell/Components/ShellDisks.h"
 #include "Shell/MachineStateFile.h"
 #include "Shell/MachineStorage.h"
@@ -39,6 +42,7 @@ namespace SavedDiskRig
 
 
     constexpr int           kDiskSlot     = 5;
+    constexpr int           kDisk2Slot    = 6;
     constexpr int           kHardDiskSlot = 7;
     constexpr size_t        kHardDisk     = 4096 * BlockDeviceMedia::kBlockBytes;
     constexpr uint32_t      kBlock        = 5;
@@ -46,6 +50,7 @@ namespace SavedDiskRig
     constexpr const char  * kHardDiskPath = "C:\\Disks\\Hard Disk.hdv";
     constexpr const char  * kFloppyPath   = "C:\\Disks\\Floppy.po";
     constexpr const char  * kWozDiskPath  = "C:\\Disks\\Floppy.woz";
+    constexpr const char  * kDisk2Path    = "C:\\Disks\\Floppy.dsk";
     constexpr Byte          kFirstWrite   = 0x51;
     constexpr Byte          kSecondWrite  = 0x52;
     constexpr Byte          kLaterWrite   = 0x53;
@@ -59,6 +64,7 @@ namespace SavedDiskRig
         HardDisk,
         Floppy35,
         Woz35,
+        Floppy525,
     };
 
 
@@ -185,7 +191,8 @@ namespace SavedDiskRig
     //  Rig
     //
     //  A shell over an enhanced //e running a loop with history on. It has a
-    //  hard disk in slot 7 and a 3.5-inch disk in slot 5, on files in memory.
+    //  hard disk in slot 7 and a 3.5-inch disk in slot 5, or a 5.25-inch disk
+    //  in slot 6, on files in memory.
     //  Every block of the file has one byte value, which is also the file's
     //  modification time.
     //
@@ -221,15 +228,24 @@ namespace SavedDiskRig
                 io.stamps = files->stamps;
             }
 
-            shell->LoadSettings (kind == Drive::HardDisk ? image : std::string(), kind != Drive::HardDisk ? image : std::string());
+            shell->LoadSettings (kind == Drive::HardDisk ? image : std::string(), Is35() ? image : std::string());
 
             TestMachine::LoadConfig ("Apple2eEnhanced", config);
 
-            config.slots =
+            if (kind == Drive::Floppy525)
+            {
+                std::erase_if (config.slots, [] (const SlotConfig & entry) { return entry.slot != kDisk2Slot; });
+            }
+            else
+            {
+                config.slots.clear();
+            }
+
+            config.slots.insert (config.slots.end(),
             {
                 MakeCard (kHardDiskSlot, kpszAppleScsiCardDevice, kpszHd20scDevice,    kind == Drive::HardDisk ? image : std::string()),
-                MakeCard (kDiskSlot,     kpszLironCardDevice,     kpszUniDisk35Device, kind != Drive::HardDisk ? image : std::string()),
-            };
+                MakeCard (kDiskSlot,     kpszLironCardDevice,     kpszUniDisk35Device, Is35() ? image : std::string()),
+            });
 
             machine.GetStorage().SetBlockMediaFileIo (&io);
             machine.GetStorage().SetStockImageFolder ("C:\\Casso\\Disks");
@@ -253,6 +269,11 @@ namespace SavedDiskRig
             shell->GetDebugger().PrepareFramebuffers();
             shell->GetDisks().Initialize (s_config, s_fileSystem, true);
 
+            if (kind == Drive::Floppy525)
+            {
+                MountDisk2 (image);
+            }
+
             Dispatch (IDM_DEBUG_REVERSE_OPTIONS, std::string(), [] (IDebugCommandTarget & target) { target.ApplyReverseOptions (true, kBudgetMb); });
         }
 
@@ -260,7 +281,77 @@ namespace SavedDiskRig
 
         std::string GetPath() const
         {
-            return (kind == Drive::HardDisk) ? kHardDiskPath : (kind == Drive::Woz35) ? kWozDiskPath : kFloppyPath;
+            switch (kind)
+            {
+                case Drive::HardDisk:   return kHardDiskPath;
+                case Drive::Woz35:      return kWozDiskPath;
+                case Drive::Floppy525:  return kDisk2Path;
+                default:                return kFloppyPath;
+            }
+        }
+
+
+
+        bool Is35() const
+        {
+            return kind == Drive::Floppy35 || kind == Drive::Woz35;
+        }
+
+
+
+        DiskImageStore & GetStore()
+        {
+            return shell->GetMachine().GetDiskStore();
+        }
+
+
+
+        //  The 5.25-inch disks' files are in `io` too.
+        void MountDisk2 (const std::string & path)
+        {
+            GetStore().SetFileIo      (&io);
+            GetStore().SetImageReader ([this] (const std::string & file, std::vector<Byte> & bytes) { return io.ReadAllBytes (file, bytes); });
+            GetStore().SetFlushSink   ([this] (const std::string & file, const std::vector<Byte> & bytes) { return io.WriteAllBytes (file, bytes); });
+
+            GetStore().SetIdentityReader ([this] (const std::string & file)
+            {
+                ImageIdentity  identity;
+
+
+
+                identity.recorded = io.files.contains (file);
+                identity.stamp    = io.stamps[file];
+
+                return identity;
+            });
+
+            AssertSucceeded (GetStore().Mount (kDisk2Slot, 0, path), L"Mount");
+        }
+
+
+
+        //  The first track of a 5.25-inch disk, with one byte value in it.
+        void WriteDisk2 (Byte mark, bool isFlushed)
+        {
+            DiskImage    source;
+            DiskImage  * image  = GetStore().GetImage (kDisk2Slot, 0);
+
+
+
+            AssertSucceeded  (Nibblizer::NibblizeDsk (std::vector<Byte> (NibbleFormat::kImageByteSize, mark), source), L"NibblizeDsk");
+            Assert::AreEqual (source.GetTrackBitCount (0), image->GetTrackBitCount (0));
+
+            for (size_t i = 0; i < source.GetTrackBitCount (0); i++)
+            {
+                image->WriteBit (0, i, source.ReadBit (0, i));
+            }
+
+            if (isFlushed)
+            {
+                AssertSucceeded (GetStore().GetFlusher().Flush (kDisk2Slot, 0), L"Flush");
+            }
+
+            GetStore().NotifyMediaChanged();
         }
 
 
@@ -274,7 +365,7 @@ namespace SavedDiskRig
 
         void SetFile (const std::string & path, Byte mark)
         {
-            size_t             size  = (kind == Drive::HardDisk) ? kHardDisk : kDiskBytes;
+            size_t             size  = (kind == Drive::HardDisk) ? kHardDisk : Is35() ? kDiskBytes : NibbleFormat::kImageByteSize;
             std::vector<Byte>  bytes (size, mark);
 
 
@@ -317,14 +408,20 @@ namespace SavedDiskRig
 
 
         //  A byte of the disk in the drive: of kBlock of a hard disk, and of
-        //  the first block of a 3.5-inch disk.
+        //  the start of a floppy disk.
         Byte ReadDisk()
         {
             std::vector<Byte>  block (BlockDeviceMedia::kBlockBytes, 0);
 
 
 
-            if (kind != Drive::HardDisk)
+            if (kind == Drive::Floppy525)
+            {
+                AssertSucceeded (GetStore().GetImage (kDisk2Slot, 0)->Serialize (block), L"Serialize");
+                return block.at (0);
+            }
+
+            if (Is35())
             {
                 return ReadMark (GetSony());
             }
@@ -366,6 +463,12 @@ namespace SavedDiskRig
                 return;
             }
 
+            if (kind == Drive::Floppy525)
+            {
+                WriteDisk2 (mark, isFlushed);
+                return;
+            }
+
             WriteTrack (GetSony(), mark, isFlushed);
             shell->GetMachine().GetDiskStore().NotifyMediaChanged();
         }
@@ -385,6 +488,11 @@ namespace SavedDiskRig
             if (kind == Drive::HardDisk)
             {
                 return io.files.at (path).at (kBlock * BlockDeviceMedia::kBlockBytes);
+            }
+
+            if (kind == Drive::Floppy525)
+            {
+                return io.files.at (path).at (0);
             }
 
             copy.files[path]  = io.files.at (path);
@@ -416,8 +524,31 @@ namespace SavedDiskRig
         //  Another file put in the drive from the menu.
         void Insert (const std::string & path)
         {
+            if (kind == Drive::Floppy525)
+            {
+                Dispatch (IDM_DISK_INSERT1, path);
+                Assert::AreEqual (path, GetStore().GetSourcePath (kDisk2Slot, 0));
+                return;
+            }
+
             Dispatch (kind == Drive::HardDisk ? IDM_HARDDISK_ATTACH : IDM_FLOPPY35_INSERT, std::format ("{} 0 {}", GetSlot(), path));
             Assert::AreEqual (path, GetDrive().GetImagePath());
+        }
+
+
+
+        //  The floppy disk ejected from the menu.
+        void Eject()
+        {
+            if (kind == Drive::Floppy525)
+            {
+                Dispatch (IDM_DISK_EJECT1, std::string());
+                Assert::IsFalse (GetStore().IsMounted (kDisk2Slot, 0));
+                return;
+            }
+
+            Dispatch (IDM_FLOPPY35_EJECT, std::format ("{} 0", kDiskSlot));
+            Assert::IsFalse (GetDrive().HasImage());
         }
 
 

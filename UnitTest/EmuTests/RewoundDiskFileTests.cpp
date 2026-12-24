@@ -84,7 +84,13 @@ namespace RewoundDiskFileTests
 
         static std::string GetOtherPath (Drive kind)
         {
-            return (kind == Drive::HardDisk) ? "C:\\Disks\\Other.hdv" : (kind == Drive::Woz35) ? "C:\\Disks\\Other.woz" : "C:\\Disks\\Other.po";
+            switch (kind)
+            {
+                case Drive::HardDisk:   return "C:\\Disks\\Other.hdv";
+                case Drive::Woz35:      return "C:\\Disks\\Other.woz";
+                case Drive::Floppy525:  return "C:\\Disks\\Other.dsk";
+                default:                return "C:\\Disks\\Other.po";
+            }
         }
 
 
@@ -415,6 +421,37 @@ namespace RewoundDiskFileTests
         }
 
 
+        //  An eject behind live is a change, so history forks there, and the
+        //  file gets the disk as it is at that point. A hard disk has no eject,
+        //  so another image goes in the drive.
+        static void AssertAnEjectWritesTheDiskAtTheFork (Drive kind)
+        {
+            for (bool isSaved : { true, false })
+            {
+                Rig      rig     (kind, kOldMark);
+                Session  session;
+
+
+
+                WriteTwice (rig, isSaved, session);
+                Rewind     (rig, session);
+
+                if (kind == Drive::HardDisk)
+                {
+                    rig.SetFile (GetOtherPath (kind), kNewMark);
+                    rig.Insert  (GetOtherPath (kind));
+                }
+                else
+                {
+                    rig.Eject();
+                }
+
+                Assert::IsFalse  (rig.shell->GetHistory().IsBehindLive());
+                Assert::AreEqual (kFirstWrite, rig.ReadFile (rig.GetPath()), isSaved ? L"the later write was saved" : L"the later write wasn't saved");
+            }
+        }
+
+
         //  Another program changes the disk's file. If isAnswered, the user
         //  picks "Keep your current version" at live, and otherwise the exit
         //  saves the disk to its new file.
@@ -599,6 +636,12 @@ namespace RewoundDiskFileTests
         }
 
 
+        TEST_METHOD (ALoadBeforeASwapLeavesA525InchDisksFileAlone)
+        {
+            AssertALoadBeforeASwapLeavesTheFileAlone (Drive::Floppy525);
+        }
+
+
         TEST_METHOD (GoingOnBeforeAnInsertLeavesAHardDisksFileAlone)
         {
             AssertGoingOnBeforeAnInsertLeavesTheFileAlone (Drive::HardDisk);
@@ -614,6 +657,30 @@ namespace RewoundDiskFileTests
         TEST_METHOD (GoingOnBeforeAnInsertLeavesAWozDisksFileAlone)
         {
             AssertGoingOnBeforeAnInsertLeavesTheFileAlone (Drive::Woz35);
+        }
+
+
+        TEST_METHOD (GoingOnBeforeAnInsertLeavesA525InchDisksFileAlone)
+        {
+            AssertGoingOnBeforeAnInsertLeavesTheFileAlone (Drive::Floppy525);
+        }
+
+
+        TEST_METHOD (ASwapBehindLiveWritesTheHardDiskAsItIsThere)
+        {
+            AssertAnEjectWritesTheDiskAtTheFork (Drive::HardDisk);
+        }
+
+
+        TEST_METHOD (AnEjectBehindLiveWritesThe35InchDiskAsItIsThere)
+        {
+            AssertAnEjectWritesTheDiskAtTheFork (Drive::Floppy35);
+        }
+
+
+        TEST_METHOD (AnEjectBehindLiveWritesThe525InchDiskAsItIsThere)
+        {
+            AssertAnEjectWritesTheDiskAtTheFork (Drive::Floppy525);
         }
 
 
