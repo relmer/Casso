@@ -377,7 +377,7 @@ public:
         ControllerRig                    rig;
         std::unique_ptr<ControllerRig>   cmos     = std::make_unique<ControllerRig> ("Apple2eEnhanced");
         CommandMode                      aw       = CommandMode::AppleWin;
-        DebuggerViewSnapshot             snapshot;
+        auto                             snapshot = std::make_unique<DebuggerViewSnapshot>();
         BreakpointColumns::Cells         cells;
         BreakpointDialog::VisibleFields  shown    = BreakpointDialog::GetVisibleFields (Type::UnstableOpcode);
 
@@ -385,14 +385,14 @@ public:
 
         rig.view.GetCommands().ExecuteAction (rig.controller.GetSession(), BreakpointActions::GetDefineBreakpoint (BreakpointDefinition::MakeSwitch (Type::UnstableOpcode, true), aw));
 
-        snapshot = rig.view.Build (rig.controller.GetSession());
-        Assert::AreEqual ((size_t) 1, snapshot.breakpoints.size());
-        Assert::AreEqual (-1, snapshot.breakpoints[0].id);
-        Assert::IsTrue   (BreakpointDialog::GetType (snapshot.breakpoints[0].info) == Type::UnstableOpcode);
-        Assert::IsTrue   (snapshot.hasUnstableOpcodes);
+        *snapshot = rig.view.Build (rig.controller.GetSession());
+        Assert::AreEqual ((size_t) 1, snapshot->breakpoints.size());
+        Assert::AreEqual (-1, snapshot->breakpoints[0].id);
+        Assert::IsTrue   (BreakpointDialog::GetType (snapshot->breakpoints[0].info) == Type::UnstableOpcode);
+        Assert::IsTrue   (snapshot->hasUnstableOpcodes);
         Assert::IsFalse  (cmos->view.Build (cmos->controller.GetSession()).hasUnstableOpcodes);
 
-        cells = BreakpointColumns::GetCells (snapshot, snapshot.breakpoints[0]);
+        cells = BreakpointColumns::GetCells (*snapshot, snapshot->breakpoints[0]);
         Assert::AreEqual (std::string ("Unstable opcodes"), cells[(size_t) BreakpointColumns::Column::Name]);
         Assert::AreEqual (std::string ("Opcode"),           cells[(size_t) BreakpointColumns::Column::Kind]);
         Assert::AreEqual (std::string ("Unstable"),         cells[(size_t) BreakpointColumns::Column::Trigger]);
