@@ -52,6 +52,7 @@ public:
     static HRESULT       Decode       (const std::vector<Byte> & sectors, std::span<const bool> unreadable, DecodedFile & outFile, std::wstring & outError);
     static bool          TryParse     (const std::vector<Byte> & sectors, Character & outCharacter);
     static double        ReadFloat    (std::span<const Byte> bytes, size_t at);
+    static HRESULT       WriteFloat   (std::span<Byte> bytes, size_t at, int64_t value);
     static std::wstring  GetRaceName  (int race);
     static std::wstring  GetClassName (int characterClass);
 

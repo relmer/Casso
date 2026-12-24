@@ -101,6 +101,61 @@ double Ultima1981Save::ReadFloat (std::span<const Byte> bytes, size_t at)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  Ultima1981Save::WriteFloat
+//
+//  A whole number as the five bytes ReadFloat reads. Its magnitude is at most
+//  32 bits, which the mantissa stores exactly.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT Ultima1981Save::WriteFloat (std::span<Byte> bytes, size_t at, int64_t value)
+{
+    constexpr int      kBias       = 128;
+    constexpr int      kMantBits   = 32;
+    constexpr Byte     kSignBit    = 0x80;
+    constexpr int      kByteBits   = 8;
+    constexpr size_t   kMantBytes  = 4;
+    constexpr size_t   kFloatBytes = 1 + kMantBytes;
+    constexpr int64_t  kMost       = std::numeric_limits<uint32_t>::max();
+    HRESULT            hr          = S_OK;
+    bool               isInBuffer  = at <= bytes.size() && bytes.size() - at >= kFloatBytes;
+    uint32_t           mantissa    = 0;
+    int                exponent    = 0;
+
+
+
+    CBREx (isInBuffer,                        HRESULT_FROM_WIN32 (ERROR_HANDLE_EOF));
+    CBREx (value >= -kMost && value <= kMost, HRESULT_FROM_WIN32 (ERROR_ARITHMETIC_OVERFLOW));
+
+    mantissa = (uint32_t) (value < 0 ? -value : value);
+
+    if (mantissa != 0)
+    {
+        exponent   = kMantBits - std::countl_zero (mantissa);
+        mantissa <<= kMantBits - exponent;
+        exponent  += kBias;
+    }
+
+    bytes[at] = (Byte) exponent;
+
+    for (size_t i = 0; i < kMantBytes; i++)
+    {
+        bytes[at + 1 + i] = (Byte) (mantissa >> ((kMantBytes - 1 - i) * kByteBits));
+    }
+
+    //  The mantissa's top bit is always set, so the sign is stored there.
+    bytes[at + 1] = (Byte) ((bytes[at + 1] & ~kSignBit) | (value < 0 ? kSignBit : 0));
+
+Error:
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  Ultima1981Save::IsVariableName
 //
 //  An Applesoft variable's two name bytes, each with its high bit set or

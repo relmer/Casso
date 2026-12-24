@@ -124,6 +124,67 @@ public:
     }
 
 
+    TEST_METHOD (AWholeNumberIsWrittenAsApplesoftStoresIt)
+    {
+        struct Number
+        {
+            int64_t              value;
+            std::array<Byte, 5>  bytes;
+        };
+
+        static constexpr Number  s_kNumbers[] =
+        {
+            { 0,          { 0x00, 0x00, 0x00, 0x00, 0x00 } },
+            { 1,          { 0x81, 0x00, 0x00, 0x00, 0x00 } },
+            { 10,         { 0x84, 0x20, 0x00, 0x00, 0x00 } },
+            { 100,        { 0x87, 0x48, 0x00, 0x00, 0x00 } },
+            { 1000,       { 0x8A, 0x7A, 0x00, 0x00, 0x00 } },
+            { 99999,      { 0x91, 0x43, 0x4F, 0x80, 0x00 } },
+            { 4294967295, { 0xA0, 0x7F, 0xFF, 0xFF, 0xFF } },
+            { -1,         { 0x81, 0x80, 0x00, 0x00, 0x00 } },
+            { -100,       { 0x87, 0xC8, 0x00, 0x00, 0x00 } },
+        };
+
+        for (const Number & number : s_kNumbers)
+        {
+            std::array<Byte, 5>  bytes = { 0xEE, 0xEE, 0xEE, 0xEE, 0xEE };
+
+            AssertSucceeded  (Ultima1981Save::WriteFloat (bytes, 0, number.value));
+            Assert::IsTrue   (bytes == number.bytes, std::to_wstring (number.value).c_str());
+            Assert::AreEqual ((double) number.value, Ultima1981Save::ReadFloat (bytes, 0));
+        }
+    }
+
+
+    TEST_METHOD (AWrittenFloatChangesOnlyItsFiveBytes)
+    {
+        std::vector<Byte>  bytes    (9, 0xEE);
+        std::vector<Byte>  expected = { 0xEE, 0xEE, 0x87, 0x48, 0x00, 0x00, 0x00, 0xEE, 0xEE };
+
+        AssertSucceeded (Ultima1981Save::WriteFloat (bytes, 2, 100));
+        Assert::IsTrue  (bytes == expected);
+    }
+
+
+    TEST_METHOD (AFloatThatCannotBeStoredIsNotWritten)
+    {
+        const std::vector<Byte>  before (5, 0xEE);
+        std::vector<Byte>        bytes  = before;
+
+        for (int64_t value : { 4294967296LL, -4294967296LL, INT64_MAX, INT64_MIN })
+        {
+            Assert::AreEqual (HRESULT_FROM_WIN32 (ERROR_ARITHMETIC_OVERFLOW), Ultima1981Save::WriteFloat (bytes, 0, value));
+            Assert::IsTrue   (bytes == before);
+        }
+
+        for (size_t at : { (size_t) 1, (size_t) 5, SIZE_MAX })
+        {
+            Assert::AreEqual (HRESULT_FROM_WIN32 (ERROR_HANDLE_EOF), Ultima1981Save::WriteFloat (bytes, at, 1));
+            Assert::IsTrue   (bytes == before);
+        }
+    }
+
+
     TEST_METHOD (TheCharacterIsParsed)
     {
         Ultima1981Save::Character  c;
