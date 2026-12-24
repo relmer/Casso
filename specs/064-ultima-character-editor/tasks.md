@@ -10,8 +10,8 @@
 
 - Read `.github/copilot-instructions.md` and `docs/class-design.md` before writing code. Build with `scripts/Build.ps1`, and run tests with `scripts/RunTests.ps1`.
 - Unit tests build each disk in memory, and don't access files. A test that runs an emulated machine goes in `MachineTests/MachineTests.vcxproj`, and any other in `UnitTest/UnitTest.vcxproj`. A test that opens a real disk image goes in `ScenarioTests/`, with the `OnDemand_` prefix when the disk isn't fetched.
-- **A field is written only after its check in the game passes (FR-047).** Until then its `isConfirmed` is false in the game's table. A fact marked "From S-n" in research.md is from the web and isn't confirmed on an Apple II disk.
-- Run each check on a copy of a disk, never on an original. Record the disk, the values, and the result in research.md, under the R item the task cites, and correct data-model.md and the UI contract when the result differs. When a check fails or has no result, its fields aren't in the dialog. The checks for different games can run at the same time.
+- **A field is written only after a check in the game confirms its place on the disk (FR-047).** Until then its `isConfirmed` is false in the game's table. A cap that isn't confirmed doesn't block the field: its `most` is the highest value seen on a real save, and widens to the cap when C-5 confirms it (FR-014). A fact marked "From S-n" in research.md is from the web and isn't confirmed on an Apple II disk.
+- Run each check on a copy of a disk, never on an original. Record the disk, the values, and the result in research.md, under the R item the task cites, and correct data-model.md and the UI contract when the result differs. When the check of a field's place fails or has no result, the field isn't in the dialog. The checks for different games can run at the same time.
 - "Agent" at the end of a task: an agent can do it with the emulator. "Owner": it needs the owner. The owner supplies any lookup or copy-protection material (FR-048).
 - Commit at the end of each phase, and commit each move of a shared part separately. This feature has no GitHub issue, so commits have no `Refs` line.
 
@@ -86,14 +86,14 @@
   - `GetEntries` has Party first, then "the members in order, then the other characters", and one entry in Ultima I and II (FR-007).
   - `GetFields` has only confirmed fields, and a name with a character the game doesn't accept, or longer than its field, is invalid (FR-009).
   - The choices of status are the game's (FR-018).
-  - A value out of range, text that isn't a number, and a value out of range that is the same as on the disk, which is valid (FR-015).
+  - A value out of range, text that isn't a number, and a value out of range that is the same as on the disk, which is valid (FR-015). A limit that is the highest value seen, and the same field with a confirmed cap (FR-014).
   - "Dead, or Ashes in Ultima III, sets the hit points left to 0", and a living status after either sets them to 1 when they are 0 (FR-017). Hit points left over the most are invalid (FR-016).
   - An unrecognized status letter is a choice for that character only, and a weapon number past the end of the list is valid until it is edited.
   - `BuildSectors` is the same size, and differs only in the edited fields (FR-030).
   - `Commit` writes once, and doesn't write when the disk changed or nothing changed (FR-032)
 - [ ] T040 Implement `UltimaEditSession` in `CassoEmuCore/CassoExplorer/Model/UltimaEditSession.cpp`: `Open`, `GetEntries`, `GetFields`, the setters, `Validate`, `GetWarnings`, `CanCommit`, `BuildSectors`, and `Commit`
 - [ ] T041 Build the frame of `UltimaCharacterDialog` in `CassoEmuCore/CassoExplorer/UltimaCharacterDialog.cpp` on `CharacterPanel`: the title, the list with its groups in the games with a party, the header with the read-only race, class, and sex (FR-008), the name, editable only when its field is confirmed (FR-009), the character's sections made from the session's fields, the note, and OK and Cancel. The layout is the Wizardry dialog's (FR-005), and the size is the same for every entry (FR-006). Small numbers have up and down buttons, and gold, experience, food, and hit points don't (FR-010). Invalid fields are marked, and OK is disabled while a field is invalid or nothing changed
-- [ ] T042 Set the Tab order, the access keys, and the arrow keys from the contract's Keyboard section in `CassoEmuCore/CassoExplorer/UltimaCharacterDialog.cpp`, and skip disabled controls (FR-011)
+- [ ] T042 Set the Tab order (the list, "Level up...", the name, the attributes column, the status column, then the rest), the access keys, and the arrow keys from the contract's Keyboard section in `CassoEmuCore/CassoExplorer/UltimaCharacterDialog.cpp`, and skip disabled controls (FR-011)
 
 ## Phase 6: User Stories 7 and 9, the button and safe changes
 
@@ -117,13 +117,13 @@
 - [ ] T049 [US1] Run the first part of check C-13 on the disk from T005: edit a member in sector 6 only, resume, save, disperse the party, and read the roster. The result selects whether one copy of the member is written or both (R-011, FR-037). Record it in `specs/064-ultima-character-editor/research.md`. Agent
 - [ ] T050 [US1] Run check C-3 on the disk from T005: 0 hit points with a living status (R-010). Record it in `specs/064-ultima-character-editor/research.md`. Agent
 - [ ] T051 [US2] Run check C-4 on the disk from T005, and on each release from T007: the experience just below and at a threshold, the most hit points after Lord British, with and without the Mark of Kings (R-010, From S-4, S-6, and S-11). Record it in `specs/064-ultima-character-editor/research.md`. Agent
-- [ ] T052 [US2] Run check C-5 on the disk from T005: the cap of each field, the attribute caps for each race, and the most magic points for each class, where S-4 and S-6 disagree on the Cleric and the Ranger (R-010, FR-014, FR-021). Record it in `specs/064-ultima-character-editor/research.md`. Agent
+- [ ] T052 [US2] Run check C-5 on the disk from T005: the cap of each field, the attribute caps for each race, and the most magic points for each class, where S-4 and S-6 disagree on the Cleric and the Ranger, and the highest value on a real save of each field whose cap isn't confirmed (R-010, FR-014, FR-021). Record it in `specs/064-ultima-character-editor/research.md`. Agent
 - [ ] T053 [US2] Run check C-7 on the disk from T005: the weapons and armor each class can use, where S-4 and S-6 disagree, what the game does with others, and whether a count includes the equipped item (R-010, FR-020, FR-023). Record it in `specs/064-ultima-character-editor/research.md`. Agent
 - [ ] T054 [US2] Run check C-8 on the disk from T005: the longest name, each kind of character, and another copy of the name (R-016). Record it in `specs/064-ultima-character-editor/research.md`. Agent
 - [ ] T055 [US2] Write tests in `UnitTest/FileTypes/Ultima3SaveTests.cpp` for decoding the marks, cards, torches, gems, keys, powders, and the counts of weapons and armor
 - [ ] T056 [US2] Decode those fields in `CassoEmuCore/Machines/Apple2/Common/Ultima3Save.cpp`
 - [ ] T057 [US1] Write tests in `UnitTest/FileTypes/UltimaGameTablesTests.cpp` and `UnitTest/FileTypes/UltimaRulesTests.cpp`: every field in the Ultima III table is written and read back with every other byte identical; the ranges in data-model.md, as "Strength, Dexterity, Intelligence, Wisdom: 0 to the cap for the race, 25 to 99"; the level, "Experience / 100 + 1"; the most magic points for each class; and the equipment for each class
-- [ ] T058 [US1] Add the Ultima III table to `CassoEmuCore/Machines/Apple2/Common/UltimaGameTables.cpp` and its rules to `CassoEmuCore/Machines/Apple2/Common/UltimaRules.cpp`, with `isConfirmed` set only for the fields whose checks passed
+- [ ] T058 [US1] Add the Ultima III table to `CassoEmuCore/Machines/Apple2/Common/UltimaGameTables.cpp` and its rules to `CassoEmuCore/Machines/Apple2/Common/UltimaRules.cpp`, with `isConfirmed` set only for the fields whose places are confirmed
 - [ ] T059 [US1] Write tests in `UnitTest/CassoExplorer/UltimaEditSessionTests.cpp` for Ultima III: a dead party revived in one commit; an edit of a member written to the copy or copies from T049; an equipped item whose count is lowered to 0, if T053 finds that the count includes it; the warning for a class; and read-only magic points for a class with none
 - [ ] T060 [US1] Add those rules and the warning to `CassoEmuCore/CassoExplorer/Model/UltimaEditSession.cpp`
 - [ ] T061 [US1] Add the Ultima III character page to `CassoEmuCore/CassoExplorer/UltimaCharacterDialog.cpp`: status, attributes, hit points, magic points, food, gold, weapon, armor, inventory, marks, and cards
@@ -138,13 +138,13 @@
 - [ ] T063 [US3] Run check C-14 on a save from T008: each field of R-013 on the status screens, the class's bit at $17, Avatar at 0, and the size of the party at `PRTY` $0F (R-014). The offsets are from S-7, a remaster, and the orders of the reagents and mixtures from S-9, about the PC version, so none is confirmed (R-013). Record it in `specs/064-ultima-character-editor/research.md`. Agent, with the mantras from T004 for a shrine
 - [ ] T064 [US1] Run check C-3 on a save from T008 (R-012), and record it in `specs/064-ultima-character-editor/research.md`. Agent
 - [ ] T065 [US2] Run check C-4 on a save from T008: each threshold, and what Lord British changes at a higher and a lower experience (R-012, From S-7). Record it in `specs/064-ultima-character-editor/research.md`. Agent
-- [ ] T066 [US2] Run check C-5 on a save from T008: the cap of each field, and the most magic points for each class (R-012, R-013, From S-7). Record it in `specs/064-ultima-character-editor/research.md`. Agent
+- [ ] T066 [US2] Run check C-5 on a save from T008: the cap of each field, the most magic points for each class, and the highest value on a real save of each field whose cap isn't confirmed (R-012, R-013, FR-014, From S-7). Record it in `specs/064-ultima-character-editor/research.md`. Agent
 - [ ] T067 [US2] Run check C-7 on a save from T008: the classes that can use each item. The table in R-012 depends on an inference about the class's bit. Confirm that a count is without the equipped item. Record it in `specs/064-ultima-character-editor/research.md`. Agent
 - [ ] T068 [US2] Run check C-8 on a save from T008 (R-016), and record it in `specs/064-ultima-character-editor/research.md`. Agent
 - [ ] T069 [US3] Write tests in `UnitTest/FileTypes/Ultima4SaveTests.cpp` for decoding the transport from `PRTY`, and the stores, reagents, mixtures, counts, stones, runes, and quest items from `ROST`
 - [ ] T070 [US3] Decode those fields in `CassoEmuCore/Machines/Apple2/Common/Ultima4Save.cpp`
 - [ ] T071 [US3] Write tests in `UnitTest/FileTypes/UltimaGameTablesTests.cpp` and `UnitTest/FileTypes/UltimaRulesTests.cpp`: every field in the Ultima IV tables is written and read back with every other byte identical; the ranges in data-model.md, as "Virtues: 1 to 99, or Avatar, stored as 0" and "Skull: 0 none, 1 in the party, $FF used"; the level at "0, 100, 200, 400, 800, 1,600, 3,200, and 6,400"; and the magic points and equipment for each class
-- [ ] T072 [US3] Add the Ultima IV tables to `CassoEmuCore/Machines/Apple2/Common/UltimaGameTables.cpp` and the rules to `CassoEmuCore/Machines/Apple2/Common/UltimaRules.cpp`, with `isConfirmed` set only for the fields whose checks passed
+- [ ] T072 [US3] Add the Ultima IV tables to `CassoEmuCore/Machines/Apple2/Common/UltimaGameTables.cpp` and the rules to `CassoEmuCore/Machines/Apple2/Common/UltimaRules.cpp`, with `isConfirmed` set only for the fields whose places are confirmed
 - [ ] T073 [US5] Write tests in `UnitTest/CassoExplorer/UltimaEditSessionTests.cpp` for Ultima IV: the first records of `ROST` are the members, a companion who hasn't joined is read-only (FR-028), `SetVirtue` and Avatar, `SetFlag`, each warning for a combination the game can't produce (FR-025), and an equipped item with a count of 0, which is valid
 - [ ] T074 [US5] Add those rules and warnings to `CassoEmuCore/CassoExplorer/Model/UltimaEditSession.cpp`
 - [ ] T075 [US2] Add the Ultima IV character page to `CassoEmuCore/CassoExplorer/UltimaCharacterDialog.cpp`, with the note for a companion who hasn't joined
@@ -160,14 +160,14 @@
 - [ ] T078 [US2] Run check C-1 on the disk from T009 (R-008), and record it in `specs/064-ultima-character-editor/research.md`. Agent
 - [ ] T079 [US2] Run check C-3 on the disk from T009, which has no status field (R-008). Record it in `specs/064-ultima-character-editor/research.md`. Agent
 - [ ] T080 [US2] Run check C-4 on the disk from T009: 1,000 experience for a level, with no other change (R-008, From S-1 and S-11). Record it in `specs/064-ultima-character-editor/research.md`. Agent
-- [ ] T081 [US2] Run check C-5 on the disk from T009: the caps, and the open limit of a count (R-008). Record it, and the text of each race, "Bobbit" or "Hobbit" (survey.md, item 15), in `specs/064-ultima-character-editor/research.md`. Agent
-- [ ] T082 [US2] Run check C-7 on the disk from T009, with a readied item whose count is lowered to 0 (R-008). Record it in `specs/064-ultima-character-editor/research.md`. Agent
+- [ ] T081 [US2] Run check C-5 on the disk from T009: the caps, with the open cap of a count, and the highest value on a real save of each field whose cap isn't confirmed (R-008, FR-014). Record it, and the text of each race, "Bobbit" or "Hobbit" (survey.md, item 15), in `specs/064-ultima-character-editor/research.md`. Agent
+- [ ] T082 [US2] Run check C-7 on the disk from T009, with an equipped item whose count is lowered to 0 (R-008). Record it in `specs/064-ultima-character-editor/research.md`. Agent
 - [ ] T083 [US2] Run check C-8 on the disk from T009 (R-008, R-016), and record it in `specs/064-ultima-character-editor/research.md`. Agent
 - [ ] T084 [US3] Write tests in `UnitTest/FileTypes/Ultima1SaveTests.cpp` for decoding the experience, level, gems, readied spell, and transport
 - [ ] T085 [US3] Decode those fields in `CassoEmuCore/Machines/Apple2/Common/Ultima1Save.cpp`
 - [ ] T086 [US2] Write tests in `UnitTest/FileTypes/UltimaGameTablesTests.cpp` and `UnitTest/FileTypes/UltimaRulesTests.cpp`: every field in the table is written and read back with every other byte identical, the ranges in data-model.md, as "Hit points, food, coin, experience: 0 to 9,999", the vehicles are read-only (FR-026), and the level is "Experience / 1,000 + 1"
-- [ ] T087 [US2] Add the Ultima I (1986) table to `CassoEmuCore/Machines/Apple2/Common/UltimaGameTables.cpp` and its rules to `CassoEmuCore/Machines/Apple2/Common/UltimaRules.cpp`, with `isConfirmed` set only for the fields whose checks passed
-- [ ] T088 [US2] Write tests in `UnitTest/CassoExplorer/UltimaEditSessionTests.cpp`: one entry and no list, the level that follows an edited experience, and the message for a readied item whose count is 0
+- [ ] T087 [US2] Add the Ultima I (1986) table to `CassoEmuCore/Machines/Apple2/Common/UltimaGameTables.cpp` and its rules to `CassoEmuCore/Machines/Apple2/Common/UltimaRules.cpp`, with `isConfirmed` set only for the fields whose places are confirmed
+- [ ] T088 [US2] Write tests in `UnitTest/CassoExplorer/UltimaEditSessionTests.cpp`: one entry and no list, the level that follows an edited experience, and the message for an equipped item whose count is 0
 - [ ] T089 [US2] Add those rules to `CassoEmuCore/CassoExplorer/Model/UltimaEditSession.cpp`
 - [ ] T090 [US2] Add the page for a game with one character to `CassoEmuCore/CassoExplorer/UltimaCharacterDialog.cpp`, with no list, the experience and the level beside it, "Coin", the readied spell, the inventory, and the read-only location
 
@@ -180,12 +180,12 @@
 - [ ] T091 [US2] Run check C-1 on both images from T010 (R-007), and record it in `specs/064-ultima-character-editor/research.md`. Agent
 - [ ] T092 [US3] List the Applesoft variables of the save on the disk from T010, and find the equipped weapon and armor, the gems, and the transport by comparing saves (R-007, Open). Record them in `specs/064-ultima-character-editor/research.md`. Agent
 - [ ] T093 [US2] Run check C-3 on a disk from T010 (R-007), and record it in `specs/064-ultima-character-editor/research.md`. Agent
-- [ ] T094 [US2] Run check C-4 on a disk from T010: change the experience and the time separately. S-2 and S-11 disagree on the level (R-007). Record it in `specs/064-ultima-character-editor/research.md`. Agent
-- [ ] T095 [US2] Run check C-5 on a disk from T010: the cap of each number, above and below 99,999 (R-007, From S-2). Record it, and the text of each race (survey.md, item 15), in `specs/064-ultima-character-editor/research.md`. Agent
+- [ ] T094 [US2] Run check C-4 on a disk from T010: change the experience and the time separately. S-2 and S-11 disagree on the level (R-007). If the rule isn't found, the experience is editable, and no level is written (FR-019). Record it in `specs/064-ultima-character-editor/research.md`. Agent
+- [ ] T095 [US2] Run check C-5 on a disk from T010: the cap of each number, above and below 99,999, and the highest value on a real save of each field whose cap isn't confirmed (R-007, FR-014, From S-2). Record it, and the text of each race (survey.md, item 15), in `specs/064-ultima-character-editor/research.md`. Agent
 - [ ] T096 [US2] Run check C-7 on a disk from T010, if T092 finds the equipped items (R-007). Record it in `specs/064-ultima-character-editor/research.md`. Agent
 - [ ] T097 [US2] Write tests in `UnitTest/FileTypes/Ultima1981SaveTests.cpp` and `UnitTest/FileTypes/UltimaGameTablesTests.cpp`: the decoding of the variables from T092; every field in the table is written and read back with every other byte identical; and a food with a fraction has the same five bytes after an edit of the gold only
-- [ ] T098 [US2] Decode the variables in `CassoEmuCore/Machines/Apple2/Common/Ultima1981Save.cpp`, and add the table to `CassoEmuCore/Machines/Apple2/Common/UltimaGameTables.cpp`, with the level and the name read-only (R-007) and `isConfirmed` set only for the fields whose checks passed
-- [ ] T099 [US2] Add this game's rules to `CassoEmuCore/CassoExplorer/Model/UltimaEditSession.cpp`, with tests in `UnitTest/CassoExplorer/UltimaEditSessionTests.cpp` of each range and of a level that isn't known
+- [ ] T098 [US2] Decode the variables in `CassoEmuCore/Machines/Apple2/Common/Ultima1981Save.cpp`, and add the table to `CassoEmuCore/Machines/Apple2/Common/UltimaGameTables.cpp`, with the level and the name read-only (R-007) and `isConfirmed` set only for the fields whose places are confirmed
+- [ ] T099 [US2] Add this game's rules to `CassoEmuCore/CassoExplorer/Model/UltimaEditSession.cpp`, with tests in `UnitTest/CassoExplorer/UltimaEditSessionTests.cpp` of each range, and of an edited experience when the level's rule isn't known, which doesn't write a level (FR-019)
 - [ ] T100 [US2] Add this game's fields to the page from T090 in `CassoEmuCore/CassoExplorer/UltimaCharacterDialog.cpp`
 
 ## Phase 11: Ultima II (US2, US3, US6)
@@ -194,16 +194,16 @@
 
 **Independent Test**: User story 2's test on a copy of the disk from T011.
 
-- [ ] T101 [US3] Run check C-11 on the disk from T011: every count at the tree's offsets, and the candidates for the food's hundredths, the readied items, and the spells. Look for the transport by comparing saves. The offsets are the PC version's plus 4, and none is confirmed (R-009, From S-3). Record it in `specs/064-ultima-character-editor/research.md`. Agent
+- [ ] T101 [US3] Run check C-11 on the disk from T011: every count at the tree's offsets, and the candidates for the food's hundredths, the equipped weapon and armor, the readied spell, and the spell counts. Look for the transport by comparing saves. The offsets are the PC version's plus 4, and none is confirmed (R-009, From S-3). Record it in `specs/064-ultima-character-editor/research.md`. Agent
 - [ ] T102 [US2] Run check C-1 on the disk from T011 (R-009), and record it in `specs/064-ultima-character-editor/research.md`. Agent
 - [ ] T103 [US2] Run check C-3 on the disk from T011 (R-009), and record it in `specs/064-ultima-character-editor/research.md`. Agent
-- [ ] T104 [US2] Run check C-4 on the disk from T011: look for a level on the status screen (R-009, From S-11, a weak source). Record it in `specs/064-ultima-character-editor/research.md`. Agent
-- [ ] T105 [US2] Run check C-5 on the disk from T011 (R-009, From S-3). Record it, and the text of each race (survey.md, item 15), in `specs/064-ultima-character-editor/research.md`. Agent
+- [ ] T104 [US2] Run check C-4 on the disk from T011: look for a level on the status screen (R-009, From S-11, a weak source). If the rule isn't found, the experience is editable, and no level is written (FR-019). Record it in `specs/064-ultima-character-editor/research.md`. Agent
+- [ ] T105 [US2] Run check C-5 on the disk from T011: the caps, and the highest value on a real save of each field whose cap isn't confirmed (R-009, FR-014, From S-3). Record it, and the text of each race (survey.md, item 15), in `specs/064-ultima-character-editor/research.md`. Agent
 - [ ] T106 [US2] Run check C-7 on the disk from T011: the agility for a weapon and the strength for armor, more than 8 times its number (R-009, From S-3). Record it in `specs/064-ultima-character-editor/research.md`. Agent
 - [ ] T107 [US2] Run check C-8 on the disk from T011 (R-016), and record it in `specs/064-ultima-character-editor/research.md`. Agent
 - [ ] T108 [US2] Write tests in `UnitTest/FileTypes/Ultima2SaveTests.cpp`, `UnitTest/FileTypes/UltimaGameTablesTests.cpp`, and `UnitTest/FileTypes/UltimaRulesTests.cpp`: the decoding of the fields from T101; every field in the table is written and read back with every other byte identical; the ranges in data-model.md, as "Hit points, food, experience, gold: 0 to 9,999"; and the attribute each item needs
-- [ ] T109 [US2] Decode the fields in `CassoEmuCore/Machines/Apple2/Common/Ultima2Save.cpp`, and add the table to `CassoEmuCore/Machines/Apple2/Common/UltimaGameTables.cpp` and the rules to `CassoEmuCore/Machines/Apple2/Common/UltimaRules.cpp`, with `isConfirmed` set only for the fields whose checks passed
-- [ ] T110 [US2] Add this game's rules, and the warning for an attribute if T106 confirms it, to `CassoEmuCore/CassoExplorer/Model/UltimaEditSession.cpp`, with tests in `UnitTest/CassoExplorer/UltimaEditSessionTests.cpp`
+- [ ] T109 [US2] Decode the fields in `CassoEmuCore/Machines/Apple2/Common/Ultima2Save.cpp`, and add the table to `CassoEmuCore/Machines/Apple2/Common/UltimaGameTables.cpp` and the rules to `CassoEmuCore/Machines/Apple2/Common/UltimaRules.cpp`, with `isConfirmed` set only for the fields whose places are confirmed
+- [ ] T110 [US2] Add this game's rules, and the warning for an attribute if T106 confirms it, to `CassoEmuCore/CassoExplorer/Model/UltimaEditSession.cpp`, with tests in `UnitTest/CassoExplorer/UltimaEditSessionTests.cpp`, including an edited experience that doesn't write a level if T104 doesn't find the rule (FR-019)
 - [ ] T111 [US2] Add this game's fields to the page from T090 in `CassoEmuCore/CassoExplorer/UltimaCharacterDialog.cpp`
 
 ## Phase 12: Ultima V, the characters and the stores (US1, US2, US3, US6)
@@ -221,11 +221,11 @@ No Apple II source was found for the stores and equipment (R-015). The PC file i
 - [ ] T116 [US2] Run check C-16 for a character outside the party: edit one, and have that character join. Record whether the edit remains in `specs/064-ultima-character-editor/research.md`, R-015. Agent
 - [ ] T117 [US1] Run check C-3 on the disk from T012, and look for a status letter other than G, P, S, and D (R-015). Record it in `specs/064-ultima-character-editor/research.md`. Agent
 - [ ] T118 [US2] Run check C-4 on the disk from T012: the thresholds, the hit points, the attribute, and its cap when the party camps (R-015, From S-10 and S-11). Record it in `specs/064-ultima-character-editor/research.md`. Agent
-- [ ] T119 [US2] Run check C-5 on the disk from T012: the caps, and the most magic points for each class, which no source has (R-015). Record it in `specs/064-ultima-character-editor/research.md`. Agent
+- [ ] T119 [US2] Run check C-5 on the disk from T012: the caps, the most magic points for each class, which no source has, and the highest value on a real save of each field whose cap isn't confirmed (R-015, FR-014). Record it in `specs/064-ultima-character-editor/research.md`. Agent
 - [ ] T120 [US2] Run check C-7 on the disk from T012, after T114 (R-015). Record it in `specs/064-ultima-character-editor/research.md`. Agent
 - [ ] T121 [US2] Run check C-8 on the disk from T012 (R-016), and record it in `specs/064-ultima-character-editor/research.md`. Agent
 - [ ] T122 [US3] Write tests in `UnitTest/FileTypes/Ultima5SaveTests.cpp`, `UnitTest/FileTypes/UltimaGameTablesTests.cpp`, and `UnitTest/FileTypes/UltimaRulesTests.cpp`: the decoding of the fields found; every field in the tables is written and read back with every other byte identical, including the last letter of a name with its high bit clear; the ranges in data-model.md, as "Level: 1 to 8, read-only; follows the experience"; and the magic points and equipment for each class
-- [ ] T123 [US3] Decode the fields in `CassoEmuCore/Machines/Apple2/Common/Ultima5Save.cpp`, and add the tables to `CassoEmuCore/Machines/Apple2/Common/UltimaGameTables.cpp` and the rules to `CassoEmuCore/Machines/Apple2/Common/UltimaRules.cpp`, with `isConfirmed` set only for the fields whose checks passed
+- [ ] T123 [US3] Decode the fields in `CassoEmuCore/Machines/Apple2/Common/Ultima5Save.cpp`, and add the tables to `CassoEmuCore/Machines/Apple2/Common/UltimaGameTables.cpp` and the rules to `CassoEmuCore/Machines/Apple2/Common/UltimaRules.cpp`, with `isConfirmed` set only for the fields whose places are confirmed
 - [ ] T124 [US2] Add this game's rules to `CassoEmuCore/CassoExplorer/Model/UltimaEditSession.cpp`, with tests in `UnitTest/CassoExplorer/UltimaEditSessionTests.cpp` of the equipment, its warnings, and an edit of a character outside the party
 - [ ] T125 [US2] Add the Ultima V character page to `CassoEmuCore/CassoExplorer/UltimaCharacterDialog.cpp`, with a drop-down for each piece of equipment found
 - [ ] T126 Report the Ultima V fields that weren't found to the owner, for a decision on release without them, and record the decision in `specs/064-ultima-character-editor/research.md`, R-015. Owner
@@ -241,7 +241,7 @@ No Apple II source was found for the stores and equipment (R-015). The PC file i
 - [ ] T129 [US5] Add the Quest page, with the virtues, stones, runes, and quest items, to `CassoEmuCore/CassoExplorer/UltimaCharacterDialog.cpp`, at the same size as the other pages (FR-006, FR-025)
 - [ ] T130 [US2] Write tests in `UnitTest/CassoExplorer/UltimaLevelPlannerTests.cpp`, with a fixed sequence of rolls: the level at and just below each threshold in Ultima III, IV, and V; the hit points and attributes for each game, as "each attribute up by 1 to 8, to 50 at most" in Ultima IV; the same result until `Reroll`; and "A lower level reduces the hit points, and the attributes and the status aren't edited"
 - [ ] T131 [US2] Implement `UltimaLevelPlanner` in `CassoEmuCore/CassoExplorer/Model/UltimaLevelPlanner.cpp`, and `ApplyLevelPlan` in `CassoEmuCore/CassoExplorer/Model/UltimaEditSession.cpp`, for each game whose C-4 passed (T051, T065, and T118)
-- [ ] T132 [US2] Build `UltimaLevelDialog` in `CassoEmuCore/CassoExplorer/UltimaLevelDialog.cpp`, and open it with "Level up..." in `CassoEmuCore/CassoExplorer/UltimaCharacterDialog.cpp`. Ultima III has no attributes row and no Reroll (FR-019)
+- [ ] T132 [US2] Build `UltimaLevelDialog` in `CassoEmuCore/CassoExplorer/UltimaLevelDialog.cpp`, and open it with "Level up..." in `CassoEmuCore/CassoExplorer/UltimaCharacterDialog.cpp`. Ultima III has no attributes row and no Reroll, and the contract's instructions without the attributes (FR-019)
 
 ## Phase 14: User Story 8, the safe place and the members
 
@@ -262,10 +262,10 @@ An action isn't in a game's dialog until its check passes. When a check fails, r
 - [ ] T141 [US8] Write tests in `UnitTest/FileTypes/UltimaPartyTests.cpp` for adding and removing a member in Ultima III and IV, by R-011 and R-014: every byte that changes, the order of the members, a full party, the last member, the first character in Ultima IV, an edited character whose record moves, and an Ultima III disk with no party
 - [ ] T142 [US8] Implement adding and removing members in `CassoEmuCore/Machines/Apple2/Common/UltimaParty.cpp`, and `CanAddMember`, `AddMember`, `CanRemoveMember`, and `RemoveMember` in `CassoEmuCore/CassoExplorer/Model/UltimaEditSession.cpp`, applied in `BuildSectors`. The actions stay disabled for a game until its check below passes
 - [ ] T143 [US8] Run the rest of check C-13 on the disk from T005: form a party and compare the disk before and after, then repeat with a member added and one removed by the editor's code, through an on-demand test in `ScenarioTests/UltimaWriteTests.cpp` (R-011, From S-4). Record it in `specs/064-ultima-character-editor/research.md`, and enable the actions that pass. Agent
-- [ ] T144 [US8] Run check C-15 on a save from T008: add a companion and visit the companion's town, then remove one and visit again, through an on-demand test in `ScenarioTests/UltimaWriteTests.cpp` (R-014). If it fails for removal, Ultima IV only adds members. Record it in `specs/064-ultima-character-editor/research.md`, and enable the actions that pass. Agent
+- [ ] T144 [US8] Run check C-15 on a save from T008: add a companion and visit the companion's town, then remove one and visit again, through an on-demand test in `ScenarioTests/UltimaWriteTests.cpp` (R-014). If it fails for removal, Ultima IV only adds members, and "Remove from party" isn't displayed (FR-029). Record it in `specs/064-ultima-character-editor/research.md`, and enable the actions that pass. Agent
 - [ ] T145 [US8] Run check C-16 for the members of Ultima V: compare saves before and after a character joins, leaves at an inn, and dies (R-015). Record the count, the order, and the values of byte 0 in `specs/064-ultima-character-editor/research.md`. Agent
 - [ ] T146 [US8] If T145 finds every change, add Ultima V's members to `CassoEmuCore/Machines/Apple2/Common/UltimaParty.cpp`, with tests in `UnitTest/FileTypes/UltimaPartyTests.cpp`. If not, the members are read-only, and the reason is in `specs/064-ultima-character-editor/research.md`
-- [ ] T147 [US8] Add "Move to a safe place", "Add to party", and "Remove from party", with their notes and tooltips from the contract, to `CassoEmuCore/CassoExplorer/UltimaCharacterDialog.cpp`
+- [ ] T147 [US8] Add "Move to a safe place", "Add to party", and "Remove from party", with their notes and tooltips from the contract, and only the actions that each game has (FR-029), to `CassoEmuCore/CassoExplorer/UltimaCharacterDialog.cpp`
 
 ## Phase 15: User Story 4, the previews
 
@@ -274,8 +274,8 @@ An action isn't in a game's dialog until its check passes. When a check fails, r
 **Independent Test**: User story 4's test on a disk of each game.
 
 - [ ] T148 [P] [US4] Write tests in `UnitTest/FileTypes/Ultima3SaveTests.cpp`, `UnitTest/FileTypes/Ultima4SaveTests.cpp`, and `UnitTest/FileTypes/Ultima5SaveTests.cpp` for the paired attributes with full and three-letter labels, the line with the name in bold and the race, class, sex, and level in italics, each detail line, the "Party" lines, the virtues, "Not in the party", and text in mixed case (FR-039 to FR-043). The position line, the map, and the legend are out of scope (FR-044)
-- [ ] T149 [P] [US4] Write the same tests for the one character in `UnitTest/FileTypes/Ultima1981SaveTests.cpp`, `UnitTest/FileTypes/Ultima1SaveTests.cpp`, and `UnitTest/FileTypes/Ultima2SaveTests.cpp`
-- [ ] T150 [P] [US4] Write tests in `UnitTest/CassoExplorer/RecordTableRowsTests.cpp` with an Ultima table at each form of the table, from the widest to the narrowest: each label is beside its value, and a list wraps under its first item (SC-007)
+- [ ] T149 [P] [US4] Write the same tests for the one character in `UnitTest/FileTypes/Ultima1981SaveTests.cpp`, `UnitTest/FileTypes/Ultima1SaveTests.cpp`, and `UnitTest/FileTypes/Ultima2SaveTests.cpp`. Test that the line of six attributes can break only between two of them (FR-039)
+- [ ] T150 [P] [US4] Write tests in `UnitTest/CassoExplorer/RecordTableRowsTests.cpp` with an Ultima table at each form of the table, from the widest to the narrowest: each label is beside its value, the six attributes of Ultima I and II wrap to a second line in the narrowest pane, and a list wraps under its first item (FR-039, SC-007)
 - [ ] T151 [US4] Change the preview in `CassoEmuCore/Machines/Apple2/Common/Ultima3Save.cpp` (R-005)
 - [ ] T152 [US4] Change the preview in `CassoEmuCore/Machines/Apple2/Common/Ultima4Save.cpp`, with the stores, virtues, stones, runes, and items
 - [ ] T153 [US4] Change the preview in `CassoEmuCore/Machines/Apple2/Common/Ultima5Save.cpp`, with the equipment and the stores that were found
@@ -318,7 +318,7 @@ Each task runs check C-2 with the dialog: note the values, edit every field, com
 - Phase 2 needs only T005, and can be merged to master before the rest.
 - Phases 3 and 4 come before Phase 5. T017 blocks the moves in Phase 3.
 - Phase 5 blocks every game. Phase 6 blocks the use of the dialog on a disk.
-- In each game's phase: the checks, then the decoder, the table and rules, the session, and the page. A check that a table depends on blocks that field only, not the rest of the table.
+- In each game's phase: the checks, then the decoder, the table and rules, the session, and the page. The check of a field's place blocks that field only, not the rest of the table. C-5 doesn't block a field, only the widening of its limit (FR-014). C-8 blocks the name field.
 - Phases 7 to 12 are independent of each other, except that they change the same shared files. Ultima III is first since it is user story 1, and Phases 10 and 11 use the page from Phase 9.
 - Phase 13 needs T051, T065, and T118 for the Level dialog, and Phases 8 and 12 for the stores.
 - Phase 14 needs Phase 13 for the Party page.
@@ -353,4 +353,4 @@ All phases ship together, and every game in scope is in the release. No phase is
 2. Phases 7 to 12 add one game at a time. Each is complete for its characters when its phase ends, and can be tested then.
 3. Phases 13 to 15 add the Party page, the Level dialog, the actions, and the previews.
 4. Phase 16 confirms each game, and Phase 17 prepares the merge.
-5. A field, a safe place, or a membership change that a check doesn't confirm is left out, with the reason in research.md. Nothing is omitted for any other reason.
+5. A safe place, a membership change, or a field's place on the disk that a check doesn't confirm is left out, with the reason in research.md. Nothing is omitted for any other reason.

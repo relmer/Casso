@@ -6,7 +6,7 @@ Each fact has one of these marks:
 
 - **Tree**: from a decoder, a test, or a spec in this repository. [survey.md](survey.md) has the offsets. Some were checked in the game when the decoder was written, and those are marked "checked".
 - **From S-n**: from a published source below, not yet confirmed on an Apple II disk. A mark of "PC" means the source is about the PC version, which can differ.
-- **Open**: not established. A field that is open isn't written (FR-047).
+- **Open**: not established. A field whose place is open isn't written (FR-047). A field whose cap is open has the limit in R-004.
 
 "Not yet confirmed in the game" at the end of a decision refers to an item in [Checks in the game](#checks-in-the-game), by number. Nothing was downloaded, built, or run for this research. The pages were read through a tool that summarizes them, so a detail from a source needs a second look at the page when it is used.
 
@@ -73,13 +73,14 @@ No published notes on the Apple II saves of Ultima II or Ultima V were found. Th
 - **Decision**: Each game has a table of its fields: the label, the place, the encoding, the range, and the part of the dialog. Encodings are a byte, a little-endian word, binary-coded decimal of one or two bytes with the high byte first, an Applesoft float, a letter with the high bit set, one bit of a byte, and an index in a list.
 - **Writing**: Only the bytes of a field whose value changed are written. A value the game derives from an edited field is written only where a decision below lists it.
 - **Validation**: A field is checked against its range only when it differs from the disk (FR-015).
+- **Limits**: The most for a field is the game's cap, once C-5 confirms it. Until then, a field whose place is confirmed is editable up to the highest value seen for it on a real save, which is listed under the game's item below (FR-014). A cap "From S-n" isn't used as a limit until C-5 confirms it.
 - **Rationale**: The games differ in their fields and not in how a field is edited. A table for each game means one session model and one dialog, and a test can write and read back every field of every table.
 - **Alternatives considered**: A model and a dialog for each game. Not chosen: six copies of the validation, undo, and commit code.
 
 ## R-005: The preview
 
 - **Decision**: Use the mechanisms of the Wizardry previews in the Ultima decoders: `RecordTable::Record::heading` for the line with the name, `details` for the lines under it, `notInFields` for the columns that aren't repeated, `Paragraph::shortRuns` for the three-letter labels, and `cellRuns`.
-  - The attributes move from the table's cells to the first detail line of each character, with a label beside each value.
+  - The attributes move from the table's cells to the first detail line of each character, with a label beside each value. The line breaks only between two attributes, so the six of Ultima I and II wrap to a second line in the narrowest pane with each label beside its value.
   - The party's stores are lines under a "Party" heading, in Ultima IV and V.
   - Ultima I and II use the same record form for their one character.
   - Text from the game is in mixed case. The names in the decoders' lists already are, as "+2 chain".
@@ -108,9 +109,9 @@ No published notes on the Apple II saves of Ultima II or Ultima V were found. Th
 
 - **Layout**: Tree, checked with a character made in the game. Array `C` has the hit points, six attributes, gold, race, and class. `FO` is the food, `EP` the experience, `TX` and `TY` the position, and `FA` the continent. Arrays `PW`, `AR`, and `SP` have the counts of weapons, armor, and spells. Element 0 of each is hands, skin, or prayer, and isn't an item.
 - **The file**: From S-2, the game writes a block of about 7.5 KB of memory from $7800, with some zero-page bytes copied into it first. That is more than the twelve sectors the decoder reads, so the rest of the block is open.
-- **Level**: Sources disagree. From S-2, the level on the status screen is one more than a thousandth of a variable for the *time*, which may not be the experience. From S-11, a level is 1,000 experience points, for "Ultima I" with no release specified. Open until C-4. The preview and the dialog don't display a level for this game before then.
+- **Level**: Sources disagree. From S-2, the level on the status screen is one more than a thousandth of a variable for the *time*, which may not be the experience. From S-11, a level is 1,000 experience points, for "Ultima I" with no release specified. Open until C-4. The preview and the dialog don't display a level for this game before then. If C-4 doesn't find the rule, the experience is editable, and the level is left as the game computes it: the editor doesn't write one (FR-019).
 - **Experience as currency**: From S-2, buying a spell subtracts its price from the gold and from the experience.
-- **Caps**: Not established. From S-2, the status area displays "*****" for a number above 99,999, and attributes start from 10 to 20. The decoder's numbers are exact to 32 bits. The editor's limit is 99,999 for hit points, food, gold, and experience, and 99 for an attribute and a count, until C-5. These are display limits and not caps. FR-014 has the format's limit until a cap is confirmed, and an Applesoft number has no useful one, so this is an exception to it.
+- **Caps**: Not established. From S-2, the status area displays "*****" for a number above 99,999, which is a display limit and not a cap, and attributes start from 10 to 20. The decoder's numbers are exact to 32 bits. Until C-5 confirms a cap, the limit of each number is the highest value seen for it on a real save (R-004).
 - **Equipped weapon and armor**: Open: the variables aren't known. From S-2, selling the last copy of an equipped item returns the slot to hands or skin, so the count includes the equipped item.
 - **Classes and equipment**: No restriction by class was found in S-2.
 - **Transport and vehicles**: From S-2, vehicles are in the map's tiles, with the vehicle in the high four bits, and six kinds can be bought. The variable for the one in use is open. The position can't be changed safely without it.
@@ -140,13 +141,13 @@ No published notes on the Apple II saves of Ultima II or Ultima V were found. Th
 
 - **File name**: The tree reads the block from `U1.VARS`, on a disk made in Casso. In S-1, which is about a cracked copy, it is in `U1.PLAYER`, and `U1.VARS` is the continents. Both can be right for different editions. The editor writes the file the decoder reads, and a disk with `U1.PLAYER` isn't recognized today. C-9 checks which files the game writes.
 - **Level**: From S-1, not stored: one more than the experience divided by 1,000, and computed each time the status screen is drawn. S-11 has the same rule. No other value changes with it, so there is no Level dialog, and the experience is an ordinary field with the level beside it, read-only.
-- **Caps**: From S-1, 9,999 for hit points, food, coin, and experience, and 99 for an attribute. The limit of a count is open, so it is 255, what the byte can store.
-- **Equipped items**: From S-1, dropping or selling the last copy of a readied item clears the slot, so the count includes the readied item. No restriction by class was found. From S-1, rope and spikes, the amulet, the wand, and the staff can be readied and can't be used to attack.
+- **Caps**: From S-1, 9,999 for hit points, food, coin, and experience, and 99 for an attribute. The cap of a count is open, so its limit is the highest count seen on a real save until C-5 confirms one (R-004).
+- **Equipped items**: From S-1, dropping or selling the last copy of an equipped item clears the slot, so the count includes the equipped item. No restriction by class was found. From S-1, rope and spikes, the amulet, the wand, and the staff can be equipped and can't be used to attack.
 - **Vehicles**: From S-1, the game counts them again from the objects on the map when the character goes outdoors, so an edited count would be lost. FR-026 has them read-only.
 - **Saving**: From S-1, the game saves only outdoors. An outdoor position doesn't require a change to the place at $80.
 - **Safe location**: The start of a new character, read from a disk made in the game (C-6). The position is $06 and $07, the continent is $02 and $03, and the transport is $0F. A vehicle in use has to become an object on the map or be lost, which is open.
 - **Name**: From S-1, 14 bytes padded with zeros. Whether another file has it is open.
-- **Not yet confirmed in the game**: C-1, C-3, C-5 to C-10.
+- **Not yet confirmed in the game**: C-1, C-3 to C-10.
 
 ## R-009: Ultima II
 
@@ -156,15 +157,15 @@ No published notes on the Apple II saves of Ultima II or Ultima V were found. Th
 | Field | PC offset | Candidate | Encoding on the PC |
 |-------|-----------|-----------|--------------------|
 | Food, hundredths | $1F | $23 | BCD byte |
-| Readied weapon, 0 for hands | $2B | $2F | Index |
-| Readied armor, 0 for skin | $2C | $30 | Index |
+| Equipped weapon, 0 for hands | $2B | $2F | Index |
+| Equipped armor, 0 for skin | $2C | $30 | Index |
 | Readied spell, 0 for none | $2D | $31 | Index |
 | Spell counts (9), light to kill | $81 | $85 | BCD byte each |
 | Transport | $FE | $102, past the end of the sector | A code for the vehicle |
 
   The candidate for the food's hundredths is a byte that the survey lists as unread. The transport can't be 4 bytes later in a 256-byte sector, so its place is open.
 - **A disagreement**: S-3 has the attributes as binary in one file and BCD in another. The tree has them as BCD, checked in the game.
-- **Level**: From S-11, experience levels work as in Ultima I. S-3 found no level rule in the PC version. The rule is open until C-4, and the dialog has no level for this game before then.
+- **Level**: From S-11, experience levels work as in Ultima I. S-3 found no level rule in the PC version. The rule is open until C-4, and the dialog has no level for this game before then. If C-4 doesn't find the rule, the experience is editable, and the level is left as the game computes it: the editor doesn't write one (FR-019).
 - **Caps**: From S-3 (PC), 99 for an attribute and a count, and 9,999 for hit points, food, experience, and gold. They are also what the format can store.
 - **Equipment**: From S-3 (PC), a weapon needs an agility of more than 8 times its number, and armor a strength of more than 8 times its number. There is no restriction by class. The warning is for the attribute, if C-7 confirms it.
 - **Spells**: From S-3 (PC), clerics can buy spells 1 to 6, and wizards 1 to 3 and 7 to 9.
@@ -187,7 +188,7 @@ No published notes on the Apple II saves of Ultima II or Ultima V were found. Th
 | $31 to $3F | Counts of weapons 1 to 15 | Byte each |
 
 - **The food disagrees with the tree**: `Ultima3Save` reads two bytes from $20. S-4 and S-5 have the food at $21 and $22, with the hundredths at $20. If they are right, the preview displays the wrong food today. The food isn't written until C-12 settles it, and the preview is fixed with it.
-- **Counts**: S-4's format notes have the counts as binary, and its editor and its disassembly have them as BCD, as S-5 does. The two are the same below 10. Until C-12, a count is limited to 9.
+- **Counts**: S-4's format notes have the counts as binary, and its editor and its disassembly have them as BCD, as S-5 does. The two are the same below 10. The counts aren't written until C-12 settles the encoding (FR-047).
 - **Caps**: From S-4 and S-5, 9,999 for hit points, experience, food, and gold, and 99 for the rest. From S-6 and S-4, an attribute's cap depends on the race, in the order Strength, Dexterity, Intelligence, Wisdom: Human 75, 75, 75, 75; Elf 75, 99, 75, 50; Dwarf 99, 75, 50, 75; Bobbit 75, 50, 75, 99; Fuzzy 25, 99, 99, 75.
 - **Experience and level**: From S-4, S-6, and S-11, a level is 100 experience points, and the level displayed is one more than the hundreds. Lord British raises the most hit points in a visit. From S-6 and S-11, the most becomes 100 times the level plus 50, he advances characters to level 5 without the Mark of Kings and to level 25 with it, and more experience has no effect. The most is therefore 2,550.
 - **Two releases**: A forum post quoted in a search result is about two Apple II releases, one that starts with "100 stats" and one with "150 stats", probably hit points. The page wasn't read, and its address wasn't clear from the result. The most hit points for a level can differ between the releases, so C-4 covers each one found.
@@ -318,8 +319,8 @@ No published notes on the Apple II saves of Ultima II or Ultima V were found. Th
 - **Saving**: From S-7, the game saves only in the world, and writes `LIST`, `ROST`, and `PRTY`. `LIST` has the objects on the map. The editor doesn't write it.
 - **Members**: From S-7, the first records of `ROST`, as many as the size, are the party. A companion joins when four conditions are true: the virtue of the town is at least 40 or complete, the first character's class isn't the companion's, the size is less than the first character's level, and a record has the town's class. The game then adds 1 to the size and swaps two records in full: the companion's and the one after the last member.
 - **Decision for adding a member**: The same swap, and the size plus 1. The dialog doesn't require the conditions, and has a warning for the size (R-013).
-- **Decision for removing a member**: The reverse: move the member's record after the last member, with the later members moved up, and the size less 1. The game has no way to dismiss a companion, so what happens in the companion's town is open (C-15). The first character can't be removed. If C-15 fails, the dialog adds members and doesn't remove them.
-- **Safe location**: Column 86, row 108, at the entrance to Lord British's castle. Two of the disks in `GameDataTests` have their parties at column 86, rows 107 and 109, in games saved there (Tree). C-6 picks the row. The action sets $00 and $01, $0E to $1F, and $0A to $0C for the world. Whether the game computes $02 to $07 on load is open.
+- **Decision for removing a member**: The reverse: move the member's record after the last member, with the later members moved up, and the size less 1. The game has no way to dismiss a companion, so what happens in the companion's town is open (C-15). The first character can't be removed. If C-15 fails for removal, the dialog adds members, and "Remove from party" isn't displayed (FR-029).
+- **Safe location**: Column 86, row 108, at the entrance to Lord British's castle. Two of the disks in `GameDataTests` have their parties at column 86, rows 107 and 109, in games saved there (Tree). C-6 picks the row. The action sets the position at $00 and $01, the byte at $0E to the value $1F, on foot, and the bytes at $0A to $0C to their values for the world. Whether the game computes $02 to $07 on load is open.
 - **Not yet confirmed in the game**: C-6, C-15.
 
 ## R-015: Ultima V
@@ -361,9 +362,9 @@ No published notes on the Apple II saves of Ultima II or Ultima V were found. Th
 
 | Game | Stranded party | Membership | Experience and level |
 |------|----------------|------------|----------------------|
-| Ultima, 1981 | Candidate: the start, 40, 40 | None | Open: two sources disagree |
+| Ultima, 1981 | Candidate: the start, 40, 40 | None | Open: two sources disagree. The experience is editable, and no level is written |
 | Ultima I, 1986 | Candidate: the start of a new game | None | From an Apple II source: 1,000 a level, computed |
-| Ultima II | Open | None | Open: one weak source |
+| Ultima II | Open | None | Open: one weak source. The experience is editable, and no level is written |
 | Ultima III | Candidate: beside the castle | Adding and removing, from an Apple II source | 100 a level, and the most hit points at Lord British |
 | Ultima IV | Candidate, with two saves at the place | Adding, from the game's code. Removing isn't in the game | From the game's code, in full |
 | Ultima V | Open: fields not found | Open: fields not found | Thresholds from a wiki. Gains open |
@@ -378,7 +379,7 @@ Each check is made on a copy of a disk, in Casso. For a field, the method is the
 - **C-2, all games**: Run FR-046's round trip: note the values, edit every field, confirm them in the game, save in the game, and confirm the preview.
 - **C-3, all games**: Set 0 hit points with a living status, and in Ultima I and II with no status. Record whether the game resumes.
 - **C-4, all games**: Set the experience just below and at a threshold. Record the level displayed, and what the action that grants a level changes. For the 1981 Ultima, change the experience and the time separately. For Ultima II, look for a level on the status screen. For Ultima III, repeat with and without the Mark of Kings, and for each release found.
-- **C-5, all games**: Set each field to its cap, and to the most the format stores, then increase it in the game. Record a value that wraps or is displayed wrongly.
+- **C-5, all games**: First record the highest value of each field on a real save, which is its limit until the cap is confirmed (R-004). Set each field to the cap in its item above, and to the most the format stores, then increase it in the game. Record a value that wraps or is displayed wrongly. For Ultima III, IV, and V, record the most magic points for each class.
 - **C-6, all games but Ultima II until its transport is found**: Set the position to the candidate, on foot, from a save with and without a vehicle in use. Resume, move, enter the place beside it, and save.
 - **C-7, all games**: Equip a weapon and armor that the class or the attributes don't allow. Record whether the item is equipped after a load, is used in a fight, is displayed, and can be removed.
 - **C-8, all games but the 1981 Ultima**: Edit the name with the longest text and with each kind of character. Look for another copy on the disk.

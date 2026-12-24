@@ -54,7 +54,7 @@ The variables are found by a search, not at fixed offsets. `TryFindStats` finds 
 |--------|-------|----------|
 | $02 | Continent | Low two bits |
 | $06, $07 | Column, row | Byte |
-| $0D, $0E | Readied weapon, readied armor | Index from 1, 0 for none |
+| $0D, $0E | Equipped weapon, equipped armor | Index from 1, 0 for none |
 | $11 to $15 | Armor counts (5) | Byte each |
 | $17 to $25 | Weapon counts (15) | Byte each |
 | $27 to $30 | Spell counts (10) | Byte each |
@@ -66,7 +66,7 @@ The variables are found by a search, not at fixed offsets. `TryFindStats` finds 
 | $78 | Food | Word |
 
 - Not decoded: experience, level, gems or other quest items, and the vehicle in use. The bytes $10, $16, $26, and $31, before the armor, weapon, spell, and vehicle counts, may be the count of "hands" and the like. That is an inference.
-- The food, readied items, and counts were found by changing memory in the game and reading its inventory screen. The rest was matched to a character made in Casso (spec 033, T798 and T801).
+- The food, equipped items, and counts were found by changing memory in the game and reading its inventory screen. The rest was matched to a character made in Casso (spec 033, T798 and T801).
 
 ### Ultima II: track 4 sector 8
 
@@ -84,7 +84,7 @@ The variables are found by a search, not at fixed offsets. `TryFindStats` finds 
 | $65 to $6A | Armor counts (6) | BCD byte each |
 | $A4 to $B3 | Item counts (16) | BCD byte each |
 
-- Not decoded: the readied weapon and armor, spells, transport, and level. $23, between food and experience, is unread.
+- Not decoded: the equipped weapon and armor, spells, transport, and level. $23, between food and experience, is unread.
 - The inventory's offsets are the PC version's plus 4. They weren't checked in the Apple II game, so they need a check before a write (FR-047).
 
 ### Ultima III: track 3
@@ -204,7 +204,7 @@ The party sector: size at $01, column at $03, row at $04, and each member's rost
 3. Ultima I and II: whether 0 hit points is the only mark of a dead character, and whether the game resumes with one.
 4. Ultima I (1986): the place of experience, gems, and the vehicle in use.
 5. Ultima, 1981: the variables for the equipped weapon and armor, transport, and quest items, and whether the name is stored in the variables too.
-6. Ultima II: a check in the game of every inventory offset, and the places of the readied items and spells.
+6. Ultima II: a check in the game of every inventory offset, and the places of the equipped items and spells.
 7. Ultima III: a check of every offset from $19, the counts, the marks and cards, and the stores. Which of a member's two copies the game reads and writes, and when.
 8. Ultima III: the most magic points for each class, and which weapons and armor each class can use.
 9. Ultima IV: the layout of `ROST` from $108 and `PRTY` from $02: the party's size, stores, reagents, mixtures, stones, runes, items, and counts of equipment. The value of a completed virtue.

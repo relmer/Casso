@@ -4,7 +4,7 @@
 
 - A Debug build from `scripts/Build.ps1`.
 - A copy of each test disk in research.md, [Test disks the checks need](research.md#test-disks-the-checks-need), in a test folder. Never use an original.
-- The results of the checks in research.md. A field with no result isn't in the dialog.
+- The results of the checks in research.md. A field whose place on the disk isn't confirmed isn't in the dialog. One whose cap isn't confirmed is limited to the highest value seen on a real save.
 
 ## Unit tests
 
@@ -13,7 +13,7 @@ Run `scripts/RunTests.ps1` with a filter for `Ultima*`, `ImageSectorsTarget*`, `
 ## In Casso Explorer, for every game
 
 1. Select the disk image. Confirm the preview has every field in [data-model.md](data-model.md) for the game, and that "Edit characters..." is enabled.
-2. Drag the splitter from the widest pane to the narrowest. At every width, each attribute's value is beside its label.
+2. Drag the splitter from the widest pane to the narrowest. At every width, each attribute's value is beside its label, including when the six attributes of Ultima I and II wrap to a second line.
 3. Open the editor. Confirm the list, or no list in Ultima I and II, and the fields against the [contract](contracts/character-editor-ui.md).
 4. Change every field and choose OK. Confirm the preview has the new values, and that a backup copy is beside the image.
 5. Compare the image with the backup copy. Only the bytes of the edited fields differ.
@@ -27,7 +27,7 @@ Run `scripts/RunTests.ps1` with a filter for `Ultima*`, `ImageSectorsTarget*`, `
 ## By game
 
 - **Ultima, 1981**: use a 13-sector image, both `.d13` and `.woz`. Edit the gold only, and confirm that a food with a fraction has the same five bytes as on the original.
-- **Ultima I, 1986**: raise the experience past 1,000, and confirm the level. Lower the count of the readied weapon to 0, and confirm the message. Preview the game disk, and confirm it has no button.
+- **Ultima I, 1986**: raise the experience past 1,000, and confirm the level. Lower the count of the equipped weapon to 0, and confirm the message. Preview the game disk, and confirm it has no button.
 - **Ultima II**: change each count, and confirm the game's inventory.
 - **Ultima III**: revive a dead party (user story 1). Edit a member, disperse the party in the game, and confirm the roster has the edit. Add and remove a member. Preview a disk with a roster and no party.
 - **Ultima IV**: edit a virtue, a stone, a rune, and an item. Check Avatar in a virtue without its rune, and confirm the warning. Raise the level of a member, and confirm that Lord British doesn't change it again. Add a companion.

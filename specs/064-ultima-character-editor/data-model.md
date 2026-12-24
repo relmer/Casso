@@ -1,6 +1,6 @@
 # Data Model: Ultima Character Editor
 
-The offsets are in [research.md](research.md) and [survey.md](survey.md). A range marked "open: R-nnn" isn't established. Until it is, the range is what the format can store, or the field isn't in the dialog.
+The offsets are in [research.md](research.md) and [survey.md](survey.md). A field marked "open: R-nnn" or "Place open" has no confirmed place on the disk, so it isn't in the dialog. The highest number of a range below is the cap to confirm. Until C-5 confirms it, the limit is the highest value seen for the field on a real save, and a range marked "Cap open" has no cap from a source (FR-014).
 
 ## UltimaField (Machines/Apple2/Common)
 
@@ -14,8 +14,8 @@ One field that the editor reads and writes.
 | scope | enum | Character or Party |
 | offset | int | From the start of the character's record, or of the party's data |
 | encoding | enum | Byte, Word, Bcd1, Bcd2, Float, Letter, Bit, Index |
-| least, most | int | The game's range |
-| isConfirmed | bool | False for a field with no check in the game. It isn't written (FR-047) |
+| least, most | int | The game's range. Until the cap is confirmed, `most` is the highest value seen on a real save (FR-014) |
+| isConfirmed | bool | False for a field whose place isn't confirmed in the game. It isn't written (FR-047). A cap that isn't confirmed doesn't make it false |
 
 `UltimaFields::Read(buffer, field)` and `Write(buffer, field, value)` convert one field. `Write` changes only that field's bytes.
 
@@ -38,12 +38,12 @@ One field that the editor reads and writes.
 
 | Field | Encoding | Range |
 |-------|----------|-------|
-| Hit points, gold | Float, array `C` | 0 to 99,999. Cap open: R-007 |
-| Attributes (6): Strength, Agility, Stamina, Charisma, Wisdom, Intelligence | Float, array `C` | 0 to 99. Cap open: R-007 |
-| Food, experience | Float, `FO` and `EP` | 0 to 99,999. Cap open: R-007 |
-| Weapons (15), armor (5), spells (10) | Float, arrays `PW`, `AR`, `SP` from 1 | 0 to 99. Cap open: R-007 |
+| Hit points, gold | Float, array `C` | 0 to the highest value seen. Cap open: R-007 |
+| Attributes (6): Strength, Agility, Stamina, Charisma, Wisdom, Intelligence | Float, array `C` | 0 to the highest value seen. Cap open: R-007 |
+| Food, experience | Float, `FO` and `EP` | 0 to the highest value seen. Cap open: R-007 |
+| Weapons (15), armor (5), spells (10) | Float, arrays `PW`, `AR`, `SP` from 1 | 0 to the highest value seen. Cap open: R-007 |
 | Equipped weapon and armor, gems, transport, sex | open: R-007 | |
-| Level | open: R-007 | Not displayed |
+| Level | open: R-007 | Not displayed and not written. The game computes it |
 | Name, race, class, position, continent | | Read-only |
 
 ### Ultima I, 1986 (R-008)
@@ -52,9 +52,9 @@ One field that the editor reads and writes.
 |-------|----------|-------|
 | Hit points, food, coin, experience | Word | 0 to 9,999 |
 | Attributes (6) | Word | 0 to 99 |
-| Weapons (15), armor (5), spells (10) | Byte | 0 to 255. Cap open: R-008 |
-| Gems (4) | Byte | 0 to 255. Cap open: R-008 |
-| Readied weapon, armor, and spell | Index from 1, 0 for none | An item with a count of at least 1 |
+| Weapons (15), armor (5), spells (10) | Byte | 0 to the highest value seen. Cap open: R-008 |
+| Gems (4) | Byte | 0 to the highest value seen. Cap open: R-008 |
+| Equipped weapon and armor, readied spell | Index from 1, 0 for none | An item with a count of at least 1 |
 | Level | Computed | Experience / 1,000 + 1, read-only |
 | Name | ASCII, 14 | R-016 |
 | Vehicles, race, class, sex, position, transport | | Read-only |
@@ -68,8 +68,8 @@ One field that the editor reads and writes.
 | Torches, keys, tools | Bcd1 | 0 to 99 |
 | Weapons (9), armor (6), items (16) | Bcd1 | 0 to 99 |
 | Spells (9) | Bcd1 | 0 to 99. Place open: R-009 |
-| Readied weapon, armor, and spell | Index | Place open: R-009 |
-| Level | open: R-009 | Not displayed |
+| Equipped weapon and armor, readied spell | Index | Place open: R-009 |
+| Level | open: R-009 | Not displayed and not written. The game computes it |
 | Name | High-bit ASCII, 15 | R-016 |
 | Race, class, sex, position, period | | Read-only |
 
@@ -88,7 +88,7 @@ All of these are in the character's record. The party has no stores.
 | Food | Bcd2 | 0 to 9,999. Place open: R-010 |
 | Gold | Bcd2 | 0 to 9,999 |
 | Gems, keys, powders, torches | Bcd1 | 0 to 99 |
-| Weapons (15), armor (7) | Byte | 0 to 9, or to 99 once the encoding is known: R-010 |
+| Weapons (15), armor (7) | Byte or Bcd1 | 0 to 99. Encoding open: R-010. Not written until it is known |
 | Equipped weapon and armor | Index from 0 | Weapon 0 to 15, armor 0 to 7. An item with a count of at least 1, or hands and skin |
 | Marks (4), cards (4) | Bit | Yes or no |
 | Level | Computed | Experience / 100 + 1, read-only |
@@ -134,11 +134,11 @@ Whether a count includes the equipped item is open: R-010.
 | Field | Encoding | Range |
 |-------|----------|-------|
 | Status | Letter | Good, Poisoned, Asleep, Dead. Others open: R-015 |
-| Strength, Dexterity, Intelligence | Bcd1 | 0 to 99. Cap open: R-015 |
+| Strength, Dexterity, Intelligence | Bcd1 | 0 to the highest value seen. Cap open: R-015 |
 | Hit points left | Bcd2 | 1 to the most, 0 for Dead |
 | Hit points most, experience | Bcd2 | 0 to 9,999. Set in the Level dialog |
 | Level | Bcd1 | 1 to 8, read-only; follows the experience |
-| Magic points | Bcd1 | 0 to 99. Rule open: R-015 |
+| Magic points | Bcd1 | 0 to the highest value seen. Rule open: R-015 |
 | Food, gold (party) | Bcd2 | 0 to 9,999 |
 | Equipment, stores, reagents, mixtures, scrolls, potions, special items | open: R-015 | |
 | In the party | Byte | 0 for a member. Others open: R-015 |
@@ -168,7 +168,7 @@ For Ultima III, a member is listed once, with the values in the party's records 
 - `SetStatus(entry, status)`: Dead, or Ashes in Ultima III, sets the hit points left to 0. A living status after either sets them to 1 when they are 0.
 - `SetEquipped`, `SetFlag`, `SetVirtue`: the lists, the check boxes, and the virtues.
 - `ApplyLevelPlan(entry, planner)`: the result of the Level dialog.
-- `CanAddMember`, `AddMember`, `CanRemoveMember`, `RemoveMember`: R-011, R-014, and R-015. Each `Can` function returns the reason when it is false.
+- `CanAddMember`, `AddMember`, `CanRemoveMember`, `RemoveMember`: R-011, R-014, and R-015. Each `Can` function returns the reason when it is false. Ultima IV has no removal if C-15 fails for it, and an Ultima III disk with no party has no adding.
 - `CanMoveToSafePlace`, `MoveToSafePlace`: R-007 to R-015.
 - `UndoChanges(entry)`: the entry's values on the disk. For Party, that includes the members, the position, and the transport.
 - `Validate(entry)`: field and message pairs. A value equal to the one on the disk is valid.

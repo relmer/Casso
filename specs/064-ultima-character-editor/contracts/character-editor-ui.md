@@ -1,6 +1,6 @@
 # UI Contract: Ultima Character Editor
 
-N, X, Y, NAME, ITEM, and FILE in a string below are values filled in at run time. A string that is in [the Wizardry contract](../../061-wizardry-character-editor/contracts/character-editor-ui.md) has the same words here. A field is in the dialog only once it is confirmed in the game ([research.md](../research.md)).
+N, X, Y, NAME, ITEM, and FILE in a string below are values filled in at run time. A string that is in [the Wizardry contract](../../061-wizardry-character-editor/contracts/character-editor-ui.md) has the same words here. A field is in the dialog only once its place on the disk is confirmed in the game ([research.md](../research.md)).
 
 The owner approves these strings before release (FR-012).
 
@@ -12,6 +12,7 @@ The owner approves these strings before release (FR-012).
 - Disabled tooltips:
   - "Characters can be edited only on a disk image."
   - "The disk is write-protected."
+  - "The disk image can't be written."
   - "The disk has no characters."
 - When the saved game can't be opened in the editor, a message box, "Edit characters": "FILE can't be read as an Ultima saved game."
 
@@ -19,7 +20,7 @@ The owner approves these strings before release (FR-012).
 
 - The title, the position line, the map, and the legend are out of scope (FR-044).
 - Each character has a line with the name in bold, then the race, class, sex, and level in italics, as "GOLF   Elf wizard, female, level 5". Ultima IV and V have no race. A game whose level isn't known omits it.
-- Attributes: the first line under each character, with no label, as "Strength 20   Dexterity 15   Intelligence 5   Wisdom 10". The values are bold and in the highlight color. When a character's line doesn't fit, every line has three-letter labels: "Str", "Dex", "Int", and "Wis", and in Ultima I and II "Str", "Agi", "Sta", "Cha", "Wis", and "Int".
+- Attributes: the first line under each character, with no label, as "Strength 20   Dexterity 15   Intelligence 5   Wisdom 10". The values are bold and in the highlight color. When a character's line doesn't fit, every line has three-letter labels: "Str", "Dex", "Int", and "Wis", and in Ultima I and II "Str", "Agi", "Sta", "Cha", "Wis", and "Int". When the six attributes of Ultima I and II don't fit on one line with those labels, they wrap to a second line, and each label stays with its value.
 - Lines under a character: a label with no colon, and its value in bold in the next column. A list has commas between its items and wraps under the first item.
 - Labels: "Status", "Hit points", "Magic points", "Experience", "Food", "Gold" ("Coin" in Ultima I, 1986), "Equipped", "Weapons", "Armor", "Spells", "Items", "Gems", "Keys", "Powders", "Torches", "Tools", "Transport", "Marks", and "Cards". An empty list is "None". In a list, an item with a count over 1 is "Dagger (3)".
 - The word before a dead character's other details is red, as in the Wizardry previews.
@@ -98,7 +99,7 @@ Disabled tooltips:
 - Remove from party: "The party needs at least one member.", or "The first character can't leave the party." in Ultima IV
 - Level up...: "The character isn't in the party." for an Ultima IV companion who hasn't joined
 
-In a game with no confirmed safe place, "Move to a safe place" isn't displayed. In a game whose membership can't be edited, the buttons for it aren't displayed.
+In a game with no confirmed safe place, "Move to a safe place" isn't displayed. In a game whose membership can't be edited, the buttons for it aren't displayed. If check C-15 fails for removal, Ultima IV has "Add to party" for a companion who hasn't joined, and "Remove from party" isn't displayed.
 
 ### Actions
 
@@ -140,7 +141,7 @@ The texts about equipment are final only after C-7, which finds what the game do
 
 For Ultima III, IV, and V. Title: "NAME: Level up"
 
-- Instructions at the top, muted: "Drag the slider to set the experience. The level, hit points, and attributes follow the game's rules for each level gained."
+- Instructions at the top, muted: "Drag the slider to set the experience. The level, hit points, and attributes follow the game's rules for each level gained." In Ultima III, whose levels don't change the attributes: "Drag the slider to set the experience. The level and hit points follow the game's rules for each level gained."
 
 | Label             | Control                                                      |
 |-------------------|--------------------------------------------------------------|

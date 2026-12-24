@@ -26,7 +26,7 @@ The offsets come from this repository's decoders and from published notes. The p
 
 **Performance Goals**: The dialog opens and commits without a visible delay on a 140K image
 
-**Constraints**: The image stays the same size. Bytes outside the edited fields, and the values the game derives from them, stay the same. All or nothing on the image. A field that isn't confirmed in the game isn't written.
+**Constraints**: The image stays the same size. Bytes outside the edited fields, and the values the game derives from them, stay the same. All or nothing on the image. A field whose place on the disk isn't confirmed in the game isn't written, and one whose cap isn't confirmed is limited to the highest value seen on a real save.
 
 **Scale/Scope**: Six formats, and at most 20 characters on a disk
 
@@ -58,13 +58,15 @@ specs/064-ultima-character-editor/
 ├── data-model.md
 ├── quickstart.md
 ├── contracts/character-editor-ui.md
-└── checklists/requirements.md
+├── checklists/requirements.md
+└── tasks.md
 ```
 
 ### Source Code (repository root)
 
 ```text
 CassoEmuCore/
+├── CassoEmuCore.vcxproj                   # + the new files
 ├── Machines/Apple2/Common/
 │   ├── Ultima1981Save.{h,cpp}             # + WriteFloat (R-003), and the preview's records (R-005)
 │   ├── Ultima1Save, Ultima2Save, Ultima3Save, Ultima4Save, Ultima5Save
@@ -73,6 +75,7 @@ CassoEmuCore/
 │   ├── UltimaGameTables.{h,cpp}           # each game's fields, lists, and caps (R-007 to R-015)
 │   ├── UltimaRules.{h,cpp}                # levels, magic points, and equipment by class
 │   ├── UltimaParty.{h,cpp}                # members added and removed, and the safe locations
+│   ├── UltimaSavedGame.{h,cpp}            # a disk's saved game, decoded for the editor
 │   ├── Dos33Volume.{h,cpp}                # + the buffer offsets of a file's bytes (R-001)
 │   └── ProDosVolume.{h,cpp}               # the same
 ├── FileTypes/
@@ -84,18 +87,39 @@ CassoEmuCore/
 │   │   ├── EditSessionTools.{h,cpp}       # factored out of RosterEditSession (R-006)
 │   │   ├── DiskImageBackup.{h,cpp}        # factored out of ExplorerProperties.cpp (R-002)
 │   │   ├── ImageSectorsTarget.{h,cpp}     # IRosterWriteTarget over the whole disk (R-002)
-│   │   └── DiskOperations.{h,cpp}         # + ReadRawSectors and WriteSectors (R-001)
+│   │   ├── DiskOperations.{h,cpp}         # + ReadRawSectors and WriteSectors (R-001)
+│   │   ├── PreviewDecoder.cpp             # + the Ultima game and its characters, for the button
+│   │   └── RosterEditSession, WizardrySlotSession
+│   │                                      # call EditSessionTools (R-006)
+│   ├── Browser/Preview/
+│   │   └── DiskImagePreviewer.cpp         # the saved game's file inside an open image (FR-003)
 │   ├── CharacterPanel.{h,cpp}             # factored out of WizardryCharacterPanel (R-006)
 │   ├── UltimaCharacterDialog.{h,cpp}
 │   ├── UltimaLevelDialog.{h,cpp}
+│   ├── WizardryCharacterDialog, WizardrySlotDialog, WizardryLevelDialog, WizardrySpellBookDialog
+│   │                                      # use CharacterPanel (R-006)
 │   └── Window/Managers/
 │       ├── ExplorerCommandManager.cpp     # the button's enabled state and tooltip
+│       ├── ExplorerPreviewManager.cpp     # the button on an Ultima preview
 │       └── ExplorerProperties.cpp         # + ShowUltimaCharacters
 UnitTest/
 ├── FileTypes/Ultima*SaveTests.cpp         # + the new fields and records
-├── FileTypes/UltimaFieldsTests.cpp, UltimaRulesTests.cpp, UltimaPartyTests.cpp
-└── CassoExplorer/UltimaEditSessionTests.cpp, UltimaLevelPlannerTests.cpp, ImageSectorsTargetTests.cpp
-ScenarioTests/GameDataTests.cpp            # the card lines that change with the preview
+├── FileTypes/UltimaFieldsTests.cpp, UltimaGameTablesTests.cpp, UltimaRulesTests.cpp
+├── FileTypes/UltimaPartyTests.cpp, UltimaSavedGameTests.cpp
+├── FileTypes/DiskSaveTableTests.cpp       # + the game of each disk, and a roster with no party
+├── EmuTests/Dos33VolumeTests.cpp, ProDosVolumeTests.cpp
+│                                          # + the buffer offsets of a file's bytes
+├── CassoExplorer/UltimaEditSessionTests.cpp, UltimaLevelPlannerTests.cpp
+├── CassoExplorer/EditSessionToolsTests.cpp, DiskImageBackupTests.cpp, ImageSectorsTargetTests.cpp
+├── CassoExplorer/RosterEditSessionTests.cpp
+│                                          # tests of the moved functions go to EditSessionToolsTests
+├── CassoExplorer/DiskOperationsTests.cpp, DiskImagePreviewerTests.cpp, RecordTableRowsTests.cpp
+└── UnitTest.vcxproj                       # + the new files
+ScenarioTests/
+├── GameDataTests.cpp                      # the card lines that change with the preview
+├── UltimaWriteTests.cpp                   # on-demand writes to a copy of a test disk
+└── ScenarioTests.vcxproj                  # + the new file
+CHANGELOG.md, README.md
 ```
 
 **Structure Decision**: The codecs go beside the decoders. The session goes beside `RosterEditSession`, and the dialogs beside the Wizardry ones. Parts used by both editors move out of the Wizardry classes first, one commit each, with no change in behavior.
@@ -104,8 +128,8 @@ ScenarioTests/GameDataTests.cpp            # the card lines that change with the
 
 1. **Shared parts**: the moves in R-006. The Wizardry tests pass with no change to what they check.
 2. **Write path**: file offsets for DOS 3.3 and ProDOS, `WriteSectors`, `ImageSectorsTarget`, and the backup copy. Tests check a size mismatch, a changed disk, a failed backup, and identical bytes outside the edit.
-3. **First checks in the game**: C-1 to C-5 and C-7 for each game, and C-9 to C-12 and C-14, on test disks. Record each result in research.md, and correct the tables. Fix the Ultima III food in the preview if C-12 confirms the defect.
-4. **Fields**: `UltimaFields`, `WriteFloat`, and a table for each game with only confirmed fields. A test for each game writes and reads back every field.
+3. **First checks in the game**: C-1, C-3 to C-5, C-7, and C-8 for each game they apply to, and C-9 to C-12 and C-14, on test disks. The name field is editable only after C-8. Record each result in research.md, and correct the tables. Fix the Ultima III food in the preview if C-12 confirms the defect.
+4. **Fields**: `UltimaFields`, `WriteFloat`, and a table for each game, in which only the fields with a confirmed place are written, each with the limit in FR-014. A test for each game writes and reads back every field.
 5. **Session model**: validation, warnings, the status rule, Undo changes, and the changed-disk check.
 6. **Previews**: paired attributes, the heading line, mixed case, and every field the editor can change.
 7. **Dialog and button**: the layout, the "Party" entry, keyboard order, and tooltips from the contract. Selecting the file inside an open image has the same preview (FR-003), and an Ultima III disk with no party has one (FR-045).
@@ -113,7 +137,7 @@ ScenarioTests/GameDataTests.cpp            # the card lines that change with the
 9. **Party**: members added and removed, after C-13, C-15, and C-16.
 10. **Safe location**: the action, in each game that passes C-6.
 11. **Ultima V's stores and equipment**: after C-16.
-12. **Final checks**: C-2 and C-8 for every game, and [quickstart.md](quickstart.md).
+12. **Final checks**: C-2 for every game, and [quickstart.md](quickstart.md).
 
 A game whose checks are done can be finished before the others. Ultima IV has the most complete sources, and Ultima III is the first user story, so they come first.
 
