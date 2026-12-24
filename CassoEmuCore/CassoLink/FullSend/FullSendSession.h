@@ -68,9 +68,12 @@ public:
     static void               FitPauseLines (std::vector<std::string> & ioLines);
 
     //  The rows a pause's prompt has on the Apple, the history's, and the most
-    //  bytes its request takes.
+    //  bytes of its lines and the first byte. The request is at most
+    //  kRequestBytes, with a slot and a unit in it for each empty 3.5-inch drive.
+    static constexpr size_t  kRequestBytes = 255;
+    static constexpr size_t  kUnitBytes    = 2;
     static constexpr size_t  s_kPauseRows  = 8;
-    static constexpr size_t  s_kPauseBytes = 255;
+    static constexpr size_t  s_kPauseBytes = kRequestBytes - kUnitBytes * (FullSendDrive::kMaxDrives - FullSendDrive::kFirstBlockDrive + 1);
 
 private:
     static constexpr size_t  kPrefixLength = 16;
