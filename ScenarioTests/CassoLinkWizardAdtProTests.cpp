@@ -1241,7 +1241,7 @@ public:
     //  connection MakeAdtProSettings returns, on the stream
     //  Win32ByteStreamFactory::OpenCassette opens. A cassette session serves
     //  both clients.
-    TEST_METHOD (TheAudioRoute_SendsTheDisk_ToAnApple2e)
+    TEST_METHOD (OnDemand_TheAudioRoute_SendsTheDisk_ToAnApple2e)
     {
         LinkWizardChecklist         checklist;
         LinkWizardConnectionFields  fields;

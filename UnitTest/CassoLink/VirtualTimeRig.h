@@ -86,7 +86,7 @@ struct VirtualTimeRig
     static constexpr uint64_t  kPromptLimit = 20'000'000;
     static constexpr uint64_t  kKeyLimit    = 2'000'000;
     static constexpr uint64_t  kKeyPoll     = 1'000;
-    static constexpr uint64_t  kKeyCycles   = 100'000;
+    static constexpr uint64_t  kKeyCycles   = 20'000;
     static constexpr Word      kBasicCold   = 0xE000;
 
     static constexpr uint64_t  kModemMs     = 30 * 1000;
@@ -112,6 +112,7 @@ struct VirtualTimeRig
         InMemory,   // put in memory by the rig, with the shim
         Load,       // sent by the session to the shim, which the rig puts in memory
         Typed,      // sent by the session's bootstrap, typed at BASIC's prompt
+        Loaded,     // put in memory as with InMemory, and the session is up to the test
         Powered,    // turned on, and the rest is up to the test
     };
 
@@ -129,7 +130,9 @@ struct VirtualTimeRig
         std::string                       machineId;
         std::vector<Byte>                 disk;   // drive 1's
         std::vector<Byte>                 disk2;   // drive 2's, which is empty without one
-        std::vector<std::vector<Byte>>    volumes;   // with one, the machine is reset, and a //c Plus's first disk gets kBootSector
+        std::vector<std::vector<Byte>>    volumes;   // with one, the machine is reset, and a //c Plus's first disk gets kBootSector, but not with Start::Powered
+        bool                              hasDiskCard  = true;   // a Disk II's card in slot 6, on a machine with slots
+        bool                              hasOtherCard = true;   // the second Super Serial Card, with Start::Typed or Powered
         std::string                       device35     = kpszUniDisk35Device;   // the 3.5-inch drives, but for a //c Plus's internal one
         double                            loadSpeed    = 1.0;   // the Apple's speed until the link is ready
         bool                              skipsPolls   = true;   // VirtualTimeLine::SetSkipsPolls
@@ -401,7 +404,7 @@ struct VirtualTimeRig
         ConnectStreams();
         PowerOn();
 
-        if (!options.volumes.empty() && options.start != Start::Typed)
+        if (!options.volumes.empty() && options.start != Start::Typed && options.start != Start::Powered)
         {
             BootOnce();
         }
@@ -417,7 +420,7 @@ struct VirtualTimeRig
             StartShim();
         }
 
-        if (options.start == Start::InMemory)
+        if (options.start == Start::InMemory || options.start == Start::Loaded)
         {
             PutProgramInMemory();
         }
@@ -425,7 +428,7 @@ struct VirtualTimeRig
         line.SetSpeed (options.loadSpeed);
         line.SetSkipsPolls (options.skipsPolls && !IsIIcPlus());   // a poll takes less time at the //c Plus's fast speed
 
-        if (options.start != Start::Powered)
+        if (options.start != Start::Powered && options.start != Start::Loaded)
         {
             StartSession (options.start == Start::Typed);
         }
@@ -472,9 +475,9 @@ struct VirtualTimeRig
 
     //  Turns the machine on with this 5.25-inch disk in drive 1. The disk boots
     //  as the line's clock moves.
-    void  BootDisk (const std::vector<Byte> & disk)
+    void  BootDisk (const std::vector<Byte> & disk, DiskFormat format = DiskFormat::Dsk)
     {
-        AssertSucceeded (machine.GetDiskStore().MountFromBytes (kDiskSlot, 0, "", DiskFormat::Dsk, disk), L"drive 1's disk");
+        AssertSucceeded (machine.GetDiskStore().MountFromBytes (kDiskSlot, 0, "", format, disk), L"drive 1's disk");
         PowerOn();
     }
 
@@ -1027,13 +1030,13 @@ private:
     //  program doesn't use a sound card, and its timers are slow to emulate.
     void  ConfigureCards (MachineConfig & config, MachineBuildServices & services)
     {
-        std::erase_if (config.slots, [] (const SlotConfig & slot) { return slot.slot == kHardSlot || slot.slot == kSoundSlot; });
+        std::erase_if (config.slots, [this] (const SlotConfig & slot) { return slot.slot == kHardSlot || slot.slot == kSoundSlot || (slot.slot == kDiskSlot && !options.hasDiskCard); });
 
         switch (options.medium)
         {
             case Medium::Serial:
             case Medium::Modem:
-                ConfigureSerialCard (config, options.port, options.start == Start::Typed || options.start == Start::Powered);
+                ConfigureSerialCard (config, options.port, options.start == Start::Typed || options.start == Start::Powered, options.hasOtherCard);
                 break;
 
             case Medium::Cassette:
@@ -1061,9 +1064,9 @@ private:
         }
     }
 
-    //  The Super Serial Card in `inSlot`, and with the firmware, a second one in
-    //  slot 7.
-    static void  ConfigureSerialCard (MachineConfig & config, int inSlot, bool hasFirmware)
+    //  The Super Serial Card in `inSlot`, and with the firmware and `hasOther`, a
+    //  second one in slot 7.
+    static void  ConfigureSerialCard (MachineConfig & config, int inSlot, bool hasFirmware, bool hasOther)
     {
         SlotConfig  other;
 
@@ -1086,7 +1089,7 @@ private:
                     slot.firmwarePath   = SscFirmware::RequirePath();
                     slot.firmwareStatus = SlotFirmwareStatus::Present;
                     other               = slot;
-                    other.slot          = kOtherSlot;
+                    other.slot          = hasOther ? kOtherSlot : 0;
                 }
             }
         }
@@ -1109,7 +1112,7 @@ private:
 
 
         //  A //c Plus boots its internal drive.
-        if (IsIIcPlus() && !options.volumes.empty())
+        if (IsIIcPlus() && !options.volumes.empty() && options.start != Start::Powered)
         {
             std::ranges::copy (kBootSector, options.volumes.front().begin());
         }

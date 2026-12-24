@@ -166,7 +166,7 @@ public:
 
     //  Send: the client reads drive 2 and sends it as OUT, which is written
     //  in DOS order as OUT.dsk.
-    TEST_METHOD (TheAudioClient_SendsADisk_OverTheDualStream)
+    TEST_METHOD (OnDemand_TheAudioClient_SendsADisk_OverTheDualStream)
     {
         Rig   rig;
         bool  done = false;
