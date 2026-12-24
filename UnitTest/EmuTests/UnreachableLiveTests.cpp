@@ -122,6 +122,11 @@ public:
     TEST_METHOD (ASkipToLiveMatchesGoLiveWithAWozDisk)     { CheckSkipToLive (Drive::Woz35);     }
 
 
+    TEST_METHOD (GoLiveHasA525InchDisksWriteAfterAFailedPack) { CheckFailedPack (Drive::Floppy525); }
+    TEST_METHOD (GoLiveHasAHardDisksWriteAfterAFailedPack)    { CheckFailedPack (Drive::HardDisk);  }
+    TEST_METHOD (GoLiveHasA35InchDisksWriteAfterAFailedPack)  { CheckFailedPack (Drive::Floppy35);  }
+    TEST_METHOD (GoLiveHasAWozDisksWriteAfterAFailedPack)     { CheckFailedPack (Drive::Woz35);     }
+
     TEST_METHOD (RunningToLiveHasA525InchDisksLostWrite)      { CheckLostKeyframe (Drive::Floppy525); }
     TEST_METHOD (RunningToLiveHasAHardDisksLostWrite)         { CheckLostKeyframe (Drive::HardDisk);  }
     TEST_METHOD (RunningToLiveHasA35InchDisksLostWrite)       { CheckLostKeyframe (Drive::Floppy35);  }
@@ -310,6 +315,61 @@ public:
 
 
 private:
+
+    //  The keyframe of the live end can't be packed, so the machine stays live,
+    //  and the next step back stores another one.
+    static void CheckFailedPack (Drive kind)
+    {
+        LatePackQueue  queue;
+        Rig            rig    (kind);
+        uint64_t       before = 0;
+        uint64_t       live   = 0;
+
+
+
+        rig.Run();
+        before = rig.GetPosition();
+        rig.Run();
+        rig.Write (kWrittenMark);
+        rig.Run();
+
+        rig.GetKeyframes().SetWorkQueue (&queue);
+        rig.Write (kLaterMark);
+        live = rig.GetPosition();
+
+        queue.isFailing = true;
+        rig.GetHistory().RunCommand (ReverseCommand::Seek, before);
+        queue.isFailing = false;
+        Assert::IsTrue   (queue.failures > 0, L"a keyframe wasn't packed");
+        Assert::AreEqual (live, rig.GetPosition());
+        Assert::IsFalse  (rig.GetHistory().IsBehindLive(), L"the machine stays live");
+
+        for (ReverseCommand command : { ReverseCommand::GoLive, ReverseCommand::StepForward })
+        {
+            rig.Seek         (before);
+            Assert::AreEqual (kFirstMark, rig.ReadDisk());
+
+            if (command == ReverseCommand::GoLive)
+            {
+                rig.GetHistory().RunCommand (command, 0);
+            }
+            else
+            {
+                rig.Run (4 * kFrames);
+            }
+
+            Assert::IsFalse  (rig.GetHistory().IsBehindLive());
+            Assert::AreEqual (kLaterMark, rig.ReadDisk(), L"the disk at live");
+
+            rig.Run          (1);
+            rig.Flush();
+            Assert::AreEqual (kLaterMark, rig.ReadFile (rig.GetPath (0)), L"the file after a flush");
+        }
+
+        Assert::AreEqual ((size_t) 0, rig.GetHistory().GetReverseHost()->GetController().GetSeeker().GetCutCount());
+        Assert::AreEqual ((size_t) 0, GetNewFiles (rig).size());
+    }
+
 
     //  The disk changes, and the keyframe of that change can't be packed. A
     //  replay from before it runs up to live without the change. The disk has

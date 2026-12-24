@@ -748,17 +748,24 @@ Error:
 //  here the history recorder is called at every instruction start, which is
 //  how a machine run from the past without a seek is noticed.
 //
+//  The live end's keyframe is packed before the machine goes back. If the
+//  packing fails, the machine stays live, and the next command captures the
+//  keyframe again, as a boundary if it was one. Without it, a return to live
+//  could load a disk older than its file, and a flush would write that disk
+//  over the file.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 HRESULT ReverseSeeker::LeaveLive()
 {
     HRESULT   hr       = S_OK;
     uint64_t  position = m_machine.GetRunner().GetPosition();
+    bool      isEdited = m_span.IsLive() && m_span.TakeEdit();
     bool      isLeft   = false;
 
 
 
-    if (m_span.IsLive() && m_span.TakeEdit())
+    if (isEdited)
     {
         hr = OnMachineChanged();
         CHR (hr);
@@ -769,6 +776,15 @@ HRESULT ReverseSeeker::LeaveLive()
         m_machine.GetStorage().FlushBeforeHistory();
 
         hr = CaptureLiveEnd();
+        CHR (hr);
+
+        hr = m_keyframes.WaitForPending();
+
+        if (FAILED (hr) && isEdited)
+        {
+            m_span.MarkEdit();
+        }
+
         CHR (hr);
     }
 
