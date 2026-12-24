@@ -8,6 +8,7 @@
 #include "Devices/Disk/IDiskIoQueue.h"
 #include "Devices/Disk/PreservedCopy.h"
 #include "Devices/Disk/Store/BayFileAccess.h"
+#include "Devices/Disk/Store/BayQuestionPoster.h"
 #include "Devices/Disk/Store/DiskBayTable.h"
 #include "Devices/Disk/Store/DiskStoreHooks.h"
 #include "Devices/Disk/Store/DiskStoreInterfaces.h"
@@ -211,8 +212,8 @@ void DiskFlusher::ReportPreserveFailure (Entry & entry, FlushMoment moment,
                                       : SaveFailureCause::ExternalChange;
     MemoryOnly        memory    = IsLeaving (moment) ? GetMemoryOnly (entry) : MemoryOnly::No;
     bool              isLeaving = moment == FlushMoment::GoingBehindLive;
-    bool              isKnown   = isLeaving && (entry.sharedState.IsAskOutstanding() || !entry.sharedState.ShouldReportSaveFailure (string()));
-    bool              isAskable = m_hooks.askSink && !entry.sharedState.IsAskOutstanding() && moment != FlushMoment::ReplacingInState && !isLeaving;
+    bool              isKnown   = isLeaving && (entry.sharedState.GetQuestion().IsOpen() || !entry.sharedState.ShouldReportSaveFailure (string()));
+    bool              isAskable = moment != FlushMoment::ReplacingInState && !isLeaving;
     bool              isAsked   = false;
     wstring           notice;
 
@@ -248,26 +249,12 @@ void DiskFlusher::ReportPreserveFailure (Entry & entry, FlushMoment moment,
     }
     else
     {
-        if (isAskable)
-        {
-            entry.sharedState.SetAskedAction (ChangeAction::Conflict);
-            entry.sharedState.SetAskedCause  (cause);
-
-            isAsked = m_hooks.askSink (entry.slot, entry.drive,
-                                 ChangePrompt::ComposeSaveFailure (original, entry.drive, attemptedPath,
-                                                                   hrKeep, cause));
-
-            entry.sharedState.SetAskOutstanding (isAsked);
-        }
-
         //  THE EJECT WAITS ON THE ANSWER, but only when the question actually
         //  went up. Without one the eject is declined, because the disk's
         //  writes are in no file, and a notice takes the question's place.
-        if (moment == FlushMoment::Ejecting && isAsked)
-        {
-            entry.sharedState.SetEjectWhenAnswered (true);
-        }
-        else if (!isAsked && !isKnown)
+        isAsked = isAskable && m_questions.TryAskWhereToSave (entry, attemptedPath, hrKeep, cause, moment == FlushMoment::Ejecting);
+
+        if (!isAsked && !isKnown)
         {
             EhmNotifyUser (notice.c_str());
         }
@@ -393,46 +380,26 @@ Error:
 
 bool DiskFlusher::AskBeforeEject (Entry & entry, const FlushOutcome & outcome)
 {
-    MountedImageState  & state     = entry.sharedState;
-    bool                 isAskable = m_hooks.askSink && !state.IsAskOutstanding();
-    bool                 isAsked   = false;
-    SaveFailureCause     cause     = outcome.isUnserializable ? SaveFailureCause::Unserializable : SaveFailureCause::Unwritable;
-    ChangePrompt         prompt;
+    const string      & copyPath  = entry.sharedState.GetPreservedPath();
+    string              attempted = entry.path;
+    HRESULT             reason    = outcome.saveError;
+    SaveFailureCause    cause     = SaveFailureCause::Unwritable;
 
 
 
-    if (isAskable)
+    if (outcome.isUnserializable)
     {
-        if (outcome.isUnserializable)
-        {
-            prompt = ChangePrompt::ComposeSaveFailure (entry.path, entry.drive, outcome.recoveryPath,
-                                                       outcome.recoveryError, cause);
-
-            prompt.suggestedSavePath = BayFileAccess::MakeRecoveryPath (entry.path, 0);
-        }
-        else if (GetMemoryOnly (entry) != MemoryOnly::No)
-        {
-            cause  = SaveFailureCause::OnlyInMemoryEjecting;
-            prompt = ChangePrompt::ComposeSaveFailure (entry.path, entry.drive,
-                                                       state.GetPreservedPath().empty() ? entry.path : state.GetPreservedPath(),
-                                                       outcome.saveError, cause);
-        }
-        else
-        {
-            prompt = ChangePrompt::ComposeSaveFailure (entry.path, entry.drive, entry.path,
-                                                       outcome.saveError, cause);
-        }
-
-        state.SetAskedAction (ChangeAction::Conflict);
-        state.SetAskedCause  (cause);
-
-        isAsked = m_hooks.askSink (entry.slot, entry.drive, prompt);
-
-        state.SetAskOutstanding   (isAsked);
-        state.SetEjectWhenAnswered (isAsked);
+        cause     = SaveFailureCause::Unserializable;
+        attempted = outcome.recoveryPath;
+        reason    = outcome.recoveryError;
+    }
+    else if (GetMemoryOnly (entry) != MemoryOnly::No)
+    {
+        cause     = SaveFailureCause::OnlyInMemoryEjecting;
+        attempted = copyPath.empty() ? entry.path : copyPath;
     }
 
-    return isAsked;
+    return m_questions.TryAskWhereToSave (entry, attempted, reason, cause, true);
 }
 
 
@@ -1366,7 +1333,7 @@ void DiskFlusher::RecordSave (Entry & entry, const SaveJob & job)
 void DiskFlusher::PreserveAfterChange (Entry & entry, const shared_ptr<SaveJob> & job)
 {
     string    original      = entry.path;
-    bool      isAsked       = entry.sharedState.IsAskOutstanding();
+    bool      isAsked       = entry.sharedState.GetQuestion().IsOpen();
     string    preservedPath = entry.sharedState.GetPreservedPath();
     bool      isInState     = job->moment == FlushMoment::ReplacingInState && job->isChanged && !job->isFileThere;
     bool      isCaptured    = IsCaptureUsed (*job) && SUCCEEDED (job->hrSerialize) && !job->generations.empty();
@@ -1381,7 +1348,7 @@ void DiskFlusher::PreserveAfterChange (Entry & entry, const shared_ptr<SaveJob> 
     }
 
     job->hasEarlierCopy = entry.sharedState.IsPreservedWritten();
-    job->isFileLost     = isAsked && ExternalChangePolicy::IsFileLost (entry.sharedState.GetAskedAction());
+    job->isFileLost     = isAsked && entry.sharedState.GetQuestion().kind == QuestionKind::LostFile;
 
     finish = [this, job, original, isAsked] (HRESULT hrKeep, const string & triedPath, const ImageIdentity & identity)
     {
@@ -1525,7 +1492,7 @@ void DiskFlusher::FinishPreserve (const shared_ptr<SaveJob> & job, const string 
 
         //  The question on screen about a file that is gone reads as though the
         //  disk exists in memory only; a second dialog states the copy.
-        if (isWaiting && ExternalChangePolicy::IsFileLost (entry->sharedState.GetAskedAction()))
+        if (isWaiting && entry->sharedState.GetQuestion().kind == QuestionKind::LostFile)
         {
             EhmNotifyUser (saved.c_str());
         }
@@ -1537,7 +1504,7 @@ void DiskFlusher::FinishPreserve (const shared_ptr<SaveJob> & job, const string 
         }
     }
 
-    if (entry != nullptr && SUCCEEDED (hrKeep) && !isWaiting && !AskAboutConflict (*entry, *job, triedPath))
+    if (entry != nullptr && SUCCEEDED (hrKeep) && !isWaiting && !AskAboutConflict (*entry, *job))
     {
         hrMove = m_repoint.RepointBayToFile (entry->slot, entry->drive, triedPath, identity);
         IGNORE_RETURN_VALUE (hrMove, S_OK);
@@ -1595,7 +1562,7 @@ void DiskFlusher::FinishPreserve (const shared_ptr<SaveJob> & job, const string 
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-bool DiskFlusher::AskAboutConflict (Entry & entry, const SaveJob & job, const string & copyPath)
+bool DiskFlusher::AskAboutConflict (Entry & entry, const SaveJob & job)
 {
     const PendingChange  & pending   = entry.sharedState.GetPending();
     bool                   isRunning = job.moment == FlushMoment::Running || job.moment == FlushMoment::Background;
@@ -1611,12 +1578,7 @@ bool DiskFlusher::AskAboutConflict (Entry & entry, const SaveJob & job, const st
     }
     else if (isAskable)
     {
-        isAsked = m_hooks.askSink (entry.slot, entry.drive,
-                                   ChangePrompt::Compose (entry.path, entry.drive, ChangeAction::Ask,
-                                                          copyPath, true, entry.sharedState.GetChangeFound()));
-
-        entry.sharedState.SetAskedAction    (ChangeAction::Ask);
-        entry.sharedState.SetAskOutstanding (isAsked);
+        isAsked = m_questions.TryAskVersion (entry);
     }
 
     return isAsked || (isAskable && isStated);
@@ -2996,7 +2958,7 @@ void DiskFlusher::FlushAllForClose (bool isCopyAllowed, std::vector<UnsavedDiskR
             const MountedImageState  & state   = entry.sharedState;
             UnsavedDiskReport          report  { entry.path, std::string() };
             HRESULT                    hr      = FlushEntry (entry, moment);
-            bool                       hasCopy = state.IsCopyUnreported() || (state.IsAskOutstanding() && state.IsPreservedWritten());
+            bool                       hasCopy = state.IsCopyUnreported() || (state.GetQuestion().IsOpen() && state.IsPreservedWritten());
 
 
 

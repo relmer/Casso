@@ -241,12 +241,12 @@ public:
         DiskLossBench::RunRows (
         {
             { L"discard",
-              kDsk, { SavesFail, Write, Eject, SavesWork, Eject, InsertSame, SavesFail, Write, Eject, LateDiscard }, kGuest, 2, RowMark::EarlierQuestion },
+              kDsk, { SavesFail, Write, Eject, SavesWork, Eject, InsertSame, SavesFail, Write, Eject, LateDiscard }, kGuest, 2 },
             { L"insert",
-              kDsk, { ChangeFile, Settle, Eject, InsertSame, ChangeFile, Settle, Write, LateInsert },                kGuest, 2, RowMark::EarlierQuestion },
+              kDsk, { ChangeFile, Settle, Eject, InsertSame, ChangeFile, Settle, Write, LateInsert },                kGuest, 2 },
             { L"discard, and then the last question's answer",
               kDsk, { SavesFail, Write, Eject, SavesWork, Eject, InsertSame, SavesFail, Write, Eject, LateDiscard,
-                      SaveAs },                                                                                      kEmpty, 2, RowMark::EarlierQuestion },
+                      SaveAs },                                                                                      kEmpty, 2 },
         });
     }
 
@@ -313,7 +313,7 @@ public:
             { L"a file that is gone",
               kDsk, { NobodyIsThere, DeleteFile, Settle, SomebodyIsThere, Tick, SaveAs },                       kGuest, 2 },
             { L"a file that is gone when it is inserted",
-              kDsk, { ChangeFile, Settle, DeleteFile, NobodyIsThere, Insert, SomebodyIsThere, Tick, SaveAs },   kGuest, 3, RowMark::UnputQuestion },
+              kDsk, { ChangeFile, Settle, DeleteFile, NobodyIsThere, Insert, SomebodyIsThere, Tick, SaveAs },   kGuest, 3 },
         });
     }
 

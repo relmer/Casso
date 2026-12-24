@@ -9,6 +9,7 @@
 #include "Devices/Disk/Store/DiskFileOps.h"
 
 class  BayFileAccess;
+class  BayQuestionPoster;
 class  DiskBayTable;
 class  IBayRepoint;
 struct DiskStoreHooks;
@@ -128,11 +129,13 @@ public:
     DiskFlusher (DiskBayTable         & bays,
                  const DiskStoreHooks & hooks,
                  const BayFileAccess  & files,
+                 BayQuestionPoster    & questions,
                  IBayRepoint          & repoint) :
-        m_bays    (bays),
-        m_hooks   (hooks),
-        m_files   (files),
-        m_repoint (repoint)
+        m_bays      (bays),
+        m_hooks     (hooks),
+        m_files     (files),
+        m_questions (questions),
+        m_repoint   (repoint)
     {
     }
 
@@ -510,7 +513,7 @@ private:
     void           PreserveAfterChange (Entry & entry, const shared_ptr<SaveJob> & job);
     void           FinishPreserve      (const shared_ptr<SaveJob> & job, const string & original, bool isAsked,
                                         HRESULT hrKeep, const string & triedPath, const ImageIdentity & identity);
-    bool           AskAboutConflict    (Entry & entry, const SaveJob & job, const string & copyPath);
+    bool           AskAboutConflict    (Entry & entry, const SaveJob & job);
     void           ReportPreservedCopy (const SaveJob & job, const string & original, const string & copy, MemoryOnly memory, FlushOutcome & outcome);
     void           AddMovedCopy        (const MovedCopy & added);
     void           SaveUnserializable  (Entry & entry, const shared_ptr<SaveJob> & job);
@@ -546,6 +549,7 @@ private:
     DiskBayTable                                  & m_bays;
     const DiskStoreHooks                          & m_hooks;
     const BayFileAccess                           & m_files;
+    BayQuestionPoster                             & m_questions;
     IBayRepoint                                   & m_repoint;
 
     //  For each disk with a save in flight, the saves requested meanwhile.

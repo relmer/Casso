@@ -129,12 +129,6 @@ enum class RowMark
     //  A save finds the change before the stated reload or restart.
     StatedIntent,
 
-    //  An answer to an earlier question is applied to a later one.
-    EarlierQuestion,
-
-    //  A question that nobody got is not put again.
-    UnputQuestion,
-
     //  Waiting for the owner: whether an insert, a reset or a power cycle
     //  over a disk that can't be saved is a question or a decline. A lost
     //  write fails the row.

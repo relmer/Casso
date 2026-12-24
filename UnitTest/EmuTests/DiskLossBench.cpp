@@ -213,7 +213,7 @@ const wchar_t * DiskLossBench::GetMarkText (RowMark mark)
 {
     static constexpr const wchar_t *  kTexts[] =
     {
-        L"-", L"A", L"B", L"C", L"D", L"E", L"G", L"half track", L"protect clean", L"stated intent", L"earlier question", L"unput question", L"owner",
+        L"-", L"A", L"B", L"C", L"D", L"E", L"G", L"half track", L"protect clean", L"stated intent", L"owner",
     };
 
 
@@ -403,7 +403,7 @@ void DiskLossBench::Remount()
 
 
 
-    if (!path.empty() && !state->IsAskOutstanding())
+    if (!path.empty() && !state->GetQuestion().IsOpen())
     {
         hr = rig.store.Mount (SharedImageRig::kSlot, SharedImageRig::kDrive, path);
         IGNORE_RETURN_VALUE (hr, S_OK);
@@ -549,7 +549,7 @@ void DiskLossBench::DoAnswer (BenchStep step)
         m_writes.clear();
     }
 
-    rig.store.GetChangeActions().ResolvePendingChange (SharedImageRig::kSlot, SharedImageRig::kDrive, action, path, question.imagePath);
+    rig.store.GetChangeActions().ResolvePendingChange (SharedImageRig::kSlot, SharedImageRig::kDrive, question.questionId, action, path);
 }
 
 

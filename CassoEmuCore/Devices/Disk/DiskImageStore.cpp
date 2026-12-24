@@ -206,6 +206,9 @@ void DiskImageStore::Eject (int slot, int drive, EjectDone done)
 //  reloaded by a question's answer during the eject has a new image id and is
 //  the disk being ejected: isEjecting is true until the bay is empty.
 //
+//  An earlier eject's question about where to save the disk ends when this
+//  save lands. With the question answered, the answer finishes the eject.
+//
 //  A guest copy written before the eject with no report is reported after it.
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -222,8 +225,8 @@ void DiskImageStore::FinishEject (int slot, int drive, uint64_t imageId, HRESULT
 
     if (isSame)
     {
-        isWaiting = entry.sharedState.IsEjectWhenAnswered();
         isSaved   = m_flusher.AreWritesSaved (entry);
+        isWaiting = entry.sharedState.GetQuestion().isEjecting && !(isSaved && entry.sharedState.GetQuestion().IsOpen());
         isEmptied = !isWaiting && isSaved;
     }
 

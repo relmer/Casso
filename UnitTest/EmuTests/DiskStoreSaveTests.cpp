@@ -1,4 +1,5 @@
 #include "Pch.h"
+#include "OpenQuestionAnswer.h"
 #include "DiskStoreTestSupport.h"
 
 using namespace Microsoft::VisualStudio::CppUnitTestFramework;
@@ -202,7 +203,7 @@ public:
 
         Assert::IsTrue (store.IsMounted (kSlot, kDrive), L"the disk waits for the answer");
 
-        store.GetChangeActions().ResolvePendingChange (kSlot, kDrive, ChangeAction::PreserveCopy, kChosenPath);
+        OpenQuestionAnswer::Give (store, kSlot, kDrive, ChangeAction::PreserveCopy, kChosenPath);
 
         Assert::IsTrue  (written == vector<string> { kChosenPath }, L"the changes are saved to the file chosen");
         Assert::IsFalse (store.IsMounted (kSlot, kDrive), L"and the answer finishes the eject");
@@ -226,7 +227,7 @@ public:
 
         Assert::IsTrue (store.IsMounted (kSlot, kDrive), L"the disk waits for the answer");
 
-        store.GetChangeActions().ResolvePendingChange (kSlot, kDrive, ChangeAction::Discard, string());
+        OpenQuestionAnswer::Give (store, kSlot, kDrive, ChangeAction::Discard, string());
 
         Assert::IsFalse  (store.IsMounted (kSlot, kDrive), L"the answer finishes the eject");
         Assert::IsTrue   (written.empty(), L"and nothing is written");
@@ -348,7 +349,7 @@ public:
         Assert::IsTrue   (asks.prompts[0].message.find (L"cannot be stored as a .dsk image") != wstring::npos,
             L"because the disk's format cannot store the changes");
 
-        store.GetChangeActions().ResolvePendingChange (kSlot, kDrive, ChangeAction::PreserveCopy, "Q:/casso-no-such-root/chosen.dsk");
+        OpenQuestionAnswer::Give (store, kSlot, kDrive, ChangeAction::PreserveCopy, "Q:/casso-no-such-root/chosen.dsk");
 
         Assert::IsFalse (store.IsMounted (kSlot, kDrive), L"the answer finishes the eject");
         Assert::IsFalse (io.files.contains ("Q:/casso-no-such-root/chosen.dsk"), L"no .dsk is written");
@@ -386,7 +387,7 @@ public:
         Assert::AreEqual (size_t (1), asks.prompts.size(), L"one question");
 
         io.failWritesContaining.clear();
-        store.GetChangeActions().ResolvePendingChange (kSlot, kDrive, ChangeAction::PreserveCopy, "Q:/casso-no-such-root/chosen.dsk");
+        OpenQuestionAnswer::Give (store, kSlot, kDrive, ChangeAction::PreserveCopy, "Q:/casso-no-such-root/chosen.dsk");
 
         Assert::IsFalse (store.IsMounted (kSlot, kDrive), L"the answer finishes the eject");
         Assert::IsTrue  (io.files[wozPath] == other, L"the other WOZ is as it was");

@@ -1650,6 +1650,7 @@
     <ClCompile Include="Devices\Disk\Store\DiskFlusher.cpp" />
     <ClCompile Include="Devices\Disk\Store\DiskSalvager.cpp" />
     <ClCompile Include="Devices\Disk\Store\BayFileAccess.cpp" />
+    <ClCompile Include="Devices\Disk\Store\BayQuestionPoster.cpp" />
     <ClCompile Include="Devices\Disk\Store\DiskBayTable.cpp" />
     <ClCompile Include="Devices\Disk\Store\DiskFileCommit.cpp" />
     <ClCompile Include="Devices\Disk\Store\DiskStoreMessages.cpp" />
@@ -3356,6 +3357,7 @@
     <ClInclude Include="Devices\Disk\Store\DiskStoreInterfaces.h" />
     <ClInclude Include="Devices\Disk\Store\DiskSalvager.h" />
     <ClInclude Include="Devices\Disk\Store\BayFileAccess.h" />
+    <ClInclude Include="Devices\Disk\Store\BayQuestionPoster.h" />
     <ClInclude Include="Devices\Disk\Store\DiskStoreHooks.h" />
     <ClInclude Include="Devices\Disk\Store\DiskBayTable.h" />
     <ClInclude Include="Devices\Disk\Store\DiskBay.h" />
@@ -3372,6 +3374,7 @@
     <ClInclude Include="Devices\Disk\ClientWorkQueue.h" />
     <ClInclude Include="Devices\Disk\DriveStatus.h" />
     <ClInclude Include="Devices\Disk\ImageIdentity.h" />
+    <ClInclude Include="Devices\Disk\BayQuestion.h" />
     <ClInclude Include="Devices\Disk\ChangePrompt.h" />
     <ClInclude Include="Devices\Disk\OnlyInMemoryText.h" />
     <ClInclude Include="Devices\Disk\ISavedImageDrive.h" />

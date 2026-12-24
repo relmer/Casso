@@ -306,15 +306,14 @@ public:
     }
 
 
-    TEST_METHOD (AChangeResolutionPassesBothPathsWithTheirSpaces)
+    TEST_METHOD (AChangeResolutionPassesItsPathWithTheSpaces)
     {
         Notebook  target;
 
-        //  "<slot> <drive> <action> <question path>|<save path>": the paths take
-        //  the rest of the line, so a folder with a space in it survives.
-        Dispatch (IDM_DISK_RESOLVE_CHANGE, "6 1 2 C:\\My Disks\\game disk.dsk|C:\\My Disks\\lost copy.dsk", target);
+        //  "<slot> <drive> <action> <question id> <save path>"
+        Dispatch (IDM_DISK_RESOLVE_CHANGE, "6 1 2 57 C:\\My Disks\\lost copy.dsk", target);
 
-        Assert::AreEqual (std::string ("ResolvePendingChange 6 1 2 [C:\\My Disks\\game disk.dsk] [C:\\My Disks\\lost copy.dsk]"),
+        Assert::AreEqual (std::string ("ResolvePendingChange 6 1 2 57 [C:\\My Disks\\lost copy.dsk]"),
                           target.calls[0]);
     }
 
@@ -323,9 +322,9 @@ public:
     {
         Notebook  target;
 
-        Dispatch (IDM_DISK_RESOLVE_CHANGE, "6 0 1 C:\\Disks\\game.dsk|", target);
+        Dispatch (IDM_DISK_RESOLVE_CHANGE, "6 0 1 57 ", target);
 
-        Assert::AreEqual (std::string ("ResolvePendingChange 6 0 1 [C:\\Disks\\game.dsk] []"), target.calls[0]);
+        Assert::AreEqual (std::string ("ResolvePendingChange 6 0 1 57 []"), target.calls[0]);
     }
 
 
@@ -435,7 +434,7 @@ public:
     {
         Notebook  target;
 
-        Dispatch (IDM_DISK_RESOLVE_CHANGE, "six one two C:\\x.dsk|", target);
+        Dispatch (IDM_DISK_RESOLVE_CHANGE, "six one two 57 ", target);
         Dispatch (IDM_DISK_RESOLVE_CHANGE, "6 1 2 C:\\x.dsk", target);
         Dispatch (IDM_DISK_RESOLVE_CHANGE, "", target);
 
@@ -764,10 +763,10 @@ private:
             calls.push_back (std::format ("SetDiskRealSpeed {} {} {} {}", (int) medium, slot, drive, isRealSpeed));
         }
 
-        void     ResolvePendingChange (int slot, int drive, int action, const std::string & questionPath,
+        void     ResolvePendingChange (int slot, int drive, int action, uint64_t questionId,
                                        const std::string & savePath) override
         {
-            calls.push_back (std::format ("ResolvePendingChange {} {} {} [{}] [{}]", slot, drive, action, questionPath, savePath));
+            calls.push_back (std::format ("ResolvePendingChange {} {} {} {} [{}]", slot, drive, action, questionId, savePath));
         }
 
         void     AssessSalvage (int slot, int drive) override { calls.push_back (std::format ("AssessSalvage {} {}", slot, drive)); }

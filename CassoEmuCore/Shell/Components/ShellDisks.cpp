@@ -1271,7 +1271,7 @@ void ShellDisks::InstallChangeReporting()
 
         if (m_isClientLoad && prompt.found == ChangeFound::OnStateLoad)
         {
-            m_shell.m_cpuManager.PostCommand (IDM_DISK_RESOLVE_CHANGE, std::format ("{} {} {} {}|", slot, drive, (int) safe, prompt.imagePath), true);
+            m_shell.m_cpuManager.PostCommand (IDM_DISK_RESOLVE_CHANGE, std::format ("{} {} {} {} ", slot, drive, (int) safe, prompt.questionId), true);
             return true;
         }
 
@@ -1578,12 +1578,11 @@ void ShellDisks::AskAboutChange (const ChangeNotice & notice)
         }
     }
 
-    //  The paths can contain spaces, so they go last, separated by a '|',
-    //  which a Windows path cannot contain. The question's file is included
-    //  so the answer is dropped when another disk is in the drive by then.
+    //  The path can contain spaces, so it goes last. With the question's id,
+    //  the answer is dropped when that question is over by then.
     m_shell.PostCommand (IDM_DISK_RESOLVE_CHANGE,
-                         std::format ("{} {} {} {}|{}", notice.slot, notice.drive,
-                                      (int) chosen, notice.prompt.imagePath, saveTarget));
+                         std::format ("{} {} {} {} {}", notice.slot, notice.drive,
+                                      (int) chosen, notice.prompt.questionId, saveTarget));
 
     return;
 }
@@ -2515,10 +2514,9 @@ void ShellDisks::ReportFloppy35Mount (const FloppyMountReport & report)
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void ShellDisks::ResolvePendingChange (int slot, int drive, int action, const std::string & questionPath,
-                                       const std::string & savePath)
+void ShellDisks::ResolvePendingChange (int slot, int drive, int action, uint64_t questionId, const std::string & savePath)
 {
-    m_shell.m_machine.GetDiskStore().GetChangeActions().ResolvePendingChange (slot, drive, (ChangeAction) action, savePath, questionPath);
+    m_shell.m_machine.GetDiskStore().GetChangeActions().ResolvePendingChange (slot, drive, questionId, (ChangeAction) action, savePath);
 }
 
 

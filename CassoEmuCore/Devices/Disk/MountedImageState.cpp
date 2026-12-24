@@ -18,10 +18,7 @@ void MountedImageState::Mount (const ImageIdentity & identity)
     m_pending        = PendingChange();
     m_mounted        = true;
     m_watching       = false;
-    m_askOutstanding    = false;
-    m_askedAction       = ChangeAction::Ignore;
-    m_askedCause        = SaveFailureCause::ExternalChange;
-    m_ejectWhenAnswered = false;
+    m_question          = BayQuestion();
     m_isOnlyInMemory    = false;
     m_isFileLost        = false;
     m_isFileNewer       = false;
@@ -46,10 +43,7 @@ void MountedImageState::Mount (const ImageIdentity & identity)
 void MountedImageState::ClearQuestion()
 {
     m_pending           = PendingChange();
-    m_askOutstanding    = false;
-    m_askedAction       = ChangeAction::Ignore;
-    m_askedCause        = SaveFailureCause::ExternalChange;
-    m_ejectWhenAnswered = false;
+    m_question          = BayQuestion();
     m_isOnlyInMemory    = false;
     m_isFileLost        = false;
     m_changeFound       = ChangeFound::WhileRunning;
@@ -76,10 +70,7 @@ void MountedImageState::Eject()
     m_pending        = PendingChange();
     m_mounted        = false;
     m_watching       = false;
-    m_askOutstanding    = false;
-    m_askedAction       = ChangeAction::Ignore;
-    m_askedCause        = SaveFailureCause::ExternalChange;
-    m_ejectWhenAnswered = false;
+    m_question          = BayQuestion();
     m_isOnlyInMemory    = false;
     m_isFileLost        = false;
     m_isFileNewer       = false;

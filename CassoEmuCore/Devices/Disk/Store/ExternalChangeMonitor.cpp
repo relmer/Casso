@@ -6,6 +6,7 @@
 #include "Devices/Disk/IDiskIoQueue.h"
 #include "Devices/Disk/PreservedCopy.h"
 #include "Devices/Disk/Store/BayFileAccess.h"
+#include "Devices/Disk/Store/BayQuestionPoster.h"
 #include "Devices/Disk/Store/DiskBayTable.h"
 #include "Devices/Disk/Store/DiskFlusher.h"
 #include "Devices/Disk/Store/DiskSourceFormat.h"
@@ -431,7 +432,7 @@ void ExternalChangeMonitor::FinishChangedFile (DiskBay & entry, const ReloadJob 
 
     if (ExternalChangePolicy::NeedsAnAnswer (action))
     {
-        AskAboutChange (slot, drive, entry, action, job.freeName);
+        AskAboutChange (entry, action, job.freeName);
         return;
     }
 
@@ -511,7 +512,7 @@ bool ExternalChangeMonitor::IsReloadDue (DiskBay & entry, ExternalChangeIntent &
         outFromExplorer = entry.sharedState.GetPending().fromCassoExplorer;
     }
 
-    isDue = settled && !entry.sharedState.IsAskOutstanding();
+    isDue = settled && !entry.sharedState.GetQuestion().IsOpen();
 
     return isDue;
 }
@@ -691,15 +692,7 @@ void ExternalChangeMonitor::ReportFailedConflictCopy (DiskBay & entry, HRESULT h
         m_hooks.decisionSink (entry.path, ChangeAction::Conflict, false, savePath);
     }
 
-    if (m_hooks.askSink && !entry.sharedState.IsAskOutstanding())
-    {
-        entry.sharedState.SetAskedAction (ChangeAction::Conflict);
-
-        entry.sharedState.SetAskOutstanding (
-            m_hooks.askSink (entry.slot, entry.drive,
-                       ChangePrompt::ComposeSaveFailure (entry.path, entry.drive, savePath, hr,
-                                                         SaveFailureCause::ExternalChange)));
-    }
+    (void) m_questions.TryAskWhereToSave (entry, savePath, hr, SaveFailureCause::ExternalChange, false);
 }
 
 
@@ -729,40 +722,32 @@ void ExternalChangeMonitor::ReportFailedConflictCopy (DiskBay & entry, HRESULT h
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void ExternalChangeMonitor::AskAboutChange (int slot, int drive, DiskBay & entry, ChangeAction action, const string & freeName)
+void ExternalChangeMonitor::AskAboutChange (DiskBay & entry, ChangeAction action, const string & freeName)
 {
-    string  reserved;
+    bool  isLost = ExternalChangePolicy::IsFileLost (action);
+    bool  isUp   = false;
 
 
 
-    if (!m_hooks.askSink || entry.sharedState.IsAskOutstanding())
+    if (!m_questions.CanAsk (entry))
     {
         return;
     }
 
-    entry.sharedState.SetAskedAction (action);
-
-    reserved = entry.sharedState.GetPreservedPath();
-
-    if (reserved.empty())
+    if (entry.sharedState.GetPreservedPath().empty())
     {
-        reserved = freeName;
-        entry.sharedState.SetPreservedPath (reserved);
+        entry.sharedState.SetPreservedPath (freeName);
     }
 
-    entry.sharedState.SetAskOutstanding (
-        m_hooks.askSink (slot, drive,
-                   ChangePrompt::Compose (entry.path, drive, action,
-                                          reserved,
-                                          entry.sharedState.IsPreservedWritten(),
-                                          entry.sharedState.GetChangeFound())));
+    isUp = isLost ? m_questions.TryAskLostFile (entry, action, entry.sharedState.IsPreservedWritten())
+                  : m_questions.TryAskVersion  (entry);
 
-    if (entry.sharedState.IsAskOutstanding())
+    if (isUp)
     {
         entry.sharedState.SetCopyUnreported (false);
     }
 
-    if (entry.sharedState.IsAskOutstanding() && ExternalChangePolicy::IsFileLost (action))
+    if (isUp && isLost)
     {
         entry.sharedState.SetOnlyInMemory (true);
         entry.sharedState.SetFileLost     (true);

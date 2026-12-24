@@ -116,7 +116,7 @@ public:
     virtual void     SetDiskRealSpeed         (FloppyMedium medium, int slot, int drive,
                                                bool isRealSpeed)                     = 0;
     virtual void     ResolvePendingChange     (int slot, int drive, int action,
-                                               const std::string & questionPath,
+                                               uint64_t questionId,
                                                const std::string & savePath)        = 0;
 
     //  Salvage of a damaged disk: assess the drive and offer the copy, then

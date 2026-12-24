@@ -103,8 +103,7 @@ public:
     void     EjectDisk               (int drive) override;
     HRESULT  ToggleImageWriteProtect (int slot, int drive) override;
     void     SetDiskRealSpeed        (FloppyMedium medium, int slot, int drive, bool isRealSpeed) override;
-    void     ResolvePendingChange    (int slot, int drive, int action, const std::string & questionPath,
-                                      const std::string & savePath) override;
+    void     ResolvePendingChange    (int slot, int drive, int action, uint64_t questionId, const std::string & savePath) override;
     void     AssessSalvage           (int slot, int drive) override;
     void     WriteSalvagedCopy       (int slot, int drive, uint64_t mediaId, const std::string & path) override;
     void     PostSalvageDone         (int slot, int drive, const std::string & path, HRESULT hrCopy, const DenibblizeReport & report);

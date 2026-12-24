@@ -410,7 +410,7 @@ private:
             { L"SetAskSink",                [&store] { store.SetAskSink ([] (int, int, const ChangePrompt &) { return false; }); } },
             { L"SetRescueSink",             [&store] { store.SetRescueSink ([] (const std::string &, std::string &) { return false; }); } },
             { L"ApplyPendingReload",        [&store] { store.GetChangeMonitor().ApplyPendingReload(); } },
-            { L"ResolvePendingChange",      [&store] { store.GetChangeActions().ResolvePendingChange (s_kOwnedSlot, s_kOwnedDrive, ChangeAction::Ignore); } },
+            { L"ResolvePendingChange",      [&store] { store.GetChangeActions().ResolvePendingChange (s_kOwnedSlot, s_kOwnedDrive, 0, ChangeAction::Ignore); } },
             { L"Flush",                     [&store] { (void) store.GetFlusher().Flush (s_kOwnedSlot, s_kOwnedDrive); } },
             { L"FlushAll",                  [&store] { (void) store.GetFlusher().FlushAll(); } },
             { L"FlushAllUnlessHeld",        [&store] { (void) store.GetFlusher().FlushAllUnlessHeld(); } },

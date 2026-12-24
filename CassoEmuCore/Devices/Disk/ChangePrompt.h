@@ -181,6 +181,9 @@ struct ChangePrompt
     //  For a question about a changed or lost file: when the change was found.
     ChangeFound                found = ChangeFound::WhileRunning;
 
+    //  For a question: its BayQuestion's id, which its answer is returned with.
+    uint64_t                   questionId = 0;
+
     //  Whether there is anything to show at all. An action that needs no answer
     //  composes an empty prompt rather than a blank dialog.
     bool  IsAsked () const { return !answers.empty(); }

@@ -3,6 +3,7 @@
 #include "../EhmTestHelper.h"
 #include "Devices/Disk/DiskIoQueue.h"
 #include "Devices/Disk/Store/BayFileAccess.h"
+#include "Devices/Disk/Store/BayQuestionPoster.h"
 #include "Devices/Disk/Store/DiskBayTable.h"
 #include "Devices/Disk/Store/DiskFlusher.h"
 #include "Devices/Disk/Store/DiskStoreHooks.h"
@@ -32,9 +33,10 @@ TEST_CLASS (ExternalChangeActionsTests)
 {
 public:
 
-    static constexpr int           kSlot      = 6;
-    static constexpr int           kDrive     = 0;
-    static constexpr const char *  kImagePath = "C:\\disks\\Work.dsk";
+    static constexpr int           kSlot       = 6;
+    static constexpr int           kDrive      = 0;
+    static constexpr uint64_t      kQuestionId = 41;
+    static constexpr const char *  kImagePath  = "C:\\disks\\Work.dsk";
 
 
 
@@ -84,8 +86,9 @@ public:
         DiskBayTable                      bays;
         BayFileAccess                     files   { hooks };
         FakeStore                         store;
-        DiskFlusher                       flusher { bays, hooks, files, store };
-        ExternalChangeActions             actions { bays, hooks, files, flusher, store, store, store };
+        BayQuestionPoster                 poster    { bays, hooks };
+        DiskFlusher                       flusher { bays, hooks, files, poster, store };
+        ExternalChangeActions             actions { bays, hooks, files, flusher, poster, store, store, store };
         FakeDiskFileIo                    fileIo;
         InlineDiskIoQueue                 ioQueue;
         std::map<string, vector<Byte>>    written;
@@ -208,12 +211,30 @@ public:
 
 
         rig.Mount();
-        rig.actions.ResolvePendingChange (kSlot, kDrive, ChangeAction::Discard);
+        rig.actions.ResolvePendingChange (kSlot, kDrive, kQuestionId, ChangeAction::Discard);
 
         Assert::AreEqual (0, rig.store.ejects);
         Assert::AreEqual (0, rig.store.lostEjects);
         Assert::AreEqual (0, rig.store.reloads);
     }
+
+
+    TEST_METHOD (Resolve_WithTheIdOfAnEarlierQuestion_DoesNothing)
+    {
+        Rig        rig;
+        DiskBay  & bay = rig.Mount();
+
+
+
+        bay.sharedState.GetQuestion() = BayQuestion { kQuestionId + 1, QuestionKind::LostFile, ChangeAction::Deleted };
+
+        rig.actions.ResolvePendingChange (kSlot, kDrive, kQuestionId, ChangeAction::Discard);
+
+        Assert::AreEqual (0, rig.store.lostEjects);
+        Assert::IsTrue (bay.sharedState.GetQuestion().IsOpen());
+    }
+
+
 
 
     TEST_METHOD (Resolve_DiscardForALostFile_EjectsWithoutFlushing)
@@ -223,14 +244,13 @@ public:
 
 
 
-        bay.sharedState.SetAskOutstanding (true);
-        bay.sharedState.SetAskedAction (ChangeAction::Deleted);
+        bay.sharedState.GetQuestion() = BayQuestion { kQuestionId, QuestionKind::LostFile, ChangeAction::Deleted };
 
-        rig.actions.ResolvePendingChange (kSlot, kDrive, ChangeAction::Discard);
+        rig.actions.ResolvePendingChange (kSlot, kDrive, kQuestionId, ChangeAction::Discard);
 
         Assert::AreEqual (1, rig.store.lostEjects);
         Assert::AreEqual (0, rig.store.ejects);
-        Assert::IsFalse (bay.sharedState.IsAskOutstanding());
+        Assert::IsFalse (bay.sharedState.GetQuestion().IsOpen());
     }
 
 
@@ -241,10 +261,9 @@ public:
 
 
 
-        bay.sharedState.SetAskOutstanding (true);
-        bay.sharedState.SetAskedAction (ChangeAction::Deleted);
+        bay.sharedState.GetQuestion() = BayQuestion { kQuestionId, QuestionKind::LostFile, ChangeAction::Deleted };
 
-        rig.actions.ResolvePendingChange (kSlot, kDrive, ChangeAction::PreserveCopy, "C:\\saved\\Work.dsk");
+        rig.actions.ResolvePendingChange (kSlot, kDrive, kQuestionId, ChangeAction::PreserveCopy, "C:\\saved\\Work.dsk");
 
         Assert::AreEqual ((size_t) 1, rig.written.count ("C:\\saved\\Work.dsk"));
         Assert::AreEqual ((size_t) 1, rig.store.repointed.size());
@@ -261,14 +280,12 @@ public:
 
 
         bay.image->WriteBit (0, 0, static_cast<uint8_t> (bay.image->ReadBit (0, 0) ^ 1));
-        bay.sharedState.SetAskOutstanding (true);
-        bay.sharedState.SetAskedAction (ChangeAction::Conflict);
-        bay.sharedState.SetEjectWhenAnswered (true);
+        bay.sharedState.GetQuestion() = BayQuestion { kQuestionId, QuestionKind::SaveFailure, ChangeAction::Ignore, SaveFailureCause::Ejecting, true };
 
-        rig.actions.ResolvePendingChange (kSlot, kDrive, ChangeAction::Discard);
+        rig.actions.ResolvePendingChange (kSlot, kDrive, kQuestionId, ChangeAction::Discard);
 
         Assert::AreEqual (1, rig.store.ejects);
         Assert::IsFalse (bay.image->IsDirty(), L"the discarded writes go with the disk");
-        Assert::IsFalse (bay.sharedState.IsEjectWhenAnswered());
+        Assert::IsFalse (bay.sharedState.GetQuestion().isEjecting);
     }
 };

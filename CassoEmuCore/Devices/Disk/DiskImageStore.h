@@ -11,6 +11,7 @@
 #include "Devices/Disk/MountDiagnosis.h"
 #include "Devices/Disk/MountedImageState.h"
 #include "Devices/Disk/Store/BayFileAccess.h"
+#include "Devices/Disk/Store/BayQuestionPoster.h"
 #include "Devices/Disk/Store/BayWatchRegistry.h"
 #include "Devices/Disk/Store/DiskBayTable.h"
 #include "Devices/Disk/Store/DiskFlusher.h"
@@ -294,9 +295,10 @@ private:
     ClientWorkQueue             m_clientWork     { m_inlineQueue };
     BayFileAccess               m_files          { m_hooks };
     DiskSalvager                m_salvager       { m_bays, m_hooks, m_files };
-    DiskFlusher                 m_flusher        { m_bays, m_hooks, m_files, *this };
-    ExternalChangeActions       m_changeActions  { m_bays, m_hooks, m_files, m_flusher, *this, *this, *this };
-    ExternalChangeMonitor       m_changeMonitor  { m_bays, m_hooks, m_files, m_flusher, m_changeActions, *this };
+    BayQuestionPoster           m_questions      { m_bays, m_hooks };
+    DiskFlusher                 m_flusher        { m_bays, m_hooks, m_files, m_questions, *this };
+    ExternalChangeActions       m_changeActions  { m_bays, m_hooks, m_files, m_flusher, m_questions, *this, *this, *this };
+    ExternalChangeMonitor       m_changeMonitor  { m_bays, m_hooks, m_files, m_flusher, m_questions, m_changeActions, *this };
     BayWatchRegistry            m_watches        { m_bays, m_hooks, m_changeMonitor };
     RetainedMedia               m_media          { m_bays, m_watches, *this };
     DiskMounter                 m_mounter        { m_bays, m_hooks, m_files, m_flusher, m_salvager, m_watches, m_media, m_changeMonitor, *this, *this };

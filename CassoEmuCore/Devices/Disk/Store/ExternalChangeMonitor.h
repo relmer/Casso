@@ -8,6 +8,7 @@
 #include "Devices/Disk/Store/DiskStoreInterfaces.h"
 
 class  BayFileAccess;
+class  BayQuestionPoster;
 class  DiskBayTable;
 class  DiskFlusher;
 class  IDiskFileIo;
@@ -36,12 +37,14 @@ public:
                            const DiskStoreHooks  & hooks,
                            const BayFileAccess   & files,
                            DiskFlusher           & flusher,
+                           BayQuestionPoster     & questions,
                            IChangeActions        & actions,
                            IDriveBlock           & driveBlock) :
         m_bays       (bays),
         m_hooks      (hooks),
         m_files      (files),
         m_flusher    (flusher),
+        m_questions  (questions),
         m_actions    (actions),
         m_driveBlock (driveBlock)
     {
@@ -115,7 +118,7 @@ private:
     void         FinishConflictCopy           (ReloadJob & job, HRESULT hr, const string & savePath);
     void         ReportFailedConflictCopy     (DiskBay & entry, HRESULT hr, const string & savePath);
     void         FinishChangedFile            (DiskBay & entry, const ReloadJob & job, ChangeAction action, bool isPreserved, const string & savePath);
-    void         AskAboutChange               (int slot, int drive, DiskBay & entry, ChangeAction action, const string & freeName);
+    void         AskAboutChange               (DiskBay & entry, ChangeAction action, const string & freeName);
 
     //  The policy's action for the file read, with or without unsaved guest
     //  writes.
@@ -127,6 +130,7 @@ private:
     const DiskStoreHooks                 & m_hooks;
     const BayFileAccess                  & m_files;
     DiskFlusher                          & m_flusher;
+    BayQuestionPoster                    & m_questions;
     IChangeActions                       & m_actions;
     IDriveBlock                          & m_driveBlock;
 

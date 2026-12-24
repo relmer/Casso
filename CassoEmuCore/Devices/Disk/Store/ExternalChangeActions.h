@@ -2,11 +2,12 @@
 
 #include "Pch.h"
 
-#include "Devices/Disk/ChangePrompt.h"
+#include "Devices/Disk/BayQuestion.h"
 #include "Devices/Disk/ExternalChangePolicy.h"
 #include "Devices/Disk/Store/DiskStoreInterfaces.h"
 
 class  BayFileAccess;
+class  BayQuestionPoster;
 class  DiskBayTable;
 class  DiskFlusher;
 struct DiskBay;
@@ -33,6 +34,7 @@ public:
                            const DiskStoreHooks & hooks,
                            const BayFileAccess  & files,
                            DiskFlusher          & flusher,
+                           BayQuestionPoster    & questions,
                            IBayRepoint          & repoint,
                            IBayLifecycle        & lifecycle,
                            IDriveBlock          & driveBlock) :
@@ -40,20 +42,19 @@ public:
         m_hooks      (hooks),
         m_files      (files),
         m_flusher    (flusher),
+        m_questions  (questions),
         m_repoint    (repoint),
         m_lifecycle  (lifecycle),
         m_driveBlock (driveBlock)
     {
     }
 
-    //  Applies the user's answer to a prompt, on the thread with the store's
-    //  token. `savePath` applies only to an answer of PreserveCopy.
-    //  `questionPath` is the question's file: an answer is dropped when the
-    //  bay is on another file by then, since that disk's question is a
-    //  different one. Empty applies the answer to the bay's question.
-    void  ResolvePendingChange (int slot, int drive, ChangeAction chosen,
-                                const string & savePath     = string(),
-                                const string & questionPath = string());
+    //  Applies the user's answer to a question, on the thread with the store's
+    //  token. `questionId` is the question's id: the answer is dropped when
+    //  that question isn't the one the bay has open. `savePath` applies only to
+    //  an answer of PreserveCopy.
+    void  ResolvePendingChange (int slot, int drive, uint64_t questionId, ChangeAction chosen,
+                                const string & savePath = string());
 
     //  `author` is passed in, because by this point the bay's pending record
     //  can be for a later write.
@@ -98,11 +99,11 @@ private:
     //  written, and to a question about a file that is gone; and their steps
     //  after the file work: the read an answer is about, the conflict answer
     //  after its copy, and the lost file's copy.
-    void  ResolveConflictAnswer (int slot, int drive, Entry & entry, ChangeAction chosen, const string & savePath);
-    void  ResolveLostFileAnswer (int slot, int drive, Entry & entry, ChangeAction chosen, const string & savePath);
+    void  ResolveConflictAnswer (int slot, int drive, Entry & entry, const BayQuestion & question, ChangeAction chosen, const string & savePath);
+    void  ResolveLostFileAnswer (int slot, int drive, Entry & entry, const BayQuestion & question, ChangeAction chosen, const string & savePath);
     void  ReadForAnswer         (Entry & entry, ChangeAction chosen);
-    void  FinishConflictAnswer  (int slot, int drive, Entry & entry, bool finishEject, HRESULT hr, const string & written);
-    void  SaveLostFileCopy      (int slot, int drive, Entry & entry, ChangeAction asked, const string & savePath);
+    void  FinishConflictAnswer  (int slot, int drive, Entry & entry, const BayQuestion & question, HRESULT hr, const string & written);
+    void  SaveLostFileCopy      (int slot, int drive, Entry & entry, ChangeAction loss, const string & savePath);
 
     //  Whether an answer replaces the disk in the drive with the changed file.
     static bool  IsInsert       (ChangeAction chosen);
@@ -120,13 +121,14 @@ private:
     void  WriteKeptCopy         (int slot, int drive, Entry & entry, const string & path, const ActionResult & result);
     void  FinishKeep            (int slot, int drive, uint64_t imageId, ActionResult result, HRESULT hr,
                                  const string & path, const ImageIdentity & identity);
-    void  PutQuestion           (Entry & entry, const ChangePrompt & prompt);
+    void  AskAboutLostFile      (Entry & entry, ChangeAction loss, bool isCopyCurrent);
     void  FinishAction          (int slot, int drive, Entry & entry, ActionResult result);
 
     DiskBayTable          & m_bays;
     const DiskStoreHooks  & m_hooks;
     const BayFileAccess   & m_files;
     DiskFlusher           & m_flusher;
+    BayQuestionPoster     & m_questions;
     IBayRepoint           & m_repoint;
     IBayLifecycle         & m_lifecycle;
     IDriveBlock           & m_driveBlock;

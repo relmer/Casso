@@ -3,6 +3,7 @@
 #include "Pch.h"
 #include "ImageIdentity.h"
 #include "ExternalChangePolicy.h"
+#include "BayQuestion.h"
 #include "ChangePrompt.h"
 #include "OnlyInMemoryText.h"
 
@@ -106,30 +107,10 @@ public:
     //  The change has been dealt with.
     void  ClearPending ();
 
-    //  Whether a question has been put to the user and not yet answered.
-    //
-    //  WITHOUT IT THE QUESTION WOULD BE ASKED AGAIN EVERY IDLE TICK. Asking
-    //  runs on the thread that owns disk writes and answering happens on the
-    //  one that owns the screen, so the change necessarily stays pending while
-    //  the user reads it -- and a pending change is exactly what the pick-up
-    //  path looks for.
-    bool  IsAskOutstanding  () const          { return m_askOutstanding; }
-    void  SetAskOutstanding (bool outstanding) { m_askOutstanding = outstanding; }
-
-    //  Which question was put to the user, so the answer can be read in the
-    //  terms it was asked in.
-    //
-    //  "SAVE A COPY" MEANS DIFFERENT THINGS IN DIFFERENT QUESTIONS. Answering
-    //  it about a file that has gone saves the disk and empties the drive;
-    //  there is no other question where it would do that, and an answer read
-    //  without knowing what was asked is how the wrong one gets carried out.
-    ChangeAction  GetAskedAction () const           { return m_askedAction; }
-    void          SetAskedAction (ChangeAction action) { m_askedAction = action; }
-
-    //  For a Conflict question, why the save failed, so a second question
-    //  after a failed answer is put in the same terms.
-    SaveFailureCause  GetAskedCause () const                 { return m_askedCause; }
-    void              SetAskedCause (SaveFailureCause cause) { m_askedCause = cause; }
+    //  The question to the user about this disk, or a closed one. BayQuestionPoster
+    //  opens it. While it is open the change is pending, and nothing acts on it.
+    BayQuestion        &  GetQuestion ()       { return m_question; }
+    const BayQuestion  &  GetQuestion () const { return m_question; }
 
     //  The name the guest's version goes under, and whether it is there yet.
     //
@@ -161,17 +142,6 @@ public:
     //  report's text.
     void        SetCopyUnreported (bool unreported, MemoryOnly memory) { m_isCopyUnreported = unreported; m_copyMemory = memory; }
     MemoryOnly  GetCopyMemory     () const                             { return m_copyMemory; }
-
-    //  Whether the question standing over this bay was raised by an eject
-    //  that has not happened yet.
-    //
-    //  THE EJECT WAITS FOR THE ANSWER RATHER THAN GOING AHEAD WITHOUT ONE. A
-    //  bay whose rescue copy cannot be written has its disk only in memory,
-    //  and emptying it is what destroys that disk -- so the one moment the
-    //  user must be asked is the moment it was about to happen anyway. The
-    //  answer finishes the eject, whichever answer it is.
-    bool  IsEjectWhenAnswered  () const        { return m_ejectWhenAnswered; }
-    void  SetEjectWhenAnswered (bool ejecting)  { m_ejectWhenAnswered = ejecting; }
 
     //  Whether the disk's file is gone, or has another program's version the
     //  user did not choose, so the disk is only in memory although the guest
@@ -249,13 +219,10 @@ private:
     PendingChange     m_pending;
     bool              m_mounted           = false;
     bool              m_watching          = false;
-    bool              m_askOutstanding    = false;
-    ChangeAction      m_askedAction       = ChangeAction::Ignore;
-    SaveFailureCause  m_askedCause        = SaveFailureCause::ExternalChange;
+    BayQuestion       m_question;
     std::string       m_preservedPath;
     bool              m_preservedWritten  = false;
     bool              m_isCopyUnreported  = false;
-    bool              m_ejectWhenAnswered = false;
     bool              m_isOnlyInMemory    = false;
     bool              m_isFileLost        = false;
     bool              m_isFileNewer       = false;

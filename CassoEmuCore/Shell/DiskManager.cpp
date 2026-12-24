@@ -1139,7 +1139,7 @@ void DiskManager::RemountDisks()
         {
             std::string                path    = m_diskStore.GetSourcePath  (slot, drive);
             const MountedImageState  * state   = m_diskStore.GetSharedState (slot, drive);
-            bool                       isAsked = state != nullptr && state->IsAskOutstanding();
+            bool                       isAsked = state != nullptr && state->GetQuestion().IsOpen();
 
 
 

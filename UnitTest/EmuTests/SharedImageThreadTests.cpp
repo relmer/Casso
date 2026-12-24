@@ -87,7 +87,7 @@ public:
             { L"keep, eject",                  kDsk, { ChangeFile, Settle, Write, Keep, Eject },                 kEmpty,   1 },
             { L"file gone, discard",           kDsk, { DeleteFile, Settle, Write, Discard },                     kEmpty,   1 },
             { L"an answer to an earlier question",
-              kDsk, { ChangeFile, Settle, Eject, InsertSame, ChangeFile, Settle, Write, LateInsert },            kGuest,   2, RowMark::EarlierQuestion },
+              kDsk, { ChangeFile, Settle, Eject, InsertSame, ChangeFile, Settle, Write, LateInsert },            kGuest,   2 },
         }, true);
     }
 

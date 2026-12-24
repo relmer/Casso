@@ -217,7 +217,7 @@ void SharedImageRig::Answer (
 {
     Assert::IsFalse (questions.empty(), L"there is a question to answer");
 
-    store.GetChangeActions().ResolvePendingChange (kSlot, kDrive, action, savePath, questions.back().imagePath);
+    store.GetChangeActions().ResolvePendingChange (kSlot, kDrive, questions.back().questionId, action, savePath);
 }
 
 

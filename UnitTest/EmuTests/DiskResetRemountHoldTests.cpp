@@ -1,5 +1,6 @@
 #include "Pch.h"
 
+#include "OpenQuestionAnswer.h"
 #include "EmuTests/TestMachine.h"
 #include "HResultAssert.h"
 #include "Config/DiskSettings.h"
@@ -684,7 +685,7 @@ public:
             manager.EjectDisk (s_kRemountSlot, s_kRemountDrive);
             whileAsked = ReadRememberedPath (*shell);
 
-            store.GetChangeActions().ResolvePendingChange (6, s_kRemountDrive, ChangeAction::Discard, "");
+            OpenQuestionAnswer::Give (store, 6, s_kRemountDrive, ChangeAction::Discard, "");
             afterAnswer = ReadRememberedPath (*shell);
 
             store.SetBayChangeSink (nullptr);
@@ -931,7 +932,7 @@ public:
         AssertSucceeded (store.Mount (6, 0, "asked.nib"),  L"Mount");
         AssertSucceeded (store.Mount (6, 1, "second.nib"), L"Mount");
 
-        store.GetSharedState (6, 0)->SetAskOutstanding (true);
+        store.GetSharedState (6, 0)->GetQuestion().id = 1;
         reads = 0;
 
         {
@@ -943,7 +944,7 @@ public:
         }
 
         Assert::AreEqual ((size_t) 1, reads);
-        Assert::IsTrue   (store.GetSharedState (6, 0)->IsAskOutstanding());
+        Assert::IsTrue   (store.GetSharedState (6, 0)->GetQuestion().IsOpen());
     }
 
 

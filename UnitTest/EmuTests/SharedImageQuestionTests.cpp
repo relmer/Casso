@@ -1,5 +1,6 @@
 #include "Pch.h"
 
+#include "OpenQuestionAnswer.h"
 #include "../EhmTestHelper.h"
 #include "Devices/Disk/DiskImage.h"
 #include "Devices/Disk/DiskImageStore.h"
@@ -64,7 +65,7 @@ public:
                           L"putting the question reserves a name, it does not write a file");
 
         //  "Insert the modified <file>."
-        rig.store.GetChangeActions().ResolvePendingChange (kSlot, kDrive, ChangeAction::ReloadInPlace);
+        OpenQuestionAnswer::Give (rig.store, kSlot, kDrive, ChangeAction::ReloadInPlace);
 
         Assert::AreEqual ((size_t) 1, rig.reports.size());
         Assert::AreEqual ((size_t) 0, rig.PreservedPaths().size(),
@@ -105,7 +106,7 @@ public:
         rig.store.GetChangeMonitor().NoteExternalChange (kImagePath, ExternalChangeIntent::ReloadInPlace);
 
         //  "Insert the modified <file>."
-        rig.store.GetChangeActions().ResolvePendingChange (kSlot, kDrive, ChangeAction::ReloadInPlace);
+        OpenQuestionAnswer::Give (rig.store, kSlot, kDrive, ChangeAction::ReloadInPlace);
 
         Assert::AreEqual ((size_t) 1, rig.reports.size());
         Assert::IsTrue (rig.reports[0].message.find (L"CassoCli") == std::wstring::npos,
@@ -138,7 +139,7 @@ public:
                           L"which reserves a name without writing anything to it");
 
         //  "Leave it alone."
-        rig.store.GetChangeActions().ResolvePendingChange (kSlot, kDrive, ChangeAction::Ignore);
+        OpenQuestionAnswer::Give (rig.store, kSlot, kDrive, ChangeAction::Ignore);
 
         Assert::AreEqual ((size_t) 0, rig.PreservedPaths().size(),
                           L"and dismissing it writes nothing either");
@@ -198,7 +199,7 @@ public:
                           L"and nothing reached the disk under the name it tried");
 
         //  "Leave it alone" rather than "Save as...".
-        rig.store.GetChangeActions().ResolvePendingChange (kSlot, kDrive, ChangeAction::Ignore);
+        OpenQuestionAnswer::Give (rig.store, kSlot, kDrive, ChangeAction::Ignore);
 
         //  An hour later the conflict is real again, and this time it can write.
         rig.wallClock     += 3600;
@@ -246,7 +247,7 @@ public:
 
         Assert::AreEqual ((size_t) 1, rig.questions.size(),
                           L"the sink was called");
-        Assert::IsFalse (rig.store.GetSharedState (kSlot, kDrive)->IsAskOutstanding(),
+        Assert::IsFalse (rig.store.GetSharedState (kSlot, kDrive)->GetQuestion().IsOpen(),
                          L"but nothing is waiting on an answer nobody can give");
 
         //  So the next change is acted on rather than swallowed.
@@ -289,7 +290,7 @@ public:
         rig.WriteImage (kImagePath, 0x11);
         AssertSucceeded (rig.store.Mount (kSlot, kDrive, kImagePath));
 
-        rig.store.GetChangeActions().ResolvePendingChange (kSlot, kDrive, ChangeAction::KeepHeld, "");
+        OpenQuestionAnswer::Give (rig.store, kSlot, kDrive, ChangeAction::KeepHeld, "");
 
         Assert::AreEqual ((size_t) 0, rig.reports.size(),
                           L"nothing is reported about a disk that is gone");
@@ -344,7 +345,7 @@ public:
             reference.WriteImage (kImagePath, 0x33);
             AssertSucceeded (reference.store.Mount (kSlot, kDrive, kImagePath));
 
-            rig.store.GetChangeActions().ResolvePendingChange (kSlot, kDrive, ChangeAction::ReloadInPlace, "");
+            OpenQuestionAnswer::Give (rig.store, kSlot, kDrive, ChangeAction::ReloadInPlace, "");
 
             Assert::AreEqual ((int) SharedImageRig::FirstTrackByte (reference.store),
                               (int) SharedImageRig::FirstTrackByte (rig.store),
@@ -368,7 +369,7 @@ public:
 
         Assert::AreEqual ((size_t) 1, rig.questions.size());
 
-        rig.store.GetChangeActions().ResolvePendingChange (kSlot, kDrive, ChangeAction::ReloadInPlace);
+        OpenQuestionAnswer::Give (rig.store, kSlot, kDrive, ChangeAction::ReloadInPlace);
 
         Assert::IsFalse (rig.store.GetSharedState (kSlot, kDrive)->GetPending().seen);
         Assert::IsTrue (rig.store.GetSharedState (kSlot, kDrive)->GetIdentity()
@@ -397,7 +398,7 @@ public:
         rig.WriteImage (kImagePath, 0x22);
         rig.FireAndSettle (kImagePath);
 
-        rig.store.GetChangeActions().ResolvePendingChange (kSlot, kDrive, ChangeAction::KeepHeld);
+        OpenQuestionAnswer::Give (rig.store, kSlot, kDrive, ChangeAction::KeepHeld);
 
         Assert::AreEqual ((size_t) 1, rig.PreservedPaths().size(),
                           L"keeping wrote the kept version to a file of its own");
@@ -436,7 +437,7 @@ public:
         rig.WriteImage (kImagePath, 0x22);
         rig.FireAndSettle (kImagePath);
 
-        rig.store.GetChangeActions().ResolvePendingChange (kSlot, kDrive, ChangeAction::KeepHeld);
+        OpenQuestionAnswer::Give (rig.store, kSlot, kDrive, ChangeAction::KeepHeld);
 
         //  The user saw both and chose the one in memory. Without recording
         //  the file as seen, the re-check before every commit would refuse
@@ -467,7 +468,7 @@ public:
                         L"a user whose file was deleted needs to be told it is gone");
 
         //  Present, but not this disk any more.
-        rig.store.GetChangeActions().ResolvePendingChange (kSlot, kDrive, ChangeAction::Discard);
+        OpenQuestionAnswer::Give (rig.store, kSlot, kDrive, ChangeAction::Discard);
 
         rig.WriteImage (kImagePath, 0x11);
         AssertSucceeded (rig.store.Mount (kSlot, kDrive, kImagePath));
@@ -509,7 +510,7 @@ public:
 
         Assert::AreEqual ((size_t) 1, rig.questions.size());
 
-        rig.store.GetChangeActions().ResolvePendingChange (kSlot, kDrive, ChangeAction::PreserveCopy, chosen);
+        OpenQuestionAnswer::Give (rig.store, kSlot, kDrive, ChangeAction::PreserveCopy, chosen);
 
         Assert::IsTrue (rig.files.count (chosen) == 1,
                         L"what the emulator held may be the only copy left");
@@ -548,7 +549,7 @@ public:
         rig.files.erase (kImagePath);
         rig.Stamp (kImagePath);
 
-        rig.store.GetChangeActions().ResolvePendingChange (kSlot, kDrive, ChangeAction::ReloadInPlace);
+        OpenQuestionAnswer::Give (rig.store, kSlot, kDrive, ChangeAction::ReloadInPlace);
 
         Assert::AreEqual ((size_t) 2, rig.questions.size(),
                           L"asked again, about the file that has gone");
@@ -575,7 +576,7 @@ public:
         rig.Stamp (kImagePath);
         rig.FireAndSettle (kImagePath);
 
-        rig.store.GetChangeActions().ResolvePendingChange (kSlot, kDrive, ChangeAction::Discard);
+        OpenQuestionAnswer::Give (rig.store, kSlot, kDrive, ChangeAction::Discard);
 
         Assert::IsFalse (rig.store.IsMounted (kSlot, kDrive));
         Assert::AreEqual ((size_t) 0, rig.PreservedPaths().size(),
@@ -600,7 +601,7 @@ public:
 
         rig.refusePreserve = true;
 
-        rig.store.GetChangeActions().ResolvePendingChange (kSlot, kDrive, ChangeAction::PreserveCopy, chosen);
+        OpenQuestionAnswer::Give (rig.store, kSlot, kDrive, ChangeAction::PreserveCopy, chosen);
 
         //  A save the user asked for and did not get must not be followed by
         //  emptying the drive it was the only copy in.

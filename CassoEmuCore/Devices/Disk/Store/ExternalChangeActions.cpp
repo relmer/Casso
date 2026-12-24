@@ -5,6 +5,7 @@
 #include "Devices/Disk/ExternalChangePolicy.h"
 #include "Devices/Disk/IDiskIoQueue.h"
 #include "Devices/Disk/Store/BayFileAccess.h"
+#include "Devices/Disk/Store/BayQuestionPoster.h"
 #include "Devices/Disk/Store/DiskBayTable.h"
 #include "Devices/Disk/Store/DiskFileOps.h"
 #include "Devices/Disk/Store/DiskFlusher.h"
@@ -32,8 +33,7 @@
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void ExternalChangeActions::ResolvePendingChange (int slot, int drive, ChangeAction chosen,
-                                          const string & savePath, const string & questionPath)
+void ExternalChangeActions::ResolvePendingChange (int slot, int drive, uint64_t questionId, ChangeAction chosen, const string & savePath)
 {
     ASSERT_THREAD_OWNERSHIP (m_bays.GetOwnership());
 
@@ -43,58 +43,48 @@ void ExternalChangeActions::ResolvePendingChange (int slot, int drive, ChangeAct
     }
 
     {
-        Entry     & entry   = m_bays.GetBay (slot, drive);
-        uint64_t    imageId = (entry.image != nullptr) ? entry.image->GetImageId() : 0;
+        Entry        & entry    = m_bays.GetBay (slot, drive);
+        uint64_t       imageId  = (entry.image != nullptr) ? entry.image->GetImageId() : 0;
+        BayQuestion    question = entry.sharedState.GetQuestion();
 
-        //  AN ANSWER TO A QUESTION NOBODY IS ASKING ANY MORE IS DROPPED. Mount
-        //  and eject both clear this flag, so a disk that left the drive while
-        //  the dialog stood takes its question with it. Acting anyway carried
-        //  the answer onto whatever disk went in next: "keep the one I have"
-        //  moved that bay onto the departed disk's rescue copy, which the next
-        //  flush then wrote over.
-        if (!entry.sharedState.IsAskOutstanding())
-        {
-            return;
-        }
 
-        //  An answer about another file is about a disk that left the drive.
-        //  The question outstanding is the new disk's, and its dialog is on
-        //  screen or queued, so the answer is dropped and the flag is not
-        //  cleared.
-        if (!questionPath.empty() && !DiskFileOps::IsSameFile (questionPath, entry.path))
+
+        //  AN ANSWER TO A QUESTION THAT IS OVER IS DROPPED. Mount and eject
+        //  both close the question, so a disk that left the drive while the
+        //  dialog was up takes its question with it. The bay's open question
+        //  can be about another disk, or about later writes to the same one,
+        //  and its dialog is on screen or queued.
+        if (!question.IsOpen() || question.id != questionId)
         {
             return;
         }
 
         if (IsInsert (chosen) && m_flusher.IsSaving (imageId))
         {
-            m_flusher.RunAfterSaves (imageId, [this, slot, drive, imageId, chosen, savePath, questionPath]
+            m_flusher.RunAfterSaves (imageId, [this, slot, drive, questionId, chosen, savePath]
             {
-                if (m_bays.FindBay (slot, drive, imageId) != nullptr)
-                {
-                    ResolvePendingChange (slot, drive, chosen, savePath, questionPath);
-                }
+                ResolvePendingChange (slot, drive, questionId, chosen, savePath);
             });
 
             return;
         }
 
-        entry.sharedState.SetAskOutstanding (false);
+        entry.sharedState.GetQuestion().Close();
 
         if (!entry.mounted || entry.image == nullptr)
         {
             return;
         }
 
-        if (entry.sharedState.GetAskedAction() == ChangeAction::Conflict)
+        if (question.kind == QuestionKind::SaveFailure)
         {
-            ResolveConflictAnswer (slot, drive, entry, chosen, savePath);
+            ResolveConflictAnswer (slot, drive, entry, question, chosen, savePath);
             return;
         }
 
-        if (ExternalChangePolicy::IsFileLost (entry.sharedState.GetAskedAction()))
+        if (question.kind == QuestionKind::LostFile)
         {
-            ResolveLostFileAnswer (slot, drive, entry, chosen, savePath);
+            ResolveLostFileAnswer (slot, drive, entry, question, chosen, savePath);
             return;
         }
 
@@ -376,33 +366,30 @@ void ExternalChangeActions::FinishInsertCopy (int slot, int drive, uint64_t imag
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void ExternalChangeActions::ResolveConflictAnswer (int slot, int drive, Entry & entry, ChangeAction chosen, const string & savePath)
+void ExternalChangeActions::ResolveConflictAnswer (int slot, int drive, Entry & entry, const BayQuestion & question, ChangeAction chosen, const string & savePath)
 {
-    bool      finishEject = entry.sharedState.IsEjectWhenAnswered();
-    uint64_t  imageId     = entry.image->GetImageId();
+    uint64_t  imageId = entry.image->GetImageId();
 
 
-
-    entry.sharedState.SetAskedAction (ChangeAction::Ignore);
 
     if (chosen == ChangeAction::PreserveCopy && !savePath.empty())
     {
-        m_flusher.SaveAnswerCopy (entry, savePath, finishEject, [this, slot, drive, imageId, finishEject] (HRESULT hr, const string & written)
+        m_flusher.SaveAnswerCopy (entry, savePath, question.isEjecting, [this, slot, drive, imageId, question] (HRESULT hr, const string & written)
         {
-            Entry  & bay = m_bays.GetBay (slot, drive);
+            Entry  * bay = m_bays.FindBay (slot, drive, imageId);
 
 
 
-            if (bay.mounted && bay.image != nullptr && bay.image->GetImageId() == imageId)
+            if (bay != nullptr)
             {
-                FinishConflictAnswer (slot, drive, bay, finishEject, hr, written);
+                FinishConflictAnswer (slot, drive, *bay, question, hr, written);
             }
         });
 
         return;
     }
 
-    FinishConflictAnswer (slot, drive, entry, finishEject, S_OK, string());
+    FinishConflictAnswer (slot, drive, entry, question, S_OK, string());
 }
 
 
@@ -419,40 +406,20 @@ void ExternalChangeActions::ResolveConflictAnswer (int slot, int drive, Entry & 
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void ExternalChangeActions::FinishConflictAnswer (int slot, int drive, Entry & entry, bool finishEject, HRESULT hr, const string & written)
+void ExternalChangeActions::FinishConflictAnswer (int slot, int drive, Entry & entry, const BayQuestion & question, HRESULT hr, const string & written)
 {
-    SaveFailureCause  cause   = entry.sharedState.GetAskedCause();
-    bool              isAsked = false;
-    ChangePrompt      prompt;
-
-
-
     if (FAILED (hr))
     {
         //  There is nowhere to put it. The disk is untouched, and the
         //  question is put again rather than dropped, in the terms of the
         //  first.
-        if (m_hooks.askSink)
-        {
-            prompt = ChangePrompt::ComposeSaveFailure (entry.path, drive, written, hr, cause);
+        entry.sharedState.GetQuestion() = BayQuestion();
 
-            if (cause == SaveFailureCause::Unserializable)
-            {
-                prompt.suggestedSavePath = BayFileAccess::MakeRecoveryPath (entry.path, 0);
-            }
-
-            entry.sharedState.SetAskedAction (ChangeAction::Conflict);
-
-            isAsked = m_hooks.askSink (slot, drive, prompt);
-        }
-
-        entry.sharedState.SetAskOutstanding   (isAsked);
-        entry.sharedState.SetEjectWhenAnswered (finishEject && isAsked);
-
+        (void) m_questions.TryAskWhereToSave (entry, written, hr, question.cause, question.isEjecting);
         return;
     }
 
-    if (written.empty() && finishEject)
+    if (written.empty() && question.isEjecting)
     {
         //  THE USER CHOSE TO LET IT GO, so the dirty bit goes with it.
         //  Left standing, the eject below would find the same collision
@@ -471,9 +438,9 @@ void ExternalChangeActions::FinishConflictAnswer (int slot, int drive, Entry & e
     //  The eject that raised this question, now that it has an answer.
     //  Either answer leaves nothing for the flush inside it to do: the
     //  copy landed and cleared the dirty bit, or the discard did.
-    if (finishEject)
+    if (question.isEjecting)
     {
-        entry.sharedState.SetEjectWhenAnswered (false);
+        entry.sharedState.GetQuestion() = BayQuestion();
 
         m_lifecycle.Eject (slot, drive, nullptr);
     }
@@ -503,17 +470,11 @@ void ExternalChangeActions::FinishConflictAnswer (int slot, int drive, Entry & e
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void ExternalChangeActions::ResolveLostFileAnswer (int slot, int drive, Entry & entry, ChangeAction chosen, const string & savePath)
+void ExternalChangeActions::ResolveLostFileAnswer (int slot, int drive, Entry & entry, const BayQuestion & question, ChangeAction chosen, const string & savePath)
 {
-    ChangeAction  asked = entry.sharedState.GetAskedAction();
-
-
-
-    entry.sharedState.SetAskedAction (ChangeAction::Ignore);
-
     if (chosen == ChangeAction::PreserveCopy && !savePath.empty())
     {
-        SaveLostFileCopy (slot, drive, entry, asked, savePath);
+        SaveLostFileCopy (slot, drive, entry, question.loss, savePath);
         return;
     }
 
@@ -562,7 +523,7 @@ void ExternalChangeActions::ResolveLostFileAnswer (int slot, int drive, Entry & 
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void ExternalChangeActions::SaveLostFileCopy (int slot, int drive, Entry & entry, ChangeAction asked, const string & savePath)
+void ExternalChangeActions::SaveLostFileCopy (int slot, int drive, Entry & entry, ChangeAction loss, const string & savePath)
 {
     struct CopyJob
     {
@@ -593,11 +554,10 @@ void ExternalChangeActions::SaveLostFileCopy (int slot, int drive, Entry & entry
             job->after = ops.ReadIdentity (savePath);
         }
     },
-    [this, job, slot, drive, imageId, asked, savePath]
+    [this, job, slot, drive, imageId, loss, savePath]
     {
         Entry    & bay       = m_bays.GetBay (slot, drive);
         HRESULT    hrRepoint = S_OK;
-        bool       isGone    = false;
 
 
 
@@ -608,19 +568,7 @@ void ExternalChangeActions::SaveLostFileCopy (int slot, int drive, Entry & entry
 
         if (FAILED (job->hr))
         {
-            //  A file that can't be read as a disk isn't gone, and a disk with
-            //  no guest writes has no changes.
-            isGone = asked == ChangeAction::Deleted && bay.image->IsDirty();
-
-            if (m_hooks.askSink)
-            {
-                bay.sharedState.SetAskedAction (asked);
-                bay.sharedState.SetAskOutstanding (
-                    m_hooks.askSink (slot, drive,
-                               ChangePrompt::ComposeSaveFailure (bay.path, drive, savePath, job->hr,
-                                                                 isGone ? SaveFailureCause::FileLost : SaveFailureCause::OnlyInMemory)));
-            }
-
+            (void) m_questions.TryAskLostFileAgain (bay, loss, savePath, job->hr);
             return;
         }
 
@@ -864,25 +812,39 @@ void ExternalChangeActions::FinishKeep (int slot, int drive, uint64_t imageId, A
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  ExternalChangeActions::PutQuestion
+//  ExternalChangeActions::AskAboutLostFile
 //
-//  The question about an action that failed. When it can't be put, as for a
-//  debugger client's answer, its text is in a notice, and the disk is in the
-//  drive.
+//  The change is dealt with once the question is up. When nobody can get the
+//  question, as for a debugger client's answer, its text is in a notice and
+//  the change is pending, so the change monitor puts the question later.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void ExternalChangeActions::PutQuestion (Entry & entry, const ChangePrompt & prompt)
+void ExternalChangeActions::AskAboutLostFile (Entry & entry, ChangeAction loss, bool isCopyCurrent)
 {
-    bool  isAsked = m_hooks.askSink (entry.slot, entry.drive, prompt);
+    MountedImageState  & state = entry.sharedState;
+    bool                 isUp  = false;
 
 
 
-    entry.sharedState.SetAskOutstanding (isAsked);
+    state.SetOnlyInMemory (true);
+    state.SetFileLost     (true);
+    state.SetChangeFound  (ChangeFound::WhileRunning);
 
-    if (!isAsked)
+    isUp = m_questions.TryAskLostFile (entry, loss, isCopyCurrent, BayQuestionPoster::Unput::Notice);
+
+    if (isUp)
     {
-        EhmNotifyUser (prompt.message.c_str());
+        state.ClearPending();
+    }
+    else if (!state.GetPending().seen)
+    {
+        state.NoteChange (0, ExternalChangeIntent::Unstated);
+    }
+
+    if (isUp && isCopyCurrent)
+    {
+        state.SetCopyUnreported (false);
     }
 }
 
@@ -908,13 +870,14 @@ void ExternalChangeActions::PutQuestion (Entry & entry, const ChangePrompt & pro
 void ExternalChangeActions::FinishAction (int slot, int drive, Entry & entry, ActionResult result)
 {
     bool              isPreserveFailed = FAILED (result.hrPreserve);
+    bool              isLost           = ExternalChangePolicy::IsFileLost (result.action) && m_hooks.askSink;
     bool              isReloadReported = result.isTakenUp && !entry.isEjecting;
     SaveFailureCause  cause            = SaveFailureCause::ExternalChange;
     bool              isCopyCurrent    = entry.sharedState.IsPreservedWritten() && entry.image != nullptr && !entry.image->IsDirty();
 
 
 
-    if (!isPreserveFailed)
+    if (!isPreserveFailed && !isLost)
     {
         entry.sharedState.ClearPending();
     }
@@ -956,14 +919,7 @@ void ExternalChangeActions::FinishAction (int slot, int drive, Entry & entry, Ac
             }
         }
 
-        if (m_hooks.askSink && !entry.sharedState.IsAskOutstanding())
-        {
-            entry.sharedState.SetAskedAction (ChangeAction::Conflict);
-            entry.sharedState.SetAskedCause  (cause);
-
-            PutQuestion (entry, ChangePrompt::ComposeSaveFailure (result.original, drive, result.preservedPath, result.hrPreserve, cause));
-        }
-
+        (void) m_questions.TryAskWhereToSave (entry, result.preservedPath, result.hrPreserve, cause, false, BayQuestionPoster::Unput::Notice);
         return;
     }
 
@@ -974,22 +930,10 @@ void ExternalChangeActions::FinishAction (int slot, int drive, Entry & entry, Ac
     //  the notice bar instead, its buttons did nothing at all; the bar routes
     //  no answers.
     //
-    //  THE PENDING RECORD IS ALREADY CLEARED ABOVE, so nothing re-asks behind
-    //  this. A copy with every guest write in it is stated in the question.
-    if (ExternalChangePolicy::IsFileLost (result.action) && m_hooks.askSink)
+    //  A copy with every guest write in it is stated in the question.
+    if (isLost)
     {
-        entry.sharedState.SetOnlyInMemory (true);
-        entry.sharedState.SetFileLost     (true);
-        entry.sharedState.SetAskedAction (result.action);
-
-        PutQuestion (entry, ChangePrompt::Compose (result.original, drive, result.action,
-                                                   entry.sharedState.GetPreservedPath(), isCopyCurrent));
-
-        if (isCopyCurrent && entry.sharedState.IsAskOutstanding())
-        {
-            entry.sharedState.SetCopyUnreported (false);
-        }
-
+        AskAboutLostFile (entry, result.action, isCopyCurrent);
         return;
     }
 
