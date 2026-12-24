@@ -343,6 +343,45 @@ namespace RewoundDiskFileTests
         }
 
 
+        //  History ends before a disk was put in the drive. The drive had that
+        //  disk's earlier contents during the rewind, and its file has the later
+        //  ones.
+        static void AssertABadReplayBeforeAnInsertLeavesTheFileAlone (Drive kind)
+        {
+            Rig                rig     (kind, kOldMark);
+            std::string        other   = GetOtherPath (kind);
+            uint64_t           early   = 0;
+            uint64_t           between = 0;
+            std::vector<Byte>  before;
+
+
+
+            rig.SetFile (other, kNewMark);
+            rig.Run     (kFrames);
+            early = rig.GetPosition();
+            rig.Run     (kFrames);
+
+            rig.Insert (other);
+            rig.Run    (1);
+            rig.Write  (kFirstWrite, true);
+            rig.Run    (kFrames);
+            between = rig.GetPosition();
+            rig.Run    (1);
+            rig.Write  (kSecondWrite, true);
+            rig.Run    (1);
+            before = rig.io.files[other];
+
+            rig.Seek         (between);
+            Assert::AreEqual (kFirstWrite, rig.ReadDisk());
+            rig.Seek         (early);
+            RunABadReplay    (rig);
+
+            Assert::AreEqual (rig.GetPath(), rig.GetDrive().GetImagePath());
+            Assert::IsTrue   (rig.io.files[other] == before, L"the file has the later write");
+            Assert::IsFalse  (BlockDeviceMedia::IsPathAttached (rig.io, other), L"and isn't open");
+        }
+
+
         //  A command from the menus, with the fork that is queued ahead of it.
         static void RunFromTheMenus (Rig & rig, WORD id, const std::vector<Byte> & state)
         {
@@ -650,6 +689,24 @@ namespace RewoundDiskFileTests
         TEST_METHOD (ABadReplayLeavesAMatching525InchDiskOnItsFile)
         {
             AssertABadReplayWritesADiskThatMatches (Drive::Floppy525);
+        }
+
+
+        TEST_METHOD (ABadReplayBeforeAnInsertLeavesAHardDisksFileAlone)
+        {
+            AssertABadReplayBeforeAnInsertLeavesTheFileAlone (Drive::HardDisk);
+        }
+
+
+        TEST_METHOD (ABadReplayBeforeAnInsertLeavesA35InchDisksFileAlone)
+        {
+            AssertABadReplayBeforeAnInsertLeavesTheFileAlone (Drive::Floppy35);
+        }
+
+
+        TEST_METHOD (ABadReplayBeforeAnInsertLeavesAWozDisksFileAlone)
+        {
+            AssertABadReplayBeforeAnInsertLeavesTheFileAlone (Drive::Woz35);
         }
 
 

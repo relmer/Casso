@@ -435,7 +435,7 @@ void Sony35Drive::NoteKeyframe (uint64_t id)
 
 void Sony35Drive::PruneHistory (std::span<const uint64_t> ids)
 {
-    m_history.Prune (ids);
+    m_history.Prune (ids, [this] (const std::string & path, bool hasChanged) { CloseFileVersion (path, hasChanged); });
 
     Sony35DiskHistory::PruneKeyframes (m_keyframes, ids);
 }
@@ -531,7 +531,7 @@ HRESULT Sony35Drive::RestoreHistory (uint64_t firstId, const SavedImageHistory::
         kept[saved.mediaId] = m_keptIds[m_mediaId];
     }
 
-    m_history.Prune ({});
+    m_history.Prune ({}, [this] (const std::string & path, bool hasChanged) { CloseFileVersion (path, hasChanged); });
 
     for (Sony35DiskHistory::Entry & entry : entries)
     {
@@ -568,13 +568,25 @@ Error:
 
 void Sony35Drive::ReleaseReplacedFiles()
 {
-    m_history.ReleaseFiles ([this] (const std::string & path, bool hasChanged)
+    m_history.ReleaseFiles ([this] (const std::string & path, bool hasChanged) { CloseFileVersion (path, hasChanged); });
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CloseFileVersion
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void Sony35Drive::CloseFileVersion (const std::string & path, bool hasChanged)
+{
+    if (m_fileIo != nullptr)
     {
-        if (m_fileIo != nullptr)
-        {
-            m_fileVersions->Close (*m_fileIo, path, hasChanged);
-        }
-    });
+        m_fileVersions->Close (*m_fileIo, path, hasChanged);
+    }
 }
 
 

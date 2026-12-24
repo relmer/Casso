@@ -43,8 +43,8 @@ public:
     bool  TryTake (uint64_t mediaId, Entry & outEntry);
 
     //  Releases each disk that is in none of the keyframes with `ids`, which
-    //  are in ascending order.
-    void  Prune   (std::span<const uint64_t> ids);
+    //  are in ascending order. Its file isn't written.
+    void  Prune   (std::span<const uint64_t> ids, const ReleaseListener & onRelease);
 
     //  Drops the ids not in `ids`.
     static void  PruneKeyframes (std::vector<uint64_t> & keyframes, std::span<const uint64_t> ids);

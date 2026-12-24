@@ -246,6 +246,9 @@ private:
     void                 SetUnsaved         (bool hasNewWrites, ImageMoveReason reason);
     void                 ClearUnsaved       ();
 
+    //  A disk in the history was released from its file.
+    void                 CloseFileVersion   (const std::string & path, bool hasChanged);
+
     std::optional<uint64_t>  GetHistoryPosition () const;
     HRESULT                  SeatDisk           (uint64_t mediaId);
 

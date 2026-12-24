@@ -71,16 +71,35 @@ bool Sony35DiskHistory::TryTake (uint64_t mediaId, Entry & outEntry)
 //
 //  Sony35DiskHistory::Prune
 //
+//  A disk on its file is as it was at a point in history, and the file can have
+//  later writes. A disk that isn't released writes its file when it is deleted.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
-void Sony35DiskHistory::Prune (std::span<const uint64_t> ids)
+void Sony35DiskHistory::Prune (std::span<const uint64_t> ids, const ReleaseListener & onRelease)
 {
     for (Entry & entry : m_entries)
     {
         PruneKeyframes (entry.keyframes, ids);
     }
 
-    std::erase_if (m_entries, [] (const Entry & entry) { return entry.keyframes.empty(); });
+    std::erase_if (m_entries, [&onRelease] (Entry & entry)
+    {
+        bool         isUnused   = entry.keyframes.empty();
+        bool         isOnFile   = isUnused && !entry.disk->IsInMemory();
+        bool         hasChanged = isOnFile && entry.disk->HasChangedOnHost();
+        std::string  path       = entry.disk->GetPath();
+
+
+
+        if (isOnFile)
+        {
+            entry.disk->Release();
+            onRelease (path, hasChanged);
+        }
+
+        return isUnused;
+    });
 }
 
 
