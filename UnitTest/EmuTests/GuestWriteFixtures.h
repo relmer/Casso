@@ -92,6 +92,7 @@ public:
                                                                  int                            cycles);
 
     //  Writes through the drive.
+    static void                  InsertAt                       (Disk2NibbleEngine & drive, DiskImage & img, int quarterTrack);
     static void                  InsertInDrive                  (Disk2NibbleEngine & drive, DiskImage & img, int track);
     static void                  LatchGuestNibble               (Disk2NibbleEngine & drive, Byte nibble, int cells);
     static void                  LatchGuestSector               (Disk2NibbleEngine           &  drive,

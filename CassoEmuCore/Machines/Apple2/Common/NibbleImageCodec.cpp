@@ -324,6 +324,28 @@ Error:
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  NibbleImageCodec::IsFieldPrologue
+//
+//  Whether three bytes begin an address field, of 16 or 13 sectors, or a data
+//  field.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool NibbleImageCodec::IsFieldPrologue (Byte first, Byte second, Byte third)
+{
+    return first  == NibbleFormat::kProlog0 &&
+           second == NibbleFormat::kProlog1 &&
+           (third == NibbleFormat::kAddressProlog2   ||
+            third == NibbleFormat::kAddress13Prolog2 ||
+            third == NibbleFormat::kDataProlog2);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  NibbleImageCodec::FindGapSync
 //
 //  Which bytes of a track's block are the sync of a gap: each $FF in the
@@ -360,9 +382,7 @@ size_t NibbleImageCodec::FindGapSync (const Byte * block, size_t count, vector<B
     while (prolog != nullptr)
     {
         field   = static_cast<size_t> (prolog - block);
-        isField = block[(field + 1) % count] == NibbleFormat::kProlog1 &&
-                  (block[(field + 2) % count] == NibbleFormat::kAddressProlog2 ||
-                   block[(field + 2) % count] == NibbleFormat::kDataProlog2);
+        isField = IsFieldPrologue (block[field], block[(field + 1) % count], block[(field + 2) % count]);
 
         if (isField)
         {
@@ -457,11 +477,7 @@ void NibbleImageCodec::RotateGapToEnd (vector<Byte> & nibbles)
         //  The run just ended at i. Whether it was a gap depends on what
         //  starts here.
         end         = runStart + runLength;
-        beforeField = (runLength != 0) && (i + 2 < count) &&
-                      (nibbles[i]     == NibbleFormat::kProlog0) &&
-                      (nibbles[i + 1] == NibbleFormat::kProlog1) &&
-                      (nibbles[i + 2] == NibbleFormat::kAddressProlog2 ||
-                       nibbles[i + 2] == NibbleFormat::kDataProlog2);
+        beforeField = (runLength != 0) && (i + 2 < count) && IsFieldPrologue (nibbles[i], nibbles[i + 1], nibbles[i + 2]);
 
         if (beforeField && runLength > bestLen)
         {
@@ -488,11 +504,7 @@ void NibbleImageCodec::RotateGapToEnd (vector<Byte> & nibbles)
         trailing++;
     }
 
-    beforeField = (trailing != 0) && (leading + 2 < count) &&
-                  (nibbles[leading]     == NibbleFormat::kProlog0) &&
-                  (nibbles[leading + 1] == NibbleFormat::kProlog1) &&
-                  (nibbles[leading + 2] == NibbleFormat::kAddressProlog2 ||
-                   nibbles[leading + 2] == NibbleFormat::kDataProlog2);
+    beforeField = (trailing != 0) && (leading + 2 < count) && IsFieldPrologue (nibbles[leading], nibbles[leading + 1], nibbles[leading + 2]);
 
     if (beforeField && leading + trailing > bestLen)
     {

@@ -12,6 +12,7 @@
 #include "Machines/Apple2/Common/NibbleImageCodec.h"
 #include "Machines/Apple2/Common/SectorDecodeReport.h"
 #include "Machines/Apple2/Common/ThirteenSectorCodec.h"
+#include "Machines/Apple2/Common/TrackBitReader.h"
 #include "Machines/Apple2/Common/WozLoader.h"
 #include "FluxTestImages.h"
 
@@ -414,9 +415,11 @@ uint32_t GuestWriteFixtures::GetGapAfterSector (
 //  GuestWriteFixtures::RewriteSectorOnEveryMount
 //
 //  Each cycle is one mount: a guest rewrites one sector, the disk is saved,
-//  and the saved file is loaded again. The gap after the sector must be the
-//  same length after every save. If it gets shorter, enough saves destroy
-//  the next address field.
+//  and the saved file is loaded again. The gap after the sector must not get
+//  shorter from save to save. If it does, enough saves destroy the next
+//  address field. A write ends partway through a sync byte, so the rest of
+//  that byte can change the gap by a byte or two. The gap can get longer,
+//  because a save takes any surplus from the longest gap of the track.
 //  `file` and the sector's bytes in `sectorBytes` are updated.
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -430,11 +433,12 @@ void GuestWriteFixtures::RewriteSectorOnEveryMount (
     Byte                 sector,
     int                  cycles)
 {
+    static constexpr int  kMostChange = 2 * LatchFramer::kNibbleCells;
     vector<Byte>          saved;
     vector<LocatedField>  fields;
-    uint32_t              firstGap = 0;
-    uint32_t              gap      = 0;
-    int                   cycle    = 0;
+    uint32_t              firstGap    = 0;
+    uint32_t              gap         = 0;
+    int                   cycle       = 0;
 
 
 
@@ -446,9 +450,9 @@ void GuestWriteFixtures::RewriteSectorOnEveryMount (
 
         fields   = LocateFields (mounted, track);
         gap      = GetGapAfterSector (fields, (uint32_t) mounted.GetTrackBitCount (track), write.kind, sector);
-        firstGap = (cycle <= 1) ? gap : firstGap;
+        firstGap = (cycle == 0) ? gap : ((cycle == 1) ? std::min (gap, firstGap) : firstGap);
 
-        Assert::AreEqual (firstGap, gap, std::format (L"the gap after the field on save {}, in cells", cycle).c_str());
+        Assert::IsTrue (gap + kMostChange >= firstGap, std::format (L"the gap after the field is {} cells after save {}, and {} at first", gap, cycle, firstGap).c_str());
 
         if (cycle < cycles)
         {
@@ -467,15 +471,38 @@ void GuestWriteFixtures::RewriteSectorOnEveryMount (
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  GuestWriteFixtures::InsertAt
+//
+//  A drive adds a half track only to a loaded disk, and a codec's Load does
+//  not mark its image as loaded.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void GuestWriteFixtures::InsertAt (Disk2NibbleEngine & drive, DiskImage & img, int quarterTrack)
+{
+    if (!img.IsLoaded())
+    {
+        img.SetLoadedForTest (true, img.IsDirty());
+    }
+
+    drive.SetDiskImage    (&img);
+    drive.SetMotorOn      (true);
+    drive.SetCurrentTrack (quarterTrack);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  GuestWriteFixtures::InsertInDrive
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void GuestWriteFixtures::InsertInDrive (Disk2NibbleEngine & drive, DiskImage & img, int track)
 {
-    drive.SetDiskImage    (&img);
-    drive.SetMotorOn      (true);
-    drive.SetCurrentTrack (track * DiskImage::kQuarterTracksPerWholeTrack);
+    InsertAt (drive, img, track * DiskImage::kQuarterTracksPerWholeTrack);
 }
 
 
@@ -731,8 +758,8 @@ std::map<Byte, vector<Byte>> GuestWriteFixtures::ReadTrackSectors (const DiskIma
 //
 //  GuestWriteFixtures::GetNextSectorBytes
 //
-//  A newly loaded track's bytes from the address field after a sector to the
-//  end of its data field.
+//  A track's nibbles from the address field after a sector to the end of its
+//  data field.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -743,18 +770,22 @@ vector<Byte> GuestWriteFixtures::GetNextSectorBytes (
     DiskFieldKind                  kind,
     Byte                           sector)
 {
-    const vector<Byte> &  bytes   = img.GetTrackBits (track);
     size_t                next    = (size_t) FindAddress (fields, kind, sector).pairedField + 1;
     const LocatedField &  address = fields[next];
     const LocatedField &  data    = fields[next + 1];
-    size_t                first   = address.startCell / NibbleImageCodec::kBitsPerNibble;
-    size_t                last    = data.endCell      / NibbleImageCodec::kBitsPerNibble;
+    size_t                bitPos  = address.startCell;
+    vector<Byte>          nibbles;
 
 
 
-    Assert::IsTrue (address.role == FieldRole::Address && data.role == FieldRole::Data && first < last, L"the next sector must be whole");
+    Assert::IsTrue (address.role == FieldRole::Address && data.role == FieldRole::Data && address.startCell < data.endCell, L"the next sector must be whole");
 
-    return vector<Byte> (bytes.begin() + first, bytes.begin() + last);
+    while (bitPos < data.endCell)
+    {
+        nibbles.push_back (TrackBitReader::ReadNibbleAt (img, track, bitPos));
+    }
+
+    return nibbles;
 }
 
 
@@ -765,13 +796,25 @@ vector<Byte> GuestWriteFixtures::GetNextSectorBytes (
 //
 //  GuestWriteFixtures::AssertEveryByteIsANibble
 //
-//  Every byte of every track of a newly loaded file has its high bit set.
+//  Every byte of every track of a newly loaded file has its high bit set. A
+//  codec can add two zero cells after a sync byte, so any other zero cell
+//  where a nibble should start is from a byte that isn't one.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void GuestWriteFixtures::AssertEveryByteIsANibble (const DiskImage & img)
 {
-    int  track = 0;
+    static constexpr Byte    kHighBit   = 0x80;
+    static constexpr Byte    kZeroMask  = 0xC0;
+    static constexpr size_t  kZeroCells = 2;
+    const Byte *             bits       = nullptr;
+    size_t                   trackBits  = 0;
+    size_t                   cell       = 0;
+    size_t                   at         = 0;
+    size_t                   shift      = 0;
+    int                      track      = 0;
+    Byte                     value      = 0;
+    Byte                     nibble     = 0;
 
 
 
@@ -779,11 +822,38 @@ void GuestWriteFixtures::AssertEveryByteIsANibble (const DiskImage & img)
 
     for (track = 0; track < img.GetTrackCount(); track++)
     {
-        const vector<Byte> &  bytes = img.GetTrackBits (track);
-        auto                  bad   = std::ranges::find_if (bytes, [] (Byte value) { return (value & 0x80) == 0; });
+        bits      = img.GetTrackBits     (track).data();
+        trackBits = img.GetTrackBitCount (track);
+        nibble    = 0;
+        cell      = 0;
 
-        Assert::AreEqual (bytes.size(), (size_t) (bad - bytes.begin()),
-            std::format (L"every byte of track {} must be a nibble; the actual value is the offset of the first that is not", track).c_str());
+        while (cell + NibbleImageCodec::kBitsPerNibble <= trackBits)
+        {
+            at    = cell / NibbleImageCodec::kBitsPerNibble;
+            shift = cell % NibbleImageCodec::kBitsPerNibble;
+
+            value = static_cast<Byte> (bits[at] << shift);
+
+            if (shift != 0)
+            {
+                value = static_cast<Byte> (value | (bits[at + 1] >> (NibbleImageCodec::kBitsPerNibble - shift)));
+            }
+
+            if (nibble == NibbleImageCodec::kSyncNibble && (value & kZeroMask) == 0)
+            {
+                nibble  = 0;
+                cell   += kZeroCells;
+                continue;
+            }
+
+            nibble  = value;
+            cell   += NibbleImageCodec::kBitsPerNibble;
+
+            if ((nibble & kHighBit) == 0)
+            {
+                Assert::Fail (std::format (L"the nibble before cell {} of track {} is ${:02X}", cell, track, nibble).c_str());
+            }
+        }
     }
 }
 
@@ -977,9 +1047,7 @@ std::map<Byte, vector<Byte>> GuestWriteFixtures::ReadSectorsInDrive (
 
 
 
-    drive.SetDiskImage    (&img);
-    drive.SetMotorOn      (true);
-    drive.SetCurrentTrack (quarterTrack);
+    InsertAt (drive, img, quarterTrack);
 
     nibbles = ReadFromDrive (drive, before.GetTrackBitCount (track) + kPastTurnCells);
 
@@ -1059,8 +1127,9 @@ size_t GuestWriteFixtures::AssertLosesOnlyWhatIsErased (
 //  cell in that stretch may be lost.
 //
 //  Each write ends at a different distance from an address field on the whole
-//  tracks: in the gap before it, in the last sync byte of that gap, in the
-//  address field, and in its data field.
+//  tracks: in the gap before it, in the address field, and in its data field.
+//  None ends in the last sync bytes of the gap. No sync is left there for the
+//  drive to read the address field by, and a real drive loses it as well.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -1071,7 +1140,7 @@ void GuestWriteFixtures::CheckTracksBesideHalfTrack (
     size_t                 sectorsPerTrack,
     int                    slotsPerTrack)
 {
-    static constexpr int   kEndsFromAddress[] = { -61, -42, -20, -3, 30, 1003 };
+    static constexpr int   kEndsFromAddress[] = { -61, -42, -20, 30, 1003 };
     static constexpr int   kReach             = DiskImage::kQuarterTracksPerWholeTrack / 2;
     static constexpr int   kSides             = 2;
     DiskImage              before;
@@ -1111,9 +1180,7 @@ void GuestWriteFixtures::CheckTracksBesideHalfTrack (
 
         start = (address + trackBits + fromAddress - length) % trackBits;
 
-        drive.SetDiskImage    (&mounted);
-        drive.SetMotorOn      (true);
-        drive.SetCurrentTrack (kHalfTrack);
+        InsertAt (drive, mounted, kHalfTrack);
         LatchGuestSector      (drive, start, write, sector);
 
         Assert::AreEqual ((start + length) % trackBits, drive.GetBitPosition(), L"the cell the write ends at");
@@ -1251,9 +1318,7 @@ void GuestWriteFixtures::WriteAtQuarterTrack (
 
 
 
-    drive.SetDiskImage    (&img);
-    drive.SetMotorOn      (true);
-    drive.SetCurrentTrack (quarterTrack);
+    InsertAt (drive, img, quarterTrack);
     LatchGuestSector      (drive, startCell, write, bytes);
     drive.SetWriteMode    (false);
 }

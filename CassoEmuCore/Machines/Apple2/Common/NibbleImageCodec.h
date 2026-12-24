@@ -65,6 +65,7 @@ private:
                                      size_t                 trackSize,
                                      vector<Byte>        &  out);
 
+    static bool     IsFieldPrologue (Byte first, Byte second, Byte third);
     static void     RotateGapToEnd  (vector<Byte> & nibbles);
     static size_t   FindGapSync     (const Byte * block, size_t count, vector<Byte> & outIsGapSync);
     static void     PackTrack       (const Byte * block, const Byte * isGapSync, size_t count, Byte * outBits);
