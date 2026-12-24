@@ -111,6 +111,8 @@ Entries before versioning was introduced use dates only.
 - Hide the menu rows that move drives onto the desk on flat themes.
 - Label the //c Plus's port drive menu rows "Attach" and "Detach".
 - Move a disk from the drive it is in when you insert it into another drive.
+- Decline a `LOADSTATE` from the debugger console or a debugger client while
+  the machine is rewound.
 
 #### Casso Explorer
 

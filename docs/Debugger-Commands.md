@@ -308,6 +308,8 @@ Casso commands:
     SAVESTATE file            Save the whole machine, disks included, to a state file
 ```
 
+`LOADSTATE` is declined while the machine is rewound. Go live first.
+
 ## Monitor mode
 
 Numbers are hex digits, with no prefix.
