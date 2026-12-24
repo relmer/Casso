@@ -60,7 +60,7 @@ moves to `StepTest.s`. New commands:
 | `DriveTest.s` (6) | `CMDDTVERIFY` | the request above, plus a flags byte: bit 0 rewrite data fields in place, bit 1 format half a sector after the old sector 0, bit 2 the data comes from the PC | `CMDDTPHASE` (track, phase) when a track's write, read, and neighbor reread start; `CMDDTTRACK` after each track. With bit 2, the PC sends each track's 16 sectors before the track is written. |
 | `StepTest.s` (7) | `CMDSTSTEP` | drive, stage (0 whole tracks, 1 quarter steps), first position, last position | `CMDSTSTEPR` after each position: position, then its reads. Then Status. |
 | `StepTest.s` (7) | `CMDSTALIGN` | drive | `CMDSTALIGNR` after each track: track, then its reads. Then Status. |
-| `DiskScan.s` (8) | `CMDDSREAD` | drive, first track, last track, retries | `CMDDSTRACK` after each track: track, 16 result bytes, then each sector that read as a page packet. Then Status. |
+| `DiskScan.s` (8) | `CMDDSREAD` | drive, first track, last track, retries | After each read of a track, each sector that read for the first time as a page packet, then `CMDDSTRACK`: track, 16 result bytes, retry (0 for the first pass). Then Status. |
 
 A writing command is accepted in two cases: after `CMDDTCHECK` and `CMDDTGO` in
 the same motor-on session, or with a disk ID in the request that matches the
@@ -70,3 +70,20 @@ Status `ERRPROTECT` and writes nothing. Each module enforces this, with the
 check's code shared as an include, so a PC fault can't skip the check.
 
 `CMDDTRESULTS` is the same for all three modules.
+
+### Sector scan (`CMDDSREAD`)
+
+- The first pass reads every track of the range once. The second pass reads
+  each track with a failed sector again, up to `retries` times, and stops at
+  the first read after which every sector of the track has read.
+- A page's sequence number is the track's low four bits times 16, plus the
+  sector number from the address field. A track's pages come before its
+  `CMDDSTRACK`, since a sector's result isn't known until it is decoded.
+- A result byte is 0 for a sector that read, 1 for no address field, 2 for
+  only address fields with a bad checksum, and 3 for no data field or one that
+  doesn't decode. In the results area, `$FF` is a sector not read yet.
+- Cancel is taken after each read of a track. The scan ends with test status 4
+  and `ERRNOTFND` when the drive doesn't return a nibble at the first track, or
+  when the first pass doesn't find an address field on any track of the range.
+  An empty drive can return noise, which looks like an unformatted disk.
+- The module has no command that writes, so the scan runs without a disk check.

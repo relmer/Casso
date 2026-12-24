@@ -5,8 +5,7 @@
 ;
 ; The commands are CMDDSREAD, CMDDSTRACK, CMDDTRESULTS and CMDDTPAGE. They
 ; are assigned ahead of this source by LinkProgram, from
-; CassoLinkCodec::kCommands. CMDDSREAD is not run yet: it ends with status 6
-; (dtnotsup).
+; CassoLinkCodec::kCommands.
 ;
 ; The results area, its header, Send results and the controller check are
 ; in DiagCommon.s.
@@ -19,9 +18,21 @@ DTRESLEN   = DTRESPAGES * 256
 
 ; The sector scan (dsread).
 DSREADID   = 7                  ; its test id
+DSFIRST    = 1                  ; the pass that reads every sector once
+DSRETRY    = 2                  ; and the one that reads the failed sectors again
+DSROWLEN   = 32                 ; a track's row in the results area: 16 results, then 16 counts of retries
+DSOK       = 0                  ; a sector's results: it read and decoded,
+DSNOADDR   = 1                  ; no address field,
+DSBADADDR  = 2                  ; only address fields with a bad checksum,
+DSBADDATA  = 3                  ; no data field, or one that doesn't decode
+DSUNREAD   = $FF                ; and not read yet
+DSREPLY    = 18                 ; CMDDSTRACK's payload: the track, 16 results and the retry
+
+; Zero page the program doesn't use, besides DiagCommon.s's.
+dsrow    = $52                  ; and $53: a track's row
 
         .org $5000
-        .byte 'C', 'M', 8, 2    ; disk scan, version 2
+        .byte 'C', 'M', 8, 3    ; disk scan, version 3
         .word PROGVER
         .word modend - $5000
         .word 0                 ; the CRC, which the PC fills in
@@ -37,15 +48,251 @@ DSREADID   = 7                  ; its test id
 ; The sector scan
 ; ---------------------------------------------------------------------------
 
-; Sector scan (CMDDSREAD): drive, first track, last track and retries. Not
-; run yet: the test ends with status 6.
-dsread: lda #DSREADID
-        jmp dtnotsup
+; Sector scan (CMDDSREAD): drive, first track, last track and retries. Two
+; passes. The first reads each track of the range once (vread, up to 2
+; revolutions) and sends each sector that decodes, so the good sectors are
+; on the PC before any track is read again. The second reads each track with
+; a failed sector again, up to `retries` times, until every sector has been
+; read, and sends only the sectors that had failed and now decode. A track
+; with no failed sector isn't read in the second pass.
+;
+; Nothing here writes, and the module has no command that does, so the scan
+; runs without a disk check.
+;
+; After each read of a track: a CMDDTPAGE for each sector sent, its sequence
+; number the track's low four bits times 16 plus the address field's sector,
+; then CMDDSTRACK, DSREPLY bytes: the track, its 16 results so far, and the
+; retry, 0 for the first pass. The pages are first, as a sector's result is known only
+; once it is decoded, which takes about as long as sending it.
+;
+; The results area has a row of DSROWLEN bytes for each track, from track 0:
+; the 16 results, DSUNREAD for a sector not read yet, then the retries of
+; each sector. The header's pass is the scan's pass, and its count the
+; tracks the first pass has read.
+;
+; The arm goes to the first track, and to each track of the second pass,
+; with the program's seek, which checks the track against an address field.
+; The first pass steps to the rest with seekto alone, which doesn't spend
+; revolutions on a track with no address fields. Cancel is taken after each
+; read of a track.
+;
+; The scan ends with status 4 when the drive doesn't return a nibble at the
+; first track (dsany), and when the first pass doesn't find an address field
+; on any track of the range: an empty drive can return noise, which is no different here
+; from an unformatted disk. One track without them doesn't end it, as a
+; failing disk can have such a track.
+dsread: lda p_PKTBUF+1
+        sta vtrack
+        sta dsfrom
+        lda p_PKTBUF+2
+        cmp #VTRACKS
+        bcc dslastok
+        lda #VTRACKS-1
+dslastok: sta dslast
+        lda p_PKTBUF+3
+        sta dstries
+        lda #0
+        sta dsseen
+        lda #DSREADID
+        jsr dtbegin
+        jsr dsclear
+        lda dslast
+        cmp vtrack
+        bcs dsrange
+        jmp dsend               ; no track in the range
+dsrange: jsr vrtab
+        jsr vsinit
+        jsr p_motoron
+        lda vtrack
+        jsr vseek
+        ldx p_diskx
+        jsr dsany
+        bcc dsread1
+dsnodisk: lda #0
+        sta p_index
+        lda #DTNODISK
+        jmp dtend
+
+; The first pass.
+dsread1: lda #0
+        sta dstry
+        jsr dstrack
+        jsr dtpoll
+        bcs dscancel
+        inc dtarea+DTDONE
+        lda vtrack
+        cmp dslast
+        bcs dspass2
+        inc vtrack
+        lda vtrack
+        sta p_track
+        jsr p_seekto
+        jmp dsread1
+dscancel: lda #DTCANCELED
+        jmp dtend
+
+; The second pass.
+dspass2: lda dsseen
+        beq dsnodisk
+        lda #DSRETRY
+        sta dtarea+DTPASS
+        lda dstries
+        beq dsend
+        lda dsfrom
+        sta vtrack
+dsagain: jsr dsfailed
+        bcc dsnext              ; every sector of the track has been read
+        lda #0
+        sta dstry
+        lda vtrack
+        jsr vseek
+dsretry: inc dstry
+        jsr dstrack
+        jsr dtpoll
+        bcs dscancel
+        jsr dsfailed
+        bcc dsnext
+        lda dstry
+        cmp dstries
+        bcc dsretry
+dsnext: lda vtrack
+        cmp dslast
+        bcs dsend
+        inc vtrack
+        jmp dsagain
+dsend:  lda #DTOK
+        jmp dtend
+
+; dstrack: track vtrack read, each sector whose result isn't DSOK decoded,
+; and each of those that decodes sent. The results are stored in the track's
+; row, with 1 added to the retries of each sector read again when dstry isn't 0,
+; and sent as CMDDSTRACK.
+dstrack: lda vtrack
+        jsr dttrack
+        lda vtrack
+        jsr vread
+        jsr dtsettle            ; the last CMDDSTRACK sent, before more packets
+        jsr dssetrow
+        lda #0
+        sta vsec
+dssector: ldy vsec
+        lda (dsrow),y
+        beq dssnext             ; already sent
+        lda dstry
+        beq dsclass
+        tya
+        ora #16
+        tay
+        lda (dsrow),y
+        clc
+        adc #1
+        sta (dsrow),y
+dsclass: ldy vsec
+        lda vstate,y
+        tax
+        ora dsseen
+        sta dsseen
+        lda dsclasses,x
+        cpx #2
+        bne dsstore             ; no data field was read
+        jsr ckdec
+        lda #DSBADDATA
+        bcs dsstore
+        lda vtrack
+        asl a
+        asl a
+        asl a
+        asl a
+        ora vsec
+        tax
+        lda #CMDDTPAGE
+        jsr p_sendpage
+        lda #DSOK
+dsstore: ldy vsec
+        sta (dsrow),y
+dssnext: inc vsec
+        lda vsec
+        cmp #16
+        bne dssector
+        ldy #15
+dscopy: lda (dsrow),y
+        sta dtpkt+1,y
+        dey
+        bpl dscopy
+        lda vtrack
+        sta dtpkt
+        lda dstry
+        sta dtpkt+17
+        lda #CMDDSTRACK
+        ldx #DSREPLY
+        jmp dtsend
+
+; vread's states as results: 0 no address field, 1 only address fields with
+; a bad checksum, 2 a data field read, which dstrack decodes, and 3 no data
+; field after its address field.
+dsclasses: .byte DSNOADDR, DSBADADDR, DSOK, DSBADDATA
+
+; dsfailed: C set when track vtrack has a sector whose result isn't DSOK.
+dsfailed: jsr dssetrow
+        ldy #15
+dsfloop: lda (dsrow),y
+        bne dsfbad
+        dey
+        bpl dsfloop
+        clc
+        rts
+dsfbad: sec
+        rts
+
+; dssetrow: dsrow at track vtrack's row, 32 bytes a track. A shift of the
+; track's six bits by 5 puts its top three in the high byte.
+dssetrow: lda vtrack
+        lsr a
+        lsr a
+        lsr a
+        sta dsrow+1
+        lda vtrack
+        asl a
+        asl a
+        asl a
+        asl a
+        asl a
+        clc
+        adc #<(dtarea+DTDATA)
+        sta dsrow
+        lda dsrow+1
+        adc #>(dtarea+DTDATA)
+        sta dsrow+1
+        rts
+
+; dsclear: every sector's result DSUNREAD. dtbegin has cleared the retries.
+; vtrack is preserved.
+dsclear: lda vtrack
+        pha
+        lda #VTRACKS-1
+        sta vtrack
+dsctrack: jsr dssetrow
+        ldy #15
+        lda #DSUNREAD
+dscbyte: sta (dsrow),y
+        dey
+        bpl dscbyte
+        dec vtrack
+        bpl dsctrack
+        pla
+        sta vtrack
+        rts
 
 ; ckgo: the module has no writing command, and doesn't list the disk check,
 ; so a go-ahead ends with status 2.
 ckgo:   lda #DTCANCELED
         jmp dtend
+
+dsfrom:  .byte 0                ; dsread: the first track
+dslast:  .byte 0                ; and the last
+dstries: .byte 0                ; and the most retries of a track
+dstry:   .byte 0                ; dstrack: the retry, 0 in the first pass
+dsseen:  .byte 0                ; and not 0 once a track has had an address field
 
 ; The results area, at a page's start, so each page packet is one page.
          .align 256

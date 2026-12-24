@@ -687,6 +687,8 @@
     <ClCompile Include="CassoLink\Diagnostics\HealthReportTests.cpp" />
     <ClCompile Include="CassoLink\Diagnostics\DriveSuiteTests.cpp" />
     <ClCompile Include="CassoLink\Diagnostics\DiskCheckGateTests.cpp" />
+    <ClCompile Include="CassoLink\Diagnostics\DiskRecoveryScanTests.cpp" />
+    <ClCompile Include="CassoLink\Diagnostics\SectorRecoveryTests.cpp" />
     <ClCompile Include="CassoExplorer\DriveTestPromptTests.cpp" />
     <ClCompile Include="CassoLink\Diagnostics\AlignmentTestTests.cpp" />
     <ClCompile Include="CassoLink\Diagnostics\CrossCheckTests.cpp" />
@@ -866,6 +868,7 @@
     <ClInclude Include="Floppy35Tests\FakeFloppyDrive.h" />
     <ClInclude Include="CassoLink\InvalidAfterCloseByteStream.h" />
     <ClInclude Include="CassoLink\Diagnostics\FakeDiagnostic.h" />
+    <ClInclude Include="CassoLink\Diagnostics\RecoveryTestTrack.h" />
     <ClInclude Include="CassoExplorer\BrowserPartsFixture.h" />
     <ClInclude Include="CassoExplorer\CassoExplorerBrowserTestHost.h" />
     <ClInclude Include="CassoExplorer\FakeRecycleBin.h" />

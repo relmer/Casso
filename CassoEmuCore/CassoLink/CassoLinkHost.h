@@ -9,6 +9,7 @@
 #include "CassoLink/CassoLinkCodec.h"
 #include "CassoLink/LinkFault.h"
 #include "CassoLink/Diagnostics/IDiskCheckLink.h"
+#include "CassoLink/Diagnostics/IDiskRecoveryLink.h"
 
 class IByteStream;
 class CassoLinkVirtualDrives;
@@ -188,7 +189,7 @@ struct CaptureTiming
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-class CassoLinkHost : public CassoLinkHostTypes, public ICassoLinkBlockIo, public IDiskCheckLink
+class CassoLinkHost : public CassoLinkHostTypes, public ICassoLinkBlockIo, public IDiskCheckLink, public IDiskRecoveryLink
 {
 public:
 
@@ -594,6 +595,18 @@ public:
     HRESULT  SendDiskCheckGo           (Byte command, std::span<const Byte> request) override;
     HRESULT  EndDiskCheck              (CassoLinkStatus & outStatus) override;
     HRESULT  KeepDiskCheckWaiting      () override { return SendDriveTestAck(); }
+
+    //  The read-only scan's reads (DiskRecoveryScan). A capture the line
+    //  drops is made again, kCaptureAttempts times in all, after the line is
+    //  recovered. The Apple's progress bar is from kCaptureBarStart to
+    //  kCaptureBarEnd percent for each.
+    static constexpr int   kCaptureAttempts = 3;
+    static constexpr Byte  kCaptureBarStart = 0;
+    static constexpr Byte  kCaptureBarEnd   = 100;
+
+    HRESULT  ReadDiskSectors           (std::span<const Byte> request, const DiskReplyFn & reply, CassoLinkStatus & outStatus) override;
+    HRESULT  CancelDiskRead            () override { return Cancel(); }
+    HRESULT  CaptureDiskTrack          (Byte drive, Byte position, bool isRecalibrated, std::vector<Byte> & outBytes, CassoLinkStatus & outStatus) override;
 
     HRESULT  ReadDriveTestResults      (std::vector<Byte> & outResults, CassoLinkStatus & outStatus);
     HRESULT  BuildDriveTestModule      (std::vector<Byte> & outModule) const;

@@ -73,8 +73,9 @@ the results header: 4 disk check, 5 stepper test, 6 alignment, 7 sector scan.
 - **Alignment data**: 8 tracks by 5 offsets by 2 directions, each with good
   address fields by track number (lower, this, higher) and the strength
   counts.
-- **Sector scan data**: 35 tracks of 16 bytes, as format and verify, plus a
-  retries count for each.
+- **Sector scan data**: a row of 32 bytes for each of the 35 tracks: 16
+  result bytes, then the retries of each of the 16 sectors. The results are
+  in the contract's sector scan section.
 
 ### PC side
 
@@ -97,7 +98,9 @@ the results header: 4 disk check, 5 stepper test, 6 alignment, 7 sector scan.
 - **FailureDiagnosis**: bad spot with its tracks and sectors, the drive,
   off-center disk, or undetermined.
 - **RecoveredSector**: track, sector, class (good, recovered, reconstructed,
-  unreadable), and 256 bytes.
+  unreadable), and 256 bytes. Until a scan ends, a sector can also be not read,
+  or read once, with no second read to match it yet. A saved scan has the
+  Apple's sector scan data, then a class byte for each of the 560 sectors.
 
 ### Storage
 

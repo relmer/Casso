@@ -6,7 +6,10 @@
 #include "CassoLink/CassoLinkHost.h"
 #include "CassoLink/LinkProgram.h"
 #include "Core/TextEncoding.h"
+#include "Machines/Apple2/Common/Disk2Controller.h"
+#include "Machines/Apple2/Common/DriveFaultModel.h"
 #include "Machines/Apple2/Common/NibbleFormat.h"
+#include "Machines/Apple2/Common/SectorInterleave.h"
 
 using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 
@@ -33,11 +36,9 @@ public:
     static constexpr size_t  kVersionOffset = 3;
     static constexpr size_t  kChipCount     = 4;
 
-    //  The results area header's test id and status for a command the
-    //  module lists but doesn't run yet.
+    //  The results area header's test id and status.
     static constexpr size_t  kTestOffset      = 0;
     static constexpr size_t  kStatusOffset    = 1;
-    static constexpr Byte    kStatusNotRunYet = 6;
     static constexpr Byte    kStepTestId      = 5;
     static constexpr Byte    kAlignmentId     = 6;
     static constexpr Byte    kSectorScanId    = 7;
@@ -142,10 +143,6 @@ public:
     }
 
 
-    //  The stepper test, the alignment reads and the sector scan are listed
-    //  in their modules and not run yet: each loads its module and ends with
-    //  a Status of ERRLINK, and the results area's header has the test's id
-    //  and status 6.
     //  The stepper test writes, so without a disk check it ends before it
     //  writes, as format and verify does.
     TEST_METHOD (StepTestStep_WithoutADiskCheck_EndsNotChecked_AndWritesNothing)
@@ -206,20 +203,192 @@ public:
     }
 
 
-    TEST_METHOD (DiskScanRead_NotRunYet_EndsWithErrLink)
+    //  The sector scan of two tracks of a good disk: each track's sectors,
+    //  each once and as the disk has them, then its CMDDSTRACK with every
+    //  result 0, and the results area with a row for each. A sector's page
+    //  is numbered with the low four bits of its track and its number.
+    TEST_METHOD (DiskScanRead_OnAGoodDisk_SendsEachSectorOnce_ThenItsTrack)
     {
-        PlacedProgramRig   rig (std::vector<Byte> (NibbleFormat::kImageByteSize, 0));
-        const Byte         request[] = { 1, 0, 34, 3 };
+        static constexpr int     kFirst         = 1;
+        static constexpr int     kLast          = 2;
+        static constexpr Byte    kStatusDone    = 1;
+        static constexpr size_t  kDoneOffset    = 6;
+        static constexpr size_t  kHeaderSize    = 8;
+        static constexpr size_t  kRowSize       = 32;
+        static constexpr Byte    kNotRead       = 0xFF;
+
+        std::vector<Byte>             disk (NibbleFormat::kImageByteSize, 0);
+        std::vector<CassoLinkPacket>  replies;
+        const Byte                    request[] = { 1, kFirst, kLast, 3 };
+        CassoLinkStatus               status;
+        CassoLinkStatus               resultsStatus;
+        std::vector<Byte>             results;
+        Byte                          id        = 0;
+        Byte                          version   = 0;
+        size_t                        at        = 0;
+
+
+
+        for (size_t each = 0; each < disk.size(); each++)
+        {
+            disk[each] = (Byte) (each * 7 + each / 256);
+        }
+
+        PlacedProgramRig  rig (disk);
+
+        AssertSucceeded (rig.host->QueryModule (id, version));
+        rig.SetDriveRunning();
+
+        AssertSucceeded (rig.host->RunDriveTest (CassoLinkCodec::kDiskScanRead, request, [&replies] (const CassoLinkPacket & packet) { replies.push_back (packet); }, status));
+        AssertSucceeded (rig.host->ReadDriveTestResults (results, resultsStatus));
+
+        Assert::AreEqual<int> (0, status.error, L"the Status");
+        Assert::AreEqual<size_t> (2 * (16 + 1), replies.size(), L"a page for each sector, and a packet for each track");
+
+        for (int track = kFirst; track <= kLast; track++)
+        {
+            for (int sector = 0; sector < 16; sector++, at++)
+            {
+                size_t                 fileAt = ((size_t) track * 16 + (size_t) SectorInterleave::kDsk_PhysicalToFile[sector]) * 256;
+                std::span<const Byte>  sent   = std::span<const Byte> (replies[at].payload).subspan (1, 256);
+
+                Assert::AreEqual<int> (CassoLinkCodec::kDriveTestPage, replies[at].command);
+                Assert::AreEqual<int> (track * 16 + sector, replies[at].payload[0], L"the sequence number");
+                Assert::IsTrue (std::equal (sent.begin(), sent.end(), disk.begin() + (ptrdiff_t) fileAt), std::format (L"track {}, sector {}", track, sector).c_str());
+            }
+
+            Assert::AreEqual<int> (CassoLinkCodec::kDiskScanTrack, replies[at].command);
+            Assert::AreEqual<size_t> (18, replies[at].payload.size());
+            Assert::AreEqual<int> (track, replies[at].payload[0]);
+            Assert::IsTrue (std::all_of (replies[at].payload.begin() + 1, replies[at].payload.end(), [] (Byte each) { return each == 0; }), L"16 results of 0, in the first pass");
+            at++;
+
+            Assert::IsTrue (std::all_of (results.begin() + kHeaderSize + track * kRowSize, results.begin() + kHeaderSize + (track + 1) * kRowSize, [] (Byte each) { return each == 0; }), L"the track's row");
+        }
+
+        Assert::AreEqual<int> (kSectorScanId, results.at (kTestOffset),   L"the test id");
+        Assert::AreEqual<int> (kStatusDone,   results.at (kStatusOffset), L"the test status");
+        Assert::AreEqual<int> (2,             results.at (kDoneOffset),   L"the tracks read");
+        Assert::AreEqual<int> (kNotRead,      results.at (kHeaderSize),   L"track 0 is not in the range");
+        Assert::IsFalse (rig.machine.GetDiskStore().GetImage (ProgramRig::kSlot, 0)->IsDirty(), L"the disk has no writes");
+    }
+
+
+    //  A track with random read errors ahead of a good one: both are read
+    //  once, then only the first again. Each sector is sent once, as the disk
+    //  has it, and only after its result was a failure or not read.
+    TEST_METHOD (DiskScanRead_WithReadErrors_ReadsOnlyTheFailedTrackAgain)
+    {
+        static constexpr int     kFaulty     = 1;
+        static constexpr int     kGood       = 2;
+        static constexpr Byte    kRetries    = 6;
+        static constexpr size_t  kHeaderSize = 8;
+        static constexpr size_t  kRowSize    = 32;
+
+        std::vector<Byte>                 disk (NibbleFormat::kImageByteSize, 0);
+        std::vector<std::pair<int, int>>  reads;
+        std::set<int>                     sent;
+        std::array<Byte, 16>              row       = {};
+        DriveFaultModel                   faults;
+        const Byte                        request[] = { 1, kFaulty, kGood, kRetries };
+        CassoLinkStatus                   status;
+        CassoLinkStatus                   resultsStatus;
+        std::vector<Byte>                 results;
+        Byte                              id        = 0;
+        Byte                              version   = 0;
+        int                               failed    = 0;
+        int                               retried   = 0;
+
+
+
+        for (size_t each = 0; each < disk.size(); each++)
+        {
+            disk[each] = (Byte) (each * 7 + each / 256);
+        }
+
+        PlacedProgramRig  rig (disk);
+
+        faults.SetReadFault (kFaulty * 4, kFaulty * 4, 0.0002);
+
+        AssertSucceeded (rig.host->QueryModule (id, version));
+        rig.SetDriveRunning();
+        rig.machine.GetRefs().diskController->SetDriveFaults (0, faults);
+
+        AssertSucceeded (rig.host->RunDriveTest (CassoLinkCodec::kDiskScanRead, request, [&] (const CassoLinkPacket & packet)
+        {
+            if (packet.command == CassoLinkCodec::kDiskScanTrack)
+            {
+                reads.push_back ({ packet.payload.at (0), packet.payload.at (17) });
+
+                if (packet.payload[0] == kFaulty)
+                {
+                    std::copy_n (packet.payload.begin() + 1, 16, row.begin());
+                    failed += packet.payload[17] == 0 ? (int) std::count_if (row.begin(), row.end(), [] (Byte each) { return each != 0; }) : 0;
+                }
+
+                return;
+            }
+
+            int     track  = packet.payload.at (0) >> 4;
+            int     sector = packet.payload.at (0) & 0x0F;
+            size_t  fileAt = ((size_t) track * 16 + (size_t) SectorInterleave::kDsk_PhysicalToFile[sector]) * 256;
+
+            Assert::IsTrue (sent.insert (packet.payload[0]).second, L"no sector is sent twice");
+            Assert::IsTrue (std::equal (packet.payload.begin() + 1, packet.payload.begin() + 257, disk.begin() + (ptrdiff_t) fileAt), L"the sector's bytes");
+        }, status));
+        AssertSucceeded (rig.host->ReadDriveTestResults (results, resultsStatus));
+
+        Assert::IsTrue (failed > 0, L"the first read of the track has failed sectors");
+        Assert::IsTrue (reads.size() > 2 && reads.size() <= 2 + kRetries, std::format (L"{} reads", reads.size()).c_str());
+        Assert::IsTrue (reads[0] == std::pair (kFaulty, 0) && reads[1] == std::pair (kGood, 0), L"each track once");
+
+        for (size_t at = 2; at < reads.size(); at++)
+        {
+            Assert::IsTrue (reads[at] == std::pair (kFaulty, (int) at - 1), L"then the track with the errors");
+        }
+
+        for (size_t sector = 0; sector < 16; sector++)
+        {
+            size_t  rowAt = kHeaderSize + kFaulty * kRowSize;
+
+            Assert::AreEqual<int> (row[sector], results.at (rowAt + sector), L"the results area has the last results");
+            Assert::AreEqual<bool> (row[sector] == 0, sent.contains (kFaulty * 16 + (int) sector), L"a sector that read was sent");
+
+            retried += results.at (rowAt + 16 + sector) > 0 ? 1 : 0;
+        }
+
+        Assert::AreEqual<int> (failed, retried, L"the retries are counted for the failed sectors alone");
+        Assert::AreEqual<int> (0, status.error, L"the Status");
+    }
+
+
+    //  An empty drive returns noise, so the scan ends after its first pass
+    //  has found no address field, with no retries.
+    TEST_METHOD (DiskScanRead_WithNoDisk_EndsNoDisk_AfterTheFirstPass)
+    {
+        static constexpr Byte  kStatusNoDisk = 4;
+
+        PlacedProgramRig   rig (std::vector<Byte> {});
+        const Byte         request[] = { 1, 0, 1, 3 };
         CassoLinkStatus    status;
+        CassoLinkStatus    resultsStatus;
+        size_t             replies   = 0;
         std::vector<Byte>  results;
+        Byte               id        = 0;
+        Byte               version   = 0;
 
 
 
-        RunCommand (rig, CassoLinkCodec::kDiskScanRead, request, LinkProgram::kDiskScanModuleId, status, results);
+        AssertSucceeded (rig.host->QueryModule (id, version));
+        rig.SetDriveRunning();
 
-        Assert::AreEqual<int> (CassoLinkHost::kErrorLink, status.error, L"the Status");
-        Assert::AreEqual<int> (kSectorScanId,    results.at (kTestOffset),   L"the test id");
-        Assert::AreEqual<int> (kStatusNotRunYet, results.at (kStatusOffset), L"the test status");
+        AssertSucceeded (rig.host->RunDriveTest (CassoLinkCodec::kDiskScanRead, request, [&replies] (const CassoLinkPacket &) { replies++; }, status));
+        AssertSucceeded (rig.host->ReadDriveTestResults (results, resultsStatus));
+
+        Assert::AreEqual<size_t> (2, replies, L"a packet for each track, and no sector");
+        Assert::AreEqual<int> (CassoLinkHost::kErrorNotFound, status.error, L"the Status");
+        Assert::AreEqual<int> (kSectorScanId, results.at (kTestOffset),   L"the test id");
+        Assert::AreEqual<int> (kStatusNoDisk, results.at (kStatusOffset), L"the test status");
     }
 
 
