@@ -652,7 +652,8 @@ void DxuiAddressBar::Tick (int64_t nowMs)
 //
 //  DxuiAddressBar::OnMouse
 //
-//  While editing, the text field takes the pointer. Otherwise what was
+//  While editing, the text field has the pointer, except for the release of
+//  a right-click, which opens the field's menu. Otherwise what was
 //  pressed acts on release over the same part: a segment navigates, a
 //  separator opens its menu, and the blank past them starts an edit.
 //
@@ -718,7 +719,7 @@ bool DxuiAddressBar::OnMouse (const DxuiMouseEvent & ev)
             m_pressed = Hit();
         }
 
-        handled = m_input.OnMouse (ev) || ev.kind != DxuiMouseEventKind::Move;
+        handled = m_input.OnMouse (ev) || (ev.kind != DxuiMouseEventKind::Move && !ev.IsRightRelease());
         m_input.SetFocused (true);
     }
     else if (ev.kind == DxuiMouseEventKind::Move)
@@ -765,6 +766,23 @@ bool DxuiAddressBar::OnMouse (const DxuiMouseEvent & ev)
     }
 
     return handled;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DxuiAddressBar::TryGetContextMenu
+//
+//  The text field's edit menu, while the path is being edited.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DxuiAddressBar::TryGetContextMenu (const DxuiContextMenuRequest & request, std::vector<DxuiPopupMenuItem> & outItems, POINT & outAt)
+{
+    return m_editing && m_input.TryGetContextMenu (request, outItems, outAt);
 }
 
 

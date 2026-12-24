@@ -3,8 +3,7 @@
 
 #include "DxuiTextInput.h"
 #include "Core/DxuiClipboard.h"
-#include "Widgets/DxuiContextMenu.h"
-#include "Window/DxuiHwndSource.h"
+#include "Widgets/DxuiPopupMenu.h"
 
 
 static constexpr float     s_kPadLeftDip          = 6.0f;
@@ -1542,11 +1541,11 @@ void DxuiTextInput::Paint (IDxuiPainter & painter, IDxuiTextRenderer & text, con
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  DxuiTextInput::ShowContextMenu
+//  DxuiTextInput::BuildContextMenu
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-bool DxuiTextInput::ShowContextMenu (int x, int y)
+void DxuiTextInput::BuildContextMenu (std::vector<DxuiPopupMenuItem> & items)
 {
     struct Entry
     {
@@ -1567,15 +1566,7 @@ bool DxuiTextInput::ShowContextMenu (int x, int y)
         { L"Select &all", L"Ctrl+A", DxuiStandardCommand::SelectAll },
     };
 
-    DxuiHwndSource *                host = DxuiHwndSource::FromHwnd (m_hwnd != nullptr ? m_hwnd : GetActiveWindow());
-    std::vector<DxuiPopupMenuItem>  items;
 
-
-
-    if (host == nullptr)
-    {
-        return false;
-    }
 
     for (const Entry & entry : s_kEntries)
     {
@@ -1596,10 +1587,63 @@ bool DxuiTextInput::ShowContextMenu (int x, int y)
 
         items.push_back (DxuiPopupMenuItem::ForCommand (command));
     }
+}
 
-    DxuiContextMenu::Show (*host, x, y, std::move (items));
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DxuiTextInput::TryGetContextMenu  (IDxuiControl override)
+//
+//  The edit menu, at the pointer or under the caret.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DxuiTextInput::TryGetContextMenu (const DxuiContextMenuRequest & request, std::vector<DxuiPopupMenuItem> & outItems, POINT & outAt)
+{
+    if (!m_enabled || (!request.isKeyboard && !HitTest (request.pointPx.x, request.pointPx.y)))
+    {
+        return false;
+    }
+
+    outAt = request.isKeyboard ? POINT { m_boundsDip.left + (int) m_caretLeftPx, m_boundsDip.bottom } : request.pointPx;
+
+    BuildContextMenu (outItems);
 
     return true;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DxuiTextInput::FindFocusedIn
+//
+////////////////////////////////////////////////////////////////////////////////
+
+IDxuiControl * DxuiTextInput::FindFocusedIn (const IDxuiControl & control)
+{
+    IDxuiControl  * found = nullptr;
+    size_t          count = control.GetChildCount();
+
+
+
+    for (size_t i = 0; found == nullptr && i < count; i++)
+    {
+        IDxuiControl   * child = control.GetChild (i);
+        DxuiTextInput  * input = dynamic_cast<DxuiTextInput *> (child);
+
+        if (child != nullptr && child->IsVisible())
+        {
+            found = (input != nullptr && input->IsFocused()) ? child : FindFocusedIn (*child);
+        }
+    }
+
+    return found;
 }
 
 
@@ -1619,8 +1663,8 @@ bool DxuiTextInput::ShowContextMenu (int x, int y)
 //  a hover update and is reported unhandled, so a pointer passing over the
 //  field does not swallow moves other widgets want.
 //
-//  Only the left button acts. A right-click belongs to the host's context
-//  menu, if any.
+//  Only the left button acts. A right-press is used, so that nothing behind
+//  the field acts on it, and the window opens the edit menu on the release.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -1661,7 +1705,7 @@ bool DxuiTextInput::OnMouse (const DxuiMouseEvent & ev)
         }
         else if (ev.button == DxuiMouseButton::Right && m_enabled && HitTest (ev.positionDip.x, ev.positionDip.y))
         {
-            handled = ShowContextMenu (ev.positionDip.x, ev.positionDip.y);
+            handled = true;
         }
 
         break;
@@ -1714,25 +1758,19 @@ LPCWSTR DxuiTextInput::GetCursorForPoint (POINT clientPx) const
 //
 //  DxuiTextInput::OnKey  (IDxuiControl override)
 //
-//  Down events dispatch to OnKey(vk); Char events dispatch to OnChar. The
-//  menu key and Shift+F10 open the edit menu under the caret.
+//  Down events dispatch to OnKey(vk); Char events dispatch to OnChar.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 bool DxuiTextInput::OnKey (const DxuiKeyEvent & ev)
 {
-    bool  handled  = false;
-    bool  menuKey  = ev.vk == VK_APPS || (ev.vk == VK_F10 && ev.shift);
+    bool  handled = false;
 
 
 
     if (ev.kind == DxuiKeyEventKind::Char)
     {
         handled = OnChar ((wchar_t) ev.vk);
-    }
-    else if (ev.kind == DxuiKeyEventKind::Down && menuKey && m_focused && m_enabled)
-    {
-        handled = ShowContextMenu (m_boundsDip.left + (int) m_caretLeftPx, m_boundsDip.bottom);
     }
     else if (ev.kind == DxuiKeyEventKind::Down)
     {

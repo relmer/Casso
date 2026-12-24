@@ -101,7 +101,7 @@ bool ExplorerRename::HandleRenameMouse (const DxuiMouseEvent & ev)
     m_renameBox->OnMouse (ev);
     m_context.window.Invalidate();
 
-    return over;
+    return over && !ev.IsRightRelease();
 }
 
 

@@ -86,16 +86,12 @@ struct DxuiHexViewTypes
         bool  isChanged   = false;
     };
 
-    //  Asked for a context menu at a point in the same DIPs as the bounds.
-    using ContextMenuFn = std::function<void (POINT atDip)>;
-
     //  How the value column reads each value: its bytes as one little-endian
     //  integer, in hex or in decimal. Without values only the text column
     //  shows.
     enum class ValueFormat { Hex, Signed, Unsigned };
 
-    //  The view's own context menu, shown on a right-click when no handler
-    //  above replaces it: how values show (text only, 1-, 2- or 4-byte
+    //  The view's context menu: how values are displayed (text only, 1-, 2- or 4-byte
     //  integers), their format, the columns, and Copy. A host adds its own
     //  items through the build hook, and hears of a change to the view's
     //  settings through the settings hook, to keep them.

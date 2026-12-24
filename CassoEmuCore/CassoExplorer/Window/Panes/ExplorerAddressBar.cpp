@@ -438,7 +438,7 @@ bool ExplorerAddressBar::HandleFindBoxMouse (const DxuiMouseEvent & ev)
     m_findBox->OnMouse (ev);
     m_context.window.Invalidate();
 
-    return ev.kind != DxuiMouseEventKind::Leave;
+    return ev.kind != DxuiMouseEventKind::Leave && !ev.IsRightRelease();
 }
 
 

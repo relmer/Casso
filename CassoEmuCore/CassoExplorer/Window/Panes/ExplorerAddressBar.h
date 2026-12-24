@@ -56,6 +56,9 @@ public:
 
     //  Keys, and focus. The address being edited has its keys first.
     bool  IsEditing        () const { return m_address->IsEditing(); }
+
+    IDxuiControl *  GetControl () const { return m_address; }
+
     void  ShowFocusCue     () { m_address->SetFocusCue (true); }
     bool  IsCaretOn        () const { return m_findBox->IsCaretOn(); }
     RECT  GetAddressBounds () const { return m_address->GetBounds(); }

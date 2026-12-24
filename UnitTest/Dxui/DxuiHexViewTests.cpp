@@ -1104,17 +1104,19 @@ public:
     }
 
 
-    TEST_METHOD (RightClick_KeepsASelectionItLandsInsideAndAsksForTheMenu)
+    TEST_METHOD (RightClick_KeepsASelectionItLandsInside_AndLeavesTheMenuToTheRelease)
     {
-        CountingHexSource  source (256);
-        DxuiHexView        view;
-        DxuiMouseEvent     click  = MakeMouse (DxuiMouseEventKind::Down, (kHexStart + 12) * kCellW, 0);
-        int                menus  = 0;
+        CountingHexSource               source (256);
+        DxuiHexView                     view;
+        IDxuiControl                  & control = view;
+        DxuiMouseEvent                  click   = MakeMouse (DxuiMouseEventKind::Down, (kHexStart + 12) * kCellW, 0);
+        DxuiContextMenuRequest          request;
+        std::vector<DxuiPopupMenuItem>  items;
+        POINT                           at      = {};
 
 
         view.SetSource (&source);
         LayOut (view);
-        view.SetOnContextMenu ([&menus] (POINT) { menus++; });
 
         view.SelectByte (2, DxuiHexView::Column::Hex);
         view.ExtendSelectionTo (8);
@@ -1124,14 +1126,46 @@ public:
 
         Assert::AreEqual (uint64_t (7), view.GetSelectionCount(),
             L"A right-click inside the run leaves it alone");
-        Assert::AreEqual (1, menus, L"and asks the host for its menu");
 
+        click.kind = DxuiMouseEventKind::Up;
+        Assert::IsFalse (view.OnMouse (click), L"The release is left to the window");
+
+        request.pointPx = click.positionDip;
+        Assert::IsTrue   (control.TryGetContextMenu (request, items, at));
+        Assert::IsFalse  (items.empty());
+        Assert::AreEqual (click.positionDip.x, at.x, L"At the pointer");
+
+        click.kind        = DxuiMouseEventKind::Down;
         click.positionDip = POINT { (kHexStart + 45) * kCellW, 0 };
         view.OnMouse (click);
 
         Assert::AreEqual (uint64_t (1), view.GetSelectionCount(),
             L"A right-click outside it selects what it landed on instead");
-        Assert::AreEqual (2, menus, L"and asks again");
+    }
+
+
+    TEST_METHOD (MenuKey_OpensTheMenuUnderTheCaretsByte)
+    {
+        CountingHexSource               source (256);
+        DxuiHexView                     view;
+        IDxuiControl                  & control = view;
+        DxuiContextMenuRequest          request;
+        std::vector<DxuiPopupMenuItem>  items;
+        POINT                           at      = {};
+        RECT                            cell    = {};
+
+
+        view.SetSource (&source);
+        LayOut (view);
+        view.SelectByte (0x21, DxuiHexView::Column::Hex);
+
+        cell               = view.GetByteRect (0x21, DxuiHexView::Column::Hex);
+        request.isKeyboard = true;
+
+        Assert::IsTrue   (control.TryGetContextMenu (request, items, at));
+        Assert::IsFalse  (items.empty());
+        Assert::AreEqual (cell.left,   at.x);
+        Assert::AreEqual (cell.bottom, at.y);
     }
 
 

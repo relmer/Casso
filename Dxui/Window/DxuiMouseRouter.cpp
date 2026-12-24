@@ -249,9 +249,10 @@ bool DxuiMouseRouter::ShowScrollbarMenuIn (IDxuiControl & control, HWND hwnd, PO
 //
 //  DxuiMouseRouter::TryGetContextMenuIn
 //
-//  The visible child under the point first, down to the deepest control,
-//  then the control itself. A container that clips its children there is
-//  not searched below.
+//  The children under the point first, front to back, down to the deepest
+//  control, then the control itself. A hidden or disabled child is skipped,
+//  as it is for the mouse, so its container's menu opens over it. A
+//  container that clips its children there is not searched below.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -266,12 +267,12 @@ bool DxuiMouseRouter::TryGetContextMenuIn (
 
 
 
-    for (size_t i = 0; !found && !control.IsPointClipped (request.pointPx) && i < count; i++)
+    for (size_t i = count; !found && !control.IsPointClipped (request.pointPx) && i > 0; i--)
     {
-        IDxuiControl  * child = control.GetChild (i);
+        IDxuiControl  * child = control.GetChild (i - 1);
         RECT            rc    = (child != nullptr) ? child->GetBounds() : RECT {};
 
-        if (child != nullptr && child->IsVisible() && PtInRect (&rc, request.pointPx))
+        if (child != nullptr && child->IsVisible() && child->IsEnabled() && PtInRect (&rc, request.pointPx))
         {
             found = TryGetContextMenuIn (*child, request, outItems, outAt);
         }

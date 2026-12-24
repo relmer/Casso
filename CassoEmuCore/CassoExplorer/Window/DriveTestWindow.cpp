@@ -1697,12 +1697,21 @@ bool DriveTestWindow::OnMouse (const DxuiMouseEvent & ev)
 //  DriveTestWindow::GetKeyboardControl
 //
 //  The tree while it has the keyboard, for its menu on the Menu key and
-//  Shift+F10.
+//  Shift+F10. A text box being typed in, such as a rename's, is first.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 IDxuiControl * DriveTestWindow::GetKeyboardControl() const
 {
+    IDxuiControl  * textBox = DxuiTextInput::FindFocusedIn (*this);
+
+
+
+    if (textBox != nullptr)
+    {
+        return textBox;
+    }
+
     return (m_zone == Zone::Tree && m_tree != nullptr) ? m_tree : DxuiWindow::GetKeyboardControl();
 }
 

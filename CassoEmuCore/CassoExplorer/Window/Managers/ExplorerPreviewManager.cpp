@@ -1098,8 +1098,8 @@ void ExplorerPreviewManager::ShowMessageMenu (int x, int y)
 //  ExplorerPreviewManager::ShowKeyboardMenu
 //
 //  The Menu key's and Shift+F10's menu for the view that is shown: a list's
-//  under its selected row, and the others' at their top left. The hex and
-//  text views' menus go with their widgets' keyboard menus in Dxui.
+//  under its selected row, and the others' at their top left. The window
+//  opens the hex and text views' menus.
 //
 ////////////////////////////////////////////////////////////////////////////////
 

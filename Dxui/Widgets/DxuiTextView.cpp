@@ -2,6 +2,7 @@
 #include "Theme/DxuiTheme.h"
 
 #include "DxuiTextView.h"
+#include "Widgets/DxuiPopupMenu.h"
 
 
 
@@ -396,7 +397,8 @@ bool DxuiTextView::DoColumnsFit() const
 //  DxuiTextView::OnMouse
 //
 //  The wheel and a press on a scrollbar scroll, the wheel and a drag on a
-//  map picture zoom and pan it, and a press and drag elsewhere select.
+//  map picture zoom and pan it, and a press and drag elsewhere select. The
+//  release of a right-click is left to the window, which opens the menu.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -421,12 +423,7 @@ bool DxuiTextView::OnMouse (const DxuiMouseEvent & ev)
 
         if (ev.button == DxuiMouseButton::Right)
         {
-            if (m_onContextMenu)
-            {
-                m_onContextMenu (point);
-            }
-
-            handled = true;
+            handled = m_contextMenu && PtInRect (&m_boundsDip, point) != FALSE;
         }
         else if (ev.button == DxuiMouseButton::Left && !onBar && GetLinkRowAt (point) >= 0)
         {
@@ -459,6 +456,11 @@ bool DxuiTextView::OnMouse (const DxuiMouseEvent & ev)
         break;
 
     case DxuiMouseEventKind::Up:
+        if (ev.button == DxuiMouseButton::Right)
+        {
+            break;
+        }
+
         if (m_pressedLink >= 0)
         {
             if (GetLinkRowAt (point) == m_pressedLink)
@@ -486,6 +488,29 @@ bool DxuiTextView::OnMouse (const DxuiMouseEvent & ev)
     }
 
     return handled;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DxuiTextView::TryGetContextMenu  (IDxuiControl override)
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DxuiTextView::TryGetContextMenu (const DxuiContextMenuRequest & request, std::vector<DxuiPopupMenuItem> & outItems, POINT & outAt)
+{
+    if (!m_contextMenu || (!request.isKeyboard && !PtInRect (&m_boundsDip, request.pointPx)))
+    {
+        return false;
+    }
+
+    outItems = m_contextMenu();
+    outAt    = request.isKeyboard ? GetTextOrigin() : request.pointPx;
+
+    return !outItems.empty();
 }
 
 

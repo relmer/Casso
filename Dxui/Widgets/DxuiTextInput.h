@@ -153,12 +153,17 @@ public:
     bool  OnLButtonDown (int x, int y);
     bool  OnLButtonUp   (int x, int y);
 
+    void  OnMouseMove   (int x, int y);
+    bool  OnKey         (WPARAM vk);
+    bool  OnChar        (wchar_t ch);
+
     //  The edit menu every text box has, as Windows' do: Undo, Cut, Copy,
     //  Paste, Delete and Select all, each enabled when it would do something.
-    bool  ShowContextMenu (int x, int y);
-    void  OnMouseMove     (int x, int y);
-    bool  OnKey           (WPARAM vk);
-    bool  OnChar          (wchar_t ch);
+    void  BuildContextMenu (std::vector<DxuiPopupMenuItem> & items);
+
+    //  The visible text box with the caret, among a control's descendants, or
+    //  null.
+    static IDxuiControl *  FindFocusedIn (const IDxuiControl & control);
 
     void  Paint         (IDxuiPainter & painter, IDxuiTextRenderer & text) const;
     bool  IsCaretOn     () const;
@@ -170,6 +175,7 @@ public:
     void                Paint             (IDxuiPainter & painter, IDxuiTextRenderer & text, const IDxuiTheme & theme) override;
     bool                OnMouse           (const DxuiMouseEvent & ev) override;
     bool                OnKey             (const DxuiKeyEvent   & ev) override;
+    bool                TryGetContextMenu (const DxuiContextMenuRequest & request, std::vector<DxuiPopupMenuItem> & outItems, POINT & outAt) override;
     bool                QueryCommand      (DxuiStandardCommand command, bool & outEnabled) const override;
     bool                InvokeCommand     (DxuiStandardCommand command) override;
     void                OnFocusChanged    (bool focused) override { SetFocused (focused); }
@@ -317,7 +323,7 @@ private:
     mutable float         m_scrollPx   = 0.0f;
 
     // The caret's distance in pixels from the field's left edge at the
-    // last paint, where the menu key opens the edit menu.
+    // last paint, where the Menu key opens the edit menu.
     mutable float         m_caretLeftPx = 0.0f;
 
     // Caret-blink phase anchor (ms, GetTickCount64 base). Seeded on the

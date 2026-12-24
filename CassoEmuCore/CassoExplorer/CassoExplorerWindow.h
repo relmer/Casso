@@ -118,6 +118,7 @@ public:
     void    OnThemeChanged    () override;
 
 protected:
+    IDxuiControl     * GetKeyboardControl () const override;
     void               OnCreate        () override;
     void               OnWindowClose   () override;
     DxuiMessageResult  OnCopyData      (WPARAM sender, LPARAM data) override;

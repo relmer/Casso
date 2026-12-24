@@ -6,7 +6,9 @@
 #include "Core/DxuiIconImage.h"
 #include "Widgets/DxuiInfoTip.h"
 #include "Widgets/DxuiContextMenu.h"
+#include "Widgets/DxuiMenuBar.h"
 #include "Widgets/DxuiPopupMenu.h"
+#include "Widgets/DxuiTextInput.h"
 
 
 
@@ -902,13 +904,14 @@ void DxuiWindow::ShowContextMenu (std::vector<DxuiPopupMenuItem> items, POINT at
 //
 //  ShowKeyboardContextMenu
 //
-//  The menu of the control the keyboard acts on, under what it acts on.
+//  The menu of the control the keyboard acts on, under what it acts on. An
+//  open menu bar has the keys instead.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 bool DxuiWindow::ShowKeyboardContextMenu()
 {
-    IDxuiControl                    * control = GetKeyboardControl();
+    IDxuiControl                    * control = DxuiMenuBar::IsOpenIn (GetHwnd()) ? nullptr : GetKeyboardControl();
     DxuiContextMenuRequest            request;
     std::vector<DxuiPopupMenuItem>    items;
     POINT                             at      = {};
@@ -918,13 +921,36 @@ bool DxuiWindow::ShowKeyboardContextMenu()
 
     request.isKeyboard = true;
 
-    if (control != nullptr && control->IsVisible() && GetPopupHost() != nullptr && control->TryGetContextMenu (request, items, at) && !items.empty())
+    if (control != nullptr && control->IsVisible() && control->IsEnabled() && GetPopupHost() != nullptr
+        && control->TryGetContextMenu (request, items, at) && !items.empty())
     {
         ShowContextMenu (std::move (items), at);
         isShown = true;
     }
 
     return isShown;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  GetKeyboardControl
+//
+//  A text box with the caret comes first, for a window that routes its keys
+//  to the box itself.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+IDxuiControl * DxuiWindow::GetKeyboardControl() const
+{
+    IDxuiControl  * box = DxuiTextInput::FindFocusedIn (*this);
+
+
+
+    return (box != nullptr) ? box : m_focus.GetFocusedControl();
 }
 
 

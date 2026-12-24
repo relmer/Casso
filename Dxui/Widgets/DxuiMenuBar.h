@@ -113,6 +113,9 @@ public:
     //  takes the press. A press on a title is left to HandleMouseDown.
     static void  CloseOpenOutside (HWND hwnd, POINT pointPx);
 
+    //  Whether a menu bar of the window has its menu open.
+    static bool  IsOpenIn (HWND hwnd);
+
     int                                   OpenIndex         () const { return m_isOpen ? m_openIndex    : -1;       }
     int                                   OpenMenuIndex     () const { return m_openIndex;                          }
     bool                                  IsOpen            () const { return m_isOpen;                             }
