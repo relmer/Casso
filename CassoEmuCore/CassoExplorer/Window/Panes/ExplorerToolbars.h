@@ -66,8 +66,8 @@ public:
     DxuiToolbar &  GetCommandBar () const { return *m_commandBar; }
 
 private:
-    DxuiToolbar * CreateBar ();
-    static int    GetHistoryButtonAt (const DxuiToolbar & toolbar, POINT point, RECT & outAnchor);
+    DxuiToolbar  * CreateBar          ();
+    static int     GetHistoryButtonAt (const DxuiToolbar & toolbar, POINT point, RECT & outAnchor);
 
     ExplorerContext  & m_context;
     DxuiToolbar      * m_toolbar    = nullptr;

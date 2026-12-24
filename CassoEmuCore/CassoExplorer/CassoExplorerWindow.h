@@ -118,18 +118,18 @@ public:
     void    OnThemeChanged    () override;
 
 protected:
-    IDxuiControl     * GetKeyboardControl () const override;
-    void               OnCreate        () override;
-    void               OnWindowClose   () override;
-    DxuiMessageResult  OnCopyData      (WPARAM sender, LPARAM data) override;
-    DxuiMessageResult  OnActivateApp   (bool active) override;
-    DxuiMessageResult  OnSetFocus      () override;
-    DxuiMessageResult  OnTimer         (UINT_PTR timerId) override;
-    DxuiMessageResult  OnSize          (UINT widthPx, UINT heightPx) override;
-    void               OnExitSizeMove  () override;
-    void               OnEnterSizeMove () override;
-    DxuiMessageResult  OnAppMessage    (UINT msg, WPARAM wParam, LPARAM lParam) override;
-    DxuiMessageResult  OnEndSession    (bool ending) override;
+    IDxuiControl       * GetKeyboardControl () const override;
+    void                 OnCreate           () override;
+    void                 OnWindowClose      () override;
+    DxuiMessageResult    OnCopyData         (WPARAM sender, LPARAM data) override;
+    DxuiMessageResult    OnActivateApp      (bool active) override;
+    DxuiMessageResult    OnSetFocus         () override;
+    DxuiMessageResult    OnTimer            (UINT_PTR timerId) override;
+    DxuiMessageResult    OnSize             (UINT widthPx, UINT heightPx) override;
+    void                 OnExitSizeMove     () override;
+    void                 OnEnterSizeMove    () override;
+    DxuiMessageResult    OnAppMessage       (UINT msg, WPARAM wParam, LPARAM lParam) override;
+    DxuiMessageResult    OnEndSession       (bool ending) override;
 
     //  The mouse is captured for a right press as for a left one, so a right
     //  drag of the list's selection has its moves outside the window, and
