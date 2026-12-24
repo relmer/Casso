@@ -705,12 +705,14 @@
     <ClCompile Include="CassoExplorer\DrivePageModelTests.cpp" />
     <ClCompile Include="CassoExplorer\DriveAlignmentChartTests.cpp" />
     <ClCompile Include="CassoExplorer\DriveRunBuilderTests.cpp" />
+    <ClCompile Include="CassoExplorer\DriveRunRecorderTests.cpp" />
     <ClCompile Include="CassoExplorer\RunPageModelTests.cpp" />
     <ClCompile Include="CassoExplorer\DriveTestPagesTests.cpp" />
     <ClCompile Include="CassoExplorer\DriveReportExportTests.cpp" />
     <ClCompile Include="CassoLink\Diagnostics\ResultsCodecTests.cpp" />
     <ClCompile Include="CassoExplorer\DriveTestConnectionsTests.cpp" />
     <ClCompile Include="CassoLink\Diagnostics\FailureDiagnosisTests.cpp" />
+    <ClCompile Include="CassoLink\Diagnostics\TestDiskIdTests.cpp" />
     <ClCompile Include="CassoLink\Diagnostics\TrackVerifyTestTests.cpp" />
     <ClCompile Include="CassoLink\Diagnostics\TrackCaptureTestTests.cpp" />
     <ClCompile Include="CassoLink\Diagnostics\QuarterTrackScanTests.cpp" />

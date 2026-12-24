@@ -103,6 +103,26 @@ bool DriveTestPrompt::ConfirmMove (const std::string & text)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  DriveTestPrompt::AskSameDisk
+//
+////////////////////////////////////////////////////////////////////////////////
+
+SameDiskAnswer DriveTestPrompt::AskSameDisk (const std::string & text, const KeepWaitingFn & keepWaiting)
+{
+    bool                         isAnswered = Ask (Kind::SameDisk, text, keepWaiting);
+    std::lock_guard<std::mutex>  lock (m_lock);
+
+
+
+    return isAnswered ? m_sameDisk : SameDiskAnswer::Canceled;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  DriveTestPrompt::Ask
 //
 //  The request queued and the answer waited for. An answer that arrives
@@ -194,11 +214,41 @@ bool DriveTestPrompt::TryTakeRequest (Request & outRequest)
 //
 //  DriveTestPrompt::Answer
 //
-//  An answer with no confirmation waiting, as after the limit, is dropped.
-//
 ////////////////////////////////////////////////////////////////////////////////
 
 void DriveTestPrompt::Answer (bool isConfirmed)
+{
+    SetAnswer (isConfirmed, SameDiskAnswer::Canceled);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveTestPrompt::AnswerSameDisk
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DriveTestPrompt::AnswerSameDisk (SameDiskAnswer answer)
+{
+    SetAnswer (answer != SameDiskAnswer::Canceled, answer);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveTestPrompt::SetAnswer
+//
+//  An answer with no request waiting, as after the limit, is dropped.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DriveTestPrompt::SetAnswer (bool isConfirmed, SameDiskAnswer sameDisk)
 {
     {
         std::lock_guard<std::mutex>  lock (m_lock);
@@ -207,6 +257,7 @@ void DriveTestPrompt::Answer (bool isConfirmed)
         {
             m_hasAnswer   = true;
             m_isConfirmed = isConfirmed;
+            m_sameDisk    = sameDisk;
         }
     }
 

@@ -37,7 +37,7 @@ public:
     using FeedList = std::vector<std::shared_ptr<DriveSpeedFeed>>;
 
     DriveSuiteSteps (CassoLinkHost & host, int drive, const DriveSuiteSettings & settings, DriveTestPrompt & prompt, FeedList feeds,
-                     DriveTestRuns::ReportFn report, DriveTestRuns::CanceledFn isCanceled);
+                     DriveTestRuns::ReportFn report, DriveTestRuns::CanceledFn isCanceled, const KnownDisk & lastDisk = {});
 
     HRESULT  RunStep (size_t index, const DriveSuiteStep & step, DriveSuiteStepResult & outResult) override;
 
@@ -45,8 +45,8 @@ public:
     //  few words.
     static std::string  GetAppleLogText (const DriveSuiteStep & step, const DriveSuiteStepResult & result);
 
-    //  The time of the speed step's emulated or real drive, for a log.
-    const DiskId  & GetDiskId () const { return m_diskId; }
+    //  The ID of the suite's disk, or empty before the disk check sets it.
+    std::string  GetDiskId () const { return m_disk.GetText(); }
 
 private:
     HRESULT  RunCheckAndFormat (DriveSpeedFeed & feed, DriveSuiteStepResult & outResult);
@@ -65,5 +65,5 @@ private:
     FeedList                         m_feeds;
     DriveTestRuns::ReportFn          m_report;
     DriveTestRuns::CanceledFn        m_isCanceled;
-    DiskId                           m_diskId;
+    TestDiskId                       m_disk;
 };

@@ -1166,6 +1166,7 @@ void DriveTestPage::Refresh()
             run.model.SetResultsArea (run.feed->TakeResults());
         }
 
+        run.model.SetDiskId (run.feed->GetDiskId());
         run.feed.reset();
 
         SaveEndedRun (name, run);
@@ -1668,6 +1669,7 @@ void DriveTestPage::Start()
     if (FAILED (hr))
     {
         run.model.FailStart (L"The drive test couldn't be started.");
+        run.model.SetDiskId (std::string());
         run.feed.reset();
 
         SaveEndedRun (m_link, run);
@@ -1702,6 +1704,7 @@ void DriveTestPage::StartVerify()
     int                               passes  = run.model.GetPasses();
     Byte                              pattern = run.model.GetPatternByte();
     VerifyFindings                    leave   = run.model.GetLeave (DriveTestKind::Verify);
+    KnownDisk                         last    = m_getLastDisk ? m_getLastDisk (m_link, drive) : KnownDisk();
     std::shared_ptr<DriveSpeedFeed>   feed    = std::make_shared<DriveSpeedFeed>();
     std::shared_ptr<DriveTestPrompt>  prompt  = std::make_shared<DriveTestPrompt>();
 
@@ -1718,11 +1721,11 @@ void DriveTestPage::StartVerify()
     run.feed   = feed;
     run.prompt = prompt;
 
-    hr = m_context.app.links->Submit (m_link, [drive, passes, pattern, leave, feed, prompt] (CassoLinkSession & session)
+    hr = m_context.app.links->Submit (m_link, [drive, passes, pattern, leave, last, feed, prompt] (CassoLinkSession & session)
     {
-        return session.RunDriveTest (drive, [drive, passes, pattern, leave, feed, prompt] (CassoLinkHost & host, LinkOperation &, const std::function<void (int)> & report, const std::function<bool()> & isCanceled)
+        return session.RunDriveTest (drive, [drive, passes, pattern, leave, last, feed, prompt] (CassoLinkHost & host, LinkOperation &, const std::function<void (int)> & report, const std::function<bool()> & isCanceled)
         {
-            return DriveTestRuns::RunVerifyTest (host, drive, passes, pattern, leave, *prompt, *feed, report, isCanceled);
+            return DriveTestRuns::RunVerifyTest (host, drive, passes, pattern, leave, last, *prompt, *feed, report, isCanceled);
         });
     },
     m_guard.Guard ([] (const LinkOperation &) { return std::wstring(); }));
@@ -1730,6 +1733,7 @@ void DriveTestPage::StartVerify()
     if (FAILED (hr))
     {
         run.model.FailStart (L"The drive test couldn't be started.");
+        run.model.SetDiskId (std::string());
         run.feed.reset();
 
         SaveEndedRun (m_link, run);
@@ -1760,6 +1764,7 @@ void DriveTestPage::StartStepper()
     std::shared_ptr<DriveTestPrompt>  prompt = std::make_shared<DriveTestPrompt>();
     int                               drive  = run.model.GetSelectedDrive();
     VerifyFindings                    leave  = run.model.GetLeave (DriveTestKind::Stepper);
+    KnownDisk                         last   = m_getLastDisk ? m_getLastDisk (m_link, drive) : KnownDisk();
 
 
 
@@ -1777,9 +1782,9 @@ void DriveTestPage::StartStepper()
     run.feed   = feed;
     run.prompt = prompt;
 
-    SubmitRun ([drive, leave, feed, prompt] (CassoLinkHost & host, const std::function<void (int)> & report, const std::function<bool()> & isCanceled)
+    SubmitRun ([drive, leave, last, feed, prompt] (CassoLinkHost & host, const std::function<void (int)> & report, const std::function<bool()> & isCanceled)
     {
-        return DriveTestRuns::RunStepperTest (host, drive, leave, *prompt, *feed, report, isCanceled);
+        return DriveTestRuns::RunStepperTest (host, drive, leave, last, *prompt, *feed, report, isCanceled);
     });
 }
 
@@ -1919,6 +1924,7 @@ void DriveTestPage::SubmitRun (const std::function<HRESULT (CassoLinkHost & host
     if (FAILED (hr))
     {
         run.model.FailStart (L"The drive test couldn't be started.");
+        run.model.SetDiskId (std::string());
         run.feed.reset();
 
         SaveEndedRun (m_link, run);

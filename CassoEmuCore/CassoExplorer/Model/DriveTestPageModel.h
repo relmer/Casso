@@ -206,6 +206,10 @@ public:
     DiagnosticStatus      GetEndStatus   () const { return m_endStatus; }
     const std::wstring  & GetFailureText () const { return m_failure; }
 
+    //  The ID of the last run's disk, set when the run ends, or empty.
+    void                  SetDiskId      (const std::string & diskId) { m_diskId = diskId; }
+    const std::string   & GetDiskId      () const { return m_diskId; }
+
     //  The failure of a test that found no disk.
     static std::wstring  GetNoDiskText (DriveTestKind kind);
 
@@ -451,6 +455,7 @@ private:
     AlignmentRun                     m_alignment;
     TrackCaptureResult               m_capture;
     std::wstring                     m_failure;
+    std::string                      m_diskId;
     DriveTestState                   m_state            = DriveTestState::Idle;
     std::function<int64_t()>         m_now;
     int64_t                          m_startMs          = -1;

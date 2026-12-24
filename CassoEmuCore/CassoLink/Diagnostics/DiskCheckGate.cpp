@@ -16,10 +16,11 @@
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-DiskCheckGate::DiskCheckGate (IDiskCheckLink & link, IDiskCheckPrompt & prompt, ClassifyFn classify) :
+DiskCheckGate::DiskCheckGate (IDiskCheckLink & link, IDiskCheckPrompt & prompt, ClassifyFn classify, ReadyFn onReady) :
     m_link     (link),
     m_prompt   (prompt),
-    m_classify (std::move (classify))
+    m_classify (std::move (classify)),
+    m_onReady  (std::move (onReady))
 {
 }
 
@@ -42,17 +43,26 @@ DiskCheckGate::DiskCheckGate (IDiskCheckLink & link, IDiskCheckPrompt & prompt, 
 
 HRESULT DiskCheckGate::Open (Byte drive, Byte command, std::span<const Byte> request, bool isConfirmedRun, DiskCheckOutcome & outOutcome, CassoLinkStatus & outStatus)
 {
-    HRESULT           hr          = S_OK;
-    DiskCheckReply    reply;
-    DiskCheckResult   result;
-    DiskCheckOutcome  decision    = DiskCheckOutcome::Go;
-    bool              isWaiting   = false;
-    bool              isConfirmed = false;
+    HRESULT                hr          = S_OK;
+    DiskCheckReply         reply;
+    DiskCheckResult        result;
+    DiskCheckOutcome       decision    = DiskCheckOutcome::Go;
+    std::vector<Byte>      go (request.begin(), request.end());
+    std::function<void()>  keepWaiting;
+    bool                   isWaiting   = false;
+    bool                   isReady     = true;
 
 
 
     outOutcome = DiskCheckOutcome::CheckFailed;
     outStatus  = {};
+
+    keepWaiting = [this] ()
+    {
+        HRESULT  hrKeep = m_link.KeepDiskCheckWaiting();
+
+        IGNORE_RETURN_VALUE (hrKeep, S_OK);
+    };
 
     hr = m_link.RunDiskCheck (drive, reply, outStatus, isWaiting);
     CHR (hr);
@@ -70,13 +80,14 @@ HRESULT DiskCheckGate::Open (Byte drive, Byte command, std::span<const Byte> req
     }
     else if (ShouldConfirm (result, isConfirmedRun))
     {
-        isConfirmed = m_prompt.ConfirmErase (DiskCheck::GetConfirmationText (result), [this] ()
-        {
-            HRESULT  hrKeep = m_link.KeepDiskCheckWaiting();
+        isReady  = m_prompt.ConfirmErase (DiskCheck::GetConfirmationText (result), keepWaiting);
+        decision = isReady ? DiskCheckOutcome::Go : DiskCheckOutcome::Declined;
+    }
 
-            IGNORE_RETURN_VALUE (hrKeep, S_OK);
-        });
-        decision    = isConfirmed ? DiskCheckOutcome::Go : DiskCheckOutcome::Declined;
+    if (decision == DiskCheckOutcome::Go && m_onReady)
+    {
+        isReady  = m_onReady (result, command, go, keepWaiting);
+        decision = isReady ? DiskCheckOutcome::Go : DiskCheckOutcome::Declined;
     }
 
     if (decision != DiskCheckOutcome::Go)
@@ -89,7 +100,7 @@ HRESULT DiskCheckGate::Open (Byte drive, Byte command, std::span<const Byte> req
     }
     else
     {
-        hr = m_link.SendDiskCheckGo (command, request);
+        hr = m_link.SendDiskCheckGo (command, go);
         CHR (hr);
 
         outOutcome = DiskCheckOutcome::Go;

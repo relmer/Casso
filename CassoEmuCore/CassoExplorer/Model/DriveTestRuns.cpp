@@ -54,6 +54,7 @@ HRESULT DriveTestRuns::RunSpeedTest (CassoLinkHost & host, int drive, DriveSpeed
     }, status);
 
     ReadResults (host, hr, feed);
+    ReadDiskId  (host, hr, drive, feed);
     feed.Finish (hr, status);
     report (0);
 
@@ -153,8 +154,8 @@ HRESULT DriveTestRuns::RunTimedSpeedTest (CassoLinkHost & host, int drive, doubl
 //
 //  Each pass is a CMDDTVERIFY of every track, with the pass's number, so the
 //  Apple writes a different pattern each pass and adds to its failure counts.
-//  Every request has the run's disk ID, which the first pass writes to the
-//  disk; RunVerifyPass runs the first pass through the disk check and the
+//  Every request has the run's disk ID, which the first pass's disk check
+//  sets (TestDiskId) and the first pass writes to the disk; RunVerifyPass runs the first pass through the disk check and the
 //  rest without one. After the last pass, a run that leaves the disk
 //  formatted writes the empty volume as one more pass (RunLeavePass). The
 //  results area is read before that pass, so it has the pattern passes'
@@ -168,12 +169,14 @@ HRESULT DriveTestRuns::RunVerifyTest (
     int                     passes,
     Byte                    pattern,
     const VerifyFindings  & leave,
+    const KnownDisk       & lastDisk,
     DriveTestPrompt       & prompt,
     DriveSpeedFeed        & feed,
     const ReportFn        & report,
     const CanceledFn      & isCanceled)
 {
     HRESULT     hr     = S_OK;
+    TestDiskId  disk (lastDisk);
     VerifySpec  spec;
     Ending      ending;
 
@@ -184,21 +187,21 @@ HRESULT DriveTestRuns::RunVerifyTest (
     spec.drive   = drive;
     spec.passes  = passes;
     spec.pattern = pattern;
-    spec.diskId  = MakeDiskId();
 
     ShowOnApple (host, drive, kAppleLabel, "Format and verify");
 
-    hr = RunVerifyPasses (host, spec, prompt, feed, report, isCanceled, ending);
+    hr = RunVerifyPasses (host, spec, disk, prompt, feed, report, isCanceled, ending);
 
     ReadResults (host, hr, feed);
 
     if (!ending.isDone && leave.leaveFormat != VerifyLeaveFormat::None)
     {
-        hr = RunLeavePass (host, drive, (std::max) (passes + 1, kFirstLaterPass), false, spec.diskId, leave, prompt, feed, report, ending.status, ending.outcome);
+        hr = RunLeavePass (host, drive, (std::max) (passes + 1, kFirstLaterPass), false, disk, leave, prompt, feed, report, ending.status, ending.outcome);
     }
 
     prompt.SetOnRequest (nullptr);
 
+    feed.SetDiskId (disk.GetText());
     feed.Finish (hr, ending.status);
     report (0);
 
@@ -221,6 +224,7 @@ HRESULT DriveTestRuns::RunVerifyTest (
 HRESULT DriveTestRuns::RunVerifyPasses (
     CassoLinkHost     & host,
     const VerifySpec  & spec,
+    TestDiskId        & disk,
     DriveTestPrompt   & prompt,
     DriveSpeedFeed    & feed,
     const ReportFn    & report,
@@ -239,7 +243,7 @@ HRESULT DriveTestRuns::RunVerifyPasses (
     for (int pass = 1; pass <= spec.passes && !outEnding.isDone; pass++)
     {
         TrackVerifyTest::BuildRequest ((Byte) spec.drive, spec.firstTrack, spec.lastTrack, pass, spec.pattern,
-                                       TrackVerifyTest::GetPassFlags (pass, spec.passes), spec.diskId, request);
+                                       TrackVerifyTest::GetPassFlags (pass, spec.passes), disk.Get(), request);
 
         onReply = [&feed, &report, pass] (const CassoLinkPacket & packet)
         {
@@ -248,7 +252,7 @@ HRESULT DriveTestRuns::RunVerifyPasses (
         };
 
         isDirect = pass > 1 || spec.isFirstPassDirect;
-        hr       = RunVerifyPass (host, spec.drive, request, isDirect, isDirect, prompt, onReply, outEnding.status, outEnding.outcome);
+        hr       = RunVerifyPass (host, spec.drive, request, isDirect, isDirect, disk, prompt, onReply, outEnding.status, outEnding.outcome);
 
         outEnding.isDone = IsRunDone (hr, outEnding.status, outEnding.outcome, isCanceled);
     }
@@ -265,15 +269,17 @@ HRESULT DriveTestRuns::RunVerifyPasses (
 //  DriveTestRuns::RunFormatTrack0
 //
 //  One pass over track 0 with the track identity pattern, through the disk
-//  check, which is the first write of a suite. The track's ID sector has the
-//  disk ID, so the writes after it can go straight to the Apple.
+//  check, which is the first write of a suite, and the last of a stepper
+//  test with VerifyLeaveFormat::None. The track's ID sector has the disk ID,
+//  so the writes after it can go straight to the Apple.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 HRESULT DriveTestRuns::RunFormatTrack0 (
     CassoLinkHost    & host,
     int                drive,
-    const DiskId     & diskId,
+    bool               isConfirmedRun,
+    TestDiskId       & disk,
     DriveTestPrompt  & prompt,
     DriveSpeedFeed   & feed,
     const ReportFn   & report,
@@ -286,9 +292,9 @@ HRESULT DriveTestRuns::RunFormatTrack0 (
 
     outEnding = {};
 
-    TrackVerifyTest::BuildRequest ((Byte) drive, DriveTestPageModel::kFirstTrack, DriveTestPageModel::kFirstTrack, 1, TrackVerifyTest::kPatternIdentity, 0, diskId, request);
+    TrackVerifyTest::BuildRequest ((Byte) drive, DriveTestPageModel::kFirstTrack, DriveTestPageModel::kFirstTrack, 1, TrackVerifyTest::kPatternIdentity, 0, disk.Get(), request);
 
-    hr = RunVerifyPass (host, drive, request, false, false, prompt, [&feed, &report] (const CassoLinkPacket & packet)
+    hr = RunVerifyPass (host, drive, request, false, isConfirmedRun, disk, prompt, [&feed, &report] (const CassoLinkPacket & packet)
     {
         AddVerifyReply (packet, 1, feed);
         report (0);
@@ -367,6 +373,7 @@ HRESULT DriveTestRuns::RunVerifyPass (
     std::span<const Byte>                                  request,
     bool                                                   isDirect,
     bool                                                   isConfirmedRun,
+    TestDiskId                                           & disk,
     DriveTestPrompt                                      & prompt,
     const std::function<void (const CassoLinkPacket &)>  & onReply,
     CassoLinkStatus                                      & outStatus,
@@ -385,7 +392,7 @@ HRESULT DriveTestRuns::RunVerifyPass (
         BAIL_OUT_IF (outStatus.error != CassoLinkHost::kErrorWriteProtected, S_OK);
     }
 
-    hr = host.RunCheckedDriveTest ((Byte) drive, CassoLinkCodec::kDriveTestVerify, request, prompt, isConfirmedRun, onReply, outStatus, outOutcome);
+    hr = RunChecked (host, drive, CassoLinkCodec::kDriveTestVerify, request, isConfirmedRun, disk, prompt, onReply, outStatus, outOutcome);
     CHR (hr);
 
     if (outOutcome == DiskCheckOutcome::WriteProtected)
@@ -422,28 +429,79 @@ bool DriveTestRuns::IsRunDone (HRESULT hr, const CassoLinkStatus & status, DiskC
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  DriveTestRuns::MakeDiskId
+//  DriveTestRuns::RunChecked
 //
-//  A random ID. Its first byte is never 0, so the ID is never all zeros,
-//  which the Apple doesn't take as an ID.
+//  A writing test's request through the disk check
+//  (CassoLinkHost::RunCheckedDriveTest), which sets the disk's ID before the
+//  go-ahead.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-DiskId DriveTestRuns::MakeDiskId()
+HRESULT DriveTestRuns::RunChecked (
+    CassoLinkHost                                        & host,
+    int                                                    drive,
+    Byte                                                   command,
+    std::span<const Byte>                                  request,
+    bool                                                   isConfirmedRun,
+    TestDiskId                                           & disk,
+    DriveTestPrompt                                      & prompt,
+    const std::function<void (const CassoLinkPacket &)>  & onReply,
+    CassoLinkStatus                                      & outStatus,
+    DiskCheckOutcome                                     & outOutcome)
 {
-    DiskId              diskId;
-    std::random_device  source;
+    HRESULT  hr = S_OK;
 
 
 
-    for (Byte & value : diskId)
+    host.SetDiskReady ([&disk, &prompt] (const DiskCheckResult & result, Byte writing, std::vector<Byte> & ioRequest, const std::function<void()> & keepWaiting)
     {
-        value = (Byte) source();
-    }
+        return disk.Choose (result, writing, ioRequest, prompt, keepWaiting);
+    });
 
-    diskId[0] |= 1;
+    hr = host.RunCheckedDriveTest ((Byte) drive, command, request, prompt, isConfirmedRun, onReply, outStatus, outOutcome);
 
-    return diskId;
+    host.SetDiskReady (nullptr);
+
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveTestRuns::ReadDiskId
+//
+//  The read has the retries of any sector read, and its Status is dropped.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DriveTestRuns::ReadDiskId (CassoLinkHost & host, HRESULT hrRun, int drive, DriveSpeedFeed & feed)
+{
+    HRESULT            hr        = S_OK;
+    std::vector<Byte>  data;
+    std::vector<bool>  read;
+    CassoLinkStatus    status;
+    DiskId             diskId    = {};
+    const Byte         sectors[] = { (Byte) TrackVerifyTest::kDiskIdSector };
+    bool               hasEnded  = SUCCEEDED (hrRun) || hrRun == HRESULT_FROM_WIN32 (ERROR_CANCELLED);
+    bool               hasId     = false;
+
+
+
+    BAIL_OUT_IF (!hasEnded, S_OK);
+
+    hr = host.ReadSectors ((Byte) drive, (Byte) TrackVerifyTest::kDiskIdTrack, sectors, data, read, status);
+    CHR (hr);
+
+    hasId = read.front() && TrackVerifyTest::TryReadDiskId (data, diskId);
+    BAIL_OUT_IF (!hasId, S_OK);
+
+    feed.SetDiskId (TestDiskId::ToText (diskId));
+
+Error:
+    return;
 }
 
 
@@ -460,7 +518,8 @@ DiskId DriveTestRuns::MakeDiskId()
 //  needs every sector formatted, so isFormatFirst formats the disk with the
 //  run's disk ID first, through the disk check, as a later pass of the run
 //  that wrote the disk. The data pass is pass `pass`, at least 2, so the
-//  Apple adds to the results of the passes before it. Each track it reports is added to the feed as pass kLeavePass.
+//  Apple adds to the results of the passes before it. Each track it reports is
+//  added to the feed as pass kLeavePass.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -469,7 +528,7 @@ HRESULT DriveTestRuns::RunLeavePass (
     int                     drive,
     int                     pass,
     bool                    isFormatFirst,
-    const DiskId          & diskId,
+    TestDiskId            & disk,
     const VerifyFindings  & leave,
     DriveTestPrompt       & prompt,
     DriveSpeedFeed        & feed,
@@ -483,17 +542,18 @@ HRESULT DriveTestRuns::RunLeavePass (
 
 
 
-    hr = TrackVerifyTest::BuildEmptyVolume (leave.leaveFormat, leave.volumeName, leave.volumeNumber, diskId, image);
-    CHR (hr);
-
     if (isFormatFirst)
     {
-        TrackVerifyTest::BuildRequest ((Byte) drive, DriveTestPageModel::kFirstTrack, DriveTestPageModel::kLastTrack, 1, TrackVerifyTest::kPatternIdentity, 0, diskId, request);
+        TrackVerifyTest::BuildRequest ((Byte) drive, DriveTestPageModel::kFirstTrack, DriveTestPageModel::kLastTrack, 1, TrackVerifyTest::kPatternIdentity, 0, disk.Get(), request);
 
-        hr = RunVerifyPass (host, drive, request, false, true, prompt, [&report] (const CassoLinkPacket &) { report (0); }, outStatus, outOutcome);
+        hr = RunVerifyPass (host, drive, request, false, true, disk, prompt, [&report] (const CassoLinkPacket &) { report (0); }, outStatus, outOutcome);
         CHR (hr);
         BAIL_OUT_IF (IsRunDone (hr, outStatus, outOutcome, nullptr), S_OK);
     }
+
+    //  The volume is built after the format, whose disk check sets the ID.
+    hr = TrackVerifyTest::BuildEmptyVolume (leave.leaveFormat, leave.volumeName, leave.volumeNumber, disk.Get(), image);
+    CHR (hr);
 
     host.SetDriveTestData ([&image] (int track, int sector, std::array<Byte, CassoLinkCodec::kSectorSize> & outData)
     {
@@ -502,9 +562,9 @@ HRESULT DriveTestRuns::RunLeavePass (
     });
 
     TrackVerifyTest::BuildRequest ((Byte) drive, DriveTestPageModel::kFirstTrack, DriveTestPageModel::kLastTrack, pass, TrackVerifyTest::kPatternIdentity,
-                                   TrackVerifyTest::kFlagDataFromPc | TrackVerifyTest::kFlagInPlace, diskId, request);
+                                   TrackVerifyTest::kFlagDataFromPc | TrackVerifyTest::kFlagInPlace, disk.Get(), request);
 
-    hr = RunVerifyPass (host, drive, request, true, true, prompt, [&feed, &report] (const CassoLinkPacket & packet)
+    hr = RunVerifyPass (host, drive, request, true, true, disk, prompt, [&feed, &report] (const CassoLinkPacket & packet)
     {
         AddVerifyReply (packet, kLeavePass, feed);
         report (0);
@@ -527,7 +587,9 @@ Error:
 //
 //  The stages (RunStepperStages), then the results area is read, and a run
 //  that leaves the disk formatted then formats it and writes the empty
-//  volume (RunLeavePass).
+//  volume (RunLeavePass). Any other run that ended formats track 0, since
+//  the stages erase the disk's ID, and the run has its results whether or
+//  not that format does.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -535,14 +597,19 @@ HRESULT DriveTestRuns::RunStepperTest (
     CassoLinkHost         & host,
     int                     drive,
     const VerifyFindings  & leave,
+    const KnownDisk       & lastDisk,
     DriveTestPrompt       & prompt,
     DriveSpeedFeed        & feed,
     const ReportFn        & report,
     const CanceledFn      & isCanceled)
 {
-    HRESULT      hr = S_OK;
-    StepperSpec  spec;
-    Ending       ending;
+    HRESULT         hr       = S_OK;
+    HRESULT         hrFormat = S_OK;
+    TestDiskId      disk (lastDisk);
+    StepperSpec     spec;
+    Ending          ending;
+    Ending          format;
+    DriveSpeedFeed  formatFeed;
 
 
 
@@ -552,17 +619,23 @@ HRESULT DriveTestRuns::RunStepperTest (
 
     ShowOnApple (host, drive, kAppleLabel, "Stepper test");
 
-    hr = RunStepperStages (host, spec, prompt, feed, report, isCanceled, ending);
+    hr = RunStepperStages (host, spec, disk, prompt, feed, report, isCanceled, ending);
 
     ReadResults (host, hr, feed);
 
     if (!ending.isDone && leave.leaveFormat != VerifyLeaveFormat::None)
     {
-        hr = RunLeavePass (host, drive, kFirstLaterPass, true, MakeDiskId(), leave, prompt, feed, report, ending.status, ending.outcome);
+        hr = RunLeavePass (host, drive, kFirstLaterPass, true, disk, leave, prompt, feed, report, ending.status, ending.outcome);
+    }
+    else if (!ending.isDone)
+    {
+        hrFormat = RunFormatTrack0 (host, drive, true, disk, prompt, formatFeed, report, format);
+        IGNORE_RETURN_VALUE (hrFormat, S_OK);
     }
 
     prompt.SetOnRequest (nullptr);
 
+    feed.SetDiskId (disk.GetText());
     feed.Finish (hr, ending.status);
     report (0);
 
@@ -578,7 +651,7 @@ HRESULT DriveTestRuns::RunStepperTest (
 //  DriveTestRuns::RunStepperStages
 //
 //  Stage 0, the whole tracks, then stage 1, the quarter tracks, each a
-//  CMDSTSTEP through the disk check (CassoLinkHost::RunCheckedDriveTest),
+//  CMDSTSTEP through the disk check (RunChecked),
 //  since the Apple turns its motor off at each stage's end. Stage 1's check
 //  doesn't confirm again for the disk stage 0 wrote. A check that stops the
 //  run ends it canceled, or write-protected.
@@ -588,6 +661,7 @@ HRESULT DriveTestRuns::RunStepperTest (
 HRESULT DriveTestRuns::RunStepperStages (
     CassoLinkHost      & host,
     const StepperSpec  & spec,
+    TestDiskId         & disk,
     DriveTestPrompt    & prompt,
     DriveSpeedFeed     & feed,
     const ReportFn     & report,
@@ -614,7 +688,7 @@ HRESULT DriveTestRuns::RunStepperStages (
             break;
         }
 
-        hr = host.RunCheckedDriveTest ((Byte) spec.drive, CassoLinkCodec::kStepTestStep, request, prompt, spec.isConfirmed || !isWhole, [&feed, &report] (const CassoLinkPacket & packet)
+        hr = RunChecked (host, spec.drive, CassoLinkCodec::kStepTestStep, request, spec.isConfirmed || !isWhole, disk, prompt, [&feed, &report] (const CassoLinkPacket & packet)
         {
             if (packet.command == CassoLinkCodec::kStepTestStepReading)
             {
@@ -679,6 +753,13 @@ HRESULT DriveTestRuns::RunAlignmentTest (
     }, status);
 
     ReadResults (host, hr, feed, outArea);
+
+    //  A cross-check takes the area, and its format has set the disk's ID.
+    if (outArea == nullptr)
+    {
+        ReadDiskId (host, hr, drive, feed);
+    }
+
     feed.Finish (hr, status);
     report (0);
 
@@ -825,6 +906,8 @@ HRESULT DriveTestRuns::RunCaptureTest (CassoLinkHost & host, int drive, int posi
     ShowOnApple (host, drive, kAppleLabel, "Track capture");
 
     hr = TrackCaptureTest::Capture (host, (Byte) drive, position, result);
+
+    ReadDiskId (host, hr, drive, feed);
 
     feed.SetCapture (result);
     feed.Finish (hr, status);

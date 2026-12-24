@@ -64,6 +64,9 @@ public:
     void   SetRange  (int firstTrack, int lastTrack);
     int    GetDrive  () const { return m_drive; }
 
+    //  The drive's last disk, for the prompt of a disk whose ID can't be read.
+    void   SetLastDisk (const KnownDisk & disk) { m_lastDisk = disk; }
+
     State  GetState  () const { return m_state; }
     bool   CanStart  () const;
     bool   CanStop   () const;
@@ -128,6 +131,7 @@ private:
         std::vector<std::shared_ptr<DriveSpeedFeed>>  feeds;
         DriveTestPrompt                               prompt;
         std::atomic<bool>                             isCanceled { false };
+        DriveSpeedFeed                                disk;   // the ID of the suite's disk
     };
 
     struct Pending
@@ -156,6 +160,7 @@ private:
     std::vector<Pending>              m_pending;
     std::shared_ptr<Shared>           m_shared;
     DriveSuiteSettings                m_settings;
+    KnownDisk                         m_lastDisk;
     DriveSuite::NowFn                 m_now;
     State                             m_state       = State::Setup;
     DriveSuiteEnd                     m_end         = DriveSuiteEnd::Running;

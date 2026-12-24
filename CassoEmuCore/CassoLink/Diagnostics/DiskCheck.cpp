@@ -114,8 +114,9 @@ void DiskCheck::FindDiskId (const DiskCheckReply & reply, DiskCheckResult & ioRe
 
         if (hasSector)
         {
-            sector             = std::span<const Byte> (track.bytes).subspan ((size_t) TrackVerifyTest::kDiskIdSector * DiskCheckReply::kSectorBytes, DiskCheckReply::kSectorBytes);
-            ioResult.hasDiskId = TrackVerifyTest::TryReadDiskId (sector, ioResult.diskId);
+            sector                  = std::span<const Byte> (track.bytes).subspan ((size_t) TrackVerifyTest::kDiskIdSector * DiskCheckReply::kSectorBytes, DiskCheckReply::kSectorBytes);
+            ioResult.isIdSectorRead = true;
+            ioResult.hasDiskId      = TrackVerifyTest::TryReadDiskId (sector, ioResult.diskId);
         }
     }
 }

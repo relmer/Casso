@@ -133,6 +133,10 @@ Error:
 
 void DriveTestWindow::OnCreate()
 {
+    LastDiskFn  getLastDisk;
+
+
+
     s_windows[GetHwnd()] = this;
 
     m_tree = CreateChild<DxuiTreeView>();
@@ -186,6 +190,12 @@ void DriveTestWindow::OnCreate()
     {
         RecordRun (link, kind, model);
     });
+
+    getLastDisk = [this] (const std::string & link, int driveNumber) { return m_recorder.FindLastDisk (link, driveNumber, m_runs); };
+
+    m_testPage.SetGetLastDisk  (getLastDisk);
+    m_suitePage.SetGetLastDisk (getLastDisk);
+    m_crossPage.SetGetLastDisk (getLastDisk);
 
     LoadRuns();
     m_tree->SetNodes (DriveTestTreeModel::Build (m_store.GetCatalog(), m_connections.GetLinkTextsByComputer(), m_runs));

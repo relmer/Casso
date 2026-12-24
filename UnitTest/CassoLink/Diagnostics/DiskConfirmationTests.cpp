@@ -5,6 +5,8 @@
 #include "CassoExplorer/Model/DriveSpeedFeed.h"
 #include "CassoExplorer/Model/DriveSuiteSteps.h"
 #include "CassoExplorer/Model/DriveTestPrompt.h"
+#include "CassoLink/Diagnostics/DiagnosticCatalogModel.h"
+#include "CassoLink/Diagnostics/TestDiskId.h"
 #include "Machines/Apple2/Common/NibbleFormat.h"
 
 using namespace Microsoft::VisualStudio::CppUnitTestFramework;
@@ -37,6 +39,7 @@ public:
         ProgramRig                rig;
         DriveTestPrompt           prompt;
         std::vector<std::string>  prompts;
+        SameDiskAnswer            sameDisk    = SameDiskAnswer::Same;
         bool                      answer      = true;
         bool                      isCanceling = false;
 
@@ -84,7 +87,16 @@ public:
                 while (prompt.TryTakeRequest (request))
                 {
                     prompts.push_back (request.text);
-                    prompt.Answer (answer);
+
+                    if (request.kind == DriveTestPrompt::Kind::SameDisk)
+                    {
+                        prompt.AnswerSameDisk (sameDisk);
+                    }
+                    else
+                    {
+                        prompt.Answer (answer);
+                    }
+
                     isTaken = true;
                 }
 
@@ -195,6 +207,7 @@ public:
     {
         Rig               rig (true);
         VerifyFindings    leave;
+        TestDiskId        disk;
         DriveSpeedFeed    feed;
         CassoLinkStatus   status;
         DiskCheckOutcome  outcome = DiskCheckOutcome::CheckFailed;
@@ -206,11 +219,74 @@ public:
         leave.volumeName  = "BLANK";
         rig.isCanceling   = true;
 
-        hr = DriveTestRuns::RunLeavePass (*rig.rig.host, 1, DriveTestRuns::kFirstLaterPass, true, DriveTestRuns::MakeDiskId(), leave, rig.prompt, feed, rig.GetReport(), status, outcome);
+        hr = DriveTestRuns::RunLeavePass (*rig.rig.host, 1, DriveTestRuns::kFirstLaterPass, true, disk, leave, rig.prompt, feed, rig.GetReport(), status, outcome);
 
         IGNORE_RETURN_VALUE (hr, S_OK);
 
         Assert::IsTrue (outcome == DiskCheckOutcome::Go, L"the format goes ahead");
         Assert::IsTrue (rig.prompts.empty(), L"no confirmation");
+    }
+
+
+    //  A run that formats track 0, with `last` as the drive's last disk.
+    //  Returns the ID the run wrote, as text.
+    static std::string  FormatTrack0 (Rig & rig, const KnownDisk & last = {})
+    {
+        TestDiskId             disk (last);
+        DriveSpeedFeed         feed;
+        DriveTestRuns::Ending  ending;
+
+
+
+        rig.prompt.SetOnRequest ([&rig] () { rig.GetReport() (0); });
+
+        AssertSucceeded (DriveTestRuns::RunFormatTrack0 (*rig.rig.host, 1, false, disk, rig.prompt, feed, rig.GetReport(), ending));
+        Assert::IsFalse (ending.isDone, L"the format ends with no error");
+
+        return disk.GetText();
+    }
+
+
+    //  A second run on the same disk writes its ID again, and a test that
+    //  writes nothing reads it.
+    TEST_METHOD (Reformat_WritesTheSameId)
+    {
+        Rig             rig (true);
+        DriveSpeedFeed  feed;
+        std::string     first = FormatTrack0 (rig);
+
+
+
+        Assert::AreEqual (TestDisk::kIdHexLength, first.size(), L"the first run's ID");
+        Assert::AreEqual (first, FormatTrack0 (rig), L"the second run's ID");
+        Assert::AreEqual ((size_t) 1, rig.prompts.size(), L"the unreadable disk's confirmation");
+
+        DriveTestRuns::ReadDiskId (*rig.rig.host, S_OK, 1, feed);
+
+        Assert::AreEqual (first, feed.GetDiskId(), L"the ID on the disk");
+    }
+
+
+    //  The last disk with an ID that no longer reads has it written again
+    //  after "Same disk".
+    TEST_METHOD (UnreadableDisk_SameDisk_HasItsIdWrittenAgain)
+    {
+        Rig             rig (true);
+        DriveSpeedFeed  before;
+        DriveSpeedFeed  after;
+        std::string     last = "A1B2C3D4E5F60718293A4B5C6D7E8F90";
+
+
+
+        DriveTestRuns::ReadDiskId (*rig.rig.host, S_OK, 1, before);
+
+        Assert::IsTrue (before.GetDiskId().empty(), L"an unformatted disk has no ID");
+        Assert::AreEqual (last, FormatTrack0 (rig, { last, "Red label" }), L"the run's ID");
+        Assert::AreEqual ((size_t) 2, rig.prompts.size(), L"the erase confirmation, then the choice of disk");
+        Assert::AreEqual (TestDiskId::GetPromptText ("Red label"), rig.prompts.back());
+
+        DriveTestRuns::ReadDiskId (*rig.rig.host, S_OK, 1, after);
+
+        Assert::AreEqual (last, after.GetDiskId(), L"the ID on the disk");
     }
 };

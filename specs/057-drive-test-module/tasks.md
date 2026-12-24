@@ -208,7 +208,7 @@ are the new spec's. T053 and T054 run after Phase 20.
 - [ ] T105 [P] [US9] Add the comparison across disks to `HealthReport` (FR-050)
 - [ ] T106 [P] [US9] Unit tests for each diagnosis and the comparison
 - [ ] T107 [US9] Scenario tests: a bad spot by angle and an intermittent drive fault (SC-010)
-- [ ] T124 [US9] Save the disk's ID with each run, write the same ID again when the disk is formatted, and add the "Same disk" or "Different disk" prompt for a disk whose ID can't be read (FR-050d)
+- [X] T124 [US9] Save the disk's ID with each run, write the same ID again when the disk is formatted, and add the "Same disk" or "Different disk" prompt for a disk whose ID can't be read (FR-050d)
 - [ ] T125 [US9] Add the rerun of format and verify alone to the results pages, with the request to clean the head and the request for the confirming run (FR-050a, FR-050b)
 - [ ] T126 [US9] Add the likely and confirmed verdicts, and separate verdicts for the drive and each disk, to `HealthReport` and the drive's health (FR-050b, FR-050c, FR-050e)
 - [ ] T127 [P] [US9] Unit tests for each row of the spec's verdict table, the confirming runs, and a disk with no readable ID

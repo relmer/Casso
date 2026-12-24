@@ -52,6 +52,11 @@ class DiskCheckGate
 public:
     using ClassifyFn = std::function<DiskCheckResult (const DiskCheckReply & reply)>;
 
+    //  Called with a disk that may be written, before the go-ahead, and may
+    //  change the request, for the disk's ID. False ends the check as
+    //  Declined.
+    using ReadyFn = std::function<bool (const DiskCheckResult & result, Byte command, std::vector<Byte> & ioRequest, const std::function<void()> & keepWaiting)>;
+
     //  The tracks the Apple reads as sectors, by the place a page's sequence
     //  number has in its high four bits.
     static constexpr std::array<int, 5>  kSectorTracks       = { 0, 1, 2, 3, 17 };
@@ -61,7 +66,7 @@ public:
     static constexpr int                 kSectorBits         = 4;
     static constexpr Byte                kSectorMask         = 0x0F;
 
-    DiskCheckGate (IDiskCheckLink & link, IDiskCheckPrompt & prompt, ClassifyFn classify);
+    DiskCheckGate (IDiskCheckLink & link, IDiskCheckPrompt & prompt, ClassifyFn classify, ReadyFn onReady = nullptr);
 
     //  The check of `drive`, and with Go, the go-ahead with `command` and
     //  `request`. isConfirmedRun is set for a pass after the first of a run
@@ -88,4 +93,5 @@ private:
     IDiskCheckLink    & m_link;
     IDiskCheckPrompt  & m_prompt;
     ClassifyFn          m_classify;
+    ReadyFn             m_onReady;
 };

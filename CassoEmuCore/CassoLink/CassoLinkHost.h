@@ -17,6 +17,7 @@ class RawWriteStream;
 class CaptureTurn;
 class IDiskCheckPrompt;
 enum class DiskCheckOutcome;
+struct DiskCheckResult;
 
 
 
@@ -581,6 +582,11 @@ public:
 
     HRESULT  RunDriveTest              (Byte command, std::span<const Byte> request, const DriveTestReplyFn & reply, CassoLinkStatus & outStatus);
 
+    //  DiskCheckGate's ReadyFn for the writing tests, or none.
+    using DiskReadyFn = std::function<bool (const DiskCheckResult & result, Byte command, std::vector<Byte> & ioRequest, const std::function<void()> & keepWaiting)>;
+
+    void     SetDiskReady              (DiskReadyFn fn) { m_diskReady = std::move (fn); }
+
     //  A writing test's request, sent only through DiskCheckGate: the disk
     //  check of drive first, then with DiskCheckOutcome::Go the request in
     //  the go-ahead and its replies as RunDriveTest passes them. For every
@@ -817,6 +823,7 @@ private:
     std::mutex                m_driveTestLock;
     std::condition_variable   m_driveTestEnded;
     DriveTestDataFn           m_driveTestData;
+    DiskReadyFn               m_diskReady;
 
     //  The host's parts, each with the state it uses.
     friend class           CassoLinkAdtProServer;

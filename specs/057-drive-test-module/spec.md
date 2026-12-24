@@ -776,6 +776,8 @@ the image's nibbles for that track.
 - **FR-050d**: Each run MUST be saved with the ID of the disk in the drive.
   Formatting a disk that has an ID MUST write the same ID again. When the ID
   can't be read, a prompt MUST let the user choose "Same disk" or "Different disk".
+  The prompt is about the last disk in that drive. Cancel ends the run before
+  anything is written.
 - **FR-050e**: The comparison MUST use writing tests only. A speed result and
   an alignment result MUST NOT change the verdict on a disk.
 - **FR-051**: The surface test MUST run every pattern over several passes with

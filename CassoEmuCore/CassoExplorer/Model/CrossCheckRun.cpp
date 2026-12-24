@@ -91,21 +91,26 @@ void CrossCheckRun::Start()
 
 CrossCheckRun::WorkFn CrossCheckRun::GetWork() const
 {
-    std::shared_ptr<Shared>  shared = m_shared;
-    Drive                    driveA = m_driveA;
-    Drive                    driveB = m_driveB;
+    std::shared_ptr<Shared>  shared   = m_shared;
+    Drive                    driveA   = m_driveA;
+    Drive                    driveB   = m_driveB;
+    KnownDisk                lastDisk = m_lastDisk;
 
 
 
-    return [shared, driveA, driveB] (CassoLinkHost & host, const DriveTestRuns::ReportFn & report, const DriveTestRuns::CanceledFn & isCanceled)
+    return [shared, driveA, driveB, lastDisk] (CassoLinkHost & host, const DriveTestRuns::ReportFn & report, const DriveTestRuns::CanceledFn & isCanceled)
     {
         HRESULT                     hr       = S_OK;
         DriveTestRuns::CanceledFn   canceled = [shared, isCanceled] () { return shared->isCanceled.load() || (isCanceled && isCanceled()); };
-        CrossCheckSteps             steps (host, driveA.number, driveB.number, driveA.label, driveB.label, shared->prompt, report, canceled);
+        CrossCheckSteps             steps (host, driveA.number, driveB.number, driveA.label, driveB.label, shared->prompt, report, canceled, lastDisk);
 
 
 
-        shared->check.SetOnChanged ([&report] () { report (0); });
+        shared->check.SetOnChanged ([&report, &shared, &steps] ()
+        {
+            shared->disk.SetDiskId (steps.GetDiskId());
+            report (0);
+        });
 
         hr = shared->check.Run (steps, canceled);
 
@@ -451,6 +456,7 @@ HRESULT CrossCheckRun::BuildRun (const std::string & timestamp, CrossCheckSide s
     built.kind      = DiagnosticRunKind::Test;
     built.timestamp = timestamp;
     built.status    = report.status;
+    built.diskId    = m_shared->disk.GetDiskId();
     built.reports.push_back (std::move (report));
 
     outRun = std::move (built);

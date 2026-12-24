@@ -52,6 +52,15 @@ void DriveTestPromptPresenter::Show (ExplorerContext & context, HWND hwnd, Drive
             continue;
         }
 
+        if (request.kind == DriveTestPrompt::Kind::SameDisk)
+        {
+            answer = context.messageBoxes.Show (hwnd, context.theme, text, title,
+                                                MB_YESNOCANCEL | MB_ICONQUESTION, { L"Same disk", L"Different disk", L"Cancel" }, 0);
+
+            prompt.AnswerSameDisk ((answer == IDYES) ? SameDiskAnswer::Same : (answer == IDNO) ? SameDiskAnswer::Different : SameDiskAnswer::Canceled);
+            continue;
+        }
+
         icon = (request.kind == DriveTestPrompt::Kind::Blocked) ? MB_ICONERROR : MB_ICONWARNING;
         context.messageBoxes.Show (hwnd, context.theme, text, title, MB_OK | icon, {}, -1);
     }

@@ -183,18 +183,23 @@ DriveSuiteRun::WorkFn DriveSuiteRun::GetWork() const
     std::shared_ptr<Shared>  shared   = m_shared;
     DriveSuiteSettings       settings = m_settings;
     int                      drive    = m_drive;
+    KnownDisk                lastDisk = m_lastDisk;
 
 
 
-    return [shared, settings, drive] (CassoLinkHost & host, const DriveTestRuns::ReportFn & report, const DriveTestRuns::CanceledFn & isCanceled)
+    return [shared, settings, drive, lastDisk] (CassoLinkHost & host, const DriveTestRuns::ReportFn & report, const DriveTestRuns::CanceledFn & isCanceled)
     {
         HRESULT                     hr       = S_OK;
         DriveTestRuns::CanceledFn   canceled = [shared, isCanceled] () { return shared->isCanceled.load() || (isCanceled && isCanceled()); };
-        DriveSuiteSteps             steps (host, drive, settings, shared->prompt, shared->feeds, report, canceled);
+        DriveSuiteSteps             steps (host, drive, settings, shared->prompt, shared->feeds, report, canceled, lastDisk);
 
 
 
-        shared->suite.SetOnChanged ([&report] () { report (0); });
+        shared->suite.SetOnChanged ([&report, &shared, &steps] ()
+        {
+            shared->disk.SetDiskId (steps.GetDiskId());
+            report (0);
+        });
 
         hr = shared->suite.Run (steps, canceled);
 
@@ -1116,6 +1121,7 @@ HRESULT DriveSuiteRun::BuildRun (const std::string & timestamp, DiagnosticRun & 
     built.kind      = DiagnosticRunKind::Suite;
     built.timestamp = timestamp;
     built.status    = GetRunStatus();
+    built.diskId    = m_shared->disk.GetDiskId();
 
     built.reports.push_back (BuildCheckReport (timestamp));
 

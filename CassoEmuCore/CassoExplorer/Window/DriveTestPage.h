@@ -8,6 +8,7 @@
 #include "CassoExplorer/Window/DriveTestPromptPresenter.h"
 #include "CassoExplorer/Window/IDriveTestHost.h"
 #include "CassoExplorer/Window/IDriveTestPane.h"
+#include "CassoLink/Diagnostics/TestDiskId.h"
 
 class CassoLinkHost;
 class DriveSpeedFeed;
@@ -130,6 +131,10 @@ public:
 
     void  SetOnRunEnded (RunEndedFn fn) { m_onRunEnded = std::move (fn); }
 
+    //  The function that finds the last disk of a drive on a link, for the
+    //  prompt of a disk whose ID can't be read.
+    void  SetGetLastDisk (LastDiskFn fn) { m_getLastDisk = std::move (fn); }
+
     //  The lines of a label's text; 0 for no text.
     static int  GetLineCount (const DxuiLabel & label);
 
@@ -229,6 +234,7 @@ private:
     DriveTestPromptPresenter          m_presenter;
     DriveHealth                       m_stepHealth    = DriveHealth::Untested;
     RunEndedFn                        m_onRunEnded;
+    LastDiskFn                        m_getLastDisk;
     AlignHealth                       m_alignHealth   = {};
     int                               m_alignShown    = 0;
 
