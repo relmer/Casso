@@ -131,7 +131,7 @@ void WizardryLevelDialog::OnCreate()
 
     //  Alt and the first letter of each label, or of its control when the
     //  letter is taken.
-    m_body->SetAccessKeys ({ { 'E', &m_slider }, { 'X', &m_exp }, { 'H', &m_hp }, { 'T', &m_attrs[0] }, { 'N', &m_spells }, { 'R', &m_reroll } });
+    SetAccessKeys ({ { 'E', &m_slider }, { 'X', &m_exp }, { 'H', &m_hp }, { 'T', &m_attrs[0] }, { 'N', &m_spells }, { 'R', &m_reroll } });
 
     AddDialogButton (L"OK", IDOK);
     AddDialogButton (L"Cancel", IDCANCEL);

@@ -20,6 +20,7 @@ WizardrySheetLayout::Heights WizardrySheetLayout::Fit (const Heights & measured,
     Heights  rows;
     int      note = (std::min) (measured.note, limits.noteMax);
     int      room = 0;
+    int      more = 0;
     auto     left = [&] () { return limits.total - rows.equipped - rows.carried - note; };
 
 
@@ -40,6 +41,11 @@ WizardrySheetLayout::Heights WizardrySheetLayout::Fit (const Heights & measured,
     room           = (std::max) (0, left());
     rows.abilities = (std::min) (limits.abilitiesRoom, room);
     rows.note      = limits.total - rows.abilities - rows.equipped - rows.carried;
+
+    //  A note past its maximum gets only the blank lines of the abilities.
+    more            = std::clamp (rows.abilities - measured.abilities, 0, (std::max) (0, measured.note - rows.note));
+    rows.abilities -= more;
+    rows.note      += more;
 
     return rows;
 }

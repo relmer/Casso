@@ -43,7 +43,6 @@ public:
 
     void     Init               (const Parts & parts);
     void     SetOnChildPressed  (std::function<void (IDxuiControl *)> fn) { m_onPressed = std::move (fn); }
-    void     SetAccessKeys      (std::vector<std::pair<WPARAM, IDxuiControl *>> keys) { m_keys = std::move (keys); }
     void     SetOnMouse         (std::function<void (const DxuiMouseEvent &)> fn) { m_onMouse = std::move (fn); }
     void     SetIsItemRow       (std::function<bool (int)> fn) { m_isItemRow = std::move (fn); }
     void     SetOnListKey       (std::function<bool (WPARAM)> fn) { m_onListKey = std::move (fn); }
@@ -54,7 +53,6 @@ public:
     void     SetOnFitRows       (std::function<bool()> fn) { m_onFitRows = std::move (fn); }
     void     Layout             (const RECT & boundsPx, const DxuiDpiScaler & scaler) override;
     bool     OnMouse            (const DxuiMouseEvent & ev) override;
-    bool     OnKey              (const DxuiKeyEvent & ev) override;
     bool     OnDescendantKey    (const DxuiKeyEvent & ev) override;
     LPCWSTR  GetCursorForPoint  (POINT clientPx) const override;
     void     Paint              (IDxuiPainter & painter, IDxuiTextRenderer & text, const IDxuiTheme & theme) override;
@@ -94,12 +92,11 @@ private:
     std::vector<RECT>    m_rules;
     RECT                 m_divider = {};
     DxuiDpiScaler        m_scaler;
-    std::function<void (IDxuiControl *)>              m_onPressed;
-    std::function<void (const DxuiMouseEvent &)>      m_onMouse;
-    std::vector<std::pair<WPARAM, IDxuiControl *>>    m_keys;
-    std::function<bool (int)>                         m_isItemRow;
-    std::function<bool (WPARAM)>                      m_onListKey;
-    std::function<bool()>                             m_onFitRows;
+    std::function<void (IDxuiControl *)>            m_onPressed;
+    std::function<void (const DxuiMouseEvent &)>    m_onMouse;
+    std::function<bool (int)>                       m_isItemRow;
+    std::function<bool (WPARAM)>                    m_onListKey;
+    std::function<bool()>                           m_onFitRows;
 };
 
 

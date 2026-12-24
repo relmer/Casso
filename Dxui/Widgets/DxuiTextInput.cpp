@@ -666,7 +666,9 @@ void DxuiTextInput::Paint (IDxuiPainter & painter, IDxuiTextRenderer & text) con
     hr = text.PushClipRect (x + padL, y, innerW, h);
     IGNORE_RETURN_VALUE (hr, S_OK);
 
-    if (selStart != selEnd)
+    //  As in a Windows edit control, the selection is drawn only with the
+    //  focus.
+    if (selStart != selEnd && m_focused)
     {
         float  bx   = 0.0f;
         float  sx   = 0.0f;

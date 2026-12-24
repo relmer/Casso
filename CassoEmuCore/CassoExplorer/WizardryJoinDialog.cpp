@@ -527,29 +527,6 @@ bool WizardryJoinPanel::OnMouse (const DxuiMouseEvent & ev)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  WizardryJoinPanel::OnKey
-//
-//  Alt and the list's access key focus the list.
-//
-////////////////////////////////////////////////////////////////////////////////
-
-bool WizardryJoinPanel::OnKey (const DxuiKeyEvent & ev)
-{
-    if (ev.kind == DxuiKeyEventKind::Down && ev.alt && !ev.ctrl && ev.vk == m_accessKey && m_onPressed)
-    {
-        m_onPressed (m_parts.list);
-        return true;
-    }
-
-    return DxuiPanel::OnKey (ev);
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
 //  WizardryJoinPanel::OnDescendantKey
 //
 //  The arrows, Home, End, Page Up and Page Down in the focused list move
@@ -692,6 +669,7 @@ void WizardryJoinDialog::OnCreate()
     m_body->SetOnChildPressed ([this] (IDxuiControl * child) { FocusControl (child); });
     m_body->SetOnListKey      ([this] (WPARAM vk) { return OnListKey (vk); });
     m_body->SetOnMouse        ([this] (const DxuiMouseEvent & ev) { ShowTip (ev); });
+    SetAccessKeys ({ { 'P', &m_list } });
 
     m_tip.SetPopupHost (GetPopupHost());
     m_tip.SetTheme     (*m_theme);
@@ -755,8 +733,10 @@ void WizardryJoinDialog::SelectParty (int row)
 
 
 
+    //  A click below the rows clears the list's selection.
     if (row < 0 || (size_t) row >= m_parties.size())
     {
+        m_list.SetSelectedRow (m_row);
         m_ok->SetEnabled (m_row >= 0 && m_parties[(size_t) m_row].canJoin);
         return;
     }

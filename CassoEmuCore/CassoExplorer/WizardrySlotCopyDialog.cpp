@@ -97,9 +97,9 @@ void WizardrySlotCopyDialog::OnCreate()
 
     m_body = CreateDialogContent<WizardryJoinPanel>();
     m_body->Init ({ &m_heading, &m_list, &m_note, nullptr });
-    m_body->SetAccessKey      ('T');
     m_body->SetOnChildPressed ([this] (IDxuiControl * child) { FocusControl (child); });
     m_body->SetOnListKey      ([this] (WPARAM vk) { return OnListKey (vk); });
+    SetAccessKeys ({ { 'T', &m_list } });
 
     AddDialogButton (L"Copy",   IDOK)->SetOnClick ([this]() { Copy(); });
     AddDialogButton (L"Cancel", IDCANCEL);

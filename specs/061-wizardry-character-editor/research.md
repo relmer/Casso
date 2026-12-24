@@ -395,7 +395,7 @@ The check used five characters: BART, DIRTY DAN, PIOUS, JOHN PAUL, and MERLA. Th
 - **Derived combat values**: the game computes them when the party enters the maze, and not at the inn. A level and Strength gained at the inn changed them only after the maze. The editor's values matched the game's for all five characters, including one with a level plan.
 - **Experience**: the total for the next level at the inn matched the editor's table.
 - **When the game writes the roster**: adding a member in the tavern sets the in-maze flag on the disk. A fight and opening camp write nothing. Disband in camp writes the location, experience, hit points, spell points, and 25 weeks of age, and clears the flag. The results of a stay at the inn are written on leaving the game, which also clears the flag.
-- **Not checked**: a fight after the edit, PIOUS at the inn after the level plan, a Dead character at the temple, and the editor's windows.
+- **Checked on 2026-12-23, with edits made in the dialogs**: PIOUS, taken from level 6 to 7 in the Level dialog, matched the sheet. At the inn the character stayed at level 7 and needed 11,578 more points, which is the editor's total for level 8. The temple's price for MERLA, Dead at level 3, was 750 gold, and the character was raised. BART and PIOUS fought ogres and trolls, and BADIAL, a spell from the level plan, was accepted.
 
 ### Wizardry III
 
@@ -425,9 +425,16 @@ The results are in R-015: the edits, Copy to slot, Free slot, Restore to health,
 
 ### Never checked
 
-- The editor's windows, in any game.
-- The age in the Explorer preview for Wizardry I, II, and III, and the whole preview for Wizardry IV.
-- Wizardry II: a fight after the edit, a stay at the inn for a character with a level plan, and a Dead character at the temple.
 - The password prompt for a character with no password in Wizardry I, III, and V.
 - Wizardry V: a level plan for a Samurai, Lord, or Ninja, a level plan for a Thief, an edit to Ashes or Stoned, and maze level 3 and deeper.
-- Wizardry IV: a second maze level, status Lost, Paralyzed with full hit points, and a group's text after an edited count.
+- Wizardry IV: status Lost, and Paralyzed with full hit points.
+
+### The dialogs in Casso Explorer, 2026-12-23
+
+- **Wizardry I**: the fields, Clear, Restore, Return to town, Join party, Level up, Spell book, and Undo changes worked with the mouse and with the keyboard alone. An edit of CHUNKY's gold changed two bytes of the image, and a dated backup was beside it.
+- **Limit of five**: Join party stopped after a fourth character on BART's square, because the fifth body in the room was CHUNKY's, a Lost character.
+- **Active party**: the four members were "In a party" in the preview and the editor, and Return to town moved one to "In town".
+- **Wizardry III**: a password typed in lower case became upper case, a change of alignment had the note about the quest, and a character with eight items fit.
+- **Wizardry V**: with only side A in the folder, the preview and the Join party dialog had the line about the missing side in place of the map. With every side, both had the map and the party's square. An Evil character joined to a Good party had the note about the tavern.
+- **Wizardry IV**: gold and two group counts edited in the dialog changed four bytes, and the game displayed Kobolds (2), Zombies (7), and 4,321 gold. The items, attributes, position, and view matched the preview. Copy to slot, the question before a slot is replaced, Free slot, and Restore to health worked.
+- **Fixed after this check**: the access keys, the second Tab stop of a list with a hidden header, a number field that stayed highlighted without the focus, a long note cut off with blank lines above it, a list with no selected row after a click below its rows, and the damage report of a Wizardry V disk saved by an earlier build (the version of the saved image records is now 5).

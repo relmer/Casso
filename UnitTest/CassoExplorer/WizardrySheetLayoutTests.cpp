@@ -70,6 +70,18 @@ public:
     }
 
 
+    TEST_METHOD (Fit_LongNote_TakesTheBlankLinesOfTheAbilities)
+    {
+        Layout::Heights  rows = Layout::Fit ({ .abilities = 51, .equipped = 17, .carried = 17, .note = 51 }, kLimits);
+
+        Assert::IsTrue (rows == Layout::Heights { 63, 26, 18, 51 });
+
+        rows = Layout::Fit ({ .abilities = 68, .equipped = 17, .carried = 17, .note = 51 }, kLimits);
+
+        Assert::IsTrue (rows == Layout::Heights { 68, 26, 18, 46 });
+    }
+
+
     TEST_METHOD (Fit_EveryCombination_HasOneTotal)
     {
         for (int abilities : { 0, 17, 51, 86 })

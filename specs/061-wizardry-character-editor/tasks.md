@@ -107,7 +107,7 @@ These tasks block every story.
   - Both actions are disabled for Wizardry V (R-010) until T070
 - [x] T028 [US4] Implement `ReturnToTown`, `JoinParty`, and `outMembers` in `CassoEmuCore/CassoExplorer/Model/RosterEditSession.cpp` (research.md R-005)
 - [x] T029 [US4] Add the Location row, the Return to town button, and the Join party... button to `CassoEmuCore/CassoExplorer/WizardryCharacterDialog.cpp`. The button opens the dialog from T077
-- [x] T030 [US4] Run quickstart.md game step 4 on a Wizardry II copy. Record whether the Apple II release has the restart, in `specs/061-wizardry-character-editor/research.md` R-005, and adjust the note text in T028. T087 corrected the note from the game's p-code, which has no restart. Done on 2026-12-22 with version PV3S2V1: Inspect found the joined characters and the party picked them up (R-016). Not checked: a fight after the edit, a stay at the inn for a character with a level plan, and a Dead character at the temple
+- [x] T030 [US4] Run quickstart.md game step 4 on a Wizardry II copy. Record whether the Apple II release has the restart, in `specs/061-wizardry-character-editor/research.md` R-005, and adjust the note text in T028. T087 corrected the note from the game's p-code, which has no restart. Done on 2026-12-22 with version PV3S2V1: Inspect found the joined characters and the party picked them up (R-016). The fight after the edit, the stay at the inn for a character with a level plan, and the Dead character at the temple were checked on 2026-12-23
 - [x] T031 [US4] Commit Phase 6
 
 ## Phase 7: User Story 5, know when editing is not possible (P3)
@@ -122,10 +122,10 @@ These tasks block every story.
 
 ## Phase 8: Polish
 
-- [ ] T035 Show the owner every new UI string: the button, tooltips, dialog labels, notes, and messages, and apply the changes before the first push
-- [ ] T036 Walk the whole dialog with Tab, Shift+Tab, the access keys, Enter, and Esc, with no mouse, in a Debug build (FR-023)
-- [ ] T037 Run every quickstart.md step on copies of the disks for each game. On 2026-12-22 the game steps were run for all five games, with the edits made through the editor's model in a harness (R-016). Remaining: the Explorer steps in the dialogs themselves, the previews of Wizardry IV and of the age in Wizardry I to III, and the Wizardry II checks left in T030
-- [ ] T038 [P] Add a CHANGELOG.md entry. The entry is in the Unreleased section. Remaining: compare it with the UI text the owner approves in T035
+- [x] T035 Show the owner every new UI string: the button, tooltips, dialog labels, notes, and messages, and apply the changes before the first push. Approved on 2026-12-23
+- [x] T036 Walk the whole dialog with Tab, Shift+Tab, the access keys, Enter, and Esc, with no mouse, in a Debug build (FR-023). Done on 2026-12-23. The access keys didn't work, because Alt wasn't passed to the dialog, and are fixed for every dialog in `Dxui/Window/DxuiDialogController.cpp`. A list with a hidden header took two Tab stops, and now takes one
+- [x] T037 Run every quickstart.md step on copies of the disks for each game. Done on 2026-12-22 for the game steps and on 2026-12-23 for the Explorer steps (R-016). Not seen on screen: the tooltip of the disabled "Edit characters..." button, whose text has a unit test, and the Wizardry IV disk with an unreadable `ASCII.KRN`
+- [x] T038 [P] Add a CHANGELOG.md entry. The entries are in the Unreleased section, and match the UI text approved in T035
 - [x] T039 Run `scripts/CheckStyle.ps1 -Mode Tree`, the analysis build, and the full unit tests, then commit
 
 ## Phase 9: User Story 8, undo changes to one character (P3)
@@ -212,12 +212,12 @@ These tasks block every story.
 - [x] T109 [US9] Write a group's name from the game's messages with every edited count in `CassoEmuCore/CassoExplorer/Model/WizardrySlotSession.cpp`, and make the counts read-only when the messages can't be read. Remove the copy of a name from another slot. Add tests of both forms, the correction of a wrong name, and a disk with no messages (FR-041a)
 - [x] T110 [US9] List Wizardry IV's items by name in the editor and the preview, with tests (FR-039, FR-041)
 - [x] T111 [US9] Compare the keys, position, and facing with an unused slot's before a level 0 slot is listed as free, in `CassoEmuCore/FileTypes/WizardrySaveSlot.cpp`, with tests (FR-040)
-- [ ] T112 [US9] In Wizardry IV, load a slot after an edit of a group's count and compare the group's text, load a save from a level other than "10 Down" and compare the position, and compare the Explorer preview with the game (R-015)
+- [x] T112 [US9] In Wizardry IV, load a slot after an edit of a group's count and compare the group's text, load a save from a level other than "10 Down" and compare the position, and compare the Explorer preview with the game (R-015). Done on 2026-12-23
 - [x] T113 [US9] Find the format of Wizardry IV's maze levels and compare it with the game's screenshots (R-017)
 - [x] T114 [US9] Read Wizardry IV's levels from the other disk sides, in `CassoEmuCore/FileTypes/WizardryMaze.cpp` and `WizardryVolume.cpp`, with tests (FR-039a)
 - [x] T115 [US9] Add the maps and the saved games' squares to the preview, in `CassoEmuCore/FileTypes/WizardryRoster.cpp` and `WizardryScenario.cpp`, with tests (FR-039a)
 - [x] T116 [US9] Read the other sides on the preview's background thread for `WERDNA.DATA`, in `CassoEmuCore/CassoExplorer/Browser/Preview/DiskImagePreviewer.cpp`, with a test (FR-036, FR-039a)
-- [ ] T117 [US9] Look at the Wizardry IV maps in Casso Explorer, and compare a level other than "10 Down" with the game (R-017)
+- [x] T117 [US9] Look at the Wizardry IV maps in Casso Explorer, and compare a level other than "10 Down" with the game (R-017). Done on 2026-12-23
 - [x] T118 [US2] Accept a value that is the same as on the disk in Wizardry I, II, III, and V, in `CassoEmuCore/CassoExplorer/Model/RosterEditSession.cpp`, with tests (FR-045)
 - [x] T119 Read the item names and the maze sides for `PLAYER.DATA` selected inside a disk image, in `CassoEmuCore/CassoExplorer/Browser/Preview/DiskImagePreviewer.cpp`, with a test (FR-016b)
 - [x] T120 Add "Out, in the maze" and the red names of the dead to the Wizardry V preview, in `CassoEmuCore/FileTypes/WizardryRoster.cpp`, with tests (FR-016b)
@@ -225,23 +225,23 @@ These tasks block every story.
 - [x] T122 [US1] Add the Items row to the character dialog, with `RosterEditSession::GetItemsText` and tests (FR-016a)
 - [x] T123 Remove messages, fields, and parameters the dialogs don't use, and correct the caption of the message box for an unreadable `WERDNA.DATA`
 - [x] T124 Equip an item on a Wizardry V character in the game, save, and compare the item's flags. If bit 0 is set, add the equipped state to the preview and the editor (R-010)
-- [ ] T125 Look at the Items row in Casso Explorer for a character with eight items, and check that the dialog's sections fit
+- [x] T125 Look at the Items row in Casso Explorer for a character with eight items, and check that the dialog's sections fit. Done on 2026-12-23
 - [x] T126 Mark every party out in the maze on the preview's maps, with numbered lines and circles for more than one and the members in the tooltip, in `CassoEmuCore/FileTypes/WizardryScenario.cpp` and `CassoEmuCore/FileTypes/WizardryRoster.cpp`, with tests (FR-038a)
 - [x] T127 Add the preview's tooltips, legend, and zoom to the map in `CassoEmuCore/CassoExplorer/WizardryJoinDialog.cpp`, and its legend and members to `CassoEmuCore/CassoExplorer/Model/RosterEditSession.cpp`, with tests (FR-015)
 - [x] T128 [US9] Add the race, class, and alignment to the Wizardry IV preview, and the age to its narrow form, in `CassoEmuCore/FileTypes/WizardryRoster.cpp`, with tests (FR-039)
 - [x] T129 [US9] List Werdna's spells in `CassoEmuCore/CassoExplorer/WizardrySlotDialog.cpp`, with names from `CassoEmuCore/FileTypes/WizardryMessages.cpp` and tests (FR-041)
-- [ ] T130 Look at the Join party dialog's map, legend, and zoom, and at the spells line and "All spells..." in the saved games dialog, in Casso Explorer
+- [x] T130 Look at the Join party dialog's map, legend, and zoom, and at the spells line and "Spell book..." in the saved games dialog, in Casso Explorer. Done on 2026-12-23
 - [x] T131 Find the meaning of each award in Wizardry I, II, and III, and the offsets of Wizardry V's marks and deaths (R-018)
 - [x] T132 [US2] Display the awards, and Wizardry V's marks and deaths, read-only in `CassoEmuCore/CassoExplorer/WizardryCharacterDialog.cpp` and the previews, with tests of the text and that an edit doesn't write them (FR-046)
 - [x] T133 [US2] Warn of a Wizardry III character without the descendant mark in `CassoEmuCore/CassoExplorer/Model/RosterEditSession.cpp`, with a test for each game (FR-046)
 - [x] T134 Add "All items..." to `CassoEmuCore/CassoExplorer/WizardryCharacterDialog.cpp` and `CassoEmuCore/CassoExplorer/WizardrySlotDialog.cpp`, with tests of the text (FR-016a, FR-041)
-- [ ] T135 Look at the awards row and "All items..." in both dialogs in Casso Explorer, and check that the sections fit
+- [x] T135 Look at the awards row and "All items..." in both dialogs in Casso Explorer, and check that the sections fit. Done on 2026-12-23
 - [x] T136 Correct the four spell names cut to eight letters in `CassoEmuCore/FileTypes/WizardrySpells.cpp`, from the names on the disks, with a test (R-012)
 - [x] T137 Decode the special squares and zones of Wizardry V's levels, with the evidence for each kind (R-019)
 - [x] T138 Read the stairs and special squares in `CassoEmuCore/FileTypes/WizardryMaze.cpp`, with tests from sides built in memory (FR-038b)
 - [x] T139 Draw them in the maps, legend, and tooltips in `CassoEmuCore/FileTypes/WizardryScenario.cpp`, with tests for the preview and the Join party dialog (FR-038b)
 - [x] T140 Compare the decoded squares of the eight real sides with a separate script's (R-019)
-- [ ] T141 Look at a Wizardry V map's stairs, special squares, and legend in Casso Explorer
+- [x] T141 Look at a Wizardry V map's stairs, special squares, and legend in Casso Explorer. Done on 2026-12-23
 - [x] T142 Skip Wizardry IV's sides when finding a Wizardry V level in `CassoEmuCore/FileTypes/WizardryMaze.cpp`, with tests for both orders of the sides in the folder (R-013)
 - [x] T143 Fit the abilities, items, and note to their measured text in `CassoEmuCore/CassoExplorer/Model/WizardrySheetLayout.cpp`, cut with an ellipsis in `Dxui/Core/DxuiTextElide.cpp`, with tests (FR-016a)
 - [x] T144 Use one size for the buttons in the body of the character and saved games dialogs
@@ -250,7 +250,7 @@ These tasks block every story.
 - [x] T147 List equipped and carried items apart in the previews and both dialogs with `CassoEmuCore/FileTypes/WizardryItemLists.cpp`, with tests (FR-016a, FR-039)
 - [x] T148 Edit Wizardry IV's mage spells in the Spell book through `CassoEmuCore/CassoExplorer/Model/WizardrySpellBook.cpp`, with tests (FR-041)
 - [x] T149 Display the record's name in the saved games dialog and the Wizardry IV preview, with tests (FR-039, FR-041)
-- [ ] T150 Look at the changed dialogs in Casso Explorer
+- [x] T150 Look at the changed dialogs in Casso Explorer. Done on 2026-12-23
 - [x] T151 [US2] Set the hit points left to 0 with Dead or Ashes, and to at least 1 with a living status after either, in `CassoEmuCore/CassoExplorer/Model/RosterEditSession.cpp`, with the field read-only in `CassoEmuCore/CassoExplorer/WizardryCharacterDialog.cpp` while the status is Dead or Ashes. Add tests of each transition (FR-007b, FR-011)
 - [x] T152 [US1] Correct the password prompt for a character with no password in `specs/061-wizardry-character-editor/research.md` R-002 and `spec.md` SC-002
 - [x] T153 [US1] Read the equipped, cursed, and identified bits of Wizardry V's items in `CassoEmuCore/FileTypes/WizardryCharacter.cpp`, and list the equipped and carried items apart in the preview, the editor, and All items..., with tests (FR-016a, R-010)

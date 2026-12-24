@@ -92,8 +92,8 @@ void WizardrySlotDialog::OnCreate()
 
     //  Alt and the first letter of each label, or another of its letters
     //  when that one is taken.
-    m_body->SetAccessKeys ({ { 'N', &m_list }, { 'T', &m_attrs[0] }, { 'I', &m_hpLeft }, { 'G', &m_age }, { 'D', &m_gold }, { 'K', &m_keys },
-                             { 'M', &m_mage[0] }, { 'B', &m_spellBook }, { 'O', &m_members[0] }, { 'L', &m_allItems }, { 'R', &m_heal }, { 'C', &m_copy }, { 'F', &m_free }, { 'U', m_undo } });
+    SetAccessKeys ({ { 'N', &m_list }, { 'T', &m_attrs[0] }, { 'I', &m_hpLeft }, { 'G', &m_age }, { 'D', &m_gold }, { 'K', &m_keys },
+                     { 'M', &m_mage[0] }, { 'B', &m_spellBook }, { 'O', &m_members[0] }, { 'L', &m_allItems }, { 'R', &m_heal }, { 'C', &m_copy }, { 'F', &m_free }, { 'U', m_undo } });
 
     FillList();
     SelectSlot (used.empty() ? 0 : used[0]);
@@ -528,8 +528,10 @@ void WizardrySlotDialog::OnListSelection (int row)
 
 
 
+    //  A click below the rows clears the list's selection.
     if (row < 0 || (size_t) row >= m_rowSlots.size())
     {
+        m_list.SetSelectedRow (m_listRow);
         return;
     }
 

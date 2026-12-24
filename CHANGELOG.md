@@ -248,6 +248,8 @@ Entries before versioning was introduced use dates only.
 - Stop reporting the files on a Wizardry V disk's other sides as damaged
   directory entries, and report a Pascal disk's damaged entries once with
   their count.
+- Fix Tab stopping twice on a list that has no column headers.
+- Highlight selected text in a text field only while the field has the focus.
 - Hide View as when a preview has no other views, to make room on its toolbar
   for buttons such as Edit characters.
 - Fix a saved game preview that switched to the disk, with no way back, after a

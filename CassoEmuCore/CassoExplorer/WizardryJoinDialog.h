@@ -37,7 +37,6 @@ public:
     void     SetOnChildPressed (std::function<void (IDxuiControl *)> fn) { m_onPressed = std::move (fn); }
     void     SetOnListKey      (std::function<bool (WPARAM)> fn) { m_onListKey = std::move (fn); }
     void     SetOnMouse        (std::function<void (const DxuiMouseEvent &)> fn) { m_onMouse = std::move (fn); }
-    void     SetAccessKey      (WPARAM vk) { m_accessKey = vk; }
 
     //  The map and its legend, or none for a paragraph with no picture.
     void     SetMap            (Paragraph && map, Paragraph && legend);
@@ -51,7 +50,6 @@ public:
     void     Layout            (const RECT & boundsPx, const DxuiDpiScaler & scaler) override;
     void     Paint             (IDxuiPainter & painter, IDxuiTextRenderer & text, const IDxuiTheme & theme) override;
     bool     OnMouse           (const DxuiMouseEvent & ev) override;
-    bool     OnKey             (const DxuiKeyEvent & ev) override;
     bool     OnDescendantKey   (const DxuiKeyEvent & ev) override;
     LPCWSTR  GetCursorForPoint (POINT clientPx) const override;
 
@@ -83,7 +81,6 @@ private:
     RECT             m_outline   = {};      // the square under the pointer, in the picture's pixels
     RECT             m_mapPlace  = {};
     DxuiDpiScaler    m_scaler;
-    WPARAM           m_accessKey = 'P';
     std::function<void (IDxuiControl *)>            m_onPressed;
     std::function<bool (WPARAM)>                    m_onListKey;
     std::function<void (const DxuiMouseEvent &)>    m_onMouse;

@@ -42,6 +42,7 @@ struct WizardrySheetLayout
 
     //  Each row from its text's measured height. Short of room, the carried
     //  items get one line, then the equipped ones, then the abilities get what
-    //  is left. The rest of the total is the note's.
+    //  is left. The rest of the total is the note's, with the abilities'
+    //  blank lines when it needs them.
     static Heights  Fit (const Heights & measured, const Limits & limits);
 };

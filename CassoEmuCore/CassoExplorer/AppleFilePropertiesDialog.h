@@ -41,7 +41,6 @@ public:
     void  Init                 (std::vector<Row> rows);
     void  SetRows              (std::vector<Row> rows);
     void  SetOnChildPressed    (std::function<void (IDxuiControl *)> fn) { m_onPressed = std::move (fn); }
-    void  SetAccessKeys        (std::vector<std::pair<WPARAM, IDxuiControl *>> keys) { m_keys = std::move (keys); }
     void  SetLabelWidthDip     (int widthDip) { m_labelWidthDip = widthDip; }
     void  SetRowGapDip         (int gapDip)   { m_rowGapDip = gapDip; }
     void  SetRowHeightDip      (size_t row, int heightDip) { m_rows[row].heightDip = heightDip; }
@@ -49,7 +48,6 @@ public:
 
     void  Layout  (const RECT & boundsDip, const DxuiDpiScaler & scaler) override;
     bool  OnMouse (const DxuiMouseEvent & ev) override;
-    bool  OnKey   (const DxuiKeyEvent & ev) override;
 
     static constexpr int  kLabelWidthDip = 110;
     static constexpr int  kRowHeightDip  = 30;
@@ -60,11 +58,10 @@ public:
 private:
     bool  IsRowShown (const Row & row) const;
 
-    std::vector<Row>                                  m_rows;
-    std::function<void (IDxuiControl *)>              m_onPressed;
-    std::vector<std::pair<WPARAM, IDxuiControl *>>    m_keys;
-    int                                               m_labelWidthDip = kLabelWidthDip;
-    int                                               m_rowGapDip     = kRowGapDip;
+    std::vector<Row>                        m_rows;
+    std::function<void (IDxuiControl *)>    m_onPressed;
+    int                                     m_labelWidthDip = kLabelWidthDip;
+    int                                     m_rowGapDip     = kRowGapDip;
 };
 
 

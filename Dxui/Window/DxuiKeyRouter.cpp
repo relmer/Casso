@@ -164,6 +164,7 @@ DxuiMessageResult DxuiKeyRouter::DispatchDialogKey (WPARAM vk)
 {
     bool  shift = (GetKeyState (VK_SHIFT)   & 0x8000) != 0;
     bool  ctrl  = (GetKeyState (VK_CONTROL) & 0x8000) != 0;
+    bool  alt   = (GetKeyState (VK_MENU)    & 0x8000) != 0;
 
 
 
@@ -172,5 +173,5 @@ DxuiMessageResult DxuiKeyRouter::DispatchDialogKey (WPARAM vk)
         return DxuiMessageResult::Handled;
     }
 
-    return m_dialog.HandleKey (vk, shift, ctrl) ? DxuiMessageResult::Handled : DxuiMessageResult::NotHandled;
+    return m_dialog.HandleKey (vk, shift, ctrl, alt) ? DxuiMessageResult::Handled : DxuiMessageResult::NotHandled;
 }

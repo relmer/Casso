@@ -286,36 +286,6 @@ bool WizardryCharacterPanel::OnMouse (const DxuiMouseEvent & ev)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  WizardryCharacterPanel::OnKey
-//
-//  Alt and a field's access key focus the field.
-//
-////////////////////////////////////////////////////////////////////////////////
-
-bool WizardryCharacterPanel::OnKey (const DxuiKeyEvent & ev)
-{
-    bool  isAccess = ev.kind == DxuiKeyEventKind::Down && ev.alt && !ev.ctrl;
-
-
-
-    for (const auto & [key, control] : m_keys)
-    {
-        if (isAccess && ev.vk == key && control->IsVisible() && control->IsEnabled() && m_onPressed)
-        {
-            m_onPressed (control);
-            return true;
-        }
-    }
-
-    return DxuiPanel::OnKey (ev);
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
 //  WizardryCharacterPanel::OnDescendantKey
 //
 //  The arrows, Home, End, Page Up and Page Down in the focused list move
@@ -536,10 +506,10 @@ void WizardryCharacterDialog::OnCreate()
 
     //  Alt and the first letter of each label, or of its control when the
     //  letter is taken.
-    m_body->SetAccessKeys ({ { 'P', &m_password }, { 'H', &m_show }, { 'C', &m_clear }, { 'S', &m_status }, { 'A', &m_align },
-                             { 'L', &m_levelButton }, { 'I', &m_hpLeft }, { 'G', &m_age }, { 'D', &m_gold },
-                             { 'T', &m_attrs[0] }, { 'R', &m_returnToTown }, { 'J', &m_joinParty }, { 'E', &m_restore }, { 'U', m_undo },
-                             { 'N', &m_list }, { 'K', &m_grid }, { 'B', &m_spellBook }, { 'M', &m_allItems } });
+    SetAccessKeys ({ { 'P', &m_password }, { 'H', &m_show }, { 'C', &m_clear }, { 'S', &m_status }, { 'A', &m_align },
+                     { 'L', &m_levelButton }, { 'I', &m_hpLeft }, { 'G', &m_age }, { 'D', &m_gold },
+                     { 'T', &m_attrs[0] }, { 'R', &m_returnToTown }, { 'J', &m_joinParty }, { 'E', &m_restore }, { 'U', m_undo },
+                     { 'N', &m_list }, { 'K', &m_grid }, { 'B', &m_spellBook }, { 'M', &m_allItems } });
 
     m_ok = AddDialogButton (L"OK", IDOK);
     m_ok->SetOnClick ([this]() { if (Commit()) { EndDialog (IDOK); } });
@@ -940,8 +910,10 @@ void WizardryCharacterDialog::OnListSelection (int row)
 
 
 
+    //  A click below the rows clears the list's selection.
     if (row < 0 || (size_t) row >= m_rowEdits.size())
     {
+        m_list.SetSelectedRow (m_listRow);
         return;
     }
 
