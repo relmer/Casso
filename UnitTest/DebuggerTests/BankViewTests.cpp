@@ -482,6 +482,14 @@ namespace BankViewTests
             Assert::AreEqual (std::string ("BANK2"), space);
             Assert::AreEqual (kInBank, address);
 
+            Assert::IsTrue   (GoToAddressText::TryParseSpaceGoTo (L"SYSTEM:A000", snapshot.get(), space, address, error));
+            Assert::AreEqual (std::string ("SYSTEM"), space);
+            Assert::AreEqual ((Word) 0xA000, address);
+
+            Assert::IsTrue   (GoToAddressText::TryParseSpaceGoTo (L"ROM:F000", snapshot.get(), space, address, error));
+            Assert::AreEqual (std::string ("ROM"), space);
+            Assert::AreEqual ((Word) 0xF000, address);
+
             Assert::IsTrue   (GoToAddressText::TryParseSpaceGoTo (L"3000", snapshot.get(), space, address, error));
             Assert::IsTrue   (space.empty(), L"the current view");
 

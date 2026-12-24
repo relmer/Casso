@@ -311,7 +311,7 @@ public:
         HardwarePage::BuildSerialChoices (1, { L"COM3" }, "", labels, devices, selected, true);
 
         Assert::AreEqual ((size_t) 6, devices.size());
-        Assert::AreEqual (std::wstring (L"Not connected"),        labels[0]);
+        Assert::AreEqual (std::wstring (L"None"),                 labels[0]);
         Assert::AreEqual (std::wstring (L"Loopback plug"),        labels[1]);
         Assert::AreEqual (std::wstring (L"Write output to file"), labels[2]);
         Assert::AreEqual (std::wstring (L"Read input from file"), labels[3]);

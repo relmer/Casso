@@ -200,16 +200,16 @@ public:
         snapshot = Snapshot (f.mmu);
         map      = std::get<DiagnosticsMemoryMap> (snapshot.visual);
 
-        ExpectValue (snapshot, "$0000-$BFFF", "main RAM");
+        ExpectValue (snapshot, "$0000-$BFFF", "Main RAM");
         ExpectValue (snapshot, "$C000-$C0FF", "I/O");
-        ExpectValue (snapshot, "$C100-$CFFF", "slot ROM");
+        ExpectValue (snapshot, "$C100-$CFFF", "Slot ROM");
         ExpectValue (snapshot, "$D000-$FFFF", "ROM");
         Assert::IsFalse  (map.isBanked);
         Assert::AreEqual ((int) MemorySource::Rom,  (int) map.pages[kRomPage].read);
         Assert::AreEqual ((int) MemorySource::None, (int) map.pages[kRomPage].write);
 
         f.mmu.SetEnvironment (0xF4);
-        ExpectValue (Snapshot (f.mmu), "$D000-$FFFF", "main RAM");
+        ExpectValue (Snapshot (f.mmu), "$D000-$FFFF", "Main RAM");
 
         f.mmu.SetLockout (false);
         Assert::IsTrue (std::get<DiagnosticsMemoryMap> (Snapshot (f.mmu).visual).isBanked);
@@ -306,15 +306,16 @@ public:
 
         snapshot = Snapshot (video);
 
-        ExpectValue (snapshot, "Mode",           video.GetMode()->GetModeName());
-        ExpectValue (snapshot, "Color",          "on");
-        ExpectValue (snapshot, "80 columns",     "on");
-        ExpectValue (snapshot, "Graphics",       "on");
-        ExpectValue (snapshot, "Display buffer", "Page 2");
-        ExpectValue (snapshot, "Smooth scroll",  "off");
-        ExpectValue (snapshot, "Video enable",   "on");
-        ExpectValue (snapshot, "Vertical blank", "off");
-        ExpectValue (snapshot, "Beam line",      "100");
+        ExpectValue (snapshot, "Mode",               video.GetMode()->GetModeName());
+        ExpectValue (snapshot, "Color",              "on");
+        ExpectValue (snapshot, "80 columns",         "on");
+        ExpectValue (snapshot, "Graphics",           "on");
+        ExpectValue (snapshot, "Display buffer",     "Page 2");
+        ExpectValue (snapshot, "Smooth scroll",      "off");
+        ExpectValue (snapshot, "Video enable",       "on");
+        ExpectValue (snapshot, "Vertical blank",     "off");
+        ExpectValue (snapshot, "Beam line",          "100");
+        ExpectValue (snapshot, "Apple II emulation", "off");
     }
 
 

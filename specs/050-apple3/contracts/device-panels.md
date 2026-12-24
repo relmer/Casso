@@ -6,7 +6,7 @@ and are also listed in `ui-strings.md`.
 
 | Id | Title | Groups and rows | Visual |
 |---|---|---|---|
-| `apple3.memory` | Memory and banking | Registers: environment (bit decode), bank, zero page, stack page, Apple II lockout. Mapping: one row per run of pages with the same source | memory map bar with banks |
+| `apple3.memory` | Memory and banking | Registers: environment (bit decode), bank, zero page, stack page, Apple II emulation. Mapping: one row per run of pages with the same source | memory map bar with banks |
 | `apple3.via.d` | VIA D | Port A, port B (bit decode by Apple /// function), DDRA, DDRB, timer 1, timer 2, shift register, ACR, PCR, IFR, IER (bit decode) | timer meters |
 | `apple3.via.e` | VIA E | the same rows for the second VIA | timer meters |
 | `apple3.video` | Video | Mode, each switch, display buffer, smooth scroll, interlace (Plus), video enable, beam line and column | none |

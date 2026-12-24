@@ -360,18 +360,18 @@ void Apple3Video::GetDiagnostics (DiagnosticsSnapshot & snapshot) const
 
 
 
-    group.rows.push_back (P::MakeTextRow ("Mode",             (mode != nullptr) ? mode->GetModeName() : "none"));
-    group.rows.push_back (P::MakeFlagRow ("Color",            m_isColor));
-    group.rows.push_back (P::MakeFlagRow ("80 columns",       m_is80Columns));
-    group.rows.push_back (P::MakeFlagRow ("Graphics",         m_isGraphics));
-    group.rows.push_back (P::MakeTextRow ("Display buffer",   m_isPage2 ? "Page 2" : "Page 1"));
-    group.rows.push_back (P::MakeFlagRow ("Smooth scroll",    m_isSmoothScroll));
-    group.rows.push_back (P::MakeFlagRow ("Video enable",     m_isScreenOn));
-    group.rows.push_back (P::MakeFlagRow ("Apple II lockout", IsEmulationMode()));
-    group.rows.push_back (P::MakeFlagRow ("Vertical blank",   m_isVerticalBlank));
-    group.rows.push_back (P::MakeFlagRow ("Flash phase",      m_isFlashOn));
-    group.rows.push_back (P::MakeFlagRow ("Interlace",        m_isInterlaced));
-    group.rows.push_back (P::MakeTextRow ("Beam line",        std::format ("{}", m_beamLine)));
+    group.rows.push_back (P::MakeTextRow ("Mode",               (mode != nullptr) ? mode->GetModeName() : "none"));
+    group.rows.push_back (P::MakeFlagRow ("Color",              m_isColor));
+    group.rows.push_back (P::MakeFlagRow ("80 columns",         m_is80Columns));
+    group.rows.push_back (P::MakeFlagRow ("Graphics",           m_isGraphics));
+    group.rows.push_back (P::MakeTextRow ("Display buffer",     m_isPage2 ? "Page 2" : "Page 1"));
+    group.rows.push_back (P::MakeFlagRow ("Smooth scroll",      m_isSmoothScroll));
+    group.rows.push_back (P::MakeFlagRow ("Video enable",       m_isScreenOn));
+    group.rows.push_back (P::MakeFlagRow ("Apple II emulation", IsEmulationMode()));
+    group.rows.push_back (P::MakeFlagRow ("Vertical blank",     m_isVerticalBlank));
+    group.rows.push_back (P::MakeFlagRow ("Flash phase",        m_isFlashOn));
+    group.rows.push_back (P::MakeFlagRow ("Interlace",          m_isInterlaced));
+    group.rows.push_back (P::MakeTextRow ("Beam line",          std::format ("{}", m_beamLine)));
 
     snapshot.groups.push_back (std::move (group));
 }

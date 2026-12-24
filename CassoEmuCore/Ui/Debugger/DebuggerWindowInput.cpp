@@ -1997,7 +1997,7 @@ bool DebuggerWindow::GoToAddressInPane()
         return FindPane (pane) != nullptr && FindPane (pane)->OnGoToKey();
     }
 
-    text = RunTextDialog (L"Go to", L"Address", hasBanks ? L"A hex address, PC, a symbol or BANK2:3000" : L"A hex address, PC or a symbol",
+    text = RunTextDialog (L"Go to", L"Address", hasBanks ? L"A hex address, PC, a symbol, or BANK2:3000" : L"A hex address, PC, or a symbol",
                           [this, hasBanks] (const std::wstring & typed, std::wstring & error)
     {
         std::string  ignoredSpace;
@@ -2008,7 +2008,8 @@ bool DebuggerWindow::GoToAddressInPane()
 
         if (error.empty())
         {
-            error = hasBanks ? L"Type a hex address such as 0300 or BANK2:3000, PC, or a symbol's name." : L"Type a hex address such as 0300, PC, or a symbol's name.";
+            error = hasBanks ? L"Type a hex address such as 0300, PC, or a symbol's name. For one bank, type BANK2:3000, SYSTEM:A000, or ROM:F000."
+                             : L"Type a hex address such as 0300, PC, or a symbol's name.";
         }
 
         return isOk;

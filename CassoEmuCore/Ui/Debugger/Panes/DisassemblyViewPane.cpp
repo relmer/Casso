@@ -350,7 +350,7 @@ void DisassemblyViewPane::SetBarEntries()
     {
         command->id              = kBankEntry;
         command->label           = L"Bank";
-        command->tip             = L"Disassemble the memory mapped now, or one bank by itself";
+        command->tip             = L"Disassemble the memory mapped now, or one bank";
         command->labelText       = [this] { return BankList::GetLabel (m_group.GetSpace (m_view)); };
         command->widestLabelText = [] { return BankList::GetLabel (std::string()); };
 

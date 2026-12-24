@@ -1352,9 +1352,9 @@ std::string Apple3Mmu::GetApple2PageSource (int page) const
 
     switch (GetApple2PageMapping (page).read)
     {
-    case MemorySource::Main:    source = "main RAM"; break;
+    case MemorySource::Main:    source = "Main RAM"; break;
     case MemorySource::Io:      source = "I/O";      break;
-    case MemorySource::SlotRom: source = "slot ROM"; break;
+    case MemorySource::SlotRom: source = "Slot ROM"; break;
     case MemorySource::Rom:     source = "ROM";      break;
     default:                                         break;
     }

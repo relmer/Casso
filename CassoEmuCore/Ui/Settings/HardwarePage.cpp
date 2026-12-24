@@ -1577,7 +1577,7 @@ void HardwarePage::BuildSerialChoices (int port, const std::vector<std::wstring>
     {
         std::wstring  label = DescribeSerialDevice (device);
 
-        for (int plug = SerialCardPage::kLoopbackChoice; takesPlugs && plug <= SerialCardPage::kFileInChoice; plug++)
+        for (int plug = 0; takesPlugs && plug <= SerialCardPage::kFileInChoice; plug++)
         {
             if (device == SerialCardPage::kAttachmentDevices[plug])
             {

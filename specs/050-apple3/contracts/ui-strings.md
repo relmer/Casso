@@ -16,7 +16,7 @@ Sentence case throughout. **Status** is `proposed` until approved.
 | Machine page, slots | Slot 1, Slot 2, Slot 3, Slot 4 | approved 2026-11-18 |
 | Slot options | Empty, ProFile interface card | approved 2026-11-18 |
 | Machine page, ports | Serial port, Joystick port A, Joystick port B | approved 2026-11-18 |
-| Machine page, serial port options | Not connected, Loopback plug, Write output to file, Read input from file (the Super Serial Card page's and the //c ports' strings) | awaiting approval |
+| Machine page, serial port options | None, Loopback plug, Write output to file, Read input from file (the Super Serial Card page's strings) | approved 2026-12-23 |
 | Machine page, serial port file | File:, (none chosen), Browse... (the Super Serial Card page's strings) | awaiting approval |
 | Machine page, joystick port options | None, Player 1, Player 2 | awaiting approval |
 | Monitor list | Apple Monitor /// | approved 2026-11-18 |
@@ -60,14 +60,18 @@ Sentence case throughout. **Status** is `proposed` until approved.
 | Memory map legend | System bank, Bank %1, ROM, I/O, Write-protected | approved 2026-11-18 |
 | Memory window bar | Current view, System bank, Bank %1 | approved 2026-11-18 |
 | Memory window bar | ROM (entry in the bank list) | awaiting approval |
-| Memory window bar tip | Show the memory mapped now, or one bank by itself | awaiting approval |
+| Memory window bar tip | Show the memory mapped now, or one bank | approved 2026-12-23 |
 | Memory window tab | Memory %1: %2, as "Memory 1: Bank 2" (%2 is the bank list's entry) | awaiting approval |
 | Disassembly bar | Current view, System bank, Bank %1, ROM | awaiting approval |
-| Disassembly bar tip | Disassemble the memory mapped now, or one bank by itself | awaiting approval |
+| Disassembly bar tip | Disassemble the memory mapped now, or one bank | approved 2026-12-23 |
+| Heat map bar tip, every machine | Show the memory mapped now, or one bank | approved 2026-12-23 |
 | Bank list (name for screen readers) | Bank | awaiting approval |
-| Disassembly Go to box hint | A hex address, PC, a symbol or BANK2:3000 | awaiting approval |
-| Disassembly Go to box error | Type a hex address such as 0300 or BANK2:3000, PC, or a symbol's name. | awaiting approval |
+| Disassembly Go to box hint, with banks | A hex address, PC, a symbol, or BANK2:3000 | approved 2026-12-23 |
+| Disassembly Go to box hint, without banks | A hex address, PC, or a symbol | approved 2026-12-23 |
+| Disassembly Go to box error, with banks | Type a hex address such as 0300, PC, or a symbol's name. For one bank, type BANK2:3000, SYSTEM:A000, or ROM:F000. | approved 2026-12-23 |
 | Serial log port | Built-in | approved 2026-11-18 |
 | Memory panel row | Apple II emulation | approved 2026-11-18 |
-| Memory panel mapping rows in Apple II emulation | main RAM, I/O, slot ROM, ROM | awaiting approval |
+| Memory panel mapping rows in Apple II emulation | Main RAM, I/O, Slot ROM, ROM | approved 2026-12-23 |
+| Video panel row | Apple II emulation | approved 2026-12-23 |
+| VIA E panel, port A bit | Apple II lockout | awaiting approval |
 | MAP command, Apple /// ranges | system bank, bank %1 (with the existing ROM, I/O and nothing) | awaiting approval |
