@@ -223,9 +223,12 @@ cards and drives the image requires added, and with `disk2` in drive 2 when it
 is given. The copy's disks, settings and state aren't saved, `saved_state` is
 ignored, and `close` doesn't wait on a prompt. `insert_disk` and `eject_disk`
 work as usual. The guest's writes go to the disk image files, as on the saved
-machine. `launch` fails with the reason, without starting Casso, when the
-machine is unknown, an image doesn't exist or can't go in the machine, or a ROM
-is missing.
+machine. The saved machine's hard disks and 3.5-inch disks aren't in the copy,
+so two Cassos don't write to one hard disk file: their drives are empty unless
+`disk1` is an image for one of them. A settings change that rebuilds the machine
+builds the copy again, not the saved machine. `launch` fails with the reason,
+without starting Casso, when the machine is unknown, an image doesn't exist or
+can't go in the machine, or a ROM is missing.
 
 `type_text` returns once the guest has read all of the text, or fails after
 `timeout_seconds` (30 by default) with the characters left to type. Pass

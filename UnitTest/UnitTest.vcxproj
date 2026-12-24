@@ -333,6 +333,7 @@
     <ClCompile Include="EmuTests\PathResolverTests.cpp" />
     <ClCompile Include="EmuTests\MachineConfigSourceTests.cpp" />
     <ClCompile Include="EmuTests\LaunchPlacementTests.cpp" />
+    <ClCompile Include="EmuTests\TemporaryMachineTests.cpp" />
     <ClCompile Include="EmuTests\TemporaryLaunchCheckTests.cpp" />
     <ClCompile Include="EmuTests\MachinePickerModelTests.cpp" />
     <ClCompile Include="EmuTests\MachineCardsTests.cpp" />

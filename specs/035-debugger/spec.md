@@ -4585,6 +4585,15 @@ either again.
   declined when one can't be, with the history and the machine as they were.
   A disk saved before another one fails has its content at that point in history
   until the machine is live and the disk is saved again.
+- **FR-461**: A temporary machine MUST NOT attach a hard disk, SmartPort or
+  3.5-inch image from the saved machine it is a copy of. The only one it
+  attaches at launch is the image given to the launch.
+- **FR-462**: A rebuild of a temporary machine MUST build the temporary machine
+  again, with each card the user changed in settings, and MUST NOT open the
+  saved machine or write its settings. When another machine is opened after it,
+  the settings of every machine but that one MUST be what they were before the
+  temporary machine started. A power cycle of a temporary machine MUST NOT
+  rebuild it because its cards differ from settings.
 
 ### Key Entities
 
