@@ -1,6 +1,11 @@
 #include "Pch.h"
 #include "EhmTestHelper.h"
+#include "CassoLink/FullSend/FullSendManifestFile.h"
+#include "Devices/Disk/Archives/ContainerDiskFileIo.h"
 #include "Devices/Disk/DurableCommit.h"
+#include "Devices/Disk/Partitions/PhysicalCardFileIo.h"
+#include "Devices/Disk/Partitions/PhysicalCards.h"
+#include "Seams/RawDevice/Win32PhysicalCardHost.h"
 #include "Seams/Win32DiskFileIo.h"
 
 using namespace Microsoft::VisualStudio::CppUnitTestFramework;
@@ -182,5 +187,42 @@ public:
         Assert::IsTrue (result == vector<Byte> (143360, 0x22));
         Assert::IsTrue ((attrs & FILE_ATTRIBUTE_HIDDEN) != 0, L"the replaced image is still hidden");
         Assert::AreEqual (1, files, L"no temporary beside the image");
+    }
+
+
+
+    //  Through the file I/O that Casso Explorer's browser uses. No drive is
+    //  opened.
+    TEST_METHOD (ANewManifestIsHiddenAndALaterWriteLeavesTheAttribute)
+    {
+        Win32DiskFileIo         disk;
+        Win32PhysicalCardHost   host;
+        PhysicalCards           cards   (host);
+        PhysicalCardFileIo      cardIo  (disk, cards);
+        ContainerDiskFileIo     io      (cardIo);
+        std::filesystem::path   dir     = MakeScratch (L"manifest");
+        std::filesystem::path   target  = dir / FullSendManifest::kFileName;
+        HRESULT                 created = FullSendManifestFile::Write (io, Narrow (target), FullSendManifest(), CommitPlan::NextInvocationTag());
+        DWORD                   first   = GetFileAttributesW (target.c_str());
+        HRESULT                 hidden  = FullSendManifestFile::Write (io, Narrow (target), FullSendManifest(), CommitPlan::NextInvocationTag());
+        DWORD                   second  = GetFileAttributesW (target.c_str());
+        HRESULT                 visible = E_FAIL;
+        DWORD                   third   = 0;
+
+
+
+        SetFileAttributesW (target.c_str(), FILE_ATTRIBUTE_NORMAL);
+        visible = FullSendManifestFile::Write (io, Narrow (target), FullSendManifest(), CommitPlan::NextInvocationTag());
+        third   = GetFileAttributesW (target.c_str());
+
+        RemoveScratch (dir);
+
+        AssertSucceeded (created);
+        AssertSucceeded (hidden);
+        AssertSucceeded (visible);
+        Assert::IsTrue  (first != INVALID_FILE_ATTRIBUTES && second != INVALID_FILE_ATTRIBUTES && third != INVALID_FILE_ATTRIBUTES);
+        Assert::IsTrue  ((first  & FILE_ATTRIBUTE_HIDDEN) != 0, L"a new manifest is hidden");
+        Assert::IsTrue  ((second & FILE_ATTRIBUTE_HIDDEN) != 0, L"a later write leaves it hidden");
+        Assert::IsFalse ((third  & FILE_ATTRIBUTE_HIDDEN) != 0, L"one the user made visible stays visible");
     }
 };

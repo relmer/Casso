@@ -31,8 +31,10 @@ TEST_CLASS (CassoLinkBlockBootDiskTests)
 {
 public:
 
-    static constexpr uint64_t      kBootCycles = 60'000'000;
-    static constexpr const char *  kDiskPath   = "link.po";
+    static constexpr uint64_t      kBootCycles   = 60'000'000;     // the most a boot can take
+    static constexpr uint64_t      kSliceCycles  = 500'000;
+    static constexpr uint64_t      kSettleCycles = 2'000'000;
+    static constexpr const char *  kDiskPath     = "link.po";
 
     static std::vector<Byte>  MakeDisk()
     {
@@ -52,10 +54,26 @@ public:
         io.stamps[kDiskPath] = FileStamp { image.size(), 1 };
     }
 
-    //  The machine run until it boots, and its title row.
-    static std::string  BootAndReadTitle (TestMachine & machine)
+    static std::string  GetTitle()
     {
-        std::string  text;
+        return std::format ("CASSOLINK LOADER V1.{:02}", LinkProgram::kShimVersion);
+    }
+
+    static std::string  ReadTopRow (TestMachine & machine)
+    {
+        std::string  text = TextScreenScraper::Scrape40 (machine.GetMemoryBus(), 0x0400)[0];
+
+
+
+        return text.substr (0, text.find_last_not_of (' ') + 1);
+    }
+
+    //  The machine run until the title is on its top row, or for kBootCycles,
+    //  and the row kSettleCycles later. A title that is drawn and then erased
+    //  isn't a boot.
+    static std::string  BootAndReadTopRow (TestMachine & machine)
+    {
+        uint64_t  cycles = 0;
 
 
 
@@ -63,11 +81,16 @@ public:
         machine.GetCpu()->SetVideoTiming (machine.GetVideoTiming());
         machine.PowerCycle();
         GuestSession::StartFromPowerOn (machine);
-        machine.RunCycles (kBootCycles);
 
-        text = TextScreenScraper::Scrape40 (machine.GetMemoryBus(), 0x0400)[0];
+        while (cycles < kBootCycles && !ReadTopRow (machine).starts_with (GetTitle()))
+        {
+            machine.RunCycles (kSliceCycles);
+            cycles += kSliceCycles;
+        }
 
-        return text.substr (0, text.find_last_not_of (' ') + 1);
+        machine.RunCycles (kSettleCycles);
+
+        return ReadTopRow (machine);
     }
 
 
@@ -88,8 +111,8 @@ public:
 
         TestMachine  machine ("Apple2cPlus", ports, io);
 
-        title = BootAndReadTitle (machine);
-        Assert::IsTrue (title.starts_with (std::format ("CASSOLINK LOADER V1.{:02}", LinkProgram::kShimVersion)), TextEncoding::NarrowToWide (title).c_str());
+        title = BootAndReadTopRow (machine);
+        Assert::IsTrue (title.starts_with (GetTitle()), TextEncoding::NarrowToWide (title).c_str());
     }
 
 
@@ -112,7 +135,7 @@ public:
 
         TestMachine  machine ("Apple2eEnhanced", TestMachine::Slots::Empty, { card }, io);
 
-        title = BootAndReadTitle (machine);
-        Assert::IsTrue (title.starts_with (std::format ("CASSOLINK LOADER V1.{:02}", LinkProgram::kShimVersion)), TextEncoding::NarrowToWide (title).c_str());
+        title = BootAndReadTopRow (machine);
+        Assert::IsTrue (title.starts_with (GetTitle()), TextEncoding::NarrowToWide (title).c_str());
     }
 };
