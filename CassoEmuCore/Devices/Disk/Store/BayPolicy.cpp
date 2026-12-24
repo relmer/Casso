@@ -207,10 +207,11 @@ BayStep BayPolicy::DecideOnSave (const BaySituation & situation)
 //  open question is about where to save it. A machine switch whose saved state has
 //  the disk doesn't save it.
 //
-//  Behind live an explicit save of a bay fails: it would write an earlier
-//  version of the disk over the newest one. The user moves the machine to live
-//  first. Saves for a disk that is leaving, a machine switch and an exit have
-//  a separate check in the shell, and the disk is saved as it is.
+//  Behind live the file has the newest writes and the bay an older version. An
+//  automatic save and a machine switch write nothing, and an explicit save
+//  fails: the user moves the machine to live first. The shell checks for an
+//  eject and an exit behind live, and one that comes here saves the disk as it
+//  is.
 //
 //  A client's close in place can't write a copy.
 //
@@ -221,6 +222,9 @@ BayStep BayPolicy::DecideBeforeSave (const BaySituation & situation)
     bool     isInPlace  = situation.moment == FlushMoment::ClosingInPlace;
     bool     isInState  = situation.moment == FlushMoment::ReplacingInState;
     bool     isExplicit = situation.moment == FlushMoment::Running;
+    bool     isPast     = situation.isPastVersion && !isExplicit;
+    bool     isHeld     = situation.isAutomatic && (situation.isFlushHeld || situation.isBehindLive);
+    bool     isOlder    = situation.isBehindLive && (isInState || situation.moment == FlushMoment::ReplacingAll);
     bool     isMemory   = situation.isOnlyInMemory && IsLeaving (situation.moment);
     bool     needsCopy  = situation.file != BayFile::Same || situation.isFileReadOnly || situation.isFileNewer;
     bool     isDropped  = situation.isProtected && !isMemory && !situation.isFileReadOnly && !situation.isFileNewer;
@@ -228,7 +232,7 @@ BayStep BayPolicy::DecideBeforeSave (const BaySituation & situation)
 
 
 
-    if (situation.isReplaying || (situation.isPastVersion && !isExplicit) || (situation.isAutomatic && situation.isFlushHeld))
+    if (situation.isReplaying || isPast || isHeld || isOlder)
     {
         step = BayStep::Done;
     }

@@ -8,6 +8,7 @@
 #include "Devices/Disk/IDiskIoQueue.h"
 #include "Devices/Disk/PreservedCopy.h"
 #include "Devices/Disk/Store/BayFileAccess.h"
+#include "Devices/Disk/Store/BayPolicy.h"
 #include "Devices/Disk/Store/BayQuestionPoster.h"
 #include "Devices/Disk/Store/DiskBayTable.h"
 #include "Devices/Disk/Store/DiskStoreHooks.h"
@@ -124,21 +125,6 @@ MemoryOnly DiskFlusher::GetMemoryOnly (const string & path) const
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  DiskFlusher::IsLeaving
-//
-////////////////////////////////////////////////////////////////////////////////
-
-bool DiskFlusher::IsLeaving (FlushMoment moment)
-{
-    return moment != FlushMoment::Running && moment != FlushMoment::Background && moment != FlushMoment::GoingBehindLive;
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
 //  DiskFlusher::FormatOnlyInMemory
 //
 //  A machine switch, a state load and an insert each report the decline in a
@@ -203,33 +189,30 @@ wstring DiskFlusher::FormatOnlyInMemory (const string & path, MemoryOnly memory,
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void DiskFlusher::ReportPreserveFailure (Entry & entry, FlushMoment moment,
+void DiskFlusher::ReportPreserveFailure (Entry & entry, BaySituation situation,
                                             const string & attemptedPath, HRESULT hrKeep,
                                             const string & original)
 {
-    SaveFailureCause  cause     = (moment == FlushMoment::Ejecting)
-                                      ? SaveFailureCause::Ejecting
-                                      : SaveFailureCause::ExternalChange;
-    MemoryOnly        memory    = IsLeaving (moment) ? GetMemoryOnly (entry) : MemoryOnly::No;
-    bool              isLeaving = moment == FlushMoment::GoingBehindLive;
-    bool              isKnown   = isLeaving && (entry.sharedState.GetQuestion().IsOpen() || !entry.sharedState.ShouldReportSaveFailure (string()));
-    bool              isAskable = moment != FlushMoment::ReplacingInState && !isLeaving;
-    bool              isAsked   = false;
-    wstring           notice;
+    MountedImageState  & state      = entry.sharedState;
+    FlushMoment          moment     = situation.moment;
+    bool                 isEjecting = moment == FlushMoment::Ejecting;
+    MemoryOnly           memory     = BayPolicy::IsLeaving (moment) ? GetMemoryOnly (entry) : MemoryOnly::No;
+    SaveFailureCause     cause      = isEjecting ? SaveFailureCause::Ejecting : SaveFailureCause::ExternalChange;
+    BayStep              step       = BayStep::Done;
+    wstring              notice;
 
 
 
-    if (IsForClient (moment))
-    {
-        return;
-    }
+    situation.isQuestionOpen = state.GetQuestion().IsOpen();
+    situation.isNews         = state.ShouldReportSaveFailure (string());
+    step                     = BayPolicy::Decide (situation);
 
     if (memory != MemoryOnly::No)
     {
-        cause  = (moment == FlushMoment::Ejecting) ? SaveFailureCause::OnlyInMemoryEjecting : SaveFailureCause::OnlyInMemory;
+        cause  = isEjecting ? SaveFailureCause::OnlyInMemoryEjecting : SaveFailureCause::OnlyInMemory;
         notice = FormatOnlyInMemory (original, memory, moment);
     }
-    else if (moment == FlushMoment::ShuttingDown || moment == FlushMoment::Ejecting)
+    else if (moment == FlushMoment::ShuttingDown || isEjecting)
     {
         notice = DiskStoreMessages::FormatPreserveFailureMessage (original, attemptedPath, hrKeep, entry.drive, moment);
     }
@@ -238,31 +221,29 @@ void DiskFlusher::ReportPreserveFailure (Entry & entry, FlushMoment moment,
         notice = DiskStoreMessages::FormatExternalChangeMessage (original);
     }
 
-    if (moment == FlushMoment::ShuttingDown)
+    if (step == BayStep::Rescue)
     {
         //  The last chance there is. A copy written here is written by this
         //  call rather than by an answer that will never arrive.
-        if (!RescueOnTheWayOut (entry, original, false))
-        {
-            EhmNotifyUser (notice.c_str());
-        }
+        situation.save = RescueOnTheWayOut (entry, original, false) ? SaveResult::Rescued : SaveResult::RescueFailed;
+        step           = BayPolicy::Decide (situation);
     }
-    else
+    else if (step == BayStep::AskWhereToSave && !m_questions.TryAskWhereToSave (entry, attemptedPath, hrKeep, cause, isEjecting))
     {
-        //  THE EJECT WAITS ON THE ANSWER, but only when the question actually
-        //  went up. Without one the eject is declined, because the disk's
-        //  writes are in no file, and a notice takes the question's place.
-        isAsked = isAskable && m_questions.TryAskWhereToSave (entry, attemptedPath, hrKeep, cause, moment == FlushMoment::Ejecting);
+        //  With no question up, a notice takes its place, and an eject is
+        //  declined, because the disk's writes are in no file.
+        situation.canAsk = false;
+        step             = BayPolicy::Decide (situation);
+    }
 
-        if (!isAsked && !isKnown)
-        {
-            EhmNotifyUser (notice.c_str());
-        }
+    if (step == BayStep::Notify)
+    {
+        EhmNotifyUser (notice.c_str());
+    }
 
-        if (isLeaving)
-        {
-            entry.sharedState.MarkSaveFailureReported (string());
-        }
+    if (moment == FlushMoment::GoingBehindLive)
+    {
+        state.MarkSaveFailureReported (string());
     }
 }
 
@@ -884,37 +865,34 @@ void DiskFlusher::MergeOutcome (const FlushOutcome & from, FlushOutcome & into)
 
 void DiskFlusher::Save (Entry & entry, FlushMoment moment, SaveDone done)
 {
-    bool      isNeeded  = false;
-    bool      isWaiting = false;
-    uint64_t  imageId   = 0;
+    uint64_t      imageId   = (entry.image != nullptr) ? entry.image->GetImageId() : 0;
+    bool          isWaiting = entry.image != nullptr && m_waiting.contains (imageId);
+    BayStep       step      = BayStep::Done;
+    FlushOutcome  outcome;
 
 
 
     ASSERT_THREAD_OWNERSHIP (m_bays.GetOwnership());
 
-    if (entry.image != nullptr)
+    if (!isWaiting)
     {
-        imageId   = entry.image->GetImageId();
-        isWaiting = m_waiting.contains (imageId);
+        step = DecideSave (entry, moment);
     }
-
-    isNeeded = !isWaiting && IsSaveNeeded (entry, moment);
 
     if (isWaiting)
     {
         m_waiting[imageId].push_back (SaveRequest { moment, std::move (done), nullptr, IsUnattended() });
     }
-    else if (!isNeeded)
-    {
-        if (done)
-        {
-            done (S_OK, FlushOutcome());
-        }
-    }
-    else
+    else if (step == BayStep::Save || step == BayStep::SaveCopy || (step == BayStep::Fail && BayPolicy::IsClosing (moment)))
     {
         m_waiting[imageId];
         StartSave (entry, moment, std::move (done));
+    }
+    else if (done)
+    {
+        //  Behind live an explicit save isn't run. See BayPolicy.
+        outcome.saveError = (step == BayStep::Fail) ? HRESULT_FROM_WIN32 (ERROR_BUSY) : S_OK;
+        done (outcome.saveError, outcome);
     }
 }
 
@@ -991,69 +969,118 @@ void DiskFlusher::RunAfterSaves (uint64_t imageId, std::function<void()> next)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  DiskFlusher::IsSaveNeeded
+//  DiskFlusher::MakeSave
 //
-//  No-op cases -- nothing dirty to persist -- succeed silently. There is
-//  deliberately no way to force a save past these gates. The one former use
-//  of one changed a write-protect flag, and SetImageWriteProtect patches that
-//  flag's byte instead of rebuilding the whole image.
-//
-//  A replay recomputes a past the host has already run, and none of it is
-//  written to a file. A store with no files, such as a scratch machine's,
-//  saves nothing.
-//
-//  A disk that is only in memory is saved before an eject, a replacement or a
-//  quit, even with no guest writes or with the disk write-protected. At any
-//  other moment the question on screen is about where to save it. Before a
-//  machine switch, a disk that is in the saved state isn't saved here.
-//
-//  A disk that NotePastVersions found is saved only once it is written, or by
-//  an explicit save of its bay.
-//
-//  A disk older than its file is saved to a new file even with the disk
-//  write-protected.
-//
-//  There is deliberately no warning here about overwriting an image whose
-//  stored checksum did not validate at load. A checksum mismatch
-//  write-protects the image, so the gate returns before a save and the file
-//  is never rewritten. The mismatch is reported at mount instead, which is
-//  earlier, and is when the user decides.
+//  BayPolicy's situation for a save of the bay, before the file is compared.
+//  The disk's side only: a replaced disk's question or a stated change can
+//  come up before the completion, which reads them again.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-bool DiskFlusher::IsSaveNeeded (Entry & entry, FlushMoment moment)
+BaySituation DiskFlusher::MakeSave (const Entry & entry, FlushMoment moment) const
 {
-    bool  isNeeded       = !m_bays.IsReplaying() && entry.mounted && entry.image != nullptr;
-    bool  isOnlyInMemory = IsLeaving (moment) && entry.sharedState.IsOnlyInMemory();
-    bool  isInState      = moment == FlushMoment::ReplacingInState && isOnlyInMemory;
-    bool  isPast         = moment != FlushMoment::Running && IsPastVersion (entry);
+    const MountedImageState  & state   = entry.sharedState;
+    BaySituation               situation;
 
 
 
-    isNeeded = isNeeded && !isPast;
+    situation.event            = BayEvent::Save;
+    situation.moment           = moment;
+    situation.isDirty          = entry.image->IsDirty();
+    situation.isOnlyInMemory   = state.IsOnlyInMemory();
+    situation.isFileReadOnly   = IsFileReadOnly (entry);
+    situation.isFileNewer      = state.IsFileNewer();
+    situation.isProtected      = entry.image->IsWriteProtected();
+    situation.isScratch        = !m_hooks.isFileBacked;
+    situation.isPastVersion    = IsPastVersion (entry);
+    situation.isEjectStarted   = entry.isEjecting;
+    situation.isBehindLive     = m_isBehindLive;
+    situation.isFlushHeld      = m_bays.IsFlushHeld();
+    situation.isReplaying      = m_bays.IsReplaying();
 
-    // A write open on a flux track is not in the image until it is
-    // committed, and the image is not dirty before that.
-    if (isNeeded)
+    NoteAnswers (situation, state);
+
+    return situation;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DiskFlusher::NoteAnswers
+//
+//  The user's side of a save's situation: the open question, the intent stated
+//  with a change, and whether a question can be put.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DiskFlusher::NoteAnswers (BaySituation & situation, const MountedImageState & state) const
+{
+    const PendingChange  & pending = state.GetPending();
+
+
+
+    situation.isQuestionOpen   = state.GetQuestion().IsOpen();
+    situation.question         = state.GetQuestion().kind;
+    situation.isEjecting       = state.GetQuestion().isEjecting;
+    situation.intent           = pending.seen ? pending.intent : ExternalChangeIntent::Unstated;
+    situation.isReportDeferred = m_copyReportDeferrals != 0;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DiskFlusher::DecideSave
+//
+//  Whether the bay has anything to save. With nothing to save there is no
+//  error. There is deliberately no way to force a save past this. The one
+//  former use of one changed a write-protect flag, and SetImageWriteProtect
+//  patches that flag's byte instead of rebuilding the whole image.
+//
+//  A write open on a flux track is not in the image until it is committed, and
+//  the image is not dirty before that. A disk that isn't to be saved even when
+//  dirty, such as in a replay, has no commit here.
+//
+//  There is deliberately no warning here about overwriting an image whose
+//  stored checksum did not validate at load. A checksum mismatch
+//  write-protects the image, so there is no save and the file is never
+//  rewritten. The mismatch is reported at mount instead, which is earlier.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+BayStep DiskFlusher::DecideSave (Entry & entry, FlushMoment moment)
+{
+    BayStep       step      = BayStep::Done;
+    BaySituation  situation;
+
+
+
+    if (entry.mounted && entry.image != nullptr)
+    {
+        situation                = MakeSave (entry, moment);
+        situation.isDirty        = true;
+        situation.isOnlyInMemory = false;
+        step                     = BayPolicy::Decide (situation);
+    }
+
+    if (step != BayStep::Done)
     {
         entry.image->CommitPendingWrite();
+
+        step = BayPolicy::Decide (MakeSave (entry, moment));
+
+        if (step == BayStep::DropWrites)
+        {
+            entry.image->ClearDirty();
+        }
     }
 
-    if (isNeeded && !m_hooks.isFileBacked)
-    {
-        entry.image->ClearDirty();
-        isNeeded = false;
-    }
-
-    isNeeded = isNeeded && !isInState && (entry.image->IsDirty() || isOnlyInMemory);
-
-    if (isNeeded && !isOnlyInMemory && entry.image->IsWriteProtected() && !IsFileReadOnly (entry) && !entry.sharedState.IsFileNewer())
-    {
-        entry.image->ClearDirty();
-        isNeeded = false;
-    }
-
-    return isNeeded;
+    return step;
 }
 
 
@@ -1115,14 +1142,17 @@ void DiskFlusher::StartSave (Entry & entry, FlushMoment moment, SaveDone done)
     job->done        = std::move (done);
     job->path        = entry.path;
     job->recorded    = entry.sharedState.GetIdentity();
-    job->isReadOnly  = IsFileReadOnly (entry);
-    job->isFileNewer = entry.sharedState.IsFileNewer();
+    job->situation   = MakeSave (entry, moment);
 
-    job->isOnlyInMemory = !entry.image->IsDirty() && entry.sharedState.IsOnlyInMemory();
+    job->isOnlyInMemory = !job->situation.isDirty && job->situation.isOnlyInMemory;
 
-    if (job->isReadOnly || job->isFileNewer)
+    if (BayPolicy::Decide (job->situation) == BayStep::SaveCopy)
     {
         PreserveAfterChange (entry, job);
+    }
+    else if (BayPolicy::Decide (job->situation) == BayStep::Fail)
+    {
+        FailInPlaceSave (entry, job, job->situation.isFileNewer ? STG_E_NOTCURRENT : E_ACCESSDENIED);
     }
     else
     {
@@ -1212,8 +1242,10 @@ void DiskFlusher::RunSaveWork (SaveJob & job, const DiskFileOps & ops)
 
 void DiskFlusher::CompleteSave (const shared_ptr<SaveJob> & job)
 {
-    Entry       * entry = m_bays.FindBay (job->slot, job->drive, job->imageId);
-    FlushOutcome  outcome;
+    Entry         * entry     = m_bays.FindBay (job->slot, job->drive, job->imageId);
+    BaySituation  & situation = job->situation;
+    BayStep         step      = BayStep::Done;
+    FlushOutcome    outcome;
 
 
 
@@ -1228,31 +1260,46 @@ void DiskFlusher::CompleteSave (const shared_ptr<SaveJob> & job)
         NoteWritten (job->imageId, job->generations);
     }
 
-    if (entry == nullptr)
+    if (entry != nullptr)
     {
-        FinishSave (job->imageId, S_OK, outcome, job->done);
+        situation.file     = !job->isChanged ? BayFile::Same : job->isFileThere ? BayFile::Changed : BayFile::Gone;
+        situation.canStore = SUCCEEDED (job->hrSerialize);
+        step               = BayPolicy::Decide (situation);
     }
-    else if (job->isChanged)
+
+    //  The work wrote the file already when that is the step.
+    if (step == BayStep::Save)
+    {
+        situation.save = SUCCEEDED (job->hrCommit) ? SaveResult::Saved : SaveResult::Failed;
+        step           = BayPolicy::Decide (situation);
+    }
+
+    if (step == BayStep::SaveCopy)
     {
         PreserveAfterChange (*entry, job);
     }
-    else if (FAILED (job->hrSerialize))
+    else if (step == BayStep::SaveRecovery)
     {
         SaveUnserializable (*entry, job);
     }
-    else if (FAILED (job->hrCommit) && job->moment == FlushMoment::ClosingWithCopies)
+    else if (step == BayStep::Fail && situation.save == SaveResult::NotTried)
     {
-        PreserveAfterChange (*entry, job);
+        FailInPlaceSave (*entry, job, job->isChanged ? STG_E_NOTCURRENT : job->hrSerialize);
     }
-    else if (FAILED (job->hrCommit))
+    else if (situation.save == SaveResult::Failed)
     {
         outcome.saveError = job->hrCommit;
-        ReportSaveFailure (*entry, job->moment, outcome);
+
+        ReportSaveFailure (*entry, situation, outcome);
         FinishSave (job->imageId, job->hrCommit, outcome, job->done);
     }
     else
     {
-        RecordSave (*entry, *job);
+        if (entry != nullptr)
+        {
+            RecordSave (*entry, *job);
+        }
+
         FinishSave (job->imageId, S_OK, outcome, job->done);
     }
 }
@@ -1325,9 +1372,6 @@ void DiskFlusher::RecordSave (Entry & entry, const SaveJob & job)
 //  A disk whose file is read-only gets its copy here too, and so does one
 //  whose file has writes from later in the machine's history.
 //
-//  A client's close in place can't write a copy, so the save fails. So does
-//  the save of a disk whose file is gone, when a saved state has the disk.
-//
 ////////////////////////////////////////////////////////////////////////////////
 
 void DiskFlusher::PreserveAfterChange (Entry & entry, const shared_ptr<SaveJob> & job)
@@ -1335,20 +1379,14 @@ void DiskFlusher::PreserveAfterChange (Entry & entry, const shared_ptr<SaveJob> 
     string    original      = entry.path;
     bool      isAsked       = entry.sharedState.GetQuestion().IsOpen();
     string    preservedPath = entry.sharedState.GetPreservedPath();
-    bool      isInState     = job->moment == FlushMoment::ReplacingInState && job->isChanged && !job->isFileThere;
     bool      isCaptured    = IsCaptureUsed (*job) && SUCCEEDED (job->hrSerialize) && !job->generations.empty();
     CopyDone  finish;
 
 
 
-    if (job->moment == FlushMoment::ClosingInPlace || isInState)
-    {
-        FailInPlaceSave (entry, job, (job->isReadOnly && !job->isFileNewer) ? E_ACCESSDENIED : STG_E_NOTCURRENT);
-        return;
-    }
-
-    job->hasEarlierCopy = entry.sharedState.IsPreservedWritten();
-    job->isFileLost     = isAsked && entry.sharedState.GetQuestion().kind == QuestionKind::LostFile;
+    job->situation.target = SaveTarget::Copy;
+    job->hasEarlierCopy   = entry.sharedState.IsPreservedWritten();
+    job->isFileLost       = isAsked && entry.sharedState.GetQuestion().kind == QuestionKind::LostFile;
 
     finish = [this, job, original, isAsked] (HRESULT hrKeep, const string & triedPath, const ImageIdentity & identity)
     {
@@ -1445,9 +1483,10 @@ void DiskFlusher::FinishPreserve (const shared_ptr<SaveJob> & job, const string 
     HRESULT       hr        = S_OK;
     HRESULT       hrMove    = S_OK;
     MemoryOnly    memory    = job->isOnlyInMemory ? MemoryOnly::KeptVersion : MemoryOnly::No;
-    bool          isClosing = IsClosing (job->moment);
-    bool          isWaiting = isAsked && !isClosing;
-    bool          isOlder   = entry != nullptr && entry->sharedState.IsFileNewer() && !job->isFileNewer;
+    bool          isClosing = BayPolicy::IsClosing (job->moment);
+    bool          isOlder   = entry != nullptr && entry->sharedState.IsFileNewer() && !job->situation.isFileNewer;
+    BaySituation  situation = job->situation;
+    BayStep       step      = BayStep::Done;
     wstring       saved;
 
 
@@ -1467,20 +1506,22 @@ void DiskFlusher::FinishPreserve (const shared_ptr<SaveJob> & job, const string 
         entry->sharedState.SetPreservedPath (triedPath);
     }
 
+    situation.save = SUCCEEDED (hrKeep) ? SaveResult::Saved : SaveResult::Failed;
+
     //  The disk was not only in memory when an earlier copy is in a file, and at
     //  any other moment it stays in the drive.
-    saved = (IsLeaving (job->moment) && !job->hasEarlierCopy) ? OnlyInMemoryText::FormatSaved (original, triedPath)
+    saved = (BayPolicy::IsLeaving (job->moment) && !job->hasEarlierCopy) ? OnlyInMemoryText::FormatSaved (original, triedPath)
                                                               : DiskStoreMessages::FormatCopySavedMessage (job->drive, triedPath);
 
-    if (entry != nullptr && FAILED (hrKeep) && (job->isReadOnly || job->isFileNewer))
+    if (entry != nullptr && FAILED (hrKeep) && (situation.isFileReadOnly || situation.isFileNewer))
     {
         outcome.saveError = hrKeep;
-        ReportSaveFailure (*entry, job->moment, outcome);
+        ReportSaveFailure (*entry, situation, outcome);
         hr = hrKeep;
     }
     else if (entry != nullptr && FAILED (hrKeep))
     {
-        ReportPreserveFailure (*entry, job->moment, triedPath, hrKeep, original);
+        ReportPreserveFailure (*entry, situation, triedPath, hrKeep, original);
         hr = STG_E_NOTCURRENT;
     }
     else if (entry != nullptr)
@@ -1490,21 +1531,35 @@ void DiskFlusher::FinishPreserve (const shared_ptr<SaveJob> & job, const string 
         entry->image->SetSourceCrcMismatch (false);
         m_bays.MarkStatusChanged();
 
+        //  With a question up when the copy started, its answer settles what
+        //  the bay does, although it can be over by now.
+        NoteAnswers (situation, entry->sharedState);
+
+        situation.isQuestionOpen = isAsked;
+        step                     = BayPolicy::Decide (situation);
+
+        if (step == BayStep::AskVersion && !m_questions.TryAskVersion (*entry))
+        {
+            situation.canAsk = false;
+            step             = BayPolicy::Decide (situation);
+        }
+
         //  The question on screen about a file that is gone reads as though the
         //  disk exists in memory only; a second dialog states the copy.
-        if (isWaiting && entry->sharedState.GetQuestion().kind == QuestionKind::LostFile)
+        if (step == BayStep::Done && isAsked && entry->sharedState.GetQuestion().kind == QuestionKind::LostFile)
         {
             EhmNotifyUser (saved.c_str());
         }
-        else if (isWaiting)
+        else if (step == BayStep::Done)
         {
-            //  The answer to any other question reports the copy. An eject or
-            //  a mount before the answer reports it instead.
-            entry->sharedState.SetCopyUnreported (true, memory);
+            //  The answer to any other question reports the copy, and so does
+            //  a stated reload. An eject or a mount before that reports it
+            //  instead.
+            entry->sharedState.SetCopyUnreported (true, isAsked ? memory : MemoryOnly::No);
         }
     }
 
-    if (entry != nullptr && SUCCEEDED (hrKeep) && !isWaiting && !AskAboutConflict (*entry, *job))
+    if (step == BayStep::MoveToCopy)
     {
         hrMove = m_repoint.RepointBayToFile (entry->slot, entry->drive, triedPath, identity);
         IGNORE_RETURN_VALUE (hrMove, S_OK);
@@ -1516,7 +1571,7 @@ void DiskFlusher::FinishPreserve (const shared_ptr<SaveJob> & job, const string 
 
         //  The copy can be written, so the drive's disk can be too. Behind live
         //  a media change would drop the history after this point.
-        if (job->isReadOnly && !m_isBehindLive && m_bays.SetFileWriteProtect (entry->slot, entry->drive, false, false))
+        if (situation.isFileReadOnly && !m_isBehindLive && m_bays.SetFileWriteProtect (entry->slot, entry->drive, false, false))
         {
             m_bays.NotifyMediaChanged();
         }
@@ -1549,47 +1604,6 @@ void DiskFlusher::FinishPreserve (const shared_ptr<SaveJob> & job, const string 
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  DiskFlusher::AskAboutConflict
-//
-//  Puts up the question about a changed file whose disk was just saved to a
-//  new one, with the bay on its file until the answer. Returns true when the
-//  change monitor or the answer moves the bay later, and false when the caller
-//  moves it now. A change with a stated intent has no question: the monitor
-//  acts on it at its next pass, and the reload reports the copy.
-//
-//  There is no question about a file that is gone or read-only, or at a moment
-//  when the disk is being replaced or the machine is behind live.
-//
-////////////////////////////////////////////////////////////////////////////////
-
-bool DiskFlusher::AskAboutConflict (Entry & entry, const SaveJob & job)
-{
-    const PendingChange  & pending   = entry.sharedState.GetPending();
-    bool                   isRunning = job.moment == FlushMoment::Running || job.moment == FlushMoment::Background;
-    bool                   isAskable = isRunning && job.isChanged && job.isFileThere && m_copyReportDeferrals == 0 && m_hooks.askSink;
-    bool                   isStated  = pending.seen && pending.intent != ExternalChangeIntent::Unstated;
-    bool                   isAsked   = false;
-
-
-
-    if (isAskable && isStated)
-    {
-        entry.sharedState.SetCopyUnreported (true);
-    }
-    else if (isAskable)
-    {
-        isAsked = m_questions.TryAskVersion (entry);
-    }
-
-    return isAsked || (isAskable && isStated);
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
 //  DiskFlusher::ReportPreservedCopy
 //
 //  Before a mount, the mount reports the copy, in a text that depends on its
@@ -1601,11 +1615,11 @@ bool DiskFlusher::AskAboutConflict (Entry & entry, const SaveJob & job)
 
 void DiskFlusher::ReportPreservedCopy (const SaveJob & job, const string & original, const string & copy, MemoryOnly memory, FlushOutcome & outcome)
 {
-    if (job.isFileNewer && memory != MemoryOnly::FileLost)
+    if (job.situation.isFileNewer && memory != MemoryOnly::FileLost)
     {
         AddMovedCopy (MovedCopy { job.slot, job.drive, original, copy, job.imageId, false, MemoryOnly::No, true });
     }
-    else if (job.isReadOnly && memory != MemoryOnly::FileLost)
+    else if (job.situation.isFileReadOnly && memory != MemoryOnly::FileLost)
     {
         AddMovedCopy (MovedCopy { job.slot, job.drive, original, copy, job.imageId, true });
     }
@@ -1823,7 +1837,7 @@ void DiskFlusher::SendCopyReports()
 //  beside the original.
 //
 //  Before a client's eject, a written copy counts as saved, and the eject that
-//  follows reports it. A client's close in place can't write a copy.
+//  follows reports it.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -1846,19 +1860,18 @@ void DiskFlusher::SaveUnserializable (Entry & entry, const shared_ptr<SaveJob> &
         outcome.recoveryError    = hrCopy;
         outcome.recoveryPath     = copyPath;
 
+        job->situation.target = SaveTarget::Recovery;
+        job->situation.save   = SUCCEEDED (hrCopy) ? SaveResult::Saved : SaveResult::Failed;
+
         if (bay != nullptr)
         {
-            ReportSaveFailure (*bay, job->moment, outcome);
+            ReportSaveFailure (*bay, job->situation, outcome);
         }
 
         FinishSave (job->imageId, isSaved ? S_OK : job->hrSerialize, outcome, job->done);
     };
 
-    if (job->moment == FlushMoment::ClosingInPlace)
-    {
-        FailInPlaceSave (entry, job, job->hrSerialize);
-    }
-    else if (IsCaptureUsed (*job))
+    if (IsCaptureUsed (*job))
     {
         WriteRecovery (entry, job->hrWoz, job->wozBytes, job->generations, finish);
     }
@@ -1948,16 +1961,22 @@ void DiskFlusher::StartWaitingSaves (uint64_t imageId, std::vector<SaveRequest> 
 
 void DiskFlusher::StartWaitingSave (uint64_t imageId, SaveRequest & request)
 {
-    Entry  * entry     = m_bays.FindImage (imageId);
-    bool     isUnasked = request.moment == FlushMoment::Background || request.moment == FlushMoment::GoingBehindLive;
+    Entry         * entry     = m_bays.FindImage (imageId);
+    BaySituation    situation;
 
 
+
+    situation.event        = BayEvent::Save;
+    situation.moment       = request.moment;
+    situation.isDirty      = true;
+    situation.isAutomatic  = request.moment == FlushMoment::Background || request.moment == FlushMoment::GoingBehindLive;
+    situation.isBehindLive = m_isBehindLive;
 
     if (request.next)
     {
         RunAfterSaves (imageId, std::move (request.next));
     }
-    else if (entry != nullptr && !(isUnasked && m_isBehindLive))
+    else if (entry != nullptr && BayPolicy::Decide (situation) != BayStep::Done)
     {
         Save (*entry, request.moment, std::move (request.done));
     }
@@ -2038,56 +2057,40 @@ Error:
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void DiskFlusher::ReportSaveFailure (Entry & entry, FlushMoment moment, const FlushOutcome & outcome)
+void DiskFlusher::ReportSaveFailure (Entry & entry, BaySituation situation, const FlushOutcome & outcome)
 {
     MountedImageState  & state    = entry.sharedState;
+    FlushMoment          moment   = situation.moment;
     string               copyPath = SUCCEEDED (outcome.recoveryError) ? outcome.recoveryPath : string();
-    bool                 hasCopy  = !copyPath.empty();
-    bool                 isNews   = state.ShouldReportSaveFailure (copyPath);
-    bool                 isShown  = true;
     MemoryOnly           memory   = MemoryOnly::No;
+    BayStep              step     = BayStep::Done;
     wstring              notice;
 
 
 
-    if (IsForClient (moment))
+    situation.isNews = state.ShouldReportSaveFailure (copyPath);
+    step             = BayPolicy::Decide (situation);
+
+    if (step == BayStep::Rescue)
     {
-        return;
+        situation.save = RescueOnTheWayOut (entry, entry.path, outcome.isUnserializable) ? SaveResult::Rescued : SaveResult::RescueFailed;
+        step           = BayPolicy::Decide (situation);
+    }
+    else if (step == BayStep::AskWhereToSave && !AskBeforeEject (entry, outcome))
+    {
+        situation.canAsk = false;
+        step             = BayPolicy::Decide (situation);
     }
 
-    //  Before a mount, only a first recovery copy is news: a failure with
-    //  writes in no file declines the mount, and the decline is the report.
-    //  With a copy, the eject goes ahead and the quit discards nothing, so the
-    //  copy is reported as at a background save. Without one, the eject raises
-    //  a question about where the changes go and the quit offers the rescue,
-    //  and the notice is for when neither happens.
-    if (moment == FlushMoment::Replacing)
+    if (step == BayStep::Notify)
     {
-        isShown = hasCopy && isNews;
-    }
-    else if (moment == FlushMoment::Background || moment == FlushMoment::GoingBehindLive || moment == FlushMoment::ReplacingAll || moment == FlushMoment::ReplacingInState || (hasCopy && moment != FlushMoment::Running))
-    {
-        isShown = isNews;
-    }
-    else if (moment == FlushMoment::Ejecting)
-    {
-        isShown = !AskBeforeEject (entry, outcome);
-    }
-    else if (moment == FlushMoment::ShuttingDown)
-    {
-        isShown = !RescueOnTheWayOut (entry, entry.path, outcome.isUnserializable);
-    }
+        if (BayPolicy::IsLeaving (moment) && !outcome.isUnserializable)
+        {
+            memory = GetMemoryOnly (entry);
+        }
 
-    if (isShown && IsLeaving (moment) && !outcome.isUnserializable)
-    {
-        memory = GetMemoryOnly (entry);
-    }
-
-    if (isShown)
-    {
         notice = (memory != MemoryOnly::No) ? FormatOnlyInMemory (entry.path, memory, moment)
                                             : DiskStoreMessages::FormatFlushLossMessage (entry.path, outcome, moment);
-
         EhmNotifyUser (notice.c_str());
         state.MarkSaveFailureReported (copyPath);
     }
@@ -2852,11 +2855,9 @@ HRESULT DiskFlusher::FlushAllForReplace (std::string & outUnsavedPath, bool isSt
 
     outUnsavedPath.clear();
 
-    if (!m_isBehindLive)
-    {
-        hrFlush = FlushEveryBay (isStateSaved ? FlushMoment::ReplacingInState : FlushMoment::ReplacingAll);
-    }
-    else if (!m_waiting.empty())
+    hrFlush = FlushEveryBay (isStateSaved ? FlushMoment::ReplacingInState : FlushMoment::ReplacingAll);
+
+    if (m_isBehindLive && !m_waiting.empty())
     {
         hrFlush = m_hooks.ioQueue->WaitUntil ([this] { return m_waiting.empty(); }, s_kSyncIoTimeoutMs);
     }
@@ -3010,13 +3011,41 @@ HRESULT DiskFlusher::FlushAllUnlessHeld()
 
     ASSERT_THREAD_OWNERSHIP (m_bays.GetOwnership());
 
-    BAIL_OUT_IF (m_bays.IsFlushHeld() || m_bays.IsReplaying(), S_OK);
+    BAIL_OUT_IF (!IsAutomaticSaveDue(), S_OK);
 
     hr = FlushAll();
     CHR (hr);
 
 Error:
     return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DiskFlusher::IsAutomaticSaveDue
+//
+//  Whether an automatic save of a disk with writes would run now.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DiskFlusher::IsAutomaticSaveDue() const
+{
+    BaySituation  situation;
+
+
+
+    situation.event       = BayEvent::Save;
+    situation.moment      = FlushMoment::Background;
+    situation.isDirty     = true;
+    situation.isAutomatic = true;
+    situation.isFlushHeld = m_bays.IsFlushHeld();
+    situation.isReplaying = m_bays.IsReplaying();
+
+    return BayPolicy::Decide (situation) != BayStep::Done;
 }
 
 
@@ -3042,7 +3071,7 @@ void DiskFlusher::SaveAllUnlessHeld()
 
     ASSERT_THREAD_OWNERSHIP (m_bays.GetOwnership());
 
-    if (!m_bays.IsFlushHeld() && !m_bays.IsReplaying())
+    if (IsAutomaticSaveDue())
     {
         for (slot = 0; slot < DiskBayTable::kSlotCount; slot++)
         {

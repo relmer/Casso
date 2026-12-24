@@ -209,6 +209,7 @@ public:
         const auto  past      = [] (BaySituation & s) { s.isDirty = true; s.isPastVersion = true; };
         const auto  scratch   = [] (BaySituation & s) { s.isDirty = true; s.isScratch = true; };
         const auto  behind    = [] (BaySituation & s) { s.isDirty = true; s.isBehindLive = true; };
+        const auto  lateIdle  = [] (BaySituation & s) { s.isDirty = true; s.isBehindLive = true; s.isAutomatic = true; };
         const auto  held      = [] (BaySituation & s) { s.isDirty = true; s.isFlushHeld = true; };
         const auto  heldIdle  = [] (BaySituation & s) { s.isDirty = true; s.isFlushHeld = true; s.isAutomatic = true; };
 
@@ -253,6 +254,9 @@ public:
             { L"behind live, explicit",               kRunning, behind,                 Fail         },
             { L"behind live, eject",                  kEject,   behind,                 BayStep::Save },
             { L"behind live, exit",                   kExit,    behind,                 BayStep::Save },
+            { L"behind live, machine switch",         kAll,     behind,                 Done         },
+            { L"behind live, in a saved state",       kInState, behind,                 Done         },
+            { L"behind live, late automatic save",    kIdle,    lateIdle,               Done         },
             { L"flushes on hold, motor stop",         kIdle,    heldIdle,               Done         },
             { L"flushes on hold, all held writes",    kIdle,    held,                   BayStep::Save },
             { L"flushes on hold, explicit",           kRunning, held,                   BayStep::Save },

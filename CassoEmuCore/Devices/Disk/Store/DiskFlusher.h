@@ -6,8 +6,8 @@
 #include "Devices/Disk/ImageIdentity.h"
 #include "Devices/Disk/OnlyInMemoryText.h"
 #include "Devices/Disk/Store/DiskBay.h"
+#include "Devices/Disk/Store/BayPolicy.h"
 #include "Devices/Disk/Store/DiskFileOps.h"
-#include "Devices/Disk/Store/FlushMoment.h"
 
 class  BayFileAccess;
 class  BayQuestionPoster;
@@ -197,7 +197,7 @@ public:
     static void  MergeOutcome     (const FlushOutcome & from, FlushOutcome & into);
 
     //  Reports a failed save to the user.
-    void     ReportSaveFailure    (Entry & entry, FlushMoment moment, const FlushOutcome & outcome);
+    void     ReportSaveFailure    (Entry & entry, BaySituation situation, const FlushOutcome & outcome);
 
     //  Reports a guest copy written in place of a file another program
     //  changed. The text depends on what is in the drive, so the report waits
@@ -219,7 +219,7 @@ public:
     //  Tells the user the guest's version could not be written beside the
     //  file that displaced it: as a question where one can be answered, and
     //  as a notice where it cannot.
-    void     ReportPreserveFailure (Entry & entry, FlushMoment moment,
+    void     ReportPreserveFailure (Entry & entry, BaySituation situation,
                                     const string & attemptedPath, HRESULT hrKeep,
                                     const string & original);
 
@@ -336,13 +336,9 @@ private:
         HRESULT            hrCommit    = S_OK;
         ImageIdentity      after;
 
-        //  The file is read-only, so the copy is written with no attempt to
-        //  save the disk to the file.
-        bool               isReadOnly  = false;
-
-        //  The file has writes from later in the machine's history, so the
-        //  copy is written with no attempt to save the disk to the file.
-        bool               isFileNewer = false;
+        //  BayPolicy's situation, from the start of the save and with the
+        //  results added.
+        BaySituation       situation;
 
         //  The guest wrote nothing and the disk is only in memory, so a file
         //  that is back with the bay's identity is not written.
@@ -405,7 +401,10 @@ private:
     //  the work, and the completion, which goes on to a preserved copy when
     //  the file had changed, to a recovery copy when the image would not
     //  serialize, and otherwise applies the save to the bay.
-    bool           IsSaveNeeded        (Entry & entry, FlushMoment moment);
+    BaySituation   MakeSave            (const Entry & entry, FlushMoment moment) const;
+    void           NoteAnswers         (BaySituation & situation, const MountedImageState & state) const;
+    BayStep        DecideSave          (Entry & entry, FlushMoment moment);
+    bool           IsAutomaticSaveDue  () const;
     static bool    IsFileReadOnly      (const Entry & entry);
 
     //  Whether the disk is as it was when Casso last read or saved its file.
@@ -430,15 +429,6 @@ private:
     void           WriteRecovery       (Entry & entry, HRESULT hrWoz, const vector<Byte> & wozBytes,
                                         const vector<uint64_t> & generations, PathDone done);
 
-    //  Whether the save is the last one before the disk is taken out of the
-    //  drive or the process ends.
-    static bool    IsLeaving           (FlushMoment moment);
-
-    //  Whether Casso is closing for a debugger client, and whether the save is
-    //  for one at all. Its caller has the result, so no dialog opens.
-    static bool    IsClosing           (FlushMoment moment) { return moment == FlushMoment::ClosingWithCopies || moment == FlushMoment::ClosingInPlace; }
-    static bool    IsForClient         (FlushMoment moment) { return moment == FlushMoment::EjectingForClient || IsClosing (moment); }
-
     //  The notice after a failed save of a disk that is only in memory.
     static wstring FormatOnlyInMemory  (const string & path, MemoryOnly memory, FlushMoment moment);
     void           StartSave           (Entry & entry, FlushMoment moment, SaveDone done);
@@ -448,7 +438,6 @@ private:
     void           PreserveAfterChange (Entry & entry, const shared_ptr<SaveJob> & job);
     void           FinishPreserve      (const shared_ptr<SaveJob> & job, const string & original, bool isAsked,
                                         HRESULT hrKeep, const string & triedPath, const ImageIdentity & identity);
-    bool           AskAboutConflict    (Entry & entry, const SaveJob & job);
     void           ReportPreservedCopy (const SaveJob & job, const string & original, const string & copy, MemoryOnly memory, FlushOutcome & outcome);
     void           AddMovedCopy        (const MovedCopy & added);
     void           SaveUnserializable  (Entry & entry, const shared_ptr<SaveJob> & job);
