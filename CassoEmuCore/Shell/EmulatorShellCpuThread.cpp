@@ -213,8 +213,16 @@ void EmulatorShell::OnCpuThreadStart()
 
 void EmulatorShell::OnCpuThreadStop()
 {
-    // First, so the disks' held writes reach their files at shutdown.
+    bool  isFinished = false;
+
+
+
+    // First, so the disks' unsaved writes are in their files at shutdown.
     StopHistoryAtExit();
+
+    // The machine is live by now. Half a sector can't be saved.
+    isFinished = m_machine.FinishDiskWrites();
+    IGNORE_RETURN_VALUE (isFinished, true);
 
     m_debugger->CloseDebugger();
     m_audio->Stop();

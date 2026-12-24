@@ -765,11 +765,33 @@ HRESULT DiskManager::MountDiskForCommand (int slot, int drive, const std::string
 
     CBRFEx (isLive, HRESULT_FROM_WIN32 (ERROR_INVALID_STATE), DeclineBehindLiveInsert (slot, drive, path));
 
+    FinishGuestWrite();
+
     hr = StartFloppyMount (slot, drive, path);
     CHR (hr);
 
 Error:
     return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  FinishGuestWrite
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DiskManager::FinishGuestWrite()
+{
+    bool  isFinished = m_cpuManager.IsPaused() || m_machine.FinishDiskWrites();
+
+
+
+    //  After a write that never ends, the disk is saved to a recovery copy.
+    IGNORE_RETURN_VALUE (isFinished, true);
 }
 
 
@@ -840,6 +862,8 @@ void DiskManager::EjectDisk (int slot, int drive)
     //  from its completion when the disk is in the drive after it.
     if (isLive)
     {
+        FinishGuestWrite();
+
         m_diskStore.Eject (slot, drive, [this, slot, drive] (bool isEjected)
         {
             if (!isEjected)

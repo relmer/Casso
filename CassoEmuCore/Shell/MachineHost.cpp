@@ -854,3 +854,55 @@ void MachineHost::ApplyPowerOnOverrides()
     bus.WriteByte (kRandomSeedLo, static_cast<Byte> (kNonzeroBit | prng.NextByte()));
     bus.WriteByte (kRandomSeedHi, static_cast<Byte> (kNonzeroBit | prng.NextByte()));
 }
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  MachineHost::IsAnyDriveWriting
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool MachineHost::IsAnyDriveWriting() const
+{
+    bool  isWriting = false;
+
+
+
+    for (const Disk2Controller * controller : m_parts.refs.diskControllers)
+    {
+        for (int drive = 0; drive < DiskBayTable::kDriveCount; drive++)
+        {
+            isWriting = isWriting || controller->IsWriting (drive);
+        }
+    }
+
+    return isWriting;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  MachineHost::FinishDiskWrites
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool MachineHost::FinishDiskWrites()
+{
+    uint64_t  spent      = 0;
+    bool      isRunnable = m_parts.cpu != nullptr && !m_diskStore->GetFlusher().IsBehindLive();
+
+
+
+    while (isRunnable && spent < kMostWriteCycles && IsAnyDriveWriting())
+    {
+        spent += m_runner.StepOne();
+    }
+
+    return !IsAnyDriveWriting();
+}

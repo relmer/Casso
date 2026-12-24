@@ -257,7 +257,18 @@ public:
     //  config's boot slot does. A power cycle cancels it.
     void  StartFromSlotOnce (int slot) { m_runner.SetBootSlot (slot); }
 
+    //  Runs the machine until no Disk II drive is partway through a write,
+    //  before the disks are saved for the last time. A program can put a drive
+    //  in write mode for good, so there is a limit. False when the limit came
+    //  first, or behind live, where the machine doesn't run.
+    bool  FinishDiskWrites();
+
 private:
+    //  Two turns of a disk. A whole track is written in a little over one.
+    static constexpr uint64_t  kMostWriteCycles = 420'000;
+
+    bool  IsAnyDriveWriting() const;
+
     //  IMachineStateParts: what the state stream reads from the machine.
     void    GetStateParts  (std::vector<IMachineState *> & outParts) override;
     Prng  * GetStatePrng   () const override { return m_parts.prng.get(); }

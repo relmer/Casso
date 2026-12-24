@@ -220,6 +220,11 @@ private:
     //  card's for a second one. Null without audio.
     Disk2AudioSource *  FindDriveAudio       (int slot, int drive);
 
+    //  Runs the guest to the end of a sector it is writing, ahead of an eject
+    //  or insert. Half a sector can't be saved to a sector format. A paused
+    //  machine doesn't run.
+    void     FinishGuestWrite        ();
+
     //  MountDiskForCommand's report of an insert declined behind live.
     void     DeclineBehindLiveInsert (int slot, int drive, const std::string & path);
 
