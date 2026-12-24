@@ -68,7 +68,7 @@ One field that the editor reads and writes.
 | Torches, keys, tools | Bcd1 | 0 to 99 |
 | Weapons (9), armor (6), items (16) | Bcd1 | 0 to 99 |
 | Spells (9) | Bcd1 | 0 to 99. Place open: R-009 |
-| Equipped weapon and armor, readied spell | Index | Place open: R-009 |
+| Equipped weapon and armor, readied spell | Index | Place open: R-009. A warning when the attribute's raw BCD byte isn't more than 8 times the item's number |
 | Level | open: R-009 | Not displayed and not written. The game computes it |
 | Name | High-bit ASCII, 15 | R-016 |
 | Race, class, sex, position, period | | Read-only |
@@ -82,20 +82,20 @@ All of these are in the character's record. The party has no stores.
 | Status | Letter | Good, Poisoned, Dead, Ashes |
 | Strength, Dexterity, Intelligence, Wisdom | Bcd1 | 0 to the cap for the race, 25 to 99 |
 | Hit points left | Bcd2 | 1 to the most for a living character, 0 for Dead and Ashes |
-| Hit points most | Bcd2 | 1 to 2,550. Set in the Level dialog |
+| Hit points most | Bcd2 | 1 to 2,550, or to 2,500 for a character that starts with 100: R-010. Set in the Level dialog |
 | Experience | Bcd2 | 0 to 9,999. Set in the Level dialog |
 | Magic points | Bcd1 | 0 to the most for the class: R-010 |
 | Food | Bcd2 | 0 to 9,999. Place open: R-010 |
 | Gold | Bcd2 | 0 to 9,999 |
 | Gems, keys, powders, torches | Bcd1 | 0 to 99 |
-| Weapons (15), armor (7) | Byte or Bcd1 | 0 to 99. Encoding open: R-010. Not written until it is known |
+| Weapons (15), armor (7) | Bcd1 | 0 to 99, with the equipped one included. Not written until C-12 confirms the encoding: R-010 |
 | Equipped weapon and armor | Index from 0 | Weapon 0 to 15, armor 0 to 7. An item with a count of at least 1, or hands and skin |
 | Marks (4), cards (4) | Bit | Yes or no |
 | Level | Computed | Experience / 100 + 1, read-only |
 | Name | High-bit ASCII, 13 | R-016 |
 | Race, class, sex | | Read-only |
 
-Whether a count includes the equipped item is open: R-010.
+C-7 confirms that a count includes the equipped item: R-010. The exotic weapon and armor have no restriction by class.
 
 ### Ultima IV, a member (R-012)
 
@@ -205,7 +205,7 @@ Any ──Undo changes──▶ as on the disk
 
 | Game | Level | Changes |
 |------|-------|---------|
-| III | Experience / 100 + 1 | Hit points most: 100 for each level plus 50, open: R-010 |
+| III | Experience / 100 + 1 | Hit points most: 100 more for each visit to Lord British, from the starting 100 or 150. The hundreds are at most the level, and at most 25. The tens and ones don't change. To confirm in C-4: R-010 |
 | IV | 1 to 8, at 0, 100, 200, 400, 800, 1,600, 3,200, and 6,400 | Hit points most and left to 100 for each level, status Good, and each attribute up by 1 to 8, to 50 at most |
 | V | 1 to 8, at Ultima IV's experience | 30 hit points most for each level, and an attribute. Open: R-015 |
 

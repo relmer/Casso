@@ -21,11 +21,11 @@
 
 - [ ] T001 Add empty files for every new class in plan.md, and register them with their filters in `CassoEmuCore/CassoEmuCore.vcxproj`: `UltimaFields`, `UltimaGameTables`, `UltimaRules`, `UltimaParty`, and `UltimaSavedGame` in `CassoEmuCore/Machines/Apple2/Common/`; `UltimaEditSession`, `UltimaLevelPlanner`, `EditSessionTools`, `DiskImageBackup`, and `ImageSectorsTarget` in `CassoEmuCore/CassoExplorer/Model/`; `CharacterPanel`, `UltimaCharacterDialog`, and `UltimaLevelDialog` in `CassoEmuCore/CassoExplorer/`
 - [ ] T002 Add empty test files, and register them with their filters in `UnitTest/UnitTest.vcxproj`: `UltimaFieldsTests.cpp`, `UltimaGameTablesTests.cpp`, `UltimaRulesTests.cpp`, `UltimaPartyTests.cpp`, and `UltimaSavedGameTests.cpp` in `UnitTest/FileTypes/`; `UltimaEditSessionTests.cpp`, `UltimaLevelPlannerTests.cpp`, `EditSessionToolsTests.cpp`, `DiskImageBackupTests.cpp`, and `ImageSectorsTargetTests.cpp` in `UnitTest/CassoExplorer/`
-- [ ] T003 Find the program and player disks for each game on this machine, including the ones made for spec 033, and record the place of each in `specs/064-ultima-character-editor/research.md`, Test disks the checks need. List the ones that are missing. Agent
+- [x] T003 Find the program and player disks for each game on this machine, including the ones made for spec 033, and record the place of each in `specs/064-ultima-character-editor/research.md`, Test disks the checks need. List the ones that are missing. Agent
 - [ ] T004 Supply the program disks that T003 lists as missing, and any lookup material a check needs, such as Ultima IV's mantras and Ultima V's words. Record them in `specs/064-ultima-character-editor/research.md`. Owner
-- [ ] T005 Make a playable Ultima III player disk with a party of four, spare characters on the roster, a mark, a ship, and a dead member, and record it in `specs/064-ultima-character-editor/research.md`. The owner's player disk stops the game at its unreadable sector on track 4, so it can't be used. A mark or a ship can come from an edit of the game's memory. Agent, or Owner when no playable program disk is found
+- [ ] T005 Make a playable Ultima III player disk with a party of four, spare characters on the roster, a mark, a ship, and a dead member, and record it in `specs/064-ultima-character-editor/research.md`. The owner's player disk stops the game at its unreadable sector on track 4, so the playable candidate is the repaired one, `Ultima III (Player) (Repaired).woz`, which hasn't been run in the game. Check C-12 needs only one living member, so it doesn't wait for the rest of this task. A mark or a ship can come from an edit of the game's memory. Agent, or Owner when no playable program disk is found
 - [ ] T006 Make an Ultima III player disk with a roster and no party, and record it in `specs/064-ultima-character-editor/research.md`. Agent
-- [ ] T007 Find whether the owner has both Apple II releases of Ultima III, "100 stats" and "150 stats" (R-010, from a forum post that wasn't read), and record the answer in `specs/064-ultima-character-editor/research.md`. Owner
+- [ ] T007 Record the starting hit points of a new character on each Ultima III program disk found in T003, in `specs/064-ultima-character-editor/research.md`. One forum post, seen only as an excerpt, has starting values of 100 or 150 (R-010). Agent
 - [ ] T008 Make Ultima IV saves from a copy of the owner's Disk C: one with a companion who can join, and one aboard a ship. Record them in `specs/064-ultima-character-editor/research.md`. Agent
 - [ ] T009 Make an Ultima I (1986) save with experience, gems, a full inventory, and a vehicle in use, and record it in `specs/064-ultima-character-editor/research.md`. Agent
 - [ ] T010 Make an Ultima (1981) save with items, armor, spells, and a vehicle in use, as a 13-sector `.d13` and `.woz`, and record it in `specs/064-ultima-character-editor/research.md`. Agent
@@ -37,7 +37,9 @@
 
 **Purpose**: Settle a possible defect in the preview. It doesn't depend on any other code in this feature.
 
-- [ ] T014 Run check C-12 on the disk from T005: confirm every offset from $0E, the food at $20 or $21, and the counts as binary or BCD with a count of 10 or more. Change the values in the game's memory or on a copy of the disk, and read the game's screen. S-4 and S-5 have the food at $21, and `Ultima3Save` reads $20 (R-010, From S-4 and S-5, not confirmed). Record the result in `specs/064-ultima-character-editor/research.md`. Agent
+- [ ] T014 Run check C-12 on the prepared disks: confirm every offset from $0E, the food at $20 or $21, and the counts as BCD with a count of 10 or more. Change the values in the game's memory or on a copy of the disk, and read the game's screen. S-4 and S-5 have the food at $21, and `Ultima3Save` reads $20 (R-010, From S-4 and S-5, not confirmed). Record the result in `specs/064-ultima-character-editor/research.md`. Agent
+  - State on 2026-12-23: open. The disks are in `C:\Users\relmer\Downloads\Casso\064-ultima\`: `ultima3-program.woz`, and `ultima3-player.woz` with test bytes in the first member. The check is waiting for the `casso` MCP server to allow that folder.
+  - The bytes on the roster, $01, $00, $00 at $20 to $22 for a new character with 100 gold, suggest that the offset in `Ultima3Save` is right. That is an inference, and not a result of the check.
 - [ ] T015 If C-12 finds the food at $21, add a test to `UnitTest/FileTypes/Ultima3SaveTests.cpp` of a record with different bytes at $20, $21, and $22, and confirm that it fails
 - [ ] T016 If C-12 finds the food at $21, correct `Ultima3Save::TryReadCharacter` in `CassoEmuCore/Machines/Apple2/Common/Ultima3Save.cpp`, and the food in the lines of `ScenarioTests/GameDataTests.cpp`
 
@@ -116,9 +118,9 @@
 - [ ] T048 [US1] Run check C-1 on the disk from T005: one changed byte of a character is accepted, and no second copy of the characters is on the disk. S-4 has a comparison of two checksum bytes at the start (R-011, From S-4). Record it in `specs/064-ultima-character-editor/research.md`. Agent
 - [ ] T049 [US1] Run the first part of check C-13 on the disk from T005: edit a member in sector 6 only, resume, save, disperse the party, and read the roster. The result selects whether one copy of the member is written or both (R-011, FR-037). Record it in `specs/064-ultima-character-editor/research.md`. Agent
 - [ ] T050 [US1] Run check C-3 on the disk from T005: 0 hit points with a living status (R-010). Record it in `specs/064-ultima-character-editor/research.md`. Agent
-- [ ] T051 [US2] Run check C-4 on the disk from T005, and on each release from T007: the experience just below and at a threshold, the most hit points after Lord British, with and without the Mark of Kings (R-010, From S-4, S-6, and S-11). Record it in `specs/064-ultima-character-editor/research.md`. Agent
-- [ ] T052 [US2] Run check C-5 on the disk from T005: the cap of each field, the attribute caps for each race, and the most magic points for each class, where S-4 and S-6 disagree on the Cleric and the Ranger, and the highest value on a real save of each field whose cap isn't confirmed (R-010, FR-014, FR-021). Record it in `specs/064-ultima-character-editor/research.md`. Agent
-- [ ] T053 [US2] Run check C-7 on the disk from T005: the weapons and armor each class can use, where S-4 and S-6 disagree, what the game does with others, and whether a count includes the equipped item (R-010, FR-020, FR-023). Record it in `specs/064-ultima-character-editor/research.md`. Agent
+- [ ] T051 [US2] Run check C-4 on the disk from T005, and on a disk with each starting value from T007: the experience just below and at a threshold, the most hit points after one visit to Lord British and after several, with and without the Mark of Kings (R-010, From S-4, S-6, and S-11). Record it in `specs/064-ultima-character-editor/research.md`. Agent
+- [ ] T052 [US2] Run check C-5 on the disk from T005: the cap of each field, the attribute caps for each race, the most magic points for each class, and the highest value on a real save of each field whose cap isn't confirmed (R-010, FR-014, FR-021). Record it in `specs/064-ultima-character-editor/research.md`. Agent
+- [ ] T053 [US2] Run check C-7 on the disk from T005: the weapons and armor each class can use, the exotic ones included, what the game does with others, and that a count includes the equipped item (R-010, FR-020, FR-023). Record it in `specs/064-ultima-character-editor/research.md`. Agent
 - [ ] T054 [US2] Run check C-8 on the disk from T005: the longest name, each kind of character, and another copy of the name (R-016). Record it in `specs/064-ultima-character-editor/research.md`. Agent
 - [ ] T055 [US2] Write tests in `UnitTest/FileTypes/Ultima3SaveTests.cpp` for decoding the marks, cards, torches, gems, keys, powders, and the counts of weapons and armor
 - [ ] T056 [US2] Decode those fields in `CassoEmuCore/Machines/Apple2/Common/Ultima3Save.cpp`
@@ -155,7 +157,7 @@
 
 **Independent Test**: User story 2's test on a copy of the disk from T009.
 
-- [ ] T076 [US2] Run check C-9 on the disk from T009: whether the game writes `U1.VARS`, `U1.PLAYER`, or both (R-008). Record it in `specs/064-ultima-character-editor/research.md`. Agent
+- [ ] T076 [US2] Run check C-9 on the disk from T009: the files the game writes on the volume `U1.PLAYER`, with the character in `U1.VARS` (R-008). Record it in `specs/064-ultima-character-editor/research.md`. Agent
 - [ ] T077 [US3] Run check C-10 on the disk from T009: the experience at $7A, the gems at $08, the readied spell at $0C, and the transport at $0F (R-008, From S-1, a cracked copy). Record it in `specs/064-ultima-character-editor/research.md`. Agent
 - [ ] T078 [US2] Run check C-1 on the disk from T009 (R-008), and record it in `specs/064-ultima-character-editor/research.md`. Agent
 - [ ] T079 [US2] Run check C-3 on the disk from T009, which has no status field (R-008). Record it in `specs/064-ultima-character-editor/research.md`. Agent
@@ -199,7 +201,7 @@
 - [ ] T103 [US2] Run check C-3 on the disk from T011 (R-009), and record it in `specs/064-ultima-character-editor/research.md`. Agent
 - [ ] T104 [US2] Run check C-4 on the disk from T011: look for a level on the status screen (R-009, From S-11, a weak source). If the rule isn't found, the experience is editable, and no level is written (FR-019). Record it in `specs/064-ultima-character-editor/research.md`. Agent
 - [ ] T105 [US2] Run check C-5 on the disk from T011: the caps, and the highest value on a real save of each field whose cap isn't confirmed (R-009, FR-014, From S-3). Record it, and the text of each race (survey.md, item 15), in `specs/064-ultima-character-editor/research.md`. Agent
-- [ ] T106 [US2] Run check C-7 on the disk from T011: the agility for a weapon and the strength for armor, more than 8 times its number (R-009, From S-3). Record it in `specs/064-ultima-character-editor/research.md`. Agent
+- [ ] T106 [US2] Run check C-7 on the disk from T011: the agility for a weapon and the strength for armor, more than 8 times its number, compared with the raw BCD byte of the attribute (R-009, From S-3). Record it in `specs/064-ultima-character-editor/research.md`. Agent
 - [ ] T107 [US2] Run check C-8 on the disk from T011 (R-016), and record it in `specs/064-ultima-character-editor/research.md`. Agent
 - [ ] T108 [US2] Write tests in `UnitTest/FileTypes/Ultima2SaveTests.cpp`, `UnitTest/FileTypes/UltimaGameTablesTests.cpp`, and `UnitTest/FileTypes/UltimaRulesTests.cpp`: the decoding of the fields from T101; every field in the table is written and read back with every other byte identical; the ranges in data-model.md, as "Hit points, food, experience, gold: 0 to 9,999"; and the attribute each item needs
 - [ ] T109 [US2] Decode the fields in `CassoEmuCore/Machines/Apple2/Common/Ultima2Save.cpp`, and add the table to `CassoEmuCore/Machines/Apple2/Common/UltimaGameTables.cpp` and the rules to `CassoEmuCore/Machines/Apple2/Common/UltimaRules.cpp`, with `isConfirmed` set only for the fields whose places are confirmed
@@ -251,7 +253,7 @@ No Apple II source was found for the stores and equipment (R-015). The PC file i
 
 An action isn't in a game's dialog until its check passes. When a check fails, record the reason in research.md (FR-027, FR-029).
 
-- [ ] T133 [US8] Run check C-6 for Ultima III on the disks from T013 and T005: find the square beside Lord British's castle from the map, and resume there on foot, with and without a ship in use. S-4 and S-5 have different values for on foot (R-011). Record it in `specs/064-ultima-character-editor/research.md`. Agent
+- [ ] T133 [US8] Run check C-6 for Ultima III on the disks from T013 and T005: find the square beside Lord British's castle from the map, and resume there on foot, with and without a ship in use. Confirm $7E for on foot (R-011, From S-4). Record it in `specs/064-ultima-character-editor/research.md`. Agent
 - [ ] T134 [US8] Run check C-6 for Ultima IV on the disks from T013 and T008: column 86, rows 107 to 109, and whether the game computes `PRTY` $02 to $07 on load (R-014). Record it in `specs/064-ultima-character-editor/research.md`. Agent
 - [ ] T135 [US8] Run check C-6 for Ultima I (1986) on the disk from T009, with the place of a new character (R-008). Record it in `specs/064-ultima-character-editor/research.md`. Agent
 - [ ] T136 [US8] Run check C-6 for Ultima (1981) on a disk from T010, with column 40, row 40, after T092 finds the transport (R-007, From S-2). Record it in `specs/064-ultima-character-editor/research.md`. Agent
@@ -315,7 +317,7 @@ Each task runs check C-2 with the dialog: note the values, edit every field, com
 ## Dependencies
 
 - Phase 1's file tasks come first. Each disk task blocks only the checks that cite it. T004 blocks the disk tasks for a game whose program disk is missing.
-- Phase 2 needs only T005, and can be merged to master before the rest.
+- Phase 2 needs only the disks prepared for T014, and can be merged to master before the rest.
 - Phases 3 and 4 come before Phase 5. T017 blocks the moves in Phase 3.
 - Phase 5 blocks every game. Phase 6 blocks the use of the dialog on a disk.
 - In each game's phase: the checks, then the decoder, the table and rules, the session, and the page. The check of a field's place blocks that field only, not the rest of the table. C-5 doesn't block a field, only the widening of its limit (FR-014). C-8 blocks the name field.

@@ -8,7 +8,7 @@ Each fact has one of these marks:
 - **From S-n**: from a published source below, not yet confirmed on an Apple II disk. A mark of "PC" means the source is about the PC version, which can differ.
 - **Open**: not established. A field whose place is open isn't written (FR-047). A field whose cap is open has the limit in R-004.
 
-"Not yet confirmed in the game" at the end of a decision refers to an item in [Checks in the game](#checks-in-the-game), by number. Nothing was downloaded, built, or run for this research. The pages were read through a tool that summarizes them, so a detail from a source needs a second look at the page when it is used.
+"Not yet confirmed in the game" at the end of a decision refers to an item in [Checks in the game](#checks-in-the-game), by number. S-1 to S-12 were read again in full on 2026-12-23, the repository files as raw text and the wiki pages as HTML, and the items below were corrected from that reading. No game was run for it, so every item from a source is a lead until its check in the game.
 
 ## Sources
 
@@ -26,8 +26,10 @@ Each fact has one of these marks:
 | S-10 | Ultima V internal formats, [wiki.ultimacodex.com](https://wiki.ultimacodex.com/wiki/Ultima_V_internal_formats) | PC |
 | S-11 | Character advancement, [wiki.ultimacodex.com](https://wiki.ultimacodex.com/wiki/Character_advancement) | Not specified |
 | S-12 | u4a2, notes on Ultima IV's memory, [github.com/jtauber/u4a2](https://github.com/jtauber/u4a2) (`zeropage.md`) | Apple II |
+| S-13 | ultima-exodus, notes on the Ultima II player file, [github.com/mcmagi/ultima-exodus](https://github.com/mcmagi/ultima-exodus) (`doc/u2tech/player.txt`) | PC |
+| S-14 | Ultima Saved Game Editor, an editor for Ultima I to V, [wiki.ultimacodex.com](https://wiki.ultimacodex.com/wiki/Ultima_Saved_Game_Editor) | Not listed |
 
-No published notes on the Apple II saves of Ultima II or Ultima V were found. The pages of the ultima-exodus wiki, which document the PC files of Ultima II and III, returned an error and weren't read.
+No published notes on the Apple II saves of Ultima II or Ultima V were found. S-13 and S-14 are new leads from the second reading. The pages of the ultima-exodus wiki, which document the PC files of Ultima II and III, returned an error and weren't read; S-13 is a file in the project's repository.
 
 ## R-001: Writing the changed sectors
 
@@ -109,7 +111,7 @@ No published notes on the Apple II saves of Ultima II or Ultima V were found. Th
 
 - **Layout**: Tree, checked with a character made in the game. Array `C` has the hit points, six attributes, gold, race, and class. `FO` is the food, `EP` the experience, `TX` and `TY` the position, and `FA` the continent. Arrays `PW`, `AR`, and `SP` have the counts of weapons, armor, and spells. Element 0 of each is hands, skin, or prayer, and isn't an item.
 - **The file**: From S-2, the game writes a block of about 7.5 KB of memory from $7800, with some zero-page bytes copied into it first. That is more than the twelve sectors the decoder reads, so the rest of the block is open.
-- **Level**: Sources disagree. From S-2, the level on the status screen is one more than a thousandth of a variable for the *time*, which may not be the experience. From S-11, a level is 1,000 experience points, for "Ultima I" with no release specified. Open until C-4. The preview and the dialog don't display a level for this game before then. If C-4 doesn't find the rule, the experience is editable, and the level is left as the game computes it: the editor doesn't write one (FR-019).
+- **Level**: Sources disagree. From S-2, a reimplementation, the level on the status screen is `time / 1000 + 1`, from a variable for the *time*, which may not be the experience. From S-11, a level is 1,000 experience points, for "Ultima I" with no release specified. Open until C-4. The preview and the dialog don't display a level for this game before then. If C-4 doesn't find the rule, the experience is editable, and the level is left as the game computes it: the editor doesn't write one (FR-019).
 - **Experience as currency**: From S-2, buying a spell subtracts its price from the gold and from the experience.
 - **Caps**: Not established. From S-2, the status area displays "*****" for a number above 99,999, which is a display limit and not a cap, and attributes start from 10 to 20. The decoder's numbers are exact to 32 bits. Until C-5 confirms a cap, the limit of each number is the highest value seen for it on a real save (R-004).
 - **Equipped weapon and armor**: Open: the variables aren't known. From S-2, selling the last copy of an equipped item returns the slot to hands or skin, so the count includes the equipped item.
@@ -121,7 +123,7 @@ No published notes on the Apple II saves of Ultima II or Ultima V were found. Th
 
 ## R-008: Ultima I, 1986
 
-- **Layout**: From S-1, the character's block is 458 bytes, the first two of which are its length ($01CA). The table in S-1 is one byte short from the sex onward: the decoder (Tree) reads the sex, the name, and the food one byte later than the table's offsets, so the fields after them are one more here too. The block adds these fields:
+- **Layout**: From S-1, the character's block is 458 bytes, the first two of which are its length ($01CA). The structure in S-1 has the offsets below directly, and matches the decoder (Tree) for the sex, the name, and the food. Only the summary table in S-1 is one byte short from the sex onward. The block adds these fields:
 
 | Offset | Field | Encoding | Source |
 |--------|-------|----------|--------|
@@ -135,11 +137,11 @@ No published notes on the Apple II saves of Ultima II or Ultima V were found. Th
 | $49 | Ships destroyed in space | Byte | From S-1, by position |
 | $6D to $76 | Moves | BCD, low byte first | From S-1 |
 | $77 | Food, hundredths | BCD byte | From S-1 |
-| $7A | Experience | Word | From S-1, one more than its listed offset, as for the name |
-| $80 | The place the character is in or was last in | Byte | From S-1, by position |
+| $7A | Experience | Word | From S-1 |
+| $80 | The place the character is in or was last in | Byte | From S-1 |
 | Rest | The objects on the map, vehicles included | Open | From S-1 |
 
-- **File name**: The tree reads the block from `U1.VARS`, on a disk made in Casso. In S-1, which is about a cracked copy, it is in `U1.PLAYER`, and `U1.VARS` is the continents. Both can be right for different editions. The editor writes the file the decoder reads, and a disk with `U1.PLAYER` isn't recognized today. C-9 checks which files the game writes.
+- **File name**: The path is `/U1.PLAYER/U1.VARS`: the volume is `U1.PLAYER`, and the file is `U1.VARS`. S-1 has the two parts of the path as two files. The tree reads the block from `U1.VARS`, on a disk made in Casso, which is right. C-9 lists the files the game writes on that volume.
 - **Level**: From S-1, not stored: one more than the experience divided by 1,000, and computed each time the status screen is drawn. S-11 has the same rule. No other value changes with it, so there is no Level dialog, and the experience is an ordinary field with the level beside it, read-only.
 - **Caps**: From S-1, 9,999 for hit points, food, coin, and experience, and 99 for an attribute. The cap of a count is open, so its limit is the highest count seen on a real save until C-5 confirms one (R-004).
 - **Equipped items**: From S-1, dropping or selling the last copy of an equipped item clears the slot, so the count includes the equipped item. No restriction by class was found. From S-1, rope and spikes, the amulet, the wand, and the staff can be equipped and can't be used to attack.
@@ -161,15 +163,15 @@ No published notes on the Apple II saves of Ultima II or Ultima V were found. Th
 | Equipped armor, 0 for skin | $2C | $30 | Index |
 | Readied spell, 0 for none | $2D | $31 | Index |
 | Spell counts (9), light to kill | $81 | $85 | BCD byte each |
-| Transport | $FE | $102, past the end of the sector | A code for the vehicle |
+| Transport, written only by a fan patch | $FE | None | A code for the vehicle |
 
-  The candidate for the food's hundredths is a byte that the survey lists as unread. The transport can't be 4 bytes later in a 256-byte sector, so its place is open.
+  The candidate for the food's hundredths is a byte that the survey lists as unread. Only a fan patch for the PC version writes $FE. The base game may not save the transport at all, so whether it is on the disk is open.
 - **A disagreement**: S-3 has the attributes as binary in one file and BCD in another. The tree has them as BCD, checked in the game.
-- **Level**: From S-11, experience levels work as in Ultima I. S-3 found no level rule in the PC version. The rule is open until C-4, and the dialog has no level for this game before then. If C-4 doesn't find the rule, the experience is editable, and the level is left as the game computes it: the editor doesn't write one (FR-019).
+- **Level**: From S-11, experience levels work as in Ultima I. S-3 found no level rule in the PC version. S-13 (PC) has the byte at $20, the high byte of the experience, as the level. In BCD that byte is the hundreds of the experience. It is a lead for C-4. The rule is open until C-4, and the dialog has no level for this game before then. If C-4 doesn't find the rule, the experience is editable, and the level is left as the game computes it: the editor doesn't write one (FR-019).
 - **Caps**: From S-3 (PC), 99 for an attribute and a count, and 9,999 for hit points, food, experience, and gold. They are also what the format can store.
-- **Equipment**: From S-3 (PC), a weapon needs an agility of more than 8 times its number, and armor a strength of more than 8 times its number. There is no restriction by class. The warning is for the attribute, if C-7 confirms it.
+- **Equipment**: From S-3 (PC), a weapon needs an agility of more than 8 times its number, and armor a strength of more than 8 times its number. The product is compared with the raw BCD byte of the attribute, and not with its decimal value: for item 3, the product is 24, or $18, so the attribute has to be at least 19 and not 25. There is no restriction by class. The warning is for the attribute, if C-7 confirms it.
 - **Spells**: From S-3 (PC), clerics can buy spells 1 to 6, and wizards 1 to 3 and 7 to 9.
-- **Safe location**: Open. The place depends on the period and the area, and the transport's place is unknown.
+- **Safe location**: Open. The place depends on the period and the area, and the game may not save the transport.
 - **Not yet confirmed in the game**: C-1, C-3 to C-8, C-11.
 
 ## R-010: Ultima III, the character
@@ -184,33 +186,36 @@ No published notes on the Apple II saves of Ultima II or Ultima V were found. Th
 | $20 | Food, hundredths | BCD byte |
 | $21 | Food | BCD, two bytes |
 | $25, $26, $27 | Gems, keys, powders | BCD byte each |
-| $29 to $2F | Counts of armor 1 to 7 | Byte each |
-| $31 to $3F | Counts of weapons 1 to 15 | Byte each |
+| $29 to $2F | Counts of armor 1 to 7 | BCD byte each |
+| $31 to $3F | Counts of weapons 1 to 15 | BCD byte each |
 
-- **The food disagrees with the tree**: `Ultima3Save` reads two bytes from $20. S-4 and S-5 have the food at $21 and $22, with the hundredths at $20. If they are right, the preview displays the wrong food today. The food isn't written until C-12 settles it, and the preview is fixed with it.
-- **Counts**: S-4's format notes have the counts as binary, and its editor and its disassembly have them as BCD, as S-5 does. The two are the same below 10. The counts aren't written until C-12 settles the encoding (FR-047).
+- **The food, C-12, not settled in the game**: `Ultima3Save` reads two bytes from $20. S-4 and S-5 have the food at $21 and $22, with the hundredths at $20. The check is open. Its disks were prepared on 2026-12-23, and it is waiting for the `casso` MCP server to allow their folder.
+  - **Prepared**: `ultima3-program.woz` and `ultima3-player.woz` in `C:\Users\relmer\Downloads\Casso\064-ultima\`. The first member, ROB, has $12, $34, and $56 at $20 to $22. Ztats displays 1234 if the tree is right, and 3456 if S-4 and S-5 are. ROB also has $13 at $0E, $21 at $0F, $43, $65, and $87 at $25 to $27, $10 at $29 and $31, and $0A at $32.
+  - **From the bytes on the owner's disks**: Characters with no experience and 100 gold, so probably unused, have $01, $00, $00 at $20 to $22. That is 100 food with the tree's offsets, and 0 food with those of S-4 and S-5. In every record read, the low digit of $22 is 0, which fits a fraction that decreases by tenths. LOKIL has $09, $54, $90 on one disk and $01, $06, $60 on another.
+  - **Conclusion**: The bytes support the tree, with the fraction at $22 and not at $20. This is an inference. The food isn't written until C-12 is run, and the preview isn't changed before then. The $20 and $21 rows of the table above are from S-4 and S-5.
+- **Counts**: From S-4's code and S-5, the counts are BCD. Only a table in S-4's notes has them as binary. From S-4's code, readying an item doesn't lower its count, so the count includes the equipped item. C-12 confirms the encoding, and C-7 the equipped item. The counts aren't written before C-12 (FR-047).
 - **Caps**: From S-4 and S-5, 9,999 for hit points, experience, food, and gold, and 99 for the rest. From S-6 and S-4, an attribute's cap depends on the race, in the order Strength, Dexterity, Intelligence, Wisdom: Human 75, 75, 75, 75; Elf 75, 99, 75, 50; Dwarf 99, 75, 50, 75; Bobbit 75, 50, 75, 99; Fuzzy 25, 99, 99, 75.
-- **Experience and level**: From S-4, S-6, and S-11, a level is 100 experience points, and the level displayed is one more than the hundreds. Lord British raises the most hit points in a visit. From S-6 and S-11, the most becomes 100 times the level plus 50, he advances characters to level 5 without the Mark of Kings and to level 25 with it, and more experience has no effect. The most is therefore 2,550.
-- **Two releases**: A forum post quoted in a search result is about two Apple II releases, one that starts with "100 stats" and one with "150 stats", probably hit points. The page wasn't read, and its address wasn't clear from the result. The most hit points for a level can differ between the releases, so C-4 covers each one found.
-- **Decision on the Level dialog**: Ultima III has one, since Lord British's rule ties the most hit points to the level. The dialog sets the experience and offers the most hit points for the level. It is enabled after C-4.
-- **Magic points**: From S-6, the most is: Wizard, Intelligence; Cleric, Wisdom; Lark and Alchemist, half of Intelligence; Paladin and Illusionist, half of Wisdom; Ranger, half of the lower of the two; Druid, half of the higher; Fighter, Barbarian, and Thief, none. The most isn't stored. In S-4's disassembly, the points increase by 1 a turn up to the limit. The limit is the same for the Wizard, Lark, Alchemist, Paladin, and Illusionist, and is different for the Ranger, half of the higher, and half of Wisdom for the Cleric.
-- **Equipment by class**: S-4 and S-6 disagree, so both are here:
+- **Experience and level**: From S-4, S-6, and S-11, a level is 100 experience points, and the level displayed is one more than the hundreds. From S-4's code, Lord British adds 100 to the most hit points, once a visit, and only while their hundreds aren't above the hundreds of the experience. He requires the Mark of Kings once the hundreds are 5, and stops at 25. He doesn't change the tens and ones, so those are from the start of the character: one that starts with 150 has 100 times the level plus 50 after enough visits, up to 2,550, and one that starts with 100 has 100 times the level, up to 2,500. A character who hasn't visited him has less than the level allows.
+- **Starting values**: One thread on the AtariAge forum is about copies whose new characters start with 100 or with 150 hit points, food, and gold. It was seen only as an excerpt in a search result, since the page returned an error (403). The copy with 100 in the post was pirated, so this isn't evidence of two releases. T007 is to record the starting hit points on each program disk found, and C-4 covers each value.
+- **Decision on the Level dialog**: Ultima III has one, since Lord British's rule ties the most hit points to the level. The dialog sets the experience and offers the most hit points for the level: the hundreds up to the level, with the character's tens and ones. It is enabled after C-4.
+- **Magic points**: From S-6, the most is: Wizard, Intelligence; Cleric, Wisdom; Lark and Alchemist, half of Intelligence; Paladin and Illusionist, half of Wisdom; Ranger, half of the lower of the two; Druid, half of the higher; Fighter, Barbarian, and Thief, none. The most isn't stored. In S-4's disassembly, the points increase by 1 a turn up to the limit. The limit in that code is the same as in S-6 for every class.
+- **Equipment by class**: From the game's tables in S-4's disassembly, which match S-6:
 
-| Class | Highest weapon, S-4 | Highest armor, S-4 | Best weapon, S-6 | Best armor, S-6 |
-|-------|---------------------|--------------------|------------------|-----------------|
-| Fighter | Exotic | Exotic | +4 sword | +2 plate |
-| Cleric | Mace | +2 chain | Mace | Chain |
-| Wizard | Dagger | Cloth | Dagger | Cloth |
-| Thief | Sword | Leather | Sword | Leather |
-| Paladin | Exotic | Exotic | +4 sword | Plate |
-| Barbarian | Exotic | Exotic | +4 sword | Leather |
-| Lark | Sword | Leather | +4 sword | Cloth |
-| Illusionist | Sword | Leather | Mace | Leather |
-| Druid | Mace | Leather | Mace | Cloth |
-| Alchemist | Sword | Leather | Dagger | Cloth |
-| Ranger | Exotic | Exotic | +2 sword | +2 plate |
+| Class | Best weapon | Best armor |
+|-------|-------------|------------|
+| Fighter | +4 sword | +2 plate |
+| Cleric | Mace | Chain |
+| Wizard | Dagger | Cloth |
+| Thief | Sword | Leather |
+| Paladin | +4 sword | Plate |
+| Barbarian | +4 sword | Leather |
+| Lark | +4 sword | Cloth |
+| Illusionist | Mace | Leather |
+| Druid | Mace | Cloth |
+| Alchemist | Dagger | Cloth |
+| Ranger | +2 sword | +2 plate |
 
-  S-6 doesn't list the exotic weapon and armor. The warning isn't displayed for a class until C-7 settles its limits.
+  The game doesn't check the class for the exotic weapon and armor, so every class can use them. The limits in S-4's `constants.py` differ from the game's tables and aren't used. The warning isn't displayed for a class until C-7 confirms its limits.
 - **Status**: G, P, D, and A (Tree, S-4, and S-5).
 - **Stores**: Each character has the food, gold, gems, keys, powders, and torches. There are no stores for the whole party, so the "Party" entry has the members, the location, and the transport.
 - **Not yet confirmed in the game**: C-1, C-3 to C-5, C-7, C-12, C-13.
@@ -221,20 +226,20 @@ No published notes on the Apple II saves of Ultima II or Ultima V were found. Th
 
 | Offset | Field |
 |--------|-------|
-| $00 | Transport: $0A for a horse and $0B for a ship. On foot is $01 in S-4 and $3F in S-5 (PC) |
+| $00 | Transport: $14 for a horse, $16 for a ship, and $7E for on foot, from the code in S-4 (`ult3.s`) |
 | $01 | Size, 0 to 4 |
 | $02 | Location: 0 for Sosaria |
 | $03, $04 | Column, row |
 | $05 | $FF when a party is active |
 | $06 to $09 | The members' roster slots |
 
-  S-4 counts the slots from 0. The tree counts them from 1, and matches both of the owner's saves, so the editor counts from 1.
+  The values for the transport in S-4's notes and in S-5 (PC) are different, and aren't the ones the Apple II code writes. The slots count from 1 in S-4's code (`calc_roster_ptr` subtracts 1), in the tree, and in both of the owner's saves, so the editor counts from 1.
 - **The two copies of a member**: From S-4, one routine copies the members from the roster to the party's records, and another copies them back. During play, the game saves the party's records and the party's sector. That fits the tree: the roster has a member as it was when the party was formed.
 - **Decision for an edit of a member**: Write the party's copy in sector 6, and not the roster's. C-13 confirms that the game reads it on resume, and that dispersing the party copies it to the roster. If the check finds otherwise, both copies are written.
 - **Decision for adding a member**: Copy the character's 64 bytes from the roster to the next place in sector 6, set $10 to $FF in both copies, add the slot to the party's sector, and increase the size.
 - **Decision for removing a member**: Copy the member's 64 bytes from sector 6 to its roster slot, set $10 to 0 there, move the later members up in sector 6 and in the slots, clear the last place in both, and decrease the size. The last member can't be removed.
 - **A disk with no party**: Forming one also sets the position and may reset the map. What the game writes is open (C-13), so "Add to party" isn't available on such a disk.
-- **Safe location**: The game saves only in Sosaria (S-5, PC), and the disk has the map (Tree). The candidate is the grass square beside Lord British's castle, found from the map's castle tiles. There is more than one castle on the map, so C-6 records the square. The action sets the position and the transport for on foot. A ship that was in use is lost, unless C-6 finds how the game puts it back on the map.
+- **Safe location**: The game saves only in Sosaria (S-5, PC), and the disk has the map (Tree). The candidate is the grass square beside Lord British's castle, found from the map's castle tiles. There is more than one castle on the map, so C-6 records the square. The action sets the position, and the transport to $7E, on foot, once C-6 confirms that value. A ship that was in use is lost, unless C-6 finds how the game puts it back on the map.
 - **Checksums**: S-4's disassembly has a comparison of two checksum bytes at the start, and marks it as a check for tampering. Nothing in it or in the tree has a checksum on the disk for the characters. C-1 confirms that an edited disk is accepted.
 - **Not yet confirmed in the game**: C-1, C-2, C-6, C-13.
 
@@ -291,8 +296,8 @@ No published notes on the Apple II saves of Ultima II or Ultima V were found. Th
 | $138 to $13F | Reagents: sulfurous ash, ginseng, garlic, spider silk, blood moss, black pearl, nightshade, mandrake | BCD byte each |
 | $140 to $159 | Mixtures, for spells A to Z | BCD byte each |
 
-  The orders of the reagents and the mixtures are from S-9 (PC), and the numbers of nightshade and mandrake are the same in S-7. The encodings of the torches, gems, keys, sextants, and counts of equipment are from the way S-7 uses them, and are part of C-14.
-- **A completed virtue**: From S-7, a virtue at 99 becomes 0 when the party meditates for three cycles at its shrine. The status area then has the ankh. A gain doesn't change a 0. The dialog has an "Avatar" check box for each virtue, and a number from 1 to 99 when it is clear. A 0 on the disk is displayed as Avatar.
+  Every offset in this table, and in the table of R-014, matches S-7. The orders of the reagents and the mixtures are from S-9 (PC). S-7 has the numbers of nightshade and mandrake, which are the same, and not the order of the other reagents. The encodings of the torches, gems, keys, sextants, and counts of equipment are from the way S-7 uses them, and are part of C-14.
+- **A completed virtue**: From S-7, a virtue at 99 becomes 0 when the party meditates for three cycles at its shrine. The status area then has the ankh. A gain doesn't change a 0. A loss from 0 sets the virtue to 99 minus the loss. The dialog has an "Avatar" check box for each virtue, and a number from 1 to 99 when it is clear. A 0 on the disk is displayed as Avatar.
 - **Caps**: 99 for a virtue, a reagent, and a mixture (S-7). 99 for the other counts, and 9,999 for food and gold, from the format.
 - **Combinations the game can't produce**, for the warnings of FR-025:
   - Avatar in a virtue without its rune: the shrine requires the rune (S-7).
@@ -342,6 +347,8 @@ No published notes on the Apple II saves of Ultima II or Ultima V were found. Th
 | Karma | Byte | Open |
 | Transport, location, and level of the map | Byte each | Open |
 
+  The second reading of S-10 didn't include the scrolls, potions, reagents, members in the party, karma, and transport. The other fields in the table are in S-10.
+
 - **Experience and level**: The level is stored (Tree). From S-11, the thresholds are Ultima IV's, 100 to 6,400, up to level 8. The spirit of Lord British grants a level while the party camps. It adds 30 to the most hit points and raises an attribute. From S-10 (PC), the level is 1 to 8, and the experience up to 9,999.
 - **Decision on the Level dialog**: Ultima V has one, since a level changes the hit points and an attribute. The amount, the attribute, and its cap need C-4. A cap of 30 for an attribute was searched for and not found in any source, so it is open.
 - **Magic points**: The rule for each class is open.
@@ -364,8 +371,8 @@ No published notes on the Apple II saves of Ultima II or Ultima V were found. Th
 |------|----------------|------------|----------------------|
 | Ultima, 1981 | Candidate: the start, 40, 40 | None | Open: two sources disagree. The experience is editable, and no level is written |
 | Ultima I, 1986 | Candidate: the start of a new game | None | From an Apple II source: 1,000 a level, computed |
-| Ultima II | Open | None | Open: one weak source. The experience is editable, and no level is written |
-| Ultima III | Candidate: beside the castle | Adding and removing, from an Apple II source | 100 a level, and the most hit points at Lord British |
+| Ultima II | Open: the game may not save the transport | None | Open: weak sources. The experience is editable, and no level is written |
+| Ultima III | Candidate: beside the castle | Adding and removing, from an Apple II source | 100 a level, and 100 more hit points for each visit to Lord British |
 | Ultima IV | Candidate, with two saves at the place | Adding, from the game's code. Removing isn't in the game | From the game's code, in full |
 | Ultima V | Open: fields not found | Open: fields not found | Thresholds from a wiki. Gains open |
 
@@ -378,15 +385,15 @@ Each check is made on a copy of a disk, in Casso. For a field, the method is the
 - **C-1, all games**: Change one byte of a character through the write path and load the disk. The game accepts it, so no checksum exists. Compare the disk before and after a save in the game for a second copy of the characters.
 - **C-2, all games**: Run FR-046's round trip: note the values, edit every field, confirm them in the game, save in the game, and confirm the preview.
 - **C-3, all games**: Set 0 hit points with a living status, and in Ultima I and II with no status. Record whether the game resumes.
-- **C-4, all games**: Set the experience just below and at a threshold. Record the level displayed, and what the action that grants a level changes. For the 1981 Ultima, change the experience and the time separately. For Ultima II, look for a level on the status screen. For Ultima III, repeat with and without the Mark of Kings, and for each release found.
+- **C-4, all games**: Set the experience just below and at a threshold. Record the level displayed, and what the action that grants a level changes. For the 1981 Ultima, change the experience and the time separately. For Ultima II, look for a level on the status screen, and compare it with the hundreds of the experience. For Ultima III, repeat with and without the Mark of Kings, with more than one visit to Lord British, and for a character that starts with 100 and one with 150 hit points, if both are found.
 - **C-5, all games**: First record the highest value of each field on a real save, which is its limit until the cap is confirmed (R-004). Set each field to the cap in its item above, and to the most the format stores, then increase it in the game. Record a value that wraps or is displayed wrongly. For Ultima III, IV, and V, record the most magic points for each class.
 - **C-6, all games but Ultima II until its transport is found**: Set the position to the candidate, on foot, from a save with and without a vehicle in use. Resume, move, enter the place beside it, and save.
-- **C-7, all games**: Equip a weapon and armor that the class or the attributes don't allow. Record whether the item is equipped after a load, is used in a fight, is displayed, and can be removed.
+- **C-7, all games**: Equip a weapon and armor that the class or the attributes don't allow. Record whether the item is equipped after a load, is used in a fight, is displayed, and can be removed. For Ultima II, use attributes on both sides of the raw BCD limit in R-009. For Ultima III, equip the exotic weapon and armor with a class that has low limits, and confirm that readying an item doesn't lower its count.
 - **C-8, all games but the 1981 Ultima**: Edit the name with the longest text and with each kind of character. Look for another copy on the disk.
-- **C-9, Ultima I, 1986**: List the files the game writes when a character is made and when the game is saved: `U1.VARS`, `U1.PLAYER`, or both.
+- **C-9, Ultima I, 1986**: List the files the game writes on the volume `U1.PLAYER` when a character is made and when the game is saved, and confirm that the character is in `U1.VARS`.
 - **C-10, Ultima I, 1986**: Confirm the experience at $7A, the gems at $08, the readied spell at $0C, and the transport at $0F.
-- **C-11, Ultima II**: Confirm every count at the tree's offsets, and the candidates in R-009. Find the transport.
-- **C-12, Ultima III**: Confirm every offset from $0E. Settle the food at $20 or $21, and the counts as binary or BCD with a count of 10 or more.
+- **C-11, Ultima II**: Confirm every count at the tree's offsets, and the candidates in R-009. Find whether the game saves the transport, and where.
+- **C-12, Ultima III**: Confirm every offset from $0E. Settle the food at $20 or $21, and confirm that the counts are BCD with a count of 10 or more. Open: the disks are prepared (R-010), and the check is waiting for the `casso` MCP server to allow `C:\Users\relmer\Downloads\Casso\064-ultima\`.
 - **C-13, Ultima III**: Edit a member in sector 6 only, resume, save, disperse the party, and read the roster. Then form a party and compare the disk before and after. Repeat with an added and a removed member.
 - **C-14, Ultima IV**: Confirm each field of R-013 on the status screens, the class's bit at $17, and Avatar at 0.
 - **C-15, Ultima IV**: Add a companion with the editor, and visit the companion's town. Remove one, and visit that town again. Record whether the companion is there and can join.
@@ -394,11 +401,47 @@ Each check is made on a copy of a disk, in Casso. For a field, the method is the
 
 ## Test disks the checks need
 
-| Game | Exists | Needed |
-|------|--------|--------|
-| Ultima, 1981 | A player disk was made in Casso for spec 033. Its place wasn't checked | A save with items, armor, and a vehicle |
-| Ultima I, 1986 | The same | A save with experience, gems, and a vehicle |
-| Ultima II | The same | A save with torches, keys, tools, spells, items, and a vehicle |
-| Ultima III | Two of the owner's player disks, and 4am's scenario side. The owner's disk stops the game at its unreadable sector on track 4, so it can only be decoded | A playable player disk with a party of four, a roster with spare characters, a mark, a ship, and a dead member. A disk with a roster and no party |
-| Ultima IV | The owner's Disk C, 4am's side C, and two saves from other players | A save with a companion who can join, and one aboard a ship |
-| Ultima V | One Britannia disk, after a step in the game | Saves before and after each action of C-16 |
+Found on 2026-12-23. These are the folders in the table:
+
+- **TestDisks**: `C:\Users\relmer\Downloads\Casso\TestDisks\`, which `GameDataTests` reads unless `CASSO_TEST_DISKS` is set
+- **Full Send**: `C:\Users\relmer\Downloads\Casso Full Send\`
+- **Captures**: `C:\Users\relmer\Downloads\Apple II Disks\Captures\2026-11-19 Casso 1.32.0, copy protection, before 10-cycle reads\`
+- **Trackstar**: `C:\Users\relmer\Downloads\Casso\Trackstar\TS01\`
+- **033 copies**: `C:\Users\relmer\Downloads\Casso\064-ultima\from-033-scratch\`, a permanent copy of the disks from the temporary folder of a spec 033 session
+
+"Save found" means that the saved game's record or files were read with `CassoCli` and have a character in them. The preview's decoder wasn't run on these disks. "Boots" is from `ScenarioTests/BootInventory.tsv`, and no disk was booted for this list.
+
+| Game | Disk | What it is | Saved game |
+|------|------|------------|------------|
+| Ultima, 1981 | 033 copies, `ultdl\play\u1orig\Ultima side A - program.woz` | Program, woz-a-day | None |
+| Ultima, 1981 | 033 copies, `ultdl\u1orig\x\Ultima (woz-a-day collection)\Ultima side B - player master.woz` | Player master, woz-a-day | None |
+| Ultima, 1981 | 033 copies, `Ultima saves\Ultima 1981 player.woz` | Player disk made for spec 033, 13 sectors | Catalog has `NAME=CASSO`. Track 26 wasn't decoded |
+| Ultima I, 1986 | TestDisks, `Ultima1 U1.woz` | Program, ProDOS volume `/U1`. The same bytes are in 033 copies, `Ultima saves\Ultima I game.woz` | None |
+| Ultima I, 1986 | 033 copies, `Ultima saves\Ultima I player.dsk` | Player disk made for spec 033, `/U1.PLAYER` | Save found: Casso, in `U1.VARS` |
+| Ultima II | 033 copies, `ultdl\play\u2\`, disks 1 and 3 | Program master and galactic disk, revision 3, 4am's copy | None |
+| Ultima II | 033 copies, `Ultima saves\Ultima II player.dsk` | Player disk made for spec 033 | Save found: CASSO |
+| Ultima III | TestDisks, `ultima3-wozaday.woz` | Program, original with its copy protection. Boots to the title | None |
+| Ultima III | 033 copies, `u3dl\x\Ultima III (woz-a-day collection)\Ultima III side B.woz` | Second side of the same original | None, and no roster at track 3 |
+| Ultima III | Full Send, `Ultima III (Boot) (Cracked).woz` | Program, the owner's copy, DOS 3.3. Captures, `0021 HH.dsk`, has the same game text | None |
+| Ultima III | Full Send, `Ultima III (Player) (Repaired).woz` | The owner's player disk with track 4 readable. Not run in the game | Save found: ROB, MANDI, MIKE, and LISA, all living, with spare characters in the roster |
+| Ultima III | Full Send, `Ultima III (Player).woz` | The same disk before the repair. Track 4 sector 10 is unreadable | The same save |
+| Ultima III | TestDisks, `ultima3-player-owner.woz` | The owner's other player disk, also in Captures. Every sector of track 4 is readable | Save found: Lisa, ROB, MANDI, and Mike, all dead, with spare characters |
+| Ultima III | `C:\Users\relmer\Downloads\Casso\Saved games\Ultima III player disk.woz`; TestDisks, `ultima3-game-player-owner.woz`; Captures, `0091 Ultima III (Game, Player).woz`; Full Send, `Ultima III (Program + Player) (Cracked).woz` | Other captures with that save. Track 4 is readable in each | The same save, all dead |
+| Ultima IV | Full Send, `Ultima IV (Boot).woz` and `Ultima IV - Disk A - Boot.woz` | Program, the owner's disk with its copy protection. The second boots to the title | None |
+| Ultima IV | `C:\Users\relmer\Downloads\Apple II Disks\References\Ultima IV\Ultima IV Disk 1 side A (woz-a-day).woz` | Program, woz-a-day | None |
+| Ultima IV | Full Send, `Ultima IV (Towne).woz` and `Ultima IV (Underworld).woz` | Disks B and D, also in Captures | None |
+| Ultima IV | Full Send, `Ultima IV (Britannia).dsk` | The owner's Disk C. The same bytes are in Captures, `Ultima IV (Disk C).dsk` | Save found: JAMES and others, in `ROST` and `PRTY` |
+| Ultima V | TestDisks, `Ultima5 Program.woz` | Program, woz-a-day. Boots to the title | None |
+| Ultima V | 033 copies, `ultdl\u5\x\Ultima V (woz-a-day collection)\` | All eight sides | Save found on Britannia, the one the game ships with |
+| Ultima V | 033 copies, `Ultima saves\Ultima V Britannia.woz` | Britannia after a step in the game | Save found |
+| Ultima V | Trackstar, `ULTIMA5A.APP` to `ULTIMA5H.APP` | All eight sides. `CassoCli` reads the format: A is the program, and C is Britannia | Save found on C, with the same `PRTY.DATA` as the woz-a-day disk |
+
+What is missing:
+
+- **All games**: A save with every state the checks need. Make each one on a copy.
+- **Ultima, 1981**: A save with items, armor, and a vehicle.
+- **Ultima I, 1986**: A save with experience, gems, and a vehicle.
+- **Ultima II**: A save with torches, keys, tools, spells, items, and a vehicle.
+- **Ultima III**: A player disk confirmed in the game. The repaired one is the candidate, and the ones with the dead party are the alternative. C-12 needs only one living member. A save with a mark, a ship, and a dead member beside living ones. A disk with a roster and no party.
+- **Ultima IV**: `ultima4-c-4am.dsk`, `ultima4-c-owner.dsk`, `ultima4-072.dsk`, and `ultima4-498.dsk`, which `GameDataTests` reads. They aren't in TestDisks, so those tests log a skip and pass. The owner's Disk C above can be copied as `ultima4-c-owner.dsk`, and the other three weren't found. A save with a companion who can join, and one aboard a ship.
+- **Ultima V**: Saves before and after each action of C-16.
