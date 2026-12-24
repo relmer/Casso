@@ -230,9 +230,11 @@ public:
     //  Ctrl+Reset. User RAM survives; every device takes its reset line.
     void  SoftReset();
 
-    //  The Reset key without Control.
-    void  PressResetKey        ();
-    bool  DoesResetNeedControl () const;
+    //  The Reset key without Control: a reset on a ][ or ][ plus, an NMI on an
+    //  Apple ///, and nothing on the others.
+    void  PressResetKey         ();
+    bool  DoesResetNeedControl  () const;
+    bool  DoesResetKeyWorkAlone () const;
 
     //  Power off and on. Dirty disks are flushed first, and the mounts
     //  persist; then every DRAM-owning device is refilled with the power-on

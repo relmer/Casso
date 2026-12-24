@@ -454,13 +454,31 @@ Error:
 //  MachineHost::DoesResetNeedControl
 //
 //  On a ][ or ][ plus the Reset key is connected directly to the processor. The
-//  //e, //c and //c Plus reset only with Control down.
+//  //e, //c, //c Plus and Apple /// reset only with Control down.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 bool MachineHost::DoesResetNeedControl() const
 {
-    return m_parts.refs.iieKeyboard != nullptr;
+    return m_parts.refs.iieKeyboard != nullptr || m_parts.apple3 != nullptr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  MachineHost::DoesResetKeyWorkAlone
+//
+//  Whether Reset without Control does anything: a reset, or the Apple ///'s
+//  NMI.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool MachineHost::DoesResetKeyWorkAlone() const
+{
+    return !DoesResetNeedControl() || m_parts.apple3 != nullptr;
 }
 
 
@@ -471,13 +489,25 @@ bool MachineHost::DoesResetNeedControl() const
 //
 //  MachineHost::PressResetKey
 //
+//  On an Apple /// the key is an edge on the NMI line, and the machine isn't
+//  reset.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 void MachineHost::PressResetKey()
 {
+    bool  isNmi = m_parts.apple3 != nullptr && m_parts.apple3->PressResetKey();
+
+
+
     if (!DoesResetNeedControl())
     {
         SoftReset();
+    }
+    else if (isNmi && m_parts.cpu != nullptr)
+    {
+        m_parts.cpu->SetInterruptLine (CpuInterruptKind::kNonMaskable, true);
+        m_parts.cpu->SetInterruptLine (CpuInterruptKind::kNonMaskable, false);
     }
 }
 

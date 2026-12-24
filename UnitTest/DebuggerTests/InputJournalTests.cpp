@@ -172,6 +172,17 @@ public:
     }
 
 
+    //  Not a reset on the Apple ///, so history replays the key's NMI.
+    TEST_METHOD (TheResetKeyAloneIsItsOwnInputWhereAResetNeedsControl)
+    {
+        EmulatorCommand  cmd   = { IDM_MACHINE_RESET_KEY, "" };
+        InputRecord      input;
+
+        Assert::IsTrue (CpuCommandDispatcher::TryGetJournalInput (cmd, input, nullptr, true));
+        Assert::IsTrue (input.kind == InputKind::ResetKey);
+    }
+
+
     TEST_METHOD (ARebootIsAResetInputThatReboots)
     {
         EmulatorCommand  cmd   = { IDM_MACHINE_REBOOT, "" };

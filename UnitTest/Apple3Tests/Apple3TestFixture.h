@@ -16,7 +16,8 @@
 //  RecordingDevice
 //
 //  A device that returns a fixed byte and stores the last access's address,
-//  standing in for the I/O space or the VIAs.
+//  standing in for the I/O space, the VIAs or a slot card. It counts its
+//  resets.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -29,13 +30,14 @@ public:
     void  Write    (Word address, Byte value) override  { m_lastWrite = address; m_lastValue = value; m_writeCount++; }
     Word  GetStart () const override                    { return 0; }
     Word  GetEnd   () const override                    { return 0; }
-    void  Reset    () override                          {}
+    void  Reset    () override                          { m_resetCount++; }
 
     Word  m_lastRead   = 0;
     Word  m_lastWrite  = 0;
     Byte  m_lastValue  = 0;
     int   m_readCount  = 0;
     int   m_writeCount = 0;
+    int   m_resetCount = 0;
 };
 
 

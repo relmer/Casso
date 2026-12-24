@@ -629,17 +629,19 @@ bool WindowCommandManager::OnMachineCommand (int id)
             break;
         }
 
-        //  F12 alone resets a ][ or ][ plus, and does nothing on a machine
-        //  whose Reset key takes Control. During a machine switch the key
-        //  is dropped, since the switch replaces the keyboard.
+        //  F12 alone resets a ][ or ][ plus, raises an NMI on an Apple ///,
+        //  and does nothing on the others. Only a reset runs a paused
+        //  machine. During a machine switch the key is dropped, since the
+        //  switch replaces the keyboard.
         COMMAND_CASE (IDM_MACHINE_RESET_KEY)
         {
             std::shared_lock<std::shared_mutex>  lifetime (m_shell.m_machine.GetLifetimeLock(), std::try_to_lock);
-            bool                                 isReset  = lifetime.owns_lock() && !m_shell.m_machine.DoesResetNeedControl();
+            bool                                 isUsed   = lifetime.owns_lock() && m_shell.m_machine.DoesResetKeyWorkAlone();
+            bool                                 isReset  = isUsed && !m_shell.m_machine.DoesResetNeedControl();
 
 
 
-            if (!isReset)
+            if (!isUsed)
             {
                 break;
             }
@@ -647,7 +649,7 @@ bool WindowCommandManager::OnMachineCommand (int id)
             lifetime.unlock();
             m_shell.PostCommand (static_cast<WORD> (id));
 
-            if (m_shell.m_cpuManager.IsPaused())
+            if (isReset && m_shell.m_cpuManager.IsPaused())
             {
                 OnMachineCommand (IDM_MACHINE_PAUSE);
             }

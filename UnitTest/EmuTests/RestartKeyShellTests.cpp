@@ -5,6 +5,7 @@
 #include "EmuTests/FixtureRomSource.h"
 #include "EmuTests/GuestRun.h"
 #include "EmuTests/GuestSession.h"
+#include "EmuTests/ReverseSessionRig.h"
 #include "EmuTests/TestMachine.h"
 #include "HResultAssert.h"
 #include "Machines/Apple2/Apple2e/Apple2eKeyboard.h"
@@ -96,6 +97,74 @@ public:
 
         Assert::IsTrue  (plus.shell->HasPendingCommandsForTest());
         Assert::IsFalse (twoe.shell->HasPendingCommandsForTest());
+    }
+
+
+    //  A reset runs a paused machine. The Apple ///'s NMI doesn't.
+    TEST_METHOD (APausedAppleThreeIsPausedAfterTheResetKey)
+    {
+        Rig                   plus      ("Apple2Plus");
+        Rig                   three     ("Apple3");
+        WindowCommandManager  plusKeys  (*plus.shell);
+        WindowCommandManager  threeKeys (*three.shell);
+
+
+
+        plus.shell->GetCpuManager().SetPaused  (true);
+        three.shell->GetCpuManager().SetPaused (true);
+
+        plusKeys.OnMachineCommand  (IDM_MACHINE_RESET_KEY);
+        threeKeys.OnMachineCommand (IDM_MACHINE_RESET_KEY);
+
+        Assert::IsTrue  (three.shell->HasPendingCommandsForTest(), L"the key is posted");
+        Assert::IsTrue  (three.shell->GetCpuManager().IsPaused());
+        Assert::IsFalse (plus.shell->GetCpuManager().IsPaused());
+    }
+
+
+    //  Back across the key and forward again, the replay has the same NMI:
+    //  the handler's count and the whole state are as they were live.
+    TEST_METHOD (TheResetKeyOnAnAppleThreeReplaysInHistory)
+    {
+        Rig       rig       ("Apple3");
+        uint64_t  before    = 0;
+        uint64_t  after     = 0;
+        uint64_t  end       = 0;
+        uint64_t  sumBefore = 0;
+        uint64_t  sumAfter  = 0;
+        uint64_t  sumEnd    = 0;
+        size_t    count     = 0;
+
+
+
+        PrepareNmiCounter (rig);
+        rig.StartHistory();
+        rig.Run (kFrames);
+
+        before    = rig.GetPosition();
+        sumBefore = ReverseSessionRig::Checksum (rig.shell->GetMachine());
+        rig.RunCycles (kShortRun);
+        count     = rig.GetJournal().GetEndIndex();
+
+        rig.Dispatch (IDM_MACHINE_RESET_KEY);
+
+        Assert::AreEqual (count + 1, rig.GetJournal().GetEndIndex());
+        Assert::IsTrue   (rig.GetJournal().GetRecord (count).kind == InputKind::ResetKey);
+        Assert::IsTrue   (rig.IsAtLoop(), L"the machine isn't reset");
+
+        rig.RunCycles (kShortRun);
+        after    = rig.GetPosition();
+        sumAfter = ReverseSessionRig::Checksum (rig.shell->GetMachine());
+        Assert::AreEqual<Byte> (1, rig.Peek (kNmiCount), L"the handler ran once");
+
+        rig.Run (kFrames);
+        end    = rig.GetPosition();
+        sumEnd = ReverseSessionRig::Checksum (rig.shell->GetMachine());
+
+        CheckSeek (rig, before, 0, sumBefore);
+        CheckSeek (rig, after,  1, sumAfter);
+        CheckSeek (rig, before, 0, sumBefore);
+        CheckSeek (rig, end,    1, sumEnd);
     }
 
 
@@ -221,6 +290,8 @@ private:
     static constexpr Word      kProgramEndLo = 0x00AF;
     static constexpr Byte      kFakeEnd      = 0x20;
     static constexpr Byte      kEmptyEnd     = 0x08;
+    static constexpr uint64_t  kShortRun     = 1'000;
+    static constexpr Word      kNmiCount     = 0x0301;
 
 
     struct RigShell : public EmulatorShell
@@ -348,6 +419,43 @@ private:
     {
         Assert::IsTrue             (record.kind == InputKind::Reset);
         Assert::AreEqual<uint16_t> (0, record.detail);
+    }
+
+
+    //  An Apple /// with RAM at its vectors and an NMI handler that counts, and
+    //  environment bit 4 set, so Reset works.
+    static void PrepareNmiCounter (Rig & rig)
+    {
+        static constexpr Byte  kHandler[] = { 0xEE, 0x01, 0x03, 0x40 };   // INC $0301, RTI
+        static constexpr Word  kHandlerAt = 0x0900;
+        static constexpr Word  kNmiVector = 0xFFFA;
+        static constexpr Byte  kRamAtTop  = 0x76;
+
+        EmuCpu  & cpu = *rig.shell->GetMachine().GetCpu();
+
+
+
+        cpu.WriteByte (0xFFD3, 0xFF);
+        cpu.WriteByte (0xFFDF, kRamAtTop);
+
+        for (size_t i = 0; i < sizeof (kHandler); i++)
+        {
+            cpu.WriteByte (static_cast<Word> (kHandlerAt + i), kHandler[i]);
+        }
+
+        cpu.WriteByte (kNmiVector,     static_cast<Byte> (kHandlerAt & 0xFF));
+        cpu.WriteByte (kNmiVector + 1, static_cast<Byte> (kHandlerAt >> 8));
+        cpu.WriteByte (kNmiCount, 0);
+    }
+
+
+    static void CheckSeek (Rig & rig, uint64_t position, Byte nmiCount, uint64_t checksum)
+    {
+        rig.GetHistory().RunCommand (ReverseCommand::Seek, position);
+
+        Assert::AreEqual (position, rig.GetPosition());
+        Assert::AreEqual (nmiCount, rig.Peek (kNmiCount), L"NMIs taken by this point");
+        Assert::AreEqual (checksum, ReverseSessionRig::Checksum (rig.shell->GetMachine()), L"the state is as it was live");
     }
 
 

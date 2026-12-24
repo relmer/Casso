@@ -60,6 +60,29 @@ void Apple3Slots::SetCard (int slot, MemoryDevice * card)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  ResetCards
+//
+//  Pulls the reset line of each card in a slot.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void Apple3Slots::ResetCards()
+{
+    for (MemoryDevice * card : m_cards)
+    {
+        if (card != nullptr)
+        {
+            card->Reset();
+        }
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  SetInterrupt
 //
 //  A card's interrupt request, passed to the VIAs' inputs. Slots 1 and 2 are

@@ -46,6 +46,7 @@ enum class InputKind : uint8_t
     TapeLevel,
     Floppy35Mount,
     Floppy35Eject,
+    ResetKey,           // the Apple ///'s Reset key without Control, an NMI
 };
 
 

@@ -319,6 +319,35 @@ void Apple3System::Reset()
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  PressResetKey
+//
+//  Reset without Control is an NMI, and environment bit 4 gates it as it
+//  gates Control-Reset. Under the Apple II lockout the keyboard logic also
+//  pulls the slots' reset line, as an Apple II's reset does (SVC sheet 9).
+//  The VIAs aren't reset, so the lockout stays on.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool Apple3System::PressResetKey()
+{
+    bool  isEnabled = IsResetKeyEnabled();
+
+
+
+    if (isEnabled && m_vias.IsLockedOut())
+    {
+        m_slots.ResetCards();
+    }
+
+    return isEnabled;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  GetStateParts
 //
 ////////////////////////////////////////////////////////////////////////////////

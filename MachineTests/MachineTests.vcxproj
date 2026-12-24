@@ -334,6 +334,7 @@
     <ClCompile Include="..\UnitTest\Apple3Tests\Apple3BootTests.cpp" />
     <ClCompile Include="..\UnitTest\Apple3Tests\Apple3DiagnosticsTests.cpp" />
     <ClCompile Include="..\UnitTest\Apple3Tests\Apple3PlusTests.cpp" />
+    <ClCompile Include="..\UnitTest\Apple3Tests\Apple3ResetKeyTests.cpp" />
     <ClCompile Include="..\UnitTest\Apple3Tests\Apple3SerialTests.cpp" />
     <ClCompile Include="..\UnitTest\Apple3Tests\Apple3SoundTests.cpp" />
     <ClCompile Include="..\UnitTest\Apple3Tests\Apple3StateTests.cpp" />

@@ -48,6 +48,17 @@ public:
     }
 
 
+    static KeyboardMapText::Machine MakeAppleThree()
+    {
+        KeyboardMapText::Machine  m;
+
+        m.hasApple3Keys = true;
+        m.hasGamePort   = true;
+
+        return m;
+    }
+
+
     // True when any row of the body mentions `needle`, on either side.
     static bool Mentions (const std::vector<DialogTextRun> & body, const wchar_t * needle)
     {
@@ -125,12 +136,7 @@ public:
 
     TEST_METHOD (Apple3_ListsItsKeys_AndNotTheTwoesAppleKeys)
     {
-        KeyboardMapText::Machine  m;
-
-        m.hasApple3Keys = true;
-        m.hasGamePort   = true;
-
-        std::vector<DialogTextRun>  body = KeyboardMapText::BuildBody (m);
+        std::vector<DialogTextRun>  body = KeyboardMapText::BuildBody (MakeAppleThree());
 
         Assert::IsTrue  (Mentions (body, L"Apple 1"));
         Assert::IsTrue  (Mentions (body, L"Apple 2"));
@@ -142,7 +148,7 @@ public:
 
     TEST_METHOD (EveryMachine_ListsBothResetKeys)
     {
-        for (const KeyboardMapText::Machine & m : { MakeTwoPlus(), MakeTwoe() })
+        for (const KeyboardMapText::Machine & m : { MakeTwoPlus(), MakeTwoe(), MakeAppleThree() })
         {
             std::vector<DialogTextRun>  body = KeyboardMapText::BuildBody (m);
 

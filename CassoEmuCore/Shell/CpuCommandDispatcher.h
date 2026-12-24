@@ -163,7 +163,7 @@ public:
     //  the kind, drive or flags, and path to record for it. The insert and
     //  eject commands for a slot are inputs where `storage` has a second Disk
     //  II card or a 3.5-inch drive there.
-    static bool  TryGetJournalInput (const EmulatorCommand & cmd, InputRecord & input, const MachineStorage * storage = nullptr);
+    static bool  TryGetJournalInput (const EmulatorCommand & cmd, InputRecord & input, const MachineStorage * storage = nullptr, bool resetNeedsControl = false);
 
     //  The reverse commands with an argument.
     static bool  IsSeek (ReverseCommand command);

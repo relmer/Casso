@@ -46,6 +46,7 @@ public:
 
     void   SetCard            (int slot, MemoryDevice * card);
     void   SetInterrupt       (int slot, bool asserted);
+    void   ResetCards         ();
     bool   IsRequesting       (int slot) const;
     int    GetSelectedSlot    () const { return m_selected; }
 

@@ -78,6 +78,9 @@ public:
     //  Control with Reset is a system reset while environment bit 4 is set.
     bool      IsResetKeyEnabled  () const { return (m_mmu.GetEnvironment() & Apple3Mmu::kEnvResetEnable) != 0; }
 
+    //  Reset alone. Returns whether it raises the NMI.
+    bool      PressResetKey      ();
+
     void      GetStateParts      (std::vector<IMachineState *> & outParts);
 
     //  The devices that publish a debugger panel, in the order of the panel

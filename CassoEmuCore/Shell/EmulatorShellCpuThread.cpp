@@ -273,9 +273,10 @@ void EmulatorShell::DispatchCpuCommand (const EmulatorCommand & cmd)
 
 
 
-    // Posted for a machine that resets without Control. A machine switch ahead
-    // of it in the queue can put in one that doesn't, with nothing to journal.
-    if (cmd.id == IDM_MACHINE_RESET_KEY && m_machine.DoesResetNeedControl())
+    // Posted for a machine whose Reset key works without Control. A machine
+    // switch ahead of it in the queue can put in one whose key doesn't, with
+    // nothing to journal.
+    if (cmd.id == IDM_MACHINE_RESET_KEY && !m_machine.DoesResetKeyWorkAlone())
     {
         return;
     }
@@ -308,7 +309,7 @@ void EmulatorShell::DispatchCpuCommand (const EmulatorCommand & cmd)
     // Journaled before it is applied, so the stamp is the boundary the
     // machine was at when the reset, power cycle or disk change landed. A
     // power cycle that discards history is not part of it.
-    if (!isDiscard && m_machine.GetHostInput().GetJournal().IsOn() && CpuCommandDispatcher::TryGetJournalInput (cmd, input, &m_machine.GetStorage()))
+    if (!isDiscard && m_machine.GetHostInput().GetJournal().IsOn() && CpuCommandDispatcher::TryGetJournalInput (cmd, input, &m_machine.GetStorage(), m_machine.DoesResetNeedControl()))
     {
         m_machine.GetHostInput().Record (input.kind, input.value, input.detail, input.payload);
     }

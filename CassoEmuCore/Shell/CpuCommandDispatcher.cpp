@@ -330,7 +330,8 @@ void CpuCommandDispatcher::DispatchDiskDrive (const EmulatorCommand & cmd, ICpuD
 //  change. Each is journaled with the drive in value, and a reset with the
 //  Apple keys that are down in detail, so a replay can make the same call.
 //  A reboot is a reset with kResetReboots in detail, since memory survives
-//  it. Everything else --
+//  it. The Reset key alone is a reset, or, on a machine whose reset needs
+//  Control, the Apple ///'s NMI. Everything else --
 //  audio, the debugger, a machine switch, which replaces the whole machine --
 //  is not an input.
 //
@@ -339,7 +340,8 @@ void CpuCommandDispatcher::DispatchDiskDrive (const EmulatorCommand & cmd, ICpuD
 bool CpuCommandDispatcher::TryGetJournalInput (
     const EmulatorCommand  & cmd,
     InputRecord            & input,
-    const MachineStorage   * storage)
+    const MachineStorage   * storage,
+    bool                     resetNeedsControl)
 {
     bool  isInput = true;
 
@@ -365,7 +367,7 @@ bool CpuCommandDispatcher::TryGetJournalInput (
             break;
 
         case IDM_MACHINE_RESET_KEY:
-            input.kind = InputKind::Reset;
+            input.kind = resetNeedsControl ? InputKind::ResetKey : InputKind::Reset;
             break;
 
         case IDM_MACHINE_REBOOT:
