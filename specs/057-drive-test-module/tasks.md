@@ -206,7 +206,7 @@ are the new spec's. T053 and T054 run after Phase 20.
 - [X] T103 [P] [US9] Add `FailureDiagnosis`: classify a run's failures as a bad spot, the drive, an off-center disk, or undetermined, from the two halves and the passes, in `CassoEmuCore/CassoLink/Diagnostics/FailureDiagnosis.h` and `.cpp` (FR-049)
 - [X] T104 [US9] Add the diagnosis line and the second-disk request to the results pages, a label for a disk, and the reference disk mark (FR-048)
 - [X] T105 [P] [US9] Add the comparison across disks to `HealthReport` (FR-050)
-- [ ] T106 [P] [US9] Unit tests for each diagnosis and the comparison
+- [X] T106 [P] [US9] Unit tests for each diagnosis and the comparison
 - [X] T107 [US9] Scenario tests: a bad spot by angle and an intermittent drive fault (SC-010)
 - [X] T124 [US9] Save the disk's ID with each run, write the same ID again when the disk is formatted, and add the "Same disk" or "Different disk" prompt for a disk whose ID can't be read (FR-050d)
 - [X] T125 [US9] Add the rerun of format and verify alone to the results pages, with the request to clean the head and the request for the confirming run (FR-050a, FR-050b)
