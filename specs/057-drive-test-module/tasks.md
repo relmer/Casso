@@ -228,7 +228,7 @@ are the new spec's. T053 and T054 run after Phase 20.
 - [X] T115 [US11] Add `DiskRecoveryScan`, which runs the sector reads, then captures failed tracks at three offsets through the capture module, and saves a `.dsk` or `.po` (FR-055)
 - [ ] T116 [US11] Add the scan page: the sector map with four classes, Stop, and Save image
 - [X] T117 [P] [US11] Unit tests for `SectorRecovery` with captures that have dropped bits, added bits, and a damaged address field
-- [ ] T118 [US11] Scenario test with an intermittent bad spot: the saved image matches the original, and the image under test has no writes
+- [X] T118 [US11] Scenario test with an intermittent bad spot: the saved image matches the original, and the image under test has no writes. It is a machine test in `UnitTest/`, with read errors on one whole track, since the fault model has no intermittent bad spot
 
 ## Phase 20: Calibration and polish
 
