@@ -114,6 +114,17 @@ public:
             { L"inserted again, write",       kDsk, { Write, MotorStop, SetPoint, InsertOther, InsertSame, Write, MotorStop, GoBack, GoOn, Write, MotorStop },             kGuest, 0 },
             { L"inserted again, save",        kDsk, { Write, MotorStop, SetPoint, InsertOther, InsertSame, Write, MotorStop, GoBack, GoOn, Write, SaveNow },               kGuest, 0 },
             { L"inserted again, eject",       kDsk, { Write, MotorStop, SetPoint, InsertOther, InsertSame, Write, MotorStop, GoBack, GoOn, Write, Eject },                 kEmpty, 0 },
+        });
+    }
+
+
+
+
+
+    TEST_METHOD (ADiskInsertedAgainLaterThenEjectedOrRestarted_HasItsLaterWriteInItsFile)
+    {
+        DiskLossBench::RunRows (
+        {
             { L"inserted again, back, eject", kDsk, { Write, MotorStop, SetPoint, InsertOther, InsertSame, Write, MotorStop, GoBack, Eject },                              kEmpty, 0 },
             { L"inserted again, live again",  kDsk, { Write, MotorStop, SetPoint, InsertOther, InsertSame, Write, MotorStop, GoBack, GoLive, Write, MotorStop },           kGuest, 0 },
             { L"inserted again, power cycle", kDsk, { Write, MotorStop, SetPoint, InsertOther, InsertSame, Write, MotorStop, GoBack, GoOn, Write, PowerCycle, MotorStop }, kGuest, 0 },

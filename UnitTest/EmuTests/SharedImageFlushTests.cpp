@@ -759,42 +759,46 @@ public:
 
 
     //  Casso's report at exit has the reason in it.
-    TEST_METHOD (ACloseReportsWhyADiskIsInANewFile)
+    static void CheckCloseReason (ImageMoveReason reason)
     {
-        for (ImageMoveReason reason : { ImageMoveReason::NotWritten, ImageMoveReason::FileChanged, ImageMoveReason::FileNotOpened, ImageMoveReason::FileNewer })
+        SharedImageRig                  rig;
+        std::vector<UnsavedDiskReport>  disks;
+
+
+
+        MountWithWrites (rig);
+        rig.refuseOriginal = reason == ImageMoveReason::NotWritten;
+
+        if (reason == ImageMoveReason::FileChanged)
         {
-            SharedImageRig                  rig;
-            std::vector<UnsavedDiskReport>  disks;
-
-
-
-            MountWithWrites (rig);
-            rig.refuseOriginal = reason == ImageMoveReason::NotWritten;
-
-            if (reason == ImageMoveReason::FileChanged)
-            {
-                rig.WriteImage (kImagePath, 0x22);
-            }
-
-            if (reason == ImageMoveReason::FileNotOpened)
-            {
-                rig.files.erase      (kImagePath);
-                rig.identities.erase (kImagePath);
-            }
-
-            if (reason == ImageMoveReason::FileNewer)
-            {
-                rig.store.GetImage (kSlot, kDrive)->SetSourceOutdated();
-                rig.store.GetFlusher().NoteBehindLive();
-            }
-
-            rig.store.GetFlusher().FlushAllForClose (true, disks);
-
-            Assert::AreEqual ((size_t) 1, disks.size());
-            Assert::IsTrue   (disks[0].IsSaved());
-            Assert::AreEqual ((int) reason, (int) disks[0].reason);
+            rig.WriteImage (kImagePath, 0x22);
         }
+
+        if (reason == ImageMoveReason::FileNotOpened)
+        {
+            rig.files.erase      (kImagePath);
+            rig.identities.erase (kImagePath);
+        }
+
+        if (reason == ImageMoveReason::FileNewer)
+        {
+            rig.store.GetImage (kSlot, kDrive)->SetSourceOutdated();
+            rig.store.GetFlusher().NoteBehindLive();
+        }
+
+        rig.store.GetFlusher().FlushAllForClose (true, disks);
+
+        Assert::AreEqual ((size_t) 1, disks.size());
+        Assert::IsTrue   (disks[0].IsSaved());
+        Assert::AreEqual ((int) reason, (int) disks[0].reason);
     }
+
+
+
+    TEST_METHOD (ACloseReportsADiskWhoseFileCannotBeWritten) { CheckCloseReason (ImageMoveReason::NotWritten);    }
+    TEST_METHOD (ACloseReportsADiskWhoseFileChanged)         { CheckCloseReason (ImageMoveReason::FileChanged);   }
+    TEST_METHOD (ACloseReportsADiskWhoseFileIsGone)          { CheckCloseReason (ImageMoveReason::FileNotOpened); }
+    TEST_METHOD (ACloseReportsADiskWithANewerFile)           { CheckCloseReason (ImageMoveReason::FileNewer);     }
 
 
 
