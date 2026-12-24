@@ -670,16 +670,16 @@ void SettingsApplyController::CommitApply()
     // posts the SwitchMachine command to the CPU thread. Either an
     // explicit machine change OR a hardware-reset-requiring edit
     // drives a full switch; pendingMachine wins because it's the
-    // user's explicit choice.
+    // user's explicit choice. OK opened the history warning for either one.
     if (m_catalog != nullptr)
     {
         if (!pendingMachine.empty() && pendingMachine != currentMachineNarrow)
         {
-            m_catalog->DoMachineSelect (pendingMachine);
+            m_catalog->DoMachineSelect (pendingMachine, true);
         }
         else if (adapter.IsResetQueued() && !currentMachineNarrow.empty())
         {
-            m_catalog->DoMachineSelect (currentMachineNarrow);
+            m_catalog->DoMachineSelect (currentMachineNarrow, true);
         }
     }
 }

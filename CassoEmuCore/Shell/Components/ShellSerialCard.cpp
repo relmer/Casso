@@ -317,7 +317,7 @@ void ShellSerialCard::OnAction (size_t index)
         if (m_shell.ShowHistoryWarning (EmulatorShell::HistoryWarning::PowerCycle, EmulatorShell::GetFirmwareRestartLine (m_shell.GetMachineDisplayName())))
         {
             Show (SerialCardNotice());
-            m_shell.PostCommand (IDM_FILE_OPEN, m_shell.GetCurrentMachineNameNarrow());
+            m_shell.PostConfirmedCommand (IDM_FILE_OPEN, m_shell.GetCurrentMachineNameNarrow());
         }
     }
     else

@@ -352,7 +352,7 @@ public:
 
     // UI thread. The history warning for the reason and line, with the
     // timeline when there is history. True when the user went ahead.
-    bool  ShowHistoryWarning   (HistoryWarning reason, const std::wstring & line);
+    virtual bool  ShowHistoryWarning (HistoryWarning reason, const std::wstring & line);
 
     // The running machine's display name, for the warning's line.
     std::wstring  GetMachineDisplayName () const;
@@ -360,6 +360,10 @@ public:
     // UI thread. Before a state file loads: the load warning, when there is
     // saved history. True to load it.
     bool  ConfirmLoadState     ();
+
+    // UI thread. Loads the state file after ConfirmLoadState. Returns whether
+    // the user went ahead.
+    bool  TryLoadState         (const std::filesystem::path & path);
 private:
 
     //  The shell the EHM notification sink forwards to. One per process; set
@@ -752,6 +756,10 @@ public:
     // wrapper over the CpuManager queue.
 public:
     void PostCommand (WORD id, const string & payload = "");
+
+    // For a command posted after ShowHistoryWarning, so no second question
+    // about the history opens.
+    void PostConfirmedCommand (WORD id, const string & payload = "");
 
     //  Whether the CPU thread is doing work for a debugger client, whose
     //  reports go to an infobar: a client's command, or the end of a disk save

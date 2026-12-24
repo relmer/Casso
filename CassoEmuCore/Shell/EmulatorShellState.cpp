@@ -108,9 +108,8 @@ void EmulatorShell::ShowLoadStateDialog()
     CHR (hr);
 
     BAIL_OUT_IF (!picked, S_OK);
-    BAIL_OUT_IF (!ConfirmLoadState(), S_OK);
 
-    PostCommand (IDM_FILE_LOAD_STATE, CpuCommandDispatcher::PathToPayload (chosen));
+    (void) TryLoadState (chosen);
 
 Error:
     if (FAILED (hr))
@@ -1353,6 +1352,30 @@ bool EmulatorShell::ConfirmLoadState()
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  TryLoadState
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool EmulatorShell::TryLoadState (const std::filesystem::path & path)
+{
+    bool  isProceed = ConfirmLoadState();
+
+
+
+    if (isProceed)
+    {
+        PostConfirmedCommand (IDM_FILE_LOAD_STATE, CpuCommandDispatcher::PathToPayload (path));
+    }
+
+    return isProceed;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  TryPowerCycle
 //
 //  A machine running on saved cards that differ from settings is rebuilt
@@ -1382,11 +1405,11 @@ bool EmulatorShell::TryPowerCycle()
 
     if (isProceed && GetRunningCardChanges().empty())
     {
-        PostCommand (IDM_MACHINE_POWERCYCLE, payload);
+        PostConfirmedCommand (IDM_MACHINE_POWERCYCLE, payload);
     }
     else if (isProceed)
     {
-        PostCommand (IDM_FILE_OPEN, TextEncoding::WideToNarrow (m_machine.GetCurrentMachineName()));
+        PostConfirmedCommand (IDM_FILE_OPEN, TextEncoding::WideToNarrow (m_machine.GetCurrentMachineName()));
     }
 
     return isProceed;

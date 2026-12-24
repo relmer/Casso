@@ -58,6 +58,27 @@ public:
     }
 
 
+    //  A warning about the history came before the command, so the gate isn't
+    //  called for it.
+    TEST_METHOD (AConfirmedCommandSkipsTheGate)
+    {
+        int         calls = 0;
+        CpuManager  cpu;
+
+
+
+        cpu.SetCommandGate ([&calls] (WORD, const std::string &) { calls++; return false; });
+
+        cpu.PostCommand (IDM_FILE_OPEN, "Apple2e");
+        Assert::AreEqual (1, calls);
+        Assert::IsFalse  (cpu.HasPendingCommands(), L"dropped by the gate");
+
+        cpu.PostConfirmedCommand (IDM_FILE_OPEN, "Apple2e");
+        Assert::AreEqual (1, calls);
+        Assert::IsTrue   (cpu.HasPendingCommands(), L"queued");
+    }
+
+
     //  A command posted for a debugger client is marked when it is dispatched,
     //  and the next one from the user isn't.
     TEST_METHOD (ACommandForAClientIsMarkedUnattended)

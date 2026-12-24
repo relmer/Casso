@@ -711,7 +711,7 @@ void EmulatorShell::ChangePortDrive (PortDriveChange change, const std::string &
             }
         });
 
-        PostCommand (IDM_FILE_OPEN, GetCurrentMachineNameNarrow());
+        PostConfirmedCommand (IDM_FILE_OPEN, GetCurrentMachineNameNarrow());
     }
 }
 

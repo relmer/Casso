@@ -3,10 +3,14 @@
 #include "Core/MachineCards.h"
 #include "Core/StateHash.h"
 #include "Core/TextEncoding.h"
+#include "Debugger/DebuggerController.h"
+#include "Debugger/DebugSession.h"
 #include "Debugger/ExitRequest.h"
 #include "Debugger/Reverse/DivergenceGate.h"
 #include "Debugger/Reverse/ReverseCommand.h"
 #include "Debugger/Reverse/ReverseHost.h"
+#include "DebuggerTests/ControllerRig.h"
+#include "DebuggerTests/InMemoryPipeTransport.h"
 #include "Devices/BlockDevice/BlockDeviceCatalog.h"
 #include "Devices/BlockDevice/BlockDeviceMedia.h"
 #include "Devices/Disk/ChangePrompt.h"
@@ -31,6 +35,7 @@
 #include "Shell/MachineStorage.h"
 #include "Shell/ShellDebugger.h"
 #include "Shell/StateLoadCheck.h"
+#include "UiTests/InMemoryFileSystem.h"
 #include "resource.h"
 #include "HResultAssert.h"
 
@@ -309,12 +314,76 @@ public:
     }
 
 
-    //  The commands the menus post, after a yes to the question about the
-    //  history. A 5.25-inch disk, a hard disk and a 3.5-inch disk each have a
-    //  write from after the machine's point in history.
-    TEST_METHOD (TheMenusStateLoadBehindLiveLeavesTheNewestWriteInEveryFile)     { CheckMenuCommandBehindLive (IDM_FILE_LOAD_STATE,   "C:\\States\\Saved.cassostate");       }
-    TEST_METHOD (TheMenusMachineSwitchBehindLiveLeavesTheNewestWriteInEveryFile) { CheckMenuCommandBehindLive (IDM_FILE_OPEN,         "Apple2c");                               }
-    TEST_METHOD (TheMenusPowerCycleBehindLiveLeavesTheNewestWriteInEveryFile)    { CheckMenuCommandBehindLive (IDM_MACHINE_POWERCYCLE, EmulatorShell::kDiscardHistoryPayload); }
+    //  The commands the menus post, after the one warning about the history. A
+    //  5.25-inch disk, a hard disk and a 3.5-inch disk each have a write from
+    //  after the machine's point in history.
+    TEST_METHOD (TheMenusStateLoadBehindLiveHasOneQuestionAndLeavesTheNewestWriteInEveryFile)     { CheckMenuCommandBehindLive (IDM_FILE_LOAD_STATE);    }
+    TEST_METHOD (TheMenusMachineSwitchBehindLiveHasOneQuestionAndLeavesTheNewestWriteInEveryFile) { CheckMenuCommandBehindLive (IDM_FILE_OPEN);          }
+    TEST_METHOD (TheMenusPowerCycleBehindLiveHasOneQuestionAndLeavesTheNewestWriteInEveryFile)    { CheckMenuCommandBehindLive (IDM_MACHINE_POWERCYCLE); }
+
+
+    TEST_METHOD (ACanceledWarningBehindLiveChangesNothing)
+    {
+        for (WORD id : { IDM_FILE_LOAD_STATE, IDM_FILE_OPEN, IDM_MACHINE_POWERCYCLE })
+        {
+            int                           questions = 0;
+            std::unique_ptr<MenuShell>    menuShell = std::make_unique<MenuShell>();
+            MenuShell                   & shell     = *menuShell;
+            Rig                           rig       ({}, {}, std::move (menuShell));
+            uint64_t                      position  = 0;
+
+
+
+            rig.StepBehindASavedWrite();
+            position            = shell.GetMachine().GetRunner().GetPosition();
+            shell.isGoingAhead  = false;
+            CountQuestions (shell, questions);
+
+            Assert::IsFalse  (PostFromMenu (shell, id));
+            Assert::AreEqual (1, shell.warnings);
+            Assert::AreEqual (0, questions);
+            Assert::IsFalse  (shell.GetCpuManager().HasPendingCommands(), L"no command is queued");
+            Assert::AreEqual (position, shell.GetMachine().GetRunner().GetPosition());
+
+            AssertNothingChanged (rig);
+        }
+    }
+
+
+    //  LOADSTATE from the console or a client.
+    TEST_METHOD (ALoadCommandBehindLiveIsDeclinedWithNoQuestion)
+    {
+        int                                   questions  = 0;
+        InMemoryPipeTransport                 transport;
+        InMemoryFileSystem                    files;
+        std::unique_ptr<MenuShell>            menuShell  = std::make_unique<MenuShell>();
+        MenuShell                           & shell      = *menuShell;
+        Rig                                   rig        ({}, {}, std::move (menuShell));
+        std::unique_ptr<DebuggerController>   controller;
+        DebuggerController                  * debugger   = nullptr;
+        Reply                                 reply;
+
+
+
+        rig.StepBehindASavedWrite();
+
+        controller = std::make_unique<DebuggerController> (shell.GetMachine(), ControllerRig::Paused (shell.GetCpuManager()), transport, files, nullptr, 1);
+        debugger   = controller.get();
+        AssertSucceeded (controller->Open(), L"the debugger opens");
+        shell.GetDebugger().AttachDebugger (std::move (controller));
+
+        CountQuestions (shell, questions);
+        reply = debugger->GetSession().ExecuteLine ("LOADSTATE game.cassostate", CommandMode::AppleWin);
+
+        Assert::IsTrue   (reply.status == CommandStatus::Error);
+        Assert::AreEqual (std::string (DivergenceGate::kpszLoadDeclined), reply.error.detail);
+        Assert::AreEqual (0, shell.warnings);
+        Assert::AreEqual (0, questions);
+        Assert::IsFalse  (shell.GetCpuManager().HasPendingCommands(), L"no command is queued");
+
+        AssertNothingChanged (rig);
+        shell.GetDebugger().CloseDebugger();
+    }
 
 
     TEST_METHOD (APowerCycleThatDropsHistoryBehindLiveSavesTheLiveDisks)
@@ -675,8 +744,19 @@ private:
     {
         //  A state for the load command, in place of a state file.
         std::vector<Byte>  state;
-        HRESULT            hrCommand = E_PENDING;
+        HRESULT            hrCommand    = E_PENDING;
 
+        //  The history warnings, and the answer to each.
+        int                warnings     = 0;
+        bool               isGoingAhead = true;
+
+
+
+        bool ShowHistoryWarning (HistoryWarning, const std::wstring &) override
+        {
+            warnings++;
+            return isGoingAhead;
+        }
 
 
         void LoadMachineState (const std::filesystem::path &) override
@@ -1122,12 +1202,95 @@ private:
     }
 
 
+    //  The questions HistoryDivergence::AllowCommand would open on the UI
+    //  thread. Each has a yes. The history has a beginning, as the CPU thread's
+    //  frame sets it, so a command that discards it has a warning.
+    static void CountQuestions (EmulatorShell & shell, int & questions)
+    {
+        shell.GetDebugger().GetHistory().GetThumbnails().GetPlayhead().SetBegin (0, 0);
+        Assert::IsTrue (shell.GetDebugger().GetHistory().HasHistory());
+
+        shell.GetCpuManager().SetCommandGate ([&shell, &questions] (WORD id, const std::string &)
+        {
+            bool  isBehindLive = shell.GetDebugger().GetDivergence().IsBehindLiveForUi();
+
+
+
+            if (DivergenceGate::Judge (isBehindLive, DivergenceGate::IsStateChangingCommand (id)) == DivergenceVerdict::Ask)
+            {
+                questions++;
+            }
+
+            return true;
+        });
+    }
+
+
+    //  The command as its menu or Settings posts it, after its warning.
+    static bool PostFromMenu (MenuShell & shell, WORD id)
+    {
+        bool  isProceed = false;
+
+
+
+        switch (id)
+        {
+            case IDM_FILE_LOAD_STATE:
+                isProceed = shell.TryLoadState ("C:\\States\\Saved.cassostate");
+                break;
+
+            case IDM_MACHINE_POWERCYCLE:
+                //  With no automatic state to delete.
+                shell.GetMachine().GetConfig().isTemporary = true;
+                isProceed = shell.TryPowerCycle();
+                break;
+
+            default:
+                isProceed = shell.ConfirmSwitchMachine (L"Apple //c");
+
+                if (isProceed)
+                {
+                    shell.PostConfirmedCommand (IDM_FILE_OPEN, "Apple2c");
+                }
+
+                break;
+        }
+
+        return isProceed;
+    }
+
+
+    //  The queued commands, in order, taken off the queue by the CPU thread.
+    static std::vector<EmulatorCommand> TakeQueue (CpuManager & cpu)
+    {
+        std::vector<EmulatorCommand>  commands;
+        std::atomic<bool>             isTaken  = false;
+        HRESULT                       hr       = S_OK;
+
+
+
+        Assert::IsTrue (cpu.HasPendingCommands(), L"a command is queued");
+
+        hr = cpu.Start (nullptr, [&] (const EmulatorCommand & command) { commands.push_back (command); isTaken = true; }, nullptr, nullptr);
+        AssertSucceeded (hr, L"Start");
+
+        while (!isTaken)
+        {
+            std::this_thread::yield();
+        }
+
+        cpu.Stop();
+        return commands;
+    }
+
+
     //  The hard disk's and 3.5-inch disk's writes are flushed before the step
     //  back, or are in no file until the command.
-    static void CheckMenuCommandBehindLive (WORD id, const std::string & payload)
+    static void CheckMenuCommandBehindLive (WORD id)
     {
         for (bool isFlushed : { true, false })
         {
+            int                           questions = 0;
             std::unique_ptr<MenuShell>    menuShell = std::make_unique<MenuShell>();
             MenuShell                   & shell     = *menuShell;
             Rig                           rig       ({ MakeCard (kExtraSlot, kpszApple35CardDevice, kpszApple35DriveDevice, kExtraPath) },
@@ -1135,7 +1298,7 @@ private:
                                                      std::move (menuShell));
             BlockDeviceMedia            * hard      = dynamic_cast<BlockDeviceMedia *> (&rig.GetHardDisk());
             Sony35Drive                 * floppy    = rig.shell->GetMachine().GetStorage().FindFloppy35 (kExtraSlot, 0);
-            EmulatorCommand               command;
+            std::vector<EmulatorCommand>  commands;
 
 
 
@@ -1159,10 +1322,16 @@ private:
 
             rig.StepBehindASavedWrite();
 
-            command.id      = id;
-            command.payload = payload;
-            rig.AnswerYes (command);
-            shell.DispatchCpuCommand (command);
+            CountQuestions (shell, questions);
+
+            Assert::IsTrue   (PostFromMenu (shell, id));
+            Assert::AreEqual (1, shell.warnings, L"the history warning");
+            Assert::AreEqual (0, questions, L"a second question about the history");
+
+            commands = TakeQueue (shell.GetCpuManager());
+            Assert::AreEqual ((size_t) 1, commands.size());
+            Assert::AreEqual (id, commands.front().id);
+            shell.DispatchCpuCommand (commands.front());
 
             Assert::IsFalse (rig.IsBehindLive());
             Assert::IsTrue  (rig.file == rig.written, L"the 5.25-inch disk's file has the later write");

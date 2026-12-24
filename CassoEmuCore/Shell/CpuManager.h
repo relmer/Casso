@@ -88,8 +88,12 @@ public:
     void    PostCommand    (WORD id, const std::string & payload = {}, bool isUnattended = false, bool isFromDebugger = false);
     void    PostCommand    (WORD id, DebugCall call, bool isUnattended = false);
 
-    //  Asked about every command before it is queued, on the posting thread;
-    //  false drops it. Set before Start.
+    //  For a command posted after a warning that the history is discarded. The
+    //  gate isn't called, so no second question opens.
+    void    PostConfirmedCommand (WORD id, const std::string & payload = {});
+
+    //  Called for every command posted with PostCommand before it is queued, on
+    //  the posting thread; false drops it. Set before Start.
     void    SetCommandGate (GateFn gate) { m_gate = std::move (gate); }
 
     //  Whether a posted command is still waiting for the CPU thread.
@@ -188,6 +192,7 @@ public:
 
 private:
     void            Enqueue           (EmulatorCommand command);
+    void            AddToQueue        (EmulatorCommand command);
 
     void            ThreadProc        ();
     HRESULT         SetUpThread       (bool & outComInitialized, HANDLE & outTimer, LARGE_INTEGER & outQpcFreq);
