@@ -1776,6 +1776,198 @@ public:
     }
 
 
+    //  A store whose preferences are loaded with a temporary machine running,
+    //  which the user then changes and opens a saved machine.
+    struct TemporarySession
+    {
+        InMemoryFileSystem  fs;
+        UserConfigStore     store   { L"C:\\Casso" };
+        GlobalUserPrefs     prefs;
+        MachineConfig       running;
+
+
+
+        explicit TemporarySession (const GlobalUserPrefs & saved)
+        {
+            UserConfigStore              earlier (L"C:\\Casso");
+            UserConfigStore::LoadReport  report;
+            HRESULT                      hr      = S_OK;
+
+
+
+            hr = earlier.SaveAll (saved, fs);
+            AssertSucceeded (hr);
+
+            running.isTemporary = true;
+            store.SetRunningMachine (running);
+
+            hr = store.LoadAll (prefs, fs, report);
+            AssertSucceeded (hr);
+        }
+
+
+        void OpenSaved()
+        {
+            running.isTemporary = false;
+            store.SetRunningMachine (running);
+        }
+
+
+        GlobalUserPrefs Save()
+        {
+            HRESULT  hr = store.SaveAll (prefs, fs);
+
+
+
+            AssertSucceeded (hr);
+            return Read();
+        }
+
+
+        GlobalUserPrefs Read()
+        {
+            GlobalUserPrefs  written;
+            HRESULT          hr      = store.ReadGlobalPrefs (fs, written);
+
+
+
+            AssertSucceeded (hr);
+            return written;
+        }
+    };
+
+
+    TEST_METHOD (GlobalPrefs_ChangedWhileTemporary_AreNotWritten)
+    {
+        GlobalUserPrefs  saved;
+        GlobalUserPrefs  written;
+        JsonValue        defaultJson = ParseOrFail ("{\"$cassoMachineVersion\":1,\"speedMode\":\"Authentic\"}");
+        JsonValue        currentJson = ParseOrFail ("{\"$cassoMachineVersion\":1,\"speedMode\":\"Double\"}");
+        HRESULT          hr          = S_OK;
+
+
+
+        saved.activeTheme            = "Skeuomorphic";
+        saved.debugger.keyScheme     = "AppleWin";
+        saved.lastSelectedMachine    = "Apple2c";
+
+        TemporarySession  session (saved);
+
+        session.prefs.activeTheme         = "Green";
+        session.prefs.masterMuted         = !saved.masterMuted;
+        session.prefs.debugger.keyScheme  = "GSSquared";
+        session.OpenSaved();
+        session.prefs.showStatusBar       = !saved.showStatusBar;
+        session.prefs.lastSelectedMachine = "Apple2e";
+
+        written = session.Save();
+        Assert::AreEqual (saved.activeTheme,        written.activeTheme);
+        Assert::AreEqual (saved.masterMuted,        written.masterMuted);
+        Assert::AreEqual (saved.debugger.keyScheme, written.debugger.keyScheme);
+        Assert::AreEqual (!saved.showStatusBar,     written.showStatusBar, L"changed after the switch");
+        Assert::AreEqual (std::string ("Apple2e"),  written.lastSelectedMachine);
+        Assert::AreEqual (std::string ("Green"),    session.prefs.activeTheme, L"this session's theme");
+
+        hr = session.store.SaveDelta ("Apple2e", currentJson, defaultJson, session.fs);
+        AssertSucceeded (hr);
+        Assert::AreEqual (saved.activeTheme, session.Read().activeTheme, L"a machine's save");
+
+        //  Changed after the switch, and then to the temporary one's value.
+        session.prefs.activeTheme = "Amber";
+        Assert::AreEqual (std::string ("Amber"), session.Save().activeTheme);
+        session.prefs.activeTheme = "Green";
+        Assert::AreEqual (std::string ("Green"), session.Save().activeTheme);
+    }
+
+
+    TEST_METHOD (GlobalPrefs_ChangedInASecondTemporaryMachine_AreNotWritten)
+    {
+        GlobalUserPrefs  saved;
+        GlobalUserPrefs  written;
+
+
+
+        saved.activeTheme = "Skeuomorphic";
+
+        TemporarySession  session (saved);
+
+        session.prefs.activeTheme     = "Green";
+        session.OpenSaved();
+        session.running.isTemporary   = true;
+        session.store.SetRunningMachine (session.running);
+        session.prefs.printOutputDpi  = saved.printOutputDpi + 1;
+        session.OpenSaved();
+
+        written = session.Save();
+        Assert::AreEqual (saved.activeTheme,    written.activeTheme);
+        Assert::AreEqual (saved.printOutputDpi, written.printOutputDpi);
+    }
+
+
+    //  A disk loaded while the machine was temporary isn't written with one
+    //  loaded later, and each time stays with its disk.
+    TEST_METHOD (RecentDisks_LoadedWhileTemporary_AreNotWritten)
+    {
+        GlobalUserPrefs            saved;
+        GlobalUserPrefs            written;
+        std::vector<std::string>   paths = { "new.dsk", "a.dsk", "b.dsk" };
+        std::vector<std::int64_t>  times = { 9, 2, 1 };
+        std::vector<std::string>   seen  = { "topic", "later" };
+
+
+
+        saved.recentDisks              = { "a.dsk", "b.dsk" };
+        saved.recentDiskLoadedAt       = { 2, 1 };
+        saved.debugger.walkthroughsSeen = { "topic" };
+
+        TemporarySession  session (saved);
+
+        session.prefs.recentDisks               = { "b.dsk", "temporary.dsk", "a.dsk" };
+        session.prefs.recentDiskLoadedAt        = { 6, 5, 2 };
+        session.prefs.debugger.walkthroughsSeen = { "topic", "temporary" };
+        session.OpenSaved();
+        session.prefs.recentDisks               = { "new.dsk", "b.dsk", "temporary.dsk", "a.dsk" };
+        session.prefs.recentDiskLoadedAt        = { 9, 6, 5, 2 };
+        session.prefs.debugger.walkthroughsSeen = { "topic", "temporary", "later" };
+
+        written = session.Save();
+        Assert::IsTrue (written.recentDisks        == paths);
+        Assert::IsTrue (written.recentDiskLoadedAt == times);
+        Assert::IsTrue (written.debugger.walkthroughsSeen == seen);
+    }
+
+
+    //  A window moved while the machine was temporary is where the file has it,
+    //  and one moved later has the current position and size.
+    TEST_METHOD (Placements_ChangedWhileTemporary_AreNotWritten)
+    {
+        GlobalUserPrefs                saved;
+        GlobalUserPrefs                written;
+        GlobalUserPrefs::WindowBounds  before { 10, 20, 300, 400 };
+        GlobalUserPrefs::WindowBounds  during { 50, 60, 700, 800 };
+
+
+
+        saved.window.placements["desk"]         = before;
+        saved.window.debuggerPlacements["desk"] = before;
+
+        TemporarySession  session (saved);
+
+        session.prefs.window.placements["desk"]         = during;
+        session.prefs.window.debuggerPlacements["desk"] = during;
+        session.prefs.window.touched                    = { "desk" };
+        session.prefs.window.touchedDebugger            = { "desk" };
+        session.OpenSaved();
+        session.prefs.window.placements["desk"].x       = 90;
+
+        written = session.Save();
+        Assert::AreEqual (90,       written.window.placements["desk"].x);
+        Assert::AreEqual (during.w, written.window.placements["desk"].w);
+        Assert::AreEqual (before.x, written.window.debuggerPlacements["desk"].x);
+        Assert::AreEqual (before.w, written.window.debuggerPlacements["desk"].w);
+    }
+
+
     TEST_METHOD (SaveDelta_WithoutLoadAll_PreservesGlobalSection)
     {
         InMemoryFileSystem  fs;

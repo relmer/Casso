@@ -4622,6 +4622,11 @@ either again.
   after the load MUST be saved to a new file on eject, on replacement and at
   exit, as in FR-450, and `unsaved_disks` applies to it. A disk with no such
   write MUST NOT be saved, since the state file has its contents.
+- **FR-470**: A global preference changed only while a temporary machine ran MUST
+  NOT be written to the user's preferences file, not after a switch to a saved
+  machine either. One changed after the switch MUST be written, with the last
+  selected machine. A recent disk or a window position from the temporary part
+  MUST NOT be written with a later one.
 
 ### Key Entities
 

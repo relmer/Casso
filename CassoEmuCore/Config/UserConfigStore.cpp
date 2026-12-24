@@ -1533,6 +1533,11 @@ Error:
     // fallback defaults over settings that were only ever unreachable.
     m_loadUnresolved = FAILED (hr) && outReport.preservedPath.empty();
 
+    if (m_isTemporary && !m_temporaryPrefs.IsStarted())
+    {
+        m_temporaryPrefs.Start (prefs);
+    }
+
     return hr;
 }
 
@@ -1662,7 +1667,7 @@ HRESULT UserConfigStore::SaveAll (
     IFileSystem           & fs) const
 {
     GlobalUserPrefs  stored;
-    GlobalUserPrefs  merged = prefs;
+    GlobalUserPrefs  merged = m_temporaryPrefs.Remove (prefs);
     HRESULT          hrRead = ReadGlobalPrefs (fs, stored);
 
 
@@ -1714,7 +1719,7 @@ HRESULT UserConfigStore::SaveUpdateFields (
 
     CHR (hr);
 
-    stored.CopyUpdateFieldsFrom (prefs);
+    stored.CopyUpdateFieldsFrom (m_temporaryPrefs.Remove (prefs));
 
     hr = SaveCombinedJson (&stored, fs, nullptr);
     CHR (hr);
@@ -1964,7 +1969,7 @@ HRESULT UserConfigStore::LoadMerged (
         // idempotent, so a write that could not land settles on the next run.
         // Failing here instead would turn an unreadable prefs file into a
         // failed machine load, which EmulatorShell answers with an assert.
-        hr = SaveCombinedJson (m_prefs, fs, nullptr);
+        hr = SaveWithGlobalPrefs (fs, nullptr);
         IGNORE_RETURN_VALUE (hr, S_OK);
     }
 
@@ -2024,7 +2029,7 @@ HRESULT UserConfigStore::SaveDelta (
     delta = AddStockCards (DiffJson (currentJson, defaultJson), defaultJson);
     m_machinePrefs[machineName] = delta;
 
-    hr = SaveCombinedJson (m_prefs, fs, nullptr);
+    hr = SaveWithGlobalPrefs (fs, nullptr);
     CHR (hr);
 
 Error:
@@ -2117,7 +2122,7 @@ HRESULT UserConfigStore::MergeStockCards (
 
     // As with a migration, a write that didn't land is made again by the next
     // load.
-    hrSave = SaveCombinedJson (m_prefs, fs, nullptr);
+    hrSave = SaveWithGlobalPrefs (fs, nullptr);
     IGNORE_RETURN_VALUE (hrSave, S_OK);
 
 Error:
@@ -2284,7 +2289,7 @@ HRESULT UserConfigStore::Reset (
     hasFile = fs.Exists (GetUserPrefsFilePath());
     BAIL_OUT_IF (!hasFile, S_OK);
 
-    hr = SaveCombinedJson (m_prefs, fs, &machineName);
+    hr = SaveWithGlobalPrefs (fs, &machineName);
     CHR (hr);
 
 Error:
@@ -2555,6 +2560,15 @@ void UserConfigStore::SetRunningMachine (const MachineConfig & config)
 {
     m_isTemporary = config.isTemporary;
 
+    if (m_isTemporary && m_prefs != nullptr && !m_temporaryPrefs.IsStarted())
+    {
+        m_temporaryPrefs.Start (*m_prefs);
+    }
+    else if (!m_isTemporary && m_prefs != nullptr && m_temporaryPrefs.IsStarted())
+    {
+        m_temporaryPrefs.Stop (*m_prefs);
+    }
+
     if (m_isTemporary)
     {
         return;
@@ -2598,6 +2612,36 @@ void UserConfigStore::KeepBeforeTemporary (const std::string & machineName) cons
     {
         m_beforeTemporary.try_emplace (machineName, found != m_machinePrefs.end() ? std::optional<JsonValue> (found->second) : std::nullopt);
     }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  UserConfigStore::SaveWithGlobalPrefs
+//
+//  Saves with the preferences LoadAll loaded, or with the file's global
+//  section when it wasn't called.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT UserConfigStore::SaveWithGlobalPrefs (IFileSystem & fs, const std::string * omitMachine) const
+{
+    std::optional<GlobalUserPrefs>  prefs;
+
+
+
+    if (m_prefs != nullptr && !m_isTemporary)
+    {
+        prefs = m_temporaryPrefs.Remove (*m_prefs);
+
+        prefs->NoteDebuggerChange();
+        m_prefs->isDebuggerChanged = prefs->isDebuggerChanged;
+    }
+
+    return SaveCombinedJson (prefs.has_value() ? &*prefs : nullptr, fs, omitMachine);
 }
 
 

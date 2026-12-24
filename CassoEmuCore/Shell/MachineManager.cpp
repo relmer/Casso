@@ -485,8 +485,9 @@ HRESULT MachineManager::SwitchMachine (const std::wstring & machineName, const s
 
     // Record the new active machine in GlobalUserPrefs so the next
     // launch boots it by default. SaveGlobalPrefs flushes the change
-    // to UserPrefs.json on disk.
-    if (m_shell.m_settings->GetPrefs().lastSelectedMachine != machineNameNarrow)
+    // to UserPrefs.json on disk. A temporary machine's name was never
+    // written there, so the machine after it is always saved.
+    if (wasTemporary || m_shell.m_settings->GetPrefs().lastSelectedMachine != machineNameNarrow)
     {
         m_shell.m_settings->GetPrefs().lastSelectedMachine = machineNameNarrow;
         m_shell.m_settings->SaveGlobalPrefs();

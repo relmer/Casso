@@ -2091,6 +2091,7 @@
     <ClCompile Include="Devices\Network\W5100.cpp" />
     <ClCompile Include="Config\LaunchPlacement.cpp" />
     <ClCompile Include="Config\TemporaryMachine.cpp" />
+    <ClCompile Include="Config\TemporaryPrefs.cpp" />
     <ClCompile Include="Config\TemporaryLaunchCheck.cpp" />
     <ClCompile Include="Config\MachinePickerModel.cpp" />
     <ClCompile Include="Config\MacAddress.cpp" />
@@ -4011,6 +4012,7 @@
     <ClInclude Include="Devices\Network\IW5100Backend.h" />
     <ClInclude Include="Config\LaunchPlacement.h" />
     <ClInclude Include="Config\TemporaryMachine.h" />
+    <ClInclude Include="Config\TemporaryPrefs.h" />
     <ClInclude Include="Config\TemporaryLaunchCheck.h" />
     <ClInclude Include="Config\MachinePickerModel.h" />
     <ClInclude Include="Config\MacAddress.h" />
