@@ -257,14 +257,15 @@ public:
     //  config's boot slot does. A power cycle cancels it.
     void  StartFromSlotOnce (int slot) { m_runner.SetBootSlot (slot); }
 
-    //  Runs the machine until no Disk II drive is partway through a write,
+    //  Runs the machine until no floppy drive is partway through a write,
     //  before the disks are saved for the last time. A program can put a drive
     //  in write mode for good, so there is a limit. False when the limit came
     //  first, or behind live, where the machine doesn't run.
     bool  FinishDiskWrites();
 
 private:
-    //  Two turns of a disk. A whole track is written in a little over one.
+    //  Two turns of a 5.25-inch disk, which is the slower one. A whole track is
+    //  written in a little over one.
     static constexpr uint64_t  kMostWriteCycles = 420'000;
 
     bool  IsAnyDriveWriting() const;

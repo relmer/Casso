@@ -7,6 +7,7 @@
 #include "Devices/IAciaEndpoint.h"
 #include "Devices/Disk/Store/DiskFlusher.h"
 #include "Devices/Disk/Store/DiskBayTable.h"
+#include "Devices/Floppy35/Sony35Drive.h"
 #include "Machines/Apple2/Apple2c/Apple2cRomBank.h"
 #include "Machines/Apple2/Apple2e/Apple2eKeyboard.h"
 #include "Machines/Apple2/Apple2e/Apple2eMmu.h"
@@ -877,6 +878,11 @@ bool MachineHost::IsAnyDriveWriting() const
         {
             isWriting = isWriting || controller->IsWriting (drive);
         }
+    }
+
+    for (const Sony35Drive * drive : m_parts.refs.floppy35Drives)
+    {
+        isWriting = isWriting || drive->IsWriting();
     }
 
     return isWriting;

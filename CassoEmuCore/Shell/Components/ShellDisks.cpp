@@ -2599,7 +2599,7 @@ void ShellDisks::InsertFloppy35 (int slot, int drive, const std::string & path)
     }
     else
     {
-        hr = m_diskManager->MountFloppy (FloppyMedium::ThreePointFiveInch, slot, drive, path);
+        hr = m_diskManager->InsertFloppy35 (slot, drive, path);
     }
 
     IGNORE_RETURN_VALUE (hr, S_OK);
@@ -2628,7 +2628,7 @@ void ShellDisks::EjectFloppy35 (int slot, int drive)
     }
 
     //  A failure is reported through the image listener.
-    hr = m_shell.m_machine.GetStorage().EjectFloppy35 (slot, drive);
+    hr = m_diskManager->EjectFloppy35 (slot, drive);
 
     if (SUCCEEDED (hr))
     {

@@ -889,6 +889,42 @@ void DiskManager::EjectDisk (int slot, int drive)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  InsertFloppy35
+//
+//  The insert ejects the disk in the drive.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT DiskManager::InsertFloppy35 (int slot, int drive, const std::string & path)
+{
+    FinishGuestWrite();
+
+    return MountFloppy (FloppyMedium::ThreePointFiveInch, slot, drive, path);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  EjectFloppy35
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT DiskManager::EjectFloppy35 (int slot, int drive)
+{
+    FinishGuestWrite();
+
+    return m_machine.GetStorage().EjectFloppy35 (slot, drive);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  RestoreDoor
 //
 //  Publishes DoorRestore for a drive whose disk is in its bay. A drive with no

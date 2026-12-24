@@ -123,6 +123,10 @@ public:
 
     void     EjectDisk              (int slot, int drive);
 
+    //  An insert or eject command for a 3.5-inch drive.
+    HRESULT  InsertFloppy35         (int slot, int drive, const std::string & path);
+    HRESULT  EjectFloppy35          (int slot, int drive);
+
     //  After a declined insert or eject, the window closes the door it opened
     //  when the disk is in the drive.
     void     RestoreDoor            (int slot, int drive);
