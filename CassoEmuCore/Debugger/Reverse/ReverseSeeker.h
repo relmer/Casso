@@ -67,6 +67,10 @@ public:
 
     void     BecomeLive();
 
+    //  To the end of history. When it can't be replayed up to there, it is cut
+    //  at the last keyframe that loads, and the machine is live there.
+    HRESULT  GoLive          (ReverseResult & result);
+
     //  To the end of history, without cutting it. When it can't be replayed
     //  up to there, this fails, and the machine is back where it was.
     HRESULT  MoveToLive();
@@ -96,6 +100,7 @@ private:
     HRESULT  Seek              (const ReplayTarget & target, bool isByCycle, IReverseStopTest * stopTest, ReplayReport & report, ReverseResult & result);
     HRESULT  RestoreAtOrBefore (uint64_t position, uint64_t cycle, bool isByCycle, Stretch & outStretch);
     HRESULT  ReplayTo          (uint64_t position);
+    HRESULT  CutAfter          (size_t good, const std::string & divergence, ReverseResult & result);
     bool     TryFindStretch    (uint64_t position, Stretch & outStretch) const;
     void     MarkReplaying     ();
 

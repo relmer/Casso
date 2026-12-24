@@ -82,6 +82,40 @@ public:
     }
 
 
+    //  What the declined load's message suggests.
+    TEST_METHOD (AStateLoadsAfterGoLive)
+    {
+        for (Drive kind : { Drive::Floppy525, Drive::HardDisk, Drive::Floppy35, Drive::Woz35 })
+        {
+            Rig                rig    (kind);
+            std::vector<Byte>  state  = rig.BuildState();
+            MachineStateError  error;
+            HRESULT            hr     = S_OK;
+
+
+
+            (void) WriteTwiceAndGoBack (rig, true);
+
+            hr = rig.Load (state, error);
+            Assert::IsTrue   (FAILED (hr), L"the load is declined");
+
+            rig.GetHistory().RunCommand (ReverseCommand::GoLive, 0);
+            Assert::IsFalse  (rig.GetHistory().IsBehindLive(), L"live, at the last keyframe that loads");
+            Assert::AreEqual (kLaterMark, rig.ReadFile (rig.GetPath (0)), L"the file after Go live");
+
+            AssertSucceeded  (rig.Load (state, error), TextEncoding::Utf8ToWide (error.detail).c_str());
+            Assert::AreEqual (kLaterMark, rig.ReadFile (rig.GetPath (0)), L"the file after the load");
+        }
+    }
+
+
+    //  The commands the menus post, after a yes to the question about the
+    //  history, where it can all be replayed.
+    TEST_METHOD (TheMenusStateLoadBehindLiveKeepsTheNewestWrite)     { CheckMenuCommand (IDM_FILE_LOAD_STATE,    "C:\\States\\Saved.cassostate"); }
+    TEST_METHOD (TheMenusMachineSwitchBehindLiveKeepsTheNewestWrite) { CheckMenuCommand (IDM_FILE_OPEN,          "Apple2c");                        }
+    TEST_METHOD (TheMenusPowerCycleBehindLiveKeepsTheNewestWrite)    { CheckMenuCommand (IDM_MACHINE_POWERCYCLE, RigShell::kDiscardHistoryPayload); }
+
+
     //  The write is in the file before the machine goes back, so it isn't
     //  lost when the machine can't return to it.
     TEST_METHOD (AWriteNotFlushedYetIsInTheFileBeforeTheMachineGoesBack)
@@ -321,6 +355,44 @@ private:
         Assert::AreEqual (kFirstMark,  rig.ReadDisk());
         Assert::AreEqual (kLaterMark,  rig.ReadFile (rig.GetPath (0)));
         Assert::AreEqual ((size_t) 0,  GetNewFiles (rig).size());
+    }
+
+
+    static void CheckMenuCommand (WORD id, const std::string & payload)
+    {
+        for (Drive kind : { Drive::Floppy525, Drive::HardDisk, Drive::Floppy35, Drive::Woz35 })
+        {
+            for (bool isFlushed : { true, false })
+            {
+                Rig       rig    (kind);
+                uint64_t  before = 0;
+
+
+
+                rig.shell->state = rig.BuildState();
+
+                rig.Run();
+                before = rig.GetPosition();
+                rig.Run();
+
+                rig.Write (kLaterMark, isFlushed);
+                rig.Run   (1);
+                rig.Seek  (before);
+                Assert::AreEqual (kFirstMark, rig.ReadDisk());
+
+                rig.Dispatch (id, payload);
+                Assert::IsFalse  (rig.GetHistory().IsBehindLive());
+
+                if (id != IDM_MACHINE_POWERCYCLE)
+                {
+                    AssertSucceeded (rig.shell->hrCommand, L"the command");
+                }
+
+                rig.Flush();
+                Assert::AreEqual (kLaterMark, rig.ReadFile (rig.GetPath (0)), L"the file has the later write");
+                Assert::AreEqual ((size_t) 0, GetNewFiles (rig).size());
+            }
+        }
     }
 
 

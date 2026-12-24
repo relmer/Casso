@@ -4653,7 +4653,9 @@ either again.
   as in FR-450. A 5.25-inch disk that differs MUST go to a new file beside it,
   with an infobar. The earlier file MUST NOT be written. A disk that has its
   file's contents MUST stay on the file. A disk with later writes that were in
-  no file MUST be reported in a notice.
+  no file MUST be reported in a notice. Go live MUST work when a point in
+  history can't be loaded: the machine becomes live at the last point that can,
+  under the same rules.
 
 ### Key Entities
 

@@ -102,6 +102,31 @@ namespace RewoundShellRig
     {
         using EmulatorShell::HasPendingCommandsForTest;
         using EmulatorShell::RequestExitForTest;
+
+        //  For the menu's load command, in place of a state file.
+        std::vector<Byte>  state;
+        HRESULT            hrCommand = E_PENDING;
+
+
+
+        void LoadMachineState (const std::filesystem::path &) override
+        {
+            MachineStateError               error;
+            std::vector<MachineCardChange>  changes;
+
+
+
+            hrCommand = LoadMachineStateBytes (state, error, changes);
+        }
+
+
+        //  The saves a switch makes before it replaces the machine. The rest
+        //  reads the machine's config from a file.
+        HRESULT SwitchMachine (const std::wstring &) override
+        {
+            hrCommand = SaveBeforeSwitch (true);
+            return hrCommand;
+        }
     };
 
 

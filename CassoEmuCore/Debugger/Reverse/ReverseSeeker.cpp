@@ -292,6 +292,42 @@ Error:
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  ReverseSeeker::GoLive
+//
+//  A keyframe that doesn't load fails the seek every time, so the history is
+//  cut at the last one that does.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT ReverseSeeker::GoLive (ReverseResult & result)
+{
+    HRESULT  hr    = S_OK;
+    size_t   count = 0;
+
+
+
+    hr = SeekToPosition (GetLiveEndPosition(), result);
+
+    count = m_span.IsInHistory() ? m_keyframes.GetArena().GetCount() : 0;
+
+    while (FAILED (hr) && count > 0)
+    {
+        count--;
+        hr = CutAfter (count, std::string(), result);
+    }
+
+    CHR (hr);
+
+Error:
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  ReverseSeeker::MoveToLive
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -430,25 +466,50 @@ HRESULT ReverseSeeker::HandleDivergence (
     const ReplayReport  & report,
     ReverseResult       & result)
 {
-    HRESULT       hr         = S_OK;
-    HRESULT       hrFlush    = S_OK;
-    bool          hasGood    = report.divergedKeyframe > 0;
-    bool          isAnyMoved = false;
-    size_t        good       = 0;
-    KeyframeInfo  info;
+    HRESULT  hr      = S_OK;
+    bool     hasGood = report.divergedKeyframe > 0;
 
 
 
     CBRAEx (hasGood, E_UNEXPECTED);
 
-    m_lastDivergence = report.divergence;
-    m_cutCount++;
+    hr = CutAfter (report.divergedKeyframe - 1, report.divergence, result);
+    CHR (hr);
 
-    good = report.divergedKeyframe - 1;
-    info = m_keyframes.GetArena().GetInfo (good);
+Error:
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ReverseSeeker::CutAfter
+//
+//  Restores a keyframe and drops the history after it. The machine is live
+//  there.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT ReverseSeeker::CutAfter (
+    size_t               good,
+    const std::string  & divergence,
+    ReverseResult      & result)
+{
+    HRESULT       hr         = S_OK;
+    HRESULT       hrFlush    = S_OK;
+    bool          isAnyMoved = false;
+    KeyframeInfo  info       = m_keyframes.GetArena().GetInfo (good);
+
+
 
     hr = m_replayer.RestoreKeyframe (good);
     CHR (hr);
+
+    m_lastDivergence = divergence;
+    m_cutCount++;
 
     hr = m_keyframes.DropAfterPosition (info.position);
     CHR (hr);

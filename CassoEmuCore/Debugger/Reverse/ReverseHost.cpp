@@ -296,7 +296,7 @@ HRESULT ReverseHost::Move (
             break;
 
         case ReverseCommand::GoLive:
-            hr = m_controller.GetSeeker().SeekToPosition (m_controller.GetSeeker().GetLiveEndPosition(), result);
+            hr = m_controller.GetSeeker().GoLive (result);
             break;
 
         case ReverseCommand::SeekBack:
