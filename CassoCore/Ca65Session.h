@@ -47,6 +47,7 @@ private:
     void  DefineConstants ();
 
     std::vector<std::string>  GetSourceFiles () const;
+
     void  ApplySettings   ();
     void  DefineConstant  (const std::string & name, int32_t value, bool isBuiltIn);
 
