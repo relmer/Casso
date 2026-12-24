@@ -1118,6 +1118,8 @@ namespace SavedChangeHistoryTests
                 rig.Run    (kFramesAfter);
                 Assert::AreEqual (kWriteMark, rig.ReadDisk());
 
+                //  The seek flushes the track before it stores the live end.
+                rig.shell->GetMachine().GetStorage().FlushBeforeHistory();
                 session.end    = rig.GetPosition();
                 session.endSum = rig.GetChecksum();
 

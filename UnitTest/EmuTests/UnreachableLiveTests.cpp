@@ -1,6 +1,8 @@
 #include "Pch.h"
 
+#include "Core/IWorkQueue.h"
 #include "Core/TextEncoding.h"
+#include "Debugger/Reverse/KeyframePackQueue.h"
 #include "Debugger/Reverse/ReverseSeeker.h"
 #include "Devices/Disk/ChangePrompt.h"
 #include "EmuTests/RewoundShellRig.h"
@@ -8,6 +10,57 @@
 
 using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 using namespace RewoundShellRig;
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  LatePackQueue
+//
+//  Packs each keyframe only once something waits for it, as when the thread
+//  pool is behind. With isFailing, the packing fails, as when memory runs out.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+struct LatePackQueue : public IWorkQueue
+{
+    struct Item
+    {
+        WorkFunction  function = nullptr;
+        void        * context  = nullptr;
+    };
+
+    std::vector<Item>  items;
+    size_t             failures  = 0;
+    bool               isFailing = false;
+
+
+
+    HRESULT Submit (WorkFunction function, void * context) override
+    {
+        items.push_back (Item { function, context });
+        return S_OK;
+    }
+
+
+    void WaitAll() override
+    {
+        for (const Item & item : items)
+        {
+            item.function (item.context);
+
+            if (isFailing)
+            {
+                static_cast<KeyframePackQueue::Job *> (item.context)->hr = E_OUTOFMEMORY;
+                failures++;
+            }
+        }
+
+        items.clear();
+    }
+};
 
 
 
@@ -67,6 +120,12 @@ public:
     TEST_METHOD (ASkipToLiveMatchesGoLiveWithAHardDisk)    { CheckSkipToLive (Drive::HardDisk);  }
     TEST_METHOD (ASkipToLiveMatchesGoLiveWithA35InchDisk)  { CheckSkipToLive (Drive::Floppy35);  }
     TEST_METHOD (ASkipToLiveMatchesGoLiveWithAWozDisk)     { CheckSkipToLive (Drive::Woz35);     }
+
+
+    TEST_METHOD (RunningToLiveHasA525InchDisksLostWrite)      { CheckLostKeyframe (Drive::Floppy525); }
+    TEST_METHOD (RunningToLiveHasAHardDisksLostWrite)         { CheckLostKeyframe (Drive::HardDisk);  }
+    TEST_METHOD (RunningToLiveHasA35InchDisksLostWrite)       { CheckLostKeyframe (Drive::Floppy35);  }
+    TEST_METHOD (RunningToLiveHasAWozDisksLostWrite)          { CheckLostKeyframe (Drive::Woz35);     }
 
 
     TEST_METHOD (AStateLoadsAfterAReturnToLiveCutsTheHistory)
@@ -251,6 +310,49 @@ public:
 
 
 private:
+
+    //  The disk changes, and the keyframe of that change can't be packed. A
+    //  replay from before it runs up to live without the change. The disk has
+    //  the change once the machine is live, and the file is not overwritten.
+    static void CheckLostKeyframe (Drive kind)
+    {
+        LatePackQueue  queue;
+        Rig            rig    (kind);
+        uint64_t       before = 0;
+        uint64_t       live   = 0;
+        HRESULT        hr     = S_OK;
+
+
+
+        rig.Run();
+        before = rig.GetPosition();
+        rig.Run();
+        rig.Write (kWrittenMark);
+        rig.Run();
+
+        rig.GetKeyframes().SetWorkQueue (&queue);
+        queue.isFailing = true;
+        rig.Write (kLaterMark);
+        rig.shell->GetMachine().GetRunner().StepOne();
+        hr = rig.GetKeyframes().WaitForPending();
+        queue.isFailing = false;
+        Assert::AreEqual (E_OUTOFMEMORY, hr, L"the write's keyframe wasn't packed");
+
+        rig.Run   (1);
+        live = rig.GetPosition();
+        rig.Seek  (before);
+        rig.Run   (4 * kFrames);
+
+        Assert::IsFalse  (rig.GetHistory().IsBehindLive());
+        Assert::IsTrue   (rig.GetPosition() >= live);
+        Assert::AreEqual (kLaterMark, rig.ReadDisk(), L"the disk at live");
+
+        rig.Flush();
+        Assert::AreEqual (kLaterMark, rig.ReadFile (rig.GetPath (0)), L"the file after a flush");
+        Assert::AreEqual ((size_t) 0, rig.GetHistory().GetReverseHost()->GetController().GetSeeker().GetCutCount());
+        Assert::AreEqual ((size_t) 0, GetNewFiles (rig).size());
+    }
+
 
     static void CheckBranchesAfterACut (bool isLoadBroken, ReverseCommand command)
     {

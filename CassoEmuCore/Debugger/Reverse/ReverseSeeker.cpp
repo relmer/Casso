@@ -647,11 +647,16 @@ Error:
 //  and the disk files are not touched, as in any replay. The stretch is
 //  looked up only when the machine leaves the one it was in.
 //
+//  At the live end, a replay that doesn't match the live end's keyframe loads
+//  that keyframe, as Go live does. The replay's disks may have older contents
+//  than their files, and a flush would write them over the files.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 HRESULT ReverseSeeker::ReplayHere (bool isStarting)
 {
     HRESULT        hr       = S_OK;
+    HRESULT        hrLoad   = S_OK;
     uint64_t       position = m_machine.GetRunner().GetPosition();
     bool           isFound  = false;
     Stretch        stretch;
@@ -664,6 +669,21 @@ HRESULT ReverseSeeker::ReplayHere (bool isStarting)
     {
         hr = m_replayer.PrepareStepHere (report, false);
         CHR (hr);
+
+        if (report.isDiverged)
+        {
+            hrLoad = m_replayer.RestoreKeyframe (report.divergedKeyframe);
+
+            if (FAILED (hrLoad))
+            {
+                hr = HandleDivergence (report, cut);
+                CHR (hr);
+                BAIL_OUT_IF (true, S_OK);
+            }
+
+            hr = m_replayer.PrepareStepHere (report, false);
+            CHR (hr);
+        }
 
         BecomeLive();
         BAIL_OUT_IF (true, S_OK);
