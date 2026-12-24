@@ -341,11 +341,14 @@ HRESULT EmulatorShell::LoadMachineStateBytes (
 
     CHR (hr);
 
-    //  The load goes ahead, so the history after this point is a branch.
+    //  The load goes ahead, so the history after this point is a branch. The
+    //  disks in the drives here are replaced, so their files, which have newer
+    //  contents, aren't written.
     isForked = !isOtherMachine && m_history->IsBehindLive();
 
     if (isForked)
     {
+        m_machine.GetStorage().SetReplacingImages (contents.hasImages);
         m_debugger->DivergeHistory();
     }
 
@@ -367,6 +370,13 @@ HRESULT EmulatorShell::LoadMachineStateBytes (
     CHR (hr);
 
 Error:
+    //  After a load that failed, the disks from before it are in the drives.
+    if (isForked)
+    {
+        m_machine.GetStorage().SetReplacingImages (false);
+        m_machine.GetStorage().ReturnImagesToFiles();
+    }
+
     if (isSwitched)
     {
         QueueImageNotices();

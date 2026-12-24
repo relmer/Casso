@@ -1025,7 +1025,7 @@ void MachineStorage::ReturnImagesToFiles()
 
 
 
-        if (media.IsInMemoryCopy() && !media.IsUnsaved())
+        if (media.IsInMemoryCopy() && !media.IsUnsaved() && !m_isReplacingImages)
         {
             hr = media.ReturnToFile (GetBlockMediaFileIo());
 
@@ -1085,6 +1085,11 @@ void MachineStorage::VisitFloppies35 (const std::function<void (Sony35Drive & dr
 void MachineStorage::ReturnFloppies35ToFiles()
 {
     VisitFloppies35 ([] (Sony35Drive & drive, int, int) { drive.ReleaseReplacedFiles(); });
+
+    if (m_isReplacingImages)
+    {
+        return;
+    }
 
     VisitFloppies35 ([this] (Sony35Drive & drive, int slot, int index)
     {

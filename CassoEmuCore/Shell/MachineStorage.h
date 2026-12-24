@@ -155,6 +155,11 @@ public:
     //  disk, and the image listener for each 3.5-inch disk whose file changed
     //  or didn't open. Runs on the CPU thread.
     void     ReturnImagesToFiles       ();
+
+    //  A state load is replacing the disks in the drives, so
+    //  ReturnImagesToFiles only releases the files of the disks in history.
+    void     SetReplacingImages        (bool isReplacing) { m_isReplacingImages = isReplacing; }
+
     void     SetHardDiskReturnListener (HardDiskReturnListener listener) { m_hardDiskReturnListener = std::move (listener); }
 
     //  Called for a disk whose file another program changed or removed, once
@@ -337,4 +342,7 @@ private:
     std::shared_ptr<HostFileVersions>   m_floppy35Versions;
     std::vector<Disk2Roms>              m_disk2Roms;
     std::vector<DiskBootRoms>           m_bootRoms;
+
+    //  Set while a state load replaces the disks in the drives.
+    bool                                m_isReplacingImages = false;
 };

@@ -348,6 +348,36 @@ namespace RewoundDiskFileTests
         }
 
 
+        //  Another disk is in the drive at live, and the disk with the writes is
+        //  in it where the state is loaded.
+        static void AssertALoadBeforeASwapLeavesTheFileAlone (Drive kind)
+        {
+            for (bool hasHistory : { false, true })
+            {
+                Rig                rig     (kind, kOldMark);
+                Session            session;
+                std::vector<Byte>  state;
+
+
+
+                rig.SetFile (GetOtherPath (kind), kNewMark);
+                rig.Run     (1);
+                state = BuildState (rig, hasHistory);
+
+                WriteTwice (rig, true, session);
+                rig.Insert (GetOtherPath (kind));
+                rig.Run    (kFrames);
+                Rewind     (rig, session);
+
+                LoadAsACommand (rig, state);
+
+                Assert::AreEqual (kOldMark,     rig.ReadDisk());
+                Assert::AreEqual (kSecondWrite, rig.ReadFile (rig.GetPath()),           hasHistory ? L"with history" : L"without history");
+                Assert::AreEqual (kNewMark,     rig.ReadFile (GetOtherPath (rig.kind)), L"the other disk");
+            }
+        }
+
+
         //  A disk inserted and then written. The machine moves back to between
         //  the two, then to before the insert, and goes on from there, so the
         //  disk isn't in the drive.
@@ -548,6 +578,24 @@ namespace RewoundDiskFileTests
         TEST_METHOD (ALoadOfTheLiveStateHasTheWozDisk)
         {
             AssertALoadOfTheLiveStateHasTheWrite (Drive::Woz35);
+        }
+
+
+        TEST_METHOD (ALoadBeforeASwapLeavesAHardDisksFileAlone)
+        {
+            AssertALoadBeforeASwapLeavesTheFileAlone (Drive::HardDisk);
+        }
+
+
+        TEST_METHOD (ALoadBeforeASwapLeavesA35InchDisksFileAlone)
+        {
+            AssertALoadBeforeASwapLeavesTheFileAlone (Drive::Floppy35);
+        }
+
+
+        TEST_METHOD (ALoadBeforeASwapLeavesAWozDisksFileAlone)
+        {
+            AssertALoadBeforeASwapLeavesTheFileAlone (Drive::Woz35);
         }
 
 
