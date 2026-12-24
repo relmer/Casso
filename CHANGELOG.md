@@ -164,6 +164,8 @@ Entries before versioning was introduced use dates only.
   turns fast.
 - Fix raw writes that skipped a quarter or half track with different data from
   the tracks beside it.
+- Fix raw writes that wrote one half track three times, which could damage it
+  and the half track beside it.
 - Warn after a raw write when tracks are a quarter or a half track apart, which
   is too close for a normal drive to write.
 - Switch to the tab already open on a folder or disk image when a command

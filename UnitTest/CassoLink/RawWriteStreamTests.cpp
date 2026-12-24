@@ -1,6 +1,7 @@
 #include "Pch.h"
 
 #include "../EhmTestHelper.h"
+#include "CassoLink/Session/RawWriteSpacing.h"
 #include "CassoLink/Session/RawWriteStream.h"
 #include "Core/TextEncoding.h"
 #include "Devices/Disk/DiskImage.h"
@@ -1402,6 +1403,87 @@ public:
         Assert::AreEqual ((size_t) 0, tracks.size());
         Assert::AreEqual ((size_t) 1, skipped.size());
         Assert::AreEqual (13, skipped[0].position);
+    }
+
+
+    //  A stream at several quarter positions in a row is written at one of
+    //  them: a whole track when it has one, and otherwise the half track. The
+    //  positions are of streams with different data, each at the ones listed.
+    TEST_METHOD (GetImageTracks_WritesAStreamAtSeveralPositionsOnce)
+    {
+        struct Case
+        {
+            std::vector<std::vector<int>>  streams;
+            std::vector<int>               written;
+        };
+
+        static const Case  s_kCases[] =
+        {
+            { { { 1, 2, 3 } },                { 2 }    },
+            { { { 1, 2 } },                   { 2 }    },
+            { { { 2, 3 } },                   { 2 }    },
+            { { { 1 } },                      { 1 }    },
+            { { { 3 } },                      { 3 }    },
+            { { { 2 }, { 3 } },               { 2, 3 } },
+            { { { 3, 4, 5 } },                { 4 }    },
+            { { { 0, 1, 2 } },                { 0 }    },
+            { { { 2, 3, 4 } },                { 4 }    },
+            { { { 3, 4, 5, 6 } },             { 4 }    },
+            { { { 1, 2, 3, 4 } },             { 4 }    },
+            { { { 1, 2, 3 }, { 5, 6, 7 } },   { 2, 6 } },
+        };
+
+        for (const Case & each : s_kCases)
+        {
+            std::vector<WozSyntheticTrack>       source;
+            std::vector<RawWriteTrack>           tracks;
+            std::vector<RawWriteSkip>            skipped;
+            std::vector<RawWriteSpacing::Range>  close;
+            std::vector<int>                     written;
+            int                                  tooLong = 0;
+            HRESULT                              hr      = S_OK;
+
+            for (const std::vector<int> & positions : each.streams)
+            {
+                source.push_back (MakeWozTrack ((uint32_t) source.size() + 1, false));
+                source.back().quarterTracks = positions;
+            }
+
+            hr = RawWriteStream::GetImageTracks (MakeWoz (source), tracks, skipped, tooLong);
+            Assert::IsTrue (SUCCEEDED (hr));
+
+            std::ranges::transform (tracks, std::back_inserter (written), &RawWriteTrack::position);
+            Assert::IsTrue (each.written == written);
+            Assert::IsTrue (skipped.empty());
+
+            //  Two streams at 0.25 to 0.75 and 1.25 to 1.75 are a full track apart.
+            RawWriteSpacing::Find (tracks, close);
+            Assert::AreEqual (each.written == std::vector<int> { 2, 3 }, !close.empty());
+        }
+    }
+
+
+    //  The tracks of an image can be separate copies of the same bits.
+    TEST_METHOD (GetImageTracks_WritesTwoCopiesOfAStreamOnce)
+    {
+        std::vector<WozSyntheticTrack>  source  = { MakeWozTrack (1, false), MakeWozTrack (1, false), MakeWozTrack (1, true) };
+        std::vector<RawWriteTrack>      tracks;
+        std::vector<RawWriteSkip>       skipped;
+        int                             tooLong = 0;
+        HRESULT                         hr      = S_OK;
+
+
+
+        source[0].quarterTracks = { 5 };
+        source[1].quarterTracks = { 6 };
+        source[2].quarterTracks = { 9 };
+
+        hr = RawWriteStream::GetImageTracks (MakeWoz (source), tracks, skipped, tooLong);
+
+        Assert::IsTrue   (SUCCEEDED (hr));
+        Assert::AreEqual ((size_t) 2, tracks.size());
+        Assert::AreEqual (6, tracks[0].position);
+        Assert::AreEqual (9, tracks[1].position);
     }
 
 

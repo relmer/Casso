@@ -119,7 +119,9 @@ public:
     //  with data, and each half or quarter position whose data differs from
     //  the whole tracks on either side and isn't them read off center
     //  (DropOffCenterReads), with outSkipped the positions left out: those
-    //  and any whose track has no bits (TryFromSlot).
+    //  and any whose track has no bits (TryFromSlot). A stream at several
+    //  positions in a row is written once: at a whole track when it has one,
+    //  and otherwise at the half track, the middle of three positions.
     //  Positions less than a full track apart with arcs of data (RawWriteArcs)
     //  are one entry with a plan, after the erases of their positions.
     //  ERROR_INVALID_DATA for a file that doesn't load, with outTooLong the
@@ -155,6 +157,10 @@ public:
     //  dropped, other than those erased. `planned` has the tracks written as
     //  a plan's arcs, which the quarter positions beside them are compared with.
     static void     DropOffCenterReads (std::vector<RawWriteTrack> & ioTracks, std::vector<RawWriteSkip> & outSkipped, std::span<const RawWriteTrack> planned = {});
+
+    //  Drops each odd quarter position with the same stream as the half track
+    //  beside it.
+    static void     DropHalfTrackCopies (std::vector<RawWriteTrack> & ioTracks);
 
     //  A track for the activity log: its bits, the most that fit the drive's
     //  turn, and the sync bytes and weak bits added or dropped to fit. The

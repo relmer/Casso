@@ -1290,7 +1290,8 @@ HRESULT RawWriteStream::ListImageTracks (std::span<const Byte> fileBytes, DiskIm
             std::erase_if (outTracks, [&plan] (const RawWriteTrack & track) { return IsInPlan (plan, track.position); });
         }
 
-        DropOffCenterReads (outTracks, outSkipped, planned);
+        DropOffCenterReads  (outTracks, outSkipped, planned);
+        DropHalfTrackCopies (outTracks);
 
         outSkipped.insert (outSkipped.end(), empty.begin(), empty.end());
         std::ranges::sort (outSkipped, {}, &RawWriteSkip::position);
@@ -1517,6 +1518,47 @@ void RawWriteStream::DropOffCenterReads (std::vector<RawWriteTrack> & ioTracks, 
     }
 
     ioTracks = std::move (kept);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  RawWriteStream::DropHalfTrackCopies
+//
+//  A half track that a drive reads from three positions, 0.25, 0.5 and 0.75,
+//  is at all three in the image. A write at 0.5 is read at 0.25 and 0.75 too.
+//  Written at all three, only the last write survives, a quarter track off
+//  center and a half track from the next track's first write, at 1.25.
+//
+//  A stream at a whole track isn't in the list at the positions beside it
+//  (ListImageTracks). Two or three positions in a row with no whole track
+//  always include the half track.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void RawWriteStream::DropHalfTrackCopies (std::vector<RawWriteTrack> & ioTracks)
+{
+    int            perTrack = DiskImage::kQuarterTracksPerWholeTrack;
+    int            half     = perTrack / 2;
+    std::set<int>  copies;
+
+
+
+    for (const RawWriteTrack & track : ioTracks)
+    {
+        int   middle  = track.position - track.position % perTrack + half;
+        auto  halfway = std::ranges::find (ioTracks, middle, &RawWriteTrack::position);
+
+        if (track.position % 2 != 0 && halfway != ioTracks.end() && track.stream.values == halfway->stream.values && track.stream.zeros == halfway->stream.zeros)
+        {
+            copies.insert (track.position);
+        }
+    }
+
+    std::erase_if (ioTracks, [&copies] (const RawWriteTrack & track) { return copies.contains (track.position); });
 }
 
 
