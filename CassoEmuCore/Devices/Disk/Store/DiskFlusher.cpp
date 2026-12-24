@@ -1119,6 +1119,13 @@ BayStep DiskFlusher::DecideSave (Entry & entry, FlushMoment moment)
     {
         entry.image->CommitPendingWrite();
 
+        //  Going back marks each track it loads as dirty.
+        if (m_isBehindLive)
+        {
+            entry.image->ClearDirtyIfSaved();
+        }
+
+
         step = BayPolicy::Decide (MakeSave (entry, moment));
 
         if (step == BayStep::DropWrites)
@@ -1270,7 +1277,7 @@ void DiskFlusher::StartSave (Entry & entry, FlushMoment moment, SaveDone done)
     }
     else if (BayPolicy::Decide (job->situation) == BayStep::Fail)
     {
-        FailInPlaceSave (entry, job, job->situation.isFileNewer ? STG_E_NOTCURRENT : E_ACCESSDENIED);
+        FailInPlaceSave (entry, job, IsNewer (job->situation) ? STG_E_NOTCURRENT : E_ACCESSDENIED);
     }
     else
     {
@@ -1640,7 +1647,7 @@ void DiskFlusher::FinishPreserve (const shared_ptr<SaveJob> & job, const string 
     saved = (BayPolicy::IsLeaving (job->moment) && !job->hasEarlierCopy) ? OnlyInMemoryText::FormatSaved (original, triedPath)
                                                               : DiskStoreMessages::FormatCopySavedMessage (job->drive, triedPath);
 
-    if (entry != nullptr && FAILED (hrKeep) && (situation.isFileReadOnly || situation.isFileNewer))
+    if (entry != nullptr && FAILED (hrKeep) && (situation.isFileReadOnly || IsNewer (situation)))
     {
         outcome.saveError = hrKeep;
         ReportSaveFailure (*entry, situation, outcome);
@@ -1749,7 +1756,7 @@ void DiskFlusher::FinishPreserve (const shared_ptr<SaveJob> & job, const string 
 
 void DiskFlusher::ReportPreservedCopy (const SaveJob & job, const string & original, const string & copy, MemoryOnly memory, FlushOutcome & outcome)
 {
-    if (job.situation.isFileNewer && memory != MemoryOnly::FileLost)
+    if (IsNewer (job.situation) && memory != MemoryOnly::FileLost)
     {
         AddMovedCopy (MovedCopy { job.slot, job.drive, original, copy, job.imageId, false, MemoryOnly::No, true });
     }

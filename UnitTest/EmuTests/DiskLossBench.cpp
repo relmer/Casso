@@ -28,7 +28,8 @@ using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 ////////////////////////////////////////////////////////////////////////////////
 
 DiskLossBench::DiskLossBench (BenchDisk disk, bool isThreaded) :
-    m_disk (disk)
+    m_history (rig.store, SharedImageRig::kSlot, SharedImageRig::kDrive),
+    m_disk    (disk)
 {
     HRESULT  hr = S_OK;
 
@@ -61,6 +62,16 @@ DiskLossBench::DiskLossBench (BenchDisk disk, bool isThreaded) :
         return slot == SharedImageRig::kSlot && bayDrive == SharedImageRig::kDrive && drive.IsWriting();
     });
 
+    //  A disk that goes in or out behind live ends the history after it, as in
+    //  ReverseController::OnMediaChanged.
+    rig.store.SetMediaChangeListener ([this] ()
+    {
+        if (m_history.IsBehind())
+        {
+            m_history.GoOn();
+        }
+    });
+
     if (isThreaded)
     {
         m_queue = std::make_unique<ThreadedDiskIoQueue>();
@@ -88,6 +99,9 @@ DiskLossBench::~DiskLossBench()
         WaitForFileWork();
         rig.store.SetIoQueue (nullptr);
     }
+
+    rig.store.SetMediaChangeListener (nullptr);
+    rig.store.SetPositionSource      (nullptr);
 
     drive.SetDiskImage (nullptr);
     SetNotifyFunction  (nullptr);
@@ -278,6 +292,10 @@ void DiskLossBench::Do (BenchStep step)
     {
         DoMachineStep (step);
     }
+    else if (step <= BenchStep::PruneHistory)
+    {
+        DoHistoryStep (step);
+    }
     else
     {
         DoAnswer (step);
@@ -354,6 +372,12 @@ void DiskLossBench::DoOutsideStep (BenchStep step)
             m_outside                = MakeDisk (m_disk, kOutsideFill);
             rig.files[rig.imagePath] = m_outside;
             rig.Stamp (rig.imagePath);
+
+            for (GuestWrite & write : m_writes)
+            {
+                write.isInFile = false;
+            }
+
             break;
 
         case BenchStep::DeleteFile:
@@ -500,6 +524,14 @@ void DiskLossBench::DoMachineStep (BenchStep step)
             rig.store.SetUserWriteProtect (SharedImageRig::kSlot, SharedImageRig::kDrive, true, [] (HRESULT) {});
             break;
 
+        case BenchStep::SaveNow:
+            hr = rig.store.GetFlusher().Flush (SharedImageRig::kSlot, SharedImageRig::kDrive);
+            break;
+
+        case BenchStep::Commit:
+            hr = rig.store.CommitHeldWrites();
+            break;
+
         case BenchStep::ShutDown:
             hr = rig.store.GetFlusher().FlushAllForShutdown();
             break;
@@ -509,6 +541,100 @@ void DiskLossBench::DoMachineStep (BenchStep step)
     }
 
     IGNORE_RETURN_VALUE (hr, S_OK);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DiskLossBench::DoHistoryStep
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DiskLossBench::DoHistoryStep (BenchStep step)
+{
+    switch (step)
+    {
+        case BenchStep::SetPoint:
+            m_history.SetPoint();
+            m_pointWrites = m_writes.size();
+            break;
+
+        case BenchStep::GoBack:
+            m_history.GoBack();
+            NoteWentBack();
+            break;
+
+        case BenchStep::GoLive:
+            m_history.GoLive();
+
+            for (GuestWrite & write : m_writes)
+            {
+                write.isLater = false;
+            }
+
+            break;
+
+        case BenchStep::GoOn:
+            NoteWentOn();
+            m_history.GoOn();
+            break;
+
+        case BenchStep::CutHistory:    m_history.Cut();    break;
+        case BenchStep::StopHistory:   m_history.Stop();   break;
+        case BenchStep::PruneHistory:  m_history.Prune();  break;
+        default:                                           break;
+    }
+
+    ConnectDrive();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DiskLossBench::NoteWentBack
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DiskLossBench::NoteWentBack()
+{
+    auto    found = rig.files.find (rig.imagePath);
+    size_t  i     = 0;
+
+
+
+    for (i = 0; i < m_writes.size(); i++)
+    {
+        m_writes[i].isLater  = i >= m_pointWrites;
+        m_writes[i].isInFile = found != rig.files.end() && HasWrite (GetDecoded (found->first, found->second), m_writes[i]);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DiskLossBench::NoteWentOn
+//
+//  The user agreed to drop the later history of the disk in the drive, and the
+//  disk's file gets the disk as it is. That doesn't apply to a write that is in
+//  no file, or to one from a later insert of the same file.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DiskLossBench::NoteWentOn()
+{
+    if (m_history.IsSameMount())
+    {
+        std::erase_if (m_writes, [] (const GuestWrite & write) { return write.isLater && write.isInFile; });
+    }
 }
 
 
@@ -676,7 +802,7 @@ std::wstring DiskLossBench::FindLoss()
 
     for (const GuestWrite & write : m_writes)
     {
-        bool  isSafe = image != nullptr && (m_isWriteOpen || HasWrite (*image, write));
+        bool  isSafe = (image != nullptr && (m_isWriteOpen || HasWrite (*image, write))) || (write.isLater && m_history.IsBehind());
 
 
 
@@ -694,6 +820,36 @@ std::wstring DiskLossBench::FindLoss()
     if (problem.empty() && !m_outside.empty() && found != rig.files.end() && found->second != m_outside)
     {
         problem = L"the other program's version was written over";
+    }
+
+    return problem.empty() ? FindOlderFile() : problem;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DiskLossBench::FindOlderFile
+//
+//  Whether the disk's file got an older version of the disk.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring DiskLossBench::FindOlderFile()
+{
+    auto          found = rig.files.find (rig.imagePath);
+    std::wstring  problem;
+
+
+
+    for (const GuestWrite & write : m_writes)
+    {
+        if (write.isInFile && found != rig.files.end() && !HasWrite (GetDecoded (found->first, found->second), write))
+        {
+            problem = std::format (L"older contents were written over a newer write (fill {:02X})", write.fill);
+        }
     }
 
     return problem;
@@ -730,7 +886,7 @@ std::wstring DiskLossBench::FindDriveMismatch (BenchDrive expected)
 
             for (const GuestWrite & write : m_writes)
             {
-                isOk = isOk && HasWrite (*image, write);
+                isOk = isOk && (write.isLater || HasWrite (*image, write));
             }
 
             break;

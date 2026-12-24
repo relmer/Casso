@@ -111,8 +111,8 @@ public:
     //  Reverse execution keeps guest writes in memory while it records: the
     //  disk is machine state then, and the file is written only by an eject,
     //  a machine switch, exit or an explicit save. Commit writes every bay as
-    //  it stands now; discard reloads every bay that has unsaved writes from
-    //  its file.
+    //  it is now, or fails with the machine behind live; discard reloads every
+    //  bay that has unsaved writes from its file.
     void                        SetFlushHold              (bool isHeld);
     bool                        IsFlushHeld               () const;
     std::shared_ptr<const bool> GetFlushHold              () const;

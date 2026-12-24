@@ -158,7 +158,7 @@ BayStep BayPolicy::DecideOnChange (const BaySituation & situation)
 
 BayStep BayPolicy::DecideOnSave (const BaySituation & situation)
 {
-    bool     isStoredFile = !situation.isFileReadOnly && !situation.isFileNewer;
+    bool     isStoredFile = !situation.isFileReadOnly && !situation.isFileNewer && !situation.isBehindLive;
     BayStep  step         = BayStep::Done;
 
 
@@ -204,10 +204,10 @@ BayStep BayPolicy::DecideOnSave (const BaySituation & situation)
 //  the disk doesn't save it.
 //
 //  Behind live the file has the newest writes and the bay an older version. An
-//  automatic save and a machine switch write nothing, and an explicit save
-//  fails: the user moves the machine to live first. The shell checks for an
-//  eject and an exit behind live, and one that comes here saves the disk as it
-//  is.
+//  automatic save and a machine switch write nothing, and any other save that
+//  the disk stays in the drive for fails: the user moves the machine to live
+//  first. A disk that comes out of the drive, or is there when Casso closes,
+//  goes to a copy, as at any time its file is newer.
 //
 //  A client's close in place can't write a copy.
 //
@@ -224,9 +224,10 @@ BayStep BayPolicy::DecideBeforeSave (const BaySituation & situation)
     bool     isPast     = situation.isPastVersion && !isExplicit;
     bool     isHeld     = situation.isAutomatic && (situation.isFlushHeld || situation.isBehindLive);
     bool     isOlder    = situation.isBehindLive && (isInState || situation.moment == FlushMoment::ReplacingAll);
+    bool     isNewer    = situation.isFileNewer || situation.isBehindLive;
     bool     isMemory   = situation.isOnlyInMemory && IsLeaving (situation.moment);
-    bool     needsCopy  = situation.file != BayFile::Same || situation.isFileReadOnly || situation.isFileNewer;
-    bool     isDropped  = situation.isProtected && !isMemory && !situation.isFileReadOnly && !situation.isFileNewer;
+    bool     needsCopy  = situation.file != BayFile::Same || situation.isFileReadOnly || isNewer;
+    bool     isDropped  = situation.isProtected && !isMemory && !situation.isFileReadOnly && !isNewer;
     BayStep  step       = BayStep::Save;
 
 
@@ -251,7 +252,7 @@ BayStep BayPolicy::DecideBeforeSave (const BaySituation & situation)
     {
         step = BayStep::DropWrites;
     }
-    else if (isExplicit && situation.isBehindLive)
+    else if (situation.isBehindLive && !IsLeaving (situation.moment))
     {
         step = BayStep::Fail;
     }

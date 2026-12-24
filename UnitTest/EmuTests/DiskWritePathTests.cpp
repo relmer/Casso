@@ -1768,9 +1768,8 @@ public:
     }
 
 
-    //  After a debugger client's close that another disk stops, the machine is
-    //  behind live, with the file as the disk is there. At live the later write
-    //  is unsaved, and the next save writes it.
+    //  A debugger client's close in place doesn't write the older disk over its
+    //  file, so the close lists the disk. At live the disk has the later write.
     TEST_METHOD (BehindLive_AClientsCloseThatStopsLosesNoLaterWrite)
     {
         ShellRig                        rig;
@@ -1783,11 +1782,12 @@ public:
         written = rig.file;
 
         rig.GetStore().GetFlusher().FlushAllForClose (false, disks);
-        Assert::IsTrue  (disks.empty());
+        Assert::AreEqual ((size_t) 1, disks.size());
+        Assert::IsTrue   (rig.file == written, L"the close doesn't write the file");
 
         rig.shell->GetDebugger().GetHistory().RunCommand (ReverseCommand::GoLive, 0);
-        AssertSucceeded (rig.GetStore().GetFlusher().FlushAll(), L"FlushAll at live");
-        Assert::IsTrue  (rig.file == written, L"the file has the later write");
+        AssertSucceeded  (rig.GetStore().GetFlusher().FlushAll(), L"FlushAll at live");
+        Assert::IsTrue   (rig.file == written, L"the file has the later write");
     }
 
 

@@ -381,9 +381,10 @@ public:
     }
 
 
-    //  The file is written with the disk as it stands at the current position,
-    //  even when that is behind a later flush.
-    TEST_METHOD (CommitWritesTheDiskAtTheCurrentPosition)
+    //  Behind live the file has later writes than the disk, so a commit fails
+    //  and writes nothing. Once the history after that point is dropped, the
+    //  file gets the disk as it is.
+    TEST_METHOD (ACommitBehindLive_WritesNothing)
     {
         TestMachine        machine    ("Apple2e");
         ReverseController  controller (machine);
@@ -423,9 +424,16 @@ public:
         AssertSucceeded (hr, L"SeekToPosition to the start");
 
         hr = machine.GetDiskStore().GetFlusher().FlushAll();
-        AssertSucceeded (hr, L"FlushAll at the start");
+        Assert::AreEqual (HRESULT_FROM_WIN32 (ERROR_BUSY), hr, L"FlushAll at the start");
+        Assert::AreEqual<size_t> (1, log.count, L"behind live the commit wrote nothing");
 
-        Assert::AreEqual<size_t> (2, log.count, L"the file was ahead of the machine, so the commit wrote again");
+        hr = controller.GetSeeker().OnMachineChanged();
+        AssertSucceeded (hr, L"OnMachineChanged");
+
+        hr = machine.GetDiskStore().GetFlusher().FlushAll();
+        AssertSucceeded (hr, L"FlushAll with the later history dropped");
+
+        Assert::AreEqual<size_t> (2, log.count, L"the commit wrote again");
         Assert::IsTrue (atStart == log.last, L"the disk as it stood at the start, in one write");
     }
 

@@ -2,6 +2,7 @@
 
 #include "Pch.h"
 
+#include "BenchHistory.h"
 #include "Devices/Disk/DiskImage.h"
 #include "Devices/Disk/IDiskIoQueue.h"
 #include "Machines/Apple2/Common/Disk2NibbleEngine.h"
@@ -68,7 +69,21 @@ enum class BenchStep
     PowerCycle,
     ProtectImage,
     ProtectDrive,
+    SaveNow,
+    Commit,
     ShutDown,
+
+    //  The machine's history. GoBack goes to the point of the last SetPoint.
+    //  GoOn is a yes to dropping the later history, with the machine live where
+    //  it is. CutHistory and StopHistory end the history at a machine that
+    //  can't be replayed up to live.
+    SetPoint,
+    GoBack,
+    GoLive,
+    GoOn,
+    CutHistory,
+    StopHistory,
+    PruneHistory,
 
     //  Answers to the question.
     Insert,
@@ -130,6 +145,8 @@ struct DiskLossRow
 //  A SharedImageRig with a drive that writes to its disk, and a check after
 //  every step: each guest write is in a file, in the drive, or was explicitly
 //  discarded, and another program's version of the file was not written over.
+//  With the machine behind live, a later write can be in its history too, and
+//  one that was in the disk's file has to be in it afterward.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -183,6 +200,11 @@ private:
         Byte          sector       = 0;
         Byte          fill         = 0;
         vector<Byte>  cells;
+
+        //  After GoBack: made later than the machine's point in history, and in
+        //  the disk's file at that time.
+        bool          isLater      = false;
+        bool          isInFile     = false;
     };
 
     struct DecodedFile
@@ -207,16 +229,24 @@ private:
     void                 DoGuestStep     (BenchStep step);
     void                 DoOutsideStep   (BenchStep step);
     void                 DoMachineStep   (BenchStep step);
+    void                 DoHistoryStep   (BenchStep step);
+    void                 NoteWentBack    ();
+    void                 NoteWentOn      ();
+    std::wstring         FindOlderFile   ();
     void                 DoAnswer        (BenchStep step);
     void                 Remount         ();
     void                 ConnectDrive    ();
     const DiskImage    & GetDecoded      (const std::string & path, const vector<Byte> & bytes);
 
     std::unique_ptr<IDiskIoQueue>                 m_queue;
+    BenchHistory                                  m_history;
     BenchDisk                                     m_disk;
     vector<GuestWrite>                            m_writes;
     int                                           m_writeCount  = 0;
     bool                                          m_isWriteOpen = false;
+
+    //  The number of writes at the last SetPoint.
+    size_t                                        m_pointWrites = 0;
 
     //  Whether a step was an answer that its question does not have.
     bool                                          m_isAnswerMissing = false;

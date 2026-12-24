@@ -420,6 +420,9 @@ private:
     bool           IsAutomaticSaveDue  () const;
     static bool    IsFileReadOnly      (const Entry & entry);
 
+    //  Whether the disk's file has later writes than the disk.
+    static bool    IsNewer             (const BaySituation & situation) { return situation.isFileNewer || situation.isBehindLive; }
+
     //  Whether the disk is as it was when Casso last read or saved its file.
     static bool    IsSameAsFile        (const Entry & entry);
 

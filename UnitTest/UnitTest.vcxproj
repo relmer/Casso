@@ -663,10 +663,12 @@
     <ClCompile Include="EmuTests\SharedImageReloadTests.cpp" />
     <ClCompile Include="EmuTests\SharedImageRig.cpp" />
     <ClCompile Include="EmuTests\BayPolicyTests.cpp" />
+    <ClCompile Include="EmuTests\BenchHistory.cpp" />
     <ClCompile Include="EmuTests\DiskLossBench.cpp" />
     <ClCompile Include="EmuTests\GuestWriteFixtures.cpp" />
     <ClCompile Include="EmuTests\HalfTrackSaveTests.cpp" />
     <ClCompile Include="EmuTests\SavedDiskPathsTests.cpp" />
+    <ClCompile Include="EmuTests\RewindTableTests.cpp" />
     <ClCompile Include="EmuTests\SharedImageTableTests.cpp" />
     <ClCompile Include="EmuTests\SharedImageThreadTests.cpp" />
     <ClCompile Include="EmuTests\SharedImageAnswerGridTests.cpp" />
@@ -922,6 +924,7 @@
     <ClCompile Include="CassoExplorer\DragPayloadTests.cpp" />
     <ClInclude Include="EmuTests\OwnerThreadStandIn.h" />
     <ClInclude Include="EmuTests\DeferredDiskIoQueue.h" />
+    <ClInclude Include="EmuTests\BenchHistory.h" />
     <ClInclude Include="EmuTests\DiskLossBench.h" />
     <ClInclude Include="EmuTests\OpenQuestionAnswer.h" />
     <ClInclude Include="EmuTests\GuestWriteFixtures.h" />
