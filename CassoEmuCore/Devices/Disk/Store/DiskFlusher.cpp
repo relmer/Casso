@@ -308,18 +308,24 @@ bool DiskFlusher::RescueOnTheWayOut (Entry & entry, const string & original, boo
 //
 //  DiskFlusher::WriteRescuedDisk
 //
-//  Writes the disk to the file the user picked at exit.
+//  Writes the disk to the file the user picked at exit. This fails for the
+//  file of a disk in another drive, as in SaveAnswerCopy.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 HRESULT DiskFlusher::WriteRescuedDisk (Entry & entry, const string & chosen)
 {
-    HRESULT       hr       = S_OK;
+    HRESULT       hr         = S_OK;
     string        written;
-    bool          isNative = false;
+    bool          isNative   = false;
+    int           otherSlot  = -1;
+    int           otherDrive = -1;
+    bool          isInUse    = m_bays.IsFileInAnotherBay (chosen, entry.slot, entry.drive, otherSlot, otherDrive);
     vector<Byte>  held;
 
 
+
+    CBREx (!isInUse, HRESULT_FROM_WIN32 (ERROR_BUSY));
 
     hr       = entry.image->Serialize (held);
     isNative = SUCCEEDED (hr);
@@ -442,6 +448,9 @@ Error:
 //  marked as reported. The commit runs on the I/O queue, and done receives the
 //  file written or attempted.
 //
+//  Another drive's file is not a place to save. Each drive would save over the
+//  other's disk.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 void DiskFlusher::SaveAnswerCopy (Entry & entry, const string & savePath, bool isEjecting, PathDone done)
@@ -459,8 +468,10 @@ void DiskFlusher::SaveAnswerCopy (Entry & entry, const string & savePath, bool i
         ImageIdentity      after;
     };
 
-    shared_ptr<AnswerJob>  job = std::make_shared<AnswerJob>();
-    DiskFileOps            ops = m_files.GetFileOps();
+    shared_ptr<AnswerJob>  job        = std::make_shared<AnswerJob>();
+    DiskFileOps            ops        = m_files.GetFileOps();
+    int                    otherSlot  = -1;
+    int                    otherDrive = -1;
 
 
 
@@ -476,6 +487,11 @@ void DiskFlusher::SaveAnswerCopy (Entry & entry, const string & savePath, bool i
     {
         job->outPath = fs::path (savePath).replace_extension (".woz").string();
         job->hr      = WozLoader::Serialize (*entry.image, job->bytes);
+    }
+
+    if (m_bays.IsFileInAnotherBay (job->outPath, entry.slot, entry.drive, otherSlot, otherDrive))
+    {
+        job->hr = HRESULT_FROM_WIN32 (ERROR_BUSY);
     }
 
     if (FAILED (job->hr))

@@ -645,7 +645,7 @@ public:
             Assert::AreEqual ((size_t) 1, rig.files.count (kSavePath));
         }
 
-        problem = DiskLossBench::JudgeRow (L"save as onto the other drive's file", RowMark::DefectE, problem);
+        problem = DiskLossBench::JudgeRow (L"save as onto the other drive's file", RowMark::None, problem);
         Assert::IsTrue (problem.empty(), problem.c_str());
     }
 
@@ -691,7 +691,7 @@ public:
                 : (bench.rig.files.count (kSavePath) != 1)              ? std::wstring (L"the disk must be in the second file")
                                                                         : bench.FindLoss();
 
-        problem = DiskLossBench::JudgeRow (L"save as onto the other drive's file at shutdown", RowMark::DefectE, problem);
+        problem = DiskLossBench::JudgeRow (L"save as onto the other drive's file at shutdown", RowMark::None, problem);
         Assert::IsTrue (problem.empty(), problem.c_str());
     }
 
