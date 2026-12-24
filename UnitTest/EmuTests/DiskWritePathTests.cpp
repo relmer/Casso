@@ -1308,9 +1308,9 @@ public:
         for (const auto & test : kCases)
         {
             ScopedNoticeCapture                       notices;
-            ShellRig                                  rig;
             std::map<std::string, std::vector<Byte>>  saved;
             int                                       asked   = 0;
+            ShellRig                                  rig;
             ExitOutcome                               outcome;
             std::string                               path;
             bool                                      isCopy  = test.choice == UnsavedDisksChoice::Copy && !test.canWrite && test.hasRoom;
