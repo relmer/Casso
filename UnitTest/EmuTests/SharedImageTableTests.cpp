@@ -198,7 +198,7 @@ public:
         DiskLossBench::RunRows (
         {
             { L"eject",                          kDsk, { HalfTrackWrite, Eject },                                      kEmpty,   0 },
-            { L"eject during the write",         kDsk, { OpenHalfTrackWrite, Eject },                                  kEmpty,   0, RowMark::DefectD },
+            { L"eject during the write",         kDsk, { OpenHalfTrackWrite, Eject },                                  kEmpty,   0 },
             { L"reset",                          kDsk, { HalfTrackWrite, Reset, Eject },                               kEmpty,   0 },
         });
     }
@@ -227,7 +227,7 @@ public:
             { L"save as after a failed copy",
               kDsk, { HalfTrackWrite, ChangeFile, CopiesFail, MotorStop, CopiesWork, SaveAs, Eject },                  kEmpty,   1, RowMark::HalfTrack },
             { L"save as after a failed eject",
-              kNib, { CopiesFail, HalfTrackWrite, Eject, CopiesWork, SaveAs },                                         kEmpty,   1, RowMark::DefectD },
+              kNib, { CopiesFail, HalfTrackWrite, Eject, CopiesWork, SaveAs },                                         kEmpty,   1 },
         });
     }
 

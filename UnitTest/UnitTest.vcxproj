@@ -665,6 +665,7 @@
     <ClCompile Include="EmuTests\BayPolicyTests.cpp" />
     <ClCompile Include="EmuTests\DiskLossBench.cpp" />
     <ClCompile Include="EmuTests\GuestWriteFixtures.cpp" />
+    <ClCompile Include="EmuTests\HalfTrackSaveTests.cpp" />
     <ClCompile Include="EmuTests\SavedDiskPathsTests.cpp" />
     <ClCompile Include="EmuTests\SharedImageTableTests.cpp" />
     <ClCompile Include="EmuTests\SharedImageThreadTests.cpp" />

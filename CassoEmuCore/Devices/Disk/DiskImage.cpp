@@ -9,6 +9,7 @@
 #include "Devices/Disk/Containers/TwoImgContainer.h"
 #include "Devices/Disk/Store/DiskFileCommit.h"
 #include "Machines/Apple2/Common/Denibblizer.h"
+#include "Machines/Apple2/Common/NibbleFormat.h"
 #include "Machines/Apple2/Common/Nibblizer.h"
 #include "Machines/Apple2/Common/NibbleImageCodec.h"
 #include "Machines/Apple2/Common/ThirteenSectorCodec.h"
@@ -473,6 +474,45 @@ void DiskImage::TrimNeighborBands (int quarterTrack, double start, double share)
             TouchTrack (slot);
         }
     }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  HasWriteBetweenTracks
+//
+//  A slot the file has a track for is one that maps to that track's first
+//  quarter track. PrepareQuarterTrackWrite adds the others. An added slot
+//  whose cells were all erased again, as a format of the tracks beside it
+//  does, has no data to lose.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DiskImage::HasWriteBetweenTracks (int trackCount, int quarterTracksPerTrack) const
+{
+    std::set<int>  stored;
+    int            slot    = -1;
+    int            qt      = 0;
+    bool           isFound = false;
+
+
+
+    for (qt = 0; qt < trackCount * quarterTracksPerTrack; qt += quarterTracksPerTrack)
+    {
+        stored.insert (ResolveQuarterTrack (qt));
+    }
+
+    for (qt = 0; !isFound && qt < trackCount * quarterTracksPerTrack; qt++)
+    {
+        slot    = ResolveQuarterTrack (qt);
+        isFound = slot >= 0 && m_trackGuestWritten[slot] && !stored.contains (slot) &&
+                  std::ranges::any_of (m_trackBits[slot], [] (Byte cells) { return cells != 0; });
+    }
+
+    return isFound;
 }
 
 
@@ -1356,11 +1396,20 @@ Error:
 //  re-emits a WOZ v2 byte image from the live per-track bit streams via
 //  WozLoader::Serialize, so guest writes round-trip on flush.
 //
+//  Only a WOZ and an 80-track Trackstar file have a place for a write between
+//  two whole tracks, so this fails for any other file with one, as it does for
+//  a .dsk with a track that lost sectors. The disk store then saves the disk as
+//  a recovered WOZ.
+//
+//  The tracks beside the write lose no sectors until the drive ends it, so a
+//  .dsk ejected in the middle of one is found by the same check.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 HRESULT DiskImage::SerializeDisk (const vector<Byte> & source, vector<Byte> & outBytes) const
 {
-    HRESULT   hr = S_OK;
+    HRESULT   hr           = S_OK;
+    bool      hasLostWrite = false;
 
 
 
@@ -1369,6 +1418,9 @@ HRESULT DiskImage::SerializeDisk (const vector<Byte> & source, vector<Byte> & ou
         case DiskFormat::Dsk:
         case DiskFormat::Do:
         case DiskFormat::Po:
+            hasLostWrite = HasWriteBetweenTracks (NibbleFormat::kTrackCount, kQuarterTracksPerWholeTrack);
+            CBR (!hasLostWrite);
+
             hr = Denibblizer::Denibblize (*this, m_format, outBytes);
             break;
 
@@ -1384,14 +1436,23 @@ HRESULT DiskImage::SerializeDisk (const vector<Byte> & source, vector<Byte> & ou
             //  which matters because such tracks are much of the point of the
             //  format. The source bytes go in so untouched tracks are copied
             //  rather than re-derived.
+            hasLostWrite = HasWriteBetweenTracks (NibbleImageCodec::kTrackCount, kQuarterTracksPerWholeTrack);
+            CBR (!hasLostWrite);
+
             hr = NibbleImageCodec::Serialize (*this, source, outBytes);
             break;
 
         case DiskFormat::App:
+            hasLostWrite = TrackstarImageCodec::HasWriteBetweenTracks (*this, source);
+            CBR (!hasLostWrite);
+
             hr = TrackstarImageCodec::Serialize (*this, source, outBytes);
             break;
 
         case DiskFormat::D13:
+            hasLostWrite = HasWriteBetweenTracks (NibbleFormat::kTrackCount, kQuarterTracksPerWholeTrack);
+            CBR (!hasLostWrite);
+
             hr = ThirteenSectorCodec::Serialize (*this, outBytes);
             break;
 
@@ -1400,6 +1461,7 @@ HRESULT DiskImage::SerializeDisk (const vector<Byte> & source, vector<Byte> & ou
             break;
     }
 
+Error:
     return hr;
 }
 
