@@ -421,7 +421,9 @@ void DxuiPopupMenu::ShowCore (
 
 
 
-    if (m_parent == nullptr && m_reopenGuard && IsReopenSuppressed (anchor))
+    //  A menu at a point has no button to toggle: a second right-click there
+    //  closes the open menu and opens it again.
+    if (m_parent == nullptr && m_reopenGuard && anchoring != Anchoring::AtPoint && IsReopenSuppressed (anchor))
     {
         return;
     }

@@ -1461,9 +1461,14 @@ LRESULT DxuiPopupHost::WndProc (UINT msg, WPARAM wp, LPARAM lp)
         case WM_TIMER:
             if (wp == s_kTickTimerId)
             {
+                //  Copied first: a tick can close this popup, and a menu opened
+                //  from the closed callback can reuse this window and replace
+                //  the function while it runs.
                 if (m_open && m_params.onTick)
                 {
-                    m_params.onTick();
+                    std::function<void()>  tick = m_params.onTick;
+
+                    tick();
                 }
 
                 claimed = true;
