@@ -1910,7 +1910,8 @@ public:
 
         cpu.join();
         AssertSucceeded  (hrThread);
-        Assert::AreEqual (saved.activeTheme, session.Read().activeTheme, L"the switch's save");
+        Assert::AreEqual (saved.activeTheme,         session.Read().activeTheme,         L"the switch's save");
+        Assert::AreEqual (saved.lastSelectedMachine, session.Read().lastSelectedMachine, L"the other thread doesn't read the prefs");
 
         session.store.SyncTemporaryPrefs();
         session.prefs.showStatusBar = !saved.showStatusBar;
