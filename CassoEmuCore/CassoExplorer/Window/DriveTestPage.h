@@ -124,6 +124,10 @@ public:
     //  not shown or visited, so the drive is whichever SelectDrive set.
     void  SetPickerShown (bool isShown);
 
+    //  The diagnosis of the verify that ended on the link, displayed after
+    //  its findings until the next test starts.
+    void  SetDiagnosisText (const std::string & link, const std::wstring & text);
+
     //  A run that ended, failed, or was canceled is passed to this function
     //  once, with the link it ran on and the model that has its results. The
     //  window saves it.

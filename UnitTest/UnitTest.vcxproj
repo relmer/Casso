@@ -706,6 +706,7 @@
     <ClCompile Include="CassoExplorer\DriveAlignmentChartTests.cpp" />
     <ClCompile Include="CassoExplorer\DriveRunBuilderTests.cpp" />
     <ClCompile Include="CassoExplorer\DriveRunRecorderTests.cpp" />
+    <ClCompile Include="CassoExplorer\RunDiskTests.cpp" />
     <ClCompile Include="CassoExplorer\RunPageModelTests.cpp" />
     <ClCompile Include="CassoExplorer\DriveTestPagesTests.cpp" />
     <ClCompile Include="CassoExplorer\DriveReportExportTests.cpp" />

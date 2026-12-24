@@ -640,6 +640,7 @@
     <ClCompile Include="CassoExplorer\Window\DriveTestBadge.cpp" />
     <ClCompile Include="CassoExplorer\Window\DriveTestTile.cpp" />
     <ClCompile Include="CassoExplorer\Model\DriveHeaderModel.cpp" />
+    <ClCompile Include="CassoExplorer\Model\RunDiskModel.cpp" />
     <ClCompile Include="CassoExplorer\Window\RunPage.cpp" />
     <ClCompile Include="CassoExplorer\Model\RunPageModel.cpp" />
     <ClCompile Include="CassoExplorer\Model\DriveRunBuilder.cpp" />
@@ -2146,6 +2147,7 @@
     <ClInclude Include="CassoExplorer\Window\DriveTestTile.h" />
     <ClInclude Include="CassoExplorer\Model\DriveHeaderModel.h" />
     <ClInclude Include="CassoExplorer\Window\RunPage.h" />
+    <ClInclude Include="CassoExplorer\Model\RunDiskModel.h" />
     <ClInclude Include="CassoExplorer\Model\RunPageModel.h" />
     <ClInclude Include="CassoExplorer\Model\DriveRunBuilder.h" />
     <ClInclude Include="CassoExplorer\Model\DriveReportExport.h" />

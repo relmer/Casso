@@ -147,7 +147,7 @@ public:
 
 
 
-    TEST_METHOD (RunPage_Tab_VisitsTheGoToDriveLinkAndTheGrid)
+    TEST_METHOD (RunPage_Tab_VisitsTheGoToDriveLink_TheTestButton_AndTheGrid)
     {
         Fixture            fixture;
         FakeDriveTestHost  host;
@@ -165,7 +165,9 @@ public:
         page.HandleFocusEntered (true);
 
         Assert::IsNotNull (page.GetFocusedControl());
-        Assert::IsTrue (page.HandleTabKey (tab), L"the sectors are a stop after the link");
+        Assert::IsTrue (page.HandleTabKey (tab), L"the button that tests the drive again is a stop after the link");
+        Assert::IsNotNull (dynamic_cast<DxuiButton *> (page.GetFocusedControl()));
+        Assert::IsTrue (page.HandleTabKey (tab), L"the sectors are a stop after the button");
         Assert::IsNotNull (dynamic_cast<DriveVerifyGrid *> (page.GetFocusedControl()));
 
         tab.vk = VK_RIGHT;
@@ -373,7 +375,9 @@ public:
             std::vector<const IDxuiControl *>  stops;
 
             DriveTestWalkAsserts::WalkPage (page, DriveTestWalkAsserts::kMaxStops, true, stops);
-            Assert::AreEqual<size_t> ((kind == DriveTestKind::Capture) ? 1 : 2, stops.size(), L"The link to the drive, then the test's chart or map");
+            //  The verify's cause isn't determined, so it also has the button
+            //  that tests the drive again.
+            Assert::AreEqual<size_t> ((kind == DriveTestKind::Capture) ? 1 : (kind == DriveTestKind::Verify) ? 3 : 2, stops.size(), L"The link to the drive, then the test's chart or map");
         }
     }
 

@@ -42,7 +42,8 @@ public:
     //  ERROR_NOT_FOUND as Record has it.
     HRESULT  RecordRun (const std::string & link, int driveNumber, DiagnosticRun & run, std::string & outDriveId);
 
-    //  The disk of the drive's newest run that has one, from its runs in
+    //  The disk that a diagnosis requests again in the drive, or the disk of
+    //  the drive's newest run that has one, from every drive's runs in
     //  `runs`, or no disk.
     KnownDisk  FindLastDisk (const std::string & link, int driveNumber, const DriveRunsByDrive & runs);
 

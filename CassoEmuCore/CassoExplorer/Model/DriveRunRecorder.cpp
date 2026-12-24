@@ -167,6 +167,9 @@ Error:
 //
 //  DriveRunRecorder::FindLastDisk
 //
+//  The disk that a diagnosis requests again in the drive comes before the
+//  newest run's, since it is the one the user was requested to insert.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 KnownDisk DriveRunRecorder::FindLastDisk (const std::string & link, int driveNumber, const DriveRunsByDrive & runs)
@@ -177,6 +180,7 @@ KnownDisk DriveRunRecorder::FindLastDisk (const std::string & link, int driveNum
     std::string        newest;
     const TestDisk   * disk       = nullptr;
     const TestDisk   * known      = nullptr;
+    std::string        requested  = (drive != nullptr) ? DiskDiagnosis::Build (runs).GetRequestedDisk (drive->id) : std::string();
 
 
 
@@ -193,6 +197,9 @@ KnownDisk DriveRunRecorder::FindLastDisk (const std::string & link, int driveNum
             }
         }
     }
+
+    known = m_store.FindDisk (requested);
+    disk  = (known != nullptr) ? known : disk;
 
     return (disk != nullptr) ? KnownDisk { disk->id, disk->label } : KnownDisk();
 }

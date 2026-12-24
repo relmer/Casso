@@ -79,7 +79,7 @@ std::string DiskDiagnosisText::FormatRequest (const DiagnosticCatalogData & cata
             break;
 
         case DiskRequestKind::SecondDisk:
-            text = "Clean the head, then run format and verify on a second scratch disk.";
+            text = kSecondDiskText;
             break;
 
         case DiskRequestKind::SameDisk:

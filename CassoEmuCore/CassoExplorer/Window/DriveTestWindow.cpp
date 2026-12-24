@@ -48,6 +48,7 @@ DriveTestWindow::DriveTestWindow (ExplorerContext & context, IFileSystem & fs, c
     m_services.onChanged   = [this] (const std::wstring & nodeId) { OnChanged (nodeId); };
     m_services.exportReport = [this] (const std::string & driveId, const std::string & runId) { ExportReport (driveId, runId); };
     m_services.getRunState = [this] (const std::string & driveId) { return GetRunState (driveId); };
+    m_services.openVerify  = [this] (const std::string & driveId) { OpenTest (driveId, DriveAction::FormatAndVerify); };
     m_services.getNow      = []()
     {
         SYSTEMTIME  utc = {};
@@ -170,7 +171,7 @@ void DriveTestWindow::OnCreate()
     m_drivePage.Create();
     m_runPage.Create();
 
-    m_drivePage.SetOnAction ([this] (DriveAction action) { OpenTest (action); });
+    m_drivePage.SetOnAction ([this] (DriveAction action) { OpenTest (m_drivePage.GetDriveId(), action); });
 
     m_computerPage.SetOnTestAll ([this] (const std::string & computerId) { StartTestAll (computerId); });
 
@@ -241,6 +242,10 @@ void DriveTestWindow::Sync (const std::vector<DriveTestLinkInfo> & links)
         else if (m_view == View::Drive)
         {
             m_drivePage.Refresh();
+        }
+        else if (m_view == View::Run)
+        {
+            m_runPage.UpdateState();
         }
 
         Animate();
@@ -543,8 +548,44 @@ void DriveTestWindow::RecordRun (const std::string & link, DriveTestKind kind, c
     }
 
     m_drivePage.Refresh();
+    m_runPage.UpdateState();
+
+    ShowDiagnosis (link, driveId);
 
     Animate();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveTestWindow::ShowDiagnosis
+//
+//  The disk and the diagnosis of the drive's newest run, on the test page of
+//  the link it ran on.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DriveTestWindow::ShowDiagnosis (const std::string & link, const std::string & driveId)
+{
+    const DiagnosticRun  * newest = nullptr;
+    RunDiskModel           disk;
+
+
+
+    for (const DiagnosticRun & run : m_runs[driveId])
+    {
+        newest = (newest == nullptr || run.timestamp >= newest->timestamp) ? &run : newest;
+    }
+
+    if (newest != nullptr)
+    {
+        disk.Set (m_store.GetCatalog(), *newest, DiskDiagnosis::Build (m_runs));
+
+        m_testPage.SetDiagnosisText (link, disk.GetSummaryText());
+    }
 }
 
 
@@ -797,9 +838,9 @@ void DriveTestWindow::ShowNode (const std::wstring & nodeId)
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void DriveTestWindow::OpenTest (DriveAction action)
+void DriveTestWindow::OpenTest (const std::string & driveId, DriveAction action)
 {
-    const Drive            * drive   = m_store.FindDrive (m_drivePage.GetDriveId());
+    const Drive            * drive   = m_store.FindDrive (driveId);
     std::string              link;
     DriveTestPage::Section   section = DriveTestPage::Section::Speed;
     bool                     isTest  = action != DriveAction::FullSuite;
@@ -808,7 +849,7 @@ void DriveTestWindow::OpenTest (DriveAction action)
 
     if (action == DriveAction::FullSuite)
     {
-        OpenSuite (m_drivePage.GetDriveId());
+        OpenSuite (driveId);
         return;
     }
 
@@ -1176,6 +1217,7 @@ void DriveTestWindow::RecordSuite (const std::string & link, DriveSuiteRun & run
     RefreshTree (true);
 
     m_drivePage.Refresh();
+    m_runPage.UpdateState();
 
     if (m_queue.IsActive())
     {
@@ -1234,6 +1276,7 @@ void DriveTestWindow::RecordCrossCheck (const std::string & link, CrossCheckRun 
     RefreshTree (true);
 
     m_drivePage.Refresh();
+    m_runPage.UpdateState();
 
     Animate();
 

@@ -134,7 +134,7 @@ private:
     void  SelectNode       (const std::wstring & nodeId);
     void  ExpandAncestors  (const DriveTestSelection & selection);
     void  HideAllPages     ();
-    void  OpenTest         (DriveAction action);
+    void  OpenTest         (const std::string & driveId, DriveAction action);
     void  OpenTestPage     (const Drive & drive, const std::string & link);
     bool  ShowRunningTest  (const std::string & driveId);
     bool  OpenSuite        (const std::string & driveId);
@@ -153,6 +153,7 @@ private:
     void  ExportSelected   ();
     void  ExportReport     (const std::string & driveId, const std::string & runId);
     void  RecordRun        (const std::string & link, DriveTestKind kind, const DriveTestPageModel & model);
+    void  ShowDiagnosis    (const std::string & link, const std::string & driveId);
     bool  HandleTab        (const DxuiKeyEvent & ev);
     bool  HandleTreeKey    (const DxuiKeyEvent & ev);
 

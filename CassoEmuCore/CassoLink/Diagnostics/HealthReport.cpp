@@ -466,6 +466,7 @@ void HealthReport::AppendVerify (std::string & out, const Latest & latest)
     VerifyTotals               halfTotals;
     VerifyFindings             findings;
     std::vector<std::wstring>  patterns    = DriveTestPageModel::GetPatternLabels();
+    std::string                diagnosis;
     bool                       hasHalf     = false;
     size_t                     pattern     = 0;
     bool                       hasNeighbor = false;
@@ -510,7 +511,16 @@ void HealthReport::AppendVerify (std::string & out, const Latest & latest)
 
     if (findings.cause != FailureCause::None)
     {
-        out += Row ("Diagnosis", EscapeHtml (Utf8Of (DriveTestPageModel::FormatFailureCause (findings))));
+        diagnosis = Utf8Of (DriveTestPageModel::FormatFailureCause (findings));
+
+        //  A run with no disk ID isn't in the disks' section, which has the
+        //  request.
+        if (findings.cause == FailureCause::Undetermined && latest.run->diskId.empty())
+        {
+            diagnosis += std::string (" ") + DiskDiagnosisText::kSecondDiskText;
+        }
+
+        out += Row ("Diagnosis", EscapeHtml (diagnosis));
     }
 
     out += Row ("Oxide shedding",               findings.isOxideShedding ? "Failures rose on tracks that passed the first pass" : "No");

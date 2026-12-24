@@ -22,6 +22,7 @@ class DiskDiagnosisText
 public:
     static constexpr const char  * kUndeterminedText = "Cause not determined.";
     static constexpr const char  * kClearedText      = "Likely cause: the disk sat off center. The errors cleared after it was put back.";
+    static constexpr const char  * kSecondDiskText   = "Clean the head, then run format and verify on a second scratch disk.";
 
     //  "Scratch disk 1 is likely bad." and "This drive is likely bad.", or
     //  empty for a verdict of neither likely bad nor bad.

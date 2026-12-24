@@ -106,6 +106,7 @@ void DriveTestPageModel::ClearResults()
 {
     m_run.Clear();
     m_sectors.clear();
+    m_diagnosisText.clear();
     m_samples.assign ((size_t) QuarterTrackScan::kPositionCount, QuarterTrackSample {});
 
     m_stepper       = StepperRun {};
@@ -1182,7 +1183,8 @@ VerifyFindings DriveTestPageModel::GetVerifyFindings (DriveTestKind kind) const
 //
 //  DriveTestPageModel::FormatFailureCause
 //
-//  The diagnosis line, or empty for a run with no failures.
+//  The diagnosis line, or empty for a run with no failures. The run to do
+//  next is in DiskDiagnosisText, since it depends on the runs on other disks.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -1209,7 +1211,7 @@ std::wstring DriveTestPageModel::FormatFailureCause (const VerifyFindings & find
             break;
 
         case FailureCause::Undetermined:
-            text = L"Cause not determined. Clean the head, then run format and verify on a second scratch disk.";
+            text = kUndeterminedText;
             break;
 
         case FailureCause::None:
@@ -1621,6 +1623,7 @@ std::wstring DriveTestPageModel::GetVerifySummaryText() const
     if (!IsActive())
     {
         text = JoinLines (text, FormatVerifyFindings (GetVerifyFindings (DriveTestKind::Verify)));
+        text = JoinLines (text, m_diagnosisText);
     }
 
     return text;

@@ -26,9 +26,11 @@ public:
     static constexpr const char  * kDiskB = "0102030405060708090A0B0C0D0E0F10";
 
 
-    static void  Record (DriveTestPagesFixture & fixture, const std::string & diskId, const std::string & now)
+    //  A run of `kind` on the disk. A verify of the fixtures has a failed
+    //  sector, and a speed test isn't part of a diagnosis.
+    static void  Record (DriveTestPagesFixture & fixture, const std::string & diskId, const std::string & now, DriveTestKind kind = DriveTestKind::Speed)
     {
-        DriveTestPageModel          model      = DriveRunFixtures::MakeVerify (DriveRunFixtures::End::Complete);
+        DriveTestPageModel          model      = kind == DriveTestKind::Speed ? DriveRunFixtures::MakeSpeed (DriveRunFixtures::End::Complete) : DriveRunFixtures::MakeVerify (DriveRunFixtures::End::Complete);
         std::vector<DiagnosticRun>  saved;
         size_t                      unreadable = 0;
 
@@ -36,7 +38,7 @@ public:
 
         model.SetDiskId (diskId);
 
-        AssertSucceeded (fixture.recorder.Record (DriveTestPagesFixture::kLink, DriveTestKind::Verify, model, now, fixture.driveId));
+        AssertSucceeded (fixture.recorder.Record (DriveTestPagesFixture::kLink, kind, model, now, fixture.driveId));
         AssertSucceeded (fixture.store.ListRuns (fixture.driveId, saved, unreadable));
 
         fixture.runs[fixture.driveId] = saved;
@@ -97,5 +99,23 @@ public:
 
         Assert::IsTrue (fixture.recorder.FindLastDisk (DriveTestPagesFixture::kLink, 1, fixture.runs).id.empty(), L"another drive");
         Assert::IsTrue (fixture.recorder.FindLastDisk ("Other", DriveRunFixtures::kSecondDrive, fixture.runs).id.empty(), L"another link");
+    }
+
+
+    //  Two disks failed the same way in drive 2, so one of them is to be
+    //  tested in the other drive.
+    TEST_METHOD (LastDisk_IsTheOneTheDiagnosisRequests)
+    {
+        DriveTestPagesFixture  fixture;
+        KnownDisk              last;
+
+
+
+        Record (fixture, kDiskA, "2026-12-12T11:00:00Z", DriveTestKind::Verify);
+        Record (fixture, kDiskB, "2026-12-12T12:00:00Z", DriveTestKind::Verify);
+
+        last = fixture.recorder.FindLastDisk (DriveTestPagesFixture::kLink, 1, fixture.runs);
+
+        Assert::AreEqual (std::string (kDiskB), last.id, L"in the drive that has no runs");
     }
 };
