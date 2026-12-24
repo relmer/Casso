@@ -65,6 +65,9 @@ Win32HostSerialPort::Win32HostSerialPort (HANDLE handle)
 //  Win32HostSerialPort::~Win32HostSerialPort
 //
 //  A write under way is canceled, and has ended before its buffer is freed.
+//  DTR and RTS are turned off before the port closes. After an FTDI adapter
+//  is closed with both on and bytes waiting to be sent, the next open reads
+//  CTS, DSR and DCD as off until the port is closed again.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -83,6 +86,8 @@ Win32HostSerialPort::~Win32HostSerialPort()
 
     if (m_handle != INVALID_HANDLE_VALUE)
     {
+        EscapeCommFunction (m_handle, CLRDTR);
+        EscapeCommFunction (m_handle, CLRRTS);
         CloseHandle (m_handle);
         m_handle = INVALID_HANDLE_VALUE;
     }
