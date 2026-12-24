@@ -501,7 +501,7 @@ void DiskImage::TrimNeighborBands (int quarterTrack, double start, double share)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  HasWriteBetweenTracks
+//  HasWriteOutsideTracks
 //
 //  A slot the file has a track for is one that maps to that track's first
 //  quarter track. PrepareQuarterTrackWrite adds the others. An added slot
@@ -510,7 +510,7 @@ void DiskImage::TrimNeighborBands (int quarterTrack, double start, double share)
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-bool DiskImage::HasWriteBetweenTracks (int trackCount, int quarterTracksPerTrack) const
+bool DiskImage::HasWriteOutsideTracks (int trackCount, int quarterTracksPerTrack) const
 {
     std::set<int>  stored;
     int            slot    = -1;
@@ -524,7 +524,7 @@ bool DiskImage::HasWriteBetweenTracks (int trackCount, int quarterTracksPerTrack
         stored.insert (ResolveQuarterTrack (qt));
     }
 
-    for (qt = 0; !isFound && qt < trackCount * quarterTracksPerTrack; qt++)
+    for (qt = 0; !isFound && qt < static_cast<int> (m_quarterTrackMap.size()); qt++)
     {
         slot    = ResolveQuarterTrack (qt);
         isFound = slot >= 0 && m_trackGuestWritten[slot] && !stored.contains (slot) &&
@@ -1468,7 +1468,7 @@ HRESULT DiskImage::SerializeDisk (const vector<Byte> & source, vector<Byte> & ou
         case DiskFormat::Dsk:
         case DiskFormat::Do:
         case DiskFormat::Po:
-            hasLostWrite = HasWriteBetweenTracks (NibbleFormat::kTrackCount, kQuarterTracksPerWholeTrack);
+            hasLostWrite = HasWriteOutsideTracks (NibbleFormat::kTrackCount, kQuarterTracksPerWholeTrack);
             CBR (!hasLostWrite);
 
             hr = Denibblizer::Denibblize (*this, m_format, outBytes);
@@ -1486,7 +1486,7 @@ HRESULT DiskImage::SerializeDisk (const vector<Byte> & source, vector<Byte> & ou
             //  which matters because such tracks are much of the point of the
             //  format. The source bytes go in so untouched tracks are copied
             //  rather than re-derived.
-            hasLostWrite = HasWriteBetweenTracks (NibbleImageCodec::kTrackCount, kQuarterTracksPerWholeTrack);
+            hasLostWrite = HasWriteOutsideTracks (NibbleImageCodec::kTrackCount, kQuarterTracksPerWholeTrack);
             CBR (!hasLostWrite);
 
             hr = NibbleImageCodec::Serialize (*this, source, outBytes);
@@ -1500,7 +1500,7 @@ HRESULT DiskImage::SerializeDisk (const vector<Byte> & source, vector<Byte> & ou
             break;
 
         case DiskFormat::D13:
-            hasLostWrite = HasWriteBetweenTracks (NibbleFormat::kTrackCount, kQuarterTracksPerWholeTrack);
+            hasLostWrite = HasWriteOutsideTracks (NibbleFormat::kTrackCount, kQuarterTracksPerWholeTrack);
             CBR (!hasLostWrite);
 
             hr = ThirteenSectorCodec::Serialize (*this, outBytes);

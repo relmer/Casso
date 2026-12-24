@@ -300,10 +300,11 @@ public:
     // `start`, both parts of a turn. Called as the write ends.
     void             TrimNeighborBands        (int quarterTrack, double start, double share);
 
-    // Whether a guest wrote data between the tracks of a file format, so that
-    // no track of the file can store it. The file has `trackCount` tracks, one
-    // every `quarterTracksPerTrack` quarter tracks from 0.
-    bool             HasWriteBetweenTracks    (int trackCount, int quarterTracksPerTrack) const;
+    // Whether a guest wrote data between the tracks of a file format or past
+    // the last, so that no track of the file can store it. The file has
+    // `trackCount` tracks, one every `quarterTracksPerTrack` quarter tracks
+    // from 0.
+    bool             HasWriteOutsideTracks    (int trackCount, int quarterTracksPerTrack) const;
 
     // Flux slots. A slot is a flux track when the image's FLUX map refers to
     // it; its bit buffer then stays empty and every bit-level accessor sees

@@ -427,7 +427,7 @@ bool TrackstarImageCodec::HasWriteBetweenTracks (const DiskImage & img, const ve
 
 
 
-    return img.HasWriteBetweenTracks (trackCount, GetQuarterTracksPerEntry (trackCount));
+    return img.HasWriteOutsideTracks (trackCount, GetQuarterTracksPerEntry (trackCount));
 }
 
 

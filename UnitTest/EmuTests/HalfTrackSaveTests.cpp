@@ -287,6 +287,27 @@ public:
 
 
 
+    TEST_METHOD (ANibWithAWriteAtTrack36_IsSavedAsAWoz)
+    {
+        CheckCellsGoToAWoz ("past.nib", DiskFormat::Nib, MakeFile (NibbleImageCodec::Serialize), kTrack36, 0, kCellsAtTrack36);
+    }
+
+
+
+    TEST_METHOD (ADskWithAWriteAtTrack36_IsSavedAsAWoz)
+    {
+        CheckCellsGoToAWoz ("past.dsk", DiskFormat::Dsk, Fixtures::MakeSixteenSectorBytes(), kTrack36, 0, kCellsAtTrack36);
+    }
+
+
+
+    TEST_METHOD (AThirteenSectorDiskWithAWriteAtTrack36_IsSavedAsAWoz)
+    {
+        CheckCellsGoToAWoz ("past.d13", DiskFormat::D13, Fixtures::MakeThirteenSectorBytes(), kTrack36, 0, kCellsAtTrack36);
+    }
+
+
+
     //  Loading a file into the same image again, after a write at a half track
     //  added a slot to it.
     TEST_METHOD (ANibLoadedAgainAfterAHalfTrackWrite_HasNoTrack35)
