@@ -30,9 +30,9 @@ downloads	Casso/Games/Space Quarks (1981)(Brøderbund)(II-II+)[48K].woz	4235950a
 downloads	Casso/Games/The Print Shop Color side A.woz	9ad44806eafb5979		booted	Main menu
 downloads	Casso/Games/Where in the World is Carmen Sandiego side A.woz	0bfde1a57ea1cd95		booted	Title screen
 downloads	Casso Full Send/Blank DOS 3.3.dsk	8b6b2aef6aaf7500		not-bootable	Blank disk; ends at the monitor at $0803
-downloads	Casso Full Send/DOS 3.2.1 Master (13-sector).woz	0dbe8190fd3ae2dd		booted	DOS 3.2.1 prompt on the 13-sector ROM
+downloads	Casso Full Send/DOS 3.2.1 Master (13-sector).woz	847cf94a675f6dd0		booted	DOS 3.2.1 prompt on the 13-sector ROM
 downloads	Casso Full Send/Karateka (cracked).woz	4b112b903f0dd5ea		booted	Crack screen
-downloads	Casso Full Send/Ultima IV - Disk A - Boot.woz	2224bd6cbfffca25		booted	Title screen
+downloads	Casso Full Send/Ultima IV - Disk A - Boot.woz	f46d74bb04c4aac0		booted	Title screen
 downloads	Casso Full Send/Wizardry I - Disk A - Boot.woz	d0042e8b1fa5455a		booted	Title screen
 downloads	Casso Full Send/Wordstar (CP-M).woz	70056f1f09d7a092		not-tested	CP/M disk; needs a Z-80 card; blank screen. Unconfirmed
 downloads	Casso Full Send/Apple Pascal 1.3 APPLE1.dsk	3f2e252c96950d2d		booted	Pascal welcome screen
@@ -59,15 +59,15 @@ downloads	Casso/Disks/Total Replay.hdv	fc8ac5a5f577cd00		booted	Attract mode
 downloads	Casso/TestDisks/TrollSportsMath.woz	d8f5e3e7a0ace326		booted	Asks for a name
 downloads	Casso Full Send/0016 Archon D2 attempt 2.woz	d9de90f705cd6401		did-not-boot	Bad capture; ERR on screen
 downloads	Casso Full Send/0017 Archon D2 attempt 3.woz	86836e20cdb449ca		did-not-boot	Bad capture; ERR on screen
-downloads	Casso Full Send/0018 Archon D2 attempt 4.woz	ce49d508347226c6		did-not-boot	Bad capture; ERR on screen
-downloads	Casso Full Send/0019  Archon D2 attempt 5.woz	94b0859da14d4f3b		did-not-boot	Bad capture; ERR on screen
+downloads	Casso Full Send/0018 Archon D2 attempt 4.woz	6a422e206b4c35bd		booted	Title board
+downloads	Casso Full Send/0019  Archon D2 attempt 5.woz	ce1cd8c399479d1b		booted	Title board
 downloads	Casso Full Send/0020 Archon D1.woz	4e3e7c6b19c36bd7		booted	Title board
 downloads	Casso Full Send/0022 Music+Archon D1 attempt 1.woz	833d31580dca489f		booted	Title board
 downloads	Casso Full Send/Archon (Karateka disk) D2.woz	34de0773a523292f		booted	Title board
 downloads	Casso Full Send/Lode Runner.woz	420a1ca32dc704ea		booted	Attract mode
 downloads	Casso Full Send/0024.woz	2640b1ddbeb52514		booted	Rocky's Boots menu
 downloads	Casso Full Send/0025.woz	cc407f87cbfd43d5		booted	Karateka crack screen
-downloads	Casso Full Send/0027.woz	f89d29f3b0f0ed14		booted	DOS 3.2 prompt
+downloads	Casso Full Send/0027.woz	b936809bd7aba197		booted	DOS 3.2 prompt
 downloads	Casso Full Send/0028.woz	ae9dc94d5faba08e		booted	Ultima IV title
 downloads	Casso Full Send/0030.woz	de0bbe87ec1e1b42		booted	Spy vs Spy crack screen
 downloads	Casso Full Send/0001.dsk	b65e256dd7c7f44a		booted	CassoLink reports no serial card

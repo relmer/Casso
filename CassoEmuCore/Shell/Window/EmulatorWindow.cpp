@@ -1277,7 +1277,10 @@ Error:
 
 void EmulatorShell::OnModalLoopTick()
 {
-    m_renderer->TryPresentUiFrame();
+    if (m_canDrawFrames)
+    {
+        m_renderer->TryPresentUiFrame();
+    }
 }
 
 
@@ -1451,6 +1454,8 @@ void EmulatorShell::OnDestroy()
     // window happened to be doing when it closed would overwrite what they
     // last put it at deliberately. The two paths above have already stored
     // every change that was theirs.
+
+    m_canDrawFrames = false;
 
     // P6 -- revoke the IDropTarget before the HWND is destroyed.
     // RevokeDragDrop requires a valid window handle.

@@ -134,6 +134,8 @@ Entries before versioning was introduced use dates only.
   support. They used to run as instructions.
 - Fix lost network settings and switches on a card put in an empty slot.
 - Fix a heap corruption crash when two machines start at the same time.
+- Fix I/O errors when saving to a SCSI hard disk.
+- Draw the screen behind a prompt that opens while Casso starts.
 
 #### Casso Explorer
 
@@ -238,6 +240,8 @@ Entries before versioning was introduced use dates only.
 #### CassoCli
 
 - Don't change a 2IMG image marked as locked with a `disk` command.
+- Make a bootable ProDOS disk from a `.po` boot disk with
+  `disk create --bootable`.
 
 ## [1.34.2] - 2026-12-18
 
