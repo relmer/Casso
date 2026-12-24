@@ -20,7 +20,7 @@
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-DriveVerificationStatus DriveVerification::Evaluate (const std::vector<DiagnosticRun> & runs)
+DriveVerificationStatus DriveVerification::Evaluate (const std::vector<DiagnosticRun> & runs, const DiskDiagnosis & diagnosis)
 {
     DriveVerificationStatus  status;
     DriveHealth              health         = DriveHealth::Untested;
@@ -33,7 +33,7 @@ DriveVerificationStatus DriveVerification::Evaluate (const std::vector<Diagnosti
     {
         if (run.kind == DiagnosticRunKind::Suite)
         {
-            health = DriveTestTreeModel::GetRunHealth (run);
+            health = GetSuiteHealth (run, diagnosis);
 
             if (health != DriveHealth::Untested && run.timestamp >= newestSuite)
             {
@@ -70,13 +70,52 @@ DriveVerificationStatus DriveVerification::Evaluate (const std::vector<Diagnosti
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  DriveVerification::GetSuiteHealth
+//
+//  The worst health of the suite's reports, leaving out the disk's failures.
+//  A suite that is good without them didn't test the drive's writing on a
+//  good disk, so it is untested.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+DriveHealth DriveVerification::GetSuiteHealth (const DiagnosticRun & run, const DiskDiagnosis & diagnosis)
+{
+    std::vector<DriveHealth>  healths;
+    DriveHealth               worst       = DriveHealth::Untested;
+    bool                      isDiskFault = false;
+
+
+
+    for (const DiagnosticReport & report : run.reports)
+    {
+        if (DriveTestTreeModel::IsDiskFailure (run, report, diagnosis))
+        {
+            isDiskFault = true;
+        }
+        else
+        {
+            healths.push_back (DriveTestTreeModel::GetReportHealth (report));
+        }
+    }
+
+    worst = DriveTestTreeModel::GetWorstHealth (healths);
+
+    return (isDiskFault && worst == DriveHealth::Good) ? DriveHealth::Untested : worst;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  DriveVerification::IsVerified
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-bool DriveVerification::IsVerified (const std::vector<DiagnosticRun> & runs)
+bool DriveVerification::IsVerified (const std::vector<DiagnosticRun> & runs, const DiskDiagnosis & diagnosis)
 {
-    return Evaluate (runs).IsVerified();
+    return Evaluate (runs, diagnosis).IsVerified();
 }
 
 

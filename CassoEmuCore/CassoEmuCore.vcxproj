@@ -316,6 +316,8 @@
     <ClCompile Include="CassoLink\Diagnostics\DiskCheck.cpp" />
     <ClCompile Include="CassoLink\Diagnostics\DiskCheckGate.cpp" />
     <ClCompile Include="CassoLink\Diagnostics\DriveSpeedTest.cpp" />
+    <ClCompile Include="CassoLink\Diagnostics\DiskDiagnosis.cpp" />
+    <ClCompile Include="CassoLink\Diagnostics\DiskDiagnosisText.cpp" />
     <ClCompile Include="CassoLink\Diagnostics\FailureDiagnosis.cpp" />
     <ClCompile Include="CassoLink\Diagnostics\TestDiskId.cpp" />
     <ClCompile Include="CassoLink\Diagnostics\TrackVerifyTest.cpp" />
@@ -2608,6 +2610,8 @@
     <ClInclude Include="CassoLink\Diagnostics\IDiskCheckLink.h" />
     <ClInclude Include="CassoLink\Diagnostics\IDiskCheckPrompt.h" />
     <ClInclude Include="CassoLink\Diagnostics\DriveSpeedTest.h" />
+    <ClInclude Include="CassoLink\Diagnostics\DiskDiagnosis.h" />
+    <ClInclude Include="CassoLink\Diagnostics\DiskDiagnosisText.h" />
     <ClInclude Include="CassoLink\Diagnostics\FailureDiagnosis.h" />
     <ClInclude Include="CassoLink\Diagnostics\TestDiskId.h" />
     <ClInclude Include="CassoLink\Diagnostics\TrackVerifyTest.h" />

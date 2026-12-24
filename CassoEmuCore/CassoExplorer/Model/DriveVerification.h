@@ -3,6 +3,9 @@
 #include "Pch.h"
 
 #include "CassoLink/Diagnostics/DiagnosticCatalogModel.h"
+#include "CassoLink/Diagnostics/DiskDiagnosis.h"
+
+enum class DriveHealth : Byte;
 
 
 
@@ -51,9 +54,14 @@ public:
     static constexpr const wchar_t  * kNeedsSuiteText   = L"Needs a full suite pass";
     static constexpr const wchar_t  * kNeedsReferenceText = L"Needs an alignment test or a cross-check";
 
-    static DriveVerificationStatus  Evaluate   (const std::vector<DiagnosticRun> & runs);
-    static bool                     IsVerified (const std::vector<DiagnosticRun> & runs);
+    //  A suite with no failure except on a disk that is likely bad or bad is
+    //  no result, so it is neither a pass nor a failure of the drive.
+    static DriveVerificationStatus  Evaluate   (const std::vector<DiagnosticRun> & runs, const DiskDiagnosis & diagnosis = DiskDiagnosis());
+    static bool                     IsVerified (const std::vector<DiagnosticRun> & runs, const DiskDiagnosis & diagnosis = DiskDiagnosis());
 
     //  One line for each missing result; empty when none is missing.
     static std::wstring  GetMissingText (const DriveVerificationStatus & status);
+
+private:
+    static DriveHealth  GetSuiteHealth (const DiagnosticRun & run, const DiskDiagnosis & diagnosis);
 };

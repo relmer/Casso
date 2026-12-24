@@ -97,7 +97,7 @@ void DrivePage::CreateControls()
     computer    = drive->computerId.empty() ? nullptr : store.FindComputer (drive->computerId);
     isConnected = m_services.connections->GetConnectedComputerIds().contains (drive->computerId);
 
-    m_model.Set (*drive, computer, isConnected, (found != runs.end()) ? found->second : std::vector<DiagnosticRun>(), m_services.getRunState (m_driveId));
+    m_model.Set (*drive, computer, isConnected, (found != runs.end()) ? found->second : std::vector<DiagnosticRun>(), m_services.getRunState (m_driveId), DiskDiagnosis::Build (runs));
 
     CreateHeader (m_model.GetHeader(), [this] (const std::wstring & label) { Rename (label); }, nullptr);
 

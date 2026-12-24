@@ -4,6 +4,7 @@
 #include "CassoExplorer/Model/DriveTestPageModel.h"
 #include "CassoExplorer/Model/DriveVerification.h"
 #include "CassoLink/Diagnostics/CrossCheck.h"
+#include "CassoLink/Diagnostics/DiskDiagnosisText.h"
 #include "CassoLink/Diagnostics/DriveAssignment.h"
 #include "CassoLink/Diagnostics/StepperTest.h"
 #include "CassoLink/Diagnostics/TrackCaptureTest.h"
@@ -68,8 +69,7 @@ static constexpr const char  * s_kpszStyle =
 //
 //  HealthReport::Build
 //
-//  The drive's health is the worse of its two checks' latest results, as the
-//  tree has it. A test kind with no conclusive run has a line stating that,
+//  The drive's health is the same as in the tree. A test kind with no conclusive run has a line stating that,
 //  except the raw track capture, which has no section then.
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -80,16 +80,17 @@ std::string HealthReport::Build (
     const std::vector<DiagnosticRun> & runs,
     size_t                             unreadableRuns,
     const std::string                & madeAt,
-    const std::string                & version)
+    const std::string                & version,
+    const DiskDiagnosis              & diagnosis)
 {
     std::string            out;
-    Latest                 speed   = FindLatest (DriveSpeedTest::kTestId,   runs);
-    Latest                 verify  = FindLatest (TrackVerifyTest::kTestId,  runs);
-    Latest                 capture = FindLatest (TrackCaptureTest::kTestId, runs);
-    Latest                 stepper = FindLatest (StepperTest::kTestId,      runs);
-    Latest                 align   = FindLatest (AlignmentTest::kTestId,    runs);
-    Latest                 cross   = FindLatest (CrossCheck::kTestId,       runs);
-    DriveHealth            health  = DriveTestTreeModel::GetDriveHealth (drive, runs);
+    Latest                 speed   = FindLatest (DriveSpeedTest::kTestId,   runs, diagnosis);
+    Latest                 verify  = FindLatest (TrackVerifyTest::kTestId,  runs, diagnosis);
+    Latest                 capture = FindLatest (TrackCaptureTest::kTestId, runs, diagnosis);
+    Latest                 stepper = FindLatest (StepperTest::kTestId,      runs, diagnosis);
+    Latest                 align   = FindLatest (AlignmentTest::kTestId,    runs, diagnosis);
+    Latest                 cross   = FindLatest (CrossCheck::kTestId,       runs, diagnosis);
+    DriveHealth            health  = DriveTestTreeModel::GetDriveHealth (drive, runs, diagnosis);
     std::set<std::string>  listed;
 
 
@@ -104,7 +105,8 @@ std::string HealthReport::Build (
 
     AppendHead (out, drive);
     AppendSummary (out, catalog, drive, health);
-    AppendVerification (out, runs);
+    AppendVerification (out, runs, diagnosis);
+    AppendDisks (out, catalog, drive, runs, diagnosis);
 
     if (runs.empty())
     {
@@ -175,11 +177,12 @@ Error:
 //  HealthReport::FindLatest
 //
 //  The newest run that has a conclusive report of the test, and the report.
-//  Both are null when no run qualifies.
+//  Both are null when no run qualifies. A run that failed because of its disk
+//  is the latest only when there is no other.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-HealthReport::Latest HealthReport::FindLatest (Byte testId, const std::vector<DiagnosticRun> & runs)
+HealthReport::Latest HealthReport::FindLatest (Byte testId, const std::vector<DiagnosticRun> & runs, const DiskDiagnosis & diagnosis)
 {
     Latest  latest;
 
@@ -190,16 +193,19 @@ HealthReport::Latest HealthReport::FindLatest (Byte testId, const std::vector<Di
         for (const DiagnosticReport & report : run.reports)
         {
             bool  isCandidate = report.testId == testId && IsConclusive (report);
-            bool  isNewer     = latest.run == nullptr || run.timestamp >= latest.run->timestamp;
+            bool  isDisk      = isCandidate && DriveTestTreeModel::IsDiskFailure (run, report, diagnosis);
             bool  isSameRun   = latest.run == &run;
+            bool  isNewer     = latest.run == nullptr || (run.timestamp >= latest.run->timestamp && !isSameRun);
             bool  isWorse     = isSameRun && isCandidate && (Byte) DriveTestTreeModel::GetReportHealth (report) > (Byte) DriveTestTreeModel::GetReportHealth (*latest.report);
+            bool  isBetter    = (isDisk == latest.isDisk) ? isNewer || isWorse : latest.run == nullptr || latest.isDisk;
 
 
 
-            if (isCandidate && ((isNewer && !isSameRun) || isWorse))
+            if (isCandidate && isBetter)
             {
                 latest.run    = &run;
                 latest.report = &report;
+                latest.isDisk = isDisk;
             }
         }
     }
@@ -283,6 +289,11 @@ void HealthReport::AppendSectionHead (std::string & out, const char * title, con
     }
 
     out += "</p>\n";
+
+    if (latest.isDisk)
+    {
+        out += "<p class=\"note\">These failures are the disk's, so they don't count against the drive.</p>\n";
+    }
 }
 
 
@@ -748,9 +759,9 @@ Error:
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void HealthReport::AppendVerification (std::string & out, const std::vector<DiagnosticRun> & runs)
+void HealthReport::AppendVerification (std::string & out, const std::vector<DiagnosticRun> & runs, const DiskDiagnosis & diagnosis)
 {
-    DriveVerificationStatus  status  = DriveVerification::Evaluate (runs);
+    DriveVerificationStatus  status  = DriveVerification::Evaluate (runs, diagnosis);
 
 
 
@@ -770,6 +781,148 @@ void HealthReport::AppendVerification (std::string & out, const std::vector<Diag
     if (!status.hasReferencePass)
     {
         out += "<li>" + EscapeHtml (Utf8Of (DriveVerification::kNeedsReferenceText)) + "</li>\n";
+    }
+
+    out += "</ul>\n";
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  HealthReport::AppendDisks
+//
+//  The verdict of the drive and of each disk the runs are on, the runs
+//  behind each one, the run each one requests, and the disk's failures in
+//  the drive. There is no section when no disk with an ID has been tested.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void HealthReport::AppendDisks (std::string & out, const DiagnosticCatalogData & catalog, const Drive & drive, const std::vector<DiagnosticRun> & runs, const DiskDiagnosis & diagnosis)
+{
+    const DiagnosisVerdict    driveVerdict = diagnosis.GetDriveVerdict (drive.id);
+    std::vector<std::string>  diskIds;
+    bool                      isDiskBlamed = false;
+    bool                      isDriveBad   = (Byte) driveVerdict.verdict >= (Byte) DiskVerdict::LikelyBad;
+    bool                      hasFailures  = false;
+
+
+
+    for (const std::string & diskId : diagnosis.GetDisksOf (drive.id))
+    {
+        bool  isIncluded = std::any_of (runs.begin(), runs.end(), [&diskId] (const DiagnosticRun & run) { return run.diskId == diskId; });
+        bool  isFailing  = !diagnosis.GetFailures (drive.id, diskId).empty();
+
+
+
+        if (isIncluded)
+        {
+            diskIds.push_back (diskId);
+        }
+
+        hasFailures  = hasFailures  || isFailing;
+        isDiskBlamed = isDiskBlamed || (isFailing && diagnosis.IsDiskBlamed (diskId));
+    }
+
+    if (diskIds.empty())
+    {
+        return;
+    }
+
+    out += "<h2>Disk or drive</h2>\n";
+    out += "<h3>" + EscapeHtml (drive.label) + "</h3>\n";
+
+    AppendVerdict (out, catalog, driveVerdict, DiskDiagnosisText::GetVerdictText (driveVerdict.verdict, hasFailures, isDiskBlamed));
+    AppendResults (out, catalog, "Runs behind the verdict", driveVerdict.runIds, diagnosis);
+
+    for (const std::string & diskId : diskIds)
+    {
+        const DiagnosisVerdict    verdict  = diagnosis.GetDiskVerdict (diskId);
+        std::vector<std::string>  failures = diagnosis.GetFailures (drive.id, diskId);
+        const TestDisk          * disk     = nullptr;
+
+
+
+        for (const TestDisk & each : catalog.disks)
+        {
+            disk = (each.id == diskId) ? &each : disk;
+        }
+
+        out += "<h3>" + EscapeHtml (DiskDiagnosisText::GetDiskLabel (catalog, diskId)) + ((disk != nullptr && disk->isReference) ? " (reference disk)" : "") + "</h3>\n";
+
+        AppendVerdict (out, catalog, verdict, DiskDiagnosisText::GetVerdictText (verdict.verdict, !failures.empty(), isDriveBad));
+        AppendResults (out, catalog, "Runs behind the verdict", verdict.runIds, diagnosis);
+        AppendResults (out, catalog, "Failures in this drive",  failures,       diagnosis);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  HealthReport::AppendVerdict
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void HealthReport::AppendVerdict (std::string & out, const DiagnosticCatalogData & catalog, const DiagnosisVerdict & verdict, const std::string & text)
+{
+    std::string   request = DiskDiagnosisText::FormatRequest (catalog, verdict);
+    const char  * style   = "untested";
+
+
+
+    switch (verdict.verdict)
+    {
+        case DiskVerdict::Bad:          style = "bad";      break;
+        case DiskVerdict::LikelyBad:    style = "warning";  break;
+        case DiskVerdict::Undetermined: style = "untested"; break;
+        case DiskVerdict::None:         style = "untested"; break;
+    }
+
+    out += std::format ("<p class=\"meta\">Verdict: <span class=\"badge {}\">{}</span></p>\n", style, EscapeHtml (text));
+
+    if (!request.empty())
+    {
+        out += "<p>" + EscapeHtml (request) + "</p>\n";
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  HealthReport::AppendResults
+//
+//  A line for each run: its date, then the disk, the drive, and the places
+//  that failed.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void HealthReport::AppendResults (std::string & out, const DiagnosticCatalogData & catalog, const char * heading, const std::vector<std::string> & runIds, const DiskDiagnosis & diagnosis)
+{
+    if (runIds.empty())
+    {
+        return;
+    }
+
+    out += std::format ("<p class=\"meta\">{}</p>\n<ul>\n", heading);
+
+    for (const std::string & runId : runIds)
+    {
+        const DiskRunResult  * result = diagnosis.FindResult (runId);
+
+
+
+        if (result != nullptr)
+        {
+            out += "<li>" + MakeDateText (result->timestamp) + ": " + EscapeHtml (DiskDiagnosisText::FormatResult (catalog, *result)) + "</li>\n";
+        }
     }
 
     out += "</ul>\n";

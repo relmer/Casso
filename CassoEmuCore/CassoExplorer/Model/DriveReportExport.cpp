@@ -66,6 +66,7 @@ DriveReportOutcome DriveReportExport::Export (
     DriveReportOutcome          outcome    = DriveReportOutcome::Failed;
     const Drive               * drive      = store.FindDrive (driveId);
     std::vector<DiagnosticRun>  runs;
+    DiskDiagnosis               diagnosis  = MakeDiagnosis (store);
     size_t                      unreadable = 0;
     FileDialogSpec              spec;
     std::filesystem::path       picked;
@@ -109,7 +110,7 @@ DriveReportOutcome DriveReportExport::Export (
         BAIL_OUT_IF (true, S_OK);
     }
 
-    hr = fs.WriteAllText (picked.wstring(), HealthReport::Build (store.GetCatalog(), *drive, runs, unreadable, madeAt, version));
+    hr = fs.WriteAllText (picked.wstring(), HealthReport::Build (store.GetCatalog(), *drive, runs, unreadable, madeAt, version, diagnosis));
     CHR (hr);
 
     outPath = picked.wstring();
@@ -123,3 +124,30 @@ Error:
 
 
 
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveReportExport::MakeDiagnosis
+//
+//  The diagnosis from every drive's saved runs. A run or a drive's folder
+//  that can't be read is left out.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+DiskDiagnosis DriveReportExport::MakeDiagnosis (DiagnosticStore & store)
+{
+    DriveRunsByDrive  runs;
+
+
+
+    for (const Drive & drive : store.GetCatalog().drives)
+    {
+        size_t   unreadable = 0;
+        HRESULT  hr         = store.ListRuns (drive.id, runs[drive.id], unreadable);
+
+
+
+        IGNORE_RETURN_VALUE (hr, S_OK);
+    }
+
+    return DiskDiagnosis::Build (runs);
+}
