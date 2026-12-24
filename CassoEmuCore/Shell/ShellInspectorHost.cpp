@@ -5,6 +5,7 @@
 #include "Machines/Apple2/Common/Disk2Controller.h"
 #include "resource.h"
 #include "Devices/Disk/Store/DiskFlusher.h"
+#include "Devices/Disk/Store/DiskStoreMessages.h"
 
 
 
@@ -322,7 +323,11 @@ InspectorSaveResult ShellInspectorHost::SaveDrive (int drive)
     result.hr   = store.GetFlusher().Flush (slot, port);
     result.path = store.GetSourcePath (slot, port);
 
-    if (FAILED (result.hr))
+    if (FAILED (result.hr) && store.GetFlusher().IsBehindLive())
+    {
+        result.reason = DiskStoreMessages::FormatBehindLiveSaveMessage();
+    }
+    else if (FAILED (result.hr))
     {
         result.reason = TextEncoding::NarrowToWide (std::system_category().message (result.hr));
     }

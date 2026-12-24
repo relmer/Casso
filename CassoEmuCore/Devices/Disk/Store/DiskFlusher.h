@@ -142,6 +142,7 @@ public:
     void     SaveBeforeHistory    ();
     void     NoteBehindLive       ();
     void     ReturnToLive         ();
+    bool     IsBehindLive         () const { return m_isBehindLive; }
 
     //  A state load behind live, once it has dropped the history after this
     //  point: the disks in the bays are older than their files, and the load

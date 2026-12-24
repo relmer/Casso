@@ -396,6 +396,21 @@ wstring DiskStoreMessages::FormatBehindLiveWriteProtectMessage (int drive)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  FormatBehindLiveSaveMessage
+//
+////////////////////////////////////////////////////////////////////////////////
+
+wstring DiskStoreMessages::FormatBehindLiveSaveMessage()
+{
+    return L"The machine is behind live in its history. Go live, then save again.";
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  DiskStoreMessages::FormatExternalChangeMessage
 //
 //  Why a commit was refused because the file moved under it.

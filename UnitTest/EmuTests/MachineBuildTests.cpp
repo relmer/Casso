@@ -4,6 +4,7 @@
 #include "Audio/DriveAudioMixer.h"
 #include "Core/MachineConfig.h"
 #include "Core/TextEncoding.h"
+#include "Devices/Disk/DiskImageStore.h"
 #include "Devices/RamDevice.h"
 #include "Machines/Apple2/Apple2e/Apple2eMmu.h"
 #include "Machines/Apple2/Apple2e/Apple2eSoftSwitchBank.h"
@@ -13,11 +14,13 @@
 #include "Machines/Apple2/Common/AppleTextMode.h"
 #include "Machines/Apple2/Common/Disk2Controller.h"
 #include "Machines/Apple2/Common/MockingboardCard.h"
+#include "Machines/Apple2/Common/NibbleFormat.h"
 #include "Machines/Apple2/Common/SiriusJoyport.h"
 #include "Machines/MachineDefinitions.h"
 #include "Shell/CpuManager.h"
 #include "Shell/ShellInspectorHost.h"
 
+#include "../EhmTestHelper.h"
 #include "TestMachine.h"
 #include "Machines/MachineDefinition.h"
 
@@ -392,6 +395,35 @@ public:
         Assert::AreEqual (-1, host.GetDriveIndex (4, 0));
         Assert::AreEqual (std::wstring (L"slot 6 drive 2"), host.GetDriveName (1));
         Assert::AreEqual (std::wstring (L"slot 5 drive 1"), host.GetDriveName (2));
+    }
+
+
+    //  An edit behind live has no file to go to, so its save fails and the
+    //  notice in the inspector has the reason.
+    TEST_METHOD (InspectorSaveBehindLive_FailsWithTheReason)
+    {
+        CpuManager           cpuManager;
+        TestMachine          machine ("Apple2eEnhanced", TestMachine::Slots::DiskOnly);
+        ShellInspectorHost   host    (cpuManager, machine);
+        DiskImageStore     & store = machine.GetDiskStore();
+        InspectorSaveResult  result;
+
+
+
+        AssertSucceeded (store.MountFromBytes (6, 0, "a.dsk", DiskFormat::Dsk, vector<Byte> (NibbleFormat::kImageByteSize)));
+
+        store.GetFlusher().NoteBehindLive();
+        store.GetImage (6, 0)->SetSourceOutdated();
+        store.GetImage (6, 0)->MarkDirty();
+
+        result = host.SaveDrive (0);
+
+        store.GetImage (6, 0)->ClearDirty();
+        store.GetFlusher().ReturnToLive();
+
+        Assert::IsTrue   (FAILED (result.hr));
+        Assert::AreEqual (std::string ("a.dsk"), result.path);
+        Assert::AreEqual (std::wstring (L"The machine is behind live in its history. Go live, then save again."), result.reason);
     }
 
 

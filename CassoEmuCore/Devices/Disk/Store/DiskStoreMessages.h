@@ -43,6 +43,9 @@ public:
     static wstring  FormatBehindLiveEjectMessage        (int drive);
     static wstring  FormatBehindLiveWriteProtectMessage (int drive);
 
+    //  The reason an inspector save behind live was not made.
+    static wstring  FormatBehindLiveSaveMessage         ();
+
     //  Why the guest's version could not be written beside a file another
     //  program changed, at an eject or a quit.
     static wstring FormatPreserveFailureMessage (const string & path,
