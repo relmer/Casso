@@ -149,11 +149,18 @@ public:
 
 
     //  Karateka, Lode Runner, The Print Shop, and Carmen Sandiego, each
-    //  captured from the angle the read starts at with no delay.
+    //  captured from the angle the read starts at with no delay. Karateka's
+    //  protection is on track 0 and on the half tracks from 2 to 3, and Lode
+    //  Runner's on track 27, so only those are captured. The other two are
+    //  captured whole.
     TEST_METHOD (MoreProtectedDisks_AreCaptured_AndBoot)
     {
-        CaptureBootHelper::AssertCapturedAndBoots (L"Karateka.woz");
-        CaptureBootHelper::AssertCapturedAndBoots (L"LodeRunner.woz");
+        static constexpr uint32_t  kSeeds[] = { 0 };
+
+
+
+        CaptureBootHelper::AssertTracksBoot (L"Karateka.woz",   0,  3,  kSeeds);
+        CaptureBootHelper::AssertTracksBoot (L"LodeRunner.woz", 27, 27, kSeeds);
         CaptureBootHelper::AssertCapturedAndBoots (L"The Print Shop Color side A.woz");
         CaptureBootHelper::AssertCapturedAndBoots (L"Where in the World is Carmen Sandiego side A.woz");
     }

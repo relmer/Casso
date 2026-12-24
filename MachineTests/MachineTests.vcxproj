@@ -269,6 +269,13 @@
     <ClCompile Include="..\UnitTest\CassoLink\Diagnostics\DiskCheckGoAheadTests.cpp" />
     <ClCompile Include="..\UnitTest\CassoLink\Diagnostics\DiskRecoveryScanMachineTests.cpp" />
     <ClCompile Include="..\UnitTest\CassoLink\Diagnostics\DriveTestModuleTests.cpp" />
+    <ClCompile Include="..\UnitTest\CassoLink\Diagnostics\AlignmentMachineTests.cpp" />
+    <ClCompile Include="..\UnitTest\CassoLink\Diagnostics\DiskCheckMachineTests.cpp" />
+    <ClCompile Include="..\UnitTest\CassoLink\Diagnostics\DriveSpeedMachineTests.cpp" />
+    <ClCompile Include="..\UnitTest\CassoLink\Diagnostics\DriveSuiteMachineTests.cpp" />
+    <ClCompile Include="..\UnitTest\CassoLink\Diagnostics\QuarterScanMachineTests.cpp" />
+    <ClCompile Include="..\UnitTest\CassoLink\Diagnostics\StepperMachineTests.cpp" />
+    <ClCompile Include="..\UnitTest\CassoLink\Diagnostics\TrackVerifyMachineTests.cpp" />
     <ClCompile Include="..\UnitTest\DiskCheck\BootProbeRunTests.cpp" />
     <ClCompile Include="..\UnitTest\DiskCheck\ExplorerBootWorkerRunTests.cpp" />
     <ClCompile Include="..\UnitTest\EmuTests\FileMapTestImages.cpp" />

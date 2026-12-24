@@ -189,7 +189,7 @@ are the new spec's. T053 and T054 run after Phase 20.
 - [X] T092 [US3] Add `DriveSuite`: disk check, format track 0, a 10-second speed measurement, stop on a red speed, the stepper test, and format and verify with every pattern, in `CassoEmuCore/CassoLink/Diagnostics/DriveSuite.h` and `.cpp` (FR-041, FR-042)
 - [X] T093 [US3] Add the suite's progress and full results page, the passes setting, and "Test all drives" (FR-043)
 - [X] T094 [P] [US3] Unit tests for the suite's sequence and stops in `UnitTest/CassoLink/Diagnostics/DriveSuiteTests.cpp`
-- [ ] T095 [US3] Scenario tests: a clean drive, and one injected fault each for speed, a step, and a bad sector; the suite finishes in under 20 minutes of emulated time (SC-004)
+- [ ] T095 [US3] Scenario tests: a clean drive, and one injected fault each for speed, a step, and a bad sector; the suite finishes in under 20 minutes of emulated time (SC-004). The four tests are in `ScenarioTests/DriveSuiteScenarioTests.cpp` and `UnitTest/CassoLink/Diagnostics/DriveSuiteMachineTests.cpp`, with a full run at the default settings added. SC-004 fails: that run takes 30.0 minutes of emulated time, and its stepper test reports 6 problems on a clean drive
 
 ## Phase 16: US7 and US8, alignment and cross-check (P3, P4)
 
@@ -237,7 +237,7 @@ are the new spec's. T053 and T054 run after Phase 20.
 - [ ] T121 Tab through the tree and every page in each state, in the emulator (FR-015, SC-012)
 - [ ] T122 Run `scripts/CheckStyle.ps1 -Mode Tree`, and check the new modules cite only Apple's documentation and Sather for hardware facts (FR-013)
 - [ ] T123 Update quickstart.md, then run T053 and T054 against the new design
-- [ ] T128 Before the merge to master, move this branch's tests in `ScenarioTests/` that don't need a fetched disk to `UnitTest/`, and shorten any over the limits in `docs/testing.md`. A test that runs a machine goes in `MachineTests/MachineTests.vcxproj`. `MoreProtectedDisks_AreCaptured_AndBoot` needs a fetched disk and takes 344 seconds in Release, so capture only the protected tracks of each game, as the tests beside it do
+- [X] T128 Before the merge to master, move this branch's tests in `ScenarioTests/` that don't need a fetched disk to `UnitTest/`, and shorten any over the limits in `docs/testing.md`. A test that runs a machine goes in `MachineTests/MachineTests.vcxproj`. `MoreProtectedDisks_AreCaptured_AndBoot` needs a fetched disk and takes 344 seconds in Release, so capture only the protected tracks of each game, as the tests beside it do. `MoreProtectedDisks_AreCaptured_AndBoot` takes 195 seconds in Release; The Print Shop and Carmen Sandiego are captured whole, since their protected tracks are not known. `StepperMachineTests::ShortStep_IsFound` and `Backlash_IsFound` fail, as they did before the move
 
 ## Dependencies after the redesign
 

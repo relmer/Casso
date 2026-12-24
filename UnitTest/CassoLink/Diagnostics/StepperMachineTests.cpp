@@ -1,13 +1,13 @@
 #include "Pch.h"
 
-#include "EhmTestHelper.h"
+#include "../../EhmTestHelper.h"
 #include "CassoLink/CassoLinkCodec.h"
 #include "CassoLink/CassoLinkHost.h"
-#include "CassoLink/ProgramRig.h"
-#include "CassoLink/SteppedByteStream.h"
+#include "../ProgramRig.h"
+#include "../SteppedByteStream.h"
 #include "CassoLink/Diagnostics/DiskCheck.h"
 #include "CassoLink/Diagnostics/DiskCheckGate.h"
-#include "CassoLink/Diagnostics/FakeDiskCheck.h"
+#include "FakeDiskCheck.h"
 #include "CassoLink/Diagnostics/StepperTest.h"
 #include "CassoLink/Diagnostics/TrackVerifyTest.h"
 #include "Machines/Apple2/Common/Disk2Controller.h"
@@ -22,17 +22,16 @@ using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  StepperTestScenarioTests
+//  StepperMachineTests
 //
 //  The stepper test run in an emulated //c over the link through the real
-//  host, after the disk check, on a blank disk: a healthy drive, a drive
-//  with a short step, and a drive with backlash, the faults set on the
-//  emulated drive. Each run tests a few tracks or positions and is limited in
-//  the //c's cycles.
+//  host, after the disk check, on a blank disk: a healthy drive, a drive with a
+//  short step, and a drive with backlash, the faults set on the emulated drive.
+//  Each run tests a few tracks or positions and is limited in the //c's cycles.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-TEST_CLASS (StepperTestScenarioTests)
+TEST_CLASS (StepperMachineTests)
 {
 public:
 
@@ -192,13 +191,12 @@ public:
     }
 
 
-    TEST_METHOD (HealthyDrive_IsHealthy)
+    TEST_METHOD (HealthyDrive_WholeTracksReadGood)
     {
         ProgramRig                rig (std::vector<Byte> (NibbleFormat::kImageByteSize, 0));
         StepperRun                live;
         StepperRun                stored;
         StageRun                  stage;
-        std::vector<StepFinding>  findings;
 
 
 
@@ -218,8 +216,17 @@ public:
                 Assert::IsTrue (StepperTest::IsGoodRead (read, track * StepperTest::kPositionsPerTrack), std::format (L"track {}", track).c_str());
             }
         }
+    }
 
-        RunQuarters (rig, 64, 70, findings);
+
+    TEST_METHOD (HealthyDrive_QuarterStepsHaveNoFindings)
+    {
+        ProgramRig                rig (std::vector<Byte> (NibbleFormat::kImageByteSize, 0));
+        std::vector<StepFinding>  findings;
+
+
+
+        RunQuarters (rig, 65, 69, findings);
 
         Assert::IsTrue (findings.empty(), L"no findings");
     }
@@ -236,7 +243,7 @@ public:
         faults.SetShortStep (kShortStepAt);
         SetFaults (rig, faults);
 
-        RunQuarters (rig, kShortStepAt - 4, kShortStepAt + 4, findings);
+        RunQuarters (rig, kShortStepAt - 2, kShortStepAt + 2, findings);
 
         Assert::IsTrue (std::any_of (findings.begin(), findings.end(), [] (const StepFinding & each) { return each.kind == StepFindingKind::ShortStep && each.position == kShortStepAt; }), L"a short step at its position");
         Assert::IsFalse (HasKind (findings, StepFindingKind::Backlash), L"no backlash");
@@ -254,7 +261,7 @@ public:
         faults.SetBacklash (true);
         SetFaults (rig, faults);
 
-        RunQuarters (rig, 40, 46, findings);
+        RunQuarters (rig, 40, 44, findings);
 
         Assert::IsTrue  (HasKind (findings, StepFindingKind::Backlash),  L"backlash");
         Assert::IsFalse (HasKind (findings, StepFindingKind::ShortStep), L"no short step");
@@ -268,7 +275,7 @@ public:
     TEST_METHOD (Verify_AfterStageZero_PassesEverySector)
     {
         ProgramRig                rig (std::vector<Byte> (NibbleFormat::kImageByteSize, 0));
-        const Byte                request[] = { 1, 3, 6, 1, TrackVerifyTest::kNeighborCheckBit };
+        const Byte                request[] = { 1, 3, 4, 1, TrackVerifyTest::kNeighborCheckBit };
         std::vector<std::string>  log;
         FakeDiskCheckPrompt       prompt (log);
         StepperRun                live;
@@ -282,7 +289,7 @@ public:
 
 
         StepperTest::InitRun (live);
-        RunStage (rig, StepperTest::kStageTracks, 3, 7, live, stage);
+        RunStage (rig, StepperTest::kStageTracks, 3, 4, live, stage);
 
         prompt.answer = true;
         rig.stream->CloseAfter (rig.stream->GetCycles() + kRunCycles);
@@ -311,7 +318,7 @@ public:
         AssertSucceeded (decoded);
         Assert::IsTrue (outcome == DiskCheckOutcome::Go, L"the check goes ahead");
         Assert::AreEqual<int> (0, status.error, L"the Status");
-        Assert::AreEqual<int> (4, tracks, L"each track is reported");
+        Assert::AreEqual<int> (2, tracks, L"each track is reported");
         Assert::AreEqual<int> (0, failed, L"every sector passes");
     }
 };

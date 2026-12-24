@@ -23,6 +23,8 @@ using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 //  checks that every step goes through the real formats, speed
 //  measurements, and alignment reads, and that each disk check and each
 //  prompt to move the disk is confirmed and counted.
+//  Each format covers all 35 tracks, which the cross-check has no option to
+//  limit, so the run takes longer than a machine test may.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
