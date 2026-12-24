@@ -328,6 +328,7 @@
     <ClCompile Include="..\UnitTest\EmuTests\SliceInputSampleTests.cpp" />
     <ClCompile Include="..\UnitTest\EmuTests\TraceHistoryTests.cpp" />
     <ClCompile Include="..\UnitTest\EmuTests\VideoScannerFloatingBusTests.cpp" />
+    <ClCompile Include="..\UnitTest\EmuTests\MidScreenReplayTests.cpp" />
     <ClCompile Include="..\UnitTest\EmuTests\MidScreenVideoModeTests.cpp" />
     <ClCompile Include="..\UnitTest\EmuTests\WrittenPageTests.cpp" />
     <ClCompile Include="..\UnitTest\Floppy35Tests\Floppy35HistoryTests.cpp" />

@@ -42,6 +42,10 @@ void VideoFrameComposer::Compose (
 //  first, for a switch that was changed without going through the soft
 //  switch bank, such as 80STORE set on the MMU directly.
 //
+//  The position is the start of the next instruction, without the bus-cycle
+//  estimate, which is ahead of it after a fast instruction on the //c Plus.
+//  A keyframe is then the same whether or not the frame before it was drawn.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 void VideoFrameComposer::AdvanceToBeam (MachineHost & machine)
@@ -55,7 +59,7 @@ void VideoFrameComposer::AdvanceToBeam (MachineHost & machine)
         machine.GetRefs().softSwitches->ReportDisplayState();
     }
 
-    machine.GetScanlineSwitches().Advance (scanner.GetAccessCycleInFrame(), scanner.GetAccessCycle());
+    machine.GetScanlineSwitches().Advance (scanner.GetInstructionCycleInFrame(), scanner.GetInstructionCycle());
 }
 
 
