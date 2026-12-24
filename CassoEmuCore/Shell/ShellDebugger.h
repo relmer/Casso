@@ -107,7 +107,7 @@ public:
     // and the cut after a yes, on the CPU thread.
     void  RunReverseCommand   (ReverseCommand command, uint64_t argument) override { m_history.RunCommand (command, argument); }
     void  ApplyReverseOptions (bool isRecording, int budgetMb) override           { m_history.ApplyOptions (isRecording, budgetMb); }
-    void  DivergeHistory      () override                                          { m_divergence.Diverge(); }
+    HRESULT  DivergeHistory   () override                                          { return m_divergence.Diverge(); }
 
     // CPU thread, once a frame: what the slice loop reads of the debugger.
     DebuggerSliceHooks  GetSliceHooks ();

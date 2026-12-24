@@ -158,7 +158,7 @@ bool HistoryDivergence::AskToDiverge()
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void HistoryDivergence::Diverge()
+HRESULT HistoryDivergence::Diverge()
 {
     HRESULT                    hr       = S_OK;
     std::vector<DebugCommand>  edits;
@@ -193,7 +193,14 @@ void HistoryDivergence::Diverge()
     m_viewModel.MarkDirty();
 
 Error:
-    return;
+    //  An edit left here would keep the question for the next edit from being
+    //  put up.
+    if (FAILED (hr))
+    {
+        m_deferredEdits.Clear();
+    }
+
+    return hr;
 }
 
 

@@ -300,6 +300,24 @@ namespace RewoundShellRig
         }
 
 
+        //  Damages every stored keyframe, so a cut fails when it reads one again.
+        void DamageEveryKeyframe()
+        {
+            KeyframeStore  & store = GetKeyframes();
+
+
+
+            AssertSucceeded (store.WaitForPending(), L"WaitForPending");
+
+            for (size_t i = 0; i < store.GetArena().GetCount(); i++)
+            {
+                KeyframeCodec::Packed  packed = store.GetArena().GetPacked (i);
+
+                memset (const_cast<Byte *> (packed.data), 0xFF, packed.packedBytes);
+            }
+        }
+
+
         std::string GetPath (int index) const
         {
             static constexpr const char  * s_kExtensions[] = { ".dsk", ".hdv", ".po", ".woz" };
@@ -524,7 +542,7 @@ namespace RewoundShellRig
         void GoOn()
         {
             Assert::IsTrue  (GetHistory().IsBehindLive());
-            shell->GetDebugger().DivergeHistory();
+            AssertSucceeded (shell->GetDebugger().DivergeHistory(), L"DivergeHistory");
             Assert::IsFalse (GetHistory().IsBehindLive());
         }
 

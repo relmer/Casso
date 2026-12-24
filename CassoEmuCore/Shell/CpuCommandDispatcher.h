@@ -129,8 +129,9 @@ public:
     virtual void     ApplyReverseOptions      (bool isRecording, int budgetMb)                  { (void) isRecording; (void) budgetMb; }
 
     //  Behind live, the user agreed to discard the history recorded after where
-    //  the machine stands, ahead of the change that asked.
-    virtual void     DivergeHistory           ()                                                { }
+    //  the machine stands, ahead of the change that asked. The change isn't made
+    //  when this fails.
+    virtual HRESULT  DivergeHistory           ()                                                { return S_OK; }
 };
 
 

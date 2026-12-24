@@ -255,6 +255,7 @@ void EmulatorShell::DispatchCpuCommand (const EmulatorCommand & cmd)
     InputRecord  input;
     bool         isDiscard   = cmd.id == IDM_MACHINE_POWERCYCLE && cmd.payload.starts_with (kDiscardHistoryPayload);
     bool         isSaved     = cmd.id == IDM_DISK_RESOLVE_SAVED;
+    HRESULT      hrCut       = S_OK;
     HRESULT      hrLive      = S_OK;
 
 
@@ -274,7 +275,14 @@ void EmulatorShell::DispatchCpuCommand (const EmulatorCommand & cmd)
     // load changes nothing, and a machine switch only after its disks are saved.
     if (DivergenceGate::IsCutFirst (cmd.id, cmd.payload) && m_debugger->GetHistory().IsBehindLive())
     {
-        m_debugger->DivergeHistory();
+        hrCut = m_debugger->DivergeHistory();
+    }
+
+    //  The machine is behind live, so the command is dropped. Its disk
+    //  could replace a newer file.
+    if (FAILED (hrCut))
+    {
+        return;
     }
 
     // The disks' files get the writes at live, since the history with the

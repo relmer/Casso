@@ -56,7 +56,10 @@ public:
     //  Commands and debugger edits behind live.
     bool  AllowCommand           (WORD id, const std::string & payload);
     bool  AskToDiverge           ();
-    void  Diverge                ();
+
+    //  Fails when the history couldn't be cut, and then the change isn't made.
+    HRESULT  Diverge             ();
+
     bool  GuardEdit              (const DebugCommand & command);
     void  OnConfirmDiverge       ();
 

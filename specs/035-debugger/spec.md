@@ -4693,6 +4693,11 @@ either again.
   machine cycles, so they come up at the same instruction as they did live. The
   same applies to Escape in a power cycle. Going on from the past while the
   keys are down MUST let them come up.
+- **FR-479**: When the history can't be cut for a command in the past, such as
+  when a keyframe can't be read, the command MUST be dropped. The machine, its
+  disks, their files and the recorded input MUST be the same as before the
+  command, and the machine MUST be behind live. A debugger edit is dropped the
+  same way.
 
 ### Key Entities
 

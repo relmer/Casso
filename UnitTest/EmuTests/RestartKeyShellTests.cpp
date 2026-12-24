@@ -235,7 +235,7 @@ public:
         rig.GetHistory().RunCommand (ReverseCommand::Seek, during);
         Assert::IsTrue   (rig.IsKeyDown());
 
-        rig.shell->GetDebugger().DivergeHistory();
+        AssertSucceeded (rig.shell->GetDebugger().DivergeHistory(), L"DivergeHistory");
         rig.Run          (kHoldFrames + 1);
         Assert::IsFalse  (rig.IsKeyDown());
     }

@@ -225,7 +225,8 @@ void CpuCommandDispatcher::Dispatch (const EmulatorCommand & cmd, const CpuComma
             break;
 
         case IDM_DEBUG_DIVERGE:
-            targets.debug.DivergeHistory();
+            hr = targets.debug.DivergeHistory();
+            IGNORE_RETURN_VALUE (hr, S_OK);
             break;
 
         case IDM_FILE_SAVE_STATE:

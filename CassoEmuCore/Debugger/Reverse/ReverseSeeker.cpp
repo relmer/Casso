@@ -575,12 +575,6 @@ HRESULT ReverseSeeker::OnMachineChanged()
     CBRA (cpu);
     BAIL_OUT_IF (!m_span.IsRecording(), S_OK);
 
-    if (!m_span.IsLive())
-    {
-        m_machine.GetHostInput().ResyncConnections (m_replayer.GetJournalCursor());
-        m_machine.GetHostInput().GetJournal().Truncate (m_replayer.GetJournalCursor());
-    }
-
     if (position == 0)
     {
         m_keyframes.Clear();
@@ -589,6 +583,14 @@ HRESULT ReverseSeeker::OnMachineChanged()
     {
         hr = m_keyframes.DropAfterPosition (position - 1);
         CHR (hr);
+    }
+
+    //  After the keyframes, so the journal has every input when they can't be
+    //  cut and the machine isn't live.
+    if (isCut)
+    {
+        m_machine.GetHostInput().ResyncConnections (m_replayer.GetJournalCursor());
+        m_machine.GetHostInput().GetJournal().Truncate (m_replayer.GetJournalCursor());
     }
 
     BecomeLive();
