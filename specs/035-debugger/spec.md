@@ -4704,6 +4704,9 @@ either again.
   an earlier one of those times, the file MUST get its content at that point if
   only Casso has written to it since. If another program changed it, the file
   isn't written and the image is in memory, with a notice.
+- **FR-481**: When the user answers No to the question about discarding history
+  for a reset, a reboot, a power cycle or the Reset key, a paused machine MUST
+  stay paused. After a Yes it runs.
 
 ### Key Entities
 

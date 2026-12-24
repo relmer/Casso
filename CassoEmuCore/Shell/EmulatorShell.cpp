@@ -1692,9 +1692,9 @@ HRESULT EmulatorShell::SwitchMachine(const wstring & machineName)
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void EmulatorShell::PostCommand (WORD id, const string & payload)
+bool EmulatorShell::PostCommand (WORD id, const string & payload)
 {
-    m_cpuManager.PostCommand (id, payload);
+    return m_cpuManager.PostCommand (id, payload);
 }
 
 

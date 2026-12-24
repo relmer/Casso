@@ -43,6 +43,9 @@ public:
     // sees a click rather than nothing. The timer is on the emulator's window.
     static constexpr UINT  kClickHoldMs = 100;
 
+    //  Puts up the question; true for a yes.
+    using QuestionFn = std::function<bool()>;
+
     HistoryDivergence (IDebuggerHost      & host,
                        MachineHost        & machine,
                        CpuManager         & cpuManager,
@@ -56,6 +59,9 @@ public:
     //  Commands and debugger edits behind live.
     bool  AllowCommand           (WORD id, const std::string & payload);
     bool  AskToDiverge           ();
+
+    //  Replaces the message box, for a test.
+    void  SetQuestion            (QuestionFn question)          { m_question = std::move (question); }
 
     //  Fails when the history couldn't be cut, and then the change isn't made.
     HRESULT  Diverge             ();
@@ -103,4 +109,5 @@ private:
     bool                    m_isJoyportSyncOwed         = false;     // a players' change made behind live, for the Joyport once live
     bool                    m_isAskingToDiverge         = false;     // the question is up; a change made under it is dropped
     DeferredHistoryEdits    m_deferredEdits;
+    QuestionFn              m_question;                              // null for the message box
 };

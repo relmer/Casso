@@ -147,9 +147,9 @@ void CpuManager::Stop()
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void CpuManager::PostCommand (WORD id, const std::string & payload, bool isUnattended)
+bool CpuManager::PostCommand (WORD id, const std::string & payload, bool isUnattended)
 {
-    Enqueue ({ id, payload, m_now(), nullptr, isUnattended });
+    return Enqueue ({ id, payload, m_now(), nullptr, isUnattended });
 }
 
 
@@ -165,9 +165,9 @@ void CpuManager::PostCommand (WORD id, const std::string & payload, bool isUnatt
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void CpuManager::PostCommand (WORD id, DebugCall call)
+bool CpuManager::PostCommand (WORD id, DebugCall call)
 {
-    Enqueue ({ id, std::string(), m_now(), std::move (call), false });
+    return Enqueue ({ id, std::string(), m_now(), std::move (call), false });
 }
 
 
@@ -180,11 +180,11 @@ void CpuManager::PostCommand (WORD id, DebugCall call)
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void CpuManager::Enqueue (EmulatorCommand command)
+bool CpuManager::Enqueue (EmulatorCommand command)
 {
     if (m_gate && !m_gate (command.id, command.payload))
     {
-        return;
+        return false;
     }
 
     {
@@ -202,6 +202,8 @@ void CpuManager::Enqueue (EmulatorCommand command)
 
         m_pauseCV.notify_all();
     }
+
+    return true;
 }
 
 

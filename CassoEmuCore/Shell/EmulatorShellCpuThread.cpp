@@ -678,7 +678,7 @@ void EmulatorShell::SetSerialCardSwitches (const std::string & sw1, const std::s
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void EmulatorShell::RequestReset()
+bool EmulatorShell::RequestReset()
 {
     DWORD        processId   = 0;
     bool         foreground  = false;
@@ -710,7 +710,7 @@ void EmulatorShell::RequestReset()
         payload += " escape";
     }
 
-    PostCommand (IDM_MACHINE_RESET, payload);
+    return PostCommand (IDM_MACHINE_RESET, payload);
 }
 
 

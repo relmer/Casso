@@ -138,8 +138,15 @@ bool HistoryDivergence::AskToDiverge()
     //  With the debugger's window active, the box is over it and in its theme.
     m_context.GetQuestionOwner (true, owner, theme);
 
-    choice = DxuiMessageBox (owner, theme, DivergenceGate::kpszQuestion, DivergenceGate::kpszTitle,
-                             MB_YESNO | MB_DEFBUTTON2 | MB_ICONWARNING);
+    if (m_question)
+    {
+        choice = m_question() ? IDYES : IDNO;
+    }
+    else
+    {
+        choice = DxuiMessageBox (owner, theme, DivergenceGate::kpszQuestion, DivergenceGate::kpszTitle,
+                                 MB_YESNO | MB_DEFBUTTON2 | MB_ICONWARNING);
+    }
 
     m_isAskingToDiverge = false;
 

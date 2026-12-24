@@ -100,6 +100,16 @@ public:
     }
 
 
+    //  The machine is paused in the past, and the user answers No to the
+    //  question about discarding history.
+    TEST_METHOD (ANoToAResetWhilePausedLeavesTheMachinePaused)         { CheckPause ("Apple2eEnhanced", IDM_MACHINE_RESET,     false); }
+    TEST_METHOD (ANoToARebootWhilePausedLeavesTheMachinePaused)        { CheckPause ("Apple2eEnhanced", IDM_MACHINE_REBOOT,    false); }
+    TEST_METHOD (ANoToTheResetKeyWhilePausedLeavesTheMachinePaused)    { CheckPause ("Apple2Plus",      IDM_MACHINE_RESET_KEY, false); }
+    TEST_METHOD (AYesToAResetWhilePausedRunsTheMachine)                { CheckPause ("Apple2eEnhanced", IDM_MACHINE_RESET,     true); }
+    TEST_METHOD (AYesToARebootWhilePausedRunsTheMachine)               { CheckPause ("Apple2eEnhanced", IDM_MACHINE_REBOOT,    true); }
+    TEST_METHOD (AYesToTheResetKeyWhilePausedRunsTheMachine)           { CheckPause ("Apple2Plus",      IDM_MACHINE_RESET_KEY, true); }
+
+
     TEST_METHOD (TheResetKeyIsInHistoryAsAReset)
     {
         Rig     rig   ("Apple2Plus");
@@ -391,6 +401,24 @@ private:
     {
         Assert::IsTrue             (record.kind == InputKind::Reset);
         Assert::AreEqual<uint16_t> (0, record.detail);
+    }
+
+
+    //  The queue's gate gives the user's answer.
+    static void CheckPause (const std::string & machineId, WORD id, bool isYes)
+    {
+        Rig                   rig  (machineId);
+        WindowCommandManager  keys (*rig.shell);
+
+
+
+        rig.shell->GetCpuManager().SetCommandGate ([id, isYes] (WORD posted, const std::string &) { return posted != id || isYes; });
+        rig.shell->GetCpuManager().SetPaused (true);
+
+        keys.OnMachineCommand (id);
+
+        Assert::AreEqual (!isYes, rig.shell->GetCpuManager().IsPaused());
+        Assert::AreEqual (isYes,  rig.shell->HasPendingCommandsForTest());
     }
 
 

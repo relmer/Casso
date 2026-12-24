@@ -102,6 +102,7 @@ namespace RewoundShellRig
     {
         using EmulatorShell::HasPendingCommandsForTest;
         using EmulatorShell::RequestExitForTest;
+        using EmulatorShell::SetMainWindowForTest;
 
         //  For the menu's load command, in place of a state file.
         std::vector<Byte>  state;

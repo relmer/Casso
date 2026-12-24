@@ -83,8 +83,9 @@ public:
     //  exits: a search through history.
     void    SetStoppingHook (std::function<void()> hook) { m_onStopping = std::move (hook); }
 
-    void    PostCommand    (WORD id, const std::string & payload = {}, bool isUnattended = false);
-    void    PostCommand    (WORD id, DebugCall call);
+    //  False when the gate dropped the command.
+    bool    PostCommand    (WORD id, const std::string & payload = {}, bool isUnattended = false);
+    bool    PostCommand    (WORD id, DebugCall call);
 
     //  Asked about every command before it is queued, on the posting thread;
     //  false drops it. Set before Start.
@@ -166,7 +167,7 @@ public:
     static double  ComputeTickFraction (TimePoint tickStart, TimePoint requestedAt);
 
 private:
-    void    Enqueue        (EmulatorCommand command);
+    bool    Enqueue        (EmulatorCommand command);
 
     void  ThreadProc        ();
     void  WaitWhilePaused   ();

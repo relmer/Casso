@@ -1264,11 +1264,11 @@ bool EmulatorShell::TryPowerCycle()
 
     if (isProceed && GetRunningCardChanges().empty())
     {
-        PostCommand (IDM_MACHINE_POWERCYCLE, payload);
+        isProceed = PostCommand (IDM_MACHINE_POWERCYCLE, payload);
     }
     else if (isProceed)
     {
-        PostCommand (IDM_FILE_OPEN, TextEncoding::WideToNarrow (m_machine.GetCurrentMachineName()));
+        isProceed = PostCommand (IDM_FILE_OPEN, TextEncoding::WideToNarrow (m_machine.GetCurrentMachineName()));
     }
 
     return isProceed;

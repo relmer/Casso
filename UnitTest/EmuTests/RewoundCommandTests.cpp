@@ -90,7 +90,120 @@ public:
     }
 
 
+    //  Behind live, the question comes before a command that changes the
+    //  machine is queued. A yes queues the cut first.
+    TEST_METHOD (AYesQueuesTheCut)
+    {
+        Rig  rig (Drive::Floppy525);
+
+
+
+        GoBack (rig);
+        CheckQuestion   (rig, IDM_MACHINE_RESET, true, 1, true);
+        Assert::IsTrue  (rig.shell->HasPendingCommandsForTest());
+    }
+
+
+    TEST_METHOD (ANoQueuesNothing)
+    {
+        Rig  rig (Drive::Floppy525);
+
+
+
+        GoBack (rig);
+        CheckQuestion    (rig, IDM_MACHINE_RESET, false, 1, false);
+        CheckQuestion    (rig, IDM_DISK_EJECT1,   false, 1, false);
+        Assert::IsFalse  (rig.shell->HasPendingCommandsForTest());
+        Assert::IsTrue   (rig.GetHistory().IsBehindLive());
+    }
+
+
+    //  A load ends the history, so nothing is cut ahead of it.
+    TEST_METHOD (AYesToALoadQueuesNoCut)
+    {
+        Rig  rig (Drive::Floppy525);
+
+
+
+        GoBack (rig);
+        CheckQuestion   (rig, IDM_FILE_LOAD_STATE, true, 1, true);
+        Assert::IsFalse (rig.shell->HasPendingCommandsForTest());
+    }
+
+
+    TEST_METHOD (NoQuestionForACommandThatChangesNothing)
+    {
+        Rig  rig (Drive::Floppy525);
+
+
+
+        GoBack (rig);
+        CheckQuestion   (rig, IDM_FILE_SAVE_STATE, false, 0, true);
+        Assert::IsFalse (rig.shell->HasPendingCommandsForTest());
+    }
+
+
+    TEST_METHOD (NoQuestionWhileLive)
+    {
+        Rig  rig (Drive::Floppy525);
+
+
+
+        rig.Run();
+        CheckQuestion   (rig, IDM_MACHINE_RESET, false, 0, true);
+        Assert::IsFalse (rig.shell->HasPendingCommandsForTest());
+    }
+
+
+    //  The CPU thread's commands: the console's and a debugger client's.
+    TEST_METHOD (NoQuestionOnAnotherThread)
+    {
+        Rig   rig       (Drive::Floppy525);
+        bool  isAllowed = false;
+        int   asked     = 0;
+
+
+
+        GoBack (rig);
+        rig.shell->GetDebugger().GetDivergence().SetQuestion ([&asked] () { asked++; return false; });
+        isAllowed = rig.shell->GetDebugger().GetDivergence().AllowCommand (IDM_MACHINE_RESET, "");
+
+        Assert::IsTrue   (isAllowed);
+        Assert::AreEqual (0, asked);
+    }
+
+
 private:
+
+    //  Calls AllowCommand on the thread of the shell's window.
+    static void CheckQuestion (
+        Rig   & rig,
+        WORD    id,
+        bool    isYes,
+        int     expectedAsked,
+        bool    isExpectedAllowed)
+    {
+        HistoryDivergence  & divergence = rig.shell->GetDebugger().GetDivergence();
+        HWND                 window     = CreateWindowExW (0, L"STATIC", nullptr, 0, 0, 0, 0, 0, HWND_MESSAGE, nullptr, nullptr, nullptr);
+        bool                 isAllowed  = false;
+        int                  asked      = 0;
+
+
+
+        Assert::IsNotNull (window);
+        divergence.SetQuestion ([&asked, isYes] () { asked++; return isYes; });
+        rig.shell->SetMainWindowForTest (window);
+
+        isAllowed = divergence.AllowCommand (id, "");
+
+        rig.shell->SetMainWindowForTest (nullptr);
+        divergence.SetQuestion (nullptr);
+        DestroyWindow (window);
+
+        Assert::AreEqual (expectedAsked,     asked);
+        Assert::AreEqual (isExpectedAllowed, isAllowed);
+    }
+
 
     static bool IsAtLoop (Rig & rig)
     {

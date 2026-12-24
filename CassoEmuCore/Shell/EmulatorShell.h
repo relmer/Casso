@@ -475,7 +475,7 @@ private:
     // the UI thread where the key state is valid. The strip, the toolbar and
     // the menu all come through here so a Ctrl-Open-Apple-Reset cold starts
     // from any of them.
-    void     RequestReset ();
+    bool     RequestReset ();       // false when a No dropped the reset
     // Machine state files. The two dialogs run on the UI thread and post the
     // chosen path; the save and the load run on the CPU thread. A load of a
     // state another machine saved opens that machine first, and history
@@ -719,7 +719,9 @@ public:
     // without needing friend status -- this is already a thin
     // wrapper over the CpuManager queue.
 public:
-    void PostCommand (WORD id, const string & payload = "");
+    // False when the user answered No to the question about discarding
+    // history, which drops the command.
+    bool PostCommand (WORD id, const string & payload = "");
 
 
     // The failure-path counterpart of FlushPendingNotifications. Only
@@ -1065,6 +1067,9 @@ protected:
     ExitOutcome  RequestExitForTest (const ExitRequest & request);
 
     std::function<bool (std::function<void()> afterSave)>  m_inspectorDiscardFn;
+
+    // Makes a thread the UI thread: the one the window belongs to.
+    void         SetMainWindowForTest (HWND hwnd) { m_hwnd = hwnd; }
 
     // Whether a command for the CPU thread is queued.
     bool         HasPendingCommandsForTest () { return m_cpuManager.HasPendingCommands(); }
