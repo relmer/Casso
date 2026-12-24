@@ -72,12 +72,13 @@ private:
 
     static size_t   GetStoredLength          (const vector<Byte> & raw, size_t blockOffset);
     static int      GetQuarterTracksPerEntry (int trackCount);
+    static size_t   GetSourceTrack           (const vector<Byte> & sourceBytes, size_t blockOffset, vector<Byte> & outBytes);
     static bool     DoesSourceMatch          (const DiskImage     &  img,
                                               int                    slot,
-                                              const vector<Byte>  &  sourceBytes,
-                                              size_t                 blockOffset);
+                                              const vector<Byte>  &  sourceBits);
     static HRESULT  WriteDerivedBlock        (const DiskImage  &  img,
                                               int                 slot,
+                                              size_t              sourceLength,
                                               Byte                trackFlag,
                                               const Byte       *  description,
                                               Byte             *  block);

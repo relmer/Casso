@@ -29,7 +29,7 @@ public:
     static constexpr size_t  kNb2ImageSize  = kNb2TrackSize * kTrackCount;
     static constexpr Byte    kSyncNibble    = 0xFF;
     static constexpr size_t  kBitsPerNibble = 8;
-    static constexpr size_t  kSelfSyncZeros = 2;      // the zero cells after a gap's , as a drive writes sync
+    static constexpr size_t  kSelfSyncZeros = 2;      // the zero cells after each $FF of a gap, as a drive writes sync
 
     //  Track size a file's total length implies; ERROR_BAD_LENGTH for any other.
     static HRESULT  ResolveGeometry (size_t imageByteSize, size_t & outTrackSize);
@@ -56,6 +56,13 @@ public:
 
     //  The bytes a drive would read off one track slot, in order.
     static HRESULT  DeriveTrack     (const DiskImage & img, int track, vector<Byte> & outNibbles);
+
+    //  One track's bytes as cells, in an image's slot or in a buffer.
+    static void     LoadTrack       (const Byte * block, size_t count, DiskImage & out, int slot);
+    static size_t   PackBlock       (const Byte * block, size_t count, vector<Byte> & outBits);
+
+    //  Adds or removes gap sync until a derived track is `count` bytes.
+    static void     FitToLength     (vector<Byte> & nibbles, size_t count);
 
 private:
     //  The shared lay-out: copy clean tracks when there are source bytes,
