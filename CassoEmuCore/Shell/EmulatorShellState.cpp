@@ -630,7 +630,7 @@ void EmulatorShell::SaveAtExit()
     {
         if (copy.IsSaved())
         {
-            ReportAtExit (ChangePrompt::FormatNewerFile (copy.path, copy.copyPath));
+            ReportAtExit (ShellDisks::FormatMoved (copy));
         }
     }
 

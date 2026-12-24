@@ -181,6 +181,34 @@ std::wstring ShellDisks::FormatMoved (const RestoredImage & image)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  ShellDisks::FormatMoved
+//
+//  A 5.25-inch disk saved to a new file at exit.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring ShellDisks::FormatMoved (const UnsavedDiskReport & disk)
+{
+    RestoredImage  image;
+
+
+
+    image.path    = disk.path;
+    image.newPath = disk.copyPath;
+    image.file    = disk.reason == ImageMoveReason::FileNewer     ? RestoredImageFile::FileNewer
+                  : disk.reason == ImageMoveReason::NotWritten    ? RestoredImageFile::SavedBeside
+                  : disk.reason == ImageMoveReason::FileNotOpened ? RestoredImageFile::Unavailable
+                                                                  : RestoredImageFile::Changed;
+
+    return FormatMoved (image);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  ShellDisks::FlushImages
 //
 ////////////////////////////////////////////////////////////////////////////////

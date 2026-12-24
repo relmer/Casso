@@ -19,6 +19,7 @@ class  IFileWriteNotes;
 class  WriteEndQueue;
 struct DiskStoreHooks;
 struct UnsavedDiskReport;
+enum class ImageMoveReason;
 
 
 
@@ -101,13 +102,6 @@ public:
         int               drive   = 0;
         vector<Byte>      bytes;
         bool              isWoz   = false;
-    };
-
-    //  A disk as it was at live, when the machine went behind live.
-    struct LiveDisk
-    {
-        uint64_t           imageId = 0;
-        DiskTrackSnapshot  tracks;
     };
 
     //  One bay's save, and every bay's. The overloads with a done function
@@ -337,6 +331,17 @@ private:
         FlushOutcome  outcome;
         bool          isDone = false;
     };
+
+    //  A disk as it was at live, when the machine went behind live.
+    struct LiveDisk
+    {
+        uint64_t           imageId = 0;
+        DiskTrackSnapshot  tracks;
+    };
+
+    //  Why a disk went to a new file, after its save. isNewer is whether the
+    //  disk was older than its file.
+    ImageMoveReason  FindMoveReason    (const string & path, const ImageIdentity & recorded, bool isNewer) const;
 
     //  One save's state from the post to the completion. The I/O thread
     //  reads the request half and writes the result half; only the store's

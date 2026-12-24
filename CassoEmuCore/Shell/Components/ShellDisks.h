@@ -146,6 +146,10 @@ public:
     void     SaveForClientClose      (UnsavedDisksChoice choice, std::vector<UnsavedDiskReport> & outDisks);
     void     FlushImagesAtExit       (ImageFlush flush, std::vector<MachineStorage::UnsavedImage> & outUnsaved);
     void     SaveImagesForDeploy     ();
+
+    // The notice for a 5.25-inch disk saved to a new file at exit.
+    static std::wstring  FormatMoved (const UnsavedDiskReport & disk);
+
     void     ReportUnsavedAtExit     (const std::vector<MachineStorage::UnsavedImage> & unsaved);
     void     SaveUnsavedImagesAtExit (const std::vector<MachineStorage::UnsavedImage> & unsaved);
     void     AskAboutSavedChange     (const struct RestoredImage & image);

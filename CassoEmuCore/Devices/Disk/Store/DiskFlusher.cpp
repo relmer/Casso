@@ -3215,6 +3215,39 @@ Error:
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  DiskFlusher::FindMoveReason
+//
+////////////////////////////////////////////////////////////////////////////////
+
+ImageMoveReason DiskFlusher::FindMoveReason (const string & path, const ImageIdentity & recorded, bool isNewer) const
+{
+    ImageIdentity    now    = m_files.GetFileOps().ReadIdentity (path);
+    ImageMoveReason  reason = ImageMoveReason::NotWritten;
+
+
+
+    if (isNewer)
+    {
+        reason = ImageMoveReason::FileNewer;
+    }
+    else if (!now.recorded)
+    {
+        reason = ImageMoveReason::FileNotOpened;
+    }
+    else if (recorded.recorded && !recorded.Matches (now))
+    {
+        reason = ImageMoveReason::FileChanged;
+    }
+
+    return reason;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  FlushAllForClose
 //
 //  A disk's new file is the bay's path after the flush, or the recovery copy of
@@ -3236,6 +3269,8 @@ void DiskFlusher::FlushAllForClose (bool isCopyAllowed, std::vector<UnsavedDiskR
             Entry                    & entry   = m_bays.GetBay (slot, drive);
             const MountedImageState  & state   = entry.sharedState;
             UnsavedDiskReport          report  { entry.path, std::string() };
+            ImageIdentity              before  = state.GetIdentity();
+            bool                       isNewer = state.IsFileNewer() || state.IsHistoryCut() || m_isBehindLive;
             HRESULT                    hr      = FlushEntry (entry, moment);
             bool                       hasCopy = state.IsCopyUnreported() || (state.GetQuestion().IsBlocking() && state.IsPreservedWritten());
 
@@ -3256,6 +3291,11 @@ void DiskFlusher::FlushAllForClose (bool isCopyAllowed, std::vector<UnsavedDiskR
             else if (FAILED (hr) && entry.image != nullptr && !entry.image->IsDirty())
             {
                 report.memory = GetMemoryOnly (entry);
+            }
+
+            if (report.IsSaved())
+            {
+                report.reason = FindMoveReason (report.path, before, isNewer);
             }
 
             if (FAILED (hr) || report.IsSaved())
