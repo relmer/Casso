@@ -8,7 +8,6 @@
 #include "CassoExplorer/Actions/ActionsLinkDisk.h"
 #include "CassoExplorer/Model/CassoLinkConnections.h"
 #include "CassoExplorer/Model/CassoLinkConnectionText.h"
-#include "CassoExplorer/Model/CassoLinkShimBuilder.h"
 #include "CassoExplorer/Model/LinkBootstrapChoices.h"
 #include "CassoExplorer/Model/LinkWizardChecklist.h"
 #include "CassoExplorer/Model/LinkWizardRoutes.h"
@@ -18,7 +17,6 @@
 #include "Machines/Apple2/Common/NibbleFormat.h"
 #include "Machines/Apple2/Common/WozLoader.h"
 #include "Seams/ILinkAnnouncements.h"
-#include "Seams/Win32NetworkAdapters.h"
 #include "CassoLinkWizardRig.h"
 #include "VirtualTimeRig.h"
 
@@ -55,47 +53,15 @@ public:
     static constexpr int              kWriteDrive  = 2;
     static constexpr const wchar_t *  kFile140     = L"casso-link.dsk";
     static constexpr const wchar_t *  kFile800     = L"casso-link.po";
-    static constexpr const wchar_t *  kPcName      = L"CASSO-PC";
     static constexpr const char *     kDial        = "ATDT CASSO-PC.local:6400";
     static constexpr const wchar_t *  kCardAddress = L"192.168.1.60:6502";
-
-    //  What CassoLinkShimBuilder::MakeShimOptions returns for the settings on
-    //  a PC with this name and adapter. A search has no address, and gets the
-    //  default network.
-    static LinkShimOptions  MakeShimOptions (const CassoLinkSettings & settings)
-    {
-        LinkShimOptions  options;
-        NetworkAdapter   adapter;
-
-
-
-        if (settings.transport != LinkTransport::Uthernet)
-        {
-            return CassoLinkShimBuilder::MakeShimOptions (kPcName, settings);
-        }
-
-        adapter.address = { 192, 168, 1, 50 };
-        adapter.mask    = { 255, 255, 255, 0 };
-        adapter.gateway = { 192, 168, 1, 1 };
-
-        options.chip = LinkChip::W5100;
-        options.baud = settings.baud;
-        options.slot = CassoLinkShimBuilder::kUthernetSlot;
-
-        if (!settings.IsSearch())
-        {
-            AssertSucceeded (CassoLinkShimBuilder::MakeNetworkConfig (settings, { adapter }, options.network));
-        }
-
-        return options;
-    }
 
     //  The disk the Save page saves for the checklist, as
     //  ActionsLinkDisk::SaveLinkDiskImage makes it.
     static std::vector<Byte>  MakeSavedDisk (const LinkWizardChecklist & checklist, const CassoLinkSettings & settings, LinkDiskChoices::Size size)
     {
         std::vector<LinkWizardRoute>  routes = LinkWizardRoutes::GetRoutes (checklist);
-        LinkShimOptions               shim   = MakeShimOptions (settings);
+        LinkShimOptions               shim   = Wizard::MakeShimOptions (settings);
         bool                          is35   = size == LinkDiskChoices::Size::Disk35;
         std::vector<Byte>             disk;
         std::vector<Byte>             file;
@@ -493,7 +459,7 @@ public:
 
 
         Assert::IsTrue (LinkWizardRoutes::GetDiskKind (checklist) == LinkDiskChoices::Kind::AppleIIBoot, L"the Apple II boot disk");
-        AssertSucceeded (LinkProgram::BuildUniversalBootDisk (MakeShimOptions (*options.settings), disk));
+        AssertSucceeded (LinkProgram::BuildUniversalBootDisk (Wizard::MakeShimOptions (*options.settings), disk));
 
         used          = (size_t) (std::find_if (disk.rbegin(), disk.rend(), [] (Byte b) { return b != 0; }).base() - disk.begin());
         options.start = VirtualTimeRig::Start::Loaded;

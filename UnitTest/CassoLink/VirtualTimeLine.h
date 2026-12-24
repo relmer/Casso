@@ -139,6 +139,9 @@ public:
         }
     }
 
+    //  Where each byte the PC writes from here on is added, or nullptr.
+    void  RecordTo (std::vector<Byte> * written) { m_written = written; }
+
     int                             GetFaultsApplied () const { return m_applied; }
     const std::vector<LineWrite> &  GetWrites        () const { return m_writes; }
     uint64_t                        GetNowUs         () const { return m_nowUs; }
@@ -195,6 +198,31 @@ public:
         m_changed.notify_all();
     }
 
+    //  The PC gone, as when its program ends: the session's reads and writes
+    //  fail, its waits take no time, and its thread is not parked, so the
+    //  session can be stopped. Only Advance runs the machine, until Connect.
+    void  Cut()
+    {
+        std::lock_guard<std::mutex>  guard (m_lock);
+
+
+
+        m_isCut     = true;
+        m_isRunning = true;
+        m_changed.notify_all();
+    }
+
+    //  The PC there again after Cut, once the session is stopped.
+    void  Connect()
+    {
+        std::lock_guard<std::mutex>  guard (m_lock);
+
+
+
+        m_isCut     = false;
+        m_isRunning = false;
+    }
+
     //  Moves the clock with no reader, as the PC's work between a read and a
     //  write does.
     void  Advance (uint64_t us)
@@ -214,7 +242,7 @@ public:
     //  stream takes its time from this clock.
     void  WaitIdle (uint64_t us)
     {
-        for (uint64_t left = us; left != 0;)
+        for (uint64_t left = us; left != 0 && !m_isCut;)
         {
             uint64_t  step = (std::min) (left, GetStepUs());
 
@@ -236,6 +264,8 @@ public:
 
 
 
+        CBREx (!m_isCut, HRESULT_FROM_WIN32 (ERROR_BROKEN_PIPE));
+
         if (m_wasRead)
         {
             Advance (m_replyMs * kUsPerMs);
@@ -243,6 +273,11 @@ public:
 
         m_wasRead = false;
         m_writes.push_back (LineWrite { count, std::vector<Byte> (data, data + (std::min) (count, kHeadBytes)), GetTickMs() });
+
+        if (m_written != nullptr)
+        {
+            m_written->insert (m_written->end(), data, data + count);
+        }
 
         isFaulty = (m_fault || m_lateMs != 0) && count > kCommandAt && data[0] == CassoLinkCodec::kStart && data[kCommandAt] == m_faultCommand;
         isLate   = isFaulty && m_lateMs != 0;
@@ -301,6 +336,7 @@ public:
             ParkWhenDone();
         }
 
+        CBREx (!m_isCut, HRESULT_FROM_WIN32 (ERROR_BROKEN_PIPE));
         BAIL_OUT_IF (m_nowUs < m_readsAtUs, S_OK);
 
         hr = m_end->Read (buffer, capacity, 0, outRead);
@@ -313,12 +349,12 @@ public:
     }
 
     size_t    GetReadableCount () override            { return m_nowUs < m_readsAtUs ? 0 : m_end->GetReadableCount(); }
-    bool      IsClosed         () const override      { return m_end->IsClosed(); }
+    bool      IsClosed         () const override      { return m_isCut || m_end->IsClosed(); }
     void      Close            () override            { }
     uint64_t  GetTickMs        () override            { return m_nowUs / kUsPerMs; }
     uint64_t  GetTickUs        () override            { return m_nowUs; }
     bool      IsClockedByReads () const override      { return true; }
-    void      Pause            (uint64_t us) override { Advance (us); }
+    void      Pause            (uint64_t us) override { Advance (m_isCut ? 0 : us); }
 
 private:
     static constexpr size_t  kHeadBytes = 8;
@@ -353,7 +389,7 @@ private:
 
 
 
-        if (m_isReleased)
+        if (m_isReleased || m_isCut)
         {
             return;
         }
@@ -382,7 +418,7 @@ private:
 
         m_nowUs += us;
 
-        if (!IsClosed())
+        if (!m_end->IsClosed())
         {
             m_owed        += cycles;
             m_guestCycles += cycles;
@@ -523,6 +559,7 @@ private:
     uint64_t                                m_limitUs       = 0;
     std::optional<LinkFault>                m_fault;
     std::vector<LineWrite>                  m_writes;
+    std::vector<Byte>                     * m_written       = nullptr;
     FloppyTurboGovernor                     m_governor;
     std::mutex                              m_lock;
     std::condition_variable                 m_changed;
@@ -530,4 +567,5 @@ private:
     bool                                    m_isRunning     = false;
     bool                                    m_isMet         = false;
     bool                                    m_isReleased    = false;
+    std::atomic<bool>                       m_isCut         = false;
 };

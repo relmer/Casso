@@ -1457,6 +1457,21 @@ public:
     std::atomic<int>  peerReads       { 0 };
     int               peerGlitchEvery = 0;
 
+    //  Waits for the session's reply to a Booted port's virtual drive request,
+    //  and returns whether it arrived within kReplyMs of the lines' time. The
+    //  session's next read after the reply ends the wait. By then the session's
+    //  IsServingVirtualDrives returns true.
+    bool  WaitForVirtualReply()
+    {
+        std::unique_lock<std::mutex>  guard (m_replyLock);
+
+
+
+        m_replyChanged.wait (guard, [this] () { return m_isReplyOver; });
+
+        return m_isReplied;
+    }
+
     bool  ArePortsClosed() const
     {
         return std::all_of (m_ends.begin(), m_ends.end(), [] (const std::shared_ptr<InProcessByteStream> & end) { return end->IsClosed(); });
@@ -1522,7 +1537,7 @@ public:
             appleEnd->Write (request.data(), request.size());
         }
 
-        outStream = std::make_unique<SharedStream> (pcEnd, peerReady, peerLagReads, peerReads, peerGlitchEvery);
+        outStream = std::make_unique<SharedStream> (pcEnd, peerReady, peerLagReads, peerReads, peerGlitchEvery, found->second == Port::Booted ? this : nullptr);
         return S_OK;
     }
 
@@ -1573,14 +1588,40 @@ private:
         InProcessByteStream::CreateVirtualPair (outPcEnd, outAppleEnd, isUnanswered, m_clock);
     }
 
-    //  An owned handle on a shared in-process end.
+    //  How long WaitForVirtualReply waits, in the lines' time.
+    static constexpr uint64_t  kReplyMs = 10'000;
+
+    //  A write to a Booted port, and a read of one, from the session's thread.
+    void  NoteBootedWrite (const Byte * data, size_t count)
+    {
+        static constexpr size_t  kCommandAt = 3;
+
+        std::lock_guard<std::mutex>  guard (m_replyLock);
+
+
+
+        m_isReplied = m_isReplied || (count > kCommandAt && data[0] == CassoLinkCodec::kStart && data[kCommandAt] == CassoLinkCodec::kVirtualBlock);
+    }
+
+    void  NoteBootedRead()
+    {
+        std::lock_guard<std::mutex>  guard (m_replyLock);
+
+
+
+        m_isReplyOver = m_isReplied || m_clock->nowMs > InProcessByteStream::VirtualClock::kStartMs + kReplyMs;
+        m_replyChanged.notify_all();
+    }
+
+    //  An owned handle on a shared in-process end. With `booted`, the end is a
+    //  Booted port's of that factory.
     class SharedStream : public IByteStream
     {
     public:
-        SharedStream (std::shared_ptr<InProcessByteStream> end, const std::atomic<int> & peerReady, int lagReads, std::atomic<int> & reads, const int & glitchEvery) : m_end (std::move (end)), m_peerReady (peerReady), m_lagReads (lagReads), m_reads (reads), m_glitchEvery (glitchEvery) {}
+        SharedStream (std::shared_ptr<InProcessByteStream> end, const std::atomic<int> & peerReady, int lagReads, std::atomic<int> & reads, const int & glitchEvery, FakeAppleFactory * booted = nullptr) : m_end (std::move (end)), m_peerReady (peerReady), m_lagReads (lagReads), m_reads (reads), m_glitchEvery (glitchEvery), m_booted (booted) {}
 
-        HRESULT  Write            (const Byte * data, size_t count) override                          { return m_end->Write (data, count); }
-        HRESULT  Read             (Byte * buffer, size_t capacity, DWORD timeoutMs, size_t & outRead) override { return m_end->Read (buffer, capacity, timeoutMs, outRead); }
+        HRESULT  Write            (const Byte * data, size_t count) override                          { if (m_booted != nullptr) { m_booted->NoteBootedWrite (data, count); } return m_end->Write (data, count); }
+        HRESULT  Read             (Byte * buffer, size_t capacity, DWORD timeoutMs, size_t & outRead) override { if (m_booted != nullptr) { m_booted->NoteBootedRead(); } return m_end->Read (buffer, capacity, timeoutMs, outRead); }
         size_t   GetReadableCount () override                                                           { return m_end->GetReadableCount(); }
         bool     IsClosed         () const override                                                     { return m_end->IsClosed(); }
         void     Close            () override                                                           { m_end->Close(); }
@@ -1598,17 +1639,22 @@ private:
         void     Pause            (uint64_t microseconds) override                                      { m_end->Pause (microseconds); }
 
     private:
-        std::shared_ptr<InProcessByteStream>  m_end;
-        const std::atomic<int>              & m_peerReady;
-        int                                   m_lagReads = 0;
-        std::atomic<int>                    & m_reads;
-        const int                           & m_glitchEvery;
+        std::shared_ptr<InProcessByteStream>    m_end;
+        const std::atomic<int>                & m_peerReady;
+        int                                     m_lagReads    = 0;
+        std::atomic<int>                      & m_reads;
+        const int                             & m_glitchEvery;
+        FakeAppleFactory                      * m_booted      = nullptr;
     };
 
-    FakeApple                                          & m_apple;
-    std::shared_ptr<InProcessByteStream::VirtualClock>   m_clock = std::make_shared<InProcessByteStream::VirtualClock>();
-    std::shared_ptr<InProcessByteStream>                 m_unanswered;
-    mutable std::mutex                                   m_unansweredLock;
-    std::vector<std::shared_ptr<InProcessByteStream>>    m_ends;
-    std::vector<std::shared_ptr<InProcessByteStream>>    m_silent;
+    FakeApple                                           & m_apple;
+    std::shared_ptr<InProcessByteStream::VirtualClock>    m_clock          = std::make_shared<InProcessByteStream::VirtualClock>();
+    std::shared_ptr<InProcessByteStream>                  m_unanswered;
+    mutable std::mutex                                    m_unansweredLock;
+    std::mutex                                            m_replyLock;
+    std::condition_variable                               m_replyChanged;
+    bool                                                  m_isReplied      = false;
+    bool                                                  m_isReplyOver    = false;
+    std::vector<std::shared_ptr<InProcessByteStream>>     m_ends;
+    std::vector<std::shared_ptr<InProcessByteStream>>     m_silent;
 };

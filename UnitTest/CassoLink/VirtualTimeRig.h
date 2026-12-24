@@ -29,6 +29,7 @@
 #include "HayesModem.h"
 #include "InMemoryCassoLinkFolder.h"
 #include "VirtualTimeLine.h"
+#include "VirtualTimeUdpStream.h"
 
 
 
@@ -142,6 +143,8 @@ struct VirtualTimeRig
         int                               uthernetSlot = 3;
         bool                              isDsrOff     = false;   // the port's DSR input reads not ready
         std::optional<CassoLinkSettings>  settings;   // the session's, in place of a serial connection on COM9
+        std::vector<Byte>                 program;   // with Start::InMemory or Loaded, in place of the current program
+        bool                              atPrompt     = false;   // BASIC is started before the shim, so the program's end returns to it
     };
 
     //  Lines the session opens on the rig's line. Closing one leaves the line
@@ -290,6 +293,26 @@ struct VirtualTimeRig
             return hr;
         }
 
+        //  The PC's UDP server, which the Uthernet II's datagrams arrive at.
+        HRESULT  OpenUdpServer (uint16_t port, std::unique_ptr<IByteStream> & outStream) override
+        {
+            HRESULT                                hr     = S_OK;
+            std::unique_ptr<VirtualTimeUdpStream>  server;
+
+
+
+            CBREx (network != nullptr, E_NOTIMPL);
+
+            server = std::make_unique<VirtualTimeUdpStream> (*line, *network, port);
+            hr     = UdpServerByteStream::Open (*network, nullptr, port, server->listener);
+            CHR (hr);
+
+            outStream = std::move (server);
+
+        Error:
+            return hr;
+        }
+
         std::shared_ptr<FakeSocketState>  FindListener (uint16_t port) const
         {
             std::shared_ptr<FakeSocketState>  found = network->FindBound (HostSocketKind::Tcp, port);
@@ -318,9 +341,16 @@ struct VirtualTimeRig
         }
 
         //  The line's clock moved forward, with the lock free for the test's
-        //  thread to queue an operation.
-        void  WaitIdle (std::condition_variable_any &, std::unique_lock<std::mutex> & lock, std::stop_token, DWORD ms, const std::function<bool ()> & isReady) override
+        //  thread to queue an operation. With the line cut, no time passes, and
+        //  the wait ends only on a request or a stop.
+        void  WaitIdle (std::condition_variable_any & condition, std::unique_lock<std::mutex> & lock, std::stop_token stop, DWORD ms, const std::function<bool ()> & isReady) override
         {
+            if (line->IsClosed())
+            {
+                condition.wait_for (lock, stop, std::chrono::milliseconds (ms), isReady);
+                return;
+            }
+
             for (DWORD spent = 0; spent < ms && !isReady(); spent++)
             {
                 lock.unlock();
@@ -417,6 +447,11 @@ struct VirtualTimeRig
         }
         else if (options.start != Start::Powered)
         {
+            if (options.atPrompt)
+            {
+                ReachPrompt();
+            }
+
             StartShim();
         }
 
@@ -439,15 +474,11 @@ struct VirtualTimeRig
     //  isReady. A bootstrap that failed ends the wait.
     void  StartSession (bool withBootstrap, uint64_t limitMs = kConnectMs)
     {
-        CassoLinkSettings  settings;
+        CassoLinkSettings  settings = GetSettings();
 
 
 
-        settings.name      = "Rig";
-        settings.transport = LinkTransport::Serial;
-        settings.port      = "COM9";
-        settings           = options.settings.value_or (settings);
-        session            = std::make_unique<CassoLinkSession> (streams, folder, fileIo, sink);
+        session = std::make_unique<CassoLinkSession> (streams, folder, fileIo, sink);
 
         if (withBootstrap)
         {
@@ -459,6 +490,25 @@ struct VirtualTimeRig
         }
 
         line.RunUntil ([this] () { return HasFailed() || IsLinkReady(); }, limitMs);
+        isReady = IsLinkReady();
+    }
+
+    //  The PC gone from this moment, as when Casso Explorer's process ends: no
+    //  byte is sent, and the session is stopped. The line's Advance then runs
+    //  the machine.
+    void  CutPc()
+    {
+        line.Cut();
+        session->Stop();
+    }
+
+    //  The session of CutPc started again, and run until the link is ready,
+    //  which sets isReady.
+    void  ConnectAgain (uint64_t limitMs = kConnectMs)
+    {
+        line.Connect();
+        AssertSucceeded (session->Start (GetSettings()), L"the session starts again");
+        line.RunUntil ([this] () { return IsLinkReady(); }, limitMs);
         isReady = IsLinkReady();
     }
 
@@ -859,6 +909,20 @@ struct VirtualTimeRig
     }
 
 private:
+    //  The session's settings: the options', or a serial connection on COM9.
+    CassoLinkSettings  GetSettings() const
+    {
+        CassoLinkSettings  settings;
+
+
+
+        settings.name      = "Rig";
+        settings.transport = LinkTransport::Serial;
+        settings.port      = "COM9";
+
+        return options.settings.value_or (settings);
+    }
+
     //  A path for the volume that no other rig has, as an image can be in the
     //  drive of only one machine at a time.
     static std::string  MakeVolumePath()
@@ -1001,6 +1065,11 @@ private:
         line.DropReceived();
 
         AssertSucceeded (LinkProgram::AssembleProgram (program, errors));
+
+        if (!options.program.empty())
+        {
+            program = options.program;
+        }
 
         for (Byte b : program)
         {

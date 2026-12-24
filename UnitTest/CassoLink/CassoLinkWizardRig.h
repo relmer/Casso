@@ -2,10 +2,12 @@
 
 #include "Pch.h"
 
+#include "CassoExplorer/Model/CassoLinkShimBuilder.h"
 #include "CassoExplorer/Model/LinkBootstrapChoices.h"
 #include "CassoExplorer/Model/LinkWizardChecklist.h"
 #include "CassoExplorer/Model/LinkWizardRoutes.h"
 #include "Core/TextEncoding.h"
+#include "Seams/Win32NetworkAdapters.h"
 #include "VirtualTimeRig.h"
 
 
@@ -36,6 +38,8 @@ struct CassoLinkWizardRig
     static constexpr const char *  kEnhanced  = "Apple2eEnhanced";
     static constexpr const char *  kIIc       = "Apple2c";
     static constexpr const char *  kIIcPlus   = "Apple2cPlus";
+
+    static constexpr const wchar_t *  kPcName = L"CASSO-PC";
 
 
 
@@ -100,6 +104,37 @@ struct CassoLinkWizardRig
         options.start     = VirtualTimeRig::Start::Powered;
         options.medium    = medium;
         options.settings  = LinkWizardRoutes::MakeSettings (checklist, fields);
+
+        return options;
+    }
+
+    //  What CassoLinkShimBuilder::MakeShimOptions returns for the settings on
+    //  a PC with this name and adapter. A search has no address, and gets the
+    //  default network.
+    static LinkShimOptions  MakeShimOptions (const CassoLinkSettings & settings)
+    {
+        LinkShimOptions  options;
+        NetworkAdapter   adapter;
+
+
+
+        if (settings.transport != LinkTransport::Uthernet)
+        {
+            return CassoLinkShimBuilder::MakeShimOptions (kPcName, settings);
+        }
+
+        adapter.address = { 192, 168, 1, 50 };
+        adapter.mask    = { 255, 255, 255, 0 };
+        adapter.gateway = { 192, 168, 1, 1 };
+
+        options.chip = LinkChip::W5100;
+        options.baud = settings.baud;
+        options.slot = CassoLinkShimBuilder::kUthernetSlot;
+
+        if (!settings.IsSearch())
+        {
+            AssertSucceeded (CassoLinkShimBuilder::MakeNetworkConfig (settings, { adapter }, options.network));
+        }
 
         return options;
     }

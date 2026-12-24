@@ -226,7 +226,6 @@
     <ClCompile Include="RealPascalCpmDiskTests.cpp" />
     <ClCompile Include="CassoLinkDosProbeTests.cpp" />
     <ClCompile Include="CassoLinkSessionScenarioTests.cpp" />
-    <ClCompile Include="CassoLinkDriveLinksTests.cpp" />
     <ClCompile Include="CassoLinkSuperSerialTests.cpp" />
     <ClCompile Include="TcpStreamTests.cpp" />
     <ClCompile Include="CassoLinkWin32SeamTests.cpp" />
