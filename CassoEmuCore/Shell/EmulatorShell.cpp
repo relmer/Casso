@@ -1442,6 +1442,7 @@ HRESULT EmulatorShell::InitializeUiShell()
     }
 
     m_pendingNotices.clear();
+    m_canDrawFrames = true;
 
 Error:
     return hr;

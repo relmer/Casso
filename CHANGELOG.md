@@ -135,6 +135,7 @@ Entries before versioning was introduced use dates only.
 - Fix lost network settings and switches on a card put in an empty slot.
 - Fix a heap corruption crash when two machines start at the same time.
 - Fix I/O errors when saving to a SCSI hard disk.
+- Draw the screen behind a prompt that opens while Casso starts.
 
 #### Casso Explorer
 
