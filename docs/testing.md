@@ -277,6 +277,17 @@ the folder from the test assembly in the checkout's output folder, the same
 `%LOCALAPPDATA%\Casso\HarteTests`, since no build reads them at run time and
 every checkout shares them.
 
+A new worktree has no preferences yet, so Casso Explorer and the debugger open
+their walkthroughs again. To turn those off for every build, set a registry
+value:
+
+```powershell
+reg add HKCU\Software\Casso /v NoWalkthroughs /t REG_DWORD /d 1 /f
+```
+
+The Walkthroughs menus open them as usual. Delete the value, or set it to `0`,
+to turn them back on.
+
 ## Testing an MSIX update
 
 Windows only upgrades a signed MSIX, so an update to an MSIX install otherwise

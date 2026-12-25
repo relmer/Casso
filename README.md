@@ -918,6 +918,13 @@ Casso checks for new releases and updates itself in place.
 .\scripts\Build.ps1 -Configuration Release -RunCodeAnalysis
 ```
 
+Each checkout has separate settings, so the walkthroughs in Casso Explorer and
+the debugger open again in a new one. To turn them off for every build:
+
+```powershell
+reg add HKCU\Software\Casso /v NoWalkthroughs /t REG_DWORD /d 1 /f
+```
+
 ### Test
 
 ```powershell

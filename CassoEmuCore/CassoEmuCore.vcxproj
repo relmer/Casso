@@ -233,6 +233,7 @@
     <ClCompile Include="Core\MachineScanner.cpp" />
     <ClCompile Include="Core\DataFolderResolver.cpp" />
     <ClCompile Include="Core\PathResolver.cpp" />
+    <ClCompile Include="Core\WalkthroughOptOut.cpp" />
     <ClCompile Include="Core\MemoryBus.cpp" />
     <ClCompile Include="Debugger\CapturedDebugTarget.cpp" />
     <ClCompile Include="Debugger\DebugMemoryView.cpp" />
@@ -2733,6 +2734,7 @@
     <ClInclude Include="Core\MachineScanner.h" />
     <ClInclude Include="Core\DataFolderResolver.h" />
     <ClInclude Include="Core\PathResolver.h" />
+    <ClInclude Include="Core\WalkthroughOptOut.h" />
     <ClInclude Include="Core\Prng.h" />
     <ClInclude Include="Core\DeviceDisplayNames.h" />
     <ClInclude Include="Core\DramPowerOnPattern.h" />
