@@ -2381,6 +2381,39 @@ public:
     }
 
 
+    //  The last save of a disk times out, and then fails. The user picks
+    //  another file, and the disk is written to it.
+    TEST_METHOD (ASaveThatTimesOutAtExitAndFailsAsksForAnotherFile)
+    {
+        const std::string  picked = "C:\\work\\rescued.nib";
+        StuckQueue         queue;
+        ShellRig           rig;
+        int                asked  = 0;
+
+
+
+        rig.WriteOneBit();
+        rig.writeResult = HRESULT_FROM_WIN32 (ERROR_DISK_FULL);
+
+        rig.GetStore().SetIoQueue    (&queue);
+        rig.GetStore().SetRescueSink ([&] (const std::string &, std::string & chosen)
+        {
+            asked++;
+            queue.isStuck   = false;
+            rig.writeResult = S_OK;
+            chosen          = picked;
+            return asked == 1;
+        });
+
+        queue.isStuck = true;
+        rig.shell.reset();
+
+        Assert::AreEqual (1, asked);
+        Assert::IsFalse  (rig.writes.empty());
+        Assert::AreEqual (picked, rig.writes.back());
+    }
+
+
     //  The drive's write-protect switch saves the guest's writes before it
     //  protects the drive, because a protected disk is never saved.
     TEST_METHOD (DriveWriteProtectSwitch_PersistsPendingGuestWritesFirst)

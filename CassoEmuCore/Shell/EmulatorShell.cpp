@@ -349,6 +349,11 @@ EmulatorShell::~EmulatorShell()
         IGNORE_RETURN_VALUE (hrFlush, S_OK);
     }
 
+    // The store's completions are about to go with it. One is a save that
+    // timed out above, and its failure opens the file dialog or a notice. The
+    // queue's destructor waits for the file work with no limit too.
+    FinishDiskWork (INFINITE);
+
     // Same idea for a preference change still inside its debounce window:
     // quitting right after a volume nudge would otherwise lose it.
     m_settings->FlushDeferredGlobalPrefs();
