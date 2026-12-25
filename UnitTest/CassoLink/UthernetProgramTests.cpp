@@ -19,6 +19,7 @@
 #include "Seams/IByteStream.h"
 #include "InMemoryCassoLinkFolder.h"
 #include "MachineSocketStream.h"
+#include "WriteOnlyPointerCard.h"
 
 using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 
@@ -57,21 +58,26 @@ public:
 
     using SocketStream = MachineSocketStream;
 
+    //  Whether the card's address pointer reads back, as the emulated W5100's
+    //  does.
+    enum class Pointer { ReadsBack, WriteOnly };
+
     struct Rig
     {
-        FakeHostNetwork                   network;
-        TestMachine                       machine;
-        InMemoryCassoLinkFolder           folder;
-        std::vector<Byte>                 dos;
-        std::shared_ptr<FakeSocketState>  connection;
-        std::unique_ptr<CassoLinkHost>    host;
-        std::vector<std::string>          sent;   // the host's packets, as text
+        FakeHostNetwork                        network;
+        std::unique_ptr<WriteOnlyPointerCard>  writeOnly;   // on the machine's bus, so it is destroyed after the machine
+        TestMachine                            machine;
+        InMemoryCassoLinkFolder                folder;
+        std::vector<Byte>                      dos;
+        std::shared_ptr<FakeSocketState>       connection;
+        std::unique_ptr<CassoLinkHost>         host;
+        std::vector<std::string>               sent;        // the host's packets, as text
 
         //  The card enabled in slot 3, `boot` in drive 1 and the DOS 3.3
         //  fixture in drive 2, with `salt` at $5000, booted. Slot 2's serial
         //  card is taken out, as the universal disk lists it above the
         //  network when SSC.rom is in UnitTest\Fixtures.
-        Rig (const std::vector<Byte> & boot, Byte salt = 0)
+        Rig (const std::vector<Byte> & boot, Byte salt = 0, Pointer pointer = Pointer::ReadsBack)
             : machine ("Apple2eEnhanced", TestMachine::Slots::AsShipped,
                        [this] (MachineConfig & config, MachineBuildServices & services)
                        {
@@ -93,6 +99,13 @@ public:
 
 
             Assert::IsNotNull (machine.GetRefs().uthernet, L"the card must be installed");
+
+            if (pointer == Pointer::WriteOnly)
+            {
+                writeOnly = std::make_unique<WriteOnlyPointerCard> (*machine.GetRefs().uthernet);
+                machine.GetMemoryBus().RemoveDevice (machine.GetRefs().uthernet);
+                machine.GetMemoryBus().AddDevice (writeOnly.get());
+            }
 
             AssertSucceeded (fixtures.OpenFixture ("CassoExplorer/dos33.dsk", bytes));
             dos.assign (bytes.begin(), bytes.end());
@@ -546,5 +559,23 @@ public:
         }
 
         Assert::IsTrue (macs[0] != macs[1], L"two Apples whose memory differs have two MAC addresses");
+    }
+
+
+
+    //  The W5100's datasheet doesn't document a read of the address pointer,
+    //  so a card whose pointer reads back as something else is listed too.
+    TEST_METHOD (TheUniversalDisk_ListsACard_WhoseAddressPointerDoesNotReadBack)
+    {
+        LinkShimOptions  options;
+        Rig              rig (UniversalDisk (options), 0, Pointer::WriteOnly);
+        Word             pointer = (Word) (rig.machine.GetRefs().uthernet->GetStart() + 1);
+
+
+
+        Assert::AreEqual (WriteOnlyPointerCard::kUnreadable, rig.machine.GetMemoryBus().ReadByte (pointer), L"the pointer doesn't read back");
+
+        rig.RunUntil ([&] () { return rig.Row (kRowNetwork).find (':') != std::string::npos; }, L"the address on the screen");
+        Assert::IsTrue (rig.Row (kRowNetwork).starts_with ("UTHERNET II, SLOT 3"), TextEncoding::NarrowToWide (rig.Row (kRowNetwork)).c_str());
     }
 };

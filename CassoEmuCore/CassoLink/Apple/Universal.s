@@ -7,8 +7,8 @@
 ; 1 and 2; a Super Serial Card in any slot, by its firmware's Pascal 1.1
 ; signature and a 6551; an original Uthernet or a LANceGS in any other slot
 ; but a Disk II's, by its CS8900A's product ID or its LAN91C96's bank select
-; register; and an Uthernet II in any other, by its W5100 taking and
-; returning its address pointer.
+; register; and an Uthernet II in any other, by its W5100's mode register and
+; the reset value of its retry time register.
 ;
 ; The network shim is copied to $B000 for the first CS8900A or LAN91C96
 ; found, which it sets up, with an address from DHCP for an address of
@@ -79,6 +79,8 @@ WZMR     = $C084                ; the W5100, + slot * 16
 WZHI     = $C085
 WZLO     = $C086
 WZDATA   = $C087
+WZRTR    = $0017                ; its retry time register,
+WZRTR0   = $07D0                ; and that register's value after a reset
 SKMR     = $00                  ; a socket's registers
 SKCR     = $01
 SKIR     = $02
@@ -755,6 +757,11 @@ isdisk: jsr romptr
         bne no
         beq yes
 
+; The W5100 is reset by bit 7 of its mode register, which the chip clears
+; when the reset is done. The mode register then reads back the indirect mode
+; written to it, and the retry time register, RTR, reads its reset value,
+; $07D0, through a pointer that advances. The pointer's registers are written
+; and never tested, as the W5100's datasheet doesn't document a read of them.
 isw5100: lda scslot
         asl a
         asl a
@@ -764,27 +771,32 @@ isw5100: lda scslot
         lda WZMR,x              ; read first: a W5100's mode register has
         and #$64                ; bits 6, 5 and 2 clear, and a card that is
         bne no                  ; not one is not written to
-        lda #$03                ; indirect, with the pointer advancing
+        lda #$80                ; a software reset
         sta WZMR,x
-        lda #$55
-        sta WZHI,x
-        lda #$AA
-        sta WZLO,x
-        lda WZHI,x
-        cmp #$55
-        bne no
-        lda WZLO,x
-        cmp #$AA
-        bne no
-        lda #$2A
-        sta WZHI,x
-        lda #$55
-        sta WZLO,x
-        lda WZHI,x
-        cmp #$2A
+        lda #16                 ; polled 4,096 times at most, about 45 ms, as
+        sta count               ; another card may never clear the bit
+        ldy #0
+w5poll: lda WZMR,x
+        bpl w5mode
+        dey
+        bne w5poll
+        dec count
+        bne w5poll
+        beq w5no
+w5mode: lda #$03                ; indirect, with the pointer advancing
+        sta WZMR,x
+        lda WZMR,x
+        cmp #$03
         bne w5no
-        lda WZLO,x
-        cmp #$55
+        lda #>WZRTR
+        sta WZHI,x
+        lda #<WZRTR
+        sta WZLO,x
+        lda WZDATA,x
+        cmp #>WZRTR0
+        bne w5no
+        lda WZDATA,x
+        cmp #<WZRTR0
         bne w5no
         sec
         rts
