@@ -77,9 +77,8 @@ public:
     LiveReturnOutcome  GetLastOutcome     () const;
 
     //  Returns the machine to live and then calls Flush. Fails, with nothing to
-    //  install over, when the machine isn't live or the CPU thread didn't stop.
-    //  A disk that can't be saved isn't a failure, since its picker is up
-    //  during Flush. Resume follows a failure too.
+    //  install over, when the machine isn't live, the CPU thread didn't stop,
+    //  or the save of a disk failed. Resume follows a failure too.
     HRESULT                   SaveAtLive          (CpuManager & cpu, DiskImageStore & store, DWORD timeoutMs, DeployFlushResult & result);
 
     static HRESULT            Flush               (CpuManager & cpu, DiskImageStore & store, DWORD timeoutMs, DeployFlushResult & result);

@@ -205,7 +205,10 @@ HRESULT DeploySave::SaveAtLive (
 
     hrSave = Flush (cpu, store, timeoutMs, result);
     isHeld = cpu.IsHeldForDeploy();
-    CBREx (isHeld, hrSave);
+
+    //  The CPU thread didn't stop, or the save of a disk failed.
+    CHR   (hrSave);
+    CBREx (isHeld, E_UNEXPECTED);
 
     //  A command that ran after the return can move the machine back.
     CBREx (!result.wasBehindLive, HRESULT_FROM_WIN32 (ERROR_BUSY));

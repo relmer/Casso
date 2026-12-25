@@ -561,7 +561,128 @@ public:
     }
 
 
+    //  A disk whose writes are in no file declines the update, and the machine
+    //  runs again with the store's token on the CPU thread.
+    TEST_METHOD (AnUpdateWhoseDiskIsNotSavedIsDeclined)
+    {
+        DeploySaveRun  run;
+
+
+
+        RunSaveAtLive (HRESULT_FROM_WIN32 (ERROR_DISK_FULL), run);
+
+        Assert::AreEqual<size_t> (1, run.writes,  L"the save was tried");
+        Assert::AreEqual (1, run.rescues,         L"and the file dialog was canceled");
+        Assert::IsTrue   (run.isStopped,          L"with the CPU thread stopped");
+        AssertFailed     (run.hr,                 L"SaveAtLive");
+        Assert::IsTrue   (run.isDirty,            L"the writes are in memory");
+        Assert::IsTrue   (run.hasRunAgain,        L"the machine runs again");
+        Assert::IsTrue   (run.hasCpuToken,        L"with the token on the CPU thread");
+    }
+
+
+    TEST_METHOD (AnUpdateWhoseDisksAreSavedGoesAhead)
+    {
+        DeploySaveRun  run;
+
+
+
+        RunSaveAtLive (S_OK, run);
+
+        AssertSucceeded  (run.hr,                 L"SaveAtLive");
+        Assert::AreEqual<size_t> (1, run.writes,  L"the disk was written once");
+        Assert::AreEqual (0, run.rescues,         L"with no file dialog");
+        Assert::IsTrue   (run.isStopped,          L"and the CPU thread is stopped for the install");
+        Assert::IsFalse  (run.isDirty,            L"with nothing left to write");
+        Assert::IsTrue   (run.hasRunAgain,        L"an install that fails to start runs the machine again");
+        Assert::IsTrue   (run.hasCpuToken,        L"with the token on the CPU thread");
+    }
+
+
 private:
+
+    struct DeploySaveRun
+    {
+        HRESULT  hr          = S_OK;
+        size_t   writes      = 0;
+        int      rescues     = 0;
+        bool     isStopped   = false;
+        bool     isDirty     = false;
+        bool     hasRunAgain = false;
+        bool     hasCpuToken = false;
+    };
+
+
+    //  Discards the notices of a failed save for one test.
+    struct ScopedNoticeDiscard
+    {
+        ScopedNoticeDiscard()  { SetNotifyFunction ([] (const wchar_t *) {}); }
+        ~ScopedNoticeDiscard() { SetNotifyFunction (nullptr); }
+    };
+
+
+    //  SaveAtLive and then Resume, for a running machine at live with one dirty
+    //  disk. Each write to the disk's file returns hrWrite, and the file dialog
+    //  is canceled.
+    static void RunSaveAtLive (HRESULT hrWrite, DeploySaveRun & run)
+    {
+        ScopedNoticeDiscard   notices;
+        Files                 files;
+        std::atomic<int>      frames      = 0;
+        std::atomic<bool>     hasCpuToken = false;
+        DeploySave            deploy;
+        DeployFlushResult     result;
+        auto                  store       = std::make_unique<DiskImageStore>();
+        ThreadOwnership     & ownership   = store->GetThreadOwnership();
+        CpuManager            cpu;
+        int                   framesAtEnd = 0;
+        HRESULT               hr          = S_OK;
+
+
+
+        PrepareDirtyDisk (*store, files);
+
+        store->SetFlushSink  ([&run, hrWrite] (const std::string &, const std::vector<Byte> &) { run.writes++; return hrWrite; });
+        store->SetRescueSink ([&run] (const std::string &, std::string &) { run.rescues++; return false; });
+        ownership.Release();
+
+        cpu.SetDeployHoldHooks ([&] { ownership.Release(); }, [&] { ownership.Claim(); });
+
+        hr = cpu.Start ([&] { ownership.Claim(); },
+                        [&] (const EmulatorCommand & cmd)
+                        {
+                            uint64_t  serial = 0;
+
+                            if (cmd.id == IDM_DEPLOY_GO_LIVE && DeploySave::TryParseSerial (cmd.payload, serial))
+                            {
+                                deploy.CompleteLiveReturn (serial, LiveReturnOutcome::NotBehindLive);
+                            }
+                        },
+                        [&]
+                        {
+                            hasCpuToken = ownership.IsHeldByCurrentThread();
+                            frames++;
+                        },
+                        [&] { ownership.Release(); });
+        AssertSucceeded (hr, L"Start");
+
+        run.hr        = deploy.SaveAtLive (cpu, *store, s_kDeployWaitMs, result);
+        run.isStopped = cpu.IsHeldForDeploy();
+        run.isDirty   = store->GetImage (s_kHoldSlot, s_kHoldDrive)->IsDirty();
+
+        framesAtEnd = frames.load();
+        hasCpuToken = false;
+
+        DeploySave::Resume (cpu, *store, result);
+        WaitFor ([&] { return frames.load() > framesAtEnd; });
+
+        cpu.Stop();
+        ownership.Claim();
+
+        run.hasRunAgain = frames.load() > framesAtEnd;
+        run.hasCpuToken = hasCpuToken.load();
+    }
+
 
     //  The guest writes on every frame of a running CPU thread, and an eject
     //  is posted after the deploy flush. The flush holds the thread first,
