@@ -265,6 +265,7 @@
     <ClCompile Include="Widgets\DxuiTabStrip.cpp" />
     <ClCompile Include="Widgets\DxuiTabStripPainter.cpp" />
     <ClCompile Include="Widgets\DxuiTextInput.cpp" />
+    <ClCompile Include="Widgets\DxuiIpv4Input.cpp" />
     <ClCompile Include="Widgets\DxuiSegmentedControl.cpp" />
     <ClCompile Include="Widgets\DxuiToggle.cpp" />
     <ClCompile Include="Widgets\DxuiInPlaceTip.cpp" />
@@ -492,6 +493,7 @@
     <ClInclude Include="Widgets\DxuiTabStrip.h" />
     <ClInclude Include="Widgets\DxuiTabStripPainter.h" />
     <ClInclude Include="Widgets\DxuiTextInput.h" />
+    <ClInclude Include="Widgets\DxuiIpv4Input.h" />
     <ClInclude Include="Widgets\DxuiSegmentedControl.h" />
     <ClInclude Include="Widgets\DxuiToggle.h" />
     <ClInclude Include="Widgets\DxuiInPlaceTip.h" />
