@@ -443,6 +443,11 @@ void EmulatorUpdaterHost::StopSharedCheckTimer()
 //  when the deploy fails or the window closes. After a failed save,
 //  DeploySave::Resume releases it.
 //
+//  The window can be destroyed while a file dialog of SaveImagesForDeploy is
+//  open. The CPU thread has ended then, the exit has moved the token to this
+//  thread, and the update isn't installed. DeploySave::Resume releases the
+//  token here too.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 HRESULT EmulatorUpdaterHost::PrepareForDeploy (UpdateFailure & outFailure)
@@ -450,6 +455,7 @@ HRESULT EmulatorUpdaterHost::PrepareForDeploy (UpdateFailure & outFailure)
     HRESULT           hr       = S_OK;
     DiskImageStore  & store    = m_shell.m_machine.GetDiskStore();
     bool              hasEdits = m_shell.HasInspectorEdits();
+    bool              isHeld   = false;
 
 
 
@@ -465,6 +471,9 @@ HRESULT EmulatorUpdaterHost::PrepareForDeploy (UpdateFailure & outFailure)
 
     hr = m_shell.m_disks->SaveImagesForDeploy();
     CHRF (hr, outFailure = UpdateFailure::DiskNotSaved);
+
+    isHeld = m_shell.m_cpuManager.IsHeldForDeploy();
+    CBRFEx (isHeld, E_UNEXPECTED, outFailure = UpdateFailure::MachineNotStopped);
 
     store.GetThreadOwnership().Release();
 

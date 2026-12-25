@@ -49,6 +49,12 @@ public:
     TEST_METHOD (AnUpdateWhose35InchDiskIsSavedGoesAhead)            { CheckSaved (Drive::Floppy35); }
 
 
+    //  The window is closed while the file dialog is open, and a file is picked
+    //  after that. The CPU thread is no longer stopped for the install.
+    TEST_METHOD (AWindowClosedInTheHardDisksFileDialogDeclinesTheUpdate)     { CheckClosedInDialog (Drive::HardDisk); }
+    TEST_METHOD (AWindowClosedInThe35InchDisksFileDialogDeclinesTheUpdate)   { CheckClosedInDialog (Drive::Floppy35); }
+
+
     //  A search through history is running when the install starts, and another
     //  one is queued behind it. Neither runs to its end.
     TEST_METHOD (AnUpdateStopsTheSearchesThroughHistory)
@@ -228,6 +234,8 @@ private:
         //  Ahead of the shell, whose destructor saves the disks too.
         int                        picks             = 0;
         bool                       isRoomAtPick      = false;
+        bool                       isClosedAtPick    = false;     // the CPU thread is stopped while the file dialog is open
+        bool                       hasTokenAtEnd     = false;     // the window thread has the store's token after the update
         int                        dialogs           = 0;
         bool                       isStopRequested   = false;     // of the history, after the update ends
         std::atomic<bool>          isInspectorServed = false;   // the CPU thread ran the inspector's command
@@ -251,6 +259,14 @@ private:
 
 
                 dialogs++;
+
+                //  As EmulatorShell::StopCpuThreadAndSaveState.
+                if (isClosedAtPick)
+                {
+                    rig.shell->GetCpuManager().Stop();
+                    rig.shell->GetMachine().ClaimDiskOwnership();
+                }
+
                 outPath       = isPicked ? TextEncoding::Utf8ToWide (kPickedPath) : std::wstring();
                 rig.io.isFull = rig.io.isFull && !(isPicked && isRoomAtPick);
                 return isPicked;
@@ -310,7 +326,10 @@ private:
 
             updater.HandleUpdateResult (result);
 
-            isRunning = hasToken.wait_for (kDeadline) == std::future_status::ready && hasToken.get();
+            hasTokenAtEnd = machine.GetDiskStore().GetThreadOwnership().IsHeldByCurrentThread();
+
+            //  After a close, no CPU thread is left to run a frame.
+            isRunning = !isClosedAtPick && hasToken.wait_for (kDeadline) == std::future_status::ready && hasToken.get();
 
             //  Ahead of Stop, which requests a stop too.
             isStopRequested = rig.GetHistory().IsStopRequested();
@@ -370,6 +389,31 @@ private:
         Assert::AreEqual (kWrittenMark, deploy.rig.ReadFile (kPickedPath), L"the picked file has the write");
         Assert::AreEqual (kind == Drive::HardDisk ? 1 : 0, deploy.rig.shell->settingsSaves, L"a hard disk's new file is in the machine's settings");
         Assert::IsTrue   (isRunning,                                L"an install that doesn't start runs the machine again");
+    }
+
+
+    //  Stop moves the token off the window thread, ClaimDiskOwnership moves it
+    //  back, and Resume releases it after the declined update.
+    static void CheckClosedInDialog (Drive kind)
+    {
+        DeployRig  deploy (kind);
+
+
+
+        deploy.picks          = 1;
+        deploy.isRoomAtPick   = true;
+        deploy.isClosedAtPick = true;
+        deploy.rig.io.isFull  = true;
+
+        (void) deploy.RunUpdate();
+
+        Assert::AreEqual (1, deploy.dialogs);
+        Assert::AreEqual (kWrittenMark, deploy.rig.ReadFile (kPickedPath), L"the picked file has the write");
+        Assert::IsFalse  (deploy.host.isStopped,                    L"no CPU thread is stopped for an install");
+        AssertFailed     (deploy.host.hrPrepare,                    L"PrepareForDeploy");
+        Assert::IsTrue   (deploy.host.failure == UpdateFailure::MachineNotStopped, L"for the CPU thread");
+        Assert::AreEqual (1, deploy.host.resumes,                   L"one resume");
+        Assert::IsFalse  (deploy.hasTokenAtEnd,                     L"which released the token");
     }
 
 
