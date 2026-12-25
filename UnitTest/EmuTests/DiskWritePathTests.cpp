@@ -2367,8 +2367,8 @@ public:
             Assert::IsTrue   (rig.writes.empty(), L"nothing is written");
             Assert::IsFalse  (rig.GetImage()->IsUserWriteProtected(), L"the drive is unprotected");
             Assert::AreEqual (1, ScopedNoticeCapture::s_count, L"one notice");
-            Assert::AreEqual (std::wstring (L"Casso did not change write protection for drive 1, because the machine was behind "
-                                            L"live in its history when the change ran. Go live and try again."),
+            Assert::AreEqual (std::wstring (L"Casso did not change write protection for drive 1, because the Wayback Machine was rewound "
+                                            L"to the past when the change ran. Go live and try again."),
                               ScopedNoticeCapture::s_last, L"in the approved text");
         }
     }

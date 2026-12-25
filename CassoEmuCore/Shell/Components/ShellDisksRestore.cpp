@@ -117,7 +117,7 @@ void ShellDisks::ReportImage (const RestoredImage & image)
     }
     else if (image.file == RestoredImageFile::LostInHistory)
     {
-        m_shell.m_chrome->PostNotice (std::format (L"Part of the history couldn't be replayed. Later changes to \"{}\" weren't in a file, so any made after this point are lost.", GetUtf8FileName (image.path)));
+        m_shell.m_chrome->PostNotice (std::format (L"The Wayback Machine couldn't replay part of its history. \"{}\" doesn't have the disk's latest changes, so any made after this point are lost.", GetUtf8FileName (image.path)));
     }
     else if (image.file == RestoredImageFile::NotWritten)
     {

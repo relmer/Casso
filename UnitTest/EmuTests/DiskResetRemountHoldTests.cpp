@@ -757,11 +757,11 @@ public:
             Assert::IsTrue   (store.GetImage (6, s_kRemountDrive) == image, L"the disk is in the drive");
             Assert::IsTrue   (image->IsDirty(), L"with the guest's write");
             Assert::IsTrue   (diagnosis.failure == MountFailure::BehindLive, L"the insert is declined as behind live");
-            Assert::IsTrue   (ScopedNotifyCount::HasText (L"Casso did not eject the disk in drive 1, because the machine was behind live "
-                                                          L"in its history when the eject ran. Go live and try again."),
+            Assert::IsTrue   (ScopedNotifyCount::HasText (L"Casso did not eject the disk in drive 1, because the Wayback Machine was rewound "
+                                                          L"to the past when the eject ran. Go live and try again."),
                               L"the eject's notice");
-            Assert::IsTrue   (ScopedNotifyCount::HasText (L"Casso did not change write protection for drive 1, because the machine was "
-                                                          L"behind live in its history when the change ran. Go live and try again."),
+            Assert::IsTrue   (ScopedNotifyCount::HasText (L"Casso did not change write protection for drive 1, because the Wayback Machine was "
+                                                          L"rewound to the past when the change ran. Go live and try again."),
                               L"and the toggle's");
         }
     }

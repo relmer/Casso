@@ -423,7 +423,7 @@ public:
 
         Assert::IsTrue   (FAILED (result.hr));
         Assert::AreEqual (std::string ("a.dsk"), result.path);
-        Assert::AreEqual (std::wstring (L"The machine is behind live in its history. Go live, then save again."), result.reason);
+        Assert::AreEqual (std::wstring (L"The Wayback Machine is rewound to the past. Go live, then save again."), result.reason);
     }
 
 

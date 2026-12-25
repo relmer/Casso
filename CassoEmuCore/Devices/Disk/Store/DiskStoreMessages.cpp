@@ -371,7 +371,7 @@ wstring DiskStoreMessages::FormatSalvageFailedMessage (const string & path)
 wstring DiskStoreMessages::FormatBehindLiveEjectMessage (int drive)
 {
     return L"Casso did not eject the disk in drive " + std::to_wstring (drive + 1)
-         + L", because the machine was behind live in its history when the eject ran. Go live and try again.";
+         + L", because the Wayback Machine was rewound to the past when the eject ran. Go live and try again.";
 }
 
 
@@ -387,7 +387,7 @@ wstring DiskStoreMessages::FormatBehindLiveEjectMessage (int drive)
 wstring DiskStoreMessages::FormatBehindLiveWriteProtectMessage (int drive)
 {
     return L"Casso did not change write protection for drive " + std::to_wstring (drive + 1)
-         + L", because the machine was behind live in its history when the change ran. Go live and try again.";
+         + L", because the Wayback Machine was rewound to the past when the change ran. Go live and try again.";
 }
 
 
@@ -402,7 +402,7 @@ wstring DiskStoreMessages::FormatBehindLiveWriteProtectMessage (int drive)
 
 wstring DiskStoreMessages::FormatBehindLiveSaveMessage()
 {
-    return L"The machine is behind live in its history. Go live, then save again.";
+    return L"The Wayback Machine is rewound to the past. Go live, then save again.";
 }
 
 
@@ -451,7 +451,7 @@ wstring DiskStoreMessages::FormatExternalChangeMessage (const string & path)
 
 wstring DiskStoreMessages::FormatLaterChangesLostMessage (const string & path)
 {
-    return std::format (L"Later changes to \"{}\" weren't in a file and couldn't be saved, so they're lost.", ChangePrompt::GetFileName (path));
+    return std::format (L"\"{}\" doesn't have the disk's latest changes. They were only in the Wayback Machine, and it could not save them before its history was discarded, so they're lost.", ChangePrompt::GetFileName (path));
 }
 
 

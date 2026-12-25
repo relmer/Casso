@@ -2952,7 +2952,7 @@ void ShellDisks::ShowLostImage()
 
     lost = m_lostImages.GetFirst();
 
-    text = lost.isFileNewer ? std::format (L"Part of the history couldn't be replayed, and \"{}\" has later changes than the disk in the drive. The disk in the drive is in memory only. Save the disk to a new file to keep it.", GetUtf8FileName (lost.path))
+    text = lost.isFileNewer ? std::format (L"The Wayback Machine couldn't replay part of its history, and \"{}\" has later changes than the disk in the drive. The disk in the drive is in memory only. Save the disk to a new file to keep it.", GetUtf8FileName (lost.path))
                             : std::format (L"\"{}\" couldn't be reopened, so changes to it are in memory only. Save it to a new file to keep them.", GetUtf8FileName (lost.path));
 
     if (lost.isDiskIi)

@@ -290,7 +290,7 @@ public:
         Assert::IsTrue   (store.IsMounted (kSlot, kDrive), L"the disk is in the drive");
         Assert::IsTrue   (written.empty(), L"and nothing is written");
         Assert::AreEqual (1, s_flushNotifyCount, L"one notice");
-        Assert::IsTrue   (s_flushNotifyLast.find (L"Casso did not eject the disk in drive 1, because the machine was behind live") == 0,
+        Assert::IsTrue   (s_flushNotifyLast.find (L"Casso did not eject the disk in drive 1, because the Wayback Machine was rewound to the past") == 0,
             L"with the reason");
     }
 
