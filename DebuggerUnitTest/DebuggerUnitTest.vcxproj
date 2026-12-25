@@ -488,6 +488,7 @@
     <ClCompile Include="..\UnitTest\DebuggerTests\SourceListingSyntaxTests.cpp" />
     <ClCompile Include="..\UnitTest\DebuggerTests\MemoryFileDialogTests.cpp" />
     <ClCompile Include="..\UnitTest\DebuggerTests\TraceSaveDialogTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\TraceColumnsTests.cpp" />
     <ClCompile Include="..\UnitTest\DebuggerTests\SourceSyntaxTests.cpp" />
     <ClCompile Include="..\UnitTest\DebuggerTests\SourceLineOperandsTests.cpp" />
     <ClCompile Include="..\UnitTest\DebuggerTests\TracePaneHomeKeyTests.cpp" />

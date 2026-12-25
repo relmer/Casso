@@ -1386,7 +1386,7 @@ void ExplorerListColumns::ChooseDetails()
     names.insert (names.end(), std::begin (s_kOwnColumns), std::end (s_kOwnColumns));
     model.Build (columns, m_pane.GetListView()->GetColumnOrder(), names, Win32PropertyColumns::ListViewable());
 
-    if (!ChooseDetailsDialog::Run (m_context.window.GetHwnd(), m_context.theme, model))
+    if (!ChooseDetailsDialog::Run (m_context.window.GetHwnd(), m_context.theme, model, { L"Choose details", L"Select the details you want to display for the items in this folder." }))
     {
         return;
     }

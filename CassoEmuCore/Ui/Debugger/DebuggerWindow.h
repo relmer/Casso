@@ -312,8 +312,9 @@ protected:
     std::optional<std::wstring>  RunTextDialog (const std::wstring & title, const std::wstring & label, const std::wstring & placeholder,
                                                 TextDialog::CheckFn check) override;
 
-    virtual std::optional<MemoryFileDialog::Fields>  RunMemoryFileDialog (const std::wstring & path, bool isSave, const MemoryFileDialog::Fields & initial);
-    std::optional<TraceSaveDialog::Fields>           RunTraceSaveDialog  (const TraceSaveDialog::Fields & initial, const TraceSaveDialog::Marks & marks, TraceSaveDialog::BrowseFn browse) override;
+    virtual std::optional<MemoryFileDialog::Fields>  RunMemoryFileDialog   (const std::wstring & path, bool isSave, const MemoryFileDialog::Fields & initial);
+    std::optional<TraceSaveDialog::Fields>           RunTraceSaveDialog    (const TraceSaveDialog::Fields & initial, const TraceSaveDialog::Marks & marks, TraceSaveDialog::BrowseFn browse) override;
+    std::optional<TraceColumns>                      RunTraceColumnsDialog (const TraceColumns & initial) override;
 
     //  Whether a frame repaints the window: when it took an update, or while
     //  something moves, a caret's blink among them.

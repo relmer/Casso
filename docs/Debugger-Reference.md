@@ -2574,6 +2574,28 @@ HISTORY SAVE run.txt COUNT 5000 CYCLES FROM0
 HISTORY SAVE run.txt LAST CYCLES OFF
 ```
 
+`COLUMNS list` chooses the columns and their order. The list has commas and
+no spaces, and each column goes in it at most once:
+
+| Column | Text |
+|---|---|
+| `CYCLES` | The cycle count |
+| `PC` | The instruction's address |
+| `BYTES` | Its bytes |
+| `LABEL` | The symbol at its address |
+| `INSTR` | The instruction |
+| `REGS` | Every register and the flags |
+| `ACCESS` | The memory access, `R` or `W`, with its address, byte, and symbol |
+| `A`, `X`, `Y`, `SP` | One register |
+| `FLAGS` | The flags |
+
+The first seven, in that order, are the columns without `COLUMNS`.
+
+```text
+HISTORY SAVE run.txt LAST COLUMNS PC,INSTR,A
+HISTORY SAVE run.txt COLUMNS INSTR,FLAGS COLLAPSE
+```
+
 `COLLAPSE` writes a loop once: when a run of up to 64 instructions repeats
 straight after itself, the run is written once, followed by a line such as
 `; the 3 instructions above ran 120 more times`.
@@ -2591,7 +2613,9 @@ HISTORY SAVE run.txt COUNT 5000 IF X == 0
 
 While the machine is paused, File > "Save trace..." and the Trace pane's `S`
 open a dialog with the same choices: the file, which entries to save, the
-cycle column, collapsing loops, and a filter. The file starts as a new name
+cycle column, the columns, collapsing loops, and a filter. The columns start
+as the default ones, and "Choose..." opens the same list the Trace pane's
+columns are chosen from. The file starts as a new name
 with the date and time, in the folder of the last trace saved or in
 Documents; Browse picks another. The entries of the last run or step are
 chosen at first. Before replacing a file that exists, OK prompts first. It then runs the
@@ -2600,9 +2624,16 @@ reported when its box loses focus. On a row of the Trace pane, "Trace start
 here" and "Trace end here" set the marks `MARKS` saves between, and the
 marked rows are tinted and labeled Start and End.
 
+`C` in the Trace pane, or "Choose columns..." on its headings' menu, opens a
+list of every column. Check the ones to display, and use Move up and Move down
+to change their order. The headings' menu also has a check for each column, a
+heading can be dragged to another place, and `B` hides or displays the bytes.
+The choice is saved. In the GSSquared command mode the pane has GSSquared's
+columns, which are fixed.
+
 `HISTORY FIND [BACK] [CASE] [FROM cycle] [MAX n] [LIMIT seconds] text`
-searches all of history for text in the trace pane's visible columns, as the
-pane's find does, ignoring case unless `CASE` is given. It searches from the
+searches all of history for text in the trace's default columns, as the
+pane's find does in its visible columns, ignoring case unless `CASE` is given. It searches from the
 oldest entry toward the newest, or with `BACK` from the newest toward the
 oldest; `FROM` starts at a cycle instead, and `BACK FROM` searches the entries
 before it. Each match is listed as `HISTORY` lists it, up to `MAX` matches (1

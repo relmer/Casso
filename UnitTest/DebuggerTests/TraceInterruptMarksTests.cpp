@@ -156,6 +156,41 @@ namespace DebuggerTests
 
 
 
+        TEST_METHOD (TheMarkIsVisibleAndFoundWithTheAccessColumnHidden)
+        {
+            DxuiListView                      list;
+            TracePane                         pane    (&list, [] (std::optional<uint64_t>) {});
+            DebuggerViewSnapshot::TraceState  trace;
+            TraceRowText                      text    (nullptr, std::make_shared<SymbolTable>());
+            TraceColumns                      columns;
+            TraceFindQuery                    query;
+            std::vector<DxuiListView::Cell>   row;
+
+
+
+            Assert::IsTrue (TraceColumns::TryParseShown ("PC,INSTR", columns));
+            pane.Configure();
+            pane.SetTraceColumns (columns);
+
+            trace.total   = 1;
+            trace.entries = { MakeRecord (kInx, TraceInterrupt::Irq) };
+            pane.Apply (trace);
+            pane.ProvideRow (0, row);
+            Assert::IsTrue (row[TraceRowText::kCassoInstructionColumn].text.ends_with (L"[IRQ]"));
+
+            query.needle = L"[IRQ]";
+
+            for (size_t c = 0; c < TraceColumns::kCount; c++)
+            {
+                query.columns.push_back (columns.IsShown ((TraceColumn) c));
+            }
+
+            text.SetQuery (query);
+            Assert::IsTrue (text.Matches (trace.entries[0]));
+        }
+
+
+
         TEST_METHOD (TheChannelHasTheKind)
         {
             TraceData    data;
