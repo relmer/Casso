@@ -1272,10 +1272,17 @@ void ShellDisks::InstallChangeReporting()
     //  told. This sink is installed before the window exists and posting can
     //  fail on a full queue, and a bay left believing a question is on screen
     //  that nobody ever saw is a bay nothing acts on again until it is ejected.
+    //  No message or command is handled once Casso is closing, so the store then
+    //  saves the disk with no question.
     m_shell.m_machine.GetDiskStore().SetAskSink ([this] (int slot, int drive, const ChangePrompt & prompt) -> bool
     {
         ChangeNotice *  carried = nullptr;
         ChangeAction    safe    = prompt.answers.empty() ? ChangeAction::Ignore : prompt.answers[prompt.safeAnswer].action;
+
+        if (!m_shell.m_cpuManager.IsRunning())
+        {
+            return false;
+        }
 
         //  The machine has the state's disk, and no dialog opens after a
         //  debugger client's load. A disk whose file is gone has no answer

@@ -2358,6 +2358,29 @@ public:
     }
 
 
+    //  No answer to a question is possible once Casso is closing, so none is
+    //  open.
+    TEST_METHOD (AQuestionAsCassoClosesIsNotOpened)
+    {
+        ShellRig                  rig;
+        std::vector<std::string>  payloads;
+        std::vector<Byte>         saved      = rig.file;
+        int64_t                   nowMs      = 0;
+        uint64_t                  questionId = 0;
+        bool                      isAsked    = false;
+
+
+
+        rig.shell->GetDisks().SetIsClientLoad (true);
+        rig.shell->GetCpuManager().SetCommandGate ([&payloads] (WORD, const std::string & payload) { payloads.push_back (payload); return true; });
+        rig.shell->GetCpuManager().Stop();
+
+        MountWithAQuestion (rig, saved, nowMs, questionId, isAsked, true);
+
+        Assert::IsTrue (payloads.empty());
+    }
+
+
     //  Casso closes while an insert is reading its file.
     TEST_METHOD (AnInsertInProgressAtExitIsFinished)
     {
@@ -2546,7 +2569,8 @@ private:
                                     const std::vector<Byte> & saved,
                                     int64_t                 & nowMs,
                                     uint64_t                & questionId,
-                                    bool                    & isAsked)
+                                    bool                    & isAsked,
+                                    bool                      isShellAsking = false)
     {
         ImageIdentity  identity;
 
@@ -2559,12 +2583,19 @@ private:
         identity.recorded        = true;
         identity.stamp.sizeBytes = 1;
 
-        rig.GetStore().SetAskSink ([&questionId, &isAsked] (int, int, const ChangePrompt & prompt)
+        if (isShellAsking)
         {
-            questionId = prompt.questionId;
-            isAsked    = true;
-            return true;
-        });
+            rig.InstallChangeReporting();
+        }
+        else
+        {
+            rig.GetStore().SetAskSink ([&questionId, &isAsked] (int, int, const ChangePrompt & prompt)
+            {
+                questionId = prompt.questionId;
+                isAsked    = true;
+                return true;
+            });
+        }
 
         rig.GetStore().SetClock          ([&nowMs] { return nowMs; });
         rig.GetStore().SetIdentityReader ([] (const std::string &)
