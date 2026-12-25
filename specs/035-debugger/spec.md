@@ -4703,8 +4703,8 @@ either again.
   `The Wayback Machine couldn't discard its history, so the reset wasn't made.
   Choose Debug > Go live, then try again.` For an insert or an eject it has `the
   disk wasn't inserted` or `the disk wasn't ejected`, and for any other command
-  `the change wasn't made`. A debugger edit is dropped the same way, without the
-  notice.
+  `the change wasn't made`. A debugger edit is dropped the same way, as in
+  FR-483.
 - **FR-480**: While history is on, a hard disk image that another image replaced
   MUST attach to the drive again. Each point in history MUST have the blocks
   from the time the image was in the drive then. When the machine goes on from
@@ -4721,6 +4721,12 @@ either again.
   value `true`. Neither is in the reply while the machine is live. When the
   history can't be cut, neither is in the reply, the change isn't made, and the
   reply MUST be an error with the text of the notice of FR-479.
+- **FR-483**: When the history can't be cut for a debugger edit made in the past,
+  such as a register or memory change, the edit MUST be dropped, and the user
+  MUST get an infobar with the text of FR-479 for any other command: `The
+  Wayback Machine couldn't discard its history, so the change wasn't made.
+  Choose Debug > Go live, then try again.` The console MUST have the same
+  sentence as an error.
 
 ### Key Entities
 

@@ -96,6 +96,9 @@ public:
     void              SetPasteLengthBeforeHold (size_t length)  { m_pasteLengthBeforeHold = length; }
 
 private:
+    //  For edits that aren't made because the history couldn't be cut.
+    void  DropDeferredEdits      ();
+
     IDebuggerHost         & m_host;
     MachineHost           & m_machine;
     CpuManager            & m_cpuManager;

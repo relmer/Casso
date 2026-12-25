@@ -11,6 +11,7 @@
 #include "Shell/MachineHost.h"
 #include "Shell/ShellHistory.h"
 #include "Core/AppTimerIds.h"
+#include "Core/TextEncoding.h"
 #include "Debugger/DebuggerController.h"
 #include "Debugger/DebugSession.h"
 #include "Machines/Apple2/Apple2e/Apple2eKeyboard.h"
@@ -202,14 +203,42 @@ HRESULT HistoryDivergence::Diverge()
     m_viewModel.MarkDirty();
 
 Error:
-    //  An edit left here would keep the question for the next edit from being
-    //  put up.
     if (FAILED (hr))
     {
-        m_deferredEdits.Clear();
+        DropDeferredEdits();
     }
 
     return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  HistoryDivergence::DropDeferredEdits
+//
+//  CPU thread, after a cut that failed. With an edit left in the list, the
+//  question for the next edit would not be put up. The reply to each edit was
+//  sent ahead of the question, so the error is a line in the console, and an
+//  infobar.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void HistoryDivergence::DropDeferredEdits()
+{
+    std::wstring  text = DivergenceGate::FormatNotCut (IDM_DEBUG_DIVERGE);
+
+
+
+    if (m_deferredEdits.HasAny())
+    {
+        m_deferredEdits.Clear();
+
+        m_host.PostNotice         (text);
+        m_context.AddConsoleLines ({ TextEncoding::WideToNarrow (text) });
+    }
 }
 
 

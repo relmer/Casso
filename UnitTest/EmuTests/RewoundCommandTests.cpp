@@ -1,5 +1,8 @@
 #include "Pch.h"
 
+#include "Core/TextEncoding.h"
+#include "Debugger/DebugCommand.h"
+#include "Ui/Debugger/DebuggerViewSnapshot.h"
 #include "EmuTests/RewoundShellRig.h"
 #include "Machines/Apple2/Apple2e/Apple2eKeyboard.h"
 
@@ -98,6 +101,74 @@ public:
         rig.Run();
         rig.Seek         (after);
         Assert::AreEqual (after, rig.GetPosition());
+    }
+
+
+    //  A debugger edit is made after a yes to the question. When the history
+    //  can't be cut, the edit is dropped, and the infobar and the console have
+    //  the same sentence.
+    TEST_METHOD (NoDebuggerEditIsMadeWhenTheHistoryCannotBeCut)
+    {
+        static const std::wstring  s_kNotCut = L"The Wayback Machine couldn't discard its history, so the change wasn't made. Choose Debug > Go live, then try again.";
+
+        Rig                                          rig        (Drive::Floppy525);
+        HistoryDivergence                          & divergence = rig.shell->GetDebugger().GetDivergence();
+        std::shared_ptr<const DebuggerViewSnapshot>  snapshot;
+        std::vector<std::string>                     lines;
+        std::vector<std::wstring>                    notices;
+        int                                          asked      = 0;
+
+
+
+        GoBack (rig);
+        rig.DamageEveryKeyframe();
+        divergence.SetQuestion ([&asked] () { asked++; return true; });
+
+        {
+            NoticeWindow  window (*rig.shell);
+
+            //  Each of these is deferred, and one question is for both.
+            Assert::IsFalse (divergence.GuardEdit ({}));
+            Assert::IsFalse (divergence.GuardEdit ({}));
+            divergence.OnConfirmDiverge();
+            rig.Dispatch    (IDM_DEBUG_DIVERGE);
+            notices = window.TakeNotices();
+        }
+
+        (void) rig.shell->GetDebugger().TakeDebuggerUpdate (snapshot, lines);
+
+        Assert::AreEqual ((size_t) 1, notices.size());
+        Assert::AreEqual (s_kNotCut, notices[0]);
+        Assert::AreEqual ((ptrdiff_t) 1, std::ranges::count (lines, TextEncoding::WideToNarrow (s_kNotCut)), L"the console has it too");
+        Assert::IsTrue   (rig.GetHistory().IsBehindLive());
+
+        //  The next edit has another question.
+        Assert::IsFalse  (divergence.GuardEdit ({}));
+        divergence.OnConfirmDiverge();
+        Assert::AreEqual (2, asked);
+    }
+
+
+    //  With no edit deferred, the notice is for the command that needed the cut.
+    TEST_METHOD (AFailedCutWithNoDebuggerEditHasNoReport)
+    {
+        Rig                        rig     (Drive::Floppy525);
+        std::vector<std::wstring>  notices;
+
+
+
+        GoBack (rig);
+        rig.DamageEveryKeyframe();
+
+        {
+            NoticeWindow  window (*rig.shell);
+
+            rig.Dispatch (IDM_DEBUG_DIVERGE);
+            notices = window.TakeNotices();
+        }
+
+        Assert::IsTrue (notices.empty());
+        Assert::IsTrue (rig.GetHistory().IsBehindLive());
     }
 
 
