@@ -30,13 +30,36 @@ jobs:
         shell: pwsh
         run: scripts/CheckStyle.ps1 -Mode Tree
 
+  # Split by project, because one runner has four cores and the projects build
+  # one after another. Each job builds the libraries and only its projects. In
+  # Release, link-time code generation takes minutes for each program and test
+  # DLL, so each test DLL has a job. The jobs with `programs` build all of the
+  # programs, and check the demo disks with the CassoCli from that build.
   build-and-test:
+    name: build-and-test (${{ matrix.configuration }}, ${{ matrix.platform }}, ${{ matrix.projects }})
     runs-on: windows-latest
-    timeout-minutes: 120
+    timeout-minutes: 60
     strategy:
       matrix:
-        configuration: [Debug, Release]
-        platform: [x64]
+        include:
+          - platform: x64
+            configuration: Debug
+            projects: programs+UnitTest
+          - platform: x64
+            configuration: Debug
+            projects: DebuggerUnitTest+MachineTests
+          - platform: x64
+            configuration: Release
+            projects: programs
+          - platform: x64
+            configuration: Release
+            projects: UnitTest
+          - platform: x64
+            configuration: Release
+            projects: DebuggerUnitTest
+          - platform: x64
+            configuration: Release
+            projects: MachineTests
       fail-fast: false
 
     steps:
@@ -72,7 +95,9 @@ jobs:
       - name: Build
         shell: pwsh
         run: |
-          msbuild Casso.sln -m -t:"Ehm;CassoCore;Dxui;MeshCreator;CassoEmuCore;Casso;CassoCli;CassoExplorer;CassoShellExtension;CassoStorageCardBroker;UnitTest;DebuggerUnitTest;MachineTests" -p:Configuration=${{ matrix.configuration }} -p:Platform=${{ matrix.platform }} -p:PreBuildEventUseInBuild=false -p:PostBuildEventUseInBuild=false -p:PreferredToolArchitecture=x64
+          $programs = 'Casso;CassoCli;CassoExplorer;CassoShellExtension;CassoStorageCardBroker'
+          $targets  = '${{ matrix.projects }}' -replace 'programs', $programs -replace '\+', ';'
+          msbuild Casso.sln -m -t:"$targets" -p:Configuration=${{ matrix.configuration }} -p:Platform=${{ matrix.platform }} -p:PreBuildEventUseInBuild=false -p:PostBuildEventUseInBuild=false -p:PreferredToolArchitecture=x64
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       # The ROMs are Apple's and are not in the repository. The suite reads
@@ -81,13 +106,19 @@ jobs:
       # a missing one fails this step rather than skipping the tests that
       # need it.
       - name: Fetch fixture ROMs
+        if: contains(matrix.projects, 'Test')
         run: scripts/FetchRoms.ps1 -Fixtures
 
-      # One vstest.console per core, over the three test DLLs. A single one runs
-      # the tests on one thread, which left three of the runner's four cores idle.
+      # One vstest.console per core. A single one runs the tests on one thread,
+      # which left three of the runner's four cores idle.
       - name: Run Tests
+        if: contains(matrix.projects, 'Test')
         shell: pwsh
-        run: scripts/RunTestShards.ps1 -TestDll ${{ matrix.platform }}/${{ matrix.configuration }}/UnitTest.dll, ${{ matrix.platform }}/${{ matrix.configuration }}/DebuggerUnitTest.dll, ${{ matrix.platform }}/${{ matrix.configuration }}/MachineTests.dll
+        run: |
+          $dlls = '${{ matrix.projects }}' -split '\+' | Where-Object { $_ -like '*Test*' } |
+                  ForEach-Object { "${{ matrix.platform }}/${{ matrix.configuration }}/$_.dll" }
+          scripts/RunTestShards.ps1 -TestDll $dlls
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       # The committed demo disk has to be what its sources build.
       #
@@ -102,7 +133,7 @@ jobs:
       # x64 only: the script needs a CassoCli it can run, and an ARM64 build on
       # an x64 runner is not one.
       - name: Demo disk matches its sources
-        if: matrix.platform == 'x64'
+        if: matrix.platform == 'x64' && contains(matrix.projects, 'programs')
         shell: pwsh
         run: scripts/BuildDemoDisk.ps1 -Verify -Configuration ${{ matrix.configuration }}
 
@@ -115,7 +146,7 @@ jobs:
       # tree back either way so it cannot fail the check below for its own
       # reasons.
       - name: Mockingboard demo disks match their sources
-        if: matrix.platform == 'x64'
+        if: matrix.platform == 'x64' && contains(matrix.projects, 'programs')
         shell: pwsh
         run: scripts/CheckDemoDisks.ps1 -Configuration ${{ matrix.configuration }}
 
@@ -137,7 +168,7 @@ jobs:
       # Hand the Release x64 binaries to the release job so it doesn't rebuild
       # them. Only on master pushes (the only place the release job runs).
       - name: Upload Release x64 binaries
-        if: matrix.configuration == 'Release' && github.ref == 'refs/heads/master'
+        if: matrix.configuration == 'Release' && matrix.projects == 'programs' && github.ref == 'refs/heads/master'
         uses: actions/upload-artifact@v7
         with:
           name: release-x64
@@ -154,10 +185,15 @@ jobs:
   # RunTestShards.ps1 searches each shard's output for it. The instrumented
   # build goes to x64/DebugAsan, and the sanitizer runtime is copied beside
   # the test DLLs by MSBuild. No job waits on this one, so a slow run does not
-  # delay the release.
+  # delay the release. One job per test DLL, as in Release above.
   asan:
+    name: asan (${{ matrix.project }})
     runs-on: windows-latest
-    timeout-minutes: 120
+    timeout-minutes: 60
+    strategy:
+      matrix:
+        project: [UnitTest, DebuggerUnitTest, MachineTests]
+      fail-fast: false
 
     steps:
       - uses: actions/checkout@v6
@@ -177,7 +213,7 @@ jobs:
       - name: Build
         shell: pwsh
         run: |
-          msbuild Casso.sln -m -t:"Ehm;CassoCore;Dxui;MeshCreator;CassoEmuCore;Casso;CassoCli;CassoExplorer;CassoShellExtension;CassoStorageCardBroker;UnitTest;DebuggerUnitTest;MachineTests" -p:Configuration=Debug -p:Platform=x64 -p:CassoSanitize=Address -p:PreBuildEventUseInBuild=false -p:PostBuildEventUseInBuild=false -p:PreferredToolArchitecture=x64
+          msbuild Casso.sln -m -t:"${{ matrix.project }}" -p:Configuration=Debug -p:Platform=x64 -p:CassoSanitize=Address -p:PreBuildEventUseInBuild=false -p:PostBuildEventUseInBuild=false -p:PreferredToolArchitecture=x64
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - name: Fetch fixture ROMs
@@ -190,26 +226,33 @@ jobs:
         shell: pwsh
         run: |
           Remove-Item Env:ASAN_OPTIONS -ErrorAction SilentlyContinue
-          scripts/RunTestShards.ps1 -TestDll x64/DebugAsan/UnitTest.dll, x64/DebugAsan/DebuggerUnitTest.dll, x64/DebugAsan/MachineTests.dll
+          scripts/RunTestShards.ps1 -TestDll x64/DebugAsan/${{ matrix.project }}.dll
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
   # Code analysis of x64 Debug, split across runners. Analysis makes a build
-  # about 2.3 times as long, and in one job CassoEmuCore and then UnitTest
-  # took 36 of its 41 minutes. Each group below analyzes only the projects
+  # about 2.3 times as long. CassoEmuCore is analyzed in two halves (see
+  # Directory.Build.targets). Each group below analyzes only the projects
   # listed for it (-p:CassoAnalyze, see Directory.Build.props) and builds
   # their dependencies without analysis. The other configurations are not
   # analyzed in CI or in the merge gate; Build.ps1 -RunCodeAnalysis analyzes
   # one on request.
   analyze:
+    name: analyze (${{ matrix.group }})
     runs-on: windows-latest
-    timeout-minutes: 120
+    timeout-minutes: 60
     strategy:
       matrix:
         include:
-          - group: core
+          - group: core-1
+            projects: CassoEmuCore
+            part: 1
+          - group: core-2
             projects: Ehm+CassoCore+Dxui+MeshCreator+CassoEmuCore
-          - group: programs-and-tests
-            projects: Casso+CassoCli+CassoExplorer+CassoShellExtension+CassoStorageCardBroker+UnitTest+DebuggerUnitTest+MachineTests
+            part: 2
+          - group: programs-and-unit-tests
+            projects: Casso+CassoCli+CassoExplorer+CassoShellExtension+CassoStorageCardBroker+UnitTest
+          - group: debugger-and-machine-tests
+            projects: DebuggerUnitTest+MachineTests
       fail-fast: false
 
     steps:
@@ -223,12 +266,12 @@ jobs:
         shell: pwsh
         run: |
           $targets = '${{ matrix.projects }}' -replace '\+', ';'
-          msbuild Casso.sln -m -t:"$targets" -p:Configuration=Debug -p:Platform=x64 -p:PreBuildEventUseInBuild=false -p:PostBuildEventUseInBuild=false -p:PreferredToolArchitecture=x64 -p:CassoAnalyze=${{ matrix.projects }}
+          msbuild Casso.sln -m -t:"$targets" -p:Configuration=Debug -p:Platform=x64 -p:PreBuildEventUseInBuild=false -p:PostBuildEventUseInBuild=false -p:PreferredToolArchitecture=x64 -p:CassoAnalyze=${{ matrix.projects }} -p:CassoAnalyzePart=${{ matrix.part }}
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
   build-arm64:
     runs-on: windows-latest
-    timeout-minutes: 90
+    timeout-minutes: 60
     strategy:
       matrix:
         configuration: [Debug, Release]
