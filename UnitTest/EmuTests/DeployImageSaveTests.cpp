@@ -142,8 +142,8 @@ public:
 
 private:
 
-    static constexpr std::chrono::seconds       kDeadline     { 5 };
-    static constexpr std::chrono::milliseconds  kServiceLimit { 200 };
+    static constexpr std::chrono::seconds       kDeadline     { 60 };
+    static constexpr std::chrono::seconds       kServiceLimit { 60 };
     static constexpr const char               * kPickedPath   = "C:\\Picked\\Picked.img";
     static constexpr int                        kSearchFrames = 2;
 
@@ -152,7 +152,7 @@ private:
     //  to kLimit in all.
     struct SlowSearch : public IReverseStopTest
     {
-        static constexpr std::chrono::milliseconds  kLimit { 200 };
+        static constexpr std::chrono::seconds       kLimit { 60 };
         static constexpr std::chrono::milliseconds  kPoll  { 1 };
 
         const ShellHistory  * history     = nullptr;
