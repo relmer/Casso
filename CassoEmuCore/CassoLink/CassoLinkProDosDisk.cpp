@@ -24,7 +24,7 @@ HRESULT CassoLinkProDosDisk::Make (const std::vector<Byte> & usersDisk,
                                    size_t                    blocks,
                                    std::vector<Byte>       & outImage)
 {
-    HRESULT                hr      = S_OK;
+    HRESULT                hr    = S_OK;
     std::vector<Byte>      sectors;
     std::vector<Byte>      image;
     std::vector<Byte>      installer;
@@ -32,17 +32,11 @@ HRESULT CassoLinkProDosDisk::Make (const std::vector<Byte> & usersDisk,
     std::string            errors;
     SectorDecodeReport     report;
     ApplesoftListingError  listingError;
-    const auto           & address = options.network.address;
-    bool                   w5100   = options.chip == LinkChip::W5100;
-    bool                   unset   = std::all_of (address.begin(), address.end(), [] (Byte b) { return b == 0; });
-    bool                   sized   = false;
+    bool                   sized = false;
 
 
 
     outImage.clear();
-
-    //  The virtual drives listen at the card's address, which has no default.
-    BAIL_OUT_IF (w5100 && unset, HRESULT_FROM_WIN32 (ERROR_INVALID_NETNAME));
 
     hr = VolumeImage::Load (usersDisk, usersPath, sectors, report);
     CHR (hr);

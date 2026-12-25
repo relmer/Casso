@@ -860,6 +860,7 @@
     <ClCompile Include="CassoExplorer\NewFileMarksTests.cpp" />
     <ClCompile Include="CassoExplorer\CassoExplorerLinkDialogTests.cpp" />
     <ClCompile Include="CassoExplorer\CassoLinkConnectionsTests.cpp" />
+    <ClCompile Include="CassoExplorer\AnnouncedDrivesTests.cpp" />
     <ClCompile Include="CassoExplorer\CassoLinkLogFileTests.cpp" />
     <ClCompile Include="CassoExplorer\AppleDriveActionsTests.cpp" />
     <ClCompile Include="CassoExplorer\LinkBootstrapChoicesTests.cpp" />
@@ -893,6 +894,7 @@
     <ClCompile Include="CassoExplorer\HostAppleFileTests.cpp" />
     <ClCompile Include="CassoExplorer\SearchExpressionTests.cpp" />
     <ClCompile Include="CassoExplorer\BrowserLoaderLinkDriveTests.cpp" />
+    <ClCompile Include="CassoExplorer\CassoLinkJobManagerTests.cpp" />
     <ClCompile Include="CassoExplorer\CassoLinkJobPanelTests.cpp" />
     <ClCompile Include="CassoExplorer\CassoLinkJobViewTests.cpp" />
     <ClCompile Include="CassoExplorer\CassoLinkListActionsTests.cpp" />
@@ -1081,6 +1083,7 @@
     <ClCompile Include="Dxui\DxuiTextInputCaretTests.cpp" />
     <ClCompile Include="Dxui\DxuiShimmerTests.cpp" />
     <ClCompile Include="Dxui\DxuiTextInputGroupedTests.cpp" />
+    <ClCompile Include="Dxui\DxuiIpv4InputTests.cpp" />
     <ClCompile Include="Dxui\DxuiTextInputDegenerateTests.cpp" />
     <ClCompile Include="Dxui\DxuiTextInputEditMenuTests.cpp" />
     <ClCompile Include="Dxui\DxuiTextInputWordSelectionTests.cpp" />
@@ -1528,6 +1531,7 @@
     <ClInclude Include="CassoLink\CassetteLinkRig.h" />
     <ClInclude Include="CassoLink\EmulatedCassetteAudio.h" />
     <ClInclude Include="CassoLink\MachineSocketStream.h" />
+    <ClInclude Include="CassoLink\WriteOnlyPointerCard.h" />
     <ClInclude Include="CassoLink\BlockLinkRig.h" />
     <ClInclude Include="CassoLink\CassoLinkNetworkRig.h" />
     <ClInclude Include="CassoLink\SteppedByteStream.h" />

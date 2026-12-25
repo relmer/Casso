@@ -117,6 +117,8 @@ void CassoLinkJobManager::Track (std::string & outStarted, std::string & outEnde
         job.operation    = operation;
         job.seenMs       = now;
         job.isWindowless = m_hideNext.erase (link) > 0;
+
+        m_offers.erase (link);
     }
 
     for (auto & [link, job] : m_jobs)
@@ -332,14 +334,15 @@ std::vector<CassoLinkJobView> CassoLinkJobManager::BuildViews()
 
     for (auto & [link, job] : m_jobs)
     {
-        CassoLinkJobView  view = MakeView (link, *job.operation);
+        CassoLinkJobView  view  = MakeView (link, *job.operation);
+        auto              offer = m_offers.find (link);
 
         if (job.isCanceling && view.state == CassoLinkJobView::State::Running)
         {
             view.state = CassoLinkJobView::State::Canceling;
         }
 
-        view.hasOffer = m_offers.contains (link);
+        view.hasOffer = offer != m_offers.end() && offer->second.read == job.operation.get();
 
         if (link == m_selected)
         {
@@ -393,14 +396,15 @@ CassoLinkJobView CassoLinkJobManager::MakeView (const std::string & link, const 
 //
 //  CassoLinkJobManager::SetOffer
 //
+//  The offer applies only to the read that failed. A job queued behind the
+//  read can have the tab by now, and a raw capture or a read again isn't
+//  offered on that one.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
-void CassoLinkJobManager::SetOffer (const std::string & link, std::function<void()> captureRaw, std::function<void()> readAgain)
+void CassoLinkJobManager::SetOffer (const std::string & link, const LinkOperation & read, std::function<void()> captureRaw, std::function<void()> readAgain)
 {
-    m_offers[link] = Offer { std::move (captureRaw), std::move (readAgain) };
-
-    Update();
-    Show (link, true);
+    m_offers[link] = Offer { &read, std::move (captureRaw), std::move (readAgain) };
 }
 
 

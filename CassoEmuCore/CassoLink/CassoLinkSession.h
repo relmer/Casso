@@ -87,6 +87,10 @@ public:
 
     LinkState  GetState    () const { return m_connector.m_state; }
 
+    //  Whether the line is open, with or without a Ready on it. The state is
+    //  Disconnected between attempts even while the line is open.
+    bool       IsLineOpen  () const;
+
     //  How many times the session has connected. A line can drop and connect
     //  again between two calls to GetState, and only this count changes.
     uint32_t  GetConnectionCount () const { return m_connector.m_connections; }
