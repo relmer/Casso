@@ -2117,7 +2117,8 @@ locals with their C types, expands structs, arrays and pointers, evaluates C
 expressions in watches and breakpoint conditions, steps by C statement, and
 lists inlined functions on the call stack. [Tutorial 9](Debugger-Tutorial.md#9-debugging-a-c-program-built-with-llvm-mos)
 is a walk-through. A cc65 program has source lines and breakpoints only; see
-[cc65 programs](#cc65-programs).
+[cc65 programs](#cc65-programs). Calypsi's 6502 compiler and SDCC's 6502 port
+aren't supported. Support will be added if there is interest.
 
 ### Building and loading a C program
 
