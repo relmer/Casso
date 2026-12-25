@@ -15,10 +15,11 @@
 //
 //  The PC's side of the connection, with only the fields of the checked
 //  connection, as the connection dialog has them: the COM port and speed
-//  for a serial cable, the address for an Uthernet II or an Uthernet, and
-//  the sound devices for an audio cable. A Wi-Fi modem dials the PC, so its
-//  page lists the PC's addresses and port to dial, and the modem's speed.
-//  A serial cable on a Super Serial Card has the card's jumper setting.
+//  for a serial cable, DHCP or an address for an Uthernet II, the address for
+//  an Uthernet, and the sound devices for an audio cable. A Wi-Fi modem dials
+//  the PC, so its page lists the PC's addresses and port to dial, and the
+//  modem's speed. A serial cable on a Super Serial Card has the card's jumper
+//  setting.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -28,10 +29,23 @@ public:
     LinkWizardConnectionPage (std::wstring title, CassoLinkWizard & wizard);
 
     void  OnEnterPage () override;
+    void  Layout      (const RECT & boundsPx, const DxuiDpiScaler & scaler) override;
 
     bool  IsSpeedShown  () const { return m_speed->IsVisible() || m_modemSpeed->IsVisible(); }
     bool  IsPort2Shown  () const { return m_modemPort->IsVisible(); }
     bool  IsJumperShown () const { return m_jumper->IsVisible(); }
+
+    //  The Uthernet II's choice of DHCP or an address, and the address box,
+    //  which an Uthernet has too.
+    DxuiRadioGroup  & GetAddressChoice () { return *m_addrChoice; }
+    DxuiTextInput   & GetAddressBox    () { return *m_address; }
+
+    //  In the radio group's order.
+    enum class AddressChoice
+    {
+        Dhcp,
+        Typed,
+    };
 
     static constexpr const wchar_t *  kpszHeading   = L"Your PC's side of the connection";
     static constexpr const wchar_t *  kpszSerial    = L"Choose the COM port your serial cable is plugged into. With Any, each port is searched in turn.";
@@ -39,6 +53,9 @@ public:
     static constexpr const wchar_t *  kpszSpeed     = L"Speed";
     static constexpr const wchar_t *  kpszNetwork   = L"Type your Apple's address, or leave it empty for an Uthernet II to be found on your network.";
     static constexpr const wchar_t *  kpszAddress   = L"Address";
+    static constexpr const wchar_t *  kpszCardAddr  = L"Card address";
+    static constexpr const wchar_t *  kpszUseDhcp   = L"Get an address automatically (DHCP)";
+    static constexpr const wchar_t *  kpszUseTyped  = L"Use this address:";
     static constexpr const wchar_t *  kpszSound     = L"Choose the sound devices your audio cable is plugged into.";
     static constexpr const wchar_t *  kpszOutput    = L"Sound output";
     static constexpr const wchar_t *  kpszInput     = L"Sound input";
@@ -54,12 +71,18 @@ public:
     static constexpr int  kLabelWidthDip = 120;
     static constexpr int  kFieldWidthDip = 260;
 
+    //  The radio group is as wide as a label and its field.
+    static constexpr int  kChoiceWidthDip = kLabelWidthDip + kGapDip + kFieldWidthDip;
+
 
 private:
     DxuiComboBox   * AddCombo     (const wchar_t * label, DxuiLabel *& outLabel, std::function<void (int)> onSelect);
     void             FillLists    ();
     void             OnAddress    (const std::wstring & text);
+    void             OnChoice     (int index);
+    void             ShowAddress  ();
     void             ShowMedium   ();
+    bool             IsUdp        () const;
 
     DxuiLabel                       * m_serialNote  = nullptr;
     DxuiLabel                       * m_jumper      = nullptr;
@@ -68,6 +91,8 @@ private:
     DxuiLabel                       * m_speedLabel  = nullptr;
     DxuiComboBox                    * m_speed       = nullptr;
     DxuiLabel                       * m_netNote     = nullptr;
+    DxuiLabel                       * m_choiceLabel = nullptr;
+    DxuiRadioGroup                  * m_addrChoice  = nullptr;
     DxuiLabel                       * m_addrLabel   = nullptr;
     DxuiTextInput                   * m_address     = nullptr;
     DxuiLabel                       * m_addrError   = nullptr;
