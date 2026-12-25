@@ -20,6 +20,7 @@ class MountDiagnosis;
 struct MachineConfig;
 struct MachineParts;
 struct RestoredImage;
+enum class RestoredImageFile;
 class Sony35Drive;
 struct TrackCopy;
 
@@ -309,7 +310,7 @@ private:
     HRESULT  ChangeHardDisk (int slot, int drive, const std::string & path, bool isReload, std::wstring & outError);
 
     void      ReturnFloppies35ToFiles ();
-    void      ReportLostWrites        ();
+    void      ReportLostWrites        (RestoredImageFile file);
     uint64_t  ComputeContentsId       (const UnsavedImage & disk);
 
     //  Reports a disk that was saved to a new file.

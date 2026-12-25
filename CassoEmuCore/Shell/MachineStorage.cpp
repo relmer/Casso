@@ -1386,7 +1386,7 @@ bool MachineStorage::LeaveNewerFiles()
         }
     });
 
-    ReportLostWrites();
+    ReportLostWrites (RestoredImageFile::LostInHistory);
 
     return isAny;
 }
@@ -1407,7 +1407,7 @@ void MachineStorage::ReportWritesCut()
 {
     std::erase_if (m_unsavedAtLive, [this] (const UnsavedImage & disk) { return ComputeContentsId (disk) == disk.contentsId; });
 
-    ReportLostWrites();
+    ReportLostWrites (RestoredImageFile::DiscardedWithHistory);
 }
 
 
@@ -1458,7 +1458,7 @@ Error:
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void MachineStorage::ReportLostWrites()
+void MachineStorage::ReportLostWrites (RestoredImageFile file)
 {
     std::vector<UnsavedImage>  lost = std::move (m_unsavedAtLive);
 
@@ -1476,7 +1476,7 @@ void MachineStorage::ReportLostWrites()
         image.slot       = unsaved.slot;
         image.drive      = unsaved.drive;
         image.path       = unsaved.path;
-        image.file       = RestoredImageFile::LostInHistory;
+        image.file       = file;
 
         ReportImage (image);
     }

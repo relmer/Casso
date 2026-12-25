@@ -4684,8 +4684,11 @@ either again.
   the history, as an insert is. Going back past it and then forward again, or
   going live, MUST have the edit in the drive and in the file.
 - **FR-477**: When the machine goes on from a point in the past, the user MUST
-  get the notice of FR-472 for each disk with writes after that point that no
-  file has, as when the file couldn't be written. A disk whose contents are
+  get a notice for each disk with writes after that point that no file has, as
+  when the file couldn't be written: `"X" doesn't have the disk's latest
+  changes. They were only in the Wayback Machine, and it could not save them
+  before its history was discarded, so they're lost.` The notice of FR-472 is
+  only for a replay that doesn't match its history. A disk whose contents are
   the same as at live MUST NOT be in a notice, and nothing is reported while
   the machine is live or when it goes live.
 - **FR-478**: A replay MUST reset the machine with the same Apple keys and

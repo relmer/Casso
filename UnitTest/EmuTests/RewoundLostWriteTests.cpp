@@ -1,6 +1,7 @@
 #include "Pch.h"
 
 #include "EmuTests/RewoundShellRig.h"
+#include "Shell/Components/ShellDisks.h"
 #include "Shell/SavedImageLoader.h"
 
 using namespace Microsoft::VisualStudio::CppUnitTestFramework;
@@ -60,13 +61,40 @@ public:
     }
 
 
+    TEST_METHOD (TheNoticeHasTheFileAndTheCause)
+    {
+        Rig                        rig     (Drive::HardDisk);
+        uint64_t                   before  = 0;
+        std::vector<std::wstring>  notices;
+
+
+
+        rig.GetStorage().SetImageListener ([&rig] (const RestoredImage & image) { rig.shell->GetDisks().ReportImage (image); });
+        rig.Run();
+        before = rig.GetPosition();
+        rig.Run();
+        WriteWithNoRoom (rig);
+        rig.Seek (before);
+
+        {
+            NoticeWindow  window (*rig.shell);
+
+            rig.GoOn();
+            notices = window.TakeNotices();
+        }
+
+        Assert::AreEqual ((size_t) 1, notices.size());
+        Assert::AreEqual (std::wstring (L"\"Disk 1.hdv\" doesn't have the disk's latest changes. They were only in the Wayback Machine, and it could not save them before its history was discarded, so they're lost."), notices[0]);
+    }
+
+
 private:
 
     static void CountLost (Rig & rig, int & lost)
     {
         rig.GetStorage().SetImageListener ([&rig, &lost] (const RestoredImage & image)
         {
-            lost += (image.file == RestoredImageFile::LostInHistory && image.path == rig.GetPath (0)) ? 1 : 0;
+            lost += (image.file == RestoredImageFile::DiscardedWithHistory && image.path == rig.GetPath (0)) ? 1 : 0;
         });
     }
 

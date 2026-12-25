@@ -2,6 +2,7 @@
 
 #include "Pch.h"
 
+#include "Core/AppMessages.h"
 #include "Core/MachineCards.h"
 #include "Debugger/Reverse/KeyframeStore.h"
 #include "Debugger/Reverse/ReverseCommand.h"
@@ -603,6 +604,63 @@ namespace RewoundShellRig
 
             TestMachine::ResolveCard ("Apple2eEnhanced", slot);
             return slot;
+        }
+    };
+
+
+
+
+
+    ////////////////////////////////////////////////////////////////////////////////
+    //
+    //  NoticeWindow
+    //
+    //  A message-only window that the shell posts its notices to.
+    //
+    ////////////////////////////////////////////////////////////////////////////////
+
+    struct NoticeWindow
+    {
+        RigShell  & shell;
+        HWND        window = CreateWindowExW (0, L"STATIC", nullptr, 0, 0, 0, 0, 0, HWND_MESSAGE, nullptr, nullptr, nullptr);
+
+
+
+        explicit NoticeWindow (RigShell & theShell) : shell (theShell)
+        {
+            Assert::IsNotNull (window);
+            shell.SetMainWindowForTest (window);
+        }
+
+
+        ~NoticeWindow()
+        {
+            (void) TakeNotices();
+            shell.SetMainWindowForTest (nullptr);
+            DestroyWindow (window);
+        }
+
+
+        NoticeWindow             (const NoticeWindow &) = delete;
+        NoticeWindow & operator= (const NoticeWindow &) = delete;
+
+
+        std::vector<std::wstring> TakeNotices()
+        {
+            static constexpr UINT      kNotice = (UINT) AppMessage::ShellShowNotice;
+            MSG                        message = {};
+            std::vector<std::wstring>  notices;
+
+
+
+            while (PeekMessageW (&message, window, kNotice, kNotice, PM_REMOVE))
+            {
+                std::unique_ptr<std::wstring>  text (reinterpret_cast<std::wstring *> (message.lParam));
+
+                notices.push_back (*text);
+            }
+
+            return notices;
         }
     };
 }
