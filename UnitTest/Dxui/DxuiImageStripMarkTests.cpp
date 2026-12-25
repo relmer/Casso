@@ -396,6 +396,61 @@ namespace DxuiImageStripMarkTests
         }
 
 
+        //  The preview is of the row under the pointer, so it changes with
+        //  the rows while the pointer rests.
+        TEST_METHOD (AHoveredRowThatChangesGoesToTheSourceAgain)
+        {
+            MarkingSource    source;
+            DxuiStripFlyout  flyout;
+            int64_t          nowMs = DxuiStripFlyout::kOpenDelayMs;
+
+
+
+            AddForkRows (source);
+
+            flyout.Track (&source, true, kForkMark, RECT {}, 0);
+            flyout.Sync  (nowMs);
+
+            flyout.HoverAt (POINT { 10, 1 });
+            Assert::AreEqual<uint64_t> (11, source.hovered, L"the first row is hovered");
+
+            source.rows.erase (source.rows.begin());
+            flyout.Sync (nowMs);
+
+            Assert::AreEqual<uint64_t> (12, source.hovered, L"the row that moved under the pointer");
+
+            source.rows.front().id = 13;
+            flyout.Sync (nowMs);
+
+            Assert::AreEqual<uint64_t> (13, source.hovered, L"and the one that took its place");
+        }
+
+
+        TEST_METHOD (AHoveredRowThatIsGoneEndsTheHover)
+        {
+            MarkingSource    source;
+            DxuiStripFlyout  flyout;
+            int64_t          nowMs = DxuiStripFlyout::kOpenDelayMs;
+            int              rowPx = (int) (DxuiStripFlyout::kPictureDip + 2.0f * DxuiStripFlyout::kPadDip);
+
+
+
+            AddForkRows (source);
+
+            flyout.Track (&source, true, kForkMark, RECT {}, 0);
+            flyout.Sync  (nowMs);
+
+            flyout.HoverAt (POINT { 10, rowPx + 1 });
+            Assert::AreEqual<uint64_t> (12, source.hovered, L"the second row is hovered");
+
+            source.rows.pop_back();
+            flyout.Sync (nowMs);
+
+            Assert::AreEqual<uint64_t> (0,  source.hovered,         L"no row is under the pointer");
+            Assert::AreEqual           (-1, flyout.GetHoveredRow(), L"and none is highlighted");
+        }
+
+
         TEST_METHOD (MovingOffTheMarkClosesTheFlyout)
         {
             MarkingSource    source;

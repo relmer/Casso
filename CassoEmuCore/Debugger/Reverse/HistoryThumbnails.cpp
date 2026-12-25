@@ -883,7 +883,9 @@ void HistoryThumbnails::Attach (KeyframeStore * keyframes)
 //  position, so the pictures at that position are removed; a switch to
 //  another branch removes those from its fork position on. A drop of the
 //  oldest removes nothing: positions only grow, so no later keyframe takes
-//  the same position.
+//  the same position. A drop of every keyframe removes the branches'
+//  pictures too, since a history loaded next can have branches with the same
+//  ids.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -891,6 +893,7 @@ void HistoryThumbnails::OnKeyframeDrop (KeyframeDrop drop)
 {
     if (drop == KeyframeDrop::All)
     {
+        ForgetBranches();
         ForgetPictures (0);
     }
     else if (drop == KeyframeDrop::Newest && m_keyframes != nullptr && m_keyframes->GetArena().GetCount() > 0)
@@ -983,7 +986,8 @@ void HistoryThumbnails::RunJob (void * context)
 //  one drawn for a cell size since replaced is dropped, and the base copy
 //  kept. A full-size picture drawn only for a thumbnail is kept in room to
 //  spare, never in place of one the pointer wanted. What the whole took
-//  paces the next thumbnail.
+//  paces the next thumbnail. A branch's picture is discarded when history was
+//  cut while it was drawn, and the branch is drawn again if a row needs it.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -1013,8 +1017,11 @@ void HistoryThumbnails::Draw (Job & job)
     {
         std::lock_guard<std::mutex>  held (m_lock);
 
-        m_branchPictures[job.branchId] = full;
-        m_wantedBranches.erase (job.branchId);
+        if (job.cutCount == m_cutCount && HasBranch (job.branchId))
+        {
+            m_branchPictures[job.branchId] = full;
+            m_wantedBranches.erase (job.branchId);
+        }
     }
     else
     {

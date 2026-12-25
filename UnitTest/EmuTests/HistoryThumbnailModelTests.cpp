@@ -7,6 +7,7 @@
 #include "Debugger/Reverse/HistoryStatus.h"
 #include "Debugger/Reverse/HistoryThumbnails.h"
 #include "Debugger/Reverse/IHistoryFrameRenderer.h"
+#include "Debugger/Reverse/InputJournal.h"
 #include "Debugger/Reverse/KeyframeStore.h"
 
 using namespace Microsoft::VisualStudio::CppUnitTestFramework;
@@ -1619,6 +1620,163 @@ private:
         Assert::AreEqual ((uint32_t) kNewTag, live->bgraPremul.at (0) & 0xFFu, L"the live cell shows the new state");
     }
 
+
+
+    //  A loaded history can have a branch with the id of one in the history
+    //  before it. Its picture is drawn from the loaded branch.
+    TEST_METHOD (ALoadedBranchWithAnIdInUseBeforeIsDrawnAgain)
+    {
+        constexpr Byte  kOldTag = 0x21;
+        constexpr Byte  kNewTag = 0x22;
+
+        FakeHistoryFrameRenderer  renderer;
+        InlineWorkQueue           queue;
+        KeyframeStore             store;                     // before the thumbnails, which detach from it as they go
+        InputJournal              journal;
+        uint64_t                  now = 0;
+        HistoryThumbnails         thumbnails (renderer);
+        uint32_t                  id  = 0;
+
+
+
+        PrepareBranch (thumbnails, queue, store, journal, now, kOldTag);
+
+        id = WantBranch (thumbnails, store);
+        RunTurn (thumbnails, queue, store, now);
+        Assert::AreEqual (kOldTag, GetColor (thumbnails.GetBranchPicture (id)), L"the branch's live end");
+
+        LoadBranch (store, journal, kNewTag);
+
+        Assert::AreEqual (id, WantBranch (thumbnails, store), L"the loaded branch has the same id");
+        RunTurn (thumbnails, queue, store, now);
+        Assert::AreEqual (kNewTag, GetColor (thumbnails.GetBranchPicture (id)), L"the loaded branch's live end");
+    }
+
+
+    //  A picture being drawn as another history is loaded is of the history
+    //  before it.
+    TEST_METHOD (ABranchPictureDrawnAcrossALoadIsDiscarded)
+    {
+        constexpr Byte  kOldTag = 0x21;
+        constexpr Byte  kNewTag = 0x22;
+
+        FakeHistoryFrameRenderer  renderer;
+        InlineWorkQueue           queue;
+        KeyframeStore             store;                     // before the thumbnails, which detach from it as they go
+        InputJournal              journal;
+        uint64_t                  now = 0;
+        HistoryThumbnails         thumbnails (renderer);
+        uint32_t                  id  = 0;
+        HRESULT                   hr  = S_OK;
+
+
+
+        PrepareBranch (thumbnails, queue, store, journal, now, kOldTag);
+
+        id = WantBranch (thumbnails, store);
+
+        hr = thumbnails.Service (store);
+        AssertSucceeded (hr, L"Service");
+
+        LoadBranch (store, journal, kNewTag);
+        (void) WantBranch (thumbnails, store);
+
+        Assert::IsTrue (queue.TryRunNext(), L"the old branch's picture is drawn after the load");
+        Assert::IsNull (thumbnails.GetBranchPicture (id).get(), L"and discarded");
+
+        RunTurn (thumbnails, queue, store, now);
+        Assert::AreEqual (kNewTag, GetColor (thumbnails.GetBranchPicture (id)), L"the loaded branch's is drawn next");
+    }
+
+
+
+    //  History with one branch, whose keyframes have tag as their first byte.
+    static void FillBranch (KeyframeStore & store, InputJournal & journal, Byte tag)
+    {
+        constexpr size_t   kKeyframes = 9;
+        constexpr size_t   kForkIndex = 5;
+        std::vector<Byte>  state (s_kThumbStateBytes);
+        HRESULT            hr = S_OK;
+
+
+
+        Fill (store, kForkIndex);
+
+        state[0] = tag;
+
+        for (size_t i = kForkIndex; i < kKeyframes; i++)
+        {
+            hr = store.Add (i * s_kThumbStride, i * s_kThumbInterval, state);
+            AssertSucceeded (hr, L"Add");
+        }
+
+        hr = store.Fork (kForkIndex * s_kThumbStride, kForkIndex * s_kThumbInterval, journal, journal.GetEndIndex());
+        AssertSucceeded (hr, L"Fork");
+    }
+
+
+    static void PrepareBranch (HistoryThumbnails & thumbnails, InlineWorkQueue & queue, KeyframeStore & store, InputJournal & journal, uint64_t & now, Byte tag)
+    {
+        FillBranch (store, journal, tag);
+
+        thumbnails.SetWorkQueue  (&queue);
+        thumbnails.SetClock      ([&now] { return (double) now; });
+        thumbnails.SetCellLayout (3, s_kThumbCell);
+        thumbnails.Attach        (&store);
+        thumbnails.SetVisible    (true);
+    }
+
+
+    //  Loads a history like FillBranch's into the store.
+    static void LoadBranch (KeyframeStore & store, InputJournal & journal, Byte tag)
+    {
+        KeyframeStore   other;
+        InputJournal    otherJournal;
+        SavedKeyframes  saved;
+        HRESULT         hr = S_OK;
+
+
+
+        FillBranch (other, otherJournal, tag);
+
+        hr = other.Export (otherJournal, saved);
+        AssertSucceeded (hr, L"Export");
+
+        hr = store.Import (saved, journal);
+        AssertSucceeded (hr, L"Import");
+    }
+
+
+    //  The store's one branch, listed for the strip, its picture requested
+    //  as an open flyout does. Returns the branch's id.
+    static uint32_t WantBranch (HistoryThumbnails & thumbnails, KeyframeStore & store)
+    {
+        std::vector<KeyframeBranch>    branches;
+        std::vector<DxuiStripForkRow>  rows;
+
+
+
+        store.GetArena().GetBranches (branches);
+        Assert::AreEqual<size_t> (1, branches.size(), L"one branch");
+
+        thumbnails.SetBranches (branches);
+        thumbnails.GetForkRows (branches[0].forkPosition, rows);
+
+        return branches[0].id;
+    }
+
+
+    static void RunTurn (HistoryThumbnails & thumbnails, InlineWorkQueue & queue, KeyframeStore & store, uint64_t & now)
+    {
+        HRESULT  hr = thumbnails.Service (store);
+
+
+
+        AssertSucceeded (hr, L"Service");
+
+        (void) queue.TryRunNext();
+        now += s_kThumbTurnMs;
+    }
 
 
     //  Runs the strip until every cell's picture is drawn.

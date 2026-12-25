@@ -97,12 +97,16 @@ void DxuiStripFlyout::Track (
 //
 //  DxuiStripFlyout::Sync
 //
+//  Rows that changed under the pointer go to the source as a hover again: the
+//  same height can be another branch's row now, or past the last one.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 void DxuiStripFlyout::Sync (int64_t nowMs)
 {
     std::vector<DxuiStripForkRow>  rows;
     bool                           isChanged = false;
+    uint64_t                       hoveredId = 0;
 
 
 
@@ -136,13 +140,26 @@ void DxuiStripFlyout::Sync (int64_t nowMs)
         return;
     }
 
+    hoveredId = (m_hoveredRow >= 0) ? m_rows[(size_t) m_hoveredRow].id : 0;
+
     m_rows.swap (rows);
 
     if (m_rows.empty())
     {
         Close();
+        return;
     }
-    else if (m_popup != nullptr)
+
+    if (m_hoveredRow >= (int) m_rows.size())
+    {
+        SetHovered (-1);
+    }
+    else if (m_hoveredRow >= 0 && m_rows[(size_t) m_hoveredRow].id != hoveredId)
+    {
+        SetHovered (m_hoveredRow);
+    }
+
+    if (m_popup != nullptr)
     {
         m_popup->MarkDirty();
     }
@@ -266,7 +283,25 @@ void DxuiStripFlyout::HoverAt (POINT localPx)
 
 
 
-    if (row == m_hoveredRow || m_source == nullptr)
+    if (row != m_hoveredRow)
+    {
+        SetHovered (row);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DxuiStripFlyout::SetHovered
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DxuiStripFlyout::SetHovered (int row)
+{
+    if (m_source == nullptr)
     {
         return;
     }

@@ -207,6 +207,28 @@ void HistoryThumbnails::SetBranches (std::vector<KeyframeBranch> branches)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  HistoryThumbnails::ForgetBranches
+//
+//  Every branch's picture is removed, with the list of those to draw.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void HistoryThumbnails::ForgetBranches()
+{
+    std::lock_guard<std::mutex>  held (m_lock);
+
+
+
+    m_branchPictures.clear();
+    m_wantedBranches.clear();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  HistoryThumbnails::HasBranch
 //
 //  Under the lock.

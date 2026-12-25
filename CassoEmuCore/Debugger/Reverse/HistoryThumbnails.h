@@ -288,6 +288,7 @@ private:
     void          ForgetPoint     (uint64_t position);
     void          OnKeyframeDrop  (KeyframeDrop drop);
     void          ForgetPictures  (uint64_t from);
+    void          ForgetBranches  ();
     double        GetNowMs        () const;
     void          Bump            ()              { m_version.fetch_add (1, std::memory_order_acq_rel); }
 

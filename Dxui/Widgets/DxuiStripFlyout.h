@@ -24,8 +24,9 @@ class IDxuiTextRenderer;
 //  for kOpenDelayMs, and closes when the pointer moves off the mark without
 //  going into it, or off it. The row under the pointer goes to the source
 //  as hovered, and 0 once none is; a click on a row goes to the source and
-//  closes the flyout. Rows whose pictures were not drawn yet are read
-//  again each Sync, so each appears once drawn.
+//  closes the flyout. The rows are read again each Sync, so a picture appears
+//  once drawn, and a row that comes under a resting pointer goes to the
+//  source as hovered.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -71,6 +72,7 @@ public:
 
 private:
     void  Open         ();
+    void  SetHovered   (int row);
     void  Render       (IDxuiPainter & painter, IDxuiTextRenderer & text);
     int   GetRowPx     () const;
     SIZE  GetSizeDip   () const;
