@@ -429,10 +429,12 @@ void EmulatorUpdaterHost::StopSharedCheckTimer()
 //
 //  The machine goes live and the CPU thread stops, and then the disks are saved
 //  on this thread. A machine that can't go live has disks that are older than
-//  their files, so the update isn't installed.
+//  their files, so the update isn't installed. It isn't installed over a disk
+//  whose writes are in no file, either.
 //
 //  The disk store's token is released after the saves. The CPU thread needs it
-//  when the deploy fails or the window closes.
+//  when the deploy fails or the window closes. After a failed save,
+//  DeploySave::Resume releases it.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -446,7 +448,9 @@ HRESULT EmulatorUpdaterHost::PrepareForDeploy()
     hr = m_shell.m_deploySave.SaveAtLive (m_shell.m_cpuManager, store, kDeployTimeoutMs, m_deploySave);
     CHR (hr);
 
-    m_shell.m_disks->SaveImagesForDeploy();
+    hr = m_shell.m_disks->SaveImagesForDeploy();
+    CHR (hr);
+
     store.GetThreadOwnership().Release();
 
     m_shell.m_settings->FlushDeferredGlobalPrefs();

@@ -107,8 +107,17 @@ namespace RewoundShellRig
 
         //  For the menu's load command, in place of a state file.
         std::vector<Byte>  state;
-        HRESULT            hrCommand = E_PENDING;
+        HRESULT            hrCommand     = E_PENDING;
 
+        int                settingsSaves = 0;
+
+
+
+        //  In place of the machine's settings file.
+        void SaveMachineSettings (const std::function<void (SettingsPanelState &)> &) override
+        {
+            settingsSaves++;
+        }
 
 
         void LoadMachineState (const std::filesystem::path &) override

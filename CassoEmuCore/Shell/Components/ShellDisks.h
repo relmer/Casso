@@ -145,13 +145,13 @@ public:
     //  or notice. Each disk that couldn't be saved to its file is in outDisks.
     void     SaveForClientClose      (UnsavedDisksChoice choice, std::vector<UnsavedDiskReport> & outDisks);
     void     FlushImagesAtExit       (ImageFlush flush, std::vector<MachineStorage::UnsavedImage> & outUnsaved);
-    void     SaveImagesForDeploy     ();
+    HRESULT  SaveImagesForDeploy     ();
 
     // The notice for a 5.25-inch disk saved to a new file at exit.
     static std::wstring  FormatMoved (const UnsavedDiskReport & disk);
 
     void     ReportUnsavedAtExit     (const std::vector<MachineStorage::UnsavedImage> & unsaved);
-    void     SaveUnsavedImagesAtExit (const std::vector<MachineStorage::UnsavedImage> & unsaved);
+    HRESULT  SaveUnsavedImagesAtExit (const std::vector<MachineStorage::UnsavedImage> & unsaved);
     void     AskAboutSavedChange     (const struct RestoredImage & image);
     HRESULT  ResolveSavedChange      (bool isHardDisk, int slot, int drive, int action, const std::string & path) override;
 

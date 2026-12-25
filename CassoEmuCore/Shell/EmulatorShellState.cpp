@@ -599,6 +599,7 @@ Error:
 
 void EmulatorShell::SaveAtExit()
 {
+    HRESULT                                    hr      = S_OK;
     std::vector<MachineStorage::UnsavedImage>  unsaved;
     bool                                       isSaved = false;
     std::vector<UnsavedDiskReport>             disks;
@@ -642,8 +643,11 @@ void EmulatorShell::SaveAtExit()
     }
     else
     {
-        m_disks->FlushImagesAtExit       (ImageFlush::Whole, unsaved);
-        m_disks->SaveUnsavedImagesAtExit (unsaved);
+        m_disks->FlushImagesAtExit (ImageFlush::Whole, unsaved);
+
+        //  Each disk that wasn't saved is reported by now, and Casso closes.
+        hr = m_disks->SaveUnsavedImagesAtExit (unsaved);
+        IGNORE_RETURN_VALUE (hr, S_OK);
     }
 }
 

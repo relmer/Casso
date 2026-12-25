@@ -286,20 +286,28 @@ void ShellDisks::FlushImagesAtExit (ImageFlush flush, std::vector<MachineStorage
 //  ShellDisks::SaveImagesForDeploy
 //
 //  The hard disks and 3.5-inch disks, as at exit. Casso goes on running when the
-//  deploy fails, so its listener is set again.
+//  deploy fails, so its listener is set again. Fails when a disk's writes are in
+//  no file.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void ShellDisks::SaveImagesForDeploy()
+HRESULT ShellDisks::SaveImagesForDeploy()
 {
+    HRESULT                                    hr = S_OK;
     std::vector<MachineStorage::UnsavedImage>  unsaved;
 
 
 
-    FlushImagesAtExit       (ImageFlush::Whole, unsaved);
-    SaveUnsavedImagesAtExit (unsaved);
+    FlushImagesAtExit (ImageFlush::Whole, unsaved);
+
+    hr = SaveUnsavedImagesAtExit (unsaved);
 
     m_shell.m_machine.GetStorage().SetImageListener ([this] (const RestoredImage & image) { ReportImage (image); });
+
+    CHR (hr);
+
+Error:
+    return hr;
 }
 
 
@@ -329,12 +337,17 @@ void ShellDisks::ReportUnsavedAtExit (const std::vector<MachineStorage::UnsavedI
 //  ShellDisks::SaveUnsavedImagesAtExit
 //
 //  The file dialog that a 5.25-inch disk has at exit. It opens again when the
-//  picked file can't be written. A disk whose dialog is canceled is reported.
+//  picked file can't be written. A disk whose dialog is canceled is reported,
+//  and the result is then ERROR_CANCELLED, once every disk has had its dialog.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void ShellDisks::SaveUnsavedImagesAtExit (const std::vector<MachineStorage::UnsavedImage> & unsaved)
+HRESULT ShellDisks::SaveUnsavedImagesAtExit (const std::vector<MachineStorage::UnsavedImage> & unsaved)
 {
+    HRESULT  hrUnsaved = S_OK;
+
+
+
     for (const MachineStorage::UnsavedImage & image : unsaved)
     {
         bool  isSaved  = false;
@@ -375,9 +388,12 @@ void ShellDisks::SaveUnsavedImagesAtExit (const std::vector<MachineStorage::Unsa
 
         if (!isSaved)
         {
+            hrUnsaved = HRESULT_FROM_WIN32 (ERROR_CANCELLED);
             ReportUnsavedAtExit ({ image });
         }
     }
+
+    return hrUnsaved;
 }
 
 
