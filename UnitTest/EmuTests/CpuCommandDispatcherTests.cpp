@@ -471,11 +471,15 @@ public:
         Dispatch (IDM_DISK_SALVAGE1, "", target);
         Dispatch (IDM_DISK_SALVAGE2, "", target);
         Dispatch (IDM_DISK_SALVAGE2, "5", target);
+        Dispatch (IDM_DISK_SALVAGE3, "", target);
+        Dispatch (IDM_DISK_SALVAGE4, "", target);
 
-        Assert::AreEqual ((size_t) 3, target.calls.size());
+        Assert::AreEqual ((size_t) 5, target.calls.size());
         Assert::AreEqual (std::string ("AssessSalvage 6 0"), target.calls[0]);
         Assert::AreEqual (std::string ("AssessSalvage 6 1"), target.calls[1]);
         Assert::AreEqual (std::string ("AssessSalvage 5 1"), target.calls[2], L"a second card's drive");
+        Assert::AreEqual (std::string ("AssessSalvage 6 2"), target.calls[3], L"an Apple ///'s drive 3");
+        Assert::AreEqual (std::string ("AssessSalvage 6 3"), target.calls[4]);
     }
 
 

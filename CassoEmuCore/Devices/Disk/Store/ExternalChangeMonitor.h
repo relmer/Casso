@@ -4,13 +4,13 @@
 
 #include "Devices/Disk/ExternalChangePolicy.h"
 #include "Devices/Disk/ImageIdentity.h"
+#include "Devices/Disk/Store/DiskBayTable.h"
 #include "Devices/Disk/Store/DiskFileOps.h"
 #include "Devices/Disk/Store/DiskStoreInterfaces.h"
 
 class  BayFileAccess;
 class  BayQuestionPoster;
 class  ChangeInbox;
-class  DiskBayTable;
 class  DiskFlusher;
 class  IDiskFileIo;
 class  WriteEndQueue;
@@ -135,5 +135,5 @@ private:
     const WriteEndQueue                  & m_writeEnds;
 
     //  Whether a bay's reload job is in flight.
-    bool                                   m_isJobPosted[8][2] = {};
+    bool  m_isJobPosted[DiskBayTable::kSlotCount][DiskBayTable::kDriveCount] = {};
 };

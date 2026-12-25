@@ -33,7 +33,8 @@ public:
         ImageWriteProtect,
         UserWriteProtect,
 
-        // Menu commands only, never posted.
+        // Menu commands. Salvage is posted as well, and GetMenuDrive returns
+        // the drive of a posted one.
         Salvage,
         Inspect,
         Thumbnail,

@@ -10,6 +10,7 @@
 #include "Machines/Apple2/Common/Denibblizer.h"
 #include "Shell/Components/ShellDrivePickers.h"
 #include "Shell/Components/ShellAudio.h"
+#include "Shell/DiskDriveCommands.h"
 #include "Shell/DiskManager.h"
 #include "Shell/EmulatorShell.h"
 #include "Devices/Disk/DriveStatus.h"
@@ -931,7 +932,7 @@ bool ShellDisks::IsSalvageOffered (int slot, int drive)
 
 void ShellDisks::RunSalvageFlow (int slot, int drive)
 {
-    m_shell.PostCommand ((drive == 0) ? IDM_DISK_SALVAGE1 : IDM_DISK_SALVAGE2, (slot == 6) ? std::string() : std::to_string (slot));
+    m_shell.PostCommand (DiskDriveCommands::GetCommand (DiskDriveCommands::Kind::Salvage, drive), (slot == 6) ? std::string() : std::to_string (slot));
 }
 
 

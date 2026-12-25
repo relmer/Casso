@@ -97,12 +97,12 @@ public:
     //  machine.
     TEST_METHOD (SalvageLeavesTheMachineAloneAndInsertingTheCopyChangesIt)
     {
-        for (WORD id : { IDM_DISK_SALVAGE1, IDM_DISK_SALVAGE2, IDM_DISK_SALVAGE_WRITE })
+        for (WORD id : { IDM_DISK_SALVAGE1, IDM_DISK_SALVAGE2, IDM_DISK_SALVAGE3, IDM_DISK_SALVAGE4, IDM_DISK_SALVAGE_WRITE })
         {
             Assert::IsFalse (DivergenceGate::IsStateChangingCommand (id), std::format (L"command {}", id).c_str());
         }
 
-        for (WORD id : { IDM_DISK_INSERT1, IDM_DISK_INSERT2 })
+        for (WORD id : { IDM_DISK_INSERT1, IDM_DISK_INSERT2, IDM_DISK_INSERT3, IDM_DISK_INSERT4 })
         {
             Assert::IsTrue (DivergenceGate::IsStateChangingCommand (id), std::format (L"command {}", id).c_str());
         }

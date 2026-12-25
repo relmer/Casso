@@ -139,8 +139,10 @@ void CpuCommandDispatcher::Dispatch (const EmulatorCommand & cmd, const CpuComma
 
         case IDM_DISK_SALVAGE1:
         case IDM_DISK_SALVAGE2:
+        case IDM_DISK_SALVAGE3:
+        case IDM_DISK_SALVAGE4:
             // The payload is a second Disk II card's slot, empty for slot 6.
-            targets.disks.AssessSalvage (cmd.payload.empty() ? 6 : std::atoi (cmd.payload.c_str()), (cmd.id == IDM_DISK_SALVAGE1) ? 0 : 1);
+            targets.disks.AssessSalvage (cmd.payload.empty() ? 6 : std::atoi (cmd.payload.c_str()), DiskDriveCommands::GetMenuDrive (cmd.id));
             break;
 
         case IDM_DISK_SALVAGE_WRITE:

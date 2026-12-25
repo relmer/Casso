@@ -99,12 +99,16 @@ std::wstring DivergenceGate::FormatNotCut (WORD id)
 
         case IDM_DISK_INSERT1:
         case IDM_DISK_INSERT2:
+        case IDM_DISK_INSERT3:
+        case IDM_DISK_INSERT4:
         case IDM_FLOPPY35_INSERT:
             result = L"the disk wasn't inserted";
             break;
 
         case IDM_DISK_EJECT1:
         case IDM_DISK_EJECT2:
+        case IDM_DISK_EJECT3:
+        case IDM_DISK_EJECT4:
         case IDM_FLOPPY35_EJECT:
             result = L"the disk wasn't ejected";
             break;
