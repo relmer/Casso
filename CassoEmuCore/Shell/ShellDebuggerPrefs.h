@@ -86,6 +86,7 @@ public:
     void            AddCc65NoticeShownPath           (const std::string & fullPath) override;
     void            ClearCc65NoticeShownPaths        () override;
 
+    bool            AreWalkthroughsOff               () override;
     bool            IsAutoWalkthroughs               () override;
     void            SetAutoWalkthroughs              (bool isAuto) override;
     bool            IsWalkthroughSeen                (const std::string & key) override;
