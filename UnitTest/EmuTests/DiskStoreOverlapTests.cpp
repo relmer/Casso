@@ -367,6 +367,22 @@ public:
 
 
 
+    TEST_METHOD (ALostFileWithNobodyToAsk_IsSavedAtTheEject)
+    {
+        DiskLossBench  bench (BenchDisk::Dsk);
+        std::string    path  = bench.rig.imagePath;
+
+
+
+        DoSteps    (bench, { Write, MotorStop, NobodyIsThere });
+        DeleteFrom (bench, path);
+        DoSteps    (bench, { Settle, Eject });
+
+        AssertNoLoss (bench);
+    }
+
+
+
 private:
 
     //  A file that isn't found until after the first check for it.

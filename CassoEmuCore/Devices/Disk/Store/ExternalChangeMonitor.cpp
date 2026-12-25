@@ -685,6 +685,9 @@ void ExternalChangeMonitor::ReportFailedConflictCopy (DiskBay & entry, HRESULT h
 //  by default. A headless host has no way to ask, and picking one of the
 //  answers on the user's behalf is what the fallback exists for.
 //
+//  A DISK WITH A LOST FILE IS ONLY IN MEMORY whether or not the question can be
+//  put, so an eject before the question saves the disk.
+//
 //  ONE QUESTION AT A TIME PER BAY. Asking cannot block -- the answer comes
 //  from another thread -- so the change is still pending on the next idle
 //  tick, and without this the user would be asked again sixty times a second
@@ -705,6 +708,13 @@ void ExternalChangeMonitor::AskAboutChange (DiskBay & entry, ChangeAction action
 
 
 
+    if (isLost && !entry.sharedState.IsFileLost())
+    {
+        entry.sharedState.SetOnlyInMemory (true);
+        entry.sharedState.SetFileLost     (true);
+        m_bays.MarkStatusChanged();
+    }
+
     if (!m_questions.CanAsk (entry))
     {
         return;
@@ -721,11 +731,5 @@ void ExternalChangeMonitor::AskAboutChange (DiskBay & entry, ChangeAction action
     if (isUp)
     {
         entry.sharedState.SetCopyUnreported (false);
-    }
-
-    if (isUp && isLost)
-    {
-        entry.sharedState.SetOnlyInMemory (true);
-        entry.sharedState.SetFileLost     (true);
     }
 }
