@@ -62,6 +62,8 @@ public:
     void                SetWatchedPages   (const WatchedPages &) override {}
     void                SetWatchSink      (IWatchSink *) override {}
 
+    HeatUnwrittenStatus  GetUnwrittenStatus () const override { return m_capture->unwrittenStatus; }
+
     VideoPosition      GetVideoPosition       () const override { return m_capture->video; }
     uint64_t           GetCycleCount          () const override { return m_capture->cycleCount; }
     Byte               GetLastPenalties       () const override { return m_capture->lastPenalties; }

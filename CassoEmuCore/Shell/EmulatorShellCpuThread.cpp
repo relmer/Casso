@@ -194,6 +194,11 @@ void EmulatorShell::OnCpuThreadStart()
 
 
 
+    // The disk store's token moves to this thread here and back to the window
+    // thread at OnCpuThreadStop. The window thread calls ReleaseDiskOwnership
+    // just before the start.
+    m_machine.ClaimDiskOwnership();
+
     m_audio->Start (m_machine.GetRefs().mockingboards);
 
     // Reverse execution records from here, on the thread that runs the
@@ -222,11 +227,23 @@ void EmulatorShell::OnCpuThreadStart()
 
 void EmulatorShell::OnCpuThreadStop()
 {
-    // First, so the disks' held writes reach their files at shutdown.
+    bool  isFinished = false;
+
+
+
+    // First, so the disks' unsaved writes are in their files at shutdown.
     StopHistoryAtExit();
+
+    // The machine is live by now. Half a sector can't be saved.
+    isFinished = m_machine.FinishDiskWrites();
+    IGNORE_RETURN_VALUE (isFinished, true);
 
     m_debugger->CloseDebugger();
     m_audio->Stop();
+
+    // Last, so the shutdown flush on the window thread can claim the disk
+    // store's token once this thread has exited.
+    m_machine.ReleaseDiskOwnership();
 }
 
 
@@ -266,9 +283,12 @@ void EmulatorShell::StopHistoryAtExit()
 
 void EmulatorShell::DispatchCpuCommand (const EmulatorCommand & cmd)
 {
+    HRESULT      hr          = S_OK;
     InputRecord  input;
     bool         isDiscard   = cmd.id == IDM_MACHINE_POWERCYCLE && cmd.payload.starts_with (kDiscardHistoryPayload);
     bool         isSaved     = cmd.id == IDM_DISK_RESOLVE_SAVED;
+    bool         isStateLoad = cmd.id == IDM_FILE_LOAD_STATE;
+    HRESULT      hrCut       = S_OK;
     HRESULT      hrLive      = S_OK;
 
 
@@ -281,6 +301,14 @@ void EmulatorShell::DispatchCpuCommand (const EmulatorCommand & cmd)
         return;
     }
 
+    // A load behind live drops the history after this point. The File menu's
+    // load goes ahead, and a load from the debugger is declined.
+    if (isStateLoad && cmd.isFromDebugger && m_debugger->GetHistory().IsBehindLive())
+    {
+        m_chrome->PostNotice (TextEncoding::NarrowToWide (DivergenceGate::kpszLoadDeclined));
+        return;
+    }
+
     // A change posted while the machine was live can arrive behind a reverse
     // command queued ahead of it, with the machine then behind live and the
     // question never put. The history after this point is dropped first, as
@@ -289,7 +317,15 @@ void EmulatorShell::DispatchCpuCommand (const EmulatorCommand & cmd)
     // load changes nothing, and a machine switch only after its disks are saved.
     if (DivergenceGate::IsCutFirst (cmd.id, cmd.payload) && m_debugger->GetHistory().IsBehindLive())
     {
-        m_debugger->DivergeHistory();
+        hrCut = m_debugger->DivergeHistory();
+    }
+
+    //  The machine is behind live, so the command is dropped. Its disk
+    //  could replace a newer file.
+    if (FAILED (hrCut))
+    {
+        m_chrome->PostNotice (DivergenceGate::FormatNotCut (cmd.id));
+        return;
     }
 
     // The disks' files get the writes at live, since the history with the
@@ -325,9 +361,19 @@ void EmulatorShell::DispatchCpuCommand (const EmulatorCommand & cmd)
 
     CpuCommandDispatcher::Dispatch (cmd, { *this, *m_disks, *m_audio, *m_tapeDeck, *m_debugger });
 
+    // An insert, an eject and a reset save disks on the store's I/O queue. The
+    // completions run here, so the client's next command runs after this one's
+    // disk is in the drive or out of it. A completion after a wait that ran out
+    // reports a failure in an infobar too (ClientWorkQueue).
+    if (cmd.isUnattended)
+    {
+        hr = m_machine.GetDiskStore().GetIoQueue().WaitUntilIdle (kUnattendedIoTimeoutMs);
+        IGNORE_RETURN_VALUE (hr, S_OK);
+    }
+
     m_isUnattended = false;
 
-    // After the power cycle warning, the machine starts fresh: recording
+    // The machine starts fresh after a power cycle that discards history: recording
     // begins again at the new power-on, which drops the keyframes, the input
     // journal and the timeline's pictures of the history before it.
     if (isDiscard)
@@ -685,7 +731,7 @@ void EmulatorShell::SetSerialCardSwitches (const std::string & sw1, const std::s
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void EmulatorShell::RequestReset()
+bool EmulatorShell::RequestReset()
 {
     DWORD        processId   = 0;
     bool         foreground  = false;
@@ -717,7 +763,7 @@ void EmulatorShell::RequestReset()
         payload += " escape";
     }
 
-    PostCommand (IDM_MACHINE_RESET, payload);
+    return PostCommand (IDM_MACHINE_RESET, payload);
 }
 
 
@@ -835,6 +881,31 @@ void EmulatorShell::RunOneFrame()
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  ServiceCpuThread
+//
+//  The CPU thread's service pass, on every pass through its loop, paused or
+//  running: the debug channel, the history thumbnails, the results of the
+//  disk store's file work, and then the drive status, with activity due on
+//  every pass while paused.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void EmulatorShell::ServiceCpuThread()
+{
+    m_debugger->ServiceDebugger();
+    m_debugger->GetHistory().ServiceThumbnails();
+
+    m_machine.GetDiskStore().DrainIo();
+
+    (void) m_disks->GetManager()->PublishDriveStatus (m_cpuManager.IsPaused());
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  RunCpuThreadFrame
 //
 //  The CPU thread's per-frame callback. Always advances the emulation
@@ -848,6 +919,10 @@ void EmulatorShell::RunOneFrame()
 
 void EmulatorShell::RunCpuThreadFrame()
 {
+    bool  isPublishDue = false;
+
+
+
     // Running the machine from the past makes it live again.
     m_debugger->GetHistory().RecordFrame();
 
@@ -857,7 +932,11 @@ void EmulatorShell::RunCpuThreadFrame()
     ReportUthernetListenFailures();
     CheckImageFiles();
 
-    m_renderer->PublishFrameIfChanged();
+    isPublishDue = m_renderer->PublishFrameIfChanged();
+
+    // The drives' activity publishes at the picture's cadence; a bay change
+    // made in the frame publishes regardless.
+    (void) m_disks->GetManager()->PublishDriveStatus (isPublishDue);
 
     //  Publish each drive's head and counts for a visible disk inspector, and
     //  check any apply that waits for a safe point again.
@@ -1131,13 +1210,6 @@ void EmulatorShell::ExecuteCpuSlices()
         if (sliceActual == 0)
         {
             break;
-        }
-
-        // The Apple keys held through a reset are held for a count of
-        // emulated cycles, the firmware's own timeline.
-        if (m_machine.GetRefs().iieKeyboard != nullptr)
-        {
-            m_machine.GetRefs().iieKeyboard->TickResetHold (sliceActual);
         }
 
         // The recorder stops itself at the end of the tape and refreshes what

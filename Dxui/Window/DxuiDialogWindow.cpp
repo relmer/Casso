@@ -12,6 +12,12 @@
 
 
 
+static constexpr int  s_kMaxFitPasses = 3;
+
+
+
+
+
 ////////////////////////////////////////////////////////////////////////////////
 //
 //  SetDialogContentOwned
@@ -265,32 +271,51 @@ Error:
 //
 //  The caller's size came from an estimate made before the window had a
 //  renderer, and an estimate that runs short clips the text. Here the
-//  content measures itself at the width it was laid out at, and the window
-//  grows or shrinks by the difference.
+//  content is measured at the width it was laid out at, and the window grows
+//  or shrinks by the difference.
+//
+//  The first resize can also change the window's frame, which removes width
+//  and height from the content area on top of the difference. A second pass
+//  measures the content at its width after that and closes the gap. When a
+//  pass doesn't change the content's height, the window is at the work
+//  area's ceiling.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 HRESULT DxuiDialogWindow::FitHeightToContent()
 {
-    HRESULT                 hr       = S_OK;
-    IDxuiMeasuredContent  * measured = dynamic_cast<IDxuiMeasuredContent *> (m_content);
-    IDxuiTextRenderer     * text     = GetTextRenderer();
-    const IDxuiTheme      * theme    = GetTheme();
-    RECT                    content  = {};
-    int                     needPx   = 0;
-    bool                    ok       = false;
+    HRESULT                 hr        = S_OK;
+    IDxuiMeasuredContent  * measured  = dynamic_cast<IDxuiMeasuredContent *> (m_content);
+    IDxuiTextRenderer     * text      = GetTextRenderer();
+    const IDxuiTheme      * theme     = GetTheme();
+    RECT                    content   = {};
+    int                     needPx    = 0;
+    int                     deltaPx   = 0;
+    int                     heightPx  = 0;
+    int                     pass      = 0;
+    bool                    ok        = false;
 
 
 
     BAIL_OUT_IF (measured == nullptr, S_OK);
     CBR (text != nullptr && theme != nullptr);
 
-    content = m_content->GetBounds();
-    ok      = measured->TryMeasureHeightPx (*text, *theme, content.right - content.left, needPx);
-    CBR (ok);
+    for (pass = 0; pass < s_kMaxFitPasses; pass++)
+    {
+        content  = m_content->GetBounds();
+        heightPx = content.bottom - content.top;
+        ok       = measured->TryMeasureHeightPx (*text, *theme, content.right - content.left, needPx);
+        CBR (ok);
 
-    hr = ResizeHeightBy (needPx - (int) (content.bottom - content.top));
-    CHR (hr);
+        deltaPx = needPx - heightPx;
+        BAIL_OUT_IF (deltaPx == 0, S_OK);
+
+        hr = ResizeHeightBy (deltaPx);
+        CHR (hr);
+
+        content = m_content->GetBounds();
+        BAIL_OUT_IF (content.bottom - content.top == heightPx, S_OK);
+    }
 
 Error:
     return hr;

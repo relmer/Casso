@@ -919,6 +919,58 @@ public:
     }
 
 
+    //  A button that needs Ctrl calls its hint in place of its command without
+    //  it, by mouse and by keyboard. The other buttons don't need it.
+    TEST_METHOD (NeedsCtrl_RunsOnlyWithCtrlDown)
+    {
+        bool          isCtrlDown = false;
+        int           hints      = 0;
+        Fixture       f;
+        DxuiKeyEvent  enter      = { DxuiKeyEventKind::Down, VK_RETURN, false, false, false, false };
+        DxuiKeyEvent  space      = { DxuiKeyEventKind::Down, VK_SPACE,  false, false, false, false };
+
+        std::vector<DxuiToolbar::Entry>  entries (2);
+
+
+
+        entries[0].command       = f.alpha;
+        entries[0].needsCtrl     = true;
+        entries[0].onWithoutCtrl = [&hints] () { hints++; };
+        entries[1].command       = f.gamma;
+
+        DxuiInputState::SetKeyReader ([&isCtrlDown] (int vk) { return (SHORT) (vk == VK_CONTROL && isCtrlDown ? 0x8000 : 0); });
+
+        f.bar.SetEntries       (std::move (entries));
+        f.bar.SetKeyboardStops (true);
+        f.LayoutAt             (f.FullWidth());
+        f.bar.OnFocusEntered   (true);
+
+        f.Click (f.Center (0, 5));
+        Assert::IsTrue   (f.bar.OnKey (enter));
+        Assert::IsTrue   (f.bar.OnKey (space));
+        Assert::AreEqual (3, hints);
+        Assert::AreEqual (0, f.dispatched, L"nothing runs without Ctrl");
+
+        isCtrlDown = true;
+        enter.ctrl = true;
+        space.ctrl = true;
+
+        f.Click (f.Center (0, 5));
+        Assert::AreEqual (1, f.dispatched, L"Ctrl+click");
+        Assert::IsTrue   (f.bar.OnKey (enter));
+        Assert::AreEqual (2, f.dispatched, L"Ctrl+Enter");
+        Assert::IsTrue   (f.bar.OnKey (space));
+        Assert::AreEqual (3, f.dispatched, L"Ctrl+Space");
+        Assert::AreEqual (3, hints);
+
+        f.bar.SetFocusIndex (1);
+        Assert::IsFalse  (f.bar.OnKey (enter), L"Ctrl+Enter isn't taken for another button");
+        Assert::AreEqual (3, f.dispatched);
+
+        DxuiInputState::SetKeyReader (nullptr);
+    }
+
+
     //  With keyboard stops on, the bar is one control in a window's tab order:
     //  Tab and the arrows step over a disabled button, Tab past the last
     //  moves the focus out of the bar, and Enter presses the focused button.

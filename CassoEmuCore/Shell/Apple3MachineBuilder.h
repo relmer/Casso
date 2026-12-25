@@ -35,7 +35,7 @@ public:
 private:
     HRESULT  CreateSystem   (const MachineConfig & config);
     void     CreateCpu      ();
-    void     WireDiskDrive  ();
+    void     WireDiskDrive  (const MachineConfig & config);
     void     WireSound      (const MachineConfig & config);
     void     WireSerialPort (const MachineConfig & config);
     HRESULT  WireProFiles   (const MachineConfig & config);

@@ -71,16 +71,31 @@ uint32_t Apple3VideoOutput::GetPictureLines() const
 
 void Apple3VideoOutput::Render (const Byte * videoRam, uint32_t * framebuffer, int fbWidth, int fbHeight)
 {
+    RenderScanlines (0, Apple3Screen::kHeight, videoRam, framebuffer, fbWidth, fbHeight);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  RenderScanlines
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void Apple3VideoOutput::RenderScanlines (int firstLine, int endLine, const Byte * videoRam, uint32_t * framebuffer, int fbWidth, int fbHeight)
+{
     UNREFERENCED_PARAMETER (videoRam);
 
     if (IsApple2Graphics())
     {
-        RenderApple2Graphics (framebuffer, fbWidth, fbHeight);
+        RenderApple2Graphics (firstLine, endLine, framebuffer, fbWidth, fbHeight);
     }
     else
     {
         m_video.Render (m_screen);
-        DrawScreen (0, framebuffer, fbWidth, fbHeight);
+        DrawScreen (firstLine, endLine, framebuffer, fbWidth, fbHeight);
     }
 }
 
@@ -113,7 +128,7 @@ bool Apple3VideoOutput::IsApple2Graphics() const
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void Apple3VideoOutput::RenderApple2Graphics (uint32_t * framebuffer, int fbWidth, int fbHeight)
+void Apple3VideoOutput::RenderApple2Graphics (int firstLine, int endLine, uint32_t * framebuffer, int fbWidth, int fbHeight)
 {
     bool           isHiRes = m_video.IsApple2HiRes();
     bool           isPage2 = m_video.IsPage2();
@@ -132,12 +147,12 @@ void Apple3VideoOutput::RenderApple2Graphics (uint32_t * framebuffer, int fbWidt
 
     m_hiRes->SetMonochrome (m_isMonochrome);
     mode->SetPage2 (isPage2);
-    mode->Render (m_display.data(), framebuffer, fbWidth, fbHeight);
+    mode->RenderScanlines (firstLine, endLine, m_display.data(), framebuffer, fbWidth, fbHeight);
 
     if (m_video.IsApple2Mixed())
     {
         m_video.Render (m_screen);
-        DrawScreen (kMixedFirstLine, framebuffer, fbWidth, fbHeight);
+        DrawScreen (std::max (firstLine, kMixedFirstLine), endLine, framebuffer, fbWidth, fbHeight);
     }
 }
 
@@ -149,18 +164,18 @@ void Apple3VideoOutput::RenderApple2Graphics (uint32_t * framebuffer, int fbWidt
 //
 //  DrawScreen
 //
-//  Draws the decoded frame's lines from firstLine down.
+//  Draws the decoded frame's lines [firstLine, endLine).
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void Apple3VideoOutput::DrawScreen (int firstLine, uint32_t * framebuffer, int fbWidth, int fbHeight) const
+void Apple3VideoOutput::DrawScreen (int firstLine, int endLine, uint32_t * framebuffer, int fbWidth, int fbHeight) const
 {
     int  width  = std::min (fbWidth, Apple3Screen::kWidth);
     int  repeat = std::max (1, fbHeight / Apple3Screen::kHeight);
 
 
 
-    for (int y = firstLine; y < Apple3Screen::kHeight; y++)
+    for (int y = firstLine; y < endLine; y++)
     {
         for (int copy = 0; copy < repeat && y * repeat + copy < fbHeight; copy++)
         {

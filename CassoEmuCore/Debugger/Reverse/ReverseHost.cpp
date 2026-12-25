@@ -5,6 +5,7 @@
 #include "Debugger/Reply.h"
 #include "Debugger/Reverse/IReverseStopTest.h"
 #include "Devices/Disk/DiskImageStore.h"
+#include "Devices/Disk/Store/DiskFlusher.h"
 #include "Shell/MachineHost.h"
 #include "Debugger/Reverse/HistoryStatus.h"
 
@@ -351,8 +352,8 @@ ReverseSettings ReverseHost::MakeSettings (
 //  GetStatus
 //
 //  Live, or not recording, the machine is no distance behind. Behind live,
-//  the disks holding writes their files do not are counted too: the
-//  automatic flushes are held there, so those writes wait for a commit.
+//  the disks whose newest writes are in no file are counted too, after a
+//  failed save on the way there.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -387,7 +388,7 @@ HistoryStatus ReverseHost::GetStatus() const
     {
         status.instructionsBehind = (endPos   > position) ? endPos   - position : 0;
         status.cyclesBehind       = (endCycle > cycle)    ? endCycle - cycle    : 0;
-        status.unsavedDisks       = m_machine.GetDiskStore().CountUnsavedDisks();
+        status.unsavedDisks       = m_machine.GetDiskStore().GetFlusher().CountUnsavedAtLeave();
     }
 
     return status;

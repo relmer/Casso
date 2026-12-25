@@ -33,6 +33,7 @@ public:
     explicit Apple3VideoOutput (const Apple3Video & video);
 
     void          Render               (const Byte * videoRam, uint32_t * framebuffer, int fbWidth, int fbHeight) override;
+    void          RenderScanlines      (int firstLine, int endLine, const Byte * videoRam, uint32_t * framebuffer, int fbWidth, int fbHeight) override;
     Word          GetActivePageAddress (bool page2) const override;
     const char  * GetModeName          () const override;
 
@@ -45,8 +46,8 @@ private:
     static constexpr Word  kDisplayEnd     = 0x6000;
 
     bool          IsApple2Graphics     () const;
-    void          RenderApple2Graphics (uint32_t * framebuffer, int fbWidth, int fbHeight);
-    void          DrawScreen           (int firstLine, uint32_t * framebuffer, int fbWidth, int fbHeight) const;
+    void          RenderApple2Graphics (int firstLine, int endLine, uint32_t * framebuffer, int fbWidth, int fbHeight);
+    void          DrawScreen           (int firstLine, int endLine, uint32_t * framebuffer, int fbWidth, int fbHeight) const;
 
     const Apple3Video  & m_video;
     Apple3Screen         m_screen;

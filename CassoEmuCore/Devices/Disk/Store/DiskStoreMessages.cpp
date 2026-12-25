@@ -3,6 +3,8 @@
 #include "Devices/Disk/Store/DiskStoreMessages.h"
 #include "Devices/Disk/ChangePrompt.h"
 #include "Devices/Disk/MountDiagnosis.h"
+#include "Devices/Disk/OnlyInMemoryText.h"
+#include "Core/TextEncoding.h"
 
 
 
@@ -10,24 +12,23 @@
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  DiskStoreMessages::FormatDiscardedWritesMessage
+//  DiskStoreMessages::FormatPreserveFailureMessage
 //
-//  What is said when a disk's last chance to be written has gone.
-//
-//  IT DOES NOT CLAIM THE WRITES ARE SAFE. The message for a running machine
-//  says they are still in memory and still flushable, which is true there and
-//  is why a later attempt can succeed. Said as the drive empties or the process
-//  exits it was simply false: the memory it pointed at is released a few lines
-//  later.
+//  The notice for a guest's version that could not be written beside a file
+//  another program changed, with no question possible. At an eject the disk
+//  is in the drive, and another eject raises the question again; at a quit
+//  the changes are lost.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-wstring DiskStoreMessages::FormatDiscardedWritesMessage (const string & path,
+wstring DiskStoreMessages::FormatPreserveFailureMessage (const string & path,
                                                       const string & attemptedPath,
-                                                      HRESULT        reason)
+                                                      HRESULT        reason,
+                                                      int            drive,
+                                                      FlushMoment    moment)
 {
-    wstring  widePath  = fs::path (path).wstring();
-    wstring  wideTried = fs::path (attemptedPath).wstring();
+    wstring  widePath = fs::path (path).wstring();
+    wstring  message;
 
 
 
@@ -36,13 +37,24 @@ wstring DiskStoreMessages::FormatDiscardedWritesMessage (const string & path,
         widePath = L"(unknown path)";
     }
 
-    return L"Casso could not save your changes to the disk image:\n\n" + widePath +
-           L"\n\nThe file was changed by something else since it was mounted, so your "
-           L"version could not be written over it. Casso tried to save it here "
-           L"instead:\n\n" + wideTried +
-           L"\n\nError: " + ChangePrompt::DescribeError (reason) +
-           L"\n\nThe disk is leaving the drive, so these changes cannot be recovered. "
-           L"The file on disk keeps the other program's version.";
+    message = L"Casso could not save your changes to the disk image:\n\n" + widePath
+            + L"\n\nAnother program changed this file after it was inserted, so Casso did not overwrite it. "
+              L"Casso tried to save your changes to " + fs::path (attemptedPath).filename().wstring()
+            + L" instead, but failed: " + ChangePrompt::DescribeErrorAsSentence (reason);
+
+    if (moment == FlushMoment::ShuttingDown)
+    {
+        message += L"\n\nCasso is closing, so your changes are lost. The file on disk has the other "
+                   L"program's version.";
+    }
+    else
+    {
+        message += L"\n\nThe disk is still in drive " + std::to_wstring (drive + 1)
+                 + L" with your changes. Eject it again to choose another place to save them. The file "
+                   L"on disk has the other program's version.";
+    }
+
+    return message;
 }
 
 
@@ -64,17 +76,18 @@ wstring DiskStoreMessages::FormatDiscardedWritesMessage (const string & path,
 //  actionable for none of them. The reason now travels here, and the wording
 //  is the diagnosis's to give.
 //
-//  Deliberately says nothing about what happened to the drive. A rejected
-//  file leaves the bay empty, while a file that could not be read at all
-//  leaves the previous disk in place, and a message that guessed wrong about
-//  that is worse than one that stays quiet on it.
+//  After a declined mount over a disk, that disk is in the drive, and the
+//  message states it: the image is loaded before the bay is touched, so no
+//  failure empties the bay. A mount declined because the disk in the drive
+//  has writes in no file gets FormatUnsavedWritesMessage's text.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 wstring DiskStoreMessages::FormatMountFailureMessage (const string & path,
-                                                   const MountDiagnosis & diagnosis)
+                                                      const MountDiagnosis & diagnosis)
 {
     wstring  widePath = fs::path (path).wstring();
+    wstring  message;
 
 
 
@@ -83,14 +96,77 @@ wstring DiskStoreMessages::FormatMountFailureMessage (const string & path,
         widePath = L"(unknown path)";
     }
 
-    //  The file is good, so the message is about the disk in the drive.
-    if (diagnosis.failure == MountFailure::NotSaved)
+    if (diagnosis.failure == MountFailure::UnsavedWrites)
     {
-        return diagnosis.FormatSentence (std::wstring()) + L".";
+        message = FormatUnsavedWritesMessage (path, diagnosis);
+    }
+    else
+    {
+        message = L"Casso could not open this file as a disk image:\n\n" + widePath +
+                  L"\n\n" + diagnosis.FormatSentence (L"This file") + L".";
+
+        if (!diagnosis.keptPath.empty())
+        {
+            message += L"\n\nThe disk already in the drive was not changed.";
+        }
     }
 
-    return L"Casso could not open this file as a disk image:\n\n" + widePath +
-           L"\n\n" + diagnosis.FormatSentence (L"This file") + L".";
+    return message;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  FormatUnsavedWritesMessage
+//
+//  The text for a mount declined because the disk in the drive has writes in
+//  no file. For another file, the insert did not happen; for the file the disk
+//  was read from, the save failed and the file was not read again. With no save
+//  attempted, there is no Error paragraph. A disk that is only in memory has a
+//  separate text.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+wstring DiskStoreMessages::FormatUnsavedWritesMessage (const string & path, const MountDiagnosis & diagnosis)
+{
+    wstring  widePath  = fs::path (path).wstring();
+    wstring  wideKept  = fs::path (diagnosis.keptPath).wstring();
+    wstring  errorPara;
+    wstring  message;
+
+
+
+    if (FAILED (diagnosis.saveError))
+    {
+        errorPara = L"\n\nError: " + ChangePrompt::DescribeError (diagnosis.saveError);
+    }
+
+    if (diagnosis.keptMemory != MemoryOnly::No)
+    {
+        message = diagnosis.isSameFile
+                      ? OnlyInMemoryText::FormatNotReadAgain (diagnosis.keptPath, diagnosis.occupiedDrive, diagnosis.saveError)
+                      : OnlyInMemoryText::FormatNotInserted  (path, diagnosis.keptPath, diagnosis.occupiedDrive, diagnosis.saveError);
+    }
+    else if (diagnosis.isSameFile)
+    {
+        message = L"Casso could not save changes to the disk image:\n\n" + wideKept + errorPara
+                + L"\n\nThe file on disk is unchanged, and the disk was not read from it again. "
+                  L"The drive still has your changes.";
+    }
+    else
+    {
+        message = L"Casso did not insert this disk image:\n\n" + widePath
+                + L"\n\nThe disk already in drive " + std::to_wstring (diagnosis.occupiedDrive + 1)
+                + (FAILED (diagnosis.saveError) ? L" has changes that could not be saved to its file:\n\n"
+                                                : L" has changes that have not been saved to its file yet:\n\n")
+                + wideKept + errorPara
+                + L"\n\nThat disk is still in the drive with its changes. Eject it to save them to another file.";
+    }
+
+    return message;
 }
 
 
@@ -194,6 +270,75 @@ wstring DiskStoreMessages::FormatFlushLossMessage (const string & path,
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  FormatFlushLossMessage, from what the save produced
+//
+//  A disk whose format cannot store its writes, and whose recovery copy could
+//  not be written either, gets a separate tail. The copy's error is in place
+//  of the head's Error line, which would otherwise contain the serializer's.
+//
+//  THE TAIL FOR A DISK THAT STAYS IN THE DRIVE IS FALSE AT AN EJECT OR A QUIT.
+//  With no copy, a declined eject states that the disk was not ejected, and a
+//  quit states that the changes are gone.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+wstring DiskStoreMessages::FormatFlushLossMessage (const string & path, const FlushOutcome & outcome, FlushMoment moment)
+{
+    bool     isCopyFailed = outcome.isUnserializable && FAILED (outcome.recoveryError);
+    bool     hasCopy      = SUCCEEDED (outcome.recoveryError) && !outcome.recoveryPath.empty();
+    wstring  widePath     = fs::path (path).wstring();
+    wstring  tail;
+    wstring  message;
+
+
+
+    if (widePath.empty())
+    {
+        widePath = L"(unknown path)";
+    }
+
+    if (moment == FlushMoment::Ejecting)
+    {
+        tail = L"The disk was not ejected, and the drive still has your changes.";
+    }
+    else if (moment == FlushMoment::ShuttingDown)
+    {
+        tail = L"Casso is closing, so these changes cannot be kept.";
+    }
+
+    if (isCopyFailed)
+    {
+        message = L"Casso could not save changes to the disk image:\n\n" + widePath
+                + L"\n\nThe file on disk is unchanged. Its changes cannot be stored as a "
+                + fs::path (path).extension().wstring() + L" image. Casso tried to save them to "
+                + fs::path (outcome.recoveryPath).filename().wstring() + L" instead, but failed: "
+                + ChangePrompt::DescribeErrorAsSentence (outcome.recoveryError);
+
+        if (!tail.empty())
+        {
+            message += L" " + tail;
+        }
+    }
+    else if (hasCopy || tail.empty())
+    {
+        message = FormatFlushLossMessage (path, outcome.saveError, hasCopy ? outcome.recoveryPath : string());
+    }
+    else
+    {
+        message = L"Casso could not save changes to the disk image:\n\n" + widePath
+                + L"\n\nError: " + ChangePrompt::DescribeError (outcome.saveError)
+                + L"\n\nThe file on disk is unchanged. " + tail;
+    }
+
+    return message;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  FormatSalvageFailedMessage
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -211,6 +356,53 @@ wstring DiskStoreMessages::FormatSalvageFailedMessage (const string & path)
 
     return L"Casso could not write the salvaged copy:\n\n" + widePath +
            L"\n\nThe original disk image was not changed.";
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  FormatBehindLiveEjectMessage
+//
+////////////////////////////////////////////////////////////////////////////////
+
+wstring DiskStoreMessages::FormatBehindLiveEjectMessage (int drive)
+{
+    return L"Casso did not eject the disk in drive " + std::to_wstring (drive + 1)
+         + L", because the Wayback Machine was rewound to the past when the eject ran. Go live and try again.";
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  FormatBehindLiveWriteProtectMessage
+//
+////////////////////////////////////////////////////////////////////////////////
+
+wstring DiskStoreMessages::FormatBehindLiveWriteProtectMessage (int drive)
+{
+    return L"Casso did not change write protection for drive " + std::to_wstring (drive + 1)
+         + L", because the Wayback Machine was rewound to the past when the change ran. Go live and try again.";
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  FormatBehindLiveSaveMessage
+//
+////////////////////////////////////////////////////////////////////////////////
+
+wstring DiskStoreMessages::FormatBehindLiveSaveMessage()
+{
+    return L"The Wayback Machine is rewound to the past. Go live, then save again.";
 }
 
 
@@ -251,3 +443,29 @@ wstring DiskStoreMessages::FormatExternalChangeMessage (const string & path)
 
 
 
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DiskStoreMessages::FormatLaterChangesLostMessage
+//
+////////////////////////////////////////////////////////////////////////////////
+
+wstring DiskStoreMessages::FormatLaterChangesLostMessage (const string & path)
+{
+    return std::format (L"\"{}\" doesn't have the disk's latest changes. They were only in the Wayback Machine, and it could not save them before its history was discarded, so they're lost.", ChangePrompt::GetFileName (path));
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DiskStoreMessages::FormatCopySavedMessage
+//
+////////////////////////////////////////////////////////////////////////////////
+
+wstring DiskStoreMessages::FormatCopySavedMessage (int drive, const string & copyPath)
+{
+    return ChangePrompt::DriveLabel (drive) + L"'s disk was also saved to "
+         + ChangePrompt::GetFileName (copyPath) + L" in the same folder.";
+}

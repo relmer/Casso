@@ -98,6 +98,7 @@ times are fixed from run to run, and they take about 21 seconds of a Debug run.
 | `HistorySeekCostTests.EverySeekByCycleIsMeasured` | A history seek by cycle | Both |
 | `HistoryThumbnailCostTests.EveryThumbnailStageIsMeasured` | Each stage of a history thumbnail | Both |
 | `HistoryScratchPictureTests.OnePictureCostIsMeasured` | One history picture | Both |
+| `VideoFrameComposerTests.ComposeCostIsMeasured` | One video frame, in one mode and in eight, and one display switch access | Both |
 | `ReverseReplayTests.RecordingCostIsLogged` | History recording | Both |
 | `SliceInputSampleTests.SampleCostIsLogged` | An input sample | Both |
 | `CallRecorderCostTests.TheRecorderCostIsMeasuredOnEachWorkload` | The call recorder, per workload | Both |

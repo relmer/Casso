@@ -35,14 +35,12 @@ class SiriusJoyport;
 //
 //  SoftSwitchMirror
 //
-//  The video-relevant soft switches, latched once per frame.
+//  The video-relevant soft switches, latched once per frame by
+//  MachineBuilder::SelectVideoMode, between the CPU slice and the render.
 //
-//  The renderer reads these rather than the soft-switch bank itself so that
-//  one frame is drawn from one consistent set of switches: the guest is free
-//  to flip HIRES or PAGE2 partway through the frame the CPU thread is about
-//  to pass to the renderer, and a renderer that re-read the live bank per
-//  scanline would draw half of each. SelectVideoMode latches them between the CPU
-//  slice and the render, which is the only point at which they are written.
+//  For a frame drawn in one state they are the state it was drawn in, and
+//  for a frame whose switches changed partway down, the live switches. The
+//  state of each line is in ScanlineSwitchTable.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -133,6 +131,9 @@ public:
 
     VideoScanner        &  GetVideoScanner()       noexcept { return m_parts.videoScanner; }
     const VideoScanner  &  GetVideoScanner() const noexcept { return m_parts.videoScanner; }
+
+    ScanlineSwitchTable        &  GetScanlineSwitches()       noexcept { return m_parts.scanlineSwitches; }
+    const ScanlineSwitchTable  &  GetScanlineSwitches() const noexcept { return m_parts.scanlineSwitches; }
 
     //  Everything the machine owns and destroys as a unit.
     std::vector<std::unique_ptr<MemoryDevice>>         &  GetOwnedDevices       ()       noexcept { return m_parts.ownedDevices; }
@@ -227,7 +228,14 @@ public:
     //  the endpoints it owns.
     void  DetachSerialPorts();
 
-    //  Ctrl+Reset. User RAM survives; every device takes its reset line.
+    //  The disk store and every drive wired to it move between threads: the
+    //  thread with the token calls ReleaseDiskOwnership, then the next thread
+    //  calls ClaimDiskOwnership.
+    void  ClaimDiskOwnership   ();
+    void  ReleaseDiskOwnership ();
+
+    //  Ctrl+Reset. Dirty disks are flushed first, except behind live or during
+    //  a replay. User RAM survives; every device takes its reset line.
     void  SoftReset();
 
     //  The Reset key without Control: a reset on a ][ or ][ plus, an NMI on an
@@ -255,7 +263,19 @@ public:
     //  config's boot slot does. A power cycle cancels it.
     void  StartFromSlotOnce (int slot) { m_runner.SetBootSlot (slot); }
 
+    //  Runs the machine until no floppy drive is partway through a write,
+    //  before the disks are saved for the last time. A program can put a drive
+    //  in write mode for good, so there is a limit. False when the limit came
+    //  first, or behind live, where the machine doesn't run.
+    bool  FinishDiskWrites();
+
 private:
+    //  Two turns of a 5.25-inch disk, which is the slower one. A whole track is
+    //  written in a little over one.
+    static constexpr uint64_t  kMostWriteCycles = 420'000;
+
+    bool  IsAnyDriveWriting() const;
+
     //  IMachineStateParts: what the state stream reads from the machine.
     void    GetStateParts  (std::vector<IMachineState *> & outParts) override;
     Prng  * GetStatePrng   () const override { return m_parts.prng.get(); }
@@ -266,15 +286,18 @@ private:
     void  PressEscapeForReset   ();
     int   GetStartupDiskSlot    () const;
 
+    // Before the devices, so it is freed after them: a disk controller freed
+    // during a write ends the write in the store's image. On the heap: with
+    // m_config it is most of the host's size, and a test that builds two
+    // machines on the stack must stay under the analyzer's frame budget.
+    std::unique_ptr<DiskImageStore>    m_diskStore;
+
     MachineParts                       m_parts;
     std::string                        m_characterRomOverride;
     SoftSwitchMirror                   m_softSwitches;
     std::shared_mutex                  m_lifetimeLock;
 
-    // On the heap: together they are most of the host's size, and a test
-    // that builds two machines on the stack must stay under the analyzer's
-    // frame budget.
-    std::unique_ptr<DiskImageStore>    m_diskStore;
+    // On the heap, see m_diskStore.
     std::unique_ptr<MachineConfig>     m_config;
     bool                               m_isEscapeHeld = false;
 

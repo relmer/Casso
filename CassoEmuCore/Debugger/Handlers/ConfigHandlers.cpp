@@ -15,9 +15,11 @@
 #include "Debugger/DiagnosticsSnapshot.h"
 #include "Debugger/IDiagnosticsProvider.h"
 #include "Debugger/IMachineControl.h"
+#include "resource.h"
 #include "Debugger/ITapeControl.h"
 #include "Debugger/Handlers/BreakpointHandlers.h"
 #include "Debugger/Handlers/BrkHandlers.h"
+#include "Debugger/Handlers/MachineHandlers.h"
 #include "Debugger/Handlers/WatchHandlers.h"
 #include "Debugger/WinDbgParser.h"
 #include "Devices/Tape/ITapeAudioDecoder.h"
@@ -589,8 +591,11 @@ void ConfigHandlers::InsertOrEject (DebugSession & session, const DebugCommand &
 
     if (!isInsert)
     {
-        control->EjectDisk (index);
-        reply.data = MessageData { { std::format ("Ejecting the disk in drive {}.", index + 1) } };
+        if (MachineHandlers::TryMakeChangeReply (*control, IDM_DISK_EJECT1, std::format ("Ejecting the disk in drive {}.", index + 1), reply))
+        {
+            control->EjectDisk (index);
+        }
+
         return;
     }
 
@@ -607,8 +612,10 @@ void ConfigHandlers::InsertOrEject (DebugSession & session, const DebugCommand &
         return;
     }
 
-    control->InsertDisk (index, path);
-    reply.data = MessageData { { std::format ("Inserting {} in drive {}.", TextEncoding::WideToNarrow (path), index + 1) } };
+    if (MachineHandlers::TryMakeChangeReply (*control, IDM_DISK_INSERT1, std::format ("Inserting {} in drive {}.", TextEncoding::WideToNarrow (path), index + 1), reply))
+    {
+        control->InsertDisk (index, path);
+    }
 }
 
 

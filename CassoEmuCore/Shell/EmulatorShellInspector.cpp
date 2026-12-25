@@ -12,6 +12,7 @@
 #include "Ui/Chrome/ChromeMetrics.h"
 #include "Core/TextEncoding.h"
 #include "Devices/Disk/DiskThumbnailCommand.h"
+#include "Devices/Disk/DriveStatus.h"
 #include "DiskCheck/ThumbnailStore.h"
 
 
@@ -487,7 +488,7 @@ std::wstring EmulatorShell::GetInspectorDrivePath (int drive) const
         return m_disks->GetMountedImagePath (drive);
     }
 
-    return std::filesystem::path (m_machine.GetDiskStore().GetSourcePath (slot, m_inspectorHost.GetBayDrive (drive))).wstring();
+    return std::filesystem::path (GetShownDriveStatus().GetBay (slot, m_inspectorHost.GetBayDrive (drive)).path).wstring();
 }
 
 

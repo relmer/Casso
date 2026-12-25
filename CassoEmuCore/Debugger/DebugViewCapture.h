@@ -2,6 +2,7 @@
 
 #include "Debugger/CallStack.h"
 #include "Debugger/DebugMemoryImage.h"
+#include "Debugger/HeatTypes.h"
 #include "Debugger/IDebugTarget.h"
 
 
@@ -36,6 +37,7 @@ struct DebugViewCapture
     DebugMachineInfo                                 machineInfo;
     bool                                             isKeyPending     = false;
     std::vector<SoftSwitch>                          softSwitches;
+    HeatUnwrittenStatus                              unwrittenStatus;
     DebugMemoryImage                                 memory;
     std::vector<DebugSpaceImage>                     spaces;             // none on a machine without them
     std::vector<DebugAddress>                        currentView;        // the resolved address of each kViewBlockBytes, on a machine with spaces

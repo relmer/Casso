@@ -132,7 +132,7 @@ struct MachineRefs
     class Apple2eSoftSwitchBank * iieSoftSwitches  = nullptr;
     class Apple2eKeyboard *       iieKeyboard      = nullptr;
 
-    // Video modes, addressed by name. All five exist on every machine --
+    // Video modes, addressed by name. Every mode exists on every machine --
     // SelectVideoMode switches between them per frame from soft-switch
     // state and cannot afford to construct one mid-render -- so these are
     // non-null together, from CreateVideoModes until teardown.
@@ -147,6 +147,7 @@ struct MachineRefs
     class AppleLoResMode *        loRes            = nullptr;
     class AppleHiResMode *        hiRes            = nullptr;
     class AppleDoubleHiResMode *  doubleHiRes      = nullptr;
+    class AppleDoubleLoResMode *  doubleLoRes      = nullptr;
     class Apple80ColTextMode *    text80           = nullptr;
 
     // The Apple ///'s display, which SelectVideoMode chooses on an Apple ///.

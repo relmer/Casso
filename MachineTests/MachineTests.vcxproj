@@ -162,6 +162,7 @@
     <ClCompile Include="..\UnitTest\EmuTests\TapeRomLoadTests.cpp" />
     <ClCompile Include="..\UnitTest\EmuTests\TapeTestEncoder.cpp" />
     <ClCompile Include="..\UnitTest\EmuTests\DemoAssets.cpp" />
+    <ClCompile Include="..\UnitTest\EmuTests\ConsoleBeamBreakTests.cpp" />
     <ClCompile Include="..\UnitTest\EhmTestHelper.cpp" />
     <ClCompile Include="..\UnitTest\ModuleSetup.cpp" />
     <ClCompile Include="..\UnitTest\EmuTests\JoyportMachineTests.cpp" />
@@ -246,6 +247,7 @@
     <ClCompile Include="..\UnitTest\CassoExplorer\A2PicoCardTests.cpp" />
     <ClCompile Include="..\UnitTest\EmuTests\GameBootTests.cpp" />
     <ClCompile Include="..\UnitTest\EmuTests\DiskWritePathTests.cpp" />
+    <ClCompile Include="..\UnitTest\EmuTests\GuestWriteFixtures.cpp" />
     <ClCompile Include="..\UnitTest\EmuTests\FiveAndThreeGuestReadTests.cpp" />
     <ClCompile Include="..\UnitTest\EmuTests\GuestFluxTests.cpp" />
     <ClCompile Include="..\UnitTest\EmuTests\GuestInspectorEditTests.cpp" />
@@ -282,6 +284,12 @@
     <ClCompile Include="..\UnitTest\EmuTests\RestartKeyShellTests.cpp" />
     <ClCompile Include="..\UnitTest\EmuTests\ConsoleStopLineTests.cpp" />
     <ClCompile Include="..\UnitTest\EmuTests\RewoundSwapTests.cpp" />
+    <ClCompile Include="..\UnitTest\EmuTests\RewoundReplayTests.cpp" />
+    <ClCompile Include="..\UnitTest\EmuTests\RewoundLostWriteTests.cpp" />
+    <ClCompile Include="..\UnitTest\EmuTests\DeployImageSaveTests.cpp" />
+    <ClCompile Include="..\UnitTest\EmuTests\RewoundCommandTests.cpp" />
+    <ClCompile Include="..\UnitTest\EmuTests\RewoundInspectorTests.cpp" />
+    <ClCompile Include="..\UnitTest\EmuTests\RewoundStateTests.cpp" />
     <ClCompile Include="..\UnitTest\EmuTests\UnreachableLiveTests.cpp" />
     <ClCompile Include="..\UnitTest\EmuTests\DebugEventLogsTests.cpp" />
     <ClCompile Include="..\UnitTest\EmuTests\DebugEventRebuildTests.cpp" />
@@ -327,6 +335,8 @@
     <ClCompile Include="..\UnitTest\EmuTests\SliceInputSampleTests.cpp" />
     <ClCompile Include="..\UnitTest\EmuTests\TraceHistoryTests.cpp" />
     <ClCompile Include="..\UnitTest\EmuTests\VideoScannerFloatingBusTests.cpp" />
+    <ClCompile Include="..\UnitTest\EmuTests\MidScreenReplayTests.cpp" />
+    <ClCompile Include="..\UnitTest\EmuTests\MidScreenVideoModeTests.cpp" />
     <ClCompile Include="..\UnitTest\EmuTests\WrittenPageTests.cpp" />
     <ClCompile Include="..\UnitTest\Floppy35Tests\Floppy35HistoryTests.cpp" />
     <ClCompile Include="..\UnitTest\UiTests\CpuManagerPauseTests.cpp" />

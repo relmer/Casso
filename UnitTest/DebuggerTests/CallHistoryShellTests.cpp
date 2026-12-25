@@ -620,6 +620,33 @@ namespace CallHistoryShellTests
         }
 
 
+        //  The reply to a reset made in the past has a line about the history it
+        //  ends, and the history ends there.
+        TEST_METHOD (AResetInThePastRepliesThatHistoryIsDiscarded)
+        {
+            ShellRig        rig;
+            ShellHistory  & history = rig.shell->GetDebugger().GetHistory();
+            Reply           reply;
+
+
+
+            rig.shell->GetDebugger().ServiceDebugger();
+
+            reply = rig.debugger->GetSession().ExecuteLine ("RESET", CommandMode::AppleWin);
+            rig.debugger->GetSession().FormatReply (reply);
+            Assert::AreEqual<size_t> (1, reply.text.size(), L"live");
+
+            history.RunCommand (ReverseCommand::Seek, ShellRig::kOpenAt / 2);
+            Assert::IsTrue   (history.IsBehindLive());
+
+            reply = rig.debugger->GetSession().ExecuteLine ("RESET", CommandMode::AppleWin);
+            rig.debugger->GetSession().FormatReply (reply);
+            Assert::AreEqual<size_t> (2, reply.text.size());
+            Assert::AreEqual (std::string ("The Wayback Machine discarded its history after this point."), reply.text[1]);
+            Assert::IsFalse  (history.IsBehindLive());
+        }
+
+
         //  Closing the debugger drops the rebuild under way: it never runs,
         //  and no result is left behind for a debugger opened later.
         TEST_METHOD (ClosingTheDebuggerDropsTheRebuild)

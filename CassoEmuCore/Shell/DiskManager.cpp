@@ -1,6 +1,7 @@
 #include "Pch.h"
 
 #include "DiskManager.h"
+#include "Core/PathResolver.h"
 
 #include "Core/MemoryBus.h"
 #include "Machines/Apple2/Common/Disk2Controller.h"
@@ -12,7 +13,7 @@
 #include "Devices/Disk/DiskImageStore.h"
 #include "Devices/Disk/Store/DiskFlusher.h"
 #include "Devices/Disk/Store/DiskBayTable.h"
-#include "Devices/Disk/Store/DiskSourceFormat.h"
+#include "Devices/Disk/Store/DiskStoreMessages.h"
 #include "Devices/Disk/Win32ImageWatcher.h"
 #include "Devices/Disk/WriteProtectChange.h"
 #include "Seams/Win32DiskFileIo.h"
@@ -39,18 +40,19 @@
 ////////////////////////////////////////////////////////////////////////////////
 
 DiskManager::DiskManager (
-    MachineHost                                                & machine,
-    DiskImageStore                                             & diskStore,
-    std::vector<std::unique_ptr<Disk2AudioSource>>             & diskAudioSources,
-    WasapiAudio                                                & wasapiAudio,
-    DriveWidgetController                                      & driveWidgets,
+    MachineHost                                              & machine,
+    DiskImageStore                                           & diskStore,
+    std::vector<std::unique_ptr<Disk2AudioSource>>           & diskAudioSources,
+    WasapiAudio                                              & wasapiAudio,
+    DriveWidgetController                                    & driveWidgets,
     std::array<DriveWidgetState, DiskBayTable::kDriveCount>  & driveWidgetState,
     std::array<DriveWidget, DiskBayTable::kDriveCount>       & driveChrome,
-    CpuManager                                                 & cpuManager,
-    const std::wstring                                         & currentMachineName,
-    UserConfigStore                                            & userConfigStore,
-    IFileSystem                                                & fileSystem,
-    std::array<bool, DiskBayTable::kDriveCount>              & userWriteProtect)
+    CpuManager                                               & cpuManager,
+    const std::wstring                                       & currentMachineName,
+    UserConfigStore                                          & userConfigStore,
+    IFileSystem                                              & fileSystem,
+    std::array<bool, DiskBayTable::kDriveCount>              & userWriteProtect,
+    const std::string                                        & workingDirectory)
     : m_machine            (machine),
       m_diskStore          (diskStore),
       m_diskAudioSources   (diskAudioSources),
@@ -62,7 +64,8 @@ DiskManager::DiskManager (
       m_currentMachineName (currentMachineName),
       m_userConfigStore    (userConfigStore),
       m_fileSystem         (fileSystem),
-      m_userWriteProtect   (userWriteProtect)
+      m_userWriteProtect   (userWriteProtect),
+      m_workingDirectory   (workingDirectory)
 {
 }
 
@@ -95,110 +98,28 @@ int64_t DiskManager::GetNowMs()
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  ProbeFileWritability
-//
-//  Determines whether the backing host file can be written back to.
-//  Prefers the read-only attribute (surfaced via the owner_write perms
-//  bit on Windows) so a plain read-only file reports its true cause;
-//  otherwise probes with a non-truncating read+write open to catch ACL
-//  denials / exclusive locks. A missing / empty path is writable --
-//  there is nothing to protect.
-//
-////////////////////////////////////////////////////////////////////////////////
-
-void DiskManager::ProbeFileWritability (
-    const std::string & path,
-    bool              & outReadOnly,
-    bool              & outNoPermission)
-{
-    std::error_code  ec;
-    fs::file_status  st;
-    fs::path         p (path);
-
-
-
-    outReadOnly     = false;
-    outNoPermission = false;
-
-    // A missing / empty path is writable -- there is nothing to protect.
-    if (!path.empty() && fs::exists (p, ec))
-    {
-        st = fs::status (p, ec);
-
-        // The read-only ATTRIBUTE is preferred over the open probe so a plain
-        // read-only file reports its true cause; only when the attribute says
-        // writable do we probe for an ACL denial or exclusive lock.
-        if (!ec && (st.permissions() & fs::perms::owner_write) == fs::perms::none)
-        {
-            outReadOnly = true;
-        }
-        else
-        {
-            std::fstream  probe (p, std::ios::in | std::ios::out | std::ios::binary);
-
-            outNoPermission = !probe.good();
-        }
-    }
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
 //  ApplyExternalWriteProtect
 //
-//  Re-asserts the user's per-drive write-protect preference and the
-//  backing file's writability onto a freshly mounted image. The image's
-//  own embedded flag (WOZ INFO chunk) is set by its loader and left
-//  alone here. The protection is in the disk's state, so a change of the
-//  file's is a change of the machine that reverse execution takes a keyframe
-//  after.
+//  Re-asserts the user's per-drive write-protect preference onto a freshly
+//  mounted image. The preference applies only to the main card's drives. The
+//  backing file's writability is probed by the store's mount and reload jobs,
+//  on its I/O thread, and the image's embedded flag (WOZ INFO chunk) is set by
+//  its loader.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void DiskManager::ApplyExternalWriteProtect (
-    int                 slot,
-    int                 drive,
-    DiskImage         * image,
-    const std::string & path)
+void DiskManager::ApplyExternalWriteProtect (int slot, int drive)
 {
-    HRESULT           hrRead       = S_OK;
-    bool              readOnly     = false;
-    bool              noPermission = false;
-    bool              userWp       = false;
-    WriteProtectInfo  before;
+    bool  userWp = false;
 
 
-
-    if (image == nullptr)
-    {
-        return;
-    }
-
-    before = image->GetWriteProtectInfo();
 
     if (slot == 6 && drive >= 0 && drive < static_cast<int> (m_userWriteProtect.size()))
     {
         userWp = m_userWriteProtect[drive];
     }
 
-    //  Probe opens the file, which a read-only attribute makes needless.
-    hrRead = m_fileSystem.GetReadOnlyAttribute (fs::path (path).wstring(), readOnly);
-
-    if (FAILED (hrRead) || !readOnly)
-    {
-        ProbeFileWritability (path, readOnly, noPermission);
-    }
-
-    image->SetUserWriteProtected (userWp);
-    image->SetFileWriteProtect   (readOnly, noPermission);
-
-    if (readOnly != before.readOnlyFile || noPermission != before.noPermission)
-    {
-        m_diskStore.NotifyMediaChanged();
-    }
+    m_diskStore.SetUserWriteProtectFlag (slot, drive, userWp);
 }
 
 
@@ -222,79 +143,246 @@ void DiskManager::ApplyExternalWriteProtect (
 //  the live image's flag to match. Setting the attribute flushes first for
 //  the same reason: a protected image drops dirty content at flush.
 //
-//  Either way the function ends by re-probing the backing file and
-//  re-applying the external state: the padlock, tooltip, and menu label
-//  reflect what actually happened, never what was merely attempted.
-//  Failures report through the shared EHM notifier; only a change that was
-//  carried out in full is reported through the write-protect callback.
+//  Each step's file work runs on the store's I/O queue, and the next step
+//  starts in its completion. Failures report through the shared EHM notifier.
+//  Each step finds the disk by its drive, so each first checks that the disk
+//  in the drive is the one the toggle started on, and the toggle stops when
+//  another disk has been put there.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 HRESULT DiskManager::ToggleImageWriteProtect (int slot, int drive)
 {
-    HRESULT             hr        = S_OK;
-    DiskImage         * image     = nullptr;
-    bool                readOnly  = false;
-    bool                completed = false;
-    WriteProtectInfo    info;
-    WriteProtectChange  plan;
-    std::string         path;
-    std::wstring        wide;
+    HRESULT                         hr     = S_OK;
+    DiskImage                     * image  = nullptr;
+    bool                            isLive = false;
+    WriteProtectInfo                info;
+    shared_ptr<WriteProtectToggle>  job    = std::make_shared<WriteProtectToggle>();
 
 
 
     CBRAEx (drive >= 0 && drive < DiskBayTable::kDriveCount, E_INVALIDARG);
 
-    image = m_diskStore.GetImage (slot, drive);
-    path  = m_diskStore.GetSourcePath (slot, drive);
+    //  A command that arrives on this thread behind live changes nothing.
+    isLive = !m_diskStore.IsFlushHeld() && !m_diskStore.IsReplaying();
+    CBRFEx (isLive, HRESULT_FROM_WIN32 (ERROR_INVALID_STATE),
+            EhmNotifyUser (DiskStoreMessages::FormatBehindLiveWriteProtectMessage (drive).c_str()));
 
+    image = m_diskStore.GetImage (slot, drive);
     CBREx (image != nullptr, HRESULT_FROM_WIN32 (ERROR_NOT_READY));
 
-    wide = fs::path (path).wstring();
+    info           = image->GetWriteProtectInfo();
+    job->slot      = slot;
+    job->drive     = drive;
+    job->imageId   = image->GetImageId();
+    job->path      = m_diskStore.GetSourcePath (slot, drive);
+    job->wide      = fs::path (job->path).wstring();
+    job->flagKind  = info.flagKind;
+    job->imageFlag = info.imageFlag;
 
-    hr = m_fileSystem.GetReadOnlyAttribute (wide, readOnly);
-    CHRN (hr, L"The disk file's attributes could not be read.");
-
-    info = image->GetWriteProtectInfo();
-    plan = WriteProtectChange::MakePlan (info.flagKind,
-                                         info.imageFlag,
-                                         readOnly,
-                                         fs::path (path).filename().wstring());
-
-    if (plan.changesAttribute && plan.protecting)
-    {
-        hr = m_diskStore.GetFlusher().Flush (slot, drive);
-        CHR (hr);
-    }
-
-    if (plan.changesAttribute)
-    {
-        hr = m_fileSystem.SetReadOnlyAttribute (wide, plan.protecting);
-        CHRN (hr, L"The disk file's read-only attribute could not be changed.");
-    }
-
-    if (plan.changesImageFlag)
-    {
-        hr = m_diskStore.GetFlusher().SetImageWriteProtect (slot, drive, plan.protecting);
-        CHR (hr);
-    }
-
-    completed = true;
+    m_diskStore.GetIoQueue().Post ([this, job] { job->hr = m_fileSystem.GetReadOnlyAttribute (job->wide, job->isReadOnly); },
+                                   [this, job] { PlanWriteProtectToggle (job); });
 
 Error:
-    // Truth, not intent: whatever happened above, the indicators re-read
-    // the file and the effective state.
-    if (image != nullptr)
-    {
-        ApplyExternalWriteProtect (slot, drive, image, path);
-    }
-
-    if (completed && m_onWriteProtectChanged)
-    {
-        m_onWriteProtectChanged (WriteProtectChange::DescribeResult (plan));
-    }
-
     return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  PlanWriteProtectToggle
+//
+//  After the attribute's read: the plan, and the save before a protect.
+//  Setting the attribute saves first, because a protected image drops dirty
+//  content at a save.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DiskManager::PlanWriteProtectToggle (const shared_ptr<WriteProtectToggle> & job)
+{
+    if (FAILED (job->hr))
+    {
+        EhmNotifyUser (L"The disk file's attributes could not be read.");
+        FinishWriteProtectToggle (job);
+    }
+    else if (!IsToggledDiskInDrive (*job))
+    {
+        FinishWriteProtectToggle (job);
+    }
+    else
+    {
+        job->plan = WriteProtectChange::MakePlan (job->flagKind,
+                                                  job->imageFlag,
+                                                  job->isReadOnly,
+                                                  fs::path (job->path).filename().wstring());
+
+        if (job->plan.changesAttribute && job->plan.protecting)
+        {
+            m_diskStore.GetFlusher().Flush (job->slot, job->drive, [this, job] (HRESULT hrSave)
+            {
+                job->hr = hrSave;
+
+                if (FAILED (hrSave))
+                {
+                    FinishWriteProtectToggle (job);
+                }
+                else
+                {
+                    SetWriteProtectAttribute (job);
+                }
+            });
+        }
+        else
+        {
+            SetWriteProtectAttribute (job);
+        }
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SetWriteProtectAttribute
+//
+//  The attribute is set on the I/O queue, and cleared BEFORE the flag is,
+//  because the flag is in the file, and the patch writes the file.
+//  SetImageWriteProtect then does the whole flag operation.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DiskManager::SetWriteProtectAttribute (const shared_ptr<WriteProtectToggle> & job)
+{
+    if (!IsToggledDiskInDrive (*job))
+    {
+        FinishWriteProtectToggle (job);
+    }
+    else if (!job->plan.changesAttribute)
+    {
+        SetWriteProtectFlag (job);
+    }
+    else
+    {
+        m_diskStore.GetIoQueue().Post ([this, job] { job->hr = m_fileSystem.SetReadOnlyAttribute (job->wide, job->plan.protecting); },
+                                       [this, job]
+        {
+            if (FAILED (job->hr))
+            {
+                EhmNotifyUser (L"The disk file's read-only attribute could not be changed.");
+                FinishWriteProtectToggle (job);
+            }
+            else
+            {
+                SetWriteProtectFlag (job);
+            }
+        });
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SetWriteProtectFlag
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DiskManager::SetWriteProtectFlag (const shared_ptr<WriteProtectToggle> & job)
+{
+    if (!IsToggledDiskInDrive (*job))
+    {
+        FinishWriteProtectToggle (job);
+    }
+    else if (!job->plan.changesImageFlag)
+    {
+        job->isCompleted = true;
+        FinishWriteProtectToggle (job);
+    }
+    else
+    {
+        m_diskStore.GetFlusher().SetImageWriteProtect (job->slot, job->drive, job->plan.protecting, [this, job] (HRESULT hrFlag)
+        {
+            job->hr          = hrFlag;
+            job->isCompleted = SUCCEEDED (hrFlag);
+            FinishWriteProtectToggle (job);
+        });
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  FinishWriteProtectToggle
+//
+//  Truth, not intent: whatever happened, the file is probed again on the
+//  I/O queue and the effective state applied, so the padlock, tooltip and
+//  menu label reflect what happened, never what was merely attempted. Only
+//  a change carried out in full is reported through the write-protect
+//  callback.
+//
+//  The protection is in the disk's state, so SetFileWriteProtect reports a new
+//  one as a media change, which reverse execution takes a keyframe after.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DiskManager::FinishWriteProtectToggle (const shared_ptr<WriteProtectToggle> & job)
+{
+    m_diskStore.GetIoQueue().Post ([this, job]
+    {
+        HRESULT  hrRead = m_fileSystem.GetReadOnlyAttribute (job->wide, job->isReadOnly);
+
+
+
+        job->isDenied = false;
+
+        //  The probe opens the file, which a read-only attribute makes needless.
+        if (FAILED (hrRead) || !job->isReadOnly)
+        {
+            DiskFileOps::ProbeWritability (job->path, job->isReadOnly, job->isDenied);
+        }
+    },
+    [this, job]
+    {
+        if (m_diskStore.IsMounted (job->slot, job->drive) && m_diskStore.GetSourcePath (job->slot, job->drive) == job->path)
+        {
+            ApplyExternalWriteProtect (job->slot, job->drive);
+            m_diskStore.SetFileWriteProtect (job->slot, job->drive, job->isReadOnly, job->isDenied);
+        }
+
+        if (job->isCompleted && m_onWriteProtectChanged)
+        {
+            m_onWriteProtectChanged (WriteProtectChange::DescribeResult (job->plan));
+        }
+    });
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  IsToggledDiskInDrive
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DiskManager::IsToggledDiskInDrive (const WriteProtectToggle & job)
+{
+    DiskImage  * image = m_diskStore.GetImage (job.slot, job.drive);
+
+
+
+    return image != nullptr && image->GetImageId() == job.imageId;
 }
 
 
@@ -325,6 +413,39 @@ Disk2Controller * DiskManager::FindSlot6Controller()
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  PublishDriveStatus
+//
+//  Publishes the drive status from the store and the Disk II controllers, on
+//  the thread that has the store's token, and calls m_statusWake when a bay
+//  changed, so an idle window draws the change at once.
+//
+//  Code on this thread that posts a message whose handler reads the drive
+//  status publishes first, as CompleteMount does before its report.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+DriveStatusChange DiskManager::PublishDriveStatus (bool isActivityDue)
+{
+    DriveStatusChange  change = m_statusPublisher.Publish (m_diskStore, FindSlot6Controller(), isActivityDue, m_machine.GetRefs().diskControllers,
+                                                           m_machine.GetRefs().apple3Disk);
+    bool               isWake = change == DriveStatusChange::Bays && m_statusWake;
+
+
+
+    if (isWake)
+    {
+        m_statusWake();
+    }
+
+    return change;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  MountCommandLineDisks
 //
 //  Resolves the per-drive image to mount: explicit command-line path
@@ -339,7 +460,7 @@ Disk2Controller * DiskManager::FindSlot6Controller()
 void DiskManager::MountCommandLineDisks (const DrivePaths & paths)
 {
     HRESULT     hr         = S_OK;
-    DrivePaths  resolved   = paths;
+    DrivePaths  resolved;
     int         driveCount = std::min (GetDriveCount(), DiskBayTable::kDriveCount);
     int         drive      = 0;
     bool        useSaved   = !m_machine.GetConfig().isTemporary && !m_currentMachineName.empty();
@@ -349,6 +470,11 @@ void DiskManager::MountCommandLineDisks (const DrivePaths & paths)
     // Ahead of the main card's, so a disk both cards had last goes in the main
     // card's drive.
     MountSecondCardDisks();
+
+    for (drive = 0; drive < driveCount; drive++)
+    {
+        resolved[drive] = PathResolver::MakeAbsolutePath (paths[drive], m_workingDirectory);
+    }
 
     // A temporary machine starts with only the image it was opened with. A
     // saved disk for a drive that isn't attached, such as a //c's
@@ -438,7 +564,7 @@ std::string DiskManager::ReadSavedDrivePath (int drive)
 
     if (hrRead == S_OK && !saved.empty())
     {
-        if (fs::exists (fs::path (saved)))
+        if (m_fileSystem.Exists (saved))
         {
             path = fs::path (saved).string();
         }
@@ -506,7 +632,7 @@ int DiskManager::GetDriveCount()
 //
 //  MountFloppy
 //
-//  A 5.25-inch mount goes through the DiskImageStore, which routes the mount through the DiskImageStore so dirty writes
+//  A 5.25-inch mount goes through the DiskImageStore so dirty writes
 //  auto-flush back to the host filesystem on Eject, SwitchMachine,
 //  PowerCycle, and Shutdown. The controller's nibble engine is then
 //  re-pointed at the store-owned DiskImage via SetExternalDisk so the
@@ -514,8 +640,8 @@ int DiskManager::GetDriveCount()
 //  serialize.
 //
 //  Whatever the outcome, it leaves through the completion callback: this
-//  runs on the CPU thread for every user-initiated mount, so the HRESULT
-//  returned here reaches nobody who can act on it. A mount that failed used
+//  runs on the CPU thread for every user-initiated mount, a salvaged copy's
+//  included, so the HRESULT returned here reaches nobody who can act on it. A mount that failed used
 //  to end here in silence, with the machine sitting at a bare text screen and
 //  nothing said about why.
 //
@@ -532,64 +658,32 @@ HRESULT DiskManager::MountFloppy (
     int                  drive,
     const std::string  & path)
 {
-    HRESULT            hr        = S_OK;
-    bool               isDiskIi  = medium == FloppyMedium::FiveQuarterInch;
-    bool               hasDrive  = !isDiskIi || m_machine.GetStorage().FindDiskController (slot) != nullptr;
-    bool               attempted = false;
-    int                oldSlot   = -1;
-    int                oldDrive  = -1;
-    bool               isMove    = isDiskIi && TryFindMounted (path, slot, drive, oldSlot, oldDrive);
+    HRESULT            hr       = S_OK;
+    bool               isDiskIi = medium == FloppyMedium::FiveQuarterInch;
+    bool               hasDrive = !isDiskIi || m_machine.GetStorage().FindDiskController (slot) != nullptr;
     FloppyMountReport  report;
 
 
 
     CBR (hasDrive);
 
-    // Past here a mount was genuinely attempted, so its outcome is reported
-    // whichever way it goes.
-    attempted = true;
-
     // For a 5.25-inch disk, the store reports the insert to its bay-change
     // sink, so re-pointing the controller, re-applying write protection, the
     // debug event, and the door and its sound all happen in OnBayChange,
     // from inside this call. Cold-boot suppression of the sound is there too.
     hr = m_machine.GetStorage().InsertFloppy (medium, slot, drive, path, report.diagnosis, report.error);
+
+    // Past the drive check a mount was genuinely attempted, so its outcome is
+    // reported whichever way it goes.
+    report.medium = medium;
+    report.slot   = slot;
+    report.drive  = drive;
+    report.path   = path;
+    report.result = hr;
+    CompleteMount (report);
     CHR (hr);
 
-    // Persist this drive's mount path so the next launch / next time
-    // this machine is selected auto-mounts the same disk. Don't
-    // pollute hr with the registry result -- a missing key is
-    // non-fatal.
-    if (isDiskIi && !m_currentMachineName.empty())
-    {
-        std::wstring  wPath = fs::path (path).wstring();
-        HRESULT       hrReg = DiskSettings::WriteSavedDiskPath (m_userConfigStore, m_fileSystem,
-                                                                slot, drive, m_currentMachineName, wPath);
-        IGNORE_RETURN_VALUE (hrReg, S_OK);
-
-        // The store moves a disk that is in another drive, so that drive is
-        // empty at the next launch too.
-        if (isMove && !m_diskStore.IsMounted (oldSlot, oldDrive))
-        {
-            hrReg = DiskSettings::WriteSavedDiskPath (m_userConfigStore, m_fileSystem, oldSlot, oldDrive, m_currentMachineName, std::wstring());
-            IGNORE_RETURN_VALUE (hrReg, S_OK);
-        }
-    }
-
 Error:
-    // Last, and on the way out of both paths, so anything the callback does
-    // (raising a dialog, say) sees the drive in its settled state -- fully
-    // mounted, or left as the failure left it.
-    if (attempted && m_onMountCompleted)
-    {
-        report.medium = medium;
-        report.slot   = slot;
-        report.drive  = drive;
-        report.path   = path;
-        report.result = hr;
-        m_onMountCompleted (report);
-    }
-
     return hr;
 }
 
@@ -599,36 +693,196 @@ Error:
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  DiskManager::TryFindMounted
+//  StartFloppyMount
 //
-//  The bay other than (slot, drive) with the image at `path` in it.
+//  A 5.25-inch MountFloppy for a command: the store's file work runs on its I/O
+//  queue, and the outcome is reported from its completion, on the thread
+//  with the store's token, so the machine runs while the file is read and
+//  the disk in the drive is saved.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-bool DiskManager::TryFindMounted (const std::string & path, int slot, int drive, int & outSlot, int & outDrive) const
+HRESULT DiskManager::StartFloppyMount (int slot, int drive, const std::string & path)
 {
-    bool  found = false;
+    HRESULT              hr         = S_OK;
+    Disk2Controller  *   controller = m_machine.GetStorage().FindDiskController (slot);
 
 
 
-    for (int s = 0; s < DiskBayTable::kSlotCount; s++)
+    CBR (controller != nullptr);
+
+    m_diskStore.Mount (slot, drive, path, [this, slot, drive, path] (HRESULT hrMount, const MountDiagnosis & diagnosis)
     {
-        for (int d = 0; d < DiskBayTable::kDriveCount; d++)
-        {
-            bool  isOther = s != slot || d != drive;
+        FloppyMountReport  report;
 
 
 
-            if (isOther && m_diskStore.IsMounted (s, d) && MountedImageState::IsSamePath (m_diskStore.GetSourcePath (s, d), path))
-            {
-                outSlot  = s;
-                outDrive = d;
-                found    = true;
-            }
-        }
+        report.slot      = slot;
+        report.drive     = drive;
+        report.path      = path;
+        report.result    = hrMount;
+        report.diagnosis = diagnosis;
+        CompleteMount (report);
+    });
+
+Error:
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CompleteMount
+//
+//  What follows an attempted mount, whichever way it went: a 5.25-inch
+//  disk's path is saved for the next launch and a declined insert's door
+//  closes, and for either medium the status is published and the completion
+//  is reported.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DiskManager::CompleteMount (FloppyMountReport report)
+{
+    bool  isDiskIi = report.medium == FloppyMedium::FiveQuarterInch;
+
+
+
+    if (SUCCEEDED (report.result) && isDiskIi)
+    {
+        report.fullPath = m_diskStore.GetSourcePath (report.slot, report.drive);
+    }
+    else if (SUCCEEDED (report.result))
+    {
+        report.fullPath = PathResolver::MakeAbsolutePath (report.path, m_machine.GetStorage().GetBlockMediaFileIo().GetWorkingDirectory());
     }
 
-    return found;
+    // Persist this drive's mount path so the next launch / next time
+    // this machine is selected auto-mounts the same disk. Don't
+    // pollute hr with the registry result -- a missing key is
+    // non-fatal.
+    if (SUCCEEDED (report.result) && isDiskIi && !m_currentMachineName.empty())
+    {
+        std::wstring  wPath = fs::path (report.fullPath).wstring();
+        HRESULT       hrReg = DiskSettings::WriteSavedDiskPath (m_userConfigStore, m_fileSystem,
+                                                                report.slot, report.drive, m_currentMachineName, wPath);
+        IGNORE_RETURN_VALUE (hrReg, S_OK);
+    }
+
+    //  After a declined insert the disk that was in the drive is there, so the
+    //  door the window opened for the insert closes again.
+    if (FAILED (report.result) && isDiskIi)
+    {
+        RestoreDoor (report.slot, report.drive);
+    }
+
+    // Last, so whatever the callback does, such as raising a dialog, runs
+    // with the drive in its settled state: mounted, or as it was after the
+    // failure. Published first, so the completion's handler finds the mount.
+    (void) PublishDriveStatus (true);
+
+    if (m_onMountCompleted)
+    {
+        m_onMountCompleted (report);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  MountDiskForCommand
+//
+//  The mount for an insert command, in the main card's drives or a second
+//  card's. A command that arrives on this thread behind
+//  live is one the window's divergence gate did not stop, so it changes
+//  nothing and is reported as MountFloppy reports a failure. The check is not
+//  in MountFloppy, which the command line's mounts and the remounts also
+//  call, and a machine switch's remount runs after recording stops.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT DiskManager::MountDiskForCommand (int slot, int drive, const std::string & path)
+{
+    HRESULT  hr     = S_OK;
+    bool     isLive = !m_diskStore.IsFlushHeld() && !m_diskStore.IsReplaying();
+
+
+
+    CBRFEx (isLive, HRESULT_FROM_WIN32 (ERROR_INVALID_STATE), DeclineBehindLiveInsert (slot, drive, path));
+
+    FinishGuestWrite();
+
+    hr = StartFloppyMount (slot, drive, path);
+    CHR (hr);
+
+Error:
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  FinishGuestWrite
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DiskManager::FinishGuestWrite()
+{
+    bool  isFinished = m_cpuManager.IsPaused() || m_machine.FinishDiskWrites();
+
+
+
+    //  After a write that never ends, the disk is saved to a recovery copy.
+    IGNORE_RETURN_VALUE (isFinished, true);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DeclineBehindLiveInsert
+//
+//  The report of an insert declined behind live: the door closes again over
+//  a disk in the drive, the status is published, and the completion has
+//  MountFailure::BehindLive.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DiskManager::DeclineBehindLiveInsert (int slot, int drive, const std::string & path)
+{
+    FloppyMountReport  report;
+
+
+
+    report.slot              = slot;
+    report.drive             = drive;
+    report.path              = path;
+    report.result            = HRESULT_FROM_WIN32 (ERROR_INVALID_STATE);
+    report.diagnosis.failure = MountFailure::BehindLive;
+
+    if (m_diskStore.IsMounted (slot, drive))
+    {
+        report.diagnosis.keptPath = m_diskStore.GetSourcePath (slot, drive);
+    }
+
+    RestoreDoor (slot, drive);
+
+    (void) PublishDriveStatus (true);
+
+    if (m_onMountCompleted)
+    {
+        m_onMountCompleted (report);
+    }
 }
 
 
@@ -641,21 +895,99 @@ bool DiskManager::TryFindMounted (const std::string & path, int slot, int drive,
 //
 //  Auto-flushes dirty bits via the store, which announces the eject through
 //  its bay-change sink -- so detaching the controller, the debug event, the
-//  door and its sound all happen in OnBayChange, not here.
+//  door, its sound and the saved disk path all happen in OnBayChange, not
+//  here. After a declined eject, or one waiting for an answer, the disk is in
+//  the drive, and the door closes again.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void DiskManager::EjectDisk (int slot, int drive)
 {
-    m_diskStore.Eject (slot, drive);
+    bool  isLive = !m_diskStore.IsFlushHeld() && !m_diskStore.IsReplaying();
 
-    // Clear the per-machine remembered path so the next launch comes
-    // up empty in this slot.
-    if (!m_currentMachineName.empty())
+
+
+    //  A command that arrives on this thread behind live changes nothing. The
+    //  eject's save runs on the store's I/O queue, and the door closes again
+    //  from its completion when the disk is in the drive after it.
+    if (isLive)
     {
-        HRESULT  hrReg = DiskSettings::WriteSavedDiskPath (m_userConfigStore, m_fileSystem,
-                                                           slot, drive, m_currentMachineName, L"");
-        IGNORE_RETURN_VALUE (hrReg, S_OK);
+        FinishGuestWrite();
+
+        m_diskStore.Eject (slot, drive, [this, slot, drive] (bool isEjected)
+        {
+            if (!isEjected)
+            {
+                RestoreDoor (slot, drive);
+            }
+        });
+    }
+    else
+    {
+        EhmNotifyUser (DiskStoreMessages::FormatBehindLiveEjectMessage (drive).c_str());
+
+        if (m_diskStore.IsMounted (slot, drive))
+        {
+            RestoreDoor (slot, drive);
+        }
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  InsertFloppy35
+//
+//  The insert ejects the disk in the drive.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT DiskManager::InsertFloppy35 (int slot, int drive, const std::string & path)
+{
+    FinishGuestWrite();
+
+    return MountFloppy (FloppyMedium::ThreePointFiveInch, slot, drive, path);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  EjectFloppy35
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT DiskManager::EjectFloppy35 (int slot, int drive)
+{
+    FinishGuestWrite();
+
+    return m_machine.GetStorage().EjectFloppy35 (slot, drive);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  RestoreDoor
+//
+//  Publishes DoorRestore for a drive whose disk is in its bay. A drive with no
+//  disk rests with its door open, as a real Disk II does. A second card's
+//  drives have no widget, so they have no door to close.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DiskManager::RestoreDoor (int slot, int drive)
+{
+    if (slot == 6 && m_diskStore.IsMounted (slot, drive))
+    {
+        m_driveWidgets.PublishSyncEvent (drive, DriveWidgetController::SyncAction::DoorRestore, GetNowMs());
     }
 }
 
@@ -674,13 +1006,11 @@ void DiskManager::EjectDisk (int slot, int drive)
 
 void DiskManager::OnBayChange (int slot, int drive, BayChange change)
 {
-    Disk2Controller *   controller = nullptr;
-    Disk2AudioSource *  audio      = FindDriveAudio (slot, drive);
-    DiskImage *         image      = nullptr;
-    bool                inserted   = false;
-    bool                suppressFx = false;
-    bool                hasWidget  = slot == 6;
-    int64_t             nowMs      = 0;
+    Disk2Controller *  controller = nullptr;
+    DiskImage *        image      = nullptr;
+    bool               inserted   = false;
+    bool               suppressFx = false;
+    bool               hasWidget  = slot == 6;
 
 
 
@@ -689,6 +1019,15 @@ void DiskManager::OnBayChange (int slot, int drive, BayChange change)
     //  A bay with no card behind it has nothing to update.
     if ((!hasWidget && controller == nullptr) || drive < 0 || drive >= DiskBayTable::kDriveCount)
     {
+        return;
+    }
+
+    //  An eject's save has the disk out of the drive, or the eject declined
+    //  and the disk is back: only the drive follows. The door, the sounds and
+    //  the saved path go with the eject itself.
+    if (change == BayChange::OutOfDrive || change == BayChange::BackInDrive)
+    {
+        m_machine.GetStorage().ConnectDiskToController (slot, drive);
         return;
     }
 
@@ -714,7 +1053,7 @@ void DiskManager::OnBayChange (int slot, int drive, BayChange change)
     //  the user's per-drive preference plus the backing file's read-only state.
     if (inserted && image != nullptr)
     {
-        ApplyExternalWriteProtect (slot, drive, image, m_diskStore.GetSourcePath (slot, drive));
+        ApplyExternalWriteProtect (slot, drive);
     }
 
     //  The debug event fires whichever way the disk went, and is not held at
@@ -732,10 +1071,68 @@ void DiskManager::OnBayChange (int slot, int drive, BayChange change)
         }
     }
 
-    //  Door and sound. The visual door for a plain insert or eject rides the
-    //  source-path poll in UpdateDriveWidgets, which sees the file in the bay
-    //  change; a swap keeps the same file, so its open-then-close door is
-    //  published here as the event the poll cannot infer.
+    //  The disk left, by a user eject, an eject an answer finished, a move to
+    //  another drive or a file that vanished: the next launch comes up with
+    //  this drive empty. The outgoing machine's disks that a machine switch
+    //  ejects are saved for that machine's next time.
+    if (change == BayChange::Ejected && !m_isSwitchEject && !m_currentMachineName.empty())
+    {
+        HRESULT  hrReg = DiskSettings::WriteSavedDiskPath (m_userConfigStore, m_fileSystem,
+                                                           slot, drive, m_currentMachineName, L"");
+        IGNORE_RETURN_VALUE (hrReg, S_OK);
+    }
+
+    PlayBayChangeEffects (slot, drive, change, suppressFx);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DiskManager::OnBayMoved
+//
+//  The store's bay-moved sink. The disk is in the drive with another file, and
+//  the next launch opens that file.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DiskManager::OnBayMoved (int slot, int drive, const std::string & path)
+{
+    HRESULT  hr = S_OK;
+
+
+
+    if (!m_isSwitchEject && !m_currentMachineName.empty())
+    {
+        hr = DiskSettings::WriteSavedDiskPath (m_userConfigStore, m_fileSystem, slot, drive, m_currentMachineName, fs::path (path).wstring());
+        IGNORE_RETURN_VALUE (hr, S_OK);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DiskManager::PlayBayChangeEffects
+//
+//  The door and the sound of a bay change. The visual door for a plain insert
+//  or eject rides the source-path poll in UpdateDriveWidgets, which sees the
+//  file in the bay change; a swap keeps the same file, so its open-then-close
+//  door is published here as the event the poll cannot infer.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DiskManager::PlayBayChangeEffects (int slot, int drive, BayChange change, bool suppressFx)
+{
+    Disk2AudioSource *  audio = FindDriveAudio (slot, drive);
+    int64_t             nowMs = 0;
+
+
+
     if (audio == nullptr)
     {
         return;
@@ -743,7 +1140,7 @@ void DiskManager::OnBayChange (int slot, int drive, BayChange change)
 
     //  A second card's drives have no widget and no door to animate, and their
     //  sounds are off while MountSecondCardDisks swaps the disks.
-    if (!hasWidget)
+    if (slot != 6)
     {
         if (!suppressFx)
         {
@@ -844,21 +1241,21 @@ Disk2AudioSource * DiskManager::FindDriveAudio (int slot, int drive)
 //
 //  RemountDisks
 //
-//  Re-reads every currently mounted disk image of the Disk II cards from the
-//  host filesystem so that an external regeneration of the .dsk file (e.g.
-//  a developer iterating on a demo image) is picked up by the next
-//  boot. Used by the Reset and Power Cycle menu commands. A power cycle
-//  reconnects the drives to their mounts without this call, so a disk
-//  with no file behind it is skipped and remains in its drive. So does a disk
-//  with a question on screen, since the answer selects its version. Each path is
-//  copied first because the re-mount path goes through Eject + Mount
-//  internally, which transiently blanks the source-path slot.
+//  Mounts every Disk II card's disks again from their files, so a file regenerated
+//  outside the emulator (a developer iterating on a demo image) is what
+//  the next boot reads. Used by the Reset and Power Cycle menu commands.
+//  Each remount is a mount of the file in the bay: the disk is saved first
+//  and the file is read after, and when the file is as the bay last wrote
+//  it, the disk stays and nothing is read. A disk whose save fails is in
+//  the drive afterward, with its writes. A disk with a question on screen
+//  is skipped, since the answer selects its version.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void DiskManager::RemountDisks()
 {
-    HRESULT  hrMount = S_OK;
+    HRESULT             hrMount = S_OK;
+    CopyReportDeferral  reports (m_diskStore.GetFlusher());
 
 
 
@@ -878,7 +1275,7 @@ void DiskManager::RemountDisks()
         {
             std::string                path    = m_diskStore.GetSourcePath  (slot, drive);
             const MountedImageState  * state   = m_diskStore.GetSharedState (slot, drive);
-            bool                       isAsked = state != nullptr && state->IsAskOutstanding();
+            bool                       isAsked = state != nullptr && state->GetQuestion().IsOpen();
 
 
 
@@ -927,7 +1324,9 @@ void DiskManager::MountSecondCardDisks()
         {
             if (slot != 6 && m_diskStore.IsMounted (slot, drive))
             {
+                m_isSwitchEject = true;
                 m_diskStore.Eject (slot, drive);
+                m_isSwitchEject = false;
             }
 
             if (!hasCard || !useSaved || !m_diskStore.IsDriveAttached (slot, drive))
@@ -942,7 +1341,7 @@ void DiskManager::MountSecondCardDisks()
                 continue;
             }
 
-            if (fs::exists (fs::path (saved)))
+            if (m_fileSystem.Exists (saved))
             {
                 hr = MountFloppy (FloppyMedium::FiveQuarterInch, slot, drive, fs::path (saved).string());
                 IGNORE_RETURN_VALUE (hr, S_OK);
@@ -1085,6 +1484,7 @@ void DiskManager::Eject (int slot, int drive)
         // flap predates the modal keep-alive; it just never PRESENTED
         // before, because the old pre-picker pump stalled.
         m_driveWidgetState[drive].StartDoorTransition (DriveWidgetState::Door::Opening, GetNowMs());
+        m_driveWidgetState[drive].isEjectPosted = true;
     }
 }
 
@@ -1096,153 +1496,219 @@ void DiskManager::Eject (int slot, int drive)
 //
 //  UpdateDriveWidgets
 //
-//  Per-UI-frame sync from the (CPU-thread-owned) Disk II controller
-//  state into the (UI-thread-only) DriveWidgetState. Reads the
-//  engine's lifetime nibble counters and treats any forward movement
-//  since the previous frame as "disk active" (FR-025 active LED).
-//  Motor-on tracks the controller's IsMotorOn() directly.
+//  Per-UI-frame sync into the (UI-thread-only) DriveWidgetState from the
+//  newest published drive status, which GetShownDriveStatus then returns for
+//  the rest of the frame: the door from the bay, the lamp and head from the
+//  drive's activity, and the padlock and the WOZ info icon from the bay. It
+//  reads no store, image or controller; only the CPU thread may access those
+//  while it runs.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void DiskManager::UpdateDriveWidgets()
 {
-    Disk2Controller                                     * controller   = FindSlot6Controller();
-    const Apple3DiskController                          * apple3Disk   = m_machine.GetRefs().apple3Disk;
     int64_t                                               nowMs        = GetNowMs();
     std::vector<DriveWidgetController::DriveSyncEvent>    syncEvents   = m_driveWidgets.ConsumeSyncEvents();
     WozMachineFacts                                       machineFacts = WozCompatibility::GetMachineFacts (m_machine.GetConfig());
+    bool                                                  isBaysMoved  = false;
     int                                                   drive        = 0;
 
 
 
+    m_shownStatus = m_statusPublisher.Take();
+    isBaysMoved   = m_shownStatus->GetBayGeneration() != m_shownBayGeneration;
+
     for (drive = 0; drive < static_cast<int> (m_driveWidgetState.size()); drive++)
     {
-        DriveWidgetState   & st               = m_driveWidgetState[drive];
-        const std::string  & src              = m_diskStore.GetSourcePath (6, drive);
-        std::wstring         wPath;
-        bool                 motorOn          = false;
-        int                  headQuarterTrack = -1;   // -1 == no controller, position unknown
-        bool                 active           = false;
-        uint64_t             reads            = 0;
-        uint64_t             writes           = 0;
+        DriveWidgetState  & st  = m_driveWidgetState[drive];
+        const BayStatus   & bay = m_shownStatus->GetBay (6, drive);
 
-        for (const auto & evt : syncEvents)
+        ApplySyncEvents   (st, drive, syncEvents, nowMs);
+        SyncDoorFromBay   (st, drive, bay, nowMs);
+        SyncDriveActivity (st, drive, m_shownStatus->GetActivity (6, drive), m_shownStatus->HasController(), nowMs);
+
+        // The padlock cue + hover tooltip, and what the image declares about
+        // the machine for the info icon, copied when a bay changed. Empty
+        // drive -> no protection, nothing declared.
+        if (isBaysMoved)
         {
-            if (evt.driveId == drive)
-            {
-                st.lastSyncEventId = evt.eventId;
-
-                // A swap keeps the same file in the bay, so the path diff
-                // below never sees it. OnBayChange publishes this instead, and
-                // it is the one door transition that comes from an event
-                // rather than from the store's path. Open, then close.
-                if (evt.action == DriveWidgetController::SyncAction::DoorReinsert)
-                {
-                    st.BeginReinsert (nowMs);
-                }
-            }
+            st.writeProtect    = bay.writeProtect;
+            st.wozRequirements = bay.wozRequirements;
         }
 
-        // mountedImagePath -- single writer (UI thread), source of
-        // truth is the DiskImageStore. Reflect door FSM transitions
-        // when mount state changes.
-        //
-        // THE NARROW PATH IS DIFFED FIRST, so the wide conversion below runs
-        // only on the frame a disk actually goes in or out, not on every one
-        // of the ~60 frames a second this loop runs to sample drive activity.
-        // A mount or eject is rare; the string it changes is not worth
-        // rebuilding continuously.
-        if (src != m_lastDriveSourcePath[drive])
+        st.wozConflict     = WozCompatibility::HasConflict (st.wozRequirements, machineFacts);
+        st.wozMachine      = machineFacts;
+
+        // Copied only when it changes, which is only on a machine switch.
+        if (st.wozMachineName != m_machine.GetConfig().name)
         {
-            m_lastDriveSourcePath[drive] = src;
-
-            // Decode the store's native-narrow source path back to wide via
-            // fs::path (the inverse of the fs::path(...).string() narrowing the
-            // mount path used). A manual wstring(begin,end) widen would
-            // sign-extend a high byte like 0xF8 ('o' with stroke) into U+FFF8
-            // and render as a tofu box in the drive label.
-            wPath = fs::path (src).wstring();
-
-            if (wPath.empty())
-            {
-                st.BeginEject (nowMs);
-            }
-            else
-            {
-                st.BeginInsert (wPath, nowMs);
-            }
-        }
-
-        st.TickDoorAnimation (nowMs);
-
-        // motorOn + diskActive sampling. The controller's engine is
-        // owned by the device, which the CPU thread mutates; we read
-        // the bool + monotonic counters with relaxed atomics
-        // semantics (existing audio-system pattern).
-
-        if (apple3Disk != nullptr)
-        {
-            Apple3DiskController::DriveActivity  activity = apple3Disk->GetDriveActivity (drive);
-
-            motorOn          = activity.isMotorOn;
-            reads            = activity.readNibbles;
-            writes           = activity.writeNibbles;
-            headQuarterTrack = activity.quarterTrack;
-            active           = reads != m_lastReadNibbles[drive] || writes != m_lastWriteNibbles[drive];
-        }
-        else if (controller != nullptr && drive < Disk2Controller::kDriveCount)
-        {
-            auto &  engine = controller->GetDrive (drive).GetEngine();
-            motorOn = engine.IsMotorOn();
-            reads   = engine.GetReadNibbles();
-            writes  = engine.GetWriteNibbles();
-            headQuarterTrack = engine.GetCurrentTrack();
-
-            if (reads != m_lastReadNibbles[drive] ||
-                writes != m_lastWriteNibbles[drive])
-            {
-                active = true;
-            }
-        }
-
-        m_lastReadNibbles[drive]  = reads;
-        m_lastWriteNibbles[drive] = writes;
-
-        st.motorOn.store    (motorOn,   std::memory_order_relaxed);
-        st.diskActive.store (active,    std::memory_order_relaxed);
-        st.headQuarterTrack.store  (headQuarterTrack, std::memory_order_relaxed);
-
-        if (motorOn || active)
-        {
-            st.lastActiveMs = nowMs;
-        }
-
-        // Sample the mounted image's write-protect breakdown for the
-        // padlock cue + hover tooltip, and what it declares about the machine
-        // for the info icon. Empty drive -> no protection, nothing declared.
-        {
-            DiskImage *  image = m_diskStore.GetImage (6, drive);
-
-            st.writeProtect    = (image != nullptr) ? image->GetWriteProtectInfo()
-                                                    : WriteProtectInfo();
-            st.wozRequirements = (image != nullptr) ? WozCompatibility::ReadRequirements (image->GetWozMetadata())
-                                                    : WozRequirements();
-            st.wozConflict     = WozCompatibility::HasConflict (st.wozRequirements, machineFacts);
-            st.wozMachine      = machineFacts;
-
-            // Copied only when it changes, which is only on a machine switch.
-            if (st.wozMachineName != m_machine.GetConfig().name)
-            {
-                st.wozMachineName = m_machine.GetConfig().name;
-            }
+            st.wozMachineName = m_machine.GetConfig().name;
         }
     }
+
+    m_shownBayGeneration = m_shownStatus->GetBayGeneration();
 
     m_driveWidgets.SyncFromStates (m_driveWidgetState);
 
     for (drive = 0; drive < static_cast<int> (m_driveChrome.size()); drive++)
     {
         m_driveChrome[drive].SyncFromState (m_driveWidgetState[drive]);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  IsReplacePromptNeeded
+//
+//  Whether inserting into a drive replaces a disk, from the window frame's
+//  drive status: a disk is in the bay, and no eject the window posted is
+//  waiting for the CPU thread.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DiskManager::IsReplacePromptNeeded (int drive) const
+{
+    bool  isValid   = drive >= 0 && drive < static_cast<int> (m_driveWidgetState.size());
+    bool  isMounted = m_shownStatus->GetBay (6, drive).isMounted;
+
+
+
+    return isValid && isMounted && !m_driveWidgetState[drive].isEjectPosted;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ApplySyncEvents
+//
+//  The door transitions that come from an event rather than from the bay's
+//  path. After a swap the bay has the same file, so the path diff finds no
+//  change, and OnBayChange publishes a DoorReinsert instead: open, then
+//  close. After a declined insert or eject the bay has the same file too, and
+//  DoorRestore closes the door the window opened. It also clears the window's
+//  posted eject, so a later insert into the drive raises the replace prompt.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DiskManager::ApplySyncEvents (
+    DriveWidgetState                                            & st,
+    int                                                           drive,
+    const std::vector<DriveWidgetController::DriveSyncEvent>    & events,
+    int64_t                                                       nowMs)
+{
+    for (const auto & evt : events)
+    {
+        if (evt.driveId == drive)
+        {
+            st.lastSyncEventId = evt.eventId;
+
+            if (evt.action == DriveWidgetController::SyncAction::DoorReinsert)
+            {
+                st.BeginReinsert (nowMs);
+            }
+            else if (evt.action == DriveWidgetController::SyncAction::DoorRestore)
+            {
+                st.isEjectPosted = false;
+
+                if (st.IsMounted())
+                {
+                    st.StartDoorTransition (DriveWidgetState::Door::Closing, nowMs);
+                }
+            }
+        }
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SyncDoorFromBay
+//
+//  The door follows the bay's path: an insert when a path appears or
+//  changes, an eject when it goes.
+//
+//  THE NARROW PATH IS DIFFED FIRST, so the wide conversion runs only on the
+//  frame a disk actually goes in or out, not on every one of the ~60 frames a
+//  second the widgets are synced. The wide path is decoded through fs::path,
+//  the inverse of the narrowing the mount used: a manual wstring (begin, end)
+//  widen would sign-extend a high byte like 0xF8 into U+FFF8 and render as a
+//  tofu box in the drive label.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DiskManager::SyncDoorFromBay (DriveWidgetState & st, int drive, const BayStatus & bay, int64_t nowMs)
+{
+    std::wstring  wPath;
+
+
+
+    if (bay.path != m_lastDriveSourcePath[drive])
+    {
+        m_lastDriveSourcePath[drive] = bay.path;
+        st.isEjectPosted             = false;
+
+        wPath = fs::path (bay.path).wstring();
+
+        if (wPath.empty())
+        {
+            st.BeginEject (nowMs);
+        }
+        else
+        {
+            st.BeginInsert (wPath, nowMs);
+        }
+    }
+
+    st.TickDoorAnimation (nowMs);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SyncDriveActivity
+//
+//  The lamp and the head: the motor as the drive reports it, and the drive
+//  active when its nibble counters moved since the previous frame (FR-025
+//  active LED).
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DiskManager::SyncDriveActivity (
+    DriveWidgetState     & st,
+    int                    drive,
+    const DriveActivity  & activity,
+    bool                   hasController,
+    int64_t                nowMs)
+{
+    bool  isActive = hasController &&
+                     (activity.readNibbles  != m_lastReadNibbles[drive] ||
+                      activity.writeNibbles != m_lastWriteNibbles[drive]);
+
+
+
+    m_lastReadNibbles[drive]  = activity.readNibbles;
+    m_lastWriteNibbles[drive] = activity.writeNibbles;
+
+    st.motorOn.store          (activity.isMotorOn,        std::memory_order_relaxed);
+    st.diskActive.store       (isActive,                  std::memory_order_relaxed);
+    st.headQuarterTrack.store (activity.headQuarterTrack, std::memory_order_relaxed);
+
+    if (activity.isMotorOn || isActive)
+    {
+        st.lastActiveMs = nowMs;
     }
 }
 
@@ -1289,7 +1755,7 @@ public:
 //
 //  DiskManager::InstallSharedImageSupport
 //
-//  Hands the store the watcher and the file probe it was built with.
+//  Sets the watcher, the file probe and the I/O queue on the store.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -1308,8 +1774,14 @@ void DiskManager::InstallSharedImageSupport (bool watchDisabled)
     //  "is somebody else holding this file" is answered one way in one place.
     m_imageFileIo = std::make_unique<Win32DiskFileIo> ();
 
+    //  The store's file work runs on a separate thread, and its results are
+    //  applied on the thread with the store's token, which drains them from the
+    //  CPU thread's service pass.
+    m_ioQueue = std::make_unique<ThreadedDiskIoQueue> ();
+
     m_diskStore.SetImageWatcher (m_imageWatcher.get());
     m_diskStore.SetFileIo       (m_imageFileIo.get());
+    m_diskStore.SetIoQueue      (m_ioQueue.get());
 
     //  Every path that moves a disk ends at OnBayChange, so the door, its
     //  sounds and the debug event are lit from one place. Set here, before the
@@ -1318,5 +1790,19 @@ void DiskManager::InstallSharedImageSupport (bool watchDisabled)
     m_diskStore.SetBayChangeSink ([this] (int slot, int drive, BayChange change)
     {
         OnBayChange (slot, drive, change);
+    });
+
+    //  "Discard changes" in the infobar about a declined insert inserts the
+    //  disk as a command does.
+    m_diskStore.SetInsertSink ([this] (int slot, int drive, const std::string & path)
+    {
+        HRESULT  hr = StartFloppyMount (slot, drive, path);
+
+        IGNORE_RETURN_VALUE (hr, S_OK);
+    });
+
+    m_diskStore.SetBayMovedSink ([this] (int slot, int drive, const std::string & path)
+    {
+        OnBayMoved (slot, drive, path);
     });
 }

@@ -223,6 +223,7 @@ HRESULT MachineManager::SwitchMachine (const std::wstring & machineName, const s
     HRESULT                  hrParse           = S_OK;
     HRESULT                  hrMerge           = S_OK;
     DiskManager::DrivePaths  carryDisks;
+    CopyReportDeferral       reports           (m_shell.m_machine.GetDiskStore().GetFlusher());
     PeripheralSettings       incoming;
     bool                     isRebuild         = AutoStatePolicy::IsRebuild (m_shell.m_machine.GetCurrentMachineName(), machineName);
     bool                     wasTemporary      = m_shell.m_machine.GetConfig().isTemporary;
@@ -446,6 +447,15 @@ HRESULT MachineManager::SwitchMachine (const std::wstring & machineName, const s
         // Initialize with new config
         m_shell.m_machine.SetCurrentMachineName (machineName);
         m_shell.m_machine.GetConfig()             = newConfig;
+
+        //  Under the lock with the config, so the layout's copy of the machine
+        //  has the flags and the config of one machine.
+        if (incoming.isRead)
+        {
+            m_shell.m_disks->SetExternalDriveConnected (incoming.hasExternalDrive);
+            m_shell.m_input->SetMouseConnected         (incoming.hasMouse);
+        }
+
         m_shell.m_cyclesPerFrame     = newConfig.cyclesPerFrame;
 
         //  The same build the initial launch runs. It used to be repeated here,
@@ -484,18 +494,21 @@ HRESULT MachineManager::SwitchMachine (const std::wstring & machineName, const s
     // breakpoints named addresses on a machine that no longer exists.
     m_shell.m_debugger->NotifyDebugMachineChanged (machineNameNarrow);
 
+    // UpdateWindowTitle posts AppMessage::ShellUpdateTitle, and its handler
+    // (ReflectMachineChange) saves the new machine in GlobalUserPrefs. Only
+    // the UI thread writes the prefs.
     m_shell.m_window->UpdateWindowTitle();
 
     // Same cold-power-on sequence as Initialize() -- seed DRAM and
     // run the 6502 /RESET sequence. Without this the newly-built
     // machine starts with a random PC into uninitialized RAM. Mounts
-    // persist across the switch (they were flushed above and re-
-    // mounted by the new config); aux RAM, LC RAM, and CPU registers
-    // are all reseeded.
+    // persist across the switch (they were saved above, and the remount
+    // below mounts them again); aux RAM, LC RAM, and CPU registers are
+    // all reseeded.
     //
-    // Must run BEFORE the per-machine remount: PowerCycle ejects every
-    // drive and rebinds the controller's engine to its empty internal
-    // disk, which would silently throw away whatever we just mounted.
+    // Must run BEFORE the per-machine remount: PowerCycle points the
+    // controller's engines at their empty internal disks, and after the
+    // remount the drives would read nothing.
     PowerCycle();
 
     // Remount per-machine disks if any were saved last time this
@@ -508,18 +521,23 @@ HRESULT MachineManager::SwitchMachine (const std::wstring & machineName, const s
     // If the new machine has no Disk II controller at slot 6 (future
     // non-Apple-II family), drop the carry rather than silently relying
     // on MountFloppy's nullptr CBR. The disk in DiskImageStore
-    // was already flushed above, so no user data is lost.
+    // was saved above, or, when its save failed, is in its bay with its
+    // writes.
     if (!m_shell.m_disks->GetManager()->HasSlot6Controller())
     {
         carryDisks = {};
     }
 
-    // A drive 2 disk stays behind when the new configuration has no drive 2,
-    // such as a //c whose port no longer has a 5.25-inch drive. Mounting it
-    // fails with an error on every switch and reboot.
-    if (!m_shell.m_machine.GetDiskStore().IsDriveAttached (6, 1))
+    // A disk stays behind when the new configuration has no drive for it,
+    // such as a //c whose port no longer has a 5.25-inch drive, or an Apple
+    // /// with fewer external drives. Mounting it fails with an error on every
+    // switch and reboot.
+    for (size_t drive = 1; drive < carryDisks.size(); drive++)
     {
-        carryDisks[1].clear();
+        if (!m_shell.m_machine.GetDiskStore().IsDriveAttached (6, (int) drive))
+        {
+            carryDisks[drive].clear();
+        }
     }
 
     m_shell.m_disks->GetManager()->MountCommandLineDisks (carryDisks);
@@ -646,7 +664,8 @@ MachineManager::PeripheralSettings MachineManager::ReadPeripheralSettings (const
 //  ApplyPeripheralSettings
 //
 //  CPU thread, so the color command goes through the message loop: the command
-//  handlers run on the UI thread.
+//  handlers run on the UI thread. SwitchMachine sets the external drive and the
+//  mouse later, under the machine's lifetime lock with the new config.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -659,9 +678,7 @@ void MachineManager::ApplyPeripheralSettings (const PeripheralSettings & setting
 
     PostMessageW (m_shell.m_hwnd, WM_COMMAND, MAKEWPARAM (settings.colorCommand, 0), 0);
 
-    m_shell.m_disks->SetExternalDriveConnected (settings.hasExternalDrive);
-    m_shell.m_input->SetMouseConnected         (settings.hasMouse);
-    m_shell.m_tapeDeck->SetRecorderConnected   (settings.hasRecorder);
+    m_shell.m_tapeDeck->SetRecorderConnected (settings.hasRecorder);
 }
 
 

@@ -1,6 +1,7 @@
 #include "Pch.h"
 
 #include "../EhmTestHelper.h"
+#include "../EmuTests/DiskManagerRig.h"
 #include "../EmuTests/GuestProgramRig.h"
 #include "../EmuTests/GuestRun.h"
 #include "../EmuTests/GuestSession.h"
@@ -10,6 +11,7 @@
 #include "BootPayloadRig.h"
 #include "Devices/BlockDevice/BlockDeviceCatalog.h"
 #include "Devices/Disk/Containers/DiskCopy42Container.h"
+#include "Devices/Disk/IImageWatcher.h"
 #include "Devices/Floppy35/Apple2cPlusDiskPort.h"
 #include "Devices/Floppy35/Apple2cSmartPort.h"
 #include "Devices/Floppy35/Apple35ControllerCard.h"
@@ -20,6 +22,7 @@
 #include "Machines/Apple2/Common/DirectBootBuilder.h"
 #include "Machines/Apple2/Common/ProDosSkeleton.h"
 #include "Machines/Apple2/Common/StockDisk800K.h"
+#include "Shell/DiskManager.h"
 #include "Shell/FloppyTurboGovernor.h"
 
 using namespace Microsoft::VisualStudio::CppUnitTestFramework;
@@ -668,6 +671,86 @@ public:
 
         Assert::IsTrue (rig.GetBlock (disk, kSpareBlock) == GuestSession::GuestBytesAt (machine, kBootBlock, BootPayloadRig::kBlockBytes),
                         L"the image has the block the guest wrote");
+    }
+
+
+    //  `act` takes the disk out of its drive, or saves it for the last time, in
+    //  the middle of the guest's write. The image must have the whole block.
+    static void  CheckWholeBlockIsSaved (const char * device, const char * driveDevice, const std::function<void (TestMachine & machine, DiskManager & manager, const std::string & other)> & act)
+    {
+        constexpr uint64_t  kWriteCap = 40'000'000;
+
+        BootPayloadRig     rig;
+        DiskManagerRig     shell;
+        std::string        disk    = rig.AddDisk (MakeWritingDisk());
+        std::string        other   = rig.AddDisk (BootPayloadRig::MakeMarkerDisk (BootPayloadRig::kBytes800K));
+        TestMachine      & machine = rig.BuildWithCard ("Apple2eEnhanced", kCardSlot, device, { BootPayloadRig::MakeDrive (driveDevice, disk) });
+        DiskManager        manager (machine, machine.GetDiskStore(), shell.audioSources, shell.audio, shell.widgets, shell.widgetState, shell.chrome,
+                                    shell.cpuManager, shell.machineName, shell.config, shell.fs, shell.writeProtect, shell.workingDirectory);
+        Sony35Drive      & drive   = *machine.GetRefs().floppy35Drives[0];
+        std::vector<Byte>  written;
+
+
+
+        rig.PowerOn();
+        GuestRun::RunUntil (machine, [&drive] () { return drive.IsWriting(); }, kWriteCap, L"the guest starts to write the block");
+        written = GuestSession::GuestBytesAt (machine, kBootBlock, BootPayloadRig::kBlockBytes);
+
+        act (machine, manager, other);
+
+        Assert::IsTrue (rig.GetBlock (disk, kSpareBlock) == written, L"the image has the whole block");
+    }
+
+
+    static void  EjectInTheMiddle (TestMachine & machine, DiskManager & manager, const std::string & other)
+    {
+        UNREFERENCED_PARAMETER (other);
+
+        AssertSucceeded (manager.EjectFloppy35 (kCardSlot, 0));
+        Assert::IsFalse (machine.GetRefs().floppy35Drives[0]->HasDisk());
+    }
+
+
+    static void  InsertInTheMiddle (TestMachine & machine, DiskManager & manager, const std::string & other)
+    {
+        AssertSucceeded  (manager.InsertFloppy35 (kCardSlot, 0, other));
+        Assert::AreEqual (other, machine.GetRefs().floppy35Drives[0]->GetImagePath());
+    }
+
+
+    static void  ExitInTheMiddle (TestMachine & machine, DiskManager & manager, const std::string & other)
+    {
+        UNREFERENCED_PARAMETER (manager);
+        UNREFERENCED_PARAMETER (other);
+
+        Assert::IsTrue  (machine.FinishDiskWrites());
+        AssertSucceeded (machine.GetRefs().floppy35Drives[0]->Flush());
+    }
+
+
+    TEST_METHOD (Apple35Card_AnEjectDuringAGuestWriteSavesTheWholeBlock)
+    {
+        CheckWholeBlockIsSaved (kpszApple35CardDevice, kpszApple35DriveDevice, EjectInTheMiddle);
+    }
+
+
+    TEST_METHOD (Apple35Card_AnInsertDuringAGuestWriteSavesTheWholeBlock)
+    {
+        CheckWholeBlockIsSaved (kpszApple35CardDevice, kpszApple35DriveDevice, InsertInTheMiddle);
+    }
+
+
+    TEST_METHOD (Apple35Card_AnExitDuringAGuestWriteSavesTheWholeBlock)
+    {
+        CheckWholeBlockIsSaved (kpszApple35CardDevice, kpszApple35DriveDevice, ExitInTheMiddle);
+    }
+
+
+    //  The UniDisk's processor writes the block, so the machine has to run its
+    //  card too.
+    TEST_METHOD (LironCard_AnEjectDuringAGuestWriteSavesTheWholeBlock)
+    {
+        CheckWholeBlockIsSaved (kpszLironCardDevice, kpszUniDisk35Device, EjectInTheMiddle);
     }
 
 

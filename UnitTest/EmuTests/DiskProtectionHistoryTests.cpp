@@ -70,8 +70,9 @@ namespace DiskProtectionHistoryTests
         UserConfigStore                                          config { L"C:\\Casso\\User" };
         InMemoryFileSystem                                       files;
         std::array<bool, DiskBayTable::kDriveCount>              writeProtect {};
+        std::string                                              workingDirectory;
         DiskManager                                              manager { machine, machine.GetDiskStore(), audioSources, audio, widgets, widgetState,
-                                                                           chrome, cpuManager, machineName, config, files, writeProtect };
+                                                                           chrome, cpuManager, machineName, config, files, writeProtect, workingDirectory };
         ReverseController                                        controller { machine };
 
         Session()
@@ -92,10 +93,15 @@ namespace DiskProtectionHistoryTests
 
             //  The manager's reaction to a mount, over the readers above.
             manager.InstallSharedImageSupport (true);
-            store.SetFileIo (nullptr);
+            store.SetFileIo  (nullptr);
+            store.SetIoQueue (nullptr);
 
             hr = store.Mount (kSlot, kDrive, kpszImage);
             AssertSucceeded (hr, L"Mount");
+
+            //  The mount reads the attribute of the file on the host, which
+            //  has no such file.
+            store.SetFileWriteProtect (kSlot, kDrive, true, false);
 
             hr = controller.Start (ReverseSessionRig::MakeSettings (KeyframeSettings::kDefaultFrames));
             AssertSucceeded (hr, L"Start");

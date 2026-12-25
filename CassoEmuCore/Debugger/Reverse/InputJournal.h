@@ -41,11 +41,11 @@ enum class InputKind : uint8_t
     HostState,
     NetworkCall,
     ClockRead,
-    ClockTime,
     HardDiskAttach,
     TapeLevel,
     Floppy35Mount,
     Floppy35Eject,
+    ClockTime,
     ResetKey,           // the Apple ///'s Reset key without Control, an NMI
 };
 

@@ -156,6 +156,8 @@ EmulatorShell::EmulatorShell() :
 
     SetPrngSeed (seed);
 
+    m_machine.GetDiskStore().GetClientWork().SetCommandTest ([this] { return m_isUnattended.load(); });
+
     m_settings      = std::make_unique<ShellSettings> (*this);
     m_window        = std::make_unique<ShellWindow> (*this);
     m_updaterHost   = std::make_unique<EmulatorUpdaterHost> (*this);
@@ -230,6 +232,26 @@ EmulatorShell::EmulatorShell() :
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  EmulatorShell::GetShownDriveStatus
+//
+////////////////////////////////////////////////////////////////////////////////
+
+const DriveStatus & EmulatorShell::GetShownDriveStatus() const
+{
+    static const DriveStatus  s_noDrives;
+    DiskManager             * manager = (m_disks != nullptr) ? m_disks->GetManager() : nullptr;
+
+
+
+    return (manager != nullptr) ? manager->GetShownDriveStatus() : s_noDrives;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  ~EmulatorShell
 //
 //  Teardown is ordered by who points at whom, and every step below is placed
@@ -285,8 +307,14 @@ EmulatorShell::~EmulatorShell()
 
     m_cpuManager.Stop();
 
+    // The CPU thread released the disk store's token as it stopped. Where it
+    // never started, the token is this thread's already, and claiming again
+    // changes nothing.
+    m_machine.ClaimDiskOwnership();
+
     m_diskInspectors.clear();
     m_drivePickers.reset();
+
     // The printer panel holds no machine sinks -- just close its window.
     m_printer->ClosePrinterPanel();
 
@@ -297,8 +325,17 @@ EmulatorShell::~EmulatorShell()
     // THE SHUTDOWN VARIANT, because this runs after the message loop has
     // exited and the CPU thread has stopped, so a posted question would never
     // be delivered and its answer would never be acted on. It runs on this
-    // thread with OLE still initialized -- OleUninitialize is below -- so the
-    // store asks through a blocking file dialog instead.
+    // thread, which claimed the disks after the stop, with OLE still
+    // initialized -- OleUninitialize is below -- so the store asks through a
+    // blocking file dialog instead.
+    //
+    // After a debugger client's EXIT, no dialog opens, also when OnClose
+    // didn't run.
+    if (!m_clientClose.has_value())
+    {
+        m_clientClose = m_exitChoice.Take().unsavedDisks;
+    }
+
     if (m_clientClose.has_value())
     {
         SetNotifyFunction ([] (const wchar_t *) {});
@@ -859,6 +896,9 @@ HRESULT EmulatorShell::Initialize (
     m_machine.GetConfig()             = config;
     m_cyclesPerFrame     = config.cyclesPerFrame;
 
+    // The window's first layout reads the config's facts.
+    RefreshMachineChromeFacts();
+
     // wCassoMain installed the sink already; this just gives it a shell to
     // forward to. Anything reported before now is sitting in the queue and
     // is replayed once the window exists.
@@ -888,6 +928,9 @@ HRESULT EmulatorShell::Initialize (
 
     hr = BuildMachineDevices (config);
     CHR (hr);
+
+    // And every later one the built machine's.
+    RefreshMachineChromeFacts();
 
     // The game port's sink and the controller stack, once the window and the
     // machine exist.
@@ -995,6 +1038,10 @@ HRESULT EmulatorShell::Initialize (
     m_isCommandLineMediaSession = std::ranges::any_of (diskPaths, [] (const string & path) { return !path.empty(); }) || !tapePath.empty();
     ResumeAutoState (true);
     QueueImageNotices();
+
+    // The window's first frame has the disks the launch mounted. The CPU
+    // thread has not started, so the store's token is the window thread's.
+    (void) m_disks->GetManager()->PublishDriveStatus (true);
 
 Error:
     return hr;
@@ -1493,7 +1540,7 @@ HRESULT EmulatorShell::FinishUiShellLayout()
 {
     HRESULT  hr         = S_OK;
     UINT     initialDpi = DxuiDisplay::Get().GetDpiForWindow (m_hwnd);
-    bool     fHasDisk   = (m_disks->GetManager() != nullptr) && m_disks->GetManager()->HasSlot6Controller();
+    bool     fHasDisk   = m_chromeFacts.hasDiskController;
 
 
 
@@ -1607,11 +1654,34 @@ std::string EmulatorShell::GetCurrentMachineNameNarrow() const
 
 bool EmulatorShell::MachineHasCaseSwitches() const
 {
-    const MachineDefinition *  definition = MachineDefinitions::Find (m_machine.GetConfig().machineId);
+    return m_chromeFacts.hasCaseSwitches;
+}
 
 
 
-    return (definition != nullptr && definition->hasCaseSwitches);
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  EmulatorShell::RefreshMachineChromeFacts
+//
+//  Takes the layout's copy of the machine again. When a switch has the
+//  machine's lifetime lock, the copy is left as it was: that switch posts
+//  AppMessage::ShellUpdateTitle when it finishes, and ReflectMachineChange
+//  refreshes the copy then.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void EmulatorShell::RefreshMachineChromeFacts()
+{
+    bool  isTaken = false;
+
+
+
+    DXUI_ASSERT_UI_THREAD();
+
+    isTaken = MachineChromeFacts::TryCapture (m_machine, m_disks->GetExternalDriveConnectedFlag(), m_chromeFacts);
+    (void) isTaken;
 }
 
 
@@ -1683,6 +1753,21 @@ HRESULT EmulatorShell::SwitchMachine(const wstring & machineName)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  IsUnattended
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool EmulatorShell::IsUnattended() const
+{
+    return m_machine.GetDiskStore().GetClientWork().IsUnattended();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  PostCommand
 //
 //  Thin wrapper that hands the command id and payload to the CpuManager
@@ -1691,9 +1776,24 @@ HRESULT EmulatorShell::SwitchMachine(const wstring & machineName)
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void EmulatorShell::PostCommand (WORD id, const string & payload)
+bool EmulatorShell::PostCommand (WORD id, const string & payload)
 {
-    m_cpuManager.PostCommand (id, payload);
+    return m_cpuManager.PostCommand (id, payload);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  PostUngatedCommand
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void EmulatorShell::PostUngatedCommand (WORD id, const string & payload)
+{
+    m_cpuManager.PostUngatedCommand (id, payload);
 }
 
 

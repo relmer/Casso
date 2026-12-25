@@ -64,6 +64,7 @@ public:
     const Iwm  & GetIwm         () const { return *m_iwm; }
     uint32_t     GetClockHz     () const;
     bool         IsFloppyDriven () const;
+    bool         IsDriveWriting (int drive) const;
 
     void      SetDriveLag (bool isOn)  { m_buses[0].SetDriveLag (isOn); m_buses[1].SetDriveLag (isOn); }
     uint32_t  GetCellNs   (int drive) const { return m_buses[(size_t) drive].GetCellNs(); }

@@ -3,8 +3,12 @@
 #include "Pch.h"
 
 #include "Devices/Disk/DiskImageStore.h"
+#include "Devices/Disk/DiskIoQueue.h"
+#include "Devices/Disk/WriteProtectChange.h"
 #include "Shell/FloppyMedium.h"
 #include "Devices/Disk/BayChange.h"
+#include "Shell/DriveStatusPublisher.h"
+#include "Ui/DriveWidgetController.h"
 
 
 class CpuManager;
@@ -33,9 +37,9 @@ class IImageWatcher;
 //  list for the active controller, mounts/ejects through the
 //  DiskImageStore (which auto-flushes dirty images on Eject /
 //  SwitchMachine / PowerCycle / Shutdown), persists the per-machine
-//  last-mounted disk path, fires the drive-audio door FX, and pumps
-//  the per-frame DriveWidget sync from the CPU-thread controller
-//  state into the UI-thread chrome.
+//  last-mounted disk path, fires the drive-audio door FX, publishes the
+//  drive status on the CPU thread, and syncs the UI-thread drive widgets
+//  from that status each frame.
 //
 //  Holds back-references to every shared collection it operates on
 //  (owned-device vector, audio sources, chrome widgets, image store)
@@ -52,25 +56,36 @@ class IFileSystem;
 class DiskManager
 {
 public:
-    DiskManager (class MachineHost                                          & machine,
-                 DiskImageStore                                             & diskStore,
-                 std::vector<std::unique_ptr<Disk2AudioSource>>             & diskAudioSources,
-                 WasapiAudio                                                & wasapiAudio,
-                 DriveWidgetController                                      & driveWidgets,
-                 std::array<DriveWidgetState, DiskBayTable::kDriveCount>    & driveWidgetState,
-                 std::array<DriveWidget, DiskBayTable::kDriveCount>         & driveChrome,
-                 CpuManager                                                 & cpuManager,
-                 const std::wstring                                         & currentMachineName,
-                 UserConfigStore                                            & userConfigStore,
-                 IFileSystem                                                & fileSystem,
-                 std::array<bool, DiskBayTable::kDriveCount>                & userWriteProtect);
+    DiskManager (class MachineHost                                        & machine,
+                 DiskImageStore                                           & diskStore,
+                 std::vector<std::unique_ptr<Disk2AudioSource>>           & diskAudioSources,
+                 WasapiAudio                                              & wasapiAudio,
+                 DriveWidgetController                                    & driveWidgets,
+                 std::array<DriveWidgetState, DiskBayTable::kDriveCount>  & driveWidgetState,
+                 std::array<DriveWidget, DiskBayTable::kDriveCount>       & driveChrome,
+                 CpuManager                                               & cpuManager,
+                 const std::wstring                                       & currentMachineName,
+                 UserConfigStore                                          & userConfigStore,
+                 IFileSystem                                              & fileSystem,
+                 std::array<bool, DiskBayTable::kDriveCount>              & userWriteProtect,
+                 const std::string                                        & workingDirectory);
 
     Disk2Controller *   FindSlot6Controller    ();
     bool                HasSlot6Controller     () { return FindSlot6Controller() != nullptr; }
 
     //  The one floppy mount, for either medium. A 5.25-inch drive is in slot 6,
     //  or in a second Disk II card's slot.
+    //  CPU thread, or the UI thread during Initialize before the CPU thread
+    //  starts (MountCommandLineDisks); any other UI-thread caller goes
+    //  through Mount.
     HRESULT  MountFloppy            (FloppyMedium medium, int slot, int drive, const std::string & path);
+
+    //  A 5.25-inch mount with its file work on the disk store's I/O queue.
+    HRESULT  StartFloppyMount       (int slot, int drive, const std::string & path);
+
+    //  An insert command's mount: declined while the machine is behind live,
+    //  and otherwise StartFloppyMount.
+    HRESULT  MountDiskForCommand    (int slot, int drive, const std::string & path);
 
     //  Called after any attempted mount, whatever started it: the command
     //  line, the picker, a machine switch, session restore. Every mount funnels
@@ -109,6 +124,14 @@ public:
 
     void     EjectDisk              (int slot, int drive);
 
+    //  An insert or eject command for a 3.5-inch drive.
+    HRESULT  InsertFloppy35         (int slot, int drive, const std::string & path);
+    HRESULT  EjectFloppy35          (int slot, int drive);
+
+    //  After a declined insert or eject, the window closes the door it opened
+    //  when the disk is in the drive.
+    void     RestoreDoor            (int slot, int drive);
+
     //  The one reaction to a disk changing in a bay, whoever caused it: a user
     //  mount or eject, a pick-up of an external change, a file that vanished.
     //  Re-points the controller, re-applies write protection, logs the debug
@@ -122,6 +145,7 @@ public:
     //  here as the one event the poll misses. Sound is driven here in all
     //  three cases.
     void     OnBayChange            (int slot, int drive, BayChange change);
+    void     OnBayMoved             (int slot, int drive, const std::string & path);
 
     // An image path for each slot 6 drive; empty for none.
     using DrivePaths = std::array<std::string, DiskBayTable::kDriveCount>;
@@ -143,6 +167,18 @@ public:
 
     void     UpdateDriveWidgets ();
 
+    //  The drive status for the window. PublishDriveStatus runs on the thread
+    //  that has the disk store's token and returns what the publish changed;
+    //  TakeLatestDriveStatus may run on any thread; GetShownDriveStatus is the
+    //  window thread's copy for the frame. SetStatusWake installs the call
+    //  made when a publish changes a bay.
+    DriveStatusChange                   PublishDriveStatus    (bool isActivityDue);
+    void                                SetStatusWake         (std::function<void ()> wake) { m_statusWake = std::move (wake); }
+    std::shared_ptr<const DriveStatus>  TakeLatestDriveStatus () const { return m_statusPublisher.Take(); }
+    const DriveStatus &                 GetShownDriveStatus   () const { return *m_shownStatus; }
+
+    //  Window thread: whether creating a disk into this drive replaces one.
+    bool     IsReplacePromptNeeded (int drive) const;
     // Cold-boot mount window (FR-013): suppress door-close FX while
     // command-line / autoload mounts are running at app launch.
     void     SetColdBootMountWindow (bool value) noexcept { m_coldBootMountWindow = value; }
@@ -151,12 +187,11 @@ public:
     // animation FSM and the audio drive-door sync recorder.
     static int64_t  GetNowMs ();
 
-    // Applies the effective external write-protect state to a freshly
-    // mounted image: the user's per-drive preference plus the backing
-    // file's read-only / no-write-permission status (probed from the
-    // host filesystem). The image's own embedded flag is left untouched.
-    // The preference is for the main card's drives.
-    void     ApplyExternalWriteProtect (int slot, int drive, DiskImage * image, const std::string & path);
+    // Applies the user's per-drive write-protect preference to a freshly
+    // mounted image. The preference is for the main card's drives. The backing
+    // file's writability is probed by the store's mount and reload jobs, and
+    // the image's embedded flag is set by its loader.
+    void     ApplyExternalWriteProtect (int slot, int drive);
 
     // Write-protects the mounted image (the WOZ flag, or the read-only
     // attribute for formats with no flag), or write-enables it by clearing
@@ -174,18 +209,19 @@ public:
     }
 
     std::function<void (const FloppyMountReport &)>  m_onMountCompleted;
-    std::function<void (const std::wstring &)>                                        m_onWriteProtectChanged;
+    std::function<void (const std::wstring &)>       m_onWriteProtectChanged;
 
-    // Probes whether the host file at `path` can be written back. Sets
-    // outReadOnly when the file carries the read-only attribute and
-    // outNoPermission when it cannot be opened for writing for another
-    // reason (ACL denial, exclusive lock). A missing / empty path is
-    // treated as writable (nothing to protect).
-    static void  ProbeFileWritability (const std::string & path,
-                                       bool              & outReadOnly,
-                                       bool              & outNoPermission);
 
 private:
+    void     ApplySyncEvents   (DriveWidgetState & st, int drive,
+                                const std::vector<DriveWidgetController::DriveSyncEvent> & events, int64_t nowMs);
+    void     SyncDoorFromBay   (DriveWidgetState & st, int drive, const BayStatus & bay, int64_t nowMs);
+    void     SyncDriveActivity (DriveWidgetState & st, int drive, const DriveActivity & activity,
+                                bool hasController, int64_t nowMs);
+
+    //  OnBayChange's door and sound.
+    void     PlayBayChangeEffects (int slot, int drive, BayChange change, bool suppressFx);
+
     //  Swaps the disks in a second Disk II card's drives for the ones the
     //  machine had last.
     void                MountSecondCardDisks           ();
@@ -194,9 +230,44 @@ private:
     //  card's for a second one. Null without audio.
     Disk2AudioSource *  FindDriveAudio                 (int slot, int drive);
 
-    bool                TryFindMounted                 (const std::string & path, int slot, int drive, int & outSlot, int & outDrive) const;
     std::string         ReadSavedDrivePath             (int drive);
     void                ClearSavedDrivePathUnlessGiven (int drive, const std::string & given);
+
+    //  Runs the guest to the end of a sector it is writing, ahead of an eject
+    //  or insert. Half a sector can't be saved to a sector format. A paused
+    //  machine doesn't run.
+    void     FinishGuestWrite        ();
+
+    //  MountDiskForCommand's report of an insert declined behind live.
+    void     DeclineBehindLiveInsert (int slot, int drive, const std::string & path);
+
+    //  A write-protect toggle's state from step to step while its file work
+    //  is posted.
+    struct WriteProtectToggle
+    {
+        int                   slot        = 6;
+        int                   drive       = 0;
+        uint64_t              imageId     = 0;
+        std::string           path;
+        std::wstring          wide;
+        WriteProtectFlagKind  flagKind    = WriteProtectFlagKind::None;
+        bool                  imageFlag   = false;
+        bool                  isReadOnly  = false;
+        bool                  isDenied    = false;
+        bool                  isCompleted = false;
+        HRESULT               hr          = S_OK;
+        WriteProtectChange    plan;
+    };
+
+    //  ToggleImageWriteProtect's steps after the attribute's read.
+    void     PlanWriteProtectToggle   (const std::shared_ptr<WriteProtectToggle> & job);
+    void     SetWriteProtectAttribute (const std::shared_ptr<WriteProtectToggle> & job);
+    void     SetWriteProtectFlag      (const std::shared_ptr<WriteProtectToggle> & job);
+    void     FinishWriteProtectToggle (const std::shared_ptr<WriteProtectToggle> & job);
+    bool     IsToggledDiskInDrive     (const WriteProtectToggle & job);
+
+    //  What follows an attempted mount, whichever way it went.
+    void     CompleteMount (FloppyMountReport report);
 
     class MachineHost                                          & m_machine;
     DiskImageStore                                             & m_diskStore;
@@ -211,10 +282,14 @@ private:
     IFileSystem                                                & m_fileSystem;
     std::array<bool, DiskBayTable::kDriveCount>                & m_userWriteProtect;
 
+    //  What a relative command-line disk path is resolved against.
+    std::string                                       m_workingDirectory;
+
     //  Both outlive every mount, because the store holds bare pointers to them
     //  and a watch may be started at any mount.
-    std::unique_ptr<IImageWatcher>  m_imageWatcher;
-    std::unique_ptr<IDiskFileIo>    m_imageFileIo;
+    std::unique_ptr<IImageWatcher>        m_imageWatcher;
+    std::unique_ptr<IDiskFileIo>          m_imageFileIo;
+    std::unique_ptr<ThreadedDiskIoQueue>  m_ioQueue;
 
     std::array<uint64_t, DiskBayTable::kDriveCount>      m_lastReadNibbles      {};
     std::array<uint64_t, DiskBayTable::kDriveCount>      m_lastWriteNibbles     {};
@@ -228,4 +303,10 @@ private:
 
     bool                     m_coldBootMountWindow  = true;
     bool                     m_programmaticRemount  = false;
+    bool                     m_isSwitchEject        = false;
+
+    DriveStatusPublisher                m_statusPublisher;
+    std::function<void ()>              m_statusWake;
+    std::shared_ptr<const DriveStatus>  m_shownStatus        = m_statusPublisher.Take();
+    uint64_t                            m_shownBayGeneration = 0;
 };

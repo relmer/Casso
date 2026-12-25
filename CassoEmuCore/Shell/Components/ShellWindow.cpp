@@ -585,9 +585,10 @@ void ShellWindow::UpdateWindowTitle()
 
     title += L"Casso";
 
-    if (!m_shell.m_machine.GetConfig().name.empty())
+    wideName = m_shell.GetChromeFacts().displayName;
+
+    if (!wideName.empty())
     {
-        wideName = fs::path (m_shell.m_machine.GetConfig().name).wstring();
         title += L" - ";
         title += wideName;
     }
@@ -1221,8 +1222,7 @@ void ShellWindow::LayOutForSize (UINT widthPx, UINT heightPx)
                 m_shell.m_scene->SyncSceneDriveChrome();
             }
 
-            m_shell.m_chrome->RecordSizedFor ((m_shell.m_disks->GetManager() != nullptr) && m_shell.m_disks->GetManager()->HasSlot6Controller(),
-                                      m_shell.IsSwitchBarShown());
+            m_shell.m_chrome->RecordSizedFor (m_shell.GetChromeFacts().hasDiskController, m_shell.IsSwitchBarShown());
         }
         else
         {
@@ -1244,7 +1244,7 @@ void ShellWindow::LayOutForSize (UINT widthPx, UINT heightPx)
             RECT  driveRect     = m_shell.m_chrome->GetDriveBandBounds();
             int   driveBottomPx = driveRect.bottom;          // above the status bar
             int   bottomInsetPx = driveBottomPx - driveRect.top;   // drive band height only
-            bool  fHasDisk      = (m_shell.m_disks->GetManager() != nullptr) && m_shell.m_disks->GetManager()->HasSlot6Controller();
+            bool  fHasDisk      = m_shell.GetChromeFacts().hasDiskController;
 
             (void) vr;                                        // dock side-effect: bands arranged
 

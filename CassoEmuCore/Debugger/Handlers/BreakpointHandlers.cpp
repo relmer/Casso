@@ -16,6 +16,7 @@
 #include "Debugger/RegisterChangeSpecText.h"
 #include "Debugger/Handlers/BasicHandlers.h"
 #include "Core/TextEncoding.h"
+#include "Machines/Apple2/Common/VideoTiming.h"
 
 
 
@@ -80,12 +81,16 @@ bool BreakpointHandlers::TryExecute (DebugSession & session, const DebugCommand 
 //
 //  BreakpointHandlers::ListAll
 //
-//  Both tables, in id order, and the BPV scanline break.
+//  Both tables, in id order, and the BPV and BPBEAM breaks.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void BreakpointHandlers::ListAll (DebugSession & session, BreakpointListData & list)
 {
+    std::optional<uint32_t>  beam = session.GetStops().GetBeamBreaks().GetBeamBreak();
+
+
+
     for (const Breakpoint & entry : session.GetBreakpoints().GetAll())
     {
         list.breakpoints.push_back (MakeInfo (entry));
@@ -100,6 +105,11 @@ void BreakpointHandlers::ListAll (DebugSession & session, BreakpointListData & l
                [] (const BreakpointInfo & a, const BreakpointInfo & b) { return a.id < b.id; });
 
     list.videoBreak = session.GetStops().GetBeamBreaks().GetVideoBreak();
+
+    if (beam.has_value())
+    {
+        list.beamBreak = std::make_pair (*beam / VideoTiming::kCyclesPerScanline, *beam % VideoTiming::kCyclesPerScanline);
+    }
 }
 
 

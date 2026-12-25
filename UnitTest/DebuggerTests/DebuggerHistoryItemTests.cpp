@@ -94,6 +94,8 @@ namespace DebuggerHistoryItemTests
         using DebuggerWindow::UpdateStatusBar;
         using DebuggerWindow::SetSnapshotForTest;
         using DebuggerWindow::kStatusHistory;
+        using DebuggerWindow::kStatusReplay;
+        using DebuggerWindow::kStatusZoom;
 
         void  Build()
         {
@@ -228,6 +230,70 @@ namespace DebuggerHistoryItemTests
             Assert::AreEqual (0.4f,  history.bar, 0.001f);
             Assert::AreEqual (-1.0f, history.fill);
         }
+
+
+        //  1375 pixels wide at 125%, stopped in the middle of a frame: the
+        //  stop's text is whole, and so is every other field's. Once the
+        //  machine runs, the fields have their full widths again.
+        TEST_METHOD (TheStopTextIsWholeWhileTheOtherFieldsHaveSpareWidth)
+        {
+            static constexpr float                 kGlyphPx    = 7.0f;
+            static constexpr int                   kHistoryDip = 408;   // the item fitted in the user's font
+            CassoTheme                             theme       = CassoTheme::MakeSkeuomorphic();
+            HistoryItemDebuggerHost                host;
+            HistoryItemWindow                      window      (theme, host);
+            std::shared_ptr<DebuggerViewSnapshot>  snapshot    = std::make_shared<DebuggerViewSnapshot>();
+            std::shared_ptr<DebuggerViewSnapshot>  running     = std::make_shared<DebuggerViewSnapshot>();
+            MockDxuiPainter                        painter;
+            MockDxuiTextRenderer                   text;
+            MockDxuiTheme                          mockTheme;
+            DxuiDpiScaler                          scaler;
+            DxuiStatusBar                        * bar         = nullptr;
+            RECT                                   history     = {};
+            RECT                                   zoom        = {};
+            bool                                   isDrawn     = false;
+
+
+
+            scaler.SetDpi (120);
+            window.Build();
+            window.GetStatusBar()->SetWidth (window.kStatusHistory, kHistoryDip);
+            window.Layout (RECT { 0, 0, 1375, 1000 }, scaler);
+
+            bar     = window.GetStatusBar();
+            history = bar->GetFieldRect (window.kStatusHistory);
+            zoom    = bar->GetFieldRect (window.kStatusZoom);
+
+            snapshot->isPaused = true;
+            snapshot->stopText = L"Stopped: Breakpoint at $1109";
+            snapshot->beam     = DebuggerViewSnapshot::BeamState { 84, 48 };
+            snapshot->history  = MakeFilling (15, 134000000000000000ull);
+            window.SetSnapshotForTest (snapshot);
+            window.UpdateStatusBar();
+            bar->Paint (painter, text, mockTheme);
+
+            for (size_t i = 0; i < bar->GetFieldCount(); i++)
+            {
+                Assert::IsFalse (bar->IsElided (i), bar->GetField (i).text.c_str());
+            }
+
+            for (const RecordedTextCall & call : text.Calls())
+            {
+                isDrawn |= call.kind == RecordedTextKind::DrawString && call.text == snapshot->stopText && call.width >= (float) call.text.size() * kGlyphPx;
+            }
+
+            Assert::IsTrue   (isDrawn, L"the stop's text is drawn whole");
+            Assert::AreEqual (zoom.left,  bar->GetFieldRect (window.kStatusZoom).left,  L"the zoom, which its panel opens over, does not move");
+            Assert::AreEqual (1375L,      bar->GetFieldRect (window.kStatusZoom).right, L"the fields fill the bar");
+
+            window.SetSnapshotForTest (running);
+            window.UpdateStatusBar();
+            bar->Paint (painter, text, mockTheme);
+
+            Assert::AreEqual (history.left,  bar->GetFieldRect (window.kStatusHistory).left,  L"the history item is back at its place");
+            Assert::AreEqual (history.right, bar->GetFieldRect (window.kStatusHistory).right, L"at its full width");
+        }
+
 
 
         TEST_METHOD (TheBarIsAThinGradientAlongTheBottomUnderPlainText)

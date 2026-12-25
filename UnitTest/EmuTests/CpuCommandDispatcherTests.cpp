@@ -3,6 +3,7 @@
 #include "Devices/Disk/ChangePrompt.h"
 #include "Debugger/CommandModeNames.h"
 #include "Debugger/DebugCommandPayload.h"
+#include "Debugger/Reverse/DivergenceGate.h"
 #include "Debugger/Reverse/InputJournal.h"
 #include "Shell/CpuCommandDispatcher.h"
 #include "Config/NetworkCardSettings.h"
@@ -327,29 +328,25 @@ public:
     }
 
 
-    TEST_METHOD (AChangeResolutionCarriesThePathWithItsSpaces)
+    TEST_METHOD (AChangeResolutionPassesItsPathWithTheSpaces)
     {
         Notebook  target;
 
-        //  "<slot> <drive> <action> <path>": the path is last and takes the
-        //  rest of the line, so a folder with a space in it survives.
-        Dispatch (IDM_DISK_RESOLVE_CHANGE, "6 1 2 C:\\My Disks\\lost copy.dsk", target);
+        //  "<slot> <drive> <action> <question id> <save path>"
+        Dispatch (IDM_DISK_RESOLVE_CHANGE, "6 1 2 57 C:\\My Disks\\lost copy.dsk", target);
 
-        Assert::AreEqual (std::string ("ResolvePendingChange 6 1 2 C:\\My Disks\\lost copy.dsk"),
+        Assert::AreEqual (std::string ("ResolvePendingChange 6 1 2 57 [C:\\My Disks\\lost copy.dsk]"),
                           target.calls[0]);
     }
 
 
-    //  A client's answer has no path to save to.
-    TEST_METHOD (AChangeResolutionWithNoPathIsDispatched)
+    TEST_METHOD (AChangeResolutionWithNoSavePathPassesAnEmptyOne)
     {
         Notebook  target;
 
+        Dispatch (IDM_DISK_RESOLVE_CHANGE, "6 0 1 57 ", target);
 
-
-        Dispatch (IDM_DISK_RESOLVE_CHANGE, "6 1 2 ", target);
-
-        Assert::AreEqual (std::string ("ResolvePendingChange 6 1 2 "), target.calls[0]);
+        Assert::AreEqual (std::string ("ResolvePendingChange 6 0 1 57 []"), target.calls[0]);
     }
 
 
@@ -459,8 +456,51 @@ public:
     {
         Notebook  target;
 
-        Dispatch (IDM_DISK_RESOLVE_CHANGE, "six one two C:\\x.dsk", target);
+        Dispatch (IDM_DISK_RESOLVE_CHANGE, "six one two 57 ", target);
+        Dispatch (IDM_DISK_RESOLVE_CHANGE, "6 1 2 C:\\x.dsk", target);
         Dispatch (IDM_DISK_RESOLVE_CHANGE, "", target);
+
+        Assert::IsTrue (target.calls.empty(), L"garbage is dropped, not guessed at");
+    }
+
+
+    TEST_METHOD (SalvageAssessesTheDriveItsIdSelects)
+    {
+        Notebook  target;
+
+        Dispatch (IDM_DISK_SALVAGE1, "", target);
+        Dispatch (IDM_DISK_SALVAGE2, "", target);
+        Dispatch (IDM_DISK_SALVAGE2, "5", target);
+
+        Assert::AreEqual ((size_t) 3, target.calls.size());
+        Assert::AreEqual (std::string ("AssessSalvage 6 0"), target.calls[0]);
+        Assert::AreEqual (std::string ("AssessSalvage 6 1"), target.calls[1]);
+        Assert::AreEqual (std::string ("AssessSalvage 5 1"), target.calls[2], L"a second card's drive");
+    }
+
+
+    TEST_METHOD (ASalvageWriteKeepsTheMediaIdAndThePathWithItsSpaces)
+    {
+        Notebook  target;
+
+        //  "<slot> <drive> <mediaId> <path>": the path is last and takes the rest
+        //  of the line, and the media id keeps all 64 bits.
+        Dispatch (IDM_DISK_SALVAGE_WRITE, "5 1 18446744073709551615 C:\\My Disks\\lost copy.salvaged.woz", target);
+
+        Assert::AreEqual ((size_t) 1, target.calls.size());
+        Assert::AreEqual (std::string ("WriteSalvagedCopy 5 1 18446744073709551615 C:\\My Disks\\lost copy.salvaged.woz"),
+                          target.calls[0]);
+    }
+
+
+    TEST_METHOD (ASalvageWriteThatDoesNotParseDispatchesNothing)
+    {
+        Notebook  target;
+
+        Dispatch (IDM_DISK_SALVAGE_WRITE, "6 one 7 C:\\x.woz", target);
+        Dispatch (IDM_DISK_SALVAGE_WRITE, "6 0 seven C:\\x.woz", target);
+        Dispatch (IDM_DISK_SALVAGE_WRITE, "6 0 7", target);
+        Dispatch (IDM_DISK_SALVAGE_WRITE, "", target);
 
         Assert::IsTrue (target.calls.empty(), L"garbage is dropped, not guessed at");
     }
@@ -636,6 +676,24 @@ public:
     }
 
 
+    //  The update installer's Go live passes its serial, and a payload that
+    //  is not one dispatches nothing.
+    TEST_METHOD (ADeployGoLivePassesItsSerial)
+    {
+        Notebook  target;
+
+
+
+        Dispatch (IDM_DEPLOY_GO_LIVE, "42",  target);
+        Dispatch (IDM_DEPLOY_GO_LIVE, "4x2", target);
+        Dispatch (IDM_DEPLOY_GO_LIVE, "",    target);
+
+        Assert::AreEqual ((size_t) 1, target.calls.size());
+        Assert::AreEqual (std::string ("GoLiveForDeploy 42"), target.calls[0]);
+        Assert::IsFalse  (DivergenceGate::IsStateChangingCommand (IDM_DEPLOY_GO_LIVE), L"the divergence gate passes it behind live");
+    }
+
+
 private:
 
     //  Every target at once, writing down what it was asked, one line per
@@ -727,9 +785,17 @@ private:
             calls.push_back (std::format ("SetDiskRealSpeed {} {} {} {}", (int) medium, slot, drive, isRealSpeed));
         }
 
-        void     ResolvePendingChange (int slot, int drive, int action, const std::string & savePath) override
+        void     ResolvePendingChange (int slot, int drive, int action, uint64_t questionId,
+                                       const std::string & savePath) override
         {
-            calls.push_back (std::format ("ResolvePendingChange {} {} {} {}", slot, drive, action, savePath));
+            calls.push_back (std::format ("ResolvePendingChange {} {} {} {} [{}]", slot, drive, action, questionId, savePath));
+        }
+
+        void     AssessSalvage (int slot, int drive) override { calls.push_back (std::format ("AssessSalvage {} {}", slot, drive)); }
+
+        void     WriteSalvagedCopy (int slot, int drive, uint64_t mediaId, const std::string & path) override
+        {
+            calls.push_back (std::format ("WriteSalvagedCopy {} {} {} {}", slot, drive, mediaId, path));
         }
 
         void     InsertFloppy35 (int slot, int drive, const std::string & path) override
@@ -898,9 +964,15 @@ private:
             calls.push_back ("RedrawDebugFrame");
         }
 
-        void     DivergeHistory() override
+        HRESULT  DivergeHistory() override
         {
             calls.push_back ("DivergeHistory");
+            return S_OK;
+        }
+
+        void     GoLiveForDeploy (uint64_t serial) override
+        {
+            calls.push_back (std::format ("GoLiveForDeploy {}", serial));
         }
 
         void     ControlTape (TapeCommand command) override

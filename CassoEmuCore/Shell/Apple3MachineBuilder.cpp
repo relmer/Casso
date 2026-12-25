@@ -18,6 +18,7 @@
 #include "Shell/MachineHost.h"
 #include "Devices/Disk/Store/DiskFlusher.h"
 #include "Devices/Disk/Store/ExternalChangeMonitor.h"
+#include "Devices/Disk/Store/WriteEndQueue.h"
 
 
 
@@ -71,7 +72,7 @@ HRESULT Apple3MachineBuilder::Build (const MachineConfig & config)
     hr = CreateSystem (config);
     CHR (hr);
 
-    WireDiskDrive();
+    WireDiskDrive (config);
     m_builder.WireDriveAudio (Apple3DiskController::kDriveCount);
     WireSound (config);
     WireSerialPort (config);
@@ -173,17 +174,31 @@ Error:
 //  The built-in drive is the Disk II logic's drive 1, at the slot 6
 //  addresses, so the disk store, the drive widgets and the debugger access
 //  it as the Disk II controller. Its clock is the floppy controller's, in
-//  master clocks, not the CPU's ticks. The flush and reload callbacks are
+//  master clocks, not the CPU's ticks. The save and reload callbacks are
 //  the Apple II machines', on the host, which outlives this builder.
+//
+//  The drives and their disks move between threads with the disk store's
+//  token. A bay with no drive behind it fails a mount.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void Apple3MachineBuilder::WireDiskDrive()
+void Apple3MachineBuilder::WireDiskDrive (const MachineConfig & config)
 {
-    Disk2Controller  & diskII = m_host.GetApple3()->GetDiskController().GetDiskII();
-    MachineHost      * host   = &m_host;
+    Disk2Controller  & diskII    = m_host.GetApple3()->GetDiskController().GetDiskII();
+    MachineHost      * host      = &m_host;
+    bool               isWatched = !m_services.IsImageWatchDisabled();
 
 
+
+    diskII.SetThreadOwnership (m_host.GetDiskStore().GetThreadOwnership());
+
+    for (int slot = 0; slot < DiskBayTable::kSlotCount; slot++)
+    {
+        for (int drive = 0; drive < DiskBayTable::kDriveCount; drive++)
+        {
+            m_host.GetDiskStore().SetDriveAttached (slot, drive, config.IsDiskDriveAttached (slot, drive));
+        }
+    }
 
     m_host.GetRefs().diskController = &diskII;
     m_host.GetRefs().diskControllers.push_back (&diskII);   // read for fast floppies
@@ -194,17 +209,23 @@ void Apple3MachineBuilder::WireDiskDrive()
 
     diskII.GetSignals().SetMotorOffFlushCallback ([host] ()
     {
-        host->GetDiskStore().GetFlusher().FlushAllUnlessHeld();
+        host->GetDiskStore().GetFlusher().SaveAllUnlessHeld();
+        host->GetDiskStore().GetWriteEndQueue().RunReady();
         host->GetDiskStore().GetChangeMonitor().ApplyPendingReload();
+        host->GetDiskStore().DrainIo();
     });
 
-    if (!m_services.IsImageWatchDisabled())
+    diskII.GetSignals().SetIdleCallback ([host, isWatched] ()
     {
-        diskII.GetSignals().SetIdleCallback ([host] ()
+        host->GetDiskStore().GetWriteEndQueue().RunReady();
+
+        if (isWatched)
         {
             host->GetDiskStore().GetChangeMonitor().ApplyPendingReload();
-        });
-    }
+        }
+
+        host->GetDiskStore().DrainIo();
+    });
 
     m_host.GetDiskStore().SetMachineRestartCallback (m_services.requestPowerCycle);
 }
@@ -353,6 +374,11 @@ void Apple3MachineBuilder::CreateVideo()
     auto  output = std::make_unique<Apple3VideoOutput> (m_host.GetApple3()->GetVideo());
 
 
+
+    // The last machine's scanner has pointers to its freed devices, and its
+    // scanline table can have a split screen. The Apple /// uses neither.
+    m_host.GetVideoScanner() = VideoScanner();
+    m_host.GetScanlineSwitches().Reset (0);
 
     m_builder.CreateVideoModes();
     output->SetApple2Modes (m_host.GetRefs().loRes, m_host.GetRefs().hiRes);

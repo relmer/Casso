@@ -71,6 +71,62 @@ namespace DebugViewBuilderTests
             Assert::IsTrue  (built->instructionTable == capture->instructionTable, L"the snapshot shares the capture's instruction set");
         }
 
+        //  The stops with no id are in the panes too: BPV, BPBEAM, BRKUNINIT
+        //  and BRKUNSTABLE each have a row while on, and a clear removes it.
+        TEST_METHOD (TheStopsWithNoIdHaveRowsInTheCapturedPanes)
+        {
+            auto              rigHeld  = std::make_unique<ControllerRig>();
+            ControllerRig   & rig      = *rigHeld;
+            DebugSession    & session  = rig.controller.GetSession();
+            auto              viewHeld = std::make_unique<DebuggerViewState>();
+            auto              builder  = std::make_unique<DebugViewBuilder>();
+            auto              built    = std::make_unique<DebuggerViewSnapshot>();
+
+
+
+            Assert::AreEqual ((int) CommandStatus::Ok, (int) rig.Run ("BPBEAM 54 30").status);
+
+            BuildFromCapture (session, *viewHeld, *builder, *built);
+
+            Assert::AreEqual ((size_t) 1, built->breakpoints.size(), L"the beam break has a row");
+            Assert::AreEqual ((int) BreakpointKind::Beam, (int) built->breakpoints[0].info.kind);
+            Assert::AreEqual ((Word) 0x54, built->breakpoints[0].info.address, L"its scanline");
+            Assert::AreEqual ((Word) 0x30, built->breakpoints[0].info.last,    L"its cycle");
+
+            session.SetVideoBreak     (0x10, 0x20);
+            session.SetUnwrittenBreak (true);
+            session.SetUnstableBreak  (true);
+
+            BuildFromCapture (session, *viewHeld, *builder, *built);
+
+            Assert::AreEqual ((size_t) 4, built->breakpoints.size(), L"one row for each stop");
+
+            session.ClearAllBreakpoints();
+
+            BuildFromCapture (session, *viewHeld, *builder, *built);
+
+            Assert::IsTrue (built->breakpoints.empty(), L"the rows go with the stops");
+        }
+
+
+
+        static void BuildFromCapture (DebugSession & session, DebuggerViewState & view, DebugViewBuilder & builder, DebuggerViewSnapshot & built)
+        {
+            DebugViewInput  input;
+            auto            capture = std::make_shared<DebugViewCapture>();
+
+
+
+            DebugViewCapture::Take (session.GetTarget(), CallRecord(), 0, DebuggerViewState::kTraceRows, *capture);
+            session.TakeView (input.session);
+            input.capture  = capture;
+            input.isPaused = true;
+
+            built = builder.Build (view, input);
+        }
+
+
+
         //  Built at once on a pool, the panes are the panes built one after
         //  another, every time: the jobs write only their own parts.
         TEST_METHOD (PanesBuiltAtOnceOnAPoolAreThePanesBuiltInTurn)

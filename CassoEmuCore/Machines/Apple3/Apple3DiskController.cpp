@@ -466,6 +466,25 @@ Apple3DiskController::DriveActivity Apple3DiskController::GetDriveActivity (int 
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  IsWriting
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool Apple3DiskController::IsWriting (int drive) const
+{
+    bool  isConnected = drive == s_kInternal || (drive - 1 == m_connected && drive <= m_externalCount);
+
+
+
+    return isConnected && m_diskII->IsWriting ((drive == s_kInternal) ? s_kInternal : s_kExternalLine);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  SyncToTicks
 //
 //  Converts the ticks since the last call to disk cycles, keeping

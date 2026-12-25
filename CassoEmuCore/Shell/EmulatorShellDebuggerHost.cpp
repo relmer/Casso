@@ -196,7 +196,7 @@ void EmulatorShell::DebuggerHost::EndModalKeepAlive()
 
 void EmulatorShell::DebuggerHost::PostCommand (WORD id, const std::string & payload)
 {
-    m_shell.m_cpuManager.PostCommand (id, payload, m_shell.m_debugger->IsRunningClientLine());
+    m_shell.m_cpuManager.PostCommand (id, payload, m_shell.m_debugger->IsRunningClientLine(), true);
 }
 
 
@@ -438,6 +438,21 @@ ITapeControl & EmulatorShell::DebuggerHost::GetTapeControl()
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  EmulatorShell::DebuggerHost::GetDeploySave
+//
+////////////////////////////////////////////////////////////////////////////////
+
+DeploySave & EmulatorShell::DebuggerHost::GetDeploySave()
+{
+    return m_shell.m_deploySave;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  EmulatorShell::DebuggerHost::GetMachineControl
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -445,6 +460,36 @@ ITapeControl & EmulatorShell::DebuggerHost::GetTapeControl()
 IMachineControl & EmulatorShell::DebuggerHost::GetMachineControl()
 {
     return *this;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  EmulatorShell::DebuggerHost::IsBehindLive
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool EmulatorShell::DebuggerHost::IsBehindLive() const
+{
+    return m_shell.m_debugger->GetHistory().IsBehindLive();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  EmulatorShell::DebuggerHost::DiscardHistory
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT EmulatorShell::DebuggerHost::DiscardHistory()
+{
+    return m_shell.m_debugger->DivergeHistory();
 }
 
 

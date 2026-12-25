@@ -173,6 +173,9 @@ HRESULT MachineStateStream::LoadStateSeating (StateReader & reader, bool isOverM
     }
 
 Error:
+    //  A full or partial load rewrote the disks' write-protect flags.
+    m_disks.MarkStatusChanged();
+
     return hr;
 }
 

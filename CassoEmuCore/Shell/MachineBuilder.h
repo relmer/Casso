@@ -122,7 +122,7 @@ struct MachineBuildServices
 //  Turns a MachineConfig into a working machine on a MachineHost: every
 //  MemoryDevice the config calls for, the language-card and //c ROM-bank
 //  splits over the same address range, the page table the MMU banks
-//  through, the five video-mode renderers, and the CPU.
+//  through, the video-mode renderers, and the CPU.
 //
 //  It is separate from the host for the reason DiskManager is separate from
 //  the disk: the wiring is long, it is specific to the Apple II, and it
@@ -157,6 +157,7 @@ public:
     static constexpr int  kPannedDriveCount = 2;
 
     HRESULT         CreateMemoryDevices (const MachineConfig & config);
+    void            WireDiskControllers (const MachineConfig & config);
     void            WireLanguageCard    ();
     void            WireBankedRom       ();
     static HRESULT  ReadRomFileBytes    (const std::string & path, std::vector<Byte> & out);
@@ -180,7 +181,12 @@ public:
     Byte *   GetAuxRamBuffer      ();
     Byte *   GetMainRamBuffer     ();
 
-    void     SelectVideoMode      ();
+    //  The mode for the live switches, or for a ScanlineSwitchTable state, set
+    //  as the active one. PrepareVideoMode only sets the state's page and
+    //  character set on its mode and returns it.
+    void                 SelectVideoMode  ();
+    void                 SelectVideoMode  (Byte displayState);
+    class VideoOutput *  PrepareVideoMode (Byte displayState);
 
     //  Puts a card's $Cn00 page and its share of the $C800-$CFFF expansion
     //  space on the machine.

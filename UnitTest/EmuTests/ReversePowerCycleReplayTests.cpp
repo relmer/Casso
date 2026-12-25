@@ -104,7 +104,7 @@ public:
         Assert::IsTrue (result.outcome != ReverseOutcome::HistoryCut, L"the replay matched every keyframe after the power cycle");
         Assert::IsTrue (result.outcome == ReverseOutcome::AtHistoryStart, L"nothing stopped it, so it reached the start");
         Assert::AreEqual<uint64_t> (oldest, machine.GetRunner().GetPosition(), L"at the oldest position");
-        Assert::AreEqual<size_t>   (keyframes, controller.GetKeyframes().GetArena().GetCount(), L"no keyframe was dropped");
+        Assert::AreEqual<size_t>   (keyframes + 1, controller.GetKeyframes().GetArena().GetCount(), L"no keyframe was dropped, and there is one at live");
     }
 
 
@@ -138,7 +138,7 @@ public:
 
         Assert::IsTrue (result.outcome != ReverseOutcome::HistoryCut, L"the replay matched every keyframe after the reboot");
         Assert::IsTrue (result.outcome == ReverseOutcome::AtHistoryStart, L"nothing stopped it, so it reached the start");
-        Assert::AreEqual<size_t> (keyframes, controller.GetKeyframes().GetArena().GetCount(), L"no keyframe was dropped");
+        Assert::AreEqual<size_t> (keyframes + 1, controller.GetKeyframes().GetArena().GetCount(), L"no keyframe was dropped, and there is one at live");
     }
 
 

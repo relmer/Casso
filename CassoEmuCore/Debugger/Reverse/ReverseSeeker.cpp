@@ -10,6 +10,8 @@
 #include "Debugger/Reverse/ReplayControl.h"
 #include "Debugger/Reverse/Replayer.h"
 #include "Debugger/Reverse/ReplayStepTable.h"
+#include "Devices/Disk/DiskImageStore.h"
+#include "Devices/Disk/Store/DiskFlusher.h"
 #include "Shell/MachineHost.h"
 
 
@@ -499,7 +501,6 @@ HRESULT ReverseSeeker::CutAfter (
     ReverseResult      & result)
 {
     HRESULT       hr         = S_OK;
-    HRESULT       hrFlush    = S_OK;
     bool          isAnyMoved = false;
     KeyframeInfo  info       = m_keyframes.GetArena().GetInfo (good);
 
@@ -522,10 +523,9 @@ HRESULT ReverseSeeker::CutAfter (
 
     BecomeLive();
 
-    //  The notice for each 5.25-inch disk that goes to a new file is up now,
+    //  Each 5.25-inch disk that is older than its file goes to a new file now,
     //  and not after the guest's next write.
-    hrFlush = m_machine.GetDiskStore().GetFlusher().FlushAllUnlessHeld();
-    IGNORE_RETURN_VALUE (hrFlush, S_OK);
+    m_machine.GetDiskStore().GetFlusher().SaveAllUnlessHeld();
 
     //  The drives changed outside the inputs, so history takes a boundary
     //  keyframe.
@@ -568,17 +568,12 @@ HRESULT ReverseSeeker::OnMachineChanged()
     HRESULT   hr       = S_OK;
     EmuCpu  * cpu      = m_machine.GetCpu();
     uint64_t  position = m_machine.GetRunner().GetPosition();
+    bool      isCut    = m_span.IsRecording() && !m_span.IsLive();
 
 
 
     CBRA (cpu);
     BAIL_OUT_IF (!m_span.IsRecording(), S_OK);
-
-    if (!m_span.IsLive())
-    {
-        m_machine.GetHostInput().ResyncConnections (m_replayer.GetJournalCursor());
-        m_machine.GetHostInput().GetJournal().Truncate (m_replayer.GetJournalCursor());
-    }
 
     if (position == 0)
     {
@@ -590,7 +585,20 @@ HRESULT ReverseSeeker::OnMachineChanged()
         CHR (hr);
     }
 
+    //  After the keyframes, so the journal has every input when they can't be
+    //  cut and the machine isn't live.
+    if (isCut)
+    {
+        m_machine.GetHostInput().ResyncConnections (m_replayer.GetJournalCursor());
+        m_machine.GetHostInput().GetJournal().Truncate (m_replayer.GetJournalCursor());
+    }
+
     BecomeLive();
+
+    if (isCut)
+    {
+        m_machine.GetStorage().ReportWritesCut();
+    }
 
     hr = m_capturer.CaptureBoundary();
     CHR (hr);
@@ -635,6 +643,13 @@ HRESULT ReverseSeeker::ReplayHere (bool isStarting)
     {
         hr = m_replayer.PrepareStepHere (report, false);
         CHR (hr);
+
+        if (report.isDiverged)
+        {
+            hr = HandleDivergence (report, cut);
+            CHR (hr);
+            BAIL_OUT_IF (true, S_OK);
+        }
 
         BecomeLive();
         BAIL_OUT_IF (true, S_OK);
@@ -681,9 +696,15 @@ Error:
 //
 //  ReverseSeeker::LeaveLive
 //
-//  Notes where history ends before the machine moves into it. A debugger
+//  Notes where history ends before the machine moves into it. The disks are
+//  saved first, once, so their files have the guest's newest writes while the
+//  machine is behind live. A media change in those saves is an edit, which is
+//  why they come ahead of it, and a copy they write of a disk is reported once
+//  the machine is live. A debugger
 //  edit made live is stored first, so going back and then forward again
-//  comes back to the edited machine. From here the history recorder is
+//  comes back to the edited machine. A keyframe is taken at the end, unless
+//  the newest one is there: Go live loads it, and a replay up to live is
+//  checked against it. From here the history recorder is
 //  called at every instruction start, which is how a machine run from the
 //  past without a seek is noticed.
 //
@@ -691,11 +712,19 @@ Error:
 
 HRESULT ReverseSeeker::LeaveLive()
 {
-    HRESULT   hr       = S_OK;
-    uint64_t  position = m_machine.GetRunner().GetPosition();
-    bool      isLeft   = false;
+    HRESULT             hr       = S_OK;
+    uint64_t            position = m_machine.GetRunner().GetPosition();
+    size_t              count    = 0;
+    bool                isLeft   = false;
+    DiskFlusher       & flusher  = m_machine.GetDiskStore().GetFlusher();
+    CopyReportDeferral  reports  (flusher);
 
 
+
+    if (m_span.IsLive())
+    {
+        flusher.SaveBeforeHistory();
+    }
 
     if (m_span.IsLive() && m_span.TakeEdit())
     {
@@ -706,13 +735,22 @@ HRESULT ReverseSeeker::LeaveLive()
     if (m_span.IsLive())
     {
         m_machine.GetStorage().FlushBeforeHistory();
+        count = m_keyframes.GetArena().GetCount();
+    }
+
+    if (count > 0 && m_keyframes.GetArena().GetInfo (count - 1).cycle < m_machine.GetCpu()->GetHistoryCycles())
+    {
+        hr = m_capturer.CaptureNow();
+        CHR (hr);
     }
 
     isLeft = m_span.Leave (position, m_machine.GetCpu()->GetHistoryCycles());
 
     if (isLeft)
     {
+        m_replayer.StartAtLive();
         m_machine.GetDiskStore().SetFlushHold (true);
+        flusher.NoteBehindLive();
     }
 
     if (m_onLiveChanged)
@@ -747,6 +785,7 @@ void ReverseSeeker::BecomeLive()
 
     m_machine.GetDiskStore().SetFlushHold (false);
     m_machine.GetDiskStore().SetReplaying (false);
+    m_machine.GetDiskStore().GetFlusher().ReturnToLive();
     m_machine.GetOutputMute().SetMuted (false);
 
     m_machine.GetStorage().ReturnImagesToFiles();

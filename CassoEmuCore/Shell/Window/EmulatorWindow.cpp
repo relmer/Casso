@@ -1,4 +1,5 @@
 #include "Pch.h"
+#include "Core/TextEncoding.h"
 #include "Shell/DiskDriveCommands.h"
 #include "Shell/Components/ShellStateSave.h"
 #include "Shell/SavedImageLoader.h"
@@ -7,6 +8,7 @@
 #include "Core/ThreadName.h"
 
 #include "Shell/EmulatorShell.h"
+#include "Devices/Disk/DriveStatus.h"
 #include "Shell/ShellDebugger.h"
 #include "Shell/WindowCommandManager.h"
 #include "Shell/Components/ShellWindow.h"
@@ -763,16 +765,15 @@ HRESULT EmulatorShell::CreateEmulatorWindow (HINSTANCE hInstance)
                 // empty return keeps the static "Write-protect disk N" label
                 // for an empty (disabled) drive.
                 int           drive = m_disks->GetMenuDrive (DiskDriveCommands::GetMenuDrive (commandId)).diskIiDrive;
-                DiskImage  *  image = (drive >= 0) ? m_machine.GetDiskStore().GetImage (6, drive) : nullptr;
+                BayStatus     bay   = (drive >= 0) ? GetShownDriveStatus().GetBay (6, drive) : BayStatus {};
                 std::wstring  name;
 
-                if (image == nullptr)
+                if (!bay.isMounted)
                 {
                     return std::wstring();
                 }
 
-                name = std::filesystem::path (
-                           m_machine.GetDiskStore().GetSourcePath (6, drive)).filename().wstring();
+                name = std::filesystem::path (bay.path).filename().wstring();
 
                 if (name.empty())
                 {
@@ -780,7 +781,7 @@ HRESULT EmulatorShell::CreateEmulatorWindow (HINSTANCE hInstance)
                 }
 
                 return WriteProtectChange::GetMenuLabel (
-                           WriteProtectChange::IsImageProtected (image->GetWriteProtectInfo()), name);
+                           WriteProtectChange::IsImageProtected (bay.writeProtect), name);
             }
 
             default:
@@ -1048,8 +1049,22 @@ int EmulatorShell::RunMessageLoop()
 
     // The debug channel has to answer clients while the machine is paused,
     // when no frame runs, so it is pumped from the CPU manager's service tick.
-    m_cpuManager.SetServiceFunction ([this] { m_debugger->ServiceDebugger(); m_debugger->GetHistory().ServiceThumbnails(); });
+    m_cpuManager.SetServiceFunction ([this] { ServiceCpuThread(); });
     m_cpuManager.SetCommandGate     ([this] (WORD id, const std::string & payload) { return m_debugger->GetDivergence().AllowCommand (id, payload); });
+
+    // The disk store's token moves off the CPU thread while an update
+    // installer's hold lasts, so the window thread can save the disks, and
+    // moves back after. A write the guest is partway through ends first.
+    m_cpuManager.SetDeployHoldHooks ([this] { (void) m_machine.FinishDiskWrites(); m_machine.ReleaseDiskOwnership(); },
+                                     [this] { m_machine.ClaimDiskOwnership(); });
+
+    // Cold-boot mount window is closed once the UI message loop is
+    // ready to deliver user input -- any mount issued from here on
+    // is treated as a real, user-initiated swap and fires the
+    // drive-audio door-close (FR-013). Before the start, because the disk
+    // store's token moves to the CPU thread with it.
+    m_disks->GetManager()->SetColdBootMountWindow (false);
+    m_machine.ReleaseDiskOwnership();
 
     hr = m_cpuManager.Start (
         [this] { OnCpuThreadStart(); },
@@ -1064,12 +1079,6 @@ int EmulatorShell::RunMessageLoop()
     {
         m_debugger->OpenDebuggerWindow (false);
     }
-
-    // Cold-boot mount window is closed once the UI message loop is
-    // ready to deliver user input -- any mount issued from here on
-    // is treated as a real, user-initiated swap and fires the
-    // drive-audio door-close (FR-013).
-    m_disks->GetManager()->SetColdBootMountWindow (false);
 
     // The shell's roots are read now, so the first drive picker opens
     // without waiting on the shell for them.
@@ -1433,12 +1442,7 @@ void EmulatorShell::OnDestroy()
     // sidecar. Loss on abnormal termination is acceptable per the spec.
     m_printer->StopAndSavePendingStrip();
 
-    m_cpuManager.Stop();
-    m_stateSave->CloseDialog();
-
-    // The machine is quiet once the CPU thread has stopped. The window is
-    // being destroyed, so a failed write is reported in a system box.
-    SaveAtExit();
+    StopCpuThreadAndSaveState();
 
     // IDxuiHostClient::OnDestroy is notification-only — the host
     // does NOT call PostQuitMessage. EmulatorShell is the
@@ -1851,6 +1855,97 @@ DxuiMessageResult EmulatorShell::OnNcLButtonUp (LRESULT hitTest, int xScreen, in
 
 DxuiMessageResult EmulatorShell::OnAppMessage (UINT msg, WPARAM wParam, LPARAM lParam)
 {
+    DxuiMessageResult  result = OnDiskAppMessage (msg, lParam);
+
+
+
+    UNREFERENCED_PARAMETER (wParam);
+
+    if (result == DxuiMessageResult::NotHandled)
+    {
+        result = OnInputAppMessage (msg);
+    }
+
+    if (result == DxuiMessageResult::Handled)
+    {
+        return result;
+    }
+
+    if (msg == (UINT) AppMessage::ShellNotifyUser)
+    {
+        wstring *  carried = reinterpret_cast<wstring *> (lParam);
+
+        if (carried != nullptr)
+        {
+            ShowNotification (*carried);
+            delete carried;
+        }
+
+        return DxuiMessageResult::Handled;
+    }
+
+    if (msg == (UINT) AppMessage::ShellShowNotice)
+    {
+        wstring *  carried = reinterpret_cast<wstring *> (lParam);
+
+        if (carried != nullptr)
+        {
+            m_chrome->ShowNotice (*carried);
+            delete carried;
+        }
+
+        return DxuiMessageResult::Handled;
+    }
+
+    // A piece of update work finished on the update service's thread.
+    if (msg == (UINT) AppMessage::ShellUpdateResult)
+    {
+        UpdateResult *  carried = reinterpret_cast<UpdateResult *> (lParam);
+
+        if (carried != nullptr)
+        {
+            m_updater->HandleUpdateResult (*carried);
+            delete carried;
+        }
+
+        return DxuiMessageResult::Handled;
+    }
+
+    // The CPU thread switched machines and can't read the preferences.
+    if (msg == (UINT) AppMessage::ShellTemporaryPrefs)
+    {
+        m_settings->GetConfigStore()->SyncTemporaryPrefs();
+
+        return DxuiMessageResult::Handled;
+    }
+
+    if (msg == (UINT) AppMessage::ShellUpdateTitle)
+    {
+        ReflectMachineChange();
+
+        return DxuiMessageResult::Handled;
+    }
+
+    return DxuiMessageResult::NotHandled;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  EmulatorShell::OnDiskAppMessage
+//
+//  The disk messages: a change made outside Casso, its question, a mount's
+//  outcome, salvage's two results, a hard disk's new or lost image, a change
+//  to the real speed disks and an answer for a tool that sent a request. Each
+//  builds UI or saves the prefs, so it runs on this thread.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+DxuiMessageResult EmulatorShell::OnDiskAppMessage (UINT msg, LPARAM lParam)
+{
     // A disk changed outside Casso. The store decided on the thread that owns
     // disk writes; both of these build UI, so they land here.
     if (msg == (UINT) AppMessage::ShellChangeReport)
@@ -1879,26 +1974,44 @@ DxuiMessageResult EmulatorShell::OnAppMessage (UINT msg, WPARAM wParam, LPARAM l
         return DxuiMessageResult::Handled;
     }
 
-    if (msg == (UINT) AppMessage::ShellNotifyUser)
+    // One mount's outcome, from whichever thread ran it. Startup mounts land
+    // here too, which is what keeps a bad --disk1 from raising a dialog before
+    // there was a pump to run it.
+    if (msg == (UINT) AppMessage::ShellMountCompleted)
     {
-        wstring *  carried = reinterpret_cast<wstring *> (lParam);
+        ShellDisks::MountCompletion *  carried = reinterpret_cast<ShellDisks::MountCompletion *> (lParam);
 
         if (carried != nullptr)
         {
-            ShowNotification (*carried);
+            m_disks->HandleMountCompletion (*carried);
             delete carried;
         }
 
         return DxuiMessageResult::Handled;
     }
 
-    if (msg == (UINT) AppMessage::ShellShowNotice)
+    // Salvage: the CPU thread assessed the disk, or wrote the copy, and the
+    // dialogs for each open here.
+    if (msg == (UINT) AppMessage::ShellSalvageOffer)
     {
-        wstring *  carried = reinterpret_cast<wstring *> (lParam);
+        ShellDisks::SalvageOffer *  carried = reinterpret_cast<ShellDisks::SalvageOffer *> (lParam);
 
         if (carried != nullptr)
         {
-            m_chrome->ShowNotice (*carried);
+            m_disks->ShowSalvageOffer (*carried);
+            delete carried;
+        }
+
+        return DxuiMessageResult::Handled;
+    }
+
+    if (msg == (UINT) AppMessage::ShellSalvageDone)
+    {
+        ShellDisks::SalvageOutcome *  carried = reinterpret_cast<ShellDisks::SalvageOutcome *> (lParam);
+
+        if (carried != nullptr)
+        {
+            m_disks->ShowSalvageOutcome (*carried);
             delete carried;
         }
 
@@ -1962,6 +2075,47 @@ DxuiMessageResult EmulatorShell::OnAppMessage (UINT msg, WPARAM wParam, LPARAM l
         return DxuiMessageResult::Handled;
     }
 
+    // The CPU thread changed the real speed disk list, saved here.
+    if (msg == (UINT) AppMessage::ShellRealSpeedChanged)
+    {
+        m_disks->SaveRealSpeedDisks();
+
+        return DxuiMessageResult::Handled;
+    }
+
+    // An answer for a tool that asked, known on another thread or inside the
+    // tool's own send.
+    if (msg == (UINT) AppMessage::ShellIntentReply)
+    {
+        ShellDisks::IntentReplyPost *  carried = reinterpret_cast<ShellDisks::IntentReplyPost *> (lParam);
+
+        if (carried != nullptr)
+        {
+            m_disks->SendIntentReply (carried->target, carried->reply);
+            delete carried;
+        }
+
+        return DxuiMessageResult::Handled;
+    }
+
+    return DxuiMessageResult::NotHandled;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  EmulatorShell::OnInputAppMessage
+//
+//  The input messages: game-port input written on this thread, the questions
+//  about diverging from history, and a change to the players' controllers.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+DxuiMessageResult EmulatorShell::OnInputAppMessage (UINT msg)
+{
     // Game-port input submitted off the UI thread (the controller thread, or a
     // machine rebuild) waits here to be written: the device setters report
     // host input to their input event sink, which is UI-thread only. Going
@@ -1969,48 +2123,7 @@ DxuiMessageResult EmulatorShell::OnAppMessage (UINT msg, WPARAM wParam, LPARAM l
     // go of behind live are released here first.
     if (msg == (UINT) AppMessage::ShellGameportFlush)
     {
-        std::vector<DxuiKeyEvent>  held;
-        std::vector<HeldInput>     heldInputs;
-        std::optional<uint32_t>    mouseTarget;
-
-
-
-        m_input->ReleaseInputsLetGoBehindLive();
-        m_input->FlushGamePort();
-
-        // A controller's flush can arrive behind live, before the cut a yes
-        // queued; what is held waits for the one going live posts.
-        if (m_debugger->GetDivergence().IsBehindLiveForUi())
-        {
-            return DxuiMessageResult::Handled;
-        }
-
-        m_debugger->GetDivergence().GetGate().OnLive();
-
-        if (m_debugger->GetDivergence().TakeJoyportSyncOwed())
-        {
-            m_input->GetControllers().SyncJoyport();
-        }
-
-        // Input held behind live lands now: told yes at a read, or never
-        // read before the replay reached live.
-        mouseTarget = m_debugger->GetDivergence().GetGate().GetMouseTarget();
-        m_debugger->GetDivergence().GetGate().TakeHeld (held, heldInputs);
-        m_debugger->GetDivergence().PublishHeldInput();
-
-        for (const DxuiKeyEvent & ev : held)
-        {
-            (void) OnViewportKey (ev);
-        }
-
-        m_debugger->GetDivergence().ApplyHeldInputs (heldInputs);
-
-        if (mouseTarget.has_value())
-        {
-            m_debugger->GetDivergence().ApplyHeldMouseTarget (*mouseTarget);
-        }
-
-        m_debugger->GetDivergence().ResumeAfterHeldInput();
+        ApplyPostedGamePortInput();
 
         return DxuiMessageResult::Handled;
     }
@@ -2063,96 +2176,112 @@ DxuiMessageResult EmulatorShell::OnAppMessage (UINT msg, WPARAM wParam, LPARAM l
         return DxuiMessageResult::Handled;
     }
 
-    // A mount that ran on the CPU thread wants its damage report raised here,
-    // where a modal can be built.
-    if (msg == (UINT) AppMessage::ShellReportDamage)
-    {
-        m_disks->ReportDamagedMount ((int) lParam, (int) wParam);
-
-        return DxuiMessageResult::Handled;
-    }
-
-    // One mount's outcome, from whichever thread ran it. Startup mounts land
-    // here too, which is what keeps a bad --disk1 from raising a dialog before
-    // there was a pump to run it.
-    if (msg == (UINT) AppMessage::ShellMountCompleted)
-    {
-        ShellDisks::MountCompletion *  carried = reinterpret_cast<ShellDisks::MountCompletion *> (lParam);
-
-        if (carried != nullptr)
-        {
-            m_disks->HandleMountCompletion (*carried);
-            delete carried;
-        }
-
-        return DxuiMessageResult::Handled;
-    }
-
-    // An answer for a tool that asked, known on another thread or inside the
-    // tool's own send.
-    if (msg == (UINT) AppMessage::ShellIntentReply)
-    {
-        ShellDisks::IntentReplyPost *  carried = reinterpret_cast<ShellDisks::IntentReplyPost *> (lParam);
-
-        if (carried != nullptr)
-        {
-            m_disks->SendIntentReply (carried->target, carried->reply);
-            delete carried;
-        }
-
-        return DxuiMessageResult::Handled;
-    }
-
-    // A piece of update work finished on the update service's thread.
-    if (msg == (UINT) AppMessage::ShellUpdateResult)
-    {
-        UpdateResult *  carried = reinterpret_cast<UpdateResult *> (lParam);
-
-        if (carried != nullptr)
-        {
-            m_updater->HandleUpdateResult (*carried);
-            delete carried;
-        }
-
-        return DxuiMessageResult::Handled;
-    }
-
-    // The CPU thread switched machines and can't read the preferences.
-    if (msg == (UINT) AppMessage::ShellTemporaryPrefs)
-    {
-        m_settings->GetConfigStore()->SyncTemporaryPrefs();
-
-        return DxuiMessageResult::Handled;
-    }
-
-    if (msg == (UINT) AppMessage::ShellUpdateTitle)
-    {
-        // The next launch opens the machine switched to.
-        m_settings->RecordActiveMachineSelection();
-
-        // The switched machine's drives are not the ones the open pickers
-        // were opened for.
-        m_drivePickers->CloseAll();
-
-        m_window->UpdateWindowTitle();
-        m_chrome->ReflowChromeForMachineChange();
-
-        // The machine may now sit in front of a different monitor, which
-        // changes every override key. This is the UI-thread side of the
-        // switch; SwitchMachine runs on the CPU thread and must not do file
-        // work or race the render path.
-        m_renderer->RefreshCrtOverrideKeys();
-
-        // A switch adopts the machine's own input mapping and may change the
-        // default pointer mode, both on the CPU thread, which defers their UI
-        // reflection here. Sync the selector state on the UI thread; it is
-        // idempotent when nothing changed.
-        m_input->GetControllers().SyncPaddleSourceList();
-
-        return DxuiMessageResult::Handled;
-    }
-
     return DxuiMessageResult::NotHandled;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  EmulatorShell::ApplyPostedGamePortInput
+//
+//  Writes game-port input posted from off the UI thread, then, once the
+//  machine is live, applies the input set aside behind live.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void EmulatorShell::ApplyPostedGamePortInput()
+{
+    HRESULT                    hr           = S_OK;
+    bool                       isBehindLive = false;
+    std::vector<DxuiKeyEvent>  held;
+    std::vector<HeldInput>     heldInputs;
+    std::optional<uint32_t>    mouseTarget;
+
+
+
+    m_input->ReleaseInputsLetGoBehindLive();
+    m_input->FlushGamePort();
+
+    // A controller's flush can arrive behind live, before the cut a yes
+    // queued; the input set aside waits for the one going live posts.
+    isBehindLive = m_debugger->GetDivergence().IsBehindLiveForUi();
+    BAIL_OUT_IF (isBehindLive, S_OK);
+
+    m_debugger->GetDivergence().GetGate().OnLive();
+
+    if (m_debugger->GetDivergence().TakeJoyportSyncOwed())
+    {
+        m_input->GetControllers().SyncJoyport();
+    }
+
+    // Input set aside behind live lands now: confirmed at a read, or never
+    // read before the replay reached live.
+    mouseTarget = m_debugger->GetDivergence().GetGate().GetMouseTarget();
+    m_debugger->GetDivergence().GetGate().TakeHeld (held, heldInputs);
+    m_debugger->GetDivergence().PublishHeldInput();
+
+    for (const DxuiKeyEvent & ev : held)
+    {
+        (void) OnViewportKey (ev);
+    }
+
+    m_debugger->GetDivergence().ApplyHeldInputs (heldInputs);
+
+    if (mouseTarget.has_value())
+    {
+        m_debugger->GetDivergence().ApplyHeldMouseTarget (*mouseTarget);
+    }
+
+    m_debugger->GetDivergence().ResumeAfterHeldInput();
+
+Error:
+    return;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  EmulatorShell::ReflectMachineChange
+//
+//  The UI-thread side of a machine switch: the open drive pickers, the title,
+//  the chrome, the CRT override keys, the paddle source list and the machine
+//  the next launch boots.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void EmulatorShell::ReflectMachineChange()
+{
+    // The switched machine's drives are not the ones the open pickers were
+    // opened for.
+    m_drivePickers->CloseAll();
+
+    // GlobalUserPrefs is the UI thread's, so the switch's choice of machine
+    // is saved here rather than in SwitchMachine. The call writes nothing
+    // when the machine is the same.
+    m_settings->RecordActiveMachineSelection();
+
+    RefreshMachineChromeFacts();
+
+    m_window->UpdateWindowTitle();
+    m_chrome->ReflowChromeForMachineChange();
+
+    // The machine may now sit in front of a different monitor, which
+    // changes every override key. This is the UI-thread side of the
+    // switch; SwitchMachine runs on the CPU thread and must not do file
+    // work or race the render path.
+    m_renderer->RefreshCrtOverrideKeys();
+
+    // A switch adopts the machine's own input mapping and may change the
+    // default pointer mode, both on the CPU thread, which defers their UI
+    // reflection here. Sync the selector state on the UI thread; it is
+    // idempotent when nothing changed.
+    m_input->GetControllers().SyncPaddleSourceList();
 }
 
 
@@ -2210,9 +2339,11 @@ DxuiMessageResult EmulatorShell::OnCopyData (WPARAM sender, LPARAM data)
     switch (payload.intent)
     {
         case ExternalChangeIntent::InsertDisk:
-            //  Through the drive widget's own mount, so an occupied drive is
-            //  flushed and ejected before the new disk goes in. The answer
-            //  waits for the mount to finish on the CPU thread.
+            //  Through the drive widget's mount, so the new disk is loaded
+            //  first and the disk in an occupied drive is saved before it is
+            //  replaced. A disk whose save fails stays in the drive, and the
+            //  mount is declined. The answer waits for the mount to finish
+            //  on the CPU thread.
             widePath = fs::path (std::u8string (payload.imagePath.begin(), payload.imagePath.end())).wstring();
 
             m_disks->GetIntentReplies().NoteInsert (payload.drive - 1, fs::path (widePath).string(), replyTo);
@@ -2222,8 +2353,8 @@ DxuiMessageResult EmulatorShell::OnCopyData (WPARAM sender, LPARAM data)
 
         case ExternalChangeIntent::DescribeMachine:
             reply.kind       = Win32IntentChannel::ReplyKind::MachineDescription;
-            reply.driveCount = m_machine.GetConfig().AttachedDiskIiDriveCount();
-            reply.text       = m_machine.GetConfig().name;
+            reply.driveCount = m_chromeFacts.attachedDiskIiDrives;
+            reply.text       = TextEncoding::WideToNarrow (m_chromeFacts.displayName);
 
             //  Answered after this handler returns: the sender is still inside
             //  its own send, and a send back to it now would wait on itself.

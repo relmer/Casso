@@ -132,4 +132,11 @@ struct DebugSessionView
     IFileSystem                               * fileSystem         = nullptr;
     std::wstring                                currentDirectory;
     int                                         nextId             = 0;   // the id the next breakpoint set takes
+
+    //  The stops with no id: BPV's scanlines, BPBEAM's cycle within the
+    //  frame, and whether BRKUNINIT and BRKUNSTABLE are on.
+    std::optional<std::pair<uint32_t, uint32_t>>  videoBreak;
+    std::optional<uint32_t>                       beamBreak;
+    bool                                          isUnwrittenBreak = false;
+    bool                                          isUnstableBreak  = false;
 };

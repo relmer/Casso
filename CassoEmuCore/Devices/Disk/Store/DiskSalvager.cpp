@@ -1,8 +1,9 @@
 #include "Pch.h"
 
 #include "Devices/Disk/Store/DiskSalvager.h"
+#include "Devices/Disk/IDiskIoQueue.h"
+#include "Devices/Disk/Store/BayFileAccess.h"
 #include "Devices/Disk/Store/DiskBayTable.h"
-#include "Devices/Disk/Store/DiskFileCommit.h"
 #include "Devices/Disk/Store/DiskStoreHooks.h"
 #include "Devices/Disk/Store/DiskStoreMessages.h"
 #include "Machines/Apple2/Common/NibbleFormat.h"
@@ -30,7 +31,7 @@
 ////////////////////////////////////////////////////////////////////////////////
 
 HRESULT DiskSalvager::DecodeForSalvage (
-    DiskBay             &  entry,
+    DiskBay           &  entry,
     vector<Byte>      &  outSectors,
     DenibblizeReport  &  report)
 {
@@ -60,7 +61,7 @@ Error:
 ////////////////////////////////////////////////////////////////////////////////
 
 HRESULT DiskSalvager::BuildSalvagedImage (
-    DiskBay             &  entry,
+    DiskBay           &  entry,
     vector<Byte>      &  outBytes,
     DenibblizeReport  &  report)
 {
@@ -121,6 +122,8 @@ HRESULT DiskSalvager::AssessSalvage (int slot, int drive, SalvageAssessment & ou
 
 
 
+    ASSERT_THREAD_OWNERSHIP (m_bays.GetOwnership());
+
     out = SalvageAssessment();
 
     bayOk = DiskBayTable::IsValidBay (slot, drive);
@@ -131,6 +134,9 @@ HRESULT DiskSalvager::AssessSalvage (int slot, int drive, SalvageAssessment & ou
 
         hasImage = (entry.mounted && entry.image != nullptr);
         CBREx (hasImage, HRESULT_FROM_WIN32 (ERROR_NOT_READY));
+
+        out.mediaId    = entry.image->GetImageId();
+        out.sourcePath = entry.path;
 
         // Damage is free to test and decoding is not, so test damage first.
         // This runs from the Disk menu's enable query, which means it runs
@@ -173,24 +179,83 @@ Error:
 //
 //  SalvageToFile
 //
-//  Writes the salvaged copy. The original is never opened for writing.
+//  Writes the salvaged copy, and returns once it is written. The original is
+//  never opened for writing.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 HRESULT DiskSalvager::SalvageToFile (
     int                 slot,
     int                 drive,
+    uint64_t            mediaId,
     const string     &  path,
     DenibblizeReport &  report)
 {
-    HRESULT       hr       = S_OK;
-    bool          bayOk    = false;
-    bool          hasImage = false;
-    bool          hasPath  = !path.empty();
-    bool          isSource = false;
-    vector<Byte>  bytes;
+    struct SalvageWait
+    {
+        HRESULT           hr     = S_OK;
+        DenibblizeReport  report;
+        bool              isDone = false;
+    };
+
+    HRESULT                  hr   = S_OK;
+    shared_ptr<SalvageWait>  wait = std::make_shared<SalvageWait>();
 
 
+
+    SalvageToFile (slot, drive, mediaId, path, [wait] (HRESULT hrCopy, const DenibblizeReport & copied)
+    {
+        wait->hr     = hrCopy;
+        wait->report = copied;
+        wait->isDone = true;
+    });
+
+    if (!wait->isDone)
+    {
+        hr = m_hooks.ioQueue->WaitUntil ([wait] () { return wait->isDone; }, s_kSyncIoTimeoutMs);
+        CHR (hr);
+    }
+
+    CBREx (wait->isDone, HRESULT_FROM_WIN32 (ERROR_TIMEOUT));
+
+    hr = wait->hr;
+    CHR (hr);
+
+Error:
+    report = wait->report;
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SalvageToFile, through the I/O queue
+//
+//  The checks and the rebuild run here, on the store's thread, because the
+//  rebuild reads the image; the commit runs on the I/O queue, and done
+//  receives the result and the report in its completion.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DiskSalvager::SalvageToFile (int slot, int drive, uint64_t mediaId, const string & path, SalvageDone done)
+{
+    HRESULT                       hr           = S_OK;
+    bool                          bayOk        = false;
+    bool                          hasImage     = false;
+    bool                          hasPath      = !path.empty();
+    bool                          isSource     = false;
+    bool                          isSameMedium = false;
+    shared_ptr<vector<Byte>>      bytes        = std::make_shared<vector<Byte>>();
+    shared_ptr<DenibblizeReport>  report       = std::make_shared<DenibblizeReport>();
+    shared_ptr<HRESULT>           hrCommit     = std::make_shared<HRESULT> (S_OK);
+    DiskFileOps                   ops          = m_files.GetFileOps();
+
+
+
+    ASSERT_THREAD_OWNERSHIP (m_bays.GetOwnership());
 
     bayOk = DiskBayTable::IsValidBay (slot, drive);
     CBRAEx (bayOk, E_INVALIDARG);
@@ -202,32 +267,35 @@ HRESULT DiskSalvager::SalvageToFile (
         hasImage = (entry.mounted && entry.image != nullptr);
         CBREx (hasImage, HRESULT_FROM_WIN32 (ERROR_NOT_READY));
 
+        // The copy is of the disk the user saw assessed. Another disk in the
+        // bay since, or the same file put back, is another medium.
+        isSameMedium = entry.image->GetImageId() == mediaId;
+        CBREx (isSameMedium, HRESULT_FROM_WIN32 (ERROR_MEDIA_CHANGED));
+
         // Refusing to write over the source is not defensive coding: the
         // entire point of salvage is that the damaged original survives to
         // stay detectably damaged.
         isSource = (path == entry.path);
         CBRAEx (!isSource, E_INVALIDARG);
 
-        hr = BuildSalvagedImage (entry, bytes, report);
-        CHRN (hr, DiskStoreMessages::FormatSalvageFailedMessage (path).c_str());
-
-        if (m_hooks.flushSink)
-        {
-            hr = m_hooks.flushSink (path, bytes);
-        }
-        else
-        {
-            hr = DiskFileCommit::WriteFileAtomically (path, bytes);
-        }
-
+        hr = BuildSalvagedImage (entry, *bytes, *report);
         CHRN (hr, DiskStoreMessages::FormatSalvageFailedMessage (path).c_str());
     }
 
+    m_hooks.ioQueue->Post ([ops, path, bytes, hrCommit] { *hrCommit = ops.Commit (path, *bytes, CommitMode::Replace); },
+                           [path, report, hrCommit, done]
+    {
+        if (FAILED (*hrCommit))
+        {
+            EhmNotifyUser (DiskStoreMessages::FormatSalvageFailedMessage (path).c_str());
+        }
+
+        done (*hrCommit, *report);
+    });
+
 Error:
-    return hr;
+    if (FAILED (hr))
+    {
+        done (hr, *report);
+    }
 }
-
-
-
-
-

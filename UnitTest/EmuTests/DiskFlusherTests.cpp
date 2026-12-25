@@ -1,14 +1,19 @@
 #include "Pch.h"
 
 #include "../EhmTestHelper.h"
+#include "Devices/Disk/DiskIoQueue.h"
 #include "Devices/Disk/Store/BayFileAccess.h"
+#include "Devices/Disk/Store/BayQuestionPoster.h"
+#include "Devices/Disk/Store/ChangeInbox.h"
 #include "Devices/Disk/Store/DiskBayTable.h"
 #include "Devices/Disk/Store/DiskFlusher.h"
 #include "Devices/Disk/Store/DiskStoreHooks.h"
 #include "Devices/Disk/Store/DiskStoreInterfaces.h"
+#include "Devices/Disk/Store/WriteEndQueue.h"
 #include "Machines/Apple2/Common/NibbleFormat.h"
 #include "Machines/Apple2/Common/Nibblizer.h"
 #include "FakeDiskFileIo.h"
+#include "NoFileWriteNotes.h"
 
 using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 
@@ -39,10 +44,8 @@ public:
     {
         vector<string>  paths;
 
-        HRESULT RepointBayToFile (int slot, int drive, const string & newPath) override
+        HRESULT RepointBayToFile (int, int, const string & newPath, const ImageIdentity &) override
         {
-            (void) slot;
-            (void) drive;
             paths.push_back (newPath);
             return S_OK;
         }
@@ -55,8 +58,13 @@ public:
         DiskBayTable                      bays;
         BayFileAccess                     files   { hooks };
         FakeRepoint                       repoint;
-        DiskFlusher                       flusher { bays, hooks, files, repoint };
+        ChangeInbox                       inbox;
+        BayQuestionPoster                 poster    { bays, hooks };
+        WriteEndQueue                     writeEnds { bays, hooks };
+        NoFileWriteNotes                  writeNotes;
+        DiskFlusher                       flusher { bays, hooks, files, inbox, poster, repoint, writeEnds, writeNotes };
         FakeDiskFileIo                    fileIo;
+        InlineDiskIoQueue                 ioQueue;
         std::map<string, vector<Byte>>    written;
         vector<ChangePrompt>              reports;
         HRESULT                           sinkResult = S_OK;
@@ -64,6 +72,7 @@ public:
         Rig()
         {
             hooks.fileIo     = &fileIo;
+            hooks.ioQueue    = &ioQueue;
             hooks.timestamp  = [] () { return (time_t) 1700000000; };
             hooks.flushSink  = [this] (const string & path, const vector<Byte> & bytes) -> HRESULT
                                {

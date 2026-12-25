@@ -80,18 +80,20 @@ public:
     bool                  HasReverseHost   () const { return m_reverseHost != nullptr; }
     bool                  IsRecording      () const;
     bool                  IsBehindLive     () const;
-    bool                  HasHistory       ();
     const ReverseHost   * GetReverseHost   () const { return m_reverseHost.get(); }
     void                  SyncInputGate    ();
     HRESULT               Diverge          ();
 
     //  A reverse command: posted from the UI thread, run on the CPU thread,
     //  or requested by the session, which returns false while recording is
-    //  off. A SEEK or LIVE typed at the console has its landing
-    //  reported there.
-    void            PostCommand        (ReverseCommand command, uint64_t argument = 0);
+    //  off. A SEEK or LIVE typed at the console has its landing reported
+    //  there. The update installer's return to live runs on the CPU thread.
+    //  An unattended command is a debugger client's, whose failed disk save opens
+    //  no dialog.
+    void            PostCommand        (ReverseCommand command, uint64_t argument = 0, bool isUnattended = false);
     void            RunCommand         (ReverseCommand command, uint64_t argument);
-    bool            TryRequest         (ReverseCommand command, uint64_t argument);
+    bool            TryRequest         (ReverseCommand command, uint64_t argument, bool isUnattended = false);
+    void            GoLiveForDeploy    (uint64_t serial);
     void            SetStopTest        (IReverseStopTest * stopTest) { m_reverseStopTest = stopTest; }
 
     //  The running command's progress, and the UI thread's request to stop

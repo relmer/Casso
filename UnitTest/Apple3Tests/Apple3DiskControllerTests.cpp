@@ -36,6 +36,7 @@ public:
     static constexpr Word      kQ6Off         = 0xC0EC;
     static constexpr Word      kQ6On          = 0xC0ED;
     static constexpr Word      kQ7Off         = 0xC0EE;
+    static constexpr Word      kQ7On          = 0xC0EF;
     static constexpr uint64_t  kTicksPerBit   = Apple3DiskController::kTicksPerCycle * Disk2NibbleEngine::kCyclesPerBit;
 
 
@@ -436,5 +437,29 @@ public:
         Assert::AreEqual (3, rig->controller->GetDiskII().GetSignals().GetReportedDrive (1));
         Assert::IsTrue   (rig->controller->GetDisk (3) == &rig->disks[2]);
         Assert::IsFalse  (rig->controller->GetDriveActivity (2).isMotorOn, L"a drive off the line has its motor off");
+    }
+
+
+    //  The disk store delays an eject until a write ends. Of the external
+    //  drives, only the connected one can be in the middle of a write.
+    TEST_METHOD (FourDrives_OnlyTheConnectedDriveIsWriting)
+    {
+        auto  rig = std::make_unique<FourDrives>();
+
+
+
+        rig->disks[1].SetLoadedForTest (true, false);
+
+        Select (*rig->controller, 3);
+        rig->controller->Read  (kSelectExt);
+        rig->controller->Read  (kMotorOn);
+        rig->controller->Read  (kQ6On);
+        rig->controller->Read  (kQ7Off);
+        rig->controller->Write (kQ7On, 0xFF);
+
+        Assert::IsFalse (rig->controller->IsWriting (0), L"the built-in drive");
+        Assert::IsFalse (rig->controller->IsWriting (1));
+        Assert::IsTrue  (rig->controller->IsWriting (2));
+        Assert::IsFalse (rig->controller->IsWriting (3));
     }
 };

@@ -5,6 +5,7 @@
 #include "Core/IMachineState.h"
 #include "Devices/Disk/IDiskImage.h"
 #include "Devices/Disk/ImageIdentity.h"
+#include "Devices/Disk/OnlyInMemoryText.h"
 #include "Devices/Disk/SavedImage.h"
 #include "Shell/SavedImageLoader.h"
 
@@ -163,13 +164,16 @@ public:
     //  bad one before it opens the machine that saved the state.
     static HRESULT  CheckDisks (const MachineStateContents & contents, MachineStateError & outError);
 
-    //  Saves every disk in the drives, and fails when a guest write is in no
-    //  file, so a load declined for it changes nothing.
+    //  Saves every 5.25-inch disk in the bays, and fails when a guest write is
+    //  in no file, so a load declined for it changes nothing.
     static HRESULT  SaveDisksFirst (MachineHost & machine, MachineStateError & outError);
+
+    //  The same for the hard disks and 3.5-inch disks.
+    static HRESULT  SaveImagesFirst (MachineHost & machine, MachineStateError & outError);
 
     //  An error from its label and detail.
     static MachineStateError  MakeError        (const char * label, const char * detail);
-    static MachineStateError  MakeUnsavedError (const std::string & path);
+    static MachineStateError  MakeUnsavedError (const std::string & path, MemoryOnly memory = MemoryOnly::No);
 
     //  A file name for a save of machineName taken at time.
     static std::wstring  MakeDefaultFileName (const std::wstring & machineName, const SYSTEMTIME & time);

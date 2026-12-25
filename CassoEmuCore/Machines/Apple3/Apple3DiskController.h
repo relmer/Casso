@@ -108,6 +108,10 @@ public:
 
     DriveActivity  GetDriveActivity (int drive) const;
 
+    //  Whether the guest is writing to drive 0 to 3. A disconnected drive is
+    //  never written.
+    bool           IsWriting        (int drive) const;
+
     //  The disk in drive 0 to 3, or null for an empty drive.
     DiskImage    * GetDisk          (int drive) const;
 

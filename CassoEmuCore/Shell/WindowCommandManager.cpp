@@ -8,6 +8,7 @@
 #include "Config/WindowPlacementProfile.h"
 #include "Devices/Tape/TapeImageLoader.h"
 #include "Shell/EmulatorShell.h"
+#include "Devices/Disk/DriveStatus.h"
 #include "Shell/ShellDebugger.h"
 #include "Shell/ClipboardManager.h"
 #include "Shell/DiskDriveCommands.h"
@@ -49,6 +50,7 @@
 #include "CassoExplorer/Model/KnownFolderStore.h"
 #include "CassoExplorer/Model/LaunchCommand.h"
 #include "Config/Win32FileSystem.h"
+#include "Core/LongPath.h"
 #include "Core/PathResolver.h"
 #include "Seams/Win32ProcessLauncher.h"
 #include "Ui/Chrome/TapeDeckWidget.h"
@@ -419,19 +421,33 @@ void WindowCommandManager::OnExternalDriveCommand (int id)
 
 
 
-    if (connected != m_shell.m_disks->IsExternalDriveConnected())
     {
-        m_shell.m_disks->SetExternalDriveConnected (connected);
-        fChanged = true;
-    }
+        // A machine switch rewrites the running config under the exclusive
+        // side of this lock, so the flag and the config change only under
+        // the shared side. While a switch has it, the command is posted again
+        // for the next pass of the message loop.
+        std::shared_lock<std::shared_mutex>  lifetime (m_shell.m_machine.GetLifetimeLock(), std::try_to_lock);
 
-    // A carded machine's answer lives in the card's second connector, so the
-    // RUNNING config has to move too -- ShouldShowExternalDrive reads the
-    // attached count from there for anything that is not a //c, and would
-    // otherwise keep reporting the old one however the flag above is set.
-    if (m_shell.m_machine.GetConfig().SetDiskIiPortAttached (1, connected))
-    {
-        fChanged = true;
+        if (!lifetime.owns_lock())
+        {
+            PostMessageW (m_shell.m_hwnd, WM_COMMAND, MAKEWPARAM (id, 0), 0);
+            return;
+        }
+
+        if (connected != m_shell.m_disks->IsExternalDriveConnected())
+        {
+            m_shell.m_disks->SetExternalDriveConnected (connected);
+            fChanged = true;
+        }
+
+        // A carded machine's answer is in the card's second connector, so the
+        // RUNNING config has to move too -- ShouldShowExternalDrive reads the
+        // attached count from there for anything that is not a //c, and would
+        // otherwise keep reporting the old one however the flag above is set.
+        if (m_shell.m_machine.GetConfig().SetDiskIiPortAttached (1, connected))
+        {
+            fChanged = true;
+        }
     }
 
     if (m_shell.m_machine.GetConfig().SetDiskPortAttached (connected))
@@ -445,6 +461,8 @@ void WindowCommandManager::OnExternalDriveCommand (int id)
     {
         return;
     }
+
+    m_shell.RefreshMachineChromeFacts();
 
     // A detached drive cannot still be holding a disk. Ejecting flushes it
     // through DiskImageStore, so pulling the drive does not quietly strand
@@ -551,8 +569,7 @@ bool WindowCommandManager::OnEditCommand (int id)
 //  GetMachineRestart
 //
 //  The toolbar's Reboot, Ctrl+Alt+R and the debugger's Reboot all send
-//  IDM_MACHINE_REBOOT here. Memory, cards and disks survive a reboot, so no
-//  power cycle warning appears for it.
+//  IDM_MACHINE_REBOOT here. Memory, cards and disks survive a reboot.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -604,24 +621,28 @@ bool WindowCommandManager::OnMachineCommand (int id)
         case IDM_MACHINE_REBOOT:
         COMMAND_CASE (IDM_MACHINE_POWERCYCLE)
         {
-            MachineRestart  restart = GetMachineRestart (id);
+            MachineRestart  restart  = GetMachineRestart (id);
+            bool            isPosted = false;
 
             if (restart == MachineRestart::Reset)
             {
-                m_shell.RequestReset();
+                isPosted = m_shell.RequestReset();
             }
             else if (restart == MachineRestart::Reboot)
             {
-                m_shell.PostCommand (static_cast<WORD> (id));
+                isPosted = m_shell.PostCommand (static_cast<WORD> (id));
             }
-            else if (!m_shell.TryPowerCycle())
+            else
             {
-                break;
+                m_shell.RequestPowerCycle();
+                isPosted = true;
             }
 
             //  A restart runs the machine: a paused CPU thread drains its
-            //  queue, so the restart is done before the machine resumes.
-            if (m_shell.m_cpuManager.IsPaused())
+            //  queue, so the restart is done before the machine resumes. After
+            //  a No to the question about discarding history there is no
+            //  restart, and a paused machine stays paused.
+            if (isPosted && m_shell.m_cpuManager.IsPaused())
             {
                 OnMachineCommand (IDM_MACHINE_PAUSE);
             }
@@ -638,6 +659,7 @@ bool WindowCommandManager::OnMachineCommand (int id)
             std::shared_lock<std::shared_mutex>  lifetime (m_shell.m_machine.GetLifetimeLock(), std::try_to_lock);
             bool                                 isUsed   = lifetime.owns_lock() && m_shell.m_machine.DoesResetKeyWorkAlone();
             bool                                 isReset  = isUsed && !m_shell.m_machine.DoesResetNeedControl();
+            bool                                 isPosted = false;
 
 
 
@@ -647,9 +669,9 @@ bool WindowCommandManager::OnMachineCommand (int id)
             }
 
             lifetime.unlock();
-            m_shell.PostCommand (static_cast<WORD> (id));
+            isPosted = m_shell.PostCommand (static_cast<WORD> (id));
 
-            if (isReset && m_shell.m_cpuManager.IsPaused())
+            if (isPosted && isReset && m_shell.m_cpuManager.IsPaused())
             {
                 OnMachineCommand (IDM_MACHINE_PAUSE);
             }
@@ -1498,7 +1520,8 @@ bool WindowCommandManager::OnDiskCommand (int id)
         case IDM_DISK_SALVAGE3:
         COMMAND_CASE (IDM_DISK_SALVAGE4)
         {
-            // Stays on the UI thread: the flow opens Dxui modals.
+            // The CPU thread, which has the disk, assesses it and posts the
+            // offer back; the dialogs open on the UI thread from there.
             if (target.IsDiskIi())
             {
                 m_shell.m_disks->RunSalvageFlow (6, drive);

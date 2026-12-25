@@ -76,8 +76,10 @@ public:
     //  position the media left the drive at. The media is on its file
     //  until CommitRetain, called after the attach that replaces it, moves
     //  its blocks to memory; UndoRetain puts it back, file and written
-    //  blocks included, after an attach that failed. SeatRetained swaps the retained media with
-    //  path into the drive; ReleaseRetained releases all of them.
+    //  blocks included, after an attach that failed. SeatRetained swaps the
+    //  retained media with path into the drive; ReleaseRetained releases all
+    //  of them. An image attached again after another one is retained once for
+    //  each time, and only the last of those reserves the path.
     //  PruneRetained releases each one that was in the drive only outside
     //  the history from `oldest` to `newest`: before the oldest keyframe, or
     //  after a cut that dropped the history it was in.
@@ -151,6 +153,7 @@ public:
     const WriteProtectInfo   & GetWriteProtect   () const { return m_protect; }
     bool                       HasPendingWrites  () const override;
     bool                       HasFlushFailed    () const override { return m_hasFlushFailed && HasPendingWrites(); }
+    uint64_t                   ComputeContentsId () override       { return m_history.version; }
     const std::string        & GetPath           () const { return m_path; }
     ImageIdentity              GetFileIdentity   () const;
     bool                       HasChangedOnHost  () override;
@@ -258,9 +261,29 @@ private:
     static void          NoteKeyframe     (WriteHistory & history, const IBlockSource::WrittenBlocks & written, uint64_t position);
     static void          PruneHistory     (WriteHistory & history, uint64_t oldest, uint64_t newest);
 
-    //  The write log of the media with `path`, in the drive or retained. Null
-    //  when no media has the path.
-    const BlockWriteLog *  FindLog (const std::string & path) const;
+    //  FindLog's index for the media in the drive.
+    static constexpr size_t   kInDrive = SIZE_MAX;
+
+    //  The write log with `version` of media with `path`, in the drive or
+    //  retained, and its index in m_retained. An image attached again after
+    //  another one has a log for each time. With the version in no log, the
+    //  log is that of the first media with the path, and null with no media.
+    const BlockWriteLog *  FindLog (const std::string & path, uint64_t version, size_t & outIndex) const;
+
+    //  Swaps the retained media at `index` into the drive.
+    void     SeatRetainedAt (size_t index);
+
+    //  Reserves a path for the media in the drive. Fails when another drive
+    //  has it. Retained media with the path has it no longer, only when it is in
+    //  memory with `isInMemoryOnly`.
+    bool     ReservePath    (const std::string & key, bool isInMemoryOnly);
+
+    //  The number of the media's file: that of the retained media the file was
+    //  on, when only Casso has written to it since, or a new one.
+    uint64_t  GetFileSeries (const std::string & key, const ImageIdentity & identity) const;
+
+    //  Whether the file at the media's path is as Casso last left it.
+    bool     IsFileCurrent  (const ImageIdentity & identity) const;
 
     //  The file the media is on is `file` from now on, written to match the
     //  media.
@@ -297,6 +320,10 @@ private:
     std::unique_ptr<IBlockSource>     m_source;
     std::string                       m_path;
     std::string                       m_pathKey;
+
+    //  The same for each media that was on one file with no change to it by
+    //  another program between them.
+    uint64_t                          m_fileSeries = 0;
     uint32_t                          m_blockCount = 0;
     WriteProtectInfo                  m_protect;
 
@@ -326,6 +353,7 @@ private:
         std::unique_ptr<IBlockSource>       source;
         std::string                         path;
         std::string                         pathKey;
+        uint64_t                            fileSeries   = 0;
         uint32_t                            blockCount   = 0;
         WriteProtectInfo                    protect;
         std::vector<std::string>            formerPaths;

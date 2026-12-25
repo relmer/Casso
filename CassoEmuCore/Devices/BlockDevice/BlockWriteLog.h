@@ -42,6 +42,7 @@ public:
     //  Drops everything: the log is `written` at `baseVersion`.
     void      Reset   (const WrittenBlocks & written, uint64_t baseVersion);
 
+    bool      HasVersion     (uint64_t version) const { return version >= m_baseVersion && version <= GetLastVersion(); }
     uint64_t  GetBaseVersion () const { return m_baseVersion; }
     uint64_t  GetLastVersion () const { return m_entries.empty() ? m_baseVersion : m_entries.back().version; }
     size_t    GetEntryCount  () const { return m_entries.size(); }

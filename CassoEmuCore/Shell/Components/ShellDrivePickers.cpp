@@ -6,6 +6,7 @@
 #include "CassoExplorer/Picker/StartupDiskPicker.h"
 #include "Core/TextEncoding.h"
 #include "Devices/BlockDevice/BlockDeviceCatalog.h"
+#include "Devices/Disk/DriveStatus.h"
 #include "Devices/Disk/Partitions/SiderDefaultImage.h"
 #include "Shell/ClipboardManager.h"
 #include "Seams/Win32DiskFileIo.h"
@@ -164,7 +165,7 @@ DrivePickers::Hooks ShellDrivePickers::MakeHooks()
             mounted[std::filesystem::path (u8).wstring()] = where;
         };
 
-        for (const DiskImageStore::MountedSource & source : m_shell.m_machine.GetDiskStore().GetMountedSourcePaths())
+        for (const DiskImageStore::MountedSource & source : m_shell.GetShownDriveStatus().GetMountedSources())
         {
             int  cardSlot = m_shell.m_machine.GetConfig().GetDiskIiSlot();
             int  slot     = (source.slot == DriveDropRule::kDiskIiSlot && cardSlot != 0) ? cardSlot : source.slot;

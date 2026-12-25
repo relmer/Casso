@@ -20,6 +20,7 @@ class MountDiagnosis;
 struct MachineConfig;
 struct MachineParts;
 struct RestoredImage;
+enum class RestoredImageFile;
 class Sony35Drive;
 struct TrackCopy;
 
@@ -169,6 +170,9 @@ public:
         int          drive      = 0;
         std::string  path;
         bool         isInMemory = false;
+
+        //  For a disk that FlushBeforeHistory couldn't save.
+        uint64_t     contentsId = 0;
     };
 
     //  Writes pending changes to the disks' files, before other disks or
@@ -201,8 +205,8 @@ public:
     //  that left its drive, when recording stops.
     void     StopImageHistory          ();
 
-    //  Before the machine goes back in history: writes each disk's pending
-    //  changes to its file, since a replay that fails can't make them again.
+    //  Before the machine goes back in history: writes each hard disk's and
+    //  3.5-inch disk's pending changes to its file, since a replay that fails can't make them again.
     void     FlushBeforeHistory        ();
 
     //  For a machine that isn't at live and can't be moved there: no disk's
@@ -212,14 +216,23 @@ public:
     //  file.
     bool     LeaveNewerFiles           ();
 
+    //  The machine goes on from a point in the past. Reports each disk with
+    //  writes after that point that FlushBeforeHistory couldn't save.
+    void     ReportWritesCut           ();
+
     //  The bytes the hard disks' write logs and the 3.5-inch disks that left
     //  their drives add to the history's budget.
     size_t   GetImageHistoryBytes      ();
 
     //  A hard disk whose image is in memory, because its file didn't reopen,
     //  saved to a new file at `path`, which the configuration then has.
-    //  Runs on the CPU thread.
-    HRESULT  SaveImageAs (bool isHardDisk, int slot, int drive, const std::string & path, std::wstring & outError);
+    //  Fails behind live, where the disk is older than its file. Runs on the
+    //  CPU thread.
+    HRESULT  SaveImageAs     (bool isHardDisk, int slot, int drive, const std::string & path, std::wstring & outError);
+
+    //  SaveImageAs for a machine that is closing, which can't go live. Behind
+    //  live it fails only for the disk's file.
+    HRESULT  SaveImageAtExit (bool isHardDisk, int slot, int drive, const std::string & path, std::wstring & outError);
 
     //  The Disk II controller for bays (`slot`, 0) and (`slot`, 1): the main
     //  one for slot 6, whichever slot its card is in, and a second card's for
@@ -300,11 +313,13 @@ private:
     //  since it was on a file.
     HRESULT  ChangeHardDisk (int slot, int drive, const std::string & path, bool isReload, std::wstring & outError);
 
-    void  ReturnFloppies35ToFiles ();
+    void      ReturnFloppies35ToFiles ();
+    void      ReportLostWrites        (RestoredImageFile file);
+    uint64_t  ComputeContentsId       (const UnsavedImage & disk);
+
     //  Reports a disk that was saved to a new file.
-    void  ReportFailedEject       (int slot, int drive, const std::string & path, bool isInMemory);
-    void  ReportLostWrites        ();
-    void  ReportMovedImage        (bool isHardDisk, int slot, int drive, const std::string & path, const std::string & newPath, ImageMoveReason reason, bool isInDrive);
+    void  ReportFailedEject (int slot, int drive, const std::string & path, bool isInMemory);
+    void  ReportMovedImage  (bool isHardDisk, int slot, int drive, const std::string & path, const std::string & newPath, ImageMoveReason reason, bool isInDrive);
 
     static void  MatchImage (const BlockDeviceMedia & media, PortConfig & ioPort);
 
@@ -319,7 +334,8 @@ private:
     HardDiskReturnListener              m_hardDiskReturnListener;
     ImageListener                       m_imageListener;
 
-    //  The disks with changes in no file when the machine last left live.
+    //  The hard disks and 3.5-inch disks with changes in no file when the
+    //  machine last left live.
     std::vector<UnsavedImage>           m_unsavedAtLive;
     std::shared_ptr<HostFileVersions>   m_floppy35Versions;
     std::vector<Disk2Roms>              m_disk2Roms;
