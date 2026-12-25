@@ -548,6 +548,32 @@ public:
     }
 
 
+    //  The same for a 3.5-inch disk, from a block image and from a WOZ file.
+    TEST_METHOD (A35InchDiskThatCannotBeSavedChangesNothing)
+    {
+        CheckUnsaved35InchDisk (std::vector<Byte> (Sony35TestDrive::kDiskBytes, Sony35TestDrive::kOldMark));
+    }
+
+
+    TEST_METHOD (AWozDiskThatCannotBeSavedChangesNothing)
+    {
+        CheckUnsaved35InchDisk (Woz35Builder::Build (std::vector<Byte> (Sony35TestDrive::kDiskBytes / 2, Sony35TestDrive::kOldMark)));
+    }
+
+
+    TEST_METHOD (AStateWithOtherRomsChangesNothing)
+    {
+        Rig                   rig;
+        MachineStateContents  contents = rig.BuildContents();
+
+
+
+        contents.romIdentity++;
+
+        AssertDeclined (rig, contents, "different ROM images");
+    }
+
+
     TEST_METHOD (AFloppyThatCannotBeSavedChangesNothing)
     {
         Rig                   rig;
@@ -1428,6 +1454,33 @@ private:
         AssertSucceeded (floppy->Flush(), L"Flush after the command");
         Assert::IsTrue  (rig.file == rig.written, L"the 5.25-inch disk's file after a flush");
         AssertLaterWritesInFiles (rig);
+    }
+
+
+    //  The 3.5-inch disk is in memory only, and its new file can't be written.
+    static void CheckUnsaved35InchDisk (const std::vector<Byte> & extraFile)
+    {
+        Rig                    rig      ({ MakeCard (kExtraSlot, kpszApple35CardDevice, kpszApple35DriveDevice, kExtraPath) }, extraFile);
+        MachineStateContents   contents = rig.BuildContents();
+        Sony35Drive          * floppy   = rig.shell->GetMachine().GetStorage().FindFloppy35 (kExtraSlot, 0);
+        MachineStateError      error;
+        HRESULT                hr       = S_OK;
+
+
+
+        Assert::IsNotNull (floppy);
+        AssertSucceeded   (floppy->MoveToMemory (rig.io), L"MoveToMemory");
+        rig.io.isFull = true;
+
+        rig.StepBehindASavedWrite();
+
+        hr = rig.Load (MakeFile (contents), error);
+        Assert::IsTrue   (FAILED (hr), L"the load is declined");
+        Assert::AreEqual (std::string ("disk not saved"), error.label);
+        Assert::IsTrue   (error.detail.contains ("Extra.img"), L"for the 3.5-inch disk");
+        Assert::IsTrue   (rig.io.files.at (kExtraPath) == extraFile, L"the 3.5-inch disk's file is not written");
+
+        AssertNothingChanged (rig);
     }
 
 
