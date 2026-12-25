@@ -1727,13 +1727,19 @@ void DiskImageStore::SetIoQueue (IDiskIoQueue * queue)
 //
 //  DiskImageStore::DrainIo
 //
+//  The machine calls this between instructions, so in a replay too. A replay
+//  runs what already happened, so nothing new happens during one.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 void DiskImageStore::DrainIo()
 {
     ASSERT_THREAD_OWNERSHIP (m_bays.GetOwnership());
 
-    m_hooks.ioQueue->DrainCompletions();
+    if (!m_bays.IsReplaying())
+    {
+        m_hooks.ioQueue->DrainCompletions();
+    }
 }
 
 

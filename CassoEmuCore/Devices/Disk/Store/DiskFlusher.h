@@ -14,6 +14,7 @@ class  BayFileAccess;
 class  BayQuestionPoster;
 class  ChangeInbox;
 class  DiskBayTable;
+class  DiskChangesInFlight;
 class  IBayRepoint;
 class  IFileWriteNotes;
 class  WriteEndQueue;
@@ -73,7 +74,8 @@ public:
                  BayQuestionPoster    & questions,
                  IBayRepoint          & repoint,
                  WriteEndQueue        & writeEnds,
-                 IFileWriteNotes      & writeNotes) :
+                 IFileWriteNotes      & writeNotes,
+                 DiskChangesInFlight  & changes) :
         m_bays       (bays),
         m_hooks      (hooks),
         m_files      (files),
@@ -81,7 +83,8 @@ public:
         m_questions  (questions),
         m_repoint    (repoint),
         m_writeEnds  (writeEnds),
-        m_writeNotes (writeNotes)
+        m_writeNotes (writeNotes),
+        m_changes    (changes)
     {
     }
 
@@ -126,10 +129,10 @@ public:
     HRESULT  FlushAllUnlessHeld   ();
     void     SaveAllUnlessHeld    ();
 
-    //  Reverse execution's calls. SaveBeforeHistory saves every unsaved disk
-    //  while the machine is live, and waits for those saves for at most
-    //  s_kLeaveLiveTimeoutMs. With no unsaved disk it does no file work and has
-    //  no wait. NoteBehindLive comes after it, once the machine has left live,
+    //  Reverse execution's calls. SaveBeforeHistory finishes the inserts in
+    //  progress, then saves every unsaved disk while the machine is live, and
+    //  waits for each of the two for at most s_kLeaveLiveTimeoutMs. With no
+    //  insert and no unsaved disk it does no file work and has no wait. NoteBehindLive comes after it, once the machine has left live,
     //  and lists the disks whose newest writes are in no file. ReturnToLive is
     //  for a machine that is live again, or has no history. A disk in that list
     //  that isn't back in its bay goes to a new file.
@@ -526,6 +529,7 @@ private:
     IBayRepoint                                   & m_repoint;
     WriteEndQueue                                 & m_writeEnds;
     IFileWriteNotes                               & m_writeNotes;
+    DiskChangesInFlight                           & m_changes;
 
     //  For each disk with a save in flight, the saves requested meanwhile.
     std::map<uint64_t, std::vector<SaveRequest>>    m_waiting;

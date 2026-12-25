@@ -15,6 +15,7 @@
 #include "Devices/Disk/Store/ChangeInbox.h"
 #include "Devices/Disk/Store/BayWatchRegistry.h"
 #include "Devices/Disk/Store/DiskBayTable.h"
+#include "Devices/Disk/Store/DiskChangesInFlight.h"
 #include "Devices/Disk/Store/DiskFlusher.h"
 #include "Devices/Disk/Store/DiskMounter.h"
 #include "Devices/Disk/Store/DiskSalvager.h"
@@ -236,7 +237,7 @@ public:
     void                        SetIoQueue                (IDiskIoQueue * queue);
 
     //  Applies the results of finished file I/O, on the thread with the
-    //  store's token.
+    //  store's token. During a replay they wait for the end of it.
     void                        DrainIo                   ();
 
     //  The queue the store's file work runs on, for a caller whose file work
@@ -305,11 +306,12 @@ private:
     ChangeInbox                 m_changeInbox;
     BayQuestionPoster           m_questions      { m_bays, m_hooks };
     WriteEndQueue               m_writeEnds      { m_bays, m_hooks };
-    DiskFlusher                 m_flusher        { m_bays, m_hooks, m_files, m_changeInbox, m_questions, *this, m_writeEnds, m_media };
+    DiskChangesInFlight         m_changes        { m_bays, m_hooks, m_writeEnds };
+    DiskFlusher                 m_flusher        { m_bays, m_hooks, m_files, m_changeInbox, m_questions, *this, m_writeEnds, m_media, m_changes };
     ExternalChangeActions       m_changeActions  { m_bays, m_hooks, m_files, m_flusher, m_questions, *this, *this, *this, m_writeEnds };
     ExternalChangeMonitor       m_changeMonitor  { m_bays, m_hooks, m_files, m_flusher, m_changeInbox, m_questions, m_changeActions, *this, m_writeEnds };
     BayWatchRegistry            m_watches        { m_bays, m_hooks, m_changeMonitor };
     RetainedMedia               m_media          { m_bays, m_watches, *this };
-    DiskMounter                 m_mounter        { m_bays, m_hooks, m_files, m_flusher, m_salvager, m_watches, m_media, m_changeMonitor, *this, *this, m_writeEnds, m_questions };
+    DiskMounter                 m_mounter        { m_bays, m_hooks, m_files, m_flusher, m_salvager, m_watches, m_media, m_changeMonitor, *this, *this, m_writeEnds, m_questions, m_changes };
     string                      m_emptyPath;
 };

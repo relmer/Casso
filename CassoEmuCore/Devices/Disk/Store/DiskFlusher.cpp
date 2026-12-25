@@ -12,6 +12,7 @@
 #include "Devices/Disk/Store/BayQuestionPoster.h"
 #include "Devices/Disk/Store/ChangeInbox.h"
 #include "Devices/Disk/Store/DiskBayTable.h"
+#include "Devices/Disk/Store/DiskChangesInFlight.h"
 #include "Devices/Disk/Store/DiskStoreHooks.h"
 #include "Devices/Disk/Store/DiskStoreInterfaces.h"
 #include "Devices/Disk/Store/DiskStoreMessages.h"
@@ -3449,6 +3450,10 @@ void DiskFlusher::SaveAllUnlessHeld()
 //  runs out the step goes ahead: the save in flight writes the bytes taken
 //  here, and one queued behind it is skipped.
 //
+//  AN INSERT IN PROGRESS ENDS FIRST, so it is a change to the machine at live. One
+//  that ended after the step would replace a disk from the past. An insert that
+//  takes longer than the wait is canceled.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 void DiskFlusher::SaveBeforeHistory()
@@ -3461,6 +3466,8 @@ void DiskFlusher::SaveBeforeHistory()
 
 
     ASSERT_THREAD_OWNERSHIP (m_bays.GetOwnership());
+
+    m_changes.FinishAll (s_kLeaveLiveTimeoutMs, MountFailure::BehindLive);
 
     m_livePosition = (m_hooks.position != nullptr) ? *m_hooks.position : 0;
 

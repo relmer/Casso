@@ -178,6 +178,11 @@ void DiskMounter::ReplaceBay (const shared_ptr<MountJob> & job, std::function<vo
 
         if (SUCCEEDED (hrSave))
         {
+            hrSave = CheckNotCanceled (*job);
+        }
+
+        if (SUCCEEDED (hrSave))
+        {
             NoteUnreportedCopy (*job);
             SwapInImage (m_bays.GetBay (job->slot, job->drive), std::move (*loaded), job->path, job->format);
         }
@@ -505,6 +510,35 @@ Error:
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  CheckNotCanceled
+//
+//  Declines a mount from a file when the machine went behind live or started a
+//  replay after the command, or when the mount was canceled. Ahead of the save of
+//  the disk in the drive, which would be a disk from the past, and again ahead of
+//  the swap.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT DiskMounter::CheckNotCanceled (MountJob & job)
+{
+    HRESULT       hr     = S_OK;
+    MountFailure  reason = (job.change != nullptr) ? m_changes.FindReason (*job.change) : MountFailure::None;
+
+
+
+    CBRFEx (reason == MountFailure::None, HRESULT_FROM_WIN32 (ERROR_INVALID_STATE),
+            job.diagnosis.failure = reason);
+
+Error:
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  Mount
 //
 //  Production mount path. ONE FILE, ONE DRIVE. Two bays on one file each have a
@@ -548,6 +582,7 @@ void DiskMounter::Mount (int slot, int drive, const string & path, MountDone don
     job->path       = m_files.GetFileOps().GetFullPath (path);
     job->isFromFile = true;
     job->done       = std::move (done);
+    job->change     = m_changes.Start();
 
     m_flusher.DeferCopyReports();
 
@@ -734,18 +769,23 @@ void DiskMounter::ReadMountFile (const shared_ptr<MountJob> & job)
     },
     [this, job]
     {
-        Entry  & entry     = m_bays.GetBay (job->slot, job->drive);
-        bool     isWritten = false;
+        Entry    & entry     = m_bays.GetBay (job->slot, job->drive);
+        bool       isWritten = false;
+        HRESULT    hrCancel  = CheckNotCanceled (*job);
 
 
 
-        if (job->isSameFile && entry.image != nullptr)
+        if (SUCCEEDED (hrCancel) && job->isSameFile && entry.image != nullptr)
         {
             entry.image->CommitPendingWrite();
             isWritten = entry.image->IsDirty();
         }
 
-        if (FAILED (job->result))
+        if (FAILED (hrCancel))
+        {
+            job->result = hrCancel;
+        }
+        else if (FAILED (job->result))
         {
             job->diagnosis.failure = MountFailure::FileUnreadable;
         }
@@ -818,6 +858,8 @@ void DiskMounter::FinishMountFromFile (const shared_ptr<MountJob> & job, HRESULT
 
 void DiskMounter::FinishMount (const shared_ptr<MountJob> & job, HRESULT hr)
 {
+    m_changes.End (job->change);
+
     if (DiskBayTable::IsValidBay (job->slot, job->drive))
     {
         m_bays.GetBay (job->slot, job->drive).sharedState.SetDiscardedFor (string());

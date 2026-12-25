@@ -676,6 +676,7 @@
     <ClCompile Include="EmuTests\SharedImageAnswerGridTests.cpp" />
     <ClCompile Include="EmuTests\DiskIoQueueStoreTests.cpp" />
     <ClCompile Include="EmuTests\DiskIoQueueTests.cpp" />
+    <ClCompile Include="EmuTests\DiskChangesInFlightTests.cpp" />
     <ClCompile Include="EmuTests\DiskStoreOverlapTests.cpp" />
     <ClCompile Include="EmuTests\DiskStoreMountTests.cpp" />
     <ClCompile Include="EmuTests\DiskStoreSalvageTests.cpp" />
