@@ -141,6 +141,9 @@ LiveReturnOutcome DeploySave::GetLastOutcome() const
 //  held and the token on the calling thread. When the hold does not take
 //  effect, the token is left alone and the failure is returned.
 //
+//  The save can open a file dialog, and the window can be closed under it. Stop
+//  then moves the token off this thread before the CPU thread goes on.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 HRESULT DeploySave::Flush (
@@ -155,7 +158,7 @@ HRESULT DeploySave::Flush (
 
     result = DeployFlushResult();
 
-    hr = cpu.HoldForDeploy (timeoutMs);
+    hr = cpu.HoldForDeploy (timeoutMs, [&store] { store.GetThreadOwnership().Release(); });
     CHR (hr);
 
     store.GetThreadOwnership().Claim();

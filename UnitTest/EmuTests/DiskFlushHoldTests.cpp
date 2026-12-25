@@ -1,5 +1,6 @@
 #include "Pch.h"
 
+#include "../EhmTestHelper.h"
 #include "HResultAssert.h"
 #include "Devices/Disk/DiskImageStore.h"
 #include "Machines/Apple2/Common/NibbleImageCodec.h"
@@ -645,6 +646,30 @@ public:
     }
 
 
+    //  The window is closed while the file dialog is open, so the CPU thread
+    //  ends inside the save. Its last work is on the disk store, for which it
+    //  needs the token.
+    TEST_METHOD (AWindowClosedInTheFileDialogGivesTheCpuThreadTheToken)
+    {
+        DeploySetup    setup;
+        DeploySaveRun  run;
+
+
+
+        setup.hrWrite  = HRESULT_FROM_WIN32 (ERROR_DISK_FULL);
+        setup.isClosed = true;
+
+        RunSaveAtLive (setup, run);
+
+        Assert::AreEqual (1, run.rescues,         L"the file dialog was opened");
+        Assert::AreEqual (std::wstring(), run.cpuFailures);
+        Assert::IsTrue   (run.hasTokenAtExit,     L"the CPU thread had the token as it ended");
+        AssertFailed     (run.hr,                 L"SaveAtLive");
+        Assert::IsFalse  (run.isStopped,          L"no CPU thread is stopped for an install");
+        Assert::IsTrue   (run.isDirty,            L"the writes are in memory for the save at exit");
+    }
+
+
 private:
 
     struct DeploySetup
@@ -652,19 +677,22 @@ private:
         HRESULT  hrWrite          = S_OK;     // for each write to a file other than the picked one
         bool     isPicked         = false;    // the file dialog returns s_kPickedPath
         bool     isUnserializable = false;    // the disk's format can't store its writes
+        bool     isClosed         = false;    // the CPU thread is stopped while the file dialog is open
     };
 
 
     struct DeploySaveRun
     {
-        HRESULT      hr          = S_OK;
-        size_t       writes      = 0;
-        std::string  lastWritten;
-        int          rescues     = 0;
-        bool         isStopped   = false;
-        bool         isDirty     = false;
-        bool         hasRunAgain = false;
-        bool         hasCpuToken = false;
+        HRESULT       hr             = S_OK;
+        size_t        writes         = 0;
+        std::string   lastWritten;
+        int           rescues        = 0;
+        bool          isStopped      = false;
+        bool          isDirty        = false;
+        bool          hasRunAgain    = false;
+        bool          hasCpuToken    = false;
+        bool          hasTokenAtExit = false;
+        std::wstring  cpuFailures;               // each assertion on the CPU thread
     };
 
 
@@ -692,6 +720,8 @@ private:
         int                   framesAtEnd = 0;
         HRESULT               hr          = S_OK;
 
+        std::unique_ptr<UnitTestHelpers::WorkerThreadEhmCapture>  capture;
+
 
 
         PrepareDirtyDisk (*store, files);
@@ -708,9 +738,17 @@ private:
             return (path == s_kPickedPath) ? S_OK : setup.hrWrite;
         });
 
-        store->SetRescueSink ([&run, &setup] (const std::string &, std::string & outPath)
+        store->SetRescueSink ([&] (const std::string &, std::string & outPath)
         {
             run.rescues++;
+
+            //  As EmulatorShell::StopCpuThreadAndSaveState.
+            if (setup.isClosed)
+            {
+                cpu.Stop();
+                ownership.Claim();
+            }
+
             outPath = setup.isPicked ? s_kPickedPath : "";
             return setup.isPicked;
         });
@@ -719,7 +757,11 @@ private:
 
         cpu.SetDeployHoldHooks ([&] { ownership.Release(); }, [&] { ownership.Claim(); });
 
-        hr = cpu.Start ([&] { ownership.Claim(); },
+        hr = cpu.Start ([&]
+                        {
+                            capture = std::make_unique<UnitTestHelpers::WorkerThreadEhmCapture>();
+                            ownership.Claim();
+                        },
                         [&] (const EmulatorCommand & cmd)
                         {
                             uint64_t  serial = 0;
@@ -734,7 +776,13 @@ private:
                             hasCpuToken = ownership.IsHeldByCurrentThread();
                             frames++;
                         },
-                        [&] { ownership.Release(); });
+                        [&]
+                        {
+                            run.hasTokenAtExit = ownership.IsHeldByCurrentThread();
+                            ownership.Release();
+                            run.cpuFailures = capture->TakeFailures();
+                            capture.reset();
+                        });
         AssertSucceeded (hr, L"Start");
 
         run.hr        = deploy.SaveAtLive (cpu, *store, s_kDeployWaitMs, result);
@@ -745,10 +793,15 @@ private:
         hasCpuToken = false;
 
         DeploySave::Resume (cpu, *store, result);
-        WaitFor ([&] { return frames.load() > framesAtEnd; });
+
+        if (!setup.isClosed)
+        {
+            WaitFor ([&] { return frames.load() > framesAtEnd; });
+        }
 
         cpu.Stop();
         ownership.Claim();
+        store->SetRescueSink (nullptr);
 
         run.hasRunAgain = frames.load() > framesAtEnd;
         run.hasCpuToken = hasCpuToken.load();
