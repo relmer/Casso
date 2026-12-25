@@ -43,7 +43,7 @@ void PaneMenuRows::AddBookmark (const LatestSnapshot & latest, IPaneCommands & c
 
 void PaneMenuRows::AddFindWriter (const LatestSnapshot & latest, IPaneCommands & commands, Word address, PaneMenuItems & items)
 {
-    items.push_back ({ std::format (L"Find writer of ${:04X}", address), [&latest, &commands, address] { commands.RunAction (SessionActions::GetFindWriter (address, latest.GetMode())); } });
+    items.push_back ({ std::format (L"Find what wrote ${:04X}", address), [&latest, &commands, address] { commands.RunAction (SessionActions::GetFindWriter (address, latest.GetMode())); } });
 }
 
 

@@ -175,8 +175,8 @@ namespace DebuggerTests
 
             Fill (rig);
 
-            Assert::AreEqual (std::string ("No instruction wrote $0400 back to the start of history."), rig.RunOk ("HISTORY FIND BACK WRITE $0400").text.at (0));
-            Assert::AreEqual (std::string ("No other instruction wrote $0300 up to the newest instruction."), rig.RunOk ("HISTORY FIND MAX 5 WRITE $0300").text.back());
+            Assert::AreEqual (std::string ("No instruction wrote $0400. Searched back to the start of history."), rig.RunOk ("HISTORY FIND BACK WRITE $0400").text.at (0));
+            Assert::AreEqual (std::string ("No other instruction wrote $0300. Searched up to the newest instruction."), rig.RunOk ("HISTORY FIND MAX 5 WRITE $0300").text.back());
         }
 
 

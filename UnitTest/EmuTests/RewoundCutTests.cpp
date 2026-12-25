@@ -101,7 +101,7 @@ public:
         files = GetNewFiles (rig);
         Assert::AreEqual ((size_t) 1, files.size());
         Assert::AreEqual ((size_t) 1, notices.size());
-        Assert::AreEqual (DiskStoreMessages::FormatCopySavedMessage (0, files.front()), notices.front());
+        Assert::AreEqual (DiskStoreMessages::FormatLaterChangesSaved (files.front()), notices.front());
     }
 
 

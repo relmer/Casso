@@ -266,7 +266,7 @@ namespace DebuggerMemoryMenuTests
 
             window.GetMemoryGroup().AddWindowMenuItems (*pane, at, items);
 
-            auto  row = std::ranges::find (items, std::format (L"Find writer of ${:04X}", *address), [] (const auto & item) { return item.first; });
+            auto  row = std::ranges::find (items, std::format (L"Find what wrote ${:04X}", *address), [] (const auto & item) { return item.first; });
 
             Assert::IsTrue (row != items.end());
             row->second();

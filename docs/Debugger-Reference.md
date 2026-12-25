@@ -2660,7 +2660,7 @@ HISTORY FIND FROM 1175751201 LIMIT 60 ROMIN
 
 `HISTORY FIND [BACK] WRITE address` finds the instructions that wrote an
 address, with any addressing mode. `BACK` finds the newest one, and the reply ends with the command for the write before it. The address can be
-a symbol, and the options can also follow it. "Find writer" in a memory
+a symbol, and the options can also follow it. "Find what wrote" in a memory
 window's menu and in the disassembly's runs the search with `BACK`, for the byte
 or for the address of the operand clicked; on an operand with an index it is for
 the line's address. The reply appears over the pane, or in the console with

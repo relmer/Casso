@@ -463,7 +463,7 @@ bool AppleWinRunParser::TryParseHistoryArguments (const AppleWinArguments & args
 
 bool AppleWinRunParser::TryParseWindowArguments (const AppleWinArguments & args, DebugCommand & command, NumberSyntax syntax, std::string & error)
 {
-    static constexpr const char * kUsage = "HISTORY takes ON, OFF, SAVE and a file name, MARK, FIND and text, AT and an index, LAST, or a cycle, with a count after the last three, in decimal.";
+    static constexpr const char * kUsage = "Use HISTORY with ON, OFF, MARK, SAVE file, FIND text, LAST [count], AT index [count], or cycle [count]. Numbers are decimal.";
     std::string                   first  = AppleWinText::ToUpper (args.tokens[0]);
     bool                          isLast = first == "LAST";
     size_t                        used   = (first == "AT") ? 1 : 0;

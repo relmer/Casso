@@ -526,7 +526,7 @@ namespace DebuggerCodeMenuTests
 
             view = &window.GetCodeGroup().GetView (0);
             Assert::IsTrue (view->AddMenuItems (view->GetList(), 2, items));
-            Run (items, L"Find writer of $0305");
+            Run (items, L"Find what wrote $0305");
             Assert::AreEqual (std::string ("HISTORY FIND BACK WRITE $0305"), host.commands.back());
 
             Assert::IsTrue  (PaneMenuRows::GetOperandAddress ("$3E")   == std::optional<Word> ((Word) 0x3E));

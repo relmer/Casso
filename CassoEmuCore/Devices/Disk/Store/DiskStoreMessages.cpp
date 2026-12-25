@@ -454,3 +454,18 @@ wstring DiskStoreMessages::FormatCopySavedMessage (int drive, const string & cop
     return ChangePrompt::DriveLabel (drive) + L"'s disk was also saved to "
          + ChangePrompt::GetFileName (copyPath) + L" in the same folder.";
 }
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DiskStoreMessages::FormatLaterChangesSaved
+//
+////////////////////////////////////////////////////////////////////////////////
+
+wstring DiskStoreMessages::FormatLaterChangesSaved (const string & copyPath)
+{
+    return format (L"The disk's later changes were saved to \"{}\" in the same folder.", ChangePrompt::GetFileName (copyPath));
+}

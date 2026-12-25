@@ -783,7 +783,7 @@ std::string TraceHandlers::GetNoneFoundText (const DebugCommand & command, size_
 {
     if (command.writeAddress.has_value())
     {
-        return std::format ("No {}instruction wrote ${:04X}", (found == 0) ? "" : "other ", *command.writeAddress);
+        return std::format ("No {}instruction wrote ${:04X}. Searched", (found == 0) ? "" : "other ", *command.writeAddress);
     }
 
     return (found == 0) ? "No matches" : "No more matches";
