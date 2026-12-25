@@ -37,6 +37,7 @@ public:
     //  A network card's choice of DHCP or an address, and the address box.
     DxuiRadioGroup  & GetAddressChoice () { return *m_addrChoice; }
     DxuiTextInput   & GetAddressBox    () { return *m_address; }
+    bool              IsAddressErrorShown () const { return m_addrError->IsVisible(); }
 
     //  In the radio group's order.
     enum class AddressChoice

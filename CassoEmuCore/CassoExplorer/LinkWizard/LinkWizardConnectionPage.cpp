@@ -39,6 +39,7 @@ LinkWizardConnectionPage::LinkWizardConnectionPage (std::wstring title, CassoLin
     m_addrChoice->SetOptions  ({ DxuiRadioOption { {}, kpszUseDhcp }, DxuiRadioOption { {}, kpszUseTyped } });
     m_addrChoice->SetOnChange ([this] (int index) { OnChoice (index); });
     m_address->SetOnChange    ([this] (const std::wstring & text) { OnAddress (text); });
+    m_address->SetOnFocusChanged ([this] (bool) { ShowAddress(); });
 
     choiceRow.control   = m_addrChoice;
     choiceRow.widthDip  = kChoiceWidthDip;
@@ -300,7 +301,9 @@ void LinkWizardConnectionPage::OnChoice (int index)
 //  LinkWizardConnectionPage::ShowAddress
 //
 //  A network card that doesn't use DHCP requires an address. With DHCP, the
-//  address box is disabled and its text isn't validated.
+//  address box is disabled and its text isn't validated. While the box has
+//  focus, an address that is only partly typed disables Next with no error
+//  displayed.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -308,6 +311,7 @@ void LinkWizardConnectionPage::ShowAddress()
 {
     const LinkWizardConnectionFields  & fields     = m_wizard.GetFields();
     bool                                isRequired = m_address->IsVisible() && !fields.UsesDhcp();
+    bool                                isPartial  = m_address->IsFocused() && CassoExplorerLinkChoices::IsPartialIpv4 (fields.address);
     std::wstring                        error;
 
 
@@ -319,7 +323,7 @@ void LinkWizardConnectionPage::ShowAddress()
 
     m_address->SetEnabled   (isRequired);
     m_addrError->SetText    (error);
-    m_addrError->SetVisible (!error.empty());
+    m_addrError->SetVisible (!error.empty() && !isPartial);
 
     SetNextEnabled (!isRequired || (error.empty() && !fields.address.empty()));
     Relayout();

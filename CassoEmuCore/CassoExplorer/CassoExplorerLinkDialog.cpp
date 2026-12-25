@@ -507,6 +507,55 @@ std::wstring CassoExplorerLinkChoices::ValidateAddressFor (LinkTransport transpo
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  CassoExplorerLinkChoices::IsPartialIpv4
+//
+//  Up to four numbers from 0 to 255, with a period between them. Only the
+//  last one can be empty.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool CassoExplorerLinkChoices::IsPartialIpv4 (const std::wstring & text)
+{
+    constexpr int  kMaxOctets = 4;
+    constexpr int  kMaxDigits = 3;
+    constexpr int  kMaxOctet  = 255;
+    int            octets     = 1;
+    int            digits     = 0;
+    int            value      = 0;
+    bool           isPartial  = true;
+
+
+
+    for (wchar_t ch : text)
+    {
+        if (ch == L'.')
+        {
+            isPartial = isPartial && digits > 0 && octets < kMaxOctets;
+            octets++;
+            digits = 0;
+            value  = 0;
+        }
+        else if (ch >= L'0' && ch <= L'9' && digits < kMaxDigits)
+        {
+            digits++;
+            value     = value * 10 + (ch - L'0');
+            isPartial = isPartial && value <= kMaxOctet;
+        }
+        else
+        {
+            isPartial = false;
+        }
+    }
+
+    return isPartial;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  CassoExplorerLinkChoices::ValidateHostAndPort
 //
 ////////////////////////////////////////////////////////////////////////////////

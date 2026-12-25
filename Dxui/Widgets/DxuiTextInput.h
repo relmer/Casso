@@ -41,6 +41,7 @@ class DxuiTextInput : public IDxuiControl
 {
 public:
     using ChangeFn = std::function<void (const std::wstring &)>;
+    using FocusFn  = std::function<void (bool focused)>;
 
     DxuiTextInput() { m_focusable = true; }
     ~DxuiTextInput() override = default;
@@ -68,6 +69,9 @@ public:
     void  SetTheme      (const IDxuiTheme * theme)    { m_theme = theme; }
     void  SetOnChange   (ChangeFn fn)                 { m_change = std::move (fn); }
     void  SetHwnd       (HWND hwnd)                   { m_hwnd = hwnd; }
+
+    //  Called after the focus manager moves focus to or from the field.
+    void  SetOnFocusChanged (FocusFn fn) { m_onFocusChanged = std::move (fn); }
 
     // Non-owning measurement hook (DxuiWindow::GetTextRenderer()). With it,
     // clicks place the caret under the cursor and dragging selects;
@@ -176,7 +180,7 @@ public:
     bool                OnKey             (const DxuiKeyEvent   & ev) override;
     bool                QueryCommand      (DxuiStandardCommand command, bool & outEnabled) const override;
     bool                InvokeCommand     (DxuiStandardCommand command) override;
-    void                OnFocusChanged    (bool focused) override { SetFocused (focused); }
+    void                OnFocusChanged    (bool focused) override { SetFocused (focused); if (m_onFocusChanged) { m_onFocusChanged (focused); } }
     LPCWSTR             GetCursorForPoint (POINT clientPx) const override;
     std::wstring        GetAccessibleName () const override { return m_text; }
     DxuiAccessibleRole  GetAccessibleRole () const override { return DxuiAccessibleRole::TextInput; }
@@ -291,6 +295,7 @@ private:
     HWND                      m_hwnd              = nullptr;
     IDxuiTextRenderer       * m_renderer          = nullptr;   // non-owning
     ChangeFn                  m_change;
+    FocusFn                   m_onFocusChanged;
     wchar_t                   m_groupSeparator    = 0;
     size_t                    m_groupSize         = 0;
     size_t                    m_groupMax          = 0;

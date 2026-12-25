@@ -47,6 +47,21 @@ public:
 
 
 
+    TEST_METHOD (PartialIpv4_IsTheBeginningOfAnAddress)
+    {
+        for (const wchar_t * text : { L"", L"1", L"192", L"192.", L"192.1", L"192.168.1.", L"192.168.1.5", L"255.255.255.255" })
+        {
+            Assert::IsTrue (CassoExplorerLinkChoices::IsPartialIpv4 (text), text);
+        }
+
+        for (const wchar_t * text : { L".", L"192..1", L"256", L"1921", L"192.168.1.999", L"192.168.1.5.", L"a", L"192.168.1.5:x", L" 192" })
+        {
+            Assert::IsFalse (CassoExplorerLinkChoices::IsPartialIpv4 (text), text);
+        }
+    }
+
+
+
     TEST_METHOD (Address_SplitsAtTheLastColon_AndJoinsBack)
     {
         std::wstring  host;

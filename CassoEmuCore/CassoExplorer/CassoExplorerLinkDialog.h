@@ -131,6 +131,10 @@ public:
     static std::wstring  ValidateAddress    (const std::wstring & address);
     static std::wstring  ValidateAddressFor (LinkTransport transport, const std::wstring & text);
 
+    //  Whether more typing at the end of the text could make it an IPv4
+    //  address, as with 192.1 or 192.168. but not 192..1 or 300.
+    static bool          IsPartialIpv4      (const std::wstring & text);
+
     //  Why the host and port boxes cannot be used, or empty when they can.
     //  A host with an empty port is valid, with the default port.
     static std::wstring  ValidateHostAndPort (LinkTransport transport, const std::wstring & host, const std::wstring & port);

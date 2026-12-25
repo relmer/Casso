@@ -820,6 +820,41 @@ public:
     }
 
 
+    TEST_METHOD (ConnectionPage_PartialAddress_HasNoErrorUntilFocusLeaves)
+    {
+        FakeLinkWizardHost          host;
+        TestWizard                  wizard (host, MakeUthernet2Checklist());
+        LinkWizardConnectionPage  * page = GoToConnection (wizard);
+        DxuiTextInput             & box  = page->GetAddressBox();
+        DxuiFocusManager            focus;
+
+        PressArrow (page->GetAddressChoice(), VK_DOWN);
+        focus.Attach     (page);
+        focus.SetFocused (&box);
+
+        TypeAddress (box, L"192.1");
+        Assert::IsFalse (page->IsAddressErrorShown(), L"partly typed");
+        Assert::IsFalse (wizard.IsNextEnabled());
+
+        focus.SetFocused (&page->GetAddressChoice());
+        Assert::IsTrue  (page->IsAddressErrorShown(), L"partly typed, and focus left");
+        Assert::IsFalse (wizard.IsNextEnabled());
+
+        focus.SetFocused (&box);
+        Assert::IsFalse (page->IsAddressErrorShown(), L"back in the box");
+
+        TypeAddress (box, L"192..1");
+        Assert::IsTrue  (page->IsAddressErrorShown(), L"can't become an address");
+
+        TypeAddress (box, L"192.168.1.50");
+        Assert::IsFalse (page->IsAddressErrorShown());
+        Assert::IsTrue  (wizard.IsNextEnabled());
+
+        focus.SetFocused (nullptr);
+        Assert::IsFalse (page->IsAddressErrorShown());
+    }
+
+
     TEST_METHOD (ConnectionPage_Uthernet2_DhcpIgnoresTheTextInTheBox)
     {
         FakeLinkWizardHost          host;
