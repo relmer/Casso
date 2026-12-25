@@ -961,17 +961,39 @@ public:
 
 
 
-    TEST_METHOD (AnOpenQuestion_IsNotBypassed)
+    TEST_METHOD (AnOpenQuestion_IsNotBypassedByAnotherDisk)
     {
         DiskLossBench::RunRows (
         {
             { L"insert another disk",        kDsk, { ChangeFile, Settle, InsertOther },                    kOther,   1 },
             { L"write, insert another disk", kDsk, { ChangeFile, Settle, Write, InsertOther },             kOther,   1 },
             { L"insert, and copies fail",    kDsk, { ChangeFile, Settle, CopiesFail, Write, InsertOther }, kGuest,   1 },
+        });
+    }
+
+
+
+
+
+    TEST_METHOD (AnOpenQuestion_IsNotBypassedByAReset)
+    {
+        DiskLossBench::RunRows (
+        {
             { L"reset",                      kDsk, { ChangeFile, Settle, Write, Reset },                   kGuest,   1 },
             { L"reset, insert",              kDsk, { ChangeFile, Settle, Reset, Insert },                  kOutside, 1 },
             { L"reset, keep",                kDsk, { ChangeFile, Settle, Write, Reset, Keep },             kGuest,   1 },
             { L"reset, file gone, save as",  kDsk, { DeleteFile, Settle, Write, Reset, SaveAs },           kGuest,   1 },
+        });
+    }
+
+
+
+
+
+    TEST_METHOD (AnOpenQuestion_IsNotBypassedByAPowerCycleOrAnEject)
+    {
+        DiskLossBench::RunRows (
+        {
             { L"power cycle, keep",          kDsk, { ChangeFile, Settle, Write, PowerCycle, Keep },        kGuest,   1 },
             { L"eject",                      kDsk, { ChangeFile, Settle, Write, Eject },                   kEmpty,   1 },
         });

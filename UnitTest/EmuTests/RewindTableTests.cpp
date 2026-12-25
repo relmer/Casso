@@ -197,14 +197,36 @@ public:
 
 
     //  Another program changes the file ahead of the step back.
-    TEST_METHOD (AChangeBeforeGoingBack_LosesNeitherVersion)
+    TEST_METHOD (AChangeBeforeGoingBack_WithNoQuestion_LosesNeitherVersion)
     {
         DiskLossBench::RunRows (
         {
             { L"change, back, live",           kDsk, { SetPoint, Write, ChangeFile, GoBack, GoLive, MotorStop },                              kGuest,   0 },
             { L"change, back, go on",          kDsk, { SetPoint, Write, ChangeFile, GoBack, GoOn, Write, MotorStop },                         kGuest,   0 },
+        });
+    }
+
+
+
+
+
+    TEST_METHOD (AChangeBeforeGoingBack_AnsweredAtLive_LosesNeitherVersion)
+    {
+        DiskLossBench::RunRows (
+        {
             { L"question, back, live, insert", kDsk, { Write, MotorStop, SetPoint, Write, ChangeFile, Settle, GoBack, GoLive, Insert },       kOutside, 1 },
             { L"question, back, live, keep",   kDsk, { Write, MotorStop, SetPoint, Write, ChangeFile, Settle, GoBack, GoLive, Keep },         kGuest,   1 },
+        });
+    }
+
+
+
+
+
+    TEST_METHOD (AChangeBeforeGoingBack_AnsweredBehindLive_LosesNeitherVersion)
+    {
+        DiskLossBench::RunRows (
+        {
             { L"question, back, insert, live", kDsk, { Write, MotorStop, SetPoint, Write, ChangeFile, Settle, GoBack, Insert, GoLive, Tick }, kOutside, 1 },
             { L"question, back, keep, live",   kDsk, { Write, MotorStop, SetPoint, Write, ChangeFile, Settle, GoBack, Keep, GoLive, Tick },   kGuest,   1 },
         });
@@ -214,12 +236,23 @@ public:
 
 
 
-    TEST_METHOD (AnAnswerAfterGoingBack_LosesNeitherVersion)
+    TEST_METHOD (AnAnswerAfterGoingBack_AndGoingOn_LosesNeitherVersion)
     {
         DiskLossBench::RunRows (
         {
             { L"question, back, go on, insert", kDsk, { Write, MotorStop, SetPoint, Write, ChangeFile, Settle, GoBack, GoOn, Insert },          kOutside, 1 },
             { L"question, back, go on, keep",   kDsk, { Write, MotorStop, SetPoint, Write, ChangeFile, Settle, GoBack, GoOn, Keep, MotorStop }, kGuest,   1 },
+        });
+    }
+
+
+
+
+
+    TEST_METHOD (AnAnswerAfterGoingBack_AtAnEjectOrACut_LosesNeitherVersion)
+    {
+        DiskLossBench::RunRows (
+        {
             { L"question, back, eject",         kDsk, { Write, MotorStop, SetPoint, Write, ChangeFile, Settle, GoBack, Eject },                 kEmpty,   1 },
             { L"question, back, cut, keep",     kDsk, { Write, MotorStop, SetPoint, Write, ChangeFile, Settle, GoBack, CutHistory, Keep },      kGuest,   1 },
         });
