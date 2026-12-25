@@ -54,6 +54,7 @@ public:
     IMachineControl         & GetMachineControl       () override;
 
     bool                    IsBehindLive        () const override;
+    HRESULT                 DiscardHistory      () override;
     void                    Reset               (bool isPowerCycle) override;
     void                    InsertDisk          (int drive, const std::wstring & path) override;
     void                    EjectDisk           (int drive) override;

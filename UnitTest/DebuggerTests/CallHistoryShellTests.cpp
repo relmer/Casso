@@ -642,10 +642,8 @@ namespace CallHistoryShellTests
             reply = rig.debugger->GetSession().ExecuteLine ("RESET", CommandMode::AppleWin);
             rig.debugger->GetSession().FormatReply (reply);
             Assert::AreEqual<size_t> (2, reply.text.size());
-            Assert::AreEqual (std::string ("History after this point was discarded."), reply.text[1]);
-
-            rig.Dispatch    (IDM_MACHINE_RESET, std::string());
-            Assert::IsFalse (history.IsBehindLive());
+            Assert::AreEqual (std::string ("The Wayback Machine discarded its history after this point."), reply.text[1]);
+            Assert::IsFalse  (history.IsBehindLive());
         }
 
 

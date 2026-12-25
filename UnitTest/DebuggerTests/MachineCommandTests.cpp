@@ -40,6 +40,7 @@ namespace DebuggerTests
     {
     public:
         bool     IsBehindLive   () const override                                    { return isBehindLive; }
+        HRESULT  DiscardHistory() override                                           { return discardResult; }
         void     Reset          (bool isPowerCycle) override                         { resets.push_back (isPowerCycle); }
         void     InsertDisk     (int drive, const std::wstring & path) override      { inserts.emplace_back (drive, path); }
         void     EjectDisk      (int drive) override                                 { ejects.push_back (drive); }
@@ -64,6 +65,7 @@ namespace DebuggerTests
         }
 
         bool                                       isBehindLive  = false;
+        HRESULT                                    discardResult = S_OK;
         std::vector<bool>                          resets;
         std::vector<std::pair<int, std::wstring>>  inserts;
         std::vector<int>                           ejects;
@@ -231,7 +233,7 @@ namespace DebuggerTests
         //  field for a client that reads the data.
         TEST_METHOD (AChangeBehindLiveRepliesThatHistoryIsDiscarded)
         {
-            static constexpr const char * kLine      = "History after this point was discarded.";
+            static constexpr const char * kLine      = "The Wayback Machine discarded its history after this point.";
             static constexpr const char * kCases[][2] =
             {
                 { "APPLEWIN",  "RESET"         },
@@ -266,6 +268,45 @@ namespace DebuggerTests
                     Assert::AreEqual<ptrdiff_t> (isBehindLive ? 1 : 0, std::ranges::count (reply.text, std::string (kLine)), about.c_str());
                     Assert::AreEqual (isBehindLive, json.find ("\"historyDiscarded\":true") != std::string::npos, about.c_str());
                 }
+            }
+        }
+
+
+
+        //  The change isn't made, and the reply has no history discarded.
+        TEST_METHOD (AChangeWhoseHistoryCannotBeDiscardedIsAnError)
+        {
+            static constexpr const char * kCases[][2] =
+            {
+                { "RESET",       "the reset wasn't made"   },
+                { "RESET POWER", "the change wasn't made"  },
+                { "DISK EJECT",  "the disk wasn't ejected" },
+            };
+
+
+
+            for (const auto & each : kCases)
+            {
+                Rig           rig;
+                Reply         reply;
+                std::string   json;
+                std::string   sentence = std::format ("The Wayback Machine couldn't discard its history, so {}. Choose Debug > Go live, then try again.", each[1]);
+                std::wstring  about    = TextEncoding::NarrowToWide (each[0]);
+
+
+
+                rig.control.isBehindLive  = true;
+                rig.control.discardResult = E_FAIL;
+
+                reply = rig.session.ExecuteLine (each[0], CommandMode::AppleWin);
+                rig.session.FormatReply (reply);
+                json  = ReplyJson::WriteReply (reply, 1);
+
+                Assert::AreEqual ((int) CommandStatus::Error, (int) reply.status, about.c_str());
+                Assert::AreEqual (sentence, reply.error.detail, about.c_str());
+                Assert::AreEqual<ptrdiff_t> (0, std::ranges::count (reply.text, std::string (MachineHandlers::kpszHistoryDiscarded)), about.c_str());
+                Assert::IsTrue   (json.find ("historyDiscarded") == std::string::npos, about.c_str());
+                Assert::IsTrue   (rig.control.resets.empty() && rig.control.ejects.empty(), about.c_str());
             }
         }
 

@@ -1012,7 +1012,8 @@ batch run replies that they are not available.
 
 In the past, a reset, an insert or an eject discards the history after that
 point with no question, and the reply has the line
-`History after this point was discarded.`
+`The Wayback Machine discarded its history after this point.` If the history
+can't be discarded, the reply is an error and the change isn't made.
 
 | Command | Effect |
 |---|---|

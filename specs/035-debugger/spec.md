@@ -4716,9 +4716,11 @@ either again.
   stay paused. After a Yes it runs.
 - **FR-482**: In the past, a reset, an insert or an eject from the console or a
   debug channel client discards the history after that point with no question,
-  and its reply MUST have the line `History after this point was discarded.` The
-  reply's JSON data MUST have `historyDiscarded` with the value `true`. Neither
-  is in the reply while the machine is live.
+  and its reply MUST have the line `The Wayback Machine discarded its history
+  after this point.` The reply's JSON data MUST have `historyDiscarded` with the
+  value `true`. Neither is in the reply while the machine is live. When the
+  history can't be cut, neither is in the reply, the change isn't made, and the
+  reply MUST be an error with the text of the notice of FR-479.
 
 ### Key Entities
 
