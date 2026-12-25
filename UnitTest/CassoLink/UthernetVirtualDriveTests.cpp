@@ -9,6 +9,7 @@
 #include "../NetworkTests/FakeHostNetwork.h"
 #include "InMemoryCassoLinkFolder.h"
 #include "MachineSocketStream.h"
+#include "CassoExplorer/Model/CassoLinkConnections.h"
 #include "CassoLink/CassoLinkHost.h"
 #include "CassoLink/CassoLinkProDosDisk.h"
 #include "CassoLink/LinkAnnouncement.h"
@@ -17,6 +18,7 @@
 #include "Core/TextEncoding.h"
 #include "Machines/Apple2/Common/NibbleFormat.h"
 #include "Machines/Apple2/Common/ProDosSkeleton.h"
+#include "Seams/IByteStreamFactory.h"
 
 using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 
@@ -162,6 +164,142 @@ public:
             return found;
         }
     };
+
+
+    //  Set by the session's thread when it is done with the machine.
+    struct Finish
+    {
+        std::mutex               lock;
+        std::condition_variable  changed;
+        bool                     isSet = false;
+
+        void  Set()
+        {
+            {
+                std::lock_guard<std::mutex>  guard (lock);
+
+                isSet = true;
+            }
+
+            changed.notify_all();
+        }
+
+        bool  Wait (std::chrono::seconds limit)
+        {
+            std::unique_lock<std::mutex>  guard (lock);
+
+
+
+            return changed.wait_for (guard, limit, [this] () { return isSet; });
+        }
+    };
+
+
+    //  The PC's end of the card's connection for a session's thread, which
+    //  also types the CAT once the installer is done, and stops the machine
+    //  once CAT's listing is on the screen or kStepCap cycles pass.
+    class CatStream : public MachineSocketStream
+    {
+    public:
+        CatStream (Rig & rig, std::shared_ptr<FakeSocketState> state, Finish & finished)
+            : MachineSocketStream (rig.machine, std::move (state)), m_rig (rig), m_finished (finished), m_start (rig.machine.GetCpu()->GetTotalCycles()) {}
+
+        uint64_t  GetTickMs () override { return GetMachineMs (m_rig.machine); }
+
+        HRESULT  Read (Byte * buffer, size_t capacity, DWORD timeoutMs, size_t & outRead) override
+        {
+            HRESULT  hr = S_OK;
+
+
+
+            outRead = 0;
+
+            if (m_isFinished)
+            {
+                std::this_thread::yield();
+            }
+            else
+            {
+                hr = MachineSocketStream::Read (buffer, capacity, timeoutMs, outRead);
+                CHR (hr);
+
+                Step();
+            }
+
+        Error:
+            return hr;
+        }
+
+    private:
+        void  Step()
+        {
+            bool  isAtPrompt = GuestSession::IsAtBarePrompt (m_rig.machine);
+            bool  isCapped   = m_rig.machine.GetCpu()->GetTotalCycles() - m_start >= 2 * kStepCap;
+
+
+
+            if (!m_isTyped && isAtPrompt && FindSlot (m_rig.machine) != 0)
+            {
+                KeystrokeInjector::InjectLine (m_rig.machine, std::format ("CAT ,S{},D1", FindSlot (m_rig.machine)));
+                m_isTyped = true;
+            }
+            else if (isCapped || (m_isTyped && isAtPrompt && IsOnScreen (m_rig.machine, "BLOCKS FREE")))
+            {
+                m_isFinished = true;
+                m_finished.Set();
+            }
+        }
+
+        Rig       & m_rig;
+        Finish    & m_finished;
+        uint64_t    m_start      = 0;
+        bool        m_isTyped    = false;
+        bool        m_isFinished = false;
+    };
+
+
+    //  Connects to the card at its address from DHCP.
+    class CardFactory : public IByteStreamFactory
+    {
+    public:
+        CardFactory (Rig & rig, Finish & finished) : m_rig (rig), m_finished (finished) {}
+
+        HRESULT   ListComPorts (std::vector<std::wstring> &) override                                               { return E_NOTIMPL; }
+        HRESULT   OpenComPort  (const std::wstring &, const ComSettings &, std::unique_ptr<IByteStream> &) override { return E_NOTIMPL; }
+        HRESULT   ListenTcp    (uint16_t, LinkTransport, std::unique_ptr<IByteStream> &) override                   { return E_NOTIMPL; }
+        uint64_t  GetTickMs    () override                                                                          { return GetMachineMs (m_rig.machine); }
+
+        void  WaitIdle (std::condition_variable_any &, std::unique_lock<std::mutex> &, std::stop_token, DWORD, const std::function<bool ()> &) override
+        {
+            std::this_thread::yield();
+        }
+
+        HRESULT  ConnectTcp (const std::string & host, uint16_t port, std::unique_ptr<IByteStream> & outStream) override
+        {
+            HRESULT                           hr          = S_OK;
+            std::shared_ptr<FakeSocketState>  listener    = m_rig.network.FindBound (HostSocketKind::Tcp, port);
+            bool                              isListening = host == kDhcpAddress && listener && listener->listening && !listener->destroyed;
+
+
+
+            CBREx (isListening, HRESULT_FROM_WIN32 (ERROR_CONNECTION_REFUSED));
+
+            outStream = std::make_unique<CatStream> (m_rig, m_rig.network.OfferConnection (listener, HostEndpoint { FakeHostNetwork::kLoopback, 50000 }), m_finished);
+
+        Error:
+            return hr;
+        }
+
+    private:
+        Rig     & m_rig;
+        Finish  & m_finished;
+    };
+
+
+    static uint64_t  GetMachineMs (TestMachine & machine)
+    {
+        return (uint64_t) ((double) machine.GetCpu()->GetTotalCycles() / CassoLinkHost::kCpuCyclesPerMs);
+    }
 
 
     //  ServeOne until `done` or `cycleCap` of the machine's cycles pass.
@@ -355,5 +493,47 @@ public:
 
 
         ServeASerialDiskOnAnUthernetII (rig, kOtherSlot);
+    }
+
+
+    //  A saved Uthernet II connection with no address and drive 1's image,
+    //  found by the installer's announcement, serves a CAT of the image. The
+    //  connection's thread runs the machine from its connect on.
+    TEST_METHOD (ASerialDisk_OnAnUthernetII_IsServedASavedSearchsImage)
+    {
+        static constexpr auto  kFinishLimit = std::chrono::seconds (60);
+
+        Rig                rig (LinkShimOptions(), kCardSlot, false);
+        Finish             finished;
+        CardFactory        factory (rig, finished);
+        CassoLinkSettings  search;
+        bool               isFinished = false;
+        uint64_t           start      = rig.machine.GetCpu()->GetTotalCycles();
+
+
+
+        search.transport            = LinkTransport::Uthernet;
+        search.name                 = CassoLinkSettings::MakeName (search);
+        search.virtualDrives.drive1 = TextEncoding::NarrowToWide (kDrive1);
+
+        while (rig.GetAnnouncements().empty() && rig.machine.GetCpu()->GetTotalCycles() - start < kListenCap)
+        {
+            rig.machine.RunCycles (MachineSocketStream::kStepCycles);
+        }
+
+        Assert::IsFalse (rig.GetAnnouncements().empty(), L"an announcement from the installer");
+
+        {
+            CassoLinkConnections  links (factory, rig.folder, rig.io);
+
+            links.SetLinks     ({ search });
+            links.SetAnnounced ({ rig.GetAnnouncements().front() });
+
+            isFinished = finished.Wait (kFinishLimit);
+        }
+
+        Assert::IsTrue (isFinished,                              L"The PC connects to the card");
+        Assert::IsTrue (IsOnScreen (rig.machine, "/ONE"),        L"Drive 1 is the search's image");
+        Assert::IsTrue (IsOnScreen (rig.machine, "BLOCKS FREE"), L"The listing is whole");
     }
 };
