@@ -88,6 +88,59 @@ public:
 
 
 
+    TEST_METHOD (AFluxWriteDuringTheSaveBeforeAnInsert_IsInTheFile)
+    {
+        DiskLossBench        bench (BenchDisk::Woz);
+        DeferredDiskIoQueue  queue;
+
+
+
+        bench.Do (HalfTrackWrite);
+        bench.rig.store.SetIoQueue (&queue);
+        bench.rig.store.Mount (kSlot, kDrive, DiskLossBench::kOtherPath, nullptr);
+
+        RunOneJob (queue, L"the read of the new disk");
+        Assert::AreEqual ((size_t) 1, queue.GetPostedCount(), L"the save of the old disk is posted");
+
+        bench.Do     (OpenFluxWrite);
+        queue.RunAll ();
+        bench.rig.store.SetIoQueue (nullptr);
+
+        Assert::AreEqual (std::string (DiskLossBench::kOtherPath), GetPath (bench));
+        AssertNoLoss     (bench);
+    }
+
+
+
+    //  The first write is during the check of the file, so the file is read,
+    //  and the second is during the read.
+    TEST_METHOD (AWriteWhileTheSameFileIsRead_IsInTheDrive)
+    {
+        DiskLossBench        bench (BenchDisk::Dsk);
+        DeferredDiskIoQueue  queue;
+        std::wstring         problem;
+
+
+
+        bench.rig.store.SetIoQueue (&queue);
+        bench.rig.store.Mount (kSlot, kDrive, bench.rig.imagePath, nullptr);
+        Assert::AreEqual ((size_t) 1, queue.GetPostedCount(), L"the check of the file is posted");
+
+        bench.Do     (Write);
+        RunOneJob    (queue, L"the check of the file");
+        Assert::AreEqual ((size_t) 1, queue.GetPostedCount(), L"the read is posted");
+
+        bench.Do     (Write);
+        queue.RunAll ();
+        bench.rig.store.SetIoQueue (nullptr);
+
+        problem = bench.FindDriveMismatch (BenchDrive::GuestDisk);
+        AssertNoLoss   (bench);
+        Assert::IsTrue (problem.empty(), problem.c_str());
+    }
+
+
+
 private:
 
     //  A file that isn't found until after the first check for it.

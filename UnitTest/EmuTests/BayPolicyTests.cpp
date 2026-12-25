@@ -469,6 +469,33 @@ public:
 
 
 
+    TEST_METHOD (AWriteDuringTheSaveBeforeAnInsert)
+    {
+        BaySituation  situation;
+
+
+
+        situation.event           = BayEvent::Insert;
+        situation.isWrittenInSave = true;
+        Check (L"nothing left to save", situation, Release);
+
+        situation.isDirty = true;
+        Check (L"written", situation, BayStep::Save);
+
+        situation.isSameFile = true;
+        Check (L"written, the same file", situation, BayStep::Save);
+
+        situation.isDiscarded = true;
+        Check (L"written, changes discarded", situation, Release);
+
+        situation.isDiscarded = false;
+        situation.save        = kFailed;
+        situation.canAsk      = false;
+        Check (L"written, save failed", situation, Fail);
+    }
+
+
+
     //  Only an insert of another disk can discard the changes, and only when a
     //  save was tried.
     TEST_METHOD (AnInsertOverADiskThatCannotBeSaved)

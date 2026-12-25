@@ -122,6 +122,8 @@ private:
                                           unique_ptr<DiskImage> & outImage, MountDiagnosis & outDiagnosis);
     void            SaveBeforeReplace    (const shared_ptr<MountJob> & job, std::function<void (HRESULT)> done);
     HRESULT         DecideReplace        (MountJob & job);
+    BaySituation    MakeReplace          (Entry & entry, const MountJob & job);
+    bool            IsWrittenInSave      (const MountJob & job, uint64_t imageId, const vector<uint64_t> & generations);
     static bool     IsDiscardedFor       (const Entry & entry, const string & path);
     HRESULT         CheckInNoOtherBay    (MountJob & job);
     void            ReplaceBay           (const shared_ptr<MountJob> & job, std::function<void (HRESULT)> done);

@@ -149,6 +149,9 @@ struct BaySituation
 
     //  The user discarded the disk's changes for the image being inserted.
     bool                  isDiscarded      = false;
+    //  For Insert, whether the guest wrote to the disk while the save before
+    //  the insert was in flight.
+    bool                  isWrittenInSave  = false;
 
     //  An eject of the disk is in progress.
     bool                  isEjectStarted   = false;
