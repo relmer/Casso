@@ -97,15 +97,17 @@ jobs:
       # building them took a sixth of each job. Build.ps1 builds them locally.
       #
       # The files of CassoEmuCore and UnitTest are compiled in groups, in under
-      # half the time (CassoGroupFiles, see Directory.Build.props). A file with
-      # a missing #include can compile in a group, so the Debug ARM64 job below
-      # compiles each file alone.
+      # half the time (CassoGroupFiles, see Directory.Build.props). The Release
+      # programs are the exception. Their links take longer with grouped files,
+      # by about the time the compile saves. The ARM64 jobs below also compile
+      # each file alone, to find a missing #include that a group would hide.
       - name: Build
         shell: pwsh
         run: |
           $programs  = 'Casso;CassoCli;CassoExplorer;CassoShellExtension;CassoStorageCardBroker'
           $targets   = '${{ matrix.projects }}' -replace 'programs', $programs -replace '\+', ';'
-          msbuild Casso.sln -m -t:"$targets" -p:Configuration=${{ matrix.configuration }} -p:Platform=${{ matrix.platform }} -p:CassoGroupFiles=true -p:PreBuildEventUseInBuild=false -p:PostBuildEventUseInBuild=false -p:PreferredToolArchitecture=x64
+          $isGrouped = '${{ matrix.configuration }}' -ne 'Release' -or '${{ matrix.projects }}' -notmatch 'programs'
+          msbuild Casso.sln -m -t:"$targets" -p:Configuration=${{ matrix.configuration }} -p:Platform=${{ matrix.platform }} -p:CassoGroupFiles=$isGrouped -p:PreBuildEventUseInBuild=false -p:PostBuildEventUseInBuild=false -p:PreferredToolArchitecture=x64
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       # The ROMs are Apple's and are not in the repository. The suite reads
@@ -301,10 +303,9 @@ jobs:
       # then six and a half for its link-time code generation. The x64 jobs
       # compile and run the same test code.
       #
-      # No code analysis, for the reason given at the analyze job. Debug
-      # compiles each file alone, to find a missing #include.
+      # No code analysis, for the reason given at the analyze job.
       - name: Build ARM64
-        run: msbuild Casso.sln -m -t:"Casso;CassoCli;CassoExplorer;CassoShellExtension;CassoStorageCardBroker" -p:Configuration=${{ matrix.configuration }} -p:Platform=ARM64 -p:CassoGroupFiles=${{ matrix.configuration == 'Release' }} -p:PreBuildEventUseInBuild=false -p:PostBuildEventUseInBuild=false -p:PreferredToolArchitecture=x64
+        run: msbuild Casso.sln -m -t:"Casso;CassoCli;CassoExplorer;CassoShellExtension;CassoStorageCardBroker" -p:Configuration=${{ matrix.configuration }} -p:Platform=ARM64 -p:PreBuildEventUseInBuild=false -p:PostBuildEventUseInBuild=false -p:PreferredToolArchitecture=x64
 
       # Hand the Release ARM64 binaries to the release job so it doesn't rebuild
       # them. Only on master pushes (the only place the release job runs).
