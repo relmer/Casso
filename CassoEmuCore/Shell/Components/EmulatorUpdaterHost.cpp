@@ -433,6 +433,9 @@ void EmulatorUpdaterHost::StopSharedCheckTimer()
 //  their files, so the update isn't installed. It isn't installed over a disk
 //  whose writes are in no file, either.
 //
+//  A disk inspector's edits are saved by a CPU thread command, and none runs
+//  during an install, so with unsaved edits the update isn't installed.
+//
 //  A search through history is one CPU thread command, and can take longer than
 //  the limit, so it is stopped first, as at exit.
 //
@@ -444,12 +447,16 @@ void EmulatorUpdaterHost::StopSharedCheckTimer()
 
 HRESULT EmulatorUpdaterHost::PrepareForDeploy (UpdateFailure & outFailure)
 {
-    HRESULT           hr    = S_OK;
-    DiskImageStore  & store = m_shell.m_machine.GetDiskStore();
+    HRESULT           hr       = S_OK;
+    DiskImageStore  & store    = m_shell.m_machine.GetDiskStore();
+    bool              hasEdits = m_shell.HasInspectorEdits();
 
 
 
-    outFailure = UpdateFailure::None;
+    outFailure   = UpdateFailure::None;
+    m_deploySave = DeployFlushResult();
+
+    CBRFEx (!hasEdits, HRESULT_FROM_WIN32 (ERROR_BUSY), outFailure = UpdateFailure::InspectorEdits);
 
     m_shell.m_debugger->GetHistory().StopForExit();
 

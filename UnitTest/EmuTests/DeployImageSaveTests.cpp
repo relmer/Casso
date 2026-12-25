@@ -96,11 +96,50 @@ public:
     }
 
 
+    //  A disk inspector window has edits that aren't saved when the install
+    //  starts, and the window is closed next. The Save answer posts a command
+    //  to the CPU thread, which doesn't run one during an install.
+    TEST_METHOD (AnUpdateWithUnsavedInspectorEditsIsDeclined)
+    {
+        DeployRig  deploy    (Drive::HardDisk);
+        bool       isRunning = false;
+
+
+
+        deploy.rig.shell->m_inspectorEditsFn = [] { return true; };
+        deploy.host.onPrepared               = [&deploy]
+        {
+            auto  deadline = std::chrono::steady_clock::now() + kServiceLimit;
+
+
+
+            deploy.rig.shell->GetCpuManager().PostCommand (IDM_DISK_INSPECTOR_SERVICE);
+
+            while (!deploy.isInspectorServed && std::chrono::steady_clock::now() < deadline)
+            {
+                std::this_thread::sleep_for (SlowSearch::kPoll);
+            }
+
+            deploy.wasServedInTime = deploy.isInspectorServed;
+        };
+
+        isRunning = deploy.RunUpdate();
+
+        Assert::IsTrue   (deploy.wasServedInTime,                   L"the save of the edits runs");
+        AssertFailed     (deploy.host.hrPrepare,                    L"PrepareForDeploy");
+        Assert::IsTrue   (deploy.host.failure == UpdateFailure::InspectorEdits, L"for the edits");
+        Assert::IsFalse  (deploy.host.isStopped,                    L"the CPU thread wasn't stopped");
+        Assert::AreEqual (1, deploy.host.notifications,             L"one failure on screen");
+        Assert::IsTrue   (isRunning,                                L"the machine runs, with the token on the CPU thread");
+    }
+
+
 private:
 
-    static constexpr std::chrono::seconds  kDeadline   { 5 };
-    static constexpr const char          * kPickedPath   = "C:\\Picked\\Picked.img";
-    static constexpr int                   kSearchFrames = 2;
+    static constexpr std::chrono::seconds       kDeadline     { 5 };
+    static constexpr std::chrono::milliseconds  kServiceLimit { 200 };
+    static constexpr const char               * kPickedPath   = "C:\\Picked\\Picked.img";
+    static constexpr int                        kSearchFrames = 2;
 
 
     //  A search that waits at an instruction until a stop is requested, for up
@@ -147,6 +186,7 @@ private:
         int                      resumes       = 0;
         int                      notifications = 0;
         bool                     isStopped     = false;
+        std::function<void()>    onPrepared;
         std::function<void()>    onResume;
 
 
@@ -159,6 +199,12 @@ private:
             hrPrepare = EmulatorUpdaterHost::PrepareForDeploy (outFailure);
             failure   = outFailure;
             isStopped = shell.GetCpuManager().IsHeldForDeploy();
+
+            if (onPrepared)
+            {
+                onPrepared();
+            }
+
             return hrPrepare;
         }
 
@@ -180,13 +226,15 @@ private:
     struct DeployRig
     {
         //  Ahead of the shell, whose destructor saves the disks too.
-        int                        picks           = 0;
-        bool                       isRoomAtPick    = false;
-        int                        dialogs         = 0;
-        bool                       isStopRequested = false;     // of the history, after the update ends
+        int                        picks             = 0;
+        bool                       isRoomAtPick      = false;
+        int                        dialogs           = 0;
+        bool                       isStopRequested   = false;     // of the history, after the update ends
+        std::atomic<bool>          isInspectorServed = false;   // the CPU thread ran the inspector's command
+        bool                       wasServedInTime   = false;
         std::vector<std::wstring>  reports;
         Rig                        rig;
-        RecordingHost              host            { *rig.shell };
+        RecordingHost              host              { *rig.shell };
         std::function<void()>      onStarted;       // called with the CPU thread running, ahead of the update
 
 
@@ -240,7 +288,11 @@ private:
             machine.ReleaseDiskOwnership();
 
             hr = cpu.Start ([&machine] { machine.ClaimDiskOwnership(); },
-                            [this] (const EmulatorCommand & command) { rig.shell->DispatchCpuCommand (command); },
+                            [this] (const EmulatorCommand & command)
+                            {
+                                rig.shell->DispatchCpuCommand (command);
+                                isInspectorServed = isInspectorServed || command.id == IDM_DISK_INSPECTOR_SERVICE;
+                            },
                             [&]
                             {
                                 if (isResumed.exchange (false))

@@ -126,7 +126,7 @@ public:
     //  A declined install has the general text, and the update button is there again.
     TEST_METHOD (Text_DeclinedInstallHasTheGeneralText)
     {
-        for (UpdateFailure failure : { UpdateFailure::DiskNotSaved, UpdateFailure::MachineNotLive, UpdateFailure::MachineNotStopped })
+        for (UpdateFailure failure : { UpdateFailure::DiskNotSaved, UpdateFailure::MachineNotLive, UpdateFailure::MachineNotStopped, UpdateFailure::InspectorEdits })
         {
             Assert::AreEqual (UpdateDialogModel::DescribeFailure (UpdateFailure::InstallFailed), UpdateDialogModel::DescribeFailure (failure));
             Assert::IsTrue   (UpdateDialogModel::SelectAfterFailure (UpdateButtonSet::UpdateNow, failure) == UpdateButtonSet::UpdateNow);

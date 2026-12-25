@@ -673,6 +673,7 @@ std::wstring UpdateDialogModel::DescribeFailure (UpdateFailure failure)
         case UpdateFailure::DiskNotSaved:
         case UpdateFailure::MachineNotLive:
         case UpdateFailure::MachineNotStopped:
+        case UpdateFailure::InspectorEdits:
         case UpdateFailure::InstallFailed:
             text = L"The update could not be installed, and the previous version was kept.";
             break;
