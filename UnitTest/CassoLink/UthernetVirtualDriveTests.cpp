@@ -5,6 +5,7 @@
 #include "../EmuTests/GuestProgramRig.h"
 #include "../EmuTests/GuestSession.h"
 #include "../EmuTests/KeystrokeInjector.h"
+#include "../EmuTests/MachineLoan.h"
 #include "../EmuTests/TestMachine.h"
 #include "../NetworkTests/FakeHostNetwork.h"
 #include "InMemoryCassoLinkFolder.h"
@@ -284,6 +285,7 @@ public:
 
             CBREx (isListening, HRESULT_FROM_WIN32 (ERROR_CONNECTION_REFUSED));
 
+            MachineLoan::ClaimForThisThread (m_rig.machine);
             outStream = std::make_unique<CatStream> (m_rig, m_rig.network.OfferConnection (listener, HostEndpoint { FakeHostNetwork::kLoopback, 50000 }), m_finished);
 
         Error:
@@ -524,6 +526,7 @@ public:
         Assert::IsFalse (rig.GetAnnouncements().empty(), L"an announcement from the installer");
 
         {
+            MachineLoan           loan  (rig.machine);
             CassoLinkConnections  links (factory, rig.folder, rig.io);
 
             links.SetLinks     ({ search });

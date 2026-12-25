@@ -1,6 +1,7 @@
 #include "Pch.h"
 
 #include "../EhmTestHelper.h"
+#include "../EmuTests/MachineLoan.h"
 #include "CassoExplorer/Model/CassoLinkConnections.h"
 #include "CassoExplorer/Model/CassoLinkShimBuilder.h"
 #include "CassoExplorer/Model/LinkWizardRoutes.h"
@@ -231,6 +232,7 @@ public:
 
             CBREx (isApple, HRESULT_FROM_WIN32 (ERROR_HOST_UNREACHABLE));
 
+            MachineLoan::ClaimForThisThread (*m_rig.machine);
             outStream = std::make_unique<SteppedByteStream> (*m_rig.machine, m_rig.peer.GetPcEnd());
             m_rig.peer.Connect();
 
@@ -309,6 +311,7 @@ public:
         Assert::IsFalse (expected.entries.empty(), L"the fixture has files");
 
         {
+            MachineLoan           loan  (*rig.machine);
             CassoLinkConnections  links (factory, rig.folder, rig.io);
             auto                  until = std::chrono::steady_clock::now() + kListingLimit;
 

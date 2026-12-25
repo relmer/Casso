@@ -344,6 +344,10 @@ Entries before versioning was introduced use dates only.
   document those registers as readable and the read can fail on some cards.
 - Read the 140K CassoLink disk through a storage card's ProDOS driver, so
   that it can now boot from storage cards as well as 5.25-inch drives.
+- Remove "Capture raw" and "Read again" from the CassoLink jobs window when
+  another job starts after a failed read.
+- Accept a full or relative path, and more than 64 characters, in the "File
+  name" box when saving an image.
 
 #### CassoCli
 

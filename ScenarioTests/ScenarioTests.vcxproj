@@ -319,7 +319,7 @@
     <ClInclude Include="EmulatorLink.h" />
     <ClInclude Include="SiderCommandLog.h" />
     <ClInclude Include="PacedRun.h" />
-    <ClInclude Include="MachineLoan.h" />
+    <ClInclude Include="..\UnitTest\EmuTests\MachineLoan.h" />
     <ClInclude Include="MachineTime.h" />
     <ClInclude Include="GuestWait.h" />
     <ClInclude Include="ParallelRun.h" />
