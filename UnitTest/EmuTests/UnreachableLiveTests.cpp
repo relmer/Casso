@@ -227,7 +227,7 @@ public:
 
 
 
-        Assert::AreEqual (std::wstring (L"Part of the history couldn't be replayed, and \"Game.dsk\" has later changes than the disk in the drive. The disk in the drive was saved as \"Game copy.dsk\" in the same folder, and no changes were made to \"Game.dsk\"."),
+        Assert::AreEqual (std::wstring (L"The Wayback Machine couldn't replay part of its history, and \"Game.dsk\" has later changes than the disk in the drive. The disk in the drive was saved as \"Game copy.dsk\" in the same folder, and no changes were made to \"Game.dsk\"."),
                           ChangePrompt::FormatNewerFile ("C:\\Disks\\Game.dsk", "C:\\Disks\\Game copy.dsk"));
 
         Assert::IsTrue   (prompt.message.starts_with (ChangePrompt::FormatNewerFile ("C:\\Disks\\Game.dsk", "C:\\Disks\\Game copy.dsk")));

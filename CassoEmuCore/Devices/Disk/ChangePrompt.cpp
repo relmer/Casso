@@ -599,7 +599,7 @@ ChangePrompt ChangePrompt::ComposeNewerFileReport (const std::string & imagePath
 std::wstring ChangePrompt::FormatNewerFile (const std::string & path, const std::string & copyPath, bool isHistoryCut)
 {
     std::wstring  file  = GetFileName (path);
-    std::wstring  cause = isHistoryCut ? L"Part of the history couldn't be replayed, and " : L"";
+    std::wstring  cause = isHistoryCut ? L"The Wayback Machine couldn't replay part of its history, and " : L"";
 
 
 
