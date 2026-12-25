@@ -1,9 +1,14 @@
 #include "Pch.h"
 
 #include "../EhmTestHelper.h"
+#include "CassoExplorer/Model/CassoLinkConnections.h"
+#include "CassoExplorer/Model/CassoLinkShimBuilder.h"
+#include "CassoExplorer/Model/LinkWizardRoutes.h"
 #include "CassoLink/LinkAnnouncement.h"
 #include "CassoLink/LinkProgram.h"
 #include "Core/TextEncoding.h"
+#include "Machines/Apple2/Common/Dos33Volume.h"
+#include "Seams/IByteStreamFactory.h"
 #include "BlockLinkRig.h"
 #include "CassoLinkNetworkRig.h"
 #include "FakeNetworkCards.h"
@@ -22,7 +27,8 @@ using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 //  LANceGS's LAN91C96 in slot 3, on a fake network. The universal disk's
 //  first stage finds the card, and the network shim sets it up, with an
 //  address from DHCP or the header's, and broadcasts its announcement. The
-//  program then reads a disk or a hard disk's blocks over it.
+//  program then reads a disk or a hard disk's blocks over it. Casso
+//  Explorer's wizard connects to it with no address typed.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -33,7 +39,9 @@ public:
     using Rig  = CassoLinkNetworkRig;
     using Chip = CassoLinkNetworkRig::Chip;
 
-    static constexpr Byte  kTrack = 17;
+    static constexpr Byte          kTrack       = 17;
+    static constexpr const char *  kDhcpHost    = "10.0.0.2";
+    static constexpr const char *  kDhcpAddress = "10.0.0.2:6502";
 
 
 
@@ -129,6 +137,157 @@ public:
     TEST_METHOD (ALanceGs_TakesItsAddressFromDhcp)
     {
         TakesItsAddressFromDhcp (Chip::Lan91c96);
+    }
+
+
+
+    //  Opens the UDP line to the rig's Apple at its address from DHCP. The
+    //  machine runs in the line's reads, on the session's thread.
+    class UdpFactory : public IByteStreamFactory
+    {
+    public:
+        explicit UdpFactory (Rig & rig) : m_rig (rig) {}
+
+        HRESULT   ListComPorts (std::vector<std::wstring> &) override                                               { return E_NOTIMPL; }
+        HRESULT   OpenComPort  (const std::wstring &, const ComSettings &, std::unique_ptr<IByteStream> &) override { return E_NOTIMPL; }
+        HRESULT   ListenTcp    (uint16_t, LinkTransport, std::unique_ptr<IByteStream> &) override                   { return E_NOTIMPL; }
+        HRESULT   ConnectTcp   (const std::string &, uint16_t, std::unique_ptr<IByteStream> &) override             { return E_NOTIMPL; }
+        uint64_t  GetTickMs    () override                                                                          { return (uint64_t) ((double) m_rig.machine->GetCpu()->GetTotalCycles() / CassoLinkHost::kCpuCyclesPerMs); }
+
+        void  WaitIdle (std::condition_variable_any &, std::unique_lock<std::mutex> &, std::stop_token, DWORD, const std::function<bool ()> &) override
+        {
+            std::this_thread::yield();
+        }
+
+        HRESULT  OpenUdp (const std::string & host, uint16_t port, std::unique_ptr<IByteStream> & outStream) override
+        {
+            HRESULT  hr      = S_OK;
+            bool     isApple = host == kDhcpHost && port == LinkNetworkConfig().port;
+
+
+
+            CBREx (isApple, HRESULT_FROM_WIN32 (ERROR_HOST_UNREACHABLE));
+
+            outStream = std::make_unique<SteppedByteStream> (*m_rig.machine, m_rig.peer.GetPcEnd());
+            m_rig.peer.Connect();
+
+        Error:
+            return hr;
+        }
+
+    private:
+        Rig  & m_rig;
+    };
+
+
+
+    //  The settings of the connection called `name`, or defaults for none.
+    static CassoLinkSettings  FindSettings (const CassoLinkConnections & links, const std::string & name)
+    {
+        CassoLinkSettings  found;
+
+
+
+        for (const CassoLinkSettings & settings : links.GetLinks())
+        {
+            if (settings.name == name)
+            {
+                found = settings;
+            }
+        }
+
+        return found;
+    }
+
+
+
+    //  The wizard's connection for the card with no address typed: its boot
+    //  disk gets an address by DHCP and broadcasts it, the wizard's search
+    //  becomes a UDP connection to that address, and drive 2's catalog is
+    //  read over it.
+    static void  ConnectsTheWizardWithNoAddress (Chip chip, const char * name)
+    {
+        static constexpr auto  kListingLimit = std::chrono::seconds (30);
+
+        LinkWizardChecklist         checklist;
+        LinkWizardConnectionFields  fields;
+        CassoLinkSettings           search;
+        CassoLinkSettings           connected;
+        LinkAnnouncement            announced;
+        VolumeListing               expected;
+        VolumeListing               listing;
+        VolumeKind                  kind      = VolumeKind::Unknown;
+        HRESULT                     result    = E_PENDING;
+        std::string                 message;
+        std::string                 screen;
+        bool                        isListed  = false;
+
+
+
+        checklist.hasUthernet = true;
+        search                = LinkWizardRoutes::MakeSettings (checklist, fields);
+
+        Assert::IsTrue (search.transport == LinkTransport::Udp, L"the wizard's connection is over UDP");
+        Assert::IsTrue (search.IsSearch(),                      L"and has no address");
+
+        Rig         rig (chip, CassoLinkShimBuilder::MakeShimOptions (L"CASSO", search));
+        UdpFactory  factory (rig);
+
+        rig.RunUntil ([&rig] () { return !rig.peer.GetAnnouncements().empty(); }, L"an announcement");
+        screen = rig.ScreenText();
+
+        Assert::IsTrue   (screen.find (std::format ("{}, SLOT 3, {}", name, kDhcpAddress)) != std::string::npos, TextEncoding::NarrowToWide (screen).c_str());
+        Assert::AreEqual (1, rig.peer.GetDhcpAcks(), L"the address is from DHCP");
+        Assert::IsTrue   (LinkAnnouncement::Parse (rig.peer.GetAnnouncements().front(), announced), L"the announcement parses");
+        Assert::IsTrue   (announced.udp, L"for UDP");
+        Assert::AreEqual (std::string (kDhcpAddress), announced.GetAddressText());
+
+        AssertSucceeded (Dos33Volume (rig.disk).Enumerate (expected));
+        Assert::IsFalse (expected.entries.empty(), L"the fixture has files");
+
+        {
+            CassoLinkConnections  links (factory, rig.folder, rig.io);
+            auto                  until = std::chrono::steady_clock::now() + kListingLimit;
+
+            links.SetWizardLink (&search);
+            Assert::IsFalse (links.IsStarted (search.name), L"no connection before the announcement");
+
+            links.SetAnnounced ({ announced });
+            connected = FindSettings (links, search.name);
+
+            Assert::IsTrue   (connected.transport == LinkTransport::Udp, L"the wizard's connection is over UDP");
+            Assert::AreEqual (std::string (kDhcpAddress), connected.address);
+            Assert::IsTrue   (links.IsStarted (search.name), L"and is started");
+
+            while (!isListed && std::chrono::steady_clock::now() < until)
+            {
+                isListed = links.TryGetListing (search.name, 2, std::string(), listing, kind, result, message);
+                std::this_thread::yield();
+            }
+        }
+
+        Assert::IsTrue   (isListed, L"drive 2's catalog arrives");
+        AssertSucceeded  (result, TextEncoding::NarrowToWide (message).c_str());
+        Assert::AreEqual (expected.entries.size(), listing.entries.size(), L"drive 2's files");
+
+        for (size_t i = 0; i < expected.entries.size(); i++)
+        {
+            Assert::AreEqual (expected.entries[i].name, listing.entries[i].name);
+        }
+    }
+
+
+
+    TEST_METHOD (TheWizardsUthernet_WithNoAddress_ConnectsAtItsAddressFromDhcp)
+    {
+        ConnectsTheWizardWithNoAddress (Chip::Cs8900a, "UTHERNET");
+    }
+
+
+
+    TEST_METHOD (TheWizardsLanceGs_WithNoAddress_ConnectsAtItsAddressFromDhcp)
+    {
+        ConnectsTheWizardWithNoAddress (Chip::Lan91c96, "LANCEGS");
     }
 
 
