@@ -3128,6 +3128,7 @@
     <None Include="CassoLink\Apple\Modules\ThirteenSector.s" />
     <None Include="CassoLink\Apple\Modules\Sider.s" />
     <None Include="CassoLink\Apple\VirtualDrive.s" />
+    <None Include="CassoLink\Apple\W5100Net.s" />
     <None Include="CassoLink\Apple\Modules\Capture.s" />
     <None Include="CassoLink\Apple\SosInterp.s" />
     <None Include="CassoLink\Apple\AppleSources.targets" />
