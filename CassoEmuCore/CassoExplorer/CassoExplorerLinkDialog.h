@@ -98,8 +98,11 @@ public:
     static int                        GetSoundIndex  (const std::vector<AudioDeviceChoice> & devices, const std::wstring & id);
 
     //  What the transport connects, for the line under the drop-down.
-    static const wchar_t  * GetNote               (LinkTransport transport);
-    static const wchar_t  * GetAddressPlaceholder (LinkTransport transport);
+    static const wchar_t  * GetNote (LinkTransport transport);
+
+    //  Whether the transport's address is a network card's, which is an IPv4
+    //  address and never a host name.
+    static bool  IsNetworkCard (LinkTransport transport) { return transport == LinkTransport::Uthernet || transport == LinkTransport::Udp; }
 
     //  An address split at its last colon into the host and the port, and
     //  the two joined again; empty when both are empty. An empty port is
@@ -123,17 +126,6 @@ public:
     static constexpr const wchar_t *  kHandshakeTip = L"Start with it off. Many null-modem cables do not connect RTS and CTS, or "
                                                       L"connect each end's to each other, and a //c's serial chip has CTS tied on. A "
                                                       L"cable without the lines stops every transfer while handshake is on.";
-
-    //  Why an address cannot be used, or empty when it can; an empty one has
-    //  no error displayed, though the connection cannot be added without
-    //  one. An address is a host, a colon and a port from 1 to 65535. A
-    //  network card's is an IPv4 address, and its port is optional.
-    static std::wstring  ValidateAddress    (const std::wstring & address);
-    static std::wstring  ValidateAddressFor (LinkTransport transport, const std::wstring & text);
-
-    //  Whether more typing at the end of the text could make it an IPv4
-    //  address, as with 192.1 or 192.168. but not 192..1 or 300.
-    static bool          IsPartialIpv4      (const std::wstring & text);
 
     //  Why the host and port boxes cannot be used, or empty when they can.
     //  A host with an empty port is valid, with the default port.
@@ -182,6 +174,7 @@ public:
         DxuiLabel       * portNote       = nullptr;
         DxuiLabel       * addressLabel   = nullptr;
         DxuiTextInput   * address        = nullptr;
+        DxuiIpv4Input   * cardAddress    = nullptr;
         DxuiLabel       * netPortLabel   = nullptr;
         DxuiTextInput   * netPort        = nullptr;
         DxuiFieldError  * addressError   = nullptr;
@@ -303,6 +296,9 @@ protected:
 private:
     CassoLinkSettings  MakeChosen        () const;
     void               Revalidate        ();
+    void               ShowErrors        ();
+    std::wstring       GetHost           () const;     // from the address box the chosen transport uses
+    std::wstring       ValidateAddress   () const;
     void               ShowTransportRows ();
     void               FitToContent      ();
     void               BrowseImage       (int drive, DxuiTextInput & field);
@@ -328,6 +324,7 @@ private:
     DxuiLabel                    m_portNote;
     DxuiLabel                    m_addressLabel;
     DxuiTextInput                m_address;
+    DxuiIpv4Input                m_cardAddress;
     DxuiLabel                    m_netPortLabel;
     DxuiTextInput                m_netPort;
     DxuiFieldError               m_addressError;

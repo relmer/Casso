@@ -807,16 +807,20 @@ public:
         Assert::IsTrue  (box.IsEnabled());
         Assert::IsFalse (wizard.IsNextEnabled(), L"an empty address");
 
-        TypeAddress (box, L"192.168.1.999");
-        Assert::IsFalse (wizard.IsNextEnabled(), L"a bad address");
+        TypeAddress (box, L"192.168.1");
+        Assert::IsFalse (wizard.IsNextEnabled(), L"part of an address");
 
         TypeAddress (box, L"192.168.1.50");
         Assert::IsTrue   (wizard.IsNextEnabled(), L"an address with no port");
         Assert::AreEqual ("192.168.1.50:6502", wizard.MakeSettings().address.c_str());
 
-        TypeAddress (box, kpszCardAddress);
+        TypeAddress (page->GetPortBox(), L"70000");
+        Assert::IsFalse (wizard.IsNextEnabled(), L"a bad port");
+        Assert::IsTrue  (page->IsAddressErrorShown());
+
+        TypeAddress (page->GetPortBox(), L"6600");
         Assert::IsTrue   (wizard.IsNextEnabled());
-        Assert::AreEqual ("192.168.1.50:6502", wizard.MakeSettings().address.c_str());
+        Assert::AreEqual ("192.168.1.50:6600", wizard.MakeSettings().address.c_str());
     }
 
 
@@ -843,9 +847,6 @@ public:
         focus.SetFocused (&box);
         Assert::IsFalse (page->IsAddressErrorShown(), L"back in the box");
 
-        TypeAddress (box, L"192..1");
-        Assert::IsTrue  (page->IsAddressErrorShown(), L"can't become an address");
-
         TypeAddress (box, L"192.168.1.50");
         Assert::IsFalse (page->IsAddressErrorShown());
         Assert::IsTrue  (wizard.IsNextEnabled());
@@ -863,13 +864,13 @@ public:
         DxuiTextInput             & box  = page->GetAddressBox();
 
         PressArrow  (page->GetAddressChoice(), VK_DOWN);
-        TypeAddress (box, L"bad address");
+        TypeAddress (box, L"192.1");
         Assert::IsFalse (wizard.IsNextEnabled());
 
         PressArrow (page->GetAddressChoice(), VK_UP);
         Assert::IsTrue   (wizard.IsNextEnabled());
         Assert::IsFalse  (box.IsEnabled());
-        Assert::AreEqual (L"bad address", box.GetText().c_str());
+        Assert::AreEqual (L"192.1..", box.GetText().c_str());
         Assert::IsTrue   (wizard.MakeSettings().address.empty());
     }
 
@@ -881,17 +882,20 @@ public:
         LinkWizardConnectionPage  * page = GoToConnection (wizard);
 
         PressArrow  (page->GetAddressChoice(), VK_DOWN);
-        TypeAddress (page->GetAddressBox(), kpszCardAddress);
+        page->GetAddressBox().PasteText (kpszCardAddress);
+        Assert::AreEqual (L"6502", page->GetPortBox().GetText().c_str(), L"the port of the pasted address");
         wizard.GoBack();
         wizard.GoNext();
         Assert::AreEqual (1, page->GetAddressChoice().GetSelected());
-        Assert::AreEqual (kpszCardAddress, page->GetAddressBox().GetText().c_str());
+        Assert::AreEqual (L"192.168.1.50", page->GetAddressBox().GetText().c_str());
+        Assert::AreEqual (L"6502", page->GetPortBox().GetText().c_str());
 
         PressArrow (page->GetAddressChoice(), VK_UP);
         wizard.GoBack();
         wizard.GoNext();
         Assert::AreEqual (0, page->GetAddressChoice().GetSelected(), L"DHCP, with an address in the box");
-        Assert::AreEqual (kpszCardAddress, page->GetAddressBox().GetText().c_str());
+        Assert::AreEqual (L"192.168.1.50", page->GetAddressBox().GetText().c_str());
+        Assert::AreEqual (L"6502", page->GetPortBox().GetText().c_str());
     }
 
 
@@ -910,8 +914,8 @@ public:
     }
 
 
-    //  Tab stops at the radio group, and at the address box only when it is
-    //  enabled.
+    //  Tab stops at the radio group, and at the address and port boxes only
+    //  when they are enabled.
     static void  CheckAddressTabOrder (const LinkWizardChecklist & checklist)
     {
         constexpr RECT              kPageRect = { 0, 0, 500, 400 };
@@ -930,9 +934,10 @@ public:
 
         PressArrow (choice, VK_DOWN);
         focus.Rebuild();
-        Assert::AreEqual ((size_t) 2, focus.GetTabOrderCount());
+        Assert::AreEqual ((size_t) 3, focus.GetTabOrderCount());
         Assert::IsTrue   (focus.GetTabOrderAt (0) == &choice);
         Assert::IsTrue   (focus.GetTabOrderAt (1) == &box);
+        Assert::IsTrue   (focus.GetTabOrderAt (2) == &page->GetPortBox());
 
         Assert::AreEqual (choice.GetOptions()[1].rect.top,   box.GetBounds().top, L"the box is on the second option's row");
         Assert::AreEqual (choice.GetOptions()[1].rect.right, box.GetBounds().left);
@@ -979,16 +984,20 @@ public:
         Assert::IsTrue  (box.IsEnabled());
         Assert::IsFalse (wizard.IsNextEnabled(), L"an empty address");
 
-        TypeAddress (box, L"192.168.1.999");
-        Assert::IsFalse (wizard.IsNextEnabled(), L"a bad address");
+        TypeAddress (box, L"192.168.1");
+        Assert::IsFalse (wizard.IsNextEnabled(), L"part of an address");
 
         TypeAddress (box, L"192.168.1.50");
         Assert::IsTrue   (wizard.IsNextEnabled(), L"an address with no port");
         Assert::AreEqual ("192.168.1.50:6502", wizard.MakeSettings().address.c_str());
 
-        TypeAddress (box, kpszCardAddress);
+        TypeAddress (page->GetPortBox(), L"70000");
+        Assert::IsFalse (wizard.IsNextEnabled(), L"a bad port");
+        Assert::IsTrue  (page->IsAddressErrorShown());
+
+        TypeAddress (page->GetPortBox(), L"6600");
         Assert::IsTrue   (wizard.IsNextEnabled());
-        Assert::AreEqual ("192.168.1.50:6502", wizard.MakeSettings().address.c_str());
+        Assert::AreEqual ("192.168.1.50:6600", wizard.MakeSettings().address.c_str());
 
         PressArrow (page->GetAddressChoice(), VK_UP);
         Assert::IsTrue (wizard.IsNextEnabled());

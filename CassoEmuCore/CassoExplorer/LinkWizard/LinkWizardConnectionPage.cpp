@@ -34,12 +34,21 @@ LinkWizardConnectionPage::LinkWizardConnectionPage (std::wstring title, CassoLin
 
     m_choiceLabel = AddText (kpszCardAddr);
     m_addrChoice  = CreateChild<DxuiRadioGroup>();
-    m_address     = CreateChild<DxuiTextInput>();
+    m_address     = CreateChild<DxuiIpv4Input>();
+    m_netLabel    = CreateChild<DxuiLabel> (std::wstring (kpszNetPort));
+    m_netPort     = CreateChild<DxuiTextInput>();
 
     m_addrChoice->SetOptions  ({ DxuiRadioOption { {}, kpszUseDhcp }, DxuiRadioOption { {}, kpszUseTyped } });
     m_addrChoice->SetOnChange ([this] (int index) { OnChoice (index); });
-    m_address->SetOnChange    ([this] (const std::wstring & text) { OnAddress (text); });
+
+    m_address->SetOnChange       ([this] (const std::wstring &) { OnAddress(); });
+    m_address->SetOnPortPasted   ([this] (const std::wstring & port) { m_netPort->SetText (port); OnAddress(); });
     m_address->SetOnFocusChanged ([this] (bool) { ShowAddress(); });
+
+    m_netPort->SetOnChange          ([this] (const std::wstring &) { OnAddress(); });
+    m_netPort->SetMaxLength         (kMaxPortDigits);
+    m_netPort->SetPlaceholder       (CassoExplorerLinkChoices::kDefaultNetPort);
+    m_netPort->SetPlaceholderItalic (true);
 
     choiceRow.control   = m_addrChoice;
     choiceRow.widthDip  = kChoiceWidthDip;
@@ -47,7 +56,7 @@ LinkWizardConnectionPage::LinkWizardConnectionPage (std::wstring title, CassoLin
     AddRow (choiceRow);
 
     fieldRow.control  = m_address;
-    fieldRow.widthDip = kFieldWidthDip;
+    fieldRow.widthDip = kAddressWidthDip;
     fieldRow.isBeside = true;
     AddRow (fieldRow);
 
@@ -115,8 +124,8 @@ DxuiComboBox * LinkWizardConnectionPage::AddCombo (const wchar_t * label, DxuiLa
 //  LinkWizardConnectionPage::Layout
 //
 //  Each radio option is one row tall. The address box, which follows the
-//  radio group in the page's rows, is moved beside the second option, in the
-//  same column as the page's other fields.
+//  radio group in the page's rows, is moved beside the second option, with
+//  the port's label and box after it.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -150,11 +159,19 @@ void LinkWizardConnectionPage::Layout (const RECT & boundsPx, const DxuiDpiScale
     options.back().rect.right = fieldPx.left;
 
     fieldPx.top    = options.back().rect.top;
-    fieldPx.right  = choicePx.right;
+    fieldPx.right  = fieldPx.left + scaler.ToPx (kAddressWidthDip);
     fieldPx.bottom = options.back().rect.bottom;
 
     m_addrChoice->SetOptions (std::move (options));
     m_address->Layout (fieldPx, scaler);
+
+    fieldPx.left  = fieldPx.right + scaler.ToPx (kGapDip);
+    fieldPx.right = fieldPx.left  + scaler.ToPx (kPortLabelWidthDip);
+    m_netLabel->Layout (fieldPx, scaler);
+
+    fieldPx.left  = fieldPx.right;
+    fieldPx.right = fieldPx.left + scaler.ToPx (kPortWidthDip);
+    m_netPort->Layout (fieldPx, scaler);
 }
 
 
@@ -195,6 +212,8 @@ void LinkWizardConnectionPage::FillLists()
     ILinkWizardHost             & host   = m_wizard.GetHost();
     std::vector<std::wstring>     addresses;
     std::wstring                  dial;
+    std::wstring                  address;
+    std::wstring                  port;
 
 
 
@@ -223,13 +242,21 @@ void LinkWizardConnectionPage::FillLists()
     m_input->SetItems     (CassoExplorerLinkChoices::GetSoundLabels (m_inputs));
     m_input->SetSelected  (CassoExplorerLinkChoices::GetSoundIndex (m_inputs, fields.inputId));
 
-    m_address->SetText (fields.address);
+    CassoExplorerLinkChoices::SplitAddress (fields.address, address, port);
+    m_address->SetText (address);
+    m_netPort->SetText (port);
+
+    for (DxuiTextInput * box : std::initializer_list<DxuiTextInput *> { m_address, m_netPort })
+    {
+        box->SetHwnd         (m_wizard.GetHwnd());
+        box->SetTextRenderer (m_wizard.GetTextRenderer());
+    }
 
     addresses = host.GetPcAddresses();
 
-    for (const std::wstring & address : addresses)
+    for (const std::wstring & pcAddress : addresses)
     {
-        dial += (dial.empty() ? L"" : L"\n") + std::vformat (kpszDial, std::make_wformat_args (address, CassoLinkSettings::kModemPort));
+        dial += (dial.empty() ? L"" : L"\n") + std::vformat (kpszDial, std::make_wformat_args (pcAddress, CassoLinkSettings::kModemPort));
     }
 
     m_dial->SetText (dial.empty() ? std::wstring (kpszNoAddress) : dial);
@@ -266,11 +293,17 @@ bool LinkWizardConnectionPage::IsUdp() const
 //
 //  LinkWizardConnectionPage::OnAddress
 //
+//  The address field has the port after a colon only when one is typed.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
-void LinkWizardConnectionPage::OnAddress (const std::wstring & text)
+void LinkWizardConnectionPage::OnAddress()
 {
-    m_wizard.GetFields().address = text;
+    const std::wstring  & port = m_netPort->GetText();
+
+
+
+    m_wizard.GetFields().address = m_address->GetText() + (port.empty() ? std::wstring() : L":" + port);
 
     ShowAddress();
 }
@@ -301,31 +334,32 @@ void LinkWizardConnectionPage::OnChoice (int index)
 //  LinkWizardConnectionPage::ShowAddress
 //
 //  A network card that doesn't use DHCP requires an address. With DHCP, the
-//  address box is disabled and its text isn't validated. While the box has
-//  focus, an address that is only partly typed disables Next with no error
-//  displayed.
+//  address and port boxes are disabled and their text isn't validated. While
+//  the address box has focus, an address that is only partly typed disables
+//  Next with no error displayed.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void LinkWizardConnectionPage::ShowAddress()
 {
-    const LinkWizardConnectionFields  & fields     = m_wizard.GetFields();
-    bool                                isRequired = m_address->IsVisible() && !fields.UsesDhcp();
-    bool                                isPartial  = m_address->IsFocused() && CassoExplorerLinkChoices::IsPartialIpv4 (fields.address);
-    std::wstring                        error;
+    bool          isRequired = m_address->IsVisible() && !m_wizard.GetFields().UsesDhcp();
+    bool          isComplete = m_address->IsComplete();
+    bool          isPartial  = m_address->IsFocused() && !isComplete;
+    std::wstring  error;
 
 
 
-    if (isRequired)
+    if (isRequired && !m_address->GetText().empty())
     {
-        error = CassoExplorerLinkChoices::ValidateAddressFor (IsUdp() ? LinkTransport::Udp : LinkTransport::Uthernet, fields.address);
+        error = CassoExplorerLinkChoices::ValidateHostAndPort (IsUdp() ? LinkTransport::Udp : LinkTransport::Uthernet, m_address->GetText(), m_netPort->GetText());
     }
 
     m_address->SetEnabled   (isRequired);
+    m_netPort->SetEnabled   (isRequired);
     m_addrError->SetText    (error);
     m_addrError->SetVisible (!error.empty() && !isPartial);
 
-    SetNextEnabled (!isRequired || (error.empty() && !fields.address.empty()));
+    SetNextEnabled (!isRequired || (error.empty() && isComplete));
     Relayout();
 }
 
@@ -369,6 +403,8 @@ void LinkWizardConnectionPage::ShowMedium()
     m_choiceLabel->SetVisible (network);
     m_addrChoice->SetVisible  (network);
     m_address->SetVisible     (network);
+    m_netLabel->SetVisible    (network);
+    m_netPort->SetVisible     (network);
     m_soundNote->SetVisible   (sound);
     m_outLabel->SetVisible    (sound);
     m_output->SetVisible      (sound);

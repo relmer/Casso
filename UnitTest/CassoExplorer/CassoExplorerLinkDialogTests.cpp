@@ -21,47 +21,6 @@ TEST_CLASS (CassoExplorerLinkDialogTests)
 {
 public:
 
-    TEST_METHOD (Address_IsAHostAndAPort_AndEmptyHasNoError)
-    {
-        Assert::IsTrue  (CassoExplorerLinkChoices::ValidateAddress (L"127.0.0.1:6502").empty());
-        Assert::IsTrue  (CassoExplorerLinkChoices::ValidateAddress (L"apple.local:23").empty());
-        Assert::IsTrue  (CassoExplorerLinkChoices::ValidateAddress (L"").empty(), L"an empty address has no error displayed");
-        Assert::IsFalse (CassoExplorerLinkChoices::ValidateAddress (L"127.0.0.1").empty());
-        Assert::IsFalse (CassoExplorerLinkChoices::ValidateAddress (L":6502").empty());
-        Assert::IsFalse (CassoExplorerLinkChoices::ValidateAddress (L"host:0").empty());
-        Assert::IsFalse (CassoExplorerLinkChoices::ValidateAddress (L"host:70000").empty());
-    }
-
-
-
-    TEST_METHOD (UthernetAddress_IsAnIpv4Address)
-    {
-        Assert::IsTrue  (CassoExplorerLinkChoices::ValidateAddressFor (LinkTransport::Uthernet, L"192.168.1.50:6502").empty());
-        Assert::IsFalse (CassoExplorerLinkChoices::ValidateAddressFor (LinkTransport::Uthernet, L"apple.local:6502").empty());
-        Assert::IsFalse (CassoExplorerLinkChoices::ValidateAddressFor (LinkTransport::Uthernet, L"192.1").empty());
-        Assert::IsFalse (CassoExplorerLinkChoices::ValidateAddressFor (LinkTransport::Uthernet, L"192.168.1.50:70000").empty());
-        Assert::IsTrue  (CassoExplorerLinkChoices::ValidateAddressFor (LinkTransport::Uthernet, L"192.168.1.50").empty(), L"the port is optional");
-        Assert::IsTrue  (CassoExplorerLinkChoices::ValidateAddressFor (LinkTransport::Udp,      L"192.168.1.50").empty(), L"the port is optional");
-        Assert::IsTrue  (CassoExplorerLinkChoices::ValidateAddressFor (LinkTransport::Tcp, L"apple.local:6502").empty());
-    }
-
-
-
-    TEST_METHOD (PartialIpv4_IsTheBeginningOfAnAddress)
-    {
-        for (const wchar_t * text : { L"", L"1", L"192", L"192.", L"192.1", L"192.168.1.", L"192.168.1.5", L"255.255.255.255" })
-        {
-            Assert::IsTrue (CassoExplorerLinkChoices::IsPartialIpv4 (text), text);
-        }
-
-        for (const wchar_t * text : { L".", L"192..1", L"256", L"1921", L"192.168.1.999", L"192.168.1.5.", L"a", L"192.168.1.5:x", L" 192" })
-        {
-            Assert::IsFalse (CassoExplorerLinkChoices::IsPartialIpv4 (text), text);
-        }
-    }
-
-
-
     TEST_METHOD (Address_SplitsAtTheLastColon_AndJoinsBack)
     {
         std::wstring  host;
@@ -96,6 +55,8 @@ public:
         Assert::IsFalse (CassoExplorerLinkChoices::ValidateHostAndPort (LinkTransport::Tcp,      L"host:6502",    L"").empty());
         Assert::IsTrue  (CassoExplorerLinkChoices::ValidateHostAndPort (LinkTransport::Uthernet, L"192.168.1.50", L"6502").empty());
         Assert::IsFalse (CassoExplorerLinkChoices::ValidateHostAndPort (LinkTransport::Uthernet, L"apple.local",  L"6502").empty());
+        Assert::IsFalse (CassoExplorerLinkChoices::ValidateHostAndPort (LinkTransport::Uthernet, L"192.1..",      L"").empty(), L"part of an address, with the default port");
+        Assert::IsTrue  (CassoExplorerLinkChoices::ValidateHostAndPort (LinkTransport::Udp,      L"192.168.1.50", L"").empty(), L"the port is optional");
     }
 
 

@@ -48,14 +48,14 @@ public:
 
     void  SetRect       (const RECT & rect)           { SetBounds (rect); }
     //  New text is a new start: what came before it cannot be undone into.
-    void  SetText       (const std::wstring & text)   { m_text = text; ClampCaret(); m_undo.clear(); m_redo.clear(); m_lastEdit = EditKind::None; m_acceptedText = m_text; m_acceptedCaret = m_caret; }
-    void  SetMaxLength  (size_t maxLen)               { m_maxLen = maxLen; }
+    virtual void  SetText      (const std::wstring & text) { m_text = text; ClampCaret(); m_undo.clear(); m_redo.clear(); m_lastEdit = EditKind::None; m_acceptedText = m_text; m_acceptedCaret = m_caret; }
+    void          SetMaxLength (size_t maxLen)               { m_maxLen = maxLen; }
 
     //  The clipboard's text is pasted through this. Line breaks and tabs
     //  become spaces, unless SetPasteKeepsBreaks (true) was called; then they
     //  are inserted as pasted, for the owner to report.
-    void  PasteText           (std::wstring ins);
-    void  SetPasteKeepsBreaks (bool keeps)            { m_pasteKeepsBreaks = keeps; }
+    virtual void  PasteText           (std::wstring ins);
+    void          SetPasteKeepsBreaks (bool keeps)            { m_pasteKeepsBreaks = keeps; }
 
     //  Selects every character, so a default value is replaced by the first
     //  keystroke.
@@ -163,10 +163,10 @@ public:
 
     //  The edit menu every text box has, as Windows' do: Undo, Cut, Copy,
     //  Paste, Delete and Select all, each enabled when it would do something.
-    bool  ShowContextMenu (int x, int y);
-    void  OnMouseMove     (int x, int y);
-    bool  OnKey           (WPARAM vk);
-    bool  OnChar          (wchar_t ch);
+    bool          ShowContextMenu (int x, int y);
+    void          OnMouseMove     (int x, int y);
+    virtual bool  OnKey           (WPARAM vk);
+    virtual bool  OnChar          (wchar_t ch);
 
     void  Paint         (IDxuiPainter & painter, IDxuiTextRenderer & text) const;
     bool  IsCaretOn     () const;
@@ -189,6 +189,43 @@ public:
     //  test supplies so the real keyboard has no effect on it.
     using KeyStateFn = SHORT (WINAPI *) (int vk);
     static void  SetKeyStateSource (KeyStateFn fn) { s_pfnGetKeyState = (fn != nullptr) ? fn : &::GetKeyState; }
+
+protected:
+    //  Undo and redo, as an edit box has them: each step the text and the
+    //  selection before it. A run of typing is one step, and so is a run of
+    //  Backspace or Delete, as long as the caret has not moved away from where
+    //  the run left it; anything else is a step of its own.
+    enum class EditKind { None, Typing, Deleting, Other };
+
+    struct EditState
+    {
+        std::wstring  text;
+        size_t        anchor = 0;
+        size_t        caret  = 0;
+    };
+
+    void          RecordEdit      (EditKind kind);
+    void          FireChange      ();
+    void          ResetBlink      () const { m_blinkAnchorMs = 0; }
+    virtual void  DeleteSelection ();
+
+    //  The text as drawn, which a masked field pads with placeholders, and
+    //  the index in it of a character of the text.
+    virtual std::wstring  GetDisplayText  () const             { return m_text; }
+    virtual size_t        GetDisplayIndex (size_t index) const { return index; }
+
+    //  Whether typing replaces the character at the caret. The caret is then
+    //  drawn as a block over that character.
+    virtual bool  IsOverstrike () const { return false; }
+
+    static bool IsShiftKeyDown   () { return (s_pfnGetKeyState (VK_SHIFT)   & 0x8000) != 0; }
+    static bool IsControlKeyDown () { return (s_pfnGetKeyState (VK_CONTROL) & 0x8000) != 0; }
+    static bool IsAltKeyDown     () { return (s_pfnGetKeyState (VK_MENU)    & 0x8000) != 0; }
+
+    std::wstring  m_text;
+    size_t        m_caret    = 0;
+    size_t        m_anchor   = 0;
+    size_t        m_runCaret = 0;
 
 private:
     void             ClampCaret      ();
@@ -214,41 +251,18 @@ private:
 
     static bool       IsWordChar         (wchar_t c) { return iswalnum (c) != 0 || c == L'_'; }
     static CharClass  GetCharClass       (wchar_t c);
-    void              DeleteSelection    ();
     void              InsertText         (const std::wstring & ins);
     void              CopyToClipboard    () const;
     void              PasteFromClipboard ();
-    void              FireChange         ();
     void              ApplyGroupedFormat ();
     bool              IsGroupSeparator   (size_t index) const { return m_groupSize > 0 && index < m_text.size() && m_text[index] == m_groupSeparator; }
-    void              ResetBlink         () const { m_blinkAnchorMs = 0; }
-
-    static bool IsShiftKeyDown   () { return (s_pfnGetKeyState (VK_SHIFT)   & 0x8000) != 0; }
-    static bool IsControlKeyDown () { return (s_pfnGetKeyState (VK_CONTROL) & 0x8000) != 0; }
-    static bool IsAltKeyDown     () { return (s_pfnGetKeyState (VK_MENU)    & 0x8000) != 0; }
 
     static inline KeyStateFn  s_pfnGetKeyState = &::GetKeyState;
 
-    std::wstring         m_text;
     std::wstring         m_placeholder;
     bool                 m_pasteKeepsBreaks  = false;
     size_t               m_maxLen            = 64;
-    size_t               m_caret             = 0;
 
-    //  Undo and redo, as an edit box has them: each step the text and the
-    //  selection before it. A run of typing is one step, and so is a run of
-    //  Backspace or Delete, as long as the caret has not moved away from where
-    //  the run left it; anything else is a step of its own.
-    enum class EditKind { None, Typing, Deleting, Other };
-
-    struct EditState
-    {
-        std::wstring  text;
-        size_t        anchor = 0;
-        size_t        caret  = 0;
-    };
-
-    void  RecordEdit (EditKind kind);
     void  Restore    (std::vector<EditState> & from, std::vector<EditState> & to);
 
     static constexpr size_t  kMaxUndo = 100;
@@ -256,8 +270,6 @@ private:
     std::vector<EditState>    m_undo;
     std::vector<EditState>    m_redo;
     EditKind                  m_lastEdit          = EditKind::None;
-    size_t                    m_runCaret          = 0;
-    size_t                    m_anchor            = 0;
     bool                      m_focused           = false;
     bool                      m_enabled           = true;
     bool                      m_hover             = false;

@@ -34,9 +34,11 @@ public:
     bool  IsPort2Shown  () const { return m_modemPort->IsVisible(); }
     bool  IsJumperShown () const { return m_jumper->IsVisible(); }
 
-    //  A network card's choice of DHCP or an address, and the address box.
-    DxuiRadioGroup  & GetAddressChoice () { return *m_addrChoice; }
-    DxuiTextInput   & GetAddressBox    () { return *m_address; }
+    //  A network card's choice of DHCP or an address, and the address and
+    //  port boxes.
+    DxuiRadioGroup  & GetAddressChoice    () { return *m_addrChoice; }
+    DxuiIpv4Input   & GetAddressBox       () { return *m_address; }
+    DxuiTextInput   & GetPortBox          () { return *m_netPort; }
     bool              IsAddressErrorShown () const { return m_addrError->IsVisible(); }
 
     //  In the radio group's order.
@@ -53,6 +55,7 @@ public:
     static constexpr const wchar_t *  kpszCardAddr  = L"Card address";
     static constexpr const wchar_t *  kpszUseDhcp   = L"Get an address automatically (DHCP)";
     static constexpr const wchar_t *  kpszUseTyped  = L"Use a static IP address:";
+    static constexpr const wchar_t *  kpszNetPort   = L"Port";
     static constexpr const wchar_t *  kpszSound     = L"Choose the sound devices your audio cable is plugged into.";
     static constexpr const wchar_t *  kpszOutput    = L"Sound output";
     static constexpr const wchar_t *  kpszInput     = L"Sound input";
@@ -72,12 +75,17 @@ public:
 
     //  Room for the static IP address option's button and text, left of the box.
     static constexpr int  kStaticOptionWidthDip = 180;
+    static constexpr int  kAddressWidthDip      = 130;
+    static constexpr int  kPortLabelWidthDip    = 30;
+    static constexpr int  kPortWidthDip         = 60;
+
+    static constexpr size_t  kMaxPortDigits = 5;
 
 
 private:
     DxuiComboBox   * AddCombo     (const wchar_t * label, DxuiLabel *& outLabel, std::function<void (int)> onSelect);
     void             FillLists    ();
-    void             OnAddress    (const std::wstring & text);
+    void             OnAddress    ();
     void             OnChoice     (int index);
     void             ShowAddress  ();
     void             ShowMedium   ();
@@ -91,7 +99,9 @@ private:
     DxuiComboBox                    * m_speed       = nullptr;
     DxuiLabel                       * m_choiceLabel = nullptr;
     DxuiRadioGroup                  * m_addrChoice  = nullptr;
-    DxuiTextInput                   * m_address     = nullptr;
+    DxuiIpv4Input                   * m_address     = nullptr;
+    DxuiLabel                       * m_netLabel    = nullptr;
+    DxuiTextInput                   * m_netPort     = nullptr;
     DxuiLabel                       * m_addrError   = nullptr;
     DxuiLabel                       * m_soundNote   = nullptr;
     DxuiLabel                       * m_outLabel    = nullptr;

@@ -528,6 +528,7 @@ void DxuiTextInput::Paint (IDxuiPainter & painter, IDxuiTextRenderer & text) con
     float        fullTextW = 0.0f;
     size_t       selStart  = std::min (m_caret, m_anchor);
     size_t       selEnd    = std::max (m_caret, m_anchor);
+    std::wstring shown     = GetDisplayText();
     std::wstring before;
     std::wstring sel;
     std::wstring caretPrefix;
@@ -645,10 +646,10 @@ void DxuiTextInput::Paint (IDxuiPainter & painter, IDxuiTextRenderer & text) con
         IGNORE_RETURN_VALUE (hr, S_OK);
     }
 
-    caretPrefix.assign (m_text, 0, m_caret);
+    caretPrefix.assign (shown, 0, GetDisplayIndex (m_caret));
     hr = text.MeasureString (caretPrefix.c_str(), fontPx, GetFace(), caretX,    textMeasH);
     IGNORE_RETURN_VALUE (hr, S_OK);
-    hr = text.MeasureString (m_text.c_str(),      fontPx, GetFace(), fullTextW, textMeasH);
+    hr = text.MeasureString (shown.c_str(),       fontPx, GetFace(), fullTextW, textMeasH);
     IGNORE_RETURN_VALUE (hr, S_OK);
 
     if (innerW <= 0.0f)
@@ -674,8 +675,8 @@ void DxuiTextInput::Paint (IDxuiPainter & painter, IDxuiTextRenderer & text) con
         float  sx   = 0.0f;
         float  selH = 0.0f;
 
-        before.assign (m_text, 0, selStart);
-        sel.assign    (m_text, selStart, selEnd - selStart);
+        before.assign (shown, 0, GetDisplayIndex (selStart));
+        sel.assign    (shown, before.size(), GetDisplayIndex (selEnd) - before.size());
 
         hr = text.MeasureString (before.c_str(), fontPx, GetFace(), bx, textMeasH);
         IGNORE_RETURN_VALUE (hr, S_OK);
@@ -688,7 +689,7 @@ void DxuiTextInput::Paint (IDxuiPainter & painter, IDxuiTextRenderer & text) con
         text.FillRect (x + padL + bx - m_scrollPx, y + (h - selH) * 0.5f, sx, selH, selArgb);
     }
 
-    hr = text.DrawString (m_text.c_str(),
+    hr = text.DrawString (shown.c_str(),
                           x + padL - m_scrollPx,
                           y,
                           std::max (innerW + m_scrollPx, fullTextW + 1.0f),
@@ -748,8 +749,17 @@ void DxuiTextInput::Paint (IDxuiPainter & painter, IDxuiTextRenderer & text) con
         {
             float  caretH   = (textMeasH > 1.0f) ? textMeasH : fontPx * s_kEmptyCaretFactor;
             float  caretTop = y + (h - caretH) * 0.5f;
+            float  caretW   = s_kCaretWidthPx;
 
-            text.FillRect (x + padL + caretX - m_scrollPx, caretTop, (float) s_kCaretWidthPx, caretH, fgArgb);
+            if (IsOverstrike() && caretPrefix.size() < shown.size())
+            {
+                hr = text.MeasureString (shown.substr (caretPrefix.size(), 1).c_str(), fontPx, GetFace(), caretW, textMeasH);
+                IGNORE_RETURN_VALUE (hr, S_OK);
+
+                fgArgb = (fgArgb & 0x00FFFFFFu) | 0x60000000u;
+            }
+
+            text.FillRect (x + padL + caretX - m_scrollPx, caretTop, caretW, caretH, fgArgb);
         }
     }
 
@@ -909,6 +919,7 @@ size_t DxuiTextInput::GetCharIndexFromX (IDxuiTextRenderer & text, int xPx) cons
     float         target = (float) xPx - (float) m_boundsDip.left - padL + m_scrollPx;
     float         w      = 0.0f;
     float         h      = 0.0f;
+    std::wstring  shown  = GetDisplayText();
     std::wstring  prefix;
     size_t        index  = 0;
 
@@ -916,7 +927,7 @@ size_t DxuiTextInput::GetCharIndexFromX (IDxuiTextRenderer & text, int xPx) cons
 
     for (size_t i = 1; i <= m_text.size(); i++)
     {
-        prefix.assign (m_text, 0, i);
+        prefix.assign (shown, 0, GetDisplayIndex (i));
         hr = text.MeasureString (prefix.c_str(), fontPx, DxuiTheme::GetUiFace(), w, h);
         IGNORE_RETURN_VALUE (hr, S_OK);
 
@@ -968,6 +979,7 @@ size_t DxuiTextInput::CaretFromX (IDxuiTextRenderer & text, int xPx) const
     float         target   = (float) xPx - (float) m_boundsDip.left - padL + m_scrollPx;
     float         w        = 0.0f;
     float         h        = 0.0f;
+    std::wstring  shown    = GetDisplayText();
     std::wstring  prefix;
     size_t        best     = 0;
     float         bestDist = 1e9f;
@@ -981,7 +993,7 @@ size_t DxuiTextInput::CaretFromX (IDxuiTextRenderer & text, int xPx) const
         {
             float  dist = 0.0f;
 
-            prefix.assign (m_text, 0, i);
+            prefix.assign (shown, 0, GetDisplayIndex (i));
             hr = text.MeasureString (prefix.c_str(), fontPx, GetFace(), w, h);
             IGNORE_RETURN_VALUE (hr, S_OK);
 

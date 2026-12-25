@@ -71,6 +71,8 @@ Entries before versioning was introduced use dates only.
 - Add the summoned groups, position, items, and free slots to the preview of a
   Wizardry IV disk.
 - Add a choice of DHCP or a static IP address to the CassoLink wizard.
+- Add a masked box for a network card's IP address in the CassoLink wizard and
+  the connection dialog. The wizard's port is in a separate box.
 - Every CassoLink ProDOS virtual drives disk now includes the Uthernet II
   driver as well as the serial driver, and uses the card it finds in any
   slot.
