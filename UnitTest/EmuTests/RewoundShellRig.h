@@ -174,7 +174,8 @@ namespace RewoundShellRig
 
 
 
-        explicit Rig (Drive theKind) : kind (theKind)
+        //  With `files`, those are the files, as for a Casso started later.
+        explicit Rig (Drive theKind, const TimedDiskFileIo * files = nullptr) : kind (theKind)
         {
             MachineHost    & machine = shell->GetMachine();
             MachineConfig    config;
@@ -183,6 +184,13 @@ namespace RewoundShellRig
 
             SetFile (GetPath (0), kFirstMark);
             SetFile (GetPath (1), kSecondMark);
+
+            if (files != nullptr)
+            {
+                io.files  = files->files;
+                io.stamps = files->stamps;
+                io.now    = files->now;
+            }
 
             LoadConfig (config);
 
