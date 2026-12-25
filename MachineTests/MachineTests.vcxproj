@@ -255,6 +255,7 @@
     <ClCompile Include="..\UnitTest\EmuTests\Pr3AuxClearTest.cpp" />
     <ClCompile Include="..\UnitTest\EmuTests\EmuValidationSuiteTests.cpp" />
     <ClCompile Include="..\UnitTest\EmuTests\EmbeddedMachineJson.cpp" />
+    <ClCompile Include="..\UnitTest\EmuTests\FakeDiskFileIo.cpp" />
     <ClCompile Include="..\UnitTest\EmuTests\Machines\MachineModelTests.cpp" />
     <ClCompile Include="..\UnitTest\EmuTests\TestMachine.cpp" />
     <ClCompile Include="..\UnitTest\EmuTests\FixtureRomSource.cpp" />
