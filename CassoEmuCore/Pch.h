@@ -182,3 +182,10 @@ namespace fs = std::filesystem;
 typedef unsigned char   Byte;
 typedef signed   char   SByte;
 typedef unsigned short  Word;
+
+//  Last, since they use the headers above. The headers after the first are
+//  included by hundreds of files, are slow to compile, and rarely change.
+#include "PrecompiledTemplates.h"
+#include "FetchBuffer.h"
+#include "Debugger/RoutineProfile.h"
+#include "Machines/Apple2/Common/WozMetadata.h"
