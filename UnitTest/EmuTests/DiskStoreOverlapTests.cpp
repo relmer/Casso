@@ -451,6 +451,66 @@ public:
 
 
 
+    //  With a question open the bay stays on its file, and with nobody to put
+    //  one to, it moves onto the copy.
+    TEST_METHOD (AFailedStatAfterACopy_DoesNotEndTheCheckForChanges)
+    {
+        for (bool isAsked : { true, false })
+        {
+            DiskLossBench  bench    (BenchDisk::Dsk);
+            bool           isFailed = false;
+            std::string    copy;
+
+
+
+            FailStatsOfOtherFiles (bench, isFailed);
+
+            if (!isAsked)
+            {
+                bench.Do (NobodyIsThere);
+            }
+
+            DoSteps (bench, { ChangeFile, Settle, Write });
+            isFailed = true;
+            bench.Do (MotorStop);
+            isFailed = false;
+
+            copy = isAsked ? GetCopyPath (bench) : GetPath (bench);
+            Assert::AreNotEqual (bench.rig.imagePath, copy);
+            EditFile (bench, copy, kEditFill);
+
+            DoSteps      (bench, { Write, MotorStop });
+            AssertFill   (bench, copy, kEditFill);
+            AssertNoLoss (bench);
+        }
+    }
+
+
+
+    TEST_METHOD (AFailedStatAfterASaveAs_DoesNotEndTheCheckForChanges)
+    {
+        DiskLossBench  bench    (BenchDisk::Dsk);
+        bool           isFailed = false;
+
+
+
+        FailStatsOfOtherFiles (bench, isFailed);
+        DoSteps (bench, { SavesFail, Write, MotorStop, SavesWork });
+
+        isFailed = true;
+        bench.Do (SaveAs);
+        isFailed = false;
+
+        Assert::AreEqual (bench.GetSavePath(), GetPath (bench));
+        EditFile (bench, bench.GetSavePath(), kEditFill);
+
+        DoSteps      (bench, { Write, MotorStop });
+        AssertFill   (bench, bench.GetSavePath(), kEditFill);
+        AssertNoLoss (bench);
+    }
+
+
+
 private:
 
     //  A file that isn't found until after the first check for it.
@@ -535,6 +595,18 @@ private:
     static void AssertFill (DiskLossBench & bench, const std::string & path, Byte fill)
     {
         Assert::IsTrue (bench.rig.files[path] == vector<Byte> (NibbleFormat::kImageByteSize, fill), L"the other program's file is as it was");
+    }
+
+
+
+    //  While `isFailed` is true, the size and date of any file but the disk's
+    //  can't be read.
+    static void FailStatsOfOtherFiles (DiskLossBench & bench, bool & isFailed)
+    {
+        bench.rig.store.SetIdentityReader ([&bench, &isFailed] (const std::string & path)
+        {
+            return (isFailed && path != bench.rig.imagePath) ? ImageIdentity() : bench.rig.identities[path];
+        });
     }
 
 

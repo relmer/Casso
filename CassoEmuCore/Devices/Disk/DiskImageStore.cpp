@@ -1049,7 +1049,7 @@ HRESULT DiskImageStore::RepointBayToFile (int slot, int drive, const string & ne
 
         //  A fresh identity for the new file, and nothing pending against the
         //  old one. Mount is what records both.
-        entry.sharedState.Mount (identity);
+        entry.sharedState.Mount (entry.sharedState.MakeIdentity (identity));
 
         m_bays.MarkStatusChanged();
         m_watches.BeginWatching (slot, drive);
