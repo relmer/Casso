@@ -419,6 +419,38 @@ public:
 
 
 
+    //  The second save has the file's identity from before the first one, or
+    //  a new one, and either way finds the outside change.
+    TEST_METHOD (AFailedStatAfterASave_DoesNotEndTheCheckForChanges)
+    {
+        DiskLossBench  bench    (BenchDisk::Dsk);
+        bool           isFailed = false;
+
+
+
+        bench.rig.store.SetFlushSink ([&bench, &isFailed] (const std::string & path, const vector<Byte> & bytes) -> HRESULT
+        {
+            bench.rig.files[path] = bytes;
+            bench.rig.Stamp (path);
+            isFailed = true;
+            return S_OK;
+        });
+
+        bench.rig.store.SetIdentityReader ([&bench, &isFailed] (const std::string & path)
+        {
+            return isFailed ? ImageIdentity() : bench.rig.identities[path];
+        });
+
+        DoSteps (bench, { Write, MotorStop });
+        Assert::IsTrue (isFailed);
+        isFailed = false;
+
+        DoSteps      (bench, { ChangeFile, Write, MotorStop });
+        AssertNoLoss (bench);
+    }
+
+
+
 private:
 
     //  A file that isn't found until after the first check for it.

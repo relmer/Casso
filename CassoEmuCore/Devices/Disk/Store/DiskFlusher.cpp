@@ -1459,6 +1459,10 @@ void DiskFlusher::CompleteSave (const shared_ptr<SaveJob> & job)
 //  Only for a bay that had an identity to begin with, so a mount from bytes
 //  does not acquire one by being saved.
 //
+//  WHEN THE STAT AFTER THE WRITE FAILS, the bay has the identity from before the
+//  save. The next save then finds a difference and writes a copy. With no
+//  identity it would write over the file with no check.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 void DiskFlusher::RecordSave (Entry & entry, const SaveJob & job)
@@ -1478,7 +1482,7 @@ void DiskFlusher::RecordSave (Entry & entry, const SaveJob & job)
 
     if (job.recorded.recorded)
     {
-        entry.sharedState.SetIdentity (job.after);
+        entry.sharedState.SetIdentity (job.after.recorded ? job.after : job.recorded);
     }
 }
 
