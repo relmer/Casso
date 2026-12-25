@@ -25,6 +25,9 @@ static constexpr DWORD   s_kDeployWaitMs = 5000;
 static constexpr int     s_kSettleMs     = 60;
 static constexpr int     s_kPollMs       = 5;
 
+static constexpr const char  * s_kPickedPath   = "C:\\picked\\Picked.nib";
+static constexpr const char  * s_kRecoveryPath = "C:\\disks\\Held.recovered.woz";
+
 
 
 
@@ -565,11 +568,14 @@ public:
     //  runs again with the store's token on the CPU thread.
     TEST_METHOD (AnUpdateWhoseDiskIsNotSavedIsDeclined)
     {
+        DeploySetup    setup;
         DeploySaveRun  run;
 
 
 
-        RunSaveAtLive (HRESULT_FROM_WIN32 (ERROR_DISK_FULL), run);
+        setup.hrWrite = HRESULT_FROM_WIN32 (ERROR_DISK_FULL);
+
+        RunSaveAtLive (setup, run);
 
         Assert::AreEqual<size_t> (1, run.writes,  L"the save was tried");
         Assert::AreEqual (1, run.rescues,         L"and the file dialog was canceled");
@@ -587,7 +593,7 @@ public:
 
 
 
-        RunSaveAtLive (S_OK, run);
+        RunSaveAtLive (DeploySetup(), run);
 
         AssertSucceeded  (run.hr,                 L"SaveAtLive");
         Assert::AreEqual<size_t> (1, run.writes,  L"the disk was written once");
@@ -599,17 +605,66 @@ public:
     }
 
 
+    //  The disk's format can't store its writes, so its file isn't written and
+    //  the save fails. The writes are in a WOZ recovery copy.
+    TEST_METHOD (AnUpdateWhoseDiskIsInARecoveryCopyGoesAhead)
+    {
+        DeploySetup    setup;
+        DeploySaveRun  run;
+
+
+
+        setup.isUnserializable = true;
+
+        RunSaveAtLive (setup, run);
+
+        Assert::AreEqual (std::string (s_kRecoveryPath), run.lastWritten, L"the recovery copy was written");
+        AssertSucceeded  (run.hr,                 L"SaveAtLive");
+        Assert::AreEqual (0, run.rescues,         L"with no file dialog");
+        Assert::IsTrue   (run.isStopped,          L"and the CPU thread is stopped for the install");
+    }
+
+
+    TEST_METHOD (AnUpdateWhoseDiskIsSavedToAPickedFileGoesAhead)
+    {
+        DeploySetup    setup;
+        DeploySaveRun  run;
+
+
+
+        setup.hrWrite  = HRESULT_FROM_WIN32 (ERROR_DISK_FULL);
+        setup.isPicked = true;
+
+        RunSaveAtLive (setup, run);
+
+        Assert::AreEqual (1, run.rescues,         L"the file dialog was opened once");
+        Assert::AreEqual (std::string (s_kPickedPath), run.lastWritten, L"and its file was written");
+        AssertSucceeded  (run.hr,                 L"SaveAtLive");
+        Assert::IsTrue   (run.isStopped,          L"and the CPU thread is stopped for the install");
+        Assert::IsFalse  (run.isDirty,            L"with nothing left to write");
+    }
+
+
 private:
+
+    struct DeploySetup
+    {
+        HRESULT  hrWrite          = S_OK;     // for each write to a file other than the picked one
+        bool     isPicked         = false;    // the file dialog returns s_kPickedPath
+        bool     isUnserializable = false;    // the disk's format can't store its writes
+    };
+
 
     struct DeploySaveRun
     {
-        HRESULT  hr          = S_OK;
-        size_t   writes      = 0;
-        int      rescues     = 0;
-        bool     isStopped   = false;
-        bool     isDirty     = false;
-        bool     hasRunAgain = false;
-        bool     hasCpuToken = false;
+        HRESULT      hr          = S_OK;
+        size_t       writes      = 0;
+        std::string  lastWritten;
+        int          rescues     = 0;
+        bool         isStopped   = false;
+        bool         isDirty     = false;
+        bool         hasRunAgain = false;
+        bool         hasCpuToken = false;
     };
 
 
@@ -622,9 +677,8 @@ private:
 
 
     //  SaveAtLive and then Resume, for a running machine at live with one dirty
-    //  disk. Each write to the disk's file returns hrWrite, and the file dialog
-    //  is canceled.
-    static void RunSaveAtLive (HRESULT hrWrite, DeploySaveRun & run)
+    //  disk. The file dialog is canceled unless setup.isPicked is set.
+    static void RunSaveAtLive (const DeploySetup & setup, DeploySaveRun & run)
     {
         ScopedNoticeDiscard   notices;
         Files                 files;
@@ -642,8 +696,25 @@ private:
 
         PrepareDirtyDisk (*store, files);
 
-        store->SetFlushSink  ([&run, hrWrite] (const std::string &, const std::vector<Byte> &) { run.writes++; return hrWrite; });
-        store->SetRescueSink ([&run] (const std::string &, std::string &) { run.rescues++; return false; });
+        if (setup.isUnserializable)
+        {
+            MountUnserializable (*store);
+        }
+
+        store->SetFlushSink ([&run, &setup] (const std::string & path, const std::vector<Byte> &)
+        {
+            run.writes++;
+            run.lastWritten = path;
+            return (path == s_kPickedPath) ? S_OK : setup.hrWrite;
+        });
+
+        store->SetRescueSink ([&run, &setup] (const std::string &, std::string & outPath)
+        {
+            run.rescues++;
+            outPath = setup.isPicked ? s_kPickedPath : "";
+            return setup.isPicked;
+        });
+
         ownership.Release();
 
         cpu.SetDeployHoldHooks ([&] { ownership.Release(); }, [&] { ownership.Claim(); });
@@ -803,6 +874,21 @@ private:
         AssertSucceeded (store.Mount (s_kHoldSlot, s_kHoldDrive, "hold.nib"), L"Mount");
 
         Dirty (store);
+    }
+
+
+    //  A sector disk with a write that its format can't store, in place of the
+    //  disk in the drive.
+    static void MountUnserializable (DiskImageStore & store)
+    {
+        store.SetFlushSink ([] (const std::string &, const std::vector<Byte> &) { return S_OK; });
+
+        AssertSucceeded (store.MountFromBytes (s_kHoldSlot, s_kHoldDrive, "C:\\disks\\Held.dsk", DiskFormat::Dsk,
+                                               std::vector<Byte> (NibbleFormat::kImageByteSize, 0x5A)),
+                         L"MountFromBytes");
+
+        BreakAddressChecksum (*store.GetImage (s_kHoldSlot, s_kHoldDrive));
+        store.GetImage (s_kHoldSlot, s_kHoldDrive)->SetLoadedForTest (true, true);
     }
 
 

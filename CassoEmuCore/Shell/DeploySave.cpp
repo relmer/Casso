@@ -183,6 +183,10 @@ Error:
 //
 //  SaveAtLive
 //
+//  Flush returns a failure for a disk whose file wasn't written, also when the
+//  writes went to a recovery copy or to a file picked in the file dialog. The
+//  writes are in a file then, and the update goes ahead.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 HRESULT DeploySave::SaveAtLive (
@@ -196,6 +200,7 @@ HRESULT DeploySave::SaveAtLive (
     LiveReturnOutcome  outcome = RequestLiveReturn (cpu, timeoutMs);
     bool               isLive  = outcome != LiveReturnOutcome::NotReached && outcome != LiveReturnOutcome::TimedOut;
     bool               isHeld  = false;
+    bool               isSaved = false;
 
 
 
@@ -203,12 +208,13 @@ HRESULT DeploySave::SaveAtLive (
 
     CBREx (isLive, HRESULT_FROM_WIN32 (ERROR_BUSY));
 
-    hrSave = Flush (cpu, store, timeoutMs, result);
-    isHeld = cpu.IsHeldForDeploy();
+    hrSave  = Flush (cpu, store, timeoutMs, result);
+    isHeld  = cpu.IsHeldForDeploy();
+    isSaved = SUCCEEDED (hrSave) || (isHeld && store.GetFlusher().AreAllWritesSaved());
 
-    //  The CPU thread didn't stop, or the save of a disk failed.
-    CHR   (hrSave);
-    CBREx (isHeld, E_UNEXPECTED);
+    //  The CPU thread didn't stop, or the writes of a disk are in no file.
+    CBREx (isSaved, hrSave);
+    CBREx (isHeld,  E_UNEXPECTED);
 
     //  A command that ran after the return can move the machine back.
     CBREx (!result.wasBehindLive, HRESULT_FROM_WIN32 (ERROR_BUSY));

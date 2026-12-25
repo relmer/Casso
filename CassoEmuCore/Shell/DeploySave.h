@@ -78,7 +78,7 @@ public:
 
     //  Returns the machine to live and then calls Flush. Fails, with nothing to
     //  install over, when the machine isn't live, the CPU thread didn't stop,
-    //  or the save of a disk failed. Resume follows a failure too.
+    //  or the writes of a disk are in no file. Resume follows a failure too.
     HRESULT                   SaveAtLive          (CpuManager & cpu, DiskImageStore & store, DWORD timeoutMs, DeployFlushResult & result);
 
     static HRESULT            Flush               (CpuManager & cpu, DiskImageStore & store, DWORD timeoutMs, DeployFlushResult & result);
