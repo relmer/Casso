@@ -511,6 +511,58 @@ public:
 
 
 
+    TEST_METHOD (ADiskThatLeavesAfterItsCopyWasDeleted_IsWrittenAgain)
+    {
+        for (BenchStep leave : { Eject, InsertOther, ShutDown })
+        {
+            DiskLossBench  bench (BenchDisk::Dsk);
+
+
+
+            DoSteps      (bench, { ChangeFile, Settle, Write, MotorStop });
+            DeleteFrom   (bench, GetCopyPath (bench));
+            AssertNoLoss (bench);
+
+            bench.Do     (leave);
+            AssertNoLoss (bench);
+        }
+    }
+
+
+
+    TEST_METHOD (AnEjectAfterAnotherProgramChangedTheCopy_WritesAnotherCopy)
+    {
+        DiskLossBench  bench (BenchDisk::Dsk);
+        std::string    copy;
+
+
+
+        DoSteps (bench, { ChangeFile, Settle, Write, MotorStop });
+
+        copy = GetCopyPath (bench);
+        EditFile     (bench, copy, kEditFill);
+        bench.Do     (Eject);
+        AssertFill   (bench, copy, kEditFill);
+        AssertNoLoss (bench);
+    }
+
+
+
+    //  A protected disk is otherwise never saved.
+    TEST_METHOD (AnEjectOfAProtectedDiskAfterItsCopyWasDeleted_WritesItAgain)
+    {
+        DiskLossBench  bench (BenchDisk::Dsk);
+
+
+
+        DoSteps      (bench, { ChangeFile, Settle, Write, MotorStop, ProtectDrive });
+        DeleteFrom   (bench, GetCopyPath (bench));
+        bench.Do     (Eject);
+        AssertNoLoss (bench);
+    }
+
+
+
 private:
 
     //  A file that isn't found until after the first check for it.

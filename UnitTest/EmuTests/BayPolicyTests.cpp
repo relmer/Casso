@@ -201,6 +201,9 @@ public:
         const auto  gone      = [] (BaySituation & s) { s.isDirty = true; s.file = kGone; };
         const auto  noPlace   = [] (BaySituation & s) { s.isDirty = true; s.canStore = false; };
         const auto  memory    = [] (BaySituation & s) { s.isOnlyInMemory = true; };
+        const auto  copied    = [] (BaySituation & s) { s.hasCopy = true; };
+        const auto  recopied  = [] (BaySituation & s) { s.hasCopy = true; s.isDirty = true; s.file = kChanged; };
+        const auto  lateCopy  = [] (BaySituation & s) { s.hasCopy = true; s.isBehindLive = true; };
         const auto  isLocked  = [] (BaySituation & s) { s.isDirty = true; s.isProtected = true; };
         const auto  replay    = [] (BaySituation & s) { s.isDirty = true; s.isReplaying = true; };
         const auto  scratch   = [] (BaySituation & s) { s.isDirty = true; s.isScratch = true; };
@@ -244,6 +247,13 @@ public:
             { L"only in memory, eject",               kEject,   memory,                 BayStep::Save },
             { L"only in memory, machine switch",      kAll,     memory,                 BayStep::Save },
             { L"only in memory, in a saved state",    kInState, memory,                 Done         },
+            { L"in a copy",                           kIdle,    copied,                 Done         },
+            { L"in a copy, eject",                    kEject,   copied,                 CheckCopy    },
+            { L"in a copy, exit",                     kExit,    copied,                 CheckCopy    },
+            { L"in a copy, client close in place",    kInPlace, copied,                 CheckCopy    },
+            { L"in a copy and a saved state",         kInState, copied,                 Done         },
+            { L"in a copy, behind live, eject",       kEject,   lateCopy,               Done         },
+            { L"in a copy, written since, eject",     kEject,   recopied,               SaveCopy     },
             { L"discarded for an insert",             kIdle,    discarded,              Done         },
             { L"discarded for an insert, exit",       kExit,    discarded,              BayStep::Save },
             { L"discarded for an insert, explicit",   kRunning, discarded,              BayStep::Save },

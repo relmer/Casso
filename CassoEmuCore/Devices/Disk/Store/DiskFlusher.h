@@ -483,6 +483,7 @@ private:
     //  The notice after a failed save of a disk that is only in memory.
     static wstring FormatOnlyInMemory  (const string & path, MemoryOnly memory, FlushMoment moment);
     void           StartSave           (Entry & entry, FlushMoment moment, SaveDone done);
+    void           CheckCopy           (Entry & entry, FlushMoment moment, SaveDone done);
     static void    RunSaveWork         (SaveJob & job, const DiskFileOps & ops);
     void           CompleteSave        (const shared_ptr<SaveJob> & job);
     void           RecordSave          (Entry & entry, const SaveJob & job);

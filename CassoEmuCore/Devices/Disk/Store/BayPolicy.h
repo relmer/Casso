@@ -212,6 +212,10 @@ enum class BayStep
     //  Save the disk to a .woz beside its file.
     SaveRecovery,
 
+    //  Check that the copy with the disk's writes is as it was written. When it
+    //  isn't, the disk is in no file again.
+    CheckCopy,
+
     //  Move the bay onto the file SaveCopy wrote.
     MoveToCopy,
     MoveToCopyAndEject,

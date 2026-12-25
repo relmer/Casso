@@ -933,12 +933,66 @@ void DiskFlusher::Save (Entry & entry, FlushMoment moment, SaveDone done)
         m_waiting[imageId];
         StartSave (entry, moment, std::move (done));
     }
+    else if (step == BayStep::CheckCopy)
+    {
+        CheckCopy (entry, moment, std::move (done));
+    }
     else if (done)
     {
         //  Behind live an explicit save isn't run. See BayPolicy.
         outcome.saveError = (step == BayStep::Fail) ? HRESULT_FROM_WIN32 (ERROR_BUSY) : S_OK;
         done (outcome.saveError, outcome);
     }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DiskFlusher::CheckCopy
+//
+//  The save of a clean disk whose writes are in a copy only. With the copy gone
+//  or changed, the save starts over with the disk dirty and writes another one.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DiskFlusher::CheckCopy (Entry & entry, FlushMoment moment, SaveDone done)
+{
+    DiskFileOps         ops      = m_files.GetFileOps();
+    uint64_t            imageId  = entry.image->GetImageId();
+    string              path     = entry.sharedState.GetPreservedPath();
+    ImageIdentity       written  = entry.sharedState.GetPreservedIdentity();
+    shared_ptr<bool>    isIntact = std::make_shared<bool> (true);
+    SaveRequest         request  { moment, std::move (done), nullptr, IsUnattended() };
+
+
+
+    DeferSaves (imageId);
+
+    m_hooks.ioQueue->Post ([ops, path, written, isIntact] { *isIntact = ops.IsCopyIntact (path, written); },
+                           [this, imageId, isIntact, request]
+    {
+        Entry                     * bay     = m_bays.FindImage (imageId);
+        std::vector<SaveRequest>    waiting { request };
+
+
+
+        if (bay == nullptr || *isIntact)
+        {
+            FinishSave (imageId, S_OK, FlushOutcome(), waiting.front().done);
+        }
+        else
+        {
+            bay->sharedState.SetPreservedLost();
+            bay->image->MarkDirty();
+
+            waiting.insert (waiting.end(), m_waiting[imageId].begin(), m_waiting[imageId].end());
+            m_waiting.erase (imageId);
+            StartWaitingSaves (imageId, waiting);
+        }
+    });
 }
 
 
@@ -1033,6 +1087,7 @@ BaySituation DiskFlusher::MakeSave (const Entry & entry, FlushMoment moment) con
     situation.moment           = moment;
     situation.isDirty          = entry.image->IsDirty();
     situation.isOnlyInMemory   = state.IsOnlyInMemory();
+    situation.hasCopy          = state.IsPreservedWritten();
     situation.isFileReadOnly   = IsFileReadOnly (entry);
     situation.isFileNewer      = state.IsFileNewer();
     situation.isProtected      = entry.image->IsWriteProtected();

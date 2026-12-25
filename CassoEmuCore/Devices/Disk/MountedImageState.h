@@ -142,8 +142,9 @@ public:
     void                   SetPreservedWritten  (const ImageIdentity & identity) { m_preservedWritten = true; m_preservedIdentity = MakeIdentity (identity); }
     const ImageIdentity  & GetPreservedIdentity () const                         { return m_preservedIdentity; }
 
-    //  The copy was deleted, or another program changed it.
-    void                   SetPreservedLost     ()                               { m_preservedWritten = false; m_preservedIdentity = ImageIdentity(); }
+    //  The copy was deleted, or another program changed it, so the disk is only
+    //  in memory. That also saves a write-protected one.
+    void                   SetPreservedLost     ()                               { m_preservedWritten = false; m_preservedIdentity = ImageIdentity(); m_isOnlyInMemory = true; }
 
     //  Whether the user has yet to get a report or a question about the copy
     //  that was written. A later pass reports it with the reload; an eject or

@@ -215,6 +215,9 @@ BayStep BayPolicy::DecideOnSave (const BaySituation & situation)
 //  read. When it can't be read, the disk stays in the drive and a later save
 //  writes them.
 //
+//  A clean disk whose writes are in a copy goes only after a check of the copy,
+//  since the user or another program can have deleted or changed it.
+//
 //  An explicit save waits for the end of a guest write, with nothing to save
 //  yet too: write protection follows it, and would cut the write off.
 //
@@ -230,6 +233,7 @@ BayStep BayPolicy::DecideBeforeSave (const BaySituation & situation)
     bool     isNewer    = situation.isFileNewer || situation.isBehindLive;
     bool     isUnwanted = situation.isDiscarded && !isExplicit && !IsLeaving (situation.moment);
     bool     isMemory   = situation.isOnlyInMemory && IsLeaving (situation.moment);
+    bool     isCopyOnly = situation.hasCopy && IsLeaving (situation.moment) && !isInState && !situation.isBehindLive;
     bool     needsCopy  = situation.file != BayFile::Same || situation.isFileReadOnly || isNewer;
     bool     isDropped  = situation.isProtected && !isMemory && !situation.isFileReadOnly && !isNewer;
     BayStep  step       = BayStep::Save;
@@ -250,7 +254,7 @@ BayStep BayPolicy::DecideBeforeSave (const BaySituation & situation)
     }
     else if ((isMemory && isInState) || (!situation.isDirty && !isMemory))
     {
-        step = BayStep::Done;
+        step = isCopyOnly ? BayStep::CheckCopy : BayStep::Done;
     }
     else if (isDropped)
     {
