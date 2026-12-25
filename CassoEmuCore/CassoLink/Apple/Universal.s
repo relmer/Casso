@@ -327,11 +327,20 @@ padone: rts
 ; netshow: the network shim copied to $B000 for the card found, which it
 ; sets up, and the card's row, below the W5100's: UTHERNET or LANCEGS, its
 ; slot, and its address and port. A card with no address is not waited on.
+; The MAC address is salted first, in the W5100 shim's header, and copied to
+; the network shim's. With an Uthernet II too, w5up salts it again, so the two
+; cards have different ones.
 netshow: lda netslot
         bne nsshow
         rts
 nsshow: sta NETIMG+HSLOT
-        ldx #0
+        jsr macsalt
+        ldx #5
+nsmac:  lda W5NET+NTMAC,x
+        sta NETIMG+HDIAL+NTMAC,x
+        dex
+        bpl nsmac
+        inx                     ; X at 0
 nscopy:
 nssrc:  lda NETIMG,x
 nsdst:  sta NSHIM,x

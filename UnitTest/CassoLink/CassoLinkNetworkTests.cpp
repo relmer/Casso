@@ -42,6 +42,7 @@ public:
     static constexpr Byte          kTrack       = 17;
     static constexpr const char *  kDhcpHost    = "10.0.0.2";
     static constexpr const char *  kDhcpAddress = "10.0.0.2:6502";
+    static constexpr Word          kSaltAt      = 0x6000;   // memory the universal disk salts its MAC address with
 
 
 
@@ -67,8 +68,9 @@ public:
         screen = rig.ScreenText();
 
         Assert::IsTrue (screen.find (std::format ("{}, SLOT 3, 10.0.0.2:6502", name)) != std::string::npos, TextEncoding::NarrowToWide (screen).c_str());
-        Assert::IsTrue (rig.card->GetAddress() == rig.network.mac, L"the card's individual address");
         Assert::IsTrue (LinkAnnouncement::Parse (rig.peer.GetAnnouncements().front(), announced), L"the announcement parses");
+        Assert::IsTrue (rig.card->GetAddress() == announced.mac, L"the card's individual address");
+        Assert::IsTrue (std::equal (rig.network.mac.begin(), rig.network.mac.begin() + 3, announced.mac.begin()), L"the first three bytes as built");
         Assert::IsTrue (announced.udp, L"for UDP");
         Assert::AreEqual (std::string ("10.0.0.2:6502"), announced.GetAddressText());
 
@@ -137,6 +139,67 @@ public:
     TEST_METHOD (ALanceGs_TakesItsAddressFromDhcp)
     {
         TakesItsAddressFromDhcp (Chip::Lan91c96);
+    }
+
+
+
+    //  The card's MAC address after a boot of the universal disk built from
+    //  `options`, with `salt` in memory. The card, each frame sent, each DHCP
+    //  message and the announcement must have the same one, and it must be
+    //  locally administered and unicast.
+    static std::array<Byte, 6>  BootForMac (Chip chip, const LinkShimOptions & options, Byte salt)
+    {
+        static constexpr Byte  kLocalAndGroupBits = 0x03;
+        static constexpr Byte  kLocalUnicast      = 0x02;
+
+        Rig                  rig (chip, options);
+        LinkAnnouncement     announced;
+        std::array<Byte, 6>  mac   = {};
+        auto                 isMac = [&mac] (const std::array<Byte, 6> & other) { return other == mac; };
+
+
+
+        rig.machine->GetMemoryBus().WriteByte (kSaltAt, salt);
+        rig.RunUntil ([&rig] () { return !rig.peer.GetAnnouncements().empty(); }, L"an announcement");
+        mac = rig.card->GetAddress();
+
+        Assert::IsTrue  (LinkAnnouncement::Parse (rig.peer.GetAnnouncements().front(), announced), L"the announcement parses");
+        Assert::IsTrue  (announced.mac == mac, L"the announcement has the card's MAC address");
+        Assert::IsFalse (rig.peer.GetDhcpClientMacs().empty(), L"DHCP messages");
+        Assert::IsTrue  (std::ranges::all_of (rig.peer.GetDhcpClientMacs(), isMac), L"each DHCP message has it");
+        Assert::IsTrue  (std::ranges::all_of (rig.peer.GetSourceMacs(), isMac), L"each frame is from it");
+        Assert::AreEqual<int> (kLocalUnicast, mac[0] & kLocalAndGroupBits, L"locally administered and unicast");
+
+        return mac;
+    }
+
+
+
+    //  Two Apples booted from copies of one disk with no address must have
+    //  two MAC addresses, or both get the same address from DHCP.
+    static void  HasADifferentMacOnEachApple (Chip chip)
+    {
+        LinkShimOptions      options;
+        std::array<Byte, 6>  first  = BootForMac (chip, options, 0x11);
+        std::array<Byte, 6>  second = BootForMac (chip, options, 0x22);
+
+
+
+        Assert::IsTrue (first != second, L"two Apples whose memory differs have two MAC addresses");
+    }
+
+
+
+    TEST_METHOD (AnUthernet_HasADifferentMacOnEachApple)
+    {
+        HasADifferentMacOnEachApple (Chip::Cs8900a);
+    }
+
+
+
+    TEST_METHOD (ALanceGs_HasADifferentMacOnEachApple)
+    {
+        HasADifferentMacOnEachApple (Chip::Lan91c96);
     }
 
 
@@ -387,7 +450,7 @@ public:
         Assert::IsTrue (rig.ReadTrack (kTrack) == rig.ImageTrack (kTrack));
 
         Assert::AreEqual<size_t> (1, rig.peer.GetArpReplies().size(), L"one reply");
-        Assert::IsTrue (std::equal (rig.network.mac.begin(), rig.network.mac.end(), rig.peer.GetArpReplies().front().begin() + 22), L"the sender's MAC address");
+        Assert::IsTrue (std::equal (rig.card->GetAddress().begin(), rig.card->GetAddress().end(), rig.peer.GetArpReplies().front().begin() + 22), L"the sender's MAC address");
         Assert::IsTrue (std::equal (FakeNetworkPeer::kAppleIp.begin(), FakeNetworkPeer::kAppleIp.end(), rig.peer.GetArpReplies().front().begin() + 28), L"the sender's address");
     }
 };

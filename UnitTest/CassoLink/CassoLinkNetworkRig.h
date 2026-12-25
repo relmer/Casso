@@ -163,7 +163,7 @@ struct CassoLinkNetworkRig : NetworkRigBase
 {
     enum class Chip { Cs8900a, Lan91c96 };
 
-    FakeNetworkPeer                    peer { LinkNetworkConfig().mac, LinkNetworkConfig().port };
+    FakeNetworkPeer                    peer { LinkNetworkConfig().port };
     std::unique_ptr<FakeNetworkCard>   card;
     std::shared_ptr<SteppedByteStream> stream;
 
