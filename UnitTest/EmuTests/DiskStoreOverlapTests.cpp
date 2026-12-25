@@ -346,6 +346,27 @@ public:
 
 
 
+    TEST_METHOD (AnEjectDuringAKeepAnswer_SavesTheKeptVersion)
+    {
+        DiskLossBench        bench (BenchDisk::Dsk);
+        DeferredDiskIoQueue  queue;
+        vector<Byte>         picked  = bench.rig.files[bench.rig.imagePath];
+
+
+
+        DoSteps (bench, { ChangeFile, Settle });
+        bench.rig.store.SetIoQueue (&queue);
+        bench.Do (Keep);
+        bench.rig.store.Eject (kSlot, kDrive, nullptr);
+        queue.RunAll();
+        bench.rig.store.SetIoQueue (nullptr);
+
+        Assert::IsFalse (bench.rig.store.IsMounted (kSlot, kDrive));
+        Assert::IsTrue  (IsInAFile (bench, picked), L"the version the user picked is in a file");
+    }
+
+
+
 private:
 
     //  A file that isn't found until after the first check for it.

@@ -37,6 +37,9 @@
 //  outstanding until then. A save in the middle of a sector fails, and an
 //  insert would put the rest of the write on another disk. The motor can be on.
 //
+//  A DISK THE USER PICKED OVER ITS FILE IS ONLY IN MEMORY until its copy is
+//  written, so an eject or an insert before that saves it.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 void ExternalChangeActions::ResolvePendingChange (int slot, int drive, uint64_t questionId, ChangeAction chosen, const string & savePath)
@@ -110,6 +113,10 @@ void ExternalChangeActions::ResolvePendingChange (int slot, int drive, uint64_t 
             if (IsInsert (chosen))
             {
                 m_flusher.DeferSaves (imageId);
+            }
+            else if (chosen == ChangeAction::KeepHeld)
+            {
+                entry.sharedState.SetOnlyInMemory (true);
             }
 
             ReadForAnswer (entry, chosen);
