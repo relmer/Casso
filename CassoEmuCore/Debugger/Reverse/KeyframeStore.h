@@ -143,10 +143,15 @@ private:
     //  the arena (one part in kArenaSpareParts) is still free.
     static constexpr size_t  kArenaSpareParts = 4;
 
+    //  A table that grows in place of branches grows by at least one part in
+    //  this many, since each growth copies the arena.
+    static constexpr size_t  kTableGrowthParts = 64;
+
     using Job = KeyframePackQueue::Job;
 
     HRESULT   Reserve           (size_t stateBytes);
     void      ComputeLayout     (size_t stateBytes, size_t & outSlotCount, size_t & outArenaBytes) const;
+    void      FitTable          (size_t leastSlots, size_t & slotCount, size_t & outArenaBytes);
     HRESULT   TryGrowTable      (bool & outGrew);
     HRESULT   TakeJob           (Job *& outJob);
     HRESULT   SubmitJob         (Job & job, uint64_t position, uint64_t cycle, size_t journalIndex);

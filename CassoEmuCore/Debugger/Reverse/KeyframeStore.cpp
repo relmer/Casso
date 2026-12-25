@@ -77,6 +77,7 @@ void KeyframeStore::Configure (const KeyframeSettings & settings)
 //  kept are copied, oldest first, into memory sized from the new budget:
 //  smaller or larger, the store takes its new size now. The group of the
 //  keyframe at or before keepPosition is not dropped, nor any newer one.
+//  A path longer than the budget's table takes slots from the arena.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -99,6 +100,11 @@ HRESULT KeyframeStore::ChangeBudget (size_t budgetBytes, uint64_t keepPosition)
     m_arena.SetHasRoom();
 
     ComputeLayout (m_arena.GetWholeBytes(), slotCount, arenaBytes);
+
+    if (m_arena.GetCount() > slotCount)
+    {
+        FitTable (m_arena.GetCount(), slotCount, arenaBytes);
+    }
 
     hr = m_arena.Relayout (slotCount, arenaBytes, m_settings.budgetBytes, keepPosition);
     CHR (hr);
@@ -392,14 +398,58 @@ void KeyframeStore::ComputeLayout (
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  FitTable
+//
+//  The table and arena that fit the active path's keyframes beside the
+//  branches, with no fewer slots than slotCount has on entry. A slot costs
+//  the arena its bytes, so while the budget fits fewer than leastSlots, the
+//  oldest branch loses its oldest group. The result can be fewer than
+//  leastSlots once no branch is left.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void KeyframeStore::FitTable (
+    size_t    leastSlots,
+    size_t  & slotCount,
+    size_t  & outArenaBytes)
+{
+    size_t  fewest    = slotCount;
+    bool    isTrimmed = true;
+
+
+
+    while (isTrimmed)
+    {
+        KeyframeLayout::ComputeFitLayout (m_settings,
+                                          m_arena.GetPlacedCount(),
+                                          m_arena.GetStoredBytes(),
+                                          m_arena.GetBranchBytes(),
+                                          m_arena.GetWholeBytes(),
+                                          fewest,
+                                          KeyframeArena::GetEntryBytes(),
+                                          slotCount,
+                                          outArenaBytes);
+
+        isTrimmed = slotCount < leastSlots && m_arena.GetBranchCount() > 0 && m_arena.TryDropOldestGroup();
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  TryGrowTable
 //
 //  A table that fills while much of the arena is free (keyframes smaller
 //  than the budget sized the table for, as an idle machine's are) takes
 //  slots from the arena, so the budget fits as many keyframes as their bytes
 //  allow rather than as the table allows. The branches' keyframes take
-//  their bytes from the same arena. outGrew is false when the arena has too
-//  little to spare, or no more slots would fit.
+//  their bytes from the same arena, and with any branch left the table grows
+//  even when little of the arena is free: only the branch keyframes in the
+//  way are dropped, oldest first. outGrew is false with no branch left and
+//  too little of the arena to spare, or when no more slots would fit.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -410,25 +460,24 @@ HRESULT KeyframeStore::TryGrowTable (bool & outGrew)
     size_t   usable     = (m_settings.budgetBytes > wholeBytes) ? m_settings.budgetBytes - wholeBytes : 0;
     size_t   room       = std::min (m_arena.GetArenaBytes(), usable);
     size_t   spare      = room - std::min (m_arena.GetStoredBytes() + m_arena.GetBranchBytes(), room);
-    size_t   slotCount  = 0;
+    size_t   slotCount  = m_arena.GetCapacity();
+    size_t   leastSlots = slotCount + 1;
     size_t   arenaBytes = 0;
+    bool     isBranched = m_arena.GetBranchCount() > 0;
 
 
 
     outGrew = false;
 
-    BAIL_OUT_IF (spare <= room / kArenaSpareParts, S_OK);
+    BAIL_OUT_IF (!isBranched && spare <= room / kArenaSpareParts, S_OK);
 
-    KeyframeLayout::ComputeFitLayout (m_settings,
-                                      m_arena.GetPlacedCount(),
-                                      m_arena.GetStoredBytes(),
-                                      m_arena.GetBranchBytes(),
-                                      wholeBytes,
-                                      m_arena.GetCapacity(),
-                                      KeyframeArena::GetEntryBytes(),
-                                      slotCount,
-                                      arenaBytes);
-    BAIL_OUT_IF (slotCount <= m_arena.GetCapacity(), S_OK);
+    if (isBranched)
+    {
+        leastSlots = slotCount + std::max (slotCount / kTableGrowthParts, KeyframeLayout::GetGroupSlots (m_settings));
+    }
+
+    FitTable (leastSlots, slotCount, arenaBytes);
+    BAIL_OUT_IF (slotCount < leastSlots, S_OK);
 
     hr = m_arena.Relayout (slotCount, arenaBytes, m_settings.budgetBytes);
     CHR (hr);
@@ -502,9 +551,9 @@ Error:
 //
 //  Lists the keyframe with its facts so far, whole or difference chosen
 //  here, and submits its packing. The checksum and packed bytes arrive
-//  when it is collected. A full table first grows from the arena, or else
-//  drops every branch and then its oldest group: the table is the active
-//  path's alone, so dropping a branch doesn't free a slot.
+//  when it is collected. A full table first grows from the arena, in place
+//  of the oldest branch keyframes when the arena is full, or else, with no
+//  branch left, drops its oldest group.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -544,8 +593,6 @@ HRESULT KeyframeStore::SubmitJob (
 
     if (m_arena.GetCount() == m_arena.GetCapacity())
     {
-        m_arena.DropAllBranches();
-
         isDropped = m_arena.TryDropOldestGroup();
         CBRA (isDropped);
     }

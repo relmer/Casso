@@ -330,26 +330,6 @@ void KeyframeArena::DropBranch (size_t branchIndex)
 
 
 
-////////////////////////////////////////////////////////////////////////////////
-//
-//  KeyframeArena::DropAllBranches
-//
-//  The table is the active path's alone, so dropping a branch doesn't free a slot:
-//  every branch goes before the active path's oldest group can.
-//
-////////////////////////////////////////////////////////////////////////////////
-
-void KeyframeArena::DropAllBranches()
-{
-    while (!m_branches.empty())
-    {
-        DropBranch (FindOldestLeaf());
-    }
-}
-
-
-
-
 
 ////////////////////////////////////////////////////////////////////////////////
 //

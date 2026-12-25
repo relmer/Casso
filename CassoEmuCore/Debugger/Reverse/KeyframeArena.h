@@ -152,7 +152,6 @@ public:
     bool     MoveTailToBranch        (uint64_t position, uint64_t cycle, InputJournal & journal, size_t journalIndex, uint64_t wallTime);
     HRESULT  SwitchTo                (uint32_t branchId, InputJournal & journal, size_t spareSlots, uint64_t wallTime);
     void     CapBranches             ();
-    void     DropAllBranches         ();
     void     DropBranchesForkedAfter (uint64_t position);
     void     GetBranches             (std::vector<KeyframeBranch> & outBranches) const;
     size_t   GetBranchCount          () const { return m_branches.size(); }

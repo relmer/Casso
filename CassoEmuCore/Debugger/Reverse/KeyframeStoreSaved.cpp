@@ -61,9 +61,10 @@ Error:
 //  the arena, the active path the table and the rest the branches, and the
 //  journal is loaded with the active path's entries. Every saved setting is
 //  used but the budget. The store is then moved into a table and an arena
-//  sized from the budget, and the oldest groups are dropped until the
-//  history fits it. When the saved history is not consistent, or its newest
-//  whole snapshot does not unpack, the store and the journal are emptied.
+//  sized from the budget, the table grown for a longer path, and the oldest
+//  groups are dropped until the history fits it. When the saved history is
+//  not consistent, or its newest whole snapshot does not unpack, the store
+//  and the journal are emptied.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -100,6 +101,11 @@ HRESULT KeyframeStore::Import (
     m_packQueue.Reserve (m_arena.GetWholeBytes());
 
     ComputeLayout (m_arena.GetWholeBytes(), slotCount, arenaBytes);
+
+    if (m_arena.GetCount() > slotCount)
+    {
+        FitTable (m_arena.GetCount(), slotCount, arenaBytes);
+    }
 
     hr = m_arena.Relayout (slotCount, arenaBytes, m_settings.budgetBytes);
     CHR (hr);

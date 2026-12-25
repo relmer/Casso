@@ -501,5 +501,95 @@ namespace KeyframeStoreBranchTests
             Assert::AreEqual (branchKept, rig.GetBranchKeyframeCount (id), L"with room for every keyframe in the branch");
             Assert::IsTrue   (rig.store.GetReservedBytes() < kBudget + kBudget / 10, L"and within the budget, apart from the packing buffers");
         }
+
+
+        TEST_METHOD (AFullTableDropsOnlyTheBranchKeyframesInTheWay)
+        {
+            constexpr size_t  kBudget     = 1024 * 1024;
+            BranchRig         rig (3, kBudget);
+            size_t            newestCount = 0;
+            size_t            capacity    = 0;
+            uint32_t          oldest      = 0;
+            uint32_t          newest      = 0;
+
+
+
+            //  Two branches of noise take nearly all of the arena.
+            rig.Fill (0, 10000, 1);
+            rig.Fork (100);
+            oldest = rig.GetBranchId (0);
+
+            rig.Fill (100, 9500, 2);
+            rig.Fork (100);
+            newest      = std::max (rig.GetBranchId (0), rig.GetBranchId (1));
+            newestCount = rig.GetBranchKeyframeCount (newest);
+            capacity    = rig.store.GetArena().GetCapacity();
+
+            rig.FillQuiet (100, 2 * capacity * kStride);
+
+            Assert::AreEqual           (newestCount, rig.GetBranchKeyframeCount (newest), L"the branch left last has every keyframe");
+            Assert::IsTrue             (rig.GetBranchKeyframeCount (oldest) < 100, L"the room came from the one left first");
+            Assert::AreEqual<uint64_t> (0, rig.store.GetArena().GetInfo (0).position, L"and none from the active path");
+            Assert::IsTrue             (rig.store.GetReservedBytes() < kBudget + kBudget / 10, L"within the budget, apart from the packing buffers");
+        }
+
+
+        TEST_METHOD (ANewBudgetDoesNotDropABranchThatFits)
+        {
+            constexpr size_t  kBudget    = 1024 * 1024;
+            BranchRig         rig (3, kBudget);
+            size_t            branchKept = 0;
+            size_t            capacity   = 0;
+            uint32_t          id         = 0;
+            HRESULT           hr         = S_OK;
+
+
+
+            rig.Fill (0, 5000, 1);
+            rig.Fork (100);
+
+            id         = rig.GetBranchId (0);
+            branchKept = rig.GetBranchKeyframeCount (id);
+            capacity   = rig.store.GetArena().GetCapacity();
+
+            rig.FillQuiet (100, 2 * capacity * kStride);
+
+            hr = rig.store.ChangeBudget (kBudget);
+            AssertSucceeded (hr, L"ChangeBudget");
+
+            Assert::AreEqual           (branchKept, rig.GetBranchKeyframeCount (id), L"the branch fits, so it stays");
+            Assert::AreEqual<uint64_t> (0, rig.store.GetArena().GetInfo (0).position, L"with the active path's oldest");
+        }
+
+
+        TEST_METHOD (ALoadedHistoryWithALongPathHasItsBranches)
+        {
+            constexpr size_t  kBudget    = 1024 * 1024;
+            BranchRig         rig    (3, kBudget);
+            BranchRig         loaded (3, kBudget);
+            SavedKeyframes    saved;
+            size_t            branchKept = 0;
+            uint32_t          id         = 0;
+            HRESULT           hr         = S_OK;
+
+
+
+            rig.Fill (0, 5000, 1);
+            rig.Fork (100);
+
+            id         = rig.GetBranchId (0);
+            branchKept = rig.GetBranchKeyframeCount (id);
+
+            rig.FillQuiet (100, 2 * rig.store.GetArena().GetCapacity() * kStride);
+
+            hr = rig.store.Export (rig.journal, saved);
+            AssertSucceeded (hr, L"Export");
+
+            hr = loaded.store.Import (saved, loaded.journal);
+            AssertSucceeded (hr, L"Import");
+
+            Assert::AreEqual (branchKept, loaded.GetBranchKeyframeCount (id), L"every keyframe in the branch");
+            Assert::AreEqual (rig.store.GetArena().GetCount(), loaded.store.GetArena().GetCount(), L"and on the active path");
+        }
     };
 }
