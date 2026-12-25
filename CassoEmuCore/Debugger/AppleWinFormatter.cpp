@@ -7,6 +7,7 @@
 #include "Debugger/DiskBreakSpecText.h"
 #include "Debugger/ReplyJson.h"
 #include "Debugger/SoftRegisterText.h"
+#include "Debugger/TraceInterruptMarks.h"
 
 
 
@@ -1118,10 +1119,7 @@ void AppleWinFormatter::AppendTraceLine (std::string & out, const TraceRecord & 
         }
     }
 
-    if (record.isInterrupt)
-    {
-        out += "  [interrupt]";
-    }
+    TraceInterruptMarks::Append (out, record);
 }
 
 

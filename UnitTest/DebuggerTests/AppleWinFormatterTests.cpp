@@ -376,7 +376,7 @@ namespace DebuggerTests
             entry.op1           = 0x9A;
             entry.length        = 1;
             entry.instruction   = "INX";
-            entry.isInterrupt   = true;
+            entry.interrupt     = TraceInterrupt::Irq;
             data.isOn           = false;
             data.total          = 100000;
             data.entries        = { write, entry };
@@ -386,7 +386,7 @@ namespace DebuggerTests
             Assert::AreEqual ((size_t) 3, lines.size());
             Assert::AreEqual (std::string ("Trace off, 100000 entries retained."), lines[0]);
             Assert::AreEqual (std::string ("        5678  0302  8D 00 04  START    STA $0400      A=00 X=00 Y=00 SP=FF ..RB....  W 0400=05 SCREEN"), lines[1]);
-            Assert::AreEqual (std::string ("        5682  0305  E8                 INX            A=00 X=00 Y=00 SP=00 ........  [interrupt]"),
+            Assert::AreEqual (std::string ("        5682  0305  E8                 INX            A=00 X=00 Y=00 SP=00 ........  [IRQ]"),
                               lines[2], L"only the instruction's own byte, not the one after it");
         }
 

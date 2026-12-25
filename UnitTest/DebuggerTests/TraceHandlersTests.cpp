@@ -652,12 +652,12 @@ namespace DebuggerTests
             record.accessAddress = 0xC000;
             record.accessData    = 0x8D;
             record.accessSymbol  = "KBD";
-            record.isInterrupt   = true;
+            record.interrupt     = TraceInterrupt::Nmi;
             record.isAvailable   = true;
 
             for (TraceCycleColumn column : { TraceCycleColumn::Absolute, TraceCycleColumn::FromFirstLine, TraceCycleColumn::Off })
             {
-                std::string  expected = std::format ("{}{:04X}  {:<8}  {:<8} {:<14} A={:02X} X={:02X} Y={:02X} SP={:02X} {}  R C000=8D KBD  [interrupt]",
+                std::string  expected = std::format ("{}{:04X}  {:<8}  {:<8} {:<14} A={:02X} X={:02X} Y={:02X} SP={:02X} {}  R C000=8D KBD  [NMI]",
                                                      (column == TraceCycleColumn::Off) ? std::string() : std::format ("{:>12}  ", (column == TraceCycleColumn::Absolute) ? 1234567 : 1234567 - 7),
                                                      record.pc, AppleWinFormatter::FormatTraceBytes (record), record.symbol, record.instruction,
                                                      record.a, record.x, record.y, record.sp, AppleWinFormatter::FormatFlags (record.p));

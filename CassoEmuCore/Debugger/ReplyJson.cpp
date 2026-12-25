@@ -1180,15 +1180,22 @@ JsonValue ReplyJson::MakeTrace (const TraceData & data)
 //
 //  ReplyJson::MakeTraceRecord
 //
-//  An entry with no memory access has a null access.
+//  An entry with no memory access has a null access. interrupt is "irq" or
+//  "nmi" on the first instruction of an interrupt handler, else null.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 JsonValue ReplyJson::MakeTraceRecord (const TraceRecord & record)
 {
-    JsonValue  access (nullptr);
+    JsonValue  access    (nullptr);
+    JsonValue  interrupt (nullptr);
 
 
+
+    if (record.interrupt != TraceInterrupt::None)
+    {
+        interrupt = MakeString (record.interrupt == TraceInterrupt::Irq ? "irq" : "nmi");
+    }
 
     if (record.hasAccess)
     {
@@ -1216,7 +1223,7 @@ JsonValue ReplyJson::MakeTraceRecord (const TraceRecord & record)
                                 { "y",           MakeNumber (record.y) },
                                 { "sp",          MakeNumber (record.sp) },
                                 { "p",           MakeNumber (record.p) },
-                                { "interrupt",   JsonValue (record.isInterrupt) },
+                                { "interrupt",   std::move (interrupt) },
                                 { "access",      std::move (access) } });
 }
 

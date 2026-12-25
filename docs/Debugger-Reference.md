@@ -2528,6 +2528,11 @@ HISTORY SAVE run.txt LAST
 Each entry is identified by its cycle count, which no later instruction
 changes.
 
+The first instruction of an interrupt's handler ends with `[IRQ]` or `[NMI]`,
+a `BRK` with `[BRK]`, and an `RTI` with `[RTI]`, in `HISTORY`, in a saved
+trace, and in the trace pane's access column. `HISTORY FIND [IRQ]` finds the
+handler's entry, and `HISTORY FIND IRQ` also finds a symbol with IRQ in it.
+
 `HISTORY SAVE` can choose its entries by an event or a count instead of a
 cycle span.
 

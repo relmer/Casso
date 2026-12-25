@@ -641,35 +641,43 @@ struct CallStackModeData
     CallStackMechanism  mechanism = CallStackMechanism::Hybrid;
 };
 
+// The hardware interrupt whose handler an instruction is the first of.
+enum class TraceInterrupt
+{
+    None,
+    Irq,
+    Nmi,
+};
+
 // One executed instruction in the trace: the cycle count and registers
 // before it, and the last memory access it made when it made one. index is
 // its place among the retained entries, oldest first. The instruction text
 // and the symbols are filled by the command that reports it.
 struct TraceRecord
 {
-    uint64_t     cycles        = 0;
-    Word         pc            = 0;
-    Byte         opcode        = 0;
-    Byte         op1           = 0;
-    Byte         op2           = 0;
-    Byte         length        = 0;       // the instruction's bytes; 0 until it is disassembled, which shows all three
-    Byte         a             = 0;
-    Byte         x             = 0;
-    Byte         y             = 0;
-    Byte         sp            = 0;
-    Byte         p             = 0;
-    bool         isInterrupt   = false;   // the first instruction of an interrupt handler
-    bool         isAvailable   = true;    // false when history could not be replayed there, or not yet
-    bool         isRebuilding  = false;   // history's rebuild of it is running
-    bool         hasAccess     = false;
-    bool         accessIsWrite = false;
-    Byte         accessData    = 0;
-    Word         accessAddress = 0;
-    std::string  instruction;
-    std::string  plainInstruction;        // the operand's address in hex, not a symbol
-    std::string  symbol;
-    std::string  accessSymbol;
-    std::string  operandSymbol;           // the name of the operand's address, such as a branch's target
+    uint64_t        cycles        = 0;
+    Word            pc            = 0;
+    Byte            opcode        = 0;
+    Byte            op1           = 0;
+    Byte            op2           = 0;
+    Byte            length        = 0;       // the instruction's bytes; 0 until it is disassembled, which shows all three
+    Byte            a             = 0;
+    Byte            x             = 0;
+    Byte            y             = 0;
+    Byte            sp            = 0;
+    Byte            p             = 0;
+    TraceInterrupt  interrupt     = TraceInterrupt::None;
+    bool            isAvailable   = true;    // false when history could not be replayed there, or not yet
+    bool            isRebuilding  = false;   // history's rebuild of it is running
+    bool            hasAccess     = false;
+    bool            accessIsWrite = false;
+    Byte            accessData    = 0;
+    Word            accessAddress = 0;
+    std::string     instruction;
+    std::string     plainInstruction;        // the operand's address in hex, not a symbol
+    std::string     symbol;
+    std::string     accessSymbol;
+    std::string     operandSymbol;           // the name of the operand's address, such as a branch's target
 };
 
 // HISTORY: whether the trace is on, how many entries it retains, and the

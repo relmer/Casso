@@ -6,6 +6,7 @@
 #include "Debugger/AppleWinFormatter.h"
 #include "Debugger/Handlers/DataDirectiveHandlers.h"
 #include "Debugger/SymbolTable.h"
+#include "Debugger/TraceInterruptMarks.h"
 #include "Disassembler.h"
 #include "Ui/Debugger/DebuggerStatusText.h"
 
@@ -200,6 +201,21 @@ size_t TraceRowText::GetInstructionColumn (TraceLayout layout)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  TraceRowText::GetAccessColumn
+//
+////////////////////////////////////////////////////////////////////////////////
+
+size_t TraceRowText::GetAccessColumn (TraceLayout layout)
+{
+    return layout == TraceLayout::GSSquared ? kGsAccessColumn : kCassoAccessColumn;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  TraceRowText::GetCells
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -219,6 +235,8 @@ void TraceRowText::GetCells (const TraceRecord & record, TraceLayout layout, Cel
     {
         GetCassoCells (record, outCells);
     }
+
+    TraceInterruptMarks::Append (outCells[GetAccessColumn (layout)], record);
 }
 
 

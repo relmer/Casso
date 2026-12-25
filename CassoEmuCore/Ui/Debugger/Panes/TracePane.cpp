@@ -4,6 +4,7 @@
 #include "Ui/Debugger/DebuggerStatusText.h"
 
 #include "Debugger/AppleWinFormatter.h"
+#include "Debugger/TraceInterruptMarks.h"
 #include "Debugger/TraceRowText.h"
 #include "Core/TextEncoding.h"
 
@@ -388,7 +389,8 @@ void TracePane::ProvideRow (int row, std::vector<DxuiListView::Cell> & out) cons
         out[c].text = std::move (cells[c]);
     }
 
-    AddColors (out, m_layout, m_colors);
+    AddColors    (out, m_layout, m_colors);
+    AddMarkColor (*record, out[TraceRowText::GetAccessColumn (m_layout)]);
 
     //  The rows HISTORY SAVE ... MARKS saves from and to.
     isStart = m_markStart.has_value() && *m_markStart == record->cycles;
@@ -442,6 +444,30 @@ void TracePane::AddColors (std::vector<DxuiListView::Cell> & row, TraceLayout la
         row[2].argb        = colors.syntax.bytes;
         row[3].argb        = colors.syntax.symbol;
         row[4].colorRanges = DebuggerTextColors::GetInstructionRanges (row[4].text, colors);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  TracePane::AddMarkColor
+//
+//  The interrupt marks are the last text in the cell.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void TracePane::AddMarkColor (const TraceRecord & record, DxuiListView::Cell & cell) const
+{
+    size_t  length = TraceInterruptMarks::GetText (record).size();
+
+
+
+    if (length != 0 && m_colors.annotation != 0)
+    {
+        cell.colorRanges.push_back ({ (int) (cell.text.size() - length), (int) cell.text.size(), m_colors.annotation });
     }
 }
 
