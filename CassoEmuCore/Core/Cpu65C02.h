@@ -45,6 +45,7 @@ private:
     void        InitializeCmosLeftovers();
     void        InstallBitOps           ();
     void        InitializeNops          ();
+    void        ClearAbsoluteNopAccess  ();
 
     void        SetOpcode (Byte                                  opcode,
                            const char                          * name,

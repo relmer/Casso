@@ -119,6 +119,9 @@ public:
     void      SetStateLoadedCallback (std::function<void()> callback)          { m_onStateLoaded = std::move (callback); }
     void      SetOutputGate          (std::function<void (bool)> gate)         { m_outputGate    = std::move (gate); }
 
+    //  Called with true as a replay starts and false as it ends.
+    void      SetReplayingCallback   (std::function<void (bool)> callback)     { m_onReplaying   = std::move (callback); }
+
     //  Called just after a recorded reset or power cycle is made again, true
     //  for a power cycle, as the debugger's OnReset is called for one live.
     void      SetResetCallback       (std::function<void (bool)> callback)     { m_onReset       = std::move (callback); }
@@ -145,6 +148,7 @@ public:
     void      SetJournalCursor  (size_t cursor)   { m_journalCursor = cursor; }
 
 private:
+    void      SetReplaying        (bool isReplaying);
     HRESULT   LoadState           (const std::vector<Byte> & state, uint64_t position, size_t journalIndex);
     HRESULT   ApplyInputs         (uint64_t position, bool includeObserved);
     HRESULT   ApplyInput          (const InputRecord & record);
@@ -161,6 +165,7 @@ private:
     KeyframeStore                & m_keyframes;
     std::function<void()>          m_onStateLoaded;
     std::function<void (bool)>     m_outputGate;
+    std::function<void (bool)>     m_onReplaying;
     std::function<void (bool)>     m_onReset;
     std::vector<Byte>              m_scratch;
     StateWriter                    m_checkWriter;       // saves the machine at each keyframe a replay checks; kept for its capacity

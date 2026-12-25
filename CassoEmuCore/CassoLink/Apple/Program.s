@@ -681,9 +681,14 @@ slotok:
         sta clast
         else
         ifdef W5100
-        ora #<WZDATA            ; each write of the data is absolute, as an
-        sta wzput+1             ; indexed store reads it first, which would
-        jsr wzsync              ; advance the pointer
+        ora #<WZDATA
+        ifndef FAULTS
+        sta pkdst+1             ; putblk's stores
+        sta pkdst1+1
+        endif
+        sta wzput+1             ; each write of the data is absolute, as an
+        jsr wzsync              ; indexed store reads it first, which would
+                                ; advance the pointer
         else
         clc
         adc #<ACIADATA
@@ -3798,13 +3803,13 @@ rleend: lda txwr                ; the envelope's length, command and check, from
         ora #TXMEM
         jsr wzptr
         lda rlehdr
-        sta WZDATA,x
+        jsr wzput
         lda rlehdr+1
-        sta WZDATA,x
+        jsr wzput
         lda rlehdr+2
-        sta WZDATA,x
+        jsr wzput
         lda rlehdr+3
-        sta WZDATA,x
+        jsr wzput
         lda txwr
         clc
         adc rletot
@@ -3908,11 +3913,11 @@ putblk: stx pkx
         inc pksrc1+2
         ldy #0
 pksrc:  lda $FF00,y
-        sta WZDATA,x
+pkdst:  sta WZDATA
         iny
         bne pksrc
 pksrc1: lda $FF00,y
-        sta WZDATA,x
+pkdst1: sta WZDATA
         iny
         bne pksrc1
         lda txwr+1

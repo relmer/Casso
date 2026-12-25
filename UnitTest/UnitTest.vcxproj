@@ -220,6 +220,7 @@
     <ClCompile Include="CpuOperationTests.cpp" />
     <ClCompile Include="UndocumentedOpcodeTests.cpp" />
     <ClCompile Include="Cpu6502InterfaceTests.cpp" />
+    <ClCompile Include="CpuBusCycleTests.cpp" />
     <ClCompile Include="CpuIrqTests.cpp" />
     <ClCompile Include="InputVideoStateTests.cpp" />
     <ClCompile Include="MachineStateTests.cpp" />
