@@ -85,6 +85,7 @@
 #include "Ui/Settings/SettingsPanelState.h"
 #include "Ui/Settings/SettingsSheet.h"   // TEMP (T162 3a dev trigger)
 #include "Seams/Win32IntentChannel.h"
+#include "Devices/Disk/HistoryEnd.h"
 #include "Devices/Disk/PreservedCopy.h"
 #include "Core/TextEncoding.h"
 #include "Shell/DiskManager.h"
@@ -324,7 +325,7 @@ void EmulatorShell::DispatchCpuCommand (const EmulatorCommand & cmd)
 
     if (FAILED (hrLive))
     {
-        (void) m_machine.GetStorage().LeaveNewerFiles();
+        (void) m_machine.GetStorage().LeaveNewerFiles (HistoryEnd::NotReplayed);
     }
 
     // Journaled before it is applied, so the stamp is the boundary the

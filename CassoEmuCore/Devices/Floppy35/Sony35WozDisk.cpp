@@ -221,14 +221,20 @@ Error:
 //
 //  Sony35WozDisk::SaveState
 //
-//  The image's path, then the image.
+//  The image's path, then the image. A keyframe has the path from when the disk
+//  went in, so one from before SaveToNewFile matches a replay after it.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 HRESULT Sony35WozDisk::SaveState (StateWriter & writer) const
 {
-    writer.WriteUInt32 (static_cast<uint32_t> (m_path.size()));
-    writer.WriteBytes  (reinterpret_cast<const Byte *> (m_path.data()), m_path.size());
+    bool                 isFirstPath = writer.IsKeyframe() && !m_formerPaths.empty();
+    const std::string  & path        = isFirstPath ? m_formerPaths.front() : m_path;
+
+
+
+    writer.WriteUInt32 (static_cast<uint32_t> (path.size()));
+    writer.WriteBytes  (reinterpret_cast<const Byte *> (path.data()), path.size());
 
     return m_image.SaveState (writer);
 }

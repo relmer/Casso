@@ -62,8 +62,9 @@ namespace RewoundShellRig
     //  A file's time is later after each write, as on a real drive.
     struct TimedDiskFileIo : public FakeDiskFileIo
     {
-        int64_t  now    = 1000;
-        bool     isFull = false;    // every write fails, as with a full drive
+        int64_t      now    = 1000;
+        bool         isFull = false;    // every write fails, as with a full drive
+        std::string  lockedPath;        // writes to this file fail and don't change it, as when another program has it open
 
 
 
@@ -81,19 +82,20 @@ namespace RewoundShellRig
         HRESULT WriteAllBytes (const std::string & path, const std::vector<Byte> & bytes) override
         {
             failNextWrite = isFull;
-            return Touch (path, FakeDiskFileIo::WriteAllBytes (path, bytes));
+            return (path == lockedPath) ? HRESULT_FROM_WIN32 (ERROR_SHARING_VIOLATION) : Touch (path, FakeDiskFileIo::WriteAllBytes (path, bytes));
         }
 
 
         HRESULT WriteAt (const std::string & path, uint64_t offset, std::span<const Byte> bytes) override
         {
-            failNextWrite = isFull;
+            failNextWrite = isFull || path == lockedPath;
             return Touch (path, FakeDiskFileIo::WriteAt (path, offset, bytes));
         }
 
 
         HRESULT ReplaceAtomically (const std::string & tempPath, const std::string & targetPath) override
         {
+            failNextReplace = targetPath == lockedPath;
             return Touch (targetPath, FakeDiskFileIo::ReplaceAtomically (tempPath, targetPath));
         }
     };
@@ -173,7 +175,8 @@ namespace RewoundShellRig
 
 
 
-        explicit Rig (Drive theKind) : kind (theKind)
+        //  With `files`, those are the files, as for a Casso started later.
+        explicit Rig (Drive theKind, const TimedDiskFileIo * files = nullptr) : kind (theKind)
         {
             MachineHost    & machine = shell->GetMachine();
             MachineConfig    config;
@@ -182,6 +185,13 @@ namespace RewoundShellRig
 
             SetFile (GetPath (0), kFirstMark);
             SetFile (GetPath (1), kSecondMark);
+
+            if (files != nullptr)
+            {
+                io.files  = files->files;
+                io.stamps = files->stamps;
+                io.now    = files->now;
+            }
 
             LoadConfig (config);
 
@@ -546,7 +556,7 @@ namespace RewoundShellRig
         void Seek (uint64_t position)
         {
             GetHistory().RunCommand (ReverseCommand::Seek, position);
-            Assert::AreEqual (position, GetPosition(), L"the seek went there");
+            Assert::AreEqual (position, GetPosition(), (L"the seek went there. Cut: " + TextEncoding::Utf8ToWide (GetHistory().GetReverseHost()->GetController().GetSeeker().GetLastDivergence())).c_str());
         }
 
 

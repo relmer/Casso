@@ -2122,6 +2122,14 @@ DxuiMessageResult EmulatorShell::OnInputAppMessage (UINT msg)
         return DxuiMessageResult::Handled;
     }
 
+    // The cut after a yes for that input failed.
+    if (msg == (UINT) AppMessage::ShellInputNotCut)
+    {
+        m_debugger->GetDivergence().OnInputNotCut();
+
+        return DxuiMessageResult::Handled;
+    }
+
     // A debugger edit behind live waits on this question.
     if (msg == (UINT) AppMessage::ShellConfirmDiverge)
     {

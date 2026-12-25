@@ -1594,21 +1594,24 @@ bool BlockDeviceMedia::ChangeClaim (const std::string & key, bool isClaim)
 //  BlockDeviceMedia::SaveState
 //
 //  The media's path and size, then each written block and its content, or a
-//  keyframe's version.
+//  keyframe's version. A keyframe has the path from when the media was attached,
+//  so one from before SaveToFile matches a replay after it.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void BlockDeviceMedia::SaveState (StateWriter & writer) const
 {
-    HRESULT   hr          = S_OK;
-    bool      isVersion   = writer.IsKeyframe() && IsAttached() && !m_isWholeInKeyframes;
-    bool      hasIdentity = !writer.IsKeyframe() && IsAttached();
-    uint32_t  count       = static_cast<uint32_t> (m_written.size());
+    HRESULT              hr          = S_OK;
+    bool                 isVersion   = writer.IsKeyframe() && IsAttached() && !m_isWholeInKeyframes;
+    bool                 hasIdentity = !writer.IsKeyframe() && IsAttached();
+    bool                 isFirstPath = writer.IsKeyframe() && !m_formerPaths.empty();
+    const std::string  & path        = isFirstPath ? m_formerPaths.front() : m_path;
+    uint32_t             count       = static_cast<uint32_t> (m_written.size());
 
 
 
-    writer.WriteUInt32 (static_cast<uint32_t> (m_path.size()));
-    writer.WriteBytes  (reinterpret_cast<const Byte *> (m_path.data()), m_path.size());
+    writer.WriteUInt32 (static_cast<uint32_t> (path.size()));
+    writer.WriteBytes  (reinterpret_cast<const Byte *> (path.data()), path.size());
 
     if (isVersion)
     {

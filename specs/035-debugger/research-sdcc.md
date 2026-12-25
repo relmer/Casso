@@ -14,18 +14,18 @@ Research only, 2026-12-18. Nothing here is built.
 
 - SDCC's native format is CDB, written when `--debug` is given. The compiler writes an `.adb` file per source file and the linker combines them into a `.cdb` file that sdcdb reads. Format: [CDB file format](https://sourceforge.net/p/sdcc/wiki/CDB%20File%20Format). Guide: [Debugging](https://unpkg.com/@nataliapc/mcp-openmsx@1.2.13/resources/sdcc/5_Debugging.md).
 - DWARF in an ELF file exists for some ports, STM8 in the guide, with `--debug --out-fmt-elf` at compile and link. A bug report found invalid DWARF from that path: [SDCC bug 3200](https://sourceforge.net/p/sdcc/bugs/3200/).
-- No source found states that mos6502 writes DWARF. Treat it as CDB only until a built compiler proves otherwise. The check left is to install SDCC 4.5, run `sdcc -mmos6502 --debug --out-fmt-elf` on a small file, and look for `.debug_info` with `llvm-readelf` or `readelf`.
+- The mos6502 and mos65c02 ports write only CDB. The SDCC 4.6.0 manual limits `--out-fmt-elf` to HC08, S08 and STM8, and nothing in the source of the 6502 port selects the DWARF writer. This is from the manual and the source; no SDCC build was run.
 
 ## What reading it would take
 
 Casso reads ELF and DWARF through `CassoCore/Debugger/CDebug` (`DwarfInfoReader`, `DwarfLineProgram`, `DwarfLocation`, `ElfDebugFileBuilder`). That path does not apply to CDB, which is a line-oriented text format. A reader needs:
 
-1. A parser for CDB lines: module (`M:`), symbol (`S:`), type (`T:`) and linker (`L:`) lines, with the addresses the linker fills in.
+1. A parser for CDB lines: module (`M:`), function (`F:`), symbol (`S:`), type (`T:`) and linker (`L:`) lines, with the addresses the linker fills in.
 2. A mapping from those lines into the structures `DebugFile` has for source lines, functions, globals and types.
 3. A translation of CDB storage classes (register, stack, global) into the location forms the C debugging code evaluates, since CDB has no DWARF location expressions.
 
-Rough size: a few hundred lines for the text parser and a few hundred for the mapping, plus tests with a checked-in sample. The open question is how mos6502 allocates locals, which only real compiler output can settle.
+Rough size: a few hundred lines for the text parser and a few hundred for the mapping, plus tests with a checked-in sample. Locals have fixed addresses by default, since functions are non-reentrant unless the program is built with `--stack-auto`.
 
 ## Recommendation
 
-Do not build it now. The port is in development and restricted, and has no Apple II runtime, so there is no audience to test against. llvm-mos is covered, and cc65 writes a different debug format. Revisit when either of these happens: an Apple II project publishes SDCC mos6502 builds, or the `--out-fmt-elf` check above finds DWARF for mos6502, which would reduce support to testing against the existing reader.
+Do not build it now. The owner closed T1603 on 2026-12-24, and SDCC is listed as unsupported. The port is in development and restricted, and has no Apple II runtime, so there is no audience to test against. llvm-mos is covered, and cc65 writes a different debug format. Revisit when either of these happens: an Apple II project publishes SDCC mos6502 builds, or a later SDCC writes DWARF for mos6502, which would reduce support to testing against the existing reader.

@@ -288,6 +288,8 @@
     <ClCompile Include="..\UnitTest\EmuTests\RewoundLostWriteTests.cpp" />
     <ClCompile Include="..\UnitTest\EmuTests\DeployImageSaveTests.cpp" />
     <ClCompile Include="..\UnitTest\EmuTests\RewoundCommandTests.cpp" />
+    <ClCompile Include="..\UnitTest\EmuTests\RewoundHostChangeTests.cpp" />
+    <ClCompile Include="..\UnitTest\EmuTests\RewoundCutTests.cpp" />
     <ClCompile Include="..\UnitTest\EmuTests\RewoundInspectorTests.cpp" />
     <ClCompile Include="..\UnitTest\EmuTests\RewoundStateTests.cpp" />
     <ClCompile Include="..\UnitTest\EmuTests\UnreachableLiveTests.cpp" />

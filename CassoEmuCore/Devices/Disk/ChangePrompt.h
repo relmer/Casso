@@ -295,6 +295,7 @@ struct ChangePrompt
     static ChangePrompt  ComposeNewerFileReport (const std::string & imagePath, int drive,
                                                  const std::string & copyPath, bool isHistoryCut = true);
     static std::wstring  FormatNewerFile        (const std::string & path, const std::string & copyPath, bool isHistoryCut = true);
+    static std::wstring  FormatNewerInMemory    (const std::string & path, bool isHistoryCut);
 
     //  The failure shown when a copy could not be written.
     //

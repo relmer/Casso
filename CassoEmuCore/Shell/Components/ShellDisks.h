@@ -165,6 +165,7 @@ public:
         bool         isHardDisk  = true;
         bool         isFileNewer = false;
         bool         isDiskIi    = false;
+        bool         isCut       = true;
     };
 
     // IDriveCommandSink
@@ -413,7 +414,7 @@ private:
     void  PostHardDiskChange    (AppMessage message, const HardDiskImageChange & posted);
 
     // Reports a disk that is in memory, whose file is the one at `path`.
-    void  ReportImageInMemory (bool isHardDisk, int slot, int drive, const std::string & path, bool isFileNewer = false);
+    void  ReportImageInMemory (bool isHardDisk, int slot, int drive, const std::string & path, bool isFileNewer = false, bool isCut = true);
 
     // Closes the infobar about a disk that was saved or is out of its drive.
     void  ReportImageSaved    (bool isHardDisk, int slot, int drive);

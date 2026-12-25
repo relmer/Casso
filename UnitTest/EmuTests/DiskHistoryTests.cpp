@@ -387,7 +387,7 @@ public:
 
     //  Behind live the file has later writes than the disk, so a commit fails
     //  and writes nothing. Once the history after that point is dropped, the
-    //  file gets the disk as it is.
+    //  disk goes to a new file.
     TEST_METHOD (ACommitBehindLive_WritesNothing)
     {
         TestMachine        machine    ("Apple2e");

@@ -19,6 +19,7 @@ class  IFileWriteNotes;
 class  WriteEndQueue;
 struct DiskStoreHooks;
 struct UnsavedDiskReport;
+enum class HistoryEnd;
 enum class ImageMoveReason;
 
 
@@ -158,7 +159,7 @@ public:
     //  that differs from its file goes to a new one at its next save. True
     //  when one does. No file is read, since the image has the file's bytes
     //  from its last save.
-    bool     LeaveNewerFiles      ();
+    bool     LeaveNewerFiles      (HistoryEnd end);
 
     //  Saves the disks CountUnsavedAtLeave counts to new files, and returns the
     //  ones that couldn't be saved. None is counted after this.
@@ -451,6 +452,9 @@ private:
     //  Reports the copy written at live while a question was open. The disk is
     //  now older than that copy, so its next copy goes to another file.
     void           ReleaseLiveCopy     (MountedImageState & state, int slot, int drive, const string & original);
+
+    //  Whether the disk is the one from live, with the same tracks.
+    bool           IsLiveVersion       (Entry & entry) const;
 
     //  Whether the machine is at the end of its history with another version of
     //  the disk than it had there, as after a keyframe that wasn't stored.

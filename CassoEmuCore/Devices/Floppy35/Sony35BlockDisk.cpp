@@ -145,6 +145,9 @@ HRESULT Sony35BlockDisk::SaveImage (SavedImage & outImage)
 //
 //  Sony35BlockDisk::ReturnSavedToFile
 //
+//  A disk that history put back in its drive has media made from a copy, which
+//  is moved to memory first.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 HRESULT Sony35BlockDisk::ReturnSavedToFile (IDiskFileIo & fileIo, const WriteProtectInfo & hostProtect, bool hasUnflushedWrites)
@@ -152,6 +155,9 @@ HRESULT Sony35BlockDisk::ReturnSavedToFile (IDiskFileIo & fileIo, const WritePro
     HRESULT  hr = S_OK;
 
 
+
+    hr = m_media.MoveToMemory (fileIo);
+    CHR (hr);
 
     hr = m_media.ReturnSavedToFile (fileIo, hostProtect, hasUnflushedWrites);
     CHR (hr);

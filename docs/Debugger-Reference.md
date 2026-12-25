@@ -1013,7 +1013,10 @@ batch run replies that they are not available.
 In the past, a reset, an insert or an eject discards the history after that
 point with no question, and the reply has the line
 `The Wayback Machine discarded its history after this point.` If the history
-can't be discarded, the reply is an error and the change isn't made.
+can't be discarded, the reply is an error and the change isn't made. A disk
+that is older than its file afterward doesn't go over the file: a 5.25-inch
+disk is saved to a new file, and a hard disk or 3.5-inch disk is in memory
+until it's saved to one.
 
 | Command | Effect |
 |---|---|
@@ -2117,7 +2120,8 @@ locals with their C types, expands structs, arrays and pointers, evaluates C
 expressions in watches and breakpoint conditions, steps by C statement, and
 lists inlined functions on the call stack. [Tutorial 9](Debugger-Tutorial.md#9-debugging-a-c-program-built-with-llvm-mos)
 is a walk-through. A cc65 program has source lines and breakpoints only; see
-[cc65 programs](#cc65-programs).
+[cc65 programs](#cc65-programs). Calypsi's 6502 compiler and SDCC's 6502 port
+aren't supported. Support will be added if there is interest.
 
 ### Building and loading a C program
 
