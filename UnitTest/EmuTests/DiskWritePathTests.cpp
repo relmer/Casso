@@ -456,6 +456,67 @@ public:
     }
 
 
+    //  The same on a WOZ whose map refers to its last TRK record, so the image
+    //  has every slot a WOZ has room for. No quarter track maps to one record.
+    TEST_METHOD (LssWrite_OverAnUnmappedPositionOfAFullWoz_LandsAndIsSaved)
+    {
+        constexpr int                   kUnmapped = 4 * 20;
+        DiskImage                       img;
+        DiskImage                       reloaded;
+        Disk2NibbleEngine               eng;
+        std::vector<WozSyntheticTrack>  tracks (DiskImage::kQuarterTrackCount);
+        std::vector<Byte>               woz;
+        std::vector<Byte>               saved;
+        int                             qt        = 0;
+        int                             slot      = -1;
+
+
+
+        for (qt = 0; qt < DiskImage::kQuarterTrackCount; qt++)
+        {
+            if (qt != kUnmapped)
+            {
+                tracks[qt].data.assign (64, 0xFF);
+                tracks[qt].bitCount      = 512;
+                tracks[qt].quarterTracks = { qt };
+            }
+        }
+
+        AssertSucceeded (WozLoader::BuildSyntheticV21 (tracks, woz));
+        img.LoadFromBytes (DiskFormat::Woz, woz, "full.woz");
+
+        Assert::AreEqual (DiskImage::kQuarterTrackCount, img.GetTrackCount(), L"every slot is in use");
+        Assert::AreEqual (-1, img.ResolveQuarterTrack (kUnmapped), L"and the position has no data");
+        Assert::IsFalse  (img.IsWriteProtected());
+
+        eng.SetDiskImage    (&img);
+        eng.SetMotorOn      (true);
+        eng.SetCurrentTrack (kUnmapped);
+
+        WriteThroughEngine (eng, s_kBlankTrackWrite);
+        eng.SetDiskImage (nullptr);
+
+        slot = img.ResolveQuarterTrack (kUnmapped);
+
+        Assert::IsTrue   (slot >= 0, L"the write has a slot");
+        Assert::IsTrue   (img.IsDirty(), L"to be saved");
+        Assert::AreEqual (DiskImage::kQuarterTrackCount, img.GetTrackCount());
+
+        AssertSucceeded (WozLoader::Serialize (img, saved));
+        reloaded.LoadFromBytes (DiskFormat::Woz, saved, "full.woz");
+
+        slot = reloaded.ResolveQuarterTrack (kUnmapped);
+
+        Assert::IsTrue (slot >= 0, L"the saved file has the track");
+        Assert::IsTrue (FindSubsequence (FrameTrack (reloaded, slot), s_kPrologue) != std::string::npos, L"with the write");
+
+        for (qt = 0; qt < DiskImage::kQuarterTrackCount; qt++)
+        {
+            Assert::AreEqual (qt, reloaded.ResolveQuarterTrack (qt), L"each other position plays its track");
+        }
+    }
+
+
     //  The same over a TRK record whose counts are zero.
     TEST_METHOD (LssWrite_OverAnEmptyBitRecord_LandsAndReadsBack)
     {
