@@ -472,6 +472,7 @@ namespace DebuggerTests
             Assert::AreEqual (std::string ("HISTORY AT 100 2"), casso.lines.back());
             Assert::AreEqual (std::string ("Entries 100 to 101 of 900. For the ones after them, pass first 102.\n"), GetText (result));
             Assert::IsTrue   (result.HasObject ("structuredContent", structured) && structured->HasObject ("data", data));
+            _Analysis_assume_ (data != nullptr);
             Assert::IsTrue   (data->HasArray ("entries", entries) && entries->GetArraySize() == 2);
             Assert::IsTrue   (data->HasInt ("next", next));
             Assert::AreEqual (102, next);
