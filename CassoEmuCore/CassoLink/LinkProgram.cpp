@@ -415,7 +415,8 @@ Error:
 //  LinkProgram::BuildUniversalBootDisk
 //
 //  The stage, the 6551 shim and the W5100 shim, each padded to the next's
-//  address, loaded together at the stage's.
+//  address, loaded together at the stage's. The disk boots from a Disk II, and
+//  in ProDOS block order from a block device.
 //
 ////////////////////////////////////////////////////////////////////////////////
 

@@ -57,6 +57,11 @@ struct DirectBootSpec
 //  not memory. That leaves $0900 to $BFFF, which is where a payload goes and
 //  what GetCapacity measures.
 //
+//  The same disk, in ProDOS block order, boots from a SmartPort or hard disk
+//  card: the payload is then read through the card's ProDOS block driver. The
+//  exception is a payload with an odd number of pages that ends at $BFFF,
+//  which boots from a Disk II only; see CanLoadInBlocks.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 class DirectBootBuilder
@@ -71,6 +76,10 @@ public:
     static constexpr int   kLoaderTrack       = 0;
     static constexpr int   kLoaderSector      = 0;
     static constexpr int   kFirstPayloadTrack = 1;
+
+    //  The payload's first ProDOS block, for a boot from a block device.
+    static constexpr int   kSectorsPerBlock   = 2;
+    static constexpr int   kFirstPayloadBlock = kFirstPayloadTrack * NibbleFormat::kSectorsPerTrack / kSectorsPerBlock;
 
     //  The most any payload can be, whatever it asks for: the capacity at the
     //  lowest address one may load at.
@@ -102,20 +111,27 @@ public:
 private:
     //  Byte offsets into the loader sector that a build fills in. Everything
     //  else in the sector is the loader verbatim.
-    static constexpr size_t  kSectorCountOffset = 0xF0;
-    static constexpr size_t  kLoadPageOffset    = 0xF1;
-    static constexpr size_t  kTrackOffset       = 0xF2;
-    static constexpr size_t  kPhaseOffset       = 0xF3;
-    static constexpr size_t  kIndexOffset       = 0xF4;
-    static constexpr size_t  kOrderOffset       = 0xE0;
-    static constexpr size_t  kEntryLowOffset    = 0x54;
-    static constexpr size_t  kEntryHighOffset   = 0x55;
+    static constexpr size_t  kSectorCountOffset      = 0xF0;
+    static constexpr size_t  kLoadPageOffset         = 0xF1;
+    static constexpr size_t  kTrackOffset            = 0xF2;
+    static constexpr size_t  kPhaseOffset            = 0xF3;
+    static constexpr size_t  kIndexOffset            = 0xF4;
+    static constexpr size_t  kBlockCountOffset       = 0xF5;
+    static constexpr size_t  kFirstBlockOffset       = 0xF6;
+    static constexpr size_t  kOrderOffset            = 0xE0;
+    static constexpr size_t  kFirstInstructionOffset = 0x01;
+    static constexpr size_t  kEntryLowOffset         = 0x54;
+    static constexpr size_t  kEntryHighOffset        = 0x55;
+    static constexpr size_t  kBlockLoaderOffset      = 0x80;
 
     static HRESULT      Validate         (const vector<Byte>    & payload,
                                           const DirectBootSpec  & spec,
                                           std::string           & outRefusal);
 
     static void         BuildReadOrder   (Byte * outOrder);
+
+    static bool         CanLoadInBlocks  (Word loadAddress, size_t sectorCount);
+    static size_t       GetBlockCount    (size_t sectorCount);
 
     static void         WriteLoader      (const DirectBootSpec  & spec,
                                           size_t                  sectorCount,
