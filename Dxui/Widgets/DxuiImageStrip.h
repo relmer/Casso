@@ -54,7 +54,9 @@ public:
 
     ~DxuiImageStrip() override;
 
-    void  SetSource        (IDxuiImageStripSource * source) { m_source = source; }
+    //  The flyout and the preview of the old source close first, so change it
+    //  before the old source is destroyed.
+    void  SetSource        (IDxuiImageStripSource * source);
     void  SetAspect        (float widthOverHeight)          { m_aspect = widthOverHeight; m_marks.GetFlyout().SetAspect (widthOverHeight); }
     void  SetPopupHost     (DxuiHwndSource * host);
 

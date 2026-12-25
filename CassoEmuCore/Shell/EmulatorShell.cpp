@@ -327,6 +327,10 @@ EmulatorShell::~EmulatorShell()
     m_chrome->GetMainMenu().Hide();
     m_chrome->GetMainMenu().SetPopupHost (nullptr);
 
+    // The rewind bar's popups are the host's and its pictures the history's,
+    // and both are destroyed before the chrome is.
+    m_chrome->GetRewindBar().Detach();
+
     // Drop the host's adopted-chrome references before the chrome
     // members or m_host itself go out of scope. The chrome controls
     // (m_mainMenu, m_driveChrome) are raw-pointer-

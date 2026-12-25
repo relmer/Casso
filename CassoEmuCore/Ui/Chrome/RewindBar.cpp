@@ -245,6 +245,31 @@ void RewindBar::Adopt (DxuiPanel & root)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  RewindBar::Detach
+//
+//  The strip's flyout and preview are popups of the window, and the end of a
+//  row's hover is a call to the history, so both close while both are there.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void RewindBar::Detach()
+{
+    Close();
+
+    m_strip.SetSource      (nullptr);
+    m_tooltip.SetPopupHost (nullptr);
+
+    SetPopupHost (nullptr);
+
+    m_history = nullptr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  RewindBar::Layout
 //
 //  With a screen test, the screen is found when the bar opens, and found

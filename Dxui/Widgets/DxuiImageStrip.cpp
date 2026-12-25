@@ -27,6 +27,38 @@ DxuiImageStrip::~DxuiImageStrip()
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  DxuiImageStrip::SetSource
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DxuiImageStrip::SetSource (IDxuiImageStripSource * source)
+{
+    if (source == m_source)
+    {
+        return;
+    }
+
+    m_marks.GetFlyout().Detach();
+    m_marks.ClearBadges();
+
+    m_isDragging = false;
+
+    if (m_hovered >= 0)
+    {
+        SetHovered (-1);
+    }
+
+    HidePreview();
+
+    m_source = source;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  DxuiImageStrip::SetPopupHost
 //
 //  A preview, a flyout or a label open in the old host's window goes with it.

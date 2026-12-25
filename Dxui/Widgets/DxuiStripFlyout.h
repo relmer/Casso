@@ -53,6 +53,9 @@ public:
     void  Sync         (int64_t nowMs);
     void  Close        ();
 
+    //  Closes and removes the source, which can then be destroyed.
+    void  Detach       ();
+
     //  The pointer at a point in the flyout's pixels, and a click there.
     void  HoverAt      (POINT localPx);
     void  ClickAt      (POINT localPx);

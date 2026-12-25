@@ -468,6 +468,105 @@ namespace DxuiImageStripMarkTests
         }
 
 
+        //  A source can close the flyout again from the call that ends the
+        //  hover, as one that switches branches does. The flyout is closed by
+        //  then, so the second close does nothing.
+        TEST_METHOD (ACloseInsideACloseDoesNothing)
+        {
+            class ClosingSource : public MarkingSource
+            {
+            public:
+                void OnForkRowHovered (uint64_t rowId) override
+                {
+                    constexpr int  kMostEnds = 3;
+
+
+
+                    if (rowId == 0 && ends < kMostEnds)
+                    {
+                        ends++;
+                        wasOpen = wasOpen || flyout->IsOpen();
+                        flyout->Close();
+                    }
+                }
+
+                DxuiStripFlyout  * flyout  = nullptr;
+                int                ends    = 0;
+                bool               wasOpen = false;
+            };
+
+            ClosingSource    source;
+            DxuiStripFlyout  flyout;
+
+
+
+            AddForkRows (source);
+            source.flyout = &flyout;
+
+            flyout.Track   (&source, true, kForkMark, RECT {}, 0);
+            flyout.Sync    (DxuiStripFlyout::kOpenDelayMs);
+            flyout.HoverAt (POINT { 10, 1 });
+            flyout.Close   ();
+
+            Assert::AreEqual (1, source.ends, L"the hover ends once");
+            Assert::IsFalse  (source.wasOpen, L"with the flyout closed already");
+        }
+
+
+        //  The source can be gone by the time the strip is destroyed.
+        TEST_METHOD (AFlyoutDestroyedWhileOpenDoesNotCallItsSource)
+        {
+            MarkingSource                     source;
+            std::unique_ptr<DxuiStripFlyout>  flyout = std::make_unique<DxuiStripFlyout>();
+            int                               hovers = 0;
+
+
+
+            AddForkRows (source);
+
+            flyout->Track   (&source, true, kForkMark, RECT {}, 0);
+            flyout->Sync    (DxuiStripFlyout::kOpenDelayMs);
+            flyout->HoverAt (POINT { 10, 1 });
+
+            hovers = source.hovers;
+            flyout.reset();
+
+            Assert::AreEqual (hovers, source.hovers, L"no call from the destructor");
+        }
+
+
+        //  A strip whose source is removed closes its flyout first, while the
+        //  source is there to take the end of the hover.
+        TEST_METHOD (RemovingTheSourceClosesTheFlyout)
+        {
+            StripRig       rig;
+            DxuiStripMark  mark  = MarkingSource::MakeMark (2.0f, kForkGlyph, L"Other branches");
+            RECT           badge = {};
+
+
+
+            AddForkRows (rig.source);
+
+            mark.hasRows     = true;
+            mark.id          = kForkMark;
+            rig.source.marks = { mark };
+            rig.Paint();
+
+            badge = rig.strip.GetMarkBadges()[0].rect;
+
+            (void) rig.strip.OnMouseMove ((badge.left + badge.right) / 2, (badge.top + badge.bottom) / 2);
+
+            rig.strip.GetFlyout().Sync    ((int64_t) GetTickCount64() + DxuiStripFlyout::kOpenDelayMs);
+            rig.strip.GetFlyout().HoverAt (POINT { 10, 1 });
+            Assert::AreEqual<uint64_t> (11, rig.source.hovered, L"the first row is hovered");
+
+            rig.strip.SetSource (nullptr);
+
+            Assert::IsFalse            (rig.strip.GetFlyout().IsOpen(), L"the flyout is closed");
+            Assert::AreEqual<uint64_t> (0, rig.source.hovered, L"and the hover ended");
+        }
+
+
         TEST_METHOD (RowsAreHitByHeight)
         {
             Assert::AreEqual (0,  DxuiStripFlyout::HitTestRow (0,   76, 2), L"the first row's top");

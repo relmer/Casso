@@ -14,10 +14,14 @@
 //
 //  DxuiStripFlyout::~DxuiStripFlyout
 //
+//  Only the popup is released. The source can be destroyed before the strip.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 DxuiStripFlyout::~DxuiStripFlyout()
 {
+    m_source = nullptr;
+
     Close();
 }
 
@@ -238,33 +242,52 @@ void DxuiStripFlyout::Open()
 //
 //  DxuiStripFlyout::Close
 //
-//  The source is sent a hover of row 0, for none.
+//  The flyout is closed before either call out of it: the popup's release
+//  calls Close again through its close callback, and so can the source from
+//  the hover of row 0, for none, that ends its hover.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void DxuiStripFlyout::Close()
 {
-    DxuiPopupHost  * popup = m_popup;
+    DxuiPopupHost          * popup   = m_popup;
+    IDxuiImageStripSource  * hovered = (m_isOpen && m_hoveredRow >= 0) ? m_source : nullptr;
 
 
 
-    m_popup = nullptr;
+    m_popup      = nullptr;
+    m_isOpen     = false;
+    m_isOverMark = false;
+    m_hoveredRow = -1;
+
+    m_rows.clear();
 
     if (popup != nullptr && m_popupHost != nullptr)
     {
         m_popupHost->ReleasePopup (popup);
     }
 
-    if (m_isOpen && m_hoveredRow >= 0 && m_source != nullptr)
+    if (hovered != nullptr)
     {
-        m_source->OnForkRowHovered (0);
+        hovered->OnForkRowHovered (0);
     }
+}
 
-    m_isOpen     = false;
-    m_isOverMark = false;
-    m_hoveredRow = -1;
 
-    m_rows.clear();
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DxuiStripFlyout::Detach
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DxuiStripFlyout::Detach()
+{
+    Close();
+
+    m_source = nullptr;
 }
 
 

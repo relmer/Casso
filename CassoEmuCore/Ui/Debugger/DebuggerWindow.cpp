@@ -116,6 +116,12 @@ DebuggerWindow::~DebuggerWindow()
     //  The operand tip's popup goes back to its window before the window goes.
     m_operandTips->Hide();
     SetWalkthrough (nullptr);
+
+    //  So do the timeline's flyout and preview, while the history they are
+    //  drawn from is there.
+    m_timeline.SetSource    (nullptr);
+    m_timeline.SetPopupHost (nullptr);
+
     DestroyBackend();
 }
 

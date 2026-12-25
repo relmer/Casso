@@ -35,6 +35,8 @@ void HistoryTimelineControl::SetSource (IDxuiImageStripSource * source)
 
 
 
+    m_strip.SetSource (nullptr);
+
     m_source = source;
     m_viewOnly.reset();
 
@@ -50,12 +52,14 @@ void HistoryTimelineControl::SetSource (IDxuiImageStripSource * source)
 //  HistoryTimelineControl::SetViewOnly
 //
 //  View only, the strip is given a source that passes the pictures and
-//  labels through and ignores clicks and drags.
+//  labels through and ignores clicks and drags. The strip's source is removed
+//  before it is destroyed.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void HistoryTimelineControl::SetViewOnly (bool isViewOnly)
 {
+    m_strip.SetSource (nullptr);
     m_viewOnly.reset();
 
     if (isViewOnly && m_source != nullptr)

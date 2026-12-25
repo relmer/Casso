@@ -61,6 +61,10 @@ public:
     void  SetScreenTest (ScreenTestFn isOnScreen) { m_screenTest = std::move (isOnScreen); }
     void  Adopt         (DxuiPanel & root);
 
+    //  Closes the bar and its popups, and removes its history and its window.
+    //  For a shell shutting down, before it destroys either.
+    void  Detach        ();
+
     //  The screen the bar lies along the bottom of. With a screen test, the
     //  rectangle is not the screen's, and the test finds it.
     void  Layout       (const RECT & screen, const DxuiDpiScaler & scaler);
