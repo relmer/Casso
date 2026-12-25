@@ -4277,18 +4277,13 @@ either again.
   card beside the new stock card, and the user picks one for each. Closing the
   dialog MUST be the same as picking the user's card for each. The merged cards MUST be saved to settings,
   and a merge with no conflicts MUST NOT show a dialog.
-- **FR-424**: Every warning before history is discarded MUST be titled
-  "Casso Wayback Machine", with one line that has the action and the
-  machine display names, a button for the action (the default) and Cancel,
-  and the history timeline when there is history, with hover previews
-  (T1564). The warnings MUST NOT have a choice to stop showing them.
-  Before a power cycle (the Power button or Ctrl+Alt+P), the line MUST be
-  "Power cycling the Apple //e discards its history." with Power cycle. A
-  power cycle MUST delete the automatic state, discard the history, and
-  start fresh with the cards in settings. Before a switch to another machine
-  type with history, the line MUST be "Switching to the Apple //c discards
-  the Apple //e's history." with Switch machine. Quitting Casso MUST NOT
-  power-cycle the machine, and saves its state.
+- **FR-424**: A power cycle (the Power button or Ctrl+Alt+P) MUST discard the
+  history with no question, delete the automatic state, and start fresh with
+  the cards in settings. The toolbar's Power button MUST power-cycle the machine
+  on Ctrl+click only, and its tip is "Power-cycle the Apple //e (Ctrl+click)". A
+  switch to another machine type MUST have no question either. Quitting Casso
+  MUST NOT power-cycle the machine, and saves its state. (Replaced 2026-12-24:
+  until `e52d1f565`, a warning titled "Casso Wayback Machine" came first.)
 - **FR-425**: The toolbar MUST have a Reboot button that cold-starts the
   software on every model without a power cycle: memory, the running cards
   and the inserted disks are kept. Ctrl+Alt+R and Ctrl+Alt+Break MUST do the
@@ -4301,27 +4296,18 @@ either again.
   MUST reset and then start the startup disk controller's ROM at $Cn00. It
   MUST NOT apply the cards in settings, MUST NOT show a warning, and MUST be
   journaled as a reset, so a replay of history reboots the same way.
-- **FR-426**: Before a card or slot edit in settings applies while the
-  machine is on, the FR-424 power cycle warning MUST appear, and OK MUST read
-  "OK (power cycle)". Power cycle applies the edit at once, rebuilding and
-  power-cycling the machine, and Cancel doesn't apply the edit. Before a
-  machine type change, the switch machine warning MUST appear, and OK MUST
-  read "OK (switch machine)". With both, the switch machine wording applies.
-- **FR-428**: An FR-424 warning MUST appear before each of these paths,
-  and Cancel MUST change nothing:
-  - Load State with history, whatever machine type saved the state:
-    "Loading a state discards the Apple //e's history." with Load state.
-  - The Super Serial Card notice's Restart: "Restarting the Apple //e to
-    load the card's firmware discards its history." with Power cycle; after
-    Cancel the notice stays up.
-  - Plugging in, unplugging or swapping a disk-port drive, with or without
-    history: a line such as "Plugging in a 3.5-inch drive power cycles the
-    Apple //c and discards its history." with Power cycle.
+- **FR-426**: While the machine is on, a card or slot edit in settings MUST apply
+  at once when the user picks OK, rebuilding and power-cycling the machine, with
+  no question. OK MUST read "OK (power cycle)", or "OK (switch machine)" when the
+  machine type changes. With both, the switch machine wording applies. (Changed
+  2026-12-24: a warning came first.)
+- **FR-428**: Load State, the Super Serial Card notice's Restart, and plugging in,
+  unplugging or swapping a disk-port drive MUST discard the history with no
+  question. (Replaced 2026-12-24: the FR-424 warning came before each.)
   A hard disk image change is a media change, not a power cycle: it MUST
   reboot the machine as Reboot does (FR-425), after the confirmation "Change
   hard disk image" with the line "Changing the image in <drive> to <file>
-  reboots the Apple //e.", Reboot (the default) and Cancel, and no history
-  warning.
+  reboots the Apple //e.", Reboot (the default) and Cancel.
   The change MUST be part of history, as a floppy insert is: seeking back
   before it MUST put the earlier image back in the drive, from memory even
   if its file is gone, and seeking forward across it MUST put the new image
