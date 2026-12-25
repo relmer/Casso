@@ -8,9 +8,9 @@
 #
 # A disk that is not on the machine is skipped.
 repo	Apple2/Demos/casso-rocks.dsk	63508e8dd4b59789		booted	Asks which monitor
-repo	Apple2/Demos/mockingboard-music-demo.dsk	7c762245f69d9ee6		booted	Plays music, register display
-repo	Apple2/Demos/mockingboard-speech-demo-hgr.dsk	1c3200f508334bea		booted	Speech demo; ends in a jump to itself
-repo	Apple2/Demos/mockingboard-speech-demo-dhgr.dsk	23d9b1721131a972		booted	Speech demo; ends in a jump to itself
+repo	Apple2/Demos/mockingboard-music-demo.dsk	a9fd002f9e446d89		booted	Plays music, register display
+repo	Apple2/Demos/mockingboard-speech-demo-hgr.dsk	9aedf61e4f3689aa		booted	Speech demo; ends in a jump to itself
+repo	Apple2/Demos/mockingboard-speech-demo-dhgr.dsk	392284075dd8b218		booted	Speech demo; ends in a jump to itself
 repo	Apple2/Demos/Sixies.dsk	50c15fc3ebae4eb8		booted	Game board on screen
 repo	Apple2/Demos/Joyport.do	cf064598d4acdc14		booted	Test menu
 repo	Apple2/Demos/MousePaint.do	8897ea8ea016e374		booted	Reports no mouse card
