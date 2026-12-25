@@ -4732,6 +4732,13 @@ either again.
   hard disk's or 3.5-inch disk's later writes that no file has MUST go to a new
   file beside the disk's, as a 5.25-inch disk's do, with an infobar. They are
   reported as lost only when that file can't be written.
+- **FR-488**: In the past, the question about discarding history MUST come before
+  every command that changes the machine or a disk, including a BASIC program
+  dropped on the window, a start from a slot, and a serial connector, a printer
+  or a Super Serial Card's switches applied in Settings. After a No, nothing
+  changes, and no notice reports a change that wasn't made. One Yes is for every
+  command posted before the history is discarded. Settings applied with the same
+  Super Serial Card switches MUST NOT change the card.
 
 ### Key Entities
 

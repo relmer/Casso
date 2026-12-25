@@ -76,6 +76,10 @@ bool HistoryDivergence::IsBehindLiveForUi()
 //  cycle and a state load from the menus skip this gate
 //  (CpuManager::PostUngatedCommand).
 //
+//  One yes is for every command posted before its cut runs, as when Settings
+//  posts several. A reverse command posted in between can move the machine back
+//  again, so the next change has its question.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 bool HistoryDivergence::AllowCommand (
@@ -83,6 +87,7 @@ bool HistoryDivergence::AllowCommand (
     const std::string  & payload)
 {
     bool               isUiThread = m_host.GetMainWindow() != nullptr && GetWindowThreadProcessId (m_host.GetMainWindow(), nullptr) == GetCurrentThreadId();
+    bool               isBehind   = false;
     DivergenceVerdict  verdict    = DivergenceVerdict::Proceed;
     bool               isAllowed  = true;
 
@@ -93,19 +98,44 @@ bool HistoryDivergence::AllowCommand (
         return true;
     }
 
-    verdict = DivergenceGate::Judge (IsBehindLiveForUi(), DivergenceGate::IsStateChangingCommand (id));
+    isBehind = IsBehindLiveForUi();
 
-    if (verdict == DivergenceVerdict::Ask)
+    if (!isBehind || id == IDM_DEBUG_REVERSE)
+    {
+        m_isCutQueued = false;
+    }
+
+    verdict = DivergenceGate::Judge (isBehind, DivergenceGate::IsStateChangingCommand (id));
+
+    if (verdict == DivergenceVerdict::Ask && !m_isCutQueued)
     {
         isAllowed = AskToDiverge();
 
         if (isAllowed && DivergenceGate::IsCutFirst (id, payload))
         {
-            m_cpuManager.PostCommand (IDM_DEBUG_DIVERGE);
+            QueueCut();
         }
     }
 
     return isAllowed;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  HistoryDivergence::QueueCut
+//
+//  UI thread, after a yes.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void HistoryDivergence::QueueCut()
+{
+    m_isCutQueued = true;
+    m_cpuManager.PostCommand (IDM_DEBUG_DIVERGE);
 }
 
 
@@ -176,6 +206,8 @@ HRESULT HistoryDivergence::Diverge()
     Reply                      reply;
 
 
+
+    m_isCutQueued = false;
 
     BAIL_OUT_IF (!m_history.HasReverseHost(), S_OK);
 
@@ -304,7 +336,7 @@ void HistoryDivergence::OnConfirmDiverge()
         return;
     }
 
-    m_cpuManager.PostCommand (IDM_DEBUG_DIVERGE);
+    QueueCut();
 }
 
 

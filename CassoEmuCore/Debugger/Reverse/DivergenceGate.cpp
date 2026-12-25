@@ -23,6 +23,10 @@
 //  change to the machine's configuration in Settings arrives as a switch.
 //  A paste types into the machine as keys do.
 //
+//  Also the changes that have no journal entry: a BASIC program written into
+//  memory, a start from a slot, and in Settings a serial connector, a printer
+//  and a Super Serial Card's switches, which the guest reads from the card.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 bool DivergenceGate::IsStateChangingCommand (WORD id)
@@ -43,6 +47,11 @@ bool DivergenceGate::IsStateChangingCommand (WORD id)
         case IDM_FILE_OPEN:
         case IDM_FILE_LOAD_STATE:
         case IDM_DEBUG_RESTART:
+        case IDM_BASIC_LOAD:
+        case IDM_START_FROM_SLOT_ONCE:
+        case IDM_SERIAL_CONNECT:
+        case IDM_PRINTER_PARALLEL:
+        case IDM_SSC_SWITCHES:
             return true;
 
         default:

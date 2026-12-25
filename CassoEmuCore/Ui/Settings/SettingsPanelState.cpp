@@ -1491,12 +1491,16 @@ HRESULT SettingsPanelState::Apply (
     }
 
     // The Super Serial Card's switches take effect without a reset: they are
-    // register reads. Pushed whenever the machine lists the card turned on.
+    // register reads. In the past a change to them discards history, so they
+    // are applied only when one changed.
     if (HasEnabledSerialCard())
     {
-        const HardwareEntry &  card = m_current.hardware[static_cast<size_t> (FindSerialCard())];
+        size_t                 index     = static_cast<size_t> (FindSerialCard());
+        const HardwareEntry &  card      = m_current.hardware[index];
+        const HardwareEntry &  before    = m_original.hardware[index];
+        bool                   isChanged = card.switchesSw1 != before.switchesSw1 || card.switchesSw2 != before.switchesSw2;
 
-        if (!card.switchesSw1.empty())
+        if (isChanged && !card.switchesSw1.empty())
         {
             sink.ApplySerialCardSwitches (card.switchesSw1, card.switchesSw2);
         }

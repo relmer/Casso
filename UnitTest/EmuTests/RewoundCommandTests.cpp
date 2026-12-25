@@ -255,9 +255,121 @@ public:
     }
 
 
+    //  Changes the user makes with no entry in the input journal: a BASIC
+    //  program dropped on the window, a connector or a card's switches applied
+    //  in Settings, and a start from a slot.
+    TEST_METHOD (EveryOtherChangeToTheMachineHasAQuestion)
+    {
+        for (WORD id : { IDM_BASIC_LOAD, IDM_SERIAL_CONNECT, IDM_SSC_SWITCHES, IDM_PRINTER_PARALLEL, IDM_START_FROM_SLOT_ONCE })
+        {
+            Rig  rig (Drive::Floppy525);
+
+
+
+            GoBack (rig);
+            CheckQuestion   (rig, id, false, 1, false);
+            Assert::IsFalse (rig.shell->HasPendingCommandsForTest());
+            CheckQuestion   (rig, id, true, 1, true);
+            Assert::IsTrue  (rig.shell->HasPendingCommandsForTest(), L"the cut is queued");
+        }
+    }
+
+
+    TEST_METHOD (ABasicProgramIsLoadedOnceTheHistoryIsCut)
+    {
+        Rig  rig (Drive::Floppy525);
+
+
+
+        GoBack (rig);
+        rig.Dispatch     (IDM_BASIC_LOAD, s_kProgram);
+        Assert::IsFalse  (rig.GetHistory().IsBehindLive());
+        Assert::AreEqual (s_kProgram, ReadProgram (rig));
+
+        rig.Flush();
+        Assert::AreEqual (kFirstMark, rig.ReadDisk());
+        Assert::AreEqual (kLaterMark, rig.ReadFile (rig.GetPath (0)), L"the file has the later write");
+    }
+
+
+    TEST_METHOD (NoBasicProgramIsLoadedWhenTheHistoryCannotBeCut)
+    {
+        Rig          rig    (Drive::Floppy525);
+        std::string  before = ReadProgram (rig);
+
+
+
+        CheckDropped     (rig, IDM_BASIC_LOAD, L"the change wasn't made", s_kProgram);
+        Assert::AreEqual (before, ReadProgram (rig), L"memory is the same");
+    }
+
+
+    //  The SiderWare installer's restart posts three, and Settings one for each
+    //  drive.
+    TEST_METHOD (OneYesIsForEveryCommandPostedBeforeTheCut)
+    {
+        Rig  rig (Drive::Floppy525);
+
+
+
+        GoBack (rig);
+        CheckQuestions (rig, { IDM_DISK_INSERT1, IDM_HARDDISK_ATTACH, IDM_START_FROM_SLOT_ONCE }, true, 1, true);
+    }
+
+
+    TEST_METHOD (ANoIsForOneCommand)
+    {
+        Rig  rig (Drive::Floppy525);
+
+
+
+        GoBack (rig);
+        CheckQuestions (rig, { IDM_DISK_WRITEPROTECT1, IDM_DISK_WRITEPROTECT2 }, false, 2, false);
+    }
+
+
+    //  The step back runs after the cut, so the second reset would discard
+    //  other history.
+    TEST_METHOD (AStepBackAfterAYesHasAnotherQuestion)
+    {
+        Rig       rig    (Drive::Floppy525);
+        uint64_t  before = 0;
+
+
+
+        GoBack (rig);
+        CheckQuestions (rig, { IDM_MACHINE_RESET, IDM_DEBUG_REVERSE, IDM_MACHINE_RESET }, true, 2, true);
+
+        rig.Dispatch (IDM_DEBUG_DIVERGE);
+        before = rig.GetPosition();
+        rig.Run();
+        rig.Seek (before);
+        CheckQuestion (rig, IDM_MACHINE_RESET, true, 1, true);
+    }
+
+
 private:
 
-    //  Calls AllowCommand on the thread of the shell's window.
+    //  Any bytes do for a tokenized program.
+    static inline const std::string  s_kProgram = "\x07\x08\x0A\x01\xBA\x01\x01\x01";
+
+
+    static std::string ReadProgram (Rig & rig)
+    {
+        constexpr Word  kBase   = 0x0801;
+        std::string     program;
+
+
+
+        for (size_t i = 0; i < s_kProgram.size(); i++)
+        {
+            program.push_back ((char) rig.shell->GetMachine().GetMemoryBus().ReadByte ((Word) (kBase + i)));
+        }
+
+        return program;
+    }
+
+
     static void CheckQuestion (
         Rig   & rig,
         WORD    id,
@@ -265,9 +377,21 @@ private:
         int     expectedAsked,
         bool    isExpectedAllowed)
     {
+        CheckQuestions (rig, { id }, isYes, expectedAsked, isExpectedAllowed);
+    }
+
+
+    //  Calls AllowCommand for each command on the thread of the shell's window.
+    static void CheckQuestions (
+        Rig                      & rig,
+        const std::vector<WORD>  & ids,
+        bool                       isYes,
+        int                        expectedAsked,
+        bool                       isExpectedAllowed)
+    {
         HistoryDivergence  & divergence = rig.shell->GetDebugger().GetDivergence();
         HWND                 window     = CreateWindowExW (0, L"STATIC", nullptr, 0, 0, 0, 0, 0, HWND_MESSAGE, nullptr, nullptr, nullptr);
-        bool                 isAllowed  = false;
+        std::vector<bool>    allowed;
         int                  asked      = 0;
 
 
@@ -276,14 +400,17 @@ private:
         divergence.SetQuestion ([&asked, isYes] () { asked++; return isYes; });
         rig.shell->SetMainWindowForTest (window);
 
-        isAllowed = divergence.AllowCommand (id, "");
+        for (WORD id : ids)
+        {
+            allowed.push_back (divergence.AllowCommand (id, ""));
+        }
 
         rig.shell->SetMainWindowForTest (nullptr);
         divergence.SetQuestion (nullptr);
         DestroyWindow (window);
 
-        Assert::AreEqual (expectedAsked,     asked);
-        Assert::AreEqual (isExpectedAllowed, isAllowed);
+        Assert::AreEqual (expectedAsked, asked);
+        Assert::AreEqual ((ptrdiff_t) ids.size(), std::ranges::count (allowed, isExpectedAllowed));
     }
 
 
