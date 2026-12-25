@@ -1935,7 +1935,9 @@ public:
 
 
     //  A debugger client's step back whose save fails puts its notice in an
-    //  infobar, and the user's step back opens a dialog.
+    //  infobar, and the user's step back opens a dialog. No input in history
+    //  makes the write, so a replay over it would cut the history. The frames
+    //  after it put a keyframe between it and the step.
     TEST_METHOD (GoingBehindLive_AClientsStepBackOpensNoDialog)
     {
         for (bool isUnattended : { true, false })
@@ -1950,14 +1952,15 @@ public:
             StartHistory (rig);
             rig.writeResult = HRESULT_FROM_WIN32 (ERROR_DISK_FULL);
             rig.WriteOneBit();
+            RunFrames (rig);
 
             command.id           = IDM_DEBUG_REVERSE;
             command.isUnattended = isUnattended;
             command.call         = [] (IDebugCommandTarget & debug) { debug.RunReverseCommand (ReverseCommand::StepBack, 0); };
             rig.shell->DispatchCpuCommand (command);
 
-            Assert::IsTrue (rig.shell->GetDebugger().GetHistory().IsBehindLive());
-            Assert::IsTrue (ScopedRouteCapture::s_isInfobar == std::vector<bool> { isUnattended });
+            Assert::IsTrue (rig.shell->GetDebugger().GetHistory().IsBehindLive(), L"the machine is behind live");
+            Assert::IsTrue (ScopedRouteCapture::s_isInfobar == std::vector<bool> { isUnattended }, L"one notice, in an infobar for a client and a dialog for the user");
 
             rig.writeResult = S_OK;
         }
