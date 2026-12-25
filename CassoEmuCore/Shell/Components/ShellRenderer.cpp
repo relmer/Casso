@@ -68,6 +68,7 @@
 #include "Video/PixelFormat.h"
 #include "Video/MonochromeTint.h"
 #include "Video/BeamOverlay.h"
+#include "Video/VideoFrameComposer.h"
 #include "Debugger/DebugSession.h"
 #include "Ui/Chrome/ChromeMetrics.h"
 #include "Ui/DriveWidgetController.h"
@@ -962,15 +963,17 @@ bool ShellRenderer::ShouldPublishFrame()
 //
 //  Packs every soft-switch that changes what the renderer produces into a
 //  small integer: the base graphics/mixed/page2/hi-res selects plus the //e
-//  80STORE / 80COL / ALTCHARSET / double-hi-res bits. Any change re-renders.
-//  Mirrors exactly the inputs MachineManager::SelectVideoMode reads.
+//  80STORE / 80COL / ALTCHARSET / double-hi-res bits, combined with the hash
+//  of the scanline table's lines. Any change re-renders, and a split screen
+//  that is the same every frame does not.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 uint32_t ShellRenderer::ComputeVideoModeSig()
 {
-    uint32_t                  sig = 0;
-    Apple2eSoftSwitchBank *   iie = m_shell.m_machine.GetRefs().iieSoftSwitches;
+    constexpr uint32_t        kSigPrime = 16777619u;
+    uint32_t                  sig       = 0;
+    Apple2eSoftSwitchBank *   iie       = m_shell.m_machine.GetRefs().iieSoftSwitches;
 
 
 
@@ -990,7 +993,9 @@ uint32_t ShellRenderer::ComputeVideoModeSig()
         }
     }
 
-    return sig;
+    VideoFrameComposer::AdvanceToBeam (m_shell.m_machine);
+
+    return (sig * kSigPrime) ^ m_shell.m_machine.GetScanlineSwitches().GetSignature();
 }
 
 
@@ -1468,9 +1473,8 @@ void ShellRenderer::TakeScreenshot()
 //  the CPU's banking (RAMRD, and 80STORE with PAGE2 / HIRES). On a ][ or ][+
 //  there is no banking, and the renderers read through the bus.
 //
-//  Mixed mode overlays rows 20-23 through the same RenderRowRange entry point
-//  on both the 40- and 80-column renderers, so the split screen is one code
-//  path with a width choice rather than two duplicated ones (FR-017a/FR-020).
+//  VideoFrameComposer selects each line's mode from the switches in effect
+//  when the beam drew it, and draws the text rows of a mixed screen.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -1517,7 +1521,8 @@ void ShellRenderer::RenderFramebuffer()
         m_shell.m_machine.GetRefs().doubleHiRes->SetMonochrome (monoMonitor);
     }
 
-    m_shell.m_machineBuilder->SelectVideoMode();
+    VideoFrameComposer::AdvanceToBeam (m_shell.m_machine);
+    VideoFrameComposer::SelectMode    (m_shell.m_machine, *m_shell.m_machineBuilder);
 
     // Dirty-row text cache: force a full re-raster when reusing last frame's
     // rows would be unsafe. (1) A monochrome color mode applies a
@@ -1539,48 +1544,11 @@ void ShellRenderer::RenderFramebuffer()
 
     m_prevActiveVideoMode = m_shell.m_machine.GetRefs().activeVideoMode;
 
-    if (m_shell.m_machine.GetRefs().activeVideoMode != nullptr)
-    {
-        // No videoRam: the renderer reads its own RAM buffers, or the bus on
-        // a machine with no MMU (see the comment above this function).
-        m_shell.m_machine.GetRefs().activeVideoMode->Render (nullptr,
-                                           m_cpuFramebuffer.data(),
-                                           kFramebufferWidth,
-                                           kFramebufferHeight);
-    }
-
-    // Mixed mode: overlay text on the bottom 4 rows (rows 20-23) via the
-    // composed renderer (FR-017a / FR-020). When 80COL is active on the //e
-    // we route through Apple80ColTextMode::RenderRowRange; otherwise through
-    // AppleTextMode::RenderRowRange. Both share a single composed code path
-    // (no branched duplicated render logic).
-    if (m_shell.m_machine.GetSoftSwitchMirror().mixedMode && m_shell.m_machine.GetSoftSwitchMirror().graphicsMode)
-    {
-        static constexpr int kMixedFirstRow = 20;
-        static constexpr int kMixedLastRow  = 24;
-
-        bool  use80Col = m_shell.m_machine.GetRefs().iieSoftSwitches != nullptr
-                      && m_shell.m_machine.GetRefs().iieSoftSwitches->Is80ColMode();
-
-        if (use80Col)
-        {
-            m_shell.m_machine.GetRefs().text80->SetPage2 (false);
-            m_shell.m_machine.GetRefs().text80->RenderRowRange (kMixedFirstRow, kMixedLastRow,
-                                                   nullptr,
-                                                   m_cpuFramebuffer.data(),
-                                                   kFramebufferWidth,
-                                                   kFramebufferHeight);
-        }
-        else
-        {
-            m_shell.m_machine.GetRefs().text40->SetPage2 (m_shell.m_machine.GetSoftSwitchMirror().page2);
-            m_shell.m_machine.GetRefs().text40->RenderRowRange (kMixedFirstRow, kMixedLastRow,
-                                                   nullptr,
-                                                   m_cpuFramebuffer.data(),
-                                                   kFramebufferWidth,
-                                                   kFramebufferHeight);
-        }
-    }
+    VideoFrameComposer::Draw (m_shell.m_machine,
+                              *m_shell.m_machineBuilder,
+                              m_cpuFramebuffer.data(),
+                              kFramebufferWidth,
+                              kFramebufferHeight);
 
     // Apply monochrome tint via Video/MonochromeTint.h helpers (kept
     // out-of-line in CassoEmuCore so the BGRA arithmetic is unit-

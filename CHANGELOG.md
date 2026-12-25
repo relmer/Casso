@@ -12,6 +12,7 @@ Entries before versioning was introduced use dates only.
 
 #### Casso
 
+- Add double lo-res graphics on the //e, //c, and //c Plus.
 - Add an "Insert <disk>" command to each floppy drive's menu that swaps in
   the disk last used in that drive.
 - Support a second Disk II card, for four 5.25-inch drives.
@@ -138,6 +139,8 @@ Entries before versioning was introduced use dates only.
 
 #### Casso
 
+- Draw video mode changes made partway down the screen. Split-screen
+  programs had the whole screen in one mode.
 - Stop refilling an emptied slot, or moving a card back to its old slot, after
   a restart.
 - Boot from a Disk II card in a slot other than 6.

@@ -99,6 +99,7 @@ private:
     Byte  FinishRecordedStep  ();
     bool  IsSliceOver         (Byte cycles) const;
     void  CatchUpCards        ();
+    void  CountResetHold      ();
     void  StartBootSlot       (EmuCpu & cpu);
     void  UpdateInstrumented  ();
 

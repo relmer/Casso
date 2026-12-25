@@ -20,6 +20,7 @@ class MountDiagnosis;
 struct MachineConfig;
 struct MachineParts;
 struct RestoredImage;
+enum class RestoredImageFile;
 class Sony35Drive;
 struct TrackCopy;
 
@@ -169,6 +170,9 @@ public:
         int          drive      = 0;
         std::string  path;
         bool         isInMemory = false;
+
+        //  For a disk that FlushBeforeHistory couldn't save.
+        uint64_t     contentsId = 0;
     };
 
     //  Writes pending changes to the disks' files, before other disks or
@@ -211,6 +215,10 @@ public:
     //  disk's next flush goes to a new file. True when a disk differs from its
     //  file.
     bool     LeaveNewerFiles           ();
+
+    //  The machine goes on from a point in the past. Reports each disk with
+    //  writes after that point that FlushBeforeHistory couldn't save.
+    void     ReportWritesCut           ();
 
     //  The bytes the hard disks' write logs and the 3.5-inch disks that left
     //  their drives add to the history's budget.
@@ -305,11 +313,13 @@ private:
     //  since it was on a file.
     HRESULT  ChangeHardDisk (int slot, int drive, const std::string & path, bool isReload, std::wstring & outError);
 
-    void  ReturnFloppies35ToFiles ();
+    void      ReturnFloppies35ToFiles ();
+    void      ReportLostWrites        (RestoredImageFile file);
+    uint64_t  ComputeContentsId       (const UnsavedImage & disk);
+
     //  Reports a disk that was saved to a new file.
-    void  ReportFailedEject       (int slot, int drive, const std::string & path, bool isInMemory);
-    void  ReportLostWrites        ();
-    void  ReportMovedImage        (bool isHardDisk, int slot, int drive, const std::string & path, const std::string & newPath, ImageMoveReason reason, bool isInDrive);
+    void  ReportFailedEject (int slot, int drive, const std::string & path, bool isInMemory);
+    void  ReportMovedImage  (bool isHardDisk, int slot, int drive, const std::string & path, const std::string & newPath, ImageMoveReason reason, bool isInDrive);
 
     static void  MatchImage (const BlockDeviceMedia & media, PortConfig & ioPort);
 

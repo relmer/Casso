@@ -129,8 +129,9 @@ public:
     virtual void     ApplyReverseOptions      (bool isRecording, int budgetMb)                  { (void) isRecording; (void) budgetMb; }
 
     //  Behind live, the user agreed to discard the history recorded after where
-    //  the machine stands, ahead of the change that asked.
-    virtual void     DivergeHistory           ()                                                { }
+    //  the machine stands, ahead of the change that asked. The change isn't made
+    //  when this fails.
+    virtual HRESULT  DivergeHistory           ()                                                { return S_OK; }
 
     //  The update installer's return to the live end, for the request with
     //  this serial; nothing once the request has stopped waiting.
@@ -178,6 +179,7 @@ public:
     static constexpr uint16_t  kResetHoldsOpenApple   = 1;
     static constexpr uint16_t  kResetHoldsClosedApple = 2;
     static constexpr uint16_t  kResetReboots          = 4;     // the Reboot button's reset, which cold-starts the ROM
+    static constexpr uint16_t  kResetHoldsEscape      = 8;     // for a reset or a power cycle
 
 private:
 

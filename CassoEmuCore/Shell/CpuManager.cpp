@@ -148,9 +148,9 @@ void CpuManager::Stop()
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void CpuManager::PostCommand (WORD id, const std::string & payload, bool isUnattended, bool isFromDebugger)
+bool CpuManager::PostCommand (WORD id, const std::string & payload, bool isUnattended, bool isFromDebugger)
 {
-    Enqueue ({ id, payload, m_now(), nullptr, isUnattended, isFromDebugger });
+    return Enqueue ({ id, payload, m_now(), nullptr, isUnattended, isFromDebugger });
 }
 
 
@@ -166,9 +166,9 @@ void CpuManager::PostCommand (WORD id, const std::string & payload, bool isUnatt
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void CpuManager::PostCommand (WORD id, DebugCall call, bool isUnattended)
+bool CpuManager::PostCommand (WORD id, DebugCall call, bool isUnattended)
 {
-    Enqueue ({ id, std::string(), m_now(), std::move (call), isUnattended, false });
+    return Enqueue ({ id, std::string(), m_now(), std::move (call), isUnattended, false });
 }
 
 
@@ -196,14 +196,16 @@ void CpuManager::PostUngatedCommand (WORD id, const std::string & payload)
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void CpuManager::Enqueue (EmulatorCommand command)
+bool CpuManager::Enqueue (EmulatorCommand command)
 {
     if (m_gate && !m_gate (command.id, command.payload))
     {
-        return;
+        return false;
     }
 
     AddToQueue (std::move (command));
+
+    return true;
 }
 
 

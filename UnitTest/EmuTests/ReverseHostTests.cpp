@@ -209,7 +209,8 @@ public:
         AssertSucceeded (hr, L"GoLive");
 
         Assert::AreEqual<uint64_t> (liveEnd, machine.GetRunner().GetPosition(), L"live again from the old live end");
-        Assert::AreEqual (count, store.GetArena().GetCount(), L"no history was dropped");
+        Assert::AreEqual (count + 1, store.GetArena().GetCount(), L"no history was dropped, and there is a keyframe at live");
+        count = store.GetArena().GetCount();
 
         machine.GetRunner().RunCycles (s_kHostGapCycles);
 

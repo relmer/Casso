@@ -620,24 +620,28 @@ bool WindowCommandManager::OnMachineCommand (int id)
         case IDM_MACHINE_REBOOT:
         COMMAND_CASE (IDM_MACHINE_POWERCYCLE)
         {
-            MachineRestart  restart = GetMachineRestart (id);
+            MachineRestart  restart  = GetMachineRestart (id);
+            bool            isPosted = false;
 
             if (restart == MachineRestart::Reset)
             {
-                m_shell.RequestReset();
+                isPosted = m_shell.RequestReset();
             }
             else if (restart == MachineRestart::Reboot)
             {
-                m_shell.PostCommand (static_cast<WORD> (id));
+                isPosted = m_shell.PostCommand (static_cast<WORD> (id));
             }
             else
             {
                 m_shell.RequestPowerCycle();
+                isPosted = true;
             }
 
             //  A restart runs the machine: a paused CPU thread drains its
-            //  queue, so the restart is done before the machine resumes.
-            if (m_shell.m_cpuManager.IsPaused())
+            //  queue, so the restart is done before the machine resumes. After
+            //  a No to the question about discarding history there is no
+            //  restart, and a paused machine stays paused.
+            if (isPosted && m_shell.m_cpuManager.IsPaused())
             {
                 OnMachineCommand (IDM_MACHINE_PAUSE);
             }
@@ -652,6 +656,7 @@ bool WindowCommandManager::OnMachineCommand (int id)
         {
             std::shared_lock<std::shared_mutex>  lifetime (m_shell.m_machine.GetLifetimeLock(), std::try_to_lock);
             bool                                 isReset  = lifetime.owns_lock() && !m_shell.m_machine.DoesResetNeedControl();
+            bool                                 isPosted = false;
 
 
 
@@ -661,9 +666,9 @@ bool WindowCommandManager::OnMachineCommand (int id)
             }
 
             lifetime.unlock();
-            m_shell.PostCommand (static_cast<WORD> (id));
+            isPosted = m_shell.PostCommand (static_cast<WORD> (id));
 
-            if (m_shell.m_cpuManager.IsPaused())
+            if (isPosted && m_shell.m_cpuManager.IsPaused())
             {
                 OnMachineCommand (IDM_MACHINE_PAUSE);
             }

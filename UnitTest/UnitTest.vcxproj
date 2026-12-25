@@ -372,6 +372,8 @@
     <ClCompile Include="EmuTests\MachineConfigUpgradeTests.cpp" />
     <ClCompile Include="EmuTests\MachineScannerTests.cpp" />
     <ClCompile Include="EmuTests\VideoModeTests.cpp" />
+    <ClCompile Include="EmuTests\ScanlineSwitchTableTests.cpp" />
+    <ClCompile Include="EmuTests\VideoFrameComposerTests.cpp" />
     <ClCompile Include="EmuTests\Disk2Tests.cpp" />
     <ClCompile Include="EmuTests\Disk2NibbleEngineTests.cpp" />
     <ClCompile Include="EmuTests\DiskImageTests.cpp" />

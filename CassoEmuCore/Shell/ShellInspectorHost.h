@@ -78,11 +78,16 @@ public:
     //  wait for a safe point again (FR-103).
     void      ServiceWaiting ();
 
+protected:
+    //  A mounted file's size and read-only attribute. Virtual for tests.
+    virtual void  ReadFileFacts (InspectorDiskIdentity & inOutIdentity) const;
+
 private:
     const DiskImage       * GetImage         (int drive, InspectorDiskIdentity & outIdentity) override;
     DiskImage             * GetImageForEdit  (int drive) override;
     InspectorDriveMotion    GetMotion        (int drive) override;
     void                    SetMachinePaused (bool isPaused) override;
+    void                    OnDiskEdited     () override;
     vector<std::string>     GetMountedPaths  () override;
 
     CpuManager                                      & m_cpuManager;

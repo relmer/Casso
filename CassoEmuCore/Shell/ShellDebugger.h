@@ -106,10 +106,10 @@ public:
     // IDebugCommandTarget: the reverse commands, Tools > Options' settings,
     // the cut after a yes and the update installer's return to live, on the
     // CPU thread.
-    void  RunReverseCommand   (ReverseCommand command, uint64_t argument) override { m_history.RunCommand (command, argument); }
-    void  ApplyReverseOptions (bool isRecording, int budgetMb) override           { m_history.ApplyOptions (isRecording, budgetMb); }
-    void  DivergeHistory      () override                                          { m_divergence.Diverge(); }
-    void  GoLiveForDeploy     (uint64_t serial) override                           { m_history.GoLiveForDeploy (serial); }
+    void     RunReverseCommand   (ReverseCommand command, uint64_t argument) override { m_history.RunCommand (command, argument); }
+    void     ApplyReverseOptions (bool isRecording, int budgetMb) override            { m_history.ApplyOptions (isRecording, budgetMb); }
+    HRESULT  DivergeHistory      () override                                          { return m_divergence.Diverge(); }
+    void     GoLiveForDeploy     (uint64_t serial) override                           { m_history.GoLiveForDeploy (serial); }
 
     // CPU thread, once a frame: what the slice loop reads of the debugger.
     DebuggerSliceHooks  GetSliceHooks ();

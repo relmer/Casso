@@ -114,6 +114,10 @@ public:
     //  runs.
     static bool               IsCutFirst             (WORD id, const std::string & payload);
 
+    //  For a command that isn't run because the history after the machine's
+    //  point couldn't be cut.
+    static std::wstring       FormatNotCut           (WORD id);
+
     //  A command, or a debugger edit: asked about behind live only.
     static DivergenceVerdict  Judge                  (bool isBehindLive, bool isStateChange);
 

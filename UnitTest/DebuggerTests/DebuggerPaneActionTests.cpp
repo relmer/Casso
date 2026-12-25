@@ -375,7 +375,7 @@ public:
         using Type = BreakpointDefinition::Type;
 
         ControllerRig                    rig;
-        std::unique_ptr<ControllerRig>   cmos     = std::make_unique<ControllerRig> ("Apple2eEnhanced");
+        std::unique_ptr<ControllerRig>   cmos     = std::make_unique<ControllerRig> ("Apple2eEnhanced");   // heap: two rigs overflow the frame (C6262)
         CommandMode                      aw       = CommandMode::AppleWin;
         auto                             snapshot = std::make_unique<DebuggerViewSnapshot>();
         BreakpointColumns::Cells         cells;

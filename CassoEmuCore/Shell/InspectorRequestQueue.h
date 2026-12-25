@@ -67,6 +67,11 @@ public:
     virtual InspectorDriveMotion  GetMotion        (int drive)        { (void) drive; return {}; }
     virtual InspectorSaveResult   SaveDrive        (int drive)        { (void) drive; return { E_NOTIMPL, {}, false, L"This program cannot save the disk" }; }
     virtual void                  SetMachinePaused (bool isPaused)    { (void) isPaused; }
+
+    //  Called after an edit, an undo, a redo or a format stamp is saved, so
+    //  that it is put in the machine's history.
+    virtual void                  OnDiskEdited     ()                 {}
+
     virtual vector<std::string>   GetMountedPaths  ()                 { return {}; }
 
     //  The reason a drive's file could not be opened, for a drive with no

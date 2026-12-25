@@ -2,6 +2,7 @@
 
 #include "Pch.h"
 
+#include "Core/AppMessages.h"
 #include "Core/MachineCards.h"
 #include "Debugger/Reverse/KeyframeStore.h"
 #include "Debugger/Reverse/ReverseCommand.h"
@@ -102,6 +103,7 @@ namespace RewoundShellRig
     {
         using EmulatorShell::HasPendingCommandsForTest;
         using EmulatorShell::RequestExitForTest;
+        using EmulatorShell::SetMainWindowForTest;
 
         //  For the menu's load command, in place of a state file.
         std::vector<Byte>  state;
@@ -301,6 +303,24 @@ namespace RewoundShellRig
         }
 
 
+        //  Damages every stored keyframe, so a cut fails when it reads one again.
+        void DamageEveryKeyframe()
+        {
+            KeyframeStore  & store = GetKeyframes();
+
+
+
+            AssertSucceeded (store.WaitForPending(), L"WaitForPending");
+
+            for (size_t i = 0; i < store.GetArena().GetCount(); i++)
+            {
+                KeyframeCodec::Packed  packed = store.GetArena().GetPacked (i);
+
+                memset (const_cast<Byte *> (packed.data), 0xFF, packed.packedBytes);
+            }
+        }
+
+
         std::string GetPath (int index) const
         {
             static constexpr const char  * s_kExtensions[] = { ".dsk", ".hdv", ".po", ".woz" };
@@ -402,6 +422,15 @@ namespace RewoundShellRig
         //  which history has in a boundary keyframe.
         void Write (Byte mark, bool isSaved = true)
         {
+            WriteUnrecorded (mark, isSaved);
+            GetStore().NotifyMediaChanged();
+        }
+
+
+        //  A write with nothing in the history for it, so a replay doesn't have
+        //  it.
+        void WriteUnrecorded (Byte mark, bool isSaved = true)
+        {
             std::vector<Byte>  block (BlockDeviceMedia::kBlockBytes, mark);
 
 
@@ -423,8 +452,6 @@ namespace RewoundShellRig
             {
                 Flush();
             }
-
-            GetStore().NotifyMediaChanged();
         }
 
 
@@ -518,7 +545,7 @@ namespace RewoundShellRig
         void GoOn()
         {
             Assert::IsTrue  (GetHistory().IsBehindLive());
-            shell->GetDebugger().DivergeHistory();
+            AssertSucceeded (shell->GetDebugger().DivergeHistory(), L"DivergeHistory");
             Assert::IsFalse (GetHistory().IsBehindLive());
         }
 
@@ -578,6 +605,63 @@ namespace RewoundShellRig
 
             TestMachine::ResolveCard ("Apple2eEnhanced", slot);
             return slot;
+        }
+    };
+
+
+
+
+
+    ////////////////////////////////////////////////////////////////////////////////
+    //
+    //  NoticeWindow
+    //
+    //  A message-only window that the shell posts its notices to.
+    //
+    ////////////////////////////////////////////////////////////////////////////////
+
+    struct NoticeWindow
+    {
+        RigShell  & shell;
+        HWND        window = CreateWindowExW (0, L"STATIC", nullptr, 0, 0, 0, 0, 0, HWND_MESSAGE, nullptr, nullptr, nullptr);
+
+
+
+        explicit NoticeWindow (RigShell & theShell) : shell (theShell)
+        {
+            Assert::IsNotNull (window);
+            shell.SetMainWindowForTest (window);
+        }
+
+
+        ~NoticeWindow()
+        {
+            (void) TakeNotices();
+            shell.SetMainWindowForTest (nullptr);
+            DestroyWindow (window);
+        }
+
+
+        NoticeWindow             (const NoticeWindow &) = delete;
+        NoticeWindow & operator= (const NoticeWindow &) = delete;
+
+
+        std::vector<std::wstring> TakeNotices()
+        {
+            static constexpr UINT      kNotice = (UINT) AppMessage::ShellShowNotice;
+            MSG                        message = {};
+            std::vector<std::wstring>  notices;
+
+
+
+            while (PeekMessageW (&message, window, kNotice, kNotice, PM_REMOVE))
+            {
+                std::unique_ptr<std::wstring>  text (reinterpret_cast<std::wstring *> (message.lParam));
+
+                notices.push_back (*text);
+            }
+
+            return notices;
         }
     };
 }

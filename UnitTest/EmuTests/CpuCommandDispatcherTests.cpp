@@ -937,9 +937,10 @@ private:
             calls.push_back ("RedrawDebugFrame");
         }
 
-        void     DivergeHistory() override
+        HRESULT  DivergeHistory() override
         {
             calls.push_back ("DivergeHistory");
+            return S_OK;
         }
 
         void     GoLiveForDeploy (uint64_t serial) override

@@ -2,6 +2,7 @@
 
 #include "Debugger/CallStack.h"
 #include "Debugger/DebugMemoryImage.h"
+#include "Debugger/HeatTypes.h"
 #include "Debugger/IDebugTarget.h"
 
 
@@ -34,6 +35,7 @@ struct DebugViewCapture
     DebugMachineInfo                                 machineInfo;
     bool                                             isKeyPending     = false;
     std::vector<SoftSwitch>                          softSwitches;
+    HeatUnwrittenStatus                              unwrittenStatus;
     DebugMemoryImage                                 memory;
 
     std::vector<std::pair<int, DebugDiskState>>  diskStates;   // each Disk II card's bay and state, the main card's first

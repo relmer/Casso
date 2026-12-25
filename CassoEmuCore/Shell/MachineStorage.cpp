@@ -1352,7 +1352,7 @@ void MachineStorage::FlushBeforeHistory()
 
         if (drive.HasImage() && (drive.IsInMemory() || drive.HasPendingWrites()))
         {
-            m_unsavedAtLive.push_back ({ isHardDisk, slot, index, drive.GetImagePath(), drive.IsInMemory() });
+            m_unsavedAtLive.push_back ({ isHardDisk, slot, index, drive.GetImagePath(), drive.IsInMemory(), drive.ComputeContentsId() });
         }
     });
 }
@@ -1405,9 +1405,55 @@ bool MachineStorage::LeaveNewerFiles()
         }
     });
 
-    ReportLostWrites();
+    ReportLostWrites (RestoredImageFile::LostInHistory);
 
     return isAny;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  MachineStorage::ReportWritesCut
+//
+//  A disk with the same contents as at live has every write.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void MachineStorage::ReportWritesCut()
+{
+    std::erase_if (m_unsavedAtLive, [this] (const UnsavedImage & disk) { return ComputeContentsId (disk) == disk.contentsId; });
+
+    ReportLostWrites (RestoredImageFile::DiscardedWithHistory);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  MachineStorage::ComputeContentsId
+//
+//  0 when another disk, or no disk, is in the drive.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+uint64_t MachineStorage::ComputeContentsId (const UnsavedImage & disk)
+{
+    ISavedImageDrive  * drive    = FindImageDrive (disk.isHardDisk, disk.slot, disk.drive);
+    uint64_t            contents = 0;
+
+
+
+    if (drive != nullptr && drive->HasImage() && drive->GetImagePath() == disk.path)
+    {
+        contents = drive->ComputeContentsId();
+    }
+
+    return contents;
 }
 
 
@@ -1420,7 +1466,7 @@ bool MachineStorage::LeaveNewerFiles()
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void MachineStorage::ReportLostWrites()
+void MachineStorage::ReportLostWrites (RestoredImageFile file)
 {
     std::vector<UnsavedImage>  lost = std::move (m_unsavedAtLive);
 
@@ -1443,7 +1489,7 @@ void MachineStorage::ReportLostWrites()
         image.slot       = unsaved.slot;
         image.drive      = unsaved.drive;
         image.path       = unsaved.path;
-        image.file       = RestoredImageFile::LostInHistory;
+        image.file       = file;
 
         ReportImage (image);
     }

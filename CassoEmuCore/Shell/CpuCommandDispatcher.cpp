@@ -238,7 +238,8 @@ void CpuCommandDispatcher::Dispatch (const EmulatorCommand & cmd, const CpuComma
             break;
 
         case IDM_DEBUG_DIVERGE:
-            targets.debug.DivergeHistory();
+            hr = targets.debug.DivergeHistory();
+            IGNORE_RETURN_VALUE (hr, S_OK);
             break;
 
         case IDM_DEPLOY_GO_LIVE:
@@ -361,6 +362,11 @@ bool CpuCommandDispatcher::TryGetJournalInput (
                 input.detail |= kResetHoldsClosedApple;
             }
 
+            if (cmd.payload.find ("escape") != std::string::npos)
+            {
+                input.detail |= kResetHoldsEscape;
+            }
+
             break;
 
         case IDM_MACHINE_RESET_KEY:
@@ -373,7 +379,8 @@ bool CpuCommandDispatcher::TryGetJournalInput (
             break;
 
         case IDM_MACHINE_POWERCYCLE:
-            input.kind = InputKind::PowerCycle;
+            input.kind   = InputKind::PowerCycle;
+            input.detail = (cmd.payload.find ("escape") != std::string::npos) ? kResetHoldsEscape : 0;
             break;
 
         case IDM_DISK_INSERT1:

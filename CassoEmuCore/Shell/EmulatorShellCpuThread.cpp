@@ -274,6 +274,7 @@ void EmulatorShell::DispatchCpuCommand (const EmulatorCommand & cmd)
     bool         isDiscard   = cmd.id == IDM_MACHINE_POWERCYCLE && cmd.payload.starts_with (kDiscardHistoryPayload);
     bool         isSaved     = cmd.id == IDM_DISK_RESOLVE_SAVED;
     bool         isStateLoad = cmd.id == IDM_FILE_LOAD_STATE;
+    HRESULT      hrCut       = S_OK;
     HRESULT      hrLive      = S_OK;
 
 
@@ -301,7 +302,15 @@ void EmulatorShell::DispatchCpuCommand (const EmulatorCommand & cmd)
     // load changes nothing, and a machine switch only after its disks are saved.
     if (DivergenceGate::IsCutFirst (cmd.id, cmd.payload) && m_debugger->GetHistory().IsBehindLive())
     {
-        m_debugger->DivergeHistory();
+        hrCut = m_debugger->DivergeHistory();
+    }
+
+    //  The machine is behind live, so the command is dropped. Its disk
+    //  could replace a newer file.
+    if (FAILED (hrCut))
+    {
+        m_chrome->PostNotice (DivergenceGate::FormatNotCut (cmd.id));
+        return;
     }
 
     // The disks' files get the writes at live, since the history with the
@@ -707,7 +716,7 @@ void EmulatorShell::SetSerialCardSwitches (const std::string & sw1, const std::s
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void EmulatorShell::RequestReset()
+bool EmulatorShell::RequestReset()
 {
     DWORD        processId   = 0;
     bool         foreground  = false;
@@ -739,7 +748,7 @@ void EmulatorShell::RequestReset()
         payload += " escape";
     }
 
-    PostCommand (IDM_MACHINE_RESET, payload);
+    return PostCommand (IDM_MACHINE_RESET, payload);
 }
 
 
@@ -1180,13 +1189,6 @@ void EmulatorShell::ExecuteCpuSlices()
         if (sliceActual == 0)
         {
             break;
-        }
-
-        // The Apple keys held through a reset are held for a count of
-        // emulated cycles, the firmware's own timeline.
-        if (m_machine.GetRefs().iieKeyboard != nullptr)
-        {
-            m_machine.GetRefs().iieKeyboard->TickResetHold (sliceActual);
         }
 
         // The recorder stops itself at the end of the tape and refreshes what

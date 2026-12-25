@@ -85,8 +85,9 @@ public:
     //  exits: a search through history.
     void    SetStoppingHook (std::function<void()> hook) { m_onStopping = std::move (hook); }
 
-    void    PostCommand    (WORD id, const std::string & payload = {}, bool isUnattended = false, bool isFromDebugger = false);
-    void    PostCommand    (WORD id, DebugCall call, bool isUnattended = false);
+    //  False when the gate dropped the command.
+    bool    PostCommand    (WORD id, const std::string & payload = {}, bool isUnattended = false, bool isFromDebugger = false);
+    bool    PostCommand    (WORD id, DebugCall call, bool isUnattended = false);
 
     //  For a command that discards the history with no question: a machine
     //  switch, a power cycle or a state load. The gate isn't called.
@@ -191,7 +192,7 @@ public:
     void     SetDeployHoldHooks    (DeployHoldFn onHold, DeployHoldFn onRelease) { m_onDeployHold = std::move (onHold); m_onDeployRelease = std::move (onRelease); }
 
 private:
-    void            Enqueue           (EmulatorCommand command);
+    bool            Enqueue           (EmulatorCommand command);
     void            AddToQueue        (EmulatorCommand command);
 
     void            ThreadProc        ();

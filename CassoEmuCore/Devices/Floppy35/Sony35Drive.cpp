@@ -208,7 +208,7 @@ HRESULT Sony35Drive::RemoveDisk()
 
     BAIL_OUT_IF (!hasDisk, S_OK);
 
-    hr = PutTracks();
+    hr = PutTracks (IsFlushHeld());
     CHR (hr);
 
     path       = GetImagePath();
@@ -455,7 +455,7 @@ HRESULT Sony35Drive::Flush()
 
     BAIL_OUT_IF (!HasDisk(), S_OK);
 
-    hr        = PutTracks();
+    hr        = PutTracks (IsFlushHeld());
     isNewFile = hr == HRESULT_FROM_WIN32 (ERROR_FILE_INVALID);
 
     if (isNewFile && !m_disk->IsInMemory() && m_fileIo != nullptr)
@@ -484,10 +484,9 @@ Error:
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-HRESULT Sony35Drive::PutTracks()
+HRESULT Sony35Drive::PutTracks (bool isHeld)
 {
-    HRESULT  hr     = S_OK;
-    bool     isHeld = IsFlushHeld();
+    HRESULT  hr = S_OK;
 
 
 

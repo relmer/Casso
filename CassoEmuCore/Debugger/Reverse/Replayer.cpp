@@ -11,6 +11,7 @@
 #include "Debugger/Reverse/IReverseStopTest.h"
 #include "Debugger/Reverse/KeyframeStore.h"
 #include "Devices/Disk/DiskImage.h"
+#include "Machines/Apple2/Apple2e/Apple2eKeyboard.h"
 #include "Machines/Apple2/Common/Disk2Controller.h"
 #include "Machines/Apple2/Common/IDisk2EventSink.h"
 #include "Shell/CpuCommandDispatcher.h"
@@ -71,6 +72,23 @@ HRESULT Replayer::RestoreKeyframe (size_t index)
 
 Error:
     return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  StartAtLive
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void Replayer::StartAtLive()
+{
+    m_journalCursor = m_machine.GetHostInput().GetJournal().GetEndIndex();
+
+    FindNextKeyframe (m_machine.GetRunner().GetPosition());
 }
 
 
@@ -495,7 +513,8 @@ Error:
 //  ApplyInput
 //
 //  A record a device holds goes back to that device. A reset, reboot or power
-//  cycle is made again on the machine, and the reset callback called; a power
+//  cycle is made again on the machine, with the Apple keys and Escape down that
+//  were down for it live, and the reset callback called; a power
 //  cycle draws the same memory as it did live, since every keyframe holds
 //  the Prng, and leaves the drives on the disks in their bays. A drive's
 //  write-protect switch is set on its disk. A mount, an eject or a change to
@@ -518,6 +537,7 @@ HRESULT Replayer::ApplyInput (const InputRecord & record)
     bool         isDriveWp    = record.kind == InputKind::DriveWriteProtect;
     bool         isMedia      = record.kind == InputKind::DiskMount || record.kind == InputKind::DiskEject || record.kind == InputKind::ImageWriteProtect || record.kind == InputKind::HardDiskAttach ||
                          record.kind == InputKind::Floppy35Mount || record.kind == InputKind::Floppy35Eject;
+    bool         isEscape     = (isReset || isPowerCycle) && (record.detail & CpuCommandDispatcher::kResetHoldsEscape) != 0;
 
 
 
@@ -526,6 +546,11 @@ HRESULT Replayer::ApplyInput (const InputRecord & record)
     BAIL_OUT_IF (isApplied || isMedia, S_OK);
 
     CBREx (isReset || isPowerCycle || isHostState || isDriveWp, HRESULT_FROM_WIN32 (ERROR_NOT_SUPPORTED));
+
+    if (isEscape)
+    {
+        m_machine.HoldEscapeThroughReset();
+    }
 
     if (isDriveWp)
     {
@@ -543,6 +568,12 @@ HRESULT Replayer::ApplyInput (const InputRecord & record)
     }
     else if (isReset)
     {
+        if (m_machine.GetRefs().iieKeyboard != nullptr)
+        {
+            m_machine.GetRefs().iieKeyboard->HoldAppleKeysThroughReset ((record.detail & CpuCommandDispatcher::kResetHoldsOpenApple)   != 0,
+                                                                        (record.detail & CpuCommandDispatcher::kResetHoldsClosedApple) != 0);
+        }
+
         m_machine.SoftReset();
     }
     else

@@ -1011,6 +1011,7 @@ HRESULT Apple2eKeyboard::LoadState (StateReader & reader)
     bool      eightyColSwitchIn    = false;
     bool      keyboardSwitchDvorak = false;
     bool      isEdgesOk            = true;
+    bool      isEscapeDown         = false;
     int       edges[kButtonCount]  = { -1, -1, -1 };
     size_t    i                    = 0;
 
@@ -1047,6 +1048,12 @@ HRESULT Apple2eKeyboard::LoadState (StateReader & reader)
     m_holdOpenApple.store        (holdOpenApple,        memory_order_release);
     m_holdClosedApple.store      (holdClosedApple,      memory_order_release);
     m_resetHoldCycles.store      (resetHoldCycles,      memory_order_release);
+
+    //  Escape isn't in the state. With no Apple key the time counted is for
+    //  Escape, and with one, Escape is the key last pressed and is down.
+    isEscapeDown = m_anyKeyDown.load (memory_order_acquire) && (m_latchedKey.load (memory_order_acquire) & 0x7F) == kAppleKeyEscape;
+    m_holdEscape.store (resetHoldCycles > 0 && (isEscapeDown || (!holdOpenApple && !holdClosedApple)), memory_order_release);
+
     m_shift.store                (shift,                memory_order_release);
     m_eightyColSwitchIn.store    (eightyColSwitchIn,    memory_order_release);
     m_keyboardSwitchDvorak.store (keyboardSwitchDvorak, memory_order_release);

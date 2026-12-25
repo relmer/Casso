@@ -140,8 +140,15 @@ bool HistoryDivergence::AskToDiverge()
     //  With the debugger's window active, the box is over it and in its theme.
     m_context.GetQuestionOwner (true, owner, theme);
 
-    choice = DxuiMessageBox (owner, theme, DivergenceGate::kpszQuestion, DivergenceGate::kpszTitle,
-                             MB_YESNO | MB_DEFBUTTON2 | MB_ICONWARNING);
+    if (m_question)
+    {
+        choice = m_question() ? IDYES : IDNO;
+    }
+    else
+    {
+        choice = DxuiMessageBox (owner, theme, DivergenceGate::kpszQuestion, DivergenceGate::kpszTitle,
+                                 MB_YESNO | MB_DEFBUTTON2 | MB_ICONWARNING);
+    }
 
     m_isAskingToDiverge = false;
 
@@ -160,7 +167,7 @@ bool HistoryDivergence::AskToDiverge()
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void HistoryDivergence::Diverge()
+HRESULT HistoryDivergence::Diverge()
 {
     HRESULT                    hr       = S_OK;
     std::vector<DebugCommand>  edits;
@@ -195,7 +202,14 @@ void HistoryDivergence::Diverge()
     m_viewModel.MarkDirty();
 
 Error:
-    return;
+    //  An edit left here would keep the question for the next edit from being
+    //  put up.
+    if (FAILED (hr))
+    {
+        m_deferredEdits.Clear();
+    }
+
+    return hr;
 }
 
 

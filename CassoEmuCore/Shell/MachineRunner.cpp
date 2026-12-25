@@ -7,6 +7,7 @@
 #include "Devices/Acia6551.h"
 #include "Devices/Floppy35/DeviceCpu.h"
 #include "Devices/Floppy35/ICatchUpDevice.h"
+#include "Machines/Apple2/Apple2e/Apple2eKeyboard.h"
 #include "Machines/Apple2/Common/Disk2Controller.h"
 #include "Machines/Apple2/Common/MockingboardCard.h"
 #include "Machines/Apple2/Common/UthernetCard.h"
@@ -306,6 +307,7 @@ __forceinline Byte MachineRunner::FinishStep()
     {
         cpu.SyncBusCycle();
         CatchUpCards();
+        CountResetHold();
     }
 
     for (Disk2Controller * controller : refs.diskControllers)
@@ -382,6 +384,28 @@ void MachineRunner::CatchUpCards()
     for (ICatchUpDevice * device : m_parts.refs.catchUpDevices)
     {
         device->CatchUp (CatchUpKind::BetweenFrames);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  MachineRunner::CountResetHold
+//
+//  The Apple keys and Escape are down through a reset for a count of the
+//  machine's cycles. FinishStep calls it with CatchUpCards, so a replay has
+//  them come up at the instruction where they did live.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void MachineRunner::CountResetHold()
+{
+    if (m_parts.refs.iieKeyboard != nullptr)
+    {
+        m_parts.refs.iieKeyboard->TickResetHold (1u << kCatchUpShift);
     }
 }
 

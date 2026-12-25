@@ -647,6 +647,108 @@ public:
     }
 
 
+    //  AN IMAGE ATTACHED AGAIN AFTER ANOTHER ONE: each point in history has the
+    //  blocks of the time the image was in the drive then.
+    TEST_METHOD (History_AttachingAnEarlierImageAgain)
+    {
+        FakeDiskFileIo     io;
+        TwoTurns           at;
+        ReverseResult      result;
+        std::vector<Byte>  block (512, 0);
+
+
+
+        AddFile (io, kOldPath, kHardDiskBlocks);
+        AddFile (io, kNewPath, kHardDiskBlocks);
+        io.isTimeChangedByWrites = true;
+
+        TestMachine        machine    ("Apple2eEnhanced", TestMachine::Slots::Empty, { ScsiCard (kOldPath) }, io);
+        ReverseController  controller (machine);
+
+        AttachTwice (machine, controller, io, false, at);
+        Assert::AreEqual (kAfterMark, io.files[kOldPath][kLaterBlock * 512], L"the file has the last write");
+
+        for (uint64_t position : { at.firstTurn, at.secondTurn, at.firstTurn, at.liveEnd })
+        {
+            AssertSucceeded (controller.GetSeeker().SeekToPosition (position, result), L"SeekToPosition");
+            Assert::IsTrue  (result.outcome == ReverseOutcome::Moved, L"the replay matched every keyframe");
+
+            Assert::AreEqual (std::string (kOldPath), Target (machine).GetMedia().GetPath());
+            AssertSucceeded  (Target (machine).GetMedia().ReadBlock (kLaterBlock, block));
+            Assert::AreEqual (position == at.firstTurn ? kLaterMark : kAfterMark, block[0], L"the block at the point");
+        }
+
+        Assert::AreEqual (kAfterMark, io.files[kOldPath][kLaterBlock * 512], L"and the file still has the last write");
+    }
+
+
+    //  GOING ON FROM THE FIRST TIME puts the file back to its content then. Only
+    //  Casso wrote to the file since.
+    TEST_METHOD (History_GoingOnFromBeforeAnImageWasAttachedAgain)
+    {
+        FakeDiskFileIo     io;
+        TwoTurns           at;
+        ReverseResult      result;
+        HRESULT            reported = E_PENDING;
+        std::vector<Byte>  after      (512, kNewMark);
+
+
+
+        AddFile (io, kOldPath, kHardDiskBlocks);
+        AddFile (io, kNewPath, kHardDiskBlocks);
+        io.isTimeChangedByWrites = true;
+
+        TestMachine        machine    ("Apple2eEnhanced", TestMachine::Slots::Empty, { ScsiCard (kOldPath) }, io);
+        ReverseController  controller (machine);
+
+        machine.GetStorage().SetHardDiskReturnListener ([&] (int, int, const std::string &, HRESULT returned) { reported = returned; });
+
+        AttachTwice (machine, controller, io, false, at);
+
+        AssertSucceeded  (controller.GetSeeker().SeekToPosition (at.firstTurn, result), L"SeekToPosition");
+        AssertSucceeded  (controller.GetSeeker().OnMachineChanged(), L"OnMachineChanged");
+        AssertSucceeded  (reported, L"the image is on its file");
+        Assert::AreEqual (kLaterMark, io.files[kOldPath][kLaterBlock * 512], L"the file has its content at the point");
+        Assert::AreEqual<size_t> (0, Target (machine).GetMedia().GetRetainedCount());
+
+        AssertSucceeded  (Target (machine).GetMedia().WriteBlock (kAfterBlock, after), L"WriteBlock after going on");
+        AssertSucceeded  (Target (machine).GetMedia().Flush(), L"Flush");
+        Assert::AreEqual (kNewMark, io.files[kOldPath][kAfterBlock * 512], L"a write after going on is in the file");
+        Assert::IsTrue   (BlockDeviceMedia::IsPathAttached (io, kOldPath), L"another drive can't have the file");
+    }
+
+
+    //  Another program changed the file while the other image was in the drive,
+    //  so going on from the first time doesn't write the file.
+    TEST_METHOD (History_GoingOnDoesNotReplaceAnotherProgramsChange)
+    {
+        FakeDiskFileIo  io;
+        TwoTurns        at;
+        ReverseResult   result;
+        HRESULT         reported = E_PENDING;
+
+
+
+        AddFile (io, kOldPath, kHardDiskBlocks);
+        AddFile (io, kNewPath, kHardDiskBlocks);
+        io.isTimeChangedByWrites = true;
+
+        TestMachine        machine    ("Apple2eEnhanced", TestMachine::Slots::Empty, { ScsiCard (kOldPath) }, io);
+        ReverseController  controller (machine);
+
+        machine.GetStorage().SetHardDiskReturnListener ([&] (int, int, const std::string &, HRESULT returned) { reported = returned; });
+
+        AttachTwice (machine, controller, io, true, at);
+
+        AssertSucceeded  (controller.GetSeeker().SeekToPosition (at.firstTurn, result), L"SeekToPosition");
+        AssertSucceeded  (controller.GetSeeker().OnMachineChanged(), L"OnMachineChanged");
+        Assert::IsTrue   (FAILED (reported), L"the changed file is reported");
+        Assert::AreEqual (kOldMark,   io.files[kOldPath][0], L"the file has the other program's change");
+        Assert::AreEqual (kAfterMark, io.files[kOldPath][kLaterBlock * 512]);
+        Assert::IsTrue   (Target (machine).GetMedia().IsInMemoryCopy(), L"and the image is in memory");
+    }
+
+
     //  A disk that is in memory since its file changed was reported then. Going
     //  on from the past doesn't report it again, or count it as written to,
     //  which would save a copy when the user picks the changed file.
@@ -1638,6 +1740,63 @@ private:
     static constexpr int           kSiderSlot          = 7;
 
 
+    //  A point in each of the two times the old image was in the drive, and
+    //  the end of history.
+    struct TwoTurns
+    {
+        uint64_t  firstTurn  = 0;
+        uint64_t  secondTurn = 0;
+        uint64_t  liveEnd    = 0;
+    };
+
+
+    //  The old image, then the new one, then the old one again. The block at
+    //  kLaterBlock has kLaterMark the first time and kAfterMark the second.
+    static void AttachTwice (
+        TestMachine        & machine,
+        ReverseController  & controller,
+        FakeDiskFileIo     & io,
+        bool                 isChangedByOther,
+        TwoTurns           & outAt)
+    {
+        std::wstring       error;
+        ReverseSettings    settings;
+        std::vector<Byte>  later    (512, kLaterMark);
+        std::vector<Byte>  after    (512, kAfterMark);
+
+
+
+        settings.keyframes.budgetBytes = kHistoryBudgetBytes;
+
+        AssertSucceeded (controller.Start (settings), L"Start");
+        machine.GetRunner().RunCycles (kRunCycles);
+
+        AssertSucceeded (Target (machine).GetMedia().WriteBlock (kLaterBlock, later), L"WriteBlock the first time");
+        AssertSucceeded (controller.GetCapturer().CaptureBoundary(), L"a keyframe after the write");
+        machine.GetRunner().RunCycles (kRunCycles);
+        outAt.firstTurn = machine.GetRunner().GetPosition();
+        machine.GetRunner().StepOne();
+
+        AssertSucceeded (machine.GetStorage().AttachHardDisk (kScsiSlot, 0, kNewPath, error), error.c_str());
+        machine.GetRunner().RunCycles (kRunCycles);
+
+        if (isChangedByOther)
+        {
+            io.files[kOldPath][0] = kOldMark;
+            io.stamps[kOldPath].modifiedUnix++;
+        }
+
+        AssertSucceeded (machine.GetStorage().AttachHardDisk (kScsiSlot, 0, kOldPath, error), error.c_str());
+        AssertSucceeded (Target (machine).GetMedia().WriteBlock (kLaterBlock, after), L"WriteBlock the second time");
+        AssertSucceeded (Target (machine).GetMedia().Flush(), L"Flush");
+        AssertSucceeded (controller.GetCapturer().CaptureBoundary(), L"a keyframe after the write");
+        machine.GetRunner().RunCycles (kRunCycles);
+        outAt.secondTurn = machine.GetRunner().GetPosition();
+        machine.GetRunner().RunCycles (kRunCycles);
+        outAt.liveEnd = machine.GetRunner().GetPosition();
+    }
+
+
     //  The guest program's blocks at each keyframe, as it was taken.
     using BlocksByPosition = std::map<uint64_t, std::vector<Byte>>;
 
@@ -1829,7 +1988,7 @@ private:
     {
         const KeyframeArena  & arena  = controller.GetKeyframes().GetArena();
         size_t                 cuts   = controller.GetSeeker().GetCutCount();
-        size_t                 count  = arena.GetCount();
+        size_t                 count  = 0;
         uint64_t               at     = 0;
         size_t                 index  = 0;
         HRESULT                hr     = S_OK;
@@ -1837,6 +1996,11 @@ private:
 
 
 
+        //  Leaving live takes a keyframe, so the count is from after that.
+        hr = controller.GetSeeker().LeaveLive();
+        AssertSucceeded (hr, L"LeaveLive");
+
+        count = arena.GetCount();
         Assert::IsTrue (count > kManyKeyframes);
 
         for (size_t i = 0; i < 2 * count; i++)
