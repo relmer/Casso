@@ -210,8 +210,16 @@ void ExternalChangeActions::ReadForAnswer (Entry & entry, ChangeAction chosen)
     job->chosen  = chosen;
     job->path    = entry.path;
 
+    if (IsInsert (chosen) && entry.sharedState.IsPreservedWritten())
+    {
+        job->copyPath     = entry.sharedState.GetPreservedPath();
+        job->copyIdentity = entry.sharedState.GetPreservedIdentity();
+    }
+
     m_hooks.ioQueue->Post ([job, ops]
     {
+        job->isCopyIntact = job->copyPath.empty() || ops.IsCopyIntact (job->copyPath, job->copyIdentity);
+
         job->current = ops.ReadIdentity (job->path);
         job->hrRead  = ops.Read (job->path, job->bytes);
         DiskFileOps::ProbeWritability (job->path, job->isReadOnly, job->isDenied);
@@ -235,6 +243,10 @@ void ExternalChangeActions::ReadForAnswer (Entry & entry, ChangeAction chosen)
 //  image, so unsaved writes go to the preserved copy first. An open write on a
 //  flux track is one of them, and it is committed here.
 //
+//  AN EARLIER COPY CAN BE GONE, or have another program's changes. The guest's
+//  writes are then in no file, so the disk is dirty again and goes to a copy as
+//  it does after a new write.
+//
 //  With an eject requested by then there is no insert over unsaved writes. The
 //  eject's save starts when saves resume, and it writes the copy.
 //
@@ -257,6 +269,12 @@ void ExternalChangeActions::ApplyAnswer (const AnswerJob & job)
         if (IsInsert (job.chosen) && SUCCEEDED (job.hrRead))
         {
             entry->image->CommitPendingWrite();
+        }
+
+        if (!job.isCopyIntact)
+        {
+            entry->sharedState.SetPreservedLost();
+            entry->image->MarkDirty();
         }
 
         question.kind  = QuestionKind::Version;

@@ -99,6 +99,12 @@ private:
         bool           isDenied   = false;
         vector<Byte>   bytes;
         ImageIdentity  current;
+
+        //  The preserved copy at the time of the answer, and whether its file
+        //  is as it was written.
+        string         copyPath;
+        ImageIdentity  copyIdentity;
+        bool           isCopyIntact = true;
     };
 
     //  BayPolicy's situation for an answer to `question` about the bay.

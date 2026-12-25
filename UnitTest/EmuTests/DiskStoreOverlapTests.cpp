@@ -383,6 +383,42 @@ public:
 
 
 
+    TEST_METHOD (AnInsertAfterTheCopyWasDeleted_WritesItAgain)
+    {
+        DiskLossBench  bench (BenchDisk::Dsk);
+        std::string    copy;
+
+
+
+        DoSteps (bench, { ChangeFile, Settle, Write, MotorStop });
+        copy = GetCopyPath (bench);
+        DeleteFrom   (bench, copy);
+        AssertNoLoss (bench);
+
+        bench.Do     (Insert);
+        AssertNoLoss (bench);
+    }
+
+
+
+    TEST_METHOD (AnInsertAfterAnotherProgramChangedTheCopy_WritesAnotherCopy)
+    {
+        DiskLossBench  bench (BenchDisk::Dsk);
+        std::string    copy;
+
+
+
+        DoSteps (bench, { ChangeFile, Settle, Write, MotorStop });
+        copy = GetCopyPath (bench);
+        EditFile     (bench, copy, kEditFill);
+
+        bench.Do     (Insert);
+        AssertFill   (bench, copy, kEditFill);
+        AssertNoLoss (bench);
+    }
+
+
+
 private:
 
     //  A file that isn't found until after the first check for it.

@@ -135,6 +135,9 @@ public:
     void                   SetPreservedWritten  (const ImageIdentity & identity) { m_preservedWritten = true; m_preservedIdentity = identity; }
     const ImageIdentity  & GetPreservedIdentity () const                         { return m_preservedIdentity; }
 
+    //  The copy was deleted, or another program changed it.
+    void                   SetPreservedLost     ()                               { m_preservedWritten = false; m_preservedIdentity = ImageIdentity(); }
+
     //  Whether the user has yet to get a report or a question about the copy
     //  that was written. A later pass reports it with the reload; an eject or
     //  a mount before that pass reports it instead.
