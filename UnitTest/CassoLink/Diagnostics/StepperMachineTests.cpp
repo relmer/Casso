@@ -268,14 +268,14 @@ public:
     }
 
 
-    //  Stage 0 writes address fields whose track byte is 4 times the track.
-    //  A format and verify with the neighbor check, run on those tracks
-    //  next, steps to each track without reading them, so every sector
-    //  passes.
+    //  Stage 0 writes address fields whose track byte is 4 times the track,
+    //  on track 0 and the tracks it tests. A format and verify with the
+    //  neighbor check, run on tracks 0 and 1 next, steps to each track
+    //  without reading them, so every sector passes.
     TEST_METHOD (Verify_AfterStageZero_PassesEverySector)
     {
         ProgramRig                rig (std::vector<Byte> (NibbleFormat::kImageByteSize, 0));
-        const Byte                request[] = { 1, 3, 4, 1, TrackVerifyTest::kNeighborCheckBit };
+        const Byte                request[] = { 1, 0, 1, 1, TrackVerifyTest::kNeighborCheckBit };
         std::vector<std::string>  log;
         FakeDiskCheckPrompt       prompt (log);
         StepperRun                live;
@@ -289,7 +289,7 @@ public:
 
 
         StepperTest::InitRun (live);
-        RunStage (rig, StepperTest::kStageTracks, 3, 4, live, stage);
+        RunStage (rig, StepperTest::kStageTracks, 1, 1, live, stage);
 
         prompt.answer = true;
         rig.stream->CloseAfter (rig.stream->GetCycles() + kRunCycles);

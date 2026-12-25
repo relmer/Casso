@@ -38,7 +38,7 @@ DSIDLEMAX  = 2                  ; readings sent with no keepalive before the tes
 DSDUMMY    = 4                  ; dssum's offset of the sums a sync pass adds to
 
         .org $5000
-        .byte 'C', 'M', 6, 3    ; drive test, version 3
+        .byte 'C', 'M', 6, 4    ; drive test, version 4
         .word PROGVER
         .word modend - $5000
         .word 0                 ; the CRC, which the PC fills in
@@ -65,9 +65,9 @@ vq       = $5F                  ; and $60: a second pointer, to the failure coun
 ; Format and verify (dtverify).
 DTVERIFYID = 2                  ; its test id
 VVOL       = 254                ; the volume written in each address field
-VGAP1      = 576                ; self-sync bytes before sector 0: 26 pages - 16 * (363 + VGAP2 + VGAP3)
+VGAP1      = 544                ; self-sync bytes before sector 0: 26 pages - 16 * (363 + VGAP2 + VGAP3)
 VGAP2      = 7                  ; and between an address field and its data field
-VGAP3      = 10                 ; and after each data field
+VGAP3      = 12                 ; and after each data field
 VNBR       = $80                ; the pattern byte's bit for the neighbor-track check
 VRO        = $40                ; and for read only: no write, and no comparison of the data
 VPATMASK   = $07                ; and its bits for the pattern, 0 to 4
@@ -78,8 +78,8 @@ VFINPL     = $01                ; the flags: data fields rewritten in place
 VFMID      = $02                ; formatted half a sector after the old sector 0
 VFDATA     = $04                ; the data from the PC
 VFLAGS     = $07                ; every flag
-VHLEAD     = 129                ; vmidwr's stream: self-sync bytes before sector 0
-VHTAIL     = 120                ; and after sector 15
+VHLEAD     = 130                ; vmidwr's stream: self-sync bytes before sector 0
+VHTAIL     = 88                 ; and after sector 15
 VHDELAY    = 18                 ; and the delay after the old sector 0, in 32-cycle units
 VIPSYNC    = 4                  ; vrewr's stream: self-sync bytes before the data field
 VIPSPAN    = 384                ; and a sector's place in DTSTRM
@@ -783,8 +783,8 @@ vwdata: jsr vgetdata
 ; builds one: VGAP1 self-sync bytes, then for each sector 0 to 15 its address
 ; field, VGAP2 self-sync bytes, its data field, and VGAP3 self-sync bytes,
 ; then the end mark. 0 in the stream is a self-sync byte. A sector with its
-; gaps is 380 bytes, so the stream is 26 pages. A sector takes 12,296 cycles
-; to write and all 16 about 196,700, under a revolution up to about 311 RPM,
+; gaps is 382 bytes, so the stream is 26 pages. A sector takes 12,376 cycles
+; to write and all 16 about 198,000, under a revolution up to about 309 RPM,
 ; and the rest of the stream wraps into the first gap.
 ;
 ; With vmidp set, for vmidwr, the stream starts with VHLEAD self-sync bytes
@@ -1292,9 +1292,10 @@ vipshi: .byte >(DTSTRM+0*VIPSPAN), >(DTSTRM+1*VIPSPAN), >(DTSTRM+2*VIPSPAN), >(D
 ; cycles after. A read that starts on a leftover bit of the old byte needs 4
 ; self-sync bytes to be in step again before the D5.
 ;
-; Write mode ends about 225 cycles after the epilogue's last nibble starts,
-; with about 220 of the 400 cycles of the format's gap left, 5 self-sync
-; bytes, before the next address field.
+; The epilogue's last nibble is stored about 11,850 cycles after the address
+; field's D5, and write mode ends 92 cycles later (vplay). The next address
+; field is 12,376 cycles after this one, so about 435 of the 480 cycles of
+; the format's gap are left, 10 self-sync bytes.
 vrewr:  lda #0
         sta vdone
         sta vrl
@@ -1385,7 +1386,7 @@ vwskip: lda #13                 ; an address field's nibbles
         jmp vwscan
 
 ; vmidwr: DTSTRM, built by vbuild with vmidp set, written to the track under
-; the head so its sector 0 starts half a sector, 6,148 cycles, after the old
+; the head so its sector 0 starts half a sector, 6,188 cycles, after the old
 ; sector 0's: dsfind finds the old sector 0's address field and returns
 ; just after the read of its 9th nibble, about 288 cycles after its D5, and
 ; the write starts after VHDELAY units (dsdelay). From that read to the
@@ -1398,14 +1399,14 @@ vwskip: lda #13                 ; an address field's nibbles
 ;   jsr vplay, to the store               37
 ;
 ; 670 for VHDELAY 18. The first store's self-sync byte and the stream's
-; VHLEAD take 5,192 more, 40 each and 32 for the last, so the new sector 0's
-; D5 is about 6,150 cycles after the old one's. With no sector 0 found, the track is formatted from
-; where the head is.
+; VHLEAD take 5,232 more, 40 each and 32 for the last, so the new sector 0's
+; D5 is about 6,190 cycles after the old one's. With no sector 0 found, the
+; track is formatted from where the head is.
 ;
-; The stream is 206,816 cycles long, from the first store through vplay's
-; two self-sync bytes after the end: it covers the old sector 0's address
-; field, about 958 cycles before the first store, and stops short of the new
-; sector 0, from about 296 to 304 RPM at 1.0227 MHz.
+; The write is about 206,830 cycles long, from the first store to the end of
+; write mode: it covers the old sector 0's address field, about 958 cycles
+; before the first store, and stops short of the new sector 0, from about 296
+; to 304 RPM at 1.0227 MHz.
 vmidwr: lda #DSSYNCLIM
         sta dslim
         php

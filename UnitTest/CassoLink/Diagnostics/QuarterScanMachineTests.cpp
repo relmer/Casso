@@ -128,10 +128,12 @@ public:
 
     TEST_METHOD (Scan_LineDrops_AppleFinishes_ResultsMatchOnReconnect)
     {
+        ProgramRig  rig      (std::vector<Byte> {});
+        ProgramRig  wholeRig (std::vector<Byte> {});
         const Byte  request[] = { 1, 0, (Byte) kDropLastPosition };
 
 
 
-        AssertDroppedRunMatches (CassoLinkCodec::kDriveTestScan, request, kDropAfterGroups);
+        AssertDroppedRunMatches (rig, wholeRig, CassoLinkCodec::kDriveTestScan, request, kDropAfterGroups);
     }
 };

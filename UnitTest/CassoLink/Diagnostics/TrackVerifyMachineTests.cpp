@@ -359,6 +359,80 @@ public:
     }
 
 
+    //  A marker is put in the gap before each address field, 400 cycles
+    //  ahead of it. A rewrite in place that ends in time doesn't write over
+    //  it, so the address field after it has whole self-sync bytes before it.
+    TEST_METHOD (Verify_InPlacePass_EndsItsWriteWellBeforeTheNextAddressField)
+    {
+        static constexpr Byte    kMarker      = 0x99;   // not in any framing of self-sync bytes
+        static constexpr int     kMarkerCells = 100;
+        static constexpr size_t  kBitsPerByte = 8;
+
+        ProgramRig   rig (std::vector<Byte> {});
+        DiskId       id    = MakeTestId (9);
+        FieldCells   address;
+        FieldCells   data;
+        VerifyRun    format;
+        VerifyRun    inPlace;
+        DiskImage  * image = nullptr;
+        int64_t      cells = 0;
+
+
+
+        MountFixture (rig, kNormalFixture);
+        image = rig.machine.GetDiskStore().GetImage (ProgramRig::kSlot, 0);
+        cells = (int64_t) image->GetTrackBitCount (kIdTrack);
+
+        RunVerifyRequest (rig, MakeIdRequest (1, 0, id), false, format);
+        AssertEveryTrackPasses (format, kIdTrack, kIdTrack);
+        ReadFieldCells (rig, kIdTrack, address, data);
+
+        auto  getMarkerBit = [&] (int sector, size_t bit)
+        {
+            return (size_t) GetCellsAfter (kMarkerCells, address[sector] + (int64_t) bit, cells);
+        };
+
+        for (int sector = 0; sector < TrackVerifyTest::kSectorsPerTrack; sector++)
+        {
+            Assert::IsTrue (address[sector] >= 0, std::format (L"sector {} is found", sector).c_str());
+
+            for (size_t bit = 0; bit < kBitsPerByte; bit++)
+            {
+                size_t  at    = getMarkerBit (sector, bit);
+                Byte    mask  = (Byte) (0x80 >> (at % kBitsPerByte));
+                Byte  & value = image->GetTrackBitsForWrite (kIdTrack)[at / kBitsPerByte];
+
+
+
+                value = (Byte) ((kMarker & (0x80 >> bit)) != 0 ? value | mask : value & ~mask);
+            }
+        }
+
+        RunVerifyRequest (rig, MakeIdRequest (2, TrackVerifyTest::kFlagInPlace, id), true, inPlace);
+        AssertEveryTrackPasses (inPlace, kIdTrack, kIdTrack);
+
+        for (int sector = 0; sector < TrackVerifyTest::kSectorsPerTrack; sector++)
+        {
+            int  marker = 0;
+
+
+
+            for (size_t bit = 0; bit < kBitsPerByte; bit++)
+            {
+                size_t  at = getMarkerBit (sector, bit);
+
+
+
+                marker = marker * 2 + ((image->GetTrackBitsForWrite (kIdTrack)[at / kBitsPerByte] >> (kBitsPerByte - 1 - at % kBitsPerByte)) & 1);
+            }
+
+            Assert::AreEqual<int> (kMarker, marker, std::format (L"the gap before sector {}", sector).c_str());
+        }
+
+        ReadFieldCells (rig, kIdTrack, address, data);
+    }
+
+
     //  The midpoint pass formats the track again half a sector later, so
     //  every sector starts half a sector after the first pass's.
     TEST_METHOD (Verify_MidpointPass_MovesEachSectorHalfASector)
@@ -549,10 +623,11 @@ public:
 
     TEST_METHOD (Verify_LineDrops_AppleFinishes_ResultsMatchOnReconnect)
     {
+        ProgramRig  rig (std::vector<Byte> {});
         const Byte  request[] = { 1, 0, (Byte) kDropLastTrack, 1, kPatternIdentity };
 
 
 
-        AssertDroppedRunMatches (CassoLinkCodec::kDriveTestVerify, request, kDropAfterTracks);
+        AssertDroppedRunMatches (rig, rig, CassoLinkCodec::kDriveTestVerify, request, kDropAfterTracks);
     }
 };

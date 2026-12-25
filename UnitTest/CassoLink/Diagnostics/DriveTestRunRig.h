@@ -334,11 +334,11 @@ struct DriveTestRunRig
 
 
     static constexpr int       kIdTrack         = 0;
-    static constexpr int       kHalfSectorCells = 1537;   // 6,148 cycles at 4 cycles a bit
+    static constexpr int       kHalfSectorCells = 1547;   // 6,188 cycles at 4 cycles a bit
     static constexpr int       kHalfSectorSlack = 48;
     static constexpr int       kInPlaceSlack    = 16;
     static constexpr int       kFormatDataCells = 182;    // 728 cycles from an address field's D5 to its data field's
-    static constexpr int       kSectorCells     = 3074;   // 12,296 cycles from one sector's address field to the next
+    static constexpr int       kSectorCells     = 3094;   // 12,376 cycles from one sector's address field to the next
     static constexpr int       kMinInPlaceCells = 178;    // the rewritten data field's D5: 713 cycles, and up to 6 more
     static constexpr int       kMaxInPlaceCells = 181;    // for the read that finds the address field
     static constexpr int       kDos33Volume     = 200;
@@ -400,6 +400,9 @@ struct DriveTestRunRig
 
             outAddress[field.sector] = field.startCell;
             outData[field.sector]    = fields[(size_t) field.pairedField].startCell;
+
+            Assert::IsTrue (fields[(size_t) field.pairedField].isEpilogueStandard && fields[(size_t) field.pairedField].hasEpilogueTail,
+                            std::format (L"sector {}: the whole data epilogue is on the disk", field.sector).c_str());
         }
     }
 
@@ -595,8 +598,8 @@ struct DriveTestRunRig
     }
 
 
-    static constexpr int       kDropLastTrack     = 3;
-    static constexpr int       kDropAfterTracks   = 2;
+    static constexpr int       kDropLastTrack     = 1;
+    static constexpr int       kDropAfterTracks   = 1;
     static constexpr int       kDropLastPosition  = 11;
     static constexpr int       kDropAfterGroups   = 1;
     static constexpr size_t    kDropAfterReadings = 2;
@@ -703,8 +706,9 @@ struct DriveTestRunRig
 
     //  The results area of a run whose line drops partway through, read after
     //  the Apple finishes and the PC connects again, matches the area of the
-    //  same run with no drop.
-    static void  AssertDroppedRunMatches (Byte command, std::span<const Byte> request, size_t dropAfter)
+    //  same run with no drop, on wholeRig. That can be the same rig for a test
+    //  whose results don't depend on where the disk is in its revolution.
+    static void  AssertDroppedRunMatches (ProgramRig & rig, ProgramRig & wholeRig, Byte command, std::span<const Byte> request, size_t dropAfter)
     {
         std::vector<Byte>  whole;
         std::vector<Byte>  dropped;
@@ -712,30 +716,18 @@ struct DriveTestRunRig
 
 
 
-        {
-            ProgramRig  rig (std::vector<Byte> {});
+        MountFixture (rig, kNormalFixture);
+        RunAndDrop (rig, command, request, dropAfter);
 
+        spent = RunUntilMotorOff (rig, kFinishCycles);
+        Logger::WriteMessage (std::format ("the Apple finished {:.0f} ms after the drop\n", (double) spent / CassoLinkHost::kCpuCyclesPerMs).c_str());
+        Assert::IsFalse (rig.machine.GetRefs().diskController->IsMotorOn(), L"the Apple finishes the test with no PC");
 
+        rig.Reconnect();
+        ReadResultsArea (rig, dropped);
 
-            MountFixture (rig, kNormalFixture);
-            RunToEnd (rig, command, request, whole);
-        }
-
-        {
-            ProgramRig  rig (std::vector<Byte> {});
-
-
-
-            MountFixture (rig, kNormalFixture);
-            RunAndDrop (rig, command, request, dropAfter);
-
-            spent = RunUntilMotorOff (rig, kFinishCycles);
-            Logger::WriteMessage (std::format ("the Apple finished {:.0f} ms after the drop\n", (double) spent / CassoLinkHost::kCpuCyclesPerMs).c_str());
-            Assert::IsFalse (rig.machine.GetRefs().diskController->IsMotorOn(), L"the Apple finishes the test with no PC");
-
-            rig.Reconnect();
-            ReadResultsArea (rig, dropped);
-        }
+        MountFixture (wholeRig, kNormalFixture);
+        RunToEnd (wholeRig, command, request, whole);
 
         Assert::AreEqual<int> (kStatusComplete, whole[kStatusOffset],   L"the whole run completes");
         Assert::AreEqual<int> (kStatusComplete, dropped[kStatusOffset], L"the dropped run completes");

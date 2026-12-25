@@ -32,7 +32,7 @@ DSREPLY    = 18                 ; CMDDSTRACK's payload: the track, 16 results an
 dsrow    = $52                  ; and $53: a track's row
 
         .org $5000
-        .byte 'C', 'M', 8, 3    ; disk scan, version 3
+        .byte 'C', 'M', 8, 4    ; disk scan, version 4
         .word PROGVER
         .word modend - $5000
         .word 0                 ; the CRC, which the PC fills in

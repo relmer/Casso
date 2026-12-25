@@ -1220,9 +1220,14 @@ dagot:  clc
 ;          bne 2, bit 3, lda 2                                           40
 ;   page:  sta 5, ora 4, iny 2, beq 3, inc 6, bit 3, jmp 3, lda 4, bpl 2  32
 ;
-; Two self-sync bytes follow the end, 40 cycles apart, before write mode is
-; turned off. The //c's IWM writes a byte only after the one before it, so
-; a write turned off just after the last store would lose the epilogue.
+; One self-sync byte follows the end, 40 cycles after the last store, and
+; write mode is turned off 92 cycles after that store. The //c's IWM has a
+; one-byte buffer, so the stream's last byte can start up to a byte time
+; late and is out about 72 cycles after its store. A write turned off just
+; after the store would lose the epilogue. The self-sync byte may be cut
+; short. A longer tail would overwrite more of the gap before the next
+; address field, and a read needs self-sync bytes there after the partial
+; byte where the write ends.
 vplay:  lda #>DTSTRM            ; 2
         ldy #0                  ; 2
 vplayat: php                    ; 3
@@ -1271,16 +1276,12 @@ vpdone: nop                     ; 31 cycles to here from the last store
         ora p_Q6L,x             ; 4
         jsr vdly12              ; 12
         jsr vdly12              ; 12
+        jsr vdly12              ; 12
         nop                     ; 2
-        bit $00                 ; 3
-        lda #$FF                ; 2
-        sta p_Q6H,x             ; 5: 40 after the first
-        ora p_Q6L,x             ; 4
-        ldy #8                  ; about 100 cycles: both out of the IWM
-vpwait: jsr vdly12
-        dey
-        bne vpwait
-        lda p_Q7L,x             ; read mode
+        nop                     ; 2
+        nop                     ; 2
+        nop                     ; 2
+        lda p_Q7L,x             ; 4: read mode, 92 after the last store
         lda p_Q6L,x
         plp
         rts

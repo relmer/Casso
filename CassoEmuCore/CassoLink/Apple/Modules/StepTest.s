@@ -57,7 +57,7 @@ ALREADLIM  = 112                ; and its nibbles, in 256s: 28,672, about 4.5 re
 ALEND      = $FF                ; CMDSTALIGNR's track for the read of track 0 at the end
 
         .org $5000
-        .byte 'C', 'M', 7, 2    ; step test, version 2
+        .byte 'C', 'M', 7, 3    ; step test, version 3
         .word PROGVER
         .word modend - $5000
         .word 0                 ; the CRC, which the PC fills in
