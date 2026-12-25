@@ -1,5 +1,6 @@
 #include "Pch.h"
 
+#include "OpenQuestionAnswer.h"
 #include "../EhmTestHelper.h"
 #include "Devices/Disk/DiskImage.h"
 #include "Devices/Disk/DiskImageStore.h"
@@ -88,7 +89,7 @@ public:
         Assert::AreEqual ((size_t) 1, rig->questions.size(), L"the question about the deleted file");
 
         rig->store.SetIoQueue (&queue);
-        rig->store.GetChangeActions().ResolvePendingChange (kSlot, kDrive, ChangeAction::PreserveCopy, chosen);
+        OpenQuestionAnswer::Give (rig->store, kSlot, kDrive, ChangeAction::PreserveCopy, chosen);
 
         rig->WriteImage (kImagePath, 0x33);
         rig->FireAndSettle (kImagePath, ExternalChangeIntent::ReloadInPlace);
@@ -174,6 +175,48 @@ public:
         Assert::IsTrue (WozRealSpeedTag::TryRead (rig.files[wozPath], isOn) && isOn, L"the key is in the file");
         Assert::AreEqual ((size_t) 0, rig.reports.size(), L"Casso's write is not somebody else's edit");
         Assert::AreEqual ((size_t) 0, rig.questions.size(), L"and it must not raise the question");
+    }
+
+
+
+    //  The save in flight finds another program's version of the file, and the
+    //  disk moves to a copy. The key is written to the copy.
+    TEST_METHOD (SettingRealSpeedDuringASaveThatMovesTheDiskGoesToTheCopy)
+    {
+        SharedImageRig       rig;
+        DeferredDiskIoQueue  queue;
+        std::string          wozPath = "C:\\work\\Loader.woz";
+        std::string          copy;
+        std::vector<Byte>    theirs;
+        HRESULT              hrSet   = E_PENDING;
+        bool                 isOn    = false;
+
+
+
+        rig.files[wozPath] = MakeWoz();
+        rig.Stamp (wozPath);
+
+        AssertSucceeded (rig.store.Mount (kSlot, kDrive, wozPath));
+
+        rig.store.SetIoQueue (&queue);
+        rig.store.SetAskSink (nullptr);
+        rig.store.GetImage (kSlot, kDrive)->WriteBit (0, 0, 1);
+
+        rig.Stamp (wozPath);
+        theirs = rig.files[wozPath];
+
+        rig.store.GetFlusher().Flush             (kSlot, kDrive, [] (HRESULT) {});
+        rig.store.GetFlusher().SetImageRealSpeed (kSlot, kDrive, true, [&hrSet] (HRESULT hr) { hrSet = hr; });
+        queue.RunAll();
+
+        copy = rig.store.GetSourcePath (kSlot, kDrive);
+
+        Assert::AreNotEqual (wozPath, copy, L"the disk moved to a copy");
+        AssertSucceeded     (hrSet);
+        Assert::IsTrue      (WozRealSpeedTag::TryRead (rig.files[copy], isOn) && isOn, L"the key is in the copy");
+        Assert::IsTrue      (theirs == rig.files[wozPath], L"the other program's file is as it was");
+
+        rig.store.SetIoQueue (nullptr);
     }
 
 
@@ -447,7 +490,7 @@ public:
             rig->Stamp (kImagePath);
             rig->FireAndSettle (kImagePath);
 
-            rig->store.GetChangeActions().ResolvePendingChange (kSlot, kDrive, ChangeAction::Discard);
+            OpenQuestionAnswer::Give (rig->store, kSlot, kDrive, ChangeAction::Discard);
 
             Assert::IsTrue (!rig->bayChanges.empty());
             Assert::IsTrue (rig->bayChanges.back() == BayChange::Ejected);
@@ -463,7 +506,7 @@ public:
 
             rig->WriteImage (kImagePath, 0x22);
             rig->FireAndSettle (kImagePath);
-            rig->store.GetChangeActions().ResolvePendingChange (kSlot, kDrive, ChangeAction::KeepHeld);
+            OpenQuestionAnswer::Give (rig->store, kSlot, kDrive, ChangeAction::KeepHeld);
 
             //  One Inserted from the mount, and nothing from the keep.
             Assert::AreEqual ((size_t) 1, rig->bayChanges.size());
@@ -727,7 +770,7 @@ public:
         Assert::IsTrue (image->IsDirty(), L"with the guest's writes");
         Assert::AreEqual ((size_t) 1, rig.questions.size(), L"and the eject's question is the only one");
 
-        rig.store.GetChangeActions().ResolvePendingChange (kSlot, kDrive, ChangeAction::Discard, "");
+        OpenQuestionAnswer::Give (rig.store, kSlot, kDrive, ChangeAction::Discard, "");
 
         Assert::IsFalse (rig.store.IsMounted (kSlot, kDrive), L"the answer finishes the eject");
     }
@@ -795,7 +838,7 @@ public:
         rig->WriteImage (kOther, 0x33);
         rig->store.SetIoQueue (&queue);
 
-        rig->store.GetChangeActions().ResolvePendingChange (kSlot, kDrive, ChangeAction::KeepHeld);
+        OpenQuestionAnswer::Give (rig->store, kSlot, kDrive, ChangeAction::KeepHeld);
         rig->store.Mount (kSlot, kDrive, kOther, [&mounted] (HRESULT hr, const MountDiagnosis &) { mounted = hr; });
         queue.RunAll();
 
@@ -1173,7 +1216,7 @@ public:
         copy = rig->PreservedPaths()[0];
         FlipBit (*rig, 1);
 
-        rig->store.GetChangeActions().ResolvePendingChange (kSlot, kDrive, ChangeAction::KeepHeld);
+        OpenQuestionAnswer::Give (rig->store, kSlot, kDrive, ChangeAction::KeepHeld);
         RunOneJob (queue);
 
         Assert::AreEqual ((size_t) 1, queue.GetPostedCount(), L"the copy is posted");
@@ -1212,7 +1255,7 @@ public:
         StartConflict (*rig, queue, ExternalChangeIntent::Unstated);
         queue.RunAll();
 
-        rig->store.GetChangeActions().ResolvePendingChange (kSlot, kDrive, ChangeAction::KeepHeld);
+        OpenQuestionAnswer::Give (rig->store, kSlot, kDrive, ChangeAction::KeepHeld);
         RunOneJob (queue);
         Assert::AreEqual (std::string (kWozPath), rig->store.GetSourcePath (kSlot, kDrive), L"the bay is on its file");
         RunOneJob (queue);
@@ -1239,7 +1282,7 @@ public:
         queue.RunAll();
         FlipBit (*rig, 1);
 
-        rig->store.GetChangeActions().ResolvePendingChange (kSlot, kDrive, ChangeAction::KeepHeld);
+        OpenQuestionAnswer::Give (rig->store, kSlot, kDrive, ChangeAction::KeepHeld);
         rig->store.GetFlusher().SaveAllUnlessHeld();
         queue.RunAll();
 
@@ -1270,7 +1313,7 @@ public:
         copy = rig->PreservedPaths()[0];
         FlipBit (*rig, 1);
 
-        rig->store.GetChangeActions().ResolvePendingChange (kSlot, kDrive, ChangeAction::KeepHeld);
+        OpenQuestionAnswer::Give (rig->store, kSlot, kDrive, ChangeAction::KeepHeld);
         rig->store.GetFlusher().SaveAllUnlessHeld();
         RunOneJob (queue);
         Assert::AreEqual ((size_t) 1, queue.GetPostedCount(), L"the answer's copy is not posted during the save");
@@ -1308,13 +1351,13 @@ public:
         rig->questions.clear();
         rig->refusePreserve = true;
 
-        rig->store.GetChangeActions().ResolvePendingChange (kSlot, kDrive, ChangeAction::KeepHeld);
+        OpenQuestionAnswer::Give (rig->store, kSlot, kDrive, ChangeAction::KeepHeld);
         RunOneJob (queue);
         Assert::IsTrue (rig->questions.empty(), L"no question before the copy has run");
         queue.RunAll();
 
         Assert::AreEqual ((size_t) 1, rig->questions.size(), L"one question");
-        Assert::IsTrue   (rig->store.GetSharedState (kSlot, kDrive)->IsAskOutstanding(), L"which is outstanding");
+        Assert::IsTrue   (rig->store.GetSharedState (kSlot, kDrive)->GetQuestion().IsOpen(), L"which is outstanding");
         Assert::AreEqual (std::string (kWozPath), rig->store.GetSourcePath (kSlot, kDrive), L"the bay is on its file");
         Assert::IsTrue   (rig->store.GetImage (kSlot, kDrive)->IsDirty(), L"the later write is unsaved");
         Assert::IsFalse  (rig->store.GetFlusher().IsSaving (rig->store.GetImage (kSlot, kDrive)->GetImageId()), L"and saves can start");
@@ -1340,7 +1383,7 @@ public:
         rig->files.erase (copy);
         rig->identities.erase (copy);
 
-        rig->store.GetChangeActions().ResolvePendingChange (kSlot, kDrive, ChangeAction::KeepHeld);
+        OpenQuestionAnswer::Give (rig->store, kSlot, kDrive, ChangeAction::KeepHeld);
         queue.RunAll();
 
         Assert::AreEqual ((size_t) 1, rig->files.count (copy), L"the copy is written again");
@@ -1652,7 +1695,7 @@ public:
             Assert::AreEqual ((size_t) 1, rig->questions.size(), L"one question");
             Assert::IsTrue   (rig->reports.empty(), L"and no report");
 
-            rig->store.GetChangeActions().ResolvePendingChange (kSlot, kDrive, answer);
+            OpenQuestionAnswer::Give (rig->store, kSlot, kDrive, answer);
             queue.RunAll();
 
             Assert::AreEqual (isKept ? rig->PreservedPaths()[0] : std::string (kWozPath), rig->store.GetSourcePath (kSlot, kDrive), L"the disk the user picked");
@@ -1790,7 +1833,7 @@ public:
         FlipBit (*rig, 0);
         rig->store.Eject (kSlot, kDrive, nullptr);
         queue.RunAll();
-        rig->store.GetChangeActions().ResolvePendingChange (kSlot, kDrive, ChangeAction::KeepHeld);
+        OpenQuestionAnswer::Give (rig->store, kSlot, kDrive, ChangeAction::KeepHeld);
         queue.RunAll();
 
         CheckEjectedOntoCopy (*rig);
@@ -1983,7 +2026,7 @@ public:
                            ? ChangePrompt::ComposeConflictReport (kWozPath, kDrive, copy)
                            : ChangePrompt::ComposeReloadReport   (kWozPath, kDrive, false, std::string(), ChangeAuthor::AnotherProgram, copy, true);
 
-            rig->store.GetChangeActions().ResolvePendingChange (kSlot, kDrive, answer);
+            OpenQuestionAnswer::Give (rig->store, kSlot, kDrive, answer);
             queue.RunAll();
 
             Assert::AreEqual ((size_t) 1, rig->reports.size(), L"the answer is reported");
@@ -2008,7 +2051,7 @@ public:
         queue.RunAll();
         FlipBit (rig, 1);
 
-        rig.store.GetChangeActions().ResolvePendingChange (kSlot, kDrive, ChangeAction::KeepHeld);
+        OpenQuestionAnswer::Give (rig.store, kSlot, kDrive, ChangeAction::KeepHeld);
         RunOneJob (queue);
 
         Assert::AreEqual ((size_t) 1, queue.GetPostedCount(), L"the copy is posted");
@@ -2096,7 +2139,7 @@ public:
         Assert::AreEqual ((size_t) 1, rig->questions.size(), L"the failed save is a question");
         CheckRemountedOnCopy (*rig);
 
-        rig->store.GetChangeActions().ResolvePendingChange (kSlot, kDrive, ChangeAction::Discard);
+        OpenQuestionAnswer::Give (rig->store, kSlot, kDrive, ChangeAction::Discard);
         queue.RunAll();
 
         Assert::IsFalse  (rig->store.IsMounted (kSlot, kDrive), L"the answer finishes the eject");
@@ -2302,7 +2345,7 @@ public:
                 FlipBit (*rig, 1);
             }
 
-            rig->store.GetChangeActions().ResolvePendingChange (kSlot, kDrive, ChangeAction::ReloadInPlace);
+            OpenQuestionAnswer::Give (rig->store, kSlot, kDrive, ChangeAction::ReloadInPlace);
             rig->store.Eject (kSlot, kDrive, [&isEjected] (bool ejected) { isEjected = ejected; });
             queue.RunAll();
 
@@ -2333,7 +2376,7 @@ public:
         StartQuestion (*rig, queue);
 
         rig->store.Eject (kSlot, kDrive, nullptr);
-        rig->store.GetChangeActions().ResolvePendingChange (kSlot, kDrive, ChangeAction::ReloadInPlace);
+        OpenQuestionAnswer::Give (rig->store, kSlot, kDrive, ChangeAction::ReloadInPlace);
         queue.RunAll();
 
         Assert::IsFalse (HasReloaded (*rig), L"the file is not reloaded");
@@ -2357,7 +2400,7 @@ public:
         FlipBit (*rig, 1);
 
         rig->store.GetFlusher().SaveAllUnlessHeld();
-        rig->store.GetChangeActions().ResolvePendingChange (kSlot, kDrive, ChangeAction::ReloadInPlace);
+        OpenQuestionAnswer::Give (rig->store, kSlot, kDrive, ChangeAction::ReloadInPlace);
         queue.RunAll();
 
         Assert::AreEqual ((size_t) 2, rig->PreservedPaths().size(), L"the copy is written twice");
@@ -2389,7 +2432,7 @@ public:
                 RunOneJob (queue);
             }
 
-            rig->store.GetChangeActions().ResolvePendingChange (kSlot, kDrive, ChangeAction::ReloadInPlace);
+            OpenQuestionAnswer::Give (rig->store, kSlot, kDrive, ChangeAction::ReloadInPlace);
             queue.RunAll();
 
             CheckInsertedWithCopy (*rig);
@@ -2417,7 +2460,7 @@ public:
 
         rig->store.Mount (kSlot, kDrive, kOther, [] (HRESULT, const MountDiagnosis &) {});
         RunOneJob (queue);
-        rig->store.GetChangeActions().ResolvePendingChange (kSlot, kDrive, ChangeAction::ReloadInPlace);
+        OpenQuestionAnswer::Give (rig->store, kSlot, kDrive, ChangeAction::ReloadInPlace);
         queue.RunAll();
 
         Assert::AreEqual (std::string (kOther), rig->store.GetSourcePath (kSlot, kDrive), L"the bay is on the mounted file");
@@ -2466,7 +2509,7 @@ public:
 
         StartQuestion (*rig, queue);
 
-        rig->store.GetChangeActions().ResolvePendingChange (kSlot, kDrive, ChangeAction::ReloadInPlace);
+        OpenQuestionAnswer::Give (rig->store, kSlot, kDrive, ChangeAction::ReloadInPlace);
         RunOneJob (queue);
 
         Assert::AreEqual ((size_t) 1, queue.GetPostedCount(), L"the copy is posted");
@@ -2505,7 +2548,7 @@ public:
             }
 
             FlipBit (*rig, 1);
-            rig->store.GetChangeActions().ResolvePendingChange (kSlot, kDrive, ChangeAction::ReloadInPlace);
+            OpenQuestionAnswer::Give (rig->store, kSlot, kDrive, ChangeAction::ReloadInPlace);
             queue.RunAll();
 
             CheckInsertedWithCopy (*rig);
@@ -2530,7 +2573,7 @@ public:
 
 
             StartQuestion (*rig, queue);
-            rig->store.GetChangeActions().ResolvePendingChange (kSlot, kDrive, ChangeAction::ReloadInPlace);
+            OpenQuestionAnswer::Give (rig->store, kSlot, kDrive, ChangeAction::ReloadInPlace);
 
             if (isDuringCopy)
             {
@@ -2557,7 +2600,7 @@ public:
 
 
         StartQuestion (*rig, queue);
-        rig->store.GetChangeActions().ResolvePendingChange (kSlot, kDrive, ChangeAction::ReloadInPlace);
+        OpenQuestionAnswer::Give (rig->store, kSlot, kDrive, ChangeAction::ReloadInPlace);
         RunOneJob (queue);
         rig->store.Eject (kSlot, kDrive, nullptr);
         queue.RunAll();
@@ -2585,7 +2628,7 @@ public:
         rig->files[kOther] = MakeWoz();
         rig->Stamp (kOther);
 
-        rig->store.GetChangeActions().ResolvePendingChange (kSlot, kDrive, ChangeAction::ReloadInPlace);
+        OpenQuestionAnswer::Give (rig->store, kSlot, kDrive, ChangeAction::ReloadInPlace);
         RunOneJob (queue);
         rig->store.Mount (kSlot, kDrive, kOther, [&mounted] (HRESULT hr, const MountDiagnosis &) { mounted = hr; });
         queue.RunAll();
@@ -2612,7 +2655,7 @@ public:
 
         StartQuestion (*rig, queue);
         rig->refusePreserve = true;
-        rig->store.GetChangeActions().ResolvePendingChange (kSlot, kDrive, ChangeAction::ReloadInPlace);
+        OpenQuestionAnswer::Give (rig->store, kSlot, kDrive, ChangeAction::ReloadInPlace);
         queue.RunAll();
 
         Assert::IsFalse  (HasReloaded (*rig), L"the file is not reloaded");
@@ -2637,7 +2680,7 @@ public:
 
 
         StartQuestion (*rig, queue);
-        rig->store.GetChangeActions().ResolvePendingChange (kSlot, kDrive, ChangeAction::ReloadInPlace);
+        OpenQuestionAnswer::Give (rig->store, kSlot, kDrive, ChangeAction::ReloadInPlace);
         RunOneJob (queue);
         rig->files.erase (kWozPath);
         queue.RunAll();
@@ -2664,7 +2707,7 @@ public:
 
         rig->store.SetMediaRetention (true);
         StartQuestion (*rig, queue);
-        rig->store.GetChangeActions().ResolvePendingChange (kSlot, kDrive, ChangeAction::ReloadInPlace);
+        OpenQuestionAnswer::Give (rig->store, kSlot, kDrive, ChangeAction::ReloadInPlace);
         RunOneJob (queue);
         AssertSucceeded (rig->store.SeatMedia (kSlot, kDrive, 0, isChanged), L"SeatMedia to empty");
         queue.RunAll();
@@ -2697,7 +2740,7 @@ public:
 
         rig->store.GetFlusher().SaveAllUnlessHeld();
         RunOneJob (queue);
-        rig->store.GetChangeActions().ResolvePendingChange (kSlot, kDrive, ChangeAction::Discard);
+        OpenQuestionAnswer::Give (rig->store, kSlot, kDrive, ChangeAction::Discard);
         Assert::IsFalse (rig->store.IsMounted (kSlot, kDrive), L"the bay is empty");
         queue.RunAll();
 
@@ -2824,11 +2867,11 @@ public:
         rig->FireAndSettle (kOther);
         Assert::AreEqual ((size_t) 2, rig->questions.size(), L"the second disk's question");
 
-        rig->store.GetChangeActions().ResolvePendingChange (kSlot, kDrive, ChangeAction::KeepHeld, std::string(), kImagePath);
+        rig->store.GetChangeActions().ResolvePendingChange (kSlot, kDrive, rig->questions[0].questionId, ChangeAction::KeepHeld);
 
         Assert::AreEqual (std::string (kOther), rig->store.GetSourcePath (kSlot, kDrive), L"the bay is on the second disk's file");
         Assert::IsTrue   (rig->PreservedPaths().empty(), L"no copy is written");
-        Assert::IsTrue   (rig->store.GetSharedState (kSlot, kDrive)->IsAskOutstanding(), L"the second question is outstanding");
+        Assert::IsTrue   (rig->store.GetSharedState (kSlot, kDrive)->GetQuestion().IsOpen(), L"the second question is outstanding");
     }
 
 
@@ -2850,9 +2893,9 @@ public:
 
         rig->refusePreserve  = true;
         rig->askSinkDelivers = false;
-        rig->store.GetChangeActions().ResolvePendingChange (kSlot, kDrive, ChangeAction::KeepHeld);
+        OpenQuestionAnswer::Give (rig->store, kSlot, kDrive, ChangeAction::KeepHeld);
 
-        Assert::IsFalse (rig->store.GetSharedState (kSlot, kDrive)->IsAskOutstanding(), L"no question is outstanding");
+        Assert::IsFalse (rig->store.GetSharedState (kSlot, kDrive)->GetQuestion().IsOpen(), L"no question is outstanding");
     }
 
 
@@ -2875,13 +2918,13 @@ public:
 
         rig->WriteImage (kImagePath, 0x22);
         rig->FireAndSettle (kImagePath);
-        Assert::IsTrue (rig->store.GetSharedState (kSlot, kDrive)->IsAskOutstanding(), L"the question is up");
+        Assert::IsTrue (rig->store.GetSharedState (kSlot, kDrive)->GetQuestion().IsOpen(), L"the question is up");
 
         rig->store.Eject (kSlot, kDrive);
         AssertSucceeded (rig->store.SeatMedia (kSlot, kDrive, mediaId, changed), L"SeatMedia");
 
         Assert::IsTrue  (changed, L"the disk is back in the bay");
-        Assert::IsFalse (rig->store.GetSharedState (kSlot, kDrive)->IsAskOutstanding(), L"with no question outstanding");
+        Assert::IsFalse (rig->store.GetSharedState (kSlot, kDrive)->GetQuestion().IsOpen(), L"with no question outstanding");
     }
 
 
@@ -3039,10 +3082,10 @@ public:
         rig.FireAndSettle (kImagePath);
 
         rig.refusePreserve = true;
-        rig.store.GetChangeActions().ResolvePendingChange (kSlot, kDrive, ChangeAction::PreserveCopy, chosen);
+        OpenQuestionAnswer::Give (rig.store, kSlot, kDrive, ChangeAction::PreserveCopy, chosen);
 
         rig.refusePreserve = false;
-        rig.store.GetChangeActions().ResolvePendingChange (kSlot, kDrive, ChangeAction::PreserveCopy, chosen);
+        OpenQuestionAnswer::Give (rig.store, kSlot, kDrive, ChangeAction::PreserveCopy, chosen);
 
         Assert::AreEqual ((size_t) 2, rig.questions.size(), L"the question is raised again after the failed save");
         Assert::IsTrue   (rig.files.count (chosen) != 0, L"and the second answer saves the disk");
@@ -3377,7 +3420,7 @@ public:
         Assert::AreEqual ((size_t) 1, rig->questions.size(), L"a clean disk's change is a question");
 
         WriteSome (eng, 400);
-        rig->store.GetChangeActions().ResolvePendingChange (kSlot, kDrive, ChangeAction::ReloadInPlace);
+        OpenQuestionAnswer::Give (rig->store, kSlot, kDrive, ChangeAction::ReloadInPlace);
 
         Assert::IsFalse (rig->store.GetImage (kSlot, kDrive)->IsDirty(), L"the reloaded disk is clean");
         Assert::IsTrue (rig->store.GetImage (kSlot, kDrive)->GetFluxTrack (1).GetBytes() == FluxTrackOf (MakeFluxWoz (0xAA)),

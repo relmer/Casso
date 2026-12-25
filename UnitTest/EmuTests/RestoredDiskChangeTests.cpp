@@ -1,5 +1,6 @@
 #include "Pch.h"
 
+#include "OpenQuestionAnswer.h"
 #include "../EhmTestHelper.h"
 #include "Devices/Disk/DiskImage.h"
 #include "Devices/Disk/DiskImageStore.h"
@@ -125,7 +126,7 @@ public:
         Assert::IsTrue (saved.bytes == Read (rig, kSlot), L"the state's disk is in the drive until then");
         Assert::AreEqual<size_t> (0, rig.PreservedPaths().size(), L"and no copy was needed");
 
-        rig.store.GetChangeActions().ResolvePendingChange (kSlot, kDrive, ChangeAction::ReloadInPlace, "");
+        OpenQuestionAnswer::Give (rig.store, kSlot, kDrive, ChangeAction::ReloadInPlace, "");
 
         Assert::IsTrue (rig.files[kImagePath] == Read (rig, kSlot), L"the file's bytes are mounted once picked");
     }
@@ -147,7 +148,7 @@ public:
         WriteAsGuest (rig, kSlot);
         guest = Read (rig, kSlot);
 
-        rig.store.GetChangeActions().ResolvePendingChange (kSlot, kDrive, ChangeAction::ReloadInPlace, "");
+        OpenQuestionAnswer::Give (rig.store, kSlot, kDrive, ChangeAction::ReloadInPlace, "");
 
         Assert::IsTrue (rig.files[kImagePath] == Read (rig, kSlot), L"the file's bytes are mounted");
         Assert::AreEqual<size_t> (1, rig.PreservedPaths().size(), L"the guest's disk is in a new file");
@@ -166,7 +167,7 @@ public:
         rig.WriteImage (kImagePath, kNewFill);
         Restore (rig, kSlot, kImagePath, saved, false);
         Settle (rig);
-        rig.store.GetChangeActions().ResolvePendingChange (kSlot, kDrive, ChangeAction::ReloadInPlace, "");
+        OpenQuestionAnswer::Give (rig.store, kSlot, kDrive, ChangeAction::ReloadInPlace, "");
 
         rig.WriteImage (kImagePath, kSavedFill);
         rig.FireAndSettle (kImagePath);
@@ -240,7 +241,7 @@ public:
         Assert::AreEqual<size_t> (1, rig.PreservedPaths().size(), L"the guest's disk went to a new file");
         Assert::AreEqual<size_t> (1, rig.questions.size(), L"and the user picks a version");
 
-        rig.store.GetChangeActions().ResolvePendingChange (kSlot, kDrive, ChangeAction::KeepHeld, "");
+        OpenQuestionAnswer::Give (rig.store, kSlot, kDrive, ChangeAction::KeepHeld, "");
 
         Assert::AreEqual (rig.PreservedPaths()[0], rig.store.GetSourcePath (kSlot, kDrive), L"the disk is on the new file");
         Assert::IsTrue   (changed == rig.files[kImagePath]);
@@ -308,7 +309,7 @@ public:
         Settle (rig);
 
         Assert::AreEqual<size_t> (1, rig.questions.size());
-        Assert::IsTrue (ChangeAction::Deleted == rig.store.GetSharedState (kSlot, kDrive)->GetAskedAction());
+        Assert::IsTrue (ChangeAction::Deleted == rig.store.GetSharedState (kSlot, kDrive)->GetQuestion().loss);
         Assert::IsTrue (saved.bytes == Read (rig, kSlot), L"the state's disk is in the drive");
     }
 

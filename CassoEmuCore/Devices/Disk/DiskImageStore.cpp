@@ -2,6 +2,7 @@
 
 #include "Devices/Disk/DiskImageStore.h"
 #include "Devices/Disk/Store/DiskSourceFormat.h"
+#include "Devices/Disk/Store/BayPolicy.h"
 #include "Devices/Disk/Store/DiskStoreMessages.h"
 #include "Machines/Apple2/Common/WozCompatibility.h"
 
@@ -146,12 +147,16 @@ HRESULT DiskImageStore::MountRestored (
 //  The save runs on the I/O queue, and done runs when the eject is over, with
 //  whether the bay is empty.
 //
+//  AN EJECT DOESN'T WAIT FOR THE END OF A GUEST WRITE. An answer that is waiting
+//  for one is applied first, and it can empty the bay.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 void DiskImageStore::Eject (int slot, int drive, EjectDone done)
 {
-    bool      isMounted = false;
-    uint64_t  imageId   = 0;
+    bool            isMounted = false;
+    uint64_t        imageId   = 0;
+    WriteEndBypass  bypass (m_writeEnds, slot, drive);
 
 
 
@@ -206,39 +211,43 @@ void DiskImageStore::Eject (int slot, int drive, EjectDone done)
 //  reloaded by a question's answer during the eject has a new image id and is
 //  the disk being ejected: isEjecting is true until the bay is empty.
 //
+//  An earlier eject's question about where to save the disk ends when this
+//  save lands. With the question answered, the answer finishes the eject.
+//
 //  A guest copy written before the eject with no report is reported after it.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void DiskImageStore::FinishEject (int slot, int drive, uint64_t imageId, HRESULT hr)
 {
-    Entry  & entry     = m_bays.GetBay (slot, drive);
-    bool     isSame    = entry.mounted && (entry.image == nullptr || entry.image->GetImageId() == imageId || entry.isEjecting);
-    bool     isWaiting = false;
-    bool     isSaved   = false;
-    bool     isEmptied = false;
+    Entry         & entry  = m_bays.GetBay (slot, drive);
+    bool            isSame = entry.mounted && (entry.image == nullptr || entry.image->GetImageId() == imageId || entry.isEjecting);
+    BaySituation    situation;
+    BayStep         step   = BayStep::Done;
 
 
 
     if (isSame)
     {
-        isWaiting = entry.sharedState.IsEjectWhenAnswered();
-        isSaved   = m_flusher.AreWritesSaved (entry);
-        isEmptied = !isWaiting && isSaved;
+        situation.event          = BayEvent::Eject;
+        situation.isDirty        = !m_flusher.AreWritesSaved (entry);
+        situation.isEjecting     = entry.sharedState.GetQuestion().isEjecting;
+        situation.isQuestionOpen = entry.sharedState.GetQuestion().IsBlocking();
+        step                     = BayPolicy::Decide (situation);
     }
 
-    if (isSame && !isEmptied)
+    if (isSame && step != BayStep::Release)
     {
         entry.isEjecting = false;
         PutBackInDrive (slot, drive);
     }
 
-    if (isSame && !isWaiting && !isSaved && SUCCEEDED (hr))
+    if (step == BayStep::Fail && SUCCEEDED (hr))
     {
         EhmNotifyUser (DiskStoreMessages::FormatBehindLiveEjectMessage (drive).c_str());
     }
 
-    if (isEmptied)
+    if (step == BayStep::Release)
     {
         //  Before the path goes: the watch is keyed by the directory the
         //  image sits in, and there is no finding that from a cleared path.
@@ -509,7 +518,7 @@ HRESULT DiskImageStore::DiscardHeldWrites()
             }
 
             //  An open flux write is part of what is discarded.
-            entry.image->CommitPendingWrite();
+            entry.image->EndPendingWrite();
 
             if (!entry.image->IsDirty())
             {
@@ -721,6 +730,9 @@ BayStatus DiskImageStore::GetBayStatus (int slot, int drive) const
 //  never saved, so protecting saves the disk first, at Running, as an
 //  explicit save, which writes under the flush hold too.
 //
+//  This fails partway through a guest write, since the write can't end before
+//  the call returns.
+//
 //  AFTER A FAILED SAVE THE DISK IS WRITABLE, with its writes. The media change
 //  it reports makes the boundary keyframe at this position record the drive
 //  unprotected, so a replay of the journaled protect ends as the live machine
@@ -730,11 +742,14 @@ BayStatus DiskImageStore::GetBayStatus (int slot, int drive) const
 
 HRESULT DiskImageStore::SetUserWriteProtect (int slot, int drive, bool isProtected)
 {
-    HRESULT              hr     = S_OK;
-    shared_ptr<bool>     isDone = std::make_shared<bool> (false);
-    shared_ptr<HRESULT>  result = std::make_shared<HRESULT> (S_OK);
+    HRESULT              hr        = S_OK;
+    shared_ptr<bool>     isDone    = std::make_shared<bool> (false);
+    shared_ptr<HRESULT>  result    = std::make_shared<HRESULT> (S_OK);
+    bool                 isWriting = isProtected && m_writeEnds.IsWriting (slot, drive);
 
 
+
+    CBREx (!isWriting, HRESULT_FROM_WIN32 (ERROR_BUSY));
 
     SetUserWriteProtect (slot, drive, isProtected, [isDone, result] (HRESULT hrSet)
     {
@@ -760,8 +775,8 @@ Error:
 //
 //  SetUserWriteProtect, through the I/O queue
 //
-//  The protect's save runs on the I/O queue, and the flag is set in its
-//  completion, when the save succeeded.
+//  The protect's save runs on the I/O queue, after the end of a guest write,
+//  and the flag is set in its completion, when the save succeeded.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -782,10 +797,8 @@ void DiskImageStore::SetUserWriteProtect (int slot, int drive, bool isProtected,
 
     if (isProtected)
     {
-        m_flusher.Save (m_bays.GetBay (slot, drive), FlushMoment::Running, [this, slot, drive, done] (HRESULT hrSave, const FlushOutcome & outcome)
+        m_flusher.SaveBeforeProtect (m_bays.GetBay (slot, drive), [this, slot, drive, done] (HRESULT hrSave)
         {
-            UNREFERENCED_PARAMETER (outcome);
-
             if (FAILED (hrSave))
             {
                 m_bays.NotifyMediaChanged();
@@ -944,7 +957,7 @@ HRESULT DiskImageStore::MountExternallyModifiedDisk (int slot, int drive, const 
     //  The drive's open write is a write to the outgoing contents. It is
     //  committed here, so it goes into the disk that is leaving, or into the
     //  copy for history, instead of into the one arriving.
-    entry.image->CommitPendingWrite();
+    entry.image->EndPendingWrite();
 
     if (m_media.IsRetaining())
     {
@@ -1038,16 +1051,57 @@ HRESULT DiskImageStore::RepointBayToFile (int slot, int drive, const string & ne
 
         entry.path = m_files.GetFileOps().GetFullPath (newPath);
 
+        //  A disk its last file's format couldn't store is a WOZ in a .woz.
+        if (entry.image->GetSourceFormat() == DiskFormat::Woz)
+        {
+            entry.format = DiskFormat::Woz;
+        }
+
+        m_questions.CloseOffer (entry);
+
         //  A fresh identity for the new file, and nothing pending against the
         //  old one. Mount is what records both.
         entry.sharedState.Mount (identity);
 
         m_bays.MarkStatusChanged();
         m_watches.BeginWatching (slot, drive);
+
+        if (m_hooks.bayMovedSink)
+        {
+            m_hooks.bayMovedSink (slot, drive, entry.path);
+        }
     }
 
 Error:
     return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DiskImageStore::InsertAfterDiscard
+//
+//  Marks the disk's changes as discarded for this file and mounts it. The disk
+//  and its changes are in the drive until the new image is read, so a file
+//  that can't be read discards nothing.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DiskImageStore::InsertAfterDiscard (int slot, int drive, const string & path)
+{
+    m_bays.GetBay (slot, drive).sharedState.SetDiscardedFor (path);
+
+    if (m_hooks.insertSink)
+    {
+        m_hooks.insertSink (slot, drive, path);
+    }
+    else
+    {
+        Mount (slot, drive, path, nullptr);
+    }
 }
 
 
@@ -1082,6 +1136,13 @@ void DiskImageStore::EjectLostImage (int slot, int drive)
         Entry &  entry = m_bays.GetBay (slot, drive);
 
         m_watches.EndWatching (slot, drive);
+
+        //  RetireBay frees the disk, and the drive ends an open flux write on
+        //  it once the bay change below arrives.
+        if (entry.image != nullptr)
+        {
+            entry.image->EndPendingWrite();
+        }
 
         m_media.RetireBay (entry);
     }
@@ -1355,6 +1416,7 @@ void DiskImageStore::SetPositionSource (const uint64_t * source)
     ASSERT_THREAD_OWNERSHIP (m_bays.GetOwnership());
 
     m_media.SetPositionSource (source);
+    m_hooks.position = source;
 }
 
 
@@ -1406,6 +1468,23 @@ void DiskImageStore::NotifyMediaChanged() const
     ASSERT_THREAD_OWNERSHIP (m_bays.GetOwnership());
 
     m_bays.NotifyMediaChanged();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DiskImageStore::GetWriteEndQueue
+//
+////////////////////////////////////////////////////////////////////////////////
+
+WriteEndQueue & DiskImageStore::GetWriteEndQueue()
+{
+    ASSERT_THREAD_OWNERSHIP (m_bays.GetOwnership());
+
+    return m_writeEnds;
 }
 
 
@@ -1898,6 +1977,74 @@ void DiskImageStore::SetBayChangeSink (DiskStoreHooks::BayChangeSink sink)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  DiskImageStore::SetBayMovedSink
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DiskImageStore::SetBayMovedSink (DiskStoreHooks::BayMovedSink sink)
+{
+    ASSERT_THREAD_OWNERSHIP (m_bays.GetOwnership());
+
+    m_hooks.bayMovedSink = std::move (sink);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DiskImageStore::SetQuestionOverSink
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DiskImageStore::SetQuestionOverSink (DiskStoreHooks::QuestionOver sink)
+{
+    ASSERT_THREAD_OWNERSHIP (m_bays.GetOwnership());
+
+    m_hooks.questionOverSink = std::move (sink);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DiskImageStore::SetInsertSink
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DiskImageStore::SetInsertSink (DiskStoreHooks::InsertSink sink)
+{
+    ASSERT_THREAD_OWNERSHIP (m_bays.GetOwnership());
+
+    m_hooks.insertSink = std::move (sink);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DiskImageStore::SetDriveWriting
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DiskImageStore::SetDriveWriting (DiskStoreHooks::DriveWriting isDriveWriting)
+{
+    ASSERT_THREAD_OWNERSHIP (m_bays.GetOwnership());
+
+    m_hooks.isDriveWriting = std::move (isDriveWriting);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  DiskImageStore::SetDecisionSink
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -1960,6 +2107,7 @@ void DiskImageStore::SetTimestampSource (std::function<time_t()> source)
 //
 //  The bay's viewer medium moves on with every change but the disk leaving
 //  the drive for an eject's save and coming back: the disk is the same one.
+//  With another disk in the drive, or none, an infobar about it is over.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -1972,6 +2120,11 @@ void DiskImageStore::EmitBayChange (int slot, int drive, BayChange change)
     if (DiskBayTable::IsValidBay (slot, drive) && !isSameDisk)
     {
         m_bays.GetBay (slot, drive).mediaId = m_bays.TakeNextMediaId();
+    }
+
+    if (!isSameDisk && change != BayChange::Restored && m_hooks.questionOverSink)
+    {
+        m_hooks.questionOverSink (slot, drive);
     }
 
     if (m_hooks.bayChangeSink)

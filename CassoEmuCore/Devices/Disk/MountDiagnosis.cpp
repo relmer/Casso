@@ -154,7 +154,7 @@ string MountDiagnosis::Describe() const
             break;
 
         case MountFailure::BehindLive:
-            text = "was not inserted, because the machine was behind live in its history when the insert ran";
+            text = "was not inserted, because the Wayback Machine was rewound to the past when the insert ran";
             break;
 
         case MountFailure::Not525:
@@ -194,7 +194,7 @@ string MountDiagnosis::Describe() const
 
 bool MountDiagnosis::ShouldReport() const
 {
-    return !(failure == MountFailure::UnsavedWrites && isSameFile && wasReported);
+    return !(failure == MountFailure::UnsavedWrites && (isInInfobar || (isSameFile && wasReported)));
 }
 
 

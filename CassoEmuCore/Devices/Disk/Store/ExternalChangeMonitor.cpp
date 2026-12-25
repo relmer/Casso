@@ -6,10 +6,14 @@
 #include "Devices/Disk/IDiskIoQueue.h"
 #include "Devices/Disk/PreservedCopy.h"
 #include "Devices/Disk/Store/BayFileAccess.h"
+#include "Devices/Disk/Store/BayPolicy.h"
+#include "Devices/Disk/Store/BayQuestionPoster.h"
+#include "Devices/Disk/Store/ChangeInbox.h"
 #include "Devices/Disk/Store/DiskBayTable.h"
 #include "Devices/Disk/Store/DiskFlusher.h"
 #include "Devices/Disk/Store/DiskSourceFormat.h"
 #include "Devices/Disk/Store/DiskStoreHooks.h"
+#include "Devices/Disk/Store/WriteEndQueue.h"
 
 
 
@@ -58,27 +62,13 @@ int64_t ExternalChangeMonitor::GetNowMs() const
 //  IT RECORDS AND RETURNS. The watcher calls this from its own thread and the
 //  message channel from the UI thread, and only the thread that has the
 //  store's token may read an image or swap it under a running guest. So the
-//  change goes into an inbox, and ApplyPendingReload matches it to the bays.
-//
-//  A PATH NO BAY HOLDS IS NOT AN ERROR. A directory watch reports every file
-//  under it, and an intent may be stated for an image nothing has mounted; both
-//  are ordinary and both end here, silently.
+//  change goes into the inbox, and ApplyPendingReload matches it to the bays.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void ExternalChangeMonitor::NoteExternalChange (const string & path, ExternalChangeIntent intent, bool fromCassoExplorer)
 {
-    int64_t  now = GetNowMs();
-
-
-
-    {
-        std::lock_guard<std::mutex>  lock (m_pendingMutex);
-
-
-
-        m_changeInbox[path] = NotedChange { now, intent, fromCassoExplorer };
-    }
+    m_inbox.Note (path, GetNowMs(), intent, fromCassoExplorer);
 }
 
 
@@ -118,7 +108,7 @@ void ExternalChangeMonitor::ApplyPendingReload()
         return;
     }
 
-    DrainChangeInbox();
+    m_inbox.Drain (m_bays);
 
     //  ONE CLOCK READING FOR THE WHOLE WALK, not one per bay. This runs sixty
     //  times a second forever, and the walk is a handful of comparisons; the
@@ -146,55 +136,6 @@ void ExternalChangeMonitor::ApplyPendingReload()
     }
 
     return;
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  ExternalChangeMonitor::DrainChangeInbox
-//
-//  Moves the changes noted since the last drain into the bays that have each
-//  path, on the thread that has the store's token. Only mounted bays match; a
-//  retained disk is not in a bay, so no bay's record changes for it. The lock is
-//  taken only to swap the inbox, so a watcher thread never waits on a bay.
-//
-////////////////////////////////////////////////////////////////////////////////
-
-void ExternalChangeMonitor::DrainChangeInbox()
-{
-    int  slot  = 0;
-    int  drive = 0;
-
-
-
-    {
-        std::lock_guard<std::mutex>  lock (m_pendingMutex);
-
-
-
-        m_drainedChanges.swap (m_changeInbox);
-    }
-
-    for (const auto & [path, change] : m_drainedChanges)
-    {
-        for (slot = 0; slot < DiskBayTable::kSlotCount; slot++)
-        {
-            for (drive = 0; drive < DiskBayTable::kDriveCount; drive++)
-            {
-                DiskBay &  entry = m_bays.GetBay (slot, drive);
-
-                if (entry.mounted && MountedImageState::IsSamePath (entry.path, path))
-                {
-                    entry.sharedState.NoteChange (change.atMs, change.intent, change.fromCassoExplorer);
-                }
-            }
-        }
-    }
-
-    m_drainedChanges.clear();
 }
 
 
@@ -234,7 +175,7 @@ void ExternalChangeMonitor::ApplyPendingReloadToBay (int slot, int drive)
 
 
 
-    if (m_isJobPosted[slot][drive] || !IsReloadDue (entry, intent, explorer) || m_flusher.IsSaving (entry.image->GetImageId()))
+    if (m_isJobPosted[slot][drive] || !IsReloadDue (entry, intent, explorer))
     {
         return;
     }
@@ -333,45 +274,45 @@ void ExternalChangeMonitor::RunReloadWork (ReloadJob & job, const DiskFileOps & 
 
 void ExternalChangeMonitor::ApplyChangedFile (const shared_ptr<ReloadJob> & job)
 {
-    DiskBay       * entry  = m_bays.FindBay (job->slot, job->drive, job->imageId);
-    ChangeAction    action = ChangeAction::Ignore;
+    DiskBay       * entry = m_bays.FindBay (job->slot, job->drive, job->imageId);
+    BaySituation    situation;
+    BayStep         step  = BayStep::Wait;
 
 
 
-    if (entry == nullptr
-     || !MountedImageState::IsSamePath (entry->path, job->path)
-     || job->isHeldElsewhere
-     || m_flusher.IsSaving (job->imageId)
-     || m_bays.IsReplaying())
+    if (entry != nullptr && MountedImageState::IsSamePath (entry->path, job->path))
     {
-        return;
+        situation        = MakeSituation (*entry);
+        situation.file   = job->isChanged ? BayFile::Changed : BayFile::Same;
+        situation.intent = job->intent;
+        situation.isBusy = situation.isBusy || job->isHeldElsewhere;
+        step             = BayPolicy::Decide (situation);
     }
 
-    if (!job->isChanged)
+    if (step == BayStep::Done)
     {
-        std::lock_guard<std::mutex>  guard (m_pendingMutex);
-
         entry->sharedState.ClearPending();
-        return;
     }
-
-    job->isUsable = SUCCEEDED (job->hrRead) && IsLoadable (entry->path, job->bytes);
-
-    //  An open write on a flux track is a guest write that is not in the image
-    //  yet. It is committed here, as FlushEntry does, so it counts toward the
-    //  conflict and goes into the preserved copy rather than reading as clean
-    //  and being spliced into the reloaded disk.
-    entry->image->CommitPendingWrite();
-
-    action = DecideAction (*job, entry->image->IsDirty());
-
-    if (action == ChangeAction::Conflict)
+    else if (step != BayStep::Wait)
     {
-        PreserveGuestCopyForConflict (*entry, job);
-    }
-    else
-    {
-        FinishChangedFile (*entry, *job, action, false, string());
+        //  An open write on a flux track is a guest write that is not in the
+        //  image yet. It is committed here, as FlushEntry does, so it counts as
+        //  a guest write and goes into the preserved copy rather than reading as
+        //  clean and being spliced into the reloaded disk.
+        entry->image->CommitPendingWrite();
+
+        situation.file    = GetFile (*job, entry->path);
+        situation.isDirty = entry->image->IsDirty();
+        step              = BayPolicy::Decide (situation);
+
+        if (step == BayStep::SaveCopy)
+        {
+            PreserveGuestCopyForConflict (*entry, job);
+        }
+        else
+        {
+            FinishChangedFile (*entry, *job, step, false, string());
+        }
     }
 }
 
@@ -381,24 +322,58 @@ void ExternalChangeMonitor::ApplyChangedFile (const shared_ptr<ReloadJob> & job)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  ExternalChangeMonitor::DecideAction
+//  ExternalChangeMonitor::MakeSituation
 //
-//  The guest's unsaved writes are what turns a pick-up into a conflict.
+//  The bay's side of BayPolicy's situation for a change to its file. A save of
+//  the disk in flight moves the bay's identity in its completion, so the
+//  change waits for it. It waits for the end of a guest write too, since a
+//  reload puts another disk under the head, and a copy takes the disk out.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-ChangeAction ExternalChangeMonitor::DecideAction (const ReloadJob & job, bool isGuestDirty)
+BaySituation ExternalChangeMonitor::MakeSituation (const DiskBay & entry) const
 {
-    ExternalChangePolicy::Situation  situation;
+    BaySituation  situation;
 
 
 
-    situation.changeSeen = true;
-    situation.usable     = job.isUsable;
-    situation.intent     = job.intent;
-    situation.guestDirty = isGuestDirty;
+    situation.event          = BayEvent::ChangeFound;
+    situation.isQuestionOpen = entry.sharedState.GetQuestion().IsBlocking();
+    situation.question       = entry.sharedState.GetQuestion().kind;
+    situation.isDirty        = entry.image != nullptr && entry.image->IsDirty();
+    situation.isEjectStarted = entry.isEjecting;
+    situation.isBusy         = entry.image != nullptr && m_flusher.IsSaving (entry.image->GetImageId());
+    situation.isReplaying    = m_bays.IsReplaying();
+    situation.isWriting      = m_writeEnds.IsWriting (entry.slot, entry.drive);
 
-    return ExternalChangePolicy::Decide (situation);
+    return situation;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ExternalChangeMonitor::GetFile
+//
+//  What a changed file is, from its bytes. A file that is gone has a separate
+//  message from one that is there and can't be loaded.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+BayFile ExternalChangeMonitor::GetFile (const ReloadJob & job, const string & path)
+{
+    BayFile  file = BayFile::Changed;
+
+
+
+    if (FAILED (job.hrRead) || !IsLoadable (path, job.bytes))
+    {
+        file = job.isExists ? BayFile::Unusable : BayFile::Gone;
+    }
+
+    return file;
 }
 
 
@@ -414,24 +389,22 @@ ChangeAction ExternalChangeMonitor::DecideAction (const ReloadJob & job, bool is
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void ExternalChangeMonitor::FinishChangedFile (DiskBay & entry, const ReloadJob & job, ChangeAction action, bool isPreserved, const string & savePath)
+void ExternalChangeMonitor::FinishChangedFile (DiskBay & entry, const ReloadJob & job, BayStep step, bool isPreserved, const string & savePath)
 {
+    ChangeAction  action = (step == BayStep::Restart) ? ChangeAction::Restart : ChangeAction::ReloadInPlace;
     ChangeAuthor  author = ChangeAuthor::AnotherProgram;
     int           slot   = job.slot;
     int           drive  = job.drive;
 
 
 
-    //  A file that is simply gone gets its own sentence rather than sharing
-    //  one with a file that is present and unreadable.
-    if (action == ChangeAction::Unusable && !job.isExists)
+    if (step == BayStep::AskVersion || step == BayStep::AskLostFile)
     {
-        action = ChangeAction::Deleted;
-    }
+        action = (step == BayStep::AskVersion) ? ChangeAction::Ask
+               : job.isExists                  ? ChangeAction::Unusable
+                                               : ChangeAction::Deleted;
 
-    if (ExternalChangePolicy::NeedsAnAnswer (action))
-    {
-        AskAboutChange (slot, drive, entry, action, job.freeName);
+        AskAboutChange (entry, action, job.freeName);
         return;
     }
 
@@ -496,22 +469,24 @@ void ExternalChangeMonitor::FinishChangedFile (DiskBay & entry, const ReloadJob 
 
 bool ExternalChangeMonitor::IsReloadDue (DiskBay & entry, ExternalChangeIntent & outIntent, bool & outFromExplorer)
 {
-    bool  settled = false;
-    bool  isDue   = false;
+    BaySituation  situation = MakeSituation (entry);
+    bool          settled   = false;
+    bool          isDue     = false;
 
 
 
+    settled         = entry.mounted
+                   && entry.image != nullptr
+                   && entry.sharedState.IsSettled (GetNowMs());
+    outIntent       = entry.sharedState.GetPending().intent;
+    outFromExplorer = entry.sharedState.GetPending().fromCassoExplorer;
+
+    if (settled)
     {
-        std::lock_guard<std::mutex>  guard (m_pendingMutex);
-
-        settled         = entry.mounted
-                       && entry.image != nullptr
-                       && entry.sharedState.IsSettled (GetNowMs());
-        outIntent       = entry.sharedState.GetPending().intent;
-        outFromExplorer = entry.sharedState.GetPending().fromCassoExplorer;
+        situation.file   = BayFile::Changed;
+        situation.intent = outIntent;
+        isDue            = BayPolicy::Decide (situation) != BayStep::Wait;
     }
-
-    isDue = settled && !entry.sharedState.IsAskOutstanding();
 
     return isDue;
 }
@@ -621,39 +596,46 @@ void ExternalChangeMonitor::PreserveGuestCopyForConflict (DiskBay & entry, const
 
 void ExternalChangeMonitor::FinishConflictCopy (ReloadJob & job, HRESULT hr, const string & savePath)
 {
-    DiskBay  * entry     = m_bays.FindBay (job.slot, job.drive, job.imageId);
-    bool       isCopied  = entry != nullptr && SUCCEEDED (hr);
-    bool       isCurrent = false;
+    DiskBay       * entry    = m_bays.FindBay (job.slot, job.drive, job.imageId);
+    bool            isCopied = SUCCEEDED (hr);
+    BayStep         step     = BayStep::Wait;
+    BaySituation    situation;
 
 
 
     if (entry != nullptr)
     {
         m_driveBlock.PutBackInDrive (job.slot, job.drive);
-
         entry->sharedState.SetPreservedPath (savePath);
-    }
 
-    if (isCopied)
-    {
-        entry->sharedState.SetPreservedWritten (true);
-        entry->sharedState.SetCopyUnreported   (true);
-        entry->image->CommitPendingWrite();
+        if (isCopied)
+        {
+            entry->sharedState.SetPreservedWritten (true);
+            entry->sharedState.SetCopyUnreported   (true);
+            entry->image->CommitPendingWrite();
+        }
 
-        isCurrent = !entry->image->IsDirty() && !entry->isEjecting && !m_bays.IsReplaying() && entry->sharedState.GetPending().lastSeenMs == job.lastSeenMs;
+        //  Saves are deferred until the end of this function, so none is in
+        //  flight.
+        situation        = MakeSituation (*entry);
+        situation.file   = BayFile::Changed;
+        situation.intent = job.intent;
+        situation.save   = isCopied ? SaveResult::Saved : SaveResult::Failed;
+        situation.isBusy = isCopied && entry->sharedState.GetPending().lastSeenMs != job.lastSeenMs;
+        step             = BayPolicy::Decide (situation);
     }
-    else if (entry != nullptr)
-    {
-        ReportFailedConflictCopy (*entry, hr, savePath);
-    }
-    else if (SUCCEEDED (hr) && !job.hasEarlierCopy)
+    else if (isCopied && !job.hasEarlierCopy)
     {
         m_flusher.ReportMovedCopy (job.slot, job.drive, job.path, savePath, job.imageId);
     }
 
-    if (isCurrent)
+    if (step == BayStep::AskWhereToSave)
     {
-        FinishChangedFile (*entry, job, DecideAction (job, false), true, savePath);
+        ReportFailedConflictCopy (*entry, hr, savePath);
+    }
+    else if (step != BayStep::Wait)
+    {
+        FinishChangedFile (*entry, job, step, true, savePath);
     }
 
     m_flusher.ResumeSaves (job.imageId);
@@ -680,26 +662,14 @@ void ExternalChangeMonitor::FinishConflictCopy (ReloadJob & job, HRESULT hr, con
 
 void ExternalChangeMonitor::ReportFailedConflictCopy (DiskBay & entry, HRESULT hr, const string & savePath)
 {
-    {
-        std::lock_guard<std::mutex>  guard (m_pendingMutex);
-
-        entry.sharedState.ClearPending();
-    }
+    entry.sharedState.ClearPending();
 
     if (m_hooks.decisionSink)
     {
         m_hooks.decisionSink (entry.path, ChangeAction::Conflict, false, savePath);
     }
 
-    if (m_hooks.askSink && !entry.sharedState.IsAskOutstanding())
-    {
-        entry.sharedState.SetAskedAction (ChangeAction::Conflict);
-
-        entry.sharedState.SetAskOutstanding (
-            m_hooks.askSink (entry.slot, entry.drive,
-                       ChangePrompt::ComposeSaveFailure (entry.path, entry.drive, savePath, hr,
-                                                         SaveFailureCause::ExternalChange)));
-    }
+    (void) m_questions.TryAskWhereToSave (entry, savePath, hr, SaveFailureCause::ExternalChange, false);
 }
 
 
@@ -729,40 +699,32 @@ void ExternalChangeMonitor::ReportFailedConflictCopy (DiskBay & entry, HRESULT h
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void ExternalChangeMonitor::AskAboutChange (int slot, int drive, DiskBay & entry, ChangeAction action, const string & freeName)
+void ExternalChangeMonitor::AskAboutChange (DiskBay & entry, ChangeAction action, const string & freeName)
 {
-    string  reserved;
+    bool  isLost = ExternalChangePolicy::IsFileLost (action);
+    bool  isUp   = false;
 
 
 
-    if (!m_hooks.askSink || entry.sharedState.IsAskOutstanding())
+    if (!m_questions.CanAsk (entry))
     {
         return;
     }
 
-    entry.sharedState.SetAskedAction (action);
-
-    reserved = entry.sharedState.GetPreservedPath();
-
-    if (reserved.empty())
+    if (entry.sharedState.GetPreservedPath().empty())
     {
-        reserved = freeName;
-        entry.sharedState.SetPreservedPath (reserved);
+        entry.sharedState.SetPreservedPath (freeName);
     }
 
-    entry.sharedState.SetAskOutstanding (
-        m_hooks.askSink (slot, drive,
-                   ChangePrompt::Compose (entry.path, drive, action,
-                                          reserved,
-                                          entry.sharedState.IsPreservedWritten(),
-                                          entry.sharedState.GetChangeFound())));
+    isUp = isLost ? m_questions.TryAskLostFile (entry, action, entry.sharedState.IsPreservedWritten())
+                  : m_questions.TryAskVersion  (entry);
 
-    if (entry.sharedState.IsAskOutstanding())
+    if (isUp)
     {
         entry.sharedState.SetCopyUnreported (false);
     }
 
-    if (entry.sharedState.IsAskOutstanding() && ExternalChangePolicy::IsFileLost (action))
+    if (isUp && isLost)
     {
         entry.sharedState.SetOnlyInMemory (true);
         entry.sharedState.SetFileLost     (true);

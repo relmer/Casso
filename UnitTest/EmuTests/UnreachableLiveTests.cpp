@@ -176,7 +176,8 @@ public:
 
     //  The save before the machine goes back is in flight for longer than the
     //  wait for it, and lands in the file after the machine switch's saves
-    //  begin.
+    //  begin. The later write goes to a copy as well, since nothing indicates by
+    //  then that the save landed.
     TEST_METHOD (A525InchDisksSaveInFlightIsNotReplacedByAnOlderVersion)
     {
         StuckQueue  queue;
@@ -205,8 +206,16 @@ public:
         rig.GetHistory().StopRecording();
         queue.isStuck = false;
 
-        AssertSucceeded   (rig.shell->SaveBeforeSwitch (true), L"the switch goes ahead");
-        AssertSavedBeside (rig, kFirstMark);
+        AssertSucceeded (rig.shell->SaveBeforeSwitch (true), L"the switch goes ahead");
+
+        for (const std::string & path : GetNewFiles (rig))
+        {
+            Assert::AreEqual ((path == rig.GetDrivePath()) ? kFirstMark : kLaterMark, rig.ReadFile (path), L"each version has a file");
+        }
+
+        Assert::AreEqual    (kLaterMark, rig.ReadFile (rig.GetPath (0)), L"the file has the later write");
+        Assert::AreNotEqual (rig.GetPath (0), rig.GetDrivePath(), L"the disk in the drive is in a new file");
+        Assert::AreEqual    (kFirstMark, rig.ReadFile (rig.GetDrivePath()));
 
         rig.GetStore().SetIoQueue (nullptr);
     }

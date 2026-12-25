@@ -1,5 +1,6 @@
 #include "Pch.h"
 
+#include "OpenQuestionAnswer.h"
 #include "../EhmTestHelper.h"
 #include "Devices/Disk/ChangePrompt.h"
 #include "Devices/Disk/DiskImage.h"
@@ -93,12 +94,12 @@ public:
         rig.FireAndSettle (kImagePath);
 
         rig.refusePreserve = true;
-        rig.store.GetChangeActions().ResolvePendingChange (kSlot, kDrive, ChangeAction::KeepHeld);
+        OpenQuestionAnswer::Give (rig.store, kSlot, kDrive, ChangeAction::KeepHeld);
         rig.refusePreserve = false;
 
         if (isDismissed)
         {
-            rig.store.GetChangeActions().ResolvePendingChange (kSlot, kDrive, ChangeAction::Ignore);
+            OpenQuestionAnswer::Give (rig.store, kSlot, kDrive, ChangeAction::Ignore);
         }
 
         Assert::AreEqual ((size_t) 2, rig.questions.size(), L"the failed copy is a question");
@@ -243,11 +244,11 @@ public:
         Assert::AreEqual (std::wstring (L"Eject and discard"), rig.questions[0].answers[1].label);
         Assert::AreEqual (size_t (0), NoticeCapture::s_notices.size());
 
-        rig.store.GetChangeActions().ResolvePendingChange (kSlot, kDrive, ChangeAction::PreserveCopy, "D:\\Full.dsk");
+        OpenQuestionAnswer::Give (rig.store, kSlot, kDrive, ChangeAction::PreserveCopy, "D:\\Full.dsk");
         Assert::AreEqual ((size_t) 2, rig.questions.size());
         Assert::AreEqual (head + L"D:\\Full.dsk" + GetDenied() + tail, rig.questions[1].message);
 
-        rig.store.GetChangeActions().ResolvePendingChange (kSlot, kDrive, ChangeAction::Discard);
+        OpenQuestionAnswer::Give (rig.store, kSlot, kDrive, ChangeAction::Discard);
         Assert::IsFalse (rig.store.IsMounted (kSlot, kDrive), L"a discard empties the drive");
     }
 
@@ -528,11 +529,11 @@ public:
         rig.FireAndSettle (kImagePath);
 
         rig.refusePreserve = true;
-        rig.store.GetChangeActions().ResolvePendingChange (kSlot, kDrive, ChangeAction::KeepHeld);
+        OpenQuestionAnswer::Give (rig.store, kSlot, kDrive, ChangeAction::KeepHeld);
         Assert::AreEqual ((size_t) 2, rig.questions.size());
         AssertOnlyInMemoryQuestion (rig.questions[1].message);
 
-        rig.store.GetChangeActions().ResolvePendingChange (kSlot, kDrive, ChangeAction::PreserveCopy, "C:\\full\\Saved.dsk");
+        OpenQuestionAnswer::Give (rig.store, kSlot, kDrive, ChangeAction::PreserveCopy, "C:\\full\\Saved.dsk");
         Assert::AreEqual ((size_t) 3, rig.questions.size(), L"and again after a file that can't be written");
         AssertOnlyInMemoryQuestion (rig.questions[2].message);
     }
@@ -571,7 +572,7 @@ public:
                 }
 
                 rig.refusePreserve = true;
-                rig.store.GetChangeActions().ResolvePendingChange (kSlot, kDrive, ChangeAction::PreserveCopy, "C:\\full\\Saved.dsk");
+                OpenQuestionAnswer::Give (rig.store, kSlot, kDrive, ChangeAction::PreserveCopy, "C:\\full\\Saved.dsk");
                 Assert::AreEqual ((size_t) 2, rig.questions.size());
 
                 if (isWritten && isDeleted)

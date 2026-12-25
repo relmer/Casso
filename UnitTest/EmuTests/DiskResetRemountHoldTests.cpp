@@ -1,5 +1,6 @@
 #include "Pch.h"
 
+#include "OpenQuestionAnswer.h"
 #include "EmuTests/TestMachine.h"
 #include "HResultAssert.h"
 #include "Config/DiskSettings.h"
@@ -684,7 +685,7 @@ public:
             manager.EjectDisk (s_kRemountSlot, s_kRemountDrive);
             whileAsked = ReadRememberedPath (*shell);
 
-            store.GetChangeActions().ResolvePendingChange (6, s_kRemountDrive, ChangeAction::Discard, "");
+            OpenQuestionAnswer::Give (store, 6, s_kRemountDrive, ChangeAction::Discard, "");
             afterAnswer = ReadRememberedPath (*shell);
 
             store.SetBayChangeSink (nullptr);
@@ -756,11 +757,11 @@ public:
             Assert::IsTrue   (store.GetImage (6, s_kRemountDrive) == image, L"the disk is in the drive");
             Assert::IsTrue   (image->IsDirty(), L"with the guest's write");
             Assert::IsTrue   (diagnosis.failure == MountFailure::BehindLive, L"the insert is declined as behind live");
-            Assert::IsTrue   (ScopedNotifyCount::HasText (L"Casso did not eject the disk in drive 1, because the machine was behind live "
-                                                          L"in its history when the eject ran. Go live and try again."),
+            Assert::IsTrue   (ScopedNotifyCount::HasText (L"Casso did not eject the disk in drive 1, because the Wayback Machine was rewound "
+                                                          L"to the past when the eject ran. Go live and try again."),
                               L"the eject's notice");
-            Assert::IsTrue   (ScopedNotifyCount::HasText (L"Casso did not change write protection for drive 1, because the machine was "
-                                                          L"behind live in its history when the change ran. Go live and try again."),
+            Assert::IsTrue   (ScopedNotifyCount::HasText (L"Casso did not change write protection for drive 1, because the Wayback Machine was "
+                                                          L"rewound to the past when the change ran. Go live and try again."),
                               L"and the toggle's");
         }
     }
@@ -931,7 +932,7 @@ public:
         AssertSucceeded (store.Mount (6, 0, "asked.nib"),  L"Mount");
         AssertSucceeded (store.Mount (6, 1, "second.nib"), L"Mount");
 
-        store.GetSharedState (6, 0)->SetAskOutstanding (true);
+        store.GetSharedState (6, 0)->GetQuestion().id = 1;
         reads = 0;
 
         {
@@ -943,7 +944,7 @@ public:
         }
 
         Assert::AreEqual ((size_t) 1, reads);
-        Assert::IsTrue   (store.GetSharedState (6, 0)->IsAskOutstanding());
+        Assert::IsTrue   (store.GetSharedState (6, 0)->GetQuestion().IsOpen());
     }
 
 

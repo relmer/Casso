@@ -104,6 +104,9 @@ public:
     void  SetRealSpeed        (int drive, bool isOn)   { ASSERT_THREAD_OWNERSHIP (*m_ownership); m_isRealSpeed[(size_t) std::clamp (drive, 0, kDriveCount - 1)] = isOn; }
     bool  IsRealSpeed         (int drive) const        { return m_isRealSpeed[(size_t) std::clamp (drive, 0, kDriveCount - 1)]; }
 
+    //  Whether the guest is partway through a write to the drive's disk.
+    bool  IsWriting           (int drive) const;
+
     int  GetSlot() const { return m_slot; }
 
     Disk2Drive                & GetDrive    (int drive)       { return m_drives[(size_t) std::clamp (drive, 0, kDriveCount - 1)]; }

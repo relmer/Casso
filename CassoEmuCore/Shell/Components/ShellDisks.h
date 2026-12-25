@@ -103,8 +103,7 @@ public:
     void     EjectDisk               (int drive) override;
     HRESULT  ToggleImageWriteProtect (int slot, int drive) override;
     void     SetDiskRealSpeed        (FloppyMedium medium, int slot, int drive, bool isRealSpeed) override;
-    void     ResolvePendingChange    (int slot, int drive, int action, const std::string & questionPath,
-                                      const std::string & savePath) override;
+    void     ResolvePendingChange    (int slot, int drive, int action, uint64_t questionId, const std::string & savePath) override;
     void     AssessSalvage           (int slot, int drive) override;
     void     WriteSalvagedCopy       (int slot, int drive, uint64_t mediaId, const std::string & path) override;
     void     PostSalvageDone         (int slot, int drive, const std::string & path, HRESULT hrCopy, const DenibblizeReport & report);
@@ -146,6 +145,11 @@ public:
     //  or notice. Each disk that couldn't be saved to its file is in outDisks.
     void     SaveForClientClose      (UnsavedDisksChoice choice, std::vector<UnsavedDiskReport> & outDisks);
     void     FlushImagesAtExit       (ImageFlush flush, std::vector<MachineStorage::UnsavedImage> & outUnsaved);
+    void     SaveImagesForDeploy     ();
+
+    // The notice for a 5.25-inch disk saved to a new file at exit.
+    static std::wstring  FormatMoved (const UnsavedDiskReport & disk);
+
     void     ReportUnsavedAtExit     (const std::vector<MachineStorage::UnsavedImage> & unsaved);
     void     SaveUnsavedImagesAtExit (const std::vector<MachineStorage::UnsavedImage> & unsaved);
     void     AskAboutSavedChange     (const struct RestoredImage & image);
@@ -160,6 +164,7 @@ public:
         std::string  path;
         bool         isHardDisk  = true;
         bool         isFileNewer = false;
+        bool         isDiskIi    = false;
     };
 
     // IDriveCommandSink
@@ -343,7 +348,7 @@ public:
     // first disk is saved or its infobar is closed. With no path, the disk was
     // saved or is out of its drive. With no slot, so is every disk.
     void  OnLostImage     (const HardDiskImageChange & lost);
-    void  RemoveLostImage (bool isHardDisk, int slot, int drive);
+    void  RemoveLostImage (bool isHardDisk, int slot, int drive, bool isDiskIi = false);
 
     // Non-modal notice over the running machine: a disk changed outside Casso.
     //
@@ -421,7 +426,12 @@ private:
     // Opens the save dialog for a disk whose file didn't reopen, and posts
     // IDM_HARDDISK_SAVE_AS with the file picked. UI thread.
     void  SaveLostImage (const LostImageQueue::Image & lost);
-    void  ShowLostImage ();
+
+    // Applies the infobar's button at `index` to a 5.25-inch disk, and posts
+    // an answer to a question about one.
+    void  AnswerLostDisk   (const LostImageQueue::Image & lost, size_t index);
+    void  PostChangeAnswer (const ChangeNotice & notice, ChangeAction chosen, const std::string & saveTarget);
+    void  ShowLostImage    ();
 
     // The notice for a disk saved to a new file.
     static std::wstring  FormatMoved (const struct RestoredImage & image);
@@ -510,9 +520,9 @@ private:
 
     DxuiInfoBar                        m_changeBanner;
 
-    //  What the change band's button does: nothing more than close the band
-    //  when this is empty.
-    std::function<void()>              m_changeBannerAction;
+    //  What the change band's buttons do, by index: nothing more than close
+    //  the band when this is empty.
+    std::function<void(size_t)>        m_changeBannerAction;
 
     //  The disks that are only in memory, and whether the change band is about
     //  the first of them. After another report closes, it is again.

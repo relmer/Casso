@@ -44,6 +44,7 @@ public:
     DiskBay                 * FindImage               (uint64_t imageId);
 
     uint64_t                  TakeNextMediaId         ();
+    uint64_t                  TakeNextQuestionId      ()       { return ++m_lastQuestionId; }
 
     //  Which medium a bay has, as DiskImage::GetImageId gives it, or zero for
     //  an empty bay.
@@ -90,6 +91,7 @@ public:
 private:
     DiskBay                  m_bays[kSlotCount][kDriveCount];
     uint64_t                 m_lastMediaId      = 0;
+    uint64_t                 m_lastQuestionId   = 0;
     uint64_t                 m_statusGeneration = 1;
     std::function<void ()>   m_mediaChangeListener;
     std::shared_ptr<bool>    m_isFlushHeld      = std::make_shared<bool> (false);

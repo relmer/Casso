@@ -209,6 +209,7 @@ namespace RewoundShellRig
         void PutStoreOnFiles()
         {
             GetStore().SetImageReader ([this] (const std::string & path, std::vector<Byte> & bytes) { return io.ReadAllBytes (path, bytes); });
+            GetStore().SetFileIo      (&io);
             GetStore().SetFlushSink   ([this] (const std::string & path, const std::vector<Byte> & bytes) { return io.WriteAllBytes (path, bytes); });
 
             GetStore().SetIdentityReader ([this] (const std::string & path)

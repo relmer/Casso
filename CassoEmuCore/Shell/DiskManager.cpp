@@ -765,11 +765,33 @@ HRESULT DiskManager::MountDiskForCommand (int slot, int drive, const std::string
 
     CBRFEx (isLive, HRESULT_FROM_WIN32 (ERROR_INVALID_STATE), DeclineBehindLiveInsert (slot, drive, path));
 
+    FinishGuestWrite();
+
     hr = StartFloppyMount (slot, drive, path);
     CHR (hr);
 
 Error:
     return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  FinishGuestWrite
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DiskManager::FinishGuestWrite()
+{
+    bool  isFinished = m_cpuManager.IsPaused() || m_machine.FinishDiskWrites();
+
+
+
+    //  After a write that never ends, the disk is saved to a recovery copy.
+    IGNORE_RETURN_VALUE (isFinished, true);
 }
 
 
@@ -840,6 +862,8 @@ void DiskManager::EjectDisk (int slot, int drive)
     //  from its completion when the disk is in the drive after it.
     if (isLive)
     {
+        FinishGuestWrite();
+
         m_diskStore.Eject (slot, drive, [this, slot, drive] (bool isEjected)
         {
             if (!isEjected)
@@ -857,6 +881,42 @@ void DiskManager::EjectDisk (int slot, int drive)
             RestoreDoor (slot, drive);
         }
     }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  InsertFloppy35
+//
+//  The insert ejects the disk in the drive.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT DiskManager::InsertFloppy35 (int slot, int drive, const std::string & path)
+{
+    FinishGuestWrite();
+
+    return MountFloppy (FloppyMedium::ThreePointFiveInch, slot, drive, path);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  EjectFloppy35
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT DiskManager::EjectFloppy35 (int slot, int drive)
+{
+    FinishGuestWrite();
+
+    return m_machine.GetStorage().EjectFloppy35 (slot, drive);
 }
 
 
@@ -973,6 +1033,32 @@ void DiskManager::OnBayChange (int slot, int drive, BayChange change)
     }
 
     PlayBayChangeEffects (slot, drive, change, suppressFx);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DiskManager::OnBayMoved
+//
+//  The store's bay-moved sink. The disk is in the drive with another file, and
+//  the next launch opens that file.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DiskManager::OnBayMoved (int slot, int drive, const std::string & path)
+{
+    HRESULT  hr = S_OK;
+
+
+
+    if (!m_isSwitchEject && !m_currentMachineName.empty())
+    {
+        hr = DiskSettings::WriteSavedDiskPath (m_userConfigStore, m_fileSystem, slot, drive, m_currentMachineName, fs::path (path).wstring());
+        IGNORE_RETURN_VALUE (hr, S_OK);
+    }
 }
 
 
@@ -1139,7 +1225,7 @@ void DiskManager::RemountDisks()
         {
             std::string                path    = m_diskStore.GetSourcePath  (slot, drive);
             const MountedImageState  * state   = m_diskStore.GetSharedState (slot, drive);
-            bool                       isAsked = state != nullptr && state->IsAskOutstanding();
+            bool                       isAsked = state != nullptr && state->GetQuestion().IsOpen();
 
 
 
@@ -1653,5 +1739,19 @@ void DiskManager::InstallSharedImageSupport (bool watchDisabled)
     m_diskStore.SetBayChangeSink ([this] (int slot, int drive, BayChange change)
     {
         OnBayChange (slot, drive, change);
+    });
+
+    //  "Discard changes" in the infobar about a declined insert inserts the
+    //  disk as a command does.
+    m_diskStore.SetInsertSink ([this] (int slot, int drive, const std::string & path)
+    {
+        HRESULT  hr = StartFloppyMount (slot, drive, path);
+
+        IGNORE_RETURN_VALUE (hr, S_OK);
+    });
+
+    m_diskStore.SetBayMovedSink ([this] (int slot, int drive, const std::string & path)
+    {
+        OnBayMoved (slot, drive, path);
     });
 }

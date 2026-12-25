@@ -257,7 +257,19 @@ public:
     //  config's boot slot does. A power cycle cancels it.
     void  StartFromSlotOnce (int slot) { m_runner.SetBootSlot (slot); }
 
+    //  Runs the machine until no floppy drive is partway through a write,
+    //  before the disks are saved for the last time. A program can put a drive
+    //  in write mode for good, so there is a limit. False when the limit came
+    //  first, or behind live, where the machine doesn't run.
+    bool  FinishDiskWrites();
+
 private:
+    //  Two turns of a 5.25-inch disk, which is the slower one. A whole track is
+    //  written in a little over one.
+    static constexpr uint64_t  kMostWriteCycles = 420'000;
+
+    bool  IsAnyDriveWriting() const;
+
     //  IMachineStateParts: what the state stream reads from the machine.
     void    GetStateParts  (std::vector<IMachineState *> & outParts) override;
     Prng  * GetStatePrng   () const override { return m_parts.prng.get(); }
@@ -268,15 +280,18 @@ private:
     void  PressEscapeForReset   ();
     int   GetStartupDiskSlot    () const;
 
+    // Before the devices, so it is freed after them: a disk controller freed
+    // during a write ends the write in the store's image. On the heap: with
+    // m_config it is most of the host's size, and a test that builds two
+    // machines on the stack must stay under the analyzer's frame budget.
+    std::unique_ptr<DiskImageStore>    m_diskStore;
+
     MachineParts                       m_parts;
     std::string                        m_characterRomOverride;
     SoftSwitchMirror                   m_softSwitches;
     std::shared_mutex                  m_lifetimeLock;
 
-    // On the heap: together they are most of the host's size, and a test
-    // that builds two machines on the stack must stay under the analyzer's
-    // frame budget.
-    std::unique_ptr<DiskImageStore>    m_diskStore;
+    // On the heap, see m_diskStore.
     std::unique_ptr<MachineConfig>     m_config;
     bool                               m_isEscapeHeld = false;
 

@@ -3,13 +3,17 @@
 #include "../EhmTestHelper.h"
 #include "Devices/Disk/DiskIoQueue.h"
 #include "Devices/Disk/Store/BayFileAccess.h"
+#include "Devices/Disk/Store/BayQuestionPoster.h"
+#include "Devices/Disk/Store/ChangeInbox.h"
 #include "Devices/Disk/Store/DiskBayTable.h"
 #include "Devices/Disk/Store/DiskFlusher.h"
 #include "Devices/Disk/Store/DiskStoreHooks.h"
 #include "Devices/Disk/Store/DiskStoreInterfaces.h"
+#include "Devices/Disk/Store/WriteEndQueue.h"
 #include "Machines/Apple2/Common/NibbleFormat.h"
 #include "Machines/Apple2/Common/Nibblizer.h"
 #include "FakeDiskFileIo.h"
+#include "NoFileWriteNotes.h"
 
 using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 
@@ -54,7 +58,11 @@ public:
         DiskBayTable                      bays;
         BayFileAccess                     files   { hooks };
         FakeRepoint                       repoint;
-        DiskFlusher                       flusher { bays, hooks, files, repoint };
+        ChangeInbox                       inbox;
+        BayQuestionPoster                 poster    { bays, hooks };
+        WriteEndQueue                     writeEnds { bays, hooks };
+        NoFileWriteNotes                  writeNotes;
+        DiskFlusher                       flusher { bays, hooks, files, inbox, poster, repoint, writeEnds, writeNotes };
         FakeDiskFileIo                    fileIo;
         InlineDiskIoQueue                 ioQueue;
         std::map<string, vector<Byte>>    written;

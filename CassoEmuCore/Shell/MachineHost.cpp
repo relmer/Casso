@@ -7,11 +7,13 @@
 #include "Devices/IAciaEndpoint.h"
 #include "Devices/Disk/Store/DiskFlusher.h"
 #include "Devices/Disk/Store/DiskBayTable.h"
+#include "Devices/Floppy35/Sony35Drive.h"
 #include "Machines/Apple2/Apple2c/Apple2cRomBank.h"
 #include "Machines/Apple2/Apple2e/Apple2eKeyboard.h"
 #include "Machines/Apple2/Apple2e/Apple2eMmu.h"
 #include "Machines/Apple2/Common/AppleMouse.h"
 #include "Machines/Apple2/Common/CharacterRomData.h"
+#include "Machines/Apple2/Common/Disk2Controller.h"
 #include "Machines/Apple2/Common/SiriusJoyport.h"
 
 
@@ -53,6 +55,15 @@ MachineHost::MachineHost() :
         {
             m_storage.ConnectDiskToController (slot, drive);
         }
+    });
+
+    m_diskStore->SetDriveWriting ([this] (int slot, int drive)
+    {
+        const Disk2Controller  * controller = m_storage.FindDiskController (slot);
+
+
+
+        return controller != nullptr && controller->IsWriting (drive);
     });
 }
 
@@ -843,4 +854,61 @@ void MachineHost::ApplyPowerOnOverrides()
 
     bus.WriteByte (kRandomSeedLo, static_cast<Byte> (kNonzeroBit | prng.NextByte()));
     bus.WriteByte (kRandomSeedHi, static_cast<Byte> (kNonzeroBit | prng.NextByte()));
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  MachineHost::IsAnyDriveWriting
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool MachineHost::IsAnyDriveWriting() const
+{
+    bool  isWriting = false;
+
+
+
+    for (const Disk2Controller * controller : m_parts.refs.diskControllers)
+    {
+        for (int drive = 0; drive < DiskBayTable::kDriveCount; drive++)
+        {
+            isWriting = isWriting || controller->IsWriting (drive);
+        }
+    }
+
+    for (const Sony35Drive * drive : m_parts.refs.floppy35Drives)
+    {
+        isWriting = isWriting || drive->IsWriting();
+    }
+
+    return isWriting;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  MachineHost::FinishDiskWrites
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool MachineHost::FinishDiskWrites()
+{
+    uint64_t  spent      = 0;
+    bool      isRunnable = m_parts.cpu != nullptr && !m_diskStore->GetFlusher().IsBehindLive();
+
+
+
+    while (isRunnable && spent < kMostWriteCycles && IsAnyDriveWriting())
+    {
+        spent += m_runner.StepOne();
+    }
+
+    return !IsAnyDriveWriting();
 }

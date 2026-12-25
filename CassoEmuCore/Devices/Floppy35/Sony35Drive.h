@@ -147,6 +147,9 @@ public:
 
     bool  IsMotorOn  () const { return m_motorOn && HasDisk(); }
 
+    //  Whether the last cell under the head was written.
+    bool  IsWriting  () const { return m_isWriting && IsTurning(); }
+
     //  Whether the drive was accessed since the last call, with the disk
     //  turning and the drive not set to load at real speed: a cell read or
     //  written, a command, a change of the phase lines or a status read.
@@ -273,6 +276,7 @@ private:
     uint64_t                                    m_offLeftNs   = 0;
     size_t                                      m_position   = 0;
     uint64_t                                    m_unreadNs   = 0;     // time the disk turned with no cell read or written
+    bool                                        m_isWriting  = false;   // not in the state: the next cell sets it
     uint32_t                                    m_markShift  = 0;
     Byte                                        m_markByte   = 0;
     int                                         m_markLeft   = 0;     // bytes after a mark, to its sector byte

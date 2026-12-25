@@ -1,5 +1,6 @@
 #include "Pch.h"
 
+#include "OpenQuestionAnswer.h"
 #include "../EhmTestHelper.h"
 #include "Devices/Disk/DiskImage.h"
 #include "Devices/Disk/DiskImageStore.h"
@@ -126,7 +127,7 @@ public:
         Assert::AreEqual (1, ScopedNoticeCapture::s_count, L"with one notice");
 
         //  The answer on screen applies to it.
-        rig.store.GetChangeActions().ResolvePendingChange (kSlot, kDrive, ChangeAction::Discard);
+        OpenQuestionAnswer::Give (rig.store, kSlot, kDrive, ChangeAction::Discard);
         Assert::IsFalse  (rig.store.IsMounted (kSlot, kDrive), L"and a discard empties the drive");
     }
 
@@ -258,7 +259,7 @@ public:
         rig.FireAndSettle (kImagePath);
 
         rig.refusePreserve = true;
-        rig.store.GetChangeActions().ResolvePendingChange (kSlot, kDrive, ChangeAction::KeepHeld);
+        OpenQuestionAnswer::Give (rig.store, kSlot, kDrive, ChangeAction::KeepHeld);
         Assert::AreEqual ((size_t) 2, rig.questions.size(), L"the failed copy is a question");
 
         rig.store.Eject (kSlot, kDrive);
@@ -287,8 +288,8 @@ public:
         rig.FireAndSettle (kImagePath);
 
         rig.refusePreserve = true;
-        rig.store.GetChangeActions().ResolvePendingChange (kSlot, kDrive, ChangeAction::KeepHeld);
-        rig.store.GetChangeActions().ResolvePendingChange (kSlot, kDrive, ChangeAction::Ignore);
+        OpenQuestionAnswer::Give (rig.store, kSlot, kDrive, ChangeAction::KeepHeld);
+        OpenQuestionAnswer::Give (rig.store, kSlot, kDrive, ChangeAction::Ignore);
 
         rig.refusePreserve = false;
         rig.WriteImage (kImagePath, 0x33);
@@ -349,13 +350,13 @@ public:
             rig.WriteImage (kOtherPath, 0x22);
 
             rig.refusePreserve = true;
-            rig.store.GetChangeActions().ResolvePendingChange (kSlot, kDrive, ChangeAction::PreserveCopy, "C:\\full\\Saved.dsk");
+            OpenQuestionAnswer::Give (rig.store, kSlot, kDrive, ChangeAction::PreserveCopy, "C:\\full\\Saved.dsk");
             rig.refusePreserve = false;
 
             Assert::AreEqual ((size_t) 2, rig.questions.size(), L"the failed save is a question");
             Assert::IsTrue   (rig.questions[1].answers[rig.questions[1].safeAnswer].action == ChangeAction::Ignore, L"with Dismiss as its safe answer");
 
-            rig.store.GetChangeActions().ResolvePendingChange (kSlot, kDrive, ChangeAction::Ignore);
+            OpenQuestionAnswer::Give (rig.store, kSlot, kDrive, ChangeAction::Ignore);
 
             Assert::IsTrue   (rig.store.IsMounted (kSlot, kDrive), L"the disk is in the drive");
             Assert::AreEqual ((size_t) 0, rig.PreservedPaths().size(), L"in memory only");
@@ -512,7 +513,7 @@ public:
         Assert::AreEqual ((size_t) 1, rig.questions.size());
         Assert::AreEqual (std::string (kImagePath), rig.store.GetSourcePath (kSlot, kDrive), L"the bay waits for the answer");
 
-        rig.store.GetChangeActions().ResolvePendingChange (kSlot, kDrive, ChangeAction::KeepHeld);
+        OpenQuestionAnswer::Give (rig.store, kSlot, kDrive, ChangeAction::KeepHeld);
 
         Assert::AreEqual (rig.PreservedPaths()[0], rig.store.GetSourcePath (kSlot, kDrive),
                           L"and then reads and writes the new file");
@@ -585,7 +586,7 @@ public:
         //  still running on it.
         rig.refusePreserve = false;
 
-        rig.store.GetChangeActions().ResolvePendingChange (kSlot, kDrive, ChangeAction::PreserveCopy, chosen);
+        OpenQuestionAnswer::Give (rig.store, kSlot, kDrive, ChangeAction::PreserveCopy, chosen);
 
         Assert::AreEqual (chosen, rig.store.GetSourcePath (kSlot, kDrive),
                           L"the drive reads and writes the rescued file now");
@@ -634,7 +635,7 @@ public:
 
         rig.refusePreserve = false;
 
-        rig.store.GetChangeActions().ResolvePendingChange (kSlot, kDrive, ChangeAction::PreserveCopy, chosen);
+        OpenQuestionAnswer::Give (rig.store, kSlot, kDrive, ChangeAction::PreserveCopy, chosen);
 
         Assert::IsFalse (rig.store.IsMounted (kSlot, kDrive),
                          L"the eject finishes once it has an answer");
@@ -666,7 +667,7 @@ public:
 
         Assert::AreEqual ((size_t) 1, rig.questions.size());
 
-        rig.store.GetChangeActions().ResolvePendingChange (kSlot, kDrive, ChangeAction::Discard, "");
+        OpenQuestionAnswer::Give (rig.store, kSlot, kDrive, ChangeAction::Discard, "");
 
         Assert::IsFalse (rig.store.IsMounted (kSlot, kDrive),
                          L"the drive empties");
@@ -754,6 +755,50 @@ public:
         rig.store.GetFlusher().FlushAllForClose (true, disks);
         Assert::AreEqual ((size_t) 1, disks.size());
     }
+
+
+
+    //  Casso's report at exit has the reason in it.
+    static void CheckCloseReason (ImageMoveReason reason)
+    {
+        SharedImageRig                  rig;
+        std::vector<UnsavedDiskReport>  disks;
+
+
+
+        MountWithWrites (rig);
+        rig.refuseOriginal = reason == ImageMoveReason::NotWritten;
+
+        if (reason == ImageMoveReason::FileChanged)
+        {
+            rig.WriteImage (kImagePath, 0x22);
+        }
+
+        if (reason == ImageMoveReason::FileNotOpened)
+        {
+            rig.files.erase      (kImagePath);
+            rig.identities.erase (kImagePath);
+        }
+
+        if (reason == ImageMoveReason::FileNewer)
+        {
+            rig.store.GetImage (kSlot, kDrive)->SetSourceOutdated();
+            rig.store.GetFlusher().NoteBehindLive();
+        }
+
+        rig.store.GetFlusher().FlushAllForClose (true, disks);
+
+        Assert::AreEqual ((size_t) 1, disks.size());
+        Assert::IsTrue   (disks[0].IsSaved());
+        Assert::AreEqual ((int) reason, (int) disks[0].reason);
+    }
+
+
+
+    TEST_METHOD (ACloseReportsADiskWhoseFileCannotBeWritten) { CheckCloseReason (ImageMoveReason::NotWritten);    }
+    TEST_METHOD (ACloseReportsADiskWhoseFileChanged)         { CheckCloseReason (ImageMoveReason::FileChanged);   }
+    TEST_METHOD (ACloseReportsADiskWhoseFileIsGone)          { CheckCloseReason (ImageMoveReason::FileNotOpened); }
+    TEST_METHOD (ACloseReportsADiskWithANewerFile)           { CheckCloseReason (ImageMoveReason::FileNewer);     }
 
 
 
@@ -1157,7 +1202,7 @@ public:
 
         //  Answering it now does what it said, and does not make a second copy
         //  of the same disk.
-        rig.store.GetChangeActions().ResolvePendingChange (kSlot, kDrive, ChangeAction::KeepHeld);
+        OpenQuestionAnswer::Give (rig.store, kSlot, kDrive, ChangeAction::KeepHeld);
 
         Assert::AreEqual ((size_t) 1, rig.PreservedPaths().size(),
                           L"still one copy, not two");

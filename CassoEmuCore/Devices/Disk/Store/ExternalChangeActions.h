@@ -2,15 +2,20 @@
 
 #include "Pch.h"
 
-#include "Devices/Disk/ChangePrompt.h"
+#include "Devices/Disk/BayQuestion.h"
 #include "Devices/Disk/ExternalChangePolicy.h"
 #include "Devices/Disk/Store/DiskStoreInterfaces.h"
 
 class  BayFileAccess;
+class  BayQuestionPoster;
 class  DiskBayTable;
 class  DiskFlusher;
+class  WriteEndQueue;
+struct BaySituation;
 struct DiskBay;
 struct DiskStoreHooks;
+
+enum class BayStep;
 
 
 
@@ -20,9 +25,8 @@ struct DiskStoreHooks;
 //
 //  ExternalChangeActions
 //
-//  Applies a ChangeAction to a bay whose file changed outside Casso. The
-//  action comes from ExternalChangePolicy or from the user's answer to a
-//  prompt.
+//  Applies a ChangeAction to a bay whose file changed outside Casso. BayPolicy
+//  picks the action, or the user does in answer to a prompt.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -33,27 +37,29 @@ public:
                            const DiskStoreHooks & hooks,
                            const BayFileAccess  & files,
                            DiskFlusher          & flusher,
+                           BayQuestionPoster    & questions,
                            IBayRepoint          & repoint,
                            IBayLifecycle        & lifecycle,
-                           IDriveBlock          & driveBlock) :
+                           IDriveBlock          & driveBlock,
+                           WriteEndQueue        & writeEnds) :
         m_bays       (bays),
         m_hooks      (hooks),
         m_files      (files),
         m_flusher    (flusher),
+        m_questions  (questions),
         m_repoint    (repoint),
         m_lifecycle  (lifecycle),
-        m_driveBlock (driveBlock)
+        m_driveBlock (driveBlock),
+        m_writeEnds  (writeEnds)
     {
     }
 
-    //  Applies the user's answer to a prompt, on the thread with the store's
-    //  token. `savePath` applies only to an answer of PreserveCopy.
-    //  `questionPath` is the question's file: an answer is dropped when the
-    //  bay is on another file by then, since that disk's question is a
-    //  different one. Empty applies the answer to the bay's question.
-    void  ResolvePendingChange (int slot, int drive, ChangeAction chosen,
-                                const string & savePath     = string(),
-                                const string & questionPath = string());
+    //  Applies the user's answer to a question, on the thread with the store's
+    //  token. `questionId` is the question's id: the answer is dropped when
+    //  that question isn't the one the bay has open. `savePath` applies only to
+    //  an answer of PreserveCopy.
+    void  ResolvePendingChange (int slot, int drive, uint64_t questionId, ChangeAction chosen,
+                                const string & savePath = string());
 
     //  `author` is passed in, because by this point the bay's pending record
     //  can be for a later write.
@@ -94,15 +100,17 @@ private:
         ImageIdentity  current;
     };
 
-    //  ResolvePendingChange's answers: to a conflict whose copy could not be
-    //  written, and to a question about a file that is gone; and their steps
-    //  after the file work: the read an answer is about, the conflict answer
-    //  after its copy, and the lost file's copy.
-    void  ResolveConflictAnswer (int slot, int drive, Entry & entry, ChangeAction chosen, const string & savePath);
-    void  ResolveLostFileAnswer (int slot, int drive, Entry & entry, ChangeAction chosen, const string & savePath);
+    //  BayPolicy's situation for an answer to `question` about the bay.
+    static BaySituation  MakeAnswer (const Entry & entry, const BayQuestion & question, ChangeAction chosen);
+
+    //  An answer about where to save a disk: its copy, and the end of the
+    //  answer.
+    void  SaveForAnswer         (Entry & entry, const BayQuestion & question, const string & savePath);
+    void  FinishSaveAnswer      (Entry & entry, const BayQuestion & question, BayStep step, HRESULT hr, const string & written);
+
+    //  An answer about which version to use: a read of the file, and its
+    //  completion below.
     void  ReadForAnswer         (Entry & entry, ChangeAction chosen);
-    void  FinishConflictAnswer  (int slot, int drive, Entry & entry, bool finishEject, HRESULT hr, const string & written);
-    void  SaveLostFileCopy      (int slot, int drive, Entry & entry, ChangeAction asked, const string & savePath);
 
     //  Whether an answer replaces the disk in the drive with the changed file.
     static bool  IsInsert       (ChangeAction chosen);
@@ -116,18 +124,24 @@ private:
 
     //  CarryOutChangeAction's steps: for KeepHeld, writing the copy and moving
     //  the bay onto it in the completion, and the reports after any action.
+    void  KeepWhenIdle          (int slot, int drive, uint64_t imageId, const ActionResult & result);
     void  StartKeep             (int slot, int drive, uint64_t imageId, const ActionResult & result);
-    void  WriteKeptCopy         (int slot, int drive, Entry & entry, const string & path, const ActionResult & result);
+    void  WriteKeptCopy         (int slot, int drive, uint64_t imageId, const string & path, const ActionResult & result);
     void  FinishKeep            (int slot, int drive, uint64_t imageId, ActionResult result, HRESULT hr,
                                  const string & path, const ImageIdentity & identity);
-    void  PutQuestion           (Entry & entry, const ChangePrompt & prompt);
+    void  AskAboutLostFile      (Entry & entry, ChangeAction loss, bool isCopyCurrent);
     void  FinishAction          (int slot, int drive, Entry & entry, ActionResult result);
+
+    //  The question an action that is over leads to, if any.
+    static BayStep  DecideAfterAction (const ActionResult & result);
 
     DiskBayTable          & m_bays;
     const DiskStoreHooks  & m_hooks;
     const BayFileAccess   & m_files;
     DiskFlusher           & m_flusher;
+    BayQuestionPoster     & m_questions;
     IBayRepoint           & m_repoint;
     IBayLifecycle         & m_lifecycle;
     IDriveBlock           & m_driveBlock;
+    WriteEndQueue         & m_writeEnds;
 };

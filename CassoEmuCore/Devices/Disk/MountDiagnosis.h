@@ -136,6 +136,10 @@ public:
     bool          isSameFile    = false;
     bool          wasReported   = false;
 
+    //  For UnsavedWrites, whether the decline is in an infobar with the
+    //  answers to it.
+    bool          isInInfobar   = false;
+
     //  For UnsavedWrites, whether the disk that stays in the drive is only in
     //  memory.
     MemoryOnly    keptMemory    = MemoryOnly::No;
@@ -149,8 +153,8 @@ public:
 
     bool    HasFailure      () const { return failure != MountFailure::None; }
 
-    //  Whether the decline is reported: false only for a same-file decline whose
-    //  save failure this mount has already reported.
+    //  Whether the decline is reported: false for a same-file decline whose
+    //  save failure this mount has already reported, and for one in an infobar.
     bool    ShouldReport    () const;
 
     //  The reason as a clause about the file, ready to follow its name, or,

@@ -2,6 +2,7 @@
 #include "../EhmTestHelper.h"
 #include "Core/MemoryBus.h"
 #include "Machines/Apple2/Common/Disk2Controller.h"
+#include "Machines/Apple2/Common/NibbleFormat.h"
 #include "HResultAssert.h"
 
 // Disk2Controller carries two DiskImage instances; per-test heap allocation
@@ -233,6 +234,52 @@ public:
             L"$C0E8 must disable the motor after the spindown timer expires");
     }
 
+    //  The disks are saved as the motor stops. A write at track 2.5 that ends
+    //  there has erased the tracks beside it by then.
+    TEST_METHOD (MotorStopDuringAHalfTrackWriteErasesTheTracksBesideBeforeTheSave)
+    {
+        constexpr int      kHalfSteps   = 5;
+        constexpr int      kTracks[]    = { 2, 3 };
+        constexpr uint32_t kWriteCycles = 256;
+        constexpr uint32_t kPastSpin    = 2'000'000;
+
+        unique_ptr<Disk2Controller>  disk  = make_unique<Disk2Controller> (6);
+        DiskImage                  * image = disk->GetDrive (0).GetDisk();
+        int                          saves = 0;
+        int                          ones  = 0;
+
+        for (int track : kTracks)
+        {
+            image->ResizeTrack (track, s_kSyntheticTrackBytes * s_kBitsPerNibble);
+            std::ranges::fill  (image->GetTrackBitsForWrite (track), static_cast<Byte> (0xFF));
+        }
+
+        image->SetLoadedForTest (true, false);
+
+        disk->GetSignals().SetMotorOffFlushCallback ([&]
+        {
+            saves++;
+
+            for (int track : kTracks)
+            {
+                for (Byte value : image->GetTrackBits (track))
+                {
+                    ones += std::popcount (value);
+                }
+            }
+        });
+
+        disk->Read (s_kMotorOn);
+        StepOutward (*disk, kHalfSteps);
+        disk->Read (s_kQ7On);
+        disk->Tick (kWriteCycles);
+        disk->Read (s_kMotorOff);
+        disk->Tick (kPastSpin);
+
+        Assert::AreEqual (1, saves, L"the disks are saved once");
+        Assert::AreEqual (2 * (512 - 64), ones, L"the 1 cells on tracks 2 and 3 at the save, less the 64 cells written");
+    }
+
     //  The IWM status register's enable bit is set through the spin-down
     //  after $C0E8, and a mode written in it goes to the write buffer: the
     //  mode register takes a write only with the drive not enabled. The //c
@@ -334,6 +381,50 @@ public:
         }
 
         Assert::IsTrue (cleared > 0, L"the zeros written reached the disk");
+    }
+
+
+    //  Between the switch to write mode and the switch back, on a Disk II card
+    //  and on an IWM, and only for the selected drive.
+    TEST_METHOD (IsWritingFollowsTheWriteModeOfTheSelectedDrive)
+    {
+        for (bool isIwm : { false, true })
+        {
+            unique_ptr<Disk2Controller>  disk = make_unique<Disk2Controller> (6);
+
+
+
+            disk->SetIwmMode (isIwm);
+
+            for (int drive = 0; drive < Disk2Controller::kDriveCount; drive++)
+            {
+                disk->GetDrive (drive).GetDisk()->LoadFromBytes (DiskFormat::Dsk, vector<Byte> (NibbleFormat::kImageByteSize, 0), "a.dsk");
+            }
+
+            disk->Read (s_kDrive2);
+            disk->Read (s_kMotorOn);
+            disk->Tick (Disk2CardSequencer::kMotorSpinupCycles);
+
+            Assert::IsFalse (disk->IsWriting (1), L"a read");
+
+            disk->Read  (s_kQ6On);
+            disk->Write (s_kQ7On, 0xFF);
+
+            Assert::IsTrue  (disk->IsWriting (1), L"before the first cell");
+            Assert::IsFalse (disk->IsWriting (0), L"the other drive");
+
+            disk->Tick (Disk2NibbleEngine::kCyclesPerBit * s_kBitsPerNibble);
+            Assert::IsTrue (disk->IsWriting (1), L"in the cells");
+
+            disk->Read (s_kQ7Off);
+            disk->Tick (Disk2NibbleEngine::kCyclesPerBit * s_kBitsPerNibble);
+            Assert::IsFalse (disk->IsWriting (1), L"after the write");
+
+            disk->GetDrive (1).GetDisk()->SetUserWriteProtected (true);
+            disk->Write (s_kQ7On, 0xFF);
+
+            Assert::IsFalse (disk->IsWriting (1), L"a write-protected disk");
+        }
     }
 
 

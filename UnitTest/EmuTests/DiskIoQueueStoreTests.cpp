@@ -461,7 +461,8 @@ public:
     //  The user write-protects a WOZ, and the guest writes before the flag's
     //  patch has completed. The spin-down save after it compares the file
     //  with the identity after the patch, so the patch does not read as
-    //  another program's change and nothing is moved to a preserved copy.
+    //  another program's change and nothing is moved to a preserved copy. The
+    //  write is saved ahead of the protection, since a protected disk is not.
     TEST_METHOD (ASaveRequestedDuringAWriteProtectPatchFindsTheFileUnchanged)
     {
         static constexpr const char *  kFlagged = "Q:\\casso-no-such-root\\flagged.woz";
@@ -487,6 +488,37 @@ public:
         AssertSucceeded  (patched, L"the flag is patched");
         Assert::AreEqual (string (kFlagged), store->GetSourcePath (kSlot, kDrive), L"the disk is on its file");
         Assert::AreEqual ((size_t) 1, io.files.size(), L"and no copy was written");
+        Assert::IsFalse  (store->GetImage (kSlot, kDrive)->IsDirty(),          L"the write is in the file");
+        Assert::IsTrue   (store->GetImage (kSlot, kDrive)->IsWriteProtected(), L"and then the disk is protected");
+
+        store->SetIoQueue (nullptr);
+    }
+
+
+    //  The same for a drive's protection, with the write during its save.
+    TEST_METHOD (AWriteDuringTheSaveBeforeADriveIsProtectedIsSavedToo)
+    {
+        auto                 store = std::make_unique<DiskImageStore>();
+        DeferredDiskIoQueue  queue;
+        FakeDiskFileIo       io;
+        HRESULT              set   = E_PENDING;
+
+
+
+        UseFileIo (*store, io);
+        io.SeedDurable ("Q:\\casso-no-such-root\\drive.woz", MakeWoz());
+
+        AssertSucceeded (store->Mount (kSlot, kDrive, "Q:\\casso-no-such-root\\drive.woz"));
+        WriteOneBit (*store);
+        store->SetIoQueue (&queue);
+
+        store->SetUserWriteProtect (kSlot, kDrive, true, [&set] (HRESULT hr) { set = hr; });
+        WriteOneBit (*store);
+        queue.RunAll();
+
+        AssertSucceeded (set, L"the drive is protected");
+        Assert::IsFalse (store->GetImage (kSlot, kDrive)->IsDirty(),          L"both writes are in the file");
+        Assert::IsTrue  (store->GetImage (kSlot, kDrive)->IsWriteProtected(), L"and the disk is protected");
 
         store->SetIoQueue (nullptr);
     }

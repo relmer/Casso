@@ -505,6 +505,229 @@ public:
     }
 
 
+    //  A flux track in slot 1 of about kSplitTrackCells cells, short so that a
+    //  test can commit a write hundreds of times.
+    static constexpr size_t  kSplitTrackCells = 2000;
+
+
+    static size_t MakeShortFluxDisk (DiskImage & disk)
+    {
+        vector<Byte>  packed;
+        size_t        bitCount = 0;
+
+        MakeTrackBits (kSplitTrackCells, packed, bitCount);
+        MakeDisk (disk, packed, bitCount, FluxTestImages::BitsToNominalFlux (packed, bitCount));
+        disk.ClearDirty();
+
+        return bitCount;
+    }
+
+
+    //  Cells of the data nibbles, written after `lead` cells are read. The
+    //  image is committed after every `piece` cells, or not until the end when
+    //  `piece` is 0.
+    static void WriteCells (DiskImage & disk, int quarterTrack, size_t lead, size_t count, size_t piece)
+    {
+        constexpr size_t   kBitsPerNibble = 8;
+
+        Disk2NibbleEngine  eng;
+        uint8_t            nibble = 0;
+        size_t             i      = 0;
+
+        StartOn (eng, disk, quarterTrack);
+
+        for (i = 0; i < lead; i++)
+        {
+            (void) eng.StepCell (false, 0);
+        }
+
+        for (i = 0; i < count; i++)
+        {
+            nibble = GetDataNibbles()[(i / kBitsPerNibble) % GetDataNibbles().size()];
+
+            (void) eng.StepCell (true, (uint8_t) ((nibble >> (kBitsPerNibble - 1 - i % kBitsPerNibble)) & 1));
+
+            if (piece > 0 && (i + 1) % piece == 0)
+            {
+                disk.CommitPendingWrite();
+            }
+        }
+
+        eng.SetWriteMode (false);
+    }
+
+
+    static void CheckSameTransitions (const DiskImage & whole, const DiskImage & split, const std::wstring & label)
+    {
+        vector<uint64_t>  expected;
+        vector<uint64_t>  actual;
+        uint64_t          farthest  = 0;
+        size_t            different = 0;
+        size_t            i         = 0;
+
+        whole.GetFluxTrack (1).GetTransitionTicks (expected);
+        split.GetFluxTrack (1).GetTransitionTicks (actual);
+
+        Assert::IsFalse (expected.empty());
+
+        for (i = 0; i < min (expected.size(), actual.size()); i++)
+        {
+            different += (expected[i] != actual[i]) ? 1 : 0;
+            farthest   = max (farthest, max (expected[i], actual[i]) - min (expected[i], actual[i]));
+        }
+
+        Assert::IsTrue (expected == actual, std::format (L"{}: {} transitions in place of {}, {} of them moved, by up to {} ticks", label, actual.size(), expected.size(), different, farthest).c_str());
+    }
+
+
+    static void CheckSplitWrite (size_t lead, size_t count, const vector<size_t> & pieces = { 3, 8, 45, 333 })
+    {
+        for (size_t piece : pieces)
+        {
+            DiskImage  before;
+            DiskImage  whole;
+            DiskImage  split;
+
+            (void) MakeShortFluxDisk (before);
+            (void) MakeShortFluxDisk (whole);
+            (void) MakeShortFluxDisk (split);
+
+            WriteCells (whole, kFluxQt, lead, count, 0);
+            WriteCells (split, kFluxQt, lead, count, piece);
+
+            Assert::IsTrue (whole.GetFluxTrack (1).GetBytes() != before.GetFluxTrack (1).GetBytes(), L"the write must change the track");
+            CheckSameTransitions (whole, split, std::format (L"{} cells after {}, committed every {}", count, lead, piece));
+        }
+    }
+
+
+    //  A save during a write commits the cells written so far, and the rest go
+    //  in at the next commit.
+    TEST_METHOD (AFluxWriteCommittedInPieces_HasTheTransitionsOfAWholeOne)
+    {
+        CheckSplitWrite (0,   600);
+        CheckSplitWrite (100, 600);
+        CheckSplitWrite (333, 7);
+    }
+
+
+    TEST_METHOD (AFluxWriteCommittedInPieces_AcrossTheEndOfTheTurn_HasTheTransitionsOfAWholeOne)
+    {
+        CheckSplitWrite (kSplitTrackCells - 200, 600);
+    }
+
+
+    //  The end of the write goes over its start, as at the end of a format.
+    TEST_METHOD (AFluxWriteLongerThanATurn_ReplacesItsFirstCellsWithItsLast)
+    {
+        CheckSplitWrite (100, kSplitTrackCells + 1000, { 45, 333 });
+    }
+
+
+    //  A write at quarter track 2, between the bit track in slot 0 and the
+    //  flux track in slot 1. Both lose the same stretch however many times the
+    //  image is committed during the write.
+    static void CheckSplitWriteBesideTracks (bool isFluxWritten)
+    {
+        constexpr int     kBetweenQt = 2;
+        constexpr size_t  kLead      = 700;
+        constexpr size_t  kCells     = 5000;
+
+        vector<Byte>  packed;
+        size_t        bitCount = 0;
+
+        MakeTrackBits (kCells, packed, bitCount);
+
+        for (size_t piece : { 8, 45, 333 })
+        {
+            DiskImage  before;
+            DiskImage  disks[2];
+            int        d = 0;
+
+            (void) MakeShortFluxDisk (before);
+
+            for (d = 0; d < 2; d++)
+            {
+                (void) MakeShortFluxDisk (disks[d]);
+                disks[d].SetLoadedForTest (true, false);
+
+                if (isFluxWritten)
+                {
+                    disks[d].EnsureTrackSlots    (3);
+                    disks[d].SetFluxTrack        (2, FluxTestImages::BitsToNominalFlux (packed, bitCount));
+                    disks[d].SetQuarterTrackSlot (kBetweenQt, 2);
+                }
+
+                WriteCells (disks[d], kBetweenQt, kLead, isFluxWritten ? kCells / 2 : kCells, d == 0 ? 0 : piece);
+            }
+
+            Assert::IsTrue (disks[0].GetFluxTrack (1).GetBytes() != before.GetFluxTrack (1).GetBytes(), L"the flux track beside the write must change");
+            Assert::IsTrue (disks[0].GetTrackBits (0) != before.GetTrackBits (0), L"the bit track beside the write must change");
+
+            CheckSameTransitions (disks[0], disks[1], std::format (L"the flux track beside a write committed every {}", piece));
+            Assert::IsTrue (disks[0].GetTrackBits (0) == disks[1].GetTrackBits (0), std::format (L"the bit track beside a write committed every {}", piece).c_str());
+        }
+    }
+
+
+    TEST_METHOD (AHalfTrackBitWriteCommittedInPieces_ErasesTheSameStretchBesideIt)
+    {
+        CheckSplitWriteBesideTracks (false);
+    }
+
+
+    TEST_METHOD (AHalfTrackFluxWriteCommittedInPieces_ErasesTheSameStretchBesideIt)
+    {
+        CheckSplitWriteBesideTracks (true);
+    }
+
+
+    //  The sequencer shifts the nibbles out, and most commits are between two
+    //  clocks of a cell.
+    TEST_METHOD (AFluxWriteCommittedBetweenClocks_HasTheTransitionsOfAWholeOne)
+    {
+        constexpr int       kNibbles    = 40;
+        constexpr uint32_t  kLoadCycles = 4;
+        constexpr uint32_t  kPieces[]   = { 3, 7, 11, 7 };
+
+        DiskImage  disks[2];
+        int        d = 0;
+        int        i = 0;
+
+        for (d = 0; d < 2; d++)
+        {
+            Disk2NibbleEngine  eng;
+
+            (void) MakeShortFluxDisk (disks[d]);
+            StartOn (eng, disks[d], kFluxQt);
+            eng.Tick (1001);
+            eng.SetWriteMode (true);
+
+            for (i = 0; i < kNibbles; i++)
+            {
+                eng.SetShiftLoadMode (true);
+                eng.WriteLatch       (GetDataNibbles()[i % GetDataNibbles().size()]);
+                eng.Tick             (kLoadCycles);
+                eng.SetShiftLoadMode (false);
+
+                for (uint32_t cycles : kPieces)
+                {
+                    eng.Tick (cycles);
+
+                    if (d == 1)
+                    {
+                        disks[d].CommitPendingWrite();
+                    }
+                }
+            }
+
+            eng.SetWriteMode (false);
+        }
+
+        CheckSameTransitions (disks[0], disks[1], L"committed between clocks");
+    }
+
+
     TEST_METHOD (BitTrackStepsKeepTheAngle)
     {
         DiskImage          disk;

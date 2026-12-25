@@ -66,6 +66,9 @@ public:
     void      DropRepliesFor       (const std::function<bool (uint64_t)> & isMine);
     void      SetHeadStateWantedBy (const void * window, bool isWanted);
 
+    //  CPU thread only: the save after an edit.
+    InspectorSaveResult  SaveDrive (int drive) override;
+
     //  CPU thread only: answers the window's requests, and at the end of each
     //  frame publishes each drive's head and counts.
     void      Service       ();
@@ -79,7 +82,6 @@ private:
     const DiskImage       * GetImage         (int drive, InspectorDiskIdentity & outIdentity) override;
     DiskImage             * GetImageForEdit  (int drive) override;
     InspectorDriveMotion    GetMotion        (int drive) override;
-    InspectorSaveResult     SaveDrive        (int drive) override;
     void                    SetMachinePaused (bool isPaused) override;
     vector<std::string>     GetMountedPaths  () override;
 

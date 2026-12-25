@@ -374,6 +374,34 @@ public:
     }
 
 
+    //  A disk behind live is at an earlier point than its file, so a save of
+    //  one bay, such as the disk inspector's, would replace the newest version.
+    TEST_METHOD (AnExplicitSaveBehindLive_FailsAndWritesNothing)
+    {
+        auto     store = std::make_unique<DiskImageStore>();
+        Files    files;
+        HRESULT  hr    = S_OK;
+
+
+
+        PrepareDirtyDisk (*store, files);
+        store->SetFlushHold (true);
+        store->GetFlusher().NoteBehindLive();
+
+        hr = store->GetFlusher().Flush (s_kHoldSlot, s_kHoldDrive);
+
+        Assert::AreEqual<HRESULT> (HRESULT_FROM_WIN32 (ERROR_BUSY), hr);
+        Assert::AreEqual<size_t>  (0, files.writes, L"no save behind live");
+        Assert::IsTrue            (store->HasUnsavedWrites(), L"and the writes are there afterward");
+
+        store->SetFlushHold (false);
+        store->GetFlusher().ReturnToLive();
+
+        AssertSucceeded (store->GetFlusher().Flush (s_kHoldSlot, s_kHoldDrive), L"live");
+        Assert::AreEqual<size_t> (1, files.writes, L"a save at live writes the file");
+    }
+
+
     TEST_METHOD (ReplayingStoreWritesNothingAtAll)
     {
         auto   store = std::make_unique<DiskImageStore>();

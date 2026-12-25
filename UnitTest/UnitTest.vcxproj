@@ -1,4 +1,4 @@
-﻿<?xml version="1.0" encoding="utf-8"?>
+<?xml version="1.0" encoding="utf-8"?>
 <Project DefaultTargets="Build" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
   <ItemGroup Label="ProjectConfigurations">
     <ProjectConfiguration Include="Debug|x64">
@@ -662,6 +662,16 @@
     <ClCompile Include="EmuTests\SharedImageQuestionTests.cpp" />
     <ClCompile Include="EmuTests\SharedImageReloadTests.cpp" />
     <ClCompile Include="EmuTests\SharedImageRig.cpp" />
+    <ClCompile Include="EmuTests\BayPolicyTests.cpp" />
+    <ClCompile Include="EmuTests\BenchHistory.cpp" />
+    <ClCompile Include="EmuTests\DiskLossBench.cpp" />
+    <ClCompile Include="EmuTests\GuestWriteFixtures.cpp" />
+    <ClCompile Include="EmuTests\HalfTrackSaveTests.cpp" />
+    <ClCompile Include="EmuTests\SavedDiskPathsTests.cpp" />
+    <ClCompile Include="EmuTests\RewindTableTests.cpp" />
+    <ClCompile Include="EmuTests\SharedImageTableTests.cpp" />
+    <ClCompile Include="EmuTests\SharedImageThreadTests.cpp" />
+    <ClCompile Include="EmuTests\SharedImageAnswerGridTests.cpp" />
     <ClCompile Include="EmuTests\DiskIoQueueStoreTests.cpp" />
     <ClCompile Include="EmuTests\DiskIoQueueTests.cpp" />
     <ClCompile Include="EmuTests\DiskStoreMountTests.cpp" />
@@ -914,6 +924,11 @@
     <ClCompile Include="CassoExplorer\DragPayloadTests.cpp" />
     <ClInclude Include="EmuTests\OwnerThreadStandIn.h" />
     <ClInclude Include="EmuTests\DeferredDiskIoQueue.h" />
+    <ClInclude Include="EmuTests\BenchHistory.h" />
+    <ClInclude Include="EmuTests\DiskLossBench.h" />
+    <ClInclude Include="EmuTests\NoFileWriteNotes.h" />
+    <ClInclude Include="EmuTests\OpenQuestionAnswer.h" />
+    <ClInclude Include="EmuTests\GuestWriteFixtures.h" />
     <ClInclude Include="EmuTests\DiskStoreTestSupport.h" />
     <ClInclude Include="EmuTests\WozLoaderTestSupport.h" />
     <ClInclude Include="EmuTests\DiskManagerRig.h" />
@@ -1373,6 +1388,7 @@
     <ClCompile Include="EmuTests\InlineWorkQueue.cpp" />
     <ClCompile Include="EmuTests\ThreadAllocationCounter.cpp" />
     <ClCompile Include="EmuTests\MachineHostObserverTests.cpp" />
+    <ClCompile Include="EmuTests\MachineHostTeardownTests.cpp" />
     <ClCompile Include="EmuTests\AppleKeyMappingTests.cpp" />
     <ClCompile Include="EmuTests\ShellKeyRoutingTests.cpp" />
     <ClCompile Include="EmuTests\ShellKeyWiringTests.cpp" />

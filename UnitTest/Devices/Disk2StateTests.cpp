@@ -156,7 +156,7 @@ namespace Disk2State
             m_fluxPulseClock       = kCountBase + seed + 11;
             m_fluxPulseCount       = kCountBase + seed + 12;
             m_burstSlot            = seed % kTrackBase;
-            m_burstStartTick       = kCountBase + seed + 13;
+            m_burstStart       = kCountBase + seed + 13;
             m_burstBits.assign (seed % kTrackBase + 1, static_cast<uint8_t> (seed & 0x01));
 
             // A write under way, for the trim as it ends.
@@ -180,6 +180,16 @@ namespace Disk2State
         void SetBitPosition (size_t bitPos)
         {
             m_bitPos = bitPos;
+        }
+
+        void SetHeldStart (uint64_t start)
+        {
+            m_burstStart = start;
+        }
+
+        uint64_t GetHeldStart() const
+        {
+            return m_burstStart;
         }
 
         void AssertSameState (const StateProbeEngine & other) const
@@ -207,7 +217,7 @@ namespace Disk2State
             Assert::AreEqual (m_fluxPulseClock,       other.m_fluxPulseClock,       L"flux pulse clock");
             Assert::AreEqual (m_fluxPulseCount,       other.m_fluxPulseCount,       L"flux pulse count");
             Assert::AreEqual (m_burstSlot,            other.m_burstSlot,            L"held write slot");
-            Assert::AreEqual (m_burstStartTick,       other.m_burstStartTick,       L"held write start");
+            Assert::AreEqual (m_burstStart,       other.m_burstStart,       L"held write start");
             Assert::IsTrue   (m_burstBits ==          other.m_burstBits,            L"held write cells");
             Assert::AreEqual (m_trimCells,            other.m_trimCells,            L"cells written since the write began");
             Assert::AreEqual (m_trimStart,            other.m_trimStart,            L"angle the write began at");
@@ -944,7 +954,7 @@ namespace Disk2State
 
             MakeFluxTrack (*source, kFluxTrack);
             unspliced = source->GetFluxTrack (kFluxTrack).GetBytes();
-            source->SpliceFluxBulk (kFluxTrack, kSpliceTick, std::vector<uint8_t> (kSpliceBits, 1));
+            source->SpliceFluxBulk (kFluxTrack, kSpliceTick * FluxTrack::kCellDenominator, std::vector<uint8_t> (kSpliceBits, 1));
             Assert::IsFalse (source->GetFluxTrack (kFluxTrack).GetBytes() == unspliced, L"the splice changed the flux");
 
             MakeFluxTrack (*target, kOtherTrack);
@@ -956,6 +966,70 @@ namespace Disk2State
             AssertSameMedia (*source, *target);
             Assert::IsTrue (target->IsTrackDirty (kFluxTrack),  L"the load changed this track to flux");
             Assert::IsTrue (target->IsTrackDirty (kOtherTrack), L"and this one back to bits");
+        }
+
+
+        //  A write over the end of the turn moves the start of the turn into
+        //  the track's bytes. The state has how far.
+        TEST_METHOD (DiskRoundTripsAFluxTracksIndexTick)
+        {
+            constexpr int       kFluxTrack   = 2;
+            constexpr uint64_t  kTicksBefore = 1000;
+            constexpr size_t    kZeroCells   = 48;
+            constexpr size_t    kOnes        = 16;
+            auto                source       = std::make_unique<DiskImage>();
+            auto                target       = std::make_unique<DiskImage>();
+            std::vector<uint8_t>  cells (kZeroCells, 0);
+            uint64_t            start        = 0;
+            HRESULT             hr           = S_OK;
+
+
+
+            LoadTestDisk (*source);
+            LoadTestDisk (*target);
+            MakeFluxTrack (*source, kFluxTrack);
+
+            cells.resize (kZeroCells + kOnes, 1);
+            start = source->GetFluxTrack (kFluxTrack).GetRevolutionTicks() - kTicksBefore;
+            source->SpliceFluxBulk (kFluxTrack, start * FluxTrack::kCellDenominator, cells);
+            Assert::AreNotEqual ((uint64_t) 0, source->GetFluxTrack (kFluxTrack).GetIndexTick(), L"the turn starts inside the first gap");
+
+            hr = LoadFrom (*target, SavePart (*source));
+            Assert::AreEqual (S_OK, hr);
+
+            AssertSameMedia (*source, *target);
+            Assert::AreEqual (source->GetFluxTrack (kFluxTrack).GetIndexTick(), target->GetFluxTrack (kFluxTrack).GetIndexTick());
+        }
+
+
+        TEST_METHOD (EngineLoadsAnEarlierVersionsWriteStart)
+        {
+            constexpr size_t    kVersionOffset = 4;
+            constexpr Byte      kTickVersion   = 6;
+            constexpr uint64_t  kStartTick     = 5000;
+            auto                disk           = std::make_unique<DiskImage>();
+            StateProbeEngine    source;
+            StateProbeEngine    target;
+            std::vector<Byte>   state;
+            HRESULT             hr             = S_OK;
+
+
+
+            LoadTestDisk (*disk);
+            MakeFluxTrack (*disk, 0);
+
+            source.SetDiskImage (disk.get());
+            source.SetMotorOn   (true);
+            WriteCells (source, 1);
+            source.SetHeldStart (kStartTick);
+
+            state                 = SavePart (source);
+            state[kVersionOffset] = kTickVersion;
+
+            target.SetDiskImage (disk.get());
+            hr = LoadFrom (target, state);
+            Assert::AreEqual (S_OK, hr);
+            Assert::AreEqual (kStartTick * FluxTrack::kCellDenominator, target.GetHeldStart(), L"the start in 1/45-tick units");
         }
 
 

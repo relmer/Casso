@@ -123,6 +123,10 @@ public:
 
     void     EjectDisk              (int slot, int drive);
 
+    //  An insert or eject command for a 3.5-inch drive.
+    HRESULT  InsertFloppy35         (int slot, int drive, const std::string & path);
+    HRESULT  EjectFloppy35          (int slot, int drive);
+
     //  After a declined insert or eject, the window closes the door it opened
     //  when the disk is in the drive.
     void     RestoreDoor            (int slot, int drive);
@@ -140,6 +144,7 @@ public:
     //  here as the one event the poll misses. Sound is driven here in all
     //  three cases.
     void     OnBayChange            (int slot, int drive, BayChange change);
+    void     OnBayMoved             (int slot, int drive, const std::string & path);
 
     void     RemountDisks           ();
     void     MountCommandLineDisks  (const std::string & disk1Path,
@@ -218,6 +223,11 @@ private:
     //  The sound source for a drive: the drive's for the main card, and the
     //  card's for a second one. Null without audio.
     Disk2AudioSource *  FindDriveAudio       (int slot, int drive);
+
+    //  Runs the guest to the end of a sector it is writing, ahead of an eject
+    //  or insert. Half a sector can't be saved to a sector format. A paused
+    //  machine doesn't run.
+    void     FinishGuestWrite        ();
 
     //  MountDiskForCommand's report of an insert declined behind live.
     void     DeclineBehindLiveInsert (int slot, int drive, const std::string & path);

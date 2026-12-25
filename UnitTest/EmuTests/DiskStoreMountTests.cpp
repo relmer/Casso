@@ -409,6 +409,9 @@ public:
         diagnosis.wasReported = true;
         Assert::IsTrue (diagnosis.ShouldReport(), L"an insert of another file always");
 
+        diagnosis.isInInfobar = true;
+        Assert::IsFalse (diagnosis.ShouldReport(), L"unless an infobar has it");
+
         diagnosis.failure = MountFailure::WrongSizeForFormat;
         Assert::IsTrue (diagnosis.ShouldReport(), L"and any other decline");
     }

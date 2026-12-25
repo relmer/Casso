@@ -1,13 +1,17 @@
 #include "Pch.h"
 #include "../EhmTestHelper.h"
 #include "Devices/Disk/DiskImage.h"
+#include "Devices/Disk/SectorFieldWriter.h"
 #include "Machines/Apple2/Common/Denibblizer.h"
+#include "Machines/Apple2/Common/Disk2NibbleEngine.h"
 #include "Machines/Apple2/Common/NibbleFormat.h"
 #include "Machines/Apple2/Common/NibbleImageCodec.h"
 #include "Machines/Apple2/Common/Nibblizer.h"
 #include "Machines/Apple2/Common/SectorDecodeReport.h"
 #include "HResultAssert.h"
 
+#include "Machines/Apple2/Common/ThirteenSectorCodec.h"
+#include "GuestWriteFixtures.h"
 
 using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 
@@ -37,6 +41,12 @@ using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 TEST_CLASS (NibbleImageCodecTests)
 {
 public:
+
+    using Fixtures = GuestWriteFixtures;
+
+    static constexpr Fixtures::TrackCodec  kNib = { NibbleImageCodec::Load, NibbleImageCodec::Serialize };
+
+
 
     //  A nibble image whose every byte is a legal nibble.
     //
@@ -96,6 +106,44 @@ public:
         img.ResizeTrack (track, bits);
         memcpy (img.GetTrackBitsForWrite (track).data(), turned.data(), turned.size());
         img.SetTrackBitCount (track, bits);
+    }
+
+
+
+    //  A 13-sector .nib file. Every track begins with the gap before its first
+    //  address field, so sync at the end of the block makes that gap longer.
+    static vector<Byte>  MakeThirteenSectorNib (const vector<Byte> & sectors)
+    {
+        DiskImage     built;
+        vector<Byte>  nibbles;
+        vector<Byte>  file;
+        int           track = 0;
+
+        AssertSucceeded (ThirteenSectorCodec::Nibblize (sectors, NibbleFormat::kDefaultVolume, built));
+
+        for (track = 0; track < NibbleImageCodec::kTrackCount; track++)
+        {
+            AssertSucceeded (NibbleImageCodec::DeriveTrack (built, track, nibbles));
+            Assert::IsTrue (nibbles.size() < NibbleImageCodec::kNibTrackSize);
+
+            nibbles.resize (NibbleImageCodec::kNibTrackSize, NibbleImageCodec::kSyncNibble);
+            file.insert (file.end(), nibbles.begin(), nibbles.end());
+        }
+
+        return file;
+    }
+
+
+
+    static vector<Byte>  MakeSixteenSectorNib (const vector<Byte> & sectors, size_t trackSize = NibbleImageCodec::kNibTrackSize)
+    {
+        DiskImage     built;
+        vector<Byte>  file;
+
+        AssertSucceeded (Nibblizer::NibblizeDsk (sectors, built));
+        AssertSucceeded (NibbleImageCodec::Build (built, trackSize, file));
+
+        return file;
     }
 
 
@@ -639,7 +687,7 @@ public:
             next    = i % trackSize;
             isField = block[next]                   == 0xD5 &&
                       block[(next + 1) % trackSize] == 0xAA &&
-                      (block[(next + 2) % trackSize] == 0x96 || block[(next + 2) % trackSize] == 0xAD);
+                      (block[(next + 2) % trackSize] == 0x96 || block[(next + 2) % trackSize] == 0xB5 || block[(next + 2) % trackSize] == 0xAD);
 
             isSync[at] = block[at] == 0xFF && (isField || isSync[next] != 0);
         }
@@ -731,7 +779,7 @@ public:
         //  Sync before data, sync before a prologue this format does not use,
         //  sync before two bytes of a prologue, and a prologue with no sync.
         PutBytes (raw, kTrackSize, 0,  50, { 0xFF, 0xFF, 0xFF, 0x96 });
-        PutBytes (raw, kTrackSize, 0, 100, { 0xFF, 0xFF, 0xD5, 0xAA, 0xB5 });
+        PutBytes (raw, kTrackSize, 0, 100, { 0xFF, 0xFF, 0xD5, 0xAA, 0xB6 });
         PutBytes (raw, kTrackSize, 0, 150, { 0xFF, 0xFF, 0xD5, 0xAA, 0xFF });
         PutBytes (raw, kTrackSize, 0, 200, { 0x97, 0xD5, 0xAA, 0x96 });
 
@@ -849,5 +897,360 @@ public:
         //  The second load goes over the tracks of the first.
         AssertSucceeded (NibbleImageCodec::Load (vector<Byte> (NibbleImageCodec::kNibImageSize, 0xFF), img));
         AssertLoadMatchesReference (nibFile, NibbleImageCodec::kNibTrackSize, img);
+    }
+
+
+
+    TEST_METHOD (Build_EverySectorOfAThirteenSectorDiskReadsBack)
+    {
+        DiskImage     written;
+        DiskImage     reloaded;
+        vector<Byte>  sectors = Fixtures::MakeThirteenSectorBytes();
+        vector<Byte>  nibFile;
+
+        AssertSucceeded (ThirteenSectorCodec::Nibblize (sectors, NibbleFormat::kDefaultVolume, written));
+        AssertSucceeded (NibbleImageCodec::Build (written, NibbleImageCodec::kNibTrackSize, nibFile));
+        Assert::AreEqual (NibbleImageCodec::kNibImageSize, nibFile.size());
+
+        AssertSucceeded (NibbleImageCodec::Load (nibFile, reloaded));
+
+        Fixtures::AssertThirteenSectorDiskReads (reloaded, sectors);
+    }
+
+
+
+    TEST_METHOD (Serialize_ThirteenSectorTrackSurvivesRepeatedGuestWrites)
+    {
+        //  Each cycle is one mount: a guest rewrites all but two sectors of a
+        //  track, the disk is saved, and the saved file is loaded again. A save
+        //  adds sync bytes when the track has too few nibbles for its block. In
+        //  the gap between an address field and its data field, they would
+        //  accumulate in the two sectors the guest never writes, until those
+        //  data fields were too far from their address fields.
+        static constexpr int     kCycles      = 8;
+        static constexpr int     kTrack       = 17;
+        static constexpr int     kFirstSector = 2;
+        static constexpr size_t  kTrackBase   = kTrack * ThirteenSectorCodec::kSectorsPerTrack * ThirteenSectorCodec::kSectorByteSize;
+
+        DiskImage     built;
+        vector<Byte>  sectors = Fixtures::MakeThirteenSectorBytes();
+        vector<Byte>  source  = MakeThirteenSectorNib (sectors);
+        vector<Byte>  saved;
+        int           cycle   = 0;
+        int           sector  = 0;
+        size_t        base    = 0;
+        size_t        i       = 0;
+
+        for (cycle = 0; cycle < kCycles; cycle++)
+        {
+            DiskImage             mounted;
+            vector<LocatedField>  fields;
+
+            AssertSucceeded (NibbleImageCodec::Load (source, mounted));
+
+            fields = Fixtures::LocateFields (mounted, kTrack);
+
+            for (sector = kFirstSector; sector < ThirteenSectorCodec::kSectorsPerTrack; sector++)
+            {
+                base = kTrackBase + (size_t) sector * ThirteenSectorCodec::kSectorByteSize;
+
+                for (i = 0; i < ThirteenSectorCodec::kSectorByteSize; i++)
+                {
+                    sectors[base + i] = static_cast<Byte> (i * 3 + sector + cycle);
+                }
+
+                Fixtures::WriteGuestSector (mounted, kTrack, fields, Fixtures::kDos32Write, (Byte) sector,
+                                            std::span<const Byte> (sectors.data() + base, ThirteenSectorCodec::kSectorByteSize));
+            }
+
+            AssertSucceeded (NibbleImageCodec::Serialize (mounted, source, saved));
+            source = saved;
+        }
+
+        AssertSucceeded (NibbleImageCodec::Load (source, built));
+
+        Fixtures::AssertThirteenSectorDiskReads (built, sectors);
+    }
+
+
+
+    TEST_METHOD (Serialize_ThirteenSectorRewriteOnEveryMountReadsBack)
+    {
+        static constexpr int     kTrack  = 17;
+        static constexpr int     kSector = 4;
+        static constexpr size_t  kBase   = (kTrack * ThirteenSectorCodec::kSectorsPerTrack + kSector) * ThirteenSectorCodec::kSectorByteSize;
+
+        DiskImage     reloaded;
+        vector<Byte>  sectors = Fixtures::MakeThirteenSectorBytes();
+        vector<Byte>  file    = MakeThirteenSectorNib (sectors);
+
+        Fixtures::RewriteSectorOnEveryMount (kNib, file, std::span<Byte> (sectors.data() + kBase, ThirteenSectorCodec::kSectorByteSize), kTrack, Fixtures::kDos32Write, (Byte) kSector, Fixtures::kRewriteCycles);
+
+        AssertSucceeded (NibbleImageCodec::Load (file, reloaded));
+
+        Fixtures::AssertThirteenSectorDiskReads (reloaded, sectors);
+    }
+
+
+
+    TEST_METHOD (Serialize_SixteenSectorRewriteOnEveryMountReadsBack)
+    {
+        //  Sector 0 is the same sector in the drive's order and in the file's.
+        static constexpr int     kTrack = 17;
+        static constexpr size_t  kBase  = kTrack * NibbleFormat::kSectorsPerTrack * NibbleFormat::kSectorByteSize;
+
+        DiskImage     reloaded;
+        vector<Byte>  sectors = Fixtures::MakeSixteenSectorBytes();
+        vector<Byte>  file    = MakeSixteenSectorNib (sectors);
+
+        Fixtures::RewriteSectorOnEveryMount (kNib, file, std::span<Byte> (sectors.data() + kBase, NibbleFormat::kSectorByteSize), kTrack, Fixtures::kDos33Write, 0, Fixtures::kRewriteCycles);
+
+        AssertSucceeded (NibbleImageCodec::Load (file, reloaded));
+
+        Fixtures::AssertSixteenSectorDiskReads (reloaded, sectors);
+    }
+
+
+
+    TEST_METHOD (Serialize_RewrittenFieldAcrossTheStartOfTheBlockReadsBack)
+    {
+        //  The block starts partway into the data field the guest rewrites, so
+        //  the field's last nibbles start off a byte boundary at the first cell
+        //  of the track.
+        static constexpr int     kTrack      = 17;
+        static constexpr int     kCycles     = 3;
+        static constexpr size_t  kIntoField  = 100;
+        static constexpr size_t  kTrackStart = kTrack * NibbleImageCodec::kNibTrackSize;
+        static constexpr size_t  kBase       = kTrack * NibbleFormat::kSectorsPerTrack * NibbleFormat::kSectorByteSize;
+
+        DiskImage             built;
+        DiskImage             reloaded;
+        vector<Byte>          sectors   = Fixtures::MakeSixteenSectorBytes();
+        vector<Byte>          file      = MakeSixteenSectorNib (sectors);
+        vector<LocatedField>  fields;
+        size_t                fieldByte = 0;
+
+        AssertSucceeded (NibbleImageCodec::Load (file, built));
+
+        fields    = Fixtures::LocateFields (built, kTrack);
+        fieldByte = fields[Fixtures::FindAddress (fields, DiskFieldKind::Sixteen, 0).pairedField].startCell / NibbleImageCodec::kBitsPerNibble;
+
+        std::rotate (file.begin() + kTrackStart,
+                     file.begin() + kTrackStart + fieldByte + kIntoField,
+                     file.begin() + kTrackStart + NibbleImageCodec::kNibTrackSize);
+
+        Fixtures::RewriteSectorOnEveryMount (kNib, file, std::span<Byte> (sectors.data() + kBase, NibbleFormat::kSectorByteSize), kTrack, Fixtures::kDos33Write, 0, kCycles);
+
+        AssertSucceeded (NibbleImageCodec::Load (file, reloaded));
+
+        Fixtures::AssertSixteenSectorDiskReads (reloaded, sectors);
+    }
+
+
+
+    TEST_METHOD (Serialize_InspectorEditAfterASavedGuestWriteWritesWholeNibbles)
+    {
+        //  After a guest write the track has 9-cell sync in it, and a save clears
+        //  the dirty flags. An inspector edit of the same track in the same mount
+        //  is then the only change since the save.
+        static constexpr int     kTrack        = 17;
+        static constexpr int     kGuestSector  = 4;
+        static constexpr int     kEditedSector = 9;
+        static constexpr Byte    kGuestFill    = 0x3C;
+        static constexpr Byte    kEditFill     = 0xA5;
+        static constexpr size_t  kTrackBase    = kTrack * ThirteenSectorCodec::kSectorsPerTrack * ThirteenSectorCodec::kSectorByteSize;
+        static constexpr size_t  kGuestBase    = kTrackBase + kGuestSector  * ThirteenSectorCodec::kSectorByteSize;
+        static constexpr size_t  kEditedBase   = kTrackBase + kEditedSector * ThirteenSectorCodec::kSectorByteSize;
+
+        DiskImage                 mounted;
+        DiskImage                 reloaded;
+        vector<Byte>              sectors    = Fixtures::MakeThirteenSectorBytes();
+        vector<Byte>              source     = MakeThirteenSectorNib (sectors);
+        vector<Byte>              saved;
+        vector<SectorWriteError>  errors;
+        SectorWrite               edit;
+        size_t                    trackStart = kTrack * NibbleImageCodec::kNibTrackSize;
+        size_t                    i          = 0;
+
+        mounted.LoadFromBytes (DiskFormat::Nib, source, "disk.nib");
+        Assert::IsTrue (mounted.IsLoaded());
+
+        std::fill_n (sectors.begin() + kGuestBase, ThirteenSectorCodec::kSectorByteSize, kGuestFill);
+        Fixtures::WriteGuestSector (mounted, kTrack, Fixtures::LocateFields (mounted, kTrack), Fixtures::kDos32Write, (Byte) kGuestSector,
+                                    std::span<const Byte> (sectors.data() + kGuestBase, ThirteenSectorCodec::kSectorByteSize));
+
+        AssertSucceeded (mounted.Serialize (saved));
+        mounted.MarkSaved (saved);
+
+        std::fill_n (sectors.begin() + kEditedBase, ThirteenSectorCodec::kSectorByteSize, kEditFill);
+        edit.track  = kTrack;
+        edit.sector = (Byte) kEditedSector;
+        edit.bytes.fill (kEditFill);
+
+        AssertSucceeded (SectorFieldWriter::Write (mounted, std::span (&edit, 1), SectorWritePolicy::Strict, errors));
+        AssertSucceeded (mounted.Serialize (saved));
+
+        //  Every nibble has its high bit set, and a .nib byte is one nibble.
+        for (i = 0; i < NibbleImageCodec::kNibTrackSize; i++)
+        {
+            Assert::IsTrue ((saved[trackStart + i] & 0x80) != 0,
+                std::format (L"byte {} of the track is ${:02X}, which is not a nibble", i, saved[trackStart + i]).c_str());
+        }
+
+        AssertSucceeded (NibbleImageCodec::Load (saved, reloaded));
+
+        Fixtures::AssertThirteenSectorDiskReads (reloaded, sectors);
+    }
+
+
+    TEST_METHOD (GuestWrite_SixteenSectorTrackReadsOnFromTheWrite)
+    {
+        Fixtures::CheckNextSectorAfterGuestWrite (kNib, MakeSixteenSectorNib (Fixtures::MakeSixteenSectorBytes()), Fixtures::kDos33Write, NibbleFormat::kSectorsPerTrack, false);
+    }
+
+
+
+    TEST_METHOD (GuestWrite_ThirteenSectorTrackReadsOnFromTheWrite)
+    {
+        Fixtures::CheckNextSectorAfterGuestWrite (kNib, MakeThirteenSectorNib (Fixtures::MakeThirteenSectorBytes()), Fixtures::kDos32Write, ThirteenSectorCodec::kSectorsPerTrack, false);
+    }
+
+
+
+    TEST_METHOD (GuestWrite_SixteenSectorTrackReadsAfterEveryWriteInOneMount)
+    {
+        Fixtures::CheckNextSectorAfterGuestWrite (kNib, MakeSixteenSectorNib (Fixtures::MakeSixteenSectorBytes()), Fixtures::kDos33Write, NibbleFormat::kSectorsPerTrack, true);
+    }
+
+
+
+    TEST_METHOD (GuestWrite_ThirteenSectorTrackReadsAfterEveryWriteInOneMount)
+    {
+        Fixtures::CheckNextSectorAfterGuestWrite (kNib, MakeThirteenSectorNib (Fixtures::MakeThirteenSectorBytes()), Fixtures::kDos32Write, ThirteenSectorCodec::kSectorsPerTrack, true);
+    }
+
+
+
+    TEST_METHOD (GuestWrite_Nb2TrackReadsAfterEveryWriteInOneMount)
+    {
+        vector<Byte>  file = MakeSixteenSectorNib (Fixtures::MakeSixteenSectorBytes(), NibbleImageCodec::kNb2TrackSize);
+
+        Assert::AreEqual (NibbleImageCodec::kNb2ImageSize, file.size());
+
+        Fixtures::CheckNextSectorAfterGuestWrite (kNib, file, Fixtures::kDos33Write, NibbleFormat::kSectorsPerTrack, true);
+    }
+
+
+
+    TEST_METHOD (Serialize_Nb2RewriteOnEveryMountReadsBack)
+    {
+        //  Sector 0 is the same sector in the drive's order and in the file's.
+        static constexpr int     kTrack = 17;
+        static constexpr size_t  kBase  = kTrack * NibbleFormat::kSectorsPerTrack * NibbleFormat::kSectorByteSize;
+
+        DiskImage     reloaded;
+        vector<Byte>  sectors = Fixtures::MakeSixteenSectorBytes();
+        vector<Byte>  file    = MakeSixteenSectorNib (sectors, NibbleImageCodec::kNb2TrackSize);
+
+        Fixtures::RewriteSectorOnEveryMount (kNib, file, std::span<Byte> (sectors.data() + kBase, NibbleFormat::kSectorByteSize), kTrack, Fixtures::kDos33Write, 0, Fixtures::kRewriteCycles);
+
+        Assert::AreEqual (NibbleImageCodec::kNb2ImageSize, file.size(), L"the file has 6,384-byte tracks after a save");
+        AssertSucceeded  (NibbleImageCodec::Load (file, reloaded));
+
+        Fixtures::AssertSixteenSectorDiskReads (reloaded, sectors);
+    }
+
+
+
+    TEST_METHOD (GuestWrite_AtAHalfTrackErasesOnlyWhatItOverlaps)
+    {
+        Fixtures::CheckTracksBesideHalfTrack (kNib, MakeSixteenSectorNib (Fixtures::MakeSixteenSectorBytes()), Fixtures::kDos33Write, NibbleFormat::kSectorsPerTrack);
+    }
+
+
+
+    TEST_METHOD (GuestWrite_AtAHalfTrackOfAThirteenSectorDiskErasesOnlyWhatItOverlaps)
+    {
+        Fixtures::CheckTracksBesideHalfTrack (kNib, MakeThirteenSectorNib (Fixtures::MakeThirteenSectorBytes()), Fixtures::kDos32Write, ThirteenSectorCodec::kSectorsPerTrack);
+    }
+
+
+
+    TEST_METHOD (GuestWrite_AtAHalfTrackOfAnNb2ErasesOnlyWhatItOverlaps)
+    {
+        vector<Byte>  file = MakeSixteenSectorNib (Fixtures::MakeSixteenSectorBytes(), NibbleImageCodec::kNb2TrackSize);
+
+        Assert::AreEqual (NibbleImageCodec::kNb2ImageSize, file.size());
+
+        Fixtures::CheckTracksBesideHalfTrack (kNib, file, Fixtures::kDos33Write, NibbleFormat::kSectorsPerTrack);
+    }
+
+
+
+    TEST_METHOD (GuestWrite_BesideAHalfTrackErasesOnlyWhatItOverlaps)
+    {
+        Fixtures::CheckHalfTrackBesideWholeTrack (kNib, MakeSixteenSectorNib (Fixtures::MakeSixteenSectorBytes()), Fixtures::kDos33Write);
+    }
+
+
+
+    TEST_METHOD (GuestWrite_BesideAHalfTrackOfAnNb2ErasesOnlyWhatItOverlaps)
+    {
+        Fixtures::CheckHalfTrackBesideWholeTrack (kNib, MakeSixteenSectorNib (Fixtures::MakeSixteenSectorBytes(), NibbleImageCodec::kNb2TrackSize), Fixtures::kDos33Write);
+    }
+
+
+
+    TEST_METHOD (GuestWrite_NextSectorReadsHoweverTheWriteEnds)
+    {
+        static constexpr size_t  kStartOffset = 3;
+
+        struct WriteEnd
+        {
+            const wchar_t *  label;
+            void          (* end) (Disk2NibbleEngine & drive);
+        };
+
+        static constexpr WriteEnd  kEnds[] =
+        {
+            { L"write mode off", [] (Disk2NibbleEngine & drive) { drive.SetWriteMode (false); } },
+            { L"motor off",      [] (Disk2NibbleEngine & drive) { drive.SetMotorOn (false); } },
+            { L"head step",      [] (Disk2NibbleEngine & drive) { drive.SetCurrentTrack (0); } },
+            { L"reset",          [] (Disk2NibbleEngine & drive) { drive.Reset(); } },
+            { L"IWM read cell",  [] (Disk2NibbleEngine & drive) { (void) drive.StepCell (false, 0); } },
+        };
+
+        vector<Byte>  file = MakeSixteenSectorNib (Fixtures::MakeSixteenSectorBytes());
+
+        for (const WriteEnd & writeEnd : kEnds)
+        {
+            Disk2NibbleEngine      drive;
+            DiskImage              mounted;
+            vector<LocatedField>   fields;
+            vector<Byte>           sector (NibbleFormat::kSectorByteSize, 0x3C);
+            vector<Byte>           nibbles;
+            vector<Byte>           next;
+            size_t                 start  = 0;
+            size_t                 bitPos = 0;
+
+            AssertSucceeded (NibbleImageCodec::Load (file, mounted));
+
+            fields = Fixtures::LocateFields (mounted, Fixtures::kDriveTrack);
+            next   = Fixtures::GetNextSectorBytes (mounted, Fixtures::kDriveTrack, fields, Fixtures::kDos33Write.kind, Fixtures::kDriveSector);
+            start  = Fixtures::GetWriteStart (mounted, Fixtures::kDriveTrack, fields, Fixtures::kDos33Write.kind, Fixtures::kDriveSector);
+
+            Fixtures::InsertInDrive    (drive, mounted, Fixtures::kDriveTrack);
+            Fixtures::LatchGuestSector (drive, start + kStartOffset, Fixtures::kDos33Write, sector);
+
+            bitPos = drive.GetBitPosition();
+            writeEnd.end (drive);
+
+            while (nibbles.size() < 2 * next.size())
+            {
+                nibbles.push_back (TrackBitReader::ReadNibbleAt (mounted, Fixtures::kDriveTrack, bitPos));
+            }
+
+            Assert::IsTrue (Fixtures::HasSequence (nibbles, next), writeEnd.label);
+        }
     }
 };

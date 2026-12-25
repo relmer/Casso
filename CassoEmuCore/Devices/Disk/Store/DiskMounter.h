@@ -9,10 +9,12 @@
 #include "Devices/Disk/Store/DiskStoreInterfaces.h"
 
 class  BayFileAccess;
+class  BayQuestionPoster;
 class  BayWatchRegistry;
 class  DiskBayTable;
 class  DiskSalvager;
 class  RetainedMedia;
+class  WriteEndQueue;
 struct DiskStoreHooks;
 
 
@@ -45,7 +47,9 @@ public:
                  RetainedMedia        & media,
                  IImageChangeNotes    & notes,
                  IBayLifecycle        & lifecycle,
-                 IBayChangeEvents     & events) :
+                 IBayChangeEvents     & events,
+                 WriteEndQueue        & writeEnds,
+                 BayQuestionPoster    & questions) :
         m_bays      (bays),
         m_hooks     (hooks),
         m_files     (files),
@@ -55,7 +59,9 @@ public:
         m_media     (media),
         m_notes     (notes),
         m_lifecycle (lifecycle),
-        m_events    (events)
+        m_events    (events),
+        m_writeEnds (writeEnds),
+        m_questions (questions)
     {
     }
 
@@ -116,6 +122,7 @@ private:
                                           unique_ptr<DiskImage> & outImage, MountDiagnosis & outDiagnosis);
     void            SaveBeforeReplace    (const shared_ptr<MountJob> & job, std::function<void (HRESULT)> done);
     HRESULT         DecideReplace        (MountJob & job);
+    static bool     IsDiscardedFor       (const Entry & entry, const string & path);
     HRESULT         CheckInNoOtherBay    (MountJob & job);
     void            ReplaceBay           (const shared_ptr<MountJob> & job, std::function<void (HRESULT)> done);
     void            NoteKeptDisk         (MountJob & job, HRESULT hr);
@@ -146,5 +153,7 @@ private:
     RetainedMedia         & m_media;
     IImageChangeNotes     & m_notes;
     IBayLifecycle         & m_lifecycle;
+    WriteEndQueue         & m_writeEnds;
+    BayQuestionPoster     & m_questions;
     IBayChangeEvents      & m_events;
 };

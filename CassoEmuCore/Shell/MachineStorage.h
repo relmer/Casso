@@ -218,8 +218,13 @@ public:
 
     //  A hard disk whose image is in memory, because its file didn't reopen,
     //  saved to a new file at `path`, which the configuration then has.
-    //  Runs on the CPU thread.
-    HRESULT  SaveImageAs (bool isHardDisk, int slot, int drive, const std::string & path, std::wstring & outError);
+    //  Fails behind live, where the disk is older than its file. Runs on the
+    //  CPU thread.
+    HRESULT  SaveImageAs     (bool isHardDisk, int slot, int drive, const std::string & path, std::wstring & outError);
+
+    //  SaveImageAs for a machine that is closing, which can't go live. Behind
+    //  live it fails only for the disk's file.
+    HRESULT  SaveImageAtExit (bool isHardDisk, int slot, int drive, const std::string & path, std::wstring & outError);
 
     //  The Disk II controller for bays (`slot`, 0) and (`slot`, 1): the main
     //  one for slot 6, whichever slot its card is in, and a second card's for

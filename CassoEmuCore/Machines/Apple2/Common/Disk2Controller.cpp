@@ -227,6 +227,31 @@ void Disk2Controller::Tick (uint32_t cpuCycles)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  Disk2Controller::IsWriting
+//
+//  An IWM is in write mode before its first cell gets to the engine.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool Disk2Controller::IsWriting (int drive) const
+{
+    const Disk2Drive  & asked      = GetDrive (drive);
+    bool                isWritable = asked.HasDisk() && !asked.IsWriteProtected();
+    bool                isIwm      = m_iwmMode && m_iwmPort.IsDriveWriting (drive);
+
+
+
+    ASSERT_THREAD_OWNERSHIP (*m_ownership);
+
+    return (isIwm && isWritable) || asked.GetEngine().IsWriting();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  Disk2Controller::MountDisk
 //
 //  Loads a file into the drive's empty disk. The insert goes to the sinks

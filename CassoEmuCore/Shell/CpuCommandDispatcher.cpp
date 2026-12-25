@@ -483,46 +483,38 @@ bool CpuCommandDispatcher::TryGetSlotDisk (
 //
 //  DispatchResolveChange
 //
-//  "<slot> <drive> <action> <question path>|<save path>", chosen on the UI
-//  thread and applied here. The paths take the rest of the line, since
-//  they may contain spaces, and a '|' separates them because a Windows path
-//  cannot contain one.
+//  "<slot> <drive> <action> <question id> <save path>", chosen on the UI
+//  thread and applied here. The path takes the rest of the line, since it may
+//  contain spaces, and it is empty for an answer with no file.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void CpuCommandDispatcher::DispatchResolveChange (const std::string & payload, ICpuDiskCommands & disks)
 {
     std::istringstream  reader (payload);
-    int                 slot   = 0;
-    int                 drive  = 0;
-    int                 action = 0;
-    std::string         paths;
-    size_t              split  = 0;
+    int                 slot       = 0;
+    int                 drive      = 0;
+    int                 action     = 0;
+    uint64_t            questionId = 0;
+    std::string         savePath;
 
 
 
-    reader >> slot >> drive >> action;
+    reader >> slot >> drive >> action >> questionId;
 
     if (reader.fail())
     {
         return;
     }
 
-    std::getline (reader, paths);
+    std::getline (reader, savePath);
 
-    while (!paths.empty() && paths.front() == ' ')
+    while (!savePath.empty() && savePath.front() == ' ')
     {
-        paths.erase (paths.begin());
+        savePath.erase (savePath.begin());
     }
 
-    split = paths.find ('|');
-
-    if (split == std::string::npos)
-    {
-        return;
-    }
-
-    disks.ResolvePendingChange (slot, drive, action, paths.substr (0, split), paths.substr (split + 1));
+    disks.ResolvePendingChange (slot, drive, action, questionId, savePath);
 }
 
 

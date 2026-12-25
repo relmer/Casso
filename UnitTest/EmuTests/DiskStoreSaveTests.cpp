@@ -1,4 +1,5 @@
 #include "Pch.h"
+#include "OpenQuestionAnswer.h"
 #include "DiskStoreTestSupport.h"
 
 using namespace Microsoft::VisualStudio::CppUnitTestFramework;
@@ -26,7 +27,7 @@ public:
     {
         DiskImageStore  store;
         FakeDiskFileIo  io;
-        DiskImageStore  reloaded;
+        auto            reloaded = make_unique<DiskImageStore>();
         string          copyPath = "Q:/casso-no-such-root/image.recovered.woz";
         int             spin     = 0;
 
@@ -50,8 +51,8 @@ public:
         AssertFailed (store.GetFlusher().FlushAll());
 
         Assert::AreEqual (size_t (1), CountRecoveryFiles (io), L"a guest write replaces it");
-        AssertSucceeded (reloaded.MountFromBytes (kSlot, kDrive, copyPath, DiskFormat::Woz, io.files[copyPath]));
-        Assert::AreEqual (Byte (1), reloaded.GetImage (kSlot, kDrive)->ReadBit (10, 0), L"and the copy has the new bit");
+        AssertSucceeded (reloaded->MountFromBytes (kSlot, kDrive, copyPath, DiskFormat::Woz, io.files[copyPath]));
+        Assert::AreEqual (Byte (1), reloaded->GetImage (kSlot, kDrive)->ReadBit (10, 0), L"and the copy has the new bit");
     }
 
 
@@ -202,7 +203,7 @@ public:
 
         Assert::IsTrue (store.IsMounted (kSlot, kDrive), L"the disk waits for the answer");
 
-        store.GetChangeActions().ResolvePendingChange (kSlot, kDrive, ChangeAction::PreserveCopy, kChosenPath);
+        OpenQuestionAnswer::Give (store, kSlot, kDrive, ChangeAction::PreserveCopy, kChosenPath);
 
         Assert::IsTrue  (written == vector<string> { kChosenPath }, L"the changes are saved to the file chosen");
         Assert::IsFalse (store.IsMounted (kSlot, kDrive), L"and the answer finishes the eject");
@@ -226,7 +227,7 @@ public:
 
         Assert::IsTrue (store.IsMounted (kSlot, kDrive), L"the disk waits for the answer");
 
-        store.GetChangeActions().ResolvePendingChange (kSlot, kDrive, ChangeAction::Discard, string());
+        OpenQuestionAnswer::Give (store, kSlot, kDrive, ChangeAction::Discard, string());
 
         Assert::IsFalse  (store.IsMounted (kSlot, kDrive), L"the answer finishes the eject");
         Assert::IsTrue   (written.empty(), L"and nothing is written");
@@ -289,7 +290,7 @@ public:
         Assert::IsTrue   (store.IsMounted (kSlot, kDrive), L"the disk is in the drive");
         Assert::IsTrue   (written.empty(), L"and nothing is written");
         Assert::AreEqual (1, s_flushNotifyCount, L"one notice");
-        Assert::IsTrue   (s_flushNotifyLast.find (L"Casso did not eject the disk in drive 1, because the machine was behind live") == 0,
+        Assert::IsTrue   (s_flushNotifyLast.find (L"Casso did not eject the disk in drive 1, because the Wayback Machine was rewound to the past") == 0,
             L"with the reason");
     }
 
@@ -324,8 +325,8 @@ public:
         DiskImageStore  store;
         FakeDiskFileIo  io;
         AskRecorder     asks;
-        DiskImageStore  reloaded;
-        string          wozPath = "Q:/casso-no-such-root/chosen.woz";
+        auto            reloaded = make_unique<DiskImageStore>();
+        string          wozPath  = "Q:/casso-no-such-root/chosen.woz";
 
 
 
@@ -348,13 +349,13 @@ public:
         Assert::IsTrue   (asks.prompts[0].message.find (L"cannot be stored as a .dsk image") != wstring::npos,
             L"because the disk's format cannot store the changes");
 
-        store.GetChangeActions().ResolvePendingChange (kSlot, kDrive, ChangeAction::PreserveCopy, "Q:/casso-no-such-root/chosen.dsk");
+        OpenQuestionAnswer::Give (store, kSlot, kDrive, ChangeAction::PreserveCopy, "Q:/casso-no-such-root/chosen.dsk");
 
         Assert::IsFalse (store.IsMounted (kSlot, kDrive), L"the answer finishes the eject");
         Assert::IsFalse (io.files.contains ("Q:/casso-no-such-root/chosen.dsk"), L"no .dsk is written");
         Assert::IsTrue  (io.files.contains (wozPath), L"the changes are in a WOZ copy at the chosen name");
-        AssertSucceeded (reloaded.MountFromBytes (kSlot, kDrive, wozPath, DiskFormat::Woz, io.files[wozPath]));
-        Assert::AreEqual (Byte (1), reloaded.GetImage (kSlot, kDrive)->ReadBit (10, 0), L"with the guest's write");
+        AssertSucceeded (reloaded->MountFromBytes (kSlot, kDrive, wozPath, DiskFormat::Woz, io.files[wozPath]));
+        Assert::AreEqual (Byte (1), reloaded->GetImage (kSlot, kDrive)->ReadBit (10, 0), L"with the guest's write");
     }
 
 
@@ -386,7 +387,7 @@ public:
         Assert::AreEqual (size_t (1), asks.prompts.size(), L"one question");
 
         io.failWritesContaining.clear();
-        store.GetChangeActions().ResolvePendingChange (kSlot, kDrive, ChangeAction::PreserveCopy, "Q:/casso-no-such-root/chosen.dsk");
+        OpenQuestionAnswer::Give (store, kSlot, kDrive, ChangeAction::PreserveCopy, "Q:/casso-no-such-root/chosen.dsk");
 
         Assert::IsFalse (store.IsMounted (kSlot, kDrive), L"the answer finishes the eject");
         Assert::IsTrue  (io.files[wozPath] == other, L"the other WOZ is as it was");
@@ -656,7 +657,7 @@ public:
         // that buffer holds zeros exactly where the unreadable track was, so it
         // would discard the very content the refusal existed to protect.
         DiskImageStore  store;
-        DiskImageStore  reloaded;
+        auto            reloaded         = make_unique<DiskImageStore>();
         vector<Byte>    recoveryBytes;
         vector<Byte>    originalTrackBits;
         size_t          originalBitCount = 0;
@@ -684,11 +685,11 @@ public:
 
         Assert::IsTrue (recoveryBytes.size() > 0, L"a recovery image must have been produced");
 
-        AssertSucceeded (reloaded.MountFromBytes (kSlot, kDrive, "C:\\disks\\Session.recovered.woz",
+        AssertSucceeded (reloaded->MountFromBytes (kSlot, kDrive, "C:\\disks\\Session.recovered.woz",
                                                   DiskFormat::Woz, recoveryBytes));
 
         {
-            DiskImage *  after     = reloaded.GetImage (kSlot, kDrive);
+            DiskImage *  after     = reloaded->GetImage (kSlot, kDrive);
             size_t       bit       = 0;
             bool         identical = after->GetTrackBitCount (kTrack) == originalBitCount;
 

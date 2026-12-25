@@ -8,11 +8,18 @@
 #include "Devices/Disk/Store/DiskStoreInterfaces.h"
 
 class  BayFileAccess;
+class  BayQuestionPoster;
+class  ChangeInbox;
 class  DiskBayTable;
 class  DiskFlusher;
 class  IDiskFileIo;
+class  WriteEndQueue;
+struct BaySituation;
 struct DiskBay;
 struct DiskStoreHooks;
+
+enum class BayFile;
+enum class BayStep;
 
 
 
@@ -36,14 +43,20 @@ public:
                            const DiskStoreHooks  & hooks,
                            const BayFileAccess   & files,
                            DiskFlusher           & flusher,
+                           ChangeInbox           & inbox,
+                           BayQuestionPoster     & questions,
                            IChangeActions        & actions,
-                           IDriveBlock           & driveBlock) :
+                           IDriveBlock           & driveBlock,
+                           const WriteEndQueue   & writeEnds) :
         m_bays       (bays),
         m_hooks      (hooks),
         m_files      (files),
         m_flusher    (flusher),
+        m_inbox      (inbox),
+        m_questions  (questions),
         m_actions    (actions),
-        m_driveBlock (driveBlock)
+        m_driveBlock (driveBlock),
+        m_writeEnds  (writeEnds)
     {
     }
 
@@ -84,23 +97,10 @@ private:
         string                 stamp;
         string                 freeName;
 
-        //  Whether the bytes can be this disk, and whether an earlier copy is at
-        //  the conflict copy's path, set on the store's thread.
-        bool                   isUsable          = false;
+        //  Whether an earlier copy is at the conflict copy's path, set on the
+        //  store's thread.
         bool                   hasEarlierCopy    = false;
     };
-
-    //  A change noted from any thread, until the drain moves it into the bays.
-    struct NotedChange
-    {
-        int64_t               atMs              = 0;
-        ExternalChangeIntent  intent            = ExternalChangeIntent::Unstated;
-        bool                  fromCassoExplorer = false;
-    };
-
-    //  Moves the inbox NoteExternalChange fills into the bays, on the owning
-    //  thread.
-    void         DrainChangeInbox             ();
 
     //  One bay's settled change, and its steps: whether the change is due, the
     //  file work, the decision after it, moving the guest's version to a
@@ -114,12 +114,13 @@ private:
     void         PreserveGuestCopyForConflict (DiskBay & entry, const shared_ptr<ReloadJob> & job);
     void         FinishConflictCopy           (ReloadJob & job, HRESULT hr, const string & savePath);
     void         ReportFailedConflictCopy     (DiskBay & entry, HRESULT hr, const string & savePath);
-    void         FinishChangedFile            (DiskBay & entry, const ReloadJob & job, ChangeAction action, bool isPreserved, const string & savePath);
-    void         AskAboutChange               (int slot, int drive, DiskBay & entry, ChangeAction action, const string & freeName);
+    void         FinishChangedFile            (DiskBay & entry, const ReloadJob & job, BayStep step, bool isPreserved, const string & savePath);
+    void         AskAboutChange               (DiskBay & entry, ChangeAction action, const string & freeName);
 
-    //  The policy's action for the file read, with or without unsaved guest
-    //  writes.
-    static ChangeAction  DecideAction         (const ReloadJob & job, bool isGuestDirty);
+    //  BayPolicy's situation for a change to the bay's file, and what the job
+    //  found at `path`.
+    BaySituation    MakeSituation  (const DiskBay & entry) const;
+    static BayFile  GetFile        (const ReloadJob & job, const string & path);
 
     int64_t      GetNowMs                     () const;
 
@@ -127,19 +128,12 @@ private:
     const DiskStoreHooks                 & m_hooks;
     const BayFileAccess                  & m_files;
     DiskFlusher                          & m_flusher;
+    ChangeInbox                          & m_inbox;
+    BayQuestionPoster                    & m_questions;
     IChangeActions                       & m_actions;
     IDriveBlock                          & m_driveBlock;
+    const WriteEndQueue                  & m_writeEnds;
 
     //  Whether a bay's reload job is in flight.
     bool                                   m_isJobPosted[8][2] = {};
-
-    //  Changes noted from any thread, keyed by path, with only the latest per
-    //  path, so the inbox is bounded by the distinct paths noted. The mutex
-    //  guards the inbox alone: NoteExternalChange reads no bay.
-    mutable std::mutex                     m_pendingMutex;
-    std::map<std::string, NotedChange>     m_changeInbox;
-
-    //  The owning thread's side of the swap: the inbox is swapped into it,
-    //  and it is cleared after the drain, so an idle drain allocates nothing.
-    std::map<std::string, NotedChange>     m_drainedChanges;
 };

@@ -42,6 +42,9 @@ public:
     // which is how a keyframe avoids copying an unchanged track.
     bool     IsTrackSharedWith (int track, const DiskTrackSnapshot & other) const;
 
+    // Whether both have the same tracks, wherever their buffers are.
+    bool     HasSameTracks     (const DiskTrackSnapshot & other) const;
+
 private:
     // flux is null for a bit track.
     struct Track

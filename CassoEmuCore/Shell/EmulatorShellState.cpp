@@ -628,7 +628,7 @@ void EmulatorShell::SaveAtExit()
     {
         if (copy.IsSaved())
         {
-            ReportAtExit (ChangePrompt::FormatNewerFile (copy.path, copy.copyPath));
+            ReportAtExit (ShellDisks::FormatMoved (copy));
         }
     }
 
@@ -668,6 +668,7 @@ HRESULT EmulatorShell::SaveBeforeSwitch (bool isRebuild)
     HRESULT                  hrImages     = S_OK;
     HRESULT                  hrLive       = S_OK;
     bool                     isStateSaved = false;
+    bool                     isFinished   = false;
     std::string              unsaved;
     std::optional<uint64_t>  position;
 
@@ -684,6 +685,11 @@ HRESULT EmulatorShell::SaveBeforeSwitch (bool isRebuild)
         hrImages = m_disks->FlushImages (false, unsaved);
         IGNORE_RETURN_VALUE (hr, S_OK);
         IGNORE_RETURN_VALUE (hrImages, S_OK);
+    }
+    else
+    {
+        isFinished = m_machine.FinishDiskWrites();
+        IGNORE_RETURN_VALUE (isFinished, true);
     }
 
     isStateSaved = !isRebuild && SaveAutoState();

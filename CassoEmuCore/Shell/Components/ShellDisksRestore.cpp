@@ -117,7 +117,7 @@ void ShellDisks::ReportImage (const RestoredImage & image)
     }
     else if (image.file == RestoredImageFile::LostInHistory)
     {
-        m_shell.m_chrome->PostNotice (std::format (L"Part of the history couldn't be replayed. Later changes to \"{}\" weren't in a file, so any made after this point are lost.", GetUtf8FileName (image.path)));
+        m_shell.m_chrome->PostNotice (std::format (L"The Wayback Machine couldn't replay part of its history. \"{}\" doesn't have the disk's latest changes, so any made after this point are lost.", GetUtf8FileName (image.path)));
     }
     else if (image.file == RestoredImageFile::NotWritten)
     {
@@ -173,6 +173,34 @@ std::wstring ShellDisks::FormatMoved (const RestoredImage & image)
     }
 
     return std::format (L"Another program modified \"{}\". The disk in the drive was saved as \"{}\", and no changes were made to \"{}\".", file, copy, file);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ShellDisks::FormatMoved
+//
+//  A 5.25-inch disk saved to a new file at exit.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring ShellDisks::FormatMoved (const UnsavedDiskReport & disk)
+{
+    RestoredImage  image;
+
+
+
+    image.path    = disk.path;
+    image.newPath = disk.copyPath;
+    image.file    = disk.reason == ImageMoveReason::FileNewer     ? RestoredImageFile::FileNewer
+                  : disk.reason == ImageMoveReason::NotWritten    ? RestoredImageFile::SavedBeside
+                  : disk.reason == ImageMoveReason::FileNotOpened ? RestoredImageFile::Unavailable
+                                                                  : RestoredImageFile::Changed;
+
+    return FormatMoved (image);
 }
 
 
@@ -251,6 +279,31 @@ void ShellDisks::FlushImagesAtExit (ImageFlush flush, std::vector<MachineStorage
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  ShellDisks::SaveImagesForDeploy
+//
+//  The hard disks and 3.5-inch disks, as at exit. Casso goes on running when the
+//  deploy fails, so its listener is set again.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void ShellDisks::SaveImagesForDeploy()
+{
+    std::vector<MachineStorage::UnsavedImage>  unsaved;
+
+
+
+    FlushImagesAtExit       (ImageFlush::Whole, unsaved);
+    SaveUnsavedImagesAtExit (unsaved);
+
+    m_shell.m_machine.GetStorage().SetImageListener ([this] (const RestoredImage & image) { ReportImage (image); });
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  ShellDisks::ReportUnsavedAtExit
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -303,7 +356,7 @@ void ShellDisks::SaveUnsavedImagesAtExit (const std::vector<MachineStorage::Unsa
             }
 
             path    = TextEncoding::WideToUtf8 (chosen);
-            hr      = m_shell.m_machine.GetStorage().SaveImageAs (image.isHardDisk, image.slot, image.drive, path, error);
+            hr      = m_shell.m_machine.GetStorage().SaveImageAtExit (image.isHardDisk, image.slot, image.drive, path, error);
             isSaved = SUCCEEDED (hr);
 
             if (!isSaved)

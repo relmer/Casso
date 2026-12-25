@@ -246,6 +246,7 @@
     <ClCompile Include="..\UnitTest\CassoExplorer\A2PicoCardTests.cpp" />
     <ClCompile Include="..\UnitTest\EmuTests\GameBootTests.cpp" />
     <ClCompile Include="..\UnitTest\EmuTests\DiskWritePathTests.cpp" />
+    <ClCompile Include="..\UnitTest\EmuTests\GuestWriteFixtures.cpp" />
     <ClCompile Include="..\UnitTest\EmuTests\FiveAndThreeGuestReadTests.cpp" />
     <ClCompile Include="..\UnitTest\EmuTests\GuestFluxTests.cpp" />
     <ClCompile Include="..\UnitTest\EmuTests\GuestInspectorEditTests.cpp" />

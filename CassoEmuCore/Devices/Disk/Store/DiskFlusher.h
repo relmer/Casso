@@ -2,87 +2,28 @@
 
 #include "Pch.h"
 
+#include "Devices/Disk/DiskTrackSnapshot.h"
 #include "Devices/Disk/DurableCommit.h"
 #include "Devices/Disk/ImageIdentity.h"
 #include "Devices/Disk/OnlyInMemoryText.h"
 #include "Devices/Disk/Store/DiskBay.h"
+#include "Devices/Disk/Store/BayPolicy.h"
 #include "Devices/Disk/Store/DiskFileOps.h"
 
 class  BayFileAccess;
+class  BayQuestionPoster;
+class  ChangeInbox;
 class  DiskBayTable;
 class  IBayRepoint;
+class  IFileWriteNotes;
+class  WriteEndQueue;
 struct DiskStoreHooks;
 struct UnsavedDiskReport;
+enum class ImageMoveReason;
 
 
 
 
-
-//  How a flush failure can be put to the user, which differs by what is
-//  still standing when it happens.
-//
-//  THE DISCRIMINATOR IS NOT WHICH FUNCTION FLUSHED. What matters is
-//  whether there is a bay still holding the disk, a pump still running,
-//  and a thread that can raise a file dialog -- and the moments below
-//  have different answers to those.
-enum class FlushMoment
-{
-    //  The machine is running, the bay stays, and a person asked for the
-    //  save of one bay: an explicit flush, a write-protect change. The
-    //  question goes to the shell and is answered later, and nothing is
-    //  lost while it stands.
-    Running,
-
-    //  The machine is running, the bay stays, and nobody asked: every bay
-    //  is saved at a spindown or a soft reset. The question goes the same way
-    //  as at Running.
-    Background,
-
-    //  As Background, for every bay before reverse execution takes the machine
-    //  behind live. There is no question, because an answer behind live would
-    //  discard the newest writes. A failure is a notice, once per mount, and
-    //  the disk's next save at live puts the question.
-    GoingBehindLive,
-
-    //  As Background, for every bay before a machine switch or a state load
-    //  replaces the disks. A disk that is only in memory is saved here too.
-    ReplacingAll,
-
-    //  As ReplacingAll, with the disks in a state that is already saved. A
-    //  disk that is only in memory has no copy written, no question and no
-    //  notice. Any other disk's failure is a notice, since the machine that a
-    //  question is about is replaced before the answer.
-    ReplacingInState,
-
-    //  The save before a mount over the bay. Only a first recovery copy is
-    //  reported; a save after which writes are in no file declines the
-    //  mount, and the mount's text reports it.
-    Replacing,
-
-    //  The disk is coming out. The question goes the same way, but the
-    //  eject waits for it: emptying the bay is what would destroy a disk
-    //  whose copy could not be written, so it does not happen until the
-    //  user has said which way they want it.
-    Ejecting,
-
-    //  The process is on its way out. There is no pump left to deliver a
-    //  posted question and no CPU thread to act on the answer -- but this
-    //  runs on the UI thread with its apartment still up, so a blocking
-    //  file dialog still works. That is the one route left, and asking
-    //  through it is synchronous.
-    ShuttingDown,
-
-    //  Before an eject for a debugger client. There is no question, and the
-    //  caller reports a failure, with the disk in its drive.
-    EjectingForClient,
-
-    //  Casso is closing for a debugger client, so there is no question and no
-    //  notice: the caller has the results. The first saves a disk whose
-    //  file can't be written to a new file. The second writes only to the
-    //  disk's file.
-    ClosingWithCopies,
-    ClosingInPlace,
-};
 
 //  What a save that failed to write the bay's file produced.
 struct FlushOutcome
@@ -128,11 +69,19 @@ public:
     DiskFlusher (DiskBayTable         & bays,
                  const DiskStoreHooks & hooks,
                  const BayFileAccess  & files,
-                 IBayRepoint          & repoint) :
-        m_bays    (bays),
-        m_hooks   (hooks),
-        m_files   (files),
-        m_repoint (repoint)
+                 ChangeInbox          & inbox,
+                 BayQuestionPoster    & questions,
+                 IBayRepoint          & repoint,
+                 WriteEndQueue        & writeEnds,
+                 IFileWriteNotes      & writeNotes) :
+        m_bays       (bays),
+        m_hooks      (hooks),
+        m_files      (files),
+        m_inbox      (inbox),
+        m_questions  (questions),
+        m_repoint    (repoint),
+        m_writeEnds  (writeEnds),
+        m_writeNotes (writeNotes)
     {
     }
 
@@ -142,7 +91,8 @@ public:
     using CopyDone = std::function<void (HRESULT hr, const string & path, const ImageIdentity & identity)>;
 
     //  A disk whose newest writes were in no file when the machine went behind
-    //  live, with its tracks' generations then.
+    //  live, with its tracks' generations and its bytes then. The bytes are a
+    //  WOZ when the disk doesn't serialize to its file's format.
     struct UnsavedDisk
     {
         uint64_t          imageId = 0;
@@ -150,6 +100,8 @@ public:
         vector<uint64_t>  generations;
         int               slot    = 0;
         int               drive   = 0;
+        vector<Byte>      bytes;
+        bool              isWoz   = false;
     };
 
     //  One bay's save, and every bay's. The overloads with a done function
@@ -179,16 +131,12 @@ public:
     //  s_kLeaveLiveTimeoutMs. With no unsaved disk it does no file work and has
     //  no wait. NoteBehindLive comes after it, once the machine has left live,
     //  and lists the disks whose newest writes are in no file. ReturnToLive is
-    //  for a machine that is live again, or has no history.
+    //  for a machine that is live again, or has no history. A disk in that list
+    //  that isn't back in its bay goes to a new file.
     void     SaveBeforeHistory    ();
     void     NoteBehindLive       ();
     void     ReturnToLive         ();
-
-    //  A state load behind live, once it has dropped the history after this
-    //  point: the disks in the bays are older than their files, and the load
-    //  replaces them. Until ReturnToLive a disk is saved only once it is
-    //  written.
-    void     NotePastVersions     ();
+    bool     IsBehindLive         () const { return m_isBehindLive; }
 
     //  Behind live, the disks whose newest writes are in no file.
     int      CountUnsavedAtLeave  () const { return static_cast<int> (m_unsavedAtLeave.size()); }
@@ -212,8 +160,8 @@ public:
     //  from its last save.
     bool     LeaveNewerFiles      ();
 
-    //  The disks CountUnsavedAtLeave counts, which it no longer counts after
-    //  this.
+    //  Saves the disks CountUnsavedAtLeave counts to new files, and returns the
+    //  ones that couldn't be saved. None is counted after this.
     std::vector<UnsavedDisk>  TakeUnsavedAtLeave ();
 
     //  Patches the flag byte and header CRC rather than re-serializing the
@@ -233,6 +181,11 @@ public:
     //  disk starts when that one is over, and so does one with nothing to
     //  save, so its done runs after the save in flight.
     void     Save                 (Entry & entry, FlushMoment moment, SaveDone done);
+
+    //  Saves the bay's disk for the user before write protection, until the file
+    //  has every guest write and the guest is not partway through one. The bay
+    //  must have a disk.
+    void     SaveBeforeProtect    (Entry & entry, std::function<void (HRESULT)> done);
 
     //  Saves of a disk are deferred from DeferSaves to ResumeSaves, while other
     //  file work commits the disk's file. Called from a save's done, or with no
@@ -259,7 +212,7 @@ public:
     static void  MergeOutcome     (const FlushOutcome & from, FlushOutcome & into);
 
     //  Reports a failed save to the user.
-    void     ReportSaveFailure    (Entry & entry, FlushMoment moment, const FlushOutcome & outcome);
+    void     ReportSaveFailure    (Entry & entry, BaySituation situation, const FlushOutcome & outcome);
 
     //  Reports a guest copy written in place of a file another program
     //  changed. The text depends on what is in the drive, so the report waits
@@ -281,7 +234,7 @@ public:
     //  Tells the user the guest's version could not be written beside the
     //  file that displaced it: as a question where one can be answered, and
     //  as a notice where it cannot.
-    void     ReportPreserveFailure (Entry & entry, FlushMoment moment,
+    void     ReportPreserveFailure (Entry & entry, BaySituation situation,
                                     const string & attemptedPath, HRESULT hrKeep,
                                     const string & original);
 
@@ -305,9 +258,8 @@ public:
     HRESULT  WriteWozCopy         (Entry & entry, const string & path, string & outPath);
 
     //  A Save as answer: a native copy at `savePath`, with the bay moved onto
-    //  it, or, finishing an eject, a WOZ copy when the image does not
-    //  serialize natively. The path passed to done is the file written or
-    //  attempted.
+    //  it, or a WOZ copy when the image does not serialize natively. The path
+    //  passed to done is the file written or attempted.
     void     SaveAnswerCopy       (Entry & entry, const string & savePath, bool isEjecting, PathDone done);
 
     //  Preserves an image that could not be serialized to its file's format,
@@ -325,6 +277,8 @@ public:
     //
     //  SERIALIZED FROM THE MOUNTED IMAGE rather than copied from the file: the
     //  point of preserving it is that the file no longer contains this version.
+    //  A disk its format can't store goes to a .recovered.woz instead of
+    //  `path`, and the disk is a WOZ from then on.
     void     SaveLoadedImage      (Entry & entry, const string & path, CopyDone done);
 
     //  A preserved-copy path nothing is at yet.
@@ -372,6 +326,17 @@ private:
         bool          isDone = false;
     };
 
+    //  A disk as it was at live, when the machine went behind live.
+    struct LiveDisk
+    {
+        uint64_t           imageId = 0;
+        DiskTrackSnapshot  tracks;
+    };
+
+    //  Why a disk went to a new file, after its save. isNewer is whether the
+    //  disk was older than its file.
+    ImageMoveReason  FindMoveReason    (const string & path, const ImageIdentity & recorded, bool isNewer) const;
+
     //  One save's state from the post to the completion. The I/O thread
     //  reads the request half and writes the result half; only the store's
     //  thread calls done.
@@ -398,13 +363,9 @@ private:
         HRESULT            hrCommit    = S_OK;
         ImageIdentity      after;
 
-        //  The file is read-only, so the copy is written with no attempt to
-        //  save the disk to the file.
-        bool               isReadOnly  = false;
-
-        //  The file has writes from later in the machine's history, so the
-        //  copy is written with no attempt to save the disk to the file.
-        bool               isFileNewer = false;
+        //  BayPolicy's situation, from the start of the save and with the
+        //  results added.
+        BaySituation       situation;
 
         //  The guest wrote nothing and the disk is only in memory, so a file
         //  that is back with the bay's identity is not written.
@@ -415,6 +376,9 @@ private:
         //  file is outstanding.
         bool               hasEarlierCopy = false;
         bool               isFileLost     = false;
+
+        //  For the report of a copy: MountedImageState::IsHistoryCut.
+        bool               isHistoryCut   = false;
     };
 
     //  A recovery copy's state, in the same halves.
@@ -461,20 +425,39 @@ private:
         bool        isReadOnly  = false;
         MemoryOnly  memory      = MemoryOnly::No;
         bool        isFileNewer = false;
+        bool        isCut       = false;
     };
 
     //  Save's steps: whether the bay has anything to save, posting the work,
     //  the work, and the completion, which goes on to a preserved copy when
     //  the file had changed, to a recovery copy when the image would not
     //  serialize, and otherwise applies the save to the bay.
-    bool           IsSaveNeeded        (Entry & entry, FlushMoment moment);
+    BaySituation   MakeSave            (const Entry & entry, FlushMoment moment) const;
+    void           NoteAnswers         (BaySituation & situation, const MountedImageState & state) const;
+    BayStep        DecideSave          (Entry & entry, FlushMoment moment);
+    bool           IsSaveDue           (const Entry & entry, const vector<uint64_t> & generations) const;
+    bool           IsAutomaticSaveDue  () const;
     static bool    IsFileReadOnly      (const Entry & entry);
+
+    //  Whether the disk's file has later writes than the disk.
+    static bool    IsNewer             (const BaySituation & situation) { return situation.isFileNewer || situation.isBehindLive; }
+
+    //  TakeUnsavedAtLeave's steps: a disk's bytes for the list, whether the disk
+    //  is in its bay with those bytes, and the new file for one that isn't.
+    static HRESULT SerializeUnsaved    (const DiskImage & image, UnsavedDisk & outDisk);
+    bool           IsBackInBay         (const UnsavedDisk & disk);
+    HRESULT        SaveUnsavedDisk     (const UnsavedDisk & disk);
+
+    //  Reports the copy written at live while a question was open. The disk is
+    //  now older than that copy, so its next copy goes to another file.
+    void           ReleaseLiveCopy     (MountedImageState & state, int slot, int drive, const string & original);
+
+    //  Whether the machine is at the end of its history with another version of
+    //  the disk than it had there, as after a keyframe that wasn't stored.
+    bool           IsOlderThanLive     (Entry & entry) const;
 
     //  Whether the disk is as it was when Casso last read or saved its file.
     static bool    IsSameAsFile        (const Entry & entry);
-
-    //  Whether NotePastVersions found the bay's disk, with no write since.
-    bool           IsPastVersion       (const Entry & entry) const;
 
     //  Whether a save's completion uses the bytes from its start, because the
     //  image can be at another point in history by then.
@@ -491,15 +474,8 @@ private:
                                         const vector<uint64_t> & generations, CopyDone done);
     void           WriteRecovery       (Entry & entry, HRESULT hrWoz, const vector<Byte> & wozBytes,
                                         const vector<uint64_t> & generations, PathDone done);
-
-    //  Whether the save is the last one before the disk is taken out of the
-    //  drive or the process ends.
-    static bool    IsLeaving           (FlushMoment moment);
-
-    //  Whether Casso is closing for a debugger client, and whether the save is
-    //  for one at all. Its caller has the result, so no dialog opens.
-    static bool    IsClosing           (FlushMoment moment) { return moment == FlushMoment::ClosingWithCopies || moment == FlushMoment::ClosingInPlace; }
-    static bool    IsForClient         (FlushMoment moment) { return moment == FlushMoment::EjectingForClient || IsClosing (moment); }
+    void           WriteWozVersion     (Entry & entry, HRESULT hrWoz, const vector<Byte> & wozBytes,
+                                        const vector<uint64_t> & generations, CopyDone done);
 
     //  The notice after a failed save of a disk that is only in memory.
     static wstring FormatOnlyInMemory  (const string & path, MemoryOnly memory, FlushMoment moment);
@@ -510,7 +486,6 @@ private:
     void           PreserveAfterChange (Entry & entry, const shared_ptr<SaveJob> & job);
     void           FinishPreserve      (const shared_ptr<SaveJob> & job, const string & original, bool isAsked,
                                         HRESULT hrKeep, const string & triedPath, const ImageIdentity & identity);
-    bool           AskAboutConflict    (Entry & entry, const SaveJob & job, const string & copyPath);
     void           ReportPreservedCopy (const SaveJob & job, const string & original, const string & copy, MemoryOnly memory, FlushOutcome & outcome);
     void           AddMovedCopy        (const MovedCopy & added);
     void           SaveUnserializable  (Entry & entry, const shared_ptr<SaveJob> & job);
@@ -546,7 +521,11 @@ private:
     DiskBayTable                                  & m_bays;
     const DiskStoreHooks                          & m_hooks;
     const BayFileAccess                           & m_files;
+    ChangeInbox                                   & m_inbox;
+    BayQuestionPoster                             & m_questions;
     IBayRepoint                                   & m_repoint;
+    WriteEndQueue                                 & m_writeEnds;
+    IFileWriteNotes                               & m_writeNotes;
 
     //  For each disk with a save in flight, the saves requested meanwhile.
     std::map<uint64_t, std::vector<SaveRequest>>    m_waiting;
@@ -559,8 +538,9 @@ private:
     bool                                            m_isBehindLive        = false;
     std::vector<UnsavedDisk>                        m_unsavedAtLeave;
 
-    //  The disks NotePastVersions found, with their tracks' generations.
-    std::map<uint64_t, vector<uint64_t>>            m_pastVersions;
+    //  The disks at live, and the machine's position there.
+    std::vector<LiveDisk>                           m_liveDisks;
+    uint64_t                                        m_livePosition = 0;
 };
 
 

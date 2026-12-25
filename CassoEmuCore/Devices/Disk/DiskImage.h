@@ -77,9 +77,10 @@ struct DamagedQuarterTrack
 //
 //  IPendingWriteOwner
 //
-//  Whoever is holding a write to this image that has not reached it yet -- a
-//  drive in the middle of writing a flux track. A flush asks it to finish
-//  first, or the image would be saved without the write.
+//  A drive partway through a write to this image. Some of the write's changes
+//  are made only when it ends: the cells of a flux track, and the erased
+//  stretch of the tracks beside it. A flush ends the write first, or the image
+//  would be saved without them.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -87,7 +88,13 @@ class IPendingWriteOwner
 {
 public:
     virtual       ~IPendingWriteOwner () = default;
+
+    //  Puts the changes so far in the image, for a save. The write goes on, and
+    //  its end makes the same image as with no save.
     virtual void  CommitPendingWrite  () = 0;
+
+    //  Ends the write, before the image is freed or its contents are replaced.
+    virtual void  EndPendingWrite     () = 0;
 };
 
 
@@ -202,6 +209,10 @@ public:
     //  tracks from the file as it was at mount.
     void             MarkSaved           (const vector<Byte> & savedBytes);
 
+    //  Makes this a WOZ disk, for one whose format can't store its tracks. The
+    //  tracks are as they were.
+    void             ConvertToWoz        ();
+
     //  A save wrote an earlier or later version of the disk than the image has,
     //  so GetSourceBytes isn't the file until the next MarkSaved.
     void             SetSourceOutdated   () { m_isSourceCurrent = false; }
@@ -296,6 +307,12 @@ public:
     // `start`, both parts of a turn. Called as the write ends.
     void             TrimNeighborBands        (int quarterTrack, double start, double share);
 
+    // Whether a guest wrote data between the tracks of a file format or past
+    // the last, so that no track of the file can store it. The file has
+    // `trackCount` tracks, one every `quarterTracksPerTrack` quarter tracks
+    // from 0.
+    bool             HasWriteOutsideTracks    (int trackCount, int quarterTracksPerTrack) const;
+
     // Flux slots. A slot is a flux track when the image's FLUX map refers to
     // it; its bit buffer then stays empty and every bit-level accessor sees
     // no data, so only code that asks for the flux reads it.
@@ -305,22 +322,24 @@ public:
     bool                HasFluxTracks        () const;
 
     // Puts a write into a flux track at the controller's cell timing and
-    // marks the track dirty. Does nothing on a write-protected image.
-    void                SpliceFluxWrite      (int slot, uint64_t startTick, const vector<uint8_t> & bits);
+    // marks the track dirty. Does nothing on a write-protected image. The
+    // start is where FluxTrack::SpliceWrite takes it.
+    void                SpliceFluxWrite      (int slot, uint64_t startUnits, const vector<uint8_t> & bits);
 
     // The bulk-writer counterpart, for sector edits made to an image in
     // memory. Like GetTrackBitsForWrite, it bypasses write-protect.
-    void                SpliceFluxBulk       (int slot, uint64_t startTick, const vector<uint8_t> & bits);
+    void                SpliceFluxBulk       (int slot, uint64_t startUnits, const vector<uint8_t> & bits);
 
     // Changes whenever what a quarter track resolves to, or a flux track's
     // bytes, may have changed. A reader that caches a resolved slot or a
     // flux cursor compares it to know when to look again.
     uint64_t            GetLayoutGeneration  () const { return m_layoutGeneration; }
 
-    // A drive holding an unfinished write registers itself here, and clears
-    // itself once the write is in. Flush and Eject finish it first.
+    // Set by a drive at the first cell of a write, and cleared when the write
+    // ends. Flush and Eject end it first.
     void  SetPendingWriteOwner (IPendingWriteOwner * owner) { m_pendingWriteOwner = owner; }
     void  CommitPendingWrite   ();
+    void  EndPendingWrite      ();
     void  ClearQuarterTrackMap ();
     void  SetQuarterTrackSlot  (int quarterTrack, int slot);
     void  EnsureTrackSlots     (int slotCount);
@@ -362,7 +381,8 @@ public:
     HRESULT          LoadState           (StateReader & reader) override;
 
     static constexpr uint32_t  kStateTag           = IMachineState::MakeTag ('D', 'I', 'S', 'K');
-    static constexpr uint16_t  kStateVersion       = 6;
+    static constexpr uint16_t  kStateVersion       = 7;
+    static constexpr uint16_t  kIndexStateVersion  = 7;   // the first with each flux track's index tick
     static constexpr uint16_t  kOldestStateVersion = 3;   // versions 1 and 2 were never released
     static constexpr uint32_t  kMaxStateTrackSize  = 0x100000;
 
@@ -383,15 +403,16 @@ private:
     static void  MakeTrackHeader (uint64_t bitCount, uint32_t byteCount, Byte * outHeader);
 
     static HRESULT  ReadStateTrack   (StateReader   & reader,
+                                      uint16_t        version,
                                       vector<Byte>  & outBits,
                                       size_t        & outBitCount,
                                       TrackKind     & outKind,
-                                      vector<Byte>  & outFlux);
+                                      FluxTrack     & outFlux);
     void            CommitStateTrack (int                   track,
                                       const vector<Byte>  & bits,
                                       size_t                bitCount,
                                       TrackKind             kind,
-                                      const vector<Byte>  & flux);
+                                      const FluxTrack     & flux);
 
     void     TouchTrack        (int track);
     void     RenewIdentity     ();
@@ -403,6 +424,9 @@ private:
     HRESULT  SerializeTwoImg   (const vector<Byte> & source, vector<Byte> & outBytes) const;
     void     InitWholeTrackMap ();
 
+    // Back to 35 empty tracks, with no guest writes and no unsaved changes.
+    void     ClearTracks       ();
+
     // Splits a bit index into the byte offset and shift that address it
     // within `track`'s stream, wrapping around the track length because the
     // head runs in a circle. False when the track holds no data at all, in
@@ -410,8 +434,8 @@ private:
     bool     TryLocateBit     (int track, size_t bitIndex, size_t & byteIdx, int & shift) const;
 
     // Returns the quarter track a write to `slot` was centered on, or with no
-    // such write, the whole track that maps to it, else the middle of the
-    // quarter tracks that map to it. -1 for none.
+    // such write, the whole track that maps to it, else the half track, else
+    // the middle of the quarter tracks that map to it. -1 for none.
     int      GetSlotCenter    (int slot) const;
 
     // Whether every quarter track that maps to `slot` is within one of
@@ -422,6 +446,9 @@ private:
 
     // Whether a write in this drive removed the slot's last flux.
     bool     IsErasedByWrite  (int slot) const;
+
+    // The point of a track of `length` nearest a part of a turn.
+    static uint64_t  GetNearestPoint (double turns, uint64_t length);
 
     // Adds a slot with a copy of `fromSlot`, or a blank one where it is -1.
     int      CreateWriteSlot  (int fromSlot, size_t blankBitCount);

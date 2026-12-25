@@ -5,6 +5,8 @@
 #include "Machines/Apple2/Common/Denibblizer.h"
 #include "Machines/Apple2/Common/NibbleFormat.h"
 #include "Machines/Apple2/Common/SectorDecodeReport.h"
+#include "GuestWriteFixtures.h"
+#include "../EhmTestHelper.h"
 #include "TestMachine.h"
 #include "Machines/Apple2/Common/BlankDiskBuilder.h"
 #include "Devices/Disk/DiskImageStore.h"
@@ -16,6 +18,7 @@
 #include "Devices/Disk/DiskImage.h"
 #include "Machines/Apple2/Common/NibbleImageCodec.h"
 #include "Machines/Apple2/Common/Nibblizer.h"
+#include "Machines/Apple2/Common/TrackstarImageCodec.h"
 #include "Machines/Apple2/Common/WozLoader.h"
 #include "HResultAssert.h"
 #include "Machines/Apple2/Common/SectorDecodeReport.h"
@@ -605,6 +608,199 @@ public:
 
         Assert::IsTrue (slot >= 0, L"the saved file maps track 36");
         Assert::IsTrue (FindSubsequence (FrameTrack (reloaded, slot), s_kPrologue) != std::string::npos, L"to a track with the write");
+    }
+
+
+
+    //  Turns the motor on, steps the head from track 0 to track 17.5 with the
+    //  phase switches, lets the disk turn for a number of delays, and goes on
+    //  to kWriteSource. The head moves a half track at each phase switch.
+    static constexpr char  kSeekSource[] = R"(
+                    .org $5E00
+        TURNS  = $FB
+        STEP   = $FA
+        PHOFF  = $C07F
+        PHON   = $C080
+        MOTOR  = $C089
+        WRITE  = $6000
+        start:
+                    ldx #$60
+                    lda MOTOR,x
+                    lda #1
+                    sta STEP
+        seek:
+                    lda STEP
+                    and #3
+                    asl a
+                    ora #$61
+                    tax
+                    lda PHON,x          ; this phase on
+                    jsr wait
+                    lda PHOFF,x         ; and off
+                    inc STEP
+                    lda STEP
+                    cmp #36
+                    bne seek
+                    ldx TURNS
+        turn:
+                    jsr wait
+                    dex
+                    bne turn
+                    jmp WRITE
+        wait:
+                    ldy #15
+        wait1:
+                    lda #0
+        wait2:
+                    sec
+                    sbc #1
+                    bne wait2
+                    dey
+                    bne wait1
+                    rts
+    )";
+
+
+    static void  LoadProgram (TestMachine & machine, const char * source, Word address)
+    {
+        Cpu             asmCpu;
+        Assembler       assembler (asmCpu.GetInstructionSet());
+        AssemblyResult  program = assembler.Assemble (source);
+
+        Assert::IsTrue   (program.success, L"the routine must assemble");
+        Assert::AreEqual (address, program.startAddress);
+
+        for (size_t i = 0; i < program.bytes.size(); i++)
+        {
+            machine.GetMemoryBus().WriteByte (static_cast<Word> (address + i), program.bytes[i]);
+        }
+    }
+
+
+    //  The first cell of a sequence of 8-cell nibbles on a track, at any cell.
+    static size_t  FindCells (const DiskImage & img, int slot, const std::vector<Byte> & nibbles)
+    {
+        size_t  trackBits = img.GetTrackBitCount (slot);
+        size_t  cell      = 0;
+        size_t  matched   = 0;
+
+        for (cell = 0; cell < trackBits && matched < nibbles.size() * 8; cell++)
+        {
+            for (matched = 0; matched < nibbles.size() * 8; matched++)
+            {
+                if (img.ReadBit (slot, cell + matched) != ((nibbles[matched / 8] >> (7 - matched % 8)) & 1))
+                {
+                    break;
+                }
+            }
+        }
+
+        Assert::AreEqual (nibbles.size() * 8, matched, L"the nibbles must be on the track");
+
+        return cell - 1;
+    }
+
+
+    //  A 6502 program writes 40 sync nibbles, the payload and 20 sync nibbles
+    //  at track 17.5, at several points of a turn. Tracks 17 and 18 lose only
+    //  the sectors with a cell in that stretch.
+    static void  CheckHalfTrackWriteFromAProgram (const GuestWriteFixtures::TrackCodec & codec, DiskFormat format, const std::string & path)
+    {
+        static constexpr int     kDelays[]     = { 1, 3, 6 };
+        static constexpr Word    kSeekAddr     = 0x5E00;
+        static constexpr Word    kDelayAddr    = 0xFB;
+        static constexpr size_t  kSyncBefore   = 40 * 10;
+        static constexpr size_t  kSyncAfter    = 20 * 10;
+        static constexpr size_t  kSlack        = 12;
+        static constexpr size_t  kNewSyncCells = 90;
+        static constexpr int     kReach        = DiskImage::kQuarterTracksPerWholeTrack / 2;
+        static constexpr int     kHalf         = GuestWriteFixtures::kHalfTrack;
+
+        DiskImage          built;
+        DiskImage          before;
+        std::vector<Byte>  file;
+        std::vector<Byte>  saved;
+
+        AssertSucceeded (Nibblizer::NibblizeDsk (GuestWriteFixtures::MakeSixteenSectorBytes(), built));
+        AssertSucceeded (codec.serialize (built, std::vector<Byte>(), file));
+        AssertSucceeded (codec.load (file, before));
+
+        for (int delay : kDelays)
+        {
+            TestMachine   machine ("Apple2e");
+            DiskImage   * image     = nullptr;
+            DiskImage     reloaded;
+            size_t        payload   = 0;
+            size_t        trackBits = before.GetTrackBitCount (GuestWriteFixtures::kDriveTrack);
+
+            machine.PowerCycle();
+            machine.GetDiskStore().SetFlushSink ([] (const std::string &, const std::vector<Byte> &) { return S_OK; });
+
+            AssertSucceeded (machine.GetDiskStore().MountFromBytes (kSlot6, kDrive1, path, format, file));
+            image = machine.GetDiskStore().GetImage (kSlot6, kDrive1);
+
+            for (size_t i = 0; i < s_kPayload.size(); i++)
+            {
+                machine.GetMemoryBus().WriteByte (static_cast<Word> (kPayloadAddr + i), s_kPayload[i]);
+            }
+
+            LoadProgram (machine, kSeekSource,  kSeekAddr);
+            LoadProgram (machine, kWriteSource, kCodeOrg);
+            machine.GetMemoryBus().WriteByte (kDelayAddr, static_cast<Byte> (delay));
+
+            machine.GetCpu()->SetPC (kSeekAddr);
+            machine.GetRunner().RunCycles (1'400'000ULL);
+
+            Assert::AreEqual    (kHalf, machine.GetRefs().diskController->GetDrive (0).GetQuarterTrack(), L"the head must be at track 17.5");
+            Assert::AreNotEqual (image->ResolveQuarterTrack (kHalf - kReach), image->ResolveQuarterTrack (kHalf), L"the write must be apart from track 17");
+
+            payload = FindCells (*image, image->ResolveQuarterTrack (kHalf), s_kPayload);
+
+            AssertSucceeded (codec.serialize (*image, file, saved));
+            AssertSucceeded (codec.load (saved, reloaded));
+            GuestWriteFixtures::AssertEveryByteIsANibble (reloaded);
+
+            for (int quarterTrack = kHalf - kReach; quarterTrack <= kHalf + kReach; quarterTrack += 2 * kReach)
+            {
+                int           slot      = image->ResolveQuarterTrack (quarterTrack);
+                size_t        ahead     = 0;
+                size_t        behind    = 0;
+                size_t        outside   = 0;
+                std::wstring  label     = std::format (L"delay {}", delay);
+
+                while (ahead < trackBits && image->ReadBit (slot, payload + trackBits - ahead - 1) == 0)
+                {
+                    ahead++;
+                }
+
+                while (behind < trackBits && image->ReadBit (slot, payload + behind) == 0)
+                {
+                    behind++;
+                }
+
+                label += std::format (L", {} cells erased before the payload and {} from it", ahead, behind);
+
+                //  New sync for the next field can replace the last erased cells.
+                Assert::IsTrue (ahead  >= kSyncBefore && ahead <= kSyncBefore + kSlack, label.c_str());
+                Assert::IsTrue (behind >= s_kPayload.size() * 8 + kSyncAfter - kNewSyncCells && behind <= s_kPayload.size() * 8 + kSyncAfter + kSlack, label.c_str());
+
+                outside = GuestWriteFixtures::AssertLosesOnlyWhatIsErased (before, *image, &reloaded, quarterTrack, payload + trackBits - ahead, ahead + behind, label);
+
+                Assert::IsTrue (outside < NibbleFormat::kSectorsPerTrack, L"the write must erase part of a sector");
+            }
+        }
+    }
+
+
+    TEST_METHOD (LssWrite_AtAHalfTrackOfANib_ErasesOnlyWhatItOverlaps)
+    {
+        CheckHalfTrackWriteFromAProgram ({ NibbleImageCodec::Load, NibbleImageCodec::Serialize }, DiskFormat::Nib, "half.nib");
+    }
+
+
+    TEST_METHOD (LssWrite_AtAHalfTrackOfAnApp_ErasesOnlyWhatItOverlaps)
+    {
+        CheckHalfTrackWriteFromAProgram ({ TrackstarImageCodec::Load, TrackstarImageCodec::Serialize }, DiskFormat::App, "half.app");
     }
 };
 
@@ -1768,9 +1964,8 @@ public:
     }
 
 
-    //  After a debugger client's close that another disk stops, the machine is
-    //  behind live, with the file as the disk is there. At live the later write
-    //  is unsaved, and the next save writes it.
+    //  A debugger client's close in place doesn't write the older disk over its
+    //  file, so the close lists the disk. At live the disk has the later write.
     TEST_METHOD (BehindLive_AClientsCloseThatStopsLosesNoLaterWrite)
     {
         ShellRig                        rig;
@@ -1783,11 +1978,12 @@ public:
         written = rig.file;
 
         rig.GetStore().GetFlusher().FlushAllForClose (false, disks);
-        Assert::IsTrue  (disks.empty());
+        Assert::AreEqual ((size_t) 1, disks.size());
+        Assert::IsTrue   (rig.file == written, L"the close doesn't write the file");
 
         rig.shell->GetDebugger().GetHistory().RunCommand (ReverseCommand::GoLive, 0);
-        AssertSucceeded (rig.GetStore().GetFlusher().FlushAll(), L"FlushAll at live");
-        Assert::IsTrue  (rig.file == written, L"the file has the later write");
+        AssertSucceeded  (rig.GetStore().GetFlusher().FlushAll(), L"FlushAll at live");
+        Assert::IsTrue   (rig.file == written, L"the file has the later write");
     }
 
 
@@ -2171,8 +2367,8 @@ public:
             Assert::IsTrue   (rig.writes.empty(), L"nothing is written");
             Assert::IsFalse  (rig.GetImage()->IsUserWriteProtected(), L"the drive is unprotected");
             Assert::AreEqual (1, ScopedNoticeCapture::s_count, L"one notice");
-            Assert::AreEqual (std::wstring (L"Casso did not change write protection for drive 1, because the machine was behind "
-                                            L"live in its history when the change ran. Go live and try again."),
+            Assert::AreEqual (std::wstring (L"Casso did not change write protection for drive 1, because the Wayback Machine was rewound "
+                                            L"to the past when the change ran. Go live and try again."),
                               ScopedNoticeCapture::s_last, L"in the approved text");
         }
     }

@@ -142,17 +142,16 @@ public:
             rig.InstallChangeReporting();
             rig.GetStore().SetFlushSink ([] (const std::string &, const std::vector<Byte> &) { return HRESULT_FROM_WIN32 (ERROR_DISK_FULL); });
 
-            state->SetAskedAction    (ChangeAction::Ask);
-            state->SetAskOutstanding (true);
+            state->GetQuestion() = BayQuestion { kQuestionId, QuestionKind::Version };
 
             command.id           = IDM_DISK_RESOLVE_CHANGE;
-            command.payload      = std::format ("{} 0 {} {}|", kFloppySlot, (int) ChangeAction::KeepHeld, kFloppyPath);
+            command.payload      = std::format ("{} 0 {} {} ", kFloppySlot, (int) ChangeAction::KeepHeld, kQuestionId);
             command.isUnattended = isUnattended;
             rig.shell->DispatchCpuCommand (command);
 
             Assert::IsTrue   (NoticeCapture::s_isInfobar == std::vector<bool> { isUnattended }, L"one notice, in an infobar for a client");
             Assert::IsFalse  (rig.shell->HasPendingCommandsForTest());
-            Assert::IsFalse  (state->IsAskOutstanding());
+            Assert::IsFalse  (state->GetQuestion().IsOpen());
             Assert::AreEqual (std::string (kFloppyPath), rig.GetStore().GetSourcePath (kFloppySlot, 0), L"the disk is in the drive");
 
             //  The shell saves the disk as it is destroyed.
@@ -678,6 +677,7 @@ private:
     static constexpr int           kFrames      = 60;
     static constexpr int           kBudgetMb    = 16;
     static constexpr int           kFloppySlot  = 6;
+    static constexpr uint64_t      kQuestionId  = 57;
     static constexpr int           kCardSlot    = 7;
     static constexpr int           kExtraSlot   = 5;
     static constexpr Byte          kLaterMark   = 0x5A;
