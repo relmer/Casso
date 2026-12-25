@@ -664,6 +664,9 @@ void EmulatorShell::SaveAtExit()
 //  history can't be replayed up to live, the disks that are older than their
 //  files go to new files, ahead of the state, so it has the new files.
 //
+//  An insert in progress ends first. The switch mounts the files that are in
+//  the drives after this.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 HRESULT EmulatorShell::SaveBeforeSwitch (bool isRebuild)
@@ -677,6 +680,8 @@ HRESULT EmulatorShell::SaveBeforeSwitch (bool isRebuild)
     std::optional<uint64_t>  position;
 
 
+
+    m_machine.GetDiskStore().FinishDiskChanges();
 
     hrLive = m_debugger->GetHistory().MoveToLive (position);
 

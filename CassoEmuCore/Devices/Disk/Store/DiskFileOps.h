@@ -62,6 +62,15 @@ public:
     //  nothing is at.
     HRESULT        FindFreePreservedPath (const std::string & imagePath, const std::string & stamp, std::string & outPath) const;
 
+    //  Whether the copy at `path` is as it was written: its identity is the
+    //  one read after the write. A copy with no identity, from a write sink with
+    //  no file to stat, is.
+    bool           IsCopyIntact  (const std::string & path, const ImageIdentity & written) const;
+
+    //  A new preserved copy at outPath, or at the first free preserved-copy
+    //  name beside imagePath when outPath is empty or a file is there.
+    HRESULT        WriteNewPreservedCopy (const std::string & imagePath, const std::string & stamp, const std::vector<Byte> & bytes, std::string & outPath) const;
+
     //  A new recovery copy at the first free recovery name beside imagePath.
     //  With isNameFixed, the first name is used whatever is there, for a test
     //  whose sink captures every write.

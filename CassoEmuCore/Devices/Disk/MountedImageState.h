@@ -81,6 +81,13 @@ public:
     const ImageIdentity &  GetIdentity () const { return m_identity; }
     void                   SetIdentity (const ImageIdentity & identity) { m_identity = identity; }
 
+    //  The identity for a new file with this disk in it. When the file was
+    //  written and its size and date couldn't be read, the result is different
+    //  from any file's, so a save to it finds a change and writes a copy. With no
+    //  identity the save would have no check. A disk with no identity has no
+    //  file.
+    ImageIdentity          MakeIdentity (const ImageIdentity & read) const;
+
     //  Whether the location could be watched at all. False is a state to
     //  degrade into rather than an error: the check before every write carries
     //  the guarantee, and a network share or a synchronizing folder is exactly
@@ -129,8 +136,15 @@ public:
     const std::string &  GetPreservedPath () const                   { return m_preservedPath; }
     void                 SetPreservedPath (const std::string & path) { m_preservedPath = path; }
 
-    bool  IsPreservedWritten  () const         { return m_preservedWritten; }
-    void  SetPreservedWritten (bool written)    { m_preservedWritten = written; }
+    //  With the copy's identity, read after the write, for the check before
+    //  the copy is written again or becomes the bay's file.
+    bool                   IsPreservedWritten   () const                         { return m_preservedWritten; }
+    void                   SetPreservedWritten  (const ImageIdentity & identity) { m_preservedWritten = true; m_preservedIdentity = MakeIdentity (identity); }
+    const ImageIdentity  & GetPreservedIdentity () const                         { return m_preservedIdentity; }
+
+    //  The copy was deleted, or another program changed it, so the disk is only
+    //  in memory. That also saves a write-protected one.
+    void                   SetPreservedLost     ()                               { m_preservedWritten = false; m_preservedIdentity = ImageIdentity(); m_isOnlyInMemory = true; }
 
     //  Whether the user has yet to get a report or a question about the copy
     //  that was written. A later pass reports it with the reload; an eject or
@@ -232,6 +246,7 @@ private:
     BayQuestion       m_question;
     std::string       m_preservedPath;
     bool              m_preservedWritten  = false;
+    ImageIdentity     m_preservedIdentity;
     bool              m_isCopyUnreported  = false;
     bool              m_isOnlyInMemory    = false;
     bool              m_isFileLost        = false;

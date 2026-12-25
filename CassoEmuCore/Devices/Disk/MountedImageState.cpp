@@ -102,9 +102,10 @@ void MountedImageState::Eject()
 void MountedImageState::ClearPreserved()
 {
     m_preservedPath.clear();
-    m_preservedWritten = false;
-    m_isCopyUnreported = false;
-    m_copyMemory       = MemoryOnly::No;
+    m_preservedWritten  = false;
+    m_preservedIdentity = ImageIdentity();
+    m_isCopyUnreported  = false;
+    m_copyMemory        = MemoryOnly::No;
 
     return;
 }
@@ -309,6 +310,27 @@ bool MountedImageState::IsSettled (int64_t nowMs) const
 {
     return m_pending.seen
         && (nowMs - m_pending.lastSeenMs) >= kQuietPeriodMs;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  MountedImageState::MakeIdentity
+//
+////////////////////////////////////////////////////////////////////////////////
+
+ImageIdentity MountedImageState::MakeIdentity (const ImageIdentity & read) const
+{
+    ImageIdentity  identity = read;
+
+
+
+    identity.recorded = read.recorded || m_identity.recorded;
+
+    return identity;
 }
 
 

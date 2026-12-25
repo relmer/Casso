@@ -523,6 +523,8 @@ Error:
 //  to the end of a sector that is being written, since half a sector can't be
 //  saved.
 //
+//  An insert in progress ends first, so it doesn't replace a disk of the state.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 HRESULT MachineStateFile::SaveDisksFirst (
@@ -537,6 +539,7 @@ HRESULT MachineStateFile::SaveDisksFirst (
 
 
     IGNORE_RETURN_VALUE (isFinished, true);
+    store.FinishDiskChanges();
 
     hr = store.GetFlusher().FlushAllForReplace (unsaved);
     CHRF (hr, outError = MakeUnsavedError (unsaved, store.GetFlusher().GetMemoryOnly (unsaved)));

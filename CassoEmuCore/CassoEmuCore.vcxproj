@@ -1655,6 +1655,7 @@
     <ClCompile Include="Devices\Disk\Store\BayQuestionPoster.cpp" />
     <ClCompile Include="Devices\Disk\Store\ChangeInbox.cpp" />
     <ClCompile Include="Devices\Disk\Store\WriteEndQueue.cpp" />
+    <ClCompile Include="Devices\Disk\Store\DiskChangesInFlight.cpp" />
     <ClCompile Include="Devices\Disk\Store\DiskBayTable.cpp" />
     <ClCompile Include="Devices\Disk\Store\DiskFileCommit.cpp" />
     <ClCompile Include="Devices\Disk\Store\DiskStoreMessages.cpp" />
@@ -3368,6 +3369,7 @@
     <ClInclude Include="Devices\Disk\Store\BayQuestionPoster.h" />
     <ClInclude Include="Devices\Disk\Store\ChangeInbox.h" />
     <ClInclude Include="Devices\Disk\Store\WriteEndQueue.h" />
+    <ClInclude Include="Devices\Disk\Store\DiskChangesInFlight.h" />
     <ClInclude Include="Devices\Disk\Store\FlushMoment.h" />
     <ClInclude Include="Devices\Disk\Store\DiskStoreHooks.h" />
     <ClInclude Include="Devices\Disk\Store\DiskBayTable.h" />

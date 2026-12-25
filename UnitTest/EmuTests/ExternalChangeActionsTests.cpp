@@ -10,6 +10,7 @@
 #include "Devices/Disk/Store/DiskStoreHooks.h"
 #include "Devices/Disk/Store/DiskStoreInterfaces.h"
 #include "Devices/Disk/Store/ExternalChangeActions.h"
+#include "Devices/Disk/Store/DiskChangesInFlight.h"
 #include "Devices/Disk/Store/WriteEndQueue.h"
 #include "Machines/Apple2/Common/Disk2NibbleEngine.h"
 #include "Machines/Apple2/Common/NibbleFormat.h"
@@ -101,8 +102,9 @@ public:
         ChangeInbox                       inbox;
         BayQuestionPoster                 poster    { bays, hooks };
         WriteEndQueue                     writeEnds { bays, hooks };
+        DiskChangesInFlight               changes   { bays, hooks, writeEnds };
         NoFileWriteNotes                  writeNotes;
-        DiskFlusher                       flusher { bays, hooks, files, inbox, poster, store, writeEnds, writeNotes };
+        DiskFlusher                       flusher { bays, hooks, files, inbox, poster, store, writeEnds, writeNotes, changes };
         ExternalChangeActions             actions { bays, hooks, files, flusher, poster, store, store, store, writeEnds };
         FakeDiskFileIo                    fileIo;
         InlineDiskIoQueue                 ioQueue;
