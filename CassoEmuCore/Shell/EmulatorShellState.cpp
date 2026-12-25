@@ -846,6 +846,7 @@ ExitOutcome EmulatorShell::SaveBeforeClientClose (UnsavedDisksChoice choice)
     std::vector<UnsavedDiskReport>  disks;
     std::string                     problem;
     bool                            wasUnattended = m_isUnattended;
+    bool                            isFinished    = false;
     std::optional<uint64_t>         position;
     HRESULT                         hrLive        = S_OK;
 
@@ -872,6 +873,12 @@ ExitOutcome EmulatorShell::SaveBeforeClientClose (UnsavedDisksChoice choice)
     {
         m_debugger->GetHistory().StopRecording();
         position.reset();
+    }
+    else
+    {
+        //  Half a sector can't be saved.
+        isFinished = m_machine.FinishDiskWrites();
+        IGNORE_RETURN_VALUE (isFinished, true);
     }
 
     m_disks->SaveForClientClose (choice, disks);

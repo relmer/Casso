@@ -519,7 +519,9 @@ Error:
 //  The 5.25-inch disks leaving the bays keep the writes made to them, as on a
 //  machine switch. A load replaces the disks in the bays, so a disk whose
 //  writes could not be saved, to its file or to a current recovery copy,
-//  declines it, ahead of anything that changes the machine.
+//  declines it, ahead of anything that changes the machine. The machine runs
+//  to the end of a sector that is being written, since half a sector can't be
+//  saved.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -527,11 +529,14 @@ HRESULT MachineStateFile::SaveDisksFirst (
     MachineHost        & machine,
     MachineStateError  & outError)
 {
-    HRESULT           hr    = S_OK;
-    DiskImageStore  & store = machine.GetDiskStore();
+    HRESULT           hr         = S_OK;
+    DiskImageStore  & store      = machine.GetDiskStore();
+    bool              isFinished = machine.FinishDiskWrites();
     std::string       unsaved;
 
 
+
+    IGNORE_RETURN_VALUE (isFinished, true);
 
     hr = store.GetFlusher().FlushAllForReplace (unsaved);
     CHRF (hr, outError = MakeUnsavedError (unsaved, store.GetFlusher().GetMemoryOnly (unsaved)));
