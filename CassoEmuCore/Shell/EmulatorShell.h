@@ -169,6 +169,11 @@ public:
     // The CPU thread's handling of one command drained from the queue.
     void DispatchCpuCommand (const EmulatorCommand & cmd);
 
+    // The same, on the CPU thread. The notices of an answer or a save that
+    // runs as Casso closes are collected for ReportCollectedNotices, since no
+    // message is handled by then.
+    void RunQueuedCommand   (const EmulatorCommand & cmd);
+
     // Access bus for test wiring
     MemoryBus & GetBus() { return m_machine.GetMemoryBus(); }
 
@@ -528,6 +533,17 @@ public:
     // close goes ahead.
     ExitOutcome            SaveBeforeClientClose    (UnsavedDisksChoice choice);
     void                   ReportAtExit             (const std::wstring & text);
+
+    void                   SetCollectingNotices     (bool isCollecting);
+
+    // Any thread. True when the notice was collected, so it isn't posted.
+    bool                   TryCollectNotice         (const std::wstring & text);
+
+    // Any thread, as Casso closes. Collects the notice.
+    void                   CollectNotice            (const std::wstring & text);
+
+    // Window thread, once the CPU thread has stopped.
+    void                   ReportCollectedNotices   ();
     void                   ResumeAutoState          (bool isStartup);
     void                   PromptToReplaceAutoState ();
     void                   ReconcileCards           (const std::wstring & machineName);
@@ -1183,6 +1199,11 @@ private:
     //  The machine was behind live when the CPU thread stopped, and couldn't
     //  be moved to live. Set on that thread, and read once it has stopped.
     bool                           m_isLiveLostAtExit = false;
+
+    // The notices of the commands that ran as the CPU thread stopped.
+    std::mutex                     m_collectedMutex;
+    std::vector<std::wstring>      m_collectedNotices;
+    bool                           m_isCollectingNotices = false;
 
 
     // Keyboard focus ring across the painted chrome ("Z" Tab order, left

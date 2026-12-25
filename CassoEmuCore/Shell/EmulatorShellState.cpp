@@ -495,6 +495,7 @@ void EmulatorShell::StopCpuThreadAndSaveState()
     m_machine.ClaimDiskOwnership();
 
     m_stateSave->CloseDialog();
+    ReportCollectedNotices();
 
     // The machine is quiet once the CPU thread has stopped. The window is
     // being destroyed, so a failed write is reported in a system box.
@@ -816,6 +817,96 @@ void EmulatorShell::ReportAtExit (const std::wstring & text)
     else
     {
         MessageBoxW (nullptr, text.c_str(), L"Casso", MB_OK | MB_ICONWARNING | MB_TASKMODAL);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SetCollectingNotices
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void EmulatorShell::SetCollectingNotices (bool isCollecting)
+{
+    std::lock_guard<std::mutex>  lock (m_collectedMutex);
+
+
+
+    m_isCollectingNotices = isCollecting;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  TryCollectNotice
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool EmulatorShell::TryCollectNotice (const std::wstring & text)
+{
+    std::lock_guard<std::mutex>  lock (m_collectedMutex);
+
+
+
+    if (m_isCollectingNotices)
+    {
+        m_collectedNotices.push_back (text);
+    }
+
+    return m_isCollectingNotices;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CollectNotice
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void EmulatorShell::CollectNotice (const std::wstring & text)
+{
+    std::lock_guard<std::mutex>  lock (m_collectedMutex);
+
+
+
+    m_collectedNotices.push_back (text);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ReportCollectedNotices
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void EmulatorShell::ReportCollectedNotices()
+{
+    std::vector<std::wstring>  notices;
+
+
+
+    {
+        std::lock_guard<std::mutex>  lock (m_collectedMutex);
+
+        notices.swap (m_collectedNotices);
+    }
+
+    for (const std::wstring & notice : notices)
+    {
+        ReportAtExit (notice);
     }
 }
 

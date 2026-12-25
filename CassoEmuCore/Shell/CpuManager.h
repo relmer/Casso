@@ -97,6 +97,13 @@ public:
     //  the posting thread; false drops it. Set before Start.
     void    SetCommandGate (GateFn gate) { m_gate = std::move (gate); }
 
+    //  Whether a command that is in the queue as the thread stops runs before
+    //  the thread ends. With no function, every one of them is dropped. Set
+    //  before Start.
+    using StopFilterFn = std::function<bool (WORD)>;
+
+    void    SetStopFilter  (StopFilterFn filter) { m_stopFilter = std::move (filter); }
+
     //  Whether a posted command is still waiting for the CPU thread.
     bool    HasPendingCommands ();
 
@@ -202,6 +209,7 @@ private:
     void            WaitWhilePaused   ();
     bool            ServeDeployHold   ();
     void            DrainCommandQueue ();
+    void            DropAtStop        ();
     bool            TryPark           ();
     void            ParkForExit       ();
 
@@ -232,6 +240,7 @@ private:
     //  CPU thread only, except m_now, which PostCommand also reads.
     Now                           m_now          = [] { return std::chrono::steady_clock::now(); };
     GateFn                        m_gate;
+    StopFilterFn                  m_stopFilter;
     TimePoint                     m_tickStart    = {};
     std::optional<TimePoint>      m_dispatchedAt;
 

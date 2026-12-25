@@ -290,6 +290,44 @@ public:
     }
 
 
+    //  A save that fails as Casso closes is reported in the exit report, since
+    //  no message is handled by then.
+    TEST_METHOD (ASaveThatFailsAsCassoClosesIsInTheExitReport)
+    {
+        const std::string               picked           = "C:\\Disks\\Picked.hdv";
+        FakeDiskFileIo                  io;
+        MachineBuildServices            services;
+        std::unique_ptr<EmulatorShell>  shell            = std::make_unique<EmulatorShell>();
+        MachineBuilder                  builder            (shell->GetMachine(), services);
+        std::vector<std::wstring>       reports;
+        EmulatorCommand                 command;
+        wchar_t                         module[MAX_PATH] = {};
+        DWORD                           length           = 0;
+
+
+
+        AddDiskFile (io);
+        BuildWithHardDisk (*shell, builder, io);
+
+        length = GetModuleFileNameW (nullptr, module, MAX_PATH);
+        Assert::IsTrue (length > 0, L"the test host's path");
+
+        shell->SetStateFolder (std::filesystem::path (module) / L"States");
+        shell->SetExitReport  ([&reports] (const std::wstring & text) { reports.push_back (text); });
+
+        //  The disk isn't the one with this id, so the save fails.
+        command.id      = IDM_HARDDISK_SAVE_AS;
+        command.payload = std::format ("1 {} 0 0 {}", kCardSlot, picked);
+
+        shell->GetCpuManager().Stop();
+        shell->RunQueuedCommand (command);
+        shell->StopCpuThreadAndSaveState();
+
+        Assert::IsFalse  (reports.empty());
+        Assert::AreEqual (std::wstring (L"\"Picked.hdv\" couldn't be saved."), reports[0]);
+    }
+
+
     //  The state folder is under a file, so no state can be saved, and the
     //  disk that is only in memory goes to a new file.
     TEST_METHOD (ADiskInMemoryIsSavedAtExitWhenNoStateIs)

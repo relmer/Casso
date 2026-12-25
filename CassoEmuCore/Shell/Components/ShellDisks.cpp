@@ -986,6 +986,38 @@ Error:
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  ShellDisks::FormatSalvageError
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring ShellDisks::FormatSalvageError (const SalvageOutcome & outcome)
+{
+    std::wstring  body;
+
+
+
+    if (outcome.hr == HRESULT_FROM_WIN32 (ERROR_MEDIA_CHANGED))
+    {
+        body = L"Casso did not write the salvaged copy, because the disk in drive " +
+               std::to_wstring (outcome.drive + 1) + L" changed after it was assessed. "
+               L"Salvage again to copy the disk now in the drive.";
+    }
+    else
+    {
+        body = fs::path (outcome.path).wstring() + L"\n\n"
+               L"The original disk image was not changed.\n\n" +
+               WindowCommandManager::FormatSystemError (outcome.hr);
+    }
+
+    return body;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  ShellDisks::ShowSalvageOutcome
 //
 //  The result of writing the copy: why nothing was written, or the counts and
@@ -997,35 +1029,21 @@ Error:
 void ShellDisks::ShowSalvageOutcome (const SalvageOutcome & outcome)
 {
     DialogDefinition  def;
-    HRESULT           hr             = S_OK;
-    HRESULT           hrInsert       = S_OK;
-    int               choice         = 0;
-    bool              isWritten      = SUCCEEDED (outcome.hr);
-    bool              isMediaChanged = outcome.hr == HRESULT_FROM_WIN32 (ERROR_MEDIA_CHANGED);
-    bool              isInsert       = false;
-    std::wstring      copyPath       = fs::path (outcome.path).wstring();
+    HRESULT           hr        = S_OK;
+    HRESULT           hrInsert  = S_OK;
+    int               choice    = 0;
+    bool              isWritten = SUCCEEDED (outcome.hr);
+    bool              isInsert  = false;
+    std::wstring      copyPath  = fs::path (outcome.path).wstring();
     std::wstring      body;
 
 
 
-    if (isMediaChanged)
-    {
-        body = L"Casso did not write the salvaged copy, because the disk in drive " +
-               std::to_wstring (outcome.drive + 1) + L" changed after it was assessed. "
-               L"Salvage again to copy the disk now in the drive.";
-    }
-    else if (!isWritten)
-    {
-        body = copyPath + L"\n\n"
-               L"The original disk image was not changed.\n\n" +
-               WindowCommandManager::FormatSystemError (outcome.hr);
-    }
-
     if (!isWritten)
     {
-        def.title = L"Could not write the salvaged copy";
+        def.title = s_kpszSalvageFailed;
         def.icon  = DialogIcon::Error;
-        def.body.push_back (DialogTextRun { body, false, std::wstring() });
+        def.body.push_back (DialogTextRun { FormatSalvageError (outcome), false, std::wstring() });
         def.buttons.push_back (DialogButton { L"OK", 0, true, true, false });
 
         m_shell.ShowModalDialog (def);
@@ -2676,13 +2694,22 @@ void ShellDisks::OnHardDiskReturned (int slot, int drive, const std::string & pa
 //  PostHardDiskImage
 //
 //  CPU thread. The message handler deletes the change once it is saved, so
-//  the change is released only when the post succeeds.
+//  the change is released only when the post succeeds. No message is handled
+//  once Casso is closing, so the image is saved here. The window thread is
+//  waiting for this one to end then.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void ShellDisks::PostHardDiskImage (int slot, int drive, const std::string & path)
 {
-    PostHardDiskChange (AppMessage::ShellHardDiskImage, HardDiskImageChange { slot, drive, path });
+    if (m_shell.m_cpuManager.IsRunning())
+    {
+        PostHardDiskChange (AppMessage::ShellHardDiskImage, HardDiskImageChange { slot, drive, path });
+    }
+    else
+    {
+        m_shell.SaveHardDiskImage (slot, drive, path);
+    }
 }
 
 
@@ -3041,7 +3068,8 @@ void ShellDisks::AnswerLostDisk (const LostImageQueue::Image & lost, size_t inde
 //  ShellDisks::PostSalvageDone
 //
 //  The salvaged copy's result, posted to the window from the copy's
-//  completion.
+//  completion. No message is handled once Casso is closing, so a failure is
+//  then in the exit report.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -3062,6 +3090,11 @@ void ShellDisks::PostSalvageDone (int slot, int drive, const std::string & path,
     outcome->path   = path;
     outcome->hr     = hrCopy;
     outcome->report = report;
+
+    if (!m_shell.m_cpuManager.IsRunning() && FAILED (hrCopy))
+    {
+        m_shell.CollectNotice (std::format (L"{}\n\n{}", s_kpszSalvageFailed, FormatSalvageError (*outcome)));
+    }
 
     BAIL_OUT_IF (!hasHwnd, S_OK);
 

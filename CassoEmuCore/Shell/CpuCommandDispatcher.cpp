@@ -323,6 +323,38 @@ void CpuCommandDispatcher::Dispatch (const EmulatorCommand & cmd, const CpuComma
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  IsRunAtStop
+//
+//  An answer has the id of its question or disk, so it is safe after the
+//  commands ahead of it are dropped. Those are for a machine that is going
+//  away: an insert, an eject, a reset, another machine or state, a debugger
+//  request or a setting. The disks in the drives are saved after this, so no
+//  write is lost with them.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool CpuCommandDispatcher::IsRunAtStop (WORD id)
+{
+    switch (id)
+    {
+        case IDM_DISK_RESOLVE_CHANGE:
+        case IDM_DISK_RESOLVE_SAVED:
+        case IDM_DISK_SALVAGE_WRITE:
+        case IDM_HARDDISK_SAVE_AS:
+        case IDM_FILE_SAVE_STATE:
+            return true;
+
+        default:
+            return false;
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  TryGetJournalInput
 //
 //  The commands that change what the machine computes: reset, reboot, power

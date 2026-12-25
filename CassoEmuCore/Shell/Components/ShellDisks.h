@@ -243,6 +243,9 @@ public:
     void  ShowSalvageOffer   (const SalvageOffer   & offer);
     void  ShowSalvageOutcome (const SalvageOutcome & outcome);
 
+    // Why the copy wasn't written.
+    static std::wstring  FormatSalvageError (const SalvageOutcome & outcome);
+
     // Puts the salvaged copy into the drive through the ordinary insert
     // command. Static, so a test can call it with a DiskManager and no shell.
     static HRESULT  InsertSalvagedCopy (DiskManager & disks, int slot, int drive, const std::string & path);

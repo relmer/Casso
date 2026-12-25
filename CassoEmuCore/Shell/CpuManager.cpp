@@ -537,6 +537,29 @@ void CpuManager::DrainCommandQueue()
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  DropAtStop
+//
+//  Removes the queued commands that don't run as the thread stops. A command
+//  can be posted while an earlier one runs, and the thread can stop before the
+//  next drain.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void CpuManager::DropAtStop()
+{
+    std::lock_guard<std::mutex>  lock (m_cmdMutex);
+
+
+
+    std::erase_if (m_commandQueue, [this] (const EmulatorCommand & cmd) { return !m_stopFilter || !m_stopFilter (cmd.id); });
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  MarkTickStart
 //
 //  The start of the host frame tick a pass belongs to. The pass itself takes
@@ -871,7 +894,8 @@ bool CpuManager::ServeDeployHold()
 //  CPU-thread entry point. Sets the thread up, then on each pass runs the
 //  pause wait (WaitWhilePaused), the command drain, the service pass, the
 //  park that acknowledges a pause, the paced frame and the per-frame callback
-//  fan-out, and tears the thread down on the way out.
+//  fan-out. As it stops, it runs the queued commands that the stop filter
+//  allows, and then tears the thread down.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -949,6 +973,9 @@ void CpuManager::ThreadProc()
             deadline = 0;
         }
     }
+
+    DropAtStop();
+    DrainCommandQueue();
 
 Error:
     TearDownThread (hTimer, fComInitialized);
