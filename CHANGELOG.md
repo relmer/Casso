@@ -330,6 +330,8 @@ Entries before versioning was introduced use dates only.
   with its old name.
 - Remove "Capture raw" and "Read again" from the CassoLink jobs window when
   another job starts after a failed read.
+- Accept a full or relative path, and more than 64 characters, in the "File
+  name" box when saving an image.
 
 #### CassoCli
 
