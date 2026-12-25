@@ -70,6 +70,15 @@ Entries before versioning was introduced use dates only.
   `PLAYER.DATA` inside the disk image.
 - Add the summoned groups, position, items, and free slots to the preview of a
   Wizardry IV disk.
+- Add a choice of DHCP or a static IP address to the CassoLink wizard.
+- Every CassoLink ProDOS virtual drives disk now includes the Uthernet II
+  driver as well as the serial driver, and uses the card it finds in any
+  slot.
+- The CassoLink ProDOS virtual drives disk now supports DHCP for an
+  Uthernet II, and Casso Explorer serves the drives to the Apple it finds on
+  the network.
+- Add MAC address randomization to CassoLink boot disks for the original
+  Uthernet and LANceGS.
 
 #### CassoCli
 
@@ -278,6 +287,11 @@ Entries before versioning was introduced use dates only.
   in the Full Send window's activity.
 - Fix boot results that were set on a renamed image when a new image was saved
   with its old name.
+- Check for an Uthernet II by its W5100's reset values instead of reading
+  back its address registers, because the W5100's datasheet doesn't
+  document those registers as readable and the read can fail on some cards.
+- Read the 140K CassoLink disk through a storage card's ProDOS driver, so
+  that it can now boot from storage cards as well as 5.25-inch drives.
 
 #### CassoCli
 
