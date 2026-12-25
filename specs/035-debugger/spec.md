@@ -4730,6 +4730,12 @@ either again.
 - **FR-484**: A disk's lost writes MUST be reported in an infobar for every kind of
   disk, with the text of FR-477, and once for each disk. No message box
   reports them.
+- **FR-485**: A change that Casso makes to a mounted disk from outside the machine
+  MUST be a change to the drives in the history, as an insert is. That includes
+  a reload of a file that another program changed, the answers to the question
+  about it, a disk saved as another file, a disk that is back in its drive after
+  a failed eject, and write protection. Going back past it and then going live
+  MUST match the history.
 
 ### Key Entities
 

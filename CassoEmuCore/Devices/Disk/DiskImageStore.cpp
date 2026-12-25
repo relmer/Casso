@@ -307,7 +307,9 @@ void DiskImageStore::TakeOutOfDrive (int slot, int drive)
 //  PutBackInDrive
 //
 //  The controller's drive is pointed at the bay's disk again, unless an eject
-//  of the disk is in progress.
+//  of the disk is in progress. The guest had no disk to read until now, and a
+//  replay has one, so this is a media change. Behind live it isn't, since a
+//  change there discards the history after it.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -322,6 +324,11 @@ void DiskImageStore::PutBackInDrive (int slot, int drive)
         entry.isOutOfDrive = false;
 
         EmitBayChange (entry.slot, entry.drive, BayChange::BackInDrive);
+
+        if (!m_flusher.IsBehindLive())
+        {
+            m_bays.NotifyMediaChanged();
+        }
     }
 }
 
@@ -776,7 +783,9 @@ Error:
 //  SetUserWriteProtect, through the I/O queue
 //
 //  The protect's save runs on the I/O queue, after the end of a guest write,
-//  and the flag is set in its completion, when the save succeeded.
+//  and the flag is set in its completion, when the save succeeded. A replay sets
+//  the flag at the command, so the drive is a media change at the command and
+//  again at the completion.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -799,17 +808,16 @@ void DiskImageStore::SetUserWriteProtect (int slot, int drive, bool isProtected,
     {
         m_flusher.SaveBeforeProtect (m_bays.GetBay (slot, drive), [this, slot, drive, done] (HRESULT hrSave)
         {
-            if (FAILED (hrSave))
-            {
-                m_bays.NotifyMediaChanged();
-            }
-            else
+            if (SUCCEEDED (hrSave))
             {
                 SetUserWriteProtectFlag (slot, drive, true);
             }
 
+            m_bays.NotifyMediaChanged();
             done (hrSave);
         });
+
+        m_bays.NotifyMediaChanged();
 
         BAIL_OUT_IF (true, S_OK);
     }
