@@ -404,6 +404,10 @@ public:
         FakeDiskFileIo                        fileIo;
         EmulatorLink::Sink                    sink;
         std::optional<MachineLoan>            loan;
+
+        //  In FindFloppy35's order, found before the loan, since FindFloppy35
+        //  runs only on the thread with the disk store's token.
+        std::vector<Sony35Drive *>            floppies35;
         std::unique_ptr<CassoLinkSession>     session;
         int                                   drive2  = 2;
 
@@ -463,6 +467,11 @@ public:
             settings.name      = "Rig";
             settings.transport = LinkTransport::Serial;
             settings.port      = kComPort;
+
+            for (int i = 0; i < (int) volumes.size(); i++)
+            {
+                floppies35.push_back (machine.GetStorage().FindFloppy35 (GetFloppy35Slot (drives), i));
+            }
 
             loan.emplace (machine);
             session = std::make_unique<CassoLinkSession> (streams, folder, fileIo, sink);
@@ -842,9 +851,8 @@ public:
         std::vector<Byte>               later    = MakeVolume ("LATER", true, IsApple35Card (drives) ? k400KBlocks : k800KBlocks);
         std::atomic<bool>               inserted = false;
         Rig                             rig (machineId, drives);
-        int                             slot     = GetFloppy35Slot (drives);
-        Sony35Drive                   * refill   = rig.machine.GetStorage().FindFloppy35 (slot, 0);
-        Sony35Drive                   * second   = (rig.volumes.size() > 1) ? rig.machine.GetStorage().FindFloppy35 (slot, 1) : nullptr;
+        Sony35Drive                   * refill   = rig.floppies35.at (0);
+        Sony35Drive                   * second   = (rig.floppies35.size() > 1) ? rig.floppies35[1] : nullptr;
         std::shared_ptr<LinkOperation>  send;
         FullSendSnapshot                snapshot;
         ULONGLONG                       deadline = GetTickCount64() + kBlockSendMs;

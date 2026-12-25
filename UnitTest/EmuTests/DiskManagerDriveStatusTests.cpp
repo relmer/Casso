@@ -5,9 +5,12 @@
 #include "EmuTests/DeferredDiskIoQueue.h"
 #include "EmuTests/DiskStoreTestSupport.h"
 #include "HResultAssert.h"
+#include "Devices/BlockDevice/BlockDeviceCatalog.h"
 #include "Devices/Disk/DiskImageStore.h"
 #include "Devices/Disk/IImageWatcher.h"
 #include "Devices/Disk/MountDiagnosis.h"
+#include "Devices/Floppy35/Gcr35Track.h"
+#include "Devices/Floppy35/Sony35Drive.h"
 #include "Machines/Apple2/Common/Disk2Controller.h"
 #include "Machines/Apple2/Common/NibbleImageCodec.h"
 #include "Shell/DiskManager.h"
@@ -108,6 +111,82 @@ public:
         Assert::IsTrue (idle == DriveStatusChange::None,        L"a publish with nothing changed changes nothing");
         Assert::IsTrue (motor == DriveStatusChange::Activity,   L"the motor alone is activity");
         Assert::AreEqual (1, wakes,                             L"and only the bay change woke the window");
+    }
+
+
+    //  A 3.5-inch drive's disk, its real speed setting and its motor are
+    //  published with the bays, from the drive.
+    TEST_METHOD (A35InchDriveIsPublishedWithTheBays)
+    {
+        static constexpr int           kSlot      = 5;
+        static constexpr int           kDrive     = 1;
+        static constexpr const char *  kPath      = "shown.po";
+
+        FakeDiskFileIo                      io;
+        TestMachine::BlockCard              card      { .slot = kSlot, .device = kpszLironCardDevice, .ports = std::vector<PortConfig> (2) };
+        auto                                rig       = std::make_unique<DiskManagerRig>();
+        DriveStatusChange                   inserted  = DriveStatusChange::None;
+        DriveStatusChange                   idle      = DriveStatusChange::None;
+        DriveStatusChange                   isMarked  = DriveStatusChange::None;
+        DriveStatusChange                   ejected   = DriveStatusChange::None;
+        std::shared_ptr<const DriveStatus>  shown;
+        std::shared_ptr<const DriveStatus>  marked;
+        std::shared_ptr<const DriveStatus>  empty;
+        MountDiagnosis                      diagnosis;
+        std::wstring                        error;
+        int                                 wakes     = 0;
+        HRESULT                             hr        = S_OK;
+
+
+
+        for (PortConfig & port : card.ports)
+        {
+            port.device = kpszUniDisk35Device;
+        }
+
+        io.files[kPath]  = std::vector<Byte> (Gcr35Track::kBlocksTwoSides * Gcr35Track::kDataBytes, 0);
+        io.stamps[kPath] = FileStamp { io.files[kPath].size(), 1 };
+
+        TestMachine       machine ("Apple2eEnhanced", TestMachine::Slots::Empty, { card }, io);
+        DiskImageStore  & store   = machine.GetDiskStore();
+
+        {
+            DiskManager  manager (machine, store, rig->audioSources, rig->audio, rig->widgets,
+                                  rig->widgetState, rig->chrome, rig->cpuManager, rig->machineName,
+                                  rig->config, rig->fs, rig->writeProtect, rig->workingDirectory);
+
+            (void) manager.PublishDriveStatus (true);
+            manager.SetStatusWake ([&wakes] { wakes++; });
+
+            hr = machine.GetStorage().InsertFloppy (FloppyMedium::ThreePointFiveInch, kSlot, kDrive, kPath, diagnosis, error);
+            AssertSucceeded (hr, error.c_str());
+
+            inserted = manager.PublishDriveStatus (false);
+            shown    = manager.TakeLatestDriveStatus();
+            idle     = manager.PublishDriveStatus (true);
+
+            machine.GetStorage().FindFloppy35 (kSlot, kDrive)->SetRealSpeed (true);
+            isMarked = manager.PublishDriveStatus (false);
+            marked   = manager.TakeLatestDriveStatus();
+
+            hr = machine.GetStorage().EjectFloppy35 (kSlot, kDrive);
+            AssertSucceeded (hr, L"EjectFloppy35");
+            ejected = manager.PublishDriveStatus (false);
+            empty   = manager.TakeLatestDriveStatus();
+        }
+
+        Assert::IsTrue   (inserted == DriveStatusChange::Bays, L"the insert is published at once");
+        Assert::IsTrue   (shown->GetFloppy35 (kSlot, kDrive).hasDisk);
+        Assert::AreEqual (std::string (kPath), shown->GetFloppy35 (kSlot, kDrive).path);
+        Assert::AreEqual (2, shown->GetFloppy35 (kSlot, kDrive).sides);
+        Assert::IsFalse  (shown->GetFloppy35 (kSlot, kDrive).isWriteProtected);
+        Assert::IsFalse  (shown->GetFloppy35 (kSlot, kDrive).isRealSpeed);
+        Assert::AreEqual (0, shown->GetFloppy35Activity (kSlot, kDrive).track);
+        Assert::IsFalse  (shown->GetFloppy35 (kSlot, 0).hasDisk, L"the card's other drive is empty");
+        Assert::IsTrue   (idle == DriveStatusChange::None, L"a publish with nothing changed changes nothing");
+        Assert::IsTrue   (isMarked == DriveStatusChange::Bays && marked->GetFloppy35 (kSlot, kDrive).isRealSpeed, L"the real speed setting is published at once");
+        Assert::IsTrue   (ejected == DriveStatusChange::Bays && !empty->GetFloppy35 (kSlot, kDrive).hasDisk, L"and so is the eject");
+        Assert::AreEqual (3, wakes, L"each woke the window");
     }
 
 

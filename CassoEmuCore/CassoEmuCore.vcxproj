@@ -4115,6 +4115,7 @@
     <ClInclude Include="Devices\Floppy35\Disk35Zones.h" />
     <ClInclude Include="Devices\Floppy35\HostFileVersions.h" />
     <ClInclude Include="Devices\Floppy35\Sony35DiskHistory.h" />
+    <ClInclude Include="Devices\Floppy35\Floppy35Status.h" />
     <ClInclude Include="Devices\Floppy35\Sony35Drive.h" />
     <ClInclude Include="Devices\Floppy35\ISony35Disk.h" />
     <ClInclude Include="Devices\Floppy35\Sony35BlockDisk.h" />

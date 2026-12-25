@@ -3,8 +3,10 @@
 #include "DriveStatus.h"
 
 
-static const BayStatus      s_kEmptyBay;
-static const DriveActivity  s_kNoActivity;
+static const BayStatus         s_kEmptyBay;
+static const DriveActivity     s_kNoActivity;
+static const Floppy35Status    s_kNoFloppy35;
+static const Floppy35Activity  s_kNoFloppy35Activity;
 
 
 
@@ -17,22 +19,27 @@ static const DriveActivity  s_kNoActivity;
 ////////////////////////////////////////////////////////////////////////////////
 
 DriveStatus::DriveStatus() :
-    m_bays (std::make_shared<const BayTable>())
+    m_bays       (std::make_shared<const BayTable>()),
+    m_floppies35 (std::make_shared<const Floppy35Table>())
 {
 }
 
 
 DriveStatus::DriveStatus (
-    uint64_t                          sequence,
-    uint64_t                          bayGeneration,
-    std::shared_ptr<const BayTable>   bays,
-    bool                              hasController,
-    const ActivityTable             & activity) :
-    m_sequence      (sequence),
-    m_bayGeneration (bayGeneration),
-    m_bays          (std::move (bays)),
-    m_hasController (hasController),
-    m_activity      (activity)
+    uint64_t                               sequence,
+    uint64_t                               bayGeneration,
+    std::shared_ptr<const BayTable>        bays,
+    bool                                   hasController,
+    const ActivityTable                  & activity,
+    std::shared_ptr<const Floppy35Table>   floppies35,
+    const std::vector<Floppy35Activity>  & floppy35Activity) :
+    m_sequence         (sequence),
+    m_bayGeneration    (bayGeneration),
+    m_bays             (std::move (bays)),
+    m_hasController    (hasController),
+    m_activity         (activity),
+    m_floppies35       (std::move (floppies35)),
+    m_floppy35Activity (floppy35Activity)
 {
 }
 
@@ -78,6 +85,71 @@ const DriveActivity & DriveStatus::GetActivity (int slot, int drive) const
 
 
     return isValid ? m_activity[slot * DiskBayTable::kDriveCount + drive] : s_kNoActivity;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  FindFloppy35
+//
+//  The index of a 3.5-inch drive in both lists, or the size of the list for
+//  an address with no drive.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+size_t DriveStatus::FindFloppy35 (int slot, int drive) const
+{
+    size_t  index = 0;
+
+
+
+    while (index < m_floppies35->size() && ((*m_floppies35)[index].slot != slot || (*m_floppies35)[index].drive != drive))
+    {
+        index++;
+    }
+
+    return index;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  GetFloppy35
+//
+////////////////////////////////////////////////////////////////////////////////
+
+const Floppy35Status & DriveStatus::GetFloppy35 (int slot, int drive) const
+{
+    size_t  index = FindFloppy35 (slot, drive);
+
+
+
+    return (index < m_floppies35->size()) ? (*m_floppies35)[index] : s_kNoFloppy35;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  GetFloppy35Activity
+//
+////////////////////////////////////////////////////////////////////////////////
+
+const Floppy35Activity & DriveStatus::GetFloppy35Activity (int slot, int drive) const
+{
+    size_t  index = FindFloppy35 (slot, drive);
+
+
+
+    return (index < m_floppy35Activity.size()) ? m_floppy35Activity[index] : s_kNoFloppy35Activity;
 }
 
 

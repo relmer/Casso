@@ -286,6 +286,8 @@
     <ClCompile Include="..\UnitTest\EmuTests\RewoundSwapTests.cpp" />
     <ClCompile Include="..\UnitTest\EmuTests\RewoundReplayTests.cpp" />
     <ClCompile Include="..\UnitTest\EmuTests\RewoundLostWriteTests.cpp" />
+    <ClCompile Include="..\UnitTest\EmuTests\OwnerThreadStandIn.cpp" />
+    <ClCompile Include="..\UnitTest\EmuTests\ShownDriveStatusTests.cpp" />
     <ClCompile Include="..\UnitTest\EmuTests\DeployImageSaveTests.cpp" />
     <ClCompile Include="..\UnitTest\EmuTests\RewoundCommandTests.cpp" />
     <ClCompile Include="..\UnitTest\EmuTests\RewoundInspectorTests.cpp" />

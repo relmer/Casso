@@ -413,9 +413,10 @@ Disk2Controller * DiskManager::FindSlot6Controller()
 //
 //  PublishDriveStatus
 //
-//  Publishes the drive status from the store and the Disk II controllers, on
-//  the thread that has the store's token, and calls m_statusWake when a bay
-//  changed, so an idle window draws the change at once.
+//  Publishes the drive status from the store, the Disk II controllers and the
+//  3.5-inch drives, on the thread that has the store's token, and calls
+//  m_statusWake when a disk changed, so an idle window draws the change at
+//  once.
 //
 //  Code on this thread that posts a message whose handler reads the drive
 //  status publishes first, as CompleteMount does before its report.
@@ -424,10 +425,16 @@ Disk2Controller * DiskManager::FindSlot6Controller()
 
 DriveStatusChange DiskManager::PublishDriveStatus (bool isActivityDue)
 {
-    DriveStatusChange  change = m_statusPublisher.Publish (m_diskStore, FindSlot6Controller(), isActivityDue, m_machine.GetRefs().diskControllers);
-    bool               isWake = change == DriveStatusChange::Bays && m_statusWake;
+    Floppy35Sample     floppies35;
+    DriveStatusChange  change     = DriveStatusChange::None;
+    bool               isWake     = false;
 
 
+
+    m_machine.GetStorage().SampleFloppies35 (floppies35);
+
+    change = m_statusPublisher.Publish (m_diskStore, FindSlot6Controller(), isActivityDue, m_machine.GetRefs().diskControllers, floppies35);
+    isWake = change == DriveStatusChange::Bays && m_statusWake;
 
     if (isWake)
     {

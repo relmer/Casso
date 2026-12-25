@@ -476,6 +476,7 @@ private:
     };
 
     bool  TryGetDiskKey       (FloppyMedium medium, int slot, int drive, DiskKey & outKey);
+    bool  TryGetFileKey       (const std::string & path, DiskKey & outKey);
     bool  IsMarkedRealSpeed   (const DiskKey & key);
     void  WriteRealSpeedTag   (const std::string & path, DiskImage & image, bool isRealSpeed);
     void  SetDriveRealSpeed   (FloppyMedium medium, int slot, int drive, bool isRealSpeed);
