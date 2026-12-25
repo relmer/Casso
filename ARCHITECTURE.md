@@ -158,9 +158,9 @@ The other long-lived threads each do one narrow job:
   that contains a mounted image, so Casso detects an external rewrite of the
   image.
 - **Disk I/O**: `ThreadedDiskIoQueue` runs the disk store's file work, one job
-  at a time (§8). The figure below omits this thread.
+  at a time (§8).
 
-<p align="center"><img src="docs/threads.svg" alt="Swimlanes for the controller input, UI, CPU, audio render, disk image watcher and printer threads. Controller samples reach the UI thread by a posted WM_APP_GAMEPORT_FLUSH message; the UI thread sends the CPU thread commands through the command queue and input through atomics; the CPU thread returns frames through a mutex and ready event, posted WM_APP messages and the debug event rings; the CPU thread feeds the audio render thread through the sample queue and the printer thread through PrinterByteRing; the disk image watcher records pending changes that the CPU thread polls; and the printer thread publishes its raster to the UI preview under a mutex." width="100%" /></p>
+<p align="center"><img src="docs/threads.svg" alt="Swimlanes for the controller input, UI, CPU, audio render, disk image watcher, printer and disk I/O threads. Controller samples reach the UI thread by a posted WM_APP_GAMEPORT_FLUSH message; the UI thread sends the CPU thread commands through the command queue and input through atomics; the CPU thread returns frames through a mutex and ready event, posted WM_APP messages and the debug event rings; the CPU thread feeds the audio render thread through the sample queue and the printer thread through PrinterByteRing; the disk image watcher records pending changes that the CPU thread polls; the printer thread publishes its raster to the UI preview under a mutex; and the CPU thread posts disk jobs to the disk I/O thread and drains their completions, each through a queue under a mutex." width="100%" /></p>
 
 Short-lived threads come and go for the first-run downloads
 (`StartupDownloadDialog`) and for Print to PDF, which needs an MTA
