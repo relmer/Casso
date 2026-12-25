@@ -391,3 +391,27 @@ says otherwise.
   has `--title`.
 - A test that cannot find its ROM or disk fails.
 - Commit after each task or small group; push freely on this branch.
+
+## Paused 2026-12-24
+
+The owner paused 050 to focus work on 035 and 041. State at the pause:
+
+- The branch tip merges 035 at `3ca23e1c0`, which has the disk store port.
+  The Debug x64 build, the touched test classes, and the tree style check
+  pass on it. The `unit`, `analysis`, and `scenario` jobs have not run on it.
+  Run them first on restart, after a clean rebuild.
+- Text interlace for the /// Plus (T121) is finished on local branch
+  `worktree-agent-ae4436c7228e560b3`, commit `54c6ba7a9`, cut from
+  `f2e0b5b75`. Cherry-pick it onto the tip. Its strings await approval.
+- Decided, not started: hide the Joyport modes on the Controllers page for
+  the /// and /// Plus; test what a Paddle or Two paddles player does on a
+  /// port; offer the WAP driver disk as a stock disk download with a backup
+  site; show one chord per command in both menus (`Ctrl+F12` for Reset,
+  `Ctrl+Alt+R` for Reboot), a change for master.
+- Awaiting the owner: Keyboard map rows `Left Alt+Ctrl+F12` / "Open
+  Apple-Control-Reset" and `Right Alt+Ctrl+F12` / "Closed
+  Apple-Control-Reset"; hiding the `F12` row on the //e, //c, and //c Plus;
+  the VIA E bit text "Apple II lockout"; a CHANGELOG entry for the key
+  changes; a look at the new screens in a running window.
+- The merge repair changed one store file: `ExternalChangeMonitor` sized an
+  array for two drives per slot, and 050 has four.
