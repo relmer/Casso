@@ -348,6 +348,69 @@ public:
     }
 
 
+    //  The //c's 80/40 switch has its question when it is changed.
+    TEST_METHOD (ASwitchIsDroppedWithANoticeWhenTheHistoryCannotBeCut)
+    {
+        Rig                        rig        (Drive::Floppy525);
+        HistoryDivergence        & divergence = rig.shell->GetDebugger().GetDivergence();
+        std::vector<std::wstring>  notices;
+
+
+
+        GoBack (rig);
+        rig.DamageEveryKeyframe();
+        divergence.SetQuestion ([] () { return true; });
+
+        {
+            NoticeWindow  window (*rig.shell);
+
+            divergence.HoldInput (HeldInput::EightyColumnToggle);
+            divergence.OnConfirmInputDiverge();
+            notices = DispatchInputCut (rig, window);
+        }
+
+        CheckInputDropped (rig, notices);
+    }
+
+
+    //  A key has its question when the replayed guest reads the keyboard.
+    TEST_METHOD (AKeyIsDroppedWithANoticeWhenTheHistoryCannotBeCut)
+    {
+        constexpr Byte             kLatch     = 0xC1;
+        Rig                        rig        (Drive::Floppy525);
+        HistoryDivergence        & divergence = rig.shell->GetDebugger().GetDivergence();
+        DxuiKeyEvent               ev;
+        std::vector<std::wstring>  notices;
+        int                        asked      = 0;
+
+
+
+        ev.kind = DxuiKeyEventKind::Down;
+        ev.vk   = 'A';
+
+        GoBack (rig);
+        rig.DamageEveryKeyframe();
+        divergence.SetQuestion ([&asked] () { asked++; return true; });
+
+        {
+            NoticeWindow  window (*rig.shell);
+
+            Assert::IsTrue (divergence.GetGate().JudgeKey (true, ev) == DivergenceVerdict::Hold);
+            divergence.GetGate().HoldKey (ev, kLatch, true);
+            divergence.OnHeldInputRead();
+            notices = DispatchInputCut (rig, window);
+        }
+
+        CheckInputDropped (rig, notices);
+
+        //  The same key pressed again has another question.
+        Assert::IsTrue (divergence.GetGate().JudgeKey (true, ev) == DivergenceVerdict::Hold);
+        divergence.GetGate().HoldKey (ev, kLatch, true);
+        divergence.OnHeldInputRead();
+        Assert::AreEqual (2, asked);
+    }
+
+
 private:
 
     //  Any bytes do for a tokenized program.
@@ -367,6 +430,44 @@ private:
         }
 
         return program;
+    }
+
+
+    //  Runs the cut that a yes for the input queued, and the message it posts.
+    static std::vector<std::wstring> DispatchInputCut (Rig & rig, NoticeWindow & window)
+    {
+        static constexpr UINT  kNotCut = (UINT) AppMessage::ShellInputNotCut;
+        MSG                    message = {};
+
+
+
+        rig.Dispatch (IDM_DEBUG_DIVERGE);
+
+        while (PeekMessageW (&message, window.window, kNotCut, kNotCut, PM_REMOVE))
+        {
+            rig.shell->GetDebugger().GetDivergence().OnInputNotCut();
+        }
+
+        return window.TakeNotices();
+    }
+
+
+    static void CheckInputDropped (Rig & rig, const std::vector<std::wstring> & notices)
+    {
+        DivergenceGate             & gate   = rig.shell->GetDebugger().GetDivergence().GetGate();
+        std::vector<DxuiKeyEvent>    keys;
+        std::vector<HeldInput>       inputs;
+
+
+
+        Assert::AreEqual ((size_t) 1, notices.size());
+        Assert::AreEqual (std::wstring (L"The Wayback Machine couldn't discard its history, so the change wasn't made. Choose Debug > Go live, then try again."), notices[0]);
+        Assert::IsTrue   (rig.GetHistory().IsBehindLive());
+        Assert::IsFalse  (gate.IsAwaitingLive());
+
+        //  What goes in when the machine is live.
+        gate.TakeHeld    (keys, inputs);
+        Assert::IsTrue   (keys.empty() && inputs.empty(), L"the input is dropped");
     }
 
 

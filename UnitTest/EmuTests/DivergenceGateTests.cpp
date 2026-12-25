@@ -65,6 +65,36 @@ public:
     }
 
 
+    //  The history couldn't be cut after a yes. The input is dropped, and a
+    //  button that stays down is not a change, as after a no.
+    TEST_METHOD (InputIsDroppedAsAfterANoWhenTheHistoryIsNotCut)
+    {
+        DivergenceGate             gate;
+        GamePortState              rest;
+        GamePortState              pressed;
+        std::vector<DxuiKeyEvent>  keys;
+        std::vector<HeldInput>     inputs;
+
+
+
+        pressed.buttons.set (0);
+
+        gate.OnNotCut();
+        Assert::IsTrue  (gate.JudgeGamePort (true, rest, pressed) == DivergenceVerdict::Hold);
+        gate.OnNotCut();
+        Assert::IsTrue  (gate.IsHolding(), L"with no answer yet it does nothing");
+
+        Assert::IsTrue  (gate.OnHeldInputRead());
+        gate.Answer     (true);
+        gate.OnNotCut();
+        Assert::IsFalse (gate.IsAwaitingLive());
+
+        gate.TakeHeld   (keys, inputs);
+        Assert::IsTrue  (keys.empty() && inputs.empty());
+        Assert::IsTrue  (gate.JudgeGamePort (true, rest, pressed) == DivergenceVerdict::Drop);
+    }
+
+
     //  A paste types into the emulated machine as keys do, so behind live it
     //  is held as keys are, rather than asked about as a command.
     TEST_METHOD (APasteIsHeldAsKeysAre)

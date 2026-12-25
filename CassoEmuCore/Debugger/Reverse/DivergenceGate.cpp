@@ -536,6 +536,42 @@ void DivergenceGate::Answer (bool isConfirmed)
         return;
     }
 
+    DropAnswered();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DivergenceGate::OnNotCut
+//
+//  The history couldn't be cut after a yes, so the input is dropped as after a
+//  no.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DivergenceGate::OnNotCut()
+{
+    if (m_state == State::AwaitingLive)
+    {
+        DropAnswered();
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DivergenceGate::DropAnswered
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DivergenceGate::DropAnswered()
+{
     m_isMouseTargetRefused = m_mouseTarget.has_value();
 
     DropHeld();

@@ -237,7 +237,11 @@ HRESULT HistoryDivergence::Diverge()
 Error:
     if (FAILED (hr))
     {
-        DropDeferredEdits();
+        DropDeferredChanges();
+    }
+    else
+    {
+        m_isInputCutQueued = false;
     }
 
     return hr;
@@ -249,27 +253,37 @@ Error:
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  HistoryDivergence::DropDeferredEdits
+//  HistoryDivergence::DropDeferredChanges
 //
 //  CPU thread, after a cut that failed. With an edit left in the list, the
 //  question for the next edit would not be put up. The reply to each edit was
 //  sent ahead of the question, so the error is a line in the console, and an
-//  infobar.
+//  infobar. Input has the infobar, and the UI thread drops it.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void HistoryDivergence::DropDeferredEdits()
+void HistoryDivergence::DropDeferredChanges()
 {
-    std::wstring  text = DivergenceGate::FormatNotCut (IDM_DEBUG_DIVERGE);
+    std::wstring  text     = DivergenceGate::FormatNotCut (IDM_DEBUG_DIVERGE);
+    bool          hasEdits = m_deferredEdits.HasAny();
+    bool          hasInput = m_isInputCutQueued.exchange (false);
 
 
 
-    if (m_deferredEdits.HasAny())
+    if (hasEdits)
     {
         m_deferredEdits.Clear();
-
-        m_host.PostNotice         (text);
         m_context.AddConsoleLines ({ TextEncoding::WideToNarrow (text) });
+    }
+
+    if (hasInput)
+    {
+        PostMessageW (m_host.GetMainWindow(), (UINT) AppMessage::ShellInputNotCut, 0, 0);
+    }
+
+    if (hasEdits || hasInput)
+    {
+        m_host.PostNotice (text);
     }
 }
 
@@ -516,8 +530,7 @@ void HistoryDivergence::ResumeAfterHeldInput()
 
 void HistoryDivergence::OnConfirmInputDiverge()
 {
-    bool  isConfirmed  = false;
-    bool  hasHeldPaste = m_divergenceGate.HasHeldPaste();
+    bool  isConfirmed = false;
 
 
 
@@ -527,28 +540,73 @@ void HistoryDivergence::OnConfirmInputDiverge()
     }
 
     isConfirmed = AskToDiverge();
-    m_divergenceGate.Answer (isConfirmed);
-
-    PublishHeldInput();
 
     if (!isConfirmed)
     {
-        if (hasHeldPaste)
-        {
-            m_host.TruncatePaste (m_pasteLengthBeforeHold);
-        }
-
+        DropHeldPaste();
+        m_divergenceGate.Answer (false);
+        PublishHeldInput();
         ResumeAfterHeldInput();
         return;
     }
 
-    m_cpuManager.PostCommand (IDM_DEBUG_DIVERGE);
+    m_divergenceGate.Answer (true);
+    PublishHeldInput();
+
+    m_isInputCutQueued = true;
+    QueueCut();
 
     // Live already, the replay having caught up while the question was
     // open: no return to live will hand the input back, so hand it now.
     if (!IsBehindLiveForUi())
     {
         PostMessageW (m_host.GetMainWindow(), (UINT) AppMessage::ShellGameportFlush, 0, 0);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  HistoryDivergence::OnInputNotCut
+//
+//  UI thread, after a yes for the input and a cut that failed. The input is
+//  dropped and a stopped replay runs on, as after a no.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void HistoryDivergence::OnInputNotCut()
+{
+    if (!m_divergenceGate.IsAwaitingLive())
+    {
+        return;
+    }
+
+    DropHeldPaste();
+    m_divergenceGate.OnNotCut();
+    PublishHeldInput();
+    ResumeAfterHeldInput();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  HistoryDivergence::DropHeldPaste
+//
+//  Called ahead of the gate's drop, which clears whether it has a paste.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void HistoryDivergence::DropHeldPaste()
+{
+    if (m_divergenceGate.HasHeldPaste())
+    {
+        m_host.TruncatePaste (m_pasteLengthBeforeHold);
     }
 }
 

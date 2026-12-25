@@ -4739,6 +4739,9 @@ either again.
   changes, and no notice reports a change that wasn't made. One Yes is for every
   command posted before the history is discarded. Settings applied with the same
   Super Serial Card switches MUST NOT change the card.
+- **FR-489**: When the history can't be cut after a Yes for a key, a paste, the
+  game port, the mouse or the 80/40 switch, the input MUST be dropped as after a
+  No, and the user MUST get the infobar of FR-483.
 
 ### Key Entities
 

@@ -76,6 +76,7 @@ public:
     void  OnHeldInputRead        ();
     void  ResumeAfterHeldInput   ();
     void  OnConfirmInputDiverge  ();
+    void  OnInputNotCut          ();
 
     //  The deferred input made live, in order, once the machine is live.
     void  ApplyHeldInputs              (const std::vector<HeldInput> & inputs);
@@ -98,8 +99,9 @@ public:
 private:
     void  QueueCut               ();
 
-    //  For edits that aren't made because the history couldn't be cut.
-    void  DropDeferredEdits      ();
+    //  For edits and input that aren't made because the history couldn't be cut.
+    void  DropDeferredChanges    ();
+    void  DropHeldPaste          ();
 
     IDebuggerHost         & m_host;
     MachineHost           & m_machine;
@@ -114,6 +116,7 @@ private:
     bool                    m_isJoyportSyncOwed         = false;     // a players' change made behind live, for the Joyport once live
     bool                    m_isAskingToDiverge         = false;     // the question is up; a change made under it is dropped
     std::atomic<bool>       m_isCutQueued               = false;     // a yes posted the cut, and it hasn't run
+    std::atomic<bool>       m_isInputCutQueued          = false;     // the same, after a yes for input
     DeferredHistoryEdits    m_deferredEdits;
     QuestionFn              m_question;                              // null for the message box
 };

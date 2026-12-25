@@ -156,6 +156,7 @@ public:
 
     //  The user's answer to the question an input asked.
     void                      Answer                 (bool isConfirmed);
+    void                      OnNotCut               ();
 
     //  The machine is live again: the keys and other inputs held after a
     //  yes, or held unread, each in order.
@@ -186,6 +187,7 @@ private:
 
     void         Hold          ();
     void         StartAsking   ();
+    void         DropAnswered  ();
     void         DropHeld      ();
     bool         HasAnyHeld    () const;
     void         SettleHolding ();
