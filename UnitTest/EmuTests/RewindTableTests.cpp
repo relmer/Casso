@@ -39,14 +39,36 @@ public:
 
 
 
-    TEST_METHOD (ASaveBehindLive_IsNotWrittenOverTheNewerFile)
+    TEST_METHOD (ASaveBehindLive_AtAMotorStop_IsNotWrittenOverTheNewerFile)
     {
         DiskLossBench::RunRows (
         {
             { L"back and live again",       kDsk, { Write, MotorStop, SetPoint, Write, MotorStop, GoBack, GoLive, MotorStop }, kGuest, 0 },
             { L"motor stop behind live",    kDsk, { Write, SetPoint, Write, MotorStop, GoBack, MotorStop, GoLive },            kGuest, 0 },
+        });
+    }
+
+
+
+
+
+    TEST_METHOD (ASaveBehindLive_OnRequest_IsNotWrittenOverTheNewerFile)
+    {
+        DiskLossBench::RunRows (
+        {
             { L"save behind live",          kDsk, { Write, SetPoint, Write, MotorStop, GoBack, SaveNow, GoLive },              kGuest, 0 },
             { L"save behind live, .nib",    kNib, { Write, SetPoint, Write, MotorStop, GoBack, SaveNow, GoLive },              kGuest, 0 },
+        });
+    }
+
+
+
+
+
+    TEST_METHOD (ASaveBehindLive_AtACommitOrAWriteProtection_IsNotWrittenOverTheNewerFile)
+    {
+        DiskLossBench::RunRows (
+        {
             { L"commit behind live",        kDsk, { Write, SetPoint, Write, MotorStop, GoBack, Commit },                       kGuest, 0 },
             { L"protect drive behind live", kDsk, { Write, SetPoint, Write, MotorStop, GoBack, ProtectDrive },                 kGuest, 0 },
         });
@@ -56,14 +78,36 @@ public:
 
 
 
-    TEST_METHOD (ADiskTakenOutBehindLive_IsNotWrittenOverTheNewerFile)
+    TEST_METHOD (ADiskTakenOutBehindLive_ByAnEject_IsNotWrittenOverTheNewerFile)
     {
         DiskLossBench::RunRows (
         {
             { L"eject behind live",             kDsk, { Write, SetPoint, Write, MotorStop, GoBack, Eject },                kEmpty, 0 },
             { L"eject behind live, .nib",       kNib, { Write, SetPoint, Write, MotorStop, GoBack, Eject },                kEmpty, 0 },
+        });
+    }
+
+
+
+
+
+    TEST_METHOD (ADiskTakenOutBehindLive_ByAnInsert_IsNotWrittenOverTheNewerFile)
+    {
+        DiskLossBench::RunRows (
+        {
             { L"insert another behind live",    kDsk, { Write, SetPoint, Write, MotorStop, GoBack, InsertOther },          kOther, 0 },
             { L"insert the same behind live",   kDsk, { Write, SetPoint, Write, MotorStop, GoBack, InsertSame },           kGuest, 0 },
+        });
+    }
+
+
+
+
+
+    TEST_METHOD (ADiskTakenOutBehindLive_AtExit_IsNotWrittenOverTheNewerFile)
+    {
+        DiskLossBench::RunRows (
+        {
             { L"exit behind live",              kDsk, { Write, SetPoint, Write, MotorStop, GoBack, ShutDown },             kGuest, 0 },
             { L"exit behind live, copies fail", kDsk, { Write, SetPoint, Write, MotorStop, GoBack, CopiesFail, ShutDown }, kGuest, 0 },
         });
@@ -75,12 +119,23 @@ public:
 
     //  After a yes to dropping the later history, the file gets the disk as it
     //  is.
-    TEST_METHOD (ADiskAfterAYes_IsSavedToItsFile)
+    TEST_METHOD (ADiskAfterAYes_AtASaveOrAnEject_IsSavedToItsFile)
     {
         DiskLossBench::RunRows (
         {
             { L"yes, save",           kDsk, { Write, SetPoint, Write, MotorStop, GoBack, GoOn, SaveNow },          kGuest, 0 },
             { L"yes, eject",          kDsk, { Write, SetPoint, Write, MotorStop, GoBack, GoOn, Eject },            kEmpty, 0 },
+        });
+    }
+
+
+
+
+
+    TEST_METHOD (ADiskAfterAYes_AtAnInsertOrAWrite_IsSavedToItsFile)
+    {
+        DiskLossBench::RunRows (
+        {
             { L"yes, insert another", kDsk, { Write, SetPoint, Write, MotorStop, GoBack, GoOn, InsertOther },      kOther, 0 },
             { L"yes, write",          kDsk, { Write, SetPoint, Write, MotorStop, GoBack, GoOn, Write, MotorStop }, kGuest, 0 },
         });
@@ -167,12 +222,23 @@ public:
 
     //  The guest's later writes are in no file when the machine goes back, and
     //  the history that has them ends.
-    TEST_METHOD (AnUnsavedDisk_IsInAFileWhenItsHistoryEnds)
+    TEST_METHOD (AnUnsavedDisk_AfterGoingOnOrGoingLive_IsInAFileWhenItsHistoryEnds)
     {
         DiskLossBench::RunRows (
         {
             { L"unsaved, go on",      kDsk, { SetPoint, SavesFail, Write, MotorStop, GoBack, GoOn },                         kGuest, 1 },
             { L"unsaved, live again", kDsk, { SetPoint, SavesFail, Write, MotorStop, GoBack, GoLive, SavesWork, MotorStop }, kGuest, 1 },
+        });
+    }
+
+
+
+
+
+    TEST_METHOD (AnUnsavedDisk_AfterACutOrAStop_IsInAFileWhenItsHistoryEnds)
+    {
+        DiskLossBench::RunRows (
+        {
             { L"unsaved, cut",        kDsk, { SetPoint, SavesFail, Write, MotorStop, GoBack, CutHistory },                   kGuest, 1 },
             { L"unsaved, stop",       kDsk, { SetPoint, SavesFail, Write, MotorStop, GoBack, StopHistory },                  kGuest, 1 },
         });

@@ -116,15 +116,37 @@ public:
 
 
 
-    TEST_METHOD (ADiskThatCannotBeSaved_IsNotReplaced)
+    TEST_METHOD (ADiskThatCannotBeSaved_IsNotReplacedByAnInsert)
     {
         DiskLossBench::RunRows (
         {
             { L"insert",                          kDsk, { SavesFail, Write, InsertOther },                         kGuest, 1 },
             { L"insert, save as, insert",         kDsk, { SavesFail, Write, InsertOther, SaveAs, InsertOther },    kOther, 1 },
             { L"insert, dismiss, insert",         kDsk, { SavesFail, Write, InsertOther, Dismiss, InsertOther },   kGuest, 2 },
+        });
+    }
+
+
+
+
+
+    TEST_METHOD (ADiskThatCannotBeSaved_IsNotReplacedBeforeADiscard)
+    {
+        DiskLossBench::RunRows (
+        {
             { L"insert, discard",                 kDsk, { SavesFail, Write, InsertOther, Discard },                kOther, 1 },
             { L"insert, discard during a write",  kDsk, { SavesFail, Write, InsertOther, OpenWrite, Discard, EndWrite }, kOther, 1 },
+        });
+    }
+
+
+
+
+
+    TEST_METHOD (ADiskThatCannotBeSaved_IsNotReplacedBeforeItIsSaved)
+    {
+        DiskLossBench::RunRows (
+        {
             { L"insert twice",                    kDsk, { SavesFail, Write, InsertOther, InsertOther },            kGuest, 1 },
             { L"insert once saving works",        kDsk, { SavesFail, Write, InsertOther, SavesWork, InsertOther }, kOther, 1 },
         });
@@ -134,15 +156,37 @@ public:
 
     //  The infobar is up once for the disk, and a later dialog or a declined
     //  insert replaces it.
-    TEST_METHOD (AFailedSave_IsReportedOnce)
+    TEST_METHOD (AFailedSave_ThenAMotorStop_IsReportedOnce)
     {
         DiskLossBench::RunRows (
         {
             { L"motor stop twice",         kDsk, { SavesFail, Write, MotorStop, Write, MotorStop },                kGuest, 1 },
             { L"motor stop, save as",      kDsk, { SavesFail, Write, MotorStop, SaveAs, Write, MotorStop },        kGuest, 1 },
             { L"dismiss, motor stop",      kDsk, { SavesFail, Write, MotorStop, Dismiss, Write, MotorStop },       kGuest, 1 },
+        });
+    }
+
+
+
+
+
+    TEST_METHOD (AFailedSave_ThenAReset_IsReportedOnce)
+    {
+        DiskLossBench::RunRows (
+        {
             { L"dismiss, reset",           kDsk, { SavesFail, Write, MotorStop, Dismiss, Reset },                  kGuest, 1 },
             { L"motor stop, reset",        kDsk, { SavesFail, Write, MotorStop, Reset },                           kGuest, 1 },
+        });
+    }
+
+
+
+
+
+    TEST_METHOD (AFailedSave_ThenAnAnswer_IsReportedOnce)
+    {
+        DiskLossBench::RunRows (
+        {
             { L"insert, discard",          kDsk, { SavesFail, Write, MotorStop, InsertOther, Discard },            kOther, 2 },
             { L"save as fails, save as",   kDsk, { SavesFail, Write, MotorStop, CopiesFail, SaveAs,
                                                    CopiesWork, SaveAs },                                           kGuest, 2 },
@@ -388,15 +432,37 @@ public:
 
 
 
-    TEST_METHOD (InsertingTheModifiedDisk_SavesTheGuestsWritesFirst)
+    TEST_METHOD (InsertingTheModifiedDisk_OnADsk_SavesTheGuestsWritesFirst)
     {
         DiskLossBench::RunRows (
         {
             { L"a clean disk",             kDsk, { ChangeFile, Settle, Insert },                          kOutside, 1 },
             { L"a write",                  kDsk, { ChangeFile, Settle, Write, Insert },                   kOutside, 1 },
             { L"an open write",            kDsk, { ChangeFile, Settle, OpenWrite, Insert, EndWrite },     kOutside, 1 },
+        });
+    }
+
+
+
+
+
+    TEST_METHOD (InsertingTheModifiedDisk_OnAWoz_SavesTheGuestsWritesFirst)
+    {
+        DiskLossBench::RunRows (
+        {
             { L"an open flux write",       kWoz, { ChangeFile, Settle, OpenFluxWrite, Insert, EndWrite }, kOutside, 1 },
             { L"an open half track write", kWoz, { ChangeFile, Settle, OpenHalfTrackWrite, Insert, EndWrite }, kOutside, 1 },
+        });
+    }
+
+
+
+
+
+    TEST_METHOD (InsertingTheModifiedDisk_WithACopyMadeOrFailed_SavesTheGuestsWritesFirst)
+    {
+        DiskLossBench::RunRows (
+        {
             { L"a write after a copy",     kDsk, { ChangeFile, Settle, Write, MotorStop, Write, Insert }, kOutside, 1 },
             { L"a copy that fails",        kDsk, { ChangeFile, Settle, CopiesFail, Write, Insert },       kGuest,   2 },
             { L"a copy that fails, save as",
@@ -533,13 +599,24 @@ public:
 
     //  The motor stops, and the disk is saved, before the quiet period of the
     //  change is over.
-    TEST_METHOD (AStatedReload_HappensWhenASaveFindsTheChangeFirst)
+    TEST_METHOD (AStatedReload_OrRestart_HappensWhenASaveFindsTheChangeFirst)
     {
         DiskLossBench::RunRows (
         {
             { L"reload",            kDsk, { Write, ChangeFile, StateReload, MotorStop, Tick },                    kOutside, 0 },
             { L"restart",           kDsk, { Write, ChangeFile, StateRestart, MotorStop, Tick },                   kOutside, 0 },
             { L"writes after that", kDsk, { Write, ChangeFile, StateReload, MotorStop, Write, MotorStop, Tick },  kOutside, 0 },
+        });
+    }
+
+
+
+
+
+    TEST_METHOD (NoReload_HappensAfterAFailedCopyAnEjectOrNoStatedIntent)
+    {
+        DiskLossBench::RunRows (
+        {
             { L"copies fail",       kDsk, { Write, ChangeFile, StateReload, CopiesFail, MotorStop, Tick },        kGuest,   1 },
             { L"ejected first",     kDsk, { Write, ChangeFile, StateReload, MotorStop, Eject },                   kEmpty,   0 },
             { L"no stated intent",  kDsk, { Write, ChangeFile, MotorStop, Tick },                                 kGuest,   1 },
@@ -629,7 +706,7 @@ public:
 
 
 
-    TEST_METHOD (AnAnswerDuringAWrite_IsAppliedAfterIt)
+    TEST_METHOD (AnAnswerDuringAWrite_AboutAChangedFile_IsAppliedAfterIt)
     {
         DiskLossBench::RunRows (
         {
@@ -637,10 +714,32 @@ public:
             { L"keep",                   kDsk, { ChangeFile, Settle, OpenPartialWrite, Keep, EndWrite },                 kGuest,   1 },
             { L"keep, eject",            kDsk, { ChangeFile, Settle, OpenPartialWrite, Keep, EndWrite, Eject },          kEmpty,   1 },
             { L"dismiss",                kDsk, { ChangeFile, Settle, OpenPartialWrite, Dismiss, EndWrite },              kGuest,   1 },
+        });
+    }
+
+
+
+
+
+    TEST_METHOD (AnAnswerDuringAWrite_AboutALostFileOrAFailedEject_IsAppliedAfterIt)
+    {
+        DiskLossBench::RunRows (
+        {
             { L"file gone, save as",     kDsk, { DeleteFile, Settle, OpenPartialWrite, SaveAs, EndWrite },               kGuest,   1 },
             { L"file gone, discard",     kDsk, { DeleteFile, Settle, OpenPartialWrite, Discard, EndWrite },              kEmpty,   1 },
             { L"eject, save as",         kDsk, { SavesFail, Write, Eject, OpenPartialWrite, SaveAs, EndWrite },          kEmpty,   1 },
             { L"eject, discard",         kDsk, { SavesFail, Write, Eject, OpenPartialWrite, Discard, EndWrite },         kEmpty,   1 },
+        });
+    }
+
+
+
+
+
+    TEST_METHOD (AnAnswerDuringAWrite_OfAFluxTrackOrUntilAMotorStop_IsAppliedAfterIt)
+    {
+        DiskLossBench::RunRows (
+        {
             { L"insert a flux track",    kWoz, { ChangeFile, Settle, OpenFluxWrite, Insert, EndWrite },                  kOutside, 1 },
             { L"the motor stops",        kDsk, { ChangeFile, Settle, OpenWrite, Insert, MotorStop },                     kOutside, 1 },
         });
@@ -649,13 +748,24 @@ public:
 
 
     //  The answer is to a question about the disk that is about to go.
-    TEST_METHOD (AnAnswerDuringAWrite_IsAppliedBeforeTheDiskGoes)
+    TEST_METHOD (AnAnswerDuringAWrite_AtAnEjectOrAnInsert_IsAppliedBeforeTheDiskGoes)
     {
         DiskLossBench::RunRows (
         {
             { L"keep, eject",                kDsk, { ChangeFile, Settle, OpenWrite, Keep, Eject },                          kEmpty,   1 },
             { L"insert, eject",              kDsk, { ChangeFile, Settle, OpenWrite, Insert, Eject },                        kEmpty,   1 },
             { L"keep, insert another disk",  kDsk, { ChangeFile, Settle, OpenWrite, Keep, InsertOther },                    kOther,   1 },
+        });
+    }
+
+
+
+
+
+    TEST_METHOD (AnAnswerDuringAWrite_AtARestartOrAShutdown_IsAppliedBeforeTheDiskGoes)
+    {
+        DiskLossBench::RunRows (
+        {
             { L"keep, reset",                kDsk, { ChangeFile, Settle, OpenWrite, Keep, Reset, Tick },                    kGuest,   1 },
             { L"insert, power cycle",        kDsk, { ChangeFile, Settle, OpenWrite, Insert, PowerCycle, Tick },             kOutside, 1 },
             { L"keep, shut down",            kDsk, { ChangeFile, Settle, OpenWrite, Keep, ShutDown, Eject },                kEmpty,   1 },
@@ -743,15 +853,37 @@ public:
 
 
     //  Write protection is about later writes. The ones before it are saved.
-    TEST_METHOD (WriteProtectingADrive_SavesItsDiskFirst)
+    TEST_METHOD (WriteProtectingADrive_WithNoQuestion_SavesItsDiskFirst)
     {
         DiskLossBench::RunRows (
         {
             { L"the motor stops",           kDsk, { Write, ProtectDrive, MotorStop, Eject },                                kEmpty, 0 },
             { L"eject",                     kDsk, { Write, ProtectDrive, Eject },                                           kEmpty, 0 },
             { L"a flux write",              kWoz, { FluxWrite, ProtectDrive, Eject },                                       kEmpty, 0 },
+        });
+    }
+
+
+
+
+
+    TEST_METHOD (WriteProtectingADrive_WhenTheSaveFails_SavesItsDiskFirst)
+    {
+        DiskLossBench::RunRows (
+        {
             { L"the save fails",            kDsk, { SavesFail, Write, ProtectDrive, MotorStop, SavesWork, Eject },          kEmpty, 1 },
             { L"the save fails, eject",     kDsk, { SavesFail, Write, ProtectDrive, Eject },                                kGuest, 2 },
+        });
+    }
+
+
+
+
+
+    TEST_METHOD (WriteProtectingADrive_AfterAnOutsideChange_SavesItsDiskFirst)
+    {
+        DiskLossBench::RunRows (
+        {
             { L"the file changed",          kDsk, { Write, ChangeFile, ProtectDrive, MotorStop },                           kGuest, 1 },
             { L"copies fail, save as",  kDsk, { Write, ChangeFile, CopiesFail, ProtectDrive, MotorStop, CopiesWork, SaveAs }, kGuest, 1 },
             { L"a question open, insert",   kDsk, { ChangeFile, Settle, Write, ProtectDrive, MotorStop, Insert },           kOutside, 1 },

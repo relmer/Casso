@@ -220,8 +220,14 @@ public:
     TEST_METHOD (Version_WozHalfOpenWrite)           { RunGrid (Question::Version, kWozOpen);                           }
 
     TEST_METHOD (LostFile_CleanDisk)                 { RunGrid (Question::LostFile, kClean);                            }
-    TEST_METHOD (LostFile_Write)                     { RunGrid (Question::LostFile, kWritten);                          }
-    TEST_METHOD (LostFile_OpenWrite)                 { RunGrid (Question::LostFile, kOpen);                             }
+    TEST_METHOD (LostFile_Write)                     { RunGrid (Question::LostFile, kWritten, Events::Running);         }
+    TEST_METHOD (LostFile_Write_Reset)               { RunGrid (Question::LostFile, kWritten, Events::MachineReset);    }
+    TEST_METHOD (LostFile_Write_Ejected)             { RunGrid (Question::LostFile, kWritten, Events::DiskEjected);     }
+    TEST_METHOD (LostFile_Write_Replaced)            { RunGrid (Question::LostFile, kWritten, Events::DiskReplaced);    }
+    TEST_METHOD (LostFile_OpenWrite)                 { RunGrid (Question::LostFile, kOpen, Events::Running);            }
+    TEST_METHOD (LostFile_OpenWrite_Reset)           { RunGrid (Question::LostFile, kOpen, Events::MachineReset);       }
+    TEST_METHOD (LostFile_OpenWrite_Ejected)         { RunGrid (Question::LostFile, kOpen, Events::DiskEjected);        }
+    TEST_METHOD (LostFile_OpenWrite_Replaced)        { RunGrid (Question::LostFile, kOpen, Events::DiskReplaced);       }
     TEST_METHOD (LostFile_HalfTrackOnADsk)           { RunGrid (Question::LostFile, kHalfTrack);                        }
     TEST_METHOD (LostFile_Nib)                       { RunGrid (Question::LostFile, kNib);                              }
     TEST_METHOD (LostFile_NibOpenWrite)              { RunGrid (Question::LostFile, kNibOpen);                          }
