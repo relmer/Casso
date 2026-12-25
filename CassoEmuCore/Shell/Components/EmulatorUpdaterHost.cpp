@@ -11,6 +11,7 @@
 #include "Shell/Components/ShellSettings.h"
 #include "Shell/EmulatorShell.h"
 #include "Shell/EmulatorShellInternal.h"
+#include "Shell/ShellDebugger.h"
 #include "Ui/Dialogs/DialogDefinition.h"
 #include "Ui/Settings/SettingsSheet.h"
 #include "Devices/Disk/Store/DiskFlusher.h"
@@ -432,6 +433,9 @@ void EmulatorUpdaterHost::StopSharedCheckTimer()
 //  their files, so the update isn't installed. It isn't installed over a disk
 //  whose writes are in no file, either.
 //
+//  A search through history is one CPU thread command, and can take longer than
+//  the limit, so it is stopped first, as at exit.
+//
 //  The disk store's token is released after the saves. The CPU thread needs it
 //  when the deploy fails or the window closes. After a failed save,
 //  DeploySave::Resume releases it.
@@ -444,6 +448,8 @@ HRESULT EmulatorUpdaterHost::PrepareForDeploy()
     DiskImageStore  & store = m_shell.m_machine.GetDiskStore();
 
 
+
+    m_shell.m_debugger->GetHistory().StopForExit();
 
     hr = m_shell.m_deploySave.SaveAtLive (m_shell.m_cpuManager, store, kDeployTimeoutMs, m_deploySave);
     CHR (hr);
@@ -471,6 +477,8 @@ Error:
 
 void EmulatorUpdaterHost::ResumeAfterDeploy()
 {
+    m_shell.m_debugger->GetHistory().ResumeAfterStop();
+
     DeploySave::Resume (m_shell.m_cpuManager, m_shell.m_machine.GetDiskStore(), m_deploySave);
 }
 

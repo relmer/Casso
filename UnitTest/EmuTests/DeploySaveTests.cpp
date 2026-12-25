@@ -2,6 +2,8 @@
 
 #include "HResultAssert.h"
 #include "resource.h"
+#include "Core/ThreadOwnership.h"
+#include "Devices/Disk/DiskImageStore.h"
 #include "Shell/CpuManager.h"
 #include "Shell/DeploySave.h"
 
@@ -153,5 +155,64 @@ public:
         deploy.CompleteLiveReturn (serial, LiveReturnOutcome::HistoryCut);
 
         Assert::IsTrue (deploy.GetLastOutcome() == LiveReturnOutcome::HistoryCut, L"a late answer is the last outcome");
+    }
+
+
+    TEST_METHOD (TheRemainingTimeEndsAtTheDeadline)
+    {
+        const DeploySave::TimePoint  deadline = DeploySave::TimePoint (std::chrono::milliseconds (s_kRequestWaitMs));
+
+
+
+        Assert::AreEqual<DWORD> (s_kRequestWaitMs,     DeploySave::GetRemainingMs (deadline, DeploySave::TimePoint()));
+        Assert::AreEqual<DWORD> (s_kRequestWaitMs - 1, DeploySave::GetRemainingMs (deadline, DeploySave::TimePoint (std::chrono::milliseconds (1))));
+        Assert::AreEqual<DWORD> (1,                    DeploySave::GetRemainingMs (deadline, deadline - std::chrono::milliseconds (1)));
+        Assert::AreEqual<DWORD> (0,                    DeploySave::GetRemainingMs (deadline, deadline));
+        Assert::AreEqual<DWORD> (0,                    DeploySave::GetRemainingMs (deadline, deadline + std::chrono::milliseconds (1)));
+    }
+
+
+    //  The return to live takes the whole limit, by a clock the test sets, so
+    //  no time remains for the CPU thread to stop. The CPU thread would stop at
+    //  once if there were any.
+    TEST_METHOD (TheReturnToLiveAndTheStopHaveOneLimit)
+    {
+        std::atomic<int64_t>   nowMs     = 0;
+        auto                   store     = std::make_unique<DiskImageStore>();
+        ThreadOwnership      & ownership = store->GetThreadOwnership();
+        DeploySave             deploy;
+        DeployFlushResult      result;
+        CpuManager             cpu;
+        HRESULT                hr        = S_OK;
+        HRESULT                hrSave    = S_OK;
+
+
+
+        deploy.SetClock ([&nowMs] { return DeploySave::TimePoint (std::chrono::milliseconds (nowMs.load())); });
+        cpu.SetDeployHoldHooks ([&] { ownership.Release(); }, [&] { ownership.Claim(); });
+        ownership.Release();
+
+        hr = cpu.Start ([&] { ownership.Claim(); },
+                        [&] (const EmulatorCommand & cmd)
+                        {
+                            uint64_t  serial = 0;
+
+                            if (cmd.id == IDM_DEPLOY_GO_LIVE && DeploySave::TryParseSerial (cmd.payload, serial))
+                            {
+                                nowMs = s_kRequestWaitMs;
+                                deploy.CompleteLiveReturn (serial, LiveReturnOutcome::NotBehindLive);
+                            }
+                        },
+                        nullptr,
+                        [&] { ownership.Release(); });
+        AssertSucceeded (hr, L"Start");
+
+        hrSave = deploy.SaveAtLive (cpu, *store, s_kRequestWaitMs, result);
+        DeploySave::Resume (cpu, *store, result);
+
+        cpu.Stop();
+        ownership.Claim();
+
+        Assert::AreEqual<HRESULT> (HRESULT_FROM_WIN32 (ERROR_TIMEOUT), hrSave);
     }
 };

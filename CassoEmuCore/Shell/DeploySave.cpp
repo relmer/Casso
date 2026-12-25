@@ -187,6 +187,10 @@ Error:
 //  writes went to a recovery copy or to a file picked in the file dialog. The
 //  writes are in a file then, and the update goes ahead.
 //
+//  The CPU thread has only the time to stop that the return to live didn't use,
+//  so the window doesn't respond for at most timeoutMs. A save takes as long as
+//  it takes.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 HRESULT DeploySave::SaveAtLive (
@@ -195,12 +199,13 @@ HRESULT DeploySave::SaveAtLive (
     DWORD                timeoutMs,
     DeployFlushResult  & result)
 {
-    HRESULT            hr      = S_OK;
-    HRESULT            hrSave  = S_OK;
-    LiveReturnOutcome  outcome = RequestLiveReturn (cpu, timeoutMs);
-    bool               isLive  = outcome != LiveReturnOutcome::NotReached && outcome != LiveReturnOutcome::TimedOut;
-    bool               isHeld  = false;
-    bool               isSaved = false;
+    HRESULT            hr       = S_OK;
+    HRESULT            hrSave   = S_OK;
+    TimePoint          deadline = m_now() + std::chrono::milliseconds (timeoutMs);
+    LiveReturnOutcome  outcome  = RequestLiveReturn (cpu, timeoutMs);
+    bool               isLive   = outcome != LiveReturnOutcome::NotReached && outcome != LiveReturnOutcome::TimedOut;
+    bool               isHeld   = false;
+    bool               isSaved  = false;
 
 
 
@@ -208,7 +213,7 @@ HRESULT DeploySave::SaveAtLive (
 
     CBREx (isLive, HRESULT_FROM_WIN32 (ERROR_BUSY));
 
-    hrSave  = Flush (cpu, store, timeoutMs, result);
+    hrSave  = Flush (cpu, store, GetRemainingMs (deadline, m_now()), result);
     isHeld  = cpu.IsHeldForDeploy();
     isSaved = SUCCEEDED (hrSave) || (isHeld && store.GetFlusher().AreAllWritesSaved());
 
@@ -307,6 +312,29 @@ bool DeploySave::IsSavedBehindLive (
     const DeployFlushResult  & result)
 {
     return result.wasBehindLive || outcome == LiveReturnOutcome::HistoryCut;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  GetRemainingMs
+//
+//  The time from now to the deadline, and 0 once the deadline has passed.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+DWORD DeploySave::GetRemainingMs (
+    TimePoint  deadline,
+    TimePoint  now)
+{
+    int64_t  remainingMs = std::chrono::duration_cast<std::chrono::milliseconds> (deadline - now).count();
+
+
+
+    return static_cast<DWORD> (std::max<int64_t> (remainingMs, 0));
 }
 
 

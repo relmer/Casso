@@ -52,7 +52,7 @@ public:
     std::vector<std::wstring>  GetRelaunchArguments       () override;
 
 private:
-    //  For the return to live, and again for the CPU thread to stop.
+    //  For the return to live and the stop of the CPU thread, together.
     static constexpr DWORD  kDeployTimeoutMs = 5000;
 
     EmulatorShell      & m_shell;

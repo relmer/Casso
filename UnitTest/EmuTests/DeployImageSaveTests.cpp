@@ -1,6 +1,7 @@
 #include "Pch.h"
 
 #include "Core/TextEncoding.h"
+#include "Debugger/Reverse/IReverseStopTest.h"
 #include "EmuTests/RewoundShellRig.h"
 #include "Shell/Components/EmulatorUpdaterHost.h"
 #include "Shell/Components/ShellUpdater.h"
@@ -47,10 +48,93 @@ public:
     TEST_METHOD (AnUpdateWhose35InchDiskIsSavedGoesAhead)            { CheckSaved (Drive::Floppy35); }
 
 
+    //  A search through history is running when the install starts, and another
+    //  one is queued behind it. Neither runs to its end.
+    TEST_METHOD (AnUpdateStopsTheSearchesThroughHistory)
+    {
+        SlowSearch      search;
+        DeployRig       deploy    (Drive::HardDisk);
+        ShellHistory  & history   = deploy.rig.GetHistory();
+        bool            isRunning = false;
+
+
+
+        search.history = &history;
+        history.SetStopTest (&search);
+
+        //  A keyframe between the two runs, for each search to have a part of
+        //  the history to replay.
+        deploy.rig.Run (kSearchFrames);
+        deploy.rig.Write (kWrittenMark, false);
+        deploy.rig.Run (kSearchFrames);
+
+        deploy.onStarted = [&]
+        {
+            auto  deadline = std::chrono::steady_clock::now() + kDeadline;
+
+
+
+            history.PostCommand (ReverseCommand::ReverseContinue);
+            history.PostCommand (ReverseCommand::ReverseContinue);
+
+            while (!search.isSearching && std::chrono::steady_clock::now() < deadline)
+            {
+                std::this_thread::sleep_for (SlowSearch::kPoll);
+            }
+        };
+
+        isRunning = deploy.RunUpdate();
+        history.SetStopTest (nullptr);
+
+        Assert::IsTrue   (search.isSearching,                       L"a search was running");
+        Assert::IsFalse  (search.isTimedOut,                        L"and each search was stopped");
+        AssertSucceeded  (deploy.host.hrPrepare,                    L"PrepareForDeploy");
+        Assert::AreEqual (kWrittenMark, deploy.rig.ReadFile (deploy.rig.GetPath (0)), L"the file has the write");
+        Assert::IsTrue   (isRunning,                                L"an install that doesn't start runs the machine again");
+        Assert::IsFalse  (deploy.isStopRequested,                   L"and a later search isn't stopped");
+    }
+
+
 private:
 
     static constexpr std::chrono::seconds  kDeadline   { 5 };
-    static constexpr const char          * kPickedPath = "C:\\Picked\\Picked.img";
+    static constexpr const char          * kPickedPath   = "C:\\Picked\\Picked.img";
+    static constexpr int                   kSearchFrames = 2;
+
+
+    //  A search that waits at an instruction until a stop is requested, for up
+    //  to kLimit in all.
+    struct SlowSearch : public IReverseStopTest
+    {
+        static constexpr std::chrono::milliseconds  kLimit { 200 };
+        static constexpr std::chrono::milliseconds  kPoll  { 1 };
+
+        const ShellHistory  * history     = nullptr;
+        std::atomic<bool>     isSearching = false;
+        std::atomic<bool>     isTimedOut  = false;
+
+
+
+        bool ShouldStopBefore (MachineHost &, Word) override
+        {
+            auto  deadline = std::chrono::steady_clock::now() + kLimit;
+
+
+
+            isSearching = true;
+
+            while (!isTimedOut && !history->IsStopRequested())
+            {
+                std::this_thread::sleep_for (kPoll);
+                isTimedOut = std::chrono::steady_clock::now() >= deadline;
+            }
+
+            return false;
+        }
+
+
+        bool TakePendingStop() override { return false; }
+    };
 
 
     //  The shell's host, with a record of the calls about the install.
@@ -93,12 +177,14 @@ private:
     struct DeployRig
     {
         //  Ahead of the shell, whose destructor saves the disks too.
-        int                        picks         = 0;
-        bool                       isRoomAtPick  = false;
-        int                        dialogs       = 0;
+        int                        picks           = 0;
+        bool                       isRoomAtPick    = false;
+        int                        dialogs         = 0;
+        bool                       isStopRequested = false;     // of the history, after the update ends
         std::vector<std::wstring>  reports;
         Rig                        rig;
-        RecordingHost              host          { *rig.shell };
+        RecordingHost              host            { *rig.shell };
+        std::function<void()>      onStarted;       // called with the CPU thread running, ahead of the update
 
 
 
@@ -162,9 +248,17 @@ private:
                             [&machine] { machine.ReleaseDiskOwnership(); });
             AssertSucceeded (hr, L"Start");
 
+            if (onStarted)
+            {
+                onStarted();
+            }
+
             updater.HandleUpdateResult (result);
 
             isRunning = hasToken.wait_for (kDeadline) == std::future_status::ready && hasToken.get();
+
+            //  Ahead of Stop, which requests a stop too.
+            isStopRequested = rig.GetHistory().IsStopRequested();
 
             cpu.Stop();
             machine.ClaimDiskOwnership();

@@ -71,12 +71,19 @@ struct DeployFlushResult
 class DeploySave
 {
 public:
+    using TimePoint = std::chrono::steady_clock::time_point;
+    using Now       = std::function<TimePoint()>;
+
+    //  The clock SaveAtLive reads its deadline from, for a test to replace.
+    void               SetClock           (Now now) { m_now = std::move (now); }
+
     LiveReturnOutcome  RequestLiveReturn  (CpuManager & cpu, DWORD timeoutMs);
     bool               IsAwaited          (uint64_t serial) const;
     void               CompleteLiveReturn (uint64_t serial, LiveReturnOutcome outcome);
     LiveReturnOutcome  GetLastOutcome     () const;
 
-    //  Returns the machine to live and then calls Flush. Fails, with nothing to
+    //  Returns the machine to live and then calls Flush. timeoutMs is for the
+    //  return and the stop of the CPU thread together. Fails, with nothing to
     //  install over, when the machine isn't live, the CPU thread didn't stop,
     //  or the writes of a disk are in no file. Resume follows a failure too.
     HRESULT                   SaveAtLive          (CpuManager & cpu, DiskImageStore & store, DWORD timeoutMs, DeployFlushResult & result);
@@ -85,12 +92,14 @@ public:
     static void               Resume              (CpuManager & cpu, DiskImageStore & store, const DeployFlushResult & result);
     static LiveReturnOutcome  ToLiveReturnOutcome (const std::optional<ReverseOutcome> & outcome, bool isBehindLive);
     static bool               IsSavedBehindLive   (LiveReturnOutcome outcome, const DeployFlushResult & result);
+    static DWORD              GetRemainingMs      (TimePoint deadline, TimePoint now);
 
     //  The IDM_DEPLOY_GO_LIVE payload, and back.
     static std::string  FormatSerial   (uint64_t serial);
     static bool         TryParseSerial (const std::string & payload, uint64_t & serial);
 
 private:
+    Now                                m_now           = [] { return std::chrono::steady_clock::now(); };
     mutable std::mutex                 m_mutex;
     std::condition_variable            m_changed;
     uint64_t                           m_nextSerial    = 0;
