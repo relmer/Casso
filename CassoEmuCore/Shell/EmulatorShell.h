@@ -317,6 +317,10 @@ public:
     //  The longest wait for the disk saves of a debugger client's command.
     static constexpr DWORD  kUnattendedIoTimeoutMs = 30000;
 
+    // For the disk work in progress as Casso closes, ahead of the saves. A
+    // network folder that doesn't respond can't stop the state's save.
+    static constexpr DWORD  kExitIoTimeoutMs       = 30000;
+
     // UI thread. Each posts its command with no question about the history it
     // discards, at live and behind live. RequestPowerCycle deletes the automatic
     // state and starts the machine fresh with the cards in settings.
@@ -544,6 +548,11 @@ public:
 
     // Window thread, once the CPU thread has stopped.
     void                   ReportCollectedNotices   ();
+
+    // Window thread, once the CPU thread has stopped. Waits for the disk
+    // store's file work and runs its completions, so an insert or a save that
+    // was in progress takes effect or is reported.
+    void                   FinishDiskWork           (DWORD timeoutMs);
     void                   ResumeAutoState          (bool isStartup);
     void                   PromptToReplaceAutoState ();
     void                   ReconcileCards           (const std::wstring & machineName);

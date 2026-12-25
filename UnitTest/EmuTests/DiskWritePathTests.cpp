@@ -1304,6 +1304,23 @@ public:
 
 
 
+        //  The window's shutdown. The state folder is under a file, so no
+        //  state is saved.
+        void  StopWithNoState()
+        {
+            wchar_t  module[MAX_PATH] = {};
+            DWORD    length           = GetModuleFileNameW (nullptr, module, MAX_PATH);
+
+
+
+            Assert::IsTrue (length > 0, L"the test host's path");
+
+            shell->SetStateFolder (std::filesystem::path (module) / L"States");
+            shell->StopCpuThreadAndSaveState();
+        }
+
+
+
         //  A command, dispatched as the CPU thread dispatches it.
         void  Dispatch (WORD id, const std::string & payload, bool isUnattended = false)
         {
@@ -2310,6 +2327,60 @@ public:
     }
 
 
+    //  Casso closes before the disk in the drive is written to its new file.
+    //  The drive has the new file before the store is destroyed.
+    TEST_METHOD (AnAnswersCopyInProgressAtExitIsFinished)
+    {
+        DeferredDiskIoQueue  queue;
+        int64_t              nowMs      = 0;
+        uint64_t             questionId = 0;
+        bool                 isAsked    = false;
+        ShellRig             rig;
+        std::vector<Byte>    saved      = rig.file;
+        std::string          path;
+
+
+
+        MountWithAQuestion (rig, saved, nowMs, questionId, isAsked);
+        Assert::IsTrue (isAsked);
+
+        rig.GetStore().SetIoQueue (&queue);
+        rig.Dispatch (IDM_DISK_RESOLVE_CHANGE, std::format ("6 0 {} {} ", (int) ChangeAction::KeepHeld, questionId));
+        Assert::IsTrue (rig.writes.empty(), L"the copy is not written yet");
+
+        rig.StopWithNoState();
+
+        path = rig.GetStore().GetSourcePath (6, 0);
+        Assert::AreNotEqual (std::string (kShellDiskPath), path, L"the disk is on its new file");
+        Assert::IsTrue      (std::ranges::find (rig.writes, path) != rig.writes.end());
+
+        rig.shell.reset();
+    }
+
+
+    //  Casso closes while an insert is reading its file.
+    TEST_METHOD (AnInsertInProgressAtExitIsFinished)
+    {
+        const std::string    next   = "C:\\work\\next.nib";
+        DeferredDiskIoQueue  queue;
+        ShellRig             rig;
+        bool                 isDone = false;
+
+
+
+        rig.GetStore().SetIoQueue (&queue);
+        rig.GetStore().Mount (6, 0, next, [&isDone] (HRESULT, const MountDiagnosis &) { isDone = true; });
+        Assert::IsFalse (isDone);
+
+        rig.StopWithNoState();
+
+        Assert::IsTrue   (isDone);
+        Assert::AreEqual (next, rig.GetStore().GetSourcePath (6, 0));
+
+        rig.shell.reset();
+    }
+
+
     //  The drive's write-protect switch saves the guest's writes before it
     //  protects the drive, because a protected disk is never saved.
     TEST_METHOD (DriveWriteProtectSwitch_PersistsPendingGuestWritesFirst)
@@ -2434,6 +2505,51 @@ private:
     {
         HRESULT  WaitUntilIdle (DWORD) override { return HRESULT_FROM_WIN32 (ERROR_TIMEOUT); }
     };
+
+
+    //  A state's disk whose file another program changed, and the question
+    //  about it.
+    static void MountWithAQuestion (ShellRig                & rig,
+                                    const std::vector<Byte> & saved,
+                                    int64_t                 & nowMs,
+                                    uint64_t                & questionId,
+                                    bool                    & isAsked)
+    {
+        ImageIdentity  identity;
+
+
+
+        //  Two sync bytes of the file differ from the state's.
+        rig.file[0] = 0x96;
+        rig.file[1] = 0x97;
+
+        identity.recorded        = true;
+        identity.stamp.sizeBytes = 1;
+
+        rig.GetStore().SetAskSink ([&questionId, &isAsked] (int, int, const ChangePrompt & prompt)
+        {
+            questionId = prompt.questionId;
+            isAsked    = true;
+            return true;
+        });
+
+        rig.GetStore().SetClock          ([&nowMs] { return nowMs; });
+        rig.GetStore().SetIdentityReader ([] (const std::string &)
+        {
+            ImageIdentity  changed;
+
+
+
+            changed.recorded        = true;
+            changed.stamp.sizeBytes = 2;
+            return changed;
+        });
+
+        AssertSucceeded (rig.GetStore().MountRestored (6, 0, kShellDiskPath, DiskFormat::Nib, saved, identity, false), L"MountRestored");
+
+        nowMs += MountedImageState::kQuietPeriodMs;
+        rig.GetStore().GetChangeMonitor().ApplyPendingReload();
+    }
 
 
     //  A command that saves the disk in drive 1, for a client or the user.

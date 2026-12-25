@@ -339,10 +339,12 @@ EmulatorShell::~EmulatorShell()
     if (m_clientClose.has_value())
     {
         SetNotifyFunction ([] (const wchar_t *) {});
+        FinishDiskWork (kExitIoTimeoutMs);
         m_machine.GetDiskStore().GetFlusher().FlushAllForClose (*m_clientClose == UnsavedDisksChoice::Copy, unsaved);
     }
     else
     {
+        FinishDiskWork (kExitIoTimeoutMs);
         hrFlush = m_machine.GetDiskStore().GetFlusher().FlushAllForShutdown();
         IGNORE_RETURN_VALUE (hrFlush, S_OK);
     }

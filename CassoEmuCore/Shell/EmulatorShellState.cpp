@@ -595,6 +595,7 @@ Error:
 //  file when a changed file sends the disk to one. The machine is quiet: the
 //  CPU thread has stopped. A state has the writes of a disk that couldn't be
 //  flushed, so the user picks a file for that disk only when no state is saved.
+//  File work that was in progress ends first, so an insert is in the state.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -614,10 +615,13 @@ void EmulatorShell::SaveAtExit()
     if (m_clientClose.has_value())
     {
         SetNotifyFunction ([] (const wchar_t *) {});
+        FinishDiskWork (kExitIoTimeoutMs);
         m_disks->SaveForClientClose (*m_clientClose, disks);
         (void) SaveAutoState (true);
         return;
     }
+
+    FinishDiskWork (kExitIoTimeoutMs);
 
     //  The disks that are older than their files go to new files before the
     //  state is saved, so it has the new files.
@@ -880,6 +884,32 @@ void EmulatorShell::CollectNotice (const std::wstring & text)
 
 
     m_collectedNotices.push_back (text);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  FinishDiskWork
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void EmulatorShell::FinishDiskWork (DWORD timeoutMs)
+{
+    HRESULT  hr = S_OK;
+
+
+
+    SetCollectingNotices (true);
+    hr = m_machine.GetDiskStore().GetIoQueue().WaitUntilIdle (timeoutMs);
+    SetCollectingNotices (false);
+
+    //  After a time-out, the destructor waits for the rest.
+    IGNORE_RETURN_VALUE (hr, S_OK);
+
+    ReportCollectedNotices();
 }
 
 
