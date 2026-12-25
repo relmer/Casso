@@ -3,7 +3,11 @@
 #include "../EhmTestHelper.h"
 #include "../TestHelpers.h"
 #include "CassoLink/CassoLinkCodec.h"
+#include "CassoLink/LinkAnnouncement.h"
 #include "CassoLink/LinkProgram.h"
+#include "Devices/Network/IW5100Backend.h"
+#include "Devices/Network/W5100.h"
+#include "Core/TextEncoding.h"
 
 using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 
@@ -21,6 +25,9 @@ using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 //  at the //c's port 2, whose bytes from the Apple go to a scripted PC. The
 //  installer puts the driver at GETBUFR's page and lists it for slot 7's
 //  drives, and each test calls the driver as ProDOS does.
+//
+//  Some tests are on a //e's identification byte instead, with a Super Serial
+//  Card's ROM bytes in slot 2, a W5100 in a slot, both or neither.
 //
 //  A request is the envelope ($C1, the length, Virtual block, the header's
 //  EOR), then the drive, the operation, the block and for a write its 512
@@ -67,6 +74,9 @@ public:
     static constexpr int       kTries             = 4;
     static constexpr uint32_t  kCallCycles        = 60'000'000;
     static constexpr size_t    kBlock             = 512;
+    static constexpr int       kSerialSlot        = 2;
+    static constexpr int       kCardSlot          = 5;
+    static constexpr uint16_t  kDhcpPort          = 67;
 
 
 
@@ -80,6 +90,57 @@ public:
         std::vector<Byte>  data;
         Word               crc   = 0;
     };
+
+
+    //  A W5100 on a network with no DHCP server and no PC: each SEND is
+    //  complete at once and its bytes are in `sent`, and nothing arrives.
+    class QuietCard : public IW5100Backend
+    {
+    public:
+        struct Sent
+        {
+            uint16_t           port = 0;
+            std::vector<Byte>  bytes;
+        };
+
+        W5100              chip;
+        std::vector<Sent>  sent;
+
+        QuietCard()
+        {
+            chip.HardwareReset();
+            chip.SetBackend (this);
+        }
+
+        void  OnCommand (int socket, Byte command) override
+        {
+            Sent  datagram;
+
+
+
+            if (command == W5100Registers::kCmdListen)
+            {
+                chip.SetSocketStatus (socket, W5100Registers::kSockListen);
+            }
+            else if (command == W5100Registers::kCmdSend)
+            {
+                datagram.port = chip.GetDestinationPort (socket);
+                chip.CopyTx   (socket, 0, chip.GetTxPending (socket), datagram.bytes);
+                chip.CommitTx (socket, datagram.bytes.size());
+                chip.RaiseSocketInterrupt (socket, W5100Registers::kSnIrSendOk);
+                sent.push_back (std::move (datagram));
+            }
+        }
+
+        void  OnReset() override {}
+
+        size_t  CountTo (uint16_t port) const
+        {
+            return (size_t) std::count_if (sent.begin(), sent.end(), [port] (const Sent & datagram) { return datagram.port == port; });
+        }
+    };
+
+
 
 
     //  The 6551 at slot 2's $C0A8 to $C0AB: the transmitter always empty, and
@@ -99,6 +160,10 @@ public:
         size_t                dataReads       = 0;   // of either port's data register
         bool                  page2           = false;
         std::array<Byte, 40>  auxLine         = {};   // auxiliary memory's bottom line
+
+        //  The W5100, when there is one, at $C0n4 to $C0n7 for its slot.
+        std::unique_ptr<QuietCard>  card;
+        Word                        cardStart = 0;
 
         //  A Wi-Fi modem on the 6551, when `modem` is set. Until a reply
         //  with CONNECT, each line from the Apple is a command. The command
@@ -122,7 +187,11 @@ public:
                 dataReads++;
             }
 
-            if (address == kPort1Stat)
+            if (IsCard (address))
+            {
+                value = card->chip.ReadIndirect (address - cardStart);
+            }
+            else if (address == kPort1Stat)
             {
                 value = 0x10;
             }
@@ -146,7 +215,11 @@ public:
 
         void  WriteByte (Word address, Byte value) override
         {
-            if (address == kPort1Data)
+            if (IsCard (address))
+            {
+                card->chip.WriteIndirect (address - cardStart, value);
+            }
+            else if (address == kPort1Data)
             {
                 port1Bytes++;
             }
@@ -182,6 +255,15 @@ public:
         }
 
     private:
+        bool  IsCard (Word address) const
+        {
+            static constexpr Word  kRegisters = 4;
+
+
+
+            return card && address >= cardStart && address < cardStart + kRegisters;
+        }
+
         void  TakeModemByte (Byte value)
         {
             if (value != '\r')
@@ -348,20 +430,17 @@ public:
     }
 
 
-    //  The CASSOLINK file at $2000 and the machine it runs on, and the
-    //  installer run: ProDOS's slot 0 entries are the no-device entry, which
-    //  slot 7's drives have too, GETBUFR returns kDriverPage, and COUT's stub
-    //  logs each character at kPrinted. The installer's status call is
-    //  has a reply when `pcAnswers`, and is taken out of the requests after.
-    static void  Install (DriverCpu & cpu, bool pcAnswers = false, const LinkShimOptions & options = LinkShimOptions())
+    //  The CASSOLINK file at $2000 and the //c it runs on: ProDOS's slot 0
+    //  entries are the no-device entry, which slot 7's drives have too,
+    //  GETBUFR returns kDriverPage, and COUT's stub logs each character at
+    //  kPrinted.
+    static void  Load (DriverCpu & cpu, const LinkShimOptions & options)
     {
         std::vector<Byte>  file;
         std::string        errors;
-        Byte               speed = 0;
 
 
 
-        Assert::IsTrue (LinkProgram::GetSpeedControl (options.baud, speed));
         AssertSucceeded (LinkProgram::BuildVirtualDrive (options, file, errors));
 
         cpu.InitForTest (kFile);
@@ -390,6 +469,75 @@ public:
 
         cpu.Poke (kDevCnt, 0);
         cpu.Poke (kDevLst, 0x60);
+    }
+
+
+    //  The same machine as a //e, with a Super Serial Card's identification
+    //  bytes in slot 2, a W5100 in kCardSlot, both or neither.
+    static void  LoadOnA2e (DriverCpu & cpu, const LinkShimOptions & options, bool serial, bool card)
+    {
+        constexpr Word  kSlotRom   = 0xC000 + kSerialSlot * 0x100;
+        constexpr Word  kCardStart = 0xC084 + kCardSlot * 0x10;
+
+
+
+        Load (cpu, options);
+        cpu.Poke (0xFBB3, 0x06);
+        cpu.Poke (0xFBC0, 0xEA);
+
+        if (serial)
+        {
+            cpu.Poke ((Word) (kSlotRom + 0x05), 0x38);
+            cpu.Poke ((Word) (kSlotRom + 0x07), 0x18);
+            cpu.Poke ((Word) (kSlotRom + 0x0B), 0x01);
+            cpu.Poke ((Word) (kSlotRom + 0x0C), 0x31);
+        }
+
+        if (card)
+        {
+            cpu.card      = std::make_unique<QuietCard>();
+            cpu.cardStart = kCardStart;
+        }
+    }
+
+
+    static LinkShimOptions  MakeCardOptions (const std::array<Byte, 4> & address)
+    {
+        LinkShimOptions  options;
+
+
+
+        options.chip            = LinkChip::W5100;
+        options.network.address = address;
+        return options;
+    }
+
+
+    //  Slot 7's entries in ProDOS's table are as Load wrote them.
+    static void  AssertNothingInstalled (DriverCpu & cpu)
+    {
+        Assert::AreEqual (kNoDevice, PeekWord (cpu, (Word) (kDevAdr + 14)), L"drive 1's entry");
+        Assert::AreEqual (kNoDevice, PeekWord (cpu, (Word) (kDevAdr + 0x10 + 14)), L"drive 2's entry");
+        Assert::AreEqual ((Byte) 0, cpu.Peek (kDevCnt), L"no device added");
+    }
+
+
+    static bool  IsPrinted (DriverCpu & cpu, const std::string & text)
+    {
+        return GetPrinted (cpu).find (text) != std::string::npos;
+    }
+
+
+    //  Load, and the installer run. Its status call has a reply when
+    //  `pcAnswers`, and is taken out of the requests after.
+    static void  Install (DriverCpu & cpu, bool pcAnswers = false, const LinkShimOptions & options = LinkShimOptions())
+    {
+        Byte  speed = 0;
+
+
+
+        Assert::IsTrue (LinkProgram::GetSpeedControl (options.baud, speed));
+        Load (cpu, options);
 
         if (pcAnswers)
         {
@@ -862,5 +1010,126 @@ public:
         Assert::IsTrue   (cpu.requests.empty(), L"no request");
         Assert::IsTrue   (cpu.Status().flags.carry != 0, L"an error");
         Assert::AreEqual (kErrIo, cpu.RegA());
+    }
+
+
+    //  With no serial port and no W5100, the installer prints a message, and
+    //  ProDOS's device table isn't changed.
+    TEST_METHOD (NoPortOrCard_PrintsAMessage_AndInstallsNothing)
+    {
+        DriverCpu  cpu;
+
+
+
+        LoadOnA2e (cpu, LinkShimOptions(), false, false);
+        Call (cpu, kFile);
+
+        Assert::IsTrue (IsPrinted (cpu, "CASSOLINK: NO SERIAL PORT OR CARD FOUND"), TextEncoding::NarrowToWide (GetPrinted (cpu)).c_str());
+        AssertNothingInstalled (cpu);
+    }
+
+
+    //  A disk made for an Uthernet II, on a //e with only a Super Serial Card:
+    //  the 6551's driver is installed, and a read has the PC's block.
+    TEST_METHOD (ADiskForAnUthernetII_UsesASerialCard_WithNoUthernetII)
+    {
+        DriverCpu          cpu;
+        std::vector<Byte>  block = MakeBlock (2);
+
+
+
+        LoadOnA2e (cpu, MakeCardOptions ({ 192, 168, 1, 50 }), true, false);
+        cpu.answer = [] (const Request &) { return MakeReply ({ 0, 0x18, 0x01 }); };
+        Call (cpu, kFile);
+
+        Assert::IsTrue  (IsPrinted (cpu, "CASSOLINK DRIVES IN SLOT 7"), TextEncoding::NarrowToWide (GetPrinted (cpu)).c_str());
+        Assert::IsFalse (IsPrinted (cpu, "UTHERNET II"));
+        Assert::IsFalse (IsPrinted (cpu, "ISN'T CONNECTED"));
+
+        cpu.answer = [&] (const Request &) { return MakeReadReply (block); };
+        CallDriver (cpu, kRead, 0x70, 0x0123);
+
+        Assert::IsFalse  (cpu.Status().flags.carry != 0, L"no error");
+        Assert::AreEqual (block[0], cpu.Peek (kBuffer));
+        Assert::AreEqual (block[kBlock - 1], cpu.Peek ((Word) (kBuffer + kBlock - 1)));
+    }
+
+
+    //  With a serial card and an Uthernet II, each disk uses the connection it
+    //  was made for.
+    TEST_METHOD (WithBothCards_TheDisksConnectionIsUsed)
+    {
+        DriverCpu  serial;
+        DriverCpu  network;
+
+
+
+        LoadOnA2e (serial,  LinkShimOptions(),                    true, true);
+        LoadOnA2e (network, MakeCardOptions ({ 192, 168, 1, 50 }), true, true);
+
+        Call (serial,  kFile);
+        Call (network, kFile);
+
+        Assert::IsFalse (IsPrinted (serial, "UTHERNET II"));
+        Assert::IsFalse (serial.requests.empty(), L"the status request is on the 6551");
+        Assert::IsTrue  (serial.card->sent.empty());
+        Assert::IsTrue  (IsPrinted (network, "CASSOLINK: UTHERNET II, SLOT 5"), TextEncoding::NarrowToWide (GetPrinted (network)).c_str());
+        Assert::IsTrue  (network.requests.empty(), L"nothing is sent on the 6551");
+    }
+
+
+    //  With no address in the disk and no DHCP reply, the installer prints a
+    //  message, and ProDOS's device table isn't changed.
+    TEST_METHOD (NoDhcpReply_PrintsAMessage_AndInstallsNothing)
+    {
+        DriverCpu  cpu;
+
+
+
+        LoadOnA2e (cpu, LinkShimOptions(), false, true);
+        Call (cpu, kFile);
+
+        Assert::IsTrue (IsPrinted (cpu, "CASSOLINK: UTHERNET II, SLOT 5"), TextEncoding::NarrowToWide (GetPrinted (cpu)).c_str());
+        Assert::IsTrue (IsPrinted (cpu, "CASSOLINK: GETTING AN ADDRESS"));
+        Assert::IsTrue (IsPrinted (cpu, "CASSOLINK: NO ADDRESS FROM DHCP"));
+        Assert::IsTrue (cpu.card->CountTo (kDhcpPort) > 1, L"requested more than once");
+        Assert::AreEqual ((size_t) 0, cpu.card->CountTo (LinkProgram::kAnnouncePort), L"no announcement without an address");
+        AssertNothingInstalled (cpu);
+    }
+
+
+    //  An address in the disk is used with nothing sent for DHCP. It is in
+    //  the installer's announcements while it polls for the PC, and in one
+    //  from the driver at each attempt of a call with no connection.
+    TEST_METHOD (AnAddressInTheDisk_IsUsedWithNoDhcp_AndAnnounced)
+    {
+        DriverCpu             cpu;
+        std::array<Byte, 4>   address   = { 192, 168, 1, 50 };
+        LinkAnnouncement      announcement;
+        size_t                installed = 0;
+
+
+
+        LoadOnA2e (cpu, MakeCardOptions (address), false, true);
+        Call (cpu, kFile);
+        installed = cpu.card->CountTo (LinkProgram::kAnnouncePort);
+
+        Assert::IsTrue   (IsPrinted (cpu, "CASSOLINK: 192.168.1.50:6502\r"), TextEncoding::NarrowToWide (GetPrinted (cpu)).c_str());
+        Assert::IsFalse  (IsPrinted (cpu, "GETTING AN ADDRESS"));
+        Assert::IsTrue   (IsPrinted (cpu, "CASSOLINK DRIVES IN SLOT 7"));
+        Assert::AreEqual ((size_t) 0, cpu.card->CountTo (kDhcpPort), L"nothing sent to a DHCP server");
+        Assert::IsTrue   (installed > 1, L"more than one announcement");
+
+        CallDriver (cpu, kRead, 0x70, 0);
+
+        Assert::AreEqual (kErrIo, cpu.RegA());
+        Assert::AreEqual (installed + kTries, cpu.card->CountTo (LinkProgram::kAnnouncePort), L"one for each attempt");
+
+        for (const QuietCard::Sent & datagram : cpu.card->sent)
+        {
+            Assert::IsTrue (LinkAnnouncement::Parse (datagram.bytes, announcement), L"an announcement");
+            Assert::IsTrue (announcement.address == address);
+            Assert::AreEqual<int> (LinkNetworkConfig().port, announcement.port);
+        }
     }
 };

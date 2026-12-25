@@ -157,7 +157,7 @@ public:
     // IMachineState: each VIA's last PSG control lines, then both VIAs, both
     // PSGs and the voice chip as nested sections. Whether a voice chip is
     // installed is wiring, saved only to check that the card loading the state
-    // is the same variant. The audio sources hold host output, not state. The
+    // is the same variant. The audio sources have host output, not state. The
     // count of cycles applied to the chips is last, from version 2 on.
     HRESULT  SaveState (StateWriter & writer) const override;
     HRESULT  LoadState (StateReader & reader) override;

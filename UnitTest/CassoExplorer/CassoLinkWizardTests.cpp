@@ -732,6 +732,291 @@ public:
     }
 
 
+    static constexpr const wchar_t *  kpszCardAddress = L"192.168.1.50:6502";
+
+    static LinkWizardChecklist  MakeUthernet2Checklist()
+    {
+        LinkWizardChecklist  checklist;
+
+        checklist.model         = AppleModel::AppleIIe;
+        checklist.hasUthernet2  = true;
+        checklist.hasAdtProDisk = true;
+        checklist.hasBlank525   = true;
+        return checklist;
+    }
+
+    //  The same Apple with an original Uthernet or a LANceGS instead.
+    static LinkWizardChecklist  MakeUthernetChecklist()
+    {
+        LinkWizardChecklist  checklist = MakeUthernet2Checklist();
+
+        checklist.hasUthernet2 = false;
+        checklist.hasUthernet  = true;
+        return checklist;
+    }
+
+    //  An arrow key on the focused radio group.
+    static void  PressArrow (DxuiRadioGroup & choice, WPARAM vk)
+    {
+        choice.SetFocused (true);
+        Assert::IsTrue (choice.OnKey (vk));
+        choice.SetFocused (false);
+    }
+
+    //  Replaces the address box's text by typing.
+    static void  TypeAddress (DxuiTextInput & box, const std::wstring & text)
+    {
+        box.SetText    (L"");
+        box.SetFocused (true);
+
+        for (wchar_t ch : text)
+        {
+            Assert::IsTrue (box.OnChar (ch));
+        }
+
+        box.SetFocused (false);
+    }
+
+
+    TEST_METHOD (ConnectionPage_Uthernet2_StartsOnDhcpWithNextEnabled)
+    {
+        FakeLinkWizardHost          host;
+        TestWizard                  wizard (host, MakeUthernet2Checklist());
+        LinkWizardConnectionPage  * page   = GoToConnection (wizard);
+        DxuiRadioGroup            & choice = page->GetAddressChoice();
+
+        Assert::IsTrue   (choice.IsVisible());
+        Assert::AreEqual ((size_t) 2, choice.GetOptions().size());
+        Assert::AreEqual (LinkWizardConnectionPage::kpszUseDhcp,  choice.GetOptions()[0].label.c_str());
+        Assert::AreEqual (LinkWizardConnectionPage::kpszUseTyped, choice.GetOptions()[1].label.c_str());
+        Assert::AreEqual (0, choice.GetSelected());
+        Assert::IsTrue   (page->GetAddressBox().IsVisible());
+        Assert::IsFalse  (page->GetAddressBox().IsEnabled());
+        Assert::IsTrue   (wizard.IsNextEnabled());
+    }
+
+
+    TEST_METHOD (ConnectionPage_Uthernet2_ATypedAddressMustBeValid)
+    {
+        FakeLinkWizardHost          host;
+        TestWizard                  wizard (host, MakeUthernet2Checklist());
+        LinkWizardConnectionPage  * page = GoToConnection (wizard);
+        DxuiTextInput             & box  = page->GetAddressBox();
+
+        PressArrow (page->GetAddressChoice(), VK_DOWN);
+        Assert::IsTrue  (box.IsEnabled());
+        Assert::IsFalse (wizard.IsNextEnabled(), L"an empty address");
+
+        TypeAddress (box, L"192.168.1");
+        Assert::IsFalse (wizard.IsNextEnabled(), L"part of an address");
+
+        TypeAddress (box, L"192.168.1.50");
+        Assert::IsTrue   (wizard.IsNextEnabled(), L"an address with no port");
+        Assert::AreEqual ("192.168.1.50:6502", wizard.MakeSettings().address.c_str());
+
+        TypeAddress (page->GetPortBox(), L"70000");
+        Assert::IsFalse (wizard.IsNextEnabled(), L"a bad port");
+        Assert::IsTrue  (page->IsAddressErrorShown());
+
+        TypeAddress (page->GetPortBox(), L"6600");
+        Assert::IsTrue   (wizard.IsNextEnabled());
+        Assert::AreEqual ("192.168.1.50:6600", wizard.MakeSettings().address.c_str());
+    }
+
+
+    TEST_METHOD (ConnectionPage_PartialAddress_HasNoErrorUntilFocusLeaves)
+    {
+        FakeLinkWizardHost          host;
+        TestWizard                  wizard (host, MakeUthernet2Checklist());
+        LinkWizardConnectionPage  * page = GoToConnection (wizard);
+        DxuiTextInput             & box  = page->GetAddressBox();
+        DxuiFocusManager            focus;
+
+        PressArrow (page->GetAddressChoice(), VK_DOWN);
+        focus.Attach     (page);
+        focus.SetFocused (&box);
+
+        TypeAddress (box, L"192.1");
+        Assert::IsFalse (page->IsAddressErrorShown(), L"partly typed");
+        Assert::IsFalse (wizard.IsNextEnabled());
+
+        focus.SetFocused (&page->GetAddressChoice());
+        Assert::IsTrue  (page->IsAddressErrorShown(), L"partly typed, and focus left");
+        Assert::IsFalse (wizard.IsNextEnabled());
+
+        focus.SetFocused (&box);
+        Assert::IsFalse (page->IsAddressErrorShown(), L"back in the box");
+
+        TypeAddress (box, L"192.168.1.50");
+        Assert::IsFalse (page->IsAddressErrorShown());
+        Assert::IsTrue  (wizard.IsNextEnabled());
+
+        focus.SetFocused (nullptr);
+        Assert::IsFalse (page->IsAddressErrorShown());
+    }
+
+
+    TEST_METHOD (ConnectionPage_Uthernet2_DhcpIgnoresTheTextInTheBox)
+    {
+        FakeLinkWizardHost          host;
+        TestWizard                  wizard (host, MakeUthernet2Checklist());
+        LinkWizardConnectionPage  * page = GoToConnection (wizard);
+        DxuiTextInput             & box  = page->GetAddressBox();
+
+        PressArrow  (page->GetAddressChoice(), VK_DOWN);
+        TypeAddress (box, L"192.1");
+        Assert::IsFalse (wizard.IsNextEnabled());
+
+        PressArrow (page->GetAddressChoice(), VK_UP);
+        Assert::IsTrue   (wizard.IsNextEnabled());
+        Assert::IsFalse  (box.IsEnabled());
+        Assert::AreEqual (L"192.1..", box.GetText().c_str());
+        Assert::IsTrue   (wizard.MakeSettings().address.empty());
+    }
+
+
+    TEST_METHOD (ConnectionPage_Uthernet2_BackRestoresTheChoice)
+    {
+        FakeLinkWizardHost          host;
+        TestWizard                  wizard (host, MakeUthernet2Checklist());
+        LinkWizardConnectionPage  * page = GoToConnection (wizard);
+
+        PressArrow  (page->GetAddressChoice(), VK_DOWN);
+        page->GetAddressBox().PasteText (kpszCardAddress);
+        Assert::AreEqual (L"6502", page->GetPortBox().GetText().c_str(), L"the port of the pasted address");
+        wizard.GoBack();
+        wizard.GoNext();
+        Assert::AreEqual (1, page->GetAddressChoice().GetSelected());
+        Assert::AreEqual (L"192.168.1.50", page->GetAddressBox().GetText().c_str());
+        Assert::AreEqual (L"6502", page->GetPortBox().GetText().c_str());
+
+        PressArrow (page->GetAddressChoice(), VK_UP);
+        wizard.GoBack();
+        wizard.GoNext();
+        Assert::AreEqual (0, page->GetAddressChoice().GetSelected(), L"DHCP, with an address in the box");
+        Assert::AreEqual (L"192.168.1.50", page->GetAddressBox().GetText().c_str());
+        Assert::AreEqual (L"6502", page->GetPortBox().GetText().c_str());
+    }
+
+
+    TEST_METHOD (ConnectionPage_Uthernet2_WithAnAddress_StartsOnTheAddress)
+    {
+        FakeLinkWizardHost          host;
+        TestWizard                  wizard (host, MakeUthernet2Checklist());
+        LinkWizardConnectionPage  * page = nullptr;
+
+        wizard.GetFields().address = kpszCardAddress;
+        page = GoToConnection (wizard);
+
+        Assert::AreEqual (1, page->GetAddressChoice().GetSelected());
+        Assert::IsTrue   (page->GetAddressBox().IsEnabled());
+        Assert::IsTrue   (wizard.IsNextEnabled());
+    }
+
+
+    //  Tab stops at the radio group, and at the address and port boxes only
+    //  when they are enabled.
+    static void  CheckAddressTabOrder (const LinkWizardChecklist & checklist)
+    {
+        constexpr RECT              kPageRect = { 0, 0, 500, 400 };
+        FakeLinkWizardHost          host;
+        TestWizard                  wizard (host, checklist);
+        LinkWizardConnectionPage  * page   = GoToConnection (wizard);
+        DxuiRadioGroup            & choice = page->GetAddressChoice();
+        DxuiTextInput             & box    = page->GetAddressBox();
+        DxuiDpiScaler               scaler;
+        DxuiFocusManager            focus;
+
+        page->Layout (kPageRect, scaler);
+        focus.Attach (page);
+        Assert::AreEqual ((size_t) 1, focus.GetTabOrderCount());
+        Assert::IsTrue   (focus.GetTabOrderAt (0) == &choice);
+
+        PressArrow (choice, VK_DOWN);
+        focus.Rebuild();
+        Assert::AreEqual ((size_t) 3, focus.GetTabOrderCount());
+        Assert::IsTrue   (focus.GetTabOrderAt (0) == &choice);
+        Assert::IsTrue   (focus.GetTabOrderAt (1) == &box);
+        Assert::IsTrue   (focus.GetTabOrderAt (2) == &page->GetPortBox());
+
+        Assert::AreEqual (choice.GetOptions()[1].rect.top,   box.GetBounds().top, L"the box is on the second option's row");
+        Assert::AreEqual (choice.GetOptions()[1].rect.right, box.GetBounds().left);
+    }
+
+
+    TEST_METHOD (ConnectionPage_Uthernet2_TabSkipsTheDisabledAddressBox)
+    {
+        CheckAddressTabOrder (MakeUthernet2Checklist());
+    }
+
+
+    TEST_METHOD (ConnectionPage_Uthernet_TabSkipsTheDisabledAddressBox)
+    {
+        CheckAddressTabOrder (MakeUthernetChecklist());
+    }
+
+
+    TEST_METHOD (ConnectionPage_Uthernet_StartsOnDhcpWithNextEnabled)
+    {
+        FakeLinkWizardHost          host;
+        TestWizard                  wizard (host, MakeUthernetChecklist());
+        LinkWizardConnectionPage  * page     = GoToConnection (wizard);
+        CassoLinkSettings           settings = wizard.MakeSettings();
+
+        Assert::IsTrue   (page->GetAddressChoice().IsVisible());
+        Assert::AreEqual (0, page->GetAddressChoice().GetSelected());
+        Assert::IsTrue   (page->GetAddressBox().IsVisible());
+        Assert::IsFalse  (page->GetAddressBox().IsEnabled());
+        Assert::IsTrue   (wizard.IsNextEnabled());
+        Assert::IsTrue   (settings.transport == LinkTransport::Udp);
+        Assert::IsTrue   (settings.IsSearch());
+    }
+
+
+    TEST_METHOD (ConnectionPage_Uthernet_ATypedAddressMustBeValid)
+    {
+        FakeLinkWizardHost          host;
+        TestWizard                  wizard (host, MakeUthernetChecklist());
+        LinkWizardConnectionPage  * page = GoToConnection (wizard);
+        DxuiTextInput             & box  = page->GetAddressBox();
+
+        PressArrow (page->GetAddressChoice(), VK_DOWN);
+        Assert::IsTrue  (box.IsEnabled());
+        Assert::IsFalse (wizard.IsNextEnabled(), L"an empty address");
+
+        TypeAddress (box, L"192.168.1");
+        Assert::IsFalse (wizard.IsNextEnabled(), L"part of an address");
+
+        TypeAddress (box, L"192.168.1.50");
+        Assert::IsTrue   (wizard.IsNextEnabled(), L"an address with no port");
+        Assert::AreEqual ("192.168.1.50:6502", wizard.MakeSettings().address.c_str());
+
+        TypeAddress (page->GetPortBox(), L"70000");
+        Assert::IsFalse (wizard.IsNextEnabled(), L"a bad port");
+        Assert::IsTrue  (page->IsAddressErrorShown());
+
+        TypeAddress (page->GetPortBox(), L"6600");
+        Assert::IsTrue   (wizard.IsNextEnabled());
+        Assert::AreEqual ("192.168.1.50:6600", wizard.MakeSettings().address.c_str());
+
+        PressArrow (page->GetAddressChoice(), VK_UP);
+        Assert::IsTrue (wizard.IsNextEnabled());
+        Assert::IsTrue (wizard.MakeSettings().address.empty(), L"DHCP, with an address in the box");
+    }
+
+
+    TEST_METHOD (ConnectionPage_Serial_HasNoAddressOrChoice)
+    {
+        FakeLinkWizardHost          host;
+        TestWizard                  wizard (host, MakeSerialChecklist());
+        LinkWizardConnectionPage  * page = GoToConnection (wizard);
+
+        Assert::IsFalse (page->GetAddressChoice().IsVisible());
+        Assert::IsFalse (page->GetAddressBox().IsVisible());
+        Assert::IsTrue  (wizard.IsNextEnabled());
+    }
+
+
     TEST_METHOD (Cancel_SavesNoConnectionAndClearsTheLink)
     {
         FakeLinkWizardHost  host;
