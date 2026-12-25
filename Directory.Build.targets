@@ -21,8 +21,12 @@
 
   <!--
     Files compiled one at a time in a grouped build: the ones listed in the
-    project's Ungrouped.txt, whose private constants or macros clash with
-    another file's, and third-party code, which has no precompiled header.
+    project's Ungrouped.txt, and third-party code, which has no precompiled
+    header. A file is in the list when its private constants or macros clash
+    with another file's, or when CassoShellExtension uses it. That program
+    runs inside Windows Explorer and doesn't link with Dxui, and a grouped
+    file would bring in files that need it. After an unresolved external in
+    CassoShellExtension, add the file it uses to the list.
   -->
   <Target Name="CassoUngroupedFiles" BeforeTargets="CreateUnityFiles" Condition="'$(EnableUnitySupport)' == 'true'">
     <ReadLinesFromFile File="$(MSBuildThisFileDirectory)$(MSBuildProjectName)\Ungrouped.txt">
