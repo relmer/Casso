@@ -145,7 +145,7 @@ Two threads own the emulator's state:
   `DxuiAssertUiThread`, ~154 call sites), so anything that mutates a panel or
   measures text must run here.
 
-Four more long-lived threads each do one narrow job:
+The other long-lived threads each do one narrow job:
 
 - **Audio render**: `WasapiAudio::RenderPump` drains the pending sample queue
   into WASAPI (see §7).
@@ -155,7 +155,10 @@ Four more long-lived threads each do one narrow job:
 - **Printer**: `PrinterWorker` paces `PrinterEngine::Tick` against the wall
   clock.
 - **Disk image watcher**: `Win32ImageWatcher` runs one thread per directory
-  holding a mounted image, so Casso detects an external rewrite of the image.
+  that contains a mounted image, so Casso detects an external rewrite of the
+  image.
+- **Disk I/O**: `ThreadedDiskIoQueue` runs the disk store's file work, one job
+  at a time (§8). The figure below omits this thread.
 
 <p align="center"><img src="docs/threads.svg" alt="Swimlanes for the controller input, UI, CPU, audio render, disk image watcher and printer threads. Controller samples reach the UI thread by a posted WM_APP_GAMEPORT_FLUSH message; the UI thread sends the CPU thread commands through the command queue and input through atomics; the CPU thread returns frames through a mutex and ready event, posted WM_APP messages and the debug event rings; the CPU thread feeds the audio render thread through the sample queue and the printer thread through PrinterByteRing; the disk image watcher records pending changes that the CPU thread polls; and the printer thread publishes its raster to the UI preview under a mutex." width="100%" /></p>
 
@@ -165,8 +168,9 @@ Short-lived threads come and go for the first-run downloads
 
 **A running Casso shows well over 100 threads, and almost none are Casso's.**
 On a 32-thread Ryzen with an NVIDIA GPU, 103 of 116 started in `nvwgf2umx.dll`,
-all at one entry point: the D3D11 user-mode driver's worker pool. The rest are Casso's own six, a few Windows thread-pool
-workers, and one each for COM, DirectInput and the input host.
+all at one entry point: the D3D11 user-mode driver's worker pool. The rest were Casso's threads, a few
+Windows thread-pool workers, and one each for COM, DirectInput and the input
+host.
 
 **Command routing** (get this wrong and you trip `DxuiAssertUiThread`):
 
@@ -182,6 +186,45 @@ refresh + `ReflowChromeForMachineChange`). This is the canonical pattern for
 **Frame handoff.** The CPU thread renders the guest screen into a framebuffer and
 signals the UI thread (`m_frameReadyEvent` / `PublishFramebuffer`); the UI thread
 uploads and presents. The CPU thread does **not** touch D3D or the panel tree.
+
+**The disk store has no lock; one thread uses it at a time.** That is the thread
+with the store's `ThreadOwnership` token (`Core/ThreadOwnership.h`), and while
+the machine runs it is the CPU thread. `MachineBuilder` points every Disk II
+controller at the same token, so the drives and their disks move
+between threads together. The guarded entry points begin with
+`ASSERT_THREAD_OWNERSHIP`, which is an assert in Debug and compiles to nothing
+in Release. `ExternalChangeMonitor::NoteExternalChange` is safe on any thread:
+it adds the change to a locked `ChangeInbox`, and the thread with the token
+drains that inbox.
+
+The token moves by `Release` on one thread and then `Claim` on the next:
+
+| When | `Release` | `Claim` |
+|---|---|---|
+| CPU thread start | the window thread, just before `CpuManager::Start` | `OnCpuThreadStart` |
+| CPU thread stop | the last step of `OnCpuThreadStop` | the window thread, after `CpuManager::Stop`, for the saves at exit |
+| State save at exit | the window thread | the save's worker thread (`ShellStateSave::WriteAtExit`), then the window thread again after the join |
+| Update install | the CPU thread, in the hook `CpuManager::HoldForDeploy` triggers | the window thread (`DeploySave::Flush`), then the CPU thread again if the install doesn't go ahead (§8) |
+| Scratch machine | the thread that used it, at the end of a rebuild, a picture or a boot check | the next thread that uses it |
+
+A scratch machine has a separate store and token, so work on it does not involve
+the running machine's token.
+
+**The window draws from a published drive status, not from the store.** The CPU
+thread calls `DiskManager::PublishDriveStatus` on every service pass, after each
+frame and when a mount ends. `DriveStatusPublisher` builds an immutable
+`DriveStatus`: one `BayStatus` per bay (file, format, write-protect causes,
+salvage verdict, WOZ requirements) and one `DriveActivity` per drive (motor,
+head, nibble counts). A mutex guards only the pointer to the newest one. The bay
+table is rebuilt only when the store's status generation has moved, and a bay
+change also signals the idle window to draw. The window thread takes the newest
+status once per frame in `DiskManager::UpdateDriveWidgets`, and
+`GetShownDriveStatus` returns that copy for the rest of the frame to the drive
+widgets, the desk scene, the drive bar, the tooltips, the Disk menu and the
+drive pickers.
+
+The published status contains only the Disk II bays. For a 3.5-inch drive, the
+window thread currently reads the `Sony35Drive` directly, outside the token.
 
 ---
 
@@ -426,6 +469,7 @@ sequenceDiagram
     end
     Shell->>Shell: RenderFramebuffer, if the video changed
     Shell->>Shell: PublishFramebuffer
+    Shell->>Shell: PublishDriveStatus
     Mgr->>Mgr: wait on the frame timer
 ```
 
@@ -433,15 +477,22 @@ sequenceDiagram
   `EmuCpu::AddCycles`. The mouse is an `ICycleSink` wired through
   `SetCycleSink`.
 - **The Disk II controller and the Mockingboard** are ticked by
-  `MachineHost::StepOne`. The Disk II `Tick` runs the motor timers, and it fires
-  the motor-off flush and the idle check for external changes (§8); the nibble
-  engine itself catches up to the CPU when the CPU reads `$C0Ex`
-  (`CatchUpToCpu`).
+  `MachineHost::StepOne`. The Disk II `Tick` runs the motor timers and calls two
+  callbacks that `MachineBuilder` installs. The motor-off callback posts the
+  disk saves once the last Disk II motor stops. The idle callback runs at most
+  once per 17,030 cycles, and not when the drive was spinning up in that time.
+  Both run the disk changes whose guest write has ended, check for external
+  changes, and apply the results of finished file work (§8). The nibble engine
+  itself catches up to the CPU when the CPU reads `$C0Ex` (`CatchUpToCpu`). The
+  controllers assert the disk store's thread token (§2).
 - **Keyboard auto-repeat** runs once per frame on real time
   (`TickAutoRepeat`), not per instruction; only the reset-key hold is counted
   in cycles, once per slice (`TickResetHold`).
 - **Audio** is mixed once per slice by `WasapiAudio::SubmitFrame`, which also
   ticks the drive mixer.
+- **The service pass** (`EmulatorShell::ServiceCpuThread`) runs between frames,
+  and also while the machine is paused and nothing ticks. It applies finished
+  disk file work (`DiskImageStore::DrainIo`) and publishes the drive status.
 - **The printer** is not ticked by the CPU at all; the printer thread paces it
   against the wall clock (§2).
 
@@ -569,11 +620,12 @@ flowchart TB
         Ctl["<b>Disk2Controller</b><br/>$C0E0-$C0EF: phases, motor,<br/>drive select, Q6/Q7"] --> Eng["<b>Disk2NibbleEngine</b><br/>Logic State Sequencer,<br/>2 steps per CPU cycle"]
     end
 
-    subgraph save ["Flush: on motor spin-down, eject, re-insert, power cycle, exit"]
+    subgraph save ["Save: on motor stop, reset, eject, insert, power cycle, machine switch, exit"]
         direction LR
-        Flush["<b>FlushEntry</b><br/>identity re-checked:<br/>changed on disk?"] -- no --> Ser["<b>Serialize</b><br/>back to the source format"]
-        Flush -- yes --> Keep["guest's version saved<br/>as a dated copy"]
-        Ser --> Commit["<b>WriteFileAtomically</b><br/>temporary file, then rename"]
+        Flush["<b>DiskFlusher::Save</b><br/>CPU thread: BayPolicy picks<br/>the step, image serialized"] --> Check["<b>disk I/O thread</b><br/>file's identity compared:<br/>changed on disk?"]
+        Check -- yes --> Keep["guest's version saved<br/>as a dated copy"]
+        Check -- no --> Commit["<b>DurableCommit</b><br/>temporary file, storage<br/>flush, then replace"]
+        Check -- "no, but the format<br/>can't store the writes" --> Rec["one <b>.recovered.woz</b><br/>beside the file"]
     end
 
     File --> Mount
@@ -584,14 +636,14 @@ flowchart TB
     Img --> Flush
     Commit --> File
 
-    Watch["<b>folder watcher</b> thread,<br/>or <b>CassoCli</b> over WM_COPYDATA"] -- "NoteExternalChange:<br/>pending, 1 s quiet period" --> Apply["<b>ApplyPendingReload</b><br/>on the CPU thread when the<br/>drive has been idle"]
-    Apply -- "reload, or ask" --> Mount
+    Watch["<b>folder watcher</b> thread,<br/>or <b>CassoCli</b> over WM_COPYDATA"] -- "NoteExternalChange:<br/>ChangeInbox, 1 s quiet period" --> Apply["<b>ApplyPendingReload</b><br/>on the CPU thread, with no<br/>guest write in progress"]
+    Apply -- "reload, restart, or ask" --> Mount
 
     classDef fast fill:#1D9E75,stroke:#0F6E56,color:#FFFFFF
     classDef slow fill:#7F77DD,stroke:#534AB7,color:#FFFFFF
     classDef plain fill:#888780,stroke:#5F5E5A,color:#FFFFFF
-    class Mount,Codec,Img,Ctl,Eng,Flush,Ser,Commit,Apply slow
-    class Keep fast
+    class Mount,Codec,Img,Ctl,Eng,Flush,Check,Commit,Apply slow
+    class Keep,Rec fast
     class File,Cpu,Watch plain
     style load fill:none,stroke:#888780
     style drive fill:none,stroke:#888780
@@ -618,30 +670,127 @@ Between accesses the engine does no work, so an idle drive costs nothing.
 **Writes stay in memory until the motor stops.** A write goes through the same
 sequencer into `DiskImage::WriteBit` on a bit track, or into a buffered burst
 that is spliced into a flux track, and marks the track dirty. Nothing reaches
-the file yet. The file is written when the motor spins down (1,000,000 cycles,
-about a second, after `$C0E8`), and on eject, re-insert, power cycle, machine
-switch and exit.
+the file yet. The disks are saved when the last Disk II motor stops (1,000,000
+cycles, about a second, after `$C0E8`), and on a reset, an eject, an insert over
+the disk, a power cycle, a machine switch, a write-protect change, a step back in
+history and exit.
 
-**A flush checks the file first.** `FlushEntry` re-reads the file's identity
-before writing. If it changed since the mount, another program wrote it: the
-guest's version goes to a dated copy beside it, the drive moves to that copy,
-and the other program's file is left alone. Otherwise the image serializes back
-to its own format, and `WriteFileAtomically` writes a temporary file beside the
-target and renames it over. A sector image whose guest data no longer decodes
-as 16 clean sectors is not overwritten; the session is saved as a
-`.recovered.woz` instead.
+**File work is a job on the disk I/O queue.** `DiskFlusher::Save` serializes the
+image on the thread with the store's token and posts a job to the
+`IDiskIoQueue`. `ThreadedDiskIoQueue` runs the job's work on the disk I/O thread
+in posting order. Its completion runs on the CPU thread, in `DrainIo`, and
+applies the result to the bay. Mounts, reloads, copies and write-protect changes
+use the same queue. A disk has one save in flight at a time, and a save
+requested meanwhile starts after it. The completion marks the image clean only
+if the guest has not written since the bytes were taken. A caller that uses the
+result drains the queue until its job is over or a time limit passes. Scratch
+machines and the command-line tools use `InlineDiskIoQueue`, which runs both
+parts inside `Post`.
 
-**External changes are picked up when the drive is idle.** The folder watcher
+**A save checks the file first.** The job compares the file's identity with the
+one from the mount or the last save. If it differs, another program wrote the
+file: that file is not written over, and the guest's version goes to a dated copy
+beside it. On an eject or at exit, the copy is the disk's file from then on.
+While the machine runs, the user picks the version, unless the other program
+requested a reload or a restart. A disk whose file is read-only goes to a copy
+too.
+
+**A commit is durable.** If the identity matches, `DurableCommit` writes a
+temporary file beside the target, copies the target's metadata to it, flushes it
+to storage and replaces the target in one step. An interruption at any point
+results in the old file or the new one, whole.
+
+**A mount writes one recovery copy.** Some writes have no place in the disk's
+format: a sector image with a track that no longer decodes, or a write between
+tracks or past the last track the file can store. The disk is then saved as a
+`.recovered.woz` beside the file, and the bay stays on its file. A later save
+replaces that copy if the guest has written since. Any other file with that name
+is not written over; the copy's name gets a number.
+
+**A disk comes out only after its writes are in a file.** When an eject's save
+fails, the disk goes back in the drive and the user picks where to save it. An
+insert over a disk that can't be saved is declined, with an infobar that can
+save the disk or discard its changes. At exit the CPU thread has stopped and a
+posted question can get no answer, so `DiskFlusher::RescueOnTheWayOut` opens a
+file dialog that blocks. After a debugger client's exit there is no dialog, and
+`FlushAllForClose` returns the list of unsaved disks.
+
+**External changes are applied between guest writes.** The folder watcher
 thread, and `CassoCli` reporting over `WM_COPYDATA` that it rewrote a mounted
-disk, both call `NoteExternalChange`, which only records the change. Once a
-second passes with no further change, the CPU thread acts on it at its next
-idle point (no motor spin-up for 17,030 cycles) through `ApplyPendingReload`:
-it reloads the disk in place, reboots, or asks, depending on what the writer
-asked for and whether the guest has unsaved writes.
-[docs/disk-write-integrity.md](docs/disk-write-integrity.md) has the full
-rules.
+disk, both call `NoteExternalChange`, which only adds the change to the
+`ChangeInbox`. Once a second passes with no further change, `ApplyPendingReload`
+posts a job that reads the file. The CPU thread calls it from the Disk II idle
+and motor-off callbacks (§5). In the job's completion the guest's unsaved writes
+go to a dated copy first. Then the store reloads the disk in place, restarts the
+machine or puts a question. The writer can request a reload or a restart, and
+with no request the user picks the version. A file that is gone or can't be read
+as a disk always results in a question.
+
+**One table picks the step.** `Store/BayPolicy` is a pure function from a
+`BaySituation` to a `BayStep`, with no clock, files or windows, so the tests
+sweep it as a table. The situation contains the event (a changed file, a save,
+an eject, an insert or an answer), the state of the disk and its file, and the
+result of the last step. The callers do the step, update the situation and call
+`Decide` again:
+
+| Caller | Event |
+|---|---|
+| `DiskFlusher` | a save, and what follows a failed one |
+| `ExternalChangeMonitor` | a change to a mounted file |
+| `ExternalChangeActions` | the user's answer |
+| `DiskMounter` | an insert, or a saved state's disk, over a disk |
+| `DiskImageStore` | an eject, after its save |
+
+**A bay has at most one open question.** `BayQuestionPoster` opens each
+`BayQuestion` with a new id and posts it to the window. The answer returns to
+the CPU thread as a command with that id, and it is dropped if that question is
+no longer the open one. A mount or an eject closes the question.
+
+**A change runs once the guest's write ends.** Half a sector can't be saved to a
+sector format, and write protection or a reload would cut the write off. An
+answer, an explicit save or a write-protect change that arrives partway through
+a write goes in the `WriteEndQueue` and runs after it. For an insert or an eject
+on a running machine, a machine switch, an update install and exit,
+`MachineHost::FinishDiskWrites` runs the machine until no drive is writing, up
+to a cycle limit.
+
+**Behind live, the files have newer writes than the drives.** Reverse execution
+puts the disks at an earlier point in history, so:
+
+- `DiskFlusher::SaveBeforeHistory` saves every disk before the machine goes
+  behind live, and returns once those saves are over or a time limit passes. A
+  disk that couldn't be saved is copied in memory, and it goes to a new file on
+  the return to live if the drive no longer has that version.
+- An automatic save writes nothing (`SetFlushHold`), and a replay writes nothing
+  at all. An explicit save and a write-protect change are declined.
+- An insert or an eject first discards the later history, after a prompt in the
+  window, which makes this point the live one. The disk is then older than its
+  file, so its next save goes to a dated copy beside the file. If the history
+  can't be discarded, the command is declined.
+- Exit and a machine switch go to live first. If that fails, each disk that
+  differs from its file goes to a copy.
+- `BayPolicy` applies the same rule to any disk that comes out of a drive behind
+  live: it goes to a copy, and its file is not written.
+- An answer to an open question runs once the machine is live again
+  (`WriteEndQueue::SetBehindLive`).
+
+**An update install saves every disk first.**
+`EmulatorUpdaterHost::PrepareForDeploy` runs on the window thread.
+`DeploySave::SaveAtLive` posts a request that the CPU thread go to live, and
+then `CpuManager::HoldForDeploy` stops that thread between passes. The thread's
+hook finishes the guest's disk write and calls `Release` on the store's token.
+The window thread calls `Claim` and saves every 5.25-inch disk as at exit, and
+`ShellDisks::SaveImagesForDeploy` saves the hard disks and 3.5-inch disks. If
+the machine can't go live, the CPU thread doesn't stop in time, or a disk's
+writes are in no file, the update is not installed. `DeploySave::Resume` then
+returns the token and the machine runs on.
+
+The store has only the 5.25-inch disks. `MachineStorage` saves the hard disks
+and 3.5-inch disks. [docs/disk-write-integrity.md](docs/disk-write-integrity.md)
+has the history of the disk write fixes.
 
 ---
+
 ## 9. Performance decisions log
 
 Each entry: the problem → the fix → *why this shape*. Newest first. Rationale
@@ -713,7 +862,7 @@ Decisions we deliberately did **not** make, so they aren't re-litigated:
 | Video modes + timing | `CassoEmuCore/Machines/Apple2/Common/` (the five Apple II modes, character ROM, palette, `VideoTiming.*`); `CassoEmuCore/Video/` keeps only what assumes no machine |
 | Threading, frame pump, commands | `CassoEmuCore/Shell/CpuManager.*`, `CassoEmuCore/EmulatorShell.cpp`, `CassoEmuCore/Shell/MachineManager.cpp` |
 | Render / present / CRT | `CassoEmuCore/D3DRenderer.cpp`, `CassoEmuCore/CrtPostProcess.cpp`, `Dxui/Window/DxuiHwndSource*` |
-| Disks | `CassoEmuCore/Devices/Disk/` (`DiskImageStore`, `DiskImage`, `FluxTrack`, the image watcher); `CassoEmuCore/Machines/Apple2/Common/` (`Disk2Controller`, `Disk2NibbleEngine`, `Nibblizer`, `Denibblizer`, `WozLoader`, `NibbleImageCodec`); `CassoEmuCore/Shell/DiskManager.cpp` |
+| Disks | `CassoEmuCore/Devices/Disk/` (`DiskImageStore`, `DiskImage`, `FluxTrack`, `DiskIoQueue`, `DurableCommit`, the image watcher); `CassoEmuCore/Devices/Disk/Store/` (`BayPolicy`, `DiskFlusher`, `DiskMounter`, the external change classes, the question and write-end queues); `CassoEmuCore/Machines/Apple2/Common/` (`Disk2Controller`, `Disk2NibbleEngine`, `Nibblizer`, `Denibblizer`, `WozLoader`, `NibbleImageCodec`); `CassoEmuCore/Shell/` (`DiskManager`, `DriveStatusPublisher`, `DeploySave`) |
 | Audio | `CassoEmuCore/WasapiAudio.cpp`, `CassoEmuCore/Audio/`, `CassoEmuCore/Machines/Apple2/Common/` (Mockingboard, Disk II audio) |
 | Machine definitions | `CassoEmuCore/Machines/<Family>/<Model>/*Definition.cpp` for invariant hardware; `Resources/Machines/*/*.json` for what an owner configures |
 | Entry points | `CassoEmuCore/Gui/GuiMain.cpp` (`wWinMain`), `CassoEmuCore/Cli/CliEntry.cpp` (`main`). `Casso/` and `CassoCli/` have no code: each is a resource script plus one comment-only translation unit, and its project file specifies the CRT startup symbol so the linker recovers the entry point from the library |
