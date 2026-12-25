@@ -47,6 +47,9 @@ struct TraceFindQuery
     bool               isRegex   = false;
     TraceLayout        layout    = TraceLayout::Casso;
     std::vector<bool>  columns;               // searched, by column of the layout; empty for every one
+
+    //  Found in place of the needle: the instructions that wrote this address.
+    std::optional<Word>  writeAddress;
 };
 
 

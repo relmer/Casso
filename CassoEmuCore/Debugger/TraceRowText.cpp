@@ -7,6 +7,7 @@
 #include "Debugger/Handlers/DataDirectiveHandlers.h"
 #include "Debugger/SymbolTable.h"
 #include "Debugger/TraceInterruptMarks.h"
+#include "Debugger/TraceWrites.h"
 #include "Disassembler.h"
 #include "Ui/Debugger/DebuggerStatusText.h"
 
@@ -380,6 +381,11 @@ bool TraceRowText::Matches (const TraceRecord & raw)
     bool         isHit  = false;
 
 
+
+    if (m_query.writeAddress.has_value())
+    {
+        return TraceWrites::IsWriteTo (raw, *m_query.writeAddress);
+    }
 
     if (m_query.needle.empty() || m_isBadPattern || !record.isAvailable)
     {

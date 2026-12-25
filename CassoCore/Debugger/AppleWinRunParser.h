@@ -38,7 +38,7 @@ private:
     static bool  TryParseSaveSpan          (DebugCommand & command, NumberSyntax syntax, std::string & error);
     static bool  TryParseSaveOptions       (DebugCommand & command, NumberSyntax syntax, bool & outIsRange, std::string & error);
     static bool  TryParseMarkArguments     (const AppleWinArguments & args, DebugCommand & command, NumberSyntax syntax, std::string & error);
-    static bool  TryParseFindOptions       (DebugCommand & command, NumberSyntax syntax, std::string & error);
+    static bool  TryParseFindOptions       (DebugCommand & command, const IDebugExpressionContext & context, std::string & error);
 
     static std::string  TakeWord     (std::string & text);
     static std::string  GetLastWord  (const std::string & text, std::string & outBefore);

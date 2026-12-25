@@ -443,7 +443,7 @@ bool AppleWinRunParser::TryParseHistoryArguments (const AppleWinArguments & args
         command.verb = DebugVerb::FindHistory;
         command.text = AppleWinArgumentForms::GetTextAfterFirstWord (args);
 
-        return TryParseFindOptions (command, syntax, error);
+        return TryParseFindOptions (command, *args.context, error);
     }
 
     if (args.tokens.size() > 2 || !AppleWinArgumentForms::TryParseDecimal (args.tokens[0], value, syntax))
@@ -478,19 +478,22 @@ bool AppleWinRunParser::TryParseHistoryArguments (const AppleWinArguments & args
 //
 //  HISTORY FIND's words ahead of the text: BACK, CASE, FROM cycle, MAX count
 //  and LIMIT seconds, in any order, the numbers in decimal. The rest is the
-//  text to find, taken off them.
+//  text to find, taken off them. WRITE and an address take the place of the
+//  text, and options can follow them; WRITE alone is text.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-bool AppleWinRunParser::TryParseFindOptions (DebugCommand & command, NumberSyntax syntax, std::string & error)
+bool AppleWinRunParser::TryParseFindOptions (DebugCommand & command, const IDebugExpressionContext & context, std::string & error)
 {
-    static constexpr const char * kUsage    = "Use HISTORY FIND [BACK] [CASE] [FROM cycle] [MAX count] [LIMIT seconds] text.";
+    static constexpr const char * kUsage    = "Use HISTORY FIND [BACK] [CASE] [FROM cycle] [MAX count] [LIMIT seconds] and then text or WRITE address.";
     static constexpr uint64_t     kMaxCount = 100;
     static constexpr uint64_t     kMaxLimit = 3600;
+    NumberSyntax                  syntax    = context.GetNumberSyntax();
     std::string                   rest      = command.text;
     std::string                   word;
     std::string                   number;
     uint64_t                      value     = 0;
+    Word                          address   = 0;
     bool                          isNumber  = false;
 
 
@@ -508,6 +511,18 @@ bool AppleWinRunParser::TryParseFindOptions (DebugCommand & command, NumberSynta
             command.isBackward    = command.isBackward    || word == "BACK";
             command.isCaseMatched = command.isCaseMatched || word == "CASE";
             rest                  = remaining;
+            continue;
+        }
+
+        if (word == "WRITE" && !remaining.empty() && !command.writeAddress.has_value())
+        {
+            if (!AppleWinArgumentForms::TryEvaluate (TakeWord (remaining), context, address, error))
+            {
+                return false;
+            }
+
+            command.writeAddress = address;
+            rest                 = remaining;
             continue;
         }
 
@@ -541,7 +556,7 @@ bool AppleWinRunParser::TryParseFindOptions (DebugCommand & command, NumberSynta
         rest = remaining;
     }
 
-    if (rest.empty())
+    if (rest.empty() != command.writeAddress.has_value())
     {
         error = kUsage;
         return false;

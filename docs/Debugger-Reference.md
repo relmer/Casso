@@ -2621,6 +2621,27 @@ HISTORY FIND BACK MAX 5 STA $C0  the five newest matches
 HISTORY FIND FROM 1175751201 LIMIT 60 ROMIN
 ```
 
+`HISTORY FIND [BACK] WRITE address` finds the instructions that wrote an
+address, with any addressing mode. `BACK` finds the newest one, and the reply ends with the command for the write before it. The address can be
+a symbol, and the options can also follow it. "Find writer" in a memory
+window's menu and in the disassembly's runs the search with `BACK`, for the byte
+or for the address of the operand clicked; on an operand with an index it is for
+the line's address. The reply appears over the pane, or in the console with
+**Show UI actions as commands** on.
+
+A stack write is found too: the two bytes `JSR` pushes, the three `BRK` pushes,
+and the three an interrupt pushes, which match its handler's first instruction.
+The address is the one the CPU used, so a write to main memory and one to
+auxiliary memory or a bank at the same address both match. A write by a card is
+not an instruction and is not found.
+
+```
+HISTORY FIND BACK WRITE $0400              the newest write to $0400
+HISTORY FIND BACK FROM 1175751201 WRITE $0400
+                                           the newest one before that cycle
+HISTORY FIND WRITE $01FF MAX 10            the ten oldest writes to $01FF
+```
+
 The trace costs nothing while it is off.
 
 The window's trace pane lists its keys above its rows, and a click on a key

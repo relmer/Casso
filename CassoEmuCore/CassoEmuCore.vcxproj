@@ -500,6 +500,7 @@
     <ClCompile Include="Debugger\TraceFindProgress.cpp" />
     <ClCompile Include="Debugger\TraceFinder.cpp" />
     <ClCompile Include="Debugger\TraceInterruptMarks.cpp" />
+    <ClCompile Include="Debugger\TraceWrites.cpp" />
     <ClCompile Include="Debugger\TraceRecordContext.cpp" />
     <ClCompile Include="Debugger\TraceRowText.cpp" />
     <ClCompile Include="Debugger\TraceLookahead.cpp" />
@@ -2591,6 +2592,7 @@
     <ClInclude Include="Debugger\TraceFindProgress.h" />
     <ClInclude Include="Debugger\TraceFinder.h" />
     <ClInclude Include="Debugger\TraceInterruptMarks.h" />
+    <ClInclude Include="Debugger\TraceWrites.h" />
     <ClInclude Include="Debugger\TraceRecordContext.h" />
     <ClInclude Include="Debugger\TraceRowText.h" />
     <ClInclude Include="Debugger\TraceLookahead.h" />

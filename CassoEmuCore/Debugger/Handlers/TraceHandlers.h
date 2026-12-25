@@ -104,6 +104,7 @@ private:
                                              std::chrono::steady_clock::time_point    deadline,
                                              const FindWatch                        & watch,
                                              size_t                                 & outIndex);
-    static std::string        GetGoOnText   (const DebugCommand & command, uint64_t cycle);
-    static size_t             GetRepeats    (const std::vector<TraceRecord> & entries, size_t first, size_t length);
+    static std::string        GetGoOnText      (const DebugCommand & command, uint64_t cycle);
+    static std::string        GetNoneFoundText (const DebugCommand & command, size_t found);
+    static size_t             GetRepeats       (const std::vector<TraceRecord> & entries, size_t first, size_t length);
 };

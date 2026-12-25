@@ -388,6 +388,7 @@ struct DebugCommand
     bool                     isBackward         = false;   // HISTORY FIND: toward older entries
     bool                     isCaseMatched      = false;   // HISTORY FIND: case matters
     std::optional<uint32_t>  timeLimit;                    // HISTORY FIND: the most seconds to search for
+    std::optional<Word>      writeAddress;                 // HISTORY FIND: the address whose writes are found, in place of text
     HistoryRange             historyRange       = HistoryRange::None;           // HISTORY SAVE: how the span is chosen, in place of a cycle span
     std::optional<uint64_t>  rangeArgument;                                     // HISTORY SAVE: the breakpoint number, frame count or instruction count
     TraceCycleColumn         cycleColumn        = TraceCycleColumn::Absolute;   // HISTORY SAVE: the cycle column is the count, absent, or from the first line
